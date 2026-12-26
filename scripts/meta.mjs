@@ -98,7 +98,7 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await tap('.mh-wallet')
   assert.equal(await page.locator('.mh-shelf [data-item]').first().getAttribute('data-item'), 'axe')
   await tap('.mh-dialog [data-close]')
-  await tap('.mh-score')
+  await tap('.mh-score b:first-of-type')
   assert.equal(await page.locator('[data-player]').count(), 10)
   await shot('lineup')
   await tap('.mh-dialog [data-close]')

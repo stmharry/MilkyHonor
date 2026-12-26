@@ -209,7 +209,7 @@ await playTest(
       await Promise.all(players.map(battle))
       assert.equal(games[0].options.difficulty, 'novice')
       assert.equal(games[0].g.world.roster.filter((u) => u.bot).length, 8)
-      await tap(page, '.mh-score')
+      await tap(page, '.mh-score b:first-of-type')
       await page.locator('.mh-board').waitFor()
       assert.equal(await page.locator('.mh-board [data-ult-ready]').count(), 5)
       assert.equal(await page.locator('.mh-board .mh-side-1 [data-ult-ready]').count(), 0)

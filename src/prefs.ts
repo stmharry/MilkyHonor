@@ -19,6 +19,7 @@ export type Prefs = {
   difficulty: Difficulty
   quality: Quality
   muted: boolean
+  heroVoices: boolean
   music: number
   effects: number
 }
@@ -32,6 +33,7 @@ const fallback: Prefs = {
   difficulty: 'normal',
   quality: 'auto',
   muted: false,
+  heroVoices: true,
   music: 0.21,
   effects: 0.55,
 }
@@ -50,6 +52,7 @@ function read(): Prefs {
       difficulty: value(DIFFICULTIES, v.difficulty, 'normal'),
       quality: value(['auto', 'detail', 'battery'] as const, v.quality, 'auto'),
       muted: v.muted === true,
+      heroVoices: v.heroVoices !== false,
       music: volume(v.music, 0.21),
       effects: volume(v.effects, 0.55),
     }

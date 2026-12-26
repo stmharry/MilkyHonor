@@ -14,6 +14,7 @@ export interface Engine {
   players: number[]
   view(team: Team): Frame
   input(id: number, cmd: Input): void
+  setBoost?(id: number, enabled: boolean): void
   setBot(id: number, enabled: boolean): void
   step(): void
 }
@@ -484,6 +485,11 @@ export class Rooms {
       // Duplicate rematch requests (including a lost acknowledgement)
       // never rebuild a lobby or clear anybody else's selections.
       returnToLobby(t, s, now)
+      return
+    }
+    if (c.type === 'boost') {
+      if (phase(t) !== 'match' || !t.game?.setBoost) return 'invalid'
+      t.game.setBoost(s.id, c.enabled)
       return
     }
     if (c.type === 'input') {

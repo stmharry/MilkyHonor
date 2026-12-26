@@ -42,3 +42,9 @@ src/net/api.ts freezes the client/lobby contract. src/net/client.ts exports clas
 ### Reproducing the traffic measurement
 
 `npm run measure:traffic` uses seed 157, two team views of a fully AI-controlled 5v5 match and 120 seconds of play. It samples full baselines every five seconds. To compare the previous release on an identical simulation, extract the original `server/snapshots.ts` from tag `v0.5.1` into a temporary file and pass its path to `npm run measure:traffic --`. The comparison applies the old 10 Hz cadence and message shape. Counts are UTF-8 JSON payloads before transport compression. This measures serialization volume and gives no estimate of frame rate on a specific phone.
+
+### Hero recordings
+
+The authoring script reads the same cue identifiers used on the client. Each 24 kHz mono MP3 has its own hash in the release manifest. The build also concatenates those bytes in manifest order. Installation fetches that bank once, checks its hash, verifies every slice and caches independently addressable audio responses before activating. The deployed site keeps the loose MP3s for uncached clients and LAN HTTP. The worker also retains the verified bank, so cache storage includes a second 524,304 bytes.
+
+Playback shares the gesture-unlocked effects context and retains eight decoded buffers. The player consumes the authoritative event log including events whose predicted effects already ran, ignores stale frames on join and reserves a single pending takedown during a shout. No voice packet is needed on the room socket.

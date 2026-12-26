@@ -66,6 +66,7 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
       typeof v.rules.draft === 'boolean' && member(DIFFICULTIES,v.rules.difficulty)
     case 'draft': return keys('hero','turn','pick') && member(HERO_IDS,v.hero) && integer(v.turn,11) &&
       (v.pick === undefined || (pick(v.pick,items) && v.pick.bot===undefined && v.pick.hero === v.hero))
+    case 'boost': return keys('enabled') && typeof v.enabled === 'boolean'
     case 'ping': return keys('nonce') && integer(v.nonce,Number.MAX_SAFE_INTEGER)
     case 'ready': return keys('ready') && typeof v.ready === 'boolean'
     case 'swap': case 'rematch': case 'leave': case 'start': return keys()

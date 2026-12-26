@@ -11,7 +11,7 @@ export const towers = pool(
     ['拆得好！兵線可以往前了！', 'Big take! Room for the wave to advance!', '拆得漂亮！兵线能往前压了！'],
   ],
   [
-    ['少了塔掩護，收兵別站太前面。', 'Less cover now. Farm closer to home.', '少了塔掩护，吃线得往后站。'],
+    ['少了塔掩護，收兵別站太前面。', 'Less cover now. Farm closer to home.', '少了塔掩护，清线得往后站。'],
     ['守方得往後找下一個防守點。', 'The defense needs a new line to hold.', '守方得往后找位置接防。'],
     ['要繼續推，先看小兵跟上沒。', 'Check the wave before pushing deeper.', '想接着推，先看兵线跟没跟上。'],
     ['掉塔又掉視野，草叢得小心。', 'Less vision now. Mind the brush.', '塔没了，视野也少了，留神草丛。'],
@@ -24,14 +24,18 @@ export const towers = pool(
   [
     ['風景真好，剛剛有塔擋住。', 'Lovely view. Used to be a tower.', '视野真好，刚才有座塔挡着。'],
     ['塔下集合？改個地點吧。', 'Meet at the tower? New plan.', '塔下集合？换个地儿吧。'],
-    ['店面招租，挑高無限。', 'For rent. Unlimited headroom.', '旺铺招租，抬头见天。'],
+    ['剛剛還能繞塔，現在繞什麼？', 'Kite around the tower? Which tower?', '刚才还能绕塔，现在绕什么？'],
     ['塔說想放假，准了。', 'That tower just got its leave approved.', '塔想休假，这回批了。'],
   ],
   [
-    ['原址適合開手搖店。', 'Great spot for a bubble tea stand.', '原址正好开家奶茶店。'],
-    ['地基留著，樓上全外帶。', 'Foundation stays. Everything else to go.', '地基留下，上面全打包。'],
-    ['塔打成碎冰，剛好加進奶茶！', 'Crushed tower instead of crushed ice?', '塔都敲成碎冰了，正好加奶茶里！'],
-    ['這杯去冰，順便去塔。', 'No ice, hold the tower.', '这杯去冰，顺便去塔。'],
+    [
+      '導播，塔的特寫只能看重播了。',
+      'Want a close-up of the tower? Try the replay.',
+      '导播，塔的特写得切回放了。',
+    ],
+    ['這下連小兵都敢走前面了。', 'Even the minions look brave now.', '这下连小兵都敢走前头了。'],
+    ['射手先別笑，側邊誰在看？', 'Easy there, marksman. Who’s watching the flank?', '射手先别乐，侧面谁在盯？'],
+    ['守方往後站，對，再往後。', 'Defense, take a step back. Keep going.', '防守的往后站，对，再往后。'],
   ],
 )
 
@@ -42,7 +46,7 @@ export const waves = pool(
     ['腳步聲來了，聽聽這氣勢！', 'Hear that marching beat?', '听听这脚步，多有气势！'],
     ['這波能推多遠？', 'How far can this wave go?', '这波能推到哪儿？'],
     ['換小兵來帶節奏啦！', 'Let the minions set the pace!', '轮到小兵带节奏了！'],
-    ['一波兵，能換多少錢？', 'What’s this wave worth in gold?', '这波兵能吃到多少钱？'],
+    ['這波尾刀，誰能全拿？', 'Who can land every last hit this wave?', '这波兵，谁能一刀不漏？'],
     ['別眨眼，盯緊這波線！', 'Eyes on the wave!', '盯紧这波兵线！'],
   ],
   [
@@ -54,19 +58,15 @@ export const waves = pool(
   ],
   [
     ['小兵準時打卡，全勤。', 'Minions on the march. Perfect attendance.', '小兵准点打卡，一个没少。'],
-    ['這班車照樣不賣回程票。', 'Still no return tickets for the minions.', '这趟车照旧只卖单程票。'],
+    ['小兵不怕死，我比較怕漏兵。', 'Minions fear nothing. I fear missing last hits.', '小兵不怕死，我就怕漏刀。'],
     ['這條路小兵閉著眼都會走。', 'They could walk that lane blindfolded.', '这条路小兵闭眼都认识。'],
     ['這麼守時，鬧鐘該緊張了。', 'My alarm clock could take notes.', '这么准时，闹钟都得拜师。'],
   ],
   [
-    ['珍珠剛起鍋，一顆顆排好！', 'Fresh pearls, all lined up!', '珍珠刚出锅，排着队来了！'],
-    [
-      '小兵排得比買奶茶的還整齊。',
-      'Minions queue better than our tea customers.',
-      '小兵排得比买奶茶的还齐。',
-    ],
-    ['兩邊同時搖好，默契真好。', 'Both tea shakers finish in perfect sync.', '两边奶茶同时摇好，真有默契。'],
-    ['兵線能續杯，奶茶可以嗎？', 'Free refills on minions. What about tea?', '兵线能续杯，奶茶能续吗？'],
+    ['小兵有看小地圖嗎？我看是沒有。', 'Do minions check the minimap? Doubt it.', '小兵看小地图吗？我看够呛。'],
+    ['想回城？先問這波兵准不准。', 'Recalling? Clear it with the minions first.', '想回城？先问这波兵答不答应。'],
+    ['兩邊約好見面，地點都不用講。', 'Same place as always. No ping needed.', '两边约好碰头，地点都不用说。'],
+    ['這波要控線，手癢也得忍住。', 'Freezing the wave? Sit on those hands.', '想控线？手再痒也得忍住。'],
   ],
 )
 
@@ -86,7 +86,7 @@ export const jungle = pool(
       'Look for a gank before the camp respawns.',
       '趁野怪没刷新，看看哪路能抓。',
     ],
-    ['下一攤順路吃，少繞一圈。', 'Chain nearby camps to cut travel time.', '就近刷下一组，省点赶路时间。'],
+    ['接著刷旁邊那組，省得繞路。', 'Chain nearby camps to cut travel time.', '就近刷下一组，省点赶路时间。'],
     ['記好重生時間，下趟才不白跑。', 'Track the respawn. Save a wasted trip.', '记好刷新时间，下趟别跑空。'],
     [
       '進河道前，先看哪邊有線權。',
@@ -97,15 +97,19 @@ export const jungle = pool(
   ],
   [
     ['這裡踏青還有車馬費。', 'They pay you to hike out here.', '来这儿郊游还给报路费。'],
-    ['野區這張菜單會自己走。', 'The menu out here moves.', '这儿的菜还会跑。'],
+    ['野怪重生以後，能換鄰居嗎？', 'Can monsters request new neighbors on respawn?', '野怪复活后能换个邻居吗？'],
     ['野生動物導覽，到此結束。', 'That concludes our wildlife tour.', '本次野生动物观光到此结束。'],
     ['想拍照的，下次請早。', 'Wanted a photo? Come earlier next time.', '想拍照的，下回请早。'],
   ],
   [
-    ['這裡採茶要帶武器。', 'Tea picking takes weapons out here.', '来这儿采茶得带家伙。'],
-    ['野區集點，再蓋一個茶壺章。', 'Another stamp on the jungle tea card.', '野区集点，再盖个茶壶章。'],
-    ['這份加料得自己打。', 'You have to fight for these toppings.', '这份小料得自己打。'],
-    ['這杯野生的，茶味特別重。', 'Wild jungle tea. Steep stuff.', '这杯是野生茶，味儿够浓。'],
+    ['換我打野，光認路就忙翻了。', 'I’d need a map just to clear camps.', '换我打野，光认路就够忙了。'],
+    ['野怪會重生，剛才的時間不會。', 'Camps respawn. Your time doesn’t.', '野怪能刷新，时间可回不来。'],
+    [
+      '想繞背？先別上對面的小地圖。',
+      'Going for a flank? Stay off their minimap.',
+      '想绕后？先别上对面的小地图。',
+    ],
+    ['哪路壓最深？來，自己舉手。', 'Who’s overextended? Show of hands.', '哪路压得最深？来，自己举手。'],
   ],
 )
 
@@ -136,15 +140,15 @@ export const pressure = pool(
   ],
   [
     ['門鈴快被按壞了。', 'Easy on that doorbell!', '门铃快按坏了。'],
-    ['這群訪客有預約嗎？', 'Did these visitors make an appointment?', '这拨客人预约了吗？'],
+    ['小兵來點名了，誰要答有？', 'Minions are taking attendance. Who’s here?', '小兵来点名了，谁来喊到？'],
     ['現在裝沒人在家有用嗎？', 'Can we still pretend nobody’s home?', '现在装没人在家还管用吗？'],
     ['請問誰把大門密碼給小兵的？', 'Who gave the minions the door code?', '谁把门锁密码告诉小兵了？'],
   ],
   [
-    ['這批奶茶外送，自己會敲門。', 'This tea delivery knocks on its own.', '这批奶茶外卖，自己会敲门。'],
-    ['這批小兵要內用，杯子別封！', 'Tea for here! Leave the lids off!', '这波小兵要堂食，先别封口！'],
-    ['珍珠塞到吸管口啦！', 'The pearls are clogging the straw!', '珍珠都堵到吸管口了！'],
-    ['要打烊了，還來排奶茶？', 'A tea rush at closing time?', '都要关店了，还来排队买奶茶？'],
+    ['別看小兵個頭小，放著試試看。', 'Tiny little minions. Try ignoring them.', '别看小兵个头小，放着试试。'],
+    ['追人很帥，回防也可以很帥。', 'Chasing looks cool. So does getting back.', '追人很帅，回防也挺帅。'],
+    ['誰有範圍技？現在是才藝時間。', 'Got area damage? It’s your talent show.', '谁有范围技能？该你表演了。'],
+    ['這波兵再不清，就要搶鏡了。', 'Clear that wave before it steals the show.', '这波兵再不清，就要抢镜了。'],
   ],
 )
 
@@ -171,15 +175,23 @@ export const bossSteals = pool(
   ],
   [
     ['打工的跟領薪水的不同隊！', 'Wrong team got the paycheck!', '干活的和领钱的分了两队！'],
-    ['下次搶票拜託你了！', 'Buy my concert tickets next time!', '下回抢票就靠你了！'],
+    ['這手速，連導播都要跟你學。', 'Our camera crew could use those reflexes.', '这手速，导播都得跟你学。'],
     ['龍坑的門鎖該換了。', 'Time to change the locks on that pit.', '龙坑该换把锁了。'],
-    ['頒獎的，獎牌先別刻字啊。', 'Hold off engraving that trophy.', '颁奖的，奖杯先别刻字啊。'],
+    ['頒獎的，獎牌先別刻字啊。', 'Hold off engraving that medal.', '颁奖的，奖牌先别刻字啊。'],
   ],
   [
-    ['珍珠煮了一整鍋，被人端走啦！', 'They stole the whole pot of pearls!', '煮了一锅珍珠，连锅都让人端了！'],
-    ['最後一下，杯子直接改姓！', 'One hit changed the name on the cup!', '最后一下，杯子上换名了！'],
-    ['別人排隊，這邊取奶茶！', 'They queued. Somebody else got the tea!', '人家排的队，这边取的奶茶！'],
-    ['這一口，吸管伸得真遠！', 'That’s one long straw!', '这根吸管伸得够远啊！'],
+    [
+      '導播，倒帶！我要看哪一格變天。',
+      'Rewind! Which frame flipped the whole fight?',
+      '导播，倒回去！哪一帧翻的盘？',
+    ],
+    [
+      '龍坑只考一題，誰補到尾刀？',
+      'One question on this exam. Who hit last?',
+      '龙坑只考一道题，谁补到最后一下？',
+    ],
+    ['傷害數字很漂亮，錢呢？', 'Lovely damage numbers. Where’s the gold?', '伤害数字挺好看，钱呢？'],
+    ['這個結局，連龍都猜不到吧。', 'Even the boss didn’t see that ending coming.', '这结局，连龙都猜不到吧。'],
   ],
 )
 
@@ -207,9 +219,9 @@ export const tyrants = pool(
     ['消耗更痛，先磨血再開。', 'Poke hits harder. Soften them up first.', '消耗更疼，先压血线再开团。'],
     ['傷害加成拿到了，坦度可沒變。', 'Extra damage won’t make you tankier.', '伤害提上去了，身板可没变硬。'],
     [
-      '兵線帶進去，拆塔也吃得到加成。',
+      '帶兵進塔，拆起來也更快。',
       'Bring a wave. That buff helps siege too.',
-      '带兵进塔，推塔也能吃到加成。',
+      '带兵进塔，推塔也更快。',
     ],
   ],
   [
@@ -219,14 +231,14 @@ export const tyrants = pool(
     ['現在申請休戰，誰會簽？', 'Who’s signing a truce right now?', '现在提停战，谁肯签字？'],
   ],
   [
-    ['全隊加料，不另收費！', 'Extra toppings for the whole team!', '全队免费加料！'],
-    ['這回連吸管都能戳痛人。', 'Even the straws might sting now.', '这下拿吸管戳都疼了。'],
+    ['坦克先別急，血條沒跟著變長。', 'Easy, tanks. Same health as before.', '坦克先别急，血条可没变长。'],
+    ['射手多點一下，對面多退幾步？', 'One more shot. How far will they back up?', '射手多点一下，对面得退几步？'],
     [
-      '全隊奶茶都點特濃，誰睡得著？',
-      'Extra strong tea all round. Who needs sleep?',
-      '全队奶茶都要特浓，还睡得着吗？',
+      '對面要拖時間？我幫忙數，六十五。',
+      'Stalling it out? I’ll count. Sixty-five…',
+      '对面想拖时间？我帮着数，六十五。',
     ],
-    ['秘方公開，茶裡多一匙火氣。', 'Secret ingredient? A spoonful of rage.', '秘方揭晓，茶里多放一勺火气。'],
+    ['這時候換血，數學要重算了。', 'Time to redo the math on those trades.', '这时候换血，伤害得重新算了。'],
   ],
 )
 
@@ -270,18 +282,14 @@ export const overlords = pool(
     ['三條路都得加寬了。', 'We’re going to need wider lanes.', '三条路都得拓宽了。'],
   ],
   [
+    ['導播，畫面可以切三格嗎？', 'Can we get a three-way split screen?', '导播，画面能分成三块吗？'],
     [
-      '主宰這張奶茶單，三個地址。',
-      'One tea order, three delivery addresses.',
-      '主宰一单奶茶，得送三个地址。',
+      '先鋒走哪路？這題可以複選。',
+      'Which lane gets a Vanguard? Select all that apply.',
+      '先锋走哪路？这题可以多选。',
     ],
-    ['兵線通通升大杯！', 'Time to supersize those waves!', '兵线统统升大杯！'],
-    [
-      '這批援軍，杯架放不下。',
-      'Try fitting those reinforcements in a cupholder.',
-      '这批援兵，杯托可装不下。',
-    ],
-    ['這麼大的珍珠，吸管得多粗？', 'What size straw fits pearls that big?', '这么大的珍珠，得用多粗的吸管？'],
+    ['守方先分路，別全擠在同一格。', 'Spread out. The minimap has corners too.', '守方先分路，别全挤在一块儿。'],
+    ['邊線沒人顧，先鋒可不會客氣。', 'Leave a side lane open. See what happens.', '边线没人管，先锋可不会客气。'],
   ],
 )
 
@@ -301,26 +309,26 @@ export const campSteals = pool(
       'Timing beats total damage on a camp.',
       '拼最后一下，时机比总伤害重要。',
     ],
-    ['少吃一攤，升級可能就慢一步。', 'Losing a camp can delay a level.', '少刷一组，升级可能就慢一步。'],
+    ['少刷一組野，升級可能就慢一步。', 'Losing a camp can delay a level.', '少刷一组，升级可能就慢一步。'],
     [
-      '搶完再貪一攤，當心被包夾。',
-      'Get greedy and you risk getting surrounded.',
-      '抢完再贪一组，小心被包夹。',
+      '搶完還想繼續刷？小心被包夾。',
+      'Stay for another camp and risk getting surrounded.',
+      '抢完还想接着刷？当心被包夹。',
     ],
     ['附近有人，爆發得留著收野。', 'Save burst for contested camps.', '附近有人，留点爆发收野。'],
     ['被搶先看兵線，別一頭追進去。', 'Check the lanes before chasing a thief.', '被抢先看兵线，别闷头追。'],
   ],
   [
     ['野區要裝門鈴了。', 'That jungle needs a doorbell.', '野区该装门铃了。'],
-    ['冰箱貼名字也沒用。', 'So much for fridge labels.', '冰箱里贴了名也防不住。'],
-    ['偷吃記得擦嘴。', 'Wipe off the crumbs!', '偷吃可得擦嘴啊。'],
+    ['野怪很公平，只認最後一下。', 'No favorites here. Last hit wins.', '野怪挺公平，只认最后一下。'],
+    ['下次打野，記得偶爾抬個頭。', 'Look up from the camp once in a while.', '下回刷野，记得偶尔抬个头。'],
     ['剛剛誰的口袋沒拉好？', 'Who left a pocket unzipped?', '刚才谁兜里的拉链没拉好？'],
   ],
   [
-    ['這杯寫誰的名字啊？', 'Whose name was on that tea?', '奶茶杯上写的谁呀？'],
-    ['順手還拿了吸管！', 'Even took the straw!', '吸管都顺走了！'],
-    ['這顆珍珠撈得巧。', 'What a scoop on that last pearl!', '这颗珍珠捞得真巧。'],
-    ['奶蓋怎麼少了一口？', 'Who skimmed the foam off my tea?', '奶盖怎么少了一口？'],
+    ['打野最怕的四個字，差那一下。', 'Four words junglers hate. One hit too late.', '打野最怕四个字，就差一下。'],
+    ['慢動作看得清楚，也更心痛。', 'Slow motion makes it clearer. And worse.', '慢放看得更清楚，也更扎心。'],
+    ['被搶先冷靜，沒視野別追。', 'Breathe. No vision, no chase.', '被抢先冷静，没视野别追。'],
+    ['這下誰要重排打野路線？', 'Who’s redrawing their jungle route now?', '这下谁得重新规划刷野路线？'],
   ],
 )
 
@@ -336,7 +344,7 @@ export const sieges = pool(
   ],
   [
     ['塔血再少，打人一樣痛。', 'A wounded tower still hits just as hard.', '残血塔打人可一样疼。'],
-    ['先斷兵線，塔就能多撐一會。', 'Cut the wave to buy the tower time.', '先断兵线，给塔多争取点时间。'],
+    ['先斷兵線，塔就能多撐一會。', 'Cut the wave to keep the tower up longer.', '先断兵线，给塔多争取点时间。'],
     [
       '塔下動手，當心塔轉頭打你。',
       'Hit a defender and risk drawing tower fire.',
@@ -348,26 +356,26 @@ export const sieges = pool(
       '点塔前先看自家小兵的位置。',
     ],
     [
-      '守塔站側邊，別跟兵一起吃招。',
+      '守塔站側邊，別跟兵一起中招。',
       'Stand apart from the wave to dodge splash.',
-      '守塔往侧边站，别跟兵一起吃技能。',
+      '守塔往侧边站，别跟兵一起中招。',
     ],
   ],
   [
-    ['現在買保險來得及嗎？', 'Too late for insurance?', '这会儿投保还行吗？'],
+    ['塔要是能回城，早就回了。', 'That tower would recall if it could.', '塔要是能回城，早就回了。'],
     ['誰來扶一下？', 'Somebody prop it up!', '快来个人扶一把！'],
     ['這個門牌先用鉛筆寫。', 'Pencil in that address for now.', '这门牌号先用铅笔写吧。'],
     ['安全帽戴好，小心落磚。', 'Hard hats on. Mind the falling bricks.', '安全帽戴好，留神掉砖。'],
   ],
   [
-    ['塔皮比封膜還薄！', 'That tower’s thinner than a bubble tea lid!', '这塔比奶茶封口膜还薄！'],
-    ['吸管能當鷹架嗎？', 'Can we use straws for scaffolding?', '吸管能当脚手架吗？'],
-    ['這塔搖得比雪克杯還兇！', 'That tower shakes harder than a tea shaker!', '这塔晃得比奶茶摇杯还厉害！'],
+    ['塔想退一步，地基不答應。', 'The tower would kite, but it’s rooted.', '塔想往后撤，地基不答应。'],
+    ['別光看塔血，小兵剩幾隻？', 'Now count the minions. How many are left?', '别光看塔血，还剩几个兵？'],
     [
-      '再敲下去，冰塊都要變冰沙了。',
-      'Keep pounding and we’ll have a slushie.',
-      '再敲下去，冰块都要成冰沙了。',
+      '導播先別切，我要看它能撐多久。',
+      'Stay on this shot. How long can it hold?',
+      '导播先别切，看它还能撑多久。',
     ],
+    ['要越塔？先講好誰扛第一下。', 'Diving? Decide who tanks the first shot.', '要越塔？先说好谁扛第一下。'],
   ],
 )
 
@@ -377,7 +385,7 @@ export const epics = pool(
     ['有沒有人要來搶？', 'Anyone going for the steal?', '有人要来抢吗？'],
     ['這下龍坑有戲看了！', 'Now we’ve got action in the pit!', '这下龙坑有戏看了！'],
     ['打到底，還是回頭接團？', 'Finish it or turn and fight?', '打到底，还是回头接团？'],
-    ['盯緊血條，別漏看最後一下！', 'Watch that bar! Don’t miss the finish!', '盯紧血条，别错过最后一下！'],
+    ['盯緊血條，別漏看最後一下！', 'Watch that health bar! Don’t miss the finish!', '盯紧血条，别错过最后一下！'],
     ['這一隻，兩邊都想要吧？', 'Both sides want this one, right?', '这只谁不想要啊？'],
     ['誰敢來龍坑碰一碰？', 'Who dares contest the pit?', '谁敢来龙坑碰一碰？'],
   ],
@@ -389,20 +397,28 @@ export const epics = pool(
     ['有人來搶就先把人卡在外面。', 'Zone out anyone looking for a steal.', '有人来抢就先把人挡在外面。'],
   ],
   [
-    ['龍坑的門票有含意外險嗎？', 'Does pit admission include insurance?', '龙坑门票含意外险吗？'],
-    ['大餐上桌，誰敢動筷？', 'Feast’s on. Who digs in?', '菜上齐了，谁敢动筷？'],
+    ['進龍坑前，有想過怎麼出來嗎？', 'Anyone plan the exit before going in?', '进龙坑前，想好怎么出来了吗？'],
+    ['都盯著龍，誰盯對面打野？', 'Eyes on the boss. Who’s watching their jungler?', '都盯着龙，谁盯对面打野？'],
     ['旁邊的草，你最好只是草。', 'That bush had better be just a bush.', '旁边的草，你最好只是草。'],
-    ['河道禁止釣魚，抓龍可以嗎？', 'No fishing. Does this count?', '河道禁止钓鱼，抓龙行吗？'],
+    ['龍坑這麼小，變數倒是很多。', 'Tiny pit. Plenty of room for trouble.', '龙坑这么小，变数倒不少。'],
   ],
   [
-    ['最後一口誰喝？', 'Who gets the last sip?', '最后一口归谁？'],
-    ['我的吸管都咬扁了。', 'I’m chewing through my straw.', '吸管都让我咬扁了。'],
     [
-      '小心有人自備杯子來分茶！',
-      'Watch for strangers bringing their own cups!',
-      '小心有人自带杯子来分奶茶！',
+      '輔助看入口，我負責看熱鬧。',
+      'Support, watch the entrance. I’ll watch the drama.',
+      '辅助盯入口，我负责看热闹。',
     ],
-    ['龍坑這壺茶，火候要抓準。', 'Timing is everything with this brew.', '龙坑这壶茶，得把握好火候。'],
+    ['懲擊還要幾秒？現在可以講了。', 'Smite up soon? Good time to mention it.', '惩击还差几秒？现在可以说了。'],
+    [
+      '射手站遠點，鏡頭拍得到你。',
+      'Keep your range, marksman. You’re still in frame.',
+      '射手站远点，镜头拍得到你。',
+    ],
+    [
+      '對面少一個人，草叢多看一眼。',
+      'One enemy missing? Check that brush twice.',
+      '对面少个人，草丛多看一眼。',
+    ],
   ],
 )
 
@@ -413,7 +429,7 @@ export const rallies = pool(
     ['看好下一波的排頭！', 'Watch who leads the next wave!', '看好下波领头的是谁！'],
     ['中間這顆，拿得好！', 'Big pickup in the middle!', '中间这枚符文，拿得漂亮！'],
     ['這會是決勝的一波嗎？', 'Could this be the deciding wave?', '这会是决胜的一波吗？'],
-    ['下一波，要一路推到底嗎？', 'Can the next push go all the way?', '下一波能一口气推到底吗？'],
+    ['下一波，要一路推到底嗎？', 'Can the next push go all the way?', '下一波能直接推到底吗？'],
     ['輪到先鋒秀一手了！', 'Let’s see what that Vanguard can do!', '该先锋露一手了！'],
   ],
   [
@@ -434,7 +450,7 @@ export const rallies = pool(
   [
     ['說好單挑的耶！', 'So much for a duel!', '说好的单挑呢！'],
     ['一條路要塞車啦！', 'One lane. Expect traffic!', '这条路怕是要堵了！'],
-    ['小兵請保鑣，誰付的錢？', 'Who hired the minions a bodyguard?', '小兵请保镖，谁掏的钱？'],
+    ['小兵有保鑣，那誰保護塔？', 'Minions get a bodyguard. Who guards the tower?', '小兵有保镖，那谁来保塔？'],
     [
       '這位陪練，體格有點超標。',
       'That sparring partner looks a weight class up.',
@@ -442,9 +458,13 @@ export const rallies = pool(
     ],
   ],
   [
-    ['一人份奶茶，給兩支吸管？', 'One milk tea, two straws?', '一人份奶茶，给两根吸管？'],
-    ['下杯限定，免費加大！', 'Free upsize on the next cup only!', '仅限下一杯，免费升大杯！'],
-    ['這顆珍珠大到得用湯匙撈！', 'We’ll need a spoon for that pearl!', '这颗珍珠大得用勺子捞！'],
-    ['先鋒可不排隊，直接到櫃檯！', 'Straight to the tea counter. No queue!', '先锋可不排队，直奔奶茶柜台！'],
+    ['單挑可以帶人？先鋒算人嗎？', 'No plus-ones in duels. Do Vanguards count?', '单挑能带人？先锋算人吗？'],
+    ['下一波誰帶頭？身高決定。', 'Who leads the next wave? Tallest goes first.', '下波谁带头？按个头排。'],
+    ['守方大招先留著，等大咖出場。', 'Save that ult for the big entrance.', '防守方先留大招，等大个子登场。'],
+    [
+      '就這一波，別讓先鋒自己演完。',
+      'One wave only. Don’t let the Vanguard solo it.',
+      '就这一波，别让先锋唱独角戏。',
+    ],
   ],
 )

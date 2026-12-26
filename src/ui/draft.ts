@@ -33,6 +33,7 @@ interface Actions {
   exit: () => void
   play: (o: Options) => void
   click: () => void
+  voice?: (id: HeroId) => void
 }
 
 export class Draft {
@@ -146,8 +147,12 @@ export class Draft {
       }
     }
     if (d.card) {
-      if (this.phase === 'ban') this.selected = d.card as HeroId
-      else this.select(d.card as HeroId, this.filter === 'all' ? this.lane : this.filter)
+      const id = d.card as HeroId
+      if (this.phase === 'ban') this.selected = id
+      else if (this.phase === 'pick') {
+        this.select(id, this.filter === 'all' ? this.lane : this.filter)
+        if (this.selected === id) this.actions.voice?.(id)
+      }
     }
     if (d.confirm && this.selected) {
       if (this.phase === 'ban') {

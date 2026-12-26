@@ -22,14 +22,14 @@ export const openings: Record<
       '两边差了{gap}，{team}更有钱。',
     ],
     [
-      '這波誰請客？{a}進帳{sum}了！',
-      'Whose round is it? {a} has brought in {sum}!',
-      '这波谁请客？{a}进账{sum}了！',
+      '誰最會發育？{a}已經賺了{sum}！',
+      'Who’s leading in gold? {a} with {sum} earned!',
+      '谁最会发育？{a}已经赚了{sum}！',
     ],
     [
-      '經濟先看{team}，手上多了{gap}。',
-      'Watch the shop. {team} is ahead by {gap}.',
-      '经济先看{team}，手上多了{gap}。',
+      '看一下裝備差，{team}經濟領先{gap}。',
+      'Compare the builds. {team} leads by {gap}.',
+      '看看装备差距，{team}经济领先{gap}。',
     ],
     [
       '發育榜的第一名，{a}，收入來到{sum}。',
@@ -37,9 +37,9 @@ export const openings: Record<
       '发育榜的第一名，{a}，收入来到{sum}。',
     ],
     [
-      '裝備得跟上了，{team}有{gap}的優勢。',
-      'Time to spend. {team} has the edge by {gap}.',
-      '装备得跟上了，{team}有{gap}的优势。',
+      '{team}領先{gap}，要找人打架了嗎？',
+      '{team} leads by {gap}. Time to pick a fight?',
+      '{team}领先{gap}，要找人打架了吗？',
     ],
     [
       '零錢湊一湊，{a}這場賺了{sum}！',

@@ -12,9 +12,9 @@ export const frontline = {
       ],
       ['裁判，直接敲鐘吧！', 'Ring the bell, ref!', '裁判，直接敲钟吧！'],
       [
-        '看那張臉，還以為在想晚餐。',
-        'Still looks like the champ is pondering dinner.',
-        '看那表情，还以为在想晚饭呢。',
+        '拳王那個表情，好像還在等開打。',
+        'The champ still looks ready for the opening bell.',
+        '拳王那表情，好像还在等开打呢。',
       ],
       [
         '這下連池底都聽得見歡呼！',
@@ -120,9 +120,9 @@ export const frontline = {
     skill: [
       ['繩子甩出去，哪一頭會飛？', 'Lasso out! Which end goes flying?', '绳子甩出去了，哪一头会飞？'],
       [
-        '套不到人，力士就親自過去！',
-        'If the rope misses, the wrestler makes a house call!',
-        '套不到人，力士就亲自过去！',
+        '繩子要是套空，飛過去的就是力士！',
+        'A miss sends the wrestler flying instead!',
+        '绳子要是套空，飞过去的就是力士！',
       ],
       [
         '第一個擋繩的，想清楚喔。',
@@ -166,7 +166,11 @@ export const frontline = {
         'All soft curves and absolutely no mercy.',
         '看着挺圆滑，下手倒是真干脆。',
       ],
-      ['這顆豆，誰還敢說是配菜？', 'Anyone still calling this bean a side dish?', '这颗豆，谁还敢说是配菜？'],
+      [
+        '這顆豆要站中間，鏡頭往下點！',
+        'Center stage for the bean! Tilt down a little!',
+        '这颗豆要站中间，镜头往下点！',
+      ],
     ],
     ultimate: [
       [
@@ -228,9 +232,9 @@ export const frontline = {
       ['對面少一個，眉毛都沒動。', 'One foe down. Zero eyebrows raised.', '对面少一个，眉毛都没动。'],
       ['我負責尖叫，這位負責冷靜。', 'I will do the screaming for both of us!', '我负责尖叫，这位负责冷静。'],
       [
-        '時間算得真準，剛好送客。',
-        'Right on schedule. Time to show someone out.',
-        '时间掐得真准，刚好送客。',
+        '時間抓得真準，秒針都得跟牠對錶。',
+        'Even the clock takes its cues from this one.',
+        '时间掐得真准，秒针都得跟它对表。',
       ],
       ['剛才嘴角是不是動了一下？', 'Wait, was that almost a smile?', '刚才嘴角是不是动了一下？'],
       [
@@ -250,7 +254,11 @@ export const frontline = {
         'Hit now and you risk handing over a shield.',
         '这时候动手，小心送出护盾。',
       ],
-      ['那眼神已經夠冷了，還要凍人？', 'A freeze on top of that icy stare?', '那眼神已经够冷了，还要冻人？'],
+      [
+        '表情停了還不夠，時間也要停？',
+        'First the face freezes. Now time itself?',
+        '表情不动还不够，时间也得停？',
+      ],
       [
         '圈裡先緩速，別等時間停了才跑！',
         'The field slows first. Get moving before time stops!',
@@ -291,7 +299,11 @@ export const frontline = {
   },
   dog: {
     kill: [
-      ['好狗狗！這次給兩根骨頭！', 'Good dog! Two bones for that one!', '好狗狗！这次给两根骨头！'],
+      [
+        '好狗狗！這波我得鼓兩次掌！',
+        'Good dog! Two rounds of applause for that!',
+        '好狗狗！这波我得鼓两次掌！',
+      ],
       [
         '說好撿球，怎麼撿了顆人頭？',
         'I said fetch the ball. Where did that kill come from?',
@@ -307,32 +319,20 @@ export const frontline = {
       ['少一個對手，下一個追誰？', 'One less rival. Who gets chased next?', '少一个对手，下一个追谁？'],
     ],
     ultimate: [
+      ['目標鎖定，四條腿追上來啦！', 'Target marked! Here come all four paws!', '目标锁定，四条腿追上来了！'],
+      ['誰手上還有定身能攔住牠？', 'Anyone got a root to stop that charge?', '谁手里还有定身能拦住它？'],
       [
-        '地址鎖定，收件人還在跑嗎？',
-        'Address locked in! Is the recipient still running?',
-        '地址锁定，收件人还在跑吗？',
+        '這麼遠都要追，誰教牠撿球的？',
+        'From that far away? Who taught this dog to fetch?',
+        '这么远都要追，谁教它捡球的？',
       ],
       [
-        '誰手上還有定身能攔這一趟？',
-        'Anyone have a root left to stop this delivery?',
-        '谁手里还有定身能拦下这一趟？',
+        '撞上去暈一秒，誰能接著控？',
+        'A one-second stun on impact! Who can follow up?',
+        '撞上去晕一秒，谁能接上控制？',
       ],
-      [
-        '快遞出發，這件會追著人跑！',
-        'Out for delivery! This parcel can chase you!',
-        '快递出发，这件会追着人跑！',
-      ],
-      [
-        '要是撞上，得暈一秒才能簽名。',
-        'If that connects, give them a second before they sign.',
-        '要是撞上，得晕一秒才能签字。',
-      ],
-      ['跑吧！門牌號碼就在你身上！', 'Run! You are wearing the house number!', '跑吧！门牌号就在你身上！'],
-      [
-        '這趟追出去，隊友能跟上嗎？',
-        'Can the team keep up with the courier on this chase?',
-        '这趟追出去，队友能跟上吗？',
-      ],
+      ['快轉彎！牠也會轉啊！', 'Turn! Oh, the dog turns too!', '快拐弯！它也会拐啊！'],
+      ['這趟追出去，隊友能跟上嗎？', 'Can the team keep up with that dog?', '这一追，队友能跟上吗？'],
     ],
     skill: [
       [
@@ -373,7 +373,7 @@ export const frontline = {
         '从桌上推下去的东西越来越大了。',
       ],
       ['月下飛賊，這分拿得漂亮！', 'What a finish from the Moonlight Burglar!', '月下飞贼，这分拿得漂亮！'],
-      ['這下值得開一罐大的！', 'Crack open the big can of tuna for that one!', '这下值得开个大罐头！'],
+      ['這爪子，沙發看了都會怕。', 'Even the couch fears those claws.', '这爪子，沙发看了都害怕。'],
       [
         '對手倒了，貓還是一臉無辜。',
         'One foe down and the cat looks perfectly innocent.',

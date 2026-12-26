@@ -5,7 +5,7 @@ export const rivalry: Words[] = [
   ['這兩位今晚還坐同桌嗎？', 'Are those two still sitting together tonight?', '这两位今晚还坐一桌吗？'],
   ['別看隔壁，先看小地圖！', 'Eyes on the map, not your friend!', '先看小地图，别看隔壁！'],
   ['回放請傳群組。', 'Send that replay to the group chat.', '回放记得发群里。'],
-  ['這個單子，朋友也得認。', 'Friendship won’t get you a free pass.', '熟人也得认这笔账。'],
+  ['交情再好，塔下也不讓。', 'Friends off the field. Rivals under the tower!', '交情再好，塔下也不让。'],
   ['等一下，先讓當事人解釋！', 'Wait! Let’s hear both sides of this one.', '等等，给当事人个解释的机会！'],
   ['現場誰笑得最大聲？', 'Who’s laughing the loudest in the room?', '现场谁笑得最大声？'],
   ['現在換誰要約下一局？', 'Who’s asking for a rematch now?', '现在换谁约下一局了？'],

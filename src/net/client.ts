@@ -149,7 +149,9 @@ export class Client implements RoomClient {
         } else {
           this.session=new OnlineSession(reply.id,reply.frame,(input,seq)=>{
             if (!this.retry) this.send({type:'input',input,seq})
-          },()=>this.dispose(),reply.ack)
+          },()=>this.dispose(),reply.ack,(enabled)=>{
+            if (!this.retry) this.send({type:'boost',enabled})
+          })
         }
         this.resuming=false
         this.roundState(this.session)

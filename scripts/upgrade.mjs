@@ -12,6 +12,9 @@ const release = (dir) => JSON.parse(get(dir, 'build.json'))
 const old = release(before),
   next = release(after)
 assert.notEqual(old.version, next.version)
+const clips = next.assets.filter((a) => a.path.startsWith('voices/') && a.path.endsWith('.mp3'))
+const bank = 'voices/bank.bin'
+const voiceDownloads = []
 const prefix = '/MilkyHonor/'
 const types = {
   '.js': 'application/javascript',
@@ -22,6 +25,7 @@ const types = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.mp3': 'audio/mpeg',
+  '.bin': 'application/octet-stream',
   '.webmanifest': 'application/manifest+json',
 }
 let folder = before,
@@ -35,8 +39,10 @@ const server = createServer((req, res) => {
   try {
     // Simulate a proxy that returns the old worker for the lifetime of its URL.
     const sticky = file === 'sw.js' && !req.url.endsWith('?release=' + next.fingerprint)
-    const broken = bad && file === 'art/duel.webp'
+    const broken = bad && file === (clips.length ? bank : 'art/duel.webp')
     if (broken) corruptDownloads++
+    if (!bad && file.startsWith('voices/') && req.url.endsWith('?release=' + next.fingerprint))
+      voiceDownloads.push(file)
     const data = broken ? Buffer.from('mixed deployment') : get(sticky ? before : folder, file)
     res
       .writeHead(200, { 'Content-Type': types[extname(file)] || 'text/plain', 'Cache-Control': 'no-store' })
@@ -122,6 +128,29 @@ try {
   await context.setOffline(true)
   await page.goto(site + '?test=upgrade')
   await load(next.version)
+  assert.deepEqual(voiceDownloads, clips.length ? [bank] : [])
+  if (clips.length) {
+    const clip = clips[0]
+    const result = await page.evaluate(async (path) => {
+      const response = await fetch(path, { headers: { Range: 'bytes=0-15' } })
+      const audio = new Audio(path)
+      audio.muted = true
+      await audio.play()
+      audio.pause()
+      return [
+        response.status,
+        response.headers.get('Content-Type'),
+        response.headers.get('Content-Range'),
+        Array.from(new Uint8Array(await response.arrayBuffer())),
+      ]
+    }, clip.path)
+    assert.deepEqual(result, [
+      206,
+      'audio/mpeg',
+      'bytes 0-15/' + clip.bytes,
+      Array.from(get(after, clip.path).subarray(0, 16)),
+    ])
+  }
   const scope = await page.evaluate(async () => {
     const keys = await caches.keys()
     const root = await navigator.serviceWorker.getRegistration()
@@ -147,6 +176,7 @@ try {
     'to',
     next.version,
     'including sticky worker recovery, mixed-CDN rejection, scoped cache cleanup and offline invitation navigation',
+    clips.length ? 'plus single-bank install and offline voice playback' : '',
   )
 } finally {
   await b.close()

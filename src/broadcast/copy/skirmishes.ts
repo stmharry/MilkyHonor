@@ -22,16 +22,16 @@ export const ultimates = pool(
     ['對面站位要調整嗎？', 'Does the other side need to reposition?', '对面要调整站位吗？'],
   ],
   [
-    ['這招要加收特效費嗎？', 'Do those effects cost extra?', '这特效得加钱吧？'],
+    ['特效這麼搶戲，誰是主角啊？', 'Are the effects stealing the show?', '这特效也太抢戏了吧？'],
     ['好啦，知道你有大了！', 'Okay, we get it. You had ult!', '行了，知道你有大了！'],
     ['導播，這段有錄到吧？', 'Please tell me we were recording.', '导播，这段录下来了吧？'],
     ['誰還敢說這顆鍵沒用？', 'See? That button does work!', '瞧，这个键还是好使的！'],
   ],
   [
-    ['先把杯子放穩！', 'Hang on to your cups!', '先把杯子放稳！'],
-    ['招牌珍奶，現點現搖！', 'House special, shaken to order!', '招牌奶茶，现点现摇！'],
-    ['大招一開，直接全糖！', 'Full power, full sugar!', '大招一开，直接全糖！'],
-    ['這招得用粗吸管！', 'Gonna need a wider straw for that!', '这招得上粗吸管！'],
+    ['大招開了！誰敢往前站？', 'Ult’s out! Who dares step up?', '大招开了！谁还敢往前站？'],
+    ['這招一開，我都坐直了！', 'That ult made me sit up straight!', '这大招一开，我都坐直了！'],
+    ['欸，這時候交大？有意思喔！', 'Ulting now? Oh, this gets interesting!', '这时候交大？有点意思啊！'],
+    ['有人要接招嗎？我先閃！', 'Any takers? I’m getting out of there!', '谁来接这招？我先溜了！'],
   ],
 )
 
@@ -49,7 +49,7 @@ export const fights = pool(
     ['集火要快，別讓人拉掉。', 'Focus one before they can slip away.', '集火得快，别让人拉开。'],
     ['留一手控場防突進。', 'Save some crowd control for a dive.', '留个控制防突脸。'],
     ['誰能從側邊切進來？', 'Who can find a flank?', '谁能从侧翼切进来？'],
-    ['站太近，小心一起吃招。', 'Bunch up and one spell could catch everyone.', '别站太密，小心一起吃技能。'],
+    ['站太近，小心一起中招。', 'Bunch up and one spell could catch everyone.', '别站太密，小心一起中招。'],
     ['先拉開等下一輪技能嗎？', 'Back off until the next round of spells?', '要不要先拉开等下轮技能？'],
   ],
   [
@@ -59,10 +59,14 @@ export const fights = pool(
     ['有話不能打字說嗎？', 'Couldn’t this have been a group chat?', '有事不能在群里说吗？'],
   ],
   [
-    ['吸管往哪插都能碰到人！', 'No room to swing a straw!', '吸管往哪儿插都碰得到人！'],
-    ['這杯誰在搖啊？', 'Who’s shaking this thing?', '谁在摇这杯奶茶啊？'],
-    ['珍珠全黏在一起啦！', 'The pearls are all stuck together!', '珍珠全粘一块儿了！'],
-    ['說好微糖，火氣倒是加滿！', 'Light on sugar, heavy on the heat!', '说好三分糖，火气倒是十分！'],
+    ['這時候空一招，會出事喔！', 'One whiff could swing this whole fight!', '这时候空个技能，可要出事啊！'],
+    ['誰敢繞到後排去？', 'Who’s brave enough to dive the backline?', '谁敢绕过去切后排？'],
+    [
+      '這波要是殘血反打，我會瘋掉！',
+      'A low-health turnaround here? I’d lose it!',
+      '这波要是残血反打，我得喊疯了！',
+    ],
+    ['我只有兩隻眼睛，要看哪邊啦！', 'I’ve got two eyes! Where do I look?', '我就两只眼睛，先看哪边啊！'],
   ],
 )
 
@@ -90,10 +94,14 @@ export const duels = pool(
     ['兩位都要講最後一句喔？', 'Both trying to get the last word in?', '非得自己说最后一句是吧？'],
   ],
   [
-    ['兩根吸管搶最後一顆珍珠！', 'Two straws, one pearl left!', '两根吸管抢最后一颗珍珠！'],
-    ['誰先退，誰請客？', 'First to back off buys the tea?', '谁先退谁请奶茶？'],
-    ['等他們打完，茶都涼了吧？', 'Will my tea go cold first?', '等他俩打完，茶都凉了吧？'],
-    ['都點少冰，火氣降不下來！', 'Light ice won’t cool these two down!', '都点少冰，这火气可降不下来！'],
+    [
+      '先空招的，記得對鏡頭笑喔！',
+      'First one to whiff, smile for the camera!',
+      '先空技能的，记得对镜头笑啊！',
+    ],
+    ['再貪一下普攻，划算嗎？', 'Is one more basic attack worth the risk?', '再贪一下普攻，值吗？'],
+    ['這兩位，先說好打幾回合？', 'Did you two agree on a round limit?', '你俩商量好打几回合了吗？'],
+    ['先退的那個，會不會在演？', 'What if backing off is a trap?', '先撤的那个，会不会在演？'],
   ],
 )
 
@@ -104,27 +112,27 @@ export const purchases = pool(
     ['喔，選的是這一件！', 'Oh, so that’s the pick!', '嚯，选的是这件！'],
     ['快看，裝備欄更新啦！', 'Take a look at that inventory now!', '快看，装备栏更新了！'],
     ['下一波交手有看頭了！', 'Now I want to see that next fight!', '下波交手有看头了！'],
-    ['這筆錢花下去，能打多兇？', 'How aggressive can they get with that?', '这笔钱花下去，能打多凶？'],
+    ['有了這件，能打多兇？', 'How aggressive can they get with that?', '有了这件，能打多凶？'],
     ['有沒有人自願來試招？', 'Any volunteers to test that upgrade?', '有没有人自愿来试试？'],
   ],
   [
     ['要趁這波強勢期逼團嗎？', 'Force a fight on that item spike?', '要趁这波强势期逼团吗？'],
     ['先比一下雙方的大裝數。', 'Compare completed items on both sides.', '先比比两边的大件数。'],
     ['換血前，傷害得重算了。', 'Run the numbers again before trading.', '换血之前得重新算伤害了。'],
-    ['有了這件，能往前站嗎？', 'Can they afford to step up now?', '有这件能往前站了吗？'],
-    ['看對面怎麼出裝應對。', 'Watch for a counterbuy on the other side.', '看对面怎么出装应对。'],
+    ['有了這件，能往前站嗎？', 'Can they step up now?', '有这件能往前站了吗？'],
+    ['看對面怎麼出裝應對。', 'How will the other side adapt their build?', '看对面怎么出装应对。'],
   ],
   [
-    ['錢包說想靜一靜。', 'The wallet needs a moment.', '钱包说想静静。'],
+    ['裝備升級，膽子也跟著升級？', 'Did the courage stat go up too?', '装备升级了，胆子也跟着升级了？'],
     ['新裝上身，走兩步看看。', 'Give us a little runway walk.', '新装备穿上，走两步瞧瞧。'],
-    ['發票別丟，萬一不合身呢？', 'Keep the receipt. What if it doesn’t fit?', '小票留着，万一不合身呢？'],
-    ['這算必要開銷，對吧？', 'We’re calling that an essential purchase?', '这算刚需，对吧？'],
+    ['有這件就敢一打二了嗎？', 'Ready to take on two at once?', '有这件就敢一打二了？'],
+    ['裝備到位，走位也要到位喔。', 'Great gear. How’s the footwork?', '装备到位了，走位也得跟上啊。'],
   ],
   [
-    ['這件配什麼茶？', 'What tea goes with that?', '这件配哪款茶？'],
-    ['這個價錢能買幾杯珍奶？', 'How many bubble teas would that buy?', '这价钱够买几杯珍珠奶茶？'],
-    ['配料湊齊，封膜！', 'All the toppings are in. Seal it up!', '小料凑齐，封口！'],
-    ['裝備加大，奶茶也加大嗎？', 'Big upgrade! Upsize the tea too?', '装备升档，奶茶也升杯吗？'],
+    ['快切裝備欄，這件很關鍵！', 'Show me the build! This one matters!', '快切装备栏，这件很关键！'],
+    ['來啦！我等這件等好久了！', 'Finally! I’ve been waiting for that item!', '来了！我可等这件好久了！'],
+    ['這件一出，對線誰佔上風？', 'Who wins the lane matchup now?', '有了这件，对线谁占上风？'],
+    ['先別開打，對面有看到嗎？', 'Hold on! Has the other side noticed?', '先别急着打，对面发现了吗？'],
   ],
 )
 
@@ -152,10 +160,10 @@ export const escapes = pool(
     ['我快從椅子上滑下去了！', 'I’m about to slide off my seat!', '我都快从椅子上滑下去了！'],
   ],
   [
-    ['剩這一口，夠用嗎？', 'Can they stretch that last sip?', '就剩这口了，够吗？'],
-    ['我的珍奶都捏到變形了！', 'I’m squeezing the lid off my bubble tea!', '奶茶杯都快被我捏扁了！'],
-    ['茶還沒喝，手就開始抖了！', 'I’ve got the shakes before my first sip!', '茶还没喝，手就开始抖了！'],
-    ['拜託，這杯先別見底！', 'Please, don’t let that cup run dry!', '拜托，这杯可别见底！'],
+    ['這點血要是能活，我先鼓掌！', 'Survive on that and I’m on my feet!', '这点血要能活，我第一个鼓掌！'],
+    ['拜託，別在這時候被摸到！', 'Please don’t get clipped now!', '千万别在这时候被蹭到啊！'],
+    ['我現在連大氣都不敢喘！', 'I’m holding my breath for them!', '我现在大气都不敢喘！'],
+    ['現在誰敢喊安全？我不敢！', 'Who’s calling it safe? I’m not!', '现在谁敢说稳了？我可不敢！'],
   ],
 )
 
@@ -179,13 +187,13 @@ export const chases = pool(
   [
     ['鞋帶現在不能鬆！', 'Those laces better hold!', '鞋带千万别开！'],
     ['這趟算不算有氧？', 'Does this count as cardio?', '这算有氧运动吗？'],
-    ['追這麼緊，欠你錢喔？', 'Do they owe you money or something?', '追这么紧，欠你钱啊？'],
+    ['追這麼緊，想上精華喔？', 'Chasing a spot on the highlight reel?', '追这么紧，想上集锦啊？'],
     ['借過，煞車不見了！', 'Make way! No brakes!', '让一让，刹不住了！'],
   ],
   [
-    ['捧著杯底跑！', 'Running on the last sip!', '捧着杯底跑！'],
-    ['這單外送也太趕了！', 'That’s one rush delivery!', '这单外卖催得也太急了！'],
-    ['珍珠在杯底還真難追！', 'Ever chased a pearl around the cup?', '杯底那颗珍珠可真难追！'],
-    ['這速度，奶蓋要飛啦！', 'At this speed, there goes the milk foam!', '这速度，奶盖要飞了！'],
+    ['別貪啊，小心獵物回頭！', 'Don’t get greedy! They could turn on you!', '别贪啊，小心对面回头反打！'],
+    ['拜託，扭一下給我看！', 'Come on, give me one good juke!', '来个走位，扭一下给我看！'],
+    ['追到空招就好笑了！', 'Imagine chasing all that way to whiff!', '追了半天要是空技能就逗了！'],
+    ['這場追逐戰，我怎麼也在喘？', 'Why am I the one out of breath?', '这场追逐战，怎么我也跟着喘啊？'],
   ],
 )

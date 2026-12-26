@@ -210,3 +210,27 @@ test('a terminated match detaches both sessions so the arena can return to the m
   assert(a.sessions[0].disconnected && b.sessions[0].disconnected)
   assert(!a.statuses.includes('retrying'))
 })
+
+test('a live setting changed during transport loss converges privately on reconnect',async t=>{
+  const {Game}=await import('../src/sim/game.ts')
+  const {boosted}=await import('../src/sim/boost.ts')
+  let game!:InstanceType<typeof Game>
+  const {a,b,sockets}=await players(t,createHost('.',options=>(game=new Game(options)),new Set()))
+  const session=a.sessions[0]
+  const self=game.get(session.id)!
+  const other=game.get(b.sessions[0].id)!
+  session.setBoost!(true)
+  await until(()=>boosted(self))
+  assert(!boosted(other))
+  sockets[0].destroy()
+  await until(()=>self.bot && a.statuses.at(-1)==='retrying')
+  assert(!boosted(self))
+  session.setBoost!(false)
+  await until(()=>a.statuses.at(-1)==='open' && !self.bot && !boosted(self))
+  assert.equal(a.sessions[0],session)
+  assert.equal(a.sessions.length,1)
+  assert(!boosted(other))
+  assert.doesNotMatch(JSON.stringify(b.sessions[0].frame),/boost|is-armed/i)
+  assert.deepEqual(a.errors,[])
+  assert.deepEqual(b.errors,[])
+})

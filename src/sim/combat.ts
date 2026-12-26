@@ -1,3 +1,4 @@
+import { boosted } from './boost.ts'
 import type { Game } from './game.ts'
 import { gatePosition } from './rules.ts'
 import type { Cast, Context, Hit } from './kit.ts'
@@ -278,7 +279,8 @@ export class Combat {
       u.recallUntil = 0
       if (len(direction) > 0.2) u.dir = direction
       u.mp -= skill.cost
-      u.cd[slot] = skill.cd * (1 - Math.min(0.5, u.stats.haste + (u.buffs.blue?.value ?? 0)))
+      const haste = Math.min(0.45, u.stats.haste + (boosted(u) ? 0.15 : 0))
+      u.cd[slot] = skill.cd * (1 - Math.min(0.5, haste + (u.buffs.blue?.value ?? 0)))
       delete u.buffs.stealth
       this.history.unshift({ u, time: this.now, hero, slot })
       if (this.history.length > 64) this.history.pop()
@@ -403,6 +405,8 @@ export class Combat {
           tower.state.angry = this.now + 2.4
         }
     }
+    if (boosted(by)) power *= 1.18
+    if (boosted(v)) power *= 0.85
     // Regeneration and shields retain sub-HP precision. Count the actual
     // damage once for both the numbers above the target and the scoreboard.
     const previousHp = v.hp

@@ -21,7 +21,8 @@ MacBook Pro · 同桌對戰
    觀戰預設延遲十秒。可切換即時畫面、單方視野、語音播報或自動導播。
 7. 結束時回到終端機，按 Control+C。
 
-遊戲可離線運作。真人暱稱會出現在文字戰報中，開啟語音時也可能送至語音服務。
+英雄語音已內建，可在「設定」單獨關閉。播放不需金鑰，也不會向語音服務送出資料。
+遊戲可離線運作。觀戰台可選擇開啟即時播報。真人暱稱會出現在文字戰報中，開啟語音時也可能送至語音服務。
 建議使用可以公開唸出的暱稱。電腦角色只用英雄名稱。
 主機可在 ~/.env 或此資料夾的 .env 設定 FISH_AUDIO_API_KEY，重開主機後生效。
 可用 FISH_AUDIO_VOICE 指定 32 位十六進位語音 ID。金鑰只放在主機，請勿轉傳。
@@ -53,7 +54,8 @@ Play again for the same room. Ready up again after swapping sides.
 
 On the Mac, watch at http://localhost:7865/?spectate=1 or use the printed
 Broadcast address on a TV. The default spectator delay is ten seconds.
-Optional speech sends commentary including human nicknames to Fish Audio
+Hero voices are built in and work offline. Turn them off in Settings.
+Optional spectator speech sends commentary including human nicknames to Fish Audio
 when configured, then Microsoft if Fish is unavailable. The browser can use a
 system voice if both fail. That voice may use the network. Leave speech off
 for text-only commentary. Use nicknames you are happy to share.

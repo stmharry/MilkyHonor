@@ -185,7 +185,7 @@ try {
     await shot('peek')
     assert.ok(await page.locator('.mh-map canvas').evaluate((c) => c.hasPointerCapture(1)))
     await page.mouse.up()
-    await tap('.mh-score')
+    await tap('.mh-score b:first-of-type')
     await page.locator('[data-player]').first().waitFor()
     assert.equal(await page.locator('[data-player]').count(), 10)
     await shot('score-5v5')

@@ -15,19 +15,19 @@ export const exits = pool(
     ['先看兵線，有沒有機會碰塔？', 'Check the wave. Is the tower in reach?', '看眼兵线，能不能摸到塔？'],
     ['拿到擊殺，還剩多少血？', 'Kill secured. How much health is left?', '人头拿下了，血量还够吗？'],
     ['趁這個空檔整理兵線。', 'Good time to sort out the wave.', '趁这会儿把兵线理一理。'],
-    ['少個對手，能多吃多少兵？', 'How much extra farm can that kill buy?', '少了个对手，能多补几个兵？'],
+    ['少個對手，能多補幾隻兵？', 'How much extra farm can they get now?', '少了个对手，能多补几个兵？'],
   ],
   [
     ['畫面怎麼突然去色了？', 'Who turned the color off?', '画面怎么变黑白了？'],
-    ['這一趟，泉水直達。', 'Express service to the fountain.', '这班车直达泉水。'],
+    ['這一趟，泉水直達。', 'Next stop, the fountain!', '这班车直达泉水。'],
     ['現在可以放心眨眼了。', 'Safe to blink now.', '这下可以安心眨眼了。'],
     ['回程鍵省著下次用。', 'Save that recall button for next time.', '回城键留着下次按吧。'],
   ],
   [
-    ['回泉水補個冰。', 'Back to the fountain for ice.', '回泉水补个冰。'],
-    ['這杯算外帶。', 'Make that one to go.', '这杯打包带走。'],
-    ['人走了，冰塊還在轉。', 'Gone before the ice stopped spinning.', '人走了，冰块还在转。'],
-    ['吸管還插著耶！', 'Straw’s still in the cup!', '吸管还插着呢！'],
+    ['我才眨個眼，人呢？', 'I blinked. Where’d they go?', '我就眨了下眼，人呢？'],
+    ['收掉啦！這下誰敢補位？', 'Kill secured! Who dares fill that gap?', '拿下了！这下谁敢补位？'],
+    ['這分拿得我都拍桌了！', 'I nearly broke my desk over that kill!', '这一下看得我直拍桌子！'],
+    ['復活倒數開始，快搶節奏！', 'Respawn clock’s running! Push the pace!', '复活倒计时开始，快抢节奏！'],
   ],
 )
 
@@ -36,13 +36,13 @@ export const solos = pool(
     ['一個人就辦到了！', 'Did it all alone!', '一个人就拿下了！'],
     ['單挑這一分，贏得漂亮！', 'What a way to win the duel!', '这场单挑赢得漂亮！'],
     ['還需要找幫手嗎？', 'Who needs backup?', '这还用叫人帮忙吗？'],
-    ['這場單挑，贏家通吃！', 'Winner takes all in this duel!', '这场单挑，赢家通吃！'],
+    ['輸贏自己扛，這波扛住了！', 'All that pressure, and they won it solo!', '胜负全靠自己，这波扛住了！'],
     ['一對一，答案出來了！', 'That settles the one-on-one!', '一对一，有结果了！'],
     ['這個單殺，值得站起來拍手！', 'On your feet for that solo kill!', '这波单杀值得起立鼓掌！'],
     ['敢不敢再單挑一次？', 'Who wants a rematch after that?', '还敢再单挑一回吗？'],
   ],
   [
-    ['獨拿這筆錢，能補哪件裝？', 'What can that solo gold buy?', '这笔钱到手，能补哪件装备？'],
+    ['單殺到手，離大裝還差多少？', 'Solo kill! How close is that big item?', '单杀到手，离大件还差多少？'],
     ['下次單挑得重算傷害了。', 'Rethink the damage for the next duel.', '下次单挑，伤害得重新算了。'],
     ['單殺到手，血量夠不夠再打？', 'Solo kill. Enough health to go again?', '单杀到手，血量还够再打吗？'],
     ['再碰頭，先看雙方等級。', 'Watch the levels when they meet again.', '再碰面，先看双方的等级。'],
@@ -55,18 +55,18 @@ export const solos = pool(
     ['單挑教學，學費一條命。', 'Dueling lessons. Tuition is one life.', '单挑教学，学费交了一条命。'],
   ],
   [
-    ['一人份，沒分杯。', 'Single serving. No sharing.', '一人份，不用分杯。'],
-    ['一根吸管就夠。', 'One straw was plenty.', '一根吸管就够了。'],
-    ['自己點單，自己取餐。', 'Ordered and collected in person.', '自己下单，自己取茶。'],
-    ['從搖茶到封膜，全包。', 'Shook the tea and sealed it solo.', '从摇茶到封口，一人全包。'],
+    ['這個單殺，我給滿分！', 'Ten out of ten for that solo kill!', '这波单杀，我打满分！'],
+    ['這場單挑，我要看雙方視角！', 'Show me that duel from both sides!', '这波单杀，我要看双方视角！'],
+    ['換我上？我先叫隊友！', 'Me? I’d have called for backup!', '换我来？我先喊队友！'],
+    ['再遇到，誰敢先動手？', 'Who swings first in the rematch?', '下次碰上，谁还敢先动手？'],
   ],
 )
 
 export const firstBlood = pool(
   [
-    ['比分動了，第一分出爐！', 'And the scoreboard comes alive!', '比分动了，第一分来了！'],
+    ['比分動了，第一分來啦！', 'And the scoreboard comes alive!', '比分动了，第一分来了！'],
     ['這就是全場第一個擊殺！', 'There’s the opening kill!', '全场第一个人头诞生了！'],
-    ['誰先破蛋？答案揭曉！', 'Who scores first? There’s your answer!', '谁先打破僵局？答案来了！'],
+    ['誰先拿分？答案揭曉！', 'Who scores first? There’s your answer!', '谁先打破僵局？答案来了！'],
     ['零比零，到此為止！', 'That’s the end of zero-zero!', '零比零到此为止！'],
     ['一血！這一聲等好久啦！', 'First blood! I’ve been waiting to shout that!', '一血！就等着喊这一声了！'],
     ['這場的擊殺秀，開演啦！', 'And the kill count begins!', '这场的击杀秀，开演了！'],
@@ -74,7 +74,7 @@ export const firstBlood = pool(
   ],
   [
     ['首殺之後，先看兵線在哪。', 'First blood. Where’s the wave now?', '一血打完，先看兵线位置。'],
-    ['這一分能換到多少塔血？', 'Can that first kill buy any tower damage?', '拿了一血，能磨掉多少塔血？'],
+    ['這一分能換到多少塔血？', 'Can they turn first blood into tower damage?', '拿了一血，能磨掉多少塔血？'],
     ['首殺拿了，裝備能搶先成形嗎？', 'Will the opener mean an earlier item?', '一血到手，能先做出装备吗？'],
     ['破了僵局，該推還是該回？', 'With the deadlock broken, push or reset?', '僵局打破了，推线还是回城？'],
     ['首殺之後，留意等級差。', 'Watch the level gap after first blood.', '一血过后，注意双方等级差。'],
@@ -86,10 +86,10 @@ export const firstBlood = pool(
     ['零比零的合照拍了沒？', 'Did anyone get a picture of zero-zero?', '零比零，来得及截图吗？'],
   ],
   [
-    ['第一杯，還沒封膜。', 'First cup. Lid still off.', '第一杯还没封口呢。'],
-    ['茶還沒涼，首殺到帳。', 'First blood while the tea’s still hot.', '茶还没凉，一血到账。'],
-    ['開局第一口，有點嗆。', 'Bit of a kick to that first sip.', '开局第一口，有点呛。'],
-    ['第一聲乾杯，有人先倒了。', 'First toast, and someone’s down.', '刚喊干杯就倒了一位。'],
+    ['導播，開場精華就用這段！', 'That’s our opening highlight right there!', '导播，开场集锦就用这段！'],
+    ['第一個倒的，想不想打回來？', 'First one down. Time for revenge?', '第一个倒下的，想不想打回来？'],
+    ['一血！我這嗓子才剛暖好耶！', 'First blood! I just warmed up my voice!', '一血！我这才刚开嗓呢！'],
+    ['僵局破了，下一個會是誰？', 'Deadlock broken! Who’s next?', '僵局打破了，下一个会是谁？'],
   ],
 )
 
@@ -117,10 +117,10 @@ export const ambush = pool(
     ['園藝課沒教這個。', 'They skipped this in gardening class.', '园艺课可没教这招。'],
   ],
   [
-    ['草裡藏的可不是茶葉。', 'That’s no tea plant!', '草里藏的可不是茶叶。'],
-    ['路邊試喝，代價一條命。', 'Free roadside sample. Cost one life.', '路边试喝，代价一条命。'],
-    ['下次先用吸管探草。', 'Check the brush with a straw next time.', '下回先拿吸管探探草。'],
-    ['誰把地雷種進茶園？', 'Who mined the tea garden?', '谁在茶园里埋了雷？'],
+    ['哇，重播也會被嚇到耶！', 'That’ll scare me on the replay too!', '好家伙，看回放都得吓一跳！'],
+    ['這片草，拜託幫我畫個圈！', 'Circle that bush for me, please!', '这片草，快给我画个圈！'],
+    ['換我走這條路，我也躲不掉！', 'I’d have walked right into that too!', '换我走这条路，我也得中招！'],
+    ['這下誰還敢拿臉探草？', 'Who dares facecheck that bush now?', '这下谁还敢用脸探草？'],
   ],
 )
 
@@ -142,7 +142,7 @@ export const aces = pool(
     ],
     ['哪一路的兵線最靠前？', 'Which wave is furthest up the map?', '哪一路兵线压得最深？'],
     ['能直上高地嗎？看小兵！', 'Can they break the base? Watch the minions!', '能直接上高地吗？看兵线！'],
-    ['推塔還是吃龍？得趕快選！', 'Towers or a boss? Make the call fast!', '推塔还是拿龙？得赶紧选！'],
+    ['推塔還是拿龍？得趕快選！', 'Towers or a boss? Make the call fast!', '推塔还是拿龙？得赶紧选！'],
     [
       '全倒了，這時候最怕浪費時間。',
       'With everyone down, every second counts.',
@@ -156,10 +156,10 @@ export const aces = pool(
     ['對面集體切到觀眾席！', 'The other team just got front row seats!', '对面全员进了观众席！'],
   ],
   [
-    ['場上連個收杯子的都沒留！', 'Nobody left to clear the cups!', '杯子谁收啊，人都没了！'],
-    ['整隊去泉水開奶茶趴！', 'Team milk tea party at the fountain!', '全队回泉水喝奶茶去了！'],
-    ['這桌連椅子都收了！', 'Chairs up. That table’s done!', '这桌连椅子都收走了！'],
-    ['全員外帶，誰顧飲料店？', 'All to go. Who’s running the tea shop?', '全员打包，奶茶店谁看着？'],
+    ['看那排倒數，壯觀耶！', 'Look at that wall of respawn timers!', '这一排复活倒计时，壮观啊！'],
+    ['現在對手只剩時間啦！', 'Now it’s a race against the clock!', '这下得跟时间赛跑了！'],
+    ['團滅！兵線在哪？快切過去！', 'Ace! Find me that wave, quick!', '团灭！兵线呢？快切过去！'],
+    ['全倒！敢不敢直衝水晶？', 'All down! Straight for the crystal?', '全倒了！敢不敢直奔水晶？'],
   ],
 )
 
@@ -199,10 +199,14 @@ export const shutdowns = pool(
     ['連續劇今天播到這裡。', 'That’s the season finale.', '连杀连续剧，今天就播到这儿。'],
   ],
   [
-    ['這杯沒辦法再續了。', 'No more refills on that one.', '这杯续不了啦。'],
-    ['手感正燙，碰上冰塊。', 'Hot streak, meet ice.', '手正热呢，撞上冰块了。'],
-    ['這張長單總算結了。', 'That tab’s finally closed.', '这一长串总算结账了。'],
-    ['這串連殺可以封膜了！', 'Seal the cup. That streak’s a wrap!', '这杯连杀奶茶，封口了！'],
+    ['誰說只能躲？還能終結啊！', 'Why run when you can shut them down?', '谁说只能躲？还能终结啊！'],
+    ['我都快忘了這位也會倒！', 'I forgot that player could even go down!', '我都快忘了这位也会倒了！'],
+    [
+      '這個終結，我要聽兩邊語音！',
+      'I need both teams’ comms on that shutdown!',
+      '这波终结，我想听两边的语音！',
+    ],
+    ['賞金到手，接下來要盯誰？', 'Bounty claimed! Who’s the target now?', '赏金到手，这下该盯谁了？'],
   ],
 )
 
@@ -213,13 +217,17 @@ export const multiKills = [
       ['我才喊完一個，又一個！', 'I just called one and there’s another!', '我才报完一个，又来一个！'],
       ['這一波，連拿兩分！', 'Back-to-back kills in the bag!', '这一波连拿两分！'],
       ['聽到沒？第二個也收了！', 'Hear that? Kill number two!', '听见没？第二个也收了！'],
-      ['一殺哪夠？直接翻倍！', 'Why stop at one? Make it a double!', '一个哪够？直接翻倍！'],
+      ['一殺哪夠？直接翻倍！', 'Why stop at one? Double kill!', '一个哪够？直接翻倍！'],
       ['這雙殺，喊起來真過癮！', 'Now that’s a double I love to call!', '这双杀喊得真过瘾！'],
       ['連著兩次，都是同一個人拿的！', 'Two in a row under the same name!', '连着两次，全让一个人拿了！'],
     ],
     [
       ['連收兩顆，先看剩多少血。', 'Two secured. Check the health bar.', '连拿两个，先看还剩多少血。'],
-      ['雙殺的錢，夠買下一件嗎？', 'Will that double pay for the next item?', '双杀这笔钱够买下一件吗？'],
+      [
+        '雙殺到手，下一件裝還差多少？',
+        'Two kills! How close is that next item?',
+        '双杀到手，离下一件装备还差多少？',
+      ],
       [
         '第二個到手，技能還剩哪些？',
         'Two kills in. Which skills are still up?',
@@ -235,10 +243,10 @@ export const multiKills = [
       ['計分板別偷懶，要加二喔。', 'Scorekeeper, that’s two. Stay with me.', '记分员别偷懒，得加二啊。'],
     ],
     [
-      ['第二杯不用等。', 'No wait for the second cup.', '第二杯直接上。'],
-      ['買一送一，泉水限定。', 'Two for one at the fountain.', '买一送一，泉水限定。'],
-      ['一手一杯，剛剛好。', 'A cup in each hand. Perfect.', '一手一杯，刚刚好。'],
-      ['第一口還沒嚥，第二口來了。', 'Two sips without a breath.', '第一口还没咽，第二口来了。'],
+      ['第二個也倒了，我喊到岔氣！', 'Two down! I’m out of breath!', '第二个也倒了，我都喊岔气了！'],
+      ['雙殺！再追會不會太貪？', 'Double kill! Is chasing another too greedy?', '双杀！再追是不是有点贪？'],
+      ['一個人連拿兩個，誰來攔啊？', 'Two straight! Who can stop this player?', '一个人连拿两个，谁来拦啊？'],
+      ['雙殺！第三個敢靠過來嗎？', 'Double kill! Who dares be number three?', '双杀！第三个敢靠近吗？'],
     ],
   ),
   pool(
@@ -252,7 +260,7 @@ export const multiKills = [
       ['一個人連收三顆！', 'One player takes all three!', '一个人连拿三个头！'],
       ['三連拍，張張都能當封面！', 'Three shots. Three magazine covers!', '三连拍，张张能上封面！'],
       ['好一記帽子戲法！', 'What a hat trick!', '好一个帽子戏法！'],
-      ['第三個也收下，還要再打嗎？', 'Three secured! Hungry for a fourth?', '第三个也收了，还想要第四个吗？'],
+      ['第三個也收下，還要再打嗎？', 'Three secured! Going for a fourth?', '第三个也收了，还想要第四个吗？'],
       ['一、二、三！我沒數錯吧？', 'One, two, three! Did I count that right?', '一二三！我没数错吧？'],
     ],
     [
@@ -289,10 +297,10 @@ export const multiKills = [
       ['數到三才喊停，來得及嗎？', 'Was I supposed to say stop on three?', '数到三才喊停，还来得及吗？'],
     ],
     [
-      ['第三杯得靠下巴夾。', 'Third cup tucked under the chin.', '第三杯得靠下巴夹。'],
-      ['三杯連發，封膜機冒煙了。', 'Three in a row. The sealer is smoking.', '三杯连发，封口机冒烟了。'],
-      ['一杯茶，三份料。', 'One tea, three toppings.', '一杯茶加三样料。'],
-      ['三連響，收銀機按不過來。', 'Three dings. The till can’t keep up.', '连响三声，收银机按不过来了。'],
+      ['第三個也倒！我直接跳起來！', 'Third one down! I’m out of my seat!', '第三个也倒了！我直接蹦起来了！'],
+      ['三殺！這下誰還敢上去單挑？', 'Triple kill! Who’d take that duel now?', '三杀！这下谁还敢上去单挑？'],
+      ['這波三殺，哪一下最帥？', 'Pick your favorite kill of the three!', '这波三杀，哪一下最帅？'],
+      ['先別切畫面，會停在三殺嗎？', 'Stay with this! Does it stop at three?', '先别切镜头，三杀就收手吗？'],
     ],
   ),
   pool(
@@ -319,10 +327,10 @@ export const multiKills = [
       ['四次了，播報費能按次算嗎？', 'Four calls. Can I get paid per kill?', '都四次了，解说费能按次算吗？'],
     ],
     [
-      ['四杯裝滿，提袋要破了。', 'Four cups. The bag is giving way.', '四杯装满，袋子快破了。'],
-      ['四格杯架全滿。', 'All four slots in the tray are full.', '四格杯架全满。'],
-      ['四杯下肚，還喝得下嗎？', 'Four down. Room for more?', '四杯下肚，还喝得下吗？'],
-      ['差一杯就能換大獎。', 'One stamp away from the grand prize.', '差一杯就能换大奖。'],
+      ['四殺！我可以先喊五嗎？', 'Quad kill! Can I say five yet?', '四杀！我能先喊五吗？'],
+      ['第四個倒了，快看小地圖！', 'Four down! Eyes on the minimap!', '第四个倒了，快看小地图！'],
+      ['追不追？這個五殺好誘人啊！', 'Risk the chase? That penta’s so tempting!', '追不追？这五杀太诱人了！'],
+      ['四殺！我麥克風先拿遠一點！', 'Quad kill! Better move my mic back!', '四杀！我先把麦拿远点！'],
     ],
   ),
   pool(
@@ -347,7 +355,7 @@ export const multiKills = [
         '连拿五个，最早倒的复活了吗？',
       ],
       ['五殺打完，有機會一波嗎？', 'Can they end the game off that penta?', '五杀打完，有机会一波推掉吗？'],
-      ['五筆賞金，下一件要出什麼？', 'Five payouts. What’s the next buy?', '五笔击杀奖励，下一件出什么？'],
+      ['五殺到手，下一件要出什麼？', 'Penta secured. What’s next in the build?', '五杀到手，下一件出什么？'],
       ['拿下五殺，還有多少人能推？', 'After the penta, who’s left to push?', '五杀到手，还有几个人能推？'],
     ],
     [
@@ -357,10 +365,14 @@ export const multiKills = [
       ['這段精華，片名就叫五殺。', 'Call that highlight reel Five.', '这段集锦，片名就叫五杀。'],
     ],
     [
-      ['五杯全包，今天這桌我請！', 'All five! This round is on me!', '五杯全包，今天这桌我请！'],
-      ['五顆珍珠，一口吸完！', 'Five pearls in a single sip!', '五颗珍珠，一口吸完！'],
-      ['集滿五點，店長親自鼓掌！', 'Five stamps! Even the manager is clapping!', '集满五点，店长亲自鼓掌！'],
-      ['第五杯封膜，這張單裱起來！', 'Fifth cup sealed. Frame that receipt!', '第五杯封口，这张单裱起来！'],
+      ['五殺！導播，切我，我跪了！', 'Penta! Cut to me, I’m bowing down!', '五杀！导播切我，我跪了！'],
+      ['我以為四殺就很扯了耶！', 'And I thought four was wild!', '我还以为四杀就够离谱了！'],
+      ['這五殺，慢動作從頭放！', 'All five in slow motion, from the top!', '这波五杀，从头放慢镜头！'],
+      [
+        '五殺啦！隔壁棚都聽到了吧！',
+        'Pentakill! Did the next studio hear me?',
+        '五杀！隔壁演播室都听见了吧！',
+      ],
     ],
   ),
 ]

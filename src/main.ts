@@ -1,3 +1,4 @@
+import { armed } from './ui/boost.ts'
 import type { PartyReturn } from './net/api.ts'
 import { Broadcast } from './broadcast/index.ts'
 import type { Bridge } from './bridge.ts'
@@ -95,6 +96,7 @@ function start() {
       exit: back,
       play: solo,
       click: () => sound.effects.play('click'),
+      voice: (hero) => sound.heroes.select(hero),
     })
   }
   function spectate(direct: boolean) {
@@ -116,6 +118,7 @@ function start() {
     sound.play(false)
     lobby = new Lobby(panels, {
       returning,
+      voice: (hero) => sound.heroes.select(hero),
       lang: prefs.lang,
       name: prefs.name,
       hero: prefs.hero,
@@ -136,6 +139,7 @@ function start() {
       return
     }
     loading = true
+    if (armed()) session.setBoost?.(true)
     cleanup()
     cover.hidden = false
     menu.hidden = true
@@ -159,6 +163,7 @@ function start() {
             warned = false
           const b: Bridge = {
             id: session.id,
+            setBoost: (enabled) => session.setBoost?.(enabled),
             feedback: session.feedback,
             get rttMs() {
               return session.rttMs
@@ -252,6 +257,7 @@ function start() {
               )
               if (frame.winner === null) hud.update()
               sound.effects.update(frame, me(), session.feedback)
+              sound.heroes.update(frame, me())
               if (!finished) return
               over = true
               for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()

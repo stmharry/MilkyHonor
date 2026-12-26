@@ -108,6 +108,7 @@ export interface Frame {
   roster:Unit[] // full scoreboards, hidden opponents have x,z=-1 and no private state
 }
 export interface Session {
+  setBoost?(enabled:boolean):void
   readonly rttMs?:number
   takeParty?:()=>import('../net/api.ts').PartyReturn | undefined
   readonly feedback?: import('../net/feedback.ts').Feedback

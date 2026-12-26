@@ -1,0 +1,245 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { setImmediate as flush } from 'node:timers/promises'
+import { voiceURL } from '../src/art/voices.ts'
+import { HERO_IDS, type Frame, type GameEvent, type Unit } from '../src/sim/types.ts'
+import { HeroVoices } from '../src/view/hero-voices.ts'
+
+const me = { id: 1, kind: 'hero', hero: 'frog', team: 0 } as Unit
+const enemy = { id: 2, kind: 'hero', hero: 'cat', team: 1 } as Unit
+const cast = (id: number, time: number): GameEvent => ({
+  id, time, type: 'cast', slot: 2, source: me.id, target: 0, team: 0, x: 0, z: 0,
+})
+const kill = (id: number, time: number): GameEvent => ({
+  ...cast(id, time), type: 'kill', target: enemy.id,
+})
+function frame(time: number, ...events: GameEvent[]): Frame {
+  return {
+    time, tick: Math.round(time * 20), mode: 'duel', winner: null, events,
+    units: [me], roster: [me, enemy], shots: [], zones: [], walls: [],
+    runes: [], kills: [0, 0], vanguard: [0, 0], tyrant: [0, 0],
+  }
+}
+
+class Source {
+  buffer!: string
+  output?: GainNode
+  stopped = false
+  onended?: () => void
+  constructor(private started: Source[]) {}
+  connect(node: GainNode) {
+    this.output = node
+  }
+  start() {
+    this.started.push(this)
+  }
+  stop() {
+    this.stopped = true
+  }
+  disconnect() {
+    this.output = undefined
+  }
+}
+
+function fixture(t: TestContext) {
+  const requests: string[] = []
+  const signals: AbortSignal[] = []
+  const started: Source[] = []
+  const master = {} as GainNode
+  const audio = {
+    state: 'running',
+    currentTime: 0,
+    active: true,
+    createBufferSource: () => new Source(started),
+    decodeAudioData: async (data: ArrayBuffer) => new TextDecoder().decode(data),
+  }
+  const bus = { context: audio as unknown as AudioContext, master }
+  const voices = new HeroVoices(() => (audio.active ? bus : undefined))
+  const network = { get: async (url: string) => new Response(url) }
+  const original = globalThis.fetch
+  globalThis.fetch = async (input, init) => {
+    requests.push(String(input))
+    signals.push(init!.signal!)
+    return network.get(String(input))
+  }
+  t.after(() => {
+    globalThis.fetch = original
+    voices.dispose()
+  })
+  voices.setEnabled(true)
+  return { voices, audio, master, network, requests, signals, started }
+}
+
+test('only the latest pick reaches the shared master, even across a slow decode', async (t) => {
+  const { voices, audio, master, requests, signals, started } = fixture(t)
+  audio.active = false
+  voices.select('bean')
+  assert.deepEqual(requests, [])
+  audio.active = true
+  audio.state = 'suspended'
+  let release!: () => void
+  const slow = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const decode = audio.decodeAudioData
+  audio.decodeAudioData = async (bytes) => {
+    const url = await decode(bytes)
+    if (url === voiceURL('frog', 'select')) await slow
+    return url
+  }
+  voices.select('frog')
+  voices.select('frog')
+  await flush()
+  audio.state = 'running'
+  voices.select('cat')
+  await flush()
+  assert.equal(signals[0].aborted, true)
+  release()
+  await flush()
+  assert.deepEqual(requests, [voiceURL('frog', 'select'), voiceURL('cat', 'select')])
+  assert.deepEqual(started.map((s) => s.buffer), [requests[1]])
+  assert.equal(started[0].output, master)
+  voices.select('dog')
+  assert(started[0].stopped)
+  assert.equal(started[0].output, undefined)
+  await flush()
+  assert.equal(started[1].buffer, voiceURL('dog', 'select'))
+})
+
+test('an activating pick can finish resuming during load and failed requests are retryable', async (t) => {
+  const { voices, network, audio, started, requests } = fixture(t)
+  const get = network.get
+  network.get = async () => new Response(null, { status: 503 })
+  voices.select('tea')
+  await flush()
+  network.get = get
+  const decode = audio.decodeAudioData
+  audio.decodeAudioData = async () => {
+    throw Error('unsupported data')
+  }
+  voices.select('tea')
+  await flush()
+  audio.decodeAudioData = decode
+  audio.state = 'suspended'
+  voices.select('tea')
+  audio.state = 'running'
+  await flush()
+  assert.equal(requests.length, 3)
+  assert.deepEqual(started.map((s) => s.buffer), [voiceURL('tea', 'select')])
+})
+
+test('decoded picks use a bounded least-recently-used cache across scenes', async (t) => {
+  const { voices, requests } = fixture(t)
+  for (const hero of [...HERO_IDS.slice(0, 8), 'frog', 'rooster', 'frog', 'powder'] as const) {
+    voices.select(hero)
+    await flush()
+    voices.reset()
+  }
+  assert.equal(requests.filter((url) => url === voiceURL('frog', 'select')).length, 1)
+  assert.equal(requests.filter((url) => url === voiceURL('powder', 'select')).length, 2)
+})
+
+test('consume late joins, gaps, muted and locked frames without replay, including on rewind', async (t) => {
+  const { voices, audio, requests } = fixture(t)
+  voices.update(frame(8, cast(1, 8)), me)
+  voices.update(frame(8, cast(1, 8)), me)
+  voices.update(frame(7, cast(2, 7)), me)
+  voices.update(frame(9, cast(3, 8.5)), me)
+  voices.update(frame(15, kill(4, 15)), me)
+  voices.setEnabled(false)
+  voices.update(frame(15.1, cast(5, 15.1)), me)
+  voices.setEnabled(true)
+  voices.update(frame(15.1, cast(5, 15.1)), me)
+  audio.state = 'suspended'
+  voices.update(frame(15.2, kill(6, 15.2)), me)
+  audio.state = 'running'
+  voices.update(frame(15.2, kill(6, 15.2)), me)
+  await flush()
+  assert.deepEqual(requests, [])
+  voices.update(frame(15.2, cast(7, 15.2)), me)
+  await flush()
+  assert.deepEqual(requests, [voiceURL('frog', 'ultimate')])
+})
+
+test('a confirmed local ultimate takes priority over immediate hero kills and allows one quip', async (t) => {
+  const { voices, started, requests } = fixture(t)
+  voices.update(frame(0), me)
+  voices.update(
+    frame(
+      1,
+      cast(-1, 1),
+      { ...cast(1, 1), source: enemy.id },
+      { ...cast(2, 1), slot: 1 },
+      { ...kill(3, 1), source: enemy.id },
+      { ...kill(4, 1), target: 99 },
+    ),
+    me,
+  )
+  assert.deepEqual(requests, [])
+  const accepted = frame(1, cast(5, 1), kill(6, 1))
+  voices.update(accepted, me)
+  voices.update(accepted, me)
+  voices.update(frame(1.1, kill(7, 1.1)), me)
+  await flush()
+  assert.deepEqual(requests, [voiceURL('frog', 'ultimate')])
+  started[0].onended!()
+  await flush()
+  assert.equal(started[0].output, undefined)
+  assert.deepEqual(started.map((s) => s.buffer), [voiceURL('frog', 'ultimate'), voiceURL('frog', 'kill')])
+  started[1].onended!()
+  voices.update(frame(1.2, cast(5, 1), kill(7, 1.1), cast(8, 1.2), kill(9, 1.2)), me)
+  await flush()
+  assert.equal(started.length, 2)
+  for (let time = 2; time <= 6; time++) voices.update(frame(time), me)
+  voices.update(frame(7, kill(10, 7)), me)
+  await flush()
+  assert.equal(started[2].buffer, voiceURL('frog', 'kill'))
+  assert.equal(requests.length, 2)
+})
+
+for (const action of ['disable', 'end', 'reset', 'dispose', 'reconnect', 'expire'] as const) {
+  test(`${action} prevents a queued kill from speaking after the shout`, async (t) => {
+    const { voices, started, audio, requests } = fixture(t)
+    voices.update(frame(0), me)
+    voices.update(frame(1, cast(1, 1), kill(2, 1)), me)
+    await flush()
+    const ended = started[0].onended!
+    if (action === 'disable') voices.setEnabled(false)
+    if (action === 'end') voices.update({ ...frame(1.1), winner: 0 }, me)
+    if (action === 'reset') voices.reset()
+    if (action === 'dispose') voices.dispose()
+    if (action === 'reconnect') voices.update(frame(4, kill(3, 4)), me)
+    if (action === 'expire') audio.currentTime += 10
+    else assert(started[0].stopped)
+    voices.setEnabled(true)
+    ended()
+    if (action === 'dispose' || action === 'end') voices.update(frame(1.2, kill(3, 1.2)), me)
+    await flush()
+    assert.equal(started.length, 1)
+    assert.deepEqual(requests, [voiceURL('frog', 'ultimate')])
+  })
+}
+
+test('reset and disable abort unfinished fetches even when the transport ignores cancellation', async (t) => {
+  const { voices, started, network, signals, audio } = fixture(t)
+  let release!: (response: Response) => void
+  network.get = () =>
+    new Promise<Response>((resolve) => {
+      release = resolve
+    })
+  let decodes = 0
+  audio.decodeAudioData = async () => String(++decodes)
+  for (const reset of [true, false]) {
+    voices.select('frog')
+    if (reset) voices.reset()
+    else voices.setEnabled(false)
+    assert(signals.at(-1)!.aborted)
+    voices.setEnabled(true)
+    const late = new Response('late')
+    release(late)
+    await flush()
+    assert.equal(late.bodyUsed, false)
+  }
+  assert.equal(decodes, 0)
+  assert.equal(started.length, 0)
+})

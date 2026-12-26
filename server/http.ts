@@ -31,6 +31,7 @@ const mime = new Map(
     '.webp': 'image/webp',
     '.avif': 'image/avif',
     '.mp3': 'audio/mpeg',
+    '.bin': 'application/octet-stream',
     '.ogg': 'audio/ogg',
     '.wav': 'audio/wav',
     '.wasm': 'application/wasm',

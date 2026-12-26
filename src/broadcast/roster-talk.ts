@@ -19,9 +19,9 @@ const profiles: Record<HeroId, Words> = {
     '奶粉在看星星。被牵走的那位，记得挥挥手。',
   ],
   bean: [
-    '奶豆挑鞋只問一件事，鞋底耐不耐磨？',
-    'Milky Bean only asks how long the soles will last.',
-    '奶豆挑鞋只问一件事，鞋底耐不耐磨？',
+    '奶豆腿這麼短，怎麼跑到最後是攝影師在喘？',
+    'Milky Bean has the shortest legs. Why is the cameraman out of breath?',
+    '奶豆腿这么短，怎么跑到最后是摄像师在喘？',
   ],
   sigma: [
     '西格瑪奶蛙說再等一秒。這一秒要等多久？',
@@ -29,9 +29,9 @@ const profiles: Record<HeroId, Words> = {
     '西格玛奶蛙说再等一秒。这一秒要等多久？',
   ],
   dog: [
-    '奶狗出門送件。簽收的時候，記得站穩。',
-    'Milky Dog delivers. Plant your feet before you sign.',
-    '奶狗出门送件。签收的时候，记得站稳。',
+    '跟奶狗玩躲貓貓，誰准牠用鼻子的？',
+    'Who let Milky Dog use that nose in hide-and-seek?',
+    '跟奶狗玩捉迷藏，谁让它用鼻子了？',
   ],
   cat: [
     '奶貓的腳步很輕，耳機開再大聲也沒用。',
@@ -39,14 +39,14 @@ const profiles: Record<HeroId, Words> = {
     '奶猫的脚步很轻，耳机开再大声也没用。',
   ],
   mouse: [
-    '奶鼠點餐先問，集點能不能再集點？',
-    'Milky Mouse wants loyalty points on the loyalty points.',
-    '奶鼠点餐先问，积分能不能再积分？',
+    '奶鼠聽到金幣落地，連哪一枚滾遠了都知道。',
+    'Milky Mouse can tell by ear which coin rolled away.',
+    '奶鼠一听金币落地，就知道哪枚滚远了。',
   ],
   rabbit: [
-    '奶兔的送貨紀錄上，連牆壁都簽過名。',
-    'Even the walls have signed for Milky Rabbit’s deliveries.',
-    '奶兔的送货记录上，连墙壁都签过名。',
+    '奶兔練跨欄，教練把欄杆換成牆了。',
+    'Milky Rabbit trains for hurdles. Coach had to put up walls.',
+    '奶兔练跨栏，教练把栏杆换成墙了。',
   ],
   rooster: [
     '奶雞一開嗓，導播先把耳機拿遠一點。',
@@ -59,14 +59,14 @@ const profiles: Record<HeroId, Words> = {
     '奶鱼刚才问我，河道有没有限速？',
   ],
   soy: [
-    '豆奶說這鍋湯不用扶。那可以扶一下主播嗎？',
-    'Soy Milk’s pot is steady. Could someone hold the caster up?',
-    '豆奶说这锅汤不用扶。那能扶一下主播吗？',
+    '打成這樣，煉金術師豆奶的湯居然一滴都沒灑！',
+    'Our alchemist Soy Milk fought through all that without spilling a drop of soup!',
+    '打成这样，炼金术士豆奶的汤居然一滴都没洒！',
   ],
   tea: [
-    '奶茶點了兩杯。店員數了一下，怎麼來了三位？',
-    'Milk Tea ordered two drinks. Why are there three customers?',
-    '奶茶点了两杯。店员数了一下，怎么来了三位？',
+    '兩台攝影機追著奶茶跑，拍到的三個全是分身！',
+    'Two cameras followed Milk Tea. We filmed three clones and missed the real one!',
+    '两台摄像机追着奶茶跑，拍到的三个全是分身！',
   ],
   little: [
     '小奶蛙想學播報。我講一句，牠就講兩句。',
@@ -79,9 +79,9 @@ const profiles: Record<HeroId, Words> = {
     '奶蛋的安全守则只有一条，别敲。',
   ],
   veil: [
-    '奶皮子從草裡探頭，隔壁那條路也看得見。',
-    'Milky Veil peeks out of the brush and waves to the next lane.',
-    '奶皮子从草里探头，隔壁那条路也看得见。',
+    '奶皮子最怕被秒，最拿手的也是秒人。',
+    'Milky Veil can drop you in a blink. It works both ways.',
+    '奶皮子最怕被秒，最擅长的也是秒人。',
   ],
   bottle: [
     '奶瓶把脈之前，先叫主播深呼吸。',
@@ -97,9 +97,9 @@ const profiles: Record<HeroId, Words> = {
 
 const desk: Words[] = [
   [
-    '主播桌上少了一根吸管。先別看我。',
-    'A straw has disappeared from the desk. Don’t look at me.',
-    '主播桌上少了一根吸管。先别看我。',
+    '導播叫我自然一點。好，我的手平常都放哪？',
+    'The director said to act natural. What do I do with my hands?',
+    '导播让我自然点。好，我平时手放哪儿来着？',
   ],
   [
     '手指放鬆一下。好，可以繼續緊張了。',
@@ -107,11 +107,11 @@ const desk: Words[] = [
     '手指放松一下。好，可以继续紧张了。',
   ],
   [
-    '你猜下一個回家的，會不會是想買鞋的？',
-    'Will the next hero home be shopping for boots?',
-    '你猜下一个回家的，会不会是想买鞋的？',
+    '猜猜誰會先回城？先看血條，再看誰膽子大。',
+    'Who recalls first? Check their health. Then check their nerve.',
+    '猜猜谁会先回城？先看血条，再看谁胆子大。',
   ],
-  ['趁現在喝口水，我幫你盯著。', 'Grab a sip of water. I’ll keep watch.', '趁现在喝口水，我帮你盯着。'],
+  ['趁現在眨個眼，我們輪流盯。', 'Go ahead and blink. We’ll take turns.', '趁现在眨眨眼，咱们轮流盯着。'],
   [
     '剛才誰說最後一局？我們有錄音喔。',
     'Who said one last game? We have that on tape.',
@@ -123,19 +123,19 @@ const desk: Words[] = [
     '有人按错键，第一个动作是看旁边有没有人。',
   ],
   [
-    '坐第一排的朋友，爆米花可以往後傳嗎？',
-    'Front row, could you pass the popcorn back?',
-    '坐第一排的朋友，爆米花能往后传吗？',
+    '第一排的朋友，標語舉低一點，我也想看。',
+    'Front row, lower those signs a little. I want to see too.',
+    '前排的朋友，牌子举低点，我也想看。',
   ],
   [
-    '這時候最怕耳機裡傳來一句，相信我。',
-    'Three dangerous words in your headset. Trust me, please.',
-    '这时候最怕耳机里传来一句，相信我。',
+    '耳機裡最可怕的三個字，相信我。',
+    'Three scary words on comms. I’ve got this.',
+    '耳机里最吓人的三个字，相信我。',
   ],
   [
-    '大家都在等機會，我在等那杯微糖。',
-    'They’re waiting for an opening. I’m waiting for my drink.',
-    '大家都在等机会，我在等那杯微糖。',
+    '兩邊都在等人先動，我連椅子都不敢轉。',
+    'Both sides are waiting for a move. I’m scared to swivel my chair.',
+    '双方都等着对面先动，我连椅子都不敢转。',
   ],
   [
     '鏡頭慢慢拉近，表情還是一模一樣。',
@@ -173,15 +173,15 @@ const desk: Words[] = [
     '残血回家要挑地方，路中间风有点大。',
   ],
   [
-    '買裝備不用回家，這間店送得特別快。',
-    'Shop on the move. Delivery here is instant.',
-    '买装备不用回家，这家店送得特别快。',
+    '線上就能出裝，不用特地回城喔。',
+    'You can gear up in lane. Save the recall.',
+    '线上就能出装备，不用特意回城啊。',
   ],
   ['想衝之前看一眼，閃現帶了嗎？', 'Before you dive, did you bring Flash?', '想冲之前看一眼，闪现带了吗？'],
   [
-    '想省點錢，從小件往上合就好。',
-    'You can build the big items one component at a time.',
-    '想省点钱，从小件往上合就好。',
+    '大件還差一點？先合個小件撐過這波。',
+    'Still short of a full item? A component might get you through this fight.',
+    '还差点才能出大件？先合个小件撑过这波。',
   ],
   [
     '有些招式要留到最後，尤其是保命的那招。',

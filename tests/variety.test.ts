@@ -21,7 +21,7 @@ test('every reaction pool mixes four styles without repeats until exhaustion or 
   const pools = [...Object.values(rest), ...multiKills]
   for (const pool of pools) {
     const labels = pool.map(styleOf)
-    for (const [style, fraction] of Object.entries({ hype: 0.35, tactics: 0.25, roast: 0.2, tea: 0.2 })) {
+    for (const [style, fraction] of Object.entries({ hype: 0.35, tactics: 0.25, roast: 0.2, banter: 0.2 })) {
       assert.ok(
         Math.abs(labels.filter((l) => l === style).length / pool.length - fraction) < 0.055,
         style + ' ' + pool[0][0],

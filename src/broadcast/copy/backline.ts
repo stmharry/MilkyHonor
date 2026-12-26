@@ -8,22 +8,18 @@ export const backline = {
         'Forty-five extra gold for the kill! Who could resist?',
         '击杀还多给四十五金币，这谁忍得住！',
       ],
-      [
-        '別人看血條，這位看的是標價。',
-        'We see a health bar. This one sees a price tag.',
-        '别人看血条，这位看的是标价。',
-      ],
+      ['先別訪問，牠在心算。', 'Hold the interview. The mouse is doing math.', '先别采访，它在心算呢。'],
       [
         '有聽到嗎？錢包在鼓掌。',
         'Hear that? A little round of applause from the wallet.',
         '听见了吗？钱包在鼓掌。',
       ],
       [
-        '折扣全隊享，獎金自己藏。',
-        'The team shares the discount. The bonus stays in the pocket.',
-        '折扣全队享，奖金自己藏。',
+        '隊友在數人頭，牠在數金幣。',
+        'The team counts kills. The mouse counts coins.',
+        '队友在数人头，它在数金币。',
       ],
-      ['這筆入袋，夠買下一件了嗎？', 'Does that payday cover the next item?', '这笔到手，够买下一件了吗？'],
+      ['金庫還塞得下嗎？', 'Any room left in that vault?', '金库还塞得下吗？'],
       [
         '每多一枚金幣，嘴角就再往上翹一點。',
         'The grin gets wider with every coin.',
@@ -58,11 +54,11 @@ export const backline = {
       ],
       ['這把硬幣，準星對著誰？', 'Who is lined up dead center for those coins?', '这把硬币，瞄的是谁？'],
       [
-        '站正中間要多付三成喔。',
-        'There is a thirty percent surcharge down the middle.',
-        '站正中间可得多付三成。',
+        '別站正中間，傷害多三成！',
+        'Dead center takes thirty percent more damage!',
+        '别站正中间，伤害高三成！',
       ],
-      ['錢包一抖，前面最好淨空！', 'One shake of the purse! Clear the area!', '钱包一抖，前面最好清场！'],
+      ['錢包一開，前面快閃！', 'That purse just opened! Duck!', '钱包一开，前面快躲！'],
       ['一把零錢，能刮到幾個？', 'How many can that handful of change catch?', '一把零钱，能刮到几个？'],
       [
         '平常一毛不拔，出手倒是很闊。',
@@ -75,23 +71,31 @@ export const backline = {
   rabbit: {
     kill: [
       [
-        '送到了！簽收人得等復活。',
-        'Delivered! The signature will have to wait for respawn.',
-        '送到了！收件人得复活了才能签收。',
+        '對手等復活，這隻兔子等得住嗎？',
+        'Can that rabbit sit still until they respawn?',
+        '对手等复活，这只兔子坐得住吗？',
       ],
-      ['這快遞，比到貨通知還快！', 'That delivery beat the delivery alert!', '这快递，比到货通知还快！'],
       [
-        '我才唸到地址，人就沒了！',
-        'I barely got through the address and down they go!',
-        '我才念到地址，人就没了！',
+        '兔子拿分，裁判還在起跑線！',
+        'Rabbit scores! The ref’s still at the start!',
+        '兔子得分，裁判还在起跑线！',
       ],
-      ['一單搞定，下一站往哪跑？', 'One delivery done! Where is the next stop?', '一单搞定，下一站往哪跑？'],
+      [
+        '我才喊個預備，人就倒了！',
+        'I barely got past “ready” and someone went down!',
+        '我才喊了声预备，人就倒了！',
+      ],
+      ['拿下一分，下一步往哪跳？', 'One down! Where does the rabbit hop next?', '拿下一分，下一步往哪儿跳？'],
       [
         '這種速度，慢動作拜託放兩次。',
         'At that speed we need the slow replay twice.',
         '这速度，慢放麻烦来两遍。',
       ],
-      ['恭喜，免費送回泉水！', 'Free express delivery straight to the fountain!', '恭喜，免费送回泉水！'],
+      [
+        '導播，終點照只拍到兩隻耳朵！',
+        'All we got at the finish was two ears!',
+        '导播，冲线照只拍到两只耳朵！',
+      ],
     ],
     ultimate: [
       [
@@ -100,12 +104,8 @@ export const backline = {
         '接力赛开跑，全队就一只兔子！',
       ],
       ['五秒三段，鏡頭跟緊了！', 'Three dashes in five seconds! Camera, keep up!', '五秒三段，镜头跟紧了！'],
-      [
-        '這一段落地，誰敢吃那發普攻？',
-        'Who wants to take the next shot after that dash?',
-        '这段落地，谁敢吃那下普攻？',
-      ],
-      ['能蹭個助攻再衝一段嗎？', 'Can a quick assist buy one more dash?', '能蹭个助攻再冲一段吗？'],
+      ['衝完那發普攻，誰敢硬扛？', 'Who’ll tank that shot after the dash?', '冲完那下普攻，谁敢硬扛？'],
+      ['蹭個助攻，能再衝一段嗎？', 'Can an assist reset one more dash?', '蹭个助攻，能再冲一段吗？'],
       [
         '自己跑得快，還想讓別人慢！',
         'All that speed and the next shot can slow you too!',
@@ -119,7 +119,7 @@ export const backline = {
     ],
     skill: [
       ['起跳！落地那發可別忘了。', 'Up we go! Remember the shot on landing.', '起跳！落地那一下可别忘了。'],
-      ['牆？快遞路線上沒畫這個。', 'A wall? That was never on the delivery map.', '墙？快递路线上没画这个。'],
+      ['前面有牆？正好練跨欄！', 'A wall? Perfect for hurdles!', '前面有墙？正好练跨栏！'],
       ['這一跳能躲掉什麼？', 'What can that little hop dodge?', '这一跳能躲掉什么？'],
       [
         '腳一離地，普攻又能打了！',
@@ -167,7 +167,7 @@ export const backline = {
         'Long-range wake-up call! Listen up down the line!',
         '超远程闹钟，整条线都听好了！',
       ],
-      ['風刃會穿人，別排隊啊！', 'That gust goes right through you! No lining up!', '风刃能穿人，别排队啊！'],
+      ['風刃會穿人，別站成一直線！', 'That gust pierces! Spread out sideways!', '风刃能穿人，别站成一条线！'],
       [
         '蓄力這一下，來得及往旁邊閃嗎？',
         'Can they sidestep it during the windup?',
@@ -187,10 +187,10 @@ export const backline = {
         '翅膀一拍，请保持社交距离！',
       ],
       ['旋風能把追兵推開嗎？', 'Can that cyclone peel off a pursuer?', '旋风能把追兵推开吗？'],
-      ['借過一下，低空飛行！', 'Heads up! Low-flying poultry!', '借过一下，低空飞行！'],
+      ['借過一下，低空飛行！', 'Heads up! Low-flying rooster!', '借过一下，低空飞行！'],
       [
         '這一滑，能拉開距離繼續點嗎？',
-        'Can that glide buy enough room to keep firing?',
+        'Can that glide make room for another shot?',
         '这一滑，能拉开距离继续点吗？',
       ],
       ['想貼臉？小心被吹走喔。', 'Get too close and you might get blown away.', '想贴脸？小心被吹走。'],
@@ -212,9 +212,9 @@ export const backline = {
         '歌姬独唱，对手只能听了。',
       ],
       [
-        '魚吃人，今天食物鏈倒過來了！',
-        'Fish eats player! The food chain just flipped!',
-        '鱼吃人，今天食物链反过来了！',
+        '這個高音，直接把對手唱下台！',
+        'That high note blew a rival offstage!',
+        '这记高音，直接把对手唱下台了！',
       ],
       ['這一尾，誰還敢說好抓？', 'Anyone still think this fish is an easy catch?', '这条鱼，谁还敢说好抓？'],
       [
@@ -225,25 +225,25 @@ export const backline = {
     ],
     ultimate: [
       [
-        '潮水來了，不到一秒就結冰！',
-        'Here comes the tide! Less than a second to the freeze!',
-        '潮水来了，不到一秒就结冰！',
+        '滿潮啦！不到一秒就要凍住了！',
+        'High tide! Less than a second to the freeze!',
+        '涨潮了！不到一秒就要冻住了！',
       ],
       [
-        '游出去啊，等一下只能用溜的！',
-        'Swim out now or bring ice skates!',
-        '赶紧游出去，待会儿就得穿冰鞋了！',
+        '快游啊！再慢就只能定格拍照了！',
+        'Swim! Or hold that pose for the camera!',
+        '快游啊！再慢就只能定格拍照了！',
       ],
-      ['這圈冰潮能封住退路嗎？', 'Can that icy tide cut off the retreat?', '这圈冰潮能封住退路吗？'],
+      ['這波潮水能封住退路嗎？', 'Can that tide cut off the retreat?', '这波潮水能封住退路吗？'],
       [
         '先慢再暈，誰還捨不得交閃？',
         'A slow into a stun! Who is still saving Flash?',
         '先减速再晕，谁还舍不得交闪？',
       ],
       [
-        '水溫急降，還有誰留在圈裡？',
-        'Temperature dropping fast! Who is still in the pool?',
-        '水温骤降，还有谁留在圈里？',
+        '歌姬開唱，誰還敢站第一排？',
+        'The diva’s on! Who dares stand up front?',
+        '歌姬开唱，谁还敢站最前排？',
       ],
       [
         '要是凍到了，隊友跟得上嗎？',
@@ -258,7 +258,7 @@ export const backline = {
         '嗖，潜下去！这一秒别想点到！',
       ],
       ['這一潛，能騙掉幾招？', 'How many spells can that dive bait out?', '这一潜，能骗出几个技能？'],
-      ['猜猜看，下一串泡泡在哪裡？', 'Guess where the next bubbles pop up?', '猜猜看，下一串泡泡在哪儿？'],
+      ['猜猜看，下一次在哪裡冒頭？', 'Guess where the diva comes up for air!', '猜猜看，下次会在哪儿冒头？'],
       ['水底加速，追得上再說！', 'Faster underwater! Good luck keeping up!', '水下加速，追得上再说！'],
       [
         '躲招還是繞背？看在哪裡冒頭！',
@@ -293,9 +293,9 @@ export const backline = {
         '这身板我不敢玩，这伤害我想要。',
       ],
       [
-        '手術結束，病人回泉水了。',
-        'Surgery complete. Patient back at the fountain.',
-        '手术结束，病人回泉水了。',
+        '刺客拿分！掌聲留到脫身再給！',
+        'Save the applause until the assassin gets out!',
+        '刺客拿分！等脱身了再鼓掌！',
       ],
     ],
     ultimate: [
@@ -326,14 +326,14 @@ export const backline = {
         '四分之一秒，来得及扭开吗？',
       ],
       [
-        '第一個吃鞭的，旁邊有隊友嗎？',
-        'Who is first in line for the whip? Any backup nearby?',
-        '第一个吃鞭的，旁边有队友吗？',
+        '第一個被抽到的，隊友在旁邊嗎？',
+        'Does the first target have backup nearby?',
+        '第一个被抽中的，队友在旁边吗？',
       ],
       [
-        '這鞭子穿過去，後面只吃一半。',
-        'After the first target, that whip deals half damage.',
-        '这鞭子穿过去，后面只吃一半。',
+        '鞭子穿過去，後面傷害剩一半。',
+        'Past the first target, the whip deals half damage.',
+        '鞭子穿过去，后面伤害只剩一半。',
       ],
       [
         '要是抽中，跑速直接砍半！',
@@ -342,7 +342,7 @@ export const backline = {
       ],
       [
         '落單又站第一個？這鞭多痛三成！',
-        'First in line and all alone? That whip hits thirty percent harder!',
+        'Alone up front? The whip hits thirty percent harder!',
         '落单还站第一个？这鞭多疼三成！',
       ],
     ],

@@ -1,5 +1,13 @@
 # 奶蛙榮耀 · Releases
 
+## 0.8.0 · 2026-12-26
+
+- Give each of the 17 heroes a Mandarin selection, ultimate and takedown line. Queue a recent takedown after the shout and suppress repeats during cooldowns.
+- Add a persisted Hero voices preference. The effect slider, global mute and page visibility also control playback. Short landscape settings use two columns.
+- Include 51 original Fish Audio s2-pro clips in a single verified offline download. Decode individual clips on demand. Runtime playback needs no key and makes no TTS calls.
+- Add a resumable authoring script, format and duration checks, and offline Web Audio tests.
+- Refresh the desk in all three languages with map reads, close escapes and hero rivalries. The kill scores and swords open the scoreboard independently of the match clock.
+
 ## 0.7.0 · 2026-12-26
 
 - Replay in the same room and swap sides without another QR scan. Keep delayed viewers on the previous crystal ending while the next round gets ready.

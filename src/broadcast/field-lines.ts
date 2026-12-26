@@ -59,7 +59,7 @@ export const buy: Lines<[who: string, item: string]> = [
       `Check the build. ${who} has ${item} now.`,
       `看装备栏，${who}有${item}了。`,
     ),
-  (l, who, item) => tx(l, `${item}，${who}買單！`, `${item} goes on ${who}’s tab!`, `${item}，${who}买单！`),
+  (l, who, item) => tx(l, `${who}亮出${item}！`, `${who} just revealed ${item}!`, `${who}亮出${item}！`),
   (l, who, item) =>
     tx(
       l,

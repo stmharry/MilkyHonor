@@ -48,7 +48,7 @@ const delivery = {
 
 // Read in chunks even when Content-Length is absent or refers to a compressed
 // transfer. Stop reading as soon as a clip could no longer fit in the cache.
-async function audio(response: Response, signal: AbortSignal) {
+export async function readFishAudio(response: Response, signal: AbortSignal) {
   const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
   const length = Number(response.headers.get('content-length'))
   if (
@@ -155,7 +155,7 @@ export class FishAudio {
     })
     signal.throwIfAborted()
     if ([401, 402, 403].includes(response.status)) this.retryAt = performance.now() + blockedMs
-    const bytes = await audio(response, signal)
+    const bytes = await readFishAudio(response, signal)
     if (!bytes) throw Error('Speech unavailable')
     // A successful in-flight call must not clear another request's auth cooldown.
     this.failures = 0

@@ -2,6 +2,7 @@ import type {Arena,Frame,HeroId,Input,Lang,Mode,Team,Unit,Vec,AimType} from './s
 import type { Feedback } from './net/feedback.ts'
 export type Aim={kind:AimType; center:Vec; range:number; radius:number; cancel?:boolean}
 export interface Bridge {
+  setBoost?(enabled:boolean):void
   readonly rttMs?:number
   readonly feedback?: Feedback
   lang:Lang; arena:Arena; mode:Mode; team:Team; id:number; online:boolean

@@ -217,7 +217,7 @@ test('stats rotate with lane pressure, roster talk, tower counts and live object
   assert.match(find('push').title, /Blue Farm push/)
   assert.match(find('epic').title, /Tyrant under attack/)
   assert.match(find('epic').body, /25%/)
-  assert.match(find('family').title, /Tea break/)
+  assert.match(find('family').title, /Family spotlight/)
   assert.match(find('tempo').title, /Towers standing|River watch/)
 })
 

@@ -40,6 +40,7 @@ export class OnlineSession implements Session {
   private confirmed = noMotion()
   private pending: Motion[] = []
   private route?: { go: Vec; next: Vec; until: number }
+  private boosted?: boolean
   private release?: () => void
 
   constructor(
@@ -48,6 +49,7 @@ export class OnlineSession implements Session {
     send: (cmd: Input, seq: number) => void,
     release: () => void,
     ack = 0,
+    private sendBoost?: (enabled: boolean) => void,
   ) {
     this.id = id
     this.arena = arenas[frame.mode]
@@ -240,7 +242,7 @@ export class OnlineSession implements Session {
         goal = this.route.next
       }
       const heading = order.move ?? dir(origin, goal!)
-      const stride = Math.min(moveSpeed(me, now) * dt, goal ? dist(origin, goal) : Infinity)
+      const stride = Math.min(moveSpeed(me, now, this.boosted) * dt, goal ? dist(origin, goal) : Infinity)
       const landing = constrain(this.arena, origin, add(origin, heading, stride), me.r, this.frame.walls)
       this.predicted = gatePosition(this.arena, this.frame.time, me, landing)
       if (dist(origin, this.predicted) < 0.00001) break
@@ -289,6 +291,12 @@ export class OnlineSession implements Session {
     this.display(display)
     this.face()
     if (until <= before) me.moving = false
+  }
+
+  setBoost(enabled: boolean) {
+    if (!this.release || this.frame.winner !== null || !this.sendBoost) return
+    this.boosted = enabled
+    this.sendBoost(enabled)
   }
 
   input(cmd: Input) {
@@ -347,6 +355,7 @@ export class OnlineSession implements Session {
     this.remote.reset()
     this.arrival.reset()
     this.receive(this.baseline, this.ack)
+    if (this.boosted !== undefined) this.sendBoost?.(this.boosted)
     // The bot owned the seat during disconnection. Send only the current
     // stick state, never an old click destination, cast or purchase.
     this.input({ move })

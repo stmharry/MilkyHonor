@@ -750,6 +750,7 @@ export class Lobby {
 
     const roster = el('div', 'ml-roster')
     for (const id of HERO_IDS) {
+      const selected = id === me.hero
       const taken = room.members.some((m) => m.hero === id)
       const banned = room.banned.includes(id)
       const label = tr(this.options.lang, heroes[id].name)
@@ -761,14 +762,19 @@ export class Lobby {
             this.banning = false
             this.render()
             this.client?.ban(id)
-          } else this.pick(me, { hero: id })
+          } else {
+            if (!selected) this.pick(me, { hero: id })
+            this.options.voice?.(id)
+          }
         },
         this.portrait(id),
       )
       b.classList.toggle('ml-banned', banned)
-      b.setAttribute('aria-pressed', String(id === me.hero))
-      b.disabled = taken || (this.banning ? !banned && room.banned.length >= max : banned)
-      if (banned || taken) b.append(glyph(banned ? 'lock' : id === me.hero ? 'check' : 'room'))
+      b.setAttribute('aria-pressed', String(selected))
+      b.disabled = this.banning
+        ? taken || (!banned && room.banned.length >= max)
+        : banned || (taken && !selected)
+      if (banned || taken) b.append(glyph(banned ? 'lock' : selected ? 'check' : 'room'))
       roster.append(b)
     }
 
@@ -841,6 +847,7 @@ export class Lobby {
             return
           roster.querySelectorAll('button').forEach((b) => (b.disabled = true))
           chooseHero(this.client, room, me, id, this.options.loadout)
+          if (draft.stage === 'pick') this.options.voice?.(id)
         },
         this.portrait(id),
       )

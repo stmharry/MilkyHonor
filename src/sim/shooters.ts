@@ -1,3 +1,4 @@
+import { income } from './boost.ts'
 import type { Cast, Context, Kit, KitGroup } from './kit.ts'
 import { inRiver } from './maps.ts'
 import { add, dir, dist, dot, pos, rotate, sub } from './math.ts'
@@ -50,9 +51,7 @@ const mouse: Kit = {
   },
   kill(c, victim, assist) {
     if (victim.kind !== 'hero') return
-    const gold = assist ? 25 : 45
-    c.self.gold += gold
-    c.self.score.earned += gold
+    income(c.self, assist ? 25 : 45)
     c.fx('mouse-dividend', c.self, 1)
   },
   cast(c) {

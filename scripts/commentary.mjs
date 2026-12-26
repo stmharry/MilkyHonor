@@ -65,7 +65,7 @@ const reporters = ['tw', 'en', 'cn'].map((lang, index) => {
     }
   }
   function check() {
-    const styles = { hype: 0, tactics: 0, roast: 0, signature: 0, tea: 0 }
+    const styles = { hype: 0, tactics: 0, roast: 0, signature: 0, banter: 0 }
     let reactions = 0
     for (const line of reported) {
       assert.ok(line)
@@ -87,7 +87,7 @@ const reporters = ['tw', 'en', 'cn'].map((lang, index) => {
     )
     assert.ok(reactions > 100)
     assert.ok(unique > 0.86)
-    assert.ok(styles.tea / reactions < 0.3)
+    assert.ok(styles.banter / reactions < 0.3)
     assert.ok(Object.values(styles).every((n) => n > 0))
   }
   return { check, summarize, start: (seed) => new Reporter(lang, speech, seed) }

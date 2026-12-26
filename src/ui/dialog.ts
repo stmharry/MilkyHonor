@@ -161,7 +161,8 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     <label>${t('畫質', 'Quality', '画质')}<select>${quality.map(([q, title]) => `<option value="${q}" ${q === prefs.quality ? 'selected' : ''}>${title}</option>`).join('')}</select></label>
     <label>${t('音樂', 'Music', '音乐')}<input type="range" min="0" max="100" value="${Math.round(prefs.music * 100)}" data-level="music"></label>
     <label>${t('音效', 'Effects')}<input type="range" min="0" max="100" value="${Math.round(prefs.effects * 100)}" data-level="effects"></label>
-    <label>${t('靜音', 'Mute', '静音')}<input type="checkbox" ${prefs.muted ? 'checked' : ''}></label>
+    <label>${t('靜音', 'Mute', '静音')}<input type="checkbox" data-mute ${prefs.muted ? 'checked' : ''}></label>
+    <label>${t('英雄語音', 'Hero voices', '英雄语音')}<input type="checkbox" data-hero-voices ${prefs.heroVoices ? 'checked' : ''}></label>
     ${online ? `<p>${t('連線對戰仍在進行。', 'The online match is still running.', '连线对战仍在进行。')}</p>` : ''}
     <footer><button data-guide>${icon('help', 19)}${t('指南', 'Guide')}</button>${document.fullscreenEnabled ? `<button data-full>${icon('fullscreen', 19)}${t('全螢幕', 'Fullscreen', '全屏')}</button>` : ''}
     ${leave ? `<button data-abandon>${t('離開', 'Leave', '离开')}</button>` : ''}
@@ -179,9 +180,15 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     prefs.quality = q.value as Prefs['quality']
     surface.quality(prefs.quality)
   }
-  const mute = panel.querySelector<HTMLInputElement>('[type=checkbox]')!
+  const mute = panel.querySelector<HTMLInputElement>('[data-mute]')!
   mute.onchange = () => {
     if (prefs.muted !== mute.checked) sound.toggle()
+  }
+  const voices = panel.querySelector<HTMLInputElement>('[data-hero-voices]')!
+  voices.onchange = () => {
+    prefs.heroVoices = voices.checked
+    sound.sync()
+    savePrefs()
   }
   panel.querySelectorAll<HTMLInputElement>('[data-level]').forEach(
     (input) =>

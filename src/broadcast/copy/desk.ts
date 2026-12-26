@@ -43,9 +43,9 @@ export const family = pool(
       '奶猫挑精彩回放就一条。回头那一下必须给慢镜头！',
     ],
     [
-      '奶粉要挑戰單手舉獎盃。誰要來當獎盃？',
-      'Milky Powder wants to lift the trophy one-handed. Who wants to be the trophy?',
-      '奶粉要挑战单手举杯。谁来当奖杯？',
+      '奶粉一叉腰，對面打人都小力了。這姿勢我也要學！',
+      'Milky Powder strikes a pose and enemies hit softer. Teach me that one!',
+      '奶粉一叉腰，对面打人都没劲了。这招我也要学！',
     ],
   ],
   [
@@ -82,9 +82,9 @@ export const family = pool(
   ],
   [
     [
-      '奶蛋今天戴兩頂安全帽，說是雙黃。',
-      'Milky Egg brought two helmets. Double yolk, apparently.',
-      '奶蛋今天戴了两顶头盔，说是双黄。',
+      '奶蛋說想要護盾就靠過來。射手，聽到沒？',
+      'Milky Egg says to come closer for a shield. Did the marksman hear that?',
+      '奶蛋说想要护盾就靠过来。射手，听见没？',
     ],
     [
       '奶貓自告奮勇顧滑鼠。滑鼠現在下落不明。',
@@ -97,9 +97,9 @@ export const family = pool(
       '奶狗一听要练走位，立马把牵引绳叼来了。',
     ],
     [
-      '奶瓶說自己很有分寸。瓶身上真的有刻度。',
-      'Milky Bottle knows where to draw the line. It’s marked on the side.',
-      '奶瓶说自己很有分寸。瓶身上还真有刻度。',
+      '奶瓶普攻三下就能補血。前排數得比牠還認真。',
+      'Milky Bottle heals on every third basic attack. The front line counts aloud.',
+      '奶瓶普攻三下就能回血。前排数得比它还认真。',
     ],
     [
       '奶雞說明天清晨練唱。家族群組全員靜音。',
@@ -109,29 +109,29 @@ export const family = pool(
   ],
   [
     [
-      '奶鼠負責分帳，每個人都欠牠一顆珍珠。',
-      'Milky Mouse split the bill. Somehow everyone owes a pearl.',
-      '奶鼠负责分账，算完每人都欠它一颗珍珠。',
+      '奶鼠滑完攻速會變快。導播，慢動作靠你了。',
+      'Milky Mouse fires faster after a slide. Good luck keeping up, camera crew.',
+      '奶鼠滑完攻速会变快。导播，慢镜头就靠你了。',
     ],
     [
-      '奶貓的飲料要去冰。冰塊都被牠撥到地上了。',
-      'Milky Cat orders every drink without ice. The ice is on the floor.',
-      '奶猫的饮料要去冰。冰块全让它扒拉到地上了。',
+      '奶貓最愛幫人拍背。拍一下，暴擊。',
+      'Milky Cat loves a good pat on the back. Critical hit.',
+      '奶猫就爱拍人后背。拍一下，暴击。',
     ],
     [
-      '奶豆在杯底開會，議題是吸管太細。',
-      'Milky Bean called a meeting at the bottom of the cup. Wider straws, please.',
-      '奶豆在杯底开会，讨论吸管太细的问题。',
+      '奶豆滾過來了怎麼辦？站成一排就能一起飛。',
+      'Milky Bean rolling your way? Line up if you’d all like a flying lesson.',
+      '奶豆滚过来怎么办？站成一排就能一起上天。',
     ],
     [
-      '奶魚說珍奶要少冰，游起來才不會撞頭。',
-      'Less ice in Milky Fish’s bubble tea, please. More room to swim.',
-      '奶鱼点饮料要少冰，游起来才不撞头。',
+      '奶魚的水箭會穿人。躲隊友後面，剛好湊一對。',
+      'Hide behind a teammate and Milky Fish can hit you both with one arrow.',
+      '奶鱼的水箭能穿人。躲队友后面，正好凑一对。',
     ],
     [
-      '家族點了半糖，另一半被誰藏起來了？',
-      'The family ordered half sugar. Who’s hiding the other half?',
-      '全家都点了半糖，另一半让谁藏起来了？',
+      '我們主播台也有分工。我喊開，搭檔喊退。',
+      'We split duties on the desk. I call the engage. My partner calls retreat.',
+      '解说席也有分工。我喊开团，搭档喊撤。',
     ],
   ],
 )
@@ -164,33 +164,29 @@ export const scoreboard = pool(
     ['這行念完，數學老師放心了。', 'My math teacher can relax now.', '念完这行，数学老师放心了。'],
   ],
   [
-    ['這杯的比例，記下來了。', 'Got those milk tea ratios written down.', '这杯奶茶的配比记下了。'],
-    ['這份戰績配幾分糖？', 'How sweet do you take those stats?', '这份战绩配几分糖啊？'],
-    ['店員問，哪個數字是冰量？', 'Which number tells me how much ice?', '店员问，哪个数是冰量？'],
-    [
-      '一殺加一顆珍珠，這杯你喝嗎？',
-      'One pearl per kill. Would you drink it?',
-      '一杀加一颗珍珠，这杯你喝吗？',
-    ],
+    ['幫忙擋招算哪一欄？', 'Which column counts hits taken for teammates?', '帮人挡技能算哪一栏？'],
+    ['我喊得這麼大聲，沒助攻喔？', 'All that yelling and I get no assist?', '我喊这么大声，没助攻吗？'],
+    ['下波誰敢先找這位單挑？', 'Any volunteers for a duel?', '下波谁敢找这位单挑？'],
+    ['戰績先收，別擋到走位！', 'Stats down! I want to see the footwork!', '面板先收了，别挡着看走位！'],
   ],
 )
 
 export const earnings = pool(
   [
     ['賺錢榜，榜首在這！', 'There’s your top earner!', '赚钱榜头名在这儿！'],
-    ['下一件會出什麼？來猜！', 'Call the next item! What’s the buy?', '猜猜看，下件出什么？'],
+    ['下一件會出什麼？來猜！', 'Guess the next item!', '猜猜看，下件出什么？'],
     ['這筆錢能換到一座塔嗎？', 'Can they turn that gold into a tower?', '这笔钱能换座塔吗？'],
     ['來，鏡頭給一下裝備欄！', 'Let’s see those item slots!', '来，给个装备栏特写！'],
     ['領先這邊，能把差距拉大嗎？', 'Can they stretch that lead?', '领先这边能把差距拉开吗？'],
-    ['賺錢有一套，花錢呢？', 'We’ve seen the income. How about the spending?', '会赚钱，还得看会不会花！'],
+    ['發育有了，打團呢？', 'Great farm. How about the teamfight?', '发育有了，团战呢？'],
     ['下一波兵，誰能全收？', 'Who’s cashing in on the next wave?', '下波兵的钱谁能全收？'],
   ],
   [
-    ['金幣得換成裝備才有戰力。', 'Gold only hits hard once you spend it.', '金币换成装备才有战斗力。'],
+    ['有經濟，裝備也要跟上。', 'Check if the items match the income.', '经济上来了，装备也得跟上。'],
     [
       '算一下，還差幾波兵能合大裝？',
       'How many waves until that item comes online?',
-      '再吃几波线能合出大件？',
+      '再清几波线能合出大件？',
     ],
     [
       '先看等級，有錢也怕差一等。',
@@ -211,10 +207,10 @@ export const earnings = pool(
     ['我念的是收入，別找我借錢。', 'I just read the figures. No loans.', '我就报个数，别找我借钱。'],
   ],
   [
-    ['加珍珠應該不用想了。', 'Go on, get the extra pearls.', '加份珍珠不用犹豫了。'],
-    ['這能換幾杯大杯珍奶？', 'How many large bubble teas is that?', '这够换几杯大杯珍珠奶茶？'],
-    ['下次訂飲料，知道找誰了。', 'Found our sponsor for the next boba run.', '下次拼奶茶，知道找谁请了。'],
-    ['奶茶店要開放金幣付款了嗎？', 'Does the tea shop take gold yet?', '奶茶店能用金币结账了吗？'],
+    ['刺客看完，會想找誰？', 'Who catches the assassin’s eye now?', '刺客看完，想去找谁？'],
+    ['小兵說，這也有牠一份功勞。', 'The minions would like some credit.', '小兵说，这也有它一份功劳。'],
+    ['錢再多，走位還是得自己來。', 'Gold won’t dodge skill shots for you.', '钱再多，走位还得靠自己。'],
+    ['下波要比裝備還是比手速？', 'Next fight, better items or faster hands?', '下波拼装备还是拼手速？'],
   ],
 )
 
@@ -254,14 +250,10 @@ export const comebacks = pool(
     ],
   ],
   [
-    ['杯底那顆珍珠，浮上來了！', 'That last pearl just floated to the top!', '杯底那颗珍珠浮上来了！'],
-    ['等這口回甘，值得啦！', 'That tea took its time turning sweet!', '等的就是这口回甘！'],
-    ['以為見底，原來還能續杯！', 'Thought the tea was gone? Free refill!', '以为喝光了，还能续杯！'],
-    [
-      '這波翻身，奶茶都灑出來了！',
-      'What a turnaround! There goes my milk tea!',
-      '这一翻身，奶茶都洒出来了！',
-    ],
+    ['追過去啦！誰還坐得住？', 'Back on top! Who’s still sitting down?', '反超了！谁还坐得住？'],
+    ['說要冷靜的那位，麥克風拿遠點。', 'Whoever yelled stay calm, back off the mic.', '喊冷静的那位，麦拿远点。'],
+    ['換你指揮，趁勢開團嗎？', 'Your call. Force a fight while they’re reeling?', '换你指挥，趁势开团吗？'],
+    ['這下換哪邊不敢探草了？', 'Who’s afraid to check the brush now?', '这下换哪边不敢探草了？'],
   ],
 )
 
@@ -283,8 +275,8 @@ export const leadChanges = pool(
       'Check health bars before pushing that lead.',
       '先看血量，再决定要不要压。',
     ],
-    ['守方清掉兵線，就能拖時間。', 'Clear the wave to buy time on defense.', '防守方清掉兵线就能拖时间。'],
-    ['能吃兵就好，別為追人漏經濟。', 'Don’t lose farm chasing a kill.', '别光顾着追人，把兵漏了。'],
+    ['守方清掉兵線，就能拖時間。', 'Clear the wave to stall the push.', '防守方清掉兵线就能拖时间。'],
+    ['追人之前，先想想會漏幾隻兵。', 'Don’t lose farm chasing a kill.', '追人之前，先想想会漏几个兵。'],
   ],
   [
     ['金幣也會跳槽喔？', 'Even the gold switched teams!', '金币也要跳槽吗？'],
@@ -293,10 +285,10 @@ export const leadChanges = pool(
     ['剛寫好的排名，橡皮擦呢？', 'I just wrote that down. Where’s my eraser?', '排名刚写好，橡皮呢？'],
   ],
   [
-    ['珍奶換人請，別點錯單！', 'New leader buys the boba!', '珍珠奶茶换人请了！'],
-    ['茶搖兩下，金幣就換邊了！', 'Two shakes of the tea and the lead flips!', '奶茶晃两下，金币就换边了！'],
-    ['領先的那杯，杯套換顏色了！', 'The leader’s tea needs a new sleeve!', '领先那杯奶茶，杯套换色了！'],
-    ['吸管轉個方向，換邊喝！', 'Spin the straw! Other side gets a sip!', '吸管转个向，换边喝！'],
+    ['欸，我才眨個眼就換人了！', 'I blinked and we’ve got a new leader!', '哎，我才眨了下眼就换人了！'],
+    ['兩邊加油團，換你們交手！', 'Fan sections, your turn to clash!', '两边助威团，轮到你们交手了！'],
+    ['領先了！誰敢先踩進河道？', 'New leader! Who steps into the river first?', '反超了！谁敢先进河道？'],
+    ['我要講快一點，怕又換邊。', 'Better talk fast before it flips again.', '我得说快点，怕又换边。'],
   ],
 )
 
@@ -340,7 +332,7 @@ export const welcomes = pool(
       'Milky Frog says relax. He’s talking to himself.',
       '奶蛙说别紧张。它在劝自己。',
     ],
-    ['看台免門票，別交閃現進來。', 'Free admission. Save your Flash.', '看台免门票，别交闪现进来。'],
+    ['走道在左邊，閃現省下來。', 'Aisle’s on the left. Save your Flash.', '过道在左边，省个闪现。'],
     [
       '歡迎入座，草叢那排不保證安全。',
       'Welcome! Sit in the brush at your own risk.',
@@ -348,10 +340,10 @@ export const welcomes = pool(
     ],
   ],
   [
-    ['茶剛泡好，一起看比賽！', 'Tea’s fresh. Let’s catch the action!', '茶刚泡好，一起看比赛吧！'],
-    ['歡迎入座，吸管自己拿喔！', 'Grab a seat and a straw!', '欢迎入座，吸管在手边！'],
-    ['來杯半糖，配一場好比賽！', 'Half the sugar, all the action. Welcome!', '来杯半糖，配场好比赛！'],
-    ['來得剛好，分你一口珍奶！', 'Perfect timing. Want some bubble tea?', '来得正好，分你一口珍珠奶茶！'],
+    ['來得正好，幫我盯一下側邊！', 'Right on time! Watch the flank for me!', '来得正好，帮我盯着侧翼！'],
+    ['坐我旁邊，開團記得叫我！', 'Sit here. Nudge me when they engage!', '坐我旁边，开团记得叫我！'],
+    ['歡迎！今天想看誰秀走位？', 'Welcome! Whose footwork are we watching?', '欢迎！今天想看谁秀走位？'],
+    ['剛來的當裁判，我有偏心嗎？', 'New here? Be honest. Do I sound biased?', '刚来的评评理，我偏心了吗？'],
   ],
 )
 
@@ -415,17 +407,9 @@ export const victories = pool(
     ['水晶爆了，奶貓說牠沒碰。', 'Crystal smashed! Milky Cat denies everything.', '水晶炸了，奶猫说它没碰。'],
   ],
   [
-    ['水晶碎了，碎冰不加價！', 'Crystal shattered. Crushed ice is on the house!', '水晶碎了，碎冰免费加！'],
-    ['水晶變碎冰，誰點的去冰？', 'Crystal crushed! Who ordered no ice?', '水晶成了碎冰，谁点的去冰？'],
-    [
-      '水晶打成碎冰，這杯敬贏家！',
-      'Crystal crushed into ice! Toast the winners!',
-      '水晶打成碎冰，这杯敬赢家！',
-    ],
-    [
-      '水晶碎啦，碎冰多到能開店！',
-      'Crystal shattered! Enough ice to open a tea shop!',
-      '水晶碎啦，碎冰够开家奶茶店了！',
-    ],
+    ['水晶爆啦！我可以眨眼了嗎？', 'Crystal down! Can I blink now?', '水晶炸了！我能眨眼了吗？'],
+    ['水晶碎了！最後一下誰打的？', 'Crystal gone! Who landed the final hit?', '水晶碎了！最后一下谁打的？'],
+    ['水晶爆了！小兵也來鞠個躬！', 'Crystal down! Minions, take a bow!', '水晶炸了！小兵也来谢个幕！'],
+    ['水晶碎啦！換看台放大招！', 'Crystal shattered! Crowd, let’s hear your ult!', '水晶碎了！轮到看台放大招！'],
   ],
 )

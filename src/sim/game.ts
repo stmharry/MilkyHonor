@@ -1,3 +1,4 @@
+import { boosted, setBoost } from './boost.ts'
 import type {
   Arena,
   EventType,
@@ -57,6 +58,7 @@ export class Game {
   private next = 1
   private sequence = 0
   private byId = new Map<number, Unit>()
+  private humans = new Set<number>()
   private bots = new Bots()
   private signals = new TeamSignals()
   private difficulty: NonNullable<Options['difficulty']>
@@ -87,6 +89,7 @@ export class Game {
       this.add(u)
       this.world.roster.push(u)
       this.players.push(u.id)
+      if (!u.bot) this.humans.add(u.id)
     }
     this.combat = new Combat(this)
     this.orders = new Orders(this)
@@ -118,6 +121,11 @@ export class Game {
       target: 0,
       ...fields,
     })
+  }
+  setBoost(id: number, enabled: boolean) {
+    const u = this.get(id)
+    if (!u || u.bot || !this.humans.has(id) || this.world.winner !== null) return
+    setBoost(u, enabled)
   }
   setBot(id: number, enabled: boolean) {
     const u = this.get(id)
@@ -378,7 +386,7 @@ export class Game {
         events: [],
       })
     const units = seen.map((u) => {
-      if (u.team === team) return u.recap ? { ...u } : u
+      if (u.team === team) return u.recap || boosted(u) ? { ...u } : u
       return withoutRecap({ ...u, target: ids.has(u.target) ? u.target : 0, state: {}, build: [], runes: [] })
     })
     const roster = w.roster.map(
@@ -504,6 +512,9 @@ export class LocalSession implements Session {
       t.unit.x = t.x - t.dx * lag
       t.unit.z = t.z - t.dz * lag
     }
+  }
+  setBoost(enabled: boolean) {
+    if (!this.disposed) this.game.setBoost(this.id, enabled)
   }
   input(cmd: Input) {
     if (this.disposed || this.frame.winner !== null) return

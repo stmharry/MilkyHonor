@@ -196,6 +196,8 @@ body[data-page='wardrobe'] #spot {
 }
 .brand {
   position: absolute;
+  pointer-events: auto;
+  touch-action: manipulation;
   left: var(--left);
   top: var(--top);
   font-size: min(4.55vw, 8.2vh);
@@ -761,6 +763,7 @@ body[data-page='wardrobe'] #spot {
 }
 .release {
   position: absolute;
+  pointer-events: auto;
   right: var(--right);
   bottom: max(env(safe-area-inset-bottom), 0.9vh);
   font-size: clamp(9px, 0.69em, 15px);
@@ -768,13 +771,16 @@ body[data-page='wardrobe'] #spot {
   letter-spacing: 0.04em;
   text-shadow: 0 1px 3px #08293a;
 }
-.release i.ready {
+.release i:is(.ready, .is-armed) {
   display: inline-block;
   width: 0.54em;
   height: 0.54em;
   background: #83f9be;
   border-radius: 50%;
   margin-right: 0.5em;
+}
+.release i.is-armed {
+  background: #ffd782;
 }
 .release button {
   color: #ffe49a;
@@ -1400,4 +1406,38 @@ body[data-finale] :is(#match, .bc-hud) {
 body[data-finale] :is(#match, .bc-hud),
 body[data-finale] :is(#match, .bc-hud) * {
   pointer-events: none !important;
+}
+
+/* Settings share a row per pair on a short screen. Keep the bottom actions
+   reachable without scrolling the audio controls underneath a finger. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .prompt:has([data-hero-voices]) {
+    width: min(94vw, 42em);
+  }
+  .prompt:has([data-hero-voices]) section {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.5em;
+    padding: 0.32em 1.2em 0.82em;
+  }
+  .prompt:has([data-hero-voices]) :is(label:first-child:has(select), p, footer) {
+    grid-column: 1 / -1;
+  }
+  .prompt:has([data-hero-voices]) label {
+    min-width: 0;
+    min-height: clamp(34px, 12.8dvh, 48px);
+    gap: 0.6em;
+  }
+  .prompt:has([data-hero-voices]) input {
+    min-width: 0;
+  }
+  .prompt:has([data-hero-voices]) input[type='range'] {
+    width: 64%;
+  }
+  .prompt:has([data-hero-voices]) footer {
+    margin-top: 0.6em;
+  }
+  .prompt:has([data-hero-voices]) footer button {
+    padding-inline: 0.66em;
+  }
 }

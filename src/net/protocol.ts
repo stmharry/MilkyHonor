@@ -13,6 +13,7 @@ export type Command =
   | { type: 'rules'; rules: PartyRules }
   | { type: 'draft'; turn:number; hero:HeroId; pick?: PickConfig }
   | { type: 'rematch' | 'swap' }
+  | { type: 'boost'; enabled: boolean }
   | { type: 'ping'; nonce:number }
   | { type: 'ready'; ready: boolean }
   | { type: 'start' | 'leave' }

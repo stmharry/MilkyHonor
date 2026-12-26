@@ -8,6 +8,7 @@ import type { Showcase } from '../view/showcase.ts'
 import type { Sound } from '../view/audio.ts'
 import type { Surface } from '../view/surface.ts'
 import type { Meta } from '../meta/index.ts'
+import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
 import { roster } from './roster.ts'
 import {
@@ -50,6 +51,13 @@ export class Home {
     if (!pool.includes(prefs.hero)) prefs.hero = 'frog'
     if (milestone < 2) prefs.mode = 'duel'
     this.lane = heroes[prefs.hero].lanes[0]
+    const tapBrand = boostTaps('home')
+    host.addEventListener('pointerdown', (e) => {
+      if (!(e.target instanceof Element) || !e.target.closest('.brand')) return
+      e.preventDefault()
+      const enabled = tapBrand(e)
+      if (enabled !== undefined) host.querySelector('.release i')?.classList.toggle('is-armed', enabled)
+    })
     host.addEventListener('click', (e) => {
       if (!(e.target instanceof Element)) return
       const button = e.target.closest('button')
@@ -172,6 +180,7 @@ export class Home {
     this.select(pool[(pool.indexOf(prefs.hero) + pool.length + n) % pool.length])
   }
   select(id: HeroId, lane?: Lane) {
+    this.sound.heroes.select(id)
     if (prefs.hero === id && (!lane || lane === this.lane)) {
       this.stage.salute()
       return
@@ -191,6 +200,7 @@ export class Home {
     el.innerHTML = this.hasUpdate
       ? `<button data-act="update">${tx(l, '更新遊戲', 'Update game', '更新游戏')}</button>`
       : `<i class="${this.offline ? 'ready' : ''}"></i>${this.offline ? tx(l, '可離線遊玩', 'Offline ready', '可离线游玩') + ' · ' : ''}v${version}`
+    el.querySelector('i')?.classList.toggle('is-armed', armed())
   }
   draw() {
     const p = prefs,
@@ -262,13 +272,14 @@ export class Home {
               difficulty,
             )
               .map(
-                ([k, v]) => `<option value="${k}" ${k === p.difficulty ? 'selected' : ''}>${tr(l, v)}</option>`,
+                ([k, v]) =>
+                  `<option value="${k}" ${k === p.difficulty ? 'selected' : ''}>${tr(l, v)}</option>`,
               )
               .join('')}</select></label>
           </div>
           <span data-difficulty-bonus role="status"></span>
         </div>
-        ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button><button data-act="spectate" title="${t('觀戰 · 導播','Watch a broadcast','观战 · 导播')}">${icon('eye',25)}${t('觀戰','Watch','观战')}</button>` : ''}</div>` : ''}
+        ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button><button data-act="spectate" title="${t('觀戰 · 導播', 'Watch a broadcast', '观战 · 导播')}">${icon('eye', 25)}${t('觀戰', 'Watch', '观战')}</button>` : ''}</div>` : ''}
         <button class="launch" data-act="play"><span>${flower}${t('開始對戰', 'Play now', '开始对战')}${flower}</span></button>
       </section>
       ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => `<button data-meta="${k}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${[this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')][i]}</span></button>`).join('')}</nav>` : ''}
@@ -276,6 +287,14 @@ export class Home {
     `
     this.updateDifficulty()
     this.status()
+    // Keep a touch on inert text from being retargeted to Play by WebKit.
+    this.host.querySelector('.release')!.addEventListener(
+      'touchstart',
+      (event) => {
+        if (!this.hasUpdate) event.preventDefault()
+      },
+      { passive: false },
+    )
     const rail = this.host.querySelector<HTMLElement>('.scrollcast')!
     rail.scrollLeft = this.scroll
     rail.addEventListener(

@@ -252,6 +252,11 @@ export class Sfx {
     }
   }
 
+  // Speech shares the gesture-unlocked context, effect volume and master mute.
+  voiceBus() {
+    if (this.context && this.master && !this.disposed) return { context: this.context, master: this.master }
+  }
+
   setVolume(value: number): void {
     this.volume = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
     if (this.master && this.context)

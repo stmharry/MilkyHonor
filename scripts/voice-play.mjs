@@ -1,0 +1,246 @@
+// Instrument Web Audio without replacing it. A note counts only once the decoded
+// MP3 reaches a running AudioBufferSourceNode. No credentials or TTS calls.
+import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
+import { playTest } from './play-test.mjs'
+import { createHost } from '../server/http.ts'
+import { Game } from '../src/sim/game.ts'
+import { itemList } from '../src/sim/items.ts'
+import { HERO_IDS } from '../src/sim/types.ts'
+import { VOICE_CUES, voiceURL } from '../src/art/voices.ts'
+const mobile = process.env.MOBILE_WEBKIT === '1'
+const clips = HERO_IDS.flatMap((id) => VOICE_CUES.map((cue) => voiceURL(id, cue)))
+let exchanges = 0
+function gameServer() {
+  return createHost(
+    resolve('dist'),
+    (options) => {
+      const game = new Game({ ...options, seed: 931 })
+      const input = game.input.bind(game)
+      game.input = (id, cmd) => {
+        input(id, cmd)
+        if (cmd.action?.type !== 'skill' || cmd.action.slot !== 2 || exchanges) return
+        const last = game.world.events.at(-1)
+        if (last?.type !== 'cast' || last.slot !== 2 || last.source !== id) return
+        const [self, other] = game.world.roster
+        // Resolve a real takedown immediately after the player's accepted cast.
+        game.combat.damage(self, other, 99999, { type: 'true' }, 2)
+        exchanges++
+      }
+      return game
+    },
+    new Set(itemList.map((i) => i.id)),
+  )
+}
+
+function instrument() {
+  const p = (window.voiceTest = { reads: [], starts: [], errors: [], ends: [], overlaps: [] })
+  const urls = new WeakMap()
+  const fetch = window.fetch
+  window.fetch = async (...args) => {
+    const r = await fetch.apply(window, args)
+    const path = String(args[0])
+    if (path.includes('voices/') && path.endsWith('.mp3')) {
+      p.reads.push(path)
+      const read = r.arrayBuffer.bind(r)
+      r.arrayBuffer = async () => {
+        const b = await read()
+        urls.set(b, path)
+        return b
+      }
+    }
+    return r
+  }
+  const decode = AudioContext.prototype.decodeAudioData
+  AudioContext.prototype.decodeAudioData = function (...args) {
+    const path = urls.get(args[0])
+    const d = decode.apply(this, args)
+    if (path)
+      d.then(
+        (b) => urls.set(b, path),
+        (e) => p.errors.push(path + ' ' + e),
+      )
+    return d
+  }
+  const sources = new Set()
+  const play = AudioBufferSourceNode.prototype.start
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    const path = urls.get(this.buffer)
+    const ret = play.apply(this, args)
+    if (path) {
+      if (sources.size && !path.endsWith('select.mp3')) p.overlaps.push(path)
+      sources.add(this)
+      this.addEventListener(
+        'ended',
+        () => {
+          sources.delete(this)
+          p.ends.push(path)
+        },
+        { once: true },
+      )
+      p.starts.push({ path, state: this.context.state, duration: this.buffer.duration })
+    }
+    return ret
+  }
+}
+await playTest(
+  'voice-play',
+  async ({ page, context, ready, shot, tap, resize }) => {
+    await page.waitForFunction(() => !!navigator.serviceWorker?.controller, undefined, { timeout: 42000 })
+    await page.evaluate(instrument)
+    const report = () => page.evaluate(() => window.voiceTest)
+    const hear = async (hero, cue = 'select', n = 1) => {
+      const path = voiceURL(hero, cue)
+      await page
+        .waitForFunction(
+          ([url, n]) => window.voiceTest.starts.filter((s) => s.path === url).length >= n,
+          [path, n],
+          { timeout: 12000 },
+        )
+        .catch(async (e) => {
+          console.error('Missing', path, await report())
+          throw e
+        })
+    }
+    const silence = async (count) => {
+      await page.waitForTimeout(400)
+      assert.equal((await report()).starts.length, count)
+    }
+    const hero = '[data-hero-voices]'
+    const close = 'dialog[open] [data-dismiss]'
+    const toggle = '[data-act=sound]'
+    assert.deepEqual((await report()).reads, [])
+    await tap('[data-pick=frog]')
+    await hear('frog')
+    await tap('[data-act=settings]')
+    assert(await page.locator(hero).isChecked())
+    for (const [w, h] of [
+      [568, 320],
+      [844, 390],
+    ]) {
+      await resize(w, h)
+      await shot('settings-' + w)
+      const overflow = await page
+        .locator('dialog[open] section')
+        .evaluate((el) => el.scrollHeight - el.clientHeight)
+      assert(overflow <= 1, 'settings clipped at ' + w + ' by ' + overflow)
+    }
+    await tap(hero)
+    await tap(close)
+    await tap('[data-pick=powder]')
+    await silence(1)
+    assert.equal((await report()).reads.length, 1)
+    await page.reload()
+    await ready()
+    await page.evaluate(instrument)
+    await tap('[data-act=settings]')
+    assert.equal(await page.locator(hero).isChecked(), false)
+    await tap(hero)
+    await tap(close)
+    await tap(toggle)
+    await tap('[data-pick=frog]')
+    await silence(0)
+    await tap(toggle)
+    await context.setOffline(true)
+    await tap('[data-pick=bean]')
+    await hear('bean')
+    await tap('[data-pick=powder]')
+    await hear('powder')
+    await tap('[data-pick=frog]')
+    await hear('frog')
+    const calls = await report()
+    assert.deepEqual(
+      calls.reads,
+      ['bean', 'powder', 'frog'].map((id) => voiceURL(id, 'select')),
+    )
+    // Resolve the full asset inventory against the installed worker. Decode into a
+    // real context and check the signal before closing it.
+    const decoded = await page.evaluate(async (paths) => {
+      const context = new AudioContext()
+      const results = []
+      try {
+        for (const path of paths) {
+          const response = await fetch(path)
+          const audio = await context.decodeAudioData(await response.arrayBuffer())
+          let peak = 0
+          for (const x of audio.getChannelData(0)) peak = Math.max(peak, Math.abs(x))
+          results.push([response.status, audio.numberOfChannels, audio.duration, peak])
+        }
+        return results
+      } finally {
+        await context.close()
+      }
+    }, clips)
+    assert.equal(decoded.length, 51)
+    for (const [i, [status, channels, duration, peak]] of decoded.entries()) {
+      assert(
+        status === 200 && channels === 1 && duration > 0.85 && duration < 2.65 && peak > 0.08 && peak < 1.05,
+        clips[i] + ' ' + [status, channels, duration, peak].join(' '),
+      )
+    }
+    console.log(
+      'All 51 mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
+    )
+    await tap('[data-mode=duel]')
+    await tap('[data-act=play]')
+    await page.locator('.mh-root').waitFor({ timeout: 35000 })
+    await ready()
+    await tap('.mc-r')
+    await hear('frog', 'ultimate')
+    await page.locator('.mc-r.mc-cooling').waitFor()
+    await page.keyboard.press('r')
+    await page.waitForFunction(() => window.voiceTest.ends.some((path) => path.endsWith('ultimate.mp3')))
+    assert.equal((await report()).starts.filter((s) => s.path.endsWith('ultimate.mp3')).length, 1)
+    await tap('[data-menu]')
+    await resize(320, 568)
+    await shot('paused-voice')
+    assert(await page.locator(hero).isChecked())
+    await tap('[data-abandon]')
+    await tap('[data-leave]')
+    await page.locator('[data-act=play]').waitFor()
+    await context.setOffline(false)
+    await resize(844, 390)
+    await tap('[data-act=draft]')
+    await tap('.bp [data-card=egg]')
+    await tap('.bp [data-confirm=ban]')
+    await tap('.bp [data-card=frog]')
+    await hear('frog', 'select', 2)
+    await tap('.bp [data-exit]')
+    if (!process.env.SITE) {
+      await tap('[data-act=rooms]')
+      await page.locator('.ml-player input').fill('演練')
+      await tap('.ml-arena', 0)
+      await tap('.ml-actions .ml-gold')
+      await page.locator('.ml-code b').waitFor()
+      await tap('.ml-hero[title="奶粉"]')
+      await hear('powder', 'select', 2)
+      await tap('.ml-hero[title="奶蛙"]')
+      await hear('frog', 'select', 3)
+      await tap('.ml-foot .ml-gold:enabled')
+      await page.locator('.mh-root').waitFor({ timeout: 35000 })
+      await ready()
+      await tap('.mc-r')
+      await hear('frog', 'ultimate', 2)
+      await hear('frog', 'kill')
+      assert.equal(exchanges, 1)
+      const p = await report()
+      assert.deepEqual(
+        p.starts.slice(-2).map((s) => s.path),
+        ['ultimate', 'kill'].map((cue) => voiceURL('frog', cue)),
+      )
+      assert.equal(p.starts.filter((s) => s.path.endsWith('ultimate.mp3')).length, 2)
+      assert(p.ends.filter((path) => path.endsWith('ultimate.mp3')).length === 2)
+      console.log(
+        'One local and one LAN ultimate, no replay on cooldown or confirmation, and one queued takedown quip.',
+      )
+    }
+    const final = await report()
+    assert.deepEqual(final.errors, [])
+    assert.deepEqual(final.overlaps, [])
+    assert(final.starts.every((s) => s.state === 'running'))
+    console.log('Observed', final.starts.length, 'voice starts on a running context after reload.')
+  },
+  [844, 390],
+  mobile,
+  gameServer,
+)

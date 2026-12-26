@@ -1,8 +1,9 @@
+import { boosted } from './boost.ts'
 import type { Unit } from './types.ts'
 
 /** A short follow-through gives melee heroes a window to close the gap.
  * Dashes and jumps are independent. Use the same rule for prediction. */
-export function moveSpeed(u: Unit, now: number) {
+export function moveSpeed(u: Unit, now: number, enabled = boosted(u)) {
   const haste = u.buffs.haste,
     slow = u.buffs.slow
   const normal =
@@ -11,5 +12,5 @@ export function moveSpeed(u: Unit, now: number) {
     Math.max(0.2, 1 - (slow && slow.until > now ? slow.value : 0))
   const firing =
     u.kind === 'hero' && u.stats.range > 4 && now - u.lastAttackAt < Math.min(0.21, u.stats.interval * 0.33)
-  return firing ? normal * 0.52 : normal
+  return (firing ? normal * 0.52 : normal) * (enabled ? 1.08 : 1)
 }

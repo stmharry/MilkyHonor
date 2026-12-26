@@ -1,3 +1,4 @@
+import { income } from './boost.ts'
 import {difficultyScaling} from './rules.ts'
 import {heroes} from './heroes.ts'
 import {equip, recommended} from './items.ts'
@@ -89,8 +90,7 @@ export function refresh(u:Unit,refill=false) {
 
 export function award(u:Unit,gold:number,xp=0) {
   if(u.kind!=='hero')return
-  u.gold+=gold
-  u.score.earned+=gold
+  income(u,gold)
   u.xp+=xp
   while(u.level<15&&u.xp>=115+45*u.level){
     u.xp-=115+45*u.level

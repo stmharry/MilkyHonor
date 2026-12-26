@@ -6,6 +6,30 @@ const name = prefix + inventory.revision + '-' + inventory.fingerprint
 const target = (path) => new URL(path, scope).href
 const accepted = new Set(inventory.assets.map((e) => target(e.path)))
 const index = target('index.html')
+const bank = 'voices/bank.bin'
+async function verify(file, bytes) {
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) =>
+    n.toString(16).padStart(2, '0'),
+  ).join('')
+  if (bytes.byteLength !== file.bytes || digest !== file.sha256)
+    throw Error('Incomplete deployment ' + file.path)
+}
+async function unpackVoices(cache, bytes, clips) {
+  if (clips.reduce((n, clip) => n + clip.bytes, 0) !== bytes.byteLength)
+    throw Error('Unexpected voice bank length')
+  let offset = 0
+  for (const clip of clips) {
+    const slice = new Uint8Array(bytes, offset, clip.bytes)
+    await verify(clip, slice)
+    const headers = {
+      'Content-Type': 'audio/mpeg',
+      'Content-Length': String(clip.bytes),
+      'Accept-Ranges': 'bytes',
+    }
+    await cache.put(target(clip.path), new Response(slice, { headers }))
+    offset += clip.bytes
+  }
+}
 self.addEventListener('install', (event) =>
   event.waitUntil(
     (async () => {
@@ -13,7 +37,13 @@ self.addEventListener('install', (event) =>
       const requested = new URL(self.location.href).searchParams.get('release')
       if (requested && requested !== inventory.fingerprint) throw Error('Stale service worker')
       const cache = await caches.open(name)
-      const queue = [...inventory.assets]
+      const clips = []
+      const queue = []
+      for (const file of inventory.assets) {
+        if (file.path.startsWith('voices/') && file.path.endsWith('.mp3')) clips.push(file)
+        else queue.push(file)
+      }
+      if (clips.length && !queue.some((file) => file.path === bank)) throw Error('Missing voice bank')
       async function preload() {
         while (queue.length) {
           const file = queue.shift()
@@ -24,10 +54,8 @@ self.addEventListener('install', (event) =>
           })
           if (!response.ok) throw Error('Unavailable ' + file.path)
           const bytes = await response.clone().arrayBuffer()
-          const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) =>
-            n.toString(16).padStart(2, '0'),
-          ).join('')
-          if (digest !== file.sha256) throw Error('Incomplete deployment ' + file.path)
+          await verify(file, bytes)
+          if (file.path === bank) await unpackVoices(cache, bytes, clips)
           await cache.put(address, response)
         }
       }

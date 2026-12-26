@@ -2,6 +2,7 @@ import type { Bridge } from '../bridge.ts'
 import { tr, tx } from '../i18n.ts'
 import type { Frame, GameEvent, Signal, Unit } from '../sim/types.ts'
 import { LAUNCH_BANNER_SECONDS, openingGate } from '../sim/rules.ts'
+import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
 import { lanes } from './words.ts'
 import { announcements, objectives } from './hud/events.ts'
@@ -47,6 +48,7 @@ export class Hud {
   private statusKey = ''
   private titles: Record<Panel, string>
   private previousFocus?: HTMLElement
+  private tapClock = boostTaps('clock')
 
   constructor(
     host: HTMLElement,
@@ -73,7 +75,7 @@ export class Hud {
       </div>
       <button class="mh-score" data-open="score" aria-label="${this.titles.score}" title="${this.titles.score}">
         ${icon('score', 21)}
-        <b class="mh-side-${b.team}"></b><time></time><b class="mh-side-${1 - b.team}"></b>
+        <b class="mh-side-${b.team}"></b><time title=""></time><b class="mh-side-${1 - b.team}"></b>
         <span>${icon('sword', 16)}<strong></strong></span>
       </button>
       <div class="mh-tools">
@@ -93,6 +95,7 @@ export class Hud {
         </section>
       </div>`
     this.panel = this.get('.mh-content')
+    this.get('.mh-score time').classList.toggle('is-armed', armed())
     const send = (signal: Signal) => {
       const f = b.frame()
       if (b.blocked() || f.winner !== null) return
@@ -171,6 +174,14 @@ export class Hud {
     const button = e.target.closest('button')
     if (!button || button.disabled) return
     if (this.active ? !this.get('.mh-dialog').contains(button) : b.blocked()) return
+    if (e.target === this.get('.mh-score time')) {
+      const enabled = this.tapClock(e)
+      if (enabled !== undefined) {
+        e.target.classList.toggle('is-armed', enabled)
+        this.b.setBoost?.(enabled)
+      }
+      return
+    }
     if (e.detail > 0) button.blur()
     const d = button.dataset
     if (d.close || d.open || d.lock || d.group || d.item || d.part || d.slot)

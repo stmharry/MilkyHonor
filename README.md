@@ -35,6 +35,14 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 - Completed wins pay 100 wardrobe coins and losses pay 50. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
 - Ranks, the last 20 matches, looks, Arcana and builds live in this browser on this origin. Use **存檔** to export JSON or show a save code before switching between Pages, LAN and Tailscale. Import validates the data and asks before replacing progress.
 
+## 英雄語音 · Hero voices
+
+選角、大招、擊殺，各有一句。奶蛙還在想先打誰，奶豆已經在找煞車。進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
+
+All 17 heroes speak Mandarin in every UI language. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
+
+These 51 recordings ship with the game. Playback works offline without credentials, microphone access or calls to a speech provider. The optional live spectator commentary has its own voice controls.
+
 ## Controls
 
 **泉水開局結界** · 峽谷倒數三秒，單挑倒數兩秒。可以先買裝，在光圈內移動，也可以按住搖桿等「全軍出擊！」。閃現和位移會停在光圈邊緣，開場後一秒出兵。
@@ -64,7 +72,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 0.7.0** · Room protocol v3 requires a matching host and clients. Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.7.0/MilkyHonor-0.7.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload every phone and TV. If an older tab shows a version error, close it and rescan the QR code.
+**Updating to 0.8.0** · Room protocol v3 requires a matching host and clients. Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.8.0/MilkyHonor-0.8.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload every phone and TV. If an older tab shows a version error, close it and rescan the QR code.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -101,7 +109,7 @@ Rooms are intended for people on a trusted network. The host binds all interface
 - The voice button identifies the current source. **Fish** means Fish Audio, **Neural** means Microsoft Edge speech, and **System** means the browser's Web Speech API. Text stays available if playback fails.
 - The report shows a gold curve with event pins, a highlights timeline, MVP and SVP, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
 
-Each match shuffles new scripts in Traditional Chinese, Simplified Chinese and English. Listen for play-by-play, tactical reads, friendly ribbing, a signature reaction for each of the 17 heroes and the occasional tea-shop joke. A return kill can settle a score. The desk also calls human rivalries, shutdowns, deathless streaks and tight finishes. Voice pace and pitch follow the game across five moods. During quieter stretches the desk rotates between lane pressure, tower counts, river objectives, current heroes and statistics. The ticker shows exact earnings. Speech rounds to hundreds and skips most wave numbers. Gold updates are at least 38 seconds apart, KDA 43 seconds and waves 55 seconds.
+Each match shuffles new scripts in Traditional Chinese, Simplified Chinese and English. Listen for play-by-play, tactical reads, friendly ribbing, sideline banter and signature reactions for all 17 heroes. A return kill can settle a score. The desk also calls human rivalries, shutdowns, deathless streaks and tight finishes. Voice pace and pitch follow the game across five moods. During quieter stretches the desk rotates between lane pressure, tower counts, river objectives, current heroes and statistics. The ticker shows exact earnings. Speech rounds to hundreds and skips most wave numbers. Gold updates are at least 38 seconds apart, KDA 43 seconds and waves 55 seconds.
 
 ### Optional Fish Audio commentary
 
@@ -171,6 +179,15 @@ npm run dev
 - `npm run test:voice-restart` requests one real call with a fictional nickname, launches a second host process with provider access blocked and compares the MP3 and voice label. This can consume Fish quota.
 - `npm run test:voices` requests three live sample lines from the built host, verifies repeat responses and decodes non-silent MPEG audio in Chromium. This can consume Fish quota when configured. Set `TTS_LANG=tw` for one line and `TTS_PROVIDER=fish` to require Fish. Use `TTS_LANG=tw TTS_MOODS=all npm run test:voices` to check all five deliveries, or set `TTS_MOODS=hype,calm` for two. To test Edge independently, run `FISH_AUDIO_API_KEY='' TTS_PROVIDER=edge npm run test:voices`.
 - [Engine and module contracts](docs/architecture.md), [art provenance](docs/art.md) and [release notes](CHANGELOG.md).
+
+### Recording new hero lines
+
+The game ships with finished clips. Building and playing never invoke the generator. The [scripts and cue IDs](src/art/voices.ts) are shared with the [recording tool](scripts/hero-voices.mjs).
+
+- Run `npm run voices:check` for a local decode, level and duration check with FFmpeg. Set `FFMPEG` to its executable path if needed. The unit suite checks each MPEG frame without FFmpeg.
+- To record missing lines, install FFmpeg with libmp3lame and set `FISH_AUDIO_API_KEY` in your private home `~/.env`. You can supply a voice you have permission to use with `FISH_AUDIO_VOICE_TW` or `FISH_AUDIO_VOICE`. Run `npm run voices:generate`. This sends the scripted lines to Fish Audio s2-pro and can use paid quota.
+- The generator skips existing clips. To replace one line after editing it, run `npm run voices:generate -- --hero=frog --cue=ultimate --force`. Review the recording before committing it. Keep the environment file private.
+- `npm run test:voice-play` instruments real Web Audio sources and tests the offline recordings, saved preferences, solo and LAN casts, queued takedown, and cooldowns. Add `MOBILE_WEBKIT=1` for WebKit.
 
 ## Pages release
 

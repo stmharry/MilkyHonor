@@ -721,7 +721,7 @@ export class LiveCommentary {
     return {
       topic: 'family',
       team: 2,
-      title: tx(this.lang, '奶氏家族', 'Tea break', '奶氏家族'),
+      title: tx(this.lang, '奶氏家族', 'Family spotlight', '奶氏家族'),
       body,
       mood: 'playful',
       spoken: body,

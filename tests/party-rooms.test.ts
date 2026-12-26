@@ -448,3 +448,53 @@ test('a pinned TV receives the complete delayed ending, then rebases on the swap
   assert(next?.type === 'broadcast' && next.frame.winner === null)
   assert.equal(next.frame.roster[0].team, 1)
 })
+
+test('only a connected player can change their own live setting, with no room or observer message', async () => {
+  const { boosted } = await import('../src/sim/boost.ts')
+  const { a, b, rooms, games, send, code, finish } = party()
+  const on = { type: 'boost', enabled: true } as const
+  const off = { type: 'boost', enabled: false } as const
+  const valid = (packet: object) => validate({ v: VERSION, ...packet }, new Set())
+  for (const command of [on, off]) {
+    assert(valid(command))
+    for (const extra of [{ id: 1 }, { team: 0 }, { target: 2 }, { room: code }, { input: {} }])
+      assert(!valid({ ...command, ...extra }))
+  }
+  for (const bad of [undefined, null, 0, 'false', [], {}]) assert(!valid({ ...on, enabled: bad }))
+  assert(!valid({ type: 'pick', pick: { ...blue, build: [], boost: true } }))
+  assert(!valid({ type: 'input', seq: 1, input: { boost: true } }))
+  assert.equal(send(a, on), 'invalid')
+  assert.equal(send(new Player(), on), 'expired')
+  send(b, ready)
+  send(a, start)
+  const tv = new Player()
+  assert.equal(send(tv, { type: 'spectate', code, delay: 0 }), undefined)
+  assert.equal(send(tv, on), 'invalid')
+  const game = games[0]
+  const before = [a, b, tv].map((p) => p.packets.length)
+  assert.equal(send(a, on, 3), undefined)
+  assert.deepEqual(
+    game.world.roster.filter(boosted).map((u) => u.id),
+    [a.id],
+  )
+  assert.deepEqual(
+    [a, b, tv].map((p) => p.packets.length),
+    before,
+  )
+  assert.equal(send(b, off, 4), undefined)
+  assert.equal(boosted(game.get(a.id)!), true)
+  rooms.update(100)
+  for (const person of [a, b, tv]) assert.doesNotMatch(JSON.stringify(person.packets), /boost|is-armed/i)
+  rooms.disconnect(a, 103)
+  assert.equal(boosted(game.get(a.id)!), false)
+  assert.equal(send(a, on, 104), 'expired')
+  const replacement = new Player()
+  assert.equal(send(replacement, { type: 'resume', code, token: a.token }, 105), undefined)
+  assert.equal(boosted(game.get(a.id)!), true)
+  assert.equal(send(replacement, off, 110), undefined)
+  assert(!game.world.roster.some(boosted))
+  rooms.disconnect(replacement, 120)
+  assert.equal(send(a, { type: 'resume', code, token: a.token }, 121), undefined)
+  finish(200)
+  assert.equal(send(b, on, 201), 'invalid')
+})
