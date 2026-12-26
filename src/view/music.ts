@@ -91,11 +91,13 @@ function shareWithInstaller(worker: ServiceWorkerContainer, url: string, bytes: 
 async function recording(id: Track, signal: AbortSignal) {
   const url = './audio/' + id + '.mp3'
   const extended = !coreTracks.includes(id)
+  const fingerprint = extended
+    ? globalThis.document?.querySelector?.<HTMLMetaElement>('meta[name=milky-build]')?.content
+    : undefined
   let worker: ServiceWorkerContainer | undefined
   try {
     if (extended && globalThis.isSecureContext) worker = navigator.serviceWorker
     if (worker?.controller && !navigator.onLine) {
-      const fingerprint = document.querySelector<HTMLMetaElement>('meta[name=milky-build]')?.content
       const prefix = 'milky-honor/' + new URL('./', document.baseURI).href + '/'
       const cacheName = (await caches.keys()).find(
         (key) => key.startsWith(prefix) && key.endsWith('-' + fingerprint),
@@ -106,7 +108,11 @@ async function recording(id: Track, signal: AbortSignal) {
     // Private browsing may allow fetch but deny direct cache access.
   }
   const installing = worker && !worker.controller
-  const response = await fetch(url, { signal })
+  // Re-recordings keep their track IDs and saved selections. Before a
+  // worker has control (including plain LAN HTTP), use the build's CDN key.
+  // The installer still stores the verified bytes at the canonical URL.
+  const request = fingerprint && !worker?.controller ? url + '?release=' + fingerprint : url
+  const response = await fetch(request, { signal })
   if (!response.ok) return
   const bytes = await response.arrayBuffer()
   if (worker && installing) shareWithInstaller(worker, url, bytes)

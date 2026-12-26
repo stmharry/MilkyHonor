@@ -25,15 +25,18 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
   previous?: Map<string, Response>) {
   const listeners: Record<string, (event: unknown) => void> = {}
   const downloads: string[] = []
+  const network = { onLine: true, failures: 0 }
   let ready = false
   runInNewContext(source, {
     URL,
+    setTimeout,
     AbortSignal,
     ArrayBuffer,
     crypto,
     Response,
     Headers,
     self: {
+      navigator: network,
       registration: { scope },
       location: { href: scope + 'sw.js' },
       addEventListener: (name: string, fn: (event: unknown) => void) => (listeners[name] = fn),
@@ -59,6 +62,10 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
     fetch: (url: string) => {
       const path = url.slice(scope.length).split('?')[0]
       downloads.push(path)
+      if (network.failures > 0) {
+        network.failures--
+        throw TypeError('Failed to fetch')
+      }
       return new Response(readFileSync(join(dist, path)))
     },
   })
@@ -74,7 +81,7 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
     listeners.message({source:{id:'game'},data:{type:'heard',url:scope+path,bytes},waitUntil:(p:Promise<unknown>)=>{job=p}})
     await job
   }
-  return { installed, get, downloads, heard, ready: () => ready }
+  return { installed, get, downloads, heard, network, ready: () => ready }
 }
 
 test('optional music verifies a single full response for concurrent ranges and survives a worker restart', async t=>{
@@ -106,6 +113,24 @@ test('optional music verifies a single full response for concurrent ranges and s
   assert.deepEqual(repaired.downloads.sort(), [core,'index.html','play.html','version.json'].sort())
   assert.equal(await damaged.get(scope+core)!.clone().text(),'bad local data')
   assert(!saved.has(scope+song))
+  // The first request can reach the worker before its network is back.
+  // Parallel readers still share one retry, and a real outage is bounded.
+  const recovered = worker(dist, source, new Map(saved))
+  await recovered.installed
+  recovered.network.failures = 1
+  const slices = await Promise.all(['bytes=0-1', 'bytes=-2'].map(r => recovered.get(song, r)))
+  assert.deepEqual(await Promise.all(slices.map(r => r.text())), ['Sw', 'g!'])
+  assert.deepEqual(recovered.downloads, [song, song])
+  assert.equal(await (await recovered.get(song)).text(), 'Swing!')
+  assert.equal(recovered.downloads.length, 2)
+  const unavailable = worker(dist, source, new Map(saved))
+  await unavailable.installed
+  unavailable.network.failures = 3
+  assert.equal((await unavailable.get(song)).status, 503)
+  assert.equal(unavailable.downloads.length, 2)
+  unavailable.network.onLine = false
+  assert.equal((await unavailable.get(song)).status, 503)
+  assert.equal(unavailable.downloads.length, 3)
   const ranges=await Promise.all(['bytes=0-1','bytes=-2','bytes=1-','bytes=3-99','bytes=6-'].map(r=>first.get(song,r)))
   assert.deepEqual(ranges.map(r=>r.status),[206,206,206,206,416])
   assert.deepEqual(ranges.map(r=>r.headers.get('Content-Range')),['bytes 0-1/6','bytes 4-5/6','bytes 1-5/6','bytes 3-5/6','bytes */6'])

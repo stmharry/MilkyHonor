@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 1.10.0 · 2026-12-26
+
+- Seven World Tour recordings revisit 奶氏家族點名歌. Bhangra uses a D Bhairav drone and slides. Matsuri pairs hirajōshi with a taiko break. Salsa takes a descending minor cadence. Swing adds blues inflections and brass falls. Funk slides between minor and major thirds. The jig passes from fiddle to whistle. Eurobeat moves up a whole tone for its third chorus.
+- The 14 song choices and both playlists keep their IDs. All seven new masters target −16 LUFS. The offline install still includes four core songs. Play a new arrangement online once to make it available offline.
+- The player requests the current recording on first load and plain HTTP LAN. The offline worker verifies replacement files, reuses unchanged songs and retries once if the network is still waking up when a device reconnects.
+
 ## 1.9.1 · 2026-12-26
 
 - Joy-Con pairs now work as one controller whether the browser reports a combined pad or two compatible halves. A single Joy-Con can play sideways. Switch Pro, Xbox and PlayStation have their own button prompts.

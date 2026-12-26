@@ -406,7 +406,7 @@ test('a replaced audio context never waits for the abandoned native decoder', as
 })
 
 test('only distinct early songs are shared on first claim, and a blocked install expires', async (t) => {
-  const { player, sync } = fixture(t)
+  const { player, sync, urls } = fixture(t)
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const sw = Object.assign(new EventTarget(), { controller: null as null | { postMessage: Function } })
   const saved = ['navigator', 'document', 'isSecureContext'].map((key) =>
@@ -419,12 +419,13 @@ test('only distinct early songs are shared on first claim, and a blocked install
   for (const [key, value] of Object.entries({
     isSecureContext: true,
     navigator: { serviceWorker: sw, onLine: true },
-    document: { baseURI: 'https://example.org/MilkyHonor/' },
+    document: { baseURI: 'https://example.org/MilkyHonor/', querySelector: () => ({ content: 'next-tour' }) },
   })) Object.defineProperty(globalThis, key, { configurable: true, value })
 
   player.choose('milky-funk')
   sync(0.25)
   await flush()
+  assert.equal(urls.at(-1), './audio/milky-funk.mp3?release=next-tour')
   assert(player.current.playing)
   t.mock.timers.tick(45_001)
   for (const id of ['milky-swing', 'milky-latin', 'milky-swing'] as const) {
@@ -442,6 +443,9 @@ test('only distinct early songs are shared on first claim, and a blocked install
   sw.dispatchEvent(new Event('controllerchange'))
   assert.deepEqual(received, ['milky-swing', 'milky-latin'].map((name) =>
     'https://example.org/MilkyHonor/audio/' + name + '.mp3'))
+  player.choose('milky-matsuri')
+  await flush()
+  assert.equal(urls.at(-1), './audio/milky-matsuri.mp3')
 })
 
 function coldStart(t: TestContext, policy = 'disallowed', protectedSession = false) {

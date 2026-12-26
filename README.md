@@ -62,9 +62,15 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 輕點大廳播放原版點名歌。開啟 **設定 → 音訊 → 背景音樂** 可選自動輪播，或指定一首歌重複播放。「下一首」會保留目前的模式。離線安裝內含原版、Lo-Fi、古風與電音。其餘十首第一次連線播放後就能離線收聽。
 
+**世界巡迴 · 1.10**　先聽「印度寶萊塢舞曲」開頭的西塔琴滑音，再換「日本和風祭典」的三味線。七首新編曲都保留點名與應答的節奏。更新會記住你的選曲。每首新版第一次播放時需連線，之後就能離線聽。
+
 The original vocal starts when the browser permits playback. In an installed web app, a single tap can grant permission. On devices that support playback sessions this can pause other media. Muting or leaving the game releases that request. **Settings → Audio → Soundtrack** offers 14 tracks, including Big Band Swing, Funk, Bhangra, Matsuri, Eurobeat, Salsa and a Celtic jig. Auto Rotate keeps separate positions for the lobby and battle. Pick a song to loop it across scenes and reloads. **Next Track** advances in the current mode. When you switch away, playback pauses. If iOS keeps the session suspended on return, tap once.
 
+**World Tour · 1.10** brings seven new performances of the roll call. Listen to the sitar slide into the first Bhangra call, the whistle take the fiddle's part in the jig, or the Eurobeat finale step up a whole tone at 0:36. The [listening guide](docs/art.md) gives the tempos and instrumentation. Updates keep your song choice. Play each new recording online once to save it again.
+
 Once **Offline ready** appears, the original, lo-fi, canyon orchestra and dance mix work offline. Play another song online once to save it on this device. If a locked song isn’t available offline, a core song plays until the connection returns. The LAN kit contains all 14 tracks.
+
+**世界巡回 · 1.10**　在 **设置 → 音频 → 背景音乐** 里选「印度宝莱坞舞曲」，听西塔琴的滑音，再换「日本和风祭典」的三味线。七首新编曲都保留了点名和应答的节奏。更新会记住你的选曲。每首新版首次播放时需要联网，之后就可以离线听。
 
 ## 英雄語音 · Hero voices
 
@@ -141,7 +147,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.9.0/MilkyHonor-1.9.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.10.0/MilkyHonor-1.10.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 

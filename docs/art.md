@@ -39,15 +39,17 @@ The lobby opens with the supplied **奶氏家族點名歌**. Its vocal master ke
 | 8-Bit 電玩混音 | 144 | 40.00 | Pulse lead over triangle bass |
 | 古風峽谷混音 | 90 | 32.00 | Flute, plucked and bowed strings |
 | 派對電音混音 | 135 | 42.67 | Detuned saw ensemble |
-| 大樂團搖擺爵士 | 120 | 48.00 | Saxophones, brass and walking bass |
-| 放克爵士 | 112.5 | 51.20 | Slap bass, clavinet and flute |
-| 印度寶萊塢舞曲 | 115.2 | 50.00 | Bent sitar, flute and hand drums |
-| 日本和風祭典 | 120 | 48.00 | Shamisen, koto, shakuhachi and taiko |
-| 歐陸節拍飄移 | 153 | 56.47 | Synth brass and octave bass |
-| 拉丁派對・騷莎 | 112.5 | 51.20 | Trumpet, piano montuno and nylon guitar |
-| 愛爾蘭酒館舞曲 | 112 | 51.43 | 6/8 fiddle and whistle |
+| 大樂團搖擺爵士 | 120 | 48.00 | Tenor sax, walking bass and brass falls in C Dorian blues |
+| 放克爵士 | 108 | 53.33 | D Dorian and Mixolydian over muted guitar, electric piano and slap bass |
+| 印度寶萊塢舞曲 | 112.5 | 51.20 | D Bhairav, sitar slides, flute and a drone over hand drums |
+| 日本和風祭典 | 120 | 48.00 | D hirajōshi on shamisen and shakuhachi with a taiko break |
+| 歐陸節拍飄移 | 160 | 54.00 | Synth brass and octave bass in C minor, lifting to D minor at 36 seconds |
+| 拉丁派對・騷莎 | 112.5 | 51.20 | C harmonic minor, paired trumpets, piano montuno and timbales |
+| 愛爾蘭酒館舞曲 | 115 | 50.09 | 6/8 fiddle in D Dorian, whistle in D Mixolydian |
 
-The World Tour masters use FluidSynth and [FluidR3 GM](sound-credits.md#world-tour-instruments). The arrangements use GM patches and layered percussion to suggest regional instruments. The seven decoded recordings measure −16.002 to −15.995 LUFS integrated, with true peaks at or below −3.35 dBTP. The original and first five mixes measure −16.01 to −16.00 LUFS, with true peaks below −3.9 dBTP. Across the Tea Gardens stays in the battle rotation with 3.9 dB playback compensation. It and the archived High Noon are original game instrumentals generated with Sound. The [action sound credits](sound-credits.md) cover the CC0 material used in 45 sampled cues. Web Audio synthesizes an alternative for each cue while the bank loads, along with the low impact layer, crystal break and match result. Cloudrise and Daybreak are renamed static subsets of the Noto Sans TC/SC and Noto Serif TC outlines. The Latin display face is Cinzel. The font licenses are in [public/fonts](../public/fonts/).
+Each World Tour recording carries the twelve-bar call and response twice. Eurobeat plays it three times, for 15 passes and 1,050 lead and reply notes across the seven performances. The swing offbeats land late on purpose. Each jig beat is a dotted quarter, so one pass has 24 bars in 6/8.
+
+The World Tour masters use FluidSynth and [FluidR3 GM](sound-credits.md#world-tour-instruments). The arrangements use GM patches and layered percussion to suggest regional instruments. The seven decoded recordings in 1.10.0 measure −16.003 to −15.997 LUFS integrated. Their highest estimated true peak is −4.03 dBTP. The original and first five mixes measure −16.01 to −16.00 LUFS, with true peaks below −3.9 dBTP. Across the Tea Gardens stays in the battle rotation with 3.9 dB playback compensation. It and the archived High Noon are original game instrumentals generated with Sound. The [action sound credits](sound-credits.md) cover the CC0 material used in 45 sampled cues. Web Audio synthesizes an alternative for each cue while the bank loads, along with the low impact layer, crystal break and match result. Cloudrise and Daybreak are renamed static subsets of the Noto Sans TC/SC and Noto Serif TC outlines. The Latin display face is Cinzel. The font licenses are in [public/fonts](../public/fonts/).
 
 ## Character recordings
 

@@ -6,6 +6,7 @@ import { build } from 'esbuild'
 import { join } from 'node:path'
 import { playTest } from './play-test.mjs'
 import { fixture } from './fixture.mjs'
+import { tracks } from '../src/view/music.ts'
 
 const bank = JSON.parse(readFileSync('public/audio/sprite-manifest.json', 'utf8'))
 const original = readFileSync('public/audio/sfx-sprite.mp3')
@@ -64,8 +65,28 @@ async function mixBattle({ b, site, watch, out }) {
       import { battleLevel, duckLevel, trackTrim } from './src/view/music.ts'
       // Render the three stems at the same instant. Keep two channels
       // for the music and measure the independent mono speech and hit.
-      window.renderBalance=async (id)=>{
+      window.renderBalance=async (id, loudest)=>{
         const sr=44100
+        // Find the highest-energy second in the decoded stereo master
+        // in 100 ms steps. A quiet break can hide a crowded chorus.
+        function chorus(buffer) {
+          const left=buffer.getChannelData(0)
+          const right=buffer.getChannelData(1)
+          const block=sr/10, ring=new Float64Array(10)
+          let total=0, best=0, start=0
+          for(let n=0;n+block<=left.length;n+=block) {
+            let energy=0
+            for(let i=n;i<n+block;i++) energy+=left[i]*left[i]+right[i]*right[i]
+            const index=(n/block)%ring.length
+            total+=energy-ring[index]
+            ring[index]=energy
+            if(n+block>=sr && total>best) {
+              best=total
+              start=(n+block-sr)/sr
+            }
+          }
+          return start
+        }
         const ctx=new OfflineAudioContext(4,sr*2,sr)
         const adapter=new Proxy(ctx,{get(target,k){
           if(k==='state')return 'running'
@@ -82,19 +103,20 @@ async function mixBattle({ b, site, watch, out }) {
         effects.connect(merger,0,3)
         const mix=new Hybrid(adapter,effects,()=>.5)
         if(!await mix.load())throw Error('sprite decode')
-        const add=async(url,level,to,channel,offset)=>{
+        const add=async(url,level,to,channel,offset=()=>0)=>{
           const s=ctx.createBufferSource()
           const g=ctx.createGain()
           g.gain.value=level
           s.buffer=await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer())
           s.connect(g)
           g.connect(to,0,channel)
-          s.start(0,offset)
-          return g
+          const at=offset(s.buffer)
+          s.start(0,at)
+          return {at,gain:g.gain}
         }
-        const song=await add('./audio/'+id+'.mp3',prefs.music*battleLevel*trackTrim(id),split,0,11)
+        const song=await add('./audio/'+id+'.mp3',prefs.music*battleLevel*trackTrim(id),split,0,loudest?chorus:()=>11)
         song.gain.setTargetAtTime(song.gain.value*duckLevel,0,.012)
-        await add('./voices/veil/ultimate.mp3',prefs.effects,merger,2,0)
+        await add('./voices/veil/ultimate.mp3',prefs.effects,merger,2)
         mix.play('crack',{gain:1,priority:1})
         mix.takedown(2,true)
         const audio=await ctx.startRendering()
@@ -110,7 +132,7 @@ async function mixBattle({ b, site, watch, out }) {
         }
         mix.dispose()
         const a=stats(l),b=stats(r)
-        return {id,songRms:Math.max(a.rms,b.rms),songPeak:Math.max(a.peak,b.peak),voiceRms:stats(v).rms,fxPeak:stats(s).peak}
+        return {id,at:song.at,songRms:Math.max(a.rms,b.rms),songPeak:Math.max(a.peak,b.peak),voiceRms:stats(v).rms,fxPeak:stats(s).peak}
       }
       window.renderBattle=async()=>{
         const sr=44100
@@ -190,9 +212,10 @@ async function mixBattle({ b, site, watch, out }) {
     assert(report.peak > 0.25 && report.peak <= 0.94 && report.stereo > 0.0001 && report.rms > 0.02)
     writeFileSync(join(out, 'full-mix.s16le'), Buffer.from(pcm, 'base64'))
     const rows=[]
-    for(const id of ['milky-edm','milky-eurobeat','milky-matsuri','milky-bollywood','across-the-tea-gardens'])
-      rows.push(await p.evaluate(id=>window.renderBalance(id), id))
-    console.log('First second, default levels, held music under Veil, impact and kill, dBFS')
+    for (const id of tracks)
+      for (const loudest of [false, true])
+        rows.push(await p.evaluate(([song, peak]) => window.renderBalance(song, peak), [id, loudest]))
+    console.log('At 11s then loudest second per track, default levels under Veil, impact and kill, dBFS')
     console.table(rows)
     writeFileSync(join(out, 'stems.json'), JSON.stringify(rows,null,2)+'\n')
     for(const row of rows) {

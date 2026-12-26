@@ -27,6 +27,10 @@ const optional = next.assets.filter(a=>a.optional)
 // Users upgrading from an all-offline release already have some extended
 // tracks. Later releases should carry only tracks that were really heard.
 const heard = old.assets.find(a=>a.optional && optional.some(f=>f.path===a.path && f.sha256===a.sha256))
+// A previously heard song may have a different performance at the same path.
+const newMasters = optional.filter((file) =>
+  old.assets.some((a) => a.optional && a.path === file.path && a.sha256 !== file.sha256),
+)
 const expected = next.assets.filter(a=>!a.optional ||
   old.assets.some(o=>o.path===a.path && o.sha256===a.sha256 && (!o.optional || o===heard)))
 const prefix = '/MilkyHonor/'
@@ -44,6 +48,7 @@ const types = {
 }
 let folder = before
 let bad
+let staleSong = ''
 let unreachable = false
 let corruptDownloads = 0
 const server = createServer((req, res) => {
@@ -69,7 +74,7 @@ const server = createServer((req, res) => {
     if (!bad && folder===after && kept.has(file) && req.url.endsWith('?release=' + next.fingerprint))
       redownloaded.add(file)
     if (folder===after && optional.some(a=>a.path===file)) songDownloads.push(file)
-    const data = broken ? Buffer.from('mixed deployment') : get(sticky ? before : folder, file)
+    const data = broken ? Buffer.from('mixed deployment') : get(sticky || staleSong === file ? before : folder, file)
     res
       .writeHead(200, { 'Content-Type': types[extname(file)] || 'text/plain', 'Cache-Control': 'no-store' })
       .end(data)
@@ -136,11 +141,11 @@ try {
   }
   await page.goto(site)
   await load(old.version)
-  if(heard) {
+  for (const file of [heard, ...newMasters].filter(Boolean)) {
     const played=await page.evaluate(async path=>{
       const response=await fetch(path,{headers:{Range:'bytes=0-7'}})
       return [response.status, (await response.arrayBuffer()).byteLength]
-    },heard.path)
+    },file.path)
     assert.deepEqual(played,[206,8])
   }
   const active = await page.evaluate(() => navigator.serviceWorker.controller.scriptURL)
@@ -270,6 +275,27 @@ try {
     'milky-honor/' + site + '/' + next.revision + '-' + next.fingerprint,
     expected.length,
   ])
+  if (newMasters.length) {
+    // Never serve a retired recording under a new title, even if a CDN
+    // briefly answers the new URL with the previous performance.
+    const request = (file) => page.evaluate(async (path) => {
+      const reply = await fetch(path)
+      if (reply.status !== 200) return reply.status
+      const hash = await crypto.subtle.digest('SHA-256', await reply.arrayBuffer())
+      return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('')
+    }, file.path)
+    for (const file of newMasters) assert.equal(await request(file), 503)
+    await disconnect(false)
+    const first = newMasters[0]
+    staleSong = first.path
+    assert.equal(await request(first), 503)
+    staleSong = ''
+    for (const file of newMasters) assert.equal(await request(file), file.sha256)
+    assert.deepEqual(songDownloads, [first.path, ...newMasters.map(f => f.path)])
+    await disconnect(true)
+    for (const file of newMasters) assert.equal(await request(file), file.sha256)
+    console.log(newMasters.length, 'replaced masters retired. Stale audio rejected, verified downloads replayed offline.')
+  }
   if (chunks.length) {
     const unavailable = []
     page.on('pageerror', (error) => unavailable.push(error.message))

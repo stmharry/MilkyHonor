@@ -151,11 +151,23 @@ function recording(bytes) {
 async function downloadSong(cache,address) {
   // WebKit probes a couple of bytes first. Do a single full fetch without the
   // Range header and verify the recording before serving even that probe.
-  const response = await fetch(address + '?release=' + inventory.fingerprint, {
-    credentials:'same-origin', cache:'no-cache', signal:AbortSignal.timeout(12000),
+  const signal = AbortSignal.timeout(12000)
+  const request = async () => {
+    const response = await fetch(address + '?release=' + inventory.fingerprint, {
+      credentials: 'same-origin', cache: 'no-cache', signal,
+    })
+    if (response.status !== 200) throw Error('Song unavailable')
+    return response.arrayBuffer()
+  }
+  const bytes = await request().catch(async (error) => {
+    // The page's online event can beat the worker's network connection.
+    // Retry a transport failure once, under the original deadline. Ranges
+    // share this attempt. Bad status codes and digests never trigger it.
+    if (error?.name !== 'TypeError' || signal.aborted || !self.navigator.onLine) throw error
+    await new Promise((resolve) => setTimeout(resolve, 180))
+    if (signal.aborted || !self.navigator.onLine) throw error
+    return request()
   })
-  if (response.status !== 200) throw Error('Song unavailable')
-  const bytes = await response.arrayBuffer()
   await verify(songs.get(address),bytes)
   await cache.put(address,recording(bytes)).catch(()=>{})
   return bytes

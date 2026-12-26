@@ -26,7 +26,7 @@ function observe() {
   const fetch = window.fetch
   window.fetch = async (...args) => {
     const result = await fetch.apply(window, args)
-    const id = String(args[0]).match(/\/audio\/(?!sfx-sprite)([^/]+)\.mp3$/)?.[1]
+    const id = String(args[0]).split('?')[0].match(/\/audio\/(?!sfx-sprite)([^/]+)\.mp3$/)?.[1]
     if (id) {
       const read = result.arrayBuffer.bind(result)
       result.arrayBuffer = async () => {
@@ -40,7 +40,7 @@ function observe() {
   const match=CacheStorage.prototype.match
   CacheStorage.prototype.match=async function(...args){
     const response=await match.apply(this,args)
-    const id=String(args[0]).match(/\/audio\/([^/]+)\.mp3$/)?.[1]
+    const id=String(args[0]).split('?')[0].match(/\/audio\/([^/]+)\.mp3$/)?.[1]
     if(id && response) {
       const read=response.arrayBuffer.bind(response)
       response.arrayBuffer=async()=>{const bytes=await read();urls.set(bytes,id);return bytes}
@@ -285,6 +285,10 @@ await playTest(
     await finish()
     await playing(roll)
     console.log('Real endings, manual skip, mute and hidden-tab pause passed')
+    // Keep the same selection for all locales, even when software rendering
+    // the three screenshots takes longer than one full roll call.
+    await choose(roll)
+    assert(await page.evaluate(() => tracks.source.loop))
     await close()
     for (const [locale, index] of [
       ['en', 1],
@@ -312,6 +316,10 @@ await playTest(
             String(bounds),
           )
         }
+      }
+      if (locale === 'tw') {
+        await choose('auto')
+        assert(!(await page.evaluate(() => tracks.source.loop)))
       }
       await close()
     }
