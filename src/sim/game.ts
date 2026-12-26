@@ -53,6 +53,15 @@ function withoutRecap(copy: Unit): Unit {
   return copy
 }
 
+// The scoreboard shows earned gold, equipped items and level. Current
+// spending power, level progress and skill timers belong to teammates only.
+function rival(copy: Unit): Unit {
+  copy.gold = copy.xp = 0
+  copy.attackCd = copy.activeCd = copy.healCd = copy.spellCd = 0
+  copy.cd = [0, 0, 0]
+  return withoutRecap(copy)
+}
+
 // The public scoreboard keeps level and equipment. Dynamic range, defenses
 // and other live bonuses would disclose a hidden action or nearby teammate.
 function hiddenStats(u: Unit) {
@@ -424,11 +433,12 @@ export class Game {
       })
     const units = seen.map((u) => {
       if (u.team === team) return u.recap || boosted(u) ? { ...u } : u
-      return withoutRecap({ ...u, target: ids.has(u.target) ? u.target : 0, state: {}, build: [], runes: [] })
+      const copy = { ...u, target: ids.has(u.target) ? u.target : 0, state: {}, build: [], runes: [] }
+      return u.kind === 'hero' || u.kind === 'clone' ? rival(copy) : withoutRecap(copy)
     })
     const roster = w.roster.map(
       (u) =>
-        units.find((v) => v.id === u.id) ?? withoutRecap({
+        units.find((v) => v.id === u.id) ?? rival({
           ...u,
           x: -1,
           z: -1,
@@ -437,22 +447,17 @@ export class Game {
           hp: u.hp > 0 ? u.stats.hp : 0,
           stats: hiddenStats(u),
           state: {},
+          build: [],
+          runes: [],
           buffs: {},
           shield: 0,
           shieldUntil: 0,
-          attackCd: 0,
-          activeCd: 0,
-          healCd: 0,
-          spellCd: 0,
-          cd: [0, 0, 0] as [number, number, number],
           lastAttackAt: -100,
           lastHitAt: -100,
           lastCastAt: -100,
           recallUntil: 0,
           target: 0,
           moving: false,
-          build: [],
-          runes: [],
         }),
     )
     const events: GameEvent[] = []

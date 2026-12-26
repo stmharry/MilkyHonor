@@ -72,6 +72,24 @@ test('brush hides server entities, event coordinates, invisible trap positions a
   a.z = 19.5
   assert.equal(game.view(0).roster[1].x, 32)
 })
+test('both visible and hidden rival heroes publish score and gear but keep their wallet, XP and cooldowns private', () => {
+  const g = duel()
+  const [a, b] = g.world.roster
+  Object.assign(b, { gold: 245, xp: 43, items: ['knife'], cd: [4, 2, 27], attackCd: 1, spellCd: 44, healCd: 19, activeCd: 16 })
+  b.score.earned = 450
+  for (const visible of [false, true]) {
+    if (visible) Object.assign(b, { x: a.x + 1, z: a.z })
+    const frame = g.view(0)
+    const enemy = frame.roster[1]
+    assert.equal(frame.units.includes(enemy), visible)
+    assert.deepEqual([enemy.gold, enemy.xp, ...enemy.cd, enemy.attackCd, enemy.spellCd, enemy.healCd, enemy.activeCd], Array(9).fill(0))
+    assert.equal(enemy.score.earned, 450)
+    assert.deepEqual(enemy.items, ['knife'])
+    const own = g.view(1).roster[1]
+    assert.deepEqual([own.gold, own.xp, ...own.cd, own.attackCd, own.spellCd, own.healCd, own.activeCd], [245, 43, 4, 2, 27, 1, 44, 19, 16])
+  }
+})
+
 test('recall channels, cancels on movement or damage, then returns to the fountain', () => {
   const g = duel(),
     [a, b] = g.world.roster

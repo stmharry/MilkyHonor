@@ -315,8 +315,12 @@ export class CommentarySpeech {
       if (!(decoded.duration > 0 && decoded.duration <= 75)) throw Error()
       if (controller.signal.aborted || this.generation !== generation) return
       clearTimeout(this.deadline)
+      let blocked = audio.state !== 'running'
       const play = () => {
         if (!this.enabled || this.audio !== audio || this.generation !== generation) return
+        // The TV can wait minutes for its first tap. Retire a stale call
+        // before creating a source, never a sentence that has started.
+        if (blocked && !fresh(line, performance.now())) return this.finish(generation)
         try {
           const source = (this.source = audio.createBufferSource())
           source.buffer = decoded
@@ -328,6 +332,7 @@ export class CommentarySpeech {
           this.releaseSource(false)
           if (audio.state === 'running' || audio.state === 'closed') this.system(line, generation)
           else {
+            blocked = true
             this.buffered = play
             this.monitor()
           }

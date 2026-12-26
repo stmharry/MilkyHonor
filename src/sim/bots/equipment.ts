@@ -46,7 +46,7 @@ export function botBuild(p: PickConfig, mode: Mode, roster: PickConfig[]) {
 export function botPurchase(u: Unit, sale: boolean): Action | undefined {
   const index = u.items.indexOf('empty')
   if (index !== -1) {
-    if (u.build.includes('shell') && swapQuote(u, index, 'preserve', sale).ok)
+    if (u.build.includes('shell') && !u.items.includes('preserve') && swapQuote(u, index, 'preserve', sale).ok)
       return { type: 'swap', index, from: 'empty', item: 'preserve' }
     return { type: 'sell', index }
   }

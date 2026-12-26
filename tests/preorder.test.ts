@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildSteps, buy, items, preorders, quickBuy, quickOffer, quote, sell } from '../src/sim/items.ts'
 import { unit } from '../src/sim/units.ts'
+import { botPurchase } from '../src/sim/bots/equipment.ts'
 
 function shopper(gold: number, ...inventory: string[]) {
   const u = unit(1, 'hero', 0, { x: 3, z: 15 })
@@ -83,6 +84,18 @@ test('a full inventory can reserve preserve before selling the spent shell', () 
     assert.ok(buy(u, 'preserve'))
     assert.deepEqual(preorders(u, q), [])
     assert.equal(u.items.length, 6)
+  }
+})
+
+test('an exhausted shell does not insert a second Preserver into an explicit build', () => {
+  for (const pair of [['shell', 'preserve'], ['preserve', 'shell']]) {
+    const u = shopper(5000, 'empty', 'preserve')
+    u.build = [...pair, 'axe', 'axe']
+    u.state.shellUses = 2
+    assert.deepEqual(buildSteps(u).map(s => s.id), ['preserve', 'axe', 'axe'])
+    assert.deepEqual(quickBuy(u), ['axe'])
+    assert.deepEqual(botPurchase(u, false), { type: 'sell', index: 0 })
+    assert.deepEqual(u.build, [...pair, 'axe', 'axe'])
   }
 })
 

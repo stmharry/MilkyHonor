@@ -138,7 +138,10 @@ export function preorders(u: Unit, prior: readonly string[], toggle?: string) {
 export function buildSteps(u: Unit) {
   const plan = u.build.length ? u.build : u.hero ? recommended(u.hero) : []
   const owned = [...u.items]
-  return plan.map((goal) => {
+  // Keep deliberate repeats, but never add another Preserver merely
+  // because the player used up an Eggshell in a custom build.
+  const steps = u.state.shellUses >= 2 && plan.includes('preserve') ? plan.filter(id => id !== 'shell') : plan
+  return steps.map((goal) => {
     const id = goal === 'shell' && u.state.shellUses >= 2 ? 'preserve' : goal
     const slot = owned.indexOf(id)
     if (slot >= 0) owned.splice(slot, 1)

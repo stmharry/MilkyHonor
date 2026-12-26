@@ -326,6 +326,23 @@ for (const stage of ['queued', 'between calls', 'loading', 'playing']) {
   })
 }
 
+test('the first audio gesture drops expired analysis and promotes a fresh queued call', async t => {
+  const { say, audio, browser, playing, advance, payloads } = client(t, clip(), clip())
+  audio.state = 'suspended'
+  say('Old tower', 2)
+  await setImmediate()
+  advance(9000)
+  say('Fresh lane', 1)
+  audio.state = 'running'
+  browser.dispatchEvent(new Event('pointerdown'))
+  await setImmediate()
+  assert.equal(playing.length, 0)
+  advance(150)
+  await setImmediate()
+  assert.equal(playing.length, 1)
+  assert.deepEqual(payloads[1], { lang: 'en', text: 'Fresh lane. Call' })
+})
+
 test('a rematch drops old analysis and preserves a gesture-blocked victory until unlock', async (t) => {
   const { voice, say, playing, audio, browser, requests, advance } = client(t, clip(), clip(), clip())
   audio.state = 'suspended'
@@ -338,6 +355,7 @@ test('a rematch drops old analysis and preserves a gesture-blocked victory until
   say('Late tower', 3)
   voice.nextRound()
   assert.equal(requests[1].aborted, false)
+  advance(60_000)
   audio.state = 'running'
   browser.dispatchEvent(new Event('pointerdown'))
   await setImmediate()
@@ -444,7 +462,7 @@ for (const failure of ['503', 'offline', 'wrong type', 'empty', 'decode', 'inval
 
 for (const event of ['pointerdown', 'keydown']) {
   test('a valid Fish clip waits past the deadline for ' + event + ' without a system fallback', async (t) => {
-    const { say, voice, browser, audio, spoken, playing, requests } = client(t, clip())
+    const { say, voice, browser, audio, spoken, playing, requests, advance } = client(t, clip())
     audio.state = 'suspended'
     let attempts = 0
     audio.resume = async () => {
@@ -457,7 +475,7 @@ for (const event of ['pointerdown', 'keydown']) {
     }
     say('Tribune')
     await setImmediate()
-    t.mock.timers.tick(10000)
+    advance(6000)
     assert.equal(requests[0].aborted, false)
     assert.deepEqual(spoken, [])
     assert.equal(playing.length, 0)
