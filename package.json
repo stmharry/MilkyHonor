@@ -68,6 +68,7 @@
     "test:music": "node --import tsx scripts/music.mjs",
     "test:audio-start": "node --import tsx scripts/audio-start.mjs",
     "test:sfx": "node --import tsx scripts/sfx.mjs",
+    "measure:mix": "node --import tsx scripts/measure-mix.mjs",
     "test:score-gestures": "node --import tsx scripts/score-gestures.mjs",
     "test:halftime": "node --import tsx scripts/halftime.mjs",
     "test:history-restart": "node --import tsx scripts/history-restart.mjs",

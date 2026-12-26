@@ -327,7 +327,8 @@ await playTest(
     for (const id of playlists.battle.slice(2)){
       await next()
       await playing(id)
-      if(id===gardens)await page.waitForFunction(()=>tracks.gain.gain.value>0.53)
+      const expected = 0.35 * 0.82 * (id === gardens ? 10 ** (3.9 / 20) : 1)
+      await page.waitForFunction(v=>Math.abs(tracks.gain.gain.value-v)<0.005,expected)
     }
     assert.deepEqual(await listStored(),[...ids,'sfx-sprite'].sort())
     await choose(jig)
@@ -339,6 +340,18 @@ await playTest(
     await open()
     await playing(jig)
     assert.equal((await summary()).played.length,beforeReturn,'lock continues uninterrupted from duel to home')
+    // A held song must follow the menu level, dip underneath a real voice
+    // recording and recover without a second source or a changed preference.
+    await page.waitForFunction(() => Math.abs(tracks.gain.gain.value - 0.35) < 0.005)
+    await close()
+    await tap('[data-pick=rabbit]')
+    await page.waitForFunction(() => Math.abs(tracks.gain.gain.value - 0.35 * 10 ** (-5/20)) < 0.003)
+    const dip = (await summary()).gain
+    await page.waitForFunction(() => Math.abs(tracks.gain.gain.value - 0.35) < 0.003)
+    await open()
+    assert.equal((await summary()).played.length,beforeReturn)
+    assert.equal(await page.locator('[data-level=music]').inputValue(),'35')
+    console.log('Long Rabbit pick, measured music gain',dip,'restored to',(await summary()).gain)
     const report = await summary()
     console.log('Output on a single gesture-unlocked AudioContext', report)
     assert.equal(report.contexts, 1)

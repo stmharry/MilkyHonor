@@ -6,12 +6,17 @@ import { Soundtrack, playlists, trackNames, musicMode,coreTracks,tracks } from '
 import type { TestContext } from 'node:test'
 import { Sound } from '../src/view/audio.ts'
 import { prefs } from '../src/prefs.ts'
+import { HeroVoices } from '../src/view/hero-voices.ts'
 
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 class Node {
+  events: [number, number, number][] = []
+  removed: number[] = []
   gain = {
     value: 0,
-    setTargetAtTime: (v: number) => {
+    cancelScheduledValues: (at: number) => { this.removed.push(at) },
+    setTargetAtTime: (v: number, at: number, tau: number) => {
+      this.events.push([v, at, tau])
       this.gain.value = v
     },
   }
@@ -146,7 +151,7 @@ test('single Web Audio mix advances on a real end, carries a shared song and pre
   assert.equal(player.current.id, 'milky-eurobeat')
   for (const id of playlists.battle.slice(2,7)) {ctx.last.onended!(); await flush();assert.equal(player.current.id,id)}
   assert.equal(player.current.id, 'across-the-tea-gardens')
-  assert(ctx.gains[0].gain.value > 0.38 && ctx.gains[0].gain.value < 0.4)
+  assert(Math.abs(ctx.gains[0].gain.value - 0.25 * 0.82 * 10 ** (3.9 / 20)) < 0.001)
   for (const id of [...playlists.battle.slice(7),...playlists.battle]) {
     ctx.last.onended!()
     await flush()
@@ -551,4 +556,78 @@ test('saved mute and a hidden startup do not request audio even if autoplay is g
   await flush()
   assert.equal(contexts.length,0)
   assert.equal(session.type,'auto')
+})
+
+test('one music envelope covers overlapping voices, interruptions, level changes and delayed stingers', async (t) => {
+  const { ctx, player, sync } = fixture(t)
+  player.choose('milky-matsuri')
+  sync(0.5)
+  await flush()
+  const node = ctx.gains[0]
+  const voice = new HeroVoices(() => ({
+    context: ctx as unknown as AudioContext, master: new Node() as unknown as GainNode,
+  }), player.duck)
+  voice.setEnabled(true)
+  // A different master after an async decode must not duck a silent pick.
+  voice.select('rabbit')
+  await flush()
+  assert.equal(node.gain.value, 0.5)
+  voice.dispose()
+  const bus = { context: ctx as unknown as AudioContext, master: new Node() as unknown as GainNode }
+  const lines = new HeroVoices(() => bus, player.duck)
+  t.after(() => lines.dispose())
+  lines.setEnabled(true)
+  lines.select('rabbit')
+  assert.equal(node.gain.value, 0.5)
+  await flush()
+  const factor = 10 ** (-5 / 20)
+  const pickup = ctx.last
+  const endPick = pickup.onended!
+  assert.deepEqual(node.events.at(-1), [0.5 * factor, 4, 0.012])
+  const changes = node.events.length
+  ctx.currentTime += 0.04
+  const endKill = player.duck(ctx.currentTime)
+  sync(0.5)
+  assert.equal(node.events.length, changes)
+  endPick()
+  assert.equal(node.events.length, changes)
+  sync(0.2)
+  assert.equal(node.gain.value, 0.2 * factor)
+  endKill()
+  endKill()
+  assert.deepEqual(node.events.at(-1), [0.2, ctx.currentTime, 0.1])
+  player.select(true)
+  assert.equal(node.gain.value, 0.2 * 0.82)
+  const resultAt = ctx.currentTime + 1.45
+  const cancelResult = player.duck(resultAt)
+  assert.deepEqual(node.events.at(-1), [0.2 * 0.82 * factor, resultAt, 0.012])
+  cancelResult()
+  assert.equal(node.removed.at(-1), ctx.currentTime)
+  assert.equal(node.gain.value, 0.2 * 0.82)
+  lines.select('veil')
+  await flush()
+  assert.equal(node.gain.value, 0.2 * 0.82 * factor)
+  lines.setEnabled(false)
+  assert.deepEqual(node.events.at(-1), [0.2 * 0.82, ctx.currentTime, 0.1])
+  assert(ctx.last.stopped)
+  assert.equal(ctx.gains.length, 1, 'one gain for the entire soundtrack')
+  player.select(false)
+  assert.equal(node.gain.value, 0.2)
+})
+
+test('a released audio context cannot hold the next song down', async (t) => {
+  const { ctx, player, sync }=fixture(t)
+  sync(0.3)
+  const old = player.duck(ctx.currentTime)
+  await ctx.close()
+  const fresh = new Context()
+  player.sync(0.3, fresh as unknown as AudioContext)
+  const gain=fresh.gains[0]
+  assert.equal(gain.gain.value,0.3)
+  const done=player.duck(fresh.currentTime)
+  old()
+  assert.equal(gain.gain.value,0.3 * 10**(-5/20))
+  done()
+  assert.equal(gain.gain.value,0.3)
+  await flush()
 })

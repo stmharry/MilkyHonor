@@ -60,6 +60,58 @@ async function mixBattle({ b, site, watch, out }) {
       contents: `
       import { Hybrid, ceiling } from './src/view/hybrid.ts'
       import { ActionAudio } from './src/view/action-audio.ts'
+      import { prefs } from './src/prefs.ts'
+      import { battleLevel, duckLevel, trackTrim } from './src/view/music.ts'
+      // Render the three stems at the same instant. Keep two channels
+      // for the music and measure the independent mono speech and hit.
+      window.renderBalance=async (id)=>{
+        const sr=44100
+        const ctx=new OfflineAudioContext(4,sr*2,sr)
+        const adapter=new Proxy(ctx,{get(target,k){
+          if(k==='state')return 'running'
+          const v=Reflect.get(target,k,target)
+          return typeof v==='function'?v.bind(target):v
+        }})
+        const merger=ctx.createChannelMerger(4)
+        merger.connect(ctx.destination)
+        const split=ctx.createChannelSplitter(2)
+        split.connect(merger,0,0)
+        split.connect(merger,1,1)
+        const effects=ctx.createGain()
+        effects.gain.value=prefs.effects
+        effects.connect(merger,0,3)
+        const mix=new Hybrid(adapter,effects,()=>.5)
+        if(!await mix.load())throw Error('sprite decode')
+        const add=async(url,level,to,channel,offset)=>{
+          const s=ctx.createBufferSource()
+          const g=ctx.createGain()
+          g.gain.value=level
+          s.buffer=await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer())
+          s.connect(g)
+          g.connect(to,0,channel)
+          s.start(0,offset)
+          return g
+        }
+        const song=await add('./audio/'+id+'.mp3',prefs.music*battleLevel*trackTrim(id),split,0,11)
+        song.gain.setTargetAtTime(song.gain.value*duckLevel,0,.012)
+        await add('./voices/veil/ultimate.mp3',prefs.effects,merger,2,0)
+        mix.play('crack',{gain:1,priority:1})
+        mix.takedown(2,true)
+        const audio=await ctx.startRendering()
+        const [l,r,v,s]=[0,1,2,3].map(i=>audio.getChannelData(i))
+        const db=x=>+(20*Math.log10(x)).toFixed(1)
+        const stats=samples=>{
+          let peak=0,sum=0
+          for(let i=0;i<sr;i++) {
+            peak=Math.max(peak,Math.abs(samples[i]))
+            sum+=samples[i]*samples[i]
+          }
+          return {peak:db(peak),rms:db(Math.sqrt(sum/sr))}
+        }
+        mix.dispose()
+        const a=stats(l),b=stats(r)
+        return {id,songRms:Math.max(a.rms,b.rms),songPeak:Math.max(a.peak,b.peak),voiceRms:stats(v).rms,fxPeak:stats(s).peak}
+      }
       window.renderBattle=async()=>{
         const sr=44100
         const ctx=new OfflineAudioContext(2,sr*2,sr)
@@ -137,6 +189,17 @@ async function mixBattle({ b, site, watch, out }) {
     assert.equal(report.extra, false)
     assert(report.peak > 0.25 && report.peak <= 0.94 && report.stereo > 0.0001 && report.rms > 0.02)
     writeFileSync(join(out, 'full-mix.s16le'), Buffer.from(pcm, 'base64'))
+    const rows=[]
+    for(const id of ['milky-edm','milky-eurobeat','milky-matsuri','milky-bollywood','across-the-tea-gardens'])
+      rows.push(await p.evaluate(id=>window.renderBalance(id), id))
+    console.log('First second, default levels, held music under Veil, impact and kill, dBFS')
+    console.table(rows)
+    writeFileSync(join(out, 'stems.json'), JSON.stringify(rows,null,2)+'\n')
+    for(const row of rows) {
+      assert(Number.isFinite(row.songRms+row.voiceRms+row.fxPeak))
+      assert(row.voiceRms-row.songRms>=5, row.id+' masks speech')
+      assert(row.fxPeak>=row.songPeak, row.id+' masks attack')
+    }
   } finally {
     await c.close()
   }

@@ -139,7 +139,7 @@ class Source extends Node {
     this.stopped = true
   }
 }
-function rig(random = () => 0.5, pan = true) {
+function rig(random = () => 0.5, pan = true, duck?: (start: number) => () => void) {
   const sources: Source[] = [],
     gains: Gain[] = [],
     pans: { value: number }[] = [],
@@ -177,7 +177,7 @@ function rig(random = () => 0.5, pan = true) {
   }
   const ctx = clock as unknown as AudioContext
   const master = new Gain() as unknown as GainNode
-  const h = new Hybrid(ctx, master, random)
+  const h = new Hybrid(ctx, master, random, duck)
   return { h, clock, sources, gains, pans, curves, ctx }
 }
 function http(t: TestContext, meta = manifest, bad = false) {
@@ -365,4 +365,36 @@ test('mute clears delayed fades and an old ended callback cannot release a reuse
   assert.equal(gains.length, 1)
   h.dispose()
   assert(!gains[0].output)
+})
+
+test('only audible stingers and takedowns duck music and every finished or muted source releases once', () => {
+  const holds: number[] = []
+  let releases = 0
+  const { h, sources, clock } = rig(() => 0.5, true, (start) => {
+    holds.push(start)
+    return () => { releases++ }
+  })
+  assert(h.play('bonk'))
+  assert.equal(holds.length, 0)
+  assert(h.stinger('win', mono(1), 1, 1.45))
+  assert(!h.stinger('win', mono(1), 1))
+  assert.deepEqual(holds, [clock.currentTime + 1.45])
+  clock.currentTime += 2
+  assert(h.takedown(2, true))
+  assert.deepEqual(holds, [2.45, 3])
+  const ended = sources[1].onended!
+  ended()
+  ended()
+  assert.equal(releases, 1)
+  h.mute(true)
+  assert.equal(releases, 2)
+  assert(!h.stinger('lose', mono(0.4), 1))
+  assert.equal(holds.length, 2)
+  h.mute(false)
+  assert(h.stinger('overload', mono(1.1), 1))
+  assert(h.stinger('detonate', mono(1.5), 1))
+  h.reset()
+  assert.equal(releases,4)
+  h.dispose()
+  assert.equal(releases,4)
 })

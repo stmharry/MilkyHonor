@@ -4,6 +4,7 @@ import type { Feedback } from '../net/feedback.ts'
 import type { Frame, GameEvent, Shot, Unit, Vec } from '../sim/types.ts'
 import { ActionAudio, attenuation, type Projection } from './action-audio.ts'
 import { ceiling, Hybrid, type Stinger } from './hybrid.ts'
+import type { Duck } from './music.ts'
 
 const centered: Projection = () => 0
 // The sustained crystal stages and short result sweeps retain their original envelopes.
@@ -135,7 +136,7 @@ export class Sfx {
   private gateSeat?: Feedback | Vec
   private disposed = false
 
-  constructor(private readonly onStateChange?: () => void) {}
+  constructor(private readonly onStateChange?: () => void, private readonly duck?: Duck) {}
 
   // A permitted desktop autoplay can start music before the first gesture.
   // Reserve the effects download and silent prime for an actual interaction.
@@ -151,7 +152,7 @@ export class Sfx {
         this.master.connect(this.output)
         this.context = ctx
         ctx.addEventListener?.('statechange', this.changed)
-        this.mix = new Hybrid(ctx, this.master)
+        this.mix = new Hybrid(ctx, this.master, Math.random, this.duck)
         this.mix.mute(!this.volume)
       }
     } catch {

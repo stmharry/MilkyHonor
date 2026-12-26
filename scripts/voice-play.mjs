@@ -166,12 +166,12 @@ await playTest(
     await tap(toggle)
     await context.setOffline(true)
     const silent=HERO_IDS.filter(id=>!hasHeroVoice(id))
-    assert.equal(silent.length,12)
+    assert.equal(silent.length,9)
     for (const id of silent) await tap('[data-pick='+id+']')
     await silence(0)
     assert.deepEqual((await report()).reads,[])
-    console.log('All 12 silent picks produced zero voice requests and starts')
-    const order=['sigma','little','soy','powder','frog']
+    console.log('All 9 silent picks produced zero voice requests and starts')
+    const order=['rabbit','rooster','veil','sigma','little','soy','powder','frog']
     for(const id of order) {
       await tap('[data-pick='+id+']')
       await hear(id)
@@ -202,7 +202,7 @@ await playTest(
     assert.equal(decoded.length, clips.length)
     for (const [i, [status, channels, duration, peak]] of decoded.entries()) {
       assert(
-        status === 200 && channels === 1 && duration > 0.85 && duration < 2.65 && peak > 0.08 && peak < 1.05,
+        status === 200 && channels === 1 && (clips[i] === voiceURL('rabbit','select') ? Math.abs(duration - 6.6) < 0.05 : duration > 0.85 && duration < 2.65) && peak > 0.08 && peak < 1.05,
         clips[i] + ' ' + [status, channels, duration, peak].join(' '),
       )
     }

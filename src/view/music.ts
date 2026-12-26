@@ -19,6 +19,12 @@ export const trackNames = {
 } satisfies Record<string, Words>
 
 export type Track = keyof typeof trackNames
+// Decoded masters target -16 LUFS. Preserve the level of the quieter legacy
+// track without remastering its bytes or storing a second decoded buffer.
+export const trackTrim = (id: Track) => (id === 'across-the-tea-gardens' ? 10 ** (3.9 / 20) : 1)
+export const battleLevel = 0.82
+export const duckLevel = 10 ** (-5 / 20)
+export type Duck = (start: number) => () => void
 export type MusicMode = Track | 'auto'
 export const tracks = Object.keys(trackNames) as Track[]
 export const coreTracks = core as Track[]
@@ -123,6 +129,8 @@ export class Soundtrack {
   private offset = 0
   private started = 0
   private level = 0
+  private readonly foreground = new Set<{ start: number }>()
+  private envelope?: { normal: number; start: number }
   private listeners = new Set<() => void>()
   private fallback?: Track
   private unavailable = new Set<Track>()
@@ -184,7 +192,10 @@ export class Soundtrack {
     this.mode = mode
     this.failures = 0
     if (this.current.id !== before) this.load()
-    else this.notify()
+    else {
+      this.balance()
+      this.notify()
+    }
   }
   next() {
     if (this.choice !== 'auto') {
@@ -229,6 +240,36 @@ export class Soundtrack {
     source.disconnect()
     this.notify()
   }
+  // Each successful source owns one release. The earliest active source
+  // wins, so overlapping voice, kill and crystal cues never stack attenuation.
+  // Use the audio clock for delayed win/loss cues, even across suspension.
+  readonly duck: Duck = (start) => {
+    const cue = { start }
+    this.foreground.add(cue)
+    this.balance()
+    return () => {
+      if (this.foreground.delete(cue)) this.balance()
+    }
+  }
+  private balance() {
+    const ctx = this.context, param = this.gain?.gain
+    if (!ctx || !param) return
+    const now = ctx.currentTime
+    const normal = this.level * trackTrim(this.current.id) * (this.mode === 'battle' ? battleLevel : 1)
+    let start = Infinity
+    for (const cue of this.foreground) start = Math.min(start, cue.start)
+    const prior = this.envelope
+    const active = start <= now
+    const held = !!prior && prior.start <= now
+    this.envelope = { normal, start }
+    // Gesture retries and new pointers call sync frequently. Leave a running
+    // ramp alone when its target and scheduled start haven't changed.
+    if (prior?.normal === normal && (prior.start === start || (active && held))) return
+    param.cancelScheduledValues?.(now)
+    // A setTargetAtTime reaches 95% of its destination in three constants.
+    param.setTargetAtTime(normal * (active ? duckLevel : 1), now, held && !active && normal ? 0.1 : 0.012)
+    if (Number.isFinite(start) && !active) param.setTargetAtTime(normal * duckLevel, start, 0.012)
+  }
   sync(level: number, context?: AudioContext, output?: AudioNode) {
     if (!this.level && level > 0) this.failures = 0
     this.level = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
@@ -236,6 +277,8 @@ export class Soundtrack {
     if (context !== this.context) {
       this.pause()
       this.gain?.disconnect()
+      this.envelope = undefined
+      this.foreground.clear()
       // A context lost during an OS interruption may never resolve its
       // native decode. Only serialize decodes on the same live context.
       this.decoding = undefined
@@ -253,10 +296,8 @@ export class Soundtrack {
       gain = this.gain
     if (!ctx || !gain) return
     const id = this.current.id
-    // Compensate the older -19.9 LUFS recording against the -16 LUFS masters.
-    const volume = this.level * (id === 'across-the-tea-gardens' ? 10 ** (3.9 / 20) : 1)
-    gain.gain.setTargetAtTime(volume, ctx.currentTime, 0.012)
-    if (!volume || ctx.state !== 'running') return this.pause()
+    this.balance()
+    if (!this.level || ctx.state !== 'running') return this.pause()
     if (this.source || this.pending || this.failures >= this.list.length || !ctx.decodeAudioData) return
     const request = (this.pending = new AbortController())
     void this.start(id, ctx, gain, request)

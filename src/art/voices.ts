@@ -2,7 +2,7 @@ import type { HeroId } from '../sim/types.ts'
 
 // The player, offline voice bank and release packaging share this list.
 // Keep the other recordings in source for future curation.
-export const CURATED_VOICE_HEROES: readonly HeroId[] = ['frog', 'powder', 'soy', 'little', 'sigma']
+export const CURATED_VOICE_HEROES: readonly HeroId[] = ['frog', 'powder', 'soy', 'little', 'sigma', 'rabbit', 'rooster', 'veil']
 export const hasHeroVoice = (hero: HeroId) => CURATED_VOICE_HEROES.includes(hero)
 
 export const VOICE_CUES = ['select', 'ultimate', 'kill'] as const
@@ -21,6 +21,9 @@ const variants: Partial<Record<HeroId, Partial<Record<VoiceCue, number>>>> = {
   powder: family,
   little: family,
   sigma: family,
+  rabbit: { select: 2, ultimate: 2, kill: 2 },
+  rooster: { select: 2 },
+  veil: family,
 }
 export function voiceURLs(hero: HeroId, cue: VoiceCue) {
   const primary = voiceURL(hero, cue)
@@ -30,6 +33,8 @@ export function voiceURLs(hero: HeroId, cue: VoiceCue) {
   )
 }
 
+// Text prompts for the optional authoring tool, not subtitles. Supplied dry
+// masters can have different words, including Rabbit’s long selection.
 // Four related heroes share the same three primary callouts but use distinct audio.
 // Recordings stay the same in every locale. Keep performance direction and
 // provider configuration out of the game bundle.
@@ -43,7 +48,7 @@ export const voiceLines = {
   cat: { select: '摸一下，手留下！', ultimate: '一、二、三。拆。', kill: '氣不氣，小哥哥？' },
   mouse: { select: '恭喜！您被扣款啦！', ultimate: '分六期！越繳越多！', kill: '妙哇！死後照扣！' },
   rabbit: { select: '全網呼叫奶家人！', ultimate: '一跳！二跳！三跳加單！', kill: '本人不在，墓碑代收。' },
-  rooster: { select: '鬧鈴變形，朕請假。', ultimate: '上朝啦！', kill: '准你長眠。' },
+  rooster: { select: '全民製作人們大家好，練習兩年半的奶雞報到！', ultimate: '哎呦你幹嘛哈哈喲', kill: '雞你太美！' },
   fish: { select: '誰往河裡擱薑絲！', ultimate: '進圈，急凍保鮮！', kill: '喲，挺新鮮。' },
   soy: {
     select: '我是豆奶，請問有什麼可以幫您？',
@@ -53,7 +58,7 @@ export const voiceLines = {
   tea: { select: '歡迎歡迎，歡迎我！', ultimate: '三個我！全炸啦！', kill: '謝謝謝謝，炸見！' },
   little: familyLines,
   egg: { select: '選擇你的奶伴！', ultimate: '死掉要先請假。', kill: '嗯，准假。' },
-  veil: { select: '我進門了。脖子還沒。', ultimate: '領口，開到腳。', kill: '褲子也要留？' },
+  veil: { select: 'Nothing personal, kid.', ultimate: 'お前はもう死んでいる。何ぃ？！', kill: 'HASAGI!' },
   bottle: { select: '您好，急救請按奶。', ultimate: '您已加奶，加蓋。', kill: '抱歉，餘命不足。' },
   trickster: { select: '嘿嘿，來拔蔥啊！', ultimate: '一棵蔥，連環轟！', kill: '捧腹大笑！' },
 } as const satisfies Record<HeroId, Record<VoiceCue, string>>

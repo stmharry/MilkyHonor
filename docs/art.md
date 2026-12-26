@@ -51,9 +51,9 @@ The World Tour masters use FluidSynth and [FluidR3 GM](sound-credits.md#world-to
 
 ## Character recordings
 
-The source library contains 67 selections, ultimate calls and takedown recordings. The game uses the 31 from 奶蛙, 奶粉, 小奶蛙, 西格瑪奶蛙 and 豆奶. The bank combines independently mastered Fish Audio readings with supplied character recordings. The delivery is baked into the distributed MP3s, so local matches work offline. The private casting file, audition previews, raw takes and voice references are excluded from the game.
+The source library contains 75 selections, ultimate calls and takedown recordings. The game uses the 48 from 奶蛙, 奶粉, 小奶蛙, 西格瑪奶蛙, 豆奶, 奶兔, 奶雞 and 奶皮子. The bank combines independently mastered Fish Audio readings with supplied character recordings. The delivery is baked into the distributed MP3s, so local matches work offline. The private casting file, audition previews, raw takes and voice references are excluded from the game.
 
-The Rooster's call ends with a squeak from [Rubber chicken by ideaph](https://freesound.org/people/ideaph/sounds/738610/). The Trickster's takedown ends with a cut from [Evil Laugh by Fabrizio84](https://freesound.org/people/Fabrizio84/sounds/457971/). Both pages mark their recordings CC0. Neither sound plays over the spoken line.
+The original Rooster's call ended with a squeak from [Rubber chicken by ideaph](https://freesound.org/people/ideaph/sounds/738610/). The Trickster's takedown ends with a cut from [Evil Laugh by Fabrizio84](https://freesound.org/people/Fabrizio84/sounds/457971/). Both pages mark their recordings CC0. Neither sound plays over the spoken line.
 
 In 1.4.1 the three 奶蛙 lines and the three 豆奶 lines were recorded again with the newly selected Mandarin speakers. All six use the speakers’ natural pitch, with the same scripts and independent mastering for each cue. The other 45 recordings are byte-identical to 1.4.0.
 
@@ -62,6 +62,8 @@ In 1.5.0 奶蛙 uses seven supplied dry masters. 奶粉 uses seven matching vers
 In 1.6.2 小奶蛙 uses seven supplied recordings with a brighter, mischievous delivery. The other 56 recordings match 1.6.1.
 
 In 1.7.0 西格瑪奶蛙 uses four supplied spoken takes and three supplied laughs, with two selection, two ultimate and three takedown variants. The other twelve heroes retain their sound effects with dialogue disabled.
+
+In 1.9.0 the 17 approved 奶兔, 奶雞 and 奶皮子 takes replace the original nine for those heroes. The first 奶兔 selection keeps the entire 6.60-second supplied line at its original speed. Its duration exception is bound to the exact file digest. The new sets have six, four and seven clips respectively. The other nine heroes outside the allowlist keep all game sounds with no dialogue files installed.
 
 This is a personal game project. The [Fish voice library](https://fish.audio/voice-library/) includes community voices. Neither replacement speaker carried the provider’s licensed flag at recording time. Commercial clearance for the full cast has not been established. Review permissions for any commercial reuse.
 

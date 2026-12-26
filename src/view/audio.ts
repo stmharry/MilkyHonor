@@ -21,9 +21,9 @@ function mayAutoplay() {
 }
 
 export class Sound {
-  readonly effects = new Sfx(() => this.sync())
-  readonly heroes = new HeroVoices(() => this.effects.voiceBus())
   readonly music = new Soundtrack(prefs.musicMode)
+  readonly effects = new Sfx(() => this.sync(), this.music.duck)
+  readonly heroes = new HeroVoices(() => this.effects.voiceBus(), this.music.duck)
   private unlocked = false
   private away = false
   private claimed?: { session: PlaybackSession; previous: string }

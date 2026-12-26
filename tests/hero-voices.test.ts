@@ -156,7 +156,7 @@ test('decoded picks use a bounded least-recently-used cache across scenes', asyn
 
 test('uncurated heroes skip picks, preloads, ultimates and takedowns before fetching or decoding',async t=>{
   const {voices,requests,audio,started}=fixture(t)
-  const allowed=['frog','powder','soy','little','sigma']
+  const allowed=['frog','powder','soy','little','sigma','rabbit','rooster','veil']
   assert.deepEqual(CURATED_VOICE_HEROES,allowed)
   assert.deepEqual(HERO_IDS.filter(hasHeroVoice).sort(),allowed.sort())
   let decodes=0

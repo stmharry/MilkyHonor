@@ -1,5 +1,6 @@
 import { hasHeroVoice, voiceURLs, type VoiceCue } from '../art/voices.ts'
 import type { Frame, HeroId, Unit } from '../sim/types.ts'
+import type { Duck } from './music.ts'
 
 type Bus = { context: AudioContext; master: GainNode }
 type Line = {
@@ -7,6 +8,7 @@ type Line = {
   cue: VoiceCue
   controller: AbortController
   source?: AudioBufferSourceNode
+  release?: () => void
 }
 
 const cacheLimit = 8
@@ -31,7 +33,7 @@ export class HeroVoices {
   private quip?: { time: number; audioTime: number }
   private last = { ultimate: -Infinity, kill: -Infinity }
 
-  constructor(private readonly bus: () => Bus | undefined) {}
+  constructor(private readonly bus: () => Bus | undefined, private readonly duck?: Duck) {}
 
   setEnabled(on: boolean): void {
     this.enabled = on && !this.disposed
@@ -205,6 +207,7 @@ export class HeroVoices {
       source.connect(master)
       source.onended = () => this.finish(line, context)
       source.start()
+      line.release = this.duck?.(context.currentTime)
       if (urls.length > 1) {
         const upcoming = (next + 1) % urls.length
         this.rotations.set(urls[0], upcoming)
@@ -224,6 +227,7 @@ export class HeroVoices {
   private finish(line: Line, context: AudioContext): void {
     if (this.current !== line) return
     line.source?.disconnect()
+    line.release?.()
     this.current = undefined
     const queued = this.quip
     this.quip = undefined
@@ -242,6 +246,7 @@ export class HeroVoices {
     this.current = this.quip = undefined
     if (!line) return
     line.controller.abort()
+    line.release?.()
     if (line.source) {
       line.source.onended = null
       line.source.stop()

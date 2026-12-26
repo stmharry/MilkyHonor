@@ -171,13 +171,14 @@ async function record(config, hero, cue, body) {
   return bytes
 }
 function verify(bytes, hero, cue) {
-  if (!validFishMp3(bytes) || bytes.length > 18000) throw Error('Invalid compact MP3 for ' + hero + '/' + cue)
+  const fullIntro = hero === 'rabbit' && cue === 'select'
+  if (!validFishMp3(bytes) || (fullIntro ? bytes.length !== 39600 : bytes.length > 18000)) throw Error('Invalid compact MP3 for ' + hero + '/' + cue)
   for (let i = 0; i < bytes.length; i += 144) {
     if (bytes[i] !== 255 || (bytes[i + 1] & 254) !== 242 || bytes[i + 2] !== 100 || bytes[i + 3] >> 6 !== 3)
       throw Error('Expected headerless 24 kHz mono 48 kbps CBR for ' + hero + '/' + cue)
   }
   const { seconds, rms, peak } = level(decode(bytes))
-  if (seconds < 0.88 || seconds > 2.62 || rms < 0.025 || peak >= 0.9999)
+  if (seconds < 0.88 || (fullIntro ? Math.abs(seconds - 6.60) > 0.025 : seconds > 2.62) || rms < 0.025 || peak >= 0.9999)
     throw Error(
       'Review ' +
         hero +
@@ -288,7 +289,7 @@ async function main() {
         console.log('Verified', alternate, round(verified.seconds) + 's', bytes.length + 'B')
       }
     }
-  if (total > 768 * 1024) throw Error('Voice bank exceeds 768 KiB')
+  if (total > 864 * 1024) throw Error('Source library exceeds 864 KiB')
   const durations = all.map((t) => t.seconds)
   console.log(
     all.length,

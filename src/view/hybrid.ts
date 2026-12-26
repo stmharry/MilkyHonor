@@ -1,3 +1,5 @@
+import type { Duck } from './music.ts'
+
 // The order matches sprite-manifest.json. The short sub transient is always synthesized.
 const presets = {
   jab: ['body', 0.095, 130],
@@ -212,7 +214,7 @@ export class Hybrid {
   private paused = false
   private loaded?: Promise<boolean>
   private random: () => number
-  constructor(ctx: AudioContext, master: GainNode, random = Math.random) {
+  constructor(ctx: AudioContext, master: GainNode, random = Math.random, private readonly duck?: Duck) {
     this.ctx = ctx
     this.random = random
     this.out = typeof ctx.createWaveShaper === 'function' ? ceiling(ctx, master, 0.35, 0.72) : master
@@ -332,8 +334,10 @@ export class Hybrid {
       level.connect(side)
       side.connect(this.out)
     } else level.connect(this.out)
+    let release: (() => void) | undefined
     const drop = () => {
       if (!this.active.delete(source)) return
+      release?.()
       source.onended = null
       source.disconnect()
       level.disconnect()
@@ -352,6 +356,7 @@ export class Hybrid {
     this.active.set(source, drop)
     try {
       source.start(when, offset, duration)
+      if (custom || key === 'kill') release = this.duck?.(when)
     } catch {
       drop()
       return false
