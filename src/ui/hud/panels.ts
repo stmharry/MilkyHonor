@@ -55,7 +55,7 @@ export function scoreboard(b: Bridge) {
         .filter((u) => u.team === team)
         .map(
           (u) => `
-        <div class="mh-player ${u.id === b.id ? 'mh-self' : ''}" data-player="${u.id}">
+        <div class="mh-player ${u.id === b.id ? 'mh-self' : ''}" data-player="${Number(u.id)}">
           <div>${portrait(b, u)}<small></small>${
             team === b.team
               ? `<em data-ult-ready role="img" aria-label="${ready}" title="${ready}"${u.cd[2] <= 0 ? '' : ' hidden'}></em>`
@@ -79,7 +79,7 @@ export function updateScores(panel: HTMLElement, f: Frame, b: Bridge) {
     label(panel.querySelector(`[data-earned="${team}"]`)!, Math.floor(total))
   }
   for (const u of f.roster) {
-    const row = panel.querySelector<HTMLElement>(`[data-player="${u.id}"]`)
+    const row = panel.querySelector<HTMLElement>(`[data-player="${Number(u.id)}"]`)
     if (!row) continue
     const dead = u.hp <= 0 && u.deadUntil > f.time
     row.classList.toggle('mh-dead', dead)

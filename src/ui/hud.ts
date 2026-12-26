@@ -257,7 +257,7 @@ export class Hud {
       locks.innerHTML = seen
         .map((u) => {
           const hint = tx(this.b.lang, '鎖定', 'Lock', '锁定') + ' ' + displayName(this.b, u)
-          return `<button data-lock="${u.id}" title="${hint}" aria-label="${hint}">
+          return `<button data-lock="${Number(u.id)}" title="${hint}" aria-label="${hint}">
           ${portrait(this.b, u)}${icon('lock', 15)}</button>`
         })
         .join('')

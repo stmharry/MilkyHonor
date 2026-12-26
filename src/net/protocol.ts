@@ -1,6 +1,7 @@
 import type { Frame, HeroId, Input, Mode, PickConfig, Score, Stats, Unit } from '../sim/types.ts'
 import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
+import { checkEvents, checkHeader, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
 // v6 adds seven equipment IDs and the independent Bloodsipper shield layer.
 export const VERSION = 6
@@ -203,15 +204,17 @@ export function packUnit(unit: Unit): Patch {
 }
 
 function unpackUnit(row: Patch): Unit {
+  if (!Array.isArray(row) || row[1] !== -1 || row.length > columns.length + 2) throw Error('Invalid packed unit')
   const unit: Record<string, unknown> = { id: row[0] }
   for (let i = 0; i < columns.length; i++) {
     const value = row[2 + i]
     if (value != null) unit[columns[i]] = unpackField(columns[i], value)
   }
-  return unit as unknown as Unit
+  return checkUnit(unit as unknown as Unit)
 }
 
-function apply<T extends { id: number }>(previous: T[], changes: Change<T>[], visible?: Map<number, T>): T[] {
+function apply<T extends { id: number }>(previous: T[], changes: Change<T>[], unit = false, visible?: Map<number, T>): T[] {
+  if (!Array.isArray(changes)) throw Error('Invalid collection')
   if (!changes.length) return []
   const byId = new Map<number, T>()
   for (const row of previous) byId.set(row.id, row)
@@ -222,9 +225,14 @@ function apply<T extends { id: number }>(previous: T[], changes: Change<T>[], vi
       if (!row) throw new Error('Unknown entity')
       return row
     }
-    if (!Array.isArray(change)) return change
+    if (!Array.isArray(change)) {
+      if (!identifier(change.id)) throw Error('Invalid entity')
+      if (unit) checkUnit(change as unknown as Unit)
+      return change
+    }
     const [id, mask] = change
-    if (mask === -1) return unpackUnit(change) as unknown as T
+    if (unit && mask === -1) return unpackUnit(change) as unknown as T
+    if (!serial(mask) || mask >= 1 << frequent.length) throw Error('Invalid patch mask')
     const prev = byId.get(id)
     if (!prev) throw new Error('Unknown baseline')
     const row = { ...prev } as Record<string, unknown>
@@ -233,7 +241,17 @@ function apply<T extends { id: number }>(previous: T[], changes: Change<T>[], vi
       const index = 31 - Math.clz32(bits & -bits)
       row[frequent[index]] = unpackField(frequent[index], change[j++])
     }
-    if (j < change.length) Object.assign(row, change[j])
+    if (j > change.length || change.length > j + 1) throw Error('Invalid patch length')
+    if (j < change.length) {
+      const extra = change[j] as Record<string, unknown>
+      if (!extra || typeof extra !== 'object' || Array.isArray(extra)) throw Error('Invalid patch')
+      for (const key in extra) {
+        if (key === 'id' || key === '__proto__' || key === 'constructor' || key === 'prototype')
+          throw Error('Invalid patch field')
+        row[key] = extra[key]
+      }
+    }
+    if (unit) checkUnit(row as unknown as Unit)
     return row as T
   })
 }
@@ -241,17 +259,22 @@ function apply<T extends { id: number }>(previous: T[], changes: Change<T>[], vi
 export function expand(previous: Frame, delta: Delta): Frame {
   const { base, units, roster, walls, zones, shots, events, ...rest } = delta
   if (base !== previous.tick) throw new Error('Missing baseline')
-  const next = apply(previous.units, units)
+  checkHeader(rest)
+  if (rest.mode !== previous.mode || rest.tick < base) throw Error('Wrong match')
+  const next = apply(previous.units, units, true)
   const visible = new Map<number, Unit>()
   for (const u of next) visible.set(u.id, u)
+  if (next.length !== visible.size) throw Error('Duplicate unit ID')
+  const scores = apply(previous.roster, roster, true, visible)
+  checkRoster(scores)
   return {
     ...rest,
     units: next,
-    roster: apply(previous.roster, roster, visible),
+    roster: scores,
     walls: apply(previous.walls, walls),
     zones: apply(previous.zones, zones),
     shots: apply(previous.shots, shots),
-    events: apply(previous.events, events),
+    events: checkEvents(apply(previous.events, events)),
   }
 }
 
@@ -273,20 +296,27 @@ export function encodeReply(reply: Reply): string {
 
 export function decodeReply(data: string): Reply {
   const reply = JSON.parse(data)
+  if (reply.type === 'room' || (reply.type === 'watch' && reply.room !== undefined)) checkRoom(reply.room)
+  if ((reply.type === 'frame' || reply.type === 'delta') && !serial(reply.ack)) throw Error('Invalid acknowledgement')
+  if (reply.type === 'frame' && !identifier(reply.id)) throw Error('Invalid seat')
   if (reply.type === 'frame' || reply.type === 'broadcast') {
     const f = reply.frame
+    checkHeader(f)
+    checkEvents(f.events)
     const unitById = new Map<number, Unit>()
     f.units = f.units.map((row: Patch) => {
       const u = unpackUnit(row)
       unitById.set(u.id, u)
       return u
     })
+    if (unitById.size !== f.units.length) throw Error('Duplicate unit ID')
     f.roster = f.roster.map((row: Patch | number) => {
       if (typeof row !== 'number') return unpackUnit(row)
       const u = unitById.get(row)
       if (!u) throw Error('Unknown scoreboard reference')
       return u
     })
+    checkRoster(f.roster)
   }
   return reply
 }

@@ -53,6 +53,8 @@ test('scoreboard isolates hostile names, localizes hero details and orders allie
   const html = scoreboard(b)
   assert.ok(html.indexOf('Allies') < html.indexOf('Enemies'))
   assert.ok(!html.includes(foe.name) && html.includes(escapeText(foe.name)))
+  foe.id = 'invalid-id' as unknown as number
+  assert.ok(!scoreboard(b).includes('invalid-id'))
   assert.match(skills(b), /Passive/)
   assert.equal(clock(60.99), '01:00')
 })

@@ -16,6 +16,8 @@ const pick:PickConfig={team:0,hero:'frog',spell:'flash',lane:'mid',name:'A'}
 function initial():Frame {
   const hero=unit(1,'hero',0,{x:3,z:15})
   const enemy=unit(2,'hero',1,{x:5,z:15})
+  hero.hero='frog'
+  enemy.hero='cat'
   enemy.accessory='exam'
   return {
     tick:0, time:0, mode:'duel', winner:null, units:[hero,enemy], roster:[hero,enemy],
