@@ -1,7 +1,7 @@
 {
-  "version": "0.5.6",
-  "revision": "aaf995c1025b4949a4ef258840b0f82ed49d26a9",
-  "fingerprint": "52bcb4f40ed885ecd542",
+  "version": "0.6.0",
+  "revision": "8831acf72bdb219e15290d0b3c2babc7edf6087e",
+  "fingerprint": "2fc0cd2532e1d79578d5",
   "assets": [
     {
       "path": "app-192.png",
@@ -34,14 +34,14 @@
       "sha256": "7d683fd6c3ea2c2ab625c061a508363137d4702a03a63f522a1fa4f31429b33d"
     },
     {
-      "path": "assets/index-BnBjF-2j.js",
-      "bytes": 742704,
-      "sha256": "d3dccad5193e70a8478f4e1ed15c837de5eabbf48b981e8167ed4877bea6eb1a"
+      "path": "assets/index-CO1DCKKR.js",
+      "bytes": 758970,
+      "sha256": "75f13e3baae079cb56699098d7617b51c7e6e449780ee9780dd86ab26f08b52b"
     },
     {
-      "path": "assets/index-D10dvHWJ.css",
-      "bytes": 118167,
-      "sha256": "7779c2bba7defe63eedd50385877f732056ee44dad8a689684dade61d54a219e"
+      "path": "assets/index-IwBX1SAr.css",
+      "bytes": 124409,
+      "sha256": "460fe77e28aacc1b8cffc80010ce3d34b6dc83212f0236b8e96a4d8a1c5b8351"
     },
     {
       "path": "audio/across-the-tea-gardens.mp3",
@@ -55,8 +55,8 @@
     },
     {
       "path": "fonts/Cloudrise.woff2",
-      "bytes": 451592,
-      "sha256": "6e43acb2f88dacea0cbe98b1e051c4cda3d25040fad98d697bcf6d627a82b402"
+      "bytes": 451244,
+      "sha256": "517c8b1d3b94d5552f55c60f7a395a104cf3e63ffe70612d03c94c90fd46fc6f"
     },
     {
       "path": "fonts/Daybreak.woff2",
@@ -96,7 +96,7 @@
     {
       "path": "index.html",
       "bytes": 1683,
-      "sha256": "ff0bf370914280454f92c7e6a1233e11081baadbbfa490e27be2e270c671859c"
+      "sha256": "a70593f7dac0542348e49bb074af3499afdb3f3ee2fe9358a6ee7614050a06f7"
     },
     {
       "path": "manifest.webmanifest",
@@ -111,7 +111,7 @@
     {
       "path": "play.html",
       "bytes": 1683,
-      "sha256": "ff0bf370914280454f92c7e6a1233e11081baadbbfa490e27be2e270c671859c"
+      "sha256": "a70593f7dac0542348e49bb074af3499afdb3f3ee2fe9358a6ee7614050a06f7"
     },
     {
       "path": "portraits/bean.webp",
@@ -199,5 +199,5 @@
       "sha256": "0e1f41c970c3dfc30ba3229dd13fa0c9279700bd850ae628674796937bb2e47f"
     }
   ],
-  "worker": "7e4a33daef704684c3eb983dcf116b0f3a86b75ea04c8d96e95ae3f2aaad42a2"
+  "worker": "bd3387c074ea59ef095e35c1635b290eaaa6a3185a16655ef4777f2a7adfaf87"
 }
