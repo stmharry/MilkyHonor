@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { once } from 'node:events'
 import { resolve, join } from 'node:path'
-import { browser } from './browser.mjs'
+import { browser, watchBrowser } from './browser.mjs'
 import { createGameServer } from '../server/index.ts'
 
 const out = resolve(process.env.SHOTS || 'test-results/client')
@@ -19,16 +19,7 @@ try {
   const page = await context.newPage()
   page.setDefaultTimeout(13000)
   const errors = []
-  page.on('pageerror', (e) => {
-    console.error(e)
-    errors.push(e.message)
-  })
-  page.on('console', (e) => {
-    if (e.type() === 'error') {
-      console.error(e.text())
-      errors.push(e.text())
-    }
-  })
+  watchBrowser(page, site, errors)
   page.on('response', (res) => {
     if (res.status() >= 400) console.warn(res.status(), res.url())
   })

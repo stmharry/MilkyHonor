@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { createGameServer } from '../server/index.ts'
-import { browser } from './browser.mjs'
+import { browser, watchBrowser } from './browser.mjs'
 import { devices, webkit } from 'playwright'
 
 // Drive the production bundle on a loopback-only ephemeral origin, or the
@@ -41,15 +41,7 @@ export async function playTest(
     const page = await context.newPage()
     page.setDefaultTimeout(18000)
     const errors = []
-    const watch = (p) => {
-      p.on('pageerror', (e) => {
-        errors.push(e.message)
-        console.error(e.message)
-      })
-      p.on('console', (e) => {
-        if (e.type() === 'error') errors.push(e.text())
-      })
-    }
+    const watch = (p) => watchBrowser(p, site, errors)
     watch(page)
     const ready = async (p = page) => {
       await p.locator('#loading').waitFor({ state: 'hidden' })

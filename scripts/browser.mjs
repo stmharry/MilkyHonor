@@ -3,6 +3,35 @@ import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+// The public site's CDN may append its analytics tag to navigations. The
+// game's self-only script policy must block that tag. Treat an actual load,
+// every other CSP violation and every runtime error as failures.
+export function watchBrowser(page, site, errors) {
+  const origin = new URL(site).origin
+  const reported = (message) => {
+    errors.push(message)
+    console.error(message)
+  }
+  page.on('pageerror', (error) => reported(error.message))
+  page.on('response', (response) => {
+    if (response.request().resourceType() === 'script' && new URL(response.url()).origin !== origin)
+      reported('Unexpected third-party script response from ' + new URL(response.url()).origin)
+  })
+  page.on('console', (entry) => {
+    if (entry.type() !== 'error') return
+    const message = entry.text()
+    if (
+      site.startsWith('https://www.stmharry.io/MilkyHonor/') &&
+      /^Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+' violates the following Content Security Policy directive: "script-src 'self'"/.test(message) &&
+      message.endsWith('The action has been blocked.')
+    ) {
+      console.log('Self-only script policy blocked the edge analytics tag')
+      return
+    }
+    reported(message)
+  })
+}
+
 export function browser() {
   let executablePath = process.env.CHROMIUM
   const cache = join(homedir(), '.cache', 'ms-playwright')
