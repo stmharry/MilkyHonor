@@ -1,7 +1,7 @@
 {
-  "version": "0.3.0",
-  "revision": "080c9cf67b038554200c6b2cc59383000382b542",
-  "fingerprint": "d3e4d8f285948f3b4963",
+  "version": "0.4.0",
+  "revision": "c345bad2ab6dd11721daa3cda8ef84c4ac05c664",
+  "fingerprint": "8468f8db8ded4c2c5cf7",
   "assets": [
     {
       "path": "app-192.png",
@@ -34,14 +34,14 @@
       "sha256": "48b2ed382408fd9851ec3c3ac82ddf850d6e1435167617c33c1a43c7fbb5b81c"
     },
     {
-      "path": "assets/index-CHrfVUNO.css",
-      "bytes": 71894,
-      "sha256": "d8d435698371da9422cec60b4eb7d4288578fe301b9541e3c8398f8f2d7143fa"
+      "path": "assets/index-BaKSdItX.css",
+      "bytes": 85136,
+      "sha256": "887bf1e46fffff9f26e82cfff06926ff59f1e39f575d7cf3878c97b24aa05a67"
     },
     {
-      "path": "assets/index-D7og9Soz.js",
-      "bytes": 448159,
-      "sha256": "7801a2584aeb4d5a3636a7be62024bc1c4217ab7399b7ee6ef771231d0080de1"
+      "path": "assets/index-DWZuNkLC.js",
+      "bytes": 461447,
+      "sha256": "d593c90c6442a540b19d49a2b1f263871cbd8a0b744223d5d792d581a9da82c0"
     },
     {
       "path": "audio/across-the-tea-gardens.mp3",
@@ -55,13 +55,13 @@
     },
     {
       "path": "fonts/Cloudrise.woff2",
-      "bytes": 320072,
-      "sha256": "e43044296cfddc815c4e3c4c56a912441cca3e419a3f0c6081ebfab352965123"
+      "bytes": 323396,
+      "sha256": "ee845ec9deba6196130ec93c5ae139adf27f268399b486f1d21019218c36833a"
     },
     {
       "path": "fonts/Daybreak.woff2",
-      "bytes": 47884,
-      "sha256": "6a36274910f1fa1c56c058beb73496e9ea820f306bc120b3d39aed1e7c7bc04d"
+      "bytes": 48084,
+      "sha256": "d2045039cf1c20a98a86032f49c0fbd9260c54c5858dff3c9d4e8c0ad432efb9"
     },
     {
       "path": "fonts/cinzel-OFL.txt",
@@ -96,7 +96,7 @@
     {
       "path": "index.html",
       "bytes": 1683,
-      "sha256": "13d91d7f312ff9745009152610547d19bf362bddd68228a394d1d9a482353a08"
+      "sha256": "ac9606e4424948776059b1a865dbb4805974eaa846ebe06d97d7ea21b538ac90"
     },
     {
       "path": "manifest.webmanifest",
@@ -111,7 +111,7 @@
     {
       "path": "play.html",
       "bytes": 1683,
-      "sha256": "13d91d7f312ff9745009152610547d19bf362bddd68228a394d1d9a482353a08"
+      "sha256": "ac9606e4424948776059b1a865dbb4805974eaa846ebe06d97d7ea21b538ac90"
     },
     {
       "path": "portraits/bean.webp",
@@ -199,5 +199,5 @@
       "sha256": "0e1f41c970c3dfc30ba3229dd13fa0c9279700bd850ae628674796937bb2e47f"
     }
   ],
-  "worker": "d936f8744664a597f979e2dad6a42d338ab1932fad2437dba4dada4175f7db83"
+  "worker": "7447eb69b322929107660c8dc9227e666f25af3d15a38bbeb9e91e953d1cd079"
 }
