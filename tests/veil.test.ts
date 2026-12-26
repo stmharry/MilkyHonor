@@ -93,7 +93,11 @@ test('a nearby ally protects the target from isolated whip damage and stepping a
   group.g.world.roster.push(friend)
   solo.cast(1)
   group.cast(1)
-  miss.cast(1, { x: 25, z: 19 })
+  miss.cast(1)
+  miss.tick(2)
+  assert.equal(miss.events().length, 0)
+  miss.v.z += 2
+  for (const match of [miss, solo, group]) match.tick(6)
   assert.equal(miss.events().length, 0)
   assert.ok(solo.events()[0].amount! > 1.27 * group.events()[0].amount!)
   assert.equal(solo.v.buffs.slow?.value, 0.5)
@@ -108,7 +112,7 @@ test('an isolated carry falls to the full combo with a starter knife. A tank sur
     tick(5)
     g.combat.attack(u, v)
     cast(1)
-    tick(4)
+    tick(6)
     cast(2)
     assert.ok(u.buffs.untargetable)
     assert.equal(g.combat.damage(v, u, 9999), 0)
@@ -165,4 +169,22 @@ test('Veil AI opens with a dash, waits for the primed basic, then whips, execute
   assert.equal(ability(base)?.slot, 2)
   u.cd[0] = 0
   assert.deepEqual(ability({ ...base, retreat: true })?.aim, base.escape)
+})
+
+test('a minion can screen a carry and hard control can interrupt the tail windup', () => {
+  const solo = duel(),
+    guarded = duel(),
+    stunned = duel()
+  const minion = addPlayer(guarded.g.uid(), pick('dog', 1), guarded.g.arena)
+  Object.assign(minion, { x: 28, z: 15, kind: 'melee', hero: undefined })
+  guarded.g.add(minion)
+  for (const fight of [solo, guarded, stunned]) fight.cast(1)
+  stunned.u.buffs.stun = { source: stunned.v.id, until: 1, value: 1 }
+  for (const fight of [solo, guarded, stunned]) fight.tick(6)
+  assert.equal(stunned.events().length, 0)
+  assert.deepEqual(
+    guarded.events().map((e) => e.target),
+    [minion.id, guarded.v.id],
+  )
+  assert.ok(guarded.events()[1].amount! < solo.events()[0].amount! * 0.4)
 })

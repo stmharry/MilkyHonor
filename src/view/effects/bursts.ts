@@ -75,7 +75,7 @@ function warning(g: Ink, p: Vec, q: Vec, r: number, t: number, hostile: boolean)
 function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boolean) {
   const tag = e.tag || '',
     r = e.radius || 0.7
-  const delay = tag === 'rooster-warning' ? 0.75 : 0
+  const delay = tag === 'rooster-warning' ? 0.75 : tag === 'veil-warning' ? 0.25 : 0
   if (delay) {
     if (age < delay) warning(g, e, q, r, age / delay, hostile)
     return

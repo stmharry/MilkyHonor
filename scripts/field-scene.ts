@@ -1,6 +1,7 @@
 // Offline visual regression scene. No fixtures or test shortcuts are shipped to the game.
 import { Battle } from '../src/view/battle.ts'
 import { Surface } from '../src/view/surface.ts'
+import { heroes } from '../src/sim/heroes.ts'
 import { Game } from '../src/sim/game.ts'
 import { HERO_IDS, type HeroId } from '../src/sim/types.ts'
 const surface = new Surface(document.querySelector('canvas')!)
@@ -58,4 +59,70 @@ function battle(mode: 'classic' | 'duel') {
   if (Math.hypot(u.x - q.x, u.z - q.z) > 0.001) throw new Error('Aim projection')
   return photo().toDataURL()
 }
-Object.assign(window, { field: { ids: HERO_IDS, hero, battle, sheet: () => all.toDataURL() } })
+
+// Capture the actual simulation and effects buffers at a useful point in
+// each cast. The source 3D actors remain fully articulated by Battle.draw.
+const spells = document.createElement('canvas')
+spells.width = 4 * 420
+spells.height = 5 * 276
+const effects = spells.getContext('2d')!
+effects.fillStyle = '#092839'
+effects.fillRect(0, 0, spells.width, spells.height)
+function action(id: HeroId, slot: 0 | 1 | 2, index: number) {
+  const game = new Game({
+    mode: 'duel',
+    players: [
+      { hero: id, team: 0, lane: 'mid', name: '', spell: 'flash' },
+      { hero: 'mouse', team: 1, lane: 'mid', name: '', spell: 'flash' },
+    ],
+  })
+  const [u, v] = game.world.roster
+  Object.assign(u, { x: 29, z: 14, dir: { x: 0.8, z: 0.6 } })
+  Object.assign(v, { x: 32.5, z: 16, dir: { x: -0.8, z: -0.6 } })
+  if (id === 'bottle') u.hp -= 450
+  const self = id === 'egg' || id === 'bottle'
+  const target = self ? u : v
+  game.input(u.id, { action: { type: 'skill', slot, aim: { x: target.x, z: target.z }, target: target.id } })
+  if (!game.world.events.some((e) => e.type === 'cast' && e.source === u.id && e.slot === slot))
+    throw Error('No cast ' + id)
+  const ticks =
+    slot === 2
+      ? ((
+          {
+            frog: 12,
+            powder: 11,
+            bean: 9,
+            sigma: 10,
+            cat: 7,
+            dog: 9,
+            rooster: 16,
+            veil: 4,
+            trickster: 11,
+          } as Partial<Record<HeroId, number>>
+        )[id] ?? 5)
+      : slot === 1
+        ? 7
+        : 2
+  for (let i = 0; i < ticks; i++) game.step()
+  const frame = game.view(0)
+  for (let i = 0; i < 3; i++) b.draw(frame, u, 0.095)
+  const img = photo()
+  const x = (index % 4) * 420,
+    y = Math.floor(index / 4) * 276
+  const c = b.screen({ x: (u.x + v.x) / 2, z: (u.z + v.z) / 2 })
+  effects.drawImage(img, c.x - 263, c.y - 186, 526, 300, x, y, 420, 240)
+  effects.fillStyle = '#fce6b2'
+  effects.font = 'bold 16px Cloudrise'
+  effects.fillText(heroes[id].name[0] + '   ·   ' + heroes[id].skills[slot].name[0], x + 12, y + 265)
+  if (id === 'veil') return img.toDataURL()
+}
+Object.assign(window, {
+  field: {
+    ids: HERO_IDS,
+    hero,
+    battle,
+    action,
+    spells: () => spells.toDataURL(),
+    sheet: () => all.toDataURL(),
+  },
+})

@@ -167,7 +167,7 @@ export function ability(ctx:Fight):Action|undefined {
       if(major && can(2) && (health(v)<.43 || (danger&&health(v)<.7)) && safe(v))return cast(2,v,v)
       const entry=add(lead(.17),dir(u,v),1.1)
       if(can(0) && safe(entry) && (major || v.team===2 || !foe) && (d>2 || u.attackCd>.2))return cast(0,entry)
-      if(can(1))return cast(1,lead(.05))
+      if(can(1))return cast(1,lead(.22))
       if(major && can(2) && health(v)<.64 && safe(v))return cast(2,v,v)
       break
     }

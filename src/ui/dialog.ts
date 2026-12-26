@@ -22,8 +22,19 @@ export function promptBox(title: string, html: string) {
   el.className = 'prompt'
   el.setAttribute('aria-label', title)
   el.innerHTML = `<header><h2>${title}</h2><button data-dismiss aria-label="${tx(l, '關閉', 'Close', '关闭')}">${icon('close')}</button></header><section>${html}</section>`
+  // A dialog opened on pointer-down may receive the matching compatibility
+  // click on its backdrop. Only dismiss a gesture that also began here.
+  let backdrop = false
+  el.addEventListener('pointerdown', (e) => {
+    backdrop = e.target === el
+  })
+  el.addEventListener('pointercancel', () => {
+    backdrop = false
+  })
   el.addEventListener('click', (e) => {
-    if (e.target === el || (e.target instanceof Element && e.target.closest('[data-dismiss]'))) el.close()
+    if ((backdrop && e.target === el) || (e.target instanceof Element && e.target.closest('[data-dismiss]')))
+      el.close()
+    backdrop = false
   })
   el.addEventListener('close', () => el.remove(), { once: true })
   document.body.append(el)

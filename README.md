@@ -8,12 +8,12 @@ A mobile-first, original 3D battle arena. A seeded TypeScript match engine runs 
 
 ## 快速開始 · Quick start
 
-Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) with 奶蛙, 奶鼠, 奶魚, 奶蛋 and 奶貓. Pick a portrait, choose a spell and AI difficulty, then press **開始對戰**. Drag the 3D preview to turn it. Tap any skill icon for its effect, cost and cooldown in battle.
+Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) with any of the 17 family heroes. Tap the four diamonds to filter the roster by lane. Pick a portrait, choose a spell and AI difficulty, then press **開始對戰**. Drag the 3D preview to turn it. Tap any skill icon for its effect, cost and cooldown in battle.
 
 - In 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
 - In 1v1 destroy the outer tower before the crystal. Enter tower range behind your minions. Striking an enemy hero draws tower fire.
-- Step into side brush to hide. Collect the center rune to restore health and mana. Attacking can reveal you.
-- Spend 蛙幣 anywhere. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
+- Step into side brush to hide. Collect the center rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
+- Spend 蛙幣 anywhere. Tap a quick buy on the right while holding the joystick on the left. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
 
 ## Controls
@@ -42,6 +42,7 @@ npm run dev
 - `npm test` runs the deterministic engine, game rules, art, UI, transport and server tests.
 - `npm run build` typechecks and builds a relocatable site under `dist/`. The service worker is production-only.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.
+- `npm run test:touch` exercises a simultaneous two-finger purchase and measures HUD spacing at three viewport sizes.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.
 - [Engine and module contracts](docs/architecture.md), [art provenance](docs/art.md) and [release notes](CHANGELOG.md).
 

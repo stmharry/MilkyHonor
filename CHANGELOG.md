@@ -1,5 +1,13 @@
 # 奶蛙榮耀 · Releases
 
+## 0.3.0 · 2026-12-26
+
+- All 17 family members are playable, each with an animated 3D rig, four ability icons, a passive, three active skills, visual effects and sounds. Filter by position in the new roster picker.
+- 奶皮子 is a fragile jungle assassin. Prime her strike from brush, dash through a target, whip an isolated enemy and finish with a vanishing cross-cut. A hero kill with the ultimate refreshes the dash.
+- Quick buys, the wallet and target portraits sit above the skill wheel. A second thumb can buy on contact while the first keeps moving. Gold changes preserve both buttons.
+- Fractional health, regeneration and shields stay precise. Combat text and scoreboard damage use whole numbers, including on lethal blows.
+- Duel recommendations skip economy equipment. Ranged attacks have a short follow-through and the center rune summons a vanguard wave after 6m 30s.
+
 ## 0.2.1 · 2026-12-26
 
 - Check a fresh release manifest when returning online. Each release registers its own worker URL to avoid stale intermediary caches.

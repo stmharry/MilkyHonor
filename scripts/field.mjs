@@ -30,6 +30,14 @@ try {
   const save = (id, data) => writeFileSync(join(out, id + '.png'), Buffer.from(data.split(',')[1], 'base64'))
   for (const id of ids) save(id, await page.evaluate((id) => window.field.hero(id), id))
   save('lineup', await page.evaluate(() => window.field.sheet()))
+  for (const [i, id] of ids.entries()) {
+    const plate = await page.evaluate(([id, i]) => window.field.action(id, 2, i), [id, i])
+    if (plate) save(id + '-ultimate', plate)
+  }
+  for (const slot of [0, 1]) {
+    save('veil-' + slot, await page.evaluate((s) => window.field.action('veil', s, 17 + s), slot))
+  }
+  save('ultimates', await page.evaluate(() => window.field.spells()))
   for (const mode of ['duel', 'classic'])
     save(mode, await page.evaluate((mode) => window.field.battle(mode), mode))
   if (errors.length) throw Error(errors.join('\n'))

@@ -792,6 +792,9 @@ const dog: Kit = {
 
 /** A short brush grace period lets her attack on the first step out of cover.
  * Repeated attacks while standing in one patch do not re-arm the ambush. */
+// Short cuts excel at single targets and camps. A wave can screen a carry.
+const veilScale = (v: Unit) => (v.team === 2 || v.hero ? 1 : 0.45)
+
 const veil: Kit = {
   hero: {
     id: 'veil',
@@ -826,21 +829,21 @@ const veil: Kit = {
         'dash',
         7.8,
         0.78,
-        7.5,
-        40,
+        9.5,
+        50,
       ),
       skill(
         ['斷絃尾鞭', 'Whiplash', '断弦尾鞭'],
         [
-          '長尾向前抽擊，減速 50% 持續 1 秒。目標 4 米內沒有其他友方英雄時，加傷 30%。',
-          'Crack a narrow line with your tail, slowing by 50% for 1s. Deal 30% more if no allied hero stands within 4m of the target.',
-          '长尾向前抽击，减速 50% 持续 1 秒。目标 4 米内没有其他友方英雄时，加伤 30%。',
+          '蓄勢 0.25 秒後抽擊，減速 50% 持續 1 秒。首個目標 4 米內若無其隊友英雄，加傷 30%。穿透後傷害減半。',
+          'Snap after 0.25s, slowing by 50% for 1s. The first target takes 30% more if no allied hero is within 4m. Further hits deal half damage.',
+          '蓄势 0.25 秒后抽击，减速 50% 持续 1 秒。首个目标 4 米内若无其队友英雄，加伤 30%。穿透后伤害减半。',
         ],
         'line',
         6.4,
-        0.72,
-        6,
-        35,
+        0.64,
+        8.5,
+        50,
       ),
       skill(
         ['天衣無縫 · 絕殺', 'Seamless Execution', '天衣无缝 · 绝杀'],
@@ -852,7 +855,7 @@ const veil: Kit = {
         'lock',
         6.7,
         0,
-        31,
+        38,
         75,
       ),
     ],
@@ -890,16 +893,25 @@ const veil: Kit = {
       c.dash(u, aim, 0.2, true, () => {
         u.attackCd = 0
         for (const v of pathEnemies(c, from, u, skill.radius))
-          c.damage(v, power(u, 74, 0.91), { tag: 'veil-dart' })
+          c.damage(v, power(u, 74, 0.91) * veilScale(v), { tag: 'veil-dart' })
       })
     } else if (slot === 1) {
       const tip = add(from, direction, skill.range)
-      c.fx('veil-whip', from, skill.radius, tip)
-      for (const v of pathEnemies(c, from, tip, skill.radius)) {
-        const alone = !c.world.roster.some((w) => w !== v && w.team === v.team && w.hp > 0 && dist(v, w) <= 4)
-        c.buff(v, 'slow', 1, 0.5)
-        c.damage(v, power(u, 112, 1.2) * (alone ? 1.3 : 1), { tag: 'veil-whip' })
-      }
+      c.fx('veil-warning', from, skill.radius, tip)
+      c.after(0.25, () => {
+        if (interrupted(c)) return
+        c.fx('veil-whip', from, skill.radius, tip)
+        const targets = pathEnemies(c, from, tip, skill.radius).sort(
+          (a, b) => dist(a, from) - dist(b, from) || a.id - b.id,
+        )
+        for (const [i, v] of targets.entries()) {
+          const alone = !c.world.roster.some(
+            (w) => w !== v && w.team === v.team && w.hp > 0 && dist(v, w) <= 4,
+          )
+          c.buff(v, 'slow', 1, 0.5)
+          c.damage(v, power(u, 112, 1.2) * (i ? 0.5 : alone ? 1.3 : 1) * veilScale(v), { tag: 'veil-whip' })
+        }
+      })
     } else if (target) {
       // Cross the original aim point. A blink, dive or stasis can dodge the
       // second stroke. Never follow a teleport back across the map.
