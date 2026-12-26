@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 0.2.0 · 2026-12-26
+
+- 經典峽谷 opens three lanes, nine towers on each side, two jungles, river crossings, grass cover and team-based fog of war. Play any of five positions with AI teammates and opponents.
+- Secure red and blue buffs, chase the river sprite, rally around the Tyrant or defeat the Overlord to send vanguards down every lane.
+- Follow the early minimap route, inspect lanes on the scoreboard, track buff time and hear kill cues. Shop for 57 components, equipment and special states.
+- Added sun shadows, overlapping health-bar adjustments, tighter vision rules and an offline upgrade test that simulates incomplete CDN propagation.
+
 ## 0.1.0 · 2026-12-26
 
 - The floating causeway opens for 1v1 AI duels with 奶蛙, 奶鼠, 奶魚, 奶蛋 and 奶貓. The outer tower, crystal, marching minions, fog, brush and center heal rune all run in the shared simulation.

@@ -17,7 +17,7 @@ const key = 'milky-honor.preferences.1'
 const fallback: Prefs = {
   lang: 'tw',
   hero: 'frog',
-  mode: 'duel',
+  mode: 'classic',
   spell: 'flash',
   name: '',
   difficulty: 'normal',

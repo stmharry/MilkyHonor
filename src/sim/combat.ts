@@ -303,7 +303,6 @@ export class Combat {
     u.target = v.id
     u.lastAttackAt = this.now
     delete u.buffs.stealth
-    if (champion(u)) this.apply(u, u, 'reveal', 1)
     u.attackCd = Math.max(0.26, u.stats.interval / (1 + buff(u, 'frenzy')))
     const ranged = u.stats.range > 3
     const tag = building(u) ? 'tower' : (hero?.id ?? u.kind)

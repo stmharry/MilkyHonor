@@ -1,236 +1,325 @@
-import type {Bridge} from '../bridge.ts'
-import {tr,tx} from '../i18n.ts'
-import type {Frame,GameEvent,Unit} from '../sim/types.ts'
-import {icon} from './icons.ts'
-import {announcements,objectives} from './hud/events.ts'
-import {clock,displayName,label,portrait} from './hud/markup.ts'
-import {Minimap} from './hud/minimap.ts'
-import {kda,scoreboard,skills,updateScores} from './hud/panels.ts'
-import {Shop} from './hud/shop.ts'
+import type { Bridge } from '../bridge.ts'
+import { tr, tx } from '../i18n.ts'
+import type { Frame, GameEvent, Unit } from '../sim/types.ts'
+import { icon } from './icons.ts'
+import { lanes } from './words.ts'
+import { announcements, objectives } from './hud/events.ts'
+import { clock, displayName, label, portrait } from './hud/markup.ts'
+import { Minimap } from './hud/minimap.ts'
+import { kda, scoreboard, skills, updateScores } from './hud/panels.ts'
+import { Shop } from './hud/shop.ts'
 import './hud.css'
 
-type Panel='shop'|'score'|'skills'
-type Notice={team:number;html:string;expires:number}
+type Panel = 'shop' | 'score' | 'skills'
+type Notice = { team: number; html: string; expires: number }
 export class Hud {
-  private root=document.createElement('div')
-  private get=(selector:string)=>this.root.querySelector<HTMLElement>(selector)!
-  private map:Minimap
-  private shop:Shop
-  private panel:HTMLElement
-  private active?:Panel
-  private lastTick=-1
-  private feed:Notice[]=[]
-  private pending:Notice[]=[]
-  private bannerUntil=0
-  private lastEvent=-1
-  private targetList=''
-  private titles:Record<Panel,string>
-  private previousFocus?:HTMLElement
+  private root = document.createElement('div')
+  private get = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
+  private map: Minimap
+  private shop: Shop
+  private panel: HTMLElement
+  private active?: Panel
+  private lastTick = -1
+  private feed: Notice[] = []
+  private pending: Notice[] = []
+  private bannerUntil = 0
+  private lastEvent = -1
+  private targetList = ''
+  private titles: Record<Panel, string>
+  private previousFocus?: HTMLElement
 
-  constructor(host:HTMLElement,private b:Bridge) {
-    const l=b.lang
-    this.titles={
-      shop:tx(l,'裝備商店','Shop','装备商店'),score:tx(l,'對戰情報','Scoreboard','对战情报'),
-      skills:tx(l,'技能詳情','Skills','技能详情')
+  constructor(
+    host: HTMLElement,
+    private b: Bridge,
+  ) {
+    const l = b.lang
+    this.titles = {
+      shop: tx(l, '裝備商店', 'Shop', '装备商店'),
+      score: tx(l, '對戰情報', 'Scoreboard', '对战情报'),
+      skills: tx(l, '技能詳情', 'Skills', '技能详情'),
     }
-    const settings=tx(l,'設定','Settings','设置')
-    this.root.className='mh-root mh-'+b.mode
-    this.root.innerHTML=`
+    const settings = tx(l, '設定', 'Settings', '设置')
+    this.root.className = 'mh-root mh-' + b.mode
+    this.root.innerHTML = `
       <div class="mh-left">
-        <div class="mh-map"><canvas aria-label="${tx(l,'小地圖，拖曳查看','Minimap, drag to look around','小地图，拖动查看')}"></canvas></div>
+        <div class="mh-map"><canvas aria-label="${tx(l, '小地圖，拖曳查看', 'Minimap, drag to look around', '小地图，拖动查看')}"></canvas></div>
         <div class="mh-timers"></div>
         <button class="mh-wallet" data-open="shop" title="${this.titles.shop}" aria-label="${this.titles.shop}">
-          ${icon('shop',22)}<b></b>${icon('coin',16)}
+          ${icon('shop', 22)}<b></b>${icon('coin', 16)}
         </button>
         <div class="mh-quick"></div>
       </div>
       <button class="mh-score" data-open="score" aria-label="${this.titles.score}" title="${this.titles.score}">
-        ${icon('score',21)}
-        <b class="mh-side-${b.team}"></b><time></time><b class="mh-side-${1-b.team}"></b>
-        <span>${icon('sword',16)}<strong></strong></span>
+        ${icon('score', 21)}
+        <b class="mh-side-${b.team}"></b><time></time><b class="mh-side-${1 - b.team}"></b>
+        <span>${icon('sword', 16)}<strong></strong></span>
       </button>
       <div class="mh-tools">
-        <button data-open="skills" title="${this.titles.skills}" aria-label="${this.titles.skills}">${icon('info',23)}</button>
-        <button data-menu="1" title="${settings}" aria-label="${settings}">${icon('settings',23)}</button>
+        <button data-open="skills" title="${this.titles.skills}" aria-label="${this.titles.skills}">${icon('info', 23)}</button>
+        <button data-menu="1" title="${settings}" aria-label="${settings}">${icon('settings', 23)}</button>
       </div>
       <div class="mh-locks"></div>
+      <div class="mh-statuses" hidden></div>
       <div class="mh-feed"></div>
       <div class="mh-announcement" role="status"></div>
       <div class="mh-respawn" hidden></div>
       <div class="mh-shade" hidden>
         <section class="mh-dialog" role="dialog" aria-modal="true">
-          <header><h2></h2><button data-close="1" aria-label="${tx(l,'關閉','Close','关闭')}">${icon('close',24)}</button></header>
+          <header><h2></h2><button data-close="1" aria-label="${tx(l, '關閉', 'Close', '关闭')}">${icon('close', 24)}</button></header>
           <div class="mh-content"></div>
         </section>
       </div>`
-    this.panel=this.get('.mh-content')
-    this.map=new Minimap(this.root.querySelector('canvas')!,b)
-    this.shop=new Shop(b,this.get('.mh-quick'))
-    this.root.addEventListener('click',this.click)
-    window.addEventListener('keydown',this.key,true)
+    this.panel = this.get('.mh-content')
+    this.map = new Minimap(this.root.querySelector('canvas')!, b)
+    this.shop = new Shop(b, this.get('.mh-quick'))
+    this.root.addEventListener('click', this.click)
+    window.addEventListener('keydown', this.key, true)
     host.append(this.root)
     this.update()
   }
 
-  private key=(e:KeyboardEvent)=>{
-    if(!this.active&&e.key==="Tab"&&!e.repeat&&!this.b.blocked()){e.preventDefault();this.open("score");return}
-    if(!this.active) return
-    if(e.key==='Escape') {
+  private key = (e: KeyboardEvent) => {
+    if (!this.active && e.key === 'Tab' && !e.repeat && !this.b.blocked()) {
+      e.preventDefault()
+      this.open('score')
+      return
+    }
+    if (!this.active) return
+    if (e.key === 'Escape') {
       e.preventDefault()
       e.stopImmediatePropagation()
       this.close()
-    } else if(e.key==='Tab') {
-      const buttons=this.root.querySelectorAll<HTMLButtonElement>('.mh-dialog button:enabled')
-      const first=buttons[0],last=buttons[buttons.length-1]
-      if((e.shiftKey?first:last)===document.activeElement || !this.panel.parentElement!.contains(document.activeElement)) {
+    } else if (e.key === 'Tab') {
+      const buttons = this.root.querySelectorAll<HTMLButtonElement>('.mh-dialog button:enabled')
+      const first = buttons[0],
+        last = buttons[buttons.length - 1]
+      if (
+        (e.shiftKey ? first : last) === document.activeElement ||
+        !this.panel.parentElement!.contains(document.activeElement)
+      ) {
         e.preventDefault()
-        ;(e.shiftKey?last:first).focus()
+        ;(e.shiftKey ? last : first).focus()
       }
     }
   }
 
-  private click=(e:MouseEvent)=>{
-    const b=this.b
-    if(!(e.target instanceof Element)) return
-    if(this.active && e.target===this.get('.mh-shade')) return this.close()
-    const button=e.target.closest('button')
-    if(!button || button.disabled) return
-    if(this.active ? !this.get('.mh-dialog').contains(button) : b.blocked()) return
-    if(e.detail>0) button.blur()
-    const d=button.dataset
-    if(d.close || d.open || d.lock || d.group || d.item || d.part || d.slot) b.sound(d.close?'back':'click')
-    if(d.close) this.close()
-    else if(d.menu) {this.map.release();b.menu()}
-    else if(d.open) this.open(d.open as Panel)
-    else if(d.buy) b.send({action:{type:'buy',item:d.buy}})
-    else if(d.lock) {
-      const id=Number(d.lock)
-      b.send({action:{type:'lock',target:b.me().target===id?0:id}})
-    } else if(this.active==='shop') this.shop.handle(this.panel,d)
+  private click = (e: MouseEvent) => {
+    const b = this.b
+    if (!(e.target instanceof Element)) return
+    if (this.active && e.target === this.get('.mh-shade')) return this.close()
+    const button = e.target.closest('button')
+    if (!button || button.disabled) return
+    if (this.active ? !this.get('.mh-dialog').contains(button) : b.blocked()) return
+    if (e.detail > 0) button.blur()
+    const d = button.dataset
+    if (d.close || d.open || d.lock || d.group || d.item || d.part || d.slot)
+      b.sound(d.close ? 'back' : 'click')
+    if (d.close) this.close()
+    else if (d.menu) {
+      this.map.release()
+      b.menu()
+    } else if (d.open) this.open(d.open as Panel)
+    else if (d.buy) b.send({ action: { type: 'buy', item: d.buy } })
+    else if (d.lock) {
+      const id = Number(d.lock)
+      b.send({ action: { type: 'lock', target: b.me().target === id ? 0 : id } })
+    } else if (this.active === 'shop') this.shop.handle(this.panel, d)
   }
 
-  private open(name:Panel) {
+  private open(name: Panel) {
     this.map.release()
-    this.previousFocus=document.activeElement instanceof HTMLElement?document.activeElement:undefined
-    this.active=name
+    this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+    this.active = name
     this.b.modal(true)
-    this.get('.mh-shade').hidden=false
-    this.get('.mh-dialog').setAttribute('aria-label',this.titles[name])
-    this.get('.mh-dialog h2').innerHTML=icon(name==='skills'?'info':name,24)+this.titles[name]
-    this.get('[data-close]').focus({preventScroll:true})
-    if(name==='shop') this.shop.open(this.panel)
-    else if(name==='skills') this.panel.innerHTML=skills(this.b)
+    this.get('.mh-shade').hidden = false
+    this.get('.mh-dialog').setAttribute('aria-label', this.titles[name])
+    this.get('.mh-dialog h2').innerHTML = icon(name === 'skills' ? 'info' : name, 24) + this.titles[name]
+    this.get('[data-close]').focus({ preventScroll: true })
+    if (name === 'shop') this.shop.open(this.panel)
+    else if (name === 'skills') this.panel.innerHTML = skills(this.b)
     else {
-      this.panel.innerHTML=scoreboard(this.b)
-      updateScores(this.panel,this.b.frame(),this.b)
+      this.panel.innerHTML = scoreboard(this.b)
+      updateScores(this.panel, this.b.frame(), this.b)
     }
   }
 
   private close() {
-    if(!this.active) return
-    this.active=undefined
-    this.get('.mh-shade').hidden=true
+    if (!this.active) return
+    this.active = undefined
+    this.get('.mh-shade').hidden = true
     this.panel.replaceChildren()
     this.b.modal(false)
-    this.previousFocus?.focus({preventScroll:true})
+    this.previousFocus?.focus({ preventScroll: true })
   }
 
-  private locks(f:Frame,me:Unit) {
-    const locks=this.get('.mh-locks')
-    const seen=me.hp<=0?[]:f.units.filter(u=>u.kind==='hero' && u.team!==me.team && u.hp>0 &&
-      u.x>=0 && u.z>=0 && (u.buffs.untargetable?.until??0)<=f.time && (u.buffs.stasis?.until??0)<=f.time)
-    const key=seen.map(u=>u.id).join()
-    if(this.targetList!==key) {
-      this.targetList=key
-      locks.innerHTML=seen.map(u=>{
-        const hint=tx(this.b.lang,'鎖定','Lock','锁定')+' '+displayName(this.b,u)
-        return `<button data-lock="${u.id}" title="${hint}" aria-label="${hint}">
-          ${portrait(this.b,u)}${icon('lock',15)}</button>`
-      }).join('')
+  private locks(f: Frame, me: Unit) {
+    const locks = this.get('.mh-locks')
+    const seen =
+      me.hp <= 0
+        ? []
+        : f.units.filter(
+            (u) =>
+              u.kind === 'hero' &&
+              u.team !== me.team &&
+              u.hp > 0 &&
+              u.x >= 0 &&
+              u.z >= 0 &&
+              (u.buffs.untargetable?.until ?? 0) <= f.time &&
+              (u.buffs.stasis?.until ?? 0) <= f.time,
+          )
+    const key = seen.map((u) => u.id).join()
+    if (this.targetList !== key) {
+      this.targetList = key
+      locks.innerHTML = seen
+        .map((u) => {
+          const hint = tx(this.b.lang, '鎖定', 'Lock', '锁定') + ' ' + displayName(this.b, u)
+          return `<button data-lock="${u.id}" title="${hint}" aria-label="${hint}">
+          ${portrait(this.b, u)}${icon('lock', 15)}</button>`
+        })
+        .join('')
     }
-    seen.forEach((u,i)=>{
-      const btn=locks.children[i] as HTMLElement
-      btn.style.setProperty('--hp',Math.max(0,Math.min(100,u.hp/u.stats.hp*100))+'%')
-      btn.setAttribute('aria-pressed',String(me.target===u.id))
+    seen.forEach((u, i) => {
+      const btn = locks.children[i] as HTMLElement
+      btn.style.setProperty('--hp', Math.max(0, Math.min(100, (u.hp / u.stats.hp) * 100)) + '%')
+      btn.setAttribute('aria-pressed', String(me.target === u.id))
     })
   }
 
-  private timers(f:Frame) {
-    const wrap=this.get('.mh-timers')
-    const timers=objectives(f,this.b.lang)
-    const key=timers.join()
-    if(wrap.dataset.key!==key) {
-      wrap.dataset.key=key
-      wrap.innerHTML=timers.map(t=>`<span>${t}</span>`).join('')
+  private timers(f: Frame) {
+    const wrap = this.get('.mh-timers')
+    const timers = objectives(f, this.b.lang)
+    const key = timers.join()
+    if (wrap.dataset.key !== key) {
+      wrap.dataset.key = key
+      wrap.innerHTML = timers.map((t) => `<span>${t}</span>`).join('')
     }
   }
 
-  private notice(e:GameEvent,f:Frame) {
-    const b=this.b,l=b.lang
-    const source=f.roster.find(u=>u.id===e.source)
-    const victim=f.roster.find(u=>u.id===e.target)
-    const team=source?.team??e.team
-    const who=(u:Unit)=>`${portrait(b,u)}<bdi>${displayName(b,u)}</bdi>`
-    const attacker=source?who(source):team===2?tx(l,'野怪','Camp'):tx(l,'防禦方','Defenders','防御方')
-    const object=e.type==='tower'?tx(l,'防禦塔','Tower','防御塔'):e.tag==='tyrant'?tx(l,'暴君','Tyrant'):tx(l,'主宰','Overlord')
-    const target=victim?who(victim):e.type==='kill'?tx(l,'英雄','Hero'):object
-    const sign=icon(e.type==='tower'?'tower':e.type==='kill'?'sword':'jungle',16)
-    this.feed.push({team,html:attacker+sign+target,expires:e.time+4})
-    for(const [title,line] of announcements(e)) {
-      this.pending.push({team,expires:e.time+6,html:`
-        ${source?portrait(b,source):icon('sword',40)}
-        <div><b>${tr(l,title)}</b><small>${tr(l,line)}</small></div>`})
+  private statuses(f: Frame, u: Unit) {
+    const wrap = this.get('.mh-statuses')
+    const l = this.b.lang
+    const effects: string[] = []
+    if (f.mode === 'classic' && f.time < 8)
+      effects.push(`<span>${icon(u.lane, 16)}${tr(l, lanes[u.lane])}</span>`)
+    for (const key of ['red', 'blue', 'tyrant'] as const) {
+      const buff = u.buffs[key]
+      if (!buff || buff.until <= f.time) continue
+      const title =
+        key === 'red'
+          ? tx(l, '灼燒', 'Burn', '灼烧')
+          : key === 'blue'
+            ? tx(l, '冷卻', 'Haste', '冷却')
+            : tx(l, '暴君', 'Tyrant')
+      effects.push(`<span class="mh-buff-${key}">${title} ${Math.ceil(buff.until - f.time)}s</span>`)
+    }
+    if (u.state.frogReady)
+      effects.push(`<span>${icon('frog-p', 17)}${tx(l, '蓄勁', 'Charged', '蓄劲')}</span>`)
+    const markup = effects.join('')
+    if (wrap.dataset.stamp !== markup) {
+      wrap.hidden = !effects.length || !u.hp
+      wrap.dataset.stamp = markup
+      wrap.innerHTML = markup
     }
   }
 
-  private events(f:Frame) {
-    let dirty=false
-    for(const e of f.events) {
-      if(e.id<=this.lastEvent) continue
-      this.lastEvent=e.id
-      if(e.type==='kill'||e.type==='tower'||e.type==='objective') {
-        this.notice(e,f)
-        dirty=true
+  private notice(e: GameEvent, f: Frame) {
+    const b = this.b,
+      l = b.lang
+    const source = f.roster.find((u) => u.id === e.source)
+    const victim = f.roster.find((u) => u.id === e.target)
+    const team = source?.team ?? e.team
+    const who = (u: Unit) => `${portrait(b, u)}<bdi>${displayName(b, u)}</bdi>`
+    const attacker = source
+      ? who(source)
+      : team === 2
+        ? tx(l, '野怪', 'Camp')
+        : tx(l, '防禦方', 'Defenders', '防御方')
+    const object =
+      e.tag === 'crystal'
+        ? tx(l, '水晶', 'Crystal')
+        : e.type === 'tower'
+          ? tx(l, '防禦塔', 'Tower', '防御塔')
+          : e.tag === 'tyrant'
+            ? tx(l, '暴君', 'Tyrant')
+            : tx(l, '主宰', 'Overlord')
+    const target = victim ? who(victim) : e.type === 'kill' ? tx(l, '英雄', 'Hero') : object
+    const sign = icon(e.type === 'tower' ? 'tower' : e.type === 'kill' ? 'sword' : 'jungle', 16)
+    this.feed.push({ team, html: attacker + sign + target, expires: e.time + 4 })
+    for (const [title, line] of announcements(e)) {
+      this.pending.push({
+        team,
+        expires: e.time + 6,
+        html: `
+        ${source ? portrait(b, source) : icon('sword', 40)}
+        <div><b>${tr(l, title)}</b><small>${tr(l, line)}</small></div>`,
+      })
+    }
+  }
+
+  private events(f: Frame) {
+    let dirty = false
+    for (const e of f.events) {
+      if (e.id <= this.lastEvent) continue
+      this.lastEvent = e.id
+      if (
+        e.type === 'kill' ||
+        e.type === 'tower' ||
+        (e.type === 'objective' && (e.tag === 'overlord' || e.tag === 'tyrant'))
+      ) {
+        this.notice(e, f)
+        dirty = true
       }
     }
-    while(this.feed.length>3 || this.feed[0]?.expires<=f.time) {this.feed.shift();dirty=true}
-    if(dirty) this.get('.mh-feed').innerHTML=this.feed.map(n=>`<div class="mh-side-${n.team}">${n.html}</div>`).join('')
-    if(f.time<this.bannerUntil) return
+    while (this.feed.length > 3 || this.feed[0]?.expires <= f.time) {
+      this.feed.shift()
+      dirty = true
+    }
+    if (dirty)
+      this.get('.mh-feed').innerHTML = this.feed
+        .map((n) => `<div class="mh-side-${n.team}">${n.html}</div>`)
+        .join('')
+    if (f.time < this.bannerUntil) return
     // Let the latest combo and ace take precedence in a rapid series of kills.
-    while(this.pending.length>3 || this.pending[0]?.expires<=f.time) this.pending.shift()
-    const next=this.pending.shift()
-    if(next || this.bannerUntil) {
-      this.get('.mh-announcement').innerHTML=next?`<div class="mh-side-${next.team}">${next.html}</div>`:''
-      this.bannerUntil=next?f.time+(this.pending.length?1.3:2):0
+    while (this.pending.length > 3 || this.pending[0]?.expires <= f.time) this.pending.shift()
+    const next = this.pending.shift()
+    if (next || this.bannerUntil) {
+      this.get('.mh-announcement').innerHTML = next
+        ? `<div class="mh-side-${next.team}">${next.html}</div>`
+        : ''
+      this.bannerUntil = next ? f.time + (this.pending.length ? 1.3 : 2) : 0
     }
   }
 
   update() {
-    const b=this.b,f=b.frame(),me=b.me()
+    const b = this.b,
+      f = b.frame(),
+      me = b.me()
     this.map.update(f)
-    if(this.lastTick===f.tick) return
-    this.lastTick=f.tick
-    label(this.get('.mh-wallet b'),Math.floor(me.gold))
-    label(this.get('.mh-score time'),clock(f.time))
-    label(this.get('.mh-score b:first-of-type'),f.kills[b.team])
-    label(this.get('.mh-score b:last-of-type'),f.kills[1-b.team])
-    label(this.get('.mh-score strong'),kda(me))
-    const respawn=this.get('.mh-respawn')
-    respawn.hidden=me.hp>0 || me.deadUntil<=f.time
-    if(!respawn.hidden) label(respawn,tx(b.lang,'復活','Respawn','复活')+' · '+Math.ceil(me.deadUntil-f.time)+'s')
+    if (this.lastTick === f.tick) return
+    this.lastTick = f.tick
+    label(this.get('.mh-wallet b'), Math.floor(me.gold))
+    label(this.get('.mh-score time'), clock(f.time))
+    label(this.get('.mh-score b:first-of-type'), f.kills[b.team])
+    label(this.get('.mh-score b:last-of-type'), f.kills[1 - b.team])
+    label(this.get('.mh-score strong'), kda(me))
+    const respawn = this.get('.mh-respawn')
+    respawn.hidden = me.hp > 0 || me.deadUntil <= f.time
+    if (!respawn.hidden)
+      label(respawn, tx(b.lang, '復活', 'Respawn', '复活') + ' · ' + Math.ceil(me.deadUntil - f.time) + 's')
     this.timers(f)
-    this.locks(f,me)
+    this.statuses(f, me)
+    this.locks(f, me)
     this.events(f)
-    this.shop.updateQuick(f,me)
-    if(this.active==='shop') this.shop.update(this.panel)
-    if(this.active==='score') updateScores(this.panel,f,b)
+    this.shop.updateQuick(f, me)
+    if (this.active === 'shop') this.shop.update(this.panel)
+    if (this.active === 'score') updateScores(this.panel, f, b)
   }
 
   dispose() {
     this.close()
     this.map.dispose()
-    this.root.removeEventListener('click',this.click)
-    window.removeEventListener('keydown',this.key,true)
+    this.root.removeEventListener('click', this.click)
+    window.removeEventListener('keydown', this.key, true)
     this.root.remove()
   }
 }

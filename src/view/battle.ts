@@ -80,6 +80,7 @@ export class Battle {
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 135)
   private scene = new T.Scene()
   private terrain: ReturnType<typeof makeTerrain>
+  private sun: T.DirectionalLight
   private effects: Effects
   private overlay: Overlay
   private actors = new Map<number, Puppet>()
@@ -112,7 +113,20 @@ export class Battle {
     this.focus = pos(arena.bases[team])
     this.terrain = makeTerrain(arena)
     this.scene.add(this.terrain.root)
-    daylight(this.scene)
+    this.sun = daylight(this.scene)
+    this.scene.add(this.sun.target)
+    const shadow = this.sun.shadow
+    shadow.mapSize.set(1024, 1024)
+    shadow.normalBias = 0.045
+    shadow.bias = -0.0004
+    shadow.intensity = 0.6
+    shadow.radius = 2
+    const camera = shadow.camera
+    camera.left = camera.bottom = -23
+    camera.right = camera.top = 23
+    camera.far = 105
+    camera.updateProjectionMatrix()
+    surface.gl.shadowMap.type = T.PCFShadowMap
     this.effects = new Effects(this.scene)
     this.overlay = new Overlay(this, lang)
   }
@@ -197,6 +211,13 @@ export class Battle {
     this.track(me, dt)
     const { width: w, height: h, low } = this.surface
     this.terrain.update(f.time, this.focus, low)
+    // Keep a small, texel-aligned shadow frustum over the visible play area.
+    this.surface.gl.shadowMap.enabled = this.sun.castShadow = !low
+    const sx = Math.round(this.focus.x * 16) / 16,
+      sz = Math.round(this.focus.z * 16) / 16
+    this.sun.target.position.set(sx, 0, sz)
+    this.sun.position.set(sx - 22, 39, sz + 18)
+    this.shadowMat.opacity = low ? 0.66 : 0.49
     this.labels.length = 0
     for (const p of this.actors.values()) p.group.visible = false
     for (const u of f.units) {
@@ -248,6 +269,12 @@ export class Battle {
         if (u.buffs.untargetable && u.hero === 'fish') root.position.y = -p.height * 0.68
         p.shade.visible = hop < 0.82
       }
+      if (piece && building(u)) {
+        const dz = (u.z - me.z) * this.flip
+        piece.fade(
+          me.hp > 0 && Math.abs(me.x - u.x) < u.r + me.r && dz > -1.1 && dz < u.r * 0.6 + p.height * 0.85,
+        )
+      }
       piece?.update(u, f.time, dt)
       this.labels.push({ u, x: v.x, z: v.z, height: p.height + root.position.y })
     }
@@ -271,6 +298,8 @@ export class Battle {
     this.shadowMat.dispose()
     this.ringGeo.dispose()
     for (const m of this.rings) m.dispose()
+    this.sun.shadow.dispose()
+    this.surface.gl.shadowMap.enabled = false
     this.scene.clear()
   }
 }

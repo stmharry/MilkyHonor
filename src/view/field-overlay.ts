@@ -137,6 +137,7 @@ export class Overlay {
     c.stroke()
     c.restore()
   }
+  private reserved: { x: number; y: number; w: number; h: number }[] = []
   private label(at: Label, me: Unit, f: Frame) {
     const { u } = at,
       hero = champion(u),
@@ -149,8 +150,31 @@ export class Overlay {
     const size = clamp(Math.min(b.surface.width / 970, b.surface.height / 630), 0.81, 1.26)
     const w = (hero || large ? (own ? 88 : 76) : u.team === 2 ? 46 : 30) * size
     const h = (hero ? 6 : large ? 6 : 3.4) * size
-    const x = Math.round(t.x - w / 2),
-      y = Math.round(t.y - (hero ? 24 : 14) * size)
+    const x = Math.round(t.x - w / 2)
+    let y = Math.round(t.y - (hero ? 24 : 14) * size)
+    const pad = (hero ? 21 : 4) * size
+    const height = (hero ? 33 : 13) * size
+    const base = y
+    // Reserve the local player's bar first. Stagger nearby heroes, and
+    // avoid putting a minion's bar across a player name in a crowded fight.
+    for (let tries = 0; tries < 5; tries++) {
+      const other = this.reserved.find(
+        (r) => x - pad < r.x + r.w && x + w > r.x && y < r.y + height && y > r.y - r.h,
+      )
+      if (!other) break
+      if (!hero && !large) return
+      y = Math.round(other.y - other.h - 1)
+    }
+    if (!own && (base - y > height * 3 || y < 8)) return
+    if ((hero || large) && y > 0) this.reserved.push({ x: x - pad, y, w: w + pad + 4, h: height })
+    if (hero && base !== y) {
+      c.strokeStyle = '#fff6d47a'
+      c.lineWidth = 1
+      c.beginPath()
+      c.moveTo(t.x, y + 11)
+      c.lineTo(t.x, base + 10)
+      c.stroke()
+    }
     if (x < -w || x > b.surface.width || y < 0 || y > b.surface.height + 10) return
     const outline = '#0b1928'
     const color = own ? '#73ff9a' : u.team === 2 ? '#ffa950' : u.team === me.team ? '#61ccff' : '#ff5e58'
@@ -199,7 +223,10 @@ export class Overlay {
               ? tx(this.lang, '嘲諷', 'Taunted', '嘲讽')
               : u.recallUntil > f.time
                 ? tx(this.lang, '回城', 'Recall') + ' ' + (u.recallUntil - f.time).toFixed(1)
-                : own && (ready.stealth || inBrush(b.arena, u) !== -1) && !ready.reveal
+                : own &&
+                    (ready.stealth || inBrush(b.arena, u) !== -1) &&
+                    !ready.reveal &&
+                    f.time - u.lastAttackAt >= 1
                   ? tx(this.lang, '隱蔽', 'Hidden', '隐蔽')
                   : ''
     if (hero || boss(u)) {
@@ -263,9 +290,13 @@ export class Overlay {
       }
     }
     if (aim) this.target(aim, me)
-    for (const at of labels) if (at.u !== me) this.label(at, me, f)
+    this.reserved.length = 0
     const self = labels.find((at) => at.u.id === me.id)
     if (self) this.label(self, me, f)
+    const others = labels.filter((at) => at.u.id !== me.id && champion(at.u))
+    others.sort((a, z) => b.flip * (z.z - a.z))
+    for (const at of others) this.label(at, me, f)
+    for (const at of labels) if (!champion(at.u)) this.label(at, me, f)
     for (const e of f.events) {
       const age = f.time - e.time
       if (

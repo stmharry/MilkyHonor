@@ -221,8 +221,8 @@ export function constrain(a:Arena,from:Vec,to:Vec,radius:number,walls:Wall[]=[],
   return start
 }
 
-function sight(a:Arena,f:Frame,team:Team,p:Vec,stealth:boolean) {
-  const grass=inBrush(a,p)
+function sight(a:Arena,f:Frame,team:Team,p:Vec,stealth:boolean,exposed=false) {
+  const grass=exposed?-1:inBrush(a,p)
   for (const source of f.units) {
     if (source.team!==team || source.hp<=0) continue
     const d=distance2(source,p)
@@ -241,8 +241,11 @@ export function lit(a:Arena,frame:Frame,team:Team,p:Vec):boolean {
 
 export function visible(a:Arena,frame:Frame,team:Team,u:Unit):boolean {
   if (u.team===team || u.kind==='tower' || u.kind==='crystal') return true
+  // Scouts mark an enemy through fog. A basic attack only breaks cover
+  // inside local allied vision and still respects intervening rock walls.
   if ((u.buffs.reveal?.until??0)>frame.time) return true
-  return sight(a,frame,team,u,(u.buffs.stealth?.until??0)>frame.time)
+  const exposed=frame.time-u.lastAttackAt<1 && (u.kind==='hero'||u.kind==='clone')
+  return sight(a,frame,team,u,(u.buffs.stealth?.until??0)>frame.time,exposed)
 }
 
 // The lattice is only used for detours. Cache static edge clearance once

@@ -62,6 +62,7 @@ export function daylight(scene: T.Scene, stage = false) {
   const rim = new T.DirectionalLight(0xfff3d8, stage ? 1.18 : 0.6)
   rim.position.set(4, 4, -6)
   scene.add(sun, rim, new T.HemisphereLight(0xf3fbff, 0xffdec3, stage ? 1.31 : 1.59))
+  return sun
 }
 export function shadowTexture() {
   const canvas = document.createElement('canvas')

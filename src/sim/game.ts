@@ -339,17 +339,20 @@ export class Game {
     const w = this.world,
       a = this.arena
     const seen = w.units.filter((u) => visible(a, w, team, u))
+    const ids = new Set(seen.map((u) => u.id))
+    const shots = w.shots
+      .filter((s) => s.team === team || lit(a, w, team, s))
+      .map((s) => (ids.has(s.target) ? s : { ...s, end: pos(s), target: 0 }))
     if (thinking)
       return {
         ...w,
         units: seen,
         roster: seen.filter((u) => u.kind === 'hero'),
         zones: w.zones.filter((z) => z.team === team || (!z.hidden && lit(a, w, team, z))),
-        shots: w.shots.filter((s) => s.team === team || lit(a, w, team, s)),
+        shots,
         walls: w.walls.filter((v) => v.side === team || lit(a, w, team, v)),
         events: [],
       }
-    const ids = new Set(seen.map((u) => u.id))
     const units = seen.map((u) => {
       if (u.team === team) return u
       return { ...u, target: ids.has(u.target) ? u.target : 0, state: {}, build: [], runes: [] }
@@ -406,9 +409,7 @@ export class Game {
       events,
       walls: w.walls.filter((v) => v.side === team || lit(a, w, team, v)),
       zones: w.zones.filter((z) => z.team === team || (!z.hidden && lit(a, w, team, z))),
-      shots: w.shots
-        .filter((s) => s.team === team || lit(a, w, team, s))
-        .map((s) => (ids.has(s.target) ? s : { ...s, end: pos(s), target: 0 })),
+      shots,
     }
   }
 }

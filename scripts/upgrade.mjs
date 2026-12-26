@@ -1,0 +1,129 @@
+// Exercise a Pages-style path with two real distributions and a partial CDN rollout.
+import { browser } from './browser.mjs'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { resolve, extname } from 'node:path'
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+const [before, after = 'dist'] = process.argv.slice(2)
+if (!before) throw Error('Pass the directory of the preceding release as the first argument')
+const get = (dir, path) => readFileSync(resolve(dir, path))
+const release = (dir) => JSON.parse(get(dir, 'build.json'))
+const old = release(before),
+  next = release(after)
+assert.notEqual(old.version, next.version)
+const prefix = '/MilkyHonor/'
+const types = {
+  '.js': 'application/javascript',
+  '.css': 'text/css',
+  '.woff2': 'font/woff2',
+  '.html': 'text/html',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg',
+  '.webmanifest': 'application/manifest+json',
+}
+let folder = before,
+  bad = false
+const server = createServer((req, res) => {
+  const path = new URL(req.url, 'http://127.0.0.1').pathname
+  if (!path.startsWith(prefix)) return res.writeHead(404).end()
+  const file = path.slice(prefix.length) || 'index.html'
+  if (file.startsWith('/') || file.includes('..')) return res.writeHead(400).end()
+  try {
+    const data = bad && file === 'art/duel.webp' ? Buffer.from('mixed deployment') : get(folder, file)
+    res
+      .writeHead(200, { 'Content-Type': types[extname(file)] || 'text/plain', 'Cache-Control': 'no-store' })
+      .end(data)
+  } catch {
+    res.writeHead(404).end()
+  }
+})
+server.listen(0, '127.0.0.1')
+await once(server, 'listening')
+const site = 'http://127.0.0.1:' + server.address().port + prefix
+const b = await browser()
+try {
+  const context = await b.newContext({ viewport: { width: 660, height: 360 } })
+  const page = await context.newPage()
+  page.setDefaultTimeout(35000)
+  const load = async (version) => {
+    await page.locator('.release .ready').waitFor()
+    const current = await page.locator('.release').textContent()
+    assert.ok(current.includes('v' + version), current)
+  }
+  await page.goto(site)
+  await load(old.version)
+  await page.evaluate(() =>
+    caches.open('unrelated-cache').then((c) => c.put('/outside', new Response('other app'))),
+  )
+  folder = after
+  bad = true
+  const refused = await page.evaluate(async () => {
+    const r = await navigator.serviceWorker.getRegistration()
+    const tried = new Promise((resolve) =>
+      r.addEventListener(
+        'updatefound',
+        () => {
+          const sw = r.installing
+          sw.addEventListener('statechange', () => {
+            if (['redundant', 'activated'].includes(sw.state)) resolve(sw.state)
+          })
+        },
+        { once: true },
+      ),
+    )
+    await r.update()
+    return tried
+  })
+  assert.equal(refused, 'redundant')
+  await context.setOffline(true)
+  await page.goto(site + '?room=0123')
+  await load(old.version)
+  await context.setOffline(false)
+  bad = false
+  await page.evaluate(() =>
+    navigator.serviceWorker.getRegistration().then((r) => {
+      r.update().catch(() => {})
+    }),
+  )
+  await page.waitForFunction(
+    (v) => document.querySelector('.release')?.textContent.includes('v' + v),
+    next.version,
+  )
+  await load(next.version)
+  await context.setOffline(true)
+  await page.goto(site + '?test=upgrade')
+  await load(next.version)
+  const scope = await page.evaluate(async () => {
+    const keys = await caches.keys()
+    const root = await navigator.serviceWorker.getRegistration()
+    const current = keys.filter((k) => k.startsWith('milky-honor/'))
+    return [
+      root.scope,
+      keys.includes('unrelated-cache'),
+      current.length,
+      current[0],
+      (await (await caches.open(current[0])).keys()).length,
+    ]
+  })
+  assert.deepEqual(scope, [
+    site,
+    true,
+    1,
+    'milky-honor/' + site + '/' + next.revision + '-' + next.fingerprint,
+    next.assets.length,
+  ])
+  console.log(
+    'Passed',
+    old.version,
+    'to',
+    next.version,
+    'including mixed-CDN rejection, scoped cache cleanup and offline invitation navigation',
+  )
+} finally {
+  await b.close()
+  server.closeAllConnections()
+  server.close()
+}

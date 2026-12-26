@@ -164,3 +164,40 @@ test('a complete automated training match ends at a crystal, without a time-limi
   assert.ok(game.world.units.some((u) => u.kind === 'crystal' && u.team !== game.world.winner && u.hp === 0))
   assert.equal(game.world.events.at(-1)?.type, 'end')
 })
+
+test('a jungle basic does not broadcast the player to the opposite fountain', () => {
+  const game = duel(),
+    [a, b] = game.world.roster
+  b.lastAttackAt = 0
+  assert.equal(game.view(0).roster[1].x, -1)
+  Object.assign(a, { x: 32, z: 15 })
+  Object.assign(b, { x: 32, z: 20 })
+  assert.equal(game.view(0).roster[1].x, 32)
+  tick(game, 23)
+  assert.equal(game.view(0).roster[1].x, -1)
+})
+
+test('both teams have all five lanes and finish the starter-roster canyon on a crystal', () => {
+  const game = new Game({
+    mode: 'classic',
+    pool: ['frog', 'mouse', 'fish', 'egg', 'cat'],
+    seed: 328,
+    players: [],
+  })
+  for (const team of [0, 1]) {
+    const side = game.world.roster.filter((u) => u.team === team)
+    assert.deepEqual(side.map((u) => u.lane).sort(), ['clash', 'farm', 'jungle', 'mid', 'roam'])
+    assert.equal(new Set(side.map((u) => u.hero)).size, 5)
+    assert.equal(side.find((u) => u.lane === 'jungle')!.spell, 'smite')
+  }
+  const f = game.world
+  const events = new Set<string>()
+  for (let i = 0; i < 20 * 1080 && f.winner === null; i++) {
+    game.step()
+    if (i % 20 === 0)
+      for (const e of f.events) if (e.type === 'objective' || e.type === 'tower') events.add(e.tag!)
+  }
+  assert.ok(f.winner !== null, JSON.stringify({ kills: f.kills, objectives: [...events] }))
+  assert.ok(events.has('tower') && events.has('red') && events.has('blue'))
+  assert.ok(f.units.some((u) => u.kind === 'crystal' && u.hp === 0 && u.team !== f.winner))
+})
