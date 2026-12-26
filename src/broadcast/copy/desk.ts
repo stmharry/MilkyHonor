@@ -47,6 +47,14 @@ export const family = pool(
       'Milky Powder strikes a pose and enemies hit softer. Teach me that one!',
       '奶粉一叉腰，对面打人都没劲了。这招我也要学！',
     ],
+    ['奶蛙的立牌傳到第幾間學校了？這一棒交給看台！', 'Who has the Milky Frog campus cutout? Pass it to the stands!', '奶蛙的立牌传到第几所学校了？这一棒交给看台！'],
+    ['聽！植奶運動會的百米決賽，連裁判都在追奶兔！', 'Even the ref is chasing Milky Rabbit in the hundred meters!', '听！植奶运动会的百米决赛，连裁判都在追奶兔！'],
+    ['奶蛋來主持選擇你的奶伴，兩個選項都是牠！', 'Pick a Milkmate, says Milky Egg. Both choices are Egg!', '奶蛋来主持选择你的奶伴，两个选项都是它！'],
+    ['奶蛙找到媽媽了！尋親隊，今天換你們坐第一排！', 'Milky Frog found Mom! Front row seats for the search party!', '奶蛙找到妈妈了！寻亲队，今天换你们坐第一排！'],
+    ['奶豆要撐竿跳！竿還在原地，豆先飛了！', 'Milky Bean takes the pole vault! The pole never left the ground!', '奶豆要撑竿跳！竿还在原地，豆先飞了！'],
+    ['美術館開門！蒙娜麗蛙笑了，傳給下一位看！', 'The gallery is open! Mona Froga smiled. Pass it on!', '美术馆开门！蒙娜丽蛙笑了，传给下一位看！'],
+    ['全網呼叫奶家人！聽得到的捧著肚子喊一聲！', 'Calling all Milkmates! Hands on bellies, let me hear you!', '全网呼叫奶家人！听得到的捧着肚子喊一声！'],
+    ['黃色三幻神點名！奶蛙、牛來、肥嘟嘟袋鼠！', 'Roll call for the golden trio! Milky Frog, Niu Lai and Chubby Roo!', '黄色三幻神点名！奶蛙、牛来、肥嘟嘟袋鼠！'],
   ],
   [
     [
@@ -79,6 +87,13 @@ export const family = pool(
       'Milky Mouse’s coin showers hit harder each time. Save the change for later.',
       '奶鼠的金币雨一波比一波疼。捡钱的事，等雨停再说。',
     ],
+    ['奶蛙學期末考，塔下誰先進？答小兵的同學一百分！', 'Milky Frog finals. Who dives first? Full marks for minions!', '奶蛙学期末考，塔下谁先进？答小兵的同学一百分！'],
+    ['豆奶的限奶酶要疊滿三層。第三口，附近一起中毒。', 'Soy Milk needs three doses. The third poisons the whole group.', '豆奶的限奶酶要叠满三层。第三口，附近一起中毒。'],
+    ['奶魚的神奈川大浪要結冰了，別擠在圈裡拍照。', 'Milky Fish freezes the Great Wave. Skip the group photo in there.', '奶鱼的神奈川大浪要结冰了，别挤在圈里拍照。'],
+    ['奶雞第四下鬧鈴變形，站在旁邊也會被吵醒。', 'Milky Rooster hits snooze three times. The fourth wakes the neighbors.', '奶鸡第四下闹铃变形，站在旁边也会被吵醒。'],
+    ['奶屎的草叢地雷有味道，繞道走能省一個淨化。', 'Milky Poo has scented mines. A detour could save your Cleanse.', '奶屎的草丛地雷有味道，绕道走能省一个净化。'],
+    ['選奶蛙還是奶蛋？一個砸進場，一個保你再起！', 'Milky Frog or Milky Egg? One dives, one revives!', '选奶蛙还是奶蛋？一个砸进场，一个保你再起！'],
+    ['選奶蛙還是豆奶？前面出拳，後面熬湯，兩個都要。', 'Milky Frog or Soy Milk? A punch and soup to go, please.', '选奶蛙还是豆奶？前面出拳，后面熬汤，两个都要。'],
   ],
   [
     [
@@ -106,6 +121,11 @@ export const family = pool(
       'Milky Rooster scheduled choir practice at dawn. The family chat went silent.',
       '奶鸡说明早天一亮就练嗓。家族群集体开了免打扰。',
     ],
+    ['最唐的晚餐還沒開席，奶鼠已經把帳分六期了。', 'Dinner has yet to start and Milky Mouse has split the bill six ways.', '最唐的晚餐还没开席，奶鼠已经把账分六期了。'],
+    ['說好的星月奶蛙夜，月亮被誰拿去當技能指示圈了？', 'Starry Frog Night lost its moon. Who used it as an aim marker?', '说好的星月奶蛙夜，月亮被谁拿去当技能指示圈了？'],
+    ['輪到桌子跳繩了。導播，你先把我的水拿走。', 'The desk is skipping rope next. Can somebody grab my water?', '轮到桌子跳绳了。导播，你先把我的水拿走。'],
+    ['這才是賽博誦經，五個人一起念等我大招。', 'A digital chant. Five voices, all saying wait for my ult.', '这才是赛博诵经，五个人一起念等我大招。'],
+    ['選奶蛙還是奶茶？等一下，怎麼多了三個選項？', 'Milky Frog or Milk Tea? Wait, who added three more choices?', '选奶蛙还是奶茶？等一下，怎么多了三个选项？'],
   ],
   [
     [
@@ -133,6 +153,11 @@ export const family = pool(
       'We split duties on the desk. I call the engage. My partner calls retreat.',
       '解说席也有分工。我喊开团，搭档喊撤。',
     ],
+    ['二零二四年十月二日，星野畸變起源。奶蛙笑到今天。', 'That October second filter gave Milky Frog a permanent grin.', '二零二四年十月二日，星野畸变起源。奶蛙笑到今天。'],
+    ['奶蛙向日葵會轉頭。太陽在哪？攝影機那邊。', 'Sunflowers follow the sun. Milky Frog follows the camera.', '奶蛙向日葵会转头。太阳在哪？摄像机那边。'],
+    ['看台在玩合成大奶蛙。兩張我的票能合成包廂嗎？', 'The stands are merging frogs. Can I merge two tickets into a suite?', '看台在玩合成大奶蛙。两张我的票能合成包厢吗？'],
+    ['流動性奶龍今天到哪一站？校園立牌接力還沒停。', 'Where’s the roaming dragon today? The campus cutout relay goes on.', '流动性奶龙今天到哪一站？校园立牌接力还没停。'],
+    ['豆奶的論文題目，限奶酶制裁噬奶體的DNA。', 'Soy Milk wrote a thesis on enzymes versus dairy virus DNA.', '豆奶的论文题目，限奶酶制裁噬奶体的DNA。'],
   ],
 )
 
@@ -180,6 +205,7 @@ export const earnings = pool(
     ['領先這邊，能把差距拉大嗎？', 'Can they stretch that lead?', '领先这边能把差距拉开吗？'],
     ['發育有了，打團呢？', 'Great farm. How about the teamfight?', '发育有了，团战呢？'],
     ['下一波兵，誰能全收？', 'Who’s cashing in on the next wave?', '下波兵的钱谁能全收？'],
+    ['妙哇！挖到金礦啦！', 'Frogtastic! They struck gold!', '妙哇！挖到金矿啦！'],
   ],
   [
     ['有經濟，裝備也要跟上。', 'Check if the items match the income.', '经济上来了，装备也得跟上。'],
@@ -199,18 +225,21 @@ export const earnings = pool(
       'Finish an item first and force the issue.',
       '先做出大件就有机会抢节奏。',
     ],
+    ['再算一題，還差幾刀出大件？', 'How many last hits to the next big buy?', '再算一题，还差几刀出大件？'],
   ],
   [
     ['數到手痠算職業傷害嗎？', 'Does counting coins qualify as a workout?', '数钱手酸算工伤吗？'],
     ['奶鼠說要收顧問費。', 'Milky Mouse wants a consulting fee.', '奶鼠说得收笔顾问费。'],
     ['請問這份工作還有缺嗎？', 'Are they hiring by any chance?', '请问这活儿还招人吗？'],
     ['我念的是收入，別找我借錢。', 'I just read the figures. No loans.', '我就报个数，别找我借钱。'],
+    ['錢還在包裡，立牌先漲價了。', 'Their cutout just got more expensive.', '钱还在包里，立牌先涨价了。'],
   ],
   [
     ['刺客看完，會想找誰？', 'Who catches the assassin’s eye now?', '刺客看完，想去找谁？'],
     ['小兵說，這也有牠一份功勞。', 'The minions would like some credit.', '小兵说，这也有它一份功劳。'],
     ['錢再多，走位還是得自己來。', 'Gold won’t dodge skill shots for you.', '钱再多，走位还得靠自己。'],
     ['下波要比裝備還是比手速？', 'Next fight, better items or faster hands?', '下波拼装备还是拼手速？'],
+    ['這筆錢能合成幾隻大奶蛙？', 'How many giant frogs can that buy?', '这笔钱能合成几只大奶蛙？'],
   ],
 )
 
@@ -227,6 +256,8 @@ export const comebacks = pool(
     ],
     ['這才叫打不倒！', 'That’s how you stay in a game!', '这就叫打不垮！'],
     ['扛過來了，接下來敢壓嗎？', 'They weathered the storm. Time to push?', '扛过来了，接下来敢压吗？'],
+    ['這波非常安迪！比分翻過來啦！', 'That was peak Andy! What a turn!', '这波非常安迪！比分翻过来啦！'],
+    ['逆轉考滿分，交卷！', 'Full marks for the comeback!', '逆转考满分，交卷！'],
   ],
   [
     ['剛追回來，別急著越塔。', 'Back in front. No need to dive.', '刚追回来，先别急着越塔。'],
@@ -238,6 +269,7 @@ export const comebacks = pool(
       '反超之后，先看大招好了没。',
     ],
     ['能逼回城，就有空檔拆塔。', 'Force a recall and look for tower damage.', '能逼回城，就有空挡磨塔。'],
+    ['先別忙著加冕，看下一波兵！', 'Save the crown. Watch that next wave!', '先别忙着加冕，看下一波兵！'],
   ],
   [
     ['劇本借我一下，結局得擦掉。', 'Pass the script. I need an eraser.', '剧本借我，结局得重写。'],
@@ -248,12 +280,14 @@ export const comebacks = pool(
       'Hold the credits! We’ve got another episode!',
       '片尾曲先停停，还有下一集！',
     ],
+    ['剛才誰說穩了？錯了蛙！', 'Who called it early? Oops, frog!', '刚才谁说稳了？错了蛙！'],
   ],
   [
     ['追過去啦！誰還坐得住？', 'Back on top! Who’s still sitting down?', '反超了！谁还坐得住？'],
     ['說要冷靜的那位，麥克風拿遠點。', 'Whoever yelled stay calm, back off the mic.', '喊冷静的那位，麦拿远点。'],
     ['換你指揮，趁勢開團嗎？', 'Your call. Force a fight while they’re reeling?', '换你指挥，趁势开团吗？'],
     ['這下換哪邊不敢探草了？', 'Who’s afraid to check the brush now?', '这下换哪边不敢探草了？'],
+    ['蒙娜麗蛙都換邊笑了。', 'Even Mona Froga switched sides.', '蒙娜丽蛙都换边笑了。'],
   ],
 )
 
@@ -305,6 +339,8 @@ export const welcomes = pool(
       '新朋友老朋友，一起喊起来！',
     ],
     ['今天誰會打出招牌操作？', 'Who’s got a signature play for us today?', '今天谁能秀出招牌操作？'],
+    ['報告！奶蛙就位，麥也開了！', 'Frog reporting in! The mic is live!', '报告！奶蛙就位，麦也开了！'],
+    ['全網呼叫奶家人，開打啦！', 'Calling all Milkmates! Game on!', '全网呼叫奶家人，开打啦！'],
   ],
   [
     [
@@ -324,6 +360,7 @@ export const welcomes = pool(
       '跟我看走位，注意谁在骗技能。',
     ],
     ['想看懂換血？先看小兵有幾隻。', 'Want to read a trade? Count the minions.', '想看懂换血？先数数小兵。'],
+    ['選擇你的奶伴，先看他去哪路！', 'Pick a Milkmate. Watch their lane first!', '选择你的奶伴，先看他去哪路！'],
   ],
   [
     ['放心，坐這裡不會被塔打。', 'Relax. These seats are outside tower range.', '放心，坐这儿防御塔打不着。'],
@@ -338,12 +375,14 @@ export const welcomes = pool(
       'Welcome! Sit in the brush at your own risk.',
       '欢迎入座，草丛那排可不保安全。',
     ],
+    ['不是奶家人的不讓進？我帶了票！', 'Milkmates only? I brought tickets!', '不是奶家人的不让进？我带了票！'],
   ],
   [
     ['來得正好，幫我盯一下側邊！', 'Right on time! Watch the flank for me!', '来得正好，帮我盯着侧翼！'],
     ['坐我旁邊，開團記得叫我！', 'Sit here. Nudge me when they engage!', '坐我旁边，开团记得叫我！'],
     ['歡迎！今天想看誰秀走位？', 'Welcome! Whose footwork are we watching?', '欢迎！今天想看谁秀走位？'],
     ['剛來的當裁判，我有偏心嗎？', 'New here? Be honest. Do I sound biased?', '刚来的评评理，我偏心了吗？'],
+    ['先說好，笑到發抖別怪鏡頭。', 'If the camera shakes, I’m laughing.', '先说好，笑到发抖别怪镜头。'],
   ],
 )
 
@@ -364,6 +403,8 @@ export const victories = pool(
       '水晶崩了，掌声送给双方！',
     ],
     ['水晶炸開那一幕，再來一次！', 'Show me that crystal exploding again!', '水晶炸开的瞬间，再放一遍！'],
+    ['水晶碎了！奶破龍加冕典禮開始！', 'Crystal down! Crown the Milk Emperor!', '水晶碎了！奶破龙加冕典礼开始！'],
+    ['水晶炸開！這波非常安迪！', 'Crystal burst! Peak Andy right there!', '水晶炸开！这波非常安迪！'],
   ],
   [
     [
@@ -391,6 +432,7 @@ export const victories = pool(
       'Crystal explodes! Watch that last approach closely.',
       '水晶爆了！这波进场值得细看。',
     ],
+    ['兵到塔倒，水晶交卷，一百分！', 'Wave in. Tower out. Crystal down. Full marks!', '兵到塔倒，水晶交卷，一百分！'],
   ],
   [
     ['水晶碎了，掃把誰拿？', 'Crystal shattered! Who’s got the broom?', '水晶碎了，谁去拿扫帚？'],
@@ -405,11 +447,13 @@ export const victories = pool(
       '水晶碎成这样，拼图高手请出列。',
     ],
     ['水晶爆了，奶貓說牠沒碰。', 'Crystal smashed! Milky Cat denies everything.', '水晶炸了，奶猫说它没碰。'],
+    ['水晶說錯了蛙，重考得等下一局。', 'Crystal flunked. Resit next game!', '水晶说错了蛙，重考得等下一局。'],
   ],
   [
     ['水晶爆啦！我可以眨眼了嗎？', 'Crystal down! Can I blink now?', '水晶炸了！我能眨眼了吗？'],
     ['水晶碎了！最後一下誰打的？', 'Crystal gone! Who landed the final hit?', '水晶碎了！最后一下谁打的？'],
     ['水晶爆了！小兵也來鞠個躬！', 'Crystal down! Minions, take a bow!', '水晶炸了！小兵也来谢个幕！'],
     ['水晶碎啦！換看台放大招！', 'Crystal shattered! Crowd, let’s hear your ult!', '水晶碎了！轮到看台放大招！'],
+    ['水晶的碎光，剛好畫成星月奶蛙夜。', 'Crystal dust paints a Starry Frog Night.', '水晶的碎光，刚好画成星月奶蛙夜。'],
   ],
 )

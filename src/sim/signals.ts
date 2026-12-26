@@ -12,11 +12,11 @@ export const signalWords: Record<SignalId, Words> = {
   overlord: ['進攻主宰', 'Attack Overlord', '进攻主宰'],
   missing: ['敵人消失', 'Enemy missing', '敌人消失'],
   beacon: ['注意這裡', 'Look here', '注意这里'],
-  shoes: ['忘了買鞋', 'Forgot boots', '忘了买鞋'],
+  shoes: ['卡腳塞！沒鞋！', 'Oops, no boots!', '卡脚塞！没鞋！'],
   red: ['別搶我紅', 'My red buff!', '别抢我红'],
-  treat: ['這杯算你的', 'Your treat!', '这杯算你的'],
-  wait: ['先別上！', 'Hold on!', '先别上！'],
-  nice: ['漂亮！', 'Nice!', '漂亮！'],
+  treat: ['愛你蛙！', 'Love you, frog!', '爱你蛙！'],
+  wait: ['錯了蛙，別上！', 'Oops, hold up!', '错了蛙，别上！'],
+  nice: ['妙哇！', 'Frogtastic!', '妙哇！'],
   ult: ['等我大招！', 'Wait for my ult!', '等我大招！'],
 }
 export const signalColor: Record<SignalId, string> = {

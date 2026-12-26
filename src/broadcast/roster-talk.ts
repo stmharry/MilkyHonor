@@ -6,7 +6,18 @@ import { Rotation } from './rotation.ts'
 // Keep the punch lines about this match's cast. Match longer hero names
 // first, so Little Milky Frog never counts as a sighting of Milky Frog.
 const names = [...HERO_IDS].sort((a, b) => heroes[b].name[0].length - heroes[a].name[0].length)
-const owner = (line: Words) => names.find((id) => line[0].includes(heroes[id].name[0]))
+// Read each story once. Some of the "pick a Milkmate" lines need two
+// specific heroes. Only offer those lines when both made it into the game.
+const stories = family.map((line) => {
+  let text = line[0]
+  const cast = names.filter((id) => {
+    const name = heroes[id].name[0]
+    if (!text.includes(name)) return false
+    text = text.replaceAll(name, '')
+    return true
+  })
+  return { cast, line }
+})
 const profiles: Record<HeroId, Words> = {
   frog: [
     '奶蛙那隻托腮的手，等一下可是要拿來出拳的。',
@@ -215,7 +226,7 @@ export class RosterTalk {
   private choices: Words[] = []
   private nextHero = 0
   private turns = 0
-  private neutral = [...desk, ...family.filter((w) => !owner(w))]
+  private neutral = [...desk, ...stories.filter((s) => !s.cast.length).map((s) => s.line)]
   private neutralLeft = this.neutral.length
   private rotation: Rotation
   constructor(seed: number) {
@@ -231,10 +242,7 @@ export class RosterTalk {
       this.choices = [...active]
         .map((id) => profiles[id])
         .concat(
-          family.filter((w) => {
-            const h = owner(w)
-            return h && active.has(h)
-          }),
+          stories.filter((s) => s.cast.length && s.cast.every((id) => active.has(id))).map((s) => s.line),
         )
       this.nextHero = this.choices.length
     }

@@ -45,6 +45,7 @@ export const backline = {
         '队友能把人留到最后一波吗？',
       ],
       ['難得這麼大方，快躲啊！', 'A rare act of generosity! Take cover!', '难得这么大方，快躲啊！'],
+      ['妙哇！金幣往上噴，帳單往下掉。', 'Gold goes up. The bill comes raining down!', '妙哇！金币往上喷，账单往下掉。'],
     ],
     skill: [
       [
@@ -116,6 +117,7 @@ export const backline = {
         'With that change of pace, who can read the landing?',
         '这下变速，谁还能预判落点？',
       ],
+      ['三跳加單！植奶運動會改送件了！', 'Triple jump delivery at the Milk Games!', '三跳加单！植奶运动会改送件了！'],
     ],
     skill: [
       ['起跳！落地那發可別忘了。', 'Up we go! Remember the shot on landing.', '起跳！落地那一下可别忘了。'],
@@ -179,6 +181,7 @@ export const backline = {
         '被这一嗓子喊到，三秒都藏不住！',
       ],
       ['這是在抓人，還是在探草？', 'Going for a pick or checking the brush?', '这是在抓人，还是在探草？'],
+      ['手機鬧鈴變形了，隔壁縣也得上朝！', 'The alarm mutated! Next county, rise and shine!', '手机闹铃变形了，隔壁县也得上朝！'],
     ],
     skill: [
       [
@@ -250,6 +253,7 @@ export const backline = {
         'If that freeze connects, can the team follow up?',
         '要是冻到了，队友跟得上吗？',
       ],
+      ['神奈川衝浪奶蛙的浪，今天會結冰！', 'The Great Wave just turned into an ice rink!', '神奈川冲浪奶蛙的浪，今天会结冰！'],
     ],
     skill: [
       [
@@ -297,6 +301,7 @@ export const backline = {
         'Save the applause until the assassin gets out!',
         '刺客拿分！等脱身了再鼓掌！',
       ],
+      ['紅披風要越過阿爾卑斯山，先改褲長。', 'Hem those trousers before crossing the Alps!', '红披风要越过阿尔卑斯山，先改裤长。'],
     ],
     ultimate: [
       [

@@ -45,6 +45,7 @@ export const specialists = {
         '同一招，两边血条反着走！',
       ],
       ['能把對手困在毒區多久？', 'How long can they pin someone in the poison?', '能把对手困在毒区多久？'],
+      ['限奶酶制裁噬奶體，自己人還能補！', 'Enzymes for the enemy. Seconds for the team!', '限奶酶制裁噬奶体，自己人还能补！'],
     ],
     skill: [
       ['藥瓶飛了，快看落點！', 'Vial in the air! Watch where it lands!', '药瓶飞了，看落点！'],
@@ -116,6 +117,7 @@ export const specialists = {
         'For this trick, please stand well back from the stage.',
         '魔术表演，请和舞台保持距离。',
       ],
+      ['選擇你的奶伴？這三個都會炸！', 'Pick your Milkmate? All three explode!', '选择你的奶伴？这三个都会炸！'],
     ],
     skill: [
       ['盯緊本尊，別眨眼！', 'Eyes on the original. No blinking!', '盯紧真身，别眨眼！'],
@@ -191,6 +193,7 @@ export const specialists = {
         'How many casts fit in four seconds? Let me count!',
         '四秒能塞几招？我来数！',
       ],
+      ['戲弄壁諾機！安可不用再點一次！', 'Pinocchio’s encore machine! No second tap needed!', '戏弄壁诺机！安可不用再点一次！'],
     ],
     skill: [
       ['等一下，這是幾號鞋？', 'Hold on. What shoe size is that?', '等等，这穿多大码的鞋？'],
@@ -266,6 +269,7 @@ export const specialists = {
         'Ready to fight the same hero twice?',
         '同一个对手，准备好打两次了吗？',
       ],
+      ['選好了奶伴，死亡假單當場撕掉。', 'Partner picked. Request to die denied.', '选好了奶伴，死亡假条当场撕掉。'],
     ],
     skill: [
       ['蛋殼外借，限時三秒！', 'Shells on loan for three seconds!', '蛋壳外借，限时三秒！'],
@@ -341,6 +345,7 @@ export const specialists = {
         'With those lights on, do they turn and fight?',
         '有这盏灯撑腰，敢回头打了吗？',
       ],
+      ['全網呼叫奶家人！團體急救到了！', 'Calling all Milkmates! Group care is here!', '全网呼叫奶家人！集体急救到了！'],
     ],
     skill: [
       [
@@ -365,9 +370,9 @@ export const specialists = {
         '一趟只能看一位，谁挂上号了？',
       ],
       [
-        '把脈交了，對面要抓這個空檔嗎？',
-        'Pulse Check is down. Can the other side punish that?',
-        '把脉交了，对面要抓这个空当吗？',
+        '解控請按奶交了，對面要抓空檔嗎？',
+        'Press Milk to Cleanse is down. Time to stun?',
+        '解控请按奶交了，对面要抓空当吗？',
       ],
     ],
     slot: 0,
@@ -392,6 +397,7 @@ export const specialists = {
         'Good news for the victim. Fresher air at the fountain.',
         '恭喜对手，泉水那边空气好多了。',
       ],
+      ['先捧腹大笑。等等，別吸太大口。', 'Belly laugh! Careful how deep you breathe.', '先捧腹大笑。等等，别吸太大口。'],
     ],
     ultimate: [
       ['半秒後開花，快找出口！', 'Half a second to bloom! Find a way out!', '半秒后开花，快找出口！'],
@@ -420,6 +426,7 @@ export const specialists = {
         'Best to admire this particular flower from upwind.',
         '这种花，建议站上风口欣赏。',
       ],
+      ['奶蛙放屁，怎麼整片草都響了！', 'One frog fart and the whole lawn goes off!', '奶蛙放屁，怎么整片草都响了！'],
     ],
     skill: [
       [

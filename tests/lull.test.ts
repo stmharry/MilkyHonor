@@ -78,6 +78,20 @@ test('roster jokes never mention absent heroes in a duel or after the roster cha
     assert.ok(seen.size >= 24)
   }
 })
+test('pick a Milkmate needs the complete pair, including after a roster change', () => {
+  const frame = new Game({ mode: 'duel', players: [] }).world
+  const talk = new RosterTalk(42)
+  for (const partner of ['egg','soy','tea'] as const) {
+    frame.roster[0].hero = 'frog'
+    frame.roster[1].hero = partner
+    const expectation = '選奶蛙還是' + heroes[partner].name[0]
+    const duo = Array.from({ length: 110 }, () => talk.line(frame)[0]).filter(s => s.startsWith('選奶蛙還是'))
+    assert(duo.length > 0 && duo.every(s => s.startsWith(expectation)))
+    frame.roster[0].hero = 'little'
+    for(let i=0; i<90; i++) assert(!talk.line(frame)[0].startsWith('選奶蛙還是'))
+  }
+})
+
 test('a quiet desk gates small gold changes, keeps fresh KDA and rotates away from stats', () => {
   const frame = new Game({ mode: 'duel', players: [] }).world
   const desk = new LiveCommentary('en', 14)

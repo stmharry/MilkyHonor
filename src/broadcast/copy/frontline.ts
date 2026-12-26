@@ -21,6 +21,7 @@ export const frontline = {
         'You can hear that cheer from the bottom of the pond!',
         '这下连池底都听得见欢呼！',
       ],
+      ['安迪？誰把蝦藏在泉水了？', 'Andy? Who hid the shrimp at the fountain?', '安迪？谁把虾藏在泉水了？'],
     ],
     ultimate: [
       ['抬頭！拳頭從天上來啦！', 'Look up! That fist is coming out of the sky!', '抬头！拳头从天上来啦！'],
@@ -41,6 +42,7 @@ export const frontline = {
         '想靠墙挡这一拳？再想想。',
       ],
       ['地板今天排到跟拳王對打。', 'Up next, the champ versus the floor!', '地板今天抽到了拳王当对手。'],
+      ['嘎嘎滴辣蝦！這盤從天上直接出菜！', 'Spicy shrimp, delivered by air!', '嘎嘎滴辣虾！这盘从天上直接出菜！'],
     ],
     skill: [
       ['看好第三拳，那才是重的！', 'Watch out for the heavy third punch!', '看好第三拳，那才是重的！'],
@@ -116,6 +118,7 @@ export const frontline = {
         'Get ready for the slam. Keep an eye on the sky!',
         '准备看重摔，记得往天上看！',
       ],
+      ['都擠成餃子了，哪顆先落地？', 'A whole tray of dumplings! Which one lands first?', '都挤成饺子了，哪颗先落地？'],
     ],
     skill: [
       ['繩子甩出去，哪一頭會飛？', 'Lasso out! Which end goes flying?', '绳子甩出去了，哪一头会飞？'],
@@ -171,6 +174,7 @@ export const frontline = {
         'Center stage for the bean! Tilt down a little!',
         '这颗豆要站中间，镜头往下点！',
       ],
+      ['喔，原來對手就是煞車！', 'Oh, so the opponent was the brake!', '哦，原来对手就是刹车！'],
     ],
     ultimate: [
       [
@@ -199,6 +203,7 @@ export const frontline = {
         'One bean, three bounces. Can the floor take it?',
         '一颗豆跳三次，地板撑得住吗？',
       ],
+      ['撐竿跳改規則了，選手自己當球！', 'New pole vault rule. The athlete is the ball!', '撑竿跳改规则了，选手自己当球！'],
     ],
     skill: [
       ['小短腿收好，換整顆滾！', 'Tuck those tiny legs in and roll!', '小短腿收好，换整颗滚！'],
@@ -274,6 +279,7 @@ export const frontline = {
         'Borrowing tomorrow already? How long is left today?',
         '明天都借来了，今天还剩几秒？',
       ],
+      ['不是手機卡了，這秒被他借走了！', 'Your phone is fine. He borrowed that second!', '手机没卡，这一秒让他借走了！'],
     ],
     skill: [
       [
@@ -333,6 +339,7 @@ export const frontline = {
       ],
       ['快轉彎！牠也會轉啊！', 'Turn! Oh, the dog turns too!', '快拐弯！它也会拐啊！'],
       ['這趟追出去，隊友能跟上嗎？', 'Can the team keep up with that dog?', '这一追，队友能跟上吗？'],
+      ['百米決賽，這件包裹會自己衝線！', 'The parcel is sprinting its own hundred meters!', '百米决赛，这件包裹会自己冲线！'],
     ],
     skill: [
       [
@@ -384,6 +391,7 @@ export const frontline = {
         'Keep the applause down. There may be a nap coming.',
         '掌声小点，别吵着午睡。',
       ],
+      ['氣不氣小哥哥？摸貓怎麼能逆毛！', 'Mad, bro? You brushed the fur backwards!', '气不气小哥哥？摸猫怎么能逆毛！'],
     ],
     ultimate: [
       [
@@ -417,14 +425,14 @@ export const frontline = {
         '身后放纸箱了吗？闪得真快！',
       ],
       [
-        '踏影接普攻，這爪來得及嗎？',
+        '閃到背後接普攻，這爪來得及嗎？',
         'Can the cat squeeze in a quick basic after the blink?',
-        '踏影接普攻，这爪来得及吗？',
+        '闪到背后接普攻，这爪来得及吗？',
       ],
       [
-        '踏影後搶背襲，只有零點六秒！',
+        '閃現到背後，搶背襲只有零點六秒！',
         'Six tenths of a second to sneak in a backstab!',
-        '踏影后抢背袭，只有零点六秒！',
+        '闪到背后，抢背袭只有零点六秒！',
       ],
       [
         '背對貓很危險，面對也一樣。',

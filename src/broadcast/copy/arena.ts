@@ -48,6 +48,7 @@ export const waves = pool(
     ['換小兵來帶節奏啦！', 'Let the minions set the pace!', '轮到小兵带节奏了！'],
     ['這波尾刀，誰能全拿？', 'Who can land every last hit this wave?', '这波兵，谁能一刀不漏？'],
     ['別眨眼，盯緊這波線！', 'Eyes on the wave!', '盯紧这波兵线！'],
+    ['奶植大戰奶屍，小兵打頭陣！', 'Plants versus Milkies! Minions up front!', '奶植大战奶尸，小兵打头阵！'],
   ],
   [
     ['尾刀補得準，金幣拿得多。', 'Clean last hits earn extra gold.', '补好最后一下，金币拿得更多。'],
@@ -55,18 +56,21 @@ export const waves = pool(
     ['回城前算一下兵線到哪了。', 'Time the recall around this wave.', '回城前算好兵线的位置。'],
     ['想推進就跟兵走，別衝過頭。', 'Push with the wave. Don’t outrun it.', '要推就跟着兵走，别冲太快。'],
     ['搶著換血，小心漏了尾刀。', 'Trading can cost you last hits.', '只顾换血，小心漏刀。'],
+    ['立牌接力，跟著兵線往前送。', 'Pass the sign. Advance with the wave.', '立牌接力，跟着兵线往前送。'],
   ],
   [
     ['小兵準時打卡，全勤。', 'Minions on the march. Perfect attendance.', '小兵准点打卡，一个没少。'],
     ['小兵不怕死，我比較怕漏兵。', 'Minions fear nothing. I fear missing last hits.', '小兵不怕死，我就怕漏刀。'],
     ['這條路小兵閉著眼都會走。', 'They could walk that lane blindfolded.', '这条路小兵闭眼都认识。'],
     ['這麼守時，鬧鐘該緊張了。', 'My alarm clock could take notes.', '这么准时，闹钟都得拜师。'],
+    ['這排隊形，像在等最唐的晚餐。', 'Are they queuing for the Last Supper?', '这排队形，像在等最唐的晚餐。'],
   ],
   [
     ['小兵有看小地圖嗎？我看是沒有。', 'Do minions check the minimap? Doubt it.', '小兵看小地图吗？我看够呛。'],
     ['想回城？先問這波兵准不准。', 'Recalling? Clear it with the minions first.', '想回城？先问这波兵答不答应。'],
     ['兩邊約好見面，地點都不用講。', 'Same place as always. No ping needed.', '两边约好碰头，地点都不用说。'],
     ['這波要控線，手癢也得忍住。', 'Freezing the wave? Sit on those hands.', '想控线？手再痒也得忍住。'],
+    ['植奶運動會，接力棒交給誰？', 'Milk Games relay! Who gets the baton?', '植奶运动会，接力棒交给谁？'],
   ],
 )
 
@@ -204,6 +208,8 @@ export const tyrants = pool(
     ['六十五秒，計時開始！', 'Sixty-five seconds. Clock’s ticking!', '六十五秒，开始计时！'],
     ['還有人敢正面接招嗎？', 'Who wants to face that head-on?', '还有谁敢正面接招？'],
     ['河道這一戰，三路都受惠！', 'One river prize, power for all three lanes!', '河道这一打，三路都受益！'],
+    ['前方有龍出沒，所有人立即捧腹大笑！', 'Dragon ahead! Everybody belly laugh!', '前方有龙出没，所有人立即捧腹大笑！'],
+    ['暴君醒了，鬧鈴也該下班了！', 'Tyrant’s up! Give the alarm a break!', '暴君醒了，闹铃也该下班了！'],
   ],
   [
     [
@@ -223,12 +229,14 @@ export const tyrants = pool(
       'Bring a wave. That buff helps siege too.',
       '带兵进塔，推塔也更快。',
     ],
+    ['搶到增益，先看哪條路能推。', 'Buff secured. Which lane can they push?', '抢到增益，先看哪条路能推。'],
   ],
   [
     ['暴君的起床氣，全隊平分。', 'Now the whole team woke up cranky!', '暴君的起床气，人人有份。'],
     ['現在才約單挑，真會挑時間。', 'Bit convenient to call for a duel now.', '现在约单挑，真会挑时候啊。'],
     ['防具部門，今天要加班了。', 'Overtime for the armor department.', '护甲厂今天得加班了。'],
     ['現在申請休戰，誰會簽？', 'Who’s signing a truce right now?', '现在提停战，谁肯签字？'],
+    ['暴君沒搶到賴床的名額。', 'Tyrant missed out on a lie-in.', '暴君没抢到赖床的名额。'],
   ],
   [
     ['坦克先別急，血條沒跟著變長。', 'Easy, tanks. Same health as before.', '坦克先别急，血条可没变长。'],
@@ -239,6 +247,7 @@ export const tyrants = pool(
       '对面想拖时间？我帮着数，六十五。',
     ],
     ['這時候換血，數學要重算了。', 'Time to redo the math on those trades.', '这时候换血，伤害得重新算了。'],
+    ['齁哈哈哈哈！這誰的起床聲？', 'Ho ho ho! Who wakes up like that?', '齁哈哈哈哈！这谁的起床声？'],
   ],
 )
 

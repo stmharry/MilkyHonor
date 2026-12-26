@@ -9,6 +9,7 @@ export const exits = pool(
     ['這一下我隔著螢幕都痛！', 'I felt that through the screen!', '隔着屏幕我都觉得疼！'],
     ['收得漂亮，這分算進去！', 'Put that beauty on the board!', '漂亮，这一分记上！'],
     ['這條命，留不住啦！', 'No saving that one!', '这条命保不住了！'],
+    ['安迪！這一聲從泉水都聽得到！', 'Andy! Even the fountain heard that!', '安迪！泉水那边都听到了！'],
   ],
   [
     ['倒數這段時間能推多遠？', 'How far can they push before the respawn?', '趁着复活读秒，能推多远？'],
@@ -16,18 +17,21 @@ export const exits = pool(
     ['拿到擊殺，還剩多少血？', 'Kill secured. How much health is left?', '人头拿下了，血量还够吗？'],
     ['趁這個空檔整理兵線。', 'Good time to sort out the wave.', '趁这会儿把兵线理一理。'],
     ['少個對手，能多補幾隻兵？', 'How much extra farm can they get now?', '少了个对手，能多补几个兵？'],
+    ['少一位奶伴，剩下的先靠攏。', 'One Milkmate down. Group up!', '少一位奶伴，剩下的先靠拢。'],
   ],
   [
     ['畫面怎麼突然去色了？', 'Who turned the color off?', '画面怎么变黑白了？'],
     ['這一趟，泉水直達。', 'Next stop, the fountain!', '这班车直达泉水。'],
     ['現在可以放心眨眼了。', 'Safe to blink now.', '这下可以安心眨眼了。'],
     ['回程鍵省著下次用。', 'Save that recall button for next time.', '回城键留着下次按吧。'],
+    ['回城用走的，這次用飛的。', 'Walked out. Flew home.', '回城用走的，这次用飞的。'],
   ],
   [
     ['我才眨個眼，人呢？', 'I blinked. Where’d they go?', '我就眨了下眼，人呢？'],
     ['收掉啦！這下誰敢補位？', 'Kill secured! Who dares fill that gap?', '拿下了！这下谁敢补位？'],
     ['這分拿得我都拍桌了！', 'I nearly broke my desk over that kill!', '这一下看得我直拍桌子！'],
     ['復活倒數開始，快搶節奏！', 'Respawn clock’s running! Push the pace!', '复活倒计时开始，快抢节奏！'],
+    ['誰發了一張錯了蛙？', 'Who sent the Oops Frog sticker?', '谁发了张错了蛙？'],
   ],
 )
 
@@ -40,6 +44,7 @@ export const solos = pool(
     ['一對一，答案出來了！', 'That settles the one-on-one!', '一对一，有结果了！'],
     ['這個單殺，值得站起來拍手！', 'On your feet for that solo kill!', '这波单杀值得起立鼓掌！'],
     ['敢不敢再單挑一次？', 'Who wants a rematch after that?', '还敢再单挑一回吗？'],
+    ['單挑一百分，期末免考！', 'Top duel score! Skip the finals!', '单挑一百分，期末免考！'],
   ],
   [
     ['單殺到手，離大裝還差多少？', 'Solo kill! How close is that big item?', '单杀到手，离大件还差多少？'],
@@ -47,18 +52,21 @@ export const solos = pool(
     ['單殺到手，血量夠不夠再打？', 'Solo kill. Enough health to go again?', '单杀到手，血量还够再打吗？'],
     ['再碰頭，先看雙方等級。', 'Watch the levels when they meet again.', '再碰面，先看双方的等级。'],
     ['再打一次，要怎麼拉開距離？', 'How do you keep your distance next time?', '下回交手，怎么把距离拉开？'],
+    ['最後那步，剛好卡住退路。', 'That last step cut off the escape.', '最后那步，刚好卡住退路。'],
   ],
   [
     ['助攻欄直接留白。', 'The assist column gets a day off.', '助攻栏放假了。'],
     ['這段重播，鏡頭好切。', 'Easy job for the replay crew.', '这段回放可好剪了。'],
     ['掌聲不用分一半。', 'Take the whole bow.', '掌声全归一个人。'],
     ['單挑教學，學費一條命。', 'Dueling lessons. Tuition is one life.', '单挑教学，学费交了一条命。'],
+    ['氣不氣小哥哥？回放還有慢動作！', 'Mad, bro? We have it in slow motion!', '气不气小哥哥？回放还有慢动作！'],
   ],
   [
     ['這個單殺，我給滿分！', 'Ten out of ten for that solo kill!', '这波单杀，我打满分！'],
     ['這場單挑，我要看雙方視角！', 'Show me that duel from both sides!', '这波单杀，我要看双方视角！'],
     ['換我上？我先叫隊友！', 'Me? I’d have called for backup!', '换我来？我先喊队友！'],
     ['再遇到，誰敢先動手？', 'Who swings first in the rematch?', '下次碰上，谁还敢先动手？'],
+    ['這張單人照，掛進現代藝術館。', 'Frame that solo for the gallery.', '这张单人照，挂进现代艺术馆。'],
   ],
 )
 
@@ -71,6 +79,8 @@ export const firstBlood = pool(
     ['一血！這一聲等好久啦！', 'First blood! I’ve been waiting to shout that!', '一血！就等着喊这一声了！'],
     ['這場的擊殺秀，開演啦！', 'And the kill count begins!', '这场的击杀秀，开演了！'],
     ['先馳得點，接下來誰回敬？', 'First strike! Who’s got an answer?', '先下一城，谁来还以颜色？'],
+    ['頭一分就這麼安迪！', 'First point and already peak Andy!', '头一分就这么安迪！'],
+    ['全網呼叫，第一分有主啦！', 'Calling all fans! First blood is in!', '全网呼叫，第一分有主啦！'],
   ],
   [
     ['首殺之後，先看兵線在哪。', 'First blood. Where’s the wave now?', '一血打完，先看兵线位置。'],
@@ -78,18 +88,21 @@ export const firstBlood = pool(
     ['首殺拿了，裝備能搶先成形嗎？', 'Will the opener mean an earlier item?', '一血到手，能先做出装备吗？'],
     ['破了僵局，該推還是該回？', 'With the deadlock broken, push or reset?', '僵局打破了，推线还是回城？'],
     ['首殺之後，留意等級差。', 'Watch the level gap after first blood.', '一血过后，注意双方等级差。'],
+    ['先看血量，別把第一分送回去。', 'Check health before giving one back.', '先看血量，别把第一分送回去。'],
   ],
   [
     ['第一名！可惜比的是先倒。', 'First place! Shame it’s for going down.', '倒地这项，拿了个第一。'],
     ['復活倒數，今天第一次上班。', 'The respawn timer clocks in for work.', '复活倒计时，头一回上班。'],
     ['這場的第一筆，用紅筆記。', 'First entry. Use red ink.', '头一笔，拿红笔记上。'],
     ['零比零的合照拍了沒？', 'Did anyone get a picture of zero-zero?', '零比零，来得及截图吗？'],
+    ['剛說就位，座位又空了。', 'Just checked in. Seat’s empty again.', '刚说就位，座位又空了。'],
   ],
   [
     ['導播，開場精華就用這段！', 'That’s our opening highlight right there!', '导播，开场集锦就用这段！'],
     ['第一個倒的，想不想打回來？', 'First one down. Time for revenge?', '第一个倒下的，想不想打回来？'],
     ['一血！我這嗓子才剛暖好耶！', 'First blood! I just warmed up my voice!', '一血！我这才刚开嗓呢！'],
     ['僵局破了，下一個會是誰？', 'Deadlock broken! Who’s next?', '僵局打破了，下一个会是谁？'],
+    ['首張表情包，戳鼻蛙！', 'First sticker goes to Nose Boop Frog!', '首张表情包，戳鼻蛙！'],
   ],
 )
 
@@ -102,6 +115,7 @@ export const ambush = pool(
     ['好一記草叢奇襲！', 'What a strike from cover!', '好一波草丛突袭！'],
     ['危險就在那片綠裡！', 'All that danger in one patch of green!', '这片草里全是杀机！'],
     ['看清楚了嗎？從草裡起手的！', 'Catch the opener? From inside the brush!', '看清了吗？从草里先动的手！'],
+    ['卡腳塞！草裡還有一個！', 'Toe jam! A visitor in the brush!', '卡脚塞！草里还有一个！'],
   ],
   [
     ['下次經過，先丟招探草。', 'Send a skill through that brush next time.', '下次经过，先丢技能探草。'],
@@ -109,18 +123,21 @@ export const ambush = pool(
     ['離草邊多留點距離啊。', 'Give that edge of the brush more room.', '得跟草丛边缘拉开点距离。'],
     ['從草裡起手，反應時間就少了。', 'Less time to react to a hit from cover.', '草里起手，反应时间就短了。'],
     ['下趟要不要繞過這片草？', 'Worth a detour around that brush next time?', '下次要不要绕开这片草？'],
+    ['草邊先探一探，別急著貼臉。', 'Scout that brush before walking in.', '草边先探一探，别急着贴脸。'],
   ],
   [
     ['草會咬人。', 'The grass bites.', '草会咬人。'],
     ['這片草，剛才是不是笑了？', 'Did that bush just giggle?', '这丛草刚才是不是笑了？'],
     ['這盆栽要收過路費。', 'That shrub charges a toll.', '这丛草还收过路费呢。'],
     ['園藝課沒教這個。', 'They skipped this in gardening class.', '园艺课可没教这招。'],
+    ['戳鼻蛙？這次戳到整隊了。', 'A nose boop? You poked a whole team!', '戳鼻蛙？这次戳到整队了。'],
   ],
   [
     ['哇，重播也會被嚇到耶！', 'That’ll scare me on the replay too!', '好家伙，看回放都得吓一跳！'],
     ['這片草，拜託幫我畫個圈！', 'Circle that bush for me, please!', '这片草，快给我画个圈！'],
     ['換我走這條路，我也躲不掉！', 'I’d have walked right into that too!', '换我走这条路，我也得中招！'],
     ['這下誰還敢拿臉探草？', 'Who dares facecheck that bush now?', '这下谁还敢用脸探草？'],
+    ['草裡那塊立牌居然會動。', 'That cutout in the grass just moved.', '草里那块立牌居然会动。'],
   ],
 )
 
@@ -133,6 +150,8 @@ export const aces = pool(
     ['這波打到對面全倒！', 'That’s the whole squad down!', '这一波把对面打团灭了！'],
     ['場上找不到半個敵方英雄！', 'Not an enemy hero left on the map!', '场上连一个敌方英雄都没了！'],
     ['團滅啦！這聲得喊到沒氣！', 'An ace worth losing my voice over!', '团灭！这声得喊到破音！'],
+    ['團滅！看台笑到發抖啦！', 'Wipeout! The stands are shaking!', '团灭！看台笑到发抖啦！'],
+    ['一個都沒留！宣布加入復聯五！', 'A clean sweep! Sign them for Avengers Five!', '一个都没留！宣布加入复联五！'],
   ],
   [
     [
@@ -148,18 +167,21 @@ export const aces = pool(
       'With everyone down, every second counts.',
       '对面全倒，这会儿最怕拖时间。',
     ],
+    ['趁對面讀秒，快陪兵線走！', 'Escort that wave while they respawn!', '趁对面读秒，快陪兵线走！'],
   ],
   [
     ['這張團體照得回泉水拍！', 'Team photo at the fountain!', '全家福改去泉水拍了！'],
     ['防守要靠小兵代班了！', 'Minions, you’re on defense!', '守家的活儿交给小兵了！'],
     ['對面語音現在聊什麼？', 'How’s that team chat going?', '对面队聊还好吗？'],
     ['對面集體切到觀眾席！', 'The other team just got front row seats!', '对面全员进了观众席！'],
+    ['最唐的晚餐，一桌都坐齊了。', 'The Last Supper has a full table.', '最唐的晚餐，一桌都坐齐了。'],
   ],
   [
     ['看那排倒數，壯觀耶！', 'Look at that wall of respawn timers!', '这一排复活倒计时，壮观啊！'],
     ['現在對手只剩時間啦！', 'Now it’s a race against the clock!', '这下得跟时间赛跑了！'],
     ['團滅！兵線在哪？快切過去！', 'Ace! Find me that wave, quick!', '团灭！兵线呢？快切过去！'],
     ['全倒！敢不敢直衝水晶？', 'All down! Straight for the crystal?', '全倒了！敢不敢直奔水晶？'],
+    ['五個灰頭像，整齊得像立牌。', 'Five gray portraits. A cutout parade.', '五个灰头像，整齐得像立牌。'],
   ],
 )
 

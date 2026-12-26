@@ -18,6 +18,9 @@ export const openings: Words[] = [
     `Four healing shrines light up at ${ARAM_FIRST_SHRINE} seconds. Who gets there first?`,
     `开局第 ${ARAM_FIRST_SHRINE} 秒，桥上四座治疗神坛亮起。谁先卡位？`,
   ],
+  ['選擇你的奶伴！十個人上橋，誰站第一排？', 'Choose your Milkmate! Ten on the bridge. Who takes point?', '选择你的奶伴！十个人上桥，谁站第一排？'],
+  ['歡迎來到奶蛙版吶喊，橋上那一聲交給你！', 'Welcome to The Scream, frog edition. Your turn on the bridge!', '欢迎来到奶蛙版呐喊，桥上那一声交给你！'],
+  ['這座橋今天辦植奶運動會，百米賽跑先看誰帶兵。', 'Milk Games on the bridge! Who brings the first wave?', '这座桥今天办植奶运动会，百米赛跑先看谁带兵。'],
 ]
 
 export const tactics: Words[] = [
@@ -61,6 +64,7 @@ export const tactics: Words[] = [
     'Dodge that first volley to make room in the middle of the bridge.',
     '躲过第一轮技能，才有空间往桥中央走。',
   ],
+  ['神壇快亮時叫上奶伴，一起站進綠圈。', 'Call your partner over as the shrine lights up. Share the green circle.', '神坛快亮时叫上奶伴，一起站进绿圈。'],
 ]
 
 export const contests: Words[] = [
@@ -128,6 +132,7 @@ export const waves: Words[] = [
     'Spend spells on the wave or save them for the brawl?',
     '清兵还是留技能打团？中路就要交手了。',
   ],
+  ['校園立牌接力換小兵上場，陪這一棒過橋！', 'Minions take the campus relay. Escort the baton across the bridge!', '校园立牌接力换小兵上场，陪这一棒过桥！'],
 ]
 
 export const brawls: Words[] = [
@@ -151,6 +156,8 @@ export const brawls: Words[] = [
     'If the fight breaks up, who has a spell left to chase?',
     '这团要是拉开，谁还有技能追？',
   ],
+  ['一張橋上合照，怎麼拍成最唐的晚餐？', 'How did a bridge photo turn into the Last Supper?', '桥上拍个合照，怎么拍成最唐的晚餐？'],
+  ['導播別捧腹大笑，橋上的鏡頭都在抖！', 'Stop laughing, camera crew! The whole bridge is shaking!', '导播别捧腹大笑，桥上的镜头都在抖！'],
 ]
 
 export const sieges: Words[] = [
@@ -161,12 +168,14 @@ export const sieges: Words[] = [
   ],
   ['橋上沒地方讓了，能守下來嗎？', 'Running out of bridge. Can they hold?', '桥上没地方让了，能守下来吗？'],
   ['要守塔，就得有人往前站。', 'Someone has to step up to save that tower.', '要守塔，就得有人往前站。'],
+  ['奶蛙學期末考，兵進塔了，現在該點誰？', 'Frog finals! Minions under the tower. What do you hit now?', '奶蛙学期末考，兵进塔了，现在该点谁？'],
 ]
 
 export const aces: Words[] = [
   ['橋上守軍全倒！兵線到哪了？', 'The defense is down! Where’s the wave?', '桥上守军全倒！兵线到哪了？'],
   ['五個人都在讀秒，能推多遠？', 'Five respawn timers. How far can they push?', '五个人都在读秒，能推多远？'],
   ['團滅！盯緊第一個復活的時間。', 'Ace! Watch for that first respawn.', '团灭！盯紧第一个复活的时间。'],
+  ['橋上那一聲吶喊，五個人都聽到了。', 'That scream on the bridge reached all five.', '桥上那一声呐喊，五个人都听到了。'],
 ]
 
 export const picks: Words[] = [
@@ -186,6 +195,7 @@ export const picks: Words[] = [
     '倒下的这位，现在可以换装备了。',
   ],
   ['先別急著追，草叢裡有人嗎？', 'Before chasing, who’s checked the brush?', '先别急着追，草丛里有人吗？'],
+  ['橋上少一位奶伴，剩下的別走散！', 'One partner down. Stick together on the bridge!', '桥上少一位奶伴，剩下的别走散！'],
 ]
 
 export const lead: Words[] = [
@@ -204,4 +214,5 @@ export const lead: Words[] = [
     'Watch the next fight once both sides upgrade.',
     '等两边补过装备，再看这波团怎么打。',
   ],
+  ['安迪！從橋尾翻到橋頭！', 'Andy! They turned the whole bridge around!', '安迪！从桥尾翻到桥头！'],
 ]
