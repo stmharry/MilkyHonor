@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-0.5.2 舊分頁仍可連線，但必須重新載入才能套用新的操作手感。
+0.5.2 與 0.5.3 舊分頁仍可連線，請重新載入以套用最新操作與語音顯示。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
@@ -18,16 +18,19 @@ MacBook Pro · 同桌對戰
    觀戰預設延遲十秒。可切換即時畫面、單方視野、語音播報或自動導播。
 7. 結束時回到終端機，按 Control+C。
 
-遊戲可離線運作。啟用語音播報時，主機會將遊戲播報文字傳至 Microsoft 產生語音。
-無法合成時會嘗試使用瀏覽器的系統語音，並保留文字播報。播報不會讀取玩家暱稱。
+遊戲可離線運作。語音播報使用英雄名稱，不會唸出玩家暱稱。
+主機可在 ~/.env 或此資料夾的 .env 設定 FISH_AUDIO_API_KEY，重開主機後生效。
+可用 FISH_AUDIO_VOICE 指定 32 位十六進位語音 ID。金鑰只放在主機，請勿轉傳。
+啟用時會將播報文字傳給 Fish Audio（可能計費），失敗或未設定時改用 Microsoft。
+兩者皆無法使用時，瀏覽器會嘗試系統語音。文字播報會繼續顯示。
 請使用私人網路，避免將遊戲連接埠開放至公用網際網路。
 
 English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
 folder separately. This release uses protocol v2. Reload the game on all
-phones and spectator devices when the new host is running. An old 0.5.2
-tab can still connect and will miss the updated controls until reloaded.
+phones and spectator devices when the new host is running. Old 0.5.2 and 0.5.3
+tabs can still connect with outdated controls or voice labels.
 
 Install Node.js 22.13 or later and open a terminal in the extracted folder.
 Run npm run lan. No dependency install, Python or internet is needed to play.
@@ -40,6 +43,10 @@ during a connection drop to reclaim a seat within 90 seconds during the match.
 
 On the Mac, watch at http://localhost:7865/?spectate=1 or use the printed
 Broadcast address on a TV. The default spectator delay is ten seconds.
-Optional speech sends game commentary to Microsoft, excluding player nicknames.
-If unavailable, the browser tries its system voice and keeps the text feed.
+Optional speech sends game commentary without player nicknames to Fish Audio
+when configured, then Microsoft if Fish is unavailable. The browser can use a
+system voice if both fail. Text commentary remains available.
+For Fish Audio, put FISH_AUDIO_API_KEY in the host's ~/.env or local .env
+as a KEY=VALUE line. FISH_AUDIO_VOICE can select a 32-hex-digit voice ID.
+Restart to apply. Keep this file private. Synthesis can use paid quota.
 Keep the game on a trusted network. Stop the host with Control+C.

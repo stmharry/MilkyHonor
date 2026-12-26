@@ -1,4 +1,5 @@
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts'
+import { FishAudio } from './fish.ts'
 import type { Lang } from '../src/sim/types.ts'
 
 export const voices = {
@@ -8,7 +9,7 @@ export const voices = {
 } as const
 const alternate = 'zh-TW-HsiaoChenNeural'
 const maxClip = 512 * 1024
-const maxBytes = 16 * 1024 * 1024
+const maxBytes = 24 * 1024 * 1024
 type Line = { lang: Lang; text: string }
 type Clip = { voice: string; bytes: Buffer }
 type Engine = (voice: string, text: string, signal: AbortSignal) => Promise<Buffer>
@@ -64,6 +65,22 @@ const edge: Engine = async (voice, text, signal) => {
   }
 }
 
+async function bounded<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const abort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        reject(Error('Speech timed out'))
+        abort.abort()
+      }, ms)
+    })
+    return await Promise.race([run(abort.signal), timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export class SpeechCache {
   private clips = new Map<string, Clip>()
   private pending = new Map<string, Promise<Clip>>()
@@ -73,69 +90,95 @@ export class SpeechCache {
   constructor(
     private engine: Engine = edge,
     private deadline = 3500,
-    private limit = 160,
+    private limit = 240,
     private capacity = maxBytes,
+    // Injecting a test engine is hermetic, even on a host with credentials.
+    private fish: FishAudio | undefined = engine === edge ? FishAudio.configured() : undefined,
   ) {}
 
-  private async request(voice: string, text: string, ms: number) {
-    const abort = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          reject(Error('Speech timed out'))
-          abort.abort()
-        }, ms)
-      })
-      const bytes = await Promise.race([this.engine(voice, text, abort.signal), timeout])
-      if (!validMp3(bytes)) throw Error('Incomplete audio')
-      return { voice, bytes }
-    } finally {
-      clearTimeout(timer)
-    }
+  private key({ lang, text }: Line, voice: string) {
+    return [lang, voice, text].join('|')
   }
 
-  private getClip({ lang, text }: Line, voice: string, ms: number): Promise<Clip> {
-    const key = [lang, voice, text].join('|')
-    const cached = this.clips.get(key)
-    if (cached) {
+  private cached(key: string) {
+    const clip = this.clips.get(key)
+    if (clip) {
       this.clips.delete(key)
-      this.clips.set(key, cached)
-      return Promise.resolve(cached)
+      this.clips.set(key, clip)
     }
-    const current = this.pending.get(key)
-    if (current) return current
-    if (this.pending.size >= 6) return Promise.reject(Error('Busy'))
-    const job = this.request(voice, text, ms)
-      .then((clip) => {
-        this.size += clip.bytes.length
-        this.clips.set(key, clip)
-        while (this.clips.size > this.limit || this.size > this.capacity) {
-          const oldest = this.clips.keys().next().value!
-          this.size -= this.clips.get(oldest)!.bytes.length
-          this.clips.delete(oldest)
-        }
-        return clip
-      })
-      .finally(() => this.pending.delete(key))
-    this.pending.set(key, job)
-    return job
+    return clip
   }
 
-  async say(line: Line): Promise<Clip> {
+  private save(key: string, clip: Clip) {
+    this.size += clip.bytes.length
+    this.clips.set(key, clip)
+    while (this.clips.size > this.limit || this.size > this.capacity) {
+      const oldest = this.clips.keys().next().value!
+      this.size -= this.clips.get(oldest)!.bytes.length
+      this.clips.delete(oldest)
+    }
+    return clip
+  }
+
+  private async requestEdge(line: Line, voice: string, ms: number) {
+    const bytes = await bounded(ms, (signal) => this.engine(voice, line.text, signal))
+    if (!validMp3(bytes)) throw Error('Incomplete audio')
+    return this.save(this.key(line, voice), { voice, bytes })
+  }
+
+  private cachedEdge(line: Line) {
+    return (
+      this.cached(this.key(line, voices[line.lang])) ??
+      (line.lang === 'tw' ? this.cached(this.key(line, alternate)) : undefined)
+    )
+  }
+
+  private async synthesize(line: Line, key: string) {
+    const start = performance.now()
+    let remaining = this.deadline
+    if (this.fish?.ready) {
+      const provider = this.fish
+      try {
+        const clip = await bounded(provider.timeout, (signal) =>
+          provider.request(line.lang, line.text, signal),
+        )
+        return this.save(key, clip)
+      } catch {
+        // Never relay upstream error text or attach the HTTP request to an error.
+        provider.unavailable()
+        remaining = Math.min(remaining, Math.max(1, 5200 - (performance.now() - start)))
+      }
+    }
+    const cached = this.cachedEdge(line)
+    if (cached) return cached
     const primary = voices[line.lang]
-    if (line.lang !== 'tw') return this.getClip(line, primary, this.deadline)
+    if (line.lang !== 'tw') return this.requestEdge(line, primary, remaining)
     const started = performance.now()
     // A listed voice can be unavailable at a particular Edge region. Stay in
-    // Taiwanese Mandarin, share the original deadline and periodically retry.
-    const cached = (voice: string) => this.clips.has([line.lang, voice, line.text].join('|'))
-    if (cached(primary) || (started >= this.retryTaiwan && !cached(alternate))) {
+    // Taiwanese Mandarin, share the remaining deadline and periodically retry.
+    if (started >= this.retryTaiwan) {
       try {
-        return await this.getClip(line, primary, Math.ceil(this.deadline * 0.36))
+        return await this.requestEdge(line, primary, Math.ceil(remaining * 0.36))
       } catch {
         this.retryTaiwan = performance.now() + 60_000
       }
     }
-    return this.getClip(line, alternate, Math.max(1, this.deadline - (performance.now() - started)))
+    return this.requestEdge(line, alternate, Math.max(1, remaining - (performance.now() - started)))
+  }
+
+  say(line: Line): Promise<Clip> {
+    const key = this.key(line, this.fish?.identity(line.lang) ?? voices[line.lang])
+    // Cache hits remain usable during provider backoff. Only read an Edge
+    // fallback before trying Fish if the primary is currently unavailable.
+    const cached = this.cached(key) ?? (!this.fish?.ready ? this.cachedEdge(line) : undefined)
+    if (cached) return Promise.resolve(cached)
+    const current = this.pending.get(key)
+    if (current) return current
+    if (this.pending.size >= 6) return Promise.reject(Error('Busy'))
+    // One slot covers the full fallback chain, including the gap between
+    // providers. Multiple TVs watching the same play share the same request.
+    const job = this.synthesize(line, key).finally(() => this.pending.delete(key))
+    this.pending.set(key, job)
+    return job
   }
 }

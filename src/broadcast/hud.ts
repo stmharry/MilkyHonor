@@ -197,24 +197,26 @@ export class BroadcastHud {
       l = this.lang
     const voice = find<HTMLButtonElement>(root, '[data-bc-voice]')
     const unavailable = !s.speechAvailable
-    const mode = s.voice ? s.voiceMode : 'off'
+    const mode = s.voice ? (s.voiceMode ?? 'pending') : 'off'
     if (voice.disabled !== unavailable || voice.dataset.mode !== mode) {
       voice.disabled = unavailable
       voice.dataset.mode = mode
       const label = tx(l, '語音播報', 'Voice commentary', '语音播报')
-      const source =
-        mode === 'neural'
-          ? tx(l, '神經語音', 'Neural', '神经语音')
-          : mode === 'system'
-            ? tx(l, '系統語音', 'System fallback', '系统语音')
-            : ''
+      const source = {
+        fish: 'Fish Audio',
+        neural: tx(l, '神經語音', 'Neural', '神经语音'),
+        system: tx(l, '系統語音', 'System', '系统语音'),
+        pending: '',
+        off: '',
+      }[mode]
       voice.title = unavailable
         ? tx(l, '此裝置不支援語音', 'Voice unavailable', '此设备不支持语音')
         : source
           ? label + ' · ' + source
           : label
       voice.setAttribute('aria-label', voice.title)
-      voice.querySelector('span')!.textContent = source || tx(l, '語音播報', 'Voice', '语音播报')
+      voice.querySelector('span')!.textContent =
+        mode === 'fish' ? 'Fish' : source || tx(l, '語音播報', 'Voice', '语音播报')
     }
     pressed(voice, s.voice)
     pressed(find(root, '[data-bc-follow]'), s.autoFollow)

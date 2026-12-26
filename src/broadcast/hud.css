@@ -658,7 +658,7 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   .bc-controls button {
     padding-inline: 0.62em;
   }
-  .bc-controls [data-bc-voice] span {
+  .bc-controls [data-bc-voice]:not([data-mode='fish']) span {
     display: none;
   }
   .bc-controls {
@@ -896,7 +896,7 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   .bc-controls button {
     padding-inline: 0.65em;
   }
-  .bc-controls [data-bc-voice] span {
+  .bc-controls [data-bc-voice]:not([data-mode='fish']) span {
     display: none;
   }
   .bc-commentary [data-bc-history] {

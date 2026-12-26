@@ -3,10 +3,11 @@ import type { Callout } from './types.ts'
 
 const locale = { tw: 'zh-TW', en: 'en-US', cn: 'zh-CN' }
 const maxWait = 4500
+const audioDeadline = 5600 // Server allows 5.2s for Fish and Edge, plus client transfer and decode.
 type Line = { text: string; rank: number; at: number }
-export type SpeechMode = 'neural' | 'system' | 'pending'
+export type SpeechMode = 'fish' | 'neural' | 'system' | 'pending'
 
-// Give both voices the same plain text while keeping the ticker untouched.
+// Give all voices the same plain text while keeping the ticker untouched.
 function spokenText(lang: Lang, call: Callout, rank: number) {
   const english = lang === 'en'
   function phrase(value: string) {
@@ -117,22 +118,27 @@ export class CommentarySpeech {
     this.mode = this.audio ? 'pending' : 'system'
   }
 
+  private releaseSource(interrupted: boolean) {
+    const source = this.source
+    if (!source) return
+    this.source = undefined
+    if (this.mode === 'fish') this.mode = 'pending'
+    source.onended = null
+    try {
+      if (interrupted) source.stop()
+      source.disconnect()
+    } catch {
+      /* The audio device was already released. */
+    }
+  }
+
   private stop() {
     this.generation++
     this.controller?.abort()
     this.controller = undefined
     clearTimeout(this.deadline)
     this.current = undefined
-    if (this.source) {
-      this.source.onended = null
-      try {
-        this.source.stop()
-        this.source.disconnect()
-      } catch {
-        /* The audio device was already released. */
-      }
-      this.source = undefined
-    }
+    this.releaseSource(true)
     if (!this.active) return
     this.active.onend = this.active.onerror = null
     this.active = undefined
@@ -147,8 +153,7 @@ export class CommentarySpeech {
     if (this.generation !== generation) return
     clearTimeout(this.deadline)
     this.active = undefined
-    this.source?.disconnect()
-    this.source = undefined
+    this.releaseSource(false)
     this.controller = undefined
     this.current = undefined
     const waiting = this.next
@@ -190,7 +195,7 @@ export class CommentarySpeech {
       if (generation !== this.generation) return
       controller.abort()
       this.system(line, generation)
-    }, 3950)
+    }, audioDeadline)
     try {
       if (window.navigator?.onLine === false) throw Error()
       const response = await fetch(this.url!, {
@@ -203,28 +208,30 @@ export class CommentarySpeech {
         body: JSON.stringify({ lang: this.lang, text: line.text }),
         signal: controller.signal,
       })
+      if (controller.signal.aborted || this.generation !== generation) return
       if (
         !response.ok ||
         response.headers.get('content-type')?.split(';')[0] !== 'audio/mpeg' ||
         Number(response.headers.get('content-length')) > 524288
       )
         throw Error()
+      const fish = response.headers.get('x-voice')?.startsWith('fish:')
       const data = await response.arrayBuffer()
       if (!data.byteLength || data.byteLength > 524288 || controller.signal.aborted) throw Error()
       const decoded = await audio.decodeAudioData(data)
-      if (audio.state !== 'running' || !decoded.duration || decoded.duration > 75) throw Error()
+      if (audio.state !== 'running' || !(decoded.duration > 0 && decoded.duration <= 75)) throw Error()
       if (controller.signal.aborted || this.generation !== generation) return
-      const source = audio.createBufferSource()
+      const source = (this.source = audio.createBufferSource())
       source.buffer = decoded
       source.connect(audio.destination)
       source.onended = () => this.finish(generation)
       source.start()
       clearTimeout(this.deadline)
-      this.source = source
-      this.mode = 'neural'
+      this.mode = fish ? 'fish' : 'neural'
     } catch {
       if (controller.signal.aborted || this.generation !== generation) return
       clearTimeout(this.deadline)
+      this.releaseSource(false)
       this.system(line, generation)
     }
   }

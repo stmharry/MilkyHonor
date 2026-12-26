@@ -1,0 +1,425 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { test, type TestContext } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
+import { createHost } from '../server/http.ts'
+import { CommentarySpeech } from '../src/broadcast/speech.ts'
+import { FishAudio } from '../server/fish.ts'
+import { SpeechCache, voices, validMp3 } from '../server/tts.ts'
+import type { FishConfig } from '../server/env.ts'
+
+function gate<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(done => { resolve = done })
+  return { promise, resolve }
+}
+
+const secret = 'synthetic-test-key'
+const shared = 'a'.repeat(32)
+const english = 'b'.repeat(32)
+const config: FishConfig = {
+  apiKey: secret,
+  model: 's1',
+  latency: 'balanced',
+  voice: shared,
+  voices: { en: english },
+}
+const tw = { lang: 'tw', text: '藍方奶蛙拿下一血！這杯算外帶！' } as const
+const en = { lang: 'en', text: 'A clean catch.' } as const
+const clip = (size: number, header: number[]) => {
+  const data = Buffer.alloc(size * 3)
+  for (let i = 0; i < data.length; i += size) data.set(header, i)
+  return data
+}
+const fishData = clip(417, [0xff, 0xfb, 0x90, 0])
+const edgeData = clip(144, [0xff, 0xf3, 0x64, 0xc4])
+const response = (data = fishData) =>
+  new Response(new Uint8Array(data), { headers: { 'Content-Type': 'audio/mpeg' } })
+const server = async (t: TestContext, speech: SpeechCache) => {
+  const host = createHost(
+    '.',
+    () => {
+      throw Error('unused')
+    },
+    new Set(),
+    speech,
+  )
+  t.after(() => host.close())
+  host.server.listen(0, '127.0.0.1')
+  await once(host.server, 'listening')
+  const a = host.server.address()
+  assert(a && typeof a !== 'string')
+  const url = 'http://127.0.0.1:' + a.port
+  const post = (body: unknown) =>
+    fetch(url + '/tts', {
+      method: 'POST',
+      headers: { origin: 'https://www.stmharry.io', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  return { post, socket: url.replace('http:', 'ws:') + '/ws' }
+}
+
+test('Fish uses a fixed HTTPS destination, bearer header, model header and optional per-language reference', async () => {
+  const sent: { url: string; init: RequestInit }[] = []
+  const send: typeof fetch = async (url, init) => {
+    sent.push({ url: String(url), init: init! })
+    await delay(2)
+    return response()
+  }
+  let edge = 0
+  const fish = new FishAudio(config, send)
+  const cache = new SpeechCache(
+    async () => {
+      edge++
+      return edgeData
+    },
+    500,
+    240,
+    24 << 20,
+    fish,
+  )
+  const jobs = Array.from({ length: 5 }, () => cache.say(tw))
+  assert(jobs.every((p) => p === jobs[0]))
+  const [first] = await Promise.all(jobs)
+  assert.equal(first.voice, 'fish:s1:aaaaaaaa')
+  assert(first.bytes.equals(fishData) && !validMp3(first.bytes))
+  assert.strictEqual(await cache.say(tw), first)
+  assert.equal(sent.length, 1)
+  assert.equal((await cache.say({ ...tw, lang: 'cn' })).voice, 'fish:s1:aaaaaaaa')
+  assert.equal((await cache.say(en)).voice, 'fish:s1:bbbbbbbb')
+  const bare = new FishAudio({ apiKey: secret, model: 's1-mini', latency: 'normal' }, send)
+  const plain = new SpeechCache(async () => edgeData, 500, 240, 24 << 20, bare)
+  assert.equal((await plain.say(en)).voice, 'fish:s1-mini')
+  assert.equal(sent.length, 4)
+  assert.equal(edge, 0)
+  for (const [i, { url, init }] of sent.entries()) {
+    const headers = new Headers(init.headers)
+    assert.equal(url, 'https://api.fish.audio/v1/tts')
+    assert.equal(init.method, 'POST')
+    assert.equal(init.redirect, 'error')
+    assert.equal(headers.get('model'), i === 3 ? 's1-mini' : 's1')
+    assert.equal(headers.get('content-type'), 'application/json')
+    assert(headers.get('authorization') === 'Bearer ' + secret)
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      text: i < 2 ? tw.text : en.text,
+      format: 'mp3',
+      latency: i === 3 ? 'normal' : 'balanced',
+      ...(i === 3 ? {} : { reference_id: i === 2 ? english : shared }),
+    })
+  }
+  assert(!JSON.stringify(cache).includes(secret))
+})
+
+test('POST /tts returns only the safe provider label and MPEG bytes to the requesting site, ignoring client credentials', async (t) => {
+  let calls = 0
+  const fish = new FishAudio(config, async () => {
+    calls++
+    return response()
+  })
+  const { post } = await server(t, new SpeechCache(async () => edgeData, 100, 240, 24 << 20, fish))
+  assert.equal((await post({ ...tw, reference_id: 'f'.repeat(32) })).status, 400)
+  assert.equal(calls, 0)
+  const res = await post(tw)
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('x-voice'), 'fish:s1:aaaaaaaa')
+  assert.equal(res.headers.get('access-control-expose-headers'), 'X-Voice')
+  assert.equal(res.headers.get('content-type'), 'audio/mpeg')
+  assert.equal(res.headers.get('cache-control'), 'no-store')
+  assert(!JSON.stringify([...res.headers]).includes(secret))
+  assert(!JSON.stringify([...res.headers]).includes(shared))
+  assert(Buffer.from(await res.arrayBuffer()).equals(fishData))
+  assert.equal((await post(tw)).status, 200)
+  assert.equal(calls, 1)
+})
+
+for (const status of [401, 402, 403])
+  test(
+    'Fish ' + status + ' backs off across languages, preserves good clips and retries after five minutes',
+    async (t) => {
+      let now = 10,
+        tries = 0
+      t.mock.method(performance, 'now', () => now)
+      const fish = new FishAudio(config, async () => {
+        if (++tries === 2) return new Response('quota ' + secret, { status })
+        return response()
+      })
+      const edge: string[] = []
+      const cache = new SpeechCache(
+        async (voice) => {
+          edge.push(voice)
+          return edgeData
+        },
+        1000,
+        240,
+        24 << 20,
+        fish,
+      )
+      const good = await cache.say(tw)
+      const [one, two] = await Promise.all([cache.say(en), cache.say(en)])
+      assert.strictEqual(one, two)
+      assert.equal(one.voice, voices.en)
+      assert.equal(tries, 2)
+      assert.strictEqual(await cache.say(tw), good)
+      now += 299999
+      assert.strictEqual(await cache.say(en), one)
+      assert.equal((await cache.say({ lang: 'cn', text: '下一局' })).voice, voices.cn)
+      assert.deepEqual(edge, [voices.en, voices.cn])
+      assert.equal(tries, 2)
+      now += 2
+      assert.equal((await cache.say(en)).voice, 'fish:s1:bbbbbbbb')
+      assert.equal(tries, 3)
+    },
+  )
+
+test('transient 500 and 429 fall through, consecutive errors pause Fish briefly, then retry', async (t) => {
+  let now = 20,
+    tries = 0
+  t.mock.method(performance, 'now', () => now)
+  const fish = new FishAudio(config, async () => {
+    if (++tries <= 2) return new Response('', { status: tries === 1 ? 500 : 429 })
+    return response()
+  })
+  const cache = new SpeechCache(async () => edgeData, 1000, 240, 24 << 20, fish)
+  assert.equal((await cache.say(en)).voice, voices.en)
+  assert.equal((await cache.say(tw)).voice, voices.tw)
+  assert.equal((await cache.say({ ...tw, text: '再來一場' })).voice, voices.tw)
+  assert.equal(tries, 2)
+  now += 10001
+  assert.equal((await cache.say(tw)).voice, 'fish:s1:aaaaaaaa')
+  assert.equal(tries, 3)
+})
+
+test('a stalled Fish request is aborted; all TVs share the entire request including the Edge fallback', async () => {
+  let tries = 0,
+    edge = 0,
+    aborted = false
+  const fish = new FishAudio(
+    config,
+    async (_url, init) => {
+      tries++
+      return new Promise<Response>(() => init!.signal!.addEventListener('abort', () => (aborted = true)))
+    },
+    20,
+  )
+  const began = gate<void>()
+  const finish = gate<Buffer>()
+  const cache = new SpeechCache(
+    async () => {
+      edge++
+      began.resolve()
+      return finish.promise
+    },
+    1000,
+    240,
+    24 << 20,
+    fish,
+  )
+  const a = cache.say(en)
+  await began.promise
+  const b = cache.say(en)
+  assert.strictEqual(a, b)
+  finish.resolve(edgeData)
+  assert.equal((await b).voice, voices.en)
+  assert(aborted && tries === 1 && edge === 1)
+})
+
+test('Fish rejects truncated, mislabeled, oversized and redirected responses and retains strict Edge validation', async () => {
+  const cases = [
+    () => response(fishData.subarray(0, -1)),
+    () => response(Buffer.alloc(300)),
+    () => new Response('error body ' + secret, { headers: { 'Content-Type': 'text/html' } }),
+    () => new Response(new Uint8Array(fishData), { headers: { 'Content-Type': 'text/html' } }),
+    () => new Response(new Uint8Array(fishData), { headers: { 'Content-Length': '524289' } }),
+    () => new Response(new Uint8Array(fishData), { headers: { 'Content-Length': '2048' } }),
+    () => new Response(null, { status: 302, headers: { Location: 'https://example.invalid/' } }),
+    () => response(Buffer.alloc(524289)),
+  ]
+  for (const invalid of cases) {
+    const cache = new SpeechCache(
+      async () => edgeData,
+      100,
+      240,
+      24 << 20,
+      new FishAudio(config, async () => invalid()),
+    )
+    const result = await cache.say(en)
+    assert.equal(result.voice, voices.en)
+    assert.equal(result.bytes, edgeData)
+  }
+  const strict = new SpeechCache(
+    async () => fishData,
+    100,
+    240,
+    24 << 20,
+    new FishAudio(config, async () => response(Buffer.alloc(5))),
+  )
+  await assert.rejects(strict.say(en), /Incomplete/)
+})
+
+test('streamed audio over the cap is cancelled immediately, even with no length header', async () => {
+  let cancelled = false
+  const fish = new FishAudio(
+    config,
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(524288))
+            controller.enqueue(new Uint8Array(1))
+          },
+          cancel() {
+            cancelled = true
+          },
+        }),
+        { headers: { 'Content-Type': 'audio/mpeg' } },
+      ),
+  )
+  const cache = new SpeechCache(async () => edgeData, 350, 240, 24 << 20, fish)
+  assert.equal((await cache.say(en)).voice, voices.en)
+  assert(cancelled)
+})
+
+test('Fish network errors and both Taiwanese Edge failures give the browser an empty 503 and no upstream details', async (t) => {
+  const fish = new FishAudio(config, async () => {
+    throw Error('credential: ' + secret)
+  })
+  const attempted: string[] = []
+  const { post } = await server(
+    t,
+    new SpeechCache(
+      async (voice) => {
+        attempted.push(voice)
+        throw Error('upstream unavailable ' + secret)
+      },
+      300,
+      240,
+      24 << 20,
+      fish,
+    ),
+  )
+  const r = await post(tw)
+  assert.deepEqual(attempted, [voices.tw, 'zh-TW-HsiaoChenNeural'])
+  assert.equal(r.status, 503)
+  assert(!r.headers.has('x-voice'))
+  assert(!JSON.stringify([...r.headers]).includes(secret))
+  assert.equal(await r.text(), '')
+})
+
+test('LRU accounts for Fish bytes, never confuses a shared prefix and bounds simultaneous requests', async () => {
+  let count = 0
+  const opts = { ...config }
+  const fish = new FishAudio(opts, async () => {
+    count++
+    return response()
+  })
+  const cache = new SpeechCache(async () => edgeData, 500, 240, fishData.length * 2, fish)
+  const a = await cache.say(tw)
+  const b = await cache.say(en)
+  assert.strictEqual(a, await cache.say(tw))
+  opts.voice = 'a'.repeat(31) + 'b'
+  const c = await cache.say(tw)
+  assert.equal(a.voice, c.voice)
+  assert.notStrictEqual(c, a)
+  assert.notStrictEqual(await cache.say(en), b)
+  assert.equal(count, 4)
+  const requests = Array.from({ length: 6 }, (_, i) => cache.say({ ...tw, text: 'test ' + i }))
+  await assert.rejects(cache.say({ ...tw, text: 'overflow' }), /Busy/)
+  await Promise.all(requests)
+  assert.equal(count, 10)
+})
+
+test('a response stalled after headers is cancelled before the Mandarin alternate fallback', async () => {
+  let cancelled = false
+  const seen: string[] = []
+  const fish = new FishAudio(
+    config,
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(fishData))
+          },
+          cancel() {
+            cancelled = true
+          },
+        }),
+      ),
+    18,
+  )
+  const cache = new SpeechCache(
+    async (voice) => {
+      seen.push(voice)
+      if (voice === voices.tw) throw Error('regional outage')
+      return edgeData
+    },
+    500,
+    240,
+    24 << 20,
+    fish,
+  )
+  assert.equal((await cache.say(tw)).voice, 'zh-TW-HsiaoChenNeural')
+  assert.deepEqual(seen, [voices.tw, 'zh-TW-HsiaoChenNeural'])
+  assert(cancelled)
+})
+
+test(
+  'a real failed /tts POST goes from Fish to Edge to one Web Speech call',
+  { timeout: 2500 },
+  async (t) => {
+    const seen: string[] = []
+    const fish = new FishAudio(config, async () => {
+      seen.push('fish')
+      return new Response('no quota', { status: 402 })
+    })
+    const { socket } = await server(
+      t,
+      new SpeechCache(
+        async (voice) => {
+          seen.push(voice)
+          throw Error('no connection')
+        },
+        500,
+        240,
+        24 << 20,
+        fish,
+      ),
+    )
+    const finished = gate<SpeechSynthesisUtterance>()
+    const browser = {
+      navigator: { onLine: true },
+      AudioContext: class {
+        state = 'running'
+        resume = async () => {}
+        close = async () => {}
+        createBuffer = () => ({})
+        createBufferSource = () => ({ start() {}, connect() {}, disconnect() {} })
+      },
+      SpeechSynthesisUtterance: class {
+        constructor(public text: string) {}
+      },
+      speechSynthesis: {
+        speak(line: SpeechSynthesisUtterance) {
+          seen.push('system')
+          finished.resolve(line)
+        },
+        cancel() {},
+      },
+    }
+    Object.defineProperty(globalThis, 'window', { value: browser, configurable: true })
+    const voice = new CommentarySpeech('en', socket)
+    t.after(() => {
+      voice.setVoice(false)
+      Reflect.deleteProperty(globalThis, 'window')
+    })
+    voice.setVoice(true)
+    voice.speak(
+      { id: 1, time: 0, team: 0, title: 'First blood', body: 'The tea is still warm.', priority: 3 },
+      3,
+    )
+    const utterance = await finished.promise
+    assert.equal(voice.mode, 'system')
+    assert.equal(utterance.lang, 'en-US')
+    assert.match(utterance.text, /First blood/)
+    assert.deepEqual(seen, ['fish', voices.en, 'system'])
+  },
+)

@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 0.5.4 · 2026-12-26
+
+- Enable Fish Audio commentary with an optional host-side key. Choose a shared voice or separate Taiwanese Mandarin, mainland Mandarin and English voices. The spectator control shows **Fish** during Fish playback.
+- Fall back to Microsoft Edge voices and then the browser's system voice. No Fish key is required. Text commentary remains available offline.
+- Share simultaneous requests across TVs, cache up to 240 clips or 24 MiB in memory, and pause Fish requests after a quota or authentication error. Validate complete MP3 frames before playback and caching.
+- Refresh the spectator page after restarting the host. Voice settings stay on the host and are excluded from the LAN kit and Pages build.
+
 ## 0.5.3 · 2026-12-26
 
 - **Refresh every phone after updating the host.** This release keeps the 0.5.2 room protocol. A tab left open on the previous build can connect with the old controls.

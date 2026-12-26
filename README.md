@@ -42,7 +42,7 @@ Choose **入門 / Novice** for more time to aim and shop. These bots react late,
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 0.5.3** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.5.3/MilkyHonor-0.5.3.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 and 0.5.3 share room protocol v2, so a stale 0.5.2 tab can still join without the new controls. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
+**Updating to 0.5.4** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.5.4/MilkyHonor-0.5.4.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 through 0.5.4 share room protocol v2, so an older tab can still join with outdated controls or voice labels. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -67,9 +67,25 @@ Rooms are intended for people on a trusted network. The host binds all interface
 - The TV receives live picks and bans, then starts the match ten seconds behind the players. Its final ten seconds play through before the results. Click the delay badge for a live picture. Anyone with access to the host can choose this mode, so use the ten-second option on shared screens for fair play.
 - Use 全圖, 藍方 or 紅方 for full or team visibility. Click a portrait or use 1–9 and 0 to track a hero. Drag to pan, pinch or scroll to zoom, and tap 自動導播 to resume following fights and objectives.
 - Listen for ultimate casts, fights, completed items, close escapes and sieges. During lulls the caster rotates between economy, KDA, lane pressure and family banter roughly every five seconds. Major plays take priority. Both players and spectators see the falling crystal overload, burst and settle before the report opens.
-- Commentary is written by default. Enable **語音播報** for audio. The browser sends only the displayed game callout and language to the connected host. Its Node [Edge speech adapter](https://github.com/Migushthe2nd/MsEdgeTTS) sends the callout to Microsoft for synthesis. Commentary uses the hero catalogue and excludes player nicknames. The host keeps up to 160 clips or 16 MiB in memory, shares simultaneous requests and drops failed clips. No Python, API key or disk cache is required.
-- The preferred voices are Taiwanese Mandarin YunJhe, mainland Mandarin Yunjian and US English Guy. If YunJhe is unavailable the server also tries Taiwanese Mandarin HsiaoChen within the same 3.5-second budget. If synthesis or audio playback fails the client tries the matching system voice. Install a local voice for offline commentary. The text feed remains available when speech is unavailable.
+- Commentary starts as text. Turn on **語音播報** to hear it. The browser posts the callout and language to the connected host. Generated commentary uses hero names and excludes player nicknames.
+- The voice button identifies the current source. **Fish** means Fish Audio, **Neural** means Microsoft Edge speech, and **System** means the browser's Web Speech API. Text stays available if playback fails.
 - The report shows a gold curve with event pins, a highlights timeline, MVP and SVP, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
+
+### Optional Fish Audio commentary
+
+The host tries **Fish Audio → Edge-TTS → Web Speech**. Without a Fish key it goes directly to [Edge-TTS](https://github.com/Migushthe2nd/MsEdgeTTS). If neither online service can synthesize the line, the browser tries a matching system voice. Install a local voice for offline commentary.
+
+Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.env` in the folder where you run `npm run lan`. Restart the host to apply changes. Existing environment variables take priority, followed by the working directory file, then the home file. An explicitly empty key disables Fish. For the installed Linux service, use the service user's home file.
+
+| Variable | Purpose |
+| --- | --- |
+| `FISH_AUDIO_API_KEY` | Your private Fish Audio key. Leave it out to use Edge directly. |
+| `FISH_AUDIO_MODEL` | Model name, default `s1`. |
+| `FISH_AUDIO_LATENCY` | `balanced` by default, or `normal`. |
+| `FISH_AUDIO_VOICE` | Optional shared 32-digit hexadecimal reference ID. Omit to use the model's default voice. |
+| `FISH_AUDIO_VOICE_TW`, `FISH_AUDIO_VOICE_CN`, `FISH_AUDIO_VOICE_EN` | Optional overrides for Taiwanese Mandarin, mainland Mandarin and English. Missing voices use the shared reference if set. |
+
+Fish requests send the callout text to Fish Audio and can use your account's quota. Edge sends the text to Microsoft. Use a trusted network and keep the key out of client files, shared archives and source control. Each host keeps up to 240 clips or 24 MiB in memory, shares simultaneous requests and skips Fish for five minutes after an authentication or quota error. Edge uses YunJhe or HsiaoChen for Taiwan, Yunjian for mainland Mandarin and Guy for US English. No Python installation is needed.
 
 ## Private Tailscale hosting and Pages
 
@@ -107,7 +123,7 @@ npm run dev
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
 - `npm run test:multiplayer` drives two browser clients in both arenas, including a QR decode, saved builds and purchases. Set `MOBILE_WEBKIT=1` to run both clients in WebKit with iPhone emulation. `npm run test:broadcast` follows a real match to the downloadable report. Set `SMOKE=1` for just the live controls. Set `NEURAL=1` to include a live speech request after the simulated 503 fallback check.
-- `npm run test:voices` uses the built host and internet to request three sample lines, verify repeat responses and decode non-silent MPEG audio in Chromium. This check depends on the availability of the speech provider.
+- `npm run test:voices` requests three live sample lines from the built host, verifies repeat responses and decodes non-silent MPEG audio in Chromium. This can consume Fish quota when configured. Set `TTS_LANG=tw` for one line and `TTS_PROVIDER=fish` to require Fish. To test Edge independently, run `FISH_AUDIO_API_KEY='' TTS_PROVIDER=edge npm run test:voices`.
 - [Engine and module contracts](docs/architecture.md), [art provenance](docs/art.md) and [release notes](CHANGELOG.md).
 
 ## Pages release

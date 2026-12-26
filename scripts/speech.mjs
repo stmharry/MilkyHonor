@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { browser } from './browser.mjs'
 
+const language = process.env.TTS_LANG
+const provider = process.env.TTS_PROVIDER
+if (language && !['tw', 'cn', 'en'].includes(language)) throw Error('Invalid TTS_LANG')
+if (provider && !['fish', 'edge'].includes(provider)) throw Error('Invalid TTS_PROVIDER')
 const local = !process.env.SITE
 const host = local ? (await import('../dist-server/server.mjs')).createGameServer() : undefined
 let chromium
@@ -22,19 +26,23 @@ try {
     ['cn', '双杀！奶豆冲进了野区。', ['zh-CN-YunjianNeural']],
     ['en', 'First blood. The tea is still warm.', ['en-US-GuyNeural']],
   ]) {
+    if (language && language !== lang) continue
     const start = performance.now()
     const response = await post({ lang, text })
     assert.equal(response.status, 200, lang + ' speech HTTP ' + response.status)
     assert.equal(response.headers.get('content-type'), 'audio/mpeg')
     assert.equal(response.headers.get('access-control-allow-origin'), headers.origin)
     const voice = response.headers.get('x-voice')
-    assert(voices.includes(voice))
+    const fish = /^fish:[\w.-]{1,64}(?::[a-fA-F0-9]{8})?$/.test(voice ?? '')
+    assert(fish || voices.includes(voice), 'Unexpected speech provider')
+    if (provider) assert.equal(fish ? 'fish' : 'edge', provider)
+    if (process.env.TTS_EXPECT_VOICE) assert(voice === process.env.TTS_EXPECT_VOICE, 'Unexpected voice')
     const audio = Buffer.from(await response.arrayBuffer())
     const end = performance.now()
     const cached = await post({ lang, text })
     assert.equal(cached.status, 200)
-    assert.equal(cached.headers.get('x-voice'), voice)
-    assert.deepEqual(Buffer.from(await cached.arrayBuffer()), audio)
+    assert(cached.headers.get('x-voice') === voice, 'Repeat changed provider')
+    assert(Buffer.from(await cached.arrayBuffer()).equals(audio), 'Repeat changed audio')
     const elapsed = performance.now() - end
     const seconds = await page.evaluate(async (str) => {
       const buf = Uint8Array.from(atob(str), (c) => c.charCodeAt(0))

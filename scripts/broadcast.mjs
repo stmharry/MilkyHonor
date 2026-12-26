@@ -125,8 +125,16 @@ await playTest(
         await tap('[data-bc-voice]')
         const mp3 = await voice
         assert.equal(mp3.status(), 200)
-        await page.locator('[data-bc-voice][data-mode=neural]').waitFor()
-        console.log('Actual Web Audio playback with Neural badge', mp3.headers()['x-voice'])
+        const fish = mp3.headers()['x-voice']?.startsWith('fish:')
+        const mode = fish ? 'fish' : 'neural'
+        if (process.env.TTS_PROVIDER) assert.equal(fish ? 'fish' : 'edge', process.env.TTS_PROVIDER)
+        const badge = page.locator('[data-bc-voice][data-mode=' + mode + ']')
+        await badge.waitFor()
+        if (fish) {
+          assert.match((await badge.getAttribute('title')) ?? '', /Fish Audio/)
+          assert.equal(await badge.locator('span').textContent(), 'Fish')
+        }
+        console.log('Actual Web Audio playback with', mode, 'badge')
         await shot('voice')
         await tap('[data-bc-voice]')
       }
