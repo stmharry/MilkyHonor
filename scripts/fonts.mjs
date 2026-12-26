@@ -19,7 +19,7 @@ const special =
   '奶蛙榮耀荣耀對戰對战單挑訓練場单挑训练场經典峽谷经典峡谷排位賽赛英雄選擇选择開始匹配進入開戰开始进入戰鬥出發英雄備战備戰闖關上陣加入房間創建連線區域網結算勝利失敗對決一血二連擊破三殺四五絕世天下無雙團滅造型商店銘文晶石房间设置設定音效說明帮助名字儲存恢復征召徵召禁用确认確認退出重玩'
 const chars = (s) =>
   new Set((s.match(/[\p{Script=Han}\u3001-\u301f\uff01-\uff60]/gu) ?? []).map((c) => c.codePointAt(0)))
-const base = chars(special + source + '，。？！、（）「」％：；【】《》～')
+const base = chars(special + source + '，。？！、（）「」％：；【】《》～胖虎')
 async function make(familyName, requested, weight, families) {
   const paths = new Map()
   for (const folder of families) {

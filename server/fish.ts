@@ -1,4 +1,5 @@
 import type { Mood } from '../src/broadcast/types.ts'
+import { withoutDirections } from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
 import { fishVoice, loadFishConfig, type FishConfig } from './env.ts'
 import { validFishMp3 } from './fish-mp3.ts'
@@ -111,6 +112,11 @@ export class FishAudio {
     return 'fish:' + this.#config.model + ':' + (ref ?? '')
   }
 
+  label(lang: Lang, mood: Mood = 'calm', text = '') {
+    const ref = fishVoice(this.#config, lang, mood, text)
+    return 'fish:' + this.#config.model + (ref ? ':' + ref.slice(0, 8) : '')
+  }
+
   // Timed-out requests and transport failures are handled by the caller.
   // Authentication and quota failures put the entire account on cooldown.
   async request(lang: Lang, text: string, signal: AbortSignal, mood: Mood = 'calm') {
@@ -128,7 +134,7 @@ export class FishAudio {
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', model },
       body: JSON.stringify({
-        text: directions[index] + ' ' + text,
+        text: directions[index] + ' ' + withoutDirections(text),
         reference_id: ref,
         format: 'mp3',
         latency,
@@ -143,8 +149,7 @@ export class FishAudio {
     if (!bytes) throw Error('Speech unavailable')
     // A successful in-flight call must not clear another request's auth cooldown.
     this.failures = 0
-    const voice = 'fish:' + model + (ref ? ':' + ref.slice(0, 8) : '')
-    return { voice, bytes }
+    return { voice: this.label(lang, mood, text), bytes }
   }
 
   unavailable() {

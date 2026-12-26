@@ -164,6 +164,7 @@ test('seeded shuffle uses every entry and never repeats across bag boundaries', 
 function highlights(lang: Lang, seed: number, changes: Partial<Highlight>[], mirror = false) {
   const f = new Game({ mode: 'duel', players: [] }).world
   const [a, b] = f.roster
+  assert.ok(a.bot && b.bot)
   a.hero = 'frog'
   b.hero = mirror ? 'frog' : 'mouse'
   a.name = b.name = 'untrusted [tag] (fake)'

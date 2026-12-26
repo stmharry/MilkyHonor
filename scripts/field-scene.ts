@@ -68,7 +68,7 @@ spells.height = 5 * 276
 const effects = spells.getContext('2d')!
 effects.fillStyle = '#092839'
 effects.fillRect(0, 0, spells.width, spells.height)
-function action(id: HeroId, slot: 0 | 1 | 2, index: number) {
+function action(id: HeroId, slot: 0 | 1 | 2, index: number, after?: number) {
   const game = new Game({
     mode: 'duel',
     players: [
@@ -86,7 +86,8 @@ function action(id: HeroId, slot: 0 | 1 | 2, index: number) {
   if (!game.world.events.some((e) => e.type === 'cast' && e.source === u.id && e.slot === slot))
     throw Error('No cast ' + id)
   const ticks =
-    slot === 2
+    after ??
+    (slot === 2
       ? ((
           {
             frog: 12,
@@ -102,10 +103,24 @@ function action(id: HeroId, slot: 0 | 1 | 2, index: number) {
         )[id] ?? 5)
       : slot === 1
         ? 7
-        : 2
+        : 2)
   for (let i = 0; i < ticks; i++) game.step()
   const frame = game.view(0)
   for (let i = 0; i < 3; i++) b.draw(frame, u, 0.095)
+  if (id === 'soy' && after !== undefined) {
+    const tag =
+      slot === 0
+        ? after < 7
+          ? 'soy-vial'
+          : 'soy-splash'
+        : slot === 1
+          ? 'soy-slide'
+          : after > 24
+            ? 'soy-fog'
+            : 'soy-cauldron'
+    if (![...frame.events, ...frame.zones].some((e) => e.tag === tag)) throw new Error('Missing ' + tag)
+    return
+  }
   const img = photo()
   const x = (index % 4) * 420,
     y = Math.floor(index / 4) * 276
@@ -114,7 +129,33 @@ function action(id: HeroId, slot: 0 | 1 | 2, index: number) {
   effects.fillStyle = '#fce6b2'
   effects.font = 'bold 16px Cloudrise'
   effects.fillText(heroes[id].name[0] + '   ·   ' + heroes[id].skills[slot].name[0], x + 12, y + 265)
-  if (id === 'veil') return img.toDataURL()
+  if (id === 'veil' || id === 'soy') return img.toDataURL()
+}
+function soyPlays() {
+  const strip = document.createElement('canvas')
+  strip.width = 1280
+  strip.height = 3 * 450
+  const c = strip.getContext('2d')!
+  c.fillStyle = '#092839'
+  c.fillRect(0, 0, strip.width, strip.height)
+  const samples = [
+    [0, 2, '投擲藥瓶'],
+    [0, 9, '藥瓶碎裂'],
+    [1, 2, '端湯滑倒'],
+    [1, 6, '熱湯'],
+    [2, 7, '百味釜'],
+    [2, 32, '三味藥霧'],
+  ] as const
+  for (const [i, [slot, ticks, caption]] of samples.entries()) {
+    action('soy', slot, 19, ticks)
+    const x = 640 * (i % 2),
+      y = 450 * Math.floor(i / 2)
+    c.drawImage(photo(), 320, slot === 2 ? 206 : 165, 640, 414, x, y, 640, 414)
+    c.fillStyle = '#fce6b2'
+    c.font = 'bold 16px Cloudrise'
+    c.fillText(caption + '   ·   ' + (ticks / 20).toFixed(2) + ' s', x + 14, y + 438)
+  }
+  return strip.toDataURL()
 }
 Object.assign(window, {
   field: {
@@ -122,6 +163,7 @@ Object.assign(window, {
     hero,
     battle,
     action,
+    soyPlays,
     spells: () => spells.toDataURL(),
     sheet: () => all.toDataURL(),
   },

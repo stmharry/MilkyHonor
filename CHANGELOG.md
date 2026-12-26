@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 0.5.6 · 2026-12-26
+
+- 豆奶 carries a full, moving steel pot with both paws. Her new cocoa bob, expressive eyes, smile and seven fitted accessories appear in the portrait, studio and battlefield. Watch for bubbling vials, a foamy skid, herbal mist and the simmering cauldron.
+- Spectator text and optional audio now use sanitized human nicknames. Bots keep their catalogue names. All 17 heroes have signature calls in three languages, alongside tactical reads, friendly rivalries, revenge, shutdowns, deathless streaks and late-game tension.
+- A private host cache reuses speech across rounds and restarts. It checks audio before replay and evicts the oldest clips at 2,000 files or 128 MiB. Set `TTS_CACHE_DIR=off` to skip disk caching. Online speech providers may receive nicknames, and saved audio can contain spoken names.
+- Restart the host and reload each phone and TV. Room protocol v2 stays compatible.
+
 ## 0.5.5 · 2026-12-26
 
 - Spectators now hear five delivery styles across Fish Audio, Edge and browser voices. Fish defaults to `s2-pro` and supports a separate co-host for color commentary.

@@ -25,6 +25,9 @@ import {
   waves,
 } from './banter.ts'
 import * as lines from './field-lines.ts'
+import { castName } from './names.ts'
+import { perfect, photoFinish, tight } from './drama.ts'
+import { Delivery, scriptSalt, signatures } from './variety.ts'
 import { Rotation } from './rotation.ts'
 import type { Callout, Mood } from './types.ts'
 
@@ -34,12 +37,6 @@ export function side(l: Lang, team: Side) {
     : team === 1
       ? tx(l, '紅方', 'Red', '红方')
       : tx(l, '野區', 'Jungle', '野区')
-}
-
-// Both the ticker and speech use only catalogue names, never player input.
-export function hero(l: Lang, f: Frame, id: number) {
-  const key = f.roster.find((u) => u.id === id)?.hero
-  return key && Object.hasOwn(heroes, key) ? tr(l, heroes[key].name) : undefined
 }
 
 export function laneName(l: Lang, lane?: Lane) {
@@ -56,14 +53,22 @@ const count = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's')
 const categoryDelay = 12
 const join = (l: Lang, ...parts: string[]) => parts.join(l === 'en' ? ' ' : '')
 
-function player(l: Lang, f: Frame, id: number, fallback: Side) {
+// Keep mirror picks and matching display names distinct even without the ticker's team label.
+export function player(l: Lang, f: Frame, id: number, withHero = false) {
   const u = f.roster.find((v) => v.id === id)
-  const name = hero(l, f, id)
-  if (!u || !name) return side(l, fallback)
-  return f.roster.some((v) => v.team !== u.team && v.hero === u.hero) ? join(l, side(l, u.team), name) : name
+  if (!u) return
+  const name = castName(l, u, withHero)
+  if (!name) return
+  const mirror = f.roster.some(
+    (v) =>
+      v.team !== u.team &&
+      (v.hero === u.hero || castName(l, v, withHero)?.toLowerCase() === name.toLowerCase()),
+  )
+  return mirror ? join(l, side(l, u.team), name) : name
 }
 
 export class LiveCommentary {
+  private delivery: Delivery
   private rotation: Rotation
   private cooldown = new Map<string, number>()
   private towerHealth = new Map<number, number>()
@@ -71,6 +76,7 @@ export class LiveCommentary {
   private synthetic = Number.MIN_SAFE_INTEGER
   private joined?: number
   private previous = -Infinity
+  private lastEvent = 0
   private lastStats = ''
   private lastGold = ''
 
@@ -79,10 +85,11 @@ export class LiveCommentary {
     seed = 0,
   ) {
     this.rotation = new Rotation(seed)
+    this.delivery = new Delivery(lang, seed)
   }
 
   next(lines: Words[], seed = 0): string {
-    return tr(this.lang, this.rotation.pick(lines, seed))
+    return tr(this.lang, this.rotation.pick(lines, seed ^ scriptSalt(lines)))
   }
 
   update(f: Frame, last: number, quiet: boolean, seen: ReadonlySet<number>): Callout | undefined {
@@ -91,6 +98,8 @@ export class LiveCommentary {
     const gap = f.time - last
     const previous = this.previous
     this.previous = f.time
+    const cursor = this.lastEvent
+    this.lastEvent = f.events.at(-1)?.id ?? cursor
     const open = quiet && f.time > previous && (last === 0 || gap >= 2)
     // Weights 1–2 wait for the ambient slot. Live action (3+) can cut in
     // after two seconds. Only render the winner so other pools stay fresh.
@@ -148,13 +157,15 @@ export class LiveCommentary {
     let trade: GameEvent | undefined
     for (let i = f.events.length - 1; i >= 0; i--) {
       const e = f.events[i]
-      if (e.time <= previous || f.time - e.time >= 1) break
+      // A player input can arrive just after the last frame and still carry
+      // its timestamp. The simulator's monotonic ID distinguishes that case.
+      if (e.id <= cursor || e.time < previous || f.time - e.time >= 1) break
       if (e.time > f.time || e.time < last || seen.has(e.id)) continue
       if (e.type === 'hit') {
         const target = f.roster.find((u) => u.id === e.target)
         if (!target) {
           const boss = e.target === tyrant?.id ? tyrant : e.target === overlord?.id ? overlord : undefined
-          if (boss && boss.hp > 0 && e.team !== 2) this.epic(boss, e, offer)
+          if (boss && boss.hp > 0 && e.team !== 2) this.epic(f, boss, e, offer)
           continue
         }
         const source = f.roster.find((u) => u.id === e.source)
@@ -168,16 +179,24 @@ export class LiveCommentary {
           5,
           source.team,
           () => {
-            const name = hero(l, f, target.id) ?? side(l, target.team)
             const hp = percent(target)
             const tail = this.next(chases)
-            const hunter = player(l, f, source.id, source.team)
-            const runner = player(l, f, target.id, target.team)
+            const hunter = player(l, f, source.id) ?? side(l, source.team)
+            const runner = player(l, f, target.id) ?? side(l, target.team)
             return [
               tx(l, '追擊', 'Chase', '追击'),
-              join(l, tx(l, `${name}剩 ${hp}%，`, `${name} at ${hp}%.`, `${name}剩 ${hp}%，`), tail),
+              join(
+                l,
+                tx(
+                  l,
+                  `${hunter}追擊，${runner}剩 ${hp}%。`,
+                  `${hunter} in pursuit. ${runner} at ${hp}%.`,
+                  `${hunter}追击，${runner}剩 ${hp}%。`,
+                ),
+                tail,
+              ),
               'tense',
-              join(l, this.rotation.pick(lines.chase)(l, hunter, runner, hp), tail),
+              this.delivery.say(this.rotation.pick(lines.chase)(l, hunter, runner, hp), tail),
             ]
           },
           e,
@@ -206,8 +225,7 @@ export class LiveCommentary {
 
   private event(f: Frame, e: GameEvent, offer: Offer) {
     const l = this.lang
-    const name = () => hero(l, f, e.source) ?? side(l, e.team)
-    const actor = () => player(l, f, e.source, e.team)
+    const actor = (withHero = false) => player(l, f, e.source, withHero) ?? side(l, e.team)
     if (e.type === 'cast' && e.slot === 2) {
       const key = e.tag ?? f.roster.find((u) => u.id === e.source)?.hero
       if (!key || !Object.hasOwn(heroes, key)) return
@@ -218,16 +236,47 @@ export class LiveCommentary {
         () => {
           // Echo casts can have a different skill owner from their caster.
           const skill = tr(l, heroes[key as HeroId].skills[2].name)
-          const tail = this.next(ultimates)
+          const cue = this.delivery.signature(key as HeroId, 'ultimate')
+          const tail = cue ?? this.next(ultimates)
+          const who = actor(true)
           return [
             tx(l, '大招出手', 'Ultimate', '大招出手'),
             join(
               l,
-              tx(l, `${name()}使出${skill}！`, `${name()} unleashes ${skill}!`, `${name()}使出${skill}！`),
+              tx(l, `${who}使出${skill}！`, `${who} unleashes ${skill}!`, `${who}使出${skill}！`),
               tail,
             ),
             'tense',
-            join(l, this.rotation.pick(lines.cast)(l, actor(), skill), tail),
+            this.delivery.say(this.rotation.pick(lines.cast)(l, who, skill), tail, !!cue),
+          ]
+        },
+        e,
+      )
+    } else if (e.type === 'cast' && e.slot !== undefined) {
+      const key = e.tag ?? f.roster.find((u) => u.id === e.source)?.hero
+      if (!key || !Object.hasOwn(signatures, key)) return
+      const id = key as HeroId
+      if (e.slot !== signatures[id].slot) return
+      // Reserve this channel for quieter moments. A basic cast cannot crowd
+      // a chase, an ultimate or a teamfight out of the broadcast.
+      offer(
+        'signature',
+        2,
+        e.team,
+        () => {
+          const skill = tr(l, heroes[id].skills[signatures[id].slot].name)
+          const line = tx(
+            l,
+            actor(true) + '使出' + skill + '！',
+            actor(true) + ' casts ' + skill + '!',
+            actor(true) + '使出' + skill + '！',
+          )
+          const tail = this.delivery.signature(id, 'skill')!
+          return [
+            tx(l, '招牌動作', 'Signature play', '招牌动作'),
+            join(l, line, tail),
+            'playful',
+            this.delivery.say(line, tail, true),
           ]
         },
         e,
@@ -244,15 +293,12 @@ export class LiveCommentary {
         () => {
           const gear = tr(l, item.name)
           const tail = this.next(purchases)
+          const who = actor()
           return [
             tx(l, '大裝成形', 'Item complete', '大装成形'),
-            join(
-              l,
-              tx(l, `${name()}合出${gear}。`, `${name()} finishes ${gear}.`, `${name()}合出${gear}。`),
-              tail,
-            ),
+            join(l, tx(l, `${who}合出${gear}。`, `${who} finishes ${gear}.`, `${who}合出${gear}。`), tail),
             'playful',
-            join(l, this.rotation.pick(lines.buy)(l, actor(), gear), tail),
+            this.delivery.say(this.rotation.pick(lines.buy)(l, who, gear), tail),
           ]
         },
         e,
@@ -283,6 +329,7 @@ export class LiveCommentary {
         () => {
           const tail = this.next(escapes)
           const action = recall ? lines.recall : heal ? lines.heal : lines.flash
+          const who = actor()
           return [
             recall
               ? tx(l, '殘血回城', 'Risky recall', '残血回城')
@@ -294,17 +341,17 @@ export class LiveCommentary {
               recall
                 ? tx(
                     l,
-                    name() + '開始讀條，別被打斷！',
-                    name() + ' starts recall. Don’t get clipped!',
-                    name() + '开始读条，别被打断！',
+                    who + '開始讀條，別被打斷！',
+                    who + ' starts recall. Don’t get clipped!',
+                    who + '开始读条，别被打断！',
                   )
                 : heal
-                  ? tx(l, name() + '緊急補血。', name() + ' pops a heal.', name() + '紧急补血。')
-                  : tx(l, name() + '閃了！', name() + ' blinks!', name() + '闪了！'),
+                  ? tx(l, who + '緊急補血。', who + ' pops a heal.', who + '紧急补血。')
+                  : tx(l, who + '閃了！', who + ' blinks!', who + '闪了！'),
               tail,
             ),
             'shock',
-            join(l, this.rotation.pick(action)(l, actor()), tail),
+            this.delivery.say(this.rotation.pick(action)(l, who), tail),
           ]
         },
         e,
@@ -343,13 +390,16 @@ export class LiveCommentary {
               : tag === 'blue'
                 ? tx(l, '藍增益', 'blue buff', '蓝增益')
                 : tr(l, heroNames[tag as keyof typeof heroNames])
-          const tail = this.next(jungle)
+          const tail = this.next(e.steal ? campSteals : jungle)
           const action = e.steal ? lines.steal : lines.clear
+          const spoken = this.delivery.say(this.rotation.pick(action)(l, actor(), what), tail)
+          if (e.steal) return [tx(l, '搶野', 'Camp steal', '抢野'), spoken, 'playful', spoken]
+          const source = f.roster.find((u) => u.id === e.source)
           return [
-            hero(l, f, e.source) ?? tx(l, '野區', 'Jungle', '野区'),
+            (source && castName(l, source)) ?? tx(l, '野區', 'Jungle', '野区'),
             join(l, tr(l, camp), tail),
             'playful',
-            join(l, this.rotation.pick(action)(l, actor(), what), e.steal ? this.next(campSteals) : tail),
+            spoken,
           ]
         },
         e,
@@ -365,9 +415,9 @@ export class LiveCommentary {
             tx(l, '先鋒符文', 'Rally rune', '先锋符文'),
             tx(
               l,
-              '下一波加派先鋒。單挑有了幫手。',
-              'Vanguard next wave. So much for a duel.',
-              '下一波加派先锋。单挑有了帮手。',
+              `${who}拿到符文，下一波加派先鋒。`,
+              `${who} takes the rune. Vanguard next wave.`,
+              `${who}拿到符文，下一波加派先锋。`,
             ),
             'tense',
             join(
@@ -387,7 +437,7 @@ export class LiveCommentary {
     }
   }
 
-  private epic(u: Unit, e: GameEvent, offer: Offer) {
+  private epic(f: Frame, u: Unit, e: GameEvent, offer: Offer) {
     const l = this.lang
     offer(
       'epic',
@@ -396,30 +446,30 @@ export class LiveCommentary {
       () => {
         const boss = u.kind === 'tyrant' ? tx(l, '暴君', 'Tyrant') : tx(l, '主宰', 'Overlord')
         const hp = percent(u)
-        const team = side(l, e.team)
+        const who = player(l, f, e.source) ?? side(l, e.team)
         return [
           tx(l, '進攻' + boss, boss + ' under attack', '进攻' + boss),
           hp <= 30
             ? tx(
                 l,
-                `剩 ${hp}%，誰能搶到最後一下？`,
-                `${hp}% left. Who gets the last hit?`,
-                `剩 ${hp}%，谁能抢到最后一下？`,
+                `${who}出手，剩 ${hp}%，誰能搶到最後一下？`,
+                `${who} hits! ${hp}% left. Who gets the last hit?`,
+                `${who}出手，剩 ${hp}%，谁能抢到最后一下？`,
               )
             : tx(
                 l,
-                `還有 ${hp}%，河道要熱鬧了。`,
-                `${hp}% left. Keep an eye on the river.`,
-                `还有 ${hp}%，河道要热闹了。`,
+                `${who}出手，還有 ${hp}%，河道要熱鬧了。`,
+                `${who} hits! ${hp}% left. Keep an eye on the river.`,
+                `${who}出手，还有 ${hp}%，河道要热闹了。`,
               ),
           'tense',
           join(
             l,
             tx(
               l,
-              `${team}在打${boss}，還剩 ${hp}%！`,
-              `${team} is on the ${boss}! ${hp}% left!`,
-              `${team}在打${boss}，还剩 ${hp}%！`,
+              `${who}在打${boss}，還剩 ${hp}%！`,
+              `${who} is on the ${boss}! ${hp}% left!`,
+              `${who}在打${boss}，还剩 ${hp}%！`,
             ),
             this.next(epics),
           ),
@@ -452,8 +502,8 @@ export class LiveCommentary {
     if (!returned || !trading.has(e.source)) return
     const l = this.lang
     const n = trading.size
-    const attacker = () => player(l, f, e.source, e.team)
-    const victim = () => player(l, f, anchor.id, anchor.team)
+    const attacker = () => player(l, f, e.source) ?? side(l, e.team)
+    const victim = () => player(l, f, anchor.id) ?? side(l, anchor.team)
     if (n >= 3)
       offer(
         'fight',
@@ -461,13 +511,14 @@ export class LiveCommentary {
         2,
         () => {
           const tail = this.next(fights)
+          const line = this.delivery.say(this.rotation.pick(lines.fight)(l, attacker(), victim(), n), tail)
           return [
             n >= 4
               ? tx(l, '團戰爆發', 'Teamfight', '团战爆发')
               : tx(l, '小規模團戰', 'Skirmish', '小规模团战'),
-            join(l, tx(l, `${n} 人打成一團！`, `${n} heroes in the mix!`, `${n} 人打成一团！`), tail),
+            line,
             'tense',
-            join(l, this.rotation.pick(lines.fight)(l, attacker(), victim(), n), tail),
+            line,
           ]
         },
         e,
@@ -479,12 +530,8 @@ export class LiveCommentary {
         2,
         () => {
           const tail = this.next(duels)
-          return [
-            tx(l, '激烈單挑', 'Duel heating up', '激烈单挑'),
-            tail,
-            'tense',
-            join(l, this.rotation.pick(lines.duel)(l, attacker(), victim()), tail),
-          ]
+          const line = this.delivery.say(this.rotation.pick(lines.duel)(l, attacker(), victim()), tail)
+          return [tx(l, '激烈單挑', 'Duel heating up', '激烈单挑'), line, 'tense', line]
         },
         e,
       )
@@ -511,13 +558,19 @@ export class LiveCommentary {
     const delta = Math.round(totals[0]) - Math.round(totals[1])
     const leader = delta > 0 ? 0 : 1
     const gap = Math.abs(delta)
+    const close = photoFinish(l, f, gap)
+    if (close && f.time >= (this.cooldown.get('close') ?? 0)) {
+      this.cooldown.set('close', f.time + 42)
+      const tail = this.next(tight)
+      return { ...close, team: 2, mood: 'tense', spoken: this.delivery.say(close.body, tail, true) }
+    }
     const gold = rich && [rich.id, Math.round(rich.score.earned), delta].join('/')
     if (rich && gap && gold && this.lastGold !== gold && f.time >= (this.cooldown.get('gold') ?? 0)) {
       this.lastGold = gold
       this.cooldown.set('gold', f.time + categoryDelay)
       const amount = Math.round(rich.score.earned)
-      const who = join(l, side(l, rich.team), hero(l, f, rich.id) ?? '')
-      const earner = player(l, f, rich.id, rich.team)
+      const who = join(l, side(l, rich.team), castName(l, rich) ?? '').trim()
+      const earner = player(l, f, rich.id) ?? side(l, rich.team)
       const team = side(l, leader)
       const tail = this.next(earnings)
       return {
@@ -552,11 +605,12 @@ export class LiveCommentary {
       if (kills + assists > 0 && this.lastStats !== stats) {
         this.lastStats = stats
         this.cooldown.set('kda', f.time + categoryDelay)
-        const who = player(l, f, star.id, star.team)
-        const tail = this.next(scoreboard)
+        const who = player(l, f, star.id) ?? side(l, star.team)
+        const clean = kills >= 4 && deaths === 0
+        const tail = this.next(clean ? perfect : scoreboard)
         return {
           team: star.team,
-          title: join(l, side(l, star.team), hero(l, f, star.id) ?? '', tx(l, '戰績', 'KDA', '战绩')),
+          title: join(l, side(l, star.team), castName(l, star) ?? '', tx(l, '戰績', 'KDA', '战绩')),
           body: join(
             l,
             tx(
@@ -567,7 +621,7 @@ export class LiveCommentary {
             ),
             tail,
           ),
-          mood: 'calm',
+          mood: clean ? 'hype' : 'calm',
           spoken: join(
             l,
             tx(

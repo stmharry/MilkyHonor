@@ -215,6 +215,16 @@ export class BroadcastHud {
           ? label + ' · ' + source
           : label
       voice.setAttribute('aria-label', voice.title)
+      if (mode === 'off' && !unavailable) {
+        const notice = tx(
+          l,
+          '播報暱稱可能傳給語音服務',
+          'Voice services may receive player aliases',
+          '播报昵称可能传给语音服务',
+        )
+        voice.setAttribute('aria-description', notice)
+        voice.title += ' · ' + notice
+      } else voice.removeAttribute('aria-description')
       voice.querySelector('span')!.textContent =
         mode === 'fish' ? 'Fish' : source || tx(l, '語音播報', 'Voice', '语音播报')
     }

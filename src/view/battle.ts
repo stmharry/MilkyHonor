@@ -65,6 +65,8 @@ export function battlePose(u: Unit, f: Frame, velocity: number, feedback?: Actio
   const glance = h === 'sigma' && f.units.some((v) => v.kind === 'tower' && v.hp > 0 && dist(v, u) < 4.9)
   return {
     battle: true,
+    slot: age >= 0 && age < 0.9 ? s : undefined,
+    castAge: age >= 0 && age < 0.9 ? age : undefined,
     speed: velocity,
     stance: stunned
       ? 'stun'

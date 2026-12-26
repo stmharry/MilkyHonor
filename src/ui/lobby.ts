@@ -460,10 +460,14 @@ export class Lobby {
     const busy = !!this.client
     const player = field(t('player'), this.name, (value) => (this.name = value))
     player.maxLength = 24
+    const privacy = el('span', 'ml-note', t('voiceNotice'))
+    privacy.id = 'ml-voice-notice'
+    player.setAttribute('aria-describedby', privacy.id)
     const left = el(
       'div',
       'ml-side ml-settings',
       el('div', 'ml-player', this.portrait(this.options.hero), el('label', 'ml-label', t('player'), player)),
+      privacy,
     )
     if (this.pages) {
       left.append(el('span', 'ml-network', glyph('lock'), t('pages')))

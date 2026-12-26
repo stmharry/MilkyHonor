@@ -11,6 +11,9 @@ export type Stance = 'walk' | 'ponder' | 'proud' | 'talk' | 'stun' | 'glide'
 export interface Pose {
   /** Lift the gaze for the high battle camera. */
   battle?: boolean
+  /** Optional ability channel, timed from the same press as the ground effects. */
+  slot?: 0 | 1 | 2
+  castAge?: number
   speed?: number
   air?: number
   roll?: number

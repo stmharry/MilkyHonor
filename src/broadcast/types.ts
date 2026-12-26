@@ -20,6 +20,8 @@ export interface Highlight extends GameEvent {
   comeback?: boolean
 }
 export interface Timeline {
+  /** Shared only by spectators of this round. Independent of the gameplay seed. */
+  seed?: number
   gold: GoldPoint[]
   events: Highlight[]
 }

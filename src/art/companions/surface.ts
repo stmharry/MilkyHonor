@@ -3,6 +3,7 @@ import * as T from 'three'
 // Roughness, soft edge scattering and polished reflection. Values are
 // assigned by surface rather than guessed from the colour of the paint.
 const response={
+  hair:[.408,.524,.419],
   fur:[.799,.976,.031], cloth:[.823,.628,.019], leather:[.651,.23,.096],
   enamel:[.346,.386,.281], brass:[.338,.21,.857], glass:[.245,.063,.585],
   feather:[.672,.765,.125], shell:[.521,.758,.069], ink:[.482,.023,.044],

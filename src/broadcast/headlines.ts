@@ -3,8 +3,7 @@ import type { Lang, Words } from '../sim/types.ts'
 import { Rotation } from './rotation.ts'
 import type { Mood } from './types.ts'
 
-// Each sentence has its own word order in each language. Only pass names
-// resolved against the match catalogue, never a player's screen name.
+// Each sentence has its own word order in each language.
 const actions: Words[] = [
   ['{a}收掉{b}！', '{a} drops {b}!', '{a}收掉了{b}！'],
   ['{a}把{b}送回泉水！', '{a} sends {b} packing!', '{a}把{b}送回泉水！'],
@@ -18,6 +17,14 @@ const actions: Words[] = [
   ['{a}一招收尾，{b}出局！', '{a} deletes {b}!', '{a}一招收尾，{b}出局！'],
   ['{a}擊倒{b}，賞金入袋！', '{a} takes the bounty on {b}!', '{a}击倒{b}，赏金到手！'],
   ['{a}贏下這波，{b}先休息！', '{a} outplays {b}!', '{a}拿下这波，{b}先歇一歇！'],
+  ['等一下——是{a}收了{b}！', 'Wait for it — {a} gets {b}!', '等一下——是{a}拿下了{b}！'],
+  ['誰能攔住{a}？{b}沒攔住！', 'Can anyone stop {a}? {b} couldn’t!', '谁能拦住{a}？{b}没拦住！'],
+  ['{a}，漂亮！{b}出局。', 'Beautiful from {a}! {b} is out.', '{a}，漂亮！{b}出局。'],
+  ['這一回合，{a}送走{b}。', 'That round goes to {a} over {b}.', '这一回合，{a}送走{b}。'],
+  ['再看一眼！{b}倒在{a}手上！', 'Take another look! {b} falls to {a}!', '再看一眼！{b}倒在{a}手上！'],
+  ['{b}還有機會嗎？{a}說沒有。', 'A chance for {b}? {a} says no.', '{b}还有机会吗？{a}说没有。'],
+  ['收尾的是誰？{a}帶走{b}！', 'Who finishes it? {a} takes out {b}!', '谁来收尾？{a}带走{b}！'],
+  ['{a}點名，{b}讀秒！', '{a} puts {b} on the clock!', '{a}点名，{b}读秒！'],
 ]
 const interjections: Words[] = [
   ['哇！', 'Whoa!', '哇！'],
@@ -39,7 +46,7 @@ const tower: Words[] = [
 ]
 const steal: Words[] = [
   ['{a}搶到{b}了！', '{a} steals the {b}!', '{a}抢到了{b}！'],
-  ['{b}換人拿啦！最後一下，{a}！', 'Who got the {b}? {a} stole it!', '{b}换人拿啦！最后一下，{a}！'],
+  ['誰搶到{b}？是{a}！', 'Who got the {b}? {a} stole it!', '谁抢到{b}？是{a}！'],
   ['{b}被{a}搶走了！', 'The {b}, snatched away by {a}!', '{b}被{a}抢走了！'],
   ['壓線一擊！{a}搶下{b}！', 'Right at the wire! {a} swipes the {b}!', '极限一击！{a}抢下{b}！'],
 ]
@@ -61,7 +68,7 @@ const win: Words[] = [
   ['恭喜{a}，這局拿下了！', 'Give it up for {a}! That’s game!', '恭喜{a}，这局拿下了！'],
   ['結束了！{a}獲勝！', 'It’s over! Victory for {a}!', '结束了！{a}获胜！'],
 ]
-const formats = ['direct', 'cheer', 'medal', 'punch', 'finish'] as const
+const formats = ['direct', 'cheer', 'medal', 'punch', 'finish', 'react', 'staccato'] as const
 
 export class Headlines {
   private bag: Rotation
@@ -77,10 +84,13 @@ export class Headlines {
   }
 
   private say(lines: Words[], a: string, b = '') {
-    return tr(this.lang, this.bag.pick(lines, lines[0][0].length)).replaceAll('{a}', a).replaceAll('{b}', b)
+    // Insert values literally in one pass, even when a name resembles a placeholder.
+    return tr(this.lang, this.bag.pick(lines, lines[0][0].length)).replace(/\{[ab]\}/g, (slot) =>
+      slot === '{a}' ? a : b,
+    )
   }
 
-  kill(attacker: string, victim: string, medal: string, tail: string, mood: Mood) {
+  kill(attacker: string, victim: string, medal: string, tail: string, mood: Mood, signature = false) {
     const action = this.say(actions, attacker, victim)
     const style = this.bag.pick(formats, 13)
     const cheer = style === 'cheer' || (style === 'medal' && !medal)
@@ -90,21 +100,23 @@ export class Headlines {
     if (mood === 'playful' && (style === 'direct' || style === 'cheer' || style === 'punch'))
       return this.join(opening, action, tail)
     const award = medal && medal + tx(this.lang, '！', '!')
+    if (style === 'react') return this.join(tail, action, award)
+    if (style === 'staccato' && !signature) return this.join(action, mood === 'playful' ? '' : award)
     // Let the biggest calls land without a joke between the action and medal.
     if (style === 'medal' && award) return this.join(award, action, tail)
-    const joke = !award || style === 'punch'
+    const joke = signature || !award || style === 'punch'
     return this.join(opening, action, award, joke ? tail : '')
   }
 
-  tower(team: string, road: string, tail: string) {
+  tower(actor: string, road: string, tail: string) {
     const fact = road
-      ? this.say(tower, team, road)
-      : tx(this.lang, team + '拆掉一座塔！', team + ' takes a tower!', team + '拆掉一座塔！')
+      ? this.say(tower, actor, road)
+      : tx(this.lang, actor + '拆掉一座塔！', actor + ' takes a tower!', actor + '拆掉一座塔！')
     return this.join(fact, tail)
   }
 
-  objective(team: string, boss: string, stolen: boolean, tail: string) {
-    return this.join(this.say(stolen ? steal : secure, team, boss), tail)
+  objective(actor: string, boss: string, stolen: boolean, tail: string) {
+    return this.join(this.say(stolen ? steal : secure, actor, boss), tail)
   }
 
   lead(team: string, gold: number, comeback: boolean, tail: string) {

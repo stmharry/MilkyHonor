@@ -126,7 +126,7 @@ test('surface, marking and face hooks match the installed Three shader chunks',(
       }else{
         assert.match(shader.vertexShader,/surface=finish/)
         assert.match(shader.fragmentShader,/roughnessFactor=surface.x/)
-        if(id==='soy')assert.match(shader.fragmentShader,/mix\(inkColor/)
+        if(id==='soy')assert.doesNotMatch(shader.fragmentShader,/mix\(inkColor/)
       }
     })
     actor.dispose()

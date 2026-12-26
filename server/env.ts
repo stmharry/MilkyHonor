@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import type { Mood } from '../src/broadcast/types.ts'
 import type { Lang } from '../src/sim/types.ts'
@@ -20,6 +20,14 @@ function readEnv(dir: string): NodeJS.ProcessEnv {
   } catch {
     return {}
   }
+}
+
+export function speechDirectory(env: NodeJS.ProcessEnv = process.env, home = homedir(), cwd = process.cwd()) {
+  const configured = env.TTS_CACHE_DIR ?? readEnv(cwd).TTS_CACHE_DIR ?? readEnv(home).TTS_CACHE_DIR
+  if (configured === undefined) return join(home, '.cache', 'milky-honor', 'tts')
+  const dir = configured.trim()
+  if (!dir || dir === 'off') return
+  return dir.startsWith('~/') ? resolve(home, dir.slice(2)) : resolve(cwd, dir)
 }
 
 export function loadFishConfig(

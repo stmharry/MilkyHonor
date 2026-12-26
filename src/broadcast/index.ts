@@ -182,7 +182,7 @@ export class Broadcast {
     this.timeline = timeline
     if (!this.director) {
       this.director = new Director(this.surface, arenas[frame.mode], this.lang, this.sound)
-      this.reporter = new Reporter(this.lang, this.speech, Number(code))
+      this.reporter = new Reporter(this.lang, this.speech, timeline.seed ?? Number(code))
       this.state.speechAvailable = this.reporter.available
       this.reporter.setVoice(this.state.voice)
       this.hud = new BroadcastHud(this.host, this.lang, this.portrait, this.actions)

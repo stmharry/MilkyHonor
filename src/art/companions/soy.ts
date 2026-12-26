@@ -1,225 +1,201 @@
-import { Color } from 'three'
+import { Color, Euler, Quaternion } from 'three'
 import type { Actor } from '../contracts.ts'
-import { mix, smooth } from '../math.ts'
+import { smooth } from '../math.ts'
 import { Rig, sides, wash } from './rig.ts'
+import { soyHead } from './soy-head.ts'
 
-const { PI, abs, cos, max, sin, sqrt } = Math
-const yellow=0xffcf2f, light=0xffdf41, cream=0xffefbf
+const { PI, cos, max, sin } = Math
+const butter=0xf4e48e, light=0xf9eeaa
+const hip=.531, depth=.855, gripY=.631, milkY=.804
 
-// Keep the soles planted independently of the body's sway. Blend each
-// leg back into the hip in a single sweep, including the rounded toe.
-function steps(r:Rig) {
-  const hip=r.bind!(0,0)[0]
-  for(const s of sides){
+function body(r:Rig) {
+  // Carry the weight low and a little forward, with a short neck tucked
+  // inside the chin. The legs share the hip above the instep.
+  const torso=r.bind!(0,0)[0]
+  r.lathe([[.17,.001],[.195,.226,.204,.019],[.258,.363,.322,.028],
+    [.358,.428,.382,.034],[.475,.448,.401,.034],[.603,.438,.392,.029],
+    [.746,.401,.355,.013],[.858,.343,.304],[.936,.267,.246],
+    [.996,.178,.17],[1.091,.146,.143],[1.147,.001]],
+    wash(butter,light,.228,.641),24)
+
+  return sides.map(s=>{
     const x=s*.193
-    const leg=r.joint('leg.'+s,[x,.121,0],r.body.parent!)
+    const leg=r.joint('leg.'+s,[x,.12,0],r.body.parent!)
     const foot=r.bind!(0,0)[0]
-    r.bind=y=>[foot,hip,smooth(.105,.409,y)]
-    r.lathe([[0,.002,.002,.065,x],[.009,.099,.137,.067,x],
-      [.052,.145,.201,.067,x],[.125,.16,.212,.058,x],
-      [.23,.152,.159,.017,x],[.331,.175,.176,.002,x],
-      [.44,.157,.14,0,x],[.497,.002,.002,0,x]],wash(yellow,light,.025,.49),20)
-    r.motion(({run,step,air,charge})=>{
-      const lift=run*max(0,-s*sin(step))
-      leg.position.set(x+s*.036*air,.121+.108*lift+.101*air,
-        s*.184*run*cos(step)+air*(s*.16+.031)+charge*.022)
-      leg.rotation.set(.27*lift+.34*air,s*(.09+.12*lift),-s*.15*air)
-    })
-  }
-  r.at(r.body)
+    r.bind=y=>[foot,torso,smooth(.132,.43,y)]
+    r.lathe([[0,.002,.002,.06,x],[.008,.098,.129,.066,x],
+      [.026,.13,.173,.07,x],[.06,.149,.199,.074,x],[.111,.157,.21,.071,x],
+      [.162,.154,.19,.053,x],[.242,.156,.163,.008,x],
+      [.339,.169,.166,-.005,x],[.447,.109,.094,0,x],[.478,.002,.002,0,x]],
+      wash(butter,light,.028,.464),16,1)
+    return leg
+  })
 }
 
-function serve(r:Rig) {
-  const torso=r.bind!(0,0)[0], z=.765
-  const bowl=r.joint('bowl',[0,.564,z],r.body)
-  const grip=r.bind!(0,0)[0]
-  // Turn the foot, convex outer wall, rolled lip and hollow return in
-  // one piece. Cool horizon bands and long highlights read at low LOD.
+function basin(r:Rig) {
+  const bowl=r.joint('bowl',[0,gripY,depth],r.body)
+  // Spin the raised foot, convex wall, rolled lip and inner return as a
+  // single shell. Narrow lathe lines cross the long reflected highlights.
   const steel=r.positions.length
   const wall=[
-    [.001,.407,0x69829a],[.142,.407,0x71869b],[.152,.416,0xe4f1fb],
-    [.151,.439,0x42546c],[.19,.451,0x97b3cb],[.251,.481,0xebf5ff],
-    [.302,.537,0x9eb8ce],[.328,.595,0x52677e],[.339,.64,0xbed7e9],
-    [.344,.668,0xf7fcff],[.345,.68,0x607994],[.359,.685,0x738ca3],
-    [.365,.697,0xdceefa],[.36,.709,0xffffff],[.344,.713,0xf7ffff],
-    [.333,.705,0xa0baca],[.328,.691,0x43536c],[.317,.628,0x6f8aa5],
-    [.282,.55,0xe3f4ff],[.232,.511,0xb0c4d3],[.149,.48,0x728ca7],
-    [.001,.469,0xddebf1],
+    [.001,.391,0x708092],[.213,.391,0x77869a],[.226,.4,0xdce6ee],
+    [.228,.417,0x5d6576],[.221,.425,0x464e61],[.265,.432,0x8b98a6],
+    [.322,.453,0xd3d9dc],[.371,.486,0xf5f7f6],[.404,.534,0xaebac7],
+    [.42,.593,0x768398],[.425,.653,0x8592a4],[.426,.662,0x9fabb9],
+    [.427,.67,0x8d9aab],[.432,.769,0xd4e0e9],[.433,.79,0xf3f8ff],
+    [.435,.798,0x697586],[.457,.803,0x4b5364],[.466,.816,0xa6b5c3],
+    [.463,.834,0xf4faff],[.451,.843,0xffffff],[.432,.843,0xd4dce6],
+    [.419,.834,0x687588],[.415,.816,0x505769],[.405,.696,0xc6c9cb],
+    [.001,.586,0x778099],
   ]
   const row=(v:number)=>wall[Math.round(v*(wall.length-1))]
-  const color=new Color(), glint=new Color(0xfaffff)
-  r.rings(wall.length-1,40,(v,_,a)=>{
+  const color=new Color(), glint=new Color(0xfffefa), shade=new Color(0x393e52)
+  r.rings(wall.length-1,36,(v,_,a)=>{
     const [radius,y]=row(v)
-    return [radius*sin(a),y,z+radius*cos(a)]
+    return [radius*sin(a),y,depth+radius*cos(a)]
   },(_x,y,_z,v,u)=>{
-    const ray=cos(4*PI*u+1.24+.97*(y-.6))
-    return color.set(row(v)[2]).lerp(glint,.86*smooth(.85,1,ray))
+    const a=2*PI*u+.36*(y-.62)
+    const ray=smooth(.72,1,cos(3*a+1.47))
+    const edge=smooth(.94,1,cos(5*a-.86))
+    return color.set(row(v)[2]).lerp(shade,.54*smooth(.68,1,cos(3*a-1.09)))
+      .lerp(glint,.69*ray+.26*edge)
   })
-  r.coat(steel,'brass')
 
   for(const s of sides){
-    // A broad crook turns into the palm. Weight along the sweep so the
-    // shoulder follows the body while both sets of fingers follow the rim.
-    const path=[
-      [.287,.806,.005,.044],[.315,.81,.036,.118],[.376,.764,.107,.143],
-      [.435,.72,.192,.145],[.46,.655,.279,.138],[.467,.604,.376,.128],
-      [.467,.579,.482,.115],[.453,.572,.589,.11],[.441,.569,.676,.11],
-      [.43,.566,.759,.104],[.407,.563,.818,.077],[.387,.56,.867,.002],
+    // D-shaped ears are welded into the sides at both ends. Turn each
+    // section with the bend so the tube stays round at the corners.
+    const lug=[
+      [.365,-.178,0],[.509,-.178,0],[.552,-.167,.45],[.581,-.136,1.12],
+      [.588,-.09,PI/2],[.588,.09,PI/2],[.581,.136,PI-1.12],
+      [.552,.167,PI-.45],[.509,.178,PI],[.365,.178,PI],
     ]
-    r.bind=(_,v)=>[torso,grip,smooth(.1,.83,v)]
-    r.rings(path.length-1,16,(v,_,a)=>{
-      const [x,y,depth,radius]=path[Math.round(v*(path.length-1))]
-      return [s*x+radius*cos(a),y+radius*sin(a)*.94,depth]
-    },wash(yellow,light,.49,.32))
-    r.joint('hand.'+s,[s*.505,.622,z],bowl)
-    const tips=r.positions.length
-    for(const i of [-1,0,1]){
-      r.oval([s*(.349+.016*i),.555+.056*i,.864-.012*i],
-        [.043,.038,.078],0x656348,[0,-s*.47,s*.09],12)
-    }
-    r.oval([s*.383,.645,.724],[.047,.059,.062],0x706c50,[.42,0,-s*.3],12)
-    r.coat(tips,'shell')
+    r.rings(lug.length-1,12,(v,_,a)=>{
+      const [x,z,bend]=lug[Math.round(v*(lug.length-1))]
+      return [s*x+.027*sin(bend)*cos(a),.697+.03*sin(a),depth+z-s*.027*cos(bend)*cos(a)]
+    },wash(0x535c72,0xf2f6fc,.674,.047))
   }
-  const level=bowl.quaternion.clone()
-  r.motion(({run,step,charge,action,air,talk})=>{
-    // Dip, then present the bowl. Counter-rotate before moving its centre
-    // to keep the lip level even in a banked sprint or sideways cast.
-    bowl.quaternion.copy(r.body.quaternion).invert()
-    level.setFromAxisAngle(r.body.up,.36*r.body.rotation.y)
-    bowl.quaternion.multiply(level)
-    bowl.position.set(-.079*action,.033+.019*run*cos(2*step)-.045*charge+
-      .164*action+.057*air+.024*talk,z+.211*action+.035*charge)
-  })
+  r.coat(steel,'brass')
+  return bowl
 }
 
-// The hairline climbs into a part over the right eye. Sweep the longer
-// side across the forehead, curling the lower edge back under the chin.
-function hair(r:Rig) {
-  const start=r.positions.length
-  const bob=r.joint('bob',[0,1.787,-.038])
-  const dark=new Color(0x472024), chestnut=new Color(0x9a4829)
-  const shine=new Color(0xd98248), c=new Color()
-  r.rings(18,64,(v,_,a)=>{
-    const side=sin(a), front=cos(a)
-    const part=smooth(.32,.03,abs(side-.38))
-    const fringe=smooth(.5,.76,front)
-    const hem=mix(1.043+.018*side+.016*cos(7*a),1.671+.074*side+.071*part,fringe)
-    const row=Math.round(v*18), t=max(0,(row-3)/15)
-    const y=row<3?hem+[.083,.014,0][row]:mix(hem+.021,1.974,sin(t*PI/2))
-    const radius=sqrt(max(0,1-(max(0,y-1.456)/.518)**2))
-    const roll=row<3?[.42,.82,.95][row]:1
-    const sweep=a-.12*sin(PI*t)*front
-    const tuck=1-.095*smooth(1.27,.975,y)+.008*cos(8*sweep)
-    const cut=.064*part*fringe*sin(PI*t)
-    const width=radius*roll*(tuck-cut)
-    return [.65*width*sin(sweep)+.039*t*t,y,.574*width*cos(sweep)-.036+.069*fringe*radius]
-  },(_x,y,_z,v,u)=>{
-    const a=2*PI*u, shineY=1.783+.032*sin(3*a+.3)+.011*cos(7*a)
-    const stripe=smooth(.066,.009,abs(y-shineY))
-    c.copy(dark).lerp(chestnut,.84*smooth(1.052,1.917,y))
-    c.lerp(shine,stripe*(.18+.086*cos(9*a))+.024*cos(11*a+v*3))
-    const part=smooth(.154,.023,abs(sin(a)-.38))*smooth(.59,.83,cos(a))
-    c.lerp(dark,.56*part*smooth(1,.58,v))
-    return c.multiplyScalar(.54+.46*smooth(.05,.23,v))
-  })
-  r.coat(start,'fur')
-  r.motion(({run,step,t,action,air})=>{
-    bob.rotation.z=.008*sin(t*2)+.027*run*sin(step-.74)+.034*action
-    bob.rotation.x=.018*run*cos(2*step)+.023*air
-  })
-}
-
-function face(r:Rig) {
-  r.at(r.head)
-  const skin=new Color(0xffda59), blush=new Color(0xff816c), color=new Color()
-  // Sample the same cheek curve for the expression as for the head.
-  const front=(x:number,y:number)=>{
-    const h=(y-1.451)/.419, k=1-.088*h
-    return .054+.46*sqrt(max(0,(1-h*h)*k*k-(x/.571)**2))
-  }
-  r.rings(24,48,(v,_,a)=>{
-    const angle=PI*(v-.5), h=sin(angle), k=cos(angle)*(1-.088*h)
-    return [.571*k*sin(a),1.451+.419*h,.054+.46*k*cos(a)]
-  },(x,y,z)=>{
-    const edge=Math.hypot((abs(x)-.333)/.145,(y-1.339)/.098)
-    return color.copy(skin).lerp(blush,z>0?smooth(1.15,.32,edge):0)
-  })
-
-  const eyes=r.positions.length
-  const coffee=new Color(0x27151a), amber=new Color(0xab5423)
+function hug(r:Rig,bowl:Rig['body']) {
+  r.at(r.body)
+  const torso=r.bind!(0,0)[0]
+  r.at(bowl)
+  const grip=r.bind!(0,0)[0]
   for(const s of sides){
-    const x=s*.203,y=1.454,z=front(x,y)
-    const lid=r.joint('blink.'+s,[x,y,z])
-    // Low, convex lenses. Paint a warm reflected crescent under the
-    // pupil, leaving the two white catchlights as the only pale marks.
-    const lens=(dx:number,dy:number)=>{
-      const radius=(dx/.115)**2+(dy/.136)**2
-      return front(x+dx,y+dy)+.009+.04*(1-radius)
+    // Sweep a soft elbow into the palm below the handle, then curl
+    // three fingers up its outside and hook the thumb over the grip.
+    const path=[
+      [.236,.819,.005,.041],[.291,.819,.04,.114],[.353,.788,.109,.144],
+      [.407,.731,.193,.151],[.455,.671,.282,.147],[.487,.625,.377,.135],
+      [.51,.598,.481,.121],[.526,.59,.582,.113],[.537,.589,.693,.111],
+      [.55,.586,.792,.116],[.553,.586,.874,.113],[.545,.589,.946,.082],
+      [.535,.595,.982,.002],
+    ]
+    r.bind=(_,v)=>[torso,grip,smooth(.075,.68,v)]
+    r.rings(path.length-1,12,(v,_,a)=>{
+      const [x,y,z,radius]=path[Math.round(v*(path.length-1))]
+      return [s*x+radius*cos(a),y+.92*radius*sin(a),z]
+    },wash(butter,light,.49,.334))
+    r.joint('hand.'+s,[s*.588,.697,depth],bowl)
+    for(const i of [-1,0,1]){
+      r.oval([s*(.624-.007*i*i),.644-.012*i*i,depth+.069*i],
+        [.051,.085,.046],light,[.12*i,0,s*.21],10)
     }
-    // Turn the edge back into the cheek so a three-quarter view never
-    // shows daylight under the eye, including during a blink.
-    r.rings(10,24,(v,_,a)=>{
-      const radius=v<.2?v*9:(1-v)/.8
-      const dx=.115*radius*cos(a),dy=.136*radius*sin(a)
-      return [x+dx,y+dy,v<.2?front(x+dx,y+dy)-.022:lens(dx,dy)]
-    },(_x,py,_z,v)=>{
-      const arc=smooth(.22,.34,v)*smooth(.57,.39,v)*smooth(y,y-.096,py)
-      return color.copy(coffee).lerp(amber,arc)
-    })
-    for(const [dx,dy,radius] of [[-.036,.05,.034],[.038,-.037,.015]]){
-      r.oval([x+dx,y+dy,lens(dx,dy)+.003],[radius,radius,.012],
-        0xfffef9,[-.35*dy/.05,s*.3+dx*4,0],12)
-    }
-    r.motion(({t,action,charge})=>{
-      const blink=smooth(.107,.017,abs(t%4.67-2.7))*(1-action)
-      lid.scale.y=1-.94*blink
-      lid.position.z=z+.005*charge-.02*blink
-    })
+    r.oval([s*.55,.709,depth-.074],[.069,.056,.079],light,[.22,0,s*.16],10)
   }
-  r.coat(eyes,'glass')
-
-  const lips=r.positions.length
-  const jaw=r.joint('mouth',[0,1.286,front(0,1.286)])
-  for(const tongue of [false,true]){
-    r.rings(5,24,(v,_,a)=>{
-      const radius=v===0?.94:(1-v)/.8
-      const u=radius*cos(a), h=radius*sin(a)
-      const x=(tongue?.081:.129)*u
-      const y=tongue?1.254+.026*h+.012*u*u:1.285+.068*h+.043*u*u
-      return [x,y,front(x,y)+(v===0?-.013:tongue?.021:.012)]
-    },tongue?0xff7665:0x561f25)
-  }
-  r.coat(lips,'ink')
-  r.motion(({talk,action,charge})=>{
-    const open=.19*talk+.09*action-.13*charge
-    jaw.scale.y=1+open
-    jaw.rotation.x=.49*open
-  })
 }
 
-/** Soy banks into a delivery while her hands carry the bowl level. */
+function froth(r:Rig,bowl:Rig['body']) {
+  r.at(bowl)
+  const rim=r.bind!(0,0)[0]
+  const milk=r.joint('milk',[0,milkY,depth],bowl)
+  const liquid=r.bind!(0,0)[0]
+  const start=r.positions.length
+  // Pin the meniscus to the metal. Only the interior follows the wave,
+  // so even a sharp flick can't push a disc through the side of the pot.
+  const rings=[
+    [.417,.789],[.416,.811],[.403,.806],[.372,.808],[.318,.82],
+    [.239,.838],[.167,.849],[.084,.855],[.001,.858],
+  ]
+  r.bind=(_,v)=>[rim,liquid,smooth(.25,.5,v)]
+  r.rings(rings.length-1,36,(v,_,a)=>{
+    const [radius,y]=rings[Math.round(v*(rings.length-1))]
+    const ripple=.009*sin(v*PI)*sin(3*a+v*5)+.004*sin(v*PI)*cos(5*a)
+    return [radius*sin(a),y+ripple,depth+radius*cos(a)]
+  },wash(0xf2e2c0,0xfffef5,.792,.046))
+  r.at(milk)
+  for(const [x,z,y,radius] of [
+    [-.207,.091,.84,.052],[-.139,.117,.846,.031],[-.233,.026,.834,.026],
+    [.149,-.131,.842,.064],[.224,-.097,.836,.037],[.094,-.181,.84,.026],
+    [.076,.219,.833,.035],[.021,.247,.83,.021],
+  ])r.oval([x,y,depth+z],[radius,.82*radius,radius],0xfffef8,undefined,10)
+  r.coat(start,'enamel')
+  return milk
+}
+
 export function soyArt():Actor {
-  const r=new Rig('soy',.531,1.061)
-  steps(r)
-  const body=r.positions.length
-  r.lathe([[.183,.001],[.203,.236,.191,.019],[.26,.361,.303,.025],
-    [.376,.449,.383,.03],[.53,.478,.402,.026],[.701,.446,.37,.018],
-    [.862,.377,.323,.007],[1.007,.278,.257],[1.113,.18,.163],[1.15,.002]],
-    wash(yellow,light,.21,.57),32)
-  r.motif(body,cream,(x,y,z)=>max(.08-z,Math.hypot(x/(.346-.145*(y-.54)),(y-.561)/.349)-1))
-  r.motion(({run,step,action,charge,air,climb})=>{
-    const bank=.052+.064*run+.069*air+.308*action-.143*charge
-    r.body.position.x=.039*run*sin(step)+.067*action
-    r.body.position.y=max(.447+.092*action,r.body.position.y-.071*run*sin(step)**2)
-    r.body.rotation.z=.54*r.body.rotation.z-bank
-    r.body.rotation.y*=.48
-    if(climb===undefined)r.body.rotation.x*=.48
-    r.head.rotation.x+=-.136+.043*run-.107*action
-    r.head.rotation.y+=.134*action
-    r.head.rotation.z=.57*r.head.rotation.z+.54*bank
+  const r=new Rig('soy',hip,1.061)
+  const feet=body(r)
+  const bowl=basin(r)
+  hug(r,bowl)
+  const milk=froth(r,bowl)
+  const inverse=new Quaternion(), tilt=new Euler()
+
+  r.motion(({t,step,run,air,action,charge,talk,climb,castAge,slot})=>{
+    const age=castAge??1
+    const flick=slot===0?smooth(0,.137,age)*smooth(.482,.158,age):0
+    const skid=slot===1?smooth(0,.073,age)*smooth(.508,.233,age):0
+    const dip=slot===2?smooth(0,.121,age)*smooth(.27,.125,age):0
+    const heave=slot===2?smooth(.108,.302,age)*smooth(.787,.341,age):0
+    const reach=action*(1-max(flick,skid,dip,heave))
+    const beat=step*1.29, stride=run*(1-skid)
+    const sway=stride*sin(beat), bounce=stride*sin(beat)**2
+    const bank=.032+.084*sway+.147*reach-.231*flick+.268*skid-.096*charge
+
+    // Replace the common walk bounce with two quick pushes per cycle.
+    r.body.position.x=.046*sway+.052*reach-.061*flick+.084*skid
+    r.body.position.y=max(.424,r.body.position.y-.11*run*sin(step)**2+
+      .072*bounce-.068*skid-.096*dip+(.092+.13*charge)*heave)
+    r.body.rotation.z=.48*r.body.rotation.z-bank
+    r.body.rotation.y=.35*r.body.rotation.y+.146*flick-.256*skid
+    if(climb===undefined)r.body.rotation.x=.53*r.body.rotation.x-.31*skid+.157*dip-.14*heave
+    r.head.rotation.x+=-.112+.044*run-.088*reach+.18*skid-.083*dip
+    r.head.rotation.y+=.119*reach-.094*flick+.159*skid
+    r.head.rotation.z=.55*r.head.rotation.z+.63*bank-.063*heave
+
+    for(let i=0;i<feet.length;i++){
+      const leg=feet[i], s=sides[i]
+      const lift=stride*max(0,-s*sin(beat))
+      const kick=s*cos(beat), slide=s*skid
+      const plant=(s<0?.04:.007)*skid
+      leg.position.set(s*(.193+.034*lift+.046*air+.061*skid+.041*dip),
+        .12+.142*lift+.106*air+plant,
+        (.307-.075*kick*kick)*stride*kick+air*(s*.166+.031)+.271*slide+.083*skid)
+      leg.rotation.set(-.73*lift*kick-.47*s*air-.269*slide,
+        s*(.118+.137*lift+.23*skid),-s*(.134*air+.085*lift))
+    }
+
+    // Describe the carry in upright space, then undo the parent's bank
+    // for both the grip centre and its orientation. The hands inherit
+    // exactly the same transform as the steel, including during a skid.
+    const pitch=.088+.027*stride*cos(2*beat)+.17*flick-.119*skid+.109*heave
+    const roll=.025*sway-.303*flick+.175*skid+.055*reach
+    inverse.copy(r.body.quaternion).invert()
+    bowl.position.set(.04*sway+.178*flick-.186*skid-.072*reach,
+      gripY-hip-.039*bounce+.028*air+.019*talk+.081*reach+.039*flick-.086*dip+.183*heave,
+      depth+.044*run+.069*charge+.114*flick+.057*skid+.108*reach+.192*heave+.048*dip)
+      .applyQuaternion(inverse)
+    tilt.set(pitch,.38*r.body.rotation.y+.133*flick,roll,'YXZ')
+    bowl.quaternion.setFromEuler(tilt).premultiply(inverse)
+
+    // The wave trails each footfall, then rocks back as the pot settles.
+    const echo=sin(19*age)*smooth(.87,.24,age)*smooth(0,.12,age)
+    milk.rotation.set(-.51*pitch+.048*stride*sin(2*beat-.52)+.048*echo,
+      0,-.58*roll+.054*stride*sin(beat-.93)+.022*echo)
+    milk.position.y=milkY-gripY+.003*sin(3.2*t)+.009*stride*cos(2*beat-.84)+.013*echo
   })
-  serve(r)
-  face(r)
-  hair(r)
+  soyHead(r)
   return r.finish(.616)
 }

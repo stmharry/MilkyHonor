@@ -48,7 +48,7 @@ const fits:Record<HeroId,Fit>={
   rabbit:{eyes:[.251,1.56,.534],mouth:[1.456,.527],crown:[1.895,.2],collar:[1.164,.621,.568,.027],frame:[.81,2.39,.29,-.28]},
   rooster:{eyes:[.226,1.718,.61],mouth:[1.541,.613],crown:[2.452,.18],collar:[1.328,.561,.6,.1],frame:[.94,2.72,.33,-.17]},
   fish:{eyes:[.221,1.565,.65],mouth:[1.361,.654],crown:[1.911,.14],collar:[1.157,.613,.621,.074],frame:[1.04,2.281,.24,-.38]},
-  soy:{eyes:[.203,1.454,.547],mouth:[1.286,.501],crown:[1.95,.01],collar:[.973,.348,.37,.01],frame:[.878,2.3,.3,-.35]},
+  soy:{eyes:[.206,1.39,.561],mouth:[1.196,.48],crown:[1.999,-.032],collar:[.925,.325,.302,.012],frame:[.871,2.34,.3,-.506]},
   tea:{eyes:[.294,1.422,.674],mouth:[1.107,.724],crown:[1.731,.108],collar:[.913,.695,.696,0],frame:[1.052,2.175,.261,-.458]},
   little:{eyes:[.225,1.203,.469],mouth:[1.024,.442],crown:[1.555,.015],collar:[.905,.475,.457,.039],frame:[.856,1.849,.17,-.3]},
   egg:{eyes:[.222,1.309,.557],mouth:[1.157,.618],crown:[1.605,0],collar:[.933,.703,.74,0],frame:[.881,1.929,.157,-.46]},
@@ -229,10 +229,14 @@ export function dress(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
       break
     case 'sticker': {
       bone=hero==='veil' ? head : torso
+      // The frontmost surface here is the moving steel pot.
+      if(hero==='soy') bone=bones.find(b=>b.name==='bowl')!
       scale=.324*size
       // Sample the unposed surface once, before switching detail. This
       // keeps the badge tangent even on the bean's strongly curved belly.
-      const ray=new T.Raycaster(new T.Vector3(-.29*x,y-.33*size,2),new T.Vector3(0,0,-1))
+      const sample=hero==='soy' ? new T.Vector3(-.105,.67,2) : new T.Vector3(-.29*x,y-.33*size,2)
+      if(hero==='soy')scale=.116
+      const ray=new T.Raycaster(sample,new T.Vector3(0,0,-1))
       const rest=new T.Mesh(mesh.geometry,mesh.material)
       const hit=ray.intersectObject(rest,false)[0]
       if(hit){

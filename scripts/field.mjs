@@ -38,6 +38,7 @@ try {
     save('veil-' + slot, await page.evaluate((s) => window.field.action('veil', s, 17 + s), slot))
   }
   save('ultimates', await page.evaluate(() => window.field.spells()))
+  save('soy-plays', await page.evaluate(() => window.field.soyPlays()))
   for (const mode of ['duel', 'classic'])
     save(mode, await page.evaluate((mode) => window.field.battle(mode), mode))
   if (errors.length) throw Error(errors.join('\n'))

@@ -41,9 +41,9 @@ const additions = [
 
 test('short calls, multikill tiers and standalone stories have enough options', () => {
   assert.equal(multiKills.length, 4)
-  for (const tier of multiKills) assert.ok(tier.length >= 10)
-  for (const name of recurring) assert.ok(short[name].length >= 10, name)
-  for (const name of additions) assert.ok(short[name].length >= 8 && short[name].length <= 12, name)
+  for (const tier of multiKills) assert.ok(tier.length >= 20)
+  for (const name of recurring) assert.ok(short[name].length >= 20, name)
+  for (const name of additions) assert.ok(short[name].length >= 20, name)
   assert.ok(family.length >= 24)
   assert.deepEqual(Object.keys(camps).sort(), ['blue', 'boar', 'red', 'sprite', 'wisp'])
 })
@@ -88,10 +88,10 @@ test('every locale has distinct, concise lines that pass voice validation unchan
   checkPool('camps', Object.values(camps))
 })
 
-test('each victory calls the crystal breaking and keeps the crushed ice cue', () => {
+test('the crystal breaks every game and only some endings have a crushed ice punchline', () => {
   for (const [tw, en, cn] of short.victories) {
-    assert.match(tw, /水晶.*碎冰/)
+    assert.match(tw, /水晶/)
     assert.match(en, /\bcrystal\b/i)
-    assert.match(cn, /水晶.*碎冰/)
+    assert.match(cn, /水晶/)
   }
 })

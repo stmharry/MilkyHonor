@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto'
 import { encodeReply as encode, type Delta } from '../src/net/protocol.ts'
 import type { Delay, Timeline } from '../src/broadcast/types.ts'
 import type { Frame, Team } from '../src/sim/types.ts'
@@ -20,6 +21,7 @@ type Entry = {
 // timeline which existed at that tick. The simulation keeps mutating its
 // own objects in place, so no references to it may enter this ring.
 export class Tape {
+  private readonly seed = randomInt(1, 2 ** 32)
   private history = new Snapshots()
   private entries: Entry[] = []
   private timeline = empty()
@@ -129,6 +131,7 @@ export class Tape {
       code,
       frame: entry.frame,
       timeline: {
+        seed: this.seed,
         gold: this.timeline.gold.slice(0, entry.gold),
         events: this.timeline.events.slice(0, entry.events),
       },

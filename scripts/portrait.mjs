@@ -228,6 +228,7 @@ try {
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
       return window.projectStage()
     })
+    if (id === 'soy') await page.screenshot({ path: join(out, 'iphone-393-soy.png'), scale: 'css' })
     for (const part of ['actor', 'pedestal']) {
       const r = model[part]
       try {

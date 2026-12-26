@@ -87,7 +87,7 @@ export interface Shot extends Vec { id:number; source:number; target:number; tea
 export type EventType='cast'|'attack'|'hit'|'heal'|'shield'|'kill'|'tower'|'objective'|'respawn'|'buy'|'recall'|'spell'|'effect'|'end'|'wave'|'rune'
 export interface GameEvent extends Vec {
   id:number; time:number; type:EventType; source:number; target:number; team:Side
-  solo?:boolean; ambush?:boolean; steal?:boolean; shutdown?:number
+  solo?:boolean; ambush?:boolean; steal?:boolean; shutdown?:number; rivalry?:boolean; flawless?:boolean
   tag?:string; amount?:number; to?:Vec; radius?:number; slot?:Slot; crit?:boolean; streak?:number; multi?:number; ace?:boolean; first?:boolean
 }
 export interface Frame {

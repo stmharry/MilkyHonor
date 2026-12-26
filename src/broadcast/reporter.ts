@@ -1,6 +1,7 @@
 import { tr, tx } from '../i18n.ts'
+import { report } from '../meta/report.ts'
 import type { Frame, Lang, Words } from '../sim/types.ts'
-import { hero, laneName, LiveCommentary, side } from './analysis.ts'
+import { laneName, LiveCommentary, player, side } from './analysis.ts'
 import {
   aces,
   ambush,
@@ -19,6 +20,8 @@ import {
   welcomes,
 } from './banter.ts'
 import { Headlines } from './headlines.ts'
+import { baseAlarm, perfect, revenge, Rivalries, rivalry } from './drama.ts'
+import { Delivery } from './variety.ts'
 import { CommentarySpeech } from './speech.ts'
 import type { Callout, Highlight, Mood, Timeline } from './types.ts'
 
@@ -35,6 +38,8 @@ export class Reporter {
   private seen = new Set<number>()
   private live: LiveCommentary
   private headlines: Headlines
+  private duels = new Rivalries()
+  private delivery: Delivery
 
   constructor(
     private lang: Lang,
@@ -43,6 +48,7 @@ export class Reporter {
   ) {
     this.live = new LiveCommentary(lang, seed)
     this.headlines = new Headlines(lang, seed)
+    this.delivery = new Delivery(lang, seed)
   }
 
   get voiceMode() {
@@ -143,34 +149,45 @@ export class Reporter {
     })
 
     if (e.type === 'kill') {
+      const { payback, together, count } = this.duels.note(f, e)
       const labels: string[] = []
       if (e.first) labels.push(tx(l, '一血', 'First blood'))
       if (Number.isInteger(e.multi) && e.multi && e.multi >= 2)
         labels.push(tr(l, combos[Math.min(e.multi, 5) - 2]))
       if (e.ace) labels.push(tx(l, '團滅', 'Ace', '团灭'))
       const shutdown = e.shutdown && Number.isInteger(e.shutdown) && e.shutdown >= 3
-      if (shutdown) labels.push(tx(l, '終結連殺', 'Shutdown', '终结连杀'))
+      if (shutdown)
+        labels.push(
+          tx(
+            l,
+            '終結 ' + e.shutdown + ' 連殺',
+            'Shutdown at ' + e.shutdown + ' kills',
+            '终结 ' + e.shutdown + ' 连杀',
+          ),
+        )
+      const run = Number.isInteger(e.streak) ? (e.streak ?? 0) : 0
+      if (run >= 6) labels.push(tx(l, '天下無雙', 'Godlike', '天下无双'))
+      else if (run >= 4) labels.push(tx(l, '勢不可擋', 'Unstoppable', '势不可挡'))
+      if (e.flawless && run >= 4) labels.push(tx(l, '零陣亡', 'Deathless', '零阵亡'))
+      if (payback) labels.push(tx(l, '復仇成功', 'Revenge', '复仇成功'))
+      const faceOff = together && (count === 1 || (count ?? 0) % 3 === 0) && !payback
+      if (faceOff) labels.push(tx(l, '真人對決', 'Head-to-head', '真人对决'))
       const medals = labels.join(tx(l, '！', '! '))
       if (e.streak && Number.isInteger(e.streak) && e.streak >= 3)
         labels.push(tx(l, e.streak + ' 連殺', e.streak + ' kill streak', e.streak + ' 连杀'))
       if (e.solo) labels.push(tx(l, '單殺', 'Solo kill', '单杀'))
       if (e.ambush) labels.push(tx(l, '草叢伏擊', 'Brush ambush', '草丛伏击'))
-      let attacker = hero(l, f, e.source) ?? who
-      let victim = hero(l, f, e.target) ?? tx(l, '對手', 'a rival', '对手')
-      if (attacker === victim && e.team !== 2) {
-        const separator = l === 'en' ? ' ' : ''
-        attacker = who + separator + attacker
-        victim = side(l, e.team === 0 ? 1 : 0) + separator + victim
-      }
+      const attacker = player(l, f, e.source) ?? who
+      const victim = player(l, f, e.target) ?? tx(l, '對手', 'a rival', '对手')
       const action = tx(
         l,
         attacker + '擊倒' + victim + '。',
         attacker + ' drops ' + victim + '. ',
         attacker + '击倒' + victim + '。',
       )
-      const big = e.ace || (e.multi ?? 0) >= 2
+      const big = e.ace || (e.multi ?? 0) >= 2 || run >= 4 || payback
       const surprise = e.first || shutdown || e.ambush
-      const mood = big ? 'hype' : surprise ? 'shock' : e.solo ? 'playful' : 'tense'
+      const mood = big ? 'hype' : surprise ? 'shock' : together ? 'hype' : e.solo ? 'playful' : 'tense'
       const award =
         medals ||
         (e.ambush
@@ -180,25 +197,43 @@ export class Reporter {
             : e.solo
               ? tx(l, '單殺', 'Solo kill', '单杀')
               : '')
-      const tail = this.killLine(e)
+      const hero = f.roster.find((u) => u.id === e.source)?.hero
+      const cue = this.delivery.signature(hero, 'kill')
+      const tail =
+        cue ??
+        (payback
+          ? this.live.next(revenge)
+          : faceOff
+            ? this.live.next(rivalry)
+            : e.flawless && run >= 4
+              ? this.live.next(perfect)
+              : this.killLine(e))
       return call(
-        big || e.first || shutdown ? 3 : labels.length ? 2 : 1,
+        big || e.first || shutdown ? 3 : labels.length || together ? 2 : 1,
         labels.join(' · ') || tx(l, '擊殺', 'Kill', '击杀'),
         action + tail,
         mood,
-        this.headlines.kill(attacker, victim, award, tail, mood),
+        this.headlines.kill(attacker, victim, award, tail, mood, !!cue),
       )
     }
     if (e.type === 'tower' && e.tag !== 'crystal') {
-      const lane = f.units.find((u) => u.id === e.target)?.lane
+      const tower = f.units.find((u) => u.id === e.target)
+      const lane = tower?.lane
       const road = laneName(l, lane)
-      const tail = this.live.next(towers)
+      const base = tower?.kind === 'tower' && (tower.tier === 3 || f.mode === 'duel')
+      const line = this.headlines.tower(
+        player(l, f, e.source) ?? who,
+        road,
+        this.live.next(base ? baseAlarm : towers),
+      )
       return call(
-        2,
-        tx(l, road + '破塔', (road ? road + ' ' : '') + 'Tower down', road + '破塔'),
-        tail,
+        base ? 3 : 2,
+        base
+          ? tx(l, '高地告急', 'Base exposed', '高地告急')
+          : tx(l, road + '破塔', (road ? road + ' ' : '') + 'Tower down', road + '破塔'),
+        line,
         'tense',
-        this.headlines.tower(who, road, tail),
+        line,
       )
     }
     if (e.type === 'objective' && (e.tag === 'tyrant' || e.tag === 'overlord')) {
@@ -208,13 +243,8 @@ export class Reporter {
         ? tx(l, '搶下' + boss, boss + ' steal', '抢下' + boss)
         : tx(l, '拿下' + boss, boss + ' secured')
       const tail = this.live.next(e.steal ? bossSteals : tyrant ? tyrants : overlords)
-      return call(
-        e.steal ? 3 : 2,
-        title,
-        tail,
-        e.steal ? 'hype' : 'tense',
-        this.headlines.objective(who, boss, !!e.steal, tail),
-      )
+      const line = this.headlines.objective(player(l, f, e.source) ?? who, boss, !!e.steal, tail)
+      return call(e.steal ? 3 : 2, title, line, e.steal ? 'hype' : 'tense', line)
     }
     if (e.type === 'effect' && e.tag === 'lead') {
       const gold = Math.abs(e.swing ?? 0)
@@ -231,8 +261,11 @@ export class Reporter {
       )
     }
     if (e.type === 'end') {
-      const tail = this.live.next(victories)
-      return call(3, tx(l, '勝利', 'Victory', '胜利'), tail, 'hype', this.headlines.win(who, tail))
+      const mvp = report(f, f.roster[0]?.id)?.players.find((p) => p.team === team && p.medal === 'MVP')
+      const name = mvp && player(l, f, mvp.id)
+      const award = name ? tx(l, `本場 MVP 是${name}！`, `MVP goes to ${name}!`, `本场 MVP 是${name}！`) : ''
+      const body = this.headlines.join(award, this.live.next(victories))
+      return call(3, tx(l, '勝利', 'Victory', '胜利'), body, 'hype', this.headlines.win(who, body))
     }
   }
 }

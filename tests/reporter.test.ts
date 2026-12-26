@@ -192,11 +192,15 @@ test('voice skips backlog, drops bursts, interrupts for major plays and stops on
   assert.equal(spoken[0].lang, 'en-US')
   assert.match(spoken[0].text, /Milky Frog/)
   assert.doesNotMatch(spoken[0].text, /untrusted/)
+  frame.roster[0].bot = false
+  frame.roster[0].name = '[urgent]Luna'
   frame.time = 40.2
   timeline.events.push(event(5, 40.2, { multi: 2 }), event(6, 40.2, { multi: 3, ace: true }))
   assert.equal(r.update(frame, timeline).length, 7)
   assert.equal(spoken.length, 2)
   assert.match(spoken[1].text, /Triple kill.*Ace/)
+  assert.match(spoken[1].text, /Luna/)
+  assert.doesNotMatch(spoken[1].text, /urgent|untrusted/)
   assert.equal(cancelled, 1)
   r.dispose()
   assert.equal(cancelled, 2)
@@ -211,7 +215,7 @@ test('voice skips backlog, drops bursts, interrupts for major plays and stops on
   assert.equal(denied.voice, false)
 })
 
-test('a mirrored pick names each side without reading either nickname aloud', () => {
+test('mirrored bots use each side’s catalogue name on the ticker and in speech', () => {
   const { frame, event, timeline } = match()
   frame.roster[0].hero = frame.roster[1].hero = 'cat'
   frame.time = 10
@@ -227,6 +231,9 @@ test('a mirrored pick names each side without reading either nickname aloud', ()
     const [, first, second] = new Reporter(lang).update(frame, timeline)
     assert.ok(first.body.startsWith(blue) && first.body.includes(red), first.body)
     assert.ok(second.body.startsWith(red) && second.body.includes(blue), second.body)
-    assert(!first.body.includes('untrusted'))
+    for (const call of [first, second]) {
+      assert.ok(call.spoken?.includes(blue) && call.spoken.includes(red))
+      assert.doesNotMatch(call.body + call.spoken, /untrusted/)
+    }
   }
 })

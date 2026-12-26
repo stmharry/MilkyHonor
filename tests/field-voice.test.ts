@@ -45,6 +45,7 @@ function booth(lang: Lang, mode: Mode = 'duel') {
   }
   function check(call: Callout | undefined, mood: Mood, ...facts: string[]) {
     assert.ok(call?.spoken)
+    assert.doesNotMatch(call.title + call.body, /untrusted|__proto__|undefined|<script>/)
     assert.equal(call.mood, mood)
     assert.equal(plainLine(call.spoken), call.spoken)
     assert.doesNotMatch(call.spoken, /untrusted|__proto__|undefined| · /)

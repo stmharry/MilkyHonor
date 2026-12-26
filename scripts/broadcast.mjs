@@ -10,6 +10,7 @@ import { playTest } from './play-test.mjs'
 // disconnected phone. No test-only messages or production shortcuts.
 const mode = process.env.MODE === 'duel' ? 'duel' : 'classic'
 const quick = process.env.SMOKE === '1'
+const names = process.env.NAMES === '1'
 const custom = process.env.ROOM_SERVER
 await playTest(
   'broadcast',
@@ -17,6 +18,7 @@ await playTest(
     const url = custom || new URL('/ws', site).href.replace(/^http/, 'ws')
     const host = new WebSocket(url)
     const messages = []
+    let cast = false
     let elapsed = 0,
       firstFrame = 0,
       start = 0
@@ -26,6 +28,10 @@ await playTest(
       if (m.type === 'frame') elapsed = m.frame.time
       else if (m.type === 'delta') elapsed = m.delta.time
       else messages.push(m)
+      if (names && !cast && elapsed >= 4.2) {
+        cast = true
+        send('input', { seq: 1, input: { action: { type: 'skill', slot: 2 } } })
+      }
     }
     page.on('websocket', (socket) =>
       socket.on('framereceived', ({ payload }) => {
@@ -82,7 +88,7 @@ await playTest(
                   entry.finished = true
                   line.onend?.()
                 },
-                line.text.includes('碎冰') ? 3400 : 1100,
+                line.text.includes('水晶') && line.text.includes('MVP') ? 3400 : 1100,
               )
             },
             cancel() {
@@ -100,7 +106,13 @@ await playTest(
       await shot('standby')
       send('create', {
         mode,
-        pick: { team: 0, lane: 'clash', hero: 'frog', name: '奶蛙台 A', spell: 'flash' },
+        pick: {
+          team: 0,
+          lane: 'clash',
+          hero: 'frog',
+          name: names ? '[quiet] 胖虎' : '奶蛙台 A',
+          spell: 'flash',
+        },
       })
       await page.locator('[data-cast-room]').waitFor()
       const code = messages.find((m) => m.type === 'room').room.code
@@ -124,6 +136,18 @@ await playTest(
       assert.equal(fallback[0].lang, 'zh-TW')
       assert.deepEqual([fallback[0].rate, fallback[0].pitch], [1, Math.fround(0.98)])
       assert(fallback[0].text.includes('奶蛙開播'))
+      if (names) {
+        await page.waitForFunction(() => window.fallbackLines.some((line) => line.text.includes('胖虎')))
+        const nickname = await page.evaluate(() =>
+          window.fallbackLines.find((line) => line.text.includes('胖虎')),
+        )
+        assert(!/quiet|[<>()[\]]/.test(nickname.text))
+        assert.match(nickname.text, /胖虎的奶蛙/)
+        const ticker = await page.locator('[data-bc-call]').allTextContents()
+        assert(ticker.some((text) => text.includes('胖虎的奶蛙') && !text.includes('quiet')))
+        await shot('named-play')
+        console.log('Human ultimate reached both the ticker and browser speech with direction tags removed')
+      }
       await tap('[data-bc-voice]')
       await page.locator('[data-bc-voice][data-mode=off]').waitFor()
       console.log('HTTP 503 reached zh-TW Web Speech, with a System badge')
@@ -208,7 +232,10 @@ await playTest(
       await shot('ticker')
       await page.locator('[data-broadcast-report]').waitFor({ timeout: 1500000 })
       await page.waitForFunction(() =>
-        window.fallbackLines.some((line) => line.text.includes('碎冰') && line.finished && !line.cancelled),
+        window.fallbackLines.some(
+          (line) =>
+            line.text.includes('水晶') && line.text.includes('MVP') && line.finished && !line.cancelled,
+        ),
       )
       console.log('The victory call completed after the report opened')
       const count = mode === 'classic' ? 10 : 2

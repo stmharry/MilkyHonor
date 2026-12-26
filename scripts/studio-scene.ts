@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { HERO_IDS, type HeroId } from '../src/sim/types.ts'
+import { ACCESSORIES, HERO_IDS, type HeroId } from '../src/sim/types.ts'
 import { makeActor, type Pose, type Actor } from '../src/art/index.ts'
 
 const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
@@ -20,6 +20,7 @@ const pose = (id: HeroId, active: boolean): Pose => {
     if (id === 'sigma') return { halt: 1 }
     if (id === 'rooster' || id === 'rabbit') return { stance: 'glide', air: 0.65, punch: 0.55 }
     if (id === 'little') return { speed: 5, air: 0.34, punch: 0.9 }
+    if (id === 'soy') return { slot: 1, castAge: 0.2, speed: 5, swing: 0.9 }
     if (id === 'egg') return { slam: 0.69, swing: 0.5 }
     return { punch: 0.85, speed: 2 }
   }
@@ -88,6 +89,7 @@ function plate(id: HeroId) {
         rabbit: 0.72,
         bottle: 0.81,
         mouse: 0.79,
+        soy: 1.035,
       } as Partial<Record<HeroId, number>>
     )[id] ?? 0.94
   const cy =
@@ -103,10 +105,12 @@ function plate(id: HeroId) {
         mouse: 0.58,
         tea: 0.58,
         fish: 0.61,
+        soy: 0.557,
       } as Partial<Record<HeroId, number>>
     )[id] ?? 0.71
   const faceCtx = bitmap(192, 192)
-  faceCtx.drawImage(render(actor, -0.16, 7, actor.height * zoom, actor.height * cy), 0, 0, 192, 192)
+  const faceAngle = id === 'soy' ? 0.23 : -0.16
+  faceCtx.drawImage(render(actor, faceAngle, 7, actor.height * zoom, actor.height * cy), 0, 0, 192, 192)
   const face = faceCtx.canvas.toDataURL('image/webp', 0.96)
   ctx.fillStyle = '#112e39'
   ctx.fillRect(0, 0, size * 6, size + 52)
@@ -175,4 +179,18 @@ function lineup() {
   )
   return ctx.canvas.toDataURL()
 }
-Object.assign(window, { family: { plate, lineup, ids: HERO_IDS } })
+function fittings(id: HeroId) {
+  const size = 300
+  const ctx = bitmap(size * 4, size * 3)
+  backdrop(ctx, size * 4, size * 3)
+  const samples: Pose[] = [{speed:5.5}, {slot:0,castAge:0.13,punch:0.8}, {slot:1,castAge:0.17,speed:5,swing:0.8}, {slot:2,castAge:0.32,charge:0.8}]
+  for (let i = 0; i < 12; i++) {
+    const actor = makeActor(id, {accessory:ACCESSORIES[i]})
+    scene.add(actor.root)
+    for (let j=0;j<40;j++) actor.animate(1/30, samples[i-8] ?? {})
+    ctx.drawImage(render(actor, i===7?0:i%3===0?0.32:-0.32, 8, 2, 1, true), i%4*size,Math.floor(i/4)*size,size,size)
+    actor.dispose()
+  }
+  return ctx.canvas.toDataURL()
+}
+Object.assign(window, { family: { plate, lineup, fittings, ids: HERO_IDS } })

@@ -180,6 +180,8 @@ export class Game {
         multi: winner?.state.multi,
         streak: winner?.state.streak,
         shutdown: winner && v.state.streak >= 3 ? v.state.streak : undefined,
+        rivalry: !!winner && !winner.bot && !v.bot,
+        flawless: winner && winner.state.streak >= 4 && winner.score.deaths === 0 ? true : undefined,
       })
       v.buffs = {}
       v.shield = 0

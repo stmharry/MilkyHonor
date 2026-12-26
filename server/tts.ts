@@ -1,6 +1,9 @@
 import { MsEdgeTTS, OUTPUT_FORMAT, type ProsodyOptions } from 'msedge-tts'
 import { isMood, plainLine, type Mood } from '../src/broadcast/voice-line.ts'
 import { FishAudio } from './fish.ts'
+import { ClipStore } from './clip-store.ts'
+import { speechDirectory } from './env.ts'
+import { validFishMp3 } from './fish-mp3.ts'
 import type { Lang } from '../src/sim/types.ts'
 
 export const voices = {
@@ -92,6 +95,7 @@ export class SpeechCache {
   private pending = new Map<string, Promise<Clip>>()
   private size = 0
   private retryTaiwan = 0
+  private disk?: ClipStore
 
   constructor(
     private engine: Engine = edge,
@@ -100,7 +104,17 @@ export class SpeechCache {
     private capacity = maxBytes,
     // Injecting a test engine is hermetic, even on a host with credentials.
     private fish: FishAudio | undefined = engine === edge ? FishAudio.configured() : undefined,
-  ) {}
+    storage?: ClipStore | string | false,
+  ) {
+    if (
+      storage === undefined &&
+      engine === edge &&
+      !process.env.NODE_TEST_CONTEXT &&
+      process.env.NODE_ENV !== 'test'
+    )
+      storage = speechDirectory()
+    if (storage) this.disk = typeof storage === 'string' ? new ClipStore(storage) : storage
+  }
 
   private key({ lang, text, mood = 'calm' }: Line, voice: string) {
     return [lang, voice, mood, text].join('|')
@@ -111,8 +125,23 @@ export class SpeechCache {
     if (clip) {
       this.clips.delete(key)
       this.clips.set(key, clip)
+      this.disk?.touch(key)
     }
     return clip
+  }
+
+  private async persist(key: string, clip: Clip) {
+    // Complete the atomic rename before a successful response. A subsequent
+    // host process can serve it even if the party host restarts immediately.
+    if (this.disk) await this.disk.write(key, clip.bytes)
+    return this.save(key, clip)
+  }
+
+  private async restore(key: string, voice: string) {
+    const bytes = await this.disk?.read(key, voice.startsWith('fish:') ? validFishMp3 : validMp3)
+    // Reconstruct the public label from the configured voice used to derive
+    // the hash. Neither a nickname nor a private reference goes in a file.
+    if (bytes) return this.save(key, { voice, bytes })
   }
 
   private save(key: string, clip: Clip) {
@@ -131,7 +160,7 @@ export class SpeechCache {
       this.engine(voice, line.text, signal, prosody[line.mood ?? 'calm']),
     )
     if (!validMp3(bytes)) throw Error('Incomplete audio')
-    return this.save(this.key(line, voice), { voice, bytes })
+    return this.persist(this.key(line, voice), { voice, bytes })
   }
 
   private cachedEdge(line: Line) {
@@ -142,6 +171,10 @@ export class SpeechCache {
   }
 
   private async synthesize(line: Line, key: string) {
+    if (this.disk && this.fish) {
+      const clip = await this.restore(key, this.fish.label(line.lang, line.mood, line.text))
+      if (clip) return clip
+    }
     const start = performance.now()
     let remaining = this.deadline
     if (this.fish?.ready) {
@@ -150,7 +183,7 @@ export class SpeechCache {
         const clip = await bounded(provider.timeout, (signal) =>
           provider.request(line.lang, line.text, signal, line.mood),
         )
-        return this.save(key, clip)
+        return this.persist(key, clip)
       } catch {
         // Never relay upstream error text or attach the HTTP request to an error.
         provider.unavailable()
@@ -160,6 +193,12 @@ export class SpeechCache {
     const cached = this.cachedEdge(line)
     if (cached) return cached
     const primary = voices[line.lang]
+    if (this.disk) {
+      const clip =
+        (await this.restore(this.key(line, primary), primary)) ??
+        (line.lang === 'tw' && (await this.restore(this.key(line, alternate), alternate)))
+      if (clip) return clip
+    }
     if (line.lang !== 'tw') return this.requestEdge(line, primary, remaining)
     const started = performance.now()
     // A listed voice can be unavailable at a particular Edge region. Stay in
@@ -178,7 +217,8 @@ export class SpeechCache {
     const key = this.key(line, this.fish?.identity(line.lang, line.mood, line.text) ?? voices[line.lang])
     // Cache hits remain usable during provider backoff. Only read an Edge
     // fallback before trying Fish if the primary is currently unavailable.
-    const cached = this.cached(key) ?? (!this.fish?.ready ? this.cachedEdge(line) : undefined)
+    const cached =
+      this.cached(key) ?? (!this.fish || (!this.disk && !this.fish.ready) ? this.cachedEdge(line) : undefined)
     if (cached) return Promise.resolve(cached)
     const current = this.pending.get(key)
     if (current) return current

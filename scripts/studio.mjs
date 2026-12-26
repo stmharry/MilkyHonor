@@ -29,6 +29,7 @@ try {
     if (chosen.length && !chosen.includes(id)) continue
     const { plate, face } = await page.evaluate((id) => window.family.plate(id), id)
     save(join(out, id + '.png'), plate)
+    if (id === 'soy') save(join(out, 'soy-fittings.png'), await page.evaluate(() => window.family.fittings('soy')))
     if (portraits) save('public/portraits/' + id + '.webp', face)
   }
   if (!chosen.length) save(join(out, 'lineup.png'), await page.evaluate(() => window.family.lineup()))

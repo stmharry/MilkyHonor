@@ -1,6 +1,7 @@
 import type { Side, Shot, Status, Unit, Vec, Wall, Zone } from '../../sim/types.ts'
 import { TAU, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
 import { crown, lerp, paints, radial, style, type Paint } from './style.ts'
+import { cauldron, herbalFog } from './soy.ts'
 
 export function rune(g: Ink, p: Vec, now: number, rally = false) {
   const h = 0.82 + 0.16 * Math.sin(now * 3)
@@ -29,11 +30,14 @@ export function tell(g: Ink, p: Vec, r: number, s: Paint, hostile: boolean, prog
 export function zone(g: Ink, z: Zone, team: Side, now: number) {
   const { r, tag, until, start } = z
   if (until <= now || now < start) return
-  const s = style(tag, z.team),
-    hostile = z.team !== team
-  const edge = hostile ? red : s.base
+  const hostile = z.team !== team
   const age = now - start,
     t = age / (until - start)
+  const fade = Math.min(1, (until - now) * 4)
+  if (tag === 'soy-cauldron') return cauldron(g, z, age, t, fade, hostile)
+  if (tag === 'soy-fog') return herbalFog(g, z, age, t, fade, hostile)
+  const s = style(tag, z.team)
+  const edge = hostile ? red : s.base
   if (tag === 'trickster-mine') {
     if (hostile) return
     g.arc(z, 1.15, 0.055, s.accent, 0.72, 0.08, now, TAU * Math.min(1, age / 0.6))
@@ -71,7 +75,6 @@ export function zone(g: Ink, z: Zone, team: Side, now: number) {
     }
     return
   }
-  const fade = Math.min(1, (until - now) * 4)
   g.arc(z, r, r, s.base, 0.24 * fade, 0.055, 0, TAU, 0.52)
   g.arc(z, r, 0.11, edge, 0.95 * fade, 0.07)
   g.arc(z, r - 0.14, 0.06, s.accent, 0.9 * fade, 0.075, -TAU / 4, TAU * (1 - t))

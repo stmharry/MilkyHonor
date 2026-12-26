@@ -6,6 +6,7 @@ export const words = {
   back: ['返回', 'Back', '返回'],
   leave: ['離開', 'Leave', '离开'],
   player: ['玩家名稱', 'Player name', '玩家名称'],
+  voiceNotice: ['語音播報可能將暱稱傳給語音服務，請使用別名。', 'Voice services may receive this name. Use an alias.', '语音播报可能将昵称传给语音服务，请使用别名。'],
   local: ['本站伺服器', 'This server', '本站服务器'],
   custom: ['指定地址', 'Other server', '指定地址'],
   pages: ['Pages 需指定 WSS 伺服器', 'Pages requires a WSS server', 'Pages 需指定 WSS 服务器'],

@@ -1,8 +1,10 @@
 import type { Color } from 'three'
+import { heroes } from '../../sim/heroes.ts'
 import type { GameEvent, Side, Unit, Vec } from '../../sim/types.ts'
 import { gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
 import { crown, lerp, paints, radial, style, type Paint } from './style.ts'
 import { tell } from './live.ts'
+import { slide, splash, vial } from './soy.ts'
 
 function sparks(g: Ink, p: Vec, y: number, r: number, c: Color, t: number, seed: number, count: number) {
   if (t >= 1) return
@@ -78,16 +80,6 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
   const delay = tag === 'rooster-warning' ? 0.75 : tag === 'veil-warning' ? 0.25 : 0
   if (delay) {
     if (age < delay) warning(g, e, q, r, age / delay, hostile)
-    return
-  }
-  if (tag === 'soy-vial') {
-    const t = age / 0.35
-    if (t >= 1) return
-    tell(g, q, 2.5, s, hostile, t)
-    const head = lerp(e, q, t),
-      h = 0.45 + (1 - t) * (0.8 + 9 * t)
-    g.gem(head, h, 0.39, 0.51, s.base, 1, t * 8)
-    g.arc(head, 0.33, 0.1, s.accent, 0.97, h + 0.13)
     return
   }
   const duration =
@@ -254,6 +246,19 @@ function spell(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>) {
 function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, Unit>, hostile: boolean) {
   const r = e.radius || 1,
     tag = e.tag
+  // Fog may strip the destination. Never turn a redacted throw or skid
+  // into a point impact at the caster's feet.
+  if (tag === 'soy-vial') {
+    if (!e.to || age >= 0.35) return
+    const t = age / 0.35
+    tell(g, e.to, heroes.soy.skills[0].radius, s, hostile, t)
+    return vial(g, e, e.to, r, t)
+  }
+  if (tag === 'soy-slide') {
+    if (e.to) slide(g, e, e.to, r, age, hostile)
+    return
+  }
+  if (tag === 'soy-splash') return splash(g, e, r, age)
   if (tag === 'trickster-bloom-tell') {
     if (age < 0.5) tell(g, e, r, s, hostile, age / 0.5)
     return
@@ -392,6 +397,11 @@ export function drawEvent(
       if (t >= 1) break
       const r = e.crit ? 1.65 : (e.amount ?? 0) > 150 ? 1.2 : 0.8
       const h = units.get(e.target)?.hero ? 1.28 : 0.77
+      // Multiple simultaneous doses already share one splash or zone.
+      if (e.tag?.startsWith('soy-')) {
+        sparks(g, e, h, 0.74, mint, t, e.id, 2)
+        break
+      }
       sparks(g, e, h, r, e.crit ? gold : s.base, t, e.id, e.crit ? 8 : 4)
       if (t < 0.62) crown(g, e, h, r * (1 - t), e.crit ? paints.mouse : s, 1 - t, e.id)
       break
