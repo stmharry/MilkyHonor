@@ -1,7 +1,7 @@
 {
-  "version": "0.5.5",
-  "revision": "43c244e91465738cc6e44f982c92a80492caf935",
-  "fingerprint": "75936552b9840ad62080",
+  "version": "0.5.6",
+  "revision": "aaf995c1025b4949a4ef258840b0f82ed49d26a9",
+  "fingerprint": "52bcb4f40ed885ecd542",
   "assets": [
     {
       "path": "app-192.png",
@@ -34,9 +34,9 @@
       "sha256": "7d683fd6c3ea2c2ab625c061a508363137d4702a03a63f522a1fa4f31429b33d"
     },
     {
-      "path": "assets/index-CnoNNsmt.js",
-      "bytes": 634265,
-      "sha256": "6dde570076ce78eaa9f8b9fec52318374a95365f6d435e1e2a06baa1964d3022"
+      "path": "assets/index-BnBjF-2j.js",
+      "bytes": 742704,
+      "sha256": "d3dccad5193e70a8478f4e1ed15c837de5eabbf48b981e8167ed4877bea6eb1a"
     },
     {
       "path": "assets/index-D10dvHWJ.css",
@@ -55,8 +55,8 @@
     },
     {
       "path": "fonts/Cloudrise.woff2",
-      "bytes": 409044,
-      "sha256": "8fe1bdb533b42b6fa411eccc800387328bc9dae1e6c40880bedca90afe006a18"
+      "bytes": 451592,
+      "sha256": "6e43acb2f88dacea0cbe98b1e051c4cda3d25040fad98d697bcf6d627a82b402"
     },
     {
       "path": "fonts/Daybreak.woff2",
@@ -96,7 +96,7 @@
     {
       "path": "index.html",
       "bytes": 1683,
-      "sha256": "f556b97bb4ae8f31935774d7337aa54807287595fd318903b49a5ae010efdbf3"
+      "sha256": "ff0bf370914280454f92c7e6a1233e11081baadbbfa490e27be2e270c671859c"
     },
     {
       "path": "manifest.webmanifest",
@@ -111,7 +111,7 @@
     {
       "path": "play.html",
       "bytes": 1683,
-      "sha256": "f556b97bb4ae8f31935774d7337aa54807287595fd318903b49a5ae010efdbf3"
+      "sha256": "ff0bf370914280454f92c7e6a1233e11081baadbbfa490e27be2e270c671859c"
     },
     {
       "path": "portraits/bean.webp",
@@ -180,8 +180,8 @@
     },
     {
       "path": "portraits/soy.webp",
-      "bytes": 8014,
-      "sha256": "6cfc924d56c19101f785e2fae9ada017863eb48e23105b8c32e6c48778c02c37"
+      "bytes": 8782,
+      "sha256": "0f1248c330371fd0aab5224b39ae2c48111ffe3d10560fa820b69c4b0f8d2581"
     },
     {
       "path": "portraits/tea.webp",
@@ -199,5 +199,5 @@
       "sha256": "0e1f41c970c3dfc30ba3229dd13fa0c9279700bd850ae628674796937bb2e47f"
     }
   ],
-  "worker": "98c99e54961cca7c67f8fbd70ce2c42332eaa075680e15f1b1c62bfc933b5a96"
+  "worker": "7e4a33daef704684c3eb983dcf116b0f3a86b75ea04c8d96e95ae3f2aaad42a2"
 }
