@@ -253,7 +253,7 @@ export const backline = {
         'If that freeze connects, can the team follow up?',
         '要是冻到了，队友跟得上吗？',
       ],
-      ['神奈川衝浪奶蛙的浪，今天會結冰！', 'The Great Wave just turned into an ice rink!', '神奈川冲浪奶蛙的浪，今天会结冰！'],
+      ['神奈川衝浪奶蛙的浪，今天會結冰！', 'The Great Wave just froze midair!', '神奈川冲浪奶蛙的浪，今天会结冰！'],
     ],
     skill: [
       [
