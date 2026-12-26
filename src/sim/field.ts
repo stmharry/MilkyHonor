@@ -44,6 +44,8 @@ export class Field {
           (u) => u.team !== side && u.kind === 'tower' && u.lane === lane && alive(u),
         )
         if (open) soldiers.push('super')
+        // Late-game cannon reinforcements still need an escort to end a game.
+        if (w.time >= (a.mode==='duel'?390:720)) soldiers.push('siege')
         if (w.vanguard[side] > w.time) soldiers.unshift('vanguard')
         const start = side === 0 ? path[0] : path.at(-1)!,
           step = side === 0 ? 1 : -1

@@ -106,7 +106,7 @@ export function addPlayer(id:number,p:PickConfig,arena:Arena) {
   const u=unit(id,'hero',p.team,spawn,p.lane)
   u.dir=dir(spawn,arena.bases[enemy(p.team)])
   u.hero=p.hero;u.bot=!!p.bot;u.spell=p.spell;u.name=p.name||heroes[p.hero].name[0]
-  u.build=p.build?.length?[...p.build]:recommended(p.hero)
+  u.build=p.build?.length?[...p.build]:recommended(p.hero,arena.mode)
   u.runes=p.runes?.slice(0,3)??[]
   u.skin=p.skin;u.accessory=p.accessory
   award(u,400)

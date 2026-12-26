@@ -1,0 +1,77 @@
+import { tr, tx } from '../i18n.ts'
+import { prefs } from '../prefs.ts'
+import { heroes } from '../sim/heroes.ts'
+import { HERO_IDS, LANES, type HeroId, type Lane, type Lang } from '../sim/types.ts'
+import { promptBox } from './dialog.ts'
+import { icon } from './icons.ts'
+import { lanes, portrait, roles } from './words.ts'
+import './roster.css'
+
+export type Filter = Lane | 'all'
+
+export function laneFilters(l: Lang, filter: Filter) {
+  const all = ['all', ...LANES] as const
+  return (
+    '<nav class="roster-filters">' +
+    all
+      .map(
+        (id) =>
+          `<button data-filter="${id}" aria-pressed="${id === filter}">${id === 'all' ? tx(l, '全部', 'All', '全部') : icon(id, 18) + tr(l, lanes[id])}</button>`,
+      )
+      .join('') +
+    '</nav>'
+  )
+}
+
+export function heroGrid(
+  l: Lang,
+  selected: HeroId | undefined,
+  filter: Filter,
+  banned: readonly HeroId[] = [],
+  picked: readonly HeroId[] = [],
+) {
+  const cards = HERO_IDS.filter((id) => filter === 'all' || heroes[id].lanes.includes(filter))
+  return (
+    '<div class="roster-grid">' +
+    cards
+      .map((id) => {
+        const h = heroes[id],
+          label = tr(l, h.name)
+        const flag = banned.includes(id)
+          ? tx(l, '禁用', 'Banned')
+          : picked.includes(id)
+            ? tx(l, '已選', 'Picked', '已选')
+            : ''
+        return `<button data-card="${id}" title="${label} · ${tr(l, roles[h.role])}" aria-pressed="${selected === id}" style="--aura:${h.color}" ${flag ? 'disabled' : ''}>
+      <span><img draggable="false" src="${portrait(id)}" alt="">${icon(h.lanes[0], 19)}${flag ? `<i>${flag}</i>` : ''}</span>
+      <strong>${label}</strong></button>`
+      })
+      .join('') +
+    '</div>'
+  )
+}
+
+/** A fresh pick returns the player directly to their full-size animated model. */
+export function roster(pick: (id: HeroId, lane?: Lane) => void) {
+  const l = prefs.lang
+  let filter: Filter = 'all'
+  const panel = promptBox(tx(l, '奶氏家族', 'Milky family', '奶氏家族') + ' · ' + HERO_IDS.length, '')
+  panel.classList.add('family')
+  const page = panel.querySelector('section')!
+  function draw() {
+    page.innerHTML = laneFilters(l, filter) + heroGrid(l, prefs.hero, filter)
+    page.scrollTop = 0
+  }
+  panel.addEventListener('click', (e) => {
+    const button = e.target instanceof Element ? e.target.closest('button') : null
+    if (!button) return
+    if (button.dataset.filter) {
+      filter = button.dataset.filter as Filter
+      draw()
+    } else if (button.dataset.card) {
+      panel.close()
+      pick(button.dataset.card as HeroId, filter === 'all' ? undefined : filter)
+    }
+  })
+  draw()
+}

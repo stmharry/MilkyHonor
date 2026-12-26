@@ -25,7 +25,7 @@ const mouse: Kit = {
   hero: {
     id: 'mouse', name: ['奶鼠', 'Milky Mouse', '奶鼠'], title: ['金庫常客', 'Vault Regular', '金库常客'],
     lanes: ['farm'], role: 'marksman', color: '#ffc550',
-    hp: 1110, ad: 91, armor: 31, mr: 28, range: 7.6, speed: 5.2, interval: .92,
+    hp: 1110, ad: 89, armor: 31, mr: 28, range: 7.3, speed: 5.15, interval: .97,
     passive: {
       name: ['鼠來寶', 'Penny Pincher', '鼠来宝'],
       desc: ['擊殺英雄多賺 45 金，助攻多賺 25 金。全隊購物享折扣。', 'Earn 45 extra gold per hero kill or 25 per assist. The whole team gets a shop discount.', '击杀英雄多赚 45 金，助攻多赚 25 金。全队购物享折扣。'],
@@ -184,7 +184,7 @@ const rabbit: Kit = {
         aim: 'dash', range: 3.8, radius: .65, cd: 9, cost: 30,
       },
       {
-        name: ['快遞連射', 'Express Delivery', '快递连射'],
+        name: ['快遞連射', 'Parcel Volley', '快递连射'],
         desc: ['向目標連射三發包裹，最後一發減速 35%，持續 1 秒。', 'Ship three parcels to one target. The last slows by 35% for 1s.', '向目标连射三发包裹，最后一发减速 35%，持续 1 秒。'],
         aim: 'lock', range: 8, radius: .45, cd: 6, cost: 40,
       },
@@ -261,7 +261,7 @@ const rooster: Kit = {
   hero: {
     id: 'rooster', name: ['奶雞', 'Milky Rooster', '奶鸡'], title: ['破曉號手', 'Dawn Bugler', '破晓号手'],
     lanes: ['farm'], role: 'marksman', color: '#ff8151',
-    hp: 1130, ad: 96, armor: 30, mr: 27, range: 7.9, speed: 5, interval: 1,
+    hp: 1130, ad: 93, armor: 30, mr: 27, range: 7.55, speed: 5, interval: 1,
     passive: {
       name: ['雞不可失', 'Fourth Alarm', '鸡不可失'],
       desc: ['每第四次普攻爆開羽絨，對目標及附近敵人造成額外傷害。', 'Every fourth attack bursts into down, dealing extra damage to the target and nearby foes.', '每第四次普攻爆开羽绒，对目标及附近敌人造成额外伤害。'],
@@ -289,7 +289,7 @@ const rooster: Kit = {
     s.roosterCount = ((s.roosterCount || 0) + 1) % 4
     if (s.roosterCount) return damage
     c.fx('rooster-down', t, 2)
-    const bonus = 25 + 4 * c.self.level + .5 * c.self.stats.ad
+    const bonus = 20 + 3 * c.self.level + .43 * c.self.stats.ad
     for (const other of c.enemies(t, 2)) {
       if (other.id !== t.id) c.damage(other, bonus, { tag: 'rooster-down', secondary: true })
     }
@@ -301,7 +301,7 @@ const rooster: Kit = {
     const power = self.stats.ad
     if (slot === 0) {
       for (const t of fan(c, rooster, 'rooster-feather', 7)) {
-        c.damage(t, 85 + 6 * self.level + .88 * power, { tag: 'rooster-feather' })
+        c.damage(t, 72 + 5 * self.level + .78 * power, { tag: 'rooster-feather' })
         c.buff(t, 'shred', 2, .18)
       }
     } else if (slot === 1) {

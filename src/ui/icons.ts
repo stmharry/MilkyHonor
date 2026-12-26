@@ -66,6 +66,7 @@ const navigation = {
     place(point, 32, 32, 1.12, -45) +
     star(32, 32, 7, brass),
   classic: outline('M8 41V10H39M25 54H56V23M15 49 49 15') + dot(11, 53, 7, brass) + dot(53, 11, 7, brass),
+  gallery: path('M32 1 45 14 32 27 19 14ZM1 32 14 19 27 32 14 45ZM37 32 50 19 63 32 50 45ZM32 37 45 50 32 63 19 50Z'),
   ranked: crown,
   room: mirror(place(head, 14, 35, 0.62)) + line('M18 52Q18 35 32 35T46 52', ink, 11) + head,
   play: path('M17 7 57 32 17 57Z'),

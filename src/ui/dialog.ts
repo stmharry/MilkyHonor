@@ -105,6 +105,14 @@ export function help() {
           ),
         ],
         [
+          t('野區與推進', 'Jungle & siege', '野区与推进'),
+          t(
+            '紅爸爸讓普攻灼燒減速，藍爸爸加快回魔與冷卻。暴君強化全隊，主宰派出三路先鋒。單挑 6 分 30 秒、峽谷 12 分後，每波多一輛推車兵。',
+            'Red adds burn and slow. Blue recovers mana and shortens cooldowns. Tyrant buffs the team. Overlord sends vanguards down all three lanes. Waves gain an extra siege cart after 6m 30s in duels or 12m in the canyon.',
+            '红爸爸让普攻灼烧减速，蓝爸爸加快回魔与冷却。暴君强化全队，主宰派出三路先锋。单挑 6 分 30 秒、峡谷 12 分后，每波多一辆推车兵。',
+          ),
+        ],
+        [
           t('情報與補給', 'Vision & gear', '情报与补给'),
           t(
             '拖曳小地圖查看戰況。草叢可隱蔽，靠近就會被看見。左側商店隨時買裝，點上方比分查看雙方裝備。',

@@ -94,8 +94,9 @@ export function ability(ctx:Fight):Action|undefined {
       break
     case 'cat':
       if(retreat || !safe(v)) break
-      if(major && can(2) && health(v)<.55) return cast(2,v,v)
-      if(can(0)) return cast(0,v,v)
+      if(u.state.catMarked===v.id && u.state.catWindow>f.time && u.attackCd<=0 && d<=u.stats.range+v.r) break
+      if(major && can(2) && health(v)<.62) return cast(2,v,v)
+      if(can(0) && (major || !foe || dist(u,foe)>11)) return cast(0,v,v)
       if(can(1) && (d>3 || v.team===2 || health(v)<.35)) return cast(1,lead(.24))
       break
     case 'powder':

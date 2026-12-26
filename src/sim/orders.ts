@@ -1,4 +1,5 @@
-import { buff, disabled, targetable } from './combat.ts'
+import { moveSpeed } from './motion.ts'
+import { disabled, targetable } from './combat.ts'
 import type { Game } from './game.ts'
 import { buy, sell, useItem, items } from './items.ts'
 import { visible, waypoint } from './maps.ts'
@@ -8,7 +9,6 @@ import { STEP, alive, building, canSiege, champion, discount, refresh, waveUnit 
 
 type Order = { stick?: Vec; go?: Vec; aim?: number; until?: number; next?: Vec; pathAt?: number }
 const valid = (a: Vec | undefined) => a && Number.isFinite(a.x) && Number.isFinite(a.z)
-export const speed = (u: Unit) => u.stats.speed * (1 + buff(u, 'haste')) * Math.max(0.2, 1 - buff(u, 'slow'))
 
 export class Orders {
   private g: Game
@@ -179,7 +179,7 @@ export class Orders {
     u.recallUntil = 0
     if (u.spell !== 'flash') g.event('spell', u, u, { tag: u.spell, to, radius: u.spell === 'heal' ? 6 : 4 })
   }
-  walk(u: Unit, destination: Vec, navigate = true, pace = speed(u)) {
+  walk(u: Unit, destination: Vec, navigate = true, pace = moveSpeed(u, this.g.world.time)) {
     if (u.buffs.root || disabled(u) || this.g.combat.dashing(u) || !alive(u)) return
     const o = this.order(u),
       g = this.g,

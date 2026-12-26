@@ -8,6 +8,7 @@ import type { Sound } from '../view/audio.ts'
 import type { Surface } from '../view/surface.ts'
 import type { Meta } from '../meta/index.ts'
 import { icon } from './icons.ts'
+import { roster } from './roster.ts'
 import { difficulty, lanes, modes, portrait, roles, spells } from './words.ts'
 import { chooseSpell, help, settings, skills } from './dialog.ts'
 
@@ -64,6 +65,9 @@ export class Home {
           case 'help':
             help()
             break
+          case 'roster':
+            roster((id, lane) => this.select(id, lane))
+            break
           case 'skills':
             this.stage.salute()
             skills(prefs.hero)
@@ -92,6 +96,8 @@ export class Home {
       const select = e.target
       if (!(select instanceof HTMLSelectElement)) return
       if (select.name === 'lane') {
+        if (this.lane === 'jungle' && select.value !== 'jungle' && prefs.spell === 'smite')
+          prefs.spell = 'flash'
         this.lane = select.value as Lane
         if (this.lane === 'jungle') prefs.spell = 'smite'
         this.draw()
@@ -138,13 +144,15 @@ export class Home {
   private offset(n: number) {
     this.select(pool[(pool.indexOf(prefs.hero) + pool.length + n) % pool.length])
   }
-  select(id: HeroId) {
-    if (prefs.hero === id) {
+  select(id: HeroId, lane?: Lane) {
+    if (prefs.hero === id && (!lane || lane === this.lane)) {
       this.stage.salute()
       return
     }
     prefs.hero = id
-    this.lane = heroes[id].lanes[0]
+    const previous = this.lane
+    this.lane = lane ?? heroes[id].lanes[0]
+    if (previous === 'jungle' && this.lane !== 'jungle' && prefs.spell === 'smite') prefs.spell = 'flash'
     if (prefs.mode === 'classic' && this.lane === 'jungle') prefs.spell = 'smite'
     savePrefs()
     this.draw()
@@ -203,7 +211,8 @@ export class Home {
         <div class="moves">${[h.passive, ...h.skills].map((s, i) => `<button class="medallion" data-act="skills" title="${tr(l, s.name)}" aria-label="${tr(l, s.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</button>`).join('')}</div>
       </section>
       <section class="cast" aria-label="${t('英雄', 'Heroes')}">
-        <button data-step="-1" aria-label="${t('上一位', 'Previous')}">${icon('left')}</button>
+        <button class="gallery" data-act="roster" title="${t('全部英雄', 'All heroes')}" aria-label="${t('全部英雄', 'All heroes')}">${icon('gallery')}</button>
+        <button data-step="-1"  aria-label="${t('上一位', 'Previous')}">${icon('left')}</button>
         <div class="scrollcast">${portraitList}</div>
         <button data-step="1" aria-label="${t('下一位', 'Next')}">${icon('right')}</button>
       </section>
@@ -230,6 +239,15 @@ export class Home {
     this.status()
     const rail = this.host.querySelector<HTMLElement>('.scrollcast')!
     rail.scrollLeft = this.scroll
+    rail.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+        rail.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 25 : 1)
+        e.preventDefault()
+      },
+      { passive: false },
+    )
     const selected = rail.querySelector<HTMLElement>('[aria-pressed="true"]')!
     if (
       selected.offsetLeft < rail.scrollLeft + 2 ||

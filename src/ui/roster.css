@@ -1,0 +1,166 @@
+.cast > button.gallery {
+  flex: none;
+  width: clamp(36px, 4.6vw, 65px);
+  aspect-ratio: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  color: #ffe097;
+  background: radial-gradient(circle at 50% 70%, #226474, #082938);
+  border: 1px solid #f7cd78;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 3px #0b2c3c,
+    inset 0 0 0 4px #ebcd8350;
+  display: grid;
+  place-items: center;
+}
+.cast > button.gallery svg {
+  width: 64%;
+  height: auto;
+}
+.prompt.family {
+  width: min(95vw, 58em);
+  max-height: 93dvh;
+}
+.prompt.family section {
+  padding: 0.15em 1.2em 1.25em;
+}
+.roster-filters {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.76em 0;
+  background: var(--ink);
+  isolation: isolate;
+}
+.roster-filters button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28em;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  color: #c1e0e5;
+  padding: 0.6em 0.25em;
+  min-height: 36px;
+  border-bottom: 2px solid #8ecfdb44;
+  font: inherit;
+  font-weight: 700;
+}
+.roster-filters svg {
+  flex: none;
+  color: #e4c482;
+}
+.roster-filters button[aria-pressed='true'] {
+  background: linear-gradient(transparent, #cf9d3c36);
+  border-color: #ffd487;
+  color: #ffdd99;
+}
+.roster-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.65em;
+}
+.roster-grid button {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #b0d6df69;
+  border-radius: 5px;
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  background: #0c3344;
+  color: #effaff;
+  min-width: 0;
+  padding: 0;
+}
+.roster-grid button span {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.12;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 90%, var(--aura), #194855 85%);
+}
+.roster-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.roster-grid button svg {
+  color: #ffe693;
+  position: absolute;
+  left: 4px;
+  bottom: 5px;
+  filter: drop-shadow(0 1px 2px black);
+}
+.roster-grid button i {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  font-style: normal;
+  background: #092330a8;
+  backdrop-filter: grayscale(1);
+}
+.roster-grid strong {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.2em;
+  line-height: 1.05;
+  font-size: 0.88em;
+  padding: 0.15em 0.1em;
+}
+.roster-grid button[aria-pressed='true']:enabled {
+  border-color: #ffe791;
+  box-shadow:
+    0 0 0 2px #ffda77,
+    inset 0 0 6px #f5bf66,
+    0 0 12px #fece7259;
+  color: #ffe791;
+}
+.roster-grid button:enabled:is(:hover, :focus-visible) {
+  background: #246070;
+  border-color: #ffdc87;
+}
+@media (max-width: 590px) {
+  .roster-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.54em;
+  }
+  .roster-filters button {
+    font-size: 0.87em;
+  }
+  .roster-filters button svg {
+    display: none;
+  }
+  .prompt.family section {
+    padding: 0 0.8em 1em;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .roster-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.46em;
+  }
+  .roster-grid button span {
+    aspect-ratio: auto;
+    height: clamp(39px, calc(31dvh - 66px), 80px);
+  }
+  .roster-grid strong {
+    min-height: 2em;
+  }
+  .prompt.family header {
+    padding: 0.3em 1em;
+  }
+  .roster-filters {
+    padding: 0.2em 0 0.6em;
+  }
+}

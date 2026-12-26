@@ -1,4 +1,4 @@
-import type { HeroId, Stats, Unit } from './types.ts'
+import type { HeroId, Mode, Stats, Unit } from './types.ts'
 import { items, type Item } from './items/catalog.ts'
 
 export { items, itemList, type Item } from './items/catalog.ts'
@@ -24,8 +24,18 @@ const builds: Record<HeroId, string[]> = {
   trickster: ['horn','yogurt','mask','ice','echo','void'],
 }
 
-export function recommended(h: HeroId): string[] {
-  return [...builds[h]]
+// Duel lanes have no jungle or lane partner. Build for clearing the wave and
+// surviving trades instead of taking a dedicated economy item to an empty camp.
+const duelBuilds: Partial<Record<HeroId, string[]>> = {
+  dog: ['treads','axe','chin','foam','sky','glaive'],
+  cat: ['axe','grip','chin','edge','refill','preserve'],
+  egg: ['oven','treads','foam','heart','double','shell'],
+  veil: ['oven','grip','axe','foam','mirror','double'],
+  bottle: ['echo','pedals','mask','cap','void','stasis'],
+  trickster: ['yogurt','mask','ice','echo','void','double'],
+}
+export function recommended(h: HeroId, mode:Mode='classic'): string[] {
+  return [...(mode==='duel'?duelBuilds[h]??builds[h]:builds[h])]
 }
 
 export function jungle(u: Unit) {

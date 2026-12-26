@@ -66,6 +66,28 @@ try {
   await shot('phone-portrait')
   await page.setViewportSize({ width: 844, height: 390 })
   await shot('phone')
+  if (await page.locator('[data-act=roster]').count()) {
+    await tap('[data-act=roster]')
+    assert.equal(await page.locator('[data-card]').count(), 17)
+    await shot('heroes')
+    await tap('[data-filter=farm]')
+    assert.deepEqual(await page.locator('[data-card]').evaluateAll((a) => a.map((b) => b.dataset.card)), [
+      'mouse',
+      'rabbit',
+      'rooster',
+      'fish',
+    ])
+    await tap('[data-card=rooster]')
+    assert.equal(await page.locator('select[name=lane]').inputValue(), 'farm')
+    await shot('rooster')
+    await tap('[data-act=roster]')
+    await tap('[data-filter=jungle]')
+    await tap('[data-card=sigma]')
+    assert.equal(await page.locator('select[name=lane]').inputValue(), 'jungle')
+    await shot('sigma')
+    await tap('[data-step="1"]')
+    assert.equal(await page.locator('[aria-pressed=true][data-pick]').getAttribute('data-pick'), 'dog')
+  }
   await tap('[data-lang=en]')
   await tap('[data-pick=mouse]')
   await shot('phone-en')

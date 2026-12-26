@@ -120,7 +120,7 @@ const cat: Kit = {
     },
     skills:[
       skill(['踏影','Shadow Step','踏影'],
-        ['瞬移到敵人背後，劃傷並緩速。','Blink behind a foe and scratch them to slow them.','瞬移到敌人背后，划伤并减速。'],'lock',6.8,0,6,35),
+        ['瞬移到敵後，劃傷並緩速，刷新普攻。0.6 秒內可對該目標背襲。','Blink behind a foe, scratch and slow them. Ready a basic attack and allow a backstab for 0.6s.','瞬移到敌后，划伤并减速，刷新普攻。0.6 秒内可对该目标背袭。'],'lock',7.6,0,6,35),
       skill(['攀牆突襲','Rooftop Pounce','攀墙突袭'],
         ['撲向落點。翻過牆時額外加傷並破甲。','Pounce on nearby foes. Vault a wall for extra damage and armor shred.','扑向落点。翻过墙时额外加伤并破甲。'],'dash',7.5,2.6,8.5,40),
       skill(['千簷踏雪','Nine Lives on Ice','千檐踏雪'],
@@ -129,7 +129,8 @@ const cat: Kit = {
   },
   basic(c, v, amount) {
     const u = c.self
-    if (u.state.catNext > c.now || dot(dir(v, u), v.dir) >= -0.45) return amount
+    const ambush = u.state.catMarked === v.id && u.state.catWindow > c.now
+    if (u.state.catNext > c.now || (!ambush && dot(dir(v, u), v.dir) >= -0.45)) return amount
     u.state.catNext = c.now + 3
     c.fx('cat-backstab', u, 1, v)
     return Math.max(amount, u.stats.ad * u.stats.critDamage)
@@ -153,6 +154,11 @@ const cat: Kit = {
       const behind = add(target, target.dir, -(target.r + u.r + 0.12))
       c.fx('cat-shadow', u, 0.8, behind)
       c.move(u, behind, true)
+      u.attackCd = 0
+      if (dot(dir(target, u), target.dir) < -0.45) {
+        u.state.catMarked = target.id
+        u.state.catWindow = c.now + 0.6
+      }
       c.damage(target, power(u, 75, 0.7), { tag: 'cat-shadow' })
       c.buff(target, 'slow', 0.85, 0.35)
     } else if (target) {

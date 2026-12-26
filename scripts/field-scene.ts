@@ -8,7 +8,7 @@ const duel = new Game({ mode: 'duel', players: [] })
 let b = new Battle(surface, duel.arena, 0, 'tw')
 const all = document.createElement('canvas')
 all.width = 5 * 256
-all.height = 4 * 224
+all.height = 4 * 256
 const ctx = all.getContext('2d')!
 ctx.fillStyle = '#0b293b'
 ctx.fillRect(0, 0, all.width, all.height)
@@ -37,12 +37,12 @@ function hero(id: HeroId) {
   const img = photo()
   const index = HERO_IDS.indexOf(id),
     x = (index % 5) * 256,
-    y = Math.floor(index / 5) * 224
+    y = Math.floor(index / 5) * 256
   const center = b.screen(u)
-  ctx.drawImage(img, center.x - 128, center.y - 163, 256, 192, x, y, 256, 192)
+  ctx.drawImage(img, center.x - 128, center.y - 163, 256, 222, x, y, 256, 222)
   ctx.fillStyle = '#ffe39a'
   ctx.font = 'bold 15px system-ui'
-  ctx.fillText(id.toUpperCase(), x + 12, y + 213)
+  ctx.fillText(id.toUpperCase(), x + 12, y + 244)
   return img.toDataURL()
 }
 function battle(mode: 'classic' | 'duel') {
