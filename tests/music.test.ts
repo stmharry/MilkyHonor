@@ -399,3 +399,42 @@ test('a replaced audio context never waits for the abandoned native decoder', as
   assert.equal(replacement.last.buffer!.duration, 35)
   assert.equal(replacement.sources.length, 1)
 })
+
+test('only distinct early songs are shared on first claim, and a blocked install expires', async (t) => {
+  const { player, sync } = fixture(t)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const sw = Object.assign(new EventTarget(), { controller: null as null | { postMessage: Function } })
+  const saved = ['navigator', 'document', 'isSecureContext'].map((key) =>
+    [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const)
+  t.after(() => {
+    for (const [k, value] of saved)
+      if (value) Object.defineProperty(globalThis, k, value)
+      else Reflect.deleteProperty(globalThis, k)
+  })
+  for (const [key, value] of Object.entries({
+    isSecureContext: true,
+    navigator: { serviceWorker: sw, onLine: true },
+    document: { baseURI: 'https://example.org/MilkyHonor/' },
+  })) Object.defineProperty(globalThis, key, { configurable: true, value })
+
+  player.choose('milky-funk')
+  sync(0.25)
+  await flush()
+  assert(player.current.playing)
+  t.mock.timers.tick(45_001)
+  for (const id of ['milky-swing', 'milky-latin', 'milky-swing'] as const) {
+    player.choose(id)
+    await flush()
+  }
+  const received: string[] = []
+  sw.controller = {
+    postMessage: (data: { url: string, bytes: ArrayBuffer }) => {
+      assert.equal(data.bytes.byteLength, 1)
+      received.push(data.url)
+    },
+  }
+  sw.dispatchEvent(new Event('controllerchange'))
+  sw.dispatchEvent(new Event('controllerchange'))
+  assert.deepEqual(received, ['milky-swing', 'milky-latin'].map((name) =>
+    'https://example.org/MilkyHonor/audio/' + name + '.mp3'))
+})

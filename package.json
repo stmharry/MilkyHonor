@@ -15,6 +15,7 @@
     "profile:simulation": "node --expose-gc --import tsx scripts/profile-simulation.mjs",
     "profile:match": "node --expose-gc --import tsx scripts/profile-match.mjs",
     "profile:extras": "node --import tsx scripts/profile-extras.mjs",
+    "profile:music": "node --import tsx scripts/profile-music.mjs",
     "profile:browser": "node --import tsx scripts/profile-browser.mjs",
     "profile:report": "node scripts/profile-report.mjs",
     "publish:pages": "node --import tsx scripts/publish.mjs",

@@ -53,6 +53,33 @@ export const playlists: Record<'lobby' | 'battle', readonly Track[]> = {
   ],
 }
 
+// A blocked first installation may leave serviceWorker.ready pending forever.
+// Keep at most one compressed copy per extra song until claim or the deadline.
+const heard = new Map<string, ArrayBuffer>()
+function shareWithInstaller(worker: ServiceWorkerContainer, url: string, bytes: ArrayBuffer) {
+  const address = new URL(url, document.baseURI).href
+  if (heard.has(address)) return
+  heard.set(address, bytes.slice(0))
+  if (heard.size > 1) return
+  const flush = () => {
+    worker.removeEventListener('controllerchange', flush)
+    clearTimeout(timer)
+    const receiver = worker.controller
+    if (receiver)
+      for (const [url, bytes] of heard) {
+        try {
+          receiver.postMessage({ type: 'heard', url, bytes }, [bytes])
+        } catch {
+          // Offline storage is optional. The worker may have stopped.
+        }
+      }
+    heard.clear()
+  }
+  const timer = setTimeout(flush, 45_000)
+  if (worker.controller) flush()
+  else worker.addEventListener('controllerchange', flush, { once: true })
+}
+
 // While offline, skip unplayed tracks without issuing failing network requests.
 // Restrict the lookup to this document's distribution, including pinned old tabs.
 async function recording(id: Track, signal: AbortSignal) {
@@ -76,17 +103,7 @@ async function recording(id: Track, signal: AbortSignal) {
   const response = await fetch(url, { signal })
   if (!response.ok) return
   const bytes = await response.arrayBuffer()
-  if (worker && installing) {
-    // Share bytes that were heard while the first worker was still installing.
-    // It checks the recording against its own hash before admitting it.
-    const copy = bytes.slice(0)
-    const address = new URL(url, document.baseURI).href
-    void worker.ready
-      .then((registration) =>
-        registration.active?.postMessage({ type: 'heard', url: address, bytes: copy }, [copy]),
-      )
-      .catch(() => {})
-  }
+  if (worker && installing) shareWithInstaller(worker, url, bytes)
   return bytes
 }
 

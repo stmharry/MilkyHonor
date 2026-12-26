@@ -14,6 +14,7 @@ const median = (values) => {
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length
 const fmt = (n, d = 1) => n.toLocaleString('en-US', { maximumFractionDigits: d })
 const sustained = existsSync(join(before, 'sustained.json'))
+const music = [before, after].some((dir) => existsSync(join(dir, 'music.json')))
 const extended = ['extras', 'match', 'probe'].some((key) =>
   [before, after].some((dir) => existsSync(join(dir, key + '.json'))),
 )
@@ -135,6 +136,20 @@ if (extended) {
   for (const map of ['classic', 'aram'])
     assert.equal(A.net.modes[map].digest, B.net.modes[map].digest, map + ' simulation or snapshot mismatch')
 }
+if (music) {
+  const recordings = [before, after].map((dir) => JSON.parse(readFileSync(join(dir, 'music.json'))))
+  const identity = (album) => [
+    album.rate,
+    ...album.rows.map(({ id, frames, channels }) => [id, frames, channels]),
+  ]
+  assert.deepEqual(identity(recordings[0]), identity(recordings[1]), 'Different music workloads')
+  for (const [i, sample] of [A, B].entries()) {
+    const album = recordings[i]
+    for (const key of ['version', 'revision', 'engine']) assert.equal(sample.b[key], album[key])
+    sample.series.pcm = album.held / 1048576
+    sample.series.overlap = album.overlap / 1048576
+  }
+}
 let everyTick
 if ([before, after].some((dir) => existsSync(join(dir, 'equivalence.json')))) {
   const [a, b] = [before, after].map((dir) => JSON.parse(readFileSync(join(dir, 'equivalence.json'))))
@@ -186,6 +201,12 @@ const rows = [
   ['voice', 'Ultimate cue to start', 'ms'],
   ['kill', 'Kill cue to start', 'ms'],
   ['portraits', 'Portraits on first reveal', 'of ' + A.b.media[0].unique],
+  ...(music
+    ? [
+        ['pcm', 'Music PCM during play', 'MiB', 2],
+        ['overlap', 'Music PCM at track change', 'MiB', 2],
+      ]
+    : []),
   ...(extended
     ? [
         ['tvGzip', 'Spectator JS, gzip', 'B'],
@@ -242,7 +263,10 @@ mkdirSync(out, { recursive: true })
 const save = (name, data) => writeFileSync(join(out, name), data + '\n')
 const digests =
   extended && Object.fromEntries(Object.entries(A.net.modes).map(([map, result]) => [map, result.digest]))
-save('metrics.json', JSON.stringify({ prev, next, worldAndViews: A.s.worldAndViews, digests, everyTick, rows }, null, 2))
+save(
+  'metrics.json',
+  JSON.stringify({ prev, next, worldAndViews: A.s.worldAndViews, digests, everyTick, rows }, null, 2),
+)
 const table = [
   '| Measurement | ' + prev + ' | ' + next + ' | Change |',
   '|---|---:|---:|---:|',
@@ -276,7 +300,16 @@ const sections = [
         ],
         [
           'Audio and memory',
-          ['warmClips', 'sources', 'gains', 'panners', 'aramfloor', 'classicheap', 'aramheap'],
+          [
+            ...(music ? ['pcm', 'overlap'] : []),
+            'warmClips',
+            'sources',
+            'gains',
+            'panners',
+            'aramfloor',
+            'classicheap',
+            'aramheap',
+          ],
         ],
       ]
     : []),
