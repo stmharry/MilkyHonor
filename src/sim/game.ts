@@ -28,6 +28,7 @@ import {
 } from './units.ts'
 import { dist, nearest, pos } from './math.ts'
 import { kits } from './heroes.ts'
+import { closeRecast } from './kit.ts'
 import { itemTick, jungle, support } from './items.ts'
 import { healingReceived, modifiesStats, updateAuras } from './items/modifiers.ts'
 import { expireShield, itemTakedown } from './items/vamp.ts'
@@ -229,6 +230,7 @@ export class Game {
       v.buffs = {}
       v.shield = 0
       v.shieldUntil = 0
+      for (const slot of [0, 1, 2] as const) closeRecast(v, slot, w.time)
       v.state = Object.fromEntries(persistent.filter((k) => k in v.state).map((k) => [k, v.state[k]]))
       refresh(v)
       return

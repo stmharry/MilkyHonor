@@ -32,6 +32,45 @@ function wear(u: Unit, ...ids: string[]) {
   refresh(u, true)
 }
 
+for (const [hero, slot] of [['rabbit', 0], ['rabbit', 2], ['tea', 0]] as const) {
+  test(hero + ' death ends the recast on slot ' + slot + ' without refunding the haste-adjusted cooldown', () => {
+    const { g, u, v, ticks } = scene(hero)
+    u.level = 6
+    wear(u, 'cauldron')
+    assert(g.combat.cast(u, { type: 'skill', slot, aim: { x: u.x + 1, z: u.z } }))
+    const due = u.state['readyAt' + slot]
+    assert(due > g.world.time + 5 && u.cd[slot] < 1)
+    ticks(6)
+    g.combat.damage(v, u, u.hp + 1000, { type: 'true' })
+    assert.equal(u.hp, 0)
+    assert.equal(u.state['recastUntil' + slot], undefined)
+    assert.equal(u.state['readyAt' + slot], undefined)
+    close(u.cd[slot], due - g.world.time)
+    ticks(Math.ceil((u.deadUntil - g.world.time) * 20) + 1)
+    assert(u.hp > 0)
+    close(u.cd[slot], Math.max(0, due - g.world.time))
+  })
+}
+
+for (const spell of ['smite', 'execute'] as const) {
+  test(spell + ' deals summoner damage without triggering ability-only gear or spell vamp', () => {
+    const { g, u, v } = scene()
+    wear(u, 'echo', 'mask', 'ice', 'cauldron', 'nectar', 'venom')
+    u.spell = spell
+    u.hp = 500
+    const start = v.hp
+    g.input(u.id, { action: { type: 'spell', target: v.id } })
+    assert(u.spellCd > 0)
+    close(start - v.hp, spell === 'smite' ? 80 + 5 * u.level : 75)
+    close(u.hp, 500)
+    assert.equal(u.buffs.nectar, undefined)
+    assert.equal(v.buffs.grievous, undefined)
+    assert.equal(v.buffs.slow?.value, spell === 'smite' ? .35 : undefined)
+    assert.equal(u.state.echoAt, undefined)
+    assert.equal(v.state['maskFrom' + u.id], undefined)
+  })
+}
+
 test('every item actually equips each advertised stat, including AP and AD defenses and attack periods', () => {
   const { u } = scene()
   for (const item of itemList) {

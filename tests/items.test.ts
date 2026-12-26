@@ -236,12 +236,12 @@ test('basic passives count primary attacks, shock three targets and spend each c
 
 test('echo cooldown is global to the wearer while mask is per enemy', () => {
   const { c, foes, hits } = battle('echo','mask','ice')
-  for (const t of [foes[0],foes[1],foes[0]]) itemHit(c,t,90,{type:'magic'})
+  for (const t of [foes[0],foes[1],foes[0]]) itemHit(c,t,90,{type:'magic',skill:true})
   assert.equal(hits.filter(h => h.hit.tag === 'item-echo').length,4)
   assert.equal(hits.filter(h => h.hit.tag === 'item-mask').length,2)
   assert.equal(foes[0].buffs.slow?.value,.22)
   c.now += 4
-  itemHit(c,foes[0],90,{type:'magic'})
+  itemHit(c,foes[0],90,{type:'magic',skill:true})
   assert.equal(hits.length,7)
 })
 

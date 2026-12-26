@@ -1,5 +1,16 @@
 import type {Arena,Frame,GameEvent,Hero,HeroId,Slot,Status,Unit,Vec,Zone} from './types.ts'
 export type DamageType='physical'|'magic'|'true'
+
+// A recast temporarily displays its own short lockout. The original cast
+// deadline already includes all haste and must survive losing the recast.
+export function closeRecast(self: Unit, slot: Slot, now: number) {
+  const due = self.state['readyAt' + slot]
+  if (due === undefined) return
+  self.cd[slot] = Math.max(0, due - now)
+  delete self.state['readyAt' + slot]
+  delete self.state['recastUntil' + slot]
+}
+
 export interface Hit { type?:DamageType; tag?:string; crit?:boolean; basic?:boolean; secondary?:boolean; skill?:boolean }
 export interface Context {
   world:Frame; arena:Arena; self:Unit; now:number; dt:number

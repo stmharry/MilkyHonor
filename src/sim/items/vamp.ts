@@ -7,6 +7,7 @@ export const VAMP_CAP = .85
 // Resolve primary damage before takedown rewards can change the attacker's
 // health, level or AP. Spell vamp applies to physical and magical abilities.
 export function vampHit(c: Context, target: Unit, dealt: number, hit: Hit) {
+  if (!hit.basic && !hit.skill) return
   const { self: u, now } = c
   const gear = u.items
   const skill = hit.skill && !hit.basic && target.kind === 'hero'

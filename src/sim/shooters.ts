@@ -1,8 +1,8 @@
 import { income } from './boost.ts'
-import type { Cast, Context, Kit, KitGroup } from './kit.ts'
+import { closeRecast, type Cast, type Context, type Kit, type KitGroup } from './kit.ts'
 import { inRiver } from './maps.ts'
 import { add, dir, dist, dot, pos, rotate, sub } from './math.ts'
-import type { Slot, Unit, Vec } from './types.ts'
+import type { Unit, Vec } from './types.ts'
 
 // Round ends let targets on the tip of the skill still be hit.
 function line(c: Context, from: Vec, direction: Vec, range: number, width: number) {
@@ -160,13 +160,6 @@ function openRecast(c: Cast, window: number, delay: number) {
   self.cd[slot] = delay
 }
 
-function closeRecast(c: Context, slot: Slot) {
-  const { self, now } = c
-  self.cd[slot] = Math.max(0, self.state['readyAt' + slot] - now)
-  delete self.state['recastUntil' + slot]
-  delete self.state['readyAt' + slot]
-}
-
 const rabbit: Kit = {
   hero: {
     id: 'rabbit', name: ['奶兔', 'Milky Rabbit', '奶兔'], title: ['月宮快遞', 'Lunar Courier', '月宫快递'],
@@ -196,8 +189,8 @@ const rabbit: Kit = {
   },
   tick(c) {
     const s = c.self.state
-    if (s.recastUntil0 <= c.now) closeRecast(c, 0)
-    if (s.recastUntil2 <= c.now) closeRecast(c, 2)
+    if (s.recastUntil0 <= c.now) closeRecast(c.self, 0, c.now)
+    if (s.recastUntil2 <= c.now) closeRecast(c.self, 2, c.now)
   },
   kill(c, victim) {
     const s = c.self.state
@@ -237,7 +230,7 @@ const rabbit: Kit = {
       return
     }
     if (slot === 0) {
-      if (!c.echo && s.recastUntil0 > now) closeRecast(c, 0)
+      if (!c.echo && s.recastUntil0 > now) closeRecast(self, 0, now)
       else openRecast(c, 2.5, .35)
       c.buff(self, 'untargetable', .2)
     } else if (!c.echo) {
@@ -453,7 +446,7 @@ const tea: Kit = {
   },
   tick(c) {
     if (c.self.state.recastUntil0 && (c.self.state.recastUntil0 <= c.now || !decoy(c))) {
-      closeRecast(c, 0)
+      closeRecast(c.self, 0, c.now)
       delete c.self.state.teaDecoy
     }
   },
@@ -468,7 +461,7 @@ const tea: Kit = {
         c.fx('tea-swap', from, radius, double)
         c.move(self, pos(double), true)
         c.move(double, from, true)
-        closeRecast(c, 0)
+        closeRecast(c.self, 0, c.now)
         delete self.state.teaDecoy
       } else {
         const clone = c.clone(aim, 4)

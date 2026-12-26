@@ -98,7 +98,7 @@ export function bonusHit(c: Context, target: Unit, amount: number, hit: Hit): vo
     c.fx('item-goldblade', u, .3, target)
     c.damage(target, 20 + .25 * ap, { type: 'magic', tag: 'item-goldblade', secondary: true })
   }
-  if (spendCast(c, 'lich') && target.hp > 0) {
+  if (target.hp > 0 && spendCast(c, 'lich')) {
     c.fx('item-lich', u, .3, target)
     c.damage(target, 45 + .5 * ap, { type: 'magic', tag: 'item-lich', secondary: true })
   }

@@ -84,7 +84,7 @@ export function itemHit(c: Context, target: Unit, amount: number, hit: Hit): voi
         }
       }
     }
-    if (gear.includes('chin') && u.lastCastAt >= 0 && now - u.lastCastAt <= 4 &&
+    if (target.hp > 0 && gear.includes('chin') && u.lastCastAt >= 0 && now - u.lastCastAt <= 4 &&
         u.state.chinCast !== u.lastCastAt && ready(u, 'chinAt', now, 2)) {
       u.state.chinCast = u.lastCastAt
       c.damage(target, ad * .65, { type: 'physical', tag: 'item-chin', secondary: true })
@@ -95,6 +95,7 @@ export function itemHit(c: Context, target: Unit, amount: number, hit: Hit): voi
     return
   }
 
+  if (!hit.skill) return
   if (gear.includes('echo') && ready(u, 'echoAt', now, 5)) {
     c.fx('item-echo', target, 2.8)
     for (const t of c.enemies(target, 2.8)) {

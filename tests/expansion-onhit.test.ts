@@ -149,6 +149,31 @@ test('area spellblades hit each nearby enemy once and Frostgrip cannot prime the
   assert.deepEqual(fx(), ['item-frostspear', 'item-frostgrip', 'item-runeblade'])
 })
 
+test('a killing basic preserves single-target cast bonuses while area effects still hit living neighbors', () => {
+  const { g, u, add, target, at } = battle('lich', 'chin', 'runeblade', 'frostgrip')
+  at(2)
+  const minion = add('melee', 1, 1.5)
+  minion.hp = 1
+  u.lastCastAt = 1
+  const basic = { basic: true, type: 'true' } as const
+  const before = target.hp
+  g.combat.damage(u, minion, 100, basic)
+  assert.equal(minion.hp, 0)
+  assert(target.hp < before)
+  for (const item of ['runeblade', 'frostgrip']) assert.equal(u.state[item + 'At'], 4)
+  for (const item of ['lich', 'chin']) {
+    assert.equal(u.state[item + 'At'], undefined)
+    assert.equal(u.state[item + 'Cast'], undefined)
+  }
+  at(2.5)
+  g.combat.damage(u, target, 100, basic)
+  for (const item of ['lich', 'chin']) {
+    assert.equal(u.state[item + 'At'], 4.5)
+    assert.equal(u.state[item + 'Cast'], 1)
+    assert(g.world.events.some(e => e.type === 'hit' && e.target === target.id && e.tag === 'item-' + item))
+  }
+})
+
 test('Blazing independently burns each victim once per second for three seconds', () => {
   const { c, target, add, at, hits } = battle('blazing')
   const mob = add('boar', 2, 2)
