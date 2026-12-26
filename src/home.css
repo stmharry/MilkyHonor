@@ -164,7 +164,8 @@ body[data-page='lobby'] #spot {
   display: none;
 }
 body[data-page='battle'] {
-  touch-action: none;
+  /* Combat surfaces capture contacts individually. Reading panels can zoom. */
+  touch-action: manipulation;
   background: #386f62;
 }
 body[data-page='wardrobe'] #spot {

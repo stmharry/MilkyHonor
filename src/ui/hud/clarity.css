@@ -1,7 +1,7 @@
 .mh-root [data-rtt] {
   position: absolute;
-  top: calc(var(--top) + clamp(17px, 4.5vh, 22px));
-  right: calc(var(--right) + clamp(68px, 18vh, 88px) + 2 * var(--gap));
+  top: calc(var(--top) + var(--tool) / 2);
+  right: calc(var(--right) + 2 * (var(--tool) + var(--gap)));
   transform: translateY(-50%);
   display: flex;
   align-items: baseline;
@@ -46,13 +46,13 @@
 }
 @media (orientation: portrait) {
   .mh-root [data-rtt] {
-    top: calc(var(--top) + 39px);
+    top: calc(var(--top) + var(--below-tools));
     right: var(--right);
     transform: none;
     font-size: 11px;
   }
   .mh-root:has([data-rtt]) .mh-statuses {
-    top: calc(var(--top) + 62px);
+    top: calc(var(--top) + var(--below-tools) + 23px);
   }
 }
 

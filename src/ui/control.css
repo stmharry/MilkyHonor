@@ -1,7 +1,11 @@
 /* One em is the diameter of a skill. Keep offsets proportional on both tablets and phones. */
 #match {
-  --stick-top:58vh;
-  --wheel-unit:min(calc((100vh - env(safe-area-inset-bottom,0px)) * .14),calc((100vw - env(safe-area-inset-right,0px) - env(safe-area-inset-left,0px)) * .072),86px);
+  --battle-height:100vh;
+  --stick-top:calc(var(--battle-height) * .58);
+  --wheel-unit:min(calc((var(--battle-height) - env(safe-area-inset-bottom,0px)) * .14),calc((100vw - env(safe-area-inset-right,0px) - env(safe-area-inset-left,0px)) * .072),86px);
+}
+@supports (height:100dvh) {
+  #match { --battle-height:100dvh; height:100dvh }
 }
 .mc-controls {
   --mc-brass: linear-gradient(156deg,#fff6cf 4%,#ffdc88 23%,#965b27 46%,#ffe5a1 66%,#a46730 87%,#ffdf93);

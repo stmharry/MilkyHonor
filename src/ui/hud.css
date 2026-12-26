@@ -21,7 +21,11 @@
   --map-space: calc(var(--stick-top) - var(--top) - var(--wallet) - var(--offer) - 8px - var(--gap));
   --map: min(30vh, 21vw, 204px, var(--map-space));
   --supply-width: calc(2 * var(--offer-width) + 4px);
-  --locks-bottom: max(58vh, calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap)));
+  --tool: clamp(38px, 12.3dvh, 44px);
+  --below-tools: calc(var(--tool) + 5px);
+  --locks-bottom: max(var(--stick-top), calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap)));
+  /* Reserve both rows and the full settings bar on short landscape screens. */
+  --lock-size: min(clamp(44px, 10dvh, 54px), (var(--battle-height) - var(--locks-bottom) - var(--top) - var(--tool) - var(--gap) - 7px) / 2);
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -163,7 +167,7 @@
 }
 .mh-timers {
   position: absolute;
-  top: clamp(40px, 7vh, 52px);
+  top: max(var(--below-tools), clamp(40px, 7dvh, 52px));
   left: calc(100% + 5px);
   display: grid;
   justify-items: start;
@@ -319,7 +323,7 @@
 .mh-root button.mh-score {
   left: 50%;
   transform: translateX(-50%);
-  height: clamp(34px, 8.5vh, 43px);
+  height: var(--tool);
   gap: clamp(6px, 1.1vw, 16px);
   padding: 0 1em;
   border-radius: 8px 8px 18px 18px;
@@ -371,14 +375,13 @@
   gap: var(--gap);
 }
 .mh-root .mh-tools button {
-  --tool: clamp(34px, 9vh, 44px);
   flex: none;
   width: var(--tool);
   height: var(--tool);
   border-radius: 50%;
 }
 .mh-locks {
-  --size: clamp(33px, 10vh, 54px);
+  --size: var(--lock-size);
   top: auto;
   bottom: var(--locks-bottom);
   right: var(--right);
@@ -464,7 +467,7 @@
   text-align: center;
 }
 .mh-announcement {
-  top: calc(var(--top) + clamp(42px, 11vh, 65px));
+  top: calc(var(--top) + max(var(--below-tools), clamp(42px, 11dvh, 65px)));
 }
 .mh-announcement > div {
   display: flex;
@@ -602,7 +605,7 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #d9ba7788 transparent;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
 .mh-board,
 .mh-skills {
@@ -1117,7 +1120,7 @@
   border-color: #95ffcc;
 }
 .mh-classic .mh-feed {
-  top: calc(var(--top) + clamp(40px, 7vh, 52px) + 5.4em);
+  top: calc(var(--top) + max(var(--below-tools), clamp(40px, 7dvh, 52px)) + 5.4em);
 }
 .mh-statuses {
   position: absolute;
@@ -1125,7 +1128,7 @@
   justify-content: center;
   left: 50%;
   transform: translateX(-50%);
-  top: calc(var(--top) + clamp(38px, 10vh, 58px));
+  top: calc(var(--top) + max(var(--below-tools), clamp(38px, 10dvh, 58px)));
   gap: 4px;
   font-size: 0.84em;
   white-space: nowrap;
@@ -1159,6 +1162,8 @@
 @media (orientation: portrait) {
   .mh-root {
     --offer: clamp(54px, 15.8vw, 68px);
+    --tool: clamp(40px, 11.3vw, 44px);
+    --lock-size: var(--tool);
     --offer-width: clamp(58px, 16.8vw, 80px);
     --wallet: clamp(46px, 12.5vw, 54px);
     --portrait-tab: clamp(40px, 11vw, 48px);
@@ -1171,7 +1176,7 @@
   }
   .mh-root button.mh-score {
     left: calc(var(--left) + var(--map) + 8px);
-    right: calc(var(--right) + 86px);
+    right: calc(var(--right) + var(--tool) * 2 + 14px);
     transform: none;
     margin: auto;
     max-width: 282px;
@@ -1181,9 +1186,6 @@
   }
   .mh-tools {
     gap: 6px;
-  }
-  .mh-root .mh-tools button {
-    --tool: 36px;
   }
   .mh-timers {
     top: 54px;
@@ -1209,9 +1211,6 @@
   }
   .mh-announcement {
     top: calc(var(--top) + 56px);
-  }
-  .mh-locks {
-    --size: clamp(32px, 10vw, 43px);
   }
 }
 @media (max-height: 360px) {
@@ -1658,11 +1657,6 @@
     font-size: 11px;
   }
 }
-@media (max-height: 290px) and (orientation: landscape) {
-  .mh-locks {
-    --size: min(32px, 11vh);
-  }
-}
 
 @media (orientation: portrait) and (max-width: 550px) {
   .mh-root button.mh-score {
@@ -1689,7 +1683,7 @@
    input, even while fading or when another panel is on top. */
 .mh-opening {
   position: absolute;
-  top: calc(var(--top) + clamp(40px, 9.5vh, 49px));
+  top: calc(var(--top) + var(--below-tools));
   left: 50%;
   transform: translateX(-50%);
   pointer-events: none;

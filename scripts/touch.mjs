@@ -51,6 +51,7 @@ try {
     await page.screenshot({ path: join(out, file + '.png'), animations: 'disabled' })
   }
   await page.locator('#loading').waitFor({ state: 'hidden' })
+  assert.doesNotMatch(await page.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale|user-scalable=no/)
   for (const mode of ['duel', 'classic']) {
     await page.evaluate(() => {
       window.trail.length = 0
@@ -105,6 +106,11 @@ try {
               collisions.push([id, other])
           }
         })
+        const minimum = innerHeight >= 360 ? 44 : innerHeight >= 320 ? 37 : 28
+        for (const selector of ['.mh-score', '.mh-locks button', '.mh-tools button']) {
+          const rect = get(selector).getBoundingClientRect()
+          if (Math.min(rect.width, rect.height) < minimum - 0.5) collisions.push([selector, 'small', rect.width, rect.height])
+        }
         ghosts.forEach((el) => el.remove())
         return { bounds, collisions }
       })

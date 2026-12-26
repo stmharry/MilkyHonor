@@ -2,7 +2,7 @@
    Keep both menus clear of the full three-portrait row, even as targets change. */
 .mh-signals {
   --tab: clamp(40px, 11vh, 52px);
-  --locks: calc(3 * clamp(33px, 10vh, 54px) + 12px);
+  --locks: calc(3 * var(--lock-size) + 12px);
   --inset: calc(var(--right) + var(--gap) + max(var(--locks), 2.85 * var(--wheel-unit)));
   --floor: calc(3 * var(--wheel-unit) + env(safe-area-inset-bottom, 0px) + 5px);
   --row: min(12.8vh, 65px, calc((100dvh - var(--floor) - var(--top) - 58px) / 3));
@@ -179,7 +179,6 @@
 @media (max-width: 570px) and (max-height: 290px) and (orientation: landscape) {
   .mh-signals {
     --hub: 32px;
-    --locks: calc(3 * min(32px, 11vh) + 12px);
   }
   .mh-root .mh-signals:lang(en) :is([data-emotes], [data-signal]) svg {
     display: none;
@@ -191,7 +190,7 @@
     --hub: clamp(34px, 9vw, 48px);
     --inset: var(--right);
     --free: calc(100vw - var(--left) - max(var(--map), var(--supply-width)) - var(--inset) - 6px);
-    --floor: max(calc(42vh + var(--gap)), calc(var(--locks-bottom) + 2 * clamp(32px, 10vw, 43px) + 14px));
+    --floor: max(calc(42dvh + var(--gap)), calc(var(--locks-bottom) + 2 * var(--lock-size) + 14px));
     --row: clamp(40px, 8vh, 58px);
     --cell: min(136px, calc((var(--free) - 14px) / 2));
   }
