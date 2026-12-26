@@ -103,6 +103,29 @@ test('movement sweeps, slides, clamps and recovers from walls cast on units',()=
 const unit=(team:Side,kind:Kind,x:number,z:number)=>({team,kind,x,z,hp:10,buffs:{}} as Unit)
 const frame=(...units:Unit[])=>({units,walls:[],time:5} as unknown as Frame)
 
+test('broad phase preserves range edges, tangents and rays in either direction',()=>{
+  const a={...duel,rocks:[],brush:[]}
+  for (const [kind,range] of [['hero',15],['tower',13],['ranged',10]] as const) {
+    const f=frame(unit(0,kind,32,15))
+    for (const sign of [-1,1]) {
+      assert.ok(lit(a,f,0,p(32+sign*range,15)))
+      assert.ok(!lit(a,f,0,p(32+sign*(range+.00001),15)))
+      assert.ok(lit(a,f,0,p(32,15+sign*range)))
+      assert.ok(!lit(a,f,0,p(32.01,15+sign*range)))
+      for (const radius of [0,.75]) {
+        const z=wall.z+sign*(wall.r+radius)
+        for (const end of [p(26,z),p(38,z)]) {
+          const start=p(64-end.x,z)
+          assert.ok(clear(a,start,end,radius,[wall]))
+          assert.ok(!clear(a,start,p(end.x,z-sign*.001),radius,[wall]))
+        }
+        assert.ok(clear(a,p(32,z),p(32,z),radius,[wall]))
+        assert.ok(!clear(a,wall,wall,radius,[wall]))
+      }
+    }
+  }
+})
+
 test('vision is shared by living allied units and blocked by terrain and walls',()=>{
   const enemy=unit(1,'hero',36,15)
   for (const kind of ['hero','clone','melee','ranged','siege','super','vanguard','tower','crystal'] as const) {

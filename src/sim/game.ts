@@ -1,6 +1,7 @@
 import { boosted, setBoost } from './boost.ts'
 import { resetFlashes } from './motion-events.ts'
 import type {
+  ActionType,
   Arena,
   EventType,
   Frame,
@@ -48,6 +49,9 @@ const persistent = [
   'lichAt', 'frostgripAt', 'runebladeAt', 'dawnlightAt', 'fieryAt', 'longnightAt', 'heroCombatAt',
 ]
 const bulletin = new Set<EventType>(['kill', 'tower', 'objective', 'end', 'wave'])
+// Orders.input only queues basic attacks. Actual damage happens after all
+// decisions. New action types default to invalidating every observation.
+const localOrders = new Set<ActionType>(['attack', 'last', 'push', 'buy', 'sell', 'swap', 'stop', 'lock', 'recall'])
 
 function withoutRecap(copy: Unit): Unit {
   delete copy.recap
@@ -329,7 +333,9 @@ export class Game {
     }
     if (u.shield) expireShield(u, w.time)
     let changed = false
-    for (const key of Object.keys(u.buffs) as Status[]) {
+    for (const name in u.buffs) {
+      if (!Object.hasOwn(u.buffs, name)) continue
+      const key = name as Status
       if (u.buffs[key]!.until > w.time + 1e-7) continue
       delete u.buffs[key]
       changed ||= modifiesStats(key)
@@ -367,14 +373,21 @@ export class Game {
     if (w.winner !== null) return
     w.tick++
     w.time = w.tick / 20
-    w.events = w.events.filter((e) => e.time > w.time - 2.4)
-    w.units = w.units.filter((u) => {
-      if (!u.expires || u.expires > w.time) return true
-      this.byId.delete(u.id)
-      this.orders.clear(u)
-      this.combat.stop(u)
-      return false
-    })
+    // Only the world owns these lists. Compact in order so initiative and
+    // event delivery stay unchanged, even with multiple simultaneous expiries.
+    let kept = 0
+    for (const e of w.events) if (e.time > w.time - 2.4) w.events[kept++] = e
+    w.events.length = kept
+    kept = 0
+    for (const u of w.units) {
+      if (!u.expires || u.expires > w.time) w.units[kept++] = u
+      else {
+        this.byId.delete(u.id)
+        this.orders.clear(u)
+        this.combat.stop(u)
+      }
+    }
+    w.units.length = kept
     this.field.opening()
     updateAuras(w.roster)
     for (const u of w.units) {
@@ -385,16 +398,23 @@ export class Game {
     this.field.runes()
     this.combat.advance()
     if (w.winner !== null) return
-    const views: Partial<Record<Team, Frame>> = {}
     // Let bots make their first move on exactly the same step as held player inputs.
-    if (w.tick % 4 === 1 || w.time === openingGate(w.mode))
+    if (w.tick % 4 === 1 || w.time === openingGate(w.mode)) {
+      const views: Partial<Record<Team, Frame>> = {}
+      const observed = new Map<number, Unit>()
       for (const u of w.roster)
         if (u.bot && alive(u)) {
           const team = u.team as Team
           const cached = views[team]
-          const frame = cached ? this.botSnapshot(cached) : (views[team] = this.view(team, true))
-          this.orders.input(u, this.bots.think(frame, this.arena, u, this.difficulty, this.signals.get(team, w.time)))
+          const frame = cached
+            ? this.botSnapshot(cached, observed)
+            : (views[team] = this.observe(team, observed))
+          const cmd = this.bots.think(frame, this.arena, u, this.difficulty, this.signals.get(team, w.time))
+          this.orders.input(u, cmd)
+          if (!cmd.action || localOrders.has(cmd.action.type)) observed.delete(u.id)
+          else observed.clear()
         }
+    }
     // Alternate initiative so a tie between simultaneous melee hits is
     // independent of the team's position in the initial player list.
     const n = w.units.length
@@ -411,56 +431,83 @@ export class Game {
   }
   // Keep the team's visibility selection for this tick, but read fresh hero
   // stats after earlier bots act. A retained view must never acquire a recap.
-  private botSnapshot(frame: Frame): Frame {
-    const units = frame.units.map((u) => (u.kind === 'hero' ? withoutRecap({ ...this.get(u.id)! }) : u))
-    return { ...frame, units, roster: units.filter((u) => u.kind === 'hero') }
+  private botSnapshot(frame: Frame, observed: Map<number, Unit>, units = frame.units.slice()): Frame {
+    const roster: Unit[] = []
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i]
+      if (u.kind !== 'hero') continue
+      let hero = observed.get(u.id)
+      if (!hero) {
+        hero = Object.freeze(withoutRecap({ ...this.get(u.id)! }))
+        observed.set(u.id, hero)
+      }
+      units[i] = hero
+      roster.push(hero)
+    }
+    return { ...frame, units, roster }
   }
   view(team: Team, thinking = false): Frame {
+    return this.observe(team, thinking ? new Map() : undefined)
+  }
+  private observe(team: Team, observed?: Map<number, Unit>): Frame {
     const w = this.world,
       a = this.arena
-    const seen = w.units.filter((u) => visible(a, w, team, u))
-    const ids = new Set(seen.map((u) => u.id))
-    const shots = w.shots
-      .filter((s) => s.team === team || lit(a, w, team, s))
-      .map((s) => (ids.has(s.target) ? s : { ...s, end: pos(s), target: 0 }))
-    if (thinking)
+    const units: Unit[] = []
+    // One index for target redaction and scoreboard identity. Thinking views
+    // only need target lookups for projectiles.
+    const ids = new Map<number, number>()
+    const index = !observed || w.shots.length > 0
+    for (const u of w.units) {
+      if (!visible(a, w, team, u)) continue
+      if (index) ids.set(u.id, units.length)
+      units.push(u)
+    }
+    const shots: Frame['shots'] = []
+    for (const s of w.shots)
+      if (s.team === team || lit(a, w, team, s))
+        shots.push(ids.has(s.target) ? s : { ...s, end: pos(s), target: 0 })
+    if (observed)
       return this.botSnapshot({
         ...w,
-        units: seen,
         zones: w.zones.filter((z) => z.team === team || (!z.hidden && lit(a, w, team, z))),
         shots,
         walls: w.walls.filter((v) => v.side === team || lit(a, w, team, v)),
         events: [],
-      })
-    const units = seen.map((u) => {
-      if (u.team === team) return u.recap || boosted(u) ? { ...u } : u
+      }, observed, units)
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i]
+      if (u.team === team) {
+        if (u.recap || boosted(u)) units[i] = { ...u }
+        continue
+      }
       const copy = { ...u, target: ids.has(u.target) ? u.target : 0, state: {}, build: [], runes: [] }
-      return u.kind === 'hero' || u.kind === 'clone' ? rival(copy) : withoutRecap(copy)
+      units[i] = u.kind === 'hero' || u.kind === 'clone' ? rival(copy) : withoutRecap(copy)
+    }
+    const roster = w.roster.map((u) => {
+      const slot = ids.get(u.id)
+      if (slot !== undefined) return units[slot]
+      return rival({
+        ...u,
+        x: -1,
+        z: -1,
+        dir: { x: 0, z: 0 },
+        mp: 0,
+        hp: u.hp > 0 ? u.stats.hp : 0,
+        stats: hiddenStats(u),
+        state: {},
+        build: [],
+        runes: [],
+        buffs: {},
+        shield: 0,
+        shieldUntil: 0,
+        lastAttackAt: -100,
+        lastHitAt: -100,
+        lastCastAt: -100,
+        recallUntil: 0,
+        target: 0,
+        moving: false,
+      })
     })
-    const roster = w.roster.map(
-      (u) =>
-        units.find((v) => v.id === u.id) ?? rival({
-          ...u,
-          x: -1,
-          z: -1,
-          dir: { x: 0, z: 0 },
-          mp: 0,
-          hp: u.hp > 0 ? u.stats.hp : 0,
-          stats: hiddenStats(u),
-          state: {},
-          build: [],
-          runes: [],
-          buffs: {},
-          shield: 0,
-          shieldUntil: 0,
-          lastAttackAt: -100,
-          lastHitAt: -100,
-          lastCastAt: -100,
-          recallUntil: 0,
-          target: 0,
-          moving: false,
-        }),
-    )
     const events: GameEvent[] = []
     for (const e of w.events) {
       if ((e.type === 'buy' || e.type === 'signal') && e.team !== team) continue

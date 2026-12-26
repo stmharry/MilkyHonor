@@ -15,6 +15,26 @@ import { alive, boss, building, canSiege, champion, enemy, settle, unit, waveUni
 import { disabled, targetable } from './combat.ts'
 import { clear, visible } from './maps.ts'
 
+// Wave units take priority, then buildings, then heroes. Towers already
+// exclude other buildings. A strict comparison keeps the first equal target.
+function acquire(from: Unit, units: Unit[], eligible: (candidate: Unit) => boolean) {
+  let best: Unit | undefined
+  let priority = 3,
+    distance = Infinity
+  for (const candidate of units) {
+    if (!eligible(candidate)) continue
+    const rank = waveUnit(candidate) ? 0 : building(candidate) ? 1 : 2
+    if (rank > priority) continue
+    const d = dist(from, candidate)
+    if (rank < priority || d < distance) {
+      best = candidate
+      priority = rank
+      distance = d
+    }
+  }
+  return best
+}
+
 export class Field {
   private g: Game
   private wave = 0
@@ -106,7 +126,8 @@ export class Field {
         w.runes[index] = w.time + ARAM_SHRINE_COOLDOWN
         this.g.event('rune', u, p, { target: u.id, tag: 'shrine' })
         for (const ally of w.roster) {
-          if (ally.team !== u.team || !alive(ally) || ally.buffs.stasis || dist(ally, p) > ARAM_SHRINE_RADIUS) continue
+          if (ally.team !== u.team || !alive(ally) || ally.buffs.stasis || dist(ally, p) > ARAM_SHRINE_RADIUS)
+            continue
           this.g.combat.heal(u, ally, ally.stats.hp * (ally === u ? 0.24 : 0.12))
           ally.mp = Math.min(ally.stats.mp, ally.mp + ally.stats.mp * (ally === u ? 0.32 : 0.16))
         }
@@ -124,20 +145,20 @@ export class Field {
     const g = this.g,
       w = g.world,
       team = u.team as Team
-    const possible = (v: Unit | undefined): v is Unit =>
-      !!v &&
-      v.team === enemy(team) &&
-      !building(v) &&
-      targetable(v) &&
-      dist(v, u) <= u.stats.range + v.r &&
-      visible(g.arena, w, team, v)
+    const other = enemy(team)
+    const possible = (v: Unit | undefined): v is Unit => {
+      if (!v || v.team !== other || building(v) || !targetable(v)) return false
+      const limit = u.stats.range + v.r
+      return (
+        Math.abs(v.x - u.x) <= limit &&
+        Math.abs(v.z - u.z) <= limit &&
+        dist(v, u) <= limit &&
+        visible(g.arena, w, team, v)
+      )
+    }
     const anger = u.state.angry > w.time ? g.get(u.state.offender) : undefined
     const current = g.get(u.target)
-    let v = possible(anger) ? anger : possible(current) ? current : undefined
-    if (!v) {
-      const nearby = w.units.filter(possible)
-      v = nearest(u, nearby.filter(waveUnit)) ?? nearest(u, nearby)
-    }
+    const v = possible(anger) ? anger : possible(current) ? current : acquire(u, w.units, possible)
     if (v) g.combat.attack(u, v)
     else u.target = 0
   }
@@ -146,19 +167,22 @@ export class Field {
       { world: w, arena: a } = g
     const team = u.team as Team
     const current = g.get(u.target)
-    const canFight = (v: Unit) =>
-      v.team === enemy(team) &&
-      targetable(v) &&
-      canSiege(w, v) &&
-      dist(u, v) < Math.max(6.4, u.stats.range + v.r + 0.15) &&
-      (building(v) || visible(a, w, team, v)) &&
-      clear(a, u, v, 0, w.walls)
-    let target = current && canFight(current) ? current : undefined
-    if (!target) {
-      const choices = w.units.filter(canFight)
-      target =
-        nearest(u, choices.filter(waveUnit)) ?? nearest(u, choices.filter(building)) ?? nearest(u, choices)
+    const other = enemy(team)
+    const canFight = (v: Unit) => {
+      if (v.team !== other || !targetable(v)) return false
+      const limit = Math.max(6.4, u.stats.range + v.r + 0.15)
+      // Siege eligibility can require a full tower scan. Reject distant
+      // opponents first, before any sight or structure queries.
+      return (
+        Math.abs(v.x - u.x) < limit &&
+        Math.abs(v.z - u.z) < limit &&
+        dist(u, v) < limit &&
+        canSiege(w, v) &&
+        (building(v) || visible(a, w, team, v)) &&
+        clear(a, u, v, 0, w.walls)
+      )
     }
+    const target = current && canFight(current) ? current : acquire(u, w.units, canFight)
     u.target = target?.id ?? 0
     if (target) {
       if (dist(u, target) <= u.stats.range + target.r) g.combat.attack(u, target)
@@ -230,13 +254,12 @@ export class Field {
   separate() {
     const g = this.g
     const actors = g.world.units.filter(
-      (v) => alive(v) && !building(v) && !g.combat.dashing(v) && !v.buffs.untargetable,
+      (v) => v.team !== 2 && alive(v) && !building(v) && !g.combat.dashing(v) && !v.buffs.untargetable,
     )
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i]
       for (let j = i + 1; j < actors.length; j++) {
         const b = actors[j]
-        if (a.team === 2 || b.team === 2) continue
         const min = (a.r + b.r) * 0.97
         if (Math.abs(a.x - b.x) > min || Math.abs(a.z - b.z) > min) continue
         const d = dist(a, b)

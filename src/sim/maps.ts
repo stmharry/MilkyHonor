@@ -150,9 +150,10 @@ export function inRiver(a:Arena,p:Vec):boolean {
 // geometry is immutable, so this cache is independent of match state.
 const patches = new WeakMap<Arena,number[]>()
 export function inBrush(a:Arena,p:Vec):number {
-  const grass=a.brush
+  const grass=a.brush, x=p.x, z=p.z
   for (let i=0;i<grass.length;i++) {
-    if (distance2(grass[i],p) > grass[i].r**2) continue
+    const g=grass[i], dx=g.x-x, dz=g.z-z
+    if (dx*dx+dz*dz > g.r*g.r) continue
     let ids=patches.get(a)
     if (!ids) {
       ids=grass.map((_,j)=>j)
@@ -174,10 +175,15 @@ function inside(a:Arena,p:Vec,r:number) {
 }
 
 function blocked(circles:Circle[],from:Vec,to:Vec,r:number) {
+  if (!circles.length) return false
+  // The same segment is checked against every rock. Read polymorphic
+  // endpoints (units, shots, events, points) just once for the whole pass.
+  const x=from.x, z=from.z, tx=to.x, tz=to.z
+  const left=Math.min(x,tx), right=Math.max(x,tx)
+  const top=Math.min(z,tz), bottom=Math.max(z,tz)
   for (const c of circles) {
     const d=c.r+r
-    if ((c.x+d<from.x && c.x+d<to.x) || (c.x-d>from.x && c.x-d>to.x) ||
-        (c.z+d<from.z && c.z+d<to.z) || (c.z-d>from.z && c.z-d>to.z)) continue
+    if (c.x+d<left || c.x-d>right || c.z+d<top || c.z-d>bottom) continue
     if (segmentDistance2(from,to,c)<d*d-EPS) return true
   }
   return false
@@ -249,11 +255,14 @@ export function constrain(a:Arena,from:Vec,to:Vec,radius:number,walls:Wall[]=[],
 
 function sight(a:Arena,f:Frame,team:Team,p:Vec,stealth:boolean,exposed=false) {
   const grass=exposed?-1:inBrush(a,p)
+  const x=p.x, z=p.z
   for (const source of f.units) {
     if (source.team!==team || source.hp<=0) continue
-    const d=distance2(source,p)
     const structure=source.kind==='tower' || source.kind==='crystal'
     const range=structure ? 13 : source.kind==='hero' || source.kind==='clone' ? 15 : 10
+    const dx=source.x-x
+    if (dx>range || dx < -range) continue
+    const dz=source.z-z, d=dx*dx+dz*dz
     if (d>range*range) continue
     if (d>2.5**2 && (stealth || (grass!==-1 && grass!==inBrush(a,source)))) continue
     if (clear(a,source,p,0,f.walls)) return true
