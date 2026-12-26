@@ -1,4 +1,5 @@
 import { boosted, setBoost } from './boost.ts'
+import { resetFlashes } from './motion-events.ts'
 import type {
   Arena,
   EventType,
@@ -497,6 +498,7 @@ export class LocalSession implements Session {
   frame: Frame
   private remaining = 0
   private lead = STEP
+  private lastMotionEvent = 0
   private disposed = false
   private tracks = new Map<number, { unit: Unit; x: number; z: number; dx: number; dz: number }>()
   constructor(options: Options) {
@@ -516,6 +518,7 @@ export class LocalSession implements Session {
   }
   private capture(stepped: boolean) {
     const f = this.game.view(this.team)
+    this.lastMotionEvent = resetFlashes(this.tracks, f.events, this.lastMotionEvent)
     const next: typeof this.tracks = new Map()
     // Only carry motion across consecutive visible, live samples. Game.view
     // shares allies with the simulation, so detach before writing coordinates.
@@ -532,7 +535,6 @@ export class LocalSession implements Session {
         const snap =
           !stepped ||
           dx * dx + dz * dz >= 2.25 ** 2 ||
-          (u.spell === 'flash' && u.spellCd > t.unit.spellCd) ||
           (t.unit.recallUntil > 0 && t.unit.recallUntil <= f.time)
         t.dx = snap ? 0 : dx
         t.dz = snap ? 0 : dz

@@ -1,4 +1,5 @@
 import type { Frame, Unit, Vec } from '../sim/types.ts'
+import { resetFlashes } from '../sim/motion-events.ts'
 
 type Point = Vec & { time: number }
 type Track = Pick<Unit, 'kind' | 'team' | 'hero'> & { points: Point[] }
@@ -15,12 +16,14 @@ function matches(track: Track, unit: Unit) {
 export class RemoteMotion {
   private tracks = new Map<number, Track>()
   private latest = -Infinity
+  private lastMotionEvent = 0
   private clock = 0
   private rate = 1
   private idle = 0
 
   reset(): void {
     this.tracks.clear()
+    this.lastMotionEvent = 0
     this.latest = -Infinity
     this.clock = this.idle = 0
     this.rate = 1
@@ -41,6 +44,7 @@ export class RemoteMotion {
 
     // Rebuild membership on every snapshot, including fog changes between draws.
     const visible = new Map<number, Track>()
+    this.lastMotionEvent = resetFlashes(this.tracks, f.events, this.lastMotionEvent)
     for (const u of f.units) {
       if (u.id === localId || u.hp <= 0) continue
       let track = this.tracks.get(u.id)

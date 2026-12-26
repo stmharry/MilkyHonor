@@ -37,6 +37,22 @@ function sample(motion: RemoteMotion, u: Unit) {
 
 const quantize = (x: number) => Math.round(100 * x) / 100
 
+test('a short Flash snaps once using the cast event even when the enemy timer is private', () => {
+  const motion = new RemoteMotion()
+  motion.capture(frame(0, remote(12)), 1)
+  const after = remote(11)
+  const flash = frame(0.05, after)
+  flash.events.push({ id: 7, time: 0, type: 'spell', tag: 'flash', source: after.id, target: 0, x: 12, z: 5, team: 1 })
+  motion.capture(flash, 1)
+  assert.equal(sample(motion, after).x, 11)
+  const moving = remote(11.2)
+  const stride = frame(0.1, moving)
+  stride.events = flash.events
+  motion.capture(stride, 1)
+  motion.advance(0.07)
+  assert.ok(sample(motion, moving).x < 11.2, 'old Flash did not break the next stride')
+})
+
 for (const hz of [20, 10]) {
   test(`${hz} Hz motion at 60 fps under mobile jitter and ordered batches`, (t) => {
     const motion = new RemoteMotion()

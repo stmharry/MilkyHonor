@@ -165,10 +165,12 @@ await playTest('vamp', async ({ page, out, tap, ready, resize }) => {
     tick.next = g => {
       g.orders.clear(me)
       g.orders.clear(enemy)
-      Object.assign(me, { x: 22, z: 13, hp: me.stats.hp - loss, lastHitAt: g.world.time, attackCd: 0 })
-      Object.assign(enemy, { x: 23.5, z: 13, hp: enemy.stats.hp })
+      // Keep the sample outside the wave path and both towers. A slow
+      // browser may finish the shop pass several waves later than a fast one.
+      Object.assign(me, { x: 29, z: 2.6, hp: me.stats.hp - loss, lastHitAt: g.world.time, attackCd: 0 })
+      Object.assign(enemy, { x: 30.5, z: 2.6, hp: enemy.stats.hp })
     }
-    await until(() => actual().x === 22 && actual().hp === actual().stats.hp - loss, 'heroes in melee range')
+    await until(() => actual().x === 29 && actual().hp === actual().stats.hp - loss, 'heroes in melee range')
   }
   await place(400)
   const health = actual().hp
