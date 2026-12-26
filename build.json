@@ -1,7 +1,7 @@
 {
-  "version": "1.2.0",
-  "revision": "fb78265d52861c78b864cf9f306aa2c5ad539b90",
-  "fingerprint": "096b135cd1cd58b5a481",
+  "version": "1.2.1",
+  "revision": "3569885ef57adcbe35774962a345934840696342",
+  "fingerprint": "57528deb9adb2a4ea0a8",
   "assets": [
     {
       "path": "app-192.png",
@@ -44,14 +44,14 @@
       "sha256": "7d683fd6c3ea2c2ab625c061a508363137d4702a03a63f522a1fa4f31429b33d"
     },
     {
-      "path": "assets/index-C_qNTj-P.js",
-      "bytes": 846666,
-      "sha256": "6322d8f77c4576b7d858af77615580bc2cd43d99a84a78099802f7a0e8c42281"
+      "path": "assets/index-DJwOqb_r.css",
+      "bytes": 169289,
+      "sha256": "b6d2dbd7dacf534ffe505e0ec5c7892de68f755361699bb5dd41957ddfbbfb6f"
     },
     {
-      "path": "assets/index-G0lCQnuB.css",
-      "bytes": 168770,
-      "sha256": "119dddec51da6480df45c0bb1336b9040136d90c407aa3890eda1e145a40a808"
+      "path": "assets/index-Fmqwqhei.js",
+      "bytes": 851022,
+      "sha256": "ef9f5ffae9799745f2860f1fb99b46f6e7a204a26c76b12f8c814143944e12c9"
     },
     {
       "path": "audio/across-the-tea-gardens.mp3",
@@ -105,8 +105,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 1760,
-      "sha256": "9fac9e1304aa513e85e505fd01c2f343ad781be96be3aea85b2f3c3cc96f3830"
+      "bytes": 1981,
+      "sha256": "086aaab6d8655b2e353a6924db17e463042ed4805f366c5233e34f7956791881"
     },
     {
       "path": "manifest.webmanifest",
@@ -120,8 +120,8 @@
     },
     {
       "path": "play.html",
-      "bytes": 1760,
-      "sha256": "9fac9e1304aa513e85e505fd01c2f343ad781be96be3aea85b2f3c3cc96f3830"
+      "bytes": 1981,
+      "sha256": "086aaab6d8655b2e353a6924db17e463042ed4805f366c5233e34f7956791881"
     },
     {
       "path": "portraits/bean.webp",
@@ -160,8 +160,8 @@
     },
     {
       "path": "portraits/little.webp",
-      "bytes": 6488,
-      "sha256": "4c492061a1e2235920bf8221ed3601cc1844a1ae67834bcdca839bafb3974454"
+      "bytes": 7232,
+      "sha256": "4306e5767b4ef31205212969469dd949082222763435c039416868512cff3f3e"
     },
     {
       "path": "portraits/mouse.webp",
@@ -469,5 +469,5 @@
       "sha256": "168827426cb86205bc7992963b1d152651a153e65da8b1e1e79902d55e661f80"
     }
   ],
-  "worker": "66445168e74a63d373992e5920fafc2db050e34c3d34e91f9366759e44e1f157"
+  "worker": "33ef60b1fdc4dca78d09ab69672dc7a4005796c5e3b7961895b650893ec149ee"
 }
