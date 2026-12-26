@@ -1,5 +1,5 @@
 export function isPages(page: URL) {
-  return page.hostname === 'github.io' || page.hostname.endsWith('.github.io')
+  return page.hostname === 'www.stmharry.io' || page.hostname === 'github.io' || page.hostname.endsWith('.github.io')
 }
 
 export function roomCode(value: string) {

@@ -1,0 +1,8 @@
+# 奶蛙榮耀 · Releases
+
+## 0.1.0 · 2026-12-26
+
+- The floating causeway opens for 1v1 AI duels with 奶蛙, 奶鼠, 奶魚, 奶蛋 and 奶貓. The outer tower, crystal, marching minions, fog, brush and center heal rune all run in the shared simulation.
+- Drag to aim in a 50° 3D view, cancel casts, lock a portrait and peek via the minimap. Keyboard, mouse and standard gamepad controls are also available.
+- Buy components and upgrades anywhere, use six summoner spells, heal or recall. Pick one of three AI difficulties.
+- Traditional Chinese, English and Simplified Chinese, an installable offline client, original instrumental tracks and procedural sound effects.

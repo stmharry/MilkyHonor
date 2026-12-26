@@ -73,6 +73,7 @@ export class Hud {
   }
 
   private key=(e:KeyboardEvent)=>{
+    if(!this.active&&e.key==="Tab"&&!e.repeat&&!this.b.blocked()){e.preventDefault();this.open("score");return}
     if(!this.active) return
     if(e.key==='Escape') {
       e.preventDefault()

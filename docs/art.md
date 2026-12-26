@@ -16,3 +16,17 @@ Use case: stylized-concept. A full-bleed horizontal painted landscape banner for
 The [classic mode painting](../public/art/classic.webp) was generated with the built-in imagegen tool using the following prompt.
 
 Use case: stylized-concept. Full-bleed, very wide 2.5:1 landscape painting for a joyful original fantasy strategy game's arena banner. Sweeping emerald and turquoise fantasy canyon from a high oblique aerial vantage. A small bright river meanders diagonally from beneath the clouds through winding tiers of lush green mountain tea gardens to a golden glowing whirlpool. Beautiful elegant alabaster tower with a gilded swept roof, teal streamers and floating sun disk on a raised platform on the RIGHT third of the composition. Other distant ivory lookouts on distant cliffs, fine looping marble bridges leading toward them, plunging waterfalls on the right. Tiny wisps of magical light. Morning rays and fresh golden sky, cloud-capped jagged mountain peaks, deep emerald shadows at the left for a future title. Beautiful loose hand-painted gouache brush strokes, luminous and atmospheric like a rich premium animated feature background. Strong clean silhouettes, vivid highlights. No logos, characters, text, map UI, labels or numbers.
+
+## In-game art
+
+The 17 family actors use the supplied procedural character code as their starting point. The gallery and matches use the same skeletons. The roster portraits are WebGL renders of those models. No photographs, adventure props or external game imagery are included.
+
+- 奶魚 is an upright flippered swimmer with a cream bib and a forked golden tail. 豆奶 has a chestnut bob and a level stainless bowl. 奶茶 laughs over a belly panel and a rim of moving leaves.
+- 奶豆 is a smooth walking orb. 奶屎 has four golden coils and a curved tip. 奶瓶 has a silicone cap and a milk scale.
+- 奶鼠 has a raised fist and a tapered tail. 小奶蛙 has rounded high-stepping feet. 奶雞 uses paddle wings, a broad tail and a flat frog smile.
+- 西格瑪奶蛙 has sculpted muscle planes, a chiseled jaw, a pointing hand and a shoulder turn. 奶兔 has scooped ears and a continuous pear torso. 奶貓 has thick rounded paws.
+- 奶蛙, 奶粉, 奶蛋, 奶狗 and 奶皮子 retain their distinctive stances, smiles and height differences. The high camera uses a separate gaze bias for face readability.
+
+## Sound and type
+
+High Noon and Across the Tea Gardens are original instrumental recordings generated for the game using Sound. Event cues are synthesized in Web Audio. Cloudrise and Daybreak are renamed static subsets of the Noto Sans TC/SC and Noto Serif TC outlines. The Latin display face is Cinzel. The font licenses are in [public/fonts](../public/fonts/).

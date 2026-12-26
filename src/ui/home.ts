@@ -1,0 +1,241 @@
+import { tr, tx } from '../i18n.ts'
+import { prefs, savePrefs } from '../prefs.ts'
+import { milestone, pool, version } from '../release.ts'
+import { heroes } from '../sim/heroes.ts'
+import { LANES, type HeroId, type Lane, type Mode, type Options, type PickConfig } from '../sim/types.ts'
+import type { Showcase } from '../view/showcase.ts'
+import type { Sound } from '../view/audio.ts'
+import type { Surface } from '../view/surface.ts'
+import type { Meta } from '../meta/index.ts'
+import { icon } from './icons.ts'
+import { difficulty, lanes, modes, portrait, roles, spells } from './words.ts'
+import { chooseSpell, help, settings, skills } from './dialog.ts'
+
+const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor" aria-hidden="true">
+  <path d="M0-49C-2-18-16-3-47 0-16 3-2 17 0 49 2 17 16 3 47 0 16-3 2-18 0-49Z"/>
+  <path d="M0-34 34 0 0 34-34 0Z" fill="none" stroke="currentColor" stroke-width="2"/>
+  <circle r="5" fill="#fffce0"/></svg>`
+type Hooks = {
+  play: (o: Options) => void
+  rooms: () => void
+  meta: (name: 'rank' | 'prep' | 'wardrobe' | 'backup') => void
+  draft: () => void
+}
+export class Home {
+  lane: Lane = 'clash'
+  offline = false
+  hasUpdate = false
+  private scroll = 0
+  constructor(
+    private host: HTMLElement,
+    private surface: Surface,
+    private stage: Showcase,
+    private sound: Sound,
+    private profile: Meta,
+    private hooks: Hooks,
+  ) {
+    if (!pool.includes(prefs.hero)) prefs.hero = 'frog'
+    if (milestone < 2) prefs.mode = 'duel'
+    this.lane = heroes[prefs.hero].lanes[0]
+    host.addEventListener('click', (e) => {
+      if (!(e.target instanceof Element)) return
+      const button = e.target.closest('button')
+      if (!button || button.disabled) return
+      const d = button.dataset
+      this.sound.effects.play('click')
+      if (d.pick) this.select(d.pick as HeroId)
+      else if (d.mode) {
+        prefs.mode = d.mode as Mode
+        this.draw()
+      } else if (d.lang) {
+        prefs.lang = d.lang as 'tw' | 'cn' | 'en'
+        this.draw()
+      } else if (d.step) this.offset(Number(d.step))
+      else if (d.meta) this.hooks.meta(d.meta as 'rank' | 'prep' | 'wardrobe' | 'backup')
+      else
+        switch (d.act) {
+          case 'play':
+            this.hooks.play(this.options())
+            break
+          case 'sound':
+            this.sound.toggle()
+            this.draw()
+            break
+          case 'help':
+            help()
+            break
+          case 'skills':
+            this.stage.salute()
+            skills(prefs.hero)
+            break
+          case 'spell':
+            chooseSpell(() => this.draw())
+            break
+          case 'settings':
+            settings(this.surface, this.sound).addEventListener('close', () => {
+              if (!this.host.hidden) this.draw()
+            })
+            break
+          case 'rooms':
+            this.hooks.rooms()
+            break
+          case 'draft':
+            this.hooks.draft()
+            break
+          case 'update':
+            location.reload()
+            break
+        }
+      savePrefs()
+    })
+    host.addEventListener('change', (e) => {
+      const select = e.target
+      if (!(select instanceof HTMLSelectElement)) return
+      if (select.name === 'lane') {
+        this.lane = select.value as Lane
+        if (this.lane === 'jungle') prefs.spell = 'smite'
+        this.draw()
+      }
+      if (select.name === 'difficulty') prefs.difficulty = select.value as typeof prefs.difficulty
+      savePrefs()
+    })
+    window.addEventListener('keydown', (e) => {
+      if (
+        document.querySelector('dialog[open]') ||
+        this.host.hidden ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLInputElement ||
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey
+      )
+        return
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        this.offset(e.key === 'ArrowLeft' ? -1 : 1)
+        e.preventDefault()
+      }
+      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !e.repeat)
+        this.hooks.play(this.options())
+    })
+  }
+  options(): Options {
+    const player: PickConfig = {
+      hero: prefs.hero,
+      team: 0,
+      name: prefs.name,
+      lane: prefs.mode === 'duel' ? 'mid' : this.lane,
+      spell: prefs.spell,
+      ...(milestone >= 4 ? this.profile.loadout(prefs.hero) : {}),
+    }
+    return {
+      mode: prefs.mode,
+      players: [player],
+      difficulty: prefs.difficulty,
+      seed: crypto.getRandomValues(new Uint32Array(1))[0],
+      pool: [...pool],
+    }
+  }
+  private offset(n: number) {
+    this.select(pool[(pool.indexOf(prefs.hero) + pool.length + n) % pool.length])
+  }
+  select(id: HeroId) {
+    if (prefs.hero === id) {
+      this.stage.salute()
+      return
+    }
+    prefs.hero = id
+    this.lane = heroes[id].lanes[0]
+    if (prefs.mode === 'classic' && this.lane === 'jungle') prefs.spell = 'smite'
+    savePrefs()
+    this.draw()
+  }
+  status() {
+    const el = this.host.querySelector('.release')
+    if (!el) return
+    const l = prefs.lang
+    el.innerHTML = this.hasUpdate
+      ? `<button data-act="update">${tx(l, '更新遊戲', 'Update game', '更新游戏')}</button>`
+      : `<i class="${this.offline ? 'ready' : ''}"></i>${this.offline ? tx(l, '可離線遊玩', 'Offline ready', '可离线游玩') + ' · ' : ''}v${version}`
+  }
+  draw() {
+    const p = prefs,
+      l = p.lang,
+      id = p.hero,
+      h = heroes[id]
+    const t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
+    this.profile.lang = l
+    document.documentElement.lang = l === 'tw' ? 'zh-Hant' : l === 'cn' ? 'zh-Hans' : 'en'
+    document.body.dataset.page = 'home'
+    this.host.hidden = false
+    const old = this.host.querySelector('.scrollcast')
+    if (old) this.scroll = old.scrollLeft
+    const round = (act: string, svg: string, label: string) =>
+      `<button class="round" data-act="${act}" title="${label}" aria-label="${label}">${icon(svg)}</button>`
+    const mode = (m: Mode) => `<button data-mode="${m}" aria-pressed="${p.mode === m}" class="mode ${m}">
+      <span class="vista"></span><span class="label"><b>${m === 'duel' ? '1v1' : '5v5'}</b><strong>${tr(l, modes[m])}</strong></span>
+      <i>${icon('check', 16)}</i></button>`
+    const portraitList = pool
+      .map(
+        (
+          pid,
+        ) => `<button data-pick="${pid}" aria-label="${tr(l, heroes[pid].name)}" aria-pressed="${id === pid}" title="${tr(l, heroes[pid].name)}">
+      <span style="--team:${heroes[pid].color}"><img draggable="false" src="${portrait(pid)}" alt=""></span></button>`,
+      )
+      .join('')
+    this.host.innerHTML = `
+      <div class="horizon"></div>
+      <header class="brand" aria-label="奶蛙榮耀 · Honor of Milky">
+        <div class="sun">${flower}</div>
+        <h1 data-copy="${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}">${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}</h1>
+        <span>Honor of Milky</span>
+      </header>
+      <nav class="utility">
+        ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe">${icon('coin', 21)} ${this.profile.coins}</button>` : ''}
+        <div class="locales" aria-label="Language">${(['tw', 'en', 'cn'] as const).map((k, i) => `<button data-lang="${k}" aria-pressed="${l === k}">${['繁', 'EN', '简'][i]}</button>`).join('')}</div>
+        ${round('sound', p.muted ? 'mute' : 'sound', t('音效', 'Sound'))}
+        ${round('help', 'help', t('戰場指南', 'Field guide', '战场指南'))}
+        ${round('settings', 'settings', t('設定', 'Settings', '设置'))}
+      </nav>
+      <section class="hero-copy">
+        <div class="epithet">${flower}${tr(l, h.title)}</div>
+        <h2 class="${id === 'sigma' ? 'wide-name' : ''}">${tr(l, h.name)}</h2>
+        <div class="hero-role">${icon(h.lanes[0], 18)} ${h.lanes.map((r) => tr(l, lanes[r])).join(' / ')}<i></i>${tr(l, roles[h.role])}</div>
+        <div class="moves">${[h.passive, ...h.skills].map((s, i) => `<button class="medallion" data-act="skills" title="${tr(l, s.name)}" aria-label="${tr(l, s.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</button>`).join('')}</div>
+      </section>
+      <section class="cast" aria-label="${t('英雄', 'Heroes')}">
+        <button data-step="-1" aria-label="${t('上一位', 'Previous')}">${icon('left')}</button>
+        <div class="scrollcast">${portraitList}</div>
+        <button data-step="1" aria-label="${t('下一位', 'Next')}">${icon('right')}</button>
+      </section>
+      <section class="playbook ${milestone === 1 ? 'one' : ''}">
+        <div class="mode-heading">${flower}${t('選擇模式', 'Game mode', '选择模式')}${flower}</div>
+        ${milestone >= 2 ? mode('classic') : ''}${mode('duel')}
+        <div class="rules">
+          <button data-act="spell" title="${t('召喚師技能', 'Summoner spell', '召唤师技能')}">${icon(p.spell, 33)}<span>${tr(l, spells[p.spell])}</span></button>
+          ${p.mode === 'classic' ? `<label>${icon(this.lane, 19)}<select name="lane" aria-label="${t('分路', 'Lane')}">${LANES.map((r) => `<option value="${r}" ${r === this.lane ? 'selected' : ''}>${tr(l, lanes[r])}</option>`).join('')}</select></label>` : ''}
+          <label><em>AI</em><select name="difficulty" aria-label="${t('難度', 'Difficulty', '难度')}">${Object.entries(
+            difficulty,
+          )
+            .map(
+              ([k, v]) => `<option value="${k}" ${k === p.difficulty ? 'selected' : ''}>${tr(l, v)}</option>`,
+            )
+            .join('')}</select></label>
+        </div>
+        ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button>` : ''}</div>` : ''}
+        <button class="launch" data-act="play"><span>${flower}${t('開始對戰', 'Play now', '开始对战')}${flower}</span></button>
+      </section>
+      ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => `<button data-meta="${k}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${[this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')][i]}</span></button>`).join('')}</nav>` : ''}
+      <div class="release"></div>
+    `
+    this.status()
+    const rail = this.host.querySelector<HTMLElement>('.scrollcast')!
+    rail.scrollLeft = this.scroll
+    const selected = rail.querySelector<HTMLElement>('[aria-pressed="true"]')!
+    if (
+      selected.offsetLeft < rail.scrollLeft + 2 ||
+      selected.offsetLeft + selected.offsetWidth > rail.scrollLeft + rail.clientWidth - 2
+    )
+      rail.scrollLeft = selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2
+    this.stage.show(id, milestone >= 4 ? this.profile.loadout(id) : {})
+  }
+}

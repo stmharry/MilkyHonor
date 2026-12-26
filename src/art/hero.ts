@@ -398,7 +398,7 @@ export class Hero {
       this.spine.rotation.y=Math.sin(pose.climb)*.188
       this.head.rotation.x=-.41
     }
-    if(pose.battle)this.head.rotation.x-=this.pink?.18:.085
+    if(pose.battle)this.head.rotation.x-=this.pink?.35:.335
     this.model.rotation.x = roll*TAU
     this.model.scale.set(1+.19*dodge,1-.36*dodge,1+.12*dodge)
     this.model.position.y = 1.07*(1-Math.cos(roll*TAU))*this.model.scale.y+.07*dodge
@@ -412,7 +412,8 @@ export class Hero {
       const {side,thigh,calf,foot} = this.limbs[k]
       // Targets are relative to the resting socket, even on successive hits.
       const socket=shoulderBind[k].socket
-      this.eyes[k].scale.y=(.98-.22*stunned)*(1-.94*closed)
+      this.eyes[k].scale.setScalar(pose.battle?1.15:1)
+      this.eyes[k].scale.y*=(.98-.22*stunned)*(1-.94*closed)
       this.pupils[k].set(side*(this.pink?-.34:.022)+gaze*(this.pink?1-.69*this.proud:1),
         (pose.battle?.19:-.03)+(this.pink?.083:.003)*this.think-(this.pink?.298:.239)*this.proud-.208*this.glance)
         .clampLength(0,.74)

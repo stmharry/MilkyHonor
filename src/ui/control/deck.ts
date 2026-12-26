@@ -1,14 +1,11 @@
 import { tr, tx } from '../../i18n.ts'
 import { heroes } from '../../sim/heroes.ts'
 import { items } from '../../sim/items.ts'
-import type { Lang, Spell, Unit, Words } from '../../sim/types.ts'
+import type { Lang, Unit } from '../../sim/types.ts'
 import { icon } from '../icons.ts'
 import { keys, slots, type Key } from './input.ts'
 
-const spells: Record<Spell, Words> = {
-  flash:['閃現','Flash','闪现'], smite:['懲擊','Smite','惩击'], execute:['斬殺','Execute','斩杀'],
-  heal:['治療','Heal','治疗'], cleanse:['淨化','Cleanse','净化'], weaken:['弱化','Weaken','弱化']
-}
+import {spells} from '../words.ts'
 const padHints: Record<Key,string> = {
   attack:'RT', last:'X', push:'Y', q:'RB', e:'LB', r:'LT',
   recall:'←', heal:'↓', spell:'↑', active:'→'

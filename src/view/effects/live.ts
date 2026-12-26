@@ -133,7 +133,7 @@ export function status(g: Ink, u: Unit, now: number) {
     const c = active('stun') ? gold : active('taunt') ? red : paints.cat.base
     g.arc(u, 0.7, 0.06, c, 0.95, h, now * 6, 5.4)
     for (let j = 0; j < 3; j++) g.gem(radial(u, now * 6 + (j * TAU) / 3, 0.65), h, 0.19, 0.22, c, 1, now * 6)
-  } else if (active('revive') || active('reveal')) {
+  } else if (active('revive') || (active('reveal') && u.buffs.reveal?.source!==u.id)) {
     g.arc(u, 0.5, 0.09, active('revive') ? gold : red, 1, h, now * 3, 5.3)
     g.gem(u, h, 0.18, 0.27, white, 0.98)
   }

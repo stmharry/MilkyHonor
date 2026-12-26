@@ -9,6 +9,7 @@ import {Rooms, type Factory, type Peer} from './rooms.ts'
 import {validate} from './validation.ts'
 
 const mime = new Map(Object.entries({
+  '.txt':'text/plain; charset=utf-8',
   '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8',
   '.js':'text/javascript; charset=utf-8', '.mjs':'text/javascript; charset=utf-8',
   '.json':'application/json', '.webmanifest':'application/manifest+json',

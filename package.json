@@ -13,7 +13,12 @@
     "preview": "vite preview",
     "test": "node --import tsx --test --test-concurrency=1 tests/*.test.ts",
     "publish:pages": "node scripts/publish.mjs",
-    "verify:pages": "node scripts/verify-pages.mjs"
+    "verify:pages": "node scripts/verify-pages.mjs",
+    "test:browser": "node --import tsx scripts/smoke.mjs",
+    "test:art": "node scripts/studio.mjs && node scripts/field.mjs",
+    "fonts": "node scripts/fonts.mjs",
+    "portraits": "node scripts/studio.mjs --portraits",
+    "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
     "three": "0.188.0",

@@ -1,0 +1,192 @@
+import { tx, tr } from '../i18n.ts'
+import { prefs, savePrefs, type Prefs } from '../prefs.ts'
+import { heroes } from '../sim/heroes.ts'
+import { SPELLS, type HeroId } from '../sim/types.ts'
+import type { Sound } from '../view/audio.ts'
+import type { Surface } from '../view/surface.ts'
+import { icon } from './icons.ts'
+import { spells, spellDetails } from './words.ts'
+
+export const popups = {
+  get open() {
+    return !!document.querySelector('dialog.prompt[open]')
+  },
+  close() {
+    document.querySelector<HTMLDialogElement>('dialog.prompt[open]')?.close()
+  },
+}
+
+export function promptBox(title: string, html: string) {
+  const l = prefs.lang
+  const el = document.createElement('dialog')
+  el.className = 'prompt'
+  el.setAttribute('aria-label', title)
+  el.innerHTML = `<header><h2>${title}</h2><button data-dismiss aria-label="${tx(l, '關閉', 'Close', '关闭')}">${icon('close')}</button></header><section>${html}</section>`
+  el.addEventListener('click', (e) => {
+    if (e.target === el || (e.target instanceof Element && e.target.closest('[data-dismiss]'))) el.close()
+  })
+  el.addEventListener('close', () => el.remove(), { once: true })
+  document.body.append(el)
+  el.showModal()
+  return el
+}
+
+export function skills(id: HeroId) {
+  const h = heroes[id],
+    l = prefs.lang
+  return promptBox(
+    tr(l, h.name) + ' · ' + tx(l, '技能', 'Abilities'),
+    [h.passive, ...h.skills]
+      .map(
+        (s, i) =>
+          `<article class="skill-row"><span class="medallion">${icon(id + '-' + (i ? i - 1 : 'p'), 54)}</span><div><h3>${tr(l, s.name)}<small>${i ? ['Q', 'E', 'R'][i - 1] + ' · ' + h.skills[i - 1].cd + 's' : tx(l, '被動', 'Passive', '被动')}</small></h3><p>${tr(l, s.desc)}</p></div></article>`,
+      )
+      .join(''),
+  )
+}
+
+export function chooseSpell(again: () => void) {
+  const l = prefs.lang
+  const panel = promptBox(
+    tx(l, '召喚師技能', 'Summoner spell', '召唤师技能'),
+    SPELLS.map(
+      (s) =>
+        `<button data-spell="${s}" class="skill-row" aria-pressed="${prefs.spell === s}"><span class="medallion">${icon(s, 51)}</span><div><h3>${tr(l, spells[s])}</h3><p>${tr(l, spellDetails[s])}</p></div></button>`,
+    ).join(''),
+  )
+  panel.querySelectorAll<HTMLButtonElement>('[data-spell]').forEach(
+    (btn) =>
+      (btn.onclick = () => {
+        prefs.spell = btn.dataset.spell as Prefs['spell']
+        savePrefs()
+        panel.close()
+        again()
+      }),
+  )
+}
+
+export function help() {
+  const l = prefs.lang
+  const t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
+  return promptBox(
+    t('戰場指南', 'Field guide', '战场指南'),
+    `<div class="guide">` +
+      [
+        [
+          t('勝利條件', 'Victory', '胜利条件'),
+          t(
+            '跟著己方小兵摧毀一路的所有防禦塔，再擊破敵方水晶。小兵先進塔，才有人替你挨打。',
+            'Escort your wave. Break every tower on one lane, then destroy the enemy crystal. Let the minions take the first shot.',
+            '跟着己方小兵摧毁一路的所有防御塔，再击破敌方水晶。小兵先进塔，才有人替你挨打。',
+          ),
+        ],
+        [
+          t('觸控', 'Touch', '触控'),
+          t(
+            '左下方拖曳移動，按住普攻連打。拖曳技能瞄準，放手施放；拖到右上角取消。點敵方頭像鎖定。',
+            'Drag on the left to move. Hold attack to repeat. Drag a skill to aim and release to cast, or drag to the upper-right cross to cancel. Tap a portrait to lock on.',
+            '左下方拖动移动，按住普攻连打。拖动技能瞄准，松手施放，拖到右上角取消。点敌方头像锁定。',
+          ),
+        ],
+        [
+          t('鍵盤與滑鼠', 'Keys & mouse', '键盘与鼠标'),
+          t(
+            'WASD 或右鍵移動，右鍵指定敵人。空白鍵普攻，X 補刀，C 推塔。Q、E（或 Shift+W）、R 施放技能。輕按 D 或 Shift+D 召喚技，長按 D 向右。F 恢復，B 回城，G 裝備。',
+            'WASD or right-click to move, right-click a target to attack. Space attacks, X last-hits, C pushes. Q, E (or Shift+W), R cast skills. Tap D or use Shift+D to cast your spell. Hold D to move right. F heals, B recalls, G uses an item.',
+            'WASD 或右键移动，右键指定敌人。空格键普攻，X 补刀，C 推塔。Q、E（或 Shift+W）、R 施放技能。轻按 D 或 Shift+D 召唤技，长按 D 向右。F 恢复，B 回城，G 装备。',
+          ),
+        ],
+        [
+          t('控制器', 'Gamepad'),
+          t(
+            '左搖桿移動，右搖桿瞄準。RB、LB、LT 施放技能，A 或 RT 普攻，B 取消，X 補刀，Y 推塔。方向鍵上召喚、下恢復、左回城、右裝備。',
+            'Left stick moves, right stick aims. RB, LB and LT cast. A or RT attacks, B cancels, X last-hits and Y pushes. D-pad up casts, down heals, left recalls and right uses gear.',
+            '左摇杆移动，右摇杆瞄准。RB、LB、LT 施放技能，A 或 RT 普攻，B 取消，X 补刀，Y 推塔。方向键上召唤、下恢复、左回城、右装备。',
+          ),
+        ],
+        [
+          t('情報與補給', 'Vision & gear', '情报与补给'),
+          t(
+            '拖曳小地圖查看戰況。草叢可隱蔽，靠近就會被看見。左側商店隨時買裝，點上方比分查看雙方裝備。',
+            'Drag the map to peek. Brush hides you until enemies approach. Buy gear anywhere on the left, and tap the score to inspect both teams.',
+            '拖动小地图查看战况。草丛可隐蔽，靠近就会被看见。左侧商店随时买装，点上方比分查看双方装备。',
+          ),
+        ],
+      ]
+        .map(([name, body]) => `<article><h3>${name}</h3><p>${body}</p></article>`)
+        .join('') +
+      '</div>',
+  )
+}
+
+export function settings(surface: Surface, sound: Sound, leave?: () => void, online = false) {
+  const l = prefs.lang,
+    t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
+  const quality = [
+    ['auto', t('自動', 'Auto', '自动')],
+    ['detail', t('精緻', 'Detail', '精致')],
+    ['battery', t('省電', 'Battery', '省电')],
+  ]
+  const panel = promptBox(
+    leave && !online ? t('暫停', 'Paused', '暂停') : t('設定', 'Settings', '设置'),
+    `
+    ${!leave ? `<label>${t('暱稱', 'Nickname', '昵称')}<input maxlength="14" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>` : ''}
+    <label>${t('畫質', 'Quality', '画质')}<select>${quality.map(([q, title]) => `<option value="${q}" ${q === prefs.quality ? 'selected' : ''}>${title}</option>`).join('')}</select></label>
+    <label>${t('音樂', 'Music', '音乐')}<input type="range" min="0" max="100" value="${Math.round(prefs.music * 100)}" data-level="music"></label>
+    <label>${t('音效', 'Effects')}<input type="range" min="0" max="100" value="${Math.round(prefs.effects * 100)}" data-level="effects"></label>
+    <label>${t('靜音', 'Mute', '静音')}<input type="checkbox" ${prefs.muted ? 'checked' : ''}></label>
+    ${online ? `<p>${t('連線對戰仍在進行。', 'The online match is still running.', '连线对战仍在进行。')}</p>` : ''}
+    <footer><button data-guide>${icon('help', 19)}${t('指南', 'Guide')}</button>${document.fullscreenEnabled ? `<button data-full>${icon('fullscreen', 19)}${t('全螢幕', 'Fullscreen', '全屏')}</button>` : ''}
+    ${leave ? `<button data-abandon>${t('離開', 'Leave', '离开')}</button>` : ''}
+    <button class="bronze" data-dismiss>${leave ? t('繼續', 'Resume', '继续') : t('完成', 'Done')}</button></footer>`,
+  )
+  const name = panel.querySelector<HTMLInputElement>('[maxlength]')
+  if (name) {
+    name.value = prefs.name
+    name.oninput = () => {
+      prefs.name = name.value.trim()
+    }
+  }
+  const q = panel.querySelector('select')!
+  q.onchange = () => {
+    prefs.quality = q.value as Prefs['quality']
+    surface.quality(prefs.quality)
+  }
+  const mute = panel.querySelector<HTMLInputElement>('[type=checkbox]')!
+  mute.onchange = () => {
+    if (prefs.muted !== mute.checked) sound.toggle()
+  }
+  panel.querySelectorAll<HTMLInputElement>('[data-level]').forEach(
+    (input) =>
+      (input.oninput = () => {
+        prefs[input.dataset.level as 'music' | 'effects'] = Number(input.value) / 100
+        if (prefs.muted) {
+          sound.toggle()
+          mute.checked = false
+        }
+        sound.sync()
+      }),
+  )
+  panel.querySelector<HTMLButtonElement>('[data-guide]')!.onclick = () => help()
+  const full = panel.querySelector<HTMLButtonElement>('[data-full]')
+  if (full)
+    full.onclick = () => {
+      void (
+        document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
+      ).catch(() => {})
+    }
+  if (leave)
+    panel.querySelector<HTMLButtonElement>('[data-abandon]')!.onclick = () => {
+      const confirm = promptBox(
+        t('離開戰場？', 'Leave match?', '离开战场？'),
+        `<p>${online ? t('隊友將由電腦接手。', 'A bot will take your place.', '队友将由电脑接手。') : t('本局將結束，沒有結算獎勵。', 'This match will end without rewards.', '本局将结束，没有结算奖励。')}</p><footer><button data-dismiss>${t('取消', 'Cancel')}</button><button class="bronze" data-leave>${t('確定離開', 'Leave', '确定离开')}</button></footer>`,
+      )
+      confirm.querySelector<HTMLButtonElement>('[data-leave]')!.onclick = () => {
+        confirm.close()
+        panel.close()
+        leave()
+      }
+    }
+  panel.addEventListener('close', savePrefs)
+  return panel
+}

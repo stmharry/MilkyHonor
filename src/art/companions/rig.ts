@@ -187,6 +187,7 @@ export class Rig extends DetailBuilder {
     let t=this.seed, step=0, runSpeed=0, air=0, lean=0
     const settle=contact(root,model,mesh)
     const dart=this.role==='dog'||this.role==='cat'||this.role==='fish'||this.role==='veil'
+    const raiseGaze=this.role==='sigma'?.446:this.role==='soy'?.11:this.role==='veil'?.08:.086
     const actor:Actor = {root,detail,animate(dt,pose){
       t+=dt
       const {speed=0,stance,roll=0,slam=0,charge=0,hurt=0,punch=0,swing=0,look=0}=pose
@@ -207,7 +208,7 @@ export class Rig extends DetailBuilder {
       body.rotation.set(.16*run+.19*air+.27*charge+.13*action-.15*hurt+(split?0:nod),
         -.18*run*cos(step)+.31*punch-.7*swing+(split?0:turn),
         .06*run*sin(step)+.029*sin(1.7*t)+.08*lean)
-      if(split) head.rotation.set(nod-.12*run,turn,.045*sin(2*t)-.14*lean)
+      if(split) head.rotation.set(nod-.12*run-(pose.battle?raiseGaze:0),turn,.045*sin(2*t)-.14*lean)
       const dodge=sin(Math.PI*roll)
       model.rotation.x = dart?-.09*dodge:TAU*roll
       model.scale.set(1+.115*dodge,1-(dart?.25:.31)*dodge,1+(dart?.216:-.124)*dodge)

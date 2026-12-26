@@ -1,0 +1,73 @@
+/* Built with its own inventory so a mixed CDN rollout cannot replace a good offline copy. */
+const inventory = __INVENTORY__
+const scope = self.registration.scope
+const prefix = 'milky-honor/' + scope + '/'
+const name = prefix + inventory.revision + '-' + inventory.fingerprint
+const target = (path) => new URL(path, scope).href
+const accepted = new Set(inventory.assets.map((e) => target(e.path)))
+const index = target('index.html')
+self.addEventListener('install', (event) =>
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(name)
+      const queue = [...inventory.assets]
+      async function preload() {
+        while (queue.length) {
+          const file = queue.shift()
+          const address = target(file.path)
+          const response = await fetch(address + '?release=' + inventory.fingerprint, {
+            cache: 'reload',
+            credentials: 'same-origin',
+          })
+          if (!response.ok) throw Error('Unavailable ' + file.path)
+          const bytes = await response.clone().arrayBuffer()
+          const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) =>
+            n.toString(16).padStart(2, '0'),
+          ).join('')
+          if (digest !== file.sha256) throw Error('Incomplete deployment ' + file.path)
+          await cache.put(address, response)
+        }
+      }
+      await Promise.all([preload(), preload(), preload(), preload()])
+      await self.skipWaiting()
+    })(),
+  ),
+)
+self.addEventListener('activate', (event) =>
+  event.waitUntil(
+    (async () => {
+      for (const key of await caches.keys())
+        if (key.startsWith(prefix) && key !== name) await caches.delete(key)
+      await self.clients.claim()
+    })(),
+  ),
+)
+self.addEventListener('message', (e) => {
+  if (e.data === 'version')
+    e.source?.postMessage({ type: 'offline', version: inventory.version, revision: inventory.revision })
+})
+async function read(request, address) {
+  const saved = await (await caches.open(name)).match(address)
+  if (!saved) return fetch(request)
+  const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') || '')
+  if (!range || (!range[1] && !range[2])) return saved
+  const bytes = await saved.arrayBuffer(),
+    length = bytes.byteLength
+  const first = range[1] ? +range[1] : Math.max(0, length - Number(range[2]))
+  const last = range[1] && range[2] ? Math.min(length - 1, +range[2]) : length - 1
+  const headers = new Headers({ 'Content-Type': saved.headers.get('Content-Type'), 'Accept-Ranges': 'bytes' })
+  if (first > last) {
+    headers.set('Content-Range', 'bytes */' + length)
+    return new Response(null, { status: 416, headers })
+  }
+  headers.set('Content-Range', 'bytes ' + first + '-' + last + '/' + length)
+  headers.set('Content-Length', String(last - first + 1))
+  return new Response(bytes.slice(first, last + 1), { status: 206, headers })
+}
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  if (request.method !== 'GET' || !request.url.startsWith(scope)) return
+  const address = request.url.split('?')[0]
+  if (address === scope || address === index) event.respondWith(read(request, index))
+  else if (accepted.has(address)) event.respondWith(read(request, address))
+})
