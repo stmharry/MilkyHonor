@@ -89,7 +89,7 @@ const report = {
 const viewport = { width: 844, height: 390 }
 const errors = []
 const save = () => writeFileSync(join(out, 'browser.json'), JSON.stringify(report, null, 2) + '\n')
-try {
+async function run() {
   game.server.listen(0, '127.0.0.1')
   await once(game.server, 'listening')
   const site = 'http://127.0.0.1:' + game.server.address().port + '/'
@@ -109,6 +109,31 @@ try {
         route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text }),
       )
     return page
+  }
+  // The short trials capture the first frames of a fight. Take a longer
+  // sample in a separate context to distinguish steady cost from cold spikes.
+  if (process.env.SUSTAINED === '1') {
+    const page = await pageFor(true)
+    await page.goto(site)
+    await page.waitForFunction(() => !!window.profile)
+    const sample = await page.evaluate(async () => {
+      const profile = window.profile
+      profile.start()
+      const setup = profile.fight()
+      profile.frames(12)
+      const frames = profile.frames(180)
+      const disposed = profile.close()
+      await profile.stop()
+      return { setup, frames, disposed }
+    })
+    assert.equal(sample.setup.visible, 20)
+    assert.equal(sample.disposed.geometries, 0)
+    assert.deepEqual(errors, [])
+    const data = { version, revision, engine: report.engine, cpu: report.cpu, ...sample }
+    writeFileSync(join(out, 'sustained.json'), JSON.stringify(data, null, 2) + '\n')
+    console.log('Saved', sample.frames.length, 'steady combat frames in', out)
+    await page.close()
+    return
   }
   for (const kind of ['home', 'broadcast']) {
     for (let i = 0; i < iterations; i++) {
@@ -222,6 +247,9 @@ try {
   }
   assert.deepEqual(errors, [])
   console.log('Saved', out)
+}
+try {
+  await run()
 } finally {
   await b.close()
   await game.close()

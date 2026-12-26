@@ -1,7 +1,7 @@
 // Usage: node scripts/profile-report.mjs BEFORE_DIR AFTER_DIR [OUTPUT_DIR]
 // Each input contains the raw JSON from the two profiling commands.
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 const [before, after, out = after] = process.argv.slice(2)
 if (!before || !after) throw Error('Expected two profile directories')
@@ -12,6 +12,12 @@ const median = (values) => {
 }
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length
 const fmt = (n, d = 1) => n.toLocaleString('en-US', { maximumFractionDigits: d })
+const sustained = existsSync(join(before, 'sustained.json'))
+assert.equal(
+  sustained,
+  existsSync(join(after, 'sustained.json')),
+  'Provide both sustained samples or neither',
+)
 function read(dir) {
   const file = (key) => JSON.parse(readFileSync(join(dir, key + '.json')))
   const b = file('browser'),
@@ -60,6 +66,20 @@ function read(dir) {
     kill: median(b.media.map((t) => t.killStart)),
     portraits: median(b.media.map((t) => t.onReveal)),
   }
+  if (sustained) {
+    const extra = file('sustained')
+    for (const prop of ['cpu', 'engine', 'version', 'revision']) assert.equal(extra[prop], b[prop], prop)
+    assert.equal(extra.frames.length, 180)
+    assert.equal(extra.setup.visible, 20)
+    for (const [name, field] of [
+      ['submit', 'submitMs'],
+      ['frame', 'fencedMs'],
+    ]) {
+      const samples = extra.frames.map((r) => r[field]).sort((a, b) => a - b)
+      series[name + 'Mean'] = mean(samples)
+      series[name + 'P95'] = samples[Math.ceil(samples.length * 0.95) - 1]
+    }
+  }
   return { b, s, series }
 }
 const A = read(before),
@@ -87,8 +107,16 @@ const rows = [
   ['calls', 'Draw calls per frame', ''],
   ['triangles', 'Triangles per frame', ''],
   ['update', 'JS update without WebGL', 'ms', 3],
-  ['submit', 'Submit frame', 'ms', 3],
-  ['fence', 'Complete software frame', 'ms'],
+  ['submit', 'Initial frame submission', 'ms', 3],
+  ['fence', 'Initial software frame', 'ms'],
+  ...(sustained
+    ? [
+        ['submitMean', 'Sustained submission', 'ms', 3],
+        ['submitP95', 'Sustained submission p95', 'ms', 3],
+        ['frameMean', 'Sustained software frame', 'ms'],
+        ['frameP95', 'Sustained frame p95', 'ms'],
+      ]
+    : []),
   ['back', 'Fog return submission', 'ms'],
   ['heroes', 'Hero rebuilds per return', ''],
   ['minions', 'Minion rebuilds per wave', ''],
@@ -141,7 +169,7 @@ console.log(table)
 
 const sections = [
   ['Launch', ['entry', 'home', 'floor', 'cold', 'rematch']],
-  ['Teamfight', ['calls', 'triangles', 'fence', 'back']],
+  ['Teamfight', ['calls', 'triangles', 'submit', 'fence', ...(sustained ? ['frameMean'] : []), 'back']],
   ['Simulation', ['step', 'view', 'alloc']],
 ]
 const plots = sections
@@ -154,7 +182,9 @@ const plots = sections
         return (
           '<div class="metric"><div class="name">' +
           r.name +
-          '</div><strong>' +
+          '</div><strong' +
+          (r.change > 0 ? ' class="higher"' : '') +
+          '>' +
           r.delta.replace('-', '−') +
           '</strong>' +
           '<div class="bars"><span style="width:' +
@@ -183,6 +213,7 @@ const html =
   '.bars{height:17px;display:flex;gap:3px;flex-direction:column;justify-content:center;grid-row:1;grid-column:2}.bars span{display:block;height:6px;border-radius:2px;min-width:1px}.bars span:first-child,.key:first-child i{background:var(--chart-2,#a47d47);opacity:.66}.bars span:nth-child(2),.key:nth-child(2) i{background:var(--chart-1,#147c72)}' +
   '.nums{grid-column:3;grid-row:1;text-align:right;white-space:nowrap;font-size:12px}.nums b{font-weight:650}strong{grid-column:4;grid-row:1;text-align:right;font-size:12px;color:var(--success,#168664)}' +
   'footer{font-size:12px;line-height:1.5;color:var(--muted-foreground,GrayText)}@media(max-width:595px){.metric{grid-template-columns:minmax(0,1fr) auto;gap:2px 9px}.bars{grid-column:1;grid-row:2}.nums{grid-column:2;grid-row:2;font-size:11px}strong{grid-column:2}.name{font-size:12px}.metric{padding:7px 0}}' +
+  'strong.higher{color:var(--warning,#c57b23)}' +
   '</style></head><body><header><b>Classic 5v5</b><div class="legend"><div class="key"><i></i>' +
   prev +
   '</div><div class="key"><i></i>' +

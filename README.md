@@ -15,6 +15,7 @@ Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family 
 - Step into side brush to hide. In Classic and Duel, collect a rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
 - Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
+- Home, rooms, drafts and the spectator view load separately. Offline installation saves them all. When an update arrives during a match, finish the game and reload at Home to switch versions.
 
 ### 單中大亂鬥 · ARAM
 
@@ -83,6 +84,14 @@ These 51 recordings ship with the game. Playback works offline without credentia
 | Peek, lock, shop | Drag map, tap enemy portrait or shop | Same with mouse | |
 | Score, pause | Tap score or settings | Tab, Escape | |
 
+### 畫質與操作回饋 · Match feedback
+
+在「設定」打開「顯示 FPS 與畫質」可查看幀率和畫質模式。支援震動的裝置可另開「擊殺與施放技能時震動」。兩項預設都關閉。靜音時不震動。技能回復時會亮起一圈，開啟系統的減少動態效果可關閉動畫。
+
+In **Settings**, enable **Show FPS & quality** to see the frame rate and Auto, Detail or Battery mode during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
+
+The room badge shows round-trip time. Green means under 40 ms, amber means 40–100 ms and red means over 100 ms. If **重新連線中… / Reconnecting…** appears, leave the match open while the client tries to recover your seat. The badge returns when fresh match data arrives.
+
 ### 隊伍訊號 · Talk to your team
 
 點右邊的對話泡泡，選擇集合、撤退、敵人消失或進攻野區首領。按住拖到圖示上再放開也行。輕點小地圖可標記位置，按住或拖動則移動鏡頭。點 **表情** 後試試「卡腳塞！沒鞋！」。
@@ -93,7 +102,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 1.3.0** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.3.0/MilkyHonor-1.3.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Restart the host and reload the game on all phones and TVs. Room protocol v6 and existing profiles carry over. If an older tab shows a version error, close it and rescan the QR code.
+**Updating to 1.4.0** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.4.0/MilkyHonor-1.4.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Restart the host and reload the game on all phones and TVs. Room protocol v6 and existing profiles carry over. If an older tab shows a version error, close it and rescan the QR code.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -196,6 +205,8 @@ npm run dev
 
 - `npm test` runs the deterministic engine, game rules, art, UI, transport and server tests.
 - `npm run build` typechecks and builds a relocatable site under `dist/`. The service worker is production-only.
+- `npm run test:split` checks player and spectator requests, stops the origin and starts a bot match offline. `npm run test:feel` checks the control settings, readiness, vibration requests and reconnecting a room on narrow screens. Set `MOBILE_WEBKIT=1` to use WebKit.
+- See [Performance measurements](docs/performance.md) for the launch, rematch, frame, audio and simulation benchmarks and their reproduction steps.
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.
 - `npm run test:finale` checks the 2.4-second winning sequence in an isolated browser fixture. It captures the overload, impact, aftermath and final panel for both players and spectators.

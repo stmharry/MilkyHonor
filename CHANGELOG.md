@@ -1,5 +1,13 @@
 # 奶蛙榮耀 · Releases
 
+## 1.4.0 · 2026-12-26
+
+- Home and spectator invitations load just the screens they need. An animated, localized status line identifies the next screen. The offline install still includes every mode. Open games can load their remaining screens even after a new worker takes over.
+- The garden, bridge and duel arena reuse their floors for rematches. Compact screens use smaller textures. Heroes keep their rigs in fog, minions reuse models, and Auto spends less time drawing shadows. Team vision and the bot simulation do less duplicate work. See [measured results and limits](docs/performance.md).
+- The opening gate gives the local hero's first ultimate and kill lines time to decode. The minimap prepares the roster's portraits but still draws only visible heroes.
+- Rapid hits and heals take separate paths. A ready skill gets a short ring and a screen reader announcement. Settings now offer an FPS and quality display, plus optional vibration on supported devices. Both start off. Reduced motion skips the ring and mute silences vibrations.
+- A colored round-trip timer shares its space with reconnect and recovery notices. Compact layouts keep the objective clock and passive status apart. Existing saves and room protocol v6 carry over.
+
 ## 1.3.0 · 2026-12-26
 
 - Each of the 17 heroes has a distinct Mandarin voice. The 51 new selection, ultimate and takedown lines play offline. 奶雞 ends a royal wakeup call with a squeak. 奶屎 gets the last laugh.
