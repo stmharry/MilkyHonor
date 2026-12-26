@@ -26,13 +26,18 @@ const types = {
 }
 let folder = before,
   bad = false
+let corruptDownloads = 0
 const server = createServer((req, res) => {
   const path = new URL(req.url, 'http://127.0.0.1').pathname
   if (!path.startsWith(prefix)) return res.writeHead(404).end()
   const file = path.slice(prefix.length) || 'index.html'
   if (file.startsWith('/') || file.includes('..')) return res.writeHead(400).end()
   try {
-    const data = bad && file === 'art/duel.webp' ? Buffer.from('mixed deployment') : get(folder, file)
+    // Simulate a proxy that returns the old worker for the lifetime of its URL.
+    const sticky = file === 'sw.js' && !req.url.endsWith('?release=' + next.fingerprint)
+    const broken = bad && file === 'art/duel.webp'
+    if (broken) corruptDownloads++
+    const data = broken ? Buffer.from('mixed deployment') : get(sticky ? before : folder, file)
     res
       .writeHead(200, { 'Content-Type': types[extname(file)] || 'text/plain', 'Cache-Control': 'no-store' })
       .end(data)
@@ -60,7 +65,7 @@ try {
   )
   folder = after
   bad = true
-  const refused = await page.evaluate(async () => {
+  const refused = await page.evaluate(async (newId) => {
     const r = await navigator.serviceWorker.getRegistration()
     const tried = new Promise((resolve) =>
       r.addEventListener(
@@ -74,25 +79,34 @@ try {
         { once: true },
       ),
     )
-    await r.update()
+    await navigator.serviceWorker.register('./sw.js?release=' + newId, {
+      scope: './',
+      updateViaCache: 'none',
+    })
     return tried
-  })
+  }, next.fingerprint)
   assert.equal(refused, 'redundant')
+  assert.ok(corruptDownloads > 0)
   await context.setOffline(true)
   await page.goto(site + '?room=0123')
   await load(old.version)
-  await context.setOffline(false)
   bad = false
-  await page.evaluate(() =>
-    navigator.serviceWorker.getRegistration().then((r) => {
-      r.update().catch(() => {})
-    }),
-  )
+  await context.setOffline(false)
+  if (!old.assets.some((e) => e.path === 'play.html')) {
+    // Old clients know only the bare script, which is still pinned upstream.
+    await page.goto(site + 'play.html')
+  } else {
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  }
   await page.waitForFunction(
     (v) => document.querySelector('.release')?.textContent.includes('v' + v),
     next.version,
   )
   await load(next.version)
+  assert.equal(
+    await page.evaluate(() => navigator.serviceWorker.controller.scriptURL),
+    site + 'sw.js?release=' + next.fingerprint,
+  )
   await context.setOffline(true)
   await page.goto(site + '?test=upgrade')
   await load(next.version)
@@ -120,7 +134,7 @@ try {
     old.version,
     'to',
     next.version,
-    'including mixed-CDN rejection, scoped cache cleanup and offline invitation navigation',
+    'including sticky worker recovery, mixed-CDN rejection, scoped cache cleanup and offline invitation navigation',
   )
 } finally {
   await b.close()

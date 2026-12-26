@@ -1,5 +1,10 @@
 # 奶蛙榮耀 · Releases
 
+## 0.2.1 · 2026-12-26
+
+- Check a fresh release manifest when returning online. Each release registers its own worker URL to avoid stale intermediary caches.
+- [Open the recovery entry point](https://www.stmharry.io/MilkyHonor/play.html) if a 0.1.0 or 0.2.0 install still shows a previous version. Progress is preserved.
+
 ## 0.2.0 · 2026-12-26
 
 - 經典峽谷 opens three lanes, nine towers on each side, two jungles, river crossings, grass cover and team-based fog of war. Play any of five positions with AI teammates and opponents.

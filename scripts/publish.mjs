@@ -26,6 +26,7 @@ if (version !== build.version || build.revision !== main || hash('sw.js') !== bu
 const allowed = new Set([
   '.nojekyll',
   'index.html',
+  'play.html',
   'build.json',
   'sw.js',
   'icon.svg',

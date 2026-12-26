@@ -9,6 +9,9 @@ const index = target('index.html')
 self.addEventListener('install', (event) =>
   event.waitUntil(
     (async () => {
+      // A cached script from a different release must never be installed.
+      const requested = new URL(self.location.href).searchParams.get('release')
+      if (requested && requested !== inventory.fingerprint) throw Error('Stale service worker')
       const cache = await caches.open(name)
       const queue = [...inventory.assets]
       async function preload() {
@@ -69,5 +72,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || !request.url.startsWith(scope)) return
   const address = request.url.split('?')[0]
   if (address === scope || address === index) event.respondWith(read(request, index))
-  else if (accepted.has(address)) event.respondWith(read(request, address))
+  else if (address === target('build.json')) {
+    // Captive portals and offline browser contexts can still report online.
+    // Metadata is optional and never served from the old release's inventory.
+    event.respondWith(fetch(request).catch(() => new Response(null, { status: 204 })))
+  } else if (accepted.has(address)) event.respondWith(read(request, address))
 })

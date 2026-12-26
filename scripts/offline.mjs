@@ -10,6 +10,9 @@ try {
     stdio: ['ignore', 'pipe', 'ignore'],
   }).trim()
 } catch {}
+// A navigation outside the old worker's precache recovers installations that
+// are still served the original worker script by an intermediate CDN.
+writeFileSync('dist/play.html', readFileSync('dist/index.html'))
 const assets = readdirSync('dist', { recursive: true })
   .filter((path) => !['.nojekyll', 'sw.js', 'build.json'].includes(path) && statSync('dist/' + path).isFile())
   .sort()

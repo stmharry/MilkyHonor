@@ -24,17 +24,24 @@ async function verify() {
 }
 await Promise.all([verify(), verify(), verify()])
 for (const [path, hash] of [
-  ['sw.js', expected.worker],
+  ['play.html', index.sha256],
   ['', index.sha256],
 ]) {
   const body = await fetchFile(path, '')
   if (createHash('sha256').update(body).digest('hex') !== hash) throw Error('Default URL still stale ' + path)
 }
+const fallback = createHash('sha256')
+  .update(await fetchFile('sw.js', ''))
+  .digest('hex')
+if (fallback !== expected.worker)
+  console.warn(
+    'The legacy bare sw.js URL is cached upstream. The client uses the verified release-specific URL. Old installations can launch play.html to migrate immediately.',
+  )
 console.log(
   'Verified',
   root,
   live.version,
   live.revision,
   expected.assets.length,
-  'assets plus root and worker, HTTP 200 and checksums including unversioned entry points',
+  'assets plus root and versioned worker, HTTP 200 and checksums including both plain launch URLs',
 )
