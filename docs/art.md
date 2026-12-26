@@ -37,7 +37,9 @@ The selection, ultimate and takedown cues are original Mandarin readings. The ca
 
 The Rooster's call ends with a squeak from [Rubber chicken by ideaph](https://freesound.org/people/ideaph/sounds/738610/). The Trickster's takedown ends with a cut from [Evil Laugh by Fabrizio84](https://freesound.org/people/Fabrizio84/sounds/457971/). Both pages mark their recordings CC0. Neither sound plays over the spoken line.
 
-This is a personal game project. The [Fish voice library](https://fish.audio/voice-library/) includes community voices. Only two of the selected voices carried the provider’s licensed flag at recording time. Commercial clearance for the full cast has not been established. Review permissions for any commercial reuse.
+In 1.4.1 the three 奶蛙 lines and the three 豆奶 lines were recorded again with the newly selected Mandarin speakers. All six use the speakers’ natural pitch, with the same scripts and independent mastering for each cue. The other 45 recordings are byte-identical to 1.4.0.
+
+This is a personal game project. The [Fish voice library](https://fish.audio/voice-library/) includes community voices. Neither replacement speaker carried the provider’s licensed flag at recording time. Commercial clearance for the full cast has not been established. Review permissions for any commercial reuse.
 
 The announcers and ability names play on the family jokes in [Naiwa Hub’s timeline](https://naiwahub.com/zh/about), [shorts](https://naiwahub.com/zh/videos), [gallery](https://naiwahub.com/zh/art), [classic stickers](https://naiwahub.com/zh/classics), [Milky Frog](https://milkyfrog.com/tw/) and the [soundboard listing](https://apps.apple.com/cn/app/id6762385358). No soundboard recordings, artwork or video files from those sites are included.
 
