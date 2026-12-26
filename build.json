@@ -1,7 +1,7 @@
 {
-  "version": "0.5.1",
-  "revision": "a04f1ae6a618b0e13283cc6613c93710c7557d35",
-  "fingerprint": "9211c01682b8caba3ef3",
+  "version": "0.5.2",
+  "revision": "e507739e54ebd944d7c0c15d7b253e0ef8bf1367",
+  "fingerprint": "da4ab316a70921b172ae",
   "assets": [
     {
       "path": "app-192.png",
@@ -29,19 +29,19 @@
       "sha256": "ddd3ad364b8aecb26a88e4833637e220d2193ee1bfec9e492308c948f46cf8b3"
     },
     {
-      "path": "assets/engine-vRylJr6P.js",
-      "bytes": 576352,
-      "sha256": "48b2ed382408fd9851ec3c3ac82ddf850d6e1435167617c33c1a43c7fbb5b81c"
+      "path": "assets/engine-CmdmZb7C.js",
+      "bytes": 579706,
+      "sha256": "7d683fd6c3ea2c2ab625c061a508363137d4702a03a63f522a1fa4f31429b33d"
     },
     {
-      "path": "assets/index-CKgX1LR5.js",
-      "bytes": 551673,
-      "sha256": "9b6b6cf5b675afee8af7a3b0d801605bf6d972173fa5e8b2e78ffe47966dee66"
+      "path": "assets/index-BwhL7v4F.js",
+      "bytes": 586691,
+      "sha256": "b1716251c27753f47a8dd42e19a0d060b0db69d2d80a4d26ce03d82e9b2bf102"
     },
     {
-      "path": "assets/index-D4t4pT-o.css",
-      "bytes": 117918,
-      "sha256": "89068d1c8de0c12dfc76e7a4a8fad1ec9cec44a99ec47cdcc1a0a0a03be1a3fc"
+      "path": "assets/index-CVM1VIYb.css",
+      "bytes": 118107,
+      "sha256": "7c82bf8876ee04c0c4229854b7e72b65c67f785489741f6a28d08c04d506b8c9"
     },
     {
       "path": "audio/across-the-tea-gardens.mp3",
@@ -55,13 +55,13 @@
     },
     {
       "path": "fonts/Cloudrise.woff2",
-      "bytes": 334616,
-      "sha256": "887eb0ed2a86c293fee29b06ce2687e59808ebccf5f3be19109d4f97e77adff4"
+      "bytes": 360232,
+      "sha256": "67d893153f3d5638e45ee8e68b7e28e10f93127c2ea7fcc673a56a94a551b59a"
     },
     {
       "path": "fonts/Daybreak.woff2",
-      "bytes": 47904,
-      "sha256": "54b76e0b8e6d7a0321bf48053bdc7cbcc6db96792cc0f4a65178a1ee03c1772c"
+      "bytes": 47876,
+      "sha256": "cc10dfa13a1cbde9eaf5128ae3850c89cdf88fae26b9891c2a92a30fb3d099b2"
     },
     {
       "path": "fonts/cinzel-OFL.txt",
@@ -96,7 +96,7 @@
     {
       "path": "index.html",
       "bytes": 1683,
-      "sha256": "c01ac76d7efd7b3848321bc52ec740fde03433399ffeaeec1bf4d33885b926d9"
+      "sha256": "cf57016d77831fbb6b8608354d37b68476b2f7b8b24a273c193822d46890ac7d"
     },
     {
       "path": "manifest.webmanifest",
@@ -111,7 +111,7 @@
     {
       "path": "play.html",
       "bytes": 1683,
-      "sha256": "c01ac76d7efd7b3848321bc52ec740fde03433399ffeaeec1bf4d33885b926d9"
+      "sha256": "cf57016d77831fbb6b8608354d37b68476b2f7b8b24a273c193822d46890ac7d"
     },
     {
       "path": "portraits/bean.webp",
@@ -199,5 +199,5 @@
       "sha256": "0e1f41c970c3dfc30ba3229dd13fa0c9279700bd850ae628674796937bb2e47f"
     }
   ],
-  "worker": "36758b45242439ae5c4d18b714bc699b5f30aa8c3fabb59b2c8cdc50f7c279cd"
+  "worker": "fe3f9257321b86e2919b87f5dc0d0e4d2ae79d5f6827b64fa138474ce56234b5"
 }
