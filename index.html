@@ -16,19 +16,26 @@
   <link rel="preload" href="./fonts/Cloudrise.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./art/cloudrise.webp" as="image">
   <title>奶蛙榮耀 · Honor of Milky</title>
-  <script type="module" crossorigin src="./assets/index-D9XhyFdd.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/catalog-BdyAykkj.js">
-  <link rel="modulepreload" crossorigin href="./assets/engine-CmdmZb7C.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-2ZEPWICq.css">
+  <script type="module" crossorigin src="./assets/index-BaWr4muq.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/maps-BaYHjzfd.js">
+  <link rel="modulepreload" crossorigin href="./assets/engine-DKQWBVX7.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-BlqzY2vk.css">
 </head>
 <body>
   <div id="sky"></div>
   <canvas id="scene" aria-label="3D"></canvas>
   <div id="spot" aria-hidden="true"></div>
-  <main id="menu"></main>
+  <main id="menu" hidden></main>
   <div id="match"></div>
   <div id="panels"></div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <div id="loading"><img src="./icon.svg" width="88" height="88" alt=""><div>奶蛙榮耀</div><small>HONOR OF MILKY</small><i></i></div>
+  <div id="loading">
+    <span class="launch-seal" aria-hidden="true"><img src="./icon.svg" width="88" height="88" alt=""></span>
+    <div>奶蛙榮耀</div>
+    <small>HONOR OF MILKY</small>
+    <i aria-hidden="true"></i>
+    <span id="loading-message" role="status" aria-live="polite">正在召集奶家人…</span>
+    <button id="loading-retry" hidden></button>
+  </div>
 </body>
 </html>

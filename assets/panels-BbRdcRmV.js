@@ -1,0 +1,106 @@
+import{R as e,z as t}from"./index-BaWr4muq.js";import{T as n}from"./items-IqrDsHLE.js";import{C as r,D as i,E as a,x as o}from"./maps-BaYHjzfd.js";import{a as s,i as c,r as l,t as u}from"./catalog-BdyAykkj.js";import{a as d,c as f,i as p,l as m,o as h,r as g,s as _,t as v,u as y}from"./profile-CboXDytd.js";var b={classic:`#ffe6ab`,mint:`#53efb2`,peach:`#ff8774`,sky:`#66baff`,lilac:`#c29aff`},x=e=>`<i class="dye" style="--paint:${b[e]}"></i>`,S={none:`<circle cx="24" cy="24" r="17"/><path d="M12 36 36 12"/>`,frame:`<path d="M7 6H41V42H7Z" stroke="#ef984c" stroke-width="6"/><path d="M6 5H42V41H6Z"/><path fill="#28d7aa" d="M17 6L24 1 31 6 24 11ZM17 41L24 36 31 41 24 46Z"/>`,exam:`<path fill="#ffefa4" d="M3 36 10 10H37L45 36Z"/><path fill="#fffbee" d="M4 36 11 10H37L31 36Z"/><path stroke="#ec4b4b" d="M11 20L14 17 13 26 M18 30L28 27 M19 17Q23 14 21 24Q16 29 19 17ZM26 17Q30 14 28 24Q23 29 26 17Z"/>`,shades:`<path fill="#152438" d="M2 15H46L43 29Q33 39 27 28L24 20 21 28Q15 39 5 29Z"/><path stroke="#84e2ff" d="M10 24L14 20M31 24L35 20"/>`,boba:`<path stroke="#ff8d86" stroke-width="5" d="M26 21L33 4"/><path fill="#ecac78" d="M10 16H38L33 43H15Z"/><path stroke="#fff5d6" stroke-width="6" d="M9 15H39"/><path stroke="#311e3e" stroke-width="6" d="M20 36h.2M28 36h.2M25 29h.2"/>`,chain:`<path stroke="#ed9a2d" stroke-width="7" d="M4 11Q24 43 44 11"/><path stroke-dasharray="3 4" d="M4 10Q24 42 44 10"/><path fill="#24b797" d="M16 32L24 23 32 32 24 42Z"/>`,sticker:`<circle fill="#ee444c" cx="24" cy="24" r="18"/><path d="M17 31L31 17"/><circle cx="17" cy="18" r="3"/><circle cx="31" cy="30" r="3"/>`,pacifier:`<rect x="3" y="10" width="42" height="19" rx="10" fill="#ff798d"/><circle cx="24" cy="32" r="10" stroke="#54f6d7" stroke-width="5"/><circle cx="24" cy="19" r="9" fill="#10c6ab"/>`},C=e=>`<svg viewBox="0 0 48 48" fill="none" stroke="#ffefa8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${S[e]}</svg>`;function w(e){let t=[`#ec975d`,`#c9dfff`,`#ffce4e`,`#6feed1`,`#5fbbff`,`#ce91ff`,`#ffe991`][e],n=`<path d="M88 52L4 17 24 51 53 60 21 56 43 77 64 78 46 84 78 99Z" fill="${t}" stroke="#fff2c6" stroke-width="2"/>
+    <path d="M87 61L4 17 28 42 57 55 24 51 55 61 22 56 55 72 78 77 46 84 79 88Z" fill="#461c39" opacity=".45"/>`;return`<svg class="crest" viewBox="0 0 220 140" aria-hidden="true">
+    <circle cx="110" cy="70" r="66" fill="none" stroke="${t}" stroke-opacity=".5" stroke-dasharray="2 5"/>
+    ${n}<g transform="translate(220 0) scale(-1 1)">${n}</g>
+    <path fill="#172636" stroke="#ffe79f" stroke-width="3" d="M110 9L160 35 154 91 110 128 66 91 60 35Z"/>
+    <path fill="${t}" d="M110 14L155 37 149 89 110 121 71 89 65 37Z"/>
+    <path fill="#061d35" opacity=".45" d="M110 121L149 89 155 37 110 101 65 37 71 89Z"/>
+    <path fill="#173344" d="M110 25L144 47 138 82 110 107 82 82 76 47Z"/>
+    <path fill="${t}" d="M110 33L136 64 110 98 84 64Z"/>
+    <path fill="#fff5d6" d="M110 33L104 61 84 64ZM110 43L115 59 131 64 115 69 110 85 105 69 89 64 105 59Z"/>
+    <path fill="#1e183e" opacity=".4" d="M136 64L110 98 119 70Z"/>
+  </svg>`}function T(e,t,n){let r=(e,t)=>[170+Math.sin(e*Math.PI/3)*t,118-Math.cos(e*Math.PI/3)*t],i=(t,n)=>e.map((e,i)=>r(i,t*(n?.[i]??1)).join(`,`)).join(` `),a=[20,40,60,80].map(e=>`<polygon points="${i(e)}"/>`).join(``),o=e.map((e,t)=>`<path d="M170 118L${r(t,80)}"/>`).join(``),s=e.map((e,n)=>{let[i,a]=r(n,103),o=n===5?t[n].toFixed(1):t[n]+(n===2?`%`:``);return`<text x="${i}" y="${a-1}">${e}<tspan x="${i}" dy="16" fill="#fff5d6" font-weight="700">${o}</tspan></text>`}).join(``);return`<svg class="radar" viewBox="0 0 340 240">
+    <g fill="none" stroke="#91c6ce" stroke-opacity=".4">${a}${o}</g>
+    <polygon points="${i(80,n)}" fill="#36e3c5" fill-opacity=".32" stroke="#36e3c5" stroke-width="2.5"/>
+    ${n.map((e,t)=>`<circle cx="${r(t,80*e)[0]}" cy="${r(t,80*e)[1]}" r="3.8" fill="#ffe8ab"/>`).join(``)}
+    <g text-anchor="middle" font-size="15" fill="#a8dcd9">${s}</g>
+  </svg>`}var E={rank:[`排位紀錄`,`Ranked record`,`排位记录`],prep:[`備戰`,`Loadouts`,`备战`],wardrobe:[`造型間`,`Wardrobe`,`造型间`],backup:[`本機存檔`,`Local save`,`本机存档`]},D={all:[`全部裝備`,`All items`,`全部装备`],boots:[`鞋子`,`Boots`,`鞋子`],physical:[`物攻`,`Attack`,`物攻`],magic:[`法術`,`Magic`,`法术`],defense:[`防禦`,`Defense`,`防御`],jungle:[`打野`,`Jungle`,`打野`],support:[`輔助`,`Support`,`辅助`],parts:[`零件`,`Parts`,`零件`]},O={force:[`物攻 +5`,`AD +5`,`物攻 +5`],magic:[`法強 +8`,`AP +8`,`法强 +8`],health:[`生命 +65`,`HP +65`,`生命 +65`],speed:[`移速 +0.12 米/秒`,`Speed +0.12 m/s`,`移速 +0.12 米/秒`],haste:[`冷卻縮減 +3%`,`Cooldown −3%`,`冷却缩减 +3%`],guard:[`物防、魔防 +4`,`Armor & MR +4`,`物防、魔防 +4`]},k={force:`sword`,magic:`crystal`,health:`heart`,speed:`roam`,haste:`clock`,guard:`shield`},A=[[`強攻`,`Striker`,`强攻`],[`法師`,`Caster`,`法师`],[`坦克`,`Tank`,`坦克`],[`遊走`,`Roamer`,`游走`]],j={classic:[`原味`,`Original`,`原味`],mint:[`薄荷`,`Mint`,`薄荷`],peach:[`蜜桃`,`Peach`,`蜜桃`],sky:[`晴空`,`Sky`,`晴空`],lilac:[`丁香`,`Lilac`,`丁香`],none:[`不配戴`,`None`,`不佩戴`],frame:[`《蒙娜麗蛙》畫框`,`Mona Froga frame`,`《蒙娜丽蛙》画框`],exam:[`奶蛙學 100 分試卷帽`,`Perfect score hat`,`奶蛙学 100 分试卷帽`],shades:[`全脂黑墨鏡`,`Full-fat shades`,`全脂黑墨镜`],boba:[`頭頂珍奶杯`,`Boba crown`,`头顶珍奶杯`],chain:[`西格瑪大金鍊`,`Sigma gold chain`,`西格玛大金链`],sticker:[`過期折扣貼紙`,`Expired sticker`,`过期折扣贴纸`],pacifier:[`超大奶嘴`,`Giant pacifier`,`超大奶嘴`]},M=[[`輸出`,`Damage`,`输出`],[`承傷`,`Taken`,`承伤`],[`參團`,`Teamfight`,`参团`],[`發育`,`Gold`,`发育`],[`推塔`,`Towers`,`推塔`],[`KDA`,`KDA`,`KDA`]],N=e=>e.replaceAll(`&`,`&amp;`).replaceAll(`<`,`&lt;`).replaceAll(`>`,`&gt;`).replaceAll(`"`,`&quot;`),P=e=>Math.floor(e/60)+`:`+String(e%60).padStart(2,`0`),F=e=>[e.kills,e.deaths,e.assists].join(` / `),I=e=>e?`<b class="medal">${e}</b>`:``,L=(e,t=!1)=>`<b class="coin">${s(`coin`,18)}${t?`+`:``}${e}</b>`,R=e=>`aria-pressed="${e}"`,z=(e,t,n)=>`<option value="${e}" ${n?`selected`:``}>${t}</option>`,B=class{profile;language;portrait;preview;tab;hero;close;receipt;rematch;arena;root;actions=[];secondary=!1;slot=0;group=`all`;look={};pending=``;message;fileRead=0;constructor(e,t,n,r,i,a,o,s,c,l,u=`classic`){this.profile=t,this.language=n,this.portrait=r,this.preview=i,this.tab=a,this.hero=o,this.close=s,this.receipt=c,this.rematch=l,this.arena=u,this.root=e.ownerDocument.createElement(`dialog`),e.append(this.root),this.root.className=`mh-meta mh-`+a,this.root.addEventListener(`cancel`,e=>{e.preventDefault(),this.close()}),this.root.onclick=e=>{let t=e.target.closest(`button[data-act]`);t&&!t.disabled&&this.actions[Number(t.dataset.act)]?.()},this.root.onchange=e=>{let t=e.target;t instanceof HTMLSelectElement&&(t.name===`hero`&&this.choose(t.value),t.name===`group`&&(this.group=t.value,this.render(!0))),t instanceof HTMLInputElement&&t.files?.length&&this.read(t.files[0])}}mount(){this.choose(this.hero),this.root.showModal()}dispose(){this.fileRead++,this.root.close(),this.root.remove()}choose(e){if(this.hero=e,this.slot=0,this.group=`all`,this.tab===`wardrobe`){let{skin:t,accessory:n}=this.profile.loadout(e);this.look={skin:t,accessory:n},this.preview(e,this.look)}this.render(!0)}w=t=>e(this.language(),t);t=(e,n,r=e)=>t(this.language(),e,n,r);img(e){return`<img class="face" draggable="false" alt="" src="${N(this.portrait(e))}">`}button(e,t,n=``,r=``){return`<button type="button" class="${n}" data-act="${this.actions.push(t)-1}" ${r}>${e}</button>`}heroSelect(){return`<select name="hero" aria-label="${this.t(`英雄`,`Hero`)}">${r.map(e=>z(e,this.w(n[e].name),e===this.hero)).join(``)}</select>`}tabs(e,t){return`<div class="tabs">${[e,t].map((e,t)=>this.button(e,()=>{this.secondary=!!t,this.slot=0,this.render(!0)},``,R(this.secondary===!!t))).join(``)}</div>`}render(e=!1){let t=this.root.querySelector(`[data-scroll]`)?.scrollTop??0,n=this.root.querySelector(`:focus`),r=n?.dataset.act?`[data-act="${n.dataset.act}"]`:n?.tagName===`SELECT`?`select[name="${n.getAttribute(`name`)}"]`:``;this.actions=[];let{tab:i,t:a,w:o,receipt:c}=this,l=i===`result`?this.outcome(c.won):o(E[i]),u={rank:`ranked`,prep:`bag`,wardrobe:`wardrobe`,backup:`save`,result:`score`}[i],d=c?this.tabs(a(`戰報`,`Report`,`战报`),a(`全場`,`Teams`,`全场`)):i===`prep`||i===`wardrobe`?this.heroSelect():``,f=this.profile.status===`saved`?``:this.profile.status===`memory`?a(`無法儲存，離開前請匯出存檔。`,`Storage unavailable. Export before leaving.`,`无法保存，离开前请导出存档。`):a(`存檔損毀，暫存於記憶體。匯入有效備份即可修復。`,`Unreadable save. Import a valid backup to resume saving.`,`存档损坏，暂存于内存。导入有效备份即可修复。`),p=`<header><h2 class="${c&&!c.won?`loss`:``}">${s(u)}${l}</h2>
+      ${d}${c?``:L(this.profile.save.coins)}
+      ${this.button(s(`close`,21),this.close,`close`,`aria-label="${a(`關閉`,`Close`,`关闭`)}"`)}
+    </header>`,m=i===`rank`?this.record():i===`prep`?this.prep():i===`wardrobe`?this.wardrobe():i===`backup`?this.backup():this.result(c);this.root.setAttribute(`aria-label`,l),this.root.lang=this.language()===`en`?`en`:this.language()===`tw`?`zh-Hant`:`zh-Hans`,this.root.innerHTML=`<div class="surface">${p}${f?`<div class="warning" role="status">${f}</div>`:``}${m}</div>`;let h=this.root.querySelector(`[data-scroll]`);h&&!e&&(h.scrollTop=t),r&&this.root.open&&this.root.querySelector(r)?.focus({preventScroll:!0})}outcome(e){return e?this.t(`勝利`,`Victory`,`胜利`):this.t(`落敗`,`Defeat`,`落败`)}mode(e){return(e.ranked?this.t(`排位`,`Ranked`)+` · `:``)+(e.mode===`duel`?`1v1`:e.mode===`aram`?this.t(`大亂鬥`,`ARAM`,`大乱斗`):`5v5`)}change(e){return e.ranked?e.protected?s(`shield`,18)+this.t(`保星`,`Protected`):(e.delta>0?`+`:``)+e.delta+s(`star`,17):``}record(){let{t:e,w:t}=this,{stars:r,history:i,protection:a}=this.profile.save,o=m(r),c=_(r),l=o===f.length-1,u=i.length?Math.round(i.filter(e=>e.won).length/i.length*100)+`%`:`—`,d=i.map(e=>{let r=new Date(e.at);return`<div class="match">
+        ${this.img(e.hero)}
+        <div><strong>${t(n[e.hero].name)}</strong><small>${this.mode(e)}</small></div>
+        <div><b class="${e.won?`win`:`loss`}">${this.outcome(e.won)}</b> ${I(e.medal)}
+        <small>${F(e)}</small></div>
+        <div><span>${this.change(e)}</span><small>${L(e.reward,!0)}</small></div>
+        <div><span>${P(e.seconds)}</span><small>${r.getMonth()+1}/${r.getDate()}</small></div>
+      </div>`}).join(``);return`<main class="record">
+      <section class="ladder">
+        ${w(o)}
+        <h3>${t(f[o])}</h3>
+        <div class="stars">${l?s(`star`)+c:Array.from({length:5},(e,t)=>`<span class="${t<c?``:`dim`}">${s(`star`)}</span>`).join(``)}</div>
+        ${l?``:`<small>${e(`再贏`,`Win`,`再赢`)} ${5-c} ${e(`場晉級`,`to reach`,`场晋级`)} ${t(f[o+1])}</small>`}
+        <div class="shield">${s(`shield`,20)} ${e(`保星值`,`Protection`)} ${a}/100</div>
+        <div class="protection" role="meter" aria-label="${e(`保星值`,`Protection`)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${a}"><i style="width:${a}%"></i></div>
+        <small>${e(`排位勝 +25、敗 +10。集滿 100 抵銷一次掉星。`,`Ranked wins add 25, losses add 10. At 100, keep your next lost star.`,`排位胜 +25、败 +10。集满 100 抵消一次掉星。`)}</small>
+      </section>
+      <section class="history">
+        <h4>${s(`clock`,19)} ${e(`近期戰績`,`Recent games`,`近期战绩`)} · ${i.length}
+        <small>${e(`勝率`,`Wins`,`胜率`)} ${u}</small></h4>
+        <div class="scroll" data-scroll>${d||`<div class="empty">${s(`classic`,42)}
+          ${e(`完成第一場對戰，留下你的紀錄。`,`Finish a match to start your record.`,`完成第一场对战，留下你的记录。`)}</div>`}</div>
+      </section>
+    </main>`}buildPicker(){let{hero:e,profile:t,t:n,w:r}=this,i=t.presetIndex(e),a=(n,r)=>this.button(`<span aria-hidden="true">${r===i?s(`check`,14):``}</span>${n}`,()=>{r!==i&&t.choosePreset(e,r)&&this.render()},``,`data-preset="${r}" ${R(r===i)}`),o=u(e,this.arena).map(({name:e},t)=>a(r(e),t));return t.hasCustom(e)&&o.push(a(n(`自訂`,`Custom`,`自定义`),-1)),`<div class="build-picker" role="group" aria-label="${n(`出裝方案`,`Item builds`,`出装方案`)}">${o.join(``)}</div>`}prep(){let{w:e,t,hero:n,slot:r}=this,{build:i,runes:o}=this.profile.loadout(n,this.arena),u=()=>{this.secondary?this.profile.prepareRunes(n,p(n).runes):this.profile.choosePreset(n,0),this.slot=0,this.group=`all`,this.render(!0)},f=this.arena===`duel`?`1v1`:this.arena===`aram`?t(`大亂鬥`,`ARAM`,`大乱斗`):`5v5`,m=[];this.secondary||m.push(t(`點選方案立即套用`,`Tap a build to equip`,`点击方案立即应用`)),this.profile.status===`saved`&&m.push(t(`自動儲存`,`Auto-save`,`自动保存`));let h=`<div class="tools prep-tools">${this.img(n)}
+      ${this.tabs(s(`bag`,17)+t(`出裝`,`Items`,`出装`),s(`rune`,17)+t(`銘文`,`Arcana`,`铭文`))}
+      <small>${f}<span>${m.map(e=>` · `+e).join(``)}</span></small>
+      ${this.button(t(`恢復推薦`,`Reset`,`恢复推荐`),u)}
+    </div>`,g=e=>()=>{this.slot=e,this.render()},_=t=>s(k[t],22)+e(O[t]);if(this.secondary){let i=d.map((t,r)=>this.button(e(A[r]),()=>{this.profile.prepareRunes(n,t),this.render()},``,R(t.every((e,t)=>o[t]===e)))).join(``),s=a.map(e=>this.button(_(e),()=>{o[r]=e,this.profile.prepareRunes(n,o),this.render()},`rune`,R(e===o[r]))).join(``);return h+`<main class="scroll rune-page">
+        <div class="three">${o.map((e,t)=>this.button(`<b>${t+1}</b>${_(e)}`,g(t),`rune`,R(t===r))).join(``)}</div>
+        <div class="tools">${t(`預設`,`Preset`,`预设`)} ${i}</div>
+        <small>${t(`選擇欄位後點選銘文，可重複裝備。`,`Select a slot, then a rune. Repeats stack.`,`选择栏位后点击铭文，可重复装备。`)}</small>
+        <div class="three">${s}</div>
+      </main>`}let v=e=>{let a=r+e,c=e>0?t(`延後`,`Move later`,`延后`):t(`提前`,`Move earlier`);return this.button(s(e>0?`right`:`left`,18),()=>{a<0||a>=i.length||([i[r],i[a]]=[i[a],i[r]],this.profile.prepare(n,i,o),this.slot=a,this.render())},`shift`,`data-shift="${e}" title="${c}" aria-label="${c}" ${a<0||a>=i.length?`disabled`:``}`)},b=c[i[r]],x=i.map((t,n)=>this.button(`<b>${n+1}</b>${s(`item-`+t,38)}<span>${e(c[t].name)}</span>`,g(n),`slot`,R(n===r)+` data-slot-id="`+t+`"`)).join(``),S=Object.entries(D).map(([t,n])=>z(t,e(n),t===this.group)).join(``),C=l.filter(e=>e.id!==`empty`&&(this.group===`all`||e.group===this.group)).map(a=>{let c=i.slice();c[r]=a.id;let l=y(c);return this.button(`${s(`item-`+a.id,32)}<span>${e(a.name)}<small>${l?L(a.price):s(`lock`,14)+t(`裝備衝突`,`Conflict`,`装备冲突`)}</small></span>`,()=>{a!==b&&this.profile.prepare(n,c,o)&&this.render()},`item`,R(a===b)+` data-gear="`+a.id+`"`+(l?``:` disabled`))}).join(``),w=`<div class="detail">
+        <select name="group" aria-label="${t(`分類`,`Category`,`分类`)}">${S}</select>
+        ${v(-1)}${v(1)}
+        <div class="scroll" tabindex="0"><strong>${r+1} · ${e(b.name)}</strong> ${e(b.desc)}</div>
+      </div>`;return h+this.buildPicker()+`<div class="six">${x}</div>
+      <div class="gear-browser">
+        ${w}
+        <small class="build-hint">${t(`選擇欄位，用箭頭排序或點裝備替換。修改會存為所有模式共用的自訂方案。`,`Select a slot, then move it or replace its item. Edits save to Custom for all modes.`,`选择栏位，用箭头排序或点击装备替换。修改会存为所有模式共用的自定义方案。`)}</small>
+        <main class="scroll catalog" data-scroll>${C}</main>
+      </div>`}wardrobe(){let{t:e,w:t,hero:n,look:r,profile:a}=this,c=a.loadout(n),l=c.skin===r.skin&&c.accessory===r.accessory,u=a.cost(r),d=a.save.coins>=u,f=t=>t===`none`||a.save.owned.includes(t)?`<small class="win">${s(`check`,14)}${e(`已擁有`,`Owned`,`已拥有`)}</small>`:L(h[t]),p=e=>{this.look=e,this.preview(n,e),this.render()},m=i.map(e=>this.button(x(e)+t(j[e])+f(e),()=>p({...r,skin:e}),`sample`,R(r.skin===e))).join(``),g=[`none`,...o].map(e=>this.button(C(e)+t(j[e])+f(e),()=>p({...r,accessory:e===`none`?void 0:e}),`sample`,R((r.accessory??`none`)===e))).join(``),_=l?e(`已裝備`,`Equipped`,`已装备`):d?u?e(`解鎖並裝備`,`Unlock & equip`,`解锁并装备`):e(`裝備`,`Equip`,`装备`):e(`金幣不足`,`Need coins`,`金币不足`);return`<main class="scroll boutique" data-scroll>
+      <h4>${e(`色彩`,`Dyes`)}</h4><div class="dyes">${m}</div>
+      <h4>${e(`配件`,`Accessories`)}</h4><div class="pins">${g}</div>
+      </main>
+      <footer><small>${e(`解鎖後全英雄共用`,`Unlocks for all heroes`,`解锁后全英雄共用`)}</small>
+      ${this.button(_+(u?L(u):``),()=>{a.equip(n,r)&&this.render()},`primary`,l||!d?`disabled`:``)}</footer>`}result(e){let{match:t,me:r}=e,{t:i,w:a}=this,{stars:o,protection:c}=this.profile.save,l=`<div class="summary"><b>${this.mode(t)}</b>
+      <span class="win">${e.kills[r.team]}</span> / <span class="loss">${e.kills[1-r.team]}</span>
+      ${s(`clock`,16)} ${P(t.seconds)} ${L(t.reward,!0)}</div>`,u=`<footer>
+      ${this.button(s(`exit`,18)+i(`回大廳`,`Lobby`,`回大厅`),this.close)}
+      ${this.button(s(`play`,18)+i(`再來一局`,`Play again`,`再来一局`),this.rematch,`primary`,`data-rematch`)}
+    </footer>`;if(this.secondary){let t=[r.team,1-r.team].map((t,o)=>{let s=e.players.filter(e=>e.team===t),c=o?i(`敵方`,`Enemies`,`敌方`):i(`我方`,`Allies`);return`<tbody class="${o?`foes`:`allies`}">
+          <tr class="team-label"><td colspan="9">${c} · ${e.kills[t]}</td></tr>${s.map(e=>`<tr class="${e.id===r.id?`personal`:``}"><td><div>${this.img(e.hero)}
+            <span><bdi>${e.bot?a(n[e.hero].name):N(e.name)||a(n[e.hero].name)}</bdi><small>${e.bot?`AI`:e.name?a(n[e.hero].name):e.id===r.id?i(`你`,`You`):i(`玩家`,`Player`)}</small></span>
+            ${I(e.medal)}</div></td><td>${F(e.score)}</td>
+            ${e.values.slice(0,5).map((e,t)=>`<td>${e}${t===2?`%`:``}</td>`).join(``)}
+            <td>${Math.round(e.score.healed)}</td><td>${e.score.lastHits}</td></tr>`).join(``)}</tbody>`}).join(``);return l+`<main class="scroll board"><table>
+        <thead><tr><th>${i(`玩家`,`Player`)}</th><th>K / D / A</th>
+        ${M.slice(0,5).map(e=>`<th>${a(e)}</th>`).join(``)}
+        <th>${i(`治療`,`Heals`,`治疗`)}</th><th>${i(`尾刀`,`CS`)}</th></tr></thead>
+        ${t}</table></main>`+u}let d=t.ranked?`<div class="shield">${s(`ranked`,20)} ${a(f[m(o)])} ${_(o)} · ${this.change(t)}</div>
+      <small>${i(`保星值`,`Protection`)} ${c}/100</small>`:``;return l+`<main class="overview">
+      <section class="hero-result">${this.img(r.hero)}
+        <h3>${a(n[r.hero].name)} ${I(r.medal)}</h3>
+        <strong>${F(t)}</strong>${d}
+      </section>
+      ${T(M.map(a),r.values,r.axes)}
+      </main>`+u}async read(e){let t=++this.fileRead,n=``;if(e.size<=65536)try{n=await e.text()}catch{}this.fileRead===t&&this.checkBackup(n)}checkBackup(e){this.fileRead++,this.pending=g(e)?e:``,this.message=this.pending?void 0:[`無效或不支援的存檔，原紀錄未變更。`,`Invalid or unsupported save. Nothing changed.`,`无效或不支持的存档，原记录未更改。`],this.render()}download(){let e=new Blob([this.profile.encode()],{type:`application/json`}),t=document.createElement(`a`);t.href=URL.createObjectURL(e),t.download=`honor-of-milky-`+new Date().toISOString().slice(0,10)+`.json`,this.root.append(t),t.click(),t.remove(),setTimeout(()=>URL.revokeObjectURL(t.href),1e4)}backup(){let{t:e,w:t}=this,n=this.pending&&g(this.pending);if(n)return`<main class="transfer scroll">
+        <h3>${e(`取代目前存檔？`,`Replace current save?`,`替换当前存档？`)}</h3>
+        <p>${e(`匯入會覆蓋本機進度、造型與備戰設定。`,`Importing overwrites your local progress, wardrobe and loadouts.`,`导入会覆盖本机进度、造型与备战设置。`)}</p>
+        <h4>${t(f[m(n.stars)])} · ${_(n.stars)}${s(`star`,18)} ${L(n.coins)}</h4>
+        <div class="tools">${this.button(e(`取消`,`Cancel`),()=>{this.pending=``,this.render()})}
+        ${this.button(e(`確認取代`,`Replace save`,`确认替换`),()=>{this.profile.restore(this.pending),this.pending=``,this.message=[`已匯入存檔。`,`Save imported.`,`已导入存档。`],this.render()},`primary`)}</div></main>`;let r=()=>this.root.querySelector(`textarea`);return`<main class="transfer scroll" data-scroll>
+      <h3>${e(`進度備份`,`Progress backup`,`进度备份`)} · v1</h3>
+      <p>${e(`進度只存在這個瀏覽器。轉移裝置或清除資料前，請先匯出。`,`Progress lives in this browser. Export it before clearing data or changing devices.`,`进度只保存在这个浏览器。切换设备或清除数据前，请先导出。`)}</p>
+      <div role="status" class="win">${this.message?t(this.message):``}</div>
+      <div class="tools">
+        ${this.button(s(`save`,19)+e(`匯出檔案`,`Export file`,`导出文件`),()=>this.download(),`primary`)}
+        ${this.button(s(`load`,19)+e(`匯入檔案`,`Import file`,`导入文件`),()=>this.root.querySelector(`input`).click())}
+        <input hidden type="file" accept=".json,application/json">
+      </div>
+      <textarea aria-label="JSON" placeholder="${e(`或在這裡貼上存檔代碼`,`Or paste a save code here`,`或在此处粘贴存档代码`)}" spellcheck="false" maxlength="${v}"></textarea>
+      <div class="tools">
+        ${this.button(e(`顯示代碼`,`Show code`,`显示代码`),()=>{let e=r();e.value=this.profile.encode(),e.select()})}
+        ${this.button(e(`檢查代碼`,`Check code`,`检查代码`),()=>this.checkBackup(r().value))}
+      </div>
+    </main>`}};export{j as n,B as t};
