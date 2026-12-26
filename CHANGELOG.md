@@ -1,5 +1,10 @@
 # 奶蛙榮耀 · Releases
 
+## 0.4.1 · 2026-12-26
+
+- Keep all 17 portrait buttons, their masks and the gallery control round after rotation and hero changes in WebKit. Use the same explicit sizing for draft and utility controls.
+- Keep the quick-buy hit area stationary during its fade-in, including on very short landscape screens.
+
 ## 0.4.0 · 2026-12-26
 
 - The shop is back on the left below the minimap. The joystick keeps its existing contact through quick buys and while opening or closing the shop. The minimap adapts to keep the controls apart.

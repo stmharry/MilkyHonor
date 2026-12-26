@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -23,6 +23,7 @@
     "test:touch": "node --import tsx scripts/touch.mjs",
     "test:build-plan": "node --import tsx scripts/build-plan.mjs",
     "test:meta": "node --import tsx scripts/meta.mjs",
+    "test:webkit": "node --import tsx scripts/webkit.mjs",
     "test:settlement": "node --import tsx scripts/settlement.mjs"
   },
   "dependencies": {

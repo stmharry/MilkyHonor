@@ -1,9 +1,11 @@
 .cast > button.gallery {
   flex: none;
-  width: clamp(36px, 4.6vw, 65px);
-  aspect-ratio: 1;
-  min-height: 0;
-  min-width: 0;
+  --dot: clamp(36px, 4.6vw, 65px);
+  width: var(--dot);
+  height: var(--dot);
+  min-height: var(--dot);
+  min-width: var(--dot);
+  appearance: none;
   padding: 0;
   color: #ffe097;
   background: radial-gradient(circle at 50% 70%, #226474, #082938);

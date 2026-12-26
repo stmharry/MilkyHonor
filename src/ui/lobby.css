@@ -279,6 +279,7 @@
 }
 .ml-lobby .ml-banner span { margin-left: auto; font-size: .88em }
 .ml-lobby .ml-seat {
+  container-type: size;
   position: relative;
   justify-content: flex-start;
   padding: .3em .55em;
@@ -291,10 +292,10 @@
 .ml-lobby .ml-seat:enabled { border-style: dashed; color: var(--ml-mist) }
 .ml-lobby .ml-seat > :first-child {
   flex: none;
-  width: min(28%,3.5em);
-  height: auto;
-  max-height: 100%;
-  aspect-ratio: 1;
+  --ml-face: min(28cqw,3.5em,100cqh);
+  width: var(--ml-face);
+  height: var(--ml-face);
+  object-fit: cover;
   border-radius: 50%;
   background: #000f2344;
   box-shadow: inset 0 0 0 1px #a2d9ff30;
@@ -337,8 +338,7 @@
   background: radial-gradient(ellipse at top,var(--wash),#061d30b0 80%);
 }
 .ml-lobby .ml-duel .ml-seat > :first-child {
-  width: min(75%,9em);
-  max-height: 53%;
+  --ml-face: min(75cqw,9em,53cqh);
   box-shadow: 0 0 0 1px var(--side),0 0 0 4px #17313b,0 0 0 5px var(--ml-edge);
 }
 .ml-lobby .ml-duel .ml-seat > .ml-icon:first-child { font-size: 1.7em }
@@ -417,7 +417,7 @@
   .ml-lobby .ml-head { gap: .7em }
   .ml-lobby .ml-seat { padding: .12em .38em; gap: .38em }
   .ml-lobby .ml-seat-info { gap: 0; line-height: 1.09 }
-  .ml-lobby .ml-seat > :first-child { width: min(24%,3em) }
+  .ml-lobby .ml-seat > :first-child { --ml-face: min(24cqw,3em,100cqh) }
   .ml-lobby .ml-draft-title strong { font-size: 1em }
   .ml-lobby .ml-btn { padding-inline: .65em }
   .ml-lobby .ml-switch .ml-btn { padding-inline: .15em }

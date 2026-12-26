@@ -131,14 +131,23 @@ try {
         assert.ok(box.bottom <= bounds['mc-field'].top - 3, 'above joystick capture area')
       }
       assert.ok(quick.height >= 44 && wallet.height >= 40, 'large hit targets')
+      const offer = await page
+        .locator('.mh-quick [data-buy]')
+        .first()
+        .evaluate((el) => {
+          const r = el.getBoundingClientRect(),
+            style = getComputedStyle(el)
+          return {
+            width: r.width,
+            height: r.height,
+            action: style.touchAction,
+            transform: style.transform,
+            box: style.width,
+          }
+        })
       assert.ok(
-        await page
-          .locator('.mh-quick [data-buy]')
-          .first()
-          .evaluate((el) => {
-            const r = el.getBoundingClientRect()
-            return r.width >= 44 && r.height >= 44 && getComputedStyle(el).touchAction === 'none'
-          }),
+        offer.width >= 44 && offer.height >= 44 && offer.action === 'none',
+        mode + ' ' + width + 'x' + height + ' ' + JSON.stringify(offer),
       )
       console.log(
         width + 'x' + height,

@@ -215,10 +215,15 @@
 }
 .mh-root .mh-quick button {
   position: relative;
+  flex: none;
   width: var(--offer);
-  aspect-ratio: 1;
+  height: var(--offer);
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 8px;
   background: radial-gradient(at top, #4a7370, #092337 80%);
+  /* The hit area stays above the joystick even on the first animation frame. */
+  transform: none;
   animation: mh-offer 0.28s ease-out;
 }
 .mh-quick svg {
@@ -286,8 +291,10 @@
   gap: var(--gap);
 }
 .mh-root .mh-tools button {
-  width: clamp(34px, 9vh, 44px);
-  aspect-ratio: 1;
+  --tool: clamp(34px, 9vh, 44px);
+  flex: none;
+  width: var(--tool);
+  height: var(--tool);
   border-radius: 50%;
 }
 .mh-locks {
@@ -412,7 +419,6 @@
 @keyframes mh-offer {
   from {
     opacity: 0;
-    transform: translateY(-10%);
   }
 }
 @keyframes mh-flourish {
@@ -559,8 +565,9 @@
 }
 .mh-player img,
 .mh-skills img {
-  width: clamp(30px, 9vh, 50px);
-  aspect-ratio: 1;
+  --portrait: clamp(30px, 9vh, 50px);
+  width: var(--portrait);
+  height: var(--portrait);
   border: 1px solid var(--side, var(--rim));
 }
 .mh-player small {
