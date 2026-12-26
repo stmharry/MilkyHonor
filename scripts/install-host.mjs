@@ -38,14 +38,14 @@ const portOf = (value) => {
 }
 const literal = (path) =>
   '"' + path.replaceAll('%', '%%').replaceAll('\\', '\\\\').replaceAll('"', '\\"') + '"'
-const unit = (active, port) => `${marker}
+export const serviceUnit = (port) => `${marker}
 [Unit]
 Description=Honor of Milky private LAN rooms
 After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=${literal(active)}
+WorkingDirectory=%h/.local/share/milky-honor/host/current
 ExecStart=${literal(process.execPath)} server.mjs
 Environment=HOST=0.0.0.0 PORT=${port} DIST=dist QR=0 NODE_ENV=production UV_THREADPOOL_SIZE=3
 Restart=on-failure
@@ -161,7 +161,7 @@ export async function install(withTailnet) {
     if (hash('dist/' + a.path) !== a.sha256) throw Error('Bad asset ' + a.path)
   const id = hash('dist/build.json').slice(0, 20) + '-' + release.slice(0, 16)
   const dest = join(data, 'releases', id)
-  const spec = unit(current, port)
+  const spec = serviceUnit(port)
   const active = ctl('show', service, '--property=ActiveState', '--value') === 'active'
   const enabled =
     oldUnit !== null && ctl('show', service, '--property=UnitFileState', '--value') === 'enabled'
@@ -212,8 +212,11 @@ export async function install(withTailnet) {
       await health(target, inventory)
     } catch (e) {
       console.error('Startup failed. Restoring previous service.')
-      if (!enabled) ctl('disable', service)
-      ctl('stop', service)
+      // A malformed candidate may never have loaded. Its failed stop must
+      // not prevent the files and symlink from being restored.
+      if (!enabled && ctl('show', service, '--property=UnitFileState', '--value') === 'enabled')
+        ctl('disable', service)
+      if (ctl('show', service, '--property=ActiveState', '--value') !== 'inactive') ctl('stop', service)
       if (oldLink) switchLink(current, oldLink)
       else if (existsSync(current)) unlinkSync(current)
       if (oldUnit !== null) replace(file, oldUnit)

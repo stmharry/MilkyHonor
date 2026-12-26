@@ -1,9 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { once } from 'node:events'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { createServer } from 'node:net'
-import { tailPlan } from './install-host.mjs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { serviceUnit, tailPlan } from './install-host.mjs'
+
+test('service manager accepts the generated unit with its home-relative working directory', (t) => {
+  const unit = serviceUnit(7865)
+  assert.match(unit, /^WorkingDirectory=%h\/.+\/current$/m)
+  assert.match(unit, /^ExecStart=".*" server\.mjs$/m)
+  if (process.platform !== 'linux') return
+  const temp = mkdtempSync(join(tmpdir(), 'milky-unit-'))
+  t.after(() => rmSync(temp, { recursive: true, force: true }))
+  const path = join(temp, 'milky-honor.service')
+  writeFileSync(path, unit)
+  try {
+    execFileSync('systemd-analyze', ['--user', 'verify', path], { stdio: 'pipe', timeout: 12000 })
+  } catch (e) {
+    if (e.code === 'ENOENT' || !process.env.XDG_RUNTIME_DIR) return
+    throw e
+  }
+})
 
 const name = 'example.tailnet.ts.net',
   target = 'http://127.0.0.1:7865'

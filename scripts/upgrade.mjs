@@ -54,6 +54,18 @@ try {
   const page = await context.newPage()
   page.setDefaultTimeout(35000)
   const load = async (version) => {
+    // Since 0.5 a valid invitation goes directly to the room screen, which
+    // hides the menu. Check its code before returning to the ready marker.
+    if (
+      new URL(page.url()).searchParams.has('room') &&
+      version.localeCompare('0.5.0', 'en', { numeric: true }) >= 0
+    ) {
+      const code = page.locator('.ml-join input')
+      await code.waitFor()
+      assert.equal(await code.inputValue(), '0123')
+      await page.locator('#loading').waitFor({ state: 'hidden' })
+      await page.locator('.ml-back').click()
+    }
     await page.locator('.release .ready').waitFor()
     const current = await page.locator('.release').textContent()
     assert.ok(current.includes('v' + version), current)

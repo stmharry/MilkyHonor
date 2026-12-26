@@ -9,6 +9,7 @@ import { VERSION, expand } from '../src/net/protocol.ts'
 const host = process.env.SITE ? undefined : (await import('../dist-server/server.mjs')).createGameServer()
 const sockets = []
 const mode = process.env.MODE === 'duel' ? 'duel' : 'classic'
+const full = process.env.FULL === '1' && mode === 'classic'
 try {
   if (host) {
     host.server.listen(0, '127.0.0.1')
@@ -105,25 +106,55 @@ try {
   assert.deepEqual(a.room.members[0].build, ['axe'])
   const data = await (await fetch(new URL('/lan', site), { signal: AbortSignal.timeout(4000) })).json()
   assert(data.rooms.some((r) => r.code === code && r.players === 2 && r.phase === 'lobby'))
-  b.send('ready', { ready: true })
-  await until(() => a.room.members[1].ready, 'guest ready')
+  const seats = [a, b]
+  if (full) {
+    const players = [
+      [0, 'clash', 'powder'],
+      [0, 'farm', 'rabbit'],
+      [0, 'jungle', 'cat'],
+      [0, 'roam', 'bottle'],
+      [1, 'clash', 'bean'],
+      [1, 'mid', 'tea'],
+      [1, 'farm', 'fish'],
+      [1, 'jungle', 'dog'],
+    ]
+    const others = await Promise.all(players.map(() => connect()))
+    for (const [index, [team, lane, hero]] of players.entries()) {
+      others[index].send('join', {
+        code,
+        pick: { team, lane, hero, spell: lane === 'jungle' ? 'smite' : 'flash', name: 'LAN ' + index },
+      })
+    }
+    seats.push(...others)
+    await until(() => seats.every((p) => p.token && p.room.members.length === 10), 'ten players')
+    assert.equal(new Set(a.room.members.map((m) => m.team + '|' + m.lane)).size, 10)
+    assert.equal(new Set(seats.map((p) => p.token)).size, 10)
+  }
+  for (const guest of seats.slice(1)) guest.send('ready', { ready: true })
+  await until(() => a.room.members.slice(1).every((m) => m.ready), 'all guests ready')
   const start = performance.now()
   a.send('start')
-  await until(() => a.frame && b.frame, 'two seats')
-  assert.equal(a.frame.roster.filter((r) => r.bot).length, mode === 'classic' ? 8 : 0)
+  await until(() => seats.every((p) => p.frame), 'initial frames')
+  assert.equal(a.frame.roster.filter((r) => r.bot).length, (mode === 'classic' ? 10 : 2) - seats.length)
+  assert.equal(new Set(seats.map((p) => p.id)).size, seats.length)
+  for (const guest of seats.slice(1)) {
+    guest.send('input', { input: { action: { type: 'buy', item: 'knife' } } })
+  }
   assert.equal(a.frame.roster.find((r) => r.id === b.id).x, -1)
   const blue = () => a.frame.units.find((r) => r.id === a.id)
   const x = blue().x
   a.send('input', { input: { move: { x: 1, z: 0 }, action: { type: 'buy', item: 'knife' } } })
   await until(() => blue().x > x + 0.5 && blue().items.includes('knife'), 'movement and purchase')
   a.send('input', { input: { move: { x: 0, z: 0 } } })
-  await until(() => b.frame.tick >= 30 && a.frame.tick >= 30, 'clock')
+  await until(() => seats.every((p) => p.frame.tick >= 30), 'clock')
+  for (const seat of seats) assert(seat.frame.roster.find((r) => r.id === seat.id).items.includes('knife'))
   const skew = []
   for (const [tick, one] of a.ticks) {
-    const two = b.ticks.get(tick)
-    if (!two) continue
-    assert.deepEqual(one.state, two.state)
-    skew.push(Math.abs(one.at - two.at))
+    const same = seats.map((p) => p.ticks.get(tick))
+    if (!same.every(Boolean)) continue
+    for (const record of same) assert.deepEqual(record.state, one.state)
+    const times = same.map((p) => p.at)
+    skew.push(Math.max(...times) - Math.min(...times))
   }
   assert(skew.length >= 12)
   b.ws.terminate()
@@ -144,6 +175,8 @@ try {
   console.log(
     site.origin,
     mode,
+    seats.length,
+    'players,',
     skew.length,
     'scoreboards and purchases agreed, max arrival skew',
     Math.max(...skew).toFixed(1) + 'ms, resume passed, first spectator frame',
