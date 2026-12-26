@@ -1,0 +1,443 @@
+// Real client and room. Only Gamepad API samples and the server-side
+// budget/finish are synthetic. No controller or test bridge ships in the app.
+import assert from 'node:assert/strict'
+import { playTest } from './play-test.mjs'
+import { games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
+
+await playTest(
+  'pads',
+  async ({ page, ready, shot, tap, resize }) => {
+    const seat = watchSeat(page)
+    const tw = process.env.PAD_LANG || 'tw'
+    const wait = (selector) => page.locator(selector).first().waitFor({ timeout: 40000 })
+    const text = (selector) => page.locator(selector).first().textContent()
+    const value = (selector, name) =>
+      page
+        .locator(selector)
+        .first()
+        .getAttribute('data-' + name)
+    const active = () => value('.mh-shelf [data-pad-focus]', 'item')
+    const press = (b) => page.evaluate((i) => window.stroke(i), b)
+    const hold = (keys, axes = [0, 0, 0, 0], index = 0) =>
+      page.evaluate(([b, a, i]) => window.setKeys(b, a, i), [keys, axes, index])
+    const connect = (ids) => page.evaluate((names) => window.plug(names), ids)
+    await tap('[data-lang=' + tw + ']')
+    await tap('[data-mode=duel]')
+    await page.evaluate(() => {
+      const frame = () => new Promise((r) => requestAnimationFrame(() => r()))
+      const pads = []
+      window.pulses = []
+      window.plug = (ids) => {
+        pads.splice(
+          0,
+          pads.length,
+          ...ids.map((id, index) => ({
+            id,
+            index,
+            connected: true,
+            mapping: id.startsWith('057e') ? '' : 'standard',
+            axes: id.startsWith('057e') ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 3.28] : [0, 0, 0, 0],
+            buttons: [],
+            vibrationActuator: {
+              playEffect: async (type, opts) => {
+                window.pulses.push({ type, ...opts })
+                return 'complete'
+              },
+            },
+          })),
+        )
+        window.dispatchEvent(new Event(ids.length ? 'gamepadconnected' : 'gamepaddisconnected'))
+      }
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => pads })
+      window.setKeys = async (buttons, axes = [0, 0, 0, 0], index = 0) => {
+        pads[index].buttons = Array.from({ length: 16 }, (_, i) => ({
+          pressed: buttons.includes(i),
+          value: Number(buttons.includes(i)),
+        }))
+        pads[index].axes = axes
+        await frame()
+      }
+      window.stroke = async (button) => {
+        await window.setKeys([button])
+        await window.setKeys([])
+      }
+    })
+    const checkBadge = async (scene) => {
+      const original = page.viewportSize()
+      for (const [w, h] of [
+        [393, 852],
+        [320, 568],
+        [480, 270],
+        [568, 320],
+        [852, 393],
+        [1280, 720],
+      ]) {
+        await resize(w, h)
+        await page.evaluate(async () => {
+          await document.fonts.ready
+          for (let i = 0; i < 3; i++) await new Promise((r) => requestAnimationFrame(r))
+        })
+        const state = await page.locator('.pad-badge').evaluate((node) => {
+          const r = node.getBoundingClientRect()
+          const box = (rect) => [rect.left, rect.top, rect.width, rect.height].map((n) => Math.round(n))
+          const issues = []
+          if (
+            r.left < -0.2 ||
+            r.right > innerWidth + 0.2 ||
+            r.top < -0.2 ||
+            r.bottom > innerHeight + 0.2 ||
+            r.width < 43.8 ||
+            r.height < 43.8 ||
+            !node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          )
+            issues.push({ badge: box(r) })
+          for (const other of document.querySelectorAll(
+            'button,.ml-code,.ml-status,.ml-room h1,.brand,[data-rtt],[data-fps],.mh-map',
+          )) {
+            if (
+              node === other ||
+              other.disabled ||
+              !other.offsetWidth ||
+              getComputedStyle(other).visibility !== 'visible'
+            )
+              continue
+            const rect = other.getBoundingClientRect()
+            const dx = Math.min(rect.right, r.right) - Math.max(rect.left, r.left)
+            const dy = Math.min(rect.bottom, r.bottom) - Math.max(rect.top, r.top)
+            if (dx > 1 && dy > 1) issues.push([other.className, box(rect)])
+          }
+          const header = node.closest('.ml-head')
+          if (header && header.scrollWidth > header.clientWidth + 1)
+            issues.push(['header overflow', header.scrollWidth - header.clientWidth])
+          const code = header?.querySelector('.ml-code b')
+          if (code) {
+            const number = code.getBoundingClientRect()
+            const invite = header.querySelector('.ml-invite').getBoundingClientRect()
+            if (
+              number.right > invite.left + 0.2 ||
+              code.scrollWidth > code.clientWidth + 1 ||
+              !/^\d{4}$/.test(code.innerText)
+            )
+              issues.push(['room digits', box(number), box(invite)])
+          }
+          return { issues, box: box(r) }
+        })
+        if (state.issues.length || w === 393 || w === 568 || w === 320 || w === 480)
+          await shot(scene + '-' + w)
+        if (state.issues.length) console.log('Badge conflict', scene, w, JSON.stringify(state))
+        problems.push(...state.issues.map((i) => [scene, w, i]))
+      }
+      await resize(original.width, original.height)
+      await page.evaluate(async () => {
+        for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r))
+      })
+    }
+    const problems = []
+    const both = ['Joy-Con (L/R)']
+    await connect(both)
+    await wait('#menu .pad-badge[data-layout=switch]')
+    assert.match(await text('#toast'), /Joy-Con/)
+    const current = () => value('#menu [data-pick][aria-pressed=true]', 'pick')
+    const first = await current()
+    await press(15)
+    assert.notEqual(await current(), first)
+    await press(14)
+    assert.equal(await current(), first)
+    await shot('home')
+    await checkBadge('home')
+    await tap('.pad-badge')
+    await wait('dialog.pad-guide')
+    assert.match(await text('.pad-guide'), /ZR \/ B/)
+    await shot('guide')
+    await press(3)
+    await wait('[data-pad-lab]')
+    await hold([0, 3, 5, 7], [0.83, 0.45, -0.77, -0.68])
+    await wait('[data-pad-button="7"].is-pressed')
+    assert.deepEqual(await page.locator('.pad-caps .is-pressed').allTextContents(), ['B', 'X', 'R', 'ZR'])
+    assert.equal(await current(), first)
+    assert.ok(
+      await page
+        .locator('.pad-orbit i')
+        .evaluateAll(
+          (nodes) =>
+            nodes.length === 2 &&
+            nodes[0].getBoundingClientRect().x >
+              nodes[0].parentElement.getBoundingClientRect().x + nodes[0].offsetWidth * 2 &&
+            nodes[1].getBoundingClientRect().x <
+              nodes[1].parentElement.getBoundingClientRect().x + nodes[1].offsetWidth,
+        ),
+    )
+    await shot('test-inputs')
+    await hold([])
+    await hold([0, 1])
+    await hold([])
+    await wait('[data-pad-manual]')
+    await press(0)
+    await tap('[data-act=settings]')
+    await tap('[data-settings-tab=controls]')
+    assert.ok(await page.locator('[data-haptics]').isEnabled())
+    await page.locator('[data-haptics]').check()
+    await press(0)
+    await press(5)
+    await wait('.ml-actions .ml-gold')
+    await wait('.ml-head .pad-badge')
+    await press(14)
+    console.log('Entered lobby', await value('.ml-arena[aria-pressed=true]', 'mode'))
+    await wait('[data-mode=duel][aria-pressed=true].ml-arena')
+    await press(1)
+    await wait('.ml-code b')
+    await wait('.ml-hero[aria-pressed=true]')
+    await wait('.ml-head .pad-badge')
+    const hero = () => page.locator('.ml-hero[aria-pressed=true]').first().getAttribute('title')
+    const original = await hero()
+    await press(15)
+    await page.waitForFunction(
+      (value) => document.querySelector('.ml-hero[aria-pressed=true]')?.title !== value,
+      original,
+    )
+    await press(14)
+    await page.waitForFunction(
+      (value) => document.querySelector('.ml-hero[aria-pressed=true]')?.title === value,
+      original,
+    )
+    await shot('lobby')
+    await checkBadge('lobby')
+    await press(9)
+    await wait('.mh-quick [data-buy]')
+    await ready()
+    await wait('.mh-root .pad-badge')
+    await wait('.mh-duel')
+    const game = games[0].g
+    const [me, enemy] = game.world.roster
+    const input = game.input.bind(game)
+    const actions = []
+    game.input = (id, cmd) => {
+      if (id === me.id && cmd.action) actions.push(cmd.action)
+      input(id, cmd)
+    }
+    const actual = () => seat.frame?.roster.find((p) => p.id === me.id)
+    assert.equal(me.hero, first)
+    // Isolate the two-component offer window from passive income while
+    // software renderers are taking screenshots.
+    const advance = game.step.bind(game)
+    let balance = 475
+    game.step = () => {
+      advance()
+      if (balance !== null) me.gold = balance
+    }
+    tick.next = (g) => {
+      g.setBot(enemy.id, false)
+    }
+    await until(() => seat.frame?.time > 3.3, 'opening gate')
+    for (const [selector, key] of Object.entries({
+      '.mh-wallet': '+',
+      '.mh-score': 'R3',
+      '.mh-quick button': '−',
+      '.mh-quick button:nth-child(2)': 'L3',
+      '.mc-attack': 'ZR / B',
+      '.mc-q': 'R',
+      '.mc-e': 'L',
+      '.mc-r': 'ZL',
+      '.mc-last': 'Y',
+      '.mc-push': 'X',
+      '.mc-spell': '↑',
+    })) {
+      assert.equal(await text(selector + ' kbd'), key, selector)
+    }
+    await checkBadge('hud')
+    await hold([5], [1, 0, 0, -1])
+    await wait('.mc-stick.mc-drag')
+    assert.ok(
+      await page
+        .locator('.mc-stick')
+        .evaluate(
+          (s) =>
+            s.querySelector('i').getBoundingClientRect().left >
+            s.getBoundingClientRect().left + s.offsetWidth * 0.52,
+        ),
+    )
+    await wait('.mc-cancel:not([hidden])')
+    assert.match(await text('.mc-cancel'), /A/)
+    await shot('aim')
+    await hold([1, 5])
+    await hold([])
+    assert.equal(await page.locator('.mc-cancel').isVisible(), false)
+    assert.ok(!actions.some((a) => a.type === 'skill'))
+    await hold([5], [0, 0, 1, 0])
+    await hold([], [0, 0, 1, 0])
+    await hold([])
+    await until(() => actions.some((a) => a.type === 'skill' && a.slot === 0 && a.aim), 'right-stick skill')
+    await press(11)
+    await wait('.mh-board')
+    await press(11)
+    await page.locator('.mh-shade').waitFor({ state: 'hidden' })
+    const offers = () =>
+      page.locator('.mh-quick [data-buy]:visible').evaluateAll((bs) => bs.map((b) => b.dataset.buy))
+    const buy = async (i) => {
+      const id = (await offers())[i]
+      assert.ok(id, 'available offer ' + i)
+      const n = actions.length
+      await press(i === 0 ? 8 : 10)
+      await until(
+        () => actions.length > n && actions[n]?.type === 'buy' && actions[n]?.item === id,
+        'instant offer ' + id,
+      )
+      await until(() => actual()?.items.includes(id), 'purchase receipt ' + id)
+    }
+    await buy(1)
+    balance = 650
+    await until(() => actual()?.gold >= 650, 'coins for the second offer')
+    await page.waitForFunction(() => document.querySelector('.mh-wallet b')?.textContent === '650')
+    await buy(0)
+    balance = null
+    tick.next = () => {
+      me.gold = 32000
+    }
+    await until(() => actual()?.gold > 31000, 'test budget')
+    await press(9)
+    await wait('.mh-market')
+    await wait('.mh-shelf [data-pad-focus]')
+    console.log('Both quick-buy slots and scoreboard passed')
+    const menuAt = actions.length
+    await press(5)
+    await press(5)
+    await wait('[data-group=physical][aria-pressed=true]')
+    const before = await active()
+    await press(15)
+    assert.notEqual(await active(), before)
+    await press(14)
+    assert.equal(await active(), before)
+    await press(3)
+    await wait('.mh-shelf [data-queued][data-pad-focus]')
+    assert.equal(await page.locator('.mh-wallet .pad-key').isVisible(), false)
+    assert.equal(await text('.mh-order kbd'), 'X')
+    assert.equal(await text('.mh-trade kbd'), 'A')
+    await shot('order')
+    await press(3)
+    await page.locator('.mh-shelf [data-queued]').waitFor({ state: 'detached' })
+    await press(3)
+    await wait('.mh-shelf [data-queued][data-pad-focus]')
+    await resize(852, 393)
+    for (let i = 0; i < 5; i++) await press(13)
+    await page.waitForFunction(() => document.querySelector('.mh-shelf').scrollTop > 0)
+    const visible = () =>
+      page.locator('.mh-shelf').evaluate((el) => {
+        const a = el.querySelector('[data-pad-focus]').getBoundingClientRect(),
+          b = el.getBoundingClientRect()
+        return a.top >= b.top - 1 && a.bottom <= b.bottom + 1
+      })
+    assert.ok(await visible(), 'focused cell scrolled into view')
+    const item = await active()
+    await hold([1])
+    await wait('.mh-shelf [data-owned][data-pad-focus]')
+    await hold([])
+    await until(() => actual().items.includes(item), 'bought from the shelf')
+    assert.equal(
+      actions.filter((a) => a.type === 'buy' && a.item === item).length,
+      1,
+      'one trade per rising edge',
+    )
+    assert.ok(await visible())
+    await shot('shelf')
+    await press(2)
+    await wait('[data-slot="0"][data-pad-focus]')
+    await press(15)
+    await wait('[data-slot="1"][data-pad-focus]')
+    const old = me.items.length
+    await press(1)
+    await until(() => actual().items.length === old - 1, 'sold a slot')
+    await press(4)
+    await press(4)
+    await wait('[data-group=plan][aria-pressed=true]')
+    // Fill all six slots on the test host so this scenario is independent
+    // of future changes to the recommended build and auto-combines.
+    tick.next = () => {
+      me.items = ['vampblade', 'drinker', 'siphon', 'fang', 'cauldron', 'leechplate']
+    }
+    await wait('footer [data-slot="5"]')
+    await press(2)
+    await wait('[data-slot="0"][data-pad-focus]')
+    await press(12)
+    await wait('[data-swap][data-pad-focus]')
+    assert.equal(await text('[data-swap][data-pad-focus] .pad-key'), 'A')
+    assert.equal(await page.locator('.mh-trade .pad-key').count(), 0)
+    const shortcut = await value('[data-swap][data-pad-focus]', 'swap')
+    await press(15)
+    assert.notEqual(await value('[data-swap][data-pad-focus]', 'swap'), shortcut)
+    await press(14)
+    assert.equal(await value('[data-swap][data-pad-focus]', 'swap'), shortcut)
+    await shot('swap')
+    await press(7)
+    await until(() => actual()?.items[0] === shortcut, 'atomic swap with ZR')
+    await press(0)
+    await page.locator('.mh-dialog').waitFor({ state: 'hidden' })
+    await hold([])
+    assert.deepEqual(
+      actions.slice(menuAt).filter((a) => !['buy', 'sell', 'swap'].includes(a.type)),
+      [],
+      'no leaked combat',
+    )
+    await press(9)
+    await wait('.mh-market')
+    await hold([9, 7])
+    await hold([7])
+    await hold([])
+    assert.ok(!actions.some((a) => a.type === 'attack'), 'closing shop swallowed held ZR')
+    await connect(['057e-2006', '057e-2007'])
+    await wait('.pad-badge[data-layout=pair]')
+    await hold([], [0, 0, 0, 0, 0, 0, 0, 0, 0, -1], 0)
+    await hold([14], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 1)
+    await wait('.mc-stick.mc-drag')
+    await shot('pair')
+    await connect(['057e-2006'])
+    await wait('.pad-badge[data-layout=left]')
+    await wait('.mc-controls.mc-pad')
+    assert.equal(await text('.mc-q kbd'), '↓')
+    await shot('sideways')
+    await connect(['Joy-Con (R)'])
+    await wait('.pad-badge[data-layout=right]')
+    assert.equal(await text('.mc-attack kbd'), 'A')
+    await connect(['DualSense Wireless Controller'])
+    await wait('.pad-badge[data-layout=sony]')
+    assert.equal(await text('.mc-q kbd'), 'R1')
+    await connect(['Xbox Wireless Controller'])
+    await wait('.pad-badge[data-layout=generic]')
+    assert.equal(await text('.mc-q kbd'), 'RB')
+    await connect([])
+    await page.locator('.pad-badge').waitFor({ state: 'detached' })
+    assert.match(await text('#toast'), /disconnected|中斷|断开/)
+    assert.equal(await page.locator('.mh-root .pad-key').count(), 0)
+    await connect(both)
+    await wait('.pad-badge[data-layout=switch]')
+    await hold([])
+    tick.next = (g) =>
+      g.down(
+        g.world.units.find((u) => u.kind === 'tower' && u.team === 1),
+        me,
+      )
+    await page.waitForFunction(() => window.pulses.some((p) => p.duration === 95))
+    tick.next = (g) =>
+      g.down(
+        g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
+        me,
+      )
+    await wait('[data-rematch]')
+    assert.ok(await page.evaluate(() => window.pulses.some((p) => p.duration === 165)))
+    await press(1)
+    await wait('.ml-code b')
+    await press(0)
+    await wait('.ml-actions .ml-gold')
+    await press(0)
+    await wait('#menu .launch')
+    await press(1)
+    await wait('.mc-controls')
+    await ready()
+    assert.deepEqual(problems, [])
+    console.log(
+      'Gamepad API fixtures exercised combined, split, both single halves, Sony and generic controllers. Room input, trades, haptics, results, rematch and solo start passed.',
+    )
+  },
+  mobile ? [852, 393] : [1280, 720],
+  mobile,
+  makeHost,
+)

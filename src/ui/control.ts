@@ -4,9 +4,11 @@ import { heroes } from '../sim/heroes.ts'
 import type { Action, Vec } from '../sim/types.ts'
 import { activeItem, cooldown, Deck, unavailable } from './control/deck.ts'
 import {
-  canTarget, commands, keys, padButtons, project, slots, stick, throwVector,
+  canTarget, commands, keys, padButtons, project, slots, throwVector,
   type AttackKey, type CastKey, type Key, type Point, type Shape
 } from './control/input.ts'
+import { single, type PadLayout } from './control/pad.ts'
+import { gamepads, PadReader, type PadFrame } from './control/pad-driver.ts'
 import './control.css'
 
 type Source = number | string // pointer id, physical key code or pad button
@@ -34,16 +36,18 @@ export class Control {
   private movement = zero
   private destination = false
   private blurred = false
-  private pad = false
-  private padIndex = -1
+  private pad:PadLayout | false = false
+  private padIdentity?:string
+  private localReader?:PadReader
+  private drawnStick?:Point
   private padLeft:Point | null = null
   private padRight:Point | null = null
   private padHeld = new Set<number>()
   private waitNeutral = false
   private dPressedAt?:number
-  private padDenied = false
 
-  constructor(private host:HTMLElement, private bridge:Bridge) {
+  constructor(private host:HTMLElement, private bridge:Bridge, externalPad = false) {
+    if (!externalPad) this.localReader = new PadReader()
     this.actions = commands(bridge.mode)
     this.deck = new Deck(host,this.actions)
     const {signal} = this.events
@@ -116,6 +120,7 @@ export class Control {
     if (control === this.deck.field) {
       if (this.joystick) return
       const rect = control.getBoundingClientRect()
+      this.showStick(null)
       const stick = this.deck.stick
       this.joystick = {id,center:point(e),radius:stick.offsetWidth * .33}
       stick.style.left = e.clientX - rect.left + 'px'
@@ -211,6 +216,7 @@ export class Control {
     }
     const cast:Cast = {key,source,shape,start,distance:0}
     this.cast = cast
+    if (typeof source === 'string' && source.startsWith('pad')) this.deck.cancel.hidden = false
     if (start) {
       this.deck.cancel.hidden = false
       cast.cancel = this.deck.cancel.getBoundingClientRect()
@@ -234,7 +240,7 @@ export class Control {
     const over = !!(cancel && p && Math.hypot(p.x - cancel.left - cancel.width/2,p.y - cancel.top - cancel.height/2) <= cancel.width*.58)
     this.deck.cancel.classList.toggle('mc-over',over)
     const axis = start && p ? throwVector(start,p,cast.distance,innerWidth,innerHeight) :
-      typeof source === 'string' && source.startsWith('pad') ? this.padRight : null
+      typeof source === 'string' && source.startsWith('pad') ? this.padRight ?? this.padLeft : null
     const manual = axis ? add(me,this.bridge.vector(axis.x,axis.y),shape.range*Math.hypot(axis.x,axis.y)) :
       !start && p ? this.bridge.world(p.x,p.y) : undefined
     const aim = project(me,this.bridge.frame(),shape,manual,cast.key)
@@ -307,39 +313,49 @@ export class Control {
     this.release(e.code)
   }
 
-  private pollPad() {
-    if (this.padDenied) return
-    let pads
-    try { pads = navigator.getGamepads?.() }
-    catch { this.padDenied = true; return } // Permissions policy in embedded games
-    const gamepad = pads && Array.from(pads).find(p => p?.connected)
-    if (this.padIndex !== (gamepad?.index ?? -1)) {
+  // Stick travel is 33% of the base and the knob is 40% of it. Relative
+  // offsets follow a resize without forcing layout during a frame.
+  private showStick(axis:Point|null) {
+    if (this.joystick) {
+      this.drawnStick = undefined
+      return
+    }
+    if (!axis && !this.drawnStick) return
+    if (axis && this.drawnStick?.x === axis.x && this.drawnStick.y === axis.y) return
+    this.drawnStick = axis ?? undefined
+    const stick = this.deck.stick
+    stick.classList.toggle('mc-drag',!!axis)
+    stick.style.setProperty('--mc-x',((axis?.x ?? 0)*82.5)+'%')
+    stick.style.setProperty('--mc-y',((axis?.y ?? 0)*82.5)+'%')
+  }
+
+  private pollPad(frame:PadFrame|null, menu:boolean) {
+    const changed = this.padIdentity !== frame?.identity
+    if (changed || menu) {
       for (const i of this.padHeld) this.release('pad'+i,true)
       this.padHeld.clear()
       this.padLeft = this.padRight = null
-      this.padIndex = gamepad?.index ?? -1
-      this.pad = !!gamepad
-      if (!gamepad) this.waitNeutral = false
+      this.showStick(null)
+      this.padIdentity = frame?.identity
+      this.pad = frame?.layout ?? false
+      this.waitNeutral = menu
     }
-    if (!gamepad) return
-    const [x=0,y=0,a=0,b=0] = gamepad.axes
-    const left = stick(x,y), right = stick(a,b)
-    const pressed = new Set<number>()
-    gamepad.buttons.forEach((button,index) => {
-      if (button.pressed || button.value > .55) pressed.add(index)
-    })
+    if (!frame || menu) return
+    const {left,right,combat:pressed,layout} = frame
     if (this.waitNeutral) {
-      this.waitNeutral = !!(left || right || pressed.size)
+      this.waitNeutral = !!(left || right || frame.held.size)
       return
     }
     this.padLeft = left
     this.padRight = right
-    if (left || right || pressed.size) this.pad = true
-    if (pressed.has(1)) this.clearCast()
+    this.showStick(left)
+    if (left || right || frame.held.size) this.pad = layout
+    const cancelling = pressed.has(1) || (single(layout) && !!this.cast && frame.triggered.has(13))
+    if (cancelling) this.clearCast()
     for (const i of this.padHeld) if (!pressed.has(i)) this.release('pad'+i)
-    for (const i of pressed) {
+    for (const i of frame.triggered) {
       const key = padButtons[i]
-      if (!this.padHeld.has(i) && key && key !== 'cancel' && !pressed.has(1)) this.press('pad'+i,key)
+      if (!this.padHeld.has(i) && key && key !== 'cancel' && !cancelling) this.press('pad'+i,key)
     }
     this.padHeld = pressed
   }
@@ -350,6 +366,7 @@ export class Control {
     this.dPressedAt = undefined
     this.padLeft = this.padRight = null
     this.padHeld.clear()
+    this.showStick(null)
     this.waitNeutral = true
     this.clearCast()
     for (const id of this.captures.keys()) this.endPointer(id,true)
@@ -358,13 +375,13 @@ export class Control {
     this.destination = false
   }
 
-  update() {
+  update(pad:PadFrame|null=this.localReader?.read(gamepads(),performance.now()) ?? null, menu=false) {
     const now = this.bridge.frame().time
     const blocked = this.blocked()
     if (this.deck.root.inert !== blocked) this.deck.root.inert = blocked
     if (blocked) this.reset()
     else {
-      this.pollPad()
+      this.pollPad(pad,menu)
       if (this.dPressedAt !== undefined && performance.now() - this.dPressedAt >= 125) this.flushD()
       this.move()
       if (this.cast) this.preview(this.cast)

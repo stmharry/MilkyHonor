@@ -9,6 +9,7 @@ import type { Options, Session, Words } from './sim/types.ts'
 import type { AramDraft } from './ui/aram-draft.ts'
 import { armed } from './ui/boost.ts'
 import type { Draft } from './ui/draft.ts'
+import { watchPads } from './ui/gamepad.ts'
 import type { Home } from './ui/home.ts'
 import type { Lobby } from './ui/lobby.ts'
 import { portrait } from './ui/words.ts'
@@ -108,6 +109,7 @@ function updateNotice(status: UpdateNotice) {
 }
 
 function start() {
+  const pollPads = watchPads(toast)
   // A TV invitation may sit on the standings all evening. Only pull in
   // Three.js and allocate its drawing buffer for a stage or live field.
   const query = new URL(location.href).searchParams
@@ -407,6 +409,7 @@ function start() {
     const dt = Math.min(0.2, Math.max(0, raw))
     const started = performance.now()
     if (surface?.size()) showcase?.reframe()
+    pollPads(time, !!cast)
     if (match) match.draw(dt)
     else if (cast) cast.draw(dt)
     else showcase?.draw(Math.min(dt, 0.075))

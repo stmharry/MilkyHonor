@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 1.9.1 · 2026-12-26
+
+- Joy-Con pairs now work as one controller whether the browser reports a combined pad or two compatible halves. A single Joy-Con can play sideways. Switch Pro, Xbox and PlayStation have their own button prompts.
+- Open the controller badge to see the layout or test both sticks and buttons. The joystick moves with the stick, and aiming shows the correct cancel button.
+- Use the controller to select heroes, enter rooms, play, shop and rematch. The shop supports category changes, scrolling, pre-orders, sales and direct swaps. Closing a menu consumes the press so it cannot fire an attack.
+- Optional controller rumble follows confirmed ultimates, hero kills, towers and the crystal finale. It respects mute and the vibration setting.
+
 ## 1.9.0 · 2026-12-26
 
 - Settings now has Audio, Display and Controls tabs. Touch targets are larger across the hero rail, room, draft and match, with safe-area spacing for installed web apps.

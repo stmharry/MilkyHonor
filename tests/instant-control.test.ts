@@ -22,7 +22,8 @@ class ElementStub extends EventTarget {
     add: (k: string) => this.classes.add(k),
     remove: (k: string) => this.classes.delete(k),
   }
-  style = { setProperty() {} }
+  css = new Map<string, string>()
+  style = { setProperty: (name: string, value: string) => this.css.set(name, value) }
   offsetWidth = 120
   querySelector() {
     return new ElementStub()
@@ -46,7 +47,14 @@ class ElementStub extends EventTarget {
 function setup(t: TestContext, online = true) {
   const win = new EventTarget()
   const doc = Object.assign(new EventTarget(), { createElement: () => new ElementStub() })
-  const pad = { connected: true, index: 0, axes: [0, 0], buttons: [] }
+  const pad = {
+    id: '',
+    mapping: 'standard',
+    connected: true,
+    index: 0,
+    axes: [0, 0],
+    buttons: [] as { pressed: boolean; value: number }[],
+  }
   const globals = { window: win, document: doc, Element: ElementStub, innerWidth: 800, innerHeight: 600 }
   Object.assign(globalThis, globals)
   Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] })
@@ -185,7 +193,7 @@ test('the exposed stick and skill buttons can take new contacts beside an open s
   pointer('up', 2, 500, 400)
   pointer('up', 1, 200, 100)
   assert.deepEqual(sent[0].move, { x: 1, z: 0 })
-  assert.ok(sent.some(cmd => cmd.action?.type === 'skill'))
+  assert.ok(sent.some((cmd) => cmd.action?.type === 'skill'))
   assert.deepEqual(sent.at(-1)?.move, { x: 0, z: 0 })
 })
 
@@ -270,4 +278,64 @@ test('D alone starts moving immediately while the spell is on cooldown', (t) => 
   assert.deepEqual(sent, [{ move: { x: 1, z: 0 } }])
   key('KeyD', false)
   assert.deepEqual(sent.at(-1), { move: { x: 0, z: 0 } })
+})
+
+test('Switch stick deflection, aim fallback, cancel and hot unplug agree with the live controls', (t) => {
+  const { pad, control, aim, sent } = setup(t)
+  pad.id = 'Joy-Con (L/R)'
+  const deck = control['deck']
+  const stick = deck.stick as unknown as ElementStub
+  const set = (axes: number[], ...keys: number[]) => {
+    pad.axes = axes
+    pad.buttons = Array.from({ length: 16 }, (_, i) => ({
+      pressed: keys.includes(i),
+      value: Number(keys.includes(i)),
+    }))
+    control.update()
+  }
+  set([0, 0])
+  assert.equal(deck.buttons.find((b) => b.key === 'attack')?.hint.textContent, 'ZR / B')
+  set([1, 0], 4)
+  assert.equal(stick.css.get('--mc-x'), '82.5%')
+  assert.ok(stick.classList.contains('mc-drag'))
+  assert.equal(deck.cancel.hidden, false)
+  assert.ok(aim()!.center.x > 10)
+  set([1, 0, 0, -1], 4)
+  assert.ok(aim()!.center.z < 10)
+  set([1, 0], 1, 4)
+  assert.equal(aim(), null)
+  set([0, 0])
+  assert.equal(stick.css.get('--mc-x'), '0%')
+  assert.equal(stick.classList.contains('mc-drag'), false)
+  set([0, 1], 4)
+  assert.ok(aim())
+  pad.connected = false
+  control.update()
+  assert.equal(deck.cancel.hidden, true)
+  assert.equal(aim(), null)
+  assert.ok(!sent.some((input) => input.action))
+  assert.deepEqual(sent.at(-1), { move: { x: 0, z: 0 } })
+})
+
+test('single Joy-Con SR cancels a held cast without also consuming the heal', (t) => {
+  const { pad, control, aim, sent } = setup(t)
+  pad.id = 'Joy-Con (R)'
+  const step = (...keys: number[]) => {
+    pad.buttons = Array.from({ length: 16 }, (_, i) => ({
+      pressed: keys.includes(i),
+      value: Number(keys.includes(i)),
+    }))
+    control.update()
+  }
+  step()
+  step(2)
+  assert.ok(aim())
+  step(2, 5)
+  assert.equal(aim(), null)
+  step(5)
+  step()
+  assert.deepEqual(sent, [])
+  step(5)
+  step()
+  assert.deepEqual(sent, [{ action: { type: 'heal' } }])
 })

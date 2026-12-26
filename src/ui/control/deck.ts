@@ -6,10 +6,7 @@ import { icon } from '../icons.ts'
 import { keys, slots, type Key } from './input.ts'
 
 import {spells} from '../words.ts'
-const padHints: Record<Key,string> = {
-  attack:'RT', last:'X', push:'Y', q:'RB', e:'LB', r:'LT',
-  recall:'←', heal:'↓', spell:'↑', active:'→'
-}
+import { glyphs, type PadLayout } from './pad.ts'
 
 export function activeItem(me:Unit) {
   return me.items.find(id => items[id]?.active)
@@ -89,22 +86,25 @@ export class Deck {
     host.append(this.root)
   }
 
-  private label(me:Unit, lang:Lang, pad:boolean, item?:string) {
+  private label(me:Unit, lang:Lang, pad:PadLayout | false, item?:string) {
     const { hero,spell } = me
     const labels = {
       attack:tx(lang,'普攻','Attack'), last:tx(lang,'補刀','Last hit','补刀'), push:tx(lang,'推塔','Tower'),
       recall:tx(lang,'回城','Recall'), heal:tx(lang,'恢復','Regen','恢复'), spell:tr(lang,spells[spell]),
       active:item ? tr(lang,items[item].name) : tx(lang,'裝備','Item','装备')
     }
-    this.cancel.querySelector('span')!.textContent = tx(lang,'取消','Cancel')
-    this.root.classList.toggle('mc-pad',pad)
+    const hints = pad && glyphs(pad)
+    this.cancel.querySelector('span')!.textContent = hints
+      ? tx(lang,'按 '+hints.cancel+' 取消',hints.cancel+' Cancel','按 '+hints.cancel+' 取消')
+      : tx(lang,'取消','Cancel')
+    this.root.classList.toggle('mc-pad',!!pad)
     for (const {key,face,caption,hint,cost,btn} of this.buttons) {
       const skill = key in slots ? heroes[hero!].skills[slots[key as keyof typeof slots]] : undefined
       const name = skill ? tr(lang,skill.name) : labels[key as keyof typeof labels]
       const glyph = skill ? hero + '-' + slots[key as keyof typeof slots] :
         key === 'spell' ? spell : key === 'active' && item ? 'item-' + item : key
       face.innerHTML = icon(glyph,64)
-      const shortcut = pad ? padHints[key] : key === 'attack' ? tx(lang,'空白','Space','空格') : keys[key].slice(3)
+      const shortcut = hints ? hints[key] : key === 'attack' ? tx(lang,'空白','Space','空格') : keys[key].slice(3)
       hint.textContent = shortcut
       btn.setAttribute('aria-label',name + ' (' + shortcut + ')')
       btn.title = skill ? name + ' · ' + tr(lang,skill.desc) : name
@@ -114,7 +114,7 @@ export class Deck {
     }
   }
 
-  draw(me:Unit, now:number, lang:Lang, pad:boolean, pressed:Set<Key>) {
+  draw(me:Unit, now:number, lang:Lang, pad:PadLayout | false, pressed:Set<Key>) {
     const item = activeItem(me)
     // A snapshot may skip the entire death and respawn interval.
     const sameLife = me.hp > 0 && this.aliveAtDeaths === me.score.deaths

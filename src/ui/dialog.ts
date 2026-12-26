@@ -116,6 +116,14 @@ export function help() {
           ),
         ],
         [
+          'Joy-Con · Nintendo Switch',
+          t(
+            '配對後按一下按鍵。兩支合用時，ZR 或 B 普攻，R、L、ZL 按住瞄準，放開施放，A 取消。− 和 L3 快買，+ 開商店，R3 查戰績。商店內用 L、R 切分類，方向鍵選擇，A 買賣、X 預購、Y 裝備欄、B 返回。單支請橫握。點手把圖示看按鍵表。',
+            'Press a button after pairing. With both halves, ZR or B attacks. Hold R, L or ZL to aim, release to cast, or cancel with A. Use − and L3 for quick buys, + for the shop and R3 for scores. Shop with L/R and the D-pad. A trades, X pre-orders, Y selects inventory and B closes. Hold a single controller sideways. Tap the controller badge for its layout.',
+            '配对后按一下按键。两支合用时，ZR 或 B 普攻，R、L、ZL 按住瞄准，松开施放，A 取消。− 和 L3 快买，+ 开商店，R3 查战绩。商店内用 L、R 切分类，方向键选择，A 买卖、X 预购、Y 装备栏、B 返回。单支请横握。点手柄图标看按键表。',
+          ),
+        ],
+        [
           t('隊伍訊號', 'Team signals', '队伍信号'),
           t(
             '輕點小地圖標記位置。點右側訊號或按 P 可呼叫隊友或傳送表情。集合、撤退和進攻野區首領會引導附近的電腦隊友。',

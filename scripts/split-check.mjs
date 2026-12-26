@@ -7,7 +7,7 @@ import { playTest } from './play-test.mjs'
 
 if (process.env.SITE) throw Error('Use the local release for the offline chunk test')
 const release = JSON.parse(readFileSync(join(process.env.DIST || 'dist', 'build.json')))
-const layers = ['engine', 'player', 'lobby', 'draft', 'aram-draft', 'screens', 'broadcast', 'coverage', 'match', 'game']
+const layers = ['engine', 'player', 'lobby', 'draft', 'aram-draft', 'screens', 'broadcast', 'coverage', 'match', 'game', 'pad-ui']
 const chunks = Object.fromEntries(
   layers.map((layer) => {
     const entries = release.assets.filter(
@@ -83,17 +83,40 @@ await playTest(
     await ready()
     assert.deepEqual(
       await loaded(),
-      layers.filter((k) => k !== 'broadcast' && k !== 'coverage'),
+      layers.filter((k) => k !== 'broadcast' && k !== 'coverage' && k !== 'pad-ui'),
     )
     const control = await page.locator('.mc-r').boundingBox()
     assert(control && control.width >= 35 && control.height >= 35, 'missing match CSS')
     await tap('.mc-r')
     await page.locator('.mc-r.mc-cooling').waitFor()
     await shot('offline-cast')
+    // The lazy controller guide must work even when the user pairs a
+    // controller for the first time after the origin has disappeared.
+    await page.evaluate(() => {
+      const pad = {
+        connected: true,
+        index: 0,
+        mapping: 'standard',
+        id: 'Joy-Con (L/R)',
+        axes: [0, 0, 0, 0],
+        buttons: Array.from({ length: 16 }, () => ({ value: 0, pressed: false })),
+      }
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] })
+      window.dispatchEvent(new Event('gamepadconnected'))
+    })
+    await page.locator('.mh-root .pad-badge').waitFor()
+    await page.waitForFunction(() => document.querySelector('.mc-q kbd')?.textContent === 'R')
+    assert.ok((await loaded()).includes('pad-ui'))
+    await tap('.pad-badge')
+    await tap('[data-pad-check]')
+    await page.locator('.pad-orbit').first().waitFor()
+    await shot('offline-gamepad')
+    await tap('.pad-guide [data-dismiss]')
+    await page.locator('.pad-guide').waitFor({ state: 'detached' })
     console.log(
       'All',
       cached.length,
-      'JS/CSS assets cached. Offline Home, TV, prep, rooms, draft, bridge draw and duel cast passed.',
+      'JS/CSS assets cached. Offline Home, TV, prep, rooms, draft, bridge draw, duel cast and first gamepad connection passed.',
     )
   },
   [844, 390],

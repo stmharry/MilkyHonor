@@ -90,8 +90,34 @@ The game installs 48 recordings. Music drops to 82% of the lobby level in battle
 | Spell | Spell icon | Tap D, or Shift+D while moving. Hold D for rightward movement | D-pad up |
 | Heal / recall / item | Bottom row | F / B / G | D-pad down / left / right |
 | Team signals | Tap the right speech bubble or drag from it. Tap the minimap to mark a location | P, arrows, Enter. Escape closes | |
-| Peek, lock, shop | Drag map, tap enemy portrait or shop | Same with mouse | |
-| Score, pause | Tap score or settings | Tab, Escape | |
+| Peek, lock, shop | Drag map, tap enemy portrait or shop | Same with mouse | Menu opens shop |
+| Score, pause | Tap score or settings | Tab, Escape | R3 shows scores |
+
+### Joy-Con 與手把 · Controllers
+
+先在系統配對，開啟遊戲分頁並按一下手把再放開。點手把圖示，選「測試按鍵」即可看兩支搖桿和實際收到的按鍵。雙手把用 **A** 確認、**B** 返回。對戰中 **B** 普攻、**A** 取消瞄準。**−** 和 **L3** 快買，**+** 開店，**R3** 看戰績。單支請橫握，依圖示上標的實體按鍵操作。
+
+Pair in the operating system, focus the game tab and press and release a button. Use HTTPS or open the host on `http://127.0.0.1:7865/`. Browsers can withhold gamepads on plain HTTP from another machine. A Mac can present the pair as **Joy-Con (L/R)** or separate halves. The game combines compatible halves automatically. A single half works sideways with SL and SR on top.
+
+Click the controller badge on Home, in a room or in battle. **Test inputs** shows the buttons and stick directions the game receives. Press both confirm and back to leave the test or click **Button guide**. Testing consumes controller input. A network match keeps running, so check your pairing on Home first.
+
+| With two Joy-Cons or a Switch Pro | Physical buttons |
+| --- | --- |
+| Pick hero / mode on Home | Left or right / up or down |
+| Ranked / rooms / abilities | L / R / X |
+| Confirm, ready or rematch / back | A or + / B |
+| Move / aim | Left stick / right stick. Release the skill button to cast. A centered right stick uses your movement direction. |
+| Attack / last hit / push | ZR or B / Y / X |
+| Skill 1 / skill 2 / ultimate / cancel | R / L / ZL / A |
+| Spell / heal / recall / equipment | ↑ / ↓ / ← / → |
+| Quick buys 1 and 2 / scoreboard | − and L3 / R3 |
+| Open or close shop / previous or next category | + / L or R |
+| Navigate / pre-order / inventory | D-pad or left stick / X / Y |
+| Buy, sell or swap / close | A or ZR / B |
+
+With six items equipped, press **Y**, select a slot, then press **↑** to focus the swap choices. The highlighted button shows the next transaction. **A** on the slot sells it. **A** on a swap replaces the item in one transaction. On Xbox or PlayStation, follow the matching prompts for that controller.
+
+The driver uses the [Gamepad API](https://www.w3.org/TR/gamepad/). Its orientation handling accounts for [Chromium's sideways mapping](https://chromium.googlesource.com/chromium/src/%2B/HEAD/device/gamepad/nintendo_controller.cc) and the [Nintendo simple report](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_notes.md#input-0x3f). Native pairing and browser input are separate steps. Button and vibration support vary by browser.
 
 ### 畫質與操作回饋 · Match feedback
 
@@ -101,7 +127,7 @@ The game installs 48 recordings. Music drops to 82% of the lobby level in battle
 
 Auto quality first lowers resolution during sustained slowdowns. If the frame rate stays low, it reduces shadows too. Quality returns in stages once the game runs smoothly.
 
-In **Settings → Display**, enable **Show FPS & quality** to see the frame rate and Auto, Detail or Battery mode during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
+In **Settings → Display**, enable **Show FPS & quality** to see the frame rate and Auto, Detail or Battery mode during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. A connected controller with dual rumble can pulse for confirmed ultimates, enemy hero kills, towers and the crystal finale. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
 
 The room badge shows round-trip time. Green means under 40 ms, amber means 40–100 ms and red means over 100 ms. If **重新連線中… / Reconnecting…** appears, leave the match open while the client tries to recover your seat. The badge returns when fresh match data arrives.
 
@@ -236,6 +262,7 @@ npm run dev
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.
 - `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.
+- `npm run test:pads` drives simulated Gamepad API samples through a real room, including controller detection, aiming, both quick buys, shop transactions, reconnect, results and rematch. Repeat with `MOBILE_WEBKIT=1` for mobile WebKit. This exercises browser integration without measuring physical hardware.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in Classic and Duel.
 - `npm run test:equipment` opens an existing v1 save, changes plans, scrolls the shelves, buys all six slots and exchanges all four replacements through a test WebSocket host. Use `GEAR_LANG=en` or `GEAR_LANG=cn` to change language. Chromium uses touch swipes. `MOBILE_WEBKIT=1` uses native smooth scrolling and touch taps in iPhone emulation.
 - `npm run test:shop-scroll` checks unchanged native scroll offsets and button identity through selection, pre-order, purchase and sale on a touch client.

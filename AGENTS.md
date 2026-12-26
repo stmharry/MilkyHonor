@@ -24,6 +24,7 @@ A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb posi
 
 - Keep the logo at top left, hero stage central, round portrait rail below, modes and Play to the right in landscape. Keep portrait usable in an installed PWA. Give portraits equal dimensions and prevent flex shrink on WebKit. Use safe insets, dynamic viewport height and 44 × 44 CSS px touch targets. Allow text editing, native selects and panel scrolling. Check two simultaneous touches.
 - Keep minimap, wallet and quick buys on the left above the floating joystick. Keep kills, clock and KDA centered at the top. Skills and settings stay at top right. Keep lock portraits, pings and emotes on the right. Preserve the bottom-right attack, minion and tower buttons, three-skill arc, recall, heal, spell and active item. Test aim, cancel, peek and pointer release.
+- Poll controllers once per frame. Keep native indices and the single Joy-Con transforms in `src/ui/control/pad.ts`. Share the same sample with the guide, menus and combat. Check both a combined pad and separate halves. A trade, a reconnect or closing a panel must never fire a held skill or attack. Preserve the test view, stick feedback and glyphs on both shop offers.
 - Shop order is left categories, scrolling shelf, right details with actions, then six slots and gold below. Patch keyed buttons and slots in place. Only a category or preset change resets the shelf. Only a new item resets details. Preserve rail scroll, focus, momentum and the joystick. Keep quick buys, preorders, four builds, 67 completed items and atomic swaps consistent with server rules.
 - Preserve five primary pointer downs on the home logo within 2.5 s or match `<time>` within 2 s. This session-only toggle adds no VFX or XP. Round gold to integers and redact the state from opponent and TV snapshots. Keep normal scoreboard gestures intact.
 
@@ -55,6 +56,7 @@ npm run test:webkit
 npm run test:portrait
 npm run test:multiplayer
 npm run test:shop-scroll
+npm run test:pads
 npm run test:audio-start
 npm run test:layout
 MOBILE_WEBKIT=1 SHOTS=test-results/layout-webkit npm run test:layout

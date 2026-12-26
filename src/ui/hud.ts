@@ -12,6 +12,8 @@ import { Signals } from './hud/signals.ts'
 import { SignalBudget, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
 import { kda, scoreboard, skills, bindScores } from './hud/panels.ts'
+import { padMenuAction, PadShop } from './control/pad-shop.ts'
+import type { PadFrame } from './control/pad-driver.ts'
 import { Shop } from './hud/shop.ts'
 import './hud.css'
 
@@ -35,6 +37,7 @@ export class Hud {
   private signalBudget = new SignalBudget()
   private lastSignal?: { html: string; expires: number }
   private shop: Shop
+  private padShop?: PadShop
   private panel: HTMLElement
   private active?: Panel
   private scoreUpdate?: (frame: Frame) => void
@@ -111,7 +114,11 @@ export class Hud {
     this.map = new Minimap(this.root.querySelector('canvas')!, b, send)
     this.signals = new Signals(this.root, b, send)
     this.clarity = new Clarity(this.root, b)
-    this.shop = new Shop(b, this.get('.mh-quick'), b.mode === 'aram' ? this.get('#mh-shop-window') : undefined)
+    this.shop = new Shop(
+      b,
+      this.get('.mh-quick'),
+      b.mode === 'aram' ? this.get('#mh-shop-window') : undefined,
+    )
     this.root.addEventListener('pointerdown', this.down)
     this.root.addEventListener('click', this.click)
     window.addEventListener('keydown', this.key, true)
@@ -206,6 +213,36 @@ export class Hud {
       const id = Number(d.lock)
       b.send({ action: { type: 'lock', target: b.me().target === id ? 0 : id } })
     } else if (this.active === 'shop') this.shop.handle(this.panel, d)
+  }
+
+  // A menu consumes its closing edge too. A held trigger never turns a
+  // purchase into an attack when the user returns to the battlefield.
+  handlePad(pad: PadFrame | null) {
+    if (!pad) {
+      this.padShop?.attach()
+      return false
+    }
+    const controls = (this.padShop ??= new PadShop(this.root, this.panel))
+    controls.attach(pad.layout)
+    const command = padMenuAction(pad, this.active)
+    if (this.active) {
+      if (command === 'close') this.get('[data-close]').click()
+      else if (this.active === 'shop') controls.handle(pad)
+      else if (pad.direction) {
+        const scroll = this.panel.querySelector('.mh-board,.mh-skills')
+        scroll?.scrollBy(0, pad.direction === 'up' || pad.direction === 'left' ? -75 : 75)
+      }
+      return true
+    }
+    if (this.b.blocked() || this.b.frame().winner !== null) return true
+    if (command === 'shop' || command === 'board') {
+      this.get(command === 'shop' ? '.mh-wallet' : '.mh-score').click()
+      controls.paint()
+      return true
+    }
+    if (command === 'first') controls.quickBuy(0)
+    else if (command === 'second') controls.quickBuy(1)
+    return false
   }
 
   private open(name: Panel) {
@@ -444,6 +481,7 @@ export class Hud {
     this.events(f)
     this.shop.updateQuick(f, me)
     if (this.active === 'shop') this.shop.update(this.panel)
+    this.padShop?.paint()
     this.scoreUpdate?.(f)
   }
 

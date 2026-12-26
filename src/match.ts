@@ -2,6 +2,7 @@ import type { Bridge } from './bridge.ts'
 import { tx } from './i18n.ts'
 import { prefs } from './prefs.ts'
 import type { Frame, Session, Team, Vec } from './sim/types.ts'
+import { currentPad } from './ui/gamepad.ts'
 import { Control } from './ui/control.ts'
 import { popups } from './ui/dialog.ts'
 import { settings } from './ui/settings.ts'
@@ -98,7 +99,7 @@ export function mountMatch({
     sound: (id) => sound.effects.play(id),
     toast,
   }
-  const control = new Control(host, b),
+  const control = new Control(host, b, true),
     hud = new Hud(host, b)
   const haptics = new Haptics()
   haptics.update(session.frame, b)
@@ -121,7 +122,8 @@ export function mountMatch({
     draw(dt: number) {
       if (over) return
       const paused = !online && popups.open
-      control.update()
+      const pad = currentPad()
+      control.update(pad, hud.handlePad(pad))
       if (!paused) session.advance(dt)
       const frame = session.frame
       if (!online) haptics.update(frame, b)

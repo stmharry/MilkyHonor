@@ -304,3 +304,45 @@ test('legacy and malformed saves opt out, both preferences persist independently
   const saved = (await load(2)).prefs
   assert.ok(saved.muted && saved.showFps && saved.haptics)
 })
+
+test('controller motors use only confirmed hero kills, ultimates, towers and the crystal ending', (t) => {
+  const { b, f } = battle(t, 'en', true)
+  const pulses: number[][] = []
+  const motor = new Haptics((strength, ms) => {
+    pulses.push([strength, ms])
+  })
+  const send = (type: GameEvent['type'], slot?: 0 | 1 | 2) => {
+    f.events.push({
+      type,
+      id: f.events.length + 1,
+      time: f.time,
+      source: b.id,
+      team: b.team,
+      x: 0,
+      z: 0,
+      target: 2,
+      tag: 'frog',
+      slot,
+    })
+    motor.update(f, b)
+    motor.update(f, b)
+  }
+  motor.update(f, b)
+  send('kill')
+  prefs.haptics = true
+  send('cast', 1)
+  send('cast', 2)
+  send('kill')
+  send('tower')
+  prefs.muted = true
+  send('tower')
+  prefs.muted = false
+  f.winner = b.team
+  send('end')
+  assert.deepEqual(pulses, [
+    [0.26, 65],
+    [0.45, 95],
+    [0.32, 95],
+    [0.58, 165],
+  ])
+})
