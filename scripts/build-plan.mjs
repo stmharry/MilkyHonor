@@ -14,6 +14,12 @@ await playTest('build-plan', async ({ page, tap, shot, resize, ready }) => {
   await tap('[data-shift="-1"]')
   await tap('.slot', 2)
   await tap('[data-gear=edge]')
+  // Replace the active in slot six before adding the other active in slot four.
+  for (const index of [5, 4, 3]) {
+    const item = planned[index]
+    await tap('.slot', index)
+    await tap('[data-gear=' + item + ']')
+  }
   await shot('loadout')
   await resize(568, 320)
   await shot('loadout-compact')
@@ -75,4 +81,4 @@ await playTest('build-plan', async ({ page, tap, shot, resize, ready }) => {
   assert.equal(await page.locator('.mh-market footer [data-slot]').count(), 2)
   await tap('.mh-dialog [data-close]')
   assert.equal(await page.locator('.mh-quick button[data-order]').count(), 0)
-})
+}, [844, 390], process.env.MOBILE_WEBKIT === '1')

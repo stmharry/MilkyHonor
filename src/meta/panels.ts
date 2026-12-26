@@ -1,6 +1,6 @@
 import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
-import { itemList, items, type Item } from '../sim/items.ts'
+import { buildPresets, itemList, items, type Item } from '../sim/items.ts'
 import { ACCESSORIES, HERO_IDS, RUNES, SKINS } from '../sim/types.ts'
 import type { Accessory, HeroId, Lang, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
 import { icon } from '../ui/icons.ts'
@@ -305,24 +305,40 @@ export class Panels {
     </main>`
   }
 
+  private buildPicker() {
+    const { hero, profile, t, w } = this
+    const active = profile.presetIndex(hero)
+    const plan = (name: string, index: number) =>
+      this.button(
+        `<span aria-hidden="true">${index === active ? icon('check', 14) : ''}</span>${name}`,
+        () => {
+          if (index !== active && profile.choosePreset(hero, index)) this.render()
+        },
+        '',
+        `data-preset="${index}" ${pressed(index === active)}`,
+      )
+    const choices = buildPresets(hero, this.arena).map(({ name }, i) => plan(w(name), i))
+    if (profile.hasCustom(hero)) choices.push(plan(t('自訂', 'Custom', '自定义'), -1))
+    return `<div class="build-picker" role="group" aria-label="${t('出裝方案', 'Item builds', '出装方案')}">${choices.join('')}</div>`
+  }
+
   private prep() {
     const { w, t, hero, slot } = this
     const { build, runes } = this.profile.loadout(hero, this.arena)
-    const saved = this.profile.loadout(hero).build
     const reset = () => {
-      const original = defaults(hero)
-      this.profile.prepare(
-        hero,
-        this.secondary ? saved : original.build,
-        this.secondary ? original.runes : runes,
-      )
+      if (this.secondary) this.profile.prepareRunes(hero, defaults(hero).runes)
+      else this.profile.choosePreset(hero, 0)
       this.slot = 0
       this.group = 'all'
       this.render(true)
     }
-    const tools = `<div class="tools">${this.img(hero)}
+    const mode = this.arena === 'duel' ? '1v1' : this.arena === 'aram' ? t('大亂鬥', 'ARAM', '大乱斗') : '5v5'
+    const hints = [mode]
+    if (!this.secondary) hints.push(t('點選方案立即套用', 'Tap a build to equip', '点击方案立即应用'))
+    if (this.profile.status === 'saved') hints.push(t('自動儲存', 'Auto-save', '自动保存'))
+    const tools = `<div class="tools prep-tools">${this.img(hero)}
       ${this.tabs(icon('bag', 17) + t('出裝', 'Items', '出装'), icon('rune', 17) + t('銘文', 'Arcana', '铭文'))}
-      <small>${this.arena === 'duel' ? '1v1' : this.arena === 'aram' ? t('大亂鬥', 'ARAM', '大乱斗') : '5v5'} · ${t('自動儲存', 'Auto-save', '自动保存')}</small>
+      <small>${hints.join(' · ')}</small>
       ${this.button(t('恢復推薦', 'Reset', '恢复推荐'), reset)}
     </div>`
     const select = (i: number) => () => {
@@ -336,7 +352,7 @@ export class Panels {
           this.button(
             w(presetNames[i]),
             () => {
-              this.profile.prepare(hero, saved, p)
+              this.profile.prepareRunes(hero, p)
               this.render()
             },
             '',
@@ -349,7 +365,7 @@ export class Panels {
           rune(id),
           () => {
             runes[slot] = id
-            this.profile.prepare(hero, saved, runes)
+            this.profile.prepareRunes(hero, runes)
             this.render()
           },
           'rune',
@@ -405,23 +421,25 @@ export class Panels {
         return this.button(
           `${icon('item-' + it.id, 32)}<span>${w(it.name)}<small>${allowed ? coins(it.price) : icon('lock', 14) + t('裝備衝突', 'Conflict', '装备冲突')}</small></span>`,
           () => {
-            this.profile.prepare(hero, plan, runes)
-            this.render()
+            if (it !== chosen && this.profile.prepare(hero, plan, runes)) this.render()
           },
           'item',
           pressed(it === chosen) + ' data-gear="' + it.id + '"' + (allowed ? '' : ' disabled'),
         )
       })
       .join('')
-    return (
-      tools +
-      `<div class="six">${slots}</div>
-      <div class="detail">
+    const detail = `<div class="detail">
         <select name="group" aria-label="${t('分類', 'Category', '分类')}">${options}</select>
         ${shift(-1)}${shift(1)}
         <div class="scroll"><strong>${slot + 1} · ${w(chosen.name)}</strong> ${w(chosen.desc)}</div>
-      </div>
-      <small>${t('選擇欄位，用箭頭調整順序或點裝備替換。自訂順序適用所有模式。', 'Choose a slot, then an arrow to reorder or an item to replace. Custom builds apply to all modes.', '选择栏位，用箭头调整顺序或点装备替换。自订顺序适用所有模式。')}</small>
+      </div>`
+    // Register the optional Custom button last so editing keeps the same focus target.
+    return (
+      tools +
+      this.buildPicker() +
+      `<div class="six">${slots}</div>
+      ${detail}
+      <small class="build-hint">${t('選擇欄位，用箭頭排序或點裝備替換。修改會存為所有模式共用的自訂方案。', 'Select a slot, then move it or replace its item. Edits save to Custom for all modes.', '选择栏位，用箭头排序或点击装备替换。修改会存为所有模式共用的自定义方案。')}</small>
       <main class="scroll catalog" data-scroll>${catalog}</main>`
     )
   }

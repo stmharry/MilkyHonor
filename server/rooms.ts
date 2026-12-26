@@ -77,6 +77,7 @@ function actionGroup(action: Action) {
       return 'basic'
     case 'buy':
     case 'sell':
+    case 'swap':
       return 'shop'
     case 'lock':
     case 'stop':

@@ -17,7 +17,7 @@ function shopper(...ids: string[]) {
 }
 
 test('every recipe terminates with positive combine fees and complete translations', () => {
-  assert.equal(itemList.length, 57)
+  assert.equal(itemList.length, 81)
   assert.equal(Object.keys(items).length, itemList.length)
   assert.equal(new Set(itemList.map(item => item.name[0])).size, itemList.length)
   function check(id: string, path: string[]): number {

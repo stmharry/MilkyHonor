@@ -111,6 +111,9 @@ export function planAction(frame: Frame, me: Unit, action: Action, seq: number):
   combat.heal = ignore // Restore calls Combat directly.
   combat.damage = effects.damage // A cast can tag deferred damage with its source slot.
   const c = Object.assign(combat.context(self), effects)
+  // Spring restores mana directly as well as calling heal(). Planning its
+  // animation must never write to a teammate's authoritative snapshot.
+  if (action.type === 'active') c.allies = () => [self]
   c.recent = () => {
     for (let i = frame.events.length - 1; i >= 0; --i) {
       const e = frame.events[i]

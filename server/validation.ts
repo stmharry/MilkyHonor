@@ -1,6 +1,7 @@
 import {ACCESSORIES, DIFFICULTIES, HERO_IDS, LANES, MODES, RUNES, SKINS, SPELLS} from '../src/sim/types.ts'
 import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
 import {allowSignal} from '../src/sim/signals.ts'
+import {replacements} from '../src/sim/items.ts'
 import {VERSION, type Command} from '../src/net/protocol.ts'
 
 type ObjectValue = Record<string,unknown>
@@ -36,6 +37,9 @@ function action(a:unknown,items:ReadonlySet<string>) {
     case 'heal': case 'recall': case 'stop': return only(a,'type')
     case 'buy': return only(a,'type','item') && typeof a.item === 'string' && items.has(a.item)
     case 'sell': return only(a,'type','index') && integer(a.index,5)
+    case 'swap': return only(a,'type','index','item','from') && integer(a.index,5) &&
+      typeof a.from === 'string' && items.has(a.from) && typeof a.item === 'string' &&
+      a.item !== a.from && member(replacements,a.item) && items.has(a.item)
     default: return false
   }
 }

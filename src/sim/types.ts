@@ -63,6 +63,7 @@ export interface Score {
   kills:number; deaths:number; assists:number; damage:number; taken:number; towers:number; earned:number; healed:number; lastHits:number
 }
 export type Status = 'slow'|'stun'|'root'|'airborne'|'taunt'|'immune'|'invulnerable'|'untargetable'|'stealth'|'reveal'|'haste'|'frenzy'|'reduction'|'shred'|'weaken'|'revive'|'stasis'|'red'|'blue'|'tyrant'|'burn'|'poison'|'empower'|'silence'
+  |'grievous'|'sunbow'|'shadow'|'fiery'|'bloodrage'|'sprint'|'twilight'|'polar'|'banner'
 export interface Buff { until:number; value:number; source:number }
 export type DamageCause = 'basic'|'skill'|'tower'|'minion'|'jungle'|'item'|'spell'
 export interface DamageRow {source:number; hero?:HeroId; kind:Kind; via:DamageCause; amount:number; slot?:Slot}
@@ -80,8 +81,8 @@ export interface Unit extends Circle,Look {
   target:number; owner:number; expires:number; buffs: Partial<Record<Status,Buff>> // absolute seconds
   state:Record<string,number> // per-unit mechanic counters
 }
-export type ActionType='attack'|'last'|'push'|'skill'|'spell'|'heal'|'recall'|'buy'|'sell'|'active'|'lock'|'stop'
-export interface Action {type:ActionType;slot?:Slot;aim?:Vec;target?:number;item?:string;index?:number}
+export type ActionType='attack'|'last'|'push'|'skill'|'spell'|'heal'|'recall'|'buy'|'sell'|'swap'|'active'|'lock'|'stop'
+export interface Action {type:ActionType;slot?:Slot;aim?:Vec;target?:number;item?:string;index?:number;from?:string}
 export type SignalId = 'gather'|'retreat'|'tyrant'|'overlord'|'missing'|'beacon'|'shoes'|'red'|'treat'|'wait'|'nice'|'ult'
 export type Signal = { id:SignalId; at?:Vec }
 export type SignalOrder = { id:'gather'|'retreat'|'tyrant'|'overlord'; at:Vec; until:number; source:number }

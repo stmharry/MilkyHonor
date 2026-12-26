@@ -6,6 +6,7 @@ import { gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
 import { crown, lerp, paints, radial, style, type Paint } from './style.ts'
 import { tell } from './live.ts'
 import { slide, splash, vial } from './soy.ts'
+import { equipmentBurst, hasEquipmentBurst } from './equipment.ts'
 
 function sparks(g: Ink, p: Vec, y: number, r: number, c: Color, t: number, seed: number, count: number) {
   if (t >= 1) return
@@ -245,6 +246,7 @@ function spell(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>) {
 }
 
 function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, Unit>, hostile: boolean) {
+  if (equipmentBurst(g, e, age, hostile)) return
   const r = e.radius || 1,
     tag = e.tag
   // Fog may strip the destination. Never turn a redacted throw or skid
@@ -364,6 +366,7 @@ export function drawEvent(
       break
     case 'heal':
     case 'shield':
+      if (e.tag === 'item-chalice' && equipmentBurst(g, e, age, hostile)) break
       if (age < 0.42 && (e.amount ?? 100) > 5) renew(g, e, age / 0.42, e.type === 'shield')
       break
     case 'cast': {
@@ -398,6 +401,11 @@ export function drawEvent(
       if (t >= 1) break
       const r = e.crit ? 1.65 : (e.amount ?? 0) > 150 ? 1.2 : 0.8
       const h = units.get(e.target)?.hero ? 1.28 : 0.77
+      // Area procs can add a secondary hit to every victim in one tick.
+      if (hasEquipmentBurst(e.tag)) {
+        sparks(g, e, h, 0.7, white, t, e.id, 2)
+        break
+      }
       // Multiple simultaneous doses already share one splash or zone.
       if (e.tag?.startsWith('soy-')) {
         sparks(g, e, h, 0.74, mint, t, e.id, 2)

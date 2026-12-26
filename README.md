@@ -21,7 +21,7 @@ Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family 
 一座花園長橋，十位英雄。每人能重抽兩次，把換下的英雄留在隊伍候補席。換候補不扣次數。離開泉水後，陣亡或重生時才能再買賣裝備。別走回家等回血，帶隊友去吃發光的治療神壇。
 
 - Each side draws five different heroes. The two sides may draw the same hero. Each seat gets two rerolls. A reroll puts your former hero on the shared bench. Swaps are free and leave the outgoing hero there for a teammate. Solo bots contribute two opening swaps.
-- Push through two towers to break the enemy crystal. Start with 1,050 gold. Every second grants 16 gold and 13 XP before item bonuses. New waves follow every 14 seconds. From eight minutes onward, both teams send a vanguard with each wave.
+- Push through two towers to break the enemy crystal. Start with 1,050 gold. Every second grants 16 gold and 13 XP before item bonuses. New waves follow every 14 seconds. After eight minutes both teams send a vanguard with each wave. New waves speed up gradually until they march 50% faster at ten minutes.
 - Buy and sell until you first leave the fountain each life, or while dead. You can still plan purchases at any time. There is no recall or fountain healing. Four shrines open at 18 seconds and recharge 32 seconds after use. A pickup restores 24% HP and 32% mana, with half that benefit for nearby allies within 4.6 metres.
 - ARAM is unranked. Completed LAN rounds count toward the host's party board. The TV director and commentator follow shrine contests, team fights and the final push.
 
@@ -36,9 +36,20 @@ Choose **入門 / Novice** for more time to aim and shop. These bots react late,
 
 All permanent bot seats on both teams use the bot column. A bot covering a disconnected human keeps the human stats. Gaining levels and changing equipment preserve your fractions of health and mana.
 
+## 出裝方案 · Equipment
+
+60 件成裝共用原有的 17 件配件。點英雄下方的裝備列，或到 **備戰 → 出裝** 選三套方案之一。每位英雄都有一套「斷療」方案，對上會回血的敵人時可以試試。自己排過的六件裝備會保留在「自訂」。
+
+- **Before a match**, open the six slots below a hero or go to **備戰 → 出裝 / Loadouts → Items**. Each hero has three builds for each arena. The third counters healing. Tap any slot to reorder or replace an item. This saves a personal build across modes. Switching presets keeps that build under **自訂 / Custom**.
+- **During a match**, tap your gold below the minimap and open **推薦 / Build**. Switching plans changes the next quick buys for this game only. You keep your equipment, gold and both pre-orders. Use the exposed controls to keep moving and casting.
+- **At six slots**, select the item you want to give up. Each shortcut shows the extra coins needed after 60% sale credit. Tap a replacement to complete the trade in one action. A rejected trade keeps your original gear. The four options are One-Second Preserver, Regenerative Eggshell, Milky Frog’s Puff Sac and Gilded Egg Timer. An eggshell that has revived you twice can still be traded out.
+- **Active gear** shares one button and a cooldown. Clothesline Bow extends basic range. Puff Sac trades current health for a shield and attack power. Spring restores health and mana to you and a wounded teammate. Night Lens reveals nearby hidden enemies. The two passive support auras leave the active slot free.
+- **Healing** from skills, lifesteal, shrines and regeneration follows the same multipliers. 重傷 / Grievous reduces healing by 40% for 2.5 seconds. Repeated hits refresh it. Phoenix increases healing by 20% to 45% with missing health. Both effects multiply.
+- **After two revives**, the Eggshell becomes an empty shell. Tap its slot to trade it in for Preserver. Selling and rebuying equipment keeps the same cooldown, and a second Eggshell cannot restore those revives.
+
 ## 準備與排位 · Loadouts and ranked
 
-- Tap the six items below a hero’s skills or open **備戰**. Choose a slot, then tap an arrow to reorder or tap equipment to replace it. Recommendations adapt to the arena until you customize a hero. Both arenas use the saved custom order. Reset restores recommendations. **銘文** has three slots and four presets.
+- **銘文 / Arcana** offers three slots and four presets. Changes apply independently of your equipment plan.
 - In **排位賽**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Ranked uses the AI level you chose on the home screen.
 - A ranked win adds one star. Advance every five stars from Bronze to Supreme King. A ranked loss costs a star unless you are at zero or consume 100 protection points. Ranked wins give 25 protection and other losses give 10.
 - Completed wins pay 100 wardrobe coins and losses pay 50. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
@@ -81,7 +92,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 1.0.0** · Room protocol v4 requires a matching host and clients. Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.0.0/MilkyHonor-1.0.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload every phone and TV. If an older tab shows a version error, close it and rescan the QR code.
+**Updating to 1.1.0** · Room protocol v5 requires a matching host and clients. Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.1.0/MilkyHonor-1.1.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload every phone and TV. If an older tab shows a version error, close it and rescan the QR code.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -190,6 +201,7 @@ npm run dev
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.
 - `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in Classic and Duel.
+- `npm run test:equipment` opens an existing v1 save, changes plans, scrolls the shelves, buys all six slots and exchanges all four replacements through a test WebSocket host. Use `GEAR_LANG=en` or `GEAR_LANG=cn` to change language. Chromium uses touch swipes. `MOBILE_WEBKIT=1` uses native smooth scrolling and touch taps in iPhone emulation.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.
 - `npm run test:portrait` projects all 17 live models and their pedestals in WebKit with a shortened initial viewport and simulated iPhone safe areas.

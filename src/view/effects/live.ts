@@ -4,6 +4,7 @@ import type { Frame, Side, Shot, Status, Unit, Vec, Wall, Zone } from '../../sim
 import { TAU, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
 import { crown, lerp, paints, radial, style, type Paint } from './style.ts'
 import { cauldron, herbalFog } from './soy.ts'
+import { equipmentStatus } from './equipment.ts'
 
 export function fountainGates(g: Ink, f: Frame, now: number) {
   const open = openingGate(f.mode)
@@ -233,9 +234,11 @@ export function status(g: Ink, u: Unit, now: number) {
       g.gem(radial(u, now * 4 + (j * TAU) / 3, 1.18), 0.25 + phase * 3, 0.1, 0.31, ice, 1 - phase)
     }
   }
+  const tint = equipmentStatus(g, u, now, active)
   const shield = u.shield > 0 && u.shieldUntil > now
   if (shield || active('immune') || active('invulnerable') || active('stasis') || active('reduction')) {
-    const color = active('stasis') || active('invulnerable') || active('immune') ? gold : ice
+    const protectedUnit = active('stasis') || active('invulnerable') || active('immune')
+    const color = protectedUnit ? gold : shield && tint ? tint : ice
     const opacity = shield || active('stasis') || active('invulnerable') ? 0.84 : 0.5
     g.arc(u, r + 0.08, 0.09, color, opacity, 0.18, 0, TAU, 0.05, 1.85)
     for (let j = 0; j < 3; j++) {
@@ -307,10 +310,11 @@ export function status(g: Ink, u: Unit, now: number) {
   if (active('stealth')) {
     g.arc(u, r, 0.15, ink, 0.8, 0.16, -now * 3, 4.2, 0.08, 1.3, true)
   }
-  if (active('haste') && u.moving) {
+  if (u.moving && (active('haste') || active('sprint'))) {
+    const c = active('sprint') ? ice : mint
     for (const sign of [-1, 1]) {
       const p = { x: u.x + sign * 0.45 * u.dir.z, z: u.z - sign * 0.45 * u.dir.x }
-      g.ribbon(p, { x: p.x - 1.5 * u.dir.x, z: p.z - 1.5 * u.dir.z }, 0.26, 0.15, 0.1, 0.01, mint, 0.87, 0)
+      g.ribbon(p, { x: p.x - 1.5 * u.dir.x, z: p.z - 1.5 * u.dir.z }, 0.26, 0.15, 0.1, 0.01, c, 0.87, 0)
     }
   }
 }

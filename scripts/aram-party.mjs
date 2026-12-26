@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert'
+import { refresh } from '../src/sim/units.ts'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tap, tick, unique, until, watchSeat } from './party-engine.mjs'
 
@@ -111,8 +112,37 @@ await playTest(
       await tap(page, '.mh-quick [data-buy]')
       await until(() => g.world.roster[0].items.length, 'buy while down')
       await shot('dead')
+      // Only the loopback host supplies the late-game inventory. Both
+      // browsers observe the transaction and the shop closing on departure.
+      tick.next = (game) => {
+        const u = game.world.roster[0]
+        u.items = ['grip', 'axe', 'dawnlight', 'shadow', 'phoenix', 'empty']
+        u.state.shellUses = 2
+        u.gold = 5400
+        refresh(u)
+      }
+      const held = (seat) => seat.frame.roster.find((u) => u.id === host.id)?.items[5]
+      await until(() => held(host) === 'empty', 'spent shell snapshot')
+      await tap(page, '.mh-wallet')
+      await tap(page, '.mh-market footer [data-slot="5"]')
+      assert.ok(await page.locator('[data-swap=shell]').isDisabled())
+      await tap(page, '[data-swap=preserve]:enabled')
+      await until(() => held(host) === 'preserve' && held(mate) === 'preserve', 'shared purchase during death')
+      await page.locator('.mh-swaps').waitFor({ state: 'detached' })
+      await tap(page, '.mh-market footer [data-slot="5"]')
+      await page.locator('[data-swap=stasis]:enabled').waitFor()
       tick.next = (game) => (game.world.roster[0].deadUntil = game.world.time)
       await page.locator('#mh-shop-window[data-window=base]').waitFor()
+      tick.next = (game) => {
+        const u = game.world.roster[0]
+        u.x += u.team === 0 ? 10 : -10
+      }
+      await page.locator('#mh-shop-window[data-window=locked]').waitFor()
+      await page.locator('[data-swap=stasis]:disabled').waitFor()
+      assert.equal(await page.locator('[data-swap]:enabled').count(), 0)
+      assert.ok(await page.locator('.mh-trade').isDisabled())
+      await shot('trade-locked')
+      await tap(page, '.mh-dialog [data-close]')
       tick.next = (game) =>
         game.down(
           game.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
@@ -149,7 +179,7 @@ await playTest(
       assert.deepEqual(host.issues, [])
       assert.deepEqual(mate.issues, [])
       console.log(
-        'Two touch clients, shared dice bench, death purchase, archive, side switch and 8-bot rematch passed.',
+        'Two touch clients, shared dice bench, death purchase and swap, shop lock, archive, side switch and 8-bot rematch passed.',
       )
     } finally {
       await other.close()

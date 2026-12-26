@@ -1,10 +1,10 @@
 import {canShop,openingGate,rallyRune} from './rules.ts'
 import { aramPlan } from './bots/aram.ts'
 import { ability, utility } from './bots/abilities.ts'
+import { botPurchase, shouldActivate } from './bots/equipment.ts'
 import type { Fight } from './bots/abilities.ts'
 import { health, Route, Strategy } from './bots/strategy.ts'
-import { building, champion as hero, waveUnit as wave } from './units.ts'
-import { items, quickBuy } from './items.ts'
+import { building, champion as hero, discount, waveUnit as wave } from './units.ts'
 import { clear } from './maps.ts'
 import { add, dir, dist, dot, nearest, pos, rotate, sub, toward } from './math.ts'
 import type { Arena, Difficulty, Frame, Input, SignalOrder, Unit, Vec } from './types.ts'
@@ -41,8 +41,8 @@ function dodge(f:Frame,a:Arena,u:Unit,safe:(p:Vec)=>boolean):Vec|undefined {
   }
 }
 
-function act(fight:Fight,mem:Memory,cmd:Input,near:boolean,last?:Unit,recall=false){
-  const {f,u,friends,target,difficulty,retreat}=fight
+function act(fight:Fight,mem:Memory,cmd:Input,a:Arena,last?:Unit,recall=false){
+  const {f,u,target,difficulty,retreat}=fight
   const novice=difficulty==='novice', simple=novice || difficulty==='easy', hard=difficulty==='hard'
   if(novice && target && hero(target) && mem.focus!==target.id){
     mem.nextSkill=Math.max(mem.nextSkill,f.time+.4)
@@ -51,11 +51,7 @@ function act(fight:Fight,mem:Memory,cmd:Input,near:boolean,last?:Unit,recall=fal
   mem.focus=target?.id ?? 0
   if(!cmd.action && f.time>=mem.nextSkill){
     let action=utility(fight)
-    if(!novice && !action && u.activeCd<=0 && near){
-      const active=u.items.find(id=>items[id]?.active)
-      if(active && (health(u)<.5 || active==='horn' ||
-        (active==='bucket' && friends.some(v=>dist(v,u)<8 && health(v)<.65)))) action={type:'active'}
-    }
+    if(!action && shouldActivate(fight,a)) action={type:'active'}
     if(!action && (!last || last!==target)) action=ability(fight)
     // Leave time for basics between casts, even if the engine rejects a
     // utility action (for instance while controlled).
@@ -88,11 +84,11 @@ export class Bots {
     const aram=a.mode==='aram'
     if(aram ? canShop(a,u) : f.time>=mem.shopAt){
       if(!aram) mem.shopAt=f.time+(novice?12:1)
-      const item=quickBuy(u,f.units.some(v=>v.team===team && v.hero==='mouse'))[0]
-      if(item) cmd.action={type:'buy',item}
+      const purchase=botPurchase(u,discount(f,team))
+      if(purchase) cmd.action=purchase
       // Spend at bot input cadence and hold the departure line until the
       // final combine, even on a late respawn with several thousand gold.
-      if(aram && item) return {...cmd,move:{x:0,z:0}}
+      if(aram && purchase) return {...cmd,move:{x:0,z:0}}
     }
     // Shopping stays open before the first path, blink or skill is chosen.
     if(f.time<openingGate(f.mode)) return cmd
@@ -112,7 +108,7 @@ export class Bots {
       const goal=evade ?? plan.goal
       const fight:Fight={f,u,friends,foe,target,difficulty,safe,retreat,
         escape:evade ?? toward(u,plan.escape,7),danger:!!evade || underFire || (hard && shot && !!near)}
-      act(fight,mem,cmd,!!near)
+      act(fight,mem,cmd,a)
       if(dist(u,goal)<.2) cmd.move={x:0,z:0}
       else cmd.go=pos(goal)
       return cmd
@@ -180,7 +176,7 @@ export class Bots {
     if(home<4 && (mem.recover || health(u)<.82)) return {...cmd,move:{x:0,z:0}}
 
     const recall=(mem.recover && home>16) || (plan.defend && home>44)
-    act(fight,mem,cmd,!!near,last,!!recall && !near && !underFire && !evade && !shot && f.time-u.lastHitAt>2)
+    act(fight,mem,cmd,a,last,!!recall && !near && !underFire && !evade && !shot && f.time-u.lastHitAt>2)
     if(cmd.action?.type==='recall') return {...cmd,move:{x:0,z:0}}
 
     if(target){

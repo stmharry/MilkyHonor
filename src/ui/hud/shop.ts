@@ -1,6 +1,16 @@
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
-import { buildSteps, items, itemList, preorders, quickOffer, quote } from '../../sim/items.ts'
+import {
+  buildPresets,
+  buildSteps,
+  items,
+  itemList,
+  preorders,
+  quickOffer,
+  quote,
+  replacements,
+  swapQuote,
+} from '../../sim/items.ts'
 import { canShop } from '../../sim/rules.ts'
 import type { Frame, Lang, Unit, Words } from '../../sim/types.ts'
 import { discount } from '../../sim/units.ts'
@@ -18,6 +28,13 @@ const groups: Record<string, Words> = {
   parts: ['配件', 'Parts', '配件'],
 }
 
+const swapNames: Record<(typeof replacements)[number], Words> = {
+  preserve: ['保鮮名刀', 'Preserver', '保鲜名刀'],
+  shell: ['復活殼', 'Eggshell', '复活壳'],
+  bloodrage: ['鼓氣囊', 'Puff Sac', '鼓气囊'],
+  stasis: ['小金身', 'Egg Timer', '小金身'],
+}
+
 function name(l: Lang, id: string) {
   return escapeText(tr(l, items[id].name))
 }
@@ -28,9 +45,12 @@ function art(id: string) {
 
 export class Shop {
   private group = 'plan'
+  private presets: { index: number; name: Words; build: string[] }[] = []
+  private preset?: number
   private selected = ''
   private slot = -1
   private inventory = ''
+  private swapAccess = ''
   private offers = ''
   private back: string[] = []
   private orders: string[] = []
@@ -61,11 +81,17 @@ export class Shop {
   }
 
   // A captured stick can cross the base boundary with the shop open.
-  // Recheck the current hero on both trade paths, even between HUD paints.
+  // Recheck the current hero on every trade path, even between HUD paints.
   buy(item: string) {
     const u = this.b.me()
     if (canShop(this.b.arena, u) && quote(u, item, discount(this.b.frame(), u.team)).ok)
       this.b.send({ action: { type: 'buy', item } })
+  }
+
+  // The chosen route belongs to this HUD. Never overwrite an authoritative snapshot.
+  private planned(u: Unit): Unit {
+    const route = this.presets.find((p) => p.index === this.preset)
+    return route ? { ...u, build: route.build } : u
   }
 
   updateQuick(f: Frame, u: Unit) {
@@ -95,12 +121,19 @@ export class Shop {
       if (e.amount === 1 && this.orders.includes(e.tag!))
         this.orders = this.orders.filter((id) => id !== e.tag)
     }
-    const stamp = [locked, u.gold, u.items.join(), u.state.shellUses, u.build.join(), sale, this.orders.join()]
-      .join('|')
+    const stamp = [
+      locked,
+      u.gold,
+      u.items.join(),
+      u.state.shellUses,
+      this.preset ?? u.build.join(),
+      sale,
+      this.orders.join(),
+    ].join('|')
     if (stamp === this.lastQuick) return
     this.lastQuick = stamp
     if (this.orders.length) this.orders = preorders(u, this.orders)
-    const { ids, order } = locked ? { ids: [], order: undefined } : quickOffer(u, sale, this.orders)
+    const { ids, order } = locked ? { ids: [], order: undefined } : quickOffer(this.planned(u), sale, this.orders)
     const key = locked + '|' + ids.join() + '|' + u.items.join() + '|' + sale + '|' + order
     if (this.offers === key) return
     this.offers = key
@@ -138,7 +171,7 @@ export class Shop {
 
   private list(u: Unit) {
     if (this.group === 'plan') {
-      return buildSteps(u)
+      return buildSteps(this.planned(u))
         .map((step) => step.id)
         .filter((id) => Object.hasOwn(items, id) && id !== 'empty')
     }
@@ -147,11 +180,18 @@ export class Shop {
 
   open(panel: HTMLElement) {
     const l = this.b.lang
+    const u = this.b.me()
+    if (u.hero && !this.presets.length) {
+      this.presets = buildPresets(u.hero, this.b.mode).map((p, index) => ({ ...p, index }))
+      this.preset = u.build.length ? this.presets.findIndex((p) => p.build.join() === u.build.join()) : 0
+      if (this.preset === -1)
+        this.presets.push({ index: -1, name: ['自訂', 'Custom', '自定义'], build: [...u.build] })
+    }
     this.group = 'plan'
     this.selected =
       this.orders[0] ??
-      buildSteps(this.b.me()).find((s) => !s.owned)?.id ??
-      this.list(this.b.me())[0] ??
+      buildSteps(this.planned(u)).find((s) => !s.owned)?.id ??
+      this.list(u)[0] ??
       itemList[0].id
     this.slot = -1
     this.inventory = ''
@@ -160,6 +200,9 @@ export class Shop {
       <nav>${Object.entries(groups)
         .map(([group, w]) => `<button data-group="${group}">${tr(l, w)}</button>`)
         .join('')}</nav>
+      <div class="mh-presets" role="group" aria-label="${tx(l, '出裝方案', 'Build plan', '出装方案')}">
+        ${this.presets.map((p) => `<button data-preset="${p.index}">${escapeText(tr(l, p.name))}</button>`).join('')}
+      </div>
       <div class="mh-shelf"></div>
       <section><div class="mh-details"></div>
       ${this.b.mode === 'aram' ? '<div class="mh-shop-rule" role="status"></div>' : ''}
@@ -172,6 +215,7 @@ export class Shop {
 
   handle(panel: HTMLElement, data: DOMStringMap) {
     const u = this.b.me()
+    const slotFocus = data.slot !== undefined && panel.ownerDocument?.activeElement?.matches('[data-slot]')
     if (data.slot !== undefined && !u.items[Number(data.slot)]) return
     if (data.orderToggle || data.cancelOrder) {
       const toggle = data.cancelOrder || this.selected
@@ -179,9 +223,29 @@ export class Shop {
       this.orders = preorders(u, this.orders, toggle)
       this.b.sound('click')
       this.updateQuick(this.b.frame(), u)
-    } else if (data.group) {
-      this.group = data.group
-      this.selected = this.list(u)[0]
+    } else if (data.swap) {
+      const id = data.swap
+      if (
+        !Object.hasOwn(swapNames, id) ||
+        !canShop(this.b.arena, u) ||
+        u.items.length !== 6 ||
+        u.items[this.slot] !== this.selected ||
+        !swapQuote(u, this.slot, id, discount(this.b.frame(), u.team)).ok
+      )
+        return
+      this.b.send({ action: { type: 'swap', index: this.slot, item: id, from: this.selected } })
+      return
+    } else if (data.group || data.preset !== undefined) {
+      if (data.preset !== undefined) {
+        const index = Number(data.preset)
+        if (!this.presets.some((p) => p.index === index)) return
+        this.preset = index
+        this.b.sound('click')
+        this.updateQuick(this.b.frame(), u)
+      }
+      this.group = data.group ?? 'plan'
+      const next = this.group === 'plan' ? buildSteps(this.planned(u)).find((s) => !s.owned) : undefined
+      this.selected = next?.id ?? this.list(u)[0]
       this.slot = -1
       this.back = []
       panel.querySelector('.mh-shelf')!.scrollTop = 0
@@ -205,6 +269,8 @@ export class Shop {
     this.inventory = ''
     panel.querySelector('.mh-details')!.scrollTop = 0
     this.update(panel)
+    if (slotFocus)
+      panel.querySelector<HTMLElement>('.mh-swaps, [data-slot][aria-pressed="true"]')?.focus({ preventScroll: true })
   }
 
   // A branch can contain the same ingredient twice. Mark each consumed slot at most once.
@@ -217,6 +283,31 @@ export class Shop {
     return `<div><button data-part="${id}" title="${name(l, id)}" aria-label="${name(l, id)}">${art(id)}
       ${have ? icon('check', 14) : ''}</button>
       ${!have && parts.length ? `<div class="mh-branches">${parts.map((k) => this.tree(k, owned)).join('')}</div>` : ''}</div>`
+  }
+
+  private swapButtons(u: Unit, sale: boolean, locked: boolean, refund: number) {
+    const l = this.b.lang
+    const swap = tx(l, '換裝', 'Swap', '换装')
+    const credit = tx(l, '出售折抵 60%', '60% sale credit', '出售抵扣 60%') + ' +' + refund
+    const buttons = replacements
+      .map((id) => {
+        const { cost, ok } = swapQuote(u, this.slot, id, sale)
+        const unavailable = u.items.includes(id)
+          ? tx(l, '已擁有', 'Owned', '已拥有')
+          : id === 'shell' && u.state.shellUses >= 2
+            ? tx(l, '已耗盡', 'Spent', '已耗尽')
+            : items[id].active && u.items.some((owned, i) => i !== this.slot && items[owned].active)
+              ? tx(l, '限一主動', 'Active limit', '限一主动')
+              : ''
+        const net = cost < 0 ? tx(l, '返還', 'Gain', '返还') : tx(l, '補差額', 'Net cost', '补差额')
+        const hint = `${swap} · ${name(l, id)} · ${unavailable || net + ' ' + Math.abs(cost)} · ${credit}`
+        const action = unavailable || swap + ' ' + (cost < 0 ? '+' + Math.abs(cost) : cost)
+        return `<button data-swap="${id}" data-cost="${cost}" ${locked || !ok ? 'disabled' : ''} title="${hint}" aria-label="${hint}">
+          ${art(id)}<span>${tr(l, swapNames[id])}</span><strong>${action}</strong></button>`
+      })
+      .join('')
+    return `<div class="mh-swaps" role="group" tabindex="-1" aria-label="${swap}">
+      <small>${credit}</small>${buttons}</div>`
   }
 
   update(panel: HTMLElement) {
@@ -243,10 +334,24 @@ export class Shop {
           : tx(l, '陣亡時或離開基地前可買賣', 'Buy or sell while dead or before leaving base', '阵亡时或离开基地前可买卖'),
       )
     }
-    if (this.inventory === key) return
+    const swapping = selling && ids.length === 6
+    const access = swapping ? locked + '|' + Math.floor(u.gold) : ''
+    if (this.inventory === key) {
+      // Keep the scroll position and button targets stable as gold or ARAM access changes.
+      if (swapping && this.swapAccess !== access) {
+        this.swapAccess = access
+        for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-swap]'))
+          button.disabled = locked || !swapQuote(u, this.slot, button.dataset.swap!, sale).ok
+      }
+      return
+    }
+    this.swapAccess = access
     this.inventory = key
     for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-group]'))
       button.setAttribute('aria-pressed', String(button.dataset.group === this.group))
+    panel.querySelector<HTMLElement>('.mh-presets')!.hidden = this.group !== 'plan' || !this.presets.length
+    for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-preset]'))
+      button.setAttribute('aria-pressed', String(Number(button.dataset.preset) === this.preset))
     const ordered = this.orders.includes(id)
     const orderButton = panel.querySelector<HTMLButtonElement>('.mh-order')!
     orderButton.hidden =
@@ -265,7 +370,7 @@ export class Shop {
           return `<button data-cancel-order="${goal}" title="${label}" aria-label="${label}">${art(goal)}<i>${i + 1}</i>${icon('close', 12)}</button>`
         })
         .join('')
-    const plan = this.group === 'plan' ? buildSteps(u) : []
+    const plan = this.group === 'plan' ? buildSteps(this.planned(u)) : []
     const next = plan.findIndex((s) => !s.owned)
     const shelf = panel.querySelector<HTMLElement>('.mh-shelf')!
     shelf.classList.toggle('mh-plan', this.group === 'plan')
@@ -284,9 +389,11 @@ export class Shop {
       .join('')
     const parts = q.consume.map((i) => ids[i])
     const upgrades = itemList.filter((p) => p.parts.includes(id)).map((it) => it.id)
+    const refund = Math.floor(it.price * 0.6)
     panel.querySelector('.mh-details')!.innerHTML = `
       <header>${this.back.length ? `<button data-parent="1" aria-label="${tx(l, '返回', 'Back')}">${icon('back', 18)}</button>` : ''}
         ${art(id)}<b>${name(l, id)}</b></header>
+      ${swapping ? this.swapButtons(u, sale, locked, refund) : ''}
       <p>${tr(l, it.desc)}</p>
       ${it.parts.length ? `<div class="mh-branches">${it.parts.map((k) => this.tree(k, parts)).join('')}</div>` : ''}
       ${
@@ -309,7 +416,7 @@ export class Shop {
     delete btn.dataset.sell
     if (selling) {
       btn.dataset.sell = '1'
-      btn.innerHTML = tx(l, '出售', 'Sell') + ' ' + icon('coin', 18) + Math.floor(it.price * 0.6)
+      btn.innerHTML = tx(l, '出售', 'Sell') + ' ' + icon('coin', 18) + refund
     } else {
       btn.dataset.buy = id
       btn.innerHTML = tx(l, '購買', 'Buy', '购买') + ' ' + icon('coin', 18) + q.cost

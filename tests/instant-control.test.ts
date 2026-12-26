@@ -175,6 +175,20 @@ test('captured stick keeps small turns through shop multitouch and stops once', 
   ])
 })
 
+test('the exposed stick and skill buttons can take new contacts beside an open shop', (t) => {
+  const { control, pointer, field, button, openShop, sent } = setup(t)
+  openShop()
+  control.update()
+  pointer('down', 1, 100, 100, field)
+  pointer('move', 1, 200, 100)
+  pointer('down', 2, 500, 400, button('q'))
+  pointer('up', 2, 500, 400)
+  pointer('up', 1, 200, 100)
+  assert.deepEqual(sent[0].move, { x: 1, z: 0 })
+  assert.ok(sent.some(cmd => cmd.action?.type === 'skill'))
+  assert.deepEqual(sent.at(-1)?.move, { x: 0, z: 0 })
+})
+
 test('a released cast or D tap lights on the first paint without faking cooldowns', (t) => {
   const { control, key, pointer, button, lit, sent, cue, cues, me } = setup(t)
   pointer('down', 1, 500, 400, button('q'))

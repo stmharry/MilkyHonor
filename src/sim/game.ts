@@ -29,8 +29,10 @@ import {
 import { dist, nearest, pos } from './math.ts'
 import { kits } from './heroes.ts'
 import { itemTick, jungle, support } from './items.ts'
+import { healingReceived, modifiesStats, updateAuras } from './items/modifiers.ts'
 import { TeamSignals } from './signals.ts'
 import { Bots } from './bots.ts'
+import { botBuild } from './bots/equipment.ts'
 import { Combat } from './combat.ts'
 import { Orders } from './orders.ts'
 import { ARAM_FIRST_SHRINE, canShop, openingGate } from './rules.ts'
@@ -38,12 +40,25 @@ import { Field } from './field.ts'
 
 export { STEP } from './units.ts'
 const countdown = (n: number) => (n < STEP + 0.00001 ? 0 : n - STEP)
-const persistent = ['shellUses', 'shellAt', 'preserveAt', 'heartAt', 'doubleAt', 'echoAt', 'chinAt']
+const persistent = [
+  'shellUses', 'shellAt', 'preserveAt', 'heartAt', 'doubleAt', 'echoAt', 'chinAt',
+  'lichAt', 'frostgripAt', 'runebladeAt', 'dawnlightAt', 'fieryAt', 'longnightAt', 'heroCombatAt',
+]
 const bulletin = new Set<EventType>(['kill', 'tower', 'objective', 'end', 'wave'])
 
 function withoutRecap(copy: Unit): Unit {
   delete copy.recap
   return copy
+}
+
+// The public scoreboard keeps level and equipment. Dynamic range, defenses
+// and other live bonuses would disclose a hidden action or nearby teammate.
+function hiddenStats(u: Unit) {
+  const b = u.buffs
+  if (!(b.polar || b.banner || b.shadow || b.twilight || b.bloodrage || b.sunbow)) return u.stats
+  const base = { ...u, buffs: {} }
+  refresh(base)
+  return base.stats
 }
 
 /** Authoritative match. No timers, browser APIs or external randomness. */
@@ -85,6 +100,7 @@ export class Game {
     }
     const picks = lineup(opts, () => this.random())
     for (const p of picks) {
+      if (p.bot && !p.build?.length) p.build = botBuild(p, opts.mode, picks)
       const u = addPlayer(this.uid(), p, this.arena, this.difficulty)
       this.add(u)
       this.world.roster.push(u)
@@ -210,6 +226,7 @@ export class Game {
       v.buffs = {}
       v.shield = 0
       v.state = Object.fromEntries(persistent.filter((k) => k in v.state).map((k) => [k, v.state[k]]))
+      refresh(v)
       return
     }
     if (v.team === 2) {
@@ -294,8 +311,13 @@ export class Game {
       }
       return
     }
-    for (const key of Object.keys(u.buffs) as Status[])
-      if (u.buffs[key]!.until <= w.time + 1e-7) delete u.buffs[key]
+    let changed = false
+    for (const key of Object.keys(u.buffs) as Status[]) {
+      if (u.buffs[key]!.until > w.time + 1e-7) continue
+      delete u.buffs[key]
+      changed ||= modifiesStats(key)
+    }
+    if (changed) refresh(u)
     if (u.shield && u.shieldUntil <= w.time) u.shield = 0
     const burn = u.buffs.burn
     if (burn && w.tick % 20 === 0) {
@@ -306,10 +328,10 @@ export class Game {
     const c = this.combat.context(u),
       base = this.arena.bases[u.team as Team]
     const atHome = w.mode !== 'aram' && dist(u, base) < 4.3
-    u.hp = Math.min(
-      u.stats.hp,
-      u.hp + STEP * ((w.time - u.lastHitAt > 4 ? u.stats.regen : 0) + (atHome ? u.stats.hp * 0.28 : 0)),
-    )
+    if (u.hp < u.stats.hp) {
+      const regen = (w.time - u.lastHitAt > 4 ? u.stats.regen : 0) + (atHome ? u.stats.hp * .28 : 0)
+      u.hp = Math.min(u.stats.hp, u.hp + STEP * regen * healingReceived(u, w.time))
+    }
     u.mp = Math.min(
       u.stats.mp,
       u.mp + STEP * (5.5 + (u.buffs.blue ? 18 : 0) + (atHome ? u.stats.mp * 0.32 : 0)),
@@ -338,6 +360,7 @@ export class Game {
       return false
     })
     this.field.opening()
+    updateAuras(w.roster)
     for (const u of w.units) {
       // Passives read the previous step before navigation writes this one.
       this.lifecycle(u)
@@ -406,6 +429,7 @@ export class Game {
           dir: { x: 0, z: 0 },
           mp: 0,
           hp: u.hp > 0 ? u.stats.hp : 0,
+          stats: hiddenStats(u),
           state: {},
           buffs: {},
           shield: 0,

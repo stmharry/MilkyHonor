@@ -1,0 +1,358 @@
+import type { HeroId, Mode, Words } from '../types.ts'
+
+type Build = [string, string, string, string, string, string]
+type Plan = { name: Words } & Record<Mode, Build>
+
+// Each trio is ordered by standard play, a second playstyle, then anti-heal.
+// Buy economy gear first, and get healing reduction online by the third slot.
+const healCut: Words = ['斷療', 'Heal Cut', '断疗']
+const plans: Record<HeroId, [Plan, Plan, Plan]> = {
+  frog: [
+    {
+      name: ['重拳', 'Haymaker', '重拳'],
+      classic: ['grip', 'axe', 'chin', 'bloodrage', 'wardblade', 'glaive'],
+      duel: ['grip', 'axe', 'chin', 'refill', 'hammer', 'bloodrage'],
+      aram: ['grip', 'axe', 'foam', 'chin', 'sky', 'longnight'],
+    },
+    {
+      name: ['鐵壁', 'Iron Guard', '铁壁'],
+      classic: ['treads', 'oven', 'frostgrip', 'longnight', 'sky', 'spill'],
+      duel: ['treads', 'oven', 'frostgrip', 'mirror', 'wardblade', 'foam'],
+      aram: ['grip', 'frostgrip', 'dawnlight', 'longnight', 'spill', 'shell'],
+    },
+    {
+      name: healCut,
+      classic: ['grip', 'axe', 'punish', 'frostgrip', 'sky', 'hammer'],
+      duel: ['treads', 'punish', 'axe', 'chin', 'wardblade', 'glaive'],
+      aram: ['grip', 'punish', 'foam', 'axe', 'bloodrage', 'spill'],
+    },
+  ],
+  powder: [
+    {
+      name: ['摔角', 'Suplex', '摔角'],
+      classic: ['treads', 'oven', 'axe', 'longnight', 'foam', 'shell'],
+      duel: ['treads', 'oven', 'frostgrip', 'axe', 'double', 'bloodrage'],
+      aram: ['grip', 'oven', 'heart', 'longnight', 'dawnlight', 'shell'],
+    },
+    {
+      name: ['勾魂', 'Hook Rush', '勾魂'],
+      classic: ['sprint', 'axe', 'chin', 'foam', 'bloodrage', 'wardblade'],
+      duel: ['slippers', 'axe', 'chin', 'hammer', 'bloodrage', 'mirror'],
+      aram: ['slippers', 'axe', 'frostgrip', 'foam', 'sky', 'wardblade'],
+    },
+    {
+      name: healCut,
+      classic: ['treads', 'oven', 'punish', 'heart', 'double', 'foam'],
+      duel: ['treads', 'axe', 'punish', 'mirror', 'frostgrip', 'longnight'],
+      aram: ['grip', 'heart', 'punish', 'dawnlight', 'double', 'spill'],
+    },
+  ],
+  bean: [
+    {
+      name: ['滾石', 'Boulder', '滚石'],
+      classic: ['grip', 'oven', 'heart', 'longnight', 'spill', 'ferment'],
+      duel: ['treads', 'oven', 'foam', 'frostgrip', 'double', 'mirror'],
+      aram: ['grip', 'oven', 'dawnlight', 'double', 'spill', 'ferment'],
+    },
+    {
+      name: ['追撞', 'Run Down', '追撞'],
+      classic: ['sprint', 'axe', 'frostgrip', 'frostspear', 'foam', 'sky'],
+      duel: ['treads', 'axe', 'frostspear', 'sour', 'frostgrip', 'bloodrage'],
+      aram: ['grip', 'foam', 'frostgrip', 'frostspear', 'longnight', 'sky'],
+    },
+    {
+      name: healCut,
+      classic: ['grip', 'oven', 'punish', 'spill', 'double', 'ferment'],
+      duel: ['treads', 'oven', 'punish', 'frostgrip', 'mirror', 'foam'],
+      aram: ['grip', 'oven', 'punish', 'heart', 'longnight', 'dawnlight'],
+    },
+  ],
+  sigma: [
+    {
+      name: ['三拍', 'Triple Hit', '三拍'],
+      classic: ['slippers', 'chin', 'axe', 'hammer', 'bloodrage', 'preserve'],
+      duel: ['slippers', 'chin', 'sour', 'axe', 'hammer', 'sky'],
+      aram: ['grip', 'chin', 'axe', 'sky', 'wardblade', 'preserve'],
+    },
+    {
+      name: ['追獵', 'Pursuit', '追猎'],
+      classic: ['juicer', 'grip', 'chin', 'frostspear', 'hammer', 'glaive'],
+      duel: ['pedals', 'frostspear', 'chin', 'refill', 'edge', 'glaive'],
+      aram: ['slippers', 'axe', 'frostspear', 'foam', 'hammer', 'glaive'],
+    },
+    {
+      name: healCut,
+      classic: ['slippers', 'chin', 'punish', 'axe', 'hammer', 'preserve'],
+      duel: ['treads', 'chin', 'punish', 'frostspear', 'hammer', 'bloodrage'],
+      aram: ['grip', 'axe', 'punish', 'chin', 'wardblade', 'sky'],
+    },
+  ],
+  dog: [
+    {
+      name: ['撕咬', 'Lockjaw', '撕咬'],
+      classic: ['churn', 'grip', 'axe', 'frostspear', 'phoenix', 'sky'],
+      duel: ['treads', 'sour', 'axe', 'chin', 'phoenix', 'bloodrage'],
+      aram: ['grip', 'axe', 'foam', 'phoenix', 'frostspear', 'sky'],
+    },
+    {
+      name: ['猛撲', 'Body Slam', '猛扑'],
+      classic: ['blazing', 'grip', 'oven', 'frostgrip', 'longnight', 'spill'],
+      duel: ['treads', 'oven', 'frostgrip', 'foam', 'phoenix', 'spill'],
+      aram: ['grip', 'oven', 'foam', 'dawnlight', 'longnight', 'shell'],
+    },
+    {
+      name: healCut,
+      classic: ['juicer', 'grip', 'punish', 'axe', 'phoenix', 'glaive'],
+      duel: ['pedals', 'punish', 'frostspear', 'sour', 'phoenix', 'hammer'],
+      aram: ['grip', 'punish', 'frostgrip', 'foam', 'phoenix', 'sky'],
+    },
+  ],
+  cat: [
+    {
+      name: ['背刺', 'Backstab', '背刺'],
+      classic: ['juicer', 'grip', 'chin', 'edge', 'glaive', 'bloodrage'],
+      duel: ['axe', 'grip', 'chin', 'edge', 'refill', 'preserve'],
+      aram: ['grip', 'axe', 'edge', 'chin', 'sky', 'glaive'],
+    },
+    {
+      name: ['九命', 'Nine Lives', '九命'],
+      classic: ['churn', 'slippers', 'axe', 'edge', 'wardblade', 'preserve'],
+      duel: ['treads', 'axe', 'refill', 'edge', 'bloodrage', 'wardblade'],
+      aram: ['grip', 'axe', 'foam', 'edge', 'wardblade', 'shell'],
+    },
+    {
+      name: healCut,
+      classic: ['juicer', 'grip', 'punish', 'edge', 'hammer', 'glaive'],
+      duel: ['axe', 'treads', 'punish', 'chin', 'edge', 'hammer'],
+      aram: ['grip', 'punish', 'axe', 'edge', 'glaive', 'preserve'],
+    },
+  ],
+  mouse: [
+    {
+      name: ['金雨', 'Coin Rain', '金雨'],
+      classic: ['pedals', 'shadow', 'edge', 'refill', 'dawn', 'sunbow'],
+      duel: ['pedals', 'shadow', 'refill', 'edge', 'dawn', 'preserve'],
+      aram: ['pedals', 'volt', 'shadow', 'edge', 'sunbow', 'dawn'],
+    },
+    {
+      name: ['破甲', 'Shredder', '破甲'],
+      classic: ['pedals', 'sour', 'volt', 'hammer', 'frostspear', 'preserve'],
+      duel: ['treads', 'sour', 'frostspear', 'hammer', 'refill', 'glaive'],
+      aram: ['pedals', 'sour', 'frostspear', 'volt', 'hammer', 'sunbow'],
+    },
+    {
+      name: healCut,
+      classic: ['pedals', 'shadow', 'punish', 'edge', 'dawn', 'sunbow'],
+      duel: ['pedals', 'punish', 'sour', 'edge', 'dawn', 'preserve'],
+      aram: ['pedals', 'volt', 'punish', 'edge', 'sunbow', 'dawn'],
+    },
+  ],
+  rabbit: [
+    {
+      name: ['跳射', 'Hop Shot', '跳射'],
+      classic: ['pedals', 'chin', 'shadow', 'edge', 'dawn', 'sky'],
+      duel: ['pedals', 'chin', 'sour', 'shadow', 'edge', 'dawn'],
+      aram: ['pedals', 'shadow', 'chin', 'edge', 'sunbow', 'dawn'],
+    },
+    {
+      name: ['急送', 'Express', '急送'],
+      classic: ['juicer', 'slippers', 'chin', 'axe', 'hammer', 'glaive'],
+      duel: ['slippers', 'axe', 'chin', 'frostspear', 'hammer', 'refill'],
+      aram: ['grip', 'axe', 'chin', 'frostspear', 'hammer', 'preserve'],
+    },
+    {
+      name: healCut,
+      classic: ['pedals', 'chin', 'punish', 'edge', 'dawn', 'sky'],
+      duel: ['pedals', 'punish', 'chin', 'frostspear', 'edge', 'dawn'],
+      aram: ['grip', 'chin', 'punish', 'shadow', 'dawn', 'sunbow'],
+    },
+  ],
+  rooster: [
+    {
+      name: ['飛羽', 'Flurry', '飞羽'],
+      classic: ['pedals', 'shadow', 'edge', 'sunbow', 'dawn', 'preserve'],
+      duel: ['pedals', 'shadow', 'sour', 'edge', 'dawn', 'wardblade'],
+      aram: ['pedals', 'volt', 'shadow', 'edge', 'refill', 'sunbow'],
+    },
+    {
+      name: ['狙擊', 'Sharpshot', '狙击'],
+      classic: ['slippers', 'axe', 'refill', 'hammer', 'glaive', 'preserve'],
+      duel: ['slippers', 'axe', 'wardblade', 'hammer', 'glaive', 'sky'],
+      aram: ['slippers', 'axe', 'hammer', 'glaive', 'sunbow', 'preserve'],
+    },
+    {
+      name: healCut,
+      classic: ['pedals', 'shadow', 'punish', 'edge', 'dawn', 'preserve'],
+      duel: ['pedals', 'punish', 'shadow', 'frostspear', 'edge', 'hammer'],
+      aram: ['slippers', 'axe', 'punish', 'sunbow', 'hammer', 'glaive'],
+    },
+  ],
+  fish: [
+    {
+      name: ['激流', 'Torrent', '激流'],
+      classic: ['pedals', 'goldblade', 'boba', 'cap', 'twilight', 'stasis'],
+      duel: ['pedals', 'goldblade', 'lich', 'boba', 'cap', 'prophecy'],
+      aram: ['pedals', 'goldblade', 'ice', 'twilight', 'cap', 'fiery'],
+    },
+    {
+      name: ['伏流', 'Undertow', '伏流'],
+      classic: ['runeblade', 'yogurt', 'goldblade', 'lich', 'cap', 'void'],
+      duel: ['yogurt', 'echo', 'lich', 'cap', 'void', 'fiery'],
+      aram: ['yogurt', 'echo', 'mask', 'cap', 'void', 'stasis'],
+    },
+    {
+      name: healCut,
+      classic: ['pedals', 'goldblade', 'venom', 'boba', 'cap', 'void'],
+      duel: ['pedals', 'goldblade', 'venom', 'lich', 'twilight', 'fiery'],
+      aram: ['yogurt', 'venom', 'goldblade', 'ice', 'cap', 'void'],
+    },
+  ],
+  soy: [
+    {
+      name: ['濃霧', 'Thick Fog', '浓雾'],
+      classic: ['slippers', 'mask', 'ice', 'boba', 'twilight', 'cap'],
+      duel: ['yogurt', 'boba', 'mask', 'twilight', 'cap', 'prophecy'],
+      aram: ['slippers', 'chalice', 'mask', 'ice', 'twilight', 'cap'],
+    },
+    {
+      name: ['藥浴', 'Soak', '药浴'],
+      classic: ['grip', 'boba', 'mask', 'prophecy', 'phoenix', 'cap'],
+      duel: ['grip', 'boba', 'goldblade', 'prophecy', 'cap', 'fiery'],
+      aram: ['grip', 'mask', 'boba', 'dawnlight', 'phoenix', 'prophecy'],
+    },
+    {
+      name: healCut,
+      classic: ['slippers', 'mask', 'venom', 'ice', 'twilight', 'cap'],
+      duel: ['yogurt', 'venom', 'boba', 'mask', 'cap', 'void'],
+      aram: ['slippers', 'venom', 'chalice', 'mask', 'ice', 'twilight'],
+    },
+  ],
+  tea: [
+    {
+      name: ['幻爆', 'Mirage', '幻爆'],
+      classic: ['yogurt', 'echo', 'cap', 'fiery', 'void', 'tome'],
+      duel: ['yogurt', 'echo', 'boba', 'cap', 'stasis', 'void'],
+      aram: ['yogurt', 'echo', 'chalice', 'cap', 'void', 'tome'],
+    },
+    {
+      name: ['回甘', 'Rebrew', '回甘'],
+      classic: ['slippers', 'chalice', 'lich', 'cap', 'prophecy', 'stasis'],
+      duel: ['slippers', 'boba', 'lich', 'cap', 'prophecy', 'fiery'],
+      aram: ['slippers', 'chalice', 'ice', 'echo', 'cap', 'stasis'],
+    },
+    {
+      name: healCut,
+      classic: ['yogurt', 'echo', 'venom', 'cap', 'void', 'stasis'],
+      duel: ['yogurt', 'venom', 'lich', 'cap', 'void', 'fiery'],
+      aram: ['slippers', 'echo', 'venom', 'ice', 'cap', 'void'],
+    },
+  ],
+  little: [
+    {
+      name: ['巨足', 'Big Steps', '巨足'],
+      classic: ['slippers', 'echo', 'boba', 'cap', 'void', 'tome'],
+      duel: ['slippers', 'boba', 'echo', 'cap', 'prophecy', 'void'],
+      aram: ['slippers', 'chalice', 'echo', 'cap', 'void', 'fiery'],
+    },
+    {
+      name: ['地震', 'Quake', '地震'],
+      classic: ['yogurt', 'mask', 'ice', 'cap', 'twilight', 'prophecy'],
+      duel: ['grip', 'mask', 'boba', 'ice', 'prophecy', 'twilight'],
+      aram: ['yogurt', 'mask', 'ice', 'echo', 'twilight', 'stasis'],
+    },
+    {
+      name: healCut,
+      classic: ['slippers', 'echo', 'venom', 'cap', 'void', 'tome'],
+      duel: ['slippers', 'venom', 'boba', 'cap', 'twilight', 'prophecy'],
+      aram: ['yogurt', 'venom', 'echo', 'mask', 'cap', 'void'],
+    },
+  ],
+  egg: [
+    {
+      name: ['護巢', 'Nest Guard', '护巢'],
+      classic: ['bucket', 'grip', 'heart', 'dawnlight', 'longnight', 'ferment'],
+      duel: ['oven', 'treads', 'foam', 'heart', 'double', 'shell'],
+      aram: ['banner', 'grip', 'dawnlight', 'heart', 'double', 'ferment'],
+    },
+    {
+      name: ['煎蛋', 'Pan Fry', '煎蛋'],
+      classic: ['banner', 'sprint', 'oven', 'mask', 'longnight', 'shell'],
+      duel: ['treads', 'oven', 'mask', 'frostgrip', 'prophecy', 'boba'],
+      aram: ['horn', 'grip', 'oven', 'mask', 'longnight', 'spill'],
+    },
+    {
+      name: healCut,
+      classic: ['banner', 'grip', 'venom', 'heart', 'dawnlight', 'double'],
+      duel: ['treads', 'oven', 'venom', 'mask', 'heart', 'double'],
+      aram: ['bucket', 'grip', 'venom', 'oven', 'dawnlight', 'longnight'],
+    },
+  ],
+  veil: [
+    {
+      name: ['斷絲', 'Sever', '断丝'],
+      classic: ['juicer', 'slippers', 'axe', 'chin', 'glaive', 'preserve'],
+      duel: ['axe', 'slippers', 'chin', 'edge', 'glaive', 'preserve'],
+      aram: ['grip', 'axe', 'chin', 'wardblade', 'glaive', 'preserve'],
+    },
+    {
+      name: ['纏鬥', 'Tangle', '缠斗'],
+      classic: ['churn', 'grip', 'axe', 'chin', 'bloodrage', 'wardblade'],
+      duel: ['treads', 'axe', 'chin', 'refill', 'sky', 'wardblade'],
+      aram: ['grip', 'axe', 'frostgrip', 'foam', 'bloodrage', 'glaive'],
+    },
+    {
+      name: healCut,
+      classic: ['juicer', 'slippers', 'punish', 'chin', 'glaive', 'preserve'],
+      duel: ['axe', 'slippers', 'punish', 'chin', 'hammer', 'glaive'],
+      aram: ['grip', 'axe', 'punish', 'chin', 'sky', 'glaive'],
+    },
+  ],
+  bottle: [
+    {
+      name: ['甘霖', 'Rainfall', '甘霖'],
+      classic: ['polar', 'slippers', 'chalice', 'cap', 'dawnlight', 'tome'],
+      duel: ['pedals', 'goldblade', 'mask', 'cap', 'prophecy', 'fiery'],
+      aram: ['polar', 'slippers', 'chalice', 'cap', 'prophecy', 'dawnlight'],
+    },
+    {
+      name: ['暖泉', 'Hot Spring', '暖泉'],
+      classic: ['spring', 'grip', 'boba', 'ice', 'cap', 'prophecy'],
+      duel: ['yogurt', 'mask', 'boba', 'ice', 'cap', 'phoenix'],
+      aram: ['spring', 'grip', 'chalice', 'mask', 'ice', 'cap'],
+    },
+    {
+      name: healCut,
+      classic: ['polar', 'slippers', 'venom', 'ice', 'cap', 'prophecy'],
+      duel: ['pedals', 'venom', 'goldblade', 'cap', 'phoenix', 'void'],
+      aram: ['spring', 'slippers', 'venom', 'chalice', 'ice', 'dawnlight'],
+    },
+  ],
+  trickster: [
+    {
+      name: ['封路', 'Roadblock', '封路'],
+      classic: ['banner', 'sprint', 'mask', 'ice', 'echo', 'void'],
+      duel: ['yogurt', 'mask', 'ice', 'echo', 'twilight', 'fiery'],
+      aram: ['banner', 'slippers', 'chalice', 'mask', 'ice', 'twilight'],
+    },
+    {
+      name: ['引爆', 'Detonate', '引爆'],
+      classic: ['mirror_eye', 'yogurt', 'echo', 'lich', 'cap', 'void'],
+      duel: ['yogurt', 'goldblade', 'lich', 'echo', 'cap', 'void'],
+      aram: ['mirror_eye', 'yogurt', 'echo', 'cap', 'void', 'tome'],
+    },
+    {
+      name: healCut,
+      classic: ['horn', 'yogurt', 'venom', 'mask', 'ice', 'void'],
+      duel: ['slippers', 'venom', 'goldblade', 'mask', 'twilight', 'cap'],
+      aram: ['mirror_eye', 'slippers', 'venom', 'mask', 'ice', 'twilight'],
+    },
+  ],
+}
+
+export function buildPresets(hero: HeroId, mode: Mode = 'classic'): { name: Words; build: string[] }[] {
+  return plans[hero].map(plan => ({ name: [...plan.name], build: [...plan[mode]] }))
+}
+
+export function recommended(hero: HeroId, mode: Mode = 'classic'): string[] {
+  return [...plans[hero][0][mode]]
+}

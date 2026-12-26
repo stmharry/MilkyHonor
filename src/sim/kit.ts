@@ -1,6 +1,6 @@
 import type {Arena,Frame,GameEvent,Hero,HeroId,Slot,Status,Unit,Vec,Zone} from './types.ts'
 export type DamageType='physical'|'magic'|'true'
-export interface Hit { type?:DamageType; tag?:string; crit?:boolean; basic?:boolean; secondary?:boolean }
+export interface Hit { type?:DamageType; tag?:string; crit?:boolean; basic?:boolean; secondary?:boolean; skill?:boolean }
 export interface Context {
   world:Frame; arena:Arena; self:Unit; now:number; dt:number
   enemies(center:Vec,radius:number):Unit[] // enemies (incl monsters) in radius, alive targetable non-structures, respects stealth for lock-ons via select

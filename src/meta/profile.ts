@@ -1,10 +1,11 @@
 import { ACCESSORIES, HERO_IDS, RUNES, SKINS } from '../sim/types.ts'
 import type { Accessory, Frame, HeroId, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
 import { heroes } from '../sim/heroes.ts'
-import { items, recommended } from '../sim/items.ts'
+import { buildPresets, items, recommended } from '../sim/items.ts'
 import { report, type Report, type Standing } from './report.ts'
 
 export type Loadout = Look & { build: string[]; runes: Rune[] }
+type SavedLoadout = Loadout & { preset?: number }
 export const ranks: Words[] = [
   ['青銅', 'Bronze', '青铜'],
   ['白銀', 'Silver', '白银'],
@@ -66,7 +67,9 @@ interface Save {
   stars: number
   protection: number
   owned: (Accessory | Skin)[]
-  heroes: Partial<Record<HeroId, Loadout>>
+  // An optional selection points to an arena-aware preset. The v1 build
+  // remains the player's personal six slots and survives switching presets.
+  heroes: Partial<Record<HeroId, SavedLoadout>>
   history: Match[]
 }
 export const SAVE_KEY = 'honor-of-milky.profile.v1'
@@ -173,8 +176,9 @@ function valid(v: unknown): v is Save {
       !object(g) ||
       !exact(
         g,
-        Object.hasOwn(g, 'accessory') ? ['build', 'runes', 'skin', 'accessory'] : ['build', 'runes', 'skin'],
+        ['build', 'runes', 'skin', ...['accessory', 'preset'].filter((k) => Object.hasOwn(g, k))],
       ) ||
+      ('preset' in g && !uint(g.preset, 2)) ||
       !validBuild(g.build) ||
       !validRunes(g.runes) ||
       !contains(SKINS, g.skin) ||
@@ -239,13 +243,36 @@ export class Profile {
     this.write()
     return true
   }
+  hasCustom(hero: HeroId) {
+    const personal = this.data.heroes[hero]?.build
+    if (!personal) return false
+    const base = recommended(hero)
+    return personal.some((id, i) => id !== base[i])
+  }
+  presetIndex(hero: HeroId) {
+    return this.data.heroes[hero]?.preset ?? (this.hasCustom(hero) ? -1 : 0)
+  }
+  choosePreset(hero: HeroId, index: number) {
+    if (index === -1 ? !this.hasCustom(hero) : !uint(index, 2)) return false
+    const entry: SavedLoadout = (this.data.heroes[hero] ??= defaults(hero))
+    if (index === -1) delete entry.preset
+    else entry.preset = index
+    this.write()
+    return true
+  }
+  prepareRunes(hero: HeroId, runes: Rune[]) {
+    if (!validRunes(runes)) return false
+    const entry = (this.data.heroes[hero] ??= defaults(hero))
+    entry.runes = [...runes]
+    this.write()
+    return true
+  }
   loadout(hero: HeroId, mode: Mode = 'classic'): Loadout {
     const g = this.data.heroes[hero] ?? defaults(hero)
-    // An untouched build follows the current arena even after an accessory
-    // or Arcana edit has created the hero's save entry.
-    const base = recommended(hero)
-    const build = g.build.every((id, i) => id === base[i]) ? recommended(hero, mode) : [...g.build]
-    return { ...g, build, runes: [...g.runes] }
+    const index = this.presetIndex(hero)
+    const build = index === -1 ? [...g.build] : buildPresets(hero, mode)[index].build
+    // Only the chosen items travel to the host. The preset selection is local.
+    return { skin: g.skin, ...(g.accessory ? { accessory: g.accessory } : {}), build, runes: [...g.runes] }
   }
   prepare(hero: HeroId, build: string[], runes: Rune[]) {
     if (!validBuild(build) || !validRunes(runes)) return false
@@ -266,8 +293,10 @@ export class Profile {
     if (cost > this.data.coins) return false
     this.data.coins -= cost
     for (const id of [skin, accessory]) if (id && !this.data.owned.includes(id)) this.data.owned.push(id)
-    const { build, runes } = this.loadout(hero)
-    this.data.heroes[hero] = { build, runes, skin, ...(accessory ? { accessory } : {}) }
+    const entry = (this.data.heroes[hero] ??= defaults(hero))
+    entry.skin = skin
+    if (accessory) entry.accessory = accessory
+    else delete entry.accessory
     this.write()
     return true
   }

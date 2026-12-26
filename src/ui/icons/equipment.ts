@@ -169,6 +169,22 @@ const shell =
   path('M11 31 22 38 30 27 39 36 51 29Q57 58 32 58Q8 58 11 31Z', gold[3], gold[0]) +
   path('M14 47Q37 54 51 29 53 58 32 58L21 55Z', gold[2]) +
   star(21, 42, 7)
+const frogEyes = mirror(dot(21, 17, 8, lime[0]) + dot(21, 17, 6, lime[3]) + dot(21, 17, 3, ink))
+const healingCross = path('M28 20H36V28H44V36H36V44H28V36H20V28H28Z', white, jade[0])
+const iceShard = metal(
+  lake,
+  'M21 31 24 13 32 4 40 13 43 31Z',
+  'M32 4 40 13 43 31 32 26Z',
+  'M21 31 24 13 32 4 32 26Z',
+  'M24 13 32 4 27 20Z'
+)
+const twilightTier = metal(
+  iris,
+  'M6 21 32 31 58 21 51 36 32 46 13 36Z',
+  'M13 36 32 38 51 36 32 46Z',
+  'M6 21 32 31 58 21 49 30 32 35 15 30Z',
+  'M6 21 25 29 15 28Z'
+)
 const art = {
   knife: tilted(
     metal(
@@ -224,6 +240,19 @@ const art = {
   pedals: boot(ruby) + place(wing(gold), 45, 24, 0.64),
   slippers: boot(lake) + place(timepiece, 43, 24, 0.52),
   yogurt: boot(iris) + place(droplet(lime), 44, 23, 0.51),
+  sprint:
+    metal(
+      jade,
+      'M17 11 44 14 39 35 42 49 31 47 21 58 15 48 4 46 20 30Z',
+      'M44 14 39 35 42 49 31 47 21 58 29 36Z',
+      'M4 46 20 30 17 11 25 16 26 34 15 48Z',
+      'M6 45 20 30 18 38Z'
+    ) +
+    line('M19 19 42 22', lime[2], 9) +
+    place(frogEyes, 29, 24, 0.79, 8) +
+    line('M8 46 25 36 21 56M25 36 40 47', lime[3], 4) +
+    place(wing(steel), 45, 26, 0.72) +
+    gem(gold, 33, 37, 7),
 
   axe,
   volt:
@@ -259,6 +288,83 @@ const art = {
   ),
   sky: mirror(place(wing(lake), 20, 32, 0.61, -92)) + gem(gold, 32, 33, 21) + star(32, 28, 11),
   preserve: place(timepiece, 26, 30, 0.76) + place(blade(jade), 35, 34, 1.06, 45),
+  shadow:
+    path('M5 34Q10 11 39 5L17 21 30 19ZM31 59 48 41 42 42 59 24Q57 50 31 59', iris[2]) +
+    metal(
+      iris,
+      'M5 57Q4 30 34 21L25 32Q44 28 56 6Q54 37 26 44L32 33Q16 40 5 57Z',
+      'M5 57Q12 34 34 21L25 32 32 33Q16 40 5 57Z',
+      'M26 44Q50 32 56 6Q54 37 26 44Z',
+      'M6 47Q11 29 34 21Z'
+    ) +
+    dot(30, 33, 12, iris[0]) +
+    path('M19 35 34 21 32 30 42 29 26 46 29 35Z', rose[2]) +
+    star(32, 30, 7),
+  punish:
+    line('M10 55 26 39', ink, 11) +
+    line('M10 55 26 39', ruby[2], 6) +
+    metal(
+      ruby,
+      'M15 34 28 21 29 28 36 14 37 21 45 7 60 4 50 32 26 47Z',
+      'M26 47 57 9 50 32Z',
+      'M15 34 28 21 29 28 36 14 37 21 45 7 60 4 44 17 22 39Z',
+      'M60 4 50 32 29 44 47 28Z'
+    ) +
+    metal(steel, 'M5 22 31 40 40 58 23 49 12 40Z', 'M5 22 24 44 40 58 23 49 12 40Z', 'M5 22 31 40 19 36Z') +
+    gem(ruby, 22, 40, 8) +
+    place(droplet(ruby), 53, 47, 0.34),
+  sunbow: place(
+    line('M21 4 8 32 21 60', gold[3], 3) +
+      metal(
+        gold,
+        'M21 4Q43 10 44 32 43 54 21 60L26 48 34 42V22L26 16Z',
+        'M21 60 26 48 34 42V22L26 16 21 4Q52 32 21 60',
+        'M21 4Q43 10 44 32L36 19Z',
+        'M22 5Q36 8 40 19Z'
+      ) +
+      line('M6 32H51', gold[0], 7) +
+      line('M6 32H51', white, 4) +
+      path('M45 21 61 32 45 43 49 32Z', ruby[2], ruby[0]) +
+      path('M34 15 39 24 47 19 44 29 51 32 44 36 47 45 38 41 34 49 30 40 20 44 24 35 16 32 24 28 20 20 30 24Z', gold[2], gold[0]) +
+      dot(34, 32, 8, gold[3]) +
+      star(34, 32, 8),
+    32,
+    32,
+    1.04,
+    -35
+  ),
+  frostspear:
+    line('M7 57 40 24', lake[0], 9) +
+    line('M7 57 40 24', lake[2], 5) +
+    line('M7 55 32 30', lake[4], 2) +
+    metal(
+      lake,
+      'M5 30 28 20 22 13 59 5 51 42 44 36 34 59 29 35Z',
+      'M59 5 51 42 44 36 34 59 29 35Z',
+      'M5 30 28 20 22 13 59 5 34 20 29 35Z',
+      'M22 13 59 5 30 16ZM29 35 59 5 40 32Z'
+    ) +
+    gem(steel, 29, 35, 9) +
+    star(17, 15, 9, lake[3]),
+  bloodrage:
+    metal(
+      ruby,
+      'M4 8 21 17 32 5 43 17 60 8 54 40 32 60 10 40Z',
+      'M4 8 20 31 32 38 60 8 54 40 32 60 10 40Z',
+      'M4 8 21 17 32 5 27 24 17 27Z',
+      'M4 8 14 25 12 38Z'
+    ) +
+    mirror(path('M6 14 27 30 32 53 14 36 23 39 20 29Z', gold[3], ruby[0])) +
+    path('M32 13 44 32 32 51 20 32Z', ruby[0]) +
+    place(droplet(ruby), 32, 32, 0.52),
+  wardblade:
+    mirror(path('M4 15 22 25 29 45 10 34Z', iris[1], iris[0]) + path('M4 15 22 25 12 25Z', iris[3])) +
+    line('M32 40V57', gold[0], 11) +
+    line('M32 40V57', gold[2], 6) +
+    metal(jade, 'M32 3 45 16 41 41H23L19 16Z', 'M32 3 45 16 41 41 32 34Z', 'M19 16 32 3V34Z', 'M19 16 32 3 23 22Z') +
+    metal(gold, 'M9 28 32 35 55 28 47 44 32 49 17 44Z', 'M17 44 32 40 47 44 32 49Z', 'M9 28 32 35 55 28 32 40Z') +
+    path('M32 22 45 28Q45 40 32 48 19 40 19 28Z', jade[0], jade[3], 3) +
+    star(32, 34, 10, jade[3]),
   tome: book(lake) + place(paw(jade), 33, 26, 0.43),
   cap:
     metal(
@@ -284,6 +390,98 @@ const art = {
     mirror(path('M12 26 28 31 26 38 17 35Z', gold[3])) +
     gem(rose, 32, 22, 7),
   void: place(crescent(iris), 40, 24, 0.76, 70) + staff(iris) + dot(41, 22, 7, ink) + star(40, 20, 5),
+  venom:
+    metal(
+      lime,
+      'M11 16Q39 3 50 21 47 52 10 59Q34 38 11 16Z',
+      'M41 16 50 21Q47 52 10 59 37 45 41 16',
+      'M11 16 29 21Q37 42 10 59 34 38 11 16',
+      'M27 29Q30 43 10 59 24 42 21 29Z'
+    ) +
+    metal(
+      iris,
+      'M6 20 12 5 28 11 44 4 56 19 46 33 36 22 25 34 20 22Z',
+      'M6 20 26 15 45 12 56 19 46 33 36 22 25 34 20 22Z',
+      'M6 20 12 5 28 11 16 11Z'
+    ) +
+    gem(lime, 33, 17, 9) +
+    place(droplet(lime), 51, 48, 0.38),
+  goldblade:
+    line('M11 54 23 39', iris[0], 11) +
+    line('M11 54 23 39', iris[2], 6) +
+    metal(
+      gold,
+      'M14 32Q43 19 58 4 58 37 27 48Z',
+      'M20 39Q49 25 58 4 58 37 27 48Z',
+      'M14 32Q43 19 58 4 43 26 20 39Z',
+      'M28 44Q53 26 58 4 55 33 28 44'
+    ) +
+    metal(gold, 'M9 14 24 36 47 52 25 50 10 36Z', 'M10 36 21 43 47 52 25 50Z', 'M9 14 24 36 16 31Z') +
+    gem(iris, 22, 40, 10) +
+    star(37, 23, 11) +
+    star(53, 39, 7, gold[3]),
+  lich: place(
+    line('M32 22V61', iris[0], 11) +
+      line('M32 22V61', iris[2], 6) +
+      mirror(metal(iris, 'M6 7 24 22 32 43 12 30Z', 'M6 7 32 43 12 30Z', 'M6 7 24 22 20 27Z')) +
+      metal(
+        steel,
+        'M16 19C13 2 30 6 32 10 34 6 51 2 48 19L50 27 40 31 40 37H24V31L14 27Z',
+        'M48 19 50 27 40 31V37H24L35 28Z',
+        'M16 19C13 2 30 6 32 10L48 12V22L14 27Z',
+        'M17 16 21 8 29 9Z'
+      ) +
+      mirror(dot(23, 19, 7, ink) + dot(23, 20, 4, jade[2]) + line('M29 32V37', ink, 3)) +
+      gem(jade, 32, 43, 8),
+    31,
+    34,
+    0.87,
+    31
+  ),
+  fiery:
+    metal(
+      ruby,
+      'M30 60Q2 56 5 23L17 32Q12 16 29 3L36 21 48 10 47 31 59 21Q62 56 30 60',
+      'M5 23 30 50 59 21Q62 56 30 60 2 56 5 23',
+      'M9 36 24 41 26 14 36 31 44 20 41 43 56 33Q32 79 9 36',
+      'M19 27 21 15 29 3Z'
+    ) +
+    sphere(gold, 32, 38, 19) +
+    path('M32 23 46 30 44 43 32 53 20 43 18 30Z', ruby[1], gold[4], 3) +
+    star(32, 37, 11, gold[3]),
+  twilight:
+    place(twilightTier, 32, 46, 0.9) +
+    place(twilightTier, 32, 34) +
+    place(twilightTier, 32, 21, 1.07) +
+    path('M32 4 45 23 32 55 19 23Z', iris[0], iris[3], 3) +
+    path('M32 7 41 23 32 47 23 23Z', rose[2]) +
+    path('M32 7V47L23 23Z', rose[3]) +
+    star(32, 22, 11),
+  chalice:
+    mirror(line('M16 22C-1 12 4 36 22 36', gold[2], 5)) +
+    metal(
+      gold,
+      'M11 16H53Q50 39 36 41V49L49 54V58H15V54L28 49V41Q14 39 11 16',
+      'M46 16H53Q50 39 36 41V49L49 54H33V38Z',
+      'M11 16H21L27 39Q15 35 11 16M15 54 28 49 32 51Z',
+      'M14 17 18 29V17Z'
+    ) +
+    path('M11 16Q32 5 53 16 32 26 11 16', white, gold[0]) +
+    gem(jade, 32, 31, 13) +
+    place(healingCross, 32, 30, 0.73) +
+    star(32, 10, 8, jade[3]),
+  prophecy:
+    mirror(metal(iris, 'M4 13 24 25V53L9 39Z', 'M4 13 24 38V53L9 39Z', 'M4 13 24 25V31Z')) +
+    metal(
+      lake,
+      'M15 11H49Q49 24 37 32 49 40 49 53H15Q15 40 27 32 15 24 15 11',
+      'M40 11H49Q49 24 37 32 49 40 49 53H39L33 32Z',
+      'M15 11H24L29 32Q15 24 15 11M15 53Q15 40 27 32L23 53Z'
+    ) +
+    path('M21 20H43L32 33ZM18 52 32 40 46 52Z', gold[3], gold[0]) +
+    line('M12 10H52M12 54H52', gold[0], 11) +
+    line('M12 9H52M12 53H52', gold[3], 6) +
+    star(32, 33, 10),
   ice: cup(lake) + gem(steel, 32, 32, 15) + star(32, 31, 10),
   oven:
     metal(steel, 'M9 15H55V56H9Z', 'M9 49H48V15H55V56H9Z', 'M9 15H55L47 20H9Z') +
@@ -297,10 +495,92 @@ const art = {
   ferment: armour(gold) + place(leaf(lime), 35, 27, 0.66),
   shell: shell + place(wing(jade), 32, 24, 0.72),
   empty: shell + path('M15 27Q25 -1 45 15L38 28 30 21 23 31Z', gold[3], gold[1]),
+  phoenix:
+    metal(
+      ruby,
+      'M14 48Q2 29 28 12L25 23Q36 8 57 4L52 24 40 32 54 29Q47 43 31 44L40 48Q26 55 14 48',
+      'M14 48 57 4 52 24 40 32 54 29Q47 43 31 44L40 48Q26 55 14 48',
+      'M14 48Q2 29 28 12L19 32 37 21Z',
+      'M29 21Q40 8 57 4L41 16Z'
+    ) +
+    path('M6 56 21 38 19 28 26 33 53 9 35 31 44 30 27 40 10 60Z', gold[3], gold[1]) +
+    path('M43 58 30 46Q28 33 43 40 58 33 56 46Z', rose[2], ruby[0]) +
+    star(43, 46, 8),
+  longnight:
+    mirror(
+      metal(
+        steel,
+        'M3 26 9 10 22 5 32 17V59L14 50 16 32Z',
+        'M3 26 22 15 32 21V59L14 50 16 32Z',
+        'M3 26 9 10 22 5 15 17ZM14 50 32 53V59Z',
+        'M6 19 9 10 22 5Z'
+      )
+    ) +
+    path('M11 23 19 14 32 21 45 14 53 23 46 44 32 51 18 44Z', iris[0], lake[3]) +
+    place(crescent(gold), 32, 33, 0.6) +
+    star(39, 26, 8, lake[3]),
+  frostgrip: place(
+    place(iceShard, 16, 25, 0.75, -10) +
+      place(iceShard, 29, 27, 0.94) +
+      place(iceShard, 43, 24, 0.76, 9) +
+      metal(
+        lake,
+        'M8 25 22 19 33 24 49 20V30Q61 19 58 35L44 49 17 50Z',
+        'M8 25 27 34 49 20V30Q61 19 58 35L44 49 17 50Z',
+        'M8 25 22 19 28 37 17 34Z',
+        'M33 24 49 20 38 28Z'
+      ) +
+      path('M58 26 40 29 33 39 44 46Z', lake[3], lake[0]) +
+      metal(steel, 'M12 42H49V57H12Z', 'M12 49H49V57H12Z', 'M12 42H49L23 48Z') +
+      gem(lake, 30, 48, 11) +
+      star(30, 47, 7),
+    32,
+    32,
+    1,
+    -12
+  ),
+  dawnlight:
+    metal(
+      gold,
+      'M5 17 19 17 32 4 45 17H59L52 43 32 60 12 43Z',
+      'M5 17 32 41 59 17 52 43 32 60 12 43Z',
+      'M5 17 19 17 32 4 32 41Z',
+      'M5 17 12 22 14 39Z'
+    ) +
+    path('M12 21 23 21 32 11 41 21H52L48 39 32 53 16 39Z', ruby[1]) +
+    path('M32 14 36 28 47 22 43 34H21L17 22 28 28Z', gold[3]) +
+    dot(32, 34, 11, gold[2]) +
+    dot(32, 34, 7, white) +
+    path('M14 34H50L47 40 32 53 17 40Z', lake[1]) +
+    line('M13 34H51M25 42H39', lake[3], 4),
   scoop: tilted(shaft + sphere(jade, 32, 22, 17) + dot(34, 20, 12, jade[0]) + star(26, 15, 7)),
   juicer:
     place(droplet(ruby), 22, 22, 0.7, -28) + place(droplet(lake), 43, 22, 0.7, 28) + place(pot(lime), 32, 44, 0.64),
   churn: cutter(lime) + place(leaf(jade), 34, 23, 0.5) + star(38, 24, 7),
+  runeblade:
+    line('M8 56 26 38', jade[0], 11) +
+    line('M8 56 26 38', jade[2], 6) +
+    metal(
+      iris,
+      'M13 35 33 10 59 5 54 31 29 51Z',
+      'M22 43 59 5 54 31 29 51Z',
+      'M13 35 33 10 59 5 34 17Z',
+      'M33 10 59 5 38 12Z'
+    ) +
+    path('M21 38 36 17 53 11 47 28 26 43Z', iris[0]) +
+    line('M26 38 36 28 34 22 47 17 42 30 36 28', jade[3], 4) +
+    place(leaf(lime), 13, 34, 0.63, -74) +
+    place(leaf(jade), 30, 51, 0.63, 31) +
+    gem(gold, 21, 43, 8),
+  blazing:
+    mirror(
+      path('M5 21Q23 23 32 46L23 54Q6 47 5 21', lime[2], lime[0]) +
+        path('M6 23 29 51Q6 47 6 23', lime[1])
+    ) +
+    place(flame, 32, 28, 0.91) +
+    path('M31 50Q18 43 27 31L30 37 36 22Q48 43 31 50', gold[3]) +
+    star(32, 40, 8) +
+    mirror(line('M14 56 47 47', gold[0], 10) + line('M14 55 47 46', gold[2], 5)),
   bottle: vial(rose),
   horn: place(
     metal(
@@ -318,6 +598,59 @@ const art = {
     -29
   ),
   bucket: line('M11 28Q32 -15 53 28', gold[3]) + place(pot(gold), 32, 33, 1) + place(shield(jade), 32, 37, 0.61),
+  polar:
+    place(ring(lake), 32, 31, 1.12, -19) +
+    metal(
+      gold,
+      'M32 3 39 20 54 23 42 34 45 50 32 41 19 50 22 34 10 23 25 20Z',
+      'M10 23 32 29 54 23 42 34 45 50 32 41 19 50 22 34Z',
+      'M32 3V29L10 23 25 20ZM32 29 45 50 32 41Z',
+      'M32 3 31 21 25 20Z'
+    ) +
+    star(32, 28, 12) +
+    place(ring(lake), 32, 32, 1.07, 17) +
+    mirror(star(10, 42, 10, lake[3]) + star(10, 42, 5)),
+  banner:
+    metal(
+      lake,
+      'M12 12C31 1 41 23 59 11L51 29 59 43C39 53 33 32 12 43Z',
+      'M39 15Q49 19 59 11L51 29 59 43Q48 49 39 43Z',
+      'M12 12Q23 5 39 15L36 21 12 18Z',
+      'M15 11Q25 7 34 13Z'
+    ) +
+    line('M12 9V57', gold[0], 10) +
+    line('M12 9V57', gold[3], 5) +
+    gem(gold, 12, 10, 7) +
+    path('M20 24Q30 17 43 24L41 34 31 40 21 33Z', lime[2], lime[0]) +
+    place(frogEyes, 31, 31, 0.62) +
+    line('M26 30Q31 34 36 30', ink, 3),
+  spring:
+    metal(
+      jade,
+      'M32 45 9 52C-8 28 65 23 59 47Q54 66 17 57Z',
+      'M9 52 32 45 17 57Q54 66 59 47 40 57 32 45Z',
+      'M5 44Q9 28 40 34Z'
+    ) +
+    mirror(
+      path('M32 47Q21 32 6 32 17 19 32 36Z', lake[3], lake[0]) +
+        path('M32 46Q19 35 10 32 26 30 32 46', white) +
+        dot(12, 19, 4, lake[3])
+    ) +
+    place(droplet(lake), 32, 24, 0.74) +
+    place(healingCross, 32, 26, 0.84) +
+    line('M23 47Q33 51 44 46', white, 3),
+  mirror_eye:
+    line('M13 55 27 39', gold[0], 13) +
+    line('M13 55 27 39', gold[2], 8) +
+    gem(iris, 13, 55, 6) +
+    sphere(gold, 36, 26, 22) +
+    sphere(iris, 36, 26, 18) +
+    path('M18 26Q36 4 54 26 36 48 18 26', white, iris[0]) +
+    dot(36, 26, 10, jade[0]) +
+    dot(36, 26, 8, jade[2]) +
+    path('M36 17 40 26 36 35 32 26Z', ink) +
+    star(32, 22, 5) +
+    star(52, 11, 9),
 }
 function loaf() {
   return (

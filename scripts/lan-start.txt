@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-房間使用通訊協定 v4。請一起更新主機、手機與觀戰頁，0.9.0 及更早版本無法加入。
+房間使用通訊協定 v5。請一起更新主機、手機與觀戰頁，1.0.0 及更早版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
@@ -15,6 +15,7 @@ MacBook Pro · 同桌對戰
    朋友可掃房內 QR 碼或輸入四位數房號，選擇隊伍、路線與英雄。按下準備後，由房主開戰。
    房主可調整電腦難度，經典峽谷可啟用輪流禁選。結算按「再來一局」會回到同一房間。
    單中大亂鬥先選隊伍、座位並準備。房主發牌後可重抽兩次，免費交換候補。再次準備後開戰。
+   備戰可選三套出裝方案。局內點金幣進入「推薦」切換，滿六格點選舊裝可補差額換裝。
    離開泉水後要等陣亡或重生才能買賣。泉水不回血，請與隊友搶治療神壇。
    若房主換邊或調整難度，請重新按準備。
    點右邊的對話泡泡呼叫隊友或發表情。輕點小地圖標記位置，按住或拖動則移動鏡頭。
@@ -44,9 +45,13 @@ MacBook Pro · 同桌對戰
 English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
-folder separately. Room protocol v4 requires updating the host, phones
+folder separately. Room protocol v5 requires updating the host, phones
 and TV together. Reload every device after restart. Older clients through
-0.9.0 cannot join.
+1.0.0 cannot join.
+
+Open Loadouts for three item plans per hero. Tap your gold and choose
+Build to change plans just for the current match. At six slots, tap a
+piece of gear and choose a replacement. The price includes sale credit.
 
 Install Node.js 22.13 or later and open a terminal in the extracted folder.
 Run npm run lan. No dependency install, Python or internet is needed to play.

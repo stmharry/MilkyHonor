@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 1.1.0 · 2026-12-26
+
+- Choose from 60 finished items. The 24 new recipes use the existing 17 parts, with original enamel icons, localized names, effects and flavor.
+- Counter healing, reach farther with the bow, reveal brush with the lens, or shield a teammate on a hit. Bots choose equipment for their assigned role and opposing lineup, use the new actives and trade in spent shells.
+- Choose one of three builds for each hero in each arena. The left-side shop can change your plan for one match. Existing personal builds, Arcana and progress stay available.
+- Tap a full inventory slot for a one-step exchange. The host checks the item you selected, costs, active slot, shop window and remaining revives before applying the transaction.
+- From minute eight to minute ten, new ARAM waves pick up speed on both sides so teams can reach the crystal together after a fight.
+- Upgrade the LAN host, players and TVs together for room protocol v5.
+
 ## 1.0.0 · 2026-12-26
 
 - Play 5v5 單中大亂鬥 on a sunlit garden bridge, offline or with friends. Draw a hero, reroll twice and trade freely with the team bench.

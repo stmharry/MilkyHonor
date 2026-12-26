@@ -129,7 +129,7 @@ export class Hud {
       e.preventDefault()
       e.stopImmediatePropagation()
       this.close()
-    } else if (e.key === 'Tab') {
+    } else if (e.key === 'Tab' && this.active !== 'shop') {
       const buttons = this.root.querySelectorAll<HTMLButtonElement>('.mh-dialog button:enabled')
       const first = buttons[0],
         last = buttons[buttons.length - 1]
@@ -174,7 +174,13 @@ export class Hud {
     if (this.active && e.target === this.get('.mh-shade')) return this.close()
     const button = e.target.closest('button')
     if (!button || button.disabled) return
-    if (this.active ? !this.get('.mh-dialog').contains(button) : b.blocked()) return
+    if (this.active && !this.get('.mh-dialog').contains(button)) {
+      if (this.active !== 'shop' || !b.shopOpen()) return
+      if (button.dataset.open || button.dataset.menu) {
+        this.close()
+        if (button.dataset.open === 'shop') return
+      }
+    } else if (!this.active && b.blocked()) return
     if (e.target === this.get('.mh-score time')) {
       const enabled = this.tapClock(e)
       if (enabled !== undefined) {
@@ -209,6 +215,7 @@ export class Hud {
     this.active = name
     this.b.modal(true, name === 'shop')
     this.get('.mh-shade').hidden = false
+    this.get('.mh-dialog').setAttribute('aria-modal', String(name !== 'shop'))
     this.get('.mh-dialog').setAttribute('aria-label', this.titles[name])
     this.get('.mh-dialog h2').innerHTML = icon(name === 'skills' ? 'info' : name, 24) + this.titles[name]
     this.get('[data-close]').focus({ preventScroll: true })

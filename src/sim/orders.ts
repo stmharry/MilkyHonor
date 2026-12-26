@@ -2,7 +2,7 @@ import { canShop, gatePosition } from './rules.ts'
 import { moveSpeed } from './motion.ts'
 import { disabled, targetable } from './combat.ts'
 import type { Game } from './game.ts'
-import { buy, sell, useItem, items } from './items.ts'
+import { buy, sell, swap, useItem, items } from './items.ts'
 import { visible, waypoint } from './maps.ts'
 import { add, clamp, dir, dist, len, nearest, norm, pos, toward } from './math.ts'
 import type { Action, Input, Unit, Vec } from './types.ts'
@@ -32,16 +32,17 @@ export class Orders {
     const g = this.g,
       o = this.order(u),
       a = cmd.action
-    if (a?.type === 'buy' || a?.type === 'sell') {
+    if (a?.type === 'buy' || a?.type === 'sell' || a?.type === 'swap') {
       if (cmd.move || cmd.go) this.input(u, { move: cmd.move, go: cmd.go })
       if (!canShop(g.arena, u)) return
       const sale = a.type === 'sell'
       const item = sale ? u.items[a.index ?? -1] : a.item
-      if (
-        item &&
-        Object.hasOwn(items, item) &&
-        (sale ? sell(u, a.index!) : buy(u, item, discount(g.world, u.team)))
-      ) {
+      if (!item || !Object.hasOwn(items, item)) return
+      const accepted = sale ? sell(u, a.index!) : a.type === 'swap'
+        ? swap(u, a.index!, a.from!, item, discount(g.world, u.team))
+        : buy(u, item, discount(g.world, u.team))
+      if (accepted) {
+        if (!u.items.includes('sprint')) delete u.buffs.sprint
         refresh(u)
         g.event('buy', u, u, { tag: item, amount: sale ? -1 : 1 })
       }

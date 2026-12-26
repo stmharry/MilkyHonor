@@ -7,6 +7,8 @@ import { heroes, kits } from './heroes.ts'
 import { constrain, inBrush, visible } from './maps.ts'
 import { add, clamp, dir, dist, len, nearest, pos, toward } from './math.ts'
 import { itemHit, itemHurt, itemSave, jungle } from './items.ts'
+import { healingReceived, modifiesStats } from './items/modifiers.ts'
+import { survivalHurt } from './items/survival.ts'
 import { DamageLedger } from './recap.ts'
 import { STEP, alive, boss, building, canSiege, champion, refresh, unit, waveUnit } from './units.ts'
 
@@ -75,10 +77,11 @@ export class Combat {
       until: prior?.value === value ? Math.max(prior.until, until) : until,
       value,
     }
+    if (prior?.value !== value && modifiesStats(key)) refresh(u)
   }
   heal(by: Unit, u: Unit, amount: number) {
     if (!alive(u) || building(u) || !Number.isFinite(amount) || amount <= 0) return
-    const received = Math.min(amount, u.stats.hp - u.hp)
+    const received = Math.min(amount * healingReceived(u, this.now), u.stats.hp - u.hp)
     if (received <= 0) return
     u.hp += received
     by.score.healed += Math.round(received)
@@ -296,7 +299,7 @@ export class Combat {
     const cast: Cast = Object.assign(Object.create(c), { slot, aim, direction, target, echo: !!copy })
     // Delayed effects retain this cast, even after another spell starts.
     // Little's copied attack comes from the second skill on Little's own kit.
-    cast.damage = (v, amount, hit) => this.damage(u, v, amount, hit, copy ? 1 : slot)
+    cast.damage = (v, amount, hit) => this.damage(u, v, amount, { ...hit, skill: true }, copy ? 1 : slot)
     kit.cast(cast)
     return true
   }
@@ -394,6 +397,11 @@ export class Combat {
       power *=
         (1 - buff(v, 'reduction')) * (1 - buff(by, 'weaken')) * (1 + buff(by, 'empower') + buff(by, 'tyrant'))
     }
+    if (owner.kind === 'hero' && v.kind === 'hero' && owner.team !== 2) {
+      owner.state.heroCombatAt = v.state.heroCombatAt = this.now
+      delete owner.buffs.sprint
+      delete v.buffs.sprint
+    }
     if (by.kind === 'hero' && v.kind === 'hero' && by.team !== 2) {
       const firstHit = !(v.state['from' + by.id] > this.now)
       if(firstHit && inBrush(g.arena, by) >= 0 && inBrush(g.arena, by) !== inBrush(g.arena, v))
@@ -438,6 +446,8 @@ export class Combat {
       owner.score.damage += shown
     }
     g.event('hit', by, v, { target: v.id, amount: shown, tag: hit.tag, crit: hit.crit })
+    if (v.kind === 'hero' && v.hp > 0 && v.hp < previousHp && v.items.length)
+      survivalHurt(this.context(v), previousHp - v.hp)
     let revived = false
     if (v.hp <= 0 && v.kind === 'hero') {
       const revival = v.buffs.revive
@@ -461,13 +471,14 @@ export class Combat {
     }
     if (v.hp <= 0) g.down(v, by)
     if (by.kind === 'hero' && alive(by) && !fort && !hit.secondary) {
+      const vamp = hit.basic ? by.stats.lifesteal : by.stats.spellVamp
+      if (vamp > 0) this.heal(by, by, total * vamp * (champion(v) ? 1 : 0.55))
+      // Frostspear checks the slow already present before this basic hit.
+      itemHit(this.context(by), v, total, hit)
       if (hit.basic && by.buffs.red && alive(v)) {
         this.apply(by, v, 'burn', 2.6, 14 + by.level * 3)
         this.apply(by, v, 'slow', 1.2, 0.19)
       }
-      const vamp = hit.basic ? by.stats.lifesteal : by.stats.spellVamp
-      if (vamp > 0) this.heal(by, by, total * vamp * (champion(v) ? 1 : 0.55))
-      itemHit(this.context(by), v, total, hit)
     }
     if (v.kind === 'hero' && v.hero && alive(v) && !hit.secondary) {
       const c = this.context(v)

@@ -1,44 +1,11 @@
-import type { HeroId, Mode, Stats, Unit } from './types.ts'
+import type { Stats, Unit } from './types.ts'
 import { items, type Item } from './items/catalog.ts'
+import { recommended } from './items/presets.ts'
 
 export { items, itemList, type Item } from './items/catalog.ts'
 export { itemHit, itemHurt, itemSave, itemTick, useItem } from './items/effects.ts'
 
-const builds: Record<HeroId, string[]> = {
-  frog: ['grip', 'axe', 'chin', 'sky', 'double', 'glaive'],
-  powder: ['treads', 'oven', 'axe', 'double', 'foam', 'shell'],
-  bean: ['grip', 'oven', 'heart', 'double', 'spill', 'ferment'],
-  sigma: ['slippers', 'chin', 'axe', 'hammer', 'sky', 'preserve'],
-  dog: ['churn', 'grip', 'axe', 'foam', 'sky', 'glaive'],
-  cat: ['juicer', 'grip', 'chin', 'edge', 'glaive', 'preserve'],
-  mouse: ['pedals', 'volt', 'edge', 'refill', 'dawn', 'preserve'],
-  rabbit: ['pedals', 'sour', 'chin', 'edge', 'dawn', 'sky'],
-  rooster: ['slippers', 'axe', 'refill', 'hammer', 'glaive', 'preserve'],
-  fish: ['pedals', 'volt', 'boba', 'cap', 'void', 'stasis'],
-  soy: ['slippers', 'mask', 'ice', 'boba', 'cap', 'void'],
-  tea: ['yogurt', 'echo', 'cap', 'stasis', 'void', 'tome'],
-  little: ['slippers', 'echo', 'boba', 'cap', 'void', 'tome'],
-  egg: ['bucket', 'grip', 'heart', 'double', 'ferment', 'shell'],
-  veil: ['juicer', 'slippers', 'axe', 'chin', 'glaive', 'preserve'],
-  bottle: ['bucket', 'slippers', 'boba', 'cap', 'tome', 'double'],
-  trickster: ['horn', 'yogurt', 'mask', 'ice', 'echo', 'void'],
-}
-
-// Duel lanes have no jungle or lane partner. Build for clearing the wave and
-// surviving trades instead of taking a dedicated economy item to an empty camp.
-const duelBuilds: Partial<Record<HeroId, string[]>> = {
-  dog: ['treads', 'axe', 'chin', 'foam', 'sky', 'glaive'],
-  cat: ['axe', 'grip', 'chin', 'edge', 'refill', 'preserve'],
-  egg: ['oven', 'treads', 'foam', 'heart', 'double', 'shell'],
-  veil: ['axe', 'slippers', 'chin', 'edge', 'glaive', 'preserve'],
-  bottle: ['echo', 'pedals', 'mask', 'cap', 'void', 'stasis'],
-  trickster: ['yogurt', 'mask', 'ice', 'echo', 'void', 'double'],
-}
-export function recommended(h: HeroId, mode: Mode = 'classic'): string[] {
-  // The bridge has allied carries to protect, but no camps to harvest.
-  if (mode === 'aram' && (h === 'cat' || h === 'dog' || h === 'veil')) return [...duelBuilds[h]!]
-  return [...(mode === 'duel' ? (duelBuilds[h] ?? builds[h]) : builds[h])]
-}
+export { buildPresets, recommended } from './items/presets.ts'
 
 export function jungle(u: Unit) {
   return u.items.some((id) => items[id]?.group === 'jungle')
@@ -118,6 +85,38 @@ export function sell(u: Unit, index: number): boolean {
   return true
 }
 
+// Price and execute against the same projected inventory. If a queued command
+// arrives after another purchase, the expected ID protects the newly filled slot.
+export const replacements = ['preserve', 'shell', 'bloodrage', 'stasis'] as const
+function exchange(u: Unit, index: number, id: string, discount: boolean) {
+  if (u.items.length !== 6 || !replacements.some((key) => key === id) || u.items.includes(id)) return
+  const projected = { ...u, items: [...u.items] }
+  if (!sell(projected, index)) return
+  const credit = projected.gold - u.gold
+  const q = quote(projected, id, discount)
+  const cost = q.cost - credit
+  if (q.ok) {
+    const position = index - q.consume.filter((i) => i < index).length
+    for (const i of q.consume.sort((a, b) => b - a)) projected.items.splice(i, 1)
+    projected.items.splice(position, 0, id)
+  }
+  return { ok: q.ok, cost, credit, inventory: projected.items }
+}
+
+export function swapQuote(u: Unit, index: number, id: string, discount = false) {
+  const { ok, cost, credit } = exchange(u, index, id, discount) ?? { ok: false, cost: 0, credit: 0 }
+  return { ok, cost, credit }
+}
+
+export function swap(u: Unit, index: number, from: string, id: string, discount = false) {
+  if (!from || u.items[index] !== from) return false
+  const q = exchange(u, index, id, discount)
+  if (!q?.ok) return false
+  u.gold -= q.cost
+  u.items = q.inventory
+  return true
+}
+
 // Orders are a per-match UI preference. Ownership and purchasing power always
 // come from the simulation (or the latest authoritative team snapshot).
 export function preorders(u: Unit, prior: readonly string[], toggle?: string) {
@@ -191,8 +190,28 @@ export function equip(u: Unit, stats: Stats): void {
       else stats[key] += bonus[key]!
     }
   }
-  stats.interval /= 1 + attackSpeed
   if (u.items.includes('cap')) stats.ap *= 1.23
+  // Rebuild from the base sheet whenever a timed stat changes. No stacked
+  // multipliers or permanent stats after a level-up, purchase or respawn.
+  if (u.buffs.sunbow) stats.range += u.buffs.sunbow.value
+  if (u.buffs.bloodrage) stats.ad += u.buffs.bloodrage.value
+  if (u.buffs.twilight) stats.magicPen += 4 * u.buffs.twilight.value
+  if (u.buffs.shadow) attackSpeed += u.buffs.shadow.value
+  if (u.buffs.polar) {
+    attackSpeed += .15
+    stats.haste += .06
+  }
+  if (u.buffs.banner) {
+    stats.armor += 24
+    stats.mr += 24
+  }
+  if (u.items.includes('prophecy')) {
+    const guard = Math.min(65, stats.ap * .14)
+    stats.armor += guard
+    stats.mr += guard
+  }
+  if (u.items.includes('wardblade')) stats.mr += Math.min(70, stats.ad * .35)
+  stats.interval /= 1 + attackSpeed
   stats.crit = Math.min(1, stats.crit)
   stats.percentPen = Math.min(0.45, stats.percentPen)
   stats.percentMagicPen = Math.min(0.45, stats.percentMagicPen)

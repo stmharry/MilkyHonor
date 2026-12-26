@@ -1,6 +1,8 @@
 import type { Context, Hit } from '../kit.ts'
 import type { Unit } from '../types.ts'
 import { items } from './catalog.ts'
+import { bonusHit } from './onhit.ts'
+import { survivalTick, useNewActive } from './survival.ts'
 
 // Deadlines live on the wearer, so selling and rebuying cannot reset them.
 function ready(u: Unit, key: string, now: number, seconds: number) {
@@ -33,7 +35,7 @@ export function useItem(c: Context): boolean {
       radius = 8
       for (const ally of c.allies(u, radius)) c.shield(ally, 130 + u.stats.hp * .05, 3)
       break
-    default: return false
+    default: return !!id && useNewActive(c, id)
   }
   c.fx('item-' + id, u, radius)
   return true
@@ -42,6 +44,9 @@ export function useItem(c: Context): boolean {
 export function itemTick(c: Context): void {
   const { self: u, now } = c
   if (u.hp <= 0 || (u.buffs.stasis?.until ?? 0) > now) return
+  survivalTick(c)
+  if (u.items.includes('sprint') && !u.buffs.sprint && now - (u.state.heroCombatAt ?? 0) >= 5 - 1e-7)
+    c.buff(u, 'sprint', 3600, .18)
   if (u.items.includes('ferment') && u.hp < u.stats.hp && now - u.lastHitAt >= 6 &&
       ready(u, 'fermentAt', now, 1)) c.heal(u, u.stats.hp * .03)
   if (u.items.includes('oven') && ready(u, 'ovenAt', now, 1)) {
@@ -57,6 +62,7 @@ function structure(u: Unit) {
 
 export function itemHit(c: Context, target: Unit, amount: number, hit: Hit): void {
   if (hit.secondary || amount <= 0 || structure(target)) return
+  bonusHit(c, target, amount, hit)
   const { self: u, now } = c
   const gear = u.items
   const { ad, ap } = u.stats

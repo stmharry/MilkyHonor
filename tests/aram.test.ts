@@ -223,3 +223,25 @@ test('reinforced waves arrive together on both sides after eight minutes only on
     }
   }
 })
+
+test('full-build bridge waves catch up to their escort on both sides without altering other arenas', () => {
+  for (const mode of ['classic', 'duel', 'aram'] as const) {
+    for (const [time, factor] of [[479, 1], [480, 1], [540, 1.25], [600, 1.5], [1500, 1.5]]) {
+      const g = new Game({ mode, players: [pick] })
+      const hero = g.world.roster[0]
+      const speed = hero.stats.speed
+      g.world.tick = time * 20 - 1
+      g.step()
+      near(hero.stats.speed, speed)
+      for (const team of [0, 1] as const) {
+        const escort = g.world.units.filter(u => u.kind === 'melee' && u.team === team)
+        assert.ok(escort.length)
+        for (const u of escort) near(u.stats.speed, 3.7 * (mode === 'aram' ? factor : 1))
+        if (mode === 'aram' && time >= 480) {
+          const lead = g.world.units.find(u => u.kind === 'vanguard' && u.team === team)!
+          near(lead.stats.speed, 3.6 * factor)
+        }
+      }
+    }
+  }
+})

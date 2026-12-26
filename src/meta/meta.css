@@ -319,6 +319,41 @@ dialog.mh-meta {
 .mh-meta .tools small {
   margin-left: auto;
 }
+.mh-prep .surface {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.mh-prep .build-picker {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.mh-meta .build-picker :where(button) {
+  padding-inline: 0.35em;
+  overflow-wrap: anywhere;
+  border-color: #eac16d66;
+  background: linear-gradient(160deg, #265261, #0c2d3a);
+}
+.mh-prep .build-picker span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  border: 1px solid var(--brass);
+  border-radius: 50%;
+  background: #061f2c;
+}
+.mh-prep .build-picker [aria-pressed='true'] span {
+  background: var(--jade);
+  border-color: var(--jade);
+  color: #062e36;
+  box-shadow: 0 0 8px #50edd055;
+}
+.mh-prep .catalog {
+  min-height: calc(var(--control) + 12px);
+}
 .mh-meta .six,
 .mh-meta .three,
 .mh-meta .dyes,
@@ -374,6 +409,7 @@ dialog.mh-meta {
   justify-content: flex-start;
   padding: 0.45em;
   font-size: 0.92em;
+  overflow-wrap: anywhere;
 }
 .mh-meta .item small {
   display: block;
@@ -716,8 +752,7 @@ dialog.mh-meta {
     font-size: 12px;
   }
   .mh-meta.mh-wardrobe h2,
-  .mh-meta.mh-wardrobe footer small,
-  .mh-meta .tools small {
+  .mh-meta.mh-wardrobe footer small {
     display: none;
   }
   .mh-meta.mh-wardrobe header {
@@ -769,6 +804,36 @@ dialog.mh-meta {
 }
 .mh-meta .detail select {
   max-width: 30%;
+}
+@media (max-width: 540px) {
+  .mh-prep .prep-tools {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .mh-prep .prep-tools small {
+    order: 1;
+    width: 100%;
+    text-align: center;
+  }
+  .mh-prep .build-picker:has([data-preset='-1']) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mh-prep .detail {
+    flex-wrap: wrap;
+  }
+  .mh-prep .detail select {
+    flex: 1;
+    max-width: none;
+  }
+  .mh-prep .detail .scroll {
+    flex-basis: 100%;
+  }
+}
+@media (max-height: 375px) and (orientation: landscape) {
+  .mh-prep .build-hint {
+    display: none;
+  }
 }
 dialog.mh-meta {
   font-family: var(--body);

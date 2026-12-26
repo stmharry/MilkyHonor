@@ -75,15 +75,10 @@ export class Control {
   }
 
   private blocked() {
-    return this.blurred || document.hidden || this.bridge.blocked() ||
+    // The shop occupies only part of the field. Keep the exposed controls
+    // usable, including fresh holds after releasing a thumb to make a trade.
+    return this.blurred || document.hidden || (this.bridge.blocked() && !this.bridge.shopOpen()) ||
       this.bridge.me().hp <= 0 || this.bridge.frame().winner !== null
-  }
-
-  // Only an existing thumb capture may continue through the shop. The
-  // shade blocks new captures, keyboard presses, skills and gamepad input.
-  private shoppingWithStick() {
-    return !!this.joystick && !this.blurred && !document.hidden && this.bridge.shopOpen() &&
-      this.bridge.me().hp>0 && this.bridge.frame().winner===null
   }
 
   private onField(target:EventTarget|null) {
@@ -134,10 +129,7 @@ export class Control {
 
   private drag = (e:PointerEvent) => {
     if (!this.cast && !this.joystick) return
-    if (this.blocked()) {
-      if(!this.shoppingWithStick()) {this.reset(); return}
-      if(e.pointerId!==this.joystick?.id)return
-    }
+    if (this.blocked()) { this.reset(); return }
     const j = this.joystick
     if (j && j.id === e.pointerId) {
       const x = e.clientX-j.center.x, y = e.clientY-j.center.y
@@ -352,7 +344,7 @@ export class Control {
     this.padHeld = pressed
   }
 
-  private reset(keepStick=false) {
+  private reset() {
     this.held.clear()
     this.attacks.clear()
     this.dPressedAt = undefined
@@ -360,8 +352,7 @@ export class Control {
     this.padHeld.clear()
     this.waitNeutral = true
     this.clearCast()
-    for (const id of this.captures.keys()) if(!keepStick||id!==this.joystick?.id)this.endPointer(id,true)
-    if(keepStick){ this.move(); return }
+    for (const id of this.captures.keys()) this.endPointer(id,true)
     if (this.movement !== zero || this.destination) this.bridge.send({move:zero})
     this.movement = zero
     this.destination = false
@@ -370,10 +361,8 @@ export class Control {
   update() {
     const now = this.bridge.frame().time
     const blocked = this.blocked()
-    const keepStick = blocked && this.shoppingWithStick()
-    const inert = blocked && !keepStick
-    if (this.deck.root.inert !== inert) this.deck.root.inert = inert
-    if (blocked) this.reset(keepStick)
+    if (this.deck.root.inert !== blocked) this.deck.root.inert = blocked
+    if (blocked) this.reset()
     else {
       this.pollPad()
       if (this.dPressedAt !== undefined && performance.now() - this.dPressedAt >= 125) this.flushD()

@@ -10,7 +10,7 @@ import {
 } from './rules.ts'
 import type { Game } from './game.ts'
 import type { Kind, Road, Team, Unit, Vec } from './types.ts'
-import { add, dir, dist, nearest, pos } from './math.ts'
+import { add, clamp, dir, dist, nearest, pos } from './math.ts'
 import { alive, boss, building, canSiege, champion, enemy, settle, unit, waveUnit } from './units.ts'
 import { disabled, targetable } from './combat.ts'
 import { clear, visible } from './maps.ts'
@@ -46,6 +46,10 @@ export class Field {
     if (w.time < this.next) return
     this.wave++
     this.next = w.time + (a.mode === 'duel' ? duelWavePeriod : a.mode === 'aram' ? ARAM_WAVE : 19)
+    // At full build heroes can outrun a whole escort and wipe each other
+    // again before it arrives. Bring new bridge waves up to running pace
+    // over the two minutes following the first vanguard.
+    const march = a.mode === 'aram' ? 1 + 0.5 * clamp((w.time - ARAM_VANGUARD) / 120, 0, 1) : 1
     for (const side of [0, 1] as const) {
       for (const lane of Object.keys(a.roads) as Road[]) {
         const path = a.roads[lane]!
@@ -72,6 +76,7 @@ export class Field {
           u.dir = pos(heading)
           u.state.node = side === 0 ? step : path.length - 1 + step
           settle(u, w)
+          u.stats.speed *= march
           g.add(u)
         })
       }
