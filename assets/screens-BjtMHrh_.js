@@ -1,0 +1,1 @@
+export{t as Panels}from"./panels-Dr1-OGB0.js";

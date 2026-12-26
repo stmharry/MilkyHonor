@@ -1,1 +1,0 @@
-export{t as Panels}from"./panels-BQcnsobs.js";
