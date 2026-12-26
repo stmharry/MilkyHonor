@@ -1,25 +1,19 @@
-import { armed } from './ui/boost.ts'
+import type { Broadcast } from './broadcast/index.ts'
+import { tr, tx } from './i18n.ts'
+import type { Meta } from './meta/index.ts'
 import type { PartyReturn } from './net/api.ts'
-import { Broadcast } from './broadcast/index.ts'
-import type { Bridge } from './bridge.ts'
-import { tx } from './i18n.ts'
-import { Meta } from './meta/index.ts'
 import { offline } from './offline.ts'
 import { prefs } from './prefs.ts'
 import { milestone } from './release.ts'
-import { LocalSession } from './sim/game.ts'
-import type { Options, Session, Team } from './sim/types.ts'
-import { Control } from './ui/control.ts'
-import { popups, settings } from './ui/dialog.ts'
-import { AramDraft } from './ui/aram-draft.ts'
-import { Draft } from './ui/draft.ts'
-import { Home } from './ui/home.ts'
-import { Hud } from './ui/hud.ts'
-import { Lobby } from './ui/lobby.ts'
+import type { Options, Session, Words } from './sim/types.ts'
+import type { AramDraft } from './ui/aram-draft.ts'
+import { armed } from './ui/boost.ts'
+import type { Draft } from './ui/draft.ts'
+import type { Home } from './ui/home.ts'
+import type { Lobby } from './ui/lobby.ts'
 import { portrait } from './ui/words.ts'
 import { Sound } from './view/audio.ts'
-import { Battle } from './view/battle.ts'
-import { Showcase } from './view/showcase.ts'
+import type { Showcase } from './view/showcase.ts'
 import { Surface } from './view/surface.ts'
 import './home.css'
 
@@ -28,6 +22,19 @@ const menu = get('menu'),
   host = get('match'),
   panels = get('panels'),
   cover = get('loading')
+const messages = {
+  home: ['正在召集奶家人…', 'Gathering the family…', '正在召集奶家人…'],
+  lobby: ['正在開啟房間…', 'Opening rooms…', '正在开启房间…'],
+  broadcast: ['正在接通觀戰席…', 'Opening spectator view…', '正在接通观战席…'],
+  draft: ['正在準備選角…', 'Preparing the draft…', '正在准备选角…'],
+  panel: ['正在翻開手冊…', 'Opening the handbook…', '正在翻开手册…'],
+  classic: ['正在鋪設峽谷…', 'Entering arena…', '正在铺设峡谷…'],
+  duel: ['正在準備單挑場…', 'Entering duel…', '正在准备单挑场…'],
+  aram: ['正在鋪設長橋…', 'Entering the bridge…', '正在铺设长桥…'],
+  restore: ['正在恢復畫面…', 'Restoring graphics…', '正在恢复画面…'],
+} satisfies Record<string, Words>
+type Phase = keyof typeof messages
+
 let toastTimer = 0
 function toast(text: string) {
   const label = get('toast')
@@ -42,28 +49,73 @@ function start() {
   const canvas = get('scene') as HTMLCanvasElement
   const surface = new Surface(canvas)
   surface.quality(prefs.quality)
-  const showcase = new Showcase(surface, get('spot'))
-  const meta = new Meta(panels, portrait, (id, look) => showcase.show(id, look))
   const sound = new Sound()
-  let match: { draw: (dt: number) => void; dispose: () => void } | undefined
+  let home: Home | undefined
+  let meta: Meta
+  let showcase: Showcase | undefined
+  let match: ReturnType<typeof import('./match.ts').mountMatch> | undefined
   let lobby: Lobby | undefined
   let cast: Broadcast | undefined
   let ranking: Draft | AramDraft | undefined
   let lost = false,
-    loading = false,
-    queuedUpdate = false
-  const home = new Home(menu, surface, showcase, sound, meta, {
-    play: solo,
-    rooms: () => rooms(),
-    spectate: () => spectate(false),
-    draft,
-    meta: (tab) => {
-      menu.hidden = true
-      document.body.dataset.page = tab
-      showcase.reframe()
-      meta.open(tab, prefs.hero, back, prefs.mode)
-    },
-  })
+    loading = true,
+    queuedUpdate = false,
+    offlineReady = false
+  let transition = 0
+  let phase: Phase = 'home'
+  const glyphs = Promise.race([
+    Promise.all([
+      document.fonts.load('15px Cloudrise', '繁對抗閃現'),
+      document.fonts.load('32px Daybreak', '奶蛙榮耀'),
+    ]),
+    new Promise((resolve) => setTimeout(resolve, 1800)),
+  ]).catch(() => {})
+
+  function splash() {
+    cover.hidden = !lost && !loading
+    if (!cover.hidden) get('loading-message').textContent = tr(prefs.lang, messages[lost ? 'restore' : phase])
+  }
+
+  // A live room can start while its player is still opening the loadout.
+  // Only the latest transition may mount a panel or dismiss the splash.
+  async function enter<T>(next: Phase, load: Promise<T>, mount: (result: T) => void, cancel?: () => void) {
+    const key = ++transition
+    phase = next
+    loading = true
+    splash()
+    let installed = false
+    try {
+      const [result] = await Promise.all([load, glyphs])
+      if (key !== transition) return
+      mount(result)
+      installed = true
+    } catch (error) {
+      if (key !== transition) return
+      console.error(error)
+      if (home) {
+        back()
+        toast(
+          tx(prefs.lang, '載入失敗，請重新整理', 'Could not load. Please refresh.', '加载失败，请重新整理'),
+        )
+      } else {
+        loading = true
+        transition++
+        get('loading-message').textContent = tx(prefs.lang, '載入失敗', 'Unable to load', '加载失败')
+        const retry = get('loading-retry')
+        retry.hidden = false
+        retry.textContent = tx(prefs.lang, '重新載入', 'Reload', '重新加载')
+        retry.onclick = () => location.reload()
+      }
+    } finally {
+      if (!installed) cancel?.()
+      if (key === transition) {
+        loading = false
+        requestAnimationFrame(() => {
+          if (key === transition) splash()
+        })
+      }
+    }
+  }
 
   function cleanup() {
     match?.dispose()
@@ -74,241 +126,166 @@ function start() {
     cast = undefined
     lobby?.dispose()
     lobby = undefined
-    meta.dispose()
+    meta?.dispose()
     for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
     clearTimeout(toastTimer)
     get('toast').textContent = ''
   }
+
+  function players(thenRoom = false) {
+    void enter(thenRoom ? 'lobby' : 'home', import('./player.ts'), ({ Home, Meta, Showcase }) => {
+      const stage = (showcase = new Showcase(surface, get('spot')))
+      meta = new Meta(
+        panels,
+        portrait,
+        (id, look) => stage.show(id, look),
+        (mount) => {
+          void enter('panel', import('./meta/screens.ts'), ({ Panels }) => mount(Panels))
+        },
+      )
+      home = new Home(menu, surface, stage, sound, meta, {
+        play: solo,
+        rooms: () => rooms(),
+        spectate: () => spectate(false),
+        draft,
+        meta: (tab) => {
+          menu.hidden = true
+          document.body.dataset.page = tab
+          stage.reframe()
+          meta.open(tab, prefs.hero, back, prefs.mode)
+        },
+      })
+      home.offline = offlineReady
+      home.hasUpdate = queuedUpdate
+      if (thenRoom) {
+        meta.lang = prefs.lang
+        rooms()
+      } else {
+        home.draw()
+        stage.draw(1 / 60)
+      }
+    })
+  }
+
   function back() {
+    transition++
     cleanup()
     if (queuedUpdate) {
       location.reload()
       return
     }
     sound.play(false)
+    if (!home) return players()
     home.draw()
+    loading = false
+    splash()
   }
-  function draft() {
+
+  function change(page: string, hideStage = true) {
     cleanup()
-    sound.play(false)
     menu.hidden = true
-    document.body.dataset.page = 'draft'
-    ranking = new Draft(panels, meta, showcase, home.lane, {
-      exit: back,
-      play: solo,
-      click: () => sound.effects.play('click'),
-      voice: (hero) => sound.heroes.select(hero),
+    document.body.dataset.page = page
+    if (hideStage) {
+      showcase?.hide()
+      surface.gl.clear()
+    }
+  }
+
+  function draft() {
+    void enter('draft', import('./ui/draft.ts'), ({ Draft }) => {
+      change('draft', false)
+      sound.play(false)
+      ranking = new Draft(panels, meta, showcase!, home!.lane, {
+        exit: back,
+        play: solo,
+        click: () => sound.effects.play('click'),
+        voice: (hero) => sound.heroes.select(hero),
+      })
     })
   }
   function spectate(direct: boolean) {
-    cleanup()
     menu.hidden = true
-    document.body.dataset.page = 'broadcast'
-    showcase.hide()
-    surface.gl.clear()
-    sound.play(false)
-    cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct, sound.effects)
+    void enter('broadcast', import('./broadcast/index.ts'), ({ Broadcast }) => {
+      change('broadcast')
+      sound.play(false)
+      cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct, sound.effects)
+    })
   }
   function rooms(returning?: PartyReturn) {
     if (milestone < 5) return
-    cleanup()
-    menu.hidden = true
-    document.body.dataset.page = 'lobby'
-    showcase.hide()
-    surface.gl.clear()
-    sound.play(false)
-    lobby = new Lobby(panels, {
-      returning,
-      voice: (hero) => sound.heroes.select(hero),
-      lang: prefs.lang,
-      name: prefs.name,
-      hero: prefs.hero,
-      portrait,
-      toast,
-      loadout: (id, mode) => meta.loadout(id, mode),
-      prep: (id, mode, done) => meta.open('prep', id, done, mode),
-      play: (s) => launch(s),
-      exit: back,
-    })
+    void enter(
+      'lobby',
+      import('./ui/lobby.ts'),
+      ({ Lobby }) => {
+        change('lobby')
+        sound.play(false)
+        lobby = new Lobby(panels, {
+          returning,
+          voice: (hero) => sound.heroes.select(hero),
+          lang: prefs.lang,
+          name: prefs.name,
+          hero: prefs.hero,
+          portrait,
+          toast,
+          loadout: (id, mode) => meta.loadout(id, mode),
+          prep: (id, mode, done) => meta.open('prep', id, done, mode),
+          play: (session) => launch(session),
+          exit: back,
+        })
+      },
+      () => returning?.client.dispose(),
+    )
   }
   function solo(options: Options) {
-    if (options.mode !== 'aram') return launch(new LocalSession(options), options)
-    cleanup()
-    sound.play(false)
-    menu.hidden = true
-    document.body.dataset.page = 'aram-draft'
-    ranking = new AramDraft(panels, meta, showcase, options, {
-      exit: back,
-      play: (draw) => launch(new LocalSession(draw), draw),
-      click: () => sound.effects.play('click'),
-      voice: (hero) => sound.heroes.select(hero),
+    if (options.mode !== 'aram') return launch(undefined, options)
+    void enter('draft', import('./ui/aram-draft.ts'), ({ AramDraft }) => {
+      change('aram-draft', false)
+      sound.play(false)
+      ranking = new AramDraft(panels, meta, showcase!, options, {
+        exit: back,
+        play: (draw) => launch(undefined, draw),
+        click: () => sound.effects.play('click'),
+        voice: (hero) => sound.heroes.select(hero),
+      })
     })
   }
-  function launch(session: Session, options?: Options) {
-    if (loading) {
-      session.dispose()
-      return
-    }
-    loading = true
-    if (armed()) session.setBoost?.(true)
-    cleanup()
-    cover.hidden = false
-    menu.hidden = true
-    document.body.dataset.page = 'battle'
-    showcase.hide()
+  function launch(remote: Session | undefined, options?: Options) {
+    if (loading && !remote) return
+    change('battle')
     sound.play(true)
-    // Let the browser paint the transition before baking the arena meshes.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        try {
-          const online = !options
-          const me = () => session.frame.roster.find((u) => u.id === session.id)!
-          const team = me().team as Team
-          if (online) {
-            // On slow GPUs a single render can span several network updates.
-            // Hear fresh, confirmed actions in packet order without replay on draw.
-            session.onSnapshot = (frame, self) => {
-              if (!document.hidden && !lost) sound.heroes.update(frame, self)
-            }
-          }
-          const field = new Battle(surface, session.arena, team, prefs.lang, sound.effects)
-          let modal = false,
-            shopping = false,
-            over = false
-          let lastTick = -1,
-            lastPacket = 0,
-            lastDraw = 0,
-            warned = false
-          const b: Bridge = {
-            id: session.id,
-            setBoost: (enabled) => session.setBoost?.(enabled),
-            feedback: session.feedback,
-            get rttMs() {
-              return session.rttMs
-            },
-            online,
-            team,
-            mode: session.arena.mode,
-            arena: session.arena,
-            viewport: surface,
-            lang: prefs.lang,
-            portrait,
-            me,
-            frame: () => session.frame,
-            send(input) {
-              if (input.go) field.mark(input.go, session.frame.time)
-              session.input(input)
-            },
-            screen: (p, y) => field.screen(p, y),
-            world: (x, y) => field.world(x, y),
-            vector: (x, y) => field.vector(x, y),
-            peek: (p) => {
-              field.peek = p
-            },
-            focus: () => field.focus,
-            aim: (a) => {
-              field.aim = a
-            },
-            blocked: () => modal || over || popups.open,
-            modal: (v, shop) => {
-              modal = v
-              shopping = v && !!shop
-            },
-            shopOpen: () => shopping && !over && !popups.open,
-            menu: () => {
-              if (!modal && !over && !popups.open) settings(surface, sound, back, online)
-            },
-            sound: (id) => sound.effects.play(id),
-            toast,
-          }
-          const control = new Control(host, b),
-            hud = new Hud(host, b)
-          const escape = (e: KeyboardEvent) => {
-            if (!e.defaultPrevented && e.key === 'Escape' && !b.blocked()) {
-              e.preventDefault()
-              b.menu()
-            }
-          }
-          window.addEventListener('keydown', escape)
-          match = {
-            draw(dt: number) {
-              if (over) return
-              const paused = !online && popups.open
-              control.update()
-              if (!paused) session.advance(dt)
-              const frame = session.frame
-              if (online && frame.winner === null) {
-                if (session.disconnected) {
-                  back()
-                  toast(
-                    tx(
-                      b.lang,
-                      '連線已結束，請重新加入房間',
-                      'Connection ended. Please rejoin the room.',
-                      '连接已结束，请重新加入房间',
-                    ),
-                  )
-                  return
-                }
-                const now = performance.now()
-                // Compiling shaders on first draw and resuming a suspended tab
-                // can stall message delivery. Give queued packets a turn first.
-                if (now - lastDraw > 1500) lastPacket = now
-                lastDraw = now
-                if (frame.tick !== lastTick) {
-                  if (warned) toast(tx(b.lang, '已重新連線', 'Reconnected', '已重新连线'))
-                  lastTick = frame.tick
-                  lastPacket = now
-                  warned = false
-                } else if (!warned && now - lastPacket > 2500) {
-                  toast(tx(b.lang, '連線中斷，正在重連', 'Reconnecting…', '连线中断，正在重连'))
-                  warned = true
-                }
-              }
-              if (frame.winner !== null && popups.open) popups.close()
-              const finished = field.draw(
-                frame,
-                me(),
-                paused && frame.winner === null ? 0 : dt,
-                session.sampleRemote,
-                session.feedback,
-              )
-              if (frame.winner === null) hud.update()
-              sound.effects.update(frame, me(), session.feedback)
-              sound.heroes.update(frame, me())
-              if (!finished) return
-              over = true
-              for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
-              meta.result(frame, b.id, !!options?.ranked, back, () => {
-                if (options?.ranked) draft()
-                else if (options?.mode === 'aram') solo({ ...home.options(), mode: 'aram' })
-                else if (options) solo({ ...options, seed: home.options().seed })
-                else rooms(session.takeParty?.())
-              })
-            },
-            dispose() {
-              session.onSnapshot = undefined
-              window.removeEventListener('keydown', escape)
-              control.dispose()
-              hud.dispose()
-              field.dispose()
-              session.dispose()
-            },
-          }
-          match.draw(0)
-        } catch (e) {
-          console.error(e)
-          session.dispose()
-          back()
-          toast(tx(prefs.lang, '戰場載入失敗', 'Arena failed to load', '战场加载失败'))
-        } finally {
-          loading = false
-          cover.hidden = false
-          requestAnimationFrame(() => {
-            cover.hidden = true
-          })
-        }
-      }),
+    const hero = remote?.frame.roster.find((u) => u.id === remote.id)?.hero ?? options?.players[0]?.hero
+    if (hero) sound.heroes.preload(hero)
+    const game = remote
+      ? Promise.resolve(remote)
+      : import('./sim/game.ts').then(({ LocalSession }) => new LocalSession(options!))
+    const paint = new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    )
+    void enter(
+      remote?.arena.mode ?? options!.mode,
+      Promise.all([import('./match.ts'), game, paint]),
+      ([{ mountMatch }, session]) => {
+        if (armed()) session.setBoost?.(true)
+        match = mountMatch({
+          host,
+          surface,
+          sound,
+          session,
+          online: !!remote,
+          back,
+          toast,
+          canHear: () => !document.hidden && !lost,
+          finish: (frame) =>
+            meta.result(frame, session.id, !!options?.ranked, back, () => {
+              if (options?.ranked) draft()
+              else if (options?.mode === 'aram') solo({ ...home!.options(), mode: 'aram' })
+              else if (options) solo({ ...options, seed: home!.options().seed })
+              else rooms(remote?.takeParty?.())
+            }),
+        })
+        match.draw(0)
+      },
+      () => remote?.dispose(),
     )
   }
 
@@ -323,49 +300,42 @@ function start() {
     previous = time
     const dt = Math.min(0.2, Math.max(0, raw))
     if (match || cast) surface.sample(raw)
-    if (surface.size()) showcase.reframe()
+    if (surface.size()) showcase?.reframe()
     if (match) match.draw(dt)
     else if (cast) cast.draw(dt)
-    else showcase.draw(Math.min(dt, 0.075))
+    else showcase?.draw(Math.min(dt, 0.075))
   }
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
     lost = true
-    cover.hidden = false
+    splash()
   })
   canvas.addEventListener('webglcontextrestored', () => {
     lost = false
-    cover.hidden = true
-    showcase.reframe()
+    splash()
+    showcase?.reframe()
   })
   document.addEventListener('visibilitychange', () => {
     previous = 0
   })
-  home.draw()
+  document.documentElement.lang = prefs.lang === 'tw' ? 'zh-Hant' : prefs.lang === 'cn' ? 'zh-Hans' : 'en'
   sound.play(false)
   const query = new URL(location.href).searchParams
   if (milestone >= 5 && query.get('spectate') === '1') spectate(true)
-  else if (milestone >= 5 && query.has('room')) rooms()
+  else players(milestone >= 5 && query.has('room'))
   offline((state) => {
-    home.offline = state === 'ready'
-    home.hasUpdate = queuedUpdate = state === 'upgrade'
-    if (queuedUpdate && !menu.hidden && !popups.open) {
+    offlineReady = state === 'ready'
+    queuedUpdate = state === 'upgrade'
+    if (!home) return
+    home.offline = offlineReady
+    home.hasUpdate = queuedUpdate
+    if (queuedUpdate && !loading && !menu.hidden && !document.querySelector('dialog.prompt[open]')) {
       location.reload()
       return
     }
     home.status()
   })
-  showcase.draw(1 / 60)
   requestAnimationFrame(frame)
-  const glyphs = Promise.all([
-    document.fonts.load('15px Cloudrise', '繁對抗閃現'),
-    document.fonts.load('32px Daybreak', '奶蛙榮耀'),
-  ])
-  void Promise.race([glyphs, new Promise((resolve) => setTimeout(resolve, 1800))])
-    .catch(() => {})
-    .then(() => {
-      if (!loading) cover.hidden = true
-    })
 }
 
 try {

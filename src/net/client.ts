@@ -97,6 +97,7 @@ export class Client implements RoomClient {
       this.events.status('closed')
       return
     }
+    if (this.session) this.session.reconnecting=true
     this.timer=setTimeout(()=>this.open(),Math.min(4000,300*2**this.retry++)+Math.random()*150)
     this.events.status('retrying')
   }
@@ -146,6 +147,7 @@ export class Client implements RoomClient {
         if (this.session) {
           this.session.receive(reply.frame,reply.ack)
           if (this.resuming && reply.frame.winner===null) this.session.resume()
+          this.session.reconnecting=false
         } else {
           this.session=new OnlineSession(reply.id,reply.frame,(input,seq)=>{
             if (!this.retry) this.send({type:'input',input,seq})

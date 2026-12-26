@@ -22,6 +22,9 @@ export class HeroVoices {
   private time = 0
   private seen = 0
   private readonly cache = new Map<string, AudioBuffer>()
+  private readonly pending = new Map<string, Promise<AudioBuffer>>()
+  private warm?: { hero: HeroId; controller: AbortController }
+  private scheduled?: HeroId
   private current?: Line
   private quip?: { time: number; audioTime: number }
   private last = { ultimate: -Infinity, kill: -Infinity }
@@ -30,7 +33,24 @@ export class HeroVoices {
 
   setEnabled(on: boolean): void {
     this.enabled = on && !this.disposed
-    if (!this.enabled) this.stop()
+    if (!this.enabled) this.cancel()
+  }
+
+  preload(hero: HeroId): void {
+    if (!this.enabled || this.ended || this.warm?.hero === hero) return
+    const bus = this.bus()
+    if (bus?.context.state !== 'running') return
+    this.warm?.controller.abort()
+    const controller = new AbortController()
+    this.warm = { hero, controller }
+    this.scheduled = undefined
+    // Warm once per match. A failed load can still be retried by a real cue.
+    const timeout = setTimeout(() => controller.abort(), 5000)
+    controller.signal.onabort = () => clearTimeout(timeout)
+    void Promise.allSettled([
+      this.load(bus.context, voiceURL(hero, 'ultimate'), controller.signal),
+      this.load(bus.context, voiceURL(hero, 'kill'), controller.signal),
+    ]).then(() => clearTimeout(timeout))
   }
 
   select(id: HeroId): void {
@@ -45,12 +65,14 @@ export class HeroVoices {
     if (this.disposed || this.ended || frame.tick < this.tick || frame.time < this.time) return
     if (frame.winner !== null) {
       this.ended = true
-      this.stop()
+      this.cancel()
       return
     }
     // A late join or a reconnect starts with a rolling log of earlier actions.
     const seed = this.tick < 0 ? frame.time > 0 : frame.time - this.time > 2
-    if (seed) this.stop()
+    if (seed && this.tick >= 0) this.cancel()
+    else if (seed) this.stop()
+    const fresh = !frame.events.length || (!seed && frame.tick > this.tick)
     this.tick = frame.tick
     this.time = frame.time
     const previous = this.seen
@@ -68,7 +90,21 @@ export class HeroVoices {
       if (e.type === 'cast' && e.slot === 2) ultimate = true
       if (e.type === 'kill' && frame.roster.some((u) => u.id === e.target && u.kind === 'hero')) kill = true
     }
-    if ((!ultimate && !kill) || !me.hero || me.kind !== 'hero') return
+    if (!this.enabled || !me.hero || me.kind !== 'hero') return
+    if (!ultimate && !kill) {
+      // A gesture or unmute may unlock the bus after launch. Let any live
+      // cue in this batch of snapshots take priority over background work.
+      if (fresh && !this.current && !this.warm && !this.scheduled && this.bus()?.context.state === 'running') {
+        const hero = me.hero
+        this.scheduled = hero
+        queueMicrotask(() => {
+          if (this.scheduled !== hero) return
+          this.scheduled = undefined
+          if (!this.current) this.preload(hero)
+        })
+      }
+      return
+    }
     const bus = this.bus()
     if (bus?.context.state !== 'running') return
     if (ultimate && this.time - this.last.ultimate >= 3 && this.current?.cue !== 'ultimate') {
@@ -82,18 +118,37 @@ export class HeroVoices {
   }
 
   private async load(context: AudioContext, url: string, signal: AbortSignal): Promise<AudioBuffer> {
-    let buffer = this.cache.get(url)
-    if (buffer) this.cache.delete(url)
-    else {
-      const response = await fetch(url, { signal })
-      signal.throwIfAborted()
-      if (!response.ok) throw new Error('Voice clip unavailable')
-      const bytes = await response.arrayBuffer()
-      signal.throwIfAborted()
-      buffer = await context.decodeAudioData(bytes)
-      signal.throwIfAborted()
-      if (this.cache.size >= cacheLimit) this.cache.delete(this.cache.keys().next().value!)
+    const buffer = this.cache.get(url)
+    if (buffer) {
+      this.cache.delete(url)
+      this.cache.set(url, buffer)
+      return buffer
     }
+    const existing = this.pending.get(url)
+    if (existing) return existing
+    const request = this.decode(context, url, signal)
+    this.pending.set(url, request)
+    const clear = () => {
+      if (this.pending.get(url) === request) this.pending.delete(url)
+    }
+    signal.addEventListener('abort', clear, { once: true })
+    try {
+      return await request
+    } finally {
+      signal.removeEventListener('abort', clear)
+      clear()
+    }
+  }
+
+  private async decode(context: AudioContext, url: string, signal: AbortSignal): Promise<AudioBuffer> {
+    const response = await fetch(url, { signal })
+    signal.throwIfAborted()
+    if (!response.ok) throw new Error('Voice clip unavailable')
+    const bytes = await response.arrayBuffer()
+    signal.throwIfAborted()
+    const buffer = await context.decodeAudioData(bytes)
+    signal.throwIfAborted()
+    if (this.cache.size >= cacheLimit) this.cache.delete(this.cache.keys().next().value!)
     this.cache.set(url, buffer)
     return buffer
   }
@@ -151,8 +206,15 @@ export class HeroVoices {
     }
   }
 
-  reset(): void {
+  private cancel(): void {
     this.stop()
+    this.scheduled = undefined
+    this.warm?.controller.abort()
+    this.warm = undefined
+  }
+
+  reset(): void {
+    this.cancel()
     this.tick = -1
     this.time = this.seen = 0
     this.ended = false

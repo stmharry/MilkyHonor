@@ -1,8 +1,7 @@
 import type { Frame, HeroId, Lang, Look, Mode } from '../sim/types.ts'
 import { tr } from '../i18n.ts'
 import { Profile, progress, ranks, tier } from './profile.ts'
-import { Panels, type Tab } from './panels.ts'
-import './meta.css'
+import type { Panels, Tab } from './panels.ts'
 
 export class Meta {
   private profile = new Profile()
@@ -14,6 +13,7 @@ export class Meta {
     private host: HTMLElement,
     private portrait: (id: HeroId) => string,
     private preview: (id: HeroId, look: Look) => void,
+    private load: (mount: (panels: typeof Panels) => void) => void,
   ) {}
 
   get lang() {
@@ -54,20 +54,22 @@ export class Meta {
       next()
     }
     this.showingResult = tab === 'result'
-    this.panel = new Panels(
-      this.host,
-      this.profile,
-      () => this.lang,
-      this.portrait,
-      this.preview,
-      tab,
-      hero,
-      exit(close),
-      receipt,
-      rematch && exit(rematch),
-      mode,
-    )
-    this.panel.mount()
+    this.load((Panels) => {
+      this.panel = new Panels(
+        this.host,
+        this.profile,
+        () => this.lang,
+        this.portrait,
+        this.preview,
+        tab,
+        hero,
+        exit(close),
+        receipt,
+        rematch && exit(rematch),
+        mode,
+      )
+      this.panel.mount()
+    })
   }
   open(tab: Tab, hero: HeroId, close: () => void, mode: Mode = 'classic') {
     this.show(tab, hero, close, undefined, undefined, mode)

@@ -6,6 +6,44 @@ const name = prefix + inventory.revision + '-' + inventory.fingerprint
 const target = (path) => new URL(path, scope).href
 const accepted = new Set(inventory.assets.map((e) => target(e.path)))
 const index = target('index.html')
+// A game may stay open across a deployment and import its results or room
+// bundle for the first time afterwards. Window IDs belong to a single
+// document, so refreshing a tab automatically stops pinning its old files.
+const tabs = 'milky-honor-tabs/' + scope
+const tabKey = (id) => target('.client/' + encodeURIComponent(id))
+async function prune(activate) {
+  const pins = await caches.open(tabs)
+  const records = await pins.keys()
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const live = new Set(windows.map((client) => tabKey(client.id)))
+  const held = new Set([name])
+  const stale = new Set()
+  for (const record of records) {
+    const key = await (await pins.match(record))?.text()
+    if (live.has(record.url)) held.add(key)
+    else {
+      await pins.delete(record)
+      if (key) stale.add(key)
+    }
+  }
+  // Only activation may sweep all owned caches. On ordinary navigation a
+  // newer release may still be installing in an unclaimed cache.
+  for (const key of activate ? await caches.keys() : stale)
+    if (key.startsWith(prefix) && !held.has(key)) await caches.delete(key)
+}
+async function pin(id) {
+  const pins = await caches.open(tabs)
+  const key = tabKey(id)
+  if (await pins.match(key)) return
+  await pins.put(key, new Response(name))
+  await prune(false)
+}
+async function previousAsset(request, id, address) {
+  const pins = await caches.open(tabs)
+  const key = await (await pins.match(tabKey(id)))?.text()
+  if (key && key.startsWith(prefix) && key !== name) return read(request, address, key)
+  return fetch(request)
+}
 const bank = 'voices/bank.bin'
 async function verify(file, bytes) {
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (n) =>
@@ -30,12 +68,38 @@ async function unpackVoices(cache, bytes, clips) {
     offset += clip.bytes
   }
 }
+async function complete(cache) {
+  const stored = new Set((await cache.keys()).map((request) => request.url))
+  return stored.size === accepted.size && [...accepted].every((url) => stored.has(url))
+}
+async function reusable(cache) {
+  if (!(await complete(cache))) return false
+  // A worker-only update or a return to a previous release can have the
+  // same inventory. Do not trust the keys alone for an existing cache.
+  for (const file of inventory.assets) {
+    const response = await cache.match(target(file.path))
+    if (!response) return false
+    try {
+      await verify(file, await response.arrayBuffer())
+    } catch {
+      return false
+    }
+  }
+  return true
+}
 self.addEventListener('install', (event) =>
   event.waitUntil(
     (async () => {
       // A cached script from a different release must never be installed.
       const requested = new URL(self.location.href).searchParams.get('release')
       if (requested && requested !== inventory.fingerprint) throw Error('Stale service worker')
+      // A failed install can leave part of this revision behind. Replacing
+      // those records in place can lose other entries on a WebKit retry.
+      // A verified release already in use by a tab must remain untouched.
+      if (await caches.has(name)) {
+        if (await reusable(await caches.open(name))) return self.skipWaiting()
+        await caches.delete(name)
+      }
       const cache = await caches.open(name)
       const clips = []
       const queue = []
@@ -59,7 +123,24 @@ self.addEventListener('install', (event) =>
           await cache.put(address, response)
         }
       }
-      await Promise.all([preload(), preload(), preload(), preload()])
+      // Drain the in-flight writes before deleting an unpublished cache.
+      // Never claim a client until the full inventory is actually present.
+      try {
+        const results = await Promise.allSettled(
+          Array.from({ length: 4 }, () =>
+            preload().catch((error) => {
+              queue.length = 0
+              throw error
+            }),
+          ),
+        )
+        const failure = results.find((r) => r.status === 'rejected')
+        if (failure) throw failure.reason
+        if (!(await complete(cache))) throw Error('Incomplete offline cache')
+      } catch (error) {
+        await caches.delete(name)
+        throw error
+      }
       await self.skipWaiting()
     })(),
   ),
@@ -67,18 +148,26 @@ self.addEventListener('install', (event) =>
 self.addEventListener('activate', (event) =>
   event.waitUntil(
     (async () => {
-      for (const key of await caches.keys())
-        if (key.startsWith(prefix) && key !== name) await caches.delete(key)
+      await prune(true)
       await self.clients.claim()
     })(),
   ),
 )
 self.addEventListener('message', (e) => {
+  if (
+    e.data?.type === 'using' &&
+    e.data.version === inventory.version &&
+    accepted.has(e.data.entry) &&
+    e.source?.id
+  )
+    e.waitUntil(pin(e.source.id))
   if (e.data === 'version')
     e.source?.postMessage({ type: 'offline', version: inventory.version, revision: inventory.revision })
 })
-async function read(request, address) {
-  const saved = await (await caches.open(name)).match(address)
+async function read(request, address, previous) {
+  const saved = previous
+    ? await caches.match(address, { cacheName: previous })
+    : await (await caches.open(name)).match(address)
   if (!saved) return fetch(request)
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') || '')
   if (!range || (!range[1] && !range[2])) return saved
@@ -105,4 +194,6 @@ self.addEventListener('fetch', (event) => {
     // Metadata is optional and never served from the old release's inventory.
     event.respondWith(fetch(request).catch(() => new Response(null, { status: 204 })))
   } else if (accepted.has(address)) event.respondWith(read(request, address))
+  else if (event.clientId && /^(assets|art|audio|portraits|voices|fonts)\//.test(address.slice(scope.length)))
+    event.respondWith(previousAsset(request, event.clientId, address))
 })

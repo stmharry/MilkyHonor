@@ -238,11 +238,39 @@
   .mc-controls .mc-btn:hover:not([aria-disabled=true]) { filter:brightness(1.16) }
 }
 
+.mc-notice {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+}
 @media (prefers-reduced-motion:no-preference) {
   .mc-btn.mc-ready .mc-face { animation:mc-ready .38s ease-out }
+  /* The cooldown veil is free for one outward ring once its count clears. */
+  .mc-fan .mc-ready .mc-clock {
+    display:block;
+    pointer-events:none;
+    background:none;
+    border:.035em solid #fff7cc;
+    box-shadow:0 0 .09em var(--mc-light),inset 0 0 .08em var(--mc-light);
+    opacity:0;
+    animation:mc-ring .4s ease-out;
+  }
+  .mc-fan .mc-ready .mc-clock::before { display:none }
+  .mc-r.mc-ready .mc-clock {
+    animation-duration:.56s;
+    --mc-spread:1.36;
+    border-color:#fff3a8;
+    box-shadow:0 0 .12em #ffb335,inset 0 0 .1em #ffcf64,0 0 0 .045em #ffb33580;
+  }
+}
+@keyframes mc-ring {
+  from { opacity:1; transform:scale(.98) }
+  to { opacity:0; transform:scale(var(--mc-spread,1.23)) }
 }
 @keyframes mc-ready {
-  from { filter:brightness(2); box-shadow:0 0 .26em var(--mc-light) }
+  from { filter:brightness(1.65); box-shadow:0 0 .26em var(--mc-light) }
 }
 @media (prefers-reduced-motion:reduce) {
   .mc-controls .mc-btn { transition:none }

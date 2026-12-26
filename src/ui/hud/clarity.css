@@ -1,10 +1,10 @@
-.mh-root [data-rtt] {
+.mh-root :is([data-rtt], [data-reconnecting], [data-fps]) {
   position: absolute;
   top: calc(var(--top) + var(--tool) / 2);
   right: calc(var(--right) + 2 * (var(--tool) + var(--gap)));
   transform: translateY(-50%);
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 4px;
   background: #051e2ce6;
   color: var(--faint);
@@ -28,31 +28,117 @@
   color: #67ff92;
 }
 .mh-root [data-rtt='yellow'] {
-  color: #ffdc62;
+  color: #ffc65b;
 }
 .mh-root [data-rtt='red'] {
   color: #ff897e;
 }
-@media (orientation: landscape) and (max-width: 620px) {
-  .mh-root:has([data-rtt]) .mh-score {
-    left: 47%;
+.mh-root [data-reconnecting] {
+  border-color: #ffce737d;
+  border-radius: 2em;
+  background: #362517f5;
+  color: #ffda8b;
+  font-weight: 700;
+}
+.mh-root [data-reconnecting]::before {
+  content: '';
+  width: .62em;
+  height: .62em;
+  border: 2px solid;
+  border-radius: 50%;
+  border-right-color: transparent;
+}
+.mh-root [data-reconnecting='restored'] {
+  background: #062b28f5;
+  color: #9dffbc;
+  border-color: #7ef3af9c;
+}
+.mh-root [data-reconnecting='restored']::before {
+  width: .75em;
+  height: .4em;
+  border-radius: 0;
+  border-top: 0;
+  border-right: 0;
+  transform: translateY(-.08em) rotate(-45deg);
+}
+.mh-root [data-fps] {
+  color: #d2f1ea;
+  font-size: clamp(11px, 2vh, 13px);
+}
+/* Stack the two readings inside the height of the settings buttons. */
+@media (orientation: landscape) {
+  .mh-root:has([data-fps]) :is([data-rtt], [data-reconnecting]) {
+    padding-block: 2px;
+    top: var(--top);
+    transform: none;
+  }
+  .mh-root:has([data-rtt]) [data-fps] {
+    padding-block: 2px;
+    top: calc(var(--top) + var(--tool));
+    transform: translateY(-100%);
+  }
+}
+@media (orientation: landscape) and (max-width: 700px) {
+  .mh-root:has([data-rtt], [data-fps]) button.mh-score {
+    left: 46%;
     padding: 0 6px;
     gap: 4px;
     font-size: 12px;
   }
-  .mh-root:has([data-rtt]) .mh-score > svg {
+  .mh-root:has([data-rtt], [data-fps]) .mh-score > svg {
     display: none;
+  }
+  .mh-root :is([data-rtt], [data-reconnecting], [data-fps]) {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+}
+@media (orientation: landscape) and (max-width: 550px) {
+  /* Make room for the full reconnect message on a 480px wide phone. */
+  .mh-root:has([data-rtt], [data-fps]) button.mh-score {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    justify-items: center;
+    gap: 0 4px;
+    left: 45%;
+  }
+  .mh-root:has([data-rtt], [data-fps]) .mh-score span {
+    grid-column: 1 / -1;
   }
 }
 @media (orientation: portrait) {
-  .mh-root [data-rtt] {
-    top: calc(var(--top) + var(--below-tools));
+  .mh-root:has([data-rtt], [data-fps]) {
+    --readout-end: 75px;
+  }
+  .mh-root:has([data-rtt]):has([data-fps]) {
+    --readout-end: 97px;
+  }
+  .mh-root :is([data-rtt], [data-reconnecting], [data-fps]) {
+    top: calc(var(--top) + 53px);
     right: var(--right);
     transform: none;
     font-size: 11px;
+    padding-inline: 4px;
   }
-  .mh-root:has([data-rtt]) .mh-statuses {
-    top: calc(var(--top) + var(--below-tools) + 23px);
+  .mh-root:has([data-rtt]) [data-fps] {
+    top: calc(var(--top) + 75px);
+  }
+  .mh-root:has([data-rtt], [data-fps]) :is(.mh-statuses, .mh-opening, .mh-announcement) {
+    top: calc(var(--top) + var(--readout-end));
+  }
+}
+@media (orientation: portrait) and (max-width: 360px) {
+  .mh-root:has([data-fps], [data-reconnecting]:not([hidden])):not(.mh-aram) .mh-timers {
+    top: var(--readout-end);
+  }
+  .mh-classic:has([data-fps], [data-reconnecting]:not([hidden])) .mh-feed {
+    top: calc(var(--top) + var(--readout-end) + 85px);
+  }
+  .mh-duel:has([data-fps], [data-reconnecting]:not([hidden])) .mh-feed {
+    top: calc(var(--top) + var(--readout-end) + 27px);
+  }
+  .mh-duel:has(.mh-timers span + span):has([data-fps], [data-reconnecting]:not([hidden])) .mh-feed {
+    top: calc(var(--top) + var(--readout-end) + 51px);
   }
 }
 

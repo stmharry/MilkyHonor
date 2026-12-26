@@ -114,6 +114,7 @@ export class Minimap {
     send?: (s: Signal) => void,
   ) {
     const a = b.arena
+    this.warm(b.frame?.().roster)
     this.land = terrain(a)
     canvas.width = this.land.width
     canvas.height = this.land.height
@@ -194,6 +195,28 @@ export class Minimap {
     this.photos.clear()
   }
 
+  private warm(roster?: Unit[]) {
+    // The scoreboard publishes both lineups, even while enemies are in fog.
+    // Only use the hero ID here. Positions always come from visible units.
+    if (!roster) return
+    for (const u of roster) if (u.kind === 'hero' && u.hero) this.photo(u.hero)
+  }
+
+  private photo(id: HeroId) {
+    const saved = this.photos.get(id)
+    if (saved) return saved
+    const src = this.b.portrait(id)
+    if (!src) return
+    const img = new Image()
+    this.photos.set(id, img)
+    img.decoding = 'async'
+    img.src = src
+    // Drawing checks readiness each tick. No asynchronous redraw can outlive
+    // this map or paint a hero that has since disappeared.
+    void img.decode?.().catch(() => {})
+    return img
+  }
+
   private hero(u: Unit) {
     const { c, b } = this
     const self = u.id === b.id
@@ -201,15 +224,7 @@ export class Minimap {
     dot(c, u, r + 0.6, ink, ink)
     dot(c, u, r, colors[u.team], self ? '#fff7bd' : colors[u.team], self ? 1.25 : 0.8)
     if (u.hero) {
-      let img = this.photos.get(u.hero)
-      if (!img) {
-        const src = b.portrait(u.hero)
-        if (src) {
-          img = new Image()
-          img.src = src
-          this.photos.set(u.hero, img)
-        }
-      }
+      const img = this.photo(u.hero)
       if (img?.complete && img.naturalWidth) {
         c.save()
         c.translate(u.x, u.z)
@@ -247,9 +262,11 @@ export class Minimap {
   }
 
   update(f: Frame) {
+    if (this.events.signal.aborted) return
     const { b, c, fog } = this
     if (b.blocked()) this.release()
     if (this.lastTick === f.tick && this.drag === undefined) return
+    if (this.lastTick < 0) this.warm(f.roster)
     this.lastTick = f.tick
     const a = b.arena
     c.drawImage(this.land, 0, 0, a.width, a.height)

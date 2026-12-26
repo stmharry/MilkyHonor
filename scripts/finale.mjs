@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
+import { fixture } from './fixture.mjs'
 import { playTest } from './play-test.mjs'
 import { Game } from '../src/sim/game.ts'
 import { encodeReply } from '../src/net/protocol.ts'
@@ -74,9 +75,7 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
         ),
       tv ? 'detail' : 'battery',
     )
-    await p.route('**/assets/index-*.js', (route) =>
-      route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text }),
-    )
+    await fixture(p, bundle)
     if (tv) {
       let connection
       const code = '7403'
@@ -86,13 +85,16 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
       for (let i = 0; i < 130; i++) g.step()
       const packet = () => encodeReply({ type: 'broadcast', code, frame: world, timeline })
       await p.routeWebSocket('**/ws', (ws) => {
-        ws.onMessage(() => {
+        ws.onMessage((payload) => {
+          const request = JSON.parse(payload)
+          assert.equal(request.type, 'spectate')
+          assert.equal(request.delay, 0, 'the default TV feed is live')
           connection = ws
           ws.send(
             encodeReply({
               type: 'watch',
               auto: true,
-              delay: 10,
+              delay: request.delay,
               room: { code, mode: 'classic', phase: 'match', banned: [], host: 'x', members: [] },
             }),
           )

@@ -42,7 +42,7 @@ function makeButton(key:Key) {
   return {
     btn, face:btn.querySelector('.mc-face')!, count:btn.querySelector('.mc-count')!,
     caption:btn.querySelector('.mc-caption')!, hint:btn.querySelector('kbd')!,
-    cost:btn.querySelector('.mc-cost')!, remaining:0, duration:0, key
+    cost:btn.querySelector('.mc-cost')!, remaining:0, duration:0, pulseUntil:0, key
   }
 }
 
@@ -53,6 +53,9 @@ export class Deck {
   cancel: HTMLElement
   buttons:ReturnType<typeof makeButton>[]
   private signature = ''
+  private aliveAtDeaths = -1
+  private notice: HTMLElement
+  private clearNotice = 0
 
   constructor(host:HTMLElement, actions:Key[]) {
     this.buttons = actions.map(makeButton)
@@ -74,10 +77,12 @@ export class Deck {
         </svg>
       </div>
       <div class="mc-belt"></div>
+      <span class="mc-notice" role="status"></span>
       <div class="mc-cancel" hidden>${icon('close')}<span></span></div>`
     this.field = this.root.querySelector('.mc-field')!
     this.stick = this.root.querySelector('.mc-stick')!
     this.cancel = this.root.querySelector('.mc-cancel')!
+    this.notice = this.root.querySelector('.mc-notice')!
     const belt = this.root.querySelector('.mc-belt')!, fan = this.root.querySelector('.mc-fan')!
     for (const {key,btn} of this.buttons)
       (['active','heal','spell','recall'].includes(key) ? belt : fan).append(btn)
@@ -111,6 +116,10 @@ export class Deck {
 
   draw(me:Unit, now:number, lang:Lang, pad:boolean, pressed:Set<Key>) {
     const item = activeItem(me)
+    // A snapshot may skip the entire death and respawn interval.
+    const sameLife = me.hp > 0 && this.aliveAtDeaths === me.score.deaths
+    this.aliveAtDeaths = me.hp > 0 ? me.score.deaths : -1
+    let ready = ''
     const signature = [lang,me.hero,me.spell,item,pad].join('/')
     if (signature !== this.signature) {
       this.signature = signature
@@ -127,18 +136,36 @@ export class Deck {
       btn.classList.toggle('mc-dry',dry)
       btn.classList.toggle('mc-muted',muted)
       btn.classList.toggle('mc-held',pressed.has(key))
+      if (b.pulseUntil && (disabled || !sameLife || now >= b.pulseUntil)) {
+        b.pulseUntil = 0
+        btn.classList.remove('mc-ready')
+      }
       if (cd === b.remaining) continue
+      if (sameLife && b.remaining > 0 && cd === 0 && !disabled && !basic && key !== 'recall' && !btn.hidden) {
+        b.pulseUntil = now + .6
+        btn.classList.add('mc-ready')
+        if (key in slots) {
+          const skill = heroes[me.hero!].skills[slots[key as keyof typeof slots]]
+          ready += (ready ? ' · ' : '') + tr(lang,skill.name)
+        }
+      }
       // Measure actual cooldowns after haste, including item / summoner reductions.
       if (cd > b.remaining) b.duration = Math.max(cd,b.duration)
       b.remaining = cd
       if (!cd) b.duration = 0
       btn.classList.toggle('mc-cooling',cd > 0)
-      btn.classList.toggle('mc-ready',!basic && !disabled && key !== 'recall')
       btn.style.setProperty('--mc-time',cd ? (cd / b.duration * 360).toFixed(1) + 'deg' : '0deg')
       if (!basic) {
         const text = cd <= 0 ? '' : cd < 1 ? (Math.ceil(cd*10)/10).toFixed(1) : String(Math.ceil(cd))
         if (b.count.textContent !== text) b.count.textContent = text
       }
+    }
+    if (ready) {
+      this.notice.textContent = ready + tx(lang,' 已就緒',' ready',' 已就绪')
+      this.clearNotice = now + 1.5
+    } else if (this.clearNotice && (!sameLife || now >= this.clearNotice)) {
+      this.notice.textContent = ''
+      this.clearNotice = 0
     }
   }
 }

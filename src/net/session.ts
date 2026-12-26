@@ -21,6 +21,7 @@ export class OnlineSession implements Session {
   readonly id: number
   readonly arena: Arena
   rttMs?: number
+  reconnecting = false
   takeParty?: Session['takeParty']
   frame: Frame
   onSnapshot?: (frame: Frame, self: Unit) => void
@@ -368,6 +369,7 @@ export class OnlineSession implements Session {
   }
 
   detach() {
+    this.reconnecting = false
     this.onSnapshot = undefined
     this.release = undefined
     this.takeParty = undefined

@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build } from 'esbuild'
+import { fixture } from './fixture.mjs'
 import { devices, webkit } from 'playwright'
 import { createGameServer } from '../server/index.ts'
 
@@ -86,24 +87,15 @@ try {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.route('**/assets/index-*.js', (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text }),
-  )
   // Only substitute the missing device inputs, leaving the actual positioning
   // rules unchanged. The root and innerHeight start 93px short. A transformed
   // body makes fixed children follow its size even in desktop WebKit.
-  await page.route('**/assets/*.css', async (route) => {
-    const response = await route.fetch()
-    const css = (await response.text())
+  await fixture(page, bundle, (source) => {
+    const css = source
       .replace(/env\(safe-area-inset-top(?:,[^)]*)?\)/g, top + 'px')
       .replace(/env\(safe-area-inset-bottom(?:,[^)]*)?\)/g, bottom + 'px')
-    await route.fulfill({
-      response,
-      body:
-        css +
-        `html { height: ${shortHeight}px !important; min-height: 0 !important }
-                    body { transform: translateZ(0) }`,
-    })
+    return css + `html { height: ${shortHeight}px !important; min-height: 0 !important }
+                  body { transform: translateZ(0) }`
   })
   await page.addInitScript((height) => {
     Object.defineProperty(navigator, 'standalone', { value: true })

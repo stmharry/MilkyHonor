@@ -113,6 +113,8 @@ export interface Frame {
 export interface Session {
   setBoost?(enabled:boolean):void
   readonly rttMs?:number
+  /** Transport dropped and this seat is waiting for a fresh baseline. */
+  readonly reconnecting?:boolean
   takeParty?:()=>import('../net/api.ts').PartyReturn | undefined
   /** Receive confirmed event cues before multiple updates can collapse into one draw. */
   onSnapshot?: (frame:Frame,self:Unit)=>void

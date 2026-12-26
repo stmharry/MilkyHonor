@@ -14,7 +14,15 @@ export function offline(ready: (state: 'ready' | 'upgrade') => void) {
     if (!navigator.serviceWorker) return
     sw=navigator.serviceWorker
   } catch { return }
-  const ask = () => sw.controller?.postMessage('version')
+  // Older workers only understand the string. Keep the version query
+  // compatible, and identify this document to workers with split bundles.
+  const ask = () => {
+    const worker = sw.controller
+    // Cache Storage preserves the response URL used to populate a record,
+    // including the worker's ?release=… suffix on the script.
+    worker?.postMessage({ type: 'using', version, entry: import.meta.url.split('?')[0] })
+    worker?.postMessage('version')
+  }
   let running = false
   sw.addEventListener('message', (e) => {
     if (e.data?.type !== 'offline' || e.source !== sw.controller) return

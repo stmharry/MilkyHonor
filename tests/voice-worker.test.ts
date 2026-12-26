@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
@@ -13,9 +21,8 @@ const kill = 'voices/frog/kill.mp3'
 const select = 'voices/frog/select.mp3'
 
 // Run the generated script with real Fetch and Web Crypto primitives and no network.
-function worker(dist: string, source: string) {
+function worker(dist: string, source: string, saved = new Map<string, Response>(), omit?: string) {
   const listeners: Record<string, (event: unknown) => void> = {}
-  const saved = new Map<string, Response>()
   const downloads: string[] = []
   let ready = false
   runInNewContext(source, {
@@ -30,8 +37,13 @@ function worker(dist: string, source: string) {
       skipWaiting: () => (ready = true),
     },
     caches: {
+      has: () => saved.size > 0,
+      delete: () => saved.clear(),
       open: () => ({
-        put: (url: string, response: Response) => saved.set(url, response),
+        keys: () => [...saved.keys()].map((url) => new Request(url)),
+        put: (url: string, response: Response) => {
+          if (url !== omit) saved.set(url, response)
+        },
         match: (url: string) => saved.get(url)?.clone(),
       }),
     },
@@ -83,10 +95,35 @@ test('offline install verifies a single voice bank and serves its clips independ
   assert.equal((await sw.get(kill, 'bytes=3-')).status, 416)
   assert.deepEqual(sw.downloads.sort(), ['index.html', 'play.html', bank])
 
+  // Simulate a successful Cache.put that left no readable entry. Neither a
+  // partial cache nor an interrupted attempt may activate on the next try.
+  const saved = new Map<string, Response>()
+  const missing = worker(dist, source, saved, scope + kill)
+  await assert.rejects(missing.installed, /Incomplete offline cache/)
+  assert(!missing.ready())
+  assert.equal(saved.size, 0)
+  saved.set(scope + 'index.html', new Response('partial'))
+  const retry = worker(dist, source, saved)
+  await retry.installed
+  assert(retry.ready())
+  assert.equal(await (await retry.get('index.html')).text(), 'hello')
+  assert.equal(await (await retry.get(kill)).text(), 'hit')
+  const same = worker(dist, source, saved)
+  await same.installed
+  assert(same.ready())
+  assert.deepEqual(same.downloads, [])
+  saved.set(scope + kill, new Response('bad'))
+  const repair = worker(dist, source, saved)
+  await repair.installed
+  assert.equal(await (await repair.get(kill)).text(), 'hit')
+  assert.deepEqual(repair.downloads.sort(), ['index.html', 'play.html', bank])
+
   const digest = createHash('sha256').update('selected').digest('hex')
-  const wrongClip = worker(dist, source.replace(digest, '0'.repeat(64)))
+  const rejected = new Map<string, Response>()
+  const wrongClip = worker(dist, source.replace(digest, '0'.repeat(64)), rejected)
   await assert.rejects(wrongClip.installed, /Incomplete deployment voices\/frog\/select/)
   assert(!wrongClip.ready())
+  assert.equal(rejected.size, 0)
   const wrongLength = worker(dist, source.replace('"bytes":8,', '"bytes":7,'))
   await assert.rejects(wrongLength.installed, /Unexpected voice bank length/)
   assert(!wrongLength.ready())

@@ -87,10 +87,10 @@ test('online RTT changes live on one frame, including missing samples and both t
   assert.equal(badge.textContent, '— ms')
   for (const [rttMs, value, status] of [
     [0, '0 ms', 'green'],
-    [44.2, '44 ms', 'green'],
-    [45, '45 ms', 'yellow'],
-    [110, '110 ms', 'yellow'],
-    [111.9, '112 ms', 'red'],
+    [39, '39 ms', 'green'],
+    [40, '40 ms', 'yellow'],
+    [100, '100 ms', 'yellow'],
+    [100.8, '101 ms', 'red'],
     [undefined, '— ms', 'unknown'],
     [NaN, '— ms', 'unknown'],
   ] as const) {

@@ -1,0 +1,17 @@
+.prompt label:has([data-haptics]) small {
+  display: block;
+  font-size: 0.9em;
+  color: #c2dcd9;
+}
+.prompt label:has([data-haptics], [data-show-fps]) input {
+  flex: none;
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .prompt:has([data-haptics]) section label {
+    line-height: 1.25;
+    min-height: clamp(36px, 12dvh, 46px);
+  }
+  .prompt:has([data-haptics]) section p {
+    margin: 0.4em 0 0;
+  }
+}

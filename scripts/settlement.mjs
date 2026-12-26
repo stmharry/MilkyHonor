@@ -2,6 +2,7 @@
 // Accelerate just the simulation and give the local seat to the actual AI.
 // The production client ships with no test code or force-win command.
 import { build } from 'esbuild'
+import { fixture } from './fixture.mjs'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
@@ -41,9 +42,7 @@ await playTest(
     const p = await match.newPage()
     const errors = []
     p.on('pageerror', (e) => errors.push(e.message))
-    await p.route('**/assets/index-*.js', (route) =>
-      route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text }),
-    )
+    await fixture(p, bundle)
     const original = page
     await original.close()
     await p.addInitScript(() => {

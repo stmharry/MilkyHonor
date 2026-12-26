@@ -7,8 +7,15 @@ import {
   type Lang,
   type Mode,
   type Spell,
+  type Words,
 } from './sim/types.ts'
 import type { Quality } from './view/surface.ts'
+
+export const qualityNames: Record<Quality, Words> = {
+  auto: ['自動', 'Auto', '自动'],
+  detail: ['精緻', 'Detail', '精致'],
+  battery: ['省電', 'Battery', '省电'],
+}
 
 export type Prefs = {
   lang: Lang
@@ -18,6 +25,8 @@ export type Prefs = {
   name: string
   difficulty: Difficulty
   quality: Quality
+  showFps: boolean
+  haptics: boolean
   muted: boolean
   heroVoices: boolean
   music: number
@@ -32,6 +41,8 @@ const fallback: Prefs = {
   name: '',
   difficulty: 'normal',
   quality: 'auto',
+  showFps: false,
+  haptics: false,
   muted: false,
   heroVoices: true,
   music: 0.21,
@@ -51,6 +62,8 @@ function read(): Prefs {
       name: typeof v.name === 'string' ? v.name.trim().slice(0, 14) : '',
       difficulty: value(DIFFICULTIES, v.difficulty, 'normal'),
       quality: value(['auto', 'detail', 'battery'] as const, v.quality, 'auto'),
+      showFps: v.showFps === true,
+      haptics: v.haptics === true,
       muted: v.muted === true,
       heroVoices: v.heroVoices !== false,
       music: volume(v.music, 0.21),

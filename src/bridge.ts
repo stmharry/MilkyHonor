@@ -4,6 +4,7 @@ export type Aim={kind:AimType; center:Vec; range:number; radius:number; cancel?:
 export interface Bridge {
   setBoost?(enabled:boolean):void
   readonly rttMs?:number
+  readonly reconnecting?:boolean
   readonly feedback?: Feedback
   lang:Lang; arena:Arena; mode:Mode; team:Team; id:number; online:boolean
   viewport:Readonly<{width:number;height:number}>

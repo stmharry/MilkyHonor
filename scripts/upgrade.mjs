@@ -1,10 +1,12 @@
 // Exercise a Pages-style path with two real distributions and a partial CDN rollout.
 import { browser } from './browser.mjs'
 import { createServer } from 'node:http'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { resolve, extname } from 'node:path'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { devices, webkit } from 'playwright'
 const [before, after = 'dist'] = process.argv.slice(2)
 if (!before) throw Error('Pass the directory of the preceding release as the first argument')
 const get = (dir, path) => readFileSync(resolve(dir, path))
@@ -14,6 +16,7 @@ const old = release(before),
 assert.notEqual(old.version, next.version)
 const clips = next.assets.filter((a) => a.path.startsWith('voices/') && a.path.endsWith('.mp3'))
 const bank = 'voices/bank.bin'
+const replacement = new Map()
 const voiceDownloads = []
 const prefix = '/MilkyHonor/'
 const types = {
@@ -28,18 +31,27 @@ const types = {
   '.bin': 'application/octet-stream',
   '.webmanifest': 'application/manifest+json',
 }
-let folder = before,
-  bad = false
+let folder = before
+let bad
+let unreachable = false
 let corruptDownloads = 0
 const server = createServer((req, res) => {
+  if (unreachable) return res.writeHead(503, { 'Cache-Control': 'no-store' }).end()
   const path = new URL(req.url, 'http://127.0.0.1').pathname
   if (!path.startsWith(prefix)) return res.writeHead(404).end()
   const file = path.slice(prefix.length) || 'index.html'
   if (file.startsWith('/') || file.includes('..')) return res.writeHead(400).end()
   try {
+    if (replacement.size) {
+      const data = replacement.get(file)
+      if (!data) return res.writeHead(404).end()
+      return res
+        .writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store' })
+        .end(data)
+    }
     // Simulate a proxy that returns the old worker for the lifetime of its URL.
     const sticky = file === 'sw.js' && !req.url.endsWith('?release=' + next.fingerprint)
-    const broken = bad && file === (clips.length ? bank : 'art/duel.webp')
+    const broken = file === bad
     if (broken) corruptDownloads++
     if (!bad && file.startsWith('voices/') && req.url.endsWith('?release=' + next.fingerprint))
       voiceDownloads.push(file)
@@ -54,9 +66,24 @@ const server = createServer((req, res) => {
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const site = 'http://127.0.0.1:' + server.address().port + prefix
-const b = await browser()
+const mobile = process.env.MOBILE_WEBKIT === '1'
+const b = mobile
+  ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
+  : await browser()
 try {
-  const context = await b.newContext({ viewport: { width: 660, height: 360 } })
+  console.log('upgrade', b.browserType().name(), b.version())
+  const viewport = { width: 660, height: 360 }
+  const context = await b.newContext({
+    ...(mobile ? { ...devices['iPhone 13'], screen: viewport } : {}),
+    viewport,
+    hasTouch: true,
+  })
+  // A browser's emulated network switch may leave its worker online.
+  // Refuse every origin fetch as well, including requests for earlier files.
+  async function disconnect(value) {
+    unreachable = value
+    await context.setOffline(value)
+  }
   const page = await context.newPage()
   page.setDefaultTimeout(35000)
   const load = async (version) => {
@@ -78,54 +105,77 @@ try {
   }
   await page.goto(site)
   await load(old.version)
+  const active = await page.evaluate(() => navigator.serviceWorker.controller.scriptURL)
   await page.evaluate(() =>
     caches.open('unrelated-cache').then((c) => c.put('/outside', new Response('other app'))),
   )
   folder = after
-  bad = true
-  const refused = await page.evaluate(async (newId) => {
-    const r = await navigator.serviceWorker.getRegistration()
-    const tried = new Promise((resolve) =>
-      r.addEventListener(
-        'updatefound',
-        () => {
-          const sw = r.installing
-          sw.addEventListener('statechange', () => {
-            if (['redundant', 'activated'].includes(sw.state)) resolve(sw.state)
-          })
-        },
-        { once: true },
-      ),
-    )
-    await navigator.serviceWorker.register('./sw.js?release=' + newId, {
-      scope: './',
-      updateViaCache: 'none',
-    })
-    return tried
-  }, next.fingerprint)
-  assert.equal(refused, 'redundant')
-  assert.ok(corruptDownloads > 0)
-  await context.setOffline(true)
+  const chunks = next.assets.filter((a) => /^assets\/match-.*\.js$/.test(a.path))
+  for (const file of [...chunks.map((a) => a.path), clips.length ? bank : 'art/duel.webp']) {
+    bad = file
+    const downloads = corruptDownloads
+    const refused = await page.evaluate(async (newId) => {
+      const r = await navigator.serviceWorker.getRegistration()
+      const tried = new Promise((resolve) =>
+        r.addEventListener(
+          'updatefound',
+          () => {
+            const sw = r.installing
+            sw.addEventListener('statechange', () => {
+              if (['redundant', 'activated'].includes(sw.state)) resolve(sw.state)
+            })
+          },
+          { once: true },
+        ),
+      )
+      await navigator.serviceWorker.register('./sw.js?release=' + newId, {
+        scope: './',
+        updateViaCache: 'none',
+      })
+      return tried
+    }, next.fingerprint)
+    assert.equal(refused, 'redundant')
+    assert.ok(corruptDownloads > downloads, file + ' was not exercised')
+    assert.equal(await page.evaluate(() => navigator.serviceWorker.controller.scriptURL), active)
+    const staged = 'milky-honor/' + site + '/' + next.revision + '-' + next.fingerprint
+    assert.equal(await page.evaluate((key) => caches.has(key), staged), false, 'abandoned partial cache')
+  }
+  await disconnect(true)
   await page.goto(site + '?room=0123')
   await load(old.version)
-  bad = false
-  await context.setOffline(false)
+  bad = undefined
+  await disconnect(false)
   if (!old.assets.some((e) => e.path === 'play.html')) {
     // Old clients know only the bare script, which is still pinned upstream.
     await page.goto(site + 'play.html')
   } else {
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
   }
+  // The new room invitation route mounts directly into the lobby. The Home
+  // version label only exists after leaving it. Require the new navigation
+  // and its actual hashed entry before exercising the invitation again.
+  const entry = get(after, 'index.html')
+    .toString()
+    .match(/src="\.\/(assets\/index-[^"]+\.js)"/)?.[1]
+  assert.ok(entry)
   await page.waitForFunction(
-    (v) => document.querySelector('.release')?.textContent.includes('v' + v),
-    next.version,
+    (url) => Array.from(document.scripts).some((s) => s.type === 'module' && s.src === url),
+    new URL(entry, site).href,
   )
   await load(next.version)
   assert.equal(
     await page.evaluate(() => navigator.serviceWorker.controller.scriptURL),
     site + 'sw.js?release=' + next.fingerprint,
   )
-  await context.setOffline(true)
+  const available = await page.evaluate(
+    async (key) => {
+      const cache = await caches.open(key)
+      return (await cache.keys()).map((request) => request.url).sort()
+    },
+    'milky-honor/' + site + '/' + next.revision + '-' + next.fingerprint,
+  )
+  assert.deepEqual(available, next.assets.map(({ path }) => new URL(path, site).href).sort())
+  await disconnect(true)
   await page.goto(site + '?test=upgrade')
   await load(next.version)
   assert.deepEqual(voiceDownloads, clips.length ? [bank] : [])
@@ -170,6 +220,95 @@ try {
     'milky-honor/' + site + '/' + next.revision + '-' + next.fingerprint,
     next.assets.length,
   ])
+  if (chunks.length) {
+    const unavailable = []
+    page.on('pageerror', (error) => unavailable.push(error.message))
+    page.on('requestfailed', (r) => {
+      if (
+        /\/(assets|audio|art|voices|portraits|fonts)\//.test(r.url()) &&
+        !r.failure()?.errorText.includes('ABORTED')
+      )
+        unavailable.push(r.url())
+    })
+    // Simulate a new branch deployment while an old tab is still drafting.
+    // Its new shell has no old modules. No request for the previous release
+    // can succeed over the network once this replacement is active.
+    await page.locator('[data-mode=aram]').click()
+    await page.locator('[data-act=play]').click()
+    await page.locator('[data-aram-prep]').waitFor()
+    const modules = '/assets/(screens|game|match)-'
+    const imports = () =>
+      page.evaluate(
+        (pattern) =>
+          performance
+            .getEntriesByType('resource')
+            .filter((entry) => new RegExp(pattern).test(entry.name) && entry.name.endsWith('.js'))
+            .map((entry) => entry.name),
+        modules,
+      )
+    assert.deepEqual(await imports(), [])
+    await disconnect(false)
+    const version = '99.0.0'
+    const script = 'assets/next-entry.js'
+    const html = '<title>Next release</title><script type=module src="./' + script + '"></script>'
+    const boot =
+      'navigator.serviceWorker.controller.postMessage({type:"using",version:"' +
+      version +
+      '",entry:import.meta.url})'
+    replacement.set('index.html', Buffer.from(html))
+    replacement.set(script, Buffer.from(boot))
+    const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
+    const assets = [...replacement].map(([path, bytes]) => ({
+      path,
+      bytes: bytes.length,
+      sha256: digest(bytes),
+    }))
+    const fingerprint = digest(JSON.stringify(assets)).slice(0, 20)
+    const fixture = JSON.stringify({ version, revision: 'upgrade-test', fingerprint, assets })
+    replacement.set('build.json', Buffer.from(fixture))
+    replacement.set(
+      'sw.js',
+      Buffer.from(readFileSync('scripts/worker.js', 'utf8').replace('__INVENTORY__', fixture)),
+    )
+    await page.evaluate(
+      (id) =>
+        navigator.serviceWorker
+          .register('./sw.js?release=' + id, { scope: './', updateViaCache: 'none' })
+          .then(() => true),
+      fingerprint,
+    )
+    await page.waitForFunction(
+      (id) => navigator.serviceWorker.controller?.scriptURL.endsWith(id),
+      fingerprint,
+    )
+    await disconnect(true)
+    await page.locator('[data-aram-prep]').click()
+    await page.locator('.mh-prep header .close').click()
+    await page.locator('[data-aram-start]').click()
+    await page.locator('.mh-root.mh-aram').waitFor()
+    assert.equal((await imports()).length, 3)
+    const ranges = await page.evaluate(async () => {
+      const image = new Image()
+      image.src = './portraits/frog.webp'
+      await image.decode()
+      const clip = await fetch('./voices/frog/kill.mp3', { headers: { Range: 'bytes=8-15' } })
+      return [image.naturalWidth > 0, clip.status, (await clip.arrayBuffer()).byteLength]
+    })
+    assert.deepEqual(ranges, [true, 206, 8])
+    assert.deepEqual(unavailable, [])
+    await page.reload()
+    await page.waitForFunction(
+      async () =>
+        document.title === 'Next release' &&
+        (await caches.keys()).filter((k) => k.startsWith('milky-honor/')).length === 1,
+    )
+    const keys = await page.evaluate(() => caches.keys())
+    assert(keys.includes('unrelated-cache'))
+    assert(keys.includes('milky-honor/' + site + '/upgrade-test-' + fingerprint))
+    console.log(
+      'A draft survived an update. Previous prep, match, simulation, portraits and ranged audio loaded offline and retired on reload.',
+    )
+  }
   console.log(
     'Passed',
     old.version,

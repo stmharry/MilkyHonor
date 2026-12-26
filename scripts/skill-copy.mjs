@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { once } from 'node:events'
 import { build } from 'esbuild'
+import { fixture } from './fixture.mjs'
 import { devices, webkit } from 'playwright'
 import { browser } from './browser.mjs'
 import { createGameServer } from '../server/index.ts'
@@ -38,9 +39,7 @@ try {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  await page.route('**/assets/index-*.js', (route) =>
-    route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text }),
-  )
+  await fixture(page, bundle)
   await page.goto(site)
   await page.waitForFunction(() => window.heroes?.length === 17, null, { timeout: 9000 })
   await page.evaluate(async () => {

@@ -1,11 +1,13 @@
 import { tx, tr } from '../i18n.ts'
-import { prefs, savePrefs, type Prefs } from '../prefs.ts'
+import { prefs, qualityNames, savePrefs, type Prefs } from '../prefs.ts'
 import { heroes } from '../sim/heroes.ts'
 import { SPELLS, type HeroId } from '../sim/types.ts'
 import type { Sound } from '../view/audio.ts'
 import type { Surface } from '../view/surface.ts'
+import { canVibrate } from './haptics.ts'
 import { icon } from './icons.ts'
 import { spells, spellDetails } from './words.ts'
+import './settings.css'
 
 export const popups = {
   get open() {
@@ -157,20 +159,21 @@ export function help() {
 export function settings(surface: Surface, sound: Sound, leave?: () => void, online = false) {
   const l = prefs.lang,
     t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
-  const quality = [
-    ['auto', t('自動', 'Auto', '自动')],
-    ['detail', t('精緻', 'Detail', '精致')],
-    ['battery', t('省電', 'Battery', '省电')],
-  ]
+  const quality = Object.entries(qualityNames)
+  const vibration = canVibrate()
   const panel = promptBox(
     leave && !online ? t('暫停', 'Paused', '暂停') : t('設定', 'Settings', '设置'),
     `
     ${!leave ? `<label>${t('暱稱', 'Nickname', '昵称')}<input maxlength="14" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>` : ''}
-    <label>${t('畫質', 'Quality', '画质')}<select>${quality.map(([q, title]) => `<option value="${q}" ${q === prefs.quality ? 'selected' : ''}>${title}</option>`).join('')}</select></label>
+    <label>${t('畫質', 'Quality', '画质')}<select>${quality.map(([q, title]) => `<option value="${q}" ${q === prefs.quality ? 'selected' : ''}>${tr(l, title)}</option>`).join('')}</select></label>
     <label>${t('音樂', 'Music', '音乐')}<input type="range" min="0" max="100" value="${Math.round(prefs.music * 100)}" data-level="music"></label>
     <label>${t('音效', 'Effects')}<input type="range" min="0" max="100" value="${Math.round(prefs.effects * 100)}" data-level="effects"></label>
     <label>${t('靜音', 'Mute', '静音')}<input type="checkbox" data-mute ${prefs.muted ? 'checked' : ''}></label>
     <label>${t('英雄語音', 'Hero voices', '英雄语音')}<input type="checkbox" data-hero-voices ${prefs.heroVoices ? 'checked' : ''}></label>
+    <label>${t('顯示 FPS 與畫質', 'Show FPS & quality', '显示帧率与画质')}<input type="checkbox" data-show-fps ${prefs.showFps ? 'checked' : ''}></label>
+    <label><span>${t('擊殺與施放技能時震動', 'Vibrate on kills & casts', '击杀与施放技能时震动')}
+      <small>${vibration ? t('靜音時停用', 'Off when muted', '静音时停用') : t('此裝置不支援', 'Unavailable on this device', '此设备不支持')}</small></span>
+      <input type="checkbox" data-haptics ${vibration ? (prefs.haptics ? 'checked' : '') : 'disabled'}></label>
     ${online ? `<p>${t('連線對戰仍在進行。', 'The online match is still running.', '连线对战仍在进行。')}</p>` : ''}
     <footer><button data-guide>${icon('help', 19)}${t('指南', 'Guide')}</button>${document.fullscreenEnabled ? `<button data-full>${icon('fullscreen', 19)}${t('全螢幕', 'Fullscreen', '全屏')}</button>` : ''}
     ${leave ? `<button data-abandon>${t('離開', 'Leave', '离开')}</button>` : ''}
@@ -196,6 +199,16 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   voices.onchange = () => {
     prefs.heroVoices = voices.checked
     sound.sync()
+    savePrefs()
+  }
+  const fps = panel.querySelector<HTMLInputElement>('[data-show-fps]')!
+  const haptics = panel.querySelector<HTMLInputElement>('[data-haptics]')!
+  fps.onchange = () => {
+    prefs.showFps = fps.checked
+    savePrefs()
+  }
+  haptics.onchange = () => {
+    prefs.haptics = haptics.checked
     savePrefs()
   }
   panel.querySelectorAll<HTMLInputElement>('[data-level]').forEach(

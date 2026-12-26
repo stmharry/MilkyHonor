@@ -65,21 +65,28 @@ function instrument() {
     return d
   }
   const sources = new Set()
+  // Install the observer at node creation, before the game's onended. A
+  // cached follow-up can start from a microtask between two target listeners.
+  const create = AudioContext.prototype.createBufferSource
+  AudioContext.prototype.createBufferSource = function (...args) {
+    const node = create.apply(this, args)
+    node.addEventListener(
+      'ended',
+      () => {
+        if (sources.delete(node)) p.ends.push(urls.get(node.buffer))
+      },
+      { once: true },
+    )
+    return node
+  }
   const play = AudioBufferSourceNode.prototype.start
   AudioBufferSourceNode.prototype.start = function (...args) {
     const path = urls.get(this.buffer)
     const ret = play.apply(this, args)
     if (path) {
-      if (sources.size && !path.endsWith('select.mp3')) p.overlaps.push(path)
+      if (sources.size && !path.endsWith('select.mp3'))
+        p.overlaps.push({ path, active: Array.from(sources, (s) => urls.get(s.buffer)) })
       sources.add(this)
-      this.addEventListener(
-        'ended',
-        () => {
-          sources.delete(this)
-          p.ends.push(path)
-        },
-        { once: true },
-      )
       p.starts.push({ path, state: this.context.state, duration: this.buffer.duration })
     }
     return ret
@@ -100,7 +107,7 @@ await playTest(
           { timeout: 12000 },
         )
         .catch(async (e) => {
-          const {starts, errors} = await report()
+          const { starts, errors } = await report()
           console.error('Missing', path, { casts, exchanges, starts, errors })
           throw e
         })

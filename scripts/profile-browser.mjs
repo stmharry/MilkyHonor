@@ -1,0 +1,228 @@
+// Reproducible local Chromium / SwiftShader measurements. No network clients,
+// test hooks in production, external voice providers or persistent storage.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { join } from 'node:path'
+import { cpus } from 'node:os'
+import { gzipSync } from 'node:zlib'
+import { build } from 'esbuild'
+import assert from 'node:assert/strict'
+import { createGameServer } from '../server/index.ts'
+import { browser } from './browser.mjs'
+
+const out = process.env.SHOTS || 'test-results/profile'
+const quick = !!process.env.QUICK
+const iterations = quick ? 1 : Number(process.env.REPS || 3)
+if (process.env.SITE || process.env.DIST) throw Error('Use a local production build')
+mkdirSync(out, { recursive: true })
+const { version, revision, assets } = JSON.parse(readFileSync('dist/build.json'))
+const read = (file) => readFileSync(join('dist', file))
+const js = assets.map((a) => a.path).filter((p) => p.endsWith('.js'))
+function size(files) {
+  const data = files.map(read)
+  return {
+    bytes: data.reduce((sum, b) => sum + b.length, 0),
+    gzip: data.reduce((sum, b) => sum + gzipSync(b).length, 0),
+  }
+}
+const html = read('index.html').toString()
+const entry = html.match(/assets\/index-[^"]+?\.js/)?.[0]
+assert.ok(js.includes(entry))
+const bundle = await build({
+  entryPoints: ['scripts/profile-scene.mjs'],
+  platform: 'browser',
+  format: 'esm',
+  bundle: true,
+  write: false,
+  target: 'es2022',
+  loader: { '.css': 'empty' },
+  plugins: [
+    {
+      name: 'scene-probes',
+      setup(build) {
+        build.onLoad({ filter: /\/(?:terrain\/paving|art\/index|view\/pieces)\.ts$/ }, ({ path }) => {
+          const [name, stat] = path.endsWith('paving.ts')
+            ? ['paving', 'paving']
+            : path.endsWith('pieces.ts')
+              ? ['makePiece', 'piece']
+              : ['makeActor', 'actor']
+          const code = readFileSync(path, 'utf8')
+          const anchor = 'export function ' + name + '('
+          assert.ok(code.includes(anchor), path)
+          const wrapper =
+            '\nexport function ' +
+            name +
+            '(...args){ const t=performance.now();let p;if(window.countPaving&&"' +
+            stat +
+            '"==="paving"){window.countPaving(()=>p=original' +
+            name +
+            '(...args))}else p=original' +
+            name +
+            '(...args);window.runs.' +
+            stat +
+            '.push({ms:performance.now()-t,w:p.width,h:p.height});' +
+            (stat === 'paving' ? 'if(window.uploadPaving)window.uploadPaving(p,t);' : '') +
+            'return p }'
+          return { loader: 'ts', contents: code.replace(anchor, 'function original' + name + '(') + wrapper }
+        })
+      },
+    },
+  ],
+})
+const game = createGameServer()
+const b = await browser()
+const report = {
+  version,
+  revision,
+  engine: b.version(),
+  cpu: cpus()[0].model,
+  iterations,
+  entry: size([entry]),
+  preloads: size(js.filter((j) => html.includes(j))),
+  all: size(js),
+  home: [],
+  broadcast: [],
+  terrain: [],
+  arena: [],
+  media: [],
+}
+const viewport = { width: 844, height: 390 }
+const errors = []
+const save = () => writeFileSync(join(out, 'browser.json'), JSON.stringify(report, null, 2) + '\n')
+try {
+  game.server.listen(0, '127.0.0.1')
+  await once(game.server, 'listening')
+  const site = 'http://127.0.0.1:' + game.server.address().port + '/'
+  async function pageFor(fixture, dimensions = viewport) {
+    const page = await b.newPage({
+      viewport: dimensions,
+      deviceScaleFactor: 1,
+      hasTouch: true,
+      serviceWorkers: 'block',
+    })
+    page.on('pageerror', (err) => {
+      errors.push(err.message)
+      console.error(err.message)
+    })
+    if (fixture)
+      await page.route('**/' + entry, (route) =>
+        route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text }),
+      )
+    return page
+  }
+  for (const kind of ['home', 'broadcast']) {
+    for (let i = 0; i < iterations; i++) {
+      const page = await pageFor(false)
+      const files = new Set()
+      page.on('response', (r) => {
+        const key = new URL(r.url()).pathname.slice(1)
+        if (js.includes(key)) files.add(key)
+      })
+      await page.addInitScript(() => {
+        const ready = () => {
+          const cover = document.querySelector('#loading')
+          if (
+            cover?.hidden &&
+            document.querySelector(
+              'body[data-page="broadcast"] #panels > *,#menu:not([hidden]) [data-act=play]',
+            )
+          ) {
+            window.readyAt = performance.now()
+            observer.disconnect()
+          }
+        }
+        const observer = new MutationObserver(ready)
+        observer.observe(document, { attributes: true, childList: true, subtree: true })
+      })
+      await page.goto(site + (kind === 'broadcast' ? '?spectate=1' : ''))
+      await page.waitForFunction(() => window.readyAt > 0, undefined, { timeout: 12000 })
+      const ms = await page.evaluate(() => window.readyAt)
+      const route = await page.evaluate(() => document.body.dataset.page)
+      assert.equal(route === 'broadcast', kind === 'broadcast')
+      report[kind].push({ ms, files: [...files].sort(), ...size([...files]) })
+      console.log(kind, i, ms, report[kind].at(-1).bytes)
+      await page.close()
+    }
+  }
+  save()
+  for (let i = 0; i < iterations; i++) {
+    const page = await pageFor(true)
+    await page.goto(site)
+    await page.waitForFunction(() => !!window.profile)
+    const floor = await page.evaluate(() => window.profile.terrain())
+    assert(floor && floor.readyMs >= floor.ms)
+    report.terrain.push(floor)
+    console.log('terrain', i, floor)
+    await page.evaluate(() => window.profile.stop())
+    await page.close()
+    save()
+  }
+  for (const quality of quick ? ['auto'] : ['auto', 'detail', 'battery']) {
+    const n = quality === 'auto' ? iterations : 1
+    for (let i = 0; i < n; i++) {
+      const page = await pageFor(true, quality === 'detail' ? { width: 1280, height: 720 } : viewport)
+      await page.goto(site + '?quality=' + quality)
+      await page.waitForFunction(() => !!window.profile)
+      const invoke = (key, ...args) =>
+        page.evaluate(([key, args]) => window.profile[key](...args), [key, args])
+      const row = { quality, trial: i, cold: await invoke('start') }
+      if (quality === 'auto') assert.equal(row.cold.bake.w, report.terrain[i].width)
+      report.arena.push(row)
+      console.log(quality, i, 'cold', row.cold)
+      if (!i) await page.screenshot({ path: join(out, quality + '-base.png') })
+      row.disposeFirst = await invoke('close')
+      row.rematch = await invoke('start')
+      row.setup = await invoke('fight')
+      assert.equal(row.setup.visible, 20)
+      await invoke('frames', 2)
+      if (!i) await page.screenshot({ path: join(out, quality + '-fight.png') })
+      row.frames = await invoke('frames', quick ? 4 : 12)
+      row.overlay = await invoke('countOverlay')
+      await invoke('updateBatches', 2, 12)
+      row.update = await invoke('updateBatches', quick ? 3 : 12, 16)
+      row.reentry = await invoke('churn')
+      row.disposeEnd = await invoke('close')
+      console.log(
+        quality,
+        i,
+        'rematch',
+        row.rematch,
+        'returning',
+        row.reentry.at(-1),
+        'disposed',
+        row.disposeEnd,
+      )
+      await invoke('stop')
+      await page.close()
+      save()
+    }
+  }
+  // Keep the instrumented canvas separate from both timing and media runs.
+  const counter = await pageFor(true)
+  await counter.goto(site)
+  await counter.waitForFunction(() => !!window.profile)
+  report.coldCanvas = await counter.evaluate(() => window.profile.countBake())
+  await counter.evaluate(() => window.profile.stop())
+  await counter.close()
+  console.log('coldCanvas', report.coldCanvas)
+  for (let i = 0; i < iterations; i++) {
+    const page = await pageFor(true)
+    await page.route(/\/(voices|portraits)\//, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 80))
+      await route.continue()
+    })
+    await page.goto(site)
+    await page.waitForFunction(() => !!window.profile)
+    await page.mouse.click(10, 10)
+    report.media.push(await page.evaluate(() => window.profile.media()))
+    console.log('media', i, report.media.at(-1))
+    await page.evaluate(() => window.profile.stop())
+    await page.close()
+    save()
+  }
+  assert.deepEqual(errors, [])
+  console.log('Saved', out)
+} finally {
+  await b.close()
+  await game.close()
+}

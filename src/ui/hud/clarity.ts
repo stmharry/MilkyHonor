@@ -1,5 +1,6 @@
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
+import { prefs, qualityNames } from '../../prefs.ts'
 import { heroes } from '../../sim/heroes.ts'
 import type { DamageCause, DamageRow, DeathRecap, Frame, Words } from '../../sim/types.ts'
 import { heroNames } from '../../sim/units.ts'
@@ -47,6 +48,14 @@ function damageRow(b: Bridge, f: Frame, row: DamageRow, total: number) {
 
 export class Clarity {
   private rtt?: HTMLElement
+  private reconnect?: HTMLElement
+  private retrying = false
+  private restoredUntil = 0
+  private fps?: HTMLElement
+  private sampleStart = 0
+  private draws = 0
+  private rate = '—'
+  private quality?: typeof prefs.quality
   private shell = document.createElement('div')
   private toggle: HTMLButtonElement
   private panel: HTMLElement
@@ -61,6 +70,10 @@ export class Clarity {
       this.rtt = document.createElement('div')
       this.rtt.title = tx(l, '網路延遲', 'Round-trip latency', '网络延迟')
       root.insertBefore(this.rtt, root.querySelector('.mh-shade'))
+      this.reconnect = document.createElement('div')
+      this.reconnect.dataset.reconnecting = ''
+      this.reconnect.setAttribute('role', 'status')
+      root.insertBefore(this.reconnect, root.querySelector('.mh-shade'))
       this.latency()
     }
     this.shell.className = 'mh-recap'
@@ -77,12 +90,60 @@ export class Clarity {
 
   private latency() {
     const badge = this.rtt
-    if (!badge) return
-    const ms = this.b.rttMs
+    if (!badge || !this.reconnect) return
+    const retry = !!this.b.reconnecting
+    // Confirm recovery in the same space. A central toast would hide the
+    // objective timer and a quick-buy button on short phones.
+    if (this.retrying && !retry) this.restoredUntil = performance.now() + 1200
+    this.retrying = retry
+    const restored = !retry && this.restoredUntil > 0 && performance.now() < this.restoredUntil
+    if (!restored) this.restoredUntil = 0
+    const notice = retry || restored
+    if (badge.hidden !== notice) badge.hidden = notice
+    if (this.reconnect.hidden === notice) this.reconnect.hidden = !notice
+    const state = restored ? 'restored' : ''
+    if (this.reconnect.dataset.reconnecting !== state) this.reconnect.dataset.reconnecting = state
+    label(
+      this.reconnect,
+      retry
+        ? tx(this.b.lang, '重新連線中…', 'Reconnecting…', '正在重连…')
+        : restored
+          ? tx(this.b.lang, '已重新連線', 'Reconnected', '已重新连线')
+          : '',
+    )
+    const ms = retry ? undefined : this.b.rttMs
     const known = ms !== undefined && Number.isFinite(ms) && ms >= 0
-    const status = !known ? 'unknown' : ms < 45 ? 'green' : ms <= 110 ? 'yellow' : 'red'
+    const status = !known ? 'unknown' : ms < 40 ? 'green' : ms <= 100 ? 'yellow' : 'red'
     if (badge.dataset.rtt !== status) badge.dataset.rtt = status
     label(badge, known ? Math.round(ms) + ' ms' : '— ms')
+  }
+
+  // HUD updates follow rendered frames, including draws of the same network tick.
+  private frameRate() {
+    if (!prefs.showFps || document.hidden) {
+      if (this.fps) {
+        this.fps.remove()
+        this.fps = undefined
+      }
+      return
+    }
+    const now = performance.now()
+    const elapsed = now - this.sampleStart
+    const reset = !this.fps || elapsed > 1500
+    if (!this.fps) {
+      this.fps = document.createElement('div')
+      this.fps.dataset.fps = ''
+      this.fps.title = tx(this.b.lang, '每秒畫格數與畫質', 'Frames per second and quality', '每秒帧数与画质')
+      this.shell.before(this.fps)
+    }
+    this.draws++
+    if (reset || elapsed >= 500) {
+      this.rate = reset ? '—' : String(Math.round((1000 * this.draws) / elapsed))
+      this.sampleStart = now
+      this.draws = 0
+    } else if (this.quality === prefs.quality) return
+    this.quality = prefs.quality
+    label(this.fps, this.rate + ' FPS · ' + tr(this.b.lang, qualityNames[this.quality]))
   }
 
   private click = () => {
@@ -109,6 +170,7 @@ export class Clarity {
 
   update(f: Frame) {
     this.latency()
+    this.frameRate()
     const me = this.b.me()
     const recap = me.recap
     if (me.hp > 0 || me.deadUntil <= f.time || !recap?.rows.length || recap.total <= 0) {
@@ -137,5 +199,7 @@ export class Clarity {
     this.toggle.removeEventListener('click', this.click)
     this.shell.remove()
     this.rtt?.remove()
+    this.reconnect?.remove()
+    this.fps?.remove()
   }
 }
