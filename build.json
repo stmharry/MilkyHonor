@@ -1,7 +1,7 @@
 {
-  "version": "0.5.4",
-  "revision": "14402dddcfc54ffcb5568df0c9dacef1995c2dd4",
-  "fingerprint": "b11d1b89fb7431c561b4",
+  "version": "0.5.5",
+  "revision": "43c244e91465738cc6e44f982c92a80492caf935",
+  "fingerprint": "75936552b9840ad62080",
   "assets": [
     {
       "path": "app-192.png",
@@ -34,9 +34,9 @@
       "sha256": "7d683fd6c3ea2c2ab625c061a508363137d4702a03a63f522a1fa4f31429b33d"
     },
     {
-      "path": "assets/index-CNp0CmNh.js",
-      "bytes": 597448,
-      "sha256": "10773898ed49602954701e79fddd5b0ce162d37eeb68f8a8907802f214d63edd"
+      "path": "assets/index-CnoNNsmt.js",
+      "bytes": 634265,
+      "sha256": "6dde570076ce78eaa9f8b9fec52318374a95365f6d435e1e2a06baa1964d3022"
     },
     {
       "path": "assets/index-D10dvHWJ.css",
@@ -55,8 +55,8 @@
     },
     {
       "path": "fonts/Cloudrise.woff2",
-      "bytes": 360232,
-      "sha256": "67d893153f3d5638e45ee8e68b7e28e10f93127c2ea7fcc673a56a94a551b59a"
+      "bytes": 409044,
+      "sha256": "8fe1bdb533b42b6fa411eccc800387328bc9dae1e6c40880bedca90afe006a18"
     },
     {
       "path": "fonts/Daybreak.woff2",
@@ -96,7 +96,7 @@
     {
       "path": "index.html",
       "bytes": 1683,
-      "sha256": "f6554e29dc230edc3a7eb0fa9fc23f8f561123fa695c5f81c72404fba0343b2d"
+      "sha256": "f556b97bb4ae8f31935774d7337aa54807287595fd318903b49a5ae010efdbf3"
     },
     {
       "path": "manifest.webmanifest",
@@ -111,7 +111,7 @@
     {
       "path": "play.html",
       "bytes": 1683,
-      "sha256": "f6554e29dc230edc3a7eb0fa9fc23f8f561123fa695c5f81c72404fba0343b2d"
+      "sha256": "f556b97bb4ae8f31935774d7337aa54807287595fd318903b49a5ae010efdbf3"
     },
     {
       "path": "portraits/bean.webp",
@@ -199,5 +199,5 @@
       "sha256": "0e1f41c970c3dfc30ba3229dd13fa0c9279700bd850ae628674796937bb2e47f"
     }
   ],
-  "worker": "cf585a72517ae662d83d0d526995e7d78f78ef9eabebfdf80449e8390d264241"
+  "worker": "98c99e54961cca7c67f8fbd70ce2c42332eaa075680e15f1b1c62bfc933b5a96"
 }
