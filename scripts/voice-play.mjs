@@ -182,7 +182,7 @@ await playTest(
         await context.close()
       }
     }, clips)
-    assert.equal(decoded.length, 59)
+    assert.equal(decoded.length, 63)
     for (const [i, [status, channels, duration, peak]] of decoded.entries()) {
       assert(
         status === 200 && channels === 1 && duration > 0.85 && duration < 2.65 && peak > 0.08 && peak < 1.05,
@@ -190,7 +190,7 @@ await playTest(
       )
     }
     console.log(
-      'All 59 mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
+      'All 63 mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
     )
     const beforeMatch = (await report()).reads.length
     await tap('[data-mode=duel]')

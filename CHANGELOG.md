@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 1.6.2 · 2026-12-26
+
+- Music now uses the same Web Audio session as combat sounds and hero voices. Returning to a visible game restores the mix and resumes the song at the saved position, even when iOS skips a page-show event. The next tap can recover an interrupted session.
+- The game no longer creates a media player for its soundtrack. The square app icon also has explicit dimensions.
+- 小奶蛙 has two pick lines, two ultimate calls and three laughs. The offline bank contains 63 clips.
+
 ## 1.6.1 · 2026-12-26
 
 - Pinches, double taps and long presses no longer zoom the page or select game labels. Text fields still support editing, selection and paste. The joystick and skill controls keep their independent touch contacts.

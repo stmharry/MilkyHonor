@@ -52,6 +52,8 @@ In 1.4.1 the three 奶蛙 lines and the three 豆奶 lines were recorded again w
 
 In 1.5.0 奶蛙 uses seven supplied dry masters. 奶粉 uses seven matching versions with separate pitch and formant adjustments. All fourteen MP3s are included byte for byte. 豆奶 has three new natural-pitch Fish Audio S3 readings. The opening, direct answer and hasty apology riff on [豆包型人格](https://www.leikeji.com/article/77236) and [豆包’s characteristic phrasing](https://tech.ifeng.com/c/8xhKxSaK0sd). The other 42 recordings match 1.4.1.
 
+In 1.6.2 小奶蛙 uses seven supplied recordings with a brighter, mischievous delivery. The other 56 recordings match 1.6.1.
+
 This is a personal game project. The [Fish voice library](https://fish.audio/voice-library/) includes community voices. Neither replacement speaker carried the provider’s licensed flag at recording time. Commercial clearance for the full cast has not been established. Review permissions for any commercial reuse.
 
 The announcers and ability names play on the family jokes in [Naiwa Hub’s timeline](https://naiwahub.com/zh/about), [shorts](https://naiwahub.com/zh/videos), [gallery](https://naiwahub.com/zh/art), [classic stickers](https://naiwahub.com/zh/classics), [Milky Frog](https://milkyfrog.com/tw/) and the [soundboard listing](https://apps.apple.com/cn/app/id6762385358). No soundboard recordings, artwork or video files from those sites are included.

@@ -10,10 +10,11 @@ export function voiceURL(hero: HeroId, cue: VoiceCue) {
 
 // Numbered takes sit beside the primary clip. Keep rotation metadata
 // independent from production transcripts and voice-provider configuration.
-const duo = { select: 2, ultimate: 2, kill: 3 }
+const family = { select: 2, ultimate: 2, kill: 3 }
 const variants: Partial<Record<HeroId, Partial<Record<VoiceCue, number>>>> = {
-  frog: duo,
-  powder: duo,
+  frog: family,
+  powder: family,
+  little: family,
 }
 export function voiceURLs(hero: HeroId, cue: VoiceCue) {
   const primary = voiceURL(hero, cue)
@@ -23,13 +24,13 @@ export function voiceURLs(hero: HeroId, cue: VoiceCue) {
   )
 }
 
-// 奶粉 and 奶蛙 share the same three primary callouts but use distinct audio.
+// Three frog variants share the same three primary callouts but use distinct audio.
 // Recordings stay the same in every locale. Keep performance direction and
 // provider configuration out of the game bundle.
-const duoLines = { select: '嘎嘎滴辣蝦！', ultimate: '安迪？', kill: '齁哈哈哈哈！' } as const
+const familyLines = { select: '嘎嘎滴辣蝦！', ultimate: '安迪？', kill: '齁哈哈哈哈！' } as const
 export const voiceLines = {
-  frog: duoLines,
-  powder: duoLines,
+  frog: familyLines,
+  powder: familyLines,
   bean: { select: '卡腳塞！煞不住！', ultimate: '蹦、蹦、完蛋啦！', kill: '喔，你是煞車。' },
   sigma: { select: '哥，你睡了七年。', ultimate: '你沒卡。我按的。', kill: '現在才痛喔？' },
   dog: { select: '汪！丟我！丟我！', ultimate: '開門！我是包裹！', kill: '欸，換你裝死喔？' },
@@ -44,7 +45,7 @@ export const voiceLines = {
     kill: '對不起，剛才編錯了，下次還敢！',
   },
   tea: { select: '歡迎歡迎，歡迎我！', ultimate: '三個我！全炸啦！', kill: '謝謝謝謝，炸見！' },
-  little: { select: '你先說，我原創！', ultimate: '戲弄壁諾機！', kill: '欸，這招我不學。' },
+  little: familyLines,
   egg: { select: '選擇你的奶伴！', ultimate: '死掉要先請假。', kill: '嗯，准假。' },
   veil: { select: '我進門了。脖子還沒。', ultimate: '領口，開到腳。', kill: '褲子也要留？' },
   bottle: { select: '您好，急救請按奶。', ultimate: '您已加奶，加蓋。', kill: '抱歉，餘命不足。' },

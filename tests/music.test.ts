@@ -3,49 +3,87 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { Soundtrack, playlists, trackNames } from '../src/view/music.ts'
 
-class Media {
-  paused = true
-  loop = true
-  volume = 1
-  preload = 'auto'
-  ended = false
-  error = false
-  blocked = false
-  urls: string[] = []
-  onplaying?: () => void
+import type { TestContext } from 'node:test'
+import { Sound } from '../src/view/audio.ts'
+import { prefs } from '../src/prefs.ts'
+
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+class Node {
+  gain = {
+    value: 0,
+    setTargetAtTime: (v: number) => {
+      this.gain.value = v
+    },
+  }
+  connect() {}
+  disconnect() {}
+}
+class Source extends Node {
+  buffer?: AudioBuffer
   onended?: () => void
-  onpause?: () => void
-  onerror?: () => void
-  getAttribute(name: string) {
-    return name === 'src' ? this.urls.at(-1) : undefined
+  offset = 0
+  stopped = false
+  constructor(readonly context: Context) {
+    super()
   }
-  set src(url: string) {
-    this.urls.push(url)
-    this.ended = this.error = false
+  start(_time = 0, offset = 0) {
+    this.offset = offset
   }
-  pause() {
-    if (this.paused) return
-    this.paused = true
-    this.onpause?.()
-  }
-  async play() {
-    if (this.blocked) throw Error('User gesture required')
-    this.paused = false
-    this.onplaying?.()
-  }
-  end() {
-    this.ended = this.paused = true
-    this.onended?.()
-  }
-  fail() {
-    this.error = this.paused = true
-    this.onerror?.()
+  stop() {
+    this.stopped = true
   }
 }
-const fixture = () => {
-  const media = new Media()
-  const player = new Soundtrack(media as unknown as HTMLAudioElement)
-  return { media, player }
+class Context extends EventTarget {
+  state = 'running'
+  currentTime = 4
+  sampleRate = 48000
+  destination = new Node()
+  sources: Source[] = []
+  gains: Node[] = []
+  resumes = 0
+  stalled = false
+  get last() {
+    return this.sources.at(-1)!
+  }
+  createGain() {
+    const n = new Node()
+    this.gains.push(n)
+    return n
+  }
+  createBufferSource() {
+    const src = new Source(this)
+    this.sources.push(src)
+    return src
+  }
+  createBuffer() {
+    return { duration: 0 }
+  }
+  async decodeAudioData() {
+    return { duration: 35 }
+  }
+  change(state: string) {
+    this.state = state
+    this.dispatchEvent(new Event('statechange'))
+  }
+  async resume() {
+    this.resumes++
+    if (this.stalled) return new Promise<void>(() => {})
+    this.change('running')
+  }
+  async close() {
+    this.change('closed')
+  }
+}
+function fixture(t: TestContext) {
+  const ctx = new Context(),
+    player = new Soundtrack(),
+    urls: string[] = []
+  const sync = (n: number) => player.sync(n, ctx as unknown as AudioContext)
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    urls.push(url)
+    return new Response(new Uint8Array([1]))
+  })
+  return { ctx, player, sync, urls }
 }
 test('all seven playlist entries resolve to local MP3s, with six compact stereo original/remix masters', () => {
   assert.deepEqual(playlists.lobby, [
@@ -84,89 +122,201 @@ test('all seven playlist entries resolve to local MP3s, with six compact stereo 
     assert(seconds >= 30 && seconds <= 60)
   }
 })
-test('first unlock plays roll call, same mode stays put, each mode rotates independently across matches', () => {
-  const { media, player } = fixture()
-  player.sync(0)
-  player.select(false)
-  assert.equal(media.urls.length, 0)
-  assert.equal(media.preload, 'none')
-  assert(!media.loop)
-  player.sync(0.21)
+
+test('single Web Audio mix advances on a real end, carries a shared song and preserves mixer levels', async (t) => {
+  const { player, ctx, urls, sync } = fixture(t)
+  sync(0)
+  assert.equal(urls.length, 0)
+  sync(0.21)
+  await flush()
   assert.deepEqual(player.current, { id: 'milky-rollcall', position: 1, count: 6, playing: true })
   player.select(false)
-  player.sync(0.25)
-  assert.equal(media.urls.length, 1)
-  assert.equal(media.volume, 0.25)
-  media.end()
-  media.onended?.()
+  sync(0.25)
+  assert.equal(urls.length, 1)
+  assert.equal(ctx.gains[0].gain.value, 0.25)
+  const end = ctx.last.onended!
+  end()
+  end()
+  await flush()
   assert.equal(player.current.id, 'milky-lofi')
   player.select(true)
+  await flush()
   assert.equal(player.current.id, 'milky-guofeng')
   player.select(false)
+  await flush()
   assert.equal(player.current.id, 'milky-jazz')
   player.select(true)
+  await flush()
   assert.equal(player.current.id, 'milky-edm')
-  media.end()
+  ctx.last.onended!()
+  await flush()
   assert.equal(player.current.id, 'across-the-tea-gardens')
-  assert(media.volume > 0.38 && media.volume < 0.4)
+  assert(ctx.gains[0].gain.value > 0.38 && ctx.gains[0].gain.value < 0.4)
   for (const id of ['milky-chiptune', ...playlists.battle]) {
-    media.end()
+    ctx.last.onended!()
+    await flush()
     assert.equal(player.current.id, id)
-    assert.equal(media.urls.at(-1), './audio/' + id + '.mp3')
+    assert.equal(urls.at(-1), './audio/' + id + '.mp3')
   }
 })
-test('mute, hidden and skipped tracks do not force a restart, observer disconnects when Settings closes', () => {
-  const { media, player } = fixture()
-  const heard: string[] = []
-  const close = player.observe(() => heard.push(player.current.id))
-  player.sync(0.5)
-  player.sync(0)
-  player.sync(0.5)
-  assert.equal(media.urls.length, 1)
-  player.sync(0)
+test('stop is not a natural end, paused time does not elapse and resumes use decoded PCM', async (t) => {
+  const { player, ctx, urls, sync } = fixture(t)
+  const seen: string[] = []
+  const close = player.observe(() => seen.push(player.current.id))
+  sync(0.5)
+  await flush()
+  const prior = ctx.last,
+    late = prior.onended!
+  ctx.currentTime += 3.75
+  sync(0)
+  assert(prior.stopped && !prior.onended)
+  late()
+  ctx.currentTime += 60
+  sync(0.5)
+  assert.equal(ctx.last.offset, 3.75)
+  assert.equal(ctx.last.buffer, prior.buffer)
+  assert.equal(urls.length, 1)
+  sync(0)
   player.next()
-  assert(media.paused)
-  assert.equal(heard.at(-1), 'milky-lofi')
+  assert(!player.current.playing)
+  assert.equal(urls.length, 1)
+  assert.equal(seen.at(-1), 'milky-lofi')
   close()
   player.select(true)
   player.select(false)
-  player.sync(0.5)
+  sync(0.5)
+  await flush()
   assert.equal(player.current.id, 'milky-lofi')
   player.next()
+  await flush()
   assert.equal(player.current.id, 'milky-jazz')
-  assert.equal(heard.at(-1), 'milky-lofi')
+  assert.equal(seen.at(-1), 'milky-lofi')
 })
-test('a shared song can cross playlists seamlessly, a rejected unlock retries on the same element', async () => {
-  const { media, player } = fixture()
-  media.blocked = true
-  player.sync(0.5)
-  await Promise.resolve()
-  assert(!player.current.playing)
-  media.blocked = false
-  player.sync(0.5)
-  assert(player.current.playing)
-  assert.equal(media.urls.length, 1)
+test('stale decodes cannot take over and a shared song crosses scenes without restart', async (t) => {
+  const { player, ctx, sync, urls } = fixture(t)
+  let complete!: () => void
+  const initial = ctx.decodeAudioData
+  ctx.decodeAudioData = async () => {
+    await new Promise<void>((resolve) => {
+      complete = resolve
+    })
+    return { duration: 32 }
+  }
+  sync(0.4)
+  await flush()
+  ctx.decodeAudioData = initial
   for (let i = 0; i < 4; i++) player.next()
-  const loads = media.urls.length
+  await flush()
+  complete()
+  await flush()
+  const count = urls.length
+  assert.equal(ctx.sources.length, 1)
+  assert.equal(ctx.last.buffer?.duration, 35)
   player.select(true)
-  assert.equal(media.urls.length, loads)
+  assert.equal(urls.length, count)
+  assert.equal(ctx.sources.length, 1)
   assert.equal(player.current.count, 4)
   player.select(false)
   assert.equal(player.current.id, 'milky-edm')
 })
-test('broken sources skip up to one rotation, then stop until explicit retry', () => {
-  const { media, player } = fixture()
-  player.sync(0.4)
-  for (let i = 0; i < 12; i++) media.fail()
-  assert.equal(media.urls.length, playlists.lobby.length)
-  player.sync(0.5)
-  assert.equal(media.urls.length, playlists.lobby.length)
+test('decode errors skip at most one rotation until explicit retry', async (t) => {
+  const { player, ctx, sync, urls } = fixture(t)
+  const good = ctx.decodeAudioData
+  ctx.decodeAudioData = async () => {
+    throw Error('bad audio')
+  }
+  sync(0.5)
+  await flush()
+  assert.equal(urls.length, playlists.lobby.length)
+  sync(0.4)
+  assert.equal(urls.length, playlists.lobby.length)
+  ctx.decodeAudioData = good
   player.retry()
-  assert.equal(media.urls.length, playlists.lobby.length + 1)
-  player.sync(0)
-  media.fail()
-  assert.equal(media.urls.length, playlists.lobby.length + 1)
-  player.sync(0.5)
-  assert.equal(media.urls.length, playlists.lobby.length + 2)
+  await flush()
+  assert.equal(urls.length, playlists.lobby.length + 1)
   assert(player.current.playing)
+})
+
+test('iOS pagehide without pageshow, stalled interruption and closed context recover music, speech and effects', async (t) => {
+  const win = new EventTarget(),
+    doc = Object.assign(new EventTarget(), { hidden: false })
+  const contexts: Context[] = []
+  const originals = new Map<string, PropertyDescriptor | undefined>()
+  for (const [k, v] of Object.entries({
+    window: win,
+    document: doc,
+    Audio: class {
+      constructor() {
+        throw Error('unexpected media element')
+      }
+    },
+    AudioContext: class extends Context {
+      constructor() {
+        super()
+        contexts.push(this)
+      }
+    },
+  })) {
+    originals.set(k, Object.getOwnPropertyDescriptor(globalThis, k))
+    Object.defineProperty(globalThis, k, { value: v, configurable: true })
+  }
+  t.after(() => {
+    for (const [k, v] of originals)
+      if (v) Object.defineProperty(globalThis, k, v)
+      else Reflect.deleteProperty(globalThis, k)
+  })
+  t.mock.method(globalThis, 'fetch', async (url: string) =>
+    url.includes('milky-') || url.includes('voices/')
+      ? new Response('mp3')
+      : new Response(null, { status: 503 }),
+  )
+  const sound = new Sound()
+  const dispatch = (event: string) => win.dispatchEvent(new Event(event))
+  const show = () => doc.dispatchEvent(new Event('visibilitychange'))
+  dispatch('focus')
+  assert.equal(contexts.length, 0)
+  dispatch('touchend')
+  await flush()
+  const ctx = contexts[0]
+  assert(sound.music.current.playing)
+  ctx.currentTime += 7
+  dispatch('pagehide')
+  assert.equal(sound.effects.voiceBus()!.master.gain.value, 0)
+  assert(!sound.music.current.playing)
+  ctx.currentTime += 300
+  show()
+  assert.equal(ctx.last.offset, 7)
+  assert(sound.music.current.playing)
+  assert.equal(sound.effects.voiceBus()!.master.gain.value, prefs.effects)
+  sound.heroes.select('cat')
+  await flush()
+  assert.equal(ctx.last.buffer?.duration, 35)
+  ctx.change('interrupted')
+  ctx.stalled = true
+  dispatch('focus')
+  assert.equal(ctx.resumes, 1)
+  assert(!sound.music.current.playing)
+  ctx.stalled = false
+  dispatch('click')
+  await flush()
+  assert.equal(ctx.resumes, 2)
+  assert(sound.music.current.playing)
+  ctx.change('suspended')
+  dispatch('pointerdown')
+  await flush()
+  assert(sound.music.current.playing)
+  await ctx.close()
+  assert(!sound.music.current.playing)
+  dispatch('keydown')
+  assert.equal(contexts.length, 2)
+  assert(sound.music.current.playing)
+  assert.equal(contexts[1].last.offset, 7)
+  doc.hidden = true
+  show()
+  dispatch('click')
+  assert(!sound.music.current.playing)
+  doc.hidden = false
+  dispatch('pageshow')
+  assert(sound.music.current.playing)
+  sound.effects.dispose()
 })

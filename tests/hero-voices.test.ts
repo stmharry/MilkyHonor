@@ -139,7 +139,7 @@ test('decoded picks use a bounded least-recently-used cache across scenes', asyn
   assert.equal(requests.filter((url) => url === voiceURL('sigma', 'select')).length, 2)
 })
 
-for (const hero of ['frog', 'powder'] as const) {
+for (const hero of ['frog', 'powder', 'little'] as const) {
   test(hero + ' selection, ultimates and queued kills have independent cycles across matches and mute', async (t) => {
     const { voices, started, requests } = fixture(t)
     const expected: string[] = []

@@ -4,40 +4,39 @@ import { Soundtrack } from './music.ts'
 import { Sfx } from './sfx.ts'
 
 export class Sound {
-  readonly effects = new Sfx()
+  readonly effects = new Sfx(() => this.sync())
   readonly heroes = new HeroVoices(() => this.effects.voiceBus())
   readonly music = new Soundtrack()
   private unlocked = false
   private away = false
   constructor() {
-    const unlock = () => {
-      if (prefs.muted) return
-      this.unlocked = true
-      // Safari may suspend a previously unlocked context on a background tab.
-      // Reuse it and offer every fresh gesture a chance to resume playback.
-      this.effects.unlock()
-      if (!this.music.current.playing) this.sync()
+    // A standalone iOS app can receive pagehide without a matching pageshow.
+    // A visible document or fresh gesture independently ends that absence.
+    const foreground = (gesture: boolean) => {
+      this.away = false
+      if (!prefs.muted && !document.hidden) {
+        if (gesture) this.unlocked = true
+        if (this.unlocked) this.effects.unlock(gesture)
+      }
+      this.sync()
     }
-    window.addEventListener('pointerdown', unlock, true)
-    window.addEventListener('pointerup', unlock, true)
-    window.addEventListener('keydown', unlock, true)
+    const unlock = () => foreground(true)
+    for (const event of ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'])
+      window.addEventListener(event, unlock, { capture: true, passive: true })
     window.addEventListener('online', () => this.music.retry())
     window.addEventListener('pagehide', () => {
       this.away = true
       this.sync()
     })
-    window.addEventListener('pageshow', () => {
-      this.away = false
-      this.sync()
-    })
-    document.addEventListener('visibilitychange', () => this.sync())
+    for (const event of ['pageshow', 'focus']) window.addEventListener(event, () => foreground(false))
+    document.addEventListener('visibilitychange', () => (document.hidden ? this.sync() : foreground(false)))
     this.sync()
   }
   sync() {
     const quiet = prefs.muted || document.hidden || this.away
     this.effects.setVolume(quiet ? 0 : prefs.effects)
-    this.heroes.setEnabled(prefs.heroVoices && !quiet && prefs.effects > 0)
     const bus = this.effects.voiceBus()
+    this.heroes.setEnabled(prefs.heroVoices && !quiet && prefs.effects > 0 && !!bus)
     this.music.sync(!quiet && this.unlocked ? prefs.music : 0, bus?.context, bus?.output)
   }
   play(battle: boolean) {

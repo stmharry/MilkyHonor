@@ -1,47 +1,106 @@
-// Observe the real media stream and Web Audio output on the same element the
-// game unlocks. Only seeking close to a real ending accelerates the rotation.
+// Measure the real decoded soundtrack down the game's Web Audio gain path.
+// Speed up a source only when a test requires its natural ended event.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { playTest } from './play-test.mjs'
 import { playlists, trackNames } from '../src/view/music.ts'
 
 function observe() {
-  const probe = (window.tracks = { played: [], ended: [], errors: [], peaks: {}, elements: new Set() })
-  const play = HTMLMediaElement.prototype.play
-  HTMLMediaElement.prototype.play = function (...args) {
-    if (this.src.includes('/audio/')) {
-      probe.media = this
-      if (!probe.elements.has(this)) {
-        probe.elements.add(this)
-        const song = () => this.currentSrc.split('/').pop().slice(0, -4)
-        this.addEventListener('playing', () => probe.played.push(song()))
-        this.addEventListener('ended', () => probe.ended.push(song()), true)
-        this.addEventListener('error', () => probe.errors.push([this.src, this.error?.message]))
+  const probe = (window.tracks = {
+    played: [],
+    ended: [],
+    errors: [],
+    peaks: {},
+    contexts: new Set(),
+    media: 0,
+  })
+  const urls = new WeakMap(),
+    gains = new WeakMap(),
+    observed = new WeakSet()
+  window.Audio = class extends Audio {
+    constructor(...args) {
+      super(...args)
+      probe.media++
+    }
+  }
+  const fetch = window.fetch
+  window.fetch = async (...args) => {
+    const result = await fetch.apply(window, args)
+    const id = String(args[0]).match(/\/audio\/(?!sfx-sprite)([^/]+)\.mp3$/)?.[1]
+    if (id) {
+      const read = result.arrayBuffer.bind(result)
+      result.arrayBuffer = async () => {
+        const data = await read()
+        urls.set(data, id)
+        return data
       }
     }
-    return play.apply(this, args)
+    return result
   }
-  const source = AudioContext.prototype.createMediaElementSource
-  AudioContext.prototype.createMediaElementSource = function (media) {
-    const input = source.call(this, media)
-    const connect = input.connect.bind(input)
-    input.connect = (node, ...ports) => {
-      probe.gain = node
-      const analyser = this.createAnalyser()
-      const values = new Float32Array(analyser.fftSize)
-      node.connect(analyser)
-      setInterval(() => {
-        if (!media.currentSrc || media.paused) return
-        const song = media.currentSrc.split('/').pop().slice(0, -4)
-        analyser.getFloatTimeDomainData(values)
-        let peak = 0
-        for (const value of values) peak = Math.max(peak, Math.abs(value))
-        probe.peaks[song] = Math.max(probe.peaks[song] ?? 0, peak)
-      }, 40)
-      return connect(node, ...ports)
+  const decode = AudioContext.prototype.decodeAudioData
+  AudioContext.prototype.decodeAudioData = function (...args) {
+    const id = urls.get(args[0])
+    const result = decode.apply(this, args)
+    if (id)
+      result.then(
+        (buffer) => urls.set(buffer, id),
+        (e) => probe.errors.push(String(e)),
+      )
+    return result
+  }
+  const connect = AudioBufferSourceNode.prototype.connect
+  AudioBufferSourceNode.prototype.connect = function (target, ...args) {
+    if (urls.has(this.buffer)) gains.set(this, target)
+    return connect.call(this, target, ...args)
+  }
+  const stop = AudioBufferSourceNode.prototype.stop
+  AudioBufferSourceNode.prototype.stop = function (...args) {
+    if (this === probe.source) {
+      probe.offset += this.context.currentTime - probe.begin
+      probe.source = undefined
     }
-    return input
+    return stop.apply(this, args)
   }
+  const start = AudioBufferSourceNode.prototype.start
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    const id = urls.get(this.buffer)
+    if (!id) return start.apply(this, args)
+    const ctx = this.context,
+      gain = gains.get(this)
+    if (probe.source) probe.errors.push('overlapping tracks')
+    probe.contexts.add(ctx)
+    probe.played.push(id)
+    probe.source = this
+    probe.id = id
+    probe.offset = args[1] || 0
+    probe.begin = ctx.currentTime
+    probe.gain = gain
+    if (!observed.has(gain)) {
+      observed.add(gain)
+      const meter = ctx.createAnalyser()
+      gain.connect(meter)
+      const values = new Float32Array(meter.fftSize)
+      setInterval(() => {
+        if (!probe.source || probe.gain !== gain) return
+        meter.getFloatTimeDomainData(values)
+        let peak = 0
+        for (const v of values) peak = Math.max(peak, Math.abs(v))
+        probe.peaks[probe.id] = Math.max(peak, probe.peaks[probe.id] || 0)
+      }, 35)
+    }
+    this.addEventListener(
+      'ended',
+      () => {
+        if (probe.source === this) {
+          probe.ended.push(id)
+          probe.source = undefined
+        }
+      },
+      { capture: true, once: true },
+    )
+    return start.apply(this, args)
+  }
+  probe.time = () => probe.offset + (probe.source ? probe.source.context.currentTime - probe.begin : 0)
 }
 await playTest(
   'music',
@@ -51,7 +110,7 @@ await playTest(
     await context.setOffline(true)
     await page.reload()
     await ready()
-    assert.equal(await page.evaluate(() => tracks.elements.size), 0)
+    assert.equal(await page.evaluate(() => tracks.contexts.size), 0)
     const ids = Object.keys(trackNames)
     const ranges = await page.evaluate(async (ids) => {
       const results = []
@@ -73,14 +132,14 @@ await playTest(
     const open = () => tap('[data-act=settings]')
     const close = () => tap('dialog[open] header [data-dismiss]')
     const next = () => tap('[data-next-track]')
-    const time = () => page.evaluate(() => tracks.media.currentTime)
+    const time = () => page.evaluate(() => tracks.time())
     const summary = () =>
       page.evaluate(() => ({
-        src: tracks.media?.src,
-        time: tracks.media?.currentTime,
-        duration: tracks.media?.duration,
-        elements: tracks.elements.size,
-        paused: tracks.media?.paused,
+        id: tracks.id,
+        time: tracks.time(),
+        media: tracks.media,
+        contexts: tracks.contexts.size,
+        playing: !!tracks.source,
         gain: tracks.gain?.gain.value,
         state: tracks.gain?.context.state,
         played: tracks.played,
@@ -92,12 +151,12 @@ await playTest(
       try {
         await page.waitForFunction(
           (id) => {
-            const { media, peaks } = tracks
+            const { source, peaks } = tracks
             return (
-              media &&
-              !media.paused &&
-              media.currentTime > 0.1 &&
-              media.currentSrc.endsWith('/' + id + '.mp3') &&
+              source &&
+              tracks.id === id &&
+              tracks.time() > 0.1 &&
+              source.context.state === 'running' &&
               peaks[id] > 0.0001 &&
               document.querySelector('.playing [data-track]')?.dataset.track === id
             )
@@ -112,7 +171,7 @@ await playTest(
       }
     }
     const paused = async () => {
-      await page.waitForFunction(() => tracks.media.paused && !document.querySelector('.music-row.playing'))
+      await page.waitForFunction(() => !tracks.source && !document.querySelector('.music-row.playing'))
       const t = await time()
       await page.waitForTimeout(165)
       assert(Math.abs((await time()) - t) < 0.075)
@@ -125,8 +184,7 @@ await playTest(
       }, n)
     const finish = async () => {
       await page.evaluate(() => {
-        const audio = tracks.media
-        audio.currentTime = audio.duration - 0.45
+        tracks.source.playbackRate.value = 32
       })
     }
     const [roll, lofi, jazz, chip, flute, edm] = playlists.lobby
@@ -134,6 +192,19 @@ await playTest(
     await open()
     await playing(roll)
     await shot('roll-call')
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    const hiddenAt = await paused()
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await playing(roll)
+    assert(Math.abs((await page.evaluate(() => tracks.offset)) - hiddenAt) < 0.05)
+    await page.evaluate(() => tracks.source.context.suspend())
+    await paused()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await playing(roll)
+    assert.equal((await summary()).media, 0)
+    console.log(
+      'Recovered after pagehide without pageshow and after suspending a live context. No media player created.',
+    )
     await finish()
     await playing(lofi)
     assert.deepEqual((await summary()).ended, [roll])
@@ -219,8 +290,9 @@ await playTest(
     await open()
     await playing(lofi)
     const report = await summary()
-    console.log('Output on a single gesture-unlocked media element', report)
-    assert.equal(report.elements, 1)
+    console.log('Output on a single gesture-unlocked AudioContext', report)
+    assert.equal(report.contexts, 1)
+    assert.equal(report.media, 0)
     assert.deepEqual(report.errors, [])
     assert.deepEqual(report.ended, [roll, edm, flute])
     assert.deepEqual(Object.keys(report.peaks).sort(), ids.sort())

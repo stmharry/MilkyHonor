@@ -120,6 +120,8 @@ export class Sfx {
   private output?: AudioNode
   private mix?: Hybrid
   private resuming?: Promise<void>
+  private attempted = -Infinity
+  private gestureResume = false
   private readonly actions = new ActionAudio()
   private volume = 0.65
   private readonly cache = new Map<Stinger, AudioBuffer>()
@@ -133,9 +135,12 @@ export class Sfx {
   private gateSeat?: Feedback | Vec
   private disposed = false
 
-  unlock(): void {
+  constructor(private readonly onStateChange?: () => void) {}
+
+  unlock(gesture = true): void {
     if (this.disposed || typeof AudioContext === 'undefined') return
     try {
+      if (this.context?.state === 'closed') this.detach()
       if (!this.context) {
         const ctx = new AudioContext()
         this.output = ceiling(ctx, ctx.destination, 0.65, 0.94)
@@ -143,6 +148,7 @@ export class Sfx {
         this.master.gain.value = this.volume
         this.master.connect(this.output)
         this.context = ctx
+        ctx.addEventListener?.('statechange', this.changed)
         this.mix = new Hybrid(ctx, this.master)
         this.mix.mute(!this.volume)
         // Begin both loads, but never await a network request on the input path.
@@ -153,17 +159,32 @@ export class Sfx {
         prime.onended = () => prime.disconnect()
         prime.start()
       }
-      if (this.context.state !== 'running' && !this.resuming) {
-        this.resuming = this.context
+      // A resume promise can remain unsettled across an iOS interruption.
+      // A real tap must supersede a background attempt, even in the same frame.
+      const now = performance.now()
+      if (
+        this.context.state !== 'running' &&
+        (!this.resuming || now - this.attempted >= 400 || (gesture && !this.gestureResume))
+      ) {
+        this.gestureResume = gesture
+        this.attempted = now
+        const request = this.context
           .resume()
           .catch(() => {})
           .finally(() => {
-            this.resuming = undefined
+            if (this.resuming === request) this.resuming = undefined
           })
+        this.resuming = request
       }
     } catch {
       // Some embedded web views deny audio, even during a gesture.
     }
+  }
+
+  private changed = () => {
+    this.resuming = undefined
+    if (this.context?.state === 'closed') this.detach()
+    this.onStateChange?.()
   }
 
   voiceBus() {
@@ -298,18 +319,25 @@ export class Sfx {
     this.fresh.length = this.launches.length = 0
   }
 
-  dispose() {
-    if (this.disposed) return
-    this.disposed = true
-    this.endMatch()
+  private detach() {
+    this.context?.removeEventListener?.('statechange', this.changed)
+    this.resuming = undefined
     this.mix?.dispose()
     this.mix = undefined
     this.master?.disconnect()
     this.output?.disconnect()
-    if (this.context) void this.context.close().catch(() => {})
     this.master = undefined
     this.context = undefined
     this.output = undefined
     this.cache.clear()
+  }
+
+  dispose() {
+    if (this.disposed) return
+    this.disposed = true
+    this.endMatch()
+    const context = this.context
+    this.detach()
+    if (context && context.state !== 'closed') void context.close().catch(() => {})
   }
 }

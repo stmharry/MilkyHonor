@@ -62,15 +62,15 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 進入大廳後輕點一下，就能聽見奶氏家族點名歌。開啟 **設定 → 下一首** 可切換歌曲。大廳與戰場各有播放順序，切換選角和房間時，音樂會繼續播放。
 
-Tap or press a key to start the original vocal. Open **Settings → Next Track** to skip. The lobby cycles through roll call, lo-fi, bossa nova, 8-bit, canyon orchestra and electronic dance. Matches cycle through canyon orchestra, electronic dance, Across the Tea Gardens and 8-bit. The game remembers both positions until you reload. All seven songs work offline once the installer shows **Offline ready**.
+Tap or press a key to start the original vocal. Open **Settings → Next Track** to skip. The lobby cycles through roll call, lo-fi, bossa nova, 8-bit, canyon orchestra and electronic dance. Matches cycle through canyon orchestra, electronic dance, Across the Tea Gardens and 8-bit. The game remembers both positions until you reload. When you switch away, the game pauses the song and saves your position. If iOS keeps the audio session suspended when you return, tap once to resume. All seven songs work offline once the installer shows **Offline ready**.
 
 ## 英雄語音 · Hero voices
 
-奶蛙和奶粉各有七段台詞，兩段選角、兩段大招和三段擊殺笑聲會分別輪播。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
+奶蛙、奶粉和小奶蛙各有七段台詞，兩段選角、兩段大招和三段擊殺笑聲會分別輪播。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
 
 All 17 heroes keep their voices in every UI language. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
-All 59 recordings ship with the game. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
+All 63 recordings ship with the game. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
 
 ## Controls
 
@@ -109,7 +109,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.6.1/MilkyHonor-1.6.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.6.2/MilkyHonor-1.6.2.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
 
 From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
