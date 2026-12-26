@@ -4,6 +4,7 @@ dist-server/
 test-results/
 .playwright/
 .env*
+.hero-takes/
 *.log
 *.tsbuildinfo
 .DS_Store

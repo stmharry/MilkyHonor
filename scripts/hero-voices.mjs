@@ -1,5 +1,5 @@
 // Offline authoring only. No generation code or provider details are imported
-// by the game. Rerunning the job skips completed takes unless --force is set.
+// by the game. Re-mastering a cached take does not spend another credit.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -12,27 +12,7 @@ import { loadFishConfig } from '../server/env.ts'
 import { readFishAudio } from '../server/fish.ts'
 import { validFishMp3 } from '../server/fish-mp3.ts'
 
-// Character pitch, preferred pace and acting cues for pick, ultimate and kill.
-// Give each hero a consistent register across takes on the same narrator.
-const parts = {
-  frog: [0.94, 0.95, 'calm', 'shouting', 'relaxed'],
-  powder: [0.89, 0.98, 'confident', 'intense', 'surprised'],
-  bean: [1.16, 1.08, 'amused', 'excited', 'nervous'],
-  sigma: [0.81, 0.9, 'serious', 'intense', 'whispering'],
-  dog: [1.02, 1.08, 'excited', 'shouting', 'cheerful'],
-  cat: [1.09, 1.01, 'whispering', 'intense', 'teasing'],
-  mouse: [1.24, 1.15, 'playful', 'excited', 'amused'],
-  rabbit: [1.14, 1.12, 'cheerful', 'urgent', 'confident'],
-  rooster: [0.98, 1.06, 'confident', 'shouting', 'stern'],
-  fish: [0.9, 0.92, 'relaxed', 'dramatic', 'calm'],
-  soy: [1.04, 0.98, 'warm', 'excited', 'relieved'],
-  tea: [1.1, 1.04, 'playful', 'dramatic', 'amused'],
-  little: [1.27, 1.04, 'hesitant', 'excited', 'surprised'],
-  egg: [0.84, 0.93, 'relaxed', 'shouting', 'serious'],
-  veil: [0.93, 0.99, 'whispering', 'urgent', 'calm'],
-  bottle: [1.05, 0.96, 'gentle', 'warm', 'conversational'],
-  trickster: [0.87, 1.03, 'mischievous', 'shouting', 'amused'],
-}
+import { readCast, engine } from './voice-cast.ts'
 const root = fileURLToPath(new URL('../public/', import.meta.url))
 const rate = 24000
 const s16 = ['-ar', String(rate), '-ac', '1', '-f', 's16le']
@@ -62,7 +42,21 @@ function run(data, args) {
   )
 }
 function decode(data) {
-  return run(data, ['-f', 'mp3', '-i', 'pipe:0', '-t', '12', ...s16])
+  const wav = data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WAVE'
+  if (!wav && !validFishMp3(data)) throw Error('Expected PCM WAV or a complete MP3')
+  if (wav && (data.toString('ascii', 12, 16) !== 'fmt ' || data.length < 44 || data.readUInt16LE(20) !== 1))
+    throw Error('Only uncompressed PCM WAV is supported')
+  return run(data, [
+    '-protocol_whitelist',
+    'pipe',
+    '-f',
+    wav ? 'wav' : 'mp3',
+    '-i',
+    'pipe:0',
+    '-t',
+    '12',
+    ...s16,
+  ])
 }
 function level(bytes) {
   let peak = 0,
@@ -74,7 +68,7 @@ function level(bytes) {
   }
   return { peak, rms: Math.sqrt(sum / Math.max(1, bytes.length / 2)), seconds: bytes.length / (2 * rate) }
 }
-function trim(data) {
+function trim(data, beforeEffect = false) {
   // Trim only outer silence. A pause in the middle can be the whole joke.
   const block = (rate / 100) * 2
   const floor = Math.max(0.0015, level(data).rms * 0.032)
@@ -83,11 +77,24 @@ function trim(data) {
   while (i < j && level(data.subarray(i, i + block)).rms < floor) i += block
   while (j > i && level(data.subarray(j - block, j)).rms < floor) j -= block
   if (j - i < block * 20) throw Error('No speech in take')
-  return data.subarray(Math.max(0, i - 5 * block), Math.min(data.length, j + 9 * block))
+  // The 45 ms dry gap replaces the normal release padding for tagged lines.
+  return data.subarray(Math.max(0, i - 5 * block), Math.min(data.length, j + (beforeEffect ? 1 : 9) * block))
 }
-function master(bytes, hero, cue) {
-  const dry = trim(decode(bytes))
-  const pitch = parts[hero][0]
+// Keep tiny edge fades on both speech and effects. Tails are separate sounds
+// after the last syllable, never part of the speech compressor's input.
+function normalize(pcm, target, ceiling) {
+  const { rms, peak } = level(pcm)
+  if (!peak || rms < 0.002) throw Error('Silent take')
+  const gain = Math.min(target / rms, ceiling / peak)
+  const fade = Math.floor(rate * 0.006) * 2
+  for (let i = 0; i < pcm.length; i += 2) {
+    const edge = Math.min(1, i / fade, (pcm.length - 2 - i) / fade)
+    pcm.writeInt16LE(Math.round(pcm.readInt16LE(i) * gain * edge), i)
+  }
+  return pcm
+}
+function master(bytes, hero, cue, { pitch, tail }) {
+  const dry = trim(decode(bytes), !!tail)
   const time = level(dry).seconds
   const duration = Math.max(1.02, Math.min(2.28, time))
   const tempo = time / duration / pitch
@@ -108,15 +115,24 @@ function master(bytes, hero, cue) {
       ',acompressor=threshold=0.12:ratio=3:attack=8:release=70',
     ...s16,
   ])
-  const { rms, peak } = level(shaped)
-  if (!peak || rms < 0.002) throw Error('Silent take')
-  const gain = Math.min((cue === 'ultimate' ? 0.16 : 0.13) / rms, 0.865 / peak)
-  return run(shaped, [
+  const voice = normalize(shaped, cue === 'ultimate' ? 0.16 : 0.13, 0.865)
+  if (tail) {
+    const effect = normalize(Buffer.from(decode(tail)), 0.09, 0.6)
+    const gap = Buffer.alloc(Math.round(0.045 * rate) * 2)
+    const combined = encode(Buffer.concat([voice, gap, effect]))
+    if (combined.length / 6000 <= 2.3) {
+      console.log('Appended dry effect', hero, cue)
+      return combined
+    }
+    console.log('Omitted long tail', hero, cue)
+  }
+  return encode(voice)
+}
+function encode(pcm) {
+  return run(pcm, [
     ...s16,
     '-i',
     'pipe:0',
-    '-af',
-    'volume=' + gain,
     '-map_metadata',
     '-1',
     '-c:a',
@@ -136,10 +152,7 @@ function master(bytes, hero, cue) {
   ])
 }
 
-async function record(config, hero, cue) {
-  const [, pace, ...tags] = parts[hero]
-  const direction = tags[VOICE_CUES.indexOf(cue)]
-  const text = '[' + direction + '] ' + voiceLines[hero][cue]
+async function record(config, hero, cue, body) {
   const signal = AbortSignal.timeout(30000)
   const response = await fetch('https://api.fish.audio/v1/tts', {
     method: 'POST',
@@ -148,17 +161,9 @@ async function record(config, hero, cue) {
     headers: {
       Authorization: 'Bearer ' + config.apiKey,
       'Content-Type': 'application/json',
-      model: 's2-pro',
+      model: engine,
     },
-    body: JSON.stringify({
-      text,
-      format: 'mp3',
-      reference_id: config.voices?.tw ?? config.voice,
-      latency: 'normal',
-      temperature: cue === 'ultimate' ? 0.94 : 0.84,
-      top_p: 0.9,
-      prosody: { speed: pace, volume: 0 },
-    }),
+    body,
   })
   const bytes = await readFishAudio(response, signal)
   // Never print server bodies, request headers, reference IDs or provider URLs.
@@ -167,6 +172,10 @@ async function record(config, hero, cue) {
 }
 function verify(bytes, hero, cue) {
   if (!validFishMp3(bytes) || bytes.length > 18000) throw Error('Invalid compact MP3 for ' + hero + '/' + cue)
+  for (let i = 0; i < bytes.length; i += 144) {
+    if (bytes[i] !== 255 || (bytes[i + 1] & 254) !== 242 || bytes[i + 2] !== 100 || bytes[i + 3] >> 6 !== 3)
+      throw Error('Expected headerless 24 kHz mono 48 kbps CBR for ' + hero + '/' + cue)
+  }
   const { seconds, rms, peak } = level(decode(bytes))
   if (seconds < 0.88 || seconds > 2.62 || rms < 0.025 || peak >= 0.9999)
     throw Error(
@@ -183,11 +192,11 @@ function verify(bytes, hero, cue) {
     )
   return { seconds, rms, peak }
 }
-function commit(path, bytes) {
-  mkdirSync(dirname(path), { recursive: true })
+function commit(path, bytes, mode = 0o644) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   const pending = path + '.' + process.pid + '.tmp'
   try {
-    writeFileSync(pending, bytes, { flag: 'wx' })
+    writeFileSync(pending, bytes, { flag: 'wx', mode })
     renameSync(pending, path)
   } finally {
     if (existsSync(pending)) unlinkSync(pending)
@@ -197,6 +206,8 @@ function commit(path, bytes) {
 async function main() {
   const { values } = parseArgs({
     options: {
+      blueprint: { type: 'string' },
+      'cache-only': { type: 'boolean' },
       hero: { type: 'string' },
       cue: { type: 'string' },
       force: { type: 'boolean' },
@@ -204,8 +215,16 @@ async function main() {
       generate: { type: 'boolean' },
     },
   })
-  if (!!values.check === !!values.generate || (values.check && values.force))
-    throw Error('Choose --check or --generate [--force]')
+  if (
+    !!values.check === !!values.generate ||
+    (values.check && (values.force || values.blueprint || values['cache-only']))
+  )
+    throw Error('Choose --check or --generate --blueprint <private JSON>')
+  if (values.generate && !values.blueprint) throw Error('Missing --blueprint <private JSON>')
+  if (values.force && (!values.hero || !values.cue || values['cache-only']))
+    throw Error('A paid retake needs both --hero and --cue')
+  const cast = values.generate ? readCast(values.blueprint) : null
+  const cache = cast && resolve(dirname(values.blueprint), '.hero-takes')
   if (values.hero !== undefined && !HERO_IDS.includes(values.hero)) throw Error('Unknown hero')
   if (values.cue !== undefined && !VOICE_CUES.includes(values.cue)) throw Error('Unknown voice cue')
   const installed = execFileSync(ffmpeg, ['-hide_banner', '-encoders'], { encoding: 'utf8' })
@@ -216,21 +235,39 @@ async function main() {
   for (const hero of values.hero ? [values.hero] : HERO_IDS)
     for (const cue of values.cue ? [values.cue] : VOICE_CUES) {
       const path = where(hero, cue)
-      const fresh = values.generate && (values.force || !existsSync(path))
       let data
-      if (fresh) {
-        const config = loadFishConfig()
-        if (!config) throw Error('Set FISH_AUDIO_API_KEY in the private home environment')
-        if (count++) await delay(250)
-        const bytes = await record(config, hero, cue)
-        data = master(bytes, hero, cue)
+      let source = 'Verified'
+      if (cast) {
+        const take = cast.get(hero + '/' + cue)
+        if (take.mastered) {
+          data = take.mastered
+          source = 'Reused master'
+        } else {
+          const file = resolve(cache, take.key + '.mp3')
+          let bytes = take.local
+          source = 'Local'
+          if (!bytes && !values.force && existsSync(file)) {
+            bytes = readFileSync(file)
+            source = 'Cached'
+          }
+          if (!bytes) {
+            if (values['cache-only']) throw Error('No saved take for ' + hero + '/' + cue)
+            const config = loadFishConfig()
+            if (!config) throw Error('Set FISH_AUDIO_API_KEY in the private home environment')
+            if (count++) await delay(250)
+            bytes = await record(config, hero, cue, take.body)
+            commit(file, bytes, 0o600)
+            source = 'Recorded'
+          }
+          data = master(bytes, hero, cue, take)
+        }
       } else data = readFileSync(path)
       const stats = verify(data, hero, cue)
-      if (fresh) commit(path, data)
+      if (cast) commit(path, data)
       all.push(stats)
       total += data.length
       console.log(
-        fresh ? 'Generated' : 'Verified',
+        source,
         hero,
         cue,
         voiceLines[hero][cue],
@@ -242,6 +279,7 @@ async function main() {
         round(stats.rms),
       )
     }
+  if (total > 768 * 1024) throw Error('Voice bank exceeds 768 KiB')
   const durations = all.map((t) => t.seconds)
   console.log(
     all.length,

@@ -229,8 +229,10 @@ npm run dev
 The game ships with finished clips. Building and playing never invoke the generator. The [scripts and cue IDs](src/art/voices.ts) are shared with the [recording tool](scripts/hero-voices.mjs).
 
 - Run `npm run voices:check` for a local decode, level and duration check with FFmpeg. Set `FFMPEG` to its executable path if needed. The unit suite checks each MPEG frame without FFmpeg.
-- To record missing lines, install FFmpeg with libmp3lame and set `FISH_AUDIO_API_KEY` in your private home `~/.env`. You can supply a voice you have permission to use with `FISH_AUDIO_VOICE_TW` or `FISH_AUDIO_VOICE`. Run `npm run voices:generate`. This sends the scripted lines to Fish Audio s2-pro and can use paid quota.
-- The generator skips existing clips. To replace one line after editing it, run `npm run voices:generate -- --hero=frog --cue=ultimate --force`. Review the recording before committing it. Keep the environment file private.
+- To author a new cast, use FFmpeg with libmp3lame and a [private cast file](scripts/voice-cast.ts) outside this project. Supply a distinct authorized voice for every hero, the exact game transcripts, acting directions, pace and pitch. Hero recordings have no fallback to the TV commentators. Keep voice references, source recordings and credentials private.
+- Put `FISH_AUDIO_API_KEY` in your private home `~/.env`. Run `npm run voices:generate -- --blueprint "$CAST" --hero=cat --cue=select` with `CAST` set to the file path. Omit both filters to rebuild the bank. Fish Audio s2-pro can charge for every new request. The tool reuses matching takes in a private `.hero-takes` directory beside the cast file. Add `--cache-only` to prevent all requests or `--force` with a specific hero and cue to redo one take.
+- A local PCM WAV or MP3 and its SHA-256 can replace a generated source. A mastered clip is copied exactly. A verified CC0 effect plays after a 45 ms gap if the complete file fits in 2.30 seconds. Listen through the final clips and check the [production notes](docs/art.md) before distributing a new bank.
+- Run `npm run test:skill-copy` after building to check the localized ability dialogs, combat panels, death recap and accessible controls. Add `MOBILE_WEBKIT=1` for WebKit.
 - `npm run test:voice-play` instruments real Web Audio sources and tests the offline recordings, saved preferences, solo and LAN casts, queued takedown, and cooldowns. Add `MOBILE_WEBKIT=1` for WebKit.
 
 ## Pages release

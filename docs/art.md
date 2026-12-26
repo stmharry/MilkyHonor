@@ -31,6 +31,14 @@ The 17 family actors use the supplied procedural character code as their startin
 
 High Noon and Across the Tea Gardens are original instrumental recordings generated for the game using Sound. Event cues are synthesized in Web Audio. Cloudrise and Daybreak are renamed static subsets of the Noto Sans TC/SC and Noto Serif TC outlines. The Latin display face is Cinzel. The font licenses are in [public/fonts](../public/fonts/).
 
+## Character recordings
+
+The selection, ultimate and takedown cues are original Mandarin readings. The cast uses 17 different Fish Audio voices. Each hero keeps one speaker across the three cues. The delivery is baked into the distributed MP3s, so local matches work offline. The private casting file, audition previews, raw takes and voice references are excluded from the game.
+
+The Rooster's call ends with a squeak from [Rubber chicken by ideaph](https://freesound.org/people/ideaph/sounds/738610/). The Trickster's takedown ends with a cut from [Evil Laugh by Fabrizio84](https://freesound.org/people/Fabrizio84/sounds/457971/). Both pages mark their recordings CC0. Neither sound plays over the spoken line.
+
+This is a personal game project. The [Fish voice library](https://fish.audio/voice-library/) includes community voices. Only two of the selected voices carried the provider’s licensed flag at recording time. Commercial clearance for the full cast has not been established. Review permissions for any commercial reuse.
+
 ## Garden bridge
 
 The built-in imagegen tool produced the [single-lane mode painting](../public/art/aram.webp). The client loads a 1200 × 480 WebP. The scene itself is procedural 3D geometry.
