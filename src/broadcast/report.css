@@ -89,9 +89,28 @@
   font-weight: 700;
   background: #ffffff09;
 }
-.br-report [data-watch-next] {
+.br-report [data-watch-next],
+.br-report [data-report-back] {
   background: linear-gradient(120deg, #ffe7b4, #dca65a);
   color: #122435;
+}
+.br-report[data-archived] .br-room {
+  white-space: normal;
+  text-wrap: balance;
+}
+.br-report[data-archived] button {
+  min-height: 44px;
+}
+@media (min-height: 600px) {
+  .br-report[data-archived] {
+    scroll-padding-top: calc(110px + env(safe-area-inset-top));
+  }
+  .br-report[data-archived] header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #061724;
+  }
 }
 .br-headline {
   position: relative;

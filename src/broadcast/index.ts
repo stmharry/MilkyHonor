@@ -127,6 +127,7 @@ export class Broadcast {
     this.watch = undefined
     if (this.stopped) return
     this.reset()
+    this.s.socket = undefined
     this.s.address = address
     this.s.error = undefined
     if (pin && !roomCode(pin)) return this.fail(tr(this.lang, words.digits))
@@ -159,6 +160,7 @@ export class Broadcast {
         this.fail(tr(this.lang, Object.hasOwn(words, code) ? words[code] : words.invalid))
       },
       watch: (room) => {
+        this.s.socket = url
         if (this.s.custom) {
           try {
             localStorage.setItem(key, url)

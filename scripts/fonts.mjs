@@ -19,7 +19,12 @@ const special =
   '奶蛙榮耀荣耀對戰對战單挑訓練場单挑训练场經典峽谷经典峡谷排位賽赛英雄選擇选择開始匹配進入開戰开始进入戰鬥出發英雄備战備戰闖關上陣加入房間創建連線區域網結算勝利失敗對決一血二連擊破三殺四五絕世天下無雙團滅造型商店銘文晶石房间设置設定音效說明帮助名字儲存恢復征召徵召禁用确认確認退出重玩'
 const chars = (s) =>
   new Set((s.match(/[\p{Script=Han}\u3001-\u301f\uff01-\uff60]/gu) ?? []).map((c) => c.codePointAt(0)))
-const base = chars(special + source + '，。？！、（）「」％：；【】《》～胖虎阿')
+// On kiosk TVs without CJK system fonts, include common surnames and
+// nickname characters in addition to the localised interface.
+const names =
+  '陳陈林黃黄張张李王吳吴劉刘蔡楊杨許许鄭郑謝谢洪郭邱曾廖賴赖徐周葉叶蘇苏莊庄呂吕江何蕭萧羅罗高潘簡简朱鍾钟彭游詹胡施沈余趙赵盧卢梁顏颜柯孫孙魏翁戴范方宋鄧邓杜傅曹薛程丁錢钱馮冯唐安馬马袁于董韓韩陸陆紀纪卓石' +
+  '一二三四五六七八九十零百千萬万壹貳參肆伍陸柒捌玖拾測试测試研究發夏令營营國国灣湾臺台廣广州市港澳京深圳民阿胖虎哥姊姐弟妹爸媽妈寶宝貝贝乖帥帅美麗丽豪宇翔明傑杰志偉伟俊君雅芸婷怡欣嘉哲涵瑋玮柏浩凱凯睿辰佑宏廷曉晓月朵星飛飞羽鯊鲨豚熊獅狮鹿鴨鸭兔蝦虾鵝鹅鯨鲸鵬鹏珊瑚島嶼岛屿橘櫻樱莓桃梨蘋苹瓜果菜豆米糰团糯餅饼餃饺仙貓猫咪喵汪龍龙蝸蜗蛤蛋仔萌呆喔嘿哈鳥鸟鎚錘锤噗旺白糖絨绒小南北東东西陽阳晴雪霜雲云煙烟竹風风霧雾松森海洋浪潮泡光輝辉影劍剑帆鷹鹰酷神學学霸芋圓圆丸煎勇者'
+const base = chars(special + source + names + '，。？！、（）「」％：；【】《》～')
 async function make(familyName, requested, weight, families) {
   const paths = new Map()
   for (const folder of families) {

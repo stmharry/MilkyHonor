@@ -69,6 +69,9 @@ export class Audience {
   capture(code: string, frame: Frame, now: number) {
     this.feeds.get(code)?.tape?.capture(frame, now)
   }
+  finalTimeline(code: string) {
+    return this.feeds.get(code)?.tape?.finalTimeline
+  }
   remove(code: string) {
     this.feeds.delete(code)
     for (const [peer, viewer] of this.viewers) {

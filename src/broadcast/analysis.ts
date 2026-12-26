@@ -105,7 +105,13 @@ export class LiveCommentary {
     return tr(this.lang, this.rotation.pick(lines, seed ^ scriptSalt(lines)))
   }
 
-  update(f: Frame, last: number, quiet: boolean, seen: ReadonlySet<number>): Callout | undefined {
+  update(
+    f: Frame,
+    last: number,
+    quiet: boolean,
+    seen: ReadonlySet<number>,
+    afterAmbience = false,
+  ): Callout | undefined {
     const l = this.lang
     this.joined ??= f.time
     const gap = f.time - last
@@ -161,7 +167,10 @@ export class LiveCommentary {
           ]
         })
     }
-    if (!open) return
+    // Keep player highlights audible even when a wave or desk line began
+    // just before the cast. The speech queue can preempt ambience; it must
+    // never replace a kill or a simultaneous objective with this aside.
+    if (!open && !(afterAmbience && quiet && f.time > previous)) return
 
     let trade: GameEvent | undefined
     for (let i = f.events.length - 1; i >= 0; i--) {
@@ -170,6 +179,8 @@ export class LiveCommentary {
       // its timestamp. The simulator's monotonic ID distinguishes that case.
       if (e.id <= cursor || e.time < previous || f.time - e.time >= 1) break
       if (e.time > f.time || e.time < last || seen.has(e.id)) continue
+      if (!open && (e.type !== 'cast' || e.slot !== 2 || !f.roster.some((u) => u.id === e.source && !u.bot)))
+        continue
       if (e.type === 'hit') {
         const target = f.roster.find((u) => u.id === e.target)
         if (!target) {

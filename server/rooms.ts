@@ -7,7 +7,7 @@ import { HERO_IDS, LANES } from '../src/sim/types.ts'
 import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 import { Audience } from './audience.ts'
-import type { Channel } from '../src/broadcast/types.ts'
+import type { Channel, Timeline } from '../src/broadcast/types.ts'
 
 export interface Engine {
   world: Frame
@@ -212,7 +212,9 @@ function broadcast(t: Table, now: number, final = false) {
   }
 }
 
-function advance(t: Table, now: number) {
+type Completed = (frame: Frame, timeline: Timeline, seats: ReadonlySet<number>) => void
+
+function advance(t: Table, now: number, completed?: Completed) {
   const game = t.game!
   // Limit catch-up after scheduling stalls. Never let a busy room monopolize
   // the event loop, and never enlarge a physics step.
@@ -256,6 +258,15 @@ function advance(t: Table, now: number) {
       t.next = now + (game.world.tick % 2 ? stepMs : 2 * stepMs)
       announce(t, now)
       broadcast(t, now, true)
+      const timeline = t.audience.finalTimeline(t.code)
+      if (timeline && completed) {
+        try {
+          completed(game.world, timeline, new Set(t.seats.map((s) => s.id)))
+        } catch {
+          // Bookkeeping must never invalidate a completed round or rematch.
+          console.warn('Could not record a completed match')
+        }
+      }
       return
     }
     broadcast(t, now)
@@ -269,7 +280,10 @@ export class Rooms {
   private links = new Map<Peer, { table: Table; seat: Seat }>()
   private factory: Factory
 
-  constructor(factory: Factory) {
+  constructor(
+    factory: Factory,
+    private readonly completed?: Completed,
+  ) {
     this.factory = factory
   }
   linked(peer: Peer) {
@@ -401,7 +415,7 @@ export class Rooms {
         }
         if (phase(t) === 'match' && t.next <= now) {
           if (!this.needed(t, now)) this.drop(t.code)
-          else advance(t, now)
+          else advance(t, now, this.completed)
         }
       } catch (err) {
         console.error('Match stopped', err)

@@ -38,6 +38,9 @@ export class Tape {
   private unique = 0
   endedAt?: number
 
+  get finalTimeline(): Timeline | undefined {
+    if (this.endedAt !== undefined) return this.timeline
+  }
   get length() {
     return this.entries.length
   }

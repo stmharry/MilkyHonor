@@ -72,7 +72,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 0.8.0** · Room protocol v3 requires a matching host and clients. Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.8.0/MilkyHonor-0.8.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload every phone and TV. If an older tab shows a version error, close it and rescan the QR code.
+**Updating to 0.9.0** · Room protocol v3 requires a matching host and clients. Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.9.0/MilkyHonor-0.9.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload every phone and TV. If an older tab shows a version error, close it and rescan the QR code.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -110,6 +110,18 @@ Rooms are intended for people on a trusted network. The host binds all interface
 - The report shows a gold curve with event pins, a highlights timeline, MVP and SVP, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
 
 Each match shuffles new scripts in Traditional Chinese, Simplified Chinese and English. Listen for play-by-play, tactical reads, friendly ribbing, sideline banter and signature reactions for all 17 heroes. A return kill can settle a score. The desk also calls human rivalries, shutdowns, deathless streaks and tight finishes. Voice pace and pitch follow the game across five moods. During quieter stretches the desk rotates between lane pressure, tower counts, river objectives, current heroes and statistics. The ticker shows exact earnings. Speech rounds to hundreds and skips most wave numbers. Gold updates are at least 38 seconds apart, KDA 43 seconds and waves 55 seconds.
+
+### 今晚聚會戰績榜 · Party leaderboard
+
+讓電視開著 `?spectate=1` 並選擇「自動跟場」。有第一份戰報後，場間每八秒輪播 MVP、勝率、單場傷害、單場擊殺、連殺殿堂與對戰紀錄。點選名字或一場對戰可重看戰報、查看經濟曲線和匯出 JSON。下一局開打自動切回比賽。戰績依主機當地時間凌晨四點換日。
+
+Leave the TV on **Auto-follow**. After a finished game, an unattended report gives way to the party board after 18 seconds. Standings rotate every eight seconds. Pick a category to pause, or press **Play** to resume. With reduced motion enabled, rotation starts paused. Pick a name to see a related report or open **History** to choose a game. The next match takes over automatically. A TV pinned to one room stays with that room.
+
+- The host keeps up to **200 completed LAN games** across restarts at `~/.local/share/milky-honor/matches.json`. Solo games and unfinished rooms stay out of the archive. Only one running host should write to this account’s archive. To keep this session in memory and leave the existing file untouched, start with `MILKY_HISTORY=off npm run lan`.
+- Standings reset at **04:00 in the host’s local time**. The archive stays available. Use distinct, consistent nicknames. Matching ignores case. Two people using the same name in a game are excluded from that game's individual rankings. A seat that began with a person still counts after AI takeover. Bot-only seats do not rank.
+- Anyone who can reach the host can read the reports, including names, match times, builds and results. Use a trusted network and names everyone is happy to share. The host exposes read-only `GET /history`, `GET /history?id=<report-id>` and `GET /leaderboard`. They work from the host and the [Pages TV screen](https://www.stmharry.io/MilkyHonor/?spectate=1) connected to that host over WSS. The offline cache excludes these responses. No match data is published with the static site.
+
+主機將最近 200 場已完成的連線戰報存到使用者家目錄。能連到主機的人都可查閱暱稱和成績，請只在可信任的網路開房。使用 `MILKY_HISTORY=off npm run lan` 可改成只在記憶體保留本次戰報。
 
 ### Optional Fish Audio commentary
 
@@ -174,6 +186,7 @@ npm run dev
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
 - `npm run test:multiplayer` drives two browser clients in both arenas, including a QR decode, saved builds and purchases. Set `MOBILE_WEBKIT=1` to run both clients in WebKit with iPhone emulation. `npm run test:broadcast` follows a real match to the downloadable report. Set `SMOKE=1` for just the live controls. Set `NEURAL=1` to include a live speech request after the simulated 503 fallback check.
+- `npm run test:halftime` rehearses the rotating standings, archived reports, exports and live handoff in an isolated host. Set `MOBILE_WEBKIT=1` for touch WebKit. After building the client and server, `npm run test:history-restart` plays a full round in a temporary home and checks the bundled host after two restarts.
 - `npm run test:commentary` samples the three broadcast languages over bot matches without calling speech providers. Add `NAMES=1` to the broadcast browser test to follow a human ultimate into the ticker and voice.
 - `npm run measure:voice-cache` times 100 fresh-instance reads from a warm filesystem and 100 memory hits on an 18 KiB synthetic fixture. These timings exclude HTTP, provider latency, decoding and playback.
 - `npm run test:voice-restart` requests one real call with a fictional nickname, launches a second host process with provider access blocked and compares the MP3 and voice label. This can consume Fish quota.

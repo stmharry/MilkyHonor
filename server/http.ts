@@ -9,6 +9,9 @@ import { Rooms, type Factory, type Peer } from './rooms.ts'
 import { roomTimer } from './timer.ts'
 import { validate } from './validation.ts'
 import { discover } from './lan.ts'
+import { MatchHistory } from './history.ts'
+import { saveMatch } from './history-match.ts'
+import { HistoryFeeds } from './history-http.ts'
 import { readLine, SpeechCache } from './tts.ts'
 
 const mime = new Map(
@@ -44,12 +47,20 @@ async function serve(
   dist: string,
   rooms: Rooms,
   speech: SpeechCache,
+  reports: HistoryFeeds,
   limits: Map<string, { seen: number; bucket: Bucket }>,
 ) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Cache-Control', 'no-cache')
+  if (/^\/(?:history|leaderboard)(?:\?|$)/.test(req.url ?? '')) {
+    const { origin, host } = req.headers
+    // A different service on the same laptop isn't the game origin.
+    const allowed =
+      allowedOrigin(origin, host) && (!origin || pages.has(origin) || new URL(origin).host === host)
+    return reports.serve(req, res, allowed)
+  }
   if (req.url === '/tts') {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Vary', 'Origin')
@@ -224,12 +235,17 @@ export function createHost(
   factory: Factory,
   items: ReadonlySet<string>,
   speech = new SpeechCache(),
+  history = new MatchHistory(null),
 ) {
   const limits = new Map<string, { seen: number; bucket: Bucket }>()
-  const rooms = new Rooms(factory)
+  const reports = new HistoryFeeds(history)
+  const rooms = new Rooms(factory, (frame, timeline, seats) => {
+    const match = saveMatch(frame, timeline, seats, Date.now())
+    if (match) history.add(match)
+  })
   const ticks = roomTimer((now) => rooms.update(now))
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000 }, (req, res) => {
-    serve(req, res, dist, rooms, speech, limits).catch(() => {
+    serve(req, res, dist, rooms, speech, reports, limits).catch(() => {
       if (!res.headersSent) res.writeHead(404)
       res.end()
     })
@@ -375,11 +391,13 @@ export function createHost(
   })
   return {
     server,
-    close: () =>
-      new Promise<void>((done) => {
+    close: async () => {
+      await new Promise<void>((done) => {
         for (const ws of clients.keys()) ws.terminate()
         server.close(() => done())
         server.closeAllConnections()
-      }),
+      })
+      await history.flush()
+    },
   }
 }

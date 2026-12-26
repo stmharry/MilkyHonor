@@ -19,6 +19,10 @@ MacBook Pro · 同桌對戰
    空位由 AI 補上。中斷連線可保留原分頁等候重連，對戰中最多 90 秒。
 6. Mac 觀戰請開啟 http://localhost:7865/?spectate=1 。電視請使用終端機顯示的觀戰網址。
    觀戰預設延遲十秒。可切換即時畫面、單方視野、語音播報或自動導播。
+   自動跟場會在兩局之間輪播今晚聚會戰績榜。點選玩家或對戰紀錄可查看、匯出戰報。
+   主機時間每日凌晨四點換榜。真人請用不同暱稱，方便累計戰績。
+   最近 200 場戰報與暱稱存於 ~/.local/share/milky-honor/matches.json，能連上主機的人都能查看。
+   如只想保留本次聚會戰報，啟動時改用 MILKY_HISTORY=off npm run lan 以略過磁碟存取。
 7. 結束時回到終端機，按 Control+C。
 
 英雄語音已內建，可在「設定」單獨關閉。播放不需金鑰，也不會向語音服務送出資料。
@@ -54,6 +58,11 @@ Play again for the same room. Ready up again after swapping sides.
 
 On the Mac, watch at http://localhost:7865/?spectate=1 or use the printed
 Broadcast address on a TV. The default spectator delay is ten seconds.
+Between games, Auto-follow shows the party leaderboard. Select a player or
+History to view or export reports. Use distinct player names. The rankings
+reset daily at 04:00 local time. Anyone who can reach the host can read the
+last 200 match reports and names in ~/.local/share/milky-honor/matches.json.
+Start with MILKY_HISTORY=off npm run lan for memory-only results.
 Hero voices are built in and work offline. Turn them off in Settings.
 Optional spectator speech sends commentary including human nicknames to Fish Audio
 when configured, then Microsoft if Fish is unavailable. The browser can use a

@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 0.9.0 · 2026-12-26
+
+- Keep the last 200 finished room reports on the host, even when no TV was connected. Save each rematch separately and support memory-only parties.
+- Rotate MVPs, win rates, single-game damage and kills, multikills and past games between broadcasts. The host starts a fresh party board at 04:00 local time.
+- Open a past game from the TV, jump between milestones on the gold chart and export its scoreboard as JSON. Auto-follow returns to the next live game.
+- Let a human ultimate cut into ambient commentary while preserving priority for kills and objectives.
+
 ## 0.8.0 · 2026-12-26
 
 - Give each of the 17 heroes a Mandarin selection, ultimate and takedown line. Queue a recent takedown after the shout and suppress repeats during cooldowns.

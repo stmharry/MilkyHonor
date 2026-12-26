@@ -5,17 +5,27 @@ import { renderANSI, renderUnicodeCompact } from 'uqr'
 import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
 import { createHost } from './http.ts'
+import { MatchHistory } from './history.ts'
 import { discover } from './lan.ts'
 
-export function createGameServer(dist = process.env.DIST || 'dist') {
-  return createHost(resolve(dist), (options) => new Game(options), new Set(itemList.map((i) => i.id)))
+// Embedded hosts and test clients are isolated. Only the normal CLI host
+// opens the machine's saved games.
+export function createGameServer(dist = process.env.DIST || 'dist', history?: MatchHistory) {
+  return createHost(
+    resolve(dist),
+    (options) => new Game(options),
+    new Set(itemList.map((i) => i.id)),
+    undefined,
+    history,
+  )
 }
 
 export function startHost() {
   const host = process.env.HOST || '0.0.0.0'
   const port = Number(process.env.PORT ?? 7865)
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid PORT')
-  const game = createGameServer()
+  const persistent = process.env.MILKY_HISTORY !== 'off'
+  const game = createGameServer(undefined, new MatchHistory(persistent ? undefined : null))
   game.server.once('error', (error: NodeJS.ErrnoException) => {
     console.error(
       error.code === 'EADDRINUSE'
@@ -49,9 +59,18 @@ export function startHost() {
         }),
       )
     }
+    console.log(
+      persistent
+        ? '聚會戰報 · Last 200 matches saved on this host. Use MILKY_HISTORY=off for memory only.'
+        : '聚會戰報 · Match reports in memory only.',
+    )
     console.log('Ctrl+C to stop\n')
   })
-  const shutdown = () => void game.close()
+  const shutdown = () =>
+    void game.close().catch(() => {
+      console.error('Unsaved match reports at shutdown')
+      process.exitCode = 1
+    })
   process.once('SIGINT', shutdown)
   process.once('SIGTERM', shutdown)
   game.server.once('close', () => {

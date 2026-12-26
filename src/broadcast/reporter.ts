@@ -112,7 +112,13 @@ export class Reporter {
     if (finish) record(finish, 5)
     const last = this.calls.at(-1)!
     if (frame.winner === null && !finish) {
-      const aside = this.live.update(frame, last.time, before === this.calls.length, this.seen)
+      const aside = this.live.update(
+        frame,
+        last.time,
+        before === this.calls.length,
+        this.seen,
+        last.priority === 0,
+      )
       if (aside) {
         this.seen.add(aside.id)
         record(aside)

@@ -1,0 +1,110 @@
+.bd-desk.has-party .bd-dial {
+  width: min(100%, 68em);
+  max-width: 1800px;
+  display: flex;
+  flex-direction: column;
+}
+.bd-desk.party-on .bd-dial {
+  height: min(93vh, 52em);
+  min-height: 34em;
+}
+.bd-desk.party-on .bd-stage,
+.bd-desk[hidden] {
+  display: none;
+}
+.bp-show {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.party-on .bp-show {
+  flex: 1;
+}
+.bp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(3px, 0.45em, 10px);
+  padding-block: 0.7em;
+}
+.bp-controls [data-party],
+.bp-controls [data-cycle] {
+  padding: 0.36em 0.8em;
+  min-height: 2.4em;
+  font-size: 0.87em;
+}
+.bp-controls [data-party][aria-pressed='true'] {
+  color: #162d34;
+  background: linear-gradient(#fff2c9, #f1bd71);
+  border-color: #ffedb7;
+  box-shadow: inset 0 0 0 2px #fcedce85;
+}
+.bp-controls [data-cycle] {
+  color: var(--aqua);
+  border-color: #8bf8dd80;
+  min-width: 5em;
+}
+.bp-controls [data-cycle]:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.bp-content {
+  position: relative;
+  flex: 1;
+  min-height: 200px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-color: #77c9bf55 transparent;
+  scrollbar-width: thin;
+  margin-bottom: 0.55em;
+}
+.bp-message:not(:empty) {
+  position: absolute;
+  bottom: 0.75em;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--gold);
+  font-size: 0.9em;
+  background: #061b2af7;
+  border: 1px solid #eec67d80;
+  border-radius: 0.4em;
+  padding: 0.7em 1em;
+  max-width: 100%;
+  text-align: center;
+}
+@media (orientation: portrait) {
+  .bd-desk.party-on .bd-dial {
+    min-height: max(530px, 34em);
+  }
+  .bp-controls [data-party],
+  .bp-controls [data-cycle] {
+    padding: 0.36em 0.65em;
+    min-height: 2.7em;
+  }
+  .bd-desk.has-party .bd-dial h1 {
+    font-size: clamp(14px, 3.9vw, 24px);
+    letter-spacing: 0;
+    text-align: center;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .bd-desk.party-on {
+    padding-block: max(3px, env(safe-area-inset-top)) max(3px, env(safe-area-inset-bottom));
+  }
+  .bd-desk.party-on .bd-dial {
+    height: 100%;
+    min-height: min(100%, 300px);
+  }
+  .bd-desk.party-on .bp-content {
+    min-height: 108px;
+  }
+  .bp-controls {
+    padding-block: 0.5em;
+  }
+  .bd-desk.party-on .bd-status:not(.bd-alert) {
+    font-size: 0.83em;
+  }
+}

@@ -289,3 +289,28 @@ test('each highlight, wave and camp pool rotates through six localized lines bef
     }
   }
 })
+
+test('a human ultimate after the opening wave interrupts ambience, never a fresh kill headline', () => {
+  for (const mode of ['classic', 'duel'] as const) {
+    for (const bot of [true, false]) {
+      const { a, event, at, spoken } = booth('tw', mode)
+      a.name = '[quiet] 胖虎'
+      a.bot = bot
+      const calls = at(0)
+      const wave = mode === 'duel' ? 3 : 4
+      at(wave, event(wave, 'wave', { amount: 1 }))
+      assert.equal(calls.at(-1)?.topic, 'wave')
+      at(4.3, event(4.2, 'cast', { tag: 'frog', slot: 2 }))
+      assert.equal(calls.at(-1)?.topic, bot ? 'wave' : 'ultimate')
+      if (!bot) assert.match(spoken.at(-1)!.text, /胖虎的奶蛙/)
+    }
+    const { a, event, at, timeline } = booth('tw', mode)
+    a.bot = false
+    const calls = at(0)
+    const kill = event(4, 'kill', { first: true })
+    timeline.events.push(kill)
+    at(4, kill)
+    at(4.3, event(4.2, 'cast', { tag: 'frog', slot: 2 }))
+    assert.equal(calls.at(-1)?.id, kill.id)
+  }
+})

@@ -5,32 +5,34 @@ import type { Lang, Team, Words } from '../sim/types.ts'
 import { clock, escapeText as esc } from '../ui/hud/markup.ts'
 import { icon } from '../ui/icons.ts'
 import { roles } from '../ui/words.ts'
+import type { SavedMatch } from './history.ts'
+import { pastReportExport, pastReportLog, side } from './past-report.ts'
 import { goldChart, legend } from './report-chart.ts'
 import { reportLog, type ReportLog } from './report-data.ts'
 import type { BroadcastResult, Portrait } from './types.ts'
 import './report.css'
 
 type Player = ReportLog['players'][number]
+type Identity = (p: Player) => string
 const teams = [0, 1] as const
 const number = (n: number) => Number(n).toLocaleString('en-US')
-const side = (lang: Lang, team: Team) =>
-  team === 0 ? tx(lang, '藍方', 'Blue', '蓝方') : tx(lang, '紅方', 'Red', '红方')
 const kda = (p: Player) => [p.kills, p.deaths, p.assists].map(number).join(' / ')
 
-function identity(lang: Lang, portrait: Portrait, p: Player) {
+function identity(lang: Lang, portrait: Portrait, p: Player, archived: boolean) {
   const hero = heroes[p.hero]
   const heroName = tr(lang, hero.name)
-  const name = esc(p.name === hero.name[0] ? heroName : p.name)
-  return `<img src="${esc(portrait(p.hero))}" alt=""><div><bdi title="${name}">${name}</bdi>
-    <small>${name === heroName ? tr(lang, roles[hero.role]) : heroName}</small></div>`
+  const name = !archived && p.name === hero.name[0] ? heroName : p.name
+  return `<img src="${esc(portrait(p.hero))}" alt=""><div><bdi title="${esc(name)}">${esc(name)}</bdi>
+    <small>${esc(name === heroName ? tr(lang, roles[hero.role]) : heroName)}</small></div>`
 }
 
-function headline(lang: Lang, portrait: Portrait, log: ReportLog) {
+function headline(lang: Lang, showPlayer: Identity, log: ReportLog) {
   const star = (team: Team) => {
-    const p = log.players.find((player) => player.team === team && player.medal)!
-    return `<div class="br-star" data-team="${team}" data-medal="${p.medal}">
-      ${identity(lang, portrait, p)}
-      <strong>${p.medal}</strong><span>${kda(p)}</span>
+    const p = log.players.find((player) => player.team === team && player.medal)
+    if (!p) return '<div></div>'
+    return `<div class="br-star" data-team="${team}" data-medal="${esc(p.medal)}">
+      ${showPlayer(p)}
+      <strong>${esc(p.medal)}</strong><span>${kda(p)}</span>
     </div>`
   }
   const winner = side(lang, log.winner)
@@ -54,10 +56,10 @@ const labels: Record<(typeof stats)[number], Words> = {
   towers: ['推塔傷害', 'Tower DMG', '推塔伤害'],
 }
 
-function scoreboard(lang: Lang, portrait: Portrait, players: Player[]) {
+function scoreboard(lang: Lang, showPlayer: Identity, players: Player[]) {
   const max = stats.map((key) => Math.max(1, ...players.map((p) => p[key])))
   const row = (p: Player) => `<tr data-report-player>
-    <th scope="row"><div class="br-who">${identity(lang, portrait, p)}<em>${p.medal}</em></div></th>
+    <th scope="row"><div class="br-who">${showPlayer(p)}<em>${esc(p.medal)}</em></div></th>
     <td data-label="K/D/A">${kda(p)}</td>
     ${stats
       .map(
@@ -127,7 +129,18 @@ function analysis(lang: Lang, log: ReportLog) {
   </div>`
 }
 
-function download(log: ReportLog) {
+function matchDate(lang: Lang, endedAt: number) {
+  return new Intl.DateTimeFormat(tx(lang, 'zh-TW', 'en-US', 'zh-CN'), {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(endedAt)
+}
+
+function download(log: ReportLog | ReturnType<typeof pastReportExport>) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([JSON.stringify(log, null, 2)], { type: 'application/json' }))
   link.download = `milky-honor-${new Date().toISOString().replaceAll(':', '-')}.json`
@@ -140,34 +153,57 @@ function download(log: ReportLog) {
 export class BroadcastReport {
   private root = document.createElement('div')
   private resize: ResizeObserver
+  private nextScreen?: number
 
   constructor(
     host: HTMLElement,
     lang: Lang,
     portrait: Portrait,
-    result: BroadcastResult,
+    result: BroadcastResult | SavedMatch,
     exit: () => void,
     watchNext: () => void,
     autoFollow: boolean,
   ) {
-    const log = reportLog(result)
+    const archived = 'endedAt' in result
+    const log = archived ? pastReportLog(result, lang) : reportLog(result)
+    const subtitle = archived ? matchDate(lang, result.endedAt) : '#' + result.code
+    const showPlayer = (p: Player) => identity(lang, portrait, p, archived)
     const root = this.root
     root.className = 'br-report'
     root.dataset.broadcastReport = ''
+    if (archived) root.dataset.archived = ''
     root.innerHTML = `<header><div class="br-wrap">
       <h1>${tx(lang, '賽後戰報', 'Match report', '赛后战报')}</h1>
-      <span class="br-room">${log.mode === 'duel' ? '1v1' : '5v5'} · #${esc(result.code)}</span>
-      ${autoFollow ? `<small data-auto-follow>${tx(lang, '下一場開賽時自動切換', 'Auto-switching when the next match starts', '下一场开赛时自动切换')}</small>` : ''}
+      <span class="br-room">${log.mode === 'duel' ? '1v1' : '5v5'} · ${esc(subtitle)}</span>
+      ${!archived && autoFollow ? `<small data-auto-follow>${tx(lang, '下一場開賽時自動切換', 'Auto-switching when the next match starts', '下一场开赛时自动切换')}</small>` : ''}
       <nav>
-        <button data-report-exit>${icon('back', 16)}${tx(lang, '首頁', 'Home', '首页')}</button>
-        <button data-report-export>${icon('save', 17)}${tx(lang, '匯出戰報', 'Export report', '导出战报')} <small>JSON</small></button>
-        <button data-watch-next>${tx(lang, '觀看下一場', 'Watch next', '观看下一场')}${icon('right', 16)}</button>
+        ${
+          archived
+            ? `<button data-report-back type="button">${icon('back', 16)}${tx(lang, '返回', 'Back')}</button>`
+            : `<button data-report-exit>${icon('back', 16)}${tx(lang, '首頁', 'Home', '首页')}</button>`
+        }
+        <button data-report-export type="button">${icon('save', 17)}${tx(lang, '匯出戰報', 'Export report', '导出战报')} <small>JSON</small></button>
+        ${archived ? '' : `<button data-watch-next>${tx(lang, '觀看下一場', 'Watch next', '观看下一场')}${icon('right', 16)}</button>`}
       </nav>
     </div></header>
-    <main class="br-wrap">${headline(lang, portrait, log)}${analysis(lang, log)}${scoreboard(lang, portrait, log.players)}</main>`
-    root.querySelector('[data-report-exit]')!.addEventListener('click', exit)
-    root.querySelector('[data-watch-next]')!.addEventListener('click', watchNext)
-    root.querySelector('[data-report-export]')!.addEventListener('click', () => download(log))
+    <main class="br-wrap">${headline(lang, showPlayer, log)}${analysis(lang, log)}${scoreboard(lang, showPlayer, log.players)}</main>`
+    root.querySelector('[data-report-exit], [data-report-back]')!.addEventListener('click', exit)
+    root.querySelector('[data-watch-next]')?.addEventListener('click', watchNext)
+    root
+      .querySelector('[data-report-export]')!
+      .addEventListener('click', () => download(archived ? pastReportExport(log) : log))
+
+    // Leave an unattended TV on the rotating board between games. Any
+    // interaction keeps the report open for another full reading interval.
+    if (autoFollow && !archived) {
+      const extend = () => {
+        clearTimeout(this.nextScreen)
+        this.nextScreen = window.setTimeout(watchNext, 18_000)
+      }
+      for (const event of ['wheel', 'pointerdown', 'touchmove', 'keydown'])
+        root.addEventListener(event, extend, { passive: true })
+      extend()
+    }
 
     const plot = root.querySelector<HTMLElement>('.br-plot')!
     const entries = root.querySelectorAll<HTMLElement>('[data-callout]')
@@ -193,6 +229,7 @@ export class BroadcastReport {
   }
 
   dispose() {
+    clearTimeout(this.nextScreen)
     this.resize.disconnect()
     this.root.remove()
   }

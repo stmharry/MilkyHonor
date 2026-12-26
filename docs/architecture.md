@@ -48,3 +48,11 @@ src/net/api.ts freezes the client/lobby contract. src/net/client.ts exports clas
 The authoring script reads the same cue identifiers used on the client. Each 24 kHz mono MP3 has its own hash in the release manifest. The build also concatenates those bytes in manifest order. Installation fetches that bank once, checks its hash, verifies every slice and caches independently addressable audio responses before activating. The deployed site keeps the loose MP3s for uncached clients and LAN HTTP. The worker also retains the verified bank, so cache storage includes a second 524,304 bytes.
 
 Playback shares the gesture-unlocked effects context and retains eight decoded buffers. The player consumes the authoritative event log including events whose predicted effects already ran, ignores stale frames on join and reserves a single pending takedown during a shout. No voice packet is needed on the room socket.
+
+## Completed games and TV standings
+
+Rooms captures the terminal tick of each round before recycling a lobby. At that point the tape supplies its timeline, even with no viewers, and the original seat list identifies humans through connection changes. The host projects a detached scoreboard, a sampled gold curve and numbered public moments. Room codes, reconnect tokens, private inputs, planned builds, credentials and live frames never enter the record.
+
+The CLI host opens a versioned 200-entry archive in the host account’s private data directory. Embedded hosts default to isolated memory. A finished report is visible immediately, then an asynchronous writer replaces the on-disk snapshot atomically. The writer coalesces bursts and flushes at shutdown. A read-only or conflicting file leaves the live game and in-memory reports available. Run one writer per archive.
+
+The leaderboard uses the host’s local 04:00 boundary, folding equivalent human names and skipping ambiguous same-game aliases. Read-only feeds return uncached projections. The TV starts fetching only after the spectator has connected. It validates the data, limits response size and aborts outstanding requests on return to the match. The browser rebuilds report text in the viewer's language from structured moments. No archived speech or raw event stream is needed.
