@@ -2,8 +2,29 @@ import type { Lang } from '../sim/types.ts'
 import type { Callout } from './types.ts'
 
 const locale = { tw: 'zh-TW', en: 'en-US', cn: 'zh-CN' }
+const maxWait = 4500
 type Line = { text: string; rank: number; at: number }
 export type SpeechMode = 'neural' | 'system' | 'pending'
+
+// Give both voices the same plain text while keeping the ticker untouched.
+function spokenText(lang: Lang, call: Callout, rank: number) {
+  const english = lang === 'en'
+  function phrase(value: string) {
+    const text = value.replace(/\p{Cf}/gu, '').normalize('NFC').trim().replace(/\s+/gu, ' ')
+    if (english) return text.replace(/ *· */g, ', ')
+    return text
+      .replace(/ *[·,，:：;；] */g, '，')
+      .replace(/ *[.。] */g, '。')
+      .replace(/ *[!！] */g, '！')
+      .replace(/ *[?？] */g, '？')
+  }
+  const title = phrase(call.title)
+  const body = phrase(call.body)
+  const stop = rank >= 3 ? (english ? '!' : '！') : english ? '.' : '，'
+  const intro = title && !/[.!?,。！？，]$/.test(title) ? title + stop : title
+  const text = [...(intro + (english ? ' ' : '') + body).trim()].slice(0, 240).join('').trimEnd()
+  if (/[\p{L}\p{N}]/u.test(text) && !/[<>\p{Cc}\p{Cs}]/u.test(text)) return text
+}
 
 // Use only the server to which the operator explicitly connected. A Pages
 // install with no room server has no reason to send a POST to its own origin.
@@ -132,7 +153,7 @@ export class CommentarySpeech {
     this.current = undefined
     const waiting = this.next
     this.next = undefined
-    if (waiting && this.enabled && performance.now() - waiting.at <= 3200) this.start(waiting)
+    if (waiting && this.enabled && performance.now() - waiting.at <= maxWait) this.start(waiting)
   }
 
   private system(line: Line, generation: number) {
@@ -217,21 +238,25 @@ export class CommentarySpeech {
     else this.system(line, generation)
   }
 
-  // Interrupt for a more important play. Only one similarly ranked major
-  // event may wait, and it expires before it can become a delayed recap.
+  // Only a rising headline or a play taking over from ambience cuts in.
+  // Otherwise keep one fresh follow-up, breaking priority ties by recency.
   speak(call: Callout, rank: number) {
-    if (!this.enabled) return
+    if (!this.enabled || rank < 0) return
+    const text = spokenText(this.lang, call, rank)
+    if (!text || this.current?.text === text) return
     const at = performance.now()
-    const line = { text: call.title + '. ' + call.body, rank, at }
+    const line = { text, rank, at }
     if (this.current) {
-      if (this.current.text === line.text) return
-      if (rank <= this.current.rank) {
-        if (rank >= 2 && rank >= (this.next?.rank ?? 0)) this.next = line
+      const interrupt = rank > this.current.rank && (rank >= 3 || this.current.rank === 0)
+      if (!interrupt) {
+        const pending = this.next
+        if (pending && at - pending.at <= maxWait && (rank < pending.rank || text === pending.text)) return
+        this.next = line
         return
       }
       this.next = undefined
       this.stop()
-    } else if (at - this.last < 3500 && rank <= this.rank) return
+    } else if (at - this.last < 950 && rank <= this.rank) return
     this.start(line)
   }
 }

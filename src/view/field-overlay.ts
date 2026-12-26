@@ -1,10 +1,11 @@
 import type { Aim } from '../bridge.ts'
 import { tr, tx } from '../i18n.ts'
-import { inBrush, lit } from '../sim/maps.ts'
+import { inBrush } from '../sim/maps.ts'
 import { clamp, dist } from '../sim/math.ts'
 import { boss, building, champion, nameOf } from '../sim/units.ts'
 import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
 import type { Battle } from './battle.ts'
+import { FogGrid } from './fog-grid.ts'
 
 // Older servers can send fractional amounts even to an updated client.
 export function combatText(amount: number, healing: boolean) {
@@ -28,9 +29,19 @@ class Mist {
   private team?: Team
   private x = -100
   private z = -100
-  private w = 0
-  private h = 0
-  draw(c: CanvasRenderingContext2D, b: Battle, f: Frame, arena: Arena, team: Team) {
+  private grid: FogGrid
+  private image?: ImageData
+  private pixels!: Uint32Array
+
+  constructor(arena: Arena) {
+    this.grid = new FogGrid(arena)
+  }
+
+  draw(c: CanvasRenderingContext2D, b: Battle, f: Frame, team: Team | 'full') {
+    if (team === 'full') {
+      this.team = undefined
+      return
+    }
     const { width, height } = b.surface
     const center = b.focus
     const px = b.ppm
@@ -39,35 +50,23 @@ class Mist {
     if (
       this.team !== team ||
       this.next <= f.time ||
-      this.w !== w ||
-      this.h !== h ||
+      this.image?.width !== w ||
+      this.image.height !== h ||
       Math.abs(center.x - this.x - w / 2) > 1.7 ||
       Math.abs(center.z - this.z - h / 2) > 1.7
     ) {
       this.team = team
       this.x = Math.floor(center.x - w / 2)
       this.z = Math.floor(center.z - h / 2)
-      this.w = w
-      this.h = h
       const ctx = this.buffer
-      if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
+      if (this.image?.width !== w || this.image.height !== h) {
         ctx.canvas.width = w
         ctx.canvas.height = h
+        this.image = ctx.createImageData(w, h)
+        this.pixels = new Uint32Array(this.image.data.buffer)
       }
-      const img = ctx.createImageData(w, h)
-      const p = { x: 0, z: 0 }
-      for (let j = 0, n = 0; j < h; j++)
-        for (let i = 0; i < w; i++, n += 4) {
-          p.x = this.x + i + 0.5
-          p.z = this.z + j + 0.5
-          if (p.x < 0 || p.z < 0 || p.x > arena.width || p.z > arena.height) continue
-          if (lit(arena, f, team, p)) continue
-          img.data[n] = 10
-          img.data[n + 1] = 33
-          img.data[n + 2] = 58
-          img.data[n + 3] = 113
-        }
-      ctx.putImageData(img, 0, 0)
+      this.grid.paint(f, team, this.x, this.z, w, h, this.pixels)
+      ctx.putImageData(this.image, 0, 0)
       this.next = f.time + (b.surface.low ? 0.25 : 0.15)
     }
     c.save()
@@ -81,12 +80,13 @@ class Mist {
 export class Overlay {
   private canvas = document.createElement('canvas')
   private c = this.canvas.getContext('2d')!
-  private mist = new Mist()
+  private mist: Mist
   private marker?: Vec & { start: number }
   constructor(
     private b: Battle,
     private lang: Lang,
   ) {
+    this.mist = new Mist(b.arena)
     this.canvas.id = 'field-ink'
     this.canvas.ariaHidden = 'true'
     b.surface.gl.domElement.after(this.canvas)
@@ -256,6 +256,23 @@ export class Overlay {
       c.fillText(value, x + w / 2, y - 3 * size, 115 * size)
     }
   }
+  finale(age: number) {
+    const { c, canvas } = this
+    const w = canvas.width, h = canvas.height
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, w, h)
+    if (!w || !h) return
+    const shade = c.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.hypot(w,h)/2)
+    shade.addColorStop(0.25, 'rgba(4, 18, 37, 0)')
+    shade.addColorStop(1, 'rgba(4, 18, 37, 0.57)')
+    c.fillStyle = shade
+    c.fillRect(0, 0, w, h)
+    if (age > 2) {
+      c.fillStyle = 'rgba(3, 15, 36, ' + Math.min(0.58,(age-2)*1.45) + ')'
+      c.fillRect(0, 0, w, h)
+    }
+  }
+
   draw(
     f: Frame,
     me: Unit | undefined,
@@ -272,7 +289,7 @@ export class Overlay {
     }
     c.setTransform(d, 0, 0, d, 0, 0)
     c.clearRect(0, 0, w, h)
-    if (vision !== 'full') this.mist.draw(c, b, f, b.arena, vision)
+    this.mist.draw(c, b, f, vision)
     if (me && me.hp > 0 && me.hp < me.stats.hp * 0.26) {
       const tint = c.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, Math.max(w, h) * 0.59)
       tint.addColorStop(0, '#ce102000')

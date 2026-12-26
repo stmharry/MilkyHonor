@@ -1,10 +1,9 @@
-import { expand, type BroadcastReply, type Delta } from '../src/net/protocol.ts'
+import { encodeReply as encode, type Delta } from '../src/net/protocol.ts'
 import type { Delay, Timeline } from '../src/broadcast/types.ts'
 import type { Frame, Team } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 
 const empty = (): Timeline => ({ gold: [], events: [] })
-const encode = (reply: BroadcastReply) => JSON.stringify(reply)
 
 type Entry = {
   frame: Frame
@@ -88,8 +87,8 @@ export class Tape {
   capture(world: Frame, now: number) {
     const last = this.last
     if (last?.frame.tick === world.tick || this.endedAt !== undefined) return
-    const delta: Delta = JSON.parse(JSON.stringify(this.history.update(world)))
-    const frame: Frame = last ? expand(last.frame, delta) : JSON.parse(JSON.stringify(world))
+    const delta = this.history.update(world)
+    const frame = this.history.current!
     const add = this.record(frame)
     this.entries.push({
       frame,

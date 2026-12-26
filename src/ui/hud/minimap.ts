@@ -1,5 +1,5 @@
 import type { Bridge } from '../../bridge.ts'
-import { lit } from '../../sim/maps.ts'
+import { FogGrid } from '../../view/fog-grid.ts'
 import { clamp } from '../../sim/math.ts'
 import type { Arena, Frame, HeroId, Team, Unit, Vec } from '../../sim/types.ts'
 
@@ -73,6 +73,9 @@ export class Minimap {
   private c: Pen
   private land: HTMLCanvasElement
   private fog: Pen
+  private fogGrid: FogGrid
+  private image: ImageData
+  private pixels: Uint32Array
   private photos = new Map<HeroId, HTMLImageElement>()
   private drag?: number
   private nextFog = -1
@@ -89,7 +92,11 @@ export class Minimap {
     canvas.height = this.land.height
     this.c = canvas.getContext('2d')!
     this.c.setTransform(b.team ? -4 : 4, 0, 0, b.team ? -4 : 4, b.team * canvas.width, b.team * canvas.height)
-    this.fog = sheet(40, Math.round((40 * a.height) / a.width))
+    const h = Math.round((40 * a.height) / a.width)
+    this.fog = sheet(40, h)
+    this.fogGrid = new FogGrid(a, 40, h, [2, 15, 33, 153])
+    this.image = this.fog.createImageData(40, h)
+    this.pixels = new Uint32Array(this.image.data.buffer)
     const opt = { signal: this.events.signal }
     const peek = (e: PointerEvent) => {
       if (this.drag !== e.pointerId) return
@@ -181,7 +188,7 @@ export class Minimap {
   }
 
   update(f: Frame) {
-    const { b, c, canvas, fog } = this
+    const { b, c, fog } = this
     if (b.blocked()) this.release()
     if (this.lastTick === f.tick && this.drag === undefined) return
     this.lastTick = f.tick
@@ -190,14 +197,8 @@ export class Minimap {
     // Sample the same wall and brush checks as the server. Never use roster positions.
     if (f.time >= this.nextFog) {
       this.nextFog = f.time + 0.25
-      const { width: w, height: h } = fog.canvas
-      fog.clearRect(0, 0, w, h)
-      fog.fillStyle = 'rgba(2,15,33,.6)'
-      for (let y = 0; y < h; y++)
-        for (let x = 0; x < w; x++) {
-          const p = mapPoint(a, 0, (x + 0.5) / w, (y + 0.5) / h)
-          if (!lit(a, f, b.team, p)) fog.fillRect(x, y, 1, 1)
-        }
+      this.fogGrid.paint(f, b.team, 0, 0, this.image.width, this.image.height, this.pixels)
+      fog.putImageData(this.image, 0, 0)
     }
     c.drawImage(fog.canvas, 0, 0, a.width, a.height)
     if (f.mode === 'classic' && f.time < 16) {
@@ -247,9 +248,7 @@ export class Minimap {
         else this.hero(u)
       }
     if (me) this.hero(me)
-    const bounds = canvas.ownerDocument.documentElement
-    const w = bounds.clientWidth,
-      h = bounds.clientHeight
+    const { width: w, height: h } = b.viewport
     const corners = [b.world(0, 0), b.world(w, 0), b.world(w, h), b.world(0, h)]
     corners.push(corners[0])
     path(c, corners, '#082330aa', 1.6)

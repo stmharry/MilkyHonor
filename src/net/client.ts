@@ -1,6 +1,6 @@
 import type {HeroId, Mode, PickConfig} from '../sim/types.ts'
 import type {RoomClient, RoomEvents} from './api.ts'
-import {VERSION, type Command, type Reply} from './protocol.ts'
+import {VERSION, decodeReply, type Command, type Reply} from './protocol.ts'
 import {OnlineSession} from './session.ts'
 
 function address(input:string) {
@@ -68,7 +68,7 @@ export class Client implements RoomClient {
       if (this.socket!==ws) return
       watchdog(25000)
       let reply:Reply
-      try { reply=JSON.parse(e.data) }
+      try { reply=decodeReply(e.data) }
       catch { ws.close(4002); return }
       this.receive(reply)
     }
@@ -114,19 +114,19 @@ export class Client implements RoomClient {
       case 'frame': {
         if (!this.seat) return
         if (this.session) {
-          this.session.receive(reply.frame)
+          this.session.receive(reply.frame,reply.ack)
           if (this.resuming) this.session.resume()
         } else {
-          this.session=new OnlineSession(reply.id,reply.frame,input=>{
-            if (!this.retry) this.send({type:'input',input})
-          },()=>this.dispose())
+          this.session=new OnlineSession(reply.id,reply.frame,(input,seq)=>{
+            if (!this.retry) this.send({type:'input',input,seq})
+          },()=>this.dispose(),reply.ack)
           this.events.play(this.session)
         }
         this.resuming=false
         return
       }
       case 'delta':
-        try { this.session?.patch(reply.delta) }
+        try { this.session?.patch(reply.delta,reply.ack) }
         catch { this.socket?.close(4002) } // reconnect requests a fresh baseline
         return
     }

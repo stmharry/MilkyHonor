@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocket } from 'ws'
-import { VERSION, expand } from '../src/net/protocol.ts'
+import { VERSION, decodeReply, expand } from '../src/net/protocol.ts'
 
 const host = process.env.SITE ? undefined : (await import('../dist-server/server.mjs')).createGameServer()
 const sockets = []
@@ -30,15 +30,17 @@ try {
     const ws = new WebSocket(url, { origin: process.env.ORIGIN || site.origin, handshakeTimeout: 6000 })
     sockets.push(ws)
     const ticks = new Map()
+    let seq = 0
     const c = {
       ws,
       ticks,
-      send: (type, payload = {}) => ws.send(JSON.stringify({ type, v: VERSION, ...payload })),
+      send: (type, payload = {}) =>
+        ws.send(JSON.stringify({ type, v: VERSION, seq: type === 'input' ? ++seq : undefined, ...payload })),
     }
     ws.on('error', (e) => errors.push(e))
     ws.on('message', (bytes) => {
       try {
-        const msg = JSON.parse(bytes)
+        const msg = decodeReply(bytes.toString())
         if (msg.type === 'error') throw Error('Server replied ' + msg.code)
         if (msg.type === 'room') {
           assert(!viewer)
@@ -53,6 +55,15 @@ try {
         const base = viewer ? 'broadcast' : 'frame'
         const patch = viewer ? 'broadcast-delta' : 'delta'
         if (msg.type === base || msg.type === patch) {
+          if (!viewer) {
+            assert(Number.isSafeInteger(msg.ack) && msg.ack >= (c.ack ?? 0))
+            c.ack = msg.ack
+            seq = Math.max(seq, c.ack)
+            if (msg.delta) {
+              assert.equal(msg.delta.tick, c.frame.tick + 1)
+              ;(c.bytes ??= []).push(bytes.length)
+            }
+          }
           if (!c.first) c.first = performance.now()
           if (msg.id) c.id = msg.id
           c.frame = msg.type === base ? msg.frame : expand(c.frame, msg.delta)
@@ -148,6 +159,9 @@ try {
   a.send('input', { input: { move: { x: 0, z: 0 } } })
   await until(() => seats.every((p) => p.frame.tick >= 30), 'clock')
   for (const seat of seats) assert(seat.frame.roster.find((r) => r.id === seat.id).items.includes('knife'))
+  assert.equal(a.ack, 2)
+  assert.equal(b.ack, 1)
+  assert.equal(a.ws.extensions, '')
   const skew = []
   for (const [tick, one] of a.ticks) {
     const same = seats.map((p) => p.ticks.get(tick))
@@ -172,6 +186,12 @@ try {
   await until(() => tv.frame.tick >= 10, 'delayed motion')
   assert(tv.frame.tick <= a.frame.tick - 196)
   assert.deepEqual(errors, [])
+  const middle = (arr) => arr.sort((a, b) => a - b)[Math.floor(arr.length / 2)]
+  const updates = [...a.ticks.values()].map((v) => v.at)
+  const median = middle(a.bytes)
+  const interval = middle(updates.slice(1).map((t, i) => t - updates[i]))
+  assert(a.ticks.size >= 200)
+  assert(median < 2500, `median packet ${median} exceeds target`)
   console.log(
     site.origin,
     mode,
@@ -180,7 +200,9 @@ try {
     skew.length,
     'scoreboards and purchases agreed, max arrival skew',
     Math.max(...skew).toFixed(1) + 'ms, resume passed, first spectator frame',
-    Math.round(delay) + 'ms',
+    Math.round(delay) + 'ms, player medians',
+    median + 'B,',
+    interval.toFixed(1) + 'ms',
   )
 } finally {
   for (const ws of [...sockets].reverse())

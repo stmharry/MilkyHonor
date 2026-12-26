@@ -4,8 +4,11 @@ import type { Aim } from '../bridge.ts'
 import { clamp, dist, norm, pos } from '../sim/math.ts'
 import { building, champion } from '../sim/units.ts'
 import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
+import { RemoteMotion } from '../net/interpolation.ts'
+import { CrystalFinale, DETONATION, FINALE_DURATION } from './finale.ts'
+import type { Sfx } from './sfx.ts'
 import { Effects } from './effects.ts'
-import { gold, ice, Ink, red, TAU, white } from './effects/ink.ts'
+import { Ink } from './effects/ink.ts'
 import { zone } from './effects/live.ts'
 import { Overlay, pitch, type Label } from './field-overlay.ts'
 import { makePiece } from './pieces.ts'
@@ -84,26 +87,15 @@ interface SpectatorView {
   span: number
   vision: Team | 'full'
   lock?: number
-  finale?: { at: Vec; age: number }
 }
 
-function shatter(g: Ink, at: Vec, age: number, winner: Team) {
-  const color = winner === 0 ? red : ice
-  const fade = clamp(1 - age / 1.45, 0, 1)
-  const radius = 8 * (1 - fade ** 3)
-  g.arc(at, radius, 0.4 * fade, gold, fade, 0.15, 0, TAU, 0.1, fade)
-  g.arc(at, radius * 0.85, 0.08, white, fade, 0.14)
-  g.arc(at, 1.8 * fade ** 2, 2, white, fade ** 3, 0.1, 0, TAU, 0.1, 16)
-  for (let i = 0; i < (g.low ? 30 : 56); i++) {
-    const angle = i * 2.4
-    const speed = 2 + (i % 7)
-    const rise = 3 + (i % 6)
-    const y = 2.7 + rise * age - 9.8 * age ** 2
-    if (y < 0) continue
-    const p = { x: at.x + Math.cos(angle) * speed * age, z: at.z + Math.sin(angle) * speed * age }
-    const size = (0.11 + (i % 4) * 0.06) * fade
-    g.gem(p, y, size, size * 2.6, i % 3 ? color : gold, fade, angle + age * speed)
-  }
+type Sample = (unit: Unit, out: Vec) => boolean
+type Ending = {
+  effect: CrystalFinale
+  at: Vec
+  start: Vec
+  span: number
+  age: number
 }
 
 export class Battle {
@@ -127,6 +119,9 @@ export class Battle {
   private rings = [0x79eaff, 0xff5753, 0x9fff86, 0xffb545, 0xffed87].map(
     (color) => new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.91, depthWrite: false }),
   )
+  private ending?: Ending
+  private audienceMotion?: RemoteMotion
+  private lastSpectated?: Frame
   private first = true
   private labels: Label[] = []
   readonly flip: number
@@ -139,6 +134,7 @@ export class Battle {
     readonly arena: Arena,
     readonly team: Team,
     lang: Lang,
+    private readonly sound?: Pick<Sfx, 'finale'>,
   ) {
     this.flip = team === 0 ? 1 : -1
     this.focus = pos(arena.bases[team])
@@ -241,17 +237,82 @@ export class Battle {
     c.bottom = -halfY
     c.updateProjectionMatrix()
   }
-  draw(f: Frame, me: Unit, dt: number) {
-    this.track(me, dt)
-    this.render(f, dt, me)
+  draw(f: Frame, me: Unit, dt: number, sample?: Sample) {
+    if (f.winner === null) this.track(me, dt)
+    return this.render(f, dt, me, undefined, sample)
   }
   spectate(f: Frame, dt: number, view: SpectatorView) {
-    this.focus = view.focus
-    this.ppm = this.surface.height / view.span
-    this.project(this.surface.width / this.ppm / 2, view.span / 2)
-    this.render(f, dt, undefined, view)
+    if (f.winner === null) {
+      this.focus = view.focus
+      this.ppm = this.surface.height / view.span
+      this.project(this.surface.width / this.ppm / 2, view.span / 2)
+      const motion = (this.audienceMotion ??= new RemoteMotion())
+      if (this.lastSpectated !== f) {
+        motion.capture(f, 0)
+        this.lastSpectated = f
+      }
+      motion.advance(dt)
+    }
+    return this.render(f, dt, undefined, view, this.sampleAudience)
   }
-  private render(f: Frame, dt: number, me?: Unit, view?: SpectatorView) {
+  private sampleAudience = (u: Unit, out: Vec) => this.audienceMotion?.sample(u, out) ?? false
+
+  // One presentation clock, independent of the terminal simulation tick.
+  // Start from the current shot, including a manual camera or minimap peek.
+  private finish(winner: Team, dt: number) {
+    const { height: h, width: w, low } = this.surface
+    if (!this.ending) {
+      const team = winner === 0 ? 1 : 0
+      const crystal = this.arena.structures.find((s) => s.kind === 'crystal' && s.team === team)
+      const at = pos(crystal ?? this.arena.bases[team])
+      this.ending = {
+        at,
+        start: pos(this.focus),
+        span: clamp(h / this.ppm, 12, 40),
+        age: 0,
+        effect: new CrystalFinale(this.scene, at, team),
+      }
+      document.body.dataset.finale = 'overload'
+      this.sound?.finale('overload')
+    }
+    const shot = this.ending
+    const before = shot.age
+    const age = (shot.age = Math.min(FINALE_DURATION, before + dt))
+    if (before < DETONATION && age >= DETONATION) {
+      document.body.dataset.finale = 'impact'
+      this.sound?.finale('detonate')
+    }
+    if (before < 2 && age >= 2) document.body.dataset.finale = 'embers'
+    const travel = clamp(age / 0.24, 0, 1)
+    const pan = 1 - (1 - travel) ** 3
+    const impact = age - DETONATION
+    const shake = impact < 0 ? 0.055 * (age / DETONATION) ** 2 : 0.31 * Math.exp(-7 * impact)
+    this.focus = {
+      x: T.MathUtils.lerp(shot.start.x, shot.at.x, pan) + Math.sin(age * 110) * shake,
+      z: T.MathUtils.lerp(shot.start.z, shot.at.z - 1.45 * this.flip, pan) + Math.sin(age * 75) * shake,
+    }
+    const widen = 1 - Math.exp(-4 * Math.max(0, impact))
+    const target = Math.max(14, (13.6 * h) / w) + 2.45 * widen
+    const span = T.MathUtils.lerp(shot.span, target, pan)
+    this.ppm = h / span
+    this.project(w / this.ppm / 2, span / 2)
+    shot.effect.draw(age, low)
+    return age
+  }
+
+  private render(f: Frame, dt: number, me?: Unit, view?: SpectatorView, sample?: Sample) {
+    if (f.winner !== null) {
+      const age = this.finish(f.winner, dt)
+      // Drain transient effects without changing the final scoreboard or
+      // replaying the generic tower blast on top of the crystal's overload.
+      f = {
+        ...f,
+        time: f.time + age,
+        shots: [],
+        events: f.events.filter((e) => e.type !== 'end' && !(e.type === 'tower' && e.tag === 'crystal')),
+      }
+      sample = undefined
+    }
     const { width: w, height: h, low } = this.surface
     this.terrain.update(f.time, this.focus, low)
     // Keep a small, texel-aligned shadow frustum over the visible play area.
@@ -285,9 +346,18 @@ export class Battle {
       group.visible = true
       const smoothing = own ? 33 : 23
       const v = group.position
-      const snap = f.time - p.seen > 0.18 || Math.hypot(u.x - v.x, u.z - v.z) > 2.8
-      v.x = snap ? u.x : T.MathUtils.damp(v.x, u.x, smoothing, dt)
-      v.z = snap ? u.z : T.MathUtils.damp(v.z, u.z, smoothing, dt)
+      const snap = f.time - p.seen > 0.75 || Math.hypot(u.x - v.x, u.z - v.z) > 4
+      if (sample) {
+        // Network actors have already been interpolated or predicted. A
+        // second damping pass would restart the surge after every packet.
+        if (own || !sample(u, v)) {
+          v.x = u.x
+          v.z = u.z
+        }
+      } else {
+        v.x = snap ? u.x : T.MathUtils.damp(v.x, u.x, smoothing, dt)
+        v.z = snap ? u.z : T.MathUtils.damp(v.z, u.z, smoothing, dt)
+      }
       const yaw = Math.atan2(u.dir.x, u.dir.z)
       const diff = yaw - root.rotation.y
       root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * (snap ? 1 : 1 - Math.exp(-24 * dt))
@@ -339,19 +409,24 @@ export class Battle {
     if (reference) this.effects.update(f, reference, dt, low)
     if (view) {
       const mines = f.zones.filter((z) => z.team === 1 && z.tag === 'trickster-mine')
-      if (mines.length || view.finale) this.extra ??= new Ink(this.scene)
+      if (mines.length) this.extra ??= new Ink(this.scene)
       if (this.extra) {
         this.extra.begin(low)
         // Player effects deliberately omit hostile mines.
         for (const mine of mines) zone(this.extra, mine, mine.team, f.time)
-        if (view.finale && f.winner !== null) shatter(this.extra, view.finale.at, view.finale.age, f.winner)
         this.extra.end()
       }
     }
     this.surface.gl.render(this.scene, this.camera)
-    this.overlay.draw(f, me, view?.finale ? [] : this.labels, this.aim, view?.vision)
+    if (this.ending) this.overlay.finale(this.ending.age)
+    else this.overlay.draw(f, me, this.labels, this.aim, view?.vision)
+    return this.ending?.age === FINALE_DURATION
   }
   dispose() {
+    if (this.ending) {
+      this.ending.effect.dispose()
+      delete document.body.dataset.finale
+    }
     this.overlay.dispose()
     this.terrain.dispose()
     this.effects.dispose()

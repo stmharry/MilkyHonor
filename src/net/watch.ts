@@ -1,4 +1,4 @@
-import { expand, VERSION, type Failure, type Reply } from './protocol.ts'
+import { decodeReply, expand, VERSION, type Failure, type Reply } from './protocol.ts'
 import type { Room } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import type { Frame } from '../sim/types.ts'
@@ -60,7 +60,7 @@ export class Watch {
       if (this.socket !== ws) return
       watchdog(24000)
       try {
-        const result: Reply = JSON.parse(e.data)
+        const result: Reply = decodeReply(e.data)
         if (result.type === 'alive') return
         if (result.type === 'error') {
           this.dispose()

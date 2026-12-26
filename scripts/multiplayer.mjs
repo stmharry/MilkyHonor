@@ -3,7 +3,7 @@ import { Resvg } from '@resvg/resvg-js'
 import jsQR from 'jsqr'
 import { setTimeout as pause } from 'node:timers/promises'
 import { playTest } from './play-test.mjs'
-import { expand } from '../src/net/protocol.ts'
+import { decodeReply, expand } from '../src/net/protocol.ts'
 
 const server = process.env.ROOM_SERVER
 const modes = process.env.MODE ? [process.env.MODE] : ['classic', 'duel']
@@ -13,7 +13,7 @@ function frames(page) {
   page.on('websocket', (ws) => {
     info.connections++
     ws.on('framereceived', ({ payload }) => {
-      const r = JSON.parse(payload.toString())
+      const r = decodeReply(payload.toString())
       if (r.type === 'frame') {
         info.id = r.id
         info.world = r.frame

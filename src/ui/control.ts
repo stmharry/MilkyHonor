@@ -187,7 +187,7 @@ export class Control {
     // Leave headroom for action edges on the room input channel. Never defer a start or stop.
     if (this.bridge.online) {
       const now = performance.now()
-      if (axis && this.movement !== zero && now < this.nextTurn) return
+      if ((move.x || move.z) && (this.movement.x || this.movement.z) && now < this.nextTurn) return
       this.nextTurn = now + 32
     }
     this.bridge.send({move})

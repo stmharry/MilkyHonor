@@ -7,7 +7,7 @@ import {createHost} from '../server/http.ts'
 import {Snapshots} from '../server/snapshots.ts'
 import {Rooms, type Engine, type Peer} from '../server/rooms.ts'
 import {Client} from '../src/net/client.ts'
-import {expand, type Reply} from '../src/net/protocol.ts'
+import {decodeReply,expand, type Reply} from '../src/net/protocol.ts'
 import type {Room} from '../src/net/api.ts'
 import {unit} from '../src/sim/units.ts'
 import type {Frame,Input,PickConfig,Session} from '../src/sim/types.ts'
@@ -66,7 +66,7 @@ test('slow peers recover with a full baseline, server caps catch-up and delivers
   const game=fixture(), rooms=new Rooms(()=>game)
   const received:Reply[]=[]
   let buffered=0
-  const peer:Peer={send:s=>received.push(JSON.parse(s)),buffered:()=>buffered,close(){}}
+  const peer:Peer={send:s=>received.push(decodeReply(s)),buffered:()=>buffered,close(){}}
   rooms.handle(peer,{type:'create',mode:'classic',pick},0)
   // Keep the team's delta stream advancing while only this peer stalls.
   const second:Peer={send(){},buffered:()=>0,close(){}}
@@ -81,9 +81,10 @@ test('slow peers recover with a full baseline, server caps catch-up and delivers
   assert.equal(game.world.tick,4)
   buffered=0
   rooms.update(5100)
-  const last=received.at(-1)
-  assert(last?.type==='frame')
-  assert.equal(last.frame.tick,6)
+  const rebase=received.at(-2),last=received.at(-1)
+  assert(rebase?.type==='frame' && last?.type==='delta')
+  assert.equal(rebase.frame.tick,5)
+  assert.equal(expand(rebase.frame,last.delta).tick,6)
   game.step=()=>{game.world.tick++;game.world.winner=1}
   rooms.update(5150)
   const end=received.at(-1)

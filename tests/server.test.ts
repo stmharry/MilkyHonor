@@ -79,7 +79,7 @@ test('WebSocket allowlist matches exact Pages hosts, LAN and HTTPS reverse proxy
   const host=await listen(t)
   for(const origin of ['https://www.stmharry.io','https://stmharry.github.io','http://'+host]) {
     const {ws}=await connect(host,origin)
-    assert.match(ws.extensions,/permessage-deflate/)
+    assert.equal(ws.extensions,'')
     ws.close()
   }
   await assert.rejects(connect(host,'https://untrusted.invalid'),/403/)
@@ -100,7 +100,7 @@ test('JSON validation denies client authority, malformed loadouts and flood traf
   const b=await connect(host)
   for (const input of [{move:{x:2,z:0}},{go:{x:0,z:'0'}},{winner:1},{action:{type:'skill',slot:3}},
     {action:{type:'buy',item:'__proto__'}},{action:{type:'attack',damage:9999}},{action:{type:'sell',index:-1}}]) {
-    b.send('input',{input})
+    b.send('input',{seq:1,input})
     await b.error('invalid')
   }
   b.send('create',{mode:'duel',pick,seed:1})

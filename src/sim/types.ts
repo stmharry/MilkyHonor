@@ -99,6 +99,7 @@ export interface Frame {
 }
 export interface Session {
   readonly disconnected?: boolean
+  readonly sampleRemote?: (unit:Unit,out:Vec)=>boolean
   id:number; frame:Frame; arena:Arena
   input(cmd:Input):void; advance(dt:number):void; dispose():void
 }

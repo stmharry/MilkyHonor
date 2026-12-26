@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -290,39 +290,183 @@ test('priority interrupts cancel pending audio, silence clears stale requests an
   assert.deepEqual(utterances, [])
 })
 
-test('one newer major call can wait, stale calls and repeat lines never replay', (t) => {
+test('neural playback waits for audio to end and ignores a cancelled source ending late', async (t) => {
+  const requests: unknown[] = []
+  const playing: Source[] = []
+  class Source {
+    onended?: () => void
+    stop = t.mock.fn()
+    connect() {}
+    disconnect() {}
+    start() {
+      playing.push(this)
+    }
+  }
+  class Context {
+    state = 'running'
+    resume = async () => {}
+    close = async () => {}
+    createBuffer = () => ({})
+    createBufferSource = () => new Source()
+    decodeAudioData = async () => ({ duration: 2 })
+  }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { AudioContext: Context } })
+  t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => {
+    requests.push(JSON.parse(String(options.body)))
+    return new Response('audio', { headers: { 'content-type': 'audio/mpeg' } })
+  })
+  const voice = new CommentarySpeech('en', 'ws://127.0.0.1/ws')
+  t.after(() => {
+    voice.setVoice(false)
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  voice.setVoice(true)
+  playing.shift() // Silent unlock buffer
+  voice.speak(call('Blue · Kill'), 1)
+  await wait(0)
+  assert.equal(voice.mode, 'neural')
+  const lateEnd = playing[0].onended!
+  voice.speak(call('Red · Steal'), 3)
+  assert.equal(playing[0].stop.mock.callCount(), 1)
+  voice.speak(call('Wave'), 0)
+  await wait(0)
+  lateEnd()
+  assert.deepEqual(requests, [line('Blue, Kill. tea'), line('Red, Steal! tea')])
+  playing[1].onended!()
+  await wait(0)
+  assert.deepEqual(requests[2], line('Wave. tea'))
+  assert.equal(playing.length, 3)
+})
+
+function systemSpeech(t: TestContext, language: Lang = 'en') {
   let now = 10_000
   t.mock.method(performance, 'now', () => now)
   const queue: SpeechSynthesisUtterance[] = []
+  const cancel = t.mock.fn()
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
       SpeechSynthesisUtterance: class {
         constructor(public text: string) {}
       },
-      speechSynthesis: { speak: (line: SpeechSynthesisUtterance) => queue.push(line), cancel() {} },
+      speechSynthesis: { speak: (line: SpeechSynthesisUtterance) => queue.push(line), cancel },
     },
   })
   t.after(() => {
     Reflect.deleteProperty(globalThis, 'window')
   })
-  const voice = new CommentarySpeech('en')
+  const voice = new CommentarySpeech(language)
   t.after(() => voice.setVoice(false))
   voice.setVoice(true)
+  return {
+    voice,
+    queue,
+    cancel,
+    advance(ms: number) {
+      now += ms
+    },
+    finish() {
+      const current = queue.at(-1)!
+      current.onend!.call(current, {} as SpeechSynthesisEvent)
+    },
+    spoken: () => queue.map((line) => line.text),
+  }
+}
+
+test('one newer major call can wait, stale calls and repeat lines never replay', (t) => {
+  const { voice, queue, advance, finish, spoken } = systemSpeech(t)
   voice.speak(call('first'), 3)
   voice.speak(call('first'), 3)
   voice.speak(call('minor'), 0)
   voice.speak(call('discard'), 2)
   voice.speak(call('second'), 3)
   assert.equal(queue.length, 1)
-  now += 900
-  queue[0].onend?.call(queue[0], {} as SpeechSynthesisEvent)
-  assert.deepEqual(
-    queue.map((s) => s.text),
-    ['first. tea', 'second. tea'],
-  )
+  advance(4500)
+  finish()
+  assert.deepEqual(spoken(), ['first! tea', 'second! tea'])
   voice.speak(call('stale'), 3)
-  now += 5000
-  queue[1].onend?.call(queue[1], {} as SpeechSynthesisEvent)
+  advance(4000)
+  voice.speak(call('stale'), 3)
+  advance(501)
+  finish()
   assert.equal(queue.length, 2)
+})
+
+test('ambient and regular lines flow on completion, with a short cooldown on idle starts', (t) => {
+  const { voice, spoken, finish, advance, cancel } = systemSpeech(t)
+  voice.speak(call('kill'), 1)
+  voice.speak(call('wave'), 0)
+  voice.speak(call('  kill  '), 1)
+  assert.deepEqual(spoken(), ['kill. tea'])
+  finish()
+  finish()
+  advance(949)
+  voice.speak(call('burst'), 0)
+  advance(1)
+  voice.speak(call('chase'), 0)
+  assert.deepEqual(spoken(), ['kill. tea', 'wave. tea', 'chase. tea'])
+  assert.equal(cancel.mock.callCount(), 0)
+})
+
+test('a fresh higher priority follow-up wins, then equal priority favors the newest line', (t) => {
+  const { voice, spoken, finish, cancel, advance } = systemSpeech(t)
+  voice.speak(call('kill'), 1)
+  voice.speak(call('tower'), 2)
+  voice.speak(call('wave'), 0)
+  assert.deepEqual(spoken(), ['kill. tea'])
+  finish()
+  voice.speak(call('old'), 1)
+  voice.speak(call('new'), 1)
+  finish()
+  voice.speak(call('expired'), 2)
+  advance(4501)
+  voice.speak(call('fresh'), 0)
+  finish()
+  finish()
+  assert.deepEqual(spoken(), ['kill. tea', 'tower. tea', 'new. tea', 'fresh. tea'])
+  assert.equal(cancel.mock.callCount(), 0)
+})
+
+test('plays supersede the intro and rising headlines interrupt, clearing older calls', (t) => {
+  const { voice, spoken, finish, cancel, queue } = systemSpeech(t)
+  voice.speak(call('intro'), 0)
+  voice.speak(call('kill'), 1)
+  const interrupted = queue[1]
+  const lateEnd = interrupted.onend!
+  voice.speak(call('tower'), 2)
+  voice.speak(call('steal'), 3)
+  voice.speak(call('triple'), 3)
+  lateEnd.call(interrupted, {} as SpeechSynthesisEvent)
+  voice.speak(call('ace'), 4)
+  voice.speak(call('victory'), 5)
+  finish()
+  assert.deepEqual(spoken(), ['intro. tea', 'kill. tea', 'steal! tea', 'ace! tea', 'victory! tea'])
+  assert.equal(cancel.mock.callCount(), 4)
+})
+
+for (const [language, title, body, expected] of [
+  ['tw', '藍方 · 三殺 · 團滅', '奶蛙擊倒對手. 全桌回泉水!', '藍方，三殺，團滅！奶蛙擊倒對手。全桌回泉水！'],
+  ['cn', '蓝方 · 三杀 · 团灭', '奶蛙击倒对手, 全桌回泉水。', '蓝方，三杀，团灭！奶蛙击倒对手，全桌回泉水。'],
+  [
+    'en',
+    'Blue · Triple kill · Ace',
+    'Milky Frog   takes\nthem down!',
+    'Blue, Triple kill, Ace! Milky Frog takes them down!',
+  ],
+] as const) {
+  test(language + ' uses spoken punctuation without editing ticker text', (t) => {
+    const { voice, spoken } = systemSpeech(t, language)
+    const entry = Object.freeze({ ...call(title), body })
+    voice.speak(entry, 3)
+    assert.deepEqual(spoken(), [expected])
+    assert.deepEqual(readLine({ lang: language, text: expected }), { lang: language, text: expected })
+  })
+}
+
+test('speech fits the server limit without splitting a supplementary character', (t) => {
+  const { voice, spoken } = systemSpeech(t, 'tw')
+  voice.speak({ ...call('藍方 · 追擊'), body: '𠮷'.repeat(250) }, 0)
+  const text = '藍方，追擊，' + '𠮷'.repeat(234)
+  assert.deepEqual(spoken(), [text])
+  assert.deepEqual(readLine({ lang: 'tw', text }), { lang: 'tw', text })
 })

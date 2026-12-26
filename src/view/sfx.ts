@@ -35,6 +35,8 @@ const sounds = {
   announce: [0.39, 1110, 117, 0.29, 4300, 0.018, 17],
 } as const
 type Cue = keyof typeof sounds
+type FinaleStage = 'overload' | 'detonate'
+type Effect = Cue | FinaleStage
 const kits: Record<HeroId, [Cue, Cue, Cue]> = {
   frog: ['hit', 'air', 'charge'],
   powder: ['slice', 'pound', 'rumble'],
@@ -85,6 +87,76 @@ function synth(ctx: AudioContext, cue: Cue): AudioBuffer {
   return buffer
 }
 
+// Mix each stage into one voice so the shards and reflections share the
+// impact's gain, lifetime and voice budget even in a crowded fight.
+function synthFinale(ctx: AudioContext, stage: FinaleStage): AudioBuffer {
+  const rate = 24000,
+    duration = stage === 'overload' ? 0.45 : 1.5,
+    buffer = ctx.createBuffer(1, duration * rate, rate),
+    data = buffer.getChannelData(0),
+    radians = (2 * Math.PI) / rate
+  let seed = 3917
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+
+  let phase = 0,
+    low = 0
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate,
+      noise = 2 * random() - 1
+    low += 0.085 * (noise - low)
+    if (stage === 'overload') {
+      // A hard initial snap gives way to an accelerating, unstable whine.
+      const x = t / duration
+      phase += radians * (92 + 1050 * x ** 3)
+      const whine = Math.sin(phase) + 0.32 * Math.sin(phase * 2.73)
+      const swell = (0.22 + 0.36 * x) * (0.8 + 0.2 * Math.cos(32 * x + 46 * x * x))
+      data[i] = swell * whine + 0.58 * noise * Math.exp(-42 * t) + low * x
+    } else {
+      // Fast pressure drop, low turbulent roar, and a brittle leading crack.
+      phase += radians * (41 + 132 * Math.exp(-26 * t))
+      const kick = Math.sin(phase) + 0.34 * Math.sin(2.13 * phase)
+      data[i] = (kick + 2.3 * low) * Math.exp(-5.2 * t) + noise * Math.exp(-23 * t)
+    }
+  }
+  if (stage === 'detonate') {
+    // Inharmonic fragments scatter in a dense burst, then tinkle more sparsely.
+    for (let n = 0; n < 36; n++) {
+      const start = Math.floor(rate * 0.68 * random() ** 3),
+        step = radians * (1050 + 3650 * random()),
+        length = Math.floor(rate * (0.07 + 0.22 * random())),
+        amplitude = 0.27 * (1 - start / rate)
+      // Recur the two sine waves to avoid per-sample trig for every shard.
+      const a = 2 * Math.cos(step),
+        b = 2 * Math.cos(step * 2.31)
+      let prev = 0,
+        wave = Math.sin(step),
+        prevHigh = 0,
+        high = Math.sin(step * 2.31)
+      for (let j = 0; j < length; j++) {
+        const fade = 1 - j / length
+        data[start + j] += amplitude * fade * fade * fade * (wave + 0.42 * high)
+        const next = a * wave - prev,
+          nextHigh = b * high - prevHigh
+        prev = wave
+        wave = next
+        prevHigh = high
+        high = nextHigh
+      }
+    }
+    // Feed damped reflections back at uneven intervals for a diffuse tail.
+    for (let i = 911; i < data.length; i++) {
+      data[i] += 0.295 * (data[i - 523] + data[i - 709] + data[i - 911])
+    }
+  }
+  for (let i = 0; i < data.length; i++) {
+    data[i] = Math.tanh(data[i]) * Math.min(1, i / 12, (data.length - i - 1) / 480)
+  }
+  return buffer
+}
+
 function cueFor(e: GameEvent, u?: Unit): Cue | undefined {
   switch (e.type) {
     case 'cast':
@@ -130,9 +202,9 @@ export class Sfx {
   private context?: AudioContext
   private master?: GainNode
   private volume = 0.65
-  private readonly cache = new Map<Cue, AudioBuffer>()
+  private readonly cache = new Map<Effect, AudioBuffer>()
   private readonly voices = new Set<AudioBufferSourceNode>()
-  private readonly last = new Map<Cue, number>()
+  private readonly last = new Map<Effect, number>()
   private readonly events = new Map<number, number>()
   private shots = new Set<number>()
   private tick = -1
@@ -165,7 +237,7 @@ export class Sfx {
       this.master.gain.setTargetAtTime(this.volume, this.context.currentTime, 0.012)
   }
 
-  private emit(cue: Cue, gain: number, speed = 1, important = false): void {
+  private emit(cue: Effect, gain: number, speed = 1, important = false, delay = 0): void {
     const ctx = this.context
     if (!ctx || !this.master || !this.volume || gain <= 0 || ctx.state === 'closed') return
     const t = ctx.currentTime,
@@ -174,7 +246,7 @@ export class Sfx {
     this.last.set(cue, t)
     let buffer = this.cache.get(cue)
     if (!buffer) {
-      buffer = synth(ctx, cue)
+      buffer = cue === 'overload' || cue === 'detonate' ? synthFinale(ctx, cue) : synth(ctx, cue)
       this.cache.set(cue, buffer)
     }
     const note = ctx.createBufferSource(),
@@ -190,7 +262,11 @@ export class Sfx {
       note.disconnect()
       level.disconnect()
     }
-    note.start()
+    note.start(t + delay)
+  }
+
+  finale(stage: FinaleStage): void {
+    if (this.context?.state === 'running') this.emit(stage, stage === 'overload' ? 1.1 : 1.55, 1, true)
   }
 
   play(id: string): void {
@@ -237,7 +313,9 @@ export class Sfx {
           : e.type === 'cast'
             ? 0.88 + 0.11 * (e.slot ?? 0)
             : 0.94 + 0.022 * (e.id % 6)
-      this.emit(cue, gain, variation, own || global)
+      // Let the crystal break before the result cue enters over the fading debris.
+      const delay = e.type === 'end' && f.winner !== null ? 1.45 : 0
+      this.emit(cue, gain, variation, own || global, delay)
     }
     const current = new Set<number>()
     for (const shot of f.shots) {

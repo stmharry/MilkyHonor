@@ -104,8 +104,8 @@ test('quiet play reacts to fresh waves, jungle clears and low-health chases with
   assert.equal(wave.team, 2)
   assert.match(wave.title, /Wave 1/)
   assert.equal(update().length, 2)
-  frame.time = 14
-  frame.events = [event(2, 14, { type: 'wave', amount: 2 })]
+  frame.time = 4
+  frame.events = [event(2, 4, { type: 'wave', amount: 2 })]
   assert.equal(update().length, 2)
   frame.time = 16
   frame.events = [event(3, 16, { type: 'objective', tag: 'blue' })]
@@ -123,7 +123,8 @@ test('quiet play reacts to fresh waves, jungle clears and low-health chases with
   frame.events = [event(5, 41, { type: 'wave', amount: 4 })]
   assert.notEqual(update().at(-1)!.body, wave.body)
   frame.time = 56
-  assert.equal(update().length, 5)
+  assert.equal(update().length, 6)
+  assert.match(update().at(-1)!.title, /Tea break/)
 })
 
 test('repeated duel events rotate their punch lines and keep stable report links', () => {

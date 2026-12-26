@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.5.2",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -35,7 +35,10 @@
     "test:broadcast": "node --import tsx scripts/broadcast.mjs",
     "test:host": "node --test scripts/host.test.mjs",
     "test:rooms": "node --import tsx scripts/room-probe.mjs",
-    "test:voices": "node scripts/speech.mjs"
+    "test:voices": "node scripts/speech.mjs",
+    "test:finale": "node --import tsx scripts/finale.mjs",
+    "package:lan": "node scripts/kit.mjs",
+    "measure:traffic": "node --import tsx scripts/traffic.mjs"
   },
   "dependencies": {
     "msedge-tts": "2.1.1",
@@ -53,6 +56,7 @@
     "@types/three": "0.188.0",
     "@types/ws": "^8.18.1",
     "esbuild": "^0.28.2",
+    "fflate": "0.8.4",
     "fontkit": "^3.1.1",
     "jsqr": "1.4.0",
     "opentype.js": "^1.3.4",

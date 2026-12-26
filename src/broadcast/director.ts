@@ -1,5 +1,6 @@
 import { clamp, dist } from '../sim/math.ts'
 import type { Arena, Frame, Lang, Vec } from '../sim/types.ts'
+import type { Sfx } from '../view/sfx.ts'
 import { Battle } from '../view/battle.ts'
 import { pitch } from '../view/field-overlay.ts'
 import type { Surface } from '../view/surface.ts'
@@ -25,10 +26,9 @@ export class Director {
   private view?: Frame
   private vision: Vision = 'full'
   private shot?: Shot
-  private endAge = 0
 
-  constructor(surface: Surface, arena: Arena, lang: Lang) {
-    this.battle = new Battle(surface, arena, 0, lang)
+  constructor(surface: Surface, arena: Arena, lang: Lang, sound?: Sfx) {
+    this.battle = new Battle(surface, arena, 0, lang, sound)
     this.focus = { x: arena.width / 2, z: arena.height / 2 }
     const { signal } = this.abort
     window.addEventListener('keydown', this.key, { signal })
@@ -144,19 +144,7 @@ export class Director {
     const lock = typeof this.selected === 'number' ? this.selected : undefined
     const hero = lock === undefined ? undefined : view.units.find((u) => u.id === lock)
     const target = this.selected === 'auto' ? this.shot : hero && { x: hero.x, z: hero.z, span: 17 }
-    const crystal =
-      frame.winner === null
-        ? undefined
-        : arena.structures.find((u) => u.kind === 'crystal' && u.team !== frame.winner)
-    if (!crystal) this.endAge = 0
-    if (crystal) {
-      // The server stops ticking on impact. Advance visual effects only and
-      // cut to the finish even if a manual shot was on the opposite lane.
-      this.endAge += dt
-      const t = clamp(this.endAge / 1.4, 0, 1)
-      this.focus = { x: crystal.x, z: crystal.z - 1.8 }
-      this.span = 15 + 5 * t * (2 - t)
-    } else if (target) {
+    if (target && frame.winner === null) {
       // Two damped stages ease into long moves and smooth 10 Hz position
       // updates. Pull back during a long crossing, then settle on the group.
       const follow = first ? 1 : 1 - Math.exp(-dt * (hero ? 15 : 11))
@@ -172,12 +160,11 @@ export class Director {
       const widen = clamp((dist(this.focus, target) - 10) / 4, 0, 7)
       this.span += (target.span + widen - this.span) * (first ? 1 : 1 - Math.exp(-dt * 2.8))
     }
-    this.battle.spectate(crystal ? { ...view, time: view.time + this.endAge } : view, dt, {
+    return this.battle.spectate(view, dt, {
       focus: this.focus,
       span: (this.span * surface.height) / this.pixels,
       vision,
       lock,
-      finale: crystal && { at: crystal, age: this.endAge },
     })
   }
 

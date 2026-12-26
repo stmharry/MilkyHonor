@@ -42,13 +42,15 @@ Choose **入門 / Novice** for more time to aim and shop. These bots react late,
 
 ## 同桌對戰 · MacBook Pro host
 
-On the MacBook Pro, open Terminal in this checkout with Node.js 22.13 or newer and npm installed. Run one command.
+**Updating from 0.5.0 or 0.5.1** · Finish the current match before stopping the old host with Control+C. Version 0.5.2 uses room protocol v2. Update the Mac and reload the game on every phone and TV. If a device still shows a version warning, close its old tab and scan the new QR code.
+
+On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
 ```sh
 npm run lan
 ```
 
-The first run needs internet for npm packages. The launcher builds the browser app and a portable Node server. Subsequent starts reuse unchanged builds. On macOS it holds an idle sleep assertion with `caffeinate` while running. Leave the lid open and allow incoming connections for Node in the macOS firewall prompt. Stop with Ctrl+C.
+The prebuilt LAN kit can start offline. A first run from the source checkout needs internet for npm packages. In a source checkout the launcher builds the browser app and a portable Node server. Subsequent starts reuse unchanged builds. On macOS it holds an idle sleep assertion with `caffeinate` while running. Leave the lid open and allow incoming connections for Node in the macOS firewall prompt. Stop with Ctrl+C.
 
 1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app requires a secure room connection.
 2. Choose **多人房間 / Rooms**, enter a nickname and create a 1v1 or 5v5 room. Guests can scan its QR, enter four digits including leading zeroes, or select the room from the server list. A room QR fills in the code and opens the join screen. Confirm the nickname before joining.
@@ -61,8 +63,10 @@ Rooms are intended for people on a trusted network. The host binds all interface
 
 ## 觀戰與播報 · Broadcast
 
+- Players receive a team-filtered update every 50 ms. Stick starts and stops go out immediately. The server confirms consumed inputs, and the phone predicts movement while it waits. Damage, cooldowns, shop purchases and the result stay authoritative.
 - The TV receives live picks and bans, then starts the match ten seconds behind the players. Its final ten seconds play through before the results. Click the delay badge for a live picture. Anyone with access to the host can choose this mode, so use the ten-second option on shared screens for fair play.
 - Use 全圖, 藍方 or 紅方 for full or team visibility. Click a portrait or use 1–9 and 0 to track a hero. Drag to pan, pinch or scroll to zoom, and tap 自動導播 to resume following fights and objectives.
+- Listen for ultimate casts, fights, completed items, close escapes and sieges. During lulls the caster rotates between economy, KDA, lane pressure and family banter roughly every five seconds. Major plays take priority. Both players and spectators see the falling crystal overload, burst and settle before the report opens.
 - Commentary is written by default. Enable **語音播報** for audio. The browser sends only the displayed game callout and language to the connected host. Its Node [Edge speech adapter](https://github.com/Migushthe2nd/MsEdgeTTS) sends the callout to Microsoft for synthesis. Commentary uses the hero catalogue and excludes player nicknames. The host keeps up to 160 clips or 16 MiB in memory, shares simultaneous requests and drops failed clips. No Python, API key or disk cache is required.
 - The preferred voices are Taiwanese Mandarin YunJhe, mainland Mandarin Yunjian and US English Guy. If YunJhe is unavailable the server also tries Taiwanese Mandarin HsiaoChen within the same 3.5-second budget. If synthesis or audio playback fails the client tries the matching system voice. Install a local voice for offline commentary. The text feed remains available when speech is unavailable.
 - The report shows a gold curve with event pins, a highlights timeline, MVP and SVP, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
@@ -92,10 +96,13 @@ npm run dev
 - `npm run build` typechecks and builds a relocatable site under `dist/`. The service worker is production-only.
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.
+- `npm run test:finale` checks the 2.4-second winning sequence in an isolated browser fixture. It captures the overload, impact, aftermath and final panel for both players and spectators.
+- `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in both arenas.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.
 - `npm run test:portrait` projects all 17 live models and their pedestals in WebKit with a shortened initial viewport and simulated iPhone safe areas.
+- After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
 - `npm run test:multiplayer` drives two browser clients in both arenas, including a QR decode, saved builds and purchases. `npm run test:broadcast` follows a real match to the downloadable report. Set `SMOKE=1` for just the live controls. Set `NEURAL=1` to include a live speech request after the simulated 503 fallback check.
 - `npm run test:voices` uses the built host and internet to request three sample lines, verify repeat responses and decode non-silent MPEG audio in Chromium. This check depends on the availability of the speech provider.

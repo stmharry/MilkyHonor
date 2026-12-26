@@ -14,7 +14,16 @@ type Panel = 'shop' | 'score' | 'skills'
 type Notice = { team: number; html: string; expires: number }
 export class Hud {
   private root = document.createElement('div')
-  private get = (selector: string) => this.root.querySelector<HTMLElement>(selector)!
+  // These selectors address the permanent HUD shell, never panel or list contents.
+  private nodes = new Map<string, HTMLElement>()
+  private get(selector: string) {
+    let node = this.nodes.get(selector)
+    if (!node) {
+      node = this.root.querySelector<HTMLElement>(selector)!
+      this.nodes.set(selector, node)
+    }
+    return node
+  }
   private map: Minimap
   private shop: Shop
   private panel: HTMLElement
@@ -24,7 +33,10 @@ export class Hud {
   private pending: Notice[] = []
   private bannerUntil = 0
   private lastEvent = -1
-  private targetList = ''
+  private targets: Unit[] = []
+  private targetList: { id: number; button: HTMLElement; hp?: number; pressed?: boolean }[] = []
+  private timerKey = ''
+  private statusKey = ''
   private titles: Record<Panel, string>
   private previousFocus?: HTMLElement
 
@@ -181,23 +193,23 @@ export class Hud {
   }
 
   private locks(f: Frame, me: Unit) {
-    const locks = this.get('.mh-locks')
-    const seen =
-      me.hp <= 0
-        ? []
-        : f.units.filter(
-            (u) =>
-              u.kind === 'hero' &&
-              u.team !== me.team &&
-              u.hp > 0 &&
-              u.x >= 0 &&
-              u.z >= 0 &&
-              (u.buffs.untargetable?.until ?? 0) <= f.time &&
-              (u.buffs.stasis?.until ?? 0) <= f.time,
-          )
-    const key = seen.map((u) => u.id).join()
-    if (this.targetList !== key) {
-      this.targetList = key
+    const seen = this.targets
+    seen.length = 0
+    if (me.hp > 0)
+      for (const u of f.units) {
+        if (
+          u.kind === 'hero' &&
+          u.team !== me.team &&
+          u.hp > 0 &&
+          u.x >= 0 &&
+          u.z >= 0 &&
+          (u.buffs.untargetable?.until ?? 0) <= f.time &&
+          (u.buffs.stasis?.until ?? 0) <= f.time
+        )
+          seen.push(u)
+      }
+    if (seen.length !== this.targetList.length || seen.some((u, i) => u.id !== this.targetList[i].id)) {
+      const locks = this.get('.mh-locks')
       locks.innerHTML = seen
         .map((u) => {
           const hint = tx(this.b.lang, '鎖定', 'Lock', '锁定') + ' ' + displayName(this.b, u)
@@ -205,21 +217,30 @@ export class Hud {
           ${portrait(this.b, u)}${icon('lock', 15)}</button>`
         })
         .join('')
+      this.targetList = seen.map((u, i) => ({ id: u.id, button: locks.children[i] as HTMLElement }))
     }
-    seen.forEach((u, i) => {
-      const btn = locks.children[i] as HTMLElement
-      btn.style.setProperty('--hp', Math.max(0, Math.min(100, (u.hp / u.stats.hp) * 100)) + '%')
-      btn.setAttribute('aria-pressed', String(me.target === u.id))
-    })
+    for (let i = 0; i < seen.length; i++) {
+      const u = seen[i]
+      const lock = this.targetList[i]
+      const hp = Math.max(0, Math.min(100, (u.hp / u.stats.hp) * 100))
+      const pressed = me.target === u.id
+      if (lock.hp !== hp) {
+        lock.hp = hp
+        lock.button.style.setProperty('--hp', hp + '%')
+      }
+      if (lock.pressed !== pressed) {
+        lock.pressed = pressed
+        lock.button.setAttribute('aria-pressed', String(pressed))
+      }
+    }
   }
 
   private timers(f: Frame) {
-    const wrap = this.get('.mh-timers')
     const timers = objectives(f, this.b.lang)
     const key = timers.join()
-    if (wrap.dataset.key !== key) {
-      wrap.dataset.key = key
-      wrap.innerHTML = timers.map((t) => `<span>${t}</span>`).join('')
+    if (this.timerKey !== key) {
+      this.timerKey = key
+      this.get('.mh-timers').innerHTML = timers.map((t) => `<span>${t}</span>`).join('')
     }
   }
 
@@ -245,9 +266,10 @@ export class Hud {
     if (u.state.frogReady)
       effects.push(`<span>${icon('frog-p', 17)}${tx(l, '蓄勁', 'Charged', '蓄劲')}</span>`)
     const markup = effects.join('')
-    if (wrap.dataset.stamp !== markup) {
-      wrap.hidden = !effects.length || !u.hp
-      wrap.dataset.stamp = markup
+    const hidden = !effects.length || !u.hp
+    if (wrap.hidden !== hidden) wrap.hidden = hidden
+    if (this.statusKey !== markup) {
+      this.statusKey = markup
       wrap.innerHTML = markup
     }
   }
@@ -322,19 +344,21 @@ export class Hud {
 
   update() {
     const b = this.b,
-      f = b.frame(),
-      me = b.me()
+      f = b.frame()
+    // Drags and modal changes can happen between simulation ticks.
     this.map.update(f)
     if (this.lastTick === f.tick) return
     this.lastTick = f.tick
+    const me = b.me()
     label(this.get('.mh-wallet b'), Math.floor(me.gold))
     label(this.get('.mh-score time'), clock(f.time))
     label(this.get('.mh-score b:first-of-type'), f.kills[b.team])
     label(this.get('.mh-score b:last-of-type'), f.kills[1 - b.team])
     label(this.get('.mh-score strong'), kda(me))
     const respawn = this.get('.mh-respawn')
-    respawn.hidden = me.hp > 0 || me.deadUntil <= f.time
-    if (!respawn.hidden)
+    const hidden = me.hp > 0 || me.deadUntil <= f.time
+    if (respawn.hidden !== hidden) respawn.hidden = hidden
+    if (!hidden)
       label(respawn, tx(b.lang, '復活', 'Respawn', '复活') + ' · ' + Math.ceil(me.deadUntil - f.time) + 's')
     this.timers(f)
     this.statuses(f, me)

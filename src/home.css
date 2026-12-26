@@ -1391,3 +1391,13 @@ dialog.mh-meta,
     0 0 4px #08222a,
     0 1px 9px #000e;
 }
+
+/* Clear the controls while the shared camera moves to the falling crystal. */
+body[data-finale] :is(#match, .bc-hud) {
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+body[data-finale] :is(#match, .bc-hud),
+body[data-finale] :is(#match, .bc-hud) * {
+  pointer-events: none !important;
+}

@@ -2,6 +2,7 @@ import type {Arena,Frame,HeroId,Input,Lang,Mode,Team,Unit,Vec,AimType} from './s
 export type Aim={kind:AimType; center:Vec; range:number; radius:number; cancel?:boolean}
 export interface Bridge {
   lang:Lang; arena:Arena; mode:Mode; team:Team; id:number; online:boolean
+  viewport:Readonly<{width:number;height:number}>
   frame():Frame; me():Unit; send(input:Input):void
   world(clientX:number,clientY:number):Vec // viewport pixel -> world metres
   screen(p:Vec,y?:number):{x:number;y:number}

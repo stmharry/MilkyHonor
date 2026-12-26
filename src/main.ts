@@ -103,7 +103,7 @@ function start() {
     showcase.hide()
     surface.gl.clear()
     sound.play(false)
-    cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct)
+    cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct, sound.effects)
   }
   function rooms() {
     if (milestone < 5) return
@@ -147,11 +147,10 @@ function start() {
           const online = !options
           const me = () => session.frame.roster.find((u) => u.id === session.id)!
           const team = me().team as Team
-          const field = new Battle(surface, session.arena, team, prefs.lang)
+          const field = new Battle(surface, session.arena, team, prefs.lang, sound.effects)
           let modal = false,
             shopping = false,
-            over = false,
-            endAt = 0
+            over = false
           let lastTick = -1,
             lastPacket = 0,
             warned = false
@@ -161,6 +160,7 @@ function start() {
             team,
             mode: session.arena.mode,
             arena: session.arena,
+            viewport: surface,
             lang: prefs.lang,
             portrait,
             me,
@@ -230,12 +230,16 @@ function start() {
                   warned = true
                 }
               }
-              field.draw(frame, me(), paused ? 0 : dt)
-              hud.update()
+              if (frame.winner !== null && popups.open) popups.close()
+              const finished = field.draw(
+                frame,
+                me(),
+                paused && frame.winner === null ? 0 : dt,
+                session.sampleRemote,
+              )
+              if (frame.winner === null) hud.update()
               sound.effects.update(frame, me())
-              if (frame.winner === null) return
-              if (!endAt) endAt = performance.now() + 850
-              if (performance.now() < endAt) return
+              if (!finished) return
               over = true
               for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
               meta.result(frame, b.id, !!options?.ranked, back, () => {

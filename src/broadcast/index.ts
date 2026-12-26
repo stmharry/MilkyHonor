@@ -1,6 +1,7 @@
 import type { Frame, Lang } from '../sim/types.ts'
 import { arenas } from '../sim/maps.ts'
 import { tr } from '../i18n.ts'
+import type { Sfx } from '../view/sfx.ts'
 import type { Surface } from '../view/surface.ts'
 import { Watch } from '../net/watch.ts'
 import { endpoint, isPages, roomCode } from '../ui/lobby/address.ts'
@@ -28,7 +29,6 @@ export class Broadcast {
   private report?: BroadcastReport
   private frame?: Frame
   private timeline = blank()
-  private ending = 0
   private s: DeskState
   private state: BroadcastState = {
     camera: 'auto',
@@ -51,6 +51,7 @@ export class Broadcast {
     private portrait: Portrait,
     private exit: () => void,
     direct: boolean,
+    private readonly sound?: Sfx,
   ) {
     const p = page()
     const query = p.searchParams
@@ -180,7 +181,7 @@ export class Broadcast {
     this.frame = frame
     this.timeline = timeline
     if (!this.director) {
-      this.director = new Director(this.surface, arenas[frame.mode], this.lang)
+      this.director = new Director(this.surface, arenas[frame.mode], this.lang, this.sound)
       this.reporter = new Reporter(this.lang, this.speech)
       this.state.speechAvailable = this.reporter.available
       this.reporter.setVoice(this.state.voice)
@@ -203,11 +204,9 @@ export class Broadcast {
   draw(dt: number) {
     const frame = this.frame
     if (!this.director || !frame || this.report) return
-    this.director.draw(frame, dt, this.state.vision)
+    const finished = this.director.draw(frame, dt, this.state.vision)
     if (this.state.camera !== this.director.mode) this.refresh()
-    if (frame.winner === null) return
-    this.ending += dt
-    if (this.ending < 1.55) return
+    if (!finished) return
     this.releaseField()
     this.report = new BroadcastReport(
       this.host,
@@ -239,7 +238,6 @@ export class Broadcast {
     this.timeline = blank()
     this.frame = undefined
     this.state.calls = []
-    this.ending = 0
   }
   dispose() {
     this.stopped = true

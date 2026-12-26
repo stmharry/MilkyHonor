@@ -1,59 +1,281 @@
-import type {Frame, HeroId, Input, Mode, PickConfig} from '../sim/types.ts'
-import type {Room} from './api.ts'
-import type {Delay,Timeline} from '../broadcast/types.ts'
+import type { Frame, HeroId, Input, Mode, PickConfig, Score, Stats, Unit } from '../sim/types.ts'
+import type { Room } from './api.ts'
+import type { Delay, Timeline } from '../broadcast/types.ts'
 
-export const VERSION = 1
+export const VERSION = 2
 export type Command =
-  | {type:'spectate';code?:string;delay?:Delay}
-  | {type:'create'; mode:Mode; pick:PickConfig}
-  | {type:'join'; code:string; pick:PickConfig}
-  | {type:'resume'; code:string; token:string}
-  | {type:'pick'; pick:PickConfig}
-  | {type:'ban'; hero:HeroId}
-  | {type:'ready'; ready:boolean}
-  | {type:'start'|'leave'}
-  | {type:'input'; input:Input}
+  | { type: 'spectate'; code?: string; delay?: Delay }
+  | { type: 'create'; mode: Mode; pick: PickConfig }
+  | { type: 'join'; code: string; pick: PickConfig }
+  | { type: 'resume'; code: string; token: string }
+  | { type: 'pick'; pick: PickConfig }
+  | { type: 'ban'; hero: HeroId }
+  | { type: 'ready'; ready: boolean }
+  | { type: 'start' | 'leave' }
+  | { type: 'input'; seq: number; input: Input }
 
-export type Failure = 'invalid'|'version'|'not-found'|'full'|'started'|'taken'|'banned'|'host'|'not-ready'|'rate'|'expired'|'offline'
+export type Failure =
+  | 'invalid'
+  | 'version'
+  | 'not-found'
+  | 'full'
+  | 'started'
+  | 'taken'
+  | 'banned'
+  | 'host'
+  | 'not-ready'
+  | 'rate'
+  | 'expired'
+  | 'offline'
 export type BroadcastReply =
-  | {type:'watch';delay:Delay;auto:boolean;room?:Room}
-  | {type:'broadcast';code:string;frame:Frame;timeline:Timeline}
-  | {type:'broadcast-delta';code:string;delta:Delta;add?:Timeline}
+  | { type: 'watch'; delay: Delay; auto: boolean; room?: Room }
+  | { type: 'broadcast'; code: string; frame: Frame; timeline: Timeline }
+  | { type: 'broadcast-delta'; code: string; delta: Delta; add?: Timeline }
 export type Reply =
   | BroadcastReply
-  | {type:'room'; room:Room; key:string; token?:string}
-  | {type:'error'; code:Failure}
-  | {type:'frame'; frame:Frame; id:number}
-  | {type:'delta'; delta:Delta}
-  | {type:'alive'}
+  | { type: 'room'; room: Room; key: string; token?: string }
+  | { type: 'error'; code: Failure }
+  | { type: 'frame'; ack: number; frame: Frame; id: number }
+  | { type: 'delta'; ack: number; delta: Delta }
+  | { type: 'alive' }
 
-// A collection lists the currently visible IDs in display order. A number
-// retains a row, a tuple patches its fields, a whole row replaces it. Omission
-// forgets an entity, including an opponent who has walked into fog.
-export const collections = ['units','roster','walls','zones','shots','events'] as const
-type Collection = typeof collections[number]
-export type Change<T extends {id:number}> = T | number | [number, Partial<T>]
-export type Delta = Omit<Frame, Collection> & {base:number} & {
-  [K in Collection]:Change<Frame[K][number]>[]
+// V2 orders values by bit index. New or newly revealed units use mask -1.
+// A positive mask carries only fields that actually changed. Rare fields
+// follow in one optional object. A number reuses an unchanged row. Omission
+// from a collection always forgets it, including on a transition into fog.
+export const collections = ['units', 'roster', 'walls', 'zones', 'shots', 'events'] as const
+type Collection = (typeof collections)[number]
+type Patch = [id: number, mask: number, ...values: unknown[]]
+export type Change<T extends { id: number }> = T | number | Patch
+export type Delta = Omit<Frame, Collection> & { base: number } & {
+  [K in Collection]: Change<Frame[K][number]>[]
 }
 
-function apply<T extends {id:number}>(previous:T[], changes:Change<T>[]):T[] {
-  const byId = new Map(previous.map(row=>[row.id,row]))
-  return changes.map(change=>{
-    if (typeof change === 'object' && !Array.isArray(change)) return change
-    const row = byId.get(typeof change === 'number' ? change : change[0])
-    if (!row) throw new Error('Unknown entity')
-    return typeof change === 'number' ? row : {...row,...change[1]}
+export const frequent = [
+  'x',
+  'z',
+  'hp',
+  'mp',
+  'dir',
+  'attackCd',
+  'cd',
+  'moving',
+  'target',
+  'gold',
+  'spellCd',
+  'healCd',
+  'lastHitAt',
+  'lastAttackAt',
+  'lastCastAt',
+  'score',
+  'state',
+  'buffs',
+  'shield',
+  'activeCd',
+  'xp',
+  'end',
+] as const
+const columns = [
+  'x',
+  'z',
+  'kind',
+  'team',
+  'lane',
+  'name',
+  'r',
+  'bot',
+  'dir',
+  'moving',
+  'spawn',
+  'tier',
+  'stats',
+  'hp',
+  'mp',
+  'shield',
+  'shieldUntil',
+  'deadUntil',
+  'level',
+  'xp',
+  'gold',
+  'items',
+  'build',
+  'runes',
+  'score',
+  'spell',
+  'cd',
+  'spellCd',
+  'healCd',
+  'activeCd',
+  'attackCd',
+  'recallUntil',
+  'lastHitAt',
+  'lastAttackAt',
+  'lastCastAt',
+  'lastSlot',
+  'target',
+  'owner',
+  'expires',
+  'buffs',
+  'state',
+  'hero',
+  'skin',
+  'accessory',
+] as const satisfies readonly Exclude<keyof Unit, 'id'>[]
+// A new Unit member must be part of a baseline before patches can use it.
+export const unitLayoutComplete: Exclude<keyof Unit, 'id' | (typeof columns)[number]> extends never
+  ? true
+  : never = true
+
+// These records always have the same keys. A change to earned gold, for
+// example, shouldn't repeat nine field names on all ten heroes.
+const stats = [
+  'hp',
+  'mp',
+  'ad',
+  'ap',
+  'armor',
+  'mr',
+  'range',
+  'speed',
+  'interval',
+  'crit',
+  'critDamage',
+  'haste',
+  'lifesteal',
+  'spellVamp',
+  'penetration',
+  'magicPen',
+  'percentPen',
+  'percentMagicPen',
+  'tenacity',
+  'regen',
+] as const satisfies readonly (keyof Stats)[]
+const score = [
+  'kills',
+  'deaths',
+  'assists',
+  'damage',
+  'taken',
+  'towers',
+  'earned',
+  'healed',
+  'lastHits',
+] as const satisfies readonly (keyof Score)[]
+const coords = ['x', 'z']
+const layouts = new Map<string, readonly string[]>([
+  ['score', score],
+  ['stats', stats],
+  ['dir', coords],
+  ['spawn', coords],
+  ['end', coords],
+])
+
+export function packField(key: string, value: unknown): unknown {
+  const keys = layouts.get(key)
+  if (!keys || !value) return value
+  const source = value as Record<string, number>
+  return keys.map((k) => source[k])
+}
+
+function unpackField(key: string, value: unknown): unknown {
+  const keys = layouts.get(key)
+  if (!keys || !Array.isArray(value)) return value
+  const out: Record<string, number> = {}
+  for (let i = 0; i < keys.length; i++) out[keys[i]] = value[i]
+  return out
+}
+
+export function packUnit(unit: Unit): Patch {
+  const row: Patch = [unit.id, -1]
+  for (const key of columns) row.push(packField(key, unit[key]))
+  return row
+}
+
+function unpackUnit(row: Patch): Unit {
+  const unit: Record<string, unknown> = { id: row[0] }
+  for (let i = 0; i < columns.length; i++) {
+    const value = row[2 + i]
+    if (value != null) unit[columns[i]] = unpackField(columns[i], value)
+  }
+  return unit as unknown as Unit
+}
+
+function apply<T extends { id: number }>(previous: T[], changes: Change<T>[], visible?: Map<number, T>): T[] {
+  if (!changes.length) return []
+  const byId = new Map<number, T>()
+  for (const row of previous) byId.set(row.id, row)
+  return changes.map((change) => {
+    if (typeof change === 'number') {
+      // Visible scoreboard rows always alias the current visible unit.
+      const row = visible?.get(change) ?? byId.get(change)
+      if (!row) throw new Error('Unknown entity')
+      return row
+    }
+    if (!Array.isArray(change)) return change
+    const [id, mask] = change
+    if (mask === -1) return unpackUnit(change) as unknown as T
+    const prev = byId.get(id)
+    if (!prev) throw new Error('Unknown baseline')
+    const row = { ...prev } as Record<string, unknown>
+    let j = 2
+    for (let bits = mask; bits; bits &= bits - 1) {
+      const index = 31 - Math.clz32(bits & -bits)
+      row[frequent[index]] = unpackField(frequent[index], change[j++])
+    }
+    if (j < change.length) Object.assign(row, change[j])
+    return row as T
   })
 }
 
-export function expand(previous:Frame, delta:Delta):Frame {
-  const {base,units,roster,walls,zones,shots,events,...rest} = delta
+export function expand(previous: Frame, delta: Delta): Frame {
+  const { base, units, roster, walls, zones, shots, events, ...rest } = delta
   if (base !== previous.tick) throw new Error('Missing baseline')
+  const next = apply(previous.units, units)
+  const visible = new Map<number, Unit>()
+  for (const u of next) visible.set(u.id, u)
   return {
     ...rest,
-    units: apply(previous.units,units), roster: apply(previous.roster,roster),
-    walls: apply(previous.walls,walls), zones: apply(previous.zones,zones),
-    shots: apply(previous.shots,shots), events: apply(previous.events,events),
+    units: next,
+    roster: apply(previous.roster, roster, visible),
+    walls: apply(previous.walls, walls),
+    zones: apply(previous.zones, zones),
+    shots: apply(previous.shots, shots),
+    events: apply(previous.events, events),
   }
+}
+
+// Keep the UI, match logic and observer API on ordinary Frame objects. Only
+// the WebSocket boundary knows the packed layout of a fresh baseline.
+export function encodeReply(reply: Reply): string {
+  if (reply.type !== 'frame' && reply.type !== 'broadcast') return JSON.stringify(reply)
+  const frame = reply.frame
+  const seen = new Set(frame.units.map((u) => u.id))
+  return JSON.stringify({
+    ...reply,
+    frame: {
+      ...frame,
+      units: frame.units.map(packUnit),
+      roster: frame.roster.map((u) => (seen.has(u.id) ? u.id : packUnit(u))),
+    },
+  })
+}
+
+export function decodeReply(data: string): Reply {
+  const reply = JSON.parse(data)
+  if (reply.type === 'frame' || reply.type === 'broadcast') {
+    const f = reply.frame
+    const unitById = new Map<number, Unit>()
+    f.units = f.units.map((row: Patch) => {
+      const u = unpackUnit(row)
+      unitById.set(u.id, u)
+      return u
+    })
+    f.roster = f.roster.map((row: Patch | number) => {
+      if (typeof row !== 'number') return unpackUnit(row)
+      const u = unitById.get(row)
+      if (!u) throw Error('Unknown scoreboard reference')
+      return u
+    })
+  }
+  return reply
 }

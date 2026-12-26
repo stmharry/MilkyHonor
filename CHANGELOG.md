@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 0.5.2 · 2026-12-26
+
+- **Upgrade the host and reload all devices together.** Room protocol v2 delivers 20 updates per second, confirms each player's inputs and replays pending movement. Starts, releases and actions go out immediately. Teammates, enemies, minions and projectiles keep moving through short packet delays.
+- Reduce snapshot size with rounded wire values, compact changes and shared visible heroes. Replace per-message compression with uncompressed LAN frames. Keep spectator history at 10 Hz and preserve the ten-second viewing delay.
+- Reuse fog buffers for the battlefield and minimap, and avoid repeated HUD layout and targeting work.
+- Hear trilingual live commentary on ultimates, skirmishes, equipment spikes, sieges, escapes and the economy. Shorter pauses and one fresh follow-up let the caster fill quiet stretches. Major headlines and victory take priority.
+- Follow the camera to the losing crystal. See it crack, explode at 0.45 seconds and scatter bouncing shards with two new sound effects. Both players and viewers get the full 2.4-second sequence before results.
+- Add reproducible LAN kit packaging, traffic measurements, Wi-Fi jitter tests and browser captures of both endings.
+
 ## 0.5.1 · 2026-12-26
 
 - Let the victory call finish over the report. Preserve the unlocked sound context when switching between live and delayed pictures or following the next round. Never replay queued lines from an earlier match.

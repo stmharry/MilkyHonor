@@ -103,11 +103,25 @@ export function wall(g: Ink, w: Wall, team: Side, now: number) {
   g.gem(w, 2 * h, 0.17, 0.24, white, a, now)
 }
 
-export function projectile(g: Ink, shot: Shot, u: Unit | undefined, dt: number, now: number) {
+export function projectileHead(shot: Shot, prior: Vec | undefined, offset: number, step: number) {
+  // An early batch can put the snapshot ahead of presentation time. Interpolate
+  // from the last rendered point, never behind a newly spawned shot.
+  if (prior && offset < 0) return lerp(prior, shot, step / (step - offset))
+
+  // A late sample may trail the last prediction. Keep forward progress
+  // along the new aim line, still respecting the authoritative endpoint.
+  const dx = shot.end.x - shot.x
+  const dz = shot.end.z - shot.z
+  const distance = Math.hypot(dx, dz)
+  if (!distance) return { x: shot.x, z: shot.z }
+  const progress = prior ? ((prior.x - shot.x) * dx + (prior.z - shot.z) * dz) / distance : 0
+  const travel = Math.max(0, progress, offset * shot.speed)
+  return lerp(shot, shot.end, Math.min(1, travel / distance))
+}
+
+export function projectile(g: Ink, shot: Shot, u: Unit | undefined, head: Vec, now: number) {
   const s = style(shot.tag, shot.team, u?.hero)
-  const end = shot.end,
-    d = Math.hypot(end.x - shot.x, end.z - shot.z) || 0.01
-  const head = lerp(shot, end, Math.min(1, (dt * shot.speed) / d))
+  const d = Math.hypot(shot.end.x - head.x, shot.end.z - head.z) || 0.01
   const tower = u?.kind === 'tower' || u?.kind === 'crystal'
   const size = tower ? 0.36 : u?.hero || shot.tag === 'rabbit-express' ? 0.23 : 0.15
   const h = tower ? 1 + Math.min(1.7, d * 0.22) : u?.hero ? 1.1 : 0.72

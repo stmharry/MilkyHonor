@@ -238,13 +238,8 @@ export function createHost(
     maxPayload: 4096,
     maxFragments: 32,
     maxBufferedChunks: 128,
-    perMessageDeflate: {
-      threshold: 512,
-      serverNoContextTakeover: true,
-      clientNoContextTakeover: true,
-      concurrencyLimit: 4,
-      zlibDeflateOptions: { level: 3 },
-    },
+    // Frequent small LAN frames should not wait in a zlib worker queue.
+    perMessageDeflate: false,
   })
   const clients = new Map<WebSocket, { pong: boolean; active: number; peer: Peer }>()
   const hosts = new Map<string, { seen: number; open: Bucket; joins: Bucket }>()
@@ -269,6 +264,7 @@ export function createHost(
       reject('429 Too Many Requests')
       return
     }
+    req.socket.setNoDelay(true)
     sockets.handleUpgrade(req, socket, head, (ws) => {
       const peer: Peer = {
         buffered: () => ws.bufferedAmount,

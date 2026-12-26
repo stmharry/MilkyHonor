@@ -61,7 +61,7 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
     case 'ban': return keys('hero') && member(HERO_IDS,v.hero)
     case 'ready': return keys('ready') && typeof v.ready === 'boolean'
     case 'leave': case 'start': return keys()
-    case 'input': return keys('input') && input(v.input,items)
+    case 'input': return keys('seq','input') && Number.isSafeInteger(v.seq) && (v.seq as number)>0 && input(v.input,items)
     default: return false
   }
 }

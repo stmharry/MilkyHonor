@@ -6,7 +6,7 @@ import { Tape } from '../server/tape.ts'
 import { addresses, discover, type Adapters } from '../server/lan.ts'
 import { validate } from '../server/validation.ts'
 import { createGameServer } from '../server/index.ts'
-import { VERSION, expand, type Reply } from '../src/net/protocol.ts'
+import { VERSION, decodeReply, expand, type Reply } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import type { Frame, PickConfig } from '../src/sim/types.ts'
 
@@ -22,7 +22,7 @@ const pick: PickConfig = {
 function peer() {
   const replies: Reply[] = []
   let buffered = 0
-  const socket: Peer = { send: (s) => replies.push(JSON.parse(s)), buffered: () => buffered, close() {} }
+  const socket: Peer = { send: (s) => replies.push(decodeReply(s)), buffered: () => buffered, close() {} }
   return { socket, replies, pause: (pause: boolean) => (buffered = pause ? 250_000 : 0) }
 }
 
@@ -100,7 +100,7 @@ test('spectators see live bans, never occupy seats, never control a hero and do 
   const code = rooms.directory()[0].code
   assert.equal(rooms.handle(host.socket, { type: 'spectate' }, 0), 'invalid')
   assert.equal(rooms.handle(desk.socket, { type: 'join', code, pick }, 0), 'invalid')
-  assert.equal(rooms.handle(desk.socket, { type: 'input', input: { move: { x: 1, z: 0 } } }, 0), 'invalid')
+  assert.equal(rooms.handle(desk.socket, { type: 'input', seq: 1, input: { move: { x: 1, z: 0 } } }, 0), 'invalid')
   assert.equal(rooms.handle(desk.socket, { type: 'start' }, 0), 'invalid')
   assert.equal(rooms.handle(desk.socket, { type: 'ban', hero: 'tea' }, 0), 'invalid')
   rooms.handle(host.socket, { type: 'ban', hero: 'tea' }, 0)
@@ -124,7 +124,7 @@ test('spectators see live bans, never occupy seats, never control a hero and do 
   assert.equal(rooms.directory()[0].players, 1)
   assert(desk.replies.every((r) => r.type === 'watch'))
   assert.equal(
-    rooms.handle(live.socket, { type: 'input', input: { action: { type: 'buy', item: 'knife' } } }, 203),
+    rooms.handle(live.socket, { type: 'input', seq: 1, input: { action: { type: 'buy', item: 'knife' } } }, 203),
     'invalid',
   )
   rooms.handle(host.socket, { type: 'leave' }, 204)
