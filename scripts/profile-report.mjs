@@ -290,13 +290,32 @@ console.log(table)
 const sections = [
   ['Launch', ['entry', 'home', 'tv', 'homeReady', 'tvReady', 'cold', 'rematch']],
   ...(extended ? [['Delivery', ['host', 'updateBytes', 'requests', 'upgrade']]] : []),
-  ['Teamfight', ['calls', 'triangles', 'submit', 'fence', ...(sustained ? ['frameMean'] : []), 'back']],
+  [
+    'Teamfight',
+    [
+      'calls',
+      'triangles',
+      'submit',
+      'fence',
+      ...(sustained ? ['submitMean', 'submitP95', 'frameMean', 'frameP95'] : []),
+      'back',
+    ],
+  ],
   ['Simulation', ['step', 'view', 'alloc']],
   ...(extended
     ? [
         [
           'Host and network',
-          ['classicstep', 'aramstep', 'classicp95', 'aramp95', 'classicbytes', 'arambytes'],
+          [
+            'classicstep',
+            'aramstep',
+            'classictotal',
+            'aramtotal',
+            'classicp95',
+            'aramp95',
+            'classicbytes',
+            'arambytes',
+          ],
         ],
         [
           'Audio and memory',
