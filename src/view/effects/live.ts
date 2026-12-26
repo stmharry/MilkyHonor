@@ -1,7 +1,49 @@
-import type { Side, Shot, Status, Unit, Vec, Wall, Zone } from '../../sim/types.ts'
+import { arenas } from '../../sim/maps.ts'
+import { FOUNTAIN_RADIUS, openingGate } from '../../sim/rules.ts'
+import type { Frame, Side, Shot, Status, Unit, Vec, Wall, Zone } from '../../sim/types.ts'
 import { TAU, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
 import { crown, lerp, paints, radial, style, type Paint } from './style.ts'
 import { cauldron, herbalFog } from './soy.ts'
+
+export function fountainGates(g: Ink, f: Frame, now: number) {
+  const open = openingGate(f.mode)
+  const release = 0.55
+  // A predicted paint can lead the snapshot. Keep the wall at the playable
+  // radius until the server releases it, then let the pulse animate smoothly.
+  if (f.time >= open + release) return
+  const t = f.time < open ? 0 : Math.max(0, now - open) / release
+  if (t >= 1) return
+  const fade = (1 - t) ** 2
+  const r = FOUNTAIN_RADIUS + 2.4 * (1 - fade)
+  const beat = Math.max(0, Math.cos(TAU * now)) ** 6
+  const h = (1.45 + 0.17 * beat) * fade
+  const count = g.low ? 4 : 8
+  for (const team of [0, 1] as const) {
+    const p = arenas[f.mode].bases[team]
+    const { base, accent } = style(undefined, team)
+    // A soft inward wash and bright foot keep the boundary visible from above.
+    g.arc(p, r, 0.8 + t, base, 0.57 * fade, 0.15, 0, TAU, 0)
+    g.arc(p, r, 0.14, accent, fade, 0.16)
+    g.arc(p, r, 0.04, base, (0.57 + 0.17 * beat) * fade, 0.16, 0, TAU, 0.16, h)
+    g.arc(p, r, 0.08, gold, fade, 0.16 + h)
+    if (!g.low) {
+      g.arc(p, r, 0.04, white, 0.86 * fade, 0.17)
+      g.arc(p, r, 0.06, accent, 0.38 * fade, 0.16 + h, 0, TAU, 0, -0.4 * h)
+    }
+    for (let j = 0; j < count; j++) {
+      const a = (TAU * j) / count
+      const y = 0.16 + h + t * (2.2 + (j % 3))
+      g.gem(radial(p, a, r), y, 0.13, 0.26 + 0.06 * beat, gold, fade, now * 2 + a)
+      if (g.low) continue
+      // Tapered glints sweep up between the gold points and scatter on release.
+      const rise = (now * 0.85 + 0.38 * j) % 1
+      const angle = a + 0.24 * rise
+      const glow = Math.sin(Math.PI * rise) * fade
+      g.arc(p, r, 0.08, accent, glow, 0.16 + h * rise, angle, 0.55, 1, 0.08, true)
+      g.gem(radial(p, angle + 0.28, r), 0.22 + h * rise + 2 * t, 0.07, 0.14, white, glow)
+    }
+  }
+}
 
 export function rune(g: Ink, p: Vec, now: number, rally = false) {
   const h = 0.82 + 0.16 * Math.sin(now * 3)

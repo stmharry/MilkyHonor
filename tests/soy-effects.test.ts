@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { Mesh, Scene } from 'three'
+import { openingGate } from '../src/sim/rules.ts'
 import { Game } from '../src/sim/game.ts'
 import { dist, pos } from '../src/sim/math.ts'
 import type { GameEvent, Slot, Zone } from '../src/sim/types.ts'
@@ -17,12 +18,14 @@ function cast(slot: Slot) {
       { hero: 'fish', team: 1, name: 'Target', spell: 'flash', lane: 'mid' },
     ],
   })
+  const start = openingGate(game.world.mode)
+  while (game.world.time < start) game.step()
   const [self, foe] = game.world.roster
   Object.assign(self, { x: 25, z: 15 })
   Object.assign(foe, { x: 29, z: 15 })
   game.input(self.id, { action: { type: 'skill', slot, aim: pos(foe) } })
   const advance = (time: number) => {
-    game.world.time = time
+    game.world.time = start + time
     game.combat.advance()
   }
   function event(tag: string, type: GameEvent['type'] = 'effect') {
@@ -69,7 +72,7 @@ for (const low of [true, false]) {
     assert.ok(draw(vial, 0.34).length)
     advance(0.35)
     const splash = event('soy-splash')
-    assert.equal(splash.time - vial.time, 0.35)
+    assert.equal(splash.time, vial.time + 0.35)
     assert.deepEqual(vial.to, pos(splash))
     const flight = draw(vial, 0.175)
     assert.ok(flight.some(v => v.y > 3 && v.x < splash.x))

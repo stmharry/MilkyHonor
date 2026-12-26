@@ -1,6 +1,7 @@
 import { moveSpeed } from '../sim/motion.ts'
 import { arenas, constrain, waypoint } from '../sim/maps.ts'
 import { add, clamp, dir, dist, len, norm, pos } from '../sim/math.ts'
+import { gatePosition } from '../sim/rules.ts'
 import type { Arena, Frame, Input, Session, Unit, Vec } from '../sim/types.ts'
 import { expand, type Delta } from './protocol.ts'
 import { RemoteMotion } from './interpolation.ts'
@@ -54,7 +55,21 @@ export class OnlineSession implements Session {
     this.receive(frame, ack)
   }
 
-  readonly sampleRemote = (unit: Unit, out: Vec) => this.remote.sample(unit, out)
+  readonly sampleRemote = (unit: Unit, out: Vec) => {
+    if (!this.remote.sample(unit, out)) return false
+    const gated = gatePosition(this.arena, this.frame.time, unit, out)
+    out.x = gated.x
+    out.z = gated.z
+    return true
+  }
+
+  // Neither extrapolation nor a correction may open the gate before a snapshot does.
+  private display(to: Vec) {
+    const at = gatePosition(this.arena, this.frame.time, this.me, to)
+    this.me.x = at.x
+    this.me.z = at.z
+    return at
+  }
 
   private get order() {
     return this.pending.at(-1) ?? this.confirmed
@@ -108,8 +123,7 @@ export class OnlineSession implements Session {
       const confirmed = d.accepted
       const running = confirmed && frame.time - confirmed.time + 1e-6 < d.motion!.duration
       if ((d.seq > ack || running) && d.age < 1.2) {
-        this.me.x = last.x
-        this.me.z = last.z
+        this.display(last)
         this.me.moving = last.moving
         this.face()
         return
@@ -127,7 +141,7 @@ export class OnlineSession implements Session {
       timing.reset ||
       (this.clock >= this.correctingUntil && dist(last, hero) >= 2.25)
     if (reset) this.sampleAt = this.clock
-    this.predicted = pos(hero)
+    this.predicted = gatePosition(this.arena, frame.time, hero, pos(hero))
 
     // The snapshot includes all time up to sampleAt. Earlier unacknowledged
     // orders select the heading at this boundary, never extra walking time.
@@ -140,13 +154,7 @@ export class OnlineSession implements Session {
     }
     this.walk(order, cursor, this.clock)
     this.face()
-    if (!reset) {
-      this.me.x = last.x
-      this.me.z = last.z
-    } else {
-      this.me.x = this.predicted.x
-      this.me.z = this.predicted.z
-    }
+    this.display(reset ? this.predicted : last)
   }
 
   private blocked() {
@@ -191,9 +199,7 @@ export class OnlineSession implements Session {
           }
         : constrain(this.arena, me, target, me.r, this.frame.walls, m.through)
     me.moving = fraction < 1
-    me.x = landing.x
-    me.z = landing.z
-    this.predicted = landing
+    this.predicted = this.display(landing)
     this.face()
   }
 
@@ -230,7 +236,8 @@ export class OnlineSession implements Session {
       }
       const heading = order.move ?? dir(origin, goal!)
       const stride = Math.min(moveSpeed(me, now) * dt, goal ? dist(origin, goal) : Infinity)
-      this.predicted = constrain(this.arena, origin, add(origin, heading, stride), me.r, this.frame.walls)
+      const landing = constrain(this.arena, origin, add(origin, heading, stride), me.r, this.frame.walls)
+      this.predicted = gatePosition(this.arena, this.frame.time, me, landing)
       if (dist(origin, this.predicted) < 0.00001) break
       me.moving = true
       if (now - Math.max(me.lastAttackAt, me.lastCastAt) > 0.17) me.dir = heading
@@ -274,8 +281,7 @@ export class OnlineSession implements Session {
       !rejecting && error > 0.001 && stride > 0
         ? constrain(this.arena, me, next, me.r, this.frame.walls)
         : next
-    me.x = display.x
-    me.z = display.z
+    this.display(display)
     this.face()
     if (until <= before) me.moving = false
   }
@@ -309,9 +315,7 @@ export class OnlineSession implements Session {
       this.drive = cue
       this.correctingUntil = 0
       if (!cue.motion.duration) {
-        this.predicted = pos(cue.motion.to)
-        this.me.x = this.predicted.x
-        this.me.z = this.predicted.z
+        this.predicted = this.display(pos(cue.motion.to))
       } else {
         this.predicted = pos(this.me)
         this.me.moving = true

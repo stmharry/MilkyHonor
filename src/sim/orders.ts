@@ -1,3 +1,4 @@
+import { gatePosition } from './rules.ts'
 import { moveSpeed } from './motion.ts'
 import { disabled, targetable } from './combat.ts'
 import type { Game } from './game.ts'
@@ -128,7 +129,7 @@ export class Orders {
     switch (u.spell) {
       case 'flash':
         if (u.buffs.root) return
-        to = toward(u, a.aim ?? add(u, u.dir, 5), 5)
+        to = gatePosition(g.arena, g.world.time, u, toward(u, a.aim ?? add(u, u.dir, 5), 5))
         g.event('spell', u, u, { tag: 'flash', to })
         c.move(u, to, true)
         u.spellCd = 45
@@ -194,6 +195,8 @@ export class Orders {
     }
     const at = pos(u),
       stride = toward(u, goal, pace * STEP)
+    // Project each stride in Combat.move. Keep the actual destination so
+    // held sticks and go orders resume as soon as the gate opens.
     g.combat.move(u, stride)
     if (dist(at, u) > 0.001) {
       u.moving = true

@@ -1,4 +1,4 @@
-import { canyonSiege, duelWavePeriod, rallyRune } from './rules.ts'
+import { canyonSiege, duelWavePeriod, openingGate, rallyRune } from './rules.ts'
 import type { Game } from './game.ts'
 import type { Kind, Road, Team, Unit, Vec } from './types.ts'
 import { add, dir, dist, nearest, pos } from './math.ts'
@@ -9,9 +9,10 @@ import { clear, visible } from './maps.ts'
 export class Field {
   private g: Game
   private wave = 0
-  private next = 1
+  private next: number
   constructor(game: Game) {
     this.g = game
+    this.next = openingGate(game.arena.mode) + 1
     const { arena: a, world: w } = game
     for (const p of a.structures) {
       const u = unit(game.uid(), p.kind, p.team, p, p.lane)

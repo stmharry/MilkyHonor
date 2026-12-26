@@ -7,12 +7,18 @@ import { decodeReply, encodeReply, expand, VERSION, type Reply } from '../src/ne
 import { OnlineSession } from '../src/net/session.ts'
 import { Game } from '../src/sim/game.ts'
 import { dist } from '../src/sim/math.ts'
+import { openingGate } from '../src/sim/rules.ts'
 import type { Frame, Input, PickConfig } from '../src/sim/types.ts'
 
 const blue: PickConfig = { team: 0, lane: 'mid', name: 'Blue', hero: 'frog', spell: 'flash' }
 const red: PickConfig = { team: 1, lane: 'mid', name: 'Red', hero: 'fish', spell: 'heal' }
 const forward = { move: { x: 1, z: 0 } }
 const stop = { move: { x: 0, z: 0 } }
+
+function afterOpening(game: Game) {
+  while (game.world.time < openingGate(game.world.mode)) game.step()
+  return game
+}
 
 test('v2 requires positive safe integer sequences and never accepts a forged acknowledgement', () => {
   const valid = (extra: Record<string, unknown>) =>
@@ -79,7 +85,7 @@ test('per-seat cumulative ack follows the applied command prefix, never the rece
 
 test('real 20 Hz seat, 10 ms Wi-Fi and ordered 125 ms bursts: 60 Hz held movement never reverses', () => {
   let now = 0,
-    delivered = 0
+    sentDeltas = 0
   const wire: { at: number; reply: Reply }[] = []
   const uplink: { at: number; seq: number; input: Input }[] = []
   const peer: Peer = {
@@ -88,17 +94,18 @@ test('real 20 Hz seat, 10 ms Wi-Fi and ordered 125 ms bursts: 60 Hz held movemen
     send: (data) => {
       const reply = decodeReply(data)
       if (reply.type !== 'frame' && reply.type !== 'delta') return
-      const lag = reply.type === 'delta' && reply.delta.tick % 11 === 3 ? 135 : 10
+      const lag = reply.type === 'delta' && ++sentDeltas % 11 === 3 ? 135 : 10
       // TCP preserves order, so several packets can land in one animation frame.
       wire.push({ at: Math.max(now + lag, wire.at(-1)?.at ?? 0), reply })
     },
   }
   let game!: Game
-  const rooms = new Rooms((o) => (game = new Game({ ...o, seed: 37 })))
+  const rooms = new Rooms((o) => (game = afterOpening(new Game({ ...o, seed: 37 }))))
   rooms.handle(peer, { type: 'create', mode: 'duel', pick: blue }, 0)
   rooms.handle(peer, { type: 'start' }, 0)
   const hello = wire.shift()!.reply
   assert(hello.type === 'frame')
+  let delivered = hello.frame.tick
   const seat = new OnlineSession(
     hello.id,
     hello.frame,
@@ -152,7 +159,7 @@ test('real 20 Hz seat, 10 ms Wi-Fi and ordered 125 ms bursts: 60 Hz held movemen
 })
 
 test('immediate edges, click replay, command bounds, death, immobilization, blink, resume and stalls', () => {
-  const game = new Game({ mode: 'duel', players: [blue, red] })
+  const game = afterOpening(new Game({ mode: 'duel', players: [blue, red] }))
   const fresh = () => structuredClone(game.view(0))
   const sent: { cmd: Input; seq: number }[] = []
   const a = new OnlineSession(
@@ -192,7 +199,7 @@ test('immediate edges, click replay, command bounds, death, immobilization, blin
   assert.equal(sent.at(-1)!.seq, 505)
   assert.equal(a['pending'].length, 1)
   const hero = game.world.roster[0]
-  hero.buffs.stun = { source: 2, value: 1, until: 8 }
+  hero.buffs.stun = { source: 2, value: 1, until: game.world.time + 8 }
   for (let i = 0; i < 12; i++) {
     a.receive(fresh(), 505)
     a.advance(0.05)

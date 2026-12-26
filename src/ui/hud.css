@@ -1213,3 +1213,60 @@
     width: 13px;
   }
 }
+
+/* The gate uses the status line for the first seconds. It never receives
+   input, even while fading or when another panel is on top. */
+.mh-opening {
+  position: absolute;
+  top: calc(var(--top) + clamp(40px, 9.5vh, 49px));
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  min-width: 3.9em;
+  padding: .08em .9em;
+  white-space: nowrap;
+  border-block: 1px solid #ffe3a5;
+  color: #fff0b7;
+  background: linear-gradient(90deg, transparent, #08263def 22% 78%, transparent);
+  font-size: clamp(19px, 5vh, 32px);
+  font-weight: 800;
+  text-shadow: 0 1px 4px #06172b;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--serif, inherit);
+}
+.mh-opening[data-opening='0'] {
+  font-size: clamp(13px, 3.7vh, 22px);
+  padding: .28em 1.35em;
+  background: linear-gradient(90deg, transparent, #063951f5 17% 83%, transparent);
+}
+.mh-root:has(.mh-opening:not([hidden])) .mh-statuses {
+  visibility: hidden;
+}
+@media (orientation: portrait) {
+  .mh-opening {
+    top: calc(var(--top) + 56px);
+    left: calc(50% + 8px);
+    font-size: 24px;
+  }
+  .mh-opening[data-opening='0'] {
+    font-size: clamp(12px, 3.6vw, 18px);
+    padding-inline: .95em;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mh-opening[data-opening='0'] {
+    animation: mh-launch .3s ease-out;
+  }
+  @keyframes mh-launch {
+    from {opacity: .4; transform: translateX(-50%) scale(.86)}
+    to {opacity: 1; transform: translateX(-50%) scale(1)}
+  }
+}
+@media (max-width: 600px), (orientation: portrait) {
+  /* First rune spawns at ten seconds. Give its row to the short countdown. */
+  .mh-root:has(.mh-opening:not([hidden])) .mh-timers {
+    display: none;
+  }
+}

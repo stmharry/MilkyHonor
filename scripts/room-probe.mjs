@@ -4,6 +4,9 @@ import { strict as assert } from 'node:assert'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import { WebSocket } from 'ws'
+import { arenas } from '../src/sim/maps.ts'
+import { dist } from '../src/sim/math.ts'
+import { FOUNTAIN_RADIUS, openingGate } from '../src/sim/rules.ts'
 import { VERSION, decodeReply, expand } from '../src/net/protocol.ts'
 
 const host = process.env.SITE ? undefined : (await import('../dist-server/server.mjs')).createGameServer()
@@ -68,6 +71,16 @@ try {
           if (msg.id) c.id = msg.id
           c.frame = msg.type === base ? msg.frame : expand(c.frame, msg.delta)
           const { tick, kills, roster } = c.frame
+          if (c.frame.time < openingGate(mode)) {
+            for (const u of roster) {
+              if (u.x < 0) continue // The opposing fountain is in fog.
+              assert(
+                dist(u, arenas[mode].bases[u.team]) <= FOUNTAIN_RADIUS + 0.01,
+                'Crossed the opening ring',
+              )
+              if (u.bot) assert(!u.moving && !u.spellCd && u.cd.every((t) => t === 0), 'Early bot order')
+            }
+          }
           const score = roster.map((r) => [
             r.id,
             r.level,
@@ -156,8 +169,11 @@ try {
   const x = blue().x
   a.send('input', { input: { move: { x: 1, z: 0 }, action: { type: 'buy', item: 'knife' } } })
   await until(() => blue().x > x + 0.5 && blue().items.includes('knife'), 'movement and purchase')
+  assert(a.frame.time < openingGate(mode), 'Starter purchase missed the opening window')
+  await until(() => a.frame.time >= openingGate(mode), 'opening gate')
+  assert(dist(blue(), arenas[mode].bases[0]) > FOUNTAIN_RADIUS, 'Held stick did not carry through release')
   a.send('input', { input: { move: { x: 0, z: 0 } } })
-  await until(() => seats.every((p) => p.frame.tick >= 30), 'clock')
+  await until(() => a.ack === 2 && seats.every((p) => p.frame.time >= openingGate(mode)), 'clock')
   for (const seat of seats) assert(seat.frame.roster.find((r) => r.id === seat.id).items.includes('knife'))
   assert.equal(a.ack, 2)
   assert.equal(b.ack, 1)

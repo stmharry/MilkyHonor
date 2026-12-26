@@ -1,4 +1,4 @@
-import {rallyRune} from './rules.ts'
+import {openingGate,rallyRune} from './rules.ts'
 import { ability, utility } from './bots/abilities.ts'
 import type { Fight } from './bots/abilities.ts'
 import { health, Route, Strategy } from './bots/strategy.ts'
@@ -52,6 +52,14 @@ export class Bots {
     const novice=difficulty==='novice', simple=novice || difficulty==='easy'
     const mem=this.memories.get(u.id) ?? new Memory()
     this.memories.set(u.id,mem)
+    const cmd:Input={}
+    if(f.time>=mem.shopAt){
+      mem.shopAt=f.time+(novice?12:1)
+      const item=quickBuy(u,f.units.some(v=>v.team===team && v.hero==='mouse'))[0]
+      if(item) cmd.action={type:'buy',item}
+    }
+    // Shopping stays open before the first path, blink or skill is chosen.
+    if(f.time<openingGate(f.mode)) return cmd
     // Limit both personal targeting and team calls, including jungle ganks.
     const alive=f.units.filter(v=>v.hp>0 && (!novice || v.team!==1-team || !hero(v) || dist(u,v)<6.5))
     const friends=alive.filter(v=>v.team===team && v.kind==='hero')
@@ -126,12 +134,6 @@ export class Bots {
     const fight:Fight={f,u,friends,foe:call && !retreat && !target ? undefined : foe,
       target,difficulty,safe,retreat,escape:evade??toward(u,escape,7),
       danger:!!evade || !!underFire || (hard && shot && !!near)}
-    const cmd:Input={}
-    if(f.time>=mem.shopAt){
-      mem.shopAt=f.time+(novice?12:1)
-      const item=quickBuy(u,f.units.some(v=>v.team===team && v.hero==='mouse'))[0]
-      if(item) cmd.action={type:'buy',item}
-    }
     if(home<4 && (mem.recover || health(u)<.82)) return {...cmd,move:{x:0,z:0}}
 
     if(!cmd.action && f.time>=mem.nextSkill){

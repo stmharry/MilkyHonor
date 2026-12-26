@@ -1,3 +1,5 @@
+import { arenas } from '../sim/maps.ts'
+import { openingGate } from '../sim/rules.ts'
 import { isEmote, isSignalId } from '../sim/signals.ts'
 import type { Feedback } from '../net/feedback.ts'
 import type { Frame, GameEvent, HeroId, Unit, Vec } from '../sim/types.ts'
@@ -5,6 +7,8 @@ import type { Frame, GameEvent, HeroId, Unit, Vec } from '../sim/types.ts'
 // Duration, initial and final sweep frequencies, noise mix, noise cutoff,
 // attack time, optional flutter rate. All cues decay to silence in < 600 ms.
 const sounds = {
+  gateTick: [0.07, 1520, 740, 0.38, 4300, 0.002],
+  gateOpen: [0.48, 905, 1340, 0.08, 5100, 0.008],
   gather: [0.2, 740, 1740, 0.045, 5500, 0.002],
   warning: [0.28, 1390, 540, 0.08, 3800, 0.002, 18],
   rally: [0.24, 480, 1220, 0.11, 4400, 0.003, 21],
@@ -222,6 +226,9 @@ export class Sfx {
   private readonly events = new Map<number, number>()
   private shots = new Set<number>()
   private tick = -1
+  private gateTime = -1
+  private gateSecond = -1
+  private gateSeat?: Feedback | Vec
   private disposed = false
 
   unlock(): void {
@@ -300,7 +307,11 @@ export class Sfx {
 
   update(f: Frame, me: Unit, feedback?: Feedback): void {
     if (this.disposed) return
+    // Online feedback and the local hero's spawn point persist across paints.
+    // A rewind within the same seat must not re-arm countdown sounds.
+    const seat = feedback ?? me.spawn
     if (f.tick < this.tick) {
+      if (this.gateSeat !== seat) this.gateTime = this.gateSecond = -1
       this.events.clear()
       this.shots.clear()
       this.last.clear()
@@ -337,6 +348,23 @@ export class Sfx {
     this.tick = f.tick
     for (const [id, time] of this.events) if (time < f.time - 0.6) this.events.delete(id)
     const attenuation = (p: Vec) => Math.max(0, 1 - Math.hypot(p.x - me.x, p.z - me.z) / 18) ** 2
+    const prior = this.gateTime
+    this.gateSeat = seat
+    this.gateTime = f.time
+    // Consume edges even while muted. Seed a late join silently and never
+    // catch up missed seconds after a gap in snapshots.
+    const open = openingGate(f.mode)
+    const second = Math.min(open, Math.floor(f.time))
+    const fresh = second > this.gateSecond
+    this.gateSecond = Math.max(this.gateSecond, second)
+    const continuous = prior < 0 ? f.time === 0 : f.time - prior <= 0.25
+    if (fresh && continuous && audible && f.winner === null) {
+      if (second === open) this.emit('gateOpen', 0.52, 1, true)
+      else if (me.team !== 2) {
+        const gain = 0.32 * attenuation(arenas[f.mode].bases[me.team])
+        if (gain > 0.04) this.emit('gateTick', gain)
+      }
+    }
     for (const e of f.events) {
       if (f.time - e.time > 0.35 || this.events.has(e.id)) continue
       this.events.set(e.id, e.time)
@@ -378,6 +406,7 @@ export class Sfx {
     if (this.context) void this.context.close().catch(() => {})
     this.master = undefined
     this.context = undefined
+    this.gateSeat = undefined
     this.cache.clear()
     this.voices.clear()
     this.events.clear()

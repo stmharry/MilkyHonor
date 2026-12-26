@@ -5,6 +5,7 @@ import { roomTimer } from '../server/timer.ts'
 import { decodeReply, type Reply } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import { items } from '../src/sim/items.ts'
+import { openingGate } from '../src/sim/rules.ts'
 import type { Action, Input, PickConfig } from '../src/sim/types.ts'
 
 const pick: PickConfig = { name: 'Blue', team: 0, hero: 'frog', spell: 'flash', lane: 'mid' }
@@ -26,7 +27,11 @@ function duel() {
   const blue = peer(),
     red = peer()
   let game!: Game
-  const rooms = new Rooms((opts) => (game = new Game({ ...opts, seed: 13 })))
+  const rooms = new Rooms((opts) => {
+    game = new Game({ ...opts, seed: 13 })
+    while (game.world.time < openingGate(game.world.mode)) game.step()
+    return game
+  })
   rooms.handle(blue.socket, { type: 'create', mode: 'duel', pick }, 0)
   const code = rooms.directory()[0].code
   rooms.handle(red.socket, { type: 'join', code, pick: { ...pick, team: 1, hero: 'fish' } }, 0)
@@ -64,7 +69,7 @@ test('a basic order and a cast in either order resolve on the first real step', 
 test('held attacks never defer a spell, heal, item or recall, or undo recall in the same step', () => {
   for (const type of ['spell', 'heal', 'active', 'recall'] as const) {
     for (const first of [true, false]) {
-      const { rooms, blue, me, send } = duel()
+      const { rooms, game, blue, me, send } = duel()
       me.hp = 600
       me.gold = items.sky.price
       send(1, { action: { type: 'buy', item: 'sky' } })
@@ -75,7 +80,7 @@ test('held attacks never defer a spell, heal, item or recall, or undo recall in 
       if (type === 'spell') assert(me.spellCd > 0 && me.x > 34)
       if (type === 'heal') assert(me.healCd > 0 && me.hp > 900)
       if (type === 'active') assert(me.activeCd > 0 && me.buffs.reduction)
-      if (type === 'recall') assert(me.recallUntil > 3 && !me.attackCd)
+      if (type === 'recall') assert(me.recallUntil > game.world.time + 3 && !me.attackCd)
     }
   }
 })
@@ -196,6 +201,7 @@ test('the timer continues the delayed TV tail after everyone leaves and sleeps a
   rooms.handle(tv.socket, { type: 'spectate', code }, 1)
   game.step = () => {
     game.world.tick++
+    game.world.time = game.world.tick / 20
     game.world.winner = 0
   }
   const end = 50.25

@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Profile } from '../src/meta/profile.ts'
 import { Bots } from '../src/sim/bots.ts'
-import { Game } from '../src/sim/game.ts'
+import { Game, STEP } from '../src/sim/game.ts'
 import { dist, pos, toward } from '../src/sim/math.ts'
+import { openingGate } from '../src/sim/rules.ts'
 import { DIFFICULTIES, type Difficulty, type HeroId, type Options } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 import { difficulty } from '../src/ui/words.ts'
@@ -34,7 +35,7 @@ test('Novice comes first and preferences retain all four choices across reloads'
   }
 })
 
-function duel(tier: Difficulty, hero: HeroId = 'mouse') {
+function duelAtSpawn(tier: Difficulty, hero: HeroId = 'mouse') {
   const game = new Game({
     mode: 'duel',
     difficulty: tier,
@@ -44,14 +45,23 @@ function duel(tier: Difficulty, hero: HeroId = 'mouse') {
     ],
   })
   const [bot, foe] = game.world.roster
-  Object.assign(bot, { x: 30, z: 15, gold: 0 })
-  Object.assign(foe, { x: 34, z: 15 })
   const bots = new Bots()
   function think(time: number) {
     game.world.time = time
+    game.world.tick = Math.round(time / STEP)
     return bots.think(game.world, game.arena, bot, tier)
   }
   return { game, bot, foe, think }
+}
+
+function duel(tier: Difficulty, hero?: HeroId) {
+  const { game, bot, foe, think } = duelAtSpawn(tier, hero)
+  const start = openingGate(game.world.mode)
+  game.world.time = start
+  game.world.tick = start / STEP
+  Object.assign(bot, { x: 30, z: 15, gold: 0 })
+  Object.assign(foe, { x: 34, z: 15 })
+  return { game, bot, foe, think: (elapsed: number) => think(start + elapsed) }
 }
 
 test('Novice gives time to react, spaces casts and lands fewer basic attacks than Easy', () => {
@@ -90,7 +100,7 @@ test('a cooldown reset cannot reuse the last novice attack order', () => {
 
 test('Novice shops every twelve seconds and skips clutch spells, restore and active items', () => {
   for (const tier of ['novice', 'easy'] as const) {
-    const { bot, think } = duel(tier)
+    const { bot, think } = duelAtSpawn(tier)
     bot.gold = 400
     assert.equal(think(0).action?.type, 'buy')
     assert.equal(think(1).action?.type === 'buy', tier === 'easy')
@@ -104,8 +114,8 @@ test('Novice shops every twelve seconds and skips clutch spells, restore and act
     fight.bot.hp *= 0.35
     fight.bot.items.push('horn')
     fight.think(0)
-    for (const expected of ['spell', 'heal', 'active']) {
-      const action = fight.think(fight.game.world.time + 2).action
+    for (const [i, expected] of ['spell', 'heal', 'active'].entries()) {
+      const action = fight.think((i + 1) * 2).action
       assert.equal(action?.type, tier === 'easy' ? expected : 'attack')
       if (expected === 'spell') fight.bot.spellCd = 20
       if (expected === 'heal') fight.bot.healCd = 20
@@ -164,7 +174,7 @@ for (const mode of ['duel', 'classic'] as const) {
     const game = new Game(opts)
     const { roster, units } = game.world
     assert.equal(roster.length, mode === 'duel' ? 2 : 10)
-    for (let i = 0; i < 60; i++) game.step()
+    for (let i = 0; i < openingGate(mode) / STEP + 60; i++) game.step()
     assert.ok(roster.every((u) => dist(u, u.spawn) > 4))
     const tower = units.find((u) => u.team === 1 && u.kind === 'tower' && u.lane === 'mid' && u.tier === 1)!
     const bot = roster[0]
@@ -173,6 +183,6 @@ for (const mode of ['duel', 'classic'] as const) {
     game.add(unit(game.uid(), 'melee', 0, toward(tower, bot, 3)))
     for (let i = 0; i < 5; i++) game.step()
     assert.equal(bot.target, tower.id)
-    assert.ok(bot.lastAttackAt > 3)
+    assert.ok(bot.lastAttackAt > openingGate(mode) + 3)
   })
 }

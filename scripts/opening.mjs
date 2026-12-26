@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+import { playTest } from './play-test.mjs'
+import { openingGate } from '../src/sim/rules.ts'
+
+const mobile = process.env.MOBILE_WEBKIT === '1'
+await playTest(
+  'opening',
+  async ({ page, tap, resize, shot, ready }) => {
+    for (const [mode, lang, x, y, message] of [
+      ['classic', 'tw', 844, 390, '全軍出擊！'],
+      ['duel', 'en', 320, 568, 'Battle begins!'],
+      ['classic', 'cn', 390, 844, '全军出击！'],
+    ]) {
+      await resize(x, y)
+      await tap('[data-lang=' + lang + ']')
+      await tap('[data-mode=' + mode + ']')
+      await page.evaluate(() => {
+        window.gate = []
+        window.buyAt = null
+        window.observer = new MutationObserver(() => {
+          const el = document.querySelector('[data-opening]')
+          if (!el || el.hidden || el.dataset.opening === window.gate.at(-1)?.key) return
+          const rect = el.getBoundingClientRect()
+          const overlap = []
+          for (const sel of [
+            '.mh-score',
+            '.mh-tools',
+            '.mh-wallet',
+            '.mh-quick',
+            '.mh-map',
+            '.mh-timers',
+            '.ms-toggle',
+          ]) {
+            const node = document.querySelector(sel)
+            if (!node) continue
+            const { top, bottom, left, right } = node.getBoundingClientRect()
+            if (left < rect.right && right > rect.left && top < rect.bottom && bottom > rect.top)
+              overlap.push(sel)
+          }
+          window.gate.push({
+            key: el.dataset.opening,
+            label: el.textContent,
+            clock: document.querySelector('.mh-score time').textContent,
+            overlap,
+            pointer: getComputedStyle(el).pointerEvents,
+          })
+        })
+        window.observer.observe(document.body, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['data-opening', 'hidden'],
+        })
+        document.body.addEventListener(
+          'pointerdown',
+          (e) => {
+            if (e.target.closest('.mh-quick [data-buy]'))
+              window.buyAt = document.querySelector('[data-opening]').dataset.opening
+          },
+          { capture: true, once: false },
+        )
+      })
+      await tap('[data-act=play]')
+      await page.locator('[data-opening]').waitFor()
+      await ready()
+      await tap('.mh-quick [data-buy]')
+      await page.waitForFunction(() => Number(document.querySelector('.mh-wallet b')?.textContent) < 370)
+      await shot(mode + '-' + lang + '-gate')
+      await page.waitForFunction(() => window.gate.at(-1)?.key === '0')
+      await shot(mode + '-' + lang + '-open')
+      await page.locator('[data-opening]').waitFor({ state: 'hidden' })
+      const { buyAt, gate } = await page.evaluate(() => {
+        window.observer.disconnect()
+        return { buyAt: window.buyAt, gate: window.gate }
+      })
+      console.log(mode, lang, x + '×' + y, 'buy at', buyAt, gate.map((q) => q.label).join(' · '))
+      assert.ok(Number(buyAt) > 0)
+      assert.deepEqual(
+        gate.map((q) => q.label),
+        [...Array.from({ length: openingGate(mode) }, (_, i) => String(openingGate(mode) - i)), message],
+      )
+      assert.equal(gate.at(-1).clock, '00:0' + openingGate(mode))
+      for (const row of gate) {
+        assert.equal(row.pointer, 'none')
+        assert.deepEqual(row.overlap, [], mode + ' ' + row.label + ' overlaps ' + row.overlap.join(','))
+      }
+      await tap('[data-menu]')
+      await tap('[data-abandon]')
+      await tap('[data-leave]')
+      await page.locator('[data-act=play]').waitFor()
+    }
+  },
+  [844, 390],
+  mobile,
+)

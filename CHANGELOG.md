@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 0.6.2 · 2026-12-26
+
+- Give phones a short loading window at the start of play. A glowing ring keeps both teams in their own fountain for three seconds in 5v5 and two in 1v1. The server and client use the same 4.2-unit radius. Walking, Flash, blinks, jumps and forced movement all respect it.
+- Buy your first item or hold the joystick during the countdown. AI shops while waiting and starts moving on the launch tick. The first wave leaves one second later.
+- The countdown, launch pulse and sound cues leave both thumbs free. Run `npm run test:opening` to check the countdown, text and buying in three languages and viewport sizes.
+- Restart the host and refresh every player and spectator so server rules and movement prediction agree. Room protocol v2 remains compatible.
+
 ## 0.6.1 · 2026-12-26
 
 - Rotate quiet moments between the heroes in this match, tower counts, river objectives, lane pressure and statistics. The desk switches between ten gold and ten KDA openings in each language.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Game, LocalSession, STEP } from '../src/sim/game.ts'
 import { dist, pos } from '../src/sim/math.ts'
+import { openingGate } from '../src/sim/rules.ts'
 import type { Mode, Options, PickConfig, Unit } from '../src/sim/types.ts'
 
 const human: PickConfig = { hero: 'frog', lane: 'mid', spell: 'flash', team: 0, name: 'Local' }
@@ -9,6 +10,12 @@ const duel: Options = { mode: 'duel', players: [human, { ...human, team: 1 }] }
 const walk = { move: { x: 1, z: 0 } }
 const me = (s: LocalSession) => s.frame.roster.find((u) => u.id === s.id)!
 const shown = (s: LocalSession, id: number) => s.frame.units.find((u) => u.id === id)!
+
+function afterOpening(options: Options) {
+  const s = new LocalSession(options)
+  for (let i = 0; i < openingGate(options.mode) / STEP; i++) s.advance(STEP)
+  return s
+}
 
 function sample(s: LocalSession, u: Unit) {
   const out = { x: NaN, y: 17, z: NaN }
@@ -23,8 +30,10 @@ for (const mode of ['duel', 'classic'] satisfies Mode[]) {
   for (const hz of [60, 120]) {
     test(`${mode} at ${hz} Hz moves the camera and player each paint and keeps the 20 Hz simulation exact`, () => {
       const options = { mode, players: [human], seed: 483 }
-      const s = new LocalSession(options)
+      const s = afterOpening(options)
       const g = new Game(options)
+      const startTick = openingGate(mode) / STEP
+      for (let i = 0; i < startTick; i++) g.step()
       const player = s.game.get(s.id)!
       const start = pos(player)
       const speed = player.stats.speed
@@ -37,7 +46,7 @@ for (const mode of ['duel', 'classic'] satisfies Mode[]) {
         s.advance(1 / hz)
         if (i % draws === 0) g.step()
         else assert.equal(s.frame, before)
-        assert.equal(s.frame.tick, Math.floor(i / draws))
+        assert.equal(s.frame.tick, startTick + Math.floor(i / draws))
         assert.equal(s.frame.time, g.world.time)
         assert.equal(me(s), shown(s, s.id))
         assert.notEqual(me(s), player)
@@ -53,7 +62,7 @@ for (const mode of ['duel', 'classic'] satisfies Mode[]) {
 }
 
 test('a drifting render clock does not repeatedly stall and double the next stride', () => {
-  const s = new LocalSession(duel)
+  const s = afterOpening(duel)
   s.input(walk)
   const stride = me(s).stats.speed / 59
   for (let i = 1; i <= 118; i++) {
@@ -63,7 +72,7 @@ test('a drifting render clock does not repeatedly stall and double the next stri
     const dx = me(s).x - x
     assert(dx > stride * 0.9 && dx < stride * 1.1)
   }
-  assert.equal(s.frame.tick, 40)
+  assert.equal(s.frame.tick, openingGate(duel.mode) / STEP + 40)
 })
 
 test('allies and newly spawned minions share smooth positions without changing the game view', () => {
@@ -71,7 +80,8 @@ test('allies and newly spawned minions share smooth positions without changing t
   const ally = s.game.world.roster[1]
   s.advance(1)
   assert.equal(s.frame.tick, 5)
-  for (let i = 5; i < 19; i++) s.advance(STEP)
+  const waveTick = (openingGate(s.frame.mode) + 1) / STEP
+  for (let i = 5; i < waveTick - 1; i++) s.advance(STEP)
   s.game.input(ally.id, { move: { x: 0, z: -1 } })
   for (let i = 0; i < 6; i++) s.advance(1 / 120)
   const minion = s.game.world.units.find((u) => u.kind === 'melee' && u.team === 0)!
@@ -94,7 +104,7 @@ test('allies and newly spawned minions share smooth positions without changing t
 })
 
 test('fog, death and respawn discard previous samples even for short displacements', () => {
-  const s = new LocalSession(duel)
+  const s = afterOpening(duel)
   const [a, b] = s.game.world.roster
   Object.assign(a, { x: 32, z: 15 })
   Object.assign(b, { x: 32, z: 20 })
@@ -157,7 +167,7 @@ test('actions between ticks publish stats and casts immediately, and flash reset
 })
 
 test('short flashes and a recall near the fountain snap even within normal dash range', () => {
-  const s = new LocalSession(duel)
+  const s = afterOpening(duel)
   const [a, b] = s.game.world.roster
   a.x += 1
   Object.assign(b, { x: 12, z: 15 })
@@ -173,7 +183,7 @@ test('short flashes and a recall near the fountain snap even within normal dash 
 })
 
 test('a remote blink snaps and pause, finish and disposal cannot advance a stale segment', () => {
-  const s = new LocalSession(duel)
+  const s = afterOpening(duel)
   const [a, b] = s.game.world.roster
   Object.assign(a, { x: 25, z: 15 })
   Object.assign(b, { x: 33, z: 15 })

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { openingGate } from '../src/sim/rules.ts'
 import { Game, LocalSession } from '../src/sim/game.ts'
 import { HERO_IDS, type PickConfig, type HeroId, type Team } from '../src/sim/types.ts'
 import { canSiege } from '../src/sim/units.ts'
@@ -36,6 +37,8 @@ test('movement feeds the running and chin passives across fixed steps', () => {
   for (const hero of ['bean', 'frog'] as const) {
     const g = duel(hero),
       u = g.world.roster[0]
+    // Start walking half a second before release to prevent a free idle charge.
+    tick(g, (openingGate(g.world.mode) - 0.5) * 20)
     g.input(u.id, { move: { x: 1, z: 0 } })
     tick(g, 45)
     assert.equal(u.moving, true)
@@ -50,6 +53,7 @@ test('movement feeds the running and chin passives across fixed steps', () => {
 test('brush hides server entities, event coordinates, invisible trap positions and held attacks', () => {
   const game = duel('cat'),
     [a, b] = game.world.roster
+  tick(game, openingGate(game.world.mode) * 20)
   Object.assign(a, { x: 32, z: 15 })
   Object.assign(b, { x: 32, z: 20 })
   b.state.hiddenCounter = 17
@@ -71,6 +75,7 @@ test('brush hides server entities, event coordinates, invisible trap positions a
 test('recall channels, cancels on movement or damage, then returns to the fountain', () => {
   const g = duel(),
     [a, b] = g.world.roster
+  tick(g, openingGate(g.world.mode) * 20)
   a.x = 32
   const recall = () => g.input(a.id, { action: { type: 'recall' } })
   recall()
@@ -87,6 +92,7 @@ test('recall channels, cancels on movement or damage, then returns to the founta
 test('the central rune is consumed once and enters cooldown', () => {
   const g = duel(),
     [a] = g.world.roster
+  tick(g, openingGate(g.world.mode) * 20)
   a.hp = 1000
   Object.assign(a, g.arena.runes[0])
   g.world.runes[0] = 0
@@ -106,7 +112,7 @@ test('the last intact tower protects a crystal, and an exposed lane produces sup
     f.roster[0],
   )
   assert.equal(canSiege(f, crystal), true)
-  tick(game, 20)
+  tick(game, (openingGate(f.mode) + 1) * 20)
   assert.equal(f.units.filter((u) => u.kind === 'super' && u.team === 0).length, 1)
   game.down(crystal, f.roster[0])
   const at = f.tick
@@ -123,7 +129,7 @@ test('epic objectives grant the whole side a timed bonus and spawn a vanguard pe
     g.down(boss, f.roster[0])
   }
   assert.equal(f.roster.filter((u) => u.buffs.tyrant).length, 5)
-  tick(g, 21)
+  tick(g, (openingGate(f.mode) + 1) * 20 + 1)
   assert.deepEqual(
     f.units
       .filter((u) => u.kind === 'vanguard')
@@ -137,6 +143,7 @@ for (const hero of HERO_IDS)
     for (const slot of [0, 1, 2] as const) {
       const g = duel(hero),
         [a, b] = g.world.roster
+      tick(g, openingGate(g.world.mode) * 20)
       Object.assign(a, { x: 30, z: 15 })
       Object.assign(b, { x: 32, z: 15 })
       const ally = (hero === 'egg' && slot === 2) || (hero === 'bottle' && slot === 0)
@@ -168,7 +175,8 @@ test('a complete automated training match ends at a crystal, without a time-limi
 test('a jungle basic does not broadcast the player to the opposite fountain', () => {
   const game = duel(),
     [a, b] = game.world.roster
-  b.lastAttackAt = 0
+  tick(game, openingGate(game.world.mode) * 20)
+  b.lastAttackAt = game.world.time
   assert.equal(game.view(0).roster[1].x, -1)
   Object.assign(a, { x: 32, z: 15 })
   Object.assign(b, { x: 32, z: 20 })

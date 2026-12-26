@@ -4,6 +4,7 @@ import type { Context } from '../sim/kit.ts'
 import { arenas, constrain } from '../sim/maps.ts'
 import { dir, dist, pos } from '../sim/math.ts'
 import { Orders } from '../sim/orders.ts'
+import { gatePosition } from '../sim/rules.ts'
 import { HERO_IDS, type Action, type Frame, type GameEvent, type Unit } from '../sim/types.ts'
 import { STEP } from '../sim/units.ts'
 import type { ActionPlan } from './feedback.ts'
@@ -137,7 +138,12 @@ export function planAction(frame: Frame, me: Unit, action: Action, seq: number):
   }
   if (!event) return
   const plan: ActionPlan = { event }
-  if (motion) plan.motion = motion
+  if (motion) {
+    // Keep the original cast-time limit even if a dash finishes after release.
+    motion.to = gatePosition(arena, frame.time, me, motion.to)
+    if (event.to) event.to = gatePosition(arena, frame.time, me, event.to)
+    plan.motion = motion
+  }
   if (victim) {
     plan.facing = dir(me, victim)
     plan.ranged = me.stats.range > 3

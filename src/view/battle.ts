@@ -2,6 +2,7 @@ import * as T from 'three'
 import { makeActor, type Actor, type Pose } from '../art/index.ts'
 import type { Aim } from '../bridge.ts'
 import { clamp, dist, norm, pos } from '../sim/math.ts'
+import { LAUNCH_BANNER_SECONDS, openingGate } from '../sim/rules.ts'
 import { building, champion } from '../sim/units.ts'
 import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
 import type { Feedback } from '../net/feedback.ts'
@@ -428,7 +429,9 @@ export class Battle {
         )
       }
       piece?.update(u, f.time, dt)
-      this.labels.push({ u, x: v.x, z: v.z, height: p.height + root.position.y })
+      // The friendly crystal sits directly under the opening countdown.
+      if (u.kind !== 'crystal' || u.team !== me?.team || f.time >= openingGate(f.mode) + LAUNCH_BANNER_SECONDS)
+        this.labels.push({ u, x: v.x, z: v.z, height: p.height + root.position.y })
     }
     for (const [id, p] of this.actors)
       if (!p.group.visible && f.time - p.seen > (p.actor ? 8 : 2)) {

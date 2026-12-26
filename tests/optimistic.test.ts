@@ -6,6 +6,7 @@ import { OnlineSession } from '../src/net/session.ts'
 import { Game } from '../src/sim/game.ts'
 import type { HeroId, Input, PickConfig, Unit } from '../src/sim/types.ts'
 import { dir, dist, pos } from '../src/sim/math.ts'
+import { openingGate } from '../src/sim/rules.ts'
 import { battlePose } from '../src/view/battle.ts'
 import { Sfx } from '../src/view/sfx.ts'
 
@@ -16,6 +17,7 @@ function duel(hero: HeroId = 'frog', prepare?: (u: Unit) => void) {
   let game!: Game
   const rooms = new Rooms((o) => {
     game = new Game({ ...o, seed: 93 })
+    while (game.world.time < openingGate(game.world.mode)) game.step()
     const [a, b] = game.world.roster
     Object.assign(a, { x: 28, z: 15, dir: { x: 0, z: -1 } })
     Object.assign(b, { x: 30, z: 15 })
@@ -71,7 +73,7 @@ test('a real ranged attack starts on input, survives an older packet, and its ac
   const { session, step, me, actual, other, commands, listen, played, original, baseline } = duel('mouse')
   const prior = actual.lastAttackAt
   session.input({ action: { type: 'attack' } })
-  assert.equal(me().lastAttackAt, 0)
+  assert.equal(me().lastAttackAt, original.time)
   assert.equal(actual.lastAttackAt, prior)
   assert.deepEqual(me().dir, dir(actual, other))
   assert.equal(me().attackCd, 0)
@@ -82,7 +84,7 @@ test('a real ranged attack starts on input, survives an older packet, and its ac
   listen()
   assert.deepEqual(played, ['shot'])
   assert.equal(step(false), 0)
-  assert.equal(me().lastAttackAt, 0)
+  assert.equal(me().lastAttackAt, original.time)
   assert.deepEqual(me().dir, dir(actual, other))
   session.advance(0.08)
   assert.equal(commands.length, 1)
@@ -107,13 +109,13 @@ test('a real ranged attack starts on input, survives an older packet, and its ac
 })
 
 test('the first paint already shows a cast, then the matched server cast stays suppressed across later deltas', () => {
-  const { session, step, me, actual, other, listen, played } = duel()
+  const { session, step, me, actual, other, listen, played, original } = duel()
   const aim = { x: 28, z: 20 }
   const hp = other.hp
   const mp = me().mp
   session.input({ action: { type: 'skill', slot: 2, aim } })
   assert.deepEqual(me().dir, { x: 0, z: 1 })
-  assert.equal(me().lastCastAt, 0)
+  assert.equal(me().lastCastAt, original.time)
   assert.equal(me().lastSlot, 2)
   assert(battlePose(me(), session.frame, 0, session.feedback).air! > 0)
   assert.equal(session.feedback.castAge, 0)
@@ -150,7 +152,7 @@ test('the first paint already shows a cast, then the matched server cast stays s
 
 test('Flash crosses the field on the input edge, ignores pre-ack snapshots and blends a server rejection back', () => {
   for (const accepted of [true, false]) {
-    const { session, step, me, actual, played, listen } = duel()
+    const { session, step, me, actual, played, listen, baseline } = duel()
     const from = pos(me())
     session.input({ action: { type: 'spell', aim: { x: 42, z: 15 } } })
     assert.equal(me().x, from.x + 5)
@@ -161,7 +163,7 @@ test('Flash crosses the field on the input edge, ignores pre-ack snapshots and b
     session.advance(0.06)
     assert.equal(step(false), 0)
     assert.equal(me().x, from.x + 5)
-    if (!accepted) actual.buffs.stun = { until: 2, source: 2, value: 1 }
+    if (!accepted) actual.buffs.stun = { until: baseline.time + 2, source: 2, value: 1 }
     assert.equal(step(), 1)
     assert.equal(me().x, from.x + 5)
     assert.equal(me().spellCd > 0, accepted)
@@ -242,7 +244,7 @@ test('a delayed cast cannot block local shop or heal cues, and no speculative st
   assert.equal(played.length, 3)
   assert.equal(session.feedback.hiddenEvents.size, 4)
   session.input({ action: { type: 'recall' } })
-  assert(me().recallUntil > 3)
+  assert(me().recallUntil > session.frame.time + 3)
   listen()
   step()
   listen()
@@ -251,7 +253,7 @@ test('a delayed cast cannot block local shop or heal cues, and no speculative st
 })
 
 test('rejected casts restore actual facing and pose, while invalid taps and a resumed seat cannot replay stale cues', () => {
-  const { session, step, me, actual } = duel()
+  const { session, step, me, actual, baseline } = duel()
   const initial = structuredClone(me())
   session.input({ action: { type: 'buy', item: 'sky' } })
   session.input({ action: { type: 'active' } })
@@ -259,7 +261,7 @@ test('rejected casts restore actual facing and pose, while invalid taps and a re
   session.input({ action: { type: 'skill', slot: 1, aim: { x: 28, z: 19 } } })
   session.advance(0.07)
   assert(me().z > initial.z)
-  actual.buffs.stun = { until: 3, source: 2, value: 1 }
+  actual.buffs.stun = { until: baseline.time + 3, source: 2, value: 1 }
   assert.equal(step(), 2) // Prior active item command consumes this tick's cast slot.
   assert.equal(session.feedback.cues.length, 1)
   assert.equal(step(), 3)
@@ -291,7 +293,7 @@ test('steering out of recall stays responsive through older packets, even after 
     const { session, step, me } = duel()
     session.input({ action: { type: 'recall' } })
     if (accepted) step()
-    assert(me().recallUntil > 0)
+    assert(me().recallUntil > session.frame.time)
     session.input({ move: { x: 0, z: 1 } })
     assert.equal(me().recallUntil, 0)
     assert.equal(step(false), Number(accepted))
@@ -309,12 +311,12 @@ test('steering out of recall stays responsive through older packets, even after 
 })
 
 test('if a stun rejects recall, the prior stick order still drives prediction as soon as control returns', () => {
-  const { session, step, me, actual } = duel()
+  const { session, step, me, actual, baseline } = duel()
   session.input({ move: { x: 0, z: 1 } })
   step()
   session.advance(0.05)
   session.input({ action: { type: 'recall' } })
-  actual.buffs.stun = { until: 0.12, source: 2, value: 1 }
+  actual.buffs.stun = { until: baseline.time + 0.12, source: 2, value: 1 }
   step()
   assert.equal(me().recallUntil, 0)
   step()

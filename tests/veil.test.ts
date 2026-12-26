@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { openingGate } from '../src/sim/rules.ts'
 import { Game } from '../src/sim/game.ts'
 import { heroes } from '../src/sim/heroes.ts'
 import { recommended } from '../src/sim/items.ts'
@@ -17,6 +18,7 @@ const pick = (hero: HeroId, team: Team): PickConfig => ({
 })
 function duel(enemy: HeroId = 'mouse') {
   const g = new Game({ mode: 'duel', players: [pick('veil', 0), pick(enemy, 1)], seed: 22 })
+  while (g.world.time < openingGate(g.world.mode)) g.step()
   const [u, v] = g.world.roster
   Object.assign(u, { x: 25, z: 15 })
   Object.assign(v, { x: 31, z: 15 })
@@ -160,7 +162,7 @@ test('Veil AI opens with a dash, waits for the primed basic, then whips, execute
   }
   assert.equal(ability(base)?.slot, 0)
   v.x = u.x + 2
-  u.state.veilReady = 2
+  u.state.veilReady = g.world.time + 2
   assert.equal(ability(base), undefined)
   u.state.veilReady = 0
   u.cd[0] = 4
@@ -179,7 +181,7 @@ test('a minion can screen a carry and hard control can interrupt the tail windup
   Object.assign(minion, { x: 28, z: 15, kind: 'melee', hero: undefined })
   guarded.g.add(minion)
   for (const fight of [solo, guarded, stunned]) fight.cast(1)
-  stunned.u.buffs.stun = { source: stunned.v.id, until: 1, value: 1 }
+  stunned.u.buffs.stun = { source: stunned.v.id, until: stunned.g.world.time + 1, value: 1 }
   for (const fight of [solo, guarded, stunned]) fight.tick(6)
   assert.equal(stunned.events().length, 0)
   assert.deepEqual(

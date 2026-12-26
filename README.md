@@ -28,6 +28,10 @@ Choose **入門 / Novice** for more time to aim and shop. These bots react late,
 
 ## Controls
 
+**泉水開局結界** · 峽谷倒數三秒，單挑倒數兩秒。可以先買裝，在光圈內移動，也可以按住搖桿等「全軍出擊！」。閃現和位移會停在光圈邊緣，開場後一秒出兵。
+
+**Opening gate** · The countdown runs for three seconds in the canyon and two in a duel. Buy gear and move inside the glowing ring. Hold your stick or set a destination to walk through on release. Flash and dashes stop at the boundary and still use their cooldowns. Bots start moving at the signal. The first wave leaves one second later.
+
 | Action | Touch | Desktop | Standard gamepad |
 | --- | --- | --- | --- |
 | Move | Drag on the left | WASD or right-click ground | Left stick |
@@ -51,7 +55,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 0.6.1** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.6.1/MilkyHonor-0.6.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 through 0.6.1 share room protocol v2, so an older tab can still join with outdated controls or voice labels. Update the host and clients together for the new broadcast rotation and voice directions. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
+**Updating to 0.6.2** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.6.2/MilkyHonor-0.6.2.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 through 0.6.2 share room protocol v2, so an older tab can still join with outdated controls or voice labels. Update the host and clients together so the opening gate and countdown agree on every screen. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 

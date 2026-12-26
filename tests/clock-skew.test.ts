@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { OnlineSession } from '../src/net/session.ts'
 import { Game } from '../src/sim/game.ts'
 import { add, dist, rotate } from '../src/sim/math.ts'
+import { openingGate } from '../src/sim/rules.ts'
 import type { Frame, Input, Unit } from '../src/sim/types.ts'
 
 const forward = { x: 1, z: 0 }
@@ -12,19 +13,21 @@ function runner() {
     mode: 'duel',
     players: [{ team: 0, lane: 'mid', spell: 'flash', name: 'Run', hero: 'frog' }],
   })
+  while (game.world.time < openingGate(game.world.mode)) game.step()
   const frame = game.view(0)
   const base = frame.roster[0]
   // A long straight track in the clear centre of the duel map. Limit speed so
   // one continuous 120 s walk never encounters a wall, spawn or turn.
   const speed = 0.35
-  const sample = (tick: number, plus: Partial<Unit> = {}): Frame => {
+  const sample = (elapsed: number, plus: Partial<Unit> = {}): Frame => {
+    const tick = frame.tick + elapsed
     const me = {
       ...base,
       stats: { ...base.stats, speed },
-      x: 8 + (speed * tick) / 20,
+      x: 8 + (speed * elapsed) / 20,
       z: 15,
       dir: forward,
-      moving: tick > 0,
+      moving: elapsed > 0,
       ...plus,
     }
     return { ...frame, time: tick / 20, tick, roster: [me], units: [me] }

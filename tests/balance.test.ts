@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { openingGate } from '../src/sim/rules.ts'
 import { Game } from '../src/sim/game.ts'
 import { heroes } from '../src/sim/heroes.ts'
 import { HERO_IDS, LANES, type HeroId, type Team } from '../src/sim/types.ts'
@@ -59,6 +60,7 @@ test('duel kits skip economy items, preserve custom orders and leave canyon buil
 
 test('cat can claim one backstab against a turning target just after crossing behind', () => {
   const game = new Game({ mode: 'duel', players: [pick('cat'), pick('frog', 1)] })
+  while (game.world.time < openingGate(game.world.mode)) game.step()
   const [u, v] = game.world.roster
   Object.assign(u, { x: 26, z: 14, attackCd: 0.6 })
   Object.assign(v, { x: 32, z: 14, dir: { x: -1, z: 0 } })

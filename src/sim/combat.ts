@@ -1,4 +1,5 @@
 import type { Game } from './game.ts'
+import { gatePosition } from './rules.ts'
 import type { Cast, Context, Hit } from './kit.ts'
 import type { Action, HeroId, Shot, Slot, Status, Unit, Vec, Zone } from './types.ts'
 import { heroes, kits } from './heroes.ts'
@@ -50,7 +51,8 @@ export class Combat {
   }
   move(u: Unit, at: Vec, through = false) {
     if (!alive(u) || building(u)) return
-    const to = constrain(this.g.arena, u, at, u.r, this.g.world.walls, through)
+    const { arena, world } = this.g
+    const to = gatePosition(arena, world.time, u, constrain(arena, u, at, u.r, world.walls, through))
     u.x = to.x
     u.z = to.z
   }
@@ -142,7 +144,9 @@ export class Combat {
         this.dashes.set(u.id, {
           u,
           from: pos(u),
-          to: pos(to),
+          // Resolve once, so a dash started before release cannot bank its
+          // remaining distance for the first unguarded tick.
+          to: gatePosition(arena, world.time, u, pos(to)),
           start: world.time,
           duration: Math.max(STEP, duration),
           through,
@@ -190,7 +194,7 @@ export class Combat {
           g.uid(),
           'clone',
           self.team,
-          constrain(arena, self, at, self.r, world.walls, true),
+          gatePosition(arena, world.time, self, constrain(arena, self, at, self.r, world.walls, true)),
           self.lane,
         )
         clone.owner = self.id
@@ -260,7 +264,11 @@ export class Combat {
     }
     if (skill.aim === 'lock' && !target && !ally) return false
     const desired = cmd.aim ?? target ?? (ally ? u : add(u, u.dir, skill.range))
-    const aim = skill.aim === 'self' ? pos(u) : toward(u, desired, skill.range)
+    const mark = skill.aim === 'self' ? pos(u) : toward(u, desired, skill.range)
+    // Skyfall uses a ground circle. Its telegraph and eventual landing must
+    // agree with the gate just like a directional dash.
+    const relocating = skill.aim === 'dash' || (hero === 'frog' && slot === 2)
+    const aim = relocating ? gatePosition(this.g.arena, this.now, u, mark) : mark
     const direction = dist(u, aim) > 0.001 ? dir(u, aim) : pos(u.dir)
     if (!copy) {
       u.lastCastAt = this.now
@@ -462,8 +470,9 @@ export class Combat {
       const v = clamp((t - d.start) / d.duration, 0, 1)
       const at = add(d.from, dir(d.from, d.to), dist(d.from, d.to) * v)
       if (d.through && v < 0.99999) {
-        u.x = clamp(at.x, u.r, this.g.arena.width - u.r)
-        u.z = clamp(at.z, u.r, this.g.arena.height - u.r)
+        const next = gatePosition(this.g.arena, t, u, at)
+        u.x = clamp(next.x, u.r, this.g.arena.width - u.r)
+        u.z = clamp(next.z, u.r, this.g.arena.height - u.r)
       } else this.move(u, at, d.through)
       if (v >= 0.99999) {
         this.stop(u)

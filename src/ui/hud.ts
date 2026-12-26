@@ -1,6 +1,7 @@
 import type { Bridge } from '../bridge.ts'
 import { tr, tx } from '../i18n.ts'
 import type { Frame, GameEvent, Signal, Unit } from '../sim/types.ts'
+import { LAUNCH_BANNER_SECONDS, openingGate } from '../sim/rules.ts'
 import { icon } from './icons.ts'
 import { lanes } from './words.ts'
 import { announcements, objectives } from './hud/events.ts'
@@ -79,6 +80,7 @@ export class Hud {
       </div>
       <div class="mh-locks"></div>
       <div class="mh-statuses" hidden></div>
+      <div class="mh-opening" data-opening hidden role="timer"></div>
       <div class="mh-feed"></div>
       <div class="mh-announcement" role="status"></div>
       <div class="mh-respawn" hidden></div>
@@ -385,6 +387,17 @@ export class Hud {
       return
     }
     this.lastTick = f.tick
+    const gate = this.get('[data-opening]')
+    const remaining = openingGate(f.mode) - f.time
+    const showGate = remaining > -LAUNCH_BANNER_SECONDS && f.winner === null
+    if (gate.hidden === showGate) gate.hidden = !showGate
+    if (showGate) {
+      const count = Math.max(0, Math.ceil(remaining))
+      if (gate.dataset.opening !== String(count)) {
+        gate.dataset.opening = String(count)
+        label(gate, count || tx(b.lang, '全軍出擊！', 'Battle begins!', '全军出击！'))
+      }
+    }
     const me = b.me()
     label(this.get('.mh-wallet b'), Math.floor(me.gold))
     label(this.get('.mh-score time'), clock(f.time))

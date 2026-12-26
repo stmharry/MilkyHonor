@@ -32,6 +32,7 @@ import { TeamSignals } from './signals.ts'
 import { Bots } from './bots.ts'
 import { Combat } from './combat.ts'
 import { Orders } from './orders.ts'
+import { openingGate } from './rules.ts'
 import { Field } from './field.ts'
 
 export { STEP } from './units.ts'
@@ -327,7 +328,8 @@ export class Game {
     this.combat.advance()
     if (w.winner !== null) return
     const views: Partial<Record<Team, Frame>> = {}
-    if (w.tick % 4 === 1)
+    // Let bots make their first move on exactly the same step as held player inputs.
+    if (w.tick % 4 === 1 || w.time === openingGate(w.mode))
       for (const u of w.roster)
         if (u.bot && alive(u)) {
           const team = u.team as Team

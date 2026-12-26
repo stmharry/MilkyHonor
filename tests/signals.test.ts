@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fieldView } from '../src/broadcast/heat.ts'
-import { Game, LocalSession } from '../src/sim/game.ts'
+import { Game, LocalSession, STEP } from '../src/sim/game.ts'
 import { pos, dist } from '../src/sim/math.ts'
+import { openingGate } from '../src/sim/rules.ts'
 import {
   SignalBudget,
   TeamSignals,
@@ -129,12 +130,13 @@ test('only tactical orders replace orders, and boss calls use public pit anchors
 
 test('local signals render immediately without dropping orders, movement or recall', () => {
   const s = new LocalSession({ mode: 'duel', players: [blue, red] })
+  for (let i = 0; i < openingGate(s.frame.mode) / STEP; i++) s.advance(STEP)
   const current = () => s.frame.roster.find((u) => u.id === s.id)!
   const start = pos(current())
   s.input({ move: { x: 1, z: 0 } })
   s.input({ signal: { id: 'gather' } })
   assert.equal(s.frame.events.at(-1)?.tag, 'gather')
-  for (let i = 0; i < 40; i++) s.advance(0.05)
+  for (let i = 0; i < 40; i++) s.advance(STEP)
   assert.ok(dist(current(), start) > 6)
   s.input({ action: { type: 'recall' } })
   const recall = current().recallUntil
@@ -160,6 +162,7 @@ test('a signal flushes a held turn before it and can never replace the release',
 test('the authoritative match steers a nearby allied bot toward the called point or home', () => {
   for (const id of ['gather', 'retreat', 'tyrant', 'overlord'] as const) {
     const g = match()
+    for (let i = 0; i < openingGate(g.world.mode) / STEP; i++) g.step()
     const [a] = g.world.roster
     const ally = g.world.roster.find((u) => u.bot && u.team === a.team)!
     Object.assign(a, { x: 63, z: 49 })
