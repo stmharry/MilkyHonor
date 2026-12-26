@@ -46,6 +46,11 @@ function toast(text: string) {
 }
 
 function start() {
+  // Begin fetching the selected route while the renderer and audio bus
+  // initialize. A TV invitation must never preload the player gallery.
+  const query = new URL(location.href).searchParams
+  const tv = milestone >= 5 && query.get('spectate') === '1'
+  const initial = tv ? { broadcast: import('./broadcast/index.ts') } : { player: import('./player.ts') }
   const canvas = get('scene') as HTMLCanvasElement
   const surface = new Surface(canvas)
   surface.quality(prefs.quality)
@@ -62,6 +67,7 @@ function start() {
     queuedUpdate = false,
     offlineReady = false
   let transition = 0
+  let previous = 0
   let phase: Phase = 'home'
   const glyphs = Promise.race([
     Promise.all([
@@ -110,9 +116,16 @@ function start() {
       if (!installed) cancel?.()
       if (key === transition) {
         loading = false
-        requestAnimationFrame(() => {
-          if (key === transition) splash()
-        })
+        // These routes have already submitted a first frame. Reveal it
+        // immediately and ignore any animation callback queued before it.
+        if (next === 'home' || next === 'classic' || next === 'duel' || next === 'aram') {
+          previous = performance.now()
+          splash()
+        } else {
+          requestAnimationFrame(() => {
+            if (key === transition) splash()
+          })
+        }
       }
     }
   }
@@ -133,7 +146,8 @@ function start() {
   }
 
   function players(thenRoom = false) {
-    void enter(thenRoom ? 'lobby' : 'home', import('./player.ts'), ({ Home, Meta, Showcase }) => {
+    const player = initial.player ?? import('./player.ts')
+    void enter(thenRoom ? 'lobby' : 'home', player, ({ Home, Meta, Showcase }) => {
       const stage = (showcase = new Showcase(surface, get('spot')))
       meta = new Meta(
         panels,
@@ -205,7 +219,8 @@ function start() {
   }
   function spectate(direct: boolean) {
     menu.hidden = true
-    void enter('broadcast', import('./broadcast/index.ts'), ({ Broadcast }) => {
+    const broadcast = initial.broadcast ?? import('./broadcast/index.ts')
+    void enter('broadcast', broadcast, ({ Broadcast }) => {
       change('broadcast')
       sound.play(false)
       cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct, sound.effects)
@@ -289,13 +304,13 @@ function start() {
     )
   }
 
-  let previous = 0
   const frame = (time: number) => {
     requestAnimationFrame(frame)
     if (document.hidden || lost || loading) {
       previous = 0
       return
     }
+    if (time <= previous) return
     const raw = previous ? (time - previous) / 1000 : 1 / 60
     previous = time
     const dt = Math.min(0.2, Math.max(0, raw))
@@ -320,8 +335,7 @@ function start() {
   })
   document.documentElement.lang = prefs.lang === 'tw' ? 'zh-Hant' : prefs.lang === 'cn' ? 'zh-Hans' : 'en'
   sound.play(false)
-  const query = new URL(location.href).searchParams
-  if (milestone >= 5 && query.get('spectate') === '1') spectate(true)
+  if (tv) spectate(true)
   else players(milestone >= 5 && query.has('room'))
   offline((state) => {
     offlineReady = state === 'ready'

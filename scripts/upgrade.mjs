@@ -254,7 +254,7 @@ try {
     const boot =
       'navigator.serviceWorker.controller.postMessage({type:"using",version:"' +
       version +
-      '",entry:import.meta.url})'
+      '",entry:import.meta.url.split("?")[0]})'
     replacement.set('index.html', Buffer.from(html))
     replacement.set(script, Buffer.from(boot))
     const digest = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -282,6 +282,18 @@ try {
       fingerprint,
     )
     await disconnect(true)
+    // A fresh tab on the replacement must not retire the files needed by
+    // the draft, even if it is the only tab left using the previous game.
+    const sibling = await context.newPage()
+    await sibling.goto(site)
+    assert.equal(await sibling.title(), 'Next release')
+    await sibling.waitForFunction(async (key) => {
+      const pins = await caches.open(key)
+      const releases = await Promise.all((await pins.keys()).map(async (k) => (await pins.match(k)).text()))
+      return new Set(releases).size === 2
+    }, 'milky-honor-tabs/' + site)
+    await sibling.close()
+    await page.bringToFront()
     await page.locator('[data-aram-prep]').click()
     await page.locator('.mh-prep header .close').click()
     await page.locator('[data-aram-start]').click()
@@ -306,7 +318,7 @@ try {
     assert(keys.includes('unrelated-cache'))
     assert(keys.includes('milky-honor/' + site + '/upgrade-test-' + fingerprint))
     console.log(
-      'A draft survived an update. Previous prep, match, simulation, portraits and ranged audio loaded offline and retired on reload.',
+      'A draft survived an update and a new offline tab. Previous prep, match, simulation, portraits and ranged audio loaded offline and retired on reload.',
     )
   }
   console.log(
