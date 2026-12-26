@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Arena, Vec } from '../../sim/types.ts'
 import { release } from '../surface.ts'
 import { garden, sampler, tau, type Point } from './garden.ts'
+import { floorCanvas, floorMaps } from './paving-cache.ts'
 import { inlay } from './inlay.ts'
 
 const { cos, sin, PI } = Math
@@ -14,7 +15,7 @@ function gorge() {
   const canvas = document.createElement('canvas')
   canvas.width = 768
   canvas.height = 384
-  const c = canvas.getContext('2d')!
+  const c = canvas.getContext('2d', { willReadFrequently: true })!
   const random = sampler(827)
   const sky = c.createLinearGradient(0, 0, 0, 384)
   sky.addColorStop(0, '#ffe4ab')
@@ -296,9 +297,12 @@ export function sunweave(arena: Arena) {
   }
 
   const scenery = art.finish(root)
-  const deck = new THREE.CanvasTexture(inlay(arena))
-  const sky = new THREE.CanvasTexture(gorge())
-  deck.colorSpace = sky.colorSpace = THREE.SRGBColorSpace
+  const canvas = floorCanvas(arena, [], 'inlay', () => inlay(arena))
+  const { map: deck, companion: sky, release: releaseMaps } = floorMaps(canvas, () => {
+    const texture = new THREE.CanvasTexture(gorge())
+    texture.colorSpace = THREE.SRGBColorSpace
+    return texture
+  })
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(w, h).rotateX(-PI / 2),
     new THREE.MeshLambertMaterial({ map: deck }),
@@ -311,6 +315,7 @@ export function sunweave(arena: Arena) {
   )
   mist.position.set(w / 2, -10.4, h / 2)
   root.add(floor, mist)
+  let disposed = false
   return {
     root,
     update(time: number, _focus: Vec, low: boolean) {
@@ -318,9 +323,10 @@ export function sunweave(arena: Arena) {
       scenery.detail(low)
     },
     dispose() {
+      if (disposed) return
+      disposed = true
       release(root)
-      deck.dispose()
-      sky.dispose()
+      releaseMaps()
     },
   }
 }

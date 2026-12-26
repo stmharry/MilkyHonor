@@ -14,7 +14,7 @@ export function inlay(arena: Arena) {
   const density = Math.min(28, Math.floor(2688 / Math.max(w, h)))
   canvas.width = w * density
   canvas.height = h * density
-  const c = canvas.getContext('2d')!
+  const c = canvas.getContext('2d', { willReadFrequently: true })!
   c.scale(density, density)
   c.lineCap = c.lineJoin = 'round'
   const random = sampler(812)

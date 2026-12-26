@@ -88,6 +88,13 @@ export function makePiece(kind: PieceKind, team: Side, tier: number) {
   return {
     root,
     height,
+    reset() {
+      gait = m.travel = 0
+      this.fade(false)
+      material.emissive.set(0)
+      // All other motion channels and joint offsets are sampled from the
+      // new unit by update() before the first draw.
+    },
     fade(occluding: boolean) {
       if (material.transparent === occluding) return
       material.transparent = occluding

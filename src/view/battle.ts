@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { makeActor, type Actor, type Pose } from '../art/index.ts'
+import type { Pose } from '../art/index.ts'
 import type { Aim } from '../bridge.ts'
 import { clamp, dist, norm, pos } from '../sim/math.ts'
 import { LAUNCH_BANNER_SECONDS, openingGate } from '../sim/rules.ts'
@@ -13,8 +13,8 @@ import { Effects } from './effects.ts'
 import { Ink } from './effects/ink.ts'
 import { zone } from './effects/live.ts'
 import { Overlay, pitch, type Label } from './field-overlay.ts'
-import { makePiece } from './pieces.ts'
-import { daylight, shadowTexture, type Surface } from './surface.ts'
+import { Puppets } from './puppets.ts'
+import { BattleShadows, daylight, type Surface } from './surface.ts'
 import { makeTerrain } from './terrain.ts'
 
 const sin = Math.sin(pitch),
@@ -22,20 +22,7 @@ const sin = Math.sin(pitch),
 const ease = (time: number, duration: number) =>
   time < 0 || time >= duration ? 0 : Math.sin((Math.PI * time) / duration)
 const part = (time: number, duration: number) => (time <= 0 || time >= duration ? 0 : time / duration)
-type Piece = ReturnType<typeof makePiece>
-type Puppet = {
-  group: T.Group
-  actor?: Actor
-  piece?: Piece
-  ring?: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>
-  shade: T.Mesh
-  seen: number
-  height: number
-  low: boolean
-  poseSpeed: number
-}
-
-type ActionAges = Pick<Feedback, 'attackAge' | 'castAge'>
+type ActionAges = { attackAge?: number; castAge?: number }
 
 export function battlePose(u: Unit, f: Frame, velocity: number, feedback?: ActionAges): Pose {
   const s = u.lastSlot
@@ -115,19 +102,11 @@ export class Battle {
   private effects: Effects
   private extra?: Ink
   private overlay: Overlay
-  private actors = new Map<number, Puppet>()
-  private shade = shadowTexture()
-  private shadowMat = new T.MeshBasicMaterial({
-    map: this.shade,
-    depthWrite: false,
-    transparent: true,
-    opacity: 0.67,
-  })
-  private shadowGeo = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
-  private ringGeo = new T.RingGeometry(0.918, 1, 54).rotateX(-Math.PI / 2)
-  private rings = [0x79eaff, 0xff5753, 0x9fff86, 0xffb545, 0xffed87].map(
-    (color) => new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.91, depthWrite: false }),
-  )
+  private actors = new Puppets(this.scene)
+  private shadows = new BattleShadows()
+  private point = { x: 0, y: 0 }
+  private tracked = { x: 0, z: 0 }
+  private ages: ActionAges = {}
   private ending?: Ending
   private audienceMotion?: RemoteMotion
   private lastSpectated?: Frame
@@ -147,12 +126,11 @@ export class Battle {
   ) {
     this.flip = team === 0 ? 1 : -1
     this.focus = pos(arena.bases[team])
-    this.terrain = makeTerrain(arena)
+    this.terrain = makeTerrain(arena, surface.compact)
     this.scene.add(this.terrain.root)
     this.sun = daylight(this.scene)
     this.scene.add(this.sun.target)
     const shadow = this.sun.shadow
-    shadow.mapSize.set(1024, 1024)
     shadow.normalBias = 0.045
     shadow.bias = -0.0004
     shadow.intensity = 0.6
@@ -162,7 +140,6 @@ export class Battle {
     camera.right = camera.top = 23
     camera.far = 105
     camera.updateProjectionMatrix()
-    surface.gl.shadowMap.type = T.PCFShadowMap
     this.effects = new Effects(this.scene)
     this.overlay = new Overlay(this, lang)
   }
@@ -175,43 +152,13 @@ export class Battle {
   vector(dx: number, dy: number) {
     return norm({ x: dx * this.flip, z: (dy * this.flip) / sin })
   }
-  screen(p: Vec, y = 0) {
-    return {
-      x: this.surface.width / 2 + (p.x - this.focus.x) * this.ppm * this.flip,
-      y: this.surface.height / 2 + ((p.z - this.focus.z) * this.flip * sin - y * cos) * this.ppm,
-    }
+  screen(p: Vec, y = 0, out = { x: 0, y: 0 }) {
+    out.x = this.surface.width / 2 + (p.x - this.focus.x) * this.ppm * this.flip
+    out.y = this.surface.height / 2 + ((p.z - this.focus.z) * this.flip * sin - y * cos) * this.ppm
+    return out
   }
   mark(p: Vec, t: number) {
     this.overlay.mark(p, t)
-  }
-  private create(u: Unit, low: boolean): Puppet {
-    const group = new T.Group()
-    const actor = u.hero ? makeActor(u.hero, u, low) : undefined
-    const piece = u.kind === 'hero' || u.kind === 'clone' ? undefined : makePiece(u.kind, u.team, u.tier)
-    const model = actor ?? piece!
-    const scale = actor ? Math.max(0.94, Math.pow(2.33 / Math.max(0.7, actor.height), 0.6)) * 1.12 : 1
-    model.root.scale.multiplyScalar(scale)
-    const height = model.height * scale
-    const shade = new T.Mesh(this.shadowGeo, this.shadowMat)
-    const extent = actor ? 1.12 : Math.max(0.66, u.r * 1.46)
-    shade.scale.set(extent, 1, extent * 0.86)
-    shade.position.set(0.08, 0.025, 0.02)
-    shade.renderOrder = 1
-    const ring = new T.Mesh(this.ringGeo, this.rings[0])
-    ring.scale.setScalar(actor ? 1.06 : u.r * 1.25)
-    ring.position.y = 0.04
-    ring.renderOrder = 2
-    group.add(shade, ring, model.root)
-    group.position.set(u.x, 0, u.z)
-    model.root.rotation.y = Math.atan2(u.dir.x, u.dir.z)
-    this.scene.add(group)
-    return { group, actor, piece, ring, shade, seen: -1, height, low, poseSpeed: 0 }
-  }
-  private drop(p: Puppet) {
-    p.actor?.dispose()
-    p.piece?.dispose()
-    p.group.removeFromParent()
-    p.group.clear()
   }
   private track(u: Unit, dt: number) {
     const { width: w, height: h } = this.surface
@@ -223,15 +170,17 @@ export class Battle {
     const a = this.arena
     const xMargin = Math.min(halfX * 0.47, a.width / 2),
       zMargin = Math.min(halfY * 0.51, a.height / 2)
-    const desired = this.peek ?? {
-      x: clamp(u.x + this.flip * (a.mode !== 'classic' ? 1.85 : 0.55), xMargin, a.width - xMargin),
-      z: clamp(u.z - this.flip * 1.18, zMargin, a.height - zMargin),
-    }
-    const d = this.first || this.peek || dist(this.focus, desired) > 10 ? 1 : 1 - Math.exp(-dt * 11.5)
-    this.focus = {
-      x: T.MathUtils.lerp(this.focus.x, desired.x, d),
-      z: T.MathUtils.lerp(this.focus.z, desired.z, d),
-    }
+    const x =
+      this.peek?.x ??
+      clamp(u.x + this.flip * (a.mode !== 'classic' ? 1.85 : 0.55), xMargin, a.width - xMargin)
+    const z = this.peek?.z ?? clamp(u.z - this.flip * 1.18, zMargin, a.height - zMargin)
+    const d =
+      this.first || this.peek || Math.hypot(this.focus.x - x, this.focus.z - z) > 10
+        ? 1
+        : 1 - Math.exp(-dt * 11.5)
+    this.tracked.x = T.MathUtils.lerp(this.focus.x, x, d)
+    this.tracked.z = T.MathUtils.lerp(this.focus.z, z, d)
+    this.focus = this.tracked
     this.first = false
     this.project(halfX, halfY)
   }
@@ -240,6 +189,7 @@ export class Battle {
     const { x, z } = this.focus
     c.position.set(x, 60 * sin, z + 60 * cos * this.flip)
     c.lookAt(x, 0, z)
+    if (c.right === halfX && c.top === halfY) return
     c.left = -halfX
     c.right = halfX
     c.top = halfY
@@ -332,49 +282,39 @@ export class Battle {
     const { width: w, height: h, low } = this.surface
     this.terrain.update(f.time, this.focus, low)
     // Keep a small, texel-aligned shadow frustum over the visible play area.
-    this.surface.gl.shadowMap.enabled = this.sun.castShadow = !low
     const sx = Math.round(this.focus.x * 16) / 16,
       sz = Math.round(this.focus.z * 16) / 16
-    this.sun.target.position.set(sx, 0, sz)
+    const center = this.sun.target.position
+    const cut = Math.abs(center.x - sx) > 2 || Math.abs(center.z - sz) > 2
+    center.set(sx, 0, sz)
     this.sun.position.set(sx - 22, 39, sz + 18)
-    this.shadowMat.opacity = low ? 0.66 : 0.49
     const followed = me ?? (view?.lock ? f.units.find((u) => u.id === view.lock) : undefined)
     // Keep blue as the friendly palette throughout a broadcast, even under hero lock.
     const reference = me ?? f.units.find((u) => u.team === 0)
     const now = reference ? this.effects.update(f, reference, dt, low, feedback) : f.time
     // Offline actions can also arrive between ticks. Follow the effects clock
     // unless prediction already knows the exact time since the button press.
-    const ages =
-      me && !this.ending
-        ? {
-            attackAge: feedback?.attackAge ?? Math.max(0, now - me.lastAttackAt),
-            castAge: feedback?.castAge ?? Math.max(0, now - me.lastCastAt),
-          }
-        : undefined
-    this.labels.length = 0
-    for (const p of this.actors.values()) p.group.visible = false
+    const ages = me && !this.ending ? this.ages : undefined
+    if (ages && me) {
+      ages.attackAge = feedback?.attackAge ?? Math.max(0, now - me.lastAttackAt)
+      ages.castAge = feedback?.castAge ?? Math.max(0, now - me.lastCastAt)
+    }
+    let count = 0
+    this.actors.begin(low)
     for (const u of f.units) {
-      if (u.hp <= 0) continue
-      const t = this.screen(u)
+      if (u.hp <= 0 || (u.x === -1 && u.z === -1)) continue
+      const t = this.screen(u, 0, this.point)
       const bleed = this.ppm * (building(u) ? 6 : 3.7)
       if (t.x < -bleed || t.y < -bleed || t.x > w + bleed || t.y > h + bleed) continue
       const own = u.id === me?.id
-      let p = this.actors.get(u.id)
-      if (p?.actor && p.actor.root.name !== u.hero) {
-        this.drop(p)
-        p = undefined
-      }
-      const compact = low || (!own && dist(u, this.focus) > 10)
-      if (!p) {
-        p = this.create(u, compact)
-        this.actors.set(u.id, p)
-      }
+      const compact = low || (!own && !!u.hero && dist(u, this.focus) > 10)
+      const p = this.actors.take(u, compact)
       const { group, actor, piece, ring } = p
       const root = (actor ?? piece!).root
-      group.visible = true
       const smoothing = own ? 33 : 23
       const v = group.position
-      const snap = f.time - p.seen > 0.75 || Math.hypot(u.x - v.x, u.z - v.z) > 4
+      const snap = f.time < p.seen || f.time - p.seen > 0.75 || Math.hypot(u.x - v.x, u.z - v.z) > 4
+      if (snap) this.actors.changed = true
       if (sample) {
         // Network actors have already been interpolated or predicted. A
         // second damping pass would restart the surge after every packet.
@@ -395,28 +335,24 @@ export class Battle {
         }
       }
       p.seen = f.time
-      if (ring) {
-        const target = (me?.target ?? view?.lock) === u.id
-        ring.visible = champion(u) || target
-        ring.material = this.rings[target ? 4 : own ? 2 : u.team === 2 ? 3 : u.team]
-        ring.scale.setScalar((actor ? 1.14 : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1))
-      }
+      const target = (me?.target ?? view?.lock) === u.id
+      ring.visible = champion(u) || target
+      ring.material = this.actors.rings[target ? 4 : own ? 2 : u.team === 2 ? 3 : u.team]
+      ring.scale.setScalar((actor ? 1.14 : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1))
       if (actor) {
-        if (p.low !== compact) {
-          actor.detail(compact)
-          p.low = compact
-        }
         p.poseSpeed = T.MathUtils.damp(p.poseSpeed, u.moving ? u.stats.speed : 0, 18, dt)
         const pose = battlePose(u, f, p.poseSpeed, own ? ages : undefined)
-        actor.animate(dt, pose)
+        // Settle damped poses on re-entry, including short gaps in vision.
+        actor.animate(p.resumed ? 2 : dt, pose)
         const hop = pose.air ?? 0
         root.position.y =
           hop * (u.hero === 'frog' ? 1.48 : 0.75) +
           (u.hero === 'fish' ? 0.07 + 0.053 * Math.sin(f.time * 4) : 0)
         if (u.buffs.untargetable && u.hero === 'fish') root.position.y = -p.height * 0.68
-        const vanished = u.hero === 'veil' && !!u.buffs.untargetable && u.lastSlot === 2
-        root.visible = !vanished
-        p.shade.visible = !vanished && hop < 0.82
+        const visible = !(u.hero === 'veil' && u.buffs.untargetable && u.lastSlot === 2)
+        if (root.visible !== visible) this.actors.changed = true
+        root.visible = visible
+        p.shade.visible = visible && hop < 0.82
       }
       if (piece && building(u)) {
         const dz = followed ? (u.z - followed.z) * this.flip : 0
@@ -430,25 +366,35 @@ export class Battle {
       }
       piece?.update(u, f.time, dt)
       // The friendly crystal sits directly under the opening countdown.
-      if (u.kind !== 'crystal' || u.team !== me?.team || f.time >= openingGate(f.mode) + LAUNCH_BANNER_SECONDS)
-        this.labels.push({ u, x: v.x, z: v.z, height: p.height + root.position.y })
-    }
-    for (const [id, p] of this.actors)
-      if (!p.group.visible && f.time - p.seen > (p.actor ? 8 : 2)) {
-        this.drop(p)
-        this.actors.delete(id)
+      if (
+        u.kind !== 'crystal' ||
+        u.team !== me?.team ||
+        f.time >= openingGate(f.mode) + LAUNCH_BANNER_SECONDS
+      ) {
+        const label = (this.labels[count] ??= { u, x: 0, z: 0, height: 0 })
+        label.u = u
+        label.x = v.x
+        label.z = v.z
+        label.height = p.height + root.position.y
+        count++
       }
+    }
+    this.labels.length = count
+    this.actors.end(f.time)
     if (view) {
-      const mines = f.zones.filter((z) => z.team === 1 && z.tag === 'trickster-mine')
-      if (mines.length) this.extra ??= new Ink(this.scene)
-      if (this.extra) {
-        this.extra.begin(low)
+      this.extra?.begin(low)
+      for (const mine of f.zones) {
+        if (mine.team !== 1 || mine.tag !== 'trickster-mine') continue
+        if (!this.extra) {
+          this.extra = new Ink(this.scene)
+          this.extra.begin(low)
+        }
         // Player effects deliberately omit hostile mines.
-        for (const mine of mines) zone(this.extra, mine, mine.team, f.time)
-        this.extra.end()
+        zone(this.extra, mine, mine.team, f.time)
       }
+      this.extra?.end()
     }
-    this.surface.gl.render(this.scene, this.camera)
+    this.shadows.render(this.surface, this.sun, this.scene, this.camera, cut || this.actors.changed)
     if (this.ending) this.overlay.finale(this.ending.age)
     else this.overlay.draw(f, me, this.labels, this.aim, view?.vision)
     return this.ending?.age === FINALE_DURATION
@@ -462,15 +408,9 @@ export class Battle {
     this.terrain.dispose()
     this.effects.dispose()
     this.extra?.dispose()
-    for (const p of this.actors.values()) this.drop(p)
-    this.actors.clear()
-    this.shade.dispose()
-    this.shadowGeo.dispose()
-    this.shadowMat.dispose()
-    this.ringGeo.dispose()
-    for (const m of this.rings) m.dispose()
+    this.actors.dispose()
+    this.labels.length = 0
     this.sun.shadow.dispose()
-    this.surface.gl.shadowMap.enabled = false
     this.scene.clear()
   }
 }

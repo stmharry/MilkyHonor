@@ -47,6 +47,12 @@ export class Surface {
     this.observer.disconnect()
     this.gl.dispose()
   }
+  get detail() {
+    return this.setting === 'detail'
+  }
+  get compact() {
+    return this.low || (!this.detail && Math.min(this.width, this.height) <= 540)
+  }
   quality(q: Quality) {
     this.setting = q
     this.low = q === 'battery'
@@ -83,6 +89,39 @@ export class Surface {
     this.ratio = d
     this.gl.setDrawingBufferSize(w, h, d)
     return true
+  }
+}
+
+/** The gallery, broadcast and player share one renderer. Keep shadow state local to this draw. */
+export class BattleShadows {
+  private skip = false
+  render(surface: Surface, sun: T.DirectionalLight, scene: T.Scene, camera: T.Camera, changed: boolean) {
+    const { gl, low, compact, detail } = surface
+    const shadow = sun.shadow
+    const size = compact ? 512 : 1024
+    if (!low && shadow.mapSize.width !== size) {
+      shadow.dispose()
+      shadow.map = null
+      shadow.mapSize.set(size, size)
+      changed = true
+    }
+    const refresh = !low && (detail || changed || !this.skip)
+    this.skip = refresh && !detail
+    sun.castShadow = !low
+    const map = gl.shadowMap
+    const { enabled, type, autoUpdate, needsUpdate } = map
+    map.enabled = !low
+    map.type = T.PCFShadowMap
+    map.autoUpdate = false
+    map.needsUpdate = refresh
+    try {
+      gl.render(scene, camera)
+    } finally {
+      map.enabled = enabled
+      map.type = type
+      map.autoUpdate = autoUpdate
+      map.needsUpdate = needsUpdate
+    }
   }
 }
 

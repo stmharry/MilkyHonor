@@ -3,6 +3,7 @@ import type { Arena, Vec } from '../sim/types.ts'
 import { add, dir, dist } from '../sim/math.ts'
 import { garden, sampler, tau } from './terrain/garden.ts'
 import { paving, margin } from './terrain/paving.ts'
+import { floorMaps } from './terrain/paving-cache.ts'
 import { sunweave } from './terrain/sunweave.ts'
 
 // A repeatable plate of curved glints and broad, overlapping ribbons. Two
@@ -11,7 +12,7 @@ function reflections() {
   const random = sampler(417)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256
-  const c = canvas.getContext('2d')!
+  const c = canvas.getContext('2d', { willReadFrequently: true })!
   c.fillStyle = '#111'
   c.fillRect(0, 0, 256, 256)
   for (let i = 0; i < 142; i++) {
@@ -36,7 +37,7 @@ function reflections() {
   return texture
 }
 
-export function makeTerrain(arena: Arena) {
+export function makeTerrain(arena: Arena, compact = false) {
   if (arena.mode === 'aram') return sunweave(arena)
   const root = new THREE.Group()
   root.name = 'Terraced tea gardens'
@@ -127,9 +128,7 @@ export function makeTerrain(arena: Arena) {
     }
   })
   const scenery = art.finish(root)
-  const map = new THREE.CanvasTexture(paving(arena, art.islands))
-  map.colorSpace = THREE.SRGBColorSpace
-  const ripple = reflections()
+  const { map, companion: ripple, release } = floorMaps(paving(arena, art.islands, compact), reflections)
   const ground = new THREE.MeshLambertMaterial({ map })
   const extent = new THREE.Vector2(w + margin * 2, h + margin * 2)
   // Clamp the uniform outermost strip of ocean to extend the painted map
@@ -179,6 +178,7 @@ export function makeTerrain(arena: Arena) {
   floor.position.set(w / 2, 0, h / 2)
   floor.receiveShadow = true
   root.add(floor)
+  let disposed = false
   return {
     root,
     update(time: number, _focus: Vec, low: boolean) {
@@ -186,12 +186,13 @@ export function makeTerrain(arena: Arena) {
       scenery.detail(low)
     },
     dispose() {
+      if (disposed) return
+      disposed = true
       root.removeFromParent()
       for (const object of root.children) if (object instanceof THREE.Mesh) object.geometry.dispose()
       ground.dispose()
       scenery.material.dispose()
-      map.dispose()
-      ripple.dispose()
+      release()
       root.clear()
     },
   }

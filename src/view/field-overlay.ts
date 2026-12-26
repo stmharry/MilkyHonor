@@ -7,13 +7,8 @@ import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
 import type { Battle } from './battle.ts'
 import { activeSignals, drawBeacons, drawRipples, type FieldBox } from './beacons.ts'
 import { FogGrid } from './fog-grid.ts'
-
-// Older servers can send fractional amounts even to an updated client.
-export function combatText(amount: number, healing: boolean) {
-  const shown = Math.round(amount)
-  if (!Number.isFinite(shown) || shown < 1) return ''
-  return (healing ? '+' : '') + shown
-}
+import { CombatLabels } from './combat-labels.ts'
+export { combatText } from './combat-labels.ts'
 
 const tau = 2 * Math.PI
 export interface Label extends Vec {
@@ -30,6 +25,8 @@ class Mist {
   private team?: Team
   private x = -100
   private z = -100
+  private origin = { x: 0, z: 0 }
+  private point = { x: 0, y: 0 }
   private grid: FogGrid
   private image?: ImageData
   private pixels!: Uint32Array
@@ -71,7 +68,9 @@ class Mist {
       this.next = f.time + (b.surface.low ? 0.25 : 0.15)
     }
     c.save()
-    const start = b.screen({ x: this.x, z: this.z })
+    this.origin.x = this.x
+    this.origin.z = this.z
+    const start = b.screen(this.origin, 0, this.point)
     c.translate(start.x, start.y)
     c.scale(b.flip, b.flip)
     c.drawImage(this.buffer.canvas, 0, 0, w * px, h * px * sin)
@@ -82,6 +81,16 @@ export class Overlay {
   private canvas = document.createElement('canvas')
   private c = this.canvas.getContext('2d')!
   private mist: Mist
+  private combat = new CombatLabels()
+  private point = { x: 0, y: 0 }
+  private other = { x: 0, y: 0 }
+  private champions: Label[] = []
+  private bars: FieldBox[] = []
+  private levels: { x: number; y: number; level: number }[] = []
+  private levelCount = 0
+  private size = 1
+  private tint?: CanvasGradient
+  private shade?: CanvasGradient
   private marker?: Vec & { start: number }
   constructor(
     private b: Battle,
@@ -98,8 +107,8 @@ export class Overlay {
   private target(a: Aim, u: Unit) {
     const b = this.b,
       c = this.c,
-      o = b.screen(u),
-      t = b.screen(a.center),
+      o = b.screen(u, 0, this.point),
+      t = b.screen(a.center, 0, this.other),
       r = b.ppm * a.range
     const dx = t.x - o.x,
       dy = (t.y - o.y) / sin,
@@ -148,6 +157,7 @@ export class Overlay {
     c.stroke()
     c.restore()
   }
+  private occupied = 0
   private reserved: { x: number; y: number; w: number; h: number }[] = []
   private label(at: Label, me: Unit | undefined, f: Frame, bars?: FieldBox[]) {
     const { u } = at,
@@ -157,8 +167,8 @@ export class Overlay {
       large = tower || boss(u)
     const c = this.c,
       b = this.b
-    const t = b.screen(at, at.height)
-    const size = clamp(Math.min(b.surface.width / 970, b.surface.height / 630), 0.81, 1.26)
+    const t = b.screen(at, at.height, this.point)
+    const size = this.size
     const w = (hero || large ? (own ? 88 : 76) : u.team === 2 ? 46 : 30) * size
     const h = (hero ? 6 : large ? 6 : 3.4) * size
     const x = Math.round(t.x - w / 2)
@@ -169,15 +179,26 @@ export class Overlay {
     // Reserve the local player's bar first. Stagger nearby heroes, and
     // avoid putting a minion's bar across a player name in a crowded fight.
     for (let tries = 0; tries < 5; tries++) {
-      const other = this.reserved.find(
-        (r) => x - pad < r.x + r.w && x + w > r.x && y < r.y + height && y > r.y - r.h,
-      )
+      let other
+      for (let i = 0; i < this.occupied; i++) {
+        const r = this.reserved[i]
+        if (x - pad < r.x + r.w && x + w > r.x && y < r.y + height && y > r.y - r.h) {
+          other = r
+          break
+        }
+      }
       if (!other) break
       if (!hero && !large) return
       y = Math.round(other.y - other.h - 1)
     }
     if (!own && (base - y > height * 3 || y < 8)) return
-    if ((hero || large) && y > 0) this.reserved.push({ x: x - pad, y, w: w + pad + 4, h: height })
+    if ((hero || large) && y > 0) {
+      const box = (this.reserved[this.occupied++] ??= { x: 0, y: 0, w: 0, h: 0 })
+      box.x = x - pad
+      box.y = y
+      box.w = w + pad + 4
+      box.h = height
+    }
     if (hero && base !== y) {
       c.strokeStyle = '#fff6d47a'
       c.lineWidth = 1
@@ -222,8 +243,6 @@ export class Overlay {
     if (!hero && !large) return
     c.fillStyle = '#081c254a'
     for (let i = 1; i < 5; i++) c.fillRect(Math.round(x + (i * w) / 5), y, 1, h)
-    c.textAlign = 'center'
-    c.textBaseline = 'bottom'
     if (hero) {
       c.fillStyle = '#47b4ff'
       c.fillRect(x, y + h + 1, w * clamp(u.mp / u.stats.mp, 0, 1), 2.3 * size)
@@ -234,11 +253,10 @@ export class Overlay {
       c.strokeStyle = own ? '#ffde92' : color
       c.lineWidth = 1.5 * size
       c.stroke()
-      c.font = 'bold ' + Math.round(11 * size) + 'px system-ui'
-      c.fillStyle = '#fff5d2'
-      c.textBaseline = 'middle'
-      c.fillText(String(u.level), x - 7 * size, y + h / 2 + 1)
-      c.textBaseline = 'bottom'
+      const badge = (this.levels[this.levelCount++] ??= { x: 0, y: 0, level: 0 })
+      badge.x = x - 7 * size
+      badge.y = y + h / 2 + 1
+      badge.level = u.level
     }
     const ready = u.buffs
     const title =
@@ -260,7 +278,6 @@ export class Overlay {
                   : ''
     if (hero || boss(u)) {
       const value = title || (hero && !u.bot && u.name !== nameOf(u)[0] ? u.name : tr(this.lang, nameOf(u)))
-      c.font = 'bold ' + Math.round(12 * size) + 'px system-ui, Cloudrise, sans-serif'
       c.lineJoin = 'round'
       c.lineWidth = 3 * size
       c.strokeStyle = '#081426d9'
@@ -276,10 +293,12 @@ export class Overlay {
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.clearRect(0, 0, w, h)
     if (!w || !h) return
-    const shade = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2)
-    shade.addColorStop(0.25, 'rgba(4, 18, 37, 0)')
-    shade.addColorStop(1, 'rgba(4, 18, 37, 0.57)')
-    c.fillStyle = shade
+    if (!this.shade) {
+      this.shade = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2)
+      this.shade.addColorStop(0.25, 'rgba(4, 18, 37, 0)')
+      this.shade.addColorStop(1, 'rgba(4, 18, 37, 0.57)')
+    }
+    c.fillStyle = this.shade
     c.fillRect(0, 0, w, h)
     if (age > 2) {
       c.fillStyle = 'rgba(3, 15, 36, ' + Math.min(0.58, (age - 2) * 1.45) + ')'
@@ -300,21 +319,24 @@ export class Overlay {
     if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
       canvas.width = Math.round(w * d)
       canvas.height = Math.round(h * d)
+      this.shade = this.tint = undefined
     }
     c.setTransform(d, 0, 0, d, 0, 0)
     c.clearRect(0, 0, w, h)
     this.mist.draw(c, b, f, vision)
     if (me && me.hp > 0 && me.hp < me.stats.hp * 0.26) {
-      const tint = c.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, Math.max(w, h) * 0.59)
-      tint.addColorStop(0, '#ce102000')
-      tint.addColorStop(1, '#ff150c75')
-      c.fillStyle = tint
+      if (!this.tint) {
+        this.tint = c.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, Math.max(w, h) * 0.59)
+        this.tint.addColorStop(0, '#ce102000')
+        this.tint.addColorStop(1, '#ff150c75')
+      }
+      c.fillStyle = this.tint
       c.fillRect(0, 0, w, h)
     }
     if (me)
       for (const { u } of labels) {
         if (!building(u) || u.team === me.team || dist(u, me) > u.stats.range + 5) continue
-        const t = b.screen(u),
+        const t = b.screen(u, 0, this.point),
           r = b.ppm * (u.stats.range + me.r)
         c.beginPath()
         c.ellipse(t.x, t.y, r, r * sin, 0, 0, tau)
@@ -324,7 +346,7 @@ export class Overlay {
         if (u.target === me.id) {
           c.fillStyle = '#ff331b16'
           c.fill()
-          const m = b.screen(me, 0.8)
+          const m = b.screen(me, 0.8, this.other)
           c.beginPath()
           c.moveTo(t.x, t.y)
           c.lineTo(m.x, m.y)
@@ -335,7 +357,7 @@ export class Overlay {
       const t = f.time - this.marker.start
       if (t > 0.66) this.marker = undefined
       else {
-        const target = b.screen(this.marker)
+        const target = b.screen(this.marker, 0, this.point)
         c.beginPath()
         c.ellipse(target.x, target.y, 4 + 26 * t, 3 + 20 * t, 0, 0, tau)
         c.strokeStyle = 'rgba(162,255,243,' + (1 - t * 1.5) + ')'
@@ -346,44 +368,36 @@ export class Overlay {
     if (aim && me) this.target(aim, me)
     const audience = me ? b.team : vision
     const signals = activeSignals(f.events, f.time, audience)
-    const bars: FieldBox[] | undefined = signals.length ? [] : undefined
-    if (bars) drawRipples(c, b, signals, f.time, audience === 'full', sin)
-    this.reserved.length = 0
-    const self = labels.find((at) => at.u.id === me?.id)
-    if (self) this.label(self, me, f, bars)
-    const others = labels.filter((at) => at.u.id !== me?.id && champion(at.u))
+    const bars = signals.length ? this.bars : undefined
+    if (bars) {
+      bars.length = 0
+      drawRipples(c, b, signals, f.time, audience === 'full', sin)
+    }
+    this.occupied = this.levelCount = 0
+    this.size = clamp(Math.min(w / 970, h / 630), 0.81, 1.26)
+    c.textAlign = 'center'
+    c.textBaseline = 'bottom'
+    c.font = 'bold ' + Math.round(12 * this.size) + 'px system-ui, Cloudrise, sans-serif'
+    const others = this.champions
+    others.length = 0
+    for (const at of labels) {
+      if (at.u.id === me?.id) this.label(at, me, f, bars)
+      else if (champion(at.u)) others.push(at)
+    }
     others.sort((a, z) => b.flip * (z.z - a.z))
     for (const at of others) this.label(at, me, f, bars)
     for (const at of labels) if (!champion(at.u)) this.label(at, me, f, bars)
-    if (bars) drawBeacons(c, b, signals, f.time, audience === 'full', this.lang, bars)
-    if (!me) return
-    for (const e of f.events) {
-      const age = f.time - e.time
-      if (
-        age > 0.78 ||
-        e.x < 0 ||
-        !e.amount ||
-        (e.type !== 'hit' && e.type !== 'heal') ||
-        (e.source !== me.id && e.target !== me.id)
-      )
-        continue
-      const high = e.type === 'heal',
-        p = b.screen(e, 1.5)
-      const x = p.x + Math.sin(e.id * 9) * 21,
-        y = p.y - 38 * age - 9
-      const text = combatText(e.amount, high)
-      if (!text) continue
-      c.globalAlpha = clamp((0.78 - age) * 4, 0, 1)
-      c.lineWidth = 3.3
-      c.lineJoin = 'round'
-      c.font = 'italic 900 ' + (e.crit ? 24 : 17) + 'px system-ui'
-      c.textAlign = 'center'
-      c.strokeStyle = '#281524dc'
-      c.fillStyle = high ? '#81ffa8' : e.target === me.id ? '#ff987f' : e.crit ? '#ffd169' : '#fff4c7'
-      c.strokeText(text, x, y)
-      c.fillText(text, x, y)
-      c.globalAlpha = 1
+    if (this.levelCount) {
+      c.font = 'bold ' + Math.round(11 * this.size) + 'px system-ui'
+      c.fillStyle = '#fff5d2'
+      c.textBaseline = 'middle'
+      for (let i = 0; i < this.levelCount; i++) {
+        const badge = this.levels[i]
+        c.fillText(String(badge.level), badge.x, badge.y)
+      }
     }
+    if (bars) drawBeacons(c, b, signals, f.time, audience === 'full', this.lang, bars)
+    this.combat.draw(c, b, f.events, f.time, me?.id, this.reserved, this.occupied)
   }
   dispose() {
     this.canvas.remove()

@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict'
+import test, { after } from 'node:test'
+import * as T from 'three'
+import { arenas } from '../src/sim/maps.ts'
+import { makeTerrain } from '../src/view/terrain.ts'
+import { paving, margin } from '../src/view/terrain/paving.ts'
+
+// Record paint passes without requiring WebGL or allocating full-size bitmaps.
+class Path {
+  moveTo() {}
+  lineTo() {}
+  closePath() {}
+  arc() {}
+  ellipse() {}
+  bezierCurveTo() {}
+  addPath() {}
+}
+class Context extends Path {
+  globalCompositeOperation = 'source-over'
+  lineWidth = 1
+  fills = 0
+  gradients = 0
+  images = 0
+  edge: number[][] = []
+  mask: number[][] = []
+  riverWidth = 0
+  points: number[][] = []
+  beginPath() {
+    this.points = []
+  }
+  moveTo(...point: number[]) {
+    this.points.push(point)
+  }
+  lineTo(...point: number[]) {
+    this.points.push(point)
+  }
+  fill(rule?: string) {
+    this.fills++
+    if (rule === 'evenodd') {
+      if (this.globalCompositeOperation === 'destination-out') this.mask = this.points
+      else this.edge = this.points
+    }
+  }
+  stroke() {
+    if (this.globalCompositeOperation === 'destination-out') this.riverWidth = this.lineWidth
+  }
+  createRadialGradient() {
+    this.gradients++
+    return { addColorStop() {} }
+  }
+  createLinearGradient() {
+    return { addColorStop() {} }
+  }
+  drawImage() {
+    this.images++
+  }
+  scale() {}
+  translate() {}
+  rotate() {}
+  save() {}
+  restore() {}
+  fillRect() {}
+  rect() {}
+  clip() {}
+  quadraticCurveTo() {}
+}
+const contexts: Context[] = []
+const originals = ['document', 'Path2D'].map(
+  (key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const,
+)
+Object.assign(globalThis, {
+  Path2D: Path,
+  document: {
+    createElement(name: string) {
+      assert.equal(name, 'canvas')
+      const context = new Context()
+      contexts.push(context)
+      return { getContext: () => context }
+    },
+  },
+})
+after(() => {
+  for (const [key, descriptor] of originals) {
+    if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+    else Reflect.deleteProperty(globalThis, key)
+  }
+})
+
+for (const mode of ['classic', 'duel'] as const)
+  test(mode + ' batches the seeded lawn and reuses the water mask', () => {
+    const arena = arenas[mode]
+    const start = contexts.length
+    const full = paving(arena, [])
+    const density = mode === 'classic' ? 23 : 32
+    assert.equal(full.width, (arena.width + 2 * margin) * density)
+    assert.equal(full.height, (arena.height + 2 * margin) * density)
+    const cold = contexts.slice(start)
+    assert.ok(cold.reduce((n, c) => n + c.fills, 0) < (mode === 'classic' ? 10000 : 1900))
+    assert.ok(cold.reduce((n, c) => n + c.gradients, 0) < 24)
+    assert.ok(cold[0].images > 100)
+    assert.equal(cold[0].edge.length, 2 * (arena.width + arena.height))
+    assert.deepEqual(cold[0].mask, cold[0].edge)
+    assert.equal(cold[0].riverWidth, arena.riverWidth)
+    const warm = contexts.length
+    assert.equal(paving(structuredClone(arena), [], false), full)
+    assert.equal(contexts.length, warm)
+    const compact = paving(arena, [], true)
+    assert.notEqual(compact, full)
+    assert.ok(compact.width * compact.height <= full.width * full.height * 0.5)
+    assert.deepEqual(contexts[warm].mask, cold[0].mask)
+    assert.equal(paving(arena, [], true), compact)
+  })
+
+test('the rematch slot distinguishes layouts, mode and generated cliff shadows', () => {
+  const arena = structuredClone(arenas.duel)
+  const islands = [{ x: 1, z: 2, r: 1 }]
+  const first = paving(arena, islands)
+  assert.equal(paving(arena, structuredClone(islands)), first)
+  islands[0].r++
+  const moved = paving(arena, islands)
+  assert.notEqual(moved, first)
+  arena.roads.mid![1].z++
+  const bent = paving(arena, islands)
+  assert.notEqual(bent, moved)
+  assert.notEqual(paving({ ...arena, mode: 'classic' }, islands), bent)
+  assert.equal(paving(arena, islands), bent, 'switching modes should reuse the original floor')
+})
+
+function ground(scene: ReturnType<typeof makeTerrain>) {
+  const floor = scene.root.children.find(
+    (o) => o instanceof T.Mesh && o.material instanceof T.MeshLambertMaterial && o.material.map,
+  )
+  assert.ok(floor instanceof T.Mesh && floor.material instanceof T.MeshLambertMaterial)
+  const map = floor.material.map
+  assert.ok(map instanceof T.CanvasTexture)
+  return { floor, map }
+}
+
+test('rematches keep the upload, release private resources and retire shared maps on mode change', () => {
+  const first = makeTerrain(arenas.duel, true)
+  const { floor, map } = ground(first)
+  assert.equal(map.generateMipmaps, false)
+  assert.equal(map.minFilter, T.LinearFilter)
+  assert.equal(map.colorSpace, T.SRGBColorSpace)
+  assert.equal(map.wrapS, T.ClampToEdgeWrapping)
+  assert.ok(map.offset.x < 0 && map.repeat.x > 1)
+  const shader = { ...T.ShaderLib.lambert, uniforms: {} } as Parameters<T.Material['onBeforeCompile']>[0]
+  floor.material.onBeforeCompile(shader, {} as T.WebGLRenderer)
+  const ripple: T.Texture = shader.uniforms.reflections.value
+  let released = 0,
+    retired = 0
+  floor.geometry.addEventListener('dispose', () => released++)
+  floor.material.addEventListener('dispose', () => released++)
+  for (const texture of [map, ripple]) texture.addEventListener('dispose', () => retired++)
+  first.dispose()
+  first.dispose()
+  assert.equal(released, 2)
+  assert.equal(retired, 0)
+  const warm = contexts.length
+  const second = makeTerrain(arenas.duel, true)
+  assert.equal(ground(second).map, map)
+  assert.equal(contexts.length, warm)
+  const bridge = makeTerrain(arenas.aram)
+  const deck = ground(bridge).map
+  assert.notEqual(deck, map)
+  assert.equal(retired, 0)
+  second.dispose()
+  assert.equal(retired, 2)
+  bridge.dispose()
+  deck.addEventListener('dispose', () => retired++)
+  const again = makeTerrain(arenas.aram)
+  assert.equal(ground(again).map, deck)
+  again.dispose()
+  const returned = makeTerrain(arenas.duel, true)
+  assert.equal(retired, 3)
+  const refreshed = ground(returned).map
+  assert.notEqual(refreshed, map)
+  assert.equal(refreshed.image, map.image, 're-upload the cached canvas after a map switch')
+  returned.dispose()
+})

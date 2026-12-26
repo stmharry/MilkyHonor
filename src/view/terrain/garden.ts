@@ -27,7 +27,11 @@ class Batch {
   // the size of the uploaded vertex data, even in a full classic arena.
   private data = new Float32Array(7 * 1024)
   private count = 0
+  private cover?: Batch
   private detail?: Batch
+  groundCover(): Batch {
+    return (this.cover ??= new Batch())
+  }
   extra(): Batch {
     return (this.detail ??= new Batch())
   }
@@ -59,11 +63,16 @@ class Batch {
   }
   finish(material: THREE.Material) {
     const g = new THREE.BufferGeometry()
-    // Optional leaves and extra blades occupy the end of the same buffer.
-    // Low mode can omit them without extra draw calls or a second mesh.
-    const data = new Float32Array(this.count + (this.detail?.count ?? 0))
-    data.set(this.data.subarray(0, this.count))
-    if (this.detail) data.set(this.detail.data.subarray(0, this.detail.count), this.count)
+    // One colour draw per cell. Only the solid prefix (cliffs, trees, banners,
+    // buildings) needs a shadow. Keep optional leaves and blades at the end.
+    const essential = this.count + (this.cover?.count ?? 0)
+    const data = new Float32Array(essential + (this.detail?.count ?? 0) + (this.cover?.detail?.count ?? 0))
+    let offset = 0
+    for (const part of [this, this.cover, this.detail, this.cover?.detail]) {
+      if (!part) continue
+      data.set(part.data.subarray(0, part.count), offset)
+      offset += part.count
+    }
     const buffer = new THREE.InterleavedBuffer(data, 7)
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, 3, 0))
     g.setAttribute('color', new THREE.InterleavedBufferAttribute(buffer, 3, 3))
@@ -72,8 +81,18 @@ class Batch {
     g.computeBoundingSphere()
     g.boundingSphere!.radius += 0.25
     const mesh = new THREE.Mesh(g, material)
-    mesh.castShadow = mesh.receiveShadow = true
-    return { mesh, essential: this.count / 7 }
+    mesh.receiveShadow = true
+    const solid = this.count / 7
+    mesh.castShadow = solid > 0
+    if (solid > 0 && solid < data.length / 7) {
+      let visible = Infinity
+      mesh.onBeforeShadow = () => {
+        visible = g.drawRange.count
+        g.setDrawRange(0, solid)
+      }
+      mesh.onAfterShadow = () => g.setDrawRange(0, visible)
+    }
+    return { mesh, essential: essential / 7 }
   }
 }
 
@@ -146,7 +165,7 @@ export function garden(clock: { value: number }) {
     b.tri(offset(center, 0, r * 0.39), offset(center, 2.1, r * 0.39), offset(center, 4.2, r * 0.39), 0xffcd4b)
   }
   function tuft(x: number, y: number, z: number, s: number, flowers: boolean) {
-    const b = at(x, z),
+    const b = at(x, z).groundCover(),
       p: Point = [x, y, z],
       phase = random() * tau
     for (let i = 0; i < 8; i++) {
@@ -259,7 +278,7 @@ export function garden(clock: { value: number }) {
   }
 
   function grass({ x, z, r }: Circle) {
-    const b = at(x, z)
+    const b = at(x, z).groundCover()
     // Group blades into sheaves with a dark heart and fresh tips. Keep
     // their roots inside the visibility circle, with shorter perimeter tufts.
     for (let i = 0; i < Math.PI * r * r * 6; i++) {
@@ -286,7 +305,7 @@ export function garden(clock: { value: number }) {
     }
   }
   function lily(x: number, z: number, r: number, flower: boolean) {
-    const b = at(x, z),
+    const b = at(x, z).groundCover(),
       p: Point = [x, 0.028 + random() * 0.034, z],
       a = random() * tau
     for (let i = 0; i < 10; i++) {

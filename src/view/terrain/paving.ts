@@ -1,8 +1,8 @@
 import type {Arena,Vec,Circle} from '../../sim/types.ts'
 import {add,dir,dist,dot} from '../../sim/math.ts'
 import {sampler,tau} from './garden.ts'
+import {floorCanvas} from './paving-cache.ts'
 
-type Paint=string|CanvasGradient
 const {cos,sin,PI}=Math
 const gold='#dfb660',ivory='#fff0bf', bronze='#89734d'
 const banks=['#b3db87','#bada95','#9ac986','#81bd7c','#79bb81','#68ab7d']
@@ -11,43 +11,59 @@ export const margin=12
 
 // All coordinates in metres. The alpha channel carries the water mask for
 // the two moving layers of reflected light, so the surface stays at y = 0.
-export function paving(arena:Arena,islands:Circle[]) {
+export function paving(arena:Arena,islands:Circle[],compact=false) {
+  const density=arena.mode==='duel'?(compact?22:32):(compact?16:23)
+  return floorCanvas(arena,islands,density,()=>paint(arena,islands,density))
+}
+
+function paint(arena:Arena,islands:Circle[],density:number) {
   const random=sampler(9913)
   const pick=(palette:string[])=>palette[Math.floor(random()*palette.length)]
   const {width:w,height:h}=arena, duel=arena.mode==='duel'
   const canvas=document.createElement('canvas')
-  const density=duel?32:23
   canvas.width=(w+2*margin)*density
   canvas.height=(h+2*margin)*density
-  const c=canvas.getContext('2d')!
+  // The next consumer is a WebGL texture upload. A CPU-backed plate avoids
+  // synchronizing two graphics contexts over thousands of tiny vector paths.
+  const c=canvas.getContext('2d', { willReadFrequently: true })!
   c.scale(density,density)
   c.translate(margin,margin)
   c.lineCap='round'
   c.lineJoin='round'
-  function fill(paint:Paint) {
+  function fill(paint:string,shape?:Path2D) {
     c.fillStyle=paint
-    c.fill()
+    if(shape)c.fill(shape)
+    else c.fill()
   }
-  function line(paint:Paint,size:number) {
+  function line(paint:string,size:number,shape?:Path2D) {
     c.strokeStyle=paint
     c.lineWidth=size
-    c.stroke()
+    if(shape)c.stroke(shape)
+    else c.stroke()
   }
-  function disk(x:number,z:number,r:number,paint:Paint,scale=1) {
+  function disk(x:number,z:number,r:number,paint:string,scale=1) {
     c.beginPath()
     c.ellipse(x,z,r,r*scale,0,0,tau)
     fill(paint)
   }
+  // A single soft edge per tint, scaled to the footprint. These small
+  // sources are only used during the bake, never retained by the scene.
+  const washes=new Map<string,HTMLCanvasElement>()
   function wash(x:number,z:number,r:number,color:string,scale=1) {
-    c.save()
-    c.translate(x,z)
-    c.scale(1,scale)
-    const g=c.createRadialGradient(0,0,0,0,0,r)
-    g.addColorStop(0,color)
-    g.addColorStop(.58,color)
-    g.addColorStop(1,color.slice(0,7)+'00')
-    disk(0,0,r,g)
-    c.restore()
+    let sprite=washes.get(color)
+    if(!sprite) {
+      sprite=document.createElement('canvas')
+      sprite.width=sprite.height=128
+      const brush=sprite.getContext('2d', { willReadFrequently: true })!
+      const g=brush.createRadialGradient(64,64,0,64,64,64)
+      g.addColorStop(0,color)
+      g.addColorStop(.58,color)
+      g.addColorStop(1,color.slice(0,7)+'00')
+      brush.fillStyle=g
+      brush.fillRect(0,0,128,128)
+      washes.set(color,sprite)
+    }
+    c.drawImage(sprite,x-r,z-r*scale,2*r,2*r*scale)
   }
   function path(points:Vec[],close=false) {
     c.beginPath()
@@ -71,44 +87,119 @@ export function paving(arena:Arena,islands:Circle[]) {
   for(let i=0;i<w*h*.061;i++) {
     wash(random()*w,random()*h,2+random()*6,pick(banks)+'88',.69)
   }
-  for(let i=0;i<w*h*.66;i++) {
-    const x=random()*w,z=random()*h,s=.15+random()*.58
-    const color=pick(banks)+'65'
-    disk(x,z,s,color,.48)
-    for(let j=0;j<4;j++) {
-      const a=x+s*(random()*4-2),b=z+s*(random()*3-1.5)
-      c.beginPath()
-      c.moveTo(a,b)
-      c.lineTo(a+.06,b-.03)
-      c.lineTo(a+.04+s*.24,b-s*.21)
-      fill(j%2?'#eff59575':'#46896259')
+  // Keep the original wash and stone seeds, but draw the fine blades in
+  // sixteen reusable patches. The gutter lets every tuft cross a tile edge.
+  // The washes and the paths through them stay unique across the whole map.
+  const tile=8, gutter=2, pitch=tile+2*gutter
+  const atlas=document.createElement('canvas')
+  atlas.width=atlas.height=pitch*4*density
+  const lawn=atlas.getContext('2d', { willReadFrequently: true })!
+  lawn.scale(density,density)
+  const colors=[...banks.map(tint=>tint+'65'),'#46896259','#eff59575','#fffcc4eb']
+  const count=Math.ceil(w*h*.66), pattern=sampler(5377)
+  for(let i=0;i<16;i++) {
+    const px=(i%4)*pitch+gutter,pz=(i>>2)*pitch+gutter
+    const patch=colors.map(()=>new Path2D())
+    for(let j=0;j<42;j++) {
+      const x=px+pattern()*tile,z=pz+pattern()*tile,s=.15+pattern()*.58
+      const tuft=patch[Math.floor(pattern()*banks.length)]
+      tuft.moveTo(x+s,z)
+      tuft.ellipse(x,z,s,s*.48,0,0,tau)
+      for(let k=0;k<4;k++) {
+        const a=x+s*(pattern()*4-2),b=z+s*(pattern()*3-1.5)
+        const blade=patch[banks.length+k%2]
+        blade.moveTo(a,b)
+        blade.lineTo(a+.06,b-.03)
+        blade.lineTo(a+.04+s*.24,b-s*.21)
+      }
+      if((i*42+j)%15===0) {
+        const buds=patch[banks.length+2]
+        for(let k=0;k<5;k++) {
+          const a=x+pattern()*.7,b=z+pattern()*.46,r=.027+.041*pattern()
+          buds.moveTo(a+r,b)
+          buds.arc(a,b,r,0,tau)
+        }
+      }
     }
-    if(i%15===0) {
-      for(let j=0;j<5;j++) disk(x+random()*.7,z+random()*.46,.027+.041*random(),'#fffcc4eb')
-    }
-  }
-
-  function slab(points:Vec[],color:string) {
-    // Clip individual corners and expose a light bevel on the sunny side.
-    const edge:Vec[]=[]
-    points.forEach((p,i)=>{
-      const r=.035+random()*.104
-      edge.push(add(p,dir(p,points[(i+3)%4]),r),add(p,dir(p,points[(i+1)%4]),r))
+    patch.forEach((shape,index)=>{
+      lawn.fillStyle=colors[index]
+      lawn.fill(shape)
     })
-    path(edge,true)
-    fill(color)
-    line('#798f768c',.052)
-    path(edge.slice(0,4))
-    line('#fff3d3a8',.041)
-    path(edge.slice(4))
-    line('#8a896c82',.051)
-    if(random()<.26) {
-      const a=edge[0],m=add(a,dir(a,points[2]),.22)
-      path([a,m,add(m,dir(points[1],points[2]),.17)])
-      line('#788d7855',.026)
+  }
+  const size=pitch*density
+  for(let x=0;x<w;x+=tile)for(let z=0;z<h;z+=tile) {
+    const i=Math.floor(pattern()*16)
+    c.drawImage(atlas,(i%4)*size,(i>>2)*size,size,size,x-gutter,z-gutter,pitch,pitch)
+  }
+  // Each original tuft took twelve draws plus fifteen for every flower.
+  for(let n=count*12+Math.ceil(count/15)*15;n>0;n--)random()
+
+  // Build one course per bend. Within a course the stones share paint
+  // and bevel passes, then the inlay and moss sit above the joints.
+  function course() {
+    const faces=new Map<string,Path2D>()
+    const sun=new Path2D(), shade=new Path2D(), cracks=new Path2D(), rails=new Path2D()
+    const flowers:Vec[]=[]
+    function slab(points:Vec[],color:string) {
+      let face=faces.get(color)
+      if(!face)faces.set(color,face=new Path2D())
+      // Clip individual corners and expose a light bevel on the sunny side.
+      let first:Vec=points[0]
+      for(let i=0;i<4;i++) {
+        const p=points[i],r=.035+random()*.104
+        const left=add(p,dir(p,points[(i+3)%4]),r),right=add(p,dir(p,points[(i+1)%4]),r)
+        const bevel=i<2?sun:shade
+        if(!i) {
+          face.moveTo(left.x,left.z)
+          first=left
+        } else face.lineTo(left.x,left.z)
+        face.lineTo(right.x,right.z)
+        if(i%2)bevel.lineTo(left.x,left.z)
+        else bevel.moveTo(left.x,left.z)
+        bevel.lineTo(right.x,right.z)
+      }
+      face.closePath()
+      if(random()<.26) {
+        const m=add(first,dir(first,points[2]),.22),end=add(m,dir(points[1],points[2]),.17)
+        cracks.moveTo(first.x,first.z)
+        cracks.lineTo(m.x,m.z)
+        cracks.lineTo(end.x,end.z)
+      }
     }
+    function finish(angle:number) {
+      for(const [color,face] of faces)fill(color,face)
+      for(const face of faces.values())line('#798f768c',.052,face)
+      line('#fff3d3a8',.041,sun)
+      line('#8a896c82',.051,shade)
+      line('#788d7855',.026,cracks)
+      line('#887a52aa',.088,rails)
+      line('#f9d986',.037,rails)
+      for(const center of flowers) {
+        c.save()
+        c.translate(center.x,center.z)
+        c.rotate(angle)
+        c.beginPath()
+        for(let j=0;j<4;j++) {
+          c.rotate(PI/2)
+          c.moveTo(0,.1)
+          c.quadraticCurveTo(.22,.24,0,.51)
+          c.quadraticCurveTo(-.22,.24,0,.1)
+        }
+        line('#8a8a656e',.047)
+        diamond(0,0,.089,'#b5a36a')
+        c.restore()
+      }
+    }
+    return {slab,rails,flowers,finish}
   }
 
+  const leaves=[new Path2D(),new Path2D()]
+  for(let j=0;j<7;j++) {
+    const y=j*.155,x=.24-.36*cos(y*PI)+(j%2?.069:-.069),angle=j%2?-.83:.83
+    const leaf=leaves[j%2]
+    leaf.moveTo(x+.081*cos(angle),y+.081*sin(angle))
+    leaf.ellipse(x,y,.081,.162,angle,0,tau)
+  }
   function road(route:Vec[],width:number) {
     path(route)
     line('#5384654d',width+1.37)
@@ -130,37 +221,24 @@ export function paving(arena:Arena,islands:Circle[]) {
         const p=add(a,frames[i-1],u),q=add(b,frames[i],u)
         return {x:p.x+(q.x-p.x)*t,z:p.z+(q.z-p.z)*t}
       }
+      const stones=course()
+      const angle=Math.atan2(b.z-a.z,b.x-a.x)
       for(let row=0;row<5;row++) {
         const l=lanes[row],r=lanes[row+1], border=row===0||row===4
         let start=0
         const count=n+(row%2)
         for(let k=1;k<=count;k++) {
           const end=k===count?1:(k-(row%2)*.5+(random()-.5)*.25)/n
-          slab([corner(start,l),corner(end,l),corner(end,r),corner(start,r)],border?pick(['#b8bc94','#c3c4a0','#aeb597']):pick(marbles))
+          stones.slab([corner(start,l),corner(end,l),corner(end,r),corner(start,r)],border?pick(['#b8bc94','#c3c4a0','#aeb597']):pick(marbles))
           if(border) {
-            const t=(r+l)*.5
-            path([corner(start+.012,t),corner(end-.012,t)])
-            line('#887a52aa',.088)
-            line('#f9d986',.037)
-          } else if(row===2 && k%3===1) {
-            const center=corner((start+end)*.5,0)
-            c.save()
-            c.translate(center.x,center.z)
-            c.rotate(Math.atan2(b.z-a.z,b.x-a.x))
-            for(let j=0;j<4;j++) {
-              c.rotate(PI/2)
-              c.beginPath()
-              c.moveTo(0,.1)
-              c.quadraticCurveTo(.22,.24,0,.51)
-              c.quadraticCurveTo(-.22,.24,0,.1)
-              line('#8a8a656e',.047)
-            }
-            diamond(0,0,.089,'#b5a36a')
-            c.restore()
-          }
+            const t=(r+l)*.5,p=corner(start+.012,t),q=corner(end-.012,t)
+            stones.rails.moveTo(p.x,p.z)
+            stones.rails.lineTo(q.x,q.z)
+          } else if(row===2 && k%3===1)stones.flowers.push(corner((start+end)*.5,0))
           start=end
         }
       }
+      stones.finish(angle)
       // Little tongues of moss and a paired leaf scroll crossing the joints.
       for(const side of [-1,1]) for(let k=0;k<n;k++) {
         const t=random(),p=corner(t,side*width*.5)
@@ -168,18 +246,14 @@ export function paving(arena:Arena,islands:Circle[]) {
         if(random()>.47)continue
         c.save()
         c.translate(p.x,p.z)
-        c.rotate(Math.atan2(b.z-a.z,b.x-a.x))
+        c.rotate(angle)
         c.scale(1,-side)
         c.beginPath()
         c.moveTo(-.15,-.2)
         c.bezierCurveTo(-.31,.48,.74,.51,.52,1.17)
         line('#60874a',.047)
-        for(let j=0;j<7;j++) {
-          const y=j*.155
-          c.beginPath()
-          c.ellipse(.24-.36*cos(y*PI)+(j%2?.069:-.069),y,.081,.162,j%2?-.83:.83,0,tau)
-          fill(j%2?'#8db652':'#619854')
-        }
+        fill('#619854',leaves[0])
+        fill('#8db652',leaves[1])
         c.restore()
       }
     }
@@ -188,6 +262,39 @@ export function paving(arena:Arena,islands:Circle[]) {
 
   // Inlaid rosettes. Each petal has a brass border, a pale edge and an
   // enamel heart. The fountain's two outer courses are individual stones.
+  function wreath(count:number,draw:(shape:Path2D)=>void) {
+    const motif=new Path2D(),ring=new Path2D()
+    draw(motif)
+    for(let i=0;i<count;i++) {
+      const angle=i*tau/count
+      ring.addPath(motif,{a:cos(angle),b:sin(angle),c:-sin(angle),d:cos(angle)})
+    }
+    return ring
+  }
+  const petals=wreath(8,p=>{
+    p.moveTo(0,.23)
+    p.bezierCurveTo(.18,.34,.13,.48,0,.645)
+    p.bezierCurveTo(-.13,.48,-.18,.34,0,.23)
+  })
+  const hearts=[.063,.026].map(r=>wreath(8,p=>{
+    p.moveTo(-r,.46)
+    p.lineTo(0,.46-r*1.38)
+    p.lineTo(r,.46)
+    p.lineTo(0,.46+r*1.38)
+    p.closePath()
+  }))
+  const stone=new Path2D()
+  stone.arc(0,0,1,0,tau/20)
+  stone.arc(0,0,.76,tau/20,0,true)
+  stone.closePath()
+  const rings=[0,.009].map(offset=>{
+    const p=new Path2D()
+    for(const radius of [.98,.77,.68,.31]) {
+      p.moveTo(radius+offset,0)
+      p.arc(0,0,radius+offset,0,tau)
+    }
+    return p
+  })
   function rosette(p:Vec,r:number,accent:string,plaza=false) {
     c.save()
     c.translate(p.x,p.z)
@@ -195,12 +302,8 @@ export function paving(arena:Arena,islands:Circle[]) {
     disk(0,0,1.02,'#718d76')
     for(let i=0;i<20;i++) {
       c.rotate(tau/20)
-      c.beginPath()
-      c.arc(0,0,1,0,tau/20)
-      c.arc(0,0,.76,tau/20,0,true)
-      c.closePath()
-      fill(pick(marbles))
-      line('#8c957d',.013)
+      fill(pick(marbles),stone)
+      line('#8c957d',.013,stone)
       if(plaza) {
         arc(.9,ivory,.028,.025,.28)
         c.rotate(PI/20)
@@ -210,23 +313,14 @@ export function paving(arena:Arena,islands:Circle[]) {
       }
     }
     disk(0,0,.77,plaza?'#c7d1ba':'#b7bfaa')
-    for(const radius of [.98,.77,.68,.31]) {
-      arc(radius,bronze,.037)
-      arc(radius,gold,.023)
-      arc(radius+.009,ivory,.008)
-    }
+    line(bronze,.037,rings[0])
+    line(gold,.023,rings[0])
+    line(ivory,.008,rings[1])
     if(plaza) arc(.724,accent,.05)
-    for(let j=0;j<8;j++) {
-      c.rotate(PI/4)
-      c.beginPath()
-      c.moveTo(0,.23)
-      c.bezierCurveTo(.18,.34,.13,.48,0,.645)
-      c.bezierCurveTo(-.13,.48,-.18,.34,0,.23)
-      fill(plaza?ivory:'#e8dfbc')
-      line('#ad945d',.016)
-      diamond(0,.46,.063,accent)
-      diamond(0,.46,.026,ivory)
-    }
+    fill(plaza?ivory:'#e8dfbc',petals)
+    line('#ad945d',.016,petals)
+    fill(accent,hearts[0])
+    fill(ivory,hearts[1])
     disk(0,0,.264,accent)
     arc(.246,ivory,.016)
     diamond(0,0,.154,gold)
