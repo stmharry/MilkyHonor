@@ -561,28 +561,38 @@ export class Rooms {
         if (!signalFits(c.input.signal, t.mode)) return 'invalid'
         if (!s.signalBudget.spend(now / 1000)) return 'rate'
       }
-      if (c.input.action) {
-        // Reserve space for casts even during a burst of attack repeats.
-        const group = actionGroup(c.input.action)
+      let cmd = c.input
+      if (cmd.action) {
+        const group = actionGroup(cmd.action)
         let count = 0
-        for (const { input } of s.queue)
-          if (input.action && actionGroup(input.action) === group && ++count >= 4) return 'rate'
+        for (const { input } of s.queue) {
+          if (!input.action || actionGroup(input.action) !== group || ++count < 4) continue
+          if (group !== 'basic') return 'rate'
+          // After a network stall several held attacks can arrive in one
+          // tick. Acknowledge repeats in order, keeping any stick release.
+          if (!cmd.move && !cmd.go && last) {
+            last.seq = c.seq
+            return
+          }
+          cmd = cmd.move ? { move: cmd.move } : { go: cmd.go }
+          break
+        }
       }
       // Consecutive stick samples before one 50ms step describe a single
       // desired heading. Actions and signals each keep their own sequence.
       let interrupt: Input | undefined
-      if (last && !last.input.action && !last.input.signal && !c.input.action && !c.input.signal) {
+      if (last && !last.input.action && !last.input.signal && !cmd.action && !cmd.signal) {
         s.queue.pop()
         // A flick released inside one tick still cancels recall and chase.
         // Apply it immediately before its release, with no extra physics step.
-        const m = c.input.move
+        const m = cmd.move
         if (m && Math.hypot(m.x, m.z) <= 0.02) {
           const prev = last.input.move
           interrupt =
             last.input.go || (prev && Math.hypot(prev.x, prev.z) > 0.02) ? last.input : last.interrupt
         }
       }
-      s.queue.push({ seq: c.seq, input: c.input, interrupt })
+      s.queue.push({ seq: c.seq, input: cmd, interrupt })
       return
     }
     if (t.game) return 'started'

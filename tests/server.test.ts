@@ -115,6 +115,36 @@ test('JSON validation denies client authority, malformed loadouts and flood traf
   assert.fail('expected rate limit')
 })
 
+test('well-formed stale ARAM swaps are rejected without disconnecting the player', async t => {
+  const a = await connect(await listen(t))
+  a.send('create', { mode: 'aram', pick })
+  await a.next('room')
+  a.send('start')
+  const { room } = await a.next('room')
+  assert(room.aram)
+  const stale = room.members[0].hero === 'egg' ? 'frog' : 'egg'
+  for (let i = 0; i < 9; i++) {
+    a.send('aram', { current: stale })
+    await a.error('invalid')
+  }
+  a.send('ping', { nonce: 42 })
+  assert.equal((await a.next('pong')).nonce, 42)
+})
+
+test('the malformed-message limit recovers over time but still disconnects a sustained burst', async t => {
+  let now = 100
+  t.mock.method(performance, 'now', () => now)
+  const a = await connect(await listen(t))
+  for (let i = 0; i < 10; i++) {
+    if (i === 8) now += 2000
+    a.ws.send('{')
+    await a.error('invalid')
+  }
+  const closed = once(a.ws, 'close', { signal: AbortSignal.timeout(2500) })
+  a.ws.send('{')
+  await closed
+})
+
 test('lobby seats, bans, private credentials, host migration, resume and explicit leave',async t=>{
   const host=await listen(t)
   const a=await connect(host), b=await connect(host), c=await connect(host)

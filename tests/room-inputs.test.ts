@@ -116,7 +116,7 @@ test('bounded bursts reserve cast capacity, coalesce movement and validate targe
   const { rooms, blue, me, enemy, send } = duel()
   enemy.x = 60
   for (let seq = 1; seq <= 4; seq++) assert.equal(send(seq, { action: { type: 'attack' } }), undefined)
-  assert.equal(send(5, { action: { type: 'push' } }), 'rate')
+  assert.equal(send(5, { action: { type: 'push' } }), undefined)
   assert.equal(send(6, { action: { ...skill, target: enemy.id } }), undefined)
   for (let seq = 7; seq <= 100; seq++) send(seq, { move: { x: seq === 100 ? 1 : -1, z: 0 } })
   for (let seq = 101; seq <= 103; seq++) assert.equal(send(seq, { action: { type: 'heal' } }), undefined)
@@ -129,6 +129,28 @@ test('bounded bursts reserve cast capacity, coalesce movement and validate targe
   assert(me.healCd > 0)
   rooms.update(200)
   assert.equal(blue.ack(), 103)
+})
+
+test('a late burst of held attacks is bounded and acknowledged without losing a stick release', () => {
+  const { rooms, game, blue, me, send } = duel()
+  const orders: Input[] = []
+  const input = game.input.bind(game)
+  game.input = (id, cmd) => {
+    orders.push(cmd)
+    input(id, cmd)
+  }
+  for (let seq = 1; seq <= 20; seq++) assert.equal(send(seq, { action: { type: 'attack' } }), undefined)
+  rooms.update(50)
+  assert.equal(blue.ack(), 20)
+  assert.equal(orders.length, 4)
+  assert(me.attackCd > 0)
+  for (let seq = 21; seq <= 40; seq++) {
+    assert.equal(send(seq, { action: { type: 'attack' }, move: { x: seq === 40 ? 0 : 1, z: 0 } }), undefined)
+  }
+  rooms.update(100)
+  assert.equal(blue.ack(), 40)
+  assert.deepEqual(orders.at(-1)?.move, { x: 0, z: 0 })
+  assert.equal(orders.filter(o => o.action).length, 8)
 })
 
 test('one deadline timer handles early wakes, replacement, idle and shutdown', (t) => {

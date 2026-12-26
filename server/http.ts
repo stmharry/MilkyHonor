@@ -304,15 +304,11 @@ export function createHost(
       const messages = new Bucket(90, 144)
       const lobby = new Bucket(12, 4)
       const probes = new Bucket(3, 1)
-      let violations = 0
-      const fail = (code: Failure) => {
-        if (code === 'rate' || code === 'invalid' || code === 'version') {
-          if (++violations > 8) {
-            ws.terminate()
-            return
-          }
-        }
-        peer.send(JSON.stringify({ type: 'error', code }))
+      const violations = new Bucket(8, 1)
+      const replyError = (code: Failure) => peer.send(JSON.stringify({ type: 'error', code }))
+      const fail = (code: 'rate' | 'invalid' | 'version') => {
+        if (violations.take(performance.now())) replyError(code)
+        else ws.terminate()
       }
       ws.on('error', () => ws.terminate())
       ws.on('pong', () => {
@@ -355,11 +351,13 @@ export function createHost(
         state.active = at
         try {
           const error = rooms.handle(peer, packet, at)
-          if (error) fail(error)
+          // A legal command can lose a draft or bench race, or arrive at a
+          // full action queue. Only wire errors and traffic limits use fail().
+          if (error) replyError(error)
           else if (packet.type !== 'input' && packet.type !== 'ping') ticks.refresh()
         } catch (err) {
           console.error('Room command failed', err)
-          fail('offline')
+          replyError('offline')
         }
       })
     })
