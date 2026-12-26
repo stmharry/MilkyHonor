@@ -10,10 +10,17 @@ const prosody: Record<Mood, { rate: number; pitch: number }> = {
   playful: { rate: 1.06, pitch: 1.08 },
   calm: { rate: 1, pitch: 0.98 },
 }
-const maxWait = 4500
+export const aceRank = 4
+export const victoryRank = 5
+const maxWait = 7500
+const breathMs = 150
 const audioDeadline = 5600 // Server allows 5.2s for Fish and Edge, plus client transfer and decode.
 type Line = { text: string; mood?: Mood; rank: number; at: number }
 export type SpeechMode = 'fish' | 'neural' | 'system' | 'pending'
+
+function fresh(line: Line, now: number) {
+  return line.rank >= aceRank || now - line.at <= maxWait
+}
 
 function clippedLine(text: string) {
   return plainLine([...text.normalize('NFC')].slice(0, 240).join(''))
@@ -67,6 +74,7 @@ export class CommentarySpeech {
   private listening = false
   private controller?: AbortController
   private deadline?: ReturnType<typeof setTimeout>
+  private breath?: ReturnType<typeof setTimeout>
   private generation = 0
   private current?: Line
   private next?: Line
@@ -103,14 +111,36 @@ export class CommentarySpeech {
   get voice() {
     return this.enabled
   }
+  private get playing() {
+    return !!(this.source || this.active)
+  }
+
+  // The live view can move on while the last sentence and its MVP call
+  // finish. Don't bring routine commentary from the old match with them.
+  nextRound() {
+    this.last = -Infinity
+    if (this.next && this.next.rank < aceRank) this.next = undefined
+    if (this.current && !this.playing && this.current.rank < aceRank) this.cancelPreparation()
+  }
 
   // Drop the previous match or timebase without giving up the AudioContext
   // that the operator already unlocked by tapping the voice control.
   silence() {
     this.next = undefined
     this.last = -Infinity
-    this.stop()
+    clearTimeout(this.breath)
+    this.breath = undefined
+    this.cancelPreparation()
     this.mode = this.audio ? 'pending' : 'system'
+    this.releaseSource(true)
+    if (!this.active) return
+    this.active.onend = this.active.onerror = null
+    this.active = undefined
+    try {
+      this.synth?.cancel()
+    } catch {
+      this.synth = undefined
+    }
   }
 
   // resume() may stay pending until a trusted gesture, or reject without
@@ -193,34 +223,32 @@ export class CommentarySpeech {
     }
   }
 
-  private stop() {
+  private cancelPreparation() {
     this.buffered = undefined
     this.generation++
     this.controller?.abort()
     this.controller = undefined
     clearTimeout(this.deadline)
     this.current = undefined
-    this.releaseSource(true)
-    if (!this.active) return
-    this.active.onend = this.active.onerror = null
-    this.active = undefined
-    try {
-      this.synth?.cancel()
-    } catch {
-      this.synth = undefined
-    }
   }
 
   private finish(generation: number) {
-    if (this.generation !== generation) return
+    if (this.generation !== generation || !this.current) return
     clearTimeout(this.deadline)
+    if (this.active) this.active.onend = this.active.onerror = null
     this.active = undefined
     this.releaseSource(false)
     this.controller = undefined
     this.current = undefined
-    const waiting = this.next
-    this.next = undefined
-    if (waiting && this.enabled && performance.now() - waiting.at <= maxWait) this.start(waiting)
+    // Keep the slot live during the pause. A new headline can still win it,
+    // and even a call arriving just after onended has to leave a breath.
+    this.breath = setTimeout(() => {
+      if (this.generation !== generation || !this.enabled) return
+      this.breath = undefined
+      const waiting = this.next
+      this.next = undefined
+      if (waiting && fresh(waiting, performance.now())) this.start(waiting)
+    }, breathMs)
   }
 
   private system(line: Line, generation: number) {
@@ -235,14 +263,15 @@ export class CommentarySpeech {
       speech.pitch = pitch
       speech.onend = speech.onerror = () => this.finish(generation)
       this.active = speech
-      // A locked phone can lose the end/error notification. Bound the wait
-      // so it cannot suppress every subsequent call of the same priority.
-      this.deadline = setTimeout(
-        () => {
-          if (this.active === speech && this.generation === generation) this.silence()
-        },
-        Math.min(40000, Math.max(12000, line.text.length * 220)),
-      )
+      // A locked phone can lose the end/error event. Recover only once the
+      // engine is idle, even for a slow voice or a paused utterance.
+      const checkEnd = () => {
+        if (this.active !== speech || this.generation !== generation) return
+        if (this.synth?.speaking || this.synth?.pending || this.synth?.paused)
+          this.deadline = setTimeout(checkEnd, 1000)
+        else this.finish(generation)
+      }
+      this.deadline = setTimeout(checkEnd, Math.min(40000, Math.max(12000, line.text.length * 220)))
       this.synth.speak(speech)
     } catch {
       this.synth = undefined
@@ -325,25 +354,30 @@ export class CommentarySpeech {
     else this.system(line, generation)
   }
 
-  // Only a rising headline or a play taking over from ambience cuts in.
-  // Otherwise keep one fresh follow-up, breaking priority ties by recency.
+  // Replace silent preparation only. Once either engine starts, let it
+  // finish and keep one fresh follow-up, breaking priority ties by recency.
   speak(call: Callout, rank: number) {
     if (!this.enabled || rank < 0) return
     const text = spokenText(this.lang, call, rank)
-    if (!text || this.current?.text === text) return
+    if (!text) return
+    if (this.current?.text === text) {
+      // A later event may confirm the same words as a bigger play.
+      this.rank = this.current.rank = Math.max(rank, this.current.rank)
+      return
+    }
     const at = performance.now()
     const { mood } = call
     const line = { text, mood: isMood(mood) ? mood : undefined, rank, at }
-    if (this.current) {
-      const interrupt = rank > this.current.rank && (rank >= 3 || this.current.rank === 0)
-      if (!interrupt) {
-        const pending = this.next
-        if (pending && at - pending.at <= maxWait && (rank < pending.rank || text === pending.text)) return
-        this.next = line
-        return
-      }
+    if (this.current && !this.playing && rank > this.current.rank) {
+      this.cancelPreparation()
       this.next = undefined
-      this.stop()
+    } else if (this.current || this.breath !== undefined) {
+      const pending = this.next
+      if (pending && fresh(pending, at)) {
+        if (rank < pending.rank || (rank === pending.rank && text === pending.text)) return
+      }
+      this.next = line
+      return
     } else if (at - this.last < 950 && rank <= this.rank) return
     this.start(line)
   }

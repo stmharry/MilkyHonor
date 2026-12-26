@@ -292,6 +292,7 @@ test('priority interrupts cancel pending audio, silence clears stale requests an
 })
 
 test('neural playback waits for audio to end and ignores a cancelled source ending late', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const requests: unknown[] = []
   const playing: Source[] = []
   class Source {
@@ -328,12 +329,17 @@ test('neural playback waits for audio to end and ignores a cancelled source endi
   assert.equal(voice.mode, 'neural')
   const lateEnd = playing[0].onended!
   voice.speak(call('Red · Steal'), 3)
+  assert.equal(playing[0].stop.mock.callCount(), 0)
+  voice.silence()
   assert.equal(playing[0].stop.mock.callCount(), 1)
+  voice.speak(call('Red · Steal'), 3)
   voice.speak(call('Wave'), 0)
   await wait(0)
   lateEnd()
+  t.mock.timers.tick(150)
   assert.deepEqual(requests, [line('Blue, Kill. tea'), line('Red, Steal! tea')])
   playing[1].onended!()
+  t.mock.timers.tick(150)
   await wait(0)
   assert.deepEqual(requests[2], line('Wave. tea'))
   assert.equal(playing.length, 3)
@@ -341,16 +347,28 @@ test('neural playback waits for audio to end and ignores a cancelled source endi
 
 function systemSpeech(t: TestContext, language: Lang = 'en') {
   let now = 10_000
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   t.mock.method(performance, 'now', () => now)
   const queue: SpeechSynthesisUtterance[] = []
   const cancel = t.mock.fn()
+  const synth = {
+    speaking: false,
+    paused: false,
+    pending: false,
+    speak: (line: SpeechSynthesisUtterance) => queue.push(line),
+    cancel,
+  }
+  function advance(ms: number) {
+    now += ms
+    t.mock.timers.tick(ms)
+  }
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: {
       SpeechSynthesisUtterance: class {
         constructor(public text: string) {}
       },
-      speechSynthesis: { speak: (line: SpeechSynthesisUtterance) => queue.push(line), cancel },
+      speechSynthesis: synth,
     },
   })
   t.after(() => {
@@ -363,12 +381,12 @@ function systemSpeech(t: TestContext, language: Lang = 'en') {
     voice,
     queue,
     cancel,
-    advance(ms: number) {
-      now += ms
-    },
+    synth,
+    advance,
     finish() {
       const current = queue.at(-1)!
       current.onend!.call(current, {} as SpeechSynthesisEvent)
+      advance(150)
     },
     spoken: () => queue.map((line) => line.text),
   }
@@ -382,13 +400,13 @@ test('one newer major call can wait, stale calls and repeat lines never replay',
   voice.speak(call('discard'), 2)
   voice.speak(call('second'), 3)
   assert.equal(queue.length, 1)
-  advance(4500)
+  advance(7350)
   finish()
   assert.deepEqual(spoken(), ['first! tea', 'second! tea'])
   voice.speak(call('stale'), 3)
   advance(4000)
   voice.speak(call('stale'), 3)
-  advance(501)
+  advance(3351)
   finish()
   assert.equal(queue.length, 2)
 })
@@ -401,7 +419,7 @@ test('ambient and regular lines flow on completion, with a short cooldown on idl
   assert.deepEqual(spoken(), ['kill. tea'])
   finish()
   finish()
-  advance(949)
+  advance(799)
   voice.speak(call('burst'), 0)
   advance(1)
   voice.speak(call('chase'), 0)
@@ -420,7 +438,7 @@ test('a fresh higher priority follow-up wins, then equal priority favors the new
   voice.speak(call('new'), 1)
   finish()
   voice.speak(call('expired'), 2)
-  advance(4501)
+  advance(7501)
   voice.speak(call('fresh'), 0)
   finish()
   finish()
@@ -428,21 +446,50 @@ test('a fresh higher priority follow-up wins, then equal priority favors the new
   assert.equal(cancel.mock.callCount(), 0)
 })
 
-test('plays supersede the intro and rising headlines interrupt, clearing older calls', (t) => {
+test('Web Speech finishes the intro and reads only the best follow-up, ignoring late callbacks', (t) => {
   const { voice, spoken, finish, cancel, queue } = systemSpeech(t)
   voice.speak(call('intro'), 0)
   voice.speak(call('kill'), 1)
-  const interrupted = queue[1]
-  const lateEnd = interrupted.onend!
+  const intro = queue[0]
+  const lateEnd = intro.onend!
   voice.speak(call('tower'), 2)
   voice.speak(call('steal'), 3)
   voice.speak(call('triple'), 3)
-  lateEnd.call(interrupted, {} as SpeechSynthesisEvent)
+  assert.deepEqual(spoken(), ['intro. tea'])
+  finish()
+  assert.deepEqual(spoken(), ['intro. tea', 'triple! tea'])
   voice.speak(call('ace'), 4)
   voice.speak(call('victory'), 5)
+  lateEnd.call(intro, {} as SpeechSynthesisEvent)
+  voice.nextRound()
+  voice.speak(call('opening'), 0)
   finish()
-  assert.deepEqual(spoken(), ['intro. tea', 'kill. tea', 'steal! tea', 'ace! tea', 'victory! tea'])
-  assert.equal(cancel.mock.callCount(), 4)
+  assert.deepEqual(spoken(), ['intro. tea', 'triple! tea', 'victory! tea'])
+  assert.equal(cancel.mock.callCount(), 0)
+  voice.setVoice(false)
+  assert.equal(cancel.mock.callCount(), 1)
+})
+
+test('a lost system end event recovers after the engine is idle without cancelling a slow voice', (t) => {
+  const { voice, synth, spoken, cancel, advance } = systemSpeech(t)
+  voice.speak(call('intro'), 0)
+  synth.speaking = true
+  voice.speak(call('victory'), 5)
+  advance(12000)
+  synth.speaking = false
+  synth.paused = true
+  advance(1000)
+  synth.paused = false
+  synth.pending = true
+  advance(1000)
+  assert.deepEqual(spoken(), ['intro. tea'])
+  synth.pending = false
+  advance(1000)
+  advance(149)
+  assert.deepEqual(spoken(), ['intro. tea'])
+  advance(1)
+  assert.deepEqual(spoken(), ['intro. tea', 'victory! tea'])
+  assert.equal(cancel.mock.callCount(), 0)
 })
 
 for (const [language, title, body, expected] of [

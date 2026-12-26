@@ -22,6 +22,7 @@ MacBook Pro · 同桌對戰
    空位由 AI 補上。中斷連線可保留原分頁等候重連，對戰中最多 90 秒。
 6. Mac 觀戰請開啟 http://localhost:7865/?spectate=1 。電視請使用終端機顯示的觀戰網址。
    觀戰預設即時畫面和語音播報。可切換十秒延遲。若沒有聲音，點一下畫面或按任意鍵。
+   快速再戰時，旁白會說完上一局的勝利與 MVP 播報。按靜音可立即停止。
    純文字觀戰請開啟 http://localhost:7865/?spectate=1&voice=0 。
    自動跟場會在兩局之間輪播今晚聚會戰績榜。點選玩家或對戰紀錄可查看、匯出戰報。
    主機時間每日凌晨四點換榜。真人請用不同暱稱，方便累計戰績。
@@ -71,6 +72,7 @@ to share healing. The fountain does not heal, and recall is disabled.
 
 On the Mac, watch at http://localhost:7865/?spectate=1 or use the printed
 Broadcast address on a TV. Live picture and voice are on by default.
+The victory and MVP call can finish over a quick rematch. Mute stops it immediately.
 Choose a ten-second delay on either screen. Tap or press a key if audio is blocked.
 For text only, open http://localhost:7865/?spectate=1&voice=0 instead.
 Between games, Auto-follow shows the party leaderboard. Select a player or

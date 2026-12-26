@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -57,7 +57,8 @@
     "test:history-restart": "node --import tsx scripts/history-restart.mjs",
     "test:brawl": "node --import tsx scripts/brawl.mjs",
     "test:aram-party": "node --import tsx scripts/aram-party.mjs",
-    "test:tv-voice": "node --import tsx scripts/tv-voice.mjs"
+    "test:tv-voice": "node --import tsx scripts/tv-voice.mjs",
+    "test:tv-continuity": "node --import tsx scripts/tv-continuity.mjs"
   },
   "dependencies": {
     "msedge-tts": "2.1.1",

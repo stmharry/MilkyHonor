@@ -24,7 +24,7 @@ import * as aram from './copy/aram.ts'
 import { Headlines } from './headlines.ts'
 import { baseAlarm, perfect, revenge, Rivalries, rivalry } from './drama.ts'
 import { Delivery } from './variety.ts'
-import { CommentarySpeech } from './speech.ts'
+import { aceRank, CommentarySpeech, victoryRank } from './speech.ts'
 import type { Callout, Highlight, Mood, Timeline } from './types.ts'
 
 const combos: Words[] = [
@@ -118,10 +118,10 @@ export class Reporter {
           this.nextShrine = e.time + 12
           record(call)
         } else this.calls.push(call)
-      } else if (call) record(call, e.ace ? 4 : call.priority)
+      } else if (call) record(call, e.ace ? aceRank : call.priority)
     }
     // The final gold sample can flag a lead change on the same tick.
-    if (finish) record(finish, 5)
+    if (finish) record(finish, victoryRank)
     const last = this.calls.at(-1)!
     if (frame.winner === null && !finish) {
       const aside = this.live.update(

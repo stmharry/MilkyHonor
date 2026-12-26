@@ -158,8 +158,9 @@ test('voice is optional and unavailable outside a browser', () => {
   r.dispose()
 })
 
-test('voice skips backlog, drops bursts, interrupts for major plays and stops on disposal', (t) => {
-  const spoken: { text: string; lang: string }[] = []
+test('voice skips backlog, saves the best play until the sentence ends and stops on disposal', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const spoken: SpeechSynthesisUtterance[] = []
   let cancelled = 0
   const browser = {
     SpeechSynthesisUtterance: class {
@@ -205,13 +206,16 @@ test('voice skips backlog, drops bursts, interrupts for major plays and stops on
   frame.time = 40.2
   timeline.events.push(event(5, 40.2, { multi: 2 }), event(6, 40.2, { multi: 3, ace: true }))
   assert.equal(r.update(frame, timeline).length, 7)
+  assert.equal(spoken.length, 1)
+  spoken[0].onend!.call(spoken[0], {} as SpeechSynthesisEvent)
+  t.mock.timers.tick(150)
   assert.equal(spoken.length, 2)
   assert.match(spoken[1].text, /Triple kill.*Ace/)
   assert.match(spoken[1].text, /Luna/)
   assert.doesNotMatch(spoken[1].text, /urgent|untrusted/)
-  assert.equal(cancelled, 1)
+  assert.equal(cancelled, 0)
   r.dispose()
-  assert.equal(cancelled, 2)
+  assert.equal(cancelled, 1)
   assert.equal(r.voice, false)
   browser.speechSynthesis.speak = () => {
     throw new Error('Speech disabled')

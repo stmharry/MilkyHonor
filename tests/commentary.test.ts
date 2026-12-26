@@ -221,7 +221,7 @@ test('stats rotate with lane pressure, roster talk, tower counts and live object
   assert.match(find('tempo').title, /Towers standing|River watch/)
 })
 
-test('every headline is eligible for interruptions, with ace and victory winning simultaneous speech', () => {
+test('every headline is eligible for speech, with ace and victory winning simultaneous calls', () => {
   const { timeline, event, at, spoken, f } = booth()
   const calls = at(0)
   let time = 1
@@ -290,7 +290,7 @@ test('each highlight, wave and camp pool rotates through six localized lines bef
   }
 })
 
-test('a human ultimate after the opening wave interrupts ambience, never a fresh kill headline', () => {
+test('a human ultimate after the opening wave outranks ambience but yields to a fresh kill headline', () => {
   for (const mode of ['classic', 'duel'] as const) {
     for (const bot of [true, false]) {
       const { a, event, at, spoken } = booth('tw', mode)

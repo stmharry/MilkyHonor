@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 1.1.1 · 2026-12-26
+
+- The TV narrator finishes the current sentence before calling the next play. The strongest waiting call gets a short pause before it starts. Routine updates expire after 7.5 seconds, while aces and victories can wait through a long sentence.
+- A quick rematch now lets the victory and MVP announcement finish while the next game appears. Mute, exit and delay changes still stop playback immediately.
+- Reload the spectator tab to pick up the fix. Room protocol v5 and saved progress are unchanged.
+
 ## 1.1.0 · 2026-12-26
 
 - Choose from 60 finished items. The 24 new recipes use the existing 17 parts, with original enamel icons, localized names, effects and flavor.

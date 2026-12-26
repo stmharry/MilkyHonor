@@ -10,6 +10,12 @@ function clip(voice = 'fish:s2-pro', body = 'audio', type = 'audio/mpeg') {
 
 function client(t: TestContext, ...responses: (Response | Promise<Response>)[]) {
   t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  function advance(ms: number) {
+    now += ms
+    t.mock.timers.tick(ms)
+  }
   const spoken: string[] = []
   const utterances: SpeechSynthesisUtterance[] = []
   const requests: AbortSignal[] = []
@@ -70,7 +76,126 @@ function client(t: TestContext, ...responses: (Response | Promise<Response>)[]) 
   function say(title: string, rank = 1, copy: Pick<Callout, 'spoken' | 'mood'> = {}) {
     voice.speak({ id: 1, time: 0, team: 2, priority: 1, title, body: 'Call', ...copy }, rank)
   }
-  return { voice, say, playing, spoken, utterances, requests, payloads, browser, audio }
+  return { voice, say, playing, spoken, utterances, requests, payloads, browser, audio, advance }
+}
+
+for (const from of [0, 1]) {
+  for (const to of [1, 3, 5]) {
+    test(`audible rank ${from} finishes before rank ${to} with a breath between clips`, async (t) => {
+      const { say, playing, requests, payloads, advance } = client(t, clip(), clip())
+      say('Current', from)
+      await setImmediate()
+      const first = playing[0]
+      say('Next', to)
+      say('Aside', 0)
+      assert.equal(first.stop.mock.callCount(), 0)
+      assert.equal(requests[0].aborted, false)
+      assert.equal(requests.length, 1)
+      advance(to === 5 ? 12000 : 6000)
+      first.onended!()
+      advance(149)
+      say('Another aside', 0)
+      assert.equal(requests.length, 1)
+      advance(1)
+      await setImmediate()
+      assert.equal(playing.length, 2)
+      assert.equal(first.stop.mock.callCount(), 0)
+      assert.deepEqual(payloads[1], { lang: 'en', text: to >= 3 ? 'Next! Call' : 'Next. Call' })
+    })
+  }
+}
+
+test('a headline supersedes an unstarted opening request and a late response stays silent', async (t) => {
+  let resolve!: (response: Response) => void
+  const pending = new Promise<Response>((done) => (resolve = done))
+  const { say, requests, playing, payloads, spoken } = client(t, pending, clip())
+  say('Opening', 0)
+  say('First blood', 3)
+  assert.equal(requests[0].aborted, true)
+  assert.equal(requests.length, 2)
+  await setImmediate()
+  resolve(clip())
+  await setImmediate()
+  assert.equal(playing.length, 1)
+  assert.deepEqual(payloads[1], { lang: 'en', text: 'First blood! Call' })
+  assert.deepEqual(spoken, [])
+})
+
+test('an unstarted decoder can be superseded even by a rank two call', async (t) => {
+  const { say, audio, requests, playing, payloads } = client(t, clip(), clip())
+  let resolve!: (buffer: { duration: number }) => void
+  const decode = audio.decodeAudioData
+  audio.decodeAudioData = () => new Promise((done) => (resolve = done))
+  say('Kill', 1)
+  await setImmediate()
+  audio.decodeAudioData = decode
+  say('Tower', 2)
+  assert.equal(requests[0].aborted, true)
+  await setImmediate()
+  resolve({ duration: 4 })
+  await setImmediate()
+  assert.equal(playing.length, 1)
+  assert.deepEqual(payloads[1], { lang: 'en', text: 'Tower. Call' })
+})
+
+test('matching copy can gain priority in the queue and during preparation without repeating', async (t) => {
+  const { say, requests, payloads, playing, advance } = client(t, clip(), clip())
+  say('Opening', 0)
+  await setImmediate()
+  const copy = { spoken: 'Blue takes it!' }
+  say('Kill', 1, copy)
+  say('First blood', 3, copy)
+  say('Tower', 2)
+  playing[0].onended!()
+  advance(150)
+  assert.deepEqual(payloads[1], { lang: 'en', text: copy.spoken })
+  say('Final headline', 5, copy)
+  say('Another ace', 4)
+  assert.equal(requests.length, 2)
+  assert.equal(requests[1].aborted, false)
+  await setImmediate()
+  assert.equal(playing.length, 2)
+})
+
+test('an ace survives a long sentence and only a victory can outrank it during the gap', async (t) => {
+  const { say, playing, advance, payloads } = client(t, clip(), clip(), clip())
+  say('Analysis', 0)
+  await setImmediate()
+  say('Ace', 4)
+  advance(15000)
+  say('Tower', 2)
+  playing[0].onended!()
+  advance(150)
+  await setImmediate()
+  assert.deepEqual(payloads[1], { lang: 'en', text: 'Ace! Call' })
+  say('Another ace', 4)
+  playing[1].onended!()
+  advance(50)
+  say('Victory', 5)
+  say('Late kill', 3)
+  assert.equal(payloads.length, 2)
+  advance(100)
+  await setImmediate()
+  assert.deepEqual(payloads[2], { lang: 'en', text: 'Victory! Call' })
+})
+
+for (const reset of ['silence', 'mute']) {
+  test(`${reset} cancels the gap and its queued victory even after voice is re-enabled`, async (t) => {
+    const { voice, say, playing, advance, requests } = client(t, clip(), clip())
+    say('Opening', 0)
+    await setImmediate()
+    say('Victory', 5)
+    playing[0].onended!()
+    advance(100)
+    if (reset === 'silence') voice.silence()
+    else voice.setVoice(false)
+    voice.setVoice(true)
+    advance(500)
+    assert.equal(requests.length, 1)
+    say('Next room', 0)
+    await setImmediate()
+    assert.equal(requests.length, 2)
+  })
 }
 
 for (const [mood, rate, pitch] of [
@@ -131,6 +256,7 @@ test('the newest queued copy retains its own mood and clips on code points', asy
   await setImmediate()
   assert.equal(payloads.length, 1)
   playing[0].onended!()
+  t.mock.timers.tick(150)
   await setImmediate()
   const text = 'é' + '𠮷'.repeat(239)
   assert.deepEqual(payloads, [
@@ -151,15 +277,74 @@ test('Fish persists between clips until another provider actually plays', async 
   say('Tower')
   playing[0].onended!()
   assert.equal(voice.mode, 'fish')
+  t.mock.timers.tick(150)
   await setImmediate()
   assert.equal(voice.mode, 'neural')
   say('Victory', 5)
-  assert.equal(playing[1].stop.mock.callCount(), 1)
+  assert.equal(playing[1].stop.mock.callCount(), 0)
+  playing[1].onended!()
+  t.mock.timers.tick(150)
   await setImmediate()
   assert.equal(voice.mode, 'fish')
   playing[2].onended!()
   assert.equal(voice.mode, 'fish')
   assert.deepEqual(spoken, [])
+})
+
+for (const stage of ['queued', 'between calls', 'loading', 'playing']) {
+  test(`a rematch preserves the MVP while ${stage}`, async (t) => {
+    let resolve!: (response: Response) => void
+    const pending = new Promise<Response>((done) => (resolve = done))
+    const { voice, say, playing, payloads, advance, requests } = client(t, clip(), pending, clip())
+    const rematch = () => {
+      voice.nextRound()
+      say('New match', 0)
+    }
+    say('Last fight', 3)
+    await setImmediate()
+    say('Victory and MVP', 5)
+    if (stage === 'queued') rematch()
+    advance(8000)
+    assert.equal(playing[0].stop.mock.callCount(), 0)
+    playing[0].onended!()
+    if (stage === 'between calls') rematch()
+    advance(150)
+    assert.deepEqual(payloads[1], { lang: 'en', text: 'Victory and MVP! Call' })
+    if (stage === 'loading') rematch()
+    assert.equal(requests[1].aborted, false)
+    resolve(clip())
+    await setImmediate()
+    if (stage === 'playing') rematch()
+    say('First blood', 3)
+    assert.equal(playing[1].stop.mock.callCount(), 0)
+    assert.equal(requests.length, 2)
+    playing[1].onended!()
+    advance(150)
+    await setImmediate()
+    assert.deepEqual(payloads[2], { lang: 'en', text: 'First blood! Call' })
+    assert.equal(playing.length, 3)
+  })
+}
+
+test('a rematch drops old analysis and preserves a gesture-blocked victory until unlock', async (t) => {
+  const { voice, say, playing, audio, browser, requests, advance } = client(t, clip(), clip(), clip())
+  audio.state = 'suspended'
+  say('Old analysis', 0)
+  await setImmediate()
+  voice.nextRound()
+  assert.equal(requests[0].aborted, true)
+  say('Victory', 5)
+  await setImmediate()
+  say('Late tower', 3)
+  voice.nextRound()
+  assert.equal(requests[1].aborted, false)
+  audio.state = 'running'
+  browser.dispatchEvent(new Event('pointerdown'))
+  await setImmediate()
+  assert.equal(playing.length, 1)
+  playing[0].onended!()
+  advance(150)
+  assert.equal(requests.length, 2)
 })
 
 test('a victory call can still receive Edge audio after the Fish budget expires', async (t) => {

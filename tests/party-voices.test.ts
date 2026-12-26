@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FishAudio } from '../server/fish.ts'
@@ -116,6 +116,32 @@ test('Fish hits survive a restart, coalesce across TVs, retain public voice and 
   assert.equal(upstream, 5)
   await create().say(line)
   assert.equal(upstream, 5)
+})
+
+test('balanced Fish preserves the final byte of a split MP3 through disk replay and rejects a short cache hit', async (t) => {
+  const dir = await root(t)
+  const bytes = await readFile(new URL('../public/voices/frog/select.mp3', import.meta.url))
+  let requests = 0
+  const fish = new FishAudio({ ...config, latency: 'balanced' }, async (_, init) => {
+    requests++
+    assert.equal(JSON.parse(String(init?.body)).latency, 'balanced')
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.subarray(0, -1))
+        controller.enqueue(bytes.subarray(-1))
+        controller.close()
+      },
+    })
+    return new Response(stream, { headers: { 'Content-Type': 'audio/mpeg' } })
+  })
+  const restart = () => new SpeechCache(async () => edge, 500, 10, 1 << 20, fish, dir)
+  assert.deepEqual((await restart().say(line)).bytes, bytes)
+  assert.deepEqual((await restart().say(line)).bytes, bytes)
+  assert.equal(requests, 1)
+  const [cached] = await readdir(dir)
+  await writeFile(join(dir, cached), bytes.subarray(0, -1))
+  assert.deepEqual((await restart().say(line)).bytes, bytes)
+  assert.equal(requests, 2)
 })
 
 test('Edge disk cache restores both Taiwan voices and rejects a non-Edge MP3', async (t) => {

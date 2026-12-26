@@ -123,11 +123,11 @@ export class Broadcast {
     this.showDesk()
   }
 
-  private connect(pin: string, address: string) {
+  private connect(pin: string, address: string, keepFinale = false) {
     this.watch?.dispose()
     this.watch = undefined
     if (this.stopped) return
-    this.reset()
+    this.reset(keepFinale)
     this.s.socket = undefined
     this.s.address = address
     this.s.error = undefined
@@ -187,7 +187,7 @@ export class Broadcast {
         this.pending = { room }
         return
       }
-      this.reset()
+      this.reset(this.frame.winner !== null)
     }
     this.s.room = room
     this.state.code = room?.code ?? ''
@@ -200,7 +200,8 @@ export class Broadcast {
       this.pending.latest = { code, frame, timeline }
       return
     }
-    if (this.frame && (this.state.code !== code || frame.tick < this.frame.tick)) this.reset()
+    if (this.frame && (this.state.code !== code || frame.tick < this.frame.tick))
+      this.reset(this.frame.winner !== null)
     if (this.report) return
     this.desk?.dispose()
     this.desk = undefined
@@ -251,7 +252,7 @@ export class Broadcast {
       this.portrait,
       { code: this.state.code, frame, timeline: this.timeline, calls: this.state.calls },
       this.exit,
-      () => this.connect('', this.s.address),
+      () => this.connect('', this.s.address, true),
       this.state.autoFollow,
     )
   }
@@ -266,8 +267,9 @@ export class Broadcast {
     this.reporter = undefined
     this.surface.gl.clear()
   }
-  private reset() {
-    this.speech?.silence()
+  private reset(keepFinale = false) {
+    if (keepFinale) this.speech?.nextRound()
+    else this.speech?.silence()
     this.releaseField()
     this.report?.dispose()
     this.report = undefined
