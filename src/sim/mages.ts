@@ -42,7 +42,7 @@ const egg: Kit = {
     speed: 5.1,
     interval: 1.12,
     passive: {
-      name: ['蛋殼保險', 'Shell Insurance', '蛋壳保险'],
+      name: ['快破才補殼', 'Emergency Eggshell', '快破才补壳'],
       desc: [
         '受傷後生命低於40%，獲得最大生命16%的護盾3秒，冷卻16秒。',
         'Taking damage below 40% health grants a 16% max HP shield for 3s. 16s cooldown.',
@@ -51,7 +51,7 @@ const egg: Kit = {
     },
     skills: [
       {
-        name: ['朝陽盾', 'Sunny Side Up', '朝阳盾'],
+        name: ['奶伴一人一層殼', 'Shells for Milkmates', '奶伴一人一层壳'],
         aim: 'self',
         range: 0,
         radius: 5,
@@ -64,7 +64,7 @@ const egg: Kit = {
         ],
       },
       {
-        name: ['原地鎮守', 'Hard Boiled', '原地镇守'],
+        name: ['有種打顆蛋', 'Hit Me, I Dare You', '有种打颗蛋'],
         aim: 'self',
         range: 0,
         radius: 3.5,
@@ -77,7 +77,7 @@ const egg: Kit = {
         ],
       },
       {
-        name: ['朝陽再起', 'Second Sunrise', '朝阳再起'],
+        name: ['死亡請假駁回', 'Death Request Denied', '死亡请假驳回'],
         aim: 'area',
         range: 8,
         radius: 1.5,
@@ -138,7 +138,7 @@ const bottle: Kit = {
     interval: 1.05,
     magic: true,
     passive: {
-      name: ['滴水之恩', 'Drip Feed', '滴水之恩'],
+      name: ['三下餵最虛', 'Three Sips, No Copay', '三下喂最虚'],
       desc: [
         '每普攻3次，為身邊7米內生命比例最低的隊友或自己補血。',
         'Every third basic attack heals the ally with the lowest HP percentage within 7m, including you.',
@@ -147,7 +147,7 @@ const bottle: Kit = {
     },
     skills: [
       {
-        name: ['把脈', 'Pulse Check', '把脉'],
+        name: ['解控請按奶', 'Press Milk to Cleanse', '解控请按奶'],
         aim: 'area',
         range: 8,
         radius: 1.5,
@@ -160,7 +160,7 @@ const bottle: Kit = {
         ],
       },
       {
-        name: ['滿溢', 'Warm Spill', '满溢'],
+        name: ['奶池敵我溫差', 'Hot for Foes Only', '奶池敌我温差'],
         aim: 'area',
         range: 6,
         radius: 3.8,
@@ -173,7 +173,7 @@ const bottle: Kit = {
         ],
       },
       {
-        name: ['萬家燈火', 'Lights On, All Home', '万家灯火'],
+        name: ['全家加奶加蓋', 'Family Refill & Lid', '全家加奶加盖'],
         aim: 'self',
         range: 0,
         radius: 9,
@@ -280,16 +280,16 @@ const trickster: Kit = {
     interval: 1.02,
     magic: true,
     passive: {
-      name: ['臭味相投', 'Smellmates', '臭味相投'],
+      name: ['中毒催屎員', 'Poison Pooper', '中毒催屎员'],
       desc: [
-        '技能使敵人中毒3秒。普攻命中中毒敵人時加傷並使伏地香冷卻縮短0.6秒。',
-        'Skills poison for 3s. Basics against poisoned foes deal extra damage and shave 0.6s off Buried Treasure.',
-        '技能使敌人中毒3秒。普攻命中中毒敌人时加伤并使伏地香冷却缩短0.6秒。',
+        '技能使敵人中毒3秒。普攻命中中毒敵人時加傷並使「草裡有驚屎」冷卻縮短0.6秒。',
+        'Skills poison for 3s. Basics against poisoned foes deal extra damage and shave 0.6s off Landmine No. 2.',
+        '技能使敌人中毒3秒。普攻命中中毒敌人时加伤并使「草里有惊屎」冷却缩短0.6秒。',
       ],
     },
     skills: [
       {
-        name: ['伏地香', 'Buried Treasure', '伏地香'],
+        name: ['草裡有驚屎', 'Landmine No. 2', '草里有惊屎'],
         aim: 'area',
         range: 7,
         radius: 2.5,
@@ -302,7 +302,7 @@ const trickster: Kit = {
         ],
       },
       {
-        name: ['側縮隱匿', 'Skid Marks', '侧缩隐匿'],
+        name: ['人溜味還在', 'Gone with the Wind', '人溜味还在'],
         aim: 'dash',
         range: 4.5,
         radius: 3,
@@ -315,7 +315,7 @@ const trickster: Kit = {
         ],
       },
       {
-        name: ['大地開花', 'Doom in Bloom', '大地开花'],
+        name: ['奶蛙放屁連環爆', 'Chain Reekaction', '奶蛙放屁连环爆'],
         aim: 'area',
         range: 8,
         radius: 4.2,

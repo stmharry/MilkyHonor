@@ -139,12 +139,12 @@ function soyPlays() {
   c.fillStyle = '#092839'
   c.fillRect(0, 0, strip.width, strip.height)
   const samples = [
-    [0, 2, '投擲藥瓶'],
+    [0, 2, '毒瓶請慢用'],
     [0, 9, '藥瓶碎裂'],
-    [1, 2, '端湯滑倒'],
+    [1, 2, '滑一跤燙一排'],
     [1, 6, '熱湯'],
-    [2, 7, '百味釜'],
-    [2, 32, '三味藥霧'],
+    [2, 7, '自己人補外人吐'],
+    [2, 32, '三層限奶酶'],
   ] as const
   for (const [i, [slot, ticks, caption]] of samples.entries()) {
     action('soy', slot, 19, ticks)

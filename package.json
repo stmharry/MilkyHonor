@@ -34,6 +34,7 @@
     "deploy:server": "node scripts/host.mjs --install",
     "deploy:tailnet": "node scripts/host.mjs --install --tailscale",
     "test:portrait": "node --import tsx scripts/portrait.mjs",
+    "test:skill-copy": "node --import tsx scripts/skill-copy.mjs",
     "test:multiplayer": "node --import tsx scripts/multiplayer.mjs",
     "test:broadcast": "node --import tsx scripts/broadcast.mjs",
     "test:host": "node --test scripts/host.test.mjs",

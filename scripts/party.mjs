@@ -158,7 +158,7 @@ await playTest(
       await page.locator('[data-recap] .mh-damage').first().waitFor()
       assert.equal(await page.locator('.mh-damage').count(), 3)
       const text = await page.locator('[data-recap]').textContent()
-      for (const fact of ['阿紅', '普攻', '防禦塔', '聚寶袋', '%']) assert(text.includes(fact), text)
+      for (const fact of ['阿紅', '普攻', '防禦塔', '零錢甩你臉', '%']) assert(text.includes(fact), text)
       assert(!red.frame.roster.some((u) => u.id === host.id && u.recap))
       await shot('recap')
       await resize(390, 844)

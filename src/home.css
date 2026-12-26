@@ -991,7 +991,13 @@ body[data-page='wardrobe'] #spot {
   box-shadow: inset 2px 0 #ffde92;
 }
 .skill-row h3 {
+  flex-wrap: wrap;
+  gap: 0.18em 0.72em;
   justify-content: space-between;
+}
+.skill-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .skill-row small {
   font: 700 0.8em/1.2 var(--body);

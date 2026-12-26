@@ -8,7 +8,7 @@ for (const l of ['tw', 'en', 'cn'] as const) {
   const a = tx(l, '藍方奶蛙', 'Blue Milky Frog', '蓝方奶蛙')
   const b = tx(l, '紅方奶蛙', 'Red Milky Frog', '红方奶蛙')
   const caster = tx(l, '阿志的奶蛙', 'Ace on Milky Frog', '阿志的奶蛙')
-  const skill = tx(l, '利滾利', 'Compound Interest', '利滚利')
+  const skill = tx(l, '六期越繳越多', 'Six Easy Painments', '六期越缴越多')
   const item = tx(l, '十萬伏特電奶刀', '100,000-Volt Milk Knife', '十万伏特电奶刀')
   const camp = tx(l, '藍增益', 'blue buff', '蓝增益')
   const lane = tx(l, '發育路', 'Farm', '发育路')

@@ -716,6 +716,11 @@
   align-content: start;
   gap: 1em;
 }
+@media (max-width: 550px) {
+  .mh-skills {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .mh-skills header {
   grid-column: 1/-1;
   justify-content: center;
@@ -738,12 +743,17 @@
   border-top: var(--fine);
   padding: 0.65em 0.3em;
 }
+.mh-skills section > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .mh-skills small {
   display: inline-flex;
   gap: 0.35em;
   margin-left: 0.65em;
   color: #94ebde;
   align-items: center;
+  white-space: nowrap;
 }
 .mh-dialog p {
   margin: 0.38em 0;

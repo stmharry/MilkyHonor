@@ -62,7 +62,7 @@ test('leaving brush grants one armor-shredding basic and re-entry cannot spam it
   assert.equal(u.state.veilAmbush, 0)
 })
 
-test('Silkstream crosses terrain, damages each foe along the swept path once and readies a basic', () => {
+test('Hem Through Walls crosses terrain, damages each foe along the swept path once and readies a basic', () => {
   const { g, u, v, tick, cast, events } = duel()
   u.attackCd = 0.75
   const w = addPlayer(g.uid(), pick('dog', 1), g.arena)

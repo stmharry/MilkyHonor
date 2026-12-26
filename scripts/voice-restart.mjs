@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { Socket } from 'node:net'
 
-const line = { lang: 'tw', text: '小飛的奶蛙，天墜拳！', mood: 'tense' }
+const line = { lang: 'tw', text: '小飛的奶蛙，嘎嘎墜辣蝦！', mood: 'tense' }
 if (process.send) {
   const replay = process.argv[2] === 'replay'
   let attempts = 0

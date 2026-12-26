@@ -28,22 +28,22 @@ const mouse: Kit = {
     lanes: ['farm'], role: 'marksman', color: '#ffc550',
     hp: 1110, ad: 89, armor: 31, mr: 28, range: 7.3, speed: 5.15, interval: .97,
     passive: {
-      name: ['鼠來寶', 'Penny Pincher', '鼠来宝'],
+      name: ['全隊鼠友價', 'Friends & Rodents', '全队鼠友价'],
       desc: ['擊殺英雄多賺 45 金，助攻多賺 25 金。全隊購物享折扣。', 'Earn 45 extra gold per hero kill or 25 per assist. The whole team gets a shop discount.', '击杀英雄多赚 45 金，助攻多赚 25 金。全队购物享折扣。'],
     },
     skills: [
       {
-        name: ['聚寶袋', 'Pocket Change', '聚宝袋'],
+        name: ['零錢甩你臉', 'Pocket Shotgun', '零钱甩你脸'],
         desc: ['扇形撒出硬幣，正中間多造成 30% 傷害。', 'Spray coins in a fan. The center deals 30% more damage.', '扇形撒出硬币，正中间多造成 30% 伤害。'],
         aim: 'cone', range: 8.5, radius: .52, cd: 5, cost: 35,
       },
       {
-        name: ['招手位移', 'Wave Goodbye', '招手位移'],
+        name: ['滑卡連環刷', 'Swipe to Rapid-Fire', '滑卡连环刷'],
         desc: ['滑向指定處，立即可普攻，攻速提高 40%，持續 2 秒。', 'Slide to the spot, ready a basic attack and gain 40% attack speed for 2s.', '滑向指定处，立即可普攻，攻速提高 40%，持续 2 秒。'],
         aim: 'dash', range: 4.4, radius: .7, cd: 8, cost: 40,
       },
       {
-        name: ['利滾利', 'Compound Interest', '利滚利'],
+        name: ['六期越繳越多', 'Six Easy Painments', '六期越缴越多'],
         desc: ['降下六波金幣雨，每波傷害遞增並減速 25%。', 'Rain down six showers of coins. Each deals more damage and slows by 25%.', '降下六波金币雨，每波伤害递增并减速 25%。'],
         aim: 'area', range: 9, radius: 3.7, cd: 28, cost: 75,
       },
@@ -87,22 +87,22 @@ const fish: Kit = {
     lanes: ['farm', 'mid'], role: 'marksman', color: '#58dfff', magic: true,
     hp: 1080, ad: 80, armor: 28, mr: 32, range: 7.3, speed: 5.1, interval: .93,
     passive: {
-      name: ['如魚得水', 'In the Swim', '如鱼得水'],
+      name: ['河道飆魚仔', 'Fast and Fishious', '河道飙鱼仔'],
       desc: ['河道內移速提高 25%。普攻附加隨法強成長的魔法傷害。', 'Swim 25% faster in the river. Basic attacks deal bonus magic damage based on AP.', '河道内移速提高 25%。普攻附加随法强成长的魔法伤害。'],
     },
     skills: [
       {
-        name: ['水箭', 'Jet Stream', '水箭'],
+        name: ['口水連發器', 'Spitfire Sprinkler', '口水连发器'],
         desc: ['射出穿透水箭。接下來 4 秒攻速提高 50%，普攻附加魔法傷害。', 'Fire a piercing water arrow. Gain 50% attack speed and extra magic damage on attacks for 4s.', '射出穿透水箭。接下来 4 秒攻速提高 50%，普攻附加魔法伤害。'],
         aim: 'line', range: 9, radius: .65, cd: 8, cost: 40,
       },
       {
-        name: ['潛水', 'Gone Fishing', '潜水'],
+        name: ['已讀潛水中', 'Dive on Read', '已读潜水中'],
         desc: ['潛入水中 1 秒，無法被選中，移速提高 40%。', 'Dive for 1s, becoming untargetable and moving 40% faster.', '潜入水中 1 秒，无法被选中，移速提高 40%。'],
         aim: 'self', range: 0, radius: 1, cd: 11, cost: 50,
       },
       {
-        name: ['滿潮之夜', 'High Tide at Midnight', '满潮之夜'],
+        name: ['神奈川急凍浪', 'Kanagawa Cold Snap', '神奈川急冻浪'],
         desc: ['冰潮使範圍內敵人減速 45%，0.9 秒後結冰，造成魔法傷害並暈眩 1.2 秒。', 'An icy tide slows by 45%. After 0.9s it freezes, dealing magic damage and stunning for 1.2s.', '冰潮使范围内敌人减速 45%，0.9 秒后结冰，造成魔法伤害并眩晕 1.2 秒。'],
         aim: 'area', range: 9, radius: 3.6, cd: 32, cost: 80,
       },
@@ -166,22 +166,22 @@ const rabbit: Kit = {
     lanes: ['farm', 'jungle'], role: 'marksman', color: '#ffaacc',
     hp: 1150, ad: 88, armor: 33, mr: 29, range: 7, speed: 5.4, interval: .89,
     passive: {
-      name: ['落地簽收', 'Signed on Landing', '落地签收'],
+      name: ['落地補一槍', 'Hop, Drop & Pop', '落地补一枪'],
       desc: ['每次跳躍重置普攻，3 秒內下一擊加傷，對野怪加倍。', 'Each leap resets your attack. Your next hit within 3s deals bonus damage, doubled against monsters.', '每次跳跃重置普攻，3 秒内下一击加伤，对野怪加倍。'],
     },
     skills: [
       {
-        name: ['逐月步', 'Moon Hop', '逐月步'],
+        name: ['兔脫兩次', 'Double Bunny Hop', '兔脱两次'],
         desc: ['跳過牆壁並閃避飛行道具，2.5 秒內可再跳一次。', 'Leap over walls and dodge incoming shots. Hop again within 2.5s.', '跳过墙壁并闪避飞行道具，2.5 秒内可再跳一次。'],
         aim: 'dash', range: 3.8, radius: .65, cd: 9, cost: 30,
       },
       {
-        name: ['快遞連射', 'Parcel Volley', '快递连射'],
+        name: ['三件到付', 'Triple Parcel Post', '三件到付'],
         desc: ['向目標連射三發包裹，最後一發減速 35%，持續 1 秒。', 'Ship three parcels to one target. The last slows by 35% for 1s.', '向目标连射三发包裹，最后一发减速 35%，持续 1 秒。'],
         aim: 'lock', range: 8, radius: .45, cd: 6, cost: 40,
       },
       {
-        name: ['望月連環', 'Moon Relay', '望月连环'],
+        name: ['三跳還能加單', 'Hop Till They Drop', '三跳还能加单'],
         desc: ['5 秒內可突進三次，每次強化下一擊並減速。擊殺或助攻補回一次突進。', 'Dash three times in 5s. Each primes a heavier, slowing attack. Takedowns restore a dash during the relay.', '5 秒内可突进三次，每次强化下一击并减速。击杀或助攻补回一次突进。'],
         aim: 'dash', range: 4.8, radius: .8, cd: 27, cost: 30,
       },
@@ -255,22 +255,22 @@ const rooster: Kit = {
     lanes: ['farm'], role: 'marksman', color: '#ff8151',
     hp: 1130, ad: 93, armor: 30, mr: 27, range: 7.55, speed: 5, interval: 1,
     passive: {
-      name: ['雞不可失', 'Fourth Alarm', '鸡不可失'],
+      name: ['第四響鬧鈴變形', 'Fourth Alarm Fluffs', '第四响闹铃变形'],
       desc: ['每第四次普攻爆開羽絨，對目標及附近敵人造成額外傷害。', 'Every fourth attack bursts into down, dealing extra damage to the target and nearby foes.', '每第四次普攻爆开羽绒，对目标及附近敌人造成额外伤害。'],
     },
     skills: [
       {
-        name: ['飛羽齊射', 'Fowl Play', '飞羽齐射'],
+        name: ['撒毛扒你甲', 'Armor Plucker', '撒毛扒你甲'],
         desc: ['扇形齊射飛羽，命中後降低敵人雙防 18%，持續 2 秒。', 'Volley feathers in a fan. Hits strip 18% of both defenses for 2s.', '扇形齐射飞羽，命中后降低敌人双防 18%，持续 2 秒。'],
         aim: 'cone', range: 9, radius: .42, cd: 6, cost: 35,
       },
       {
-        name: ['長風振翅', 'Wing and Flee', '长风振翅'],
+        name: ['一扇兩散', 'Flap & Scram', '一扇两散'],
         desc: ['旋風震退身邊敵人，再向指定方向短距離滑翔。', 'Blast nearby enemies away with a cyclone and glide a short distance in the chosen direction.', '旋风震退身边敌人，再向指定方向短距离滑翔。'],
         aim: 'dash', range: 3.6, radius: 3.1, cd: 10, cost: 45,
       },
       {
-        name: ['破霧長鳴', 'Wake the Valley', '破雾长鸣'],
+        name: ['隔壁縣起床', 'Wake the Next County', '隔壁县起床'],
         desc: ['蓄力 0.75 秒，發出超遠穿透風刃，揭露沿途敵人 3 秒。', 'Wind up for 0.75s and send a piercing gust across the valley, revealing enemies hit for 3s.', '蓄力 0.75 秒，发出超远穿透风刃，揭露沿途敌人 3 秒。'],
         aim: 'line', range: 27, radius: 1.05, cd: 30, cost: 75,
       },
@@ -349,22 +349,22 @@ const soy: Kit = {
     lanes: ['mid'], role: 'mage', color: '#9ad55b', magic: true,
     hp: 1200, ad: 79, armor: 32, mr: 34, range: 6.4, speed: 5.1, interval: 1.07,
     passive: {
-      name: ['三味藥霧', 'Third Time’s a Fume', '三味药雾'],
+      name: ['三層限奶酶', 'Lactase Lockdown', '三层限奶酶'],
       desc: ['普攻及技能命中疊藥性，4 秒未命中消退。三層引爆毒霧，持續傷害附近敵人。', 'Attacks and skills add a dose. Doses lapse after 4s without a hit. Three release a cloud that poisons nearby foes.', '普攻及技能命中叠药性，4 秒未命中消退。三层引爆毒雾，持续伤害附近敌人。'],
     },
     skills: [
       {
-        name: ['投擲藥瓶', 'Bottled Trouble', '投掷药瓶'],
+        name: ['毒瓶請慢用', 'Slow Poison To Go', '毒瓶请慢用'],
         desc: ['藥瓶落地碎裂，造成魔法傷害並減速 35%，持續 1.5 秒。', 'Lob a vial that shatters on impact, dealing magic damage and slowing by 35% for 1.5s.', '药瓶落地碎裂，造成魔法伤害并减速 35%，持续 1.5 秒。'],
         aim: 'area', range: 8.7, radius: 2.5, cd: 5, cost: 35,
       },
       {
-        name: ['端湯滑倒', 'Soup Slip', '端汤滑倒'],
+        name: ['滑一跤燙一排', 'Slip, Spill, Scald', '滑一跤烫一排'],
         desc: ['套上護盾滑向指定處，灑出的熱湯燙傷沿途敵人。', 'Gain a shield and skid to the spot, scalding enemies along the way.', '套上护盾滑向指定处，洒出的热汤烫伤沿途敌人。'],
         aim: 'dash', range: 4.5, radius: 1.35, cd: 9, cost: 45,
       },
       {
-        name: ['百味釜·萬藥回春', 'Cure-All Cauldron', '百味釜·万药回春'],
+        name: ['自己人補外人吐', 'Soup or Consequences', '自己人补外人吐'],
         desc: ['熬煮一大鍋湯，4 秒內每半秒毒傷敵人並治療友軍。', 'Brew a huge pot for 4s. Every half second it poisons foes and heals allies.', '熬煮一大锅汤，4 秒内每半秒毒伤敌人并治疗友军。'],
         aim: 'area', range: 7.5, radius: 5.2, cd: 35, cost: 80,
       },
@@ -423,22 +423,22 @@ const tea: Kit = {
     lanes: ['mid'], role: 'mage', color: '#d69cff', magic: true,
     hp: 1110, ad: 78, armor: 29, mr: 32, range: 6.5, speed: 5.3, interval: 1.05,
     passive: {
-      name: ['再來一杯', 'Free Refills', '再来一杯'],
-      desc: ['分身跟著發出茶浪，造成一半傷害。同一敵人最多被一道分身茶浪擊中。', 'Clones mirror Tea Wave at half damage. Only one mirrored wave can hit each enemy per cast.', '分身跟着发出茶浪，造成一半伤害。同一敌人最多被一道分身茶浪击中。'],
+      name: ['分身也要潑', 'Copy, Paste, Splash', '分身也要泼'],
+      desc: ['分身同步施放「潑到慢半拍」，傷害減半。每次施放，每名敵人最多吃到一道分身的浪。', 'Clones mirror Splash and Lag at half damage. Only one mirrored wave can hit each enemy per cast.', '分身同步施放「泼到慢半拍」，伤害减半。每次施放，每名敌人最多吃到一道分身的浪。'],
     },
     skills: [
       {
-        name: ['空杯戲', 'Shell Game', '空杯戏'],
+        name: ['真假我換位', 'Trading Faces', '真假我换位'],
         desc: ['在指定處造出分身並短暫隱身。4 秒內再施放可與存活的分身換位。', 'Place a double and briefly vanish. Cast again within 4s to swap places while it lives.', '在指定处造出分身并短暂隐身。4 秒内再施放可与存活的分身换位。'],
         aim: 'area', range: 5.5, radius: .85, cd: 10, cost: 30,
       },
       {
-        name: ['茶浪', 'Tea Wave', '茶浪'],
-        desc: ['潑出穿透茶浪，造成魔法傷害並減速 40%，持續 1.5 秒。', 'Send a wave through enemies, dealing magic damage and slowing by 40% for 1.5s.', '泼出穿透茶浪，造成魔法伤害并减速 40%，持续 1.5 秒。'],
+        name: ['潑到慢半拍', 'Splash and Lag', '泼到慢半拍'],
+        desc: ['潑出穿透敵人的波浪，造成魔法傷害並減速 40%，持續 1.5 秒。', 'Send a wave through enemies, dealing magic damage and slowing by 40% for 1.5s.', '泼出穿透敌人的波浪，造成魔法伤害并减速 40%，持续 1.5 秒。'],
         aim: 'line', range: 9.4, radius: 1.2, cd: 5, cost: 35,
       },
       {
-        name: ['海市蜃樓', 'Triple Steep', '海市蜃楼'],
+        name: ['三個我全炸啦', 'Triple Trouble', '三个我全炸啦'],
         desc: ['三個分身包圍目標區。1.2 秒後存活分身爆開，重疊爆炸傷害降低。', 'Three doubles surround the spot. Survivors burst after 1.2s. Overlapping blasts deal reduced damage.', '三个分身包围目标区。1.2 秒后存活分身爆开，重叠爆炸伤害降低。'],
         aim: 'area', range: 8, radius: 3, cd: 30, cost: 75,
       },
@@ -516,22 +516,22 @@ const little: Kit = {
     lanes: ['mid'], role: 'mage', color: '#79e4b6', magic: true,
     hp: 1090, ad: 76, armor: 28, mr: 30, range: 6.6, speed: 5.25, interval: 1.06,
     passive: {
-      name: ['長大了啦', 'Growing Pains', '长大了啦'],
+      name: ['升級先長腳', 'Level Up, Shoe Up', '升级先长脚'],
       desc: ['每升一級，腳印半徑增加 0.1 米。10 級起，踩擊額外造成 30% 傷害。', 'Each level adds 0.1m to your footprint. From level 10, stomps deal 30% more damage.', '每升一级，脚印半径增加 0.1 米。10 级起，踩击额外造成 30% 伤害。'],
     },
     skills: [
       {
-        name: ['大腳丫', 'Bigfoot', '大脚丫'],
+        name: ['大腳蓋章', 'Sole Stamp', '大脚盖章'],
         desc: ['0.55 秒後巨腳踩落，造成魔法傷害並擊飛敵人 0.65 秒。', 'After 0.55s, stomp the area for magic damage and knock enemies up for 0.65s.', '0.55 秒后巨脚踩落，造成魔法伤害并击飞敌人 0.65 秒。'],
         aim: 'area', range: 8.5, radius: 2.1, cd: 5.5, cost: 35,
       },
       {
-        name: ['有樣學樣', 'Copy Croak', '有样学样'],
-        desc: ['模仿其他英雄在 8 秒內最近施放的技能，敵我皆可。無招可學時改用大腳丫。', 'Copy the latest ally or enemy skill from the last 8s. If none is available, use Bigfoot.', '模仿其他英雄在 8 秒内最近施放的技能，敌我皆可。无招可学时改用大脚丫。'],
+        name: ['借我抄一下', 'Copy That Homework', '借我抄一下'],
+        desc: ['模仿其他英雄在 8 秒內最近施放的技能，敵我皆可。無招可學時改用「大腳蓋章」。', 'Copy the latest ally or enemy skill from the last 8s. If none is available, use Sole Stamp.', '模仿其他英雄在 8 秒内最近施放的技能，敌我皆可。无招可学时改用「大脚盖章」。'],
         aim: 'area', range: 10, radius: 2, cd: 10, cost: 55,
       },
       {
-        name: ['山谷複誦', 'Echo Valley', '山谷复诵'],
+        name: ['戲弄壁諾機兩次', 'Encore Machine', '戏弄壁诺机两次'],
         desc: ['立即刷新前兩招。4 秒內施放的技能在 0.45 秒後免費重複一次。', 'Ready both other skills. For 4s, each spell echoes once after 0.45s at no extra cost.', '立即刷新前两招。4 秒内施放的技能在 0.45 秒后免费重复一次。'],
         aim: 'self', range: 0, radius: 1.5, cd: 36, cost: 80,
       },

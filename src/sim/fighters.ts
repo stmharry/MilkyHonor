@@ -62,7 +62,7 @@ const frog: Kit = {
     speed: 5.2,
     interval: 0.97,
     passive: {
-      name: ['托腮蓄勁', 'Chin Up', '托腮蓄劲'],
+      name: ['忍笑兩秒拳', 'Hold the Laugh', '忍笑两秒拳'],
       desc: [
         '站定停手 2 秒，下一拳加傷並緩速。',
         'Stand idle for 2s. Your next basic packs extra damage and a slow.',
@@ -71,7 +71,7 @@ const frog: Kit = {
     },
     skills: [
       skill(
-        ['伸縮連拳', 'Spring Knuckles', '伸缩连拳'],
+        ['買一拳送兩拳', 'Buy One, Get Bruised', '买一拳送两拳'],
         [
           '向前連打三拳，最後一拳最重。',
           'Throw three straight punches. Save the heavy one for last.',
@@ -84,7 +84,7 @@ const frog: Kit = {
         35,
       ),
       skill(
-        ['翻滾反擊', 'Roll with It', '翻滚反击'],
+        ['翻滾碰瓷拳', 'Roll & Retaliate', '翻滚碰瓷拳'],
         [
           '翻滾減傷 55%。一秒內挨打就回敬一記暈拳。',
           'Roll with 55% damage reduction. Take a hit within 1s to stun nearby foes.',
@@ -97,7 +97,7 @@ const frog: Kit = {
         45,
       ),
       skill(
-        ['天墜拳', 'Skyfall Fist', '天坠拳'],
+        ['嘎嘎墜辣蝦', 'Prawn Slam', '嘎嘎坠辣虾'],
         [
           '躍過障礙，重拳落地擊飛周圍敵人。',
           'Leap over terrain and punch the ground. Everyone nearby gets airtime.',
@@ -192,7 +192,7 @@ const cat: Kit = {
     speed: 5.6,
     interval: 0.84,
     passive: {
-      name: ['背後有貓', 'Behind Mew', '背后有猫'],
+      name: ['背對我試試', 'Backstabby Tabby', '背对我试试'],
       desc: [
         '從背後普攻必定暴擊，冷卻 3 秒。',
         'Basic attacks from behind always crit. 3s cooldown.',
@@ -201,7 +201,7 @@ const cat: Kit = {
     },
     skills: [
       skill(
-        ['踏影', 'Shadow Step', '踏影'],
+        ['喵到你背後', 'Blink Behind Mew', '喵到你背后'],
         [
           '瞬移到敵後，劃傷並緩速，刷新普攻。0.6 秒內可對該目標背襲。',
           'Blink behind a foe, scratch and slow them. Ready a basic attack and allow a backstab for 0.6s.',
@@ -214,7 +214,7 @@ const cat: Kit = {
         35,
       ),
       skill(
-        ['攀牆突襲', 'Rooftop Pounce', '攀墙突袭'],
+        ['翻牆拆沙發', 'Wall Claw', '翻墙拆沙发'],
         [
           '撲向落點。翻過牆時額外加傷並破甲。',
           'Pounce on nearby foes. Vault a wall for extra damage and armor shred.',
@@ -227,7 +227,7 @@ const cat: Kit = {
         40,
       ),
       skill(
-        ['千簷踏雪', 'Nine Lives on Ice', '千檐踏雪'],
+        ['三撓一收工', 'Three Claws and a Cut', '三挠一收工'],
         [
           '穿梭目標三次後斬擊收尾，敵人傷得越重，尾刀越痛。',
           'Dash through a foe three times, then finish with a slash that scales with missing health.',
@@ -321,7 +321,7 @@ const powder: Kit = {
     speed: 5.1,
     interval: 1.08,
     passive: {
-      name: ['叉腰震懾', 'Arms Akimbo', '叉腰震慑'],
+      name: ['叉腰你就軟', 'Hands on Hips, DPS Dips', '叉腰你就软'],
       desc: [
         '挨打時叉腰，附近敵人傷害降低 20%，持續 2 秒。冷卻 8 秒。',
         'When hit, strike a pose. Nearby foes deal 20% less damage for 2s. 8s cooldown.',
@@ -330,7 +330,7 @@ const powder: Kit = {
     },
     skills: [
       skill(
-        ['牽星索', 'Star Lasso', '牵星索'],
+        ['你不來我飛', 'Get Over Here-ish', '你不来我飞'],
         [
           '拉回首名敵人。沒套中？沿繩飛去！',
           'Reel in the first foe. Miss and ride the rope instead!',
@@ -343,7 +343,7 @@ const powder: Kit = {
         40,
       ),
       skill(
-        ['霸體抱摔', 'Bear Hug', '霸体抱摔'],
+        ['背摔免排隊', 'Suplex Express', '背摔免排队'],
         [
           '免控並把敵人摔到背後，震暈落點周圍敵人。',
           'Ignore control and suplex a foe behind you, stunning the landing area.',
@@ -356,7 +356,7 @@ const powder: Kit = {
         50,
       ),
       skill(
-        ['落日牽星', 'Sunset Orbit', '落日牵星'],
+        ['吸成一團摔', 'Dumpling Dunk', '吸成一团摔'],
         [
           '牽引附近敵人，蓄力後重摔擊飛。',
           'Draw nearby foes into orbit, then slam them skyward after a delay.',
@@ -443,7 +443,7 @@ const bean: Kit = {
     speed: 5,
     interval: 1.12,
     passive: {
-      name: ['小短腿', 'Tiny Strides', '小短腿'],
+      name: ['腿短要助跑', 'Tiny Legs, Turbo', '腿短要助跑'],
       desc: [
         '連跑 1.5 秒後加速 22%，停下就得重跑。',
         'Run for 1.5s to gain 22% speed. Keep those little feet moving!',
@@ -452,7 +452,7 @@ const bean: Kit = {
     },
     skills: [
       skill(
-        ['滾石', 'Boulder Dash', '滚石'],
+        ['卡腳塞起飛', 'Trip and Launch', '卡脚塞起飞'],
         [
           '化身滾石，免控衝鋒並擊飛沿途敵人。',
           'Roll with control immunity, launching each foe in your path.',
@@ -465,7 +465,7 @@ const bean: Kit = {
         40,
       ),
       skill(
-        ['圓滾護盾', 'Bubble Wrap', '圆滚护盾'],
+        ['豆皮防撞墊', 'Beanbag Bumper', '豆皮防撞垫'],
         [
           '套上 3 秒護盾，震傷並緩速附近敵人。',
           'Wrap up in a 3s shield. The shock wave hurts and slows nearby foes.',
@@ -478,7 +478,7 @@ const bean: Kit = {
         45,
       ),
       skill(
-        ['千層沙浪', 'Dune Skipper', '千层沙浪'],
+        ['彈彈完蛋', 'Bounce, Bounce, Bye', '弹弹完蛋'],
         [
           '連彈三次，前兩跳緩速，最後一跳大範圍擊飛。',
           'Bounce three times. Slow twice, then launch foes in a wide splash.',
@@ -580,16 +580,16 @@ const sigma: Kit = {
     speed: 5.45,
     interval: 0.9,
     passive: {
-      name: ['三拍借時', 'Triple Time', '三拍借时'],
+      name: ['第三拍偷三秒', 'Three-Second Heist', '第三拍偷三秒'],
       desc: [
-        '每隔 0.4 至 1.6 秒命中一次，第三拍加傷並縮短瞬步冷卻 3 秒。',
-        'Land hits 0.4–1.6s apart. Beat three deals extra damage and trims 3s off your blink.',
-        '每隔 0.4 至 1.6 秒命中一次，第三拍加伤并缩短瞬步冷却 3 秒。',
+        '每隔 0.4 至 1.6 秒命中一次，第三拍加傷並縮短第二招冷卻 3 秒。',
+        'Land hits 0.4–1.6s apart. Beat three deals extra damage and cuts the second skill’s cooldown by 3s.',
+        '每隔 0.4 至 1.6 秒命中一次，第三拍加伤并缩短二技能冷却 3 秒。',
       ],
     },
     skills: [
       skill(
-        ['跨肩重拳', 'Over the Shoulder', '跨肩重拳'],
+        ['過肩退貨拳', 'Return to Sender', '过肩退货拳'],
         [
           '翻過敵人肩頭，回身重拳將其推向起點。',
           'Vault a foe and punch them back toward your starting spot.',
@@ -602,7 +602,7 @@ const sigma: Kit = {
         40,
       ),
       skill(
-        ['逆時鐘瞬步', 'Counterclockwise', '逆时钟瞬步'],
+        ['逆時針切披薩', 'Quarter-Past Slash', '逆时针切披萨'],
         [
           '繞指定敵人逆時針瞬移四分之一圈，切過沿途敵人。',
           'Blink a quarter turn counterclockwise around a foe. Slash enemies along the way.',
@@ -615,7 +615,7 @@ const sigma: Kit = {
         40,
       ),
       skill(
-        ['停刻·借回明天', 'Borrow Tomorrow', '停刻·借回明天'],
+        ['你沒卡我按的', 'Lag on Purpose', '你没卡我按的'],
         [
           '時域先緩速，1.2 秒後凍結敵人。期間挨打，反擊加傷並獲得護盾。',
           'Slow a field, then freeze it after 1.2s. Take a hit during the windup for bonus damage and a shield.',
@@ -686,7 +686,7 @@ const dog: Kit = {
     speed: 5.45,
     interval: 0.9,
     passive: {
-      name: ['集點換骨', 'Loyalty Card', '集点换骨'],
+      name: ['第三口回甘', 'Bite Three, Heal Free', '第三口回甘'],
       desc: [
         '連續普攻同一目標，每第三口加傷並回血。',
         'Keep biting the same target. Every third bite hits harder and heals you.',
@@ -695,7 +695,7 @@ const dog: Kit = {
     },
     skills: [
       skill(
-        ['追風嗅跡', 'Sniff Test', '追风嗅迹'],
+        ['草裡有狗味', 'Sniff & Sprint', '草里有狗味'],
         [
           '加速 3 秒，嗅出附近草叢中及隱身的敵人。',
           'Speed up for 3s and sniff out nearby enemies, even in brush or stealth.',
@@ -708,7 +708,7 @@ const dog: Kit = {
         35,
       ),
       skill(
-        ['飛撲破防', 'Guard Dog', '飞扑破防'],
+        ['飛撲拆包裝', 'Pounce & Unwrap', '飞扑拆包装'],
         [
           '撲向落點，撕裂附近敵人 30% 防禦，持續 3 秒。',
           'Pounce and tear through 30% of nearby foes’ defenses for 3s.',
@@ -721,7 +721,7 @@ const dog: Kit = {
         40,
       ),
       skill(
-        ['風信快遞', 'Express Delivery', '风信快递'],
+        ['追尾請簽收', 'Signed, Sealed, Stunned', '追尾请签收'],
         [
           '標記遠敵並追蹤衝鋒，撞暈收件人。定身可中斷。',
           'Mark a distant foe and home in to deliver a stun. Roots stop delivery.',
@@ -811,7 +811,7 @@ const veil: Kit = {
     speed: 5.8,
     interval: 0.82,
     passive: {
-      name: ['撕皮破綻', 'Paper Cut', '撕皮破绽'],
+      name: ['一刀開兩衩', 'Two-for-One Rip', '一刀开两衩'],
       desc: [
         '施招後 3 秒內或出草瞬間，下次普攻追加物傷、削弱雙防 22% 並加速 30%。草叢伏擊冷卻 4 秒。',
         'Cast a skill or emerge from brush to prime one basic attack. Deal bonus damage, shred 22% defenses and gain 30% speed. Skill window 3s, brush cooldown 4s.',
@@ -820,7 +820,7 @@ const veil: Kit = {
     },
     skills: [
       skill(
-        ['掠影裁風', 'Silkstream', '掠影裁风'],
+        ['穿牆改褲長', 'Hem Through Walls', '穿墙改裤长'],
         [
           '高速越牆，斬擊途經的所有敵人，落地刷新普攻。',
           'Dash through walls, cutting every enemy on the path. Ready a basic attack on landing.',
@@ -833,7 +833,7 @@ const veil: Kit = {
         50,
       ),
       skill(
-        ['斷絃尾鞭', 'Whiplash', '断弦尾鞭'],
+        ['落單加一鞭', 'Single Tail Surcharge', '落单加一鞭'],
         [
           '蓄勢 0.25 秒後抽擊，減速 50% 持續 1 秒。首個目標 4 米內若無其隊友英雄，加傷 30%。穿透後傷害減半。',
           'Snap after 0.25s, slowing by 50% for 1s. The first target takes 30% more if no allied hero is within 4m. Further hits deal half damage.',
@@ -846,11 +846,11 @@ const veil: Kit = {
         50,
       ),
       skill(
-        ['天衣無縫 · 絕殺', 'Seamless Execution', '天衣无缝 · 绝杀'],
+        ['交叉剪到見骨', 'Cross My Shears', '交叉剪到见骨'],
         [
-          '薄如一線，短暫無法被選中，交叉雙斬，末擊追加已損生命傷害。現身時加速，斬殺英雄刷新掠影裁風。',
-          'Vanish and cross-cut twice. The last cut scales with missing health. Emerge with a speed burst. A takedown with the finisher resets Silkstream.',
-          '薄如一线，短暂无法被选中，交叉双斩，末击追加已损生命伤害。现身时加速，斩杀英雄刷新掠影裁风。',
+          '薄如一線，短暫無法被選中，交叉雙斬，末擊追加已損生命傷害。現身時加速，斬殺英雄刷新「穿牆改褲長」。',
+          'Vanish and cross-cut twice. The last cut scales with missing health. Emerge with a speed burst. A takedown with the finisher resets Hem Through Walls.',
+          '薄如一线，短暂无法被选中，交叉双斩，末击追加已损生命伤害。现身时加速，斩杀英雄刷新「穿墙改裤长」。',
         ],
         'lock',
         6.7,

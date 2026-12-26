@@ -17,7 +17,7 @@ const engine = async () => {
   return bytes
 }
 const newHost = () => new SpeechCache(engine, 3500, 240, 24 * 1024 * 1024, undefined, dir)
-const line = { lang: 'tw', text: '小飛的奶蛙，天墜拳！', mood: 'tense' }
+const line = { lang: 'tw', text: '小飛的奶蛙，嘎嘎墜辣蝦！', mood: 'tense' }
 const host = newHost()
 try {
   await host.say(line)
