@@ -127,7 +127,7 @@ function start() {
     }
     return surface
   }
-  const sound = new Sound()
+  const sound = new Sound(!tv)
   let home: Home | undefined
   let meta: Meta
   let showcase: Showcase | undefined

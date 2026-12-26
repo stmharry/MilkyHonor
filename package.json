@@ -66,6 +66,7 @@
     "voices:check": "node --import tsx scripts/hero-voices.mjs --check",
     "test:voice-play": "node --import tsx scripts/voice-play.mjs",
     "test:music": "node --import tsx scripts/music.mjs",
+    "test:audio-start": "node --import tsx scripts/audio-start.mjs",
     "test:sfx": "node --import tsx scripts/sfx.mjs",
     "test:score-gestures": "node --import tsx scripts/score-gestures.mjs",
     "test:halftime": "node --import tsx scripts/halftime.mjs",

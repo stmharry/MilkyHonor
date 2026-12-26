@@ -2,6 +2,7 @@
 
 ## 1.8.0 · 2026-12-26
 
+- On a cold start, lifting your finger can now start music even when the initial touch left audio suspended. A successful resume also restores the mix when the browser omits its state-change event.
 - 小奶蛙 has seven new recordings. Each match warms the next ultimate and takedown. The soundtrack holds one decoded song and combat sounds reuse their mixer nodes.
 - A TV invitation opens the desk before loading the 3D engine. Commentary can prepare one follow-up while the current sentence finishes.
 - Hero shadows and team rings share draw calls. Auto quality steps down resolution before reducing shadows and waits for sustained recovery.

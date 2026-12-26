@@ -438,3 +438,117 @@ test('only distinct early songs are shared on first claim, and a blocked install
   assert.deepEqual(received, ['milky-swing', 'milky-latin'].map((name) =>
     'https://example.org/MilkyHonor/audio/' + name + '.mp3'))
 })
+
+function coldStart(t: TestContext, policy = 'disallowed', protectedSession = false) {
+  const win = new EventTarget()
+  const doc = Object.assign(new EventTarget(), { hidden: false })
+  const session = { type: 'auto' }
+  const contexts: Context[] = []
+  let granted = false
+  let elapsed = 0
+  const originalPrefs = { ...prefs }
+  const originals = new Map<string, PropertyDescriptor | undefined>()
+  for (const [k, v] of Object.entries({
+    window: win,
+    document: doc,
+    navigator: {
+      getAutoplayPolicy: () => policy,
+      get audioSession() {
+        if (protectedSession) throw Error('No audio session access')
+        return session
+      },
+    },
+    AudioContext: class extends Context {
+      state = 'suspended'
+      constructor() {
+        super()
+        contexts.push(this)
+      }
+      async resume() {
+        this.resumes++
+        if (!granted && policy !== 'allowed') return new Promise<void>(() => {})
+        await Promise.resolve()
+        // Model the successful WebKit path without any statechange event.
+        this.state = 'running'
+      }
+    },
+  })) {
+    originals.set(k, Object.getOwnPropertyDescriptor(globalThis, k))
+    Object.defineProperty(globalThis, k, { value: v, configurable: true })
+  }
+  t.mock.method(performance, 'now', () => elapsed)
+  t.mock.method(globalThis, 'fetch', async (url: string) =>
+    url.includes('/milky-') ? new Response('offline-song') : new Response(null, { status: 503 }))
+  t.after(() => {
+    Object.assign(prefs, originalPrefs)
+    for (const [k, v] of originals)
+      if (v) Object.defineProperty(globalThis, k, v)
+      else Reflect.deleteProperty(globalThis, k)
+  })
+  return {
+    session, contexts, doc,
+    send(event: string, allow = false) {
+      granted = allow
+      elapsed += 50
+      win.dispatchEvent(new Event(event))
+    },
+  }
+}
+
+for (const gesture of ['touchend', 'click', 'pointerup', 'keydown']) {
+  test('a stalled pointerdown does not consume ' + gesture + ' activation 50 ms later', async (t) => {
+    const { contexts, session, send } = coldStart(t)
+    const sound = new Sound()
+    assert.equal(contexts.length, 0)
+    send('pointerdown')
+    const ctx = contexts[0]
+    assert.equal(ctx.resumes, 1)
+    assert.equal(ctx.sources.length, 1)
+    assert.equal(session.type, 'playback')
+    assert(!sound.music.current.playing)
+    send(gesture, true)
+    assert.equal(ctx.resumes, 2)
+    assert.equal(ctx.sources.length, 2)
+    await flush()
+    assert.equal(session.type, 'playback')
+    assert(sound.music.current.playing)
+    assert.equal(ctx.last.buffer?.duration, 35)
+    send('click', true)
+    await flush()
+    assert.equal(contexts.length, 1)
+    assert.equal(ctx.resumes, 2)
+    assert.equal(ctx.sources.length, 3, 'two silent primes and one song')
+    send('pagehide')
+    assert.equal(session.type, 'auto')
+    assert(!sound.music.current.playing)
+    send('pageshow', true)
+    assert(sound.music.current.playing)
+    assert.equal(session.type, 'playback')
+    sound.toggle()
+    assert.equal(session.type, 'auto')
+    assert(!sound.music.current.playing)
+    sound.effects.dispose()
+  })
+}
+
+test('granted autoplay starts once on silent promise resolution and a locked session does not block it', async t => {
+  const { contexts } = coldStart(t, 'allowed', true)
+  const sound = new Sound()
+  await flush()
+  assert(sound.music.current.playing)
+  assert.equal(contexts.length,1)
+  assert.equal(contexts[0].sources.length,1)
+  sound.effects.dispose()
+})
+
+test('saved mute and a hidden startup do not request audio even if autoplay is granted', async t => {
+  const { contexts, session, doc } = coldStart(t,'allowed')
+  prefs.muted = true
+  new Sound()
+  prefs.muted = false
+  doc.hidden = true
+  new Sound()
+  await flush()
+  assert.equal(contexts.length,0)
+  assert.equal(session.type,'auto')
+})

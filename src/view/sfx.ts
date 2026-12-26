@@ -121,7 +121,7 @@ export class Sfx {
   private mix?: Hybrid
   private resuming?: Promise<void>
   private attempted = -Infinity
-  private gestureResume = false
+  private primed = false
   private readonly actions = new ActionAudio()
   private volume = 0.65
   private readonly cache = new Map<Stinger, AudioBuffer>()
@@ -137,7 +137,9 @@ export class Sfx {
 
   constructor(private readonly onStateChange?: () => void) {}
 
-  unlock(gesture = true): void {
+  // A permitted desktop autoplay can start music before the first gesture.
+  // Reserve the effects download and silent prime for an actual interaction.
+  private prepare(): void {
     if (this.disposed || typeof AudioContext === 'undefined') return
     try {
       if (this.context?.state === 'closed') this.detach()
@@ -151,25 +153,41 @@ export class Sfx {
         ctx.addEventListener?.('statechange', this.changed)
         this.mix = new Hybrid(ctx, this.master)
         this.mix.mute(!this.volume)
-        // Begin both loads, but never await a network request on the input path.
-        if (typeof ctx.decodeAudioData === 'function') void this.mix.load()
+      }
+    } catch {
+      // A restricted view may only grant a context on a later gesture.
+    }
+  }
+
+  unlock(gesture = true): void {
+    this.prepare()
+    const ctx = this.context
+    if (!ctx || !this.master || this.disposed) return
+    const suspended = ctx.state !== 'running'
+    if (gesture && (!this.primed || suspended)) {
+      try {
         const prime = ctx.createBufferSource()
         prime.buffer = ctx.createBuffer(1, 1, ctx.sampleRate)
         prime.connect(this.master)
         prime.onended = () => prime.disconnect()
         prime.start()
+        this.primed = true
+      } catch {
+        // A failed prime must never consume the opportunity to resume.
       }
-      // A resume promise can remain unsettled across an iOS interruption.
-      // A real tap must supersede a background attempt, even in the same frame.
+    }
+    try {
+      // Touch release and click can grant activation even when the initial
+      // pointerdown left its promise pending. Throttle background events only.
       const now = performance.now()
-      if (
-        this.context.state !== 'running' &&
-        (!this.resuming || now - this.attempted >= 400 || (gesture && !this.gestureResume))
-      ) {
-        this.gestureResume = gesture
+      if (suspended && (gesture || !this.resuming || now - this.attempted >= 400)) {
         this.attempted = now
-        const request = this.context
+        const request = ctx
           .resume()
+          .then(() => {
+            // Some WebKit builds resolve without a statechange notification.
+            if (this.context === ctx && ctx.state === 'running') this.onStateChange?.()
+          })
           .catch(() => {})
           .finally(() => {
             if (this.resuming === request) this.resuming = undefined
@@ -179,6 +197,7 @@ export class Sfx {
     } catch {
       // Some embedded web views deny audio, even during a gesture.
     }
+    if (gesture && typeof ctx.decodeAudioData === 'function') void this.mix?.load()
   }
 
   private changed = () => {
@@ -321,6 +340,7 @@ export class Sfx {
 
   private detach() {
     this.context?.removeEventListener?.('statechange', this.changed)
+    this.primed = false
     this.resuming = undefined
     this.mix?.dispose()
     this.mix = undefined
