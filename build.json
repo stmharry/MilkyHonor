@@ -1,7 +1,7 @@
 {
-  "version": "0.5.0",
-  "revision": "cc4470cbe2400eb139bfd27a6c0008fdde34b7b8",
-  "fingerprint": "a9b13af42230ec257cfa",
+  "version": "0.5.1",
+  "revision": "a04f1ae6a618b0e13283cc6613c93710c7557d35",
+  "fingerprint": "9211c01682b8caba3ef3",
   "assets": [
     {
       "path": "app-192.png",
@@ -34,14 +34,14 @@
       "sha256": "48b2ed382408fd9851ec3c3ac82ddf850d6e1435167617c33c1a43c7fbb5b81c"
     },
     {
+      "path": "assets/index-CKgX1LR5.js",
+      "bytes": 551673,
+      "sha256": "9b6b6cf5b675afee8af7a3b0d801605bf6d972173fa5e8b2e78ffe47966dee66"
+    },
+    {
       "path": "assets/index-D4t4pT-o.css",
       "bytes": 117918,
       "sha256": "89068d1c8de0c12dfc76e7a4a8fad1ec9cec44a99ec47cdcc1a0a0a03be1a3fc"
-    },
-    {
-      "path": "assets/index-o62GLO7Z.js",
-      "bytes": 551240,
-      "sha256": "83ea58e253cb424beb6bc7d2267d226161941d1ff5f56b024db2ae3e241b5d73"
     },
     {
       "path": "audio/across-the-tea-gardens.mp3",
@@ -96,7 +96,7 @@
     {
       "path": "index.html",
       "bytes": 1683,
-      "sha256": "6fee238fa7ae245c7dafa167e6967e4b14710fec22c2bed7a806daaadeff3e11"
+      "sha256": "c01ac76d7efd7b3848321bc52ec740fde03433399ffeaeec1bf4d33885b926d9"
     },
     {
       "path": "manifest.webmanifest",
@@ -111,7 +111,7 @@
     {
       "path": "play.html",
       "bytes": 1683,
-      "sha256": "6fee238fa7ae245c7dafa167e6967e4b14710fec22c2bed7a806daaadeff3e11"
+      "sha256": "c01ac76d7efd7b3848321bc52ec740fde03433399ffeaeec1bf4d33885b926d9"
     },
     {
       "path": "portraits/bean.webp",
@@ -199,5 +199,5 @@
       "sha256": "0e1f41c970c3dfc30ba3229dd13fa0c9279700bd850ae628674796937bb2e47f"
     }
   ],
-  "worker": "dffc3cad446f4d8c205c253d27abccd46cd64220ce184875474e3d12331bbcf4"
+  "worker": "36758b45242439ae5c4d18b714bc699b5f30aa8c3fabb59b2c8cdc50f7c279cd"
 }
