@@ -1,7 +1,7 @@
 {
-  "version": "1.1.1",
-  "revision": "82992ef5e61d292350e5d68a143e2a3316c462d4",
-  "fingerprint": "c0a7054f29386d1b0cdb",
+  "version": "1.2.0",
+  "revision": "fb78265d52861c78b864cf9f306aa2c5ad539b90",
+  "fingerprint": "096b135cd1cd58b5a481",
   "assets": [
     {
       "path": "app-192.png",
@@ -34,9 +34,9 @@
       "sha256": "ddd3ad364b8aecb26a88e4833637e220d2193ee1bfec9e492308c948f46cf8b3"
     },
     {
-      "path": "assets/catalog-BlU6HlW4.js",
-      "bytes": 72846,
-      "sha256": "4f486722dcb88bbc93ff927d9a756c08617d3620b5197f03e9ce005cd0dcea52"
+      "path": "assets/catalog-BdyAykkj.js",
+      "bytes": 83192,
+      "sha256": "0ed21f4713c629f81327751490cabb48f56974731b3d3e4914284318b3677e2c"
     },
     {
       "path": "assets/engine-CmdmZb7C.js",
@@ -44,14 +44,14 @@
       "sha256": "7d683fd6c3ea2c2ab625c061a508363137d4702a03a63f522a1fa4f31429b33d"
     },
     {
-      "path": "assets/index-BNs37GUr.js",
-      "bytes": 842620,
-      "sha256": "a8327618838e00f122f16bae34fedfd9d10dbf17b4dd237dd6a8e886c1fafa5e"
+      "path": "assets/index-C_qNTj-P.js",
+      "bytes": 846666,
+      "sha256": "6322d8f77c4576b7d858af77615580bc2cd43d99a84a78099802f7a0e8c42281"
     },
     {
-      "path": "assets/index-JCI9rO_h.css",
-      "bytes": 163062,
-      "sha256": "7463870f6489d693fd505038a41821f2e2f69d19f98b65166b4d04c0e1db08aa"
+      "path": "assets/index-G0lCQnuB.css",
+      "bytes": 168770,
+      "sha256": "119dddec51da6480df45c0bb1336b9040136d90c407aa3890eda1e145a40a808"
     },
     {
       "path": "audio/across-the-tea-gardens.mp3",
@@ -65,13 +65,13 @@
     },
     {
       "path": "fonts/Cloudrise.woff2",
-      "bytes": 509596,
-      "sha256": "045836d87e8b0d39e5ca69453efd8de78e57400e803158c738941a7f605ca20a"
+      "bytes": 514676,
+      "sha256": "a1ddbf37f6054f80a25b0fca4fa1a6a8e15d9a6acf16461129dde17f8335582e"
     },
     {
       "path": "fonts/Daybreak.woff2",
-      "bytes": 55224,
-      "sha256": "46e6c1504dd028e6976646fba3ed086e7604526a737b4123e3ece573e4134b5a"
+      "bytes": 55300,
+      "sha256": "e0afa81eb0bb793190c4b6392c5a87f1eda2d4fb7ff4a81f37ce8cfdb2af6e0a"
     },
     {
       "path": "fonts/cinzel-OFL.txt",
@@ -106,7 +106,7 @@
     {
       "path": "index.html",
       "bytes": 1760,
-      "sha256": "5350e9d6fe97e86bd0d6b33cd20ea5d09a8edb65a7d13dfa335a8ad5141b9b15"
+      "sha256": "9fac9e1304aa513e85e505fd01c2f343ad781be96be3aea85b2f3c3cc96f3830"
     },
     {
       "path": "manifest.webmanifest",
@@ -121,7 +121,7 @@
     {
       "path": "play.html",
       "bytes": 1760,
-      "sha256": "5350e9d6fe97e86bd0d6b33cd20ea5d09a8edb65a7d13dfa335a8ad5141b9b15"
+      "sha256": "9fac9e1304aa513e85e505fd01c2f343ad781be96be3aea85b2f3c3cc96f3830"
     },
     {
       "path": "portraits/bean.webp",
@@ -469,5 +469,5 @@
       "sha256": "168827426cb86205bc7992963b1d152651a153e65da8b1e1e79902d55e661f80"
     }
   ],
-  "worker": "6ec180349af6c3e8b5ab3168f7a70086b838a365411efe35a9a5b3935ff2e3cf"
+  "worker": "66445168e74a63d373992e5920fafc2db050e34c3d34e91f9366759e44e1f157"
 }
