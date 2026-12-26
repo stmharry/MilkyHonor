@@ -1,0 +1,201 @@
+import type { Side, Shot, Status, Unit, Vec, Wall, Zone } from '../../sim/types.ts'
+import { TAU, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
+import { lerp, paints, radial, style, type Paint } from './style.ts'
+
+export function rune(g: Ink, p: Vec, now: number) {
+  const h = 0.82 + 0.16 * Math.sin(now * 3)
+  g.arc(p, 0.85, 0.8, ink, 0.4, 0.055, 0, TAU, 0.2)
+  g.arc(p, 0.85, 0.075, gold, 0.95)
+  g.arc(p, 0.65, 0.09, white, 0.85, 0.08, now * 2, 4.6)
+  g.gem(p, h, 0.45, 0.64, mint, 1, now * 2)
+  g.gem(p, h + 0.04, 0.21, 0.78, white, 0.8, -now * 2)
+  for (let j = 0; j < 3; j++) g.gem(radial(p, now * 2 + (j * TAU) / 3, 0.55), h, 0.09, 0.13, gold, 0.95)
+}
+
+export function tell(g: Ink, p: Vec, r: number, s: Paint, hostile: boolean, progress: number) {
+  const edge = hostile ? red : ice
+  g.arc(p, r, r, edge, 0.24 + progress * 0.12, 0.057, 0, TAU, 0.35)
+  g.arc(p, r + 0.04, 0.2, ink, 0.58)
+  g.arc(p, r, 0.12, edge, 1, 0.07)
+  g.arc(p, r, 0.065, white, 0.95, 0.075, -TAU / 4, TAU * progress)
+  g.arc(p, r * progress, 0.28, s.accent, 0.82, 0.08, 0, TAU, 0, 0.42)
+  for (let j = 0; j < 4; j++) {
+    const a = (j * TAU) / 4
+    g.ribbon(radial(p, a, r), radial(p, a, r - 0.48), 0.08, 0.08, 0.21, 0, edge, 1)
+  }
+}
+
+export function zone(g: Ink, z: Zone, team: Side, now: number) {
+  const { r, tag, until, start } = z
+  if (until <= now || now < start || tag === 'veil-wall' || tag === 'veil-divide') return
+  const s = style(tag, z.team),
+    hostile = z.team !== team
+  const edge = hostile ? red : s.base
+  const age = now - start,
+    t = age / (until - start)
+  if (tag === 'trickster-mine') {
+    if (hostile) return
+    g.arc(z, 1.15, 0.055, s.accent, 0.72, 0.08, now, TAU * Math.min(1, age / 0.6))
+    g.gem(z, 0.25, 0.34, 0.32, age < 0.6 ? ink : s.base, 0.9, now)
+    return
+  }
+  if (['frog-skyfall', 'bean-dune', 'powder-sunset', 'fish-tide', 'sigma-clock', 'little-footprint'].includes(tag)) {
+    tell(g, z, r, s, hostile, t)
+    if (tag === 'little-footprint') {
+      g.arc(z, r * 0.41, r, s.base, 0.5, 0.1)
+      for (let j = -1; j <= 1; j++) g.arc(radial(z, -TAU / 4 + 0.64 * j, r * 0.61), r * 0.16, r, s.accent, 0.9, 0.1)
+    } else if (tag === 'sigma-clock') {
+      for (let j = 0; j < 12; j++) {
+        const a = (TAU * j) / 12
+        g.ribbon(radial(z, a, r - 0.2), radial(z, a, r - (j % 3 ? 0.49 : 0.85)), 0.11, 0.11, 0.06, 0.06, white, 0.9)
+      }
+      g.ribbon(z, radial(z, TAU * (t - 0.25), r * 0.8), 0.1, 0.1, 0.15, 0.04, s.accent, 1)
+    } else if (tag === 'powder-sunset') {
+      for (let j = 0; j < 5; j++)
+        g.gem(radial(z, (j * TAU) / 5 + 6 * t, r * (1 - t)), 0.3 + 2 * t, 0.24, 0.37, gold, 0.94, 4 * t)
+    }
+    return
+  }
+  const fade = Math.min(1, (until - now) * 4)
+  g.arc(z, r, r, s.base, 0.24 * fade, 0.055, 0, TAU, 0.52)
+  g.arc(z, r, 0.11, edge, 0.95 * fade, 0.07)
+  g.arc(z, r - 0.14, 0.06, s.accent, 0.9 * fade, 0.075, -TAU / 4, TAU * (1 - t))
+  for (let j = 0; j < (g.low ? 4 : 8); j++) {
+    const f = (age * 1.4 + j * 0.381) % 1,
+      a = 2.4 * j + age * 0.4
+    const p = radial(z, a, r * (0.32 + (0.52 * (j % 3)) / 2))
+    const falling = tag === 'mouse-rain'
+    g.gem(
+      p,
+      falling ? 3 * (1 - f) : 0.12 + f * 1.35,
+      0.14,
+      falling ? 0.11 : 0.23,
+      j % 2 ? s.accent : s.base,
+      Math.sin(f * Math.PI) * fade,
+      now * 4,
+    )
+  }
+}
+
+export function wall(g: Ink, w: Wall, team: Side, now: number) {
+  const a = Math.min(1, (w.until - now) * 5)
+  if (a <= 0) return
+  const color = w.side === team ? ice : red
+  const h = (0.77 + 0.1 * Math.sin(now * 5 + w.id)) * a
+  g.arc(w, w.r, w.r, color, 0.65)
+  g.gem(w, h, w.r * 1.38, h, paints.veil.base, 0.84, w.id)
+  g.arc(w, w.r, 0.08, color, 0.84, 0.12, 0, TAU, 0.1, h * 2)
+  g.gem(w, 2 * h, 0.17, 0.24, white, a, now)
+}
+
+export function projectile(g: Ink, shot: Shot, u: Unit | undefined, dt: number, now: number) {
+  const s = style(shot.tag, shot.team, u?.hero)
+  const end = shot.end,
+    d = Math.hypot(end.x - shot.x, end.z - shot.z) || 0.01
+  const head = lerp(shot, end, Math.min(1, (dt * shot.speed) / d))
+  const tower = u?.kind === 'tower' || u?.kind === 'crystal'
+  const size = tower ? 0.36 : u?.hero || shot.tag === 'rabbit-express' ? 0.23 : 0.15
+  const h = tower ? 1 + Math.min(1.7, d * 0.22) : u?.hero ? 1.1 : 0.72
+  const tail = lerp(head, shot.end, (-size * 6) / d)
+  g.ribbon(tail, head, h, h, 0.02, size, s.base, 0, 0.95)
+  g.ribbon(tail, head, h + 0.04, h + 0.04, 0.01, size * 0.5, white, 0, 1)
+  g.gem(head, h, size * 1.34, size, s.base, 1, now * 9)
+  g.gem(head, h + 0.05, size * 0.66, size, s.accent, 1)
+  if (tower || shot.tag === 'rabbit-express') g.arc(head, size * 1.5, 0.08, s.accent, 1, h, now * 9, 5)
+}
+
+export function status(g: Ink, u: Unit, now: number) {
+  if (u.hp <= 0) return
+  const active = (key: Status) => (u.buffs[key]?.until ?? 0) > now
+  const r = u.r + 0.32,
+    h = u.hero ? 2.32 : 1.6
+  if (u.recallUntil > now) {
+    g.arc(u, 1.44, 0.17, ice, 0.97)
+    g.arc(u, 1.4, 0.2, ice, 0.36, 0.08, 0, TAU, 0, 4)
+    for (let j = 0; j < 3; j++) {
+      const phase = (now + j / 3) % 1
+      g.arc(u, 1.32 - 0.36 * phase, 0.1, white, 1 - phase, 0.09 + phase * 3.8, now * 3 + j, 4.6, 1, 0.04, true)
+      g.gem(radial(u, now * 4 + (j * TAU) / 3, 1.18), 0.25 + phase * 3, 0.1, 0.31, ice, 1 - phase)
+    }
+  }
+  const shield = u.shield > 0 && u.shieldUntil > now
+  if (shield || active('immune') || active('invulnerable') || active('stasis') || active('reduction')) {
+    const color = active('stasis') || active('invulnerable') || active('immune') ? gold : ice
+    const opacity = shield || active('stasis') || active('invulnerable') ? 0.84 : 0.5
+    g.arc(u, r + 0.08, 0.09, color, opacity, 0.18, 0, TAU, 0.05, 1.85)
+    for (let j = 0; j < 3; j++) {
+      const a = now * 2 + (j * TAU) / 3
+      g.arc(u, r + 0.12, 0.12, color, opacity, 0.84, a, 1.7, 1, 0.25, true)
+      g.gem(radial(u, a + 0.85, r + 0.1), 1, 0.12, 0.3, white, opacity)
+    }
+  }
+  if (active('stun') || active('taunt') || active('silence')) {
+    const c = active('stun') ? gold : active('taunt') ? red : paints.cat.base
+    g.arc(u, 0.7, 0.06, c, 0.95, h, now * 6, 5.4)
+    for (let j = 0; j < 3; j++) g.gem(radial(u, now * 6 + (j * TAU) / 3, 0.65), h, 0.19, 0.22, c, 1, now * 6)
+  } else if (active('revive') || active('reveal')) {
+    g.arc(u, 0.5, 0.09, active('revive') ? gold : red, 1, h, now * 3, 5.3)
+    g.gem(u, h, 0.18, 0.27, white, 0.98)
+  }
+  if (active('airborne') || active('root') || active('slow') || active('untargetable')) {
+    const color = active('root') ? gold : active('untargetable') ? ice : paints.sigma.base
+    g.arc(u, r, 0.11, color, 0.93, 0.11)
+    if (active('root')) {
+      for (let j = 0; j < 6; j++) g.gem(radial(u, (TAU * j) / 6, r), 0.33, 0.15, 0.45, gold, 0.94)
+    } else if (active('airborne')) {
+      const t = (now * 3) % 1
+      g.arc(u, r * (1 - t * 0.35), 0.14, white, 1 - t, 0.1 + 1.5 * t)
+    }
+  }
+  if (active('burn') || active('poison') || active('shred') || active('weaken')) {
+    const c = active('poison') ? paints.trickster.base : active('burn') ? red : ink
+    for (let j = 0; j < 3; j++) {
+      const t = (now * 1.8 + j / 3) % 1
+      g.gem(radial(u, now + j * 2.4, r), 0.12 + t, 0.12, 0.26, c, 1 - t)
+    }
+  }
+  const state = u.state
+  if (
+    u.hero &&
+    (active('red') ||
+      active('blue') ||
+      active('tyrant') ||
+      active('empower') ||
+      active('frenzy') ||
+      state.frogReady ||
+      state.rabbitReady > now ||
+      state.littleEcho > now)
+  ) {
+    const c = active('red') ? red : active('blue') ? ice : active('tyrant') ? paints.cat.base : gold
+    g.arc(u, r + 0.16, 0.14, c, 0.95, 0.33, now * 4, 2.7, 1, 0.1, true)
+    g.gem(radial(u, now * 4 + 2.7, r + 0.16), 0.34, 0.16, 0.18, c, 0.97)
+  }
+  if (u.hero) {
+    // Small orbiting pips show attack cadence, keeping actor poses and
+    // screen-space labels independent from the combo state.
+    const charges =
+      u.hero === 'rooster'
+        ? state.roosterCount
+        : u.hero === 'sigma' && state.sigmaAt + 1.6 > now
+          ? state.sigmaBeats
+          : u.hero === 'dog'
+            ? state.dogBites
+            : u.hero === 'rabbit' && state.recastUntil2 > now
+              ? state.rabbitDashes
+              : u.hero === 'bottle'
+                ? state.bottleDrops
+                : 0
+    for (let j = 0; j < Math.min(3, charges); j++) {
+      g.gem(radial(u, now * 2 + j * 0.62, r + 0.15), 0.69, 0.15, 0.21, paints[u.hero].accent, 0.95, now * 3)
+    }
+  }
+  if (active('stealth')) {
+    g.arc(u, r, 0.15, ink, 0.8, 0.16, -now * 3, 4.2, 0.08, 1.3, true)
+  }
+  if (active('haste') && u.moving) {
+    for (const sign of [-1, 1]) {
+      const p = { x: u.x + sign * 0.45 * u.dir.z, z: u.z - sign * 0.45 * u.dir.x }
+      g.ribbon(p, { x: p.x - 1.5 * u.dir.x, z: p.z - 1.5 * u.dir.z }, 0.26, 0.15, 0.1, 0.01, mint, 0.87, 0)
+    }
+  }
+}

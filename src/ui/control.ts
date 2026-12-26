@@ -1,0 +1,375 @@
+import type { Bridge } from '../bridge.ts'
+import { add, dist } from '../sim/math.ts'
+import { heroes } from '../sim/heroes.ts'
+import type { Action, Vec } from '../sim/types.ts'
+import { activeItem, cooldown, Deck, unavailable } from './control/deck.ts'
+import {
+  canTarget, keys, padButtons, project, slots, stick, throwVector,
+  type AttackKey, type CastKey, type Key, type Point, type Shape
+} from './control/input.ts'
+import './control.css'
+
+type Source = number | string // pointer id, physical key code or pad button
+type Cast = {
+  key:CastKey; source:Source; shape:Shape; start?:Point; point?:Point
+  cancel?:DOMRect; distance:number
+}
+type Joystick = { id:number; center:Point; radius:number; offset?:Point }
+const actions = Object.keys(keys) as Key[]
+const directions = ['KeyW','KeyA','KeyS','KeyD']
+const zero = {x:0,z:0}
+const point = (e:PointerEvent) => ({ x:e.clientX, y:e.clientY })
+
+export class Control {
+  private deck:Deck
+  private events = new AbortController()
+  private held = new Set<string>()
+  private attacks = new Map<Source,AttackKey>()
+  private nextAttack = 0
+  private captures = new Map<number,HTMLElement>()
+  private joystick?:Joystick
+  private cast?:Cast
+  private movement = zero
+  private nextTurn = 0
+  private destination = false
+  private blurred = false
+  private pad = false
+  private padIndex = -1
+  private padLeft:Point | null = null
+  private padRight:Point | null = null
+  private padHeld = new Set<number>()
+  private waitNeutral = false
+  private dPressedAt?:number
+  private padDenied = false
+
+  constructor(private host:HTMLElement, private bridge:Bridge) {
+    this.deck = new Deck(host)
+    const {signal} = this.events
+    const {root} = this.deck
+    root.addEventListener('pointerdown',this.down,{signal})
+    root.addEventListener('lostpointercapture',this.cancelPointer,{signal})
+    window.addEventListener('pointermove',this.drag,{signal})
+    window.addEventListener('pointerup',this.up,{signal})
+    window.addEventListener('pointercancel',this.cancelPointer,{signal})
+    window.addEventListener('pointerdown',this.rightClick,{signal})
+    window.addEventListener('contextmenu',e => {
+      if (this.onField(e.target) && !this.blocked()) e.preventDefault()
+    },{signal})
+    window.addEventListener('keydown',this.keyDown,{signal,capture:true})
+    window.addEventListener('keyup',this.keyUp,{signal,capture:true})
+    window.addEventListener('blur',() => {this.blurred = true; this.reset()},{signal})
+    window.addEventListener('focus',() => {this.blurred = false},{signal})
+    window.addEventListener('resize',() => this.reset(),{signal})
+    document.addEventListener('visibilitychange',() => {if (document.hidden) this.reset()},{signal})
+    for (const {btn,key} of this.deck.buttons) {
+      btn.addEventListener('click',e => {
+        if (e.detail === 0 && !this.blocked()) {
+          this.press('click',key)
+          this.release('click')
+        }
+      },{signal})
+    }
+    this.update()
+  }
+
+  private blocked() {
+    return this.blurred || document.hidden || this.bridge.blocked() ||
+      this.bridge.me().hp <= 0 || this.bridge.frame().winner !== null
+  }
+
+  private onField(target:EventTarget|null) {
+    return target instanceof Element && (target === this.host || target.contains(this.host) ||
+      (target instanceof HTMLCanvasElement && target.clientWidth >= this.host.clientWidth * .8) || target === this.deck.field)
+  }
+
+  private rightClick = (e:PointerEvent) => {
+    if (e.button !== 2 || !this.onField(e.target) || this.blocked()) return
+    e.preventDefault()
+    this.pad = false
+    if (this.cast) { this.clearCast(); return }
+    const p = this.bridge.world(e.clientX,e.clientY)
+    const me = this.bridge.me(), frame = this.bridge.frame()
+    let closest = Infinity, target:number | undefined
+    for (const unit of frame.units) {
+      if (!canTarget(me,unit,frame.time)) continue
+      const top = this.bridge.screen(unit,1)
+      const d = Math.min(dist(unit,p) / (unit.r + .45),Math.hypot(e.clientX-top.x,e.clientY-top.y) / 18)
+      if (d <= 1 && d < closest) { closest = d; target = unit.id }
+    }
+    this.bridge.send(target ? {action:{type:'attack',target}} : {go:p})
+    this.destination = true
+    this.movement = zero
+  }
+
+  private down = (e:PointerEvent) => {
+    if (e.button !== 0 || this.blocked() || !(e.target instanceof Element)) return
+    const control = e.target.closest<HTMLElement>('.mc-btn,.mc-field')
+    if (!control) return
+    e.preventDefault()
+    this.pad = false
+    const id = e.pointerId
+    if (control === this.deck.field) {
+      if (this.joystick) return
+      const rect = control.getBoundingClientRect()
+      const stick = this.deck.stick
+      this.joystick = {id,center:point(e),radius:stick.offsetWidth * .33}
+      stick.style.left = e.clientX - rect.left + 'px'
+      stick.style.top = e.clientY - rect.top + 'px'
+      stick.classList.add('mc-drag')
+      this.move()
+    } else this.press(id,control.dataset.command as Key,point(e))
+    control.setPointerCapture(id)
+    this.captures.set(id,control)
+  }
+
+  private drag = (e:PointerEvent) => {
+    if (!this.cast && !this.joystick) return
+    if (this.blocked()) {this.reset(); return}
+    const j = this.joystick
+    if (j && j.id === e.pointerId) {
+      const x = e.clientX-j.center.x, y = e.clientY-j.center.y
+      const length = Math.hypot(x,y)
+      const scale = Math.min(1,j.radius / (length || 1))
+      j.offset = length > 5 ? {x,y} : undefined
+      this.deck.stick.style.setProperty('--mc-x',x*scale+'px')
+      this.deck.stick.style.setProperty('--mc-y',y*scale+'px')
+      this.move()
+    }
+    const cast = this.cast
+    if (cast && (cast.source === e.pointerId ||
+        (e.pointerType === 'mouse' && typeof cast.source === 'string' && cast.source.startsWith('Key')))) {
+      cast.point = point(e)
+      this.preview(cast)
+    }
+  }
+
+  private up = (e:PointerEvent) => {
+    if (!this.captures.has(e.pointerId)) return
+    if (this.cast?.source === e.pointerId) this.cast.point = point(e)
+    this.endPointer(e.pointerId,false)
+  }
+  private cancelPointer = (e:PointerEvent) => this.endPointer(e.pointerId,true)
+
+  private endPointer(id:number, cancel:boolean) {
+    const el = this.captures.get(id)
+    if (!el) return
+    this.captures.delete(id)
+    if (el.hasPointerCapture(id)) el.releasePointerCapture(id)
+    if (this.joystick?.id === id) {
+      this.joystick = undefined
+      this.deck.stick.removeAttribute('style')
+      this.deck.stick.classList.remove('mc-drag')
+      if (!this.blocked()) this.move()
+    }
+    this.release(id,cancel)
+  }
+
+  private move() {
+    const dx = Number(this.held.has('KeyD')) - Number(this.held.has('KeyA'))
+    const dy = Number(this.held.has('KeyS')) - Number(this.held.has('KeyW'))
+    const axis = this.joystick ? this.joystick.offset : dx || dy ? {x:dx,y:dy} : this.padLeft
+    const move = axis ? this.bridge.vector(axis.x,axis.y) : zero
+    if (dist(move,this.movement) < .01) return
+    // Leave headroom for action edges on the room input channel. Never defer a start or stop.
+    if (this.bridge.online) {
+      const now = performance.now()
+      if (axis && this.movement !== zero && now < this.nextTurn) return
+      this.nextTurn = now + 32
+    }
+    this.bridge.send({move})
+    this.movement = move
+    this.destination = false
+  }
+
+  private press(source:Source,key:Key,start?:Point) {
+    const me = this.bridge.me(), now = this.bridge.frame().time
+    if (key === 'attack' || key === 'last' || key === 'push') {
+      if (unavailable(key,me,now)) return
+      this.attacks.set(source,key)
+      this.attack(key)
+      return
+    }
+    if (unavailable(key,me,now) || cooldown(key,me,now) > 0) return
+    if (key === 'heal' || key === 'active' || key === 'recall') {
+      if (key !== 'active' || activeItem(me)) this.bridge.send({action:{type:key}})
+      return
+    }
+    if (this.cast) return
+    let shape:Shape
+    if (key === 'spell') {
+      shape = me.spell === 'flash' ? {aim:'dash',range:5,radius:.45} :
+        me.spell === 'smite' ? {aim:'lock',range:5,radius:0} : {aim:'self',range:0,radius:0}
+    } else {
+      const skill = heroes[me.hero!].skills[slots[key]]
+      if (me.mp < skill.cost) return
+      shape = skill
+    }
+    const cast:Cast = {key,source,shape,start,distance:0}
+    this.cast = cast
+    if (start) {
+      this.deck.cancel.hidden = false
+      cast.cancel = this.deck.cancel.getBoundingClientRect()
+      cast.distance = cast.cancel.width * 1.65
+    }
+    this.preview(cast)
+  }
+
+  private attack(type:AttackKey) {
+    const now = this.bridge.frame().time
+    if (!unavailable(type,this.bridge.me(),now)) this.bridge.send({action:{type}})
+    this.nextAttack = now + .15
+  }
+
+  private preview(cast:Cast) {
+    const {shape,start,point:p,cancel,source} = cast
+    const me = this.bridge.me()
+    const over = !!(cancel && p && Math.hypot(p.x - cancel.left - cancel.width/2,p.y - cancel.top - cancel.height/2) <= cancel.width*.58)
+    this.deck.cancel.classList.toggle('mc-over',over)
+    const axis = start && p ? throwVector(start,p,cast.distance,innerWidth,innerHeight) :
+      typeof source === 'string' && source.startsWith('pad') ? this.padRight : null
+    const manual = axis ? add(me,this.bridge.vector(axis.x,axis.y),shape.range*Math.hypot(axis.x,axis.y)) :
+      !start && p ? this.bridge.world(p.x,p.y) : undefined
+    const aim = project(me,this.bridge.frame(),shape,manual,cast.key)
+    this.bridge.aim({...aim,cancel:over})
+    return over ? null : aim
+  }
+
+  private clearCast() {
+    if (!this.cast) return
+    this.cast = undefined
+    this.deck.cancel.hidden = true
+    this.bridge.aim(null)
+  }
+
+  private release(source:Source,cancel=false) {
+    this.attacks.delete(source)
+    const cast = this.cast
+    if (cast?.source !== source) return
+    const aim = !cancel && !this.blocked() && this.preview(cast)
+    this.clearCast()
+    if (!aim || unavailable(cast.key,this.bridge.me(),this.bridge.frame().time)) return
+    const action:Action = cast.key === 'spell' ? {type:'spell'} : {type:'skill',slot:slots[cast.key]}
+    if (aim.kind !== 'self') action.aim = aim.center
+    if (aim.target) action.target = aim.target
+    this.bridge.send({action})
+  }
+
+  private keyDown = (e:KeyboardEvent) => {
+    if (e.defaultPrevented || this.blocked() || e.isComposing ||
+      (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable]'))) return
+    if (e.code === 'Escape' && this.cast) {
+      e.preventDefault()
+      e.stopPropagation()
+      this.clearCast()
+      return
+    }
+    const altW = e.code === 'KeyW' && e.getModifierState(this.host.dataset.skillModifier || 'Shift')
+    if (!altW && (e.ctrlKey || e.altKey || e.metaKey)) return
+    const key = altW ? 'e' : actions.find(k => keys[k] === e.code)
+    if (!key && !directions.includes(e.code)) return
+    if (e.code === 'Space' && e.target instanceof Element && e.target.closest('button,a')) return
+    e.preventDefault()
+    if (e.repeat) return
+    this.pad = false
+    // D doubles as strafe and summon. Defer a solitary tap briefly, chords move immediately.
+    if (e.code === 'KeyD' && e.shiftKey) this.press(e.code,'spell')
+    else if (e.code === 'KeyD' && !this.held.size) {
+      this.dPressedAt = performance.now()
+    } else if (key && e.code !== 'KeyD') this.press(e.code,key)
+    else {
+      this.flushD()
+      this.held.add(e.code)
+      this.move()
+    }
+  }
+
+  private flushD() {
+    if (this.dPressedAt === undefined) return
+    this.dPressedAt = undefined
+    this.held.add('KeyD')
+  }
+
+  private keyUp = (e:KeyboardEvent) => {
+    if (this.blocked()) { this.reset(); return }
+    if (e.code === 'KeyD' && this.dPressedAt !== undefined) {
+      if (performance.now() - this.dPressedAt < 125) this.press('KeyD','spell')
+      this.dPressedAt = undefined
+    }
+    if (this.held.delete(e.code)) this.move()
+    this.release(e.code)
+  }
+
+  private pollPad() {
+    if (this.padDenied) return
+    let pads
+    try { pads = navigator.getGamepads?.() }
+    catch { this.padDenied = true; return } // Permissions policy in embedded games
+    const gamepad = pads && Array.from(pads).find(p => p?.connected)
+    if (this.padIndex !== (gamepad?.index ?? -1)) {
+      for (const i of this.padHeld) this.release('pad'+i,true)
+      this.padHeld.clear()
+      this.padLeft = this.padRight = null
+      this.padIndex = gamepad?.index ?? -1
+      this.pad = !!gamepad
+      if (!gamepad) this.waitNeutral = false
+    }
+    if (!gamepad) return
+    const [x=0,y=0,a=0,b=0] = gamepad.axes
+    const left = stick(x,y), right = stick(a,b)
+    const pressed = new Set<number>()
+    gamepad.buttons.forEach((button,index) => {
+      if (button.pressed || button.value > .55) pressed.add(index)
+    })
+    if (this.waitNeutral) {
+      this.waitNeutral = !!(left || right || pressed.size)
+      return
+    }
+    this.padLeft = left
+    this.padRight = right
+    if (left || right || pressed.size) this.pad = true
+    if (pressed.has(1)) this.clearCast()
+    for (const i of this.padHeld) if (!pressed.has(i)) this.release('pad'+i)
+    for (const i of pressed) {
+      const key = padButtons[i]
+      if (!this.padHeld.has(i) && key && key !== 'cancel' && !pressed.has(1)) this.press('pad'+i,key)
+    }
+    this.padHeld = pressed
+  }
+
+  private reset() {
+    this.held.clear()
+    this.attacks.clear()
+    this.dPressedAt = undefined
+    this.padLeft = this.padRight = null
+    this.padHeld.clear()
+    this.waitNeutral = true
+    this.clearCast()
+    for (const id of this.captures.keys()) this.endPointer(id,true)
+    if (this.movement !== zero || this.destination) this.bridge.send({move:zero})
+    this.movement = zero
+    this.destination = false
+  }
+
+  update() {
+    const now = this.bridge.frame().time
+    const blocked = this.blocked()
+    if (this.deck.root.inert !== blocked) this.deck.root.inert = blocked
+    if (blocked) this.reset()
+    else {
+      this.pollPad()
+      if (this.dPressedAt !== undefined && performance.now() - this.dPressedAt >= 125) this.flushD()
+      this.move()
+      if (this.cast) this.preview(this.cast)
+      if (this.attacks.size && now >= this.nextAttack) this.attack([...this.attacks.values()].at(-1)!)
+    }
+    const pressed = new Set<Key>(this.attacks.values())
+    if (this.cast) pressed.add(this.cast.key)
+    this.deck.draw(this.bridge.me(),now,this.bridge.lang,this.pad,pressed)
+  }
+
+  dispose() {
+    this.events.abort()
+    this.reset()
+    this.deck.root.remove()
+  }
+}

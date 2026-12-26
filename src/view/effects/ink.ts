@@ -1,0 +1,171 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  DynamicDrawUsage,
+  Mesh,
+  MeshBasicMaterial,
+  type Scene,
+} from 'three'
+import type { Vec } from '../../sim/types.ts'
+
+export const TAU = Math.PI * 2
+export const white = new Color(0xfffcef)
+export const gold = new Color(0xffc043)
+export const mint = new Color(0x43ffae)
+export const ice = new Color(0x62eaff)
+export const red = new Color(0xff3b35)
+export const ink = new Color(0x281642)
+
+// All geometry is in world space. Keep the order of transparent layers inside
+// a single mesh, with opaque scenery and actors still able to occlude it.
+const capacity = 65532
+function dynamic(data: Float32Array | Uint16Array, size: number) {
+  return new BufferAttribute(data, size).setUsage(DynamicDrawUsage)
+}
+function upload(attr: BufferAttribute, count: number) {
+  attr.clearUpdateRanges()
+  attr.addUpdateRange(0, count * attr.itemSize)
+  attr.needsUpdate = true
+}
+
+export class Ink {
+  private readonly xyz = dynamic(new Float32Array(3 * capacity), 3)
+  private readonly color = dynamic(new Float32Array(4 * capacity), 4)
+  private readonly indices = dynamic(new Uint16Array(4 * capacity), 1)
+  private readonly geo = new BufferGeometry()
+  private readonly mat = new MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    fog: false,
+    toneMapped: false,
+    forceSinglePass: true,
+  })
+  private readonly mesh = new Mesh(this.geo, this.mat)
+  private n = 0
+  private i = 0
+  low = false
+
+  constructor(scene: Scene) {
+    this.geo.setAttribute('position', this.xyz)
+    this.geo.setAttribute('color', this.color)
+    this.geo.setIndex(this.indices)
+    this.geo.setDrawRange(0, 0)
+    this.mesh.name = 'Spellwork'
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 4
+    scene.add(this.mesh)
+  }
+
+  begin(low: boolean) {
+    this.n = this.i = 0
+    this.low = low
+  }
+
+  end() {
+    this.mesh.visible = !!this.i
+    this.geo.setDrawRange(0, this.i)
+    if (!this.i) return
+    upload(this.xyz, this.n)
+    upload(this.color, this.n)
+    upload(this.indices, this.i)
+  }
+
+  dispose() {
+    this.mesh.removeFromParent()
+    this.geo.dispose()
+    this.mat.dispose()
+  }
+
+  private point(x: number, y: number, z: number, c: Color, a: number, light = 1) {
+    this.xyz.setXYZ(this.n, x, y, z)
+    this.color.setXYZW(this.n++, c.r * light, c.g * light, c.b * light, a)
+  }
+
+  private tri(a: number, b: number, c: number) {
+    const ix = this.indices.array
+    ix[this.i++] = a
+    ix[this.i++] = b
+    ix[this.i++] = c
+  }
+
+  // Width extends inward so the outer edge is the actual collision radius.
+  // A raised inner edge makes a cylindrical curtain, a wide one a soft disk.
+  arc(
+    p: Vec,
+    r: number,
+    width: number,
+    c: Color,
+    opacity: number,
+    y = 0.065,
+    start = 0,
+    sweep = TAU,
+    innerAlpha = 1,
+    rise = 0,
+    taper = false,
+  ) {
+    if (opacity < 0.005 || r < 0.01 || sweep < 0.01) return
+    const count = Math.max(3, Math.ceil(sweep * Math.min(10, 4 + r) * (this.low ? 0.6 : 1)))
+    if (this.n + 2 * (count + 1) > capacity) return
+    const da = sweep / count,
+      cos = Math.cos(da),
+      sin = Math.sin(da)
+    let dx = Math.cos(start),
+      dz = Math.sin(start)
+    for (let j = 0; j <= count; j++) {
+      const k = this.n,
+        t = j / count
+      const f = taper ? 4 * t * (1 - t) : 1
+      const inner = Math.max(0, r - width * f)
+      this.point(p.x + dx * r, y, p.z + dz * r, c, opacity * f)
+      this.point(p.x + dx * inner, y + rise, p.z + dz * inner, c, opacity * f * innerAlpha)
+      if (j) {
+        this.tri(k - 2, k - 1, k)
+        this.tri(k, k - 1, k + 1)
+      }
+      const x = dx
+      dx = x * cos - dz * sin
+      dz = dz * cos + x * sin
+    }
+  }
+
+  // Horizontal ribbon between two heights. Widths are half widths.
+  ribbon(p: Vec, q: Vec, y: number, endY: number, w: number, endW: number, c: Color, a: number, endA = a) {
+    if (this.n + 4 > capacity) return
+    const x = q.x - p.x,
+      z = q.z - p.z
+    const len = Math.sqrt(x * x + z * z) || 1
+    const dx = -z / len,
+      dz = x / len,
+      k = this.n
+    this.point(p.x - dx * w, y, p.z - dz * w, c, a)
+    this.point(p.x + dx * w, y, p.z + dz * w, c, a)
+    this.point(q.x - dx * endW, endY, q.z - dz * endW, c, endA)
+    this.point(q.x + dx * endW, endY, q.z + dz * endW, c, endA)
+    this.tri(k, k + 1, k + 2)
+    this.tri(k + 2, k + 1, k + 3)
+  }
+
+  // Faceted double pyramid. The highlight and shadow faces stay readable
+  // against sunlit ground even when the particle is only a few pixels wide.
+  gem(p: Vec, y: number, r: number, h: number, c: Color, a: number, angle = 0) {
+    if (this.n + 6 > capacity || a < 0.01) return
+    const k = this.n,
+      x = Math.cos(angle) * r,
+      z = Math.sin(angle) * r
+    this.point(p.x, y + h, p.z, white, a)
+    this.point(p.x + x, y, p.z + z, c, a)
+    this.point(p.x - z, y, p.z + x, c, a, 0.68)
+    this.point(p.x - x, y, p.z - z, c, a, 1.25)
+    this.point(p.x + z, y, p.z - x, c, a)
+    this.point(p.x, y - h, p.z, c, a, 0.34)
+    for (let j = 1; j <= 4; j++) {
+      const next = k + (j % 4) + 1
+      this.tri(k, k + j, next)
+      this.tri(k + 5, next, k + j)
+    }
+  }
+}
