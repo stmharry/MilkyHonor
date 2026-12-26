@@ -98,6 +98,7 @@ export interface Frame {
   roster:Unit[] // full scoreboards, hidden opponents have x,z=-1 and no private state
 }
 export interface Session {
+  readonly disconnected?: boolean
   id:number; frame:Frame; arena:Arena
   input(cmd:Input):void; advance(dt:number):void; dispose():void
 }

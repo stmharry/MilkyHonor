@@ -1,0 +1,241 @@
+import type { Frame, Lang } from '../sim/types.ts'
+import { arenas } from '../sim/maps.ts'
+import { tr } from '../i18n.ts'
+import type { Surface } from '../view/surface.ts'
+import { Watch } from '../net/watch.ts'
+import { endpoint, isPages, roomCode } from '../ui/lobby/address.ts'
+import { words } from '../ui/lobby/words.ts'
+import type { BroadcastActions, BroadcastState, Delay, Portrait, Timeline } from './types.ts'
+import { Desk, type DeskState } from './desk.ts'
+import { Director } from './director.ts'
+import { Reporter } from './reporter.ts'
+import { BroadcastHud } from './hud.ts'
+import { BroadcastReport } from './report.ts'
+
+const key = 'honor-of-milky.server'
+const page = () => new URL(location.href)
+const blank = (): Timeline => ({ gold: [], events: [] })
+
+export class Broadcast {
+  private socket?: string
+  private watch?: Watch
+  private desk?: Desk
+  private director?: Director
+  private hud?: BroadcastHud
+  private reporter?: Reporter
+  private report?: BroadcastReport
+  private frame?: Frame
+  private timeline = blank()
+  private ending = 0
+  private s: DeskState
+  private state: BroadcastState = {
+    camera: 'auto',
+    vision: 'full',
+    code: '',
+    delay: 10,
+    autoFollow: true,
+    connected: false,
+    voice: false,
+    speechAvailable: false,
+    calls: [],
+  }
+  private actions: BroadcastActions
+  private stopped = false
+
+  constructor(
+    private host: HTMLElement,
+    private surface: Surface,
+    private lang: Lang,
+    private portrait: Portrait,
+    private exit: () => void,
+    direct: boolean,
+  ) {
+    const p = page()
+    const query = p.searchParams
+    const pin = direct ? query.get('room') : null
+    const custom = isPages(p) || query.has('server')
+    let address = custom ? (query.get('server') ?? '') : ''
+    if (!address && custom) {
+      try {
+        address = localStorage.getItem(key) ?? ''
+      } catch {
+        /* private mode */
+      }
+    }
+    this.s = { pin: roomCode(pin) ? pin : undefined, delay: 10, address, custom, status: 'idle' }
+    this.actions = {
+      exit,
+      camera: (value) => {
+        this.director?.setMode(value)
+        this.refresh()
+      },
+      vision: (value) => {
+        this.state.vision = value
+        this.refresh()
+      },
+      delay: (value) => this.switchClock(value),
+      voice: (value) => {
+        this.reporter?.setVoice(value, true)
+        this.state.voice = !!this.reporter?.voice
+        this.refresh()
+      },
+      autoFollow: (value) => this.connect(value ? '' : this.state.code, this.s.address),
+    }
+    // Explicitly confirm destinations from links. A same-origin TV screen can
+    // safely follow a new match on page load with no keyboard or controller.
+    if (!custom) this.connect(this.s.pin ?? '', '')
+    else this.showDesk()
+  }
+
+  private switchClock(delay: Delay) {
+    this.s.delay = this.state.delay = delay
+    if (this.watch) this.connect(this.s.pin ?? '', this.s.address)
+    else this.showDesk()
+  }
+
+  private showDesk() {
+    if (this.stopped || this.hud || this.report) return
+    if (this.desk) this.desk.update(this.s)
+    else
+      this.desk = new Desk(this.host, this.lang, this.portrait, this.s, {
+        exit: this.exit,
+        delay: (value) => this.switchClock(value),
+        watch: (code, address) => this.connect(code, address),
+      })
+  }
+
+  private fail(message: string) {
+    this.watch?.dispose()
+    this.watch = undefined
+    if (this.report) return
+    this.reset()
+    this.s.status = 'idle'
+    this.s.room = undefined
+    this.s.error = message
+    this.showDesk()
+  }
+
+  private connect(pin: string, address: string) {
+    this.watch?.dispose()
+    this.watch = undefined
+    if (this.stopped) return
+    this.reset()
+    this.s.address = address
+    this.s.error = undefined
+    if (pin && !roomCode(pin)) return this.fail(tr(this.lang, words.digits))
+    let url: string
+    try {
+      url = endpoint(page(), this.s.custom ? address : null)
+    } catch (e) {
+      return this.fail(
+        tr(this.lang, e instanceof Error && e.message === 'secure' ? words.secure : words.address),
+      )
+    }
+    this.s.pin = pin || undefined
+    this.state.autoFollow = !pin
+    this.s.room = undefined
+    this.socket = url
+    this.watch = new Watch(url, this.s.pin, this.s.delay, {
+      status: (status) => {
+        this.state.connected = status === 'connected'
+        this.s.status = status
+        this.showDesk()
+        this.refresh()
+      },
+      error: (code) => {
+        if (this.frame?.winner != null) return
+        this.fail(tr(this.lang, Object.hasOwn(words, code) ? words[code] : words.invalid))
+      },
+      watch: (room) => {
+        if (this.s.custom) {
+          try {
+            localStorage.setItem(key, url)
+          } catch {
+            /* storage disabled */
+          }
+        }
+        if (this.frame && room?.code !== this.state.code) this.reset()
+        this.s.room = room
+        this.state.code = room?.code ?? ''
+        this.showDesk()
+      },
+      play: (code, frame, timeline) => this.play(code, frame, timeline),
+    })
+  }
+
+  private play(code: string, frame: Frame, timeline: Timeline) {
+    if (this.stopped) return
+    if (this.frame && (this.state.code !== code || frame.tick < this.frame.tick)) this.reset()
+    if (this.report) return
+    this.desk?.dispose()
+    this.desk = undefined
+    this.state.code = code
+    this.frame = frame
+    this.timeline = timeline
+    if (!this.director) {
+      this.director = new Director(this.surface, arenas[frame.mode], this.lang)
+      this.reporter = new Reporter(this.lang, this.socket)
+      this.state.speechAvailable = this.reporter.available
+      this.reporter.setVoice(this.state.voice)
+      this.hud = new BroadcastHud(this.host, this.lang, this.portrait, this.actions)
+    }
+    this.state.calls = this.reporter!.update(frame, timeline)
+    this.refresh()
+  }
+
+  private refresh() {
+    if (this.frame && this.hud && this.director) {
+      this.state.voiceMode = this.reporter?.voiceMode
+      this.state.voice = !!this.reporter?.voice
+      this.state.speechAvailable = !!this.reporter?.available
+      this.state.camera = this.director.mode
+      this.hud.update(this.frame, this.state)
+    }
+  }
+
+  draw(dt: number) {
+    const frame = this.frame
+    if (!this.director || !frame || this.report) return
+    this.director.draw(frame, dt, this.state.vision)
+    if (this.state.camera !== this.director.mode) this.refresh()
+    if (frame.winner === null) return
+    this.ending += dt
+    if (this.ending < 1.55) return
+    this.releaseField()
+    this.report = new BroadcastReport(
+      this.host,
+      this.lang,
+      this.portrait,
+      { code: this.state.code, frame, timeline: this.timeline, calls: this.state.calls },
+      this.exit,
+      () => this.connect('', this.s.address),
+      this.state.autoFollow,
+    )
+    if (!this.state.autoFollow) this.watch?.dispose()
+  }
+
+  private releaseField() {
+    this.director?.dispose()
+    this.director = undefined
+    this.hud?.dispose()
+    this.hud = undefined
+    this.reporter?.dispose()
+    this.reporter = undefined
+    this.surface.gl.clear()
+  }
+  private reset() {
+    this.releaseField()
+    this.report?.dispose()
+    this.report = undefined
+    this.timeline = blank()
+    this.frame = undefined
+    this.state.calls = []
+    this.ending = 0
+  }
+  dispose() {
+    this.stopped = true
+    this.watch?.dispose()
+    this.desk?.dispose()
+    this.reset()
+  }
+}

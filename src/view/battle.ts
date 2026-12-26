@@ -5,6 +5,8 @@ import { clamp, dist, norm, pos } from '../sim/math.ts'
 import { building, champion } from '../sim/units.ts'
 import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
 import { Effects } from './effects.ts'
+import { gold, ice, Ink, red, TAU, white } from './effects/ink.ts'
+import { zone } from './effects/live.ts'
 import { Overlay, pitch, type Label } from './field-overlay.ts'
 import { makePiece } from './pieces.ts'
 import { daylight, shadowTexture, type Surface } from './surface.ts'
@@ -77,12 +79,40 @@ function action(u: Unit, f: Frame, velocity: number): Pose {
   }
 }
 
+interface SpectatorView {
+  focus: Vec
+  span: number
+  vision: Team | 'full'
+  lock?: number
+  finale?: { at: Vec; age: number }
+}
+
+function shatter(g: Ink, at: Vec, age: number, winner: Team) {
+  const color = winner === 0 ? red : ice
+  const fade = clamp(1 - age / 1.45, 0, 1)
+  const radius = 8 * (1 - fade ** 3)
+  g.arc(at, radius, 0.4 * fade, gold, fade, 0.15, 0, TAU, 0.1, fade)
+  g.arc(at, radius * 0.85, 0.08, white, fade, 0.14)
+  g.arc(at, 1.8 * fade ** 2, 2, white, fade ** 3, 0.1, 0, TAU, 0.1, 16)
+  for (let i = 0; i < (g.low ? 30 : 56); i++) {
+    const angle = i * 2.4
+    const speed = 2 + (i % 7)
+    const rise = 3 + (i % 6)
+    const y = 2.7 + rise * age - 9.8 * age ** 2
+    if (y < 0) continue
+    const p = { x: at.x + Math.cos(angle) * speed * age, z: at.z + Math.sin(angle) * speed * age }
+    const size = (0.11 + (i % 4) * 0.06) * fade
+    g.gem(p, y, size, size * 2.6, i % 3 ? color : gold, fade, angle + age * speed)
+  }
+}
+
 export class Battle {
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 135)
   private scene = new T.Scene()
   private terrain: ReturnType<typeof makeTerrain>
   private sun: T.DirectionalLight
   private effects: Effects
+  private extra?: Ink
   private overlay: Overlay
   private actors = new Map<number, Puppet>()
   private shade = shadowTexture()
@@ -198,6 +228,9 @@ export class Battle {
       z: T.MathUtils.lerp(this.focus.z, desired.z, d),
     }
     this.first = false
+    this.project(halfX, halfY)
+  }
+  private project(halfX: number, halfY: number) {
     const c = this.camera
     const { x, z } = this.focus
     c.position.set(x, 60 * sin, z + 60 * cos * this.flip)
@@ -210,6 +243,15 @@ export class Battle {
   }
   draw(f: Frame, me: Unit, dt: number) {
     this.track(me, dt)
+    this.render(f, dt, me)
+  }
+  spectate(f: Frame, dt: number, view: SpectatorView) {
+    this.focus = view.focus
+    this.ppm = this.surface.height / view.span
+    this.project(this.surface.width / this.ppm / 2, view.span / 2)
+    this.render(f, dt, undefined, view)
+  }
+  private render(f: Frame, dt: number, me?: Unit, view?: SpectatorView) {
     const { width: w, height: h, low } = this.surface
     this.terrain.update(f.time, this.focus, low)
     // Keep a small, texel-aligned shadow frustum over the visible play area.
@@ -219,6 +261,7 @@ export class Battle {
     this.sun.target.position.set(sx, 0, sz)
     this.sun.position.set(sx - 22, 39, sz + 18)
     this.shadowMat.opacity = low ? 0.66 : 0.49
+    const followed = me ?? (view?.lock ? f.units.find((u) => u.id === view.lock) : undefined)
     this.labels.length = 0
     for (const p of this.actors.values()) p.group.visible = false
     for (const u of f.units) {
@@ -226,7 +269,7 @@ export class Battle {
       const t = this.screen(u)
       const bleed = this.ppm * (building(u) ? 6 : 3.7)
       if (t.x < -bleed || t.y < -bleed || t.x > w + bleed || t.y > h + bleed) continue
-      const own = u.id === me.id
+      const own = u.id === me?.id
       let p = this.actors.get(u.id)
       if (p?.actor && p.actor.root.name !== u.hero) {
         this.drop(p)
@@ -250,7 +293,7 @@ export class Battle {
       root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * (snap ? 1 : 1 - Math.exp(-24 * dt))
       p.seen = f.time
       if (ring) {
-        const target = me.target === u.id
+        const target = (me?.target ?? view?.lock) === u.id
         ring.visible = champion(u) || target
         ring.material = this.rings[target ? 4 : own ? 2 : u.team === 2 ? 3 : u.team]
         ring.scale.setScalar((actor ? 1.14 : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1))
@@ -273,9 +316,13 @@ export class Battle {
         p.shade.visible = !vanished && hop < 0.82
       }
       if (piece && building(u)) {
-        const dz = (u.z - me.z) * this.flip
+        const dz = followed ? (u.z - followed.z) * this.flip : 0
         piece.fade(
-          me.hp > 0 && Math.abs(me.x - u.x) < u.r + me.r && dz > -1.1 && dz < u.r * 0.6 + p.height * 0.85,
+          !!followed &&
+            followed.hp > 0 &&
+            Math.abs(followed.x - u.x) < u.r + followed.r &&
+            dz > -1.1 &&
+            dz < u.r * 0.6 + p.height * 0.85,
         )
       }
       piece?.update(u, f.time, dt)
@@ -286,14 +333,29 @@ export class Battle {
         this.drop(p)
         this.actors.delete(id)
       }
-    this.effects.update(f, me, dt, low)
+    // The player effects palette uses a friendly side. Keep blue on the
+    // same side throughout a broadcast, even when toggling fog or hero lock.
+    const reference = me ?? f.units.find((u) => u.team === 0)
+    if (reference) this.effects.update(f, reference, dt, low)
+    if (view) {
+      const mines = f.zones.filter((z) => z.team === 1 && z.tag === 'trickster-mine')
+      if (mines.length || view.finale) this.extra ??= new Ink(this.scene)
+      if (this.extra) {
+        this.extra.begin(low)
+        // Player effects deliberately omit hostile mines.
+        for (const mine of mines) zone(this.extra, mine, mine.team, f.time)
+        if (view.finale && f.winner !== null) shatter(this.extra, view.finale.at, view.finale.age, f.winner)
+        this.extra.end()
+      }
+    }
     this.surface.gl.render(this.scene, this.camera)
-    this.overlay.draw(f, me, this.labels, this.aim)
+    this.overlay.draw(f, me, view?.finale ? [] : this.labels, this.aim, view?.vision)
   }
   dispose() {
     this.overlay.dispose()
     this.terrain.dispose()
     this.effects.dispose()
+    this.extra?.dispose()
     for (const p of this.actors.values()) this.drop(p)
     this.actors.clear()
     this.shade.dispose()

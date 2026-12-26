@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { once } from 'node:events'
+import { setTimeout as wait } from 'node:timers/promises'
+import { VERSION } from '../src/net/protocol.ts'
+import { playTest } from './play-test.mjs'
+
+// Run the actual WebSocket host and production app through a full game. A real
+// player creates the room, then yields their seat to the same AI used for a
+// disconnected phone. No test-only messages or production shortcuts.
+const mode = process.env.MODE === 'duel' ? 'duel' : 'classic'
+const quick = process.env.SMOKE === '1'
+const custom = process.env.ROOM_SERVER
+await playTest(
+  'broadcast',
+  async ({ page, site, context, tap, shot, ready, resize }) => {
+    const url = custom || new URL('/ws', site).href.replace(/^http/, 'ws')
+    const host = new WebSocket(url)
+    const messages = []
+    let elapsed = 0,
+      firstFrame = 0,
+      start = 0
+    const send = (type, args = {}) => host.send(JSON.stringify({ v: VERSION, type, ...args }))
+    host.onmessage = (e) => {
+      const m = JSON.parse(e.data)
+      if (m.type === 'frame') elapsed = m.frame.time
+      else if (m.type === 'delta') elapsed = m.delta.time
+      else messages.push(m)
+    }
+    page.on('websocket', (socket) =>
+      socket.on('framereceived', ({ payload }) => {
+        const m = JSON.parse(payload.toString())
+        if (m.type === 'broadcast' && !firstFrame) firstFrame = Date.now()
+      }),
+    )
+    const target = new URL(site)
+    target.searchParams.set('spectate', '1')
+    if (custom) {
+      target.searchParams.set('server', custom)
+      await context.grantPermissions(['local-network-access'], { origin: target.origin })
+    }
+    await once(host, 'open')
+    try {
+      // Simulate an offline upstream for the first activation, while leaving all
+      // game traffic and the subsequent live audio request on the real host.
+      await page.addInitScript(() => {
+        window.fallbackLines = []
+        const original = window.fetch
+        window.testSpeechOffline = true
+        window.fetch = function (input, ...rest) {
+          if (window.testSpeechOffline && new URL(input?.url ?? input, location.href).pathname === '/tts') {
+            return Promise.resolve(new Response(null, { status: 503 }))
+          }
+          return original.call(this, input, ...rest)
+        }
+        Object.defineProperty(window, 'speechSynthesis', {
+          value: {
+            speak(line) {
+              window.fallbackLines.push({ lang: line.lang, text: line.text })
+            },
+            cancel() {},
+          },
+          configurable: true,
+        })
+      })
+      await page.goto(target.href)
+      await ready()
+      if (custom) await tap('[data-cast-auto]')
+      await page.locator('[data-cast-auto][aria-pressed=true]').waitFor()
+      await shot('standby')
+      send('create', {
+        mode,
+        pick: { team: 0, lane: 'clash', hero: 'frog', name: '奶蛙台 A', spell: 'flash' },
+      })
+      await page.locator('[data-cast-room]').waitFor()
+      const code = messages.find((m) => m.type === 'room').room.code
+      assert.equal(await page.locator('[data-cast-room]').innerText(), code)
+      send('ban', { hero: 'tea' })
+      await page.locator('[data-cast-bans] img').waitFor()
+      assert.equal(await page.locator('[data-cast-seat]').count(), mode === 'classic' ? 10 : 2)
+      await shot('draft')
+      await resize(844, 390)
+      await shot('draft-small')
+      await resize(1366, 768)
+      start = Date.now()
+      send('start')
+      await page.locator('[data-bc-hud]').waitFor({ timeout: 35000 })
+      assert(firstFrame - start >= 9850, 'delayed channel started early')
+      console.log('Received first broadcast after', firstFrame - start, 'ms; player clock', elapsed)
+      assert.equal(await page.locator('.mc-controls').count(), 0)
+      await tap('[data-bc-voice]')
+      await page.locator('[data-bc-voice][data-mode=system]').waitFor()
+      const fallback = await page.evaluate(() => window.fallbackLines)
+      assert.equal(fallback[0].lang, 'zh-TW')
+      assert(fallback[0].text.includes('奶蛙開播'))
+      await tap('[data-bc-voice]')
+      await page.locator('[data-bc-voice][data-mode=off]').waitFor()
+      console.log('HTTP 503 reached zh-TW Web Speech, with a System badge')
+      if (process.env.NEURAL === '1') {
+        await page.evaluate(() => (window.testSpeechOffline = false))
+        const voice = page.waitForResponse(
+          (res) => new URL(res.url()).pathname === '/tts' && res.request().method() === 'POST',
+        )
+        await tap('[data-bc-voice]')
+        const mp3 = await voice
+        assert.equal(mp3.status(), 200)
+        await page.locator('[data-bc-voice][data-mode=neural]').waitFor()
+        console.log('Actual Web Audio playback with Neural badge', mp3.headers()['x-voice'])
+        await shot('voice')
+        await tap('[data-bc-voice]')
+      }
+      assert.equal(await page.locator('[data-bc-hero]').count(), mode === 'classic' ? 10 : 2)
+      assert.equal(await page.locator('[data-bc-delay]').getAttribute('data-bc-delay'), '10')
+      await page.locator('[data-bc-camera=auto] [data-bc-call]').first().waitFor()
+      await shot('auto')
+      const lock = page.locator('[data-bc-hero]').last()
+      const id = await lock.getAttribute('data-bc-hero')
+      await lock.tap()
+      await page.locator('[data-bc-camera="' + id + '"]').waitFor()
+      await tap('[data-bc-vision="0"]')
+      await page.locator('[data-bc-vision="0"][aria-pressed=true]').waitFor()
+      await shot('blue-vision')
+      await page.keyboard.press('1')
+      await page.locator('[data-bc-hero][aria-pressed=true][aria-keyshortcuts="1"]').waitFor()
+      await tap('[data-bc-vision="1"]')
+      await page.locator('[data-bc-vision="1"][aria-pressed=true]').waitFor()
+      await tap('[data-bc-vision="full"]')
+      await page.mouse.move(700, 390)
+      await page.mouse.down()
+      await page.mouse.move(625, 425, { steps: 5 })
+      await page.mouse.up()
+      await page.mouse.wheel(0, -200)
+      await page.locator('[data-bc-camera=free]').waitFor()
+      await shot('manual')
+      await tap('[data-bc-director]')
+      await page.locator('[data-bc-camera=auto]').waitFor()
+      await tap('[data-bc-delay]')
+      await page.locator('[data-bc-delay="0"]').waitFor()
+      await shot('live')
+      await tap('[data-bc-delay]')
+      await page.locator('[data-bc-delay="10"]').waitFor()
+      for (const [w, h] of [
+        [844, 390],
+        [568, 320],
+        [390, 844],
+      ]) {
+        await resize(w, h)
+        await shot('tv-' + w)
+      }
+      console.log(
+        'Pre-game bans, both fog views, auto camera, keyboard, lock, free pan, zoom and delay changes passed',
+      )
+      await resize(1024, 576)
+      send('leave')
+      if (quick) return
+      console.log('AI takeover; observing the live simulation through the delayed final frame.')
+      await page.locator('[data-bc-calls] [data-bc-call]').nth(1).waitFor({ timeout: 120000 })
+      await shot('ticker')
+      await page.locator('[data-broadcast-report]').waitFor({ timeout: 1500000 })
+      const count = mode === 'classic' ? 10 : 2
+      assert.equal(await page.locator('[data-report-player]').count(), count)
+      assert.equal(await page.locator('[data-medal]').count(), 2)
+      await page.locator('[data-gold-chart]').waitFor()
+      assert((await page.locator('[data-pin]').count()) > 0)
+      await resize(1440, 810)
+      await shot('report')
+      const download = page.waitForEvent('download')
+      await tap('[data-report-export]')
+      const file = await download
+      const log = JSON.parse(readFileSync(await file.path(), 'utf8'))
+      assert.equal(log.players.length, count)
+      assert.ok(log.players.every((p) => p.items.length === 6))
+      assert.ok(log.gold.length > 2 && log.calls.length > 1)
+      assert.equal(log.gold.at(-1).time, log.seconds)
+      assert.ok(log.milestones.some((m) => m.kind === 'tower'))
+      assert.ok(!/"(?:token|state|units|code)":/.test(JSON.stringify(log)))
+      console.log(
+        'Report exported',
+        log.seconds,
+        'seconds',
+        log.kills,
+        log.milestones.length,
+        'milestones,',
+        log.calls.length,
+        'commentary lines',
+      )
+      for (const [w, h] of [
+        [844, 390],
+        [390, 844],
+      ]) {
+        await resize(w, h)
+        await shot('report-' + w)
+      }
+      await tap('[data-watch-next]')
+      await page.locator('[data-cast-auto][aria-pressed=true]').waitFor()
+      await tap('[data-cast-exit]')
+      await page.locator('[data-act=spectate]').waitFor()
+      await wait(120)
+    } finally {
+      if (host.readyState === WebSocket.OPEN) host.close()
+    }
+  },
+  [1366, 768],
+)

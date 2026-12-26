@@ -49,6 +49,17 @@ try {
   }
   await home()
   await shot('desktop')
+  const difficulty = page.locator('select[name=difficulty]')
+  assert.deepEqual(
+    await difficulty.locator('option').evaluateAll((options) => options.map((option) => option.value)),
+    ['novice', 'easy', 'normal', 'hard'],
+  )
+  assert.equal(await difficulty.inputValue(), 'normal')
+  await difficulty.selectOption('novice')
+  await page.reload()
+  await page.locator('#loading').waitFor({ state: 'hidden' })
+  assert.equal(await difficulty.inputValue(), 'novice')
+  console.log('Novice order, default and persisted selection passed')
   if (!process.env.NOSW) {
     await page.locator('.release .ready').waitFor({ timeout: 45000 })
     await context.setOffline(true)

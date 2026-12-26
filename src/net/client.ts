@@ -97,7 +97,7 @@ export class Client implements RoomClient {
     switch (reply.type) {
       case 'alive': return
       case 'error':
-        if (reply.code==='expired' || reply.code==='version' || this.retry) this.shutdown()
+        if (reply.code==='expired' || reply.code==='version' || reply.code==='offline' || this.retry) this.shutdown()
         this.events.error(reply.code)
         return
       case 'room':

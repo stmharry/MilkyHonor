@@ -124,6 +124,10 @@ export class OnlineSession implements Session {
     this.flush()
   }
 
+  get disconnected() {
+    return !this.release
+  }
+
   detach() {
     clearTimeout(this.pending)
     this.release = undefined

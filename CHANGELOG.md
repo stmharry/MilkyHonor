@@ -1,5 +1,13 @@
 # 奶蛙榮耀 · Releases
 
+## 0.5.0 · 2026-12-26
+
+- Host 1v1 and 5v5 rooms from a MacBook with `npm run lan`. Scan local QR invites, choose a team and lane, carry in saved builds and fill empty seats with AI. The authoritative host handles fog, purchases, movement reconciliation, disconnections and rejoining.
+- Connect from Pages over WSS, or run the private Linux service with an independent Tailscale Serve listener.
+- Watch live drafts and ten-second-delayed matches with an automatic camera, manual pan and zoom, three vision modes, a live score and economy board and an optional live feed.
+- Listen to play-by-play in three languages using neural or system voices. Explore the gold curve, turning points, MVP, SVP and final equipment, then download the report.
+- Choose 入門 / Novice for slower and more forgiving bots in both arenas. Keep all 17 heroes and the whole pedestal above the carousel on a portrait iPhone screen, including when launched from the Home Screen.
+
 ## 0.4.1 · 2026-12-26
 
 - Keep all 17 portrait buttons, their masks and the gallery control round after rotation and hero changes in WebKit. Use the same explicit sizing for draft and utility controls.

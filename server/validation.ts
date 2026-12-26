@@ -52,6 +52,8 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
   if (!record(v) || v.v !== VERSION) return false
   const keys = (...fields:string[]) => only(v,'type','v',...fields)
   switch (v.type) {
+    case 'spectate': return keys('code','delay') && (v.code === undefined || code(v.code)) &&
+      (v.delay === undefined || v.delay === 10 || v.delay === 0)
     case 'create': return keys('mode','pick') && (v.mode === 'duel' || v.mode === 'classic') && pick(v.pick,items)
     case 'join': return keys('code','pick') && code(v.code) && pick(v.pick,items)
     case 'resume': return keys('code','token') && code(v.code) && typeof v.token === 'string' && /^[\w-]{32}$/.test(v.token)

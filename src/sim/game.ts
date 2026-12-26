@@ -148,6 +148,7 @@ export class Game {
           : recent.sort((a, b) => v.state['from' + b.id] - v.state['from' + a.id])[0]
       v.score.deaths++
       v.deadUntil = w.time + (w.mode === 'duel' ? 5 + v.level * 0.56 : 7 + v.level * 0.95)
+      let solo = false
       if (winner) {
         const s = winner.state
         winner.score.kills++
@@ -160,6 +161,7 @@ export class Game {
           (u) =>
             u.team === side && u !== winner && (recent.includes(u) || winner.state['aid' + u.id] > w.time),
         )
+        solo = assists.length === 0
         for (const u of assists) {
           u.score.assists++
           award(u, 85, 80)
@@ -173,6 +175,8 @@ export class Game {
         team: side,
         first,
         ace,
+        solo,
+        ambush: !!winner && v.state['ambush'+winner.id] > w.time,
         multi: winner?.state.multi,
         streak: winner?.state.streak,
       })
@@ -206,7 +210,10 @@ export class Game {
             if (v.kind === 'tyrant') this.combat.apply(ally, ally, 'tyrant', 65, 0.17)
           }
       }
-      this.event('objective', source, v, { target: v.id, tag: v.kind })
+      const other = enemy(side)
+      const steal = epic && v.state['lastSide'+other] >= w.time - 5 &&
+        v.state['epic'+other] > (v.state['epic'+side] || 0)
+      this.event('objective', source, v, { target: v.id, tag: v.kind, steal })
       return
     }
     if (waveUnit(v)) {

@@ -25,6 +25,7 @@ const offscreen = () => document.createElement('canvas').getContext('2d')!
 class Mist {
   private buffer = offscreen()
   private next = 0
+  private team?: Team
   private x = -100
   private z = -100
   private w = 0
@@ -36,12 +37,14 @@ class Mist {
     const w = Math.ceil(width / px) + 6,
       h = Math.ceil(height / (sin * px)) + 6
     if (
+      this.team !== team ||
       this.next <= f.time ||
       this.w !== w ||
       this.h !== h ||
       Math.abs(center.x - this.x - w / 2) > 1.7 ||
       Math.abs(center.z - this.z - h / 2) > 1.7
     ) {
+      this.team = team
       this.x = Math.floor(center.x - w / 2)
       this.z = Math.floor(center.z - h / 2)
       this.w = w
@@ -145,10 +148,10 @@ export class Overlay {
     c.restore()
   }
   private reserved: { x: number; y: number; w: number; h: number }[] = []
-  private label(at: Label, me: Unit, f: Frame) {
+  private label(at: Label, me: Unit | undefined, f: Frame) {
     const { u } = at,
       hero = champion(u),
-      own = me.id === u.id,
+      own = me?.id === u.id,
       tower = building(u),
       large = tower || boss(u)
     const c = this.c,
@@ -184,7 +187,13 @@ export class Overlay {
     }
     if (x < -w || x > b.surface.width || y < 0 || y > b.surface.height + 10) return
     const outline = '#0b1928'
-    const color = own ? '#73ff9a' : u.team === 2 ? '#ffa950' : u.team === me.team ? '#61ccff' : '#ff5e58'
+    const color = own
+      ? '#73ff9a'
+      : u.team === 2
+        ? '#ffa950'
+        : u.team === (me?.team ?? 0)
+          ? '#61ccff'
+          : '#ff5e58'
     c.fillStyle = outline
     c.fillRect(x - 1.5, y - 1.5, w + 3, h + (hero ? 6 : 3))
     const hp = clamp(u.hp / u.stats.hp, 0, 1)
@@ -247,7 +256,13 @@ export class Overlay {
       c.fillText(value, x + w / 2, y - 3 * size, 115 * size)
     }
   }
-  draw(f: Frame, me: Unit, labels: Label[], aim: Aim | null) {
+  draw(
+    f: Frame,
+    me: Unit | undefined,
+    labels: Label[],
+    aim: Aim | null,
+    vision: Team | 'full' = this.b.team,
+  ) {
     const { b, c, canvas } = this
     const { width: w, height: h } = b.surface
     const d = Math.min(devicePixelRatio || 1, b.surface.low ? 1.25 : 2)
@@ -257,33 +272,34 @@ export class Overlay {
     }
     c.setTransform(d, 0, 0, d, 0, 0)
     c.clearRect(0, 0, w, h)
-    this.mist.draw(c, b, f, b.arena, b.team)
-    if (me.hp > 0 && me.hp < me.stats.hp * 0.26) {
+    if (vision !== 'full') this.mist.draw(c, b, f, b.arena, vision)
+    if (me && me.hp > 0 && me.hp < me.stats.hp * 0.26) {
       const tint = c.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, Math.max(w, h) * 0.59)
       tint.addColorStop(0, '#ce102000')
       tint.addColorStop(1, '#ff150c75')
       c.fillStyle = tint
       c.fillRect(0, 0, w, h)
     }
-    for (const { u } of labels) {
-      if (!building(u) || u.team === me.team || dist(u, me) > u.stats.range + 5) continue
-      const t = b.screen(u),
-        r = b.ppm * (u.stats.range + me.r)
-      c.beginPath()
-      c.ellipse(t.x, t.y, r, r * sin, 0, 0, tau)
-      c.strokeStyle = u.target === me.id ? '#ff504c' : '#ff9a6eac'
-      c.lineWidth = 2
-      c.stroke()
-      if (u.target === me.id) {
-        c.fillStyle = '#ff331b16'
-        c.fill()
-        const m = b.screen(me, 0.8)
+    if (me)
+      for (const { u } of labels) {
+        if (!building(u) || u.team === me.team || dist(u, me) > u.stats.range + 5) continue
+        const t = b.screen(u),
+          r = b.ppm * (u.stats.range + me.r)
         c.beginPath()
-        c.moveTo(t.x, t.y)
-        c.lineTo(m.x, m.y)
+        c.ellipse(t.x, t.y, r, r * sin, 0, 0, tau)
+        c.strokeStyle = u.target === me.id ? '#ff504c' : '#ff9a6eac'
+        c.lineWidth = 2
         c.stroke()
+        if (u.target === me.id) {
+          c.fillStyle = '#ff331b16'
+          c.fill()
+          const m = b.screen(me, 0.8)
+          c.beginPath()
+          c.moveTo(t.x, t.y)
+          c.lineTo(m.x, m.y)
+          c.stroke()
+        }
       }
-    }
     if (this.marker) {
       const t = f.time - this.marker.start
       if (t > 0.66) this.marker = undefined
@@ -296,14 +312,15 @@ export class Overlay {
         c.stroke()
       }
     }
-    if (aim) this.target(aim, me)
+    if (aim && me) this.target(aim, me)
     this.reserved.length = 0
-    const self = labels.find((at) => at.u.id === me.id)
+    const self = labels.find((at) => at.u.id === me?.id)
     if (self) this.label(self, me, f)
-    const others = labels.filter((at) => at.u.id !== me.id && champion(at.u))
+    const others = labels.filter((at) => at.u.id !== me?.id && champion(at.u))
     others.sort((a, z) => b.flip * (z.z - a.z))
     for (const at of others) this.label(at, me, f)
     for (const at of labels) if (!champion(at.u)) this.label(at, me, f)
+    if (!me) return
     for (const e of f.events) {
       const age = f.time - e.time
       if (

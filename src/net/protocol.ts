@@ -1,8 +1,10 @@
 import type {Frame, HeroId, Input, Mode, PickConfig} from '../sim/types.ts'
 import type {Room} from './api.ts'
+import type {Delay,Timeline} from '../broadcast/types.ts'
 
 export const VERSION = 1
 export type Command =
+  | {type:'spectate';code?:string;delay?:Delay}
   | {type:'create'; mode:Mode; pick:PickConfig}
   | {type:'join'; code:string; pick:PickConfig}
   | {type:'resume'; code:string; token:string}
@@ -13,7 +15,12 @@ export type Command =
   | {type:'input'; input:Input}
 
 export type Failure = 'invalid'|'version'|'not-found'|'full'|'started'|'taken'|'banned'|'host'|'not-ready'|'rate'|'expired'|'offline'
+export type BroadcastReply =
+  | {type:'watch';delay:Delay;auto:boolean;room?:Room}
+  | {type:'broadcast';code:string;frame:Frame;timeline:Timeline}
+  | {type:'broadcast-delta';code:string;delta:Delta;add?:Timeline}
 export type Reply =
+  | BroadcastReply
   | {type:'room'; room:Room; key:string; token?:string}
   | {type:'error'; code:Failure}
   | {type:'frame'; frame:Frame; id:number}

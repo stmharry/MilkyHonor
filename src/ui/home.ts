@@ -20,6 +20,7 @@ const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor
 type Hooks = {
   play: (o: Options) => void
   rooms: () => void
+  spectate: () => void
   meta: (name: 'rank' | 'prep' | 'wardrobe' | 'backup') => void
   draft: () => void
 }
@@ -80,6 +81,9 @@ export class Home {
             settings(this.surface, this.sound).addEventListener('close', () => {
               if (!this.host.hidden) this.draw()
             })
+            break
+          case 'spectate':
+            this.hooks.spectate()
             break
           case 'rooms':
             this.hooks.rooms()
@@ -239,7 +243,7 @@ export class Home {
             )
             .join('')}</select></label>
         </div>
-        ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button>` : ''}</div>` : ''}
+        ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button><button data-act="spectate" title="${t('觀戰 · 導播','Watch a broadcast','观战 · 导播')}">${icon('eye',25)}${t('觀戰','Watch','观战')}</button>` : ''}</div>` : ''}
         <button class="launch" data-act="play"><span>${flower}${t('開始對戰', 'Play now', '开始对战')}${flower}</span></button>
       </section>
       ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => `<button data-meta="${k}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${[this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')][i]}</span></button>`).join('')}</nav>` : ''}

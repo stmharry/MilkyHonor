@@ -1,217 +1,369 @@
-import {createServer, type IncomingMessage, type ServerResponse} from 'node:http'
-import {realpath, stat} from 'node:fs/promises'
-import {createReadStream} from 'node:fs'
-import {extname, resolve, sep} from 'node:path'
-import {pipeline} from 'node:stream'
-import {WebSocket, WebSocketServer} from 'ws'
-import {VERSION, type Failure} from '../src/net/protocol.ts'
-import {Rooms, type Factory, type Peer} from './rooms.ts'
-import {validate} from './validation.ts'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { realpath, stat } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { extname, resolve, sep } from 'node:path'
+import { pipeline } from 'node:stream'
+import { WebSocket, WebSocketServer } from 'ws'
+import { VERSION, type Failure } from '../src/net/protocol.ts'
+import { Rooms, type Factory, type Peer } from './rooms.ts'
+import { validate } from './validation.ts'
+import { discover } from './lan.ts'
+import { readLine, SpeechCache } from './tts.ts'
 
-const mime = new Map(Object.entries({
-  '.txt':'text/plain; charset=utf-8',
-  '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8',
-  '.js':'text/javascript; charset=utf-8', '.mjs':'text/javascript; charset=utf-8',
-  '.json':'application/json', '.webmanifest':'application/manifest+json',
-  '.woff':'font/woff', '.woff2':'font/woff2', '.ttf':'font/ttf',
-  '.svg':'image/svg+xml', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg',
-  '.ico':'image/x-icon', '.webp':'image/webp', '.avif':'image/avif',
-  '.mp3':'audio/mpeg', '.ogg':'audio/ogg', '.wav':'audio/wav', '.wasm':'application/wasm',
-}))
+const mime = new Map(
+  Object.entries({
+    '.txt': 'text/plain; charset=utf-8',
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.json': 'application/json',
+    '.webmanifest': 'application/manifest+json',
+    '.woff': 'font/woff',
+    '.woff2': 'font/woff2',
+    '.ttf': 'font/ttf',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.ico': 'image/x-icon',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
+    '.mp3': 'audio/mpeg',
+    '.ogg': 'audio/ogg',
+    '.wav': 'audio/wav',
+    '.wasm': 'application/wasm',
+  }),
+)
 
-async function serve(req:IncomingMessage,res:ServerResponse,dist:string) {
-  res.setHeader('X-Content-Type-Options','nosniff')
-  res.setHeader('Referrer-Policy','no-referrer')
-  res.setHeader('X-Frame-Options','DENY')
-  res.setHeader('Cache-Control','no-cache')
-  if (req.method!=='GET' && req.method!=='HEAD') {
-    res.writeHead(405,{Allow:'GET, HEAD'}).end()
+async function serve(
+  req: IncomingMessage,
+  res: ServerResponse,
+  dist: string,
+  rooms: Rooms,
+  speech: SpeechCache,
+  limits: Map<string, { seen: number; bucket: Bucket }>,
+) {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader('X-Frame-Options', 'DENY')
+  res.setHeader('Cache-Control', 'no-cache')
+  if (req.url === '/tts') {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Vary', 'Origin')
+    const fail = (status: number) => {
+      res.writeHead(status).end()
+      req.resume()
+    }
+    const origin = req.headers.origin
+    if (!allowedOrigin(origin, req.headers.host)) return fail(403)
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin)
+      res.setHeader('Access-Control-Expose-Headers', 'X-Voice')
+    }
+    if (req.method === 'OPTIONS') {
+      res
+        .writeHead(204, {
+          'Access-Control-Allow-Methods': 'POST',
+          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Max-Age': '600',
+        })
+        .end()
+      return
+    }
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST, OPTIONS')
+      return fail(405)
+    }
+    if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
+      return fail(415)
+    if (Number(req.headers['content-length']) > 2048) return fail(413)
+    const ip = req.socket.remoteAddress || ''
+    const now = performance.now()
+    if (!limits.has(ip) && limits.size >= 2048) return fail(503)
+    const entry = limits.get(ip) ?? { seen: now, bucket: new Bucket(24, 3) }
+    entry.seen = now
+    limits.set(ip, entry)
+    if (!entry.bucket.take(now)) return fail(429)
+    let raw = ''
+    req.setEncoding('utf8')
+    for await (const part of req.iterator({ destroyOnReturn: false })) {
+      raw += part
+      if (Buffer.byteLength(raw) > 2048) return fail(413)
+    }
+    let line
+    try {
+      line = readLine(JSON.parse(raw))
+    } catch {
+      /* invalid JSON */
+    }
+    if (!line) return fail(400)
+    try {
+      const { voice, bytes } = await speech.say(line)
+      res
+        .writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': bytes.length, 'X-Voice': voice })
+        .end(bytes)
+    } catch {
+      res.writeHead(503).end()
+    }
+    return
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD' }).end()
     req.resume()
     return
   }
-  let path:string
-  try { path=decodeURIComponent(req.url!.split('?')[0]) }
-  catch { res.writeHead(400).end(); return }
-  if (path==='/health') {
-    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end('{"ok":true}')
+  let path: string
+  try {
+    path = decodeURIComponent(req.url!.split('?')[0])
+  } catch {
+    res.writeHead(400).end()
     return
   }
-  if (path==='/') path='/index.html'
-  const type=mime.get(extname(path))
-  if (!type || !path.startsWith('/') || /[\\\0]/.test(path) ||
-      path.slice(1).split('/').some(part=>!part || part.startsWith('.'))) {
+  if (path === '/lan') {
+    const data = discover(req.socket.localPort!, rooms.directory())
+    res
+      .writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      .end(JSON.stringify(data))
+    return
+  }
+  if (path === '/health') {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"ok":true}')
+    return
+  }
+  if (path === '/') path = '/index.html'
+  const type = mime.get(extname(path))
+  if (
+    !type ||
+    !path.startsWith('/') ||
+    /[\\\0]/.test(path) ||
+    path
+      .slice(1)
+      .split('/')
+      .some((part) => !part || part.startsWith('.'))
+  ) {
     res.writeHead(404).end()
     return
   }
-  const root=await realpath(dist)
-  const file=await realpath(resolve(root,path.slice(1)))
-  if (!file.startsWith(root+sep)) { res.writeHead(404).end(); return }
-  const info=await stat(file)
-  if (!info.isFile()) { res.writeHead(404).end(); return }
+  const root = await realpath(dist)
+  const file = await realpath(resolve(root, path.slice(1)))
+  if (!file.startsWith(root + sep)) {
+    res.writeHead(404).end()
+    return
+  }
+  const info = await stat(file)
+  if (!info.isFile()) {
+    res.writeHead(404).end()
+    return
+  }
   if (/^\/assets\/[^/]+-[\w-]{8,}\.\w+$/.test(path)) {
-    res.setHeader('Cache-Control','public, max-age=31536000, immutable')
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
   }
   // Mobile media players probe audio with a single byte range.
-  let range:{start:number;end:number}|undefined
-  res.setHeader('Accept-Ranges','bytes')
-  if (req.method==='GET' && req.headers.range && !req.headers['if-range']) {
-    const parts=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range)
+  let range: { start: number; end: number } | undefined
+  res.setHeader('Accept-Ranges', 'bytes')
+  if (req.method === 'GET' && req.headers.range && !req.headers['if-range']) {
+    const parts = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range)
     if (parts && (parts[1] || parts[2])) {
-      const start=parts[1] ? Number(parts[1]) : Math.max(0,info.size-Number(parts[2]))
-      const end=parts[1] && parts[2] ? Math.min(info.size-1,Number(parts[2])) : info.size-1
-      if (start>end) {
-        res.writeHead(416,{'Content-Range':'bytes */'+info.size}).end()
+      const start = parts[1] ? Number(parts[1]) : Math.max(0, info.size - Number(parts[2]))
+      const end = parts[1] && parts[2] ? Math.min(info.size - 1, Number(parts[2])) : info.size - 1
+      if (start > end) {
+        res.writeHead(416, { 'Content-Range': 'bytes */' + info.size }).end()
         return
       }
-      range={start,end}
-      res.setHeader('Content-Range',`bytes ${start}-${end}/${info.size}`)
+      range = { start, end }
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${info.size}`)
     }
   }
-  res.writeHead(range ? 206 : 200,{'Content-Type':type,'Content-Length':range ? range.end-range.start+1 : info.size})
-  if (req.method==='HEAD') res.end()
-  else pipeline(createReadStream(file,range),res,()=>{})
+  res.writeHead(range ? 206 : 200, {
+    'Content-Type': type,
+    'Content-Length': range ? range.end - range.start + 1 : info.size,
+  })
+  if (req.method === 'HEAD') res.end()
+  else pipeline(createReadStream(file, range), res, () => {})
 }
 
-const pages = new Set(['https://www.stmharry.io','https://stmharry.github.io'])
-const local = new Set(['localhost','127.0.0.1','[::1]'])
+const pages = new Set(['https://www.stmharry.io', 'https://stmharry.github.io'])
+const local = new Set(['localhost', '127.0.0.1', '[::1]'])
 
-export function allowedOrigin(origin:string|undefined,host:string|undefined):boolean {
+export function allowedOrigin(origin: string | undefined, host: string | undefined): boolean {
   if (!host) return false
-  if (origin===undefined || pages.has(origin)) return true
+  if (origin === undefined || pages.has(origin)) return true
   try {
-    const from=new URL(origin)
-    if (from.origin!==origin || !['https:','http:'].includes(from.protocol)) return false
-    const to=new URL(from.protocol+'//'+host)
-    return from.host===to.host || (local.has(from.hostname) && local.has(to.hostname))
-  } catch { return false }
+    const from = new URL(origin)
+    if (from.origin !== origin || !['https:', 'http:'].includes(from.protocol)) return false
+    const to = new URL(from.protocol + '//' + host)
+    return from.host === to.host || (local.has(from.hostname) && local.has(to.hostname))
+  } catch {
+    return false
+  }
 }
 
 class Bucket {
-  private last=performance.now()
-  private tokens:number
-  private capacity:number
-  private rate:number
-  constructor(capacity:number,rate:number) {
-    this.tokens=this.capacity=capacity
-    this.rate=rate
+  private last = performance.now()
+  private tokens: number
+  private capacity: number
+  private rate: number
+  constructor(capacity: number, rate: number) {
+    this.tokens = this.capacity = capacity
+    this.rate = rate
   }
-  take(now:number) {
-    this.tokens=Math.min(this.capacity,this.tokens+(now-this.last)*this.rate/1000)
-    this.last=now
-    if (this.tokens<1) return false
+  take(now: number) {
+    this.tokens = Math.min(this.capacity, this.tokens + ((now - this.last) * this.rate) / 1000)
+    this.last = now
+    if (this.tokens < 1) return false
     this.tokens--
     return true
   }
 }
 
-export function createHost(dist:string,factory:Factory,items:ReadonlySet<string>) {
-  const rooms=new Rooms(factory)
-  const server=createServer({headersTimeout:10_000,requestTimeout:15_000},(req,res)=>{
-    serve(req,res,dist).catch(()=>{ if (!res.headersSent) res.writeHead(404); res.end() })
+export function createHost(
+  dist: string,
+  factory: Factory,
+  items: ReadonlySet<string>,
+  speech = new SpeechCache(),
+) {
+  const limits = new Map<string, { seen: number; bucket: Bucket }>()
+  const rooms = new Rooms(factory)
+  const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000 }, (req, res) => {
+    serve(req, res, dist, rooms, speech, limits).catch(() => {
+      if (!res.headersSent) res.writeHead(404)
+      res.end()
+    })
   })
-  server.maxConnections=256
+  server.maxConnections = 256
   server.setTimeout(30_000)
-  const sockets=new WebSocketServer({
-    noServer:true, maxPayload:4096, maxFragments:32, maxBufferedChunks:128,
-    perMessageDeflate:{threshold:512, serverNoContextTakeover:true, clientNoContextTakeover:true,
-      concurrencyLimit:4, zlibDeflateOptions:{level:3}},
+  const sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: 4096,
+    maxFragments: 32,
+    maxBufferedChunks: 128,
+    perMessageDeflate: {
+      threshold: 512,
+      serverNoContextTakeover: true,
+      clientNoContextTakeover: true,
+      concurrencyLimit: 4,
+      zlibDeflateOptions: { level: 3 },
+    },
   })
-  const clients=new Map<WebSocket,{pong:boolean;active:number;peer:Peer}>()
-  const hosts=new Map<string,{seen:number;open:Bucket;joins:Bucket}>()
-  server.on('upgrade',(req,socket,head)=>{
-    socket.on('error',()=>socket.destroy())
-    const reject=(status:string)=>socket.end('HTTP/1.1 '+status+'\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
-    if (req.url!=='/ws' || !allowedOrigin(req.headers.origin,req.headers.host)) {
+  const clients = new Map<WebSocket, { pong: boolean; active: number; peer: Peer }>()
+  const hosts = new Map<string, { seen: number; open: Bucket; joins: Bucket }>()
+  server.on('upgrade', (req, socket, head) => {
+    socket.on('error', () => socket.destroy())
+    const reject = (status: string) =>
+      socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+    if (req.url !== '/ws' || !allowedOrigin(req.headers.origin, req.headers.host)) {
       reject('403 Forbidden')
       return
     }
-    const ip=req.socket.remoteAddress ?? ''
-    const now=performance.now()
-    if (clients.size>=128 || (!hosts.has(ip) && hosts.size>=2048)) {
+    const ip = req.socket.remoteAddress ?? ''
+    const now = performance.now()
+    if (clients.size >= 128 || (!hosts.has(ip) && hosts.size >= 2048)) {
       reject('503 Service Unavailable')
       return
     }
-    const host=hosts.get(ip) ?? {seen:now,open:new Bucket(40,4),joins:new Bucket(24,1)}
-    host.seen=now
-    hosts.set(ip,host)
-    if (!host.open.take(now)) { reject('429 Too Many Requests'); return }
-    sockets.handleUpgrade(req,socket,head,ws=>{
-      const peer:Peer={
-        buffered:()=>ws.bufferedAmount,
+    const host = hosts.get(ip) ?? { seen: now, open: new Bucket(40, 4), joins: new Bucket(24, 1) }
+    host.seen = now
+    hosts.set(ip, host)
+    if (!host.open.take(now)) {
+      reject('429 Too Many Requests')
+      return
+    }
+    sockets.handleUpgrade(req, socket, head, (ws) => {
+      const peer: Peer = {
+        buffered: () => ws.bufferedAmount,
         send(data) {
-          if (ws.bufferedAmount>512*1024) ws.terminate()
-          else if (ws.readyState===WebSocket.OPEN) ws.send(data)
+          if (ws.bufferedAmount > 512 * 1024) ws.terminate()
+          else if (ws.readyState === WebSocket.OPEN) ws.send(data)
         },
-        close:()=>ws.close(4001,'Replaced'),
+        close: () => ws.close(4001, 'Replaced'),
       }
-      const state={pong:true,active:now,peer}
-      clients.set(ws,state)
-      const messages=new Bucket(90,60)
-      const lobby=new Bucket(12,4)
-      let violations=0
-      const fail=(code:Failure)=>{
-        if (code==='rate' || code==='invalid' || code==='version') {
-          if (++violations>8) { ws.terminate(); return }
+      const state = { pong: true, active: now, peer }
+      clients.set(ws, state)
+      const messages = new Bucket(90, 60)
+      const lobby = new Bucket(12, 4)
+      let violations = 0
+      const fail = (code: Failure) => {
+        if (code === 'rate' || code === 'invalid' || code === 'version') {
+          if (++violations > 8) {
+            ws.terminate()
+            return
+          }
         }
-        peer.send(JSON.stringify({type:'error',code}))
+        peer.send(JSON.stringify({ type: 'error', code }))
       }
-      ws.on('error',()=>ws.terminate())
-      ws.on('pong',()=>{state.pong=true})
-      ws.on('close',()=>{
-        clients.delete(ws)
-        rooms.disconnect(peer,performance.now())
+      ws.on('error', () => ws.terminate())
+      ws.on('pong', () => {
+        state.pong = true
       })
-      ws.on('message',(data,binary)=>{
-        if (ws.readyState!==WebSocket.OPEN) return
-        const at=performance.now()
+      ws.on('close', () => {
+        clients.delete(ws)
+        rooms.disconnect(peer, performance.now())
+      })
+      ws.on('message', (data, binary) => {
+        if (ws.readyState !== WebSocket.OPEN) return
+        const at = performance.now()
         if (!messages.take(at)) return fail('rate')
         if (binary) return fail('invalid')
         let packet
-        try { packet=JSON.parse(data.toString()) }
-        catch { return fail('invalid') }
-        if (packet?.v!==VERSION) return fail('version')
-        if (!validate(packet,items)) return fail('invalid')
-        if (packet.type!=='input' && packet.type!=='leave' && !lobby.take(at)) return fail('rate')
-        if ((packet.type==='create' || packet.type==='join') && !host.joins.take(at)) return fail('rate')
-        state.active=at
         try {
-          const error=rooms.handle(peer,packet,at)
+          packet = JSON.parse(data.toString())
+        } catch {
+          return fail('invalid')
+        }
+        if (packet?.v !== VERSION) return fail('version')
+        if (!validate(packet, items)) return fail('invalid')
+        if (packet.type !== 'input' && packet.type !== 'leave' && !lobby.take(at)) return fail('rate')
+        if (
+          (packet.type === 'create' || packet.type === 'join' || packet.type === 'spectate') &&
+          !host.joins.take(at)
+        )
+          return fail('rate')
+        state.active = at
+        try {
+          const error = rooms.handle(peer, packet, at)
           if (error) fail(error)
         } catch (err) {
-          console.error('Room command failed',err)
+          console.error('Room command failed', err)
           fail('offline')
         }
       })
     })
   })
 
-  const ticks=setInterval(()=>rooms.update(performance.now()),10)
-  const heartbeat=setInterval(()=>{
-    const now=performance.now()
-    for (const [ip,h] of hosts) if (now-h.seen>120_000) hosts.delete(ip)
-    for (const [ws,state] of clients) {
-      if (!state.pong || ws.bufferedAmount>512*1024 || (now-state.active>120_000 && !rooms.linked(state.peer))) {
+  const ticks = setInterval(() => rooms.update(performance.now()), 10)
+  const heartbeat = setInterval(() => {
+    const now = performance.now()
+    for (const [ip, h] of limits) if (now - h.seen > 120_000) limits.delete(ip)
+    for (const [ip, h] of hosts) if (now - h.seen > 120_000) hosts.delete(ip)
+    for (const [ws, state] of clients) {
+      if (
+        !state.pong ||
+        ws.bufferedAmount > 512 * 1024 ||
+        (now - state.active > 120_000 && !rooms.linked(state.peer))
+      ) {
         ws.terminate()
-      } else if (ws.readyState===WebSocket.OPEN) {
-        state.pong=false
+      } else if (ws.readyState === WebSocket.OPEN) {
+        state.pong = false
         ws.ping()
         state.peer.send('{"type":"alive"}')
       }
     }
-  },10_000)
+  }, 10_000)
   ticks.unref()
   heartbeat.unref()
-  server.on('close',()=>{
+  server.on('close', () => {
     clearInterval(ticks)
     clearInterval(heartbeat)
     sockets.close()
   })
   return {
     server,
-    close:()=>new Promise<void>((done)=>{
-      for (const ws of clients.keys()) ws.terminate()
-      server.close(()=>done())
-      server.closeAllConnections()
-    }),
+    close: () =>
+      new Promise<void>((done) => {
+        for (const ws of clients.keys()) ws.terminate()
+        server.close(() => done())
+        server.closeAllConnections()
+      }),
   }
 }

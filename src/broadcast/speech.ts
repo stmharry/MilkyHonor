@@ -1,0 +1,218 @@
+import type { Lang } from '../sim/types.ts'
+import type { Callout } from './types.ts'
+
+const locale = { tw: 'zh-TW', en: 'en-US', cn: 'zh-CN' }
+type Line = { text: string; rank: number; at: number }
+export type SpeechMode = 'neural' | 'system' | 'pending'
+
+// Use only the server to which the operator explicitly connected. A Pages
+// install with no room server has no reason to send a POST to its own origin.
+export function speechEndpoint(socket?: string) {
+  if (!socket) return
+  const url = new URL(socket)
+  if (url.protocol !== 'wss:' && url.protocol !== 'ws:') return
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:'
+  return new URL('/tts', url).href
+}
+
+export class CommentarySpeech {
+  private synth?: SpeechSynthesis
+  private active?: SpeechSynthesisUtterance
+  private engine?: typeof AudioContext
+  private audio?: AudioContext
+  private source?: AudioBufferSourceNode
+  private controller?: AbortController
+  private deadline?: ReturnType<typeof setTimeout>
+  private generation = 0
+  private current?: Line
+  private next?: Line
+  private last = -Infinity
+  private rank = -1
+  private enabled = false
+  private url?: string
+  mode: SpeechMode = 'pending'
+
+  constructor(
+    private lang: Lang,
+    server?: string,
+  ) {
+    this.url = speechEndpoint(server)
+    if (typeof window === 'undefined') return
+    if (this.url) {
+      this.engine =
+        window.AudioContext ||
+        (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    }
+    try {
+      if (typeof window.SpeechSynthesisUtterance === 'function') {
+        const synth = window.speechSynthesis
+        if (typeof synth?.speak === 'function' && typeof synth.cancel === 'function') this.synth = synth
+      }
+    } catch {
+      /* Some webviews deny access to system voices. */
+    }
+  }
+
+  get available() {
+    return !!(this.engine || this.synth)
+  }
+  get voice() {
+    return this.enabled
+  }
+
+  setVoice(enabled: boolean) {
+    this.enabled = enabled && this.available
+    if (!this.enabled) {
+      this.next = undefined
+      this.last = -Infinity
+      this.stop()
+      const audio = this.audio
+      this.audio = undefined
+      if (audio) void audio.close().catch(() => {})
+      return
+    }
+    // Unlock Web Audio in the button's activation handler (especially iOS).
+    if (this.engine && !this.audio) {
+      try {
+        const audio = (this.audio = new this.engine())
+        void audio.resume().catch(() => {})
+        const silent = audio.createBufferSource()
+        silent.buffer = audio.createBuffer(1, 1, audio.sampleRate)
+        silent.connect(audio.destination)
+        silent.onended = () => silent.disconnect()
+        silent.start()
+      } catch {
+        this.engine = undefined
+        this.enabled = !!this.synth
+      }
+    }
+    this.mode = this.audio ? 'pending' : 'system'
+  }
+
+  private stop() {
+    this.generation++
+    this.controller?.abort()
+    this.controller = undefined
+    clearTimeout(this.deadline)
+    this.current = undefined
+    if (this.source) {
+      this.source.onended = null
+      this.source.stop()
+      this.source.disconnect()
+      this.source = undefined
+    }
+    if (!this.active) return
+    this.active.onend = this.active.onerror = null
+    this.active = undefined
+    try {
+      this.synth?.cancel()
+    } catch {
+      this.synth = undefined
+    }
+  }
+
+  private finish(generation: number) {
+    if (this.generation !== generation) return
+    clearTimeout(this.deadline)
+    this.active = undefined
+    this.source?.disconnect()
+    this.source = undefined
+    this.controller = undefined
+    this.current = undefined
+    const waiting = this.next
+    this.next = undefined
+    if (waiting && this.enabled && performance.now() - waiting.at <= 3200) this.start(waiting)
+  }
+
+  private system(line: Line, generation: number) {
+    if (!this.enabled || this.generation !== generation) return
+    this.mode = 'system'
+    try {
+      if (!this.synth || this.synth.speaking || this.synth.pending) return this.finish(generation)
+      const speech = new window.SpeechSynthesisUtterance(line.text)
+      speech.lang = locale[this.lang]
+      speech.rate = 1.08
+      speech.onend = speech.onerror = () => this.finish(generation)
+      this.active = speech
+      this.synth.speak(speech)
+    } catch {
+      this.synth = undefined
+      this.active = undefined
+      this.finish(generation)
+      if (!this.engine) this.setVoice(false)
+    }
+  }
+
+  private async neural(line: Line, generation: number, audio: AudioContext) {
+    const controller = (this.controller = new AbortController())
+    // This deadline covers both a stalled fetch and a stalled audio decoder.
+    this.deadline = setTimeout(() => {
+      if (generation !== this.generation) return
+      controller.abort()
+      this.system(line, generation)
+    }, 3950)
+    try {
+      if (window.navigator?.onLine === false) throw Error()
+      const response = await fetch(this.url!, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        body: JSON.stringify({ lang: this.lang, text: line.text }),
+        signal: controller.signal,
+      })
+      if (
+        !response.ok ||
+        response.headers.get('content-type')?.split(';')[0] !== 'audio/mpeg' ||
+        Number(response.headers.get('content-length')) > 524288
+      )
+        throw Error()
+      const data = await response.arrayBuffer()
+      if (!data.byteLength || data.byteLength > 524288 || controller.signal.aborted) throw Error()
+      const decoded = await audio.decodeAudioData(data)
+      if (audio.state !== 'running' || !decoded.duration || decoded.duration > 75) throw Error()
+      if (controller.signal.aborted || this.generation !== generation) return
+      const source = audio.createBufferSource()
+      source.buffer = decoded
+      source.connect(audio.destination)
+      source.onended = () => this.finish(generation)
+      source.start()
+      clearTimeout(this.deadline)
+      this.source = source
+      this.mode = 'neural'
+    } catch {
+      if (controller.signal.aborted || this.generation !== generation) return
+      clearTimeout(this.deadline)
+      this.system(line, generation)
+    }
+  }
+
+  private start(line: Line) {
+    this.current = line
+    const generation = ++this.generation
+    this.last = performance.now()
+    this.rank = line.rank
+    if (this.url && this.audio) void this.neural(line, generation, this.audio)
+    else this.system(line, generation)
+  }
+
+  // Interrupt for a more important play. Only one similarly ranked major
+  // event may wait, and it expires before it can become a delayed recap.
+  speak(call: Callout, rank: number) {
+    if (!this.enabled) return
+    const at = performance.now()
+    const line = { text: call.title + '. ' + call.body, rank, at }
+    if (this.current) {
+      if (this.current.text === line.text) return
+      if (rank <= this.current.rank) {
+        if (rank >= 2 && rank >= (this.next?.rank ?? 0)) this.next = line
+        return
+      }
+      this.next = undefined
+      this.stop()
+    } else if (at - this.last < 3500 && rank <= this.rank) return
+    this.start(line)
+  }
+}

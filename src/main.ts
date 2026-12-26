@@ -1,3 +1,4 @@
+import { Broadcast } from './broadcast/index.ts'
 import type { Bridge } from './bridge.ts'
 import { tx } from './i18n.ts'
 import { Meta } from './meta/index.ts'
@@ -43,6 +44,7 @@ function start() {
   const sound = new Sound()
   let match: { draw: (dt: number) => void; dispose: () => void } | undefined
   let lobby: Lobby | undefined
+  let cast: Broadcast | undefined
   let ranking: Draft | undefined
   let lost = false,
     loading = false,
@@ -50,6 +52,7 @@ function start() {
   const home = new Home(menu, surface, showcase, sound, meta, {
     play: solo,
     rooms,
+    spectate: () => spectate(false),
     draft,
     meta: (tab) => {
       menu.hidden = true
@@ -64,6 +67,8 @@ function start() {
     match = undefined
     ranking?.dispose()
     ranking = undefined
+    cast?.dispose()
+    cast = undefined
     lobby?.dispose()
     lobby = undefined
     meta.dispose()
@@ -90,6 +95,15 @@ function start() {
       play: solo,
       click: () => sound.effects.play('click'),
     })
+  }
+  function spectate(direct: boolean) {
+    cleanup()
+    menu.hidden = true
+    document.body.dataset.page = 'broadcast'
+    showcase.hide()
+    surface.gl.clear()
+    sound.play(false)
+    cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct)
   }
   function rooms() {
     if (milestone < 5) return
@@ -194,6 +208,18 @@ function start() {
               if (!paused) session.advance(dt)
               const frame = session.frame
               if (online && frame.winner === null) {
+                if (session.disconnected) {
+                  back()
+                  toast(
+                    tx(
+                      b.lang,
+                      '連線已結束，請重新加入房間',
+                      'Connection ended. Please rejoin the room.',
+                      '连接已结束，请重新加入房间',
+                    ),
+                  )
+                  return
+                }
                 if (frame.tick !== lastTick) {
                   if (warned) toast(tx(b.lang, '已重新連線', 'Reconnected', '已重新连线'))
                   lastTick = frame.tick
@@ -253,9 +279,10 @@ function start() {
     const raw = previous ? (time - previous) / 1000 : 1 / 60
     previous = time
     const dt = Math.min(0.2, Math.max(0, raw))
-    if (match) surface.sample(raw)
+    if (match || cast) surface.sample(raw)
     if (surface.size()) showcase.reframe()
     if (match) match.draw(dt)
+    else if (cast) cast.draw(dt)
     else showcase.draw(Math.min(dt, 0.075))
   }
   canvas.addEventListener('webglcontextlost', (e) => {
@@ -273,7 +300,9 @@ function start() {
   })
   home.draw()
   sound.play(false)
-  if (milestone >= 5 && new URL(location.href).searchParams.has('room')) rooms()
+  const query = new URL(location.href).searchParams
+  if (milestone >= 5 && query.get('spectate') === '1') spectate(true)
+  else if (milestone >= 5 && query.has('room')) rooms()
   offline((state) => {
     home.offline = state === 'ready'
     home.hasUpdate = queuedUpdate = state === 'upgrade'

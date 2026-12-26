@@ -2,7 +2,7 @@ import type { Game } from './game.ts'
 import type { Cast, Context, Hit } from './kit.ts'
 import type { Action, HeroId, Shot, Slot, Status, Unit, Vec, Zone } from './types.ts'
 import { heroes, kits } from './heroes.ts'
-import { constrain, visible } from './maps.ts'
+import { constrain, inBrush, visible } from './maps.ts'
 import { add, clamp, dir, dist, len, nearest, pos, toward } from './math.ts'
 import { itemHit, itemHurt, itemSave, jungle } from './items.ts'
 import { STEP, alive, boss, building, canSiege, champion, refresh, unit, waveUnit } from './units.ts'
@@ -380,6 +380,9 @@ export class Combat {
         (1 - buff(v, 'reduction')) * (1 - buff(by, 'weaken')) * (1 + buff(by, 'empower') + buff(by, 'tyrant'))
     }
     if (by.kind === 'hero' && v.kind === 'hero' && by.team !== 2) {
+      const firstHit = !(v.state['from' + by.id] > this.now)
+      if(firstHit && inBrush(g.arena, by) >= 0 && inBrush(g.arena, by) !== inBrush(g.arena, v))
+        v.state['ambush' + by.id] = this.now + 5
       v.state['from' + by.id] = this.now + 8
       for (const tower of w.units)
         if (building(tower) && tower.team === v.team && dist(tower, by) < tower.stats.range + 0.6) {
@@ -399,6 +402,15 @@ export class Combat {
     v.lastHitAt = this.now
     v.recallUntil = 0
     if (v.team === 2) {
+      if (boss(v) && owner.team !== 2) {
+        // A steal is a last hit on a contested boss where the opposition
+        // contributed most damage. Reset after a disengage or a full heal.
+        if (available >= v.stats.hp || (v.state.contested ?? 0) < this.now)
+          v.state.epic0 = v.state.epic1 = 0
+        v.state.contested=this.now+6
+        v.state['lastSide'+owner.team]=this.now
+        v.state['epic'+owner.team] = (v.state['epic'+owner.team] || 0) + total
+      }
       v.target = by.id
       v.state.aggro = this.now + 4
     }

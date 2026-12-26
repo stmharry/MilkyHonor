@@ -1,0 +1,213 @@
+import assert from 'node:assert/strict'
+import { Resvg } from '@resvg/resvg-js'
+import jsQR from 'jsqr'
+import { setTimeout as pause } from 'node:timers/promises'
+import { playTest } from './play-test.mjs'
+import { expand } from '../src/net/protocol.ts'
+
+const server = process.env.ROOM_SERVER
+const modes = process.env.MODE ? [process.env.MODE] : ['classic', 'duel']
+const label = 'multiplayer'
+function frames(page) {
+  const info = { connections: 0, frames: 0, delta: 0, issues: [], checks: new Map() }
+  page.on('websocket', (ws) => {
+    info.connections++
+    ws.on('framereceived', ({ payload }) => {
+      const r = JSON.parse(payload.toString())
+      if (r.type === 'frame') {
+        info.id = r.id
+        info.world = r.frame
+        info.frames++
+      } else if (r.type === 'delta') {
+        info.world = expand(info.world, r.delta)
+        info.delta++
+      } else if (r.type === 'error') info.issues.push(r.code)
+      else if (r.type === 'room') info.room = r.room
+      if (r.type === 'frame' || r.type === 'delta') {
+        const f = info.world
+        info.checks.set(f.tick, {
+          time: f.time,
+          kills: f.kills.slice(),
+          roster: f.roster.map((u) => [
+            u.id,
+            u.score.earned,
+            u.score.kills,
+            u.score.deaths,
+            u.items.join('/'),
+          ]),
+        })
+        if (info.checks.size > 100) info.checks.delete(info.checks.keys().next().value)
+      }
+    })
+  })
+  info.me = () => info.world?.roster.find((u) => u.id === info.id)
+  return info
+}
+async function until(check, label, timeout = 12000) {
+  const deadline = Date.now() + timeout
+  while (!check()) {
+    assert(Date.now() < deadline, label)
+    await pause(60)
+  }
+}
+for (const mode of modes)
+  await playTest(
+    label,
+    async ({ page, context, site, b, tap, watch, shot, ready, resize }) => {
+      const classic = mode === 'classic'
+      const host = frames(page)
+      if (server) await context.grantPermissions(['local-network-access'], { origin: new URL(site).origin })
+      await tap('[data-act=rooms]')
+      await page.locator('.ml-player input').fill('A · 磨豆')
+      if (server) {
+        if (await page.locator('.ml-switch').count()) await tap('.ml-switch button', 1)
+        await page.locator('input[inputmode=url]').fill(server)
+      }
+      await tap('.ml-arena', classic ? 1 : 0)
+      await shot(mode + '-create')
+      await tap('.ml-actions .ml-gold')
+      const code = await page.locator('.ml-code b').innerText()
+      assert.match(code, /^\d{4}$/)
+      const url = new URL(site)
+      url.searchParams.set('room', code)
+      if (server) url.searchParams.set('server', server)
+      console.log('Created', mode, 'at', site)
+      if (!server && new URL(site).hostname !== '127.0.0.1') {
+        const d = await page.evaluate(async () => await (await fetch('/lan')).json())
+        assert.ok(d.rooms.some((r) => r.code === code && r.players === 1 && r.phase === 'lobby'))
+      }
+      await page.locator('.ml-invitation .ml-qr svg').waitFor()
+      const svg = await page
+        .locator('.ml-invitation .ml-qr svg')
+        .evaluate((el) => new XMLSerializer().serializeToString(el))
+      const img = new Resvg(svg, { fitTo: { mode: 'width', value: 600 } }).render()
+      const scan = jsQR(new Uint8ClampedArray(img.pixels), img.width, img.height)
+      const link = await page.locator('.ml-invitation .ml-url').innerText()
+      assert.equal(scan?.data, link)
+      assert.equal(new URL(link).searchParams.get('room'), code)
+      if (!['127.0.0.1', 'localhost'].includes(new URL(site).hostname)) assert.equal(link, url.href)
+      console.log('Decoded room invite directly from its SVG')
+      await tap('.ml-ban')
+      await tap('.ml-hero', 13)
+      await page.locator('.ml-hero.ml-banned').waitFor()
+      if (classic) {
+        await tap('.ml-blue .ml-seat', 3)
+        await page.locator('.ml-blue .ml-seat.ml-mine').waitFor()
+      }
+      await tap('.ml-hero', 4)
+      await page.locator('.ml-hero[aria-pressed=true][title="奶狗"]').waitFor()
+      await tap('.ml-spell', 1)
+      await until(() => host.room.members[0].spell === 'smite', 'host spell')
+      const preview = host.room.members[0].build.slice()
+      preview.splice(0, 2, preview[1], preview[0])
+      await tap('.ml-prep')
+      await page.locator('.mh-prep').waitFor()
+      await tap('.slot', 1)
+      await tap('[data-shift="-1"]')
+      await tap('.mh-prep .close')
+      await until(() => host.room.members[0].build[0] === preview[0], 'changed plan acknowledged')
+      await shot(mode + '-roster')
+      if (classic) {
+        await resize(568, 320)
+        await shot('classic-small')
+        await tap('.ml-qr-open')
+        await page.locator('.ml-qr-dialog[open]').waitFor()
+        await shot('classic-qr-small')
+        await tap('.ml-qr-dialog button')
+        await resize(390, 844)
+        await shot('classic-portrait')
+      }
+      await resize(844, 390)
+      const other = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true })
+      if (server) await other.grantPermissions(['local-network-access'], { origin: url.origin })
+      const guest = await other.newPage()
+      guest.setDefaultTimeout(20000)
+      watch(guest)
+      const red = frames(guest)
+      await guest.goto(url.href)
+      await ready(guest)
+      assert.equal(await guest.locator('.ml-join input').inputValue(), code)
+      await guest.locator('.ml-player input').fill('B · 熱奶')
+      await guest.locator('.ml-join button').tap()
+      await guest.locator('.ml-seat.ml-mine').waitFor()
+      if (classic) await guest.locator('.ml-red .ml-seat').nth(2).tap()
+      await guest.locator('.ml-red .ml-seat.ml-mine').waitFor()
+      await guest.locator('.ml-hero').nth(6).tap()
+      await until(() => host.room.members[1]?.hero === 'mouse', 'guest pick visible to host')
+      assert.equal(await page.locator('.ml-foot .ml-gold').isDisabled(), true)
+      await guest.locator('.ml-foot .ml-gold').tap()
+      await page.locator('.ml-foot .ml-gold:enabled').waitFor()
+      await shot(mode + '-joined')
+      await shot(mode + '-guest', guest)
+      await tap('.ml-foot .ml-gold')
+      await Promise.all(
+        [page, guest].map(async (p) => {
+          await p.locator('.mh-root').waitFor({ timeout: 35000 })
+          await ready(p)
+        }),
+      )
+      await until(() => host.delta >= 2 && red.delta >= 2, 'two authoritative streams')
+      assert.equal(host.me().hero, 'dog')
+      assert.equal(red.me().hero, 'mouse')
+      assert.equal(host.me().team, 0)
+      assert.equal(red.me().team, 1)
+      assert.equal(host.me().lane, classic ? 'jungle' : 'mid')
+      assert.equal(red.me().lane, classic ? 'farm' : 'mid')
+      assert.equal(host.world.roster.filter((u) => u.bot).length, classic ? 8 : 0)
+      assert(!host.world.roster.some((u) => u.hero === 'egg'))
+      assert.equal(red.world.roster.find((u) => u.id === host.id).x, -1)
+      assert.equal(host.world.roster.find((u) => u.id === red.id).x, -1)
+      assert.deepEqual(host.me().build, host.room.members[0].build)
+      assert.deepEqual(host.me().build, preview)
+      console.log('Opposite teams and lanes, loadout, fog and backfill passed')
+      const start = host.me().x
+      await page.keyboard.down('d')
+      await until(() => host.me().x > start + 0.4, 'server advanced blue movement')
+      await page.keyboard.up('d')
+      await tap('.mh-quick [data-buy]')
+      await until(() => host.me().items.length > 0, 'server accepted purchase')
+      await shot(mode + '-blue')
+      await shot(mode + '-red', guest)
+      await guest.keyboard.down('d')
+      const before = red.me().x
+      await until(() => red.me().x < before - 0.35, 'red camera movement')
+      await guest.keyboard.up('d')
+      // CDP can batch frame notifications while either software-rendered page is
+      // painting. Wait for both streams to catch up, and compare the shared state
+      // at identical authoritative ticks, including score and inventory changes.
+      const tick = Math.max(host.world.tick, red.world.tick)
+      const skew = []
+      await until(() => {
+        const separation = Math.abs(red.world.tick - host.world.tick)
+        skew.push(separation)
+        return red.world.tick >= tick + 6 && host.world.tick >= tick + 6 && separation < 10
+      }, 'both clients received fresh synchronized ticks')
+      const shared = [...host.checks.keys()].filter((t) => red.checks.has(t))
+      assert(shared.length >= 3)
+      for (const t of shared) assert.deepEqual(host.checks.get(t), red.checks.get(t))
+      console.log(
+        'Identical scoreboard and gold on',
+        shared.length,
+        'common ticks. Browser notification skew in ticks, first/peak/last',
+        skew[0],
+        Math.max(...skew),
+        skew.at(-1),
+      )
+      await guest.locator('[data-menu]').tap()
+      await guest.locator('[data-abandon]').tap()
+      await guest.locator('[data-leave]').tap()
+      await until(
+        () => host.world.roster.find((u) => u.id === red.id)?.bot === true,
+        'departed player handed to bot',
+      )
+      assert.deepEqual(host.issues, [])
+      assert.deepEqual(red.issues, [])
+      console.log(mode, 'received delta counts', host.delta, red.delta, 'and a voluntary leave became a bot')
+      await other.close()
+      await tap('[data-menu]')
+      await tap('[data-abandon]')
+      await tap('[data-leave]')
+      await page.locator('[data-act=rooms]').waitFor()
+    },
+    [1280, 720],
+  )

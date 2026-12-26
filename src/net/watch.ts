@@ -1,0 +1,123 @@
+import { expand, VERSION, type Failure, type Reply } from './protocol.ts'
+import type { Room } from './api.ts'
+import type { Delay, Timeline } from '../broadcast/types.ts'
+import type { Frame } from '../sim/types.ts'
+import { roomCode } from '../ui/lobby/address.ts'
+
+export interface WatchEvents {
+  status(state: 'connecting' | 'connected' | 'retrying'): void
+  error(code: Failure): void
+  watch(room?: Room): void
+  play(code: string, frame: Frame, timeline: Timeline): void
+}
+
+// No path from a spectator to Client.input, room membership or a resume token.
+// A new subscription always uses a fresh baseline. Old socket callbacks cannot
+// append a live packet to a delayed stream after the operator switches clocks.
+export class Watch {
+  private socket?: WebSocket
+  private timer?: number
+  private failures = 0
+  private baseline?: Frame
+  private code?: string
+  private timeline: Timeline = { gold: [], events: [] }
+  constructor(
+    private readonly url: string,
+    private pin: string | undefined,
+    private delay: Delay,
+    private events: WatchEvents,
+  ) {
+    this.connect()
+  }
+
+  private connect = () => {
+    this.events.status(this.failures ? 'retrying' : 'connecting')
+    let ws: WebSocket
+    try {
+      ws = new WebSocket(this.url)
+    } catch {
+      this.events.error('offline')
+      return
+    }
+    this.socket = ws
+    const lost = () => {
+      if (this.socket !== ws) return
+      this.dispose()
+      this.events.status('retrying')
+      this.timer = window.setTimeout(this.connect, Math.min(8000, 500 * 2 ** Math.min(4, this.failures++)))
+    }
+    const watchdog = (interval: number) => {
+      window.clearTimeout(this.timer)
+      this.timer = window.setTimeout(lost, interval)
+    }
+    watchdog(8500)
+    ws.onopen = () => {
+      if (this.socket === ws)
+        ws.send(JSON.stringify({ v: VERSION, type: 'spectate', code: this.pin, delay: this.delay }))
+    }
+    ws.onclose = lost
+    ws.onmessage = (e) => {
+      if (this.socket !== ws) return
+      watchdog(24000)
+      try {
+        const result: Reply = JSON.parse(e.data)
+        if (result.type === 'alive') return
+        if (result.type === 'error') {
+          this.dispose()
+          this.events.error(result.code)
+          return
+        }
+        if (result.type === 'watch') {
+          const room = result.room
+          if (
+            result.delay !== this.delay ||
+            (this.pin && this.pin !== room?.code) ||
+            (room &&
+              (!roomCode(room.code) ||
+                !['duel', 'classic'].includes(room.mode) ||
+                !Array.isArray(room.members) ||
+                !Array.isArray(room.banned)))
+          )
+            throw Error('Invalid broadcast')
+          this.baseline = undefined
+          this.code = room?.code
+          this.failures = 0
+          this.events.status('connected')
+          this.events.watch(room)
+          return
+        }
+        if (
+          (result.type !== 'broadcast' && result.type !== 'broadcast-delta') ||
+          !this.code ||
+          result.code !== this.code
+        )
+          throw Error('Unexpected data')
+        if (result.type === 'broadcast') {
+          this.baseline = result.frame
+          this.timeline = result.timeline
+        } else {
+          if (!this.baseline) throw Error('No baseline')
+          this.baseline = expand(this.baseline, result.delta)
+          if (result.add) {
+            this.timeline.gold.push(...result.add.gold)
+            this.timeline.events.push(...result.add.events)
+          }
+        }
+        this.events.play(this.code, this.baseline, this.timeline)
+      } catch (error) {
+        console.warn('Unable to read broadcast', error)
+        lost()
+      }
+    }
+  }
+
+  dispose() {
+    window.clearTimeout(this.timer)
+    const old = this.socket
+    this.socket = undefined
+    if (old) {
+      old.onmessage = old.onopen = old.onclose = null
+      old.close()
+    }
+  }
+}

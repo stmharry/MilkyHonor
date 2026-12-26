@@ -1,0 +1,159 @@
+// Exercise real HTTP, fresh WebSockets, a dropped phone and a spectator on the
+// same server. SITE sets the HTTP endpoint. ORIGIN can simulate the Pages app.
+import { strict as assert } from 'node:assert'
+import { once } from 'node:events'
+import { setTimeout as wait } from 'node:timers/promises'
+import { WebSocket } from 'ws'
+import { VERSION, expand } from '../src/net/protocol.ts'
+
+const host = process.env.SITE ? undefined : (await import('../dist-server/server.mjs')).createGameServer()
+const sockets = []
+const mode = process.env.MODE === 'duel' ? 'duel' : 'classic'
+try {
+  if (host) {
+    host.server.listen(0, '127.0.0.1')
+    await once(host.server, 'listening')
+  }
+  const site = new URL(process.env.SITE || 'http://127.0.0.1:' + host.server.address().port + '/')
+  const url = new URL('/ws', site).href.replace(/^http/, 'ws')
+  const errors = []
+  const until = async (condition, reason, timeout = 4500) => {
+    const end = performance.now() + timeout
+    while (!condition()) {
+      if (errors.length) throw errors[0]
+      if (performance.now() > end) throw Error('Timed out waiting for ' + reason)
+      await wait(8)
+    }
+  }
+  const connect = async (viewer = false) => {
+    const ws = new WebSocket(url, { origin: process.env.ORIGIN || site.origin, handshakeTimeout: 6000 })
+    sockets.push(ws)
+    const ticks = new Map()
+    const c = {
+      ws,
+      ticks,
+      send: (type, payload = {}) => ws.send(JSON.stringify({ type, v: VERSION, ...payload })),
+    }
+    ws.on('error', (e) => errors.push(e))
+    ws.on('message', (bytes) => {
+      try {
+        const msg = JSON.parse(bytes)
+        if (msg.type === 'error') throw Error('Server replied ' + msg.code)
+        if (msg.type === 'room') {
+          assert(!viewer)
+          c.key = msg.key
+          c.room = msg.room
+          if (msg.token) c.token = msg.token
+        }
+        if (msg.type === 'watch') {
+          assert(viewer && msg.delay === 10 && !msg.token)
+          c.lobby = msg.room
+        }
+        const base = viewer ? 'broadcast' : 'frame'
+        const patch = viewer ? 'broadcast-delta' : 'delta'
+        if (msg.type === base || msg.type === patch) {
+          if (!c.first) c.first = performance.now()
+          if (msg.id) c.id = msg.id
+          c.frame = msg.type === base ? msg.frame : expand(c.frame, msg.delta)
+          const { tick, kills, roster } = c.frame
+          const score = roster.map((r) => [
+            r.id,
+            r.level,
+            r.score.earned,
+            r.score.kills,
+            r.score.deaths,
+            r.items,
+          ])
+          c.ticks.set(tick, { at: performance.now(), state: [kills, score] })
+        }
+      } catch (e) {
+        errors.push(e)
+      }
+    })
+    await once(ws, 'open')
+    return c
+  }
+  const [a, b, tv] = await Promise.all([connect(), connect(), connect(true)])
+  a.send('create', {
+    mode,
+    pick: {
+      team: 0,
+      lane: 'mid',
+      hero: 'frog',
+      spell: 'flash',
+      name: 'Session A',
+      build: ['axe'],
+      runes: ['force'],
+    },
+  })
+  await until(() => a.token, 'room')
+  const { code } = a.room
+  assert.match(code, /^\d{4}$/)
+  tv.send('spectate', { code })
+  b.send('join', {
+    code,
+    pick: {
+      team: 1,
+      lane: mode === 'classic' ? 'roam' : 'mid',
+      hero: 'egg',
+      spell: 'heal',
+      name: 'Session B',
+    },
+  })
+  await until(() => tv.lobby?.members.length === 2 && b.token && a.room.members.length === 2, 'lobby')
+  assert(!b.room.members[0].build && !tv.lobby.members[0].runes)
+  assert.deepEqual(a.room.members[0].build, ['axe'])
+  const data = await (await fetch(new URL('/lan', site), { signal: AbortSignal.timeout(4000) })).json()
+  assert(data.rooms.some((r) => r.code === code && r.players === 2 && r.phase === 'lobby'))
+  b.send('ready', { ready: true })
+  await until(() => a.room.members[1].ready, 'guest ready')
+  const start = performance.now()
+  a.send('start')
+  await until(() => a.frame && b.frame, 'two seats')
+  assert.equal(a.frame.roster.filter((r) => r.bot).length, mode === 'classic' ? 8 : 0)
+  assert.equal(a.frame.roster.find((r) => r.id === b.id).x, -1)
+  const blue = () => a.frame.units.find((r) => r.id === a.id)
+  const x = blue().x
+  a.send('input', { input: { move: { x: 1, z: 0 }, action: { type: 'buy', item: 'knife' } } })
+  await until(() => blue().x > x + 0.5 && blue().items.includes('knife'), 'movement and purchase')
+  a.send('input', { input: { move: { x: 0, z: 0 } } })
+  await until(() => b.frame.tick >= 30 && a.frame.tick >= 30, 'clock')
+  const skew = []
+  for (const [tick, one] of a.ticks) {
+    const two = b.ticks.get(tick)
+    if (!two) continue
+    assert.deepEqual(one.state, two.state)
+    skew.push(Math.abs(one.at - two.at))
+  }
+  assert(skew.length >= 12)
+  b.ws.terminate()
+  await until(() => a.room.members[1].connected === false, 'bot substitution')
+  const c = await connect()
+  c.send('resume', { code, token: b.token })
+  await until(() => c.frame && a.room.members[1].connected, 'rejoined seat')
+  assert.equal(c.id, b.id)
+  assert.equal(c.key, b.key)
+  assert.equal(c.frame.roster.find((r) => r.id === b.id).bot, false)
+  await until(() => tv.first, 'delayed frame', 14500)
+  const delay = tv.first - start
+  assert(delay >= 9910, 'Early spectator feed')
+  assert.equal(tv.frame.roster.filter((r) => r.x >= 0).length, mode === 'classic' ? 10 : 2)
+  await until(() => tv.frame.tick >= 10, 'delayed motion')
+  assert(tv.frame.tick <= a.frame.tick - 196)
+  assert.deepEqual(errors, [])
+  console.log(
+    site.origin,
+    mode,
+    skew.length,
+    'scoreboards and purchases agreed, max arrival skew',
+    Math.max(...skew).toFixed(1) + 'ms, resume passed, first spectator frame',
+    Math.round(delay) + 'ms',
+  )
+} finally {
+  for (const ws of [...sockets].reverse())
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'leave', v: VERSION }))
+      ws.close()
+    }
+  await host?.close()
+}

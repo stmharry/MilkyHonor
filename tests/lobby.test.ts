@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { endpoint, inviteLink, roomCode } from '../src/ui/lobby/address.ts'
+import { endpoint, inviteLink, lobbyEntry, nickname, parseLan, roomCode } from '../src/ui/lobby/address.ts'
 
 const lan = new URL('http://game.test:7865/?old=discard#menu')
 const pages = new URL('https://example.github.io/game/')
@@ -23,8 +23,21 @@ test('Pages needs an explicit server and all HTTPS pages require WSS', () => {
 })
 
 test('invalid or private addresses cannot be saved or shared', () => {
-  for (const input of ['', 'ws://', 'wss:/host', 'ws:', 'ws:///host', 'http://game.test', 'file:///tmp',
-    'host:65536', 'ws://user:pass@host', 'host/a?q=1', 'host#test', '//host', 'a b']) {
+  for (const input of [
+    '',
+    'ws://',
+    'wss:/host',
+    'ws:',
+    'ws:///host',
+    'http://game.test',
+    'file:///tmp',
+    'host:65536',
+    'ws://user:pass@host',
+    'host/a?q=1',
+    'host#test',
+    '//host',
+    'a b',
+  ]) {
     assert.throws(() => endpoint(lan, input), /address/, input)
   }
 })
@@ -37,4 +50,89 @@ test('invites keep the game path and four digits, removing unrelated page data',
   assert.equal(url.searchParams.get('room'), '0042')
   assert.ok(roomCode('0042'))
   for (const code of ['123', '12345', '1234\n', ' 1234', '12e3']) assert.ok(!roomCode(code))
+})
+
+const discovery = {
+  primary: '192.168.0.4',
+  port: 7865,
+  hostname: 'game.local',
+  urls: ['http://192.168.0.4:7865/'],
+  rooms: [{ code: '0042', mode: 'duel', phase: 'lobby', players: 1 }],
+}
+
+test('LAN QR and copy use a phone-reachable address, even when hosted on localhost', () => {
+  const network = parseLan(discovery)
+  for (const host of [
+    'localhost',
+    '127.0.0.1',
+    '[::1]',
+    'game.local',
+    '192.168.0.4',
+    '10.1.2.3',
+    '172.18.7.2',
+  ]) {
+    const page = new URL(`http://${host}:7865/play.html?lang=en#menu`)
+    const url = inviteLink(page, '0042', null, network)
+    assert.equal(url, 'http://192.168.0.4:7865/?room=0042')
+    const phone = new URL(url)
+    const entry = lobbyEntry(phone, 'wss://old.test/ws')
+    assert.deepEqual(entry, { code: '0042', address: '', custom: false })
+    assert.equal(endpoint(phone, null), 'ws://192.168.0.4:7865/ws')
+  }
+})
+
+test('discovery never downgrades secure invites or replaces custom and Tailscale routes', () => {
+  const network = parseLan(discovery)
+  for (const origin of ['https://mac.ts.net', 'https://192.168.1.8', 'http://100.100.1.2:7865']) {
+    assert.equal(inviteLink(new URL(origin + '/play/'), '0102', null, network), origin + '/play/?room=0102')
+  }
+  const address = 'wss://mac.ts.net/group/ws'
+  for (const page of [pages, new URL('http://localhost:7865/')]) {
+    const link = new URL(inviteLink(page, '0102', address, network))
+    assert.equal(link.pathname, page.pathname)
+    assert.equal(link.origin, page.origin)
+    assert.deepEqual(lobbyEntry(link, 'old.test'), { code: '0102', address, custom: true })
+  }
+  assert.equal(lobbyEntry(new URL('?room=0102', pages), address).address, address)
+  assert.equal(lobbyEntry(lan, address).address, address)
+})
+
+test('only valid room codes and nicknames may be reused', () => {
+  for (const code of ['123', '12345', '1234%0A', '%201234', '%3Cimg%3E']) {
+    assert.equal(lobbyEntry(new URL('?room=' + code, lan), '').code, '')
+  }
+  assert.equal(roomCode(1234), false)
+  assert.equal(nickname('  奶蛙 🐸  '), '奶蛙 🐸')
+  for (const name of [null, '<img>', 'A&B', 'a\u202eb', '\u200d', '🐸'.repeat(25)]) {
+    assert.equal(nickname(name), '')
+  }
+})
+
+test('discovery rejects invalid targets and limits shortcuts to joinable rooms', () => {
+  for (const primary of ['127.1', '1.2.3.256', '010.0.0.1', '192.168.0.4@bad.test', null]) {
+    assert.equal(parseLan({ ...discovery, primary }), undefined)
+  }
+  for (const port of [0, -1, 1.5, 65536, '7865']) {
+    assert.equal(parseLan({ ...discovery, port }), undefined)
+  }
+  const duel = discovery.rooms[0]
+  const classic = { ...duel, code: '5500', mode: 'classic', players: 9 }
+  const network = parseLan({
+    ...discovery,
+    urls: ['javascript:bad'],
+    rooms: [
+      null,
+      duel,
+      classic,
+      { ...duel, mode: 'unknown' },
+      { ...duel, players: 2 },
+      { ...classic, players: 10 },
+      { ...classic, players: -1 },
+      { ...classic, players: '1' },
+      { ...duel, phase: 'match' },
+      { ...classic, phase: 'finished' },
+      { ...duel, code: '<>' },
+    ],
+  })
+  assert.deepEqual(network, { host: '192.168.0.4:7865', rooms: [duel, classic] })
 })

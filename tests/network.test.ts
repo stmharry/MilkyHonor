@@ -160,6 +160,7 @@ test('real sockets reconnect after transport loss without duplicate play or leak
   const key=a.key
   sockets[0].destroy()
   await until(()=>game.world.units[0].bot && a.statuses.includes('retrying'))
+  assert.equal(session.disconnected,false)
   await until(()=>b.room?.host===b.key && b.room.members[0].connected===false)
   await until(()=>a.statuses.at(-1)==='open' && !game.world.units[0].bot && session.frame.tick>before)
   assert.equal(a.sessions.length,1)
@@ -167,6 +168,7 @@ test('real sockets reconnect after transport loss without duplicate play or leak
   assert.equal(a.key,key)
   assert.equal(a.room?.host,b.key)
   session.dispose()
+  assert.equal(session.disconnected,true)
   await until(()=>game.world.units[0].bot)
   assert.deepEqual(a.errors,[])
   assert.deepEqual(b.errors,[])

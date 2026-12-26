@@ -1,9 +1,36 @@
+import type { Channel } from '../../broadcast/types.ts'
+
 export function isPages(page: URL) {
-  return page.hostname === 'www.stmharry.io' || page.hostname === 'github.io' || page.hostname.endsWith('.github.io')
+  return (
+    page.hostname === 'www.stmharry.io' ||
+    page.hostname === 'github.io' ||
+    page.hostname.endsWith('.github.io')
+  )
 }
 
-export function roomCode(value: string) {
-  return /^\d{4}$/.test(value)
+export function roomCode(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}$/.test(value)
+}
+
+export function lobbyEntry(page: URL, savedServer: string) {
+  const query = page.searchParams
+  const room = query.get('room')
+  const pages = isPages(page)
+  // A scanned invite identifies its own server. Only Pages needs a separate host.
+  const address = query.get('server') ?? (room !== null && !pages ? '' : savedServer)
+  return { code: roomCode(room) ? room : '', address, custom: pages || query.has('server') || !!address }
+}
+
+export function nickname(value: unknown) {
+  if (typeof value !== 'string') return ''
+  const name = value.trim()
+  if (
+    !/[^\p{Cf}\s]/u.test(name) ||
+    [...name].length > 24 ||
+    /[<>&\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200b\ufeff]/u.test(name)
+  )
+    return ''
+  return name
 }
 
 /** null means the game server that served this page. Custom hosts may omit the scheme. */
@@ -32,7 +59,69 @@ export function endpoint(page: URL, address: string | null): string {
   return url.href
 }
 
-export function inviteLink(page: URL, code: string, server: string | null) {
+export interface Lan {
+  host: string
+  rooms: Channel[]
+}
+
+/** Reconstruct the address from validated fields. Never embed server-supplied URLs. */
+export function parseLan(data: unknown): Lan | undefined {
+  if (!data || typeof data !== 'object') return
+  const { primary, port, rooms } = data as Record<string, unknown>
+  if (
+    typeof primary !== 'string' ||
+    !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(primary) ||
+    primary.split('.').some((part) => Number(part) > 255 || String(Number(part)) !== part) ||
+    typeof port !== 'number' ||
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535
+  )
+    return
+  const available: Channel[] = []
+  if (Array.isArray(rooms)) {
+    // Match the host's 64-room limit before creating any DOM controls.
+    for (const room of rooms.slice(0, 64)) {
+      if (
+        !roomCode(room?.code) ||
+        room.phase !== 'lobby' ||
+        (room.mode !== 'duel' && room.mode !== 'classic') ||
+        !Number.isInteger(room.players) ||
+        room.players < 1 ||
+        room.players >= (room.mode === 'duel' ? 2 : 10)
+      )
+        continue
+      available.push({ code: room.code, mode: room.mode, phase: 'lobby', players: room.players })
+    }
+  }
+  return { host: primary + ':' + port, rooms: available }
+}
+
+export function localMachine(page: URL) {
+  return (
+    page.hostname === 'localhost' ||
+    page.hostname === '[::1]' ||
+    page.hostname === '0.0.0.0' ||
+    /^127\.\d+\.\d+\.\d+$/.test(page.hostname)
+  )
+}
+
+export function lanHost(page: URL, lan?: Lan) {
+  if (!lan || page.protocol !== 'http:' || isPages(page)) return
+  const host = page.hostname
+  // Preserve remote routes, including MagicDNS and Tailscale's 100.64.0.0/10.
+  if (
+    localMachine(page) ||
+    host.endsWith('.local') ||
+    (/^[\d.]+$/.test(host) && /^(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01])|169\.254)\./.test(host)) ||
+    page.host === lan.host
+  )
+    return lan.host
+}
+
+export function inviteLink(page: URL, code: string, server: string | null, lan?: Lan) {
+  const host = server === null ? lanHost(page, lan) : undefined
+  if (host && roomCode(code)) return `http://${host}/?room=${code}`
   const url = new URL(page.href)
   url.hash = ''
   url.search = ''

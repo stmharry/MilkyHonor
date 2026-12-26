@@ -217,7 +217,29 @@ try {
   for (const item of items) inside(item, boxes['.hero-build'], 'build item')
   for (const move of moves) inside(move, boxes['.moves'], 'skill')
   for (const button of nav) inside(button, boxes['.playbook'], 'battle nav')
-  console.log('Passed WebKit standalone portrait in', out)
+  const ids = await page
+    .locator('.scrollcast [data-pick]')
+    .evaluateAll((list) => list.map((e) => e.dataset.pick))
+  assert.equal(new Set(ids).size, 17)
+  for (const id of ids) {
+    await page.locator('.scrollcast [data-pick="' + id + '"]').evaluate((el) => el.click())
+    await page.waitForFunction((id) => window.stage.id === id, id)
+    const model = await page.evaluate(async () => {
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      return window.projectStage()
+    })
+    for (const part of ['actor', 'pedestal']) {
+      const r = model[part]
+      try {
+        inside(r, boxes['#spot'], id + ' ' + part)
+      } catch (e) {
+        console.log(id, r, boxes['#spot'])
+        throw e
+      }
+    }
+  }
+  assert.deepEqual(errors, [])
+  console.log('Passed WebKit standalone portrait and projected bounds for all 17 models in', out)
 } finally {
   await browser.close()
   await game.close()

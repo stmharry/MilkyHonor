@@ -8,8 +8,12 @@ function newer(candidate: string) {
  * set to none. Check for new releases independently of the installed script.
  * A failed or partial deployment keeps the current offline game intact. */
 export function offline(ready: (state: 'ready' | 'upgrade') => void) {
-  if (!import.meta.env.PROD || !isSecureContext || !('serviceWorker' in navigator)) return
-  const sw = navigator.serviceWorker
+  if (!import.meta.env.PROD || !globalThis.isSecureContext) return
+  let sw:ServiceWorkerContainer
+  try {
+    if (!navigator.serviceWorker) return
+    sw=navigator.serviceWorker
+  } catch { return }
   const ask = () => sw.controller?.postMessage('version')
   let running = false
   sw.addEventListener('message', (e) => {
