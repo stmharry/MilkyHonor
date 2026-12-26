@@ -9,6 +9,8 @@ export type Stance = 'walk' | 'ponder' | 'proud' | 'talk' | 'stun' | 'glide'
  * strengths (side × 0..1), roll is progress through a tumble. Omit idle
  * channels. The arena renderer owns world position and heading. */
 export interface Pose {
+  /** Lift the gaze for the high battle camera. */
+  battle?: boolean
   speed?: number
   air?: number
   roll?: number
@@ -169,7 +171,7 @@ function cornea(pink:boolean,pupil:T.Vector2) {
         vec3 axis=vec3(gaze,sqrt(max(0.,1.-dot(gaze,gaze))));
         float d=dot(axis,normalize(cornea));
         float aa=clamp(.498*fwidth(d),.004,.21);
-        float pupil=smoothstep(${pink?'.899':'.855'}-aa,${pink?'.899':'.855'}+aa,d);
+        float pupil=smoothstep(${pink?'.815':'.829'}-aa,${pink?'.815':'.829'}+aa,d);
         diffuseColor.rgb*=.79+.21*smoothstep(.02,.78,cornea.z);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0011,.0022,.0018),pupil);
       `)
@@ -234,8 +236,8 @@ export class Hero {
       const pupil=new T.Vector2()
       this.pupils.push(pupil)
       const dome=new T.Mesh(new T.SphereGeometry(1,28,14),cornea(pink,pupil))
-      if(pink)dome.scale.set(.056,.059,.036)
-      else dome.scale.set(.069,.071,.048)
+      if(pink)dome.scale.set(.067,.069,.041)
+      else dome.scale.set(.076,.078,.051)
       eye.add(dome)
       const arm = bone('shoulder.'+side,this.spine,socket.x,socket.y,socket.z)
       const fore = bone('elbow.'+side,arm,0,-a,0)
@@ -396,6 +398,7 @@ export class Hero {
       this.spine.rotation.y=Math.sin(pose.climb)*.188
       this.head.rotation.x=-.41
     }
+    if(pose.battle)this.head.rotation.x-=this.pink?.18:.085
     this.model.rotation.x = roll*TAU
     this.model.scale.set(1+.19*dodge,1-.36*dodge,1+.12*dodge)
     this.model.position.y = 1.07*(1-Math.cos(roll*TAU))*this.model.scale.y+.07*dodge
@@ -411,7 +414,7 @@ export class Hero {
       const socket=shoulderBind[k].socket
       this.eyes[k].scale.y=(.98-.22*stunned)*(1-.94*closed)
       this.pupils[k].set(side*(this.pink?-.34:.022)+gaze*(this.pink?1-.69*this.proud:1),
-        -.047+(this.pink?.083:.003)*this.think-(this.pink?.521:.369)*this.proud-.258*this.glance)
+        (pose.battle?.19:-.03)+(this.pink?.083:.003)*this.think-(this.pink?.298:.239)*this.proud-.208*this.glance)
         .clampLength(0,.74)
       calf.position.y=foot.position.y=-leg
       foot.rotation.z=0
