@@ -1,10 +1,16 @@
 import { randomInt } from 'node:crypto'
 import { encodeReply as encode, type Delta } from '../src/net/protocol.ts'
 import type { Delay, Timeline } from '../src/broadcast/types.ts'
-import type { Frame, Team } from '../src/sim/types.ts'
+import type { Frame, Team, Unit } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 
 const empty = (): Timeline => ({ gold: [], events: [] })
+const publicUnit = (u: Unit): Unit => {
+  if (!u.build.length && !u.runes.length && !u.recap) return u
+  const publicView: Unit = { ...u, build: [], runes: [] }
+  delete publicView.recap
+  return publicView
+}
 
 type Entry = {
   frame: Frame
@@ -89,7 +95,12 @@ export class Tape {
   capture(world: Frame, now: number) {
     const last = this.last
     if (last?.frame.tick === world.tick || this.endedAt !== undefined) return
-    const delta = this.history.update(world)
+    // Redact before snapshotting so cached baselines and patches agree.
+    const delta = this.history.update({
+      ...world,
+      units: world.units.map(publicUnit),
+      roster: world.roster.map(publicUnit),
+    })
     const frame = this.history.current!
     const add = this.record(frame)
     this.entries.push({
@@ -111,10 +122,22 @@ export class Tape {
     // While playing, only simulation time opens the gate. If the simulation
     // stalls, no elapsed real-world time can release a future position.
     // After a terminal tick only, continue a virtual clock for the last 10s.
-    const tail = this.endedAt === undefined ? 0 : Math.max(0, now - this.endedAt)
-    const limit = last.frame.tick + Math.floor(tail / 50) - delay * 20
-    for (let i = this.entries.length - 1; i >= 0; i--)
-      if (this.entries[i].frame.tick <= limit) return this.entries[i]
+    const limit = last.frame.tick - delay * 20
+    for (let i = this.entries.length - 1; i >= 0; i--) {
+      const ticks = this.entries[i].frame.tick - limit
+      if (ticks <= 0 || (this.endedAt !== undefined && now >= this.endedAt + ticks * 50))
+        return this.entries[i]
+    }
+  }
+
+  next(delay: Delay, now: number) {
+    if (this.endedAt === undefined || !this.last) return Infinity
+    const limit = this.last.frame.tick - delay * 20
+    for (const entry of this.entries) {
+      const at = this.endedAt + (entry.frame.tick - limit) * 50
+      if (at > now) return at
+    }
+    return Infinity
   }
 
   packet(code: string, entry: Entry, base: number) {
@@ -139,7 +162,7 @@ export class Tape {
   }
 
   trim(now: number) {
-    if (this.endedAt !== undefined && now - this.endedAt >= 10_000 && this.entries.length > 1)
+    if (this.endedAt !== undefined && now >= this.endedAt + 10_000 && this.entries.length > 1)
       this.entries.splice(0, this.entries.length - 1)
   }
 }

@@ -167,7 +167,7 @@ export class Draft {
           ranked: true,
           banned: this.banned,
           players: this.lineup,
-          difficulty: this.meta.tier >= 4 ? 'hard' : 'normal',
+          difficulty: prefs.difficulty,
         })
       }
     }

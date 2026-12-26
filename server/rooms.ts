@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto'
-import type { Room } from '../src/net/api.ts'
+import { PartyDraft } from './draft.ts'
+import type { PartyRules, Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
 import { SignalBudget, signalFits } from '../src/sim/signals.ts'
 import { HERO_IDS, LANES } from '../src/sim/types.ts'
@@ -29,6 +30,9 @@ type Seat = {
   token: string
   peer?: Peer
   ready: boolean
+  // A reconnect may have missed the old final packet while someone else
+  // returned to the lobby. Retain that seat's private terminal view only.
+  pending?: string
   until: number
   id: number
   tick: number
@@ -42,6 +46,10 @@ type Table = {
   seats: Seat[]
   host: string
   banned: HeroId[]
+  round: number
+  rules: PartyRules
+  draft?: PartyDraft
+  finishedAt?: number
   expires: number
   viewerUntil?: number
   game?: Engine
@@ -90,16 +98,70 @@ function free(t: Table, p: PickConfig): PickConfig {
   throw new Error('Room capacity invariant')
 }
 
-function announce(t: Table, recipient?: Seat) {
+function clearReady(t: Table) {
+  for (const seat of t.seats) seat.ready = false
+}
+
+function stopDraft(t: Table) {
+  t.draft = undefined
+  t.banned = []
+  clearReady(t)
+}
+
+function syncDraft(t: Table) {
+  const draft = t.draft!
+  t.banned = draft.banned
+  if (!draft.locked) return
+  const players = draft.roster()
+  t.seats.forEach((seat, index) => (seat.pick = players[index]))
+}
+
+function returnToLobby(t: Table, returning: Seat, now: number) {
+  if (t.game) {
+    t.seats = t.seats.filter((s) => s.peer || (s.token && s.until > now))
+    for (const seat of t.seats) {
+      // Keep the old team view even if the host swaps sides before the
+      // other phone reconnects. New round traffic starts at sequence one.
+      if (seat !== returning) {
+        const frame = t.history[seat.pick.team].current!
+        seat.pending = encode({ type: 'frame', id: seat.id, ack: seat.ack, frame })
+      }
+      seat.id = seat.ack = 0
+      seat.tick = -1
+      seat.queue.length = 0
+      seat.signalBudget = new SignalBudget()
+    }
+    t.round++
+    t.game = undefined
+    t.history = [new Snapshots(), new Snapshots()]
+    t.next = 0
+    t.finishedAt = t.viewerUntil = t.tailUntil = undefined
+    stopDraft(t)
+  }
+  returning.pending = undefined
+  t.expires = now + lobbyLifetime
+  announce(t, now)
+}
+
+function announce(t: Table, now: number, recipient?: Seat) {
   if (!t.seats.some((s) => s.key === t.host && s.peer))
     t.host = (t.seats.find((s) => s.peer) ?? t.seats[0]).key
   const room: Room = {
     code: t.code,
     mode: t.mode,
     host: t.host,
+    round: t.round,
+    rules: t.rules,
+    draft: t.game ? undefined : t.draft?.view(now),
     phase: phase(t),
     banned: t.banned,
-    members: t.seats.map((s) => ({ ...s.pick, key: s.key, ready: s.ready, connected: !!s.peer })),
+    members: t.seats.map((s) => ({
+      ...s.pick,
+      key: s.key,
+      ready: s.ready,
+      pending: !!s.pending || undefined,
+      connected: !!s.peer,
+    })),
   }
   t.audience.publish(room)
   for (const s of t.seats) {
@@ -130,7 +192,9 @@ function broadcast(t: Table, now: number, final = false) {
     const seats = t.seats.filter(
       (s) => s.pick.team === team && s.peer && (final || s.peer.buffered() < 64 * 1024),
     )
-    if (!seats.length) continue
+    // A disconnected team still needs the final view if a phone resumes
+    // after another player has already reopened this room.
+    if (!seats.length && !final) continue
     const delta = t.history[team].update(game.view(team))
     const frame = t.history[team].current!
     let message: string | undefined
@@ -184,11 +248,12 @@ function advance(t: Table, now: number) {
     }
     game.step()
     if (game.world.winner !== null) {
-      t.expires = now + 60_000
+      t.finishedAt = now
+      t.expires = now + (t.seats.some((s) => s.peer) ? 5 * 60_000 : 60_000)
       t.tailUntil = now + 10_000
       // The tape holds even ticks and a possible odd terminal tick.
       t.next = now + (game.world.tick % 2 ? stepMs : 2 * stepMs)
-      announce(t)
+      announce(t, now)
       broadcast(t, now, true)
       return
     }
@@ -234,6 +299,8 @@ export class Rooms {
       seats: [],
       host: '',
       banned: [],
+      round: 1,
+      rules: { difficulty: 'normal', draft: false },
       next: 0,
       expires: now + lobbyLifetime,
       history: [new Snapshots(), new Snapshots()],
@@ -242,7 +309,7 @@ export class Rooms {
     return table
   }
 
-  private attach(peer: Peer, table: Table, seat: Seat) {
+  private attach(peer: Peer, table: Table, seat: Seat, now: number) {
     const old = seat.peer
     if (old) {
       // A network switch can leave the old transport half-open. Revoke its
@@ -254,7 +321,8 @@ export class Rooms {
     seat.queue = []
     seat.tick = -1
     this.links.set(peer, { table, seat })
-    announce(table, seat)
+    announce(table, now, seat)
+    if (seat.pending) peer.send(seat.pending)
     if (table.game) {
       const game = table.game
       if (phase(table) === 'match') game.setBot(seat.id, false)
@@ -275,7 +343,7 @@ export class Rooms {
     this.links.delete(peer)
     const { table: t, seat: s } = link
     s.peer = undefined
-    s.ready = false
+    if (!t.draft) s.ready = false
     s.until = leave ? 0 : now + (t.game ? 90_000 : 20_000)
     if (leave) s.token = ''
     if (phase(t) === 'match') t.game!.setBot(s.id, true)
@@ -284,11 +352,18 @@ export class Rooms {
 
   private prune(t: Table, now: number) {
     for (const s of t.seats) if (!s.peer && s.until <= now) s.token = ''
-    if (!t.game) t.seats = t.seats.filter((s) => s.token)
+    if (!t.game) {
+      const size = t.seats.length
+      t.seats = t.seats.filter((s) => s.token)
+      if (t.draft && size !== t.seats.length) stopDraft(t)
+    }
+    if (t.finishedAt !== undefined && !t.seats.some((s) => s.peer)) {
+      t.expires = Math.min(t.expires, Math.max(now, t.finishedAt + 60_000))
+    }
     if (!t.seats.some((s) => s.peer || s.token)) {
       // Keep the delayed ending even when the last player closes the tab.
       if (phase(t) === 'lobby' || (phase(t) === 'match' && !this.needed(t, now))) this.drop(t.code)
-    } else announce(t)
+    } else announce(t, now)
   }
 
   private needed(t: Table, now: number) {
@@ -319,6 +394,10 @@ export class Rooms {
           this.prune(t, now)
           if (!this.tables.has(t.code)) continue
         }
+        if (t.draft?.step(now)) {
+          syncDraft(t)
+          announce(t, now)
+        }
         if (phase(t) === 'match' && t.next <= now) {
           if (!this.needed(t, now)) this.drop(t.code)
           else advance(t, now)
@@ -329,9 +408,9 @@ export class Rooms {
       }
     }
     this.audience.update(now)
-    let next = Infinity
+    let next = this.audience.next(now)
     for (const t of this.tables.values()) {
-      next = Math.min(next, t.expires)
+      next = Math.min(next, t.expires, t.draft?.next ?? Infinity)
       for (const s of t.seats) if (!s.peer && s.token) next = Math.min(next, s.until)
       if (!t.game) continue
       if (t.game.world.winner === null) {
@@ -368,7 +447,7 @@ export class Rooms {
       const table = this.tables.get(c.code)
       const seat = table?.seats.find((s) => s.token === c.token && (s.peer || s.until > now))
       if (!seat || !table) return 'expired'
-      this.attach(peer, table, seat)
+      this.attach(peer, table, seat, now)
       return
     }
     if (c.type === 'create' || c.type === 'join') {
@@ -376,7 +455,7 @@ export class Rooms {
       if (c.type === 'create' && this.tables.size >= 64) return 'full'
       const t = c.type === 'create' ? this.create(c.mode, now) : this.tables.get(c.code)
       if (!t) return 'not-found'
-      if (t.game) return 'started'
+      if (t.game || t.draft) return 'started'
       if (t.seats.length >= lanes(t.mode).length * 2) return 'full'
       const seat: Seat = {
         key: id(9),
@@ -391,11 +470,22 @@ export class Rooms {
         pick: free(t, { ...c.pick, name: c.pick.name.trim() }),
       }
       t.seats.push(seat)
-      this.attach(peer, t, seat)
+      this.attach(peer, t, seat, now)
       return
     }
     if (!link) return 'expired'
     const { table: t, seat: s } = link
+    if (c.type === 'ping') {
+      peer.send(encode({ type: 'pong', nonce: c.nonce }))
+      return
+    }
+    if (c.type === 'rematch') {
+      if (phase(t) === 'match' || (!t.game && t.round === 1)) return 'invalid'
+      // Duplicate rematch requests (including a lost acknowledgement)
+      // never rebuild a lobby or clear anybody else's selections.
+      returnToLobby(t, s, now)
+      return
+    }
     if (c.type === 'input') {
       if (phase(t) !== 'match') return
       const last = s.queue.at(-1)
@@ -429,7 +519,28 @@ export class Rooms {
       return
     }
     if (t.game) return 'started'
+    if (s.pending) return 'not-ready'
+    if (t.draft && c.type !== 'draft' && c.type !== 'rules' && c.type !== 'start') return 'started'
     switch (c.type) {
+      case 'rules':
+        if (t.host !== s.key) return 'host'
+        if ((t.mode !== 'classic' || t.draft) && c.rules.draft) return 'invalid'
+        if (c.rules.draft !== t.rules.draft) stopDraft(t)
+        if (c.rules.difficulty !== t.rules.difficulty) clearReady(t)
+        t.rules = { ...c.rules }
+        break
+      case 'swap':
+        if (t.host !== s.key) return 'host'
+        for (const seat of t.seats) seat.pick.team = seat.pick.team === 0 ? 1 : 0
+        clearReady(t)
+        break
+      case 'draft': {
+        if (!t.draft) return 'invalid'
+        const error = t.draft.choose(s.key, c.turn, c.hero, c.pick, now)
+        if (error) return error
+        syncDraft(t)
+        break
+      }
       case 'pick': {
         const p = { ...c.pick, name: c.pick.name.trim() }
         if (t.mode === 'duel') p.lane = 'mid'
@@ -447,6 +558,7 @@ export class Rooms {
         break
       }
       case 'ban':
+        if (t.rules.draft) return 'invalid'
         if (t.host !== s.key) return 'host'
         if (t.seats.some((other) => other.pick.hero === c.hero)) return 'taken'
         if (t.banned.includes(c.hero)) t.banned = t.banned.filter((h) => h !== c.hero)
@@ -458,26 +570,37 @@ export class Rooms {
         break
       case 'start': {
         if (t.host !== s.key) return 'host'
-        if (t.seats.some((other) => other !== s && (!other.ready || !other.peer))) return 'not-ready'
+        if (t.draft && !t.draft.locked) return 'not-ready'
+        if (
+          t.seats.some((other) => other.pending || !other.peer || (!t.draft && other !== s && !other.ready))
+        )
+          return 'not-ready'
+        if (t.rules.draft && !t.draft) {
+          t.draft = new PartyDraft(t.seats, now)
+          syncDraft(t)
+          break
+        }
         if ([...this.tables.values()].filter((other) => phase(other) === 'match').length >= 8) return 'full'
         const game = this.factory({
           mode: t.mode,
-          players: t.seats.map((seat) => structuredClone(seat.pick)),
+          players: t.draft?.roster() ?? t.seats.map((seat) => structuredClone(seat.pick)),
+          difficulty: t.rules.difficulty,
           banned: [...t.banned],
           seed: randomInt(1, 2 ** 32),
         })
         t.game = game
+        t.draft = undefined
         t.seats.forEach((seat, i) => {
           seat.id = game.players[i]
         })
         t.next = now + stepMs
         t.expires = now + 90 * 60_000
-        announce(t)
+        announce(t, now)
         broadcast(t, now)
         return
       }
     }
     t.expires = now + lobbyLifetime
-    announce(t)
+    announce(t, now)
   }
 }

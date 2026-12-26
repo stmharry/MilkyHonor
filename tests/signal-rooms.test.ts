@@ -11,9 +11,9 @@ const at = { x: 32, z: 15 }
 const gather = { signal: { id: 'gather' } } as const
 const beacon = { signal: { id: 'beacon', at } } as const
 
-test('V2 accepts standalone preset signals and keeps existing action and movement packets', () => {
-  assert.equal(VERSION, 2)
-  const packet = { v: 2, type: 'input', seq: 1, input: gather }
+test('V3 accepts standalone preset signals and keeps existing action and movement packets', () => {
+  assert.equal(VERSION, 3)
+  const packet = { v: VERSION, type: 'input', seq: 1, input: gather }
   const valid = (input: unknown) => validate({ ...packet, input }, new Set())
   for (const id of [
     'gather',
@@ -54,7 +54,7 @@ test('V2 accepts standalone preset signals and keeps existing action and movemen
     assert(!valid({ signal }), JSON.stringify(signal))
   for (const extra of [{ move: { x: 1, z: 0 } }, { go: at }, { action: { type: 'heal' } }, { text: 'hello' }])
     assert(!valid({ ...gather, ...extra }))
-  for (const extra of [{ v: 3 }, { seq: 0 }, { type: 'signal' }, { team: 1 }])
+  for (const extra of [{ v: VERSION - 1 }, { v: VERSION + 1 }, { seq: 0 }, { type: 'signal' }, { team: 1 }])
     assert(!validate({ ...packet, ...extra }, new Set()))
 })
 

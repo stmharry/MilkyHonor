@@ -1,5 +1,18 @@
-import type { Arena, Frame, Mode, Unit, Vec } from './types.ts'
+import type { Arena, Difficulty, Frame, Mode, Unit, Vec } from './types.ts'
 import { dist, toward } from './math.ts'
+
+// Multipliers apply once to the completed hero build, including growth,
+// equipment and runes. Matchmaking assigns them to seats, never to teams.
+const scaling = {
+  novice: { human: 1.2, ai: 0.8, aiDefense: 1 },
+  easy: { human: 1.1, ai: 0.9, aiDefense: 1 },
+  normal: { human: 1, ai: 1, aiDefense: 1 },
+  hard: { human: 1, ai: 1.15, aiDefense: 1.1 },
+} as const satisfies Record<Difficulty, { human: number; ai: number; aiDefense: number }>
+
+export function difficultyScaling(difficulty: Difficulty) {
+  return scaling[difficulty]
+}
 
 export const duelWavePeriod = 13
 export const canyonSiege = 720

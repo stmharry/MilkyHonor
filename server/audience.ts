@@ -13,8 +13,10 @@ type Viewer = {
   revision: number
   tick: number
   finalAt?: number
+  expired?: boolean
   after: number
 }
+const reportMs = 5000
 const send = (peer: Peer, msg: BroadcastReply) => peer.send(JSON.stringify(msg))
 
 // View-only membership is completely independent from the seat and token maps.
@@ -30,17 +32,20 @@ export class Audience {
     this.viewers.delete(peer)
   }
   watching(code: string) {
-    for (const v of this.viewers.values()) if (v.feed?.room.code === code) return true
+    for (const v of this.viewers.values()) if (!v.expired && v.feed?.room.code === code) return true
     return false
   }
   publish(room: Room) {
     const old = this.feeds.get(room.code)
-    // Once play starts the only source of updates, including the result, is the tape.
-    if (old?.tape || room.phase === 'finished') return
+    // Only replace a match after its terminal capture. Existing viewers keep
+    // their own reference to that tape, never a chain of previous rounds.
+    const rematch = old && (room.round ?? 1) > (old.room.round ?? 1)
+    if (room.phase === 'finished' || (old?.tape && (!rematch || old.tape.endedAt === undefined))) return
     const start = room.phase === 'match'
     const next: Feed = {
       room: {
         ...room,
+        banned: [...room.banned],
         members: room.members.map((m) => ({
           key: m.key,
           hero: m.hero,
@@ -50,12 +55,13 @@ export class Audience {
           name: m.name,
           connected: m.connected,
           ready: m.ready,
+          pending: m.pending,
           skin: m.skin,
           accessory: m.accessory,
         })),
       },
       revision: (old?.revision ?? 0) + 1,
-      sequence: !old || start ? ++this.sequence : old.sequence,
+      sequence: !old || rematch || start ? ++this.sequence : old.sequence,
       tape: start ? new Tape() : undefined,
     }
     this.feeds.set(room.code, next)
@@ -66,6 +72,11 @@ export class Audience {
   remove(code: string) {
     this.feeds.delete(code)
     for (const [peer, viewer] of this.viewers) {
+      // Players may all leave the new lobby before the old ending airs.
+      if (viewer.feed?.room.code === code && viewer.feed.tape?.endedAt !== undefined) {
+        viewer.expired = true
+        continue
+      }
       if (viewer.pin === code) {
         this.viewers.delete(peer)
         if (viewer.finalAt === undefined) peer.send('{"type":"error","code":"expired"}')
@@ -79,20 +90,32 @@ export class Audience {
     this.dispatch(peer, viewer, now)
   }
   private choose(v: Viewer, now: number) {
+    if (v.feed?.tape) {
+      if (v.finalAt === undefined || now < v.finalAt + reportMs) return v.feed
+      const rematch = this.feeds.get(v.feed.room.code)
+      if (rematch?.tape && rematch !== v.feed) return rematch
+    }
     if (v.pin) return this.feeds.get(v.pin)
-    if (v.feed?.tape && (v.finalAt === undefined || now - v.finalAt < 5000)) return v.feed
     let match: Feed | undefined, lobby: Feed | undefined
     for (const item of this.feeds.values()) {
       if (item.sequence <= v.after) continue
       if (item.tape) {
         const ended = item.tape.endedAt
-        if (ended !== undefined && now - ended >= v.delay * 1000) continue
+        if (ended !== undefined && now >= ended + v.delay * 1000) continue
         if (!match || item.sequence > match.sequence) match = item
       } else if (!lobby || item.sequence > lobby.sequence) lobby = item
     }
     return match ?? lobby
   }
   private dispatch(peer: Peer, v: Viewer, now: number) {
+    if (v.expired && v.finalAt !== undefined && now >= v.finalAt + reportMs) {
+      v.feed = undefined
+      v.expired = false
+      if (v.pin) {
+        this.leave(peer)
+        return
+      }
+    }
     if (peer.buffered() > 128 * 1024) return
     const feed = this.choose(v, now)
     if (!feed && v.finalAt !== undefined) return // keep the report until the next match
@@ -115,6 +138,21 @@ export class Audience {
   }
   update(now: number) {
     for (const feed of this.feeds.values()) feed.tape?.trim(now)
-    for (const [peer, viewer] of this.viewers) this.dispatch(peer, viewer, now)
+    for (const [peer, viewer] of this.viewers) {
+      viewer.feed?.tape?.trim(now)
+      this.dispatch(peer, viewer, now)
+    }
+  }
+  // Rooms schedules the current round. A replacement lobby may have no
+  // simulation clock at all, so wake separately for its viewers' old tapes.
+  next(now: number) {
+    let next = Infinity
+    for (const { feed, finalAt, delay } of this.viewers.values()) {
+      if (!feed?.tape || this.feeds.get(feed.room.code) === feed) continue
+      const at = finalAt === undefined ? feed.tape.next(delay, now) : finalAt + reportMs
+      // A blocked peer is retried by the socket's drain handler.
+      if (at > now) next = Math.min(next, at)
+    }
+    return next
   }
 }

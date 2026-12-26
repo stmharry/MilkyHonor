@@ -1,4 +1,4 @@
-import {ACCESSORIES, HERO_IDS, LANES, RUNES, SKINS, SPELLS} from '../src/sim/types.ts'
+import {ACCESSORIES, DIFFICULTIES, HERO_IDS, LANES, RUNES, SKINS, SPELLS} from '../src/sim/types.ts'
 import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
 import {allowSignal} from '../src/sim/signals.ts'
 import {VERSION, type Command} from '../src/net/protocol.ts'
@@ -62,8 +62,13 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
     case 'resume': return keys('code','token') && code(v.code) && typeof v.token === 'string' && /^[\w-]{32}$/.test(v.token)
     case 'pick': return keys('pick') && pick(v.pick,items)
     case 'ban': return keys('hero') && member(HERO_IDS,v.hero)
+    case 'rules': return keys('rules') && record(v.rules) && only(v.rules,'draft','difficulty') &&
+      typeof v.rules.draft === 'boolean' && member(DIFFICULTIES,v.rules.difficulty)
+    case 'draft': return keys('hero','turn','pick') && member(HERO_IDS,v.hero) && integer(v.turn,11) &&
+      (v.pick === undefined || (pick(v.pick,items) && v.pick.bot===undefined && v.pick.hero === v.hero))
+    case 'ping': return keys('nonce') && integer(v.nonce,Number.MAX_SAFE_INTEGER)
     case 'ready': return keys('ready') && typeof v.ready === 'boolean'
-    case 'leave': case 'start': return keys()
+    case 'swap': case 'rematch': case 'leave': case 'start': return keys()
     case 'input': return keys('seq','input') && Number.isSafeInteger(v.seq) && (v.seq as number)>0 && input(v.input,items)
     default: return false
   }

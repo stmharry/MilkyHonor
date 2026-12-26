@@ -3,6 +3,7 @@ import { arenas } from '../sim/maps.ts'
 import { tr } from '../i18n.ts'
 import type { Sfx } from '../view/sfx.ts'
 import type { Surface } from '../view/surface.ts'
+import type { Room } from '../net/api.ts'
 import { Watch } from '../net/watch.ts'
 import { endpoint, isPages, roomCode } from '../ui/lobby/address.ts'
 import { words } from '../ui/lobby/words.ts'
@@ -17,6 +18,7 @@ import { BroadcastReport } from './report.ts'
 const key = 'honor-of-milky.server'
 const page = () => new URL(location.href)
 const blank = (): Timeline => ({ gold: [], events: [] })
+const minReportSeconds = 1.5
 
 export class Broadcast {
   private socket?: string
@@ -27,6 +29,8 @@ export class Broadcast {
   private hud?: BroadcastHud
   private reporter?: Reporter
   private report?: BroadcastReport
+  private reportAge = 0
+  private pending?: { room?: Room; latest?: { code: string; frame: Frame; timeline: Timeline } }
   private frame?: Frame
   private timeline = blank()
   private s: DeskState
@@ -162,17 +166,37 @@ export class Broadcast {
             /* storage disabled */
           }
         }
-        if (this.frame && room?.code !== this.state.code) this.reset()
-        this.s.room = room
-        this.state.code = room?.code ?? ''
-        this.showDesk()
+        this.channel(room)
       },
       play: (code, frame, timeline) => this.play(code, frame, timeline),
     })
   }
 
+  private channel(room?: Room) {
+    this.pending = undefined
+    if (
+      this.frame &&
+      (room?.code !== this.state.code || (room?.round ?? 1) !== (this.s.room?.round ?? 1))
+    ) {
+      // A background tab can receive the rematch before drawing the finale.
+      // Keep only the latest decoded frame while the report catches up.
+      if (this.frame.winner !== null && this.reportAge < minReportSeconds) {
+        this.pending = { room }
+        return
+      }
+      this.reset()
+    }
+    this.s.room = room
+    this.state.code = room?.code ?? ''
+    this.showDesk()
+  }
+
   private play(code: string, frame: Frame, timeline: Timeline) {
     if (this.stopped) return
+    if (this.pending) {
+      this.pending.latest = { code, frame, timeline }
+      return
+    }
     if (this.frame && (this.state.code !== code || frame.tick < this.frame.tick)) this.reset()
     if (this.report) return
     this.desk?.dispose()
@@ -202,12 +226,22 @@ export class Broadcast {
   }
 
   draw(dt: number) {
+    if (this.report) {
+      this.reportAge += dt
+      if (this.pending && this.reportAge >= minReportSeconds) {
+        const { room, latest } = this.pending
+        this.channel(room)
+        if (latest) this.play(latest.code, latest.frame, latest.timeline)
+      }
+      return
+    }
     const frame = this.frame
-    if (!this.director || !frame || this.report) return
+    if (!this.director || !frame) return
     const finished = this.director.draw(frame, dt, this.state.vision)
     if (this.state.camera !== this.director.mode) this.refresh()
     if (!finished) return
     this.releaseField()
+    // Pinned broadcasts stay subscribed for the next round in this room.
     this.report = new BroadcastReport(
       this.host,
       this.lang,
@@ -217,7 +251,6 @@ export class Broadcast {
       () => this.connect('', this.s.address),
       this.state.autoFollow,
     )
-    if (!this.state.autoFollow) this.watch?.dispose()
   }
 
   private releaseField() {
@@ -235,6 +268,8 @@ export class Broadcast {
     this.releaseField()
     this.report?.dispose()
     this.report = undefined
+    this.reportAge = 0
+    this.pending = undefined
     this.timeline = blank()
     this.frame = undefined
     this.state.calls = []

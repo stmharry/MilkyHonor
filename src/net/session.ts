@@ -20,6 +20,8 @@ const immobilized = ['stun', 'airborne', 'root', 'stasis', 'taunt'] as const
 export class OnlineSession implements Session {
   readonly id: number
   readonly arena: Arena
+  rttMs?: number
+  takeParty?: Session['takeParty']
   frame: Frame
   private baseline: Frame
   private me!: Unit
@@ -77,6 +79,9 @@ export class OnlineSession implements Session {
 
   receive(frame: Frame, ack: number) {
     const hero = frame.units.find((u) => u.id === this.id)
+    // A disconnected player can receive the final snapshot after another
+    // player has reopened the lobby and reset the seat sequence.
+    if (ack === 0 && (frame.winner === 0 || frame.winner === 1)) ack = this.ack
     if (!hero || frame.mode !== this.arena.mode || !Number.isSafeInteger(ack) || ack < this.ack)
       throw new Error('Invalid player snapshot')
     const last = this.me
@@ -353,6 +358,8 @@ export class OnlineSession implements Session {
 
   detach() {
     this.release = undefined
+    this.takeParty = undefined
+    this.rttMs = undefined
     this.clearTransient()
     this.pending.length = 0
     this.remote.reset()

@@ -1,4 +1,6 @@
-import type { ClassId, Difficulty, Lane, Mode, Spell, Words } from '../sim/types.ts'
+import { tx } from '../i18n.ts'
+import { difficultyScaling } from '../sim/rules.ts'
+import type { ClassId, Difficulty, Lane, Lang, Mode, Spell, Words } from '../sim/types.ts'
 export const roles: Record<ClassId, Words> = {
   fighter: ['戰士', 'Fighter', '战士'],
   tank: ['坦克', 'Tank', '坦克'],
@@ -56,8 +58,34 @@ export const spellDetails: Record<Spell, Words> = {
 }
 export const difficulty = {
   novice: ['入門', 'Novice', '入门'],
-  easy: ['輕鬆', 'Easy', '轻松'],
+  easy: ['簡單', 'Easy', '简单'],
   normal: ['標準', 'Normal', '标准'],
-  hard: ['挑戰', 'Hard', '挑战'],
+  hard: ['困難', 'Hard', '困难'],
 } satisfies Record<Difficulty, Words>
 export const portrait = (id: string) => './portraits/' + id + '.webp'
+
+function percent(factor: number) {
+  if (factor === 1) return '100%'
+  return (factor > 1 ? '+' : '−') + Math.abs(Math.round((factor - 1) * 100)) + '%'
+}
+
+export function difficultyBonus(lang: Lang, tier: Difficulty) {
+  const { human, ai, aiDefense } = difficultyScaling(tier)
+  if (tier === 'normal') return tx(lang, '標準 100%', 'Normal 100%', '标准 100%')
+  if (tier === 'hard')
+    return 'AI ' + percent(ai) + ' · ' + tx(lang, '雙防', 'DEF', '双防') + ' ' + percent(aiDefense)
+  return tx(lang, '玩家', 'Players') + ' ' + percent(human) + ' · AI ' + percent(ai)
+}
+
+export function difficultyDetails(lang: Lang, tier: Difficulty) {
+  const { human, ai, aiDefense } = difficultyScaling(tier)
+  const players = percent(human),
+    bots = percent(ai),
+    defense = percent(aiDefense)
+  return tx(
+    lang,
+    `生命、物攻與法強為玩家 ${players}、電腦 ${bots}。電腦物防與法防 ${defense}。`,
+    `HP, attack and magic power are ${players} for players and ${bots} for bots. Bot armor and magic resistance are ${defense}.`,
+    `生命、物攻与法强为玩家 ${players}、电脑 ${bots}。电脑物防与法防 ${defense}。`,
+  )
+}

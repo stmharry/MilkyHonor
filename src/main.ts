@@ -1,3 +1,4 @@
+import type { PartyReturn } from './net/api.ts'
 import { Broadcast } from './broadcast/index.ts'
 import type { Bridge } from './bridge.ts'
 import { tx } from './i18n.ts'
@@ -51,7 +52,7 @@ function start() {
     queuedUpdate = false
   const home = new Home(menu, surface, showcase, sound, meta, {
     play: solo,
-    rooms,
+    rooms: () => rooms(),
     spectate: () => spectate(false),
     draft,
     meta: (tab) => {
@@ -105,7 +106,7 @@ function start() {
     sound.play(false)
     cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct, sound.effects)
   }
-  function rooms() {
+  function rooms(returning?: PartyReturn) {
     if (milestone < 5) return
     cleanup()
     menu.hidden = true
@@ -114,6 +115,7 @@ function start() {
     surface.gl.clear()
     sound.play(false)
     lobby = new Lobby(panels, {
+      returning,
       lang: prefs.lang,
       name: prefs.name,
       hero: prefs.hero,
@@ -153,10 +155,14 @@ function start() {
             over = false
           let lastTick = -1,
             lastPacket = 0,
+            lastDraw = 0,
             warned = false
           const b: Bridge = {
             id: session.id,
             feedback: session.feedback,
+            get rttMs() {
+              return session.rttMs
+            },
             online,
             team,
             mode: session.arena.mode,
@@ -221,12 +227,17 @@ function start() {
                   )
                   return
                 }
+                const now = performance.now()
+                // Compiling shaders on first draw and resuming a suspended tab
+                // can stall message delivery. Give queued packets a turn first.
+                if (now - lastDraw > 1500) lastPacket = now
+                lastDraw = now
                 if (frame.tick !== lastTick) {
                   if (warned) toast(tx(b.lang, '已重新連線', 'Reconnected', '已重新连线'))
                   lastTick = frame.tick
-                  lastPacket = performance.now()
+                  lastPacket = now
                   warned = false
-                } else if (!warned && performance.now() - lastPacket > 2500) {
+                } else if (!warned && now - lastPacket > 2500) {
                   toast(tx(b.lang, '連線中斷，正在重連', 'Reconnecting…', '连线中断，正在重连'))
                   warned = true
                 }
@@ -247,7 +258,7 @@ function start() {
               meta.result(frame, b.id, !!options?.ranked, back, () => {
                 if (options?.ranked) draft()
                 else if (options) solo({ ...options, seed: home.options().seed })
-                else rooms()
+                else rooms(session.takeParty?.())
               })
             },
             dispose() {

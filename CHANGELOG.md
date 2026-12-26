@@ -1,5 +1,13 @@
 # 奶蛙榮耀 · Releases
 
+## 0.7.0 · 2026-12-26
+
+- Replay in the same room and swap sides without another QR scan. Keep delayed viewers on the previous crystal ending while the next round gets ready.
+- Let the host choose four AI tiers and a timed 5v5 ban and pick draft. Display the selected bonuses on the home screen and in the lobby. Solo ranked games follow the same home selection.
+- Apply Novice and Easy advantages to the original player seats. Hard strengthens bots. Preserve health and mana ratios through level changes and shopping. Disconnected seats keep their original stats.
+- Add a live latency badge, green ally ultimate indicators and a toggleable eight-second death recap.
+- Upgrade to room protocol v3. Refresh every player and spectator when updating the host.
+
 ## 0.6.2 · 2026-12-26
 
 - Give phones a short loading window at the start of play. A glowing ring keeps both teams in their own fountain for three seconds in 5v5 and two in 1v1. The server and client use the same 4.2-unit radius. Walking, Flash, blinks, jumps and forced movement all respect it.

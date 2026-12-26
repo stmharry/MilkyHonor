@@ -486,7 +486,7 @@ export class Panels {
       ${icon('clock', 16)} ${time(m.seconds)} ${coins(m.reward, true)}</div>`
     const footer = `<footer>
       ${this.button(icon('exit', 18) + t('回大廳', 'Lobby', '回大厅'), this.close)}
-      ${this.button(icon('play', 18) + t('再來一場', 'Play again', '再来一场'), this.rematch!, 'primary')}
+      ${this.button(icon('play', 18) + t('再來一局', 'Play again', '再来一局'), this.rematch!, 'primary', 'data-rematch')}
     </footer>`
     if (this.secondary) {
       const rows = [me.team, 1 - me.team]

@@ -1,11 +1,12 @@
 import { renderSVG } from 'uqr'
 import { tr } from '../i18n.ts'
-import type { LobbyOptions, Member, Room, RoomClient, RoomEvents } from '../net/api.ts'
+import type { LobbyOptions, Member, PartyReturn, Room, RoomClient, RoomEvents } from '../net/api.ts'
 import { Client } from '../net/client.ts'
 import { heroes } from '../sim/heroes.ts'
-import { HERO_IDS, LANES, SPELLS } from '../sim/types.ts'
+import { DIFFICULTIES, HERO_IDS, LANES, SPELLS } from '../sim/types.ts'
 import type { HeroId, Lane, Mode, PickConfig, Team } from '../sim/types.ts'
 import { icon } from './icons.ts'
+import { difficultyBonus, difficultyDetails } from './words.ts'
 import {
   endpoint,
   inviteLink,
@@ -19,7 +20,9 @@ import {
   type Lan,
 } from './lobby/address.ts'
 import { words, type Label } from './lobby/words.ts'
+import { canChoose, canStart, chooseHero, partyRules, validParty } from './lobby/party.ts'
 import './lobby.css'
+import './lobby/party.css'
 
 type Connection = Parameters<RoomEvents['status']>[0]
 type Request = 'create' | 'join'
@@ -82,6 +85,8 @@ export class Lobby {
   private retry?: Request
   private client?: RoomClient
   private timer?: number
+  private countdown?: number
+  private deadline = 0
   private room?: Room
   private key = ''
   private banning = false
@@ -107,6 +112,16 @@ export class Lobby {
       (this.custom ? '' : tr(options.lang, heroes[options.hero].name))
     this.root.lang = { en: 'en', cn: 'zh-Hans', tw: 'zh-Hant' }[options.lang]
     host.append(this.root)
+    const returning = options.returning
+    if (returning) {
+      this.code = returning.code
+      this.mode = returning.mode
+      this.name = returning.name
+      this.address = returning.url
+      this.custom = this.pages || !this.page.host || returning.url !== endpoint(this.page, null)
+      this.attach('join', returning.name, returning.url, returning)
+      return
+    }
     this.render()
     void this.discover()
   }
@@ -121,6 +136,7 @@ export class Lobby {
 
   private disconnect() {
     window.clearTimeout(this.timer)
+    window.clearTimeout(this.countdown)
     window.clearTimeout(this.refresh)
     this.discovery?.abort()
     this.discovery = undefined
@@ -202,18 +218,14 @@ export class Lobby {
     } catch (error) {
       return this.report(error instanceof Error && error.message === 'secure' ? 'secure' : 'address')
     }
+    this.attach(request, name, url)
+  }
+
+  private attach(request: Request, name: string, url: string, returning?: PartyReturn) {
     const hero = this.options.hero
     const requestedMode = this.mode
-    const pick: PickConfig = {
-      ...this.options.loadout(hero, this.mode),
-      name,
-      hero,
-      team: 0,
-      lane: this.mode === 'duel' ? 'mid' : heroes[hero].lanes[0],
-      spell: 'flash',
-    }
     this.issue = this.retry = undefined
-    let sent = false
+    let sent = !!returning
     const failed = (issue: Label) => {
       if (this.client !== client) return
       const retry = this.room ? 'join' : request
@@ -222,7 +234,7 @@ export class Lobby {
       this.report(issue, retry)
       void this.discover()
     }
-    const client: RoomClient = new Client({
+    const events: RoomEvents = {
       status: (status) => {
         if (this.client !== client) return
         if (status === 'closed') return failed('offline')
@@ -231,6 +243,14 @@ export class Lobby {
         // A reopened socket resumes its own membership. Never replay the original command.
         if (status === 'open' && !sent) {
           sent = true
+          const pick: PickConfig = {
+            ...this.options.loadout(hero, requestedMode),
+            name,
+            hero,
+            team: 0,
+            lane: requestedMode === 'duel' ? 'mid' : heroes[hero].lanes[0],
+            spell: 'flash',
+          }
           if (request === 'create') client.create(this.mode, pick)
           else client.join(this.code, pick)
         }
@@ -252,7 +272,9 @@ export class Lobby {
           !room ||
           !roomCode(room.code) ||
           !Object.hasOwn(sizes, room.mode) ||
+          (returning && (room.code !== returning.code || room.mode !== returning.mode)) ||
           !Array.isArray(room.banned) ||
+          !validParty(room) ||
           !Array.isArray(room.members) ||
           !room.members.some((m) => m?.key === key) ||
           room.members.some(
@@ -278,11 +300,11 @@ export class Lobby {
         this.code = room.code
         this.mode = room.mode
         this.issue = undefined
-        if (room.host !== key) this.banning = false
+        this.deadline = performance.now() + (room.draft?.remainingMs ?? 0)
+        if (room.host !== key || room.draft || partyRules(room).draft) this.banning = false
         // An occupied or banned first choice can produce a different hero on join.
         const me = room.members.find((m) => m.key === key)
-        if (first && me && (me.hero !== hero || room.mode !== requestedMode) && room.phase === 'lobby')
-          this.pick(me, {})
+        if (first && !returning && me && (me.hero !== hero || room.mode !== requestedMode)) this.pick(me, {})
         this.render()
       },
       play: (session) => {
@@ -292,11 +314,16 @@ export class Lobby {
         this.dispose()
         this.options.play(session)
       },
-    })
+    }
+    const client: RoomClient = returning?.client ?? new Client(events)
     this.client = client
     this.timer = window.setTimeout(() => failed('offline'), 15000)
     try {
-      client.connect(url)
+      if (returning) {
+        this.status = 'open'
+        this.render()
+        client.rematch(events)
+      } else client.connect(url)
     } catch {
       failed('offline')
     }
@@ -565,9 +592,68 @@ export class Lobby {
   }
 
   private pick(me: Member, change: Partial<PickConfig>) {
+    if (this.room?.phase !== 'lobby' || this.room.draft || this.status !== 'open') return
     const { name, lane, team, spell } = me
     const hero = change.hero ?? me.hero
     this.client?.pick({ name, hero, lane, team, spell, ...change, ...this.options.loadout(hero, this.mode) })
+  }
+
+  private settings(room: Room, host: boolean) {
+    const t = this.t
+    const { lang } = this.options
+    const rules = partyRules(room)
+    const round = el('strong', 'ml-round', t('round'), el('b', '', String(room.round ?? 1)))
+    const bonus = el('span', 'ml-bonus', difficultyBonus(lang, rules.difficulty))
+    bonus.dataset.difficultyBonus = ''
+    bonus.title = difficultyDetails(lang, rules.difficulty)
+    bonus.setAttribute('role', 'status')
+    bonus.setAttribute('aria-label', t(rules.difficulty) + ' · ' + bonus.title)
+    const bar = el('div', 'ml-party', el('div', 'ml-summary', round, bonus))
+    if (host && !room.draft) {
+      const difficulty = el('div', 'ml-tiers', el('span', 'ml-ai', t('ai')))
+      difficulty.setAttribute('role', 'group')
+      difficulty.setAttribute('aria-label', t('difficulty'))
+      for (const tier of DIFFICULTIES) {
+        const choice = button(
+          'ml-btn',
+          t('difficulty') + ' · ' + t(tier),
+          () => {
+            if (rules.difficulty !== tier) this.client?.configure({ ...rules, difficulty: tier })
+          },
+          t(tier),
+        )
+        choice.dataset.tier = tier
+        choice.title = difficultyDetails(lang, tier)
+        choice.setAttribute('aria-pressed', String(rules.difficulty === tier))
+        difficulty.append(choice)
+      }
+      bar.append(difficulty)
+    } else {
+      bar.append(el('span', 'ml-rule', t('ai') + ' · ' + t(rules.difficulty)))
+    }
+    if (room.mode === 'classic') {
+      if (host) {
+        const label = t(room.draft ? 'cancelDraft' : 'draft')
+        const toggle = button(
+          'ml-btn ml-toggle',
+          label,
+          () => {
+            this.client?.configure({ ...rules, draft: !room.draft && !rules.draft })
+          },
+          glyph(room.draft ? 'close' : rules.draft ? 'check' : 'duel'),
+          label,
+        )
+        toggle.dataset.partyDraft = ''
+        if (!room.draft) toggle.setAttribute('aria-pressed', String(rules.draft))
+        bar.append(toggle)
+      } else bar.append(el('span', 'ml-rule', t(rules.draft ? 'draft' : 'freePick')))
+    }
+    if (host && !room.draft) {
+      const swap = button('ml-btn ml-swap', t('swap'), () => this.client?.swap(), t('swap'))
+      swap.dataset.swap = ''
+      bar.append(swap)
+    }
+    return bar
   }
 
   private team(room: Room, me: Member, team: Team) {
@@ -582,27 +668,40 @@ export class Lobby {
     )
     for (const lane of lanes) {
       const member = room.members.find((m) => m.team === team && m.lane === lane)
+      const draft = room.draft
+      const slot = draft?.slots.find((s) => s.team === team && s.lane === lane)
+      const hero = draft ? slot?.hero : member?.hero
+      const active = draft && draft.stage !== 'locked' && !!member && draft.key === member.key
       const isHost = member?.key === room.host
       const title = [t(side), t(lane), member?.name ?? t('ai')]
       const seat = el(
         'div',
         'ml-seat-info',
-        el('span', 'ml-lane', glyph(lane), t(lane)),
+        el('span', 'ml-lane', glyph(lane), t(member?.pending ? 'pending' : lane)),
         el('bdi', '', member?.name ?? t('ai')),
       )
-      const body = [member ? this.portrait(member.hero) : glyph('plus'), seat]
+      const body = [hero ? this.portrait(hero) : glyph(draft ? lane : 'plus'), seat]
+      if (hero) title.push(tr(this.options.lang, heroes[hero].name))
       if (member) {
-        title.push(tr(this.options.lang, heroes[member.hero].name))
         if (member === me) title.push(t('you'))
-        if (!member.connected || isHost || member.ready) {
-          title.push(t(!member.connected ? 'closed' : isHost ? 'owner' : 'ready'))
-          body.push(glyph(!member.connected ? 'clock' : isHost ? 'ranked' : 'check'))
+        if (member.pending || !member.connected) {
+          title.push(t(member.pending ? 'pending' : 'closed'))
+          body.push(glyph('clock'))
+        } else if (!draft && (isHost || member.ready)) {
+          title.push(t(isHost ? 'owner' : 'ready'))
+          body.push(glyph(isHost ? 'ranked' : 'check'))
         }
       }
+      if (draft && (!member || (member.connected && !member.pending))) {
+        if (hero) body.push(glyph('check'))
+        else if (active) body.push(glyph('play'))
+      }
       const b = button('ml-seat', title.join(' · '), () => this.pick(me, { team, lane }), ...body)
-      b.disabled = !!member
+      b.disabled = !!member || !!draft
       b.classList.toggle('ml-mine', member === me)
       b.classList.toggle('ml-away', !!member && !member.connected)
+      b.classList.toggle('ml-pending', !!member?.pending)
+      b.classList.toggle('ml-acting', !!active)
       panel.append(b)
     }
     return panel
@@ -632,7 +731,8 @@ export class Lobby {
         ),
       )
     const bans = t('ban') + ' ' + room.banned.length + '/' + max
-    if (host) {
+    if (partyRules(room).draft) title.append(el('span', 'ml-count', t('draft')))
+    else if (host) {
       const toggle = button(
         'ml-btn ml-ban',
         this.banning ? t('cancel') : bans,
@@ -688,36 +788,133 @@ export class Lobby {
     )
   }
 
+  private turnTimer(roster: HTMLElement) {
+    const clock = el('span', 'ml-clock')
+    clock.setAttribute('role', 'timer')
+    const tick = () => {
+      const ms = Math.max(0, this.deadline - performance.now())
+      const seconds = Math.ceil(ms / 1000)
+      clock.textContent = seconds + 's'
+      clock.classList.toggle('ml-urgent', seconds <= 5)
+      if (ms > 0) this.countdown = window.setTimeout(tick, ms - (seconds - 1) * 1000 + 1)
+      else roster.querySelectorAll('button').forEach((b) => (b.disabled = true))
+    }
+    tick()
+    return clock
+  }
+
+  private turns(room: Room, me: Member) {
+    const draft = room.draft!
+    const t = this.t
+    const roster = el('div', 'ml-roster')
+    const ban = draft.stage === 'ban'
+    const locked = draft.stage === 'locked'
+    const title = el('div', 'ml-turn-title ml-' + (draft.team === 0 ? 'blue' : 'red'))
+    const prompt = el('strong', '')
+    prompt.setAttribute('role', 'status')
+    if (locked) prompt.append(glyph('lock'), t('locked'))
+    else if (draft.key === me.key) {
+      prompt.classList.add('ml-your-turn')
+      prompt.append(t(ban ? 'yourBan' : 'yourPick'))
+      if (draft.lane) prompt.append(glyph(draft.lane), t(draft.lane))
+    } else {
+      const actor = room.members.find((m) => m.key === draft.key)
+      prompt.append(t(ban ? 'ban' : 'pick'), el('bdi', '', actor?.name ?? t('ai')))
+    }
+    title.append(prompt)
+    for (const id of HERO_IDS) {
+      const slot = draft.slots.find((s) => s.hero === id)
+      const banned = room.banned.includes(id)
+      const label = [tr(this.options.lang, heroes[id].name)]
+      if (banned) label.push(t('banned'))
+      if (slot) label.push(t(slot.team === 0 ? 'blue' : 'red'), t(slot.lane))
+      const choice = button(
+        'ml-hero',
+        label.join(' · '),
+        () => {
+          if (
+            !this.client ||
+            this.status !== 'open' ||
+            room !== this.room ||
+            performance.now() >= this.deadline
+          )
+            return
+          roster.querySelectorAll('button').forEach((b) => (b.disabled = true))
+          chooseHero(this.client, room, me, id, this.options.loadout)
+        },
+        this.portrait(id),
+      )
+      choice.dataset.draftHero = id
+      choice.disabled = !canChoose(room, me, id)
+      if (banned) {
+        choice.classList.add('ml-banned')
+        choice.append(glyph('lock'))
+      } else if (slot) {
+        choice.classList.add('ml-claimed', slot.team === 0 ? 'ml-blue' : 'ml-red')
+        choice.append(glyph('check'))
+      }
+      roster.append(choice)
+    }
+    if (!locked) title.append(this.turnTimer(roster))
+    const picks = draft.slots.filter((s) => s.hero).length
+    const tally = el('div', 'ml-tally', t('ban') + ' ' + room.banned.length + '/2')
+    for (const hero of room.banned) {
+      const image = this.portrait(hero)
+      image.alt = tr(this.options.lang, heroes[hero].name)
+      tally.append(image)
+    }
+    tally.append(el('span', '', t('pick') + ' ' + picks + '/' + draft.slots.length))
+    return el('div', 'ml-draft ml-turns' + (ban ? ' ml-banning' : ''), title, roster, tally)
+  }
+
+  private hint(room: Room, me: Member): Label {
+    if (this.banning) return 'banHelp'
+    const draft = room.draft
+    if (draft && draft.stage !== 'locked') {
+      if (draft.key !== me.key) return 'draftWait'
+      return draft.stage === 'ban' ? 'tapBan' : 'tapPick'
+    }
+    if (room.members.some((m) => m.pending)) return 'settling'
+    if (room.members.some((m) => !m.connected)) return 'disconnected'
+    if (draft) return room.host === me.key ? 'locked' : 'lockedHelp'
+    if (room.host === me.key && !canStart(room)) return 'not-ready'
+    return partyRules(room).draft ? 'draftHelp' : 'seats'
+  }
+
   private table(room: Room, me: Member) {
     const t = this.t
     const host = room.host === me.key
-    const waiting = host && room.members.some((m) => m !== me && (!m.connected || !m.ready))
     const loading = room.phase !== 'lobby'
+    const settings = this.settings(room, host)
     const grid = el(
       'div',
       'ml-table ml-' + room.mode,
       this.team(room, me, 0),
-      this.draft(room, me),
+      room.draft ? this.turns(room, me) : this.draft(room, me),
       this.team(room, me, 1),
     )
-    const label = t(loading ? 'loading' : host ? 'start' : me.ready ? 'unready' : 'ready')
-    const action = button(
-      'ml-btn ml-gold',
-      label,
-      () => {
-        if (host) this.client?.start()
-        else this.client?.ready(!me.ready)
-      },
-      glyph(host ? 'play' : me.ready ? 'close' : 'check'),
-      label,
-    )
-    if (this.status !== 'open' || loading) {
+    const busy = this.status !== 'open' || loading || !!me.pending || !me.connected
+    if (busy) {
+      settings.querySelectorAll('button').forEach((b) => (b.disabled = true))
       grid.querySelectorAll('button').forEach((b) => (b.disabled = true))
-      action.disabled = true
     }
-    action.disabled ||= waiting
-    const hint = this.banning ? 'banHelp' : waiting ? 'not-ready' : 'seats'
-    const footer = el('div', 'ml-foot', this.message(hint), action)
+    const footer = el('div', 'ml-foot', this.message(this.hint(room, me)))
+    if (!room.draft || (host && room.draft.stage === 'locked')) {
+      const start = partyRules(room).draft && !room.draft ? 'startDraft' : 'start'
+      const label = t(loading ? 'loading' : host ? start : me.ready ? 'unready' : 'ready')
+      const action = button(
+        'ml-btn ml-gold',
+        label,
+        () => {
+          if (host) this.client?.start()
+          else this.client?.ready(!me.ready)
+        },
+        glyph(host ? 'play' : me.ready ? 'close' : 'check'),
+        label,
+      )
+      action.disabled = busy || (host && !canStart(room))
+      footer.append(action)
+    }
     if (this.link) {
       const link = field(t('copy'), this.link, () => {})
       link.readOnly = true
@@ -738,7 +935,7 @@ export class Lobby {
       )
     }
     const invitation = this.invitation(room)
-    const panel = el('section', 'ml-panel ml-room', this.header(room), grid)
+    const panel = el('section', 'ml-panel ml-room', this.header(room), settings, grid)
     if (invitation) {
       panel.classList.add('ml-with-qr')
       panel.append(invitation)
@@ -749,6 +946,7 @@ export class Lobby {
 
   private render() {
     if (this.disposed) return
+    window.clearTimeout(this.countdown)
     const member = this.room?.members.find((m) => m.key === this.key)
     const previous = this.root.contains(document.activeElement) ? document.activeElement : null
     const panel = this.room && member ? this.table(this.room, member) : this.setup()

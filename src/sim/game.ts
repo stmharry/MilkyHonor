@@ -40,6 +40,11 @@ const countdown = (n: number) => (n < STEP + 0.00001 ? 0 : n - STEP)
 const persistent = ['shellUses', 'shellAt', 'preserveAt', 'heartAt', 'doubleAt', 'echoAt', 'chinAt']
 const bulletin = new Set<EventType>(['kill', 'tower', 'objective', 'end', 'wave'])
 
+function withoutRecap(copy: Unit): Unit {
+  delete copy.recap
+  return copy
+}
+
 /** Authoritative match. No timers, browser APIs or external randomness. */
 export class Game {
   readonly arena: Arena
@@ -78,7 +83,7 @@ export class Game {
     }
     const picks = lineup(opts, () => this.random())
     for (const p of picks) {
-      const u = addPlayer(this.uid(), p, this.arena)
+      const u = addPlayer(this.uid(), p, this.arena, this.difficulty)
       this.add(u)
       this.world.roster.push(u)
       this.players.push(u.id)
@@ -149,6 +154,7 @@ export class Game {
       return
     }
     if (v.kind === 'hero') {
+      this.combat.incoming.finish(v, w.time)
       const team = v.team as Team
       const first = w.kills[0] + w.kills[1] === 0
       const recent = w.roster.filter((u) => u.team !== team && v.state['from' + u.id] > w.time)
@@ -262,6 +268,7 @@ export class Game {
         u.x = u.spawn.x
         u.z = u.spawn.z
         if (u.kind === 'hero') {
+          this.combat.incoming.clear(u)
           refresh(u, true)
           this.combat.apply(u, u, 'invulnerable', 1.5)
           this.combat.apply(u, u, 'haste', 3, 0.32)
@@ -333,7 +340,8 @@ export class Game {
       for (const u of w.roster)
         if (u.bot && alive(u)) {
           const team = u.team as Team
-          const frame = (views[team] ??= this.view(team, true))
+          const cached = views[team]
+          const frame = cached ? this.botSnapshot(cached) : (views[team] = this.view(team, true))
           this.orders.input(u, this.bots.think(frame, this.arena, u, this.difficulty, this.signals.get(team, w.time)))
         }
     // Alternate initiative so a tie between simultaneous melee hits is
@@ -346,6 +354,12 @@ export class Game {
     }
     this.field.separate()
   }
+  // Keep the team's visibility selection for this tick, but read fresh hero
+  // stats after earlier bots act. A retained view must never acquire a recap.
+  private botSnapshot(frame: Frame): Frame {
+    const units = frame.units.map((u) => (u.kind === 'hero' ? withoutRecap({ ...this.get(u.id)! }) : u))
+    return { ...frame, units, roster: units.filter((u) => u.kind === 'hero') }
+  }
   view(team: Team, thinking = false): Frame {
     const w = this.world,
       a = this.arena
@@ -355,22 +369,21 @@ export class Game {
       .filter((s) => s.team === team || lit(a, w, team, s))
       .map((s) => (ids.has(s.target) ? s : { ...s, end: pos(s), target: 0 }))
     if (thinking)
-      return {
+      return this.botSnapshot({
         ...w,
         units: seen,
-        roster: seen.filter((u) => u.kind === 'hero'),
         zones: w.zones.filter((z) => z.team === team || (!z.hidden && lit(a, w, team, z))),
         shots,
         walls: w.walls.filter((v) => v.side === team || lit(a, w, team, v)),
         events: [],
-      }
+      })
     const units = seen.map((u) => {
-      if (u.team === team) return u
-      return { ...u, target: ids.has(u.target) ? u.target : 0, state: {}, build: [], runes: [] }
+      if (u.team === team) return u.recap ? { ...u } : u
+      return withoutRecap({ ...u, target: ids.has(u.target) ? u.target : 0, state: {}, build: [], runes: [] })
     })
     const roster = w.roster.map(
       (u) =>
-        units.find((v) => v.id === u.id) ?? {
+        units.find((v) => v.id === u.id) ?? withoutRecap({
           ...u,
           x: -1,
           z: -1,
@@ -394,7 +407,7 @@ export class Game {
           moving: false,
           build: [],
           runes: [],
-        },
+        }),
     )
     const events: GameEvent[] = []
     for (const e of w.events) {

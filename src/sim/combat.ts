@@ -6,6 +6,7 @@ import { heroes, kits } from './heroes.ts'
 import { constrain, inBrush, visible } from './maps.ts'
 import { add, clamp, dir, dist, len, nearest, pos, toward } from './math.ts'
 import { itemHit, itemHurt, itemSave, jungle } from './items.ts'
+import { DamageLedger } from './recap.ts'
 import { STEP, alive, boss, building, canSiege, champion, refresh, unit, waveUnit } from './units.ts'
 
 const control: Status[] = ['slow', 'airborne', 'stun', 'taunt', 'root', 'silence']
@@ -30,6 +31,7 @@ type Schedule = { u: Unit; life: number; time: number; run: () => void }
 type History = { u: Unit; time: number; hero: HeroId; slot: Slot }
 
 export class Combat {
+  readonly incoming = new DamageLedger()
   private g: Game
   private contexts = new Map<number, Context>()
   private dashes = new Map<number, Dash>()
@@ -290,6 +292,9 @@ export class Combat {
     })
     // Prototype keeps the live time getter intact during delayed skills.
     const cast: Cast = Object.assign(Object.create(c), { slot, aim, direction, target, echo: !!copy })
+    // Delayed effects retain this cast, even after another spell starts.
+    // Little's copied attack comes from the second skill on Little's own kit.
+    cast.damage = (v, amount, hit) => this.damage(u, v, amount, hit, copy ? 1 : slot)
     kit.cast(cast)
     return true
   }
@@ -354,7 +359,7 @@ export class Combat {
     if (ranged) this.projectile(u, tag, v, building(u) ? 18 : 21, impact)
     else impact()
   }
-  damage(by: Unit, v: Unit, raw: number, hit: Hit = {}): number {
+  damage(by: Unit, v: Unit, raw: number, hit: Hit = {}, slot?: Slot): number {
     const g = this.g,
       w = g.world
     if (
@@ -400,7 +405,8 @@ export class Combat {
     }
     // Regeneration and shields retain sub-HP precision. Count the actual
     // damage once for both the numbers above the target and the scoreboard.
-    const available = v.hp + v.shield
+    const previousHp = v.hp
+    const available = previousHp + v.shield
     const total = Math.min(available, Math.max(1, Math.round(power)))
     const shown = Math.max(1, Math.round(total))
     const absorbed = Math.min(v.shield, total)
@@ -428,17 +434,26 @@ export class Combat {
       owner.score.damage += shown
     }
     g.event('hit', by, v, { target: v.id, amount: shown, tag: hit.tag, crit: hit.crit })
+    let revived = false
     if (v.hp <= 0 && v.kind === 'hero') {
       const revival = v.buffs.revive
+      const shellUses = v.state.shellUses
       if (revival && revival.until > this.now) {
+        revived = true
         v.hp = v.stats.hp * revival.value
         delete v.buffs.revive
         cleanse(v)
         this.apply(v, v, 'invulnerable', 1.1)
         g.event('respawn', g.get(revival.source) ?? v, v, { target: v.id, tag: 'egg-revive' })
       } else if (itemSave(this.context(v))) {
+        // Preserver leaves the same life at 1 HP. Eggshell starts a new one.
+        revived = v.state.shellUses !== shellUses
         if (v.items.includes('empty')) refresh(v)
       }
+    }
+    if (v.kind === 'hero') {
+      if (revived) this.incoming.clear(v)
+      else this.incoming.record(v, this.now, owner, previousHp - v.hp, hit, slot)
     }
     if (v.hp <= 0) g.down(v, by)
     if (by.kind === 'hero' && alive(by) && !fort && !hit.secondary) {

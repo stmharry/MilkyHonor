@@ -1,0 +1,39 @@
+.playbook .rules {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+}
+.rules .rule-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 0.49em;
+  width: 100%;
+}
+.rules .rule-controls select {
+  min-height: 2.25em;
+}
+.rules [data-difficulty-bonus] {
+  color: var(--edge);
+  font-size: max(11px, 0.88em);
+  font-weight: 650;
+  line-height: 1.25;
+  padding-bottom: 0.18em;
+  text-align: center;
+  pointer-events: auto;
+}
+
+/* Leave room for the bonus without shrinking the controls on short phones. */
+@media (orientation: landscape) and (max-height: 310px) {
+  .playbook .mode-heading {
+    display: none;
+  }
+}
+@media (orientation: portrait) and (max-height: 560px) {
+  #menu .playbook {
+    row-gap: 0.6vh;
+  }
+  .playbook .mode .label b {
+    font-size: 1.7em;
+  }
+}

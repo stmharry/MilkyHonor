@@ -80,6 +80,7 @@ export class Watch {
           )
             throw Error('Invalid broadcast')
           this.baseline = undefined
+          this.timeline = { gold: [], events: [] }
           this.code = room?.code
           this.failures = 0
           this.events.status('connected')

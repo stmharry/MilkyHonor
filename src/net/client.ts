@@ -1,7 +1,9 @@
 import type {HeroId, Mode, PickConfig} from '../sim/types.ts'
-import type {RoomClient, RoomEvents} from './api.ts'
+import type {PartyRules, RoomClient, RoomEvents} from './api.ts'
 import {VERSION, decodeReply, type Command, type Reply} from './protocol.ts'
 import {OnlineSession} from './session.ts'
+
+const pingPeriod=2000
 
 function address(input:string) {
   const value=input.trim()
@@ -22,7 +24,12 @@ export class Client implements RoomClient {
   private url=''
   private timer?:ReturnType<typeof setTimeout>
   private seat?:{code:string; token:string}
+  private name=''
   private session?:OnlineSession
+  private party?:'settled'|'taken'|'rematching'
+  private pingTimer?:ReturnType<typeof setTimeout>
+  private nonce=0
+  private pingAt?:number
   private retry=0
   private retryUntil=0
   private disposed=false
@@ -83,8 +90,9 @@ export class Client implements RoomClient {
 
   private lost() {
     if (this.disposed) return
+    this.stopPing()
     if (this.seat && !this.retry) this.retryUntil=performance.now()+(this.session ? 85_000 : 18_000)
-    if (!this.seat || performance.now()>=this.retryUntil || (this.session && this.session.frame.winner!==null)) {
+    if (!this.seat || performance.now()>=this.retryUntil) {
       this.shutdown()
       this.events.status('closed')
       return
@@ -96,40 +104,118 @@ export class Client implements RoomClient {
   private receive(reply:Reply) {
     switch (reply.type) {
       case 'alive': return
+      case 'pong': {
+        if (!this.session || this.pingAt===undefined || reply.nonce!==this.nonce) return
+        const elapsed=performance.now()-this.pingAt
+        this.pingAt=undefined
+        this.session.rttMs=elapsed>=0 && elapsed<pingPeriod ? elapsed : undefined
+        return
+      }
       case 'error':
         if (reply.code==='expired' || reply.code==='version' || reply.code==='offline' || this.retry) this.shutdown()
         this.events.error(reply.code)
         return
-      case 'room':
+      case 'room': {
         if (!this.waiting && !this.seat) return
         this.waiting=false
         if (reply.token) this.seat={code:reply.room.code,token:reply.token}
-        if (this.retry) {
-          this.resuming=true
+        const member=Array.isArray(reply.room.members) ? reply.room.members.find(m=>m?.key===reply.key) : undefined
+        if (member) this.name=member.name
+        const resumed=!!this.retry
+        if (resumed) {
+          this.resuming=!!this.session && !this.party
           this.retry=0
           this.events.status('open')
         }
+        if (this.party) {
+          if (this.party!=='rematching') return
+          // A resume can report either side of a lost rematch acknowledgement.
+          // Wait for our own seat to return before accepting another baseline.
+          if (reply.room.phase==='finished' || member?.pending) {
+            if (resumed) this.send({type:'rematch'})
+            return
+          }
+          this.party=undefined
+        }
         this.events.room(reply.room,reply.key)
         return
+      }
       case 'frame': {
-        if (!this.seat) return
+        if (!this.seat || this.party) return
+        const first=!this.session
         if (this.session) {
           this.session.receive(reply.frame,reply.ack)
-          if (this.resuming) this.session.resume()
+          if (this.resuming && reply.frame.winner===null) this.session.resume()
         } else {
           this.session=new OnlineSession(reply.id,reply.frame,(input,seq)=>{
             if (!this.retry) this.send({type:'input',input,seq})
           },()=>this.dispose(),reply.ack)
-          this.events.play(this.session)
         }
         this.resuming=false
+        this.roundState(this.session)
+        if (first) this.events.play(this.session)
         return
       }
       case 'delta':
-        try { this.session?.patch(reply.delta,reply.ack) }
+        if (!this.session || this.party) return
+        try {
+          this.session.patch(reply.delta,reply.ack)
+          this.roundState(this.session)
+        }
         catch { this.socket?.close(4002) } // reconnect requests a fresh baseline
         return
     }
+  }
+
+  private roundState(session:OnlineSession) {
+    const {winner,mode}=session.frame
+    if (winner===null) {
+      if (this.pingTimer===undefined) this.ping()
+      return
+    }
+    this.stopPing()
+    if (winner!==0 && winner!==1) return
+    this.party='settled'
+    session.takeParty=()=>{
+      if (this.session!==session || !this.seat || this.party!=='settled') return
+      session.detach()
+      this.session=undefined
+      this.party='taken'
+      return {client:this,url:this.url,code:this.seat.code,name:this.name,mode}
+    }
+  }
+
+  rematch(events:RoomEvents) {
+    if (!this.seat || this.party!=='taken') return
+    this.events=events
+    this.party='rematching'
+    if (this.retry || this.socket?.readyState!==WebSocket.OPEN) {
+      events.status('retrying')
+      return
+    }
+    events.status('open')
+    this.send({type:'rematch'})
+  }
+
+  private ping() {
+    if (!this.session) return
+    if (this.pingAt!==undefined) this.session.rttMs=undefined
+    this.pingAt=undefined
+    this.pingTimer=setTimeout(()=>this.ping(),pingPeriod)
+    // Never queue probes behind input or close a congested socket for a sample.
+    if (this.socket?.readyState!==WebSocket.OPEN || this.socket.bufferedAmount) {
+      this.session.rttMs=undefined
+      return
+    }
+    this.pingAt=performance.now()
+    this.send({type:'ping',nonce:++this.nonce})
+  }
+
+  private stopPing() {
+    clearTimeout(this.pingTimer)
+    this.pingTimer=undefined
+    this.pingAt=undefined
+    if (this.session) this.session.rttMs=undefined
   }
 
   private send(command:Command) {
@@ -143,13 +229,19 @@ export class Client implements RoomClient {
   join(code:string,pick:PickConfig) { this.waiting=true; this.send({type:'join',code,pick}) }
   pick(pick:PickConfig) { this.send({type:'pick',pick}) }
   ban(hero:HeroId) { this.send({type:'ban',hero}) }
+  configure(rules:PartyRules) { this.send({type:'rules',rules}) }
+  choose(turn:number,hero:HeroId,pick?:PickConfig) { this.send({type:'draft',turn,hero,pick}) }
+  swap() { this.send({type:'swap'}) }
   ready(ready:boolean) { this.send({type:'ready',ready}) }
   start() { this.send({type:'start'}) }
 
   leave() {
     if (this.seat || this.waiting) this.send({type:'leave'})
+    this.stopPing()
     this.waiting=false
     this.resuming=false
+    this.party=undefined
+    this.name=''
     this.seat=undefined
     this.session?.detach()
     this.session=undefined

@@ -8,10 +8,16 @@ import { devices, webkit } from 'playwright'
 
 // Drive the production bundle on a loopback-only ephemeral origin, or the
 // actual Pages site via SITE. No hidden controls in the shipped client.
-export async function playTest(label, run, size = [844, 390], mobileWebKit = false) {
+export async function playTest(
+  label,
+  run,
+  size = [844, 390],
+  mobileWebKit = false,
+  makeHost = createGameServer,
+) {
   const out = resolve(process.env.SHOTS || 'test-results/' + label)
   mkdirSync(out, { recursive: true })
-  const game = process.env.SITE ? null : createGameServer()
+  const game = process.env.SITE ? null : makeHost()
   if (game) {
     game.server.listen(0, '127.0.0.1')
     await once(game.server, 'listening')

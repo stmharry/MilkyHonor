@@ -1,6 +1,15 @@
-import type {Mode,PickConfig,Session,HeroId,Lang,Look,Rune} from '../sim/types.ts'
-export interface Member extends PickConfig { key:string; connected:boolean; ready:boolean }
-export interface Room { code:string; mode:Mode; host:string; members:Member[]; phase:'lobby'|'match'|'finished'; banned:HeroId[] }
+import type {Difficulty,Mode,PickConfig,Session,HeroId,Lang,Look,Rune,Team,Lane} from '../sim/types.ts'
+export type PartyDifficulty = Difficulty
+export interface PartyRules {difficulty: PartyDifficulty; draft:boolean}
+export interface DraftSlot {team:Team; lane:Lane; key?:string; hero?:HeroId}
+export interface DraftState {
+  stage:'ban'|'pick'|'locked'; turn:number; team:Team; key?:string; lane?:Lane
+  remainingMs:number; slots:DraftSlot[]
+}
+/** Transfer the open room socket through the result screen without persisting a token. */
+export interface PartyReturn {client:RoomClient;url:string;code:string;name:string;mode:Mode}
+export interface Member extends PickConfig { key:string; connected:boolean; ready:boolean; pending?:boolean }
+export interface Room { code:string; mode:Mode; host:string; members:Member[]; phase:'lobby'|'match'|'finished'; banned:HeroId[]; round?:number; rules?:PartyRules; draft?:DraftState }
 export interface RoomEvents {
   status(message:'connecting'|'open'|'retrying'|'closed'):void
   room(room:Room,key:string):void
@@ -14,12 +23,17 @@ export interface RoomClient {
   join(code:string,pick:PickConfig):void
   pick(pick:PickConfig):void
   ban(hero:HeroId):void
+  configure(rules:PartyRules):void
+  choose(turn:number,hero:HeroId,pick?:PickConfig):void
+  swap():void
+  rematch(events:RoomEvents):void
   ready(ready:boolean):void
   start():void
   leave():void
   dispose():void
 }
 export interface LobbyOptions {
+  returning?:PartyReturn
   lang:Lang; hero:HeroId; name:string; portrait:(id:HeroId)=>string
   prep:(id:HeroId,mode:Mode,done:()=>void)=>void
   loadout:(id:HeroId,mode:Mode)=>Look & {build:string[];runes:Rune[]}

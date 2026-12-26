@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-0.5.2 至 0.6.1 舊分頁仍可連線，請重新載入以套用泉水結界倒數與同步開局。
+房間使用通訊協定 v3。請一起更新主機、手機與觀戰頁，0.6.2 及更早版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
@@ -13,6 +13,8 @@ MacBook Pro · 同桌對戰
 4. 若 macOS 防火牆詢問，請允許 Node 接受連入連線。保持電腦上蓋開啟。
 5. 手機連上同一個可信任的 Wi-Fi，掃描終端機的 QR 碼。點選「多人房間」建立房間。
    朋友可掃房內 QR 碼或輸入四位數房號，選擇隊伍、路線與英雄。按下準備後，由房主開戰。
+   房主可調整電腦難度，5v5 可啟用輪流禁選。結算按「再來一局」會回到同一房間。
+   若房主換邊或調整難度，請重新按準備。
    點右邊的對話泡泡呼叫隊友或發表情。輕點小地圖標記位置，按住或拖動則移動鏡頭。
    空位由 AI 補上。中斷連線可保留原分頁等候重連，對戰中最多 90 秒。
 6. Mac 觀戰請開啟 http://localhost:7865/?spectate=1 。電視請使用終端機顯示的觀戰網址。
@@ -34,9 +36,9 @@ MacBook Pro · 同桌對戰
 English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
-folder separately. This release uses protocol v2. Reload the game on all
-phones and spectator devices when the new host is running. Old 0.5.2 through 0.6.1
-tabs can still connect. Update everyone to use the opening countdown and synchronized start.
+folder separately. Room protocol v3 requires updating the host, phones
+and TV together. Reload every device after restart. Older clients through
+0.6.2 cannot join.
 
 Install Node.js 22.13 or later and open a terminal in the extracted folder.
 Run npm run lan. No dependency install, Python or internet is needed to play.
@@ -46,6 +48,8 @@ Connect phones to the same trusted Wi-Fi. Scan the terminal QR and open Rooms.
 Share the room QR or four-digit code. Choose sides, lanes and heroes. All guests
 must ready up before the host starts. AI fills empty slots. Keep the tab open
 during a connection drop to reclaim a seat within 90 seconds during the match.
+The host can set AI difficulty and enable 5v5 draft. After the match choose
+Play again for the same room. Ready up again after swapping sides.
 
 On the Mac, watch at http://localhost:7865/?spectate=1 or use the printed
 Broadcast address on a TV. The default spectator delay is ten seconds.

@@ -286,6 +286,7 @@ export function createHost(
       // Leave headroom for action edges during a 120 Hz stick drag.
       const messages = new Bucket(90, 144)
       const lobby = new Bucket(12, 4)
+      const probes = new Bucket(3, 1)
       let violations = 0
       const fail = (code: Failure) => {
         if (code === 'rate' || code === 'invalid' || code === 'version') {
@@ -326,7 +327,9 @@ export function createHost(
         }
         if (packet?.v !== VERSION) return fail('version')
         if (!validate(packet, items)) return fail('invalid')
-        if (packet.type !== 'input' && packet.type !== 'leave' && !lobby.take(at)) return fail('rate')
+        if (packet.type === 'ping') {
+          if (!probes.take(at)) return fail('rate')
+        } else if (packet.type !== 'input' && packet.type !== 'leave' && !lobby.take(at)) return fail('rate')
         if (
           (packet.type === 'create' || packet.type === 'join' || packet.type === 'spectate') &&
           !host.joins.take(at)
@@ -336,7 +339,7 @@ export function createHost(
         try {
           const error = rooms.handle(peer, packet, at)
           if (error) fail(error)
-          else if (packet.type !== 'input') ticks.refresh()
+          else if (packet.type !== 'input' && packet.type !== 'ping') ticks.refresh()
         } catch (err) {
           console.error('Room command failed', err)
           fail('offline')

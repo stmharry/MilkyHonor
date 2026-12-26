@@ -1,8 +1,8 @@
 import type { Frame, HeroId, Input, Mode, PickConfig, Score, Stats, Unit } from '../sim/types.ts'
-import type { Room } from './api.ts'
+import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 
-export const VERSION = 2
+export const VERSION = 3
 export type Command =
   | { type: 'spectate'; code?: string; delay?: Delay }
   | { type: 'create'; mode: Mode; pick: PickConfig }
@@ -10,9 +10,13 @@ export type Command =
   | { type: 'resume'; code: string; token: string }
   | { type: 'pick'; pick: PickConfig }
   | { type: 'ban'; hero: HeroId }
+  | { type: 'rules'; rules: PartyRules }
+  | { type: 'draft'; turn:number; hero:HeroId; pick?: PickConfig }
+  | { type: 'rematch' | 'swap' }
+  | { type: 'ping'; nonce:number }
   | { type: 'ready'; ready: boolean }
   | { type: 'start' | 'leave' }
-  // A standalone signal shares the V2 input sequence and acknowledgement.
+  // A standalone signal shares the input sequence and acknowledgement.
   | { type: 'input'; seq: number; input: Input }
 
 export type Failure =
@@ -39,8 +43,9 @@ export type Reply =
   | { type: 'frame'; ack: number; frame: Frame; id: number }
   | { type: 'delta'; ack: number; delta: Delta }
   | { type: 'alive' }
+  | { type: 'pong'; nonce:number }
 
-// V2 orders values by bit index. New or newly revealed units use mask -1.
+// Deltas order values by bit index. New or newly revealed units use mask -1.
 // A positive mask carries only fields that actually changed. Rare fields
 // follow in one optional object. A number reuses an unchanged row. Omission
 // from a collection always forgets it, including on a transition into fog.
@@ -121,6 +126,8 @@ const columns = [
   'hero',
   'skin',
   'accessory',
+  'recap',
+  'statScale',
 ] as const satisfies readonly Exclude<keyof Unit, 'id'>[]
 // A new Unit member must be part of a baseline before patches can use it.
 export const unitLayoutComplete: Exclude<keyof Unit, 'id' | (typeof columns)[number]> extends never

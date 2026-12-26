@@ -204,12 +204,13 @@ export class Minimap {
       let img = this.photos.get(u.hero)
       if (!img) {
         const src = b.portrait(u.hero)
-        if (!src) return
-        img = new Image()
-        img.src = src
-        this.photos.set(u.hero, img)
+        if (src) {
+          img = new Image()
+          img.src = src
+          this.photos.set(u.hero, img)
+        }
       }
-      if (img.complete && img.naturalWidth) {
+      if (img?.complete && img.naturalWidth) {
         c.save()
         c.translate(u.x, u.z)
         if (b.team) c.rotate(Math.PI)
@@ -237,6 +238,11 @@ export class Minimap {
         1.25,
       )
       c.restore()
+    }
+    if (u.team === b.team && u.cd[2] <= 0) {
+      // Upper right on screen even when the map is rotated for red.
+      const offset = (b.team ? -1 : 1) * r * 0.8
+      dot(c, { x: u.x + offset, z: u.z - offset }, r * 0.42, '#67ff92', ink, r * 0.22)
     }
   }
 

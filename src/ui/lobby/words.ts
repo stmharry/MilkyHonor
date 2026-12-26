@@ -1,4 +1,5 @@
 import type { Words } from '../../sim/types.ts'
+import { difficulty } from '../words.ts'
 
 export const words = {
   title: ['好友對戰', 'Private match', '好友对战'],
@@ -58,6 +59,30 @@ export const words = {
   owner: ['房主', 'Host', '房主'],
   you: ['你', 'You', '你'],
   ai: ['電腦', 'AI', '电脑'],
+  round: ['回合', 'Round', '回合'],
+  difficulty: ['電腦難度', 'AI difficulty', '电脑难度'],
+  ...difficulty,
+  swap: ['雙方換邊', 'Swap sides', '双方换边'],
+  pending: ['結算中', 'In results', '结算中'],
+  settling: ['等待玩家返回房間。', 'Waiting for players to return.', '等待玩家返回房间。'],
+  disconnected: ['等待玩家重新連線。', 'Waiting for players to reconnect.', '等待玩家重新连接。'],
+  draft: ['輪流禁選', 'Draft', '轮流禁选'],
+  freePick: ['自由選角', 'Free pick', '自由选角'],
+  startDraft: ['開始禁選', 'Start draft', '开始禁选'],
+  cancelDraft: ['取消禁選', 'Cancel draft', '取消禁选'],
+  draftHelp: [
+    '雙方首位玩家各禁一名英雄，再輪流選角，每人 18 秒。',
+    'First player on each side bans one hero. Then take turns picking. 18s per turn.',
+    '双方首位玩家各禁一名英雄，再轮流选角，每人 18 秒。',
+  ],
+  pick: ['選角', 'Pick', '选角'],
+  yourBan: ['輪到你禁用', 'Your ban', '轮到你禁用'],
+  yourPick: ['輪到你選角', 'Your pick', '轮到你选角'],
+  tapBan: ['點選英雄立即禁用。', 'Tap a hero to ban now.', '点选英雄立即禁用。'],
+  tapPick: ['點選英雄立即鎖定。', 'Tap a hero to lock in.', '点选英雄立即锁定。'],
+  draftWait: ['等待其他玩家選擇，電腦會自動選角。', 'Waiting for a player. AI picks automatically.', '等待其他玩家选择，电脑会自动选角。'],
+  locked: ['陣容已鎖定', 'Teams locked', '阵容已锁定'],
+  lockedHelp: ['等待房主開始對戰。', 'Waiting for the host to start.', '等待房主开始对战。'],
   seats: ['點選位置換隊或換路，空位由電腦補上。', 'Choose a seat. AI fills open slots.', '点选位置换队或换路，空位由电脑补上。'],
   ready: ['準備', 'Ready', '准备'],
   unready: ['取消準備', 'Unready', '取消准备'],

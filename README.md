@@ -16,12 +16,21 @@ Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) with any of the 17 family her
 - Spend 蛙幣 anywhere. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
 
-Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. The selected level is saved locally for casual play.
+Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. The home selection applies to duels, solo 5v5 and ranked. The room host chooses separately for all LAN players. Bonuses use the complete hero build, including equipment and Arcana.
+
+| 難度 · Level | Human HP, attack, magic power | Bot HP, attack, magic power | Bot armor and magic resistance |
+|---|---|---|---|
+| 入門 · Novice | +20% | −20% | Base |
+| 簡單 · Easy | +10% | −10% | Base |
+| 標準 · Normal | Base | Base | Base |
+| 困難 · Hard | Base | +15% | +10% |
+
+All permanent bot seats on both teams use the bot column. A bot covering a disconnected human keeps the human stats. Gaining levels and changing equipment preserve your fractions of health and mana.
 
 ## 準備與排位 · Loadouts and ranked
 
 - Tap the six items below a hero’s skills or open **備戰**. Choose a slot, then tap an arrow to reorder or tap equipment to replace it. Recommendations adapt to the arena until you customize a hero. Both arenas use the saved custom order. Reset restores recommendations. **銘文** has three slots and four presets.
-- In **排位賽**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Ranked opponents use normal difficulty until Diamond, then hard.
+- In **排位賽**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Ranked uses the AI level you chose on the home screen.
 - A ranked win adds one star. Advance every five stars from Bronze to Supreme King. A ranked loss costs a star unless you are at zero or consume 100 protection points. Ranked wins give 25 protection and other losses give 10.
 - Completed wins pay 100 wardrobe coins and losses pay 50. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
 - Ranks, the last 20 matches, looks, Arcana and builds live in this browser on this origin. Use **存檔** to export JSON or show a save code before switching between Pages, LAN and Tailscale. Import validates the data and asks before replacing progress.
@@ -55,7 +64,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 0.6.2** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.6.2/MilkyHonor-0.6.2.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 through 0.6.2 share room protocol v2, so an older tab can still join with outdated controls or voice labels. Update the host and clients together so the opening gate and countdown agree on every screen. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
+**Updating to 0.7.0** · Room protocol v3 requires a matching host and clients. Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.7.0/MilkyHonor-0.7.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload every phone and TV. If an older tab shows a version error, close it and rescan the QR code.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -69,6 +78,14 @@ The prebuilt LAN kit can start offline. A first run from the source checkout nee
 2. Choose **多人房間 / Rooms**, enter a nickname and create a 1v1 or 5v5 room. Guests can scan its QR, enter four digits including leading zeroes, or select the room from the server list. A room QR fills in the code and opens the join screen. Confirm the nickname before joining.
 3. Pick side, lane, hero, loadout and spell. In a duel the lane is fixed. The host can ban available heroes. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
 4. For the big screen, open [觀戰 / Watch on the host](http://localhost:7865/?spectate=1) or the printed **Broadcast** URL on a TV. The operator can pin a room with `?spectate=1&room=0123` or follow successive matches automatically.
+
+### 禁選與重賽 · Draft and rematch
+
+房主可以調整電腦難度。開啟 **輪流禁選** 後，雙方各禁一名英雄，再按分路輪流選角。每手 18 秒。結算點 **再來一局**，即可保留座位回到同一間房。房主可讓 **雙方換邊**，重新準備後開戰。
+
+- In 5v5, turn on **Draft** before readying up. The first player on each team bans one hero. The ten seats take turns picking unique heroes. An empty seat chooses immediately and a human turn expires after 18 seconds. When the lineup is locked, the host starts.
+- After the match, tap **Play again** to return to the same code. Wait for everyone to return or leave. Choose the next difficulty, optionally swap sides and ready up again. The TV finishes its delayed ending even when players return early.
+- Network latency is green below 45 ms, yellow from 45 through 110 ms and red above 110 ms. Green dots mark allies with ready ultimates on the scoreboard and minimap. During respawn open **死亡回顧 / Death recap** for a breakdown of the last eight seconds of incoming damage.
 
 If a phone cannot connect, check that the Mac and phone use the same network and that the access point allows devices to communicate. Use `PORT=7870 npm run lan` to change ports. With both builds ready, `npm run lan -- --no-build` skips rebuilding. A private LAN can run entirely offline once built. Ordinary LAN HTTP supports live play. Browser installation and the offline cache require HTTPS or localhost. The text invite remains selectable if browser clipboard permission is unavailable.
 
@@ -141,6 +158,7 @@ npm run dev
 - `npm run measure:deadlines` samples 240 live scheduler deadlines with two local player streams and eight bots. It reports lateness at the start of room processing, excluding simulation, transport and display time. Run `npm run measure:deadlines -- 600` for 30 seconds.
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.
+- `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in both arenas.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.

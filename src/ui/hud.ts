@@ -6,6 +6,7 @@ import { icon } from './icons.ts'
 import { lanes } from './words.ts'
 import { announcements, objectives } from './hud/events.ts'
 import { clock, displayName, label, portrait } from './hud/markup.ts'
+import { Clarity } from './hud/clarity.ts'
 import { Signals } from './hud/signals.ts'
 import { SignalBudget, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
@@ -29,6 +30,7 @@ export class Hud {
   }
   private map: Minimap
   private signals: Signals
+  private clarity: Clarity
   private signalBudget = new SignalBudget()
   private lastSignal?: { html: string; expires: number }
   private shop: Shop
@@ -103,6 +105,7 @@ export class Hud {
     }
     this.map = new Minimap(this.root.querySelector('canvas')!, b, send)
     this.signals = new Signals(this.root, b, send)
+    this.clarity = new Clarity(this.root, b)
     this.shop = new Shop(b, this.get('.mh-quick'))
     this.root.addEventListener('pointerdown', this.down)
     this.root.addEventListener('click', this.click)
@@ -176,6 +179,7 @@ export class Hud {
     else if (d.menu) {
       this.map.release()
       this.signals.release()
+      this.clarity.release()
       b.menu()
     } else if (d.open) this.open(d.open as Panel)
     else if (d.buy) b.send({ action: { type: 'buy', item: d.buy } })
@@ -188,6 +192,7 @@ export class Hud {
   private open(name: Panel) {
     this.map.release()
     this.signals.release()
+    this.clarity.release()
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     this.active = name
     this.b.modal(true, name === 'shop')
@@ -382,6 +387,7 @@ export class Hud {
     // Drags and modal changes can happen between simulation ticks.
     this.map.update(f)
     this.signals.update(f)
+    this.clarity.update(f)
     if (this.lastTick === f.tick) {
       if ((f.events.at(-1)?.id ?? 0) > this.lastEvent) this.events(f)
       return
@@ -422,6 +428,7 @@ export class Hud {
     this.close()
     this.map.dispose()
     this.signals.dispose()
+    this.clarity.dispose()
     this.root.removeEventListener('pointerdown', this.down)
     this.root.removeEventListener('click', this.click)
     window.removeEventListener('keydown', this.key, true)

@@ -396,9 +396,9 @@
 /* Room */
 .ml-lobby .ml-room {
   width: min(100%, 62em);
-  height: min(100%, 36em);
+  height: min(100%, 39em);
   min-height: 23em;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
 }
 .ml-lobby .ml-code {
   margin-left: auto;
@@ -443,7 +443,7 @@
     width: min(100%, 76em);
     grid-template-columns: minmax(0, 1fr) clamp(12em, 20%, 15em);
   }
-  .ml-lobby .ml-with-qr :is(.ml-head, .ml-foot) {
+  .ml-lobby .ml-with-qr :is(.ml-head, .ml-party, .ml-foot) {
     grid-column: 1 / -1;
   }
   .ml-lobby .ml-qr-open {

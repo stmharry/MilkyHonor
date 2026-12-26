@@ -10,8 +10,18 @@ import type { Surface } from '../view/surface.ts'
 import type { Meta } from '../meta/index.ts'
 import { icon } from './icons.ts'
 import { roster } from './roster.ts'
-import { difficulty, lanes, modes, portrait, roles, spells } from './words.ts'
+import {
+  difficulty,
+  difficultyBonus,
+  difficultyDetails,
+  lanes,
+  modes,
+  portrait,
+  roles,
+  spells,
+} from './words.ts'
 import { chooseSpell, help, settings, skills } from './dialog.ts'
+import './home.css'
 
 const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor" aria-hidden="true">
   <path d="M0-49C-2-18-16-3-47 0-16 3-2 17 0 49 2 17 16 3 47 0 16-3 2-18 0-49Z"/>
@@ -107,7 +117,10 @@ export class Home {
         if (this.lane === 'jungle') prefs.spell = 'smite'
         this.draw()
       }
-      if (select.name === 'difficulty') prefs.difficulty = select.value as typeof prefs.difficulty
+      if (select.name === 'difficulty') {
+        prefs.difficulty = select.value as typeof prefs.difficulty
+        this.updateDifficulty()
+      }
       savePrefs()
     })
     window.addEventListener('keydown', (e) => {
@@ -128,6 +141,15 @@ export class Home {
       if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !e.repeat)
         this.hooks.play(this.options())
     })
+  }
+  private updateDifficulty() {
+    const select = this.host.querySelector<HTMLSelectElement>('select[name="difficulty"]')!
+    const bonus = this.host.querySelector<HTMLElement>('[data-difficulty-bonus]')!
+    const details = difficultyDetails(prefs.lang, prefs.difficulty)
+    select.title = details
+    select.setAttribute('aria-description', details)
+    bonus.title = details
+    bonus.textContent = difficultyBonus(prefs.lang, prefs.difficulty)
   }
   options(): Options {
     const player: PickConfig = {
@@ -233,15 +255,18 @@ export class Home {
         <div class="mode-heading">${flower}${t('選擇模式', 'Game mode', '选择模式')}${flower}</div>
         ${milestone >= 2 ? mode('classic') : ''}${mode('duel')}
         <div class="rules">
-          <button data-act="spell" title="${t('召喚師技能', 'Summoner spell', '召唤师技能')}">${icon(p.spell, 33)}<span>${tr(l, spells[p.spell])}</span></button>
-          ${p.mode === 'classic' ? `<label>${icon(this.lane, 19)}<select name="lane" aria-label="${t('分路', 'Lane')}">${LANES.map((r) => `<option value="${r}" ${r === this.lane ? 'selected' : ''}>${tr(l, lanes[r])}</option>`).join('')}</select></label>` : ''}
-          <label><em>AI</em><select name="difficulty" aria-label="${t('難度', 'Difficulty', '难度')}">${Object.entries(
-            difficulty,
-          )
-            .map(
-              ([k, v]) => `<option value="${k}" ${k === p.difficulty ? 'selected' : ''}>${tr(l, v)}</option>`,
+          <div class="rule-controls">
+            <button data-act="spell" title="${t('召喚師技能', 'Summoner spell', '召唤师技能')}">${icon(p.spell, 33)}<span>${tr(l, spells[p.spell])}</span></button>
+            ${p.mode === 'classic' ? `<label>${icon(this.lane, 19)}<select name="lane" aria-label="${t('分路', 'Lane')}">${LANES.map((r) => `<option value="${r}" ${r === this.lane ? 'selected' : ''}>${tr(l, lanes[r])}</option>`).join('')}</select></label>` : ''}
+            <label><em>AI</em><select name="difficulty" aria-label="${t('難度', 'Difficulty', '难度')}">${Object.entries(
+              difficulty,
             )
-            .join('')}</select></label>
+              .map(
+                ([k, v]) => `<option value="${k}" ${k === p.difficulty ? 'selected' : ''}>${tr(l, v)}</option>`,
+              )
+              .join('')}</select></label>
+          </div>
+          <span data-difficulty-bonus role="status"></span>
         </div>
         ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button><button data-act="spectate" title="${t('觀戰 · 導播','Watch a broadcast','观战 · 导播')}">${icon('eye',25)}${t('觀戰','Watch','观战')}</button>` : ''}</div>` : ''}
         <button class="launch" data-act="play"><span>${flower}${t('開始對戰', 'Play now', '开始对战')}${flower}</span></button>
@@ -249,6 +274,7 @@ export class Home {
       ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => `<button data-meta="${k}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${[this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')][i]}</span></button>`).join('')}</nav>` : ''}
       <div class="release"></div>
     `
+    this.updateDifficulty()
     this.status()
     const rail = this.host.querySelector<HTMLElement>('.scrollcast')!
     rail.scrollLeft = this.scroll

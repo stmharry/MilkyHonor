@@ -33,6 +33,7 @@ export function skills(b: Bridge) {
 export function scoreboard(b: Bridge) {
   const f = b.frame(),
     l = b.lang
+  const ready = tx(l, '大招就緒', 'Ultimate ready', '大招就绪')
   return `<div class="mh-board">${[b.team, 1 - b.team]
     .map((team) => {
       return `<section class="mh-side-${team}">
@@ -44,7 +45,11 @@ export function scoreboard(b: Bridge) {
         .map(
           (u) => `
         <div class="mh-player ${u.id === b.id ? 'mh-self' : ''}" data-player="${u.id}">
-          <div>${portrait(b, u)}<small></small></div>
+          <div>${portrait(b, u)}<small></small>${
+            team === b.team
+              ? `<em data-ult-ready role="img" aria-label="${ready}" title="${ready}"${u.cd[2] <= 0 ? '' : ' hidden'}></em>`
+              : ''
+          }</div>
           <div><bdi>${displayName(b, u)}</bdi><small>${f.mode === 'classic' ? tr(l, lanes[u.lane]) : tr(l, heroes[u.hero!].name)}${u.bot ? ' · AI' : ''}</small></div>
           <div><strong></strong><small>${icon('coin', 14)}<span></span></small></div>
           <aside></aside>
@@ -67,6 +72,11 @@ export function updateScores(panel: HTMLElement, f: Frame, b: Bridge) {
     if (!row) continue
     const dead = u.hp <= 0 && u.deadUntil > f.time
     row.classList.toggle('mh-dead', dead)
+    const ready = row.querySelector<HTMLElement>('[data-ult-ready]')
+    if (ready) {
+      const hidden = !(u.team === b.team && u.cd[2] <= 0)
+      if (ready.hidden !== hidden) ready.hidden = hidden
+    }
     label(row.querySelector('small')!, dead ? Math.ceil(u.deadUntil - f.time) + 's' : u.level)
     label(row.querySelector('strong')!, kda(u))
     label(row.querySelector('span')!, Math.floor(u.score.earned))

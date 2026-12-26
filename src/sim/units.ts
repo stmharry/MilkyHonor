@@ -1,7 +1,8 @@
+import {difficultyScaling} from './rules.ts'
 import {heroes} from './heroes.ts'
 import {equip, recommended} from './items.ts'
 import {clamp,dir,pos} from './math.ts'
-import {HERO_IDS,LANES,type Arena,type Frame,type HeroId,type Kind,type Lane,type Options,type PickConfig,type Side,type Stats,type Team,type Unit,type Vec,type Words} from './types.ts'
+import {HERO_IDS,LANES,type Arena,type Difficulty,type Frame,type HeroId,type Kind,type Lane,type Options,type PickConfig,type Side,type Stats,type Team,type Unit,type Vec,type Words} from './types.ts'
 
 export const STEP=.05
 export const building=(u:Unit)=>u.kind==='tower'||u.kind==='crystal'
@@ -68,11 +69,20 @@ export function refresh(u:Unit,refill=false) {
     if(r==='health')s.hp+=65
   }
   equip(u,s)
+  if(u.statScale) {
+    const [power,defense]=u.statScale
+    s.hp*=power
+    s.ad*=power
+    s.ap*=power
+    s.armor*=defense
+    s.mr*=defense
+  }
   s.haste=clamp(s.haste,0,.45)
   if(refill){u.hp=s.hp;u.mp=s.mp}
   else if(u.hp>0){
-    u.hp=clamp(u.hp+Math.max(0,s.hp-u.stats.hp),1,s.hp)
-    u.mp=clamp(u.mp+Math.max(0,s.mp-u.stats.mp),0,s.mp)
+    // Changing equipment must not generate a heal by cycling max-health items.
+    if(s.hp!==u.stats.hp) u.hp=clamp(u.hp/u.stats.hp,0,1)*s.hp
+    if(s.mp!==u.stats.mp) u.mp=clamp(u.mp/Math.max(1,u.stats.mp),0,1)*s.mp
   }
   u.stats=s
 }
@@ -96,14 +106,17 @@ export function unit(id:number,kind:Kind,team:Side,p:Vec,lane:Lane='mid'):Unit{
     spell:'flash',cd:[0,0,0],spellCd:0,healCd:0,activeCd:0,attackCd:0,recallUntil:0,lastHitAt:-100,
     lastAttackAt:-100,lastCastAt:-100,lastSlot:0,target:0,owner:0,expires:0,buffs:{},state:{}}
 }
-export function addPlayer(id:number,p:PickConfig,arena:Arena) {
+export function addPlayer(id:number,p:PickConfig,arena:Arena,difficulty:Difficulty='normal') {
   const spawn=pos(arena.bases[p.team])
   if(arena.mode==='classic'){
     const angle=LANES.indexOf(p.lane)*Math.PI*.4
     spawn.x+=Math.cos(angle)*1.8
     spawn.z+=Math.sin(angle)*1.8
   }
-  const u=unit(id,'hero',p.team,spawn,p.lane)
+  const scale=difficultyScaling(difficulty)
+  const power=p.bot?scale.ai:scale.human, defense=p.bot?scale.aiDefense:1
+  const hero=unit(id,'hero',p.team,spawn,p.lane)
+  const u:Unit=power===1&&defense===1?hero:{...hero,statScale:[power,defense]}
   u.dir=dir(spawn,arena.bases[enemy(p.team)])
   u.hero=p.hero;u.bot=!!p.bot;u.spell=p.spell;u.name=p.name||heroes[p.hero].name[0]
   u.build=p.build?.length?[...p.build]:recommended(p.hero,arena.mode)

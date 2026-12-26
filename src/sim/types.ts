@@ -63,9 +63,15 @@ export interface Score {
 }
 export type Status = 'slow'|'stun'|'root'|'airborne'|'taunt'|'immune'|'invulnerable'|'untargetable'|'stealth'|'reveal'|'haste'|'frenzy'|'reduction'|'shred'|'weaken'|'revive'|'stasis'|'red'|'blue'|'tyrant'|'burn'|'poison'|'empower'|'silence'
 export interface Buff { until:number; value:number; source:number }
+export type DamageCause = 'basic'|'skill'|'tower'|'minion'|'jungle'|'item'|'spell'
+export interface DamageRow {source:number; hero?:HeroId; kind:Kind; via:DamageCause; amount:number; slot?:Slot}
+export interface DeathRecap {at:number;total:number;rows:DamageRow[]}
 export interface Unit extends Circle,Look {
   id:number; kind:Kind; team:Side; hero?:HeroId; lane:Lane; name:string; bot:boolean
   dir:Vec; moving:boolean; spawn:Vec; tier:number; stats:Stats
+  // Fixed at seat creation. Temporary bot control never changes these factors.
+  readonly statScale?: readonly [healthAndPower: number, defenses: number]
+  recap?:DeathRecap
   hp:number; mp:number; shield:number; shieldUntil:number; deadUntil:number
   level:number; xp:number; gold:number; items:string[]; build:string[]; runes:Rune[]; score:Score
   spell:Spell; cd:[number,number,number]; spellCd:number; healCd:number; activeCd:number; attackCd:number // remaining seconds
@@ -102,6 +108,8 @@ export interface Frame {
   roster:Unit[] // full scoreboards, hidden opponents have x,z=-1 and no private state
 }
 export interface Session {
+  readonly rttMs?:number
+  takeParty?:()=>import('../net/api.ts').PartyReturn | undefined
   readonly feedback?: import('../net/feedback.ts').Feedback
   readonly disconnected?: boolean
   readonly sampleRemote?: (unit:Unit,out:Vec)=>boolean
