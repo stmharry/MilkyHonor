@@ -608,7 +608,7 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #d9ba7788 transparent;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
 }
 .mh-board,
 .mh-skills {

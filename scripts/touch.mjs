@@ -51,7 +51,8 @@ try {
     await page.screenshot({ path: join(out, file + '.png'), animations: 'disabled' })
   }
   await page.locator('#loading').waitFor({ state: 'hidden' })
-  assert.doesNotMatch(await page.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale|user-scalable=no/)
+  assert.equal(await page.locator('meta[name=viewport]').getAttribute('content'),
+    'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover')
   for (const mode of ['duel', 'classic']) {
     await page.evaluate(() => {
       window.trail.length = 0
@@ -225,6 +226,9 @@ try {
     assert.equal(await page.locator('.mc-stick.mc-drag').count(), 1)
     await second('.mh-dialog [data-close]')
     await page.locator('.mh-market').waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.mc-stick.mc-drag').count(), 1)
+    await second('.mc-q')
+    await page.locator('.mc-q.mc-cooling').waitFor()
     assert.equal(await page.locator('.mc-stick.mc-drag').count(), 1)
     await touch('touchEnd', [])
     await page.locator('.mc-stick.mc-drag').waitFor({ state: 'hidden' })

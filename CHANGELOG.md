@@ -1,5 +1,9 @@
 # 奶蛙榮耀 · Releases
 
+## 1.6.1 · 2026-12-26
+
+- Pinches, double taps and long presses no longer zoom the page or select game labels. Text fields still support editing, selection and paste. The joystick and skill controls keep their independent touch contacts.
+
 ## 1.6.0 · 2026-12-26
 
 - All 17 heroes have distinct attack and skill sounds. Listen for the coin purse, 奶狗’s bark and the snip before 奶皮子 disappears. The shop, active equipment, team calls and objective captures share 45 [credited CC0 cues](docs/sound-credits.md).

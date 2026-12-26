@@ -17,6 +17,24 @@ import type { Showcase } from './view/showcase.ts'
 import { Surface } from './view/surface.ts'
 import './home.css'
 
+// Safari emits dedicated pinch gestures. Leave touch and pointer streams
+// intact so aiming, moving and scrolling can happen at the same time.
+const prevent = (event: Event) => event.preventDefault()
+for (const name of ['gesturestart', 'gesturechange', 'gestureend'])
+  document.addEventListener(name, prevent, { passive: false })
+document.addEventListener(
+  'wheel',
+  (event) => {
+    if (event.ctrlKey || event.metaKey) event.preventDefault()
+  },
+  { passive: false },
+)
+for (const name of ['selectstart', 'contextmenu', 'dblclick'])
+  document.addEventListener(name, (event) => {
+    if (event.target instanceof Element && event.target.closest('input, textarea')) return
+    event.preventDefault()
+  })
+
 const get = (id: string) => document.getElementById(id)!
 const menu = get('menu'),
   host = get('match'),
