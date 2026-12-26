@@ -1,1 +1,0 @@
-export{t as Panels}from"./panels-7cVW-QdX.js";
