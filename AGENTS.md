@@ -57,6 +57,7 @@ npm run test:portrait
 npm run test:multiplayer
 npm run test:shop-scroll
 npm run test:pads
+npm run test:terrain
 npm run test:pad-navigation
 npm run test:pad-rooms
 npm run test:audio-start

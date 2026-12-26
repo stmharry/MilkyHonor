@@ -17,7 +17,7 @@ export function installPads() {
         connected: true,
         mapping: id.startsWith('057e') ? '' : 'standard',
         axes: id.startsWith('057e') ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 3.28] : [0, 0, 0, 0],
-        buttons: [],
+        buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
         vibrationActuator: {
           playEffect: async (type, opts) => {
             window.pulses.push({ type, ...opts })
@@ -101,7 +101,7 @@ export function route(boxes, start, goal) {
 export function navigateByPad(page) {
   const press = (key) => page.evaluate((i) => window.stroke(i), key)
   return async (selector) => {
-    if (!(await page.locator('[data-pad-focus]').count())) await press(2)
+    if (!(await page.locator('[data-pad-focus]').count())) await press(3)
     let state
     const trail = []
     for (let step = 0; step < 60; step++) {

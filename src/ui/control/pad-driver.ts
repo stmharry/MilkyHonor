@@ -32,24 +32,29 @@ export class PadReader {
   private next = 0
   private sustained = false
   private gated = false
+  private swapXY = false
   reset() {
     this.prior = undefined
     this.axis = null
     this.bindings.clear()
     this.gated = true
   }
-  read(devices: ArrayLike<PadDevice | null>, now: number): PadFrame | null {
-    const sample = readPads(devices, this.prior?.identity)
+  read(devices: ArrayLike<PadDevice | null>, now: number, swapXY = false): PadFrame | null {
+    const sample = readPads(devices, this.prior?.identity, swapXY)
     if (!sample) {
       if (this.prior) this.reset()
       return null
     }
-    if (this.prior?.identity !== sample.identity) {
+    const connected = this.prior?.identity !== sample.identity
+    if (connected || this.swapXY !== swapXY) {
+      this.swapXY = swapXY
       this.axis = null
       this.bindings.clear()
       // A button waking the browser or changing halves must not buy, cast,
       // or start a match. Keep connection indicators visible during the gate.
-      if (sample.held.size) this.gated = true
+      // The first fresh press after a touch calibration is valid, even
+      // when it arrives in the same frame. Only gate keys already down.
+      if (sample.held.size && (connected || this.prior?.held.size)) this.gated = true
     }
     const pressed = new Set<number>(),
       triggered = new Set<number>()

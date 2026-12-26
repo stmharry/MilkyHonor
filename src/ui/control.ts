@@ -1,3 +1,4 @@
+import { prefs } from '../prefs.ts'
 import type { Bridge } from '../bridge.ts'
 import { add, dist } from '../sim/math.ts'
 import { heroes } from '../sim/heroes.ts'
@@ -375,7 +376,7 @@ export class Control {
     this.destination = false
   }
 
-  update(pad:PadFrame|null=this.localReader?.read(gamepads(),performance.now()) ?? null, menu=false) {
+  update(pad:PadFrame|null=this.localReader?.read(gamepads(),performance.now(),prefs.swapXY) ?? null, menu=false) {
     const now = this.bridge.frame().time
     const blocked = this.blocked()
     if (this.deck.root.inert !== blocked) this.deck.root.inert = blocked

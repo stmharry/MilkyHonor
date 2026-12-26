@@ -305,7 +305,7 @@ test('raw dual-stick button positions map controls correctly even without an axe
   const state = readPads([right, left])!
   assert.deepEqual(
     [...state.held].sort((a, b) => a - b),
-    [0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14],
+    [0, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14],
   )
   assert.ok(state.left!.x > 0.8 && state.left!.y === 0)
   assert.deepEqual(vec(state.right), [0, 1000])
@@ -352,4 +352,76 @@ test('the controller uses the existing buy button only while a current offer is 
   quick[0].dataset.buy = ''
   controls.quickBuy(0)
   assert.deepEqual(bought, [1, 0])
+})
+
+test('macOS Switch X pushes or preorders and Y last-hits or selects a slot, including two upright reports', () => {
+  for (const split of [false, true]) {
+    for (const swap of [false, true]) {
+      for (const [rawButton, action] of [
+        [2, 'push'],
+        [3, 'last'],
+      ] as const) {
+        const button = swap ? 5 - rawButton : rawButton
+        const devices = split
+          ? [pad('Joy-Con (L)', 0, '', [0, 0], [], 22), pad('Joy-Con (R)', 1, '', [0, 0], [button], 22)]
+          : [pad(combined, 0, 'standard', [0, 0], [button])]
+        const state = readPads(devices, undefined, swap)!
+        const guide = glyphs(state.layout),
+          keys = menuKeys(state.layout)
+        assert.equal(state.layout, split ? 'pair' : 'switch')
+        assert.deepEqual([...state.held], [action === 'push' ? keys.order : keys.inventory])
+        assert.equal(padButtons[[...state.held][0]], action)
+        assert.equal(guide[action], action === 'push' ? 'X' : 'Y')
+        if (split) {
+          const half = readPads([devices[1]], undefined, swap)!
+          const printed = glyphs(half.layout)
+          assert.equal(printed[padButtons[canonical('right', [...half.held][0])!]!], guide[action])
+        }
+      }
+    }
+  }
+})
+
+test('horizontal Joy-Con exchanges only X and Y, never B, the left half or the stick axes', () => {
+  for (const swap of [false, true]) {
+    for (let i = 0; i < 4; i++) {
+      const l = raw(true, 2, [i]),
+        r = raw(false, 4, [i])
+      const a = readPads([l], undefined, swap)!,
+        b = readPads([r], undefined, swap)!
+      const pair = readPads([l, r], undefined, swap)!
+      assert.deepEqual([...a.held], [i])
+      const key = (swap ? [0, 3, 2, 1] : [0, 1, 2, 3])[i]
+      assert.deepEqual([...b.held], [key])
+      assert.deepEqual([...pair.held], [[14, 13, 12, 15][i], [1, 3, 0, 2][key]])
+      assert.deepEqual(vec(b.left), [0, 1000])
+    }
+  }
+})
+
+test('swapping X/Y gates held keys until release and never synthesizes an attack or a trade', () => {
+  const reader = new PadReader()
+  const read = (swap: boolean, ...keys: number[]) =>
+    reader.read([pad(combined, 0, 'standard', [], keys)], 0, swap)!
+  read(false)
+  assert.deepEqual([...read(false, 2).triggered], [3])
+  const remap = read(true, 2)
+  assert.equal(remap.triggered.size + remap.combat.size + remap.pressed.size, 0)
+  assert.equal(read(true, 2).held.size, 0)
+  read(true)
+  assert.deepEqual([...read(true, 2).triggered], [2])
+  assert.deepEqual([...read(true, 2, 3).combat].sort(), [2, 3])
+  for (const name of ['Xbox', 'DualSense']) {
+    const state = [pad(name, 0, 'standard', [], [2])]
+    assert.deepEqual([...readPads(state)!.held], [2])
+    assert.deepEqual([...readPads(state, undefined, true)!.held], [name === 'Xbox' ? 3 : 2])
+  }
+})
+
+test('a fresh press on the first frame after a touchscreen calibration uses the new letters', () => {
+  const reader = new PadReader()
+  reader.read([pad(combined)], 0)
+  const tap = reader.read([pad(combined, 0, 'standard', [], [2])], 16, true)!
+  assert.deepEqual([...tap.pressed], [2])
+  assert.deepEqual([...tap.triggered], [2])
 })

@@ -107,6 +107,10 @@ Pair in the operating system, focus the game tab and press and release a button.
 
 Open the controller badge on Home, in a room, during a draft, in the wardrobe or on TV. In battle you can also tap the badge. **Test inputs** shows the buttons and stick directions the game receives. Press both confirm and back to leave the test or click **Button guide**. Testing consumes controller input. A network match keeps running, so check your pairing on Home first.
 
+**X / Y** · 若 X 和 Y 相反，點手把圖示 → 測試按鍵 → 對調 X / Y。若 X 和 Y 相反，点手柄图标 → 测试按键 → 对调 X / Y。
+
+On a Mac, X pushes towers or pre-orders equipment. Y last-hits or opens inventory. Press each button in **Test inputs**. If the wrong letter lights up, tap **Swap X / Y**. The setting survives a reload and leaves sticks, A and B alone.
+
 | With two Joy-Cons or a Switch Pro | Physical buttons |
 | --- | --- |
 | Move menu focus / select / back | D-pad or left stick / A / B |
@@ -150,7 +154,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.10.1/MilkyHonor-1.10.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.10.2/MilkyHonor-1.10.2.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 

@@ -1,4 +1,4 @@
-import { clamp, dist } from './math.ts'
+import { clamp, dir, dist, dot } from './math.ts'
 import type { Arena, Circle, Frame, Mode, Road, Team, Unit, Vec, Wall } from './types.ts'
 
 const point = (x:number,z:number):Vec => ({x,z})
@@ -21,9 +21,9 @@ function duel():Arena {
   const turn = ({x,z}:Vec) => point(64-x,30-z)
   const half = [point(7,15),point(12,14.4),point(18,13.7),point(25,14)]
   const rocks = [
-    circle(8,6,2.6),circle(11,5,2.1),circle(19,4,2.5),
-    circle(26,5,2.2),circle(28,6.5,1.7),circle(34,3,2),
-    circle(12,23,2.3),circle(15,24.5,2.2),circle(22,26,2.7),
+    circle(8,6,2.6),circle(11,5,2.1),circle(18.5,5.5,2.25),
+    circle(26,5,2.2),circle(28,6.5,1.7),circle(34.4,5,1.8),
+    circle(12,23,2.3),circle(15,24.5,2.2),circle(22.5,24.5,2.4),
   ]
   const brush = [
     circle(22,9,1.9),circle(24.8,9.7,1.7),
@@ -50,16 +50,16 @@ function classic():Arena {
   // West garden, reflected across the stream and then rotated to the
   // opposite objective. Leave two entrances to each clearing.
   const rocks = [
-    circle(4,30,3),circle(3,55,2.6),circle(3,76,2.8),
+    circle(2.4,30,3),circle(2,55,2.6),circle(2.2,76,2.8),
     circle(20,83,2.8),circle(18,80,2.4),
     circle(17,64,2.3),circle(21,63,2.8),circle(25,64,2),
     circle(30,70,2.3),circle(33,67,2.5),circle(36,64,2.1),
     circle(20,49,2.7),circle(19,53,2.4),circle(21,46,2),
-    circle(29,46,2.3),circle(32,49,2.7),circle(34,52,2),
+    circle(28,47.5,2.3),circle(32,49,2.7),circle(34,52,2),
     circle(41,57,2.6),circle(45,56,2.1),
     // Broken crescent around the pool, open towards both river crossings.
     circle(22,31,2.4),circle(25,34,2.8),circle(28,38,2.6),
-    circle(32,41,2.3),circle(35,42,1.8),
+    circle(32,40,2.4),circle(35.4,41.6,1.8),
   ]
   const brush = [
     circle(6,38,2),circle(5.5,41,2),
@@ -116,9 +116,9 @@ function aram():Arena {
       circle(45.5,8.1,2),circle(48.5,8.1,2),
     ]),
     rocks:mirror([
-      circle(7,5,3.1),circle(10.7,6.5,2.6),circle(9.2,25.7,2.85),
+      circle(7,6.25,3.1),circle(10.7,6.5,2.6),circle(9.2,25.7,2.85),
       circle(18.4,26,2.6),circle(28.7,6.5,2.3),circle(31.1,7.8,2.35),
-      circle(29.2,26,2.15),circle(40,5,2.5),circle(44.5,25,2.2),
+      circle(29.2,26,2.15),circle(40,5.6,2.5),circle(44.5,25,2.2),
     ]),
     river:[],riverWidth:0,camps:[],
   }
@@ -224,11 +224,77 @@ function landing(a:Arena,p:Vec,r:number,walls:Wall[]):Vec {
   return q
 }
 
+// Treat connected rock faces as one ridge for steering only. Keep the
+// actual disks for movement sweeps, pathfinding, visibility and blinks.
+type Face = { a:Circle; t:Vec; n:Vec; length:number }
+const silhouettes = new WeakMap<Arena,Map<Circle,Face[]>>()
+function rockFaces(a:Arena) {
+  const known=silhouettes.get(a)
+  if (known) return known
+  const groups=new Map<Circle,Face[]>()
+  for (const root of a.rocks) {
+    if (groups.has(root)) continue
+    const faces:Face[]=[]
+    const group=[root]
+    groups.set(root,faces)
+    for (const c of group) for (const b of a.rocks) {
+      if (groups.has(b) || distance2(c,b)>=(c.r+b.r)**2) continue
+      groups.set(b,faces)
+      group.push(b)
+    }
+    // Keep only external common tangents. A third rock inside a bend
+    // must not turn the player's stick back and forth between two seams.
+    for (let i=0;i<group.length;i++) for (let j=0;j<i;j++) {
+      const c=group[j], b=group[i], d=dist(c,b)
+      if (d<=Math.abs(c.r-b.r)) continue
+      const u=dir(c,b), k=(c.r-b.r)/d, h=Math.sqrt(1-k*k)
+      for (const sign of [-1,1]) {
+        const n=point(u.x*k-sign*u.z*h,u.z*k+sign*u.x*h)
+        if (group.some(r=>(r.x-c.x)*n.x+(r.z-c.z)*n.z+r.r>c.r+EPS)) continue
+        faces.push({a:c,n,t:point(sign*n.z,-sign*n.x),length:d*h})
+      }
+    }
+  }
+  silhouettes.set(a,groups)
+  return groups
+}
+
+function ridgeSlide(a:Arena,c:Circle,p:Vec,n:Vec,wish:Vec):Vec|undefined {
+  const faces=rockFaces(a).get(c)
+  if (!faces) return // Temporary walls still use ordinary swept collision.
+  // Follow the inside of a rock attached to a map edge. At its leading
+  // shoulder a naive tangent would run into the edge and clamp to zero.
+  const xEdge=c.x<c.r?1:c.x>a.width-c.r?-1:0
+  const zEdge=c.z<c.r?1:c.z>a.height-c.r?-1:0
+  const edge=xEdge && wish.z*n.z<0 ? xEdge*wish.z
+    : zEdge && wish.x*n.x<0 ? -zEdge*wish.x : 0
+  if (edge) return point(-n.z*edge,n.x*edge)
+
+  let best=0,face:Face|undefined
+  for (const f of faces) {
+    const along=(p.x-f.a.x)*f.t.x+(p.z-f.a.z)*f.t.z
+    if (along<=EPS || along>=f.length-EPS) continue
+    const alignment=dot(f.n,n)
+    if (alignment>best) {best=alignment;face=f}
+  }
+  if (!face || dot(face.n,wish)>=0) return
+  const t=face.t, slope=dot(n,t), along=dot(wish,t)
+  // Cross the hollow on the ridge tangent, then take the tangent of
+  // the rising flank. Ease a square-on press out of the hollow.
+  const speed=Math.max(Math.abs(along),Math.min(.42,.9*Math.abs(slope)))
+  const sign=Math.abs(along)>EPS ? Math.sign(along) : -Math.sign(slope)
+  if (sign*slope>=0) return point(t.x*speed*sign,t.z*speed*sign)
+  const turn=sign*Math.sign(n.z*t.x-n.x*t.z)*speed
+  return point(n.z*turn,-n.x*turn)
+}
+
 export function constrain(a:Arena,from:Vec,to:Vec,radius:number,walls:Wall[]=[],through=false):Vec {
   if (through) return landing(a,to,radius,walls)
   let end=bounded(a,to,radius)
   if (clear(a,from,end,radius,walls)) return end
   let start=landing(a,from,radius,walls)
+  const wish=dir(start,to)
+  let left=dist(start,end)
   const circles=walls.length ? [...a.rocks,...walls] : a.rocks
   for (let pass=0;pass<3;pass++) {
     const dx=end.x-start.x, dz=end.z-start.z, length2=dx*dx+dz*dz
@@ -238,15 +304,22 @@ export function constrain(a:Arena,from:Vec,to:Vec,radius:number,walls:Wall[]=[],
     for (const c of circles) {
       const x=c.x-start.x,z=c.z-start.z
       const dot=x*dx+z*dz
-      if (dot<=0) continue
+      if (dot<=1e-10) continue
       const disc=dot*dot-length2*(x*x+z*z-(c.r+radius)**2)
       if (disc<=0) continue
       const hit=(dot-Math.sqrt(disc))/length2
       if (hit<t) {t=Math.max(0,hit);obstacle=c}
     }
     if (!obstacle) return end
+    left=Math.max(0,left-t*Math.sqrt(length2))
     start=point(start.x+t*dx,start.z+t*dz)
     const nx=start.x-obstacle.x, nz=start.z-obstacle.z
+    const normal=dir(obstacle,start)
+    const glide=ridgeSlide(a,obstacle,start,normal,wish)
+    if (glide) {
+      end=bounded(a,point(start.x+left*glide.x,start.z+left*glide.z),radius)
+      continue
+    }
     const inward=(nx*dx+nz*dz)/(nx*nx+nz*nz)
     end=bounded(a,point(start.x+(1-t)*(dx-nx*inward),start.z+(1-t)*(dz-nz*inward)),radius)
   }

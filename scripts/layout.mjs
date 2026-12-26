@@ -66,7 +66,9 @@ function layout() {
       .replace(/\s+/g, ' ')
       .slice(0, 60)
   const show = (el) =>
-    el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility === 'visible'
+    el.getClientRects().length &&
+    !el.closest('[hidden]') &&
+    getComputedStyle(el).visibility === 'visible'
   const rect = (el) => {
     const r = el.getBoundingClientRect()
     return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10)
@@ -132,23 +134,27 @@ await playTest(
     page.setDefaultTimeout(30000)
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await context.route('**/tts', (route) => route.fulfill({ status: 503 }))
+    const connectPad = async (p) => {
+      if (!(await p.evaluate(() => !!window.plug))) {
+        await p.evaluate(installPads)
+        await p.evaluate(() => window.plug(['Joy-Con (L/R)']))
+        await p.locator('.pad-badge').first().waitFor({ state: 'attached' })
+        await p.waitForFunction(() => !document.getElementById('toast')?.textContent)
+      }
+    }
     const measure = async (name, p = page, views = sizes) => {
       if (!active(name.split('-')[0])) return
       if (focus && !focus.includes(name)) return
       console.log('Capturing', name)
       let surface
       if (controller) {
-        if (!(await p.evaluate(() => !!window.plug))) {
-          await p.evaluate(installPads)
-          await p.evaluate(() => window.plug(['Joy-Con (L/R)']))
-          await p.locator('.pad-badge').first().waitFor({ state: 'attached' })
-          await p.waitForFunction(() => !document.getElementById('toast')?.textContent)
-        }
+        await connectPad(p)
         surface = await p.evaluate(async () => {
-          const battle = document.body.dataset.page === 'battle' && !document.querySelector('.mh-result[open]')
+          const battle =
+            document.body.dataset.page === 'battle' && !document.querySelector('.mh-result[open]')
           const modal = document.querySelector('dialog[open],.mh-shade:not([hidden]) [aria-modal=true]')
-          if (!battle || modal) await window.stroke(2)
-          if (battle) return null
+          if (!battle || modal) await window.stroke(3)
+          if (battle || document.querySelector('[data-pad-lab]:not([hidden])')) return null
           return document.querySelector('dialog[open]') ? 'dialog[open]' : 'body'
         })
       }
@@ -181,7 +187,11 @@ await playTest(
         // WebKit can round a fractional border-box down by a tenth of a
         // pixel. Report the actual control instead of a generic screenshot diff.
         const undersized = report.buttons.filter((b) => !b.disabled && Math.min(b.w, b.h) < 43.88)
-        assert.deepEqual(undersized, [], 'Small touch targets at ' + path + ' ' + JSON.stringify(undersized))
+        assert.deepEqual(
+          undersized,
+          [],
+          'Small touch targets at ' + path + ' ' + JSON.stringify(undersized),
+        )
         console.log(
           lang,
           view,
@@ -219,7 +229,18 @@ await playTest(
       await tap('[data-mode=classic]')
       if (active('home')) {
         await measure('home')
-        for (const action of ['roster', 'skills', 'spell', 'settings']) {
+        if (controller && (!focus || focus.some((name) => name.startsWith('home-pad')))) {
+          await connectPad(page)
+          await tap('#menu .pad-badge')
+          await wait('[data-pad-manual]')
+          await measure('home-pad')
+          await tap('[data-pad-check]')
+          await wait('[data-pad-lab]')
+          await measure('home-pad-test')
+          await tap(dismiss)
+        }
+        for (const action of ['roster', 'skills', 'spell', 'settings', 'help']) {
+          if (focus && !focus.some((name) => name.startsWith('home-' + action))) continue
           await tap('#menu [data-act=' + action + ']')
           await wait(dismiss)
           await measure('home-' + action)

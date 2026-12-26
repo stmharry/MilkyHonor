@@ -184,7 +184,14 @@ function turn(v: Point | null, clockwise: boolean) {
 // Order in a sideways grip: bottom, right, left, top. Values are the
 // corresponding indices on a standard, upright dual-stick gamepad.
 const faces = { left: [14, 13, 12, 15], right: [1, 3, 0, 2] }
-function readHalf(p: PadDevice, side: Side) {
+// The rest of the game uses positional indices. GCController reports X at 2
+// and Y at 3 on an upright Switch. Horizontal reports have A/X/B/Y at
+// 0/1/2/3 instead, so swapping those labels must leave B at 2.
+function xy(key: number, swapped: boolean, x = 2) {
+  if (!swapped) return key
+  return key === x ? 3 : key === 3 ? x : key
+}
+function readHalf(p: PadDevice, side: Side, swapXY: boolean) {
   const l = side === 'left'
   const standard = p.mapping === 'standard'
   const rawHat = !standard && p.axes.length > 9
@@ -196,7 +203,10 @@ function readHalf(p: PadDevice, side: Side) {
   const upright = pov || standard ? turn(sideways, l) : analog
   const held = new Set<number>()
   const uprightButtons = !standard && !rawHat && p.buttons.length >= 17
-  for (let i = 0; i < 4; i++) if (down(p, uprightButtons ? faces[side][i] : i)) held.add(i)
+  for (let i = 0; i < 4; i++) {
+    const key = uprightButtons ? xy(faces[side][i], !l && !swapXY) : xy(i, !l && swapXY, 1)
+    if (down(p, key)) held.add(i)
+  }
   if (down(p, uprightButtons ? (l ? 18 : 20) : 4)) held.add(4) // SL
   if (down(p, uprightButtons ? (l ? 19 : 21) : 5)) held.add(5) // SR
   // Single horizontal standard controllers expose shoulder as Back and
@@ -208,17 +218,17 @@ function readHalf(p: PadDevice, side: Side) {
   return { sideways, upright, held }
 }
 
-function read(layout: PadLayout, devices: PadDevice[]): PadSample {
+function read(layout: PadLayout, devices: PadDevice[], swapXY: boolean): PadSample {
   const identity = layout + '/' + devices.map((p) => p.index).join('/')
   const p = devices[0]
   if (single(layout)) {
-    const half = readHalf(p, layout)
+    const half = readHalf(p, layout, swapXY)
     return { layout, identity, devices, left: half.sideways, right: null, held: half.held }
   }
   const held = new Set<number>()
   if (layout === 'pair') {
-    const a = readHalf(p, 'left'),
-      b = readHalf(devices[1], 'right')
+    const a = readHalf(p, 'left', false),
+      b = readHalf(devices[1], 'right', swapXY)
     for (const side of ['left', 'right'] as const) {
       const l = side === 'left',
         h = l ? a : b
@@ -232,11 +242,16 @@ function read(layout: PadLayout, devices: PadDevice[]): PadSample {
     }
     return { layout, identity, devices, left: a.upright, right: b.upright, held }
   }
-  for (let i = 0; i < 16; i++) if (down(p, i)) held.add(i)
+  const flip = layout === 'switch' ? !swapXY : layout === 'generic' && swapXY
+  for (let i = 0; i < 16; i++) if (down(p, xy(i, flip))) held.add(i)
   return { layout, identity, devices, left: thumb(p), right: thumb(p, 2), held }
 }
 
-export function readPads(slots: ArrayLike<PadDevice | null>, current?: string): PadSample | null {
+export function readPads(
+  slots: ArrayLike<PadDevice | null>,
+  current?: string,
+  swapXY = false,
+): PadSample | null {
   let l: PadDevice | undefined, r: PadDevice | undefined
   const inputs: PadSample[] = []
   for (let i = 0; i < slots.length; i++) {
@@ -245,10 +260,10 @@ export function readPads(slots: ArrayLike<PadDevice | null>, current?: string): 
     const layout = profile(p.id || '')
     if (layout === 'left') l ??= p
     else if (layout === 'right') r ??= p
-    else inputs.push(read(layout, [p]))
+    else inputs.push(read(layout, [p], swapXY))
   }
-  if (l && r) inputs.unshift(read('pair', [l, r]))
-  else if (l || r) inputs.push(read(l ? 'left' : 'right', [l || r!]))
+  if (l && r) inputs.unshift(read('pair', [l, r], swapXY))
+  else if (l || r) inputs.push(read(l ? 'left' : 'right', [l || r!], swapXY))
   const previous = inputs.find((p) => p.identity === current)
   const active = (p: PadSample) => p.held.size > 0 || !!p.left || !!p.right
   if (previous && active(previous)) return previous
@@ -266,7 +281,8 @@ export function canonical(layout: PadLayout, key: number, shifted = false): numb
 
 // Non-combat buttons refer to the physical pad, not canonical cast numbers.
 export function menuKeys(layout: PadLayout) {
-  if (layout === 'right') return { ok: 0, back: 2, order: 1, inventory: 3, shop: 9, board: -1, trigger: -1 }
+  if (layout === 'right')
+    return { ok: 0, back: 2, order: 1, inventory: 3, shop: 9, board: -1, trigger: -1 }
   const nintendo = layout === 'switch' || layout === 'pair' || layout === 'left'
   return {
     ok: nintendo ? 1 : 0,

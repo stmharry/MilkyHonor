@@ -1,5 +1,5 @@
 import { tx } from '../i18n.ts'
-import { prefs } from '../prefs.ts'
+import { prefs, savePrefs } from '../prefs.ts'
 import { glyphs, menuKeys, single, type PadLayout } from './control/pad.ts'
 import type { PadFrame } from './control/pad-driver.ts'
 import { promptBox } from './dialog.ts'
@@ -85,8 +85,18 @@ export class PadCheck {
       )
       .join(' + ')
     const exit = tr('一起按可返回指南。', 'Press together to return to the guide.', '一起按可返回指南。')
+    const swap =
+      pad.layout === 'left' || pad.layout === 'sony'
+        ? ''
+        : '<button class="ui-action" data-pad-xy aria-pressed="' +
+          prefs.swapXY +
+          '">' +
+          tr('對調 X / Y', 'Swap X / Y', '对调 X / Y') +
+          '</button>'
     body.innerHTML =
-      '<button class="ui-action" data-pad-check></button><div data-pad-manual>' +
+      '<div class="pad-check-actions"><button class="ui-action" data-pad-check></button>' +
+      swap +
+      '</div><div data-pad-manual>' +
       padGuide(pad.layout) +
       '</div>' +
       '<div data-pad-lab hidden><div class="pad-check-live"><div class="pad-axes">' +
@@ -107,6 +117,13 @@ export class PadCheck {
     this.sticks = [...body.querySelectorAll<HTMLElement>('.pad-orbit i')]
     this.caps = [...body.querySelectorAll<HTMLElement>('[data-pad-button]')]
     this.switcher = body.querySelector('[data-pad-check]')!
+    const toggle = body.querySelector<HTMLButtonElement>('[data-pad-xy]')
+    if (toggle)
+      toggle.onclick = () => {
+        prefs.swapXY = !prefs.swapXY
+        toggle.setAttribute('aria-pressed', String(prefs.swapXY))
+        savePrefs()
+      }
     const change = () => {
       this.switcher.setAttribute('aria-pressed', String(this.showing))
       this.switcher.innerHTML = this.showing ? back : '<kbd>' + g.order + '</kbd> ' + testLabel()

@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "1.10.1",
+  "version": "1.10.2",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -20,6 +20,7 @@
     "profile:report": "node scripts/profile-report.mjs",
     "publish:pages": "node --import tsx scripts/publish.mjs",
     "verify:pages": "node scripts/verify-pages.mjs",
+    "test:terrain": "node --import tsx scripts/terrain.mjs",
     "test:browser": "node --import tsx scripts/smoke.mjs",
     "test:art": "node scripts/studio.mjs && node scripts/field.mjs",
     "fonts": "node scripts/fonts.mjs",

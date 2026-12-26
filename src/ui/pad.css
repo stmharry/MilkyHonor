@@ -325,15 +325,34 @@ dialog.pad-guide {
   }
 }
 
-.pad-guide [data-pad-check] {
+.pad-check-actions {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--pad-sm);
+  margin-bottom: var(--pad-sm);
+}
+.pad-guide .pad-check-actions button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.5em;
-  width: 100%;
-  margin-bottom: var(--pad-sm);
+  min-height: 44px;
+  padding-inline: var(--pad-xs);
 }
-.pad-guide [data-pad-check][aria-pressed='true'] {
+.pad-guide [data-pad-xy]::before {
+  content: '';
+  width: 0.75em;
+  height: 0.75em;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.pad-guide [data-pad-xy][aria-pressed='true']::before {
+  background: var(--ui-jade);
+  box-shadow: inset 0 0 0 2px var(--ui-well);
+}
+.pad-guide .pad-check-actions [aria-pressed='true'] {
   border-color: var(--ui-jade);
 }
 .pad-guide .pad-check-live {

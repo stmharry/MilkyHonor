@@ -117,9 +117,9 @@ await playTest(
     await wait('dialog.pad-guide')
     assert.match(await text('.pad-guide'), /ZR \/ B/)
     await shot('guide')
-    await press(3)
+    await press(2)
     await wait('[data-pad-lab]')
-    await hold([0, 3, 5, 7], [0.83, 0.45, -0.77, -0.68])
+    await hold([0, 2, 5, 7], [0.83, 0.45, -0.77, -0.68])
     await wait('[data-pad-button="7"].is-pressed')
     assert.deepEqual(await page.locator('.pad-caps .is-pressed').allTextContents(), [
       'B',
@@ -142,6 +142,31 @@ await playTest(
     )
     await shot('test-inputs')
     await hold([])
+    const checkLetter = async (key, letter) => {
+      await hold([key])
+      await wait('.pad-caps .is-pressed')
+      assert.deepEqual(await page.locator('.pad-caps .is-pressed').allTextContents(), [letter])
+      await hold([])
+    }
+    await checkLetter(3, 'Y')
+    await tap('[data-pad-xy]')
+    await wait('[data-pad-xy][aria-pressed=true]')
+    await checkLetter(2, 'Y')
+    await checkLetter(3, 'X')
+    await page.reload()
+    await ready()
+    await page.evaluate(installPads)
+    await connect(both)
+    await wait('#menu .pad-badge[data-layout=switch]')
+    await tap('.pad-badge')
+    await wait('[data-pad-xy][aria-pressed=true]')
+    await press(3)
+    await wait('[data-pad-lab]')
+    await checkLetter(2, 'Y')
+    await tap('[data-pad-xy]')
+    await wait('[data-pad-xy][aria-pressed=false]')
+    await checkLetter(2, 'X')
+    console.log('Combined X/Y guide, diagnostic toggle and cold reload passed')
     await hold([0, 1])
     await hold([])
     await wait('[data-pad-manual]')
@@ -234,6 +259,9 @@ await playTest(
     )
     await wait('.mc-cancel:not([hidden])')
     assert.match(await text('.mc-cancel'), /A/)
+    // Release the movement stick before the screenshot. With a slow GPU
+    // the readback used to run our player all the way into an enemy tower.
+    await hold([5], [0, 0, 0, -1])
     await shot('aim')
     await hold([1, 5])
     await hold([])
@@ -270,6 +298,7 @@ await playTest(
     await buy(0)
     balance = null
     tick.next = () => {
+      Object.assign(me, me.spawn)
       me.gold = 32000
     }
     await until(() => actual()?.gold > 31000, 'test budget')
@@ -286,15 +315,15 @@ await playTest(
     assert.notEqual(await active(), before)
     await press(14)
     assert.equal(await active(), before)
-    await press(3)
+    await press(2)
     await wait('.mh-shelf [data-queued][data-pad-focus]')
     assert.equal(await page.locator('.mh-wallet .pad-key').isVisible(), false)
     assert.equal(await text('.mh-order kbd'), 'X')
     assert.equal(await text('.mh-trade kbd'), 'A')
     await shot('order')
-    await press(3)
+    await press(2)
     await page.locator('.mh-shelf [data-queued]').waitFor({ state: 'detached' })
-    await press(3)
+    await press(2)
     await wait('.mh-shelf [data-queued][data-pad-focus]')
     await resize(852, 393)
     for (let i = 0; i < 5; i++) await press(13)
@@ -318,7 +347,7 @@ await playTest(
     )
     assert.ok(await visible())
     await shot('shelf')
-    await press(2)
+    await press(3)
     await wait('[data-slot="0"][data-pad-focus]')
     await press(15)
     await wait('[data-slot="1"][data-pad-focus]')
@@ -334,7 +363,7 @@ await playTest(
       me.items = ['vampblade', 'drinker', 'siphon', 'fang', 'cauldron', 'leechplate']
     }
     await wait('footer [data-slot="5"]')
-    await press(2)
+    await press(3)
     await wait('[data-slot="0"][data-pad-focus]')
     await press(12)
     await wait('[data-swap][data-pad-focus]')

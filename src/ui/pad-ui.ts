@@ -81,7 +81,7 @@ export class PadUI {
   }
   tick(time: number, reconnect: boolean) {
     if (!reconnect && time < this.next) return
-    const pad = this.reader.read(gamepads(), time),
+    const pad = this.reader.read(gamepads(), time, prefs.swapXY),
       old = this.connected
     this.connected = pad ?? undefined
     this.game = null

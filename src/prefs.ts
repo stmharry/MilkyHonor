@@ -28,6 +28,7 @@ export type Prefs = {
   quality: Quality
   showFps: boolean
   haptics: boolean
+  swapXY: boolean
   muted: boolean
   heroVoices: boolean
   music: number
@@ -45,6 +46,7 @@ const fallback: Prefs = {
   quality: 'auto',
   showFps: false,
   haptics: false,
+  swapXY: false,
   muted: false,
   heroVoices: true,
   music: 0.21,
@@ -67,6 +69,7 @@ function read(): Prefs {
       quality: value(['auto', 'detail', 'battery'] as const, v.quality, 'auto'),
       showFps: v.showFps === true,
       haptics: v.haptics === true,
+      swapXY: v.swapXY === true,
       muted: v.muted === true,
       heroVoices: v.heroVoices !== false,
       music: volume(v.music, 0.21),

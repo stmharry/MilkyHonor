@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 1.10.2 · 2026-12-26
+
+- Widened the blue jungle crossing from 1.23 to 3.8 units and adjusted its three reflections. Cleared misleading gaps in all three arenas and sealed the narrow pockets behind border rocks.
+- Hold the stick diagonally into a rock join to slide along its outer face. The room server and local prediction use the same sweeps.
+- Corrected the Switch X and Y face buttons for macOS. The controller guide now has a saved **Swap X / Y** setting for browsers that report them in the other order.
+
 ## 1.10.1 · 2026-12-26
 
 - Use the D-pad or left stick to move between controls in every menu, room, draft, report and spectator view. The right stick scrolls. The focus ring and localized button guide step aside when you touch the screen or use a mouse.

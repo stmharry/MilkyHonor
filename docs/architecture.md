@@ -19,7 +19,16 @@ Meters with origin NW, +x east, +z south. Blue 0, red 1, camps 2. Duel 64×30, o
 * ui/icons.ts catalog uses heroId + '-' + ('p'|'0'|'1'|'2') for abilities. Spells by id. General names attack,last,push,heal,recall,active,close,settings,sound,mute,exit,shop,coin,score,lock,duel,classic,ranked,room,play,back,left,right,clash,mid,farm,jungle,roam,crystal,tower,skull,shield,sword,star,rune,bag,wardrobe,check,plus,minus,info,save,load,fullscreen,help,eye,clock,pause,heart. Item names 'item-' + id. Unknown keys must have an intentional fallback.
 * meta/profile.ts and meta/panels.ts own versioned progression, rank, stats, report, backup, preparations and cosmetics. net/client.ts and server/ own protocol, rooms and server. See supplemental interfaces in src when introduced.
 
+## Terrain and steering
+
+Keep at least 2.8 world units of clearance between rocks or to the arena edge. Adjacent parts of a solid ridge overlap by at least 0.3. The four river entrances in Classic need at least 3.4 units of clearance. Geometry tests also check the widest playable hero. Use `npm run test:terrain` to drive the actual touch joystick through the western entrance in a loopback room.
+
+`constrain` sweeps against the original circles. A connected ridge caches its outer common tangents per arena. At an inner join the stick's direction along that face chooses the escape, then a sweep against the next flank limits the step. This keeps the visible rocks, pathfinding and sight lines consistent. Temporary walls still collide independently.
+
 ## Controller routing
+
+The sample reader normalizes upright Nintendo X and Y before creating edges or updating the button tester. On sideways right halves those letters occupy indices 1 and 3. A saved reversal applies before binding and gates held inputs until release. The left half, sticks and Sony symbols are unaffected.
+
 
 `ui/gamepad.ts` loads the driver on the first connected pad. `PadUI` reads a single frame and passes it to the input tester, the top menu, or the HUD and combat controls. A held input has to return to neutral before control passes back to combat. The shop keeps its own focus, scrolling and transaction paths.
 
