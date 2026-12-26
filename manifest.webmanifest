@@ -1,0 +1,17 @@
+{
+  "id":"./",
+  "name":"奶蛙榮耀 · Honor of Milky",
+  "short_name":"奶蛙榮耀",
+  "lang":"zh-Hant",
+  "start_url":"./",
+  "scope":"./",
+  "orientation":"landscape",
+  "display":"standalone",
+  "theme_color":"#103d49",
+  "background_color":"#0a2837",
+  "icons":[
+    {"src":"./app-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./app-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"./maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}
