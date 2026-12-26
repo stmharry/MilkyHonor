@@ -29,7 +29,8 @@ await playTest(
             '.mh-quick',
             '.mh-map',
             '.mh-timers',
-            '.ms-toggle',
+            '[data-signals-toggle]',
+            '[data-rtt]',
           ]) {
             const node = document.querySelector(sel)
             if (!node) continue
