@@ -15,7 +15,7 @@ Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family 
 - Step into side brush to hide. In Classic and Duel, collect a rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
 - Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
-- Home, rooms, drafts and the spectator view load separately. Offline installation saves them all. When an update arrives during a match, finish the game and reload at Home to switch versions.
+- Home, rooms, drafts and the spectator view load separately. Offline installation saves them all. When an update arrives during a match, players and spectators stay until the finish or until they leave. The player’s result is saved before the automatic reload.
 
 ### 單中大亂鬥 · ARAM
 
@@ -102,7 +102,9 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 1.4.0** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.4.0/MilkyHonor-1.4.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Restart the host and reload the game on all phones and TVs. Room protocol v6 and existing profiles carry over. If an older tab shows a version error, close it and rescan the QR code.
+**Updating to 1.4.1** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.4.1/MilkyHonor-1.4.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+
+From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -205,6 +207,7 @@ npm run dev
 
 - `npm test` runs the deterministic engine, game rules, art, UI, transport and server tests.
 - `npm run build` typechecks and builds a relocatable site under `dist/`. The service worker is production-only.
+- `npm run test:updates` switches two real builds under an isolated local server. It checks HTTP and offline updates, room version errors, reload guards and match completion for both the player and spectator. Set `MOBILE_WEBKIT=1` to use WebKit.
 - `npm run test:split` checks player and spectator requests, stops the origin and starts a bot match offline. `npm run test:feel` checks the control settings, readiness, vibration requests and reconnecting a room on narrow screens. Set `MOBILE_WEBKIT=1` to use WebKit.
 - See [Performance measurements](docs/performance.md) for the launch, rematch, frame, audio and simulation benchmarks and their reproduction steps.
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.

@@ -66,9 +66,9 @@ export const words = {
   secure: ['此頁面必須使用 wss://。', 'This page requires wss://.', '此页面必须使用 wss://。'],
   invalid: ['請檢查房號與選擇。', 'Check the code and your choices.', '请检查房号与选择。'],
   version: [
-    '版本不符，請更新房間主機，並在所有裝置重新載入遊戲。',
-    'Version mismatch. Update the room host and reload the game on every device.',
-    '版本不符，请更新房间主机，并在所有设备重新加载游戏。',
+    '版本不符，請確認房主也已更新遊戲。',
+    'Version mismatch. Check that the host has updated the game too.',
+    '版本不符，请确认房主也已更新游戏。',
   ],
   'not-found': ['找不到此房間。', 'Room not found.', '找不到此房间。'],
   full: ['房間已滿。', 'Room is full.', '房间已满。'],

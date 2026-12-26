@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 1.4.1 · 2026-12-26
+
+- 奶蛙 and 豆奶 have new Mandarin voices for selection, ultimate and takedown. The scripts and the other 45 recordings are unchanged.
+- Phones and TVs on HTTP LAN and HTTPS now detect releases on their own website, including rebuilt copies of the same version. Home, rooms and the spectator desk reload automatically. Active players and spectators get a small notice and finish first.
+- A room version error asks the website for an update. A delayed rollout, stale page or blocked session storage leaves a manual reload button. An incomplete offline download keeps the previous worker available and offers a retry.
+- Existing profiles and room protocol v6 carry over. Refresh any pre-1.4.1 HTTP tab once to enable automatic updates.
+
 ## 1.4.0 · 2026-12-26
 
 - Home and spectator invitations load just the screens they need. An animated, localized status line identifies the next screen. The offline install still includes every mode. Open games can load their remaining screens even after a new worker takes over.

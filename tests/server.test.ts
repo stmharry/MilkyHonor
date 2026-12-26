@@ -41,6 +41,33 @@ async function connect(host:string,origin?:string) {
   }
 }
 
+test('LAN discovery and health reflect the served build without caching HTML or exposing the inventory', async t=>{
+  const dist=await mkdtemp(join(tmpdir(),'milky-identity-'))
+  t.after(()=>rm(dist,{recursive:true,force:true}))
+  await writeFile(join(dist,'index.html'),'Home')
+  await writeFile(join(dist,'play.html'),'Home')
+  const url='http://'+await listen(t,dist)
+  for(const fingerprint of ['1'.repeat(20),'2'.repeat(20)]) {
+    await writeFile(join(dist,'build.json'),JSON.stringify({version:'1.4.1',fingerprint,assets:['fixture']}))
+    for(const path of ['/health','/lan']) {
+      const res=await fetch(url+path)
+      assert.equal(res.headers.get('cache-control'),'no-store')
+      const reply=await res.json()
+      assert.equal(reply.buildVersion,'1.4.1')
+      assert.equal(reply.buildFingerprint,fingerprint)
+      assert(!('assets' in reply))
+    }
+  }
+  for(const path of ['/?room=1234','/index.html','/play.html?spectate=1']) {
+    const res=await fetch(url+path)
+    assert.equal(res.headers.get('cache-control'),'no-cache')
+    assert.equal(await res.text(),'Home')
+  }
+  assert.equal((await fetch(url+'/build.json?check=1')).headers.get('cache-control'),'no-store')
+  await writeFile(join(dist,'build.json'),'{')
+  assert.deepEqual(await (await fetch(url+'/health')).json(),{ok:true})
+})
+
 test('static site, health, allowed methods, malformed paths and symlink escapes',async t=>{
   const scratch=await mkdtemp(join(tmpdir(),'milky-static-'))
   t.after(()=>rm(scratch,{recursive:true,force:true}))

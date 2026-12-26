@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.4.1",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -23,6 +23,7 @@
     "portraits": "node scripts/studio.mjs --portraits",
     "icons": "node scripts/icons.mjs",
     "test:upgrade": "node scripts/upgrade.mjs",
+    "test:updates": "node --import tsx scripts/updates.mjs",
     "test:split": "node --import tsx scripts/split-check.mjs",
     "test:feel": "node --import tsx scripts/feel.mjs",
     "test:response": "node --import tsx scripts/response.mjs",

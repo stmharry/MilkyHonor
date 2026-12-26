@@ -48,7 +48,6 @@ type Hooks = {
 export class Home {
   lane: Lane = 'clash'
   offline = false
-  hasUpdate = false
   private scroll = 0
   constructor(
     private host: HTMLElement,
@@ -118,9 +117,6 @@ export class Home {
             break
           case 'draft':
             this.hooks.draft()
-            break
-          case 'update':
-            location.reload()
             break
         }
       savePrefs()
@@ -208,9 +204,7 @@ export class Home {
     const el = this.host.querySelector('.release')
     if (!el) return
     const l = prefs.lang
-    el.innerHTML = this.hasUpdate
-      ? `<button data-act="update">${tx(l, '更新遊戲', 'Update game', '更新游戏')}</button>`
-      : `<i class="${this.offline ? 'ready' : ''}"></i>${this.offline ? tx(l, '可離線遊玩', 'Offline ready', '可离线游玩') + ' · ' : ''}v${version}`
+    el.innerHTML = `<i class="${this.offline ? 'ready' : ''}"></i>${this.offline ? tx(l, '可離線遊玩', 'Offline ready', '可离线游玩') + ' · ' : ''}v${version}`
     el.querySelector('i')?.classList.toggle('is-armed', armed())
   }
   draw() {
@@ -314,7 +308,7 @@ export class Home {
     this.host.querySelector('.release')!.addEventListener(
       'touchstart',
       (event) => {
-        if (!this.hasUpdate) event.preventDefault()
+        event.preventDefault()
       },
       { passive: false },
     )

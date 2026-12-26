@@ -42,6 +42,7 @@ export type BroadcastReply =
   | { type: 'broadcast-delta'; code: string; delta: Delta; add?: Timeline }
 export type Reply =
   | BroadcastReply
+  | { type: 'hello' }
   | { type: 'room'; room: Room; key: string; token?: string }
   | { type: 'error'; code: Failure }
   | { type: 'frame'; ack: number; frame: Frame; id: number }

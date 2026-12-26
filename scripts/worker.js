@@ -157,12 +157,19 @@ self.addEventListener('message', (e) => {
   if (
     e.data?.type === 'using' &&
     e.data.version === inventory.version &&
+    (!e.data.fingerprint || e.data.fingerprint === inventory.fingerprint) &&
     accepted.has(e.data.entry) &&
     e.source?.id
   )
     e.waitUntil(pin(e.source.id))
   if (e.data === 'version')
-    e.source?.postMessage({ type: 'offline', version: inventory.version, revision: inventory.revision })
+    e.source?.postMessage({
+      type: 'offline',
+      version: inventory.version,
+      revision: inventory.revision,
+      fingerprint: inventory.fingerprint,
+      activated: self.registration.active?.state === 'activated',
+    })
 })
 async function read(request, address, previous) {
   const saved = previous

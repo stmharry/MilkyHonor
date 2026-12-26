@@ -1,12 +1,13 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { hostname } from 'node:os'
-import { realpath, stat } from 'node:fs/promises'
+import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { extname, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
 import { VERSION, type Failure } from '../src/net/protocol.ts'
+import { readBuild } from '../src/build.ts'
 import { Rooms, type Factory, type Peer } from './rooms.ts'
 import { roomTimer } from './timer.ts'
 import { validate } from './validation.ts'
@@ -140,18 +141,27 @@ async function serve(
     res.writeHead(400).end()
     return
   }
-  if (path === '/lan') {
-    const data = discover(req.socket.localPort!, rooms.directory())
+  if (path === '/lan' || path === '/health') {
+    const data = path === '/lan' ? discover(req.socket.localPort!, rooms.directory()) : { ok: true }
+    // Hosts may serve a replacement dist without restarting the process.
+    // Only report the public identity, never the manifest or its file path.
+    try {
+      const file = resolve(dist, 'build.json')
+      const info = await lstat(file)
+      if (info.isFile() && info.size <= 1024 * 1024) {
+        const build = readBuild(JSON.parse(await readFile(file, 'utf8')))
+        if (build) Object.assign(data, { buildVersion: build.version, buildFingerprint: build.fingerprint })
+      }
+    } catch {
+      // A development server can be live before its first client build.
+    }
     res
       .writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
       .end(JSON.stringify(data))
     return
   }
-  if (path === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"ok":true}')
-    return
-  }
   if (path === '/') path = '/index.html'
+  if (path === '/build.json') res.setHeader('Cache-Control', 'no-store')
   const type = mime.get(extname(path))
   if (
     !type ||

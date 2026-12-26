@@ -1,70 +1,237 @@
+import { isUpdate, readBuild, reserveReload, sameBuild, updateAction } from './build.ts'
+import type { Build, BuildMonitor, CheckBuild } from './build.ts'
 import { version } from './release.ts'
 
-function newer(candidate: string) {
-  return /^\d+\.\d+\.\d+$/.test(candidate) && candidate.localeCompare(version, 'en', { numeric: true }) > 0
+export type UpdateNotice = 'queued' | 'mismatch' | 'retry' | 'blocked' | 'none'
+
+function serviceWorkers() {
+  try {
+    if (globalThis.isSecureContext) return navigator.serviceWorker
+  } catch {
+    // Some privacy modes disable workers. The origin check still works.
+  }
 }
 
-/** An intermediary can retain a bare .js URL for hours, even with updateViaCache
- * set to none. Check for new releases independently of the installed script.
- * A failed or partial deployment keeps the current offline game intact. */
-export function offline(ready: (state: 'ready' | 'upgrade') => void) {
-  if (!import.meta.env.PROD || !globalThis.isSecureContext) return
-  let sw:ServiceWorkerContainer
-  try {
-    if (!navigator.serviceWorker) return
-    sw=navigator.serviceWorker
-  } catch { return }
-  // Older workers only understand the string. Keep the version query
-  // compatible, and identify this document to workers with split bundles.
-  const ask = () => {
-    const worker = sw.controller
-    // Cache Storage preserves the response URL used to populate a record,
-    // including the worker's ?release=… suffix on the script.
-    worker?.postMessage({ type: 'using', version, entry: import.meta.url.split('?')[0] })
-    worker?.postMessage('version')
-  }
-  let running = false
-  sw.addEventListener('message', (e) => {
-    if (e.data?.type !== 'offline' || e.source !== sw.controller) return
-    const current = e.data.version
-    if (current === version) ready('ready')
-    else if (typeof current === 'string' && newer(current)) ready('upgrade')
+/** A remote room is a notification source, never a download location. */
+async function originBuild() {
+  const response = await fetch('./build.json?check=' + Date.now(), {
+    cache: 'no-store',
+    mode: 'same-origin',
+    redirect: 'error',
+    signal: AbortSignal.timeout(10_000),
   })
-  sw.addEventListener('controllerchange', ask)
-  async function check() {
-    ask()
-    if (running || !navigator.onLine) return
-    running = true
+  if (response.status === 200) return readBuild(await response.json())
+}
+
+export function offline(
+  ready: (available: boolean) => void,
+  notice: (status: UpdateNotice) => void,
+): BuildMonitor & { retry(): void } {
+  const stamp = readBuild({
+    version,
+    fingerprint: document.querySelector<HTMLMetaElement>('meta[name="milky-build"]')?.content,
+  })
+  if (!import.meta.env.PROD || !stamp) return { check() {}, playing() {}, retry() {} }
+  const local = stamp
+  const sw = serviceWorkers()
+  let controller: ServiceWorker | undefined
+  let installed: Build | undefined
+  let activated = false
+  let origin: Build | undefined
+  let playing = false
+  let rejected = false
+  let navigating = false
+  let running = false
+  let again = false
+  let installFailed = false
+  let status: UpdateNotice = 'none'
+  let pending: Build | undefined
+  let installTimer = 0
+  const blocked = new Set<string>()
+
+  function show(next: UpdateNotice) {
+    if (next === status) return
+    status = next
+    notice(next)
+  }
+
+  function decide() {
+    if (navigating) return
+    const active = !sw ? 'no-worker' : activated && controller === sw.controller ? installed : undefined
+    const action = updateAction(local, origin, active, playing, rejected)
+    if (action === 'install') {
+      show(installFailed && !playing ? 'retry' : 'none')
+      return
+    }
+    if (action !== 'reload') return show(action)
+    if (!origin) return
+    // A stale document must stay on the manual fallback even when left
+    // open beyond the session guard's time window.
+    if (blocked.has(origin.fingerprint)) return show('blocked')
     try {
-      const response = await fetch('./build.json?check=' + Date.now(), {
-        cache: 'no-store',
-        signal: AbortSignal.timeout(10000),
-      })
-      if (!response.ok || response.status === 204) return
-      const release = await response.json()
-      if (
-        typeof release.version !== 'string' ||
-        (release.version !== version && !newer(release.version)) ||
-        !/^[0-9a-f]{20}$/.test(release.fingerprint)
-      )
+      if (reserveReload(origin, sessionStorage, Date.now())) {
+        navigating = true
+        location.reload()
         return
-      const path = './sw.js?release=' + release.fingerprint
-      const active = await sw.getRegistration('./')
-      if (active?.active?.scriptURL === new URL(path, document.baseURI).href && sw.controller) return
-      await sw.register(path, { scope: './', updateViaCache: 'none' })
+      }
+    } catch {
+      // Access to sessionStorage itself can throw in an embedded browser.
+    }
+    blocked.add(origin.fingerprint)
+    show('blocked')
+  }
+
+  function ask() {
+    const worker = sw?.controller
+    if (!worker) return
+    // WebKit can retain an "activating" wrapper on a document navigated
+    // during clients.claim(). Ask the controller itself as well.
+    if (worker.state === 'activating') worker.addEventListener('statechange', ask, { once: true })
+    else if (worker.state !== 'activated') return
+    // Cache Storage may preserve a ?release= suffix on this module's URL.
+    // Identify the running document so its lazy chunks survive an upgrade.
+    worker.postMessage({ type: 'using', ...local, entry: import.meta.url.split('?')[0] })
+    worker.postMessage('version')
+  }
+
+  sw?.addEventListener('message', (e) => {
+    if (e.data?.type !== 'offline' || !sw.controller || e.source !== sw.controller) return
+    const build = readBuild(e.data)
+    if (!build) return
+    const changed = controller !== sw.controller
+    controller = sw.controller
+    installed = build
+    activated = sw.controller.state === 'activated' || e.data.activated === true
+    if (activated && sameBuild(pending, build)) {
+      clearTimeout(installTimer)
+      pending = undefined
+      installFailed = false
+    }
+    // An exact match is already serving this page from the verified
+    // inventory. Only a navigation to another release needs activation.
+    ready(sameBuild(build, local))
+    // A second tab can activate a worker. Confirm it against our own
+    // build.json before deciding whether to navigate this tab.
+    if (changed && isUpdate(local, build) && !sameBuild(origin, build)) void check()
+    decide()
+  })
+  sw?.addEventListener('controllerchange', ask)
+  // On WebKit a document can start while the new controller is claiming
+  // clients. The ready promise covers an early or missed state change.
+  if (sw) void sw.ready.then(ask)
+
+  async function install(build: Build) {
+    if (!sw) return
+    if (sw.controller === controller && sameBuild(installed, build)) {
+      if (!activated) ask()
+      return
+    }
+    if (sameBuild(pending, build)) return
+    const path = new URL('./sw.js?release=' + build.fingerprint, document.baseURI).href
+    const retrying = installFailed
+    installFailed = false
+    pending = build
+    const failed = () => {
+      if (pending !== build) return
+      clearTimeout(installTimer)
+      pending = undefined
+      installFailed = true
+      decide()
+    }
+    clearTimeout(installTimer)
+    installTimer = window.setTimeout(failed, 75_000)
+    // A cached worker can have the desired URL yet describe an earlier
+    // release during a CDN rollout. Always confirm its actual inventory.
+    if (sw.controller?.scriptURL === path && !retrying && !installed) return ask()
+    try {
+      const registration = await sw.register(path, { scope: './', updateViaCache: 'none' })
+      if (pending !== build) return
+      if (sw.controller?.scriptURL === path && !registration.installing) await registration.update()
+      const worker = registration.installing
+      if (worker) {
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'redundant') failed()
+        })
+        if (worker.state === 'redundant') failed()
+      } else if (!registration.waiting && registration.active?.scriptURL !== path) failed()
       ask()
     } catch {
-      // The next return to the game or reconnection tries again.
-    } finally {
-      running = false
+      failed()
     }
   }
-  document.addEventListener('visibilitychange', () => {
+
+  async function check() {
+    if (navigating) return
+    if (running) {
+      // A room or visibility event can land just after an earlier request
+      // read the old manifest. Coalesce it into one trailing request.
+      again = true
+      return
+    }
+    running = true
+    try {
+      if (sw && (!activated || sw.controller !== controller)) ask()
+      // A LAN can be reachable even when the device has no Internet.
+      const next = sw && !navigator.onLine ? undefined : await originBuild().catch(() => undefined)
+      if (next) {
+        if (!sameBuild(origin, next)) {
+          clearTimeout(installTimer)
+          pending = undefined
+          installFailed = false
+        }
+        origin = sameBuild(local, next) || isUpdate(local, next) ? next : undefined
+        if (sw && origin) void install(origin)
+      }
+      decide()
+    } finally {
+      running = false
+      if (again) {
+        again = false
+        void check()
+      }
+    }
+  }
+
+  let lastRoomCheck = -Infinity
+  const signal: CheckBuild = (reason, hint) => {
+    if (reason === 'discovery' && (!hint || !isUpdate(local, hint))) return
+    if (reason === 'version') rejected = true
+    if (reason === 'room' || reason === 'watch' || reason === 'hello') {
+      if (rejected) {
+        rejected = false
+        decide()
+      }
+      // A pick or ready toggle can produce a burst of room snapshots.
+      if (performance.now() - lastRoomCheck < 2000) return
+      lastRoomCheck = performance.now()
+    }
+    void check()
+  }
+  const resume = () => {
     if (!document.hidden) void check()
-  })
-  window.addEventListener('online', () => void check())
-  window.addEventListener('pageshow', (e) => {
-    if (e.persisted) void check()
-  })
+  }
+  document.addEventListener('visibilitychange', resume)
+  window.addEventListener('online', resume)
+  window.addEventListener('pageshow', resume)
+  // An always-on desk or idle phone may never change visibility or reconnect.
+  window.setInterval(resume, 30_000)
   void check()
+  return {
+    check: signal,
+    playing(value) {
+      playing = value
+      decide()
+    },
+    retry() {
+      if (playing || navigating) return
+      if (status === 'retry') {
+        show('none')
+        void check()
+      } else if (status === 'blocked' || status === 'mismatch') {
+        // Explicit user action only. A mismatch alone never auto-refreshes.
+        navigating = true
+        location.reload()
+      }
+    },
+  }
 }

@@ -1,4 +1,5 @@
 import { renderSVG } from 'uqr'
+import { readBuild } from '../build.ts'
 import { tr } from '../i18n.ts'
 import type { LobbyOptions, Member, PartyReturn, Room, RoomClient, RoomEvents } from '../net/api.ts'
 import { Client } from '../net/client.ts'
@@ -146,6 +147,7 @@ export class Lobby {
     this.qr = undefined
     const client = this.client
     this.client = undefined
+    if (client && this.room?.phase === 'match') this.options.playing?.(false)
     if (this.room) client?.leave()
     client?.dispose()
     this.room = undefined
@@ -170,7 +172,12 @@ export class Lobby {
         redirect: 'error',
         signal: controller.signal,
       })
-      if (response.ok) lan = parseLan(await response.json())
+      if (response.ok) {
+        const data = await response.json()
+        lan = parseLan(data)
+        const hint = readBuild({ version: data?.buildVersion, fingerprint: data?.buildFingerprint })
+        if (hint && this.discovery === controller) this.options.checkBuild?.('discovery', hint)
+      }
     } catch {
       // Older hosts support direct room codes without discovery.
     } finally {
@@ -299,6 +306,9 @@ export class Lobby {
           if (!this.discovery && !this.lan) void this.discover()
         }
         this.room = room
+        // The room announces the start before the first authoritative
+        // frame. Protect that handoff as well as the running match.
+        this.options.playing?.(room.phase === 'match')
         this.key = key
         this.code = room.code
         this.mode = room.mode
@@ -335,7 +345,7 @@ export class Lobby {
         this.options.play(session)
       },
     }
-    const client: RoomClient = returning?.client ?? new Client(events)
+    const client: RoomClient = returning?.client ?? new Client(events, this.options.checkBuild)
     this.client = client
     this.timer = window.setTimeout(() => failed('offline'), 15000)
     try {

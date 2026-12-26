@@ -1,4 +1,5 @@
 import type {Difficulty,Mode,PickConfig,Session,HeroId,Lang,Look,Rune,Team,Lane} from '../sim/types.ts'
+import type {CheckBuild} from '../build.ts'
 export type PartyDifficulty = Difficulty
 export interface PartyRules {difficulty: PartyDifficulty; draft:boolean}
 export interface DraftSlot {team:Team; lane:Lane; key?:string; hero?:HeroId}
@@ -36,6 +37,8 @@ export interface RoomClient {
   dispose():void
 }
 export interface LobbyOptions {
+  checkBuild?: CheckBuild
+  playing?:(active:boolean)=>void
   returning?:PartyReturn
   lang:Lang; hero:HeroId; name:string; portrait:(id:HeroId)=>string
   voice?:(id:HeroId)=>void

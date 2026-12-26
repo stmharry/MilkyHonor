@@ -1,4 +1,5 @@
 import type { Frame, Lang } from '../sim/types.ts'
+import type { BuildMonitor } from '../build.ts'
 import { arenas } from '../sim/maps.ts'
 import { tr } from '../i18n.ts'
 import type { Sfx } from '../view/sfx.ts'
@@ -46,6 +47,7 @@ export class Broadcast {
     private exit: () => void,
     direct: boolean,
     private readonly sound?: Sfx,
+    private readonly updates?: BuildMonitor,
   ) {
     const p = page()
     const query = p.searchParams
@@ -121,6 +123,7 @@ export class Broadcast {
     this.s.room = undefined
     this.s.error = message
     this.showDesk()
+    this.updates?.playing(false)
   }
 
   private connect(pin: string, address: string, keepFinale = false) {
@@ -150,6 +153,7 @@ export class Broadcast {
       this.speech.setVoice(this.state.voice)
     }
     this.watch = new Watch(url, this.s.pin, this.s.delay, {
+      checkBuild: this.updates?.check,
       status: (status) => {
         this.state.connected = status === 'connected'
         this.s.status = status
@@ -192,6 +196,7 @@ export class Broadcast {
     this.s.room = room
     this.state.code = room?.code ?? ''
     this.showDesk()
+    if (!this.hud && !this.report) this.updates?.playing(room?.phase === 'match')
   }
 
   private play(code: string, frame: Frame, timeline: Timeline) {
@@ -209,6 +214,7 @@ export class Broadcast {
     this.frame = frame
     this.timeline = timeline
     if (!this.director) {
+      this.updates?.playing(true)
       this.director = new Director(this.surface, arenas[frame.mode], this.lang, this.sound)
       this.reporter = new Reporter(this.lang, this.speech, timeline.seed ?? Number(code))
       this.state.speechAvailable = this.reporter.available
@@ -255,6 +261,7 @@ export class Broadcast {
       () => this.connect('', this.s.address, true),
       this.state.autoFollow,
     )
+    this.updates?.playing(false)
   }
 
   private releaseField() {

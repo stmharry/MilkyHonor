@@ -97,9 +97,26 @@ try {
       await code.waitFor()
       assert.equal(await code.inputValue(), '0123')
       await page.locator('#loading').waitFor({ state: 'hidden' })
-      await page.locator('.ml-back').click()
+      if (mobile) await page.locator('.ml-back').tap()
+      else await page.locator('.ml-back').click()
+      await page.locator('[data-act=play]').waitFor()
     }
-    await page.locator('.release .ready').waitFor()
+    try {
+      await page.locator('.release .ready').waitFor()
+    } catch (error) {
+      console.error(
+        'Missing offline readiness for',
+        version,
+        await page.evaluate(() => ({
+          document: document.querySelector('meta[name=milky-build]')?.content,
+          release: document.querySelector('.release')?.innerText,
+          controller: navigator.serviceWorker.controller?.scriptURL,
+          state: navigator.serviceWorker.controller?.state,
+          page: document.body.dataset.page,
+        })),
+      )
+      throw error
+    }
     const current = await page.locator('.release').textContent()
     assert.ok(current.includes('v' + version), current)
   }

@@ -71,7 +71,7 @@ test('offline install verifies a single voice bank and serves its clips independ
   copyFileSync('scripts/worker.js', join(cwd, 'scripts/worker.js'))
   writeFileSync(join(cwd, 'package.json'), '{"version":"test"}')
   mkdirSync(join(dist, 'voices/frog'), { recursive: true })
-  writeFileSync(join(dist, 'index.html'), 'hello')
+  writeFileSync(join(dist, 'index.html'), '<head></head>hello')
   writeFileSync(join(dist, select), 'selected')
   writeFileSync(join(dist, kill), 'hit')
   const generate = () => {
@@ -79,6 +79,11 @@ test('offline install verifies a single voice bank and serves its clips independ
     return readFileSync(join(dist, 'sw.js'), 'utf8')
   }
   const source = generate()
+  const manifest = () => JSON.parse(readFileSync(join(dist, 'build.json'), 'utf8'))
+  const fingerprint = manifest().fingerprint
+  const stamped = '<head><meta name="milky-build" content="' + fingerprint + '"></head>hello'
+  assert.equal(readFileSync(join(dist, 'index.html'), 'utf8'), stamped)
+  assert.equal(readFileSync(join(dist, 'play.html'), 'utf8'), stamped)
   assert.equal(readFileSync(join(dist, bank), 'utf8'), 'hitselected')
   const sw = worker(dist, source)
   await sw.installed
@@ -106,7 +111,7 @@ test('offline install verifies a single voice bank and serves its clips independ
   const retry = worker(dist, source, saved)
   await retry.installed
   assert(retry.ready())
-  assert.equal(await (await retry.get('index.html')).text(), 'hello')
+  assert.equal(await (await retry.get('index.html')).text(), stamped)
   assert.equal(await (await retry.get(kill)).text(), 'hit')
   const same = worker(dist, source, saved)
   await same.installed
@@ -135,6 +140,7 @@ test('offline install verifies a single voice bank and serves its clips independ
 
   rmSync(join(dist, 'voices/frog'), { recursive: true })
   const silent = worker(dist, generate())
+  assert.notEqual(manifest().fingerprint, fingerprint, 'an audio-only rebuild must invalidate the page')
   await silent.installed
   assert(silent.ready())
   assert(!existsSync(join(dist, bank)))

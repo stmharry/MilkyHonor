@@ -2,7 +2,7 @@ import type { Broadcast } from './broadcast/index.ts'
 import { tr, tx } from './i18n.ts'
 import type { Meta } from './meta/index.ts'
 import type { PartyReturn } from './net/api.ts'
-import { offline } from './offline.ts'
+import { offline, type UpdateNotice } from './offline.ts'
 import { prefs } from './prefs.ts'
 import { milestone } from './release.ts'
 import type { Options, Session, Words } from './sim/types.ts'
@@ -45,6 +45,49 @@ function toast(text: string) {
   }, 2400)
 }
 
+const notices = {
+  queued: [
+    '有新版本，本場結束後自動更新',
+    'Update ready — reloading after this match',
+    '有新版本，本场结束后自动更新',
+  ],
+  mismatch: [
+    '房間與本頁版本不同，本站尚無相符更新。',
+    'Room and page versions differ. No matching update is available here yet.',
+    '房间与本页版本不同，本站尚无相符更新。',
+  ],
+  retry: [
+    '更新未下載完成，目前版本仍可使用。',
+    'Update download incomplete. You can keep playing.',
+    '更新未下载完成，当前版本仍可使用。',
+  ],
+  blocked: [
+    '仍在使用舊版，請手動重新整理。',
+    'Still on the previous build. Please reload manually.',
+    '仍在使用旧版，请手动刷新。',
+  ],
+} satisfies Record<Exclude<UpdateNotice, 'none'>, Words>
+
+let noticeTimer = 0
+function updateNotice(status: UpdateNotice) {
+  const bar = get('update-notice')
+  const button = get('update-reload')
+  clearTimeout(noticeTimer)
+  bar.hidden = status === 'none'
+  bar.dataset.status = status
+  if (status === 'none') return
+  get('update-text').textContent = tr(prefs.lang, notices[status])
+  button.hidden = status === 'queued'
+  button.textContent =
+    status === 'retry'
+      ? tx(prefs.lang, '重試更新', 'Retry update', '重试更新')
+      : tx(prefs.lang, '重新整理更新', 'Reload to update', '刷新更新')
+  if (status === 'queued')
+    noticeTimer = window.setTimeout(() => {
+      bar.hidden = true
+    }, 5500)
+}
+
 function start() {
   // Begin fetching the selected route while the renderer and audio bus
   // initialize. A TV invitation must never preload the player gallery.
@@ -64,8 +107,16 @@ function start() {
   let ranking: Draft | AramDraft | undefined
   let lost = false,
     loading = true,
-    queuedUpdate = false,
     offlineReady = false
+  const updates = offline((available) => {
+    if (offlineReady === available) return
+    offlineReady = available
+    if (home) {
+      home.offline = available
+      home.status()
+    }
+  }, updateNotice)
+  get('update-reload').onclick = updates.retry
   let transition = 0
   let previous = 0
   let phase: Phase = 'home'
@@ -170,7 +221,6 @@ function start() {
         },
       })
       home.offline = offlineReady
-      home.hasUpdate = queuedUpdate
       if (thenRoom) {
         meta.lang = prefs.lang
         rooms()
@@ -184,10 +234,7 @@ function start() {
   function back() {
     transition++
     cleanup()
-    if (queuedUpdate) {
-      location.reload()
-      return
-    }
+    updates.playing(false)
     sound.play(false)
     if (!home) return players()
     home.draw()
@@ -206,6 +253,7 @@ function start() {
   }
 
   function draft() {
+    updates.playing(true)
     void enter('draft', import('./ui/draft.ts'), ({ Draft }) => {
       change('draft', false)
       sound.play(false)
@@ -223,7 +271,7 @@ function start() {
     void enter('broadcast', broadcast, ({ Broadcast }) => {
       change('broadcast')
       sound.play(false)
-      cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct, sound.effects)
+      cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct, sound.effects, updates)
     })
   }
   function rooms(returning?: PartyReturn) {
@@ -236,6 +284,8 @@ function start() {
         sound.play(false)
         lobby = new Lobby(panels, {
           returning,
+          checkBuild: updates.check,
+          playing: updates.playing,
           voice: (hero) => sound.heroes.select(hero),
           lang: prefs.lang,
           name: prefs.name,
@@ -253,6 +303,7 @@ function start() {
   }
   function solo(options: Options) {
     if (options.mode !== 'aram') return launch(undefined, options)
+    updates.playing(true)
     void enter('draft', import('./ui/aram-draft.ts'), ({ AramDraft }) => {
       change('aram-draft', false)
       sound.play(false)
@@ -266,6 +317,7 @@ function start() {
   }
   function launch(remote: Session | undefined, options?: Options) {
     if (loading && !remote) return
+    updates.playing(true)
     change('battle')
     sound.play(true)
     const hero = remote?.frame.roster.find((u) => u.id === remote.id)?.hero ?? options?.players[0]?.hero
@@ -290,13 +342,16 @@ function start() {
           back,
           toast,
           canHear: () => !document.hidden && !lost,
-          finish: (frame) =>
+          finish: (frame) => {
+            // Profile.finish commits the reward and history synchronously.
             meta.result(frame, session.id, !!options?.ranked, back, () => {
               if (options?.ranked) draft()
               else if (options?.mode === 'aram') solo({ ...home!.options(), mode: 'aram' })
               else if (options) solo({ ...options, seed: home!.options().seed })
               else rooms(remote?.takeParty?.())
-            }),
+            })
+            updates.playing(false)
+          },
         })
         match.draw(0)
       },
@@ -337,18 +392,6 @@ function start() {
   sound.play(false)
   if (tv) spectate(true)
   else players(milestone >= 5 && query.has('room'))
-  offline((state) => {
-    offlineReady = state === 'ready'
-    queuedUpdate = state === 'upgrade'
-    if (!home) return
-    home.offline = offlineReady
-    home.hasUpdate = queuedUpdate
-    if (queuedUpdate && !loading && !menu.hidden && !document.querySelector('dialog.prompt[open]')) {
-      location.reload()
-      return
-    }
-    home.status()
-  })
   requestAnimationFrame(frame)
 }
 

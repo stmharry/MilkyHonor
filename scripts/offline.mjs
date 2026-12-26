@@ -11,15 +11,23 @@ try {
     stdio: ['ignore', 'pipe', 'ignore'],
   }).trim()
 } catch {}
-// A navigation outside the old worker's precache recovers installations that
-// are still served the original worker script by an intermediate CDN.
-writeFileSync('dist/play.html', readFileSync('dist/index.html'))
+// Compute the identity from the unstamped document to avoid hashing a value
+// into itself. Re-running this step on an existing build must be idempotent.
+const html = readFileSync('dist/index.html', 'utf8').replace(
+  /<meta name="milky-build" content="[a-f0-9]{20}">/,
+  '',
+)
+const worker = readFileSync('scripts/worker.js', 'utf8')
 // Only source clips belong in the bank, even when reusing a previous dist.
 const bank = 'voices/bank.bin'
 rmSync('dist/' + bank, { force: true })
 const clips = []
 const assets = readdirSync('dist', { recursive: true })
-  .filter((path) => !['.nojekyll', 'sw.js', 'build.json'].includes(path) && statSync('dist/' + path).isFile())
+  .filter(
+    (path) =>
+      !['.nojekyll', 'sw.js', 'build.json', 'index.html', 'play.html'].includes(path) &&
+      statSync('dist/' + path).isFile(),
+  )
   .map((path) => path.replaceAll('\\', '/'))
   .sort()
   .map((path) => {
@@ -36,9 +44,17 @@ if (clips.length) {
   writeFileSync('dist/' + bank, bytes)
   assets.push(asset(bank, bytes))
 }
-const fingerprint = hash(JSON.stringify(assets)).slice(0, 20)
+const fingerprint = hash(JSON.stringify([version, hash(html), hash(worker), assets])).slice(0, 20)
+const stamped = html.replace('</head>', '<meta name="milky-build" content="' + fingerprint + '"></head>')
+if (stamped === html) throw Error('Missing HTML head for the client build identity')
+// The alternate entry remains available to clients with an older worker.
+for (const path of ['index.html', 'play.html']) {
+  const bytes = Buffer.from(stamped)
+  writeFileSync('dist/' + path, bytes)
+  assets.push(asset(path, bytes))
+}
 const inventory = { version, revision, fingerprint, assets }
-const sw = readFileSync('scripts/worker.js', 'utf8').replace('__INVENTORY__', JSON.stringify(inventory))
+const sw = worker.replace('__INVENTORY__', JSON.stringify(inventory))
 writeFileSync('dist/sw.js', sw)
 writeFileSync('dist/build.json', JSON.stringify({ ...inventory, worker: hash(sw) }, null, 2) + '\n')
 writeFileSync('dist/.nojekyll', '')

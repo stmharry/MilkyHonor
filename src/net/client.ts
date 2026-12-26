@@ -1,4 +1,5 @@
 import type {HeroId, Mode, PickConfig} from '../sim/types.ts'
+import type {CheckBuild} from '../build.ts'
 import type {PartyRules, RoomClient, RoomEvents} from './api.ts'
 import {VERSION, decodeReply, type Command, type Reply} from './protocol.ts'
 import {OnlineSession} from './session.ts'
@@ -36,7 +37,7 @@ export class Client implements RoomClient {
   private waiting=false
   private resuming=false
 
-  constructor(events:RoomEvents) { this.events=events }
+  constructor(events:RoomEvents, private readonly checkBuild?:CheckBuild) { this.events=events }
 
   connect(url:string) {
     if (this.disposed) return
@@ -64,6 +65,7 @@ export class Client implements RoomClient {
     watchdog(8000)
     ws.onopen=()=>{
       if (this.socket!==ws) return
+      this.checkBuild?.('open')
       if (this.seat) {
         this.send({type:'resume',...this.seat})
       } else {
@@ -104,6 +106,7 @@ export class Client implements RoomClient {
 
   private receive(reply:Reply) {
     switch (reply.type) {
+      case 'hello': this.checkBuild?.('hello'); return
       case 'alive': return
       case 'pong': {
         if (!this.session || this.pingAt===undefined || reply.nonce!==this.nonce) return
@@ -113,11 +116,13 @@ export class Client implements RoomClient {
         return
       }
       case 'error':
+        if (reply.code==='version') this.checkBuild?.('version')
         if (reply.code==='expired' || reply.code==='version' || reply.code==='offline' || this.retry) this.shutdown()
         this.events.error(reply.code)
         return
       case 'room': {
         if (!this.waiting && !this.seat) return
+        this.checkBuild?.('room')
         this.waiting=false
         if (reply.token) this.seat={code:reply.room.code,token:reply.token}
         const member=Array.isArray(reply.room.members) ? reply.room.members.find(m=>m?.key===reply.key) : undefined

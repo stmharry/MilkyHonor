@@ -1,10 +1,12 @@
 import { decodeReply, expand, VERSION, type Failure, type Reply } from './protocol.ts'
+import type { CheckBuild } from '../build.ts'
 import type { Room } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import type { Frame } from '../sim/types.ts'
 import { roomCode } from '../ui/lobby/address.ts'
 
 export interface WatchEvents {
+  checkBuild?: CheckBuild
   status(state: 'connecting' | 'connected' | 'retrying'): void
   error(code: Failure): void
   watch(room?: Room): void
@@ -52,8 +54,9 @@ export class Watch {
     }
     watchdog(8500)
     ws.onopen = () => {
-      if (this.socket === ws)
-        ws.send(JSON.stringify({ v: VERSION, type: 'spectate', code: this.pin, delay: this.delay }))
+      if (this.socket !== ws) return
+      this.events.checkBuild?.('open')
+      ws.send(JSON.stringify({ v: VERSION, type: 'spectate', code: this.pin, delay: this.delay }))
     }
     ws.onclose = lost
     ws.onmessage = (e) => {
@@ -62,7 +65,9 @@ export class Watch {
       try {
         const result: Reply = decodeReply(e.data)
         if (result.type === 'alive') return
+        if (result.type === 'hello') return this.events.checkBuild?.('hello')
         if (result.type === 'error') {
+          if (result.code === 'version') this.events.checkBuild?.('version')
           this.dispose()
           this.events.error(result.code)
           return
@@ -83,6 +88,7 @@ export class Watch {
           this.timeline = { gold: [], events: [] }
           this.code = room?.code
           this.failures = 0
+          this.events.checkBuild?.('watch')
           this.events.status('connected')
           this.events.watch(room)
           return

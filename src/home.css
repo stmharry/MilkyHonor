@@ -783,10 +783,6 @@ body[data-page='wardrobe'] #spot {
 .release i.is-armed {
   background: #ffd782;
 }
-.release button {
-  color: #ffe49a;
-  text-decoration: underline;
-}
 #menu .tools {
   left: var(--left);
   right: auto;
@@ -810,6 +806,43 @@ body[data-page='wardrobe'] #spot {
   height: 1.84em;
   color: #ffe09a;
   filter: drop-shadow(0 2px 2px #113646);
+}
+#update-notice {
+  position: fixed;
+  z-index: 39;
+  top: max(12px, calc(env(safe-area-inset-top) + 6px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(91vw, 36rem);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 7px 6px 14px;
+  border: 1px solid #edd38b;
+  border-radius: 14px;
+  background: #082c39f5;
+  box-shadow: 0 4px 18px #09203744;
+  color: #fffaea;
+  font-size: clamp(12px, 1.75vmin, 15px);
+  line-height: 1.4;
+  pointer-events: none;
+}
+#update-notice[data-status='queued'] {
+  top: max(calc(env(safe-area-inset-top) + 42px), 15vh);
+  padding: 8px 15px;
+  border-color: #8ddacb;
+  text-align: center;
+}
+#update-reload {
+  pointer-events: auto;
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+  font-weight: 700;
+  background: linear-gradient(#ffe9a6, #efbd61);
+  color: #173847;
+  border-radius: 9px;
 }
 #toast {
   position: fixed;
