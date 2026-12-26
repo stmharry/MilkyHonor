@@ -1,0 +1,54 @@
+import type { Frame, HeroId, Lang, Look } from '../sim/types.ts'
+import { tr } from '../i18n.ts'
+import { Profile, progress, ranks, tier } from './profile.ts'
+import { Panels, type Tab } from './panels.ts'
+import './meta.css'
+
+export class Meta {
+  private profile=new Profile()
+  private panel?:Panels
+  private showingResult=false
+  private language:Lang='tw'
+
+  constructor(
+    private host:HTMLElement,
+    private portrait:(id:HeroId)=>string,
+    private preview:(id:HeroId,look:Look)=>void
+  ) {}
+
+  get lang() { return this.language }
+  set lang(value:Lang) {
+    this.language=value
+    this.panel?.render()
+  }
+  get coins() { return this.profile.save.coins }
+  rank() {
+    const {stars}=this.profile.save
+    return tr(this.lang,ranks[tier(stars)])+' '+progress(stars)+'★'
+  }
+  loadout(id:HeroId) { return this.profile.loadout(id) }
+
+  private show(tab:Tab|'result',hero:HeroId,close:()=>void,receipt?:ReturnType<Profile['finish']>,rematch?:()=>void) {
+    this.dispose()
+    const exit=(next:()=>void)=>()=>{ this.dispose(); next() }
+    this.showingResult=tab==='result'
+    this.panel=new Panels(this.host,this.profile,()=>this.lang,this.portrait,this.preview,
+      tab,hero,exit(close),receipt,rematch&&exit(rematch))
+    this.panel.mount()
+  }
+  open(tab:Tab,hero:HeroId,close:()=>void) {
+    this.show(tab,hero,close)
+  }
+  result(frame:Frame,id:number,ranked:boolean,close:()=>void,rematch:()=>void) {
+    // LAN can deliver the terminal scoreboard again as a fresh object while the modal is open.
+    if (this.showingResult) return
+    const receipt=this.profile.finish(frame,id,ranked)
+    if (!receipt) { close(); return }
+    this.show('result',receipt.me.hero,close,receipt,rematch)
+  }
+  dispose() {
+    this.panel?.dispose()
+    this.panel=undefined
+    this.showingResult=false
+  }
+}

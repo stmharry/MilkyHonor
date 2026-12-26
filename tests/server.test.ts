@@ -1,0 +1,196 @@
+import {test,type TestContext} from 'node:test'
+import assert from 'node:assert/strict'
+import {once} from 'node:events'
+import {mkdtemp,rm,writeFile,symlink,mkdir} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {WebSocket} from 'ws'
+import {createHost,allowedOrigin} from '../server/http.ts'
+import {Rooms, type Peer} from '../server/rooms.ts'
+import {VERSION, type Reply} from '../src/net/protocol.ts'
+import type {PickConfig} from '../src/sim/types.ts'
+
+const pick:PickConfig={name:'豆花',team:0,hero:'frog',lane:'mid',spell:'flash',runes:['force','force','guard'],build:['cup']}
+const noMatch=():never=>{throw Error('Unexpected match')}
+
+async function listen(t:TestContext,dist='.') {
+  const host=createHost(dist,noMatch,new Set(['cup']))
+  t.after(()=>host.close())
+  host.server.listen(0,'127.0.0.1')
+  await once(host.server,'listening')
+  const address=host.server.address()
+  assert(address && typeof address!=='string')
+  return '127.0.0.1:'+address.port
+}
+
+async function connect(host:string,origin?:string) {
+  const ws=new WebSocket('ws://'+host+'/ws',{origin})
+  const queue:Reply[]=[]
+  ws.on('message',data=>queue.push(JSON.parse(data.toString())))
+  await once(ws,'open')
+  async function next<T extends Reply['type']>(type:T) {
+    if (!queue.length) await once(ws,'message',{signal:AbortSignal.timeout(2500)})
+    const reply=queue.shift()
+    assert.equal(reply?.type,type)
+    return reply as Extract<Reply,{type:T}>
+  }
+  return {
+    ws,next,
+    send:(type:string,args:object={})=>ws.send(JSON.stringify({v:VERSION,type,...args})),
+    async error(code:string) { assert.equal((await next('error')).code,code) },
+  }
+}
+
+test('static site, health, allowed methods, malformed paths and symlink escapes',async t=>{
+  const scratch=await mkdtemp(join(tmpdir(),'milky-static-'))
+  t.after(()=>rm(scratch,{recursive:true,force:true}))
+  const dist=join(scratch,'dist')
+  await mkdir(dist)
+  await writeFile(join(dist,'index.html'),'Hello')
+  await writeFile(join(dist,'.secret.js'),'hidden')
+  await writeFile(join(scratch,'outside.js'),'secret')
+  await symlink(join(scratch,'outside.js'),join(dist,'escape.js'))
+  const url='http://'+await listen(t,dist)
+  assert.deepEqual(await (await fetch(url+'/health')).json(),{ok:true})
+  const index=await fetch(url+'/?room=1234')
+  assert.match(index.headers.get('content-type')!,/text\/html/)
+  assert.equal(index.headers.get('x-content-type-options'),'nosniff')
+  assert.equal(await index.text(),'Hello')
+  const partial=await fetch(url+'/',{headers:{Range:'bytes=1-2'}})
+  assert.equal(partial.status,206)
+  assert.equal(partial.headers.get('content-range'),'bytes 1-2/5')
+  assert.equal(await partial.text(),'el')
+  assert.equal((await fetch(url+'/',{headers:{Range:'bytes=9-'}})).status,416)
+  const head=await fetch(url+'/index.html',{method:'HEAD'})
+  assert.equal(head.headers.get('content-length'),'5')
+  assert.equal(await head.text(),'')
+  assert.equal((await fetch(url+'/',{method:'POST'})).status,405)
+  for(const path of ['/escape.js','/..%2foutside.js','/.secret.js','//outside.js','/foo%5c.js','/foo%00.js','/unknown']) {
+    assert.equal((await fetch(url+path)).status,404,path)
+  }
+  assert.equal((await fetch(url+'/%zz')).status,400)
+})
+
+test('WebSocket allowlist matches exact Pages hosts, LAN and HTTPS reverse proxy',async t=>{
+  assert(allowedOrigin('https://lan.example.ts.net','lan.example.ts.net'))
+  assert(allowedOrigin('http://192.168.1.100:7865','192.168.1.100:7865'))
+  assert(!allowedOrigin('https://www.stmharry.io.evil.invalid','lan.example.ts.net'))
+  assert(!allowedOrigin('null','localhost:7865'))
+  const host=await listen(t)
+  for(const origin of ['https://www.stmharry.io','https://stmharry.github.io','http://'+host]) {
+    const {ws}=await connect(host,origin)
+    assert.match(ws.extensions,/permessage-deflate/)
+    ws.close()
+  }
+  await assert.rejects(connect(host,'https://untrusted.invalid'),/403/)
+})
+
+test('JSON validation denies client authority, malformed loadouts and flood traffic',async t=>{
+  const host=await listen(t)
+  const a=await connect(host)
+  a.ws.send('{')
+  await a.error('invalid')
+  a.send('start',{v:0})
+  await a.error('version')
+  for (const bad of [{name:' '},{name:'<script>'},{runes:['guard','guard','force','speed']},
+    {build:['constructor']},{bot:true},{lane:'bottom'}]) {
+    a.send('create',{mode:'classic',pick:{...pick,...bad}})
+    await a.error('invalid')
+  }
+  const b=await connect(host)
+  for (const input of [{move:{x:2,z:0}},{go:{x:0,z:'0'}},{winner:1},{action:{type:'skill',slot:3}},
+    {action:{type:'buy',item:'__proto__'}},{action:{type:'attack',damage:9999}},{action:{type:'sell',index:-1}}]) {
+    b.send('input',{input})
+    await b.error('invalid')
+  }
+  b.send('create',{mode:'duel',pick,seed:1})
+  await b.error('invalid')
+  const c=await connect(host)
+  for (let n=0;n<17;n++) c.send('ready',{ready:true})
+  for (let n=0;n<17;n++) {
+    const reply=await c.next('error')
+    if(reply.code==='rate') return
+    assert.equal(reply.code,'expired')
+  }
+  assert.fail('expected rate limit')
+})
+
+test('lobby seats, bans, private credentials, host migration, resume and explicit leave',async t=>{
+  const host=await listen(t)
+  const a=await connect(host), b=await connect(host), c=await connect(host)
+  a.send('create',{mode:'duel',pick:{...pick,lane:'farm'}})
+  const owner=await a.next('room')
+  const {code}=owner.room
+  assert.match(code,/^\d{4}$/)
+  assert.equal(owner.room.members[0].lane,'mid')
+  assert(owner.token)
+  b.send('join',{code,pick})
+  const guest=await b.next('room')
+  assert(guest.token)
+  assert(!JSON.stringify(guest).includes(owner.token))
+  assert.equal(guest.room.members[1].team,1)
+  assert.notEqual(guest.room.members[1].hero,pick.hero)
+  const update=await a.next('room')
+  assert(!JSON.stringify(update).includes(guest.token))
+  c.send('join',{code,pick})
+  await c.error('full')
+  c.send('resume',{code,token:owner.key.padEnd(32,'x')})
+  await c.error('expired')
+  b.send('start')
+  await b.error('host')
+  a.send('start')
+  await a.error('not-ready')
+  b.send('pick',{pick})
+  await b.error('taken')
+  a.send('ban',{hero:'cat'})
+  await a.next('room')
+  assert.deepEqual((await b.next('room')).room.banned,['cat'])
+  b.send('pick',{pick:{...pick,hero:'cat',team:1}})
+  await b.error('banned')
+  a.ws.terminate()
+  const migrated=await b.next('room')
+  assert.equal(migrated.room.host,guest.key)
+  assert.equal(migrated.room.members[0].connected,false)
+  c.send('resume',{code,token:owner.token})
+  assert.equal((await c.next('room')).key,owner.key)
+  assert.equal((await b.next('room')).room.host,guest.key)
+  c.send('leave')
+  assert.equal((await b.next('room')).room.members.length,1)
+  c.send('resume',{code,token:owner.token})
+  await c.error('expired')
+})
+
+test('disconnected lobby reservations expire and free the room',()=>{
+  const rooms=new Rooms(noMatch)
+  let response!:Extract<Reply,{type:'room'}>
+  const peer:Peer={send:data=>response=JSON.parse(data),buffered:()=>0,close:()=>{}}
+  rooms.handle(peer,{type:'create',mode:'classic',pick},0)
+  const code=response.room.code, token=response.token!
+  rooms.disconnect(peer,1000)
+  rooms.update(22000)
+  assert.equal(rooms.handle(peer,{type:'resume',code,token},22000),'expired')
+  assert.equal(rooms.handle(peer,{type:'join',code,pick},22000),'not-found')
+})
+
+test('ten classic clients coordinate all lanes and keep bans out of automatic selections',async t=>{
+  const host=await listen(t)
+  const owner=await connect(host)
+  owner.send('create',{mode:'classic',pick})
+  const {code}=(await owner.next('room')).room
+  for(const hero of ['powder','bean']) {
+    owner.send('ban',{hero})
+    await owner.next('room')
+  }
+  owner.send('ban',{hero:'dog'})
+  await owner.error('full')
+  for(let i=1;i<10;i++) {
+    const guest=await connect(host)
+    guest.send('join',{code,pick})
+    await guest.next('room')
+    const {room}=await owner.next('room')
+    assert.equal(room.members.length,i+1)
+    assert.equal(new Set(room.members.map(m=>m.team+m.lane)).size,i+1)
+    assert.equal(new Set(room.members.map(m=>m.hero)).size,i+1)
+    assert(room.members.every(m=>!room.banned.includes(m.hero)))
+  }
+})

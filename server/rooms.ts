@@ -1,0 +1,301 @@
+import {randomBytes, randomInt} from 'node:crypto'
+import type {Room} from '../src/net/api.ts'
+import type {Command, Failure, Reply} from '../src/net/protocol.ts'
+import {HERO_IDS, LANES} from '../src/sim/types.ts'
+import type {Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team} from '../src/sim/types.ts'
+import {Snapshots} from './snapshots.ts'
+
+export interface Engine {
+  world: Frame
+  players: number[]
+  view(team:Team): Frame
+  input(id:number, cmd:Input): void
+  setBot(id:number, enabled:boolean): void
+  step(): void
+}
+export type Factory = (options:Options)=>Engine
+
+export interface Peer {
+  send(data:string):void
+  buffered():number
+  close():void
+}
+type Seat = {
+  pick:PickConfig
+  key:string
+  token:string
+  peer?:Peer
+  ready:boolean
+  until:number
+  id:number
+  tick:number
+  actions:Action[]
+  movement?:Input
+}
+type Table = {
+  code:string
+  mode:Mode
+  seats:Seat[]
+  host:string
+  banned:HeroId[]
+  expires:number
+  game?:Engine
+  next:number
+  history:[Snapshots,Snapshots]
+}
+
+const encode = (reply:Reply) => JSON.stringify(reply)
+const phase = (t:Table):Room['phase'] => !t.game ? 'lobby' : t.game.world.winner === null ? 'match' : 'finished'
+const lanes = (mode:Mode):readonly Lane[] => mode === 'classic' ? LANES : (['mid'] as const)
+const id = (bytes:number) => randomBytes(bytes).toString('base64url')
+const lobbyLifetime = 30*60_000
+const stepMs = 50
+
+function free(t:Table,p:PickConfig):PickConfig {
+  const hero = [p.hero,...HERO_IDS].find(h=>!t.banned.includes(h) && !t.seats.some(s=>s.pick.hero===h))!
+  const choices = lanes(t.mode)
+  for (const team of [p.team, (1-p.team) as Team]) {
+    for (const lane of [p.lane,...choices]) {
+      if (choices.includes(lane) && !t.seats.some(s=>s.pick.team===team && s.pick.lane===lane)) {
+        return {...p,team,lane,hero}
+      }
+    }
+  }
+  throw new Error('Room capacity invariant')
+}
+
+function announce(t:Table, recipient?:Seat) {
+  if (!t.seats.some(s=>s.key===t.host && s.peer)) t.host = (t.seats.find(s=>s.peer) ?? t.seats[0]).key
+  const room:Room = {
+    code:t.code, mode:t.mode, host:t.host, phase:phase(t), banned:t.banned,
+    members:t.seats.map(s=>({...s.pick, key:s.key, ready:s.ready, connected:!!s.peer})),
+  }
+  for (const s of t.seats) {
+    s.peer?.send(encode({type:'room',room,key:s.key,token:s===recipient ? s.token : undefined}))
+  }
+}
+
+// Encode once per team. A slow reader skips updates, then automatically
+// receives a full frame when its baseline is out of date. Reliable WebSocket
+// ordering keeps the common path free of client acknowledgements.
+function broadcast(t:Table, final=false) {
+  const game = t.game!
+  for (const team of [0,1] as const) {
+    const seats = t.seats.filter(s=>s.pick.team===team && s.peer && (final || s.peer.buffered()<64*1024))
+    if (!seats.length) continue
+    const frame = game.view(team)
+    const delta = t.history[team].update(frame)
+    let message:string|undefined
+    for (const s of seats) {
+      if (s.tick !== -1 && s.tick === delta.base) {
+        message ??= encode({type:'delta',delta})
+        s.peer!.send(message)
+      } else {
+        s.peer!.send(encode({type:'frame',frame,id:s.id}))
+      }
+      s.tick = frame.tick
+    }
+  }
+}
+
+function advance(t:Table, now:number) {
+  const game = t.game!
+  // Limit catch-up after scheduling stalls. Never let a busy room monopolize
+  // the event loop, and never enlarge a physics step.
+  for (let n=0; n<4 && now>=t.next; n++) {
+    t.next += stepMs
+    const views:Partial<Record<Team,Frame>>={}
+    for (const s of t.seats) {
+      if (!s.peer || !(s.movement || s.actions.length)) continue
+      const cmd:Input = s.movement ?? {}
+      s.movement = undefined
+      const action = s.actions.shift()
+      // A guessed roster ID must never allow targeting through fog.
+      if (action?.target) {
+        const view=views[s.pick.team] ??= game.view(s.pick.team)
+        if (view.units.some(u=>u.id===action.target)) cmd.action=action
+      } else if (action) cmd.action=action
+      if (cmd.action || cmd.move || cmd.go) game.input(s.id,cmd)
+    }
+    game.step()
+    if (game.world.winner !== null) {
+      t.expires = now + 60_000
+      announce(t)
+      broadcast(t,true)
+      return
+    }
+    if (game.world.tick%2===0) broadcast(t)
+  }
+  if (t.next<=now) t.next=now+stepMs
+}
+
+export class Rooms {
+  private tables = new Map<string,Table>()
+  private links = new Map<Peer,{table:Table;seat:Seat}>()
+  private factory:Factory
+
+  constructor(factory:Factory) { this.factory=factory }
+  linked(peer:Peer) { return this.links.has(peer) }
+
+  private create(mode:Mode,now:number) {
+    let code:string
+    do { code = String(randomInt(10000)).padStart(4,'0') } while (this.tables.has(code))
+    const table:Table = {
+      code, mode, seats:[], host:'', banned:[], next:0,
+      expires:now+lobbyLifetime, history:[new Snapshots(),new Snapshots()],
+    }
+    this.tables.set(code,table)
+    return table
+  }
+
+  private attach(peer:Peer,table:Table,seat:Seat) {
+    const old = seat.peer
+    if (old) {
+      // A network switch can leave the old transport half-open. Revoke its
+      // authority before closing it, including for late close callbacks.
+      this.links.delete(old)
+      old.close()
+    }
+    seat.peer=peer
+    seat.actions=[]
+    seat.movement=undefined
+    seat.tick=-1
+    this.links.set(peer,{table,seat})
+    announce(table,seat)
+    if (table.game) {
+      const game=table.game
+      if (phase(table)==='match') game.setBot(seat.id,false)
+      const frame=game.view(seat.pick.team)
+      peer.send(encode({type:'frame',frame,id:seat.id}))
+      seat.tick=frame.tick
+    }
+  }
+
+  disconnect(peer:Peer,now:number,leave=false) {
+    const link=this.links.get(peer)
+    if (!link) return
+    this.links.delete(peer)
+    const {table:t,seat:s}=link
+    s.peer=undefined
+    s.ready=false
+    s.until=leave ? 0 : now+(t.game ? 90_000 : 20_000)
+    if (leave) s.token=''
+    if (phase(t)==='match') t.game!.setBot(s.id,true)
+    this.prune(t,now)
+  }
+
+  private prune(t:Table,now:number) {
+    for (const s of t.seats) if (!s.peer && s.until<=now) s.token=''
+    if (!t.game) t.seats=t.seats.filter(s=>s.token)
+    if (!t.seats.some(s=>s.peer || s.token)) this.tables.delete(t.code)
+    else announce(t)
+  }
+
+  private expire(t:Table,code:Failure) {
+    this.tables.delete(t.code)
+    for (const s of t.seats) if (s.peer) {
+      this.links.delete(s.peer)
+      s.peer.send(encode({type:'error',code}))
+    }
+  }
+
+  update(now:number) {
+    for (const t of this.tables.values()) {
+      try {
+        if (t.expires<=now) { this.expire(t,'expired'); continue }
+        if (t.seats.some(s=>!s.peer && s.token && s.until<=now)) {
+          this.prune(t,now)
+          if (!this.tables.has(t.code)) continue
+        }
+        if (phase(t)==='match' && t.next<=now) advance(t,now)
+      } catch (err) {
+        console.error('Match stopped',err)
+        this.expire(t,'offline')
+      }
+    }
+  }
+
+  handle(peer:Peer,c:Command,now:number):Failure|undefined {
+    const link=this.links.get(peer)
+    if (c.type==='leave') {
+      this.disconnect(peer,now,true)
+      return
+    }
+    if (c.type==='resume') {
+      if (link) return 'invalid'
+      const table=this.tables.get(c.code)
+      const seat=table?.seats.find(s=>s.token===c.token && (s.peer || s.until>now))
+      if (!seat || !table) return 'expired'
+      this.attach(peer,table,seat)
+      return
+    }
+    if (c.type==='create' || c.type==='join') {
+      if (link) return 'invalid'
+      if (c.type==='create' && this.tables.size>=64) return 'full'
+      const t=c.type==='create' ? this.create(c.mode,now) : this.tables.get(c.code)
+      if (!t) return 'not-found'
+      if (t.game) return 'started'
+      if (t.seats.length>=lanes(t.mode).length*2) return 'full'
+      const seat:Seat = {
+        key:id(9), token:id(24), ready:false, until:0, id:0, tick:-1, actions:[],
+        pick:free(t,{...c.pick,name:c.pick.name.trim()}),
+      }
+      t.seats.push(seat)
+      this.attach(peer,t,seat)
+      return
+    }
+    if (!link) return 'expired'
+    const {table:t,seat:s}=link
+    if (c.type==='input') {
+      if (phase(t)!=='match') return
+      const {move,go,action}=c.input
+      if (move || go) s.movement=move ? {move} : {go}
+      if (action) {
+        if (s.actions.length>=4) return 'rate'
+        s.actions.push(action)
+      }
+      return
+    }
+    if (t.game) return 'started'
+    switch (c.type) {
+      case 'pick': {
+        const p={...c.pick,name:c.pick.name.trim()}
+        if (t.mode==='duel') p.lane='mid'
+        if (t.banned.includes(p.hero)) return 'banned'
+        if (t.seats.some(other=>other!==s && (other.pick.hero===p.hero ||
+            (other.pick.team===p.team && other.pick.lane===p.lane)))) return 'taken'
+        s.pick=p
+        s.ready=false
+        break
+      }
+      case 'ban':
+        if (t.host!==s.key) return 'host'
+        if (t.seats.some(other=>other.pick.hero===c.hero)) return 'taken'
+        if (t.banned.includes(c.hero)) t.banned=t.banned.filter(h=>h!==c.hero)
+        else if (t.banned.length<(t.mode==='classic' ? 2 : 1)) t.banned.push(c.hero)
+        else return 'full'
+        break
+      case 'ready':
+        s.ready=c.ready
+        break
+      case 'start': {
+        if (t.host!==s.key) return 'host'
+        if (t.seats.some(other=>other!==s && (!other.ready || !other.peer))) return 'not-ready'
+        if ([...this.tables.values()].filter(other=>phase(other)==='match').length>=8) return 'full'
+        const game=this.factory({
+          mode:t.mode, players:t.seats.map(seat=>structuredClone(seat.pick)),
+          banned:[...t.banned], seed:randomInt(1,2**32),
+        })
+        t.game=game
+        t.seats.forEach((seat,i)=>{seat.id=game.players[i]})
+        t.next=now+stepMs
+        t.expires=now+90*60_000
+        announce(t)
+        broadcast(t)
+        return
+      }
+    }
+    t.expires=now+lobbyLifetime
+    announce(t)
+  }
+}

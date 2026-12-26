@@ -1,0 +1,65 @@
+import {ACCESSORIES, HERO_IDS, LANES, RUNES, SKINS, SPELLS} from '../src/sim/types.ts'
+import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
+import {VERSION, type Command} from '../src/net/protocol.ts'
+
+type ObjectValue = Record<string,unknown>
+const record = (v:unknown):v is ObjectValue => !!v && typeof v === 'object' && !Array.isArray(v)
+const only = (v:ObjectValue,...keys:string[]) => Object.keys(v).every(k=>keys.includes(k))
+const member = (list:readonly string[],x:unknown) => typeof x === 'string' && list.includes(x)
+const integer = (x:unknown,max:number) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= max
+const coordinate = (n:unknown) => typeof n === 'number' && Math.abs(n) <= 256
+const point = (p:unknown):p is Vec => record(p) && only(p,'x','z') && coordinate(p.x) && coordinate(p.z)
+const code = (s:unknown) => typeof s === 'string' && /^\d{4}$/.test(s)
+
+function pick(p:unknown,items:ReadonlySet<string>):p is PickConfig {
+  return record(p) && only(p,'name','team','lane','hero','spell','bot','build','runes','skin','accessory') &&
+    typeof p.name === 'string' && !!p.name.trim() && [...p.name].length <= 24 &&
+    !/[<>&\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200b\ufeff]/u.test(p.name) &&
+    /[^\p{Cf}\s]/u.test(p.name) &&
+    integer(p.team,1) && member(LANES,p.lane) && member(HERO_IDS,p.hero) && member(SPELLS,p.spell) &&
+    (p.bot === undefined || p.bot === false) &&
+    (p.build === undefined || (Array.isArray(p.build) && p.build.length <= 6 && p.build.every(x=>items.has(x)))) &&
+    (p.runes === undefined || (Array.isArray(p.runes) && p.runes.length <= 3 && p.runes.every(x=>member(RUNES,x)))) &&
+    (p.skin === undefined || member(SKINS,p.skin)) &&
+    (p.accessory === undefined || member(ACCESSORIES,p.accessory))
+}
+
+function action(a:unknown,items:ReadonlySet<string>) {
+  if (!record(a) || (a.target !== undefined && !integer(a.target,0x7fffffff)) ||
+      (a.aim !== undefined && !point(a.aim))) return false
+  switch (a.type) {
+    case 'skill': return only(a,'type','slot','target','aim') && integer(a.slot,2)
+    case 'spell': case 'active': case 'attack': case 'last': case 'push':
+      return only(a,'type','target','aim')
+    case 'lock': return only(a,'type','target') && integer(a.target,0x7fffffff)
+    case 'heal': case 'recall': case 'stop': return only(a,'type')
+    case 'buy': return only(a,'type','item') && typeof a.item === 'string' && items.has(a.item)
+    case 'sell': return only(a,'type','index') && integer(a.index,5)
+    default: return false
+  }
+}
+
+function input(i:unknown,items:ReadonlySet<string>):i is Input {
+  if (!record(i) || !only(i,'move','go','action') || !Object.keys(i).length) return false
+  if (i.move !== undefined && (!point(i.move) || Math.hypot(i.move.x,i.move.z)>1.00001 || i.go !== undefined)) return false
+  if (i.go !== undefined && !point(i.go)) return false
+  return i.action === undefined || action(i.action,items)
+}
+
+// Only JSON.parse results enter here. Reject unknown fields at every depth
+// so adding a future engine option cannot grant it to network callers.
+export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v:number} {
+  if (!record(v) || v.v !== VERSION) return false
+  const keys = (...fields:string[]) => only(v,'type','v',...fields)
+  switch (v.type) {
+    case 'create': return keys('mode','pick') && (v.mode === 'duel' || v.mode === 'classic') && pick(v.pick,items)
+    case 'join': return keys('code','pick') && code(v.code) && pick(v.pick,items)
+    case 'resume': return keys('code','token') && code(v.code) && typeof v.token === 'string' && /^[\w-]{32}$/.test(v.token)
+    case 'pick': return keys('pick') && pick(v.pick,items)
+    case 'ban': return keys('hero') && member(HERO_IDS,v.hero)
+    case 'ready': return keys('ready') && typeof v.ready === 'boolean'
+    case 'leave': case 'start': return keys()
+    case 'input': return keys('input') && input(v.input,items)
+    default: return false
+  }
+}
