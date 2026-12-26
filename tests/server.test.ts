@@ -74,6 +74,20 @@ test('static site, health, allowed methods, malformed paths and symlink escapes'
 test('WebSocket allowlist matches exact Pages hosts, LAN and HTTPS reverse proxy',async t=>{
   assert(allowedOrigin('https://lan.example.ts.net','lan.example.ts.net'))
   assert(allowedOrigin('http://192.168.1.100:7865','192.168.1.100:7865'))
+  assert(allowedOrigin('http://[::1]:7865','[::1]:7865'))
+  assert(allowedOrigin('http://milky-laptop.local:7865','milky-laptop.local:7865'))
+  assert(!allowedOrigin('https://unrelated.invalid','unrelated.invalid'))
+  assert(!allowedOrigin('https://www.stmharry.io','unrelated.invalid'))
+  assert(!allowedOrigin(undefined,'wrong/path'))
+  const old = process.env.MILKY_HOSTS
+  try {
+    process.env.MILKY_HOSTS = 'milk.example.org, other.example.org'
+    assert(allowedOrigin('https://milk.example.org','milk.example.org'))
+    assert(!allowedOrigin('https://alias.milk.example.org','alias.milk.example.org'))
+  } finally {
+    if (old === undefined) delete process.env.MILKY_HOSTS
+    else process.env.MILKY_HOSTS = old
+  }
   assert(!allowedOrigin('https://www.stmharry.io.evil.invalid','lan.example.ts.net'))
   assert(!allowedOrigin('null','localhost:7865'))
   const host=await listen(t)

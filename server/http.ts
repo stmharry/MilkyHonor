@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { isIP } from 'node:net'
+import { hostname } from 'node:os'
 import { realpath, stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { extname, resolve, sep } from 'node:path'
@@ -54,6 +56,11 @@ async function serve(
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Cache-Control', 'no-cache')
+  if (!allowedHost(req.headers.host)) {
+    req.resume()
+    res.writeHead(421).end()
+    return
+  }
   if (/^\/(?:history|leaderboard)(?:\?|$)/.test(req.url ?? '')) {
     const { origin, host } = req.headers
     // A different service on the same laptop isn't the game origin.
@@ -198,9 +205,24 @@ async function serve(
 
 const pages = new Set(['https://www.stmharry.io', 'https://stmharry.github.io'])
 const local = new Set(['localhost', '127.0.0.1', '[::1]'])
+const machine = hostname().toLowerCase()
+
+// The same-origin check alone cannot distinguish a LAN name from an
+// unrelated domain that happens to resolve to the room server.
+function allowedHost(host?: string) {
+  if (!host || !/^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i.test(host)) return false
+  try {
+    const name = new URL('http://' + host).hostname.replace(/\.$/, '')
+    if (isIP(name.startsWith('[') ? name.slice(1, -1) : name) || name === machine) return true
+    if (/^[a-z0-9-]+$/.test(name) || /\.(?:local|lan|home\.arpa|ts\.net)$/.test(name)) return true
+    return !!process.env.MILKY_HOSTS?.split(',').some(value => value.trim().toLowerCase() === name)
+  } catch {
+    return false
+  }
+}
 
 export function allowedOrigin(origin: string | undefined, host: string | undefined): boolean {
-  if (!host) return false
+  if (!host || !allowedHost(host)) return false
   if (origin === undefined || pages.has(origin)) return true
   try {
     const from = new URL(origin)

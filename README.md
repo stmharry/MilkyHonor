@@ -121,6 +121,8 @@ If a phone cannot connect, check that the Mac and phone use the same network and
 
 Rooms are intended for people on a trusted network. The host binds all interfaces by default and exposes room codes and names to local participants. Avoid forwarding the port to the public Internet. Use `HOST=127.0.0.1 npm run lan` for a local-only session.
 
+The server accepts direct IPs, single-label hostnames, its own machine name, Bonjour (`.local`), `.lan`, `.home.arpa` and Tailscale (`.ts.net`). For a private reverse proxy with its own DNS name, pass exact names without schemes or ports, for example `MILKY_HOSTS=arena.example.org,arena2.example.org npm run lan`. Unknown domain names receive HTTP 421. Browser connections still require the game’s own origin, the published Pages origin or a local development origin.
+
 ## 觀戰與播報 · Broadcast
 
 - Players receive a team-filtered update every 50 ms. The phone follows every stick turn immediately. It sends starts, stops and sharp turns straight away and combines small adjustments on the wire. The first frame of a ready attack, cast, blink, heal, recall or purchase can play before the reply. The server decides damage, cooldowns, inventory, gold and match results. If a stun or target change prevents a move, the client corrects its position.
