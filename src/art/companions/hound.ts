@@ -4,8 +4,8 @@ import type { Actor } from '../contracts.ts'
 import { Rig, sides, wash } from './rig.ts'
 
 const { abs, cos, sin, max, sqrt, PI } = Math
-const gold=0xe6c660, olive=0x60562d
-const cream=new Color(0xfbe8bf)
+const gold=0xffcf37, olive=0x60562d
+const cream=new Color(0xffefbf)
 const faceZ=.927, neckZ=.512, columns=80
 
 function underside(x:number,y:number,z:number) {
@@ -42,7 +42,7 @@ function coat(r:Rig) {
   const body=r.bind!(0,0)[0]
   r.at(r.head)
   const head=r.bind!(0,0)[0]
-  const fur=wash(gold,0xf1d96c,1.24,.81)
+  const fur=wash(gold,0xffdf49,1.24,.81)
   const throat=wash(0x270e15,0x10070d,1.24,.15)
   // Keep extra columns at the corners even in the compact index buffer.
   const rows=slices.length-1
@@ -93,20 +93,21 @@ function laugh(r:Rig) {
   const teeth=r.positions.length, enamel=new Color()
   for(const s of sides)for(const upper of [true,false]){
     const row=upper?
-      [[.032,.034,1.562],[.091,.027,1.565],[.139,.023,1.572],[.179,.018,1.587]]:
-      [[.026,.027,1.286],[.069,.02,1.298],[.101,.016,1.325],[.121,.012,1.349]]
+      [[.034,.035,1.548],[.098,.031,1.555],[.153,.026,1.566],[.197,.02,1.58]]:
+      [[.027,.029,1.286],[.075,.023,1.301],[.11,.019,1.326]]
     for(const [x,w,y] of row){
-      const z=faceZ-(upper?.052:.064)-1.73*x*x
-      const h=upper?.039:.014
+      const z=faceZ-(upper?.03:.064)-1.73*x*x
+      const h=upper?.045:.018
       r.rings(8,12,(v,_,a)=>{
         const k=sin(PI*(v-.5)), size=max(0,1-k**4)**.25
         const dx=w*size*sin(a)
         return [s*x+dx,y+h*k+(upper?.12:1.16)*x*dx*s*6,z+.027*size*cos(a)-s*3*x*dx]
       },(_,y)=>enamel.set(upper?0xfff6e6:0xf1dace).multiplyScalar(
-        (upper?1-.71*smooth(1.534,1.584,y):.68)*(1-.57*smooth(.086,.192,x))))
+        (upper?1-.46*smooth(1.53,1.58,y):.76)*(1-.57*smooth(.086,.192,x))))
     }
   }
-  r.coat(teeth,'enamel')
+  // The matte finish keeps tiny highlights from flickering between teeth.
+  r.coat(teeth,'cloth')
   const tongue=r.positions.length
   r.oval([0,1.297,.774],[.118,.039,.059],wash(0x56212d,0x933e48,1.299,.056),undefined,20)
   r.coat(tongue,'leather')
@@ -155,7 +156,7 @@ function tail(r:Rig) {
     const angle=-1.936+2.906*v
     const w=(.094-.044*v*v)*sqrt(1-v**11)
     return [-w*sin(a),1.362+(.416+w*cos(a))*sin(angle),-.948-(.484+w*cos(a))*cos(angle)]
-  },wash(gold,0xf0cd63,.99,.61))
+  },wash(gold,0xffdc49,.99,.61))
   r.coat(start,'fur')
   r.motion(({t,run,talk,step})=>{
     const beat=t*5.7, swing=.19+.26*run+.17*talk
@@ -304,4 +305,12 @@ function blendSeams(r:Rig,seams:number[]) {
     }
   }
   for(const [i,id] of ids)for(let k=0;k<3;k++)p[3*i+k]=p[3*id+k]
+
+  // Round the brisket across the joined front legs and breast. Fade out
+  // before the collar, and keep the paws and the laugh in their rest space.
+  for(let i=0;i<p.length;i+=3){
+    const y=p[i+1]
+    const arc=smooth(.25,.82,y)*(1-smooth(.82,1.228,y))
+    p[i+2]+=.082*arc*smooth(.32,.89,p[i+2])
+  }
 }

@@ -30,26 +30,25 @@ function surface(x:number,y:number) {
 
 function shell(r:Rig) {
   const start=r.positions.length
-  const yolk=wash(0x9d741c,0xffc342,-.02,.62)
-  const light=new Color(0xffb940), shade=new Color(0xe5891d)
+  const yolk=wash(0x9d741c,0xffcf39,-.02,.62)
+  const light=new Color(0xffd83d), shade=new Color(0xf5ac42)
   r.rings(profile.length-1,64,(v,_,a)=>{
     const [y,radius]=profile[Math.round(v*(profile.length-1))]
     return [radius*sin(a),y,radius*cos(a)]
   },(x,y,z)=>{
     const c=yolk(x,y).lerp(light,smooth(.77,1.68,y)*.53)
     // Warm occlusion underneath the tiny lip fades into the yellow.
-    if(z>0)c.lerp(shade,.72*exp(-((x/.21)**2+((y-1.095)/.115)**2)))
+    if(z>0)c.lerp(shade,.28*exp(-((x/.235)**2+((y-1.108)/.09)**2)))
     const fill=smooth(.05,.67,y)
     c.r*=1+.27*fill
-    c.g*=1+.12*fill
-    return c.multiplyScalar(1+.29*fill-.09*smooth(1.2,1.62,y))
+    return c.multiplyScalar(1+.24*fill-.09*smooth(1.2,1.62,y))
   })
   r.coat(start,'shell')
 }
 
 function face(r:Rig) {
-  const green=wash(0x597d24,0x69a94a,1.22,.18)
-  const reflection=new Color(0xa5ccaa)
+  const green=wash(0x73cd4f,0x96f788,1.21,.2)
+  const reflection=new Color(0xb7ffbf)
   for(const s of sides){
     const cx=s*.222, cy=1.309
     // Fixed landmarks for the wardrobe. Every visible vertex belongs to
@@ -58,22 +57,22 @@ function face(r:Rig) {
     r.at(r.body)
     // Radius, relief and fraction of pupil offset carried by each ring.
     const lens=[
-      [0,.049,1],[.46,.044,1],[.5,.043,1],[.54,.042,1],
+      [0,.049,1],[.51,.044,1],[.585,.043,1],[.615,.042,1],
       [.72,.034,.56],[.89,.021,.15],[.97,.012,0],[1,.006,0],[1.035,-.014,0],
     ]
     const row=(v:number)=>Math.round(v*(lens.length-1))
     r.rings(lens.length-1,32,(v,_,a)=>{
       const [radius,depth,offset]=lens[row(v)]
-      const x=cx+s*.009*offset+.082*radius*sin(a)
-      const y=cy-.006*offset+.09*radius*cos(a)
+      const x=cx+s*.009*offset+.097*radius*sin(a)
+      const y=cy-.006*offset+.1*radius*cos(a)
       const flatten=(.25*s*(x-cx)+.39*(y-cy))*(1-radius*radius)
       return [x,y,surface(x,y)+depth+flatten]
     },(x,y,_,v,u)=>{
       const j=row(v)
       if(j<=2)return 0x010206
-      if(j>=6)return j===6?0x435822:0x344318
+      if(j>=6)return j===6?0x336b37:0x284122
       // A soft streak in the green only. Leave the pupil completely black.
-      const glint=exp(-(((x-cx-s*.043)/.02)**2+((y-cy-.041)/.024)**2))
+      const glint=exp(-(((x-cx-s*.05)/.02)**2+((y-cy-.049)/.024)**2))
       return green(x,y).multiplyScalar(1+.061*cos(26*PI*u)).lerp(reflection,glint)
     })
   }
@@ -99,7 +98,7 @@ function performance(r:Rig):Actor {
   let pose:Pose={}, last=-Infinity, onset=-Infinity
   const body=r.body
   r.motion(({glance,t,talk,run,step,air,action,punch,charge,climb})=>{
-    const {roll=0,look=0,hurt=0,swing=0}=pose
+    const {roll=0,look=0,hurt=0,swing=0,slam=0}=pose
     if(talk>.04){
       if(t-last>.46)onset=t
       last=t
@@ -110,9 +109,14 @@ function performance(r:Rig):Actor {
     const dodge=sin(PI*roll), listen=clamp(glance)
     const slide=run*(1-action)*(1-dodge)
     const skip=slide*max(0,sin(step))**2
-    const pitch=.035*slide+.21*action-.112*charge+.17*dodge-.09*hurt
+    // Brace low, then spring up and rock across the expanding sunrise.
+    // Scale around the ground so the tilted shell keeps its contact point.
+    const cast=max(Math.abs(swing),slam)
+    const brace=.14*charge-.105*cast-.048*skip
+    body.parent!.scale.set(1+brace,1-1.45*brace,1+brace)
+    const pitch=.035*slide+.21*action-.39*cast-.112*charge+.17*dodge-.09*hurt
       +(climb===undefined?-.04*air:-.12)+.019*listen
-    const tip=.027*slide*cos(step)-.052*punch+.028*listen+reply
+    const tip=.095*slide*cos(step)-.105*punch+.235*swing-.14*charge+.19*sin(2*PI*roll)+.028*listen+reply
     body.rotation.set(pitch,look+.11*punch-.23*swing,tip,'YXZ')
 
     // Find the low edge of the tilted base in the plane of the lean.
@@ -123,8 +127,8 @@ function performance(r:Rig):Actor {
       if(y>.16)break
       seat=max(seat,(hip-y)*up+radius*slope)
     }
-    body.position.set(.054*punch,seat+.054*skip+.077*dodge+.044*action,
-      .175*action-.067*charge+.1*dodge)
+    body.position.set(.054*punch,seat+.14*skip+.23*dodge+.044*action+.205*cast,
+      .175*action-.115*cast-.067*charge+.1*dodge)
   })
   // High roughness across the irises keeps the stare matte in full sun.
   const actor=r.finish(.96)

@@ -99,7 +99,10 @@ export function bodySkin(pink:boolean,compact=false){
         ?.115-.015*smooth(.025,.36,u)-.006*smooth(.395,.55,u)-.033*smooth(.548,.81,u)
         :.142-.009*smooth(.14,.41,u)+.009*smooth(.41,.539,u)-.068*smooth(.554,.827,u)
       const limb=Math.sqrt(v*v+((z-shoulderZ)/1.075)**2+(u-axis)**2)-radius
-      const round=.056+.124*(1-smooth(-.05,.284,u))
+      // Carry the pink shoulder slope a little farther down the raised arm.
+      // Leave the underside narrow so the folded elbow clears the waist.
+      const cap=pink?smooth(-.045,.105,v):0
+      const round=.056+(.124+.058*cap)*(1-smooth(-.05,.284+.079*cap,u))
       if(weights){
         along=u;sideward=v
         arm=smooth(-round-.051,round+.051,distance-limb)*smooth(-.132,pink?.226:.306,u)

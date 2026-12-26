@@ -40,21 +40,21 @@ type Fit = {
 const fits:Record<HeroId,Fit>={
   frog: {eyes:[.155,2.131,.485],mouth:[2.01,.466],crown:[2.25,.23],collar:[1.69,.39,.423,.065],frame:[.77,2.54,.48,-.36]},
   powder:{eyes:[.123,2.111,.458],mouth:[2.009,.428],crown:[2.24,.18],collar:[1.68,.37,.4,.055],frame:[.91,2.55,.48,-.36]},
-  bean:{eyes:[.396,.938,.692],mouth:[.826,.68],crown:[1.41,.01],collar:[.751,.86,.694,0],frame:[1,1.76,.14,-.46]},
+  bean:{eyes:[.331,1.015,.679],mouth:[.862,.681],crown:[1.45,.01],collar:[.815,.742,.684,0],frame:[1,1.76,.14,-.46]},
   sigma:{eyes:[.154,1.962,.47],mouth:[1.798,.461],crown:[2.195,.114],collar:[1.65,.52,.51,.034],frame:[1.16,2.49,.34,-.37]},
   dog:{eyes:[.206,1.747,.923],mouth:[1.424,.925],crown:[2.018,.52],collar:[1.231,.414,.406,.552],frame:[.72,2.4,.54,.15]},
-  cat:{eyes:[.24,1.394,.731],mouth:[1.227,.772],crown:[1.67,.31],collar:[1.08,.657,.915,-.014],frame:[.88,2.16,.27,-.22]},
+  cat:{eyes:[.34,1.364,.862],mouth:[1.178,.885],crown:[1.67,.31],collar:[1.08,.925,1.075,-.014],frame:[1.055,2.16,.27,-.22]},
   mouse:{eyes:[.216,1.29,.453],mouth:[1.127,.483],crown:[1.632,.03],collar:[.998,.52,.493,.046],frame:[1.09,2.33,.19,-.29]},
-  rabbit:{eyes:[.251,1.56,.534],mouth:[1.456,.527],crown:[1.895,.2],collar:[1.164,.474,.481,.02],frame:[.81,2.39,.29,-.28]},
-  rooster:{eyes:[.226,1.694,.59],mouth:[1.556,.651],crown:[2.452,.18],collar:[1.328,.561,.6,.1],frame:[.94,2.72,.33,-.17]},
-  fish:{eyes:[.168,1.306,.754],mouth:[1.124,.737],crown:[1.756,.237],collar:[.962,.55,.628,.113],frame:[.94,2.206,.196,-.25]},
-  soy:{eyes:[.184,1.473,.539],mouth:[1.29,.428],crown:[1.95,.01],collar:[1.095,.369,.389,.03],frame:[.878,2.3,.3,-.35]},
-  tea:{eyes:[.237,1.357,.644],mouth:[1.108,.609],crown:[1.67,.11],collar:[.906,.56,.561,.01],frame:[.91,2.13,.259,-.39]},
+  rabbit:{eyes:[.251,1.56,.534],mouth:[1.456,.527],crown:[1.895,.2],collar:[1.164,.621,.568,.027],frame:[.81,2.39,.29,-.28]},
+  rooster:{eyes:[.226,1.718,.61],mouth:[1.541,.613],crown:[2.452,.18],collar:[1.328,.561,.6,.1],frame:[.94,2.72,.33,-.17]},
+  fish:{eyes:[.221,1.565,.65],mouth:[1.361,.654],crown:[1.911,.14],collar:[1.157,.613,.621,.074],frame:[1.04,2.281,.24,-.38]},
+  soy:{eyes:[.203,1.454,.547],mouth:[1.286,.501],crown:[1.95,.01],collar:[.973,.348,.37,.01],frame:[.878,2.3,.3,-.35]},
+  tea:{eyes:[.294,1.422,.674],mouth:[1.107,.724],crown:[1.731,.108],collar:[.913,.695,.696,0],frame:[1.052,2.175,.261,-.458]},
   little:{eyes:[.225,1.203,.469],mouth:[1.024,.442],crown:[1.555,.015],collar:[.905,.475,.457,.039],frame:[.856,1.849,.17,-.3]},
   egg:{eyes:[.222,1.309,.557],mouth:[1.157,.618],crown:[1.605,0],collar:[.933,.703,.74,0],frame:[.881,1.929,.157,-.46]},
   veil:{eyes:[.155,3.059,.288],mouth:[2.943,.321],crown:[3.204,.04],collar:[2.679,.216,.212,-.014],frame:[.499,3.43,2.088,-.149]},
-  bottle:{eyes:[.149,1.431,.365],mouth:[1.36,.345],crown:[1.7,.125],collar:[1.157,.339,.36,.053],frame:[.702,2.06,.204,-.336]},
-  trickster:{eyes:[.162,1.166,.554],mouth:[1.051,.523],crown:[1.849,.07],collar:[.899,.706,.659,.013],frame:[1.019,2.28,.276,-.418]},
+  bottle:{eyes:[.22,.993,.519],mouth:[.819,.466],crown:[1.834,0],collar:[.74,.513,.489,0],frame:[.783,2.092,.215,-.399]},
+  trickster:{eyes:[.217,1.272,.543],mouth:[1.136,.542],crown:[1.849,-.116],collar:[.779,.78,.75,.013],frame:[1.019,2.28,.276,-.418]},
 }
 
 const gold=0xffbd39, light=0xffed99, bronze=0x9a4624, jade=0x10c6ab
@@ -210,7 +210,8 @@ export function dress(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
     }
     case 'exam':
       if(hero==='trickster')bone=bones.find(b=>b.name==='swirl')!
-      if(hero==='rooster')bone=bones.find(b=>b.name==='comb')!
+      if(hero==='rooster')bone=bones.find(b=>b.name==='comb')??head
+      if(hero==='bottle')bone=bones.find(b=>b.name==='teat')??head
       scale=Math.min(.64,Math.max(.378,span*2.39))
       pos.set(hero==='trickster'?.101:0,capY,capZ)
       rot.z=-.073
@@ -249,24 +250,11 @@ export function dress(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
       chain(m,x,z)
       break
     case 'boba': {
-      const hand=bones.find(b=>b.name==='hand.1')
-      scale=Math.max(.247,Math.min(.394,size*.669))
-      if(hand && hero!=='dog' && hero!=='cat' && hero!=='sigma'){
-        // Use the upturned palm on Soy and a side grip on the other wrists.
-        bone=hand
-        pos.setFromMatrixPosition(boneInverses[bones.indexOf(hand)].clone().invert())
-        if(hero==='soy') pos.y+=scale*.826
-        else pos.addScaledVector(new T.Vector3(.385,.171,.551),scale)
-      }else{
-        // A small strapped carrier leaves planted paws, fins and the
-        // folded arms of the two adult frogs free to perform their poses.
-        bone=torso
-        pos.set(x+.348*scale,y-.273*size,center+.61*z)
-        for(const s of sides){
-          m.beam([-.34,.18,s*.35],[-.96,1.02,-.62+s*.22],.061,bronze)
-          m.oval([-.34,.18,s*.35],[.085,.085,.085],gold,undefined,8)
-        }
-      }
+      if(hero==='bottle')bone=bones.find(b=>b.name==='teat')??head
+      if(hero==='trickster')bone=bones.find(b=>b.name==='swirl')??head
+      if(hero==='rooster')bone=bones.find(b=>b.name==='comb')??head
+      scale=Math.max(.26,Math.min(.43,size*.79))
+      pos.set(0,capY+.49*scale,capZ)
       boba(m)
       break
     }

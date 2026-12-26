@@ -5,7 +5,7 @@ import type { Point } from '../mesh.ts'
 import { Rig, sides } from './rig.ts'
 
 const {abs,cos,sin,max}=Math
-const amber=0xffbe2e,topaz=0xffca3c,peat=0x665122
+const amber=0xffcf2f,topaz=0xffdd41,peat=0x665122
 const hip=.602,neck=2.794
 
 /** The chin, long throat and hips are a single surface. Drive the turn
@@ -16,7 +16,7 @@ function spine(r:Rig){
   r.at(r.head)
   const high=r.bind!(0,0)[0]
   r.bind=y=>[low,high,smooth(2.079,neck,y)]
-  const p=new T.Color(),lower=new T.Color(amber),upper=new T.Color(topaz),cream=new T.Color(0xffdb99)
+  const p=new T.Color(),lower=new T.Color(amber),upper=new T.Color(topaz),cream=new T.Color(0xffefbf)
   r.lathe([
     [.281,.005,.008,-.017],[.333,.121,.143,-.026],[.456,.214,.225,-.017],
     [.603,.267,.274,-.014],[.829,.282,.293,.009],[1.148,.256,.274,.034],
@@ -41,7 +41,10 @@ function spine(r:Rig){
     body.rotation.x=climb!==undefined?-.104:.099*run+.065*air+.202*charge+.119*action
     body.rotation.y*=.66
     body.rotation.z=.006*sin(1.83*t)+.025*run*cos(step)+.014*charge
-    head.rotation.x=.44*head.rotation.x-.53*body.rotation.x
+    // Lead with the long neck, lifting the chin just enough to keep both
+    // eyes visible from the arena camera even on a forward stride.
+    head.position.z=.084+.026*run+.06*action
+    head.rotation.x=.44*head.rotation.x-.81*body.rotation.x-.067+.058*action
     head.rotation.z=.178*head.rotation.z-.7*body.rotation.z
     head.rotation.y-=.42*body.rotation.y
     if(finishing)head.rotation.y+=.917*action
@@ -68,9 +71,9 @@ function face(r:Rig,s:number){
   const gaze=r.joint('gaze.'+s,point,lid)
   const pupil=r.bind!(0,0)[0]
   const lens:[[number,number,number],...[number,number,number][]]=[
-    [0,.032,0x191719],[.034,.029,0x181519],[.04,.027,0x171416],
-    [.041,.026,0xa3c85a],[.053,.022,0x98c653],[.067,.014,0x80ab4b],
-    [.073,.01,0x456738],[.076,.005,0x393d1f],[.073,-.019,0xc0832a],
+    [0,.032,0x08090c],[.038,.029,0x08090c],[.046,.027,0x06070b],
+    [.048,.026,0xa4f88b],[.061,.022,0x87ee75],[.073,.014,0x73d452],
+    [.079,.01,0x396f36],[.083,.005,0x2d4120],[.079,-.019,0xc0832a],
   ]
   r.bind=(_,v)=>[pupil,rim,smooth(.38,.78,v)]
   r.rings(lens.length-1,24,(v,_,a)=>{
@@ -79,10 +82,10 @@ function face(r:Rig,s:number){
   },(_,__,___,v)=>lens[Math.round(v*(lens.length-1))][2])
   r.coat(start,'ink')
   r.motion(({t,glance})=>{
-    lid.rotation.set(-.245,.783*s,0,'YXZ')
+    lid.rotation.set(-.315,.738*s,0,'YXZ')
     const shut=smooth(.093,.012,abs(t%5.63-3.16))
     lid.scale.set(1,1-.965*shut,1-.48*shut)
-    gaze.position.set(.013*s+.009*glance,-.006,.001)
+    gaze.position.set(.009*s+.006*glance,-.004,.001)
   })
 }
 
@@ -168,11 +171,11 @@ function foot(r:Rig,s:number){
 function tail(r:Rig){
   const path:Point[]=[
     [0,.532,-.102],[.021,.382,-.373],[.087,.316,-.705],
-    [.218,.355,-1.135],[.361,.538,-1.451],[.418,.739,-1.52],
-    [.436,.917,-1.488],[.411,1.056,-1.357],
+    [.183,.338,-1.073],[.364,.438,-1.398],[.603,.621,-1.591],
+    [.832,.823,-1.551],[.917,.961,-1.314],[.86,1.023,-1.047],[.689,1.045,-.849],
   ]
   const curve=new T.CatmullRomCurve3(path.map(p=>new T.Vector3(...p)))
-  const radii=[.199,.172,.15,.133,.112,.091,.055,.004]
+  const radii=[.199,.172,.15,.139,.131,.121,.11,.092,.061,.004]
   const start=r.positions.length
   r.at(r.body)
   const bone=[r.bind!(0,0)[0]]
@@ -187,13 +190,13 @@ function tail(r:Rig){
   }
   const right=new T.Vector3(),up=new T.Vector3(),point=new T.Vector3(),slope=new T.Vector3()
   let radius=0
-  r.rings(28,16,(v,u,a)=>{
+  r.rings(36,16,(v,u,a)=>{
     if(!u){
       curve.getPoint(v,point)
       curve.getTangent(v,slope)
       right.set(1,0,0).projectOnPlane(slope).normalize()
       up.crossVectors(right,slope)
-      const n=v*7,i=Math.min(6,Math.floor(n))
+      const n=v*(radii.length-1),i=Math.min(radii.length-2,Math.floor(n))
       radius=mix(radii[i],radii[i+1],n-i)*(1-.12*smooth(.81,1,v))
     }
     const h=radius*cos(a),w=radius*sin(a)
