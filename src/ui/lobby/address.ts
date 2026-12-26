@@ -85,7 +85,8 @@ export function parseLan(data: unknown): Lan | undefined {
       if (
         !roomCode(room?.code) ||
         room.phase !== 'lobby' ||
-        (room.mode !== 'duel' && room.mode !== 'classic') ||
+        room.locked === true ||
+        (room.mode !== 'duel' && room.mode !== 'classic' && room.mode !== 'aram') ||
         !Number.isInteger(room.players) ||
         room.players < 1 ||
         room.players >= (room.mode === 'duel' ? 2 : 10)

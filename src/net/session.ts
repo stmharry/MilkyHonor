@@ -23,6 +23,7 @@ export class OnlineSession implements Session {
   rttMs?: number
   takeParty?: Session['takeParty']
   frame: Frame
+  onSnapshot?: (frame: Frame, self: Unit) => void
   private baseline: Frame
   private me!: Unit
   private predicted!: Vec
@@ -120,6 +121,7 @@ export class OnlineSession implements Session {
       units: frame.units.map(show),
       roster: frame.roster.map(show),
     }
+    this.onSnapshot?.(frame, hero)
     this.sampleAt = Math.max(this.clock - horizon, timing.at)
 
     // The displayed blink or dash already owns this part of the path. A
@@ -366,6 +368,7 @@ export class OnlineSession implements Session {
   }
 
   detach() {
+    this.onSnapshot = undefined
     this.release = undefined
     this.takeParty = undefined
     this.rttMs = undefined

@@ -14,7 +14,7 @@ export function boosted(hero: Unit): boolean {
 }
 
 export function income(hero: Unit, gold: number) {
-  if (gold > 0 && boosted(hero)) gold *= 1.25
+  gold = Math.round(gold > 0 && boosted(hero) ? gold * 1.25 : gold)
   hero.gold += gold
   hero.score.earned += gold
 }

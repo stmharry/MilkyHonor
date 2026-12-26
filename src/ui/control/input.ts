@@ -1,6 +1,6 @@
 import type { Aim } from '../../bridge.ts'
 import { add, clamp, dir, dist, pos, toward } from '../../sim/math.ts'
-import type { AimType, Frame, Slot, Unit, Vec } from '../../sim/types.ts'
+import type { AimType, Frame, Mode, Slot, Unit, Vec } from '../../sim/types.ts'
 
 export const slots = { q: 0, e: 1, r: 2 } as const satisfies Record<string, Slot>
 export type CastKey = keyof typeof slots | 'spell'
@@ -10,6 +10,10 @@ export const keys: Record<Key, string> = {
   attack:'Space', last:'KeyX', push:'KeyC', q:'KeyQ', e:'KeyE', r:'KeyR',
   recall:'KeyB', heal:'KeyF', spell:'KeyD', active:'KeyG'
 }
+export function commands(mode:Mode) {
+  return (Object.keys(keys) as Key[]).filter(key => mode !== 'aram' || key !== 'recall')
+}
+
 export const padButtons: Partial<Record<number, Key | 'cancel'>> = {
   0:'attack', 1:'cancel', 2:'last', 3:'push', 4:'e', 5:'q', 6:'r', 7:'attack',
   12:'spell', 13:'heal', 14:'recall', 15:'active'

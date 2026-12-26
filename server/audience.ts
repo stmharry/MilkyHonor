@@ -49,6 +49,7 @@ export class Audience {
         members: room.members.map((m) => ({
           key: m.key,
           hero: m.hero,
+          concealed: m.concealed,
           team: m.team,
           lane: m.lane,
           spell: m.spell,
@@ -88,7 +89,7 @@ export class Audience {
   }
   watch(peer: Peer, cmd: Extract<Command, { type: 'spectate' }>, now: number): Failure | undefined {
     if (cmd.code && !this.feeds.has(cmd.code)) return 'not-found'
-    const viewer: Viewer = { pin: cmd.code, delay: cmd.delay ?? 10, revision: -1, tick: -1, after: 0 }
+    const viewer: Viewer = { pin: cmd.code, delay: cmd.delay ?? 0, revision: -1, tick: -1, after: 0 }
     this.viewers.set(peer, viewer)
     this.dispatch(peer, viewer, now)
   }

@@ -13,6 +13,22 @@ export function validParty(room: Room) {
   if (room.banned.some((id) => !HERO_IDS.includes(id))) return false
   if (room.rules && (!DIFFICULTIES.includes(room.rules.difficulty) || typeof room.rules.draft !== 'boolean'))
     return false
+  if (room.aram !== undefined) {
+    if (room.mode !== 'aram' || !room.aram) return false
+    const { hands, bench, dice } = room.aram
+    if (
+      !Array.isArray(hands) ||
+      hands.length !== LANES.length ||
+      !Array.isArray(bench) ||
+      bench.length > LANES.length * 2 ||
+      !Number.isInteger(dice) ||
+      dice < 0 ||
+      dice > 2
+    )
+      return false
+    const dealt = [...hands, ...bench]
+    if (new Set(dealt).size !== dealt.length || !dealt.every((id) => HERO_IDS.includes(id))) return false
+  }
   const draft = room.draft
   if (!draft) return true
   return (

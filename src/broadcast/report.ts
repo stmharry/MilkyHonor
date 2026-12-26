@@ -1,3 +1,4 @@
+import { broadcastMode } from './aram.ts'
 import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import { items } from '../sim/items.ts'
@@ -174,7 +175,7 @@ export class BroadcastReport {
     if (archived) root.dataset.archived = ''
     root.innerHTML = `<header><div class="br-wrap">
       <h1>${tx(lang, '賽後戰報', 'Match report', '赛后战报')}</h1>
-      <span class="br-room">${log.mode === 'duel' ? '1v1' : '5v5'} · ${esc(subtitle)}</span>
+      <span class="br-room">${broadcastMode(lang, log.mode)} · ${esc(subtitle)}</span>
       ${!archived && autoFollow ? `<small data-auto-follow>${tx(lang, '下一場開賽時自動切換', 'Auto-switching when the next match starts', '下一场开赛时自动切换')}</small>` : ''}
       <nav>
         ${

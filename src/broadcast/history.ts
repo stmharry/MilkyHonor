@@ -8,7 +8,7 @@ export type Moment = {
   id: number
   time: number
   team: Team
-  kind: 'kill' | 'tower' | 'tyrant' | 'overlord' | 'end'
+  kind: 'kill' | 'tower' | 'tyrant' | 'overlord' | 'shrine' | 'end'
   // Offsets into this report's players. A tower or minion has no player.
   actor: number | null
   victim: number | null

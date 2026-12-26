@@ -15,6 +15,7 @@ function sample<T>(rows: T[], limit: number): T[] {
 
 function momentKind(e: Highlight): Moment['kind'] | undefined {
   if (e.type === 'kill' || e.type === 'end') return e.type
+  if (e.type === 'rune' && e.tag === 'shrine') return 'shrine'
   // The crystal also emits an end event on the same tick.
   if (e.type === 'tower' && e.tag !== 'crystal') return 'tower'
   if (e.type === 'objective' && (e.tag === 'tyrant' || e.tag === 'overlord')) return e.tag

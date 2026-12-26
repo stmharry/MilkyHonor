@@ -156,6 +156,8 @@
 .mc-belt .mc-spell { --mc-size:.96em; --mc-light:#ffc569 }
 .mc-belt .mc-heal { --mc-light:#50e1ad }
 .mc-belt .mc-recall { --mc-light:#6bb6fc }
+/* Give the remaining utilities larger touch targets on the single road. */
+.mc-belt:not(:has(.mc-recall)) .mc-btn { --mc-size:1em }
 .mc-belt .mc-active { --mc-light:#cd8aff }
 .mc-caption, .mc-cost, .mc-btn kbd {
   position:absolute;

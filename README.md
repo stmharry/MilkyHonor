@@ -2,19 +2,28 @@
 
 [開始對戰 · Play on the web](https://www.stmharry.io/MilkyHonor/)
 
-奶氏家族登上雲端茶園。選一位英雄，跟著小兵推塔，摧毀敵方水晶。忘了買鞋也沒關係，商店隨時營業。
+奶氏家族登上雲端茶園。選一位英雄，跟著小兵推塔，摧毀敵方水晶。試試單中大亂鬥，十人一座橋，記得出門前先買鞋。
 
 A mobile-first, original 3D battle arena. A seeded TypeScript match engine runs at 20 Hz, with WebGL 2 rendering and a touch, mouse, keyboard and gamepad interface. Traditional Chinese is the default. Switch to English or Simplified Chinese from the top right.
 
 ## 快速開始 · Quick start
 
-Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) with any of the 17 family heroes. Tap the four diamonds to filter the roster by lane. Pick a portrait, choose a spell and AI difficulty, then press **開始對戰**. Drag the 3D preview to turn it. Tap any skill icon for its effect, cost and cooldown in battle.
+Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family heroes. For 單中大亂鬥 (5v5 ARAM), choose a difficulty and tap **擲骰選角** for a random team. Tap the four diamonds to filter the roster by lane. Pick a portrait, choose a spell and AI difficulty, then press **開始對戰**. Drag the 3D preview to turn it. Tap any skill icon for its effect, cost and cooldown in battle.
 
-- In 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
+- In Classic 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
 - In 1v1 destroy the outer tower before the crystal. Enter tower range behind your minions. Striking an enemy hero draws tower fire.
-- Step into side brush to hide. Collect the center rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
-- Spend 蛙幣 anywhere. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
+- Step into side brush to hide. In Classic and Duel, collect a rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
+- Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
+
+### 單中大亂鬥 · ARAM
+
+一座花園長橋，十位英雄。每人能重抽兩次，把換下的英雄留在隊伍候補席。換候補不扣次數。離開泉水後，陣亡或重生時才能再買賣裝備。別走回家等回血，帶隊友去吃發光的治療神壇。
+
+- Each side draws five different heroes. The two sides may draw the same hero. Each seat gets two rerolls. A reroll puts your former hero on the shared bench. Swaps are free and leave the outgoing hero there for a teammate. Solo bots contribute two opening swaps.
+- Push through two towers to break the enemy crystal. Start with 1,050 gold. Every second grants 16 gold and 13 XP before item bonuses. New waves follow every 14 seconds. From eight minutes onward, both teams send a vanguard with each wave.
+- Buy and sell until you first leave the fountain each life, or while dead. You can still plan purchases at any time. There is no recall or fountain healing. Four shrines open at 18 seconds and recharge 32 seconds after use. A pickup restores 24% HP and 32% mana, with half that benefit for nearby allies within 4.6 metres.
+- ARAM is unranked. Completed LAN rounds count toward the host's party board. The TV director and commentator follow shrine contests, team fights and the final push.
 
 Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. The home selection applies to duels, solo 5v5 and ranked. The room host chooses separately for all LAN players. Bonuses use the complete hero build, including equipment and Arcana.
 
@@ -41,7 +50,7 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 All 17 heroes speak Mandarin in every UI language. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
-These 51 recordings ship with the game. Playback works offline without credentials, microphone access or calls to a speech provider. The optional live spectator commentary has its own voice controls.
+These 51 recordings ship with the game. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
 
 ## Controls
 
@@ -72,7 +81,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 0.9.0** · Room protocol v3 requires a matching host and clients. Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.9.0/MilkyHonor-0.9.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload every phone and TV. If an older tab shows a version error, close it and rescan the QR code.
+**Updating to 1.0.0** · Room protocol v4 requires a matching host and clients. Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.0.0/MilkyHonor-1.0.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload every phone and TV. If an older tab shows a version error, close it and rescan the QR code.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -84,15 +93,16 @@ The prebuilt LAN kit can start offline. A first run from the source checkout nee
 
 1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app requires a secure room connection.
 2. Choose **多人房間 / Rooms**, enter a nickname and create a 1v1 or 5v5 room. Guests can scan its QR, enter four digits including leading zeroes, or select the room from the server list. A room QR fills in the code and opens the join screen. Confirm the nickname before joining.
-3. Pick side, lane, hero, loadout and spell. In a duel the lane is fixed. The host can ban available heroes. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
+3. Pick a team and seat. Classic includes lane selection and optional bans. Duel uses a fixed lane. In ARAM, ready up for a draw, choose a spell and loadout, then ready up again. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
 4. For the big screen, open [觀戰 / Watch on the host](http://localhost:7865/?spectate=1) or the printed **Broadcast** URL on a TV. The operator can pin a room with `?spectate=1&room=0123` or follow successive matches automatically.
 
 ### 禁選與重賽 · Draft and rematch
 
-房主可以調整電腦難度。開啟 **輪流禁選** 後，雙方各禁一名英雄，再按分路輪流選角。每手 18 秒。結算點 **再來一局**，即可保留座位回到同一間房。房主可讓 **雙方換邊**，重新準備後開戰。
+房主可以調整電腦難度。經典峽谷開啟 **輪流禁選** 後，雙方各禁一名英雄，再按分路輪流選角。每手 18 秒。結算點 **再來一局**，即可保留座位回到同一間房。房主可讓 **雙方換邊**，重新準備後開戰。
 
-- In 5v5, turn on **Draft** before readying up. The first player on each team bans one hero. The ten seats take turns picking unique heroes. An empty seat chooses immediately and a human turn expires after 18 seconds. When the lineup is locked, the host starts.
-- After the match, tap **Play again** to return to the same code. Wait for everyone to return or leave. Choose the next difficulty, optionally swap sides and ready up again. The TV finishes its delayed ending even when players return early.
+- In ARAM, pick a team and a numbered seat. When all guests are ready, the host deals five heroes per side. Reroll or swap with your bench, check your skills, edit your build and select a spell. Ready up again to start. A rematch gets a new draw and fresh dice.
+- In Classic 5v5, turn on **Draft** before readying up. The first player on each team bans one hero. The ten seats take turns picking unique heroes. An empty seat chooses immediately and a human turn expires after 18 seconds. When the lineup is locked, the host starts.
+- After the match, tap **Play again** to return to the same code. Wait for everyone to return or leave. Choose the next difficulty, optionally swap sides and ready up again. A delayed TV feed still shows the full ending when players return early.
 - Network latency is green below 45 ms, yellow from 45 through 110 ms and red above 110 ms. Green dots mark allies with ready ultimates on the scoreboard and minimap. During respawn open **死亡回顧 / Death recap** for a breakdown of the last eight seconds of incoming damage.
 
 If a phone cannot connect, check that the Mac and phone use the same network and that the access point allows devices to communicate. Use `PORT=7870 npm run lan` to change ports. With both builds ready, `npm run lan -- --no-build` skips rebuilding. A private LAN can run entirely offline once built. Ordinary LAN HTTP supports live play. Browser installation and the offline cache require HTTPS or localhost. The text invite remains selectable if browser clipboard permission is unavailable.
@@ -102,10 +112,10 @@ Rooms are intended for people on a trusted network. The host binds all interface
 ## 觀戰與播報 · Broadcast
 
 - Players receive a team-filtered update every 50 ms. The phone follows every stick turn immediately. It sends starts, stops and sharp turns straight away and combines small adjustments on the wire. The first frame of a ready attack, cast, blink, heal, recall or purchase can play before the reply. The server decides damage, cooldowns, inventory, gold and match results. If a stun or target change prevents a move, the client corrects its position.
-- The TV receives live picks and bans, then starts the match ten seconds behind the players. Its final ten seconds play through before the results. Click the delay badge for a live picture. Anyone with access to the host can choose this mode, so use the ten-second option on shared screens for fair play.
+- **0s 直播 / Live** is the default. The TV can see both teams, so keep it away from players or choose **10s 延遲 / Delay** on the desk or match HUD. A delayed feed plays the final ten seconds before the report. ARAM hides team hands and bench swaps from the TV until the match starts.
 - Use 全圖, 藍方 or 紅方 for full or team visibility. Click a portrait or use 1–9 and 0 to track a hero. Drag to pan, pinch or scroll to zoom, and tap 自動導播 to resume following fights and objectives.
 - Listen for ultimate casts, fights, completed items, close escapes and sieges. During lulls the caster rotates between economy, KDA, lane pressure and family banter roughly every five seconds. Major plays take priority. Both players and spectators see the falling crystal overload, burst and settle before the report opens.
-- Commentary starts as text. Turn on **語音播報** to hear it. The host receives the callout, language and mood. The ticker and voice can use **human nicknames**, including for kills, ultimates, steals, item completions and MVP. Use a nickname you’re happy to hear on the TV and send to a speech service. Bots use hero names.
+- **語音播報 / Voice is on by default.** When configured, Fish Audio is tried first. If the TV blocks autoplay, tap once or press a key to play the waiting clip. Mute on the desk or match HUD, or open [text-only TV](http://localhost:7865/?spectate=1&voice=0) to skip voice requests from the outset. The host receives the callout, language and mood. Ticker and voice can use human nicknames. Bots use hero names.
 - The voice button identifies the current source. **Fish** means Fish Audio, **Neural** means Microsoft Edge speech, and **System** means the browser's Web Speech API. Text stays available if playback fails.
 - The report shows a gold curve with event pins, a highlights timeline, MVP and SVP, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
 
@@ -144,7 +154,7 @@ For two voices, set `FISH_AUDIO_VOICE` to two IDs separated by a comma or give t
 
 The optional `mood` on `POST /tts` accepts only `hype`, `shock`, `tense`, `playful` or `calm`. Older clients that send just `lang` and `text` receive calm delivery. The host adds the direction for each model, using parentheses with S1 and brackets with newer models. The cache distinguishes language, voice, mood and text. Web Speech uses the same mood if the network fails. Browser support for pitch varies.
 
-**Privacy.** Rooms stay on your LAN or tailnet. With spectator speech enabled, Fish Audio can receive the callout text including nicknames and use your account’s quota. Edge sends the line to Microsoft. The fallback system voice may use online services depending on your device. Leave speech off for text-only commentary. Use a trusted network and keep the key out of client files, shared archives and source control. Each host keeps up to 240 clips or 24 MiB in memory, shares simultaneous requests and skips Fish for five minutes after an authentication or quota error. Edge uses YunJhe or HsiaoChen for Taiwan, Yunjian for mainland Mandarin and Guy for US English. No Python installation is needed.
+**Privacy.** Rooms stay on your LAN or tailnet. With spectator speech enabled, Fish Audio can receive the callout text including nicknames and use your account’s quota. Edge sends the line to Microsoft. The fallback system voice may use online services depending on your device. Use `?spectate=1&voice=0` for text-only commentary. Use a trusted network and keep the key out of client files, shared archives and source control. Each host keeps up to 240 clips or 24 MiB in memory, shares simultaneous requests and skips Fish for five minutes after an authentication or quota error. Edge uses YunJhe or HsiaoChen for Taiwan, Yunjian for mainland Mandarin and Guy for US English. No Python installation is needed.
 
 For faster replays between rounds and after restarting the host, a private disk cache stores up to 2,000 MP3s or 128 MiB. Clips have hashed filenames and **may contain spoken nicknames**. Only matching language, voice, mood and text reuse a clip. If the folder is unavailable, the game uses memory alone. To clear saved commentary, stop the host and remove its cached MP3s. Changing `TTS_CACHE_DIR` leaves earlier clips in place.
 
@@ -179,13 +189,15 @@ npm run dev
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.
 - `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.
-- `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in both arenas.
+- `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in Classic and Duel.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.
 - `npm run test:portrait` projects all 17 live models and their pedestals in WebKit with a shortened initial viewport and simulated iPhone safe areas.
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
-- `npm run test:multiplayer` drives two browser clients in both arenas, including a QR decode, saved builds and purchases. Set `MOBILE_WEBKIT=1` to run both clients in WebKit with iPhone emulation. `npm run test:broadcast` follows a real match to the downloadable report. Set `SMOKE=1` for just the live controls. Set `NEURAL=1` to include a live speech request after the simulated 503 fallback check.
+- `npm run test:brawl` checks the ARAM home card, solo draft, shopping restrictions and live HUD. `npm run test:aram-party` checks two touch clients, a shared bench, loadouts, death purchase, history and rematch. Use `MOBILE_WEBKIT=1` for mobile WebKit. `MODE=aram FULL=1 npm run test:rooms` exercises all ten LAN seats. `MODE=aram npm run test:broadcast` follows a full bridge match.
+- `npm run test:tv-voice` checks the live feed, autoplay restrictions, a local MP3 response, voice badges and mute across clock changes. It makes no external speech requests. Use `MOBILE_WEBKIT=1` to check WebKit.
+- `npm run test:multiplayer` drives two browser clients in Classic and Duel, including a QR decode, saved builds and purchases. Set `MOBILE_WEBKIT=1` to run both clients in WebKit with iPhone emulation. `npm run test:broadcast` follows a real match to the downloadable report. Set `SMOKE=1` for just the live controls. Set `NEURAL=1` to include a live speech request after the simulated 503 fallback check.
 - `npm run test:halftime` rehearses the rotating standings, archived reports, exports and live handoff in an isolated host. Set `MOBILE_WEBKIT=1` for touch WebKit. After building the client and server, `npm run test:history-restart` plays a full round in a temporary home and checks the bundled host after two restarts.
 - `npm run test:commentary` samples the three broadcast languages over bot matches without calling speech providers. Add `NAMES=1` to the broadcast browser test to follow a human ultimate into the ticker and voice.
 - `npm run measure:voice-cache` times 100 fresh-instance reads from a warm filesystem and 100 memory hits on an 18 KiB synthetic fixture. These timings exclude HTTP, provider latency, decoding and playback.

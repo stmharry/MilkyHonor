@@ -74,7 +74,7 @@ export class Watch {
             (this.pin && this.pin !== room?.code) ||
             (room &&
               (!roomCode(room.code) ||
-                !['duel', 'classic'].includes(room.mode) ||
+                !['duel', 'classic', 'aram'].includes(room.mode) ||
                 !Array.isArray(room.members) ||
                 !Array.isArray(room.banned)))
           )

@@ -19,6 +19,8 @@ import {
   victories,
   welcomes,
 } from './banter.ts'
+import { broadcastMode, shrineName } from './aram.ts'
+import * as aram from './copy/aram.ts'
 import { Headlines } from './headlines.ts'
 import { baseAlarm, perfect, revenge, Rivalries, rivalry } from './drama.ts'
 import { Delivery } from './variety.ts'
@@ -35,6 +37,7 @@ export class Reporter {
   private calls: Callout[] = []
   private cursor = 0
   private previous = -Infinity
+  private nextShrine = 0
   private seen = new Set<number>()
   private live: LiveCommentary
   private headlines: Headlines
@@ -80,8 +83,10 @@ export class Reporter {
       }
     }
     if (!this.calls.length) {
-      const title = tx(l, '奶蛙開播', 'Honor of Milky', '奶蛙开播')
-      const body = this.live.next(welcomes)
+      const title = frame.mode === 'aram'
+        ? broadcastMode(l, frame.mode)
+        : tx(l, '奶蛙開播', 'Honor of Milky', '奶蛙开播')
+      const body = this.live.next(frame.mode === 'aram' ? aram.openings : welcomes)
       record({
         id: 0,
         time: 0,
@@ -106,7 +111,14 @@ export class Reporter {
       this.seen.add(e.id)
       const call = this.highlight(frame, e)
       if (e.type === 'end') finish = call
-      else if (call) record(call, e.ace ? 4 : call.priority)
+      else if (call?.topic === 'shrine') {
+        // Preserve every pickup for the report, but give simultaneous heals
+        // one voice slot and never interrupt a recent play.
+        if (e.time >= this.nextShrine && e.time - this.calls.at(-1)!.time >= 2) {
+          this.nextShrine = e.time + 12
+          record(call)
+        } else this.calls.push(call)
+      } else if (call) record(call, e.ace ? 4 : call.priority)
     }
     // The final gold sample can flag a lead change on the same tick.
     if (finish) record(finish, 5)
@@ -154,6 +166,10 @@ export class Reporter {
       spoken,
     })
 
+    if (f.mode === 'aram' && e.type === 'rune' && e.tag === 'shrine') {
+      const line = this.live.pickup(player(l, f, e.source) ?? who)
+      return { ...call(1, shrineName(l), line, 'calm', line), topic: 'shrine' }
+    }
     if (e.type === 'kill') {
       const { payback, together, count } = this.duels.note(f, e)
       const labels: string[] = []
@@ -213,7 +229,9 @@ export class Reporter {
             ? this.live.next(rivalry)
             : e.flawless && run >= 4
               ? this.live.next(perfect)
-              : this.killLine(e))
+              : f.mode === 'aram'
+                ? this.live.next(e.ace ? aram.aces : aram.picks)
+                : this.killLine(e))
       return call(
         big || e.first || shutdown ? 3 : labels.length || together ? 2 : 1,
         labels.join(' · ') || tx(l, '擊殺', 'Kill', '击杀'),
@@ -224,6 +242,27 @@ export class Reporter {
     }
     if (e.type === 'tower' && e.tag !== 'crystal') {
       const tower = f.units.find((u) => u.id === e.target)
+      if (f.mode === 'aram' && tower?.kind === 'tower') {
+        const inner = tower.tier === 2
+        const actor = player(l, f, e.source) ?? who
+        const title = inner
+          ? tx(l, '水晶暴露', 'Base exposed', '水晶暴露')
+          : tx(l, '中路外塔告破', 'Mid outer tower down', '中路外塔告破')
+        const line = inner
+          ? tx(
+              l,
+              `${actor}拆掉最後一座塔，直通水晶！`,
+              `${actor} takes the last tower! The crystal is exposed!`,
+              `${actor}拆掉最后一座塔，直通水晶！`,
+            )
+          : tx(
+              l,
+              `${actor}推掉外塔，只剩一座塔守著水晶。`,
+              `${actor} takes the outer tower. Just one tower guards the crystal now.`,
+              `${actor}推掉外塔，只剩一座塔守着水晶。`,
+            )
+        return call(inner ? 3 : 2, title, line, 'tense', line)
+      }
       const lane = tower?.lane
       const road = laneName(l, lane)
       const base = tower?.kind === 'tower' && (tower.tier === 3 || f.mode === 'duel')
@@ -242,7 +281,7 @@ export class Reporter {
         line,
       )
     }
-    if (e.type === 'objective' && (e.tag === 'tyrant' || e.tag === 'overlord')) {
+    if (f.mode !== 'aram' && e.type === 'objective' && (e.tag === 'tyrant' || e.tag === 'overlord')) {
       const tyrant = e.tag === 'tyrant'
       const boss = tyrant ? tx(l, '暴君', 'Tyrant') : tx(l, '主宰', 'Overlord')
       const title = e.steal
@@ -254,7 +293,7 @@ export class Reporter {
     }
     if (e.type === 'effect' && e.tag === 'lead') {
       const gold = Math.abs(e.swing ?? 0)
-      const tail = this.live.next(e.comeback ? comebacks : leadChanges)
+      const tail = this.live.next(f.mode === 'aram' ? aram.lead : e.comeback ? comebacks : leadChanges)
       return call(
         e.comeback ? 3 : 2,
         e.comeback ? tx(l, '逆轉', 'Comeback', '逆转') : tx(l, '經濟反超', 'Lead change', '经济反超'),
@@ -270,7 +309,10 @@ export class Reporter {
       const mvp = report(f, f.roster[0]?.id)?.players.find((p) => p.team === team && p.medal === 'MVP')
       const name = mvp && player(l, f, mvp.id)
       const award = name ? tx(l, `本場 MVP 是${name}！`, `MVP goes to ${name}!`, `本场 MVP 是${name}！`) : ''
-      const body = this.headlines.join(award, this.live.next(victories))
+      const victory = f.mode === 'aram'
+        ? tx(l, '水晶碎了，這座橋是他們的了！', 'The crystal falls! The bridge is theirs!', '水晶碎了，这座桥是他们的了！')
+        : this.live.next(victories)
+      const body = this.headlines.join(award, victory)
       return call(3, tx(l, '勝利', 'Victory', '胜利'), body, 'hype', this.headlines.win(who, body))
     }
   }

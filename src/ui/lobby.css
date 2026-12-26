@@ -345,11 +345,13 @@
 }
 .ml-lobby .ml-modes {
   flex: 1;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 0.4em;
 }
 .ml-lobby .ml-arena {
   flex-direction: column;
-  gap: 0.4em;
-  padding: 0.7em 0.2em;
+  gap: 0.18em;
+  padding: 0.5em 0.1em;
   background: radial-gradient(ellipse at top, #41738675, #102c3b80);
 }
 .ml-lobby .ml-arena .ml-icon {
@@ -357,8 +359,8 @@
   font-size: 1.85em;
 }
 .ml-lobby .ml-arena b {
-  margin-right: 0.36em;
   font-size: 1.12em;
+  font-variant-numeric: tabular-nums;
 }
 .ml-lobby .ml-or,
 .ml-lobby .ml-spell-label {
@@ -811,7 +813,8 @@
     padding-inline: 0.15em;
   }
   .ml-lobby .ml-arena {
-    padding: 0.35em 0.12em;
+    padding: 0.3em 0.1em;
+    gap: 0.1em;
   }
   .ml-lobby .ml-roster,
   .ml-lobby .ml-spells {

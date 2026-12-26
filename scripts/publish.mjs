@@ -39,7 +39,7 @@ const allowed = new Set([
 for (const { path, sha256 } of build.assets) {
   if (
     !allowed.has(path) &&
-    !/^(assets\/[\w.-]+\.(?:css|js)|art\/(?:cloudrise|duel|classic)\.webp|portraits\/[a-z]+\.webp|audio\/[a-z-]+\.mp3|voices\/[a-z]+\/(?:select|ultimate|kill)\.mp3|fonts\/[\w-]+\.(?:woff2|txt))$/.test(
+    !/^(assets\/[\w.-]+\.(?:css|js)|art\/(?:cloudrise|duel|classic|aram)\.webp|portraits\/[a-z]+\.webp|audio\/[a-z-]+\.mp3|voices\/[a-z]+\/(?:select|ultimate|kill)\.mp3|fonts\/[\w-]+\.(?:woff2|txt))$/.test(
       path,
     )
   )

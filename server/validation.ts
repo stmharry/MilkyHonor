@@ -1,4 +1,4 @@
-import {ACCESSORIES, DIFFICULTIES, HERO_IDS, LANES, RUNES, SKINS, SPELLS} from '../src/sim/types.ts'
+import {ACCESSORIES, DIFFICULTIES, HERO_IDS, LANES, MODES, RUNES, SKINS, SPELLS} from '../src/sim/types.ts'
 import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
 import {allowSignal} from '../src/sim/signals.ts'
 import {VERSION, type Command} from '../src/net/protocol.ts'
@@ -57,10 +57,12 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
   switch (v.type) {
     case 'spectate': return keys('code','delay') && (v.code === undefined || code(v.code)) &&
       (v.delay === undefined || v.delay === 10 || v.delay === 0)
-    case 'create': return keys('mode','pick') && (v.mode === 'duel' || v.mode === 'classic') && pick(v.pick,items)
+    case 'create': return keys('mode','pick') && member(MODES,v.mode) && pick(v.pick,items)
     case 'join': return keys('code','pick') && code(v.code) && pick(v.pick,items)
     case 'resume': return keys('code','token') && code(v.code) && typeof v.token === 'string' && /^[\w-]{32}$/.test(v.token)
     case 'pick': return keys('pick') && pick(v.pick,items)
+    case 'aram': return keys('current','hero') && member(HERO_IDS,v.current) &&
+      (v.hero === undefined || member(HERO_IDS,v.hero))
     case 'ban': return keys('hero') && member(HERO_IDS,v.hero)
     case 'rules': return keys('rules') && record(v.rules) && only(v.rules,'draft','difficulty') &&
       typeof v.rules.draft === 'boolean' && member(DIFFICULTIES,v.rules.difficulty)

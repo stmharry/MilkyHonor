@@ -67,8 +67,9 @@ export class Hud {
         <div class="mh-map"><canvas aria-label="${tx(l, '小地圖，輕點標記，拖曳查看', 'Minimap, tap to ping or drag to look around', '小地图，轻点标记，拖动查看')}"></canvas></div>
         <div class="mh-timers"></div>
         <div class="mh-supply">
-          <button class="mh-wallet" data-open="shop" title="${this.titles.shop}" aria-label="${this.titles.shop}">
+          <button class="mh-wallet" data-open="shop" title="${this.titles.shop}" aria-label="${this.titles.shop}"${b.mode === 'aram' ? ' aria-describedby="mh-shop-window"' : ''}>
             ${icon('shop', 22)}<b></b>${icon('coin', 16)}
+            ${b.mode === 'aram' ? '<small id="mh-shop-window" role="status"></small>' : ''}
           </button>
           <div class="mh-quick"></div>
         </div>
@@ -109,7 +110,7 @@ export class Hud {
     this.map = new Minimap(this.root.querySelector('canvas')!, b, send)
     this.signals = new Signals(this.root, b, send)
     this.clarity = new Clarity(this.root, b)
-    this.shop = new Shop(b, this.get('.mh-quick'))
+    this.shop = new Shop(b, this.get('.mh-quick'), b.mode === 'aram' ? this.get('#mh-shop-window') : undefined)
     this.root.addEventListener('pointerdown', this.down)
     this.root.addEventListener('click', this.click)
     window.addEventListener('keydown', this.key, true)
@@ -193,7 +194,7 @@ export class Hud {
       this.clarity.release()
       b.menu()
     } else if (d.open) this.open(d.open as Panel)
-    else if (d.buy) b.send({ action: { type: 'buy', item: d.buy } })
+    else if (d.buy) this.shop.buy(d.buy)
     else if (d.lock) {
       const id = Number(d.lock)
       b.send({ action: { type: 'lock', target: b.me().target === id ? 0 : id } })
@@ -339,7 +340,7 @@ export class Hud {
         expires: e.time + 6,
         html: `
         ${source ? portrait(b, source) : icon('sword', 40)}
-        <div><b>${tr(l, title)}</b><small>${tr(l, line)}</small></div>`,
+        <div><b>${tr(l, title)}</b>${f.mode === 'aram' ? '' : `<small>${tr(l, line)}</small>`}</div>`,
       })
     }
   }
@@ -362,7 +363,7 @@ export class Hud {
       if (
         e.type === 'kill' ||
         e.type === 'tower' ||
-        (e.type === 'objective' && (e.tag === 'overlord' || e.tag === 'tyrant'))
+        (f.mode === 'classic' && e.type === 'objective' && (e.tag === 'overlord' || e.tag === 'tyrant'))
       ) {
         this.notice(e, f)
         dirty = true

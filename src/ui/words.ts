@@ -17,6 +17,7 @@ export const lanes: Record<Lane, Words> = {
   roam: ['遊走', 'Roam', '游走'],
 }
 export const modes: Record<Mode, Words> = {
+  aram: ['單中大亂鬥', 'ARAM', '单中大乱斗'],
   duel: ['單挑訓練場', 'Duel arena', '单挑训练场'],
   classic: ['經典峽谷', 'Tea canyon', '经典峡谷'],
 }

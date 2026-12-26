@@ -2,8 +2,13 @@ import { report } from '../meta/report.ts'
 import { items } from '../sim/items.ts'
 import type { BroadcastResult, Highlight } from './types.ts'
 
-function milestones(e: Highlight) {
-  const pins: ('first' | 'ace' | 'tower' | 'tyrant' | 'overlord')[] = []
+function milestones(e: Highlight, shrines: Set<number>) {
+  const pins: ('first' | 'ace' | 'tower' | 'tyrant' | 'overlord' | 'shrine')[] = []
+  // Mark the first pickup per team. All subsequent heals stay in the timeline.
+  if (e.type === 'rune' && e.tag === 'shrine' && !shrines.has(e.team)) {
+    shrines.add(e.team)
+    pins.push('shrine')
+  }
   if (e.first) pins.push('first')
   if (e.ace) pins.push('ace')
   if (e.type === 'tower' && e.tag !== 'crystal') pins.push('tower')
@@ -30,7 +35,7 @@ export function reportLog({ frame, timeline, calls }: BroadcastResult) {
       damage: Math.round(damage),
       taken: Math.round(taken),
       healed: Math.round(healed),
-      earned,
+      earned: Math.round(earned),
       towers: Math.round(towers),
       items: Array.from({ length: 6 }, (_, i) => {
         const key = unit.items[i]
@@ -39,12 +44,17 @@ export function reportLog({ frame, timeline, calls }: BroadcastResult) {
     }
   })
 
+  const shrines = new Set<number>()
   const totals = [0, 0]
   for (const player of players) totals[player.team] += player.earned
   // The final frame need not fall on a regular sampling boundary.
   const gold = timeline.gold
     .filter((p) => p.time < frame.time)
-    .map(({ time, blue, red }) => ({ time, blue, red, lead: blue - red }))
+    .map((p) => {
+      const blue = Math.round(p.blue)
+      const red = Math.round(p.red)
+      return { time: p.time, blue, red, lead: blue - red }
+    })
   gold.push({ time: frame.time, blue: totals[0], red: totals[1], lead: totals[0] - totals[1] })
 
   return {
@@ -54,7 +64,7 @@ export function reportLog({ frame, timeline, calls }: BroadcastResult) {
     kills: { blue: board.kills[0], red: board.kills[1] },
     players,
     gold,
-    milestones: timeline.events.flatMap(milestones),
+    milestones: timeline.events.flatMap((e) => milestones(e, shrines)),
     calls: calls.map(({ id, time, team, title, body, priority }) => ({
       id,
       time,

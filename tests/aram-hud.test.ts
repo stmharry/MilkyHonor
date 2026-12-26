@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { Bridge } from '../src/bridge.ts'
+import { arenas } from '../src/sim/maps.ts'
+import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN, openingGate } from '../src/sim/rules.ts'
+import type { Frame, Input } from '../src/sim/types.ts'
+import { unit } from '../src/sim/units.ts'
+import { commands, keys, padButtons } from '../src/ui/control/input.ts'
+import { objectives } from '../src/ui/hud/events.ts'
+import { mapPoint } from '../src/ui/hud/minimap.ts'
+import { scoreboard, skills } from '../src/ui/hud/panels.ts'
+import { Shop } from '../src/ui/hud/shop.ts'
+
+const arena = arenas.aram
+
+test('shrine row tracks availability and the soonest refill in match time', () => {
+  assert.equal(openingGate('aram'), 3)
+  const f = { mode: 'aram', time: 0, runes: arena.runes.map(() => ARAM_FIRST_SHRINE) } as Frame
+  assert.deepEqual(objectives(f, 'en'), ['Shrines 0/4 · 18s'])
+  f.time = 18
+  assert.deepEqual(objectives(f, 'tw'), ['治療祭壇 4/4'])
+  f.runes[1] = f.time + ARAM_SHRINE_COOLDOWN
+  f.runes[2] = f.time + ARAM_SHRINE_COOLDOWN + 5
+  f.time += 0.5
+  assert.deepEqual(objectives(f, 'cn'), ['治疗祭坛 2/4 · 32s'])
+  f.time = 50
+  assert.deepEqual(objectives(f, 'en'), ['Shrines 3/4 · 5s'])
+  for (const p of arena.runes) {
+    const red = mapPoint(arena, 1, 1 - p.x / 96, 1 - p.z / 32)
+    assert.ok(Math.hypot(red.x - p.x, red.z - p.z) < 1e-6)
+  }
+})
+
+test('ARAM keeps heal and spell and removes recall from the deck and input bindings', () => {
+  const aram = commands('aram')
+  assert.ok(aram.includes('heal') && aram.includes('spell'))
+  assert.ok(!aram.some((key) => keys[key] === 'KeyB' || key === padButtons[14]))
+  for (const mode of ['classic', 'duel'] as const) {
+    assert.ok(commands(mode).includes('recall'))
+    assert.deepEqual(
+      commands(mode).filter((key) => key !== 'recall'),
+      aram,
+    )
+  }
+})
+
+function seat() {
+  const u = unit(1, 'hero', 0, arena.bases[0], 'jungle')
+  u.hero = 'cat'
+  u.gold = 1000
+  u.items = ['knife']
+  u.build = ['flippers']
+  const f = { mode: 'aram', roster: [u], events: [] } as unknown as Frame
+  const sent: Input[] = []
+  const b = {
+    arena,
+    mode: f.mode,
+    team: 0,
+    id: u.id,
+    lang: 'en',
+    me: () => u,
+    frame: () => f,
+    send: (input: Input) => sent.push(input),
+    sound() {},
+    portrait: () => '',
+  } as unknown as Bridge
+  return { u, f, b, sent }
+}
+
+test('scoreboard conceals seat labels and the skills panel explains healing', () => {
+  const { b } = seat()
+  assert.doesNotMatch(scoreboard(b), /Jungle/)
+  assert.match(skills(b), /No recall.*18s.*32s/)
+  for (const lang of ['tw', 'cn'] as const) {
+    b.lang = lang
+    assert.doesNotMatch(scoreboard(b), /打野/)
+    assert.match(skills(b), /回城.*18.*32/)
+  }
+})
+
+// Keep the same nodes across snapshots to exercise the shop's render caches.
+function element() {
+  return {
+    dataset: {},
+    classList: { toggle() {} },
+    setAttribute() {},
+    querySelector: element,
+    querySelectorAll: () => [],
+  } as unknown as HTMLButtonElement
+}
+
+test('shop checks the current life on quick buy and sell, and keeps locked preorders', () => {
+  const { b, u, f, sent } = seat()
+  const buttons: HTMLButtonElement[] = []
+  const quick = {
+    ownerDocument: { createElement: element },
+    append: (button: HTMLButtonElement) => buttons.push(button),
+  } as unknown as HTMLElement
+  const status = element()
+  const shop = new Shop(b, quick, status)
+  const trade = element(),
+    order = element(),
+    rule = element()
+  const panel = element()
+  const nodes = new Map([
+    ['.mh-trade', trade],
+    ['.mh-order', order],
+    ['.mh-shop-rule', rule],
+  ])
+  Object.assign(panel, { querySelector: (key: string) => nodes.get(key) ?? element() })
+  const paint = () => {
+    shop.updateQuick(f, u)
+    shop.update(panel)
+  }
+  shop.open(panel)
+  paint()
+  assert.equal(buttons[0].dataset.buy, 'flippers')
+  assert.equal(trade.disabled, false)
+  shop.handle(panel, { slot: '0' })
+  assert.equal(trade.dataset.sell, '1')
+  // Movement after the paint must invalidate even an enabled button.
+  u.x += 8
+  shop.buy('flippers')
+  shop.handle(panel, { sell: '1' })
+  assert.equal(sent.length, 0)
+  u.state.aramLeftBase = 1
+  u.x = arena.bases[0].x
+  paint()
+  assert.equal(trade.disabled, true)
+  assert.equal(status.dataset.window, 'locked')
+  assert.match(rule.textContent!, /death/)
+  assert.ok(buttons.every((btn) => btn.hidden && btn.disabled && !btn.dataset.buy))
+  shop.handle(panel, { item: 'flippers' })
+  assert.equal(trade.disabled, true)
+  assert.equal(order.hidden, false)
+  shop.handle(panel, { orderToggle: '1' })
+  assert.equal(order.textContent, 'Cancel order')
+  u.hp = 0
+  paint()
+  assert.equal(status.dataset.window, 'dead')
+  assert.equal(trade.disabled, false)
+  assert.equal(buttons[0].dataset.order, 'flippers')
+  shop.buy('flippers')
+  shop.handle(panel, { slot: '0' })
+  shop.handle(panel, { sell: '1' })
+  assert.deepEqual(sent, [
+    { action: { type: 'buy', item: 'flippers' } },
+    { action: { type: 'sell', index: 0 } },
+  ])
+  u.hp = 1000
+  delete u.state.aramLeftBase
+  paint()
+  assert.equal(status.dataset.window, 'base')
+  assert.equal(trade.dataset.sell, '1')
+  assert.equal(buttons[0].dataset.order, 'flippers')
+  assert.equal(buttons[0].disabled, false)
+  f.events.push({
+    id: 1,
+    source: 1,
+    target: 1,
+    team: 0,
+    type: 'buy',
+    amount: 1,
+    tag: 'flippers',
+    time: 30,
+    x: 5,
+    z: 16,
+  })
+  paint()
+  assert.equal(buttons[0].dataset.order, undefined)
+})

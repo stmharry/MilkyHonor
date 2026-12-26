@@ -3,6 +3,7 @@ import type { Arena, Vec } from '../sim/types.ts'
 import { add, dir, dist } from '../sim/math.ts'
 import { garden, sampler, tau } from './terrain/garden.ts'
 import { paving, margin } from './terrain/paving.ts'
+import { sunweave } from './terrain/sunweave.ts'
 
 // A repeatable plate of curved glints and broad, overlapping ribbons. Two
 // samples drift across one another on the river and the surrounding lagoon.
@@ -36,6 +37,7 @@ function reflections() {
 }
 
 export function makeTerrain(arena: Arena) {
+  if (arena.mode === 'aram') return sunweave(arena)
   const root = new THREE.Group()
   root.name = 'Terraced tea gardens'
   const random = sampler(931)

@@ -2,13 +2,14 @@ import type { Frame, HeroId, Input, Mode, PickConfig, Score, Stats, Unit } from 
 import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 
-export const VERSION = 3
+export const VERSION = 4
 export type Command =
   | { type: 'spectate'; code?: string; delay?: Delay }
   | { type: 'create'; mode: Mode; pick: PickConfig }
   | { type: 'join'; code: string; pick: PickConfig }
   | { type: 'resume'; code: string; token: string }
   | { type: 'pick'; pick: PickConfig }
+  | { type: 'aram'; current:HeroId; hero?:HeroId }
   | { type: 'ban'; hero: HeroId }
   | { type: 'rules'; rules: PartyRules }
   | { type: 'draft'; turn:number; hero:HeroId; pick?: PickConfig }

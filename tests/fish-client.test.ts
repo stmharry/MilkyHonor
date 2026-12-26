@@ -36,7 +36,11 @@ function client(t: TestContext, ...responses: (Response | Promise<Response>)[]) 
     createBufferSource = () => new Source()
     decodeAudioData = async () => ({ duration: 2 })
   }
+  const gestures = new EventTarget()
   const browser = {
+    addEventListener: gestures.addEventListener.bind(gestures),
+    removeEventListener: gestures.removeEventListener.bind(gestures),
+    dispatchEvent: gestures.dispatchEvent.bind(gestures),
     AudioContext: Context,
     navigator: { onLine: true },
     SpeechSynthesisUtterance: class {
@@ -138,7 +142,7 @@ test('the newest queued copy retains its own mood and clips on code points', asy
   assert.equal(utterances[0].pitch, 1.08)
 })
 
-test('Fish is shown only during playback, including reference-tagged audio, and Edge stays neural', async (t) => {
+test('Fish persists between clips until another provider actually plays', async (t) => {
   const { voice, say, playing, spoken } = client(t, clip(), clip('en-US-GuyNeural'), clip('fish:s2:0123abcd'))
   say('Opening')
   assert.equal(voice.mode, 'pending')
@@ -146,7 +150,7 @@ test('Fish is shown only during playback, including reference-tagged audio, and 
   assert.equal(voice.mode, 'fish')
   say('Tower')
   playing[0].onended!()
-  assert.equal(voice.mode, 'pending')
+  assert.equal(voice.mode, 'fish')
   await setImmediate()
   assert.equal(voice.mode, 'neural')
   say('Victory', 5)
@@ -154,7 +158,7 @@ test('Fish is shown only during playback, including reference-tagged audio, and 
   await setImmediate()
   assert.equal(voice.mode, 'fish')
   playing[2].onended!()
-  assert.equal(voice.mode, 'pending')
+  assert.equal(voice.mode, 'fish')
   assert.deepEqual(spoken, [])
 })
 
@@ -235,7 +239,7 @@ test('a Fish clip that cannot start is disconnected and falls back to Web Speech
   assert.deepEqual(spoken, ['Tower. Call'])
 })
 
-for (const failure of ['503', 'offline', 'wrong type', 'empty', 'decode', 'invalid duration', 'suspended']) {
+for (const failure of ['503', 'offline', 'wrong type', 'empty', 'decode', 'invalid duration']) {
   test(`${failure} uses Web Speech without a Fish badge`, async (t) => {
     const body = failure === 'empty' ? '' : 'audio'
     const type = failure === 'wrong type' ? 'text/plain' : 'audio/mpeg'
@@ -244,7 +248,6 @@ for (const failure of ['503', 'offline', 'wrong type', 'empty', 'decode', 'inval
     if (failure === 'offline') browser.navigator.onLine = false
     if (failure === 'decode') audio.decodeAudioData = () => Promise.reject(Error())
     if (failure === 'invalid duration') audio.decodeAudioData = async () => ({ duration: -1 })
-    if (failure === 'suspended') audio.state = 'suspended'
     say('Tower')
     await setImmediate()
     assert.equal(requests.length, failure === 'offline' ? 0 : 1)
@@ -253,3 +256,50 @@ for (const failure of ['503', 'offline', 'wrong type', 'empty', 'decode', 'inval
     assert.equal(playing.length, 0)
   })
 }
+
+for (const event of ['pointerdown', 'keydown']) {
+  test('a valid Fish clip waits past the deadline for ' + event + ' without a system fallback', async (t) => {
+    const { say, voice, browser, audio, spoken, playing, requests } = client(t, clip())
+    audio.state = 'suspended'
+    let attempts = 0
+    audio.resume = async () => {
+      attempts++
+      if (attempts === 1) {
+        if (event === 'keydown') throw new Error('gesture required')
+        return new Promise<void>(() => {})
+      }
+      audio.state = 'running'
+    }
+    say('Tribune')
+    await setImmediate()
+    t.mock.timers.tick(10000)
+    assert.equal(requests[0].aborted, false)
+    assert.deepEqual(spoken, [])
+    assert.equal(playing.length, 0)
+    browser.dispatchEvent(new Event(event))
+    await setImmediate()
+    browser.dispatchEvent(new Event('pointerdown'))
+    browser.dispatchEvent(new Event('keydown'))
+    assert.equal(attempts, 2)
+    assert.equal(playing.length, 1)
+    assert.equal(voice.mode, 'fish')
+    playing[0].onended!()
+    assert.equal(voice.mode, 'fish')
+    assert.deepEqual(spoken, [])
+  })
+}
+
+test('muting while awaiting an autoplay gesture discards pending audio and removes both listeners', async (t) => {
+  const { say, voice, browser, audio, spoken, playing } = client(t, clip())
+  audio.state = 'suspended'
+  const resume = t.mock.method(audio, 'resume')
+  say('Tribune')
+  await setImmediate()
+  voice.setVoice(false)
+  browser.dispatchEvent(new Event('keydown'))
+  browser.dispatchEvent(new Event('pointerdown'))
+  await setImmediate()
+  assert.equal(resume.mock.callCount(), 1)
+  assert.equal(playing.length, 0)
+  assert.deepEqual(spoken, [])
+})

@@ -1,6 +1,8 @@
 import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import type { Lang, Team, Words } from '../sim/types.ts'
+import { shrineName } from './aram.ts'
+import { pickup } from './copy/aram.ts'
 import type { Moment, SavedMatch } from './history.ts'
 import type { ReportLog } from './report-data.ts'
 
@@ -40,6 +42,7 @@ function callout(lang: Lang, players: ReportLog['players'], moment: Moment) {
       tx(lang, `${source}擊殺了${target}。`, `${source} defeated ${target}.`, `${source}击杀了${target}。`),
     )
   }
+  if (kind === 'shrine') return call(1, shrineName(lang), pickup(lang, source, 0))
   if (kind === 'tower') {
     return call(
       2,

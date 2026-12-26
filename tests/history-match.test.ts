@@ -162,3 +162,21 @@ test('long tapes stay bounded and chronological with chart endpoints, multikills
   assert.equal(repeated.moments.length, 512)
   assert.equal(repeated.moments.at(-1)?.kind, 'end')
 })
+
+test('older fractional input produces integer player totals, chart leads and saved match history', () => {
+  const { world: frame } = new Game({ mode: 'duel', players: [] })
+  frame.winner = 0
+  frame.time = 65
+  frame.roster[0].score.earned = 1560.75
+  frame.roster[1].score.earned = 1042.25
+  const timeline = { gold: [{ time: 5, blue: 85.25, red: 155.5 }], events: [] }
+  const log = reportLog({ frame, timeline, code: '0123', calls: [] })
+  const archive = saveMatch(frame, timeline, new Set([1]), endedAt)!
+  for (const item of [log, archive]) {
+    assert.deepEqual(item.players.map((p) => p.earned), [1561, 1042])
+    assert.deepEqual(item.gold, [
+      { time: 5, blue: 85, red: 156, lead: -71 },
+      { time: 65, blue: 1561, red: 1042, lead: 519 },
+    ])
+  }
+})

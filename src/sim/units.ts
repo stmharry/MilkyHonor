@@ -29,22 +29,24 @@ export function lineup(opts:Options,random:()=>number):PickConfig[] {
   if(!pool.length) throw Error('No heroes available')
   for(const team of [0,1] as const) {
     const side=picks.filter(p=>p.team===team)
-    const slots:Lane[]=opts.mode==='classic'?[...LANES]:['mid']
+    const slots:Lane[]=opts.mode==='duel'?['mid']:[...LANES]
     if(side.length>slots.length) throw Error('Team full')
     for(const p of side) {
       if(!pool.includes(p.hero)) throw Error('Unavailable hero')
       const i=slots.indexOf(p.lane)
       if(i<0 && opts.mode==='classic') throw Error('Lane taken')
-      slots.splice(Math.max(0,i),1)
+      // In a brawl each lane ID identifies a spawn slot, not a route.
+      const [slot]=slots.splice(Math.max(0,i),1)
+      if(opts.mode==='aram') p.lane=slot
       if(opts.mode==='duel') p.lane='mid'
     }
     for(const lane of slots) {
       const unused=pool.filter(id=>!picks.some(p=>p.team===team&&p.hero===id))
-      const fitting=opts.mode==='duel'?unused.filter(id=>!picks.some(p=>p.hero===id)):unused.filter(id=>heroes[id].lanes.includes(lane))
+      const fitting=opts.mode==='aram'?unused:opts.mode==='duel'?unused.filter(id=>!picks.some(p=>p.hero===id)):unused.filter(id=>heroes[id].lanes.includes(lane))
       const choices=fitting.length?fitting:unused.length?unused:pool
       const hero=choices[Math.floor(random()*choices.length)]
       picks.push({name:heroes[hero].name[0],team,lane,hero,bot:true,
-        spell:lane==='jungle'?'smite':lane==='roam'?'heal':heroes[hero].range<4?'execute':'flash'})
+        spell:opts.mode==='aram'?(heroes[hero].lanes.includes('roam')?'heal':heroes[hero].range<4?'execute':'flash'):lane==='jungle'?'smite':lane==='roam'?'heal':heroes[hero].range<4?'execute':'flash'})
     }
   }
   return picks
@@ -108,7 +110,7 @@ export function unit(id:number,kind:Kind,team:Side,p:Vec,lane:Lane='mid'):Unit{
 }
 export function addPlayer(id:number,p:PickConfig,arena:Arena,difficulty:Difficulty='normal') {
   const spawn=pos(arena.bases[p.team])
-  if(arena.mode==='classic'){
+  if(arena.mode!=='duel'){
     const angle=LANES.indexOf(p.lane)*Math.PI*.4
     spawn.x+=Math.cos(angle)*1.8
     spawn.z+=Math.sin(angle)*1.8
@@ -122,7 +124,7 @@ export function addPlayer(id:number,p:PickConfig,arena:Arena,difficulty:Difficul
   u.build=p.build?.length?[...p.build]:recommended(p.hero,arena.mode)
   u.runes=p.runes?.slice(0,3)??[]
   u.skin=p.skin;u.accessory=p.accessory
-  award(u,400)
+  award(u,arena.mode==='aram'?1050:400)
   refresh(u,true)
   return u
 }
@@ -140,15 +142,16 @@ export function settle(u:Unit,f:Frame) {
   if(champion(u))return
   const [r,hp,ad,range,speed,interval,armor]=wildlife[u.kind as keyof typeof wildlife]
   const duel=f.mode==='duel'
-  const growth=Math.min(1.8,f.time/450)
-  const scale=building(u)?(duel?.7:.92+u.tier*.055):u.team===2?1+growth:1+growth*(duel?1:1.45)
+  const aram=f.mode==='aram'
+  const growth=Math.min(1.8,f.time/(aram?275:450))
+  const scale=building(u)?(duel?.7:aram?1.2+u.tier*.075:.92+u.tier*.055):u.team===2?1+growth:1+growth*(duel?1:1.45)
   u.r=r
   u.hp=Math.round(hp*scale)
   Object.assign(u.stats,{hp:u.hp,mp:0,ad:Math.round(ad*(building(u)?1:1+growth*.84)),armor,mr:armor,speed,interval,range,regen:0})
 }
 export function canSiege(f:Frame,u:Unit){
   if(u.kind==='tower')return !f.units.some(v=>v.team===u.team&&v.kind==='tower'&&v.lane===u.lane&&v.tier<u.tier&&alive(v))
-  if(u.kind==='crystal')return (f.mode==='duel'?['mid']:['mid','clash','farm']).some(l=>!f.units.some(v=>v.team===u.team&&v.kind==='tower'&&v.lane===l&&alive(v)))
+  if(u.kind==='crystal')return (f.mode!=='classic'?['mid']:['mid','clash','farm']).some(l=>!f.units.some(v=>v.team===u.team&&v.kind==='tower'&&v.lane===l&&alive(v)))
   return true
 }
 export function discount(f:Frame,side:Side){return f.roster.some(u=>u.team===side&&u.hero==='mouse')}

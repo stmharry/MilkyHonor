@@ -11,8 +11,8 @@ import { VERSION, decodeReply, expand } from '../src/net/protocol.ts'
 
 const host = process.env.SITE ? undefined : (await import('../dist-server/server.mjs')).createGameServer()
 const sockets = []
-const mode = process.env.MODE === 'duel' ? 'duel' : 'classic'
-const full = process.env.FULL === '1' && mode === 'classic'
+const mode = ['duel', 'aram'].includes(process.env.MODE) ? process.env.MODE : 'classic'
+const full = process.env.FULL === '1' && mode !== 'duel'
 try {
   if (host) {
     host.server.listen(0, '127.0.0.1')
@@ -114,12 +114,12 @@ try {
   await until(() => a.token, 'room')
   const { code } = a.room
   assert.match(code, /^\d{4}$/)
-  tv.send('spectate', { code })
+  tv.send('spectate', { code, delay: 10 })
   b.send('join', {
     code,
     pick: {
       team: 1,
-      lane: mode === 'classic' ? 'roam' : 'mid',
+      lane: mode !== 'duel' ? 'roam' : 'mid',
       hero: 'egg',
       spell: 'heal',
       name: 'Session B',
@@ -156,10 +156,33 @@ try {
   }
   for (const guest of seats.slice(1)) guest.send('ready', { ready: true })
   await until(() => a.room.members.slice(1).every((m) => m.ready), 'all guests ready')
+  if (mode === 'aram') {
+    a.send('start')
+    await until(() => seats.every((p) => p.room.aram), 'deal')
+    assert(!tv.lobby.aram)
+    const locked = await (await fetch(new URL('/lan', site))).json()
+    assert(locked.rooms.find((r) => r.code === code)?.locked, 'deal must lock discovery')
+    assert(b.room.members[0].concealed)
+    const current = a.room.members[0].hero
+    const red = structuredClone(b.room.aram)
+    assert.equal(new Set(a.room.aram.hands).size, 5)
+    assert.equal(a.room.aram.dice, 2)
+    a.send('aram', { current })
+    await until(() => a.room.aram?.bench.includes(current), 'rolled')
+    assert.equal(a.room.aram.dice, 1)
+    assert.deepEqual(b.room.aram, red)
+    a.send('aram', { current: a.room.members[0].hero, hero: current })
+    await until(() => a.room.members[0].hero === current, 'reclaimed from bench')
+    assert.equal(a.room.aram.dice, 1)
+    assert.deepEqual(b.room.aram, red)
+    assert(!tv.lobby.aram)
+    for (const guest of seats.slice(1)) guest.send('ready', { ready: true })
+    await until(() => a.room.members.slice(1).every((m) => m.ready), 'all guests ready with deal')
+  }
   const start = performance.now()
   a.send('start')
   await until(() => seats.every((p) => p.frame), 'initial frames')
-  assert.equal(a.frame.roster.filter((r) => r.bot).length, (mode === 'classic' ? 10 : 2) - seats.length)
+  assert.equal(a.frame.roster.filter((r) => r.bot).length, (mode === 'duel' ? 2 : 10) - seats.length)
   assert.equal(new Set(seats.map((p) => p.id)).size, seats.length)
   for (const guest of seats.slice(1)) {
     guest.send('input', { input: { action: { type: 'buy', item: 'knife' } } })
@@ -198,7 +221,7 @@ try {
   await until(() => tv.first, 'delayed frame', 14500)
   const delay = tv.first - start
   assert(delay >= 9910, 'Early spectator feed')
-  assert.equal(tv.frame.roster.filter((r) => r.x >= 0).length, mode === 'classic' ? 10 : 2)
+  assert.equal(tv.frame.roster.filter((r) => r.x >= 0).length, mode === 'duel' ? 2 : 10)
   await until(() => tv.frame.tick >= 10, 'delayed motion')
   assert(tv.frame.tick <= a.frame.tick - 196)
   assert.deepEqual(errors, [])

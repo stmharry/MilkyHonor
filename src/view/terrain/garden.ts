@@ -5,7 +5,7 @@ export const tau = Math.PI * 2
 export function sampler(seed: number) {
   return () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
 }
-type Point = [number, number, number]
+export type Point = [number, number, number]
 const { sin, cos } = Math
 const offset = ([x, y, z]: Point, a: number, r: number, h = 0): Point => [
   x + r * cos(a),
@@ -512,5 +512,5 @@ export function garden(clock: { value: number }) {
       },
     }
   }
-  return { rock, grass, lily, tuft, cliff, falls, banner, fountain, islands, finish }
+  return { rock, grass, lily, tuft, cliff, falls, banner, fountain, islands, finish, at, tree, mass }
 }

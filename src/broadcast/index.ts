@@ -7,7 +7,7 @@ import type { Room } from '../net/api.ts'
 import { Watch } from '../net/watch.ts'
 import { endpoint, isPages, roomCode } from '../ui/lobby/address.ts'
 import { words } from '../ui/lobby/words.ts'
-import type { BroadcastActions, BroadcastState, Delay, Portrait, Timeline } from './types.ts'
+import { initialBroadcastState, type BroadcastActions, type Delay, type Portrait, type Timeline } from './types.ts'
 import { Desk, type DeskState } from './desk.ts'
 import { Director } from './director.ts'
 import { Reporter } from './reporter.ts'
@@ -34,17 +34,7 @@ export class Broadcast {
   private frame?: Frame
   private timeline = blank()
   private s: DeskState
-  private state: BroadcastState = {
-    camera: 'auto',
-    vision: 'full',
-    code: '',
-    delay: 10,
-    autoFollow: true,
-    connected: false,
-    voice: false,
-    speechAvailable: false,
-    calls: [],
-  }
+  private state = initialBroadcastState()
   private actions: BroadcastActions
   private stopped = false
 
@@ -69,7 +59,15 @@ export class Broadcast {
         /* private mode */
       }
     }
-    this.s = { pin: roomCode(pin) ? pin : undefined, delay: 10, address, custom, status: 'idle' }
+    if (direct && query.get('voice') === '0') this.state.voice = false
+    this.s = {
+      pin: roomCode(pin) ? pin : undefined,
+      delay: this.state.delay,
+      voice: this.state.voice,
+      address,
+      custom,
+      status: 'idle',
+    }
     this.actions = {
       exit,
       camera: (value) => {
@@ -82,8 +80,10 @@ export class Broadcast {
       },
       delay: (value) => this.switchClock(value),
       voice: (value) => {
-        this.reporter?.setVoice(value, true)
-        this.state.voice = !!this.reporter?.voice
+        if (this.reporter) this.reporter.setVoice(value, true)
+        else this.speech?.setVoice(value)
+        this.s.voice = this.state.voice = this.speech?.voice ?? value
+        this.desk?.update(this.s)
         this.refresh()
       },
       autoFollow: (value) => this.connect(value ? '' : this.state.code, this.s.address),
@@ -106,6 +106,7 @@ export class Broadcast {
     else
       this.desk = new Desk(this.host, this.lang, this.portrait, this.s, {
         exit: this.exit,
+        voice: this.actions.voice,
         delay: (value) => this.switchClock(value),
         watch: (code, address) => this.connect(code, address),
       })
@@ -144,9 +145,9 @@ export class Broadcast {
     this.s.room = undefined
     if (this.socket !== url) {
       this.speech?.setVoice(false)
-      this.state.voice = false
       this.socket = url
       this.speech = new CommentarySpeech(this.lang, url)
+      this.speech.setVoice(this.state.voice)
     }
     this.watch = new Watch(url, this.s.pin, this.s.delay, {
       status: (status) => {
@@ -220,7 +221,7 @@ export class Broadcast {
   private refresh() {
     if (this.frame && this.hud && this.director) {
       this.state.voiceMode = this.reporter?.voiceMode
-      this.state.voice = !!this.reporter?.voice
+      this.s.voice = this.state.voice = !!this.reporter?.voice
       this.state.speechAvailable = !!this.reporter?.available
       this.state.camera = this.director.mode
       this.hud.update(this.frame, this.state)

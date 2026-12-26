@@ -1,0 +1,207 @@
+import { tx } from '../../i18n.ts'
+import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN, ARAM_WAVE, openingGate } from '../../sim/rules.ts'
+import type { Lang, Words } from '../../sim/types.ts'
+
+export const openings: Words[] = [
+  [
+    `第 ${openingGate('aram')} 秒開閘，十人同走中路！花園橋上誰先出手？`,
+    `Gates open at ${openingGate('aram')} seconds. Ten heroes, one lane. Who strikes first on the garden bridge?`,
+    `第 ${openingGate('aram')} 秒开闸，十人同走中路！花园桥上谁先出手？`,
+  ],
+  [
+    '兩座塔守一顆水晶，五人得一起過橋！',
+    'Two towers guard each crystal. It takes five to cross this bridge!',
+    '两座塔守一颗水晶，五人得一起过桥！',
+  ],
+  [
+    `開局第 ${ARAM_FIRST_SHRINE} 秒，橋上四座治療神壇亮起。誰先卡位？`,
+    `Four healing shrines light up at ${ARAM_FIRST_SHRINE} seconds. Who gets there first?`,
+    `开局第 ${ARAM_FIRST_SHRINE} 秒，桥上四座治疗神坛亮起。谁先卡位？`,
+  ],
+]
+
+export const tactics: Words[] = [
+  [
+    '橋邊的草叢能藏人，探草的技能留好了。',
+    'Save a spell to check the brush along the bridge.',
+    '桥边的草丛能藏人，探草的技能留好了。',
+  ],
+  [
+    '出門就不能買裝了，陣亡時才有下一次機會。',
+    'Once you leave spawn, your next chance to buy comes on death.',
+    '出门就不能买装备了，阵亡时才有下一次机会。',
+  ],
+  [
+    '這裡不能回城，泉水也不會額外回血。每次換血都得算清楚。',
+    'No recall or bonus fountain healing here. Every trade counts.',
+    '这里不能回城，泉水也不会额外回血。每次换血都得算清楚。',
+  ],
+  [
+    '先讓受傷的隊友靠過來，再踩綠色神壇。',
+    'Let wounded allies get close before taking the green shrine.',
+    '先让受伤的队友靠过来，再踩绿色神坛。',
+  ],
+  [
+    '中路這麼窄，前後排錯開一點，別一起吃招。',
+    'Stagger the front and back lines. One spell can cover half the bridge.',
+    '中路这么窄，前后排错开一点，别一起吃技能。',
+  ],
+  [
+    '前排要往前衝，先看後排跟不跟得上。',
+    'Before diving in, check how far the backline can reach.',
+    '前排要往前冲，先看后排跟不跟得上。',
+  ],
+  [
+    '橋上追得越深，離下一波援兵就越遠。',
+    'Every step in pursuit leaves reinforcements a step farther away.',
+    '桥上追得越深，离下一波援兵就越远。',
+  ],
+  [
+    '躲過第一輪技能，才有空間往橋中央走。',
+    'Dodge that first volley to make room in the middle of the bridge.',
+    '躲过第一轮技能，才有空间往桥中央走。',
+  ],
+]
+
+export const contests: Words[] = [
+  [
+    '兩隊都靠近綠色神壇了，誰能先補到血？',
+    'Both teams are closing on the green shrine. Who gets the heal?',
+    '两队都靠近绿色神坛了，谁能先补到血？',
+  ],
+  [
+    '神壇亮著，兩邊都在旁邊！能把對手逼開嗎？',
+    'The shrine is up and both sides are in reach. Can they force a retreat?',
+    '神坛亮着，两边都在旁边！能把对手逼开吗？',
+  ],
+  [
+    '兩邊都想搶這口治療，小心神壇上的控場！',
+    'Both sides want that heal. Watch for a stun right on the shrine!',
+    '两边都想抢这口治疗，小心神坛上的控制！',
+  ],
+]
+
+export function pickup(l: Lang, who: string, variant: number) {
+  switch (variant) {
+    case 0:
+      return tx(
+        l,
+        `${who}啟動綠色神壇，附近的隊友也能回血！`,
+        `${who} claims the green shrine! Nearby allies share the heal.`,
+        `${who}激活绿色神坛，附近的队友也能回血！`,
+      )
+    case 1:
+      return tx(
+        l,
+        `${who}拿到治療，這座神壇要等 ${ARAM_SHRINE_COOLDOWN} 秒才會再亮。`,
+        `${who} takes the heal. That shrine recharges in ${ARAM_SHRINE_COOLDOWN} seconds.`,
+        `${who}拿到治疗，这座神坛要等 ${ARAM_SHRINE_COOLDOWN} 秒才会再亮。`,
+      )
+    default:
+      return tx(
+        l,
+        `${who}收下治療神壇，這回能多撐一輪嗎？`,
+        `${who} gets the shrine. Enough healing to survive another volley?`,
+        `${who}收下治疗神坛，这回能多撑一轮吗？`,
+      )
+  }
+}
+
+export const waves: Words[] = [
+  [
+    `中路每 ${ARAM_WAVE} 秒一波，清得慢就要接兩波了。`,
+    `A wave every ${ARAM_WAVE} seconds. Clear too slowly and they stack up.`,
+    `中路每 ${ARAM_WAVE} 秒一波，清得慢就要接两波了。`,
+  ],
+  [
+    '小兵上橋，誰來掩護這波推進？',
+    'Minions on the bridge. Who escorts the push?',
+    '小兵上桥，谁来掩护这波推进？',
+  ],
+  [
+    '兩波兵在橋上碰頭，先清完就能往前站。',
+    'When the waves meet, the faster clear earns room to advance.',
+    '两波兵在桥上碰头，先清完就能往前站。',
+  ],
+  [
+    '清兵還是留招打團？中路就要交手了。',
+    'Spend spells on the wave or save them for the brawl?',
+    '清兵还是留技能打团？中路就要交手了。',
+  ],
+]
+
+export const brawls: Words[] = [
+  [
+    '橋面擠滿了，誰能護住後排？',
+    'Crowded bridge! Who can protect the backline?',
+    '桥面挤满了，谁能护住后排？',
+  ],
+  [
+    '中路打成一團，盯緊第一個交閃現的人！',
+    'Brawl in mid! Watch who burns Flash first!',
+    '中路打成一团，盯紧第一个交闪现的人！',
+  ],
+  [
+    '橋上這一團，控場能接上嗎？',
+    'Can they chain their stuns in this bridge fight?',
+    '桥上这一团，控制能接上吗？',
+  ],
+  [
+    '這團要是拉開，誰還有技能追？',
+    'If the fight breaks up, who has a spell left to chase?',
+    '这团要是拉开，谁还有技能追？',
+  ],
+]
+
+export const sieges: Words[] = [
+  [
+    '先清兵，別讓對手再多拆一下！',
+    'Clear the wave before they land another hit!',
+    '先清兵，别让对手再多拆一下！',
+  ],
+  ['橋上沒地方讓了，能守下來嗎？', 'Running out of bridge. Can they hold?', '桥上没地方让了，能守下来吗？'],
+  ['要守塔，就得有人往前站。', 'Someone has to step up to save that tower.', '要守塔，就得有人往前站。'],
+]
+
+export const aces: Words[] = [
+  ['橋上守軍全倒！兵線到哪了？', 'The defense is down! Where’s the wave?', '桥上守军全倒！兵线到哪了？'],
+  ['五個人都在讀秒，能推多遠？', 'Five respawn timers. How far can they push?', '五个人都在读秒，能推多远？'],
+  ['團滅！盯緊第一個復活的時間。', 'Ace! Watch for that first respawn.', '团灭！盯紧第一个复活的时间。'],
+]
+
+export const picks: Words[] = [
+  ['橋上少一人，還要接團嗎？', 'One down on the bridge. Keep fighting?', '桥上少一人，还要接团吗？'],
+  [
+    '注意復活時間，援兵還得走過橋。',
+    'Watch the respawn timer. There’s still a bridge to cross.',
+    '注意复活时间，援兵还得走过桥。',
+  ],
+  ['先數還能打的，再決定追多遠。', 'Count the survivors before chasing.', '先数还能打的，再决定追多远。'],
+  ['能把這一分換成推進的空間嗎？', 'Can they turn that kill into a push?', '能把这一分换成推进的空间吗？'],
+  ['下一個目標會是誰？', 'Who’s next in their sights?', '下一个目标会是谁？'],
+  ['看看小兵過橋了沒！', 'Has the wave crossed the bridge yet?', '看看小兵过桥了没！'],
+  [
+    '倒下的這位，現在可以換裝了。',
+    'A chance to upgrade gear during the respawn.',
+    '倒下的这位，现在可以换装备了。',
+  ],
+  ['先別急著追，草叢裡有人嗎？', 'Before chasing, who’s checked the brush?', '先别急着追，草丛里有人吗？'],
+]
+
+export const lead: Words[] = [
+  [
+    '出門後金幣花不掉，還得看身上的裝備。',
+    'Gold stays unspent out on the bridge. Check the items.',
+    '出门后金币花不掉，还得看身上的装备。',
+  ],
+  [
+    '經濟超前，能搶下橋中央嗎？',
+    'Ahead on gold. Can they take the center of the bridge?',
+    '经济超前，能抢下桥中央吗？',
+  ],
+  [
+    '等兩邊補過裝，再看這波團怎麼打。',
+    'Watch the next fight once both sides upgrade.',
+    '等两边补过装备，再看这波团怎么打。',
+  ],
+]

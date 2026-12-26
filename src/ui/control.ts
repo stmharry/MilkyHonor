@@ -4,7 +4,7 @@ import { heroes } from '../sim/heroes.ts'
 import type { Action, Vec } from '../sim/types.ts'
 import { activeItem, cooldown, Deck, unavailable } from './control/deck.ts'
 import {
-  canTarget, keys, padButtons, project, slots, stick, throwVector,
+  canTarget, commands, keys, padButtons, project, slots, stick, throwVector,
   type AttackKey, type CastKey, type Key, type Point, type Shape
 } from './control/input.ts'
 import './control.css'
@@ -15,7 +15,6 @@ type Cast = {
   cancel?:DOMRect; distance:number
 }
 type Joystick = { id:number; center:Point; radius:number; offset?:Point }
-const actions = Object.keys(keys) as Key[]
 const skillKeys = ['q','e','r'] as const
 const directions = ['KeyW','KeyA','KeyS','KeyD']
 const zero = {x:0,z:0}
@@ -23,6 +22,7 @@ const point = (e:PointerEvent) => ({ x:e.clientX, y:e.clientY })
 
 export class Control {
   private deck:Deck
+  private actions:Key[]
   private events = new AbortController()
   private held = new Set<string>()
   private attacks = new Map<Source,AttackKey>()
@@ -44,7 +44,8 @@ export class Control {
   private padDenied = false
 
   constructor(private host:HTMLElement, private bridge:Bridge) {
-    this.deck = new Deck(host)
+    this.actions = commands(bridge.mode)
+    this.deck = new Deck(host,this.actions)
     const {signal} = this.events
     const {root} = this.deck
     root.addEventListener('pointerdown',this.down,{signal})
@@ -193,6 +194,7 @@ export class Control {
   }
 
   private press(source:Source,key:Key,start?:Point) {
+    if (!this.actions.includes(key)) return
     const me = this.bridge.me(), now = this.bridge.frame().time
     if (key === 'attack' || key === 'last' || key === 'push') {
       if (unavailable(key,me,now)) return
@@ -279,7 +281,7 @@ export class Control {
     }
     const altW = e.code === 'KeyW' && e.getModifierState(this.host.dataset.skillModifier || 'Shift')
     if (!altW && (e.ctrlKey || e.altKey || e.metaKey)) return
-    const key = altW ? 'e' : actions.find(k => keys[k] === e.code)
+    const key = altW ? 'e' : this.actions.find(k => keys[k] === e.code)
     if (!key && !directions.includes(e.code)) return
     if (e.code === 'Space' && e.target instanceof Element && e.target.closest('button,a')) return
     e.preventDefault()

@@ -1,3 +1,4 @@
+import { broadcastMode } from './aram.ts'
 import { tr, tx } from '../i18n.ts'
 import type { Room } from '../net/api.ts'
 import { heroes } from '../sim/heroes.ts'
@@ -15,6 +16,7 @@ export interface DeskState {
   address: string
   pin?: string
   room?: Room
+  voice: boolean
   delay: Delay
   status: 'connecting' | 'connected' | 'retrying' | 'idle'
   error?: string
@@ -22,6 +24,7 @@ export interface DeskState {
 type Actions = {
   exit(): void
   watch(pin: string, address: string): void
+  voice(value: boolean): void
   delay(value: Delay): void
 }
 
@@ -46,7 +49,10 @@ export class Desk {
     el.innerHTML = `<div class="bd-dial">
       <header><button data-cast-exit>${icon('back', 21)} ${t('返回', 'Home')}</button>
       <h1>${t('觀戰 · 導播', 'Broadcast desk', '观战 · 导播')}</h1>
-      <button class="bd-delay" data-cast-delay></button></header>
+      <div class="bd-output">
+        <button data-cast-voice aria-label="${t('語音播報','Voice commentary','语音播报')}"></button>
+        <button class="bd-delay" data-cast-delay></button>
+      </div></header>
       <div class="bd-stage"></div>
       <div class="bd-status" role="status" data-cast-status></div>
       <form>
@@ -61,6 +67,7 @@ export class Desk {
     this.code = el.querySelector('[data-cast-code]')!
     this.code.value = s.pin ?? ''
     el.querySelector<HTMLButtonElement>('[data-cast-exit]')!.onclick = actions.exit
+    el.querySelector<HTMLButtonElement>('[data-cast-voice]')!.onclick = () => actions.voice(!s.voice)
     el.querySelector<HTMLButtonElement>('[data-cast-delay]')!.onclick = () =>
       actions.delay(s.delay === 10 ? 0 : 10)
     el.querySelector<HTMLButtonElement>('[data-cast-auto]')!.onclick = () => {
@@ -81,7 +88,8 @@ export class Desk {
     const t = this.t
     const order = room.mode === 'duel' ? (['mid'] as const) : LANES
     const rows = order
-      .map((lane) => {
+      .map((lane, index) => {
+        const seat = room.mode === 'aram' ? '#' + (index + 1) : tr(this.lang, lanes[lane])
         const m = room.members.find((u) => u.team === side && u.lane === lane)
         const status = m
           ? m.connected
@@ -93,8 +101,8 @@ export class Desk {
             : 'exit'
           : ''
         return `<div class="bd-seat" data-cast-seat>
-        ${m ? this.face(m.hero) : `<i>${icon(lane, 26)}</i>`}
-        <div><small>${tr(this.lang, lanes[lane])}${m ? ' · ' + tr(this.lang, heroes[m.hero].name) : ''}</small>
+        ${m && !m.concealed ? this.face(m.hero) : `<i>${icon(room.mode === 'aram' ? 'mid' : lane, 26)}</i>`}
+        <div><small>${seat}${m && !m.concealed ? ' · ' + tr(this.lang, heroes[m.hero].name) : ''}</small>
         <bdi>${m ? esc(m.name) : t('電腦補位', 'AI fill', '电脑补位')}</bdi></div>${m ? icon(status, 18) : ''}
       </div>`
       })
@@ -108,6 +116,14 @@ export class Desk {
     const online = s.status === 'connected'
     const waiting = room?.phase === 'match'
     const badge = this.root.querySelector<HTMLElement>('[data-cast-delay]')!
+    const voice = this.root.querySelector<HTMLButtonElement>('[data-cast-voice]')!
+    if (voice.getAttribute('aria-pressed') !== String(s.voice)) {
+      voice.setAttribute('aria-pressed', String(s.voice))
+      voice.innerHTML = icon(s.voice ? 'sound' : 'mute', 19)
+      voice.title = s.voice
+        ? t('關閉播報，暱稱可能傳至語音服務', 'Mute commentary. Names may reach voice providers.', '关闭播报，昵称可能传至语音服务')
+        : t('開啟語音播報', 'Enable voice commentary', '开启语音播报')
+    }
     badge.dataset.castDelay = String(s.delay)
     badge.textContent = s.delay ? t('10s 延遲', '10s delay', '10s 延迟') : t('0s 直播', '0s live')
     this.root.querySelector('[data-cast-auto]')!.setAttribute('aria-pressed', String(!s.pin && online))
@@ -148,14 +164,19 @@ export class Desk {
                       'Picks are live. Action follows ten seconds later.',
                       '选角即时播出，进场后延迟十秒。',
                     ))
+    const phase = waiting
+      ? t('準備開播', 'Stand by', '准备开播')
+      : room?.mode === 'aram'
+        ? t('隨機選角', 'Random picks', '随机选角')
+        : t('徵召中', 'Draft', '征召中')
     stage.classList.toggle('bd-teams', !!room)
     stage.innerHTML = room
       ? `${this.team(room, 0)}
       <div class="bd-center">
-        <small>${room.mode === 'duel' ? '1v1' : '5v5'} · ${waiting ? t('準備開播', 'Stand by', '准备开播') : t('徵召中', 'Draft', '征召中')}</small>
+        <small>${broadcastMode(this.lang, room.mode)} · ${phase}</small>
         <strong data-cast-room>${room.code}</strong>
         <div class="bd-versus">VS</div>
-        ${room.banned.length ? `<small>${t('禁用', 'Bans')}</small><div data-cast-bans>${room.banned.map((id) => this.face(id)).join('')}</div>` : ''}
+        ${room.mode !== 'aram' && room.banned.length ? `<small>${t('禁用', 'Bans')}</small><div data-cast-bans>${room.banned.map((id) => this.face(id)).join('')}</div>` : ''}
       </div>${this.team(room, 1)}`
       : `<div class="bd-center bd-idle"><img src="./icon.svg" alt=""><small>HONOR OF MILKY</small>
         <strong>${online ? t('等待下一場', 'On standby', '等待下一场') : t('奶蛙轉播台', 'Honor of Milky TV', '奶蛙转播台')}</strong></div>`

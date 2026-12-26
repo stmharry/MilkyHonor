@@ -20,7 +20,7 @@ function afterOpening(game: Game) {
   return game
 }
 
-test('v3 requires positive safe integer sequences and never accepts a forged acknowledgement', () => {
+test('v4 requires positive safe integer sequences and never accepts a forged acknowledgement', () => {
   const valid = (extra: Record<string, unknown>) =>
     validate({ type: 'input', v: VERSION, input: forward, ...extra }, new Set())
   assert(valid({ seq: 1 }))
@@ -291,4 +291,32 @@ test('two-player 5v5 room delivers 20 updates per second and sub-2500-byte media
   sizes.sort((a, b) => a - b)
   t.diagnostic('32 seconds, 640 deltas. Median ' + sizes[320] + ' B, p95 ' + sizes[608] + ' B')
   assert(sizes[320] < 2500)
+})
+
+test('confirmed voice cues see each network snapshot during a long paint, and stop after detach', () => {
+  const g = new Game({ mode: 'duel', players: [blue, red] })
+  const id = g.players[0]
+  const client = new OnlineSession(id, g.view(0), () => {}, () => {})
+  const ticks: number[] = []
+  let firstCast: number | undefined
+  client.onSnapshot = (frame, self) => {
+    assert.equal(self.id, id)
+    ticks.push(frame.tick)
+    if (frame.events.some((e) => e.source === id && e.type === 'cast' && e.slot === 2))
+      firstCast ??= frame.tick
+  }
+  client.input({action: {type: 'skill', slot: 2}})
+  assert.equal(ticks.length, 0)
+  g.input(id, {action: {type: 'skill', slot: 2}})
+  for (let i = 0; i < 12; i++) {
+    g.step()
+    client.receive(g.view(0), 1)
+  }
+  client.advance(0.03)
+  assert.equal(firstCast, 1)
+  assert.equal(ticks.length, 12)
+  client.detach()
+  g.step()
+  client.receive(g.view(0), 1)
+  assert.equal(ticks.length, 12)
 })

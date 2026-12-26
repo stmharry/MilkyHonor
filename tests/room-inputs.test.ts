@@ -198,7 +198,7 @@ test('room deadlines track lobby reservations, reconnect, staggered matches and 
 test('the timer continues the delayed TV tail after everyone leaves and sleeps after the report', () => {
   const { rooms, game, blue, red, code } = duel()
   const tv = peer()
-  rooms.handle(tv.socket, { type: 'spectate', code }, 1)
+  rooms.handle(tv.socket, { type: 'spectate', code, delay: 10 }, 1)
   game.step = () => {
     game.world.tick++
     game.world.time = game.world.tick / 20

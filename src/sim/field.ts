@@ -1,4 +1,13 @@
-import { canyonSiege, duelWavePeriod, openingGate, rallyRune } from './rules.ts'
+import {
+  ARAM_SHRINE_COOLDOWN,
+  ARAM_SHRINE_RADIUS,
+  ARAM_VANGUARD,
+  ARAM_WAVE,
+  canyonSiege,
+  duelWavePeriod,
+  openingGate,
+  rallyRune,
+} from './rules.ts'
 import type { Game } from './game.ts'
 import type { Kind, Road, Team, Unit, Vec } from './types.ts'
 import { add, dir, dist, nearest, pos } from './math.ts'
@@ -36,19 +45,23 @@ export class Field {
       { world: w, arena: a } = g
     if (w.time < this.next) return
     this.wave++
-    this.next = w.time + (a.mode === 'duel' ? duelWavePeriod : 19)
+    this.next = w.time + (a.mode === 'duel' ? duelWavePeriod : a.mode === 'aram' ? ARAM_WAVE : 19)
     for (const side of [0, 1] as const) {
       for (const lane of Object.keys(a.roads) as Road[]) {
         const path = a.roads[lane]!
         const soldiers: Kind[] = ['melee', 'melee', 'ranged']
-        if (this.wave % 3 === 0 || w.time >= 120) soldiers.push('siege')
+        if (a.mode === 'aram') soldiers.push('ranged')
+        if (this.wave % 3 === 0 || w.time >= (a.mode === 'aram' ? 75 : 120)) soldiers.push('siege')
+        if (a.mode === 'aram' && w.time >= 360) soldiers.push('siege')
         const open = !w.units.some(
           (u) => u.team !== side && u.kind === 'tower' && u.lane === lane && alive(u),
         )
         if (open) soldiers.push('super')
         // Late-game cannon reinforcements still need an escort to end a game.
         if (a.mode === 'classic' && w.time >= canyonSiege) soldiers.push('siege')
-        if (w.vanguard[side] > w.time) soldiers.unshift('vanguard')
+        // Help escorts reach an exposed crystal after a late team fight.
+        if (w.vanguard[side] > w.time || (a.mode === 'aram' && w.time >= ARAM_VANGUARD))
+          soldiers.unshift('vanguard')
         const start = side === 0 ? path[0] : path.at(-1)!,
           step = side === 0 ? 1 : -1
         const heading = dir(start, side === 0 ? path[1] : path.at(-2)!)
@@ -82,6 +95,18 @@ export class Field {
       const closest = Math.min(...eligible.map((u) => dist(u, p)))
       const tied = eligible.filter((u) => dist(u, p) === closest)
       const u = tied.length === 1 ? tied[0] : tied[Math.floor(this.g.random() * tied.length)]
+      if (arena.mode === 'aram') {
+        // One claim per charge. Teammates sharing the alcove receive a
+        // smaller pulse. Neither out-of-range allies nor enemy heroes share it.
+        w.runes[index] = w.time + ARAM_SHRINE_COOLDOWN
+        this.g.event('rune', u, p, { target: u.id, tag: 'shrine' })
+        for (const ally of w.roster) {
+          if (ally.team !== u.team || !alive(ally) || ally.buffs.stasis || dist(ally, p) > ARAM_SHRINE_RADIUS) continue
+          this.g.combat.heal(u, ally, ally.stats.hp * (ally === u ? 0.24 : 0.12))
+          ally.mp = Math.min(ally.stats.mp, ally.mp + ally.stats.mp * (ally === u ? 0.32 : 0.16))
+        }
+        continue
+      }
       this.g.combat.heal(u, u, u.stats.hp * 0.27)
       u.mp = Math.min(u.stats.mp, u.mp + u.stats.mp * 0.4)
       w.runes[index] = w.time + 32

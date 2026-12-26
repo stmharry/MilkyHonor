@@ -33,7 +33,7 @@ import { TeamSignals } from './signals.ts'
 import { Bots } from './bots.ts'
 import { Combat } from './combat.ts'
 import { Orders } from './orders.ts'
-import { openingGate } from './rules.ts'
+import { ARAM_FIRST_SHRINE, canShop, openingGate } from './rules.ts'
 import { Field } from './field.ts'
 
 export { STEP } from './units.ts'
@@ -79,7 +79,7 @@ export class Game {
       shots: [],
       events: [],
       kills: [0, 0],
-      runes: this.arena.runes.map(() => 10),
+      runes: this.arena.runes.map(() => (opts.mode === 'aram' ? ARAM_FIRST_SHRINE : 10)),
       vanguard: [0, 0],
       tyrant: [0, 0],
     }
@@ -171,7 +171,7 @@ export class Game {
           ? source
           : recent.sort((a, b) => v.state['from' + b.id] - v.state['from' + a.id])[0]
       v.score.deaths++
-      v.deadUntil = w.time + (w.mode === 'duel' ? 5 + v.level * 0.56 : 7 + v.level * 0.95)
+      v.deadUntil = w.time + (w.mode === 'duel' ? 5 + v.level * 0.56 : w.mode === 'aram' ? 5 + v.level * 0.8 : 7 + v.level * 0.95)
       let solo = false
       if (winner) {
         const s = winner.state
@@ -193,7 +193,7 @@ export class Game {
         }
       }
       w.kills[side]++
-      const ace = w.mode === 'classic' && !w.roster.some((u) => u.team === team && alive(u))
+      const ace = w.mode !== 'duel' && !w.roster.some((u) => u.team === team && alive(u))
       this.event('kill', winner ?? source, v, {
         target: v.id,
         team: side,
@@ -265,7 +265,10 @@ export class Game {
       u.healCd = countdown(u.healCd)
       u.activeCd = countdown(u.activeCd)
       for (let i = 0; i < 3; i++) u.cd[i] = countdown(u.cd[i])
-      if (w.tick % 20 === 0) award(u, (support(u) ? 10 : 7) + (w.mode === 'duel' ? 2 : 0), 6)
+      if (w.tick % 20 === 0) {
+        if (w.mode === 'aram') award(u, support(u) ? 19 : 16, 13)
+        else award(u, (support(u) ? 10 : 7) + (w.mode === 'duel' ? 2 : 0), 6)
+      }
     }
     if (u.hp <= 0) {
       if (u.deadUntil > 0 && u.deadUntil <= w.time && (u.kind === 'hero' || u.team === 2)) {
@@ -276,6 +279,7 @@ export class Game {
         u.x = u.spawn.x
         u.z = u.spawn.z
         if (u.kind === 'hero') {
+          if (w.mode === 'aram') delete u.state.aramLeftBase
           this.combat.incoming.clear(u)
           refresh(u, true)
           this.combat.apply(u, u, 'invulnerable', 1.5)
@@ -301,7 +305,7 @@ export class Game {
     if (!alive(u) || u.kind !== 'hero') return
     const c = this.combat.context(u),
       base = this.arena.bases[u.team as Team]
-    const atHome = dist(u, base) < 4.3
+    const atHome = w.mode !== 'aram' && dist(u, base) < 4.3
     u.hp = Math.min(
       u.stats.hp,
       u.hp + STEP * ((w.time - u.lastHitAt > 4 ? u.stats.regen : 0) + (atHome ? u.stats.hp * 0.28 : 0)),
@@ -361,6 +365,10 @@ export class Game {
       else this.field.tick(u)
     }
     this.field.separate()
+    if (w.mode === 'aram')
+      for (const u of w.roster) {
+        if (alive(u) && !u.state.aramLeftBase && !canShop(this.arena, u)) u.state.aramLeftBase = 1
+      }
   }
   // Keep the team's visibility selection for this tick, but read fresh hero
   // stats after earlier bots act. A retained view must never acquire a recap.

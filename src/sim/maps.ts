@@ -100,7 +100,33 @@ function classic():Arena {
   return a
 }
 
-export const arenas:Record<Mode,Arena> = {duel:duel(),classic:classic()}
+// The Sunweave viaduct crosses a terraced hillside. Four alcoves widen the
+// path around the paired shrines. Red has the same routes rotated by 180°.
+function aram():Arena {
+  const turn=({x,z}:Vec)=>point(96-x,32-z)
+  const mirror=(items:Circle[])=>[...items,...items.map(c=>({...turn(c),r:c.r}))]
+  const half=[point(10,16),point(19,16),point(31,16),point(40,16)]
+  const a:Arena={
+    mode:'aram',width:96,height:32,bases:[point(5,16),point(91,16)],
+    roads:{mid:[...half,point(48,16),...half.map(turn).reverse()]},structures:[],
+    runes:[point(27,20),point(41,11.5),point(55,20.5),point(69,12)],
+    brush:mirror([
+      circle(22,10.2,1.9),circle(24.6,10.2,1.85),
+      circle(34.8,22.9,2.1),circle(37.6,23,2.1),circle(40.2,22.9,2),
+      circle(45.5,8.1,2),circle(48.5,8.1,2),
+    ]),
+    rocks:mirror([
+      circle(7,5,3.1),circle(10.7,6.5,2.6),circle(9.2,25.7,2.85),
+      circle(18.4,26,2.6),circle(28.7,6.5,2.3),circle(31.1,7.8,2.35),
+      circle(29.2,26,2.15),circle(40,5,2.5),circle(44.5,25,2.2),
+    ]),
+    river:[],riverWidth:0,camps:[],
+  }
+  fortify(a,'mid',[1,2])
+  return a
+}
+
+export const arenas:Record<Mode,Arena> = {duel:duel(),classic:classic(),aram:aram()}
 
 function distance2(a:Vec,b:Vec) {
   const x=a.x-b.x, z=a.z-b.z

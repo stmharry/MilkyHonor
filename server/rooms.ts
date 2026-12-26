@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import { PartyDraft } from './draft.ts'
 import type { PartyRules, Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
+import { aramRoster, changeAram, dealAram, type AramDeck } from '../src/sim/aram.ts'
 import { SignalBudget, signalFits } from '../src/sim/signals.ts'
 import { HERO_IDS, LANES } from '../src/sim/types.ts'
 import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
@@ -50,6 +51,7 @@ type Table = {
   round: number
   rules: PartyRules
   draft?: PartyDraft
+  aram?: [AramDeck, AramDeck]
   finishedAt?: number
   expires: number
   viewerUntil?: number
@@ -62,7 +64,7 @@ type Table = {
 
 const phase = (t: Table): Room['phase'] =>
   !t.game ? 'lobby' : t.game.world.winner === null ? 'match' : 'finished'
-const lanes = (mode: Mode): readonly Lane[] => (mode === 'classic' ? LANES : (['mid'] as const))
+const lanes = (mode: Mode): readonly Lane[] => (mode === 'duel' ? ['mid'] : LANES)
 const id = (bytes: number) => randomBytes(bytes).toString('base64url')
 const lobbyLifetime = 30 * 60_000
 const stepMs = 50
@@ -85,9 +87,12 @@ function actionGroup(action: Action) {
 }
 
 function free(t: Table, p: PickConfig): PickConfig {
-  const hero = [p.hero, ...HERO_IDS].find(
-    (h) => !t.banned.includes(h) && !t.seats.some((s) => s.pick.hero === h),
-  )!
+  const hero =
+    t.mode === 'aram'
+      ? p.hero
+      : [p.hero, ...HERO_IDS].find(
+          (h) => !t.banned.includes(h) && !t.seats.some((s) => s.pick.hero === h),
+        )!
   const choices = lanes(t.mode)
   for (const team of [p.team, (1 - p.team) as Team]) {
     for (const lane of [p.lane, ...choices]) {
@@ -101,6 +106,23 @@ function free(t: Table, p: PickConfig): PickConfig {
 
 function clearReady(t: Table) {
   for (const seat of t.seats) seat.ready = false
+}
+
+function assignAram(seat: Seat, hero: HeroId) {
+  seat.pick.hero = hero
+  delete seat.pick.build
+  delete seat.pick.runes
+  seat.ready = false
+}
+
+function startAramDraft(t: Table) {
+  const random = () => randomInt(2 ** 32) / 2 ** 32
+  t.aram = [dealAram(random), dealAram(random)]
+  // Slots stay fixed even if a disconnected seat expires and becomes a bot.
+  for (const seat of t.seats) {
+    const { team, lane } = seat.pick
+    assignAram(seat, t.aram[team].hands[LANES.indexOf(lane)])
+  }
 }
 
 function stopDraft(t: Table) {
@@ -164,18 +186,35 @@ function announce(t: Table, now: number, recipient?: Seat) {
       connected: !!s.peer,
     })),
   }
-  t.audience.publish(room)
+  // During the draw the public seat has a neutral placeholder. Exposing even
+  // the latest live pick would let an observer reconstruct the bench by diff.
+  const concealed = room.mode === 'aram' && room.phase === 'lobby'
+  const publicSeats = concealed
+    ? room.members.map(({ key, team, lane, name, ready, pending, connected }) => ({
+        key, team, lane, name, ready, pending, connected,
+        concealed: true, hero: 'frog' as const, spell: 'flash' as const,
+      }))
+    : room.members
+  t.audience.publish({ ...room, members: publicSeats })
   for (const s of t.seats) {
     if (!s.peer) continue
     // The owner may inspect their saved build. Opponents and the audience
     // should see only public picks, including during a reconnect.
-    const members = room.members.map((m) =>
-      m.key === s.key ? m : { ...m, build: undefined, runes: undefined },
-    )
+    const members = room.members.map((m, i) => {
+      if (m.key === s.key) return m
+      if (concealed && m.team !== s.pick.team) return publicSeats[i]
+      return { ...m, build: undefined, runes: undefined }
+    })
+    const deck = t.aram?.[s.pick.team]
+    const aram = deck && {
+      hands: deck.hands,
+      bench: deck.bench,
+      dice: deck.dice[LANES.indexOf(s.pick.lane)],
+    }
     s.peer.send(
       encode({
         type: 'room',
-        room: { ...room, members },
+        room: { ...room, members, aram },
         key: s.key,
         token: s === recipient ? s.token : undefined,
       }),
@@ -295,6 +334,7 @@ export class Rooms {
       mode: t.mode,
       phase: phase(t),
       players: t.seats.filter((s) => s.peer).length,
+      ...(t.aram || t.draft || t.seats.length >= lanes(t.mode).length * 2 ? { locked: true } : {}),
     }))
   }
   private drop(code: string) {
@@ -470,7 +510,7 @@ export class Rooms {
       if (c.type === 'create' && this.tables.size >= 64) return 'full'
       const t = c.type === 'create' ? this.create(c.mode, now) : this.tables.get(c.code)
       if (!t) return 'not-found'
-      if (t.game || t.draft) return 'started'
+      if (t.game || t.draft || t.aram) return 'started'
       if (t.seats.length >= lanes(t.mode).length * 2) return 'full'
       const seat: Seat = {
         key: id(9),
@@ -551,6 +591,7 @@ export class Rooms {
         break
       case 'swap':
         if (t.host !== s.key) return 'host'
+        if (t.aram) return 'started'
         for (const seat of t.seats) seat.pick.team = seat.pick.team === 0 ? 1 : 0
         clearReady(t)
         break
@@ -561,15 +602,26 @@ export class Rooms {
         syncDraft(t)
         break
       }
+      case 'aram': {
+        if (!t.aram) return 'invalid'
+        const { team, lane } = s.pick
+        const hero = changeAram(t.aram[team], LANES.indexOf(lane), c.current, c.hero)
+        if (!hero) return 'invalid'
+        assignAram(s, hero)
+        break
+      }
       case 'pick': {
         const p = { ...c.pick, name: c.pick.name.trim() }
         if (t.mode === 'duel') p.lane = 'mid'
+        if (t.aram && (p.team !== s.pick.team || p.lane !== s.pick.lane || p.hero !== s.pick.hero))
+          return 'invalid'
         if (t.banned.includes(p.hero)) return 'banned'
         if (
           t.seats.some(
             (other) =>
               other !== s &&
-              (other.pick.hero === p.hero || (other.pick.team === p.team && other.pick.lane === p.lane)),
+              ((t.mode !== 'aram' && other.pick.hero === p.hero) ||
+                (other.pick.team === p.team && other.pick.lane === p.lane)),
           )
         )
           return 'taken'
@@ -578,7 +630,7 @@ export class Rooms {
         break
       }
       case 'ban':
-        if (t.rules.draft) return 'invalid'
+        if (t.mode === 'aram' || t.rules.draft) return 'invalid'
         if (t.host !== s.key) return 'host'
         if (t.seats.some((other) => other.pick.hero === c.hero)) return 'taken'
         if (t.banned.includes(c.hero)) t.banned = t.banned.filter((h) => h !== c.hero)
@@ -600,16 +652,22 @@ export class Rooms {
           syncDraft(t)
           break
         }
+        if (t.mode === 'aram' && !t.aram) {
+          startAramDraft(t)
+          break
+        }
         if ([...this.tables.values()].filter((other) => phase(other) === 'match').length >= 8) return 'full'
+        const players = t.draft?.roster() ?? t.seats.map((seat) => structuredClone(seat.pick))
         const game = this.factory({
           mode: t.mode,
-          players: t.draft?.roster() ?? t.seats.map((seat) => structuredClone(seat.pick)),
+          players: t.aram ? aramRoster(t.aram, players) : players,
           difficulty: t.rules.difficulty,
           banned: [...t.banned],
           seed: randomInt(1, 2 ** 32),
         })
         t.game = game
         t.draft = undefined
+        t.aram = undefined
         t.seats.forEach((seat, i) => {
           seat.id = game.players[i]
         })

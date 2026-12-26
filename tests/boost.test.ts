@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Tape } from '../server/tape.ts'
-import { boosted } from '../src/sim/boost.ts'
+import { boosted, income } from '../src/sim/boost.ts'
 import { Game, LocalSession } from '../src/sim/game.ts'
 import { heroes } from '../src/sim/heroes.ts'
 import { dir, dist, pos } from '../src/sim/math.ts'
@@ -96,7 +96,29 @@ test('skill haste respects equipment and blue caps, preserving the visible build
   }
 })
 
-test('passive, last hit, camp, tower, kill, assist and dividend awards preserve quarters, no extra XP', () => {
+test('income stays integral and the same awards cross every level at the same time', () => {
+  const base = new Game(match).world.roster[0]
+  const game = new Game(match)
+  const hero = game.world.roster[0]
+  game.setBoost(hero.id, true)
+  for (let i = 0; i < 32; i++) {
+    for (const n of [7, 15, 85, 155, 2.5]) {
+      const gold = hero.gold
+      const earned = hero.score.earned
+      income(hero, n)
+      income(base, n)
+      assert.equal(hero.gold - gold, Math.round(n * 1.25))
+      award(hero, n, 65)
+      award(base, n, 65)
+      assert.equal(hero.score.earned - earned, 2 * Math.round(n * 1.25))
+      for (const u of [hero, base]) assert(Number.isInteger(u.gold) && Number.isInteger(u.score.earned))
+      assert.deepEqual([hero.level, hero.xp], [base.level, base.xp])
+    }
+  }
+  assert.equal(hero.level, 15)
+})
+
+test('passive, last hit, camp, tower, kill, assist and dividend awards round per payment without changing XP', () => {
   function play(on: boolean) {
     const g = new Game({
       mode: 'classic',
@@ -133,7 +155,10 @@ test('passive, last hit, camp, tower, kill, assist and dividend awards preserve 
   const base = play(false)
   assert.equal(base.gains.at(-2), 265 + 45)
   assert.equal(base.gains.at(-1), 85 + 25)
-  assert.deepEqual(play(true), { ...base, gains: base.gains.map((x) => x * 1.25) })
+  // The mouse dividend and the kill/assist bounty are separate awards.
+  const expected = base.gains.slice(0, -2).map((x) => Math.round(1.25 * x))
+  expected.push(Math.round(265 * 1.25) + Math.round(45 * 1.25), Math.round(85 * 1.25) + Math.round(25 * 1.25))
+  assert.deepEqual(play(true), { ...base, gains: expected })
 })
 
 test('visible, fogged and full TV frames contain no marker in the hero, side data or deltas', () => {

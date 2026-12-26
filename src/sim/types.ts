@@ -8,7 +8,8 @@ export const SPELLS = ['flash','smite','execute','heal','cleanse','weaken'] as c
 export type Spell = typeof SPELLS[number]
 export type Team = 0|1 // blue, red
 export type Side = Team|2 // wild
-export type Mode = 'duel'|'classic'
+export const MODES = ['classic','aram','duel'] as const
+export type Mode = typeof MODES[number]
 export const DIFFICULTIES = ['novice','easy','normal','hard'] as const
 export type Difficulty = typeof DIFFICULTIES[number]
 export type Lang = 'tw'|'en'|'cn'
@@ -111,6 +112,8 @@ export interface Session {
   setBoost?(enabled:boolean):void
   readonly rttMs?:number
   takeParty?:()=>import('../net/api.ts').PartyReturn | undefined
+  /** Receive confirmed event cues before multiple updates can collapse into one draw. */
+  onSnapshot?: (frame:Frame,self:Unit)=>void
   readonly feedback?: import('../net/feedback.ts').Feedback
   readonly disconnected?: boolean
   readonly sampleRemote?: (unit:Unit,out:Vec)=>boolean

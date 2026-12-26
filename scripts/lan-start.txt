@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-房間使用通訊協定 v3。請一起更新主機、手機與觀戰頁，0.6.2 及更早版本無法加入。
+房間使用通訊協定 v4。請一起更新主機、手機與觀戰頁，0.9.0 及更早版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
@@ -13,12 +13,15 @@ MacBook Pro · 同桌對戰
 4. 若 macOS 防火牆詢問，請允許 Node 接受連入連線。保持電腦上蓋開啟。
 5. 手機連上同一個可信任的 Wi-Fi，掃描終端機的 QR 碼。點選「多人房間」建立房間。
    朋友可掃房內 QR 碼或輸入四位數房號，選擇隊伍、路線與英雄。按下準備後，由房主開戰。
-   房主可調整電腦難度，5v5 可啟用輪流禁選。結算按「再來一局」會回到同一房間。
+   房主可調整電腦難度，經典峽谷可啟用輪流禁選。結算按「再來一局」會回到同一房間。
+   單中大亂鬥先選隊伍、座位並準備。房主發牌後可重抽兩次，免費交換候補。再次準備後開戰。
+   離開泉水後要等陣亡或重生才能買賣。泉水不回血，請與隊友搶治療神壇。
    若房主換邊或調整難度，請重新按準備。
    點右邊的對話泡泡呼叫隊友或發表情。輕點小地圖標記位置，按住或拖動則移動鏡頭。
    空位由 AI 補上。中斷連線可保留原分頁等候重連，對戰中最多 90 秒。
 6. Mac 觀戰請開啟 http://localhost:7865/?spectate=1 。電視請使用終端機顯示的觀戰網址。
-   觀戰預設延遲十秒。可切換即時畫面、單方視野、語音播報或自動導播。
+   觀戰預設即時畫面和語音播報。可切換十秒延遲。若沒有聲音，點一下畫面或按任意鍵。
+   純文字觀戰請開啟 http://localhost:7865/?spectate=1&voice=0 。
    自動跟場會在兩局之間輪播今晚聚會戰績榜。點選玩家或對戰紀錄可查看、匯出戰報。
    主機時間每日凌晨四點換榜。真人請用不同暱稱，方便累計戰績。
    最近 200 場戰報與暱稱存於 ~/.local/share/milky-honor/matches.json，能連上主機的人都能查看。
@@ -26,7 +29,7 @@ MacBook Pro · 同桌對戰
 7. 結束時回到終端機，按 Control+C。
 
 英雄語音已內建，可在「設定」單獨關閉。播放不需金鑰，也不會向語音服務送出資料。
-遊戲可離線運作。觀戰台可選擇開啟即時播報。真人暱稱會出現在文字戰報中，開啟語音時也可能送至語音服務。
+遊戲可離線運作。觀戰台預設開啟語音。真人暱稱會出現在文字戰報中，開啟語音時也可能送至語音服務。
 建議使用可以公開唸出的暱稱。電腦角色只用英雄名稱。
 主機可在 ~/.env 或此資料夾的 .env 設定 FISH_AUDIO_API_KEY，重開主機後生效。
 可用 FISH_AUDIO_VOICE 指定 32 位十六進位語音 ID。金鑰只放在主機，請勿轉傳。
@@ -41,9 +44,9 @@ MacBook Pro · 同桌對戰
 English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
-folder separately. Room protocol v3 requires updating the host, phones
+folder separately. Room protocol v4 requires updating the host, phones
 and TV together. Reload every device after restart. Older clients through
-0.6.2 cannot join.
+0.9.0 cannot join.
 
 Install Node.js 22.13 or later and open a terminal in the extracted folder.
 Run npm run lan. No dependency install, Python or internet is needed to play.
@@ -53,21 +56,27 @@ Connect phones to the same trusted Wi-Fi. Scan the terminal QR and open Rooms.
 Share the room QR or four-digit code. Choose sides, lanes and heroes. All guests
 must ready up before the host starts. AI fills empty slots. Keep the tab open
 during a connection drop to reclaim a seat within 90 seconds during the match.
-The host can set AI difficulty and enable 5v5 draft. After the match choose
+The host can set AI difficulty and enable Classic draft. After the match choose
 Play again for the same room. Ready up again after swapping sides.
 
+In ARAM choose a team and seat, then ready up for the deal. Each player gets
+two rerolls and free team bench swaps. Pick a spell and ready up again to play.
+Trade before leaving base each life or while dead. Gather at glowing shrines
+to share healing. The fountain does not heal, and recall is disabled.
+
 On the Mac, watch at http://localhost:7865/?spectate=1 or use the printed
-Broadcast address on a TV. The default spectator delay is ten seconds.
+Broadcast address on a TV. Live picture and voice are on by default.
+Choose a ten-second delay on either screen. Tap or press a key if audio is blocked.
+For text only, open http://localhost:7865/?spectate=1&voice=0 instead.
 Between games, Auto-follow shows the party leaderboard. Select a player or
 History to view or export reports. Use distinct player names. The rankings
 reset daily at 04:00 local time. Anyone who can reach the host can read the
 last 200 match reports and names in ~/.local/share/milky-honor/matches.json.
 Start with MILKY_HISTORY=off npm run lan for memory-only results.
 Hero voices are built in and work offline. Turn them off in Settings.
-Optional spectator speech sends commentary including human nicknames to Fish Audio
+Spectator speech sends commentary including human nicknames to Fish Audio
 when configured, then Microsoft if Fish is unavailable. The browser can use a
-system voice if both fail. That voice may use the network. Leave speech off
-for text-only commentary. Use nicknames you are happy to share.
+system voice if both fail. That voice may use the network. Mute on the desk or match HUD. Use nicknames you are happy to share.
 The host saves up to 2,000 clips or 128 MiB in ~/.cache/milky-honor/tts/.
 Clips may include spoken names. TTS_CACHE_DIR=off disables disk caching
 and leaves existing files in place. Stop the host before clearing its MP3s.

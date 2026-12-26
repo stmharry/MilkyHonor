@@ -1,3 +1,4 @@
+import { broadcastMode } from './aram.ts'
 import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import type { HeroId, Lang, Words } from '../sim/types.ts'
@@ -60,7 +61,7 @@ function past(lang: Lang, portrait: Portrait, match: HistoryRow) {
     : '—'
   return `<button type="button" class="bpdm-past" data-past="${esc(match.id)}">
     ${stamp(match.endedAt)}
-    <span class="bpdm-mode">${match.mode === 'duel' ? '1v1' : '5v5'}<small>${clock(match.seconds)}</small></span>
+    <span class="bpdm-mode">${broadcastMode(lang, match.mode)}<small>${clock(match.seconds)}</small></span>
     ${score(lang, match)}
     <span class="bpdm-mvp"><strong>MVP</strong>${star}</span>${arrow}
   </button>`

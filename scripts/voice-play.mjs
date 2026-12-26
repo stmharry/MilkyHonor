@@ -11,6 +11,7 @@ import { VOICE_CUES, voiceURL } from '../src/art/voices.ts'
 const mobile = process.env.MOBILE_WEBKIT === '1'
 const clips = HERO_IDS.flatMap((id) => VOICE_CUES.map((cue) => voiceURL(id, cue)))
 let exchanges = 0
+const casts = []
 function gameServer() {
   return createHost(
     resolve('dist'),
@@ -21,6 +22,7 @@ function gameServer() {
         input(id, cmd)
         if (cmd.action?.type !== 'skill' || cmd.action.slot !== 2 || exchanges) return
         const last = game.world.events.at(-1)
+        casts.push([game.world.tick, last?.type, last?.slot, last?.source === id])
         if (last?.type !== 'cast' || last.slot !== 2 || last.source !== id) return
         const [self, other] = game.world.roster
         // Resolve a real takedown immediately after the player's accepted cast.
@@ -98,7 +100,8 @@ await playTest(
           { timeout: 12000 },
         )
         .catch(async (e) => {
-          console.error('Missing', path, await report())
+          const {starts, errors} = await report()
+          console.error('Missing', path, { casts, exchanges, starts, errors })
           throw e
         })
     }

@@ -128,8 +128,9 @@ function validMatch(m: unknown) {
     ]) &&
     uint(m.at, 8.64e15) &&
     contains(HERO_IDS, m.hero) &&
-    contains(['duel', 'classic'], m.mode) &&
+    contains(['duel', 'classic', 'aram'], m.mode) &&
     typeof m.ranked === 'boolean' &&
+    (m.mode !== 'aram' || !m.ranked) &&
     typeof m.won === 'boolean' &&
     uint(m.seconds) &&
     uint(m.kills) &&
@@ -277,6 +278,7 @@ export class Profile {
     const result = report(frame, id)
     if (!result) return
     const { mode, me, won, seconds } = result
+    if (mode === 'aram') ranked = false
     const { kills, deaths, assists } = me.score
     const s = this.data
     const shield = ranked && !won && s.stars > 0 && s.protection === 100

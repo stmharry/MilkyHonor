@@ -247,7 +247,7 @@ export class Panels {
     return won ? this.t('勝利', 'Victory', '胜利') : this.t('落敗', 'Defeat', '落败')
   }
   private mode(m: Match) {
-    return (m.ranked ? this.t('排位', 'Ranked') + ' · ' : '') + (m.mode === 'duel' ? '1v1' : '5v5')
+    return (m.ranked ? this.t('排位', 'Ranked') + ' · ' : '') + (m.mode === 'duel' ? '1v1' : m.mode === 'aram' ? this.t('大亂鬥', 'ARAM', '大乱斗') : '5v5')
   }
   private change(m: Match) {
     if (!m.ranked) return ''
@@ -322,7 +322,7 @@ export class Panels {
     }
     const tools = `<div class="tools">${this.img(hero)}
       ${this.tabs(icon('bag', 17) + t('出裝', 'Items', '出装'), icon('rune', 17) + t('銘文', 'Arcana', '铭文'))}
-      <small>${this.arena === 'duel' ? '1v1' : '5v5'} · ${t('自動儲存', 'Auto-save', '自动保存')}</small>
+      <small>${this.arena === 'duel' ? '1v1' : this.arena === 'aram' ? t('大亂鬥', 'ARAM', '大乱斗') : '5v5'} · ${t('自動儲存', 'Auto-save', '自动保存')}</small>
       ${this.button(t('恢復推薦', 'Reset', '恢复推荐'), reset)}
     </div>`
     const select = (i: number) => () => {
@@ -421,7 +421,7 @@ export class Panels {
         ${shift(-1)}${shift(1)}
         <div class="scroll"><strong>${slot + 1} · ${w(chosen.name)}</strong> ${w(chosen.desc)}</div>
       </div>
-      <small>${t('選擇欄位，用箭頭調整順序或點裝備替換。自訂順序適用兩種模式。', 'Choose a slot, then an arrow to reorder or an item to replace. Custom builds apply to both modes.', '选择栏位，用箭头调整顺序或点装备替换。自订顺序适用两种模式。')}</small>
+      <small>${t('選擇欄位，用箭頭調整順序或點裝備替換。自訂順序適用所有模式。', 'Choose a slot, then an arrow to reorder or an item to replace. Custom builds apply to all modes.', '选择栏位，用箭头调整顺序或点装备替换。自订顺序适用所有模式。')}</small>
       <main class="scroll catalog" data-scroll>${catalog}</main>`
     )
   }

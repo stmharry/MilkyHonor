@@ -63,6 +63,8 @@ export class CommentarySpeech {
   private engine?: typeof AudioContext
   private audio?: AudioContext
   private source?: AudioBufferSourceNode
+  private buffered?: () => void
+  private listening = false
   private controller?: AbortController
   private deadline?: ReturnType<typeof setTimeout>
   private generation = 0
@@ -108,6 +110,43 @@ export class CommentarySpeech {
     this.next = undefined
     this.last = -Infinity
     this.stop()
+    this.mode = this.audio ? 'pending' : 'system'
+  }
+
+  // resume() may stay pending until a trusted gesture, or reject without
+  // changing state. Keep an already decoded line outside the network deadline.
+  private removeUnlock() {
+    if (!this.listening) return
+    this.listening = false
+    window.removeEventListener('pointerdown', this.unlock, { capture: true })
+    window.removeEventListener('keydown', this.unlock, { capture: true })
+  }
+
+  private monitor = () => {
+    const audio = this.audio
+    if (!this.enabled || !audio || audio.state === 'closed') return this.removeUnlock()
+    if (audio.state === 'running') {
+      this.removeUnlock()
+      const play = this.buffered
+      this.buffered = undefined
+      play?.()
+    } else if (!this.listening && typeof window.addEventListener === 'function') {
+      this.listening = true
+      window.addEventListener('pointerdown', this.unlock, { capture: true, once: true })
+      window.addEventListener('keydown', this.unlock, { capture: true, once: true })
+    }
+  }
+
+  private unlock = () => {
+    this.removeUnlock()
+    if (this.audio) void this.resume(this.audio)
+  }
+
+  private async resume(audio: AudioContext) {
+    if (!this.enabled || this.audio !== audio) return
+    this.monitor()
+    await audio.resume().catch(() => {})
+    if (this.audio === audio) this.monitor()
   }
 
   setVoice(enabled: boolean) {
@@ -116,6 +155,8 @@ export class CommentarySpeech {
     if (!this.enabled) {
       this.silence()
       const audio = this.audio
+      this.removeUnlock()
+      if (audio) audio.removeEventListener?.('statechange', this.monitor)
       this.audio = undefined
       if (audio) void audio.close().catch(() => {})
       return
@@ -124,7 +165,8 @@ export class CommentarySpeech {
     if (this.engine && !this.audio) {
       try {
         const audio = (this.audio = new this.engine())
-        void audio.resume().catch(() => {})
+        audio.addEventListener?.('statechange', this.monitor)
+        void this.resume(audio)
         const silent = audio.createBufferSource()
         silent.buffer = audio.createBuffer(1, 1, audio.sampleRate)
         silent.connect(audio.destination)
@@ -142,7 +184,6 @@ export class CommentarySpeech {
     const source = this.source
     if (!source) return
     this.source = undefined
-    if (this.mode === 'fish') this.mode = 'pending'
     source.onended = null
     try {
       if (interrupted) source.stop()
@@ -153,6 +194,7 @@ export class CommentarySpeech {
   }
 
   private stop() {
+    this.buffered = undefined
     this.generation++
     this.controller?.abort()
     this.controller = undefined
@@ -241,15 +283,31 @@ export class CommentarySpeech {
       const data = await response.arrayBuffer()
       if (!data.byteLength || data.byteLength > 524288 || controller.signal.aborted) throw Error()
       const decoded = await audio.decodeAudioData(data)
-      if (audio.state !== 'running' || !(decoded.duration > 0 && decoded.duration <= 75)) throw Error()
+      if (!(decoded.duration > 0 && decoded.duration <= 75)) throw Error()
       if (controller.signal.aborted || this.generation !== generation) return
-      const source = (this.source = audio.createBufferSource())
-      source.buffer = decoded
-      source.connect(audio.destination)
-      source.onended = () => this.finish(generation)
-      source.start()
       clearTimeout(this.deadline)
-      this.mode = fish ? 'fish' : 'neural'
+      const play = () => {
+        if (!this.enabled || this.audio !== audio || this.generation !== generation) return
+        try {
+          const source = (this.source = audio.createBufferSource())
+          source.buffer = decoded
+          source.connect(audio.destination)
+          source.onended = () => this.finish(generation)
+          source.start()
+          this.mode = fish ? 'fish' : 'neural'
+        } catch {
+          this.releaseSource(false)
+          if (audio.state === 'running' || audio.state === 'closed') this.system(line, generation)
+          else {
+            this.buffered = play
+            this.monitor()
+          }
+        }
+      }
+      if (audio.state === 'closed') throw Error()
+      this.buffered = play
+      if (audio.state === 'running') this.monitor()
+      else await this.resume(audio)
     } catch {
       if (controller.signal.aborted || this.generation !== generation) return
       clearTimeout(this.deadline)

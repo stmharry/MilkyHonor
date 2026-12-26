@@ -2,6 +2,7 @@ import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
 import { heroes } from '../../sim/heroes.ts'
 import { items } from '../../sim/items.ts'
+import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN } from '../../sim/rules.ts'
 import type { Frame, Unit } from '../../sim/types.ts'
 import { icon } from '../icons.ts'
 import { lanes } from '../words.ts'
@@ -16,8 +17,18 @@ export function skills(b: Bridge) {
   const u = b.me(),
     l = b.lang,
     h = heroes[u.hero!]
+  const guide =
+    b.mode === 'aram'
+      ? tx(
+          l,
+          `無法回城，基地不提供額外回復。綠色祭壇在第 ${ARAM_FIRST_SHRINE} 秒出現，可為你和附近隊友回復生命與魔力，使用後 ${ARAM_SHRINE_COOLDOWN} 秒重生。`,
+          `No recall or bonus healing at base. Green shrines restore health and mana to you and nearby allies. They appear at ${ARAM_FIRST_SHRINE}s and return ${ARAM_SHRINE_COOLDOWN}s after use.`,
+          `无法回城，基地不提供额外回复。绿色祭坛在第 ${ARAM_FIRST_SHRINE} 秒出现，可为你和附近队友回复生命与法力，使用后 ${ARAM_SHRINE_COOLDOWN} 秒重生。`,
+        )
+      : ''
   return `<div class="mh-skills">
     <header>${portrait(b, u)}<div><b>${tr(l, h.name)}</b><br>${tr(l, h.title)}</div></header>
+    ${guide ? `<p class="mh-shrine-guide">${guide}</p>` : ''}
     ${[h.passive, ...h.skills]
       .map((sk, i) => {
         const s = h.skills[i - 1]

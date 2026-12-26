@@ -5,8 +5,9 @@ import { Client } from '../net/client.ts'
 import { heroes } from '../sim/heroes.ts'
 import { DIFFICULTIES, HERO_IDS, LANES, SPELLS } from '../sim/types.ts'
 import type { HeroId, Lane, Mode, PickConfig, Team } from '../sim/types.ts'
+import { skills } from './dialog.ts'
 import { icon } from './icons.ts'
-import { difficultyBonus, difficultyDetails } from './words.ts'
+import { difficultyBonus, difficultyDetails, roles } from './words.ts'
 import {
   endpoint,
   inviteLink,
@@ -23,12 +24,13 @@ import { words, type Label } from './lobby/words.ts'
 import { canChoose, canStart, chooseHero, partyRules, validParty } from './lobby/party.ts'
 import './lobby.css'
 import './lobby/party.css'
+import './lobby/aram.css'
 
 type Connection = Parameters<RoomEvents['status']>[0]
 type Request = 'create' | 'join'
 const serverKey = 'honor-of-milky.server'
 const nameKey = 'honor-of-milky.nickname'
-const sizes = { duel: '1v1', classic: '5v5' }
+const sizes = { duel: '1v1', classic: '5v5', aram: '5v5' }
 
 function saved(key: string) {
   try {
@@ -226,6 +228,7 @@ export class Lobby {
     const requestedMode = this.mode
     this.issue = this.retry = undefined
     let sent = !!returning
+    let hand: HeroId | undefined
     const failed = (issue: Label) => {
       if (this.client !== client) return
       const retry = this.room ? 'join' : request
@@ -302,9 +305,26 @@ export class Lobby {
         this.issue = undefined
         this.deadline = performance.now() + (room.draft?.remainingMs ?? 0)
         if (room.host !== key || room.draft || partyRules(room).draft) this.banning = false
-        // An occupied or banned first choice can produce a different hero on join.
-        const me = room.members.find((m) => m.key === key)
-        if (first && !returning && me && (me.hero !== hero || room.mode !== requestedMode)) this.pick(me, {})
+        const me = room.members.find((m) => m.key === key)!
+        if (room.mode === 'aram') {
+          // A deal clears saved builds even if it assigns the placeholder hero.
+          // Remember it before sending, through echoes, team changes and resumes.
+          if (!room.aram) hand = undefined
+          else if (
+            hand !== me.hero &&
+            room.phase === 'lobby' &&
+            me.connected &&
+            !me.pending &&
+            this.status === 'open'
+          ) {
+            hand = me.hero
+            if (!me.ready) this.pick(me, {})
+            this.options.voice?.(me.hero)
+          }
+        } else if (first && !returning && (me.hero !== hero || room.mode !== requestedMode)) {
+          // An occupied or banned first choice can produce a different hero on join.
+          this.pick(me, {})
+        }
         this.render()
       },
       play: (session) => {
@@ -432,7 +452,7 @@ export class Lobby {
       // Avoid copying localhost while discovery is still resolving the LAN address.
       copy.disabled = !this.custom && !this.lan && !!this.discovery && localMachine(this.page)
       head.append(
-        el('strong', 'ml-mode', glyph(room.mode), sizes[room.mode]),
+        el('strong', 'ml-mode', glyph(room.mode === 'aram' ? 'mid' : room.mode), this.modeLabel(room.mode)),
         el('span', 'ml-code', el('span', '', t('code')), el('b', '', room.code)),
         copy,
       )
@@ -449,6 +469,10 @@ export class Lobby {
     return head
   }
 
+  private modeLabel(mode: Mode) {
+    return mode === 'aram' ? this.t(mode) : sizes[mode]
+  }
+
   private localInfo() {
     const t = this.t
     const host = lanHost(this.page, this.lan) ?? this.page.host
@@ -461,7 +485,7 @@ export class Lobby {
     rooms.setAttribute('role', 'group')
     rooms.setAttribute('aria-label', t('available'))
     for (const { code, mode, players } of this.lan.rooms) {
-      const seats = players + '/' + (mode === 'classic' ? 10 : 2)
+      const seats = players + '/' + (mode === 'duel' ? 2 : 10)
       const join = button(
         'ml-btn ml-shortcut',
         [t('join'), code, t(mode), seats].join(' · '),
@@ -471,7 +495,7 @@ export class Lobby {
           this.connect('join')
         },
         el('b', '', code),
-        sizes[mode],
+        this.modeLabel(mode),
         el('span', '', seats),
         glyph('right'),
       )
@@ -532,7 +556,7 @@ export class Lobby {
     }
 
     const modes = el('div', 'ml-modes')
-    for (const mode of ['duel', 'classic'] as const) {
+    for (const mode of ['duel', 'classic', 'aram'] as const) {
       const label = sizes[mode] + ' ' + t(mode)
       const choice = button(
         'ml-btn ml-arena',
@@ -541,9 +565,11 @@ export class Lobby {
           this.mode = mode
           this.render()
         },
-        glyph(mode),
-        el('span', '', el('b', '', sizes[mode]), t(mode)),
+        glyph(mode === 'aram' ? 'mid' : mode),
+        el('b', '', sizes[mode]),
+        el('span', '', t(mode)),
       )
+      choice.dataset.mode = mode
       choice.setAttribute('aria-pressed', String(this.mode === mode))
       modes.append(choice)
     }
@@ -609,7 +635,7 @@ export class Lobby {
     bonus.setAttribute('role', 'status')
     bonus.setAttribute('aria-label', t(rules.difficulty) + ' · ' + bonus.title)
     const bar = el('div', 'ml-party', el('div', 'ml-summary', round, bonus))
-    if (host && !room.draft) {
+    if (host && !room.draft && !room.aram) {
       const difficulty = el('div', 'ml-tiers', el('span', 'ml-ai', t('ai')))
       difficulty.setAttribute('role', 'group')
       difficulty.setAttribute('aria-label', t('difficulty'))
@@ -648,7 +674,7 @@ export class Lobby {
         bar.append(toggle)
       } else bar.append(el('span', 'ml-rule', t(rules.draft ? 'draft' : 'freePick')))
     }
-    if (host && !room.draft) {
+    if (host && !room.draft && !room.aram) {
       const swap = button('ml-btn ml-swap', t('swap'), () => this.client?.swap(), t('swap'))
       swap.dataset.swap = ''
       bar.append(swap)
@@ -659,28 +685,33 @@ export class Lobby {
   private team(room: Room, me: Member, team: Team) {
     const t = this.t
     const side = team === 0 ? 'blue' : 'red'
-    const lanes: readonly Lane[] = room.mode === 'classic' ? LANES : ['mid']
+    const aram = room.mode === 'aram'
+    const lanes: readonly Lane[] = room.mode === 'duel' ? ['mid'] : LANES
     const count = room.members.filter((m) => m.team === team).length
     const panel = el(
       'div',
       'ml-team ml-' + side,
       el('div', 'ml-banner', glyph('crystal'), t(side), el('span', '', count + ' / ' + lanes.length)),
     )
-    for (const lane of lanes) {
+    for (const [index, lane] of lanes.entries()) {
       const member = room.members.find((m) => m.team === team && m.lane === lane)
       const draft = room.draft
       const slot = draft?.slots.find((s) => s.team === team && s.lane === lane)
-      const hero = draft ? slot?.hero : member?.hero
+      const hand = team === me.team ? room.aram?.hands[index] : undefined
+      const hero = aram ? hand : draft ? slot?.hero : member?.hero
       const active = draft && draft.stage !== 'locked' && !!member && draft.key === member.key
       const isHost = member?.key === room.host
-      const title = [t(side), t(lane), member?.name ?? t('ai')]
+      const position = aram ? t('seat') + ' ' + (index + 1) : t(lane)
+      const title = [t(side), position, member?.name ?? t('ai')]
+      const seatLabel = hand ? tr(this.options.lang, heroes[hand].name) : position
       const seat = el(
         'div',
         'ml-seat-info',
-        el('span', 'ml-lane', glyph(lane), t(member?.pending ? 'pending' : lane)),
+        el('span', 'ml-lane', aram ? '' : glyph(lane), member?.pending ? t('pending') : seatLabel),
         el('bdi', '', member?.name ?? t('ai')),
       )
-      const body = [hero ? this.portrait(hero) : glyph(draft ? lane : 'plus'), seat]
+      const placeholder = room.aram ? 'lock' : draft ? lane : aram && member ? 'help' : 'plus'
+      const body = [hero ? this.portrait(hero) : glyph(placeholder), seat]
       if (hero) title.push(tr(this.options.lang, heroes[hero].name))
       if (member) {
         if (member === me) title.push(t('you'))
@@ -697,7 +728,8 @@ export class Lobby {
         else if (active) body.push(glyph('play'))
       }
       const b = button('ml-seat', title.join(' · '), () => this.pick(me, { team, lane }), ...body)
-      b.disabled = !!member || !!draft
+      b.disabled = !!member || !!draft || !!room.aram
+      if (hand && member !== me) b.dataset.aramAlly = hand
       b.classList.toggle('ml-mine', member === me)
       b.classList.toggle('ml-away', !!member && !member.connected)
       b.classList.toggle('ml-pending', !!member?.pending)
@@ -705,6 +737,108 @@ export class Lobby {
       panel.append(b)
     }
     return panel
+  }
+
+  private prep(room: Room, me: Member) {
+    const label = this.t('build')
+    return button(
+      'ml-btn ml-prep',
+      label,
+      () => {
+        this.options.prep(me.hero, room.mode, () => {
+          const member = this.room?.members.find((m) => m.key === this.key)
+          if (!this.disposed && this.room?.phase === 'lobby' && member) this.pick(member, {})
+        })
+      },
+      glyph('bag'),
+      label,
+    )
+  }
+
+  private spells(me: Member) {
+    const t = this.t
+    const spells = el('div', 'ml-spells')
+    for (const spell of SPELLS) {
+      const b = button('ml-spell', t(spell), () => this.pick(me, { spell }), glyph(spell))
+      b.setAttribute('aria-pressed', String(me.spell === spell))
+      spells.append(b)
+    }
+    return [el('span', 'ml-spell-label', t('spell') + ' · ' + t(me.spell)), spells]
+  }
+
+  private aram(room: Room, me: Member) {
+    const t = this.t
+    const { lang } = this.options
+    const deal = room.aram
+    if (room.phase !== 'lobby') return el('div', 'ml-aram-guide', t('loading'))
+    if (!deal) {
+      return el(
+        'div',
+        'ml-aram-guide',
+        el('strong', '', glyph('mid'), '5v5 · ' + t('aram')),
+        el('div', '', glyph('room'), t('aramDraw')),
+        el('div', '', glyph('gallery'), t('aramSwap')),
+        el('div', '', glyph('tower'), t('aramRules')),
+      )
+    }
+
+    const hero = heroes[me.hero]
+    const name = tr(lang, hero.name)
+    const identity = el(
+      'div',
+      'ml-aram-name',
+      el('strong', '', name),
+      el('span', '', tr(lang, roles[hero.role])),
+    )
+    identity.setAttribute('role', 'status')
+    const skill = button('ml-btn ml-skills', t('skills'), () => skills(me.hero), glyph('info'), t('skills'))
+    skill.setAttribute('aria-haspopup', 'dialog')
+    skill.dataset.aramSkills = ''
+    const prep = this.prep(room, me)
+    prep.dataset.aramPrep = ''
+    const card = el('div', 'ml-aram-card', this.portrait(me.hero), identity, skill, prep)
+    card.dataset.aramHero = me.hero
+
+    const change = (target?: HeroId) => {
+      if (this.room !== room || this.status !== 'open') return
+      if (target) this.client?.aram(me.hero, target)
+      else this.client?.aram(me.hero)
+    }
+    const count = deal.dice + '/2'
+    const reroll = button(
+      'ml-btn ml-jade',
+      t('reroll') + ' ' + count,
+      () => change(),
+      el('span', 'ml-die'),
+      t('reroll'),
+      el('b', '', count),
+    )
+    reroll.dataset.aramReroll = ''
+    reroll.disabled = deal.dice === 0
+    const actions = el(
+      'div',
+      'ml-aram-actions',
+      el('strong', '', t('bench')),
+      el('span', '', t('benchSwap')),
+      reroll,
+    )
+    const bench = el('div', 'ml-bench')
+    bench.setAttribute('role', 'group')
+    bench.setAttribute('aria-label', t('bench'))
+    if (!deal.bench.length) bench.append(el('span', 'ml-note', t('benchEmpty')))
+    for (const id of deal.bench) {
+      const label = tr(lang, heroes[id].name)
+      const swap = button(
+        'ml-reserve',
+        t('benchSwap') + ' · ' + label,
+        () => change(id),
+        this.portrait(id),
+        el('span', '', label),
+      )
+      swap.dataset.aramBench = id
+      bench.append(swap)
+    }
+    return el('div', 'ml-aram-hand', card, actions, bench, ...this.spells(me))
   }
 
   private draft(room: Room, me: Member) {
@@ -715,21 +849,7 @@ export class Lobby {
       ? t(room.banned.length >= max ? 'removeBan' : 'chooseBan')
       : tr(this.options.lang, heroes[me.hero].name)
     const title = el('div', 'ml-draft-title', el('strong', '', name))
-    if (!this.banning)
-      title.append(
-        button(
-          'ml-btn ml-prep',
-          t('build'),
-          () => {
-            this.options.prep(me.hero, room.mode, () => {
-              const member = this.room?.members.find((m) => m.key === this.key)
-              if (!this.disposed && this.room?.phase === 'lobby' && member) this.pick(member, {})
-            })
-          },
-          glyph('bag'),
-          t('build'),
-        ),
-      )
+    if (!this.banning) title.append(this.prep(room, me))
     const bans = t('ban') + ' ' + room.banned.length + '/' + max
     if (partyRules(room).draft) title.append(el('span', 'ml-count', t('draft')))
     else if (host) {
@@ -778,19 +898,12 @@ export class Lobby {
       roster.append(b)
     }
 
-    const spells = el('div', 'ml-spells')
-    for (const spell of SPELLS) {
-      const b = button('ml-spell', t(spell), () => this.pick(me, { spell }), glyph(spell))
-      b.setAttribute('aria-pressed', String(me.spell === spell))
-      spells.append(b)
-    }
     return el(
       'div',
       'ml-draft' + (this.banning ? ' ml-banning' : ''),
       title,
       roster,
-      el('span', 'ml-spell-label', t('spell') + ' · ' + t(me.spell)),
-      spells,
+      ...this.spells(me),
     )
   }
 
@@ -885,6 +998,11 @@ export class Lobby {
     if (room.members.some((m) => !m.connected)) return 'disconnected'
     if (draft) return room.host === me.key ? 'locked' : 'lockedHelp'
     if (room.host === me.key && !canStart(room)) return 'not-ready'
+    if (room.mode === 'aram') {
+      if (!room.aram) return me.ready && room.host !== me.key ? 'aramWait' : 'aramSeats'
+      if (room.host === me.key) return 'aramRules'
+      return me.ready ? 'lockedHelp' : 'aramReady'
+    }
     return partyRules(room).draft ? 'draftHelp' : 'seats'
   }
 
@@ -897,7 +1015,7 @@ export class Lobby {
       'div',
       'ml-table ml-' + room.mode,
       this.team(room, me, 0),
-      room.draft ? this.turns(room, me) : this.draft(room, me),
+      room.mode === 'aram' ? this.aram(room, me) : room.draft ? this.turns(room, me) : this.draft(room, me),
       this.team(room, me, 1),
     )
     const busy = this.status !== 'open' || loading || !!me.pending || !me.connected
@@ -907,18 +1025,22 @@ export class Lobby {
     }
     const footer = el('div', 'ml-foot', this.message(this.hint(room, me)))
     if (!room.draft || (host && room.draft.stage === 'locked')) {
-      const start = partyRules(room).draft && !room.draft ? 'startDraft' : 'start'
+      const deal = room.mode === 'aram' && !room.aram && !loading
+      const start = deal ? 'deal' : partyRules(room).draft && !room.draft ? 'startDraft' : 'start'
       const label = t(loading ? 'loading' : host ? start : me.ready ? 'unready' : 'ready')
       const action = button(
         'ml-btn ml-gold',
         label,
         () => {
+          // A second start on a solo host would skip the newly dealt hand.
+          if (host && deal) action.disabled = true
           if (host) this.client?.start()
           else this.client?.ready(!me.ready)
         },
-        glyph(host ? 'play' : me.ready ? 'close' : 'check'),
+        host && deal ? el('span', 'ml-die') : glyph(host ? 'play' : me.ready ? 'close' : 'check'),
         label,
       )
+      if (host && deal) action.dataset.aramDeal = ''
       action.disabled = busy || (host && !canStart(room))
       footer.append(action)
     }
@@ -956,12 +1078,19 @@ export class Lobby {
     window.clearTimeout(this.countdown)
     const member = this.room?.members.find((m) => m.key === this.key)
     const previous = this.root.contains(document.activeElement) ? document.activeElement : null
+    const oldHand = this.root.querySelector<HTMLElement>('[data-aram-hero]')?.dataset.aramHero
     const panel = this.room && member ? this.table(this.room, member) : this.setup()
     // Keep an expanded QR in the top layer as other players join and change picks.
     if (this.root.firstElementChild) this.root.firstElementChild.replaceWith(panel)
     else this.root.append(panel)
     if (previous instanceof HTMLButtonElement) {
-      const next = [...panel.querySelectorAll('button')].find((b) => b.title === previous.title)
+      let next = [...panel.querySelectorAll('button')].find((b) => b.title === previous.title)
+      const handAction = 'aramReroll' in previous.dataset || 'aramBench' in previous.dataset
+      if (handAction && oldHand && oldHand !== member?.hero) {
+        const reroll = 'aramReroll' in previous.dataset && this.room?.aram?.dice
+        const target = reroll ? '[data-aram-reroll]' : `[data-aram-bench="${oldHand}"]`
+        next = panel.querySelector<HTMLButtonElement>(target) ?? next
+      }
       next?.focus({ preventScroll: true })
     }
   }

@@ -124,6 +124,14 @@ export function help() {
           ),
         ],
         [
+          t('單中大亂鬥', 'ARAM', '单中大乱斗'),
+          t(
+            '每人兩次重抽，隊伍可自由交換候補英雄。離開泉水後，陣亡或重生時才能買賣。無法回城，泉水不回血。靠近發光的神壇，和附近隊友一起回復生命與魔力。八分鐘後，每波都有先鋒。',
+            'Each player gets two rerolls. Swap freely with your team bench. After leaving base, trade again when dead or freshly respawned. No recall or fountain healing. Take a glowing shrine to restore health and mana to nearby teammates and yourself. Vanguards join each wave after eight minutes.',
+            '每人两次重抽，队伍可自由交换候补英雄。离开泉水后，阵亡或重生时才能买卖。无法回城，泉水不回血。靠近发光的神坛，和附近队友一起回复生命与法力。',
+          ),
+        ],
+        [
           t('野區與推進', 'Jungle & siege', '野区与推进'),
           t(
             '紅爸爸讓普攻灼燒減速，藍爸爸加快回魔與冷卻。暴君強化全隊，主宰派出三路先鋒。峽谷 12 分後每波多一輛推車兵。單挑 6 分 30 秒後，搶下中央金色符文可召喚一波先鋒。',
@@ -134,9 +142,9 @@ export function help() {
         [
           t('情報與補給', 'Vision & gear', '情报与补给'),
           t(
-            '拖曳小地圖查看戰況。草叢可隱蔽，靠近就會被看見。地圖下方可一按買裝。商店可預購兩件，移動中也能購物，點上方比分查看雙方裝備。',
-            'Drag the map to peek. Brush hides you until enemies approach. Reserve two items in the shop. Buy below the minimap while moving. Tap the score to inspect both teams.',
-            '拖动小地图查看战况。草丛可隐蔽，靠近就会被看见。地图下方可一按买装。商店可预购两件，移动中也能购物，点上方比分查看双方装备。',
+            '拖曳小地圖查看戰況。草叢可隱蔽，靠近就會被看見。地圖下方可一按買裝。商店可預購兩件，峽谷與單挑可邊走邊買，點上方比分查看雙方裝備。',
+            'Drag the map to peek. Brush hides you until enemies approach. Reserve two items in the shop. In Canyon and Duel, buy on the move below the minimap. Tap the score to inspect both teams.',
+            '拖动小地图查看战况。草丛可隐蔽，靠近就会被看见。地图下方可一按买装。商店可预购两件，峡谷与单挑可边走边买，点上方比分查看双方装备。',
           ),
         ],
       ]

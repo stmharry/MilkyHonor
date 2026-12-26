@@ -60,6 +60,11 @@ export function objectives(f: Frame, l: Lang) {
       else timers.push(name + ' ' + (boss ? time(boss.deadUntil) : '—'))
     }
   const next = Math.min(...f.runes.filter((t) => t > f.time))
+  if (f.mode === 'aram') {
+    const ready = f.runes.filter((t) => t <= f.time).length
+    const refill = Number.isFinite(next) ? ' · ' + Math.ceil(next - f.time) + 's' : ''
+    return [tx(l, '治療祭壇', 'Shrines', '治疗祭坛') + ' ' + ready + '/' + f.runes.length + refill]
+  }
   if (rallyRune(f)) {
     timers.push(tx(l, '先鋒', 'Rally', '先锋') + ' ' + time(Number.isFinite(next) ? next : 0))
     const arrival = Math.max(...f.vanguard)

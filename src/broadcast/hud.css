@@ -175,6 +175,11 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
 .bc-objectives span:first-child {
   color: #ffca7d;
 }
+.bc-objectives [data-bc-objective='shrine'] {
+  color: #96f5bd;
+  padding-inline: 0.75em;
+  white-space: nowrap;
+}
 .bc-objectives b {
   margin-left: 0.25em;
   color: #fff9e6;

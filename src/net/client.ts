@@ -230,6 +230,7 @@ export class Client implements RoomClient {
   create(mode:Mode,pick:PickConfig) { this.waiting=true; this.send({type:'create',mode,pick}) }
   join(code:string,pick:PickConfig) { this.waiting=true; this.send({type:'join',code,pick}) }
   pick(pick:PickConfig) { this.send({type:'pick',pick}) }
+  aram(current:HeroId,hero?:HeroId) { this.send({type:'aram',current,hero}) }
   ban(hero:HeroId) { this.send({type:'ban',hero}) }
   configure(rules:PartyRules) { this.send({type:'rules',rules}) }
   choose(turn:number,hero:HeroId,pick?:PickConfig) { this.send({type:'draft',turn,hero,pick}) }

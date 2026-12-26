@@ -136,6 +136,7 @@ function returning(t: TestContext) {
   let events!: RoomEvents
   const calls: string[] = []
   const client: RoomClient = {
+    aram() {},
     connect() {
       calls.push('connect')
     },

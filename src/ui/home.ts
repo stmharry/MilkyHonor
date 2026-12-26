@@ -28,6 +28,16 @@ const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor
   <path d="M0-49C-2-18-16-3-47 0-16 3-2 17 0 49 2 17 16 3 47 0 16-3 2-18 0-49Z"/>
   <path d="M0-34 34 0 0 34-34 0Z" fill="none" stroke="currentColor" stroke-width="2"/>
   <circle r="5" fill="#fffce0"/></svg>`
+const die = `<svg viewBox="0 0 32 32" aria-hidden="true">
+  <g transform="rotate(-15 16 16)">
+    <rect x="4" y="5" width="24" height="25" rx="5" fill="#bc863e"/>
+    <rect x="4" y="3" width="24" height="24" rx="5" fill="currentColor"/>
+    <g fill="#19394a">
+      <circle cx="10" cy="9" r="2"/><circle cx="22" cy="9" r="2"/>
+      <circle cx="16" cy="15" r="2.4"/>
+      <circle cx="10" cy="21" r="2"/><circle cx="22" cy="21" r="2"/>
+    </g>
+  </g></svg>`
 type Hooks = {
   play: (o: Options) => void
   rooms: () => void
@@ -164,7 +174,7 @@ export class Home {
       hero: prefs.hero,
       team: 0,
       name: prefs.name,
-      lane: prefs.mode === 'duel' ? 'mid' : this.lane,
+      lane: prefs.mode === 'classic' ? this.lane : 'mid',
       spell: prefs.spell,
       ...(milestone >= 4 ? this.profile.loadout(prefs.hero, prefs.mode) : {}),
     }
@@ -188,7 +198,8 @@ export class Home {
     prefs.hero = id
     const previous = this.lane
     this.lane = lane ?? heroes[id].lanes[0]
-    if (previous === 'jungle' && this.lane !== 'jungle' && prefs.spell === 'smite') prefs.spell = 'flash'
+    if (prefs.mode !== 'aram' && previous === 'jungle' && this.lane !== 'jungle' && prefs.spell === 'smite')
+      prefs.spell = 'flash'
     if (prefs.mode === 'classic' && this.lane === 'jungle') prefs.spell = 'smite'
     savePrefs()
     this.draw()
@@ -216,8 +227,19 @@ export class Home {
     if (old) this.scroll = old.scrollLeft
     const round = (act: string, svg: string, label: string) =>
       `<button class="round" data-act="${act}" title="${label}" aria-label="${label}">${icon(svg)}</button>`
-    const mode = (m: Mode) => `<button data-mode="${m}" aria-pressed="${p.mode === m}" class="mode ${m}">
-      <span class="vista"></span><span class="label"><b>${m === 'duel' ? '1v1' : '5v5'}</b><strong>${tr(l, modes[m])}</strong></span>
+    const roll = t('擲骰選角', 'Roll a hero', '掷骰选角')
+    const aramInfo = t(
+      '隨機抽取英雄，十人齊聚中路。',
+      'Random heroes. All ten players fight in mid.',
+      '随机抽取英雄，十人齐聚中路。',
+    )
+    const mode = (m: Mode) => `<button data-mode="${m}" aria-pressed="${p.mode === m}" class="mode ${m}"
+      ${m === 'aram' ? `title="${aramInfo}" aria-description="${aramInfo}"` : ''}>
+      <span class="vista"></span>
+      <span class="label">
+        <b>${m === 'aram' ? die : icon(m)}${m === 'duel' ? '1v1' : '5v5'}</b>
+        <strong>${tr(l, modes[m])}</strong>
+      </span>
       <i>${icon('check', 16)}</i></button>`
     const portraitList = pool
       .map(
@@ -261,13 +283,14 @@ export class Home {
         <div class="scrollcast">${portraitList}</div>
         <button data-step="1" aria-label="${t('下一位', 'Next')}">${icon('right')}</button>
       </section>
-      <section class="playbook ${milestone === 1 ? 'one' : ''}">
+      <section class="playbook ${milestone === 1 ? 'one' : 'trio'}">
         <div class="mode-heading">${flower}${t('選擇模式', 'Game mode', '选择模式')}${flower}</div>
-        ${milestone >= 2 ? mode('classic') : ''}${mode('duel')}
+        ${milestone >= 2 ? mode('classic') + mode('aram') : ''}${mode('duel')}
         <div class="rules">
           <div class="rule-controls">
             <button data-act="spell" title="${t('召喚師技能', 'Summoner spell', '召唤师技能')}">${icon(p.spell, 33)}<span>${tr(l, spells[p.spell])}</span></button>
             ${p.mode === 'classic' ? `<label>${icon(this.lane, 19)}<select name="lane" aria-label="${t('分路', 'Lane')}">${LANES.map((r) => `<option value="${r}" ${r === this.lane ? 'selected' : ''}>${tr(l, lanes[r])}</option>`).join('')}</select></label>` : ''}
+            ${p.mode === 'aram' ? `<span class="all-mid">${icon('mid', 19)}${t('全員中路', 'All mid', '全员中路')}</span>` : ''}
             <label><em>AI</em><select name="difficulty" aria-label="${t('難度', 'Difficulty', '难度')}">${Object.entries(
               difficulty,
             )
@@ -280,7 +303,7 @@ export class Home {
           <span data-difficulty-bonus role="status"></span>
         </div>
         ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button><button data-act="spectate" title="${t('觀戰 · 導播', 'Watch a broadcast', '观战 · 导播')}">${icon('eye', 25)}${t('觀戰', 'Watch', '观战')}</button>` : ''}</div>` : ''}
-        <button class="launch" data-act="play"><span>${flower}${t('開始對戰', 'Play now', '开始对战')}${flower}</span></button>
+        <button class="launch" data-act="play"><span>${flower}${p.mode === 'aram' ? roll : t('開始對戰', 'Play now', '开始对战')}${flower}</span></button>
       </section>
       ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => `<button data-meta="${k}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${[this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')][i]}</span></button>`).join('')}</nav>` : ''}
       <div class="release"></div>

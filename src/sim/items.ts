@@ -35,6 +35,8 @@ const duelBuilds: Partial<Record<HeroId, string[]>> = {
   trickster: ['yogurt', 'mask', 'ice', 'echo', 'void', 'double'],
 }
 export function recommended(h: HeroId, mode: Mode = 'classic'): string[] {
+  // The bridge has allied carries to protect, but no camps to harvest.
+  if (mode === 'aram' && (h === 'cat' || h === 'dog' || h === 'veil')) return [...duelBuilds[h]!]
   return [...(mode === 'duel' ? (duelBuilds[h] ?? builds[h]) : builds[h])]
 }
 

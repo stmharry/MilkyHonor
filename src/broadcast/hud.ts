@@ -3,9 +3,10 @@ import { heroes } from '../sim/heroes.ts'
 import { items } from '../sim/items.ts'
 import { rallyRune } from '../sim/rules.ts'
 import type { Frame, GameEvent, Lang, Team, Unit } from '../sim/types.ts'
-import { announcements } from '../ui/hud/events.ts'
+import { announcements, objectives } from '../ui/hud/events.ts'
 import { clock, escapeText, label } from '../ui/hud/markup.ts'
 import { icon } from '../ui/icons.ts'
+import { broadcastMode } from './aram.ts'
 import type { BroadcastActions, BroadcastState, Callout, Portrait, Vision } from './types.ts'
 import './hud.css'
 
@@ -52,9 +53,11 @@ function layout(l: Lang) {
       <div class="bc-balance"><i data-bc-balance></i></div>
       <div class="bc-objectives">
         <span data-bc-objective="tyrant">${tx(l, '暴君', 'Tyrant')} <b></b></span>
+        <span data-bc-mode hidden></span>
         <strong data-bc-diff></strong>
         <span data-bc-objective="overlord">${tx(l, '主宰', 'Overlord')} <b></b></span>
         <span data-bc-objective="rune"></span>
+        <span data-bc-objective="shrine" hidden></span>
       </div>
     </div>
     <div class="bc-session">
@@ -215,7 +218,7 @@ export class BroadcastHud {
           ? label + ' · ' + source
           : label
       voice.setAttribute('aria-label', voice.title)
-      if (mode === 'off' && !unavailable) {
+      if (!unavailable) {
         const notice = tx(
           l,
           '播報暱稱可能傳給語音服務',
@@ -267,10 +270,17 @@ export class BroadcastHud {
     const timer = (until: number) =>
       until > frame.time ? clock(Math.ceil(until - frame.time)) : tx(l, '現身', 'Up', '现身')
     const duel = frame.mode === 'duel'
+    const classic = frame.mode === 'classic'
+    const mode = find(root, '[data-bc-mode]')
+    mode.hidden = frame.mode !== 'aram'
+    if (!mode.hidden) label(mode, broadcastMode(l, frame.mode))
+    const shrine = find(root, '[data-bc-objective="shrine"]')
+    shrine.hidden = mode.hidden
+    if (!shrine.hidden) label(shrine, objectives(frame, l)[0])
     for (const kind of ['tyrant', 'overlord']) {
       const el = find(root, `[data-bc-objective="${kind}"]`)
-      el.hidden = duel
-      if (duel) continue
+      el.hidden = !classic
+      if (!classic) continue
       const boss = frame.units.find((u) => u.kind === kind)
       label(find(el, 'b'), boss ? timer(boss.deadUntil) : '—')
     }

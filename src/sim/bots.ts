@@ -1,4 +1,5 @@
-import {openingGate,rallyRune} from './rules.ts'
+import {canShop,openingGate,rallyRune} from './rules.ts'
+import { aramPlan } from './bots/aram.ts'
 import { ability, utility } from './bots/abilities.ts'
 import type { Fight } from './bots/abilities.ts'
 import { health, Route, Strategy } from './bots/strategy.ts'
@@ -40,6 +41,37 @@ function dodge(f:Frame,a:Arena,u:Unit,safe:(p:Vec)=>boolean):Vec|undefined {
   }
 }
 
+function act(fight:Fight,mem:Memory,cmd:Input,near:boolean,last?:Unit,recall=false){
+  const {f,u,friends,target,difficulty,retreat}=fight
+  const novice=difficulty==='novice', simple=novice || difficulty==='easy', hard=difficulty==='hard'
+  if(novice && target && hero(target) && mem.focus!==target.id){
+    mem.nextSkill=Math.max(mem.nextSkill,f.time+.4)
+    mem.nextAttack=Math.max(mem.nextAttack,f.time+.4)
+  }
+  mem.focus=target?.id ?? 0
+  if(!cmd.action && f.time>=mem.nextSkill){
+    let action=utility(fight)
+    if(!novice && !action && u.activeCd<=0 && near){
+      const active=u.items.find(id=>items[id]?.active)
+      if(active && (health(u)<.5 || active==='horn' ||
+        (active==='bucket' && friends.some(v=>dist(v,u)<8 && health(v)<.65)))) action={type:'active'}
+    }
+    if(!action && (!last || last!==target)) action=ability(fight)
+    // Leave time for basics between casts, even if the engine rejects a
+    // utility action (for instance while controlled).
+    if(action){
+      cmd.action=action
+      mem.nextSkill=f.time+(novice?2.4:simple?.85:hard?.25:.45)
+    }
+  }
+  if(recall && !cmd.action) cmd.action={type:'recall'}
+  if(target && dist(u,target)<=reach(u,target) && !cmd.action &&
+      (!novice || (!retreat && u.attackCd<=0 && f.time>=mem.nextAttack))){
+    cmd.action={type:'attack',target:target.id}
+    if(novice) mem.nextAttack=f.time+1.4
+  }
+}
+
 /** One controller per match. Memory holds decisions and public map anchors,
  * never references to opponents from a previous vision frame. */
 export class Bots {
@@ -53,10 +85,14 @@ export class Bots {
     const mem=this.memories.get(u.id) ?? new Memory()
     this.memories.set(u.id,mem)
     const cmd:Input={}
-    if(f.time>=mem.shopAt){
-      mem.shopAt=f.time+(novice?12:1)
+    const aram=a.mode==='aram'
+    if(aram ? canShop(a,u) : f.time>=mem.shopAt){
+      if(!aram) mem.shopAt=f.time+(novice?12:1)
       const item=quickBuy(u,f.units.some(v=>v.team===team && v.hero==='mouse'))[0]
       if(item) cmd.action={type:'buy',item}
+      // Spend at bot input cadence and hold the departure line until the
+      // final combine, even on a late respawn with several thousand gold.
+      if(aram && item) return {...cmd,move:{x:0,z:0}}
     }
     // Shopping stays open before the first path, blink or skill is chosen.
     if(f.time<openingGate(f.mode)) return cmd
@@ -68,6 +104,19 @@ export class Bots {
     const champions=enemies.filter(hero)
     const foe=nearest(u,champions)
     const near=foe && dist(u,foe)<10
+    const shot=f.shots.some(s=>s.target===u.id && s.team!==team && dist(u,s)<s.speed*.35)
+    if(aram){
+      const plan=aramPlan({f,a,u,team,friends,enemies,foes:champions,mem,difficulty,order})
+      const {safe,retreat,target,underFire}=plan
+      const evade=simple || underFire ? undefined : dodge(f,a,u,safe)
+      const goal=evade ?? plan.goal
+      const fight:Fight={f,u,friends,foe,target,difficulty,safe,retreat,
+        escape:evade ?? toward(u,plan.escape,7),danger:!!evade || underFire || (hard && shot && !!near)}
+      act(fight,mem,cmd,!!near)
+      if(dist(u,goal)<.2) cmd.move={x:0,z:0}
+      else cmd.go=pos(goal)
+      return cmd
+    }
     const plan=this.teams[team].plan(f,a,u,mem.route,alive,team)
     const cover=alive.filter(v=>v.team===team && wave(v))
     const exposed=alive.filter(v=>v.team===1-team && building(v) &&
@@ -122,13 +171,7 @@ export class Bots {
         }
       }
     }
-    if(novice && target && hero(target) && mem.focus!==target.id){
-      mem.nextSkill=Math.max(mem.nextSkill,f.time+.4)
-      mem.nextAttack=Math.max(mem.nextAttack,f.time+.4)
-    }
-    mem.focus=target?.id ?? 0
     const evade=simple?undefined:dodge(f,a,u,safe)
-    const shot=f.shots.some(s=>s.target===u.id && s.team!==team && dist(u,s)<s.speed*.35)
     const escape=underFire ? add(tower,dir(tower,dist(tower,u)<.1?base:u),12) : base
     // Don't use a long-range finisher to leave the route for a side duel.
     const fight:Fight={f,u,friends,foe:call && !retreat && !target ? undefined : foe,
@@ -136,31 +179,12 @@ export class Bots {
       danger:!!evade || !!underFire || (hard && shot && !!near)}
     if(home<4 && (mem.recover || health(u)<.82)) return {...cmd,move:{x:0,z:0}}
 
-    if(!cmd.action && f.time>=mem.nextSkill){
-      let action=utility(fight)
-      if(!novice && !action && u.activeCd<=0 && near){
-        const active=u.items.find(id=>items[id]?.active)
-        if(active && (health(u)<.5 || active==='horn' ||
-          (active==='bucket' && friends.some(v=>dist(v,u)<8 && health(v)<.65)))) action={type:'active'}
-      }
-      if(!action && (!last || last!==target)) action=ability(fight)
-      // Leave time for basics between casts, even if the engine rejects a
-      // utility action (for instance while controlled).
-      if(action){
-        cmd.action=action
-        mem.nextSkill=f.time+(novice?2.4:simple?.85:hard?.25:.45)
-      }
-    }
     const recall=(mem.recover && home>16) || (plan.defend && home>44)
-    if(recall && !near && !underFire && !evade && !shot && f.time-u.lastHitAt>2 && !cmd.action)
-      return {move:{x:0,z:0},action:{type:'recall'}}
+    act(fight,mem,cmd,!!near,last,!!recall && !near && !underFire && !evade && !shot && f.time-u.lastHitAt>2)
+    if(cmd.action?.type==='recall') return {...cmd,move:{x:0,z:0}}
 
     if(target){
       const d=dist(u,target), range=reach(u,target)
-      if(d<=range && !cmd.action && (!novice || (!retreat && u.attackCd<=0 && f.time>=mem.nextAttack))){
-        cmd.action={type:'attack',target:target.id}
-        if(novice) mem.nextAttack=f.time+1.4
-      }
       goal=d>range ? target : u
       if(!simple && u.stats.range>4 && near && dist(u,foe)<u.stats.range*(hard?.88:.7) && health(foe)>.12){
         // Kite between shots, sidestepping a wall if backing straight up is blocked.

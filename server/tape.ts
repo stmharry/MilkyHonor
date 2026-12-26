@@ -55,6 +55,7 @@ export class Tape {
       this.lastEvent = e.id
       if (
         e.type === 'kill' ||
+        (frame.mode === 'aram' && e.type === 'rune' && e.tag === 'shrine') ||
         e.type === 'tower' ||
         e.type === 'end' ||
         (e.type === 'objective' && (e.tag === 'tyrant' || e.tag === 'overlord'))
@@ -63,13 +64,13 @@ export class Tape {
     }
     if (frame.time >= this.nextGold || frame.winner !== null) {
       const total = [0, 0]
-      for (const u of frame.roster) if (u.team !== 2) total[u.team] += u.score.earned
+      for (const u of frame.roster) if (u.team !== 2) total[u.team] += Math.round(u.score.earned)
       const [blue, red] = total.map(Math.round)
       add.gold.push({ time: frame.time, blue, red })
       this.nextGold = (Math.floor(frame.time / 5) + 1) * 5
       const swing = blue - red
       const lead = swing > 0 ? 0 : 1
-      const threshold = frame.mode === 'classic' ? 500 : 170
+      const threshold = frame.mode === 'duel' ? 170 : 500
       this.largest[lead] = Math.max(this.largest[lead], Math.abs(swing))
       // Ignore tiny changes of the lead caused by a single minion.
       if (Math.abs(swing) >= threshold && lead !== this.leader) {

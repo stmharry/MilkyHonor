@@ -224,7 +224,7 @@ export class Battle {
     const xMargin = Math.min(halfX * 0.47, a.width / 2),
       zMargin = Math.min(halfY * 0.51, a.height / 2)
     const desired = this.peek ?? {
-      x: clamp(u.x + this.flip * (a.mode === 'duel' ? 1.85 : 0.55), xMargin, a.width - xMargin),
+      x: clamp(u.x + this.flip * (a.mode !== 'classic' ? 1.85 : 0.55), xMargin, a.width - xMargin),
       z: clamp(u.z - this.flip * 1.18, zMargin, a.height - zMargin),
     }
     const d = this.first || this.peek || dist(this.focus, desired) > 10 ? 1 : 1 - Math.exp(-dt * 11.5)

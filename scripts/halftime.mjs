@@ -115,7 +115,7 @@ function host() {
 await playTest(
   'halftime',
   async ({ page, site, resize, shot, tap, ready }) => {
-    const watch = new URL('?spectate=1', site)
+    const watch = new URL('?spectate=1&voice=0', site)
     const sheet = (tab) => page.locator('.bpdm[data-slide="' + tab + '"]')
     const choose = async (tab) => {
       await tap('[data-party="' + tab + '"]')

@@ -1,5 +1,5 @@
 import type { Words } from '../../sim/types.ts'
-import { difficulty } from '../words.ts'
+import { difficulty, modes } from '../words.ts'
 
 export const words = {
   title: ['好友對戰', 'Private match', '好友对战'],
@@ -17,6 +17,32 @@ export const words = {
   code: ['房號', 'Room code', '房号'],
   duel: ['單挑', 'Duel', '单挑'],
   classic: ['經典', 'Classic', '经典'],
+  aram: modes.aram,
+  seat: ['座位', 'Seat', '座位'],
+  deal: ['抽取英雄', 'Deal heroes', '抽取英雄'],
+  aramSeats: ['點選空位換隊，電腦補滿雙方。', 'Choose a seat. AI fills both teams.', '点选空位换队，电脑补满双方。'],
+  aramDraw: [
+    '全員準備後由房主抽出隨機英雄，抽完再準備一次。',
+    'Ready up for a random hero. Ready up again to play.',
+    '全员准备后由房主抽出随机英雄，抽完再准备一次。',
+  ],
+  aramSwap: [
+    '每人可重抽兩次，換下的英雄全隊都能免費選用。',
+    'Reroll twice. Your team can swap with the bench for free.',
+    '每人可重抽两次，换下的英雄全队都能免费选用。',
+  ],
+  aramRules: [
+    '全員走中路，無法回城。離開基地後只能在陣亡時買裝備。',
+    'All mid. No recall. Shop before leaving base or while dead.',
+    '全员走中路，无法回城。离开基地后只能在阵亡时买装备。',
+  ],
+  aramReady: ['確認英雄與出裝後，請再次準備。', 'Check your build and ready up again.', '确认英雄与出装后，请再次准备。'],
+  aramWait: ['等待房主抽取英雄。', 'Waiting for the host to deal.', '等待房主抽取英雄。'],
+  skills: ['技能', 'Skills', '技能'],
+  reroll: ['重抽', 'Reroll', '重抽'],
+  bench: ['隊伍候補', 'Team bench', '队伍候补'],
+  benchSwap: ['免費交換', 'Swap free', '免费交换'],
+  benchEmpty: ['重抽後，原英雄會加入候補。', 'Rerolled heroes go here.', '重抽后，原英雄会加入候补。'],
   create: ['建立房間', 'Create room', '创建房间'],
   join: ['加入', 'Join', '加入'],
   or: ['或輸入四位房號', 'Or enter a 4-digit code', '或输入四位房号'],

@@ -1,7 +1,8 @@
-import { lit, visible } from '../sim/maps.ts'
+import { arenas, lit, visible } from '../sim/maps.ts'
 import { clamp, dist, pos } from '../sim/math.ts'
 import type { Arena, Frame, Unit, Vec } from '../sim/types.ts'
 import { boss, building } from '../sim/units.ts'
+import { shrineContest } from './aram.ts'
 import type { Vision } from './types.ts'
 
 // Both directing and rendering must work from the same view. Keep the original
@@ -75,8 +76,20 @@ function candidates(frame: Frame, heroes: Unit[]) {
         if (u.lastSlot === 2 && frame.time - u.lastCastAt < 1.3) score += 4
       }
     }
+    if (frame.mode === 'aram' && !enemies.length) {
+      // Follow the advancing formation instead of a lone hero at spawn.
+      const progress = hero.team === 0 ? hero.x : arenas.aram.width - hero.x
+      return frameGroup(hero, group, 1, score + group.length + progress / 20)
+    }
     return frameGroup(hero, enemies.length ? group : [hero], 0, score)
   })
+  if (frame.mode === 'aram') {
+    const contest = shrineContest(frame, heroes)
+    if (contest) {
+      const { shrine, group } = contest
+      options.push(frameGroup(shrine, group, 3, 24 + group.length * 6))
+    }
+  }
   for (const u of frame.units) {
     if (u.hp <= 0 || (!building(u) && !boss(u))) continue
     const group = heroes.filter((hero) => dist(hero, u) < 11)
@@ -106,8 +119,9 @@ export class AutoDirector {
       let kill
       for (const e of frame.events) if (e.type === 'kill' && frame.time - e.time < 1.45) kill = e
       if (kill) {
-        const victor = heroes.find((u) => u.id === kill.source && dist(u, kill) < 12)
-        next = frameGroup(kill, victor ? [victor] : [], 1, 0)
+        // A takedown on the bridge often comes halfway through a ten-player fight.
+        const follow = heroes.filter((u) => (frame.mode === 'aram' || u.id === kill.source) && dist(u, kill) < 12)
+        next = frameGroup(kill, follow, 1, 0)
       } else if (last && best && dist(best, last) > 10) {
         const local = options.find((c) => dist(c, last) <= 10)
         if (frame.time < this.holdUntil || (local && best.score < local.score * 1.28 + 2))

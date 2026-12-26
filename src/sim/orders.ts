@@ -1,4 +1,4 @@
-import { gatePosition } from './rules.ts'
+import { canShop, gatePosition } from './rules.ts'
 import { moveSpeed } from './motion.ts'
 import { disabled, targetable } from './combat.ts'
 import type { Game } from './game.ts'
@@ -34,6 +34,7 @@ export class Orders {
       a = cmd.action
     if (a?.type === 'buy' || a?.type === 'sell') {
       if (cmd.move || cmd.go) this.input(u, { move: cmd.move, go: cmd.go })
+      if (!canShop(g.arena, u)) return
       const sale = a.type === 'sell'
       const item = sale ? u.items[a.index ?? -1] : a.item
       if (
@@ -81,7 +82,7 @@ export class Orders {
       return
     }
     if (disabled(u) || u.buffs.taunt) return
-    if (a.type === 'recall' && !g.combat.dashing(u)) {
+    if (a.type === 'recall' && g.arena.mode !== 'aram' && !g.combat.dashing(u)) {
       this.clear(u)
       u.recallUntil = g.world.time + 3.5
       g.event('recall', u, u)

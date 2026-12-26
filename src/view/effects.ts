@@ -5,7 +5,7 @@ import { arenas } from '../sim/maps.ts'
 import type { Frame, Unit, Vec } from '../sim/types.ts'
 import { EffectsClock } from './effects/clock.ts'
 import { Ink } from './effects/ink.ts'
-import { fountainGates, projectile, projectileHead, rune, status, wall, zone } from './effects/live.ts'
+import { fountainGates, projectile, projectileHead, rune, shrine, status, wall, zone } from './effects/live.ts'
 import { drawEvent } from './effects/bursts.ts'
 
 export class Effects {
@@ -32,7 +32,9 @@ export class Effects {
     if (f.winner === null && f.roster.length) fountainGates(g, f, now)
     for (let i = 0; i < f.runes.length; i++) {
       const p = arenas[f.mode].runes[i]
-      if (p && f.runes[i] <= f.time) rune(g, p, now, rallyRune(f))
+      if (!p) continue
+      if (f.mode === 'aram') shrine(g, p, now, f.runes[i], f.time)
+      else if (f.runes[i] <= f.time) rune(g, p, now, rallyRune(f))
     }
     for (const z of f.zones) zone(g, z, me.team, now)
     for (const w of f.walls) wall(g, w, me.team, now)

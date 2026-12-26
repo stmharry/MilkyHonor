@@ -1,3 +1,4 @@
+import { initialBroadcastState } from '../src/broadcast/types.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { once } from 'node:events'
@@ -107,7 +108,7 @@ test('spectators see live bans, never occupy seats, never control a hero and do 
   rooms.update(1)
   const casting = desk.replies.at(-1)
   assert(casting?.type === 'watch')
-  assert.equal(casting.delay, 10)
+  assert.equal(casting.delay, 0)
   assert.deepEqual(casting.room?.banned, ['tea'])
   assert.equal(casting.room?.members.length, 1)
   assert(!JSON.stringify(casting).match(/token|build|runes/))
@@ -122,7 +123,7 @@ test('spectators see live bans, never occupy seats, never control a hero and do 
   assert.equal(f.frame.tick, 4)
   assert.equal(f.frame.roster.filter((u) => u.x >= 0).length, 10)
   assert.equal(rooms.directory()[0].players, 1)
-  assert(desk.replies.every((r) => r.type === 'watch'))
+  assert(desk.replies.some((r) => r.type === 'broadcast'))
   assert.equal(
     rooms.handle(live.socket, { type: 'input', seq: 1, input: { action: { type: 'buy', item: 'knife' } } }, 203),
     'invalid',
@@ -167,7 +168,7 @@ test('delayed snapshots, timeline, live lobby, mid-join, rebase and the odd fina
   }
   rooms.handle(host.socket, { type: 'create', mode: 'duel', pick }, 0)
   const code = rooms.directory()[0].code
-  rooms.handle(delayed.socket, { type: 'spectate', code }, 0)
+  rooms.handle(delayed.socket, { type: 'spectate', code, delay: 10 }, 0)
   rooms.handle(live.socket, { type: 'spectate', code, delay: 0 }, 0)
   rooms.handle(host.socket, { type: 'start' }, 0)
   let prev: Frame | undefined
@@ -178,7 +179,7 @@ test('delayed snapshots, timeline, live lobby, mid-join, rebase and the odd fina
     if (tick === 245) delayed.pause(false)
     rooms.update(tick * 50)
     if (tick === 234) {
-      rooms.handle(late.socket, { type: 'spectate', code }, tick * 50)
+      rooms.handle(late.socket, { type: 'spectate', code, delay: 10 }, tick * 50)
       const start = late.replies.at(-1)
       assert(start?.type === 'broadcast')
       assert.equal(start.frame.tick, tick - 200)
@@ -266,4 +267,13 @@ test('auto-follow changes rooms only after the old final, while a pinned observe
   const latest = auto.replies.at(-1)
   assert(latest?.type === 'broadcast' && latest.code === second)
   assert(!fixed.replies.some((r) => 'code' in r && r.code === second))
+})
+
+test('fresh TV connections start live with voice on and do not inherit a previous viewer’s choices', () => {
+  const first = initialBroadcastState()
+  first.delay = 10
+  first.voice = false
+  const next = initialBroadcastState()
+  assert.equal(next.delay, 0)
+  assert.equal(next.voice, true)
 })

@@ -11,6 +11,7 @@ import { LocalSession } from './sim/game.ts'
 import type { Options, Session, Team } from './sim/types.ts'
 import { Control } from './ui/control.ts'
 import { popups, settings } from './ui/dialog.ts'
+import { AramDraft } from './ui/aram-draft.ts'
 import { Draft } from './ui/draft.ts'
 import { Home } from './ui/home.ts'
 import { Hud } from './ui/hud.ts'
@@ -47,7 +48,7 @@ function start() {
   let match: { draw: (dt: number) => void; dispose: () => void } | undefined
   let lobby: Lobby | undefined
   let cast: Broadcast | undefined
-  let ranking: Draft | undefined
+  let ranking: Draft | AramDraft | undefined
   let lost = false,
     loading = false,
     queuedUpdate = false
@@ -131,7 +132,17 @@ function start() {
     })
   }
   function solo(options: Options) {
-    launch(new LocalSession(options), options)
+    if (options.mode !== 'aram') return launch(new LocalSession(options), options)
+    cleanup()
+    sound.play(false)
+    menu.hidden = true
+    document.body.dataset.page = 'aram-draft'
+    ranking = new AramDraft(panels, meta, showcase, options, {
+      exit: back,
+      play: (draw) => launch(new LocalSession(draw), draw),
+      click: () => sound.effects.play('click'),
+      voice: (hero) => sound.heroes.select(hero),
+    })
   }
   function launch(session: Session, options?: Options) {
     if (loading) {
@@ -153,6 +164,13 @@ function start() {
           const online = !options
           const me = () => session.frame.roster.find((u) => u.id === session.id)!
           const team = me().team as Team
+          if (online) {
+            // On slow GPUs a single render can span several network updates.
+            // Hear fresh, confirmed actions in packet order without replay on draw.
+            session.onSnapshot = (frame, self) => {
+              if (!document.hidden && !lost) sound.heroes.update(frame, self)
+            }
+          }
           const field = new Battle(surface, session.arena, team, prefs.lang, sound.effects)
           let modal = false,
             shopping = false,
@@ -263,11 +281,13 @@ function start() {
               for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
               meta.result(frame, b.id, !!options?.ranked, back, () => {
                 if (options?.ranked) draft()
+                else if (options?.mode === 'aram') solo({ ...home.options(), mode: 'aram' })
                 else if (options) solo({ ...options, seed: home.options().seed })
                 else rooms(session.takeParty?.())
               })
             },
             dispose() {
+              session.onSnapshot = undefined
               window.removeEventListener('keydown', escape)
               control.dispose()
               hud.dispose()

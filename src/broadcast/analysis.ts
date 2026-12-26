@@ -23,6 +23,8 @@ import {
   ultimates,
   waves,
 } from './banter.ts'
+import { shrineContest, shrineName } from './aram.ts'
+import * as aram from './copy/aram.ts'
 import * as lines from './field-lines.ts'
 import { castName } from './names.ts'
 import { perfect, photoFinish, tight } from './drama.ts'
@@ -55,6 +57,7 @@ const topics = ['push', 'gold', 'kda', 'family', 'tempo', 'lane'] as const
 const deskMoods = ['calm', 'playful', 'calm', 'tense'] as const
 const laneMoods = ['tense', 'calm'] as const
 const categoryDelay = 12
+const pickupVariants = [0, 1, 2] as const
 const join = (l: Lang, ...parts: string[]) => parts.join(l === 'en' ? ' ' : '')
 
 // Keep mirror picks and matching display names distinct even without the ticker's team label.
@@ -89,6 +92,7 @@ export class LiveCommentary {
   private meeting = 0
   private pitIndex = 0
   private lastTowers = ''
+  private lastFormation = ''
   private rosterTalk: RosterTalk
 
   constructor(
@@ -103,6 +107,10 @@ export class LiveCommentary {
 
   next(lines: Words[], seed = 0): string {
     return tr(this.lang, this.rotation.pick(lines, seed ^ scriptSalt(lines)))
+  }
+
+  pickup(who: string) {
+    return aram.pickup(this.lang, who, this.rotation.pick(pickupVariants))
   }
 
   update(
@@ -163,7 +171,10 @@ export class LiveCommentary {
                   `塔剩 ${left}%，地基在发抖。`,
                 ),
             'tense',
-            this.delivery.say(readOpening(this.rotation, l, 'siege', { tower, hp: left }), this.next(sieges)),
+            this.delivery.say(
+              readOpening(this.rotation, l, 'siege', { tower, hp: left }),
+              this.next(f.mode === 'aram' ? aram.sieges : sieges),
+            ),
           ]
         })
     }
@@ -171,6 +182,13 @@ export class LiveCommentary {
     // just before the cast. The speech queue can preempt ambience; it must
     // never replace a kill or a simultaneous objective with this aside.
     if (!open && !(afterAmbience && quiet && f.time > previous)) return
+
+    if (open && f.mode === 'aram' && f.time >= (this.cooldown.get('contest') ?? 0) && shrineContest(f, f.roster)) {
+      offer('contest', 5, 2, () => {
+        const line = this.next(aram.contests)
+        return [tx(l, '神壇爭奪', 'Shrine contest', '神坛争夺'), line, 'tense', line]
+      })
+    }
 
     let trade: GameEvent | undefined
     for (let i = f.events.length - 1; i >= 0; i--) {
@@ -226,7 +244,7 @@ export class LiveCommentary {
     if (trade && f.time >= (this.cooldown.get('fight') ?? 0)) this.fight(f, trade, offer)
     if (best) {
       const { key, weight, team, copy, event } = best
-      this.cooldown.set(key, f.time + (key === 'wave' ? 55 : categoryDelay))
+      this.cooldown.set(key, f.time + (key === 'wave' ? 55 : key === 'contest' ? 30 : categoryDelay))
       const [title, body, mood, spoken] = copy()
       return {
         topic: key,
@@ -241,12 +259,24 @@ export class LiveCommentary {
       }
     }
     if (gap < 5 || f.time - this.joined < 5) return
-    return { id: this.synthetic++, time: f.time, priority: 0, ...this.lull(f) }
+    const aside = this.lull(f)
+    if (aside) return { id: this.synthetic++, time: f.time, priority: 0, ...aside }
   }
 
   private event(f: Frame, e: GameEvent, offer: Offer) {
     const l = this.lang
     const actor = (withHero = false) => player(l, f, e.source, withHero) ?? side(l, e.team)
+    if (f.mode === 'aram') {
+      if (e.type === 'objective' || e.type === 'recall') return
+      if (e.type === 'rune') {
+        // Normal tape pickups are already in seen. Also support a raw frame.
+        if (e.tag === 'shrine') offer('shrine', 6, e.team, () => {
+          const line = this.pickup(actor())
+          return [shrineName(l), line, 'calm', line]
+        }, e)
+        return
+      }
+    }
     if (e.type === 'cast' && e.slot === 2) {
       const key = e.tag ?? f.roster.find((u) => u.id === e.source)?.hero
       if (!key || !Object.hasOwn(heroes, key)) return
@@ -383,7 +413,7 @@ export class LiveCommentary {
         1,
         2,
         () => {
-          const body = this.next(waves)
+          const body = this.next(f.mode === 'aram' ? aram.waves : waves)
           return [
             tx(l, `第 ${e.amount} 波`, `Wave ${e.amount}`, `第 ${e.amount} 波`),
             body,
@@ -518,8 +548,10 @@ export class LiveCommentary {
         6,
         2,
         () => {
-          const tail = this.next(fights)
-          const line = this.delivery.say(this.rotation.pick(lines.fight)(l, attacker(), victim(), n), tail)
+          const bridge = f.mode === 'aram'
+          const tail = this.next(bridge ? aram.brawls : fights)
+          const line = this.delivery.say(this.rotation.pick(lines.fight)(l, attacker(), victim(), n), tail, bridge)
+          if (bridge && n >= 4) return [tx(l, '橋上團戰', 'Bridge brawl', '桥上团战'), line, 'hype', line]
           return [
             n >= 4
               ? tx(l, '團戰爆發', 'Teamfight', '团战爆发')
@@ -545,7 +577,7 @@ export class LiveCommentary {
       )
   }
 
-  private lull(f: Frame): Aside {
+  private lull(f: Frame): Aside | undefined {
     const l = this.lang
     const totals = [0, 0]
     let rich: Unit | undefined
@@ -559,6 +591,13 @@ export class LiveCommentary {
     const delta = Math.round(totals[0]) - Math.round(totals[1])
     const gap = Math.abs(delta)
     const leader = delta > 0 ? 0 : 1
+    if (f.mode === 'aram' && f.time >= (this.cooldown.get('formation') ?? 0)) {
+      const formation = this.formation(f)
+      if (formation) {
+        this.cooldown.set('formation', f.time + 28)
+        return formation
+      }
+    }
     const close = photoFinish(l, f, gap)
     if (close && f.time >= (this.cooldown.get('close') ?? 0)) {
       this.cooldown.set('close', f.time + 42)
@@ -670,6 +709,7 @@ export class LiveCommentary {
           }
         }
         case 'lane': {
+          if (f.mode === 'aram') continue
           const minions = f.units.filter((u) => u.hp > 0 && waveUnit(u))
           const meetings = minions.filter(
             (a) => a.lane && minions.some((b) => b.team !== a.team && b.lane === a.lane && dist(a, b) <= 6),
@@ -703,11 +743,18 @@ export class LiveCommentary {
           if (countTowers) this.lastTowers = towers.join('/')
           else this.pitIndex++
           this.cooldown.set(topic, f.time + 24)
-          const body = countTowers
-            ? readOpening(this.rotation, l, 'towers', { b: towers[0], r: towers[1] })
-            : readOpening(this.rotation, l, 'pit', {
-                boss: pit!.kind === 'tyrant' ? tx(l, '暴君', 'Tyrant') : tx(l, '主宰', 'Overlord'),
-              })
+          const body = f.mode === 'aram'
+            ? tx(
+                l,
+                `橋上還有幾座塔？藍方 ${towers[0]} 座，紅方 ${towers[1]} 座。`,
+                `Towers left on the bridge. Blue ${towers[0]}, Red ${towers[1]}.`,
+                `桥上还有几座塔？蓝方 ${towers[0]} 座，红方 ${towers[1]} 座。`,
+              )
+            : countTowers
+              ? readOpening(this.rotation, l, 'towers', { b: towers[0], r: towers[1] })
+              : readOpening(this.rotation, l, 'pit', {
+                  boss: pit!.kind === 'tyrant' ? tx(l, '暴君', 'Tyrant') : tx(l, '主宰', 'Overlord'),
+                })
           return {
             topic,
             team: 2,
@@ -723,10 +770,51 @@ export class LiveCommentary {
           if (f.time - (this.joined ?? 0) >= 10) return this.tableTalk(f)
       }
     }
+    if (f.mode === 'aram' && f.time < (this.cooldown.get('family') ?? 0)) return
     return this.tableTalk(f)
   }
 
+  private formation(f: Frame): Aside | undefined {
+    const l = this.lang
+    for (const team of [0, 1] as const) {
+      const group = f.roster.filter((u) => u.team === team && u.hp > 0)
+      if (group.length < 3) continue
+      // The bridge runs west to east. Seat lane IDs do not indicate roles.
+      group.sort((a, b) => team === 0 ? b.x - a.x : a.x - b.x)
+      const [front, second] = group
+      const isolated = Math.abs(front.x - second.x) >= 8
+      const compact = group.every((u) => dist(u, front) <= 5)
+      const state = isolated ? 'isolated' : 'compact'
+      if ((!isolated && !compact) || state === this.lastFormation) continue
+      this.lastFormation = state
+      const who = player(l, f, front.id) ?? side(l, team)
+      const color = side(l, team)
+      const n = group.length
+      const body = isolated
+        ? tx(
+            l,
+            `${who}衝在最前面，隊友還差一段，能接上嗎？`,
+            `${who} is well ahead of the pack. Can the others get in range?`,
+            `${who}冲在最前面，队友还差一段，能跟上吗？`,
+          )
+        : tx(
+            l,
+            `${color}${n} 人站得很密，小心一起吃到控場。`,
+            `${color} has ${n} grouped tightly. One stun could catch the whole formation.`,
+            `${color}${n} 人站得很密，小心一起吃到控制。`,
+          )
+      const title = tx(l, '橋上陣形', 'Bridge formation', '桥上阵型')
+      return { team, topic: 'formation', title, body, mood: 'tense', spoken: body }
+    }
+  }
+
   private tableTalk(f: Frame): Aside {
+    if (f.mode === 'aram') {
+      const body = this.next(aram.tactics)
+      this.cooldown.set('family', f.time + 15)
+      const title = tx(this.lang, '橋上戰術', 'Bridge tactics', '桥上战术')
+      return { topic: 'bridge', team: 2, title, body, mood: 'calm', spoken: body }
+    }
     const body = tr(this.lang, this.rosterTalk.line(f))
     this.cooldown.set('family', f.time + 10)
     return {

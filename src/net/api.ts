@@ -8,8 +8,10 @@ export interface DraftState {
 }
 /** Transfer the open room socket through the result screen without persisting a token. */
 export interface PartyReturn {client:RoomClient;url:string;code:string;name:string;mode:Mode}
-export interface Member extends PickConfig { key:string; connected:boolean; ready:boolean; pending?:boolean }
-export interface Room { code:string; mode:Mode; host:string; members:Member[]; phase:'lobby'|'match'|'finished'; banned:HeroId[]; round?:number; rules?:PartyRules; draft?:DraftState }
+export interface Member extends PickConfig { concealed?:boolean; key:string; connected:boolean; ready:boolean; pending?:boolean }
+// Only the viewer's own team receives these reusable picks. Hands are in LANES order.
+export interface AramView {hands:HeroId[]; bench:HeroId[]; dice:number}
+export interface Room {aram?:AramView; code:string; mode:Mode; host:string; members:Member[]; phase:'lobby'|'match'|'finished'; banned:HeroId[]; round?:number; rules?:PartyRules; draft?:DraftState }
 export interface RoomEvents {
   status(message:'connecting'|'open'|'retrying'|'closed'):void
   room(room:Room,key:string):void
@@ -22,6 +24,7 @@ export interface RoomClient {
   create(mode:Mode,pick:PickConfig):void
   join(code:string,pick:PickConfig):void
   pick(pick:PickConfig):void
+  aram(current:HeroId, hero?:HeroId):void
   ban(hero:HeroId):void
   configure(rules:PartyRules):void
   choose(turn:number,hero:HeroId,pick?:PickConfig):void

@@ -78,7 +78,32 @@ body[data-page='broadcast'] #spot {
 .bd-dial header > button:first-child {
   justify-self: start;
 }
-.bd-dial header > .bd-delay {
+.bd-output {
+  display: flex;
+  gap: 0.45em;
+  justify-self: end;
+}
+.bd-output button[data-cast-voice] {
+  padding: 0.42em;
+  min-width: 2.7em;
+}
+.bd-output [aria-pressed='true'] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+@media (max-width: 520px) {
+  .bd-dial header {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.4em;
+  }
+  .bd-dial header h1 {
+    overflow: hidden;
+    font-size: 1.07em;
+    text-align: center;
+    letter-spacing: 0;
+  }
+}
+.bd-output .bd-delay {
   justify-self: end;
   color: var(--aqua);
   font-variant-numeric: tabular-nums;

@@ -197,7 +197,7 @@ export class Minimap {
   private hero(u: Unit) {
     const { c, b } = this
     const self = u.id === b.id
-    const r = (self ? 4.8 : 4) * (b.mode === 'duel' ? 0.63 : 1)
+    const r = (self ? 4.8 : 4) * (b.mode === 'duel' ? 0.63 : b.mode === 'aram' ? 0.81 : 1)
     dot(c, u, r + 0.6, ink, ink)
     dot(c, u, r, colors[u.team], self ? '#fff7bd' : colors[u.team], self ? 1.25 : 0.8)
     if (u.hero) {
@@ -278,7 +278,13 @@ export class Minimap {
     }
     for (const wall of f.walls) dot(c, wall, wall.r, '#dfcfa3')
     a.runes.forEach((r, i) => {
-      if (f.runes[i] <= f.time) dot(c, r, 1.1, '#baffd4', ink, 0.4)
+      if (!(f.runes[i] <= f.time)) return
+      if (f.mode !== 'aram') return dot(c, r, 1.1, '#baffd4', ink, 0.4)
+      // Public, ready shrines use a cross to distinguish them from ultimate dots.
+      dot(c, r, 2.35, '#27ed94', ink, 0.65)
+      c.fillStyle = '#05362c'
+      c.fillRect(r.x - 1.65, r.z - 0.55, 3.3, 1.1)
+      c.fillRect(r.x - 0.55, r.z - 1.65, 1.1, 3.3)
     })
     let me: Unit | undefined
     for (const u of f.units) {

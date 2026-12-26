@@ -46,7 +46,7 @@ function read(): Prefs {
     return {
       lang: value(['tw', 'en', 'cn'] as const, v.lang, 'tw'),
       hero: value(HERO_IDS, v.hero, 'frog'),
-      mode: value(['classic', 'duel'] as const, v.mode, 'duel'),
+      mode: value(['classic', 'aram', 'duel'] as const, v.mode, 'duel'),
       spell: value(SPELLS, v.spell, 'flash'),
       name: typeof v.name === 'string' ? v.name.trim().slice(0, 14) : '',
       difficulty: value(DIFFICULTIES, v.difficulty, 'normal'),

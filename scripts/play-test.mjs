@@ -27,6 +27,7 @@ export async function playTest(
     ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
     : await browser()
   try {
+    console.log(label, b.browserType().name(), b.version(), mobileWebKit ? "iPhone 13 emulation" : "touch viewport")
     const newContext = (width, height) => {
       const viewport = { width, height }
       return b.newContext({

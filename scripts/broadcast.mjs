@@ -8,7 +8,7 @@ import { playTest } from './play-test.mjs'
 // Run the actual WebSocket host and production app through a full game. A real
 // player creates the room, then yields their seat to the same AI used for a
 // disconnected phone. No test-only messages or production shortcuts.
-const mode = process.env.MODE === 'duel' ? 'duel' : 'classic'
+const mode = ['duel', 'aram'].includes(process.env.MODE) ? process.env.MODE : 'classic'
 const quick = process.env.SMOKE === '1'
 const names = process.env.NAMES === '1'
 const custom = process.env.ROOM_SERVER
@@ -103,6 +103,17 @@ await playTest(
       await ready()
       if (custom) await tap('[data-cast-auto]')
       await page.locator('[data-cast-auto][aria-pressed=true]').waitFor()
+      assert.equal(await page.locator('[data-cast-delay]').getAttribute('data-cast-delay'), '0')
+      const deskVoice = page.locator('[data-cast-voice]')
+      assert.equal(await deskVoice.getAttribute('aria-pressed'), 'true')
+      await deskVoice.tap()
+      await tap('[data-cast-delay]')
+      await page.locator('[data-cast-delay="10"]').waitFor()
+      assert.equal(await deskVoice.getAttribute('aria-pressed'), 'false')
+      await deskVoice.tap()
+      await tap('[data-cast-delay]')
+      await page.locator('[data-cast-delay="0"]').waitFor()
+      await page.locator('[data-cast-auto][aria-pressed=true]').waitFor()
       await shot('standby')
       send('create', {
         mode,
@@ -117,9 +128,18 @@ await playTest(
       await page.locator('[data-cast-room]').waitFor()
       const code = messages.find((m) => m.type === 'room').room.code
       assert.equal(await page.locator('[data-cast-room]').innerText(), code)
-      send('ban', { hero: 'tea' })
-      await page.locator('[data-cast-bans] img').waitFor()
-      assert.equal(await page.locator('[data-cast-seat]').count(), mode === 'classic' ? 10 : 2)
+      if (mode === 'aram') {
+        send('start')
+        for (let i = 0; i < 40 && !messages.some((m) => m.room?.aram); i++) await wait(100)
+        const deal = messages.find((m) => m.room?.aram)?.room.aram
+        assert.equal(new Set(deal.hands).size, 5)
+        assert.equal(deal.dice, 2)
+        assert.equal(await page.locator('[data-cast-bans]').count(), 0)
+      } else {
+        send('ban', { hero: 'tea' })
+        await page.locator('[data-cast-bans] img').waitFor()
+      }
+      assert.equal(await page.locator('[data-cast-seat]').count(), mode === 'duel' ? 2 : 10)
       await shot('draft')
       await resize(844, 390)
       await shot('draft-small')
@@ -127,15 +147,14 @@ await playTest(
       start = Date.now()
       send('start')
       await page.locator('[data-bc-hud]').waitFor({ timeout: 35000 })
-      assert(firstFrame - start >= 9850, 'delayed channel started early')
+      assert(firstFrame >= start && firstFrame - start < 4000, 'Expected the default live channel')
       console.log('Received first broadcast after', firstFrame - start, 'ms; player clock', elapsed)
       assert.equal(await page.locator('.mc-controls').count(), 0)
-      await tap('[data-bc-voice]')
-      await page.locator('[data-bc-voice][data-mode=system]').waitFor()
+      await page.locator('[data-bc-voice][aria-pressed=true][data-mode=system]').waitFor()
       const fallback = await page.evaluate(() => window.fallbackLines)
       assert.equal(fallback[0].lang, 'zh-TW')
       assert.deepEqual([fallback[0].rate, fallback[0].pitch], [1, Math.fround(0.98)])
-      assert(fallback[0].text.includes('奶蛙開播'))
+      assert(fallback[0].text.includes(mode === 'aram' ? '單中大亂鬥' : '奶蛙開播'))
       if (names) {
         await page.waitForFunction(() => window.fallbackLines.some((line) => line.text.includes('胖虎')))
         const nickname = await page.evaluate(() =>
@@ -180,8 +199,8 @@ await playTest(
       await tap('[data-bc-voice]')
       await page.locator('[data-bc-voice][data-mode=system]').waitFor()
       const unlocked = await page.evaluate(() => window.audioStarts)
-      assert.equal(await page.locator('[data-bc-hero]').count(), mode === 'classic' ? 10 : 2)
-      assert.equal(await page.locator('[data-bc-delay]').getAttribute('data-bc-delay'), '10')
+      assert.equal(await page.locator('[data-bc-hero]').count(), mode === 'duel' ? 2 : 10)
+      assert.equal(await page.locator('[data-bc-delay]').getAttribute('data-bc-delay'), '0')
       await page.locator('[data-bc-camera=auto] [data-bc-call]').first().waitFor()
       await shot('auto')
       const lock = page.locator('[data-bc-hero]').last()
@@ -206,13 +225,15 @@ await playTest(
       await tap('[data-bc-director]')
       await page.locator('[data-bc-camera=auto]').waitFor()
       await tap('[data-bc-delay]')
+      await page.locator('[data-bc-delay="10"]').waitFor()
+      await tap('[data-bc-delay]')
       await page.locator('[data-bc-delay="0"]').waitFor()
       await shot('live')
       await tap('[data-bc-delay]')
       await page.locator('[data-bc-delay="10"]').waitFor()
       await page.locator('[data-bc-voice][aria-pressed=true]').waitFor()
       assert.equal(await page.evaluate(() => window.audioStarts), unlocked)
-      console.log('Both delay switches preserved the unlocked audio context')
+      console.log('Live and delayed feeds preserved the unlocked audio context')
       for (const [w, h] of [
         [844, 390],
         [568, 320],
@@ -222,7 +243,7 @@ await playTest(
         await shot('tv-' + w)
       }
       console.log(
-        'Pre-game bans, both fog views, auto camera, keyboard, lock, free pan, zoom and delay changes passed',
+        'Pre-game room, both fog views, auto camera, keyboard, lock, free pan, zoom and delay changes passed',
       )
       await resize(1024, 576)
       send('leave')
@@ -238,7 +259,7 @@ await playTest(
         ),
       )
       console.log('The victory call completed after the report opened')
-      const count = mode === 'classic' ? 10 : 2
+      const count = mode === 'duel' ? 2 : 10
       assert.equal(await page.locator('[data-report-player]').count(), count)
       assert.equal(await page.locator('[data-medal]').count(), 2)
       await page.locator('[data-gold-chart]').waitFor()
@@ -250,7 +271,10 @@ await playTest(
       const file = await download
       const log = JSON.parse(readFileSync(await file.path(), 'utf8'))
       assert.equal(log.players.length, count)
-      assert.ok(log.players.every((p) => p.items.length === 6))
+      assert.equal(log.mode, mode)
+      assert.ok(log.players.every((p) => p.items.length === 6 && Number.isInteger(p.earned)))
+      assert.ok(log.gold.every((p) => [p.red, p.blue, p.lead].every(Number.isInteger) && p.blue - p.red === p.lead))
+      if (mode === 'aram') assert(log.milestones.some((m) => m.kind === 'shrine'))
       assert.ok(log.gold.length > 2 && log.calls.length > 1)
       assert.equal(log.gold.at(-1).time, log.seconds)
       assert.ok(log.milestones.some((m) => m.kind === 'tower'))

@@ -42,6 +42,7 @@ export interface Channel {
   mode: Mode
   phase: 'lobby' | 'match' | 'finished'
   players: number
+  locked?: boolean
 }
 export interface BroadcastState {
   code: string
@@ -68,4 +69,18 @@ export interface BroadcastResult {
   frame: Frame
   timeline: Timeline
   calls: readonly Callout[]
+}
+
+export function initialBroadcastState(): BroadcastState {
+  return {
+    camera: 'auto',
+    vision: 'full',
+    code: '',
+    delay: 0,
+    autoFollow: true,
+    connected: false,
+    voice: true,
+    speechAvailable: false,
+    calls: [],
+  }
 }

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 1.0.0 · 2026-12-26
+
+- Play 5v5 單中大亂鬥 on a sunlit garden bridge, offline or with friends. Draw a hero, reroll twice and trade freely with the team bench.
+- Fight over four healing shrines. Break two towers and a crystal. Shop before leaving the fountain each life and while dead. Bots group, share heals and push the single lane.
+- Follow shrine contests and sieges on TV, export the report and revisit its report on the host's party leaderboard.
+- Start TV broadcasts live with voice enabled. Use the desk or HUD to choose a ten-second delay or mute. A blocked browser can play the waiting voice clip after a tap.
+- Keep gold awards, scoreboard totals, report exports and saved curves in whole coins.
+- Update the LAN host and all connected devices together for room protocol v4.
+
 ## 0.9.0 · 2026-12-26
 
 - Keep the last 200 finished room reports on the host, even when no TV was connected. Save each rematch separately and support memory-only parties.

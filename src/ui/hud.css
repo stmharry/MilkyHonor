@@ -35,6 +35,11 @@
 .mh-duel {
   --map: min(39vh, 22vw, 234px, calc(2 * var(--map-space) - 8px));
 }
+.mh-aram {
+  /* A 3:1 canvas and a fixed shrine row share the space above the wallet. */
+  --shrine-row: clamp(18px, 4vh, 24px);
+  --map: min(27vw, 50vh, 286px, calc(3 * (var(--map-space) - var(--shrine-row) - 4px) - 16px));
+}
 .mh-root *,
 .mh-root *::before,
 .mh-root *::after {
@@ -177,6 +182,20 @@
 .mh-duel .mh-timers span {
   border-color: #95ffcc;
 }
+.mh-aram .mh-timers {
+  position: static;
+  height: var(--shrine-row);
+  justify-items: stretch;
+  font-size: clamp(10px, 1.05vw + 4px, 13px);
+  text-align: center;
+}
+.mh-aram .mh-timers span {
+  display: grid;
+  place-content: center;
+  padding: 0 2px;
+  border-color: #27ed94;
+  color: #baffd4;
+}
 .mh-timers b {
   color: var(--side);
 }
@@ -207,6 +226,22 @@
 }
 .mh-wallet b {
   min-width: 3ch;
+}
+.mh-aram .mh-wallet {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  justify-items: center;
+  align-content: center;
+  row-gap: 0;
+}
+.mh-wallet small {
+  grid-column: 1 / -1;
+  color: #95ffcc;
+  font-size: clamp(10px, 2.6vh, 12px);
+  line-height: 1.1;
+}
+.mh-wallet small[data-window='locked'] {
+  color: var(--faint);
 }
 .mh-quick {
   display: flex;
@@ -643,6 +678,12 @@
   padding: 0.25em;
   color: var(--faint);
 }
+.mh-skills .mh-shrine-guide {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #95ffcc;
+  text-align: center;
+}
 .mh-skills b,
 .mh-details b {
   color: var(--gold);
@@ -748,6 +789,17 @@
   grid-template-rows: minmax(0, 1fr) calc(var(--piece) + 12px);
   border-left: var(--fine);
   background: #041f2861;
+}
+.mh-aram .mh-market section {
+  grid-template-rows: minmax(0, 1fr) auto calc(var(--piece) + 12px);
+}
+.mh-shop-rule {
+  border-top: var(--fine);
+  padding: 4px var(--gap) 0;
+  color: var(--gold);
+  text-align: center;
+  font-size: 0.9em;
+  text-wrap: balance;
 }
 .mh-details {
   padding: calc(var(--gap) * 1.3);
@@ -1270,7 +1322,7 @@
 }
 @media (max-width: 600px), (orientation: portrait) {
   /* First rune spawns at ten seconds. Give its row to the short countdown. */
-  .mh-root:has(.mh-opening:not([hidden])) .mh-timers {
+  .mh-root:not(.mh-aram):has(.mh-opening:not([hidden])) .mh-timers {
     display: none;
   }
 }

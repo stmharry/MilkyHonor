@@ -31,3 +31,18 @@ export function gatePosition(arena: Arena, time: number, u: Pick<Unit, 'kind' | 
   const base = arena.bases[u.team]
   return dist(base, to) <= FOUNTAIN_RADIUS ? to : toward(base, to, FOUNTAIN_RADIUS)
 }
+
+// One purchase window per life on the garden bridge. The latch is set by
+// the host on the first crossing, even if a later dash returns to spawn.
+export function canShop(arena: Arena, u: Unit): boolean {
+  if (arena.mode !== 'aram') return true
+  if (u.kind !== 'hero' || u.team === 2) return false
+  if (u.hp <= 0) return true
+  return !u.state.aramLeftBase && dist(u, arena.bases[u.team]) <= FOUNTAIN_RADIUS + 1e-6
+}
+
+export const ARAM_FIRST_SHRINE = 18
+export const ARAM_SHRINE_RADIUS = 4.6
+export const ARAM_SHRINE_COOLDOWN = 32
+export const ARAM_WAVE = 14
+export const ARAM_VANGUARD = 8 * 60

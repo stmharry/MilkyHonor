@@ -1,0 +1,218 @@
+.ml-lobby .ml-aram {
+  grid-template-columns: 1fr 1.9fr 1fr;
+}
+.ml-lobby .ml-aram .ml-lane {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ml-lobby .ml-die {
+  display: grid;
+  place-items: center;
+  width: 1.15em;
+  height: 1.15em;
+  border: 0.11em solid;
+  border-radius: 0.27em;
+  transform: rotate(-12deg);
+}
+.ml-lobby .ml-die::after {
+  content: '';
+  width: 0.18em;
+  height: 0.18em;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: -0.25em -0.25em, 0.25em -0.25em, 0.25em 0.25em, -0.25em 0.25em;
+}
+.ml-lobby .ml-aram-guide,
+.ml-lobby .ml-aram-hand {
+  container: aram / size;
+  min-height: 0;
+  display: grid;
+  gap: 0.45em;
+}
+.ml-lobby .ml-aram-guide {
+  align-content: space-evenly;
+  padding: 0.8em 1.2em;
+  background:
+    linear-gradient(#0b253974, #0a293de8 30%, #081c2cfa),
+    url('/art/aram.webp') center / cover;
+  border: 1px solid var(--ml-edge);
+  border-radius: 0.8em;
+  color: var(--ml-mist);
+  text-shadow: 0 2px 4px #00182d;
+  overflow: auto;
+}
+.ml-lobby .ml-aram-guide > * {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.ml-lobby .ml-aram-guide strong {
+  justify-content: center;
+  color: var(--ml-brass);
+  font: 750 1.35em var(--display);
+}
+.ml-lobby .ml-aram-guide div .ml-icon {
+  color: var(--ml-jade);
+}
+.ml-lobby .ml-aram-hand {
+  grid-template-rows: min(24%, 6.5em) auto minmax(0, 1fr) auto min(18%, 4em);
+}
+.ml-lobby .ml-aram-card,
+.ml-lobby .ml-aram-actions {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+}
+.ml-lobby .ml-aram-card {
+  padding-inline: 0.6em;
+  border: 1px solid var(--ml-edge);
+  border-radius: 0.7em;
+  background: radial-gradient(circle at 12% 100%, #32847b, transparent 52%), #041c2c88;
+}
+.ml-lobby .ml-aram-card .ml-portrait {
+  height: 100%;
+  width: 22%;
+  flex: none;
+  filter: drop-shadow(0 3px 4px #02182666);
+}
+.ml-lobby .ml-aram-name {
+  display: grid;
+  flex: 1;
+  gap: 0.2em;
+  color: var(--ml-jade);
+}
+.ml-lobby .ml-aram-name strong {
+  color: var(--ml-ivory);
+  font-size: 1.16em;
+  line-height: 1.1;
+}
+.ml-lobby .ml-aram-name span,
+.ml-lobby .ml-aram-actions > span {
+  font-size: 0.85em;
+}
+.ml-lobby .ml-aram-card .ml-btn {
+  flex: none;
+  flex-direction: column;
+  font-size: 0.9em;
+  min-width: 4em;
+  min-height: 0;
+  gap: 0.24em;
+  padding: 0.5em;
+}
+.ml-lobby .ml-aram-card .ml-icon,
+.ml-lobby .ml-aram-actions strong {
+  color: var(--ml-brass);
+}
+.ml-lobby .ml-aram-actions > span {
+  color: var(--ml-jade);
+}
+.ml-lobby .ml-aram-actions .ml-btn {
+  flex: none;
+  margin-left: auto;
+  padding-inline: 0.7em;
+  min-height: 2.35em;
+}
+.ml-lobby .ml-aram-actions b {
+  font-variant-numeric: tabular-nums;
+}
+.ml-lobby .ml-bench {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  min-height: 0;
+  gap: 0.3em;
+}
+.ml-lobby .ml-bench .ml-note {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  border: 1px dashed #78f5d84d;
+  background: #061b2955;
+  border-radius: 0.6em;
+}
+.ml-lobby .ml-reserve {
+  flex-direction: column;
+  gap: 0;
+  background: radial-gradient(ellipse at bottom, #23605f, #142c40);
+  border-color: #78f5d888;
+  min-height: 0;
+  padding: 0.15em;
+}
+.ml-lobby .ml-reserve img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 5em;
+}
+.ml-lobby .ml-reserve span {
+  flex: none;
+  width: 100%;
+  font-size: 0.8em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+@container (max-width: 485px) and (min-height: 510px) {
+  .ml-lobby .ml-aram {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 1fr 1.25fr;
+  }
+  .ml-lobby .ml-aram-guide,
+  .ml-lobby .ml-aram-hand {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+@container (max-height: 460px) or (max-width: 700px) {
+  .ml-lobby .ml-aram-guide {
+    padding: 0.3em 0.5em;
+  }
+  .ml-lobby .ml-aram-guide,
+  .ml-lobby .ml-aram-hand {
+    gap: 0.25em;
+  }
+}
+@container aram (max-height: 19em) or (max-width: 22em) {
+  .ml-lobby .ml-aram-guide > * {
+    gap: 0.45em;
+    line-height: 1.22;
+    font-size: 0.92em;
+  }
+  .ml-lobby .ml-aram-guide strong {
+    font-size: 1.12em;
+  }
+  .ml-lobby .ml-aram-card {
+    padding-inline: 0.3em;
+    gap: 0.3em;
+  }
+  .ml-lobby .ml-aram-card .ml-portrait {
+    width: 17%;
+  }
+  .ml-lobby .ml-aram-name {
+    gap: 0;
+  }
+  .ml-lobby .ml-aram-name strong {
+    font-size: 1em;
+  }
+  .ml-lobby .ml-aram-card .ml-btn {
+    min-width: 3.6em;
+    min-height: 2.65em;
+    padding: 0.2em 0.4em;
+  }
+  .ml-lobby .ml-aram-card .ml-icon,
+  .ml-lobby .ml-reserve span {
+    display: none;
+  }
+  .ml-lobby .ml-aram-actions {
+    gap: 0.35em;
+    font-size: 0.92em;
+  }
+  .ml-lobby .ml-aram-actions .ml-btn {
+    padding-inline: 0.45em;
+  }
+}

@@ -1,4 +1,5 @@
 import type { Color } from 'three'
+import { ARAM_SHRINE_RADIUS } from '../../sim/rules.ts'
 import { heroes } from '../../sim/heroes.ts'
 import type { GameEvent, Side, Unit, Vec } from '../../sim/types.ts'
 import { gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
@@ -424,7 +425,15 @@ export function drawEvent(
     }
     case 'respawn':
     case 'rune':
-      if (age < 0.65) blast(g, e, 1.9, paints.little, age / 0.65, e.id)
+      if (e.tag === 'shrine') {
+        const t = age / 0.83
+        if (t >= 1) break
+        const k = 1 - t
+        const r = ARAM_SHRINE_RADIUS * (1 - k ** 3)
+        g.arc(e, r, r * 0.76, mint, k * 0.54, 0.17, 0, TAU, 0.16, k * 0.7)
+        g.arc(e, r, 0.12, white, k, 0.2)
+        sparks(g, e, 0.4, ARAM_SHRINE_RADIUS, gold, t, e.id, 13)
+      } else if (age < 0.65) blast(g, e, 1.9, paints.little, age / 0.65, e.id)
       break
   }
 }

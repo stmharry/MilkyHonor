@@ -1,5 +1,5 @@
 import { arenas } from '../../sim/maps.ts'
-import { FOUNTAIN_RADIUS, openingGate } from '../../sim/rules.ts'
+import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN, FOUNTAIN_RADIUS, openingGate } from '../../sim/rules.ts'
 import type { Frame, Side, Shot, Status, Unit, Vec, Wall, Zone } from '../../sim/types.ts'
 import { TAU, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
 import { crown, lerp, paints, radial, style, type Paint } from './style.ts'
@@ -42,6 +42,31 @@ export function fountainGates(g: Ink, f: Frame, now: number) {
       g.arc(p, r, 0.08, accent, glow, 0.16 + h * rise, angle, 0.55, 1, 0.08, true)
       g.gem(radial(p, angle + 0.28, r), 0.22 + h * rise + 2 * t, 0.07, 0.14, white, glow)
     }
+  }
+}
+
+export function shrine(g: Ink, p: Vec, now: number, readyAt: number, time: number) {
+  const charging = time < readyAt
+  const beat = 0.5 + 0.5 * Math.sin(now * 3.5)
+  const h = charging ? 0.18 : 0.75 + 0.14 * beat
+  g.arc(p, 1.02, 1.02, ink, 0.64, 0.13, 0, TAU, 0.23)
+  g.arc(p, 0.95, 0.09, charging ? ink : gold, 0.98, 0.14)
+  if (charging) {
+    const interval = readyAt === ARAM_FIRST_SHRINE ? ARAM_FIRST_SHRINE : ARAM_SHRINE_COOLDOWN
+    const progress = 1 - (readyAt - time) / interval
+    if (progress > 0) g.arc(p, 0.94, 0.09, mint, 0.88, 0.15, -TAU / 4, TAU * progress)
+  } else {
+    g.arc(p, 0.91, 0.78, mint, 0.55 + 0.14 * beat, 0.16, 0, TAU, 0.16, 0.35)
+    g.arc(p, 1 + 0.15 * beat, 0.08, mint, 0.54, 0.18)
+    if (!g.low) for (let j = 0; j < 4; j++)
+      g.gem(radial(p, now * 0.95 + j * TAU / 4, 0.83), h + 0.08, 0.086, 0.16, gold, 0.95, now)
+  }
+  // An inset plus sign stays readable at both camera angles and low resolution.
+  for (const a of [0, TAU / 4]) {
+    const p1 = radial(p, a, 0.52)
+    const p2 = radial(p, a, -0.52)
+    g.ribbon(p1, p2, h, h, 0.21, 0.21, charging ? ink : mint, 0.97)
+    g.ribbon(p1, p2, h + 0.015, h + 0.015, 0.13, 0.13, charging ? mint : white, charging ? 0.38 : 1)
   }
 }
 

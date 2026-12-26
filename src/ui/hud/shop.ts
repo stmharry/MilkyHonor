@@ -1,6 +1,7 @@
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
 import { buildSteps, items, itemList, preorders, quickOffer, quote } from '../../sim/items.ts'
+import { canShop } from '../../sim/rules.ts'
 import type { Frame, Lang, Unit, Words } from '../../sim/types.ts'
 import { discount } from '../../sim/units.ts'
 import { icon } from '../icons.ts'
@@ -49,6 +50,7 @@ export class Shop {
   constructor(
     private b: Bridge,
     quick: HTMLElement,
+    private windowLabel?: HTMLElement,
   ) {
     this.buttons = Array.from({ length: 2 }, () => {
       const button = quick.ownerDocument.createElement('button')
@@ -58,7 +60,31 @@ export class Shop {
     })
   }
 
+  // A captured stick can cross the base boundary with the shop open.
+  // Recheck the current hero on both trade paths, even between HUD paints.
+  buy(item: string) {
+    const u = this.b.me()
+    if (canShop(this.b.arena, u) && quote(u, item, discount(this.b.frame(), u.team)).ok)
+      this.b.send({ action: { type: 'buy', item } })
+  }
+
   updateQuick(f: Frame, u: Unit) {
+    const locked = this.b.mode === 'aram' && !canShop(this.b.arena, u)
+    if (this.windowLabel) {
+      const state = locked ? 'locked' : u.hp <= 0 ? 'dead' : 'base'
+      if (this.windowLabel.dataset.window !== state) {
+        this.windowLabel.dataset.window = state
+        const l = this.b.lang
+        label(
+          this.windowLabel,
+          locked
+            ? tx(l, '陣亡後可買賣', 'Shop on death', '阵亡后可买卖')
+            : state === 'dead'
+              ? tx(l, '可購買裝備', 'Shop now', '可购买装备')
+              : tx(l, '出發前購裝', 'Gear up now', '出发前购装'),
+        )
+      }
+    }
     const sale = discount(f, u.team)
     // An order might be bought and used in a combine between two snapshots.
     // Consume each newly acknowledged purchase once even if it no longer
@@ -69,19 +95,19 @@ export class Shop {
       if (e.amount === 1 && this.orders.includes(e.tag!))
         this.orders = this.orders.filter((id) => id !== e.tag)
     }
-    const stamp = [u.gold, u.items.join(), u.state.shellUses, u.build.join(), sale, this.orders.join()].join(
-      '|',
-    )
+    const stamp = [locked, u.gold, u.items.join(), u.state.shellUses, u.build.join(), sale, this.orders.join()]
+      .join('|')
     if (stamp === this.lastQuick) return
     this.lastQuick = stamp
     if (this.orders.length) this.orders = preorders(u, this.orders)
-    const { ids, order } = quickOffer(u, sale, this.orders)
-    const key = ids.join() + '|' + u.items.join() + '|' + sale + '|' + order
+    const { ids, order } = locked ? { ids: [], order: undefined } : quickOffer(u, sale, this.orders)
+    const key = locked + '|' + ids.join() + '|' + u.items.join() + '|' + sale + '|' + order
     if (this.offers === key) return
     this.offers = key
     const l = this.b.lang
     this.buttons.forEach((button, index) => {
       const id = ids[index]
+      button.disabled = locked
       button.hidden = !id
       if (!id) {
         delete button.dataset.buy
@@ -136,6 +162,7 @@ export class Shop {
         .join('')}</nav>
       <div class="mh-shelf"></div>
       <section><div class="mh-details"></div>
+      ${this.b.mode === 'aram' ? '<div class="mh-shop-rule" role="status"></div>' : ''}
       <div class="mh-shop-actions"><button class="mh-order" data-order-toggle="1"></button><button class="mh-trade"></button></div></section>
       <aside class="mh-order-queue" hidden></aside>
       <footer><strong>${icon('coin', 18)}<span></span></strong><div></div></footer>
@@ -169,7 +196,10 @@ export class Shop {
       this.selected = data.item || u.items[this.slot]
       this.back = []
     } else if (data.sell) {
-      if (u.items[this.slot] === this.selected) this.b.send({ action: { type: 'sell', index: this.slot } })
+      if (!canShop(this.b.arena, u) || u.items[this.slot] !== this.selected) return
+      this.b.send({ action: { type: 'sell', index: this.slot } })
+      // Keep the ARAM selection until the inventory confirms the sale.
+      if (this.b.mode === 'aram') return
       this.slot = -1
     } else return
     this.inventory = ''
@@ -202,7 +232,17 @@ export class Shop {
     const q = quote(u, id, sale)
     const btn = panel.querySelector<HTMLButtonElement>('.mh-trade')!
     label(panel.querySelector('footer span')!, Math.floor(u.gold))
-    btn.disabled = !selling && !q.ok
+    const locked = !canShop(this.b.arena, u)
+    btn.disabled = locked || (!selling && !q.ok)
+    if (this.b.mode === 'aram') {
+      const rule = panel.querySelector<HTMLElement>('.mh-shop-rule')!
+      label(
+        rule,
+        locked
+          ? tx(l, '已離開基地，陣亡後可買賣', 'Left base · Buy or sell after death', '已离开基地，阵亡后可买卖')
+          : tx(l, '陣亡時或離開基地前可買賣', 'Buy or sell while dead or before leaving base', '阵亡时或离开基地前可买卖'),
+      )
+    }
     if (this.inventory === key) return
     this.inventory = key
     for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-group]'))

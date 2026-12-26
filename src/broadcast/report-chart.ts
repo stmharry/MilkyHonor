@@ -6,6 +6,7 @@ import type { ReportLog } from './report-data.ts'
 
 type Pin = ReportLog['milestones'][number]
 const key: Record<Pin['kind'], [string, Words]> = {
+  shrine: ['heart', ['首次使用治療神壇', 'First healing shrine', '首次使用治疗神坛']],
   first: ['sword', ['一血', 'First blood', '一血']],
   tower: ['tower', ['推塔', 'Tower', '推塔']],
   tyrant: ['skull', ['暴君', 'Tyrant', '暴君']],

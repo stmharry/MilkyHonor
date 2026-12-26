@@ -96,7 +96,7 @@ function party(mode: Mode = 'classic') {
   return { a, b, code, rooms, games, options, send, finish }
 }
 
-test('v3 admits only bounded party commands, legal picks and exact pings', () => {
+test('v4 admits only bounded party commands, legal picks and exact pings', () => {
   const valid = (packet: object) => validate({ v: VERSION, ...packet }, new Set(['knife', 'axe']))
   const choose = { type: 'draft', turn: 11, hero: 'frog', pick: blue }
   for (const cmd of [

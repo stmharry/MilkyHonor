@@ -51,10 +51,11 @@ export class Deck {
   stick: HTMLElement
   field: HTMLElement
   cancel: HTMLElement
-  buttons = (Object.keys(keys) as Key[]).map(makeButton)
+  buttons:ReturnType<typeof makeButton>[]
   private signature = ''
 
-  constructor(host:HTMLElement) {
+  constructor(host:HTMLElement, actions:Key[]) {
+    this.buttons = actions.map(makeButton)
     this.root.className = 'mc-controls'
     this.root.innerHTML = `
       <div class="mc-field"><div class="mc-stick">

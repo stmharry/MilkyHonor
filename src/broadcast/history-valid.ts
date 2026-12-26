@@ -1,5 +1,5 @@
 import { items } from '../sim/items/catalog.ts'
-import { HERO_IDS } from '../sim/types.ts'
+import { HERO_IDS, MODES } from '../sim/types.ts'
 import type { Feat, HistoryList, HistoryRow, Moment, PartyBoard, PartyPlayer, SavedMatch, SavedPlayer } from './history.ts'
 
 type Check = (value: unknown) => boolean
@@ -50,7 +50,7 @@ const name: Check = (v) => typeof v === 'string' && v.length <= 48 && [...v].len
 
 const identity = { name, hero: oneOf(HERO_IDS) }
 const summary = {
-  id: matchId, endedAt, mode: oneOf(['duel', 'classic']), seconds, winner: team,
+  id: matchId, endedAt, mode: oneOf(MODES), seconds, winner: team,
   kills: shape<HistoryRow['kills']>({ blue: count, red: count }),
 }
 const stats = { kills: count, deaths: count, assists: count, damage: count }
@@ -60,10 +60,10 @@ const player = shape<SavedPlayer>({
 })
 const point = shape<SavedMatch['gold'][number]>({ time: seconds, blue: gold, red: gold, lead })
 const milestone = shape<SavedMatch['milestones'][number]>({
-  id: Number.isSafeInteger, time: seconds, team, kind: oneOf(['first', 'ace', 'tower', 'tyrant', 'overlord']),
+  id: Number.isSafeInteger, time: seconds, team, kind: oneOf(['first', 'ace', 'tower', 'tyrant', 'overlord', 'shrine']),
 })
 const moment = shape<Moment>({
-  id: count, time: seconds, team, kind: oneOf(['kill', 'tower', 'tyrant', 'overlord', 'end']),
+  id: count, time: seconds, team, kind: oneOf(['kill', 'tower', 'tyrant', 'overlord', 'shrine', 'end']),
   actor: nullable(count), victim: nullable(count), first: flag, ace: flag, steal: flag, multi: count,
 })
 const match = shape<SavedMatch>({
@@ -73,11 +73,14 @@ const match = shape<SavedMatch>({
 
 export function isSavedMatch(v: unknown): v is SavedMatch {
   if (!match(v)) return false
+  const allowed = (kind: string) => v.mode === 'aram'
+    ? kind !== 'tyrant' && kind !== 'overlord'
+    : kind !== 'shrine'
   const size = v.mode === 'duel' ? 2 : 10
   const role = (i: number | null) => i === null || i < size
   return v.players.length === size && v.players.filter((p) => p.team === 0).length === size / 2 &&
-    v.gold.every((p) => p.time <= v.seconds) && v.milestones.every((p) => p.time <= v.seconds) &&
-    v.moments.every((m) => m.time <= v.seconds && role(m.actor) && role(m.victim))
+    v.gold.every((p) => p.time <= v.seconds) && v.milestones.every((p) => allowed(p.kind) && p.time <= v.seconds) &&
+    v.moments.every((m) => allowed(m.kind) && m.time <= v.seconds && role(m.actor) && role(m.victim))
 }
 
 const row = shape<HistoryRow>({
