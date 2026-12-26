@@ -1,7 +1,7 @@
 {
-  "version": "0.1.0",
-  "revision": "ccc9452f50a46de14a7c3ae54da3d41ad58520b3",
-  "fingerprint": "88787a5adee2aa264f04",
+  "version": "0.2.0",
+  "revision": "77f041a6a20a1ed652e70dbe2d7cf485ca61ef93",
+  "fingerprint": "1daf514f0d310ed2afa3",
   "assets": [
     {
       "path": "app-192.png",
@@ -34,14 +34,14 @@
       "sha256": "48b2ed382408fd9851ec3c3ac82ddf850d6e1435167617c33c1a43c7fbb5b81c"
     },
     {
-      "path": "assets/index-CGj8Z_jy.css",
-      "bytes": 67626,
-      "sha256": "1c8c25c6810b05e3af22710d3dee48cb4b571e11f56c445b803cee95309cd29c"
+      "path": "assets/index-CpwRcP1T.css",
+      "bytes": 68207,
+      "sha256": "96aab1999e512b6c4f80dbbcc11fd93910ecac6d3d50d2f3a6b690641ce52656"
     },
     {
-      "path": "assets/index-DM1KAIe0.js",
-      "bytes": 436070,
-      "sha256": "0da095083cf1777bd4cd3d32a0832b4c4c2a7599243d441f04a78dfaa7024bf7"
+      "path": "assets/index-mzl0Rn57.js",
+      "bytes": 439160,
+      "sha256": "543f0e51f7c1da928928bcaac609ed288e9af11a8d8e381377a5528e42c673ad"
     },
     {
       "path": "audio/across-the-tea-gardens.mp3",
@@ -55,13 +55,13 @@
     },
     {
       "path": "fonts/Cloudrise.woff2",
-      "bytes": 316960,
-      "sha256": "a2539d3713534ea05909104a174a280ccbff4fb09903fb7e23ea84f2c4cd435d"
+      "bytes": 317020,
+      "sha256": "b0834be370e596ca31efb515fc1edd7e6afb0784b5b5e72bf9985044eb091298"
     },
     {
       "path": "fonts/Daybreak.woff2",
-      "bytes": 48044,
-      "sha256": "e0c9bb8bc5527d9c1872ca977ffd54e65ba4a3702c04dab3c5c76e967cdcad36"
+      "bytes": 47964,
+      "sha256": "f624c664c01266587264326cf57e925860bf24498c54c82acbacd19752de7bc6"
     },
     {
       "path": "fonts/cinzel-OFL.txt",
@@ -96,7 +96,7 @@
     {
       "path": "index.html",
       "bytes": 1683,
-      "sha256": "2aeb3ee2215b167c32c97d4908a6409e186691ef2632089b360cfe2b9c4a7405"
+      "sha256": "a24264606b3e401957db76deed50e8e0f93d4df59cb62aef923b7111d62463d1"
     },
     {
       "path": "manifest.webmanifest",
@@ -194,5 +194,5 @@
       "sha256": "0e1f41c970c3dfc30ba3229dd13fa0c9279700bd850ae628674796937bb2e47f"
     }
   ],
-  "worker": "3f5e773c6f1c0c890f58d6d5c51c8a13a721b00fb794ccab8b55c54d91f7b52f"
+  "worker": "23a1b2bdc1eaf366b611e8036e73f558d8b244cab0b620632f67c71245649a76"
 }
