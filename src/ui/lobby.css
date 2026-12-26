@@ -449,3 +449,9 @@
 @container (max-height: 280px) {
   .ml-lobby .ml-panel { align-self: start }
 }
+.ml-lobby .ml-prep {flex:none;min-height:2.4em;font-size:.9em;padding:0 .6em;margin-left:auto}
+.ml-lobby .ml-draft-title {gap:.45em}
+@media (max-width:760px) {
+  .ml-lobby .ml-prep .ml-icon,.ml-lobby .ml-ban .ml-icon {display:none}
+  .ml-lobby .ml-draft-title {gap:.25em}
+}

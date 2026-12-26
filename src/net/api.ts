@@ -21,7 +21,8 @@ export interface RoomClient {
 }
 export interface LobbyOptions {
   lang:Lang; hero:HeroId; name:string; portrait:(id:HeroId)=>string
-  loadout:(id:HeroId)=>Look & {build:string[];runes:Rune[]}
+  prep:(id:HeroId,mode:Mode,done:()=>void)=>void
+  loadout:(id:HeroId,mode:Mode)=>Look & {build:string[];runes:Rune[]}
   exit:()=>void
   play:(session:Session)=>void
   toast:(text:string)=>void

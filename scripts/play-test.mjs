@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdirSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+import { createGameServer } from '../server/index.ts'
+import { browser } from './browser.mjs'
+
+// Drive the production bundle on a loopback-only ephemeral origin, or the
+// actual Pages site via SITE. No hidden controls in the shipped client.
+export async function playTest(label, run, size = [844, 390]) {
+  const out = resolve(process.env.SHOTS || 'test-results/' + label)
+  mkdirSync(out, { recursive: true })
+  const game = process.env.SITE ? null : createGameServer()
+  if (game) {
+    game.server.listen(0, '127.0.0.1')
+    await once(game.server, 'listening')
+  }
+  const site = process.env.SITE || 'http://127.0.0.1:' + game.server.address().port + '/'
+  const b = await browser()
+  try {
+    const context = await b.newContext({
+      viewport: { width: size[0], height: size[1] },
+      hasTouch: true,
+      acceptDownloads: true,
+    })
+    const page = await context.newPage()
+    page.setDefaultTimeout(18000)
+    const errors = []
+    const watch = (p) => {
+      p.on('pageerror', (e) => {
+        errors.push(e.message)
+        console.error(e.message)
+      })
+      p.on('console', (e) => {
+        if (e.type() === 'error') errors.push(e.text())
+      })
+    }
+    watch(page)
+    const ready = async (p = page) => {
+      await p.locator('#loading').waitFor({ state: 'hidden' })
+      await p.evaluate(() => document.fonts.ready)
+    }
+    const shot = async (name, p = page) => {
+      await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+      await p.screenshot({ path: join(out, name + '.png'), animations: 'disabled', timeout: 22000 })
+      console.log('Captured', name)
+    }
+    const tap = (q, i = 0) => page.locator(q).nth(i).tap()
+    const resize = (width, height) => page.setViewportSize({ width, height })
+    const actions = { page, context, site, tap, watch, shot, resize, ready, b, game, out }
+    await page.goto(site)
+    await ready()
+    try {
+      await run(actions)
+    } catch (error) {
+      await shot('failed').catch(() => {})
+      throw error
+    }
+    assert.deepEqual(errors, [])
+    console.log('Passed', label, 'at', site)
+  } finally {
+    await b.close()
+    await game?.close()
+  }
+}

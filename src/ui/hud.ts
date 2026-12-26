@@ -44,12 +44,12 @@ export class Hud {
       <div class="mh-left">
         <div class="mh-map"><canvas aria-label="${tx(l, '小地圖，拖曳查看', 'Minimap, drag to look around', '小地图，拖动查看')}"></canvas></div>
         <div class="mh-timers"></div>
-      </div>
-      <div class="mh-supply">
-        <button class="mh-wallet" data-open="shop" title="${this.titles.shop}" aria-label="${this.titles.shop}">
-          ${icon('shop', 22)}<b></b>${icon('coin', 16)}
-        </button>
-        <div class="mh-quick"></div>
+        <div class="mh-supply">
+          <button class="mh-wallet" data-open="shop" title="${this.titles.shop}" aria-label="${this.titles.shop}">
+            ${icon('shop', 22)}<b></b>${icon('coin', 16)}
+          </button>
+          <div class="mh-quick"></div>
+        </div>
       </div>
       <button class="mh-score" data-open="score" aria-label="${this.titles.score}" title="${this.titles.score}">
         ${icon('score', 21)}
@@ -108,15 +108,26 @@ export class Hud {
 
   // Use the real secondary contact, even when a browser suppresses its
   // compatibility click during a drag. Leave scrollable lists on click.
-  private instant = '.mh-quick button,.mh-wallet,[data-lock],.mh-score,.mh-tools button,.mh-trade'
+  private instant =
+    '.mh-quick button,.mh-wallet,[data-lock],.mh-score,.mh-tools button,.mh-trade,.mh-order,[data-cancel-order],.mh-dialog [data-close]'
+  // A touch may be re-targeted to a newly exposed tab or button at the
+  // same coordinates. Consume its compatibility click even after reflow.
+  private handledPress = false
   private down = (e: PointerEvent) => {
+    this.handledPress = false
     if (e.button !== 0 || !(e.target instanceof Element)) return
     const button = e.target.closest<HTMLButtonElement>(this.instant)
     if (!button || button.disabled) return
+    this.handledPress = true
     e.preventDefault()
     this.activate(e)
   }
   private click = (e: MouseEvent) => {
+    if (e.detail !== 0 && this.handledPress) {
+      this.handledPress = false
+      e.preventDefault()
+      return
+    }
     if (e.detail !== 0 && e.target instanceof Element && e.target.closest(this.instant)) return
     this.activate(e)
   }
@@ -147,7 +158,7 @@ export class Hud {
     this.map.release()
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     this.active = name
-    this.b.modal(true)
+    this.b.modal(true, name === 'shop')
     this.get('.mh-shade').hidden = false
     this.get('.mh-dialog').setAttribute('aria-label', this.titles[name])
     this.get('.mh-dialog h2').innerHTML = icon(name === 'skills' ? 'info' : name, 24) + this.titles[name]

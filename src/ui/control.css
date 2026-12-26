@@ -1,5 +1,6 @@
 /* One em is the diameter of a skill. Keep offsets proportional on both tablets and phones. */
 #match {
+  --stick-top:58vh;
   --wheel-unit:min(calc((100vh - env(safe-area-inset-bottom,0px)) * .14),calc((100vw - env(safe-area-inset-right,0px) - env(safe-area-inset-left,0px)) * .072),86px);
 }
 .mc-controls {
@@ -246,7 +247,7 @@
   bottom:0;
   left:0;
   width:34%;
-  height:42%;
+  top:var(--stick-top);
 }
 .mc-stick {
   position:absolute;

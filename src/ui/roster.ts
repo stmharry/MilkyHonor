@@ -29,6 +29,7 @@ export function heroGrid(
   filter: Filter,
   banned: readonly HeroId[] = [],
   picked: readonly HeroId[] = [],
+  reserved: readonly HeroId[] = [],
 ) {
   const cards = HERO_IDS.filter((id) => filter === 'all' || heroes[id].lanes.includes(filter))
   return (
@@ -41,7 +42,9 @@ export function heroGrid(
           ? tx(l, '禁用', 'Banned')
           : picked.includes(id)
             ? tx(l, '已選', 'Picked', '已选')
-            : ''
+            : reserved.includes(id)
+              ? tx(l, '遊走保留', 'Roam only', '游走保留')
+              : ''
         return `<button data-card="${id}" title="${label} · ${tr(l, roles[h.role])}" aria-pressed="${selected === id}" style="--aura:${h.color}" ${flag ? 'disabled' : ''}>
       <span><img draggable="false" src="${portrait(id)}" alt="">${icon(h.lanes[0], 19)}${flag ? `<i>${flag}</i>` : ''}</span>
       <strong>${label}</strong></button>`

@@ -8,6 +8,7 @@ import { LocalSession } from './sim/game.ts'
 import type { Options, Session, Team } from './sim/types.ts'
 import { Control } from './ui/control.ts'
 import { popups, settings } from './ui/dialog.ts'
+import { Draft } from './ui/draft.ts'
 import { Home } from './ui/home.ts'
 import { Hud } from './ui/hud.ts'
 import { Lobby } from './ui/lobby.ts'
@@ -42,24 +43,27 @@ function start() {
   const sound = new Sound()
   let match: { draw: (dt: number) => void; dispose: () => void } | undefined
   let lobby: Lobby | undefined
+  let ranking: Draft | undefined
   let lost = false,
     loading = false,
     queuedUpdate = false
   const home = new Home(menu, surface, showcase, sound, meta, {
     play: solo,
     rooms,
-    draft: () => solo(home.options()),
+    draft,
     meta: (tab) => {
       menu.hidden = true
       document.body.dataset.page = tab
       showcase.reframe()
-      meta.open(tab, prefs.hero, back)
+      meta.open(tab, prefs.hero, back, prefs.mode)
     },
   })
 
   function cleanup() {
     match?.dispose()
     match = undefined
+    ranking?.dispose()
+    ranking = undefined
     lobby?.dispose()
     lobby = undefined
     meta.dispose()
@@ -76,6 +80,17 @@ function start() {
     sound.play(false)
     home.draw()
   }
+  function draft() {
+    cleanup()
+    sound.play(false)
+    menu.hidden = true
+    document.body.dataset.page = 'draft'
+    ranking = new Draft(panels, meta, showcase, home.lane, {
+      exit: back,
+      play: solo,
+      click: () => sound.effects.play('click'),
+    })
+  }
   function rooms() {
     if (milestone < 5) return
     cleanup()
@@ -90,7 +105,8 @@ function start() {
       hero: prefs.hero,
       portrait,
       toast,
-      loadout: (id) => meta.loadout(id),
+      loadout: (id, mode) => meta.loadout(id, mode),
+      prep: (id, mode, done) => meta.open('prep', id, done, mode),
       play: (s) => launch(s),
       exit: back,
     })
@@ -119,6 +135,7 @@ function start() {
           const team = me().team as Team
           const field = new Battle(surface, session.arena, team, prefs.lang)
           let modal = false,
+            shopping = false,
             over = false,
             endAt = 0
           let lastTick = -1,
@@ -149,9 +166,11 @@ function start() {
               field.aim = a
             },
             blocked: () => modal || over || popups.open,
-            modal: (v) => {
+            modal: (v, shop) => {
               modal = v
+              shopping = v && !!shop
             },
+            shopOpen: () => shopping && !over && !popups.open,
             menu: () => {
               if (!modal && !over && !popups.open) settings(surface, sound, back, online)
             },
@@ -194,7 +213,8 @@ function start() {
               over = true
               for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
               meta.result(frame, b.id, !!options?.ranked, back, () => {
-                if (options) solo({ ...options, seed: home.options().seed })
+                if (options?.ranked) draft()
+                else if (options) solo({ ...options, seed: home.options().seed })
                 else rooms()
               })
             },

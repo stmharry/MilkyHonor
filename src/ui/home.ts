@@ -1,6 +1,7 @@
 import { tr, tx } from '../i18n.ts'
 import { prefs, savePrefs } from '../prefs.ts'
 import { milestone, pool, version } from '../release.ts'
+import { items } from '../sim/items.ts'
 import { heroes } from '../sim/heroes.ts'
 import { LANES, type HeroId, type Lane, type Mode, type Options, type PickConfig } from '../sim/types.ts'
 import type { Showcase } from '../view/showcase.ts'
@@ -131,7 +132,7 @@ export class Home {
       name: prefs.name,
       lane: prefs.mode === 'duel' ? 'mid' : this.lane,
       spell: prefs.spell,
-      ...(milestone >= 4 ? this.profile.loadout(prefs.hero) : {}),
+      ...(milestone >= 4 ? this.profile.loadout(prefs.hero, prefs.mode) : {}),
     }
     return {
       mode: prefs.mode,
@@ -209,6 +210,14 @@ export class Home {
         <h2 class="${id === 'sigma' ? 'wide-name' : ''}">${tr(l, h.name)}</h2>
         <div class="hero-role">${icon(h.lanes[0], 18)} ${h.lanes.map((r) => tr(l, lanes[r])).join(' / ')}<i></i>${tr(l, roles[h.role])}</div>
         <div class="moves">${[h.passive, ...h.skills].map((s, i) => `<button class="medallion" data-act="skills" title="${tr(l, s.name)}" aria-label="${tr(l, s.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</button>`).join('')}</div>
+        <button data-meta="prep" class="hero-build" aria-label="${t('編輯出裝', 'Edit build', '编辑出装')}">
+          ${this.profile
+            .loadout(id, p.mode)
+            .build.map(
+              (k) => `<span data-plan="${k}" title="${tr(l, items[k].name)}">${icon('item-' + k, 24)}</span>`,
+            )
+            .join('')}${icon('right', 17)}
+        </button>
       </section>
       <section class="cast" aria-label="${t('英雄', 'Heroes')}">
         <button class="gallery" data-act="roster" title="${t('全部英雄', 'All heroes')}" aria-label="${t('全部英雄', 'All heroes')}">${icon('gallery')}</button>

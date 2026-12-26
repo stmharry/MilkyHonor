@@ -126,9 +126,9 @@ export function help() {
         [
           t('情報與補給', 'Vision & gear', '情报与补给'),
           t(
-            '拖曳小地圖查看戰況。草叢可隱蔽，靠近就會被看見。右側可一按買裝，移動中也能購物，點上方比分查看雙方裝備。',
-            'Drag the map to peek. Brush hides you until enemies approach. Tap a quick buy on the right while moving, and tap the score to inspect both teams.',
-            '拖动小地图查看战况。草丛可隐蔽，靠近就会被看见。右侧可一按买装，移动中也能购物，点上方比分查看双方装备。',
+            '拖曳小地圖查看戰況。草叢可隱蔽，靠近就會被看見。地圖下方可一按買裝。商店可預購兩件，移動中也能購物，點上方比分查看雙方裝備。',
+            'Drag the map to peek. Brush hides you until enemies approach. Reserve two items in the shop. Buy below the minimap while moving. Tap the score to inspect both teams.',
+            '拖动小地图查看战况。草丛可隐蔽，靠近就会被看见。地图下方可一按买装。商店可预购两件，移动中也能购物，点上方比分查看双方装备。',
           ),
         ],
       ]

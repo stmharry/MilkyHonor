@@ -1,6 +1,6 @@
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
-import { items, itemList, quickBuy, quote, recommended } from '../../sim/items.ts'
+import { buildSteps, items, itemList, preorders, quickOffer, quote } from '../../sim/items.ts'
 import type { Frame, Lang, Unit, Words } from '../../sim/types.ts'
 import { discount } from '../../sim/units.ts'
 import { icon } from '../icons.ts'
@@ -32,6 +32,18 @@ export class Shop {
   private inventory = ''
   private offers = ''
   private back: string[] = []
+  private orders: string[] = []
+  private lastPurchase = 0
+  private lastQuick = ''
+  private get badge() {
+    return tx(this.b.lang, '預購', 'PRE', '预购')
+  }
+  private get orderLabel() {
+    return tx(this.b.lang, '預購', 'Pre-order', '预购')
+  }
+  private get cancelLabel() {
+    return tx(this.b.lang, '取消預購', 'Cancel order', '取消预购')
+  }
 
   private buttons: HTMLButtonElement[]
   constructor(
@@ -48,8 +60,23 @@ export class Shop {
 
   updateQuick(f: Frame, u: Unit) {
     const sale = discount(f, u.team)
-    const ids = quickBuy(u, sale).slice(0, 2)
-    const key = ids.join() + '|' + u.items.join() + '|' + sale
+    // An order might be bought and used in a combine between two snapshots.
+    // Consume each newly acknowledged purchase once even if it no longer
+    // occupies an inventory slot. Failed orders never emit this event.
+    for (const e of f.events ?? []) {
+      if (e.type !== 'buy' || e.source !== u.id || e.id <= this.lastPurchase) continue
+      this.lastPurchase = e.id
+      if (e.amount === 1 && this.orders.includes(e.tag!))
+        this.orders = this.orders.filter((id) => id !== e.tag)
+    }
+    const stamp = [u.gold, u.items.join(), u.state.shellUses, u.build.join(), sale, this.orders.join()].join(
+      '|',
+    )
+    if (stamp === this.lastQuick) return
+    this.lastQuick = stamp
+    if (this.orders.length) this.orders = preorders(u, this.orders)
+    const { ids, order } = quickOffer(u, sale, this.orders)
+    const key = ids.join() + '|' + u.items.join() + '|' + sale + '|' + order
     if (this.offers === key) return
     this.offers = key
     const l = this.b.lang
@@ -58,14 +85,23 @@ export class Shop {
       button.hidden = !id
       if (!id) {
         delete button.dataset.buy
+        delete button.dataset.order
         return
       }
       const cost = quote(u, id, sale).cost
-      if (button.dataset.buy !== id) {
+      if (button.dataset.buy !== id || button.dataset.order !== order) {
         button.dataset.buy = id
-        button.innerHTML = art(id) + '<span></span>'
+        if (order) button.dataset.order = order
+        else delete button.dataset.order
+        button.innerHTML = art(id) + '<span></span>' + (order ? '<i>' + this.badge + '</i>' : '')
       }
-      const hint = tx(l, '購買', 'Buy', '购买') + ' ' + tr(l, items[id].name) + ' · ' + cost
+      const hint =
+        tx(l, '購買', 'Buy', '购买') +
+        ' ' +
+        tr(l, items[id].name) +
+        ' · ' +
+        cost +
+        (order ? ' · ' + this.orderLabel + ' ' + tr(l, items[order].name) : '')
       if (button.title !== hint) {
         button.title = hint
         button.setAttribute('aria-label', hint)
@@ -76,8 +112,9 @@ export class Shop {
 
   private list(u: Unit) {
     if (this.group === 'plan') {
-      const plan = u.build.filter((id) => items[id] && id !== 'empty')
-      return plan.length ? plan : recommended(u.hero!)
+      return buildSteps(u)
+        .map((step) => step.id)
+        .filter((id) => Object.hasOwn(items, id) && id !== 'empty')
     }
     return itemList.filter((it) => it.group === this.group && it.id !== 'empty').map((it) => it.id)
   }
@@ -85,7 +122,11 @@ export class Shop {
   open(panel: HTMLElement) {
     const l = this.b.lang
     this.group = 'plan'
-    this.selected = this.list(this.b.me())[0] || itemList[0].id
+    this.selected =
+      this.orders[0] ??
+      buildSteps(this.b.me()).find((s) => !s.owned)?.id ??
+      this.list(this.b.me())[0] ??
+      itemList[0].id
     this.slot = -1
     this.inventory = ''
     this.back = []
@@ -94,7 +135,9 @@ export class Shop {
         .map(([group, w]) => `<button data-group="${group}">${tr(l, w)}</button>`)
         .join('')}</nav>
       <div class="mh-shelf"></div>
-      <section><div class="mh-details"></div><button class="mh-trade"></button></section>
+      <section><div class="mh-details"></div>
+      <div class="mh-shop-actions"><button class="mh-order" data-order-toggle="1"></button><button class="mh-trade"></button></div></section>
+      <aside class="mh-order-queue" hidden></aside>
       <footer><strong>${icon('coin', 18)}<span></span></strong><div></div></footer>
     </div>`
     this.update(panel)
@@ -103,7 +146,13 @@ export class Shop {
   handle(panel: HTMLElement, data: DOMStringMap) {
     const u = this.b.me()
     if (data.slot !== undefined && !u.items[Number(data.slot)]) return
-    if (data.group) {
+    if (data.orderToggle || data.cancelOrder) {
+      const toggle = data.cancelOrder || this.selected
+      if (data.cancelOrder && !this.orders.includes(toggle)) return
+      this.orders = preorders(u, this.orders, toggle)
+      this.b.sound('click')
+      this.updateQuick(this.b.frame(), u)
+    } else if (data.group) {
       this.group = data.group
       this.selected = this.list(u)[0]
       this.slot = -1
@@ -145,7 +194,7 @@ export class Shop {
     const u = this.b.me(),
       sale = discount(this.b.frame(), u.team)
     const ids = u.items,
-      key = ids.join() + '|' + sale
+      key = ids.join() + '|' + sale + '|' + this.orders.join() + '|' + u.state.shellUses
     const id = this.selected,
       it = items[id]
     if (this.slot !== -1 && ids[this.slot] !== id) this.slot = -1
@@ -158,11 +207,39 @@ export class Shop {
     this.inventory = key
     for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-group]'))
       button.setAttribute('aria-pressed', String(button.dataset.group === this.group))
-    panel.querySelector('.mh-shelf')!.innerHTML = this.list(u)
-      .map((k) => {
+    const ordered = this.orders.includes(id)
+    const orderButton = panel.querySelector<HTMLButtonElement>('.mh-order')!
+    orderButton.hidden =
+      selling || ids.includes(id) || id === 'empty' || (id === 'shell' && u.state.shellUses >= 2)
+    orderButton.textContent = ordered ? this.cancelLabel : this.orderLabel
+    orderButton.setAttribute('aria-pressed', String(ordered))
+    const queue = panel.querySelector<HTMLElement>('.mh-order-queue')!
+    queue.hidden = !this.orders.length
+    queue.innerHTML =
+      '<b>' +
+      this.orderLabel +
+      '</b>' +
+      this.orders
+        .map((goal, i) => {
+          const label = this.cancelLabel + ' ' + name(l, goal)
+          return `<button data-cancel-order="${goal}" title="${label}" aria-label="${label}">${art(goal)}<i>${i + 1}</i>${icon('close', 12)}</button>`
+        })
+        .join('')
+    const plan = this.group === 'plan' ? buildSteps(u) : []
+    const next = plan.findIndex((s) => !s.owned)
+    const shelf = panel.querySelector<HTMLElement>('.mh-shelf')!
+    shelf.classList.toggle('mh-plan', this.group === 'plan')
+    shelf.innerHTML = this.list(u)
+      .map((k, i) => {
         const cost = quote(u, k, sale).cost
-        return `<button data-item="${k}" aria-pressed="${!selling && id === k}">
-        ${art(k)}<span>${name(l, k)}</span><strong>${ids.includes(k) ? icon('check', 13) : ''}${cost}</strong></button>`
+        const owned = plan[i]?.owned ?? ids.includes(k)
+        const n = this.orders.indexOf(k)
+        const nextUp = i === next ? tx(l, '下一件', 'Next', '下一件') : ''
+        return `<button data-item="${k}" aria-pressed="${!selling && id === k}" ${nextUp ? 'aria-current="step"' : ''} ${owned ? 'data-owned' : ''} ${n >= 0 ? 'data-queued' : ''}>
+          ${plan.length ? '<b class="mh-step">' + (i + 1) + '</b>' : ''}
+          ${art(k)}<span>${name(l, k)}</span>
+          <strong>${owned ? icon('check', 15) : nextUp ? '<small>' + nextUp + '</small>' : ''}${cost}</strong>
+          ${n >= 0 ? '<i>' + this.badge + ' ' + (n + 1) + '</i>' : ''}</button>`
       })
       .join('')
     const parts = q.consume.map((i) => ids[i])

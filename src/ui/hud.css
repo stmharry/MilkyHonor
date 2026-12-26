@@ -12,10 +12,14 @@
   --top: max(env(safe-area-inset-top), var(--gap));
   --left: max(env(safe-area-inset-left), var(--gap));
   --right: max(env(safe-area-inset-right), var(--gap));
-  --map: min(30vh, 21vw, 204px);
-  --offer: clamp(40px, 12.5vh, 60px);
+  /* Share the joystick boundary with the controls. Reserve room for both
+     targets, their gutters and the top inset before sizing either minimap. */
+  --wallet: clamp(40px, 9vh, 48px);
+  --offer: clamp(44px, 12.5vh, 60px);
+  --map-space: calc(var(--stick-top) - var(--top) - var(--wallet) - var(--offer) - 8px - var(--gap));
+  --map: min(30vh, 21vw, 204px, var(--map-space));
   --supply-width: calc(2 * var(--offer) + 4px);
-  --supply-bottom: max(58vh, calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap)));
+  --locks-bottom: max(58vh, calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap)));
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -29,7 +33,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 .mh-duel {
-  --map: min(39vh, 22vw, 234px);
+  --map: min(39vh, 22vw, 234px, calc(2 * var(--map-space) - 8px));
 }
 .mh-root *,
 .mh-root *::before,
@@ -100,10 +104,10 @@
 }
 .mh-left {
   left: var(--left);
-  width: var(--map);
+  width: max(var(--map), var(--supply-width));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(3px, 1vh, 7px);
+  gap: 4px;
 }
 .mh-map,
 .mh-root :is(.mh-score, .mh-wallet, .mh-tools button, .mh-quick button, .mh-dialog) {
@@ -112,6 +116,7 @@
   box-shadow: var(--shade);
 }
 .mh-map {
+  width: var(--map);
   padding: 3px;
   border-radius: 12px 5px;
   position: relative;
@@ -176,19 +181,25 @@
   color: var(--side);
 }
 .mh-supply {
-  position: absolute;
-  bottom: var(--supply-bottom);
-  right: var(--right);
   width: var(--supply-width);
   display: grid;
   gap: 4px;
 }
-.mh-root :is(.mh-quick button, .mh-wallet, .mh-locks button, .mh-tools button, .mh-score, .mh-trade) {
+.mh-root
+  :is(
+    .mh-quick button,
+    .mh-wallet,
+    .mh-locks button,
+    .mh-tools button,
+    .mh-score,
+    .mh-trade,
+    .mh-dialog [data-close]
+  ) {
   touch-action: none;
   -webkit-touch-callout: none;
 }
 .mh-root .mh-wallet {
-  height: clamp(32px, 8.5vh, 42px);
+  height: var(--wallet);
   gap: 3px;
   color: var(--gold);
   font-size: 1em;
@@ -199,7 +210,6 @@
 }
 .mh-quick {
   display: flex;
-  flex-direction: row-reverse;
   gap: 4px;
   height: var(--offer);
 }
@@ -283,8 +293,8 @@
 .mh-locks {
   --size: clamp(33px, 10vh, 54px);
   top: auto;
-  bottom: var(--supply-bottom);
-  right: calc(var(--right) + var(--supply-width) + 1.5 * var(--gap));
+  bottom: var(--locks-bottom);
+  right: var(--right);
   width: calc(var(--size) * 3 + 12px);
   gap: 6px;
   flex-wrap: wrap;
@@ -324,7 +334,7 @@
 }
 .mh-feed {
   top: calc(var(--top) + clamp(86px, 15vh, 116px));
-  left: calc(var(--left) + var(--map) + 5px);
+  left: calc(var(--left) + max(var(--map), var(--supply-width)) + 5px);
   display: grid;
   justify-items: start;
   gap: 3px;
@@ -912,10 +922,7 @@
 }
 @media (orientation: portrait) {
   .mh-root {
-    --supply-bottom: max(
-      28vh,
-      calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap))
-    );
+    --locks-bottom: max(28vh, calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap)));
   }
   .mh-locks {
     --size: clamp(32px, 10vw, 43px);
@@ -927,5 +934,197 @@
   }
   .mh-root .mh-wallet {
     font-size: 12px;
+  }
+}
+
+/* Reserved equipment stays in reach even with all six inventory slots filled. */
+.mh-market {
+  position: relative;
+}
+.mh-market .mh-shop-actions {
+  display: flex;
+  padding: 5px var(--gap);
+  gap: 5px;
+}
+.mh-market .mh-shop-actions button {
+  margin: 0;
+  flex: 1;
+  touch-action: none;
+  line-height: 1.1;
+  font-size: 0.95em;
+}
+.mh-market .mh-shop-actions .mh-order {
+  color: #ffe8b4;
+  border: var(--edge);
+  border-radius: 7px;
+  max-width: 46%;
+  background: #124151;
+}
+.mh-market .mh-shop-actions .mh-order[aria-pressed='true'] {
+  background: #65421e;
+}
+.mh-market .mh-shop-actions .mh-trade {
+  gap: 0.2em;
+}
+.mh-market .mh-shop-actions .mh-trade svg {
+  width: 1em;
+}
+.mh-order-queue {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  top: calc(-1 * clamp(36px, 10vh, 58px));
+  height: clamp(36px, 10vh, 58px);
+  left: var(--gap);
+  color: var(--gold);
+  gap: 0.65em;
+  font-size: 0.88em;
+}
+.mh-market .mh-order-queue button {
+  position: relative;
+  height: 84%;
+  aspect-ratio: 1;
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  background: #062534;
+  touch-action: none;
+}
+.mh-order-queue button svg:first-child {
+  width: 86%;
+  height: 86%;
+}
+.mh-order-queue button svg:last-child {
+  position: absolute;
+  right: -5px;
+  top: -2px;
+  background: #7b3920;
+  color: #fff;
+  border-radius: 50%;
+}
+.mh-order-queue button i,
+.mh-step,
+.mh-quick i,
+.mh-shelf i {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  padding: 0.1em 0.35em;
+  background: #ffdb8b;
+  color: #2d2008;
+  border-radius: 4px;
+  font-size: 0.86em;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.05;
+  box-shadow: 0 1px 3px #07142299;
+  pointer-events: none;
+}
+.mh-order-queue button i {
+  top: auto;
+  bottom: 0;
+  left: -4px;
+}
+.mh-shelf button {
+  position: relative;
+}
+.mh-step {
+  background: #16394a;
+  color: #dbf3ff;
+  min-width: 1.35em;
+}
+.mh-shelf i {
+  left: auto;
+  right: 1px;
+}
+.mh-shelf.mh-plan {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mh-shelf.mh-plan [aria-current] {
+  border-color: #73f2db;
+  background: linear-gradient(#22586088, #083243);
+}
+.mh-shelf.mh-plan [aria-current] .mh-step {
+  background: #78efd4;
+  color: #0b3641;
+}
+.mh-shelf [aria-current] small {
+  color: #77ecd2;
+}
+.mh-root .mh-quick button[data-order],
+.mh-shelf [data-queued] {
+  border-color: #ffcd62;
+  box-shadow:
+    0 0 0 1px #d1903d,
+    inset 0 0 10px #bf8b3e8a;
+}
+.mh-root .mh-quick button[data-order] i {
+  left: -1px;
+  top: -2px;
+  font-size: clamp(9px, 0.77em, 12px);
+}
+@media (max-width: 680px) {
+  .mh-order-queue {
+    gap: 5px;
+    left: 1px;
+  }
+  .mh-order-queue b {
+    display: none;
+  }
+  .mh-shelf.mh-plan button {
+    font-size: 0.86em;
+  }
+}
+@media (max-width: 490px) {
+  .mh-market {
+    grid-template-columns: 53px minmax(0, 1fr) minmax(150px, 43%);
+    --piece: min(6.1vw, 32px);
+  }
+  .mh-shelf.mh-plan,
+  .mh-shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mh-market .mh-shop-actions {
+    padding: 3px;
+    gap: 3px;
+  }
+  .mh-market .mh-shop-actions button {
+    font-size: 0.8em;
+  }
+  .mh-market .mh-shop-actions .mh-trade svg {
+    display: none;
+  }
+  .mh-order-queue button {
+    max-width: 32px;
+    max-height: 32px;
+  }
+  .mh-market footer {
+    justify-content: space-between;
+  }
+  .mh-market footer strong {
+    font-size: 0.76em;
+  }
+  .mh-market footer strong svg {
+    display: none;
+  }
+  .mh-market footer div {
+    gap: 1px;
+  }
+  .mh-market nav button {
+    min-height: 39px;
+    font-size: 0.84em;
+  }
+}
+
+@media (max-height: 290px) and (orientation: landscape) {
+  .mh-root {
+    --map-space: calc(var(--stick-top) - var(--top) - var(--offer) - 4px - var(--gap));
+    --supply-width: 184px;
+  }
+  .mh-supply {
+    grid-template-columns: 88px 1fr;
+    align-items: center;
+  }
+  .mh-locks {
+    --size: min(32px, 11vh);
   }
 }

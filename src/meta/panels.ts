@@ -2,91 +2,140 @@ import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import { itemList, items, type Item } from '../sim/items.ts'
 import { ACCESSORIES, HERO_IDS, RUNES, SKINS } from '../sim/types.ts'
-import type { Accessory, HeroId, Lang, Look, Rune, Skin, Words } from '../sim/types.ts'
+import type { Accessory, HeroId, Lang, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
 import { icon } from '../ui/icons.ts'
 import { crest, pin, radar, tint } from './graphics.ts'
-import { decode, defaults, MAX_BYTES, presets, prices, Profile, progress, ranks, tier, validBuild } from './profile.ts'
+import {
+  decode,
+  defaults,
+  MAX_BYTES,
+  presets,
+  prices,
+  Profile,
+  progress,
+  ranks,
+  tier,
+  validBuild,
+} from './profile.ts'
 import type { Match, Receipt } from './profile.ts'
 
-export type Tab='rank'|'prep'|'wardrobe'|'backup'
-const titles:Record<Tab,Words>={
-  rank:['排位紀錄','Ranked record','排位记录'],
-  prep:['備戰','Loadouts','备战'],
-  wardrobe:['造型間','Wardrobe','造型间'],
-  backup:['本機存檔','Local save','本机存档']
+export type Tab = 'rank' | 'prep' | 'wardrobe' | 'backup'
+const titles: Record<Tab, Words> = {
+  rank: ['排位紀錄', 'Ranked record', '排位记录'],
+  prep: ['備戰', 'Loadouts', '备战'],
+  wardrobe: ['造型間', 'Wardrobe', '造型间'],
+  backup: ['本機存檔', 'Local save', '本机存档'],
 }
-const groups:Record<Item['group']|'all',Words>={
-  all:['全部裝備','All items','全部装备'],boots:['鞋子','Boots','鞋子'],physical:['物攻','Attack','物攻'],
-  magic:['法術','Magic','法术'],defense:['防禦','Defense','防御'],jungle:['打野','Jungle','打野'],
-  support:['輔助','Support','辅助'],parts:['零件','Parts','零件']
+const groups: Record<Item['group'] | 'all', Words> = {
+  all: ['全部裝備', 'All items', '全部装备'],
+  boots: ['鞋子', 'Boots', '鞋子'],
+  physical: ['物攻', 'Attack', '物攻'],
+  magic: ['法術', 'Magic', '法术'],
+  defense: ['防禦', 'Defense', '防御'],
+  jungle: ['打野', 'Jungle', '打野'],
+  support: ['輔助', 'Support', '辅助'],
+  parts: ['零件', 'Parts', '零件'],
 }
-const runeNames:Record<Rune,Words>={
-  force:['物攻 +5','AD +5','物攻 +5'],magic:['法強 +8','AP +8','法强 +8'],
-  health:['生命 +65','HP +65','生命 +65'],speed:['移速 +0.12 米/秒','Speed +0.12 m/s','移速 +0.12 米/秒'],
-  haste:['冷卻縮減 +3%','Cooldown −3%','冷却缩减 +3%'],guard:['物防、魔防 +4','Armor & MR +4','物防、魔防 +4']
+const runeNames: Record<Rune, Words> = {
+  force: ['物攻 +5', 'AD +5', '物攻 +5'],
+  magic: ['法強 +8', 'AP +8', '法强 +8'],
+  health: ['生命 +65', 'HP +65', '生命 +65'],
+  speed: ['移速 +0.12 米/秒', 'Speed +0.12 m/s', '移速 +0.12 米/秒'],
+  haste: ['冷卻縮減 +3%', 'Cooldown −3%', '冷却缩减 +3%'],
+  guard: ['物防、魔防 +4', 'Armor & MR +4', '物防、魔防 +4'],
 }
-const runeIcons:Record<Rune,string>={force:'sword',magic:'crystal',health:'heart',speed:'roam',haste:'clock',guard:'shield'}
-const presetNames:Words[]=[['強攻','Striker','强攻'],['法師','Caster','法师'],['坦克','Tank','坦克'],['遊走','Roamer','游走']]
-const lookNames:Record<Accessory|Skin|'none',Words>={
-  classic:['原味','Original','原味'],mint:['薄荷','Mint','薄荷'],peach:['蜜桃','Peach','蜜桃'],
-  sky:['晴空','Sky','晴空'],lilac:['丁香','Lilac','丁香'],none:['不配戴','None','不佩戴'],
-  frame:['傳世名畫','Fine art','传世名画'],exam:['滿分考卷','Top marks','满分考卷'],
-  shades:['大佬墨鏡','Boss specs','大佬墨镜'],boba:['珍奶續命','Boba boost','珍奶续命'],
-  chain:['暴富金鏈','Big bling','暴富金链'],sticker:['限時特價','Flash sale','限时特价'],pacifier:['巨嬰奶嘴','Big baby','巨婴奶嘴']
+const runeIcons: Record<Rune, string> = {
+  force: 'sword',
+  magic: 'crystal',
+  health: 'heart',
+  speed: 'roam',
+  haste: 'clock',
+  guard: 'shield',
 }
-const axes:Words[]=[
-  ['輸出','Damage','输出'],['承傷','Taken','承伤'],['參團','Teamfight','参团'],
-  ['發育','Gold','发育'],['推塔','Towers','推塔'],['KDA','KDA','KDA']
+const presetNames: Words[] = [
+  ['強攻', 'Striker', '强攻'],
+  ['法師', 'Caster', '法师'],
+  ['坦克', 'Tank', '坦克'],
+  ['遊走', 'Roamer', '游走'],
 ]
-const escapeHtml=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const time=(n:number)=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
-const kda=(m:Pick<Match,'kills'|'deaths'|'assists'>)=>[m.kills,m.deaths,m.assists].join(' / ')
-const medal=(name:string)=>name?`<b class="medal">${name}</b>`:''
-const coins=(n:number,plus=false)=>`<b class="coin">${icon('coin',18)}${plus?'+':''}${n}</b>`
-const pressed=(selected:boolean)=>`aria-pressed="${selected}"`
-const option=(key:string,label:string,active:boolean)=>`<option value="${key}" ${active?'selected':''}>${label}</option>`
+export const lookNames: Record<Accessory | Skin | 'none', Words> = {
+  classic: ['原味', 'Original', '原味'],
+  mint: ['薄荷', 'Mint', '薄荷'],
+  peach: ['蜜桃', 'Peach', '蜜桃'],
+  sky: ['晴空', 'Sky', '晴空'],
+  lilac: ['丁香', 'Lilac', '丁香'],
+  none: ['不配戴', 'None', '不佩戴'],
+  frame: ['《蒙娜麗蛙》畫框', 'Mona Froga frame', '《蒙娜丽蛙》画框'],
+  exam: ['奶蛙學 100 分試卷帽', 'Perfect score hat', '奶蛙学 100 分试卷帽'],
+  shades: ['全脂黑墨鏡', 'Full-fat shades', '全脂黑墨镜'],
+  boba: ['頭頂珍奶杯', 'Boba crown', '头顶珍奶杯'],
+  chain: ['西格瑪大金鍊', 'Sigma gold chain', '西格玛大金链'],
+  sticker: ['過期折扣貼紙', 'Expired sticker', '过期折扣贴纸'],
+  pacifier: ['超大奶嘴', 'Giant pacifier', '超大奶嘴'],
+}
+const axes: Words[] = [
+  ['輸出', 'Damage', '输出'],
+  ['承傷', 'Taken', '承伤'],
+  ['參團', 'Teamfight', '参团'],
+  ['發育', 'Gold', '发育'],
+  ['推塔', 'Towers', '推塔'],
+  ['KDA', 'KDA', 'KDA'],
+]
+const escapeHtml = (s: string) =>
+  s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+const time = (n: number) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0')
+const kda = (m: Pick<Match, 'kills' | 'deaths' | 'assists'>) => [m.kills, m.deaths, m.assists].join(' / ')
+const medal = (name: string) => (name ? `<b class="medal">${name}</b>` : '')
+const coins = (n: number, plus = false) => `<b class="coin">${icon('coin', 18)}${plus ? '+' : ''}${n}</b>`
+const pressed = (selected: boolean) => `aria-pressed="${selected}"`
+const option = (key: string, label: string, active: boolean) =>
+  `<option value="${key}" ${active ? 'selected' : ''}>${label}</option>`
 
 export class Panels {
-  private root:HTMLDialogElement
-  private actions:(()=>void)[]=[]
-  private secondary=false
-  private slot=0
-  private group:keyof typeof groups='all'
-  private look:Look={}
-  private pending=''
-  private message?:Words
-  private fileRead=0
+  private root: HTMLDialogElement
+  private actions: (() => void)[] = []
+  private secondary = false
+  private slot = 0
+  private group: keyof typeof groups = 'all'
+  private look: Look = {}
+  private pending = ''
+  private message?: Words
+  private fileRead = 0
 
   constructor(
-    host:HTMLElement,
-    private profile:Profile,
-    private language:()=>Lang,
-    private portrait:(id:HeroId)=>string,
-    private preview:(id:HeroId,look:Look)=>void,
-    private tab:Tab|'result',
-    private hero:HeroId,
-    private close:()=>void,
-    private receipt?:Receipt,
-    private rematch?:()=>void
+    host: HTMLElement,
+    private profile: Profile,
+    private language: () => Lang,
+    private portrait: (id: HeroId) => string,
+    private preview: (id: HeroId, look: Look) => void,
+    private tab: Tab | 'result',
+    private hero: HeroId,
+    private close: () => void,
+    private receipt?: Receipt,
+    private rematch?: () => void,
+    private arena: Mode = 'classic',
   ) {
-    this.root=host.ownerDocument.createElement('dialog')
+    this.root = host.ownerDocument.createElement('dialog')
     host.append(this.root)
-    this.root.className='mh-meta mh-'+tab
-    this.root.addEventListener('cancel',e=>{e.preventDefault(); this.close()})
-    this.root.onclick=e=>{
-      const button=(e.target as Element).closest<HTMLButtonElement>('button[data-act]')
-      if (button&&!button.disabled) this.actions[Number(button.dataset.act)]?.()
+    this.root.className = 'mh-meta mh-' + tab
+    this.root.addEventListener('cancel', (e) => {
+      e.preventDefault()
+      this.close()
+    })
+    this.root.onclick = (e) => {
+      const button = (e.target as Element).closest<HTMLButtonElement>('button[data-act]')
+      if (button && !button.disabled) this.actions[Number(button.dataset.act)]?.()
     }
-    this.root.onchange=e=>{
-      const el=e.target
+    this.root.onchange = (e) => {
+      const el = e.target
       if (el instanceof HTMLSelectElement) {
-        if (el.name==='hero') this.choose(el.value as HeroId)
-        if (el.name==='group') {
-          this.group=el.value as keyof typeof groups
+        if (el.name === 'hero') this.choose(el.value as HeroId)
+        if (el.name === 'group') {
+          this.group = el.value as keyof typeof groups
           this.render(true)
         }
       }
-      if (el instanceof HTMLInputElement&&el.files?.length) void this.read(el.files[0])
+      if (el instanceof HTMLInputElement && el.files?.length) void this.read(el.files[0])
     }
   }
 
@@ -99,299 +148,473 @@ export class Panels {
     this.root.close()
     this.root.remove()
   }
-  private choose(hero:HeroId) {
-    this.hero=hero
-    this.slot=0
-    this.group='all'
-    if (this.tab==='wardrobe') {
-      const {skin,accessory}=this.profile.loadout(hero)
-      this.look={skin,accessory}
-      this.preview(hero,this.look)
+  private choose(hero: HeroId) {
+    this.hero = hero
+    this.slot = 0
+    this.group = 'all'
+    if (this.tab === 'wardrobe') {
+      const { skin, accessory } = this.profile.loadout(hero)
+      this.look = { skin, accessory }
+      this.preview(hero, this.look)
     }
     this.render(true)
   }
-  private w=(words:Words)=>tr(this.language(),words)
-  private t=(tw:string,en:string,cn=tw)=>tx(this.language(),tw,en,cn)
-  private img(id:HeroId) {
+  private w = (words: Words) => tr(this.language(), words)
+  private t = (tw: string, en: string, cn = tw) => tx(this.language(), tw, en, cn)
+  private img(id: HeroId) {
     return `<img class="face" draggable="false" alt="" src="${escapeHtml(this.portrait(id))}">`
   }
-  private button(label:string,act:()=>void,css='',attrs='') {
-    const key=this.actions.push(act)-1
+  private button(label: string, act: () => void, css = '', attrs = '') {
+    const key = this.actions.push(act) - 1
     return `<button type="button" class="${css}" data-act="${key}" ${attrs}>${label}</button>`
   }
   private heroSelect() {
-    return `<select name="hero" aria-label="${this.t('英雄','Hero')}">${HERO_IDS.map(id=>
-      option(id,this.w(heroes[id].name),id===this.hero)).join('')}</select>`
+    return `<select name="hero" aria-label="${this.t('英雄', 'Hero')}">${HERO_IDS.map((id) =>
+      option(id, this.w(heroes[id].name), id === this.hero),
+    ).join('')}</select>`
   }
-  private tabs(first:string,second:string) {
-    return `<div class="tabs">${[first,second].map((s,i)=>this.button(s,()=>{
-      this.secondary=!!i
-      this.slot=0
-      this.render(true)
-    },'',pressed(this.secondary===!!i))).join('')}</div>`
+  private tabs(first: string, second: string) {
+    return `<div class="tabs">${[first, second]
+      .map((s, i) =>
+        this.button(
+          s,
+          () => {
+            this.secondary = !!i
+            this.slot = 0
+            this.render(true)
+          },
+          '',
+          pressed(this.secondary === !!i),
+        ),
+      )
+      .join('')}</div>`
   }
-  render(reset=false) {
-    const previous=this.root.querySelector<HTMLElement>('[data-scroll]')?.scrollTop??0
-    const focus=this.root.querySelector<HTMLElement>(':focus')
-    const control=focus?.dataset.act?`[data-act="${focus.dataset.act}"]`:
-      focus?.tagName==='SELECT'?`select[name="${focus.getAttribute('name')}"]`:''
-    this.actions=[]
-    const {tab,t,w,receipt:r}=this
-    const title=tab==='result'?this.outcome(r!.won):w(titles[tab])
-    const symbol={rank:'ranked',prep:'bag',wardrobe:'wardrobe',backup:'save',result:'score'}[tab]
-    const tools=r?this.tabs(t('戰報','Report','战报'),t('全場','Teams','全场')):
-      tab==='prep'||tab==='wardrobe'?this.heroSelect():''
-    const warning=this.profile.status==='saved'?'':this.profile.status==='memory'?
-      t('無法儲存，離開前請匯出存檔。','Storage unavailable. Export before leaving.','无法保存，离开前请导出存档。'):
-      t('存檔損毀，暫存於記憶體。匯入有效備份即可修復。','Unreadable save. Import a valid backup to resume saving.','存档损坏，暂存于内存。导入有效备份即可修复。')
-    const header=`<header><h2 class="${r&&!r.won?'loss':''}">${icon(symbol)}${title}</h2>
-      ${tools}${!r?coins(this.profile.save.coins):''}
-      ${this.button(icon('close',21),this.close,'close',`aria-label="${t('關閉','Close','关闭')}"`)}
+  render(reset = false) {
+    const previous = this.root.querySelector<HTMLElement>('[data-scroll]')?.scrollTop ?? 0
+    const focus = this.root.querySelector<HTMLElement>(':focus')
+    const control = focus?.dataset.act
+      ? `[data-act="${focus.dataset.act}"]`
+      : focus?.tagName === 'SELECT'
+        ? `select[name="${focus.getAttribute('name')}"]`
+        : ''
+    this.actions = []
+    const { tab, t, w, receipt: r } = this
+    const title = tab === 'result' ? this.outcome(r!.won) : w(titles[tab])
+    const symbol = { rank: 'ranked', prep: 'bag', wardrobe: 'wardrobe', backup: 'save', result: 'score' }[tab]
+    const tools = r
+      ? this.tabs(t('戰報', 'Report', '战报'), t('全場', 'Teams', '全场'))
+      : tab === 'prep' || tab === 'wardrobe'
+        ? this.heroSelect()
+        : ''
+    const warning =
+      this.profile.status === 'saved'
+        ? ''
+        : this.profile.status === 'memory'
+          ? t(
+              '無法儲存，離開前請匯出存檔。',
+              'Storage unavailable. Export before leaving.',
+              '无法保存，离开前请导出存档。',
+            )
+          : t(
+              '存檔損毀，暫存於記憶體。匯入有效備份即可修復。',
+              'Unreadable save. Import a valid backup to resume saving.',
+              '存档损坏，暂存于内存。导入有效备份即可修复。',
+            )
+    const header = `<header><h2 class="${r && !r.won ? 'loss' : ''}">${icon(symbol)}${title}</h2>
+      ${tools}${!r ? coins(this.profile.save.coins) : ''}
+      ${this.button(icon('close', 21), this.close, 'close', `aria-label="${t('關閉', 'Close', '关闭')}"`)}
     </header>`
-    const body=tab==='rank'?this.record():tab==='prep'?this.prep():tab==='wardrobe'?this.wardrobe():
-      tab==='backup'?this.backup():this.result(r!)
-    this.root.setAttribute('aria-label',title)
-    this.root.lang=this.language()==='en'?'en':this.language()==='tw'?'zh-Hant':'zh-Hans'
-    this.root.innerHTML=`<div class="surface">${header}${warning?`<div class="warning" role="status">${warning}</div>`:''}${body}</div>`
-    const scroll=this.root.querySelector<HTMLElement>('[data-scroll]')
-    if (scroll&&!reset) scroll.scrollTop=previous
-    if (control&&this.root.open) this.root.querySelector<HTMLElement>(control)?.focus({preventScroll:true})
+    const body =
+      tab === 'rank'
+        ? this.record()
+        : tab === 'prep'
+          ? this.prep()
+          : tab === 'wardrobe'
+            ? this.wardrobe()
+            : tab === 'backup'
+              ? this.backup()
+              : this.result(r!)
+    this.root.setAttribute('aria-label', title)
+    this.root.lang = this.language() === 'en' ? 'en' : this.language() === 'tw' ? 'zh-Hant' : 'zh-Hans'
+    this.root.innerHTML = `<div class="surface">${header}${warning ? `<div class="warning" role="status">${warning}</div>` : ''}${body}</div>`
+    const scroll = this.root.querySelector<HTMLElement>('[data-scroll]')
+    if (scroll && !reset) scroll.scrollTop = previous
+    if (control && this.root.open)
+      this.root.querySelector<HTMLElement>(control)?.focus({ preventScroll: true })
   }
 
-  private outcome(won:boolean) {
-    return won?this.t('勝利','Victory','胜利'):this.t('落敗','Defeat','落败')
+  private outcome(won: boolean) {
+    return won ? this.t('勝利', 'Victory', '胜利') : this.t('落敗', 'Defeat', '落败')
   }
-  private mode(m:Match) {
-    return (m.ranked?this.t('排位','Ranked')+' · ':'')+(m.mode==='duel'?'1v1':'5v5')
+  private mode(m: Match) {
+    return (m.ranked ? this.t('排位', 'Ranked') + ' · ' : '') + (m.mode === 'duel' ? '1v1' : '5v5')
   }
-  private change(m:Match) {
+  private change(m: Match) {
     if (!m.ranked) return ''
-    if (m.protected) return icon('shield',18)+this.t('保星','Protected')
-    return (m.delta>0?'+':'')+m.delta+icon('star',17)
+    if (m.protected) return icon('shield', 18) + this.t('保星', 'Protected')
+    return (m.delta > 0 ? '+' : '') + m.delta + icon('star', 17)
   }
   private record() {
-    const {t,w}=this
-    const {stars,history,protection}=this.profile.save
-    const level=tier(stars), count=progress(stars)
-    const top=level===ranks.length-1
-    const winRate=history.length?Math.round(history.filter(m=>m.won).length/history.length*100)+'%':'—'
-    const rows=history.map(m=>{
-      const date=new Date(m.at)
-      return `<div class="match">
+    const { t, w } = this
+    const { stars, history, protection } = this.profile.save
+    const level = tier(stars),
+      count = progress(stars)
+    const top = level === ranks.length - 1
+    const winRate = history.length
+      ? Math.round((history.filter((m) => m.won).length / history.length) * 100) + '%'
+      : '—'
+    const rows = history
+      .map((m) => {
+        const date = new Date(m.at)
+        return `<div class="match">
         ${this.img(m.hero)}
         <div><strong>${w(heroes[m.hero].name)}</strong><small>${this.mode(m)}</small></div>
-        <div><b class="${m.won?'win':'loss'}">${this.outcome(m.won)}</b> ${medal(m.medal)}
+        <div><b class="${m.won ? 'win' : 'loss'}">${this.outcome(m.won)}</b> ${medal(m.medal)}
         <small>${kda(m)}</small></div>
-        <div><span>${this.change(m)}</span><small>${coins(m.reward,true)}</small></div>
-        <div><span>${time(m.seconds)}</span><small>${date.getMonth()+1}/${date.getDate()}</small></div>
+        <div><span>${this.change(m)}</span><small>${coins(m.reward, true)}</small></div>
+        <div><span>${time(m.seconds)}</span><small>${date.getMonth() + 1}/${date.getDate()}</small></div>
       </div>`
-    }).join('')
+      })
+      .join('')
     return `<main class="record">
       <section class="ladder">
         ${crest(level)}
         <h3>${w(ranks[level])}</h3>
-        <div class="stars">${top?icon('star')+count:Array.from({length:5},(_,i)=>
-          `<span class="${i<count?'':'dim'}">${icon('star')}</span>`).join('')}</div>
-        ${top?'':`<small>${t('再贏','Win','再赢')} ${5-count} ${t('場晉級','to reach','场晋级')} ${w(ranks[level+1])}</small>`}
-        <div class="shield">${icon('shield',20)} ${t('保星值','Protection')} ${protection}/100</div>
-        <meter min="0" max="100" value="${protection}"></meter>
-        <small>${t('排位勝 +25、敗 +10。集滿 100 抵銷一次掉星。','Ranked wins add 25, losses add 10. At 100, keep your next lost star.','排位胜 +25、败 +10。集满 100 抵消一次掉星。')}</small>
+        <div class="stars">${
+          top
+            ? icon('star') + count
+            : Array.from(
+                { length: 5 },
+                (_, i) => `<span class="${i < count ? '' : 'dim'}">${icon('star')}</span>`,
+              ).join('')
+        }</div>
+        ${top ? '' : `<small>${t('再贏', 'Win', '再赢')} ${5 - count} ${t('場晉級', 'to reach', '场晋级')} ${w(ranks[level + 1])}</small>`}
+        <div class="shield">${icon('shield', 20)} ${t('保星值', 'Protection')} ${protection}/100</div>
+        <div class="protection" role="meter" aria-label="${t('保星值', 'Protection')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${protection}"><i style="width:${protection}%"></i></div>
+        <small>${t('排位勝 +25、敗 +10。集滿 100 抵銷一次掉星。', 'Ranked wins add 25, losses add 10. At 100, keep your next lost star.', '排位胜 +25、败 +10。集满 100 抵消一次掉星。')}</small>
       </section>
       <section class="history">
-        <h4>${icon('clock',19)} ${t('近期戰績','Recent games','近期战绩')} · ${history.length}
-        <small>${t('勝率','Wins','胜率')} ${winRate}</small></h4>
-        <div class="scroll" data-scroll>${rows||`<div class="empty">${icon('classic',42)}
-          ${t('完成第一場對戰，留下你的紀錄。','Finish a match to start your record.','完成第一场对战，留下你的记录。')}</div>`}</div>
+        <h4>${icon('clock', 19)} ${t('近期戰績', 'Recent games', '近期战绩')} · ${history.length}
+        <small>${t('勝率', 'Wins', '胜率')} ${winRate}</small></h4>
+        <div class="scroll" data-scroll>${
+          rows ||
+          `<div class="empty">${icon('classic', 42)}
+          ${t('完成第一場對戰，留下你的紀錄。', 'Finish a match to start your record.', '完成第一场对战，留下你的记录。')}</div>`
+        }</div>
       </section>
     </main>`
   }
 
   private prep() {
-    const {w,t,hero,slot}=this
-    const {build,runes}=this.profile.loadout(hero)
-    const reset=()=>{
-      const original=defaults(hero)
-      this.profile.prepare(hero,this.secondary?build:original.build,this.secondary?original.runes:runes)
-      this.slot=0
-      this.group='all'
+    const { w, t, hero, slot } = this
+    const { build, runes } = this.profile.loadout(hero, this.arena)
+    const saved = this.profile.loadout(hero).build
+    const reset = () => {
+      const original = defaults(hero)
+      this.profile.prepare(
+        hero,
+        this.secondary ? saved : original.build,
+        this.secondary ? original.runes : runes,
+      )
+      this.slot = 0
+      this.group = 'all'
       this.render(true)
     }
-    const tools=`<div class="tools">${this.img(hero)}
-      ${this.tabs(icon('bag',17)+t('出裝','Items','出装'),icon('rune',17)+t('符文','Runes'))}
-      <small>${t('自動儲存','Auto-save','自动保存')}</small>
-      ${this.button(t('恢復推薦','Reset','恢复推荐'),reset)}
+    const tools = `<div class="tools">${this.img(hero)}
+      ${this.tabs(icon('bag', 17) + t('出裝', 'Items', '出装'), icon('rune', 17) + t('銘文', 'Arcana', '铭文'))}
+      <small>${this.arena === 'duel' ? '1v1' : '5v5'} · ${t('自動儲存', 'Auto-save', '自动保存')}</small>
+      ${this.button(t('恢復推薦', 'Reset', '恢复推荐'), reset)}
     </div>`
-    const select=(i:number)=>()=>{this.slot=i;this.render()}
-    const rune=(id:Rune)=>icon(runeIcons[id],22)+w(runeNames[id])
+    const select = (i: number) => () => {
+      this.slot = i
+      this.render()
+    }
+    const rune = (id: Rune) => icon(runeIcons[id], 22) + w(runeNames[id])
     if (this.secondary) {
-      const presetList=presets.map((p,i)=>this.button(w(presetNames[i]),()=>{
-        this.profile.prepare(hero,build,p)
-        this.render()
-      },'',pressed(p.every((id,j)=>runes[j]===id)))).join('')
-      const choices=RUNES.map(id=>this.button(rune(id),()=>{
-        runes[slot]=id
-        this.profile.prepare(hero,build,runes)
-        this.render()
-      },'rune',pressed(id===runes[slot]))).join('')
-      return tools+`<main class="scroll rune-page">
-        <div class="three">${runes.map((id,i)=>this.button(`<b>${i+1}</b>${rune(id)}`,select(i),'rune',pressed(i===slot))).join('')}</div>
-        <div class="tools">${t('預設','Preset','预设')} ${presetList}</div>
-        <small>${t('選擇欄位後點選符文，可重複裝備。','Select a slot, then a rune. Repeats stack.','选择栏位后点击符文，可重复装备。')}</small>
+      const presetList = presets
+        .map((p, i) =>
+          this.button(
+            w(presetNames[i]),
+            () => {
+              this.profile.prepare(hero, saved, p)
+              this.render()
+            },
+            '',
+            pressed(p.every((id, j) => runes[j] === id)),
+          ),
+        )
+        .join('')
+      const choices = RUNES.map((id) =>
+        this.button(
+          rune(id),
+          () => {
+            runes[slot] = id
+            this.profile.prepare(hero, saved, runes)
+            this.render()
+          },
+          'rune',
+          pressed(id === runes[slot]),
+        ),
+      ).join('')
+      return (
+        tools +
+        `<main class="scroll rune-page">
+        <div class="three">${runes.map((id, i) => this.button(`<b>${i + 1}</b>${rune(id)}`, select(i), 'rune', pressed(i === slot))).join('')}</div>
+        <div class="tools">${t('預設', 'Preset', '预设')} ${presetList}</div>
+        <small>${t('選擇欄位後點選銘文，可重複裝備。', 'Select a slot, then a rune. Repeats stack.', '选择栏位后点击铭文，可重复装备。')}</small>
         <div class="three">${choices}</div>
       </main>`
+      )
     }
-    const chosen=items[build[slot]]
-    const slots=build.map((id,i)=>this.button(`<b>${i+1}</b>${icon('item-'+id,38)}<span>${w(items[id].name)}</span>`,
-      select(i),'slot',pressed(i===slot))).join('')
-    const options=Object.entries(groups).map(([key,label])=>option(key,w(label),key===this.group)).join('')
-    const catalog=itemList.filter(it=>it.id!=='empty'&&(this.group==='all'||it.group===this.group)).map(it=>{
-      const plan=build.slice()
-      plan[slot]=it.id
-      const allowed=validBuild(plan)
-      return this.button(`${icon('item-'+it.id,32)}<span>${w(it.name)}<small>${allowed?coins(it.price):icon('lock',14)+t('裝備衝突','Conflict','装备冲突')}</small></span>`,
-        ()=>{this.profile.prepare(hero,plan,runes);this.render()},'item',pressed(it===chosen)+(allowed?'':' disabled'))
-    }).join('')
-    return tools+`<div class="six">${slots}</div>
+    const shift = (by: number) => {
+      const next = slot + by
+      const label = by > 0 ? t('延後', 'Move later', '延后') : t('提前', 'Move earlier')
+      return this.button(
+        icon(by > 0 ? 'right' : 'left', 18),
+        () => {
+          if (next < 0 || next >= build.length) return
+          ;[build[slot], build[next]] = [build[next], build[slot]]
+          this.profile.prepare(hero, build, runes)
+          this.slot = next
+          this.render()
+        },
+        'shift',
+        `data-shift="${by}" title="${label}" aria-label="${label}" ${next < 0 || next >= build.length ? 'disabled' : ''}`,
+      )
+    }
+    const chosen = items[build[slot]]
+    const slots = build
+      .map((id, i) =>
+        this.button(
+          `<b>${i + 1}</b>${icon('item-' + id, 38)}<span>${w(items[id].name)}</span>`,
+          select(i),
+          'slot',
+          pressed(i === slot) + ' data-slot-id="' + id + '"',
+        ),
+      )
+      .join('')
+    const options = Object.entries(groups)
+      .map(([key, label]) => option(key, w(label), key === this.group))
+      .join('')
+    const catalog = itemList
+      .filter((it) => it.id !== 'empty' && (this.group === 'all' || it.group === this.group))
+      .map((it) => {
+        const plan = build.slice()
+        plan[slot] = it.id
+        const allowed = validBuild(plan)
+        return this.button(
+          `${icon('item-' + it.id, 32)}<span>${w(it.name)}<small>${allowed ? coins(it.price) : icon('lock', 14) + t('裝備衝突', 'Conflict', '装备冲突')}</small></span>`,
+          () => {
+            this.profile.prepare(hero, plan, runes)
+            this.render()
+          },
+          'item',
+          pressed(it === chosen) + ' data-gear="' + it.id + '"' + (allowed ? '' : ' disabled'),
+        )
+      })
+      .join('')
+    return (
+      tools +
+      `<div class="six">${slots}</div>
       <div class="detail">
-        <select name="group" aria-label="${t('分類','Category','分类')}">${options}</select>
-        <div class="scroll"><strong>${slot+1} · ${w(chosen.name)}</strong> ${w(chosen.desc)}</div>
+        <select name="group" aria-label="${t('分類', 'Category', '分类')}">${options}</select>
+        ${shift(-1)}${shift(1)}
+        <div class="scroll"><strong>${slot + 1} · ${w(chosen.name)}</strong> ${w(chosen.desc)}</div>
       </div>
-      <small>${t('選擇欄位，再點裝備替換。鞋子、打野裝、輔助裝、主動裝各限一件。','Pick a slot, then an item. One each of boots, jungle, support and active items.','选择栏位，再点装备替换。鞋子、打野装、辅助装、主动装各限一件。')}</small>
+      <small>${t('選擇欄位，用箭頭調整順序或點裝備替換。自訂順序適用兩種模式。', 'Choose a slot, then an arrow to reorder or an item to replace. Custom builds apply to both modes.', '选择栏位，用箭头调整顺序或点装备替换。自订顺序适用两种模式。')}</small>
       <main class="scroll catalog" data-scroll>${catalog}</main>`
+    )
   }
 
   private wardrobe() {
-    const {t,w,hero,look,profile}=this
-    const current=profile.loadout(hero)
-    const equipped=current.skin===look.skin&&current.accessory===look.accessory
-    const cost=profile.cost(look)
-    const enough=profile.save.coins>=cost
-    const price=(id:Skin|Accessory|'none')=>id==='none'||profile.save.owned.includes(id)?
-      `<small class="win">${icon('check',14)}${t('已擁有','Owned','已拥有')}</small>`:coins(prices[id])
-    const tryOn=(next:Look)=>{
-      this.look=next
-      this.preview(hero,next)
+    const { t, w, hero, look, profile } = this
+    const current = profile.loadout(hero)
+    const equipped = current.skin === look.skin && current.accessory === look.accessory
+    const cost = profile.cost(look)
+    const enough = profile.save.coins >= cost
+    const price = (id: Skin | Accessory | 'none') =>
+      id === 'none' || profile.save.owned.includes(id)
+        ? `<small class="win">${icon('check', 14)}${t('已擁有', 'Owned', '已拥有')}</small>`
+        : coins(prices[id])
+    const tryOn = (next: Look) => {
+      this.look = next
+      this.preview(hero, next)
       this.render()
     }
-    const skins=SKINS.map(id=>this.button(tint(id)+w(lookNames[id])+price(id),
-      ()=>tryOn({...look,skin:id}),'sample',pressed(look.skin===id))).join('')
-    const accessories=(['none',...ACCESSORIES] as const).map(id=>
-      this.button(pin(id)+w(lookNames[id])+price(id),()=>tryOn({...look,accessory:id==='none'?undefined:id}),
-        'sample',pressed((look.accessory??'none')===id))).join('')
-    const label=equipped?t('已裝備','Equipped','已装备'):!enough?t('金幣不足','Need coins','金币不足'):
-      cost?t('解鎖並裝備','Unlock & equip','解锁并装备'):t('裝備','Equip','装备')
-    const apply=()=>{if (profile.equip(hero,look)) this.render()}
+    const skins = SKINS.map((id) =>
+      this.button(
+        tint(id) + w(lookNames[id]) + price(id),
+        () => tryOn({ ...look, skin: id }),
+        'sample',
+        pressed(look.skin === id),
+      ),
+    ).join('')
+    const accessories = (['none', ...ACCESSORIES] as const)
+      .map((id) =>
+        this.button(
+          pin(id) + w(lookNames[id]) + price(id),
+          () => tryOn({ ...look, accessory: id === 'none' ? undefined : id }),
+          'sample',
+          pressed((look.accessory ?? 'none') === id),
+        ),
+      )
+      .join('')
+    const label = equipped
+      ? t('已裝備', 'Equipped', '已装备')
+      : !enough
+        ? t('金幣不足', 'Need coins', '金币不足')
+        : cost
+          ? t('解鎖並裝備', 'Unlock & equip', '解锁并装备')
+          : t('裝備', 'Equip', '装备')
+    const apply = () => {
+      if (profile.equip(hero, look)) this.render()
+    }
     return `<main class="scroll boutique" data-scroll>
-      <h4>${t('色彩','Dyes')}</h4><div class="dyes">${skins}</div>
-      <h4>${t('配件','Accessories')}</h4><div class="pins">${accessories}</div>
+      <h4>${t('色彩', 'Dyes')}</h4><div class="dyes">${skins}</div>
+      <h4>${t('配件', 'Accessories')}</h4><div class="pins">${accessories}</div>
       </main>
-      <footer><small>${t('解鎖後全英雄共用','Unlocks for all heroes','解锁后全英雄共用')}</small>
-      ${this.button(label+(cost?coins(cost):''),apply,'primary',equipped||!enough?'disabled':'')}</footer>`
+      <footer><small>${t('解鎖後全英雄共用', 'Unlocks for all heroes', '解锁后全英雄共用')}</small>
+      ${this.button(label + (cost ? coins(cost) : ''), apply, 'primary', equipped || !enough ? 'disabled' : '')}</footer>`
   }
 
-  private result(r:Receipt) {
-    const {match:m,me}=r
-    const {t,w}=this
-    const {stars,protection}=this.profile.save
-    const title=`<div class="summary"><b>${this.mode(m)}</b>
-      <span class="win">${r.kills[me.team]}</span> / <span class="loss">${r.kills[1-me.team]}</span>
-      ${icon('clock',16)} ${time(m.seconds)} ${coins(m.reward,true)}</div>`
-    const footer=`<footer>
-      ${this.button(icon('exit',18)+t('回大廳','Lobby','回大厅'),this.close)}
-      ${this.button(icon('play',18)+t('再來一場','Play again','再来一场'),this.rematch!,'primary')}
+  private result(r: Receipt) {
+    const { match: m, me } = r
+    const { t, w } = this
+    const { stars, protection } = this.profile.save
+    const title = `<div class="summary"><b>${this.mode(m)}</b>
+      <span class="win">${r.kills[me.team]}</span> / <span class="loss">${r.kills[1 - me.team]}</span>
+      ${icon('clock', 16)} ${time(m.seconds)} ${coins(m.reward, true)}</div>`
+    const footer = `<footer>
+      ${this.button(icon('exit', 18) + t('回大廳', 'Lobby', '回大厅'), this.close)}
+      ${this.button(icon('play', 18) + t('再來一場', 'Play again', '再来一场'), this.rematch!, 'primary')}
     </footer>`
     if (this.secondary) {
-      const rows=[me.team,1-me.team].map((side,i)=>{
-        const team=r.players.filter(p=>p.team===side)
-        const label=i?t('敵方','Enemies','敌方'):t('我方','Allies')
-        return `<tbody class="${i?'foes':'allies'}">
-          <tr class="team-label"><td colspan="9">${label} · ${r.kills[side]}</td></tr>${team.map(p=>
-          `<tr class="${p.id===me.id?'personal':''}"><td><div>${this.img(p.hero)}
-            <span><bdi>${escapeHtml(p.name)||w(heroes[p.hero].name)}</bdi><small>${w(heroes[p.hero].name)}</small></span>
+      const rows = [me.team, 1 - me.team]
+        .map((side, i) => {
+          const team = r.players.filter((p) => p.team === side)
+          const label = i ? t('敵方', 'Enemies', '敌方') : t('我方', 'Allies')
+          return `<tbody class="${i ? 'foes' : 'allies'}">
+          <tr class="team-label"><td colspan="9">${label} · ${r.kills[side]}</td></tr>${team
+            .map(
+              (p) =>
+                `<tr class="${p.id === me.id ? 'personal' : ''}"><td><div>${this.img(p.hero)}
+            <span><bdi>${p.bot ? w(heroes[p.hero].name) : escapeHtml(p.name) || w(heroes[p.hero].name)}</bdi><small>${p.bot ? 'AI' : p.name ? w(heroes[p.hero].name) : p.id === me.id ? t('你', 'You') : t('玩家', 'Player')}</small></span>
             ${medal(p.medal)}</div></td><td>${kda(p.score)}</td>
-            ${p.values.slice(0,5).map((n,j)=>`<td>${n}${j===2?'%':''}</td>`).join('')}
-            <td>${Math.round(p.score.healed)}</td><td>${p.score.lastHits}</td></tr>`).join('')}</tbody>`
-      }).join('')
-      return title+`<main class="scroll board"><table>
-        <thead><tr><th>${t('玩家','Player')}</th><th>K / D / A</th>
-        ${axes.slice(0,5).map(label=>`<th>${w(label)}</th>`).join('')}
-        <th>${t('治療','Heals','治疗')}</th><th>${t('尾刀','CS')}</th></tr></thead>
-        ${rows}</table></main>`+footer
+            ${p.values
+              .slice(0, 5)
+              .map((n, j) => `<td>${n}${j === 2 ? '%' : ''}</td>`)
+              .join('')}
+            <td>${Math.round(p.score.healed)}</td><td>${p.score.lastHits}</td></tr>`,
+            )
+            .join('')}</tbody>`
+        })
+        .join('')
+      return (
+        title +
+        `<main class="scroll board"><table>
+        <thead><tr><th>${t('玩家', 'Player')}</th><th>K / D / A</th>
+        ${axes
+          .slice(0, 5)
+          .map((label) => `<th>${w(label)}</th>`)
+          .join('')}
+        <th>${t('治療', 'Heals', '治疗')}</th><th>${t('尾刀', 'CS')}</th></tr></thead>
+        ${rows}</table></main>` +
+        footer
+      )
     }
-    const rank=m.ranked?`<div class="shield">${icon('ranked',20)} ${w(ranks[tier(stars)])} ${progress(stars)} · ${this.change(m)}</div>
-      <small>${t('保星值','Protection')} ${protection}/100</small>`:''
-    return title+`<main class="overview">
+    const rank = m.ranked
+      ? `<div class="shield">${icon('ranked', 20)} ${w(ranks[tier(stars)])} ${progress(stars)} · ${this.change(m)}</div>
+      <small>${t('保星值', 'Protection')} ${protection}/100</small>`
+      : ''
+    return (
+      title +
+      `<main class="overview">
       <section class="hero-result">${this.img(me.hero)}
         <h3>${w(heroes[me.hero].name)} ${medal(me.medal)}</h3>
         <strong>${kda(m)}</strong>${rank}
       </section>
-      ${radar(axes.map(w),me.values,me.axes)}
-      </main>`+footer
+      ${radar(axes.map(w), me.values, me.axes)}
+      </main>` +
+      footer
+    )
   }
 
-  private async read(file:File) {
-    const token=++this.fileRead
-    let source=''
-    if (file.size<=MAX_BYTES) {
-      try { source=await file.text() } catch { /* Report a failed read like an invalid file. */ }
+  private async read(file: File) {
+    const token = ++this.fileRead
+    let source = ''
+    if (file.size <= MAX_BYTES) {
+      try {
+        source = await file.text()
+      } catch {
+        /* Report a failed read like an invalid file. */
+      }
     }
-    if (this.fileRead===token) this.checkBackup(source)
+    if (this.fileRead === token) this.checkBackup(source)
   }
 
-  private checkBackup(raw:string) {
+  private checkBackup(raw: string) {
     this.fileRead++
-    this.pending=decode(raw)?raw:''
-    this.message=this.pending?undefined:['無效或不支援的存檔，原紀錄未變更。','Invalid or unsupported save. Nothing changed.','无效或不支持的存档，原记录未更改。']
+    this.pending = decode(raw) ? raw : ''
+    this.message = this.pending
+      ? undefined
+      : [
+          '無效或不支援的存檔，原紀錄未變更。',
+          'Invalid or unsupported save. Nothing changed.',
+          '无效或不支持的存档，原记录未更改。',
+        ]
     this.render()
   }
   private download() {
-    const file=new Blob([this.profile.encode()],{type:'application/json'})
-    const a=document.createElement('a')
-    a.href=URL.createObjectURL(file)
-    a.download='honor-of-milky-'+new Date().toISOString().slice(0,10)+'.json'
+    const file = new Blob([this.profile.encode()], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(file)
+    a.download = 'honor-of-milky-' + new Date().toISOString().slice(0, 10) + '.json'
     this.root.append(a)
     a.click()
     a.remove()
-    setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000)
   }
   private backup() {
-    const {t,w}=this
-    const incoming=this.pending&&decode(this.pending)
+    const { t, w } = this
+    const incoming = this.pending && decode(this.pending)
     if (incoming) {
-      const confirm=()=>{
+      const confirm = () => {
         this.profile.restore(this.pending)
-        this.pending=''
-        this.message=['已匯入存檔。','Save imported.','已导入存档。']
+        this.pending = ''
+        this.message = ['已匯入存檔。', 'Save imported.', '已导入存档。']
         this.render()
       }
-      const cancel=()=>{this.pending='';this.render()}
+      const cancel = () => {
+        this.pending = ''
+        this.render()
+      }
       return `<main class="transfer scroll">
-        <h3>${t('取代目前存檔？','Replace current save?','替换当前存档？')}</h3>
-        <p>${t('匯入會覆蓋本機進度、造型與備戰設定。','Importing overwrites your local progress, wardrobe and loadouts.','导入会覆盖本机进度、造型与备战设置。')}</p>
-        <h4>${w(ranks[tier(incoming.stars)])} · ${progress(incoming.stars)}${icon('star',18)} ${coins(incoming.coins)}</h4>
-        <div class="tools">${this.button(t('取消','Cancel'),cancel)}
-        ${this.button(t('確認取代','Replace save','确认替换'),confirm,'primary')}</div></main>`
+        <h3>${t('取代目前存檔？', 'Replace current save?', '替换当前存档？')}</h3>
+        <p>${t('匯入會覆蓋本機進度、造型與備戰設定。', 'Importing overwrites your local progress, wardrobe and loadouts.', '导入会覆盖本机进度、造型与备战设置。')}</p>
+        <h4>${w(ranks[tier(incoming.stars)])} · ${progress(incoming.stars)}${icon('star', 18)} ${coins(incoming.coins)}</h4>
+        <div class="tools">${this.button(t('取消', 'Cancel'), cancel)}
+        ${this.button(t('確認取代', 'Replace save', '确认替换'), confirm, 'primary')}</div></main>`
     }
-    const textarea=()=>this.root.querySelector('textarea')!
-    const code=()=>{
-      const el=textarea()
-      el.value=this.profile.encode()
+    const textarea = () => this.root.querySelector('textarea')!
+    const code = () => {
+      const el = textarea()
+      el.value = this.profile.encode()
       el.select()
     }
-    const upload=()=>this.root.querySelector('input')!.click()
+    const upload = () => this.root.querySelector('input')!.click()
     return `<main class="transfer scroll" data-scroll>
-      <h3>${t('進度備份','Progress backup','进度备份')} · v1</h3>
-      <p>${t('進度只存在這個瀏覽器。轉移裝置或清除資料前，請先匯出。','Progress lives in this browser. Export it before clearing data or changing devices.','进度只保存在这个浏览器。切换设备或清除数据前，请先导出。')}</p>
-      <div role="status" class="win">${this.message?w(this.message):''}</div>
+      <h3>${t('進度備份', 'Progress backup', '进度备份')} · v1</h3>
+      <p>${t('進度只存在這個瀏覽器。轉移裝置或清除資料前，請先匯出。', 'Progress lives in this browser. Export it before clearing data or changing devices.', '进度只保存在这个浏览器。切换设备或清除数据前，请先导出。')}</p>
+      <div role="status" class="win">${this.message ? w(this.message) : ''}</div>
       <div class="tools">
-        ${this.button(icon('save',19)+t('匯出檔案','Export file','导出文件'),()=>this.download(),'primary')}
-        ${this.button(icon('load',19)+t('匯入檔案','Import file','导入文件'),upload)}
+        ${this.button(icon('save', 19) + t('匯出檔案', 'Export file', '导出文件'), () => this.download(), 'primary')}
+        ${this.button(icon('load', 19) + t('匯入檔案', 'Import file', '导入文件'), upload)}
         <input hidden type="file" accept=".json,application/json">
       </div>
-      <textarea aria-label="JSON" placeholder="${t('或在這裡貼上存檔代碼','Or paste a save code here','或在此处粘贴存档代码')}" spellcheck="false" maxlength="${MAX_BYTES}"></textarea>
+      <textarea aria-label="JSON" placeholder="${t('或在這裡貼上存檔代碼', 'Or paste a save code here', '或在此处粘贴存档代码')}" spellcheck="false" maxlength="${MAX_BYTES}"></textarea>
       <div class="tools">
-        ${this.button(t('顯示代碼','Show code','显示代码'),code)}
-        ${this.button(t('檢查代碼','Check code','检查代码'),()=>this.checkBackup(textarea().value))}
+        ${this.button(t('顯示代碼', 'Show code', '显示代码'), code)}
+        ${this.button(t('檢查代碼', 'Check code', '检查代码'), () => this.checkBackup(textarea().value))}
       </div>
     </main>`
   }

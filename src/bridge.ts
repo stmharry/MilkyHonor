@@ -8,6 +8,6 @@ export interface Bridge {
   vector(dx:number,dy:number):Vec // screen stick delta to world unit vector
   aim(value:Aim|null):void; peek(p:Vec|null):void; focus():Vec
   portrait(id:HeroId):string
-  menu():void; blocked():boolean; modal(open:boolean):void
+  menu():void; blocked():boolean; modal(open:boolean, shop?:boolean):void; shopOpen():boolean
   sound(id:string):void; toast(message:string):void
 }

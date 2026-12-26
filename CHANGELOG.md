@@ -1,5 +1,13 @@
 # 奶蛙榮耀 · Releases
 
+## 0.4.0 · 2026-12-26
+
+- The shop is back on the left below the minimap. The joystick keeps its existing contact through quick buys and while opening or closing the shop. The minimap adapts to keep the controls apart.
+- Use 預購 to prioritize two goals, even with six occupied slots. A gold badge marks components and the finished item. The 推薦 tab numbers all six purchases and marks the next step.
+- Edit six items from hero select, 備戰 or the ranked draft. Reorder with the arrows. Set three Arcana slots or choose a preset. Unedited builds follow the arena.
+- 排位賽 includes a ban per side, lane calls, a hero and spell selector, cosmetic choices, nine AI players and seven local tiers with star protection.
+- Earn wardrobe coins, unlock seven accessories and four dyes, inspect the six-axis report, MVP, SVP and recent games, and back up personal progress to a file or save code.
+
 ## 0.3.0 · 2026-12-26
 
 - All 17 family members are playable, each with an animated 3D rig, four ability icons, a passive, three active skills, visual effects and sounds. Filter by position in the new roster picker.

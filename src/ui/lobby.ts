@@ -127,7 +127,8 @@ export class Lobby {
       return this.report(error instanceof Error && error.message === 'secure' ? 'secure' : 'address')
     }
     const hero = this.options.hero
-    const pick: PickConfig = { ...this.options.loadout(hero), name, hero, team: 0,
+    const requestedMode=this.mode
+    const pick: PickConfig = { ...this.options.loadout(hero,this.mode), name, hero, team: 0,
       lane: this.mode === 'duel' ? 'mid' : heroes[hero].lanes[0], spell: 'flash' }
     this.issue = this.retry = undefined
     let sent = false
@@ -178,7 +179,7 @@ export class Lobby {
         if (room.host !== key) this.banning = false
         // An occupied or banned first choice can produce a different hero on join.
         const me = room.members.find(m => m.key === key)
-        if (first && me && me.hero !== hero && room.phase === 'lobby') this.pick(me, {})
+        if (first && me && (me.hero !== hero || room.mode !== requestedMode) && room.phase === 'lobby') this.pick(me, {})
         this.render()
       },
       play: session => {
@@ -320,7 +321,7 @@ export class Lobby {
   private pick(me: Member, change: Partial<PickConfig>) {
     const { name, lane, team, spell } = me
     const hero = change.hero ?? me.hero
-    this.client?.pick({ name, hero, lane, team, spell, ...change, ...this.options.loadout(hero) })
+    this.client?.pick({ name, hero, lane, team, spell, ...change, ...this.options.loadout(hero,this.mode) })
   }
 
   private team(room: Room, me: Member, team: Team) {
@@ -361,6 +362,12 @@ export class Lobby {
     const name = this.banning ? t(room.banned.length >= max ? 'removeBan' : 'chooseBan')
       : tr(this.options.lang, heroes[me.hero].name)
     const title = el('div', 'ml-draft-title', el('strong', '', name))
+    if(!this.banning)title.append(button('ml-btn ml-prep',t('build'),()=>{
+      this.options.prep(me.hero,room.mode,()=>{
+        const member=this.room?.members.find(m=>m.key===this.key)
+        if(!this.disposed&&this.room?.phase==='lobby'&&member)this.pick(member,{})
+      })
+    },glyph('bag'),t('build')))
     const bans = t('ban') + ' ' + room.banned.length + '/' + max
     if (host) {
       const toggle = button('ml-btn ml-ban', this.banning ? t('cancel') : bans, () => {
