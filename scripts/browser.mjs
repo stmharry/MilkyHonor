@@ -3,6 +3,11 @@ import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+const webkitBlock =
+  /^Refused to load https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+ because it does not appear in the script-src directive of the Content Security Policy\.$/
+const chromiumBlock =
+  /^Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+' violates the following Content Security Policy directive: "script-src 'self'"/
+
 // The public site's CDN may append its analytics tag to navigations. The
 // game's self-only script policy must block that tag. Treat an actual load,
 // every other CSP violation and every runtime error as failures.
@@ -22,8 +27,8 @@ export function watchBrowser(page, site, errors) {
     const message = entry.text()
     if (
       site.startsWith('https://www.stmharry.io/MilkyHonor/') &&
-      /^Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+' violates the following Content Security Policy directive: "script-src 'self'"/.test(message) &&
-      message.endsWith('The action has been blocked.')
+      (webkitBlock.test(message) ||
+        (chromiumBlock.test(message) && message.endsWith('The action has been blocked.')))
     ) {
       console.log('Self-only script policy blocked the edge analytics tag')
       return
