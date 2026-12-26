@@ -52,6 +52,7 @@ type Table = {
   rules: PartyRules
   draft?: PartyDraft
   aram?: [AramDeck, AramDeck]
+  loadingUntil?: number
   finishedAt?: number
   expires: number
   viewerUntil?: number
@@ -157,6 +158,7 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
     }
     t.round++
     t.game = undefined
+    t.loadingUntil = undefined
     t.history = [new Snapshots(), new Snapshots()]
     t.next = 0
     t.finishedAt = t.viewerUntil = t.tailUntil = undefined
@@ -328,6 +330,10 @@ export class Rooms {
   }
   linked(peer: Peer) {
     return this.links.has(peer) || this.audience.has(peer)
+  }
+  loading(peer: Peer, now: number) {
+    const link = this.links.get(peer)
+    return !!link && link.seat.ack === 0 && now < (link.table.loadingUntil ?? 0) && phase(link.table) === 'match'
   }
   directory(): Channel[] {
     return [...this.tables.values()].map((t) => ({
@@ -667,6 +673,9 @@ export class Rooms {
           seed: randomInt(1, 2 ** 32),
         })
         t.game = game
+        // A first WebGL draw can block WebSocket pongs. Use a fixed window
+        // per round, never extended by reconnects or incoming traffic.
+        t.loadingUntil = now + 45_000
         t.draft = undefined
         t.aram = undefined
         t.seats.forEach((seat, i) => {

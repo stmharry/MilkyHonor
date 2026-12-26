@@ -9,8 +9,40 @@ const server = process.env.ROOM_SERVER
 const modes = process.env.MODE ? [process.env.MODE] : ['classic', 'duel']
 const mobile = process.env.MOBILE_WEBKIT === '1'
 const label = mobile ? 'multiplayer-webkit' : 'multiplayer'
+const slow = process.env.SLOW_START === '1'
+if (slow && (server || process.env.SITE)) throw Error('Slow startup checks run only on the loopback test host')
+
+// Pause one browser's main thread after the first authoritative frame,
+// before it can finish drawing the map. Playwright answers the synchronous
+// request locally so the other player and room clock continue normally.
+async function stallFirstDraw(page) {
+  let stalls = 0
+  await page.route('**/__slow_draw', async route => {
+    stalls++
+    await pause(27_000)
+    await route.fulfill({ body: 'ready' })
+  })
+  await page.evaluate(() => {
+    let armed = true
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('message', e => {
+          if (!armed || JSON.parse(e.data).type !== 'frame') return
+          armed = false
+          setTimeout(() => {
+            const request = new XMLHttpRequest()
+            request.open('GET', '/__slow_draw', false)
+            request.send()
+          }, 0)
+        })
+      }
+    }
+  })
+  return () => assert.equal(stalls, 1)
+}
 function frames(page) {
-  const info = { connections: 0, frames: 0, delta: 0, issues: [], checks: new Map() }
+  const info = { connections: 0, frames: 0, delta: 0, issues: [], checks: new Map(), bots: new Set() }
   page.on('websocket', (ws) => {
     info.connections++
     ws.on('framereceived', ({ payload }) => {
@@ -26,6 +58,7 @@ function frames(page) {
       else if (r.type === 'room') info.room = r.room
       if (r.type === 'frame' || r.type === 'delta') {
         const f = info.world
+        if (slow) for (const u of f.roster) if (u.bot) info.bots.add(u.id)
         info.checks.set(f.tick, {
           time: f.time,
           kills: f.kills.slice(),
@@ -56,6 +89,7 @@ for (const mode of modes)
     label,
     async ({ page, context, site, newContext, tap, watch, shot, ready, resize }) => {
       const classic = mode === 'classic'
+      const checkStall = slow && (await stallFirstDraw(page))
       const host = frames(page)
       if (server && !mobile)
         await context.grantPermissions(['local-network-access'], { origin: new URL(site).origin })
@@ -147,11 +181,19 @@ for (const mode of modes)
       await tap('.ml-foot .ml-gold')
       await Promise.all(
         [page, guest].map(async (p) => {
-          await p.locator('.mh-root').waitFor({ timeout: 35000 })
+          await p.locator('.mh-root').waitFor({ timeout: slow ? 75000 : 35000 })
           await ready(p)
         }),
       )
       await until(() => host.delta >= 2 && red.delta >= 2, 'two authoritative streams')
+      if (slow) {
+        checkStall()
+        for (const peer of [red, host]) {
+          assert.equal(peer.connections, 1, 'reconnected during first draw')
+          assert(!peer.bots.has(host.id) && !peer.bots.has(red.id), 'opening handoff to a bot')
+        }
+        console.log('Both original sockets and player seats survived a 27-second first draw stall')
+      }
       assert.equal(host.me().hero, 'dog')
       assert.equal(red.me().hero, 'mouse')
       assert.equal(host.me().team, 0)

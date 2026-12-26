@@ -43,6 +43,7 @@ Each life has a purchase window. The host latches the first departure, resets th
 
 ### Room protocol v6
 
+- During the first map render some mobile browsers defer WebSocket pongs. The server keeps pinging an opening seat until the first acknowledged input or 45 seconds from round start, whichever comes first. Explicit disconnects, departures and the output buffer limit still take effect immediately. A reconnect never restarts the grace period.
 - Every round starts with a full baseline at tick zero. Player input, signal allowance, per-team histories and client predictions reset. Rematch transfers the live socket through settlement, keeping membership keys private. A seat still in settlement retains its previous team's final frame, even after a swap. An observer can drain the old delayed tape before switching to round two.
 - The host sets AI difficulty and optional Classic draft rules. Draft turns are server-owned and numbered. Guests ready up before the two bans and ten picks. A timeout commits a legal pick. Unfilled seats are bots from creation, so their health and power bonuses survive all stat refreshes. Temporary AI takeover never changes the original seat's factors.
 - The client measures round-trip time every two seconds using a nonce. Probes have an independent rate limit. Damage recaps aggregate applied health loss by source over eight seconds. Enemy snapshots and AI inputs exclude them.

@@ -371,7 +371,7 @@ export function createHost(
     for (const [ip, h] of hosts) if (now - h.seen > 120_000) hosts.delete(ip)
     for (const [ws, state] of clients) {
       if (
-        !state.pong ||
+        (!state.pong && !rooms.loading(state.peer, now)) ||
         ws.bufferedAmount > 512 * 1024 ||
         (now - state.active > 120_000 && !rooms.linked(state.peer))
       ) {
