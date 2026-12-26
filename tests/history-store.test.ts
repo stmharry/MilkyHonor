@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {
+  chmodSync,
   existsSync,
   linkSync,
   lstatSync,
@@ -75,6 +76,47 @@ test('memory-only history deduplicates IDs, sorts by finish and keeps only the n
   assert.deepEqual(store.matches.map((m) => m.id), Array.from({ length: 200 }, (_, i) => match(205 - i).id))
   await store.flush()
   assert.equal(new MatchHistory(null).matches.length, 0)
+})
+
+test('a restored application history directory is made private without changing its parents', { skip: process.platform === 'win32' }, async t => {
+  const { root } = fixture(t)
+  const home = process.env.HOME
+  t.after(() => {
+    if (home === undefined) delete process.env.HOME
+    else process.env.HOME = home
+  })
+  process.env.HOME = root
+  const parent = join(root, '.local', 'share')
+  const dir = join(parent, 'milky-honor')
+  mkdirSync(dir, { recursive: true })
+  chmodSync(parent, 0o755)
+  chmodSync(dir, 0o775)
+  const store = new MatchHistory()
+  assert.equal(lstatSync(dir).mode & 0o777, 0o700)
+  chmodSync(dir, 0o755)
+  store.add(match(1))
+  await store.flush()
+  assert.equal(lstatSync(dir).mode & 0o777, 0o700)
+  assert.equal(lstatSync(join(dir, 'matches.json')).mode & 0o777, 0o600)
+  chmodSync(dir, 0o755)
+  assert.deepEqual(new MatchHistory().matches, [match(1)])
+  assert.equal(lstatSync(dir).mode & 0o777, 0o700)
+  assert.equal(lstatSync(parent).mode & 0o777, 0o755)
+})
+
+test('a shared custom directory gets actionable guidance and stays untouched', { skip: process.platform === 'win32' }, async t => {
+  const { root, dir, file } = fixture(t)
+  mkdirSync(dir, { recursive: true })
+  chmodSync(dir, 0o755)
+  const messages: string[] = []
+  t.mock.method(console, 'warn', (message: string) => messages.push(message))
+  const store = new MatchHistory(file)
+  store.add(match(1))
+  await assert.rejects(store.flush())
+  assert.equal(lstatSync(dir).mode & 0o777, 0o755)
+  assert.equal(existsSync(file), false)
+  assert.equal(messages.length, 2)
+  assert(messages.every(m => m.includes('0700') && !m.includes(root)))
 })
 
 test('private atomic snapshots survive restart, including additions during flush', async (t) => {

@@ -18,6 +18,13 @@ import { isSavedMatch } from '../src/broadcast/history-valid.ts'
 const limit = 200
 const maxBytes = 48 * 1024 * 1024 // Room for 200 reports with full timelines.
 const noFollow = constants.O_NOFOLLOW | constants.O_NONBLOCK
+const defaultHistory = () => resolve(homedir(), '.local/share/milky-honor/matches.json')
+class HistoryPermissions extends Error {}
+
+function storageWarning(action: 'loaded' | 'saved', error: unknown) {
+  const hint = error instanceof HistoryPermissions ? '. Set the history directory to owner-only mode 0700.' : ''
+  console.warn('Match history could not be ' + action + hint)
+}
 
 function newest(matches: SavedMatch[]) {
   const seen = new Set<string>()
@@ -53,10 +60,23 @@ function directories(file: string) {
   return dirs.reverse()
 }
 
-function checkDirectory(info: Stats, privateDir: boolean) {
+function checkDirectory(info: Stats, dir: string, file: string) {
   if (!info.isDirectory()) throw Error('Unsafe history directory')
-  if (privateDir && process.platform !== 'win32' && (info.mode & 0o777) !== 0o700)
-    throw Error('History needs a private directory')
+  if (dir !== dirname(file) || process.platform === 'win32' || (info.mode & 0o777) === 0o700) return
+  // Restores and manual setup can leave the default folder world-readable.
+  // Only remove permissions on our own folder. Never change a parent, a
+  // custom shared directory or a path replaced between inspection and open.
+  if (file !== defaultHistory() || info.uid !== process.getuid?.() || (info.mode & 0o700) !== 0o700)
+    throw new HistoryPermissions()
+  const fd = openSync(dir, constants.O_DIRECTORY | noFollow)
+  try {
+    const opened = fstatSync(fd)
+    if (opened.dev !== info.dev || opened.ino !== info.ino || opened.uid !== info.uid || opened.mode !== info.mode)
+      throw new HistoryPermissions()
+    fchmodSync(fd, 0o700)
+  } finally {
+    closeSync(fd)
+  }
 }
 
 async function syncDirectory(dir: string) {
@@ -85,7 +105,7 @@ async function prepare(file: string) {
       await syncDirectory(dirname(dir))
       info = await lstat(dir)
     }
-    checkDirectory(info, dir === dirname(file))
+    checkDirectory(info, dir, file)
   }
 }
 
@@ -128,15 +148,15 @@ export class MatchHistory {
   private dirty = false
   private writing?: Promise<void>
 
-  constructor(file: string | null = join(homedir(), '.local/share/milky-honor/matches.json')) {
+  constructor(file: string | null = defaultHistory()) {
     this.file = file === null ? null : resolve(file)
     if (this.file === null) return
     try {
       this.load(this.file)
-    } catch {
+    } catch (error) {
       // An inaccessible file is not evidence of corruption. Never replace an
       // existing file unless we successfully inspected it.
-      console.warn('Match history could not be loaded')
+      storageWarning('loaded', error)
     }
   }
 
@@ -144,7 +164,7 @@ export class MatchHistory {
     for (const dir of directories(file)) {
       const info = lstatSync(dir, { throwIfNoEntry: false })
       if (!info) return
-      checkDirectory(info, dir === dirname(file))
+      checkDirectory(info, dir, file)
     }
     const info = lstatSync(file, { throwIfNoEntry: false })
     if (!info) return
@@ -196,12 +216,12 @@ export class MatchHistory {
         this.dirty = false
         try {
           await this.save(file, this.rows)
-        } catch {
+        } catch (error) {
           // A newer snapshot includes the failed one. Try it once before
           // reporting failure and waiting for another add or explicit retry.
           if (this.dirty) continue
           this.dirty = true
-          console.warn('Match history could not be saved')
+          storageWarning('saved', error)
           throw Error('Match history could not be saved')
         }
       }
