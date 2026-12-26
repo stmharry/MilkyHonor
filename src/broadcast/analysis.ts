@@ -13,7 +13,6 @@ import {
   earnings,
   epics,
   escapes,
-  family,
   fights,
   jungle,
   pressure,
@@ -28,6 +27,8 @@ import * as lines from './field-lines.ts'
 import { castName } from './names.ts'
 import { perfect, photoFinish, tight } from './drama.ts'
 import { Delivery, scriptSalt, signatures } from './variety.ts'
+import { approximateGold, readOpening } from './desk-lines.ts'
+import { RosterTalk } from './roster-talk.ts'
 import { Rotation } from './rotation.ts'
 import type { Callout, Mood } from './types.ts'
 
@@ -44,12 +45,15 @@ export function laneName(l: Lang, lane?: Lane) {
 }
 
 type Copy = () => [title: string, body: string, mood: Mood, spoken: string]
-type Aside = Required<Pick<Callout, 'team' | 'title' | 'body' | 'mood' | 'spoken'>>
+type Aside = Required<Pick<Callout, 'team' | 'title' | 'body' | 'mood' | 'spoken'>> & Pick<Callout, 'topic'>
 type Offer = (key: string, weight: number, team: Side, copy: Copy, event?: GameEvent) => void
 
 const health = (u: Unit) => u.hp / u.stats.hp
 const percent = (u: Unit) => Math.ceil(health(u) * 100)
 const count = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's')
+const topics = ['push', 'gold', 'kda', 'family', 'tempo', 'lane'] as const
+const deskMoods = ['calm', 'playful', 'calm', 'tense'] as const
+const laneMoods = ['tense', 'calm'] as const
 const categoryDelay = 12
 const join = (l: Lang, ...parts: string[]) => parts.join(l === 'en' ? ' ' : '')
 
@@ -78,13 +82,22 @@ export class LiveCommentary {
   private previous = -Infinity
   private lastEvent = 0
   private lastStats = ''
-  private lastGold = ''
+  private lastGold = 0
+  private readonly order: (typeof topics)[number][]
+  private nextTopic = 0
+  private goldAt?: number
+  private meeting = 0
+  private pitIndex = 0
+  private lastTowers = ''
+  private rosterTalk: RosterTalk
 
   constructor(
     private lang: Lang,
     seed = 0,
   ) {
     this.rotation = new Rotation(seed)
+    this.order = topics.map(() => this.rotation.pick(topics, 919))
+    this.rosterTalk = new RosterTalk(seed)
     this.delivery = new Delivery(lang, seed)
   }
 
@@ -144,11 +157,7 @@ export class LiveCommentary {
                   `塔剩 ${left}%，地基在发抖。`,
                 ),
             'tense',
-            join(
-              l,
-              tx(l, `${tower}只剩 ${left}%！`, `${tower} down to ${left}%!`, `${tower}只剩 ${left}%！`),
-              this.next(sieges),
-            ),
+            this.delivery.say(readOpening(this.rotation, l, 'siege', { tower, hp: left }), this.next(sieges)),
           ]
         })
     }
@@ -206,9 +215,10 @@ export class LiveCommentary {
     if (trade && f.time >= (this.cooldown.get('fight') ?? 0)) this.fight(f, trade, offer)
     if (best) {
       const { key, weight, team, copy, event } = best
-      this.cooldown.set(key, f.time + categoryDelay)
+      this.cooldown.set(key, f.time + (key === 'wave' ? 55 : categoryDelay))
       const [title, body, mood, spoken] = copy()
       return {
+        topic: key,
         id: event?.id ?? this.synthetic++,
         time: event?.time ?? f.time,
         team,
@@ -367,11 +377,7 @@ export class LiveCommentary {
             tx(l, `第 ${e.amount} 波`, `Wave ${e.amount}`, `第 ${e.amount} 波`),
             body,
             'calm',
-            join(
-              l,
-              tx(l, `第 ${e.amount} 波來了。`, `Here comes wave ${e.amount}.`, `第 ${e.amount} 波来了。`),
-              body,
-            ),
+            this.delivery.say(readOpening(this.rotation, l, 'wave', { n: e.amount! }), body),
           ]
         },
         e,
@@ -463,16 +469,7 @@ export class LiveCommentary {
                 `${who}出手，还有 ${hp}%，河道要热闹了。`,
               ),
           'tense',
-          join(
-            l,
-            tx(
-              l,
-              `${who}在打${boss}，還剩 ${hp}%！`,
-              `${who} is on the ${boss}! ${hp}% left!`,
-              `${who}在打${boss}，还剩 ${hp}%！`,
-            ),
-            this.next(epics),
-          ),
+          this.delivery.say(readOpening(this.rotation, l, 'epic', { a: who, boss, hp }), this.next(epics)),
         ]
       },
       e,
@@ -539,13 +536,6 @@ export class LiveCommentary {
 
   private lull(f: Frame): Aside {
     const l = this.lang
-    if (f.time >= (this.cooldown.get('push') ?? 0)) {
-      const push = this.push(f)
-      if (push) {
-        this.cooldown.set('push', f.time + categoryDelay)
-        return push
-      }
-    }
     const totals = [0, 0]
     let rich: Unit | undefined
     let star: Unit | undefined
@@ -556,103 +546,186 @@ export class LiveCommentary {
       if (!star || u.score.kills + u.score.assists > star.score.kills + star.score.assists) star = u
     }
     const delta = Math.round(totals[0]) - Math.round(totals[1])
-    const leader = delta > 0 ? 0 : 1
     const gap = Math.abs(delta)
+    const leader = delta > 0 ? 0 : 1
     const close = photoFinish(l, f, gap)
     if (close && f.time >= (this.cooldown.get('close') ?? 0)) {
       this.cooldown.set('close', f.time + 42)
-      const tail = this.next(tight)
-      return { ...close, team: 2, mood: 'tense', spoken: this.delivery.say(close.body, tail, true) }
-    }
-    const gold = rich && [rich.id, Math.round(rich.score.earned), delta].join('/')
-    if (rich && gap && gold && this.lastGold !== gold && f.time >= (this.cooldown.get('gold') ?? 0)) {
-      this.lastGold = gold
-      this.cooldown.set('gold', f.time + categoryDelay)
-      const amount = Math.round(rich.score.earned)
-      const who = join(l, side(l, rich.team), castName(l, rich) ?? '').trim()
-      const earner = player(l, f, rich.id) ?? side(l, rich.team)
-      const team = side(l, leader)
-      const tail = this.next(earnings)
+      // The ticker retains exact gold. The booth calls the close score or the
+      // small margin, without reciting another handful of individual coins.
+      const margin =
+        Math.abs(f.kills[0] - f.kills[1]) <= 1 && f.kills[0] + f.kills[1] > 0
+          ? tx(
+              l,
+              `人頭比 ${f.kills[0]} 比 ${f.kills[1]}！`,
+              `Kills are ${f.kills[0]} to ${f.kills[1]}!`,
+              `人头比 ${f.kills[0]} 比 ${f.kills[1]}！`,
+            )
+          : tx(l, '兩邊經濟咬得好緊！', 'Almost nothing between them on gold!', '两边经济咬得好紧！')
       return {
-        team: leader,
-        title: join(l, side(l, leader), tx(l, `領先 ${gap} 金`, `leads by ${gap} gold`, `领先 ${gap} 金`)),
-        body: join(
-          l,
-          tx(
-            l,
-            `${who}賺了 ${amount} 金。`,
-            `${who} has earned ${amount} gold.`,
-            `${who}赚了 ${amount} 金。`,
-          ),
-          tail,
-        ),
-        mood: 'calm',
-        spoken: join(
-          l,
-          tx(
-            l,
-            `${team}多了 ${gap} 金。${earner}已經賺了 ${amount} 金。`,
-            `${team} is up ${gap} gold. ${earner} has earned ${amount}.`,
-            `${team}多了 ${gap} 金。${earner}已经赚了 ${amount} 金。`,
-          ),
-          tail,
-        ),
+        ...close,
+        topic: 'close',
+        team: 2,
+        mood: 'tense',
+        spoken: this.delivery.say(margin, this.next(tight), true),
       }
     }
-    if (star && f.time >= (this.cooldown.get('kda') ?? 0)) {
-      const { kills, deaths, assists } = star.score
-      const stats = [star.id, kills, deaths, assists].join('/')
-      if (kills + assists > 0 && this.lastStats !== stats) {
-        this.lastStats = stats
-        this.cooldown.set('kda', f.time + categoryDelay)
-        const who = player(l, f, star.id) ?? side(l, star.team)
-        const clean = kills >= 4 && deaths === 0
-        const tail = this.next(clean ? perfect : scoreboard)
-        return {
-          team: star.team,
-          title: join(l, side(l, star.team), castName(l, star) ?? '', tx(l, '戰績', 'KDA', '战绩')),
-          body: join(
-            l,
-            tx(
-              l,
-              `${kills} 殺 ${deaths} 死 ${assists} 助攻。`,
-              `${count(kills, 'kill')}, ${count(deaths, 'death')}, ${count(assists, 'assist')}.`,
-              `${kills} 杀 ${deaths} 死 ${assists} 助攻。`,
-            ),
-            tail,
-          ),
-          mood: clean ? 'hype' : 'calm',
-          spoken: join(
-            l,
-            tx(
-              l,
-              `${who}拿了 ${kills} 殺，${assists} 助攻，陣亡 ${deaths} 次。`,
-              `${who} has ${count(kills, 'kill')} and ${count(assists, 'assist')} with ${count(deaths, 'death')}.`,
-              `${who}拿了 ${kills} 杀，${assists} 助攻，阵亡 ${deaths} 次。`,
-            ),
-            tail,
-          ),
+    // Walk the shuffled topics once. An unavailable play does not reserve
+    // the mic, and we consume copy only for the topic that actually airs.
+    for (let i = 0; i < topics.length; i++) {
+      const topic = this.order[this.nextTopic++ % this.order.length]
+      if (f.time < (this.cooldown.get(topic) ?? 0)) continue
+      switch (topic) {
+        case 'push': {
+          const push = this.push(f)
+          if (!push) continue
+          this.cooldown.set(topic, f.time + 15)
+          return { ...push, topic }
         }
-      }
-    }
-    if (f.time >= (this.cooldown.get('lane') ?? 0)) {
-      const minions = f.units.filter((u) => u.hp > 0 && waveUnit(u))
-      for (const a of minions) {
-        const lane = laneName(l, a.lane)
-        if (!lane || !minions.some((b) => b.team !== a.team && b.lane === a.lane && dist(a, b) <= 6)) continue
-        this.cooldown.set('lane', f.time + categoryDelay)
-        const body = this.rotation.pick(lines.meeting)(l, lane)
-        return {
-          team: 2,
-          title: tx(l, '兵線觀察', 'Lane check', '兵线观察'),
-          body,
-          mood: 'calm',
-          spoken: body,
+        case 'gold': {
+          if (!rich || !gap || delta === this.lastGold) continue
+          const elapsed = f.time - (this.goldAt ?? this.joined ?? 0)
+          if (Math.abs(delta - this.lastGold) < 250 && elapsed < 40) continue
+          this.goldAt = f.time
+          this.lastGold = delta
+          this.cooldown.set(topic, f.time + 38)
+          const amount = Math.round(rich.score.earned)
+          const who = join(l, side(l, rich.team), castName(l, rich) ?? '').trim()
+          const team = side(l, leader)
+          const tail = this.next(earnings)
+          const fact = readOpening(this.rotation, l, 'gold', {
+            team,
+            a: player(l, f, rich.id) ?? side(l, rich.team),
+            gap: approximateGold(l, gap),
+            sum: approximateGold(l, amount),
+          })
+          return {
+            team: leader,
+            topic,
+            title: join(l, team, tx(l, `領先 ${gap} 金`, `leads by ${gap} gold`, `领先 ${gap} 金`)),
+            body: join(
+              l,
+              tx(
+                l,
+                `${who}賺了 ${amount} 金。`,
+                `${who} has earned ${amount} gold.`,
+                `${who}赚了 ${amount} 金。`,
+              ),
+              tail,
+            ),
+            mood: this.rotation.pick(deskMoods, 47),
+            spoken: this.delivery.say(fact, tail),
+          }
         }
+        case 'kda': {
+          if (!star) continue
+          const { kills: k, deaths: d, assists: s } = star.score
+          const stats = [star.id, k, d, s].join('/')
+          if (k + s === 0 || this.lastStats === stats) continue
+          this.lastStats = stats
+          this.cooldown.set(topic, f.time + 43)
+          const clean = k >= 4 && d === 0
+          const tail = this.next(clean ? perfect : scoreboard)
+          const kills = count(k, 'kill'),
+            assists = count(s, 'assist'),
+            deaths = count(d, 'death')
+          const fact = readOpening(this.rotation, l, 'kda', {
+            a: player(l, f, star.id) ?? side(l, star.team),
+            k,
+            s,
+            d,
+            n: k + s,
+            kills,
+            assists,
+            deaths,
+            plays: count(k + s, 'takedown'),
+          })
+          return {
+            topic,
+            team: star.team,
+            title: join(l, side(l, star.team), castName(l, star) ?? '', tx(l, '戰績', 'KDA', '战绩')),
+            body: join(
+              l,
+              tx(
+                l,
+                `${k} 殺 ${d} 死 ${s} 助攻。`,
+                `${kills}, ${deaths}, ${assists}.`,
+                `${k} 杀 ${d} 死 ${s} 助攻。`,
+              ),
+              tail,
+            ),
+            mood: clean ? 'hype' : this.rotation.pick(deskMoods, 47),
+            spoken: this.delivery.say(fact, tail),
+          }
+        }
+        case 'lane': {
+          const minions = f.units.filter((u) => u.hp > 0 && waveUnit(u))
+          const meetings = minions.filter(
+            (a) => a.lane && minions.some((b) => b.team !== a.team && b.lane === a.lane && dist(a, b) <= 6),
+          )
+          if (!meetings.length) continue
+          const lane = laneName(l, meetings[this.meeting++ % meetings.length].lane)
+          if (!lane) continue
+          this.cooldown.set(topic, f.time + 16)
+          const body = this.rotation.pick(lines.meeting)(l, lane)
+          return {
+            topic,
+            team: 2,
+            title: tx(l, '兵線觀察', 'Lane check', '兵线观察'),
+            body,
+            mood: this.rotation.pick(laneMoods, 69),
+            spoken: body,
+          }
+        }
+        case 'tempo': {
+          const towers = [0, 0]
+          const pits: Unit[] = []
+          for (const u of f.units) {
+            if (u.hp <= 0) continue
+            if (u.kind === 'tower' && u.team !== 2) towers[u.team]++
+            if ((u.kind === 'tyrant' || u.kind === 'overlord') && u.deadUntil <= f.time) pits.push(u)
+          }
+          const changed = this.lastTowers !== towers.join('/')
+          const pit = pits.length ? pits[this.pitIndex % pits.length] : undefined
+          const countTowers = changed
+          if (!countTowers && !pit) continue
+          if (countTowers) this.lastTowers = towers.join('/')
+          else this.pitIndex++
+          this.cooldown.set(topic, f.time + 24)
+          const body = countTowers
+            ? readOpening(this.rotation, l, 'towers', { b: towers[0], r: towers[1] })
+            : readOpening(this.rotation, l, 'pit', {
+                boss: pit!.kind === 'tyrant' ? tx(l, '暴君', 'Tyrant') : tx(l, '主宰', 'Overlord'),
+              })
+          return {
+            topic,
+            team: 2,
+            title: countTowers
+              ? tx(l, '防線盤點', 'Towers standing', '防线盘点')
+              : tx(l, '河道觀察', 'River watch', '河道观察'),
+            body,
+            spoken: body,
+            mood: countTowers ? 'calm' : 'tense',
+          }
+        }
+        case 'family':
+          if (f.time - (this.joined ?? 0) >= 10) return this.tableTalk(f)
       }
     }
-    const body = this.next(family)
-    return { team: 2, title: tx(l, '奶氏家族', 'Tea break', '奶氏家族'), body, mood: 'playful', spoken: body }
+    return this.tableTalk(f)
+  }
+
+  private tableTalk(f: Frame): Aside {
+    const body = tr(this.lang, this.rosterTalk.line(f))
+    this.cooldown.set('family', f.time + 10)
+    return {
+      topic: 'family',
+      team: 2,
+      title: tx(this.lang, '奶氏家族', 'Tea break', '奶氏家族'),
+      body,
+      mood: 'playful',
+      spoken: body,
+    }
   }
 
   private push(f: Frame): Aside | undefined {
@@ -684,14 +757,8 @@ export class LiveCommentary {
           tail,
         ),
         mood: 'tense',
-        spoken: join(
-          l,
-          tx(
-            l,
-            `${who}有 ${count} 隻小兵壓到${goal}前了！`,
-            `${who} has ${count} minions right at the ${goal}!`,
-            `${who}有 ${count} 个小兵压到${goal}前了！`,
-          ),
+        spoken: this.delivery.say(
+          readOpening(this.rotation, l, 'pressure', { team: who, n: count, goal }),
           tail,
         ),
       }

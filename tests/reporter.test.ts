@@ -124,7 +124,15 @@ test('quiet play reacts to fresh waves, jungle clears and low-health chases with
   assert.notEqual(update().at(-1)!.body, wave.body)
   frame.time = 56
   assert.equal(update().length, 6)
-  assert.match(update().at(-1)!.title, /Tea break/)
+  assert.equal(update().filter((c) => c.topic === 'wave').length, 1)
+  assert.deepEqual(
+    new Set(
+      update()
+        .slice(-2)
+        .map((c) => c.topic),
+    ),
+    new Set(['family', 'tempo']),
+  )
 })
 
 test('repeated duel events rotate their punch lines and keep stable report links', () => {

@@ -11,38 +11,38 @@ const blockedMs = 5 * 60_000
 const delivery = {
   hype: {
     s1: ['(excited)', '(shouting)'],
-    tags: ['[excited]', '[shouting]', '[excited][cheering]'],
+    tags: ['[excited][shouting]', '[excited][cheering]', '[shouting]'],
     temperature: 0.94,
     top_p: 0.92,
-    speed: 1.12,
+    speed: 1.16,
   },
   shock: {
     s1: ['(surprised)', '(excited)'],
-    tags: ['[surprised]', '[gasping]', '[excited]'],
+    tags: ['[surprised][gasping]', '[gasping]', '[surprised][excited]'],
     temperature: 0.92,
     top_p: 0.92,
-    speed: 1.09,
+    speed: 1.12,
   },
   tense: {
     s1: ['(whispering)', '(shouting)'],
-    tags: ['[urgent]', '[intense]', '[fast]'],
+    tags: ['[intense][urgent]', '[urgent][fast]', '[intense]'],
     temperature: 0.87,
     top_p: 0.9,
     speed: 1.08,
   },
   playful: {
     s1: ['(laughing)', '(excited)'],
-    tags: ['[laughing]', '[amused]', '[playful]'],
+    tags: ['[laughing][amused]', '[playful][laughing]', '[amused]'],
     temperature: 0.93,
     top_p: 0.92,
-    speed: 1.03,
+    speed: 1.04,
   },
   calm: {
     s1: ['(relaxed)', '(whispering)'],
-    tags: ['[relaxed]', '[warm]', '[conversational]'],
+    tags: ['[warm][conversational]', '[warm][relaxed]', '[conversational]'],
     temperature: 0.82,
     top_p: 0.88,
-    speed: 0.99,
+    speed: 0.95,
   },
 }
 
@@ -124,23 +124,33 @@ export class FishAudio {
     const { apiKey, model, latency } = this.#config
     const ref = fishVoice(this.#config, lang, mood, text)
     const { s1, tags, temperature, top_p, speed } = delivery[mood]
-    const directions = /^s1\b/i.test(model) ? s1 : tags
+    const legacy = /^s1\b/i.test(model)
+    const plain = withoutDirections(text)
+    // Keep quiet setups distinct from a contested objective. Directions
+    // come only from the host, never from markup in a player nickname.
+    const sneak =
+      !legacy &&
+      /草叢|草丛|蹲草|埋伏|伏擊|伏击|偷襲|偷袭|隱身|隐身|暗處|暗处|\b(?:ambush\w*|brush|stealth\w*|sneak\w*|from cover)\b/i.test(
+        plain,
+      )
+    const directions = legacy ? s1 : tags
     // Advance only when dispatching, so cache lookups never consume a direction.
     const index = this.#nextTag[mood] ?? 0
-    this.#nextTag[mood] = (index + 1) % directions.length
+    const direction = sneak ? '[whispering][suspenseful]' : directions[index]
+    if (!sneak) this.#nextTag[mood] = (index + 1) % directions.length
     const response = await this.send(endpoint, {
       method: 'POST',
       signal,
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', model },
       body: JSON.stringify({
-        text: directions[index] + ' ' + withoutDirections(text),
+        text: direction + ' ' + plain,
         reference_id: ref,
         format: 'mp3',
         latency,
         temperature,
         top_p,
-        prosody: { speed, volume: 0 },
+        prosody: { speed: sneak ? 0.97 : speed, volume: 0 },
       }),
     })
     signal.throwIfAborted()

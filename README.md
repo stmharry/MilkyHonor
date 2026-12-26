@@ -51,7 +51,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 0.6.0** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.6.0/MilkyHonor-0.6.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 through 0.6.0 share room protocol v2, so an older tab can still join with outdated controls or voice labels. Update the host and clients together to enable team signals. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
+**Updating to 0.6.1** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.6.1/MilkyHonor-0.6.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 through 0.6.1 share room protocol v2, so an older tab can still join with outdated controls or voice labels. Update the host and clients together for the new broadcast rotation and voice directions. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -80,7 +80,7 @@ Rooms are intended for people on a trusted network. The host binds all interface
 - The voice button identifies the current source. **Fish** means Fish Audio, **Neural** means Microsoft Edge speech, and **System** means the browser's Web Speech API. Text stays available if playback fails.
 - The report shows a gold curve with event pins, a highlights timeline, MVP and SVP, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
 
-Each match shuffles new scripts in Traditional Chinese, Simplified Chinese and English. Listen for play-by-play, tactical reads, friendly ribbing, a signature reaction for each of the 17 heroes and the occasional tea-shop joke. A return kill can settle a score. The desk also calls human rivalries, shutdowns, deathless streaks and tight finishes. Voice pace and pitch follow the game across five moods.
+Each match shuffles new scripts in Traditional Chinese, Simplified Chinese and English. Listen for play-by-play, tactical reads, friendly ribbing, a signature reaction for each of the 17 heroes and the occasional tea-shop joke. A return kill can settle a score. The desk also calls human rivalries, shutdowns, deathless streaks and tight finishes. Voice pace and pitch follow the game across five moods. During quieter stretches the desk rotates between lane pressure, tower counts, river objectives, current heroes and statistics. The ticker shows exact earnings. Speech rounds to hundreds and skips most wave numbers. Gold updates are at least 38 seconds apart, KDA 43 seconds and waves 55 seconds.
 
 ### Optional Fish Audio commentary
 

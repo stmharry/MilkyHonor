@@ -26,6 +26,7 @@ export interface Timeline {
   events: Highlight[]
 }
 export interface Callout {
+  topic?: string // local selection diagnostics, never a player-supplied label
   id: number
   time: number
   team: Team | 2

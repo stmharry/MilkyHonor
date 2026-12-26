@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-0.5.2 至 0.5.6 舊分頁仍可連線，請重新載入以套用隊伍訊號與表情輪盤。
+0.5.2 至 0.6.0 舊分頁仍可連線，請重新載入以套用新版播報與語氣。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
@@ -35,8 +35,8 @@ English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
 folder separately. This release uses protocol v2. Reload the game on all
-phones and spectator devices when the new host is running. Old 0.5.2 through 0.5.6
-tabs can still connect. Update everyone to use team signals and emotes.
+phones and spectator devices when the new host is running. Old 0.5.2 through 0.6.0
+tabs can still connect. Update everyone to use new commentary and voice cues.
 
 Install Node.js 22.13 or later and open a terminal in the extracted folder.
 Run npm run lan. No dependency install, Python or internet is needed to play.

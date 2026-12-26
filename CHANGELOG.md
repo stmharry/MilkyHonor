@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 0.6.1 · 2026-12-26
+
+- Rotate quiet moments between the heroes in this match, tower counts, river objectives, lane pressure and statistics. The desk switches between ten gold and ten KDA openings in each language.
+- Keep exact gold on the ticker. Say rounded amounts after a lead change of at least 250 gold or a 40-second wait. Gold, KDA and wave calls have minimum intervals of 38, 43 and 55 seconds.
+- Bring out hero reactions on one in three kills and half of ultimate opportunities. New Fish Audio takes use stronger contrasts, from a quiet approach through brush to a shouted finish. Existing cached takes still play.
+- Run `npm run test:commentary` to measure moods, opening sentences and stat frequency in two full classic games and a duel. No voice account is needed.
+
 ## 0.6.0 · 2026-12-26
 
 - Tap the speech bubble, drag to a command or press P. Call a rally, retreat, missing opponent, Tyrant or Overlord. Tap the minimap to mark a location. Hold or drag to scout.

@@ -139,7 +139,13 @@ test('one voice take per mood and full voice ID, with simultaneous requests coal
   )
   assert.deepEqual(
     takes.map((t) => t.text.split(' ')[0]),
-    ['[excited]', '[surprised]', '[urgent]', '[laughing]', '[relaxed]'],
+    [
+      '[excited][shouting]',
+      '[surprised][gasping]',
+      '[intense][urgent]',
+      '[laughing][amused]',
+      '[warm][conversational]',
+    ],
   )
   config.cohosts.shared = [lead]
   await cache.say(sample)

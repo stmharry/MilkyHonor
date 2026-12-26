@@ -109,7 +109,7 @@ test('Fish uses a fixed HTTPS destination, bearer header, model header and optio
       latency: i === 3 ? 'normal' : 'balanced',
       temperature: 0.82,
       top_p: 0.88,
-      prosody: { speed: 0.99, volume: 0 },
+      prosody: { speed: 0.95, volume: 0 },
       ...(i === 3 ? {} : { reference_id: i === 2 ? english : shared }),
     })
   }
@@ -117,11 +117,11 @@ test('Fish uses a fixed HTTPS destination, bearer header, model header and optio
 })
 
 const tuning = {
-  hype: [0.94, 0.92, 1.12],
-  shock: [0.92, 0.92, 1.09],
+  hype: [0.94, 0.92, 1.16],
+  shock: [0.92, 0.92, 1.12],
   tense: [0.87, 0.9, 1.08],
-  playful: [0.93, 0.92, 1.03],
-  calm: [0.82, 0.88, 0.99],
+  playful: [0.93, 0.92, 1.04],
+  calm: [0.82, 0.88, 0.95],
 }
 const s1Tags = {
   hype: ['(excited)', '(shouting)'],
@@ -131,11 +131,11 @@ const s1Tags = {
   calm: ['(relaxed)', '(whispering)'],
 }
 const bracketTags = {
-  hype: ['[excited]', '[shouting]', '[excited][cheering]'],
-  shock: ['[surprised]', '[gasping]', '[excited]'],
-  tense: ['[urgent]', '[intense]', '[fast]'],
-  playful: ['[laughing]', '[amused]', '[playful]'],
-  calm: ['[relaxed]', '[warm]', '[conversational]'],
+  hype: ['[excited][shouting]', '[excited][cheering]', '[shouting]'],
+  shock: ['[surprised][gasping]', '[gasping]', '[surprised][excited]'],
+  tense: ['[intense][urgent]', '[urgent][fast]', '[intense]'],
+  playful: ['[laughing][amused]', '[playful][laughing]', '[amused]'],
+  calm: ['[warm][conversational]', '[warm][relaxed]', '[conversational]'],
 }
 
 for (const [model, tags] of [
@@ -516,3 +516,25 @@ test(
     assert.deepEqual(seen, ['fish', voices.en, 'system'])
   },
 )
+
+test('a brush approach gets its own whispered delivery without consuming the next fight direction', async () => {
+  const takes: { text: string; prosody: { speed: number } }[] = []
+  const fish = new FishAudio({ ...config, model: 's2-pro' }, async (_url, init) => {
+    takes.push(JSON.parse(String(init?.body)))
+    return response()
+  })
+  for (const line of [
+    '草叢有埋伏！',
+    '草丛里有人。',
+    'A sneaky play from the brush.',
+    '[whispering]Time to charge!',
+  ]) {
+    await fish.request('tw', line, new AbortController().signal, 'tense')
+  }
+  assert.equal(takes.length, 4)
+  for (const take of takes.slice(0, 3)) {
+    assert.match(take.text, /^\[whispering\]\[suspenseful\] /)
+    assert.equal(take.prosody.speed, 0.97)
+  }
+  assert.match(takes[3].text, /^\[intense\]\[urgent\] Time to charge!/)
+})

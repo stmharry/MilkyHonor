@@ -60,7 +60,7 @@ function match(lang: Lang) {
     assert.equal(plainLine(call.spoken), call.spoken)
     const written = call.title + ' ' + call.body
     assert.doesNotMatch(written + call.spoken, /SecretBot|undefined/)
-    return { written, spoken: call.spoken, rank: takes.at(-1)!.rank }
+    return { written, topic: call.topic, spoken: call.spoken, rank: takes.at(-1)!.rank }
   }
   return { frame, blue, red, support, bot, play }
 }
@@ -89,8 +89,14 @@ for (const lang of ['tw', 'cn', 'en'] as const) {
       assert.equal(call.rank, tag === 'blue' ? 0 : 3)
     }
     Object.assign(blue.score, { kills: 3, assists: 4, deaths: 2, earned: 1700 })
-    both(play(), 'Nova', '1700')
-    both(play(), 'Nova', '3', '4', '2')
+    const desk = Array.from({ length: 7 }, () => play())
+    const stats = desk.find((c) => c.topic === 'kda')!
+    const gold = desk.find((c) => c.topic === 'gold')!
+    both(stats, 'Nova')
+    assert.match(stats.written, /3.*2.*4/)
+    assert.match(stats.spoken, /7|3.*4/)
+    assert.match(gold.written, /Nova.*1700/)
+    assert.match(gold.spoken, /Nova|Blue|藍方|蓝方/)
   })
 
   test(lang + ' resolves mirrored picks and colliding sanitized names without voicing directions', () => {

@@ -108,7 +108,9 @@ test('waves, camps, steals, rally and live objectives speak localized facts with
   for (const l of languages) {
     const { f, at, check } = booth(l, 'classic')
     const name = tr(l, heroes.frog.name)
-    check(at(1, { type: 'wave', amount: 7 }), 'calm', '7')
+    const wave = at(1, { type: 'wave', amount: 7 })
+    check(wave, 'calm')
+    assert.match(wave!.title, /7/)
     check(at(6, { type: 'objective', tag: 'blue' }), 'playful', name, tx(l, '藍增益', 'blue buff', '蓝增益'))
     const steal = check(
       at(18, { type: 'objective', tag: 'boar', steal: true }),
@@ -127,23 +129,31 @@ test('waves, camps, steals, rally and live objectives speak localized facts with
   }
 })
 
-test('lulls give pressure and stats priority over a lane read, then return to family banter', () => {
+test('lulls vary their order, keep exact ticker stats and round only the spoken amounts', () => {
   for (const l of languages) {
     const { f, a, b, at, check } = booth(l)
     const lane = laneName(l, 'mid')
     const tower = f.units.find((u) => u.kind === 'tower' && u.team === 1)!
     const minion = { ...a, id: 200, kind: 'melee' as const, x: tower.x, z: tower.z }
-    const other = { ...minion, id: 201 }
-    f.units.push(minion, other)
-    check(at(5), 'tense', lane, '2')
-    other.team = b.team
+    f.units.push(minion, { ...minion, id: 201 }, { ...minion, id: 202, team: b.team })
     Object.assign(a.score, { kills: 2, assists: 3, deaths: 1, earned: 810 })
     b.score.earned = 1200
-    check(at(10), 'calm', tr(l, heroes.mouse.name), '1200', '390')
-    check(at(15), 'calm', tr(l, heroes.frog.name), '2', '3', '1')
-    check(at(20), 'calm', lane)
-    check(at(25), 'playful')
-    other.hp = 0
-    check(at(35), 'playful')
+    const seen = new Set<string>()
+    for (let time = 5; time <= 100; time += 5) {
+      const call = at(time)!
+      seen.add(call.topic!)
+      const line = check(call, call.mood!)
+      if (call.topic === 'gold') {
+        assert.match(call.title, /390/)
+        assert.match(line, /1200|400/)
+        assert.doesNotMatch(line, /390/)
+      } else if (call.topic === 'kda') {
+        assert.ok(line.includes(tr(l, heroes.frog.name)))
+        assert.match(call.body, /2.*1.*3/)
+      } else if (call.topic === 'push') check(call, 'tense', lane, '2')
+      else if (call.topic === 'lane') assert.ok(line.includes(lane))
+      else if (call.topic === 'family') assert.equal(call.mood, 'playful')
+    }
+    for (const key of ['push', 'gold', 'kda', 'lane', 'family']) assert.ok(seen.has(key), key)
   }
 })

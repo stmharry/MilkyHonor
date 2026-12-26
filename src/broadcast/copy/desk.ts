@@ -114,9 +114,9 @@ export const family = pool(
       '奶鼠负责分账，算完每人都欠它一颗珍珠。',
     ],
     [
-      '奶貓的奶茶要去冰。冰塊都被牠撥到地上了。',
-      'Milky Cat takes milk tea without ice. The ice is on the floor.',
-      '奶猫喝奶茶要去冰。冰块全让它扒拉到地上了。',
+      '奶貓的飲料要去冰。冰塊都被牠撥到地上了。',
+      'Milky Cat orders every drink without ice. The ice is on the floor.',
+      '奶猫的饮料要去冰。冰块全让它扒拉到地上了。',
     ],
     [
       '奶豆在杯底開會，議題是吸管太細。',
@@ -126,7 +126,7 @@ export const family = pool(
     [
       '奶魚說珍奶要少冰，游起來才不會撞頭。',
       'Less ice in Milky Fish’s bubble tea, please. More room to swim.',
-      '奶鱼点珍珠奶茶要少冰，游起来才不撞头。',
+      '奶鱼点饮料要少冰，游起来才不撞头。',
     ],
     [
       '家族點了半糖，另一半被誰藏起來了？',

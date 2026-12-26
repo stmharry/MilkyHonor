@@ -43,8 +43,8 @@ for (const l of ['en', 'tw', 'cn'] as const) {
       const delivery = new Delivery(l, 73)
       for (const [kind, rate] of [
         ['skill', 1],
-        ['kill', 7],
-        ['ultimate', 4],
+        ['kill', 3],
+        ['ultimate', 2],
       ] as const) {
         const expected = lines[kind].map((w) => tr(l, w))
         const heard = Array.from({ length: rate * expected.length }, () =>

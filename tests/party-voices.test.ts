@@ -72,7 +72,7 @@ test('raw Fish client calls strip injected directions before adding the host dir
       new AbortController().signal,
       'hype',
     )
-    assert.equal(body.trim(), (model === 's1' ? '(excited)' : '[excited]') + ' Harry')
+    assert.equal(body.trim(), (model === 's1' ? '(excited)' : '[excited][shouting]') + ' Harry')
   }
 })
 

@@ -15,8 +15,8 @@ export function scriptSalt(lines: Words[]) {
   return salt
 }
 
-const killCue = [true, false, false, false, false, false, false] as const
-const ultCue = [true, false, false, false] as const
+const killCue = [true, false, false] as const
+const ultCue = [true, false] as const
 const beat = ['fact', 'reaction', 'question', 'fact', 'fact', 'short'] as const
 export class Delivery {
   private rotation: Rotation

@@ -19,7 +19,51 @@ const lines = [
 const reporters = ['tw', 'en', 'cn'].map((lang, index) => {
   const reported = []
   const speech = new CommentarySpeech(lang)
-  speech.speak = (call) => reported.push(call.spoken)
+  const round = []
+  speech.speak = (call) => {
+    reported.push(call.spoken)
+    round.push(call)
+  }
+  function summarize(mode, seed) {
+    const calls = round.splice(0)
+    const moods = { hype: 0, shock: 0, tense: 0, playful: 0, calm: 0 }
+    for (const call of calls) moods[call.mood]++
+    const counts = {}
+    for (const [topic, seconds] of Object.entries({ gold: 38, kda: 43, wave: 55 })) {
+      const entries = calls.filter((c) => c.topic === topic)
+      counts[topic] = entries.length
+      for (let i = 1; i < entries.length; i++)
+        assert.ok(entries[i].time - entries[i - 1].time >= seconds, lang + ' ' + topic + ' cooldown')
+      if (mode === 'classic')
+        assert.ok(entries.length <= 0.2 * calls.length, topic + ' monopolized ' + mode + ' ' + seed)
+    }
+    // Normalize numbers before checking the first sentence so changing
+    // a score, timestamp or wave number alone cannot inflate the result.
+    const openings = new Set(
+      calls.map((c) =>
+        c.spoken
+          .split(/[。！？.!?]/u, 1)[0]
+          .replace(/\d+/g, '#')
+          .trim(),
+      ),
+    )
+    const diversity = openings.size / calls.length
+    console.log(
+      lang,
+      calls.length,
+      'calls',
+      counts,
+      moods,
+      Math.round(100 * diversity) + '% distinct openings',
+    )
+    if (mode === 'classic') {
+      assert.ok(
+        Object.values(moods).every((n) => n > 0),
+        lang + ' missing mood',
+      )
+      assert.ok(diversity >= 0.75, lang + ' opening variety ' + diversity)
+    }
+  }
   function check() {
     const styles = { hype: 0, tactics: 0, roast: 0, signature: 0, tea: 0 }
     let reactions = 0
@@ -46,7 +90,7 @@ const reporters = ['tw', 'en', 'cn'].map((lang, index) => {
     assert.ok(styles.tea / reactions < 0.3)
     assert.ok(Object.values(styles).every((n) => n > 0))
   }
-  return { check, start: (seed) => new Reporter(lang, speech, seed) }
+  return { check, summarize, start: (seed) => new Reporter(lang, speech, seed) }
 })
 for (const [mode, seed] of [
   ['classic', 38],
@@ -72,5 +116,6 @@ for (const [mode, seed] of [
   }
   assert.notEqual(frame.winner, null)
   console.log(mode, seed, frame.time + 's', frame.kills.join('–'), timeline.events.length, 'highlights')
+  for (const desk of reporters) desk.summarize(mode, seed)
 }
 for (const reporter of reporters) reporter.check()

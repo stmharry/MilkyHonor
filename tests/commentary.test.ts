@@ -187,30 +187,38 @@ test('clutch spells and recall are health gated, and chase tracks movement under
   assert.match(calls[5].title, /Clutch heal/)
 })
 
-test('scoreboard, real lane pressure and a live epic take turns ahead of family banter', () => {
+test('stats rotate with lane pressure, roster talk, tower counts and live objectives', () => {
   const { at, event, a, b, f } = booth('en', 'classic')
   const calls = at(0)
   a.score.earned = 1010
   b.score.earned = 1200
   a.gold = 2000
   Object.assign(a.score, { kills: 3, deaths: 1, assists: 2 })
-  at(5)
-  assert.match(calls[1].title, /Red leads by 190 gold/)
-  assert.match(calls[1].body, /Milky Mouse.*1200/)
-  at(10)
-  assert.match(calls[2].title, /Milky Frog KDA/)
-  assert.match(calls[2].body, /3 kills, 1 death, 2 assists/)
   const tower = f.units.find((u) => u.kind === 'tower' && u.lane === 'farm' && u.team === 1)!
   for (const id of [200, 201]) f.units.push({ ...a, id, kind: 'melee', x: tower.x, z: tower.z })
-  at(15)
-  assert.match(calls[3].title, /Blue Farm push/)
   const boss = f.units.find((u) => u.kind === 'tyrant')!
   boss.hp = boss.stats.hp * 0.25
-  at(18, event(18, 'hit', { target: boss.id }))
-  assert.match(calls[4].title, /Tyrant under attack/)
-  assert.match(calls[4].body, /25%/)
-  at(23)
-  assert.match(calls[5].title, /Tea break/)
+  for (let time = 5; time <= 120; time += 5) {
+    at(time)
+    if (time === 15) at(18, event(18, 'hit', { target: boss.id }))
+  }
+  function find(topic: string) {
+    const call = calls.find((c) => c.topic === topic)
+    assert.ok(call, topic)
+    return call
+  }
+  const gold = find('gold')
+  assert.ok(gold.time >= 40)
+  assert.match(gold.title, /Red leads by 190 gold/)
+  assert.match(gold.body, /Milky Mouse.*1200/)
+  assert.doesNotMatch(gold.spoken!, /190/)
+  assert.match(find('kda').title, /Milky Frog KDA/)
+  assert.match(find('kda').body, /3 kills, 1 death, 2 assists/)
+  assert.match(find('push').title, /Blue Farm push/)
+  assert.match(find('epic').title, /Tyrant under attack/)
+  assert.match(find('epic').body, /25%/)
+  assert.match(find('family').title, /Tea break/)
+  assert.match(find('tempo').title, /Towers standing|River watch/)
 })
 
 test('every headline is eligible for interruptions, with ace and victory winning simultaneous speech', () => {
@@ -266,7 +274,7 @@ test('each highlight, wave and camp pool rotates through six localized lines bef
     for (const fields of categories) {
       const start = calls.length
       for (let i = 0; i < 6; i++) {
-        time += 13
+        time += fields.type === 'wave' ? 55 : 13
         const play = event(time, 'kill', fields)
         if (play.type === 'kill' || play.type === 'tower') timeline.events.push(play)
         at(time, play)
