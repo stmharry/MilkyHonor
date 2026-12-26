@@ -14,7 +14,7 @@ type Viewer = {
   tick: number
   finalAt?: number
   expired?: boolean
-  after: number
+  lobbyAfter: number
 }
 const reportMs = 5000
 const send = (peer: Peer, msg: BroadcastReply) => peer.send(JSON.stringify(msg))
@@ -89,7 +89,7 @@ export class Audience {
   }
   watch(peer: Peer, cmd: Extract<Command, { type: 'spectate' }>, now: number): Failure | undefined {
     if (cmd.code && !this.feeds.has(cmd.code)) return 'not-found'
-    const viewer: Viewer = { pin: cmd.code, delay: cmd.delay ?? 0, revision: -1, tick: -1, after: 0 }
+    const viewer: Viewer = { pin: cmd.code, delay: cmd.delay ?? 0, revision: -1, tick: -1, lobbyAfter: 0 }
     this.viewers.set(peer, viewer)
     this.dispatch(peer, viewer, now)
   }
@@ -102,12 +102,13 @@ export class Audience {
     if (v.pin) return this.feeds.get(v.pin)
     let match: Feed | undefined, lobby: Feed | undefined
     for (const item of this.feeds.values()) {
-      if (item.sequence <= v.after) continue
       if (item.tape) {
+        // A later start can finish first. Each tape's own delayed ending
+        // determines eligibility, regardless of room code or start order.
         const ended = item.tape.endedAt
         if (ended !== undefined && now >= ended + v.delay * 1000) continue
         if (!match || item.sequence > match.sequence) match = item
-      } else if (!lobby || item.sequence > lobby.sequence) lobby = item
+      } else if (item.sequence > v.lobbyAfter && (!lobby || item.sequence > lobby.sequence)) lobby = item
     }
     return match ?? lobby
   }
@@ -137,7 +138,7 @@ export class Audience {
     v.tick = entry.frame.tick
     if (entry.frame.winner !== null) {
       v.finalAt = now
-      v.after = feed.sequence
+      v.lobbyAfter = Math.max(v.lobbyAfter, feed.sequence)
     }
   }
   update(now: number) {

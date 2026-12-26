@@ -269,6 +269,40 @@ test('auto-follow changes rooms only after the old final, while a pinned observe
   assert(!fixed.replies.some((r) => 'code' in r && r.code === second))
 })
 
+for (const delay of [0, 10] as const)
+  test('auto-follow returns to an older live room after the newer final at delay ' + delay, () => {
+    const matches: Game[] = []
+    const rooms = new Rooms(opts => {
+      const game = new Game(opts)
+      matches.push(game)
+      return game
+    })
+    const auto = peer(), fixed = peer()
+    for (const at of [0, 100]) {
+      const host = peer()
+      rooms.handle(host.socket, { type: 'create', pick, mode: 'duel' }, at)
+      rooms.handle(host.socket, { type: 'start' }, at)
+      rooms.update(at)
+    }
+    const [older, newer] = rooms.directory()
+    rooms.handle(auto.socket, { type: 'spectate', delay }, 100)
+    rooms.handle(fixed.socket, { type: 'spectate', code: newer.code, delay }, 100)
+    matches[1].step = () => {
+      matches[1].world.tick++
+      matches[1].world.time = 0.05
+      matches[1].world.winner = 1
+    }
+    const finalAt = 150 + delay * 1000
+    for (let at = 150; at < finalAt + 5000; at += 50) rooms.update(at)
+    const result = auto.replies.at(-1)
+    assert(result?.type === 'broadcast-delta' && result.code === newer.code && result.delta.winner === 1)
+    rooms.update(finalAt + 5000)
+    const live = auto.replies.at(-1)
+    assert(live?.type === 'broadcast' && live.code === older.code && live.frame.winner === null)
+    assert.equal(live.frame.tick, matches[0].world.tick - delay * 20 - matches[0].world.tick % 2)
+    assert(!fixed.replies.some(r => 'code' in r && r.code === older.code))
+  })
+
 test('fresh TV connections start live with voice on and do not inherit a previous viewer’s choices', () => {
   const first = initialBroadcastState()
   first.delay = 10
