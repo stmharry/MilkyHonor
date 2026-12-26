@@ -30,6 +30,7 @@ try {
     const { plate, face } = await page.evaluate((id) => window.family.plate(id), id)
     save(join(out, id + '.png'), plate)
     if (id === 'soy') save(join(out, 'soy-fittings.png'), await page.evaluate(() => window.family.fittings('soy')))
+    if (id === 'little') save(join(out, 'little-dyes.png'), await page.evaluate(() => window.family.dyes('little')))
     if (portraits) save('public/portraits/' + id + '.webp', face)
   }
   if (!chosen.length) save(join(out, 'lineup.png'), await page.evaluate(() => window.family.lineup()))

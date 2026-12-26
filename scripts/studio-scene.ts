@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { ACCESSORIES, HERO_IDS, type HeroId } from '../src/sim/types.ts'
+import { ACCESSORIES, HERO_IDS, SKINS, type HeroId } from '../src/sim/types.ts'
 import { makeActor, type Pose, type Actor } from '../src/art/index.ts'
 
 const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
@@ -90,6 +90,7 @@ function plate(id: HeroId) {
         bottle: 0.81,
         mouse: 0.79,
         soy: 1.035,
+        little: 1.06,
       } as Partial<Record<HeroId, number>>
     )[id] ?? 0.94
   const cy =
@@ -106,10 +107,11 @@ function plate(id: HeroId) {
         tea: 0.58,
         fish: 0.61,
         soy: 0.557,
+        little: 0.57,
       } as Partial<Record<HeroId, number>>
     )[id] ?? 0.71
   const faceCtx = bitmap(192, 192)
-  const faceAngle = id === 'soy' ? 0.23 : -0.16
+  const faceAngle = id === 'soy' ? 0.23 : id === 'little' ? 0.14 : -0.16
   faceCtx.drawImage(render(actor, faceAngle, 7, actor.height * zoom, actor.height * cy), 0, 0, 192, 192)
   const face = faceCtx.canvas.toDataURL('image/webp', 0.96)
   ctx.fillStyle = '#112e39'
@@ -193,4 +195,19 @@ function fittings(id: HeroId) {
   }
   return ctx.canvas.toDataURL()
 }
-Object.assign(window, { family: { plate, lineup, fittings, ids: HERO_IDS } })
+function dyes(id: HeroId) {
+  const size = 210, ctx = bitmap(size * SKINS.length, size * 2)
+  backdrop(ctx, size * SKINS.length, size * 2)
+  SKINS.forEach((skin, i) => {
+    const actor = makeActor(id, { skin })
+    scene.add(actor.root)
+    for (const compact of [false, true]) {
+      actor.detail(compact)
+      for (let j = 0; j < 30; j++) actor.animate(1 / 30, { ...pose(id, compact), battle: compact })
+      ctx.drawImage(render(actor, compact ? 0.35 : 0, 7, 2, 1, true), i * size, compact ? size : 0, size, size)
+    }
+    actor.dispose()
+  })
+  return ctx.canvas.toDataURL()
+}
+Object.assign(window, { family: { plate, lineup, fittings, dyes, ids: HERO_IDS } })

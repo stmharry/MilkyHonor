@@ -229,6 +229,7 @@ try {
       return window.projectStage()
     })
     if (id === 'soy') await page.screenshot({ path: join(out, 'iphone-393-soy.png'), scale: 'css' })
+    if (id === 'little') await page.screenshot({ path: join(out, 'iphone-393-little.png'), scale: 'css' })
     for (const part of ['actor', 'pedestal']) {
       const r = model[part]
       try {

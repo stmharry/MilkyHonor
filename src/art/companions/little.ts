@@ -126,6 +126,9 @@ function star(r:Rig,cue:Cue) {
     }
     return point
   },(x,y)=>warm(x,y).lerp(sole,smooth(.132,.018,y)))
+  // The signed outline follows the skin weights through every skip. The
+  // fragment shader paints it over the dyed shell, keeping the cream clean.
+  r.motif(start,0xfff4d6,(x,y,z)=>max(.20-z,Math.hypot(x/.306,(y-.661)/.231)-1),1.38)
   // Split the remaining torso influence between neck and hips so the
   // head can tilt into a waving shoulder without a hard weight change.
   for(let i=start/3;i<r.positions.length/3;i++){

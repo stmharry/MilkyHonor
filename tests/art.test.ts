@@ -105,6 +105,32 @@ test('skins and both frog resolutions are independently owned and released once'
   plain.dispose()
 })
 
+test('Little keeps a front-only cream belly below the smile in all dyes and both detail levels',()=>{
+  for(const skin of SKINS) {
+    const actor=makeActor('little',{skin})
+    const mesh=body(actor.root)
+    for(const compact of [false,true]){
+      actor.detail(compact)
+      actor.animate(.1,{speed:5,air:.24,punch:.6,battle:compact})
+      const {position,mark}=mesh.geometry.attributes
+      assert.ok(mark && mark.count===position.count)
+      const bounds=new T.Box3()
+      for(let i=0;i<mark.count;i++) if(mark.getX(i)<0)
+        bounds.expandByPoint(new T.Vector3().fromBufferAttribute(position,i))
+      assert.ok(bounds.min.z>=.2 && bounds.max.y<1 && bounds.min.y>.4)
+      assert.ok(bounds.min.x<-.27 && bounds.max.x>.27 && bounds.min.y<.49 && bounds.max.y>.85)
+      const shader={...T.ShaderLib.standard,uniforms:{}} as Parameters<T.Material['onBeforeCompile']>[0]
+      const material=mesh.material as T.Material
+      material.onBeforeCompile(shader,{} as T.WebGLRenderer)
+      assert.match(shader.fragmentShader,/fwidth\(markDistance\)/)
+      const cream:T.Color=shader.uniforms.inkColor.value
+      assert.ok(cream.r>1 && cream.b>.88)
+      assert.equal(cream.clone().multiplyScalar(1/cream.r).getHex(),0xfff4d6)
+    }
+    actor.dispose()
+  }
+})
+
 test('surface, marking and face hooks match the installed Three shader chunks',()=>{
   type Shader=Parameters<T.Material['onBeforeCompile']>[0]
   for(const id of ['frog','powder','soy','dog'] as const){

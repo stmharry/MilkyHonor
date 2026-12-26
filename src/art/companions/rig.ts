@@ -93,12 +93,12 @@ export class Rig extends DetailBuilder {
 
   // Interpolate the outline distance across the mesh before shading it.
   // A separate, nearly touching layer can expose triangles during a bend.
-  motif(start:number,ink:number,distance:(x:number,y:number,z:number)=>number) {
+  motif(start:number,ink:number,distance:(x:number,y:number,z:number)=>number, gain=1) {
     const values=new Float32Array(this.positions.length/3).fill(1)
     for(let i=start/3;i<values.length;i++){
       values[i]=distance(this.positions[i*3],this.positions[i*3+1],this.positions[i*3+2])
     }
-    this.paint={values,color:new T.Color(ink)}
+    this.paint={values,color:new T.Color(ink).multiplyScalar(gain)}
   }
 
   feet(x:number,height:number,color:number,shoe:number,r=.13,z=0) {
