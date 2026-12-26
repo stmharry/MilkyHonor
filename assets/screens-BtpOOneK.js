@@ -1,1 +1,0 @@
-export{t as Panels}from"./panels-DHB6295c.js";
