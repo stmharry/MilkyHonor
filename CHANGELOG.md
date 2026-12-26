@@ -1,5 +1,13 @@
 # 奶蛙榮耀 · Releases
 
+## 0.6.0 · 2026-12-26
+
+- Tap the speech bubble, drag to a command or press P. Call a rally, retreat, missing opponent, Tyrant or Overlord. Tap the minimap to mark a location. Hold or drag to scout.
+- Celebrate with six overhead emotes. Team calls have localized labels, world markers, minimap ripples and distinct sound cues. Nearby AI responds to tactical orders for 13 seconds while guarding the base and avoiding dangerous fights.
+- Each seat can burst four calls and recovers one every two seconds. The host verifies preset IDs, filters calls by team and keeps limits on reconnect. Full-view spectators see both sides.
+- Portrait gameplay reserves space for the score, tools and larger thumb controls. Small landscape layouts keep the shop offers available while the wheel is open.
+- Restart the host and reload all phones and TVs to use signals. Room protocol v2 remains compatible.
+
 ## 0.5.6 · 2026-12-26
 
 - 豆奶 carries a full, moving steel pot with both paws. Her new cocoa bob, expressive eyes, smile and seven fitted accessories appear in the portrait, studio and battlefield. Watch for bubbling vials, a foamy skid, herbal mist and the simmering cauldron.

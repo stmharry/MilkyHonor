@@ -6,7 +6,7 @@ import { building, champion as hero, waveUnit as wave } from './units.ts'
 import { items, quickBuy } from './items.ts'
 import { clear } from './maps.ts'
 import { add, dir, dist, dot, nearest, pos, rotate, sub, toward } from './math.ts'
-import type { Arena, Difficulty, Frame, Input, Unit, Vec } from './types.ts'
+import type { Arena, Difficulty, Frame, Input, SignalOrder, Unit, Vec } from './types.ts'
 
 class Memory {
   route=new Route()
@@ -20,6 +20,9 @@ class Memory {
 
 const reach=(u:Unit,v:Unit)=>u.stats.range+v.r
 const hit=(u:Unit,v:Unit)=>u.stats.ad*100/(100+v.stats.armor)
+
+// A retreat concerns the local fight. Pit calls also reach adjoining lanes.
+const callRadius={retreat:22,gather:32,tyrant:38,overlord:38}
 
 function dodge(f:Frame,a:Arena,u:Unit,safe:(p:Vec)=>boolean):Vec|undefined {
   const zone=nearest(u,f.zones.filter(z=>z.team!==u.team && z.until>f.time && dist(u,z)<z.r+u.r))
@@ -43,7 +46,7 @@ export class Bots {
   private memories=new Map<number,Memory>()
   private teams=[new Strategy(),new Strategy()]
 
-  think(f:Frame,a:Arena,u:Unit,difficulty:Difficulty):Input {
+  think(f:Frame,a:Arena,u:Unit,difficulty:Difficulty,order?:SignalOrder):Input {
     if(u.team===2 || !u.hero || u.hp<=0 || f.winner!==null || u.recallUntil>f.time) return {}
     const team=u.team, base=a.bases[team], hard=difficulty==='hard'
     const novice=difficulty==='novice', simple=novice || difficulty==='easy'
@@ -69,7 +72,10 @@ export class Bots {
     if(health(u)<(simple?.16:.245) || (!near && u.mp<30 && health(u)<.65)) mem.recover=true
     const outnumbered=champions.filter(v=>dist(v,u)<9).length>friends.filter(v=>dist(v,u)<11).length
     if(!simple && near && outnumbered && health(u)<.62 && !plan.defend) mem.withdrawUntil=f.time+1.4
-    const retreat=mem.recover || mem.withdrawUntil>f.time || !!underFire
+    const call=order && a.mode==='classic' && !plan.defend && order.until>f.time &&
+      dist(u,order.at)<=callRadius[order.id] ? order : undefined
+    const retreat=mem.recover || mem.withdrawUntil>f.time || !!underFire ||
+      !!call && (call.id==='retreat' || outnumbered || health(u)<.4)
 
     // Prefer a wounded hero over a clone or a fresh tank. A modest
     // focus bonus prevents switching every tick as two targets cross.
@@ -81,11 +87,33 @@ export class Bots {
     const last=simple || u.attackCd>.2 ? undefined : minions
       .filter(v=>dist(u,v)<=reach(u,v) && v.hp<=hit(u,v)).sort((a,b)=>a.hp-b.hp)[0]
     const fort=plan.fort && dist(u,plan.fort)<13 && !exposed.includes(plan.fort) ? plan.fort : undefined
-    let target=rival ?? plan.hunt ?? fort ?? nearest(u,minions)
-    if(fort && (!foe || dist(u,foe)>6)) target=fort
-    if(last) target=last
-    if(!novice && rival && health(rival)<.3) target=rival
-    if(fort && (fort.kind==='crystal' || health(fort)<.25)) target=fort
+    let target:Unit|undefined
+    let goal=plan.goal
+    if(!call){
+      target=rival ?? plan.hunt ?? fort ?? nearest(u,minions)
+      if(fort && (!foe || dist(u,foe)>6)) target=fort
+      if(last) target=last
+      if(!novice && rival && health(rival)<.3) target=rival
+      if(fort && (fort.kind==='crystal' || health(fort)<.25)) target=fort
+    } else if(!retreat){
+      // Count the arriving bot once. Even the automatic plan might be
+      // pointing at this same pit, so hold outside if it is overrun.
+      const {id,at}=call
+      const contested=champions.filter(v=>dist(v,at)<9).length >
+        1+friends.filter(v=>v.id!==u.id && dist(v,at)<11).length
+      if(!safe(at) || contested){
+        if(dist(goal,at)<10) goal=u
+      } else {
+        goal=at
+        if(id==='gather'){
+          if(dist(u,at)<8 && rival && dist(rival,at)<6 && safe(rival)) target=rival
+        } else {
+          // The ping is the public pit. Only the current view can supply a target.
+          target=alive.find(v=>v.team===2 && v.kind===id && dist(v,at)<10 && safe(v) &&
+            !v.buffs.untargetable && !v.buffs.stasis && !v.buffs.invulnerable)
+        }
+      }
+    }
     if(novice && target && hero(target) && mem.focus!==target.id){
       mem.nextSkill=Math.max(mem.nextSkill,f.time+.4)
       mem.nextAttack=Math.max(mem.nextAttack,f.time+.4)
@@ -94,7 +122,9 @@ export class Bots {
     const evade=simple?undefined:dodge(f,a,u,safe)
     const shot=f.shots.some(s=>s.target===u.id && s.team!==team && dist(u,s)<s.speed*.35)
     const escape=underFire ? add(tower,dir(tower,dist(tower,u)<.1?base:u),12) : base
-    const fight:Fight={f,u,friends,foe,target,difficulty,safe,retreat,escape:evade??toward(u,escape,7),
+    // Don't use a long-range finisher to leave the route for a side duel.
+    const fight:Fight={f,u,friends,foe:call && !retreat && !target ? undefined : foe,
+      target,difficulty,safe,retreat,escape:evade??toward(u,escape,7),
       danger:!!evade || !!underFire || (hard && shot && !!near)}
     const cmd:Input={}
     if(f.time>=mem.shopAt){
@@ -123,7 +153,6 @@ export class Bots {
     if(recall && !near && !underFire && !evade && !shot && f.time-u.lastHitAt>2 && !cmd.action)
       return {move:{x:0,z:0},action:{type:'recall'}}
 
-    let goal=plan.goal
     if(target){
       const d=dist(u,target), range=reach(u,target)
       if(d<=range && !cmd.action && (!novice || (!retreat && u.attackCd<=0 && f.time>=mem.nextAttack))){

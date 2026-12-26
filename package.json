@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "0.5.6",
+  "version": "0.6.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -43,7 +43,9 @@
     "measure:traffic": "node --import tsx scripts/traffic.mjs",
     "test:voice-restart": "node scripts/voice-restart.mjs",
     "test:commentary": "node --import tsx scripts/commentary.mjs",
-    "measure:voice-cache": "node --import tsx scripts/measure-voice-cache.mjs"
+    "measure:voice-cache": "node --import tsx scripts/measure-voice-cache.mjs",
+    "test:signals": "node --import tsx scripts/signals.mjs",
+    "test:signal-party": "node --import tsx scripts/signal-party.mjs"
   },
   "dependencies": {
     "msedge-tts": "2.1.1",

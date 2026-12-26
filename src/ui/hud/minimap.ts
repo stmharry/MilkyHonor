@@ -1,12 +1,16 @@
 import type { Bridge } from '../../bridge.ts'
 import { FogGrid } from '../../view/fog-grid.ts'
 import { clamp } from '../../sim/math.ts'
-import type { Arena, Frame, HeroId, Team, Unit, Vec } from '../../sim/types.ts'
+import { isEmote, isSignalId, signalColor } from '../../sim/signals.ts'
+import type { Arena, Frame, HeroId, Signal, Team, Unit, Vec } from '../../sim/types.ts'
 
 type Pen = CanvasRenderingContext2D
 const tau = Math.PI * 2
 const colors = ['#59caff', '#ff786a', '#f8db85']
 const ink = '#072331'
+const tapMs = 250
+const tapTravel = 7 // CSS pixels, independent of the backing canvas resolution
+const rippleSeconds = 2.4
 
 function sheet(width: number, height: number) {
   const canvas = document.createElement('canvas')
@@ -40,6 +44,27 @@ function path(c: Pen, points: Vec[], color: string, width: number) {
   c.strokeStyle = color
   c.lineWidth = width
   c.stroke()
+}
+
+function ripple(c: Pen, p: Vec, color: string, age: number, scale: number) {
+  c.save()
+  const opacity = Math.min(1, (rippleSeconds - age) / 0.4)
+  for (let offset = 0; offset < 1; offset += 0.5) {
+    const phase = (age + offset) % 1
+    c.globalAlpha = opacity * (1 - phase)
+    c.beginPath()
+    c.arc(p.x, p.z, (3 + 11 * phase) * scale, 0, tau)
+    c.lineWidth = 2.6 * scale
+    c.strokeStyle = ink
+    c.stroke()
+    c.lineWidth = 1.4 * scale
+    c.strokeStyle = color
+    c.stroke()
+  }
+  c.globalAlpha = opacity
+  dot(c, p, 1.9 * scale, color, ink, 0.9 * scale)
+  dot(c, p, 0.85 * scale, '#fffde8')
+  c.restore()
 }
 
 function terrain(a: Arena) {
@@ -77,7 +102,8 @@ export class Minimap {
   private image: ImageData
   private pixels: Uint32Array
   private photos = new Map<HeroId, HTMLImageElement>()
-  private drag?: number
+  private drag?: { id: number; x: number; y: number; start: number; tap: boolean; at?: Vec }
+  private hold?: ReturnType<typeof setTimeout>
   private nextFog = -1
   private lastTick = -1
   private events = new AbortController()
@@ -85,6 +111,7 @@ export class Minimap {
   constructor(
     private canvas: HTMLCanvasElement,
     private b: Bridge,
+    send?: (s: Signal) => void,
   ) {
     const a = b.arena
     this.land = terrain(a)
@@ -98,11 +125,35 @@ export class Minimap {
     this.image = this.fog.createImageData(40, h)
     this.pixels = new Uint32Array(this.image.data.buffer)
     const opt = { signal: this.events.signal }
-    const peek = (e: PointerEvent) => {
-      if (this.drag !== e.pointerId) return
+    const track = (e: PointerEvent) => {
+      const drag = this.drag
+      if (!drag || drag.id !== e.pointerId) return
       if (b.blocked()) return this.release()
       const r = canvas.getBoundingClientRect()
-      b.peek(mapPoint(a, b.team, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height))
+      if (!r.width || !r.height) return this.release()
+      const x = (e.clientX - r.left) / r.width
+      const y = (e.clientY - r.top) / r.height
+      const at = mapPoint(a, b.team, x, y)
+      // Once a drag starts, returning to the press point cannot turn it into a tap.
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > tapTravel || x < 0 || x > 1 || y < 0 || y > 1)
+        drag.tap = false
+      if (e.type !== 'pointerup') {
+        if (!send || !drag.tap) return b.peek(at)
+        // A tap should never displace the camera, even for one frame. Start
+        // the peek on the first real drag or when a stationary hold matures.
+        drag.at = at
+        if (e.type === 'pointerdown') {
+          this.hold = setTimeout(() => {
+            if (drag !== this.drag || !drag.tap || !drag.at) return
+            if (b.blocked()) return this.release()
+            drag.tap = false
+            b.peek(drag.at)
+          }, tapMs)
+        }
+        return
+      }
+      this.release()
+      if (drag.tap && e.timeStamp - drag.start <= tapMs) send?.({ id: 'beacon', at })
     }
     canvas.addEventListener(
       'pointerdown',
@@ -111,25 +162,27 @@ export class Minimap {
         if (b.blocked() || this.drag !== undefined || e.button !== 0) return
         e.preventDefault()
         canvas.setPointerCapture(e.pointerId)
-        this.drag = e.pointerId
-        peek(e)
+        this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, start: e.timeStamp, tap: true }
+        track(e)
       },
       opt,
     )
-    canvas.addEventListener('pointermove', peek, opt)
+    canvas.addEventListener('pointermove', track, opt)
+    canvas.addEventListener('pointerup', track, opt)
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), opt)
-    const done = (e: PointerEvent) => {
-      if (e.pointerId === this.drag) this.release()
+    const cancel = (e: PointerEvent) => {
+      if (e.pointerId === this.drag?.id) this.release()
     }
-    canvas.addEventListener('pointerup', done, opt)
-    canvas.addEventListener('pointercancel', done, opt)
-    canvas.addEventListener('lostpointercapture', done, opt)
+    canvas.addEventListener('pointercancel', cancel, opt)
+    canvas.addEventListener('lostpointercapture', cancel, opt)
     window.addEventListener('blur', () => this.release(), opt)
   }
 
   release() {
     if (this.drag === undefined) return
-    const id = this.drag
+    const { id } = this.drag
+    clearTimeout(this.hold)
+    this.hold = undefined
     this.drag = undefined
     if (this.canvas.hasPointerCapture(id)) this.canvas.releasePointerCapture(id)
     this.b.peek(null)
@@ -253,5 +306,11 @@ export class Minimap {
     corners.push(corners[0])
     path(c, corners, '#082330aa', 1.6)
     path(c, corners, '#fff9de', 0.8)
+    // Team markers stay visible over fog without consulting the sender's position.
+    for (const e of f.events) {
+      if (e.type !== 'signal' || e.team !== b.team || !isSignalId(e.tag) || isEmote(e.tag)) continue
+      const age = f.time - e.time
+      if (age >= 0 && age < rippleSeconds) ripple(c, e, signalColor[e.tag], age, f.mode === 'duel' ? 0.63 : 1)
+    }
   }
 }

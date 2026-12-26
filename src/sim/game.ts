@@ -28,6 +28,7 @@ import {
 import { dist, nearest, pos } from './math.ts'
 import { kits } from './heroes.ts'
 import { itemTick, jungle, support } from './items.ts'
+import { TeamSignals } from './signals.ts'
 import { Bots } from './bots.ts'
 import { Combat } from './combat.ts'
 import { Orders } from './orders.ts'
@@ -51,6 +52,7 @@ export class Game {
   private sequence = 0
   private byId = new Map<number, Unit>()
   private bots = new Bots()
+  private signals = new TeamSignals()
   private difficulty: NonNullable<Options['difficulty']>
 
   constructor(opts: Options) {
@@ -119,7 +121,14 @@ export class Game {
   }
   input(id: number, cmd: Input) {
     const u = this.get(id)
-    if (u?.kind === 'hero' && !u.bot && this.world.winner === null) this.orders.input(u, cmd)
+    if (u?.kind !== 'hero' || u.bot || this.world.winner !== null) return
+    if (cmd.signal !== undefined) {
+      if (Object.keys(cmd).length !== 1) return
+      const at = this.signals.send(u, cmd.signal, this.arena.mode, this.world.time)
+      if (at) this.event('signal', u, at, { tag: cmd.signal.id })
+      return
+    }
+    this.orders.input(u, cmd)
   }
   down(v: Unit, by: Unit) {
     const w = this.world,
@@ -323,7 +332,7 @@ export class Game {
         if (u.bot && alive(u)) {
           const team = u.team as Team
           const frame = (views[team] ??= this.view(team, true))
-          this.orders.input(u, this.bots.think(frame, this.arena, u, this.difficulty))
+          this.orders.input(u, this.bots.think(frame, this.arena, u, this.difficulty, this.signals.get(team, w.time)))
         }
     // Alternate initiative so a tie between simultaneous melee hits is
     // independent of the team's position in the initial player list.
@@ -387,7 +396,7 @@ export class Game {
     )
     const events: GameEvent[] = []
     for (const e of w.events) {
-      if (e.type === 'buy' && e.team !== team) continue
+      if ((e.type === 'buy' || e.type === 'signal') && e.team !== team) continue
       if (e.type === 'cast' && e.tag === 'trickster' && e.slot === 0 && e.team !== team) continue
       const publicEvent =
         bulletin.has(e.type) && (e.type !== 'objective' || e.tag === 'tyrant' || e.tag === 'overlord')
@@ -484,7 +493,7 @@ export class LocalSession implements Session {
   input(cmd: Input) {
     if (this.disposed || this.frame.winner !== null) return
     this.game.input(this.id, cmd)
-    if (cmd.action) {
+    if (cmd.action || cmd.signal) {
       this.frame = this.capture(false)
       this.render()
     } else {

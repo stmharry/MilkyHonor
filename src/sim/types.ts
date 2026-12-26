@@ -75,7 +75,11 @@ export interface Unit extends Circle,Look {
 }
 export type ActionType='attack'|'last'|'push'|'skill'|'spell'|'heal'|'recall'|'buy'|'sell'|'active'|'lock'|'stop'
 export interface Action {type:ActionType;slot?:Slot;aim?:Vec;target?:number;item?:string;index?:number}
+export type SignalId = 'gather'|'retreat'|'tyrant'|'overlord'|'missing'|'beacon'|'shoes'|'red'|'treat'|'wait'|'nice'|'ult'
+export type Signal = { id:SignalId; at?:Vec }
+export type SignalOrder = { id:'gather'|'retreat'|'tyrant'|'overlord'; at:Vec; until:number; source:number }
 export interface Input {
+  signal?:Signal // standalone, never cancels an ongoing action
   move?:Vec // normalized continuous stick until superseded, 0,0 stops
   go?:Vec // click destination
   action?:Action // single edge
@@ -84,7 +88,7 @@ export interface Zone extends Circle {
   id:number; team:Side; source:number; tag:string; start:number; until:number; hidden?:boolean
 }
 export interface Shot extends Vec { id:number; source:number; target:number; team:Side; tag:string; end:Vec; speed:number }
-export type EventType='cast'|'attack'|'hit'|'heal'|'shield'|'kill'|'tower'|'objective'|'respawn'|'buy'|'recall'|'spell'|'effect'|'end'|'wave'|'rune'
+export type EventType='cast'|'attack'|'hit'|'heal'|'shield'|'kill'|'tower'|'objective'|'respawn'|'buy'|'recall'|'spell'|'effect'|'end'|'wave'|'rune'|'signal'
 export interface GameEvent extends Vec {
   id:number; time:number; type:EventType; source:number; target:number; team:Side
   solo?:boolean; ambush?:boolean; steal?:boolean; shutdown?:number; rivalry?:boolean; flawless?:boolean

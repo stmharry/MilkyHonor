@@ -318,3 +318,13 @@
 .mc-cancel svg { width:46%; height:46% }
 .mc-cancel span { font:700 clamp(10px,.2em,15px)/1.1 system-ui,sans-serif }
 .mc-cancel.mc-over { background:#d4373f; box-shadow:0 0 0 .08em #ffbc8f,0 0 .28em #d4323b }
+
+/* Put utility actions in their own row in portrait so the fan and stick
+   remain large enough for both thumbs. */
+@media (orientation:portrait) {
+  #match { --wheel-unit:min(11.2vw,58px,6.2dvh) }
+  .mc-field { bottom:1.5em }
+  .mc-fan { bottom:calc(1.5em + var(--mc-safe)) }
+  .mc-belt { left:50%; bottom:calc(.27em + var(--mc-safe)) }
+  .mc-cancel { top:max(calc(170px + env(safe-area-inset-top,0px)),24%); right:12vw }
+}

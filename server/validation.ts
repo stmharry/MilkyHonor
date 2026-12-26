@@ -1,5 +1,6 @@
 import {ACCESSORIES, HERO_IDS, LANES, RUNES, SKINS, SPELLS} from '../src/sim/types.ts'
 import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
+import {allowSignal} from '../src/sim/signals.ts'
 import {VERSION, type Command} from '../src/net/protocol.ts'
 
 type ObjectValue = Record<string,unknown>
@@ -40,7 +41,9 @@ function action(a:unknown,items:ReadonlySet<string>) {
 }
 
 function input(i:unknown,items:ReadonlySet<string>):i is Input {
-  if (!record(i) || !only(i,'move','go','action') || !Object.keys(i).length) return false
+  if (!record(i)) return false
+  if ('signal' in i) return only(i,'signal') && allowSignal(i.signal)
+  if (!only(i,'move','go','action') || !Object.keys(i).length) return false
   if (i.move !== undefined && (!point(i.move) || Math.hypot(i.move.x,i.move.z)>1.00001 || i.go !== undefined)) return false
   if (i.go !== undefined && !point(i.go)) return false
   return i.action === undefined || action(i.action,items)

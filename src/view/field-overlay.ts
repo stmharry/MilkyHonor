@@ -5,6 +5,7 @@ import { clamp, dist } from '../sim/math.ts'
 import { boss, building, champion, nameOf } from '../sim/units.ts'
 import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
 import type { Battle } from './battle.ts'
+import { activeSignals, drawBeacons, drawRipples, type FieldBox } from './beacons.ts'
 import { FogGrid } from './fog-grid.ts'
 
 // Older servers can send fractional amounts even to an updated client.
@@ -148,7 +149,7 @@ export class Overlay {
     c.restore()
   }
   private reserved: { x: number; y: number; w: number; h: number }[] = []
-  private label(at: Label, me: Unit | undefined, f: Frame) {
+  private label(at: Label, me: Unit | undefined, f: Frame, bars?: FieldBox[]) {
     const { u } = at,
       hero = champion(u),
       own = me?.id === u.id,
@@ -186,6 +187,18 @@ export class Overlay {
       c.stroke()
     }
     if (x < -w || x > b.surface.width || y < 0 || y > b.surface.height + 10) return
+    if (bars) {
+      // Capture the final, staggered position including the name and level badge.
+      const half = hero || boss(u) ? 62 * size : w / 2 + 2
+      const top = y - (hero || boss(u) ? 19 * size : 2)
+      bars.push({
+        x: x + w / 2 - half,
+        y: top,
+        w: half * 2,
+        h: y + h + (hero ? 9 : 3) - top,
+        hero: u.kind === 'hero' && u.team !== 2 ? { id: u.id, team: u.team } : undefined,
+      })
+    }
     const outline = '#0b1928'
     const color = own
       ? '#73ff9a'
@@ -258,17 +271,18 @@ export class Overlay {
   }
   finale(age: number) {
     const { c, canvas } = this
-    const w = canvas.width, h = canvas.height
+    const w = canvas.width,
+      h = canvas.height
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.clearRect(0, 0, w, h)
     if (!w || !h) return
-    const shade = c.createRadialGradient(w/2,h/2,0,w/2,h/2,Math.hypot(w,h)/2)
+    const shade = c.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.hypot(w, h) / 2)
     shade.addColorStop(0.25, 'rgba(4, 18, 37, 0)')
     shade.addColorStop(1, 'rgba(4, 18, 37, 0.57)')
     c.fillStyle = shade
     c.fillRect(0, 0, w, h)
     if (age > 2) {
-      c.fillStyle = 'rgba(3, 15, 36, ' + Math.min(0.58,(age-2)*1.45) + ')'
+      c.fillStyle = 'rgba(3, 15, 36, ' + Math.min(0.58, (age - 2) * 1.45) + ')'
       c.fillRect(0, 0, w, h)
     }
   }
@@ -330,13 +344,18 @@ export class Overlay {
       }
     }
     if (aim && me) this.target(aim, me)
+    const audience = me ? b.team : vision
+    const signals = activeSignals(f.events, f.time, audience)
+    const bars: FieldBox[] | undefined = signals.length ? [] : undefined
+    if (bars) drawRipples(c, b, signals, f.time, audience === 'full', sin)
     this.reserved.length = 0
     const self = labels.find((at) => at.u.id === me?.id)
-    if (self) this.label(self, me, f)
+    if (self) this.label(self, me, f, bars)
     const others = labels.filter((at) => at.u.id !== me?.id && champion(at.u))
     others.sort((a, z) => b.flip * (z.z - a.z))
-    for (const at of others) this.label(at, me, f)
-    for (const at of labels) if (!champion(at.u)) this.label(at, me, f)
+    for (const at of others) this.label(at, me, f, bars)
+    for (const at of labels) if (!champion(at.u)) this.label(at, me, f, bars)
+    if (bars) drawBeacons(c, b, signals, f.time, audience === 'full', this.lang, bars)
     if (!me) return
     for (const e of f.events) {
       const age = f.time - e.time

@@ -37,12 +37,21 @@ Choose **入門 / Novice** for more time to aim and shop. These bots react late,
 | Last hit / push | Small buttons around attack | X / C | X / Y |
 | Spell | Spell icon | Tap D, or Shift+D while moving. Hold D for rightward movement | D-pad up |
 | Heal / recall / item | Bottom row | F / B / G | D-pad down / left / right |
+| Team signals | Tap the right speech bubble or drag from it. Tap the minimap to mark a location | P, arrows, Enter. Escape closes | |
 | Peek, lock, shop | Drag map, tap enemy portrait or shop | Same with mouse | |
 | Score, pause | Tap score or settings | Tab, Escape | |
 
+### 隊伍訊號 · Talk to your team
+
+點右邊的對話泡泡，選擇集合、撤退、敵人消失或進攻野區首領。按住拖到圖示上再放開也行。輕點小地圖可標記位置，按住或拖動則移動鏡頭。點 **表情** 後試試「忘了買鞋」。
+
+Use **Gather**, **Retreat** or a boss call to direct nearby AI teammates for 13 seconds. Bots still protect their base and avoid unsafe fights. A minimap marker, **Enemy missing** and the six emotes leave the latest order in place. Living heroes can use emotes. Tactical calls remain available during respawn.
+
+Allies see markers and hear cues in their own client. The opposing team cannot read your signals. The full spectator view sees both teams, and each team camera sees its own calls. The host accepts only preset IDs and the coordinates of a minimap tap. Each seat starts with four calls and recovers one every two seconds.
+
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 0.5.6** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.5.6/MilkyHonor-0.5.6.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 through 0.5.6 share room protocol v2, so an older tab can still join with outdated controls or voice labels. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
+**Updating to 0.6.0** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.6.0/MilkyHonor-0.6.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 through 0.6.0 share room protocol v2, so an older tab can still join with outdated controls or voice labels. Update the host and clients together to enable team signals. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -127,6 +136,7 @@ npm run dev
 - `npm run test:response` holds incoming packets in Chromium, checks first-paint audio and buttons in a real room, then releases the replies to check cooldowns and duplicate sounds. Run it after a build.
 - `npm run measure:deadlines` samples 240 live scheduler deadlines with two local player streams and eight bots. It reports lateness at the start of room processing, excluding simulation, transport and display time. Run `npm run measure:deadlines -- 600` for 30 seconds.
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
+- `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in both arenas.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.

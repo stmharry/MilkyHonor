@@ -283,6 +283,7 @@ export class OnlineSession implements Session {
   input(cmd: Input) {
     if (!this.release || this.frame.winner !== null) return
     const seq = ++this.seq
+    if (cmd.signal) return this.turns.input(cmd, seq, this.clock)
     const action = cmd.action
     const busy = this.drive?.motion?.duration && this.drive.age < this.drive.motion.duration
     const wait = busy && action && ['skill', 'attack', 'last', 'push', 'recall'].includes(action.type)

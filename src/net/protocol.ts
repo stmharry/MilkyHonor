@@ -12,6 +12,7 @@ export type Command =
   | { type: 'ban'; hero: HeroId }
   | { type: 'ready'; ready: boolean }
   | { type: 'start' | 'leave' }
+  // A standalone signal shares the V2 input sequence and acknowledgement.
   | { type: 'input'; seq: number; input: Input }
 
 export type Failure =

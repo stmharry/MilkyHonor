@@ -1,10 +1,12 @@
 import type { Bridge } from '../bridge.ts'
 import { tr, tx } from '../i18n.ts'
-import type { Frame, GameEvent, Unit } from '../sim/types.ts'
+import type { Frame, GameEvent, Signal, Unit } from '../sim/types.ts'
 import { icon } from './icons.ts'
 import { lanes } from './words.ts'
 import { announcements, objectives } from './hud/events.ts'
 import { clock, displayName, label, portrait } from './hud/markup.ts'
+import { Signals } from './hud/signals.ts'
+import { SignalBudget, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
 import { kda, scoreboard, skills, updateScores } from './hud/panels.ts'
 import { Shop } from './hud/shop.ts'
@@ -25,6 +27,9 @@ export class Hud {
     return node
   }
   private map: Minimap
+  private signals: Signals
+  private signalBudget = new SignalBudget()
+  private lastSignal?: { html: string; expires: number }
   private shop: Shop
   private panel: HTMLElement
   private active?: Panel
@@ -54,7 +59,7 @@ export class Hud {
     this.root.className = 'mh-root mh-' + b.mode
     this.root.innerHTML = `
       <div class="mh-left">
-        <div class="mh-map"><canvas aria-label="${tx(l, '小地圖，拖曳查看', 'Minimap, drag to look around', '小地图，拖动查看')}"></canvas></div>
+        <div class="mh-map"><canvas aria-label="${tx(l, '小地圖，輕點標記，拖曳查看', 'Minimap, tap to ping or drag to look around', '小地图，轻点标记，拖动查看')}"></canvas></div>
         <div class="mh-timers"></div>
         <div class="mh-supply">
           <button class="mh-wallet" data-open="shop" title="${this.titles.shop}" aria-label="${this.titles.shop}">
@@ -84,7 +89,18 @@ export class Hud {
         </section>
       </div>`
     this.panel = this.get('.mh-content')
-    this.map = new Minimap(this.root.querySelector('canvas')!, b)
+    const send = (signal: Signal) => {
+      const f = b.frame()
+      if (b.blocked() || f.winner !== null) return
+      if (!this.signalBudget.spend(f.time)) {
+        const n = Math.ceil(this.signalBudget.wait(f.time))
+        b.toast(tx(b.lang, `訊號冷卻 · ${n} 秒`, `Ping ready in ${n}s`, `信号冷却 · ${n} 秒`))
+        return
+      }
+      b.send({ signal })
+    }
+    this.map = new Minimap(this.root.querySelector('canvas')!, b, send)
+    this.signals = new Signals(this.root, b, send)
     this.shop = new Shop(b, this.get('.mh-quick'))
     this.root.addEventListener('pointerdown', this.down)
     this.root.addEventListener('click', this.click)
@@ -157,6 +173,7 @@ export class Hud {
     if (d.close) this.close()
     else if (d.menu) {
       this.map.release()
+      this.signals.release()
       b.menu()
     } else if (d.open) this.open(d.open as Panel)
     else if (d.buy) b.send({ action: { type: 'buy', item: d.buy } })
@@ -168,6 +185,7 @@ export class Hud {
 
   private open(name: Panel) {
     this.map.release()
+    this.signals.release()
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     this.active = name
     this.b.modal(true, name === 'shop')
@@ -313,6 +331,16 @@ export class Hud {
     for (const e of f.events) {
       if (e.id <= this.lastEvent) continue
       this.lastEvent = e.id
+      if (e.type === 'signal' && e.team === this.b.team && isSignalId(e.tag)) {
+        const sender = f.roster.find((u) => u.id === e.source)
+        if (sender) {
+          this.lastSignal = {
+            html: `<div role="status" data-team-signal="${e.tag}" style="--side:${signalColor[e.tag]}">${portrait(this.b, sender)}<strong>${tr(this.b.lang, signalWords[e.tag])}</strong></div>`,
+            expires: e.time + 2.4,
+          }
+          dirty = true
+        }
+      }
       if (
         e.type === 'kill' ||
         e.type === 'tower' ||
@@ -326,10 +354,14 @@ export class Hud {
       this.feed.shift()
       dirty = true
     }
+    if (this.lastSignal && this.lastSignal.expires <= f.time) {
+      this.lastSignal = undefined
+      dirty = true
+    }
     if (dirty)
-      this.get('.mh-feed').innerHTML = this.feed
-        .map((n) => `<div class="mh-side-${n.team}">${n.html}</div>`)
-        .join('')
+      this.get('.mh-feed').innerHTML =
+        (this.lastSignal?.html ?? '') +
+        this.feed.map((n) => `<div class="mh-side-${n.team}">${n.html}</div>`).join('')
     if (f.time < this.bannerUntil) return
     // Let the latest combo and ace take precedence in a rapid series of kills.
     while (this.pending.length > 3 || this.pending[0]?.expires <= f.time) this.pending.shift()
@@ -347,7 +379,11 @@ export class Hud {
       f = b.frame()
     // Drags and modal changes can happen between simulation ticks.
     this.map.update(f)
-    if (this.lastTick === f.tick) return
+    this.signals.update(f)
+    if (this.lastTick === f.tick) {
+      if ((f.events.at(-1)?.id ?? 0) > this.lastEvent) this.events(f)
+      return
+    }
     this.lastTick = f.tick
     const me = b.me()
     label(this.get('.mh-wallet b'), Math.floor(me.gold))
@@ -372,6 +408,7 @@ export class Hud {
   dispose() {
     this.close()
     this.map.dispose()
+    this.signals.dispose()
     this.root.removeEventListener('pointerdown', this.down)
     this.root.removeEventListener('click', this.click)
     window.removeEventListener('keydown', this.key, true)

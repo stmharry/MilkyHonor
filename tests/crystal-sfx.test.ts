@@ -177,3 +177,32 @@ for (const winner of [0, 1] as const) {
     assert(sources[1].stopped)
   })
 }
+
+test('team signals carry across the map, stay muted for opponents and never replay stale calls', (t) => {
+  const { ctx, sfx, sources } = fixture(t)
+  const me = { id: 1, team: 0, x: 0, z: 0 } as Unit
+  let id = 0
+  function heard(tag: string, team = 0, age = 0) {
+    const event = { time: 8 - age, type: 'signal', tag, source: 2, target: 0, team, id: ++id, x: 100, z: 100 }
+    const frame = {
+      time: 8,
+      tick: 160,
+      units: [me],
+      events: [event],
+      shots: [],
+      winner: null,
+    } as unknown as Frame
+    ctx.currentTime += 0.25
+    const before = sources.length
+    sfx.update(frame, me)
+    sfx.update(frame, me)
+    return sources.length - before
+  }
+  for (const tag of ['gather', 'retreat', 'tyrant', 'beacon', 'nice']) assert.equal(heard(tag), 1)
+  assert.equal(new Set(sources.map((s) => s.buffer)).size, 5)
+  assert.equal(heard('missing', 1), 0)
+  assert.equal(heard('rally'), 0)
+  assert.equal(heard('overlord', 0, 0.45), 0)
+  sfx.setVolume(0)
+  assert.equal(heard('nice'), 0)
+})

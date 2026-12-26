@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import type { Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
+import { SignalBudget, signalFits } from '../src/sim/signals.ts'
 import { HERO_IDS, LANES } from '../src/sim/types.ts'
 import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
@@ -32,6 +33,7 @@ type Seat = {
   id: number
   tick: number
   ack: number
+  signalBudget: SignalBudget
   queue: Array<{ seq: number; input: Input; interrupt?: Input }>
 }
 type Table = {
@@ -176,7 +178,7 @@ function advance(t: Table, now: number) {
             if (!view.units.some((u) => u.id === target)) delete cmd.action
           }
         }
-        if (cmd.action || cmd.move || cmd.go) game.input(s.id, cmd)
+        if (cmd.action || cmd.move || cmd.go || cmd.signal) game.input(s.id, cmd)
         s.ack = seq
       }
     }
@@ -384,6 +386,7 @@ export class Rooms {
         id: 0,
         tick: -1,
         ack: 0,
+        signalBudget: new SignalBudget(),
         queue: [],
         pick: free(t, { ...c.pick, name: c.pick.name.trim() }),
       }
@@ -397,18 +400,21 @@ export class Rooms {
       if (phase(t) !== 'match') return
       const last = s.queue.at(-1)
       if (c.seq <= (last?.seq ?? s.ack)) return
+      if (c.input.signal) {
+        if (!signalFits(c.input.signal, t.mode)) return 'invalid'
+        if (!s.signalBudget.spend(now / 1000)) return 'rate'
+      }
       if (c.input.action) {
         // Reserve space for casts even during a burst of attack repeats.
-        // Four per group plus intervening motion bounds the queue at 33.
         const group = actionGroup(c.input.action)
         let count = 0
         for (const { input } of s.queue)
           if (input.action && actionGroup(input.action) === group && ++count >= 4) return 'rate'
       }
       // Consecutive stick samples before one 50ms step describe a single
-      // desired heading. Never coalesce across a cast, purchase or recall.
+      // desired heading. Actions and signals each keep their own sequence.
       let interrupt: Input | undefined
-      if (last && !last.input.action && !c.input.action) {
+      if (last && !last.input.action && !last.input.signal && !c.input.action && !c.input.signal) {
         s.queue.pop()
         // A flick released inside one tick still cancels recall and chase.
         // Apply it immediately before its release, with no extra physics step.

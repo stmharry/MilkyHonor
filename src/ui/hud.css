@@ -356,6 +356,14 @@
   border-left: 2px solid var(--side);
   font-size: 0.82em;
 }
+.mh-feed [data-team-signal] {
+  gap: 0.42em;
+  border-left-width: 3px;
+  color: var(--side);
+  font-size: 0.98em;
+  background: linear-gradient(105deg, #082233f7, #082233dc);
+  box-shadow: 0 2px 5px #001b2866;
+}
 .mh-feed img {
   width: 1.7em;
   height: 1.7em;
@@ -929,7 +937,56 @@
 }
 @media (orientation: portrait) {
   .mh-root {
-    --locks-bottom: max(28vh, calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap)));
+    --offer: clamp(44px, 13.7vw, 60px);
+    --wallet: 42px;
+    --portrait-tab: clamp(40px, 11vw, 48px);
+    --locks-bottom: max(
+      28vh,
+      calc(
+        var(--wheel-unit) * 5.4 + var(--portrait-tab) + env(safe-area-inset-bottom, 0px) + var(--gap) + 5px
+      )
+    );
+  }
+  .mh-root .mh-score {
+    left: calc(var(--left) + var(--map) + 8px);
+    right: calc(var(--right) + 86px);
+    transform: none;
+    margin: auto;
+    max-width: 282px;
+    padding: 0 4px;
+    height: 48px;
+    font-size: 13px;
+  }
+  .mh-tools {
+    gap: 6px;
+  }
+  .mh-root .mh-tools button {
+    --tool: 36px;
+  }
+  .mh-timers {
+    top: 54px;
+    font-size: 12px;
+  }
+  .mh-statuses {
+    top: calc(var(--top) + 54px);
+    left: auto;
+    right: var(--right);
+    flex-direction: column;
+    align-items: end;
+    transform: none;
+    font-size: 11px;
+  }
+  .mh-feed {
+    top: calc(var(--top) + 118px);
+  }
+  .mh-classic .mh-feed {
+    top: calc(var(--top) + 140px);
+  }
+  .mh-feed [data-team-signal] {
+    font-size: clamp(12px, 3.6vw, 16px);
+  }
+  .mh-announcement {
+    top: calc(var(--top) + 56px);
   }
   .mh-locks {
     --size: clamp(32px, 10vw, 43px);
@@ -1133,5 +1190,26 @@
   }
   .mh-locks {
     --size: min(32px, 11vh);
+  }
+}
+
+@media (orientation: portrait) and (max-width: 550px) {
+  .mh-root .mh-score {
+    display: grid;
+    grid-template-columns: minmax(2.5ch, auto) auto minmax(2.5ch, auto);
+    grid-template-rows: 25px 16px;
+    align-content: center;
+    justify-items: center;
+    gap: 0 4px;
+  }
+  .mh-root .mh-score > svg {
+    display: none;
+  }
+  .mh-root .mh-score span {
+    grid-column: 1/-1;
+  }
+  .mh-root .mh-score span svg {
+    display: block;
+    width: 13px;
   }
 }

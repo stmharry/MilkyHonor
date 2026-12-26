@@ -116,6 +116,14 @@ export function help() {
           ),
         ],
         [
+          t('隊伍訊號', 'Team signals', '队伍信号'),
+          t(
+            '輕點小地圖標記位置。點右側訊號或按 P 可呼叫隊友或傳送表情。集合、撤退和進攻野區首領會引導附近的電腦隊友。',
+            'Tap the minimap to mark a spot. Open the right-side signal menu or press P to call your team or send an emote. Nearby bots can gather, retreat or help take a boss.',
+            '轻点小地图标记位置。点右侧信号或按 P 可呼叫队友或发送表情。集合、撤退和进攻野区首领会引导附近的电脑队友。',
+          ),
+        ],
+        [
           t('野區與推進', 'Jungle & siege', '野区与推进'),
           t(
             '紅爸爸讓普攻灼燒減速，藍爸爸加快回魔與冷卻。暴君強化全隊，主宰派出三路先鋒。峽谷 12 分後每波多一輛推車兵。單挑 6 分 30 秒後，搶下中央金色符文可召喚一波先鋒。',

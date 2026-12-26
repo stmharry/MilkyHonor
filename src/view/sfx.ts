@@ -1,9 +1,15 @@
+import { isEmote, isSignalId } from '../sim/signals.ts'
 import type { Feedback } from '../net/feedback.ts'
 import type { Frame, GameEvent, HeroId, Unit, Vec } from '../sim/types.ts'
 
 // Duration, initial and final sweep frequencies, noise mix, noise cutoff,
 // attack time, optional flutter rate. All cues decay to silence in < 600 ms.
 const sounds = {
+  gather: [0.2, 740, 1740, 0.045, 5500, 0.002],
+  warning: [0.28, 1390, 540, 0.08, 3800, 0.002, 18],
+  rally: [0.24, 480, 1220, 0.11, 4400, 0.003, 21],
+  marker: [0.18, 1720, 1370, 0.07, 6100, 0.001],
+  bubble: [0.13, 410, 1360, 0.065, 1900, 0.007],
   click: [0.055, 1280, 390, 0.26, 5100, 0.001],
   back: [0.07, 710, 235, 0.34, 3400, 0.002],
   buy: [0.18, 1430, 2700, 0.26, 6000, 0.002, 38],
@@ -160,6 +166,12 @@ function synthFinale(ctx: AudioContext, stage: FinaleStage): AudioBuffer {
 
 function cueFor(e: GameEvent, u?: Unit): Cue | undefined {
   switch (e.type) {
+    case 'signal':
+      if (!isSignalId(e.tag)) return
+      if (isEmote(e.tag)) return 'bubble'
+      if (e.tag === 'missing' || e.tag === 'retreat') return 'warning'
+      if (e.tag === 'overlord' || e.tag === 'tyrant') return 'rally'
+      return e.tag === 'gather' ? 'gather' : 'marker'
     case 'cast':
       return u?.hero ? kits[u.hero][e.slot ?? 0] : 'air'
     case 'spell':
@@ -331,8 +343,9 @@ export class Sfx {
       if (!audible || feedback?.hiddenEvents.has(e.id)) continue
       const own = e.source === me.id || e.target === me.id
       if ((e.type === 'buy' || e.type === 'recall' || e.type === 'respawn') && !own) continue
-      const global = ['kill', 'end', 'tower', 'objective', 'wave'].includes(e.type)
-      const gain = own ? 1 : global ? 0.7 : 0.65 * attenuation(e)
+      if (e.type === 'signal' && e.team !== me.team) continue
+      const global = ['kill', 'end', 'tower', 'objective', 'wave', 'signal'].includes(e.type)
+      const gain = e.type === 'signal' ? 0.63 : own ? 1 : global ? 0.7 : 0.65 * attenuation(e)
       if (gain < 0.04) continue
       const u = f.units.find((unit) => unit.id === e.source)
       const cue = e.type === 'end' ? (f.winner === me.team ? 'win' : 'lose') : cueFor(e, u)
