@@ -180,6 +180,9 @@
   .mh-signals {
     --hub: 32px;
   }
+  /* At 270px high the wheel has just two lines per cell. Preserve the
+     complete localized call even when the browser wraps CJK punctuation. */
+  .mh-root .mh-signals .mh-emote-wheel [data-signal] svg,
   .mh-root .mh-signals:lang(en) :is([data-emotes], [data-signal]) svg {
     display: none;
   }

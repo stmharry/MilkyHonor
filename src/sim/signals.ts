@@ -16,7 +16,7 @@ export const signalWords: Record<SignalId, Words> = {
   red: ['別搶我紅', 'My red buff!', '别抢我红'],
   treat: ['愛你蛙！', 'Love you, frog!', '爱你蛙！'],
   wait: ['錯了蛙，別上！', 'Oops, hold up!', '错了蛙，别上！'],
-  nice: ['妙哇！', 'Frogtastic!', '妙哇！'],
+  nice: ['妙哇！', 'Frog yeah!', '妙哇！'],
   ult: ['等我大招！', 'Wait for my ult!', '等我大招！'],
 }
 export const signalColor: Record<SignalId, string> = {
