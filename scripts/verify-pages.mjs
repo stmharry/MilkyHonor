@@ -10,6 +10,9 @@ const fetchFile = async (path, query = stamp) => {
   return Buffer.from(await r.arrayBuffer())
 }
 const live = JSON.parse(await fetchFile('build.json'))
+const identity = JSON.parse(await fetchFile('version.json', '?check=' + Date.now()))
+if (identity.version !== expected.version || identity.fingerprint !== expected.fingerprint)
+  throw Error('Stale client update marker')
 if (live.revision !== expected.revision || live.fingerprint !== expected.fingerprint)
   throw Error('Still on ' + live.version + ' ' + live.revision)
 const files = expected.assets.slice()

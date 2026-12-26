@@ -202,6 +202,7 @@ test('stale decodes cannot take over and a shared song crosses scenes without re
   ctx.decodeAudioData = initial
   for (let i = 0; i < playlists.lobby.indexOf('milky-guofeng'); i++) player.next()
   await flush()
+  assert.equal(ctx.sources.length, 0, 'wait for the superseded native decode to finish')
   complete()
   await flush()
   const count = urls.length
@@ -365,7 +366,7 @@ test('offline lock plays the core fallback then restores exactly that lock when 
  assert(ctx.last.loop)
  assert.equal(calls.length,3)
 })
-test('the two-track decoded cache evicts old tracks and validates untrusted saved choices',async t=>{
+test('only the current song retains decoded audio and saved choices are validated',async t=>{
  for(const input of ['../remote','constructor','__proto__','',null,[],3,{}]) assert.equal(musicMode(input),'auto')
  for(const id of tracks)assert.equal(musicMode(id),id)
  const {player,urls,sync}=fixture(t)
@@ -373,5 +374,28 @@ test('the two-track decoded cache evicts old tracks and validates untrusted save
  for(const id of ['milky-funk','milky-rollcall','milky-swing','milky-rollcall','milky-funk'] as const){
    player.choose(id);await flush()
  }
- assert.deepEqual(urls.map(u=>u.split('/').pop()),['milky-rollcall.mp3','milky-funk.mp3','milky-swing.mp3','milky-funk.mp3'])
+ assert.deepEqual(urls.map(u=>u.split('/').pop()),[
+   'milky-rollcall.mp3','milky-funk.mp3','milky-rollcall.mp3','milky-swing.mp3','milky-rollcall.mp3','milky-funk.mp3',
+ ])
+ sync(0);sync(.4);await flush()
+ assert.equal(urls.length,6)
+})
+
+test('a replaced audio context never waits for the abandoned native decoder', async (t) => {
+  const { ctx, player, sync } = fixture(t)
+  let complete!: (result: { duration: number }) => void
+  ctx.decodeAudioData = () => new Promise((resolve) => { complete = resolve })
+  sync(0.4)
+  await flush()
+  await ctx.close()
+  const replacement = new Context()
+  player.sync(0.4, replacement as unknown as AudioContext)
+  await flush()
+  assert.equal(replacement.sources.length, 1)
+  assert.equal(player.current.playing, true)
+  complete({ duration: 99 })
+  await flush()
+  assert.equal(ctx.sources.length, 0)
+  assert.equal(replacement.last.buffer!.duration, 35)
+  assert.equal(replacement.sources.length, 1)
 })

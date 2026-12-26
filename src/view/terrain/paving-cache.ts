@@ -19,7 +19,7 @@ function releaseInactive(plate?: Plate) {
 export function floorCanvas(
   arena: Arena,
   islands: Circle[],
-  resolution: number | 'inlay',
+  resolution: number,
   paint: () => HTMLCanvasElement,
 ) {
   // Room snapshots may provide equal layouts without sharing their identity.

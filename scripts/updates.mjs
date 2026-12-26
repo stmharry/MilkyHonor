@@ -21,7 +21,7 @@ const mobile = process.env.MOBILE_WEBKIT === '1'
 const viewport = { width: 844, height: 390 }
 const report = (folder) => JSON.parse(readFileSync(join(folder, 'build.json')))
 const first = report('dist')
-const files = ['index.html', 'play.html', 'sw.js', 'build.json']
+const files = ['index.html', 'play.html', 'sw.js', 'build.json', 'version.json']
 const active = new Map()
 let finish = false
 const game = createHost(
@@ -114,7 +114,7 @@ try {
       if (f === page.mainFrame()) count.pages++
     })
     page.on('response', (res) => {
-      if (res.url().startsWith(site + 'build.json?check=')) count.checks++
+      if (res.url().startsWith(site + 'version.json?check=')) count.checks++
     })
     await hook?.(page)
     await page.goto(site + path)
@@ -187,7 +187,7 @@ try {
     // The initial document and the socket opening each request a check.
     await page.waitForFunction(
       () =>
-        performance.getEntriesByType('resource').filter((r) => r.name.includes('build.json?check=')).length >=
+        performance.getEntriesByType('resource').filter((r) => r.name.includes('version.json?check=')).length >=
         2,
     )
     return { page, ws }
@@ -358,6 +358,13 @@ try {
     const p = await open('', true)
     deploy(true)
     const bank = join(dist, 'voices/bank.bin')
+    // An intact prior bank now satisfies this install without touching
+    // the network. Exercise the case where neither source can be trusted.
+    await p.evaluate(async id => {
+      const name = (await caches.keys()).find(key => key.startsWith('milky-honor/') && key.endsWith(id))
+      if (!name) throw Error('Missing active worker cache')
+      await (await caches.open(name)).put('./voices/bank.bin', new Response('bad local bank'))
+    }, first.fingerprint)
     writeFileSync(bank, 'partial deployment')
     await trigger(p)
     await p.locator('#update-notice[data-status=retry]').waitFor()

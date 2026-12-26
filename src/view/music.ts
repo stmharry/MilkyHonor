@@ -101,7 +101,8 @@ export class Soundtrack {
   private gain?: GainNode
   private source?: AudioBufferSourceNode
   private pending?: AbortController
-  private buffers = new Map<Track, AudioBuffer>()
+  private decoded?: { id: Track; buffer: AudioBuffer }
+  private decoding?: Promise<AudioBuffer>
   private offset = 0
   private started = 0
   private level = 0
@@ -182,6 +183,7 @@ export class Soundtrack {
   }
   private load() {
     this.pause()
+    if (this.decoded?.id !== this.current.id) this.decoded = undefined
     this.offset = 0
     this.sounded = false
     this.apply()
@@ -217,6 +219,9 @@ export class Soundtrack {
     if (context !== this.context) {
       this.pause()
       this.gain?.disconnect()
+      // A context lost during an OS interruption may never resolve its
+      // native decode. Only serialize decodes on the same live context.
+      this.decoding = undefined
       this.context = context
       this.gain = context?.createGain()
       if (context && this.gain) {
@@ -243,19 +248,24 @@ export class Soundtrack {
     const signal = request.signal
     const timeout = setTimeout(() => request.abort(), 15000)
     try {
-      let buffer = this.buffers.get(id)
+      let buffer = this.decoded?.id === id ? this.decoded.buffer : undefined
       if (!buffer) {
         const bytes = await recording(id, signal)
         if (!bytes) throw Error('Music unavailable')
+        // Native decodes cannot be cancelled. Rapid changes may replace
+        // the pending request, but must not start concurrent stereo decodes.
+        if (this.decoding) await this.decoding.catch(() => {})
         signal.throwIfAborted()
-        buffer = await ctx.decodeAudioData(bytes)
+        const decoding = ctx.decodeAudioData(bytes)
+        this.decoding = decoding
+        try {
+          buffer = await decoding
+        } finally {
+          if (this.decoding === decoding) this.decoding = undefined
+        }
         signal.throwIfAborted()
+        this.decoded = { id, buffer }
       }
-      // Two decoded songs cover a quick away/back without retaining a whole
-      // album of stereo PCM. AudioBuffers can be reused on a new context.
-      this.buffers.delete(id)
-      if (this.buffers.size >= 2) this.buffers.delete(this.buffers.keys().next().value!)
-      this.buffers.set(id, buffer)
       if (ctx.state !== 'running') return
       const source = ctx.createBufferSource()
       source.buffer = buffer

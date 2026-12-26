@@ -1,7 +1,6 @@
 import type { Frame, Lang } from '../sim/types.ts'
 import type { BuildMonitor } from '../build.ts'
-import { arenas } from '../sim/maps.ts'
-import { tr } from '../i18n.ts'
+import { tr, tx } from '../i18n.ts'
 import type { Sfx } from '../view/sfx.ts'
 import type { Surface } from '../view/surface.ts'
 import type { Room } from '../net/api.ts'
@@ -10,16 +9,14 @@ import { endpoint, isPages, roomCode } from '../ui/lobby/address.ts'
 import { words } from '../ui/lobby/words.ts'
 import { initialBroadcastState, type BroadcastActions, type Delay, type Portrait, type Timeline } from './types.ts'
 import { Desk, type DeskState } from './desk.ts'
-import { Director } from './director.ts'
-import { Reporter } from './reporter.ts'
+import type { BroadcastHud, BroadcastReport, Director, Reporter } from './coverage.ts'
 import { CommentarySpeech } from './speech.ts'
-import { BroadcastHud } from './hud.ts'
-import { BroadcastReport } from './report.ts'
 
 const key = 'honor-of-milky.server'
 const page = () => new URL(location.href)
 const blank = (): Timeline => ({ gold: [], events: [] })
 const minReportSeconds = 1.5
+type Sample = { code: string; frame: Frame; timeline: Timeline }
 
 export class Broadcast {
   private socket?: string
@@ -27,11 +24,15 @@ export class Broadcast {
   private watch?: Watch
   private desk?: Desk
   private director?: Director
+  private surface?: Surface
   private hud?: BroadcastHud
   private reporter?: Reporter
   private report?: BroadcastReport
   private reportAge = 0
-  private pending?: { room?: Room; latest?: { code: string; frame: Frame; timeline: Timeline } }
+  private pending?: { room?: Room; latest?: Sample }
+  private coverage?: typeof import('./coverage.ts')
+  private loading = false
+  private waiting?: Sample
   private frame?: Frame
   private timeline = blank()
   private s: DeskState
@@ -41,7 +42,7 @@ export class Broadcast {
 
   constructor(
     private host: HTMLElement,
-    private surface: Surface,
+    private renderer: (ctor: typeof Surface) => Surface,
     private lang: Lang,
     private portrait: Portrait,
     private exit: () => void,
@@ -181,6 +182,7 @@ export class Broadcast {
 
   private channel(room?: Room) {
     this.pending = undefined
+    if (room?.code !== this.s.room?.code || room?.round !== this.s.room?.round) this.waiting = undefined
     if (
       this.frame &&
       (room?.code !== this.state.code || (room?.round ?? 1) !== (this.s.room?.round ?? 1))
@@ -197,10 +199,38 @@ export class Broadcast {
     this.state.code = room?.code ?? ''
     this.showDesk()
     if (!this.hud && !this.report) this.updates?.playing(room?.phase === 'match')
+    if (room?.phase === 'match') this.loadCoverage()
+  }
+
+  private loadCoverage() {
+    if (this.loading || this.coverage) return
+    this.loading = true
+    void import('./coverage.ts').then(
+      (module) => {
+        this.loading = false
+        this.coverage = module
+        const latest = this.waiting
+        this.waiting = undefined
+        if (latest && !this.stopped) this.play(latest.code, latest.frame, latest.timeline)
+      },
+      () => {
+        this.loading = false
+        if (this.stopped || (!this.waiting && this.s.room?.phase !== 'match')) return
+        this.updates?.check('open')
+        this.fail(tx(this.lang, '轉播載入失敗，請重試', 'Broadcast unavailable. Please retry.', '转播加载失败，请重试'))
+      },
+    )
   }
 
   private play(code: string, frame: Frame, timeline: Timeline) {
     if (this.stopped) return
+    if (!this.coverage) {
+      // The socket continues to validate and expand every delta during
+      // the import. Never queue a backlog of obsolete animation frames.
+      this.waiting = { code, frame, timeline }
+      this.loadCoverage()
+      return
+    }
     if (this.pending) {
       this.pending.latest = { code, frame, timeline }
       return
@@ -208,12 +238,20 @@ export class Broadcast {
     if (this.frame && (this.state.code !== code || frame.tick < this.frame.tick))
       this.reset(this.frame.winner !== null)
     if (this.report) return
+    if (!this.surface) {
+      try {
+        this.surface = this.renderer(this.coverage.Surface)
+      } catch {
+        return this.fail(tx(this.lang, '請啟用 WebGL 2 後重試', 'Enable WebGL 2 and retry', '请启用 WebGL 2 后重试'))
+      }
+    }
     this.desk?.dispose()
     this.desk = undefined
     this.state.code = code
     this.frame = frame
     this.timeline = timeline
     if (!this.director) {
+      const { Director, Reporter, BroadcastHud, arenas } = this.coverage
       this.updates?.playing(true)
       this.director = new Director(this.surface, arenas[frame.mode], this.lang, this.sound)
       this.reporter = new Reporter(this.lang, this.speech, timeline.seed ?? Number(code))
@@ -252,7 +290,7 @@ export class Broadcast {
     if (!finished) return
     this.releaseField()
     // Pinned broadcasts stay subscribed for the next round in this room.
-    this.report = new BroadcastReport(
+    this.report = new this.coverage!.BroadcastReport(
       this.host,
       this.lang,
       this.portrait,
@@ -272,7 +310,7 @@ export class Broadcast {
     // The report can replace the battlefield while the victory call is
     // still being fetched or played. The broadcast owns the audio lifetime.
     this.reporter = undefined
-    this.surface.gl.clear()
+    this.surface?.gl.clear()
   }
   private reset(keepFinale = false) {
     if (keepFinale) this.speech?.nextRound()
@@ -282,6 +320,7 @@ export class Broadcast {
     this.report = undefined
     this.reportAge = 0
     this.pending = undefined
+    this.waiting = undefined
     this.timeline = blank()
     this.frame = undefined
     this.state.calls = []

@@ -14,7 +14,7 @@ import type {
   Unit,
   Vec,
 } from './types.ts'
-import { arenas, lit, visible } from './maps.ts'
+import { arenas, lit, observers, visible } from './maps.ts'
 import {
   addPlayer,
   alive,
@@ -453,25 +453,26 @@ export class Game {
     const w = this.world,
       a = this.arena
     const units: Unit[] = []
+    const vision = observers(w, team)
     // One index for target redaction and scoreboard identity. Thinking views
     // only need target lookups for projectiles.
     const ids = new Map<number, number>()
     const index = !observed || w.shots.length > 0
     for (const u of w.units) {
-      if (!visible(a, w, team, u)) continue
+      if (!visible(a, vision, team, u)) continue
       if (index) ids.set(u.id, units.length)
       units.push(u)
     }
     const shots: Frame['shots'] = []
     for (const s of w.shots)
-      if (s.team === team || lit(a, w, team, s))
+      if (s.team === team || lit(a, vision, team, s))
         shots.push(ids.has(s.target) ? s : { ...s, end: pos(s), target: 0 })
     if (observed)
       return this.botSnapshot({
         ...w,
-        zones: w.zones.filter((z) => z.team === team || (!z.hidden && lit(a, w, team, z))),
+        zones: w.zones.filter((z) => z.team === team || (!z.hidden && lit(a, vision, team, z))),
         shots,
-        walls: w.walls.filter((v) => v.side === team || lit(a, w, team, v)),
+        walls: w.walls.filter((v) => v.side === team || lit(a, vision, team, v)),
         events: [],
       }, observed, units)
     for (let i = 0; i < units.length; i++) {
@@ -515,13 +516,13 @@ export class Game {
       const publicEvent =
         bulletin.has(e.type) && (e.type !== 'objective' || e.tag === 'tyrant' || e.tag === 'overlord')
       if (publicEvent) {
-        events.push(lit(a, w, team, e) ? e : { ...e, x: -1, z: -1, to: undefined })
+        events.push(lit(a, vision, team, e) ? e : { ...e, x: -1, z: -1, to: undefined })
         continue
       }
       if (e.team !== team && !ids.has(e.source) && !ids.has(e.target)) continue
-      if (e.team !== team && !lit(a, w, team, e)) continue
-      if (e.target && !ids.has(e.target) && e.type === 'hit' && !lit(a, w, team, e)) continue
-      if ((e.to && !lit(a, w, team, e.to)) || (e.target && !ids.has(e.target)))
+      const hiddenTarget = e.target && !ids.has(e.target)
+      if ((e.team !== team || (hiddenTarget && e.type === 'hit')) && !lit(a, vision, team, e)) continue
+      if (hiddenTarget || (e.to && !lit(a, vision, team, e.to)))
         events.push({ ...e, to: undefined, target: ids.has(e.target) ? e.target : 0 })
       else events.push(e)
     }
@@ -530,8 +531,8 @@ export class Game {
       units,
       roster,
       events,
-      walls: w.walls.filter((v) => v.side === team || lit(a, w, team, v)),
-      zones: w.zones.filter((z) => z.team === team || (!z.hidden && lit(a, w, team, z))),
+      walls: w.walls.filter((v) => v.side === team || lit(a, vision, team, v)),
+      zones: w.zones.filter((z) => z.team === team || (!z.hidden && lit(a, vision, team, z))),
       shots,
     }
   }

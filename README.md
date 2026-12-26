@@ -72,7 +72,7 @@ Once **Offline ready** appears, the original, lo-fi, canyon orchestra and dance 
 
 Five heroes have dialogue in every UI language. All 17 retain their combat sounds. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
-The game installs 31 recordings. The remaining 36 stay in the source collection for future use. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
+小奶蛙 has seven new takes. The game installs 31 recordings. The remaining 36 stay in the source collection for future use. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
 
 ## Controls
 
@@ -97,6 +97,10 @@ The game installs 31 recordings. The remaining 36 stay in the source collection 
 
 在「設定」打開「顯示 FPS 與畫質」可查看幀率和畫質模式。支援震動的裝置可另開「擊殺與施放技能時震動」。兩項預設都關閉。靜音時不震動。技能回復時會亮起一圈，開啟系統的減少動態效果可關閉動畫。
 
+自動畫質會在持續掉幀時先調低解析度，再視需要簡化陰影。裝置穩定一段時間後，畫質會逐步回升。
+
+Auto quality first lowers resolution during sustained slowdowns. If the frame rate stays low, it reduces shadows too. Quality returns in stages once the game runs smoothly.
+
 In **Settings**, enable **Show FPS & quality** to see the frame rate and Auto, Detail or Battery mode during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
 
 The room badge shows round-trip time. Green means under 40 ms, amber means 40–100 ms and red means over 100 ms. If **重新連線中… / Reconnecting…** appears, leave the match open while the client tries to recover your seat. The badge returns when fresh match data arrives.
@@ -111,9 +115,9 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.7.0/MilkyHonor-1.7.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.8.0/MilkyHonor-1.8.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
 
-From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
+Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -219,7 +223,7 @@ npm run dev
 - `npm test` runs the deterministic engine, game rules, art, UI, transport and server tests.
 - `npm run build` typechecks and builds a relocatable site under `dist/`. The service worker is production-only.
 - `npm run test:updates` switches two real builds under an isolated local server. It checks HTTP and offline updates, room version errors, reload guards and match completion for both the player and spectator. Set `MOBILE_WEBKIT=1` to use WebKit.
-- `npm run test:split` checks player and spectator requests, stops the origin and starts a bot match offline. `npm run test:feel` checks the control settings, readiness, vibration requests and reconnecting a room on narrow screens. Set `MOBILE_WEBKIT=1` to use WebKit.
+- `npm run test:split` checks that the TV standings can open without loading the 3D engine, inspects player and spectator requests, stops the origin and starts a bot match offline. `npm run test:feel` checks the control settings, readiness, vibration requests and reconnecting a room on narrow screens. Set `MOBILE_WEBKIT=1` to use WebKit.
 - See [Performance measurements](docs/performance.md) for the launch, rematch, frame, audio and simulation benchmarks and their reproduction steps.
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.

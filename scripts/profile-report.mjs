@@ -1,5 +1,6 @@
 // Usage: node scripts/profile-report.mjs BEFORE_DIR AFTER_DIR [OUTPUT_DIR]
-// Each input contains the raw JSON from the two profiling commands.
+// Each input contains the raw timings and optional paired probes documented
+// in docs/performance.md. Fail before graphing incomparable workloads.
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -13,6 +14,9 @@ const median = (values) => {
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length
 const fmt = (n, d = 1) => n.toLocaleString('en-US', { maximumFractionDigits: d })
 const sustained = existsSync(join(before, 'sustained.json'))
+const extended = ['extras', 'match', 'probe'].some((key) =>
+  [before, after].some((dir) => existsSync(join(dir, key + '.json'))),
+)
 assert.equal(
   sustained,
   existsSync(join(after, 'sustained.json')),
@@ -80,13 +84,67 @@ function read(dir) {
       series[name + 'P95'] = samples[Math.ceil(samples.length * 0.95) - 1]
     }
   }
-  return { b, s, series }
+  if (!extended) return { b, s, series }
+  const net = file('match'),
+    extra = file('extras'),
+    probe = file('probe')
+  for (const result of [net, extra, probe]) {
+    for (const key of ['version', 'revision']) assert.equal(result[key], b[key], key)
+    if (result.engine) assert.equal(result.engine, b.engine)
+  }
+  series.tvGzip = b.broadcast[0].gzip
+  series.host = Object.values(extra.lan).reduce((n, sizes) => n + sizes[1], 0)
+  series.upgrade = median(extra.upgrade.map((r) => r.ms))
+  series.updateBytes = median(extra.upgrade.map((r) => r.bytes))
+  series.requests = median(extra.upgrade.map((r) => r.requests))
+  series.warmClips = median(b.media.map((r) => r.cached))
+  for (const name of ['sources', 'gains', 'panners']) series[name] = median(extra.mix.map((r) => r[name]))
+  for (const map of ['classic', 'aram']) {
+    const run = net.modes[map].median
+    for (const name of [
+      'step',
+      'view',
+      'snapshot',
+      'encode',
+      'expand',
+      'spectator',
+      'total',
+      'bytes',
+      'tvBytes',
+    ])
+      series[map + name] = run[name].mean
+    series[map + 'p95'] = run.total.p95
+    const trials = probe.rows.filter((row) => row.map === map)
+    assert.equal(trials.length, b.iterations)
+    series[map + 'heap'] = median(trials.map((row) => row.active)) / 1048576
+    series[map + 'released'] = median(trials.map((row) => row.final)) / 1048576
+    series[map + 'floor'] = median(trials.map((row) => row.cold.bake.w * row.cold.bake.h * 4)) / 1048576
+    series[map + 'calls'] = mean(trials.flatMap((row) => row.frames.map((f) => f.calls)))
+    assert.ok(trials.every((row) => row.setup.visible === 20 && !row.disposed.geometries))
+  }
+  return { b, s, series, net, extra }
 }
 const A = read(before),
   B = read(after)
 for (const prop of ['node', 'cpu', 'seed', 'ticks', 'worldAndViews']) assert.equal(A.s[prop], B.s[prop], prop)
 for (const prop of ['engine', 'cpu', 'iterations']) assert.equal(A.b[prop], B.b[prop], prop)
 assert.equal(A.b.media[0].unique, B.b.media[0].unique)
+if (extended) {
+  for (const key of ['node', 'seed', 'cpu', 'count', 'ticks']) assert.equal(A.net[key], B.net[key], key)
+  for (const key of ['prior', 'lag']) assert.equal(A.extra[key], B.extra[key], key)
+  for (const map of ['classic', 'aram'])
+    assert.equal(A.net.modes[map].digest, B.net.modes[map].digest, map + ' simulation or snapshot mismatch')
+}
+let everyTick
+if ([before, after].some((dir) => existsSync(join(dir, 'equivalence.json')))) {
+  const [a, b] = [before, after].map((dir) => JSON.parse(readFileSync(join(dir, 'equivalence.json'))))
+  for (const key of ['node', 'seed', 'ticks']) assert.equal(a[key], b[key], key)
+  for (const map of ['classic', 'aram', 'duel']) {
+    assert.match(a.modes[map].digest, /^[0-9a-f]{64}$/)
+    assert.equal(a.modes[map].digest, b.modes[map].digest, map + ' every-tick digest')
+  }
+  everyTick = { seed: a.seed, ticks: a.ticks, modes: a.modes }
+}
 const rows = [
   ['entry', 'Entry module', 'B'],
   ['entryGzip', 'Entry, gzip', 'B'],
@@ -128,6 +186,42 @@ const rows = [
   ['voice', 'Ultimate cue to start', 'ms'],
   ['kill', 'Kill cue to start', 'ms'],
   ['portraits', 'Portraits on first reveal', 'of ' + A.b.media[0].unique],
+  ...(extended
+    ? [
+        ['tvGzip', 'Spectator JS, gzip', 'B'],
+        ['host', 'LAN scripts and styles', 'B'],
+        ['upgrade', 'SW upgrade', 'ms'],
+        ['updateBytes', 'Upgrade transfers', 'B'],
+        ['requests', 'Upgrade requests', ''],
+        ['warmClips', 'Hero clips before combat', ''],
+        ['sources', 'Effect sources', ''],
+        ['gains', 'Effect gains', ''],
+        ['panners', 'Effect panners', ''],
+        ...['classic', 'aram'].flatMap((map) =>
+          [
+            ['step', 'step', 'µs'],
+            ['view', 'team view', 'µs'],
+            ['snapshot', 'team snapshot', 'µs'],
+            ['encode', 'serialize', 'µs'],
+            ['expand', 'client expansion', 'µs'],
+            ['spectator', 'TV capture', 'µs'],
+            ['total', 'server tick', 'µs'],
+            ['p95', 'server tick p95', 'µs'],
+            ['bytes', 'player delta', 'B'],
+            ['tvBytes', 'TV delta', 'B'],
+            ['calls', 'draw calls', ''],
+            ['floor', 'floor RGBA', 'MiB'],
+            ['heap', 'active JS heap', 'MiB'],
+            ['released', 'JS heap after exit', 'MiB'],
+          ].map(([key, label, unit]) => [
+            map + key,
+            (map === 'classic' ? 'Classic ' : 'ARAM ') + label,
+            unit,
+            unit === 'MiB' ? 2 : 1,
+          ]),
+        ),
+      ]
+    : []),
 ].map(([id, name, unit, digits]) => {
   const a = A.series[id],
     b = B.series[id]
@@ -146,7 +240,9 @@ const prev = 'v' + A.b.version,
   next = 'v' + B.b.version
 mkdirSync(out, { recursive: true })
 const save = (name, data) => writeFileSync(join(out, name), data + '\n')
-save('metrics.json', JSON.stringify({ prev, next, worldAndViews: A.s.worldAndViews, rows }, null, 2))
+const digests =
+  extended && Object.fromEntries(Object.entries(A.net.modes).map(([map, result]) => [map, result.digest]))
+save('metrics.json', JSON.stringify({ prev, next, worldAndViews: A.s.worldAndViews, digests, everyTick, rows }, null, 2))
 const table = [
   '| Measurement | ' + prev + ' | ' + next + ' | Change |',
   '|---|---:|---:|---:|',
@@ -168,9 +264,22 @@ save('metrics.md', table)
 console.log(table)
 
 const sections = [
-  ['Launch', ['entry', 'home', 'floor', 'cold', 'rematch']],
+  ['Launch', ['entry', 'home', 'tv', 'homeReady', 'tvReady', 'cold', 'rematch']],
+  ...(extended ? [['Delivery', ['host', 'updateBytes', 'requests', 'upgrade']]] : []),
   ['Teamfight', ['calls', 'triangles', 'submit', 'fence', ...(sustained ? ['frameMean'] : []), 'back']],
   ['Simulation', ['step', 'view', 'alloc']],
+  ...(extended
+    ? [
+        [
+          'Host and network',
+          ['classicstep', 'aramstep', 'classicp95', 'aramp95', 'classicbytes', 'arambytes'],
+        ],
+        [
+          'Audio and memory',
+          ['warmClips', 'sources', 'gains', 'panners', 'aramfloor', 'classicheap', 'aramheap'],
+        ],
+      ]
+    : []),
 ]
 const plots = sections
   .map(([heading, ids]) => {
@@ -178,7 +287,7 @@ const plots = sections
       .map((id) => {
         const r = rows.find((row) => row.id === id)
         const suffix = r.unit ? ' ' + r.unit : ''
-        const max = Math.max(r.a, r.b)
+        const max = Math.max(r.a, r.b, Number.EPSILON)
         return (
           '<div class="metric"><div class="name">' +
           r.name +
@@ -214,7 +323,7 @@ const html =
   '.nums{grid-column:3;grid-row:1;text-align:right;white-space:nowrap;font-size:12px}.nums b{font-weight:650}strong{grid-column:4;grid-row:1;text-align:right;font-size:12px;color:var(--success,#168664)}' +
   'footer{font-size:12px;line-height:1.5;color:var(--muted-foreground,GrayText)}@media(max-width:595px){.metric{grid-template-columns:minmax(0,1fr) auto;gap:2px 9px}.bars{grid-column:1;grid-row:2}.nums{grid-column:2;grid-row:2;font-size:11px}strong{grid-column:2}.name{font-size:12px}.metric{padding:7px 0}}' +
   'strong.higher{color:var(--warning,#c57b23)}' +
-  '</style></head><body><header><b>Classic 5v5</b><div class="legend"><div class="key"><i></i>' +
+  '</style></head><body><header><b>Honor of Milky · Performance</b><div class="legend"><div class="key"><i></i>' +
   prev +
   '</div><div class="key"><i></i>' +
   next +

@@ -1,5 +1,13 @@
 # 奶蛙榮耀 · Releases
 
+## 1.8.0 · 2026-12-26
+
+- 小奶蛙 has seven new recordings. Each match warms the next ultimate and takedown. The soundtrack holds one decoded song and combat sounds reuse their mixer nodes.
+- A TV invitation opens the desk before loading the 3D engine. Commentary can prepare one follow-up while the current sentence finishes.
+- Hero shadows and team rings share draw calls. Auto quality steps down resolution before reducing shadows and waits for sustained recovery.
+- Room hosts reuse vision checks and compare each unit once per update. The 20 Hz game, visibility rules, replay delay and protocol stay the same.
+- Offline upgrades verify and reuse unchanged assets. LAN clients get compressed scripts and styles. Idle release checks use a small version file.
+
 ## 1.7.0 · 2026-12-26
 
 - The shop keeps your place while you select, pre-order, buy, swap and sell. Changing category or build preset starts at the top. The category rail, item grid, details, six-slot tray and quick buys retain their positions.

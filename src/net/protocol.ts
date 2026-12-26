@@ -86,7 +86,7 @@ export const frequent = [
   'xp',
   'end',
 ] as const
-const columns = [
+export const unitColumns = [
   'x',
   'z',
   'kind',
@@ -135,7 +135,7 @@ const columns = [
   'statScale',
 ] as const satisfies readonly Exclude<keyof Unit, 'id'>[]
 // A new Unit member must be part of a baseline before patches can use it.
-export const unitLayoutComplete: Exclude<keyof Unit, 'id' | (typeof columns)[number]> extends never
+export const unitLayoutComplete: Exclude<keyof Unit, 'id' | (typeof unitColumns)[number]> extends never
   ? true
   : never = true
 
@@ -200,16 +200,16 @@ function unpackField(key: string, value: unknown): unknown {
 
 export function packUnit(unit: Unit): Patch {
   const row: Patch = [unit.id, -1]
-  for (const key of columns) row.push(packField(key, unit[key]))
+  for (const key of unitColumns) row.push(packField(key, unit[key]))
   return row
 }
 
 function unpackUnit(row: Patch): Unit {
-  if (!Array.isArray(row) || row[1] !== -1 || row.length > columns.length + 2) throw Error('Invalid packed unit')
+  if (!Array.isArray(row) || row[1] !== -1 || row.length > unitColumns.length + 2) throw Error('Invalid packed unit')
   const unit: Record<string, unknown> = { id: row[0] }
-  for (let i = 0; i < columns.length; i++) {
+  for (let i = 0; i < unitColumns.length; i++) {
     const value = row[2 + i]
-    if (value != null) unit[columns[i]] = unpackField(columns[i], value)
+    if (value != null) unit[unitColumns[i]] = unpackField(unitColumns[i], value)
   }
   return checkUnit(unit as unknown as Unit)
 }

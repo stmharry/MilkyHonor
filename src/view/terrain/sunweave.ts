@@ -38,7 +38,7 @@ function gorge() {
   return canvas
 }
 
-export function sunweave(arena: Arena) {
+export function sunweave(arena: Arena, compact = false) {
   const { width: w, height: h } = arena
   const root = new THREE.Group()
   root.name = 'Sunweave viaduct'
@@ -297,7 +297,8 @@ export function sunweave(arena: Arena) {
   }
 
   const scenery = art.finish(root)
-  const canvas = floorCanvas(arena, [], 'inlay', () => inlay(arena))
+  const density = Math.min(compact ? 24 : 28, Math.floor(2688 / Math.max(w, h)))
+  const canvas = floorCanvas(arena, [], density, () => inlay(arena, density))
   const { map: deck, companion: sky, release: releaseMaps } = floorMaps(canvas, () => {
     const texture = new THREE.CanvasTexture(gorge())
     texture.colorSpace = THREE.SRGBColorSpace

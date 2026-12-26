@@ -19,6 +19,10 @@ const bank = 'voices/bank.bin'
 const replacement = new Map()
 const voiceDownloads = []
 const songDownloads = []
+const kept = new Set(next.assets.filter(file =>
+  old.assets.some(a => a.path === file.path && a.sha256 === file.sha256 && !a.optional)
+).map(file => file.path))
+const redownloaded = new Set()
 const optional = next.assets.filter(a=>a.optional)
 // Users upgrading from an all-offline release already have some extended
 // tracks. Later releases should carry only tracks that were really heard.
@@ -62,6 +66,8 @@ const server = createServer((req, res) => {
     if (broken) corruptDownloads++
     if (!bad && file.startsWith('voices/') && req.url.endsWith('?release=' + next.fingerprint))
       voiceDownloads.push(file)
+    if (!bad && folder===after && kept.has(file) && req.url.endsWith('?release=' + next.fingerprint))
+      redownloaded.add(file)
     if (folder===after && optional.some(a=>a.path===file)) songDownloads.push(file)
     const data = broken ? Buffer.from('mixed deployment') : get(sticky ? before : folder, file)
     res
@@ -142,8 +148,9 @@ try {
     caches.open('unrelated-cache').then((c) => c.put('/outside', new Response('other app'))),
   )
   folder = after
-  const chunks = next.assets.filter((a) => /^assets\/match-.*\.js$/.test(a.path))
-  for (const file of [...chunks.map((a) => a.path), clips.length ? bank : 'art/duel.webp']) {
+  // A resource that can be verified locally should never hit this broken CDN.
+  const chunks = next.assets.filter((a) => /^assets\/match-.*\.js$/.test(a.path) && !kept.has(a.path))
+  for (const file of [...chunks.map((a) => a.path), clips.length && !kept.has(bank) ? bank : 'play.html']) {
     bad = file
     const downloads = corruptDownloads
     const refused = await page.evaluate(async (newId) => {
@@ -219,7 +226,9 @@ try {
     },file.path)
     assert.deepEqual(result,[206,...get(after,file.path).subarray(-13)])
   }
-  assert.deepEqual(voiceDownloads, clips.length ? [bank] : [])
+  assert.deepEqual(voiceDownloads, clips.length && !kept.has(bank) ? [bank] : [])
+  assert.deepEqual([...redownloaded], [])
+  console.log('Verified unchanged assets remained local, including the voice bank when identical')
   if (clips.length) {
     const clip = clips[0]
     const result = await page.evaluate(async (path) => {
@@ -307,6 +316,7 @@ try {
     const fingerprint = digest(JSON.stringify(assets)).slice(0, 20)
     const fixture = JSON.stringify({ version, revision: 'upgrade-test', fingerprint, assets })
     replacement.set('build.json', Buffer.from(fixture))
+    replacement.set('version.json', Buffer.from(JSON.stringify({version, fingerprint})))
     replacement.set(
       'sw.js',
       Buffer.from(readFileSync('scripts/worker.js', 'utf8').replace('__INVENTORY__', fixture)),

@@ -14,7 +14,7 @@ function serviceWorkers() {
 
 /** A remote room is a notification source, never a download location. */
 async function originBuild() {
-  const response = await fetch('./build.json?check=' + Date.now(), {
+  const response = await fetch('./version.json?check=' + Date.now(), {
     cache: 'no-store',
     mode: 'same-origin',
     redirect: 'error',
@@ -111,7 +111,7 @@ export function offline(
     // inventory. Only a navigation to another release needs activation.
     ready(sameBuild(build, local))
     // A second tab can activate a worker. Confirm it against our own
-    // build.json before deciding whether to navigate this tab.
+    // version.json before deciding whether to navigate this tab.
     if (changed && isUpdate(local, build) && !sameBuild(origin, build)) void check()
     decide()
   })

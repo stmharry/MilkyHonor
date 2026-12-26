@@ -522,3 +522,82 @@ test('speech fits the server limit without splitting a supplementary character',
   assert.deepEqual(spoken(), [text])
   assert.deepEqual(readLine({ lang: 'tw', text }), { lang: 'tw', text, mood: 'calm' })
 })
+
+test('the TV can cover a 1.5 s provider delay with one queued take and still wait for the full sentence', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  const advance = async (ms: number) => {
+    now += ms
+    t.mock.timers.tick(ms)
+    await wait(0)
+  }
+  class Source {
+    onended?: () => void
+    buffer?: { id: string }
+    connect() {}
+    disconnect() {}
+    stop = t.mock.fn()
+    start() { if (this.buffer?.id) started.push({ at: now, source: this }) }
+  }
+  const started: { at: number; source: Source }[] = []
+  class Context {
+    state = 'running'
+    get currentTime() { return now / 1000 }
+    resume = async () => {}
+    close = async () => {}
+    createBuffer = () => ({})
+    createBufferSource = () => new Source()
+    decodeAudioData = async (bytes: ArrayBuffer) => ({
+      id: new TextDecoder().decode(bytes), duration: 4, length: 192000, numberOfChannels: 1,
+    })
+  }
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { AudioContext: Context } })
+  const calls: { signal: AbortSignal; text: string }[] = []
+  t.mock.method(globalThis, 'fetch', async (_: string, options: RequestInit) => {
+    const { text } = JSON.parse(String(options.body))
+    calls.push({ signal: options.signal!, text })
+    await new Promise(done => setTimeout(done, 1500))
+    return new Response(text, { headers: { 'content-type': 'audio/mpeg', 'x-voice': 'fish:fixture' } })
+  })
+  const voice = new CommentarySpeech('en', 'ws://127.0.0.1/ws')
+  t.after(() => {
+    voice.setVoice(false)
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  voice.setVoice(true)
+  voice.speak(call('One'), 1)
+  await advance(1500)
+  assert.equal(started[0].at,1500)
+  voice.speak(call('Minor'), 1)
+  voice.speak(call('Steal'), 3)
+  await advance(2300)
+  assert.equal(calls.length,2)
+  assert.match(calls[1].text,/Steal/)
+  await advance(1700)
+  assert.equal(started.length,1)
+  assert.equal(started[0].source.stop.mock.callCount(),0)
+  started[0].source.onended!()
+  await advance(150)
+  assert.equal(started[1].at,5650)
+  assert.match(started[1].source.buffer!.id,/Steal/)
+  assert.equal(voice.mode,'fish')
+  voice.speak(call('Replace me'),1)
+  await advance(2300)
+  assert.equal(calls.length,3)
+  voice.speak(call('Ace'),4)
+  assert(calls[2].signal.aborted)
+  await advance(1700)
+  assert.equal(started.length,2)
+  started[1].source.onended!()
+  await advance(150)
+  await advance(1500)
+  assert.equal(started.length,3)
+  assert.match(started[2].source.buffer!.id,/Ace/)
+  voice.speak(call('One'),1)
+  await advance(2300)
+  assert.equal(calls.length,4,'repeated line reuses the decoded take')
+  voice.setVoice(false)
+  await advance(5000)
+  assert.equal(started.length,3)
+})

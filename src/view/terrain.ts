@@ -38,7 +38,7 @@ function reflections() {
 }
 
 export function makeTerrain(arena: Arena, compact = false) {
-  if (arena.mode === 'aram') return sunweave(arena)
+  if (arena.mode === 'aram') return sunweave(arena, compact)
   const root = new THREE.Group()
   root.name = 'Terraced tea gardens'
   const random = sampler(931)

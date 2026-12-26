@@ -16,6 +16,7 @@ import { MatchHistory } from './history.ts'
 import { saveMatch } from './history-match.ts'
 import { HistoryFeeds } from './history-http.ts'
 import { readLine, SpeechCache } from './tts.ts'
+import { acceptsGzip, StaticCache } from './static-cache.ts'
 
 const mime = new Map(
   Object.entries({
@@ -52,6 +53,7 @@ async function serve(
   speech: SpeechCache,
   reports: HistoryFeeds,
   limits: Map<string, { seen: number; bucket: Bucket }>,
+  assets: StaticCache,
 ) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
@@ -146,8 +148,15 @@ async function serve(
     // Hosts may serve a replacement dist without restarting the process.
     // Only report the public identity, never the manifest or its file path.
     try {
-      const file = resolve(dist, 'build.json')
-      const info = await lstat(file)
+      let file = resolve(dist, 'version.json')
+      let info
+      try {
+        info = await lstat(file)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        file = resolve(dist, 'build.json')
+        info = await lstat(file)
+      }
       if (info.isFile() && info.size <= 1024 * 1024) {
         const build = readBuild(JSON.parse(await readFile(file, 'utf8')))
         if (build) Object.assign(data, { buildVersion: build.version, buildFingerprint: build.fingerprint })
@@ -161,7 +170,7 @@ async function serve(
     return
   }
   if (path === '/') path = '/index.html'
-  if (path === '/build.json') res.setHeader('Cache-Control', 'no-store')
+  if (path === '/build.json' || path === '/version.json') res.setHeader('Cache-Control', 'no-store')
   const type = mime.get(extname(path))
   if (
     !type ||
@@ -186,8 +195,32 @@ async function serve(
     res.writeHead(404).end()
     return
   }
-  if (/^\/assets\/[^/]+-[\w-]{8,}\.\w+$/.test(path)) {
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  const immutable = /^\/assets\/[^/]+-[\w-]{8,}\.\w+$/.test(path)
+  if (immutable) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  const compressible = immutable && /\.(js|css)$/.test(path) && info.size >= 1024 && info.size <= 1024 * 1024
+  if (compressible) res.setHeader('Vary', 'Accept-Encoding')
+  const gzip = compressible && !req.headers.range && acceptsGzip(req.headers['accept-encoding'])
+  // Plain HTTP clients cannot use a service worker. Revalidate static
+  // recordings, fonts and portraits on repeat visits without resending them.
+  // The stat marker is weak, so it never authorizes a byte-range splice.
+  const tag = '"' + [info.ino, info.ctimeMs, info.mtimeMs, info.size, gzip ? 'gz' : 'id'].join('-') + '"'
+  if (res.getHeader('Cache-Control') !== 'no-store') {
+    res.setHeader('ETag', 'W/' + tag)
+    const match = req.headers['if-none-match']
+    if (match && match.split(',').some((part) => part.trim() === '*' || part.trim().replace(/^W\//, '') === tag)) {
+      res.writeHead(304).end()
+      return
+    }
+  }
+  if (gzip) {
+    const body = await assets.get(file, info.size, tag)
+    res.writeHead(200, {
+      'Content-Type': type,
+      'Content-Encoding': 'gzip',
+      'Content-Length': body.byteLength,
+    })
+    res.end(req.method === 'HEAD' ? undefined : body)
+    return
   }
   // Mobile media players probe audio with a single byte range.
   let range: { start: number; end: number } | undefined
@@ -270,6 +303,7 @@ export function createHost(
   history = new MatchHistory(null),
 ) {
   const limits = new Map<string, { seen: number; bucket: Bucket }>()
+  const assets = new StaticCache()
   const reports = new HistoryFeeds(history)
   const rooms = new Rooms(factory, (frame, timeline, seats) => {
     const match = saveMatch(frame, timeline, seats, Date.now())
@@ -277,7 +311,7 @@ export function createHost(
   })
   const ticks = roomTimer((now) => rooms.update(now))
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000 }, (req, res) => {
-    serve(req, res, dist, rooms, speech, reports, limits).catch(() => {
+    serve(req, res, dist, rooms, speech, reports, limits, assets).catch(() => {
       if (!res.headersSent) res.writeHead(404)
       res.end()
     })

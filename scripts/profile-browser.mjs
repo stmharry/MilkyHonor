@@ -40,31 +40,39 @@ const bundle = await build({
     {
       name: 'scene-probes',
       setup(build) {
-        build.onLoad({ filter: /\/(?:terrain\/paving|art\/index|view\/pieces)\.ts$/ }, ({ path }) => {
-          const [name, stat] = path.endsWith('paving.ts')
-            ? ['paving', 'paving']
-            : path.endsWith('pieces.ts')
-              ? ['makePiece', 'piece']
-              : ['makeActor', 'actor']
-          const code = readFileSync(path, 'utf8')
-          const anchor = 'export function ' + name + '('
-          assert.ok(code.includes(anchor), path)
-          const wrapper =
-            '\nexport function ' +
-            name +
-            '(...args){ const t=performance.now();let p;if(window.countPaving&&"' +
-            stat +
-            '"==="paving"){window.countPaving(()=>p=original' +
-            name +
-            '(...args))}else p=original' +
-            name +
-            '(...args);window.runs.' +
-            stat +
-            '.push({ms:performance.now()-t,w:p.width,h:p.height});' +
-            (stat === 'paving' ? 'if(window.uploadPaving)window.uploadPaving(p,t);' : '') +
-            'return p }'
-          return { loader: 'ts', contents: code.replace(anchor, 'function original' + name + '(') + wrapper }
-        })
+        build.onLoad(
+          { filter: /\/(?:terrain\/(?:paving|inlay)|art\/index|view\/pieces)\.ts$/ },
+          ({ path }) => {
+            const [name, stat] = path.endsWith('inlay.ts')
+              ? ['inlay', 'paving']
+              : path.endsWith('paving.ts')
+                ? ['paving', 'paving']
+                : path.endsWith('pieces.ts')
+                  ? ['makePiece', 'piece']
+                  : ['makeActor', 'actor']
+            const code = readFileSync(path, 'utf8')
+            const anchor = 'export function ' + name + '('
+            assert.ok(code.includes(anchor), path)
+            const wrapper =
+              '\nexport function ' +
+              name +
+              '(...args){ const t=performance.now();let p;if(window.countPaving&&"' +
+              stat +
+              '"==="paving"){window.countPaving(()=>p=original' +
+              name +
+              '(...args))}else p=original' +
+              name +
+              '(...args);window.runs.' +
+              stat +
+              '.push({ms:performance.now()-t,w:p.width,h:p.height});' +
+              (stat === 'paving' ? 'if(window.uploadPaving)window.uploadPaving(p,t);' : '') +
+              'return p }'
+            return {
+              loader: 'ts',
+              contents: code.replace(anchor, 'function original' + name + '(') + wrapper,
+            }
+          },
+        )
       },
     },
   ],
@@ -109,6 +117,40 @@ async function run() {
         route.fulfill({ contentType: 'text/javascript', body: bundle.outputFiles[0].text }),
       )
     return page
+  }
+  if (process.env.PROBE === '1') {
+    const data = { version, revision, engine: report.engine, rows: [] }
+    for (const map of ['classic', 'aram']) {
+      for (let i = 0; i < iterations; i++) {
+        const page = await pageFor(true)
+        const session = await page.context().newCDPSession(page)
+        const heap = async () => {
+          await session.send('HeapProfiler.collectGarbage')
+          return (await session.send('Runtime.getHeapUsage')).usedSize
+        }
+        await page.goto(site + '?map=' + map)
+        await page.waitForFunction(() => !!window.profile)
+        const before = await heap()
+        const cold = await page.evaluate(() => window.profile.start())
+        if (!i) await page.screenshot({ path: join(out, map + '-entry.png') })
+        const setup = await page.evaluate(() => window.profile.fight())
+        assert.equal(setup.visible, 20)
+        const frames = await page.evaluate(() => window.profile.frames(12))
+        if (!i) await page.screenshot({ path: join(out, map + '-crowd.png') })
+        const active = await heap()
+        const disposed = await page.evaluate(() => window.profile.close())
+        assert.equal(disposed.geometries, 0)
+        const final = await heap()
+        await page.evaluate(() => window.profile.stop())
+        data.rows.push({ map, cold, setup, frames, before, active, final, disposed })
+        await session.detach()
+        await page.close()
+        console.log(map, i, cold.bake, before, active, final, disposed)
+      }
+    }
+    assert.deepEqual(errors, [])
+    writeFileSync(join(out, 'probe.json'), JSON.stringify(data, null, 2) + '\n')
+    return
   }
   // The short trials capture the first frames of a fight. Take a longer
   // sample in a separate context to distinguish steady cost from cold spikes.

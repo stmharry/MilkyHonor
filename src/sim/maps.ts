@@ -253,7 +253,16 @@ export function constrain(a:Arena,from:Vec,to:Vec,radius:number,walls:Wall[]=[],
   return start
 }
 
-function sight(a:Arena,f:Frame,team:Team,p:Vec,stealth:boolean,exposed=false) {
+type View = Pick<Frame, 'time' | 'walls' | 'units'>
+
+// An observation queries the same team for every unit, shot and event.
+// Keep this list local to one synchronous observation. Even within a tick,
+// a skill may change a source's team, health or position before the next one.
+export function observers(frame: Frame, team: Team): View {
+  return { time: frame.time, walls: frame.walls, units: frame.units.filter(u => u.team===team && u.hp>0) }
+}
+
+function sight(a:Arena,f:View,team:Team,p:Vec,stealth:boolean,exposed=false) {
   const grass=exposed?-1:inBrush(a,p)
   const x=p.x, z=p.z
   for (const source of f.units) {
@@ -270,11 +279,11 @@ function sight(a:Arena,f:Frame,team:Team,p:Vec,stealth:boolean,exposed=false) {
   return false
 }
 
-export function lit(a:Arena,frame:Frame,team:Team,p:Vec):boolean {
+export function lit(a:Arena,frame:View,team:Team,p:Vec):boolean {
   return sight(a,frame,team,p,false)
 }
 
-export function visible(a:Arena,frame:Frame,team:Team,u:Unit):boolean {
+export function visible(a:Arena,frame:View,team:Team,u:Unit):boolean {
   if (u.team===team || u.kind==='tower' || u.kind==='crystal') return true
   // Scouts mark an enemy through fog. A basic attack only breaks cover
   // inside local allied vision and still respects intervening rock walls.

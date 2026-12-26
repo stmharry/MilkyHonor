@@ -67,3 +67,45 @@ test('delta expansion rejects identity changes and invalid scalars without touch
   assert.deepEqual(before, saved)
   assert.deepEqual(expand(before, d), history.current)
 })
+
+test('unit patches detach mutable engine fields and replace rows on optional field deletion', () => {
+  const frame = duel()
+  const unit = frame.roster[0]
+  unit.accessory = 'exam'
+  unit.buffs.slow = { until: 9, value: 0.25, source: 1 }
+  unit.state.chin = 3
+  const history = new Snapshots()
+  history.update(frame)
+  const initial = history.current!
+  const saved = structuredClone(initial)
+  frame.tick++
+  unit.stats.speed = 7.1234
+  unit.score.damage += 222.9997
+  unit.hp = 0.002
+  unit.dir.x = 0.011
+  unit.buffs.slow.value = 0.5
+  delete unit.state.chin
+  const first = history.update(frame)
+  const changed = history.current!
+  const row = changed.roster[0]
+  assert.equal(row.hp, 0.1)
+  assert.equal(row.stats.speed, 7.123)
+  assert.equal(row.score.damage, 223)
+  assert.equal(row.buffs.slow?.value, 0.5)
+  assert.equal(row.dir.x, 0.01)
+  assert(!('chin' in row.state))
+  assert.deepEqual(expand(initial, JSON.parse(JSON.stringify(first))), changed)
+  frame.tick++
+  delete unit.accessory
+  delete unit.buffs.slow
+  const next = history.update(frame)
+  const current = history.current!
+  assert.deepEqual(expand(changed, JSON.parse(JSON.stringify(next))), current)
+  assert.equal(row.accessory, 'exam')
+  assert.equal(row.buffs.slow?.value, 0.5)
+  assert(!('accessory' in current.roster[0]))
+  assert(!('slow' in current.roster[0].buffs))
+  assert.strictEqual(current.roster[0].stats, row.stats)
+  assert.deepEqual(initial, saved)
+  assert.equal(unit.hp, 0.002)
+})

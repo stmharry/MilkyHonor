@@ -337,8 +337,8 @@ export class Battle {
       p.seen = f.time
       const target = (me?.target ?? view?.lock) === u.id
       ring.visible = champion(u) || target
-      ring.material = this.actors.rings[target ? 4 : own ? 2 : u.team === 2 ? 3 : u.team]
-      ring.scale.setScalar((actor ? 1.14 : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1))
+      ring.color = target ? 4 : own ? 2 : u.team === 2 ? 3 : u.team
+      ring.radius = (actor ? 1.14 : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1)
       if (actor) {
         p.poseSpeed = T.MathUtils.damp(p.poseSpeed, u.moving ? u.stats.speed : 0, 18, dt)
         const pose = battlePose(u, f, p.poseSpeed, own ? ages : undefined)

@@ -207,6 +207,8 @@ export class Hybrid {
   private cache = new Map<Key, AudioBuffer>()
   private last = new Map<string, number>()
   private active = new Map<AudioBufferSourceNode, () => void>()
+  private levels: GainNode[] = []
+  private sides: StereoPannerNode[] = []
   private paused = false
   private loaded?: Promise<boolean>
   private random: () => number
@@ -308,7 +310,7 @@ export class Hybrid {
     const duration = Math.min(entry?.duration ?? buffer.duration, o.trim ?? Infinity)
     if (!(duration > 0) || !Number.isFinite(rate + when + duration)) return false
     const source = ctx.createBufferSource(),
-      level = ctx.createGain()
+      level = this.levels.pop() ?? ctx.createGain()
     source.playbackRate.value = rate
     source.buffer = buffer
     const stop = when + duration / rate
@@ -323,7 +325,7 @@ export class Hybrid {
       level.gain.linearRampToValueAtTime(0, stop)
     }
     const pan = clamp(o.pan || 0, -0.55, 0.55)
-    const side = pan && ctx.createStereoPanner ? ctx.createStereoPanner() : undefined
+    const side = pan && ctx.createStereoPanner ? (this.sides.pop() ?? ctx.createStereoPanner()) : undefined
     source.connect(level)
     if (side) {
       side.pan.value = pan
@@ -331,11 +333,20 @@ export class Hybrid {
       side.connect(this.out)
     } else level.connect(this.out)
     const drop = () => {
+      if (!this.active.delete(source)) return
       source.onended = null
-      this.active.delete(source)
       source.disconnect()
       level.disconnect()
       side?.disconnect()
+      // Buffer sources are single-use. Recycle only the disconnected channel
+      // nodes, clearing even delayed fades when mute interrupts a burst.
+      if (!this.abort.signal.aborted) {
+        if (level.gain.cancelScheduledValues) {
+          level.gain.cancelScheduledValues(0)
+          this.levels.push(level)
+        }
+        if (side) this.sides.push(side)
+      }
     }
     source.onended = drop
     this.active.set(source, drop)
@@ -396,6 +407,7 @@ export class Hybrid {
     this.abort.abort()
     this.reset()
     this.bank = undefined
+    this.levels.length = this.sides.length = 0
     this.cache.clear()
     if (typeof this.ctx.createWaveShaper === 'function') this.out.disconnect()
   }

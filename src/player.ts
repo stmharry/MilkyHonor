@@ -2,3 +2,4 @@
 export { Meta } from './meta/index.ts'
 export { Home } from './ui/home.ts'
 export { Showcase } from './view/showcase.ts'
+export { Surface } from './view/surface.ts'

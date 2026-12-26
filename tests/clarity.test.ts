@@ -6,7 +6,7 @@ import { heroes } from '../src/sim/heroes.ts'
 import type { Frame, Lang, Team } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 import { Minimap } from '../src/ui/hud/minimap.ts'
-import { scoreboard, updateScores } from '../src/ui/hud/panels.ts'
+import { scoreboard, bindScores } from '../src/ui/hud/panels.ts'
 
 const require = createRequire(import.meta.url)
 require.extensions['.css'] = () => {}
@@ -166,7 +166,8 @@ test('scoreboard updates readiness for self and teammates without adding an enem
   const panel = new ElementStub()
   const hidden = (id: number) =>
     panel.querySelector(`[data-player="${id}"]`).querySelector('[data-ult-ready]').hidden
-  const update = () => updateScores(panel as unknown as HTMLElement, f, b)
+  const render = bindScores(panel as unknown as HTMLElement, b)
+  const update = () => render(f)
   update()
   assert.deepEqual([hidden(1), hidden(2)], [false, true])
   me.cd[2] = 0.05

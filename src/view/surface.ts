@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RenderBudget } from './quality.ts'
 
 export type Quality = 'auto' | 'detail' | 'battery'
 
@@ -6,10 +7,7 @@ export type Quality = 'auto' | 'detail' | 'battery'
 export class Surface {
   readonly gl: T.WebGLRenderer
   private setting: Quality = 'auto'
-  private poor = 0
-  private good = 0
-  private count = 0
-  private elapsed = 0
+  private budget = new RenderBudget()
   private ratio = 0
   private measure = true
   private invalidate = () => {
@@ -56,20 +54,13 @@ export class Surface {
   quality(q: Quality) {
     this.setting = q
     this.low = q === 'battery'
-    this.poor = this.good = this.count = this.elapsed = 0
+    this.budget = new RenderBudget()
     this.size()
   }
-  sample(dt: number) {
-    if (this.setting !== 'auto' || dt <= 0 || dt > 0.45) return
-    this.count++
-    this.elapsed += dt
-    if (this.elapsed < 1.1) return
-    const fps = this.count / this.elapsed
-    this.poor = fps < 34 ? this.poor + 1 : 0
-    this.good = fps > 54 ? this.good + 1 : 0
-    if (this.poor >= 2) this.low = true
-    if (this.good >= 9) this.low = false
-    this.count = this.elapsed = 0
+  sample(dt: number, workMs: number) {
+    if (this.setting !== 'auto') return
+    this.budget.sample(dt, workMs)
+    this.low = this.budget.tier === 2
   }
   size() {
     // Called on every frame for adaptive quality. Only read layout after a
@@ -81,8 +72,9 @@ export class Surface {
       h = Math.max(innerHeight, this.gl.domElement.clientHeight)
       this.measure = false
     }
-    const target = this.low ? 1050000 : this.setting === 'detail' ? 4000000 : 2550000
-    const d = Math.min(devicePixelRatio || 1, this.low ? 1.18 : 2, Math.sqrt(target / (w * h)))
+    const middle = this.budget.tier === 1
+    const target = this.low ? 1050000 : this.detail ? 4000000 : middle ? 1680000 : 2550000
+    const d = Math.min(devicePixelRatio || 1, this.low ? 1.18 : middle ? 1.55 : 2, Math.sqrt(target / (w * h)))
     if (this.width === w && this.height === h && Math.abs(this.ratio - d) < 0.01) return false
     this.width = w
     this.height = h

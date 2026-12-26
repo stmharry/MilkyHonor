@@ -11,7 +11,7 @@ import { Clarity } from './hud/clarity.ts'
 import { Signals } from './hud/signals.ts'
 import { SignalBudget, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
-import { kda, scoreboard, skills, updateScores } from './hud/panels.ts'
+import { kda, scoreboard, skills, bindScores } from './hud/panels.ts'
 import { Shop } from './hud/shop.ts'
 import './hud.css'
 
@@ -37,6 +37,7 @@ export class Hud {
   private shop: Shop
   private panel: HTMLElement
   private active?: Panel
+  private scoreUpdate?: (frame: Frame) => void
   private lastTick = -1
   private feed: Notice[] = []
   private pending: Notice[] = []
@@ -212,6 +213,7 @@ export class Hud {
     this.signals.release()
     this.clarity.release()
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+    this.scoreUpdate = undefined
     this.active = name
     this.b.modal(true, name === 'shop')
     this.get('.mh-shade').hidden = false
@@ -223,12 +225,14 @@ export class Hud {
     else if (name === 'skills') this.panel.innerHTML = skills(this.b)
     else {
       this.panel.innerHTML = scoreboard(this.b)
-      updateScores(this.panel, this.b.frame(), this.b)
+      this.scoreUpdate = bindScores(this.panel, this.b)
+      this.scoreUpdate(this.b.frame())
     }
   }
 
   private close() {
     if (!this.active) return
+    this.scoreUpdate = undefined
     this.active = undefined
     this.get('.mh-shade').hidden = true
     this.panel.replaceChildren()
@@ -266,7 +270,7 @@ export class Hud {
     for (let i = 0; i < seen.length; i++) {
       const u = seen[i]
       const lock = this.targetList[i]
-      const hp = Math.max(0, Math.min(100, (u.hp / u.stats.hp) * 100))
+      const hp = Math.max(0, Math.min(100, Math.ceil((u.hp / u.stats.hp) * 100)))
       const pressed = me.target === u.id
       if (lock.hp !== hp) {
         lock.hp = hp
@@ -440,7 +444,7 @@ export class Hud {
     this.events(f)
     this.shop.updateQuick(f, me)
     if (this.active === 'shop') this.shop.update(this.panel)
-    if (this.active === 'score') updateScores(this.panel, f, b)
+    this.scoreUpdate?.(f)
   }
 
   dispose() {

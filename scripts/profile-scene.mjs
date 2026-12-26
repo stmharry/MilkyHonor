@@ -11,7 +11,8 @@ import { portrait } from '../src/ui/words.ts'
 
 const now = () => performance.now()
 const seed = 186
-const fresh = () => new Game({ mode: 'classic', players: [], seed })
+const arena = new URL(location.href).searchParams.get('map') || 'classic'
+const fresh = () => new Game({ mode: arena, players: [], seed })
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const profiles = (window.runs = { paving: [], actor: [], piece: [] })
 const surface = new Surface(document.querySelector('#scene'))

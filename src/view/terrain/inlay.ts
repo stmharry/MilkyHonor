@@ -8,10 +8,9 @@ const team = ['#479cc4', '#d86e54']
 
 // Paint directly in arena coordinates. Keep the entire walkable surface at
 // y=0, including the metalwork and the recessed sockets under the pickups.
-export function inlay(arena: Arena) {
+export function inlay(arena: Arena, density: number) {
   const { width: w, height: h } = arena
   const canvas = document.createElement('canvas')
-  const density = Math.min(28, Math.floor(2688 / Math.max(w, h)))
   canvas.width = w * density
   canvas.height = h * density
   const c = canvas.getContext('2d', { willReadFrequently: true })!
@@ -34,14 +33,19 @@ export function inlay(arena: Arena) {
     c.arc(x, z, r, 0, tau)
     fill(color)
   }
+  const washes = new Map<string, CanvasGradient>()
   function wash(x: number, z: number, r: number, tint: string, aspect = 1) {
+    let g = washes.get(tint)
+    if (!g) {
+      g = c.createRadialGradient(0, 0, 0.43, 0, 0, 1)
+      g.addColorStop(0, tint)
+      g.addColorStop(1, tint.slice(0, 7) + '00')
+      washes.set(tint, g)
+    }
     c.save()
     c.translate(x, z)
-    c.scale(1, aspect)
-    const g = c.createRadialGradient(0, 0, r * 0.43, 0, 0, r)
-    g.addColorStop(0, tint)
-    g.addColorStop(1, tint.slice(0, 7) + '00')
-    circle(0, 0, r, g)
+    c.scale(r, r * aspect)
+    circle(0, 0, 1, g)
     c.restore()
   }
   function ring(r: number, color: string, size: number, a = 0, b = tau) {

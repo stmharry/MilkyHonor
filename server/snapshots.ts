@@ -1,5 +1,5 @@
 import type { Frame, Unit } from '../src/sim/types.ts'
-import { frequent, packField, packUnit, type Change, type Delta } from '../src/net/protocol.ts'
+import { unitColumns, frequent, packField, packUnit, type Change, type Delta } from '../src/net/protocol.ts'
 
 type Fields = Record<string, unknown>
 const bits = new Map<string, number>(frequent.map((key, i) => [key, 1 << i]))
@@ -8,6 +8,7 @@ const bits = new Map<string, number>(frequent.map((key, i) => [key, 1 << i]))
 // detached storage once, then share it across the player baseline and tape.
 // Rounding never touches the engine, including buff timers or collision math.
 function snapshot(value: unknown, old: unknown, key: string): unknown {
+  if (value === old) return old
   if (typeof value === 'number') {
     if (Number.isInteger(value)) return value || 0
     const scale =
@@ -42,7 +43,9 @@ function snapshot(value: unknown, old: unknown, key: string): unknown {
       else out[k] = v
     }
   }
-  if (prev)
+  // These four structs have required numeric fields and no optional keys.
+  // Sparse status dictionaries still need their full deletion pass.
+  if (prev && key !== 'stats' && key !== 'score' && key !== 'dir' && key !== 'spawn')
     for (const k in prev)
       if (!Object.hasOwn(source, k)) {
         out ??= { ...prev }
@@ -51,10 +54,52 @@ function snapshot(value: unknown, old: unknown, key: string): unknown {
   return out ?? prev ?? {}
 }
 
+function patch<T extends { id: number }>(row: T, mask: number, extra?: Fields): Change<T> {
+  const values: [number, number, ...unknown[]] = [row.id, mask]
+  for (let m = mask; m; m &= m - 1) {
+    const key = frequent[31 - Math.clz32(m & -m)]
+    values.push(packField(key, (row as Fields)[key]))
+  }
+  if (extra) values.push(extra)
+  return values
+}
+
+// The wire layout covers every Unit member. Compare each column once instead
+// of walking all 46 fields four times to discover changes and deletions.
+// No live object enters history, even when a nested branch changed in place.
+function updateUnit<T extends { id: number }>(live: T, before: T, changes: Change<T>[]): T {
+  const source = live as Fields
+  const previous = before as Fields
+  let next: Fields | undefined
+  let mask = 0
+  let extra: Fields | undefined
+  let replace = false
+  for (const key of unitColumns) {
+    const old = previous[key]
+    const current = source[key]
+    if (current === old) continue
+    const value = snapshot(current, old, key)
+    if (value === old) continue
+    next ??= { ...previous }
+    if (value === undefined) {
+      delete next[key]
+      replace = true
+    } else {
+      next[key] = value
+      const bit = bits.get(key)
+      if (bit) mask |= bit
+      else (extra ??= {})[key] = value
+    }
+  }
+  const row = (next ?? before) as T
+  changes.push(!next ? row.id : replace ? packUnit(row as unknown as Unit) : patch(row, mask, extra))
+  return row
+}
+
 function delta<T extends { id: number }>(row: T, before: T | undefined, unit: boolean): Change<T> {
   if (row === before) return row.id
   if (!before) return unit ? packUnit(row as unknown as Unit) : row
-  for (const key in before) if (!Object.hasOwn(row, key)) return unit ? packUnit(row as unknown as Unit) : row
+  for (const key in before) if (!Object.hasOwn(row, key)) return row
   let mask = 0
   let extra: Fields | undefined
   for (const key in row)
@@ -63,13 +108,7 @@ function delta<T extends { id: number }>(row: T, before: T | undefined, unit: bo
       if (bit) mask |= bit
       else (extra ??= {})[key] = row[key]
     }
-  const patch: [number, number, ...unknown[]] = [row.id, mask]
-  for (let m = mask; m; m &= m - 1) {
-    const key = frequent[31 - Math.clz32(m & -m)]
-    patch.push(packField(key, (row as Fields)[key]))
-  }
-  if (extra) patch.push(extra)
-  return patch
+  return patch(row, mask, extra)
 }
 
 class Rows<T extends { id: number }> {
@@ -89,10 +128,10 @@ class Rows<T extends { id: number }> {
         continue
       }
       const before = this.latest.get(live.id)
-      const row = snapshot(live, before, '') as T
+      const row = unit && before ? updateUnit(live, before, changes) : (snapshot(live, before, '') as T)
       next.set(row.id, row)
       this.rows.push(row)
-      changes.push(delta(row, before, unit))
+      if (!unit || !before) changes.push(delta(row, before, unit))
     }
     this.latest = next
     return changes

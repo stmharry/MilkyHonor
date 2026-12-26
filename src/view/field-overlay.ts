@@ -8,6 +8,7 @@ import type { Battle } from './battle.ts'
 import { activeSignals, drawBeacons, drawRipples, type FieldBox } from './beacons.ts'
 import { FogGrid } from './fog-grid.ts'
 import { CombatLabels } from './combat-labels.ts'
+import { overlayRatio } from './quality.ts'
 export { combatText } from './combat-labels.ts'
 
 const tau = 2 * Math.PI
@@ -315,7 +316,7 @@ export class Overlay {
   ) {
     const { b, c, canvas } = this
     const { width: w, height: h } = b.surface
-    const d = Math.min(devicePixelRatio || 1, b.surface.low ? 1.25 : 2)
+    const d = overlayRatio(w, h, devicePixelRatio, b.surface.low, b.surface.detail)
     if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) {
       canvas.width = Math.round(w * d)
       canvas.height = Math.round(h * d)

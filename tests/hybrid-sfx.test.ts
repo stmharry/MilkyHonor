@@ -112,8 +112,14 @@ class Node {
 }
 class Gain extends Node {
   ramp = [0, 0]
+  cancelled = 0
   gain = {
     value: 0,
+    cancelScheduledValues: (since: number) => {
+      assert.equal(since, 0)
+      this.cancelled++
+      this.ramp = [0, 0]
+    },
     setValueAtTime() {},
     linearRampToValueAtTime: (level: number, end: number) => {
       this.ramp = [level, end]
@@ -198,7 +204,7 @@ test('the bank loads once, switches atomically and schedules rate-correct fades,
     clock.currentTime++
     assert(h.play(key, { pan: -1, delay: 0.125, rate: 1.1, trim: 0.2 }))
     const s = sources[index + 1],
-      l = gains[index + 1],
+      l = s.output as Gain,
       e = manifest[key]
     assert.equal(s.buffer, sources[1].buffer)
     assert.equal(pans.at(-1)?.value, -0.55)
@@ -211,6 +217,8 @@ test('the bank loads once, switches atomically and schedules rate-correct fades,
     assert(!s.output && !l.output)
   }
   assert.equal(h.voices, 1)
+  assert.equal(gains.length, 2)
+  assert.equal(pans.length, 2)
   h.dispose()
   assert(sources[0].stopped)
   assert.equal(h.voices, 0)
@@ -319,7 +327,7 @@ test('damage, repeated hits, critical bass and takedown tiers affect playback ra
   clock.currentTime++
   h.reset()
   assert(h.impact(55, true, 1))
-  assert(Math.abs(gains[5].gain.value / gains[4].gain.value - 0.48) < 1e-7)
+  assert(Math.abs((sources[5].output as Gain).gain.value / (sources[4].output as Gain).gain.value - 0.48) < 1e-7)
   h.reset()
   const rates: number[] = []
   for (let i = 1; i <= 5; i++) {
@@ -334,4 +342,27 @@ test('damage, repeated hits, critical bass and takedown tiers affect playback ra
   clock.currentTime++
   assert(h.takedown(1, false))
   assert(sources.at(-1)!.playbackRate.value < rates[0])
+})
+
+test('mute clears delayed fades and an old ended callback cannot release a reused channel', () => {
+  const { h, sources, gains, pans } = rig()
+  assert(h.play('jab', { delay: 1, pan: 0.4 }))
+  const late = sources[0].onended!
+  assert(gains[0].ramp[1] > 2)
+  h.mute(true)
+  assert.equal(gains[0].cancelled, 1)
+  assert(!gains[0].output)
+  h.mute(false)
+  assert(h.play('jab'))
+  late()
+  assert.equal(h.voices, 1)
+  assert.equal(sources[1].output, gains[0])
+  assert(gains[0].output && gains[0].ramp[1] < 2)
+  sources[1].onended!()
+  assert(h.play('crack', { pan: -0.25 }))
+  assert.equal(pans[0].value, -0.25)
+  assert.equal(pans.length, 1)
+  assert.equal(gains.length, 1)
+  h.dispose()
+  assert(!gains[0].output)
 })

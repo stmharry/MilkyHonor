@@ -14,7 +14,7 @@ import type { Lobby } from './ui/lobby.ts'
 import { portrait } from './ui/words.ts'
 import { Sound } from './view/audio.ts'
 import type { Showcase } from './view/showcase.ts'
-import { Surface } from './view/surface.ts'
+import type { Surface } from './view/surface.ts'
 import './home.css'
 
 // Safari emits dedicated pinch gestures. Leave touch and pointer streams
@@ -107,14 +107,26 @@ function updateNotice(status: UpdateNotice) {
 }
 
 function start() {
-  // Begin fetching the selected route while the renderer and audio bus
-  // initialize. A TV invitation must never preload the player gallery.
+  // A TV invitation may sit on the standings all evening. Only pull in
+  // Three.js and allocate its drawing buffer for a stage or live field.
   const query = new URL(location.href).searchParams
   const tv = milestone >= 5 && query.get('spectate') === '1'
   const initial = tv ? { broadcast: import('./broadcast/index.ts') } : { player: import('./player.ts') }
   const canvas = get('scene') as HTMLCanvasElement
-  const surface = new Surface(canvas)
-  surface.quality(prefs.quality)
+  let surface: Surface | undefined
+  let rendererError: unknown
+  function renderer(Renderer: typeof Surface) {
+    if (!surface) {
+      try {
+        surface = new Renderer(canvas)
+      } catch (error) {
+        rendererError = error
+        throw error
+      }
+      surface.quality(prefs.quality)
+    }
+    return surface
+  }
   const sound = new Sound()
   let home: Home | undefined
   let meta: Meta
@@ -175,7 +187,10 @@ function start() {
       } else {
         loading = true
         transition++
-        get('loading-message').textContent = tx(prefs.lang, '載入失敗', 'Unable to load', '加载失败')
+        get('loading-message').textContent =
+          error === rendererError
+            ? tx(prefs.lang, '請啟用 WebGL 2 後重新整理', 'Enable WebGL 2 and reload', '请启用 WebGL 2 后重新加载')
+            : tx(prefs.lang, '載入失敗', 'Unable to load', '加载失败')
         const retry = get('loading-retry')
         retry.hidden = false
         retry.textContent = tx(prefs.lang, '重新載入', 'Reload', '重新加载')
@@ -216,8 +231,9 @@ function start() {
 
   function players(thenRoom = false) {
     const player = initial.player ?? import('./player.ts')
-    void enter(thenRoom ? 'lobby' : 'home', player, ({ Home, Meta, Showcase }) => {
-      const stage = (showcase = new Showcase(surface, get('spot')))
+    void enter(thenRoom ? 'lobby' : 'home', player, ({ Home, Meta, Showcase, Surface }) => {
+      const display = renderer(Surface)
+      const stage = (showcase = new Showcase(display, get('spot')))
       meta = new Meta(
         panels,
         portrait,
@@ -226,7 +242,7 @@ function start() {
           void enter('panel', import('./meta/screens.ts'), ({ Panels }) => mount(Panels))
         },
       )
-      home = new Home(menu, surface, stage, sound, meta, {
+      home = new Home(menu, display, stage, sound, meta, {
         play: solo,
         rooms: () => rooms(),
         spectate: () => spectate(false),
@@ -266,7 +282,7 @@ function start() {
     document.body.dataset.page = page
     if (hideStage) {
       showcase?.hide()
-      surface.gl.clear()
+      surface?.gl.clear()
     }
   }
 
@@ -289,7 +305,7 @@ function start() {
     void enter('broadcast', broadcast, ({ Broadcast }) => {
       change('broadcast')
       sound.play(false)
-      cast = new Broadcast(panels, surface, prefs.lang, portrait, back, direct, sound.effects, updates)
+      cast = new Broadcast(panels, renderer, prefs.lang, portrait, back, direct, sound.effects, updates)
     })
   }
   function rooms(returning?: PartyReturn) {
@@ -353,7 +369,7 @@ function start() {
         if (armed()) session.setBoost?.(true)
         match = mountMatch({
           host,
-          surface,
+          surface: surface!,
           sound,
           session,
           online: !!remote,
@@ -388,11 +404,12 @@ function start() {
     const raw = previous ? (time - previous) / 1000 : 1 / 60
     previous = time
     const dt = Math.min(0.2, Math.max(0, raw))
-    if (match || cast) surface.sample(raw)
-    if (surface.size()) showcase?.reframe()
+    const started = performance.now()
+    if (surface?.size()) showcase?.reframe()
     if (match) match.draw(dt)
     else if (cast) cast.draw(dt)
     else showcase?.draw(Math.min(dt, 0.075))
+    if (match || cast) surface?.sample(raw, performance.now() - started)
   }
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()

@@ -7,7 +7,7 @@ import { playTest } from './play-test.mjs'
 
 if (process.env.SITE) throw Error('Use the local release for the offline chunk test')
 const release = JSON.parse(readFileSync(join(process.env.DIST || 'dist', 'build.json')))
-const layers = ['player', 'lobby', 'draft', 'aram-draft', 'screens', 'broadcast', 'match', 'game']
+const layers = ['engine', 'player', 'lobby', 'draft', 'aram-draft', 'screens', 'broadcast', 'coverage', 'match', 'game']
 const chunks = Object.fromEntries(
   layers.map((layer) => {
     const entries = release.assets.filter(
@@ -43,7 +43,7 @@ await playTest(
     }
 
     await page.locator('.release .ready').waitFor()
-    assert.deepEqual(await loaded(), ['player'], 'home eagerly fetched a feature')
+    assert.deepEqual(await loaded(), ['engine', 'player'], 'home eagerly fetched a feature')
     const cached = await page.evaluate(
       async (paths) => {
         return Promise.all(paths.map(async (path) => !!(await caches.match(path))))
@@ -64,7 +64,7 @@ await playTest(
     await page.goto(site + '?test=split&server=wss%3A%2F%2Fexample.invalid%2Fws')
     await home()
     await page.locator('.release .ready').waitFor()
-    assert.deepEqual(await loaded(), ['player'])
+    assert.deepEqual(await loaded(), ['engine', 'player'])
     assert.equal(await page.evaluate(() => !!navigator.serviceWorker.controller), true)
     await tap('#menu .tools [data-meta=prep]')
     await page.locator('.mh-meta[open]').waitFor()
@@ -76,14 +76,14 @@ await playTest(
     await tap('[data-mode=aram]')
     await tap('[data-act=play]')
     await exit('[data-aram-back]')
-    assert.deepEqual(await loaded(), ['player', 'lobby', 'draft', 'aram-draft', 'screens'])
+    assert.deepEqual(await loaded(), ['engine', 'player', 'lobby', 'draft', 'aram-draft', 'screens'])
     await tap('[data-mode=duel]')
     await tap('[data-act=play]')
     await page.locator('#match .mc-r').waitFor()
     await ready()
     assert.deepEqual(
       await loaded(),
-      layers.filter((k) => k !== 'broadcast'),
+      layers.filter((k) => k !== 'broadcast' && k !== 'coverage'),
     )
     const control = await page.locator('.mc-r').boundingBox()
     assert(control && control.width >= 35 && control.height >= 35, 'missing match CSS')

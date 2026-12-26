@@ -31,7 +31,7 @@ const clips = []
 const assets = readdirSync('dist', { recursive: true })
   .filter(
     (path) =>
-      !['.nojekyll', 'sw.js', 'build.json', 'index.html', 'play.html'].includes(path) &&
+      !['.nojekyll', 'sw.js', 'build.json', 'version.json', 'index.html', 'play.html'].includes(path) &&
       statSync('dist/' + path).isFile(),
   )
   .map((path) => path.replaceAll('\\', '/'))
@@ -68,6 +68,10 @@ for (const path of ['index.html', 'play.html']) {
   assets.push(asset(path, bytes))
 }
 const inventory = { version, revision, fingerprint, assets }
+// Keep the 30-second update probe independent of the full asset inventory.
+const identity = Buffer.from(JSON.stringify({ version, fingerprint }))
+writeFileSync('dist/version.json', identity)
+assets.push(asset('version.json', identity))
 const sw = worker.replace('__INVENTORY__', JSON.stringify(inventory))
 writeFileSync('dist/sw.js', sw)
 writeFileSync('dist/build.json', JSON.stringify({ ...inventory, worker: hash(sw) }, null, 2) + '\n')

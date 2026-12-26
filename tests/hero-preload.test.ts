@@ -7,7 +7,8 @@ import { HeroVoices } from '../src/view/hero-voices.ts'
 
 const me = { id: 1, hero: 'frog', kind: 'hero' } as Unit
 const rival = { id: 2, hero: 'cat', kind: 'hero' } as Unit
-const clips = [...voiceURLs('frog', 'ultimate'), ...voiceURLs('frog', 'kill')]
+const clips = [voiceURLs('frog', 'ultimate')[0], voiceURLs('frog', 'kill')[0]]
+const nextUltimate = voiceURLs('frog', 'ultimate')[1]
 const frame = (time: number, ...events: GameEvent[]) =>
   ({ tick: time * 20, time, winner: null, events, roster: [me, rival] }) as Frame
 const cast: GameEvent = { id: 1, type: 'cast', slot: 2, source: 1, team: 0, target: 0, x: 0, z: 0, time: 1 }
@@ -42,8 +43,7 @@ function setup(t: TestContext) {
   return { audio, voices, started, requests, signals }
 }
 
-test('launch and a live cast share an unfinished decode, warming all five local combat takes', async (t) => {
-  assert.equal(clips.length, 5)
+test('launch and a live cast share a decode, then only the used cycle warms another take', async (t) => {
   const { audio, voices, requests, started } = setup(t)
   let release!: () => void
   const wait = new Promise<void>((resolve) => { release = resolve })
@@ -61,13 +61,13 @@ test('launch and a live cast share an unfinished decode, warming all five local 
   voices.update(frame(1, cast), me)
   release()
   await flush()
-  assert.deepEqual(requests, clips)
+  assert.deepEqual(requests, [...clips, nextUltimate])
   assert.deepEqual(started, [clips[0]])
-  assert.deepEqual([...voices['cache'].keys()].sort(), [...clips].sort())
+  assert.deepEqual([...voices['cache'].keys()].sort(), [...clips, nextUltimate].sort())
   voices.reset()
   voices.preload('frog')
   await flush()
-  assert.deepEqual(requests, clips)
+  assert.deepEqual(requests, [...clips, nextUltimate])
 })
 
 test('first available frame warms silently after unlock and unmute without replaying old events', async (t) => {
@@ -86,7 +86,7 @@ test('first available frame warms silently after unlock and unmute without repla
   voices.update(frame(1.05, cast), me)
   await flush()
   assert.deepEqual(requests, clips)
-  assert.equal(voices['cache'].size, 5)
+  assert.equal(voices['cache'].size, 2)
   assert.equal(started.length, 0)
 })
 
@@ -104,7 +104,7 @@ test('failed warmups stay quiet until a new cue retries the missing clip', async
   voices.update(frame(1, cast), me)
   await flush()
   assert.deepEqual(started, [clips[0]])
-  assert.deepEqual(requests, [...clips, clips[0]])
+  assert.deepEqual(requests, [...clips, clips[0], nextUltimate])
 })
 
 for (const action of ['mute', 'reset', 'winner', 'gap', 'dispose']) {
@@ -126,7 +126,7 @@ for (const action of ['mute', 'reset', 'winner', 'gap', 'dispose']) {
     if (action === 'winner') voices.update({ ...frame(2), winner: 1 }, me)
     if (action === 'gap') voices.update(frame(4, cast), me)
     if (action === 'dispose') voices.dispose()
-    assert.equal(signals.length, 5)
+    assert.equal(signals.length, 2)
     assert.ok(signals.every((s) => s.aborted))
     release()
     await flush()
@@ -134,3 +134,27 @@ for (const action of ['mute', 'reset', 'winner', 'gap', 'dispose']) {
     assert.equal(voices['cache'].size, 0)
   })
 }
+
+test('an alternate with a stalled decoder expires and can be retried on the next cast', async (t) => {
+  const { voices, requests, started, signals, audio } = setup(t)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  voices.preload('frog')
+  voices.update(frame(0), me)
+  await flush()
+  const decode = audio.decodeAudioData
+  audio.decodeAudioData = () => new Promise<string>(() => {})
+  voices.update(frame(1, cast), me)
+  await flush()
+  assert.equal(requests.at(-1), nextUltimate)
+  assert.equal(signals.at(-1)?.aborted, false)
+  voices['current']!.source!.onended!({} as Event)
+  t.mock.timers.tick(5001)
+  assert.equal(signals.at(-1)?.aborted, true)
+  assert.equal(voices['pending'].size, 0)
+  audio.decodeAudioData = decode
+  for (let i = 2; i < 7; i++) voices.update(frame(i), me)
+  voices.update(frame(7, { ...cast, id: 2, time: 7 }), me)
+  await flush()
+  assert.deepEqual(started, [clips[0], nextUltimate])
+  assert.equal(requests.filter((url) => url === nextUltimate).length, 2)
+})

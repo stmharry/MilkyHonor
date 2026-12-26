@@ -21,7 +21,8 @@ const kill = 'voices/frog/kill.mp3'
 const select = 'voices/frog/select.mp3'
 
 // Run the generated script with real Fetch and Web Crypto primitives and no network.
-function worker(dist: string, source: string, saved = new Map<string, Response>(), omit?: string) {
+function worker(dist: string, source: string, saved = new Map<string, Response>(), omit?: string,
+  previous?: Map<string, Response>) {
   const listeners: Record<string, (event: unknown) => void> = {}
   const downloads: string[] = []
   let ready = false
@@ -40,7 +41,11 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
     },
     caches: {
       has: () => saved.size > 0,
-      keys: () => [],
+      keys: () => previous ? ['unrelated', 'milky-honor/'+scope+'/prior'] : [],
+      match: (url:string, {cacheName}:{cacheName:string}) => {
+        assert.equal(cacheName, 'milky-honor/'+scope+'/prior')
+        return previous?.get(url)?.clone()
+      },
       delete: () => saved.clear(),
       open: () => ({
         keys: () => [...saved.keys()].map((url) => new Request(url)),
@@ -90,7 +95,16 @@ test('optional music verifies a single full response for concurrent ranges and s
   const saved=new Map<string,Response>()
   const first=worker(dist,source,saved)
   await first.installed
-  assert.deepEqual(first.downloads.sort(),[core,sprite,'index.html','play.html'].sort())
+  assert.deepEqual(first.downloads.sort(),[core,sprite,'index.html','play.html','version.json'].sort())
+  const reused = worker(dist, source, new Map(), undefined, saved)
+  await reused.installed
+  assert.deepEqual(reused.downloads.sort(), ['index.html','play.html','version.json'])
+  const damaged = new Map(saved)
+  damaged.set(scope+core,new Response('bad local data'))
+  const repaired = worker(dist, source, new Map(), undefined, damaged)
+  await repaired.installed
+  assert.deepEqual(repaired.downloads.sort(), [core,'index.html','play.html','version.json'].sort())
+  assert.equal(await damaged.get(scope+core)!.clone().text(),'bad local data')
   assert(!saved.has(scope+song))
   const ranges=await Promise.all(['bytes=0-1','bytes=-2','bytes=1-','bytes=3-99','bytes=6-'].map(r=>first.get(song,r)))
   assert.deepEqual(ranges.map(r=>r.status),[206,206,206,206,416])
@@ -166,7 +180,8 @@ test('offline install verifies a single voice bank and serves its clips independ
   assert.equal(partial.headers.get('Content-Range'), 'bytes 5-7/8')
   assert.equal(await partial.text(), 'ted')
   assert.equal((await sw.get(kill, 'bytes=3-')).status, 416)
-  assert.deepEqual(sw.downloads.sort(), ['index.html', 'play.html', bank])
+  assert.deepEqual(sw.downloads.sort(), ['index.html', 'play.html', 'version.json', bank])
+  assert.deepEqual(JSON.parse(readFileSync(join(dist,'version.json'),'utf8')), {version:'test',fingerprint})
 
   // Simulate a successful Cache.put that left no readable entry. Neither a
   // partial cache nor an interrupted attempt may activate on the next try.
@@ -189,7 +204,7 @@ test('offline install verifies a single voice bank and serves its clips independ
   const repair = worker(dist, source, saved)
   await repair.installed
   assert.equal(await (await repair.get(kill)).text(), 'hit')
-  assert.deepEqual(repair.downloads.sort(), ['index.html', 'play.html', bank])
+  assert.deepEqual(repair.downloads.sort(), ['index.html', 'play.html', 'version.json', bank])
 
   const digest = createHash('sha256').update('selected').digest('hex')
   const rejected = new Map<string, Response>()
@@ -212,5 +227,5 @@ test('offline install verifies a single voice bank and serves its clips independ
   await silent.installed
   assert(silent.ready())
   assert(!existsSync(join(dist, bank)))
-  assert.deepEqual(silent.downloads.sort(), ['index.html', 'play.html'])
+  assert.deepEqual(silent.downloads.sort(), ['index.html', 'play.html', 'version.json'])
 })

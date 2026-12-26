@@ -66,6 +66,11 @@ test('LAN discovery and health reflect the served build without caching HTML or 
   assert.equal((await fetch(url+'/build.json?check=1')).headers.get('cache-control'),'no-store')
   await writeFile(join(dist,'build.json'),'{')
   assert.deepEqual(await (await fetch(url+'/health')).json(),{ok:true})
+  await writeFile(join(dist,'version.json'),JSON.stringify({version:'1.8.0',fingerprint:'3'.repeat(20)}))
+  assert.equal((await (await fetch(url+'/lan')).json()).buildVersion,'1.8.0')
+  const marker=await fetch(url+'/version.json?check=2',{headers:{'If-None-Match':'*'}})
+  assert.equal(marker.headers.get('cache-control'),'no-store')
+  assert.equal(marker.status,200)
 })
 
 test('static site, health, allowed methods, malformed paths and symlink escapes',async t=>{
@@ -83,6 +88,14 @@ test('static site, health, allowed methods, malformed paths and symlink escapes'
   assert.match(index.headers.get('content-type')!,/text\/html/)
   assert.equal(index.headers.get('x-content-type-options'),'nosniff')
   assert.equal(await index.text(),'Hello')
+  const tag=index.headers.get('etag')!
+  assert.match(tag,/^W\//)
+  const cached=await fetch(url+'/',{headers:{'If-None-Match':'"other", '+tag}})
+  assert.equal(cached.status,304)
+  assert.equal(await cached.text(),'')
+  const weak=await fetch(url+'/',{headers:{Range:'bytes=1-2','If-Range':tag}})
+  assert.equal(weak.status,200)
+  assert.equal(await weak.text(),'Hello')
   const partial=await fetch(url+'/',{headers:{Range:'bytes=1-2'}})
   assert.equal(partial.status,206)
   assert.equal(partial.headers.get('content-range'),'bytes 1-2/5')
@@ -266,5 +279,44 @@ test('ten classic clients coordinate all lanes and keep bans out of automatic se
     assert.equal(new Set(room.members.map(m=>m.team+m.lane)).size,i+1)
     assert.equal(new Set(room.members.map(m=>m.hero)).size,i+1)
     assert(room.members.every(m=>!room.banned.includes(m.hero)))
+  }
+})
+
+test('LAN compresses immutable JS and CSS, preserving Range, HEAD and explicit encoding refusals', async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'milky-delivery-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  await mkdir(join(dir,'assets'))
+  const base='http://'+await listen(t,dir)
+  const file='/* 峽谷 */'.repeat(1024)
+  for(const extension of ['js','css']) {
+    const path='assets/entry-aB_123-z.'+extension
+    await writeFile(join(dir,path),file)
+    const url=base+'/'+path
+    const requests=await Promise.all(['gzip','br, GZip; q=0.8','*'].map(encoding=>
+      fetch(url,{headers:{'Accept-Encoding':encoding}})))
+    const bytes=requests[0].headers.get('content-length')
+    assert(Number(bytes)<file.length)
+    for(const res of requests){
+      assert.equal(res.headers.get('content-encoding'),'gzip')
+      assert.equal(res.headers.get('vary'),'Accept-Encoding')
+      assert.equal(await res.text(),file)
+    }
+    const head=await fetch(url,{method:'HEAD',headers:{'Accept-Encoding':'gzip'}})
+    assert.equal(head.headers.get('content-length'),bytes)
+    const tag=head.headers.get('etag')!
+    assert.equal((await fetch(url,{headers:{'If-None-Match':tag,'Accept-Encoding':'gzip'}})).status,304)
+    assert.equal((await fetch(url,{headers:{'If-None-Match':tag,'Accept-Encoding':'identity'}})).status,200)
+    assert.equal(await head.text(),'')
+    for(const encoding of ['identity','br','*;q=1, gzip;q=0.0','xgzip']){
+      const plain=await fetch(url,{headers:{'Accept-Encoding':encoding}})
+      assert.equal(plain.headers.get('content-encoding'),null)
+      assert.equal(await plain.text(),file)
+    }
+    const range=await fetch(url,{headers:{Range:'bytes=0-1','Accept-Encoding':'gzip'}})
+    assert.equal(range.status,206)
+    assert.equal(range.headers.get('content-encoding'),null)
+    assert.equal(await range.text(),'/*')
+    await writeFile(join(dir,path),file+'changed')
+    assert.equal(await (await fetch(url,{headers:{'If-None-Match':tag}})).text(),file+'changed')
   }
 })

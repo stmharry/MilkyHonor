@@ -46,13 +46,31 @@ export class HeroVoices {
     const controller = new AbortController()
     this.warm = { hero, controller }
     this.scheduled = undefined
-    // Warm once per match. A failed load can still be retried by a real cue.
-    const timeout = setTimeout(() => controller.abort(), 5000)
-    controller.signal.onabort = () => clearTimeout(timeout)
-    const urls = [...voiceURLs(hero, 'ultimate'), ...voiceURLs(hero, 'kill')]
-    void Promise.allSettled(urls.map((url) => this.load(bus.context, url, controller.signal))).then(() =>
-      clearTimeout(timeout),
-    )
+    // Decode only the next take in each cycle at the gate. Later takes
+    // are warmed as the preceding ones begin to play.
+    for (const cue of ['ultimate', 'kill'] as const) {
+      const cycle = voiceURLs(hero, cue)
+      this.prefetch(bus.context, cycle[this.rotations.get(cycle[0]) ?? 0], controller.signal)
+    }
+  }
+
+  private prefetch(context: AudioContext, url: string, lifetime: AbortSignal) {
+    if (lifetime.aborted || this.cache.has(url) || this.pending.has(url)) return
+    // Each alternate has its own deadline. A stalled fetch must not keep
+    // the URL pending for the rest of the match or cancel its sibling.
+    const controller = new AbortController()
+    const cancel = () => {
+      clearTimeout(timeout)
+      controller.abort()
+      lifetime.removeEventListener('abort', cancel)
+    }
+    const timeout = setTimeout(cancel, 5000)
+    lifetime.addEventListener('abort', cancel, { once: true })
+    const done = () => {
+      clearTimeout(timeout)
+      lifetime.removeEventListener('abort', cancel)
+    }
+    void this.load(context, url, controller.signal).then(done, done)
   }
 
   select(id: HeroId): void {
@@ -187,7 +205,13 @@ export class HeroVoices {
       source.connect(master)
       source.onended = () => this.finish(line, context)
       source.start()
-      if (urls.length > 1) this.rotations.set(urls[0], (next + 1) % urls.length)
+      if (urls.length > 1) {
+        const upcoming = (next + 1) % urls.length
+        this.rotations.set(urls[0], upcoming)
+        if (cue !== 'select' && this.warm?.hero === hero) {
+          this.prefetch(context, urls[upcoming], this.warm.controller.signal)
+        }
+      }
       if (cue !== 'select') this.last[cue] = this.time
     } catch {
       // A failed clip must leave the speaker free and the next request retryable.

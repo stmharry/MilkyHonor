@@ -50,6 +50,12 @@ await playTest(
       // Simulate an offline upstream for the first activation, while leaving all
       // game traffic and the subsequent live audio request on the real host.
       await page.addInitScript(() => {
+        const get = HTMLCanvasElement.prototype.getContext
+        window.fieldRequests = 0
+        HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+          if (kind === 'webgl2' && this.id === 'scene') window.fieldRequests++
+          return get.call(this, kind, ...args)
+        }
         window.fallbackLines = []
         window.audioStarts = 0
         const RealAudio = window.AudioContext
@@ -144,9 +150,11 @@ await playTest(
       await resize(844, 390)
       await shot('draft-small')
       await resize(1366, 768)
+      assert.equal(await page.evaluate(() => window.fieldRequests), 0, 'Standby should not allocate a WebGL field')
       start = Date.now()
       send('start')
       await page.locator('[data-bc-hud]').waitFor({ timeout: 35000 })
+      assert.ok(await page.evaluate(() => window.fieldRequests > 0))
       assert(firstFrame >= start && firstFrame - start < 4000, 'Expected the default live channel')
       console.log('Received first broadcast after', firstFrame - start, 'ms; player clock', elapsed)
       assert.equal(await page.locator('.mc-controls').count(), 0)
@@ -219,7 +227,23 @@ await playTest(
       await page.mouse.down()
       await page.mouse.move(625, 425, { steps: 5 })
       await page.mouse.up()
-      await page.mouse.wheel(0, -200)
+      if (process.env.MOBILE_WEBKIT === '1') {
+        // Mobile WebKit has no wheel. Exercise the two-pointer camera path.
+        await page.locator('[data-bc-camera=free]').waitFor()
+        await tap('[data-bc-director]')
+        await page.locator('[data-bc-camera=auto]').waitFor()
+        await page.evaluate(() => {
+          const field = document.getElementById('scene')
+          const finger = (event, id, x) => field.dispatchEvent(new PointerEvent(event, {
+            bubbles: true, pointerType: 'touch', pointerId: id, button: 0, clientX: x, clientY: 390,
+          }))
+          finger('pointerdown', 41, 650)
+          finger('pointerdown', 42, 740)
+          finger('pointermove', 42, 790)
+          finger('pointerup', 42, 790)
+          finger('pointerup', 41, 650)
+        })
+      } else await page.mouse.wheel(0, -200)
       await page.locator('[data-bc-camera=free]').waitFor()
       await shot('manual')
       await tap('[data-bc-director]')
@@ -306,4 +330,5 @@ await playTest(
     }
   },
   [1366, 768],
+  process.env.MOBILE_WEBKIT === '1',
 )

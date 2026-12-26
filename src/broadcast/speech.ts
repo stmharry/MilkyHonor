@@ -1,3 +1,4 @@
+import { VoiceBuffer, type Take } from './voice-buffer.ts'
 import type { Lang } from '../sim/types.ts'
 import type { Callout, Mood } from './types.ts'
 import { isMood, plainLine } from './voice-line.ts'
@@ -81,16 +82,21 @@ export class CommentarySpeech {
   private last = -Infinity
   private rank = -1
   private enabled = false
-  private url?: string
+  private clips?: VoiceBuffer
+  private ahead?: { line: Line; controller: AbortController; take: Promise<Take | undefined> }
+  private prepareAt?: ReturnType<typeof setTimeout>
+  private sourceEnd = 0
+  private warmed = false
   mode: SpeechMode = 'pending'
 
   constructor(
     private lang: Lang,
     server?: string,
   ) {
-    this.url = speechEndpoint(server)
+    const url = speechEndpoint(server)
     if (typeof window === 'undefined') return
-    if (this.url) {
+    if (url) {
+      this.clips = new VoiceBuffer(url, lang)
       this.engine =
         window.AudioContext ||
         (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
@@ -119,7 +125,10 @@ export class CommentarySpeech {
   // finish. Don't bring routine commentary from the old match with them.
   nextRound() {
     this.last = -Infinity
-    if (this.next && this.next.rank < aceRank) this.next = undefined
+    if (this.next && this.next.rank < aceRank) {
+      this.next = undefined
+      this.dropAhead()
+    }
     if (this.current && !this.playing && this.current.rank < aceRank) this.cancelPreparation()
   }
 
@@ -127,6 +136,7 @@ export class CommentarySpeech {
   // that the operator already unlocked by tapping the voice control.
   silence() {
     this.next = undefined
+    this.dropAhead()
     this.last = -Infinity
     clearTimeout(this.breath)
     this.breath = undefined
@@ -184,6 +194,7 @@ export class CommentarySpeech {
     this.enabled = enabled && this.available
     if (!this.enabled) {
       this.silence()
+      this.clips?.clear()
       const audio = this.audio
       this.removeUnlock()
       if (audio) audio.removeEventListener?.('statechange', this.monitor)
@@ -210,7 +221,36 @@ export class CommentarySpeech {
     this.mode = this.audio ? 'pending' : 'system'
   }
 
+  private dropAhead() {
+    clearTimeout(this.prepareAt)
+    this.ahead?.controller.abort()
+    this.ahead = undefined
+  }
+
+  // At most one stable follow-up per sentence. Timing follows the displayed
+  // feed's audio clock, including on a delayed spectator screen. Preparing
+  // a clip does not grant permission to play it or interrupt the speaker.
+  private prepareNext() {
+    const { next, audio, clips, source } = this
+    if (!source || !next || !audio || !clips || this.warmed || audio.state !== 'running') return
+    const remaining = (this.sourceEnd - audio.currentTime) * 1000
+    if (!(remaining > 220 && fresh(next, performance.now() + remaining + breathMs))) return
+    clearTimeout(this.prepareAt)
+    this.prepareAt = setTimeout(
+      () => {
+        if (this.source !== source || next !== this.next || audio.state !== 'running' || !this.enabled) return
+        if (!fresh(next, performance.now())) return
+        this.warmed = true
+        const controller = new AbortController()
+        const take = clips.get(next, controller.signal, audio).catch(() => undefined)
+        this.ahead = { line: next, controller, take }
+      },
+      Math.max(180, remaining - 1700),
+    )
+  }
+
   private releaseSource(interrupted: boolean) {
+    clearTimeout(this.prepareAt)
     const source = this.source
     if (!source) return
     this.source = undefined
@@ -248,6 +288,7 @@ export class CommentarySpeech {
       const waiting = this.next
       this.next = undefined
       if (waiting && fresh(waiting, performance.now())) this.start(waiting)
+      else this.dropAhead()
     }, breathMs)
   }
 
@@ -282,7 +323,10 @@ export class CommentarySpeech {
   }
 
   private async neural(line: Line, generation: number, audio: AudioContext) {
-    const controller = (this.controller = new AbortController())
+    const warm = this.ahead?.line === line ? this.ahead : undefined
+    if (warm) this.ahead = undefined
+    else this.dropAhead()
+    const controller = (this.controller = warm?.controller ?? new AbortController())
     // This deadline covers both a stalled fetch and a stalled audio decoder.
     this.deadline = setTimeout(() => {
       if (generation !== this.generation) return
@@ -290,30 +334,10 @@ export class CommentarySpeech {
       this.system(line, generation)
     }, audioDeadline)
     try {
-      if (window.navigator?.onLine === false) throw Error()
-      const response = await fetch(this.url!, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'omit',
-        cache: 'no-store',
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-        body: JSON.stringify({ lang: this.lang, text: line.text, mood: line.mood }),
-        signal: controller.signal,
-      })
+      const result = warm ? await warm.take : await this.clips!.get(line, controller.signal, audio)
       if (controller.signal.aborted || this.generation !== generation) return
-      if (
-        !response.ok ||
-        response.headers.get('content-type')?.split(';')[0] !== 'audio/mpeg' ||
-        Number(response.headers.get('content-length')) > 524288
-      )
-        throw Error()
-      const fish = response.headers.get('x-voice')?.startsWith('fish:')
-      const data = await response.arrayBuffer()
-      if (!data.byteLength || data.byteLength > 524288 || controller.signal.aborted) throw Error()
-      const decoded = await audio.decodeAudioData(data)
-      if (!(decoded.duration > 0 && decoded.duration <= 75)) throw Error()
-      if (controller.signal.aborted || this.generation !== generation) return
+      if (!result) throw Error()
+      const { decoded, fish } = result
       clearTimeout(this.deadline)
       let blocked = audio.state !== 'running'
       const play = () => {
@@ -328,6 +352,9 @@ export class CommentarySpeech {
           source.onended = () => this.finish(generation)
           source.start()
           this.mode = fish ? 'fish' : 'neural'
+          this.sourceEnd = audio.currentTime + decoded.duration
+          this.warmed = false
+          this.prepareNext()
         } catch {
           this.releaseSource(false)
           if (audio.state === 'running' || audio.state === 'closed') this.system(line, generation)
@@ -355,7 +382,7 @@ export class CommentarySpeech {
     const generation = ++this.generation
     this.last = performance.now()
     this.rank = line.rank
-    if (this.url && this.audio) void this.neural(line, generation, this.audio)
+    if (this.clips && this.audio) void this.neural(line, generation, this.audio)
     else this.system(line, generation)
   }
 
@@ -375,13 +402,16 @@ export class CommentarySpeech {
     const line = { text, mood: isMood(mood) ? mood : undefined, rank, at }
     if (this.current && !this.playing && rank > this.current.rank) {
       this.cancelPreparation()
+      this.dropAhead()
       this.next = undefined
     } else if (this.current || this.breath !== undefined) {
       const pending = this.next
       if (pending && fresh(pending, at)) {
         if (rank < pending.rank || (rank === pending.rank && text === pending.text)) return
       }
+      this.dropAhead()
       this.next = line
+      this.prepareNext()
       return
     } else if (at - this.last < 950 && rank <= this.rank) return
     this.start(line)

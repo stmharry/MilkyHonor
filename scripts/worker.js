@@ -98,9 +98,8 @@ async function reusable(cache) {
 
 // Carry over locally available songs before retiring a previous distribution.
 // Optional audio must never turn a core install into a network or quota failure.
-async function carrySongs(cache) {
+async function carrySongs(cache, previous) {
   if (!songs.size) return
-  const previous = (await caches.keys()).filter((key) => key.startsWith(prefix) && key !== name).reverse()
   for (const [address, file] of songs) {
     for (const cacheName of previous) {
       try {
@@ -115,6 +114,32 @@ async function carrySongs(cache) {
       }
     }
   }
+}
+
+// A cache is a source of candidate bytes, never proof of their identity.
+// On an update, reuse only complete responses whose decoded body matches
+// this worker's manifest. A miss or a damaged local copy falls back to HTTP.
+async function verifiedAsset(file, address, previous) {
+  if (previous && !file.path.endsWith('.html') && file.path !== 'version.json') {
+    try {
+      const response = await caches.match(address, { cacheName: previous })
+      if (response?.status === 200) {
+        const bytes = await response.clone().arrayBuffer()
+        await verify(file, bytes)
+        return { response, bytes }
+      }
+    } catch {
+      // The previous release may have different bytes at the same path.
+    }
+  }
+  const response = await fetch(address + '?release=' + inventory.fingerprint, {
+    cache: 'reload',
+    credentials: 'same-origin',
+  })
+  if (response.status !== 200) throw Error('Unavailable ' + file.path)
+  const bytes = await response.clone().arrayBuffer()
+  await verify(file, bytes)
+  return { response, bytes }
 }
 function recording(bytes) {
   return new Response(bytes, {headers: {
@@ -157,6 +182,7 @@ self.addEventListener('install', (event) =>
         if (await reusable(await caches.open(name))) return self.skipWaiting()
         await caches.delete(name)
       }
+      const previous = (await caches.keys()).filter((key) => key.startsWith(prefix) && key !== name).reverse()
       const cache = await caches.open(name)
       const clips = []
       const queue = []
@@ -170,13 +196,7 @@ self.addEventListener('install', (event) =>
         while (queue.length) {
           const file = queue.shift()
           const address = target(file.path)
-          const response = await fetch(address + '?release=' + inventory.fingerprint, {
-            cache: 'reload',
-            credentials: 'same-origin',
-          })
-          if (!response.ok) throw Error('Unavailable ' + file.path)
-          const bytes = await response.clone().arrayBuffer()
-          await verify(file, bytes)
+          const { response, bytes } = await verifiedAsset(file, address, previous[0])
           if (file.path === bank) await unpackVoices(cache, bytes, clips)
           await cache.put(address, response)
         }
@@ -195,7 +215,7 @@ self.addEventListener('install', (event) =>
         const failure = results.find((r) => r.status === 'rejected')
         if (failure) throw failure.reason
         if (!(await complete(cache))) throw Error('Incomplete offline cache')
-        await carrySongs(cache).catch(()=>{})
+        await carrySongs(cache, previous).catch(()=>{})
       } catch (error) {
         await caches.delete(name)
         throw error
@@ -269,7 +289,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || !request.url.startsWith(scope)) return
   const address = request.url.split('?')[0]
   if (address === scope || address === index) event.respondWith(read(request, index))
-  else if (address === target('build.json')) {
+  else if (address === target('build.json') || address === target('version.json')) {
     // Captive portals and offline browser contexts can still report online.
     // Metadata is optional and never served from the old release's inventory.
     event.respondWith(fetch(request).catch(() => new Response(null, { status: 204 })))

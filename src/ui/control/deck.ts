@@ -42,7 +42,7 @@ function makeButton(key:Key) {
   return {
     btn, face:btn.querySelector('.mc-face')!, count:btn.querySelector('.mc-count')!,
     caption:btn.querySelector('.mc-caption')!, hint:btn.querySelector('kbd')!,
-    cost:btn.querySelector('.mc-cost')!, remaining:0, duration:0, pulseUntil:0, key
+    cost:btn.querySelector('.mc-cost')!, remaining:0, duration:0, degrees:-1, pulseUntil:0, key
   }
 }
 
@@ -154,7 +154,11 @@ export class Deck {
       b.remaining = cd
       if (!cd) b.duration = 0
       btn.classList.toggle('mc-cooling',cd > 0)
-      btn.style.setProperty('--mc-time',cd ? (cd / b.duration * 360).toFixed(1) + 'deg' : '0deg')
+      const degrees = cd ? Math.ceil(cd / b.duration * 360) : 0
+      if (degrees !== b.degrees) {
+        b.degrees = degrees
+        btn.style.setProperty('--mc-time', degrees + 'deg')
+      }
       if (!basic) {
         const text = cd <= 0 ? '' : cd < 1 ? (Math.ceil(cd*10)/10).toFixed(1) : String(Math.ceil(cd))
         if (b.count.textContent !== text) b.count.textContent = text

@@ -72,35 +72,60 @@ export function scoreboard(b: Bridge) {
     .join('')}</div>`
 }
 
-export function updateScores(panel: HTMLElement, f: Frame, b: Bridge) {
-  for (const team of [0, 1]) {
-    const total = f.roster.reduce((n, u) => (u.team === team ? n + u.score.earned : n), 0)
-    label(panel.querySelector(`[data-kills="${team}"]`)!, f.kills[team])
-    label(panel.querySelector(`[data-earned="${team}"]`)!, Math.floor(total))
-  }
-  for (const u of f.roster) {
-    const row = panel.querySelector<HTMLElement>(`[data-player="${Number(u.id)}"]`)
-    if (!row) continue
-    const dead = u.hp <= 0 && u.deadUntil > f.time
-    row.classList.toggle('mh-dead', dead)
-    const ready = row.querySelector<HTMLElement>('[data-ult-ready]')
-    if (ready) {
-      const hidden = !(u.team === b.team && u.cd[2] <= 0)
-      if (ready.hidden !== hidden) ready.hidden = hidden
+/** Resolve stable slots once when opening a board. A rematch binds a fresh roster. */
+export function bindScores(panel: HTMLElement, b: Bridge) {
+  const headers = [0, 1].map((team) => ({
+    kills: panel.querySelector<HTMLElement>(`[data-kills="${team}"]`)!,
+    earned: panel.querySelector<HTMLElement>(`[data-earned="${team}"]`)!,
+  }))
+  const rows = new Map(
+    b.frame().roster.map((u) => {
+      const row = panel.querySelector<HTMLElement>(`[data-player="${Number(u.id)}"]`)!
+      return [
+        u.id,
+        {
+          row,
+          ready: row.querySelector<HTMLElement>('[data-ult-ready]'),
+          level: row.querySelector('small')!,
+          kdaText: row.querySelector('strong')!,
+          gold: row.querySelector('span')!,
+          gear: row.querySelector('aside')!,
+        },
+      ]
+    }),
+  )
+  return (f: Frame) => {
+    let blue = 0,
+      red = 0
+    for (const u of f.roster) {
+      if (u.team === 0) blue += u.score.earned
+      else if (u.team === 1) red += u.score.earned
+      const nodes = rows.get(u.id)
+      if (!nodes) continue
+      const { row, ready, level, kdaText, gold, gear } = nodes
+      const dead = u.hp <= 0 && u.deadUntil > f.time
+      row.classList.toggle('mh-dead', dead)
+      if (ready) {
+        const hidden = !(u.team === b.team && u.cd[2] <= 0)
+        if (ready.hidden !== hidden) ready.hidden = hidden
+      }
+      label(level, dead ? Math.ceil(u.deadUntil - f.time) + 's' : u.level)
+      label(kdaText, kda(u))
+      label(gold, Math.floor(u.score.earned))
+      const key = u.items.join()
+      if (gear.dataset.ids !== key) {
+        gear.dataset.ids = key
+        gear.innerHTML = Array.from({ length: 6 }, (_, i) => {
+          const it = items[u.items[i]]
+          return it
+            ? `<i title="${escapeText(tr(b.lang, it.name))}">${icon('item-' + it.id, 24)}</i>`
+            : '<i></i>'
+        }).join('')
+      }
     }
-    label(row.querySelector('small')!, dead ? Math.ceil(u.deadUntil - f.time) + 's' : u.level)
-    label(row.querySelector('strong')!, kda(u))
-    label(row.querySelector('span')!, Math.floor(u.score.earned))
-    const gear = row.querySelector('aside')!
-    const key = u.items.join()
-    if (gear.dataset.ids !== key) {
-      gear.dataset.ids = key
-      gear.innerHTML = Array.from({ length: 6 }, (_, i) => {
-        const it = items[u.items[i]]
-        return it
-          ? `<i title="${escapeText(tr(b.lang, it.name))}">${icon('item-' + it.id, 24)}</i>`
-          : '<i></i>'
-      }).join('')
-    }
+    label(headers[0].kills, f.kills[0])
+    label(headers[1].kills, f.kills[1])
+    label(headers[0].earned, Math.floor(blue))
+    label(headers[1].earned, Math.floor(red))
   }
 }

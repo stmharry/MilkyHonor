@@ -134,11 +134,11 @@ test('decoded picks use a bounded least-recently-used cache across scenes', asyn
   for (const hero of ['soy','sigma','frog','powder'] as const) {
     voices.select(hero)
     await flush()
-    if (hero==='frog') voices.preload(hero)
+    if (hero==='frog' || hero==='powder') voices.preload(hero)
     await flush()
     voices.reset()
     if(hero==='frog'){
-      // Seven slots plus this refreshed selection survive the next insertion.
+      // Refresh Soy before filling the cache with the next hero's two combat takes.
       voices.select('soy')
       await flush()
       voices.reset()
@@ -194,7 +194,7 @@ for (const hero of CURATED_VOICE_HEROES) {
       started.at(-1)!.onended!()
       voices.preload(hero)
       await flush()
-      assert.equal(requests.length, round === 0 ? count - voiceURLs(hero,'select').length + 1 : count)
+      assert.equal(requests.length, round === 0 ? 3 : count - (round === 1 && count === 7 ? 1 : 0))
       voices.update(frame(0), local)
       voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
       await flush()

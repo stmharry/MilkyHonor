@@ -214,11 +214,14 @@ await playTest(
     await tap('[data-act=play]')
     await page.locator('.mh-root').waitFor({ timeout: 35000 })
     await ready()
-    const combat = [...voiceURLs('frog', 'ultimate'), ...voiceURLs('frog', 'kill')]
+    const combat = [voiceURL('frog', 'ultimate'), voiceURL('frog', 'kill')]
     await page.waitForFunction((n) => window.voiceTest.reads.length >= n, beforeMatch + combat.length)
     assert.deepEqual((await report()).reads.slice(beforeMatch).sort(), combat.sort())
     await tap('.mc-r')
     await hear('frog', 'ultimate')
+    const alternate = voiceURLs('frog', 'ultimate')[1]
+    await page.waitForFunction((path) => window.voiceTest.reads.includes(path), alternate)
+    assert.deepEqual((await report()).reads.slice(beforeMatch).sort(), [...combat, alternate].sort())
     await page.locator('.mc-r.mc-cooling').waitFor()
     await page.keyboard.press('r')
     await page.waitForFunction(() => window.voiceTest.ends.some((path) => path.endsWith('ultimate.mp3')))

@@ -17,6 +17,22 @@ import { discount } from '../../sim/units.ts'
 import { icon } from '../icons.ts'
 import { escapeText, label } from './markup.ts'
 
+const upgradesByPart = new Map<string, string[]>()
+for (const item of itemList)
+  for (const id of new Set(item.parts)) {
+    const targets = upgradesByPart.get(id) ?? []
+    targets.push(item.id)
+    upgradesByPart.set(id, targets)
+  }
+
+const shelfNodes = (shelf: HTMLElement) =>
+  Array.from(shelf.querySelectorAll<HTMLButtonElement>('[data-item]'), (button) => ({
+    button,
+    price: button.querySelector('strong')!,
+    badge: button.querySelector('i')!,
+  }))
+const shelves = new WeakMap<HTMLElement, ReturnType<typeof shelfNodes>>()
+
 const groups: Record<string, Words> = {
   plan: ['推薦', 'Build', '推荐'],
   boots: ['移動', 'Boots', '移动'],
@@ -328,7 +344,7 @@ export class Shop {
 
   // Keep the actual hit targets alive across taps and authoritative inventory updates.
   // Writing scrollTop, even to the same value, can interrupt a WebKit fling.
-  private updateShelf(shelf: HTMLElement, u: Unit, sale: boolean) {
+  private prepareShelf(shelf: HTMLElement, u: Unit, sale: boolean) {
     const l = this.b.lang
     const plan = this.group === 'plan' ? buildSteps(this.planned(u)) : []
     const next = plan.findIndex((step) => !step.owned)
@@ -337,45 +353,46 @@ export class Shop {
     const key = tab + '|' + list.join()
     const rebuild = shelf.dataset.list !== key
     const top = rebuild && shelf.dataset.tab === tab ? shelf.scrollTop : 0
-    if (rebuild) {
-      shelf.dataset.list = key
-      shelf.dataset.tab = tab
-      shelf.classList.toggle('mh-plan', this.group === 'plan')
-      shelf.innerHTML = list
-        .map(
-          (id, i) => `<button data-item="${id}">
+    return () => {
+      if (rebuild) {
+        shelf.dataset.list = key
+        shelf.dataset.tab = tab
+        shelf.classList.toggle('mh-plan', this.group === 'plan')
+        shelf.innerHTML = list
+          .map(
+            (id, i) => `<button data-item="${id}">
           ${plan.length ? '<b class="mh-step">' + (i + 1) + '</b>' : ''}
           ${art(id)}<span>${name(l, id)}</span><strong></strong><i hidden></i></button>`,
-        )
-        .join('')
-    }
-    shelf.querySelectorAll<HTMLButtonElement>('[data-item]').forEach((button, i) => {
-      const id = list[i]
-      const owned = plan[i]?.owned ?? u.items.includes(id)
-      const n = this.orders.indexOf(id)
-      const pressed = String(this.slot === -1 && this.selected === id)
-      if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed)
-      if (i === next) button.setAttribute('aria-current', 'step')
-      else button.removeAttribute('aria-current')
-      button.toggleAttribute('data-owned', owned)
-      button.toggleAttribute('data-queued', n !== -1)
-      const price = button.querySelector('strong')!
-      const cost = quote(u, id, sale).cost
-      const state = (owned ? 'owned' : i === next ? 'next' : '') + cost
-      if (price.dataset.price !== state) {
-        price.dataset.price = state
-        const marker = owned
-          ? icon('check', 15)
-          : i === next
-            ? '<small>' + tx(l, '下一件', 'Next', '下一件') + '</small>'
-            : ''
-        price.innerHTML = marker + cost
+          )
+          .join('')
+        shelves.set(shelf, shelfNodes(shelf))
       }
-      const badge = button.querySelector('i')!
-      badge.hidden = n === -1
-      label(badge, n === -1 ? '' : this.badge + ' ' + (n + 1))
-    })
-    if (rebuild) shelf.scrollTop = top
+      shelves.get(shelf)!.forEach(({ button, price, badge }, i) => {
+        const id = list[i]
+        const owned = plan[i]?.owned ?? u.items.includes(id)
+        const n = this.orders.indexOf(id)
+        const pressed = String(this.slot === -1 && this.selected === id)
+        if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed)
+        if (i === next) button.setAttribute('aria-current', 'step')
+        else button.removeAttribute('aria-current')
+        button.toggleAttribute('data-owned', owned)
+        button.toggleAttribute('data-queued', n !== -1)
+        const cost = quote(u, id, sale).cost
+        const state = (owned ? 'owned' : i === next ? 'next' : '') + cost
+        if (price.dataset.price !== state) {
+          price.dataset.price = state
+          const marker = owned
+            ? icon('check', 15)
+            : i === next
+              ? '<small>' + tx(l, '下一件', 'Next', '下一件') + '</small>'
+              : ''
+          price.innerHTML = marker + cost
+        }
+        badge.hidden = n === -1
+        label(badge, n === -1 ? '' : this.badge + ' ' + (n + 1))
+      })
+      if (rebuild) shelf.scrollTop = top
+    }
   }
 
   private updateSlots(tray: HTMLElement, ids: string[]) {
@@ -423,6 +440,24 @@ export class Shop {
     ].join('|')
     const selling = this.slot !== -1
     const q = quote(u, id, sale)
+    // Only a changed inventory needs scroll measurements. Read them together
+    // before any writes. The category rail stays mounted and needs no reset.
+    const swapping = selling && ids.length === 6
+    const dirty = this.inventory !== key
+    const paintShelf = dirty ? this.prepareShelf(panel.querySelector('.mh-shelf')!, u, sale) : undefined
+    let content
+    if (dirty) {
+      const parts = q.consume.map((i) => ids[i])
+      const details = panel.querySelector<HTMLElement>('.mh-details')!
+      const detailKey = [
+        id,
+        this.back.length > 0,
+        parts.join(),
+        swapping ? [this.slot, ids.join(), sale, u.state.shellUses].join() : '',
+      ].join('|')
+      const top = details.dataset.view !== detailKey && details.dataset.itemId === id ? details.scrollTop : 0
+      content = { details, parts, detailKey, top }
+    }
     const btn = panel.querySelector<HTMLButtonElement>('.mh-trade')!
     label(panel.querySelector('footer span')!, Math.floor(u.gold))
     const locked = !canShop(this.b.arena, u)
@@ -446,9 +481,8 @@ export class Shop {
             ),
       )
     }
-    const swapping = selling && ids.length === 6
     const access = swapping ? locked + '|' + Math.floor(u.gold) : ''
-    if (this.inventory === key) {
+    if (!content || !paintShelf) {
       // Keep the scroll position and button targets stable as gold or ARAM access changes.
       if (swapping && this.swapAccess !== access) {
         this.swapAccess = access
@@ -459,8 +493,6 @@ export class Shop {
     }
     this.swapAccess = access
     this.inventory = key
-    const nav = panel.querySelector('nav')!
-    const navTop = nav.scrollTop
     for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-group]'))
       button.setAttribute('aria-pressed', String(button.dataset.group === this.group))
     panel.querySelector<HTMLElement>('.mh-presets')!.hidden = this.group !== 'plan' || !this.presets.length
@@ -487,23 +519,14 @@ export class Shop {
           })
           .join('')
     }
-    this.updateShelf(panel.querySelector('.mh-shelf')!, u, sale)
-    if (nav.scrollTop !== navTop) nav.scrollTop = navTop
+    paintShelf()
     this.updateSlots(panel.querySelector('footer div')!, ids)
-    const parts = q.consume.map((i) => ids[i])
     const refund = Math.floor(it.price * 0.6)
-    const details = panel.querySelector<HTMLElement>('.mh-details')!
-    const detailKey = [
-      id,
-      this.back.length > 0,
-      parts.join(),
-      swapping ? [this.slot, ids.join(), sale, u.state.shellUses].join() : '',
-    ].join('|')
+    const { details, parts, detailKey, top } = content
     if (details.dataset.view !== detailKey) {
-      const top = details.dataset.itemId === id ? details.scrollTop : 0
       details.dataset.itemId = id
       details.dataset.view = detailKey
-      const upgrades = itemList.filter((p) => p.parts.includes(id)).map((it) => it.id)
+      const upgrades = upgradesByPart.get(id) ?? []
       details.innerHTML = `
       <header>${this.back.length ? `<button data-parent="1" aria-label="${tx(l, '返回', 'Back')}">${icon('back', 18)}</button>` : ''}
         ${art(id)}<b>${name(l, id)}</b></header>

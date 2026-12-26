@@ -36,6 +36,7 @@ const allowed = new Set([
   'index.html',
   'play.html',
   'build.json',
+  'version.json',
   'sw.js',
   'icon.svg',
   'manifest.webmanifest',
