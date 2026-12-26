@@ -211,6 +211,8 @@ function cueFor(e: GameEvent, u?: Unit): Cue | undefined {
       if (/-(rewind|freeze|finish|volt)$/.test(tag)) return 'freeze'
       if (/-(snow|jab|gust|bite|beat|backstab|bounce|tear)$/.test(tag)) return 'slice'
       if (/-(pop|bloom|splash|dive|coins)$/.test(tag)) return 'splash'
+      // These effects already have a heal, shield or crit sound.
+      if (/^item-(drinker|siphon|fang|cauldron|nectar|leechplate|vampblade)$/.test(tag)) return
       if (tag.startsWith('item-')) return 'shield'
     }
   }

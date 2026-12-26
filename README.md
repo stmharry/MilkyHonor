@@ -38,13 +38,14 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 出裝方案 · Equipment
 
-60 件成裝共用原有的 17 件配件。點英雄下方的裝備列，或到 **備戰 → 出裝** 選三套方案之一。每位英雄都有一套「斷療」方案，對上會回血的敵人時可以試試。自己排過的六件裝備會保留在「自訂」。
+67 件成裝共用原有的 17 件配件。點英雄下方的裝備列，或到 **備戰 → 出裝** 選四套方案之一。想邊打邊回血就選「高吸血續航」。敵人太會回血時，切換到「斷療」。自己排過的六件裝備會保留在「自訂」。
 
-- **Before a match**, open the six slots below a hero or go to **備戰 → 出裝 / Loadouts → Items**. Each hero has three builds for each arena. The third counters healing. Tap any slot to reorder or replace an item. This saves a personal build across modes. Switching presets keeps that build under **自訂 / Custom**.
-- **During a match**, tap your gold below the minimap and open **推薦 / Build**. Switching plans changes the next quick buys for this game only. You keep your equipment, gold and both pre-orders. Use the exposed controls to keep moving and casting.
+- **Before a match**, open the six slots below a hero or go to **備戰 → 出裝 / Loadouts → Items**. Each hero has four builds for each arena. The third counters healing and the fourth specializes in lifesteal and spell vamp. Tap any slot to reorder or replace an item. This saves a personal build across modes. Switching presets keeps that build under **自訂 / Custom**.
+- **During a match**, tap your gold below the minimap and open **推薦 / Build**. Switching plans changes the next quick buys for this game only. You keep your equipment, gold and both pre-orders. Keep holding the joystick to move while shopping. Tap ✕ or outside the shop to close.
 - **At six slots**, select the item you want to give up. Each shortcut shows the extra coins needed after 60% sale credit. Tap a replacement to complete the trade in one action. A rejected trade keeps your original gear. The four options are One-Second Preserver, Regenerative Eggshell, Milky Frog’s Puff Sac and Gilded Egg Timer. An eggshell that has revived you twice can still be traded out.
 - **Active gear** shares one button and a cooldown. Clothesline Bow extends basic range. Puff Sac trades current health for a shield and attack power. Spring restores health and mana to you and a wounded teammate. Night Lens reveals nearby hidden enemies. The two passive support auras leave the active slot free.
 - **Healing** from skills, lifesteal, shrines and regeneration follows the same multipliers. 重傷 / Grievous reduces healing by 40% for 2.5 seconds. Repeated hits refresh it. Phoenix increases healing by 20% to 45% with missing health. Both effects multiply.
+- **高吸血續航 / High Vamp** uses basic-attack lifesteal or spell vamp on physical and magical abilities. Each rate caps at 85% before healing modifiers. Minions and monsters give 55% of normal vamp. Structures and secondary damage give none.
 - **After two revives**, the Eggshell becomes an empty shell. Tap its slot to trade it in for Preserver. Selling and rebuying equipment keeps the same cooldown, and a second Eggshell cannot restore those revives.
 
 ## 準備與排位 · Loadouts and ranked
@@ -92,7 +93,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 1.1.1** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.1.1/MilkyHonor-1.1.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host and reload the TV to get the narrator fix. Room protocol v5 is unchanged from 1.1.0. If an older tab shows a version error, close it and rescan the QR code.
+**Updating to 1.2.0** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.2.0/MilkyHonor-1.2.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Room protocol v6 carries the new equipment and shield effects. Restart the host and reload the game on all phones and TVs. If an older tab shows a version error, close it and rescan the QR code. Existing profiles and custom builds carry over.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -203,6 +204,7 @@ npm run dev
 - `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in Classic and Duel.
 - `npm run test:equipment` opens an existing v1 save, changes plans, scrolls the shelves, buys all six slots and exchanges all four replacements through a test WebSocket host. Use `GEAR_LANG=en` or `GEAR_LANG=cn` to change language. Chromium uses touch swipes. `MOBILE_WEBKIT=1` uses native smooth scrolling and touch taps in iPhone emulation.
+- `npm run test:vamp` measures the shop and quick buys on desktop, compact screens and simulated phone safe areas. It buys all seven new items, then checks healing and an overheal shield from real basic attacks in a loopback match. The same browser and language options apply.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.
 - `npm run test:portrait` projects all 17 live models and their pedestals in WebKit with a shortened initial viewport and simulated iPhone safe areas.

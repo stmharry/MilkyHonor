@@ -1,6 +1,7 @@
 import type { Stats, Unit } from './types.ts'
 import { items, type Item } from './items/catalog.ts'
 import { recommended } from './items/presets.ts'
+import { VAMP_CAP } from './items/vamp.ts'
 
 export { items, itemList, type Item } from './items/catalog.ts'
 export { itemHit, itemHurt, itemSave, itemTick, useItem } from './items/effects.ts'
@@ -196,6 +197,7 @@ export function equip(u: Unit, stats: Stats): void {
   if (u.buffs.sunbow) stats.range += u.buffs.sunbow.value
   if (u.buffs.bloodrage) stats.ad += u.buffs.bloodrage.value
   if (u.buffs.twilight) stats.magicPen += 4 * u.buffs.twilight.value
+  if (u.buffs.nectar && u.items.includes('nectar')) stats.spellVamp += .04 * u.buffs.nectar.value
   if (u.buffs.shadow) attackSpeed += u.buffs.shadow.value
   if (u.buffs.polar) {
     attackSpeed += .15
@@ -213,6 +215,8 @@ export function equip(u: Unit, stats: Stats): void {
   if (u.items.includes('wardblade')) stats.mr += Math.min(70, stats.ad * .35)
   stats.interval /= 1 + attackSpeed
   stats.crit = Math.min(1, stats.crit)
+  stats.lifesteal = Math.min(VAMP_CAP, stats.lifesteal)
+  stats.spellVamp = Math.min(VAMP_CAP, stats.spellVamp)
   stats.percentPen = Math.min(0.45, stats.percentPen)
   stats.percentMagicPen = Math.min(0.45, stats.percentMagicPen)
 }

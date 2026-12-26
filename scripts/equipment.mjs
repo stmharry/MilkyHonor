@@ -27,6 +27,15 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resize }) 
       const overflow = [...pane.querySelectorAll('.mh-market,.mh-shelf,.mh-details,.mh-presets,.mh-swaps,.build-picker,.catalog,.six,footer')]
         .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 2)
         .map(el => [el.className || el.tagName, el.scrollWidth, el.clientWidth])
+      if (market) {
+        const balance = pane.querySelector('footer strong span')
+        const range = document.createRange()
+        range.selectNodeContents(balance)
+        const digits = range.getBoundingClientRect()
+        const slots = pane.querySelector('footer div').getBoundingClientRect()
+        if (digits.height > parseFloat(getComputedStyle(balance).lineHeight) + 2 || digits.right > slots.left + .5)
+          overflow.push(['gold', balance.textContent, digits.width, digits.height])
+      }
       return {
         width: innerWidth, height: innerHeight,
         outside: document.documentElement.scrollWidth - innerWidth,
@@ -37,7 +46,8 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resize }) 
     assert.ok(left >= -1 && right <= width + 1 && top >= -1 && bottom <= height + 1 && outside <= 1, JSON.stringify(layout))
     if (shop) {
       assert.ok(left < width * .08, JSON.stringify(layout))
-      if (width > height) assert.ok(right <= width * .84, JSON.stringify(layout))
+      assert.ok(right - left >= Math.min(930, width * .88), JSON.stringify(layout))
+      assert.ok(bottom - top >= Math.min(675, height * (width > height ? .88 : .79)), JSON.stringify(layout))
     }
     assert.deepEqual(overflow, [], JSON.stringify(layout))
     console.log('Fits', width, height, shop ? 'shop' : 'prep')
@@ -80,23 +90,24 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resize }) 
   assert.deepEqual(await home(), personal)
   await tap('.hero-build')
   await page.locator('.mh-prep').waitFor()
-  assert.equal(await page.locator('.build-picker button').count(), 4)
+  assert.equal(await page.locator('.build-picker button').count(), 5)
   assert.equal(await page.locator(pick(-1)).getAttribute('aria-pressed'), 'true')
-  for (const [w, h, i] of [[844, 390, 0], [568, 320, 2], [390, 844, 1], [320, 568, -1]]) {
+  for (const [w, h, i] of [[844, 390, 0], [852, 393, 3], [568, 320, 2], [390, 844, 1], [393, 852, 3], [320, 568, -1]]) {
     await resize(w, h)
     await tap('.mh-prep ' + pick(i))
     await page.locator(pick(i) + '[aria-pressed=true]').waitFor()
     await assertLayout()
     assert.deepEqual((await saved()).heroes.frog.build, personal)
-    if (w === 390 || w === 568) await shot('prep-' + w)
+    if (i === 3) assert.deepEqual(await page.locator('.six [data-slot-id]').evaluateAll(els => els.map(b => b.dataset.slotId)), plans[3].build)
+    await shot('prep-' + w)
   }
   await resize(844, 390)
-  await tap('.mh-prep ' + pick(1))
+  await tap('.mh-prep ' + pick(3))
   await tap('.mh-prep .close')
-  assert.deepEqual(await home(), plans[1].build)
+  assert.deepEqual(await home(), plans[3].build)
   await page.reload()
   await ready()
-  assert.deepEqual(await home(), plans[1].build)
+  assert.deepEqual(await home(), plans[3].build)
   await tap('.hero-build')
   await tap('.mh-prep ' + pick(-1))
   await tap('.mh-prep .close')
@@ -133,7 +144,7 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resize }) 
   await tap('.mh-wallet')
   assert.deepEqual(await shelf(), plans[1].build)
   assert.deepEqual(me.build, personal)
-  for (const [w, h, group, count] of [[844,390,'physical',17],[390,844,'magic',15],[568,320,'physical',17],[320,568,'defense',12]]) {
+  for (const [w, h, group, count] of [[844,390,'physical',20],[390,844,'magic',17],[568,320,'physical',20],[320,568,'defense',13]]) {
     await resize(w, h)
     await tap('[data-group=' + group + ']')
     const ids = await shelf()
@@ -197,12 +208,14 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resize }) 
     if (id === 'bloodrage') {
       await tap('.mh-market footer [data-slot="1"]')
       assert.ok(await page.locator('[data-swap=stasis]').isDisabled())
+      await tap('.mh-dialog [data-close]')
       await tap('.mc-active')
-      await until(() => !!actual().buffs.bloodrage, 'action beside the shop')
+      await until(() => !!actual().buffs.bloodrage, 'active works immediately after closing the shop')
+      await tap('.mh-wallet')
     }
   }
   assert.deepEqual(await saved(), previous)
   assert.deepEqual(me.build, personal)
   assert.deepEqual(seat.issues, [])
-  console.log('v1 save retained, selection, pre-order, LAN six purchases, four atomic swaps and exposed active all passed')
+  console.log('v1 save retained, selection, pre-order, LAN six purchases, four atomic swaps and active use all passed')
 }, [844, 390], mobile, makeHost)

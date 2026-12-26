@@ -7,7 +7,7 @@ export interface Context {
   allies(center:Vec,radius:number):Unit[] // heroes incl self, clones
   select(center:Vec,radius:number):Unit|undefined // nearest visible enemy preferring heroes
   damage(target:Unit,amount:number,opts?:Hit):number // default physical, actual dmg
-  heal(target:Unit,amount:number):void
+  heal(target:Unit,amount:number,overheal?:'drinker'):void
   shield(target:Unit,amount:number,duration:number):void
   buff(target:Unit,key:Status,duration:number,value?:number):void // fractional modifiers, CC subject to tenacity
   cleanse(target:Unit):void

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 1.2.0 · 2026-12-26
+
+- Tap **高吸血續航 / High Vamp** in Loadouts or the in-match shop for a fourth build on every hero in all three arenas. Existing custom builds, Arcana and presets carry over.
+- The left-side shop opens across most of the safe screen. Larger quick buys, equipped slots, prices and trade buttons leave more room for fingers. In portrait the selected item's details sit below the catalog.
+- Seven new items bring the total to 67 finished choices. Basic attacks can build a shield with Bloodsipper, critical hits grant speed with Milk-Fang, and Siphon Axe improves both healing rates below 40% HP.
+- Soul Cauldron heals separately for each enemy hero. Nectar Rod builds to 42% spell vamp. Siphon-Steel Plate drains up to three nearby heroes. Wild-Sip Cleaver heals for 14% of maximum HP on kills and assists.
+- Bottomless Straw now grants 25% lifesteal and Boba Siphon Manual grants 24% spell vamp. Each rate caps at 85%. Grievous reduces healing by 40% and Phoenix amplifies recovery.
+- Update the host, phones and TV together for room protocol v6.
+
 ## 1.1.1 · 2026-12-26
 
 - The TV narrator finishes the current sentence before calling the next play. The strongest waiting call gets a short pause before it starts. Routine updates expire after 7.5 seconds, while aces and victories can wait through a long sentence.

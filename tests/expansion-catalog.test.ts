@@ -6,24 +6,24 @@ import { unit } from '../src/sim/units.ts'
 
 const additions = {
   boots: ['sprint'],
-  physical: ['shadow', 'punish', 'sunbow', 'frostspear', 'bloodrage', 'wardblade'],
-  magic: ['venom', 'goldblade', 'lich', 'fiery', 'twilight', 'chalice', 'prophecy'],
-  defense: ['phoenix', 'longnight', 'frostgrip', 'dawnlight'],
-  jungle: ['runeblade', 'blazing'],
+  physical: ['drinker', 'siphon', 'fang', 'shadow', 'punish', 'sunbow', 'frostspear', 'bloodrage', 'wardblade'],
+  magic: ['cauldron', 'nectar', 'venom', 'goldblade', 'lich', 'fiery', 'twilight', 'chalice', 'prophecy'],
+  defense: ['leechplate', 'phoenix', 'longnight', 'frostgrip', 'dawnlight'],
+  jungle: ['vampblade', 'runeblade', 'blazing'],
   support: ['polar', 'banner', 'spring', 'mirror_eye'],
 }
 const ids = Object.values(additions).flat()
 
-test('24 additions bring the shop to 60 finished choices with the same 17 components', () => {
-  assert.equal(itemList.length, 81)
+test('31 additions bring the shop to 67 finished choices with the same 17 components', () => {
+  assert.equal(itemList.length, 88)
   assert.equal(Object.keys(items).length, itemList.length)
   assert.deepEqual(itemList.filter(i => i.group === 'parts').map(i => i.id), [
     'knife', 'whisk', 'pearl', 'straw', 'page', 'timer', 'bun', 'lid', 'mitt',
     'cleaver', 'mixer', 'drill', 'notes', 'kettle', 'loaf', 'pot', 'cosy',
   ])
   const finished = itemList.filter(i => i.group !== 'parts' && i.parts.length)
-  assert.equal(finished.length, 60)
-  assert.equal(new Set(ids).size, 24)
+  assert.equal(finished.length, 67)
+  assert.equal(new Set(ids).size, 31)
   assert.deepEqual(finished.filter(i => ids.includes(i.id)).map(i => i.id), ids)
   for (const [group, groupIds] of Object.entries(additions)) {
     for (const id of groupIds) assert.equal(items[id].group, group, id)
@@ -65,6 +65,13 @@ test('recipes use existing components and credit every purchase including discou
 test('base stats exclude triggered buffs, auras and scaling defenses', () => {
   const stats: Record<string, (keyof Item['bonus'])[]> = {
     sprint: ['speed'],
+    drinker: ['ad', 'hp', 'lifesteal'],
+    siphon: ['ad', 'hp', 'haste', 'lifesteal', 'spellVamp'],
+    fang: ['ad', 'attackSpeed', 'crit', 'lifesteal'],
+    cauldron: ['ap', 'hp', 'haste', 'spellVamp'],
+    nectar: ['ap', 'mp', 'hp', 'magicPen', 'spellVamp'],
+    leechplate: ['hp', 'armor', 'mr', 'lifesteal', 'spellVamp'],
+    vampblade: ['ad', 'attackSpeed', 'haste', 'lifesteal'],
     shadow: ['attackSpeed', 'crit', 'speed'],
     punish: ['ad', 'lifesteal', 'attackSpeed'],
     sunbow: ['attackSpeed', 'crit'],

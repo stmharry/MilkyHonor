@@ -333,12 +333,12 @@ export class Panels {
       this.render(true)
     }
     const mode = this.arena === 'duel' ? '1v1' : this.arena === 'aram' ? t('大亂鬥', 'ARAM', '大乱斗') : '5v5'
-    const hints = [mode]
+    const hints = []
     if (!this.secondary) hints.push(t('點選方案立即套用', 'Tap a build to equip', '点击方案立即应用'))
     if (this.profile.status === 'saved') hints.push(t('自動儲存', 'Auto-save', '自动保存'))
     const tools = `<div class="tools prep-tools">${this.img(hero)}
       ${this.tabs(icon('bag', 17) + t('出裝', 'Items', '出装'), icon('rune', 17) + t('銘文', 'Arcana', '铭文'))}
-      <small>${hints.join(' · ')}</small>
+      <small>${mode}<span>${hints.map((hint) => ' · ' + hint).join('')}</span></small>
       ${this.button(t('恢復推薦', 'Reset', '恢复推荐'), reset)}
     </div>`
     const select = (i: number) => () => {
@@ -431,16 +431,18 @@ export class Panels {
     const detail = `<div class="detail">
         <select name="group" aria-label="${t('分類', 'Category', '分类')}">${options}</select>
         ${shift(-1)}${shift(1)}
-        <div class="scroll"><strong>${slot + 1} · ${w(chosen.name)}</strong> ${w(chosen.desc)}</div>
+        <div class="scroll" tabindex="0"><strong>${slot + 1} · ${w(chosen.name)}</strong> ${w(chosen.desc)}</div>
       </div>`
     // Register the optional Custom button last so editing keeps the same focus target.
     return (
       tools +
       this.buildPicker() +
       `<div class="six">${slots}</div>
-      ${detail}
-      <small class="build-hint">${t('選擇欄位，用箭頭排序或點裝備替換。修改會存為所有模式共用的自訂方案。', 'Select a slot, then move it or replace its item. Edits save to Custom for all modes.', '选择栏位，用箭头排序或点击装备替换。修改会存为所有模式共用的自定义方案。')}</small>
-      <main class="scroll catalog" data-scroll>${catalog}</main>`
+      <div class="gear-browser">
+        ${detail}
+        <small class="build-hint">${t('選擇欄位，用箭頭排序或點裝備替換。修改會存為所有模式共用的自訂方案。', 'Select a slot, then move it or replace its item. Edits save to Custom for all modes.', '选择栏位，用箭头排序或点击装备替换。修改会存为所有模式共用的自定义方案。')}</small>
+        <main class="scroll catalog" data-scroll>${catalog}</main>
+      </div>`
     )
   }
 

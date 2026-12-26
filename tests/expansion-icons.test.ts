@@ -12,12 +12,13 @@ const keys = [
   'phoenix', 'longnight', 'frostgrip', 'dawnlight',
   'runeblade', 'blazing',
   'polar', 'banner', 'spring', 'mirror_eye',
+  'drinker', 'siphon', 'fang', 'cauldron', 'nectar', 'leechplate', 'vampblade',
 ].map((id) => 'item-' + id)
 
 const render = (svg: string) => new Resvg(svg, { font: { loadSystemFonts: false } }).render()
 
-test('all 24 expansion items resolve to self-contained enamel art', () => {
-  assert.equal(new Set(keys).size, 24)
+test('all 31 expansion items resolve to self-contained enamel art', () => {
+  assert.equal(new Set(keys).size, 31)
   for (const key of keys) {
     assert.ok(Object.hasOwn(equipment, key), key)
     const svg = icon(key, 28)

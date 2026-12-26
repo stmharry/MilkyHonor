@@ -3,10 +3,11 @@ import type { HeroId, Mode, Words } from '../types.ts'
 type Build = [string, string, string, string, string, string]
 type Plan = { name: Words } & Record<Mode, Build>
 
-// Each trio is ordered by standard play, a second playstyle, then anti-heal.
+// Preset order is saved in profiles: standard, alternate, anti-heal, high vamp.
 // Buy economy gear first, and get healing reduction online by the third slot.
 const healCut: Words = ['斷療', 'Heal Cut', '断疗']
-const plans: Record<HeroId, [Plan, Plan, Plan]> = {
+const highVamp: Words = ['高吸血續航', 'High Vamp', '高吸血续航']
+const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
   frog: [
     {
       name: ['重拳', 'Haymaker', '重拳'],
@@ -25,6 +26,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       classic: ['grip', 'axe', 'punish', 'frostgrip', 'sky', 'hammer'],
       duel: ['treads', 'punish', 'axe', 'chin', 'wardblade', 'glaive'],
       aram: ['grip', 'punish', 'foam', 'axe', 'bloodrage', 'spill'],
+    },
+    {
+      name: highVamp,
+      classic: ['grip', 'axe', 'siphon', 'chin', 'leechplate', 'bloodrage'],
+      duel: ['treads', 'siphon', 'chin', 'drinker', 'hammer', 'sky'],
+      aram: ['grip', 'leechplate', 'axe', 'siphon', 'phoenix', 'sky'],
     },
   ],
   powder: [
@@ -46,6 +53,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       duel: ['treads', 'axe', 'punish', 'mirror', 'frostgrip', 'longnight'],
       aram: ['grip', 'heart', 'punish', 'dawnlight', 'double', 'spill'],
     },
+    {
+      name: highVamp,
+      classic: ['treads', 'leechplate', 'axe', 'siphon', 'phoenix', 'heart'],
+      duel: ['treads', 'axe', 'siphon', 'frostgrip', 'leechplate', 'bloodrage'],
+      aram: ['grip', 'leechplate', 'heart', 'siphon', 'dawnlight', 'phoenix'],
+    },
   ],
   bean: [
     {
@@ -65,6 +78,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       classic: ['grip', 'oven', 'punish', 'spill', 'double', 'ferment'],
       duel: ['treads', 'oven', 'punish', 'frostgrip', 'mirror', 'foam'],
       aram: ['grip', 'oven', 'punish', 'heart', 'longnight', 'dawnlight'],
+    },
+    {
+      name: highVamp,
+      classic: ['grip', 'oven', 'leechplate', 'siphon', 'phoenix', 'spill'],
+      duel: ['treads', 'leechplate', 'frostgrip', 'siphon', 'frostspear', 'foam'],
+      aram: ['grip', 'leechplate', 'oven', 'siphon', 'dawnlight', 'longnight'],
     },
   ],
   sigma: [
@@ -86,6 +105,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       duel: ['treads', 'chin', 'punish', 'frostspear', 'hammer', 'bloodrage'],
       aram: ['grip', 'axe', 'punish', 'chin', 'wardblade', 'sky'],
     },
+    {
+      name: highVamp,
+      classic: ['slippers', 'chin', 'siphon', 'axe', 'drinker', 'preserve'],
+      duel: ['pedals', 'chin', 'drinker', 'frostspear', 'siphon', 'hammer'],
+      aram: ['grip', 'siphon', 'chin', 'leechplate', 'hammer', 'sky'],
+    },
   ],
   dog: [
     {
@@ -105,6 +130,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       classic: ['juicer', 'grip', 'punish', 'axe', 'phoenix', 'glaive'],
       duel: ['pedals', 'punish', 'frostspear', 'sour', 'phoenix', 'hammer'],
       aram: ['grip', 'punish', 'frostgrip', 'foam', 'phoenix', 'sky'],
+    },
+    {
+      name: highVamp,
+      classic: ['vampblade', 'grip', 'axe', 'siphon', 'frostspear', 'phoenix'],
+      duel: ['treads', 'drinker', 'frostspear', 'siphon', 'hammer', 'phoenix'],
+      aram: ['grip', 'leechplate', 'axe', 'siphon', 'phoenix', 'frostspear'],
     },
   ],
   cat: [
@@ -126,6 +157,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       duel: ['axe', 'treads', 'punish', 'chin', 'edge', 'hammer'],
       aram: ['grip', 'punish', 'axe', 'edge', 'glaive', 'preserve'],
     },
+    {
+      name: highVamp,
+      classic: ['vampblade', 'grip', 'axe', 'fang', 'edge', 'preserve'],
+      duel: ['treads', 'fang', 'chin', 'edge', 'drinker', 'hammer'],
+      aram: ['grip', 'axe', 'siphon', 'edge', 'fang', 'sky'],
+    },
   ],
   mouse: [
     {
@@ -145,6 +182,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       classic: ['pedals', 'shadow', 'punish', 'edge', 'dawn', 'sunbow'],
       duel: ['pedals', 'punish', 'sour', 'edge', 'dawn', 'preserve'],
       aram: ['pedals', 'volt', 'punish', 'edge', 'sunbow', 'dawn'],
+    },
+    {
+      name: highVamp,
+      classic: ['pedals', 'fang', 'shadow', 'edge', 'drinker', 'dawn'],
+      duel: ['pedals', 'drinker', 'frostspear', 'fang', 'dawn', 'preserve'],
+      aram: ['pedals', 'fang', 'volt', 'drinker', 'dawn', 'sunbow'],
     },
   ],
   rabbit: [
@@ -166,6 +209,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       duel: ['pedals', 'punish', 'chin', 'frostspear', 'edge', 'dawn'],
       aram: ['grip', 'chin', 'punish', 'shadow', 'dawn', 'sunbow'],
     },
+    {
+      name: highVamp,
+      classic: ['pedals', 'chin', 'fang', 'drinker', 'edge', 'dawn'],
+      duel: ['pedals', 'chin', 'drinker', 'siphon', 'hammer', 'sky'],
+      aram: ['grip', 'chin', 'fang', 'drinker', 'dawn', 'sunbow'],
+    },
   ],
   rooster: [
     {
@@ -185,6 +234,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       classic: ['pedals', 'shadow', 'punish', 'edge', 'dawn', 'preserve'],
       duel: ['pedals', 'punish', 'shadow', 'frostspear', 'edge', 'hammer'],
       aram: ['slippers', 'axe', 'punish', 'sunbow', 'hammer', 'glaive'],
+    },
+    {
+      name: highVamp,
+      classic: ['pedals', 'fang', 'shadow', 'drinker', 'dawn', 'sunbow'],
+      duel: ['treads', 'fang', 'shadow', 'edge', 'drinker', 'dawn'],
+      aram: ['slippers', 'axe', 'siphon', 'drinker', 'hammer', 'glaive'],
     },
   ],
   fish: [
@@ -206,6 +261,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       duel: ['pedals', 'goldblade', 'venom', 'lich', 'twilight', 'fiery'],
       aram: ['yogurt', 'venom', 'goldblade', 'ice', 'cap', 'void'],
     },
+    {
+      name: highVamp,
+      classic: ['pedals', 'goldblade', 'siphon', 'cauldron', 'cap', 'twilight'],
+      duel: ['pedals', 'goldblade', 'drinker', 'cauldron', 'prophecy', 'void'],
+      aram: ['pedals', 'goldblade', 'nectar', 'ice', 'cauldron', 'twilight'],
+    },
   ],
   soy: [
     {
@@ -225,6 +286,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       classic: ['slippers', 'mask', 'venom', 'ice', 'twilight', 'cap'],
       duel: ['yogurt', 'venom', 'boba', 'mask', 'cap', 'void'],
       aram: ['slippers', 'venom', 'chalice', 'mask', 'ice', 'twilight'],
+    },
+    {
+      name: highVamp,
+      classic: ['slippers', 'nectar', 'mask', 'ice', 'cauldron', 'twilight'],
+      duel: ['yogurt', 'cauldron', 'mask', 'nectar', 'prophecy', 'cap'],
+      aram: ['grip', 'nectar', 'ice', 'cauldron', 'twilight', 'phoenix'],
     },
   ],
   tea: [
@@ -246,6 +313,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       duel: ['yogurt', 'venom', 'lich', 'cap', 'void', 'fiery'],
       aram: ['slippers', 'echo', 'venom', 'ice', 'cap', 'void'],
     },
+    {
+      name: highVamp,
+      classic: ['yogurt', 'echo', 'cauldron', 'boba', 'cap', 'void'],
+      duel: ['yogurt', 'cauldron', 'lich', 'boba', 'cap', 'fiery'],
+      aram: ['slippers', 'cauldron', 'echo', 'nectar', 'cap', 'void'],
+    },
   ],
   little: [
     {
@@ -265,6 +338,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       classic: ['slippers', 'echo', 'venom', 'cap', 'void', 'tome'],
       duel: ['slippers', 'venom', 'boba', 'cap', 'twilight', 'prophecy'],
       aram: ['yogurt', 'venom', 'echo', 'mask', 'cap', 'void'],
+    },
+    {
+      name: highVamp,
+      classic: ['slippers', 'cauldron', 'echo', 'boba', 'cap', 'void'],
+      duel: ['grip', 'cauldron', 'ice', 'boba', 'prophecy', 'void'],
+      aram: ['yogurt', 'nectar', 'mask', 'ice', 'cauldron', 'twilight'],
     },
   ],
   egg: [
@@ -286,6 +365,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       duel: ['treads', 'oven', 'venom', 'mask', 'heart', 'double'],
       aram: ['bucket', 'grip', 'venom', 'oven', 'dawnlight', 'longnight'],
     },
+    {
+      name: highVamp,
+      classic: ['bucket', 'grip', 'leechplate', 'heart', 'cauldron', 'phoenix'],
+      duel: ['treads', 'oven', 'leechplate', 'cauldron', 'heart', 'prophecy'],
+      aram: ['banner', 'grip', 'leechplate', 'dawnlight', 'cauldron', 'longnight'],
+    },
   ],
   veil: [
     {
@@ -305,6 +390,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       classic: ['juicer', 'slippers', 'punish', 'chin', 'glaive', 'preserve'],
       duel: ['axe', 'slippers', 'punish', 'chin', 'hammer', 'glaive'],
       aram: ['grip', 'axe', 'punish', 'chin', 'sky', 'glaive'],
+    },
+    {
+      name: highVamp,
+      classic: ['vampblade', 'slippers', 'axe', 'siphon', 'chin', 'glaive'],
+      duel: ['treads', 'axe', 'siphon', 'chin', 'drinker', 'preserve'],
+      aram: ['grip', 'axe', 'siphon', 'leechplate', 'glaive', 'sky'],
     },
   ],
   bottle: [
@@ -326,6 +417,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       duel: ['pedals', 'venom', 'goldblade', 'cap', 'phoenix', 'void'],
       aram: ['spring', 'slippers', 'venom', 'chalice', 'ice', 'dawnlight'],
     },
+    {
+      name: highVamp,
+      classic: ['polar', 'slippers', 'cauldron', 'ice', 'boba', 'cap'],
+      duel: ['pedals', 'goldblade', 'nectar', 'cauldron', 'cap', 'prophecy'],
+      aram: ['spring', 'grip', 'nectar', 'chalice', 'cauldron', 'cap'],
+    },
   ],
   trickster: [
     {
@@ -345,6 +442,12 @@ const plans: Record<HeroId, [Plan, Plan, Plan]> = {
       classic: ['horn', 'yogurt', 'venom', 'mask', 'ice', 'void'],
       duel: ['slippers', 'venom', 'goldblade', 'mask', 'twilight', 'cap'],
       aram: ['mirror_eye', 'slippers', 'venom', 'mask', 'ice', 'twilight'],
+    },
+    {
+      name: highVamp,
+      classic: ['mirror_eye', 'yogurt', 'cauldron', 'ice', 'nectar', 'void'],
+      duel: ['yogurt', 'goldblade', 'cauldron', 'boba', 'lich', 'cap'],
+      aram: ['banner', 'slippers', 'nectar', 'mask', 'ice', 'cauldron'],
     },
   ],
 }

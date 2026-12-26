@@ -144,8 +144,54 @@ function chalice(g: Ink, p: Vec, t: number) {
   cross(g, radial(p, 0, 0.87), 0.6 + t, 0.22, 1 - t)
 }
 
+// Inward motion distinguishes a drain from an outgoing attack. The plate
+// shows its exact radius without drawing lines to enemies in brush.
+function drain(g: Ink, e: GameEvent, t: number, hostile: boolean) {
+  const plate = e.tag === 'item-leechplate', k = 1 - t
+  const r = plate ? (e.radius ?? 3.2) : 1.8
+  const n = plate ? 4 : 2
+  if (plate) g.arc(e, r, .11, hostile ? red : mint, .78 * k, .09)
+  for (let i = 0; i < n; i++) {
+    const a = TAU * i / n + .55 * t
+    const p = radial(e, a, .4 + (r - .65) * k)
+    g.ribbon(radial(e, a - .18, r - .1), p, .15, .3 + t, .02, .19, crimson, .15 * k, k)
+    g.gem(p, .3 + t, .15, .28, plate ? mint : gold, k)
+  }
+}
+
+function feast(g: Ink, e: GameEvent, t: number) {
+  const claw = e.tag === 'item-fang', k = 1 - t
+  for (const i of [-1, 0, 1]) {
+    const a = claw ? -.55 : i * TAU / 3 + t
+    const p = claw ? radial(e, 1, .28 * i) : e
+    g.arc(p, .97 + k * .4, .23, claw ? crimson : gold, k, .25 + t, a - .83, 1.66, 1, .43, true)
+    if (!claw) cross(g, radial(e, a, .95), .8 + t, .18, k)
+  }
+}
+
+function drops(g: Ink, e: GameEvent, t: number) {
+  const cup = e.tag === 'item-cauldron', shield = e.tag === 'item-drinker', k = 1 - t
+  const tint = cup ? mint : shield ? crimson : violet
+  const r = shield ? 1.1 : .8 + .25 * k
+  for (let i = 0; i < 3; i++) {
+    const a = i * TAU / 3 + (cup ? .25 : 2) * t
+    const y = .24 + (cup ? 1.35 : .75) * t
+    g.arc(e, r, .18, tint, k, y, a - .8, 1.6, .3, shield ? 1 : .08, true)
+    const p = radial(e, a, r - .1)
+    if (cup) cross(g, p, y + .45, .18, k)
+    else g.gem(p, y + .32, .14, .24, shield ? white : mint, k, a)
+  }
+}
+
 type Burst = (g: Ink, e: GameEvent, t: number, hostile: boolean) => void
 const bursts = {
+  'item-drinker': [.42, drops],
+  'item-siphon': [.34, drain],
+  'item-fang': [.28, feast],
+  'item-cauldron': [.48, drops],
+  'item-nectar': [.33, drops],
+  'item-leechplate': [.46, drain],
+  'item-vampblade': [.55, feast],
   'item-sunbow': [0.54, sunbow],
   'item-bloodrage': [0.48, guard],
   'item-spring': [0.68, pulse],
@@ -191,6 +237,15 @@ export function equipmentStatus(g: Ink, u: Unit, now: number, active: (key: Stat
     }
   }
   if (!u.hero) return
+  if (active('nectar')) {
+    for (let i = 0; i < u.buffs.nectar!.value; i++)
+      g.gem(radial(u, -.56 + .35 * i, r + .13), .36, .12, .21, violet, .9)
+  }
+  if (active('fang') && u.moving) {
+    const back = Math.atan2(u.dir.z, u.dir.x) + Math.PI
+    for (const a of [back - .38, back + .38])
+      g.ribbon(radial(u, a, r), radial(u, a, r + .85), .38, .13, .14, 0, crimson, .93, .1)
+  }
   if (active('sunbow')) {
     const a = Math.atan2(u.dir.z, u.dir.x)
     g.arc(u, r + 0.33, 0.17, gold, 0.92, 0.48, a - 1, 2, 1, 0, true)
@@ -224,4 +279,5 @@ export function equipmentStatus(g: Ink, u: Unit, now: number, active: (key: Stat
     }
     return rage ? crimson : ember
   }
+  if (active('drinker')) return crimson
 }

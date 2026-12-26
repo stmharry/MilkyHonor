@@ -114,6 +114,7 @@ try {
       [640, 360],
       [667, 375],
       [812, 375],
+      [852, 393],
       [932, 430],
       [1024, 768],
       [1440, 810],
@@ -130,7 +131,7 @@ try {
         assert.ok(box.top >= bounds['mh-map'].bottom + 3, 'below minimap')
         assert.ok(box.bottom <= bounds['mc-field'].top - 3, 'above joystick capture area')
       }
-      assert.ok(quick.height >= 44 && wallet.height >= 40, 'large hit targets')
+      assert.ok(quick.height >= (width < 520 ? 48 : 54) && wallet.height >= 44, 'large hit targets')
       const offer = await page
         .locator('.mh-quick [data-buy]')
         .first()
@@ -146,7 +147,7 @@ try {
           }
         })
       assert.ok(
-        offer.width >= 44 && offer.height >= 44 && offer.action === 'none',
+        offer.width >= (width < 520 ? 48 : 54) && offer.height >= (width < 520 ? 48 : 54) && offer.action === 'none',
         mode + ' ' + width + 'x' + height + ' ' + JSON.stringify(offer),
       )
       console.log(

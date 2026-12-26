@@ -178,7 +178,7 @@ function valid(v: unknown): v is Save {
         g,
         ['build', 'runes', 'skin', ...['accessory', 'preset'].filter((k) => Object.hasOwn(g, k))],
       ) ||
-      ('preset' in g && !uint(g.preset, 2)) ||
+      ('preset' in g && !uint(g.preset, buildPresets(hero as HeroId).length - 1)) ||
       !validBuild(g.build) ||
       !validRunes(g.runes) ||
       !contains(SKINS, g.skin) ||
@@ -253,7 +253,7 @@ export class Profile {
     return this.data.heroes[hero]?.preset ?? (this.hasCustom(hero) ? -1 : 0)
   }
   choosePreset(hero: HeroId, index: number) {
-    if (index === -1 ? !this.hasCustom(hero) : !uint(index, 2)) return false
+    if (index === -1 ? !this.hasCustom(hero) : !uint(index, buildPresets(hero).length - 1)) return false
     const entry: SavedLoadout = (this.data.heroes[hero] ??= defaults(hero))
     if (index === -1) delete entry.preset
     else entry.preset = index

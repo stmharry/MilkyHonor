@@ -2,6 +2,7 @@ import { income } from './boost.ts'
 import {difficultyScaling} from './rules.ts'
 import {heroes} from './heroes.ts'
 import {equip, recommended} from './items.ts'
+import {syncVampGear} from './items/vamp.ts'
 import {clamp,dir,pos} from './math.ts'
 import {HERO_IDS,LANES,type Arena,type Difficulty,type Frame,type HeroId,type Kind,type Lane,type Options,type PickConfig,type Side,type Stats,type Team,type Unit,type Vec,type Words} from './types.ts'
 
@@ -88,6 +89,7 @@ export function refresh(u:Unit,refill=false) {
     if(s.mp!==u.stats.mp) u.mp=clamp(u.mp/Math.max(1,u.stats.mp),0,1)*s.mp
   }
   u.stats=s
+  syncVampGear(u)
 }
 
 export function award(u:Unit,gold:number,xp=0) {

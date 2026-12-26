@@ -64,6 +64,7 @@ export interface Score {
 }
 export type Status = 'slow'|'stun'|'root'|'airborne'|'taunt'|'immune'|'invulnerable'|'untargetable'|'stealth'|'reveal'|'haste'|'frenzy'|'reduction'|'shred'|'weaken'|'revive'|'stasis'|'red'|'blue'|'tyrant'|'burn'|'poison'|'empower'|'silence'
   |'grievous'|'sunbow'|'shadow'|'fiery'|'bloodrage'|'sprint'|'twilight'|'polar'|'banner'
+  |'drinker'|'fang'|'nectar'
 export interface Buff { until:number; value:number; source:number }
 export type DamageCause = 'basic'|'skill'|'tower'|'minion'|'jungle'|'item'|'spell'
 export interface DamageRow {source:number; hero?:HeroId; kind:Kind; via:DamageCause; amount:number; slot?:Slot}

@@ -44,7 +44,7 @@ for (const low of [true, false]) {
   const quality = low ? 'low' : 'full'
   test(`equipment pulses show the exact effect radius and fade (${quality})`, t => {
     const draw = renderer(t, low)
-    for (const [id, r] of [['spring', 8], ['mirror_eye', 10], ['frostgrip', 2.8], ['runeblade', 2.5]] as const) {
+    for (const [id, r] of [['spring', 8], ['mirror_eye', 10], ['frostgrip', 2.8], ['runeblade', 2.5], ['leechplate', 3.2]] as const) {
       const e = effect(id, r)
       for (const time of [0, 0.15, 0.3]) {
         const vertices = draw(e, time, 1)
@@ -79,6 +79,7 @@ for (const low of [true, false]) {
     for (const id of [
       'sunbow', 'bloodrage', 'shadow', 'punish', 'venom', 'frostspear',
       'twilight', 'blazing', 'fiery', 'longnight', 'chalice',
+      'drinker', 'siphon', 'fang', 'cauldron', 'nectar', 'vampblade',
     ]) {
       const e = effect(id)
       const start = draw(e, 0)
@@ -98,7 +99,7 @@ for (const low of [true, false]) {
     const u = unit(1, 'hero', 0, center)
     u.hero = 'fish'
     u.moving = true
-    const keys: Status[] = ['grievous', 'shadow', 'fiery', 'bloodrage', 'sprint', 'twilight', 'polar', 'banner', 'sunbow']
+    const keys: Status[] = ['grievous', 'shadow', 'fiery', 'bloodrage', 'sprint', 'twilight', 'polar', 'banner', 'sunbow', 'fang', 'nectar']
     for (const key of keys) {
       u.buffs = { [key]: { value: 1, until: 10, source: 1 } }
       const active = draw(u, 9.5)

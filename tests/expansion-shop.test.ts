@@ -150,7 +150,7 @@ test('existing v1 custom plans, cosmetics, rank and Arcana survive preset switch
   assert.deepEqual(p.loadout('frog', 'duel').build, six)
   assert.equal(p.presetIndex('frog'), -1)
   assert.equal(p.choosePreset('fish', -1), false)
-  for (const i of [0, 1, 2]) {
+  for (const i of [0, 1, 2, 3]) {
     assert.ok(p.choosePreset('frog', i))
     assert.equal(p.presetIndex('frog'), i)
     assert.ok(p.prepareRunes('frog', ['guard', 'magic', 'speed']))
@@ -172,7 +172,7 @@ test('existing v1 custom plans, cosmetics, rank and Arcana survive preset switch
     assert.ok(p.restore(encoded))
   }
   const before = p.encode()
-  for (const preset of [-2, 1.5, 3, Infinity, NaN]) {
+  for (const preset of [-2, 1.5, 4, Infinity, NaN]) {
     assert.equal(p.choosePreset('frog', preset), false)
     assert.equal(decode(JSON.stringify({ ...saved, heroes: { frog: { ...saved.heroes.frog, preset } } })), undefined)
   }

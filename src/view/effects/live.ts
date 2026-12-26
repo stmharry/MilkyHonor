@@ -235,7 +235,7 @@ export function status(g: Ink, u: Unit, now: number) {
     }
   }
   const tint = equipmentStatus(g, u, now, active)
-  const shield = u.shield > 0 && u.shieldUntil > now
+  const shield = u.shield > 0 && (u.shieldUntil > now || active('drinker'))
   if (shield || active('immune') || active('invulnerable') || active('stasis') || active('reduction')) {
     const protectedUnit = active('stasis') || active('invulnerable') || active('immune')
     const color = protectedUnit ? gold : shield && tint ? tint : ice

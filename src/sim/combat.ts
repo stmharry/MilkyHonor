@@ -9,6 +9,7 @@ import { add, clamp, dir, dist, len, nearest, pos, toward } from './math.ts'
 import { itemHit, itemHurt, itemSave, jungle } from './items.ts'
 import { healingReceived, modifiesStats } from './items/modifiers.ts'
 import { survivalHurt } from './items/survival.ts'
+import { absorbShield, vampHit } from './items/vamp.ts'
 import { DamageLedger } from './recap.ts'
 import { STEP, alive, boss, building, canSiege, champion, refresh, unit, waveUnit } from './units.ts'
 
@@ -79,19 +80,26 @@ export class Combat {
     }
     if (prior?.value !== value && modifiesStats(key)) refresh(u)
   }
-  heal(by: Unit, u: Unit, amount: number) {
+  heal(by: Unit, u: Unit, amount: number, overheal?: 'drinker') {
     if (!alive(u) || building(u) || !Number.isFinite(amount) || amount <= 0) return
-    const received = Math.min(amount * healingReceived(u, this.now), u.stats.hp - u.hp)
+    const potential = amount * healingReceived(u, this.now)
+    const received = Math.min(potential, Math.max(0, u.stats.hp - u.hp))
+    if (overheal && potential > received) this.shield(by, u, potential - received, 5, overheal)
     if (received <= 0) return
     u.hp += received
     by.score.healed += Math.round(received)
     if (by !== u && by.team === u.team) u.state['aid' + by.id] = this.now + 8
     if (received >= 4) this.g.event('heal', by, u, { target: u.id, amount: Math.round(received) })
   }
-  shield(by: Unit, u: Unit, amount: number, duration: number) {
+  shield(by: Unit, u: Unit, amount: number, duration: number, layer?: 'drinker') {
     if (!alive(u) || building(u) || !Number.isFinite(amount) || amount <= 0) return
-    const granted = Math.min(amount, u.stats.hp * 0.8 - u.shield)
-    u.shieldUntil = Math.max(u.shieldUntil, this.now + duration)
+    let granted = Math.min(amount, u.stats.hp * 0.8 - u.shield)
+    if (layer) {
+      const prior = u.buffs[layer]?.value ?? 0
+      granted = Math.min(granted, .15 * u.stats.hp - prior)
+      if (prior || granted > 0) this.apply(by, u, layer, duration, prior + Math.max(0, granted))
+      if (!prior && granted > 0) this.context(u).fx('item-drinker', u, u.r)
+    } else u.shieldUntil = Math.max(u.shieldUntil, this.now + duration)
     if (granted <= 0) return
     u.shield += granted
     if (by !== u && by.team === u.team) u.state['aid' + by.id] = this.now + 8
@@ -136,7 +144,7 @@ export class Combat {
         return nearest(at, list.filter(champion)) ?? nearest(at, list)
       },
       damage: (u, n, opts) => this.damage(self, u, n, opts),
-      heal: (u, amt) => this.heal(self, u, amt),
+      heal: (u, amt, overheal) => this.heal(self, u, amt, overheal),
       shield: (u, amt, t) => this.shield(self, u, amt, t),
       buff: (u, k, d, v) => this.apply(self, u, k, d, v),
       cleanse,
@@ -422,7 +430,7 @@ export class Combat {
     const total = Math.min(available, Math.max(1, Math.round(power)))
     const shown = Math.max(1, Math.round(total))
     const absorbed = Math.min(v.shield, total)
-    v.shield -= absorbed
+    if (absorbed) absorbShield(v, absorbed)
     // A lethal subtraction through a fractional shield can leave a tiny residue.
     v.hp = total >= available ? 0 : Math.max(0, v.hp - (total - absorbed))
     v.lastHitAt = this.now
@@ -469,10 +477,10 @@ export class Combat {
       if (revived) this.incoming.clear(v)
       else this.incoming.record(v, this.now, owner, previousHp - v.hp, hit, slot)
     }
+    const primary = by.kind === 'hero' && alive(by) && !fort && !hit.secondary
+    if (primary) vampHit(this.context(by), v, total, hit)
     if (v.hp <= 0) g.down(v, by)
-    if (by.kind === 'hero' && alive(by) && !fort && !hit.secondary) {
-      const vamp = hit.basic ? by.stats.lifesteal : by.stats.spellVamp
-      if (vamp > 0) this.heal(by, by, total * vamp * (champion(v) ? 1 : 0.55))
+    if (primary) {
       // Frostspear checks the slow already present before this basic hit.
       itemHit(this.context(by), v, total, hit)
       if (hit.basic && by.buffs.red && alive(v)) {

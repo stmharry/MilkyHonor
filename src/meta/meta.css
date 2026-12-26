@@ -329,7 +329,8 @@ dialog.mh-meta {
   grid-auto-columns: minmax(0, 1fr);
   gap: var(--gap);
 }
-.mh-meta .build-picker :where(button) {
+.mh-prep .build-picker button {
+  min-height: max(40px, var(--control));
   padding-inline: 0.35em;
   overflow-wrap: anywhere;
   border-color: #eac16d66;
@@ -351,69 +352,85 @@ dialog.mh-meta {
   color: #062e36;
   box-shadow: 0 0 8px #50edd055;
 }
-.mh-prep .catalog {
-  min-height: calc(var(--control) + 12px);
+.mh-prep .gear-browser {
+  display: contents;
 }
-.mh-meta .six,
+.mh-prep .six,
 .mh-meta .three,
 .mh-meta .dyes,
 .mh-meta .pins,
-.mh-meta .catalog {
+.mh-prep .catalog {
   display: grid;
   gap: var(--gap);
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
-.mh-meta .slot {
+.mh-prep :is(.six, .detail, .catalog) {
+  font-size: clamp(13px, 1.6vw, 16px);
+  overflow-wrap: anywhere;
+}
+.mh-prep .six,
+.mh-prep .detail {
+  flex: none;
+}
+.mh-prep button.slot {
   position: relative;
-  padding: 0.5em 0.2em;
+  padding: 0.35em 0.2em;
+  gap: 0.2em;
   flex-direction: column;
+  justify-content: flex-start;
+  min-height: 80px;
 }
-.mh-meta .slot span {
-  display: block;
+.mh-prep .slot > svg,
+.mh-prep .item > svg {
+  width: clamp(42px, 5.6vw, 56px);
+  height: clamp(42px, 5.6vw, 56px);
+}
+.mh-prep .slot span {
   max-width: 100%;
-  font-size: 0.86em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
+  text-wrap: balance;
 }
-.mh-meta .slot b {
+.mh-prep .slot b {
   position: absolute;
   inset: 0.3em auto auto 0.45em;
-  font-size: 0.84em;
+  font-size: max(12px, 0.84em);
   color: var(--brass);
 }
-.mh-meta .detail {
+.mh-prep .detail {
   display: flex;
   align-items: center;
   gap: var(--gap);
+  --control: 44px;
 }
-.mh-meta .detail select {
+.mh-prep .detail select {
   flex: none;
+  max-width: 30%;
 }
-.mh-meta .detail .scroll {
+.mh-prep .detail .scroll {
+  flex: 1;
   font-weight: 500;
-  font-size: 0.92em;
   color: var(--muted);
-  max-height: 4em;
+  max-height: 5.2em;
 }
-.mh-meta .detail strong {
+.mh-prep .detail strong {
   color: var(--paper);
 }
-.mh-meta .catalog {
+.mh-prep .catalog {
+  min-height: 96px;
   align-content: start;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(158px, 21vw, 202px)), 1fr));
   gap: 0.5em;
 }
-.mh-meta .item {
+.mh-prep button.item {
+  min-height: 68px;
   text-align: left;
   justify-content: flex-start;
   padding: 0.45em;
-  font-size: 0.92em;
-  overflow-wrap: anywhere;
 }
-.mh-meta .item small {
+.mh-prep .item small {
   display: block;
   margin-top: 0.1em;
+  font-size: 1em;
 }
 .mh-meta .three {
   grid-template-columns: repeat(3, 1fr);
@@ -586,6 +603,10 @@ dialog.mh-meta {
     font-size: clamp(12px, 3.15vh, 14px);
     border-radius: 14px;
   }
+  dialog.mh-prep:has(.catalog) {
+    inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+      env(safe-area-inset-left, 0px);
+  }
   .mh-meta.mh-wardrobe {
     margin-right: max(6px, env(safe-area-inset-right));
     width: calc(68vw - 8px - env(safe-area-inset-right, 0px));
@@ -645,31 +666,6 @@ dialog.mh-meta {
   }
   .mh-meta .match small {
     margin-top: 1px;
-  }
-  .mh-meta .slot {
-    padding: 0.25em 0.12em;
-    gap: 0;
-  }
-  .mh-meta .slot svg {
-    width: clamp(26px, 8.5vh, 36px);
-    height: clamp(26px, 8.5vh, 36px);
-  }
-  .mh-meta .slot b {
-    left: 0.26em;
-    top: 0.2em;
-  }
-  .mh-meta .detail .scroll {
-    max-height: 3.85em;
-  }
-  .mh-meta .catalog {
-    grid-template-columns: repeat(auto-fill, minmax(134px, 1fr));
-  }
-  .mh-meta .item {
-    padding: 0.2em 0.28em;
-  }
-  .mh-meta .item svg {
-    max-width: 26px;
-    max-height: 26px;
   }
   .mh-meta .rune {
     padding: 0.52em 0.2em;
@@ -769,9 +765,6 @@ dialog.mh-meta {
     grid-template-columns: 1fr;
     grid-template-rows: 45% minmax(0, 1fr);
   }
-  .mh-meta .six {
-    grid-template-columns: repeat(3, 1fr);
-  }
   .mh-meta .rune {
     flex-direction: column;
   }
@@ -791,19 +784,13 @@ dialog.mh-meta {
 .mh-meta .board .foes .team-label td {
   color: #ff9584;
 }
-.mh-meta .detail .shift {
+.mh-prep .detail .shift {
   flex: none;
   padding: 0;
   width: var(--control);
 }
-.mh-meta .detail .shift + .shift {
+.mh-prep .detail .shift + .shift {
   margin-left: calc(-0.5 * var(--gap));
-}
-.mh-meta .detail .scroll {
-  flex: 1;
-}
-.mh-meta .detail select {
-  max-width: 30%;
 }
 @media (max-width: 540px) {
   .mh-prep .prep-tools {
@@ -815,9 +802,18 @@ dialog.mh-meta {
     width: 100%;
     text-align: center;
   }
-  .mh-prep .build-picker:has([data-preset='-1']) {
+  .mh-prep .build-picker {
     grid-auto-flow: row;
+    grid-auto-columns: minmax(5.25em, auto);
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mh-prep .build-picker [data-preset='-1'] {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    flex-direction: column;
+  }
+  .mh-prep .six {
+    grid-template-columns: repeat(3, 1fr);
   }
   .mh-prep .detail {
     flex-wrap: wrap;
@@ -830,9 +826,88 @@ dialog.mh-meta {
     flex-basis: 100%;
   }
 }
-@media (max-height: 375px) and (orientation: landscape) {
+@media (max-width: 380px) {
+  .mh-prep .catalog {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mh-prep button.item {
+    padding: 0.3em;
+    gap: 0.25em;
+  }
+}
+@media (max-height: 650px) {
   .mh-prep .build-hint {
     display: none;
+  }
+}
+@media (max-width: 650px) and (max-height: 650px) {
+  .mh-prep button.slot {
+    min-height: 76px;
+    padding: 2px 1px;
+    gap: 1px;
+    font-size: 12px;
+  }
+  .mh-prep .surface:has(.catalog) :is(h2 svg, header .coin, .prep-tools .face) {
+    display: none;
+  }
+}
+@media (max-width: 540px) and (max-height: 650px) {
+  .mh-prep .surface:has(.catalog) {
+    --gap: 5px;
+    --pad: 8px;
+  }
+  .mh-prep .prep-tools:has(+ .build-picker) small {
+    order: 0;
+    width: auto;
+  }
+  .mh-prep .detail .scroll {
+    max-height: 3.9em;
+  }
+  .mh-prep .catalog {
+    min-height: 76px;
+  }
+}
+@media (max-width: 540px) and (max-height: 650px), (max-width: 960px) and (max-height: 480px) {
+  .mh-prep .prep-tools:has(+ .build-picker) small span {
+    display: none;
+  }
+}
+/* Keep the catalog tall enough to swipe on short landscape screens. */
+@media (min-width: 541px) and (max-height: 480px) {
+  .mh-prep .surface:has(.catalog) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    grid-template-rows: auto auto auto minmax(96px, 1fr);
+  }
+  .mh-prep .surface:has(.catalog) header {
+    display: contents;
+  }
+  .mh-prep .prep-tools:has(+ .build-picker) {
+    grid-area: 1 / 3;
+  }
+  .mh-prep :is(.warning, .build-picker, .six, .gear-browser) {
+    grid-column: 1 / -1;
+  }
+  .mh-prep .surface:has(.catalog) .warning {
+    grid-row: 5;
+  }
+  .mh-prep .gear-browser {
+    display: flex;
+    gap: var(--gap);
+  }
+  .mh-prep .detail {
+    flex: 0 0 max(192px, 30%);
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .mh-prep .detail select {
+    max-width: none;
+  }
+  .mh-prep .detail .scroll {
+    grid-column: 1 / -1;
+    max-height: none;
+    align-self: stretch;
   }
 }
 dialog.mh-meta {

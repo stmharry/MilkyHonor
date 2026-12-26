@@ -2,8 +2,8 @@ import type { Frame, HeroId, Input, Mode, PickConfig, Score, Stats, Unit } from 
 import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 
-// v5 adds finished equipment IDs, temporary item statuses and atomic slot swaps.
-export const VERSION = 5
+// v6 adds seven equipment IDs and the independent Bloodsipper shield layer.
+export const VERSION = 6
 export type Command =
   | { type: 'spectate'; code?: string; delay?: Delay }
   | { type: 'create'; mode: Mode; pick: PickConfig }

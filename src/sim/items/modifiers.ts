@@ -4,7 +4,7 @@ import { refresh } from '../units.ts'
 
 // Timed modifiers whose start or expiry changes the displayed stat sheet.
 export function modifiesStats(key: Status) {
-  return key === 'shadow' || key === 'sunbow' || key === 'bloodrage' || key === 'twilight'
+  return key === 'shadow' || key === 'sunbow' || key === 'bloodrage' || key === 'twilight' || key === 'nectar'
 }
 
 export function healingReceived(u: Unit, now: number) {

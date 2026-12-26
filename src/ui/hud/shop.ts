@@ -28,6 +28,11 @@ const groups: Record<string, Words> = {
   parts: ['配件', 'Parts', '配件'],
 }
 
+const groupIcons: Record<string, string> = {
+  plan: 'star', boots: 'item-flippers', physical: 'sword', magic: 'rune',
+  defense: 'shield', jungle: 'jungle', support: 'roam', parts: 'bag',
+}
+
 const swapNames: Record<(typeof replacements)[number], Words> = {
   preserve: ['保鮮名刀', 'Preserver', '保鲜名刀'],
   shell: ['復活殼', 'Eggshell', '复活壳'],
@@ -152,7 +157,8 @@ export class Shop {
         button.dataset.buy = id
         if (order) button.dataset.order = order
         else delete button.dataset.order
-        button.innerHTML = art(id) + '<span></span>' + (order ? '<i>' + this.badge + '</i>' : '')
+        button.innerHTML = art(id) + '<b>' + name(l, id) + '</b><span></span>' +
+          (order ? '<i>' + this.badge + '</i>' : '')
       }
       const hint =
         tx(l, '購買', 'Buy', '购买') +
@@ -198,7 +204,7 @@ export class Shop {
     this.back = []
     panel.innerHTML = `<div class="mh-market">
       <nav>${Object.entries(groups)
-        .map(([group, w]) => `<button data-group="${group}">${tr(l, w)}</button>`)
+        .map(([group, w]) => `<button data-group="${group}">${icon(groupIcons[group], 22)}${tr(l, w)}</button>`)
         .join('')}</nav>
       <div class="mh-presets" role="group" aria-label="${tx(l, '出裝方案', 'Build plan', '出装方案')}">
         ${this.presets.map((p) => `<button data-preset="${p.index}">${escapeText(tr(l, p.name))}</button>`).join('')}

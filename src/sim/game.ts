@@ -30,6 +30,7 @@ import { dist, nearest, pos } from './math.ts'
 import { kits } from './heroes.ts'
 import { itemTick, jungle, support } from './items.ts'
 import { healingReceived, modifiesStats, updateAuras } from './items/modifiers.ts'
+import { expireShield, itemTakedown } from './items/vamp.ts'
 import { TeamSignals } from './signals.ts'
 import { Bots } from './bots.ts'
 import { botBuild } from './bots/equipment.ts'
@@ -55,7 +56,7 @@ function withoutRecap(copy: Unit): Unit {
 // and other live bonuses would disclose a hidden action or nearby teammate.
 function hiddenStats(u: Unit) {
   const b = u.buffs
-  if (!(b.polar || b.banner || b.shadow || b.twilight || b.bloodrage || b.sunbow)) return u.stats
+  if (!(b.polar || b.banner || b.shadow || b.twilight || b.bloodrage || b.sunbow || b.nectar)) return u.stats
   const base = { ...u, buffs: {} }
   refresh(base)
   return base.stats
@@ -197,6 +198,7 @@ export class Game {
         s.lastKill = w.time
         s.streak = (s.streak || 0) + 1
         kits[winner.hero!].kill?.(this.combat.context(winner), v, false)
+        itemTakedown(this.combat.context(winner))
         const assists = w.roster.filter(
           (u) =>
             u.team === side && u !== winner && (recent.includes(u) || winner.state['aid' + u.id] > w.time),
@@ -206,6 +208,7 @@ export class Game {
           u.score.assists++
           award(u, 85, 80)
           kits[u.hero!].kill?.(this.combat.context(u), v, true)
+          itemTakedown(this.combat.context(u))
         }
       }
       w.kills[side]++
@@ -225,6 +228,7 @@ export class Game {
       })
       v.buffs = {}
       v.shield = 0
+      v.shieldUntil = 0
       v.state = Object.fromEntries(persistent.filter((k) => k in v.state).map((k) => [k, v.state[k]]))
       refresh(v)
       return
@@ -311,6 +315,7 @@ export class Game {
       }
       return
     }
+    if (u.shield) expireShield(u, w.time)
     let changed = false
     for (const key of Object.keys(u.buffs) as Status[]) {
       if (u.buffs[key]!.until > w.time + 1e-7) continue
@@ -318,7 +323,6 @@ export class Game {
       changed ||= modifiesStats(key)
     }
     if (changed) refresh(u)
-    if (u.shield && u.shieldUntil <= w.time) u.shield = 0
     const burn = u.buffs.burn
     if (burn && w.tick % 20 === 0) {
       const by = this.get(burn.source)

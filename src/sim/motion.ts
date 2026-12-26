@@ -6,10 +6,11 @@ import type { Unit } from './types.ts'
 export function moveSpeed(u: Unit, now: number, enabled = boosted(u)) {
   const haste = u.buffs.haste,
     slow = u.buffs.slow
-  const active = (key: 'sunbow'|'shadow'|'fiery'|'sprint') =>
+  const active = (key: 'sunbow'|'shadow'|'fiery'|'sprint'|'fang') =>
     (u.buffs[key]?.until ?? 0) > now
   const gear = (active('sunbow') ? .25 : 0) + (active('shadow') ? .10 : 0) +
-    (active('fiery') ? .25 : 0) + (active('sprint') && u.items.includes('sprint') ? .18 : 0)
+    (active('fiery') ? .25 : 0) + (active('fang') ? .10 : 0) +
+    (active('sprint') && u.items.includes('sprint') ? .18 : 0)
   const normal =
     u.stats.speed * (1 + gear) *
     (1 + (haste && haste.until > now ? haste.value : 0)) *

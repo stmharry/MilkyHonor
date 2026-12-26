@@ -18,7 +18,7 @@ test('Frog keeps its opening and marksmen build for their damage type', () => {
   assert.equal(buildPresets('fish')[1].build[0], 'runeblade')
 })
 
-test('each hero has three distinct, localized plans per mode and a fresh default', () => {
+test('each hero has four distinct, localized plans per mode and a fresh default', () => {
   for (const hero of HERO_IDS) {
     assert.deepEqual(buildPresets(hero), buildPresets(hero, 'classic'))
     assert.deepEqual(recommended(hero), recommended(hero, 'classic'))
@@ -26,10 +26,11 @@ test('each hero has three distinct, localized plans per mode and a fresh default
     for (const mode of MODES) {
       const label = `${hero} ${mode}`
       const plans = structuredClone(buildPresets(hero, mode))
-      assert.equal(plans.length, 3, label)
-      for (const [lang, limit] of [4, 10, 4].entries()) {
+      assert.equal(plans.length, 4, label)
+      assert.deepEqual(plans[3].name, ['高吸血續航', 'High Vamp', '高吸血续航'])
+      for (const [lang, limit] of [5, 10, 5].entries()) {
         const names = plans.map(plan => plan.name[lang].trim())
-        assert.equal(new Set(names).size, 3, label)
+        assert.equal(new Set(names).size, 4, label)
         for (const name of names) assert.ok(name.length && name.length <= limit, name)
       }
       for (const { build } of plans) {
@@ -76,6 +77,8 @@ test('plans use finished gear, respect mode and role limits, and counter healing
         if (economy[0].group === 'jungle') assert.equal(mode, 'classic', label)
       }
       if (index === 2) assert.ok(build.slice(0, 3).some(id => id === 'punish' || id === 'venom'), label)
+      if (index === 3)
+        assert.ok(gear.some(item => (item.bonus.lifesteal ?? 0) >= .24 || (item.bonus.spellVamp ?? 0) >= .24), label)
     }
   }
   for (const item of itemList) {

@@ -3,6 +3,7 @@ import type { Unit } from '../types.ts'
 import { items } from './catalog.ts'
 import { bonusHit } from './onhit.ts'
 import { survivalTick, useNewActive } from './survival.ts'
+import { proximityDrain } from './vamp.ts'
 
 // Deadlines live on the wearer, so selling and rebuying cannot reset them.
 function ready(u: Unit, key: string, now: number, seconds: number) {
@@ -45,6 +46,7 @@ export function itemTick(c: Context): void {
   const { self: u, now } = c
   if (u.hp <= 0 || (u.buffs.stasis?.until ?? 0) > now) return
   survivalTick(c)
+  if (u.items.includes('leechplate') && ready(u, 'leechplateAt', now, 1)) proximityDrain(c)
   if (u.items.includes('sprint') && !u.buffs.sprint && now - (u.state.heroCombatAt ?? 0) >= 5 - 1e-7)
     c.buff(u, 'sprint', 3600, .18)
   if (u.items.includes('ferment') && u.hp < u.stats.hp && now - u.lastHitAt >= 6 &&
