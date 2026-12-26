@@ -29,7 +29,7 @@ test('the full family covers five lanes with four farm carries and distinct kits
   }
   for (const hero of roster) {
     const dps = hero.ad / hero.interval
-    assert.ok(dps >= 55 && dps <= 128, hero.id)
+    assert.ok(dps >= 55 && dps <= (hero.id === 'veil' ? 142 : 128), hero.id)
     assert.ok(hero.hp >= 1000 && hero.hp <= 1750, hero.id)
     assert.ok(hero.skills.every((s) => s.cost > 0 && s.cd > 0 && s.cd <= 50))
     assert.ok(hero.skills[2].cd >= hero.skills[0].cd * 2)
@@ -87,15 +87,31 @@ test('ranged attacks keep moving, recover, and respect both slow and haste', () 
   assert.equal(moveSpeed(u, 5), u.stats.speed)
 })
 
-test('reinforcements arrive on both sides at the late siege threshold', () => {
-  for (const mode of ['duel', 'classic'] as const) {
-    const g = new Game({ mode, players: [] })
-    g.world.tick = (mode === 'duel' ? 390 : 720) * 20 - 1
-    g.step()
-    for (const team of [0, 1])
-      assert.equal(
-        g.world.units.filter((u) => u.kind === 'siege' && u.team === team).length,
-        mode === 'duel' ? 2 : 6,
-      )
-  }
+test('the late duel rune grants one vanguard to the closest hero even at full health', () => {
+  const g = new Game({ mode: 'duel', players: [pick('cat'), pick('egg', 1)] })
+  g.world.tick = 390 * 20 - 1
+  const [a, b] = g.world.roster
+  Object.assign(a, { x: 31.1, z: 15 })
+  Object.assign(b, { x: 32.1, z: 15 })
+  g.step()
+  assert.equal(g.world.vanguard[0], 0)
+  assert.ok(g.world.vanguard[1] > g.world.time)
+  assert.ok(g.world.events.some((e) => e.type === 'rune' && e.tag === 'rally' && e.source === b.id))
+  for (let i = 0; i < 13 * 20; i++) g.step()
+  const count = () => g.world.units.filter((u) => u.kind === 'vanguard')
+  assert.deepEqual(
+    count().map((u) => u.team),
+    [1],
+  )
+  for (let i = 0; i < 13 * 20; i++) g.step()
+  assert.ok(count().length <= 1)
+  assert.ok(g.world.vanguard[1] < g.world.time)
+})
+
+test('late canyon waves get a second siege cart per lane', () => {
+  const g = new Game({ mode: 'classic', players: [] })
+  g.world.tick = 720 * 20 - 1
+  g.step()
+  for (const team of [0, 1])
+    assert.equal(g.world.units.filter((u) => u.kind === 'siege' && u.team === team).length, 6)
 })

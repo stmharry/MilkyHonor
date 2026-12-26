@@ -1,3 +1,4 @@
+import { rallyRune } from '../sim/rules.ts'
 import type { Scene } from 'three'
 import { arenas } from '../sim/maps.ts'
 import type { Frame, Unit } from '../sim/types.ts'
@@ -27,7 +28,7 @@ export class Effects {
 
     for (let i = 0; i < f.runes.length; i++) {
       const p = arenas[f.mode].runes[i]
-      if (p && f.runes[i] <= f.time) rune(g, p, now)
+      if (p && f.runes[i] <= f.time) rune(g, p, now, rallyRune(f))
     }
     for (const z of f.zones) zone(g, z, me.team, now)
     for (const w of f.walls) wall(g, w, me.team, now)

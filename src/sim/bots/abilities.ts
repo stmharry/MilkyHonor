@@ -62,6 +62,7 @@ export function ability(ctx:Fight):Action|undefined {
     return
   }
   if(danger || (retreat && threatened)){
+    if(u.hero==='veil' && ready(0) && (retreat || health(u)<.28)) return cast(0,escape)
     if(u.hero==='rabbit' && ready(0)) return cast(0,escape)
     if(u.hero==='bean' && ready(0)) return cast(0,escape)
     if(u.hero==='dog' && ready(0)) return cast(0)
@@ -154,11 +155,22 @@ export function ability(ctx:Fight):Action|undefined {
       if(can(0)) return cast(0,v)
       if(ready(1) && threatened && d<3) return cast(1)
       break
-    case 'veil':
-      if(major && can(2)) return cast(2,add(lead(.35),dir(u,v),.8))
-      if(major && can(0) && f.time-u.lastCastAt>1) return cast(0,add(lead(.2),dir(u,v),1))
-      if(can(1)) return cast(1)
+    case 'veil': {
+      if(retreat||health(u)<.25){
+        if(ready(0))return cast(0,escape)
+        if(can(1))return cast(1,lead(.1))
+        break
+      }
+      // Force the primed basic between the dash and the whip. Save the
+      // second crossing for an execute or to avoid an incoming hit.
+      if((u.state.veilReady>f.time||u.state.veilAmbush) && u.attackCd<=.14 && d<=u.stats.range+v.r) break
+      if(major && can(2) && (health(v)<.43 || (danger&&health(v)<.7)) && safe(v))return cast(2,v,v)
+      const entry=add(lead(.17),dir(u,v),1.1)
+      if(can(0) && safe(entry) && (major || v.team===2 || !foe) && (d>2 || u.attackCd>.2))return cast(0,entry)
+      if(can(1))return cast(1,lead(.05))
+      if(major && can(2) && health(v)<.64 && safe(v))return cast(2,v,v)
       break
+    }
     case 'trickster':
       if(major && d<3 && ready(1)) return cast(1,escape)
       if(can(0)) return cast(0,lead(.6))

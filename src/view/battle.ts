@@ -49,6 +49,7 @@ function action(u: Unit, f: Frame, velocity: number): Pose {
             : 0
   const combo = h === 'frog' && s === 0 && age < 0.46
   const strike = combo ? Math.sin((Math.PI * age) / 0.15) : swing || ease(age, 0.38)
+  const whip = h === 'veil' && s === 1 ? ease(age, 0.38) : 0
   const sigma = h === 'sigma' && s === 2
   const glance = h === 'sigma' && f.units.some((v) => v.kind === 'tower' && v.hp > 0 && dist(v, u) < 4.9)
   return {
@@ -67,8 +68,8 @@ function action(u: Unit, f: Frame, velocity: number): Pose {
     air: leap || Number(!!u.buffs.airborne) * 0.7,
     hurt: hit,
     punch: roll || sigma ? 0 : strike,
-    swing: swing || ease(age, 0.4),
-    charge: s === 2 ? ease(age, 0.46) : 0,
+    swing: whip * 1.8 || swing || ease(age, 0.4),
+    charge: h === 'veil' && s === 0 ? ease(age, 0.24) : s === 2 ? ease(age, 0.46) : 0,
     slam: s === 2 ? ease(age - 0.39, 0.45) : 0,
     halt: sigma ? ease(age, 1.7) : 0,
     glance: glance ? 0.9 : 0,
@@ -267,7 +268,9 @@ export class Battle {
           hop * (u.hero === 'frog' ? 1.48 : 0.75) +
           (u.hero === 'fish' ? 0.07 + 0.053 * Math.sin(f.time * 4) : 0)
         if (u.buffs.untargetable && u.hero === 'fish') root.position.y = -p.height * 0.68
-        p.shade.visible = hop < 0.82
+        const vanished = u.hero === 'veil' && !!u.buffs.untargetable && u.lastSlot === 2
+        root.visible = !vanished
+        p.shade.visible = !vanished && hop < 0.82
       }
       if (piece && building(u)) {
         const dz = (u.z - me.z) * this.flip

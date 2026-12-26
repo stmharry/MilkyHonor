@@ -123,8 +123,8 @@ function duel(hero: HeroId, x = 4) {
   return { u, v, foes, c, run, cast, basic, hits }
 }
 
-test('six localized melee kits expose playable skills', () => {
-  assert.deepEqual(Object.keys(fighters).sort(), ['bean', 'cat', 'dog', 'frog', 'powder', 'sigma'])
+test('seven localized melee kits expose playable skills', () => {
+  assert.deepEqual(Object.keys(fighters).sort(), ['bean', 'cat', 'dog', 'frog', 'powder', 'sigma', 'veil'])
   for (const kit of Object.values(fighters)) {
     const h = kit.hero
     for (const words of [h.name, h.title, ...[h.passive, ...h.skills].flatMap(s => [s.name, s.desc])]) {

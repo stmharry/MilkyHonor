@@ -1,3 +1,4 @@
+import {rallyRune} from './rules.ts'
 import { ability, utility } from './bots/abilities.ts'
 import type { Difficulty, Fight } from './bots/abilities.ts'
 import { health, Route, Strategy } from './bots/strategy.ts'
@@ -129,6 +130,10 @@ export class Bots {
         }
       }
     }
+    // Break a late duel stalemate by contesting the rally rune. Keep basic
+    // attacks queued while moving and finish an exposed crystal first.
+    if(!easy && rallyRune(f) && f.time>=f.runes[0] && !fort && dist(u,a.runes[0])<13 &&
+       (!foe || health(foe)>.18)) goal=a.runes[0]
     if(retreat) goal=escape
     if(evade && !underFire) goal=evade
     if(!underFire && !safe(toward(u,goal,1.3))) goal=u

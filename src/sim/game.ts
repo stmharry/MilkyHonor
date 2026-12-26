@@ -280,17 +280,6 @@ export class Game {
       if (fountain) this.combat.damage(fountain, u, u.stats.hp * 0.27, { type: 'true', tag: 'fountain' })
     }
     if (!alive(u)) return
-    for (const [i, rune] of this.arena.runes.entries())
-      if (
-        w.time >= w.runes[i] &&
-        dist(u, rune) < 1.48 &&
-        (u.hp < u.stats.hp - 0.1 || u.mp < u.stats.mp - 5)
-      ) {
-        c.heal(u, u.stats.hp * 0.27)
-        u.mp = Math.min(u.stats.mp, u.mp + u.stats.mp * 0.4)
-        w.runes[i] = w.time + 32
-        this.event('rune', u, rune, { target: u.id, tag: 'heal' })
-      }
     if (!u.buffs.stasis) {
       kits[u.hero!].tick?.(c)
       itemTick(c)
@@ -315,6 +304,7 @@ export class Game {
       this.lifecycle(u)
       u.moving = false
     }
+    this.field.runes()
     this.combat.advance()
     if (w.winner !== null) return
     const views: Partial<Record<Team, Frame>> = {}

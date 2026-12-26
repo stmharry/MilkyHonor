@@ -1,3 +1,4 @@
+import { canyonSiege, duelWavePeriod, rallyRune } from './rules.ts'
 import type { Game } from './game.ts'
 import type { Kind, Road, Team, Unit, Vec } from './types.ts'
 import { add, dir, dist, nearest, pos } from './math.ts'
@@ -34,7 +35,7 @@ export class Field {
       { world: w, arena: a } = g
     if (w.time < this.next) return
     this.wave++
-    this.next += a.mode === 'duel' ? 13 : 19
+    this.next = w.time + (a.mode === 'duel' ? duelWavePeriod : 19)
     for (const side of [0, 1] as const) {
       for (const lane of Object.keys(a.roads) as Road[]) {
         const path = a.roads[lane]!
@@ -45,7 +46,7 @@ export class Field {
         )
         if (open) soldiers.push('super')
         // Late-game cannon reinforcements still need an escort to end a game.
-        if (w.time >= (a.mode==='duel'?390:720)) soldiers.push('siege')
+        if (a.mode === 'classic' && w.time >= canyonSiege) soldiers.push('siege')
         if (w.vanguard[side] > w.time) soldiers.unshift('vanguard')
         const start = side === 0 ? path[0] : path.at(-1)!,
           step = side === 0 ? 1 : -1
@@ -62,6 +63,31 @@ export class Field {
       }
     }
     g.event('wave', w.roster[0], a.bases[0], { amount: this.wave })
+  }
+  runes() {
+    const { arena, world: w } = this.g
+    const rally = rallyRune(w)
+    for (const [index, p] of arena.runes.entries()) {
+      if (w.time < w.runes[index]) continue
+      const eligible = w.roster.filter(
+        (u) =>
+          alive(u) &&
+          !u.buffs.stasis &&
+          dist(u, p) < 1.48 &&
+          (rally || u.hp < u.stats.hp - 0.1 || u.mp < u.stats.mp - 5),
+      )
+      // Prefer the closest hero. Resolve exact ties with match randomness.
+      if (!eligible.length) continue
+      const closest = Math.min(...eligible.map((u) => dist(u, p)))
+      const tied = eligible.filter((u) => dist(u, p) === closest)
+      const u = tied.length === 1 ? tied[0] : tied[Math.floor(this.g.random() * tied.length)]
+      this.g.combat.heal(u, u, u.stats.hp * 0.27)
+      u.mp = Math.min(u.stats.mp, u.mp + u.stats.mp * 0.4)
+      w.runes[index] = w.time + 32
+      // A single reinforced wave, including when it is 13 seconds away.
+      if (rally) w.vanguard[u.team as Team] = this.next + 0.01
+      this.g.event('rune', u, p, { target: u.id, tag: rally ? 'rally' : 'heal' })
+    }
   }
   tower(u: Unit) {
     const g = this.g,

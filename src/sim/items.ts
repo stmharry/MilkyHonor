@@ -19,7 +19,7 @@ const builds: Record<HeroId, string[]> = {
   tea: ['yogurt','echo','cap','stasis','void','tome'],
   little: ['slippers','echo','boba','cap','void','tome'],
   egg: ['bucket','grip','heart','double','ferment','shell'],
-  veil: ['horn','grip','oven','mirror','double','spill'],
+  veil: ['juicer','slippers','axe','chin','glaive','preserve'],
   bottle: ['bucket','slippers','boba','cap','tome','double'],
   trickster: ['horn','yogurt','mask','ice','echo','void'],
 }
@@ -30,7 +30,7 @@ const duelBuilds: Partial<Record<HeroId, string[]>> = {
   dog: ['treads','axe','chin','foam','sky','glaive'],
   cat: ['axe','grip','chin','edge','refill','preserve'],
   egg: ['oven','treads','foam','heart','double','shell'],
-  veil: ['oven','grip','axe','foam','mirror','double'],
+  veil: ['axe','slippers','chin','edge','glaive','preserve'],
   bottle: ['echo','pedals','mask','cap','void','stasis'],
   trickster: ['yogurt','mask','ice','echo','void','double'],
 }

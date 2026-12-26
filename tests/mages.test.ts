@@ -15,7 +15,7 @@ function unit(id:number,x:number,team=0) {
 }
 
 // Exercise the public kit hooks independently of bot, lane and item logic.
-function field(hero:'egg'|'veil'|'bottle'|'trickster') {
+function field(hero:'egg'|'bottle'|'trickster') {
   const kit=mages[hero]!
   const self=unit(1,30), friend=unit(2,34), foe=unit(3,32,1)
   self.hero=hero
@@ -103,48 +103,6 @@ test('egg marks a chosen ally, ignores remote targets and saves itself solo',()=
   cast(2,foe,foe)
   assert.deepEqual(self.buffs.revive,{source:self.id,until:5,value:.4})
   assert.ok(!foe.buffs.revive)
-})
-
-test('veil bounces foes off either side only once, then divides a much wider front',()=>{
-  const {foe,units,walls,cast,advance}=field('veil')
-  const farSide=unit(4,34,1), outside=unit(5,33,1)
-  outside.z+=5
-  units.push(farSide,outside)
-  cast(0,point(33))
-  advance(.25)
-  assert.equal(walls.length,0)
-  advance(.3)
-  assert.equal(dist(walls[0].a,walls[0].b),6)
-  assert.ok(foe.x<32 && farSide.x>34)
-  assert.equal(outside.hp,1000)
-  const hp=foe.hp
-  foe.x=32
-  advance(1)
-  assert.equal(foe.hp,hp)
-  cast(2,point(33))
-  advance(1.65)
-  assert.equal(dist(walls[1].a,walls[1].b),16)
-  assert.equal(walls[1].duration,4)
-  assert.ok(outside.buffs.airborne)
-  cast(0)
-  advance(2)
-  assert.equal(dist(walls[2].a,walls[2].b),6)
-})
-
-test('veil borrows speed and sweeps foes away without displacing immune units',()=>{
-  const {kit,context,foe,self,units,cast,advance}=field('veil')
-  const immune=unit(4,28,1)
-  immune.buffs.immune={source:4,value:1,until:2}
-  units.push(immune)
-  kit.basic!(context(),foe,80)
-  advance(1)
-  kit.basic!(context(),foe,80)
-  assert.equal(foe.buffs.slow?.until,1.5)
-  assert.equal(self.buffs.haste?.value,.3)
-  cast(1)
-  assert.equal(foe.x,34.8)
-  assert.equal(immune.x,28)
-  assert.ok(immune.hp<1000)
 })
 
 test('bottle heals the weakest every third hit, but prioritizes CC on quick cleanse',()=>{

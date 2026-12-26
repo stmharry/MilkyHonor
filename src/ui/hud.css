@@ -13,6 +13,9 @@
   --left: max(env(safe-area-inset-left), var(--gap));
   --right: max(env(safe-area-inset-right), var(--gap));
   --map: min(30vh, 21vw, 204px);
+  --offer: clamp(40px, 12.5vh, 60px);
+  --supply-width: calc(2 * var(--offer) + 4px);
+  --supply-bottom: max(58vh, calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap)));
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -172,11 +175,23 @@
 .mh-timers b {
   color: var(--side);
 }
-.mh-root .mh-wallet {
-  height: clamp(27px, 8vh, 40px);
+.mh-supply {
+  position: absolute;
+  bottom: var(--supply-bottom);
+  right: var(--right);
+  width: var(--supply-width);
+  display: grid;
   gap: 4px;
+}
+.mh-root :is(.mh-quick button, .mh-wallet, .mh-locks button, .mh-tools button, .mh-score, .mh-trade) {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.mh-root .mh-wallet {
+  height: clamp(32px, 8.5vh, 42px);
+  gap: 3px;
   color: var(--gold);
-  font-size: 1.08em;
+  font-size: 1em;
   border-radius: 6px;
 }
 .mh-wallet b {
@@ -184,12 +199,13 @@
 }
 .mh-quick {
   display: flex;
+  flex-direction: row-reverse;
   gap: 4px;
-  justify-content: center;
+  height: var(--offer);
 }
 .mh-root .mh-quick button {
   position: relative;
-  width: min(46%, 12.5vh, 60px);
+  width: var(--offer);
   aspect-ratio: 1;
   border-radius: 8px;
   background: radial-gradient(at top, #4a7370, #092337 80%);
@@ -266,7 +282,9 @@
 }
 .mh-locks {
   --size: clamp(33px, 10vh, 54px);
-  top: calc(var(--top) + clamp(42px, 11vh, 56px));
+  top: auto;
+  bottom: var(--supply-bottom);
+  right: calc(var(--right) + var(--supply-width) + 1.5 * var(--gap));
   width: calc(var(--size) * 3 + 12px);
   gap: 6px;
   flex-wrap: wrap;
@@ -886,4 +904,28 @@
 }
 .mh-root:has(.mh-announcement > div) .mh-statuses {
   visibility: hidden;
+}
+
+/* The cancel target temporarily occupies the lock row while aiming. */
+#match:has(.mc-cancel:not([hidden])) .mh-locks {
+  visibility: hidden;
+}
+@media (orientation: portrait) {
+  .mh-root {
+    --supply-bottom: max(
+      28vh,
+      calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap))
+    );
+  }
+  .mh-locks {
+    --size: clamp(32px, 10vw, 43px);
+  }
+}
+@media (max-height: 360px) {
+  .mh-wallet svg {
+    width: 15px;
+  }
+  .mh-root .mh-wallet {
+    font-size: 12px;
+  }
 }

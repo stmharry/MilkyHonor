@@ -1,0 +1,185 @@
+// Exercise a real built match and real Chromium touch contacts. No test-only
+// input path or player state is compiled into the game.
+import { once } from 'node:events'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+import { createGameServer } from '../server/index.ts'
+import { browser } from './browser.mjs'
+
+const out = process.env.SHOTS || 'test-results/touch'
+mkdirSync(out, { recursive: true })
+const game = process.env.SITE ? null : createGameServer()
+if (game) {
+  game.server.listen(0, '127.0.0.1')
+  await once(game.server, 'listening')
+}
+const b = await browser()
+try {
+  const context = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.setDefaultTimeout(18000)
+  await page.addInitScript(() => {
+    // Read the self marker painted on the actual minimap, in world coordinates.
+    const original = CanvasRenderingContext2D.prototype.arc
+    window.trail = []
+    CanvasRenderingContext2D.prototype.arc = function (x, z, r, ...args) {
+      if (this.canvas.closest('.mh-map') && Math.abs(r - 4.8 * 0.63) < 0.0001) window.trail.push(x)
+      return original.call(this, x, z, r, ...args)
+    }
+    window.contacts = []
+    for (const name of ['pointerdown', 'pointerup', 'pointercancel']) {
+      window.addEventListener(
+        name,
+        (e) => {
+          if (e.pointerType === 'touch') window.contacts.push([name, e.pointerId, e.target.className])
+        },
+        true,
+      )
+    }
+  })
+  await page.goto(process.env.SITE || 'http://127.0.0.1:' + game.server.address().port + '/')
+  const tap = async (sel) => page.locator(sel).first().tap()
+  const shot = async (file) => {
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await page.screenshot({ path: join(out, file + '.png'), animations: 'disabled' })
+  }
+  await page.locator('#loading').waitFor({ state: 'hidden' })
+  await tap('[data-mode=duel]')
+  await tap('[data-act=play]')
+  await page.locator('.mh-quick [data-buy]').first().waitFor()
+  await page.locator('#loading').waitFor({ state: 'hidden' })
+  const rects = () =>
+    page.evaluate(() => {
+      const get = (sel) => document.querySelector(sel)
+      // Measure the worst case even though opponents are concealed at spawn.
+      const row = get('.mh-locks')
+      const ghosts = []
+      while (row.childElementCount < 5) {
+        const copy = document.createElement('button')
+        row.append(copy)
+        ghosts.push(copy)
+      }
+      const regions = [
+        'mh-quick',
+        'mh-wallet',
+        'mh-locks',
+        'mh-tools',
+        'mc-fan',
+        'mc-field',
+        'mh-map',
+        'mh-score',
+      ]
+      const bounds = Object.fromEntries(
+        regions.map((id) => [
+          id,
+          get('.' + id)
+            .getBoundingClientRect()
+            .toJSON(),
+        ]),
+      )
+      const collisions = []
+      regions.forEach((id, i) => {
+        const a = bounds[id]
+        if (
+          a.left < -0.1 ||
+          a.top < -0.1 ||
+          a.right > innerWidth + 0.1 ||
+          a.bottom > innerHeight + 0.1 ||
+          a.height <= 0
+        )
+          collisions.push([id, 'outside'])
+        for (const other of regions.slice(i + 1)) {
+          const b = bounds[other]
+          if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom)
+            collisions.push([id, other])
+        }
+      })
+      ghosts.forEach((el) => el.remove())
+      return { bounds, collisions }
+    })
+  for (const [width, height] of [
+    [568, 320],
+    [1440, 810],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await shot('duel-' + width)
+    const { bounds, collisions } = await rects()
+    assert.deepEqual(collisions, [], width + 'x' + height + JSON.stringify(collisions))
+    assert.ok(bounds['mh-quick'].left >= width * 0.8)
+    assert.ok(bounds['mh-wallet'].left >= width * 0.8)
+    console.log(
+      width + 'x' + height,
+      'no collisions with five locks. Quick buy at',
+      Math.round(bounds['mh-quick'].left),
+      Math.round(bounds['mh-quick'].top),
+    )
+  }
+  const cdp = await context.newCDPSession(page)
+  const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const one = { x: 98, y: 310, id: 1 }
+  const moving = { x: 156, y: 310, id: 1 }
+  const quick = page.locator('.mh-quick [data-buy]').first()
+  const { x, y, width, height } = await quick.boundingBox()
+  const two = { x: x + width / 2, y: y + height / 2, id: 2 }
+  const money = async () => Number(await page.locator('.mh-wallet b').textContent())
+  const before = await money(),
+    cost = Number(await quick.locator('span').textContent())
+  const begin = await page.evaluate(() => {
+    window.contacts.length = 0
+    window.slot = document.querySelector('.mh-quick button')
+    return window.trail.at(-1)
+  })
+  await touch('touchStart', [one])
+  await touch('touchMove', [moving])
+  await page.waitForFunction((x) => window.trail.at(-1) > x + 0.55, begin)
+  const mid = await page.evaluate(() => window.trail.at(-1))
+  await touch('touchStart', [moving, two])
+  // Gold must change BEFORE the second contact lifts. A click-only solution fails here.
+  await page.waitForFunction(
+    (max) => +document.querySelector('.mh-wallet b').textContent <= max,
+    before - cost + 28,
+  )
+  assert.ok((await money()) >= before - cost)
+  assert.equal(await page.locator('.mc-stick.mc-drag').count(), 1)
+  await touch('touchEnd', [two])
+  await touch('touchMove', [{ ...moving, x: 163 }])
+  await page.waitForFunction((x) => window.trail.at(-1) > x + 1.1, mid)
+  const result = await page.evaluate(() => ({
+    x: window.trail.at(-1),
+    events: window.contacts,
+    slotSame: window.slot === document.querySelector('.mh-quick button'),
+    held: !!document.querySelector('.mc-stick.mc-drag'),
+  }))
+  assert.ok(result.held && result.slotSame)
+  assert.deepEqual(
+    result.events.map((e) => e[0]),
+    ['pointerdown', 'pointerdown', 'pointerup'],
+  )
+  assert.equal(result.events[1][1], result.events[2][1])
+  assert.notEqual(result.events[0][1], result.events[1][1])
+  await shot('moving-purchase')
+  await touch('touchEnd', [])
+  await page.locator('.mc-stick.mc-drag').waitFor({ state: 'hidden' })
+  await tap('.mh-wallet')
+  await page.locator('.mh-market').waitFor()
+  assert.equal(await page.locator('.mh-market footer [data-slot]').count(), 1)
+  await tap('.mh-dialog [data-close]')
+  await page.locator('.mh-wallet').focus()
+  await page.keyboard.press('Enter')
+  await page.locator('.mh-market').waitFor()
+  assert.deepEqual(errors, [])
+  console.log(
+    'Purchased once on contact. Joystick remained held, player x',
+    begin,
+    mid,
+    result.x,
+    'keyboard shop activation passed',
+  )
+} finally {
+  await b.close()
+  await game?.close()
+}

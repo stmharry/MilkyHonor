@@ -19,7 +19,8 @@
     "fonts": "node scripts/fonts.mjs",
     "portraits": "node scripts/studio.mjs --portraits",
     "icons": "node scripts/icons.mjs",
-    "test:upgrade": "node scripts/upgrade.mjs"
+    "test:upgrade": "node scripts/upgrade.mjs",
+    "test:touch": "node --import tsx scripts/touch.mjs"
   },
   "dependencies": {
     "three": "0.188.0",

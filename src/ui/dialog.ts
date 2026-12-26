@@ -107,17 +107,17 @@ export function help() {
         [
           t('野區與推進', 'Jungle & siege', '野区与推进'),
           t(
-            '紅爸爸讓普攻灼燒減速，藍爸爸加快回魔與冷卻。暴君強化全隊，主宰派出三路先鋒。單挑 6 分 30 秒、峽谷 12 分後，每波多一輛推車兵。',
-            'Red adds burn and slow. Blue recovers mana and shortens cooldowns. Tyrant buffs the team. Overlord sends vanguards down all three lanes. Waves gain an extra siege cart after 6m 30s in duels or 12m in the canyon.',
-            '红爸爸让普攻灼烧减速，蓝爸爸加快回魔与冷却。暴君强化全队，主宰派出三路先锋。单挑 6 分 30 秒、峡谷 12 分后，每波多一辆推车兵。',
+            '紅爸爸讓普攻灼燒減速，藍爸爸加快回魔與冷卻。暴君強化全隊，主宰派出三路先鋒。峽谷 12 分後每波多一輛推車兵。單挑 6 分 30 秒後，搶下中央金色符文可召喚一波先鋒。',
+            'Red adds burn and slow. Blue recovers mana and shortens cooldowns. Tyrant buffs the team. Overlord sends vanguards down all three lanes. Canyon waves gain a siege cart after 12m. In duels, take the golden center rune after 6m 30s to call a vanguard.',
+            '红爸爸让普攻灼烧减速，蓝爸爸加快回魔与冷却。暴君强化全队，主宰派出三路先锋。峡谷 12 分后每波多一辆推车兵。单挑 6 分 30 秒后，抢下中央金色符文可召唤一波先锋。',
           ),
         ],
         [
           t('情報與補給', 'Vision & gear', '情报与补给'),
           t(
-            '拖曳小地圖查看戰況。草叢可隱蔽，靠近就會被看見。左側商店隨時買裝，點上方比分查看雙方裝備。',
-            'Drag the map to peek. Brush hides you until enemies approach. Buy gear anywhere on the left, and tap the score to inspect both teams.',
-            '拖动小地图查看战况。草丛可隐蔽，靠近就会被看见。左侧商店随时买装，点上方比分查看双方装备。',
+            '拖曳小地圖查看戰況。草叢可隱蔽，靠近就會被看見。右側可一按買裝，移動中也能購物，點上方比分查看雙方裝備。',
+            'Drag the map to peek. Brush hides you until enemies approach. Tap a quick buy on the right while moving, and tap the score to inspect both teams.',
+            '拖动小地图查看战况。草丛可隐蔽，靠近就会被看见。右侧可一按买装，移动中也能购物，点上方比分查看双方装备。',
           ),
         ],
       ]

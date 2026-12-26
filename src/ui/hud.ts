@@ -44,6 +44,8 @@ export class Hud {
       <div class="mh-left">
         <div class="mh-map"><canvas aria-label="${tx(l, '小地圖，拖曳查看', 'Minimap, drag to look around', '小地图，拖动查看')}"></canvas></div>
         <div class="mh-timers"></div>
+      </div>
+      <div class="mh-supply">
         <button class="mh-wallet" data-open="shop" title="${this.titles.shop}" aria-label="${this.titles.shop}">
           ${icon('shop', 22)}<b></b>${icon('coin', 16)}
         </button>
@@ -72,6 +74,7 @@ export class Hud {
     this.panel = this.get('.mh-content')
     this.map = new Minimap(this.root.querySelector('canvas')!, b)
     this.shop = new Shop(b, this.get('.mh-quick'))
+    this.root.addEventListener('pointerdown', this.down)
     this.root.addEventListener('click', this.click)
     window.addEventListener('keydown', this.key, true)
     host.append(this.root)
@@ -103,7 +106,21 @@ export class Hud {
     }
   }
 
+  // Use the real secondary contact, even when a browser suppresses its
+  // compatibility click during a drag. Leave scrollable lists on click.
+  private instant = '.mh-quick button,.mh-wallet,[data-lock],.mh-score,.mh-tools button,.mh-trade'
+  private down = (e: PointerEvent) => {
+    if (e.button !== 0 || !(e.target instanceof Element)) return
+    const button = e.target.closest<HTMLButtonElement>(this.instant)
+    if (!button || button.disabled) return
+    e.preventDefault()
+    this.activate(e)
+  }
   private click = (e: MouseEvent) => {
+    if (e.detail !== 0 && e.target instanceof Element && e.target.closest(this.instant)) return
+    this.activate(e)
+  }
+  private activate(e: MouseEvent) {
     const b = this.b
     if (!(e.target instanceof Element)) return
     if (this.active && e.target === this.get('.mh-shade')) return this.close()
@@ -212,6 +229,8 @@ export class Hud {
             : tx(l, '暴君', 'Tyrant')
       effects.push(`<span class="mh-buff-${key}">${title} ${Math.ceil(buff.until - f.time)}s</span>`)
     }
+    if (u.hero === 'veil' && (u.state.veilAmbush || u.state.veilReady > f.time))
+      effects.push(`<span>${icon('veil-p', 17)}${tx(l, '破綻', 'Primed', '破绽')}</span>`)
     if (u.state.frogReady)
       effects.push(`<span>${icon('frog-p', 17)}${tx(l, '蓄勁', 'Charged', '蓄劲')}</span>`)
     const markup = effects.join('')
@@ -318,6 +337,7 @@ export class Hud {
   dispose() {
     this.close()
     this.map.dispose()
+    this.root.removeEventListener('pointerdown', this.down)
     this.root.removeEventListener('click', this.click)
     window.removeEventListener('keydown', this.key, true)
     this.root.remove()

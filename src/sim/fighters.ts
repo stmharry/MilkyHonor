@@ -1,8 +1,17 @@
+import { inBrush } from './maps.ts'
 import type { Context, Kit, KitGroup } from './kit.ts'
 import { add, clamp, dir, dist, dot, pos, rotate, sub, toward } from './math.ts'
 import type { Skill, Status, Unit, Vec, Words } from './types.ts'
 
-function skill(name: Words, desc: Words, aim: Skill['aim'], range: number, radius: number, cd: number, cost: number): Skill {
+function skill(
+  name: Words,
+  desc: Words,
+  aim: Skill['aim'],
+  range: number,
+  radius: number,
+  cd: number,
+  cost: number,
+): Skill {
   return { name, desc, aim, range, radius, cd, cost }
 }
 function power(u: Unit, base: number, ratio: number) {
@@ -12,10 +21,21 @@ function active(c: Context, u: Unit, key: Status) {
   return (u.buffs[key]?.until ?? 0) > c.now
 }
 function interrupted(c: Context) {
-  return c.self.hp <= 0 || active(c, c.self, 'stun') || active(c, c.self, 'airborne') || active(c, c.self, 'stasis')
+  return (
+    c.self.hp <= 0 ||
+    active(c, c.self, 'stun') ||
+    active(c, c.self, 'airborne') ||
+    active(c, c.self, 'stasis')
+  )
 }
 function movable(c: Context, u: Unit) {
-  return u.hp > 0 && u.kind !== 'tyrant' && u.kind !== 'overlord' && !active(c, u, 'immune') && !active(c, u, 'stasis')
+  return (
+    u.hp > 0 &&
+    u.kind !== 'tyrant' &&
+    u.kind !== 'overlord' &&
+    !active(c, u, 'immune') &&
+    !active(c, u, 'stasis')
+  )
 }
 // Test the whole swept segment, including the round ends.
 function inPath(from: Vec, to: Vec, p: Vec, width: number) {
@@ -23,26 +43,73 @@ function inPath(from: Vec, to: Vec, p: Vec, width: number) {
   return dist(p, add(from, d, clamp(dot(sub(p, from), d), 0, dist(from, to)))) <= width
 }
 function pathEnemies(c: Context, from: Vec, to: Vec, width: number) {
-  return c.enemies(from, dist(from, to) + width).filter(u => inPath(from, to, u, width + u.r))
+  return c.enemies(from, dist(from, to) + width).filter((u) => inPath(from, to, u, width + u.r))
 }
 
 const frog: Kit = {
-  hero:{
-    id:'frog',name:['奶蛙','Milky Frog','奶蛙'],title:['池畔拳王','Pondweight Champ','池畔拳王'],
-    lanes:['clash'],role:'fighter',color:'#54c990',
-    hp:1450,ad:94,armor:46,mr:36,range:2.3,speed:5.2,interval:.97,
-    passive:{
-      name:['托腮蓄勁','Chin Up','托腮蓄劲'],
-      desc:['站定停手 2 秒，下一拳加傷並緩速。','Stand idle for 2s. Your next basic packs extra damage and a slow.','站定停手 2 秒，下一拳加伤并减速。']
+  hero: {
+    id: 'frog',
+    name: ['奶蛙', 'Milky Frog', '奶蛙'],
+    title: ['池畔拳王', 'Pondweight Champ', '池畔拳王'],
+    lanes: ['clash'],
+    role: 'fighter',
+    color: '#54c990',
+    hp: 1450,
+    ad: 94,
+    armor: 46,
+    mr: 36,
+    range: 2.3,
+    speed: 5.2,
+    interval: 0.97,
+    passive: {
+      name: ['托腮蓄勁', 'Chin Up', '托腮蓄劲'],
+      desc: [
+        '站定停手 2 秒，下一拳加傷並緩速。',
+        'Stand idle for 2s. Your next basic packs extra damage and a slow.',
+        '站定停手 2 秒，下一拳加伤并减速。',
+      ],
     },
-    skills:[
-      skill(['伸縮連拳','Spring Knuckles','伸缩连拳'],
-        ['向前連打三拳，最後一拳最重。','Throw three straight punches. Save the heavy one for last.','向前连打三拳，最后一拳最重。'],'line',6,.85,5.5,35),
-      skill(['翻滾反擊','Roll with It','翻滚反击'],
-        ['翻滾減傷 55%。一秒內挨打就回敬一記暈拳。','Roll with 55% damage reduction. Take a hit within 1s to stun nearby foes.','翻滚减伤 55%。一秒内挨打就回敬一记晕拳。'],'dash',4.8,3.2,9,45),
-      skill(['天墜拳','Skyfall Fist','天坠拳'],
-        ['躍過障礙，重拳落地擊飛周圍敵人。','Leap over terrain and punch the ground. Everyone nearby gets airtime.','跃过障碍，重拳落地击飞周围敌人。'],'area',8.5,3.7,27,75)
-    ]
+    skills: [
+      skill(
+        ['伸縮連拳', 'Spring Knuckles', '伸缩连拳'],
+        [
+          '向前連打三拳，最後一拳最重。',
+          'Throw three straight punches. Save the heavy one for last.',
+          '向前连打三拳，最后一拳最重。',
+        ],
+        'line',
+        6,
+        0.85,
+        5.5,
+        35,
+      ),
+      skill(
+        ['翻滾反擊', 'Roll with It', '翻滚反击'],
+        [
+          '翻滾減傷 55%。一秒內挨打就回敬一記暈拳。',
+          'Roll with 55% damage reduction. Take a hit within 1s to stun nearby foes.',
+          '翻滚减伤 55%。一秒内挨打就回敬一记晕拳。',
+        ],
+        'dash',
+        4.8,
+        3.2,
+        9,
+        45,
+      ),
+      skill(
+        ['天墜拳', 'Skyfall Fist', '天坠拳'],
+        [
+          '躍過障礙，重拳落地擊飛周圍敵人。',
+          'Leap over terrain and punch the ground. Everyone nearby gets airtime.',
+          '跃过障碍，重拳落地击飞周围敌人。',
+        ],
+        'area',
+        8.5,
+        3.7,
+        27,
+        75,
+      ),
+    ],
   },
   tick(c) {
     const u = c.self,
@@ -110,22 +177,69 @@ const frog: Kit = {
 }
 
 const cat: Kit = {
-  hero:{
-    id:'cat',name:['奶貓','Milky Cat','奶猫'],title:['月下飛賊','Moonlight Burglar','月下飞贼'],
-    lanes:['jungle'],role:'assassin',color:'#bc91ef',
-    hp:1140,ad:101,armor:33,mr:30,range:2.2,speed:5.6,interval:.84,
-    passive:{
-      name:['背後有貓','Behind Mew','背后有猫'],
-      desc:['從背後普攻必定暴擊，冷卻 3 秒。','Basic attacks from behind always crit. 3s cooldown.','从背后普攻必定暴击，冷却 3 秒。']
+  hero: {
+    id: 'cat',
+    name: ['奶貓', 'Milky Cat', '奶猫'],
+    title: ['月下飛賊', 'Moonlight Burglar', '月下飞贼'],
+    lanes: ['jungle'],
+    role: 'assassin',
+    color: '#bc91ef',
+    hp: 1140,
+    ad: 101,
+    armor: 33,
+    mr: 30,
+    range: 2.2,
+    speed: 5.6,
+    interval: 0.84,
+    passive: {
+      name: ['背後有貓', 'Behind Mew', '背后有猫'],
+      desc: [
+        '從背後普攻必定暴擊，冷卻 3 秒。',
+        'Basic attacks from behind always crit. 3s cooldown.',
+        '从背后普攻必定暴击，冷却 3 秒。',
+      ],
     },
-    skills:[
-      skill(['踏影','Shadow Step','踏影'],
-        ['瞬移到敵後，劃傷並緩速，刷新普攻。0.6 秒內可對該目標背襲。','Blink behind a foe, scratch and slow them. Ready a basic attack and allow a backstab for 0.6s.','瞬移到敌后，划伤并减速，刷新普攻。0.6 秒内可对该目标背袭。'],'lock',7.6,0,6,35),
-      skill(['攀牆突襲','Rooftop Pounce','攀墙突袭'],
-        ['撲向落點。翻過牆時額外加傷並破甲。','Pounce on nearby foes. Vault a wall for extra damage and armor shred.','扑向落点。翻过墙时额外加伤并破甲。'],'dash',7.5,2.6,8.5,40),
-      skill(['千簷踏雪','Nine Lives on Ice','千檐踏雪'],
-        ['穿梭目標三次後斬擊收尾，敵人傷得越重，尾刀越痛。','Dash through a foe three times, then finish with a slash that scales with missing health.','穿梭目标三次后斩击收尾，敌人伤得越重，尾刀越痛。'],'lock',6,0,29,75)
-    ]
+    skills: [
+      skill(
+        ['踏影', 'Shadow Step', '踏影'],
+        [
+          '瞬移到敵後，劃傷並緩速，刷新普攻。0.6 秒內可對該目標背襲。',
+          'Blink behind a foe, scratch and slow them. Ready a basic attack and allow a backstab for 0.6s.',
+          '瞬移到敌后，划伤并减速，刷新普攻。0.6 秒内可对该目标背袭。',
+        ],
+        'lock',
+        7.6,
+        0,
+        6,
+        35,
+      ),
+      skill(
+        ['攀牆突襲', 'Rooftop Pounce', '攀墙突袭'],
+        [
+          '撲向落點。翻過牆時額外加傷並破甲。',
+          'Pounce on nearby foes. Vault a wall for extra damage and armor shred.',
+          '扑向落点。翻过墙时额外加伤并破甲。',
+        ],
+        'dash',
+        7.5,
+        2.6,
+        8.5,
+        40,
+      ),
+      skill(
+        ['千簷踏雪', 'Nine Lives on Ice', '千檐踏雪'],
+        [
+          '穿梭目標三次後斬擊收尾，敵人傷得越重，尾刀越痛。',
+          'Dash through a foe three times, then finish with a slash that scales with missing health.',
+          '穿梭目标三次后斩击收尾，敌人伤得越重，尾刀越痛。',
+        ],
+        'lock',
+        6,
+        0,
+        29,
+        75,
+      ),
+    ],
   },
   basic(c, v, amount) {
     const u = c.self
@@ -143,7 +257,7 @@ const cat: Kit = {
         obstacles = [...c.arena.rocks, ...c.world.walls]
       c.fx('cat-vault', u, 1, aim)
       c.dash(u, aim, 0.3, true, () => {
-        const vaulted = obstacles.some(w => inPath(start, u, w, w.r))
+        const vaulted = obstacles.some((w) => inPath(start, u, w, w.r))
         c.fx(vaulted ? 'cat-ambush' : 'cat-pounce', u, radius)
         for (const v of c.enemies(u, radius)) {
           if (vaulted) c.buff(v, 'shred', 2, 0.25)
@@ -173,7 +287,9 @@ const cat: Kit = {
         )
           return
         const last = i === 3
-        const end = last ? add(target, target.dir, -1.5) : add(target, rotate(axis, (i * 2 * Math.PI) / 3), 1.6)
+        const end = last
+          ? add(target, target.dir, -1.5)
+          : add(target, rotate(axis, (i * 2 * Math.PI) / 3), 1.6)
         c.fx(last ? 'cat-finish' : 'cat-snow', u, 1, end)
         c.dash(u, end, 0.1, true, () => {
           if (dist(u, target) > 3 || !c.enemies(u, 3).includes(target)) return
@@ -190,22 +306,69 @@ const cat: Kit = {
 }
 
 const powder: Kit = {
-  hero:{
-    id:'powder',name:['奶粉','Milky Powder','奶粉'],title:['抱星力士','Star Wrestler','抱星力士'],
-    lanes:['clash'],role:'tank',color:'#fc9c78',
-    hp:1550,ad:86,armor:54,mr:40,range:2.35,speed:5.1,interval:1.08,
-    passive:{
-      name:['叉腰震懾','Arms Akimbo','叉腰震慑'],
-      desc:['挨打時叉腰，附近敵人傷害降低 20%，持續 2 秒。冷卻 8 秒。','When hit, strike a pose. Nearby foes deal 20% less damage for 2s. 8s cooldown.','挨打时叉腰，附近敌人伤害降低 20%，持续 2 秒。冷却 8 秒。']
+  hero: {
+    id: 'powder',
+    name: ['奶粉', 'Milky Powder', '奶粉'],
+    title: ['抱星力士', 'Star Wrestler', '抱星力士'],
+    lanes: ['clash'],
+    role: 'tank',
+    color: '#fc9c78',
+    hp: 1550,
+    ad: 86,
+    armor: 54,
+    mr: 40,
+    range: 2.35,
+    speed: 5.1,
+    interval: 1.08,
+    passive: {
+      name: ['叉腰震懾', 'Arms Akimbo', '叉腰震慑'],
+      desc: [
+        '挨打時叉腰，附近敵人傷害降低 20%，持續 2 秒。冷卻 8 秒。',
+        'When hit, strike a pose. Nearby foes deal 20% less damage for 2s. 8s cooldown.',
+        '挨打时叉腰，附近敌人伤害降低 20%，持续 2 秒。冷却 8 秒。',
+      ],
     },
-    skills:[
-      skill(['牽星索','Star Lasso','牵星索'],
-        ['拉回首名敵人。沒套中？沿繩飛去！','Reel in the first foe. Miss and ride the rope instead!','拉回首名敌人。没套中？沿绳飞去！'],'line',8,.65,8,40),
-      skill(['霸體抱摔','Bear Hug','霸体抱摔'],
-        ['免控並把敵人摔到背後，震暈落點周圍敵人。','Ignore control and suplex a foe behind you, stunning the landing area.','免控并把敌人摔到背后，震晕落点周围敌人。'],'lock',3,2.4,10,50),
-      skill(['落日牽星','Sunset Orbit','落日牵星'],
-        ['牽引附近敵人，蓄力後重摔擊飛。','Draw nearby foes into orbit, then slam them skyward after a delay.','牵引附近敌人，蓄力后重摔击飞。'],'self',0,4.6,30,75)
-    ]
+    skills: [
+      skill(
+        ['牽星索', 'Star Lasso', '牵星索'],
+        [
+          '拉回首名敵人。沒套中？沿繩飛去！',
+          'Reel in the first foe. Miss and ride the rope instead!',
+          '拉回首名敌人。没套中？沿绳飞去！',
+        ],
+        'line',
+        8,
+        0.65,
+        8,
+        40,
+      ),
+      skill(
+        ['霸體抱摔', 'Bear Hug', '霸体抱摔'],
+        [
+          '免控並把敵人摔到背後，震暈落點周圍敵人。',
+          'Ignore control and suplex a foe behind you, stunning the landing area.',
+          '免控并把敌人摔到背后，震晕落点周围敌人。',
+        ],
+        'lock',
+        3,
+        2.4,
+        10,
+        50,
+      ),
+      skill(
+        ['落日牽星', 'Sunset Orbit', '落日牵星'],
+        [
+          '牽引附近敵人，蓄力後重摔擊飛。',
+          'Draw nearby foes into orbit, then slam them skyward after a delay.',
+          '牵引附近敌人，蓄力后重摔击飞。',
+        ],
+        'self',
+        0,
+        4.6,
+        30,
+        75,
+      ),
+    ],
   },
   struck(c) {
     const u = c.self
@@ -265,22 +428,69 @@ const powder: Kit = {
 }
 
 const bean: Kit = {
-  hero:{
-    id:'bean',name:['奶豆','Milky Bean','奶豆'],title:['沙丘彈珠','Dune Marble','沙丘弹珠'],
-    lanes:['clash'],role:'tank',color:'#e8bc65',
-    hp:1630,ad:78,armor:60,mr:43,range:2.1,speed:5,interval:1.12,
-    passive:{
-      name:['小短腿','Tiny Strides','小短腿'],
-      desc:['連跑 1.5 秒後加速 22%，停下就得重跑。','Run for 1.5s to gain 22% speed. Keep those little feet moving!','连跑 1.5 秒后加速 22%，停下就得重跑。']
+  hero: {
+    id: 'bean',
+    name: ['奶豆', 'Milky Bean', '奶豆'],
+    title: ['沙丘彈珠', 'Dune Marble', '沙丘弹珠'],
+    lanes: ['clash'],
+    role: 'tank',
+    color: '#e8bc65',
+    hp: 1630,
+    ad: 78,
+    armor: 60,
+    mr: 43,
+    range: 2.1,
+    speed: 5,
+    interval: 1.12,
+    passive: {
+      name: ['小短腿', 'Tiny Strides', '小短腿'],
+      desc: [
+        '連跑 1.5 秒後加速 22%，停下就得重跑。',
+        'Run for 1.5s to gain 22% speed. Keep those little feet moving!',
+        '连跑 1.5 秒后加速 22%，停下就得重跑。',
+      ],
     },
-    skills:[
-      skill(['滾石','Boulder Dash','滚石'],
-        ['化身滾石，免控衝鋒並擊飛沿途敵人。','Roll with control immunity, launching each foe in your path.','化身滚石，免控冲锋并击飞沿途敌人。'],'dash',8,1.25,8,40),
-      skill(['圓滾護盾','Bubble Wrap','圆滚护盾'],
-        ['套上 3 秒護盾，震傷並緩速附近敵人。','Wrap up in a 3s shield. The shock wave hurts and slows nearby foes.','套上 3 秒护盾，震伤并减速附近敌人。'],'self',0,3,10,45),
-      skill(['千層沙浪','Dune Skipper','千层沙浪'],
-        ['連彈三次，前兩跳緩速，最後一跳大範圍擊飛。','Bounce three times. Slow twice, then launch foes in a wide splash.','连弹三次，前两跳减速，最后一跳大范围击飞。'],'area',10,3.6,28,70)
-    ]
+    skills: [
+      skill(
+        ['滾石', 'Boulder Dash', '滚石'],
+        [
+          '化身滾石，免控衝鋒並擊飛沿途敵人。',
+          'Roll with control immunity, launching each foe in your path.',
+          '化身滚石，免控冲锋并击飞沿途敌人。',
+        ],
+        'dash',
+        8,
+        1.25,
+        8,
+        40,
+      ),
+      skill(
+        ['圓滾護盾', 'Bubble Wrap', '圆滚护盾'],
+        [
+          '套上 3 秒護盾，震傷並緩速附近敵人。',
+          'Wrap up in a 3s shield. The shock wave hurts and slows nearby foes.',
+          '套上 3 秒护盾，震伤并减速附近敌人。',
+        ],
+        'self',
+        0,
+        3,
+        10,
+        45,
+      ),
+      skill(
+        ['千層沙浪', 'Dune Skipper', '千层沙浪'],
+        [
+          '連彈三次，前兩跳緩速，最後一跳大範圍擊飛。',
+          'Bounce three times. Slow twice, then launch foes in a wide splash.',
+          '连弹三次，前两跳减速，最后一跳大范围击飞。',
+        ],
+        'area',
+        10,
+        3.6,
+        28,
+        70,
+      ),
+    ],
   },
   tick(c) {
     const u = c.self
@@ -355,22 +565,69 @@ function beat(c: Context, v: Unit) {
 }
 
 const sigma: Kit = {
-  hero:{
-    id:'sigma',name:['西格瑪奶蛙','Sigma Frog','西格玛奶蛙'],title:['明日債主','Time Collector','明日债主'],
-    lanes:['clash','jungle'],role:'fighter',color:'#889bff',
-    hp:1300,ad:98,armor:40,mr:33,range:2.4,speed:5.45,interval:.9,
-    passive:{
-      name:['三拍借時','Triple Time','三拍借时'],
-      desc:['每隔 0.4 至 1.6 秒命中一次，第三拍加傷並縮短瞬步冷卻 3 秒。','Land hits 0.4–1.6s apart. Beat three deals extra damage and trims 3s off your blink.','每隔 0.4 至 1.6 秒命中一次，第三拍加伤并缩短瞬步冷却 3 秒。']
+  hero: {
+    id: 'sigma',
+    name: ['西格瑪奶蛙', 'Sigma Frog', '西格玛奶蛙'],
+    title: ['明日債主', 'Time Collector', '明日债主'],
+    lanes: ['clash', 'jungle'],
+    role: 'fighter',
+    color: '#889bff',
+    hp: 1300,
+    ad: 98,
+    armor: 40,
+    mr: 33,
+    range: 2.4,
+    speed: 5.45,
+    interval: 0.9,
+    passive: {
+      name: ['三拍借時', 'Triple Time', '三拍借时'],
+      desc: [
+        '每隔 0.4 至 1.6 秒命中一次，第三拍加傷並縮短瞬步冷卻 3 秒。',
+        'Land hits 0.4–1.6s apart. Beat three deals extra damage and trims 3s off your blink.',
+        '每隔 0.4 至 1.6 秒命中一次，第三拍加伤并缩短瞬步冷却 3 秒。',
+      ],
     },
-    skills:[
-      skill(['跨肩重拳','Over the Shoulder','跨肩重拳'],
-        ['翻過敵人肩頭，回身重拳將其推向起點。','Vault a foe and punch them back toward your starting spot.','翻过敌人肩头，回身重拳将其推向起点。'],'lock',5.5,0,6,40),
-      skill(['逆時鐘瞬步','Counterclockwise','逆时钟瞬步'],
-        ['繞指定敵人逆時針瞬移四分之一圈，切過沿途敵人。','Blink a quarter turn counterclockwise around a foe. Slash enemies along the way.','绕指定敌人逆时针瞬移四分之一圈，切过沿途敌人。'],'lock',5,1.4,7.5,40),
-      skill(['停刻·借回明天','Borrow Tomorrow','停刻·借回明天'],
-        ['時域先緩速，1.2 秒後凍結敵人。期間挨打，反擊加傷並獲得護盾。','Slow a field, then freeze it after 1.2s. Take a hit during the windup for bonus damage and a shield.','时域先减速，1.2 秒后冻结敌人。期间挨打，反击加伤并获得护盾。'],'area',5.5,4,32,80)
-    ]
+    skills: [
+      skill(
+        ['跨肩重拳', 'Over the Shoulder', '跨肩重拳'],
+        [
+          '翻過敵人肩頭，回身重拳將其推向起點。',
+          'Vault a foe and punch them back toward your starting spot.',
+          '翻过敌人肩头，回身重拳将其推向起点。',
+        ],
+        'lock',
+        5.5,
+        0,
+        6,
+        40,
+      ),
+      skill(
+        ['逆時鐘瞬步', 'Counterclockwise', '逆时钟瞬步'],
+        [
+          '繞指定敵人逆時針瞬移四分之一圈，切過沿途敵人。',
+          'Blink a quarter turn counterclockwise around a foe. Slash enemies along the way.',
+          '绕指定敌人逆时针瞬移四分之一圈，切过沿途敌人。',
+        ],
+        'lock',
+        5,
+        1.4,
+        7.5,
+        40,
+      ),
+      skill(
+        ['停刻·借回明天', 'Borrow Tomorrow', '停刻·借回明天'],
+        [
+          '時域先緩速，1.2 秒後凍結敵人。期間挨打，反擊加傷並獲得護盾。',
+          'Slow a field, then freeze it after 1.2s. Take a hit during the windup for bonus damage and a shield.',
+          '时域先减速，1.2 秒后冻结敌人。期间挨打，反击加伤并获得护盾。',
+        ],
+        'area',
+        5.5,
+        4,
+        32,
+        80,
+      ),
+    ],
   },
   basic(c, v, damage) {
     return damage + beat(c, v)
@@ -393,10 +650,11 @@ const sigma: Kit = {
       const end = add(target, rotate(dir(target, u), -Math.PI / 2), Math.min(dist(u, target), 1.9))
       c.move(u, end, true)
       c.fx('sigma-step', start, radius, u)
-      for (const v of pathEnemies(c, start, u, radius)) c.damage(v, power(u, 75, 0.75) + beat(c, v), { tag: 'sigma-step' })
+      for (const v of pathEnemies(c, start, u, radius))
+        c.damage(v, power(u, 75, 0.75) + beat(c, v), { tag: 'sigma-step' })
     } else if (slot === 2) {
       const previousHit = u.lastHitAt
-      c.zone('sigma-clock', aim, radius, 1.2, 0.2, z => {
+      c.zone('sigma-clock', aim, radius, 1.2, 0.2, (z) => {
         for (const v of c.enemies(z, z.r)) c.buff(v, 'slow', 0.3, 0.5)
       })
       c.after(1.2, () => {
@@ -413,22 +671,69 @@ const sigma: Kit = {
 }
 
 const dog: Kit = {
-  hero:{
-    id:'dog',name:['奶狗','Milky Dog','奶狗'],title:['順風信差','Tailwind Courier','顺风信差'],
-    lanes:['jungle'],role:'fighter',color:'#eea14b',
-    hp:1410,ad:92,armor:43,mr:35,range:2.3,speed:5.45,interval:.9,
-    passive:{
-      name:['集點換骨','Loyalty Card','集点换骨'],
-      desc:['連續普攻同一目標，每第三口加傷並回血。','Keep biting the same target. Every third bite hits harder and heals you.','连续普攻同一目标，每第三口加伤并回血。']
+  hero: {
+    id: 'dog',
+    name: ['奶狗', 'Milky Dog', '奶狗'],
+    title: ['順風信差', 'Tailwind Courier', '顺风信差'],
+    lanes: ['jungle'],
+    role: 'fighter',
+    color: '#eea14b',
+    hp: 1410,
+    ad: 92,
+    armor: 43,
+    mr: 35,
+    range: 2.3,
+    speed: 5.45,
+    interval: 0.9,
+    passive: {
+      name: ['集點換骨', 'Loyalty Card', '集点换骨'],
+      desc: [
+        '連續普攻同一目標，每第三口加傷並回血。',
+        'Keep biting the same target. Every third bite hits harder and heals you.',
+        '连续普攻同一目标，每第三口加伤并回血。',
+      ],
     },
-    skills:[
-      skill(['追風嗅跡','Sniff Test','追风嗅迹'],
-        ['加速 3 秒，嗅出附近草叢中及隱身的敵人。','Speed up for 3s and sniff out nearby enemies, even in brush or stealth.','加速 3 秒，嗅出附近草丛中及隐身的敌人。'],'self',0,10,9,35),
-      skill(['飛撲破防','Guard Dog','飞扑破防'],
-        ['撲向落點，撕裂附近敵人 30% 防禦，持續 3 秒。','Pounce and tear through 30% of nearby foes’ defenses for 3s.','扑向落点，撕裂附近敌人 30% 防御，持续 3 秒。'],'dash',6,2.7,6.5,40),
-      skill(['風信快遞','Express Delivery','风信快递'],
-        ['標記遠敵並追蹤衝鋒，撞暈收件人。定身可中斷。','Mark a distant foe and home in to deliver a stun. Roots stop delivery.','标记远敌并追踪冲锋，撞晕收件人。定身可中断。'],'lock',21,0,31,75)
-    ]
+    skills: [
+      skill(
+        ['追風嗅跡', 'Sniff Test', '追风嗅迹'],
+        [
+          '加速 3 秒，嗅出附近草叢中及隱身的敵人。',
+          'Speed up for 3s and sniff out nearby enemies, even in brush or stealth.',
+          '加速 3 秒，嗅出附近草丛中及隐身的敌人。',
+        ],
+        'self',
+        0,
+        10,
+        9,
+        35,
+      ),
+      skill(
+        ['飛撲破防', 'Guard Dog', '飞扑破防'],
+        [
+          '撲向落點，撕裂附近敵人 30% 防禦，持續 3 秒。',
+          'Pounce and tear through 30% of nearby foes’ defenses for 3s.',
+          '扑向落点，撕裂附近敌人 30% 防御，持续 3 秒。',
+        ],
+        'dash',
+        6,
+        2.7,
+        6.5,
+        40,
+      ),
+      skill(
+        ['風信快遞', 'Express Delivery', '风信快递'],
+        [
+          '標記遠敵並追蹤衝鋒，撞暈收件人。定身可中斷。',
+          'Mark a distant foe and home in to deliver a stun. Roots stop delivery.',
+          '标记远敌并追踪冲锋，撞晕收件人。定身可中断。',
+        ],
+        'lock',
+        21,
+        0,
+        31,
+        75,
+      ),
+    ],
   },
   basic(c, v, damage) {
     const u = c.self,
@@ -485,4 +790,151 @@ const dog: Kit = {
   },
 }
 
-export const fighters: KitGroup = { frog, cat, powder, bean, sigma, dog }
+/** A short brush grace period lets her attack on the first step out of cover.
+ * Repeated attacks while standing in one patch do not re-arm the ambush. */
+const veil: Kit = {
+  hero: {
+    id: 'veil',
+    name: ['奶皮子', 'Milky Veil', '奶皮子'],
+    title: ['一線封喉', 'On a Knife Edge', '一线封喉'],
+    lanes: ['jungle'],
+    role: 'assassin',
+    color: '#70e8ff',
+    hp: 1000,
+    ad: 115,
+    armor: 26,
+    mr: 25,
+    range: 2.6,
+    speed: 5.8,
+    interval: 0.82,
+    passive: {
+      name: ['撕皮破綻', 'Paper Cut', '撕皮破绽'],
+      desc: [
+        '施招後 3 秒內或出草瞬間，下次普攻追加物傷、削弱雙防 22% 並加速 30%。草叢伏擊冷卻 4 秒。',
+        'Cast a skill or emerge from brush to prime one basic attack. Deal bonus damage, shred 22% defenses and gain 30% speed. Skill window 3s, brush cooldown 4s.',
+        '施招后 3 秒内或出草瞬间，下次普攻追加物伤、削弱双防 22% 并加速 30%。草丛伏击冷却 4 秒。',
+      ],
+    },
+    skills: [
+      skill(
+        ['掠影裁風', 'Silkstream', '掠影裁风'],
+        [
+          '高速越牆，斬擊途經的所有敵人，落地刷新普攻。',
+          'Dash through walls, cutting every enemy on the path. Ready a basic attack on landing.',
+          '高速越墙，斩击途经的所有敌人，落地刷新普攻。',
+        ],
+        'dash',
+        7.8,
+        0.78,
+        7.5,
+        40,
+      ),
+      skill(
+        ['斷絃尾鞭', 'Whiplash', '断弦尾鞭'],
+        [
+          '長尾向前抽擊，減速 50% 持續 1 秒。目標 4 米內沒有其他友方英雄時，加傷 30%。',
+          'Crack a narrow line with your tail, slowing by 50% for 1s. Deal 30% more if no allied hero stands within 4m of the target.',
+          '长尾向前抽击，减速 50% 持续 1 秒。目标 4 米内没有其他友方英雄时，加伤 30%。',
+        ],
+        'line',
+        6.4,
+        0.72,
+        6,
+        35,
+      ),
+      skill(
+        ['天衣無縫 · 絕殺', 'Seamless Execution', '天衣无缝 · 绝杀'],
+        [
+          '薄如一線，短暫無法被選中，交叉雙斬，末擊追加已損生命傷害。現身時加速，斬殺英雄刷新掠影裁風。',
+          'Vanish and cross-cut twice. The last cut scales with missing health. Emerge with a speed burst. A takedown with the finisher resets Silkstream.',
+          '薄如一线，短暂无法被选中，交叉双斩，末击追加已损生命伤害。现身时加速，斩杀英雄刷新掠影裁风。',
+        ],
+        'lock',
+        6.7,
+        0,
+        31,
+        75,
+      ),
+    ],
+  },
+  tick(c) {
+    const u = c.self,
+      s = u.state
+    const concealed = inBrush(c.arena, u) >= 0
+    if (concealed && !s.veilInside && !(s.veilBrushCd > c.now)) s.veilAmbush = 1
+    if (!concealed && s.veilInside && s.veilAmbush) {
+      s.veilReady = Math.max(s.veilReady || 0, c.now + 0.85)
+      s.veilAmbush = 0
+    }
+    s.veilInside = Number(concealed)
+  },
+  basic(c, v, damage) {
+    const u = c.self,
+      s = u.state
+    if (!(s.veilReady > c.now || s.veilAmbush)) return damage
+    s.veilReady = 0
+    s.veilAmbush = 0
+    s.veilBrushCd = c.now + 4
+    c.buff(v, 'shred', 1.75, 0.22)
+    c.buff(u, 'haste', 1.25, 0.3)
+    c.fx('veil-tear', u, 0.7, v)
+    return damage + power(u, 54, 0.74)
+  },
+  cast(c) {
+    const { self: u, slot, aim, direction, target } = c
+    const from = pos(u),
+      skill = veil.hero.skills[slot]
+    if (!c.echo) u.state.veilReady = c.now + 3
+    if (slot === 0) {
+      c.fx('veil-dart', from, skill.radius, aim)
+      c.dash(u, aim, 0.2, true, () => {
+        u.attackCd = 0
+        for (const v of pathEnemies(c, from, u, skill.radius))
+          c.damage(v, power(u, 74, 0.91), { tag: 'veil-dart' })
+      })
+    } else if (slot === 1) {
+      const tip = add(from, direction, skill.range)
+      c.fx('veil-whip', from, skill.radius, tip)
+      for (const v of pathEnemies(c, from, tip, skill.radius)) {
+        const alone = !c.world.roster.some((w) => w !== v && w.team === v.team && w.hp > 0 && dist(v, w) <= 4)
+        c.buff(v, 'slow', 1, 0.5)
+        c.damage(v, power(u, 112, 1.2) * (alone ? 1.3 : 1), { tag: 'veil-whip' })
+      }
+    } else if (target) {
+      // Cross the original aim point. A blink, dive or stasis can dodge the
+      // second stroke. Never follow a teleport back across the map.
+      const pivot = pos(target),
+        axis = dist(from, pivot) > 0.01 ? dir(from, pivot) : direction
+      const side = rotate(axis, Math.PI / 2)
+      const first = add(pivot, axis, 1.55),
+        enter = add(pivot, side, -1.65),
+        exit = add(pivot, side, 1.65)
+      const inReach = () => dist(target, pivot) <= 2.7 && c.enemies(pivot, 2.7).includes(target)
+      let finished = false
+      c.buff(u, 'untargetable', 0.45)
+      c.fx('veil-fade', from, 1.35)
+      c.fx('veil-cross', from, 1, first)
+      c.dash(u, first, 0.15, true, () => {
+        if (inReach()) {
+          c.damage(target, power(u, 82, 0.7), { tag: 'veil-cross' })
+          finished = target.hp <= 0
+        }
+        c.move(u, enter, true)
+        c.fx('veil-execute', enter, 1, exit)
+        c.dash(u, exit, 0.2, true, () => {
+          c.buff(u, 'haste', 1.5, 0.42)
+          if (inReach()) {
+            const missing = Math.max(0, target.stats.hp - target.hp)
+            const finisher = power(u, 134, 0.92) + Math.min(missing * 0.22, target.team === 2 ? 350 : 850)
+            c.damage(target, finisher, { tag: 'veil-execute' })
+            finished = target.hp <= 0
+          }
+          if (!c.echo && finished && target.kind === 'hero') u.cd[0] = 0
+          c.fx('veil-return', u, 1.2)
+        })
+      })
+    }
+  },
+}
+
+export const fighters: KitGroup = { frog, cat, powder, bean, sigma, dog, veil }

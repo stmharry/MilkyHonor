@@ -35,11 +35,11 @@ function fixtures() {
     for (let j = i + 1; j < HERO_IDS.length; j++) pair('duel', [HERO_IDS[i]], [HERO_IDS[j]])
   const selection = [
     ['frog', 'soy', 'mouse', 'cat', 'egg'],
-    ['powder', 'tea', 'rabbit', 'dog', 'veil'],
+    ['powder', 'tea', 'rabbit', 'veil', 'bottle'],
     ['bean', 'little', 'rooster', 'sigma', 'bottle'],
     ['sigma', 'fish', 'mouse', 'cat', 'trickster'],
-    ['frog', 'trickster', 'fish', 'rabbit', 'veil'],
-    ['powder', 'soy', 'rooster', 'cat', 'bottle'],
+    ['frog', 'trickster', 'fish', 'rabbit', 'egg'],
+    ['powder', 'soy', 'rooster', 'veil', 'bottle'],
     ['bean', 'tea', 'fish', 'dog', 'egg'],
     ['sigma', 'little', 'rabbit', 'cat', 'trickster'],
   ]

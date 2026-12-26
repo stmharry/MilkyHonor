@@ -211,9 +211,10 @@ function tail(r:Rig){
     for(let i=0;i<joints.length;i++){
       const wag=.017*sin(1.83*t-i*.58)+.044*run*sin(step-.57*i)
       angles[i]=mix(angles[i],i?angles[i-1]:-.48*r.body.rotation.y,decay(11,dt))
+      const flick=max(0,action-1)*sin(2.5-.77*i)
       const free=finishing?1-action:1
       joints[i].rotation.set((i===0?.146:.026)*air+.027*run+.019*action*free+.033*charge,
-        (wag+.47*angles[i])*free,.012*sin(t*2.41-.48*i)*free,'YXZ')
+        (wag+.47*angles[i])*free+.51*flick,.012*sin(t*2.41-.48*i)*free-.21*flick,'YXZ')
     }
   })
 }

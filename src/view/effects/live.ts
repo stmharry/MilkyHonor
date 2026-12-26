@@ -1,13 +1,14 @@
 import type { Side, Shot, Status, Unit, Vec, Wall, Zone } from '../../sim/types.ts'
 import { TAU, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
-import { lerp, paints, radial, style, type Paint } from './style.ts'
+import { crown, lerp, paints, radial, style, type Paint } from './style.ts'
 
-export function rune(g: Ink, p: Vec, now: number) {
+export function rune(g: Ink, p: Vec, now: number, rally = false) {
   const h = 0.82 + 0.16 * Math.sin(now * 3)
   g.arc(p, 0.85, 0.8, ink, 0.4, 0.055, 0, TAU, 0.2)
   g.arc(p, 0.85, 0.075, gold, 0.95)
   g.arc(p, 0.65, 0.09, white, 0.85, 0.08, now * 2, 4.6)
-  g.gem(p, h, 0.45, 0.64, mint, 1, now * 2)
+  if (rally) crown(g, p, h, 1.65, paints.mouse, 0.96, now * 1.5)
+  g.gem(p, h, 0.45, 0.64, rally ? gold : mint, 1, now * 2)
   g.gem(p, h + 0.04, 0.21, 0.78, white, 0.8, -now * 2)
   for (let j = 0; j < 3; j++) g.gem(radial(p, now * 2 + (j * TAU) / 3, 0.55), h, 0.09, 0.13, gold, 0.95)
 }
@@ -27,7 +28,7 @@ export function tell(g: Ink, p: Vec, r: number, s: Paint, hostile: boolean, prog
 
 export function zone(g: Ink, z: Zone, team: Side, now: number) {
   const { r, tag, until, start } = z
-  if (until <= now || now < start || tag === 'veil-wall' || tag === 'veil-divide') return
+  if (until <= now || now < start) return
   const s = style(tag, z.team),
     hostile = z.team !== team
   const edge = hostile ? red : s.base
@@ -39,15 +40,29 @@ export function zone(g: Ink, z: Zone, team: Side, now: number) {
     g.gem(z, 0.25, 0.34, 0.32, age < 0.6 ? ink : s.base, 0.9, now)
     return
   }
-  if (['frog-skyfall', 'bean-dune', 'powder-sunset', 'fish-tide', 'sigma-clock', 'little-footprint'].includes(tag)) {
+  if (
+    ['frog-skyfall', 'bean-dune', 'powder-sunset', 'fish-tide', 'sigma-clock', 'little-footprint'].includes(
+      tag,
+    )
+  ) {
     tell(g, z, r, s, hostile, t)
     if (tag === 'little-footprint') {
       g.arc(z, r * 0.41, r, s.base, 0.5, 0.1)
-      for (let j = -1; j <= 1; j++) g.arc(radial(z, -TAU / 4 + 0.64 * j, r * 0.61), r * 0.16, r, s.accent, 0.9, 0.1)
+      for (let j = -1; j <= 1; j++)
+        g.arc(radial(z, -TAU / 4 + 0.64 * j, r * 0.61), r * 0.16, r, s.accent, 0.9, 0.1)
     } else if (tag === 'sigma-clock') {
       for (let j = 0; j < 12; j++) {
         const a = (TAU * j) / 12
-        g.ribbon(radial(z, a, r - 0.2), radial(z, a, r - (j % 3 ? 0.49 : 0.85)), 0.11, 0.11, 0.06, 0.06, white, 0.9)
+        g.ribbon(
+          radial(z, a, r - 0.2),
+          radial(z, a, r - (j % 3 ? 0.49 : 0.85)),
+          0.11,
+          0.11,
+          0.06,
+          0.06,
+          white,
+          0.9,
+        )
       }
       g.ribbon(z, radial(z, TAU * (t - 0.25), r * 0.8), 0.1, 0.1, 0.15, 0.04, s.accent, 1)
     } else if (tag === 'powder-sunset') {
@@ -83,7 +98,7 @@ export function wall(g: Ink, w: Wall, team: Side, now: number) {
   const color = w.side === team ? ice : red
   const h = (0.77 + 0.1 * Math.sin(now * 5 + w.id)) * a
   g.arc(w, w.r, w.r, color, 0.65)
-  g.gem(w, h, w.r * 1.38, h, paints.veil.base, 0.84, w.id)
+  g.gem(w, h, w.r * 1.38, h, ice, 0.84, w.id)
   g.arc(w, w.r, 0.08, color, 0.84, 0.12, 0, TAU, 0.1, h * 2)
   g.gem(w, 2 * h, 0.17, 0.24, white, a, now)
 }
@@ -109,12 +124,28 @@ export function status(g: Ink, u: Unit, now: number) {
   const active = (key: Status) => (u.buffs[key]?.until ?? 0) > now
   const r = u.r + 0.32,
     h = u.hero ? 2.32 : 1.6
+  if (u.hero === 'veil' && (u.state.veilAmbush || u.state.veilReady > now)) {
+    for (let k = 0; k < 2; k++)
+      g.arc(u, r + 0.32, 0.085, ice, 0.88, 0.32, now * 5 + k * Math.PI, 1.7, 0.58, 0.24, true)
+  }
   if (u.recallUntil > now) {
     g.arc(u, 1.44, 0.17, ice, 0.97)
     g.arc(u, 1.4, 0.2, ice, 0.36, 0.08, 0, TAU, 0, 4)
     for (let j = 0; j < 3; j++) {
       const phase = (now + j / 3) % 1
-      g.arc(u, 1.32 - 0.36 * phase, 0.1, white, 1 - phase, 0.09 + phase * 3.8, now * 3 + j, 4.6, 1, 0.04, true)
+      g.arc(
+        u,
+        1.32 - 0.36 * phase,
+        0.1,
+        white,
+        1 - phase,
+        0.09 + phase * 3.8,
+        now * 3 + j,
+        4.6,
+        1,
+        0.04,
+        true,
+      )
       g.gem(radial(u, now * 4 + (j * TAU) / 3, 1.18), 0.25 + phase * 3, 0.1, 0.31, ice, 1 - phase)
     }
   }
@@ -133,7 +164,7 @@ export function status(g: Ink, u: Unit, now: number) {
     const c = active('stun') ? gold : active('taunt') ? red : paints.cat.base
     g.arc(u, 0.7, 0.06, c, 0.95, h, now * 6, 5.4)
     for (let j = 0; j < 3; j++) g.gem(radial(u, now * 6 + (j * TAU) / 3, 0.65), h, 0.19, 0.22, c, 1, now * 6)
-  } else if (active('revive') || (active('reveal') && u.buffs.reveal?.source!==u.id)) {
+  } else if (active('revive') || (active('reveal') && u.buffs.reveal?.source !== u.id)) {
     g.arc(u, 0.5, 0.09, active('revive') ? gold : red, 1, h, now * 3, 5.3)
     g.gem(u, h, 0.18, 0.27, white, 0.98)
   }

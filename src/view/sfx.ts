@@ -9,6 +9,9 @@ const sounds = {
   pop: [0.1, 240, 830, 0.12, 2400, 0.003],
   hop: [0.21, 174, 990, 0.21, 2300, 0.024],
   air: [0.23, 530, 143, 0.93, 3200, 0.058],
+  silk: [0.18, 2450, 315, 0.68, 8200, 0.006],
+  crack: [0.13, 3160, 83, 0.81, 9900, 0.001],
+  vanish: [0.28, 239, 2560, 0.49, 7300, 0.072, 36],
   slice: [0.16, 1450, 195, 0.78, 6700, 0.013],
   shot: [0.095, 1020, 167, 0.52, 3100, 0.009],
   hit: [0.095, 254, 58, 0.51, 3250, 0.001],
@@ -47,7 +50,7 @@ const kits: Record<HeroId, [Cue, Cue, Cue]> = {
   tea: ['flash', 'splash', 'charge'],
   little: ['pound', 'pop', 'recall'],
   egg: ['shield', 'pound', 'heal'],
-  veil: ['air', 'slice', 'rumble'],
+  veil: ['silk', 'crack', 'vanish'],
   bottle: ['heal', 'splash', 'cleanse'],
   trickster: ['pop', 'fizz', 'charge'],
 }
@@ -112,8 +115,10 @@ function cueFor(e: GameEvent, u?: Unit): Cue | undefined {
       return 'air'
     case 'effect': {
       const tag = e.tag || ''
+      if (tag === 'veil-cross') return 'silk'
+      if (tag === 'veil-execute') return 'crack'
       if (/-(impact|slam|suplex|wave|deliver|counter|stomp|cross|burst)$/.test(tag)) return 'pound'
-      if (/-(rewind|freeze|divide|wall|finish|volt)$/.test(tag)) return 'freeze'
+      if (/-(rewind|freeze|finish|volt)$/.test(tag)) return 'freeze'
       if (/-(snow|jab|gust|bite|beat|backstab|bounce|tear)$/.test(tag)) return 'slice'
       if (/-(pop|bloom|splash|dive|coins)$/.test(tag)) return 'splash'
       if (tag.startsWith('item-')) return 'shield'
@@ -156,7 +161,8 @@ export class Sfx {
 
   setVolume(value: number): void {
     this.volume = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
-    if (this.master && this.context) this.master.gain.setTargetAtTime(this.volume, this.context.currentTime, 0.012)
+    if (this.master && this.context)
+      this.master.gain.setTargetAtTime(this.volume, this.context.currentTime, 0.012)
   }
 
   private emit(cue: Cue, gain: number, speed = 1, important = false): void {
