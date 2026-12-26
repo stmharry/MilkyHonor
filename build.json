@@ -1,7 +1,7 @@
 {
-  "version": "1.1.0",
-  "revision": "68f4950d2bdbfe283107ae9d7127971f31438f20",
-  "fingerprint": "a25246075af35b426e68",
+  "version": "1.1.1",
+  "revision": "82992ef5e61d292350e5d68a143e2a3316c462d4",
+  "fingerprint": "c0a7054f29386d1b0cdb",
   "assets": [
     {
       "path": "app-192.png",
@@ -44,9 +44,9 @@
       "sha256": "7d683fd6c3ea2c2ab625c061a508363137d4702a03a63f522a1fa4f31429b33d"
     },
     {
-      "path": "assets/index-Bxf6zYSM.js",
-      "bytes": 841842,
-      "sha256": "c3ec2249f0c43b8a08f96520009a116685d987eaf5057a16eac683da46e22d3a"
+      "path": "assets/index-BNs37GUr.js",
+      "bytes": 842620,
+      "sha256": "a8327618838e00f122f16bae34fedfd9d10dbf17b4dd237dd6a8e886c1fafa5e"
     },
     {
       "path": "assets/index-JCI9rO_h.css",
@@ -106,7 +106,7 @@
     {
       "path": "index.html",
       "bytes": 1760,
-      "sha256": "db99894cd0a1543d378fbc2248ec8d85255032d764cd396bb87ed5bcaac2b378"
+      "sha256": "5350e9d6fe97e86bd0d6b33cd20ea5d09a8edb65a7d13dfa335a8ad5141b9b15"
     },
     {
       "path": "manifest.webmanifest",
@@ -121,7 +121,7 @@
     {
       "path": "play.html",
       "bytes": 1760,
-      "sha256": "db99894cd0a1543d378fbc2248ec8d85255032d764cd396bb87ed5bcaac2b378"
+      "sha256": "5350e9d6fe97e86bd0d6b33cd20ea5d09a8edb65a7d13dfa335a8ad5141b9b15"
     },
     {
       "path": "portraits/bean.webp",
@@ -469,5 +469,5 @@
       "sha256": "168827426cb86205bc7992963b1d152651a153e65da8b1e1e79902d55e661f80"
     }
   ],
-  "worker": "87948985cbd2f204843c470a1bf16405cb8ac767c8125ba5128f41ebc02668d2"
+  "worker": "6ec180349af6c3e8b5ab3168f7a70086b838a365411efe35a9a5b3935ff2e3cf"
 }
