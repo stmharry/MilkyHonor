@@ -1,0 +1,100 @@
+/** Wire-safe match vocabulary. Metres on the XZ plane, +Z south, seconds. */
+export const HERO_IDS = ['frog','powder','bean','sigma','dog','cat','mouse','rabbit','rooster','fish','soy','tea','little','egg','veil','bottle','trickster'] as const
+export type HeroId = typeof HERO_IDS[number]
+export const LANES = ['clash','mid','farm','jungle','roam'] as const
+export type Lane = typeof LANES[number]
+export type Road = 'clash'|'mid'|'farm'
+export const SPELLS = ['flash','smite','execute','heal','cleanse','weaken'] as const
+export type Spell = typeof SPELLS[number]
+export type Team = 0|1 // blue, red
+export type Side = Team|2 // wild
+export type Mode = 'duel'|'classic'
+export type Lang = 'tw'|'en'|'cn'
+export type Words = [tw:string,en:string,cn:string]
+export type Vec = { x:number; z:number }
+export type Circle = Vec & { r:number }
+export type Wall = Circle & { id:number; until:number; side:Side }
+export type Camp = 'red'|'blue'|'sprite'|'tyrant'|'overlord'|'boar'|'wisp'
+export type Kind = 'hero'|'clone'|'tower'|'crystal'|'melee'|'ranged'|'siege'|'super'|'vanguard'|Camp
+export interface Arena {
+  mode: Mode
+  width:number; height:number  // 0..width, 0..height
+  bases: [Vec,Vec] // fountain
+  roads: Partial<Record<Road,Vec[]>> // from BLUE crystal to RED crystal
+  structures: (Vec & {kind:'tower'|'crystal';team:Team;lane:Road;tier:number})[] // tier 1 outer, 3 inner, 4 crystal
+  brush: Circle[]; rocks: Circle[] // circular colliders
+  camps: (Vec & {kind:Camp})[]
+  runes: Vec[]
+  river:Vec[]; riverWidth:number
+}
+export const ACCESSORIES = ['frame','exam','shades','boba','chain','sticker','pacifier'] as const
+export const SKINS = ['classic','mint','peach','sky','lilac'] as const
+export type Accessory=typeof ACCESSORIES[number]
+export type Skin=typeof SKINS[number]
+export interface Look { accessory?:Accessory; skin?:Skin }
+export const RUNES = ['force','magic','health','speed','haste','guard'] as const
+export type Rune = typeof RUNES[number]
+export interface PickConfig extends Look {
+  hero: HeroId; lane: Lane; team:Team; spell:Spell; name:string
+  bot?:boolean; build?:string[]; runes?: Rune[] // max 3 entries, repetitions ok
+}
+export interface Options {mode:Mode; players:PickConfig[]; seed?:number; banned?:HeroId[]; pool?:HeroId[]; ranked?:boolean; difficulty?:'easy'|'normal'|'hard'}
+export type Slot=0|1|2
+export type AimType = 'line'|'cone'|'area'|'dash'|'self'|'lock'
+export interface Skill {
+  name:Words; desc:Words; aim:AimType; range:number; radius:number // half-width for lines, half-angle radians cones
+  cd:number; cost:number
+}
+export type ClassId = 'fighter'|'tank'|'assassin'|'marksman'|'mage'|'support'
+export interface Hero {
+  id:HeroId; name:Words; title:Words; lanes:Lane[]; role:ClassId; color:string
+  hp:number; ad:number; armor:number; mr:number; range:number; speed:number; interval:number; magic?:boolean
+  passive: {name:Words; desc:Words}; skills:[Skill,Skill,Skill]
+}
+export interface Stats {
+  hp:number; mp:number; ad:number; ap:number; armor:number; mr:number; range:number; speed:number
+  interval:number; crit:number; critDamage:number; haste:number; lifesteal:number; spellVamp:number
+  penetration:number; magicPen:number; percentPen:number; percentMagicPen:number; tenacity:number; regen:number
+}
+export interface Score {
+  kills:number; deaths:number; assists:number; damage:number; taken:number; towers:number; earned:number; healed:number; lastHits:number
+}
+export type Status = 'slow'|'stun'|'root'|'airborne'|'taunt'|'immune'|'invulnerable'|'untargetable'|'stealth'|'reveal'|'haste'|'frenzy'|'reduction'|'shred'|'weaken'|'revive'|'stasis'|'red'|'blue'|'tyrant'|'burn'|'poison'|'empower'|'silence'
+export interface Buff { until:number; value:number; source:number }
+export interface Unit extends Circle,Look {
+  id:number; kind:Kind; team:Side; hero?:HeroId; lane:Lane; name:string; bot:boolean
+  dir:Vec; moving:boolean; spawn:Vec; tier:number; stats:Stats
+  hp:number; mp:number; shield:number; shieldUntil:number; deadUntil:number
+  level:number; xp:number; gold:number; items:string[]; build:string[]; runes:Rune[]; score:Score
+  spell:Spell; cd:[number,number,number]; spellCd:number; healCd:number; activeCd:number; attackCd:number // remaining seconds
+  recallUntil:number; lastHitAt:number; lastAttackAt:number; lastCastAt:number; lastSlot:Slot
+  target:number; owner:number; expires:number; buffs: Partial<Record<Status,Buff>> // absolute seconds
+  state:Record<string,number> // per-unit mechanic counters
+}
+export type ActionType='attack'|'last'|'push'|'skill'|'spell'|'heal'|'recall'|'buy'|'sell'|'active'|'lock'|'stop'
+export interface Action {type:ActionType;slot?:Slot;aim?:Vec;target?:number;item?:string;index?:number}
+export interface Input {
+  move?:Vec // normalized continuous stick until superseded, 0,0 stops
+  go?:Vec // click destination
+  action?:Action // single edge
+}
+export interface Zone extends Circle {
+  id:number; team:Side; source:number; tag:string; start:number; until:number; hidden?:boolean
+}
+export interface Shot extends Vec { id:number; source:number; target:number; team:Side; tag:string; end:Vec; speed:number }
+export type EventType='cast'|'attack'|'hit'|'heal'|'shield'|'kill'|'tower'|'objective'|'respawn'|'buy'|'recall'|'spell'|'effect'|'end'|'wave'|'rune'
+export interface GameEvent extends Vec {
+  id:number; time:number; type:EventType; source:number; target:number; team:Side
+  tag?:string; amount?:number; to?:Vec; radius?:number; slot?:Slot; crit?:boolean; streak?:number; multi?:number; ace?:boolean; first?:boolean
+}
+export interface Frame {
+  mode:Mode; time:number; tick:number; winner:Team|null; units:Unit[]; walls:Wall[]; zones:Zone[]; shots:Shot[]
+  events:GameEvent[] // last ~2s, dedup by id
+  kills:[number,number]; runes:number[] // arena rune ready at
+  vanguard:[number,number]; tyrant:[number,number] // absolute deadlines
+  roster:Unit[] // full scoreboards, hidden opponents have x,z=-1 and no private state
+}
+export interface Session {
+  id:number; frame:Frame; arena:Arena
+  input(cmd:Input):void; advance(dt:number):void; dispose():void
+}

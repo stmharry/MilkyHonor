@@ -1,0 +1,13 @@
+import type {Arena,Frame,HeroId,Input,Lang,Mode,Team,Unit,Vec,AimType} from './sim/types.ts'
+export type Aim={kind:AimType; center:Vec; range:number; radius:number; cancel?:boolean}
+export interface Bridge {
+  lang:Lang; arena:Arena; mode:Mode; team:Team; id:number; online:boolean
+  frame():Frame; me():Unit; send(input:Input):void
+  world(clientX:number,clientY:number):Vec // viewport pixel -> world metres
+  screen(p:Vec,y?:number):{x:number;y:number}
+  vector(dx:number,dy:number):Vec // screen stick delta to world unit vector
+  aim(value:Aim|null):void; peek(p:Vec|null):void; focus():Vec
+  portrait(id:HeroId):string
+  menu():void; blocked():boolean; modal(open:boolean):void
+  sound(id:string):void; toast(message:string):void
+}
