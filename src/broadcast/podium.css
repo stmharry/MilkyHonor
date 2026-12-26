@@ -72,6 +72,9 @@
 .bpdm .bpdm-star {
   position: sticky;
   top: 0;
+  /* Keep clipped medal ribbons on their own paint layer. Chromium can
+     otherwise clip the surrounding desk to the portrait in landscape. */
+  transform: translateZ(0);
   align-self: start;
   font-size: clamp(14px, min(1.6cqw, 3.8cqh), 24px);
   height: 100cqh;

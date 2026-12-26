@@ -8,6 +8,7 @@ import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
 import { createHost } from '../server/http.ts'
 import { exampleHistory } from './example-history.mjs'
+import { checkLegend, installPads } from './pad-fixture.mjs'
 
 if (process.env.SITE || process.env.ROOM_SERVER) throw Error('Layout capture requires a local build')
 const viewports = {
@@ -28,6 +29,7 @@ const sizes = (process.env.VIEWS || 'landscape,portrait,desktop,tv').split(',')
 const locales = (process.env.LANGS || 'tw,en,cn').split(',')
 const range = (process.env.SCREENS || 'home,prep,draft,lobby,battle,tv').split(',')
 const webkit = process.env.MOBILE_WEBKIT === '1'
+const controller = process.env.PAD_LAYOUT === '1'
 const active = (key) => range.includes(key)
 const focus = process.env.CAPTURE?.split(',')
 const start = [852, 393]
@@ -134,6 +136,22 @@ await playTest(
       if (!active(name.split('-')[0])) return
       if (focus && !focus.includes(name)) return
       console.log('Capturing', name)
+      let surface
+      if (controller) {
+        if (!(await p.evaluate(() => !!window.plug))) {
+          await p.evaluate(installPads)
+          await p.evaluate(() => window.plug(['Joy-Con (L/R)']))
+          await p.locator('.pad-badge').first().waitFor({ state: 'attached' })
+          await p.waitForFunction(() => !document.getElementById('toast')?.textContent)
+        }
+        surface = await p.evaluate(async () => {
+          const battle = document.body.dataset.page === 'battle' && !document.querySelector('.mh-result[open]')
+          const modal = document.querySelector('dialog[open],.mh-shade:not([hidden]) [aria-modal=true]')
+          if (!battle || modal) await window.stroke(2)
+          if (battle) return null
+          return document.querySelector('dialog[open]') ? 'dialog[open]' : 'body'
+        })
+      }
       for (const view of views) {
         const [width, height, side = 0, top = 0, bottom = 0] = viewports[view]
         await p.setViewportSize({ width, height })
@@ -158,6 +176,7 @@ await playTest(
         const report = await p.evaluate(layout)
         writeFileSync(path + '.json', JSON.stringify(report, null, 2) + '\n')
         await p.screenshot({ path: path + '.png', animations: 'disabled', scale: 'css', timeout: 30000 })
+        if (surface) await checkLegend(p, surface)
         assert(report.wide <= 1 && report.tall <= 1, 'Document exceeds viewport at ' + path)
         // WebKit can round a fractional border-box down by a tenth of a
         // pixel. Report the actual control instead of a generic screenshot diff.

@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 1.10.1 · 2026-12-26
+
+- Use the D-pad or left stick to move between controls in every menu, room, draft, report and spectator view. The right stick scrolls. The focus ring and localized button guide step aside when you touch the screen or use a mouse.
+- Adjust sliders and cycle lists with Left or Right, press A on toggles and text fields, and use B to finish editing or go back. L/R switch tabs and + launches, readies, locks in or queues a rematch.
+- During a match, press R3 to open the scoreboard. Move left to inspect skills or open Settings. Closing a panel restores the previous control and waits for held buttons to release before returning to combat. The shop keeps its own shortcuts.
+- Tightened the draft and lobby layouts on small phones and fixed swatch sizing in the wardrobe.
+
 ## 1.10.0 · 2026-12-26
 
 - Seven World Tour recordings revisit 奶氏家族點名歌. Bhangra uses a D Bhairav drone and slides. Matsuri pairs hirajōshi with a taiko break. Salsa takes a descending minor cadence. Swing adds blues inflections and brass falls. Funk slides between minor and major thirds. The jig passes from fiddle to whistle. Eurobeat moves up a whole tone for its third chorus.

@@ -19,6 +19,12 @@ Meters with origin NW, +x east, +z south. Blue 0, red 1, camps 2. Duel 64×30, o
 * ui/icons.ts catalog uses heroId + '-' + ('p'|'0'|'1'|'2') for abilities. Spells by id. General names attack,last,push,heal,recall,active,close,settings,sound,mute,exit,shop,coin,score,lock,duel,classic,ranked,room,play,back,left,right,clash,mid,farm,jungle,roam,crystal,tower,skull,shield,sword,star,rune,bag,wardrobe,check,plus,minus,info,save,load,fullscreen,help,eye,clock,pause,heart. Item names 'item-' + id. Unknown keys must have an intentional fallback.
 * meta/profile.ts and meta/panels.ts own versioned progression, rank, stats, report, backup, preparations and cosmetics. net/client.ts and server/ own protocol, rooms and server. See supplemental interfaces in src when introduced.
 
+## Controller routing
+
+`ui/gamepad.ts` loads the driver on the first connected pad. `PadUI` reads a single frame and passes it to the input tester, the top menu, or the HUD and combat controls. A held input has to return to neutral before control passes back to combat. The shop keeps its own focus, scrolling and transaction paths.
+
+`ui/control/pad-surface.ts` scopes the cursor to the active dialog, modal HUD panel or page. `ui/control/spatial.ts` ranks neighbors by screen geometry, reserves horizontal input on sliders and selectors, then connects otherwise isolated controls in both directions. `ui/pad-nav.ts` remembers the action and its position on each surface across redraws. It calls the same buttons and form events as pointer input. Text editing starts only on confirmation. `ui/pad-legend.ts` places the controller hints in the current dialog or document, clear of the cursor.
+
 ## In-game shop
 
 Keep the category rail on the left, the scrollable shelf in the middle, item details and actions on the right, gold and six slots along the bottom. Quick buys stay on the left above the joystick. The shelf key combines the category, preset and ordered list of IDs. Identical keys retain the same buttons, including repeat buys in a plan. A changed list within the same tab preserves its offset. Only a new category or preset resets the shelf. The detail pane resets only on an item change. Programmatic focus uses `preventScroll`. Run `npm run test:shop-scroll` on both touch engines after changing the market.

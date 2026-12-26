@@ -956,6 +956,12 @@
 .ml-lobby .ml-roster, .ml-lobby .ml-spells {
   min-width: 0;
 }
+@container (max-width: 590px) {
+  .ml-lobby .ml-spells {
+    column-gap: 2px;
+    grid-template-columns: repeat(6, minmax(var(--tap), 1fr));
+  }
+}
 .ml-lobby .ml-draft-title strong {
   min-width: 0;
   overflow-wrap: anywhere;

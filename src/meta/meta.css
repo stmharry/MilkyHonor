@@ -455,6 +455,9 @@ dialog.mh-meta {
   grid-template-rows: auto 1fr auto 2fr;
   gap: var(--gap);
 }
+.mh-meta .boutique > :is(.dyes,.pins) {
+  grid-auto-rows: minmax(var(--tap), auto);
+}
 .mh-meta .dyes {
   grid-template-columns: repeat(5, 1fr);
 }

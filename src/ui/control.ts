@@ -379,7 +379,14 @@ export class Control {
     const now = this.bridge.frame().time
     const blocked = this.blocked()
     if (this.deck.root.inert !== blocked) this.deck.root.inert = blocked
-    if (blocked) this.reset()
+    if (blocked) {
+      this.reset()
+      // Keep prompts in sync through a respawn, without reading actions.
+      if (this.padIdentity !== pad?.identity) {
+        this.padIdentity = pad?.identity
+        this.pad = pad?.layout ?? false
+      }
+    }
     else {
       this.pollPad(pad,menu)
       if (this.dPressedAt !== undefined && performance.now() - this.dPressedAt >= 125) this.flushD()

@@ -101,22 +101,25 @@ The game installs 48 recordings. Music drops to 82% of the lobby level in battle
 
 ### Joy-Con 與手把 · Controllers
 
-先在系統配對，開啟遊戲分頁並按一下手把再放開。點手把圖示，選「測試按鍵」即可看兩支搖桿和實際收到的按鍵。雙手把用 **A** 確認、**B** 返回。對戰中 **B** 普攻、**A** 取消瞄準。**−** 和 **L3** 快買，**+** 開店，**R3** 看戰績。單支請橫握，依圖示上標的實體按鍵操作。
+先在系統配對，開啟遊戲分頁並按一下手把再放開。點手把圖示，選「測試按鍵」即可看兩支搖桿和實際收到的按鍵。雙手把用方向鍵或左搖桿移動游標，**A** 選擇、**B** 返回、**L/R** 切換分頁。左右調整音量或選項，右搖桿捲動內容。按 **A** 編輯暱稱或房號，用鍵盤輸入，按 **B** 結束輸入。**+** 可直接開始、準備、鎖定或再戰。對戰中 **B** 普攻、**A** 取消瞄準。**−** 和 **L3** 快買，**+** 開店，**R3** 看戰績，再向左可選技能或設定。單支請橫握，依圖示上標的實體按鍵操作。
 
 Pair in the operating system, focus the game tab and press and release a button. Use HTTPS or open the host on `http://127.0.0.1:7865/`. Browsers can withhold gamepads on plain HTTP from another machine. A Mac can present the pair as **Joy-Con (L/R)** or separate halves. The game combines compatible halves automatically. A single half works sideways with SL and SR on top.
 
-Click the controller badge on Home, in a room or in battle. **Test inputs** shows the buttons and stick directions the game receives. Press both confirm and back to leave the test or click **Button guide**. Testing consumes controller input. A network match keeps running, so check your pairing on Home first.
+Open the controller badge on Home, in a room, during a draft, in the wardrobe or on TV. In battle you can also tap the badge. **Test inputs** shows the buttons and stick directions the game receives. Press both confirm and back to leave the test or click **Button guide**. Testing consumes controller input. A network match keeps running, so check your pairing on Home first.
 
 | With two Joy-Cons or a Switch Pro | Physical buttons |
 | --- | --- |
-| Pick hero / mode on Home | Left or right / up or down |
-| Ranked / rooms / abilities | L / R / X |
-| Confirm, ready or rematch / back | A or + / B |
+| Move menu focus / select / back | D-pad or left stick / A / B |
+| Adjust sliders and selectors | Left or right. A also advances a selector. Use up or down to leave the row. |
+| Edit nickname, room code or save text | A to edit, type on the keyboard, then B to end editing |
+| Switch tabs or categories / scroll | L or R / right stick |
+| Start, ready, lock in or rematch | + |
+| Home shortcuts | L for ranked draft, R for rooms, X for abilities. In ARAM draft X rerolls. |
 | Move / aim | Left stick / right stick. Release the skill button to cast. A centered right stick uses your movement direction. |
 | Attack / last hit / push | ZR or B / Y / X |
 | Skill 1 / skill 2 / ultimate / cancel | R / L / ZL / A |
 | Spell / heal / recall / equipment | ↑ / ↓ / ← / → |
-| Quick buys 1 and 2 / scoreboard | − and L3 / R3 |
+| Quick buys 1 and 2 / scoreboard | − and L3 / R3. Move left from Close to reach abilities and settings. |
 | Open or close shop / previous or next category | + / L or R |
 | Navigate / pre-order / inventory | D-pad or left stick / X / Y |
 | Buy, sell or swap / close | A or ZR / B |
@@ -147,7 +150,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.10.0/MilkyHonor-1.10.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.10.1/MilkyHonor-1.10.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -268,6 +271,7 @@ npm run dev
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.
 - `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.
+- `npm run test:pad-navigation` walks the menus, native controls, nested dialogs, drafts, TV desk and controller hand-off. `npm run test:pad-rooms` drives two players and an observer through a 5v5 room, the scoreboard, live TV, results and rematch. Both accept `MOBILE_WEBKIT=1`.
 - `npm run test:pads` drives simulated Gamepad API samples through a real room, including controller detection, aiming, both quick buys, shop transactions, reconnect, results and rematch. Repeat with `MOBILE_WEBKIT=1` for mobile WebKit. This exercises browser integration without measuring physical hardware.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in Classic and Duel.
 - `npm run test:equipment` opens an existing v1 save, changes plans, scrolls the shelves, buys all six slots and exchanges all four replacements through a test WebSocket host. Use `GEAR_LANG=en` or `GEAR_LANG=cn` to change language. Chromium uses touch swipes. `MOBILE_WEBKIT=1` uses native smooth scrolling and touch taps in iPhone emulation.

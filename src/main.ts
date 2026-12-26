@@ -409,7 +409,7 @@ function start() {
     const dt = Math.min(0.2, Math.max(0, raw))
     const started = performance.now()
     if (surface?.size()) showcase?.reframe()
-    pollPads(time, !!cast)
+    pollPads(time)
     if (match) match.draw(dt)
     else if (cast) cast.draw(dt)
     else showcase?.draw(Math.min(dt, 0.075))

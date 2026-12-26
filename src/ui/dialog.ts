@@ -118,9 +118,9 @@ export function help() {
         [
           'Joy-Con · Nintendo Switch',
           t(
-            '配對後按一下按鍵。兩支合用時，ZR 或 B 普攻，R、L、ZL 按住瞄準，放開施放，A 取消。− 和 L3 快買，+ 開商店，R3 查戰績。商店內用 L、R 切分類，方向鍵選擇，A 買賣、X 預購、Y 裝備欄、B 返回。單支請橫握。點手把圖示看按鍵表。',
-            'Press a button after pairing. With both halves, ZR or B attacks. Hold R, L or ZL to aim, release to cast, or cancel with A. Use − and L3 for quick buys, + for the shop and R3 for scores. Shop with L/R and the D-pad. A trades, X pre-orders, Y selects inventory and B closes. Hold a single controller sideways. Tap the controller badge for its layout.',
-            '配对后按一下按键。两支合用时，ZR 或 B 普攻，R、L、ZL 按住瞄准，松开施放，A 取消。− 和 L3 快买，+ 开商店，R3 查战绩。商店内用 L、R 切分类，方向键选择，A 买卖、X 预购、Y 装备栏、B 返回。单支请横握。点手柄图标看按键表。',
+            '配對後按一下按鍵。選單用左搖桿移動、右搖桿捲動，A 選擇、B 返回、左右調整、L/R 切分頁。對戰時 ZR 或 B 普攻，按住 R、L、ZL 瞄準，放開施放，A 取消。− 和 L3 快買，+ 開商店，R3 查戰績與設定。商店內用 L/R 切分類，A 買賣、X 預購、Y 裝備欄、B 返回。單支請橫握，選手把圖示看按鍵表。',
+            'After pairing, press and release a button. In menus, move with the left stick, scroll with the right, select with A and go back with B. Left/right adjusts values. L/R changes tabs. In battle, ZR or B attacks. Hold R, L or ZL to aim, release to cast or cancel with A. Use − and L3 for quick buys, + for the shop and R3 for scores and settings. In the shop, L/R changes categories, A trades, X pre-orders, Y selects inventory and B closes. Hold a single half sideways. Open the controller badge for its layout.',
+            '配对后按一下按键。菜单用左摇杆移动、右摇杆滚动，A 选择、B 返回、左右调整、L/R 切分页。对战时 ZR 或 B 普攻，按住 R、L、ZL 瞄准，松开施放，A 取消。− 和 L3 快买，+ 开商店，R3 查战绩与设置。商店内用 L/R 切分类，A 买卖、X 预购、Y 装备栏、B 返回。单支请横握，选手柄图标看按键表。',
           ),
         ],
         [

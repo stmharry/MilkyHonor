@@ -550,3 +550,8 @@ body[data-page='draft'] #spot {
     width: 1.3em;
   }
 }
+@media (max-width: 334px) {
+  .bp-board .roster-grid {
+    column-gap: 3px;
+  }
+}

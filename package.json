@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "1.10.0",
+  "version": "1.10.1",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -77,6 +77,8 @@
     "test:aram-party": "node --import tsx scripts/aram-party.mjs",
     "test:tv-voice": "node --import tsx scripts/tv-voice.mjs",
     "test:tv-continuity": "node --import tsx scripts/tv-continuity.mjs",
+    "test:pad-navigation": "node --import tsx scripts/pad-navigation.mjs",
+    "test:pad-rooms": "node --import tsx scripts/pad-rooms.mjs",
     "test:pads": "node --import tsx scripts/pads.mjs"
   },
   "dependencies": {

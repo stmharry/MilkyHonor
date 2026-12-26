@@ -595,6 +595,9 @@
   color: var(--gold);
   letter-spacing: 0.06em;
 }
+.mh-dialog > header [data-pad-panel] {
+  display: none;
+}
 .mh-dialog > header button {
   position: absolute;
   right: 0;

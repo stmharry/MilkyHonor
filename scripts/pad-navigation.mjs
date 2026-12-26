@@ -1,0 +1,326 @@
+// Exercise the production browser UI from Gamepad API samples. The only
+// keyboard input here is actual text, after pressing A on its edit box.
+import assert from 'node:assert/strict'
+import { playTest } from './play-test.mjs'
+import { checkLegend, joyCon } from './pad-fixture.mjs'
+
+const mobile = process.env.MOBILE_WEBKIT === '1'
+await playTest(
+  'pad-navigation',
+  async ({ page, shot, tap }) => {
+    const { click, move, back, wait, press, hold } = await joyCon(page)
+    const check = async (scope, name) => {
+      await checkLegend(page, scope)
+      await shot(name)
+    }
+    const next = async (selector, button = 15) => {
+      await move(selector)
+      const read = () => page.locator(selector).first().inputValue()
+      const old = await read()
+      await press(button)
+      assert.notEqual(await read(), old, selector + ' should cycle')
+      await press(button === 14 ? 15 : 14)
+      assert.equal(await read(), old, selector + ' should cycle back')
+    }
+    const toggle = async (selector) => {
+      const value = () => page.locator(selector).isChecked()
+      const old = await value()
+      await click(selector)
+      assert.equal(await value(), !old)
+      await press(1)
+      assert.equal(await value(), old)
+    }
+    const type = async (selector, word) => {
+      await move(selector)
+      assert.equal(await page.locator(selector + ':focus').count(), 0, 'highlight without keyboard')
+      await press(1)
+      await wait(selector + ':focus')
+      await page.keyboard.type(word)
+      assert.ok((await page.locator(selector).inputValue()).includes(word))
+      await back()
+      assert.equal(await page.locator(selector + ':focus').count(), 0)
+      await wait(selector + '[data-pad-focus]')
+    }
+    await press(2)
+    await wait('#menu .launch[data-pad-focus]')
+    await hold([-1, 0, 0, 0], 1)
+    assert.equal(await page.locator('#menu .launch[data-pad-focus]').count(), 0)
+    await move('[data-act=settings]')
+    await check('#menu', 'home')
+    for (const lang of ['en', 'cn', 'tw']) {
+      await click('[data-lang=' + lang + ']')
+      await wait('[data-lang=' + lang + '][aria-pressed=true][data-pad-focus]')
+      assert.match(
+        await page.locator('.pad-legend').innerText(),
+        new RegExp({ tw: '選擇', cn: '选择', en: 'Select' }[lang]),
+      )
+    }
+    await click('[data-mode=classic]')
+    await next('[name=difficulty]', 1)
+    await next('[name=lane]')
+    await click('[data-act=spell]')
+    await wait('[data-spell]')
+    await click('[data-spell=heal]')
+    await wait('#menu [data-act=spell][data-pad-focus]')
+    await click('[data-act=roster]')
+    await wait('.family')
+    await press(5)
+    await wait('.family [data-filter]:not([data-filter=all])[aria-pressed=true]')
+    await back()
+    await click('[data-act=help]')
+    await wait('dialog.prompt[open]')
+    await hold([0, 0, 0, 1])
+    assert.ok(await page.locator('dialog.prompt section').evaluate((el) => el.scrollTop > 0))
+    await back()
+    await click('#menu .pad-badge')
+    await wait('dialog.pad-guide')
+    await press(3)
+    await wait('[data-pad-lab]')
+    await page.evaluate(async () => {
+      await window.setKeys([0, 1])
+      await window.setKeys([])
+    })
+    await wait('[data-pad-manual]')
+    await back()
+    const sound = () => page.locator('[data-act=sound]').innerHTML()
+    const before = await sound()
+    await click('[data-act=sound]')
+    assert.notEqual(await sound(), before)
+    await press(1)
+    assert.equal(await sound(), before)
+    console.log(
+      'Home, languages, left stick, mode, spell, selectors, help, roster, mute and guide passed',
+    )
+
+    await click('[data-act=settings]')
+    await wait('dialog.preferences')
+    await page.evaluate(() => {
+      window.events = []
+      for (const key of ['input', 'change'])
+        document.addEventListener(key, (e) => {
+          if (e.target.matches('[data-level],[data-mute],[data-track-mode]')) window.events.push(key)
+        })
+    })
+    for (const name of ['music', 'effects']) {
+      const slider = '[data-level=' + name + ']'
+      await move(slider)
+      const value = async () => Number(await page.locator(slider).inputValue())
+      const base = await value()
+      await press(14)
+      assert.equal(await value(), base - 5)
+      await press(15)
+      assert.equal(await value(), base)
+      await press(13)
+      assert.equal(await page.locator(slider + '[data-pad-focus]').count(), 0)
+    }
+    await toggle('[data-mute]')
+    assert.equal(await page.locator('[data-track-mode] option').count(), 15)
+    await next('[data-track-mode]')
+    assert.deepEqual(await page.evaluate(() => window.events), Array(8).fill(['input', 'change']).flat())
+    await check('.preferences', 'soundtrack')
+    await toggle('[data-hero-voices]')
+    await press(5)
+    await wait('[data-settings-tab=display][aria-selected=true]')
+    await next('[data-quality]')
+    await next('[data-locale]', 1)
+    await toggle('[data-show-fps]')
+    await press(5)
+    await wait('[data-settings-tab=controls][aria-selected=true]')
+    await type('.preferences [maxlength]', 'Joy')
+    await check('.preferences', 'controls')
+    await click('[data-guide]')
+    await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 2)
+    await wait('dialog.prompt:not(.preferences) [data-pad-focus]')
+    assert.equal(await page.locator('.preferences [data-pad-focus]').count(), 0)
+    await back()
+    await wait('.preferences [data-guide][data-pad-focus]')
+    await press(4)
+    await wait('[data-settings-tab=display][aria-selected=true]')
+    await back()
+    await wait('#menu [data-act=settings][data-pad-focus]')
+    console.log(
+      'Settings sliders, events, 14 songs plus Auto, native switches, editing and stacked dialogs passed',
+    )
+
+    await click('.tools [data-meta=wardrobe]')
+    await wait('.mh-wardrobe .pad-badge')
+    await next('.mh-wardrobe select[name=hero]')
+    await press(5)
+    await wait('.dyes [data-pad-focus]')
+    await press(5)
+    await wait('.pins [data-pad-focus]')
+    await click('.pins button[aria-pressed=false]')
+    await wait('.pins [aria-pressed=true][data-pad-focus]')
+    await check('.mh-wardrobe', 'wardrobe')
+    await click('.mh-wardrobe .pad-badge')
+    await wait('.pad-guide')
+    await back()
+    await wait('.mh-wardrobe .pad-badge[data-pad-focus]')
+    await back()
+    await wait('#menu .launch')
+    await click('.tools [data-meta=prep]')
+    await wait('.mh-prep [data-preset]')
+    await next('.mh-prep select[name=hero]', 14)
+    await next('.mh-prep select[name=group]')
+    await click('.mh-prep [data-preset="1"]')
+    await wait('[data-preset="1"][aria-pressed=true]')
+    await press(5)
+    await wait('.mh-prep .rune-page')
+    await move('.rune-page button')
+    await check('.mh-prep', 'arcana')
+    await press(4)
+    await wait('.mh-prep [data-preset]')
+    await back()
+    await click('.tools [data-meta=rank]')
+    await wait('.mh-rank .history')
+    await check('.mh-rank', 'profile')
+    await back()
+    await click('.tools [data-meta=backup]')
+    await wait('.mh-backup textarea')
+    await type('.mh-backup textarea', 'test')
+    await back()
+    await wait('#menu .launch')
+    console.log(
+      'Skins, accessory preview, guide over wardrobe, builds, Arcana, ranked history and backup passed',
+    )
+
+    await click('[data-act=draft]')
+    await wait('.bp .pad-badge')
+    await press(5)
+    await wait('.bp [data-filter]:not([data-filter=all])[aria-pressed=true]')
+    await click('.bp [data-card]:enabled')
+    await check('.bp', 'draft')
+    await press(9)
+    await wait('.bp[data-phase=pick]')
+    await press(9)
+    await wait('.bp[data-phase=ready]')
+    await click('[data-edit]')
+    await wait('dialog.mh-prep')
+    await back()
+    await wait('.bp[data-phase=ready] .pad-badge')
+    await back()
+    await wait('#menu .launch')
+    await click('[data-mode=aram]')
+    await click('#menu .launch')
+    await wait('.aram-draft .pad-badge')
+    await press(3)
+    await wait('[data-aram-bench]')
+    await move('[data-aram-bench]')
+    await check('.aram-draft', 'aram')
+    await press(1)
+    await click('[data-aram-skills]')
+    await wait('dialog.prompt')
+    await back()
+    await back()
+    await wait('#menu .launch')
+    console.log('Ranked bans, lane filters, lock-in, nested build editor, ARAM roll and swap passed')
+
+    await click('[data-act=spectate]')
+    await wait('.bd-desk .pad-badge')
+    await click('[data-cast-delay]')
+    await wait('[data-cast-delay="10"]')
+    await click('[data-cast-voice]')
+    await check('.bd-desk', 'desk')
+    await type('[data-cast-code]', '1234')
+    await back()
+    await wait('#menu .launch')
+
+    // The current product uses native checkboxes. Exercise the contract for
+    // custom controls and links with a transient test-only overlay as well.
+    await page.evaluate(() => {
+      const overlay = document.createElement('section')
+      overlay.dataset.overlay = ''
+      overlay.setAttribute('role', 'dialog')
+      overlay.style.cssText =
+        'position:fixed;top:32px;left:10%;width:80%;background:#123;display:grid;grid-template-columns:1fr 1fr;gap:9px'
+      overlay.innerHTML =
+        '<div role="switch" aria-checked="false" tabindex="0">Power</div>' +
+        '<a href="#test">Link</a><div role="button" tabindex="0">Apply</div>' +
+        '<button hidden>Hidden</button><button disabled>Disabled</button>' +
+        '<button style="visibility:hidden">Invisible</button><button aria-disabled="true">Inert</button>' +
+        '<select><option>First</option><option disabled>Skip</option><option>Last</option></select>' +
+        '<button data-close>Close</button>'
+      const events = (window.overlayEvents = [])
+      overlay.querySelector('a').onclick = (e) => {
+        e.preventDefault()
+        events.push('link')
+      }
+      overlay.querySelector('[role=button]').onclick = () => events.push('button')
+      overlay.querySelector('[role=switch]').onchange = () => events.push('switch')
+      overlay.querySelector('[data-close]').onclick = () => overlay.remove()
+      document.querySelector('#panels').append(overlay)
+    })
+    await wait('[data-overlay] [data-pad-focus]')
+    await click('[data-overlay] [role=switch]')
+    await wait('[data-overlay] [aria-checked=true]')
+    await click('[data-overlay] a')
+    await click('[data-overlay] [role=button]')
+    await click('[data-overlay] select')
+    assert.deepEqual(await page.evaluate(() => window.overlayEvents), ['switch', 'link', 'button'])
+    assert.equal(await page.locator('[data-overlay] select').inputValue(), 'Last')
+    await back()
+    await wait('#menu [data-pad-focus]')
+
+    // A split pair sends up from the left half and confirm from the right.
+    await move('[data-act=settings]')
+    await page.evaluate(() => window.plug(['Joy-Con (L)', 'Joy-Con (R)']))
+    await wait('.pad-badge[data-layout=pair]')
+    const half = async (index, key) =>
+      page.evaluate(
+        async ([side, k]) => {
+          await window.setKeys([k], [0, 0, 0, 0], side)
+          await window.setKeys([], [0, 0, 0, 0], side)
+        },
+        [index, key],
+      )
+    await half(1, 0)
+    await wait('.preferences [data-settings-tab=audio][data-pad-focus]')
+    await half(0, 1)
+    assert.equal(await page.locator('.preferences [data-settings-tab=audio][data-pad-focus]').count(), 0)
+    await half(1, 2)
+    await wait('#menu [data-act=settings][data-pad-focus]')
+    for (const [pad, layout, confirm, cancel] of [
+      ['Joy-Con (L)', 'left', 1, 0],
+      ['Joy-Con (R)', 'right', 0, 2],
+    ]) {
+      await page.evaluate((id) => window.plug([id]), pad)
+      await wait('.pad-badge[data-layout=' + layout + ']')
+      await press(confirm)
+      await wait('.preferences')
+      await press(5)
+      await wait('[data-settings-tab=display][aria-selected=true]')
+      await press(cancel)
+      await wait('#menu [data-act=settings][data-pad-focus]')
+    }
+    await page.evaluate(() => window.plug(['Joy-Con (L/R)']))
+    await wait('.pad-badge[data-layout=switch]')
+    console.log(
+      'Modal panel scope, custom switches, links, disabled options and individual halves passed',
+    )
+
+    await move('#menu .launch')
+    await tap('[data-act=help]')
+    assert.equal(await page.locator('.pad-nav,.pad-legend,[data-pad-focus]').count(), 0)
+    await back()
+    await wait('#menu .launch')
+    await page.evaluate(() => window.plug(['DualSense Wireless Controller']))
+    await wait('.pad-badge[data-layout=sony]')
+    await move('[data-act=settings]')
+    assert.match(await page.locator('.pad-legend').innerText(), /×/)
+    await press(0)
+    await wait('.preferences')
+    await press(1)
+    await page.evaluate(() => window.plug(['Xbox Wireless Controller']))
+    await wait('.pad-badge[data-layout=generic]')
+    await move('[data-act=settings]')
+    await press(0)
+    await wait('.preferences')
+    await press(1)
+    await page.evaluate(() => window.plug([]))
+    await page.locator('.pad-badge').waitFor({ state: 'detached' })
+    assert.equal(await page.locator('.pad-nav,.pad-legend,[data-pad-focus]').count(), 0)
+    console.log('TV controls, touch hand-off, Sony, Xbox and disconnect passed')
+  },
+  [852, 393],
+  mobile,
+)

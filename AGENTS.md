@@ -57,6 +57,8 @@ npm run test:portrait
 npm run test:multiplayer
 npm run test:shop-scroll
 npm run test:pads
+npm run test:pad-navigation
+npm run test:pad-rooms
 npm run test:audio-start
 npm run test:layout
 MOBILE_WEBKIT=1 SHOTS=test-results/layout-webkit npm run test:layout

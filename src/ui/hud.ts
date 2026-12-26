@@ -95,7 +95,11 @@ export class Hud {
       <div class="mh-respawn" hidden></div>
       <div class="mh-shade" hidden>
         <section class="mh-dialog" role="dialog" aria-modal="true">
-          <header><h2></h2><button data-close="1" aria-label="${tx(l, '關閉', 'Close', '关闭')}">${icon('close', 24)}</button></header>
+          <header>
+            <button data-pad-panel="settings" aria-label="${settings}">${icon('settings', 22)}</button>
+            <button data-pad-panel="skills" aria-label="${this.titles.skills}">${icon('info', 22)}</button>
+            <h2></h2><button data-close="1" aria-label="${tx(l, '關閉', 'Close', '关闭')}">${icon('close', 24)}</button>
+          </header>
           <div class="mh-content"></div>
         </section>
       </div>`
@@ -201,7 +205,10 @@ export class Hud {
     const d = button.dataset
     if (d.close || d.open || d.lock || d.group || d.item || d.part || d.slot)
       b.sound(d.close ? 'back' : 'click')
-    if (d.close) this.close()
+    if (d.padPanel && this.active && this.active !== 'shop') {
+      this.close()
+      this.get(d.padPanel === 'skills' ? '[data-open="skills"]' : '[data-menu]').click()
+    } else if (d.close) this.close()
     else if (d.menu) {
       this.map.release()
       this.signals.release()

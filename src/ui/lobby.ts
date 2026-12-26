@@ -1061,6 +1061,7 @@ export class Lobby {
         label,
       )
       if (host && deal) action.dataset.aramDeal = ''
+      action.dataset.roomAction = host ? 'start' : me.ready ? 'unready' : 'ready'
       action.disabled = busy || (host && !canStart(room))
       footer.append(action)
     }

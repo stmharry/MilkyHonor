@@ -30,8 +30,8 @@ export function watchPads(notice: (message: string) => void) {
   window.addEventListener('blur', blur)
   window.addEventListener('focus', focus)
   document.addEventListener('visibilitychange', () => (document.hidden ? blur() : focus()))
-  return (time: number, watching: boolean) => {
-    if (blurred || watching || document.hidden) {
+  return (time: number) => {
+    if (blurred || document.hidden) {
       if (ui?.game) ui.reset()
       return
     }

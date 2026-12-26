@@ -1,0 +1,126 @@
+import { tx } from '../i18n.ts'
+import { prefs } from '../prefs.ts'
+import { glyphs, single, type PadLayout } from './control/pad.ts'
+import { adjustable, entry, primary, tabs } from './control/pad-surface.ts'
+
+function hints(
+  root: HTMLElement,
+  list: HTMLElement[],
+  focus: HTMLElement | undefined,
+  layout: PadLayout,
+) {
+  const g = glyphs(layout),
+    l = prefs.lang
+  const select = tx(l, '選擇', 'Select', '选择')
+  const change = tx(l, '調整', 'Adjust', '调整')
+  const scroll = tx(l, '捲動', 'Scroll', '滚动')
+  const actions = [
+    [g.ok, select],
+    [g.back, tx(l, '返回', 'Back', '返回')],
+  ]
+  const ok = list.find((n) => n.matches(primary))
+  if (focus?.matches(adjustable)) {
+    if (focus.matches('input')) actions.shift()
+    else actions[0][1] = tx(l, '下一個', 'Next', '下一个')
+    actions.push(['←→', change])
+  } else if (focus?.matches(entry)) actions[0][1] = tx(l, '輸入', 'Type', '输入')
+  else if (tabs(list).length || root.matches('.mh-wardrobe'))
+    actions.push([g.prev + '/' + g.next, tx(l, '切換', 'Tabs', '切换')])
+  else if (ok) {
+    const name = ok.matches('[data-confirm]')
+      ? tx(l, '鎖定', 'Lock in', '锁定')
+      : ok.matches('[data-rematch]')
+        ? tx(l, '再戰', 'Again', '再战')
+        : ok.matches('.ml-actions .ml-gold')
+          ? tx(l, '開房', 'Create', '开房')
+          : ok.matches('[data-room-action=ready]')
+            ? tx(l, '準備', 'Ready', '准备')
+            : ok.matches('[data-room-action=unready]')
+              ? tx(l, '取消準備', 'Unready', '取消准备')
+              : ok.matches('[data-cast-join]')
+                ? tx(l, '觀戰', 'Watch', '观战')
+                : tx(l, '開始', 'Start', '开始')
+    actions.push([g.shop, name])
+  } else if (root.matches('.pad-guide,.mh-rank,.prompt:has(section article)'))
+    actions.push([single(layout) ? '↑↓' : tx(l, '右桿', 'RS', '右杆'), scroll])
+  return actions
+}
+
+// Use the native top layer inside dialogs. Reposition only on cursor /
+// layout changes. Give the focus ring, action buttons and title priority.
+export function showLegend(
+  label: HTMLElement,
+  root: HTMLElement,
+  list: HTMLElement[],
+  focus: HTMLElement | undefined,
+  layout: PadLayout,
+) {
+  if (document.body.dataset.page === 'battle' && !root.matches('.mh-result')) {
+    label.remove()
+    return
+  }
+  const host = root instanceof HTMLDialogElement ? root : document.body
+  if (label.parentElement !== host) host.append(label)
+  // These are static localized strings and hardware glyphs only.
+  const html = hints(root, list, focus, layout)
+    .map(([key, text]) => '<span><kbd>' + key + '</kbd>' + text + '</span>')
+    .join('')
+  if (label.innerHTML !== html) label.innerHTML = html
+  const obstacles = [
+    ...list,
+    ...root.querySelectorAll(
+      'button:disabled,.brand,.release,.hero-copy h2,header h1,header h2,footer small,.ml-code,.ml-status,.ml-summary,.bc-board,.bc-channel,.bc-session,.bc-bottom,.bp-call,.bp-top nav,.bp-top b,.bp-bans,.aram-top h1',
+    ),
+  ]
+  const rects = obstacles.map((node) => node.getBoundingClientRect())
+  const style = getComputedStyle(document.body)
+  const inset = (side: string) => parseFloat(style.getPropertyValue('--safe-' + side)) || 0
+  const left = inset('left') + 6,
+    edge = innerWidth - inset('right') - 6
+  const start = inset('top'),
+    end = innerHeight - inset('bottom')
+  let score = Infinity,
+    x = left,
+    y = start
+  // Try a regular pill at the perimeter, then a thinner one in the
+  // smaller gaps above or below a rail. Never cover the active button.
+  for (const compact of [false, true]) {
+    label.toggleAttribute('data-compact', compact)
+    const { width, height } = label.getBoundingClientRect()
+    const right = edge - width
+    const ys = [end - height - (compact ? 1 : 8), start + (compact ? 1 : 8)]
+    if (compact) {
+      const limit = root.matches('.bc-hud') ? (end - start) / 2 : Math.min(150, (end - start) / 3)
+      for (let offset = 22; offset < limit; offset += 14)
+        ys.push(end - height - offset, start + offset)
+    }
+    score = Infinity
+    for (const top of ys) {
+      const xs = [right, left, (left + right) / 2]
+      const gap = compact ? 1 : 4
+      for (const r of rects)
+        if (r.top < top + height && r.bottom > top) xs.push(r.right + gap + 1, r.left - width - gap - 1)
+      for (const pos of xs) {
+        if (pos < left || pos > right) continue
+        let cost = 0
+        for (const [i, r] of rects.entries()) {
+          if (!r.width || !r.height) continue
+          const dx = Math.max(0, Math.min(pos + width + gap, r.right) - Math.max(pos - gap, r.left))
+          const dy = Math.max(0, Math.min(top + height + gap, r.bottom) - Math.max(top - gap, r.top))
+          cost += dx * dy * (obstacles[i] === focus ? 1000 : 1)
+          if (cost >= score) break
+        }
+        if (cost < score) {
+          x = pos
+          y = top
+          score = cost
+        }
+        if (!score) break
+      }
+      if (!score) break
+    }
+    if (!score) break
+  }
+  label.style.left = x + 'px'
+  label.style.top = y + 'px'
+}

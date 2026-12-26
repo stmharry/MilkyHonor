@@ -1,6 +1,7 @@
 // Real client and room. Only Gamepad API samples and the server-side
 // budget/finish are synthetic. No controller or test bridge ships in the app.
 import assert from 'node:assert/strict'
+import { installPads, navigateByPad } from './pad-fixture.mjs'
 import { playTest } from './play-test.mjs'
 import { games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 
@@ -23,45 +24,8 @@ await playTest(
     const connect = (ids) => page.evaluate((names) => window.plug(names), ids)
     await tap('[data-lang=' + tw + ']')
     await tap('[data-mode=duel]')
-    await page.evaluate(() => {
-      const frame = () => new Promise((r) => requestAnimationFrame(() => r()))
-      const pads = []
-      window.pulses = []
-      window.plug = (ids) => {
-        pads.splice(
-          0,
-          pads.length,
-          ...ids.map((id, index) => ({
-            id,
-            index,
-            connected: true,
-            mapping: id.startsWith('057e') ? '' : 'standard',
-            axes: id.startsWith('057e') ? [0, 0, 0, 0, 0, 0, 0, 0, 0, 3.28] : [0, 0, 0, 0],
-            buttons: [],
-            vibrationActuator: {
-              playEffect: async (type, opts) => {
-                window.pulses.push({ type, ...opts })
-                return 'complete'
-              },
-            },
-          })),
-        )
-        window.dispatchEvent(new Event(ids.length ? 'gamepadconnected' : 'gamepaddisconnected'))
-      }
-      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => pads })
-      window.setKeys = async (buttons, axes = [0, 0, 0, 0], index = 0) => {
-        pads[index].buttons = Array.from({ length: 16 }, (_, i) => ({
-          pressed: buttons.includes(i),
-          value: Number(buttons.includes(i)),
-        }))
-        pads[index].axes = axes
-        await frame()
-      }
-      window.stroke = async (button) => {
-        await window.setKeys([button])
-        await window.setKeys([])
-      }
-    })
+    await page.evaluate(installPads)
+    const move = navigateByPad(page)
     const checkBadge = async (scene) => {
       const original = page.viewportSize()
       for (const [w, h] of [
@@ -139,9 +103,13 @@ await playTest(
     assert.match(await text('#toast'), /Joy-Con/)
     const current = () => value('#menu [data-pick][aria-pressed=true]', 'pick')
     const first = await current()
+    await move('#menu [data-pick][aria-pressed=true]')
     await press(15)
+    assert.equal(await current(), first, 'moving focus must not activate the next hero')
+    await press(1)
     assert.notEqual(await current(), first)
-    await press(14)
+    await move('#menu [data-pick="' + first + '"]')
+    await press(1)
     assert.equal(await current(), first)
     await shot('home')
     await checkBadge('home')
@@ -153,7 +121,12 @@ await playTest(
     await wait('[data-pad-lab]')
     await hold([0, 3, 5, 7], [0.83, 0.45, -0.77, -0.68])
     await wait('[data-pad-button="7"].is-pressed')
-    assert.deepEqual(await page.locator('.pad-caps .is-pressed').allTextContents(), ['B', 'X', 'R', 'ZR'])
+    assert.deepEqual(await page.locator('.pad-caps .is-pressed').allTextContents(), [
+      'B',
+      'X',
+      'R',
+      'ZR',
+    ])
     assert.equal(await current(), first)
     assert.ok(
       await page
@@ -181,21 +154,24 @@ await playTest(
     await press(5)
     await wait('.ml-actions .ml-gold')
     await wait('.ml-head .pad-badge')
-    await press(14)
+    await move('[data-mode=duel].ml-arena')
+    await press(1)
     console.log('Entered lobby', await value('.ml-arena[aria-pressed=true]', 'mode'))
     await wait('[data-mode=duel][aria-pressed=true].ml-arena')
-    await press(1)
+    await press(9)
     await wait('.ml-code b')
     await wait('.ml-hero[aria-pressed=true]')
     await wait('.ml-head .pad-badge')
     const hero = () => page.locator('.ml-hero[aria-pressed=true]').first().getAttribute('title')
     const original = await hero()
-    await press(15)
+    await move('.ml-hero:not([aria-pressed=true]):enabled')
+    await press(1)
     await page.waitForFunction(
       (value) => document.querySelector('.ml-hero[aria-pressed=true]')?.title !== value,
       original,
     )
-    await press(14)
+    await move('.ml-hero[title="' + original + '"]')
+    await press(1)
     await page.waitForFunction(
       (value) => document.querySelector('.ml-hero[aria-pressed=true]')?.title === value,
       original,
@@ -266,7 +242,10 @@ await playTest(
     await hold([5], [0, 0, 1, 0])
     await hold([], [0, 0, 1, 0])
     await hold([])
-    await until(() => actions.some((a) => a.type === 'skill' && a.slot === 0 && a.aim), 'right-stick skill')
+    await until(
+      () => actions.some((a) => a.type === 'skill' && a.slot === 0 && a.aim),
+      'right-stick skill',
+    )
     await press(11)
     await wait('.mh-board')
     await press(11)
@@ -388,6 +367,8 @@ await playTest(
     await hold([], [0, 0, 0, 0, 0, 0, 0, 0, 0, -1], 0)
     await hold([14], [0, 0, 0, 0, 0, 0, 0, 0, 0, 1], 1)
     await wait('.mc-stick.mc-drag')
+    // Release the stick before taking a slow software-rendered capture.
+    await hold([], [0, 0, 0, 0, 0, 0, 0, 0, 0, -1], 0)
     await shot('pair')
     await connect(['057e-2006'])
     await wait('.pad-badge[data-layout=left]')
@@ -400,6 +381,18 @@ await playTest(
     await connect(['DualSense Wireless Controller'])
     await wait('.pad-badge[data-layout=sony]')
     assert.equal(await text('.mc-q kbd'), 'R1')
+    // Hot-swap while actions are blocked. The deck and the device badge
+    // must agree throughout the respawn countdown.
+    tick.next = (g) => {
+      g.down(
+        g.world.units.find((u) => u.kind === 'tower' && u.team === 1),
+        me,
+      )
+      if (me.hp > 0) g.down(me, enemy)
+      me.deadUntil = g.world.time + 90
+    }
+    await page.waitForFunction(() => window.pulses.some((p) => p.duration === 95))
+    await until(() => actual().hp <= 0, 'respawn countdown')
     await connect(['Xbox Wireless Controller'])
     await wait('.pad-badge[data-layout=generic]')
     assert.equal(await text('.mc-q kbd'), 'RB')
@@ -410,12 +403,7 @@ await playTest(
     await connect(both)
     await wait('.pad-badge[data-layout=switch]')
     await hold([])
-    tick.next = (g) =>
-      g.down(
-        g.world.units.find((u) => u.kind === 'tower' && u.team === 1),
-        me,
-      )
-    await page.waitForFunction(() => window.pulses.some((p) => p.duration === 95))
+    assert.equal(await text('.mc-q kbd'), 'R')
     tick.next = (g) =>
       g.down(
         g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
@@ -429,7 +417,7 @@ await playTest(
     await wait('.ml-actions .ml-gold')
     await press(0)
     await wait('#menu .launch')
-    await press(1)
+    await press(9)
     await wait('.mc-controls')
     await ready()
     assert.deepEqual(problems, [])

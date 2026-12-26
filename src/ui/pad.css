@@ -1,6 +1,8 @@
 /* The guide and shortcuts are loaded only once a gamepad is available. */
 #menu .pad-badge,
 .ml-head .pad-badge,
+.mh-meta .surface header button.pad-badge,
+:is(.aram-top, .bp-top, .bc-session, .br-report nav, .bd-output) button.pad-badge,
 .mh-root button.pad-badge {
   flex: none;
   min-width: var(--tap);
@@ -23,6 +25,49 @@
 }
 .pad-badge > svg {
   color: var(--ui-jade);
+}
+:is(.mh-meta .surface header, .aram-top, .bp-top, .bc-session, .br-report nav, .bd-output)
+  button.pad-badge {
+  width: var(--tap);
+  padding: 0;
+}
+:is(.mh-meta, .aram-top, .bp-top, .bc-session, .br-report, .bd-output) button.pad-badge > span {
+  display: none;
+}
+@media (max-width: 660px) {
+  .mh-meta:has(.pad-badge) header h2 svg,
+  .bp-top:has(.pad-badge) strong,
+  .bd-dial header:has(.pad-badge) h1 {
+    display: none;
+  }
+  .bd-dial header:has(.pad-badge) {
+    display: flex;
+    justify-content: space-between;
+  }
+  .mh-meta header:has(.pad-badge) {
+    gap: 5px;
+  }
+}
+@media (max-width: 990px) {
+  .bp-top:has(.pad-badge) nav {
+    position: static;
+    transform: none;
+    flex: 1;
+  }
+  .bp-top:has(.pad-badge) strong {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .bp-top:has(.pad-badge) nav i {
+    display: none;
+  }
+  .bp-top:has(.pad-badge) {
+    gap: 4px;
+  }
+  .ml-lobby .ml-entry .ml-head:has(.pad-badge) .ml-status {
+    display: none;
+  }
 }
 #menu .pad-badge {
   height: var(--utility-size);
@@ -140,7 +185,8 @@
     padding-inline: 6px;
   }
 }
-.mh-root :is(.mh-wallet, .mh-market footer strong, .mh-market nav, .mh-shop-actions button):has(.pad-key) {
+.mh-root
+  :is(.mh-wallet, .mh-market footer strong, .mh-market nav, .mh-shop-actions button):has(.pad-key) {
   position: relative;
 }
 .mh-root kbd.pad-key,
@@ -361,5 +407,117 @@ dialog.pad-guide {
   }
   .pad-guide .pad-caps kbd {
     padding: 0.15em 0.1em;
+  }
+}
+
+/* Keep a bright inner edge when a rail clips the outer focus halo. The
+   invisible native music select uses its visible label as the outline. */
+body.pad-nav :is([data-pad-focus], .music-choice:has([data-pad-focus])) {
+  outline: 3px solid #ffe08a !important;
+  outline-offset: -3px !important;
+  box-shadow:
+    inset 0 0 0 4px #133f49,
+    0 0 0 2px #124156,
+    0 0 0 4px #65f8da,
+    0 0 16px 3px #53f9e299 !important;
+  scroll-margin: 5px;
+}
+body.pad-nav [data-pad-focus]:focus {
+  transition-property: background-color, color;
+}
+body.pad-nav [data-pad-focus]:is(input[type='checkbox'], input[type='range']) {
+  outline-offset: 1px !important;
+  border-radius: 24px;
+}
+body.pad-nav .pad-legend {
+  position: fixed;
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(5px, 1.2vw, 13px);
+  width: max-content;
+  max-width: calc(var(--safe-width) - 16px);
+  padding: 4px 9px;
+  border: 1px solid #9ddec080;
+  border-radius: 24px;
+  background: #041b2bea;
+  box-shadow: 0 2px 8px #01111b55;
+  font: 680 clamp(11px, 1.75dvh, 14px)/1.2 var(--body);
+  color: var(--ui-paper);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.pad-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pad-legend kbd {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 0 0.32em;
+  min-width: 1.54em;
+  height: 1.54em;
+  border-radius: 1.2em;
+  background: #ffe39d;
+  color: #0b2434;
+  font:
+    800 1em/1 system-ui,
+    sans-serif;
+}
+.pad-legend span:not(:first-child) kbd {
+  color: var(--ui-jade);
+  background: #153c47;
+  border: 1px solid #82e9db99;
+}
+@media (max-width: 355px) {
+  body.pad-nav .pad-legend > span:nth-child(3) {
+    display: none;
+  }
+}
+/* R3 opens the board. Its header is a route into the other HUD panels
+   without adding a permanent button to the touch layout. */
+.mh-root:has(.pad-badge) .mh-dialog[aria-modal='true'] > header [data-pad-panel='settings'],
+.mh-root:has(.pad-badge) .mh-dialog:has(.mh-board) > header [data-pad-panel='skills'] {
+  display: grid;
+  place-items: center;
+  color: var(--ui-jade);
+  left: 0;
+  right: auto;
+}
+.mh-root:has(.pad-badge) .mh-dialog:has(.mh-board) > header [data-pad-panel='skills'] {
+  left: var(--tap);
+}
+
+body.pad-nav .pad-legend[data-compact] {
+  padding: 1px 6px;
+  gap: 6px;
+  font-size: 11px;
+}
+.pad-legend[data-compact] kbd {
+  min-width: 1.4em;
+  height: 1.4em;
+}
+@media (max-height: 760px) {
+  /* The item grid fills the entire dialog. Leave room for the compact
+     legend even when the final shelf row is in view. */
+  dialog.mh-meta.mh-prep:has(.pad-badge) {
+    max-height: calc(var(--safe-height) - 28px);
+    margin: 4px auto auto;
+  }
+}
+@media (min-width: 541px) and (max-height: 480px) {
+  /* In landscape the header uses display:contents. Reserve its extra
+     track so the close control stays beside the controller badge. */
+  .mh-prep .surface:has(.catalog):has(.pad-badge) {
+    grid-template-columns: auto minmax(0, 1fr) repeat(4, auto);
+  }
+}
+@media (min-width: 541px) and (max-height: 370px) {
+  .mh-prep .surface:has(.catalog):has(.pad-badge) {
+    grid-template-rows: auto auto auto minmax(70px, 1fr);
   }
 }

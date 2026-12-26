@@ -33,7 +33,11 @@ export function padGuide(layout: PadLayout) {
     '<p class="pad-note">' +
     sticks +
     ' ' +
-    t('按住技能瞄準，放開施放。', 'Hold a skill to aim and release to cast.', '按住技能瞄准，松开施放。') +
+    t(
+      '按住技能瞄準，放開施放。',
+      'Hold a skill to aim and release to cast.',
+      '按住技能瞄准，松开施放。',
+    ) +
     '</p><div class="pad-map">' +
     part(
       t('戰場', 'Battle', '战场'),
@@ -43,7 +47,7 @@ export function padGuide(layout: PadLayout) {
         row(t('補刀、推塔', 'Last hit / Tower', '补刀、推塔'), g.last, g.push) +
         row(t('召喚、恢復', 'Spell / Heal', '召唤、恢复'), g.spell, g.heal) +
         row(t('回城、裝備', 'Recall / Gear', '回城、装备'), g.recall, g.active) +
-        row(t('戰績', 'Scores', '战绩'), g.board),
+        row(t('戰績、設定、技能', 'Scores / Settings / Skills', '战绩、设置、技能'), g.board),
     ) +
     part(
       t('裝備商店', 'Shop', '装备商店'),
@@ -63,18 +67,21 @@ export function padGuide(layout: PadLayout) {
         row(t('裝備欄', 'Inventory', '装备栏'), g.inventory),
     ) +
     part(
-      t('大廳', 'Lobby', '大厅'),
-      row(t('選英雄、模式', 'Hero / Mode', '选英雄、模式'), '↔', '↕') +
-        row(t('開始、準備、再戰', 'Play / Ready / Again', '开始、准备、再战'), g.ok, g.shop) +
+      t('選單', 'Menus', '菜单'),
+      row(t('移動游標', 'Move focus', '移动光标'), '↔', '↕') +
+        row(t('選擇、輸入', 'Select / Type', '选择、输入'), g.ok) +
+        row(t('音量、選項', 'Sliders / Lists', '音量、选项'), '↔') +
+        row(t('分頁、分類', 'Tabs / Filters', '分页、分类'), g.prev, g.next) +
+        row(t('開始、準備、再戰', 'Play / Ready / Again', '开始、准备、再战'), g.shop) +
         row(t('返回、關閉', 'Back / Close', '返回、关闭'), g.back) +
         row(t('排位、多人房間', 'Ranked / Rooms', '排位、多人房间'), g.prev, g.next) +
         row(t('技能、重擲', 'Skills / Reroll', '技能、重掷'), g.order),
     ) +
     '</div><p class="pad-note">' +
     t(
-      '裝滿六件時，選裝備欄，再向上選擇換裝。可用搖桿捲動這份指南。',
-      'With six items, open the inventory and press up for swaps. Scroll this guide with the stick.',
-      '装满六件时，选装备栏，再向上选择换装。可用摇杆滚动这份指南。',
+      '右搖桿可捲動內容。按返回可結束輸入。裝滿六件時，選裝備欄，再向上選擇換裝。',
+      'Scroll with the right stick. Back ends text entry. With six items, open the inventory and press up for swaps.',
+      '右摇杆可滚动内容。按返回可结束输入。装满六件时，选装备栏，再向上选择换装。',
     ) +
     '</p>'
   )
