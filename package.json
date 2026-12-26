@@ -42,7 +42,8 @@
     "measure:deadlines": "node --import tsx scripts/deadlines.mjs",
     "measure:traffic": "node --import tsx scripts/traffic.mjs",
     "test:voice-restart": "node scripts/voice-restart.mjs",
-    "test:commentary": "node --import tsx scripts/commentary.mjs"
+    "test:commentary": "node --import tsx scripts/commentary.mjs",
+    "measure:voice-cache": "node --import tsx scripts/measure-voice-cache.mjs"
   },
   "dependencies": {
     "msedge-tts": "2.1.1",
