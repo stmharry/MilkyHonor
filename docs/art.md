@@ -40,7 +40,7 @@ The lobby opens with the supplied **奶氏家族點名歌**. Its vocal master ke
 | 古風峽谷混音 | 90 | 32.00 | Flute, plucked and bowed strings |
 | 派對電音混音 | 135 | 42.67 | Detuned saw ensemble |
 
-The decoded masters measure −16.01 to −16.00 LUFS integrated, with true peaks below −3.9 dBTP. Across the Tea Gardens stays in the battle rotation with 3.9 dB playback compensation. It and the archived High Noon are original game instrumentals generated with Sound. Event cues are synthesized in Web Audio. Cloudrise and Daybreak are renamed static subsets of the Noto Sans TC/SC and Noto Serif TC outlines. The Latin display face is Cinzel. The font licenses are in [public/fonts](../public/fonts/).
+The decoded masters measure −16.01 to −16.00 LUFS integrated, with true peaks below −3.9 dBTP. Across the Tea Gardens stays in the battle rotation with 3.9 dB playback compensation. It and the archived High Noon are original game instrumentals generated with Sound. The [action sound credits](sound-credits.md) cover the CC0 material used in 45 sampled cues. Web Audio synthesizes an alternative for each cue while the bank loads, along with the low impact layer, crystal break and match result. Cloudrise and Daybreak are renamed static subsets of the Noto Sans TC/SC and Noto Serif TC outlines. The Latin display face is Cinzel. The font licenses are in [public/fonts](../public/fonts/).
 
 ## Character recordings
 

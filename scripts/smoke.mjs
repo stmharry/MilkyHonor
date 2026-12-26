@@ -66,10 +66,10 @@ try {
             return [r.status, (await r.arrayBuffer()).byteLength]
           }),
         ),
-      Object.keys(trackNames),
+      [...Object.keys(trackNames), 'sfx-sprite'],
     )
     for (const range of ranges) assert.deepEqual(range, [206, 30])
-    console.log('Offline launch and', ranges.length, 'music range requests passed')
+    console.log('Offline launch and', ranges.length, 'audio range requests passed')
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await shot('phone-portrait')

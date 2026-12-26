@@ -245,6 +245,24 @@ test('echo cooldown is global to the wearer while mask is per enemy', () => {
   assert.equal(hits.length,7)
 })
 
+test('Ice produces a single effect on a new slow, never on refresh or resistance', () => {
+  const { c, foes } = battle('ice')
+  const fx: string[] = []
+  c.fx = tag => { fx.push(tag) }
+  const trigger = () => itemHit(c,foes[0],90,{type:'magic',skill:true})
+  trigger()
+  c.now += .5
+  trigger()
+  assert.deepEqual(fx,['item-ice'])
+  c.now += 1.21
+  trigger()
+  assert.deepEqual(fx,['item-ice','item-ice'])
+  c.now += 1.21
+  c.buff = () => {}
+  trigger()
+  assert.deepEqual(fx,['item-ice','item-ice'])
+})
+
 test('defense procs exclude secondary hits and buildings, with cooldowns on shields and auras', () => {
   const { c, self, foes, hits } = battle('heart','foam','mirror','double','spill')
   itemHurt(c,foes[0],100,{ basic:true })

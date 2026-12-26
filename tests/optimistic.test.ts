@@ -63,9 +63,19 @@ function duel(hero: HeroId = 'frog', prepare?: (u: Unit) => void) {
   const audio = new Sfx()
   const played: string[] = []
   // Record mixer requests, even ones a real device's minimum cue gap would hide.
-  Object.assign(audio, { context: { state: 'running' }, emit: (cue: string) => played.push(cue) })
+  Object.assign(audio, {
+    context: { state: 'running' },
+    mix: {
+      play: (cue: string) => played.push(cue),
+      impact: (_: number, crit: boolean) => played.push(crit ? 'crit' : 'hit'),
+      reset() {},
+    },
+  })
   const listen = () => audio.update(session.frame, me(), session.feedback)
   listen()
+  // A stationary Frog can have its passive-ready tick on the opening frame.
+  if (hero === 'frog') assert.deepEqual(played, ['tick'])
+  played.length = 0
   return { session, step, me, actual, other, game, commands, listen, played, baseline: start.frame, original }
 }
 
@@ -82,7 +92,7 @@ test('a real ranged attack starts on input, survives an older packet, and its ac
   assert.deepEqual(original, baseline)
   assert.equal(session.frame.events.length, 0)
   listen()
-  assert.deepEqual(played, ['shot'])
+  assert.deepEqual(played, ['coins'])
   assert.equal(step(false), 0)
   assert.equal(me().lastAttackAt, original.time)
   assert.deepEqual(me().dir, dir(actual, other))
@@ -98,13 +108,13 @@ test('a real ranged attack starts on input, survives an older packet, and its ac
   assert(me().attackCd > 0)
   listen()
   listen()
-  assert.deepEqual(played, ['shot'])
+  assert.deepEqual(played, ['coins'])
   for (let i = 0; i < 5; i++) {
     session.advance(0.05)
     step()
     listen()
   }
-  assert.equal(played.filter((x) => x === 'shot').length, 1)
+  assert.equal(played.filter((x) => x === 'coins').length, 1)
   assert(played.includes('hit') || played.includes('crit'))
 })
 
@@ -124,7 +134,7 @@ test('the first paint already shows a cast, then the matched server cast stays s
   assert.equal(me().cd[2], 0)
   assert(actual.lastCastAt < 0)
   listen()
-  assert.deepEqual(played, ['charge'])
+  assert.deepEqual(played, ['whistle', 'charge'])
   session.advance(1 / 60)
   assert(me().z > 15 && me().z < 16)
   const at = pos(me())
@@ -147,7 +157,7 @@ test('the first paint already shows a cast, then the matched server cast stays s
   }
   assert.equal(played.filter((c) => c === 'charge').length, 1)
   assert(dist(me(), actual) < 0.01)
-  assert(played.includes('pound'), 'keep the real landing')
+  assert(played.includes('slam'), 'keep the real landing')
 })
 
 test('Flash crosses the field on the input edge, ignores pre-ack snapshots and blends a server rejection back', () => {
@@ -159,7 +169,7 @@ test('Flash crosses the field on the input edge, ignores pre-ack snapshots and b
     assert.equal(actual.x, from.x)
     assert.equal(me().spellCd, 0)
     listen()
-    assert.deepEqual(played, ['flash'])
+    assert.deepEqual(played, ['zap'])
     session.advance(0.06)
     assert.equal(step(false), 0)
     assert.equal(me().x, from.x + 5)
@@ -177,7 +187,7 @@ test('Flash crosses the field on the input edge, ignores pre-ack snapshots and b
       listen()
     }
     assert(dist(me(), actual) < 0.005)
-    assert.equal(played.filter((c) => c === 'flash').length, 1)
+    assert.equal(played.filter((c) => c === 'zap').length, 1)
   }
 })
 
@@ -330,7 +340,7 @@ test('attack and skill can share one acknowledgement, with one sound per input a
   session.input({ action: { type: 'attack' } })
   session.input({ action: { type: 'skill', slot: 0, aim: { x: 31, z: 15 } } })
   listen()
-  assert.equal(played.length, 2)
+  assert.deepEqual(played, ['coins', 'coins', 'shot'])
   assert.equal(session.feedback.cues.length, 2)
   assert.equal(step(), 2)
   const events = session.frame.events.filter(

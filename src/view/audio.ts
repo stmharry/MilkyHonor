@@ -37,7 +37,8 @@ export class Sound {
     const quiet = prefs.muted || document.hidden || this.away
     this.effects.setVolume(quiet ? 0 : prefs.effects)
     this.heroes.setEnabled(prefs.heroVoices && !quiet && prefs.effects > 0)
-    this.music.sync(!quiet && this.unlocked ? prefs.music : 0, this.effects.voiceBus()?.context)
+    const bus = this.effects.voiceBus()
+    this.music.sync(!quiet && this.unlocked ? prefs.music : 0, bus?.context, bus?.output)
   }
   play(battle: boolean) {
     this.heroes.reset()

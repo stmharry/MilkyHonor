@@ -1,7 +1,7 @@
 import type { Bridge } from './bridge.ts'
 import { tx } from './i18n.ts'
 import { prefs } from './prefs.ts'
-import type { Frame, Session, Team } from './sim/types.ts'
+import type { Frame, Session, Team, Vec } from './sim/types.ts'
 import { Control } from './ui/control.ts'
 import { popups, settings } from './ui/dialog.ts'
 import { Haptics } from './ui/haptics.ts'
@@ -37,6 +37,13 @@ export function mountMatch({
   const me = () => session.frame.roster.find((u) => u.id === session.id)!
   const team = me().team as Team
   const field = new Battle(surface, session.arena, team, prefs.lang, sound.effects)
+  const point = { x: 0, y: 0 }
+  // Project after draw so red-team rotation and map peeks match what is visible.
+  const panFor = (p: Vec) => {
+    if (p.x < 0 || p.z < 0 || surface.width <= 0) return 0
+    const x = field.screen(p, 0, point).x / surface.width
+    return Math.max(-0.55, Math.min(0.55, (2 * x - 1) * 0.55))
+  }
   let modal = false,
     shopping = false,
     over = false
@@ -154,7 +161,7 @@ export function mountMatch({
         session.feedback,
       )
       if (frame.winner === null) hud.update()
-      sound.effects.update(frame, me(), session.feedback)
+      sound.effects.update(frame, me(), session.feedback, panFor)
       sound.heroes.update(frame, me())
       if (!finished) return
       over = true
@@ -166,6 +173,7 @@ export function mountMatch({
       window.removeEventListener('keydown', escape)
       control.dispose()
       hud.dispose()
+      sound.effects.endMatch()
       field.dispose()
       session.dispose()
     },

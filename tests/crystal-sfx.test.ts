@@ -206,3 +206,16 @@ test('team signals carry across the map, stay muted for opponents and never repl
   sfx.setVolume(0)
   assert.equal(heard('nice'), 0)
 })
+
+test('leaving a match drains pending effects without closing the shared music context', (t) => {
+  const { ctx, sfx, sources } = fixture(t)
+  sfx.finale('overload')
+  sfx.play('click')
+  assert.equal(sources.length, 2)
+  sfx.endMatch()
+  assert(sources.every((s) => s.stopped && !s.output))
+  assert.equal(ctx.state, 'running')
+  sfx.play('click')
+  assert.equal(sources.length, 3)
+  assert(!sources[2].stopped)
+})

@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 1.6.0 · 2026-12-26
+
+- All 17 heroes have distinct attack and skill sounds. Listen for the coin purse, 奶狗’s bark and the snip before 奶皮子 disappears. The shop, active equipment, team calls and objective captures share 45 [credited CC0 cues](docs/sound-credits.md).
+- Hits follow the camera in stereo. Consecutive hits and multi-kills rise in pitch, heavy strikes add bass, and a crowd limit leaves room for your own actions and alerts. A new ice-staff slow sounds once.
+- The offline installation includes the entire effects bank. Seven families of synthesized cues play immediately during loading and remain available if decoding fails.
+
 ## 1.5.0 · 2026-12-26
 
 - 奶氏家族點名歌 opens the lobby. Five new instrumental remixes rotate through the lobby and battles alongside Across the Tea Gardens. Open Settings for the song name and Next Track. All seven work offline.

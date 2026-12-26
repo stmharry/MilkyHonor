@@ -12,8 +12,20 @@ import { Sfx } from '../src/view/sfx.ts'
 function fixture(mode: Mode) {
   const me = unit(1, 'hero', 0, arenas[mode].bases[0])
   const frame: Frame = {
-    mode, time: 0, tick: 0, winner: null, units: [me], roster: [me], shots: [], zones: [], walls: [],
-    runes: [], events: [], kills: [0, 0], vanguard: [0, 0], tyrant: [0, 0],
+    mode,
+    time: 0,
+    tick: 0,
+    winner: null,
+    units: [me],
+    roster: [me],
+    shots: [],
+    zones: [],
+    walls: [],
+    runes: [],
+    events: [],
+    kills: [0, 0],
+    vanguard: [0, 0],
+    tyrant: [0, 0],
   }
   const at = (time: number) => ({ ...frame, time, tick: Math.round(time * 20) })
   return { at, me }
@@ -41,8 +53,8 @@ for (const mode of ['duel', 'classic'] as const) {
       const held = draw(open - 0.05, 0.15, low)
       const pulse = draw(open + 0.2, 0.1, low)
       for (const base of arenas[mode].bases) {
-        assert.ok(held.some(v => Math.abs(dist(v, base) - FOUNTAIN_RADIUS) < 1e-4 && v.y > 1))
-        assert.ok(pulse.some(v => dist(v, base) > FOUNTAIN_RADIUS + 1 && dist(v, base) < 7))
+        assert.ok(held.some((v) => Math.abs(dist(v, base) - FOUNTAIN_RADIUS) < 1e-4 && v.y > 1))
+        assert.ok(pulse.some((v) => dist(v, base) > FOUNTAIN_RADIUS + 1 && dist(v, base) < 7))
       }
       assert.equal(draw(open + 0.6, 0.4, low).length, 0)
       assert.equal(mesh.visible, false)
@@ -62,10 +74,10 @@ for (const mode of ['duel', 'classic'] as const) {
     paint(0)
     paint(open - 0.05)
     paint(open)
-    assert.deepEqual(played, [...Array(open).fill('gateTick'), 'gateOpen'])
+    assert.deepEqual(played, [...Array(open).fill('tick'), 'gather'])
     const next = fixture(mode)
     sfx.update(next.at(0), next.me)
-    assert.equal(played.at(-1), 'gateTick')
+    assert.equal(played.at(-1), 'tick')
   })
 }
 
@@ -74,7 +86,10 @@ function audio(mode: Mode) {
   const sfx = new Sfx()
   const played: string[] = []
   // Observe requests before mixer debounce, as duplicate requests can be masked.
-  Object.assign(sfx, { context: { state: 'running' }, emit: (cue: string) => played.push(cue) })
+  Object.assign(sfx, {
+    context: { state: 'running' },
+    mix: { play: (cue: string) => played.push(cue), reset() {}, mute() {} },
+  })
   return { sfx, played, paint: (time: number) => sfx.update(at(time), me) }
 }
 

@@ -14,6 +14,7 @@ Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family 
 - In 1v1 destroy the outer tower before the crystal. Enter tower range behind your minions. Striking an enemy hero draws tower fire.
 - Step into side brush to hide. In Classic and Duel, collect a rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
 - Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
+- Tap once to unlock sound. Settings has separate music and effects sliders, a switch for character dialogue and a Next Track button. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
 - Home, rooms, drafts and the spectator view load separately. Offline installation saves them all. When an update arrives during a match, players and spectators stay until the finish or until they leave. The player’s result is saved before the automatic reload.
 
@@ -108,7 +109,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 1.4.1** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.4.1/MilkyHonor-1.4.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.6.0/MilkyHonor-1.6.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
 
 From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -221,7 +222,8 @@ npm run dev
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.
 - `npm run test:finale` checks the 2.4-second winning sequence in an isolated browser fixture. It captures the overload, impact, aftermath and final panel for both players and spectators.
-- `npm run test:response` holds incoming packets in Chromium, checks first-paint audio and buttons in a real room, then releases the replies to check cooldowns and duplicate sounds. Run it after a build.
+- `npm run test:sfx` checks all 45 [credited effects](docs/sound-credits.md), an offline byte range, synthesized sounds during load, and a full-volume ten-hero mix. `npm run test:music` checks track changes, playback and language selection. Set `MOBILE_WEBKIT=1` to repeat either run in mobile WebKit.
+- `npm run test:response` holds incoming packets in Chromium or mobile WebKit, checks first-paint audio and buttons in a real room, then releases the replies to check cooldowns and duplicate sounds. Run it after a build.
 - `npm run measure:deadlines` samples 240 live scheduler deadlines with two local player streams and eight bots. It reports lateness at the start of room processing, excluding simulation, transport and display time. Run `npm run measure:deadlines -- 600` for 30 seconds.
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.

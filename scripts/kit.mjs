@@ -32,6 +32,7 @@ for (const name of ['LICENSE.uqr', 'LICENSE.ws', 'NOTICES.txt', 'server.sha256']
   runtime('dist-server/' + name)
 runtime('scripts/host.mjs')
 runtime('CHANGELOG.md')
+runtime('docs/sound-credits.md')
 add('LICENSE.three', readFileSync('node_modules/three/LICENSE'))
 const start = 'node scripts/host.mjs --no-build'
 add(

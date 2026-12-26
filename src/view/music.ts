@@ -105,7 +105,7 @@ export class Soundtrack {
     }
   }
 
-  sync(level: number, context?: AudioContext) {
+  sync(level: number, context?: AudioContext, output?: AudioNode) {
     const resuming = !this.level && level > 0
     this.level = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
     // iOS can ignore media.volume. Route through the already-unlocked
@@ -114,7 +114,7 @@ export class Soundtrack {
       try {
         const gain = context.createGain()
         gain.gain.value = 0
-        gain.connect(context.destination)
+        gain.connect(output ?? context.destination)
         context.createMediaElementSource(this.media).connect(gain)
         this.gain = gain
         this.media.volume = 1

@@ -107,7 +107,12 @@ export function itemHit(c: Context, target: Unit, amount: number, hit: Hit): voi
   if (gear.includes('mask') && ready(target, 'maskFrom' + u.id, now, 4)) {
     c.damage(target, Math.min(220, target.stats.hp * .06), { type: 'magic', tag: 'item-mask', secondary: true })
   }
-  if (gear.includes('ice') && target.hp > 0) c.buff(target, 'slow', 1.2, .22)
+  if (gear.includes('ice') && target.hp > 0) {
+    const fresh = (target.buffs.slow?.until ?? 0) <= now
+    c.buff(target, 'slow', 1.2, .22)
+    // A refresh or a resisted slow should not ring like a new freeze.
+    if (fresh && (target.buffs.slow?.until ?? 0) > now) c.fx('item-ice', target, target.r)
+  }
 }
 
 export function itemHurt(c: Context, by: Unit, amount: number, hit: Hit): void {

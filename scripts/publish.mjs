@@ -27,6 +27,8 @@ const build = JSON.parse(readFileSync('dist/build.json'))
 if (version !== build.version || build.revision !== main || hash('sw.js') !== build.worker)
   throw Error('Run npm run build from the release commit')
 const expectedAudio = new Set([
+  'audio/sfx-sprite.mp3',
+  'audio/sprite-manifest.json',
   ...Object.keys(trackNames).map((name) => 'audio/' + name + '.mp3'),
   ...HERO_IDS.flatMap((hero) => VOICE_CUES.flatMap((cue) => voiceURLs(hero, cue).map((url) => url.slice(2)))),
 ])

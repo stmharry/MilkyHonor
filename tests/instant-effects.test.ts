@@ -138,6 +138,7 @@ function audio(t: TestContext) {
       playbackRate: { value: 1 },
       buffer: { duration: 0 },
       connect() {},
+      disconnect() {},
       stop() {},
       start() {
         if (this.buffer.duration > 0.001) played.push(Math.round(this.buffer.duration * 1000))
@@ -172,7 +173,7 @@ test('same-tick audio plays once per press, skips matched launches and preserves
   press('attack', { to }, true)
   paint()
   paint()
-  assert.deepEqual(played, [95])
+  assert.deepEqual(played, [190])
   press('cast', { slot: 2 })
   press('buy')
   press('spell', { tag: 'restore' })
@@ -180,7 +181,7 @@ test('same-tick audio plays once per press, skips matched launches and preserves
   press('effect', { tag: 'item-sky' })
   press('recall')
   paint()
-  assert.equal(played.length, cues.length)
+  assert.deepEqual(played, [190, 200, 420, 390, 360, 230, 290, 560])
   frame.tick++
   for (const { event, seq } of cues) {
     hiddenEvents.add(seq)
@@ -189,7 +190,7 @@ test('same-tick audio plays once per press, skips matched launches and preserves
   quietShots.add(shot.id)
   frame.shots.push(shot)
   paint()
-  assert.equal(played.length, cues.length)
+  assert.deepEqual(played, [190, 200, 420, 390, 360, 230, 290, 560])
   hiddenEvents.clear()
   quietShots.clear()
   frame.tick++
@@ -197,7 +198,9 @@ test('same-tick audio plays once per press, skips matched launches and preserves
   for (const type of ['hit', 'kill', 'effect'] as const)
     frame.events.push({ ...cues[0].event, type, tag: 'frog-impact', id: frame.events.length + 1 })
   paint()
-  assert.deepEqual(played.slice(count), [95, 390, 280])
+  // The mock never retires a voice. The tenth main contact consumes the
+  // decorative budget, but the player still hears the confirmed impact.
+  assert.deepEqual(played.slice(count), [390, 280, 95])
   frame.shots.push({ ...shot, source: 2, target: me.id, id: 12 })
   paint()
   assert.equal(played.length, count + 4)
@@ -224,13 +227,13 @@ test('unlocking, resuming and unmuting never replay earlier cues and a new match
   assert.deepEqual(played, [])
   press('attack', { to }, false)
   paint()
-  assert.deepEqual(played, [230])
+  assert.deepEqual(played, [190])
   const next = fixture()
   next.frame.tick = 0
   next.frame.time = 0
   next.press('buy')
   sfx.update(next.frame, next.me, next.feedback)
-  assert.deepEqual(played, [230, 180])
+  assert.deepEqual(played, [190, 390])
 })
 
 test('a local buy arriving on the same tick without prediction also plays once', (t) => {
@@ -242,7 +245,7 @@ test('a local buy arriving on the same tick without prediction also plays once',
   sfx.update(frame, me)
   ctx.currentTime += 0.1
   sfx.update(frame, me)
-  assert.deepEqual(played, [180])
+  assert.deepEqual(played, [390])
 })
 
 test('local swing and leap start at press and keep advancing through confirmation', () => {

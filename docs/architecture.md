@@ -65,6 +65,14 @@ Each life has a purchase window. The host latches the first departure, resets th
 
 `npm run measure:traffic` uses seed 157, two team views of a fully AI-controlled 5v5 match and 120 seconds of play. It samples full baselines every five seconds. To compare the previous release on an identical simulation, extract the original `server/snapshots.ts` from tag `v0.5.1` into a temporary file and pass its path to `npm run measure:traffic --`. The comparison applies the old 10 Hz cadence and message shape. Counts are UTF-8 JSON payloads before transport compression. This measures serialization volume and gives no estimate of frame rate on a specific phone.
 
+### Combat audio
+
+The first audio gesture opens one Web Audio context. Its silent unlock buffer, music element, hero recordings and combat mix share a final soft ceiling. Dialogue follows the effects volume but bypasses the combat limiter. A single 322,272-byte mono MP3 and JSON index are part of every offline install. The first jab calibrates decoder padding. The 45 cuts have 60 ms of separation and a 9 ms release, including trimmed cuts. At a 48 kHz context rate the decoded sprite takes about 4.9 MiB. Seven short synthesis families cover the same events immediately if the bank is still loading or fails validation.
+
+`view/sfx.ts` consumes local press IDs and matched network confirmations once. `view/action-audio.ts` selects the audible layers from visible events and shots, using the current camera for stereo placement. `view/sound-routes.ts` covers all 17 kits and 88 inventory IDs, including components and passive items that sound only on purchase. The ice staff sends one event when a new slow actually takes effect. The same-source contact group keeps a critical hit first, otherwise the strongest hit. Repeated hits on one target within 850 ms climb in pitch through six steps. The server supplies the multi-kill tier.
+
+`view/hybrid.ts` uses audio-clock scheduling. Remote and decorative sources can occupy ten slots, player actions can reach fourteen, and announcements and crystal stages can use all sixteen. This count includes deferred layers. Leaving a match, muting or closing the context drains pending effects. Sound variation uses client randomness only. The [recording credits](sound-credits.md) ship in the portable LAN kit.
+
 ### Music and speech
 
 The soundtrack keeps one gesture-unlocked media element for all seven songs and a gain control separate from the effects bus. A scene change advances only the playlist that played. The shared tracks continue across a scene boundary when the two cursors point to the same recording. Ended events and manual skips advance one step, network errors stop after a single rotation, and hiding the page or muting pauses the current position.

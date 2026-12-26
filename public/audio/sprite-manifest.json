@@ -1,0 +1,407 @@
+{
+  "jab": {
+    "start": 0.12,
+    "duration": 0.288,
+    "gain": 0.91,
+    "jitter": 0.08,
+    "category": "combat",
+    "sourceUrl": "https://freesound.org/people/kretopi/sounds/406464/",
+    "license": "CC0-1.0"
+  },
+  "bonk": {
+    "start": 0.468,
+    "duration": 0.404,
+    "gain": 1,
+    "jitter": 0.085,
+    "category": "combat",
+    "sourceUrl": "https://opengameart.org/content/37-hitspunches",
+    "license": "CC0-1.0"
+  },
+  "crack": {
+    "start": 0.932,
+    "duration": 0.491,
+    "gain": 1,
+    "jitter": 0.065,
+    "category": "combat",
+    "sourceUrl": "https://opengameart.org/content/37-hitspunches",
+    "license": "CC0-1.0"
+  },
+  "slash": {
+    "start": 1.483,
+    "duration": 0.385,
+    "gain": 0.86,
+    "jitter": 0.08,
+    "category": "combat",
+    "sourceUrl": "https://freesound.org/people/el_boss/sounds/625658/",
+    "license": "CC0-1.0"
+  },
+  "snip": {
+    "start": 1.928,
+    "duration": 0.29,
+    "gain": 1.07,
+    "jitter": 0.07,
+    "category": "combat",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "shot": {
+    "start": 2.278,
+    "duration": 0.188,
+    "gain": 0.93,
+    "jitter": 0.09,
+    "category": "combat",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "rush": {
+    "start": 2.526,
+    "duration": 0.231,
+    "gain": 0.93,
+    "jitter": 0.085,
+    "category": "combat",
+    "sourceUrl": "https://opengameart.org/content/swishes-sound-pack",
+    "license": "CC0-1.0"
+  },
+  "zap": {
+    "start": 2.817,
+    "duration": 0.462,
+    "gain": 0.88,
+    "jitter": 0.08,
+    "category": "combat",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "slam": {
+    "start": 3.339,
+    "duration": 0.672,
+    "gain": 1.04,
+    "jitter": 0.065,
+    "category": "combat",
+    "sourceUrl": "https://opengameart.org/content/jump-landing",
+    "license": "CC0-1.0"
+  },
+  "collapse": {
+    "start": 4.071,
+    "duration": 1.202,
+    "gain": 0.91,
+    "jitter": 0.06,
+    "category": "combat",
+    "sourceUrl": "https://opengameart.org/content/chunky-explosion",
+    "license": "CC0-1.0"
+  },
+  "clang": {
+    "start": 5.333,
+    "duration": 0.41,
+    "gain": 0.82,
+    "jitter": 0.08,
+    "category": "combat",
+    "sourceUrl": "https://freesound.org/people/JohnBuhr/sounds/326868/",
+    "license": "CC0-1.0"
+  },
+  "charge": {
+    "start": 5.803,
+    "duration": 0.804,
+    "gain": 0.76,
+    "jitter": 0.07,
+    "category": "combat",
+    "sourceUrl": "https://opengameart.org/content/electricity-game-sound-pack",
+    "license": "CC0-1.0"
+  },
+  "splash": {
+    "start": 6.667,
+    "duration": 0.748,
+    "gain": 1.05,
+    "jitter": 0.075,
+    "category": "element",
+    "sourceUrl": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0"
+  },
+  "plop": {
+    "start": 7.475,
+    "duration": 0.273,
+    "gain": 0.86,
+    "jitter": 0.085,
+    "category": "element",
+    "sourceUrl": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0"
+  },
+  "boil": {
+    "start": 7.808,
+    "duration": 0.849,
+    "gain": 0.94,
+    "jitter": 0.065,
+    "category": "element",
+    "sourceUrl": "https://opengameart.org/content/boiling-water-loops",
+    "license": "CC0-1.0"
+  },
+  "ice": {
+    "start": 8.717,
+    "duration": 0.606,
+    "gain": 0.9,
+    "jitter": 0.08,
+    "category": "element",
+    "sourceUrl": "https://opengameart.org/content/ice-breakingshattering",
+    "license": "CC0-1.0"
+  },
+  "heal": {
+    "start": 9.383,
+    "duration": 0.714,
+    "gain": 0.73,
+    "jitter": 0.06,
+    "category": "element",
+    "sourceUrl": "https://opengameart.org/content/cure-magic",
+    "license": "CC0-1.0"
+  },
+  "pour": {
+    "start": 10.157,
+    "duration": 0.934,
+    "gain": 0.95,
+    "jitter": 0.08,
+    "category": "element",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "shell": {
+    "start": 11.151,
+    "duration": 0.337,
+    "gain": 0.99,
+    "jitter": 0.08,
+    "category": "element",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "sizzle": {
+    "start": 11.548,
+    "duration": 0.678,
+    "gain": 0.76,
+    "jitter": 0.075,
+    "category": "element",
+    "sourceUrl": "https://opengameart.org/content/steam-release-sounds",
+    "license": "CC0-1.0"
+  },
+  "ward": {
+    "start": 12.286,
+    "duration": 0.759,
+    "gain": 0.87,
+    "jitter": 0.06,
+    "category": "element",
+    "sourceUrl": "https://opengameart.org/content/electricity-game-sound-pack",
+    "license": "CC0-1.0"
+  },
+  "boing": {
+    "start": 13.105,
+    "duration": 0.85,
+    "gain": 0.8,
+    "jitter": 0.085,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/boing",
+    "license": "CC0-1.0"
+  },
+  "tick": {
+    "start": 14.015,
+    "duration": 0.165,
+    "gain": 1,
+    "jitter": 0.06,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/tick-and-tock",
+    "license": "CC0-1.0"
+  },
+  "scratch": {
+    "start": 14.24,
+    "duration": 0.44,
+    "gain": 0.87,
+    "jitter": 0.07,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/interface-sounds",
+    "license": "CC0-1.0"
+  },
+  "coins": {
+    "start": 14.74,
+    "duration": 0.728,
+    "gain": 1.06,
+    "jitter": 0.09,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "till": {
+    "start": 15.528,
+    "duration": 0.823,
+    "gain": 0.84,
+    "jitter": 0.06,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "puff": {
+    "start": 16.411,
+    "duration": 0.42,
+    "gain": 1.0,
+    "jitter": 0.09,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/gastric-distress",
+    "license": "CC0-1.0"
+  },
+  "pop": {
+    "start": 16.891,
+    "duration": 0.256,
+    "gain": 0.89,
+    "jitter": 0.085,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/balloon-sounds",
+    "license": "CC0-1.0"
+  },
+  "stomp": {
+    "start": 17.207,
+    "duration": 0.58,
+    "gain": 1.04,
+    "jitter": 0.07,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "bark": {
+    "start": 17.847,
+    "duration": 0.29,
+    "gain": 0.76,
+    "jitter": 0.08,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/dog-sounds",
+    "license": "CC0-1.0"
+  },
+  "parcel": {
+    "start": 18.197,
+    "duration": 0.351,
+    "gain": 0.96,
+    "jitter": 0.08,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/50-rpg-sound-effects",
+    "license": "CC0-1.0"
+  },
+  "feather": {
+    "start": 18.608,
+    "duration": 0.374,
+    "gain": 0.91,
+    "jitter": 0.09,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "squeak": {
+    "start": 19.042,
+    "duration": 0.488,
+    "gain": 0.71,
+    "jitter": 0.085,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/squeak-toy-sounds",
+    "license": "CC0-1.0"
+  },
+  "tea": {
+    "start": 19.59,
+    "duration": 0.495,
+    "gain": 0.91,
+    "jitter": 0.08,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/40-cc0-water-splash-slime-sfx",
+    "license": "CC0-1.0"
+  },
+  "lid": {
+    "start": 20.145,
+    "duration": 0.414,
+    "gain": 0.91,
+    "jitter": 0.08,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  },
+  "whistle": {
+    "start": 20.619,
+    "duration": 0.227,
+    "gain": 0.76,
+    "jitter": 0.08,
+    "category": "comedy",
+    "sourceUrl": "https://opengameart.org/content/interface-sounds",
+    "license": "CC0-1.0"
+  },
+  "click": {
+    "start": 20.906,
+    "duration": 0.103,
+    "gain": 1,
+    "jitter": 0.06,
+    "category": "ui",
+    "sourceUrl": "https://opengameart.org/content/interface-sounds",
+    "license": "CC0-1.0"
+  },
+  "back": {
+    "start": 21.069,
+    "duration": 0.216,
+    "gain": 0.87,
+    "jitter": 0.06,
+    "category": "ui",
+    "sourceUrl": "https://opengameart.org/content/interface-sounds",
+    "license": "CC0-1.0"
+  },
+  "gather": {
+    "start": 21.345,
+    "duration": 0.69,
+    "gain": 0.68,
+    "jitter": 0.06,
+    "category": "ui",
+    "sourceUrl": "https://opengameart.org/content/chimey-ui-sounds",
+    "license": "CC0-1.0"
+  },
+  "warning": {
+    "start": 22.095,
+    "duration": 0.569,
+    "gain": 0.74,
+    "jitter": 0.06,
+    "category": "ui",
+    "sourceUrl": "https://opengameart.org/content/chimey-ui-sounds",
+    "license": "CC0-1.0"
+  },
+  "rally": {
+    "start": 22.724,
+    "duration": 0.83,
+    "gain": 0.72,
+    "jitter": 0.06,
+    "category": "ui",
+    "sourceUrl": "https://opengameart.org/content/chimey-ui-sounds",
+    "license": "CC0-1.0"
+  },
+  "marker": {
+    "start": 23.614,
+    "duration": 0.342,
+    "gain": 0.76,
+    "jitter": 0.06,
+    "category": "ui",
+    "sourceUrl": "https://opengameart.org/content/interface-sounds",
+    "license": "CC0-1.0"
+  },
+  "emote": {
+    "start": 24.016,
+    "duration": 0.271,
+    "gain": 0.86,
+    "jitter": 0.09,
+    "category": "ui",
+    "sourceUrl": "https://opengameart.org/content/silly-sound-effects",
+    "license": "CC0-1.0"
+  },
+  "recall": {
+    "start": 24.347,
+    "duration": 1.132,
+    "gain": 0.7,
+    "jitter": 0.06,
+    "category": "ui",
+    "sourceUrl": "https://opengameart.org/content/cure-magic",
+    "license": "CC0-1.0"
+  },
+  "kill": {
+    "start": 25.539,
+    "duration": 1.102,
+    "gain": 0.96,
+    "jitter": 0.06,
+    "category": "stinger",
+    "sourceUrl": "https://opengameart.org/content/fantasy-sound-effects-tinysized-sfx",
+    "license": "CC0-1.0"
+  }
+}
