@@ -27,6 +27,8 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
   let ready = false
   runInNewContext(source, {
     URL,
+    AbortSignal,
+    ArrayBuffer,
     crypto,
     Response,
     Headers,
@@ -38,12 +40,14 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
     },
     caches: {
       has: () => saved.size > 0,
+      keys: () => [],
       delete: () => saved.clear(),
       open: () => ({
         keys: () => [...saved.keys()].map((url) => new Request(url)),
-        put: (url: string, response: Response) => {
+        put: async (url: string, response: Response) => {
           if (url !== omit) saved.set(url, response)
         },
+        delete:(url:string)=>saved.delete(url),
         match: (url: string) => saved.get(url)?.clone(),
       }),
     },
@@ -60,8 +64,68 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
       const request = new Request(scope + path, { headers: range ? { Range: range } : {} })
       listeners.fetch({ request, respondWith })
     })
-  return { installed, get, downloads, ready: () => ready }
+  const heard = async (path:string,bytes:ArrayBuffer)=>{
+    let job:Promise<unknown>|undefined
+    listeners.message({source:{id:'game'},data:{type:'heard',url:scope+path,bytes},waitUntil:(p:Promise<unknown>)=>{job=p}})
+    await job
+  }
+  return { installed, get, downloads, heard, ready: () => ready }
 }
+
+test('optional music verifies a single full response for concurrent ranges and survives a worker restart', async t=>{
+  const cwd=mkdtempSync(join(tmpdir(),'music-worker-'))
+  t.after(()=>rmSync(cwd,{recursive:true,force:true}))
+  const dist=join(cwd,'dist')
+  mkdirSync(join(cwd,'scripts'))
+  copyFileSync('scripts/worker.js',join(cwd,'scripts/worker.js'))
+  writeFileSync(join(cwd,'package.json'),'{"version":"test"}')
+  mkdirSync(join(dist,'audio'),{recursive:true})
+  const song='audio/milky-swing.mp3', core='audio/milky-rollcall.mp3', sprite='audio/sfx-sprite.mp3'
+  writeFileSync(join(dist,'index.html'),'<head></head>')
+  writeFileSync(join(dist,core),'hello')
+  writeFileSync(join(dist,sprite),'bank')
+  writeFileSync(join(dist,song),'Swing!')
+  execFileSync(process.execPath,[resolve('scripts/offline.mjs')],{cwd})
+  const source=readFileSync(join(dist,'sw.js'),'utf8')
+  const saved=new Map<string,Response>()
+  const first=worker(dist,source,saved)
+  await first.installed
+  assert.deepEqual(first.downloads.sort(),[core,sprite,'index.html','play.html'].sort())
+  assert(!saved.has(scope+song))
+  const ranges=await Promise.all(['bytes=0-1','bytes=-2','bytes=1-','bytes=3-99','bytes=6-'].map(r=>first.get(song,r)))
+  assert.deepEqual(ranges.map(r=>r.status),[206,206,206,206,416])
+  assert.deepEqual(ranges.map(r=>r.headers.get('Content-Range')),['bytes 0-1/6','bytes 4-5/6','bytes 1-5/6','bytes 3-5/6','bytes */6'])
+  assert.deepEqual(await Promise.all(ranges.map(r=>r.text())),['Sw','g!','wing!','ng!',''])
+  assert.equal(first.downloads.filter(f=>f===song).length,1)
+  const full=await first.get(song)
+  assert.equal(full.status,200)
+  assert.equal(full.headers.get('Accept-Ranges'),'bytes')
+  assert.equal(full.headers.get('Content-Type'),'audio/mpeg')
+  assert.equal(await full.text(),'Swing!')
+  const next=worker(dist,source,saved)
+  await next.installed
+  assert.equal(await(await next.get(song,'bytes=2-3')).text(),'in')
+  assert.deepEqual(next.downloads,[])
+  // A truncated or mixed deployment, even one of the correct size, cannot
+  // poison the saved copy or trigger a reinstall of all required assets.
+  saved.set(scope+song,new Response('broken'))
+  const repair=worker(dist,source,saved)
+  await repair.installed
+  assert(!saved.has(scope+song))
+  assert.deepEqual(repair.downloads,[])
+  writeFileSync(join(dist,song),'broken')
+  assert.equal((await repair.get(song,'bytes=0-1')).status,503)
+  assert(!saved.has(scope+song))
+  await repair.heard(song,new TextEncoder().encode('broken').buffer)
+  assert(!saved.has(scope+song))
+  await repair.heard(song,new TextEncoder().encode('Swing!').buffer)
+  assert.equal(await (await repair.get(song)).text(),'Swing!')
+  assert.deepEqual(repair.downloads,[song])
+  saved.delete(scope+song)
+  writeFileSync(join(dist,song),'Swing!')
+  assert.equal(await(await repair.get(song)).text(),'Swing!')
+  assert.deepEqual(repair.downloads,[song,song])
+})
 
 test('offline install verifies a single voice bank and serves its clips independently', async (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'voice-worker-'))
@@ -71,6 +135,8 @@ test('offline install verifies a single voice bank and serves its clips independ
   copyFileSync('scripts/worker.js', join(cwd, 'scripts/worker.js'))
   writeFileSync(join(cwd, 'package.json'), '{"version":"test"}')
   mkdirSync(join(dist, 'voices/frog'), { recursive: true })
+  mkdirSync(join(dist, 'voices/bean'))
+  writeFileSync(join(dist, 'voices/bean/select.mp3'), 'silent')
   writeFileSync(join(dist, 'index.html'), '<head></head>hello')
   writeFileSync(join(dist, select), 'selected')
   writeFileSync(join(dist, kill), 'hit')
@@ -79,6 +145,8 @@ test('offline install verifies a single voice bank and serves its clips independ
     return readFileSync(join(dist, 'sw.js'), 'utf8')
   }
   const source = generate()
+  assert(!existsSync(join(dist,'voices/bean/select.mp3')))
+  assert(!source.includes('voices/bean/'))
   const manifest = () => JSON.parse(readFileSync(join(dist, 'build.json'), 'utf8'))
   const fingerprint = manifest().fingerprint
   const stamped = '<head><meta name="milky-build" content="' + fingerprint + '"></head>hello'

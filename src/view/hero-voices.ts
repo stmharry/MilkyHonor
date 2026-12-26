@@ -1,4 +1,4 @@
-import { voiceURLs, type VoiceCue } from '../art/voices.ts'
+import { hasHeroVoice, voiceURLs, type VoiceCue } from '../art/voices.ts'
 import type { Frame, HeroId, Unit } from '../sim/types.ts'
 
 type Bus = { context: AudioContext; master: GainNode }
@@ -39,7 +39,7 @@ export class HeroVoices {
   }
 
   preload(hero: HeroId): void {
-    if (!this.enabled || this.ended || this.warm?.hero === hero) return
+    if (!hasHeroVoice(hero) || !this.enabled || this.ended || this.warm?.hero === hero) return
     const bus = this.bus()
     if (bus?.context.state !== 'running') return
     this.warm?.controller.abort()
@@ -56,6 +56,7 @@ export class HeroVoices {
   }
 
   select(id: HeroId): void {
+    if (!hasHeroVoice(id)) return this.stop()
     if (!this.enabled || this.ended) return
     if (this.current?.cue === 'select' && this.current.hero === id) return
     this.stop()
@@ -64,6 +65,7 @@ export class HeroVoices {
   }
 
   update(frame: Frame, me: Unit): void {
+    if (!me.hero || me.kind !== 'hero' || !hasHeroVoice(me.hero)) return
     if (this.disposed || this.ended || frame.tick < this.tick || frame.time < this.time) return
     if (frame.winner !== null) {
       this.ended = true
@@ -92,7 +94,7 @@ export class HeroVoices {
       if (e.type === 'cast' && e.slot === 2) ultimate = true
       if (e.type === 'kill' && frame.roster.some((u) => u.id === e.target && u.kind === 'hero')) kill = true
     }
-    if (!this.enabled || !me.hero || me.kind !== 'hero') return
+    if (!this.enabled) return
     if (!ultimate && !kill) {
       // A gesture or unmute may unlock the bus after launch. Let any live
       // cue in this batch of snapshots take priority over background work.
@@ -163,6 +165,7 @@ export class HeroVoices {
   }
 
   private async play(bus: Bus, hero: HeroId, cue: VoiceCue): Promise<void> {
+    if (!hasHeroVoice(hero)) return
     const line: Line = { hero, cue, controller: new AbortController() }
     this.current = line
     const { context, master } = bus

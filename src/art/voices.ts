@@ -1,5 +1,10 @@
 import type { HeroId } from '../sim/types.ts'
 
+// The player, offline voice bank and release packaging share this list.
+// Keep the other recordings in source for future curation.
+export const CURATED_VOICE_HEROES: readonly HeroId[] = ['frog', 'powder', 'soy', 'little', 'sigma']
+export const hasHeroVoice = (hero: HeroId) => CURATED_VOICE_HEROES.includes(hero)
+
 export const VOICE_CUES = ['select', 'ultimate', 'kill'] as const
 export type VoiceCue = (typeof VOICE_CUES)[number]
 
@@ -15,6 +20,7 @@ const variants: Partial<Record<HeroId, Partial<Record<VoiceCue, number>>>> = {
   frog: family,
   powder: family,
   little: family,
+  sigma: family,
 }
 export function voiceURLs(hero: HeroId, cue: VoiceCue) {
   const primary = voiceURL(hero, cue)
@@ -24,7 +30,7 @@ export function voiceURLs(hero: HeroId, cue: VoiceCue) {
   )
 }
 
-// Three frog variants share the same three primary callouts but use distinct audio.
+// Four related heroes share the same three primary callouts but use distinct audio.
 // Recordings stay the same in every locale. Keep performance direction and
 // provider configuration out of the game bundle.
 const familyLines = { select: '嘎嘎滴辣蝦！', ultimate: '安迪？', kill: '齁哈哈哈哈！' } as const
@@ -32,7 +38,7 @@ export const voiceLines = {
   frog: familyLines,
   powder: familyLines,
   bean: { select: '卡腳塞！煞不住！', ultimate: '蹦、蹦、完蛋啦！', kill: '喔，你是煞車。' },
-  sigma: { select: '哥，你睡了七年。', ultimate: '你沒卡。我按的。', kill: '現在才痛喔？' },
+  sigma: familyLines,
   dog: { select: '汪！丟我！丟我！', ultimate: '開門！我是包裹！', kill: '欸，換你裝死喔？' },
   cat: { select: '摸一下，手留下！', ultimate: '一、二、三。拆。', kill: '氣不氣，小哥哥？' },
   mouse: { select: '恭喜！您被扣款啦！', ultimate: '分六期！越繳越多！', kill: '妙哇！死後照扣！' },

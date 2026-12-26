@@ -112,7 +112,7 @@ await playTest(
       }),
     )
     await tap('[data-act=settings]')
-    await page.locator(settings + ' select').selectOption('battery')
+    await page.locator(settings + ' [data-quality]').selectOption('battery')
     for (const [w, h] of [
       [320, 568],
       [568, 320],

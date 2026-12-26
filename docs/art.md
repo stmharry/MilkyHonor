@@ -29,7 +29,7 @@ The 17 family actors use the supplied procedural character code as their startin
 
 ## Sound and type
 
-The lobby opens with the supplied **奶氏家族點名歌**. Its vocal master keeps the pickup and final chime. The five instrumental arrangements follow the same transcribed C-major, 90 BPM, 4/4 call and response. The working score uses twelve bars, 52 lead notes, 18 replies and a reduced accompaniment. The arrangements synthesize their instruments and percussion. The game ships the final 112 kbps stereo masters only.
+The lobby opens with the supplied **奶氏家族點名歌**. Its vocal master keeps the pickup and final chime. The first five instrumental arrangements follow the same transcribed C-major, 90 BPM, 4/4 call and response. The working score uses twelve bars, 52 lead notes, 18 replies and a reduced accompaniment. The first set uses synthesized instruments at 112 kbps stereo. The seven World Tour arrangements use sampled instruments at 96 kbps stereo. The jig maps each original beat to one dotted quarter. The game ships only the finished recordings.
 
 | Track | BPM | Seconds | Lead |
 | --- | ---: | ---: | --- |
@@ -39,12 +39,19 @@ The lobby opens with the supplied **奶氏家族點名歌**. Its vocal master ke
 | 8-Bit 電玩混音 | 144 | 40.00 | Pulse lead over triangle bass |
 | 古風峽谷混音 | 90 | 32.00 | Flute, plucked and bowed strings |
 | 派對電音混音 | 135 | 42.67 | Detuned saw ensemble |
+| 大樂團搖擺爵士 | 120 | 48.00 | Saxophones, brass and walking bass |
+| 放克爵士 | 112.5 | 51.20 | Slap bass, clavinet and flute |
+| 印度寶萊塢舞曲 | 115.2 | 50.00 | Bent sitar, flute and hand drums |
+| 日本和風祭典 | 120 | 48.00 | Shamisen, koto, shakuhachi and taiko |
+| 歐陸節拍飄移 | 153 | 56.47 | Synth brass and octave bass |
+| 拉丁派對・騷莎 | 112.5 | 51.20 | Trumpet, piano montuno and nylon guitar |
+| 愛爾蘭酒館舞曲 | 112 | 51.43 | 6/8 fiddle and whistle |
 
-The decoded masters measure −16.01 to −16.00 LUFS integrated, with true peaks below −3.9 dBTP. Across the Tea Gardens stays in the battle rotation with 3.9 dB playback compensation. It and the archived High Noon are original game instrumentals generated with Sound. The [action sound credits](sound-credits.md) cover the CC0 material used in 45 sampled cues. Web Audio synthesizes an alternative for each cue while the bank loads, along with the low impact layer, crystal break and match result. Cloudrise and Daybreak are renamed static subsets of the Noto Sans TC/SC and Noto Serif TC outlines. The Latin display face is Cinzel. The font licenses are in [public/fonts](../public/fonts/).
+The World Tour masters use FluidSynth and [FluidR3 GM](sound-credits.md#world-tour-instruments). The arrangements use GM patches and layered percussion to suggest regional instruments. The seven decoded recordings measure −16.002 to −15.995 LUFS integrated, with true peaks at or below −3.35 dBTP. The original and first five mixes measure −16.01 to −16.00 LUFS, with true peaks below −3.9 dBTP. Across the Tea Gardens stays in the battle rotation with 3.9 dB playback compensation. It and the archived High Noon are original game instrumentals generated with Sound. The [action sound credits](sound-credits.md) cover the CC0 material used in 45 sampled cues. Web Audio synthesizes an alternative for each cue while the bank loads, along with the low impact layer, crystal break and match result. Cloudrise and Daybreak are renamed static subsets of the Noto Sans TC/SC and Noto Serif TC outlines. The Latin display face is Cinzel. The font licenses are in [public/fonts](../public/fonts/).
 
 ## Character recordings
 
-Each hero has distinct selection, ultimate and takedown recordings. The bank combines independently mastered Fish Audio readings with supplied character recordings. The delivery is baked into the distributed MP3s, so local matches work offline. The private casting file, audition previews, raw takes and voice references are excluded from the game.
+The source library contains 67 selections, ultimate calls and takedown recordings. The game uses the 31 from 奶蛙, 奶粉, 小奶蛙, 西格瑪奶蛙 and 豆奶. The bank combines independently mastered Fish Audio readings with supplied character recordings. The delivery is baked into the distributed MP3s, so local matches work offline. The private casting file, audition previews, raw takes and voice references are excluded from the game.
 
 The Rooster's call ends with a squeak from [Rubber chicken by ideaph](https://freesound.org/people/ideaph/sounds/738610/). The Trickster's takedown ends with a cut from [Evil Laugh by Fabrizio84](https://freesound.org/people/Fabrizio84/sounds/457971/). Both pages mark their recordings CC0. Neither sound plays over the spoken line.
 
@@ -53,6 +60,8 @@ In 1.4.1 the three 奶蛙 lines and the three 豆奶 lines were recorded again w
 In 1.5.0 奶蛙 uses seven supplied dry masters. 奶粉 uses seven matching versions with separate pitch and formant adjustments. All fourteen MP3s are included byte for byte. 豆奶 has three new natural-pitch Fish Audio S3 readings. The opening, direct answer and hasty apology riff on [豆包型人格](https://www.leikeji.com/article/77236) and [豆包’s characteristic phrasing](https://tech.ifeng.com/c/8xhKxSaK0sd). The other 42 recordings match 1.4.1.
 
 In 1.6.2 小奶蛙 uses seven supplied recordings with a brighter, mischievous delivery. The other 56 recordings match 1.6.1.
+
+In 1.7.0 西格瑪奶蛙 uses four supplied spoken takes and three supplied laughs, with two selection, two ultimate and three takedown variants. The other twelve heroes retain their sound effects with dialogue disabled.
 
 This is a personal game project. The [Fish voice library](https://fish.audio/voice-library/) includes community voices. Neither replacement speaker carried the provider’s licensed flag at recording time. Commercial clearance for the full cast has not been established. Review permissions for any commercial reuse.
 

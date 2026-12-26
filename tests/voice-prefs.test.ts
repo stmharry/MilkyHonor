@@ -21,6 +21,8 @@ test('hero voices default on for new and legacy saves and persist independently 
   data.set('milky-honor.preferences.1', JSON.stringify({ muted: true, effects: 0.3 }))
   const legacy = await load('legacy')
   assert.equal(legacy.prefs.heroVoices, true)
+  assert.equal(legacy.prefs.musicMode, 'auto')
+  legacy.prefs.musicMode = 'milky-swing'
   legacy.prefs.heroVoices = false
   legacy.savePrefs()
   const disabled = await load('disabled')
@@ -32,4 +34,9 @@ test('hero voices default on for new and legacy saves and persist independently 
   const unmuted = await load('unmuted')
   assert.equal(unmuted.prefs.muted, false)
   assert.equal(unmuted.prefs.heroVoices, false)
+  assert.equal(unmuted.prefs.musicMode, 'milky-swing')
+  for (const invalid of ['toString', '__proto__', 'missing', 45, ['milky-lofi'], null]) {
+    data.set('milky-honor.preferences.1', JSON.stringify({ musicMode: invalid }))
+    assert.equal((await load(String(invalid))).prefs.musicMode, 'auto')
+  }
 })

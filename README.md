@@ -13,8 +13,8 @@ Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family 
 - In Classic 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
 - In 1v1 destroy the outer tower before the crystal. Enter tower range behind your minions. Striking an enemy hero draws tower fire.
 - Step into side brush to hide. In Classic and Duel, collect a rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
-- Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
-- Tap once to unlock sound. Settings has separate music and effects sliders, a switch for character dialogue and a Next Track button. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
+- Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Browsing, pre-orders and trades keep your place in the shelf. Switching categories or build presets takes you back to the top. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
+- Tap once to unlock sound. Settings has separate music and effects sliders, a switch for character dialogue, a soundtrack picker and a Next Track button. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
 - Home, rooms, drafts and the spectator view load separately. Offline installation saves them all. When an update arrives during a match, players and spectators stay until the finish or until they leave. The player’s result is saved before the automatic reload.
 
@@ -60,17 +60,19 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 奶氏家族點名歌 · Music
 
-進入大廳後輕點一下，就能聽見奶氏家族點名歌。開啟 **設定 → 下一首** 可切換歌曲。大廳與戰場各有播放順序，切換選角和房間時，音樂會繼續播放。
+輕點大廳播放原版點名歌。開啟 **設定 → 背景音樂** 可選自動輪播，或指定一首歌重複播放。「下一首」會保留目前的模式。離線安裝內含原版、Lo-Fi、古風與電音。其餘十首第一次連線播放後就能離線收聽。
 
-Tap or press a key to start the original vocal. Open **Settings → Next Track** to skip. The lobby cycles through roll call, lo-fi, bossa nova, 8-bit, canyon orchestra and electronic dance. Matches cycle through canyon orchestra, electronic dance, Across the Tea Gardens and 8-bit. The game remembers both positions until you reload. When you switch away, the game pauses the song and saves your position. If iOS keeps the audio session suspended when you return, tap once to resume. All seven songs work offline once the installer shows **Offline ready**.
+Tap or press a key to start the original vocal. **Settings → Soundtrack** offers 14 tracks, including Big Band Swing, Funk, Bhangra, Matsuri, Eurobeat, Salsa and a Celtic jig. Auto Rotate keeps separate positions for the lobby and battle. Pick a song to loop it across scenes and reloads. **Next Track** advances in the current mode. When you switch away, playback pauses. If iOS keeps the session suspended on return, tap once.
+
+Once **Offline ready** appears, the original, lo-fi, canyon orchestra and dance mix work offline. Play another song online once to save it on this device. If a locked song isn’t available offline, a core song plays until the connection returns. The LAN kit contains all 14 tracks.
 
 ## 英雄語音 · Hero voices
 
-奶蛙、奶粉和小奶蛙各有七段台詞，兩段選角、兩段大招和三段擊殺笑聲會分別輪播。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
+奶蛙、奶粉、小奶蛙和西格瑪奶蛙各有七段台詞，兩段選角、兩段大招和三段擊殺笑聲會分別輪播。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
 
-All 17 heroes keep their voices in every UI language. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
+Five heroes have dialogue in every UI language. All 17 retain their combat sounds. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
-All 63 recordings ship with the game. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
+The game installs 31 recordings. The remaining 36 stay in the source collection for future use. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
 
 ## Controls
 
@@ -109,7 +111,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.6.2/MilkyHonor-1.6.2.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.7.0/MilkyHonor-1.7.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
 
 From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -222,7 +224,7 @@ npm run dev
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.
 - `npm run test:finale` checks the 2.4-second winning sequence in an isolated browser fixture. It captures the overload, impact, aftermath and final panel for both players and spectators.
-- `npm run test:sfx` checks all 45 [credited effects](docs/sound-credits.md), an offline byte range, synthesized sounds during load, and a full-volume ten-hero mix. `npm run test:music` checks track changes, playback and language selection. Set `MOBILE_WEBKIT=1` to repeat either run in mobile WebKit.
+- `npm run test:sfx` checks all 45 [credited effects](docs/sound-credits.md), an offline byte range, synthesized sounds during load, and a full-volume ten-hero mix. `npm run test:music` checks all 14 tracks, rotation, lock, offline fallback and cached byte ranges. Set `MOBILE_WEBKIT=1` to repeat either run in mobile WebKit.
 - `npm run test:response` holds incoming packets in Chromium or mobile WebKit, checks first-paint audio and buttons in a real room, then releases the replies to check cooldowns and duplicate sounds. Run it after a build.
 - `npm run measure:deadlines` samples 240 live scheduler deadlines with two local player streams and eight bots. It reports lateness at the start of room processing, excluding simulation, transport and display time. Run `npm run measure:deadlines -- 600` for 30 seconds.
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
@@ -230,6 +232,7 @@ npm run dev
 - `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in Classic and Duel.
 - `npm run test:equipment` opens an existing v1 save, changes plans, scrolls the shelves, buys all six slots and exchanges all four replacements through a test WebSocket host. Use `GEAR_LANG=en` or `GEAR_LANG=cn` to change language. Chromium uses touch swipes. `MOBILE_WEBKIT=1` uses native smooth scrolling and touch taps in iPhone emulation.
+- `npm run test:shop-scroll` checks unchanged native scroll offsets and button identity through selection, pre-order, purchase and sale on a touch client.
 - `npm run test:vamp` measures the shop and quick buys on desktop, compact screens and simulated phone safe areas. It buys all seven new items, then checks healing and an overheal shield from real basic attacks in a loopback match. The same browser and language options apply.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.
@@ -255,7 +258,7 @@ The game ships with finished clips. Building and playing never invoke the genera
 - Run `npm run voices:check` for a local decode, level and duration check with FFmpeg. Set `FFMPEG` to its executable path if needed. The unit suite checks each MPEG frame without FFmpeg.
 - To author a new cast, use FFmpeg with libmp3lame and a [private cast file](scripts/voice-cast.ts) outside this project. Supply a distinct authorized voice for each synthesized hero, the exact game transcripts, acting directions, pace and pitch. Hero recordings have no fallback to the TV commentators. Keep voice references, source recordings and credentials private.
 - Put `FISH_AUDIO_API_KEY` in your private home `~/.env`. Run `npm run voices:generate -- --blueprint "$CAST" --hero=cat --cue=select` with `CAST` set to the file path. Omit both filters to rebuild the bank. Fish Audio s3-pro can charge for every new request. The tool reuses matching takes in a private `.hero-takes` directory beside the cast file. Add `--cache-only` to prevent all requests or `--force` with a specific hero and cue to redo one take.
-- A local PCM WAV or MP3 and its SHA-256 can replace a generated source. A mastered clip is copied exactly. Pin the primary 奶蛙 and 奶粉 recordings as masters when regenerating a bank. The tool checks all numbered alternates without processing them. A verified CC0 effect plays after a 45 ms gap if the complete file fits in 2.30 seconds. Listen through the final clips and check the [production notes](docs/art.md) before distributing a new bank.
+- A local PCM WAV or MP3 and its SHA-256 can replace a generated source. A mastered clip is copied exactly. Pin the supplied 奶蛙, 奶粉, 小奶蛙 and 西格瑪奶蛙 recordings as masters when regenerating a bank. The tool checks all numbered alternates without processing them. A verified CC0 effect plays after a 45 ms gap if the complete file fits in 2.30 seconds. Listen through the final clips and check the [production notes](docs/art.md) before distributing a new bank.
 - Run `npm run test:skill-copy` after building to check the localized ability dialogs, combat panels, death recap and accessible controls. Add `MOBILE_WEBKIT=1` for WebKit.
 - `npm run test:voice-play` instruments real Web Audio sources and tests the offline recordings, saved preferences, solo and LAN casts, queued takedown, and cooldowns. Add `MOBILE_WEBKIT=1` for WebKit.
 

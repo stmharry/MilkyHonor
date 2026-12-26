@@ -169,3 +169,86 @@ test('shop checks the current life on quick buy and sell, and keeps locked preor
   paint()
   assert.equal(buttons[0].dataset.order, undefined)
 })
+
+test('market preserves shelf, category rail and detail offsets until the player switches tabs or items', () => {
+  const { b, u, sent } = seat()
+  u.gold = 15000
+  const quick = Object.assign(element(), { ownerDocument: { createElement: element }, append() {} })
+  const shop = new Shop(b, quick)
+  const panel = element()
+  const shelf = element(),
+    details = element(),
+    nav = element()
+  const nodes = new Map([
+    ['.mh-shelf', shelf],
+    ['.mh-details', details],
+    ['nav', nav],
+  ])
+  Object.assign(panel, { querySelector: (key: string) => nodes.get(key) ?? element() })
+  // Model a WebKit scroller losing its position as soon as its children are replaced.
+  let rebuilds = 0,
+    writes = 0,
+    offset = 0
+  Object.defineProperties(shelf, {
+    innerHTML: {
+      set() {
+        offset = 0
+        rebuilds++
+      },
+    },
+    scrollTop: {
+      get() {
+        return offset
+      },
+      set(y) {
+        offset = y
+        writes++
+      },
+    },
+  })
+  shop.open(panel)
+  nav.scrollTop = 149
+  shop.handle(panel, { group: 'physical' })
+  assert.equal(shelf.scrollTop, 0)
+  shelf.scrollTop = 165
+  const before = { writes, rebuilds }
+  shop.handle(panel, { item: 'glaive' })
+  details.scrollTop = 43
+  shop.handle(panel, { orderToggle: '1' })
+  assert.equal(details.scrollTop, 43)
+  shop.buy('glaive')
+  assert.deepEqual(sent.at(-1), { action: { type: 'buy', item: 'glaive' } })
+  u.items = ['glaive']
+  shop.update(panel)
+  shop.handle(panel, { slot: '0' })
+  assert.equal(details.scrollTop, 43)
+  shop.handle(panel, { sell: '1' })
+  u.items = []
+  u.gold++
+  shop.update(panel)
+  assert.equal(details.scrollTop, 43)
+  shop.handle(panel, { item: 'axe' })
+  assert.equal(details.scrollTop, 0)
+  shop.handle(panel, { group: 'physical' })
+  assert.equal(shelf.scrollTop, 165)
+  assert.deepEqual({ writes, rebuilds }, before, 'same tab never writes scrollTop or replaces buttons')
+  shop.handle(panel, { group: 'defense' })
+  assert.equal(shelf.scrollTop, 0)
+  assert.equal(nav.scrollTop, 149)
+  shop.handle(panel, { preset: '0' })
+  shelf.scrollTop = 72
+  shop.handle(panel, { preset: '0' })
+  assert.equal(shelf.scrollTop, 72)
+  shop.handle(panel, { preset: '1' })
+  assert.equal(shelf.scrollTop, 0)
+  // Consuming a shell changes the current plan in place. Restore the old offset.
+  u.build = ['shell', 'grip', 'axe']
+  const fresh = new Shop(b, quick)
+  fresh.open(panel)
+  shelf.scrollTop = 39
+  const previous = rebuilds
+  u.state.shellUses = 2
+  fresh.update(panel)
+  assert.equal(rebuilds, previous + 1)
+  assert.equal(shelf.scrollTop, 39)
+})

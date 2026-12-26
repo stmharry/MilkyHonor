@@ -6,7 +6,7 @@ import { Sfx } from './sfx.ts'
 export class Sound {
   readonly effects = new Sfx(() => this.sync())
   readonly heroes = new HeroVoices(() => this.effects.voiceBus())
-  readonly music = new Soundtrack()
+  readonly music = new Soundtrack(prefs.musicMode)
   private unlocked = false
   private away = false
   constructor() {

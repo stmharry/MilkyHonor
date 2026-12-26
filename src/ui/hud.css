@@ -823,6 +823,7 @@
   min-width: 0;
   min-height: 0;
   overflow-x: hidden;
+  overflow-anchor: none;
   scroll-padding-block: var(--gap);
 }
 .mh-presets {

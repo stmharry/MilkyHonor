@@ -29,8 +29,14 @@ const groups: Record<string, Words> = {
 }
 
 const groupIcons: Record<string, string> = {
-  plan: 'star', boots: 'item-flippers', physical: 'sword', magic: 'rune',
-  defense: 'shield', jungle: 'jungle', support: 'roam', parts: 'bag',
+  plan: 'star',
+  boots: 'item-flippers',
+  physical: 'sword',
+  magic: 'rune',
+  defense: 'shield',
+  jungle: 'jungle',
+  support: 'roam',
+  parts: 'bag',
 }
 
 const swapNames: Record<(typeof replacements)[number], Words> = {
@@ -138,7 +144,9 @@ export class Shop {
     if (stamp === this.lastQuick) return
     this.lastQuick = stamp
     if (this.orders.length) this.orders = preorders(u, this.orders)
-    const { ids, order } = locked ? { ids: [], order: undefined } : quickOffer(this.planned(u), sale, this.orders)
+    const { ids, order } = locked
+      ? { ids: [], order: undefined }
+      : quickOffer(this.planned(u), sale, this.orders)
     const key = locked + '|' + ids.join() + '|' + u.items.join() + '|' + sale + '|' + order
     if (this.offers === key) return
     this.offers = key
@@ -157,8 +165,8 @@ export class Shop {
         button.dataset.buy = id
         if (order) button.dataset.order = order
         else delete button.dataset.order
-        button.innerHTML = art(id) + '<b>' + name(l, id) + '</b><span></span>' +
-          (order ? '<i>' + this.badge + '</i>' : '')
+        button.innerHTML =
+          art(id) + '<b>' + name(l, id) + '</b><span></span>' + (order ? '<i>' + this.badge + '</i>' : '')
       }
       const hint =
         tx(l, '購買', 'Buy', '购买') +
@@ -204,7 +212,9 @@ export class Shop {
     this.back = []
     panel.innerHTML = `<div class="mh-market">
       <nav>${Object.entries(groups)
-        .map(([group, w]) => `<button data-group="${group}">${icon(groupIcons[group], 22)}${tr(l, w)}</button>`)
+        .map(
+          ([group, w]) => `<button data-group="${group}">${icon(groupIcons[group], 22)}${tr(l, w)}</button>`,
+        )
         .join('')}</nav>
       <div class="mh-presets" role="group" aria-label="${tx(l, '出裝方案', 'Build plan', '出装方案')}">
         ${this.presets.map((p) => `<button data-preset="${p.index}">${escapeText(tr(l, p.name))}</button>`).join('')}
@@ -214,7 +224,7 @@ export class Shop {
       ${this.b.mode === 'aram' ? '<div class="mh-shop-rule" role="status"></div>' : ''}
       <div class="mh-shop-actions"><button class="mh-order" data-order-toggle="1"></button><button class="mh-trade"></button></div></section>
       <aside class="mh-order-queue" hidden></aside>
-      <footer><strong>${icon('coin', 18)}<span></span></strong><div></div></footer>
+      <footer><strong>${icon('coin', 18)}<span></span></strong><div>${'<i></i>'.repeat(6)}</div></footer>
     </div>`
     this.update(panel)
   }
@@ -242,6 +252,7 @@ export class Shop {
       this.b.send({ action: { type: 'swap', index: this.slot, item: id, from: this.selected } })
       return
     } else if (data.group || data.preset !== undefined) {
+      if (data.group === this.group || (this.group === 'plan' && Number(data.preset) === this.preset)) return
       if (data.preset !== undefined) {
         const index = Number(data.preset)
         if (!this.presets.some((p) => p.index === index)) return
@@ -254,7 +265,6 @@ export class Shop {
       this.selected = next?.id ?? this.list(u)[0]
       this.slot = -1
       this.back = []
-      panel.querySelector('.mh-shelf')!.scrollTop = 0
     } else if (data.part) {
       this.back.push(this.selected)
       this.selected = data.part
@@ -272,11 +282,11 @@ export class Shop {
       if (this.b.mode === 'aram') return
       this.slot = -1
     } else return
-    this.inventory = ''
-    panel.querySelector('.mh-details')!.scrollTop = 0
     this.update(panel)
     if (slotFocus)
-      panel.querySelector<HTMLElement>('.mh-swaps, [data-slot][aria-pressed="true"]')?.focus({ preventScroll: true })
+      panel
+        .querySelector<HTMLElement>('.mh-swaps, [data-slot][aria-pressed="true"]')
+        ?.focus({ preventScroll: true })
   }
 
   // A branch can contain the same ingredient twice. Mark each consumed slot at most once.
@@ -316,15 +326,101 @@ export class Shop {
       <small>${credit}</small>${buttons}</div>`
   }
 
+  // Keep the actual hit targets alive across taps and authoritative inventory updates.
+  // Writing scrollTop, even to the same value, can interrupt a WebKit fling.
+  private updateShelf(shelf: HTMLElement, u: Unit, sale: boolean) {
+    const l = this.b.lang
+    const plan = this.group === 'plan' ? buildSteps(this.planned(u)) : []
+    const next = plan.findIndex((step) => !step.owned)
+    const list = this.list(u)
+    const tab = this.group + '|' + this.preset
+    const key = tab + '|' + list.join()
+    const rebuild = shelf.dataset.list !== key
+    const top = rebuild && shelf.dataset.tab === tab ? shelf.scrollTop : 0
+    if (rebuild) {
+      shelf.dataset.list = key
+      shelf.dataset.tab = tab
+      shelf.classList.toggle('mh-plan', this.group === 'plan')
+      shelf.innerHTML = list
+        .map(
+          (id, i) => `<button data-item="${id}">
+          ${plan.length ? '<b class="mh-step">' + (i + 1) + '</b>' : ''}
+          ${art(id)}<span>${name(l, id)}</span><strong></strong><i hidden></i></button>`,
+        )
+        .join('')
+    }
+    shelf.querySelectorAll<HTMLButtonElement>('[data-item]').forEach((button, i) => {
+      const id = list[i]
+      const owned = plan[i]?.owned ?? u.items.includes(id)
+      const n = this.orders.indexOf(id)
+      const pressed = String(this.slot === -1 && this.selected === id)
+      if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed)
+      if (i === next) button.setAttribute('aria-current', 'step')
+      else button.removeAttribute('aria-current')
+      button.toggleAttribute('data-owned', owned)
+      button.toggleAttribute('data-queued', n !== -1)
+      const price = button.querySelector('strong')!
+      const cost = quote(u, id, sale).cost
+      const state = (owned ? 'owned' : i === next ? 'next' : '') + cost
+      if (price.dataset.price !== state) {
+        price.dataset.price = state
+        const marker = owned
+          ? icon('check', 15)
+          : i === next
+            ? '<small>' + tx(l, '下一件', 'Next', '下一件') + '</small>'
+            : ''
+        price.innerHTML = marker + cost
+      }
+      const badge = button.querySelector('i')!
+      badge.hidden = n === -1
+      label(badge, n === -1 ? '' : this.badge + ' ' + (n + 1))
+    })
+    if (rebuild) shelf.scrollTop = top
+  }
+
+  private updateSlots(tray: HTMLElement, ids: string[]) {
+    tray.querySelectorAll<HTMLElement>(':scope > *').forEach((cell, i) => {
+      const id = ids[i]
+      if (!id) {
+        if (cell.dataset.slot !== undefined) cell.outerHTML = '<i></i>'
+        return
+      }
+      if (cell.dataset.slot === undefined) {
+        const button = tray.ownerDocument.createElement('button')
+        button.dataset.slot = String(i)
+        cell.replaceWith(button)
+        cell = button
+      }
+      if (cell.dataset.equipped !== id) {
+        cell.dataset.equipped = id
+        cell.title = tr(this.b.lang, items[id].name)
+        cell.setAttribute('aria-label', cell.title)
+        cell.innerHTML = art(id)
+      }
+      cell.setAttribute('aria-pressed', String(i === this.slot))
+    })
+  }
+
   update(panel: HTMLElement) {
     const { lang: l } = this.b
     const u = this.b.me(),
       sale = discount(this.b.frame(), u.team)
-    const ids = u.items,
-      key = ids.join() + '|' + sale + '|' + this.orders.join() + '|' + u.state.shellUses
+    const ids = u.items
     const id = this.selected,
       it = items[id]
     if (this.slot !== -1 && ids[this.slot] !== id) this.slot = -1
+    const key = [
+      ids.join(),
+      sale,
+      this.orders.join(),
+      u.state.shellUses,
+      this.group,
+      this.preset,
+      id,
+      this.slot,
+      this.back.length,
+      this.group === 'plan' ? u.build.join() : '',
+    ].join('|')
     const selling = this.slot !== -1
     const q = quote(u, id, sale)
     const btn = panel.querySelector<HTMLButtonElement>('.mh-trade')!
@@ -336,8 +432,18 @@ export class Shop {
       label(
         rule,
         locked
-          ? tx(l, '已離開基地，陣亡後可買賣', 'Left base · Buy or sell after death', '已离开基地，阵亡后可买卖')
-          : tx(l, '陣亡時或離開基地前可買賣', 'Buy or sell while dead or before leaving base', '阵亡时或离开基地前可买卖'),
+          ? tx(
+              l,
+              '已離開基地，陣亡後可買賣',
+              'Left base · Buy or sell after death',
+              '已离开基地，阵亡后可买卖',
+            )
+          : tx(
+              l,
+              '陣亡時或離開基地前可買賣',
+              'Buy or sell while dead or before leaving base',
+              '阵亡时或离开基地前可买卖',
+            ),
       )
     }
     const swapping = selling && ids.length === 6
@@ -353,6 +459,8 @@ export class Shop {
     }
     this.swapAccess = access
     this.inventory = key
+    const nav = panel.querySelector('nav')!
+    const navTop = nav.scrollTop
     for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-group]'))
       button.setAttribute('aria-pressed', String(button.dataset.group === this.group))
     panel.querySelector<HTMLElement>('.mh-presets')!.hidden = this.group !== 'plan' || !this.presets.length
@@ -366,37 +474,37 @@ export class Shop {
     orderButton.setAttribute('aria-pressed', String(ordered))
     const queue = panel.querySelector<HTMLElement>('.mh-order-queue')!
     queue.hidden = !this.orders.length
-    queue.innerHTML =
-      '<b>' +
-      this.orderLabel +
-      '</b>' +
-      this.orders
-        .map((goal, i) => {
-          const label = this.cancelLabel + ' ' + name(l, goal)
-          return `<button data-cancel-order="${goal}" title="${label}" aria-label="${label}">${art(goal)}<i>${i + 1}</i>${icon('close', 12)}</button>`
-        })
-        .join('')
-    const plan = this.group === 'plan' ? buildSteps(this.planned(u)) : []
-    const next = plan.findIndex((s) => !s.owned)
-    const shelf = panel.querySelector<HTMLElement>('.mh-shelf')!
-    shelf.classList.toggle('mh-plan', this.group === 'plan')
-    shelf.innerHTML = this.list(u)
-      .map((k, i) => {
-        const cost = quote(u, k, sale).cost
-        const owned = plan[i]?.owned ?? ids.includes(k)
-        const n = this.orders.indexOf(k)
-        const nextUp = i === next ? tx(l, '下一件', 'Next', '下一件') : ''
-        return `<button data-item="${k}" aria-pressed="${!selling && id === k}" ${nextUp ? 'aria-current="step"' : ''} ${owned ? 'data-owned' : ''} ${n >= 0 ? 'data-queued' : ''}>
-          ${plan.length ? '<b class="mh-step">' + (i + 1) + '</b>' : ''}
-          ${art(k)}<span>${name(l, k)}</span>
-          <strong>${owned ? icon('check', 15) : nextUp ? '<small>' + nextUp + '</small>' : ''}${cost}</strong>
-          ${n >= 0 ? '<i>' + this.badge + ' ' + (n + 1) + '</i>' : ''}</button>`
-      })
-      .join('')
+    if (queue.dataset.queue !== this.orders.join()) {
+      queue.dataset.queue = this.orders.join()
+      queue.innerHTML =
+        '<b>' +
+        this.orderLabel +
+        '</b>' +
+        this.orders
+          .map((goal, i) => {
+            const label = this.cancelLabel + ' ' + name(l, goal)
+            return `<button data-cancel-order="${goal}" title="${label}" aria-label="${label}">${art(goal)}<i>${i + 1}</i>${icon('close', 12)}</button>`
+          })
+          .join('')
+    }
+    this.updateShelf(panel.querySelector('.mh-shelf')!, u, sale)
+    if (nav.scrollTop !== navTop) nav.scrollTop = navTop
+    this.updateSlots(panel.querySelector('footer div')!, ids)
     const parts = q.consume.map((i) => ids[i])
-    const upgrades = itemList.filter((p) => p.parts.includes(id)).map((it) => it.id)
     const refund = Math.floor(it.price * 0.6)
-    panel.querySelector('.mh-details')!.innerHTML = `
+    const details = panel.querySelector<HTMLElement>('.mh-details')!
+    const detailKey = [
+      id,
+      this.back.length > 0,
+      parts.join(),
+      swapping ? [this.slot, ids.join(), sale, u.state.shellUses].join() : '',
+    ].join('|')
+    if (details.dataset.view !== detailKey) {
+      const top = details.dataset.itemId === id ? details.scrollTop : 0
+      details.dataset.itemId = id
+      details.dataset.view = detailKey
+      const upgrades = itemList.filter((p) => p.parts.includes(id)).map((it) => it.id)
+      details.innerHTML = `
       <header>${this.back.length ? `<button data-parent="1" aria-label="${tx(l, '返回', 'Back')}">${icon('back', 18)}</button>` : ''}
         ${art(id)}<b>${name(l, id)}</b></header>
       ${swapping ? this.swapButtons(u, sale, locked, refund) : ''}
@@ -413,11 +521,8 @@ export class Shop {
           : ''
       }
       <em>${tr(l, it.flavor)}</em>`
-    panel.querySelector('footer div')!.innerHTML = Array.from({ length: 6 }, (_, i) =>
-      ids[i]
-        ? `<button data-slot="${i}" aria-pressed="${i === this.slot}" title="${name(l, ids[i])}" aria-label="${name(l, ids[i])}">${art(ids[i])}</button>`
-        : '<i></i>',
-    ).join('')
+      details.scrollTop = top
+    }
     delete btn.dataset.buy
     delete btn.dataset.sell
     if (selling) {

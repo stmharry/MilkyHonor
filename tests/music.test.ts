@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { Soundtrack, playlists, trackNames } from '../src/view/music.ts'
+import { Soundtrack, playlists, trackNames, musicMode,coreTracks,tracks } from '../src/view/music.ts'
 
 import type { TestContext } from 'node:test'
 import { Sound } from '../src/view/audio.ts'
@@ -23,6 +23,7 @@ class Source extends Node {
   onended?: () => void
   offset = 0
   stopped = false
+  loop = false
   constructor(readonly context: Context) {
     super()
   }
@@ -85,41 +86,36 @@ function fixture(t: TestContext) {
   })
   return { ctx, player, sync, urls }
 }
-test('all seven playlist entries resolve to local MP3s, with six compact stereo original/remix masters', () => {
-  assert.deepEqual(playlists.lobby, [
-    'milky-rollcall',
-    'milky-lofi',
-    'milky-jazz',
-    'milky-chiptune',
-    'milky-guofeng',
-    'milky-edm',
-  ])
-  assert.deepEqual(playlists.battle, [
-    'milky-guofeng',
-    'milky-edm',
-    'across-the-tea-gardens',
-    'milky-chiptune',
-  ])
+test('all 14 local songs have three labels, with seven 96 kbps stereo World Tour masters', () => {
+  assert.equal(tracks.length,14)
+  assert.deepEqual(coreTracks,['milky-rollcall','milky-lofi','milky-guofeng','milky-edm'])
+  const tour=new Set(['milky-swing','milky-funk','milky-latin','milky-eurobeat','milky-celtic','milky-matsuri','milky-bollywood'])
+  for (const list of Object.values(playlists)){
+    assert.equal(new Set(list).size,list.length)
+    assert(list.filter(track=>tour.has(track)).length>=4)
+    assert(list.filter(track=>coreTracks.includes(track)).length>=2)
+  }
   const catalog = new Set([...playlists.lobby, ...playlists.battle])
   assert.deepEqual([...catalog].sort(), Object.keys(trackNames).sort())
   for (const id of catalog) {
     assert(trackNames[id].length === 3 && trackNames[id].every(Boolean))
     const data = readFileSync('public/audio/' + id + '.mp3')
     if (!id.startsWith('milky-')) continue
-    assert(data.length >= 350000 && data.length <= 650000)
+    const extended = tour.has(id)
+    assert(data.length >= 350000 && data.length <= 722000)
     let pos = 0,
       seconds = 0
     while (pos < data.length) {
       assert.equal(data[pos], 255)
       assert.equal(data[pos + 1] & 254, 250)
-      assert.equal(data[pos + 2] >>> 4, 8, id + ' at ' + pos)
+      assert.equal(data[pos + 2] >>> 4, extended ? 7:8, id + ' at ' + pos)
       assert(data[pos + 3] >> 6 < 3, id)
       const rate = [44100, 48000, 32000][(data[pos + 2] >> 2) & 3]
       seconds += 1152 / rate
-      pos += Math.floor((144 * 112000) / rate) + ((data[pos + 2] >> 1) & 1)
+      pos += Math.floor((144 * (extended?96000:112000)) / rate) + ((data[pos + 2] >> 1) & 1)
     }
     assert.equal(pos, data.length)
-    assert(seconds >= 30 && seconds <= 60)
+    assert(seconds >= (extended?45:30) && seconds <= 60.1)
   }
 })
 
@@ -129,7 +125,7 @@ test('single Web Audio mix advances on a real end, carries a shared song and pre
   assert.equal(urls.length, 0)
   sync(0.21)
   await flush()
-  assert.deepEqual(player.current, { id: 'milky-rollcall', position: 1, count: 6, playing: true })
+  assert.deepEqual(player.current, { id: 'milky-rollcall', position: 1, count: playlists.lobby.length, playing: true })
   player.select(false)
   sync(0.25)
   assert.equal(urls.length, 1)
@@ -144,15 +140,14 @@ test('single Web Audio mix advances on a real end, carries a shared song and pre
   assert.equal(player.current.id, 'milky-guofeng')
   player.select(false)
   await flush()
-  assert.equal(player.current.id, 'milky-jazz')
+  assert.equal(player.current.id, 'milky-swing')
   player.select(true)
   await flush()
-  assert.equal(player.current.id, 'milky-edm')
-  ctx.last.onended!()
-  await flush()
+  assert.equal(player.current.id, 'milky-eurobeat')
+  for (const id of playlists.battle.slice(2,7)) {ctx.last.onended!(); await flush();assert.equal(player.current.id,id)}
   assert.equal(player.current.id, 'across-the-tea-gardens')
   assert(ctx.gains[0].gain.value > 0.38 && ctx.gains[0].gain.value < 0.4)
-  for (const id of ['milky-chiptune', ...playlists.battle]) {
+  for (const id of [...playlists.battle.slice(7),...playlists.battle]) {
     ctx.last.onended!()
     await flush()
     assert.equal(player.current.id, id)
@@ -189,7 +184,7 @@ test('stop is not a natural end, paused time does not elapse and resumes use dec
   assert.equal(player.current.id, 'milky-lofi')
   player.next()
   await flush()
-  assert.equal(player.current.id, 'milky-jazz')
+  assert.equal(player.current.id, 'milky-swing')
   assert.equal(seen.at(-1), 'milky-lofi')
 })
 test('stale decodes cannot take over and a shared song crosses scenes without restart', async (t) => {
@@ -205,7 +200,7 @@ test('stale decodes cannot take over and a shared song crosses scenes without re
   sync(0.4)
   await flush()
   ctx.decodeAudioData = initial
-  for (let i = 0; i < 4; i++) player.next()
+  for (let i = 0; i < playlists.lobby.indexOf('milky-guofeng'); i++) player.next()
   await flush()
   complete()
   await flush()
@@ -215,9 +210,9 @@ test('stale decodes cannot take over and a shared song crosses scenes without re
   player.select(true)
   assert.equal(urls.length, count)
   assert.equal(ctx.sources.length, 1)
-  assert.equal(player.current.count, 4)
+  assert.equal(player.current.count, playlists.battle.length)
   player.select(false)
-  assert.equal(player.current.id, 'milky-edm')
+  assert.equal(player.current.id, 'milky-latin')
 })
 test('decode errors skip at most one rotation until explicit retry', async (t) => {
   const { player, ctx, sync, urls } = fixture(t)
@@ -288,8 +283,10 @@ test('iOS pagehide without pageshow, stalled interruption and closed context rec
   assert.equal(ctx.last.offset, 7)
   assert(sound.music.current.playing)
   assert.equal(sound.effects.voiceBus()!.master.gain.value, prefs.effects)
-  sound.heroes.select('cat')
+  const beforePick=ctx.sources.length
+  sound.heroes.select('soy')
   await flush()
+  assert.equal(ctx.sources.length,beforePick+1)
   assert.equal(ctx.last.buffer?.duration, 35)
   ctx.change('interrupted')
   ctx.stalled = true
@@ -319,4 +316,62 @@ test('iOS pagehide without pageshow, stalled interruption and closed context rec
   dispatch('pageshow')
   assert(sound.music.current.playing)
   sound.effects.dispose()
+})
+
+test('a locked song loops across scene changes, mute and several full passes without redownloading', async t=>{
+ const {player,ctx,urls,sync}=fixture(t)
+ assert.equal(player.selected,'auto')
+ player.choose('milky-bollywood')
+ assert.equal(urls.length,0)
+ sync(.21);await flush()
+ assert(ctx.last.loop)
+ const source=ctx.last
+ ctx.currentTime+=74.75
+ player.select(true)
+ assert.equal(ctx.last,source)
+ sync(0);sync(.21)
+ assert.equal(ctx.last.offset,4.75)
+ assert.equal(urls.length,1)
+ assert.equal(player.current.id,'milky-bollywood')
+ player.next();await flush()
+ assert.equal(player.selected,'milky-matsuri')
+ assert(ctx.last.loop)
+ const playing=ctx.last
+ player.choose('auto')
+ assert.equal(ctx.last,playing)
+ assert(!ctx.last.loop)
+ ctx.last.onended!();await flush()
+ assert.equal(player.current.id,'milky-funk')
+ assert(!ctx.last.loop)
+})
+test('offline lock plays the core fallback then restores exactly that lock when online',async t=>{
+ const ctx=new Context(),player=new Soundtrack('milky-celtic')
+ let online=false
+ const calls:string[]=[]
+ t.mock.method(globalThis,'fetch',async(url:string)=>{
+   calls.push(url)
+   return !online && url.endsWith('milky-celtic.mp3')?new Response(null,{status:503}):new Response('music')
+ })
+ player.sync(.3,ctx as unknown as AudioContext);await flush()
+ assert(player.usingFallback)
+ assert.equal(player.selected,'milky-celtic')
+ assert.equal(player.current.id,'milky-rollcall')
+ assert(ctx.last.loop && player.current.playing)
+ player.select(true);await flush()
+ assert.equal(calls.length,2)
+ online=true;player.retry();await flush()
+ assert.equal(player.current.id,'milky-celtic')
+ assert(!player.usingFallback)
+ assert(ctx.last.loop)
+ assert.equal(calls.length,3)
+})
+test('the two-track decoded cache evicts old tracks and validates untrusted saved choices',async t=>{
+ for(const input of ['../remote','constructor','__proto__','',null,[],3,{}]) assert.equal(musicMode(input),'auto')
+ for(const id of tracks)assert.equal(musicMode(id),id)
+ const {player,urls,sync}=fixture(t)
+ sync(.5);await flush()
+ for(const id of ['milky-funk','milky-rollcall','milky-swing','milky-rollcall','milky-funk'] as const){
+   player.choose(id);await flush()
+ }
+ assert.deepEqual(urls.map(u=>u.split('/').pop()),['milky-rollcall.mp3','milky-funk.mp3','milky-swing.mp3','milky-funk.mp3'])
 })

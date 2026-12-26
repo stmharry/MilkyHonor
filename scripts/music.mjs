@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { playTest } from './play-test.mjs'
-import { playlists, trackNames } from '../src/view/music.ts'
+import { playlists, trackNames,coreTracks } from '../src/view/music.ts'
 
 function observe() {
   const probe = (window.tracks = {
@@ -36,6 +36,16 @@ function observe() {
       }
     }
     return result
+  }
+  const match=CacheStorage.prototype.match
+  CacheStorage.prototype.match=async function(...args){
+    const response=await match.apply(this,args)
+    const id=String(args[0]).match(/\/audio\/([^/]+)\.mp3$/)?.[1]
+    if(id && response) {
+      const read=response.arrayBuffer.bind(response)
+      response.arrayBuffer=async()=>{const bytes=await read();urls.set(bytes,id);return bytes}
+    }
+    return response
   }
   const decode = AudioContext.prototype.decodeAudioData
   AudioContext.prototype.decodeAudioData = function (...args) {
@@ -104,31 +114,38 @@ function observe() {
 }
 await playTest(
   'music',
-  async ({ page, context, ready, shot, resize, tap }) => {
+  async ({ page, context, ready, shot, resize, tap, game }) => {
     await page.locator('.release .ready').waitFor({ timeout: 55000 })
     await page.addInitScript(observe)
-    await context.setOffline(true)
-    await page.reload()
-    await ready()
+    // Chromium can reset navigator.onLine on a controlled reload, while the
+    // service worker still has an independent connection to the origin.
+    const downloads=[]
+    game?.server.on('request',req=>{
+      if (req.url.includes('/audio/') && req.url.includes('.mp3')) downloads.push(req.url.split('?')[0])
+    })
+    const offlineReload=async()=>{
+      await context.setOffline(true)
+      await page.reload()
+      await ready()
+      if (await page.evaluate(()=>navigator.onLine)) {
+        await context.setOffline(false)
+        await context.setOffline(true)
+      }
+      await page.waitForFunction(()=>!navigator.onLine)
+    }
+    await offlineReload()
     assert.equal(await page.evaluate(() => tracks.contexts.size), 0)
     const ids = Object.keys(trackNames)
-    const ranges = await page.evaluate(async (ids) => {
-      const results = []
-      for (const id of ids) {
-        const range = await fetch('./audio/' + id + '.mp3', { headers: { Range: 'bytes=8-31' } })
-        results.push([
-          range.status,
-          range.headers.get('content-range'),
-          ...new Uint8Array(await range.arrayBuffer()),
-        ])
-      }
-      return results
-    }, ids)
-    for (const [index, id] of ids.entries()) {
-      const bytes = readFileSync('public/audio/' + id + '.mp3')
-      assert.deepEqual(ranges[index], [206, 'bytes 8-31/' + bytes.length, ...bytes.subarray(8, 32)])
-    }
-    console.log('All 7 offline ranges match the masters')
+    const listStored = async()=>page.evaluate(async()=>{
+      const key=(await caches.keys()).find(k=>k.startsWith('milky-honor/'))
+      const cache=await caches.open(key)
+      return (await cache.keys()).map(r=>new URL(r.url).pathname.match(/\/audio\/([^/]+)\.mp3$/)?.[1]).filter(Boolean).sort()
+    })
+    assert.deepEqual(await listStored(),[...coreTracks,'sfx-sprite'].sort())
+    console.log('First install stores only four songs and the effects sprite')
+    const selector=page.locator('[data-track-mode]')
+    const choose=async id=>{await selector.selectOption(id);assert.equal(await selector.inputValue(),id)}
+    const savedMode=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('milky-honor.preferences.1')).musicMode)
     const open = () => tap('[data-act=settings]')
     const close = () => tap('dialog[open] header [data-dismiss]')
     const next = () => tap('[data-next-track]')
@@ -187,8 +204,9 @@ await playTest(
         tracks.source.playbackRate.value = 32
       })
     }
-    const [roll, lofi, jazz, chip, flute, edm] = playlists.lobby
-    const gardens = playlists.battle[2]
+    const [roll, lofi, swing, jig] = playlists.lobby
+    const [flute, drift] = playlists.battle
+    const gardens = 'across-the-tea-gardens'
     await open()
     await playing(roll)
     await shot('roll-call')
@@ -208,21 +226,47 @@ await playTest(
     await finish()
     await playing(lofi)
     assert.deepEqual((await summary()).ended, [roll])
+    assert.equal(await selector.inputValue(),'auto')
+    await choose('milky-bollywood')
+    await playing(roll)
+    assert.equal(await savedMode(),'milky-bollywood')
+    assert.deepEqual(await listStored(),[...coreTracks,'sfx-sprite'].sort())
+    assert.deepEqual(downloads,[])
+    await context.setOffline(false)
+    await playing('milky-bollywood')
+    assert.deepEqual(await listStored(),[...coreTracks,'sfx-sprite','milky-bollywood'].sort())
+    const slices=await page.evaluate(()=>Promise.all(['bytes=0-1','bytes=-12','bytes=321-342'].map(async range=>{
+      const r=await fetch('./audio/milky-latin.mp3',{headers:{Range:range}})
+      return [r.status,...new Uint8Array(await r.arrayBuffer())]
+    })))
+    const latin=readFileSync('public/audio/milky-latin.mp3')
+    assert.deepEqual(slices,[[206,...latin.subarray(0,2)],[206,...latin.subarray(-12)],[206,...latin.subarray(321,343)]])
+    if(game) assert.deepEqual(downloads,['/audio/milky-bollywood.mp3','/audio/milky-latin.mp3'])
+    assert(await page.evaluate(()=>tracks.source.loop))
+    await finish()
+    await page.waitForTimeout(1850)
+    await playing('milky-bollywood')
+    assert.equal((await summary()).played.filter(t=>t==='milky-bollywood').length,1)
     await next()
-    await playing(jazz)
+    await playing('milky-matsuri')
+    assert.equal(await savedMode(),'milky-matsuri')
+    await choose(lofi)
+    await choose('auto')
+    await next()
+    await playing(swing)
     await level(0)
     const saved = await paused()
     await level(35)
-    await playing(jazz)
+    await playing(swing)
     await page.waitForFunction(() => Math.abs(tracks.gain.gain.value - 0.35) < 0.005)
     assert((await time()) >= saved - 0.05)
     await tap('[data-mute]')
     await paused()
     await next()
     await paused()
-    assert.equal(await page.locator('[data-track]').getAttribute('data-track'), chip)
+    assert.equal(await page.locator('[data-track]').getAttribute('data-track'), jig)
     await tap('[data-mute]')
-    await playing(chip)
+    await playing(jig)
     await page.evaluate(() => {
       Object.defineProperty(document, 'hidden', { configurable: true, value: true })
       document.dispatchEvent(new Event('visibilitychange'))
@@ -232,12 +276,12 @@ await playTest(
       delete document.hidden
       document.dispatchEvent(new Event('visibilitychange'))
     })
-    await playing(chip)
+    await playing(jig)
     assert((await time()) >= pos - 0.05)
-    await next()
-    await playing(flute)
-    await next()
-    await playing(edm)
+    for(const id of playlists.lobby.slice(4)){
+      await next()
+      await playing(id)
+    }
     await finish()
     await playing(roll)
     console.log('Real endings, manual skip, mute and hidden-tab pause passed')
@@ -250,6 +294,7 @@ await playTest(
       await tap('[data-lang=' + locale + ']')
       await open()
       await playing(roll, index)
+      assert.deepEqual(await selector.locator('option').evaluateAll(options=>options.map(o=>o.textContent).slice(1)),ids.map(id=>trackNames[id][index]))
       if (index === 1) {
         for (const [w, h] of [
           [320, 568],
@@ -278,24 +323,60 @@ await playTest(
     await playing(flute)
     await shot('duel')
     await finish()
-    await playing(edm)
-    await next()
-    await playing(gardens)
-    await page.waitForFunction(() => tracks.gain.gain.value > 0.53)
-    await next()
-    await playing(chip)
+    await playing(drift)
+    for (const id of playlists.battle.slice(2)){
+      await next()
+      await playing(id)
+      if(id===gardens)await page.waitForFunction(()=>tracks.gain.gain.value>0.53)
+    }
+    assert.deepEqual(await listStored(),[...ids,'sfx-sprite'].sort())
+    await choose(jig)
+    await playing(jig)
+    const beforeReturn=(await summary()).played.length
     await tap('[data-abandon]')
     await tap('[data-leave]')
     await page.locator('[data-act=play]').waitFor()
     await open()
-    await playing(lofi)
+    await playing(jig)
+    assert.equal((await summary()).played.length,beforeReturn,'lock continues uninterrupted from duel to home')
     const report = await summary()
     console.log('Output on a single gesture-unlocked AudioContext', report)
     assert.equal(report.contexts, 1)
     assert.equal(report.media, 0)
     assert.deepEqual(report.errors, [])
-    assert.deepEqual(report.ended, [roll, edm, flute])
-    assert.deepEqual(Object.keys(report.peaks).sort(), ids.sort())
+    assert.deepEqual(report.ended, [roll, playlists.lobby.at(-1), flute])
+    assert.deepEqual(Object.keys(report.peaks).sort(), [...ids].sort())
+    if(game) assert.deepEqual([...downloads].sort(),ids.filter(id=>!coreTracks.includes(id)).map(id=>'/audio/'+id+'.mp3').sort())
+    const count=downloads.length
+    await offlineReload()
+    await open()
+    await playing(jig)
+    assert.equal(await selector.inputValue(),jig)
+    assert(await page.evaluate(()=>tracks.source.loop))
+    await shot('offline-lock')
+    await choose('auto')
+    assert.equal(await savedMode(),'auto')
+    assert(!(await page.evaluate(()=>tracks.source.loop)))
+    await next()
+    await playing(playlists.lobby[4])
+    const ranges = await page.evaluate(async (ids) => {
+      const results = []
+      for (const id of ids) {
+        const range = await fetch('./audio/' + id + '.mp3', { headers: { Range: 'bytes=8-31' } })
+        results.push([
+          range.status,
+          range.headers.get('content-range'),
+          ...new Uint8Array(await range.arrayBuffer()),
+        ])
+      }
+      return results
+    }, ids)
+    for (const [index, id] of ids.entries()) {
+      const bytes = readFileSync('public/audio/' + id + '.mp3')
+      assert.deepEqual(ranges[index], [206, 'bytes 8-31/' + bytes.length, ...bytes.subarray(8, 32)])
+    }
+    assert.equal(downloads.length,count)
+    console.log('All 14 offline ranges match the masters with no origin requests')
   },
   [844, 390],
   process.env.MOBILE_WEBKIT === '1',

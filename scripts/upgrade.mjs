@@ -18,6 +18,13 @@ const clips = next.assets.filter((a) => a.path.startsWith('voices/') && a.path.e
 const bank = 'voices/bank.bin'
 const replacement = new Map()
 const voiceDownloads = []
+const songDownloads = []
+const optional = next.assets.filter(a=>a.optional)
+// Users upgrading from an all-offline release already have some extended
+// tracks. Later releases should carry only tracks that were really heard.
+const heard = old.assets.find(a=>a.optional && optional.some(f=>f.path===a.path && f.sha256===a.sha256))
+const expected = next.assets.filter(a=>!a.optional ||
+  old.assets.some(o=>o.path===a.path && o.sha256===a.sha256 && (!o.optional || o===heard)))
 const prefix = '/MilkyHonor/'
 const types = {
   '.js': 'application/javascript',
@@ -55,6 +62,7 @@ const server = createServer((req, res) => {
     if (broken) corruptDownloads++
     if (!bad && file.startsWith('voices/') && req.url.endsWith('?release=' + next.fingerprint))
       voiceDownloads.push(file)
+    if (folder===after && optional.some(a=>a.path===file)) songDownloads.push(file)
     const data = broken ? Buffer.from('mixed deployment') : get(sticky ? before : folder, file)
     res
       .writeHead(200, { 'Content-Type': types[extname(file)] || 'text/plain', 'Cache-Control': 'no-store' })
@@ -122,6 +130,13 @@ try {
   }
   await page.goto(site)
   await load(old.version)
+  if(heard) {
+    const played=await page.evaluate(async path=>{
+      const response=await fetch(path,{headers:{Range:'bytes=0-7'}})
+      return [response.status, (await response.arrayBuffer()).byteLength]
+    },heard.path)
+    assert.deepEqual(played,[206,8])
+  }
   const active = await page.evaluate(() => navigator.serviceWorker.controller.scriptURL)
   await page.evaluate(() =>
     caches.open('unrelated-cache').then((c) => c.put('/outside', new Response('other app'))),
@@ -191,10 +206,19 @@ try {
     },
     'milky-honor/' + site + '/' + next.revision + '-' + next.fingerprint,
   )
-  assert.deepEqual(available, next.assets.map(({ path }) => new URL(path, site).href).sort())
+  assert.deepEqual(available, expected.map(({ path }) => new URL(path, site).href).sort())
+  assert.deepEqual(songDownloads, [],'upgrading should never fetch optional music')
+  console.log(expected.filter(a=>a.optional).length,'extended tracks reused locally, no music pack downloads')
   await disconnect(true)
   await page.goto(site + '?test=upgrade')
   await load(next.version)
+  for(const file of expected.filter(a=>a.optional)){
+    const result=await page.evaluate(async path=>{
+      const response=await fetch(path,{headers:{Range:'bytes=-13'}})
+      return [response.status,...new Uint8Array(await response.arrayBuffer())]
+    },file.path)
+    assert.deepEqual(result,[206,...get(after,file.path).subarray(-13)])
+  }
   assert.deepEqual(voiceDownloads, clips.length ? [bank] : [])
   if (clips.length) {
     const clip = clips[0]
@@ -235,7 +259,7 @@ try {
     true,
     1,
     'milky-honor/' + site + '/' + next.revision + '-' + next.fingerprint,
-    next.assets.length,
+    expected.length,
   ])
   if (chunks.length) {
     const unavailable = []

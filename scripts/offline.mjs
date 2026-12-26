@@ -1,8 +1,14 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import coreMusic from '../src/view/core-music.json' with { type: 'json' }
+import {hasHeroVoice} from '../src/art/voices.ts'
+const core = new Set([...coreMusic, 'sfx-sprite'].map((id) => 'audio/' + id + '.mp3'))
 const hash = (data) => createHash('sha256').update(data).digest('hex')
-const asset = (path, bytes) => ({ path, bytes: bytes.length, sha256: hash(bytes) })
+const asset = (path, bytes) => ({
+  path, bytes: bytes.length, sha256: hash(bytes),
+  ...(/^audio\/[^/]+\.mp3$/.test(path) && !core.has(path) ? {optional:true} : {}),
+})
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
 let revision = 'local'
 try {
@@ -29,6 +35,14 @@ const assets = readdirSync('dist', { recursive: true })
       statSync('dist/' + path).isFile(),
   )
   .map((path) => path.replaceAll('\\', '/'))
+  .filter((path)=>{
+    const voice=/^voices\/([a-z]+)\/[\w-]+\.mp3$/.exec(path)
+    if (!voice || hasHeroVoice(voice[1])) return true
+    // Vite copies the entire public directory. Omit uncurated recordings
+    // from the generated site, LAN archive, offline bank and its inventory.
+    rmSync('dist/'+path)
+    return false
+  })
   .sort()
   .map((path) => {
     const bytes = readFileSync('dist/' + path)
@@ -64,5 +78,7 @@ console.log(
   assets.length,
   'files',
   assets.reduce((s, a) => s + a.bytes, 0),
-  'bytes',
+  'bytes, including',
+  assets.filter(a => a.optional).reduce((s,a)=>s+a.bytes,0),
+  'on demand',
 )

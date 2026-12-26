@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { setImmediate as flush } from 'node:timers/promises'
-import { voiceURL, voiceURLs } from '../src/art/voices.ts'
+import { voiceURL, voiceURLs, hasHeroVoice, CURATED_VOICE_HEROES } from '../src/art/voices.ts'
 import { HERO_IDS, type Frame, type GameEvent, type Unit } from '../src/sim/types.ts'
 import { HeroVoices } from '../src/view/hero-voices.ts'
 
@@ -73,7 +73,7 @@ function fixture(t: TestContext) {
 test('only the latest pick reaches the shared master, even across a slow decode', async (t) => {
   const { voices, audio, master, requests, signals, started } = fixture(t)
   audio.active = false
-  voices.select('bean')
+  voices.select('soy')
   assert.deepEqual(requests, [])
   audio.active = true
   audio.state = 'suspended'
@@ -91,59 +91,102 @@ test('only the latest pick reaches the shared master, even across a slow decode'
   voices.select('frog')
   await flush()
   audio.state = 'running'
-  voices.select('cat')
+  voices.select('soy')
   await flush()
   assert.equal(signals[0].aborted, true)
   release()
   await flush()
-  assert.deepEqual(requests, [voiceURL('frog', 'select'), voiceURL('cat', 'select')])
+  assert.deepEqual(requests, [voiceURL('frog', 'select'), voiceURL('soy', 'select')])
   assert.deepEqual(started.map((s) => s.buffer), [requests[1]])
   assert.equal(started[0].output, master)
-  voices.select('dog')
+  voices.select('sigma')
   assert(started[0].stopped)
   assert.equal(started[0].output, undefined)
   await flush()
-  assert.equal(started[1].buffer, voiceURL('dog', 'select'))
+  assert.equal(started[1].buffer, voiceURL('sigma', 'select'))
 })
 
 test('an activating pick can finish resuming during load and failed requests are retryable', async (t) => {
   const { voices, network, audio, started, requests } = fixture(t)
   const get = network.get
   network.get = async () => new Response(null, { status: 503 })
-  voices.select('tea')
+  voices.select('soy')
   await flush()
   network.get = get
   const decode = audio.decodeAudioData
   audio.decodeAudioData = async () => {
     throw Error('unsupported data')
   }
-  voices.select('tea')
+  voices.select('soy')
   await flush()
   audio.decodeAudioData = decode
   audio.state = 'suspended'
-  voices.select('tea')
+  voices.select('soy')
   audio.state = 'running'
   await flush()
   assert.equal(requests.length, 3)
-  assert.deepEqual(started.map((s) => s.buffer), [voiceURL('tea', 'select')])
+  assert.deepEqual(started.map((s) => s.buffer), [voiceURL('soy', 'select')])
 })
 
 test('decoded picks use a bounded least-recently-used cache across scenes', async (t) => {
   const { voices, requests } = fixture(t)
-  for (const hero of [...HERO_IDS.slice(2, 10), 'bean', 'soy', 'bean', 'sigma'] as const) {
+
+  for (const hero of ['soy','sigma','frog','powder'] as const) {
     voices.select(hero)
+    await flush()
+    if (hero==='frog') voices.preload(hero)
+    await flush()
+    voices.reset()
+    if(hero==='frog'){
+      // Seven slots plus this refreshed selection survive the next insertion.
+      voices.select('soy')
+      await flush()
+      voices.reset()
+    }
+  }
+  // Cycle past Sigma’s second pick and ask for the evicted first take again.
+  for(const id of ['soy','sigma','sigma'] as const){
+    voices.select(id)
     await flush()
     voices.reset()
   }
-  assert.equal(requests.filter((url) => url === voiceURL('bean', 'select')).length, 1)
+  assert.equal(requests.filter((url) => url === voiceURL('soy', 'select')).length, 1)
   assert.equal(requests.filter((url) => url === voiceURL('sigma', 'select')).length, 2)
 })
 
-for (const hero of ['frog', 'powder', 'little'] as const) {
+test('uncurated heroes skip picks, preloads, ultimates and takedowns before fetching or decoding',async t=>{
+  const {voices,requests,audio,started}=fixture(t)
+  const allowed=['frog','powder','soy','little','sigma']
+  assert.deepEqual(CURATED_VOICE_HEROES,allowed)
+  assert.deepEqual(HERO_IDS.filter(hasHeroVoice).sort(),allowed.sort())
+  let decodes=0
+  audio.decodeAudioData=async()=>String(++decodes)
+  for(const hero of HERO_IDS.filter(id=>!hasHeroVoice(id))){
+    const local={...me,hero}
+    voices.select(hero)
+    voices.preload(hero)
+    voices.update(frame(0),local)
+    await flush()
+    voices.update(frame(1,cast(1,1),kill(2,1)),local)
+    await flush()
+    voices.reset()
+  }
+  assert.deepEqual(requests,[])
+  assert.equal(started.length,0)
+  assert.equal(decodes,0)
+  voices.select('soy')
+  await flush()
+  voices.select('bean')
+  assert.equal(started.length,1)
+  assert(started[0].stopped)
+})
+
+for (const hero of CURATED_VOICE_HEROES) {
   test(hero + ' selection, ultimates and queued kills have independent cycles across matches and mute', async (t) => {
     const { voices, started, requests } = fixture(t)
     const expected: string[] = []
     const local = { ...me, hero }
+    const count = voiceURLs(hero,'select').length + voiceURLs(hero,'ultimate').length + voiceURLs(hero,'kill').length
     for (let round = 0; round < 7; round++) {
       voices.select(hero)
       voices.select(hero)
@@ -151,7 +194,7 @@ for (const hero of ['frog', 'powder', 'little'] as const) {
       started.at(-1)!.onended!()
       voices.preload(hero)
       await flush()
-      assert.equal(requests.length, round === 0 ? 6 : 7)
+      assert.equal(requests.length, round === 0 ? count - voiceURLs(hero,'select').length + 1 : count)
       voices.update(frame(0), local)
       voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
       await flush()
@@ -168,7 +211,7 @@ for (const hero of ['frog', 'powder', 'little'] as const) {
       voices.select(hero)
       voices.setEnabled(true)
     }
-    assert.equal(requests.length, 7)
+    assert.equal(requests.length, count)
     assert.deepEqual(new Set(requests), new Set(expected))
   })
 }

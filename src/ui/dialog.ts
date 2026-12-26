@@ -3,7 +3,7 @@ import { prefs, qualityNames, savePrefs, type Prefs } from '../prefs.ts'
 import { heroes } from '../sim/heroes.ts'
 import { SPELLS, type HeroId } from '../sim/types.ts'
 import type { Sound } from '../view/audio.ts'
-import { trackNames } from '../view/music.ts'
+import { musicMode, trackNames, tracks } from '../view/music.ts'
 import type { Surface } from '../view/surface.ts'
 import { canVibrate } from './haptics.ts'
 import { icon } from './icons.ts'
@@ -166,10 +166,17 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     leave && !online ? t('暫停', 'Paused', '暂停') : t('設定', 'Settings', '设置'),
     `
     ${!leave ? `<label>${t('暱稱', 'Nickname', '昵称')}<input maxlength="14" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>` : ''}
-    <label>${t('畫質', 'Quality', '画质')}<select>${quality.map(([q, title]) => `<option value="${q}" ${q === prefs.quality ? 'selected' : ''}>${tr(l, title)}</option>`).join('')}</select></label>
+    <label>${t('畫質', 'Quality', '画质')}<select data-quality>${quality.map(([q, title]) => `<option value="${q}" ${q === prefs.quality ? 'selected' : ''}>${tr(l, title)}</option>`).join('')}</select></label>
     <div class="music-row">
-      <span class="music-disc" aria-hidden="true"></span>
-      <span class="music-title" aria-live="polite" aria-atomic="true"><small></small><strong data-track></strong></span>
+      <div class="music-choice">
+        <span class="music-disc" aria-hidden="true"></span>
+        <span class="music-title" aria-live="polite" aria-atomic="true"><small></small><strong data-track></strong></span>
+        ${icon('right',15)}
+        <select data-track-mode aria-label="${t('背景音樂','Soundtrack','背景音乐')}">
+          <option value="auto">${t('自動輪播（推薦）','Auto Rotate (Recommended)','自动轮播（推荐）')}</option>
+          ${tracks.map(id=>`<option value="${id}">${tr(l,trackNames[id])}</option>`).join('')}
+        </select>
+      </div>
       <button type="button" data-next-track>${icon('skip', 17)}${t('下一首', 'Next Track', '下一首')}</button>
     </div>
     <label>${t('音樂', 'Music', '音乐')}<input type="range" min="0" max="100" value="${Math.round(prefs.music * 100)}" data-level="music"></label>
@@ -187,19 +194,34 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   )
   const row = panel.querySelector<HTMLElement>('.music-row')!
   const track = row.querySelector<HTMLElement>('[data-track]')!
+  const picker = row.querySelector<HTMLSelectElement>('[data-track-mode]')!
   const caption = row.querySelector('small')!
   const stopObserving = sound.music.observe(() => {
     const { id, position, count, playing } = sound.music.current
     row.classList.toggle('playing', playing)
-    const label = playing ? t('播放中', 'Now playing') : t('已暫停', 'Paused', '已暂停')
-    caption.textContent = label + ' · ' + position + ' / ' + count
+    picker.value = sound.music.selected
+    const mode = sound.music.usingFallback ? t('備用曲目','Fallback','备用曲目') :
+      picker.value === 'auto' ? t('自動輪播','Auto','自动轮播') : t('單曲循環','Repeat','单曲循环')
+    const label = playing ? t('背景音樂', 'Music', '背景音乐') : t('已暫停', 'Paused', '已暂停')
+    caption.textContent = label + ' · ' + mode + (picker.value==='auto' ? ' · ' + position + '/' + count : '')
     if (track.dataset.track !== id) {
       track.dataset.track = id
       track.textContent = tr(l, trackNames[id])
     }
   })
   panel.addEventListener('close', stopObserving, { once: true })
-  row.querySelector<HTMLButtonElement>('[data-next-track]')!.onclick = () => sound.music.next()
+  const saveTrack = () => {
+    prefs.musicMode = sound.music.selected
+    savePrefs()
+  }
+  picker.onchange = () => {
+    sound.music.choose(musicMode(picker.value))
+    saveTrack()
+  }
+  row.querySelector<HTMLButtonElement>('[data-next-track]')!.onclick = () => {
+    sound.music.next()
+    saveTrack()
+  }
   const name = panel.querySelector<HTMLInputElement>('[maxlength]')
   if (name) {
     name.value = prefs.name
@@ -207,7 +229,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
       prefs.name = name.value.trim()
     }
   }
-  const q = panel.querySelector('select')!
+  const q = panel.querySelector<HTMLSelectElement>('[data-quality]')!
   q.onchange = () => {
     prefs.quality = q.value as Prefs['quality']
     surface.quality(prefs.quality)

@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 1.7.0 · 2026-12-26
+
+- The shop keeps your place while you select, pre-order, buy, swap and sell. Changing category or build preset starts at the top. The category rail, item grid, details, six-slot tray and quick buys retain their positions.
+- 西格瑪奶蛙 joins 奶蛙, 奶粉 and 小奶蛙 with seven rotating recordings. 豆奶 keeps three. The other twelve heroes keep their combat effects and skip dialogue entirely.
+- Seven new arrangements bring the soundtrack to 14 tracks. Pick a song in Settings to loop across matches or let the lobby and arena rotate their own playlists.
+- Offline installation includes four songs and 31 hero recordings. The other ten songs download on first play and survive upgrades while their content matches.
+
 ## 1.6.2 · 2026-12-26
 
 - Music now uses the same Web Audio session as combat sounds and hero voices. Returning to a visible game restores the mix and resumes the song at the saved position, even when iOS skips a page-show event. The next tap can recover an interrupted session.

@@ -1,4 +1,5 @@
 import type { Words } from '../sim/types.ts'
+import core from './core-music.json' with { type: 'json' }
 
 export const trackNames = {
   'milky-rollcall': ['奶氏家族點名歌 · 原版', 'Milky Roll Call · Original', '奶氏家族点名歌 · 原版'],
@@ -7,13 +8,86 @@ export const trackNames = {
   'milky-chiptune': ['8-Bit 電玩混音', '8-Bit Arcade', '8-Bit 电玩混音'],
   'milky-guofeng': ['古風峽谷混音', 'Canyon Orchestra', '古风峡谷混音'],
   'milky-edm': ['派對電音混音', 'Arcade Dance Mix', '派对电音混音'],
+  'milky-swing': ['大樂團搖擺爵士', 'Big Band Swing', '大乐团摇摆爵士'],
+  'milky-funk': ['放克爵士', 'Funk & Acid Jazz', '放克爵士'],
+  'milky-bollywood': ['印度寶萊塢舞曲', 'Bollywood Bhangra', '印度宝莱坞舞曲'],
+  'milky-matsuri': ['日本和風祭典', 'Matsuri Rock', '日本和风祭典'],
+  'milky-eurobeat': ['歐陸節拍飄移', 'Eurobeat Drift', '欧陆节拍漂移'],
+  'milky-latin': ['拉丁派對・騷莎', 'Latin Salsa Party', '拉丁派对・萨尔萨'],
+  'milky-celtic': ['愛爾蘭酒館舞曲', 'Irish Celtic Jig', '爱尔兰酒馆舞曲'],
   'across-the-tea-gardens': ['穿越茶園', 'Across the Tea Gardens', '穿越茶园'],
 } satisfies Record<string, Words>
 
 export type Track = keyof typeof trackNames
+export type MusicMode = Track | 'auto'
+export const tracks = Object.keys(trackNames) as Track[]
+export const coreTracks = core as Track[]
+export function musicMode(value: unknown): MusicMode {
+  return typeof value === 'string' && Object.hasOwn(trackNames, value) ? (value as Track) : 'auto'
+}
 export const playlists: Record<'lobby' | 'battle', readonly Track[]> = {
-  lobby: ['milky-rollcall', 'milky-lofi', 'milky-jazz', 'milky-chiptune', 'milky-guofeng', 'milky-edm'],
-  battle: ['milky-guofeng', 'milky-edm', 'across-the-tea-gardens', 'milky-chiptune'],
+  lobby: [
+    'milky-rollcall',
+    'milky-lofi',
+    'milky-swing',
+    'milky-celtic',
+    'milky-jazz',
+    'milky-funk',
+    'milky-guofeng',
+    'milky-latin',
+    'milky-chiptune',
+    'milky-matsuri',
+    'milky-edm',
+  ],
+  battle: [
+    'milky-guofeng',
+    'milky-eurobeat',
+    'milky-bollywood',
+    'milky-edm',
+    'milky-matsuri',
+    'milky-funk',
+    'across-the-tea-gardens',
+    'milky-chiptune',
+    'milky-swing',
+    'milky-latin',
+  ],
+}
+
+// While offline, skip unplayed tracks without issuing failing network requests.
+// Restrict the lookup to this document's distribution, including pinned old tabs.
+async function recording(id: Track, signal: AbortSignal) {
+  const url = './audio/' + id + '.mp3'
+  const extended = !coreTracks.includes(id)
+  let worker: ServiceWorkerContainer | undefined
+  try {
+    if (extended && globalThis.isSecureContext) worker = navigator.serviceWorker
+    if (worker?.controller && !navigator.onLine) {
+      const fingerprint = document.querySelector<HTMLMetaElement>('meta[name=milky-build]')?.content
+      const prefix = 'milky-honor/' + new URL('./', document.baseURI).href + '/'
+      const cacheName = (await caches.keys()).find(
+        (key) => key.startsWith(prefix) && key.endsWith('-' + fingerprint),
+      )
+      if (cacheName) return (await caches.match(url, { cacheName }))?.arrayBuffer()
+    }
+  } catch {
+    // Private browsing may allow fetch but deny direct cache access.
+  }
+  const installing = worker && !worker.controller
+  const response = await fetch(url, { signal })
+  if (!response.ok) return
+  const bytes = await response.arrayBuffer()
+  if (worker && installing) {
+    // Share bytes that were heard while the first worker was still installing.
+    // It checks the recording against its own hash before admitting it.
+    const copy = bytes.slice(0)
+    const address = new URL(url, document.baseURI).href
+    void worker.ready
+      .then((registration) =>
+        registration.active?.postMessage({ type: 'heard', url: address, bytes: copy }, [copy]),
+      )
+      .catch(() => {})
+  }
+  return bytes
 }
 
 // Music is part of the game's Web Audio mix. Creating a media element for
@@ -32,16 +106,28 @@ export class Soundtrack {
   private started = 0
   private level = 0
   private listeners = new Set<() => void>()
+  private fallback?: Track
+  private unavailable = new Set<Track>()
+
+  constructor(private choice: MusicMode = 'auto') {}
+  get selected() {
+    return this.choice
+  }
+  get usingFallback() {
+    return !!this.fallback
+  }
 
   private get list() {
     return playlists[this.mode]
   }
   get current() {
-    const position = this.index[this.mode]
+    const auto = this.choice === 'auto'
+    const id = this.choice === 'auto' ? this.list[this.index[this.mode]] : (this.fallback ?? this.choice)
+    const position = auto ? this.index[this.mode] : tracks.indexOf(id)
     return {
-      id: this.list[position],
+      id,
       position: position + 1,
-      count: this.list.length,
+      count: auto ? this.list.length : tracks.length,
       playing: !!this.source && this.context?.state === 'running' && this.level > 0,
     }
   }
@@ -54,19 +140,39 @@ export class Soundtrack {
     for (const fn of this.listeners) fn()
   }
   private increment() {
-    this.index[this.mode] = (this.index[this.mode] + 1) % this.list.length
+    for (let i = 0; i < this.list.length; i++) {
+      this.index[this.mode] = (this.index[this.mode] + 1) % this.list.length
+      if (!this.unavailable.has(this.list[this.index[this.mode]])) break
+    }
+  }
+  choose(value: MusicMode) {
+    const before = this.current.id
+    this.choice = value
+    this.failures = 0
+    this.fallback = undefined
+    if (value === 'auto') {
+      const index = this.list.indexOf(before)
+      if (index >= 0) this.index[this.mode] = index
+    } else this.unavailable.delete(value)
+    if (this.current.id !== before || !this.source) return this.load()
+    this.source.loop = value !== 'auto'
+    this.notify()
   }
   select(battle: boolean) {
     const mode = battle ? 'battle' : 'lobby'
     if (this.mode === mode) return
     const before = this.current.id
-    if (this.sounded) this.increment()
+    if (this.choice === 'auto' && this.sounded) this.increment()
     this.mode = mode
     this.failures = 0
     if (this.current.id !== before) this.load()
     else this.notify()
   }
   next() {
+    if (this.choice !== 'auto') {
+      this.choose(tracks[(tracks.indexOf(this.choice) + 1) % tracks.length])
+      return
+    }
     this.failures = 0
     this.advance()
   }
@@ -82,6 +188,8 @@ export class Soundtrack {
     this.notify()
   }
   retry() {
+    this.unavailable.clear()
+    if (this.fallback) return this.choose(this.choice)
     if (this.failures) {
       this.failures = 0
       this.apply()
@@ -95,6 +203,7 @@ export class Soundtrack {
     if (!source) return
     // The context clock stops during an interruption, unlike wall time.
     this.offset += Math.max(0, source.context.currentTime - this.started)
+    if (source.loop && source.buffer) this.offset %= source.buffer.duration
     source.onended = null
     this.source = undefined
     source.stop()
@@ -136,9 +245,8 @@ export class Soundtrack {
     try {
       let buffer = this.buffers.get(id)
       if (!buffer) {
-        const response = await fetch('./audio/' + id + '.mp3', { signal })
-        if (!response.ok) throw Error('Music unavailable')
-        const bytes = await response.arrayBuffer()
+        const bytes = await recording(id, signal)
+        if (!bytes) throw Error('Music unavailable')
         signal.throwIfAborted()
         buffer = await ctx.decodeAudioData(bytes)
         signal.throwIfAborted()
@@ -151,12 +259,14 @@ export class Soundtrack {
       if (ctx.state !== 'running') return
       const source = ctx.createBufferSource()
       source.buffer = buffer
+      source.loop = this.choice !== 'auto'
       source.connect(gain)
       source.onended = () => {
         if (this.source !== source) return
         source.disconnect()
         this.source = undefined
-        this.next()
+        if (this.choice === 'auto') this.next()
+        else this.load()
       }
       this.started = ctx.currentTime
       if (this.offset >= buffer.duration) this.offset = 0
@@ -167,8 +277,15 @@ export class Soundtrack {
     } catch {
       if (this.pending !== request) return
       this.pending = undefined
-      if (++this.failures < this.list.length) this.advance()
-      else this.notify()
+      if (!coreTracks.includes(id)) this.unavailable.add(id)
+      if (++this.failures >= this.list.length) return this.notify()
+      if (this.choice !== 'auto') {
+        // A locked song may not have been played on this installation yet.
+        // Keep the preference intact and restore it on the next online event.
+        if (this.failures > coreTracks.length) return this.notify()
+        this.fallback = coreTracks[this.failures - 1]
+        this.load()
+      } else this.advance()
       return
     } finally {
       clearTimeout(timeout)

@@ -7,9 +7,9 @@ import { createHost } from '../server/http.ts'
 import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
 import { HERO_IDS } from '../src/sim/types.ts'
-import { VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.ts'
+import { CURATED_VOICE_HEROES, hasHeroVoice, VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.ts'
 const mobile = process.env.MOBILE_WEBKIT === '1'
-const clips = HERO_IDS.flatMap((id) => VOICE_CUES.flatMap((cue) => voiceURLs(id, cue)))
+const clips = CURATED_VOICE_HEROES.flatMap((id) => VOICE_CUES.flatMap((cue) => voiceURLs(id, cue)))
 let exchanges = 0
 const casts = []
 function gameServer() {
@@ -96,6 +96,18 @@ await playTest(
   'voice-play',
   async ({ page, context, ready, shot, tap, resize }) => {
     await page.waitForFunction(() => !!navigator.serviceWorker?.controller, undefined, { timeout: 42000 })
+    const stored = await page.evaluate(async () => {
+      const paths = []
+      for (const key of await caches.keys()) {
+        if (!key.startsWith('milky-honor/')) continue
+        for (const req of await (await caches.open(key)).keys()) {
+          const path = new URL(req.url).pathname.match(/\/voices\/.+$/)?.[0]
+          if (path) paths.push('.' + path)
+        }
+      }
+      return paths.sort()
+    })
+    assert.deepEqual(stored, [...clips, './voices/bank.bin'].sort())
     await page.evaluate(instrument)
     const report = () => page.evaluate(() => window.voiceTest)
     const hear = async (hero, cue = 'select', n = 1) => {
@@ -153,16 +165,21 @@ await playTest(
     await silence(0)
     await tap(toggle)
     await context.setOffline(true)
-    await tap('[data-pick=bean]')
-    await hear('bean')
-    await tap('[data-pick=powder]')
-    await hear('powder')
-    await tap('[data-pick=frog]')
-    await hear('frog')
+    const silent=HERO_IDS.filter(id=>!hasHeroVoice(id))
+    assert.equal(silent.length,12)
+    for (const id of silent) await tap('[data-pick='+id+']')
+    await silence(0)
+    assert.deepEqual((await report()).reads,[])
+    console.log('All 12 silent picks produced zero voice requests and starts')
+    const order=['sigma','little','soy','powder','frog']
+    for(const id of order) {
+      await tap('[data-pick='+id+']')
+      await hear(id)
+    }
     const calls = await report()
     assert.deepEqual(
       calls.reads,
-      ['bean', 'powder', 'frog'].map((id) => voiceURL(id, 'select')),
+      order.map((id) => voiceURL(id, 'select')),
     )
     // Resolve the full asset inventory against the installed worker. Decode into a
     // real context and check the signal before closing it.
@@ -182,7 +199,7 @@ await playTest(
         await context.close()
       }
     }, clips)
-    assert.equal(decoded.length, 63)
+    assert.equal(decoded.length, clips.length)
     for (const [i, [status, channels, duration, peak]] of decoded.entries()) {
       assert(
         status === 200 && channels === 1 && duration > 0.85 && duration < 2.65 && peak > 0.08 && peak < 1.05,
@@ -190,7 +207,7 @@ await playTest(
       )
     }
     console.log(
-      'All 63 mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
+      'All', clips.length, 'curated mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
     )
     const beforeMatch = (await report()).reads.length
     await tap('[data-mode=duel]')

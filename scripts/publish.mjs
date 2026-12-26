@@ -3,8 +3,7 @@ import { mkdtempSync, rmSync, readFileSync, readdirSync, lstatSync } from 'node:
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { HERO_IDS } from '../src/sim/types.ts'
-import { VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
+import { CURATED_VOICE_HEROES, VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
 import { trackNames } from '../src/view/music.ts'
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 const hash = (file) =>
@@ -30,7 +29,7 @@ const expectedAudio = new Set([
   'audio/sfx-sprite.mp3',
   'audio/sprite-manifest.json',
   ...Object.keys(trackNames).map((name) => 'audio/' + name + '.mp3'),
-  ...HERO_IDS.flatMap((hero) => VOICE_CUES.flatMap((cue) => voiceURLs(hero, cue).map((url) => url.slice(2)))),
+  ...CURATED_VOICE_HEROES.flatMap((hero) => VOICE_CUES.flatMap((cue) => voiceURLs(hero, cue).map((url) => url.slice(2)))),
 ])
 const allowed = new Set([
   '.nojekyll',

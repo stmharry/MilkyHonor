@@ -6,7 +6,7 @@ import { validFishMp3 } from '../server/fish-mp3.ts'
 import { voiceLines, VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.ts'
 import { HERO_IDS } from '../src/sim/types.ts'
 
-test('all 63 primary and alternate clips are distinct short 24 kHz mono takes without metadata or trailing data', () => {
+test('all 67 primary and alternate clips are distinct short 24 kHz mono takes without metadata or trailing data', () => {
   const scripts = new Set<string>()
   const audio = new Set<string>()
   assert.deepEqual(Object.keys(voiceLines).sort(), [...HERO_IDS].sort())
@@ -19,14 +19,14 @@ test('all 63 primary and alternate clips are distinct short 24 kHz mono takes wi
     )
     for (const cue of VOICE_CUES) {
       const text = voiceLines[hero][cue]
-      if (['powder', 'little'].includes(hero)) assert.equal(text, voiceLines.frog[cue])
+      if (['powder', 'little', 'sigma'].includes(hero)) assert.equal(text, voiceLines.frog[cue])
       else assert(!scripts.has(text))
       assert.match(text, /^[\p{Script=Han}，。！？、…]+$/u)
       scripts.add(text)
       const paths = voiceURLs(hero, cue)
       assert.equal(paths[0], voiceURL(hero, cue))
       assert.equal(paths[0], './voices/' + hero + '/' + cue + '.mp3')
-      assert.equal(paths.length, ['frog', 'powder', 'little'].includes(hero) ? (cue === 'kill' ? 3 : 2) : 1)
+      assert.equal(paths.length, ['frog', 'powder', 'little', 'sigma'].includes(hero) ? (cue === 'kill' ? 3 : 2) : 1)
       for (const path of paths) {
         const data = readFileSync(resolve('public', path))
         total += data.length
@@ -47,7 +47,7 @@ test('all 63 primary and alternate clips are distinct short 24 kHz mono takes wi
       }
     }
   }
-  assert.equal(audio.size, 63)
-  assert.equal(scripts.size, 45)
+  assert.equal(audio.size, 67)
+  assert.equal(scripts.size, 42)
   assert(total <= 768 * 1024)
 })

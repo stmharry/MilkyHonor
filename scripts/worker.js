@@ -5,6 +5,8 @@ const prefix = 'milky-honor/' + scope + '/'
 const name = prefix + inventory.revision + '-' + inventory.fingerprint
 const target = (path) => new URL(path, scope).href
 const accepted = new Set(inventory.assets.map((e) => target(e.path)))
+const songs = new Map(inventory.assets.filter((a) => a.optional).map((a) => [target(a.path), a]))
+const pending = new Map()
 const index = target('index.html')
 // A game may stay open across a deployment and import its results or room
 // bundle for the first time afterwards. Window IDs belong to a single
@@ -70,7 +72,8 @@ async function unpackVoices(cache, bytes, clips) {
 }
 async function complete(cache) {
   const stored = new Set((await cache.keys()).map((request) => request.url))
-  return stored.size === accepted.size && [...accepted].every((url) => stored.has(url))
+  return [...accepted].every((url) => songs.has(url) || stored.has(url)) &&
+    [...stored].every((url) => accepted.has(url))
 }
 async function reusable(cache) {
   if (!(await complete(cache))) return false
@@ -78,14 +81,68 @@ async function reusable(cache) {
   // same inventory. Do not trust the keys alone for an existing cache.
   for (const file of inventory.assets) {
     const response = await cache.match(target(file.path))
+    if (!response && file.optional) continue
     if (!response) return false
     try {
       await verify(file, await response.arrayBuffer())
     } catch {
+      if (file.optional) {
+        await cache.delete(target(file.path))
+        continue
+      }
       return false
     }
   }
   return true
+}
+
+// Carry over locally available songs before retiring a previous distribution.
+// Optional audio must never turn a core install into a network or quota failure.
+async function carrySongs(cache) {
+  if (!songs.size) return
+  const previous = (await caches.keys()).filter((key) => key.startsWith(prefix) && key !== name).reverse()
+  for (const [address, file] of songs) {
+    for (const cacheName of previous) {
+      try {
+        const response = await caches.match(address, {cacheName})
+        if (!response) continue
+        const bytes = await response.arrayBuffer()
+        await verify(file, bytes)
+        await cache.put(address, recording(bytes))
+        break
+      } catch {
+        // A song may have been remastered or its release removed meanwhile.
+      }
+    }
+  }
+}
+function recording(bytes) {
+  return new Response(bytes, {headers: {
+    'Content-Type': 'audio/mpeg',
+    'Content-Length': String(bytes.byteLength),
+    'Accept-Ranges': 'bytes',
+  }})
+}
+async function downloadSong(cache,address) {
+  // WebKit probes a couple of bytes first. Do a single full fetch without the
+  // Range header and verify the recording before serving even that probe.
+  const response = await fetch(address + '?release=' + inventory.fingerprint, {
+    credentials:'same-origin', cache:'no-cache', signal:AbortSignal.timeout(12000),
+  })
+  if (response.status !== 200) throw Error('Song unavailable')
+  const bytes = await response.arrayBuffer()
+  await verify(songs.get(address),bytes)
+  await cache.put(address,recording(bytes)).catch(()=>{})
+  return bytes
+}
+async function song(address) {
+  const cache = await caches.open(name)
+  const stored = await cache.match(address)
+  if (stored) return stored
+  if (!pending.has(address))
+    pending.set(address, downloadSong(cache,address).finally(() => pending.delete(address)))
+  // Give each overlapping range its own readable body.
+  return recording(await pending.get(address))
 }
 self.addEventListener('install', (event) =>
   event.waitUntil(
@@ -104,6 +161,7 @@ self.addEventListener('install', (event) =>
       const clips = []
       const queue = []
       for (const file of inventory.assets) {
+        if (file.optional) continue
         if (file.path.startsWith('voices/') && file.path.endsWith('.mp3')) clips.push(file)
         else queue.push(file)
       }
@@ -137,6 +195,7 @@ self.addEventListener('install', (event) =>
         const failure = results.find((r) => r.status === 'rejected')
         if (failure) throw failure.reason
         if (!(await complete(cache))) throw Error('Incomplete offline cache')
+        await carrySongs(cache).catch(()=>{})
       } catch (error) {
         await caches.delete(name)
         throw error
@@ -154,6 +213,14 @@ self.addEventListener('activate', (event) =>
   ),
 )
 self.addEventListener('message', (e) => {
+  // Playback can precede the first install on a slow connection.
+  if (e.data?.type === 'heard' && songs.has(e.data.url) && e.source?.id) {
+    const {url,bytes} = e.data
+    if (bytes instanceof ArrayBuffer && bytes.byteLength === songs.get(url).bytes)
+      e.waitUntil(verify(songs.get(url),bytes)
+        .then(()=>caches.open(name))
+        .then(cache=>cache.put(url,recording(bytes))).catch(()=>{}))
+  }
   if (
     e.data?.type === 'using' &&
     e.data.version === inventory.version &&
@@ -172,9 +239,15 @@ self.addEventListener('message', (e) => {
     })
 })
 async function read(request, address, previous) {
-  const saved = previous
-    ? await caches.match(address, { cacheName: previous })
-    : await (await caches.open(name)).match(address)
+  let saved
+  if (previous) saved = await caches.match(address, {cacheName:previous})
+  else if (songs.has(address)) {
+    try {
+      saved = await song(address)
+    } catch {
+      return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}})
+    }
+  } else saved = await (await caches.open(name)).match(address)
   if (!saved) return fetch(request)
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') || '')
   if (!range || (!range[1] && !range[2])) return saved

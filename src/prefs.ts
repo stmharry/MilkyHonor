@@ -10,6 +10,7 @@ import {
   type Words,
 } from './sim/types.ts'
 import type { Quality } from './view/surface.ts'
+import { musicMode, type MusicMode } from './view/music.ts'
 
 export const qualityNames: Record<Quality, Words> = {
   auto: ['自動', 'Auto', '自动'],
@@ -30,6 +31,7 @@ export type Prefs = {
   muted: boolean
   heroVoices: boolean
   music: number
+  musicMode: MusicMode
   effects: number
 }
 const key = 'milky-honor.preferences.1'
@@ -46,6 +48,7 @@ const fallback: Prefs = {
   muted: false,
   heroVoices: true,
   music: 0.21,
+  musicMode: 'auto',
   effects: 0.55,
 }
 function read(): Prefs {
@@ -67,6 +70,7 @@ function read(): Prefs {
       muted: v.muted === true,
       heroVoices: v.heroVoices !== false,
       music: volume(v.music, 0.21),
+      musicMode: musicMode(v.musicMode),
       effects: volume(v.effects, 0.55),
     }
   } catch {
