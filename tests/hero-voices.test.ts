@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { setImmediate as flush } from 'node:timers/promises'
-import { voiceURL } from '../src/art/voices.ts'
+import { voiceURL, voiceURLs } from '../src/art/voices.ts'
 import { HERO_IDS, type Frame, type GameEvent, type Unit } from '../src/sim/types.ts'
 import { HeroVoices } from '../src/view/hero-voices.ts'
 
@@ -130,13 +130,67 @@ test('an activating pick can finish resuming during load and failed requests are
 
 test('decoded picks use a bounded least-recently-used cache across scenes', async (t) => {
   const { voices, requests } = fixture(t)
-  for (const hero of [...HERO_IDS.slice(0, 8), 'frog', 'rooster', 'frog', 'powder'] as const) {
+  for (const hero of [...HERO_IDS.slice(2, 10), 'bean', 'soy', 'bean', 'sigma'] as const) {
     voices.select(hero)
     await flush()
     voices.reset()
   }
-  assert.equal(requests.filter((url) => url === voiceURL('frog', 'select')).length, 1)
-  assert.equal(requests.filter((url) => url === voiceURL('powder', 'select')).length, 2)
+  assert.equal(requests.filter((url) => url === voiceURL('bean', 'select')).length, 1)
+  assert.equal(requests.filter((url) => url === voiceURL('sigma', 'select')).length, 2)
+})
+
+for (const hero of ['frog', 'powder'] as const) {
+  test(hero + ' selection, ultimates and queued kills have independent cycles across matches and mute', async (t) => {
+    const { voices, started, requests } = fixture(t)
+    const expected: string[] = []
+    const local = { ...me, hero }
+    for (let round = 0; round < 7; round++) {
+      voices.select(hero)
+      voices.select(hero)
+      await flush()
+      started.at(-1)!.onended!()
+      voices.preload(hero)
+      await flush()
+      assert.equal(requests.length, round === 0 ? 6 : 7)
+      voices.update(frame(0), local)
+      voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
+      await flush()
+      started.at(-1)!.onended!()
+      await flush()
+      started.at(-1)!.onended!()
+      for (const cue of ['select', 'ultimate', 'kill'] as const) {
+        const takes = voiceURLs(hero, cue)
+        expected.push(takes[round % takes.length])
+      }
+      assert.deepEqual(started.map((s) => s.buffer), expected)
+      voices.reset()
+      voices.setEnabled(false)
+      voices.select(hero)
+      voices.setEnabled(true)
+    }
+    assert.equal(requests.length, 7)
+    assert.deepEqual(new Set(requests), new Set(expected))
+  })
+}
+
+test('failed and interrupted loads do not consume an alternate', async (t) => {
+  const { voices, started, requests, network } = fixture(t)
+  const get = network.get
+  network.get = async () => new Response(null, { status: 503 })
+  voices.select('frog')
+  await flush()
+  network.get = get
+  voices.select('frog')
+  await flush()
+  voices.reset()
+  voices.select('frog')
+  voices.reset()
+  await flush()
+  voices.select('frog')
+  await flush()
+  const [first, second] = voiceURLs('frog', 'select')
+  assert.deepEqual(requests, [first, first, second, second])
+  assert.deepEqual(started.map((s) => s.buffer), [first, second])
 })
 
 test('consume late joins, gaps, muted and locked frames without replay, including on rewind', async (t) => {
@@ -193,8 +247,8 @@ test('a confirmed local ultimate takes priority over immediate hero kills and al
   for (let time = 2; time <= 6; time++) voices.update(frame(time), me)
   voices.update(frame(7, kill(10, 7)), me)
   await flush()
-  assert.equal(started[2].buffer, voiceURL('frog', 'kill'))
-  assert.equal(requests.length, 2)
+  assert.equal(started[2].buffer, voiceURLs('frog', 'kill')[1])
+  assert.equal(requests.length, 3)
 })
 
 for (const action of ['disable', 'end', 'reset', 'dispose', 'reconnect', 'expire'] as const) {

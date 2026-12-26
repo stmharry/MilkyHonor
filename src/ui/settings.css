@@ -1,3 +1,104 @@
+.prompt .music-row {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.75em;
+  padding: 0.32em 0.4em 0.32em 0.7em;
+  margin-block: 0.32em;
+  align-items: center;
+  border: 1px solid #70d5c166;
+  border-radius: 9px;
+  background: linear-gradient(105deg, #0f5058, #092e3be6 76%);
+}
+.music-disc {
+  flex: none;
+  width: 2.45em;
+  aspect-ratio: 1;
+  border: 1px solid #e1cd87a6;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #163a49 6%, #ffda82 8% 24%, transparent 26%),
+    conic-gradient(from 35deg, #7edbbe66, transparent 19% 50%, #7edbbe66, transparent 69%),
+    repeating-radial-gradient(circle, #05242f 1px 3px, #18525b 4px 5px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .playing .music-disc {
+    animation: spin-record 4s linear infinite;
+  }
+}
+@keyframes spin-record {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.music-title {
+  line-height: 1.25;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.music-title small,
+.music-title strong {
+  display: block;
+}
+.music-title small {
+  color: #9cead6;
+  font-size: max(10px, 0.78em);
+  font-variant-numeric: tabular-nums;
+}
+.prompt [data-next-track] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  min-height: 42px;
+  padding-inline: 0.88em;
+  border: 1px solid #e6cb87b3;
+  color: #ffe196;
+  border-radius: 6px;
+  background: #193f46;
+  white-space: nowrap;
+}
+.prompt [data-next-track]:is(:hover, :focus-visible) {
+  background: #256069;
+}
+.prompt [data-next-track]:active {
+  background: #357875;
+}
+@media (max-width: 390px) {
+  .prompt .music-row {
+    gap: 0.46em;
+    padding-inline: 0.45em;
+  }
+  .prompt [data-next-track] {
+    flex-direction: column;
+    padding: 0.35em 0.48em;
+    gap: 0.1em;
+    font-size: max(11px, 0.83em);
+    line-height: 1.25;
+  }
+  .music-disc {
+    width: 1.85em;
+  }
+}
+@media (orientation: portrait) and (max-height: 690px) {
+  .prompt:has([data-next-track]) {
+    max-height: min(97dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+  .prompt:has([data-next-track]) section {
+    padding: 0.4em 1em 0.9em;
+  }
+  .prompt:has([data-next-track]) label {
+    min-height: 3.15em;
+    line-height: 1.22;
+  }
+  .prompt:has([data-next-track]) footer {
+    gap: 0.4em;
+    margin-top: 0.6em;
+  }
+  .prompt:has([data-next-track]) footer button {
+    padding-inline: 0.5em;
+  }
+}
 .prompt label:has([data-haptics]) small {
   display: block;
   font-size: 0.9em;
@@ -7,6 +108,16 @@
   flex: none;
 }
 @media (orientation: landscape) and (max-height: 480px) {
+  .prompt:has([data-haptics]) {
+    max-height: min(97dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+  .prompt .music-row {
+    padding-block: 0;
+    margin-block: 2px;
+  }
+  .prompt [data-next-track] {
+    min-height: 40px;
+  }
   .prompt:has([data-haptics]) section label {
     line-height: 1.25;
     min-height: clamp(36px, 12dvh, 46px);

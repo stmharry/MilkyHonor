@@ -38,7 +38,8 @@ MacBook Pro · 同桌對戰
 建議使用可以公開唸出的暱稱。電腦角色只用英雄名稱。
 主機可在 ~/.env 或此資料夾的 .env 設定 FISH_AUDIO_API_KEY，重開主機後生效。
 可用 FISH_AUDIO_VOICE 指定 32 位十六進位語音 ID。金鑰只放在主機，請勿轉傳。
-預設使用 s2-pro。兩人搭檔時，用逗號分開兩個 ID，或另設 FISH_AUDIO_COHOST。
+預設使用 s3-pro。只在傳送給 Fish 的語音稿中轉換字形、分隔中英文字與數字。
+兩人搭檔時，用逗號分開兩個 ID，或另設 FISH_AUDIO_COHOST。
 第一位負責團戰與搶龍，第二位負責分析與吐槽。只設一個 ID 也有五種語氣。
 啟用時會將播報文字傳給 Fish Audio（可能計費），失敗或未設定時改用 Microsoft。
 兩者皆無法使用時，瀏覽器會嘗試系統語音。系統語音也可能連網。純文字觀戰請保持語音關閉。
@@ -94,7 +95,8 @@ The host saves up to 2,000 clips or 128 MiB in ~/.cache/milky-honor/tts/.
 Clips may include spoken names. TTS_CACHE_DIR=off disables disk caching
 and leaves existing files in place. Stop the host before clearing its MP3s.
 For Fish Audio, put FISH_AUDIO_API_KEY in the host's ~/.env or local .env
-as a KEY=VALUE line. The default model is s2-pro. FISH_AUDIO_VOICE accepts a
+as a KEY=VALUE line. The default model is s3-pro. Only the Fish text uses
+simplified character forms and mixed-script spacing. FISH_AUDIO_VOICE accepts a
 32-hex-digit ID. For a co-host, add a second ID after a comma or set
 FISH_AUDIO_COHOST separately. One voice still gets all five delivery styles.
 Restart to apply. Keep this file private. Synthesis can use paid quota.

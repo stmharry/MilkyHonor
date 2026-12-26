@@ -4,6 +4,8 @@ import { readFileSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { HERO_IDS, type HeroId } from '../src/sim/types.ts'
 import { VOICE_CUES, voiceLines, type VoiceCue } from '../src/art/voices.ts'
+import { defaultFishModel } from '../server/env.ts'
+import { fishText } from '../server/fish-text.ts'
 
 type CueMap<T> = Record<VoiceCue, T>
 type File = { path: string; sha256: string }
@@ -22,7 +24,7 @@ type Blueprint = {
   heroes: Record<HeroId, Role>
   direct?: (File & { license: string })[]
 }
-export const engine = 's2-pro'
+export const engine = defaultFishModel
 export const digest = (input: Buffer | string) => createHash('sha256').update(input).digest('hex')
 
 function verified(base: string, file: File, label: string) {
@@ -86,12 +88,12 @@ export function readCast(path: string) {
       const tail = tag && plan.direct?.find((f) => f.path === tag && f.license === 'CC0')
       if (tag && !tail) throw Error('Unverified tail for ' + label)
       const body = JSON.stringify({
-        text: '[' + direction + '] ' + line,
+        text: '[' + direction + '] ' + fishText(line),
         format: 'mp3',
         reference_id: ref,
         latency: 'normal',
-        temperature: cue === 'ultimate' ? 0.94 : 0.84,
-        top_p: 0.9,
+        temperature: hero === 'soy' ? 0.74 : cue === 'ultimate' ? 0.82 : 0.78,
+        top_p: hero === 'soy' ? 0.85 : cue === 'ultimate' ? 0.88 : 0.86,
         prosody: { speed: role.pace, volume: 0 },
       })
       takes.set(label, {

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { setImmediate as flush } from 'node:timers/promises'
-import { voiceURL } from '../src/art/voices.ts'
+import { voiceURLs } from '../src/art/voices.ts'
 import type { Frame, GameEvent, Unit } from '../src/sim/types.ts'
 import { HeroVoices } from '../src/view/hero-voices.ts'
 
 const me = { id: 1, hero: 'frog', kind: 'hero' } as Unit
 const rival = { id: 2, hero: 'cat', kind: 'hero' } as Unit
-const clips = [voiceURL('frog', 'ultimate'), voiceURL('frog', 'kill')]
+const clips = [...voiceURLs('frog', 'ultimate'), ...voiceURLs('frog', 'kill')]
 const frame = (time: number, ...events: GameEvent[]) =>
   ({ tick: time * 20, time, winner: null, events, roster: [me, rival] }) as Frame
 const cast: GameEvent = { id: 1, type: 'cast', slot: 2, source: 1, team: 0, target: 0, x: 0, z: 0, time: 1 }
@@ -42,7 +42,8 @@ function setup(t: TestContext) {
   return { audio, voices, started, requests, signals }
 }
 
-test('launch and a live cast share an unfinished decode, warming only the two local clips', async (t) => {
+test('launch and a live cast share an unfinished decode, warming all five local combat takes', async (t) => {
+  assert.equal(clips.length, 5)
   const { audio, voices, requests, started } = setup(t)
   let release!: () => void
   const wait = new Promise<void>((resolve) => { release = resolve })
@@ -85,7 +86,7 @@ test('first available frame warms silently after unlock and unmute without repla
   voices.update(frame(1.05, cast), me)
   await flush()
   assert.deepEqual(requests, clips)
-  assert.equal(voices['cache'].size, 2)
+  assert.equal(voices['cache'].size, 5)
   assert.equal(started.length, 0)
 })
 
@@ -125,7 +126,7 @@ for (const action of ['mute', 'reset', 'winner', 'gap', 'dispose']) {
     if (action === 'winner') voices.update({ ...frame(2), winner: 1 }, me)
     if (action === 'gap') voices.update(frame(4, cast), me)
     if (action === 'dispose') voices.dispose()
-    assert.equal(signals.length, 2)
+    assert.equal(signals.length, 5)
     assert.ok(signals.every((s) => s.aborted))
     release()
     await flush()

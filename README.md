@@ -57,13 +57,19 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 - Completed wins pay 100 wardrobe coins and losses pay 50. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
 - Ranks, the last 20 matches, looks, Arcana and builds live in this browser on this origin. Use **存檔** to export JSON or show a save code before switching between Pages, LAN and Tailscale. Import validates the data and asks before replacing progress.
 
+## 奶氏家族點名歌 · Music
+
+進入大廳後輕點一下，就能聽見奶氏家族點名歌。開啟 **設定 → 下一首** 可切換歌曲。大廳與戰場各有播放順序，切換選角和房間時，音樂會繼續播放。
+
+Tap or press a key to start the original vocal. Open **Settings → Next Track** to skip. The lobby cycles through roll call, lo-fi, bossa nova, 8-bit, canyon orchestra and electronic dance. Matches cycle through canyon orchestra, electronic dance, Across the Tea Gardens and 8-bit. The game remembers both positions until you reload. All seven songs work offline once the installer shows **Offline ready**.
+
 ## 英雄語音 · Hero voices
 
-選角、大招、擊殺，各有一句。奶蛙喊著「嘎嘎滴辣蝦！」進場，奶狗敲門說自己就是包裹。十七位英雄各有自己的聲音。進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
+奶蛙和奶粉各有七段台詞，兩段選角、兩段大招和三段擊殺笑聲會分別輪播。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
 
-All 17 heroes speak Mandarin in every UI language. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
+All 17 heroes keep their voices in every UI language. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
-These 51 recordings ship with the game. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
+All 59 recordings ship with the game. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
 
 ## Controls
 
@@ -169,12 +175,14 @@ Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.en
 | --- | --- |
 | `TTS_CACHE_DIR` | Local MP3 cache folder. Defaults to `~/.cache/milky-honor/tts/`. Use `off` to disable disk caching. |
 | `FISH_AUDIO_API_KEY` | Your private Fish Audio key. Leave it out to use Edge directly. |
-| `FISH_AUDIO_MODEL` | Defaults to `s2-pro`. An explicit `s1` or `s3-pro` selection is respected. |
+| `FISH_AUDIO_MODEL` | Defaults to `s3-pro`. An explicit `s1` or `s2-pro` selection is respected. |
 | `FISH_AUDIO_LATENCY` | `balanced` by default, or `normal`. |
 | `FISH_AUDIO_VOICE` | One 32-digit hexadecimal reference ID or a comma-separated list. The first is the lead. Omit for the model's default. |
 | `FISH_AUDIO_VOICE_TW`, `FISH_AUDIO_VOICE_CN`, `FISH_AUDIO_VOICE_EN` | Optional overrides for Taiwanese Mandarin, mainland Mandarin and English. Missing voices use the shared reference if set. |
 | `FISH_AUDIO_COHOST` | Optional second voice for banter and calm analysis. Can also be a comma-separated list. |
 | `FISH_AUDIO_COHOST_TW`, `FISH_AUDIO_COHOST_CN`, `FISH_AUDIO_COHOST_EN` | Optional co-host choices for each language. |
+
+On every host including macOS, the Fish request uses simplified character forms and spaces between Latin letters or digits and CJK text. For example, `Harry擊倒豆奶` becomes `Harry 击倒豆奶` in the speech request. The ticker, names, UI, Taiwanese vocabulary and other voice providers keep their original wording.
 
 For two voices, set `FISH_AUDIO_VOICE` to two IDs separated by a comma or give the second ID its own `FISH_AUDIO_COHOST` line. Play-by-play uses the lead. Color commentary tries a language-specific co-host, extra IDs in the language-specific voice list, the shared co-host, then extra IDs in the shared voice list. With a single ID both roles use the same voice. When several co-hosts are available, the same words select the same one for all viewers.
 
@@ -243,9 +251,9 @@ npm run dev
 The game ships with finished clips. Building and playing never invoke the generator. The [scripts and cue IDs](src/art/voices.ts) are shared with the [recording tool](scripts/hero-voices.mjs).
 
 - Run `npm run voices:check` for a local decode, level and duration check with FFmpeg. Set `FFMPEG` to its executable path if needed. The unit suite checks each MPEG frame without FFmpeg.
-- To author a new cast, use FFmpeg with libmp3lame and a [private cast file](scripts/voice-cast.ts) outside this project. Supply a distinct authorized voice for every hero, the exact game transcripts, acting directions, pace and pitch. Hero recordings have no fallback to the TV commentators. Keep voice references, source recordings and credentials private.
-- Put `FISH_AUDIO_API_KEY` in your private home `~/.env`. Run `npm run voices:generate -- --blueprint "$CAST" --hero=cat --cue=select` with `CAST` set to the file path. Omit both filters to rebuild the bank. Fish Audio s2-pro can charge for every new request. The tool reuses matching takes in a private `.hero-takes` directory beside the cast file. Add `--cache-only` to prevent all requests or `--force` with a specific hero and cue to redo one take.
-- A local PCM WAV or MP3 and its SHA-256 can replace a generated source. A mastered clip is copied exactly. A verified CC0 effect plays after a 45 ms gap if the complete file fits in 2.30 seconds. Listen through the final clips and check the [production notes](docs/art.md) before distributing a new bank.
+- To author a new cast, use FFmpeg with libmp3lame and a [private cast file](scripts/voice-cast.ts) outside this project. Supply a distinct authorized voice for each synthesized hero, the exact game transcripts, acting directions, pace and pitch. Hero recordings have no fallback to the TV commentators. Keep voice references, source recordings and credentials private.
+- Put `FISH_AUDIO_API_KEY` in your private home `~/.env`. Run `npm run voices:generate -- --blueprint "$CAST" --hero=cat --cue=select` with `CAST` set to the file path. Omit both filters to rebuild the bank. Fish Audio s3-pro can charge for every new request. The tool reuses matching takes in a private `.hero-takes` directory beside the cast file. Add `--cache-only` to prevent all requests or `--force` with a specific hero and cue to redo one take.
+- A local PCM WAV or MP3 and its SHA-256 can replace a generated source. A mastered clip is copied exactly. Pin the primary 奶蛙 and 奶粉 recordings as masters when regenerating a bank. The tool checks all numbered alternates without processing them. A verified CC0 effect plays after a 45 ms gap if the complete file fits in 2.30 seconds. Listen through the final clips and check the [production notes](docs/art.md) before distributing a new bank.
 - Run `npm run test:skill-copy` after building to check the localized ability dialogs, combat panels, death recap and accessible controls. Add `MOBILE_WEBKIT=1` for WebKit.
 - `npm run test:voice-play` instruments real Web Audio sources and tests the offline recordings, saved preferences, solo and LAN casts, queued takedown, and cooldowns. Add `MOBILE_WEBKIT=1` for WebKit.
 

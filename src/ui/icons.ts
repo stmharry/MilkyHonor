@@ -51,6 +51,7 @@ const navigation = {
       'M26 4H38L40 12 46 15 54 13 60 24 54 30V35L60 41 54 51 45 49 40 52 38 60H26L24 52 19 49 10 51 4 41 10 35V30L4 24 10 13 18 15 24 12ZM32 18A14 14 0 1 0 32 46A14 14 0 1 0 32 18Z'
     ) + star(32, 32, 11, brass),
   sound: speaker + outline('M40 22Q50 32 40 42M48 13Q67 32 48 51'),
+  skip: path('M10 11L43 32 10 53ZM46 11H54V53H46Z', 'currentColor'),
   mute: speaker + line('M40 24 56 40M56 24 40 40', brass),
   exit: outline('M30 9H10V55H30M23 32H55L43 19M55 32 43 45'),
   shop:

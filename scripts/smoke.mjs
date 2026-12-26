@@ -57,12 +57,19 @@ try {
     await page.reload()
     await page.locator('[data-act=play]').waitFor()
     assert.ok(await page.evaluate(() => navigator.serviceWorker.controller !== null))
-    const range = await page.evaluate(async () => {
-      const r = await fetch('./audio/high-noon.mp3', { headers: { Range: 'bytes=10-39' } })
-      return [r.status, (await r.arrayBuffer()).byteLength]
-    })
-    assert.deepEqual(range, [206, 30])
-    console.log('Offline launch and music range passed')
+    const { trackNames } = await import('../src/view/music.ts')
+    const ranges = await page.evaluate(
+      (ids) =>
+        Promise.all(
+          ids.map(async (id) => {
+            const r = await fetch('./audio/' + id + '.mp3', { headers: { Range: 'bytes=10-39' } })
+            return [r.status, (await r.arrayBuffer()).byteLength]
+          }),
+        ),
+      Object.keys(trackNames),
+    )
+    for (const range of ranges) assert.deepEqual(range, [206, 30])
+    console.log('Offline launch and', ranges.length, 'music range requests passed')
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await shot('phone-portrait')

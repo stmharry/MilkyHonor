@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { readCast, digest, engine, type Role } from '../scripts/voice-cast.ts'
 import { HERO_IDS, type HeroId } from '../src/sim/types.ts'
 import { voiceLines, VOICE_CUES } from '../src/art/voices.ts'
+import { fishText } from '../server/fish-text.ts'
 
 function withCast(
   run: (heroes: Record<HeroId, Role>, directory: string, read: () => ReturnType<typeof readCast>) => void,
@@ -50,7 +51,7 @@ test('a private cast needs one distinct voice per hero and the matching transcri
       for (const cue of VOICE_CUES) {
         const body = JSON.parse(takes.get(hero + '/' + cue)!.body)
         assert.equal(body.reference_id, heroes[hero].speaker.reference_id)
-        assert.equal(body.text, '[' + heroes[hero].tags[cue] + '] ' + voiceLines[hero][cue])
+        assert.equal(body.text, '[' + heroes[hero].tags[cue] + '] ' + fishText(voiceLines[hero][cue]))
       }
     const ref = heroes.trickster.speaker.reference_id
     heroes.trickster.speaker.reference_id = ''
@@ -60,6 +61,23 @@ test('a private cast needs one distinct voice per hero and the matching transcri
     heroes.trickster.speaker.reference_id = ref
     heroes.trickster.lines.kill = '過期了！'
     assert.throws(read, /transcript/)
+  })
+})
+
+test('soy uses the requested name, clean Han captions and a restrained S3 read for all three lines', () => {
+  assert.equal(engine, 's3-pro')
+  assert.deepEqual(voiceLines.soy, {
+    select: '我是豆奶，請問有什麼可以幫您？',
+    ultimate: '最直白、最直接、一針見血！',
+    kill: '對不起，剛才編錯了，下次還敢！',
+  })
+  withCast((_, __, read) => {
+    const takes = read()
+    for (const cue of VOICE_CUES) {
+      const body = JSON.parse(takes.get('soy/' + cue)!.body)
+      assert.equal(body.temperature, 0.74)
+      assert.equal(body.top_p, 0.85)
+    }
   })
 })
 

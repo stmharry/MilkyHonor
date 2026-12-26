@@ -1,4 +1,4 @@
-import { voiceURL, type VoiceCue } from '../art/voices.ts'
+import { voiceURLs, type VoiceCue } from '../art/voices.ts'
 import type { Frame, HeroId, Unit } from '../sim/types.ts'
 
 type Bus = { context: AudioContext; master: GainNode }
@@ -23,6 +23,8 @@ export class HeroVoices {
   private seen = 0
   private readonly cache = new Map<string, AudioBuffer>()
   private readonly pending = new Map<string, Promise<AudioBuffer>>()
+  // Preserve each rotation across picks, scenes, rematches and mute toggles.
+  private readonly rotations = new Map<string, number>()
   private warm?: { hero: HeroId; controller: AbortController }
   private scheduled?: HeroId
   private current?: Line
@@ -47,10 +49,10 @@ export class HeroVoices {
     // Warm once per match. A failed load can still be retried by a real cue.
     const timeout = setTimeout(() => controller.abort(), 5000)
     controller.signal.onabort = () => clearTimeout(timeout)
-    void Promise.allSettled([
-      this.load(bus.context, voiceURL(hero, 'ultimate'), controller.signal),
-      this.load(bus.context, voiceURL(hero, 'kill'), controller.signal),
-    ]).then(() => clearTimeout(timeout))
+    const urls = [...voiceURLs(hero, 'ultimate'), ...voiceURLs(hero, 'kill')]
+    void Promise.allSettled(urls.map((url) => this.load(bus.context, url, controller.signal))).then(() =>
+      clearTimeout(timeout),
+    )
   }
 
   select(id: HeroId): void {
@@ -94,7 +96,13 @@ export class HeroVoices {
     if (!ultimate && !kill) {
       // A gesture or unmute may unlock the bus after launch. Let any live
       // cue in this batch of snapshots take priority over background work.
-      if (fresh && !this.current && !this.warm && !this.scheduled && this.bus()?.context.state === 'running') {
+      if (
+        fresh &&
+        !this.current &&
+        !this.warm &&
+        !this.scheduled &&
+        this.bus()?.context.state === 'running'
+      ) {
         const hero = me.hero
         this.scheduled = hero
         queueMicrotask(() => {
@@ -112,7 +120,8 @@ export class HeroVoices {
       void this.play(bus, me.hero, 'ultimate')
     }
     if (kill && this.time - this.last.kill >= 5) {
-      if (this.current?.cue === 'ultimate') this.quip = { time: this.time, audioTime: bus.context.currentTime }
+      if (this.current?.cue === 'ultimate')
+        this.quip = { time: this.time, audioTime: bus.context.currentTime }
       else if (!this.current) void this.play(bus, me.hero, 'kill')
     }
   }
@@ -163,7 +172,9 @@ export class HeroVoices {
     }, 2000)
     line.controller.signal.onabort = () => clearTimeout(timeout)
     try {
-      const buffer = await this.load(context, voiceURL(hero, cue), line.controller.signal)
+      const urls = voiceURLs(hero, cue)
+      const next = this.rotations.get(urls[0]) ?? 0
+      const buffer = await this.load(context, urls[next], line.controller.signal)
       if (this.current !== line) return
       // The activating gesture may still have been resuming the bus on pick.
       if (context.state !== 'running' || this.bus()?.master !== master) return this.finish(line, context)
@@ -173,6 +184,7 @@ export class HeroVoices {
       source.connect(master)
       source.onended = () => this.finish(line, context)
       source.start()
+      if (urls.length > 1) this.rotations.set(urls[0], (next + 1) % urls.length)
       if (cue !== 'select') this.last[cue] = this.time
     } catch {
       // A failed clip must leave the speaker free and the next request retryable.
@@ -188,7 +200,11 @@ export class HeroVoices {
     this.current = undefined
     const queued = this.quip
     this.quip = undefined
-    if (!queued || this.time - queued.time > quipWindow || context.currentTime - queued.audioTime > quipWindow)
+    if (
+      !queued ||
+      this.time - queued.time > quipWindow ||
+      context.currentTime - queued.audioTime > quipWindow
+    )
       return
     const bus = this.bus()
     if (bus?.context === context && context.state === 'running') void this.play(bus, line.hero, 'kill')
@@ -225,5 +241,6 @@ export class HeroVoices {
     this.disposed = true
     this.setEnabled(false)
     this.cache.clear()
+    this.rotations.clear()
   }
 }

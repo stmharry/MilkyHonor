@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { HERO_IDS } from '../src/sim/types.ts'
-import { voiceLines, VOICE_CUES, voiceURL } from '../src/art/voices.ts'
+import { voiceLines, VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.ts'
 import { loadFishConfig } from '../server/env.ts'
 import { readFishAudio } from '../server/fish.ts'
 import { validFishMp3 } from '../server/fish-mp3.ts'
@@ -96,7 +96,7 @@ function normalize(pcm, target, ceiling) {
 function master(bytes, hero, cue, { pitch, tail }) {
   const dry = trim(decode(bytes), !!tail)
   const time = level(dry).seconds
-  const duration = Math.max(1.02, Math.min(2.28, time))
+  const duration = Math.max(1.02, Math.min(hero === 'soy' ? 2.14 : 2.28, time))
   const tempo = time / duration / pitch
   if (tempo < 0.5 || tempo > 2)
     throw Error('Unusual take length, review ' + hero + '/' + cue + ' before retrying')
@@ -278,6 +278,15 @@ async function main() {
         'RMS',
         round(stats.rms),
       )
+      // Alternates are supplied dry masters. They never go through the
+      // synthesizer or the processing chain for the primary recording.
+      for (const alternate of voiceURLs(hero, cue).slice(1)) {
+        const bytes = readFileSync(resolve(root, alternate))
+        const verified = verify(bytes, hero, alternate.split('/').pop())
+        all.push(verified)
+        total += bytes.length
+        console.log('Verified', alternate, round(verified.seconds) + 's', bytes.length + 'B')
+      }
     }
   if (total > 768 * 1024) throw Error('Voice bank exceeds 768 KiB')
   const durations = all.map((t) => t.seconds)

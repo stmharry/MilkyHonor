@@ -3,6 +3,7 @@ import { withoutDirections } from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
 import { fishVoice, loadFishConfig, type FishConfig } from './env.ts'
 import { validFishMp3 } from './fish-mp3.ts'
+import { fishText } from './fish-text.ts'
 
 const endpoint = 'https://api.fish.audio/v1/tts'
 const maxBytes = 512 * 1024
@@ -12,36 +13,36 @@ const delivery = {
   hype: {
     s1: ['(excited)', '(shouting)'],
     tags: ['[excited][shouting]', '[excited][cheering]', '[shouting]'],
-    temperature: 0.94,
-    top_p: 0.92,
+    temperature: 0.82,
+    top_p: 0.88,
     speed: 1.16,
   },
   shock: {
     s1: ['(surprised)', '(excited)'],
     tags: ['[surprised][gasping]', '[gasping]', '[surprised][excited]'],
-    temperature: 0.92,
-    top_p: 0.92,
+    temperature: 0.82,
+    top_p: 0.88,
     speed: 1.12,
   },
   tense: {
     s1: ['(whispering)', '(shouting)'],
     tags: ['[intense][urgent]', '[urgent][fast]', '[intense]'],
-    temperature: 0.87,
-    top_p: 0.9,
+    temperature: 0.78,
+    top_p: 0.86,
     speed: 1.08,
   },
   playful: {
     s1: ['(laughing)', '(excited)'],
     tags: ['[laughing][amused]', '[playful][laughing]', '[amused]'],
-    temperature: 0.93,
-    top_p: 0.92,
+    temperature: 0.83,
+    top_p: 0.88,
     speed: 1.04,
   },
   calm: {
     s1: ['(relaxed)', '(whispering)'],
     tags: ['[warm][conversational]', '[warm][relaxed]', '[conversational]'],
-    temperature: 0.82,
-    top_p: 0.88,
+    temperature: 0.74,
+    top_p: 0.85,
     speed: 0.95,
   },
 }
@@ -144,7 +145,7 @@ export class FishAudio {
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', model },
       body: JSON.stringify({
-        text: direction + ' ' + plain,
+        text: direction + ' ' + fishText(plain),
         reference_id: ref,
         format: 'mp3',
         latency,

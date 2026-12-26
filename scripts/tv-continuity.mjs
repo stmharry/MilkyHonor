@@ -21,7 +21,7 @@ const speech = new SpeechCache(
   500,
   20,
   1 << 20,
-  new FishAudio({ apiKey: 'fixture', model: 's2-pro', latency: 'balanced' }, async (_, init) => {
+  new FishAudio({ apiKey: 'fixture', model: 's3-pro', latency: 'balanced' }, async (_, init) => {
     const { text } = JSON.parse(init.body)
     const bytes = Buffer.concat(Array(text.includes('MVP') ? 6 : 2).fill(recording))
     return new Response(bytes, { headers: { 'Content-Type': 'audio/mpeg' } })

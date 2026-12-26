@@ -65,11 +65,17 @@ Each life has a purchase window. The host latches the first departure, resets th
 
 `npm run measure:traffic` uses seed 157, two team views of a fully AI-controlled 5v5 match and 120 seconds of play. It samples full baselines every five seconds. To compare the previous release on an identical simulation, extract the original `server/snapshots.ts` from tag `v0.5.1` into a temporary file and pass its path to `npm run measure:traffic --`. The comparison applies the old 10 Hz cadence and message shape. Counts are UTF-8 JSON payloads before transport compression. This measures serialization volume and gives no estimate of frame rate on a specific phone.
 
+### Music and speech
+
+The soundtrack keeps one gesture-unlocked media element for all seven songs and a gain control separate from the effects bus. A scene change advances only the playlist that played. The shared tracks continue across a scene boundary when the two cursors point to the same recording. Ended events and manual skips advance one step, network errors stop after a single rotation, and hiding the page or muting pauses the current position.
+
+Fish Audio uses `s3-pro` by default. Only the outgoing Fish text passes through the OpenCC `tw2s` character-form converter and spacing pass, before the host prepends a delivery tag. The original line selects the voice, identifies the call and stays intact on screen and for Edge fallback. The Fish cache namespace includes the model and a revision for the changed preprocessing and sampling settings. The bundled host includes the converter and dictionary notices, so the same path works on a Mac without installing dictionaries.
+
 ### Hero recordings
 
-The authoring script reads the same cue identifiers used on the client. Each 24 kHz mono MP3 has its own hash in the release manifest. The build also concatenates those bytes in manifest order. Installation fetches that bank once, checks its hash, verifies every slice and caches independently addressable audio responses before activating. The deployed site keeps the loose MP3s for uncached clients and LAN HTTP. The worker also retains the verified bank, so cache storage includes a second 524,304 bytes.
+The authoring script reads the same cue identifiers used on the client. Each 24 kHz mono MP3 has its own hash in the release manifest. The build also concatenates those bytes in manifest order. Installation fetches that bank once, checks its hash, verifies every slice and caches independently addressable audio responses before activating. The deployed site keeps the loose MP3s for uncached clients and LAN HTTP. The worker also retains the verified bank, so cache storage includes a second 687,744 bytes.
 
-Playback shares the gesture-unlocked effects context and retains eight decoded buffers. The player consumes the authoritative event log including events whose predicted effects already ran, ignores stale frames on join and reserves a single pending takedown during a shout. No voice packet is needed on the room socket.
+Playback shares the gesture-unlocked effects context and retains eight decoded buffers. During the gate the player preloads only their own combat clips. For 奶蛙 or 奶粉 that means two ultimate and three takedown clips, 52,272 bytes each set. The two selection takes load on demand. Each hero and cue has an independent cursor that advances only on a successful audio start and persists across rematches. The player consumes the authoritative event log including events whose predicted effects already ran, ignores stale frames on join and reserves a single pending takedown during a shout. No voice packet is needed on the room socket.
 
 ## Completed games and TV standings
 

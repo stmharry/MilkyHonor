@@ -5,6 +5,8 @@ import { parseEnv } from 'node:util'
 import type { Mood } from '../src/broadcast/types.ts'
 import type { Lang } from '../src/sim/types.ts'
 
+export const defaultFishModel = 's3-pro'
+
 export interface FishConfig {
   apiKey: string
   model: string
@@ -48,7 +50,7 @@ export function loadFishConfig(
   const config: FishConfig = {
     apiKey,
     // A misplaced key must not become part of the public X-Voice label.
-    model: /^[\w.-]{1,64}$/.test(model) && safeLabel(model) ? model : 's2-pro',
+    model: /^[\w.-]{1,64}$/.test(model) && safeLabel(model) ? model : defaultFishModel,
     latency: get('FISH_AUDIO_LATENCY') === 'normal' ? 'normal' : 'balanced',
   }
   if (config.model === key) return // Even the default model must not echo the credential.

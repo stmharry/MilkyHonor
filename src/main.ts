@@ -343,6 +343,7 @@ function start() {
           toast,
           canHear: () => !document.hidden && !lost,
           finish: (frame) => {
+            sound.play(false)
             // Profile.finish commits the reward and history synchronously.
             meta.result(frame, session.id, !!options?.ranked, back, () => {
               if (options?.ranked) draft()

@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 1.5.0 · 2026-12-26
+
+- 奶氏家族點名歌 opens the lobby. Five new instrumental remixes rotate through the lobby and battles alongside Across the Tea Gardens. Open Settings for the song name and Next Track. All seven work offline.
+- 奶蛙 and 奶粉 each rotate two picks, two ultimates and three laughs. 豆奶 introduces herself with 「我是豆奶，請問有什麼可以幫您？」 and stays unfailingly polite after a takedown. The offline bank contains 59 recordings.
+- Fish Audio now defaults to `s3-pro` in the portable host and authoring tool. The host spaces mixed names and numbers, converts character forms for speech and uses gentler sampling in every mood. Visible text and saved profiles are unchanged.
+
 ## 1.4.1 · 2026-12-26
 
 - 奶蛙 and 豆奶 have new Mandarin voices for selection, ultimate and takedown. The scripts and the other 45 recordings are unchanged.

@@ -104,11 +104,11 @@ test('Fish uses a fixed HTTPS destination, bearer header, model header and optio
     assert.equal(headers.get('content-type'), 'application/json')
     assert(headers.get('authorization') === 'Bearer ' + secret)
     assert.deepEqual(JSON.parse(String(init.body)), {
-      text: (i === 1 ? '(whispering) ' : '(relaxed) ') + (i < 2 ? tw.text : en.text),
+      text: (i === 1 ? '(whispering) ' : '(relaxed) ') + (i < 2 ? '蓝方奶蛙拿下一血！这杯算外带！' : en.text),
       format: 'mp3',
       latency: i === 3 ? 'normal' : 'balanced',
-      temperature: 0.82,
-      top_p: 0.88,
+      temperature: 0.74,
+      top_p: 0.85,
       prosody: { speed: 0.95, volume: 0 },
       ...(i === 3 ? {} : { reference_id: i === 2 ? english : shared }),
     })
@@ -117,12 +117,45 @@ test('Fish uses a fixed HTTPS destination, bearer header, model header and optio
 })
 
 const tuning = {
-  hype: [0.94, 0.92, 1.16],
-  shock: [0.92, 0.92, 1.12],
-  tense: [0.87, 0.9, 1.08],
-  playful: [0.93, 0.92, 1.04],
-  calm: [0.82, 0.88, 0.95],
+  hype: [0.82, 0.88, 1.16],
+  shock: [0.82, 0.88, 1.12],
+  tense: [0.78, 0.86, 1.08],
+  playful: [0.83, 0.88, 1.04],
+  calm: [0.74, 0.85, 0.95],
 }
+test('Fish alone receives clean mixed-script spacing, simplified glyphs and Taiwanese vocabulary', async () => {
+  const requests: string[] = []
+  const fish = new FishAudio({ ...config, model: 's3-pro' }, async (_, init) => {
+    assert.equal(new Headers(init?.headers).get('model'), 's3-pro')
+    requests.push(JSON.parse(String(init?.body)).text)
+    return response()
+  })
+  const display = 'Harry擊倒豆奶！3殺，5v5單中，奶雞雙擊奶貓。藥師體力剩25HP！'
+  const line = Object.freeze({ lang: 'tw' as const, text: display, mood: 'hype' as const })
+  const cache = new SpeechCache(async () => edgeData, 500, 20, 1 << 20, fish)
+  await cache.say(line)
+  assert.equal(line.text, display)
+  assert.equal(requests[0], '[excited][shouting] Harry 击倒豆奶！3 杀，5v5 单中，奶鸡双击奶猫。药师体力剩 25HP！')
+  const fixtures = [
+    ['  網路   OK！ 滑鼠、軟體、影片、螢幕和計程車。 ', '网路 OK！ 滑鼠、软体、影片、萤幕和计程车。'],
+    ['藍A2紅b1藍，KDA 3/2/9。', '蓝 A2 红 b1 蓝，KDA 3/2/9。'],
+    ['Café擊中𠮷3次。', 'Café 击中𠮷 3 次。'],
+    ['ヒロA撃、B나。', 'ヒロ A 撃、B 나。'],
+    ['Play 5v5 on LAN!', 'Play 5v5 on LAN!'],
+  ]
+  for (const [source, spoken] of fixtures) {
+    await fish.request('en', source, new AbortController().signal)
+    assert.equal(requests.at(-1)!.replace(/^(?:\[[a-z]+\])+ /, ''), spoken)
+  }
+  let audible = ''
+  const offline = new FishAudio({ ...config, model: 's3-pro' }, async () => new Response(null, { status: 503 }))
+  const fallback = new SpeechCache(async (_, text) => {
+    audible = text
+    return edgeData
+  }, 500, 20, 1 << 20, offline)
+  await fallback.say(line)
+  assert.equal(audible, display)
+})
 const s1Tags = {
   hype: ['(excited)', '(shouting)'],
   shock: ['(surprised)', '(excited)'],

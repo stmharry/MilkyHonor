@@ -51,7 +51,7 @@ await playTest(
           probe.requests++
           const local = await real('/voices/frog/select.mp3')
           return new Response(await local.arrayBuffer(), {
-            headers: { 'content-type': 'audio/mpeg', 'x-voice': 'fish:s2-pro' },
+            headers: { 'content-type': 'audio/mpeg', 'x-voice': 'fish:s3-pro' },
           })
         }
         Object.defineProperty(window, 'speechSynthesis', {

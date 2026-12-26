@@ -117,6 +117,9 @@ export class SpeechCache {
   }
 
   private key({ lang, text, mood = 'calm' }: Line, voice: string) {
+    // Hosts may already have S3 audio rendered with the earlier text and
+    // sampling settings. Invalidate only that provider's old deliveries.
+    if (voice.startsWith('fish:')) voice += ':v2'
     return [lang, voice, mood, text].join('|')
   }
 

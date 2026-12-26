@@ -41,6 +41,8 @@ for (const root of [...packages].sort()) {
       readFileSync(root + '/' + readme, 'utf8').match(/copyright[^]*? DEALINGS IN THE SOFTWARE\./i)?.[0]
   if (!grant) throw Error('No license found for ' + meta.name)
   notices.push(meta.name + ' ' + meta.version + '\n' + grant)
+  if (meta.name === 'opencc-js')
+    notices.push(readFileSync(root + '/THIRD_PARTY_LICENSES.md', 'utf8'))
 }
 writeFileSync(dest + '/NOTICES.txt', notices.join('\n\n'))
 const sha256 = createHash('sha256').update(readFileSync(file)).digest('hex')

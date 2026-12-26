@@ -3,6 +3,9 @@ import { mkdtempSync, rmSync, readFileSync, readdirSync, lstatSync } from 'node:
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { HERO_IDS } from '../src/sim/types.ts'
+import { VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
+import { trackNames } from '../src/view/music.ts'
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 const hash = (file) =>
   createHash('sha256')
@@ -23,6 +26,10 @@ const { version } = JSON.parse(readFileSync('package.json'))
 const build = JSON.parse(readFileSync('dist/build.json'))
 if (version !== build.version || build.revision !== main || hash('sw.js') !== build.worker)
   throw Error('Run npm run build from the release commit')
+const expectedAudio = new Set([
+  ...Object.keys(trackNames).map((name) => 'audio/' + name + '.mp3'),
+  ...HERO_IDS.flatMap((hero) => VOICE_CUES.flatMap((cue) => voiceURLs(hero, cue).map((url) => url.slice(2)))),
+])
 const allowed = new Set([
   '.nojekyll',
   'index.html',
@@ -39,7 +46,8 @@ const allowed = new Set([
 for (const { path, sha256 } of build.assets) {
   if (
     !allowed.has(path) &&
-    !/^(assets\/[\w.-]+\.(?:css|js)|art\/(?:cloudrise|duel|classic|aram)\.webp|portraits\/[a-z]+\.webp|audio\/[a-z-]+\.mp3|voices\/[a-z]+\/(?:select|ultimate|kill)\.mp3|fonts\/[\w-]+\.(?:woff2|txt))$/.test(
+    !expectedAudio.delete(path) &&
+    !/^(assets\/[\w.-]+\.(?:css|js)|art\/(?:cloudrise|duel|classic|aram)\.webp|portraits\/[a-z]+\.webp|fonts\/[\w-]+\.(?:woff2|txt))$/.test(
       path,
     )
   )
@@ -47,6 +55,7 @@ for (const { path, sha256 } of build.assets) {
   if (hash(path) !== sha256) throw Error('Rebuild changed asset ' + path)
   allowed.add(path)
 }
+if (expectedAudio.size) throw Error('Missing audio ' + [...expectedAudio].join(', '))
 for (const path of readdirSync('dist', { recursive: true })) {
   const stat = lstatSync('dist/' + path)
   if (stat.isSymbolicLink() || (!stat.isDirectory() && !allowed.has(path)))

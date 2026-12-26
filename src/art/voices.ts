@@ -8,11 +8,28 @@ export function voiceURL(hero: HeroId, cue: VoiceCue) {
   return './voices/' + hero + '/' + cue + '.mp3'
 }
 
-// Recordings are in Mandarin in every locale. Keep performance direction and
+// Numbered takes sit beside the primary clip. Keep rotation metadata
+// independent from production transcripts and voice-provider configuration.
+const duo = { select: 2, ultimate: 2, kill: 3 }
+const variants: Partial<Record<HeroId, Partial<Record<VoiceCue, number>>>> = {
+  frog: duo,
+  powder: duo,
+}
+export function voiceURLs(hero: HeroId, cue: VoiceCue) {
+  const primary = voiceURL(hero, cue)
+  const count = variants[hero]?.[cue] ?? 1
+  return Array.from({ length: count }, (_, i) =>
+    i ? primary.slice(0, -4) + '-' + (i + 1) + '.mp3' : primary,
+  )
+}
+
+// 奶粉 and 奶蛙 share the same three primary callouts but use distinct audio.
+// Recordings stay the same in every locale. Keep performance direction and
 // provider configuration out of the game bundle.
+const duoLines = { select: '嘎嘎滴辣蝦！', ultimate: '安迪？', kill: '齁哈哈哈哈！' } as const
 export const voiceLines = {
-  frog: { select: '嘎嘎滴辣蝦！', ultimate: '安迪？', kill: '俺滴蝦呢？' },
-  powder: { select: '咋又是左手套！', ultimate: '都過來！包餃子！', kill: '哎呀，露餡兒了。' },
+  frog: duoLines,
+  powder: duoLines,
   bean: { select: '卡腳塞！煞不住！', ultimate: '蹦、蹦、完蛋啦！', kill: '喔，你是煞車。' },
   sigma: { select: '哥，你睡了七年。', ultimate: '你沒卡。我按的。', kill: '現在才痛喔？' },
   dog: { select: '汪！丟我！丟我！', ultimate: '開門！我是包裹！', kill: '欸，換你裝死喔？' },
@@ -21,7 +38,11 @@ export const voiceLines = {
   rabbit: { select: '全網呼叫奶家人！', ultimate: '一跳！二跳！三跳加單！', kill: '本人不在，墓碑代收。' },
   rooster: { select: '鬧鈴變形，朕請假。', ultimate: '上朝啦！', kill: '准你長眠。' },
   fish: { select: '誰往河裡擱薑絲！', ultimate: '進圈，急凍保鮮！', kill: '喲，挺新鮮。' },
-  soy: { select: '這鍋湯，咋在瞪我？', ultimate: '自己人補！外人吐！', kill: '限奶酶，夠味吧？' },
+  soy: {
+    select: '我是豆奶，請問有什麼可以幫您？',
+    ultimate: '最直白、最直接、一針見血！',
+    kill: '對不起，剛才編錯了，下次還敢！',
+  },
   tea: { select: '歡迎歡迎，歡迎我！', ultimate: '三個我！全炸啦！', kill: '謝謝謝謝，炸見！' },
   little: { select: '你先說，我原創！', ultimate: '戲弄壁諾機！', kill: '欸，這招我不學。' },
   egg: { select: '選擇你的奶伴！', ultimate: '死掉要先請假。', kill: '嗯，准假。' },

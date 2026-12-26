@@ -58,7 +58,7 @@ test('empty entries mask lower sources, including an explicit provider opt-out',
   assert.equal(load({}), undefined)
   assert.deepEqual(load({ FISH_AUDIO_API_KEY: 'test', FISH_AUDIO_VOICE: '', FISH_AUDIO_LATENCY: '' }), {
     apiKey: 'test',
-    model: 's2-pro',
+    model: 's3-pro',
     latency: 'balanced',
   })
 })
@@ -68,7 +68,7 @@ test('missing and unreadable files are optional', (t) => {
   assert.equal(load({}), undefined)
   mkdirSync(localFile)
   writeFileSync(homeFile, 'FISH_AUDIO_API_KEY=home')
-  assert.deepEqual(load({}), { apiKey: 'home', model: 's2-pro', latency: 'balanced' })
+  assert.deepEqual(load({}), { apiKey: 'home', model: 's3-pro', latency: 'balanced' })
 })
 
 test('only Fish settings are used and unsafe header values are rejected', (t) => {
@@ -81,7 +81,7 @@ test('only Fish settings are used and unsafe header values are rejected', (t) =>
       load({ FISH_AUDIO_API_KEY: 'test', FISH_AUDIO_MODEL: invalid, FISH_AUDIO_LATENCY: 'fast' }),
       {
         apiKey: 'test',
-        model: 's2-pro',
+        model: 's3-pro',
         latency: 'balanced',
       },
     )
@@ -116,9 +116,9 @@ test('accidentally assigning the credential as a public label or reference canno
     FISH_AUDIO_VOICE: key,
     FISH_AUDIO_VOICE_EN: key,
   })!
-  assert.equal(config.model, 's2-pro')
+  assert.equal(config.model, 's3-pro')
   assert.equal(fishVoice(config, 'en'), undefined)
-  assert.equal(load({ FISH_AUDIO_API_KEY: 's2-pro' }), undefined)
+  assert.equal(load({ FISH_AUDIO_API_KEY: 's3-pro' }), undefined)
 })
 
 test('a single voice keeps the original config shape and covers every mood', (t) => {
@@ -246,7 +246,7 @@ test('invalid tokens and credentials never enter lead or cohost lists or the mod
   })!
   assert.deepEqual(config, {
     apiKey: key,
-    model: 's2-pro',
+    model: 's3-pro',
     latency: 'balanced',
     voice: shared,
     voices: { en },

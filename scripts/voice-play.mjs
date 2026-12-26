@@ -7,9 +7,9 @@ import { createHost } from '../server/http.ts'
 import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
 import { HERO_IDS } from '../src/sim/types.ts'
-import { VOICE_CUES, voiceURL } from '../src/art/voices.ts'
+import { VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.ts'
 const mobile = process.env.MOBILE_WEBKIT === '1'
-const clips = HERO_IDS.flatMap((id) => VOICE_CUES.map((cue) => voiceURL(id, cue)))
+const clips = HERO_IDS.flatMap((id) => VOICE_CUES.flatMap((cue) => voiceURLs(id, cue)))
 let exchanges = 0
 const casts = []
 function gameServer() {
@@ -84,7 +84,7 @@ function instrument() {
     const path = urls.get(this.buffer)
     const ret = play.apply(this, args)
     if (path) {
-      if (sources.size && !path.endsWith('select.mp3'))
+      if (sources.size && !path.includes('/select'))
         p.overlaps.push({ path, active: Array.from(sources, (s) => urls.get(s.buffer)) })
       sources.add(this)
       p.starts.push({ path, state: this.context.state, duration: this.buffer.duration })
@@ -99,11 +99,12 @@ await playTest(
     await page.evaluate(instrument)
     const report = () => page.evaluate(() => window.voiceTest)
     const hear = async (hero, cue = 'select', n = 1) => {
-      const path = voiceURL(hero, cue)
+      const paths = voiceURLs(hero, cue)
+      const path = paths[(n - 1) % paths.length]
       await page
         .waitForFunction(
           ([url, n]) => window.voiceTest.starts.filter((s) => s.path === url).length >= n,
-          [path, n],
+          [path, Math.ceil(n / paths.length)],
           { timeout: 12000 },
         )
         .catch(async (e) => {
@@ -181,7 +182,7 @@ await playTest(
         await context.close()
       }
     }, clips)
-    assert.equal(decoded.length, 51)
+    assert.equal(decoded.length, 59)
     for (const [i, [status, channels, duration, peak]] of decoded.entries()) {
       assert(
         status === 200 && channels === 1 && duration > 0.85 && duration < 2.65 && peak > 0.08 && peak < 1.05,
@@ -189,12 +190,16 @@ await playTest(
       )
     }
     console.log(
-      'All 51 mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
+      'All 59 mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
     )
+    const beforeMatch = (await report()).reads.length
     await tap('[data-mode=duel]')
     await tap('[data-act=play]')
     await page.locator('.mh-root').waitFor({ timeout: 35000 })
     await ready()
+    const combat = [...voiceURLs('frog', 'ultimate'), ...voiceURLs('frog', 'kill')]
+    await page.waitForFunction((n) => window.voiceTest.reads.length >= n, beforeMatch + combat.length)
+    assert.deepEqual((await report()).reads.slice(beforeMatch).sort(), combat.sort())
     await tap('.mc-r')
     await hear('frog', 'ultimate')
     await page.locator('.mc-r.mc-cooling').waitFor()
@@ -236,10 +241,13 @@ await playTest(
       const p = await report()
       assert.deepEqual(
         p.starts.slice(-2).map((s) => s.path),
-        ['ultimate', 'kill'].map((cue) => voiceURL('frog', cue)),
+        [voiceURLs('frog', 'ultimate')[1], voiceURL('frog', 'kill')],
       )
-      assert.equal(p.starts.filter((s) => s.path.endsWith('ultimate.mp3')).length, 2)
-      assert(p.ends.filter((path) => path.endsWith('ultimate.mp3')).length === 2)
+      assert.deepEqual(
+        p.starts.filter((s) => s.path.includes('/ultimate')).map((s) => s.path),
+        voiceURLs('frog', 'ultimate'),
+      )
+      assert.equal(p.ends.filter((path) => path.includes('/ultimate')).length, 2)
       console.log(
         'One local and one LAN ultimate, no replay on cooldown or confirmation, and one queued takedown quip.',
       )
