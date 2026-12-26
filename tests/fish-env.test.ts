@@ -58,7 +58,7 @@ test('empty entries mask lower sources, including an explicit provider opt-out',
   assert.equal(load({}), undefined)
   assert.deepEqual(load({ FISH_AUDIO_API_KEY: 'test', FISH_AUDIO_VOICE: '', FISH_AUDIO_LATENCY: '' }), {
     apiKey: 'test',
-    model: 's1',
+    model: 's2-pro',
     latency: 'balanced',
   })
 })
@@ -68,7 +68,7 @@ test('missing and unreadable files are optional', (t) => {
   assert.equal(load({}), undefined)
   mkdirSync(localFile)
   writeFileSync(homeFile, 'FISH_AUDIO_API_KEY=home')
-  assert.deepEqual(load({}), { apiKey: 'home', model: 's1', latency: 'balanced' })
+  assert.deepEqual(load({}), { apiKey: 'home', model: 's2-pro', latency: 'balanced' })
 })
 
 test('only Fish settings are used and unsafe header values are rejected', (t) => {
@@ -81,7 +81,7 @@ test('only Fish settings are used and unsafe header values are rejected', (t) =>
       load({ FISH_AUDIO_API_KEY: 'test', FISH_AUDIO_MODEL: invalid, FISH_AUDIO_LATENCY: 'fast' }),
       {
         apiKey: 'test',
-        model: 's1',
+        model: 's2-pro',
         latency: 'balanced',
       },
     )
@@ -116,6 +116,140 @@ test('accidentally assigning the credential as a public label or reference canno
     FISH_AUDIO_VOICE: key,
     FISH_AUDIO_VOICE_EN: key,
   })!
-  assert.equal(config.model, 's1')
+  assert.equal(config.model, 's2-pro')
   assert.equal(fishVoice(config, 'en'), undefined)
+  assert.equal(load({ FISH_AUDIO_API_KEY: 's2-pro' }), undefined)
+})
+
+test('a single voice keeps the original config shape and covers every mood', (t) => {
+  const { load } = fixture(t)
+  const config = load({
+    FISH_AUDIO_API_KEY: 'test',
+    FISH_AUDIO_MODEL: 's1',
+    FISH_AUDIO_VOICE: shared,
+    FISH_AUDIO_VOICE_EN: en,
+  })!
+  assert.deepEqual(config, {
+    apiKey: 'test',
+    model: 's1',
+    latency: 'balanced',
+    voice: shared,
+    voices: { en },
+  })
+  for (const mood of ['hype', 'shock', 'tense', 'playful', 'calm'] as const) {
+    assert.equal(fishVoice(config, 'tw', mood), shared)
+    assert.equal(fishVoice(config, 'en', mood), en)
+  }
+})
+
+test('language cohosts and list extras precede shared cohosts and list extras', (t) => {
+  const { load } = fixture(t)
+  const env = {
+    FISH_AUDIO_API_KEY: 'test',
+    FISH_AUDIO_VOICE: ` ${shared}, ${en} `,
+    FISH_AUDIO_COHOST: cn,
+    FISH_AUDIO_VOICE_TW: `${tw}, ${cn}`,
+    FISH_AUDIO_COHOST_TW: shared,
+    FISH_AUDIO_VOICE_CN: `${cn},${tw}`,
+    FISH_AUDIO_VOICE_EN: en,
+  }
+  const config = load(env)!
+  assert.equal(config.voice, shared)
+  assert.deepEqual(config.voices, { tw, cn, en })
+  for (const mood of ['hype', 'shock', 'tense'] as const) {
+    assert.equal(fishVoice(config, 'tw', mood), tw)
+    assert.equal(fishVoice(config, 'cn', mood), cn)
+    assert.equal(fishVoice(config, 'en', mood), en)
+  }
+  for (const mood of ['playful', 'calm'] as const) {
+    assert.equal(fishVoice(config, 'tw', mood), shared)
+    assert.equal(fishVoice(config, 'cn', mood), tw)
+    assert.equal(fishVoice(config, 'en', mood), cn)
+  }
+  const fallback = load({ ...env, FISH_AUDIO_COHOST: '', FISH_AUDIO_VOICE_EN: '' })!
+  assert.equal(fishVoice(fallback, 'en', 'tense'), shared)
+  assert.equal(fishVoice(fallback, 'en'), en)
+})
+
+test('voice lists and cohosts resolve per setting, including empty overrides', (t) => {
+  const { homeFile, localFile, load } = fixture(t)
+  writeFileSync(
+    homeFile,
+    [
+      'FISH_AUDIO_API_KEY=test',
+      `FISH_AUDIO_VOICE=${shared},${en}`,
+      `FISH_AUDIO_COHOST_CN=${tw}`,
+      `FISH_AUDIO_COHOST_EN=${cn}`,
+      `FISH_AUDIO_COHOST=${tw}`,
+    ].join('\n'),
+  )
+  writeFileSync(
+    localFile,
+    [
+      `FISH_AUDIO_VOICE=${tw},${cn}`,
+      `FISH_AUDIO_COHOST_CN=${en}`,
+      'FISH_AUDIO_COHOST_EN=',
+      'FISH_AUDIO_COHOST=',
+    ].join('\n'),
+  )
+  const local = load({})!
+  assert.equal(fishVoice(local, 'en', 'hype'), tw)
+  assert.equal(fishVoice(local, 'en'), cn)
+  assert.equal(fishVoice(local, 'cn'), en)
+  const processConfig = load({
+    FISH_AUDIO_VOICE: `${en},${shared}`,
+    FISH_AUDIO_COHOST_CN: ' ',
+    FISH_AUDIO_COHOST_EN: tw,
+  })!
+  assert.equal(fishVoice(processConfig, 'cn', 'shock'), en)
+  assert.equal(fishVoice(processConfig, 'cn'), shared)
+  assert.equal(fishVoice(processConfig, 'en'), tw)
+  const cohostOnly = load({ FISH_AUDIO_VOICE: '' })!
+  assert.equal(fishVoice(cohostOnly, 'cn', 'shock'), undefined)
+  assert.equal(fishVoice(cohostOnly, 'cn'), en)
+  assert.equal(fishVoice(cohostOnly, 'tw'), undefined)
+})
+
+test('additional cohosts vary by text and stay stable across lookups and reloads', (t) => {
+  const { load } = fixture(t)
+  const env = {
+    FISH_AUDIO_API_KEY: 'test',
+    FISH_AUDIO_VOICE: `${shared},${tw},${cn},${en}`,
+    FISH_AUDIO_COHOST_EN: `${tw},${cn}`,
+  }
+  const config = load(env)!
+  const reloaded = load(env)!
+  assert.equal(fishVoice(config, 'tw'), tw)
+  const lines = Array.from({ length: 20 }, (_, i) => `精彩！ ${i}`)
+  for (const lang of ['tw', 'en'] as const) {
+    const selected = lines.map((text) => fishVoice(config, lang, 'playful', text))
+    assert.deepEqual(new Set(selected), new Set(lang === 'tw' ? [tw, cn, en] : [tw, cn]))
+    for (const [i, text] of lines.entries()) {
+      assert.equal(fishVoice(config, lang, 'hype', text), shared)
+      assert.equal(fishVoice(reloaded, lang, 'calm', text), selected[i])
+    }
+  }
+})
+
+test('invalid tokens and credentials never enter lead or cohost lists or the model', (t) => {
+  const { load } = fixture(t)
+  const key = 'abc01234'.repeat(4)
+  const invalid = ['', 'wrong', key, key.toUpperCase(), en.slice(1), tw + '0', en + '\r\nX-Test: 1'].join(',')
+  const config = load({
+    FISH_AUDIO_API_KEY: key,
+    FISH_AUDIO_MODEL: 'prefix-' + key,
+    FISH_AUDIO_VOICE: `${invalid},${shared},${invalid},${cn}`,
+    FISH_AUDIO_COHOST: invalid,
+    FISH_AUDIO_VOICE_EN: `${en},${invalid}`,
+    FISH_AUDIO_COHOST_EN: `${invalid}, ${tw},${invalid}`,
+    FISH_AUDIO_COHOST_FR: en,
+  })!
+  assert.deepEqual(config, {
+    apiKey: key,
+    model: 's2-pro',
+    latency: 'balanced',
+    voice: shared,
+    voices: { en },
+    cohosts: { shared: [cn], en: [tw] },
+  })
 })

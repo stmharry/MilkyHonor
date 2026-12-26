@@ -179,6 +179,7 @@ export class Game {
         ambush: !!winner && v.state['ambush'+winner.id] > w.time,
         multi: winner?.state.multi,
         streak: winner?.state.streak,
+        shutdown: winner && v.state.streak >= 3 ? v.state.streak : undefined,
       })
       v.buffs = {}
       v.shield = 0
@@ -211,7 +212,7 @@ export class Game {
           }
       }
       const other = enemy(side)
-      const steal = epic && v.state['lastSide'+other] >= w.time - 5 &&
+      const steal = v.state['lastSide'+other] >= w.time - 5 &&
         v.state['epic'+other] > (v.state['epic'+side] || 0)
       this.event('objective', source, v, { target: v.id, tag: v.kind, steal })
       return

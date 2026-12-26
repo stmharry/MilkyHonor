@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { CommentarySpeech } from '../src/broadcast/speech.ts'
+import type { Callout } from '../src/broadcast/types.ts'
 
 function clip(voice = 'fish:s2-pro', body = 'audio', type = 'audio/mpeg') {
   return new Response(body, { headers: { 'Content-Type': type, 'X-Voice': voice } })
@@ -10,7 +11,9 @@ function clip(voice = 'fish:s2-pro', body = 'audio', type = 'audio/mpeg') {
 function client(t: TestContext, ...responses: (Response | Promise<Response>)[]) {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const spoken: string[] = []
+  const utterances: SpeechSynthesisUtterance[] = []
   const requests: AbortSignal[] = []
+  const payloads: unknown[] = []
   const playing: Source[] = []
   class Source {
     onended?: () => void
@@ -39,11 +42,18 @@ function client(t: TestContext, ...responses: (Response | Promise<Response>)[]) 
     SpeechSynthesisUtterance: class {
       constructor(public text: string) {}
     },
-    speechSynthesis: { speak: (line: SpeechSynthesisUtterance) => spoken.push(line.text), cancel() {} },
+    speechSynthesis: {
+      speak(line: SpeechSynthesisUtterance) {
+        spoken.push(line.text)
+        utterances.push(line)
+      },
+      cancel() {},
+    },
   }
   Object.defineProperty(globalThis, 'window', { configurable: true, value: browser })
   t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => {
     requests.push(options.signal!)
+    payloads.push(JSON.parse(String(options.body)))
     return responses.shift()
   })
   const voice = new CommentarySpeech('en', 'wss://room.invalid/ws')
@@ -53,11 +63,80 @@ function client(t: TestContext, ...responses: (Response | Promise<Response>)[]) 
   })
   voice.setVoice(true)
   playing.shift() // Silent unlock buffer
-  function say(title: string, rank = 1) {
-    voice.speak({ id: 1, time: 0, team: 2, priority: 1, title, body: 'Call' }, rank)
+  function say(title: string, rank = 1, copy: Pick<Callout, 'spoken' | 'mood'> = {}) {
+    voice.speak({ id: 1, time: 0, team: 2, priority: 1, title, body: 'Call', ...copy }, rank)
   }
-  return { voice, say, playing, spoken, requests, browser, audio }
+  return { voice, say, playing, spoken, utterances, requests, payloads, browser, audio }
 }
+
+for (const [mood, rate, pitch] of [
+  ['hype', 1.18, 1.14],
+  ['shock', 1.14, 1.16],
+  ['tense', 1.12, 1.06],
+  ['playful', 1.06, 1.08],
+  ['calm', 1, 0.98],
+] as const) {
+  test(`${mood} sends plain spoken copy and uses matching Web Speech prosody on failure`, async (t) => {
+    const { say, payloads, utterances } = client(t, new Response(null, { status: 503 }))
+    say('Ticker', 3, { mood, spoken: '  Blue   wins!  ' })
+    await setImmediate()
+    assert.deepEqual(payloads, [{ lang: 'en', text: 'Blue wins!', mood }])
+    assert.equal(utterances.length, 1)
+    assert.equal(utterances[0].text, 'Blue wins!')
+    assert.equal(utterances[0].rate, rate)
+    assert.equal(utterances[0].pitch, pitch)
+  })
+}
+
+test('legacy and malformed copy fall back to plain ticker text and calm delivery', async (t) => {
+  const { voice, say, payloads, utterances } = client(t, clip('', ''), clip('', ''), clip('', ''))
+  say('Blue · Tower')
+  await setImmediate()
+  voice.silence()
+  say('Ace', 4, { spoken: '[shout] Hey!', mood: 'constructor' as Callout['mood'] })
+  await setImmediate()
+  voice.silence()
+  say('Victory', 5, { spoken: 42 as unknown as string })
+  await setImmediate()
+  const lines = ['Blue, Tower. Call', 'Ace! Call', 'Victory! Call']
+  assert.deepEqual(
+    payloads,
+    lines.map((text) => ({ lang: 'en', text })),
+  )
+  assert.deepEqual(
+    utterances.map(({ text, rate, pitch }) => [text, rate, pitch]),
+    lines.map((text) => [text, 1, 0.98]),
+  )
+})
+
+test('unsafe copy in both sources cannot reach the server or the browser', async (t) => {
+  const { say, requests, spoken } = client(t)
+  for (const text of ['<voice>Hey</voice>', '[shout] Hey', '（laugh）Hey', 'a'.repeat(32), 'Hey\u0000']) {
+    say(text, 3, { spoken: text, mood: 'shock' })
+  }
+  await setImmediate()
+  assert.equal(requests.length, 0)
+  assert.deepEqual(spoken, [])
+})
+
+test('the newest queued copy retains its own mood and clips on code points', async (t) => {
+  const { say, playing, payloads, utterances } = client(t, clip(), new Response(null, { status: 503 }))
+  say('Battle', 3, { mood: 'tense' })
+  say('Discard', 2, { mood: 'shock' })
+  say('Aside', 2, { mood: 'playful', spoken: 'e\u0301' + '𠮷'.repeat(240) })
+  await setImmediate()
+  assert.equal(payloads.length, 1)
+  playing[0].onended!()
+  await setImmediate()
+  const text = 'é' + '𠮷'.repeat(239)
+  assert.deepEqual(payloads, [
+    { lang: 'en', text: 'Battle! Call', mood: 'tense' },
+    { lang: 'en', text, mood: 'playful' },
+  ])
+  assert.equal(utterances[0].text, text)
+  assert.equal(utterances[0].rate, 1.06)
+  assert.equal(utterances[0].pitch, 1.08)
+})
 
 test('Fish is shown only during playback, including reference-tagged audio, and Edge stays neural', async (t) => {
   const { voice, say, playing, spoken } = client(t, clip(), clip('en-US-GuyNeural'), clip('fish:s2:0123abcd'))
@@ -95,11 +174,11 @@ test('a victory call can still receive Edge audio after the Fish budget expires'
 })
 
 test('the 5.6s deadline falls back once and ignores late Fish decoding', async (t) => {
-  const { say, voice, requests, playing, spoken, audio } = client(t, clip())
+  const { say, voice, requests, playing, spoken, utterances, audio } = client(t, clip())
   let decoded!: (buffer: { duration: number }) => void
   const pending = new Promise<{ duration: number }>((resolve) => (decoded = resolve))
   audio.decodeAudioData = () => pending
-  say('Tower')
+  say('Tower', 1, { mood: 'tense' })
   await setImmediate()
   t.mock.timers.tick(5599)
   assert.equal(voice.mode, 'pending')
@@ -109,21 +188,28 @@ test('the 5.6s deadline falls back once and ignores late Fish decoding', async (
   await setImmediate()
   assert.equal(voice.mode, 'system')
   assert.deepEqual(spoken, ['Tower. Call'])
+  assert.equal(utterances[0].rate, 1.12)
+  assert.equal(utterances[0].pitch, 1.06)
   assert.equal(playing.length, 0)
 })
 
 test('a late Fish response cannot overwrite victory playback and silence clears Fish', async (t) => {
   let reply!: (response: Response) => void
   const late = new Promise<Response>((resolve) => (reply = resolve))
-  const { say, voice, requests, playing, spoken } = client(t, late, clip('en-US-GuyNeural'), clip())
-  say('Ace', 4)
-  say('Victory', 5)
+  const { say, voice, requests, payloads, playing, spoken } = client(t, late, clip('en-US-GuyNeural'), clip())
+  say('Ace', 4, { mood: 'shock' })
+  say('Aside', 1, { mood: 'playful' })
+  say('Victory', 5, { mood: 'hype', spoken: 'Blue wins!' })
   assert.equal(requests[0].aborted, true)
   await setImmediate()
   reply(clip())
   await setImmediate()
   assert.equal(voice.mode, 'neural')
   assert.equal(playing.length, 1)
+  assert.deepEqual(payloads, [
+    { lang: 'en', text: 'Ace! Call', mood: 'shock' },
+    { lang: 'en', text: 'Blue wins!', mood: 'hype' },
+  ])
   voice.silence()
   say('Next match')
   await setImmediate()

@@ -402,8 +402,8 @@ export class Combat {
     v.lastHitAt = this.now
     v.recallUntil = 0
     if (v.team === 2) {
-      if (boss(v) && owner.team !== 2) {
-        // A steal is a last hit on a contested boss where the opposition
+      if (owner.team !== 2) {
+        // A steal is a last hit on a contested camp where the opposition
         // contributed most damage. Reset after a disengage or a full heal.
         if (available >= v.stats.hp || (v.state.contested ?? 0) < this.now)
           v.state.epic0 = v.state.epic1 = 0

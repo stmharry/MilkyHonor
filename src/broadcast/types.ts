@@ -1,4 +1,7 @@
 import type { Frame, GameEvent, HeroId, Mode, Team } from '../sim/types.ts'
+import type { Mood } from './voice-line.ts'
+
+export type { Mood } from './voice-line.ts'
 
 export type Delay = 0 | 10
 export type Vision = 'full' | Team
@@ -26,6 +29,9 @@ export interface Callout {
   team: Team | 2
   title: string
   body: string
+  // Spoken copy is separate from the searchable match ticker.
+  spoken?: string
+  mood?: Mood
   priority: number // 0-3, highest is most important
 }
 export interface Channel {

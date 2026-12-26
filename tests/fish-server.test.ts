@@ -4,13 +4,16 @@ import { test, type TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createHost } from '../server/http.ts'
 import { CommentarySpeech } from '../src/broadcast/speech.ts'
+import { moods } from '../src/broadcast/voice-line.ts'
 import { FishAudio } from '../server/fish.ts'
 import { SpeechCache, voices, validMp3 } from '../server/tts.ts'
-import type { FishConfig } from '../server/env.ts'
+import { fishVoice, type FishConfig } from '../server/env.ts'
 
 function gate<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>(done => { resolve = done })
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
   return { promise, resolve }
 }
 
@@ -101,13 +104,103 @@ test('Fish uses a fixed HTTPS destination, bearer header, model header and optio
     assert.equal(headers.get('content-type'), 'application/json')
     assert(headers.get('authorization') === 'Bearer ' + secret)
     assert.deepEqual(JSON.parse(String(init.body)), {
-      text: i < 2 ? tw.text : en.text,
+      text: (i === 1 ? '(whispering) ' : '(relaxed) ') + (i < 2 ? tw.text : en.text),
       format: 'mp3',
       latency: i === 3 ? 'normal' : 'balanced',
+      temperature: 0.82,
+      top_p: 0.88,
+      prosody: { speed: 0.99, volume: 0 },
       ...(i === 3 ? {} : { reference_id: i === 2 ? english : shared }),
     })
   }
   assert(!JSON.stringify(cache).includes(secret))
+})
+
+const tuning = {
+  hype: [0.94, 0.92, 1.12],
+  shock: [0.92, 0.92, 1.09],
+  tense: [0.87, 0.9, 1.08],
+  playful: [0.93, 0.92, 1.03],
+  calm: [0.82, 0.88, 0.99],
+}
+const s1Tags = {
+  hype: ['(excited)', '(shouting)'],
+  shock: ['(surprised)', '(excited)'],
+  tense: ['(whispering)', '(shouting)'],
+  playful: ['(laughing)', '(excited)'],
+  calm: ['(relaxed)', '(whispering)'],
+}
+const bracketTags = {
+  hype: ['[excited]', '[shouting]', '[excited][cheering]'],
+  shock: ['[surprised]', '[gasping]', '[excited]'],
+  tense: ['[urgent]', '[intense]', '[fast]'],
+  playful: ['[laughing]', '[amused]', '[playful]'],
+  calm: ['[relaxed]', '[warm]', '[conversational]'],
+}
+
+for (const [model, tags] of [
+  ['s1', s1Tags],
+  ['s1-mini', s1Tags],
+  ['S1', s1Tags],
+  ['s2-pro', bracketTags],
+  ['s3-pro', bracketTags],
+  ['s10', bracketTags],
+] as const) {
+  test(model + ' rotates directions independently per mood only on Fish requests', async () => {
+    const sent: RequestInit[] = []
+    const fish = new FishAudio({ ...config, model }, async (_url, init) => {
+      sent.push(init!)
+      return response()
+    })
+    const { signal } = new AbortController()
+    await assert.rejects(fish.request('en', en.text, AbortSignal.abort()), { name: 'AbortError' })
+    assert.equal(sent.length, 0)
+    for (let round = 0; round < 4; round++) {
+      for (const mood of moods) {
+        assert.equal(fish.identity('en', mood, en.text), 'fish:' + model + ':' + english)
+        const clip = await fish.request('en', en.text, signal, mood)
+        assert.equal(clip.voice, 'fish:' + model + ':bbbbbbbb')
+        assert(clip.bytes.equals(fishData))
+        const init = sent.shift()!
+        assert.equal(new Headers(init.headers).get('model'), model)
+        const [temperature, top_p, speed] = tuning[mood]
+        const directions = tags[mood]
+        assert.deepEqual(JSON.parse(String(init.body)), {
+          text: directions[round % directions.length] + ' ' + en.text,
+          reference_id: english,
+          format: 'mp3',
+          latency: 'balanced',
+          temperature,
+          top_p,
+          prosody: { speed, volume: 0 },
+        })
+      }
+    }
+    assert.equal(sent.length, 0)
+    assert(!JSON.stringify(fish).includes(secret))
+    assert(!JSON.stringify(fish).includes(english))
+  })
+}
+
+test('Fish selects the same full voice ID for cache lookup and dispatch before tagging the line', async () => {
+  const cohosts = ['c'.repeat(32), 'c'.repeat(31) + 'd']
+  const opts = { ...config, cohosts: { en: cohosts } }
+  const refs: string[] = []
+  const fish = new FishAudio(opts, async (_url, init) => {
+    refs.push(JSON.parse(String(init!.body)).reference_id)
+    return response()
+  })
+  const { signal } = new AbortController()
+  for (const mood of ['calm', 'playful', 'hype'] as const) {
+    for (const text of ['Call A', 'Call B']) {
+      const ref = fishVoice(opts, 'en', mood, text)!
+      assert.equal(fish.identity('en', mood, text), 'fish:s1:' + ref)
+      const clip = await fish.request('en', text, signal, mood)
+      assert.equal(refs.at(-1), ref)
+      assert.equal(clip.voice, 'fish:s1:' + ref.slice(0, 8))
+    }
+  }
+  assert.deepEqual(new Set(refs), new Set([english, ...cohosts]))
 })
 
 test('POST /tts returns only the safe provider label and MPEG bytes to the requesting site, ignoring client credentials', async (t) => {

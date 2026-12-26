@@ -56,15 +56,24 @@ await playTest(
         const original = window.fetch
         window.testSpeechOffline = true
         window.fetch = function (input, ...rest) {
-          if (window.testSpeechOffline && new URL(input?.url ?? input, location.href).pathname === '/tts') {
-            return Promise.resolve(new Response(null, { status: 503 }))
+          if (new URL(input?.url ?? input, location.href).pathname === '/tts') {
+            if (window.testSpeechOffline) return Promise.resolve(new Response(null, { status: 503 }))
+            // The opt-in live check needs only one welcome line, even during a long game.
+            window.testSpeechOffline = true
           }
           return original.call(this, input, ...rest)
         }
         Object.defineProperty(window, 'speechSynthesis', {
           value: {
             speak(line) {
-              const entry = { lang: line.lang, text: line.text, finished: false, cancelled: false }
+              const entry = {
+                lang: line.lang,
+                text: line.text,
+                rate: line.rate,
+                pitch: line.pitch,
+                finished: false,
+                cancelled: false,
+              }
               window.fallbackLines.push(entry)
               // The last utterance outlives the transition into the report.
               setTimeout(
@@ -113,6 +122,7 @@ await playTest(
       await page.locator('[data-bc-voice][data-mode=system]').waitFor()
       const fallback = await page.evaluate(() => window.fallbackLines)
       assert.equal(fallback[0].lang, 'zh-TW')
+      assert.deepEqual([fallback[0].rate, fallback[0].pitch], [1, Math.fround(0.98)])
       assert(fallback[0].text.includes('奶蛙開播'))
       await tap('[data-bc-voice]')
       await page.locator('[data-bc-voice][data-mode=off]').waitFor()
@@ -125,6 +135,10 @@ await playTest(
         await tap('[data-bc-voice]')
         const mp3 = await voice
         assert.equal(mp3.status(), 200)
+        const line = mp3.request().postDataJSON()
+        assert.equal(line.mood, 'calm')
+        assert.equal(line.lang, 'tw')
+        assert(!/[<>()[\]]/.test(line.text))
         const fish = mp3.headers()['x-voice']?.startsWith('fish:')
         const mode = fish ? 'fish' : 'neural'
         if (process.env.TTS_PROVIDER) assert.equal(fish ? 'fish' : 'edge', process.env.TTS_PROVIDER)

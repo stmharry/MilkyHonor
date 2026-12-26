@@ -15,10 +15,11 @@ const line = (text: string) => ({ lang, text })
 const call = (title: string): Callout => ({ id: 1, time: 0, team: 0, title, body: 'tea', priority: 1 })
 
 test('short plain-text calls, canonical whitespace, no SSML, controls, voice overrides or ambiguous inputs', () => {
-  assert.deepEqual(readLine(line('   café   &   tea   ')), line('café & tea'))
+  assert.deepEqual(readLine(line('   café   &   tea   ')), { ...line('café & tea'), mood: 'calm' })
   assert.deepEqual(readLine({ lang: 'tw', text: '奶蛙'.repeat(120) }), {
     lang: 'tw',
     text: '奶蛙'.repeat(120),
+    mood: 'calm',
   })
   for (const invalid of [
     null,
@@ -459,7 +460,11 @@ for (const [language, title, body, expected] of [
     const entry = Object.freeze({ ...call(title), body })
     voice.speak(entry, 3)
     assert.deepEqual(spoken(), [expected])
-    assert.deepEqual(readLine({ lang: language, text: expected }), { lang: language, text: expected })
+    assert.deepEqual(readLine({ lang: language, text: expected }), {
+      lang: language,
+      text: expected,
+      mood: 'calm',
+    })
   })
 }
 
@@ -468,5 +473,5 @@ test('speech fits the server limit without splitting a supplementary character',
   voice.speak({ ...call('藍方 · 追擊'), body: '𠮷'.repeat(250) }, 0)
   const text = '藍方，追擊，' + '𠮷'.repeat(234)
   assert.deepEqual(spoken(), [text])
-  assert.deepEqual(readLine({ lang: 'tw', text }), { lang: 'tw', text })
+  assert.deepEqual(readLine({ lang: 'tw', text }), { lang: 'tw', text, mood: 'calm' })
 })

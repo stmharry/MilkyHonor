@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-0.5.2 與 0.5.3 舊分頁仍可連線，請重新載入以套用最新操作與語音顯示。
+0.5.2 至 0.5.4 舊分頁仍可連線，請重新載入以套用最新操作與語音顯示。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
@@ -21,6 +21,8 @@ MacBook Pro · 同桌對戰
 遊戲可離線運作。語音播報使用英雄名稱，不會唸出玩家暱稱。
 主機可在 ~/.env 或此資料夾的 .env 設定 FISH_AUDIO_API_KEY，重開主機後生效。
 可用 FISH_AUDIO_VOICE 指定 32 位十六進位語音 ID。金鑰只放在主機，請勿轉傳。
+預設使用 s2-pro。兩人搭檔時，用逗號分開兩個 ID，或另設 FISH_AUDIO_COHOST。
+第一位負責團戰與搶龍，第二位負責分析與吐槽。只設一個 ID 也有五種語氣。
 啟用時會將播報文字傳給 Fish Audio（可能計費），失敗或未設定時改用 Microsoft。
 兩者皆無法使用時，瀏覽器會嘗試系統語音。文字播報會繼續顯示。
 請使用私人網路，避免將遊戲連接埠開放至公用網際網路。
@@ -29,7 +31,7 @@ English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
 folder separately. This release uses protocol v2. Reload the game on all
-phones and spectator devices when the new host is running. Old 0.5.2 and 0.5.3
+phones and spectator devices when the new host is running. Old 0.5.2 through 0.5.4
 tabs can still connect with outdated controls or voice labels.
 
 Install Node.js 22.13 or later and open a terminal in the extracted folder.
@@ -47,6 +49,8 @@ Optional speech sends game commentary without player nicknames to Fish Audio
 when configured, then Microsoft if Fish is unavailable. The browser can use a
 system voice if both fail. Text commentary remains available.
 For Fish Audio, put FISH_AUDIO_API_KEY in the host's ~/.env or local .env
-as a KEY=VALUE line. FISH_AUDIO_VOICE can select a 32-hex-digit voice ID.
+as a KEY=VALUE line. The default model is s2-pro. FISH_AUDIO_VOICE accepts a
+32-hex-digit ID. For a co-host, add a second ID after a comma or set
+FISH_AUDIO_COHOST separately. One voice still gets all five delivery styles.
 Restart to apply. Keep this file private. Synthesis can use paid quota.
 Keep the game on a trusted network. Stop the host with Control+C.

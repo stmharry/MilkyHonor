@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
+import type { Mood } from '../src/broadcast/types.ts'
 import type { Lang } from '../src/sim/types.ts'
 
 export interface FishConfig {
@@ -10,6 +11,7 @@ export interface FishConfig {
   latency: 'normal' | 'balanced'
   voice?: string
   voices?: Partial<Record<Lang, string>>
+  cohosts?: Partial<Record<Lang | 'shared', readonly string[]>>
 }
 
 function readEnv(dir: string): NodeJS.ProcessEnv {
@@ -33,25 +35,55 @@ export function loadFishConfig(
   if (!/^[\x20-\x7e]+$/.test(apiKey)) return
 
   const model = get('FISH_AUDIO_MODEL')
+  const key = apiKey.toLowerCase()
+  const safeLabel = (value: string) => !value.toLowerCase().includes(key)
   const config: FishConfig = {
     apiKey,
     // A misplaced key must not become part of the public X-Voice label.
-    model: /^[\w.-]{1,64}$/.test(model) && !model.includes(apiKey) ? model : 's1',
+    model: /^[\w.-]{1,64}$/.test(model) && safeLabel(model) ? model : 's2-pro',
     latency: get('FISH_AUDIO_LATENCY') === 'normal' ? 'normal' : 'balanced',
   }
-  const voiceId = /^[\da-f]{32}$/i
-  const shared = get('FISH_AUDIO_VOICE')
-  if (voiceId.test(shared) && !shared.includes(apiKey)) config.voice = shared
-  for (const lang of ['tw', 'cn', 'en'] as const) {
-    const voice = get(`FISH_AUDIO_VOICE_${lang.toUpperCase()}`)
-    if (voiceId.test(voice) && !voice.includes(apiKey)) {
-      config.voices ??= {}
-      config.voices[lang] = voice
+  if (config.model === key) return // Even the default model must not echo the credential.
+
+  const ids = (name: string) =>
+    get(name)
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => /^[\da-f]{32}$/i.test(id) && safeLabel(id))
+
+  for (const lang of ['shared', 'tw', 'cn', 'en'] as const) {
+    const suffix = lang === 'shared' ? '' : `_${lang.toUpperCase()}`
+    const [lead, ...extras] = ids('FISH_AUDIO_VOICE' + suffix)
+    if (lead) {
+      if (lang === 'shared') config.voice = lead
+      else {
+        config.voices ??= {}
+        config.voices[lang] = lead
+      }
+    }
+    const explicit = ids('FISH_AUDIO_COHOST' + suffix)
+    if (explicit.length || extras.length) {
+      config.cohosts ??= {}
+      config.cohosts[lang] = explicit.length ? explicit : extras
     }
   }
   return config
 }
 
-export function fishVoice(config: FishConfig, lang: Lang): string | undefined {
-  return config.voices?.[lang] ?? config.voice
+export function fishVoice(
+  config: FishConfig,
+  lang: Lang,
+  mood: Mood = 'calm',
+  text = '',
+): string | undefined {
+  const lead = config.voices?.[lang] ?? config.voice
+  if (mood !== 'playful' && mood !== 'calm') return lead
+  const cohosts = config.cohosts?.[lang] ?? config.cohosts?.shared
+  if (!cohosts?.length) return lead
+  if (cohosts.length === 1) return cohosts[0]
+
+  // Cache lookup and synthesis must choose the same cohost regardless of request order.
+  let hash = 0
+  for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0
+  return cohosts[hash % cohosts.length]
 }

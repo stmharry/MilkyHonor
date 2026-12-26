@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 0.5.5 · 2026-12-26
+
+- Spectators now hear five delivery styles across Fish Audio, Edge and browser voices. Fish defaults to `s2-pro` and supports a separate co-host for color commentary.
+- Match-specific scripts vary the action, openings and punch lines in all three languages. Short written headlines and report links stay intact. The caster recognizes shutdowns, contested camp steals and low-health escapes.
+- The host validates the mood and generates all voice directions itself. Simultaneous requests share a take for the same language, voice, mood and text. Previous clients can still send plain commentary.
+- Restart the host and reload phones and TVs. Existing model and voice settings are kept.
+
 ## 0.5.4 · 2026-12-26
 
 - Enable Fish Audio commentary with an optional host-side key. Choose a shared voice or separate Taiwanese Mandarin, mainland Mandarin and English voices. The spectator control shows **Fish** during Fish playback.

@@ -1,3 +1,4 @@
+import type { Mood } from '../src/broadcast/types.ts'
 import type { Lang } from '../src/sim/types.ts'
 import { fishVoice, loadFishConfig, type FishConfig } from './env.ts'
 import { validFishMp3 } from './fish-mp3.ts'
@@ -5,6 +6,44 @@ import { validFishMp3 } from './fish-mp3.ts'
 const endpoint = 'https://api.fish.audio/v1/tts'
 const maxBytes = 512 * 1024
 const blockedMs = 5 * 60_000
+
+const delivery = {
+  hype: {
+    s1: ['(excited)', '(shouting)'],
+    tags: ['[excited]', '[shouting]', '[excited][cheering]'],
+    temperature: 0.94,
+    top_p: 0.92,
+    speed: 1.12,
+  },
+  shock: {
+    s1: ['(surprised)', '(excited)'],
+    tags: ['[surprised]', '[gasping]', '[excited]'],
+    temperature: 0.92,
+    top_p: 0.92,
+    speed: 1.09,
+  },
+  tense: {
+    s1: ['(whispering)', '(shouting)'],
+    tags: ['[urgent]', '[intense]', '[fast]'],
+    temperature: 0.87,
+    top_p: 0.9,
+    speed: 1.08,
+  },
+  playful: {
+    s1: ['(laughing)', '(excited)'],
+    tags: ['[laughing]', '[amused]', '[playful]'],
+    temperature: 0.93,
+    top_p: 0.92,
+    speed: 1.03,
+  },
+  calm: {
+    s1: ['(relaxed)', '(whispering)'],
+    tags: ['[relaxed]', '[warm]', '[conversational]'],
+    temperature: 0.82,
+    top_p: 0.88,
+    speed: 0.99,
+  },
+}
 
 // Read in chunks even when Content-Length is absent or refers to a compressed
 // transfer. Stop reading as soon as a clip could no longer fit in the cache.
@@ -47,6 +86,7 @@ async function audio(response: Response, signal: AbortSignal) {
 // No network calls are made until a voice-enabled spectator requests a line.
 export class FishAudio {
   readonly #config: FishConfig
+  readonly #nextTag: Partial<Record<Mood, number>> = {}
   private failures = 0
   private retryAt = 0
   constructor(
@@ -66,21 +106,36 @@ export class FishAudio {
     return performance.now() >= this.retryAt
   }
 
-  identity(lang: Lang) {
-    return 'fish:' + this.#config.model + ':' + (fishVoice(this.#config, lang) ?? '')
+  identity(lang: Lang, mood: Mood = 'calm', text = '') {
+    const ref = fishVoice(this.#config, lang, mood, text)
+    return 'fish:' + this.#config.model + ':' + (ref ?? '')
   }
 
   // Timed-out requests and transport failures are handled by the caller.
   // Authentication and quota failures put the entire account on cooldown.
-  async request(lang: Lang, text: string, signal: AbortSignal) {
+  async request(lang: Lang, text: string, signal: AbortSignal, mood: Mood = 'calm') {
+    signal.throwIfAborted()
     const { apiKey, model, latency } = this.#config
-    const ref = fishVoice(this.#config, lang)
+    const ref = fishVoice(this.#config, lang, mood, text)
+    const { s1, tags, temperature, top_p, speed } = delivery[mood]
+    const directions = /^s1\b/i.test(model) ? s1 : tags
+    // Advance only when dispatching, so cache lookups never consume a direction.
+    const index = this.#nextTag[mood] ?? 0
+    this.#nextTag[mood] = (index + 1) % directions.length
     const response = await this.send(endpoint, {
       method: 'POST',
       signal,
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', model },
-      body: JSON.stringify({ text, reference_id: ref, format: 'mp3', latency }),
+      body: JSON.stringify({
+        text: directions[index] + ' ' + text,
+        reference_id: ref,
+        format: 'mp3',
+        latency,
+        temperature,
+        top_p,
+        prosody: { speed, volume: 0 },
+      }),
     })
     signal.throwIfAborted()
     if ([401, 402, 403].includes(response.status)) this.retryAt = performance.now() + blockedMs

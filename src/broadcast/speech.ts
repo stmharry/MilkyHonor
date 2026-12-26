@@ -1,17 +1,38 @@
 import type { Lang } from '../sim/types.ts'
-import type { Callout } from './types.ts'
+import type { Callout, Mood } from './types.ts'
+import { isMood, plainLine } from './voice-line.ts'
 
 const locale = { tw: 'zh-TW', en: 'en-US', cn: 'zh-CN' }
+const prosody: Record<Mood, { rate: number; pitch: number }> = {
+  hype: { rate: 1.18, pitch: 1.14 },
+  shock: { rate: 1.14, pitch: 1.16 },
+  tense: { rate: 1.12, pitch: 1.06 },
+  playful: { rate: 1.06, pitch: 1.08 },
+  calm: { rate: 1, pitch: 0.98 },
+}
 const maxWait = 4500
 const audioDeadline = 5600 // Server allows 5.2s for Fish and Edge, plus client transfer and decode.
-type Line = { text: string; rank: number; at: number }
+type Line = { text: string; mood?: Mood; rank: number; at: number }
 export type SpeechMode = 'fish' | 'neural' | 'system' | 'pending'
+
+function clippedLine(text: string) {
+  return plainLine([...text.normalize('NFC')].slice(0, 240).join(''))
+}
 
 // Give all voices the same plain text while keeping the ticker untouched.
 function spokenText(lang: Lang, call: Callout, rank: number) {
+  if (typeof call.spoken === 'string') {
+    const spoken = clippedLine(call.spoken)
+    if (spoken) return spoken
+  }
+  if (typeof call.title !== 'string' || typeof call.body !== 'string') return
   const english = lang === 'en'
   function phrase(value: string) {
-    const text = value.replace(/\p{Cf}/gu, '').normalize('NFC').trim().replace(/\s+/gu, ' ')
+    const text = value
+      .replace(/\p{Cf}/gu, '')
+      .normalize('NFC')
+      .trim()
+      .replace(/\s+/gu, ' ')
     if (english) return text.replace(/ *· */g, ', ')
     return text
       .replace(/ *[·,，:：;；] */g, '，')
@@ -23,8 +44,7 @@ function spokenText(lang: Lang, call: Callout, rank: number) {
   const body = phrase(call.body)
   const stop = rank >= 3 ? (english ? '!' : '！') : english ? '.' : '，'
   const intro = title && !/[.!?,。！？，]$/.test(title) ? title + stop : title
-  const text = [...(intro + (english ? ' ' : '') + body).trim()].slice(0, 240).join('').trimEnd()
-  if (/[\p{L}\p{N}]/u.test(text) && !/[<>\p{Cc}\p{Cs}]/u.test(text)) return text
+  return clippedLine((intro + (english ? ' ' : '') + body).trim())
 }
 
 // Use only the server to which the operator explicitly connected. A Pages
@@ -168,7 +188,9 @@ export class CommentarySpeech {
       if (!this.synth || this.synth.speaking || this.synth.pending) return this.finish(generation)
       const speech = new window.SpeechSynthesisUtterance(line.text)
       speech.lang = locale[this.lang]
-      speech.rate = 1.08
+      const { rate, pitch } = prosody[line.mood ?? 'calm']
+      speech.rate = rate
+      speech.pitch = pitch
       speech.onend = speech.onerror = () => this.finish(generation)
       this.active = speech
       // A locked phone can lose the end/error notification. Bound the wait
@@ -205,7 +227,7 @@ export class CommentarySpeech {
         cache: 'no-store',
         redirect: 'error',
         referrerPolicy: 'no-referrer',
-        body: JSON.stringify({ lang: this.lang, text: line.text }),
+        body: JSON.stringify({ lang: this.lang, text: line.text, mood: line.mood }),
         signal: controller.signal,
       })
       if (controller.signal.aborted || this.generation !== generation) return
@@ -252,7 +274,8 @@ export class CommentarySpeech {
     const text = spokenText(this.lang, call, rank)
     if (!text || this.current?.text === text) return
     const at = performance.now()
-    const line = { text, rank, at }
+    const { mood } = call
+    const line = { text, mood: isMood(mood) ? mood : undefined, rank, at }
     if (this.current) {
       const interrupt = rank > this.current.rank && (rank >= 3 || this.current.rank === 0)
       if (!interrupt) {

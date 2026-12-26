@@ -1,4 +1,5 @@
-import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts'
+import { MsEdgeTTS, OUTPUT_FORMAT, type ProsodyOptions } from 'msedge-tts'
+import { isMood, plainLine, type Mood } from '../src/broadcast/voice-line.ts'
 import { FishAudio } from './fish.ts'
 import type { Lang } from '../src/sim/types.ts'
 
@@ -10,24 +11,29 @@ export const voices = {
 const alternate = 'zh-TW-HsiaoChenNeural'
 const maxClip = 512 * 1024
 const maxBytes = 24 * 1024 * 1024
-type Line = { lang: Lang; text: string }
+type Line = { lang: Lang; text: string; mood?: Mood }
 type Clip = { voice: string; bytes: Buffer }
-type Engine = (voice: string, text: string, signal: AbortSignal) => Promise<Buffer>
+type Engine = (voice: string, text: string, signal: AbortSignal, options: ProsodyOptions) => Promise<Buffer>
+const prosody = {
+  hype: { rate: '+12%', pitch: '+6Hz' },
+  shock: { rate: '+10%', pitch: '+8Hz' },
+  tense: { rate: '+9%', pitch: '+3Hz' },
+  playful: { rate: '+3%', pitch: '+4Hz' },
+  calm: { rate: '-2%', pitch: '+0Hz' },
+} satisfies Record<Mood, ProsodyOptions>
 
-export function readLine(value: unknown): Line | undefined {
+export function readLine(value: unknown): Required<Line> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return
-  const { lang, text } = value as Record<string, unknown>
+  if (!Object.hasOwn(value, 'lang') || !Object.hasOwn(value, 'text')) return
+  const hasMood = Object.hasOwn(value, 'mood')
+  if (Object.keys(value).length !== (hasMood ? 3 : 2)) return
+  const fields = value as Record<string, unknown>
+  const { lang, text } = fields
+  const mood = hasMood ? fields.mood : 'calm'
   if (lang !== 'tw' && lang !== 'cn' && lang !== 'en') return
-  // Only flat, short, plain-text callouts. Never accept voice IDs or SSML.
-  if (Object.keys(value).length !== 2 || typeof text !== 'string' || [...text].length > 240) return
-  if (/[<>\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(text)) return
-  const normalized = text
-    .normalize('NFC')
-    .replace(/[\p{Cf}]/gu, '')
-    .trim()
-    .replace(/\s+/gu, ' ')
-  if (!/[\p{L}\p{N}]/u.test(normalized)) return
-  return { lang, text: normalized }
+  if (!isMood(mood) || typeof text !== 'string') return
+  const normalized = plainLine(text)
+  if (normalized) return { lang, text: normalized, mood }
 }
 
 // The requested 48 kbps, 24 kHz MPEG-2 layer III stream contains 144-byte
@@ -40,7 +46,7 @@ export function validMp3(bytes: Buffer) {
   return true
 }
 
-const edge: Engine = async (voice, text, signal) => {
+const edge: Engine = async (voice, text, signal, options) => {
   const engine = new MsEdgeTTS({ connectionTimeoutMs: 3000, synthesisTimeoutMs: 3200 })
   const cancel = () => engine.close()
   signal.addEventListener('abort', cancel, { once: true })
@@ -49,7 +55,7 @@ const edge: Engine = async (voice, text, signal) => {
     signal.throwIfAborted()
     // msedge-tts permits SSML input, so encode even a literal ampersand.
     const escaped = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-    const { audioStream } = engine.toStream(escaped)
+    const { audioStream } = engine.toStream(escaped, options)
     const chunks: Buffer[] = []
     let size = 0
     for await (const chunk of audioStream) {
@@ -96,8 +102,8 @@ export class SpeechCache {
     private fish: FishAudio | undefined = engine === edge ? FishAudio.configured() : undefined,
   ) {}
 
-  private key({ lang, text }: Line, voice: string) {
-    return [lang, voice, text].join('|')
+  private key({ lang, text, mood = 'calm' }: Line, voice: string) {
+    return [lang, voice, mood, text].join('|')
   }
 
   private cached(key: string) {
@@ -121,7 +127,9 @@ export class SpeechCache {
   }
 
   private async requestEdge(line: Line, voice: string, ms: number) {
-    const bytes = await bounded(ms, (signal) => this.engine(voice, line.text, signal))
+    const bytes = await bounded(ms, (signal) =>
+      this.engine(voice, line.text, signal, prosody[line.mood ?? 'calm']),
+    )
     if (!validMp3(bytes)) throw Error('Incomplete audio')
     return this.save(this.key(line, voice), { voice, bytes })
   }
@@ -140,7 +148,7 @@ export class SpeechCache {
       const provider = this.fish
       try {
         const clip = await bounded(provider.timeout, (signal) =>
-          provider.request(line.lang, line.text, signal),
+          provider.request(line.lang, line.text, signal, line.mood),
         )
         return this.save(key, clip)
       } catch {
@@ -167,7 +175,7 @@ export class SpeechCache {
   }
 
   say(line: Line): Promise<Clip> {
-    const key = this.key(line, this.fish?.identity(line.lang) ?? voices[line.lang])
+    const key = this.key(line, this.fish?.identity(line.lang, line.mood, line.text) ?? voices[line.lang])
     // Cache hits remain usable during provider backoff. Only read an Edge
     // fallback before trying Fish if the primary is currently unavailable.
     const cached = this.cached(key) ?? (!this.fish?.ready ? this.cachedEdge(line) : undefined)

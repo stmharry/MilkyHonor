@@ -1,9 +1,26 @@
 import { tr, tx } from '../i18n.ts'
 import type { Frame, Lang, Words } from '../sim/types.ts'
 import { hero, laneName, LiveCommentary, side } from './analysis.ts'
-import { ambush, exits, firstBlood, multiKills, solos, towers } from './banter.ts'
+import {
+  aces,
+  ambush,
+  bossSteals,
+  comebacks,
+  exits,
+  firstBlood,
+  leadChanges,
+  multiKills,
+  overlords,
+  shutdowns,
+  solos,
+  towers,
+  tyrants,
+  victories,
+  welcomes,
+} from './banter.ts'
+import { Headlines } from './headlines.ts'
 import { CommentarySpeech } from './speech.ts'
-import type { Callout, Highlight, Timeline } from './types.ts'
+import type { Callout, Highlight, Mood, Timeline } from './types.ts'
 
 const combos: Words[] = [
   ['雙殺', 'Double kill', '双杀'],
@@ -17,12 +34,15 @@ export class Reporter {
   private previous = -Infinity
   private seen = new Set<number>()
   private live: LiveCommentary
+  private headlines: Headlines
 
   constructor(
     private lang: Lang,
     private speech = new CommentarySpeech(lang),
+    seed = 0,
   ) {
-    this.live = new LiveCommentary(lang)
+    this.live = new LiveCommentary(lang, seed)
+    this.headlines = new Headlines(lang, seed)
   }
 
   get voiceMode() {
@@ -54,18 +74,17 @@ export class Reporter {
       }
     }
     if (!this.calls.length) {
+      const title = tx(l, '奶蛙開播', 'Honor of Milky', '奶蛙开播')
+      const body = this.live.next(welcomes)
       record({
         id: 0,
         time: 0,
         team: 2,
         priority: 0,
-        title: tx(l, '奶蛙開播', 'Honor of Milky', '奶蛙开播'),
-        body: tx(
-          l,
-          '歡迎入座。敲碎對面的水晶，別敲自己的。',
-          'Welcome. Crack their crystal. Mind yours.',
-          '欢迎入座。敲碎对面的水晶，别敲自己的。',
-        ),
+        title,
+        body,
+        mood: 'calm',
+        spoken: this.headlines.join(title + tx(l, '！', '!'), body),
       })
     }
 
@@ -103,7 +122,8 @@ export class Reporter {
     if (e.first) return this.live.next(firstBlood, e.id)
     if (e.multi && Number.isInteger(e.multi) && e.multi >= 2)
       return this.live.next(multiKills[Math.min(e.multi, 5) - 2])
-    if (e.ace) return tx(this.lang, '全桌回泉水。', 'Table for five at the fountain.', '全桌回泉水。')
+    if (e.ace) return this.live.next(aces)
+    if (e.shutdown) return this.live.next(shutdowns)
     return this.live.next(e.ambush ? ambush : e.solo ? solos : exits)
   }
 
@@ -111,13 +131,15 @@ export class Reporter {
     const l = this.lang
     const { id, time, team } = e
     const who = side(l, team)
-    const call = (priority: number, title: string, body: string) => ({
+    const call = (priority: number, title: string, body: string, mood: Mood, spoken: string): Callout => ({
       id,
       time,
       team,
       priority,
       title: who + ' · ' + title,
       body,
+      mood,
+      spoken,
     })
 
     if (e.type === 'kill') {
@@ -126,6 +148,9 @@ export class Reporter {
       if (Number.isInteger(e.multi) && e.multi && e.multi >= 2)
         labels.push(tr(l, combos[Math.min(e.multi, 5) - 2]))
       if (e.ace) labels.push(tx(l, '團滅', 'Ace', '团灭'))
+      const shutdown = e.shutdown && Number.isInteger(e.shutdown) && e.shutdown >= 3
+      if (shutdown) labels.push(tx(l, '終結連殺', 'Shutdown', '终结连杀'))
+      const medals = labels.join(tx(l, '！', '! '))
       if (e.streak && Number.isInteger(e.streak) && e.streak >= 3)
         labels.push(tx(l, e.streak + ' 連殺', e.streak + ' kill streak', e.streak + ' 连杀'))
       if (e.solo) labels.push(tx(l, '單殺', 'Solo kill', '单杀'))
@@ -143,19 +168,37 @@ export class Reporter {
         attacker + ' drops ' + victim + '. ',
         attacker + '击倒' + victim + '。',
       )
+      const big = e.ace || (e.multi ?? 0) >= 2
+      const surprise = e.first || shutdown || e.ambush
+      const mood = big ? 'hype' : surprise ? 'shock' : e.solo ? 'playful' : 'tense'
+      const award =
+        medals ||
+        (e.ambush
+          ? tx(l, '草叢伏擊', 'Brush ambush', '草丛伏击')
+          : e.streak && e.streak >= 3
+            ? tx(l, e.streak + '連殺', e.streak + ' kill streak', e.streak + '连杀')
+            : e.solo
+              ? tx(l, '單殺', 'Solo kill', '单杀')
+              : '')
+      const tail = this.killLine(e)
       return call(
-        e.ace || e.first || (e.multi ?? 0) >= 2 ? 3 : labels.length ? 2 : 1,
+        big || e.first || shutdown ? 3 : labels.length ? 2 : 1,
         labels.join(' · ') || tx(l, '擊殺', 'Kill', '击杀'),
-        action + this.killLine(e),
+        action + tail,
+        mood,
+        this.headlines.kill(attacker, victim, award, tail, mood),
       )
     }
     if (e.type === 'tower' && e.tag !== 'crystal') {
       const lane = f.units.find((u) => u.id === e.target)?.lane
       const road = laneName(l, lane)
+      const tail = this.live.next(towers)
       return call(
         2,
         tx(l, road + '破塔', (road ? road + ' ' : '') + 'Tower down', road + '破塔'),
-        this.live.next(towers),
+        tail,
+        'tense',
+        this.headlines.tower(who, road, tail),
       )
     }
     if (e.type === 'objective' && (e.tag === 'tyrant' || e.tag === 'overlord')) {
@@ -164,39 +207,32 @@ export class Reporter {
       const title = e.steal
         ? tx(l, '搶下' + boss, boss + ' steal', '抢下' + boss)
         : tx(l, '拿下' + boss, boss + ' secured')
+      const tail = this.live.next(e.steal ? bossSteals : tyrant ? tyrants : overlords)
       return call(
         e.steal ? 3 : 2,
         title,
-        e.steal
-          ? tx(l, '別人排隊，這邊取餐。', 'Someone else stood in line.', '别人排队，这边取餐。')
-          : tyrant
-            ? tx(l, '全隊加料，不另收費。', 'Extra toppings for the whole team.', '全队加料，不另收费。')
-            : tx(l, '三路先鋒，外送出單。', 'Vanguards ordered for all three lanes.', '三路先锋，外送出单。'),
+        tail,
+        e.steal ? 'hype' : 'tense',
+        this.headlines.objective(who, boss, !!e.steal, tail),
       )
     }
     if (e.type === 'effect' && e.tag === 'lead') {
       const gold = Math.abs(e.swing ?? 0)
+      const tail = this.live.next(e.comeback ? comebacks : leadChanges)
       return call(
         e.comeback ? 3 : 2,
         e.comeback ? tx(l, '逆轉', 'Comeback', '逆转') : tx(l, '經濟反超', 'Lead change', '经济反超'),
-        tx(
-          l,
-          `領先 ${gold} 金。帳本請翻面。`,
-          `Up ${gold} gold. Turn the ledger over.`,
-          `领先 ${gold} 金。账本请翻面。`,
+        this.headlines.join(
+          tx(l, '領先 ' + gold + ' 金。', 'Up ' + gold + ' gold.', '领先 ' + gold + ' 金。'),
+          tail,
         ),
+        e.comeback ? 'hype' : 'calm',
+        this.headlines.lead(who, gold, !!e.comeback, tail),
       )
     }
-    if (e.type === 'end')
-      return call(
-        3,
-        tx(l, '勝利', 'Victory', '胜利'),
-        tx(
-          l,
-          '水晶碎了。碎冰不加價。',
-          'Crystal shattered. Crushed ice is on the house.',
-          '水晶碎了。碎冰不加价。',
-        ),
-      )
+    if (e.type === 'end') {
+      const tail = this.live.next(victories)
+      return call(3, tx(l, '勝利', 'Victory', '胜利'), tail, 'hype', this.headlines.win(who, tail))
+    }
   }
 }
