@@ -1,0 +1,1 @@
+export{t as Panels}from"./panels-CGGFCBP3.js";
