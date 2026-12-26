@@ -4,6 +4,7 @@ import type { Aim } from '../bridge.ts'
 import { clamp, dist, norm, pos } from '../sim/math.ts'
 import { building, champion } from '../sim/units.ts'
 import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
+import type { Feedback } from '../net/feedback.ts'
 import { RemoteMotion } from '../net/interpolation.ts'
 import { CrystalFinale, DETONATION, FINALE_DURATION } from './finale.ts'
 import type { Sfx } from './sfx.ts'
@@ -33,14 +34,19 @@ type Puppet = {
   poseSpeed: number
 }
 
-function action(u: Unit, f: Frame, velocity: number): Pose {
+type ActionAges = Pick<Feedback, 'attackAge' | 'castAge'>
+
+export function battlePose(u: Unit, f: Frame, velocity: number, feedback?: ActionAges): Pose {
   const s = u.lastSlot
-  const age = f.time - u.lastCastAt
-  const swing = ease(f.time - u.lastAttackAt, 0.38)
+  // Enter the windup on the press itself. Keep the same lead after confirmation.
+  const age = feedback?.castAge === undefined ? f.time - u.lastCastAt : feedback.castAge + 0.025
+  const attack = feedback?.attackAge === undefined ? f.time - u.lastAttackAt : feedback.attackAge + 0.025
+  // An older basic attack must not mask a newly pressed cast.
+  const swing = feedback && age < attack ? 0 : ease(attack, 0.38)
   const hit = ease(f.time - u.lastHitAt, 0.25)
   const h = u.hero!
   const stunned = u.buffs.stun || u.buffs.airborne
-  const idle = !stunned && velocity < 0.18 && age > 1 && f.time - u.lastAttackAt > 0.7
+  const idle = !stunned && velocity < 0.18 && age > 1 && attack > 0.7
   const roll = h === 'frog' && s === 1 ? part(age, 0.25) : h === 'bean' && s === 0 ? part(age, 0.6) : 0
   const leap =
     h === 'frog' && s === 2
@@ -237,9 +243,9 @@ export class Battle {
     c.bottom = -halfY
     c.updateProjectionMatrix()
   }
-  draw(f: Frame, me: Unit, dt: number, sample?: Sample) {
+  draw(f: Frame, me: Unit, dt: number, sample?: Sample, feedback?: Feedback) {
     if (f.winner === null) this.track(me, dt)
-    return this.render(f, dt, me, undefined, sample)
+    return this.render(f, dt, me, undefined, sample, feedback)
   }
   spectate(f: Frame, dt: number, view: SpectatorView) {
     if (f.winner === null) {
@@ -300,7 +306,14 @@ export class Battle {
     return age
   }
 
-  private render(f: Frame, dt: number, me?: Unit, view?: SpectatorView, sample?: Sample) {
+  private render(
+    f: Frame,
+    dt: number,
+    me?: Unit,
+    view?: SpectatorView,
+    sample?: Sample,
+    feedback?: Feedback,
+  ) {
     if (f.winner !== null) {
       const age = this.finish(f.winner, dt)
       // Drain transient effects without changing the final scoreboard or
@@ -323,6 +336,18 @@ export class Battle {
     this.sun.position.set(sx - 22, 39, sz + 18)
     this.shadowMat.opacity = low ? 0.66 : 0.49
     const followed = me ?? (view?.lock ? f.units.find((u) => u.id === view.lock) : undefined)
+    // Keep blue as the friendly palette throughout a broadcast, even under hero lock.
+    const reference = me ?? f.units.find((u) => u.team === 0)
+    const now = reference ? this.effects.update(f, reference, dt, low, feedback) : f.time
+    // Offline actions can also arrive between ticks. Follow the effects clock
+    // unless prediction already knows the exact time since the button press.
+    const ages =
+      me && !this.ending
+        ? {
+            attackAge: feedback?.attackAge ?? Math.max(0, now - me.lastAttackAt),
+            castAge: feedback?.castAge ?? Math.max(0, now - me.lastCastAt),
+          }
+        : undefined
     this.labels.length = 0
     for (const p of this.actors.values()) p.group.visible = false
     for (const u of f.units) {
@@ -358,9 +383,14 @@ export class Battle {
         v.x = snap ? u.x : T.MathUtils.damp(v.x, u.x, smoothing, dt)
         v.z = snap ? u.z : T.MathUtils.damp(v.z, u.z, smoothing, dt)
       }
-      const yaw = Math.atan2(u.dir.x, u.dir.z)
-      const diff = yaw - root.rotation.y
-      root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * (snap ? 1 : 1 - Math.exp(-24 * dt))
+      if (u.dir.x || u.dir.z) {
+        const yaw = Math.atan2(u.dir.x, u.dir.z)
+        if (own || snap) root.rotation.y = yaw
+        else {
+          const diff = yaw - root.rotation.y
+          root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-24 * dt))
+        }
+      }
       p.seen = f.time
       if (ring) {
         const target = (me?.target ?? view?.lock) === u.id
@@ -374,7 +404,7 @@ export class Battle {
           p.low = compact
         }
         p.poseSpeed = T.MathUtils.damp(p.poseSpeed, u.moving ? u.stats.speed : 0, 18, dt)
-        const pose = action(u, f, p.poseSpeed)
+        const pose = battlePose(u, f, p.poseSpeed, own ? ages : undefined)
         actor.animate(dt, pose)
         const hop = pose.air ?? 0
         root.position.y =
@@ -403,10 +433,6 @@ export class Battle {
         this.drop(p)
         this.actors.delete(id)
       }
-    // The player effects palette uses a friendly side. Keep blue on the
-    // same side throughout a broadcast, even when toggling fog or hero lock.
-    const reference = me ?? f.units.find((u) => u.team === 0)
-    if (reference) this.effects.update(f, reference, dt, low)
     if (view) {
       const mines = f.zones.filter((z) => z.team === 1 && z.tag === 'trickster-mine')
       if (mines.length) this.extra ??= new Ink(this.scene)

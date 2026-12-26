@@ -224,6 +224,7 @@
 .mc-muted .mc-face::after { inset:47% 5%; background:#ffb29a; rotate:-45deg }
 .mc-controls .mc-btn.mc-held,
 .mc-controls .mc-btn:active {
+  transition:none;
   scale:.94;
   box-shadow:0 0 0 .05em #fff0bb,0 0 .2em .06em var(--mc-light);
 }

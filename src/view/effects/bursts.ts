@@ -324,11 +324,32 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
   blast(g, e, r, s, t, e.id)
 }
 
-export function drawEvent(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>, team: Side) {
+export function drawEvent(
+  g: Ink,
+  e: GameEvent,
+  age: number,
+  units: Map<number, Unit>,
+  team: Side,
+  ranged?: boolean,
+) {
   const source = units.get(e.source),
     hostile = e.team !== team
   const s = style(e.tag, e.team, source?.hero)
   switch (e.type) {
+    case 'buy': {
+      const t = age / 0.36
+      if (t >= 1) break
+      const y = 1.7 + (e.amount === -1 ? 1 - t : t)
+      g.arc(e, 0.96 + t * 0.4, 0.11, gold, 1 - t, y)
+      crown(g, e, y, 1.36, paints.mouse, 1 - t, t)
+      break
+    }
+    case 'recall': {
+      // A short lift at the start. The sustained channel belongs to status().
+      const t = age / 0.42
+      if (t < 1) g.arc(e, 1.5 - 0.36 * t, 0.2, ice, 1 - t, 0.1 + 2 * t, 0, TAU, 0, 1)
+      break
+    }
     case 'spell':
       spell(g, e, age, units)
       break
@@ -354,8 +375,10 @@ export function drawEvent(g: Ink, e: GameEvent, age: number, units: Map<number, 
       const q = e.to ?? units.get(e.target)
       if (!q) break
       const a = Math.atan2(q.z - e.z, q.x - e.x)
-      if ((source?.stats.range ?? 0) > 3.5) {
-        sparks(g, radial(e, a, 0.65), 1, 0.62, s.accent, t, e.id, 4)
+      if (ranged ?? (source?.stats.range ?? 0) > 3) {
+        const muzzle = radial(e, a, 0.85)
+        g.ribbon(muzzle, radial(e, a, 1.52), 1, 1.08, 0.18, 0, s.accent, 1 - t)
+        sparks(g, muzzle, 1, 0.62, s.accent, t, e.id, 4)
       } else {
         const r = Math.min(2.8, Math.hypot(e.x - q.x, e.z - q.z) + 0.25)
         const start = a - 1.6 + t * 1.5

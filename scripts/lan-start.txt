@@ -1,9 +1,10 @@
 奶蛙榮耀 · Honor of Milky {{VERSION}}
 MacBook Pro · 同桌對戰
 
-從 0.5.0 或 0.5.1 更新
+更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
-本版使用第 2 版連線協定。主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
+主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
+0.5.2 舊分頁仍可連線，但必須重新載入才能套用新的操作手感。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
@@ -25,7 +26,8 @@ English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
 folder separately. This release uses protocol v2. Reload the game on all
-phones and spectator devices when the new host is running.
+phones and spectator devices when the new host is running. An old 0.5.2
+tab can still connect and will miss the updated controls until reloaded.
 
 Install Node.js 22.13 or later and open a terminal in the extracted folder.
 Run npm run lan. No dependency install, Python or internet is needed to play.

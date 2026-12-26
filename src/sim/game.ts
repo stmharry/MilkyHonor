@@ -418,26 +418,99 @@ export class LocalSession implements Session {
   readonly team: Team
   frame: Frame
   private remaining = 0
+  private lead = STEP
+  private disposed = false
+  private tracks = new Map<number, { unit: Unit; x: number; z: number; dx: number; dz: number }>()
   constructor(options: Options) {
     this.game = new Game(options)
     this.team = options.players[0]?.team ?? 0
     this.id = this.game.players[0]
     this.arena = this.game.arena
-    this.frame = this.game.view(this.team)
+    this.frame = this.capture(false)
+  }
+  // Battle reads the player directly for both the camera and the actor. Other
+  // actors use this callback, so all consumers see the same render positions.
+  readonly sampleRemote = (unit: Unit, out: Vec) => {
+    if (this.tracks.get(unit.id)?.unit !== unit) return false
+    out.x = unit.x
+    out.z = unit.z
+    return true
+  }
+  private capture(stepped: boolean) {
+    const f = this.game.view(this.team)
+    const next: typeof this.tracks = new Map()
+    // Only carry motion across consecutive visible, live samples. Game.view
+    // shares allies with the simulation, so detach before writing coordinates.
+    for (let i = 0; i < f.units.length; i++) {
+      const u = f.units[i]
+      if (!alive(u) || building(u) || f.winner !== null) continue
+      const unit = { ...u }
+      const t = this.tracks.get(u.id) ?? { unit, x: u.x, z: u.z, dx: 0, dz: 0 }
+      const dx = u.x - t.x,
+        dz = u.z - t.z
+      // An input can blink instantly between steps. Other actions retain the
+      // current segment so a purchase or cast cannot interrupt a walk.
+      if (stepped || dx || dz) {
+        const snap =
+          !stepped ||
+          dx * dx + dz * dz >= 2.25 ** 2 ||
+          (u.spell === 'flash' && u.spellCd > t.unit.spellCd) ||
+          (t.unit.recallUntil > 0 && t.unit.recallUntil <= f.time)
+        t.dx = snap ? 0 : dx
+        t.dz = snap ? 0 : dz
+        t.x = u.x
+        t.z = u.z
+      }
+      f.units[i] = t.unit = unit
+      next.set(u.id, t)
+    }
+    for (let i = 0; i < f.roster.length; i++) {
+      const t = next.get(f.roster[i].id)
+      if (t) f.roster[i] = t.unit
+    }
+    this.tracks = next
+    return f
+  }
+  private render() {
+    const lag = Math.max(0, 1 - (this.remaining + this.lead) / STEP)
+    for (const t of this.tracks.values()) {
+      t.unit.x = t.x - t.dx * lag
+      t.unit.z = t.z - t.dz * lag
+    }
   }
   input(cmd: Input) {
+    if (this.disposed || this.frame.winner !== null) return
     this.game.input(this.id, cmd)
+    if (cmd.action) {
+      this.frame = this.capture(false)
+      this.render()
+    } else {
+      // Continuous movement can cancel recall without producing an event.
+      const me = this.tracks.get(this.id)?.unit
+      if (me) me.recallUntil = this.game.get(this.id)!.recallUntil
+    }
   }
   advance(dt: number) {
+    if (this.disposed || this.frame.winner !== null || !Number.isFinite(dt) || dt <= 0) return
+    const untilTick = STEP - this.remaining
     this.remaining += Math.min(0.25, dt)
     const tick = this.game.world.tick
-    while (this.remaining >= STEP) {
+    while (this.remaining + 1e-10 >= STEP) {
       this.game.step()
-      this.remaining -= STEP
+      this.remaining = Math.max(0, this.remaining - STEP)
     }
-    if (tick !== this.game.world.tick) this.frame = this.game.view(this.team)
+    if (tick !== this.game.world.tick || this.game.world.winner !== null) {
+      // Save up to one paint of latency. Limit the lead to the shortest gap
+      // from a paint to the next tick so clock drift doesn't cause repeated
+      // stops at the endpoint. At 20 Hz or after a hitch, settle immediately.
+      this.lead = dt >= STEP ? STEP : Math.min(this.lead, untilTick)
+      this.frame = this.capture(true)
+    }
+    this.render()
   }
   dispose() {
+    this.disposed = true
+    this.tracks.clear()
     this.remaining = 0
   }
 }

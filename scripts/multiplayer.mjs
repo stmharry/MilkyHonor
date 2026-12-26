@@ -7,7 +7,8 @@ import { decodeReply, expand } from '../src/net/protocol.ts'
 
 const server = process.env.ROOM_SERVER
 const modes = process.env.MODE ? [process.env.MODE] : ['classic', 'duel']
-const label = 'multiplayer'
+const mobile = process.env.MOBILE_WEBKIT === '1'
+const label = mobile ? 'multiplayer-webkit' : 'multiplayer'
 function frames(page) {
   const info = { connections: 0, frames: 0, delta: 0, issues: [], checks: new Map() }
   page.on('websocket', (ws) => {
@@ -53,10 +54,11 @@ async function until(check, label, timeout = 12000) {
 for (const mode of modes)
   await playTest(
     label,
-    async ({ page, context, site, b, tap, watch, shot, ready, resize }) => {
+    async ({ page, context, site, newContext, tap, watch, shot, ready, resize }) => {
       const classic = mode === 'classic'
       const host = frames(page)
-      if (server) await context.grantPermissions(['local-network-access'], { origin: new URL(site).origin })
+      if (server && !mobile)
+        await context.grantPermissions(['local-network-access'], { origin: new URL(site).origin })
       await tap('[data-act=rooms]')
       await page.locator('.ml-player input').fill('A · 磨豆')
       if (server) {
@@ -76,13 +78,16 @@ for (const mode of modes)
         const d = await page.evaluate(async () => await (await fetch('/lan')).json())
         assert.ok(d.rooms.some((r) => r.code === code && r.players === 1 && r.phase === 'lobby'))
       }
-      await page.locator('.ml-invitation .ml-qr svg').waitFor()
-      const svg = await page
-        .locator('.ml-invitation .ml-qr svg')
+      if (mobile) await tap('.ml-qr-open')
+      const invite = page.locator(mobile ? '.ml-qr-dialog[open]' : '.ml-invitation')
+      await invite.locator('.ml-qr svg').waitFor()
+      const svg = await invite
+        .locator('.ml-qr svg')
         .evaluate((el) => new XMLSerializer().serializeToString(el))
       const img = new Resvg(svg, { fitTo: { mode: 'width', value: 600 } }).render()
       const scan = jsQR(new Uint8ClampedArray(img.pixels), img.width, img.height)
-      const link = await page.locator('.ml-invitation .ml-url').innerText()
+      const link = await invite.locator('.ml-url').innerText()
+      if (mobile) await tap('.ml-qr-dialog button')
       assert.equal(scan?.data, link)
       assert.equal(new URL(link).searchParams.get('room'), code)
       if (!['127.0.0.1', 'localhost'].includes(new URL(site).hostname)) assert.equal(link, url.href)
@@ -118,8 +123,8 @@ for (const mode of modes)
         await shot('classic-portrait')
       }
       await resize(844, 390)
-      const other = await b.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true })
-      if (server) await other.grantPermissions(['local-network-access'], { origin: url.origin })
+      const other = await newContext(844, 390)
+      if (server && !mobile) await other.grantPermissions(['local-network-access'], { origin: url.origin })
       const guest = await other.newPage()
       guest.setDefaultTimeout(20000)
       watch(guest)
@@ -209,5 +214,6 @@ for (const mode of modes)
       await tap('[data-leave]')
       await page.locator('[data-act=rooms]').waitFor()
     },
-    [1280, 720],
+    mobile ? [844, 390] : [1280, 720],
+    mobile,
   )

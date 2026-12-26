@@ -4,10 +4,11 @@ import { mkdirSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { createGameServer } from '../server/index.ts'
 import { browser } from './browser.mjs'
+import { devices, webkit } from 'playwright'
 
 // Drive the production bundle on a loopback-only ephemeral origin, or the
 // actual Pages site via SITE. No hidden controls in the shipped client.
-export async function playTest(label, run, size = [844, 390]) {
+export async function playTest(label, run, size = [844, 390], mobileWebKit = false) {
   const out = resolve(process.env.SHOTS || 'test-results/' + label)
   mkdirSync(out, { recursive: true })
   const game = process.env.SITE ? null : createGameServer()
@@ -16,13 +17,20 @@ export async function playTest(label, run, size = [844, 390]) {
     await once(game.server, 'listening')
   }
   const site = process.env.SITE || 'http://127.0.0.1:' + game.server.address().port + '/'
-  const b = await browser()
+  const b = mobileWebKit
+    ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
+    : await browser()
   try {
-    const context = await b.newContext({
-      viewport: { width: size[0], height: size[1] },
-      hasTouch: true,
-      acceptDownloads: true,
-    })
+    const newContext = (width, height) => {
+      const viewport = { width, height }
+      return b.newContext({
+        ...(mobileWebKit ? { ...devices['iPhone 13'], screen: viewport } : {}),
+        viewport,
+        hasTouch: true,
+        acceptDownloads: true,
+      })
+    }
+    const context = await newContext(...size)
     const page = await context.newPage()
     page.setDefaultTimeout(18000)
     const errors = []
@@ -47,7 +55,7 @@ export async function playTest(label, run, size = [844, 390]) {
     }
     const tap = (q, i = 0) => page.locator(q).nth(i).tap()
     const resize = (width, height) => page.setViewportSize({ width, height })
-    const actions = { page, context, site, tap, watch, shot, resize, ready, b, game, out }
+    const actions = { page, context, newContext, site, tap, watch, shot, resize, ready, b, game, out }
     await page.goto(site)
     await ready()
     try {

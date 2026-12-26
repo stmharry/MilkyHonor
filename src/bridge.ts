@@ -1,6 +1,8 @@
 import type {Arena,Frame,HeroId,Input,Lang,Mode,Team,Unit,Vec,AimType} from './sim/types.ts'
+import type { Feedback } from './net/feedback.ts'
 export type Aim={kind:AimType; center:Vec; range:number; radius:number; cancel?:boolean}
 export interface Bridge {
+  readonly feedback?: Feedback
   lang:Lang; arena:Arena; mode:Mode; team:Team; id:number; online:boolean
   viewport:Readonly<{width:number;height:number}>
   frame():Frame; me():Unit; send(input:Input):void

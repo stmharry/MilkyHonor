@@ -1,3 +1,4 @@
+import type { Feedback } from '../net/feedback.ts'
 import type { Frame, GameEvent, HeroId, Unit, Vec } from '../sim/types.ts'
 
 // Duration, initial and final sweep frequencies, noise mix, noise cutoff,
@@ -162,9 +163,10 @@ function cueFor(e: GameEvent, u?: Unit): Cue | undefined {
     case 'cast':
       return u?.hero ? kits[u.hero][e.slot ?? 0] : 'air'
     case 'spell':
+      if (e.tag === 'restore') return 'heal'
       return e.tag && Object.hasOwn(sounds, e.tag) ? (e.tag as Cue) : 'pop'
     case 'attack':
-      return (u?.stats.range ?? 0) > 3.5 ? undefined : 'air'
+      return (u?.stats.range ?? 0) > 3 ? undefined : 'air'
     case 'hit':
       return e.crit ? 'crit' : (e.amount ?? 0) > 180 ? 'pound' : 'hit'
     case 'shield':
@@ -284,21 +286,49 @@ export class Sfx {
     this.emit(cue, 0.86, 1, true)
   }
 
-  update(f: Frame, me: Unit): void {
-    if (this.tick === f.tick || !this.context || this.disposed) return
+  update(f: Frame, me: Unit, feedback?: Feedback): void {
+    if (this.disposed) return
     if (f.tick < this.tick) {
       this.events.clear()
       this.shots.clear()
       this.last.clear()
     }
+    const audible = this.volume > 0 && this.context?.state === 'running'
+    // Input edges can arrive between snapshots. Negative IDs share the event
+    // cache safely, even while muted or waiting for the first audio gesture.
+    if (feedback && f.winner === null) {
+      for (const { event, age, ranged } of feedback.cues) {
+        if (age > 0.35) continue
+        const seen = this.events.has(event.id)
+        // Keep a fresh press marked across a jump in the snapshot clock.
+        this.events.set(event.id, f.time)
+        if (seen || !audible) continue
+        if (event.type === 'attack') {
+          if (ranged ?? me.stats.range > 3) this.emit('shot', 0.76, 0.96, true)
+          else this.emit('air', 1, 1, true)
+        } else {
+          const cue = cueFor(event, me)
+          if (cue) this.emit(cue, 1, event.type === 'cast' ? 0.88 + 0.11 * (event.slot ?? 0) : 1, true)
+        }
+      }
+    }
+    // Local input can append an event or launch a shot without stepping the game.
+    if (this.tick === f.tick) {
+      const event = f.events.at(-1),
+        shot = f.shots.at(-1)
+      if (
+        (!event || f.time - event.time > 0.35 || this.events.has(event.id)) &&
+        (!shot || this.shots.has(shot.id))
+      )
+        return
+    }
     this.tick = f.tick
     for (const [id, time] of this.events) if (time < f.time - 0.6) this.events.delete(id)
-    const audible = this.volume > 0 && this.context.state === 'running'
     const attenuation = (p: Vec) => Math.max(0, 1 - Math.hypot(p.x - me.x, p.z - me.z) / 18) ** 2
     for (const e of f.events) {
       if (f.time - e.time > 0.35 || this.events.has(e.id)) continue
       this.events.set(e.id, e.time)
-      if (!audible) continue
+      if (!audible || feedback?.hiddenEvents.has(e.id)) continue
       const own = e.source === me.id || e.target === me.id
       if ((e.type === 'buy' || e.type === 'recall' || e.type === 'respawn') && !own) continue
       const global = ['kill', 'end', 'tower', 'objective', 'wave'].includes(e.type)
@@ -320,7 +350,7 @@ export class Sfx {
     const current = new Set<number>()
     for (const shot of f.shots) {
       current.add(shot.id)
-      if (!audible || this.shots.has(shot.id)) continue
+      if (!audible || this.shots.has(shot.id) || feedback?.quietShots.has(shot.id)) continue
       const own = shot.source === me.id || shot.target === me.id
       const gain = own ? 0.76 : 0.39 * attenuation(shot)
       if (gain > 0.05) this.emit('shot', gain, shot.tag === 'rabbit-express' ? 1.35 : 0.96, own)

@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
 import { VERSION, type Failure } from '../src/net/protocol.ts'
 import { Rooms, type Factory, type Peer } from './rooms.ts'
+import { roomTimer } from './timer.ts'
 import { validate } from './validation.ts'
 import { discover } from './lan.ts'
 import { readLine, SpeechCache } from './tts.ts'
@@ -225,6 +226,7 @@ export function createHost(
 ) {
   const limits = new Map<string, { seen: number; bucket: Bucket }>()
   const rooms = new Rooms(factory)
+  const ticks = roomTimer((now) => rooms.update(now))
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000 }, (req, res) => {
     serve(req, res, dist, rooms, speech, limits).catch(() => {
       if (!res.headersSent) res.writeHead(404)
@@ -266,8 +268,13 @@ export function createHost(
     }
     req.socket.setNoDelay(true)
     sockets.handleUpgrade(req, socket, head, (ws) => {
+      let blocked = false
       const peer: Peer = {
-        buffered: () => ws.bufferedAmount,
+        buffered() {
+          const bytes = ws.bufferedAmount
+          if (bytes > 128 * 1024) blocked = true
+          return bytes
+        },
         send(data) {
           if (ws.bufferedAmount > 512 * 1024) ws.terminate()
           else if (ws.readyState === WebSocket.OPEN) ws.send(data)
@@ -276,7 +283,8 @@ export function createHost(
       }
       const state = { pong: true, active: now, peer }
       clients.set(ws, state)
-      const messages = new Bucket(90, 60)
+      // Leave headroom for action edges during a 120 Hz stick drag.
+      const messages = new Bucket(90, 144)
       const lobby = new Bucket(12, 4)
       let violations = 0
       const fail = (code: Failure) => {
@@ -295,6 +303,15 @@ export function createHost(
       ws.on('close', () => {
         clients.delete(ws)
         rooms.disconnect(peer, performance.now())
+        ticks.refresh()
+      })
+      // A blocked spectator can miss the last lobby or post-game packet,
+      // when there may be no more physics ticks to trigger a retry.
+      socket.on('drain', () => {
+        if (blocked) {
+          blocked = false
+          ticks.refresh()
+        }
       })
       ws.on('message', (data, binary) => {
         if (ws.readyState !== WebSocket.OPEN) return
@@ -319,6 +336,7 @@ export function createHost(
         try {
           const error = rooms.handle(peer, packet, at)
           if (error) fail(error)
+          else if (packet.type !== 'input') ticks.refresh()
         } catch (err) {
           console.error('Room command failed', err)
           fail('offline')
@@ -327,7 +345,6 @@ export function createHost(
     })
   })
 
-  const ticks = setInterval(() => rooms.update(performance.now()), 10)
   const heartbeat = setInterval(() => {
     const now = performance.now()
     for (const [ip, h] of limits) if (now - h.seen > 120_000) limits.delete(ip)
@@ -346,10 +363,9 @@ export function createHost(
       }
     }
   }, 10_000)
-  ticks.unref()
   heartbeat.unref()
   server.on('close', () => {
-    clearInterval(ticks)
+    ticks.close()
     clearInterval(heartbeat)
     sockets.close()
   })

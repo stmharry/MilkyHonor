@@ -42,7 +42,7 @@ Choose **入門 / Novice** for more time to aim and shop. These bots react late,
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating from 0.5.0 or 0.5.1** · Finish the current match before stopping the old host with Control+C. Version 0.5.2 uses room protocol v2. Update the Mac and reload the game on every phone and TV. If a device still shows a version warning, close its old tab and scan the new QR code.
+**Updating to 0.5.3** · Finish the current match and stop the old host with Control+C. Extract the new [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v0.5.3/MilkyHonor-0.5.3.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the new host, then reload the game on every phone and TV. Versions 0.5.2 and 0.5.3 share room protocol v2, so a stale 0.5.2 tab can still join without the new controls. Close old tabs and rescan the QR if needed. Clients from 0.5.0 or 0.5.1 require the update to join.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 
@@ -63,7 +63,7 @@ Rooms are intended for people on a trusted network. The host binds all interface
 
 ## 觀戰與播報 · Broadcast
 
-- Players receive a team-filtered update every 50 ms. Stick starts and stops go out immediately. The server confirms consumed inputs, and the phone predicts movement while it waits. Damage, cooldowns, shop purchases and the result stay authoritative.
+- Players receive a team-filtered update every 50 ms. The phone follows every stick turn immediately. It sends starts, stops and sharp turns straight away and combines small adjustments on the wire. The first frame of a ready attack, cast, blink, heal, recall or purchase can play before the reply. The server decides damage, cooldowns, inventory, gold and match results. If a stun or target change prevents a move, the client corrects its position.
 - The TV receives live picks and bans, then starts the match ten seconds behind the players. Its final ten seconds play through before the results. Click the delay badge for a live picture. Anyone with access to the host can choose this mode, so use the ten-second option on shared screens for fair play.
 - Use 全圖, 藍方 or 紅方 for full or team visibility. Click a portrait or use 1–9 and 0 to track a hero. Drag to pan, pinch or scroll to zoom, and tap 自動導播 to resume following fights and objectives.
 - Listen for ultimate casts, fights, completed items, close escapes and sieges. During lulls the caster rotates between economy, KDA, lane pressure and family banter roughly every five seconds. Major plays take priority. Both players and spectators see the falling crystal overload, burst and settle before the report opens.
@@ -97,6 +97,8 @@ npm run dev
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.
 - `npm run test:finale` checks the 2.4-second winning sequence in an isolated browser fixture. It captures the overload, impact, aftermath and final panel for both players and spectators.
+- `npm run test:response` holds incoming packets in Chromium, checks first-paint audio and buttons in a real room, then releases the replies to check cooldowns and duplicate sounds. Run it after a build.
+- `npm run measure:deadlines` samples 240 live scheduler deadlines with two local player streams and eight bots. It reports lateness at the start of room processing, excluding simulation, transport and display time. Run `npm run measure:deadlines -- 600` for 30 seconds.
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in both arenas.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
@@ -104,7 +106,7 @@ npm run dev
 - `npm run test:portrait` projects all 17 live models and their pedestals in WebKit with a shortened initial viewport and simulated iPhone safe areas.
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
-- `npm run test:multiplayer` drives two browser clients in both arenas, including a QR decode, saved builds and purchases. `npm run test:broadcast` follows a real match to the downloadable report. Set `SMOKE=1` for just the live controls. Set `NEURAL=1` to include a live speech request after the simulated 503 fallback check.
+- `npm run test:multiplayer` drives two browser clients in both arenas, including a QR decode, saved builds and purchases. Set `MOBILE_WEBKIT=1` to run both clients in WebKit with iPhone emulation. `npm run test:broadcast` follows a real match to the downloadable report. Set `SMOKE=1` for just the live controls. Set `NEURAL=1` to include a live speech request after the simulated 503 fallback check.
 - `npm run test:voices` uses the built host and internet to request three sample lines, verify repeat responses and decode non-silent MPEG audio in Chromium. This check depends on the availability of the speech provider.
 - [Engine and module contracts](docs/architecture.md), [art provenance](docs/art.md) and [release notes](CHANGELOG.md).
 

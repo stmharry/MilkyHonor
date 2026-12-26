@@ -1,5 +1,6 @@
 import { rallyRune } from '../sim/rules.ts'
 import type { Scene } from 'three'
+import type { Feedback } from '../net/feedback.ts'
 import { arenas } from '../sim/maps.ts'
 import type { Frame, Unit, Vec } from '../sim/types.ts'
 import { EffectsClock } from './effects/clock.ts'
@@ -18,7 +19,7 @@ export class Effects {
     this.g = new Ink(scene)
   }
 
-  update(f: Frame, me: Unit, dt: number, low: boolean): void {
+  update(f: Frame, me: Unit, dt: number, low: boolean, feedback?: Feedback): number {
     const now = this.clock.update(f, dt)
     const previous = this.clock.previous
     const step = now - (previous ?? now)
@@ -49,11 +50,19 @@ export class Effects {
 
     // Reconstruct transient geometry from each event's age, so replaying a
     // snapshot neither emits more particles nor accumulates stale positions.
+    if (feedback && f.winner === null) {
+      for (const { event, age, ranged } of feedback.cues) {
+        drawEvent(g, event, age, this.visible, me.team, ranged)
+      }
+    }
     for (const e of f.events) {
+      if (feedback?.hiddenEvents.has(e.id)) continue
+      if ((e.type === 'buy' || e.type === 'recall') && e.source !== me.id) continue
       const age = now - e.time
       if (age >= 0 && age < 1.2) drawEvent(g, e, age, this.visible, me.team)
     }
     g.end()
+    return now
   }
 
   dispose(): void {

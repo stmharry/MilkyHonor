@@ -16,6 +16,7 @@ type Cast = {
 }
 type Joystick = { id:number; center:Point; radius:number; offset?:Point }
 const actions = Object.keys(keys) as Key[]
+const skillKeys = ['q','e','r'] as const
 const directions = ['KeyW','KeyA','KeyS','KeyD']
 const zero = {x:0,z:0}
 const point = (e:PointerEvent) => ({ x:e.clientX, y:e.clientY })
@@ -25,12 +26,12 @@ export class Control {
   private events = new AbortController()
   private held = new Set<string>()
   private attacks = new Map<Source,AttackKey>()
+  private attackKey:AttackKey = 'attack'
   private nextAttack = 0
   private captures = new Map<number,HTMLElement>()
   private joystick?:Joystick
   private cast?:Cast
   private movement = zero
-  private nextTurn = 0
   private destination = false
   private blurred = false
   private pad = false
@@ -103,6 +104,7 @@ export class Control {
       const d = Math.min(dist(unit,p) / (unit.r + .45),Math.hypot(e.clientX-top.x,e.clientY-top.y) / 18)
       if (d <= 1 && d < closest) { closest = d; target = unit.id }
     }
+    if (target) this.attackKey = 'attack'
     this.bridge.send(target ? {action:{type:'attack',target}} : {go:p})
     this.destination = true
     this.movement = zero
@@ -183,13 +185,8 @@ export class Control {
     const dy = Number(this.held.has('KeyS')) - Number(this.held.has('KeyW'))
     const axis = this.joystick ? this.joystick.offset : dx || dy ? {x:dx,y:dy} : this.padLeft
     const move = axis ? this.bridge.vector(axis.x,axis.y) : zero
-    if (dist(move,this.movement) < .01) return
-    // Leave headroom for action edges on the room input channel. Never defer a start or stop.
-    if (this.bridge.online) {
-      const now = performance.now()
-      if ((move.x || move.z) && (this.movement.x || this.movement.z) && now < this.nextTurn) return
-      this.nextTurn = now + 32
-    }
+    // Local prediction needs every turn. OnlineSession handles wire pacing.
+    if (move.x === this.movement.x && move.z === this.movement.z) return
     this.bridge.send({move})
     this.movement = move
     this.destination = false
@@ -230,7 +227,10 @@ export class Control {
 
   private attack(type:AttackKey) {
     const now = this.bridge.frame().time
-    if (!unavailable(type,this.bridge.me(),now)) this.bridge.send({action:{type}})
+    if (!unavailable(type,this.bridge.me(),now)) {
+      this.attackKey = type // All three targeting buttons produce an attack cue.
+      this.bridge.send({action:{type}})
+    }
     this.nextAttack = now + .15
   }
 
@@ -287,7 +287,7 @@ export class Control {
     this.pad = false
     // D doubles as strafe and summon. Defer a solitary tap briefly, chords move immediately.
     if (e.code === 'KeyD' && e.shiftKey) this.press(e.code,'spell')
-    else if (e.code === 'KeyD' && !this.held.size) {
+    else if (e.code === 'KeyD' && !this.held.size && !this.bridge.me().spellCd) {
       this.dPressedAt = performance.now()
     } else if (key && e.code !== 'KeyD') this.press(e.code,key)
     else {
@@ -381,6 +381,17 @@ export class Control {
     }
     const pressed = new Set<Key>(this.attacks.values())
     if (this.cast) pressed.add(this.cast.key)
+    // A tap can start and finish between paints. Keep the button lit briefly
+    // without extending the input itself or changing the cooldown.
+    const cues = this.bridge.feedback?.cues
+    if (!blocked && cues) for (const {age,event} of cues) {
+      if (age >= .12) continue
+      if (event.type === 'attack') pressed.add(this.attackKey)
+      else if (event.type === 'cast' && event.slot !== undefined) pressed.add(skillKeys[event.slot])
+      else if (event.type === 'spell') pressed.add(event.tag === 'restore' ? 'heal' : 'spell')
+      else if (event.type === 'recall') pressed.add('recall')
+      else if (event.type === 'effect' && event.tag?.startsWith('item-')) pressed.add('active')
+    }
     this.deck.draw(this.bridge.me(),now,this.bridge.lang,this.pad,pressed)
   }
 

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 0.5.3 · 2026-12-26
+
+- **Refresh every phone after updating the host.** This release keeps the 0.5.2 room protocol. A tab left open on the previous build can connect with the old controls.
+- Face the target, start the swing or cast, and hear the action on the first render. Preview dashes and Flash immediately. Heal, recall, active items and purchases also respond locally. The host confirms the outcome. Rejected moves settle back and accepted sounds and launch effects play once.
+- Follow every stick turn locally. Send starts, stops and sharp turns immediately. Track clock drift in both directions, keep pending facing across older packets and replay only movement after the latest snapshot.
+- Let a held attack share a tick with a skill, spell, heal or active item. Shop and target-lock commands leave the cast available. A short stick flick cancels recall even if released within one tick.
+- Schedule room updates at their next deadline. Smooth solo camera and unit movement between simulation ticks. Keep teleports, respawns and fog changes immediate.
+- Add real-room response and timing probes, two-minute clock-skew and rollback tests, and two-client mobile WebKit coverage.
+
 ## 0.5.2 · 2026-12-26
 
 - **Upgrade the host and reload all devices together.** Room protocol v2 delivers 20 updates per second, confirms each player's inputs and replays pending movement. Starts, releases and actions go out immediately. Teammates, enemies, minions and projectiles keep moving through short packet delays.

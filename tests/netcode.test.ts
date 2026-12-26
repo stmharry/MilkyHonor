@@ -65,9 +65,9 @@ test('per-seat cumulative ack follows the applied command prefix, never the rece
   }
   assert.equal(ack(a), 0)
   rooms.update(50)
-  assert.equal(ack(a), 4)
+  assert.equal(ack(a), 5)
   assert.equal(ack(b), 0)
-  assert.deepEqual(actions, [forward, buy, stop])
+  assert.deepEqual(actions, [forward, buy, stop, buy])
   rooms.update(100)
   assert.equal(ack(a), 5)
   assert.equal(ack(b), 0)
@@ -211,7 +211,12 @@ test('immediate edges, click replay, command bounds, death, immobilization, blin
   assert.equal(me().x, hero.x)
   a.dispose()
   a.input(forward)
-  assert.equal(sent.length, 505)
+  // The 500 repeated samples all affect prediction but only the leading one
+  // and a fresh resume edge cross the wire. Dispose drops the trailing send.
+  assert.deepEqual(
+    sent.map((m) => m.seq),
+    [1, 2, 3, 4, 5, 505],
+  )
 })
 
 test('compact immutable snapshots round-trip spawn, fog, nested changes, packed scoreboard and tape rows', () => {

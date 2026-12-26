@@ -2,7 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto'
 import type { Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
 import { HERO_IDS, LANES } from '../src/sim/types.ts'
-import type { Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
+import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 import { Audience } from './audience.ts'
 import type { Channel } from '../src/broadcast/types.ts'
@@ -32,7 +32,7 @@ type Seat = {
   id: number
   tick: number
   ack: number
-  queue: Array<{ seq: number; input: Input }>
+  queue: Array<{ seq: number; input: Input; interrupt?: Input }>
 }
 type Table = {
   code: string
@@ -44,6 +44,7 @@ type Table = {
   viewerUntil?: number
   game?: Engine
   next: number
+  tailUntil?: number
   history: [Snapshots, Snapshots]
   audience: Audience
 }
@@ -54,6 +55,23 @@ const lanes = (mode: Mode): readonly Lane[] => (mode === 'classic' ? LANES : (['
 const id = (bytes: number) => randomBytes(bytes).toString('base64url')
 const lobbyLifetime = 30 * 60_000
 const stepMs = 50
+
+function actionGroup(action: Action) {
+  switch (action.type) {
+    case 'attack':
+    case 'last':
+    case 'push':
+      return 'basic'
+    case 'buy':
+    case 'sell':
+      return 'shop'
+    case 'lock':
+    case 'stop':
+      return 'control'
+    default:
+      return 'cast'
+  }
+}
 
 function free(t: Table, p: PickConfig): PickConfig {
   const hero = [p.hero, ...HERO_IDS].find(
@@ -136,16 +154,23 @@ function advance(t: Table, now: number) {
     const views: Partial<Record<Team, Frame>> = {}
     for (const s of t.seats) {
       if (!s.peer) continue
-      // Consume an ordered prefix. A later stick release can follow a skill
-      // in this tick, but no acknowledgement can overtake the next skill.
-      let acted = false
+      // Orders.tick resolves basic targeting once, after these inputs. Only
+      // casts and recall compete for a slot. Stop at the second such edge
+      // so neither a later order nor its acknowledgement can jump the queue.
+      let cast: Action['type'] | undefined
       while (s.queue.length) {
-        if (acted && s.queue[0].input.action) break
-        const { seq, input } = s.queue.shift()!
+        const action = s.queue[0].input.action
+        const group = action && actionGroup(action)
+        if (cast && group === 'cast') break
+        const { seq, input, interrupt } = s.queue.shift()!
+        if (interrupt) game.input(s.id, interrupt)
         const cmd = { ...input }
-        if (cmd.action) {
-          acted = true
-          const target = cmd.action.target
+        if (action) {
+          if (group === 'cast') cast = action.type
+          // A repeat in this same batch must not undo a just-started recall.
+          // Explicit movement still reaches the engine and can cancel it.
+          if (cast === 'recall' && group === 'basic') delete cmd.action
+          const target = cmd.action?.target
           if (target) {
             const view = (views[s.pick.team] ??= game.view(s.pick.team))
             if (!view.units.some((u) => u.id === target)) delete cmd.action
@@ -158,6 +183,9 @@ function advance(t: Table, now: number) {
     game.step()
     if (game.world.winner !== null) {
       t.expires = now + 60_000
+      t.tailUntil = now + 10_000
+      // The tape holds even ticks and a possible odd terminal tick.
+      t.next = now + (game.world.tick % 2 ? stepMs : 2 * stepMs)
       announce(t)
       broadcast(t, now, true)
       return
@@ -299,6 +327,30 @@ export class Rooms {
       }
     }
     this.audience.update(now)
+    let next = Infinity
+    for (const t of this.tables.values()) {
+      next = Math.min(next, t.expires)
+      for (const s of t.seats) if (!s.peer && s.token) next = Math.min(next, s.until)
+      if (!t.game) continue
+      if (t.game.world.winner === null) {
+        next = Math.min(next, t.next)
+      } else if (t.tailUntil !== undefined) {
+        // Tape.at advances on wall time only after the terminal step.
+        // Wake even without viewers at +10s to trim its retained frames.
+        if (now < t.tailUntil) {
+          const interval = 2 * stepMs
+          if (t.next <= now) t.next += (Math.floor((now - t.next) / interval) + 1) * interval
+          next = Math.min(next, t.tailUntil)
+          if (this.audience.watching(t.code)) next = Math.min(next, t.next)
+        } else {
+          t.tailUntil = undefined
+          // Auto-follow holds the final report for five more seconds.
+          t.next = this.audience.watching(t.code) ? now + 5000 : Infinity
+          next = Math.min(next, t.next)
+        }
+      } else if (t.next > now) next = Math.min(next, t.next)
+    }
+    return next
   }
 
   handle(peer: Peer, c: Command, now: number): Failure | undefined {
@@ -345,11 +397,29 @@ export class Rooms {
       if (phase(t) !== 'match') return
       const last = s.queue.at(-1)
       if (c.seq <= (last?.seq ?? s.ack)) return
-      if (c.input.action && s.queue.filter((item) => item.input.action).length >= 4) return 'rate'
+      if (c.input.action) {
+        // Reserve space for casts even during a burst of attack repeats.
+        // Four per group plus intervening motion bounds the queue at 33.
+        const group = actionGroup(c.input.action)
+        let count = 0
+        for (const { input } of s.queue)
+          if (input.action && actionGroup(input.action) === group && ++count >= 4) return 'rate'
+      }
       // Consecutive stick samples before one 50ms step describe a single
       // desired heading. Never coalesce across a cast, purchase or recall.
-      if (last && !last.input.action && !c.input.action) s.queue.pop()
-      s.queue.push({ seq: c.seq, input: c.input })
+      let interrupt: Input | undefined
+      if (last && !last.input.action && !c.input.action) {
+        s.queue.pop()
+        // A flick released inside one tick still cancels recall and chase.
+        // Apply it immediately before its release, with no extra physics step.
+        const m = c.input.move
+        if (m && Math.hypot(m.x, m.z) <= 0.02) {
+          const prev = last.input.move
+          interrupt =
+            last.input.go || (prev && Math.hypot(prev.x, prev.z) > 0.02) ? last.input : last.interrupt
+        }
+      }
+      s.queue.push({ seq: c.seq, input: c.input, interrupt })
       return
     }
     if (t.game) return 'started'

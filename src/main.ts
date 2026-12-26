@@ -156,6 +156,7 @@ function start() {
             warned = false
           const b: Bridge = {
             id: session.id,
+            feedback: session.feedback,
             online,
             team,
             mode: session.arena.mode,
@@ -236,9 +237,10 @@ function start() {
                 me(),
                 paused && frame.winner === null ? 0 : dt,
                 session.sampleRemote,
+                session.feedback,
               )
               if (frame.winner === null) hud.update()
-              sound.effects.update(frame, me())
+              sound.effects.update(frame, me(), session.feedback)
               if (!finished) return
               over = true
               for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
