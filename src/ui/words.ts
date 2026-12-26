@@ -1,4 +1,4 @@
-import type { ClassId, Lane, Mode, Spell, Words } from '../sim/types.ts'
+import type { ClassId, Difficulty, Lane, Mode, Spell, Words } from '../sim/types.ts'
 export const roles: Record<ClassId, Words> = {
   fighter: ['戰士', 'Fighter', '战士'],
   tank: ['坦克', 'Tank', '坦克'],
@@ -55,8 +55,9 @@ export const spellDetails: Record<Spell, Words> = {
   ],
 }
 export const difficulty = {
+  novice: ['入門', 'Novice', '入门'],
   easy: ['輕鬆', 'Easy', '轻松'],
   normal: ['標準', 'Normal', '标准'],
   hard: ['挑戰', 'Hard', '挑战'],
-} satisfies Record<string, Words>
+} satisfies Record<Difficulty, Words>
 export const portrait = (id: string) => './portraits/' + id + '.webp'

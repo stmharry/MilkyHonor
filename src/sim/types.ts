@@ -9,6 +9,8 @@ export type Spell = typeof SPELLS[number]
 export type Team = 0|1 // blue, red
 export type Side = Team|2 // wild
 export type Mode = 'duel'|'classic'
+export const DIFFICULTIES = ['novice','easy','normal','hard'] as const
+export type Difficulty = typeof DIFFICULTIES[number]
 export type Lang = 'tw'|'en'|'cn'
 export type Words = [tw:string,en:string,cn:string]
 export type Vec = { x:number; z:number }
@@ -38,7 +40,7 @@ export interface PickConfig extends Look {
   hero: HeroId; lane: Lane; team:Team; spell:Spell; name:string
   bot?:boolean; build?:string[]; runes?: Rune[] // max 3 entries, repetitions ok
 }
-export interface Options {mode:Mode; players:PickConfig[]; seed?:number; banned?:HeroId[]; pool?:HeroId[]; ranked?:boolean; difficulty?:'easy'|'normal'|'hard'}
+export interface Options {mode:Mode; players:PickConfig[]; seed?:number; banned?:HeroId[]; pool?:HeroId[]; ranked?:boolean; difficulty?:Difficulty}
 export type Slot=0|1|2
 export type AimType = 'line'|'cone'|'area'|'dash'|'self'|'lock'
 export interface Skill {
@@ -85,6 +87,7 @@ export interface Shot extends Vec { id:number; source:number; target:number; tea
 export type EventType='cast'|'attack'|'hit'|'heal'|'shield'|'kill'|'tower'|'objective'|'respawn'|'buy'|'recall'|'spell'|'effect'|'end'|'wave'|'rune'
 export interface GameEvent extends Vec {
   id:number; time:number; type:EventType; source:number; target:number; team:Side
+  solo?:boolean; ambush?:boolean; steal?:boolean
   tag?:string; amount?:number; to?:Vec; radius?:number; slot?:Slot; crit?:boolean; streak?:number; multi?:number; ace?:boolean; first?:boolean
 }
 export interface Frame {

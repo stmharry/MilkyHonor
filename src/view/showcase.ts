@@ -233,9 +233,13 @@ export class Showcase {
     if (this.dirty) {
       const r = this.anchor.getBoundingClientRect()
       if (!r.width || !r.height) return
-      // Keep the feet at a fixed baseline even as hero proportions change.
-      const px = Math.min(r.height / 2.7, r.width / 3.2)
-      const row = r.bottom - h * 0.5
+      // In portrait home the anchor contains the entire stage. The rim spans
+      // 4.26 units and the tilted base projects ~1.84 units below the feet.
+      // Wardrobe, draft and landscape still anchor the feet at the bottom.
+      const fullStage = h > w && document.body.dataset.page === 'home'
+      const px = fullStage ? Math.min(r.height / 5.1, r.width / 4.4) : Math.min(r.height / 2.7, r.width / 3.2)
+      const feet = fullStage ? r.top + r.height / 2 + 0.52 * px : r.bottom
+      const row = feet - h * 0.5
       const col = r.left + r.width * 0.5 - w * 0.5
       const c = this.camera
       c.left = (-w * 0.5 - col) / px

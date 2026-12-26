@@ -45,6 +45,8 @@ body {
   margin: 0;
   width: 100%;
   height: 100%;
+  height: 100lvh;
+  min-height: 100dvh;
   overscroll-behavior: none;
   overflow: hidden;
   background: #0c3741;
@@ -112,9 +114,16 @@ button:disabled {
 #loading {
   position: fixed;
   inset: 0;
-  width: 100%;
-  height: 100%;
   overflow: hidden;
+}
+/* Replaced elements don't stretch between opposite insets. Keep their CSS
+   size independent of the drawing buffer and the initial containing block. */
+#scene,
+#field-ink {
+  width: 100vw;
+  height: 100vh;
+  width: 100dvw;
+  height: 100dvh;
 }
 #sky {
   background: #68c5d1 url('/art/cloudrise.webp') 49% 50% / cover no-repeat;
@@ -692,6 +701,12 @@ body[data-page='wardrobe'] #spot {
 .battle-nav svg {
   color: #ffde9d;
   width: 1.35em;
+  height: 1.35em;
+}
+.battle-nav:has(> :nth-child(3)) button {
+  font-size: 0.96em;
+  gap: 0.32em;
+  white-space: nowrap;
 }
 .launch {
   position: relative;
@@ -1084,7 +1099,7 @@ dialog.mh-meta,
     font-size: 0.91em;
   }
   .battle-nav button {
-    min-height: 2.44em;
+    min-height: 2.65em;
   }
 }
 @media (max-aspect-ratio: 6/5) {
@@ -1123,14 +1138,37 @@ dialog.mh-meta,
       radial-gradient(ellipse 68% 39% at 0% 32%, #123d51b0, transparent 92%),
       linear-gradient(0deg, #041c2dec, transparent 52%);
   }
+  /* Share the same viewport tracks with the sibling WebGL drag target.
+     The showcase takes the space left between the safe-area controls. */
+  body[data-page='home'] {
+    --head-room: min(28vw, 14%);
+    --strip-height: min(21vw, 9.5%);
+    --play-height: min(69vw, 33%);
+    --release-height: max(22px, 3%);
+  }
   #menu {
-    --card-size: 92vw;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows:
+      calc(var(--top) + var(--head-room))
+      minmax(0, 1fr)
+      var(--strip-height)
+      var(--play-height)
+      calc(var(--release-height) + var(--bottom));
+    padding-inline: var(--left) var(--right);
+  }
+  #menu :is(.hero-copy, .cast, .playbook, .release) {
+    position: static;
+    width: auto;
+    transform: none;
   }
   #menu .horizon {
+    z-index: -1;
     background: linear-gradient(0deg, #042533 4%, #082c3ad6 27%, transparent 52%);
   }
   .brand {
     font-size: min(7.1vw, 4.3vh);
+    top: calc(var(--top) + 0.2em);
   }
   .utility {
     gap: 0.37em;
@@ -1152,25 +1190,28 @@ dialog.mh-meta,
     top: calc(100% + 0.6em);
     height: 2.1em;
   }
-  #spot {
-    width: 70vw;
-    left: 64%;
-    height: 33vh;
-    bottom: 53%;
+  body[data-page='home'] #spot {
+    position: fixed;
+    width: 51vw;
+    left: 72.5%;
+    top: calc(var(--top) + var(--head-room));
+    height: auto;
+    bottom: calc(var(--bottom) + var(--release-height) + var(--play-height) + var(--strip-height));
   }
   .hero-copy {
-    top: 30%;
+    grid-row: 2;
+    align-self: center;
     max-width: 41vw;
   }
   .hero-copy h2 {
-    font-size: 11vw;
+    font-size: min(11vw, 6.4vh);
   }
   .hero-copy h2.wide-name {
-    font-size: 6.6vw;
+    font-size: min(6.6vw, 4.5vh);
   }
   :lang(en) .hero-copy h2 {
-    font-size: 6vw;
-    max-width: 38vw;
+    font-size: min(5.4vw, 3.8vh);
+    max-width: 100%;
   }
   .epithet {
     font-size: 1em;
@@ -1183,14 +1224,22 @@ dialog.mh-meta,
     margin-top: 1.3em;
   }
   .moves .medallion {
-    width: 8.05vw;
-    height: 8.05vw;
+    width: min(8.6vw, 5.1vh);
+    height: min(8.6vw, 5.1vh);
+  }
+  #menu .hero-build {
+    width: 100%;
+    max-width: 13em;
+  }
+  #menu .hero-build span {
+    min-width: 0;
+  }
+  #menu .hero-build span svg {
+    max-width: 100%;
   }
   .cast {
-    bottom: auto;
-    top: 49%;
-    width: 92vw;
-    left: 4vw;
+    grid-row: 3;
+    align-self: center;
     gap: 0;
   }
   .cast > button {
@@ -1205,17 +1254,17 @@ dialog.mh-meta,
   }
   .playbook,
   .playbook.one {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 1.08vh 2.66vw;
-    bottom: calc(var(--bottom) + 1.4vh);
+    grid-row: 4;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 35fr 16fr 16fr 22fr;
+    gap: min(2.5vw, 1.2vh) 2.66vw;
   }
   .playbook.one .mode {
     grid-column: 1/-1;
     height: min(15vh, 31vw);
   }
   .mode {
-    height: min(12vh, 23vw);
+    height: auto;
   }
   .mode .label b {
     font-size: 2em;
@@ -1233,16 +1282,19 @@ dialog.mh-meta,
     display: none;
   }
   .launch span {
-    min-height: 6.2vh;
+    height: 100%;
+    min-height: 0;
     font-size: 1.74em;
   }
   .rules {
     font-size: 1.08em;
-    padding: 0.33em;
+    padding: 0 0.33em;
+  }
+  .battle-nav {
+    align-items: stretch;
   }
   #menu .tools {
-    left: var(--left);
-    top: calc(var(--top) + 12vw);
+    top: calc(var(--top) + min(16.5vw, 8.4%));
     gap: 0.24em;
   }
   #menu .tools button {
@@ -1253,7 +1305,9 @@ dialog.mh-meta,
     height: 1.65em;
   }
   .release {
-    bottom: max(0.54vh, env(safe-area-inset-bottom));
+    grid-row: 5;
+    place-self: end;
+    margin-bottom: var(--bottom);
   }
   .prompt footer button {
     padding: 0.4em 0.62em;
@@ -1266,27 +1320,11 @@ dialog.mh-meta,
   }
 }
 @media (max-aspect-ratio: 4/5) and (max-height: 726px) {
-  #spot {
-    bottom: 54.5%;
-    height: 31vh;
-  }
-  .hero-copy {
-    top: 31%;
-  }
   .moves {
     margin-top: 0.8em;
   }
-  .cast {
-    top: 46%;
-  }
-  .mode {
-    height: 11vh;
-  }
   .playbook.one .mode-heading {
     display: none;
-  }
-  #menu .tools {
-    top: calc(var(--top) + 11vw);
   }
 }
 @media (prefers-reduced-motion: reduce) {

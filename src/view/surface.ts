@@ -11,6 +11,12 @@ export class Surface {
   private count = 0
   private elapsed = 0
   private ratio = 0
+  private measure = true
+  private invalidate = () => {
+    this.measure = true
+  }
+  private observer = new ResizeObserver(this.invalidate)
+  private listeners = new AbortController()
   low = false
   width = 0
   height = 0
@@ -22,7 +28,24 @@ export class Surface {
       powerPreference: 'high-performance',
     })
     this.gl.setClearColor(0x000000, 0)
+    const { signal } = this.listeners
+    this.observer.observe(canvas)
+    window.addEventListener('resize', this.invalidate, { signal })
+    window.addEventListener('orientationchange', this.invalidate, { signal })
+    window.visualViewport?.addEventListener('resize', this.invalidate, { signal })
+    window.addEventListener(
+      'pagehide',
+      (event) => {
+        if (!event.persisted) this.dispose()
+      },
+      { signal },
+    )
     this.size()
+  }
+  dispose() {
+    this.listeners.abort()
+    this.observer.disconnect()
+    this.gl.dispose()
   }
   quality(q: Quality) {
     this.setting = q
@@ -43,8 +66,15 @@ export class Surface {
     this.count = this.elapsed = 0
   }
   size() {
-    const w = innerWidth,
-      h = innerHeight
+    // Called on every frame for adaptive quality. Only read layout after a
+    // resize, including when iOS expands the canvas after standalone launch.
+    let w = this.width,
+      h = this.height
+    if (this.measure) {
+      w = Math.max(innerWidth, this.gl.domElement.clientWidth)
+      h = Math.max(innerHeight, this.gl.domElement.clientHeight)
+      this.measure = false
+    }
     const target = this.low ? 1050000 : this.setting === 'detail' ? 4000000 : 2550000
     const d = Math.min(devicePixelRatio || 1, this.low ? 1.18 : 2, Math.sqrt(target / (w * h)))
     if (this.width === w && this.height === h && Math.abs(this.ratio - d) < 0.01) return false

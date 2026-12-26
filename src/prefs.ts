@@ -1,4 +1,13 @@
-import { HERO_IDS, SPELLS, type HeroId, type Lang, type Mode, type Spell } from './sim/types.ts'
+import {
+  DIFFICULTIES,
+  HERO_IDS,
+  SPELLS,
+  type Difficulty,
+  type HeroId,
+  type Lang,
+  type Mode,
+  type Spell,
+} from './sim/types.ts'
 import type { Quality } from './view/surface.ts'
 
 export type Prefs = {
@@ -7,7 +16,7 @@ export type Prefs = {
   mode: Mode
   spell: Spell
   name: string
-  difficulty: 'easy' | 'normal' | 'hard'
+  difficulty: Difficulty
   quality: Quality
   muted: boolean
   music: number
@@ -38,7 +47,7 @@ function read(): Prefs {
       mode: value(['classic', 'duel'] as const, v.mode, 'duel'),
       spell: value(SPELLS, v.spell, 'flash'),
       name: typeof v.name === 'string' ? v.name.trim().slice(0, 14) : '',
-      difficulty: value(['easy', 'normal', 'hard'] as const, v.difficulty, 'normal'),
+      difficulty: value(DIFFICULTIES, v.difficulty, 'normal'),
       quality: value(['auto', 'detail', 'battery'] as const, v.quality, 'auto'),
       muted: v.muted === true,
       music: volume(v.music, 0.21),

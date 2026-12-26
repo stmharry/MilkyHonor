@@ -1,10 +1,10 @@
 import { heroes } from '../heroes.ts'
-import { add, dir, dist, pos, rotate, toward } from '../math.ts'
-import type { Action, Frame, Slot, Status, Unit, Vec } from '../types.ts'
+import { add, dir, dist, pos, rotate, sub, toward } from '../math.ts'
+import type { Action, Difficulty, Frame, Slot, Status, Unit, Vec } from '../types.ts'
 import { boss, building, champion as hero, waveUnit as wave } from '../units.ts'
 import { health } from './strategy.ts'
 
-export type Difficulty='easy'|'normal'|'hard'
+export type { Difficulty } from '../types.ts'
 export interface Fight {
   f:Frame
   u:Unit
@@ -21,7 +21,8 @@ export interface Fight {
 const controlled=(u:Unit,time:number)=> (['stun','root','taunt','airborne','silence'] as Status[])
   .some(key=>(u.buffs[key]?.until??0)>time)
 
-export function utility({f,u,friends,foe,target,danger,escape,retreat}:Fight):Action|undefined {
+export function utility({f,u,friends,foe,target,danger,escape,retreat,difficulty}:Fight):Action|undefined {
+  if(difficulty==='novice') return
   const close=foe && dist(u,foe)<7
   if(u.spellCd<=0){
     if(u.spell==='cleanse' && controlled(u,f.time)) return {type:'spell'}
@@ -38,8 +39,16 @@ export function utility({f,u,friends,foe,target,danger,escape,retreat}:Fight):Ac
 export function ability(ctx:Fight):Action|undefined {
   const {f,u,friends,foe,target:v,danger,escape,retreat,difficulty,safe}=ctx
   const kit=heroes[u.hero!]
+  const novice=difficulty==='novice'
   const ready=(slot:Slot)=>u.cd[slot]<=0 && u.mp>=kit.skills[slot].cost
-  const cast=(slot:Slot,aim:Vec=u,lock?:Unit):Action=>({type:'skill',slot,aim:pos(aim),target:lock?.id})
+  const cast=(slot:Slot,aim:Vec=u,lock?:Unit):Action=>{
+    // Only scatter shots aimed at the enemy. Leave rescues and movement exact.
+    if(novice && aim===v && !lock && u.hero!=='bottle' && ['line','cone','area'].includes(kit.skills[slot].aim)){
+      const angle=(Math.floor(f.time)+u.id)%2 ? .15 : -.15
+      aim=add(u,rotate(sub(aim,u),angle))
+    }
+    return {type:'skill',slot,aim:pos(aim),target:lock?.id}
+  }
   const patient=(range:number)=>friends.filter(w=>dist(u,w)<=range).sort((a,b)=>health(a)-health(b))[0]
   const threatened=foe && dist(u,foe)<5
 
@@ -72,7 +81,7 @@ export function ability(ctx:Fight):Action|undefined {
   if(!v || building(v)){
     // Shared vision can expose a distant finisher without pulling the bot
     // off its assigned road to chase at ordinary attack range.
-    if(foe && health(foe)<.4 && ready(2) && dist(u,foe)<=kit.skills[2].range){
+    if(!novice && foe && health(foe)<.4 && ready(2) && dist(u,foe)<=kit.skills[2].range){
       if(u.hero==='rooster') return cast(2,foe.moving?add(foe,foe.dir,foe.stats.speed*.65):foe)
       if(u.hero==='dog' && !retreat && safe(foe)) return cast(2,foe,foe)
     }
@@ -81,7 +90,7 @@ export function ability(ctx:Fight):Action|undefined {
   const d=dist(u,v), major=hero(v) || boss(v)
   if(wave(v) && (u.mp<.32*u.stats.mp || v.hp<u.stats.ad)) return
   const prediction=difficulty==='easy'?0:difficulty==='hard'?1:.65
-  const lead=(seconds:number)=>v.moving ? add(v,v.dir,seconds*v.stats.speed*prediction) : pos(v)
+  const lead=(seconds:number)=>novice ? v : v.moving ? add(v,v.dir,seconds*v.stats.speed*prediction) : pos(v)
   const can=(slot:Slot)=>{
     const s=kit.skills[slot]
     return ready(slot) && d<=(s.aim==='self'?s.radius:s.range)
@@ -128,7 +137,7 @@ export function ability(ctx:Fight):Action|undefined {
       break
     case 'rabbit': {
       if(can(1)) return cast(1,v,v)
-      if(u.attackCd>.2 && d<8 && !(u.state.rabbitReady>f.time)){
+      if(!novice && u.attackCd>.2 && d<8 && !(u.state.rabbitReady>f.time)){
         const to=add(u,rotate(dir(v,u),d<4?.45:1.8),3)
         if(safe(to)){
           if(major && ready(2)) return cast(2,to)
@@ -138,14 +147,14 @@ export function ability(ctx:Fight):Action|undefined {
       break
     }
     case 'rooster':
-      if(threatened && ready(1) && foe && dist(u,foe)<3.1) return cast(1,escape)
+      if(!novice && threatened && ready(1) && foe && dist(u,foe)<3.1) return cast(1,escape)
       if(can(0)) return cast(0,v)
       if(major && can(2)) return cast(2,lead(.75))
       break
     case 'mouse':
       if(major && can(2)) return cast(2,lead(.4))
       if(can(0)) return cast(0,v)
-      if(major && ready(1) && u.attackCd>.25 && d<7){
+      if(!novice && major && ready(1) && u.attackCd>.25 && d<7){
         const to=add(u,rotate(dir(v,u),d<4?.35:1.6),3.4)
         if(safe(to)) return cast(1,to)
       }
@@ -172,7 +181,7 @@ export function ability(ctx:Fight):Action|undefined {
       break
     }
     case 'trickster':
-      if(major && d<3 && ready(1)) return cast(1,escape)
+      if(!novice && major && d<3 && ready(1)) return cast(1,escape)
       if(can(0)) return cast(0,lead(.6))
       if(major && can(2)) return cast(2,lead(.5))
       break
@@ -182,14 +191,14 @@ export function ability(ctx:Fight):Action|undefined {
         const ally=patient(7) ?? u
         return cast(2,toward(v,ally,Math.min(3,dist(v,ally)/2)))
       }
-      if(major && d<3 && ready(1)) return cast(1,escape)
+      if(!novice && major && d<3 && ready(1)) return cast(1,escape)
       break
     case 'tea': {
       const clone=f.units.find(w=>w.id===u.state.teaDecoy && w.hp>0)
       if(major && ready(0) && !clone) return cast(0,toward(u,escape,3))
       if(major && can(2)) return cast(2,lead(.6))
       if(can(1)) return cast(1,v)
-      if(ready(0) && clone && safe(clone) && dist(clone,v)>d+2 && d<4) return cast(0,clone)
+      if(!novice && ready(0) && clone && safe(clone) && dist(clone,v)>d+2 && d<4) return cast(0,clone)
       break
     }
     case 'little':

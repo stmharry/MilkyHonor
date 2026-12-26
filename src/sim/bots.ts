@@ -1,12 +1,12 @@
 import {rallyRune} from './rules.ts'
 import { ability, utility } from './bots/abilities.ts'
-import type { Difficulty, Fight } from './bots/abilities.ts'
+import type { Fight } from './bots/abilities.ts'
 import { health, Route, Strategy } from './bots/strategy.ts'
 import { building, champion as hero, waveUnit as wave } from './units.ts'
 import { items, quickBuy } from './items.ts'
 import { clear } from './maps.ts'
 import { add, dir, dist, dot, nearest, pos, rotate, sub, toward } from './math.ts'
-import type { Arena, Frame, Input, Unit, Vec } from './types.ts'
+import type { Arena, Difficulty, Frame, Input, Unit, Vec } from './types.ts'
 
 class Memory {
   route=new Route()
@@ -14,6 +14,7 @@ class Memory {
   recover=false
   shopAt=0
   nextSkill=0
+  nextAttack=0
   withdrawUntil=0
 }
 
@@ -44,10 +45,12 @@ export class Bots {
 
   think(f:Frame,a:Arena,u:Unit,difficulty:Difficulty):Input {
     if(u.team===2 || !u.hero || u.hp<=0 || f.winner!==null || u.recallUntil>f.time) return {}
-    const team=u.team, base=a.bases[team], hard=difficulty==='hard', easy=difficulty==='easy'
+    const team=u.team, base=a.bases[team], hard=difficulty==='hard'
+    const novice=difficulty==='novice', simple=novice || difficulty==='easy'
     const mem=this.memories.get(u.id) ?? new Memory()
     this.memories.set(u.id,mem)
-    const alive=f.units.filter(v=>v.hp>0)
+    // Limit both personal targeting and team calls, including jungle ganks.
+    const alive=f.units.filter(v=>v.hp>0 && (!novice || v.team!==1-team || !hero(v) || dist(u,v)<6.5))
     const friends=alive.filter(v=>v.team===team && v.kind==='hero')
     const enemies=alive.filter(v=>v.team===1-team && !building(v) &&
       !v.buffs.untargetable && !v.buffs.stasis && !v.buffs.invulnerable)
@@ -63,35 +66,39 @@ export class Bots {
     const underFire=tower && dist(u,tower)<=10
     const home=dist(base,u)
     if(health(u)>.88 && u.mp>.55*u.stats.mp) mem.recover=false
-    if(health(u)<(easy?.16:.245) || (!near && u.mp<30 && health(u)<.65)) mem.recover=true
+    if(health(u)<(simple?.16:.245) || (!near && u.mp<30 && health(u)<.65)) mem.recover=true
     const outnumbered=champions.filter(v=>dist(v,u)<9).length>friends.filter(v=>dist(v,u)<11).length
-    if(!easy && near && outnumbered && health(u)<.62 && !plan.defend) mem.withdrawUntil=f.time+1.4
+    if(!simple && near && outnumbered && health(u)<.62 && !plan.defend) mem.withdrawUntil=f.time+1.4
     const retreat=mem.recover || mem.withdrawUntil>f.time || !!underFire
 
     // Prefer a wounded hero over a clone or a fresh tank. A modest
     // focus bonus prevents switching every tick as two targets cross.
-    const score=(v:Unit)=>dist(u,v)+(easy?0:health(v)*5+(v.kind==='clone'?3:0)-(mem.focus===v.id?1.8:0))
+    const score=(v:Unit)=>dist(u,v)+(simple?0:health(v)*5+(v.kind==='clone'?3:0)-(mem.focus===v.id?1.8:0))
     const rival=champions.filter(v=>dist(u,v)<(plan.travel?7:12) &&
       (safe(toward(u,v,Math.max(0,dist(u,v)-u.stats.range))) || dist(u,v)<=reach(u,v)))
       .sort((a,b)=>score(a)-score(b))[0]
     const minions=plan.travel?[]:enemies.filter(v=>wave(v) && dist(u,v)<11)
-    const last=easy || u.attackCd>.2 ? undefined : minions
+    const last=simple || u.attackCd>.2 ? undefined : minions
       .filter(v=>dist(u,v)<=reach(u,v) && v.hp<=hit(u,v)).sort((a,b)=>a.hp-b.hp)[0]
     const fort=plan.fort && dist(u,plan.fort)<13 && !exposed.includes(plan.fort) ? plan.fort : undefined
     let target=rival ?? plan.hunt ?? fort ?? nearest(u,minions)
     if(fort && (!foe || dist(u,foe)>6)) target=fort
     if(last) target=last
-    if(rival && health(rival)<.3) target=rival
+    if(!novice && rival && health(rival)<.3) target=rival
     if(fort && (fort.kind==='crystal' || health(fort)<.25)) target=fort
+    if(novice && target && hero(target) && mem.focus!==target.id){
+      mem.nextSkill=Math.max(mem.nextSkill,f.time+.4)
+      mem.nextAttack=Math.max(mem.nextAttack,f.time+.4)
+    }
     mem.focus=target?.id ?? 0
-    const evade=easy?undefined:dodge(f,a,u,safe)
+    const evade=simple?undefined:dodge(f,a,u,safe)
     const shot=f.shots.some(s=>s.target===u.id && s.team!==team && dist(u,s)<s.speed*.35)
     const escape=underFire ? add(tower,dir(tower,dist(tower,u)<.1?base:u),12) : base
     const fight:Fight={f,u,friends,foe,target,difficulty,safe,retreat,escape:evade??toward(u,escape,7),
       danger:!!evade || !!underFire || (hard && shot && !!near)}
     const cmd:Input={}
     if(f.time>=mem.shopAt){
-      mem.shopAt=f.time+1
+      mem.shopAt=f.time+(novice?12:1)
       const item=quickBuy(u,f.units.some(v=>v.team===team && v.hero==='mouse'))[0]
       if(item) cmd.action={type:'buy',item}
     }
@@ -99,7 +106,7 @@ export class Bots {
 
     if(!cmd.action && f.time>=mem.nextSkill){
       let action=utility(fight)
-      if(!action && u.activeCd<=0 && near){
+      if(!novice && !action && u.activeCd<=0 && near){
         const active=u.items.find(id=>items[id]?.active)
         if(active && (health(u)<.5 || active==='horn' ||
           (active==='bucket' && friends.some(v=>dist(v,u)<8 && health(v)<.65)))) action={type:'active'}
@@ -109,7 +116,7 @@ export class Bots {
       // utility action (for instance while controlled).
       if(action){
         cmd.action=action
-        mem.nextSkill=f.time+(easy?.85:hard?.25:.45)
+        mem.nextSkill=f.time+(novice?2.4:simple?.85:hard?.25:.45)
       }
     }
     const recall=(mem.recover && home>16) || (plan.defend && home>44)
@@ -119,9 +126,12 @@ export class Bots {
     let goal=plan.goal
     if(target){
       const d=dist(u,target), range=reach(u,target)
-      if(d<=range && !cmd.action) cmd.action={type:'attack',target:target.id}
+      if(d<=range && !cmd.action && (!novice || (!retreat && u.attackCd<=0 && f.time>=mem.nextAttack))){
+        cmd.action={type:'attack',target:target.id}
+        if(novice) mem.nextAttack=f.time+1.4
+      }
       goal=d>range ? target : u
-      if(!easy && u.stats.range>4 && near && dist(u,foe)<u.stats.range*(hard?.88:.7) && health(foe)>.12){
+      if(!simple && u.stats.range>4 && near && dist(u,foe)<u.stats.range*(hard?.88:.7) && health(foe)>.12){
         // Kite between shots, sidestepping a wall if backing straight up is blocked.
         const out=dir(foe,u)
         for(const angle of [0,1,-1]){
@@ -132,12 +142,14 @@ export class Bots {
     }
     // Break a late duel stalemate by contesting the rally rune. Keep basic
     // attacks queued while moving and finish an exposed crystal first.
-    if(!easy && rallyRune(f) && f.time>=f.runes[0] && !fort && dist(u,a.runes[0])<13 &&
+    if(!simple && rallyRune(f) && f.time>=f.runes[0] && !fort && dist(u,a.runes[0])<13 &&
        (!foe || health(foe)>.18)) goal=a.runes[0]
     if(retreat) goal=escape
     if(evade && !underFire) goal=evade
     if(!underFire && !safe(toward(u,goal,1.3))) goal=u
-    if(dist(u,goal)<.2) cmd.move={x:0,z:0}
+    // A zero stick leaves the prior attack queued. A destination clears it,
+    // even when standing still and a skill just reset the attack cooldown.
+    if(!novice && dist(u,goal)<.2) cmd.move={x:0,z:0}
     else cmd.go=pos(goal)
     return cmd
   }
