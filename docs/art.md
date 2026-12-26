@@ -39,6 +39,8 @@ The Rooster's call ends with a squeak from [Rubber chicken by ideaph](https://fr
 
 This is a personal game project. The [Fish voice library](https://fish.audio/voice-library/) includes community voices. Only two of the selected voices carried the provider’s licensed flag at recording time. Commercial clearance for the full cast has not been established. Review permissions for any commercial reuse.
 
+The announcers and ability names play on the family jokes in [Naiwa Hub’s timeline](https://naiwahub.com/zh/about), [shorts](https://naiwahub.com/zh/videos), [gallery](https://naiwahub.com/zh/art), [classic stickers](https://naiwahub.com/zh/classics), [Milky Frog](https://milkyfrog.com/tw/) and the [soundboard listing](https://apps.apple.com/cn/app/id6762385358). No soundboard recordings, artwork or video files from those sites are included.
+
 ## Garden bridge
 
 The built-in imagegen tool produced the [single-lane mode painting](../public/art/aram.webp). The client loads a 1200 × 480 WebP. The scene itself is procedural 3D geometry.

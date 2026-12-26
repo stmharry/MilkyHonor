@@ -58,7 +58,7 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 英雄語音 · Hero voices
 
-選角、大招、擊殺，各有一句。奶蛙還在想先打誰，奶豆已經在找煞車。進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
+選角、大招、擊殺，各有一句。奶蛙喊著「嘎嘎滴辣蝦！」進場，奶狗敲門說自己就是包裹。十七位英雄各有自己的聲音。進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
 
 All 17 heroes speak Mandarin in every UI language. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
@@ -85,7 +85,7 @@ These 51 recordings ship with the game. Playback works offline without credentia
 
 ### 隊伍訊號 · Talk to your team
 
-點右邊的對話泡泡，選擇集合、撤退、敵人消失或進攻野區首領。按住拖到圖示上再放開也行。輕點小地圖可標記位置，按住或拖動則移動鏡頭。點 **表情** 後試試「忘了買鞋」。
+點右邊的對話泡泡，選擇集合、撤退、敵人消失或進攻野區首領。按住拖到圖示上再放開也行。輕點小地圖可標記位置，按住或拖動則移動鏡頭。點 **表情** 後試試「卡腳塞！沒鞋！」。
 
 Use **Gather**, **Retreat** or a boss call to direct nearby AI teammates for 13 seconds. Bots still protect their base and avoid unsafe fights. A minimap marker, **Enemy missing** and the six emotes leave the latest order in place. Living heroes can use emotes. Tactical calls remain available during respawn.
 
@@ -93,7 +93,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 1.2.1** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.2.1/MilkyHonor-1.2.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Restart the host and reload the game on all phones and TVs. Room protocol v6 and existing profiles carry over. If an older tab shows a version error, close it and rescan the QR code.
+**Updating to 1.3.0** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.3.0/MilkyHonor-1.3.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Restart the host and reload the game on all phones and TVs. Room protocol v6 and existing profiles carry over. If an older tab shows a version error, close it and rescan the QR code.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 

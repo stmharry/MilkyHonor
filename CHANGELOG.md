@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 1.3.0 · 2026-12-26
+
+- Each of the 17 heroes has a distinct Mandarin voice. The 51 new selection, ultimate and takedown lines play offline. 奶雞 ends a royal wakeup call with a squeak. 奶屎 gets the last laugh.
+- All 68 abilities have new names in 繁中, English and 简中. 小奶蛙 borrows a move with Copy That Homework and 奶蛋 can deny a death request. Combat values, mechanics, icons and identifiers carry over.
+- Spectators get 119 additional lines per language for match openings, fights, quieter stretches, the bridge and victories. Pick a Milkmate jokes only feature heroes present in the match. Four quick emotes have new lines and 愛你蛙 has a heart icon.
+- Short and narrow displays give long ability names more room in the home dialog, battle panel and death recap.
+
 ## 1.2.1 · 2026-12-26
 
 - 小奶蛙 has a cream belly again, including the portrait, animated poses and all five colors.
