@@ -584,6 +584,8 @@ export class Lobby {
       modes.append(choice)
     }
     const code = field(t('code'), this.code, (value) => (this.code = value))
+    code.placeholder = '0000'
+    code.autocomplete = 'off'
     code.inputMode = 'numeric'
     code.enterKeyHint = 'go'
     code.maxLength = 4
@@ -644,7 +646,7 @@ export class Lobby {
     bonus.title = difficultyDetails(lang, rules.difficulty)
     bonus.setAttribute('role', 'status')
     bonus.setAttribute('aria-label', t(rules.difficulty) + ' · ' + bonus.title)
-    const bar = el('div', 'ml-party', el('div', 'ml-summary', round, bonus))
+    const bar = el('div', 'ml-configure')
     if (host && !room.draft && !room.aram) {
       const difficulty = el('div', 'ml-tiers', el('span', 'ml-ai', t('ai')))
       difficulty.setAttribute('role', 'group')
@@ -689,7 +691,7 @@ export class Lobby {
       swap.dataset.swap = ''
       bar.append(swap)
     }
-    return bar
+    return el('div', 'ml-party', el('div', 'ml-summary', round, bonus), bar)
   }
 
   private team(room: Room, me: Member, team: Team) {
@@ -847,6 +849,13 @@ export class Lobby {
       )
       swap.dataset.aramBench = id
       bench.append(swap)
+    }
+    if (deal.bench.length) {
+      for (let i = deal.bench.length; i % 5; i++) {
+        const slot = el('span', 'ml-vacancy')
+        slot.setAttribute('aria-hidden', 'true')
+        bench.append(slot)
+      }
     }
     return el('div', 'ml-aram-hand', card, actions, bench, ...this.spells(me))
   }
@@ -1034,6 +1043,7 @@ export class Lobby {
       grid.querySelectorAll('button').forEach((b) => (b.disabled = true))
     }
     const footer = el('div', 'ml-foot', this.message(this.hint(room, me)))
+    grid.setAttribute('aria-description', t(this.hint(room, me)))
     if (!room.draft || (host && room.draft.stage === 'locked')) {
       const deal = room.mode === 'aram' && !room.aram && !loading
       const start = deal ? 'deal' : partyRules(room).draft && !room.draft ? 'startDraft' : 'start'

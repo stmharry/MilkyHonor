@@ -14,7 +14,7 @@ Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family 
 - In 1v1 destroy the outer tower before the crystal. Enter tower range behind your minions. Striking an enemy hero draws tower fire.
 - Step into side brush to hide. In Classic and Duel, collect a rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
 - Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Browsing, pre-orders and trades keep your place in the shelf. Switching categories or build presets takes you back to the top. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
-- If your browser requires input for sound, tap once or press a key. Settings has separate music and effects sliders, a switch for character dialogue, a soundtrack picker and a Next Track button. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
+- If your browser requires input for sound, tap once or press a key. Open **設定 / Settings** for three tabs. **音訊 / Audio** controls music, effects, voices and track selection. **顯示 / Display** changes language, rendering quality and the FPS readout. **操作 / Controls** has vibration and the control guide. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
 - Home, rooms, drafts and the spectator view load separately. Offline installation saves them all. When an update arrives during a match, players and spectators stay until the finish or until they leave. The player’s result is saved before the automatic reload.
 
@@ -60,19 +60,19 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 奶氏家族點名歌 · Music
 
-輕點大廳播放原版點名歌。開啟 **設定 → 背景音樂** 可選自動輪播，或指定一首歌重複播放。「下一首」會保留目前的模式。離線安裝內含原版、Lo-Fi、古風與電音。其餘十首第一次連線播放後就能離線收聽。
+輕點大廳播放原版點名歌。開啟 **設定 → 音訊 → 背景音樂** 可選自動輪播，或指定一首歌重複播放。「下一首」會保留目前的模式。離線安裝內含原版、Lo-Fi、古風與電音。其餘十首第一次連線播放後就能離線收聽。
 
-The original vocal starts when the browser permits playback. In an installed web app, a single tap can grant permission. On devices that support playback sessions this can pause other media. Muting or leaving the game releases that request. **Settings → Soundtrack** offers 14 tracks, including Big Band Swing, Funk, Bhangra, Matsuri, Eurobeat, Salsa and a Celtic jig. Auto Rotate keeps separate positions for the lobby and battle. Pick a song to loop it across scenes and reloads. **Next Track** advances in the current mode. When you switch away, playback pauses. If iOS keeps the session suspended on return, tap once.
+The original vocal starts when the browser permits playback. In an installed web app, a single tap can grant permission. On devices that support playback sessions this can pause other media. Muting or leaving the game releases that request. **Settings → Audio → Soundtrack** offers 14 tracks, including Big Band Swing, Funk, Bhangra, Matsuri, Eurobeat, Salsa and a Celtic jig. Auto Rotate keeps separate positions for the lobby and battle. Pick a song to loop it across scenes and reloads. **Next Track** advances in the current mode. When you switch away, playback pauses. If iOS keeps the session suspended on return, tap once.
 
 Once **Offline ready** appears, the original, lo-fi, canyon orchestra and dance mix work offline. Play another song online once to save it on this device. If a locked song isn’t available offline, a core song plays until the connection returns. The LAN kit contains all 14 tracks.
 
 ## 英雄語音 · Hero voices
 
-奶蛙、奶粉、小奶蛙和西格瑪奶蛙各有七段台詞，兩段選角、兩段大招和三段擊殺笑聲會分別輪播。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
+奶蛙、奶粉、小奶蛙、西格瑪奶蛙與奶皮子各有七段語音。奶兔有六段，包含完整的 6.60 秒選角歌聲。奶雞有四段。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 音訊 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
 
-Five heroes have dialogue in every UI language. All 17 retain their combat sounds. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
+Eight heroes have dialogue in every UI language. All 17 retain their combat sounds. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
-小奶蛙 has seven new takes. The game installs 31 recordings. The remaining 36 stay in the source collection for future use. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
+The game installs 48 recordings. Music drops to 82% of the lobby level in battle, then dips by 5 dB for voice lines, takedowns and the crystal finale. Overlapping cues share one dip. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
 
 ## Controls
 
@@ -101,7 +101,7 @@ Five heroes have dialogue in every UI language. All 17 retain their combat sound
 
 Auto quality first lowers resolution during sustained slowdowns. If the frame rate stays low, it reduces shadows too. Quality returns in stages once the game runs smoothly.
 
-In **Settings**, enable **Show FPS & quality** to see the frame rate and Auto, Detail or Battery mode during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
+In **Settings → Display**, enable **Show FPS & quality** to see the frame rate and Auto, Detail or Battery mode during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
 
 The room badge shows round-trip time. Green means under 40 ms, amber means 40–100 ms and red means over 100 ms. If **重新連線中… / Reconnecting…** appears, leave the match open while the client tries to recover your seat. The badge returns when fresh match data arrives.
 
@@ -115,7 +115,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.8.0/MilkyHonor-1.8.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.9.0/MilkyHonor-1.9.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -153,7 +153,7 @@ The server accepts direct IPs, single-label hostnames, its own machine name, Bon
 - **0s 直播 / Live** is the default. The TV can see both teams, so keep it away from players or choose **10s 延遲 / Delay** on the desk or match HUD. A delayed feed plays the final ten seconds before the report. ARAM hides team hands and bench swaps from the TV until the match starts.
 - Use 全圖, 藍方 or 紅方 for full or team visibility. Click a portrait or use 1–9 and 0 to track a hero. Drag to pan, pinch or scroll to zoom, and tap 自動導播 to resume following fights and objectives.
 - Listen for ultimate casts, fights, completed items, close escapes and sieges. During lulls the caster rotates between economy, KDA, lane pressure and family banter roughly every five seconds. Major plays take priority. Both players and spectators see the falling crystal overload, burst and settle before the report opens.
-- **語音播報 / Voice is on by default.** When configured, Fish Audio is tried first. If the TV blocks autoplay, tap once or press a key to play the waiting clip. Mute on the desk or match HUD, or open [text-only TV](http://localhost:7865/?spectate=1&voice=0) to skip voice requests from the outset. The host receives the callout, language and mood. Ticker and voice can use human nicknames. Bots use hero names.
+- **語音播報 / Voice is on by default.** When configured, Fish Audio is tried first. If the TV blocks autoplay, choose **點一下開啟聲音 / Tap for sound** or press a key to hear the buffered clip. Use the speaker button on the desk or match HUD to mute commentary, or open [text-only TV](http://localhost:7865/?spectate=1&voice=0) to skip voice requests from the outset. The host receives the callout, language and mood. Ticker and voice can use human nicknames. Bots use hero names.
 - The voice button identifies the current source. **Fish** means Fish Audio, **Neural** means Microsoft Edge speech, and **System** means the browser's Web Speech API. Text stays available if playback fails.
 - 旁白會說完這一句，再接著播報最重要的戰況。快速再戰時，勝利與 MVP 播報也會說完。 The narrator finishes each sentence, pauses for 150 ms, then reads the highest-priority waiting call. Ordinary plays expire after 7.5 seconds. Aces and victories can wait longer. A rematch can start on screen while the previous MVP announcement finishes. Mute, exit or change the delay to stop speech immediately.
 - The report shows a gold curve with event pins, a highlights timeline, MVP and SVP, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
@@ -223,6 +223,7 @@ npm run dev
 - `npm test` runs the deterministic engine, game rules, art, UI, transport and server tests.
 - `npm run build` typechecks and builds a relocatable site under `dist/`. The service worker is production-only.
 - `npm run test:updates` switches two real builds under an isolated local server. It checks HTTP and offline updates, room version errors, reload guards and match completion for both the player and spectator. Set `MOBILE_WEBKIT=1` to use WebKit.
+- `npm run test:layout` captures the home, settings, preparation, draft, room, match and TV screens in all three languages. Repeat with `MOBILE_WEBKIT=1 SHOTS=test-results/layout-webkit`. Filter a focused run with `LANGS=en SCREENS=lobby,draft VIEWS=landscape,inset,portrait,installed`. Each image has a JSON report with target bounds, hit tests and potential overflows.
 - `npm run test:split` checks that the TV standings can open without loading the 3D engine, inspects player and spectator requests, stops the origin and starts a bot match offline. `npm run test:feel` checks the control settings, readiness, vibration requests and reconnecting a room on narrow screens. Set `MOBILE_WEBKIT=1` to use WebKit.
 - See [Performance measurements](docs/performance.md) for the launch, rematch, frame, audio and simulation benchmarks and their reproduction steps.
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.

@@ -3,19 +3,19 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   display: none;
 }
 .bc-hud {
-  --blue: #66f3ed;
-  --red: #ff928b;
-  --coin: #f9dc98;
-  --line: #ffe8b64a;
-  --panel: linear-gradient(120deg, #123042f7, #081925f7);
+  --blue: var(--ui-blue);
+  --red: var(--ui-red);
+  --coin: var(--ui-gold);
+  --line: var(--ui-rule);
+  --panel: var(--ui-panel);
   --edge-pad: 0.8em;
   --rail: 13em;
   --row: min(5.4em, 12vh);
-  --top-space: 5.5em;
-  --bottom-space: 5em;
+  --top-space: max(62px, 5.5em);
+  --bottom-space: max(63px, 5em);
   position: absolute;
-  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom)
+    var(--safe-left);
   pointer-events: none;
   font: 650 clamp(11px, min(1.12vw, 2.03vh), 26px)/1.2 var(--body);
   font-variant-numeric: tabular-nums;
@@ -37,6 +37,8 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   fill: currentColor;
 }
 .bc-hud button {
+  min-width: var(--tap);
+  min-height: var(--tap);
   pointer-events: auto;
   white-space: nowrap;
   display: flex;
@@ -51,7 +53,7 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
 }
 .bc-hud button:focus-visible,
 .bc-hud [data-bc-calls]:focus-visible {
-  outline: 2px solid #fff7ce;
+  outline: 2px solid var(--ui-focus);
   outline-offset: -2px;
 }
 .bc-hud button:disabled {
@@ -221,6 +223,7 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   font-size: 0.84em;
   top: 0.7em;
   padding: 0.25em;
+  min-height: calc(var(--tap) + .5em + 2px);
   height: 2.9em;
 }
 .bc-channel {
@@ -238,13 +241,12 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   margin-left: 0.18em;
 }
 .bc-channel [data-bc-delay] {
-  background: #f6daa0;
+  background: var(--ui-gold);
   text-shadow: none;
   color: #162739;
-  text-transform: uppercase;
 }
 .bc-channel [data-bc-delay='0'] {
-  background: #ff827d;
+  background: var(--ui-red);
 }
 .bc-session {
   right: var(--edge-pad);
@@ -578,6 +580,7 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
 }
 .bc-controls {
   font-size: 0.86em;
+  min-height: calc(var(--tap) + .36em + 2px);
   height: 3.3em;
   align-items: stretch;
 }
@@ -613,8 +616,8 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
 @media (max-height: 620px), (max-width: 970px) {
   .bc-hud {
     --edge-pad: 0.42em;
-    --top-space: 4.8em;
-    --bottom-space: 4.3em;
+    --top-space: max(58px, 4.8em);
+    --bottom-space: max(63px, 4.3em);
     --rail: 11.8em;
   }
   .bc-channel,
@@ -813,14 +816,14 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
 @media (max-width: 540px), (max-aspect-ratio: 4/5) {
   .bc-hud {
     --edge-pad: 0.5em;
-    --top-space: 8.7em;
-    --bottom-space: 8em;
+    --top-space: calc(max(56px, 3.4em) + 5.3em);
+    --bottom-space: max(114px, 8em);
     --row: clamp(7.5em, 14vh, 11em);
     font-size: clamp(11px, 2.95vw, 18px);
   }
   .bc-board {
     width: 100%;
-    top: 3.4em;
+    top: max(56px, 3.4em);
   }
   .bc-channel,
   .bc-session {
@@ -920,4 +923,24 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
     transition: none;
     animation: none;
   }
+}
+
+/* Keep the five tap targets on each rail usable with browser chrome open. */
+@media (orientation: landscape) and (max-height: 360px) {
+  .bc-roster {
+    justify-content: safe center;
+    overflow-y: auto;
+    pointer-events: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .bc-roster .bc-hero {
+    flex: 0 0 var(--tap);
+  }
+}
+@media (max-width: 790px) {
+  .bc-controls button, .bc-session button, .bc-channel button {
+    padding-inline: .4em;
+  }
+  .bc-vision > svg { display: none; }
 }

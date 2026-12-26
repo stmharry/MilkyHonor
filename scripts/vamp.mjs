@@ -100,6 +100,8 @@ await playTest('vamp', async ({ page, out, tap, ready, resize }) => {
     await shot('plan-' + w)
     await tap('[data-group=physical]')
     await tap('[data-item=drinker]')
+    await tap('.mh-order')
+    await page.locator('[data-item=drinker][data-queued]').waitFor()
     await shelf.evaluate(el => el.scrollTop = 0)
     await shot('shop-' + w)
     const layout = await page.evaluate(() => {
@@ -109,6 +111,20 @@ await playTest('vamp', async ({ page, out, tap, ready, resize }) => {
       const buttons = [...document.querySelectorAll('.mh-shelf button')].map(b => b.getBoundingClientRect())
       const visible = buttons.filter(b => b.top >= grid.top - 1 && b.bottom <= grid.bottom + 1)
       const controls = [...document.querySelectorAll('.mh-shop-actions button, .mh-dialog [data-close]')]
+      const collisions = [...document.querySelectorAll('.mh-shelf [data-item]')].filter(b=>{
+        const price=b.querySelector('strong')
+        const label=b.querySelector('span').getBoundingClientRect()
+        const badge=b.querySelector('i')
+        const box=b.getBoundingClientRect()
+        const digits=document.createRange()
+        digits.selectNodeContents(price.lastChild)
+        const p=digits.getBoundingClientRect()
+        const q=badge.getBoundingClientRect()
+        return digits.getClientRects().length!==1 || p.right>box.right+1 || p.left<box.left-1 ||
+          label.bottom>box.bottom+1 || p.bottom>box.bottom+1 ||
+          (label.top<p.bottom-1 && label.bottom>p.top+1) ||
+          (!badge.hidden && [p,label].some(rect=>q.left<rect.right && q.right>rect.left && q.top<rect.bottom && q.bottom>rect.top))
+      }).map(b=>b.dataset.item)
       const elements = document.querySelectorAll('.mh-market, .mh-market nav, .mh-market nav button, .mh-details, .mh-shelf, .mh-market footer, .mh-shelf button, .mh-shop-actions')
       return {
         panel: [panel.x, panel.y, panel.width, panel.height],
@@ -117,7 +133,7 @@ await playTest('vamp', async ({ page, out, tap, ready, resize }) => {
         rows: new Set(visible.map(b => Math.round(b.y))).size,
         icon: art.width, slot: [cell.width, cell.height],
         navScroll: document.querySelector('.mh-market nav').scrollHeight - document.querySelector('.mh-market nav').clientHeight,
-        actions: controls.map(b => b.getBoundingClientRect().height),
+        actions: controls.map(b => b.getBoundingClientRect().height), collisions,
         overflow: [...elements].filter(el => el.scrollWidth > el.clientWidth + 2).map(el => el.className || el.tagName),
       }
     })
@@ -133,7 +149,9 @@ await playTest('vamp', async ({ page, out, tap, ready, resize }) => {
     assert.ok(layout.cols >= (w < 500 && w !== 393 ? 2 : 3) && layout.rows >= (safe ? 3 : 1))
     assert.ok(layout.icon >= 38 && layout.slot[0] >= (w === 480 ? 35 : w < 350 ? 36 : 42) && layout.slot[1] >= 42)
     assert.ok(layout.actions.every(y => y >= 44))
+    assert.deepEqual(layout.collisions, [])
     assert.deepEqual(layout.overflow, [])
+    await tap('.mh-order')
     // A tap on the dimmed strip must close without triggering an attack.
     await page.touchscreen.tap((x + width + w - r) / 2, y + height / 2)
     await page.locator('.mh-market').waitFor({ state: 'detached' })

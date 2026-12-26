@@ -1,13 +1,13 @@
 /* The edge tab sits in the gap between the lock portraits and the push button.
    Keep both menus clear of the full three-portrait row, even as targets change. */
 .mh-signals {
-  --tab: clamp(40px, 11vh, 52px);
+  --tab: clamp(var(--tap), 11vh, 52px);
   --locks: calc(3 * var(--lock-size) + 12px);
   --inset: calc(var(--right) + var(--gap) + max(var(--locks), 2.85 * var(--wheel-unit)));
-  --floor: calc(3 * var(--wheel-unit) + env(safe-area-inset-bottom, 0px) + 5px);
+  --floor: calc(3 * var(--wheel-unit) + var(--safe-bottom) + 5px);
   --row: min(12.8vh, 65px, calc((100dvh - var(--floor) - var(--top) - 58px) / 3));
   --cell: clamp(112px, 30vh, 148px);
-  --hub: clamp(36px, 10vh, 48px);
+  --hub: clamp(var(--tap), 10vh, 48px);
   --accent: #8bffdf;
   position: absolute;
   inset: 0;
@@ -181,6 +181,12 @@
     --cell: min(clamp(112px, 30vh, 148px), calc((var(--free) - var(--hub) - 8px) / 2));
   }
 }
+@media (orientation: landscape) and (max-height: 359px) {
+  .mh-signals {
+    /* The lock row is temporarily hidden while the tray is open. */
+    --inset: calc(var(--right) + var(--gap) + 2.82 * var(--wheel-unit));
+  }
+}
 @media (max-width: 570px) and (max-height: 290px) and (orientation: landscape) {
   .mh-signals {
     --hub: 32px;
@@ -195,11 +201,11 @@
 @media (orientation: portrait) {
   .mh-signals {
     --tab: var(--portrait-tab);
-    --hub: clamp(34px, 9vw, 48px);
+    --hub: clamp(var(--tap), 9vw, 48px);
     --inset: var(--right);
     --free: calc(100vw - var(--left) - max(var(--map), var(--supply-width)) - var(--inset) - 6px);
     --floor: max(calc(42dvh + var(--gap)), calc(var(--locks-bottom) + 2 * var(--lock-size) + 14px));
-    --row: clamp(40px, 8vh, 58px);
+    --row: clamp(var(--tap), 8vh, 58px);
     --cell: min(136px, calc((var(--free) - 14px) / 2));
   }
   .mh-emote-wheel {
@@ -211,5 +217,14 @@
   .mh-root .mh-signals :is([data-emotes], [data-signal]) svg {
     width: clamp(17px, 5.6vw, 24px);
     height: clamp(17px, 5.6vw, 24px);
+  }
+}
+/* Keep the six calls below the score on short portrait screens. */
+@media (orientation: portrait) and (max-height: 705px) {
+  .mh-root:has([data-signals-toggle][aria-expanded='true']) .mh-locks {
+    display: none;
+  }
+  .mh-signals {
+    --floor: calc(var(--locks-bottom) + 10px);
   }
 }

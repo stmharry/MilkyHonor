@@ -10,8 +10,9 @@
   gap: 0.49em;
   width: 100%;
 }
-.rules .rule-controls select {
-  min-height: 2.25em;
+.rules .rule-controls :is(select, button) {
+  min-height: var(--tap);
+  min-width: var(--tap);
 }
 .rules [data-difficulty-bonus] {
   color: var(--edge);
@@ -20,7 +21,7 @@
   line-height: 1.25;
   padding-bottom: 0.18em;
   text-align: center;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 /* The same slot that holds the lane picker in Classic is a fixed rule in ARAM. */
@@ -56,7 +57,7 @@
     0 0 8px #051f32;
 }
 .trio .mode:focus-visible .vista {
-  outline: 3px solid #c5fff9;
+  outline: 2px solid var(--ui-focus);
   outline-offset: -3px;
 }
 .trio .mode i svg {
@@ -78,8 +79,8 @@
    panoramas. Let the settings, navigation and launch button size themselves. */
 @media (orientation: landscape) {
   #menu .playbook.trio {
-    top: calc(var(--top) + clamp(32px, 2.56em, 56px) + 2vh);
-    bottom: max(calc(var(--bottom) + 1.8vh), calc(env(safe-area-inset-bottom) + 17px));
+    top: calc(var(--top) + var(--utility-size) + 2vh);
+    bottom: max(calc(var(--bottom) + 1.8vh), calc(var(--safe-bottom) + 17px));
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto repeat(3, minmax(0, 1fr));
     gap: 1.25vh;
@@ -99,7 +100,7 @@
 /* Keep the art visible beside the text on shallow landscape cards. */
 @media (orientation: landscape) and (max-height: 480px) {
   #menu .playbook.trio {
-    top: calc(var(--top) + 32px + 1.6vh);
+    top: calc(var(--top) + var(--utility-size) + 6px);
     grid-template-rows: repeat(3, minmax(0, 1fr));
     gap: 0.95vh;
   }
@@ -177,7 +178,7 @@
     height: 1.22em;
   }
   .trio .launch {
-    min-height: 40px;
+    min-height: var(--tap);
   }
 }
 
@@ -194,5 +195,81 @@
   }
   .playbook.one .mode .label b {
     font-size: 1.7em;
+  }
+}
+
+/* Native controls keep the full touch height. The tier note sits in their
+   shared lower margin, leaving all three controls operable with one tap. */
+@media (max-height: 620px), (orientation: portrait) {
+  .trio .rules {
+    position: relative;
+    padding: 0 0.3em;
+    min-height: calc(var(--tap) + 4px);
+    font-size: max(11px, 1em);
+  }
+  .trio .rule-controls {
+    gap: 0.28em;
+  }
+  .trio .rule-controls :is(select, button, .all-mid) {
+    padding-block: 1px 14px;
+    font-weight: 700;
+  }
+  .trio .rule-controls label > :is(em, svg), .trio .rule-controls label:before {
+    transform: translateY(-6px);
+  }
+  .trio .rules [data-difficulty-bonus] {
+    position: absolute;
+    bottom: max(2px, calc(50% - 20px));
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+  }
+  .trio .rule-controls label:before {
+    left: -0.3em;
+  }
+  :root body .trio .rule-controls select {
+    background-position: right 0.69em calc(50% - 6px), right 0.35em calc(50% - 6px);
+  }
+}
+/* Short landscape phones share the portrait trio row inside the same
+   right-hand panel. A stacked set here would cover Play at 568 × 320. */
+@media (orientation: landscape) and (max-height: 360px) {
+  #menu .playbook.trio {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(50px, 1fr) 48px var(--tap) var(--tap);
+    gap: clamp(2px, 1.2vh, 5px);
+    bottom: max(19px, calc(var(--safe-bottom) + 18px));
+  }
+  .trio :is(.rules, .battle-nav, .launch) {
+    grid-column: 1 / -1;
+  }
+  .trio .mode .vista:after {
+    background: linear-gradient(0deg, #031e33e6 0%, #142e48a8 52%, transparent 95%);
+  }
+  .trio .mode .label {
+    inset: auto 3px 8%;
+    transform: none;
+    flex-direction: column;
+    align-items: start;
+    gap: 2px;
+  }
+  .trio .mode .label b {
+    font-size: 1.33em;
+  }
+  .trio .mode strong {
+    font-size: 1.12em;
+  }
+  .trio .mode strong:lang(en) {
+    font-size: 1em;
+    letter-spacing: -.02em;
+    white-space: normal;
+    line-height: 1.12;
+  }
+  .trio .mode i {
+    top: 6px;
+    right: 6px;
+    transform: rotate(45deg);
+    height: 1.1em;
+    width: 1.1em;
   }
 }

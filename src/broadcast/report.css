@@ -1,7 +1,7 @@
 .br-report {
-  --blue: #5df0de;
-  --red: #ff8c90;
-  --gold: #ffdb98;
+  --blue: var(--ui-blue);
+  --red: var(--ui-red);
+  --gold: var(--ui-gold);
   --muted: #adc4ce;
   --team: var(--gold);
   --line: 1px solid #bde6ed26;
@@ -33,19 +33,19 @@
 .br-wrap {
   width: min(100%, 1720px);
   margin: auto;
-  padding-left: max(env(safe-area-inset-left), 3.2vw);
-  padding-right: max(env(safe-area-inset-right), 3.2vw);
+  padding-left: max(var(--safe-left), 3.2vw);
+  padding-right: max(var(--safe-right), 3.2vw);
 }
 .br-report main {
   display: grid;
   gap: var(--gap);
   grid-template-columns: minmax(0, 1fr);
-  padding-block: var(--gap) max(3em, env(safe-area-inset-bottom));
+  padding-block: var(--gap) max(3em, var(--safe-bottom));
 }
 .br-report header {
   background: #061724d9;
   border-bottom: 1px solid #fad99854;
-  padding-block: max(10px, env(safe-area-inset-top)) 10px;
+  padding-block: max(10px, var(--safe-top)) 10px;
 }
 .br-report header .br-wrap,
 .br-report nav,
@@ -82,7 +82,7 @@
 }
 .br-report button {
   padding: 0.55em 1em;
-  min-height: 40px;
+  min-height: var(--tap);
   white-space: nowrap;
   border: var(--line);
   border-radius: 5px;
@@ -99,11 +99,11 @@
   text-wrap: balance;
 }
 .br-report[data-archived] button {
-  min-height: 44px;
+  min-height: var(--tap);
 }
 @media (min-height: 600px) {
   .br-report[data-archived] {
-    scroll-padding-top: calc(110px + env(safe-area-inset-top));
+    scroll-padding-top: calc(110px + var(--safe-top));
   }
   .br-report[data-archived] header {
     position: sticky;
@@ -479,7 +479,7 @@
     --pad: 12px;
   }
   .br-report header {
-    padding-block: max(7px, env(safe-area-inset-top)) 7px;
+    padding-block: max(7px, var(--safe-top)) 7px;
   }
   .br-report header .br-wrap {
     gap: 0.45em;
@@ -490,7 +490,7 @@
   .br-report button {
     justify-content: center;
     flex: auto;
-    min-height: 36px;
+    min-height: var(--tap);
     padding-inline: 0.35em;
   }
   .br-report [data-auto-follow] {

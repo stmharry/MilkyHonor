@@ -2,15 +2,15 @@
 #match {
   --battle-height:100vh;
   --stick-top:calc(var(--battle-height) * .58);
-  --wheel-unit:min(calc((var(--battle-height) - env(safe-area-inset-bottom,0px)) * .14),calc((100vw - env(safe-area-inset-right,0px) - env(safe-area-inset-left,0px)) * .072),86px);
+  --wheel-unit:min(calc((var(--battle-height) - var(--safe-bottom)) * .14),calc((100vw - var(--safe-right) - var(--safe-left)) * .072),86px);
 }
 @supports (height:100dvh) {
   #match { --battle-height:100dvh; height:100dvh }
 }
 .mc-controls {
   --mc-brass: linear-gradient(156deg,#fff6cf 4%,#ffdc88 23%,#965b27 46%,#ffe5a1 66%,#a46730 87%,#ffdf93);
-  --mc-safe: env(safe-area-inset-bottom,0px);
-  --mc-side: env(safe-area-inset-right,0px);
+  --mc-safe: var(--safe-bottom);
+  --mc-side: var(--safe-right);
   position:absolute;
   inset:0;
   z-index:3;
@@ -54,8 +54,8 @@
   padding:0;
   appearance:none;
   font:inherit;
-  width:var(--mc-size);
-  height:var(--mc-size);
+  width:max(var(--tap),var(--mc-size));
+  height:max(var(--tap),var(--mc-size));
   border-radius:50%;
   background:var(--mc-brass);
   box-shadow:0 0 0 1px #422b18e6,0 .045em .03em #10233094,0 .08em .16em #071f3080;
@@ -63,7 +63,7 @@
   color:inherit;
   transition:scale 90ms ease,box-shadow 100ms ease;
 }
-.mc-controls .mc-btn:focus-visible { outline:2px solid #fffce4; outline-offset:3px }
+.mc-controls .mc-btn:focus-visible { outline:2px solid var(--ui-focus); outline-offset:2px }
 .mc-controls .mc-fan .mc-btn {
   position:absolute;
   right:var(--mc-right);
@@ -71,13 +71,14 @@
   translate:50% 50%;
 }
 .mc-fan .mc-attack {
+  z-index:1;
   --mc-size:1.59em;
   --mc-right:1.25em;
   --mc-bottom:1.24em;
   --mc-light:#ffc867;
   --mc-base:#654025;
 }
-.mc-fan .mc-push { --mc-right:.56em; --mc-bottom:2.55em }
+.mc-fan .mc-push { --mc-right:max(22px,.56em); --mc-bottom:2.55em }
 .mc-fan .mc-last { --mc-right:2.57em; --mc-bottom:.69em }
 .mc-fan .mc-q {
   --mc-size:1.08em;
@@ -153,7 +154,7 @@
   bottom:calc(.27em + var(--mc-safe));
   translate:-50% 0;
   display:flex;
-  gap:.19em;
+  gap:clamp(3px,calc(.69em - 22px),.19em);
   align-items:center;
 }
 .mc-belt .mc-btn { --mc-size:.87em }
@@ -286,7 +287,7 @@
 }
 .mc-stick {
   position:absolute;
-  left:calc(1.85em + env(safe-area-inset-left,0px));
+  left:calc(1.85em + var(--safe-left));
   top:calc(100% - 1.58em - var(--mc-safe));
   translate:-50% -50%;
   width:2.52em;
@@ -356,9 +357,9 @@
 /* Put utility actions in their own row in portrait so the fan and stick
    remain large enough for both thumbs. */
 @media (orientation:portrait) {
-  #match { --wheel-unit:min(11.2vw,58px,6.2dvh) }
-  .mc-field { bottom:1.5em }
+  #match { --wheel-unit:max(40px,min(11.2vw,58px,6.2dvh)) }
+  .mc-field { bottom:max(calc(1.5em + var(--mc-safe)), 58px) }
   .mc-fan { bottom:calc(1.5em + var(--mc-safe)) }
   .mc-belt { left:50%; bottom:calc(.27em + var(--mc-safe)) }
-  .mc-cancel { top:max(calc(170px + env(safe-area-inset-top,0px)),24%); right:12vw }
+  .mc-cancel { top:max(calc(170px + var(--safe-top)),24%); right:12vw }
 }

@@ -1,14 +1,10 @@
 import { tx, tr } from '../i18n.ts'
-import { prefs, qualityNames, savePrefs, type Prefs } from '../prefs.ts'
+import { prefs, savePrefs, type Prefs } from '../prefs.ts'
 import { heroes } from '../sim/heroes.ts'
 import { SPELLS, type HeroId } from '../sim/types.ts'
-import type { Sound } from '../view/audio.ts'
-import { musicMode, trackNames, tracks } from '../view/music.ts'
-import type { Surface } from '../view/surface.ts'
-import { canVibrate } from './haptics.ts'
 import { icon } from './icons.ts'
 import { spells, spellDetails } from './words.ts'
-import './settings.css'
+import './dialog.css'
 
 export const popups = {
   get open() {
@@ -19,12 +15,13 @@ export const popups = {
   },
 }
 
-export function promptBox(title: string, html: string) {
+export function promptBox(title: string, html: string, variant = '') {
   const l = prefs.lang
   const el = document.createElement('dialog')
   el.className = 'prompt'
+  if (variant) el.classList.add(variant)
   el.setAttribute('aria-label', title)
-  el.innerHTML = `<header><h2>${title}</h2><button data-dismiss aria-label="${tx(l, '關閉', 'Close', '关闭')}">${icon('close')}</button></header><section>${html}</section>`
+  el.innerHTML = `<header><h2 tabindex="-1" autofocus>${title}</h2><button class="ui-close" data-dismiss aria-label="${tx(l, '關閉', 'Close', '关闭')}">${icon('close')}</button></header><section>${html}</section>`
   // A dialog opened on pointer-down may receive the matching compatibility
   // click on its backdrop. Only dismiss a gesture that also began here.
   let backdrop = false
@@ -155,136 +152,4 @@ export function help() {
         .join('') +
       '</div>',
   )
-}
-
-export function settings(surface: Surface, sound: Sound, leave?: () => void, online = false) {
-  const l = prefs.lang,
-    t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
-  const quality = Object.entries(qualityNames)
-  const vibration = canVibrate()
-  const panel = promptBox(
-    leave && !online ? t('暫停', 'Paused', '暂停') : t('設定', 'Settings', '设置'),
-    `
-    ${!leave ? `<label>${t('暱稱', 'Nickname', '昵称')}<input maxlength="14" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>` : ''}
-    <label>${t('畫質', 'Quality', '画质')}<select data-quality>${quality.map(([q, title]) => `<option value="${q}" ${q === prefs.quality ? 'selected' : ''}>${tr(l, title)}</option>`).join('')}</select></label>
-    <div class="music-row">
-      <div class="music-choice">
-        <span class="music-disc" aria-hidden="true"></span>
-        <span class="music-title" aria-live="polite" aria-atomic="true"><small></small><strong data-track></strong></span>
-        ${icon('right',15)}
-        <select data-track-mode aria-label="${t('背景音樂','Soundtrack','背景音乐')}">
-          <option value="auto">${t('自動輪播（推薦）','Auto Rotate (Recommended)','自动轮播（推荐）')}</option>
-          ${tracks.map(id=>`<option value="${id}">${tr(l,trackNames[id])}</option>`).join('')}
-        </select>
-      </div>
-      <button type="button" data-next-track>${icon('skip', 17)}${t('下一首', 'Next Track', '下一首')}</button>
-    </div>
-    <label>${t('音樂', 'Music', '音乐')}<input type="range" min="0" max="100" value="${Math.round(prefs.music * 100)}" data-level="music"></label>
-    <label>${t('音效', 'Effects')}<input type="range" min="0" max="100" value="${Math.round(prefs.effects * 100)}" data-level="effects"></label>
-    <label>${t('靜音', 'Mute', '静音')}<input type="checkbox" data-mute ${prefs.muted ? 'checked' : ''}></label>
-    <label>${t('英雄語音', 'Hero voices', '英雄语音')}<input type="checkbox" data-hero-voices ${prefs.heroVoices ? 'checked' : ''}></label>
-    <label>${t('顯示 FPS 與畫質', 'Show FPS & quality', '显示帧率与画质')}<input type="checkbox" data-show-fps ${prefs.showFps ? 'checked' : ''}></label>
-    <label><span>${t('擊殺與施放技能時震動', 'Vibrate on kills & casts', '击杀与施放技能时震动')}
-      <small>${vibration ? t('靜音時停用', 'Off when muted', '静音时停用') : t('此裝置不支援', 'Unavailable on this device', '此设备不支持')}</small></span>
-      <input type="checkbox" data-haptics ${vibration ? (prefs.haptics ? 'checked' : '') : 'disabled'}></label>
-    ${online ? `<p>${t('連線對戰仍在進行。', 'The online match is still running.', '连线对战仍在进行。')}</p>` : ''}
-    <footer><button data-guide>${icon('help', 19)}${t('指南', 'Guide')}</button>${document.fullscreenEnabled ? `<button data-full>${icon('fullscreen', 19)}${t('全螢幕', 'Fullscreen', '全屏')}</button>` : ''}
-    ${leave ? `<button data-abandon>${t('離開', 'Leave', '离开')}</button>` : ''}
-    <button class="bronze" data-dismiss>${leave ? t('繼續', 'Resume', '继续') : t('完成', 'Done')}</button></footer>`,
-  )
-  const row = panel.querySelector<HTMLElement>('.music-row')!
-  const track = row.querySelector<HTMLElement>('[data-track]')!
-  const picker = row.querySelector<HTMLSelectElement>('[data-track-mode]')!
-  const caption = row.querySelector('small')!
-  const stopObserving = sound.music.observe(() => {
-    const { id, position, count, playing } = sound.music.current
-    row.classList.toggle('playing', playing)
-    picker.value = sound.music.selected
-    const mode = sound.music.usingFallback ? t('備用曲目','Fallback','备用曲目') :
-      picker.value === 'auto' ? t('自動輪播','Auto','自动轮播') : t('單曲循環','Repeat','单曲循环')
-    const label = playing ? t('背景音樂', 'Music', '背景音乐') : t('已暫停', 'Paused', '已暂停')
-    caption.textContent = label + ' · ' + mode + (picker.value==='auto' ? ' · ' + position + '/' + count : '')
-    if (track.dataset.track !== id) {
-      track.dataset.track = id
-      track.textContent = tr(l, trackNames[id])
-    }
-  })
-  panel.addEventListener('close', stopObserving, { once: true })
-  const saveTrack = () => {
-    prefs.musicMode = sound.music.selected
-    savePrefs()
-  }
-  picker.onchange = () => {
-    sound.music.choose(musicMode(picker.value))
-    saveTrack()
-  }
-  row.querySelector<HTMLButtonElement>('[data-next-track]')!.onclick = () => {
-    sound.music.next()
-    saveTrack()
-  }
-  const name = panel.querySelector<HTMLInputElement>('[maxlength]')
-  if (name) {
-    name.value = prefs.name
-    name.oninput = () => {
-      prefs.name = name.value.trim()
-    }
-  }
-  const q = panel.querySelector<HTMLSelectElement>('[data-quality]')!
-  q.onchange = () => {
-    prefs.quality = q.value as Prefs['quality']
-    surface.quality(prefs.quality)
-  }
-  const mute = panel.querySelector<HTMLInputElement>('[data-mute]')!
-  mute.onchange = () => {
-    if (prefs.muted !== mute.checked) sound.toggle()
-  }
-  const voices = panel.querySelector<HTMLInputElement>('[data-hero-voices]')!
-  voices.onchange = () => {
-    prefs.heroVoices = voices.checked
-    sound.sync()
-    savePrefs()
-  }
-  const fps = panel.querySelector<HTMLInputElement>('[data-show-fps]')!
-  const haptics = panel.querySelector<HTMLInputElement>('[data-haptics]')!
-  fps.onchange = () => {
-    prefs.showFps = fps.checked
-    savePrefs()
-  }
-  haptics.onchange = () => {
-    prefs.haptics = haptics.checked
-    savePrefs()
-  }
-  panel.querySelectorAll<HTMLInputElement>('[data-level]').forEach(
-    (input) =>
-      (input.oninput = () => {
-        prefs[input.dataset.level as 'music' | 'effects'] = Number(input.value) / 100
-        if (prefs.muted) {
-          sound.toggle()
-          mute.checked = false
-        }
-        sound.sync()
-      }),
-  )
-  panel.querySelector<HTMLButtonElement>('[data-guide]')!.onclick = () => help()
-  const full = panel.querySelector<HTMLButtonElement>('[data-full]')
-  if (full)
-    full.onclick = () => {
-      void (
-        document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
-      ).catch(() => {})
-    }
-  if (leave)
-    panel.querySelector<HTMLButtonElement>('[data-abandon]')!.onclick = () => {
-      const confirm = promptBox(
-        t('離開戰場？', 'Leave match?', '离开战场？'),
-        `<p>${online ? t('隊友將由電腦接手。', 'A bot will take your place.', '队友将由电脑接手。') : t('本局將結束，沒有結算獎勵。', 'This match will end without rewards.', '本局将结束，没有结算奖励。')}</p><footer><button data-dismiss>${t('取消', 'Cancel')}</button><button class="bronze" data-leave>${t('確定離開', 'Leave', '确定离开')}</button></footer>`,
-      )
-      confirm.querySelector<HTMLButtonElement>('[data-leave]')!.onclick = () => {
-        confirm.close()
-        panel.close()
-        leave()
-      }
-    }
-  panel.addEventListener('close', savePrefs)
-  return panel
 }

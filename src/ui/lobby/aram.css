@@ -3,9 +3,10 @@
 }
 .ml-lobby .ml-aram .ml-lane {
   display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.04;
+  font-size: max(11px, .82em);
+  text-wrap: balance;
 }
 .ml-lobby .ml-die {
   display: grid;
@@ -59,7 +60,7 @@
   color: var(--ml-jade);
 }
 .ml-lobby .ml-aram-hand {
-  grid-template-rows: min(24%, 6.5em) auto minmax(0, 1fr) auto min(18%, 4em);
+  grid-template-rows: min(24%, 6.5em) auto minmax(0, 1fr) auto max(var(--tap), min(18%, 4em));
 }
 .ml-lobby .ml-aram-card,
 .ml-lobby .ml-aram-actions {
@@ -98,8 +99,8 @@
   flex: none;
   flex-direction: column;
   font-size: 0.9em;
-  min-width: 4em;
-  min-height: 0;
+  min-width: max(var(--tap), 4em);
+  min-height: var(--tap);
   gap: 0.24em;
   padding: 0.5em;
 }
@@ -114,7 +115,7 @@
   flex: none;
   margin-left: auto;
   padding-inline: 0.7em;
-  min-height: 2.35em;
+  min-height: max(var(--tap), 2.35em);
 }
 .ml-lobby .ml-aram-actions b {
   font-variant-numeric: tabular-nums;
@@ -122,7 +123,10 @@
 .ml-lobby .ml-bench {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-auto-rows: minmax(0, 1fr);
+  grid-auto-rows: minmax(var(--tap), min(100%, 7em));
+  align-content: start;
+  overflow-y: auto;
+  scrollbar-width: thin;
   min-height: 0;
   gap: 0.3em;
 }
@@ -200,8 +204,8 @@
     font-size: 1em;
   }
   .ml-lobby .ml-aram-card .ml-btn {
-    min-width: 3.6em;
-    min-height: 2.65em;
+    min-width: max(var(--tap), 3.6em);
+    min-height: max(var(--tap), 2.65em);
     padding: 0.2em 0.4em;
   }
   .ml-lobby .ml-aram-card .ml-icon,
@@ -215,4 +219,23 @@
   .ml-lobby .ml-aram-actions .ml-btn {
     padding-inline: 0.45em;
   }
+}
+
+.ml-lobby .ml-vacancy {
+  background: #061b2933;
+  border: 1px dashed var(--ui-line);
+  border-radius: var(--ui-radius);
+}
+.ml-lobby .ml-bench .ml-reserve span {
+  flex: none;
+  text-align: center;
+  line-height: 1.1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: max(11px, .74em);
+}
+.ml-lobby .ml-aram-actions [data-aram-reroll] {
+  border-color: var(--ui-gold);
+  color: var(--ui-gold);
+  background: var(--ui-pressed);
 }

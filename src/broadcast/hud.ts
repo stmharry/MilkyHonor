@@ -163,11 +163,13 @@ export class BroadcastHud {
     private lang: Lang,
     private portrait: Portrait,
     private actions: BroadcastActions,
+    unlock: HTMLButtonElement,
   ) {
     const root = this.root
     root.className = 'bc-hud'
     root.dataset.bcHud = ''
     root.innerHTML = layout(lang)
+    root.append(unlock)
     find(root, '[data-bc-delay]').onclick = () => actions.delay(this.state.delay ? 0 : 10)
     find(root, '[data-bc-follow]').onclick = () => actions.autoFollow(!this.state.autoFollow)
     find(root, '[data-bc-exit]').onclick = () => actions.exit()

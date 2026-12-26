@@ -100,7 +100,7 @@
     grid-template-columns: auto auto auto;
     justify-items: center;
     gap: 0 4px;
-    left: 45%;
+    left: 40%;
   }
   .mh-root:has([data-rtt], [data-fps]) .mh-score span {
     grid-column: 1 / -1;
@@ -157,6 +157,17 @@
   .mh-root .mh-board {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: max-content;
+    padding: 4px;
+    gap: var(--pad-xs);
+  }
+  .mh-root .mh-dialog:has(.mh-board) {
+    height: min(100%, 740px);
+  }
+  .mh-board .mh-player img {
+    --portrait: clamp(32px, 5.25dvh, 44px);
+  }
+  .mh-root .mh-board .mh-player {
+    padding-block: 1px;
   }
 }
 
@@ -171,7 +182,7 @@
   top: 38%;
   left: max(34%, calc(50% - 170px), calc(var(--left) + max(var(--map), var(--supply-width)) + var(--gap)));
   right: max(calc(4.1 * var(--wheel-unit) + var(--right)), calc(50% - 170px));
-  bottom: calc(1.35 * var(--wheel-unit) + env(safe-area-inset-bottom, 0px) + var(--gap));
+  bottom: calc(1.35 * var(--wheel-unit) + var(--safe-bottom) + var(--gap));
   max-width: 340px;
   margin-inline: auto;
   container-type: inline-size;

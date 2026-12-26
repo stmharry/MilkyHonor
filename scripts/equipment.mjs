@@ -33,7 +33,8 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resize }) 
         range.selectNodeContents(balance)
         const digits = range.getBoundingClientRect()
         const slots = pane.querySelector('footer div').getBoundingClientRect()
-        if (digits.height > parseFloat(getComputedStyle(balance).lineHeight) + 2 || digits.right > slots.left + .5)
+        if (digits.height > parseFloat(getComputedStyle(balance).lineHeight) + 2 ||
+            (digits.right > slots.left + .5 && digits.bottom > slots.top + .5))
           overflow.push(['gold', balance.textContent, digits.width, digits.height])
       }
       return {
@@ -196,7 +197,8 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resize }) 
       [...market.querySelectorAll('footer [data-slot], [data-swap]:enabled, .mh-trade')]
         .filter(b => {
           const r = b.getBoundingClientRect()
-          return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+          return Math.min(r.width, r.height) < 43.88 ||
+            !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
         }).map(b => b.outerHTML.slice(0, 85)))
     assert.deepEqual(blocked, [], 'Swap controls and inventory must remain tappable at ' + w + 'x' + h + ': ' + blocked)
     await shot('trade-' + w)

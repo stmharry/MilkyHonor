@@ -1,6 +1,6 @@
 .cast > button.gallery {
   flex: none;
-  --dot: clamp(36px, 4.6vw, 65px);
+  --dot: clamp(var(--tap), 4.6vw, 65px);
   width: var(--dot);
   height: var(--dot);
   min-height: var(--dot);
@@ -23,7 +23,7 @@
 }
 .prompt.family {
   width: min(95vw, 58em);
-  max-height: 93dvh;
+  max-height: min(93dvh, calc(var(--safe-height) - 12px));
 }
 .prompt.family section {
   padding: 0.15em 1.2em 1.25em;
@@ -45,11 +45,11 @@
   justify-content: center;
   gap: 0.28em;
   flex: 1;
-  min-width: 0;
+  min-width: var(--tap);
   white-space: nowrap;
   color: #c1e0e5;
   padding: 0.6em 0.25em;
-  min-height: 36px;
+  min-height: var(--tap);
   border-bottom: 2px solid #8ecfdb44;
   font: inherit;
   font-weight: 700;
@@ -90,6 +90,7 @@
   background: radial-gradient(ellipse at 50% 90%, var(--aura), #194855 85%);
 }
 .roster-grid img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -129,8 +130,8 @@
   color: #ffe791;
 }
 .roster-grid button:enabled:is(:hover, :focus-visible) {
-  background: #246070;
-  border-color: #ffdc87;
+  background: var(--ui-pressed);
+  border-color: var(--ui-gold);
 }
 @media (max-width: 590px) {
   .roster-grid {
@@ -164,5 +165,21 @@
   }
   .roster-filters {
     padding: 0.2em 0 0.6em;
+  }
+}
+
+.roster-filters {
+  overflow-x: auto;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+.roster-filters button {
+  flex-shrink: 0;
+  flex-basis: max-content;
+}
+@media (max-width: 420px) {
+  .roster-filters button {
+    padding-inline: .32em;
+    font-size: max(11px, .86em);
   }
 }

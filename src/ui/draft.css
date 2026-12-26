@@ -5,12 +5,12 @@ body[data-page='draft'] #spot {
   height: 43%;
 }
 .bp {
-  --pad: max(2.4vw, env(safe-area-inset-left), env(safe-area-inset-right));
+  --pad: max(2.4vw, var(--safe-left), var(--safe-right));
   --head: max(44px, 12vh);
   --foot: max(53px, 15vh);
   --g: clamp(5px, 1.2vh, 14px);
-  --blue: #7fe4ff;
-  --red: #ffb29e;
+  --blue: var(--ui-blue);
+  --red: var(--ui-red);
   position: fixed;
   inset: 0;
   background:
@@ -37,8 +37,8 @@ body[data-page='draft'] #spot {
 }
 .bp-top {
   top: 0;
-  height: calc(var(--head) + env(safe-area-inset-top, 0px));
-  padding-top: env(safe-area-inset-top, 0px);
+  height: calc(var(--head) + var(--safe-top));
+  padding-top: var(--safe-top);
   border-bottom: 1px solid #f7cb738c;
 }
 .bp-top strong {
@@ -91,7 +91,7 @@ body[data-page='draft'] #spot {
 }
 .bp-top button,
 .bp [data-help] {
-  --dot: clamp(34px, 8.5vh, 56px);
+  --dot: clamp(var(--tap), 8.5vh, 56px);
   flex: none;
   width: var(--dot);
   height: var(--dot);
@@ -103,7 +103,7 @@ body[data-page='draft'] #spot {
 .bp [data-help] {
   position: absolute;
   right: var(--pad);
-  bottom: calc(var(--foot) + env(safe-area-inset-bottom, 0px) + var(--g));
+  bottom: calc(var(--foot) + var(--safe-bottom) + var(--g));
 }
 .bp-top button svg,
 .bp [data-help] svg {
@@ -112,13 +112,13 @@ body[data-page='draft'] #spot {
 .bp-board {
   position: absolute;
   left: var(--pad);
-  top: calc(var(--head) + env(safe-area-inset-top, 0px) + var(--g));
-  bottom: calc(var(--foot) + env(safe-area-inset-bottom, 0px) + var(--g));
+  top: calc(var(--head) + var(--safe-top) + var(--g));
+  bottom: calc(var(--foot) + var(--safe-bottom) + var(--g));
   width: calc(61% - var(--pad));
   display: grid;
   gap: var(--g);
   grid-template-rows: min-content minmax(0, 1fr);
-  background: linear-gradient(155deg, #0a3543fa, #092634f5 70%);
+  background: var(--ui-panel);
   border: 1px solid #f2cd81aa;
   border-radius: clamp(8px, 1.4vh, 19px);
   padding: var(--g);
@@ -134,11 +134,11 @@ body[data-page='draft'] #spot {
 }
 .bp-board .roster-filters button {
   padding: 0 0.1em;
-  min-height: clamp(30px, 8vh, 45px);
+  min-height: clamp(var(--tap), 8vh, 48px);
 }
 .bp-board .roster-grid {
   height: 100%;
-  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(var(--tap), 1fr));
   gap: var(--g);
 }
 .bp-board .roster-grid button {
@@ -182,7 +182,7 @@ body[data-page='draft'] #spot {
 }
 .bp-caption {
   position: absolute;
-  top: calc(var(--head) + env(safe-area-inset-top, 0px) + 2.6vh);
+  top: calc(var(--head) + var(--safe-top) + 2.6vh);
   left: 62%;
   width: 36%;
   text-align: center;
@@ -201,8 +201,8 @@ body[data-page='draft'] #spot {
   color: #ffebbf;
 }
 .bp-bottom {
-  height: calc(var(--foot) + env(safe-area-inset-bottom, 0px));
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  height: calc(var(--foot) + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
   bottom: 0;
   border-top: 1px solid #f8d68d9c;
 }
@@ -228,7 +228,7 @@ body[data-page='draft'] #spot {
   font: inherit;
   color: #ffe8b3;
   padding-inline: 1.1em;
-  height: 66%;
+  height: max(var(--tap), 66%);
 }
 .bp-bottom [data-confirm] {
   margin-left: auto;
@@ -324,9 +324,10 @@ body[data-page='draft'] #spot {
   min-width: 0;
 }
 .bp-seat strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: max(11px, .98em);
+  line-height: 1.06;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 .bp-seat small {
   display: flex;
@@ -341,11 +342,11 @@ body[data-page='draft'] #spot {
 }
 .bp-ready {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.35fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);
   gap: var(--g);
 }
 .bp-ready label {
-  background: #153f4e;
+  background: var(--ui-button);
   border: 1px solid #c2b58b8c;
   border-radius: 5px;
   display: flex;
@@ -368,7 +369,7 @@ body[data-page='draft'] #spot {
   padding: 0;
   width: 100%;
   min-width: 0;
-  height: clamp(30px, 8vh, 45px);
+  height: clamp(var(--tap), 8vh, 48px);
 }
 .bp-ready option {
   background-color: #0a2c3d;
@@ -417,8 +418,8 @@ body[data-page='draft'] #spot {
 }
 @media (orientation: portrait) {
   .bp {
-    --head: 8vh;
-    --foot: 9vh;
+    --head: max(48px, 8vh);
+    --foot: max(50px, 9vh);
     --pad: 3vw;
     --g: 1.5vw;
     font-size: clamp(11px, 2.9vw, 18px);
@@ -441,7 +442,7 @@ body[data-page='draft'] #spot {
   }
   .bp-board {
     width: calc(100% - var(--pad) * 2);
-    top: calc(40% + env(safe-area-inset-top, 0px));
+    top: calc(40% + var(--safe-top));
   }
   .bp-board .roster-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -461,7 +462,7 @@ body[data-page='draft'] #spot {
   }
   .bp [data-help] {
     bottom: auto;
-    top: calc(var(--head) + env(safe-area-inset-top, 0px) + var(--g));
+    top: calc(var(--head) + var(--safe-top) + var(--g));
   }
   .bp-bans {
     flex-direction: column;
@@ -500,7 +501,7 @@ body[data-page='draft'] #spot {
   }
   .bp-top button,
   .bp [data-help] {
-    --dot: clamp(36px, 10vw, 48px);
+    --dot: clamp(var(--tap), 10vw, 48px);
   }
 }
 @media (max-width: 660px) {
@@ -509,5 +510,43 @@ body[data-page='draft'] #spot {
   }
   .bp-board .roster-grid strong {
     font-size: 0.79em;
+  }
+}
+
+.bp-teams {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.bp-side {
+  grid-template-rows: min-content repeat(5, minmax(36px, 1fr));
+}
+.bp .roster-filters button {
+  flex-basis: max-content;
+}
+@media (max-width: 420px), (orientation: landscape) and (max-height: 355px) {
+  .bp-seat {
+    gap: .25em;
+  }
+  .bp-seat img {
+    max-width: 24%;
+  }
+  .bp-ready label {
+    padding-inline-start: .2em;
+  }
+  .bp-ready label svg {
+    display: none;
+  }
+  .bp-ready select {
+    text-align: center;
+    font-size: 12px;
+  }
+}
+@media (orientation: portrait) and (max-height: 690px) {
+  .bp-side {
+    grid-template-rows: min-content repeat(5, minmax(39px, 1fr));
+  }
+  .bp-seat > svg {
+    width: 1.3em;
   }
 }

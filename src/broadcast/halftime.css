@@ -5,7 +5,7 @@
   flex-direction: column;
 }
 .bd-desk.party-on .bd-dial {
-  height: min(93vh, 52em);
+  height: min(93dvh, 52em, var(--safe-height));
   min-height: 34em;
 }
 .bd-desk.party-on .bd-stage,
@@ -30,8 +30,9 @@
 }
 .bp-controls [data-party],
 .bp-controls [data-cycle] {
+  min-width: var(--tap);
   padding: 0.36em 0.8em;
-  min-height: 2.4em;
+  min-height: max(var(--tap), 2.4em);
   font-size: 0.87em;
 }
 .bp-controls [data-party][aria-pressed='true'] {
@@ -82,7 +83,7 @@
   .bp-controls [data-party],
   .bp-controls [data-cycle] {
     padding: 0.36em 0.65em;
-    min-height: 2.7em;
+    min-height: max(var(--tap), 2.7em);
   }
   .bd-desk.has-party .bd-dial h1 {
     font-size: clamp(14px, 3.9vw, 24px);
@@ -92,7 +93,7 @@
 }
 @media (orientation: landscape) and (max-height: 540px) {
   .bd-desk.party-on {
-    padding-block: max(3px, env(safe-area-inset-top)) max(3px, env(safe-area-inset-bottom));
+    padding-block: max(3px, var(--safe-top)) max(3px, var(--safe-bottom));
   }
   .bd-desk.party-on .bd-dial {
     height: 100%;

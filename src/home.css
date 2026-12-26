@@ -1,126 +1,3 @@
-@font-face {
-  font-family: Cloudrise;
-  src: url('/fonts/Cloudrise.woff2') format('woff2');
-  font-weight: 100 1000;
-  font-display: swap;
-}
-@font-face {
-  font-family: Daybreak;
-  src: url('/fonts/Daybreak.woff2') format('woff2');
-  font-weight: 100 1000;
-  font-display: swap;
-}
-@font-face {
-  font-family: Cinzel;
-  src: url('/fonts/cinzel.woff2') format('woff2');
-  font-weight: 400 900;
-  font-display: swap;
-}
-:root {
-  font-family: system-ui, Cloudrise, sans-serif;
-  color: #fff7de;
-  --body: system-ui, Cloudrise, sans-serif;
-  --display: Cinzel, Daybreak, Cloudrise, serif;
-  --edge: #f9db9b;
-  --light: #fff7d6;
-  --deep: #0a2738;
-  --brass: linear-gradient(146deg, #fff9de, #d28f39 22%, #fff2ba 49%, #ad6c20 75%, #ffeaaa);
-  --ink: linear-gradient(135deg, #154956f5, #102e3cf5 75%);
-  --left: max(env(safe-area-inset-left), 3.6vw);
-  --right: max(env(safe-area-inset-right), 3.6vw);
-  --top: max(env(safe-area-inset-top), 3.9vh);
-  --bottom: max(env(safe-area-inset-bottom), 4vh);
-  --t: clamp(11px, min(1.24vw, 2.3vh), 23px);
-  color-scheme: dark;
-  -webkit-text-size-adjust: 100%;
-}
-html,
-body,
-*,
-*::before,
-*::after {
-  -webkit-tap-highlight-color: transparent;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-user-drag: none;
-}
-input,
-textarea {
-  user-select: text;
-  -webkit-user-select: text;
-  -webkit-touch-callout: default;
-}
-* {
-  box-sizing: border-box;
-}
-html,
-body {
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  height: 100lvh;
-  min-height: 100dvh;
-  touch-action: manipulation;
-  overscroll-behavior: none;
-  overflow: hidden;
-  background: #0c3741;
-}
-body {
-  position: relative;
-  isolation: isolate;
-}
-:where(h1, h2, h3, p, button, select) {
-  margin: 0;
-}
-:where(button, select, input) {
-  color: inherit;
-  font: inherit;
-  border: 0;
-  cursor: pointer;
-  touch-action: manipulation;
-  padding: 0;
-  background: none;
-}
-:where(button):focus-visible,
-:where(select):focus-visible {
-  outline: 3px solid #c5fff9;
-  outline-offset: 3px;
-}
-:where(input) {
-  cursor: text;
-}
-button:disabled {
-  cursor: default;
-}
-:where(button svg) {
-  vertical-align: middle;
-  display: inline-block;
-  flex-shrink: 0;
-  pointer-events: none;
-  fill: currentColor;
-}
-:where(img) {
-  user-select: none;
-  pointer-events: none;
-  -webkit-user-drag: none;
-}
-:where(button) {
-  transition:
-    filter 0.15s ease,
-    transform 0.15s ease;
-}
-@media (hover: hover) {
-  :where(button):enabled:hover {
-    filter: brightness(1.13);
-  }
-}
-:where(button):enabled:active {
-  transform: scale(0.965);
-}
-[hidden] {
-  display: none !important;
-}
 #sky,
 #scene,
 #menu,
@@ -196,7 +73,8 @@ body[data-page='wardrobe'] #spot {
 #menu {
   font-size: var(--t);
   color: var(--light);
-  --card-size: clamp(235px, min(30vw, 52vh), 630px);
+  --card-size: clamp(250px, min(30vw, 52vh), 630px);
+  --utility-size: clamp(var(--tap), 2.56em, 56px);
 }
 #menu button,
 #menu select,
@@ -293,28 +171,30 @@ body[data-page='wardrobe'] #spot {
   gap: 0.36em;
   align-items: center;
   justify-content: center;
-  height: clamp(32px, 2.56em, 56px);
+  height: var(--utility-size);
 }
 .utility .round {
-  width: clamp(32px, 2.56em, 56px);
+  width: var(--utility-size);
 }
 .utility .round svg {
   width: 58%;
   height: 58%;
 }
 .utility .locales {
-  padding: 3px;
+  height: calc(var(--utility-size) + 2px);
+  padding: 0;
   gap: 0;
 }
 .utility .locales button {
   height: 100%;
-  width: clamp(28px, 2.47em, 52px);
+  width: clamp(var(--tap), 2.47em, 52px);
   border-radius: 2em;
   font-weight: 700;
   font-size: 0.88em;
 }
 .utility .locales button[aria-pressed='true'] {
-  background: linear-gradient(#ffefbe, #e9af56);
+  background: linear-gradient(#ffefbe, #e9af56) padding-box;
+  border: 3px solid transparent;
   color: #123141;
   box-shadow: 0 1px 3px #001421;
 }
@@ -396,6 +276,15 @@ body[data-page='wardrobe'] #spot {
   gap: 0.67em;
   margin-top: 1.8em;
 }
+/* All four emblems open the same sheet. One accessible action keeps
+   the icon row readable without four undersized, identical controls. */
+.moves button {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-height: var(--tap);
+  border-radius: 20px;
+}
 .medallion {
   display: grid;
   place-items: center;
@@ -431,8 +320,8 @@ body[data-page='wardrobe'] #spot {
 }
 .cast > button {
   font-size: 1em;
-  min-width: 2.4em;
-  min-height: 3em;
+  min-width: max(var(--tap), 2.4em);
+  min-height: max(var(--tap), 3em);
   filter: drop-shadow(0 2px 3px #092635);
 }
 .cast > button svg {
@@ -448,7 +337,8 @@ body[data-page='wardrobe'] #spot {
   scrollbar-width: none;
   touch-action: pan-x;
   max-width: 100%;
-  padding: 0.95em 0.75em;
+  padding: 0.95em 0.88em;
+  mask-image: linear-gradient(90deg, transparent, #000 0.65em, #000 calc(100% - 0.65em), transparent);
 }
 .scrollcast::-webkit-scrollbar {
   display: none;
@@ -457,7 +347,7 @@ body[data-page='wardrobe'] #spot {
   position: relative;
   display: block;
   /* WebKit can stretch intrinsic button heights in a flex scroller. */
-  --dot: clamp(40px, min(5.7vw, 9.8vh), 104px);
+  --dot: clamp(var(--tap), min(5.7vw, 9.8vh), 104px);
   appearance: none;
   flex: 0 0 auto;
   width: var(--dot);
@@ -667,7 +557,7 @@ body[data-page='wardrobe'] #spot {
   align-items: center;
   justify-content: center;
   gap: 0.32em;
-  min-height: 2.25em;
+  min-height: var(--tap);
 }
 .rules label {
   position: relative;
@@ -699,18 +589,16 @@ body[data-page='wardrobe'] #spot {
 .rules select {
   background: transparent;
   border: 0;
-  max-width: 6.1em;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  max-width: 7.2em;
   padding: 0.25em 0;
-}
-.rules option {
-  background: #0c3443;
-  color: var(--light);
 }
 .battle-nav button {
   flex: 1;
-  background: linear-gradient(165deg, #1b6771, #0b3a4c 72%);
+  background: var(--ui-button);
   border: 1px solid #f3ce87;
-  min-height: 2.75em;
+  min-height: max(var(--tap), 2.75em);
   border-radius: 4px;
   gap: 0.6em;
   font-size: 1.03em;
@@ -780,7 +668,7 @@ body[data-page='wardrobe'] #spot {
   position: absolute;
   pointer-events: auto;
   right: var(--right);
-  bottom: max(env(safe-area-inset-bottom), 0.9vh);
+  bottom: max(var(--safe-bottom), 0.9vh);
   font-size: clamp(9px, 0.69em, 15px);
   color: #f8efd7;
   letter-spacing: 0.04em;
@@ -813,7 +701,9 @@ body[data-page='wardrobe'] #spot {
   text-shadow:
     0 1px 4px #102432,
     0 0 6px #102432;
-  min-width: 3.8em;
+  min-width: max(var(--tap), 3.8em);
+  min-height: var(--tap);
+  justify-content: center;
 }
 #menu .tools svg {
   width: 1.84em;
@@ -824,7 +714,7 @@ body[data-page='wardrobe'] #spot {
 #update-notice {
   position: fixed;
   z-index: 39;
-  top: max(12px, calc(env(safe-area-inset-top) + 6px));
+  top: max(12px, calc(var(--safe-top) + 6px));
   left: 50%;
   transform: translateX(-50%);
   width: max-content;
@@ -843,7 +733,7 @@ body[data-page='wardrobe'] #spot {
   pointer-events: none;
 }
 #update-notice[data-status='queued'] {
-  top: max(calc(env(safe-area-inset-top) + 42px), 15vh);
+  top: max(calc(var(--safe-top) + 42px), 15vh);
   padding: 8px 15px;
   border-color: #8ddacb;
   text-align: center;
@@ -957,149 +847,6 @@ body[data-page='wardrobe'] #spot {
     transform: translateX(110%);
   }
 }
-.prompt {
-  color: var(--light);
-  font: 600 clamp(13px, 2.05vh, 18px)/1.5 var(--body);
-  overflow: hidden;
-  padding: 0;
-  width: min(94vw, 33em);
-  max-height: 90dvh;
-  border-radius: 10px;
-  border: 1px solid #efcb82;
-  background: var(--ink);
-  box-shadow:
-    inset 0 0 0 3px #082532,
-    inset 0 0 0 4px #ffdfa74f,
-    0 16px 80px #061d28aa;
-  pointer-events: auto;
-  user-select: none;
-}
-.prompt[open] {
-  display: flex;
-  flex-direction: column;
-}
-.prompt::backdrop {
-  background: #031925a6;
-  backdrop-filter: blur(5px);
-}
-.prompt header,
-.prompt label,
-.prompt footer,
-.skill-row,
-.skill-row h3 {
-  display: flex;
-  align-items: center;
-  gap: 1em;
-}
-.prompt header {
-  justify-content: space-between;
-  background: linear-gradient(115deg, #1c72825e, transparent);
-  border-bottom: 1px solid #ffdc9944;
-  padding: 0.81em 1.44em;
-}
-.prompt header button {
-  padding: 0.35em;
-}
-.prompt h2 {
-  margin: 0;
-  font: 800 1.5em/1.3 var(--display);
-  color: #ffe29b;
-}
-.prompt h3 {
-  font-size: 1.07em;
-  color: #ffdf98;
-}
-.prompt section {
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  touch-action: pan-y;
-  padding: 0.74em 1.44em 1.4em;
-}
-.prompt label {
-  min-height: 3.36em;
-  justify-content: space-between;
-  border-bottom: 1px solid #e9ddad23;
-}
-.prompt :is(input, select) {
-  padding: 0.4em 0.72em;
-  border-radius: 6px;
-  background: #062533;
-  border: 1px solid #82b9bb88;
-  max-width: 65%;
-  min-height: 2.45em;
-  color: white;
-  accent-color: #ffc663;
-}
-.prompt input[type='range'] {
-  width: 50%;
-  padding: 0;
-  cursor: pointer;
-}
-.prompt input[type='checkbox'] {
-  width: 1.4em;
-  cursor: pointer;
-}
-.prompt input::placeholder {
-  color: #a9cbcf;
-}
-.prompt footer {
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 0.5em;
-  margin-top: 1.05em;
-}
-.prompt footer button {
-  display: flex;
-  align-items: center;
-  gap: 0.32em;
-  min-height: 2.6em;
-  border: 1px solid #eac88992;
-  padding: 0.25em 0.93em;
-  border-radius: 5px;
-  background: #29657455;
-  font-size: 0.95em;
-}
-.prompt footer .bronze {
-  color: #332311;
-  background: linear-gradient(#ffedad, #f0bc5f);
-  font-weight: 750;
-}
-.skill-row,
-.guide article {
-  width: 100%;
-  padding: 0.87em 0.25em;
-  text-align: left;
-  border-bottom: 1px solid #f8d79233;
-}
-.skill-row[aria-pressed='true'] {
-  background: #52c9b925;
-  box-shadow: inset 2px 0 #ffde92;
-}
-.skill-row h3 {
-  flex-wrap: wrap;
-  gap: 0.18em 0.72em;
-  justify-content: space-between;
-}
-.skill-row > div {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.skill-row small {
-  font: 700 0.8em/1.2 var(--body);
-  color: #a7ebe4;
-  white-space: nowrap;
-}
-.prompt p {
-  color: #deeeea;
-  font-weight: 450;
-  font-size: 0.95em;
-  margin-top: 0.2em;
-}
-.prompt .medallion {
-  width: 3.6em;
-  height: 3.6em;
-}
 dialog.mh-meta,
 .mh-meta .medal,
 .mc-controls .mc-btn :is(.mc-caption, kbd, .mc-count),
@@ -1113,11 +860,11 @@ dialog.mh-meta,
 }
 @media (max-height: 510px) and (orientation: landscape) {
   :root {
-    --top: max(2.6vh, env(safe-area-inset-top));
-    --bottom: max(3.6vh, env(safe-area-inset-bottom));
+    --top: max(2.6vh, var(--safe-top));
+    --bottom: max(3.6vh, var(--safe-bottom));
   }
   #menu {
-    --card-size: max(211px, 30vw);
+    --card-size: max(236px, 30vw);
   }
   .playbook {
     gap: 1.24vh;
@@ -1150,13 +897,6 @@ dialog.mh-meta,
   }
   .launch span {
     font-size: 1.67em;
-  }
-  .skill-row,
-  .guide article {
-    padding: 0.6em 0;
-  }
-  .prompt header {
-    padding: 0.43em 1.27em;
   }
 }
 @media (max-width: 720px) and (orientation: landscape) {
@@ -1197,9 +937,6 @@ dialog.mh-meta,
   .hero-role {
     font-size: 0.91em;
   }
-  .battle-nav button {
-    min-height: 2.65em;
-  }
 }
 @media (max-aspect-ratio: 6/5) {
   #menu {
@@ -1224,8 +961,8 @@ dialog.mh-meta,
 @media (orientation: portrait) {
   :root {
     --t: clamp(11px, min(3.23vw, 1.69vh), 18px);
-    --top: max(2.4vh, env(safe-area-inset-top));
-    --bottom: max(2.1vh, env(safe-area-inset-bottom));
+    --top: max(2.4vh, var(--safe-top));
+    --bottom: max(2.1vh, var(--safe-bottom));
     --left: 4vw;
     --right: 4vw;
   }
@@ -1240,9 +977,9 @@ dialog.mh-meta,
   /* Share the same viewport tracks with the sibling WebGL drag target.
      The showcase takes the space left between the safe-area controls. */
   body[data-page='home'] {
-    --head-room: min(28vw, 14%);
-    --strip-height: min(21vw, 9.5%);
-    --play-height: min(69vw, 33%);
+    --head-room: max(100px, min(28vw, 14%));
+    --strip-height: max(58px, min(21vw, 9.5%));
+    --play-height: max(197px, min(69vw, 33%));
     --release-height: max(22px, 3%);
   }
   #menu {
@@ -1266,28 +1003,23 @@ dialog.mh-meta,
     background: linear-gradient(0deg, #042533 4%, #082c3ad6 27%, transparent 52%);
   }
   .brand {
-    font-size: min(7.1vw, 4.3vh);
+    font-size: min(6.5vw, 4.3vh);
     top: calc(var(--top) + 0.2em);
   }
   .utility {
     gap: 0.37em;
     top: calc(var(--top) + 0.25em);
   }
-  .utility .locales button {
-    width: 6.8vw;
-  }
-  .utility .round,
   .utility .locales {
-    height: clamp(28px, 7.6vw, 42px);
-  }
-  .utility .round {
-    width: clamp(28px, 7.6vw, 42px);
+    position: absolute;
+    right: 0;
+    top: calc(100% + var(--pad-xs));
   }
   .utility .funds {
     position: absolute;
-    right: 0;
-    top: calc(100% + 0.6em);
-    height: 2.1em;
+    right: calc(100% + var(--pad-xs));
+    white-space: nowrap;
+    padding-inline: clamp(6px, 2.8vw, 15px);
   }
   body[data-page='home'] #spot {
     position: fixed;
@@ -1299,6 +1031,7 @@ dialog.mh-meta,
   }
   .hero-copy {
     grid-row: 2;
+    width: 100%;
     align-self: center;
     max-width: 41vw;
   }
@@ -1313,7 +1046,9 @@ dialog.mh-meta,
     max-width: 100%;
   }
   .epithet {
-    font-size: 1em;
+    gap: 0.4em;
+    font-size: max(10px, .94em);
+    text-wrap: balance;
   }
   .epithet:after {
     display: none;
@@ -1341,21 +1076,18 @@ dialog.mh-meta,
     align-self: center;
     gap: 0;
   }
-  .cast > button {
-    min-width: 1.7em;
-  }
   .scrollcast {
     gap: 0.91em;
     padding: 0.81em;
   }
   .scrollcast button {
-    --dot: min(11.3vw, 6.3vh);
+    --dot: max(var(--tap), min(11.3vw, 6.3vh));
   }
   .playbook,
   .playbook.one {
     grid-row: 4;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: 35fr 16fr 16fr 22fr;
+    grid-template-rows: minmax(var(--tap), 35fr) minmax(48px, 16fr) minmax(var(--tap), 16fr) minmax(var(--tap), 22fr);
     gap: min(2.5vw, 1.2vh) 2.66vw;
   }
   .playbook.one .mode {
@@ -1393,7 +1125,7 @@ dialog.mh-meta,
     align-items: stretch;
   }
   #menu .tools {
-    top: calc(var(--top) + min(16.5vw, 8.4%));
+    top: calc(var(--top) + max(51px, min(16.5vw, 8.4%)));
     gap: 0.24em;
   }
   #menu .tools button {
@@ -1408,9 +1140,6 @@ dialog.mh-meta,
     place-self: end;
     margin-bottom: var(--bottom);
   }
-  .prompt footer button {
-    padding: 0.4em 0.62em;
-  }
   body[data-page='wardrobe'] #spot {
     left: 50%;
     bottom: 61%;
@@ -1424,6 +1153,58 @@ dialog.mh-meta,
   }
   .playbook.one .mode-heading {
     display: none;
+  }
+}
+@media (orientation: portrait) and (max-width: 365px) {
+  :root {
+    --left: max(var(--safe-left), clamp(5px, 50vw - 155px, 4vw));
+    --right: max(var(--safe-right), clamp(5px, 50vw - 155px, 4vw));
+  }
+  .utility, #menu .tools {
+    gap: 0;
+  }
+  .utility .funds {
+    padding-inline: 0.38em;
+  }
+  #menu .tools button {
+    font-size: max(9px, 2.6vw);
+    max-width: var(--tap);
+    overflow-wrap: anywhere;
+  }
+}
+@media (orientation: portrait) and (max-height: 678px) {
+  .hero-copy :is(.moves, .hero-build) {
+    margin-top: 0;
+  }
+  .hero-copy h2, :lang(en) .hero-copy h2 {
+    margin-block: 0.06em;
+  }
+  #menu .playbook.trio {
+    row-gap: 4px;
+  }
+  .hero-role {
+    gap: 0.24em;
+  }
+}
+@media (orientation: landscape) and (max-height: 370px) {
+  #menu .tools {
+    top: calc(var(--top) + 13.6vh);
+  }
+  .hero-copy :is(.moves, .hero-build) {
+    margin-top: 0.15em;
+  }
+  .hero-copy h2, :lang(en) .hero-copy h2 {
+    margin-block: 0.1em;
+  }
+  #menu .cast {
+    bottom: var(--bottom);
+    gap: 0;
+  }
+  #menu .launch span {
+    min-height: 38px;
+  }
+  .hero-role {
+    gap: 0.32em;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1442,7 +1223,7 @@ dialog.mh-meta,
   color: var(--edge);
   margin-top: 0.84em;
   padding: 0.28em 0.1em 0.28em 0.35em;
-  min-height: 32px;
+  min-height: var(--tap);
   background: linear-gradient(110deg, #052e40ed, #0a253bbe);
   border: 1px solid #fad39477;
   border-radius: 6px;
@@ -1462,7 +1243,6 @@ dialog.mh-meta,
   .hero-copy .hero-build {
     margin-top: 0.55em;
     gap: 0.1em;
-    min-height: 26px;
   }
   .hero-build span svg {
     width: min(1.85em, 5.3vw);
@@ -1477,11 +1257,14 @@ dialog.mh-meta,
   }
 }
 @media (max-width: 720px) and (orientation: landscape) {
-  #menu .tools button {
-    min-width: 3.35em;
-  }
   #menu .tools {
-    gap: 0.55em;
+    gap: 0.1em;
+  }
+  .utility {
+    gap: 3px;
+  }
+  .utility .funds {
+    padding-inline: 0.55em;
   }
 }
 #menu .tools button {
@@ -1499,38 +1282,4 @@ body[data-finale] :is(#match, .bc-hud) {
 body[data-finale] :is(#match, .bc-hud),
 body[data-finale] :is(#match, .bc-hud) * {
   pointer-events: none !important;
-}
-
-/* Settings share a row per pair on a short screen. Keep the bottom actions
-   reachable without scrolling the audio controls underneath a finger. */
-@media (orientation: landscape) and (max-height: 480px) {
-  .prompt:has([data-hero-voices]) {
-    width: min(94vw, 42em);
-  }
-  .prompt:has([data-hero-voices]) section {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 1.5em;
-    padding: 0.32em 1.2em 0.82em;
-  }
-  .prompt:has([data-hero-voices]) :is(label:first-child:has(select), p, footer) {
-    grid-column: 1 / -1;
-  }
-  .prompt:has([data-hero-voices]) label {
-    min-width: 0;
-    min-height: clamp(34px, 12.8dvh, 48px);
-    gap: 0.6em;
-  }
-  .prompt:has([data-hero-voices]) input {
-    min-width: 0;
-  }
-  .prompt:has([data-hero-voices]) input[type='range'] {
-    width: 64%;
-  }
-  .prompt:has([data-hero-voices]) footer {
-    margin-top: 0.6em;
-  }
-  .prompt:has([data-hero-voices]) footer button {
-    padding-inline: 0.66em;
-  }
 }

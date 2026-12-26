@@ -1,0 +1,234 @@
+@font-face {
+  font-family: Cloudrise;
+  src: url('/fonts/Cloudrise.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: Daybreak;
+  src: url('/fonts/Daybreak.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: Cinzel;
+  src: url('/fonts/cinzel.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+:root {
+  /* One scale for phone controls, large screens and TV. A visual glyph
+     may be smaller than its hit area. Use --tap on the interactive node. */
+  --tap: 44px;
+  --pad-xs: clamp(4px, 0.75dvh, 8px);
+  --pad-sm: clamp(8px, 1.4dvh, 14px);
+  --pad-md: clamp(12px, 2.1dvh, 22px);
+  --ui-radius: 8px;
+  --ui-panel-radius: clamp(12px, 2.3dvh, 20px);
+  --ui-paper: #fff7e1;
+  --ui-subtle: #b8d8d9;
+  --ui-gold: #ffdf96;
+  --ui-jade: #79f2d6;
+  --ui-focus: #92ffed;
+  --ui-blue: #8adbff;
+  --ui-red: #ffad98;
+  --ui-rim: #e4c27f;
+  --ui-line: #c9e6ed39;
+  --ui-rule: #edcf8b55;
+  --ui-well: #062433;
+  --ui-panel:
+    radial-gradient(ellipse at 14% 0%, #26777c55, transparent 64%),
+    linear-gradient(148deg, #123f50fa, #081f31fc 70%, #103340fa);
+  --ui-shadow: inset 0 0 0 3px #071f2c, inset 0 0 0 4px #eccb7f38, 0 14px 48px #00142188;
+  --ui-button: linear-gradient(165deg, #295a69ba, #103645d9);
+  --ui-pressed: linear-gradient(130deg, #126b6d, #124455);
+  --ui-pressed-shadow: inset 0 0 0 1px #81eeda40, inset 0 -3px 0 #0e303b4d;
+  --ui-primary: linear-gradient(178deg, #fff3bb, #ffd57c 53%, #efae54);
+  --ui-primary-text: #492907;
+  --ui-primary-shadow: inset 0 1px 0 #fffde4, inset 0 -2px 0 #b3682c61, 0 2px 4px #04203040;
+  --ui-backdrop: #031927b3;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-width: calc(100vw - var(--safe-left) - var(--safe-right));
+  --safe-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  font-family: var(--body);
+  color: var(--ui-paper);
+  --body: system-ui, Cloudrise, sans-serif;
+  --display: Cinzel, Daybreak, Cloudrise, serif;
+  --edge: var(--ui-gold);
+  --light: var(--ui-paper);
+  --deep: #0a2738;
+  --brass: linear-gradient(146deg, #fff9de, #d28f39 22%, #fff2ba 49%, #ad6c20 75%, #ffeaaa);
+  --ink: var(--ui-panel);
+  --left: max(var(--safe-left), 3.6vw);
+  --right: max(var(--safe-right), 3.6vw);
+  --top: max(var(--safe-top), 3.9vh);
+  --bottom: max(var(--safe-bottom), 4vh);
+  --t: clamp(11px, min(1.24vw, 2.3vh), 23px);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+html,
+body,
+*,
+*::before,
+*::after {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  height: 100lvh;
+  min-height: 100dvh;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  overflow: hidden;
+  background: #0c3741;
+}
+body {
+  position: relative;
+  isolation: isolate;
+}
+:where(h1, h2, h3, p, button, select) {
+  margin: 0;
+}
+:where(button, select, input) {
+  color: inherit;
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding: 0;
+  background: none;
+}
+:where(button):focus-visible,
+:where(select):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+:where(input) {
+  cursor: text;
+}
+button:disabled {
+  cursor: default;
+}
+:where(button svg) {
+  vertical-align: middle;
+  display: inline-block;
+  flex-shrink: 0;
+  pointer-events: none;
+  fill: currentColor;
+}
+:where(img) {
+  user-select: none;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+:where(button) {
+  transition:
+    filter 0.15s ease,
+    transform 0.15s ease;
+}
+@media (hover: hover) {
+  :where(button):enabled:hover {
+    filter: brightness(1.13);
+  }
+}
+:where(button):enabled:active {
+  transform: scale(0.965);
+}
+[hidden] {
+  display: none !important;
+}
+
+/* Flexible player names and native controls must be able to shrink inside
+   both dialog grids and the narrow portrait editor. */
+:where(input, textarea, select) {
+  min-width: 0;
+}
+/* Retain the platform's picker while giving closed selects the same arrow
+   in Safari and Chromium. The record sleeve has its own visible label. */
+:root body select:not([data-track-mode], [multiple]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-inline-end: 1.3em;
+  background-image:
+    linear-gradient(45deg, transparent 48%, var(--ui-gold) 50% 70%, transparent 72%),
+    linear-gradient(-45deg, transparent 48%, var(--ui-gold) 50% 70%, transparent 72%);
+  background-position:
+    right 0.69em center,
+    right 0.35em center;
+  background-size: 0.35em 0.4em;
+  background-repeat: no-repeat;
+}
+select option {
+  color: var(--ui-paper);
+  background: var(--ui-well);
+}
+:where(input, textarea):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -2px;
+}
+:where(dialog) {
+  overscroll-behavior: contain;
+  max-width: calc(var(--safe-width) - 12px);
+  max-height: calc(var(--safe-height) - 12px);
+}
+:where(dialog)::backdrop {
+  background: var(--ui-backdrop);
+}
+:where(.prompt, .mh-meta, .bd-desk, .ml-lobby, .bp, .ad-root, .mh-dialog, .br-report) :where(button, select) {
+  min-height: var(--tap);
+  min-width: var(--tap);
+}
+:where(.ml-lobby, .mh-meta, .prompt, .bd-desk, .mh-dialog, .bp)
+  :where(input[type='text'], input:not([type]), textarea, select) {
+  font-size: max(16px, 1em);
+}
+:where(.ui-action, .ui-close) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42em;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0.42em 0.85em;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: var(--ui-button);
+  color: var(--ui-paper);
+  font-weight: 700;
+}
+:where(.ui-close) {
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ui-gold);
+  background: var(--ui-well);
+  flex: none;
+}
+:where(.ui-action, .ui-close):focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: -3px;
+}
+:where(.ui-action)[aria-pressed='true'] {
+  background: var(--ui-pressed);
+  border-color: var(--ui-jade);
+  box-shadow: var(--ui-pressed-shadow);
+}

@@ -100,5 +100,6 @@ test('milestones preserve simultaneous honors, separate bosses, and exclude crys
   assert.match(legend('cn', log.milestones), /团灭/)
   const svg = goldChart('en', log, 320, 194)
   assert.equal(svg.match(/data-pin=/g)?.length, 5)
+  assert.equal(svg.match(/width="44" height="44" fill="transparent"/g)?.length, 5)
   assert.doesNotMatch(svg, /NaN|Infinity/)
 })

@@ -21,7 +21,8 @@ import {
   roles,
   spells,
 } from './words.ts'
-import { chooseSpell, help, settings, skills } from './dialog.ts'
+import { chooseSpell, help, skills } from './dialog.ts'
+import { settings } from './settings.ts'
 import './home.css'
 
 const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor" aria-hidden="true">
@@ -163,7 +164,7 @@ export class Home {
     select.title = details
     select.setAttribute('aria-description', details)
     bonus.title = details
-    bonus.textContent = difficultyBonus(prefs.lang, prefs.difficulty)
+    bonus.textContent = prefs.difficulty === 'normal' ? '100%' : difficultyBonus(prefs.lang, prefs.difficulty)
   }
   options(): Options {
     const player: PickConfig = {
@@ -261,7 +262,7 @@ export class Home {
         <div class="epithet">${flower}${tr(l, h.title)}</div>
         <h2 class="${id === 'sigma' ? 'wide-name' : ''}">${tr(l, h.name)}</h2>
         <div class="hero-role">${icon(h.lanes[0], 18)} ${h.lanes.map((r) => tr(l, lanes[r])).join(' / ')}<i></i>${tr(l, roles[h.role])}</div>
-        <div class="moves">${[h.passive, ...h.skills].map((s, i) => `<button class="medallion" data-act="skills" title="${tr(l, s.name)}" aria-label="${tr(l, s.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</button>`).join('')}</div>
+        <div class="moves"><button data-act="skills" aria-label="${t('查看技能', 'View abilities', '查看技能')}">${[h.passive, ...h.skills].map((s, i) => `<span class="medallion" title="${tr(l, s.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</span>`).join('')}</button></div>
         <button data-meta="prep" class="hero-build" aria-label="${t('編輯出裝', 'Edit build', '编辑出装')}">
           ${this.profile
             .loadout(id, p.mode)

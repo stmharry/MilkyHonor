@@ -42,6 +42,7 @@ export class Desk {
     private portrait: Portrait,
     s: DeskState,
     actions: Actions,
+    unlock: HTMLButtonElement,
   ) {
     const t = this.t,
       el = this.root
@@ -62,6 +63,7 @@ export class Desk {
         <button class="bd-pin" type="submit" data-cast-join>${t('進入觀戰', 'Watch', '进入观战')} ${icon('right', 16)}</button>
       </form>
     </div>`
+    el.querySelector('h1')!.after(unlock)
     this.address = el.querySelector('[data-cast-server]')!
     this.address.value = s.address
     this.code = el.querySelector('[data-cast-code]')!
@@ -125,7 +127,7 @@ export class Desk {
         : t('開啟語音播報', 'Enable voice commentary', '开启语音播报')
     }
     badge.dataset.castDelay = String(s.delay)
-    badge.textContent = s.delay ? t('10s 延遲', '10s delay', '10s 延迟') : t('0s 直播', '0s live')
+    badge.textContent = s.delay ? t('10s 延遲', '10s delay', '10s 延迟') : t('0s 直播', '0s Live')
     this.root.querySelector('[data-cast-auto]')!.setAttribute('aria-pressed', String(!s.pin && online))
     const status = this.root.querySelector<HTMLElement>('.bd-status')!
     status.classList.toggle('bd-alert', !!s.error)

@@ -15,6 +15,7 @@ import { portrait } from './ui/words.ts'
 import { Sound } from './view/audio.ts'
 import type { Showcase } from './view/showcase.ts'
 import type { Surface } from './view/surface.ts'
+import './ui/system.css'
 import './home.css'
 
 // Safari emits dedicated pinch gestures. Leave touch and pointer streams

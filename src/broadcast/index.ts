@@ -1,5 +1,6 @@
 import type { Frame, Lang } from '../sim/types.ts'
 import type { BuildMonitor } from '../build.ts'
+import { icon } from '../ui/icons.ts'
 import { tr, tx } from '../i18n.ts'
 import type { Sfx } from '../view/sfx.ts'
 import type { Surface } from '../view/surface.ts'
@@ -19,6 +20,7 @@ const minReportSeconds = 1.5
 type Sample = { code: string; frame: Frame; timeline: Timeline }
 
 export class Broadcast {
+  private readonly unlock = document.createElement('button')
   private socket?: string
   private speech?: CommentarySpeech
   private watch?: Watch
@@ -50,6 +52,11 @@ export class Broadcast {
     private readonly sound?: Sfx,
     private readonly updates?: BuildMonitor,
   ) {
+    this.unlock.hidden = true
+    this.unlock.type = 'button'
+    this.unlock.dataset.voiceUnlock = ''
+    this.unlock.innerHTML = icon('sound', 20) + tx(lang, '點一下開啟聲音', 'Tap for sound', '点一下开启声音')
+    this.unlock.onclick = () => this.speech?.resumeFromGesture()
     const p = page()
     const query = p.searchParams
     const pin = direct ? query.get('room') : null
@@ -112,7 +119,7 @@ export class Broadcast {
         voice: this.actions.voice,
         delay: (value) => this.switchClock(value),
         watch: (code, address) => this.connect(code, address),
-      })
+      }, this.unlock)
   }
 
   private fail(message: string) {
@@ -257,7 +264,7 @@ export class Broadcast {
       this.reporter = new Reporter(this.lang, this.speech, timeline.seed ?? Number(code))
       this.state.speechAvailable = this.reporter.available
       this.reporter.setVoice(this.state.voice)
-      this.hud = new BroadcastHud(this.host, this.lang, this.portrait, this.actions)
+      this.hud = new BroadcastHud(this.host, this.lang, this.portrait, this.actions, this.unlock)
     }
     this.state.calls = this.reporter!.update(frame, timeline)
     this.refresh()
@@ -274,6 +281,8 @@ export class Broadcast {
   }
 
   draw(dt: number) {
+    const locked = !!this.speech?.needsGesture
+    if (this.unlock.hidden === locked) this.unlock.hidden = !locked
     if (this.report) {
       this.reportAge += dt
       if (this.pending && this.reportAge >= minReportSeconds) {

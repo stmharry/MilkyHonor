@@ -114,6 +114,14 @@ export class CommentarySpeech {
   get available() {
     return !!(this.engine || this.synth)
   }
+  // A suspended context can have a fully decoded line. Keep that line and
+  // its provider while offering a gesture distinct from the mute switch.
+  get needsGesture() {
+    return !!(this.enabled && this.audio && this.audio.state !== 'running' && this.audio.state !== 'closed')
+  }
+  resumeFromGesture() {
+    if (this.needsGesture) this.unlock()
+  }
   get voice() {
     return this.enabled
   }

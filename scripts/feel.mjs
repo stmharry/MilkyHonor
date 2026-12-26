@@ -112,6 +112,7 @@ await playTest(
       }),
     )
     await tap('[data-act=settings]')
+    await tap('[data-settings-tab=display]')
     await page.locator(settings + ' [data-quality]').selectOption('battery')
     for (const [w, h] of [
       [320, 568],
@@ -119,11 +120,16 @@ await playTest(
       [844, 390],
     ]) {
       await resize(w, h)
+      await fit(['[data-show-fps]', '[data-quality]', '[data-locale]'])
+      await shot('settings-display-' + w)
+      await tap('[data-settings-tab=controls]')
       await page.locator('[data-haptics]').scrollIntoViewIfNeeded()
-      await fit(['[data-show-fps]', '[data-haptics]'])
-      await shot('settings-' + w)
+      await fit(['[data-haptics]'])
+      await shot('settings-controls-' + w)
+      await tap('[data-settings-tab=display]')
     }
     await tap('[data-show-fps]')
+    await tap('[data-settings-tab=controls]')
     await tap('[data-haptics]')
     await done()
     const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('milky-honor.preferences.1')))
@@ -237,7 +243,9 @@ await playTest(
     await page.waitForFunction(() => window.feedback.taps.length === 2)
     assert.equal(player.score.kills, 1)
     await tap('[data-menu]')
+    await tap('[data-settings-tab=display]')
     await tap('[data-show-fps]')
+    await tap('[data-settings-tab=audio]')
     await tap('[data-mute]')
     await done()
     await page.locator('[data-fps]').waitFor({ state: 'detached' })

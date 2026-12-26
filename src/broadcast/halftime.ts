@@ -122,7 +122,7 @@ export class Halftime {
   private schedule() {
     clearTimeout(this.rotation)
     const t = this.t
-    this.toggle.textContent = this.paused ? t('輪播', 'Play', '轮播') : t('暫停', 'Pause', '暂停')
+    this.toggle.textContent = this.paused ? t('輪播', 'Rotate', '轮播') : t('暫停', 'Pause', '暂停')
     this.toggle.setAttribute('aria-pressed', String(!this.paused))
     if (!this.board || this.stop.signal.aborted || this.shell.hidden) return
     const tabs = this.available()

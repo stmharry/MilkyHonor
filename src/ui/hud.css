@@ -1,18 +1,18 @@
 .mh-root {
-  --rim: #dcb76f;
-  --paper: #fff4d8;
-  --faint: #bfdbd8;
-  --gold: #ffd782;
-  --well: #061d29;
-  --panel: linear-gradient(155deg, #194856f5, #0a2736f5 65%, #0e3341f5);
-  --fine: 1px solid #eed39845;
+  --rim: var(--ui-rim);
+  --paper: var(--ui-paper);
+  --faint: var(--ui-subtle);
+  --gold: var(--ui-gold);
+  --well: var(--ui-well);
+  --panel: var(--ui-panel);
+  --fine: 1px solid var(--ui-rule);
   --edge: 1px solid var(--rim);
   --shade: 0 2px 7px #00112265, inset 0 0 0 2px #061d299c, inset 0 0 0 3px #ffda8826;
   --gap: clamp(5px, 1.6vh, 12px);
-  --top: max(env(safe-area-inset-top), var(--gap));
-  --bottom: max(env(safe-area-inset-bottom), var(--gap));
-  --left: max(env(safe-area-inset-left), var(--gap));
-  --right: max(env(safe-area-inset-right), var(--gap));
+  --top: max(var(--safe-top), var(--gap));
+  --bottom: max(var(--safe-bottom), var(--gap));
+  --left: max(var(--safe-left), var(--gap));
+  --right: max(var(--safe-right), var(--gap));
   /* Share the joystick boundary with the controls. Reserve room for both
      targets, their gutters and the top inset before sizing either minimap. */
   --wallet: clamp(44px, 10.5vh, 54px);
@@ -21,9 +21,9 @@
   --map-space: calc(var(--stick-top) - var(--top) - var(--wallet) - var(--offer) - 8px - var(--gap));
   --map: min(30vh, 21vw, 204px, var(--map-space));
   --supply-width: calc(2 * var(--offer-width) + 4px);
-  --tool: clamp(38px, 12.3dvh, 44px);
+  --tool: var(--tap);
   --below-tools: calc(var(--tool) + 5px);
-  --locks-bottom: max(var(--stick-top), calc(var(--wheel-unit) * 4.05 + env(safe-area-inset-bottom, 0px) + var(--gap)));
+  --locks-bottom: max(var(--stick-top), calc(var(--wheel-unit) * 4.05 + var(--safe-bottom) + var(--gap)));
   /* Reserve both rows and the full settings bar on short landscape screens. */
   --lock-size: min(clamp(44px, 10dvh, 54px), (var(--battle-height) - var(--locks-bottom) - var(--top) - var(--tool) - var(--gap) - 7px) / 2);
   position: absolute;
@@ -73,7 +73,7 @@
   cursor: default;
 }
 .mh-root button:focus-visible {
-  outline: 2px solid #7fffe6;
+  outline: 2px solid var(--ui-focus);
   outline-offset: -2px;
 }
 .mh-root button:active:not(:disabled) {
@@ -95,10 +95,10 @@
   border-radius: 50%;
 }
 .mh-side-0 {
-  --side: #7cd8ff;
+  --side: var(--ui-blue);
 }
 .mh-side-1 {
-  --side: #ff9181;
+  --side: var(--ui-red);
 }
 .mh-side-2 {
   --side: var(--gold);
@@ -504,6 +504,8 @@
 }
 .mh-respawn {
   top: 38%;
+  width: max-content;
+  white-space: nowrap;
   padding: 0.4em 1.2em;
   background: #0d2639df;
   border: var(--fine);
@@ -563,10 +565,10 @@
   min-height: 0;
   min-width: 0;
   display: grid;
-  grid-template-rows: clamp(36px, 10vh, 58px) minmax(0, 1fr);
+  grid-template-rows: clamp(var(--tap), 10vh, 58px) minmax(0, 1fr);
   overflow: hidden;
-  border-radius: 14px;
-  background: radial-gradient(ellipse at 30% 0%, #1e5060f7, #081f2cfb 75%);
+  border-radius: var(--ui-panel-radius);
+  background: var(--ui-panel);
   box-shadow:
     var(--shade),
     0 10px 46px #00172888;
@@ -596,7 +598,7 @@
 .mh-dialog > header button {
   position: absolute;
   right: 0;
-  width: 42px;
+  width: var(--tap);
   height: 100%;
 }
 .mh-content {
@@ -715,9 +717,20 @@
   width: 100%;
   height: 100%;
 }
+.mh-root .mh-dialog:has(.mh-skills) {
+  height: fit-content;
+  max-height: 100%;
+  width: min(100%, 54em);
+}
 .mh-skills {
   align-content: start;
-  gap: 1em;
+  gap: var(--pad-sm);
+  padding: var(--pad-md);
+}
+.mh-skills section > svg {
+  flex: none;
+  width: clamp(42px, 4vw, 58px);
+  height: auto;
 }
 @media (max-width: 550px) {
   .mh-skills {
@@ -743,8 +756,10 @@
 }
 .mh-skills section {
   align-items: flex-start;
-  border-top: var(--fine);
-  padding: 0.65em 0.3em;
+  border: var(--fine);
+  border-radius: var(--ui-radius);
+  background: #092a3988;
+  padding: var(--pad-sm);
 }
 .mh-skills section > div {
   min-width: 0;
@@ -776,8 +791,8 @@
     gap: 5px;
   }
   .mh-skills section > svg {
-    width: 34px;
-    height: 34px;
+    width: 38px;
+    height: 38px;
   }
 }
 
@@ -786,7 +801,7 @@
 .mh-shade:has(.mh-market) {
   place-items: start;
   background: #03162366;
-  --shop-header: clamp(45px, 10vh, 54px);
+  --shop-header: clamp(46px, 10vh, 54px);
 }
 .mh-root .mh-dialog:has(.mh-market) {
   width: min(940px, 94%);
@@ -801,14 +816,14 @@
 @media (orientation: portrait) {
   .mh-root .mh-dialog:has(.mh-market) {
     width: min(940px, 96%);
-    height: min(740px, 84%);
+    height: min(810px, 90%);
   }
 }
 .mh-content:has(.mh-market) {
   container: shop / size;
 }
 .mh-market {
-  --piece: clamp(38px, min(7.2cqi, 11.3vh), 54px);
+  --piece: clamp(var(--tap), min(7.2cqi, 11.3vh), 54px);
   --tray: clamp(54px, 12.5vh, 68px);
   --gap: clamp(4px, 1.15vh, 9px);
   position: relative;
@@ -838,12 +853,12 @@
 }
 .mh-presets button {
   min-width: 0;
-  min-height: clamp(38px, 9vh, 48px);
+  min-height: clamp(var(--tap), 9vh, 48px);
   padding: 2px;
   color: var(--faint);
   border: var(--fine);
-  border-radius: 6px;
-  background: #0d3040;
+  border-radius: var(--ui-radius);
+  background: var(--ui-button);
   font-size: 0.94em;
   text-wrap: balance;
 }
@@ -855,12 +870,12 @@
   padding: 4px 3px;
   border-right: var(--fine);
   display: grid;
-  grid-auto-rows: minmax(39px, 1fr);
+  grid-auto-rows: minmax(var(--tap), 1fr);
   max-height: 100%;
 }
 .mh-market nav button {
   width: 100%;
-  min-height: 39px;
+  min-height: var(--tap);
   color: var(--faint);
   border: 1px solid transparent;
   border-radius: 5px;
@@ -876,13 +891,14 @@
 .mh-market button[aria-pressed='true'] {
   color: var(--gold);
   border-color: var(--rim);
-  background: linear-gradient(125deg, #af803f4d, #ffee9422);
-  box-shadow: inset 0 0 0.8em #ffbd5433;
+  background: var(--ui-pressed);
+  box-shadow: var(--ui-pressed-shadow);
 }
 .mh-shelf {
   grid-area: 2 / 2;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   gap: var(--gap);
   padding: var(--gap);
   align-content: start;
@@ -890,6 +906,7 @@
 .mh-shelf button {
   position: relative;
   min-width: 0;
+  min-height: min-content;
   flex-direction: column;
   gap: 2px;
   padding: 4px 2px;
@@ -910,6 +927,11 @@
   text-wrap: balance;
 }
 .mh-shelf strong {
+  /* Prices are atomic. Never let the market's long-name wrapping rule
+     separate the last digit from the other three. */
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-variant-numeric: tabular-nums;
   flex-wrap: wrap;
   font-size: 1.04em;
   font-weight: 800;
@@ -956,8 +978,8 @@
   color: var(--gold);
 }
 .mh-details header button {
-  min-width: 38px;
-  height: 40px;
+  min-width: var(--tap);
+  height: var(--tap);
   border: var(--fine);
   border-radius: 5px;
 }
@@ -981,7 +1003,7 @@
   margin: 0.45em 0;
 }
 .mh-swaps:focus-visible {
-  outline: 2px solid #7fffe6;
+  outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
 }
 .mh-swaps small {
@@ -1039,9 +1061,12 @@
   right: 8%;
 }
 .mh-branches > div {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 var(--tap);
+  min-width: var(--tap);
   position: relative;
+}
+.mh-branches {
+  flex-wrap: wrap;
 }
 .mh-branches > div::before {
   content: '';
@@ -1069,8 +1094,12 @@
   gap: 2px;
   margin-bottom: 0;
 }
+.mh-details > .mh-branches > div:has(.mh-branches > :nth-child(2)) {
+  flex-grow: 2;
+  flex-basis: calc(2 * var(--tap) + 2px);
+}
 .mh-branches .mh-branches button {
-  width: calc(var(--piece) * 0.85);
+  width: max(var(--tap), calc(var(--piece) * 0.85));
 }
 .mh-branches button svg:first-child,
 .mh-upgrades svg,
@@ -1118,9 +1147,9 @@
   letter-spacing: -.02em;
 }
 .mh-market footer :is(button, i) {
-  width: min(var(--tray) - 6px, 8.3cqi);
-  min-width: 0;
-  min-height: 42px;
+  width: max(var(--tap), min(var(--tray) - 6px, 8.3cqi));
+  min-width: var(--tap);
+  min-height: var(--tap);
 }
 .mh-market footer [aria-pressed='true'],
 .mh-market .mh-shelf [aria-pressed='true'] {
@@ -1205,15 +1234,14 @@
 @media (orientation: portrait) {
   .mh-root {
     --offer: clamp(54px, 15.8vw, 68px);
-    --tool: clamp(40px, 11.3vw, 44px);
     --lock-size: var(--tool);
     --offer-width: clamp(58px, 16.8vw, 80px);
     --wallet: clamp(46px, 12.5vw, 54px);
-    --portrait-tab: clamp(40px, 11vw, 48px);
+    --portrait-tab: clamp(var(--tap), 11vw, 48px);
     --locks-bottom: max(
       28vh,
       calc(
-        var(--wheel-unit) * 5.4 + var(--portrait-tab) + env(safe-area-inset-bottom, 0px) + var(--gap) + 5px
+        var(--wheel-unit) * 5.4 + var(--portrait-tab) + var(--safe-bottom) + var(--gap) + 5px
       )
     );
   }
@@ -1309,7 +1337,7 @@
 }
 .mh-market .mh-order-queue button {
   position: relative;
-  height: 84%;
+  height: max(var(--tap), 84%);
   aspect-ratio: 1;
   border: 1px solid var(--gold);
   border-radius: 6px;
@@ -1406,13 +1434,13 @@
     display: flex;
     flex-direction: column;
     padding: 2px;
-    min-height: 38px;
+    min-height: var(--tap);
   }
   .mh-swaps button svg {
     display: none;
   }
 }
-@container shop (min-width: 770px) {
+@container shop (min-width: 832px) {
   .mh-shelf:not(.mh-plan) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -1442,7 +1470,7 @@
     font-size: clamp(12px, 1.82cqi, 14px);
   }
   .mh-market:lang(en) {
-    --piece: clamp(38px, min(7.2cqi, 10vh), 48px);
+    --piece: clamp(var(--tap), min(7.2cqi, 10vh), 48px);
   }
   .mh-market:lang(en) .mh-shelf button {
     font-size: 12px;
@@ -1464,22 +1492,41 @@
      the icon, and their real line count determines the row height. */
   .mh-market .mh-shelf button {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-rows: auto minmax(max-content, 1fr);
     padding: 2px 3px;
     align-items: center;
     column-gap: 1px;
     row-gap: 1px;
     line-height: 1.09;
   }
+  .mh-market .mh-shelf button > svg {
+    grid-area: 1 / 1;
+    width: min(100%, clamp(38px, 5.1cqi, 44px));
+    height: clamp(38px, 5.1cqi, 44px);
+    justify-self: center;
+  }
+  .mh-shelf i {
+    /* Overlay the art cell. An absolutely positioned grid child with an
+       implicit row end uses the whole card as its containing block. */
+    position: relative;
+    grid-area: 1 / 1;
+    place-self: end start;
+    inset: auto;
+    padding: 1px 2px;
+    font-size: 10px;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
   .mh-market .mh-shelf button > span {
     grid-area: 2 / 1 / 3 / -1;
+    overflow-wrap: anywhere;
   }
   .mh-shelf strong {
     grid-area: 1 / 2;
     flex-direction: column;
     gap: 2px;
-    font-size: clamp(12px, 1.9cqi, 15px);
+    font-size: clamp(12px, 1.75cqi, 14px);
   }
   .mh-shelf small {
     font-size: .84em;
@@ -1497,18 +1544,18 @@
   /* On narrow phones the details and actions share a row below the
      catalog. The six slots get a full-width row of their own. */
   .mh-market {
-    --piece: clamp(38px, 12cqi, 50px);
+    --piece: var(--tap);
     --tray: clamp(52px, 16cqi, 66px);
     --gap: 4px;
     grid-template-columns: clamp(61px, 18%, 72px) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) clamp(144px, 24vh, 195px) var(--tray);
+    grid-template-rows: auto minmax(0, 1fr) clamp(158px, 26vh, 220px) var(--tray);
   }
   .mh-presets {
     grid-column: 1 / -1;
     padding-inline: 1px;
   }
   .mh-presets button {
-    min-height: 42px;
+    min-height: var(--tap);
     font-size: 12px;
     padding-inline: 1px;
   }
@@ -1523,6 +1570,10 @@
     gap: 2px;
     font-size: 12px;
     padding: 3px 1px;
+  }
+  .mh-shelf button > svg {
+    width: 40px;
+    height: 40px;
   }
   .mh-market section,
   .mh-aram .mh-market section {
@@ -1554,11 +1605,30 @@
   .mh-market .mh-trade svg {
     display: none;
   }
-  .mh-market .mh-order-queue button {
-    max-height: 40px;
+  .mh-market .mh-details {
+    padding: 6px;
+  }
+  .mh-details p {
+    margin: .32em 0;
+    line-height: 1.38;
+  }
+  .mh-details .mh-branches {
+    margin-block: 5px;
+    padding-top: 6px;
+  }
+  .mh-details header > svg {
+    width: 36px;
+    height: 36px;
+  }
+  .mh-details .mh-branches > div::before {
+    height: 6px;
   }
   .mh-details:has(.mh-swaps) {
     padding: 4px;
+  }
+  .mh-details:has(.mh-swaps) header b {
+    font-size: 13px;
+    line-height: 1.15;
   }
   .mh-details:has(.mh-swaps) header > svg {
     width: 26px;
@@ -1570,7 +1640,6 @@
   }
   .mh-swaps button {
     font-size: 12px;
-    min-height: 42px;
     line-height: 1.1;
   }
   .mh-market footer {
@@ -1600,10 +1669,13 @@
   }
   .mh-market footer div {
     gap: 2px;
+    overflow-x: auto;
+    touch-action: pan-x;
+    scrollbar-width: none;
   }
   .mh-market footer :is(button, i) {
     width: calc((62cqi - 55px) / 6);
-    height: 43px;
+    height: var(--tap);
   }
   .mh-market footer strong svg,
   .mh-market .mh-trade svg {
@@ -1628,15 +1700,43 @@
   .mh-market footer strong {
     font-size: 11px;
   }
-  .mh-market footer :is(button, i) {
-    width: calc((100cqi - 56px) / 6);
-  }
   .mh-details:has(.mh-swaps) {
     padding-inline: 2px;
   }
   .mh-swaps button {
     font-size: 11px;
-    min-height: 38px;
+  }
+}
+/* Reserve the full six-slot strip on very narrow phones. Display the
+   balance directly above it so the buttons stay thumb-sized. */
+@container shop (max-width: 341px) and (min-height: 338px) {
+  .mh-market {
+    --tray: 68px;
+  }
+  .mh-market:lang(en) .mh-presets:has(:nth-child(5)) {
+    grid-template-columns: 1.28fr repeat(4, 1fr);
+    gap: 2px;
+  }
+  .mh-market:lang(en) .mh-presets:has(:nth-child(5)) button {
+    font-size: 11px;
+    padding-inline: 0;
+  }
+  .mh-market footer {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+  }
+  .mh-market footer strong {
+    font-size: 12px;
+  }
+  .mh-market footer :is(button, i) {
+    width: var(--tap);
+    height: var(--tap);
+  }
+}
+@container shop (min-width: 511px) and (max-width: 550px) {
+  .mh-market footer div {
+    gap: 2px;
   }
 }
 @media (max-height: 480px) and (orientation: landscape) {
@@ -1668,11 +1768,47 @@
     line-height: 1.1;
   }
   .mh-swaps button {
-    min-height: clamp(35px, 10vh, 46px);
+    min-height: clamp(var(--tap), 10vh, 46px);
     line-height: 1.1;
   }
 }
 
+/* A two-line item name, sale credit and four full-height replacements
+   must all fit between presets and trade on a short landscape phone. */
+@container shop (min-width: 511px) and (max-height: 254px) {
+  .mh-market {
+    --tray: 50px;
+  }
+  .mh-market .mh-presets {
+    padding-block: 2px;
+  }
+  .mh-market .mh-shop-actions {
+    padding-block: 3px;
+  }
+  .mh-details:has(.mh-swaps) {
+    padding-top: 0;
+  }
+  .mh-details:has(.mh-swaps) header b {
+    font-size: 12px;
+    line-height: 1;
+  }
+}
+
+/* Put all lock targets in a single row on shallow screens. The open
+   communications tray owns that same space, just like aim cancellation. */
+@media (orientation: landscape) and (max-height: 359px) {
+  .mh-root {
+    --lock-size: var(--tap);
+    --locks-bottom: max(var(--stick-top), calc(2.55 * var(--wheel-unit) + var(--safe-bottom) + 74px));
+  }
+  .mh-locks {
+    width: calc(5 * var(--lock-size) + 16px);
+    gap: 4px;
+  }
+  .mh-root:has([data-signals-toggle][aria-expanded='true']) .mh-locks {
+    display: none;
+  }
+}
 /* Share one row on short phones to avoid shrinking the minimap. */
 @media (max-height: 360px) and (orientation: landscape) {
   .mh-root {

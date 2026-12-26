@@ -1,0 +1,68 @@
+# Working on 奶蛙榮耀 · Honor of Milky
+
+A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb positions of 王者榮耀 and give the family its own maps, kits and visual identity. Support offline Duel, Classic and ARAM as well as rooms with a shared TV.
+
+## Start here
+
+- Use Node.js 22.13+ and npm. Check the branch and preserve other people's work. Keep adjacent projects read-only. Only approved character art, scripts and audio belong here. Leave out adventure lore, White River, private references, local machine paths, model IDs and credentials.
+- Write copy in Traditional Chinese first. Supply English and Simplified Chinese in the same change. Keep jokes short, specific to the hero or play and deadpan in the spirit of Naiwa Hub. Skip generic bubble-tea jokes. Use the shared translation helpers and escape player text.
+- [Architecture](docs/architecture.md) covers interfaces, timing, saves and network flow. [Art](docs/art.md) covers rigs and silhouettes. [Performance](docs/performance.md) explains how to compare builds. [Sound credits](docs/sound-credits.md) records sources and licenses. See the [README](README.md) for hosting, audio setup and controls.
+
+## Change the owning layer
+
+| Path | Responsibility |
+| --- | --- |
+| `src/sim/` | Pure deterministic 20 Hz rules, heroes, orders, maps, equipment, fog and bots. Use the match clock and seeded RNG. Keep DOM, Three.js, wall time, network and global mutable match state out. |
+| `src/art/`, `src/view/` | Procedural actors, rigs and voice cues, then rendering, quality, camera, effects and Web Audio. Preserve stature, deadpan eyes and readable silhouettes. Dispose match resources. |
+| `src/ui/`, `src/home.css` | Menus, dialogs, touch controls, HUD, lobby and draft. Share tokens, panels, buttons and safe-area rules. Keep per-frame work out of menu code. |
+| `src/meta/` | Versioned saves, rank, loadouts, Arcana, cosmetics and settlement. Validate imports and preserve old saves. Award a result once. |
+| `src/net/`, `server/` | Prediction, reconciliation and wire types on the client. Rooms, validation, simulation, history, HTTP, WebSocket and speech on the host. |
+| `src/broadcast/` | Observer desk, camera direction, commentary, history, standings and reports. Load the field when needed. Keep observer and player views separate. |
+| `scripts/`, `tests/` | Build, release, executable browser scenarios, benchmarks and Node tests. Keep fixtures and debug controls outside the shipped client. |
+
+## Protect the controls
+
+- Keep the logo at top left, hero stage central, round portrait rail below, modes and Play to the right in landscape. Keep portrait usable in an installed PWA. Give portraits equal dimensions and prevent flex shrink on WebKit. Use safe insets, dynamic viewport height and 44 × 44 CSS px touch targets. Allow text editing, native selects and panel scrolling. Check two simultaneous touches.
+- Keep minimap, wallet and quick buys on the left above the floating joystick. Keep kills, clock and KDA centered at the top. Skills and settings stay at top right. Keep lock portraits, pings and emotes on the right. Preserve the bottom-right attack, minion and tower buttons, three-skill arc, recall, heal, spell and active item. Test aim, cancel, peek and pointer release.
+- Shop order is left categories, scrolling shelf, right details with actions, then six slots and gold below. Patch keyed buttons and slots in place. Only a category or preset change resets the shelf. Only a new item resets details. Preserve rail scroll, focus, momentum and the joystick. Keep quick buys, preorders, four builds, 67 completed items and atomic swaps consistent with server rules.
+- Preserve five primary pointer downs on the home logo within 2.5 s or match `<time>` within 2 s. This session-only toggle adds no VFX or XP. Round gold to integers and redact the state from opponent and TV snapshots. Keep normal scoreboard gestures intact.
+
+## Audio
+
+- Use the shared AudioContext. Retry on a genuine touch release or click even if an earlier resume is pending. Mute and backgrounding release the audio session. Resume one song on return. Avoid media elements and duplicate loops.
+- Ship only the 48 takes on the eight-hero allowlist. Selection / ultimate / takedown counts are 2/2/3 for Frog, Powder, Little, Sigma and Veil, 2/2/2 for Rabbit, 2/1/1 for Rooster and 1/1/1 for Soy. The other nine retain combat sounds with zero dialogue requests. Keep `src/art/voices.ts`, packaging and `tests/hero-clips.test.ts` aligned. Use 24 kHz mono 48 kbps CBR MP3 without ID3 or Xing. Keep all 75 sources within 864 KiB and the installed set within 544 KiB. The only long exception is the exact 39,600-byte, 6.60 s Rabbit selection master. Never re-encode it.
+- Keep the 45 CC0 cues in `sfx-sprite.mp3`, the pooled mixer, procedural fallback and credits together. Four core songs install offline. Ten more cache on first play. Preserve Auto and per-track choices and release old decoded buffers.
+- Measure decoded music at −16 LUFS, aim for ≤−1.5 dBTP and respect the quieter legacy track’s gain trim. The music bus uses 0.82× in battle and a single −5 dB dip during speech, takedowns and finales. Schedule with the audio clock. Keep the 35 ms attack and 300 ms recovery, and release every hold on stop, failure or completion. Run `npm run measure:mix` with FFmpeg, then `test:music`, `test:voice-play` and `test:sfx` in both engines.
+- Arrange only supplied or original music. Keep the roll-call rhythm, contour and phrase landmarks recognizable. Change the scale, harmony, groove, ornament and touch for each style. Give Bhangra slides and a drone, Matsuri pentatonic tension, Latin minor cadences, swing enclosures, funk blue thirds, jig modal turns and Eurobeat minor-key lift. Audition the actual encoded file and check its loop, loudness, headroom and size. Keep editable sources private.
+- TV speech uses Fish Audio `s3-pro`, then Edge, then Web Speech. Normalize Traditional Chinese to Simplified Chinese and space Latin/CJK boundaries only for synthesis. Keep provider config and the persistent cache on the host. Autoplay blocking needs an unlock gesture. Keep the pending voice and let the current sentence finish before switching.
+
+## Rooms, updates and releases
+
+- The host is authoritative. Validate HTTP hosts, origins, paths, body sizes, WS payloads, rates and room permissions before applying commands. Support trusted LAN HTTP/WS and Tailscale HTTPS/WSS. Allow additional DNS names explicitly through `MILKY_HOSTS`. Keep secrets out of client builds, logs and archives. The last 200 finished room games live in `~/.local/share/milky-honor/matches.json`. Use isolated history in tests.
+- Update both ends and bump `VERSION` in `src/net/protocol.ts` for incompatible wire changes. Test disconnects, backfill, resume, redaction and both TV delays. Use relative paths for Pages under `/MilkyHonor/` and for root LAN hosting.
+- The HTTP client checks the release marker directly. HTTPS also uses the scoped worker. Verify asset hashes before reuse. Preserve the previous offline install during a partial rollout. Keep the reload guard, defer reload in a match and leave unrelated caches alone.
+- Run from the repository root with an up-to-date lockfile. Install Playwright engines once. Capture layout checks in both engines with all three locales at 852 × 393, 393 × 852, 1440 × 900 and 1600 × 900. Inspect the actual screenshots, controls and overflow reports. Emulation cannot establish physical-device FPS or iOS audio behavior.
+
+```sh
+npm ci
+npx playwright install chromium webkit
+npm test
+npm run build
+npm run build:server
+npm run test:host
+npm run test:browser
+npm run test:webkit
+npm run test:portrait
+npm run test:multiplayer
+npm run test:shop-scroll
+npm run test:audio-start
+npm run test:layout
+MOBILE_WEBKIT=1 SHOTS=test-results/layout-webkit npm run test:layout
+npm run test:split
+npm run test:updates
+npm run test:upgrade -- "$PREVIOUS_DIST"
+```
+
+For upgrade tests point `PREVIOUS_DIST` at the previous release's complete distribution. Repeat the offline and audio checks with `MOBILE_WEBKIT=1`. Choose additional scenarios for the change, including `test:art`, `test:gestures`, `test:build-plan`, `test:equipment`, `test:music`, `test:voice-play`, `test:broadcast` and `test:halftime`.
+
+For an authorized release, update version, lockfile and changelog together. Commit tested changes to `main`, push and rebuild from the clean release commit. Run `npm run package:lan`, check the archive and start an extracted copy with `npm run lan`. Run `npm run publish:pages` only for `stmharry/MilkyHonor`. It atomically publishes the version tag and `gh-pages`. Verify the live site with `SITE=https://www.stmharry.io/MilkyHonor/ npm run verify:pages`, upgrade an existing client, reload offline and test real room clients. Keep deployment within the authorized hosts. Record measured results and remaining physical-device checks.

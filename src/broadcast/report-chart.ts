@@ -28,7 +28,7 @@ export function goldChart(lang: Lang, log: ReportLog, width: number, height: num
   const extent = Math.ceil(max / step) * step
   const left = 64,
     right = width - 25
-  const top = 15,
+  const top = 22,
     mid = (height - 22) / 2,
     bottom = mid * 2 - top
   const x = (time: number) => left + (right - left) * (time / (seconds || 1))
@@ -40,7 +40,8 @@ export function goldChart(lang: Lang, log: ReportLog, width: number, height: num
     return `<path d="M${x(t)} ${top}V${bottom}"/><text x="${x(t)}" y="${height - 3}">${clock(t)}</text>`
   }).join('')
 
-  // Anchor pins between samples, moving only the badge when nearby events collide.
+  // Preserve the time axis. Prefer a full finger-width between nearby marks,
+  // falling back to tighter rows for a dense fight on a short chart.
   const occupied: { x: number; y: number }[] = []
   let sample = 0
   const pins = log.milestones
@@ -52,18 +53,19 @@ export function goldChart(lang: Lang, log: ReportLog, width: number, height: num
       const px = x(time),
         py = y(a.lead + f * (b.lead - a.lead))
       const offset =
-        [0, -24, 24, -48, 48, -72, 72, -96, 96].find(
-          (d) =>
+        [44, 22].flatMap((gap) => [0, -1, 1, -2, 2, -3, 3, -4, 4].map((i) => ({gap, d: i * gap}))).find(
+          ({gap,d}) =>
             py + d >= top &&
             py + d <= bottom &&
-            occupied.every((p) => Math.abs(p.x - px) >= 23 || Math.abs(p.y - py - d) >= 23),
-        ) ?? 0
+            occupied.every((p) => Math.abs(p.x - px) >= gap || Math.abs(p.y - py - d) >= gap),
+        )?.d ?? 0
       occupied.push({ x: px, y: py + offset })
       const [glyph, name] = key[kind]
       const label = clock(time) + ' · ' + tr(lang, name)
       return `<g transform="translate(${px} ${py + offset})" data-team="${Number(team)}" data-pin="${kind}" data-index="${index}" role="button" tabindex="0" aria-label="${label}">
       <title>${label}</title>
-      <path d="M0 0V${-offset}" stroke="currentColor" stroke-dasharray="2 2"/>
+      <rect x="-22" y="-22" width="44" height="44" fill="transparent"/>
+      <path pointer-events="none" d="M0 0V${-offset}" stroke="currentColor" stroke-dasharray="2 2"/>
       <circle r="10" fill="#0a202f" stroke="currentColor" stroke-width="1.5"/>
       <g transform="translate(-7 -7)" fill="currentColor">${icon(glyph, 14)}</g>
     </g>`

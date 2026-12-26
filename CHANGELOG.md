@@ -1,5 +1,13 @@
 # 奶蛙榮耀 · Releases
 
+## 1.9.0 · 2026-12-26
+
+- Settings now has Audio, Display and Controls tabs. Touch targets are larger across the hero rail, room, draft and match, with safe-area spacing for installed web apps.
+- The shop keeps prices on one line, marks pre-orders on the item art and preserves your place. The minimap, left-side wallet, joystick, attack wheel and two five-tap shortcuts keep their positions.
+- The room groups host controls and keeps the team seats and ARAM bench visible. The TV desk lines up both teams and the standings show more than the leader on short screens. Use **Tap for sound** on the desk or live feed to resume a blocked commentary line.
+- 奶兔, 奶雞 and 奶皮子 bring 17 new recordings, including the full 6.60-second 奶兔 introduction. Eight heroes now have 48 active clips. The remaining nine retain their sound effects.
+- Battle music plays at 82% of lobby gain and dips by 5 dB for dialogue, takedowns and the crystal finale. Overlapping cues share one smooth dip.
+
 ## 1.8.0 · 2026-12-26
 
 - On a cold start, lifting your finger can now start music even when the initial touch left audio suspended. A successful resume also restores the mix when the browser omits its state-change event.

@@ -69,6 +69,8 @@ await playTest(
       await page.locator('[data-cast-auto][aria-pressed=true]').waitFor()
       await page.locator('[data-cast-delay="0"]').waitFor()
       await page.locator('[data-cast-voice][aria-pressed=true]').waitFor()
+      await page.locator('.bd-desk [data-voice-unlock]').waitFor()
+      await shot('unlock-desk')
       const received = once(socket, 'message')
       send('create', {
         mode: 'duel',
@@ -85,7 +87,10 @@ await playTest(
       assert.equal(pending.played, 0)
       assert(pending.requests >= 1)
       await page.locator('[data-bc-voice][aria-pressed=true]').waitFor()
-      await tap('[data-bc-director]')
+      await page.locator('.bc-hud [data-voice-unlock]').waitFor()
+      await shot('unlock-live')
+      await tap('[data-voice-unlock]')
+      await page.locator('[data-voice-unlock]').waitFor({ state: 'hidden' })
       await page.waitForFunction(() => window.probe.ended > 0)
       await page.locator('[data-bc-voice][data-mode=fish]').waitFor()
       assert.equal(await page.evaluate(() => window.probe.fallback), 0)

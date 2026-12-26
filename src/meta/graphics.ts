@@ -41,11 +41,13 @@ export function radar(labels:string[],values:number[],axes:number[]) {
   const grid=[20,40,60,80].map(r=>`<polygon points="${polygon(r)}"/>`).join('')
   const spokes=labels.map((_,i)=>`<path d="M170 118L${point(i,80)}"/>`).join('')
   const titles=labels.map((name,i)=>{
-    const [x,y]=point(i,103)
+    const [cx,y]=point(i,103)
+    // Keep both side label rows clear of a fully filled polygon.
+    const x=cx+(i===1||i===2?20:i===4||i===5?-20:0)
     const value=i===5?values[i].toFixed(1):values[i]+(i===2?'%':'')
     return `<text x="${x}" y="${y-1}">${name}<tspan x="${x}" dy="16" fill="#fff5d6" font-weight="700">${value}</tspan></text>`
   }).join('')
-  return `<svg class="radar" viewBox="0 0 340 240">
+  return `<svg class="radar" viewBox="0 -3 340 247" role="img" aria-label="${labels.map((name,i)=>name+' '+(i===5?values[i].toFixed(1):values[i])+(i===2?'%':'')).join(', ')}">
     <g fill="none" stroke="#91c6ce" stroke-opacity=".4">${grid}${spokes}</g>
     <polygon points="${polygon(80,axes)}" fill="#36e3c5" fill-opacity=".32" stroke="#36e3c5" stroke-width="2.5"/>
     ${axes.map((v,i)=>`<circle cx="${point(i,80*v)[0]}" cy="${point(i,80*v)[1]}" r="3.8" fill="#ffe8ab"/>`).join('')}

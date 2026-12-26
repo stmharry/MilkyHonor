@@ -209,8 +209,23 @@ export class BroadcastReport {
     const plot = root.querySelector<HTMLElement>('.br-plot')!
     const entries = root.querySelectorAll<HTMLElement>('[data-callout]')
     const jump = (event: Event) => {
-      const pin = (event.target as Element).closest('[data-pin]')
+      let pin = (event.target as Element).closest('[data-pin]')
       if (!pin) return
+      // Adjacent transparent targets may overlap on a dense timeline. The
+      // nearest visible badge wins, regardless of SVG painting order.
+      if (event instanceof MouseEvent && event.detail !== 0) {
+        let best = Infinity
+        for (const badge of plot.querySelectorAll('[data-pin] > circle')) {
+          const box = badge.getBoundingClientRect()
+          const dx = box.left + box.width / 2 - event.clientX
+          const dy = box.top + box.height / 2 - event.clientY
+          const distance = dx * dx + dy * dy
+          if (Math.abs(dx) <= 22 && Math.abs(dy) <= 22 && distance < best) {
+            pin = badge.parentElement!
+            best = distance
+          }
+        }
+      }
       event.preventDefault()
       const milestone = log.milestones[Number(pin.getAttribute('data-index'))]
       const index = log.calls.findIndex((c) => c.id === milestone.id)

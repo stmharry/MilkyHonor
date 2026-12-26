@@ -199,7 +199,9 @@ export class Panels {
         : ''
     this.actions = []
     const { tab, t, w, receipt: r } = this
-    const title = tab === 'result' ? this.outcome(r!.won) : w(titles[tab])
+    const title = tab === 'result'
+      ? this.secondary ? this.outcome(r!.won) : t('結算', 'Results', '结算')
+      : w(titles[tab])
     const symbol = { rank: 'ranked', prep: 'bag', wardrobe: 'wardrobe', backup: 'save', result: 'score' }[tab]
     const tools = r
       ? this.tabs(t('戰報', 'Report', '战报'), t('全場', 'Teams', '全场'))
@@ -377,7 +379,7 @@ export class Panels {
         `<main class="scroll rune-page">
         <div class="three">${runes.map((id, i) => this.button(`<b>${i + 1}</b>${rune(id)}`, select(i), 'rune', pressed(i === slot))).join('')}</div>
         <div class="tools">${t('預設', 'Preset', '预设')} ${presetList}</div>
-        <small>${t('選擇欄位後點選銘文，可重複裝備。', 'Select a slot, then a rune. Repeats stack.', '选择栏位后点击铭文，可重复装备。')}</small>
+        <small>${t('選擇欄位後點選銘文，可重複裝備。', 'Choose a slot, then an Arcana bonus. Duplicate bonuses stack.', '选择栏位后点击铭文，可重复装备。')}</small>
         <div class="three">${choices}</div>
       </main>`
       )
@@ -549,7 +551,9 @@ export class Panels {
     return (
       title +
       `<main class="overview">
-      <section class="hero-result">${this.img(me.hero)}
+      <section class="hero-result">
+        <b class="verdict${r.won ? '' : ' loss'}">${this.outcome(r.won)}</b>
+        ${this.img(me.hero)}
         <h3>${w(heroes[me.hero].name)} ${medal(me.medal)}</h3>
         <strong>${kda(m)}</strong>${rank}
       </section>

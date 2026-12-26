@@ -150,7 +150,7 @@ try {
       buffer: [canvas.width, canvas.height],
       initial: [innerHeight, document.documentElement.getBoundingClientRect().height, visualViewport.height],
       items: [...document.querySelectorAll('.hero-build span svg')].map(rect),
-      moves: [...document.querySelectorAll('.moves button')].map(rect),
+      moves: [...document.querySelectorAll('.moves .medallion')].map(rect),
       nav: [...document.querySelectorAll('.battle-nav button')].map(rect),
     }
   })

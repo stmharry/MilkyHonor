@@ -1,14 +1,14 @@
 /* The host owns scrolling. The stage can grow past this viewport, keeping the
    portrait pinned alongside long standings without a second scroll region. */
 .bpdm {
-  --p-gold: #ffdf99;
-  --p-mint: #80f3dc;
-  --p-dim: #b4cfd8;
+  --p-gold: var(--ui-gold);
+  --p-mint: var(--ui-jade);
+  --p-dim: var(--ui-subtle);
   --p-line: #b2e7ec30;
   container-type: size;
   width: 100%;
   height: 100%;
-  min-height: 200px;
+  min-height: 140px;
   color: #fff9e9;
   font: 650 clamp(14px, min(1.46vw, 2.6vh), 24px)/1.25 var(--body);
   font-variant-numeric: tabular-nums;
@@ -18,6 +18,7 @@
   box-sizing: border-box;
 }
 .bpdm button {
+  min-height: var(--tap);
   width: 100%;
   margin: 0;
   border: 1px solid var(--p-line);
@@ -342,14 +343,17 @@
     grid-column: 1/-1;
   }
 }
-@container (width >= 860px) and (height < 410px) {
+@container (width >= 660px) and (height < 410px) {
   .bpdm .bpdm-stage {
     grid-template-columns: 44% 1fr;
   }
   .bpdm .bpdm-star {
     position: sticky;
     height: 100cqh;
-    font-size: clamp(13px, min(1.6cqw, 6.5cqh), 20px);
+    font-size: clamp(12px, min(1.85cqw, 6.4cqh), 20px);
+    padding: .65em;
+    gap: .42em .75em;
+    align-content: center;
   }
 }
 @container (width < 760px) {
@@ -401,4 +405,13 @@
   .bpdm .bpdm-link {
     font-size: 12px;
   }
+}
+
+@container (width >= 660px) and (height < 240px) {
+  .bpdm .bpdm-star {
+    grid-template-columns: 26% minmax(0,1fr);
+    padding: .4em .7em;
+  }
+  .bpdm .bpdm-link { padding-top: .36em; }
+  .bpdm .bpdm-head strong { font-size: 1.85em; }
 }

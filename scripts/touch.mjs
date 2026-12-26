@@ -107,10 +107,21 @@ try {
               collisions.push([id, other])
           }
         })
-        const minimum = innerHeight >= 360 ? 44 : innerHeight >= 320 ? 37 : 28
-        for (const selector of ['.mh-score', '.mh-locks button', '.mh-tools button']) {
+        for (const selector of ['.mh-score', '.mh-locks button', '.mh-tools button', '[data-signals-toggle]']) {
           const rect = get(selector).getBoundingClientRect()
-          if (Math.min(rect.width, rect.height) < minimum - 0.5) collisions.push([selector, 'small', rect.width, rect.height])
+          if (Math.min(rect.width, rect.height) < 43.5) collisions.push([selector, 'small', rect.width, rect.height])
+        }
+        for (const button of document.querySelectorAll('.mc-btn:not([hidden])')) {
+          const r = button.getBoundingClientRect()
+          if (!r.width) continue
+          if (Math.min(r.width, r.height) < 43.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)
+            collisions.push([button.className, 'wheel bounds', r.toJSON()])
+          // Square bounds of adjacent circular targets may overlap at the
+          // corners. Hit-test the center and the usable arc of each circle.
+          for (const [x,y] of [[0,0], [.39,0], [-.39,0], [0,.39], [0,-.39]]) {
+            const hit = document.elementFromPoint(r.x + (.5+x)*r.width, r.y + (.5+y)*r.height)
+            if (!button.contains(hit)) collisions.push([button.className, x, y, hit?.className])
+          }
         }
         ghosts.forEach((el) => el.remove())
         return { bounds, collisions }

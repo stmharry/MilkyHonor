@@ -1,21 +1,21 @@
 dialog.mh-meta {
-  --brass: #ebc16c;
-  --paper: #fff5d6;
-  --jade: #50edd0;
-  --muted: #b2cfd1;
-  --edge: 1px solid #eac16d55;
+  --brass: var(--ui-gold);
+  --paper: var(--ui-paper);
+  --jade: var(--ui-jade);
+  --muted: var(--ui-subtle);
+  --edge: 1px solid var(--ui-rule);
   --gap: clamp(8px, 1.8vh, 16px);
   --pad: clamp(14px, 2.6vh, 26px);
-  --control: 42px;
+  --control: var(--tap);
   position: fixed;
-  inset: 0;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   box-sizing: border-box;
   margin: auto;
   width: min(1080px, 96vw);
   height: min(720px, 94vh);
   height: min(720px, 94dvh);
-  max-width: none;
-  max-height: none;
+  max-width: calc(var(--safe-width) - 12px);
+  max-height: calc(var(--safe-height) - 10px);
   padding: 0;
   overflow: hidden;
   pointer-events: auto;
@@ -24,11 +24,9 @@ dialog.mh-meta {
   color-scheme: dark;
   background: #0a2736;
   border: 1px solid #e8bf76ad;
-  border-radius: 22px;
+  border-radius: var(--ui-panel-radius);
   box-shadow: 0 16px 70px #01182699;
-  font:
-    600 clamp(13px, 1.9vh, 16px)/1.3 system-ui,
-    sans-serif;
+  font: 600 clamp(13px, 1.9vh, 16px)/1.3 var(--body);
   font-variant-numeric: tabular-nums;
   text-align: start;
   user-select: none;
@@ -54,13 +52,8 @@ dialog.mh-meta {
   gap: var(--gap);
   overflow: hidden;
   border-radius: inherit;
-  box-shadow:
-    inset 0 0 0 4px #071b27,
-    inset 0 0 0 5px #c5aa723b;
-  background:
-    radial-gradient(ellipse at 14% -12%, #258c8e6b, transparent 54%),
-    radial-gradient(ellipse at 95% 110%, #406eb34a, transparent 50%),
-    linear-gradient(130deg, #103a47, #082636 70%);
+  box-shadow: var(--ui-shadow);
+  background: var(--ui-panel);
   padding: var(--pad);
 }
 .mh-meta :is(header, footer, h2, h3, h4, p) {
@@ -153,9 +146,9 @@ dialog.mh-meta {
 .mh-meta :is(button, select, textarea) {
   color: var(--paper);
   min-height: var(--control);
-  border: 1px solid #9fcacb4f;
-  background: linear-gradient(180deg, #28526388, #13323c80);
-  border-radius: 10px;
+  border: 1px solid var(--ui-line);
+  background: var(--ui-button);
+  border-radius: var(--ui-radius);
   padding: 0.35em 0.9em;
   font: inherit;
   letter-spacing: normal;
@@ -163,6 +156,7 @@ dialog.mh-meta {
   cursor: pointer;
 }
 .mh-meta button {
+  min-width: var(--tap);
   display: inline-flex;
   justify-content: center;
   align-items: center;
@@ -171,10 +165,10 @@ dialog.mh-meta {
 }
 .mh-meta select {
   padding-inline: 0.6em;
-  background-color: #0d3545;
+  background-color: var(--ui-well);
 }
 .mh-meta :focus-visible {
-  outline: 2px solid #fff4b4;
+  outline: 2px solid var(--ui-focus);
   outline-offset: -3px;
 }
 @media (hover: hover) {
@@ -192,10 +186,9 @@ dialog.mh-meta {
 }
 .mh-meta button[aria-pressed='true'] {
   border-color: var(--jade);
-  background: linear-gradient(145deg, #0a6a68, #124453);
-  box-shadow:
-    inset 0 0 0 1px #78fcdf47,
-    0 0 12px #1bddbc20;
+  color: var(--ui-gold);
+  background: var(--ui-pressed);
+  box-shadow: var(--ui-pressed-shadow);
 }
 .mh-meta button.close {
   border-radius: 50%;
@@ -204,11 +197,11 @@ dialog.mh-meta {
   flex-shrink: 0;
 }
 .mh-meta button.primary {
-  background: linear-gradient(#ffe69b, #efae4e);
-  color: #102e3c;
+  background: var(--ui-primary);
+  color: var(--ui-primary-text);
   border-color: #ffeab1;
   font-weight: 800;
-  box-shadow: inset 0 -2px 0 #aa5b345c;
+  box-shadow: var(--ui-primary-shadow);
   padding-inline: 1.5em;
 }
 .mh-meta .primary .coin {
@@ -333,8 +326,8 @@ dialog.mh-meta {
   min-height: max(40px, var(--control));
   padding-inline: 0.35em;
   overflow-wrap: anywhere;
-  border-color: #eac16d66;
-  background: linear-gradient(160deg, #265261, #0c2d3a);
+  border-color: var(--ui-rule);
+  text-wrap: balance;
 }
 .mh-prep .build-picker span {
   display: grid;
@@ -347,9 +340,9 @@ dialog.mh-meta {
   background: #061f2c;
 }
 .mh-prep .build-picker [aria-pressed='true'] span {
-  background: var(--jade);
-  border-color: var(--jade);
-  color: #062e36;
+  background: var(--ui-gold);
+  border-color: var(--ui-gold);
+  color: var(--ui-primary-text);
   box-shadow: 0 0 8px #50edd055;
 }
 .mh-prep .gear-browser {
@@ -400,7 +393,6 @@ dialog.mh-meta {
   display: flex;
   align-items: center;
   gap: var(--gap);
-  --control: 44px;
 }
 .mh-prep .detail select {
   flex: none;
@@ -431,6 +423,7 @@ dialog.mh-meta {
   display: block;
   margin-top: 0.1em;
   font-size: 1em;
+  font-variant-numeric: tabular-nums;
 }
 .mh-meta .three {
   grid-template-columns: repeat(3, 1fr);
@@ -438,10 +431,16 @@ dialog.mh-meta {
 .mh-meta .rune-page {
   display: flex;
   flex-direction: column;
-  justify-content: space-evenly;
-  gap: var(--gap);
+  justify-content: flex-start;
+  gap: var(--pad-sm);
+  padding-top: var(--pad-xs);
+}
+.mh-meta .rune-page > * {
+  flex: none;
 }
 .mh-meta .rune-page .tools {
+  padding: var(--pad-xs) 0;
+  border-block: var(--edge);
   color: var(--brass);
 }
 .mh-meta .rune {
@@ -499,6 +498,15 @@ dialog.mh-meta {
   width: 100%;
   height: 100%;
   min-height: 0;
+}
+.mh-meta .hero-result .verdict {
+  font: 850 clamp(23px, 4dvh, 46px)/1.05 var(--display);
+  color: var(--ui-gold);
+  text-shadow: 0 2px 8px #01202b;
+  letter-spacing: .09em;
+}
+.mh-meta .hero-result .verdict.loss {
+  color: var(--ui-red);
 }
 .mh-meta .hero-result .face {
   height: 42%;
@@ -588,27 +596,27 @@ dialog.mh-meta {
   cursor: text;
   touch-action: pan-y;
   text-align: left;
-  font: 500 max(16px, 0.92em)/1.3 monospace;
-  background: #061c29;
+  font: 500 max(16px, 0.92em)/1.3 ui-monospace, Cloudrise, monospace;
+  background: var(--ui-well);
+}
+.mh-meta textarea::placeholder {
+  font-family: var(--body);
+  color: var(--ui-subtle);
+  opacity: 1;
 }
 
 @media (max-height: 600px), (max-width: 760px) {
   dialog.mh-meta {
     --gap: clamp(5px, 1.65vh, 10px);
     --pad: clamp(9px, 2.4vh, 14px);
-    --control: clamp(32px, 8.5vh, 38px);
-    width: calc(100vw - 12px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-    height: calc(100% - 10px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 12px - var(--safe-left) - var(--safe-right));
+    height: calc(100% - 10px - var(--safe-top) - var(--safe-bottom));
     font-size: clamp(12px, 3.15vh, 14px);
     border-radius: 14px;
   }
-  dialog.mh-prep:has(.catalog) {
-    inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
-      env(safe-area-inset-left, 0px);
-  }
   .mh-meta.mh-wardrobe {
-    margin-right: max(6px, env(safe-area-inset-right));
-    width: calc(68vw - 8px - env(safe-area-inset-right, 0px));
+    margin-right: 6px;
+    width: calc(68vw - 8px - var(--safe-right));
   }
   .mh-meta .surface {
     box-shadow:
@@ -764,6 +772,10 @@ dialog.mh-meta {
     grid-template-columns: 1fr;
     grid-template-rows: 45% minmax(0, 1fr);
   }
+  .mh-meta .transfer, .mh-meta .empty {
+    justify-content: flex-start;
+    padding-top: var(--pad-md);
+  }
   .mh-meta .rune {
     flex-direction: column;
   }
@@ -909,14 +921,11 @@ dialog.mh-meta {
     align-self: stretch;
   }
 }
-dialog.mh-meta {
-  font-family: var(--body);
-}
 
 @media (orientation: portrait) {
   dialog.mh-meta.mh-wardrobe {
     width: min(96vw, 780px);
-    margin: auto auto max(1.5dvh, env(safe-area-inset-bottom));
+    margin: auto auto 1.5dvh;
     height: 53dvh;
   }
   .mh-meta.mh-wardrobe::backdrop {
@@ -962,4 +971,48 @@ dialog.mh-meta {
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, #0c8786, #54ffe1);
+}
+
+.mh-meta :is(.ladder, .hero-result) {
+  min-height: 0;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+.mh-prep .slot[aria-pressed='true'] {
+  border-color: var(--ui-gold);
+  box-shadow: inset 0 -3px var(--ui-gold);
+}
+.mh-prep .item .coin, .mh-prep .slot b {
+  color: var(--ui-gold);
+  font-variant-numeric: tabular-nums;
+}
+.mh-meta .rune-page .tools > button {
+  flex: 0 0 auto;
+}
+@media (max-width: 410px) {
+  .mh-meta .prep-tools .face, .mh-meta.mh-result header h2 svg {
+    display: none;
+  }
+  .mh-meta .tabs button {
+    min-width: var(--tap);
+    padding-inline: .55em;
+  }
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  .mh-meta .rune-page {
+    gap: var(--pad-xs);
+  }
+  .mh-meta .hero-result .face {
+    height: 34%;
+  }
+  .mh-result .surface {
+    --gap: 4px;
+    --pad: 7px;
+  }
+  .mh-result .hero-result .verdict {
+    font-size: 1.65em;
+  }
+  .mh-result .hero-result h3 {
+    font-size: 1.12em;
+  }
 }
