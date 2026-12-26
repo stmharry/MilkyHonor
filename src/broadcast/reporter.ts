@@ -64,7 +64,6 @@ function hero(l: Lang, f: Frame, id: number) {
 }
 
 export class Reporter {
-  private speech: CommentarySpeech
   private calls: Callout[] = []
   private cursor = 0
   private previous = -Infinity
@@ -74,10 +73,8 @@ export class Reporter {
 
   constructor(
     private lang: Lang,
-    socket?: string,
-  ) {
-    this.speech = new CommentarySpeech(lang, socket)
-  }
+    private speech = new CommentarySpeech(lang),
+  ) {}
 
   get voiceMode() {
     return this.speech.mode
@@ -187,8 +184,13 @@ export class Reporter {
         labels.push(tx(l, e.streak + ' 連殺', e.streak + ' kill streak', e.streak + ' 连杀'))
       if (e.solo) labels.push(tx(l, '單殺', 'Solo kill', '单杀'))
       if (e.ambush) labels.push(tx(l, '草叢伏擊', 'Brush ambush', '草丛伏击'))
-      const attacker = hero(l, f, e.source) ?? who
-      const victim = hero(l, f, e.target) ?? tx(l, '對手', 'a rival', '对手')
+      let attacker = hero(l, f, e.source) ?? who
+      let victim = hero(l, f, e.target) ?? tx(l, '對手', 'a rival', '对手')
+      if (attacker === victim && e.team !== 2) {
+        const separator = l === 'en' ? ' ' : ''
+        attacker = who + separator + attacker
+        victim = side(l, e.team === 0 ? 1 : 0) + separator + victim
+      }
       const action = tx(
         l,
         attacker + '擊倒' + victim + '。',

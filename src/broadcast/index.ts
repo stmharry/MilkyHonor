@@ -9,6 +9,7 @@ import type { BroadcastActions, BroadcastState, Delay, Portrait, Timeline } from
 import { Desk, type DeskState } from './desk.ts'
 import { Director } from './director.ts'
 import { Reporter } from './reporter.ts'
+import { CommentarySpeech } from './speech.ts'
 import { BroadcastHud } from './hud.ts'
 import { BroadcastReport } from './report.ts'
 
@@ -18,6 +19,7 @@ const blank = (): Timeline => ({ gold: [], events: [] })
 
 export class Broadcast {
   private socket?: string
+  private speech?: CommentarySpeech
   private watch?: Watch
   private desk?: Desk
   private director?: Director
@@ -134,7 +136,12 @@ export class Broadcast {
     this.s.pin = pin || undefined
     this.state.autoFollow = !pin
     this.s.room = undefined
-    this.socket = url
+    if (this.socket !== url) {
+      this.speech?.setVoice(false)
+      this.state.voice = false
+      this.socket = url
+      this.speech = new CommentarySpeech(this.lang, url)
+    }
     this.watch = new Watch(url, this.s.pin, this.s.delay, {
       status: (status) => {
         this.state.connected = status === 'connected'
@@ -174,7 +181,7 @@ export class Broadcast {
     this.timeline = timeline
     if (!this.director) {
       this.director = new Director(this.surface, arenas[frame.mode], this.lang)
-      this.reporter = new Reporter(this.lang, this.socket)
+      this.reporter = new Reporter(this.lang, this.speech)
       this.state.speechAvailable = this.reporter.available
       this.reporter.setVoice(this.state.voice)
       this.hud = new BroadcastHud(this.host, this.lang, this.portrait, this.actions)
@@ -219,11 +226,13 @@ export class Broadcast {
     this.director = undefined
     this.hud?.dispose()
     this.hud = undefined
-    this.reporter?.dispose()
+    // The report can replace the battlefield while the victory call is
+    // still being fetched or played. The broadcast owns the audio lifetime.
     this.reporter = undefined
     this.surface.gl.clear()
   }
   private reset() {
+    this.speech?.silence()
     this.releaseField()
     this.report?.dispose()
     this.report = undefined
@@ -237,5 +246,7 @@ export class Broadcast {
     this.watch?.dispose()
     this.desk?.dispose()
     this.reset()
+    this.speech?.setVoice(false)
+    this.speech = undefined
   }
 }

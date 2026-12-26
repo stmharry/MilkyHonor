@@ -212,3 +212,117 @@ test('an HTTP 503, offline state or MP3 decoding failure falls back to each syst
     ['zh-TW', 'zh-CN', 'en-US'],
   )
 })
+
+test('a cached secondary line stays instant when the primary voice is ready to retry', async (t) => {
+  let now = 100
+  t.mock.method(performance, 'now', () => now)
+  const called: string[] = []
+  const cache = new SpeechCache(async (voice) => {
+    called.push(voice)
+    if (voice === voices.tw && now < 1000) throw Error('temporarily unavailable')
+    return mp3
+  })
+  const phrase = { lang: 'tw', text: '團滅' } as const
+  const cached = await cache.say(phrase)
+  now += 61_000
+  assert.strictEqual(await cache.say(phrase), cached)
+  assert.equal(called.length, 2)
+  assert.equal((await cache.say({ ...phrase, text: '五連絕世' })).voice, voices.tw)
+  assert.equal(called.length, 3)
+})
+
+test('priority interrupts cancel pending audio, silence clears stale requests and preserves the unlocked context', async (t) => {
+  const controllers: AbortSignal[] = []
+  const utterances: string[] = []
+  let opens = 0,
+    closes = 0
+  class Context {
+    constructor() {
+      opens++
+    }
+    state = 'running'
+    resume = async () => {}
+    close = async () => {
+      closes++
+    }
+    createBuffer = () => ({})
+    createBufferSource = () => ({ start() {}, connect() {}, disconnect() {} })
+  }
+  const fake = {
+    AudioContext: Context,
+    navigator: { onLine: true },
+    SpeechSynthesisUtterance: class {
+      constructor(public text: string) {}
+    },
+    speechSynthesis: { speak: (line: SpeechSynthesisUtterance) => utterances.push(line.text), cancel() {} },
+  }
+  Object.defineProperty(globalThis, 'window', { value: fake, configurable: true })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => {
+    const signal = options.signal!
+    controllers.push(signal)
+    return new Promise<Response>((_, reject) =>
+      signal.addEventListener('abort', () => reject(Error('aborted'))),
+    )
+  })
+  const voice = new CommentarySpeech('tw', 'ws://127.0.0.1/ws')
+  voice.setVoice(true)
+  voice.speak(call('minor'), 0)
+  voice.speak(call('ace'), 4)
+  assert.deepEqual(
+    controllers.map((s) => s.aborted),
+    [true, false],
+  )
+  voice.silence()
+  voice.setVoice(true)
+  voice.speak(call('victory'), 5)
+  assert.equal(opens, 1)
+  assert.equal(closes, 0)
+  voice.setVoice(false)
+  await wait(0)
+  assert.equal(closes, 1)
+  assert.deepEqual(
+    controllers.map((s) => s.aborted),
+    [true, true, true],
+  )
+  assert.deepEqual(utterances, [])
+})
+
+test('one newer major call can wait, stale calls and repeat lines never replay', (t) => {
+  let now = 10_000
+  t.mock.method(performance, 'now', () => now)
+  const queue: SpeechSynthesisUtterance[] = []
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {
+      SpeechSynthesisUtterance: class {
+        constructor(public text: string) {}
+      },
+      speechSynthesis: { speak: (line: SpeechSynthesisUtterance) => queue.push(line), cancel() {} },
+    },
+  })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window')
+  })
+  const voice = new CommentarySpeech('en')
+  t.after(() => voice.setVoice(false))
+  voice.setVoice(true)
+  voice.speak(call('first'), 3)
+  voice.speak(call('first'), 3)
+  voice.speak(call('minor'), 0)
+  voice.speak(call('discard'), 2)
+  voice.speak(call('second'), 3)
+  assert.equal(queue.length, 1)
+  now += 900
+  queue[0].onend?.call(queue[0], {} as SpeechSynthesisEvent)
+  assert.deepEqual(
+    queue.map((s) => s.text),
+    ['first. tea', 'second. tea'],
+  )
+  voice.speak(call('stale'), 3)
+  now += 5000
+  queue[1].onend?.call(queue[1], {} as SpeechSynthesisEvent)
+  assert.equal(queue.length, 2)
+})

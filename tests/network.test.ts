@@ -198,3 +198,14 @@ test('authoritative duel over loopback filters enemies, reconciles movement and 
   assert.deepEqual(a.errors,[])
   assert.deepEqual(b.errors,[])
 })
+
+test('a terminated match detaches both sessions so the arena can return to the menu',async t=>{
+  const game=fixture()
+  const {a,b}=await players(t,createHost('.',()=>game,new Set()))
+  const logged=t.mock.method(console,'error',()=>{})
+  game.step=()=>{throw Error('simulated terminal engine failure')}
+  await until(()=>a.errors.includes('offline')&&b.errors.includes('offline'))
+  assert.equal(logged.mock.callCount(),1)
+  assert(a.sessions[0].disconnected && b.sessions[0].disconnected)
+  assert(!a.statuses.includes('retrying'))
+})

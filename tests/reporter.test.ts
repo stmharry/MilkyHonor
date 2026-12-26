@@ -209,3 +209,23 @@ test('voice skips backlog, drops bursts, interrupts for major plays and stops on
   assert.equal(denied.update(frame, timeline).length, 1)
   assert.equal(denied.voice, false)
 })
+
+test('a mirrored pick names each side without reading either nickname aloud', () => {
+  const { frame, event, timeline } = match()
+  frame.roster[0].hero = frame.roster[1].hero = 'cat'
+  frame.time = 10
+  timeline.events.push(
+    event(1, 8),
+    event(2, 10, { team: 1, source: frame.roster[1].id, target: frame.roster[0].id }),
+  )
+  for (const [lang, blue, red] of [
+    ['tw', '藍方奶貓', '紅方奶貓'],
+    ['cn', '蓝方奶猫', '红方奶猫'],
+    ['en', 'Blue Milky Cat', 'Red Milky Cat'],
+  ] as const) {
+    const [, first, second] = new Reporter(lang).update(frame, timeline)
+    assert.ok(first.body.startsWith(blue) && first.body.includes(red), first.body)
+    assert.ok(second.body.startsWith(red) && second.body.includes(blue), second.body)
+    assert(!first.body.includes('untrusted'))
+  }
+})

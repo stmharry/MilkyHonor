@@ -128,7 +128,8 @@ export class SpeechCache {
     const started = performance.now()
     // A listed voice can be unavailable at a particular Edge region. Stay in
     // Taiwanese Mandarin, share the original deadline and periodically retry.
-    if (started >= this.retryTaiwan || this.clips.has([line.lang, primary, line.text].join('|'))) {
+    const cached = (voice: string) => this.clips.has([line.lang, voice, line.text].join('|'))
+    if (cached(primary) || (started >= this.retryTaiwan && !cached(alternate))) {
       try {
         return await this.getClip(line, primary, Math.ceil(this.deadline * 0.36))
       } catch {

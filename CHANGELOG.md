@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 0.5.1 · 2026-12-26
+
+- Let the victory call finish over the report. Preserve the unlocked sound context when switching between live and delayed pictures or following the next round. Never replay queued lines from an earlier match.
+- Match commentary identifies both sides when the same hero appears on each team. Repeated Taiwanese callouts use the cached clip immediately while new phrases can retry the preferred voice.
+- Fix the Linux user service’s working directory and failed-install recovery. Add checks for ten simultaneous players and a spectator, and for upgrading from a saved room invitation.
+
 ## 0.5.0 · 2026-12-26
 
 - Host 1v1 and 5v5 rooms from a MacBook with `npm run lan`. Scan local QR invites, choose a team and lane, carry in saved builds and fill empty seats with AI. The authoritative host handles fog, purchases, movement reconciliation, disconnections and rejoining.

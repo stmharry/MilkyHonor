@@ -45,6 +45,14 @@ await playTest(
       // game traffic and the subsequent live audio request on the real host.
       await page.addInitScript(() => {
         window.fallbackLines = []
+        window.audioStarts = 0
+        const RealAudio = window.AudioContext
+        window.AudioContext = class extends RealAudio {
+          constructor(...args) {
+            super(...args)
+            window.audioStarts++
+          }
+        }
         const original = window.fetch
         window.testSpeechOffline = true
         window.fetch = function (input, ...rest) {
@@ -56,9 +64,22 @@ await playTest(
         Object.defineProperty(window, 'speechSynthesis', {
           value: {
             speak(line) {
-              window.fallbackLines.push({ lang: line.lang, text: line.text })
+              const entry = { lang: line.lang, text: line.text, finished: false, cancelled: false }
+              window.fallbackLines.push(entry)
+              // The last utterance outlives the transition into the report.
+              setTimeout(
+                () => {
+                  if (entry.cancelled) return
+                  entry.finished = true
+                  line.onend?.()
+                },
+                line.text.includes('碎冰') ? 3400 : 1100,
+              )
             },
-            cancel() {},
+            cancel() {
+              const entry = window.fallbackLines.at(-1)
+              if (entry && !entry.finished) entry.cancelled = true
+            },
           },
           configurable: true,
         })
@@ -109,6 +130,10 @@ await playTest(
         await shot('voice')
         await tap('[data-bc-voice]')
       }
+      await page.evaluate(() => (window.testSpeechOffline = true))
+      await tap('[data-bc-voice]')
+      await page.locator('[data-bc-voice][data-mode=system]').waitFor()
+      const unlocked = await page.evaluate(() => window.audioStarts)
       assert.equal(await page.locator('[data-bc-hero]').count(), mode === 'classic' ? 10 : 2)
       assert.equal(await page.locator('[data-bc-delay]').getAttribute('data-bc-delay'), '10')
       await page.locator('[data-bc-camera=auto] [data-bc-call]').first().waitFor()
@@ -139,6 +164,9 @@ await playTest(
       await shot('live')
       await tap('[data-bc-delay]')
       await page.locator('[data-bc-delay="10"]').waitFor()
+      await page.locator('[data-bc-voice][aria-pressed=true]').waitFor()
+      assert.equal(await page.evaluate(() => window.audioStarts), unlocked)
+      console.log('Both delay switches preserved the unlocked audio context')
       for (const [w, h] of [
         [844, 390],
         [568, 320],
@@ -157,6 +185,10 @@ await playTest(
       await page.locator('[data-bc-calls] [data-bc-call]').nth(1).waitFor({ timeout: 120000 })
       await shot('ticker')
       await page.locator('[data-broadcast-report]').waitFor({ timeout: 1500000 })
+      await page.waitForFunction(() =>
+        window.fallbackLines.some((line) => line.text.includes('碎冰') && line.finished && !line.cancelled),
+      )
+      console.log('The victory call completed after the report opened')
       const count = mode === 'classic' ? 10 : 2
       assert.equal(await page.locator('[data-report-player]').count(), count)
       assert.equal(await page.locator('[data-medal]').count(), 2)

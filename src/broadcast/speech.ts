@@ -60,12 +60,19 @@ export class CommentarySpeech {
     return this.enabled
   }
 
+  // Drop the previous match or timebase without giving up the AudioContext
+  // that the operator already unlocked by tapping the voice control.
+  silence() {
+    this.next = undefined
+    this.last = -Infinity
+    this.stop()
+  }
+
   setVoice(enabled: boolean) {
+    if (this.enabled && enabled) return
     this.enabled = enabled && this.available
     if (!this.enabled) {
-      this.next = undefined
-      this.last = -Infinity
-      this.stop()
+      this.silence()
       const audio = this.audio
       this.audio = undefined
       if (audio) void audio.close().catch(() => {})
@@ -97,8 +104,12 @@ export class CommentarySpeech {
     this.current = undefined
     if (this.source) {
       this.source.onended = null
-      this.source.stop()
-      this.source.disconnect()
+      try {
+        this.source.stop()
+        this.source.disconnect()
+      } catch {
+        /* The audio device was already released. */
+      }
       this.source = undefined
     }
     if (!this.active) return
@@ -134,6 +145,14 @@ export class CommentarySpeech {
       speech.rate = 1.08
       speech.onend = speech.onerror = () => this.finish(generation)
       this.active = speech
+      // A locked phone can lose the end/error notification. Bound the wait
+      // so it cannot suppress every subsequent call of the same priority.
+      this.deadline = setTimeout(
+        () => {
+          if (this.active === speech && this.generation === generation) this.silence()
+        },
+        Math.min(40000, Math.max(12000, line.text.length * 220)),
+      )
       this.synth.speak(speech)
     } catch {
       this.synth = undefined
