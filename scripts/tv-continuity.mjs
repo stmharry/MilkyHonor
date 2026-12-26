@@ -14,6 +14,10 @@ import { playTest } from './play-test.mjs'
 
 if (process.env.SITE || process.env.ROOM_SERVER) throw Error('Use a local host for the TV rehearsal')
 const recording = readFileSync('public/voices/frog/select.mp3')
+// Headerless 48 kbps mono. Keep the long call above ten seconds even when
+// the selection voice is replaced with a shorter take.
+const longCall = Buffer.concat(Array(Math.ceil((10.3 * 6000) / recording.length)).fill(recording))
+const shortCall = Buffer.concat([recording, recording])
 const speech = new SpeechCache(
   async () => {
     throw Error('Unexpected fallback')
@@ -23,7 +27,7 @@ const speech = new SpeechCache(
   1 << 20,
   new FishAudio({ apiKey: 'fixture', model: 's3-pro', latency: 'balanced' }, async (_, init) => {
     const { text } = JSON.parse(init.body)
-    const bytes = Buffer.concat(Array(text.includes('MVP') ? 6 : 2).fill(recording))
+    const bytes = text.includes('MVP') ? longCall : shortCall
     return new Response(bytes, { headers: { 'Content-Type': 'audio/mpeg' } })
   }),
   false,
@@ -64,14 +68,14 @@ await playTest(
     })
     try {
       await once(socket, 'open')
-      await page.addInitScript((size) => {
+      await page.addInitScript((sizes) => {
         const clips = (window.clips = [])
         const decoded = new WeakSet()
         window.AudioContext = class extends window.AudioContext {
           async decodeAudioData(data) {
             const bytes = data.byteLength
             const buffer = await super.decodeAudioData(data)
-            if (bytes === size * 2 || bytes === size * 6) decoded.add(buffer)
+            if (sizes.includes(bytes)) decoded.add(buffer)
             return buffer
           }
           createBufferSource() {
@@ -101,7 +105,7 @@ await playTest(
             return source
           }
         }
-      }, recording.length)
+      }, [shortCall.length, longCall.length])
       await page.goto(new URL('?spectate=1', site).href)
       await ready()
       await page.locator('[data-cast-voice][aria-pressed=true]').waitFor()
