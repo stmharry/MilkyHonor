@@ -6,6 +6,13 @@ import { boss, building, champion, nameOf } from '../sim/units.ts'
 import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
 import type { Battle } from './battle.ts'
 
+// Older servers can send fractional amounts even to an updated client.
+export function combatText(amount: number, healing: boolean) {
+  const shown = Math.round(amount)
+  if (!Number.isFinite(shown) || shown < 1) return ''
+  return (healing ? '+' : '') + shown
+}
+
 const tau = 2 * Math.PI
 export interface Label extends Vec {
   u: Unit
@@ -311,7 +318,8 @@ export class Overlay {
         p = b.screen(e, 1.5)
       const x = p.x + Math.sin(e.id * 9) * 21,
         y = p.y - 38 * age - 9
-      const text = (high ? '+' : '') + e.amount
+      const text = combatText(e.amount, high)
+      if (!text) continue
       c.globalAlpha = clamp((0.78 - age) * 4, 0, 1)
       c.lineWidth = 3.3
       c.lineJoin = 'round'

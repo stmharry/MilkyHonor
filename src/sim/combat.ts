@@ -72,7 +72,7 @@ export class Combat {
     }
   }
   heal(by: Unit, u: Unit, amount: number) {
-    if (!alive(u) || building(u) || amount <= 0) return
+    if (!alive(u) || building(u) || !Number.isFinite(amount) || amount <= 0) return
     const received = Math.min(amount, u.stats.hp - u.hp)
     if (received <= 0) return
     u.hp += received
@@ -81,11 +81,13 @@ export class Combat {
     if (received >= 4) this.g.event('heal', by, u, { target: u.id, amount: Math.round(received) })
   }
   shield(by: Unit, u: Unit, amount: number, duration: number) {
-    if (!alive(u) || building(u)) return
-    u.shield = Math.min(u.stats.hp * 0.8, u.shield + amount)
+    if (!alive(u) || building(u) || !Number.isFinite(amount) || amount <= 0) return
+    const granted = Math.min(amount, u.stats.hp * 0.8 - u.shield)
     u.shieldUntil = Math.max(u.shieldUntil, this.now + duration)
+    if (granted <= 0) return
+    u.shield += granted
     if (by !== u && by.team === u.team) u.state['aid' + by.id] = this.now + 8
-    this.g.event('shield', by, u, { target: u.id, amount: Math.round(amount) })
+    this.g.event('shield', by, u, { target: u.id, amount: Math.max(1, Math.round(granted)) })
   }
   projectile(source: Unit, tag: string, target: Unit, speed: number, land: () => void) {
     const shot: Shot = {
@@ -385,22 +387,27 @@ export class Combat {
           tower.state.angry = this.now + 2.4
         }
     }
-    const total = Math.min(v.hp + v.shield, Math.max(1, Math.round(power)))
+    // Regeneration and shields retain sub-HP precision. Count the actual
+    // damage once for both the numbers above the target and the scoreboard.
+    const available = v.hp + v.shield
+    const total = Math.min(available, Math.max(1, Math.round(power)))
+    const shown = Math.max(1, Math.round(total))
     const absorbed = Math.min(v.shield, total)
     v.shield -= absorbed
-    v.hp = Math.max(0, v.hp - (total - absorbed))
+    // A lethal subtraction through a fractional shield can leave a tiny residue.
+    v.hp = total >= available ? 0 : Math.max(0, v.hp - (total - absorbed))
     v.lastHitAt = this.now
     v.recallUntil = 0
     if (v.team === 2) {
       v.target = by.id
       v.state.aggro = this.now + 4
     }
-    if (fort) owner.score.towers += total
+    if (fort) owner.score.towers += shown
     if (v.kind === 'hero') {
-      v.score.taken += total
-      owner.score.damage += total
+      v.score.taken += shown
+      owner.score.damage += shown
     }
-    g.event('hit', by, v, { target: v.id, amount: total, tag: hit.tag, crit: hit.crit })
+    g.event('hit', by, v, { target: v.id, amount: shown, tag: hit.tag, crit: hit.crit })
     if (v.hp <= 0 && v.kind === 'hero') {
       const revival = v.buffs.revive
       if (revival && revival.until > this.now) {
