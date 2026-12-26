@@ -6,6 +6,7 @@ MacBook Pro · 同桌對戰
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
 房間使用通訊協定 v6。請一起更新主機、手機與觀戰頁，1.1.1 及更早版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
+區網 IP、Bonjour 與 Tailscale 主機名稱可直接連線。自訂內網網域可設定 MILKY_HOSTS。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
 2. 開啟「終端機」，輸入 cd 加一個空格，將解壓縮後的資料夾拖進視窗，按 Return。
@@ -50,6 +51,9 @@ After any active games finish, stop the old host with Control+C. Extract this
 folder separately. Room protocol v6 requires updating the host, phones
 and TV together. Reload every device after restart. Older clients through
 1.1.1 cannot join.
+
+IP addresses, Bonjour and Tailscale names work by default. For a private
+reverse proxy, use MILKY_HOSTS=arena.example.org npm run lan.
 
 Open Loadouts for four item plans per hero, including High Vamp. Tap your gold and choose
 Build to change plans just for the current match. At six slots, tap a

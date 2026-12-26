@@ -93,7 +93,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating to 1.2.0** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.2.0/MilkyHonor-1.2.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Room protocol v6 carries the new equipment and shield effects. Restart the host and reload the game on all phones and TVs. If an older tab shows a version error, close it and rescan the QR code. Existing profiles and custom builds carry over.
+**Updating to 1.2.1** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.2.1/MilkyHonor-1.2.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Restart the host and reload the game on all phones and TVs. Room protocol v6 and existing profiles carry over. If an older tab shows a version error, close it and rescan the QR code.
 
 On the MacBook Pro, open Terminal in this checkout or in an extracted LAN kit with Node.js 22.13 or newer and npm installed. Run one command.
 

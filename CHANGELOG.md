@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 1.2.1 · 2026-12-26
+
+- 小奶蛙 has a cream belly again, including the portrait, animated poses and all five colors.
+- Rabbit and Tea keep the original skill cooldown if they die during a recast. Empowered attacks that finish a target no longer waste single-target item charges. Summoner spells no longer trigger ability-only item bonuses.
+- Losing a bench swap or receiving a burst of held attacks after a network delay no longer disconnects a player. The host allows extra time for the first frame on a slow device. Rival cooldowns, XP and spendable gold stay private.
+- TV Auto-follow can return to an older live room after another game ends. Unlocking sound skips expired commentary. Aces and victory calls can still wait.
+- The host repairs permissions on its own restored history folder. The client checks room and snapshot data before rendering. Private reverse proxies can use `MILKY_HOSTS` for additional DNS names.
+- Zoom is available in reading panels. Larger HUD controls track the visible screen height. Spent Eggshells no longer create an unwanted duplicate Preserver in a custom build.
+
 ## 1.2.0 · 2026-12-26
 
 - Tap **高吸血續航 / High Vamp** in Loadouts or the in-match shop for a fourth build on every hero in all three arenas. Existing custom builds, Arcana and presets carry over.
