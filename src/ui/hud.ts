@@ -95,7 +95,6 @@ export class Hud {
       <div class="mh-opening" data-opening hidden role="timer"></div>
       <div class="mh-feed"></div>
       <div class="mh-announcement" role="status"></div>
-      <div class="mh-respawn" hidden></div>
       <div class="mh-shade" hidden>
         <section class="mh-dialog" role="dialog" aria-modal="true">
           <header>

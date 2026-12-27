@@ -173,13 +173,9 @@
 
 /* Keep a single scrollable column between the stick, shop and skill fan.
    The countdown stays immediately above the disclosure even when expanded. */
-.mh-root:has([data-recap-toggle]:not([hidden])) .mh-respawn {
-  top: 38%;
-  transform: translate(-50%, calc(-100% - 4px));
-}
 .mh-recap {
   position: absolute;
-  top: 38%;
+  top: max(calc(var(--top) + var(--tool) + 5px), calc(38% - 2.45em - 5px));
   left: max(34%, calc(50% - 170px), calc(var(--left) + max(var(--map), var(--supply-width)) + var(--gap)));
   right: max(calc(4.1 * var(--wheel-unit) + var(--right)), calc(50% - 170px));
   bottom: calc(1.35 * var(--wheel-unit) + var(--safe-bottom) + var(--gap));
@@ -189,7 +185,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: clamp(4px, 1.25dvh, 6px);
 }
 .mh-root:has([data-signals-toggle][aria-expanded='true']) .mh-recap {
   display: none;
@@ -233,6 +229,21 @@
   scrollbar-width: thin;
   scrollbar-color: #d9ba7788 transparent;
   padding: 2px 9px 6px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mh-root [data-recap]:not([hidden]) {
+    animation: mh-reveal-recap 180ms ease-out;
+  }
+  @keyframes mh-reveal-recap {
+    from {
+      clip-path: inset(0 0 100%);
+      opacity: 0;
+    }
+    to {
+      clip-path: inset(0);
+      opacity: 1;
+    }
+  }
 }
 .mh-damage {
   display: grid;

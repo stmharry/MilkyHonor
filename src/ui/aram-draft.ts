@@ -1,3 +1,4 @@
+import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker, isPicker } from './fields.ts'
 import { tr, tx } from '../i18n.ts'
 import type { Meta } from '../meta/index.ts'
@@ -5,11 +6,19 @@ import { prefs } from '../prefs.ts'
 import { aramRoster, changeAram, dealAram, type AramDeck } from '../sim/aram.ts'
 import { heroes } from '../sim/heroes.ts'
 import { items } from '../sim/items.ts'
-import { LANES, SPELLS, type HeroId, type Options, type PickConfig, type Spell } from '../sim/types.ts'
+import {
+  LANES,
+  SPELLS,
+  type Difficulty,
+  type HeroId,
+  type Options,
+  type PickConfig,
+  type Spell,
+} from '../sim/types.ts'
 import type { Showcase } from '../view/showcase.ts'
 import { skills } from './dialog.ts'
 import { icon } from './icons.ts'
-import { difficulty, modes, portrait, roles, spells } from './words.ts'
+import { modes, portrait, roles, spells } from './words.ts'
 import './aram-draft.css'
 
 interface Actions {
@@ -33,6 +42,7 @@ export class AramDraft {
   private seed: number
   private decks: [AramDeck, AramDeck]
   private spell: Spell
+  private level: Difficulty
   private help?: HTMLDialogElement
   private editing = false
 
@@ -44,6 +54,7 @@ export class AramDraft {
     private actions: Actions,
   ) {
     this.spell = options.players[0].spell
+    this.level = options.difficulty ?? prefs.difficulty
     this.seed = options.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]
     let state = this.seed
     const random = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -75,10 +86,6 @@ export class AramDraft {
     return this.decks[0].hands[seat]
   }
 
-  private get level() {
-    return this.options.difficulty ?? prefs.difficulty
-  }
-
   private start() {
     const player: PickConfig = {
       name: this.options.players[0].name,
@@ -107,7 +114,9 @@ export class AramDraft {
 
   private change = (e: Event) => {
     const field = e.target
-    if (!isPicker(field) || field.name !== 'spell') return
+    if (!isPicker(field)) return
+    if (field.name === 'difficulty') this.level = saveSoloAI(field)
+    if (field.name !== 'spell') return
     this.spell = field.value as Spell
     this.el.querySelector('.aram-spell svg')!.outerHTML = icon(this.spell)
   }
@@ -177,7 +186,7 @@ export class AramDraft {
         <button data-aram-back aria-label="${t('返回大廳', 'Back to home', '返回大厅')}">${icon('back')}</button>
         <h1>${tr(l, modes.aram)}</h1>
         <b>5v5</b>
-        <span>AI · ${tr(l, difficulty[this.level])}</span>
+        ${soloAI(this.level)}
       </header>
       <section class="aram-hand" data-aram-hero="${id}">
         <div class="aram-title">

@@ -14,13 +14,14 @@ Turn your phone or tablet sideways. If the screen stays upright, turn off Orient
 
 手机和平板请横向游玩。若画面未旋转，请关闭竖排方向锁定。联机对战会继续。转回横向后重新推动摇杆。
 
-Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family heroes. For 單中大亂鬥 (5v5 ARAM), choose a difficulty and tap **擲骰選角** for a random team. Tap the four diamonds to filter the roster by lane. Pick a portrait, choose a spell and AI difficulty, then press **開始對戰**. Drag the 3D preview to turn it. Tap any skill icon for its effect, cost and cooldown in battle.
+Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family heroes. For 單中大亂鬥 (5v5 ARAM), tap **擲骰選角** for a random team. Tap the four diamonds to filter the roster by lane. Pick a portrait, choose a spell, then press **開始對戰**. Drag the 3D preview to turn it. Tap any skill icon for its effect, cost and cooldown in battle.
 
 - In Classic 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
+- While waiting to respawn, the 3D field fades to gray. Tap **死亡回顧 / Death recap** below the countdown for a breakdown of the last eight seconds. The shop, minimap and ARAM hand stay in color.
 - In 1v1 destroy the outer tower before the crystal. Enter tower range behind your minions. Striking an enemy hero draws tower fire.
 - Step into side brush to hide. In Classic and Duel, collect a rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
 - Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Browsing, pre-orders and trades keep your place in the shelf. Switching categories or build presets takes you back to the top. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
-- If your browser requires input for sound, tap once or press a key. Open **設定 / Settings** for three tabs. **音訊 / Audio** controls music, effects, voices and track selection. **顯示 / Display** changes language, rendering quality and the FPS readout. **操作 / Controls** has vibration and the control guide. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
+- If your browser requires input for sound, tap once or press a key. Open **設定 / Settings** for three tabs. **音訊 / Audio** controls music, effects, voices and track selection. **顯示 / Display** changes language, rendering quality and the FPS readout. **對戰 / Gameplay** has solo AI difficulty, vibration and the control guide. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
 - Home, rooms, drafts and the spectator view load separately. Offline installation saves them all. When an update arrives during a match, players and spectators stay until the finish or until they leave. The player’s result is saved before the automatic reload.
 
@@ -53,7 +54,7 @@ In Classic, bots respond to threats the team can see. One or two usually cover a
 
 ### 難度 · Difficulty · 难度
 
-Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. The home selection applies to duels, solo 5v5 and ranked. The room host chooses separately for all LAN players. Bonuses use the complete hero build, including equipment and Arcana.
+Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. Change solo difficulty in **設定 → 對戰 / Settings → Gameplay** or at the top of the ranked or ARAM draft. The level and stat adjustments follow you between solo modes. Changing it mid-match applies to your next match. The room host chooses separately for all LAN players. Bonuses use the complete hero build, including equipment and Arcana.
 
 | 難度 · Level | Human HP, attack, magic power | Bot HP, attack, magic power | Bot armor and magic resistance |
 |---|---|---|---|
@@ -91,7 +92,7 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 **战报与图表**　对局中点比分查看双方击杀与经济。结算后，战报的绿线表示我方经济领先，红线表示落后，断线期间留白。在“图表”选择指标，条形图以全场最高值为准，百分比是个人占全队的比例。“全场”保留完整数字。手柄用 L / R 翻页，方向键选择指标，按 A 确认。排位记录的趋势从左到右，最右边是最近一场。
 
 - **銘文 / Arcana** offers three slots and four presets. Changes apply independently of your equipment plan.
-- In **排位賽**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Ranked uses the AI level you chose on the home screen.
+- In **排位賽**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Changing the AI level keeps the current bans and picks.
 - A ranked win adds one star. Advance every five stars from Bronze to Supreme King. A ranked loss costs a star unless you are at zero or consume 100 protection points. Ranked wins give 25 protection and other losses give 10.
 - Completed wins pay 100 wardrobe coins and losses pay 50. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
 - Ranks, the last 20 matches, looks, Arcana and builds live in this browser on this origin. Use **存檔** to export JSON or show a save code before switching between Pages, LAN and Tailscale. Import validates the data and asks before replacing progress.

@@ -14,22 +14,6 @@
   min-height: var(--tap);
   min-width: var(--tap);
 }
-.rules .rule-stats {
-  display: contents;
-}
-.rule-stats .stat-label {
-  display: none;
-}
-.rules [data-difficulty-bonus] {
-  color: var(--edge);
-  font-size: max(11px, 0.88em);
-  font-weight: 650;
-  line-height: 1.25;
-  padding-bottom: 0.18em;
-  text-align: center;
-  pointer-events: none;
-}
-
 /* The same slot that holds the lane picker in Classic is a fixed rule in ARAM. */
 .playbook .all-mid {
   display: flex;
@@ -217,25 +201,13 @@
     gap: 0.28em;
   }
   .trio .rule-controls :is(button, .all-mid) {
-    padding-block: 1px 14px;
+    padding-block: 1px;
     font-weight: 700;
-  }
-  .trio .rule-controls label > :is(em, svg), .trio .rule-controls label:before {
-    transform: translateY(-6px);
-  }
-  .trio .rules [data-difficulty-bonus] {
-    position: absolute;
-    bottom: max(2px, calc(50% - 20px));
-    width: 100%;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: 0.04em;
   }
   .trio .rule-controls label:before {
     left: -0.3em;
   }
-  :root body .trio .rule-controls .game-picker {
-    background-position: right 0.69em calc(50% - 6px), right 0.35em calc(50% - 6px);
-  }
+
 }
 /* Short landscape phones share the portrait trio row inside the same
    right-hand panel. A stacked set here would cover Play at 568 × 320. */
@@ -296,7 +268,6 @@
     --utility-size: clamp(46px, 5.45vh, 64px);
   }
   #menu .tools {
-    top: calc(var(--top) + 15.2vh);
     gap: 0;
     border: 1px solid #ffdd959c;
     border-radius: 0.6em;
@@ -385,32 +356,6 @@
     padding: 0;
     filter: brightness(1.12);
   }
-  #menu .trio .rule-stats {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 92%;
-    gap: 0.55em;
-    font-variant-numeric: tabular-nums;
-    padding: 0.2em 0 0.32em;
-  }
-  #menu .rule-stats::before, #menu .rule-stats::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, #ffdf9b7d);
-  }
-  #menu .rule-stats::after {
-    transform: rotate(180deg);
-  }
-  #menu .stat-label {
-    display: inline;
-    font-size: 0.84em;
-    color: #c2dedf;
-  }
-  #menu [data-difficulty-bonus] {
-    padding: 0;
-  }
   #menu .battle-nav button {
     min-height: max(var(--tap), 3em);
   }
@@ -421,5 +366,120 @@
 @media (min-width: 1680px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
   #menu .cast {
     --visible: 9;
+  }
+}
+
+.home-head {
+  display: contents;
+}
+/* Keep the hero biography and the shortcut bar in separate bands.
+   Container width already excludes the camera cutout and safe insets. */
+@media (orientation: landscape) {
+  #menu .home-head {
+    position: absolute;
+    inset: var(--top) var(--right) auto var(--left);
+    display: flex;
+    align-items: flex-start;
+    gap: clamp(18px, 3.2vw, 84px);
+    container: home-strip / inline-size;
+  }
+  #menu .home-head > :is(.brand, .tools, .utility) {
+    position: relative;
+    inset: auto;
+    flex: none;
+  }
+  #menu .home-head .utility {
+    margin-left: auto;
+  }
+  #menu .home-head .tools {
+    border-radius: 0.8em;
+    gap: 0;
+    background: linear-gradient(136deg, #12445af5, #06283deb);
+    box-shadow: inset 0 0 0 1px #ffdf9d9c, 0 3px 10px #03273f46;
+  }
+  #menu .tools button {
+    position: relative;
+    text-shadow: 0 1px 2px #041d2f;
+  }
+  #menu .tools button + button::before {
+    content: '';
+    position: absolute;
+    inset: 14% auto 14% 0;
+    width: 1px;
+    background: linear-gradient(transparent, #e5d5a584, transparent);
+  }
+  #menu .home-head .brand {
+    font-size: min(4.55vw, 8.2vh, 5.15cqw);
+  }
+}
+@container home-strip (max-width: 1030px) {
+  #menu .home-head .tools button {
+    padding-inline: 0.48em;
+    min-width: max(var(--tap), 5.2cqw);
+    min-height: var(--tap);
+    font-size: clamp(10px, 1.33cqw, 14px);
+    border-radius: 0.6em;
+  }
+  #menu .home-head .tools {
+    border: 0;
+    padding: 0 0.25em;
+  }
+  #menu .home-head .utility {
+    gap: clamp(2px, 0.58cqw, 6px);
+  }
+  #menu .home-head .utility .funds {
+    padding-inline: 0.55em;
+  }
+}
+@container home-strip (max-width: 804px) {
+  #menu .home-head .brand {
+    font-size: min(7.9vh, 4cqw);
+  }
+  #menu .home-head .tools button {
+    padding-inline: 0.32em;
+    min-width: var(--tap);
+  }
+  #menu .home-head .pad-badge {
+    padding-inline: 0;
+    width: var(--tap);
+  }
+  #menu .home-head .pad-badge > span {
+    display: none;
+  }
+}
+@container home-strip (max-width: 731px) {
+  #menu .home-head .utility:has(.pad-badge) .funds {
+    display: none;
+  }
+}
+@container home-strip (max-width: 675px) {
+  #menu .home-head .utility .funds {
+    display: none;
+  }
+  #menu .home-head .brand {
+    font-size: min(7.6vh, 3.6cqw);
+  }
+  #menu .home-head .tools {
+    padding: 0;
+  }
+}
+@container home-strip (max-width: 640px) {
+  #menu .home-head .utility:has(.pad-badge) [data-act='help'] {
+    display: none;
+  }
+}
+/* On a short phone the guide and mute switch are still in Settings. */
+@container home-strip (max-width: 609px) {
+  #menu .home-head [data-act='help'],
+  #menu .home-head .utility:has(.pad-badge) [data-act='sound'] {
+    display: none;
+  }
+}
+@container home-strip (max-width: 559px) {
+  #menu .home-head [data-act='sound'] {
+    display: none;
+  }
+  #menu .home-head .brand {
+    font-size: min(7.6vh, 3.5cqw);
   }
 }

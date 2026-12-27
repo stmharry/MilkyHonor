@@ -21,6 +21,7 @@ const viewports = {
   mac: [1512, 982],
   fhd: [1920, 1080],
   landscape: [852, 393],
+  maxPhone: [932, 430],
   portrait: [393, 852],
   desktop: [1440, 900],
   tv: [1600, 900],
@@ -196,6 +197,11 @@ function layout() {
     '.ml-invitation',
     '.ml-foot',
     '.mh-score',
+    '.mh-respawn',
+    '[data-recap-toggle]',
+    '[data-recap]',
+    '[data-fold-hand]',
+    '.solo-ai',
     '.mh-wallet',
     '.mh-quick',
     '.mc-stick',
@@ -235,7 +241,20 @@ function layout() {
       }
     }
   }
+  const clearance = {}
+  if (document.body.dataset.page === 'home' && innerWidth > innerHeight) {
+    const names = ['.brand', '#menu .tools', '.hero-copy', '.utility']
+    for (const [i, first] of names.entries()) {
+      for (const second of names.slice(i + 1)) {
+        if (!landmarks[first] || !landmarks[second]) continue
+        const [x, y, w, h] = landmarks[first].rect
+        const [u, v, a, b] = landmarks[second].rect
+        clearance[first + ' to ' + second] = Math.round(10 * Math.max(x - u - a, u - x - w, y - v - b, v - y - h)) / 10
+      }
+    }
+  }
   return {
+    clearance,
     page: document.body.dataset.page,
     wide: document.documentElement.scrollWidth - innerWidth,
     tall: document.documentElement.scrollHeight - innerHeight,
@@ -319,11 +338,27 @@ await playTest(
           await ready(p)
         }
         if (openAfterResize) await openAfterResize()
-        assert.equal(await p.locator('.rotate-view[open]').count(),0)
+        assert.equal(await p.locator('.rotate-view[open]').count(), 0)
         if(!process.env.PREVIOUS_CLIENT)await noNative(p)
         const report = await p.evaluate(layout)
         writeFileSync(path + '.json', JSON.stringify(report, null, 2) + '\n')
         await p.screenshot({ path: path + '.png', animations: 'disabled', scale: 'css', timeout: 60000 })
+        if (!process.env.PREVIOUS_CLIENT && name === 'home') {
+          assert.equal(Object.keys(report.clearance).length, 6, 'Missing header at ' + path)
+        }
+        if (!process.env.PREVIOUS_CLIENT) {
+          for (const [pair, gap] of Object.entries(report.clearance))
+            assert(gap >= 12, path + ' ' + pair + ' has only ' + gap + 'px clearance')
+          if (['battle-down', 'battle-recap', 'bridge-down', 'bridge-recap'].includes(name)) {
+            const [x, y, w, h] = report.landmarks['.mh-respawn'].rect
+            const [u, v, a, b] = report.landmarks['[data-recap-toggle]'].rect
+            const gap = v - y - h
+            assert(Math.abs(x + w / 2 - u - a / 2) < 1 && gap >= 2.9 && gap <= 8, 'Unstacked death controls ' + path)
+            assert(a >= 44 && b >= 44, 'Undersized recap toggle ' + path)
+            const below = report.landmarks[name.endsWith('down') ? '[data-fold-hand]' : '[data-recap]']
+            if (below) assert(below.rect[1] > v + b, 'Overlapping hand or damage breakdown ' + path)
+          }
+        }
         if (surface) await checkLegend(p, surface)
         assert(report.wide <= 1 && report.tall <= 1, 'Document exceeds viewport at ' + path)
         // WebKit can round a fractional border-box down by a tenth of a
@@ -381,10 +416,8 @@ await playTest(
           await tap('[data-pick=frog]')
         }
         if (extended && (!focus || focus.includes('home-little'))) {
-          await chooseField(page.locator('.rules :is(.game-picker,select)[name=difficulty]'), 'novice')
           await tap('[data-pick=little]')
           await measure('home-little')
-          await chooseField(page.locator('.rules :is(.game-picker,select)[name=difficulty]'), 'normal')
           await tap('[data-pick=frog]')
         }
         if (controller && (!focus || focus.some((name) => name.startsWith('home-pad')))) {
@@ -618,6 +651,8 @@ await playTest(
                 victim.deadUntil = g.world.time + 20
                 room.respawning = victim
               }
+              await wait('[data-recap-toggle]')
+              await measure('battle-down')
               await tap('[data-recap-toggle]')
               await wait('[data-recap] .mh-damage')
               await measure('battle-recap')

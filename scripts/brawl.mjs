@@ -54,11 +54,12 @@ await playTest(
       await shot('home-' + label)
       await accessible(
         page,
-        '.playbook [data-mode],[data-act="play"],[data-act="rooms"],.game-picker[name=difficulty]',
+        '.playbook [data-mode],[data-act="play"],[data-act="rooms"]',
         'Home ' + label,
       )
       await tap('[data-act=play]')
       await hand.waitFor()
+      assert.equal(await page.locator('.aram-top [name=difficulty]:visible').count(),1)
       await shot('draw-' + label)
       await accessible(page, '.aram-draft button', 'Draw ' + label)
       assert.equal(await page.locator('[data-aram-ally]').count(), 4)

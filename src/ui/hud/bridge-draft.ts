@@ -69,14 +69,10 @@ export class BridgeDraft {
     this.root.className = 'ma-draft'
     this.root.hidden = true
     this.root.setAttribute('aria-label', tx(b.lang, '奶蛙強化', 'Milky Augments', '奶蛙强化'))
-    // On death, the countdown and recap toggle share a row above the hand.
-    // Keep the existing nodes and listeners across deaths and resizes.
+    // The same countdown and disclosure stay together above the hand.
     const stage = this.stage
-    const summary = document.createElement('div')
     stage.className = 'ma-stage'
-    summary.className = 'ma-summary'
-    summary.append(host.querySelector('.mh-respawn')!, host.querySelector('.mh-recap')!)
-    stage.append(summary, this.root)
+    stage.append(host.querySelector('.mh-recap')!, this.root)
     host.insertBefore(stage, host.querySelector('.mh-shade'))
   }
 
@@ -136,7 +132,7 @@ export class BridgeDraft {
     const f = this.b.frame()
     const me = this.b.me()
     const hand = me.offer
-    const dead = me.hp <= 0
+    const dead = me.hp <= 0 && me.deadUntil > f.time
     const covered = signalsOpen || this.b.blocked()
     this.stage.toggleAttribute('data-down', dead && !covered && f.winner === null)
     if (!hand || f.winner !== null) {

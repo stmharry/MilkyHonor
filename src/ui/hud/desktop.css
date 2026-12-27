@@ -204,7 +204,7 @@
     left: 33%;
     right: 33%;
     max-width: 23em;
-    gap: 0.35em;
+    gap: 6px;
   }
   .mh-root [data-recap-toggle] {
     min-height: max(44px, 2.75em);

@@ -34,8 +34,10 @@ function measure() {
     copyGap: r.left - get('.hero-copy').right,
     rimGap: play.left - (r.left + r.width / 2 + radius),
     upperGap: get('.hero-copy').top - get('#menu .tools').bottom,
+    brandGap: get('#menu .tools').left - get('.brand').right,
+    bioGap: get('.hero-copy').top - get('.brand').bottom,
     lowerGap: track.top - get('.hero-copy').bottom,
-    toolbarGap: get('.utility').left - get('.brand').right,
+    toolbarGap: get('.utility').left - get('#menu .tools').right,
     railGap: play.left - get('.cast').right,
   }
 }
@@ -50,6 +52,7 @@ await playTest(
       const message = label + ' ' + w + ' ' + JSON.stringify(report)
       assert.equal(report.count, w >= 1680 ? 9 : 7, message)
       assert.equal(report.round, true, message)
+      assert(Math.min(report.brandGap, report.bioGap, report.upperGap, report.toolbarGap) >= 12, message)
       for (const [key, value] of Object.entries(report)) {
         if (key.endsWith('Gap')) assert(value >= 0, message)
       }

@@ -1,0 +1,62 @@
+/* The title, current difficulty and scaling note share one hit target.
+   Keeping the width constant prevents a changed bonus from moving focus. */
+.solo-ai {
+  flex: none;
+  position: relative;
+  width: clamp(142px, 12.7em, 230px);
+  line-height: 1.16;
+}
+:root body .solo-ai .game-picker {
+  display: flex;
+  width: 100%;
+  height: clamp(var(--tap), 3.55em, 68px);
+  max-height: none;
+  min-width: var(--tap);
+  aspect-ratio: auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0.14em 1.05em 1.32em 0.48em;
+  background-color: #062839d9;
+  border: 1px solid #f4d1929c;
+  border-radius: 0.7em;
+  font-size: clamp(13px, 1em, 20px);
+  font-weight: 750;
+  color: var(--edge);
+}
+:root body .solo-ai .game-picker .field-value {
+  margin: 0;
+  color: inherit;
+}
+.solo-ai [data-difficulty-bonus] {
+  pointer-events: none;
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0.46em;
+  text-align: center;
+  white-space: nowrap;
+  font: 650 clamp(11px, 0.82em, 16px)/1.1 var(--body);
+  font-variant-numeric: tabular-nums;
+  color: #cfede7;
+}
+.aram-top .solo-ai {
+  margin-left: auto;
+}
+.solo-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--row);
+  gap: 0.55em;
+}
+.solo-setting > span {
+  font-weight: 700;
+}
+.solo-setting .solo-ai {
+  width: clamp(152px, 54%, 228px);
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  :root body .solo-ai .game-picker {
+    height: var(--tap);
+  }
+}

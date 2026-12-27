@@ -48,10 +48,10 @@ body[data-page='draft'] #spot {
 .bp-top b,
 .bp-call,
 .bp-top nav,
-.bp-top span,
+.bp-top nav span,
 .bp-bans span,
 .bp-bottom button,
-.bp-top button,
+.bp-top > button,
 .bp [data-help] {
   display: flex;
   align-items: center;
@@ -64,11 +64,9 @@ body[data-page='draft'] #spot {
 }
 .bp-top nav {
   gap: clamp(8px, 2vw, 38px);
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  flex: 1 1 auto;
 }
-.bp-top span {
+.bp-top nav span {
   color: #aac9ca;
   white-space: nowrap;
 }
@@ -89,7 +87,7 @@ body[data-page='draft'] #spot {
   color: #452406;
   background: linear-gradient(#fffbc9, #efac4b);
 }
-.bp-top button,
+.bp-top > button,
 .bp [data-help] {
   --dot: clamp(var(--tap), 8.5vh, 56px);
   flex: none;
@@ -434,7 +432,7 @@ body[data-page='draft'] #spot {
     width: 1.4em;
     height: 1.4em;
   }
-  .bp-top span {
+  .bp-top nav span {
     gap: 0.25em;
   }
   .bp-board {
@@ -496,7 +494,7 @@ body[data-page='draft'] #spot {
       0 2px 3px #03111c,
       0 0 8px #03111c;
   }
-  .bp-top button,
+  .bp-top > button,
   .bp [data-help] {
     --dot: clamp(var(--tap), 10vw, 48px);
   }
@@ -611,5 +609,38 @@ body[data-page='draft'] #spot {
   }
   .bp-bottom [data-confirm] {
     width: min(28%, 450px);
+  }
+}
+
+/* Let the phase tracker share space with the solo difficulty picker.
+   Header controls, including a connected pad, never cover the steps. */
+.bp-top .solo-ai {
+  margin-left: 0.4em;
+}
+@media (max-width: 740px) {
+  .bp-top > strong {
+    display: none;
+  }
+  .bp-top nav {
+    justify-content: flex-start;
+  }
+  .bp-top > b {
+    font-size: 11px;
+  }
+}
+@media (max-width: 595px) {
+  .bp-top nav span:not([aria-current]) {
+    font-size: 0;
+  }
+  .bp-top nav span:not([aria-current]) i {
+    font-size: 11px;
+  }
+  .bp-top > b svg {
+    display: none;
+  }
+}
+@media (max-width: 490px) {
+  .bp-top > b, .bp-top nav span:not([aria-current]) {
+    display: none;
   }
 }

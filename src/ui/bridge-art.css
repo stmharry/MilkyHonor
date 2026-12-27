@@ -29,8 +29,7 @@
   color: #ebe2ff;
   background: #4e367b;
 }
-.ma-stage,
-.ma-summary {
+.ma-stage {
   display: contents;
 }
 .ma-draft {
@@ -342,69 +341,39 @@
 .mh-aram:has(.ma-stage[data-down]) :is(.mh-locks, .mh-feed, .mh-statuses, .mh-announcement, .mh-opening) {
   display: none;
 }
-.mh-aram:has(.ma-stage[data-down] .ma-draft:not([hidden], [data-folded]))::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse, #03132284 10%, #03132229 88%);
-}
+/* Keep the two death controls on one axis, even without a hand. The
+   cards use the wider strip between the wallet and signals. The damage
+   breakdown uses the room below the toggle when it replaces the cards. */
 .ma-stage[data-down] {
+  --rail: calc(max(var(--map), var(--supply-width)) + var(--gap));
+  --free: calc(100dvw - var(--left) - var(--right) - var(--rail));
+  --minimum: 224px;
   position: absolute;
-  inset: calc(var(--top) + var(--tool) + 7px) calc(var(--right) + 58px) var(--bottom)
-    calc(var(--left) + max(var(--map), var(--supply-width)) + var(--gap));
+  inset: max(calc(var(--top) + var(--tool) + 7px), calc(40% - 2.45em))
+    calc(var(--right) + clamp(58px, var(--free) - var(--minimum), var(--rail)))
+    var(--bottom) calc(var(--left) + var(--rail));
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: clamp(4px, 1.4dvh, 14px);
   max-width: min(780px, 67vw);
   margin-inline: auto;
 }
-.ma-stage[data-down] .ma-summary {
-  display: flex;
+.ma-stage[data-down]:has(.ma-draft:not([hidden], [data-folded])) {
+  --minimum: 420px;
+  top: calc(var(--top) + var(--tool) + 7px);
   justify-content: center;
-  align-items: center;
-  width: 100%;
-  gap: 5px;
-  font-size: clamp(12px, 1.95dvh, 16px);
-}
-.mh-aram .ma-stage[data-down] .ma-summary :is(.mh-respawn, .mh-recap) {
-  position: static;
-  transform: none;
-  margin: 0;
-  font-size: inherit;
-}
-.ma-summary .mh-respawn {
-  flex: none;
 }
 .ma-stage[data-down] .mh-recap {
-  width: 16em;
-  min-width: 0;
-  min-height: 0;
-}
-.ma-stage[data-down] .mh-recap:has([data-recap-toggle][hidden]) {
-  display: none;
-}
-.ma-stage[data-down] .ma-summary:has([data-recap]:not([hidden])) {
-  flex-direction: column;
-  min-height: 0;
-  max-height: 100%;
-}
-.ma-stage[data-down] .mh-recap:has([data-recap]:not([hidden])) {
+  position: static;
+  margin: 0;
   width: 100%;
+  min-height: 0;
   max-width: 430px;
+  font-size: clamp(12px, 1.95dvh, 18px);
 }
-@container (max-width: 136px) {
-  .ma-stage[data-down] [data-recap-toggle] {
-    gap: 1px;
-    padding-inline: 3px;
-    white-space: normal;
-    text-wrap: balance;
-    line-height: 1.08;
-  }
-  .ma-stage[data-down] [data-recap-toggle]::after {
-    display: none;
-  }
+.ma-stage[data-down] .mh-recap:has([data-recap][hidden]) {
+  flex: none;
 }
 .mh-aram .ma-stage .ma-draft[data-dead] {
   position: relative;
@@ -439,15 +408,6 @@
     inset 0 0 0 3px var(--tier),
     0 0 14px #ffe399bc;
 }
-@media (orientation: landscape) and (min-width: 736px) {
-  .ma-stage[data-down] {
-    /* Center the deck whenever the left rail and safe insets permit. */
-    --rail: calc(max(var(--map), var(--supply-width)) + var(--gap));
-    right: calc(
-      var(--right) + clamp(58px, 100vw - var(--left) - var(--right) - var(--rail) - 420px, var(--rail))
-    );
-  }
-}
 @media (orientation: portrait) {
   .ma-stage[data-down] {
     inset: calc(var(--top) + var(--map) / 3 + var(--shrine-row) + var(--wallet) + var(--offer) + 26px)
@@ -467,7 +427,7 @@
     gap: 3px;
   }
   .ma-stage[data-down] .mh-respawn {
-    padding: 0.45em;
+    padding: 0.24em 0.9em;
   }
   .ma-draft[data-dead] .ma-options {
     margin-top: 4px;

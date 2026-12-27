@@ -41,7 +41,13 @@ try {
   }
   await home()
   await shot('desktop')
-  const difficulty = page.locator('.game-picker[name=difficulty]')
+  const difficulty = page.locator('.preferences .game-picker[name=difficulty]')
+  const gameplay = async () => {
+    assert.equal(await page.locator('#menu [name=difficulty], #menu [data-difficulty-bonus]').count(), 0)
+    await tap('[data-act=settings]')
+    await tap('[data-settings-tab=controls]')
+  }
+  await gameplay()
   assert.deepEqual(
     (await fieldOptions(difficulty)).map(o=>o.value),
     ['novice', 'easy', 'normal', 'hard'],
@@ -50,7 +56,9 @@ try {
   await chooseField(difficulty, 'novice')
   await page.reload()
   await page.locator('#loading').waitFor({ state: 'hidden' })
+  await gameplay()
   assert.equal(await fieldValue(difficulty), 'novice')
+  await tap('.preferences header [data-dismiss]')
   console.log('Novice order, default and persisted selection passed')
   if (!process.env.NOSW) {
     await page.locator('.release .ready').waitFor({ timeout: 45000 })

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 1.17.1 · 2026-12-27
+
+- 橫向大廳把排位、備戰、造型和存檔移到標誌旁，留出英雄介紹的空間。到「設定 → 對戰」、排位徵召或單中選角調整 AI 難度，房間仍由房主設定。
+- 陣亡時只有戰場轉灰，商店、小地圖和強化卡維持彩色。復活倒數下方可展開八秒傷害回顧。復活或進入水晶結局立即恢復原色，觀戰不受影響。
+- Landscape Home puts the four shortcuts beside the logo, clear of the hero bio. Set solo AI difficulty in Settings → Gameplay or either draft. Room hosts keep their own setting.
+- When you fall, only the battlefield fades to gray. Open the eight-second damage breakdown under the respawn timer. The shop, map, cards and spectator TV stay in color. Full color returns as soon as you respawn or the finale starts.
+- 横向大厅把排位、备战、造型和存档移到标志旁，留出英雄介绍的空间。到「设置 → 对战」、排位征召或单中选角调整 AI 难度，房间仍由房主设置。
+- 阵亡时只有战场转灰，商店、小地图和强化卡维持彩色。复活倒数下方可展开八秒伤害回顾。复活或进入水晶结局立即恢复原色，观战不受影响。
+
 ## 1.17.0 · 2026-12-27
 
 - 手機與平板改為橫向遊玩。支援的裝置會嘗試鎖定橫向。直向時停止移動並提醒旋轉，連線不中斷。觀戰電視與桌面滑鼠不受影響。

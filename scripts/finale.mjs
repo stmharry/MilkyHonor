@@ -49,6 +49,13 @@ const bundle = await build({
       }
       const step=LocalSession.prototype.advance
       LocalSession.prototype.advance=function(dt) {
+        if (window.knockout) {
+          window.knockout=false
+          const hero=this.game.get(this.id)
+          this.game.down(hero, this.game.world.roster.find(u=>u.team!==this.team))
+          hero.deadUntil=this.game.world.time+60
+          this.frame=this.game.view(this.team)
+        }
         if(window.destroy && this.frame.winner===null) {
           const side=window.destroy==='loss' ? this.team : 1-this.team
           const crystal=this.game.world.units.find(u=>u.kind==='crystal' && u.team===side)
@@ -138,6 +145,12 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
       await p.locator('[data-act=play]').tap()
       await p.locator('.mh-classic').waitFor()
       await ready(p)
+      if (kind === 'loss') {
+        await p.evaluate(() => { window.knockout = true })
+        await p.locator('#scene[data-respawning]').waitFor()
+        await p.waitForFunction(() => getComputedStyle(document.querySelector('#scene')).filter.includes('grayscale(0.9'))
+        await shot('loss-dead', p)
+      }
       await p.evaluate((kind) => (window.destroy = kind), kind)
     }
     const panel = p.locator(tv ? '[data-broadcast-report]' : '.mh-result .radar')
@@ -151,6 +164,7 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
       const s = await p.evaluate(() => window.sceneSample)
       console.log(kind, JSON.stringify(s))
       assert.equal(s.phase, phase)
+      assert.equal(await p.locator('#scene').evaluate((el) => getComputedStyle(el).filter), 'none')
       assert.equal(s.core, age < 0.45)
       assert.equal(s.ruin, age >= 0.45)
       assert(Math.abs(s.x) < 0.4 && Math.abs(s.z) < 2)

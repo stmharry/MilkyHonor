@@ -19,6 +19,7 @@ const widths = [
   [852, 393],
   [852, 393, 59, 21],
   [1024, 768],
+  [1280, 800],
   [1440, 900],
 ]
 const cards = '.ma-draft:not([hidden]) [data-augment]'
@@ -63,6 +64,8 @@ const sizeOf = async (page) =>
       '.mc-btn, .mc-stick, .mh-quick button, .mh-score, .mh-wallet, .mh-tools button, .mh-map',
     )
     const recap = select('.mh-respawn, [data-recap-toggle]')
+    const [timer, toggle] = recap
+    const gap = toggle ? toggle.top - timer.bottom : null
     const targeting = select('[data-lock], [data-signals-toggle]')
     const blocked = [
       ...document.querySelectorAll(
@@ -81,6 +84,9 @@ const sizeOf = async (page) =>
       w: innerWidth,
       h: innerHeight,
       blocked,
+      gap,
+      stacked: !toggle || (Math.abs(timer.left + timer.width / 2 - toggle.left - toggle.width / 2) < 1
+        && gap >= 3 && gap <= 8 && toggle.height >= 44 && toggle.width >= 44),
       cards: buttons.length,
       smallest: Math.min(...[header, ...buttons].map((r) => Math.min(r.width, r.height))),
       within: [...areas, ...recap].every(
@@ -135,7 +141,7 @@ await playTest(
       const info = await sizeOf(page)
       console.log(kind, info)
       assert(
-        info.within && info.cards === n && info.smallest >= 44 && info.overlap === 0 && !info.blocked.length,
+        info.within && info.stacked && info.cards === n && info.smallest >= 44 && info.overlap === 0 && !info.blocked.length,
         JSON.stringify(info),
       )
     }
@@ -163,6 +169,15 @@ await playTest(
       }
       await page.locator(down).first().waitFor()
       await page.locator('[data-recap-toggle]').waitFor()
+      await page.waitForFunction(() => {
+        const filter = getComputedStyle(document.querySelector('#scene')).filter
+        return Number(filter.match(/grayscale\(([\d.]+)/)?.[1]) >= 0.85 &&
+          Number(filter.match(/brightness\(([\d.]+)/)?.[1]) < 1
+      })
+      const sharp = await page.evaluate(() => [...document.querySelectorAll(
+        '#field-ink, #match, .mh-root, .mh-map, .mh-wallet, .ma-stage, .ma-draft, .mh-recap'
+      )].every((el) => getComputedStyle(el).filter === 'none'))
+      assert(sharp, 'Desaturation must stop at the 3D canvas')
     }
     const revive = async () => {
       tick.next = () => {
@@ -170,6 +185,7 @@ await playTest(
       }
       await page.locator(liveDraw).waitFor()
       assert(current().hp > 0)
+      assert.equal(await page.locator('#scene').evaluate((el) => getComputedStyle(el).filter), 'none')
       await inspect(0, 'Respawn')
     }
     const draft = async (stage, slot, play) => {
@@ -288,6 +304,7 @@ await playTest(
     await tap(selector)
     await page.locator('.mh-market').waitFor()
     await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+    await shot('down-shop')
     await tap('.mh-dialog [data-close]')
     await page.locator(folded).waitFor()
     await tap(folded)
@@ -507,6 +524,7 @@ await playTest(
         { tw: 'zh-Hant', cn: 'zh-Hans', en: 'en' }[l],
       )
       await tv.locator('.bc-roster .ma-loadout').filter({ hasText: '×51' }).waitFor()
+      assert.equal(await tv.locator('#scene').evaluate((el) => getComputedStyle(el).filter), 'none')
       assert.equal(await tv.locator('.bc-roster .ma-loadout [data-rank]').count(), 40)
       for (const [width, height] of [
         [1600, 900],

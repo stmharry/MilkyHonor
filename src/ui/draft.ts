@@ -1,3 +1,4 @@
+import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker, isPicker, type Choice } from './fields.ts'
 import { tx, tr } from '../i18n.ts'
 import { draftBans, matchSeats, rankPicks } from '../meta/draft.ts'
@@ -116,6 +117,10 @@ export class Draft {
   private change = (e: Event) => {
     const target = e.target
     if (!isPicker(target)) return
+    if (target.name === 'difficulty') {
+      saveSoloAI(target)
+      return
+    }
     if (target.name === 'spell') this.spell = target.value as Spell
     if (target.name === 'skin') this.look.skin = target.value as Skin
     if (target.name === 'accessory')
@@ -265,6 +270,7 @@ export class Draft {
         <strong>${t('排位徵召', 'Ranked draft', '排位征召')}</strong>
         <nav>${steps.map((v, i) => `<span ${phase === ['ban', 'pick', 'ready'][i] ? 'aria-current="step"' : ''}><i>${i + 1}</i>${v}</span>`).join('')}</nav>
         <b>${icon('ranked', 24)}${this.meta.rank()}</b>
+        ${soloAI()}
       </header>
       <div class="bp-board">${this.board()}</div>
       <aside class="bp-caption" aria-live="polite">

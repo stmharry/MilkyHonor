@@ -31,7 +31,7 @@ await playTest(
         JSON.stringify(rect),
       )
     }
-    const menu = page.locator('.game-picker[name=difficulty]')
+    const menu = page.locator('.preferences .game-picker[name=difficulty]')
     for (const [mode, locale, size] of [
       ['duel', 'en', [568, 320]],
       ['classic', 'cn', [320, 568]],
@@ -40,6 +40,8 @@ await playTest(
       await resizeForPlay(...size)
       await tap(page, '[data-lang=' + locale + ']')
       await tap(page, '[data-mode=' + mode + ']')
+      await tap(page, '[data-act=settings]')
+      await tap(page, '[data-settings-tab=controls]')
       assert.deepEqual((await fieldOptions(menu)).map(o=>o.value), tiers)
       for (const t of tiers) {
         await chooseField(menu, t)
@@ -50,6 +52,7 @@ await playTest(
         )
       }
       await shot('difficulty-' + mode + '-' + locale)
+      await tap(page, '.preferences header [data-dismiss]')
     }
     await tap(page, '[data-act=rooms]')
     await page.locator('.ml-player input').fill('小綠')

@@ -49,6 +49,7 @@ export function mountMatch({
   }
   let modal = false,
     shopping = false,
+    respawning = false,
     over = false
   let lastTick = -1,
     lastPacket = 0,
@@ -162,20 +163,28 @@ export function mountMatch({
         } else if (now - lastPacket > 2500) warned = true
         recovering = !!session.reconnecting
       }
+      const player = me()
+      // This canvas is shared by the gallery and TV. Only a live player
+      // match owns the death effect, including the frame before a finale.
+      const down = frame.winner === null && player.hp <= 0 && player.deadUntil > frame.time
+      if (respawning !== down) {
+        respawning = down
+        surface.gl.domElement.toggleAttribute('data-respawning', down)
+      }
       if (frame.winner !== null) {
         if (popups.open) popups.close()
         sound.music.finish(frame.winner === team, sound.effects.audible)
       }
       const finished = field.draw(
         frame,
-        me(),
+        player,
         paused && frame.winner === null ? 0 : dt,
         session.sampleRemote,
         session.feedback,
       )
       if (frame.winner === null) hud.update()
-      sound.effects.update(frame, me(), session.feedback, panFor, sound.music.scoringResult)
-      sound.heroes.update(frame, me())
+      sound.effects.update(frame, player, session.feedback, panFor, sound.music.scoringResult)
+      sound.heroes.update(frame, player)
       if (!finished) return
       over = true
       for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
@@ -183,6 +192,7 @@ export function mountMatch({
       finish(frame, gold.points)
     },
     dispose() {
+      if (respawning) surface.gl.domElement.removeAttribute('data-respawning')
       session.onSnapshot = undefined
       window.removeEventListener('keydown', escape)
       control.dispose()

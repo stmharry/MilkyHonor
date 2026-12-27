@@ -1,3 +1,25 @@
+/* Only the 3D layer fades. Keep field ink, HUD and menus in full color.
+   The transition lives on entry so respawn and the finale restore instantly. */
+#scene[data-respawning] {
+  filter: grayscale(0.91) brightness(0.78);
+  transition: filter 300ms ease-out;
+}
+#scene[data-respawning] ~ #match::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse farthest-corner, transparent 37%, #05102159 100%);
+  animation: mh-offer 300ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  #scene[data-respawning] {
+    transition: none;
+  }
+  #scene[data-respawning] ~ #match::before {
+    animation: none;
+  }
+}
 .mh-root {
   --rim: var(--ui-rim);
   --paper: var(--ui-paper);
@@ -108,8 +130,7 @@
 .mh-root .mh-score,
 .mh-locks,
 .mh-feed,
-.mh-announcement,
-.mh-respawn {
+.mh-announcement {
   position: absolute;
   top: var(--top);
 }
@@ -463,13 +484,10 @@
 .mh-feed svg {
   color: var(--gold);
 }
-.mh-announcement,
-.mh-respawn {
+.mh-announcement {
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
-}
-.mh-announcement {
   top: calc(var(--top) + max(var(--below-tools), clamp(42px, 11dvh, 65px)));
 }
 .mh-announcement > div {
@@ -503,11 +521,11 @@
   font-size: 0.94em;
 }
 .mh-respawn {
-  top: 38%;
+  flex: none;
   width: max-content;
   white-space: nowrap;
   padding: 0.4em 1.2em;
-  background: #0d2639df;
+  background: #0d2639ed;
   border: var(--fine);
   border-radius: 16px;
   font-size: 1.14em;

@@ -78,6 +78,7 @@ export class Clarity {
     }
     this.shell.className = 'mh-recap'
     this.shell.innerHTML = `
+      <div class="mh-respawn" role="timer" hidden></div>
       <button type="button" data-recap-toggle aria-expanded="false" hidden>
         ${icon('score', 18)}<span>${tx(l, '死亡回顧', 'Death recap', '死亡回顾')} · 8s</span> <b></b>
       </button>

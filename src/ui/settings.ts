@@ -1,3 +1,4 @@
+import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker as field, toggle, volume, showChoice } from './fields.ts'
 import { landscapeLock } from './orient.ts'
 import { tr, tx } from '../i18n.ts'
@@ -54,7 +55,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   const tabs = [
     ['audio', 'sound', t('音訊', 'Audio', '音频')],
     ['display', 'eye', t('顯示', 'Display', '显示')],
-    ['controls', 'settings', t('操作', 'Controls')],
+    ['controls', 'settings', t('對戰', 'Gameplay', '对战')],
   ]
   const slider = (key: 'music' | 'effects', label: string) =>
     volume(label, key, Math.round(prefs[key] * 100))
@@ -131,6 +132,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     ${group(
       'controls',
       `
+      ${!online ? `<div class="solo-setting"><span>${t('AI 難度', 'AI difficulty', 'AI 难度')}${leave ? `<small>${t('下一局套用', 'Applies next match', '下一局应用')}</small>` : ''}</span>${soloAI()}</div>` : ''}
       ${!leave ? `<label>${t('暱稱', 'Nickname', '昵称')}<input maxlength="14" autocomplete="off" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>` : ''}
       <label><span>${shake}
         <small>${vibration ? t('靜音時停用', 'Off when muted', '静音时停用') : t('此裝置不支援', 'Unavailable on this device', '此设备不支持')}</small></span>
@@ -147,6 +149,8 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     'preferences',
   )
   bindTabs(panel)
+  const ai = panel.querySelector<HTMLButtonElement>('[name=difficulty]')
+  if (ai) ai.onchange = () => saveSoloAI(ai)
   const locale = panel.querySelector<HTMLButtonElement>('[data-locale]')!
   locale.onchange = () => {
     prefs.lang = locale.value as Prefs['lang']

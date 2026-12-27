@@ -70,7 +70,7 @@ body[data-page='aram-draft'] #spot {
   padding-top: var(--safe-top);
   border-bottom: 1px solid #eac5789e;
 }
-.aram-top button {
+.aram-top > button {
   height: max(var(--tap), 80%);
   max-height: max(var(--tap), 3em);
   aspect-ratio: 1;
@@ -85,9 +85,6 @@ body[data-page='aram-draft'] #spot {
   padding-left: 0.9em;
   color: #a5f4f0;
   font-size: 1.1em;
-}
-.aram-top span {
-  margin-left: auto;
 }
 .aram-hand {
   grid-area: hand;

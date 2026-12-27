@@ -12,16 +12,7 @@ import type { Meta } from '../meta/index.ts'
 import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
 import { roster } from './roster.ts'
-import {
-  difficulty,
-  difficultyBonus,
-  difficultyDetails,
-  lanes,
-  modes,
-  portrait,
-  roles,
-  spells,
-} from './words.ts'
+import { lanes, modes, portrait, roles, spells } from './words.ts'
 import { chooseSpell, help, skills } from './dialog.ts'
 import { settings } from './settings.ts'
 import './home.css'
@@ -133,10 +124,6 @@ export class Home {
         if (this.lane === 'jungle') prefs.spell = 'smite'
         this.draw()
       }
-      if (select.name === 'difficulty') {
-        prefs.difficulty = select.value as typeof prefs.difficulty
-        this.updateDifficulty()
-      }
       savePrefs()
     })
     window.addEventListener('keydown', (e) => {
@@ -157,16 +144,6 @@ export class Home {
       if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !e.repeat)
         this.hooks.play(this.options())
     })
-  }
-  private updateDifficulty() {
-    const select = this.host.querySelector<HTMLButtonElement>('[name="difficulty"]')!
-    const bonus = this.host.querySelector<HTMLElement>('[data-difficulty-bonus]')!
-    const details = difficultyDetails(prefs.lang, prefs.difficulty)
-    select.title = details
-    select.setAttribute('aria-description', details)
-    bonus.title = details
-    bonus.textContent =
-      prefs.difficulty === 'normal' ? '100%' : difficultyBonus(prefs.lang, prefs.difficulty)
   }
   options(): Options {
     const player: PickConfig = {
@@ -248,11 +225,13 @@ export class Home {
       .join('')
     this.host.innerHTML = `
       <div class="horizon"></div>
+      <div class="home-head">
       <header class="brand" aria-label="奶蛙榮耀 · Honor of Milky">
         <div class="sun">${flower}</div>
         <h1 data-copy="${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}">${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}</h1>
         <span>Honor of Milky</span>
       </header>
+      ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => `<button data-meta="${k}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${[this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')][i]}</span></button>`).join('')}</nav>` : ''}
       <nav class="utility">
         ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe">${icon('coin', 21)} ${this.profile.coins}</button>` : ''}
         <div class="locales" aria-label="Language">${(['tw', 'en', 'cn'] as const).map((k, i) => `<button data-lang="${k}" aria-pressed="${l === k}">${['繁', 'EN', '简'][i]}</button>`).join('')}</div>
@@ -260,6 +239,7 @@ export class Home {
         ${round('help', 'help', t('戰場指南', 'Field guide', '战场指南'))}
         ${round('settings', 'settings', t('設定', 'Settings', '设置'))}
       </nav>
+      </div>
       <section class="hero-copy">
         <div class="epithet">${flower}${tr(l, h.title)}</div>
         <h2 class="${id === 'sigma' ? 'wide-name' : ''}">${tr(l, h.name)}</h2>
@@ -298,22 +278,13 @@ export class Home {
                 : ''
             }
             ${p.mode === 'aram' ? `<span class="all-mid">${icon('mid', 19)}${t('全員中路', 'All mid', '全员中路')}</span>` : ''}
-            <label><em>AI</em>${picker(
-              t('難度', 'Difficulty', '难度'),
-              'name="difficulty"',
-              Object.entries(difficulty).map(([value, v]) => ({ value, label: tr(l, v) })),
-              p.difficulty,
-            )}</label>
           </div>
-          <div class="rule-stats"><span class="stat-label">${t('屬性倍率', 'Stat scaling', '属性倍率')}</span><span data-difficulty-bonus role="status"></span></div>
         </div>
         ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button><button data-act="spectate" title="${t('觀戰 · 導播', 'Watch a broadcast', '观战 · 导播')}">${icon('eye', 25)}${t('觀戰', 'Watch', '观战')}</button>` : ''}</div>` : ''}
         <button class="launch" data-act="play"><span>${flower}${p.mode === 'aram' ? roll : t('開始對戰', 'Play now', '开始对战')}${flower}</span></button>
       </section>
-      ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => `<button data-meta="${k}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${[this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')][i]}</span></button>`).join('')}</nav>` : ''}
       <div class="release"></div>
     `
-    this.updateDifficulty()
     this.status()
     // Keep a touch on inert text from being retargeted to Play by WebKit.
     this.host.querySelector('.release')!.addEventListener(
