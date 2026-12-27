@@ -1,4 +1,5 @@
 import type { Words } from '../sim/types.ts'
+import { audioWait } from './audio-wait.ts'
 import core from './core-music.json' with { type: 'json' }
 import endingCues from './endings.json' with { type: 'json' }
 
@@ -262,7 +263,7 @@ export class Soundtrack {
     this.load()
   }
   private load(transition = false) {
-    this.pause(transition)
+    this.pause(transition, true)
     this.fadeIn = transition
     if (this.decoded?.id !== this.current.id) this.decoded = undefined
     this.offset = 0
@@ -279,10 +280,11 @@ export class Soundtrack {
     }
   }
 
-  private pause(transition = false) {
+  private pause(transition = false, switching = false) {
     this.stopTail?.()
     this.pending?.abort()
     this.pending = undefined
+    if (!switching) this.decoding = undefined
     const source = this.source
     if (!source) return
     // The context clock stops during an interruption, unlike wall time.
@@ -404,19 +406,27 @@ export class Soundtrack {
     try {
       let buffer = this.decoded?.id === id ? this.decoded.buffer : undefined
       if (!buffer) {
-        const bytes = await recording(id, signal)
+        const bytes = await audioWait(recording(id, signal), signal)
         if (!bytes) throw Error('Music unavailable')
-        // Native decodes cannot be cancelled. Rapid changes may replace
-        // the pending request, but must not start concurrent stereo decodes.
-        if (this.decoding) await this.decoding.catch(() => {})
+        // Keep ordinary skips serialized. Give a superseded native decode
+        // a bounded grace period, never a lock on the next song.
+        if (this.decoding) {
+          let timer: ReturnType<typeof setTimeout> | undefined
+          try {
+            const deadline = new Promise<void>((resolve) => { timer = setTimeout(resolve, 500) })
+            await audioWait(Promise.race([this.decoding.catch(() => {}), deadline]), signal)
+          } finally {
+            clearTimeout(timer)
+          }
+        }
         signal.throwIfAborted()
         const decoding = ctx.decodeAudioData(bytes)
         this.decoding = decoding
-        try {
-          buffer = await decoding
-        } finally {
+        const clear = () => {
           if (this.decoding === decoding) this.decoding = undefined
         }
+        void decoding.then(clear, clear)
+        buffer = await audioWait(decoding, signal)
         signal.throwIfAborted()
         this.decoded = { id, buffer }
       }
@@ -457,6 +467,7 @@ export class Soundtrack {
       this.failures = 0
     } catch {
       if (this.pending !== request) return
+      this.decoding = undefined
       this.pending = undefined
       if (isEnding(id)) {
         this.ending = undefined

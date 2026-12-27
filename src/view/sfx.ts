@@ -3,7 +3,7 @@ import { openingGate } from '../sim/rules.ts'
 import type { Feedback } from '../net/feedback.ts'
 import type { Frame, GameEvent, Shot, Unit, Vec } from '../sim/types.ts'
 import { ActionAudio, attenuation, type Projection } from './action-audio.ts'
-import { ceiling, Hybrid, type Stinger } from './hybrid.ts'
+import { ceiling, Hybrid, type Sprite, type Stinger } from './hybrid.ts'
 import type { Duck } from './music.ts'
 
 const centered: Projection = () => 0
@@ -120,6 +120,11 @@ export class Sfx {
   private master?: GainNode
   private output?: AudioNode
   private mix?: Hybrid
+  private sprite?: Sprite
+  private sleeping = false
+  private needsVerify = false
+  private stale = false
+  private probe?: ReturnType<typeof setTimeout>
   private resuming?: Promise<void>
   private attempted = -Infinity
   private primed = false
@@ -138,7 +143,10 @@ export class Sfx {
 
   constructor(private readonly onStateChange?: () => void, private readonly duck?: Duck) {}
   get audible() {
-    return this.volume > 0 && this.context?.state === 'running'
+    return this.volume > 0 && !this.stale && this.context?.state === 'running'
+  }
+  get needsGesture() {
+    return this.stale
   }
 
   // A permitted desktop autoplay can start music before the first gesture.
@@ -148,27 +156,83 @@ export class Sfx {
     try {
       if (this.context?.state === 'closed') this.detach()
       if (!this.context) {
-        const ctx = new AudioContext()
+        const ctx = (this.context = new AudioContext())
         this.output = ceiling(ctx, ctx.destination, 0.65, 0.94)
         this.master = ctx.createGain()
         this.master.gain.value = this.volume
         this.master.connect(this.output)
-        this.context = ctx
         ctx.addEventListener?.('statechange', this.changed)
-        this.mix = new Hybrid(ctx, this.master, Math.random, this.duck)
+        this.mix = new Hybrid(ctx, this.master, Math.random, this.duck, this.sprite)
+        this.sprite = undefined
         this.mix.mute(!this.volume)
       }
     } catch {
       // A restricted view may only grant a context on a later gesture.
+      if (this.context) this.release()
     }
   }
 
+  // Save the music offset and stop voices in Sound.sync before freezing
+  // this shared clock. Never wait for a native promise to permit a retry.
+  suspend(): void {
+    const ctx = this.context
+    if (this.sleeping || !ctx || this.disposed) return
+    this.sleeping = true
+    this.cancelProbe()
+    this.needsVerify = true
+    this.primed = false
+    this.resuming = undefined
+    this.mix?.interrupt()
+    try {
+      if (ctx.state !== 'closed' && ctx.state !== 'suspended') void ctx.suspend?.().catch(() => {})
+    } catch {
+      // Interrupted devices can also reject suspend synchronously.
+    }
+  }
+
+  private cancelProbe() {
+    clearTimeout(this.probe)
+    this.probe = undefined
+  }
+
+  private verify(ctx: AudioContext, auto = true) {
+    if (!this.needsVerify || this.probe !== undefined || this.sleeping || this.stale) return
+    const start = ctx.currentTime
+    this.probe = setTimeout(() => {
+      this.probe = undefined
+      if (this.context !== ctx || this.sleeping || this.disposed || globalThis.document?.hidden) return
+      // On iOS the state can be running with no render callbacks.
+      if (ctx.state === 'running' && ctx.currentTime - start >= 0.01) {
+        this.needsVerify = false
+        return
+      }
+      this.stale = true
+      // Allow one immediate replacement while the gesture is still valid.
+      // Otherwise the next real gesture will replace it synchronously.
+      if (auto && globalThis.navigator?.userActivation?.isActive) this.unlock(true)
+      else this.onStateChange?.()
+    }, 300)
+  }
+
   unlock(gesture = true): void {
+    this.sleeping = false
+    const replace = this.stale
+    if (replace) {
+      if (!gesture) return
+      this.release()
+    }
     this.prepare()
     const ctx = this.context
     if (!ctx || !this.master || this.disposed) return
     const suspended = ctx.state !== 'running'
-    if (gesture && (!this.primed || suspended)) {
+    if (replace) {
+      this.needsVerify = true
+      // Some engines dispatch statechange inside resume(). Arm this
+      // bounded follow-up first so it cannot trigger a replacement loop.
+      this.verify(ctx, false)
+    }
+    const retry = gesture && this.needsVerify
+    if (gesture && (!this.primed || suspended || retry)) {
       try {
         const prime = ctx.createBufferSource()
         prime.buffer = ctx.createBuffer(1, 1, ctx.sampleRate)
@@ -184,7 +248,7 @@ export class Sfx {
       // Touch release and click can grant activation even when the initial
       // pointerdown left its promise pending. Throttle background events only.
       const now = performance.now()
-      if (suspended && (gesture || !this.resuming || now - this.attempted >= 400)) {
+      if (retry || (suspended && (gesture || !this.resuming || now - this.attempted >= 400))) {
         this.attempted = now
         const request = ctx
           .resume()
@@ -201,25 +265,35 @@ export class Sfx {
     } catch {
       // Some embedded web views deny audio, even during a gesture.
     }
+    this.verify(ctx)
     if (gesture && typeof ctx.decodeAudioData === 'function') void this.mix?.load()
+    if (replace) this.onStateChange?.()
   }
 
   private changed = () => {
     this.resuming = undefined
-    if (this.context?.state === 'closed') this.detach()
+    const ctx = this.context
+    if (ctx?.state === 'closed') this.detach()
+    else if (ctx && !this.sleeping) {
+      if (ctx.state !== 'running') this.needsVerify = true
+      this.verify(ctx)
+    }
     this.onStateChange?.()
   }
 
   voiceBus() {
-    if (this.context && this.master && !this.disposed)
+    if (this.context && this.master && !this.disposed && !this.stale)
       return { context: this.context, master: this.master, output: this.output }
   }
 
   setVolume(value: number) {
     this.volume = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
     this.mix?.mute(!this.volume)
-    if (this.master && this.context)
-      this.master.gain.setTargetAtTime(this.volume, this.context.currentTime, 0.012)
+    if (this.master && this.context) {
+      const now = this.context.currentTime
+      this.master.gain.cancelScheduledValues?.(now)
+      this.master.gain.setTargetAtTime(this.volume, now, 0.012)
+    }
   }
 
   private stinger(cue: Stinger, gain: number, delay = 0) {
@@ -351,6 +425,9 @@ export class Sfx {
 
   private detach() {
     this.context?.removeEventListener?.('statechange', this.changed)
+    this.cancelProbe()
+    this.stale = this.needsVerify = false
+    this.sprite = this.disposed ? undefined : (this.mix?.sprite ?? this.sprite)
     this.primed = false
     this.resuming = undefined
     this.mix?.dispose()
@@ -363,12 +440,20 @@ export class Sfx {
     this.cache.clear()
   }
 
+  private release() {
+    const context = this.context
+    this.detach()
+    try {
+      if (context && context.state !== 'closed') void context.close().catch(() => {})
+    } catch {
+      // Closing a lost route is best effort and must not block the next open.
+    }
+  }
+
   dispose() {
     if (this.disposed) return
     this.disposed = true
     this.endMatch()
-    const context = this.context
-    this.detach()
-    if (context && context.state !== 'closed') void context.close().catch(() => {})
+    this.release()
   }
 }

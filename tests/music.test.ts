@@ -837,3 +837,225 @@ test('a missing result recording resumes the normal soundtrack and ignores dupli
   assert.equal(player.current.id, playing)
   assert.equal(player.current.playing, true)
 })
+
+function interruptedDevice(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const window = new EventTarget()
+  const document = Object.assign(new EventTarget(), { hidden: false })
+  const changes: string[] = []
+  const session = {
+    get type() {
+      return changes.at(-1) ?? 'ambient'
+    },
+    set type(value: string) {
+      changes.push(value)
+    },
+  }
+  const activation = { isActive: false }
+  const order: string[] = []
+  class Device extends Context {
+    suspends = 0
+    closes = 0
+    constructor() {
+      super()
+      order.push('open ' + session.type)
+      contexts.push(this)
+    }
+    async suspend() {
+      this.suspends++
+      this.change('suspended')
+    }
+    async resume() {
+      order.push('resume ' + session.type)
+      return super.resume()
+    }
+    async close() {
+      this.closes++
+      this.change('closed')
+      // A lost hardware route may never finish its asynchronous close.
+      return new Promise<void>(() => {})
+    }
+  }
+  const contexts: Device[] = []
+  for (const [k, value] of Object.entries({
+    window,
+    document,
+    AudioContext: Device,
+    navigator: { audioSession: session, userActivation: activation },
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, k)
+    Object.defineProperty(globalThis, k, { value, configurable: true })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, k, original)
+      else Reflect.deleteProperty(globalThis, k)
+    })
+  }
+  const original = { ...prefs }
+  Object.assign(prefs, { muted: false, heroVoices: true, effects: 0.7, music: 0.5 })
+  t.after(() => Object.assign(prefs, original))
+  t.mock.method(globalThis, 'fetch', async (url: string) =>
+    url.includes('sprite') ? new Response(null, { status: 503 }) : new Response('mp3'),
+  )
+  const sound = new Sound(false)
+  t.after(() => sound.effects.dispose())
+  const send = (event: string) => window.dispatchEvent(new Event(event))
+  const visible = (show: boolean) => {
+    document.hidden = !show
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  send('touchend')
+  return { sound, contexts, session, activation, order, changes, visible, send }
+}
+
+test('hide suspends once, clears a frozen fade and lets a healthy clock keep one song', async (t) => {
+  const { sound, contexts, visible, session, order, send } = interruptedDevice(t)
+  await flush()
+  const first = contexts[0]
+  first.currentTime += 3
+  const master = sound.effects.voiceBus()!.master as unknown as Node
+  visible(false)
+  send('pagehide')
+  assert.equal(first.suspends, 1)
+  assert.equal(master.gain.value, 0)
+  assert.equal(session.type, 'ambient')
+  assert.equal(sound.music.current.playing, false)
+  t.mock.timers.tick(1000)
+  visible(true)
+  send('pageshow')
+  send('pointerdown')
+  await flush()
+  assert.deepEqual(order, ['open playback', 'resume playback', 'resume playback'])
+  assert.equal(master.gain.value, prefs.effects)
+  assert.equal(master.removed.at(-1), first.currentTime)
+  assert(first.sources.at(-1)?.buffer?.duration === 0, 'prime even if already running')
+  first.currentTime += 0.2
+  t.mock.timers.tick(301)
+  send('click')
+  assert.equal(contexts.length, 1)
+  assert.equal(first.resumes, 2)
+  assert.equal(first.closes, 0)
+  assert.equal(sound.music.current.playing, true)
+  assert.deepEqual(
+    first.sources.filter((s) => !s.stopped && s.buffer?.duration === 35).map((s) => s.offset),
+    [3],
+  )
+})
+
+for (const failure of ['frozen', 'interrupted', 'suspended']) {
+  test(failure + ' clock is replaced on one gesture with a fresh music, effects and voice bus', async (t) => {
+    const { sound, contexts, visible, order, send } = interruptedDevice(t)
+    await flush()
+    const old = contexts[0]
+    const original = sound.effects.voiceBus()!
+    old.currentTime += 4
+    visible(false)
+    if (failure === 'interrupted') old.change('interrupted')
+    old.stalled = failure !== 'frozen'
+    visible(true)
+    await flush()
+    assert.equal(old.state, failure === 'frozen' ? 'running' : failure)
+    t.mock.timers.tick(299)
+    assert.equal(old.closes, 0)
+    t.mock.timers.tick(1)
+    assert.equal(contexts.length, 1, 'an inactive page must wait for activation')
+    send('touchend')
+    await flush()
+    const fresh = contexts[1]
+    assert.equal(old.closes, 1)
+    assert.equal(contexts.length, 2)
+    assert.notEqual(sound.effects.voiceBus()?.master, original.master)
+    assert.equal(sound.effects.audible, true)
+    assert.equal(fresh.sources[0].buffer?.duration, 0)
+    assert.equal(fresh.last.offset, 4)
+    assert(sound.music.current.playing)
+    assert(order.every((x) => x.endsWith(' playback')))
+    sound.heroes.select('soy')
+    await flush()
+    assert.equal(fresh.sources.filter((s) => s.buffer?.duration === 35).length, 2)
+    fresh.currentTime += 0.1
+    t.mock.timers.tick(350)
+    send('click')
+    assert.equal(contexts.length, 2)
+  })
+}
+
+test('repeated focus does not claim and release the device while waiting for activation', async (t) => {
+  const { contexts, changes, send } = interruptedDevice(t)
+  await flush()
+  send('pagehide')
+  send('pageshow')
+  t.mock.timers.tick(301)
+  const count = changes.length
+  assert.equal(changes.at(-1), 'ambient')
+  send('focus')
+  send('pageshow')
+  assert.equal(changes.length, count)
+  send('touchend')
+  await flush()
+  assert.equal(changes.at(-1), 'playback')
+  assert.equal(contexts.length, 2)
+})
+
+test('one automatic repair during activation, with no recycling loop if both clocks are dead', async (t) => {
+  const { contexts, activation, send } = interruptedDevice(t)
+  await flush()
+  send('pagehide')
+  activation.isActive = true
+  send('pageshow')
+  t.mock.timers.tick(301)
+  await flush()
+  assert.equal(contexts.length, 2)
+  t.mock.timers.tick(1900)
+  assert.equal(contexts.length, 2)
+  send('keydown')
+  assert.equal(contexts.length, 3)
+})
+
+test('muting cancels the current probe and unmuting replaces a known stale context', async (t) => {
+  const { contexts, sound, send, session } = interruptedDevice(t)
+  await flush()
+  send('pagehide')
+  send('pageshow')
+  t.mock.timers.tick(301)
+  sound.toggle()
+  t.mock.timers.tick(1000)
+  assert.equal(session.type, 'ambient')
+  assert.equal(contexts.length, 1)
+  sound.toggle()
+  await flush()
+  assert.equal(contexts.length, 2)
+  assert.equal(session.type, 'playback')
+  assert.equal(sound.music.current.playing, true)
+})
+
+test('pausing abandons an interrupted native decode on the same device', async (t) => {
+  const { ctx, player, sync } = fixture(t)
+  const normal = ctx.decodeAudioData
+  ctx.decodeAudioData = () => new Promise(() => {})
+  sync(0.4)
+  await flush()
+  sync(0)
+  ctx.decodeAudioData = normal
+  sync(0.4)
+  await flush()
+  assert(player.current.playing)
+  assert.equal(ctx.sources.length, 1)
+})
+
+test('a hung native decoder cannot block a skip or the next track after the decode deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { ctx, player, sync } = fixture(t)
+  const normal = ctx.decodeAudioData
+  ctx.decodeAudioData = () => new Promise(() => {})
+  sync(0.4)
+  await flush()
+  player.next()
+  await flush()
+  t.mock.timers.tick(510)
+  await flush()
+  ctx.decodeAudioData = normal
+  t.mock.timers.tick(15000)
+  await flush()
+  assert(player.current.playing)
+  assert.equal(ctx.sources.length, 1)
+})

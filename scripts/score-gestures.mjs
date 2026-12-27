@@ -29,12 +29,27 @@ await playTest(
     const board = page.locator('.mh-board')
     const check = async (selector, expected) =>
       assert.equal(await page.locator(selector).evaluate((el) => el.classList.contains('is-armed')), expected)
+    const cdp = mobile ? null : await page.context().newCDPSession(page)
     const press = async (selector, count, withMouse = false) => {
       const box = await page.locator(selector).boundingBox()
       assert.ok(box && box.width > 0 && box.height > 0)
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      // Send a real burst within the gesture window even on a busy GPU.
+      // Waiting for a paint between every pair can take several seconds.
+      if (cdp && !withMouse && count > 1) {
+        const points = [{ x, y, id: 1 }]
+        const sent = []
+        for (let i = 0; i < count; i++) {
+          sent.push(cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points }))
+          await delay(25)
+          sent.push(cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }))
+          await delay(65)
+        }
+        await Promise.all(sent)
+        return
+      }
       for (let i = 0; i < count; i++) {
-        const x = box.x + box.width / 2
-        const y = box.y + box.height / 2
         if (withMouse) await page.mouse.click(x, y)
         else await page.touchscreen.tap(x, y)
       }
@@ -45,9 +60,7 @@ await playTest(
       assert.equal(boosted(game.world.roster[0]), enabled)
       assert.equal(game.world.roster.slice(1).some(boosted), false)
     }
-    const cdp = mobile ? null : await page.context().newCDPSession(page)
     const flipClock = async (was, mouse = false) => {
-      // Schedule real input without waiting for five software-rendered frames.
       // Check the first four taps at dispatch time, before the next can land.
       await page.evaluate(() => {
         window.clockChecks = []
@@ -63,18 +76,7 @@ await playTest(
         }
         document.addEventListener('pointerdown', observe)
       })
-      if (cdp && !mouse) {
-        const box = await page.locator(clock).boundingBox()
-        const points = [{ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 }]
-        const sent = []
-        for (let i = 0; i < 5; i++) {
-          sent.push(cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points }))
-          await delay(25)
-          sent.push(cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }))
-          await delay(65)
-        }
-        await Promise.all(sent)
-      } else await press(clock, 5, mouse)
+      await press(clock, 5, mouse)
       const checks = await page.evaluate(() => window.clockChecks)
       assert.equal(checks.length, 5, JSON.stringify(checks))
       assert(

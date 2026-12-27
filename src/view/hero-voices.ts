@@ -1,6 +1,7 @@
 import { hasHeroVoice, voiceURLs, type VoiceCue } from '../art/voices.ts'
 import type { Frame, HeroId, Unit } from '../sim/types.ts'
 import type { Duck } from './music.ts'
+import { audioWait } from './audio-wait.ts'
 
 type Bus = { context: AudioContext; master: GainNode }
 type Line = {
@@ -25,6 +26,7 @@ export class HeroVoices {
   private seen = 0
   private readonly cache = new Map<string, AudioBuffer>()
   private readonly pending = new Map<string, Promise<AudioBuffer>>()
+  private context?: AudioContext
   // Preserve each rotation across picks, scenes, rematches and mute toggles.
   private readonly rotations = new Map<string, number>()
   private warm?: { hero: HeroId; controller: AbortController }
@@ -37,7 +39,12 @@ export class HeroVoices {
 
   setEnabled(on: boolean): void {
     this.enabled = on && !this.disposed
-    if (!this.enabled) this.cancel()
+    const context = this.enabled ? this.bus()?.context : undefined
+    if (!this.enabled || context !== this.context) {
+      this.cancel()
+      this.pending.clear()
+      this.context = context
+    }
   }
 
   preload(hero: HeroId): void {
@@ -156,7 +163,7 @@ export class HeroVoices {
       return buffer
     }
     const existing = this.pending.get(url)
-    if (existing) return existing
+    if (existing) return audioWait(existing, signal)
     const request = this.decode(context, url, signal)
     this.pending.set(url, request)
     const clear = () => {
@@ -164,7 +171,7 @@ export class HeroVoices {
     }
     signal.addEventListener('abort', clear, { once: true })
     try {
-      return await request
+      return await audioWait(request, signal)
     } finally {
       signal.removeEventListener('abort', clear)
       clear()

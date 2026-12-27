@@ -34,7 +34,7 @@ export class Sound {
       this.away = false
       if (!prefs.muted && !document.hidden) {
         if (gesture) this.unlocked = true
-        if (this.unlocked) {
+        if (this.unlocked && (gesture || !this.effects.needsGesture)) {
           this.playback(prefs.music > 0 || prefs.effects > 0)
           this.effects.unlock(gesture)
         }
@@ -51,8 +51,10 @@ export class Sound {
     })
     for (const event of ['pageshow', 'focus']) window.addEventListener(event, () => foreground(false))
     document.addEventListener('visibilitychange', () => (document.hidden ? this.sync() : foreground(false)))
-    if (autoplay && !prefs.muted && prefs.music && !document.hidden && mayAutoplay())
+    if (autoplay && !prefs.muted && prefs.music && !document.hidden && mayAutoplay()) {
+      this.playback(true)
       this.effects.unlock(false)
+    }
     this.sync()
   }
   private playback(enabled: boolean) {
@@ -63,7 +65,9 @@ export class Sound {
         const claim = this.claimed
         this.claimed = undefined
         if (claim?.session.type === 'playback') claim.session.type = claim.previous
-      } else if (!this.claimed && 'audioSession' in navigator) {
+      } else if (this.claimed) {
+        if (this.claimed.session.type !== 'playback') this.claimed.session.type = 'playback'
+      } else if ('audioSession' in navigator) {
         const session = (navigator as AudioNavigator).audioSession
         if (!session || session.type === 'playback') return
         const previous = session.type
@@ -79,9 +83,10 @@ export class Sound {
     this.effects.setVolume(quiet ? 0 : prefs.effects)
     const bus = this.effects.voiceBus()
     if (bus?.context.state === 'running') this.unlocked = true
-    this.playback(!quiet && this.unlocked && !!bus && (prefs.music > 0 || prefs.effects > 0))
+    this.playback(!quiet && !!bus && (prefs.music > 0 || prefs.effects > 0))
     this.heroes.setEnabled(prefs.heroVoices && !quiet && prefs.effects > 0 && !!bus)
     this.music.sync(!quiet && this.unlocked ? prefs.music : 0, bus?.context, bus?.output)
+    if (quiet) this.effects.suspend()
   }
   play(battle: boolean) {
     this.heroes.reset()

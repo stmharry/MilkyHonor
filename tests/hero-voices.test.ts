@@ -67,7 +67,7 @@ function fixture(t: TestContext) {
     voices.dispose()
   })
   voices.setEnabled(true)
-  return { voices, audio, master, network, requests, signals, started }
+  return { voices, bus, audio, master, network, requests, signals, started }
 }
 
 test('only the latest pick reaches the shared master, even across a slow decode', async (t) => {
@@ -339,4 +339,35 @@ test('reset and disable abort unfinished fetches even when the transport ignores
   }
   assert.equal(decodes, 0)
   assert.equal(started.length, 0)
+})
+
+test('switching the bus cancels a wedged voice decode without losing selection or take order', async (t) => {
+  const { voices, bus, audio, signals, requests, started } = fixture(t)
+  const original = audio.decodeAudioData
+  audio.decodeAudioData = () => new Promise(() => {})
+  voices.select('soy')
+  await flush()
+  assert.equal(started.length, 0)
+  bus.context = { ...audio, decodeAudioData: original } as unknown as AudioContext
+  voices.setEnabled(true)
+  assert.equal(signals[0].aborted, true)
+  voices.select('soy')
+  await flush()
+  assert.equal(started.length, 1)
+  assert.deepEqual(requests, [voiceURL('soy', 'select'), voiceURL('soy', 'select')])
+})
+
+test('a selection with a frozen decode releases the next request at its deadline', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { voices, audio, started, signals } = fixture(t)
+  const normal = audio.decodeAudioData
+  audio.decodeAudioData = () => new Promise(() => {})
+  voices.select('soy')
+  await flush()
+  t.mock.timers.tick(2100)
+  assert(signals[0].aborted)
+  audio.decodeAudioData = normal
+  voices.select('soy')
+  await flush()
+  assert.equal(started.length, 1)
 })

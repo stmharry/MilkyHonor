@@ -398,3 +398,42 @@ test('only audible stingers and takedowns duck music and every finished or muted
   h.dispose()
   assert.equal(releases,4)
 })
+
+test('a replacement mixer reuses only validated PCM and never the old output nodes', async (t) => {
+  const reads = http(t)
+  const first = rig()
+  assert(await first.h.load())
+  const sprite = first.h.sprite
+  assert.ok(sprite)
+  first.h.dispose()
+  const next = rig()
+  const restored = new Hybrid(next.ctx, new Gain() as unknown as GainNode, () => 0.5, undefined, sprite)
+  assert(restored.play('jab'))
+  assert.equal(next.sources[0].buffer, sprite.audio)
+  assert.equal(first.sources.length, 0)
+  assert(await restored.load())
+  assert.equal(reads.length, 2)
+  restored.dispose()
+})
+
+test('suspension releases a hung sprite decoder and a fresh load on this device can complete', async (t) => {
+  http(t)
+  const { h, clock } = rig()
+  const normal = clock.decodeAudioData
+  let ready!: () => void
+  const started = new Promise<void>((resolve) => {
+    ready = resolve
+  })
+  clock.decodeAudioData = () => {
+    ready()
+    return new Promise(() => {})
+  }
+  const blocked = h.load()
+  await started
+  h.interrupt()
+  assert.equal(await blocked, false)
+  clock.decodeAudioData = normal
+  assert(await h.load())
+  assert(h.sprite)
+  h.dispose()
+})

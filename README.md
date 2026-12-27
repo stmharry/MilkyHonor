@@ -86,6 +86,12 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 奶氏家族點名歌 · Music
 
+**切回遊戲**　切到其他 App 時音樂會暫停。如果回來後仍然安靜，輕點一下畫面。遊戲會檢查音訊時鐘，必要時重新連接喇叭或耳機，接著從原處播放。
+
+**Returning to the game** · Music pauses when you switch apps. If the game stays silent after you return, tap once. The game checks the audio clock, reconnects the sound output if needed and resumes the song from your last position.
+
+**切回游戏**　切换到其他应用时音乐会暂停。如果回来后仍然没有声音，轻点一下屏幕。游戏会检查音频时钟，必要时重新连接扬声器或耳机，接着从原处播放。
+
 **結算樂**　水晶破裂時，勝方聽「全員凱旋」，敗方聽「雨中散會」。觀戰台會等到自己的畫面分出勝負。開頭的銅管或長號只響一次，之後循環播放點名歌。結算樂支援靜音與音量調整，再戰或回大廳便恢復原本選曲。
 
 **Result music** · The score follows the crystal. Players hear Victory Parade or Rain Check, and spectators hear Victory Parade when their delayed view reaches the result. Only the body repeats. Rematching or leaving restores your playlist or chosen song. The music volume and mute controls apply throughout.

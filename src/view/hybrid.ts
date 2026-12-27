@@ -1,4 +1,5 @@
 import type { Duck } from './music.ts'
+import { audioWait } from './audio-wait.ts'
 
 // The order matches sprite-manifest.json. The short sub transient is always synthesized.
 const presets = {
@@ -201,10 +202,15 @@ export function ceiling(ctx: AudioContext, destination: AudioNode, knee: number,
   return limiter
 }
 
+// Decoded PCM is independent of the rendering device. Carry only the
+// verified sprite across a context replacement, never its nodes or voices.
+export type Sprite = { audio: AudioBuffer; meta: Bank; origin: number }
+
 export class Hybrid {
   private ctx: AudioContext
   private out: AudioNode
-  private bank?: { audio: AudioBuffer; meta: Bank; origin: number }
+  private bank?: Sprite
+  private loading?: AbortController
   private abort = new AbortController()
   private cache = new Map<Key, AudioBuffer>()
   private last = new Map<string, number>()
@@ -214,20 +220,37 @@ export class Hybrid {
   private paused = false
   private loaded?: Promise<boolean>
   private random: () => number
-  constructor(ctx: AudioContext, master: GainNode, random = Math.random, private readonly duck?: Duck) {
+  constructor(ctx: AudioContext, master: GainNode, random = Math.random, private readonly duck?: Duck, sprite?: Sprite) {
     this.ctx = ctx
     this.random = random
+    this.bank = sprite
     this.out = typeof ctx.createWaveShaper === 'function' ? ceiling(ctx, master, 0.35, 0.72) : master
   }
   get voices() {
     return this.active.size
   }
 
-  load(base = './audio/') {
-    return (this.loaded ??= this.fetchBank(base).catch(() => false))
+  get sprite() {
+    return this.bank
   }
-  private async fetchBank(base: string) {
-    const signal = this.abort.signal
+  load(base = './audio/') {
+    if (this.loaded) return this.loaded
+    if (this.bank || this.abort.signal.aborted) return (this.loaded = Promise.resolve(!!this.bank))
+    const request = (this.loading = new AbortController())
+    const timer = setTimeout(() => request.abort(), 10000)
+    return (this.loaded = audioWait(this.fetchBank(base, request.signal), request.signal)
+      .catch(() => false)
+      .finally(() => {
+        clearTimeout(timer)
+        if (this.loading === request) this.loading = undefined
+      }))
+  }
+  interrupt() {
+    this.loading?.abort()
+    this.loading = undefined
+    if (!this.bank) this.loaded = undefined
+  }
+  private async fetchBank(base: string, signal: AbortSignal) {
     const get = async (file: string) => {
       const r = await fetch(base + file, { signal })
       if (!r.ok) throw Error('sprite HTTP ' + r.status)
@@ -409,6 +432,7 @@ export class Hybrid {
     if (on) this.reset()
   }
   dispose() {
+    this.interrupt()
     this.abort.abort()
     this.reset()
     this.bank = undefined

@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 1.15.1 · 2026-12-27
+
+- 切換 App 時會先記住樂曲進度，再暫停音訊。回到遊戲時會檢查聲音是否真的在播放。若系統中斷後沒有恢復，輕點畫面就會重新連接音訊。
+- The game checks whether the audio clock actually advances after an app switch. One tap can reconnect music, voices and combat effects after a stalled interruption. Old decodes can no longer hold up the next song or voice.
+- 切换应用时先记住乐曲进度，再暂停音频。回到游戏后会检查声音是否真的在播放。如果中断后没有恢复，轻点屏幕即可重新连接音频。
+
 ## 1.15.0 · 2026-12-27
 
 - 大亂鬥升級時只亮起「抽強化」，連線中不會限時代選。陣亡展開牌面，重生收起。帽子再高，名字和血條都留在頭頂。
