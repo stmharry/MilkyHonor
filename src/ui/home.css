@@ -172,10 +172,27 @@
   }
 }
 
-/* Leave room for the bonus without shrinking the controls on short phones. */
+/* Leave both 44px actions clear of the portrait rail on short phones. */
 @media (orientation: landscape) and (max-height: 310px) {
   .playbook .mode-heading {
     display: none;
+  }
+  #menu .hero-copy {
+    top: calc(var(--top) + var(--tap) + 16px);
+    transform: none;
+    line-height: 1.05;
+  }
+  #menu .hero-copy h2 {
+    margin-block: 1px;
+    line-height: 1.05;
+    font-size: min(5vw, 7vh);
+  }
+  #menu .hero-copy h2:lang(en) {
+    max-width: none;
+    font-size: min(3vw, 5.5vh);
+  }
+  #menu .hero-copy :is(.moves, .hero-build) {
+    margin-top: 0;
   }
 }
 @media (orientation: portrait) and (max-height: 560px) {
@@ -410,6 +427,9 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  #menu .home-head .tools button:not([data-meta='rank']) {
+    flex-shrink: 0;
+  }
   #menu .tools button + button::before {
     content: '';
     position: absolute;
@@ -419,6 +439,23 @@
   }
   #menu .home-head .brand {
     font-size: min(4.55vw, 8.2vh, 5.15cqw);
+  }
+}
+@container home-strip (max-width: 1470px) {
+  #menu .home-head .tools button {
+    padding-inline: 0.35em;
+  }
+  #menu .home-head .utility {
+    gap: clamp(2px, 0.58cqw, 7px);
+  }
+}
+@container home-strip (max-width: 1300px) {
+  #menu .home-head .pad-badge {
+    padding-inline: 0;
+    width: var(--utility-size);
+  }
+  #menu .home-head .pad-badge > span {
+    display: none;
   }
 }
 @container home-strip (max-width: 1030px) {
@@ -433,11 +470,8 @@
     border: 0;
     padding: 0 0.25em;
   }
-  #menu .home-head .utility {
-    gap: clamp(2px, 0.58cqw, 6px);
-  }
-  #menu .home-head .utility .funds {
-    padding-inline: 0.55em;
+  #menu .home-head .utility:has(.pad-badge) .funds {
+    display: none;
   }
 }
 @container home-strip (max-width: 804px) {
@@ -448,20 +482,8 @@
     padding-inline: 0.32em;
     min-width: var(--tap);
   }
-  #menu .home-head .pad-badge {
-    padding-inline: 0;
-    width: var(--tap);
-  }
-  #menu .home-head .pad-badge > span {
-    display: none;
-  }
 }
-@container home-strip (max-width: 885px) {
-  #menu .home-head .utility:has(.pad-badge) .funds {
-    display: none;
-  }
-}
-@container home-strip (max-width: 800px) {
+@container home-strip (max-width: 980px) {
   #menu .home-head .utility .funds {
     display: none;
   }

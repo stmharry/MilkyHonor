@@ -201,6 +201,8 @@ function layout() {
     '.ml-invitation',
     '.ml-foot',
     '.mh-score',
+    '.mh-timers',
+    '.mh-feed',
     '.mh-respawn',
     '[data-recap-toggle]',
     '[data-recap]',
@@ -360,7 +362,12 @@ await playTest(
           const [left, , width] = report.landmarks['.home-head'].rect
           const [x, , w] = report.landmarks['.utility'].rect
           assert(x + w <= left + width + 0.5, 'Header extends into the safe inset at ' + path)
+          const clipped = await p.locator('#menu .tools button span').evaluateAll((nodes) =>
+            nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.innerText))
+          assert.deepEqual(clipped, [], 'Truncated Home shortcut at ' + path)
         }
+        if (!process.env.PREVIOUS_CLIENT && name === 'home-settings-controls')
+          assert(!report.overflow.some(item => item.key.startsWith('BUTTON.settingsTab')), 'Clipped tab at ' + path)
         if (!process.env.PREVIOUS_CLIENT && name === 'draft-aram') {
           const [, y, , h] = report.landmarks['[data-aram-bench]'].rect
           assert(report.landmarks['.aram-rules'].rect[1] >= y + h, 'Rules cover the ARAM bench at ' + path)
@@ -368,12 +375,24 @@ await playTest(
         if (!process.env.PREVIOUS_CLIENT) {
           for (const [pair, gap] of Object.entries(report.clearance))
             assert(gap >= 12, path + ' ' + pair + ' has only ' + gap + 'px clearance')
-          if (['battle-down', 'battle-recap', 'bridge-down', 'bridge-recap'].includes(name)) {
+          if (/^(battle|bridge|duel)-(down|recap)$/.test(name)) {
             const [x, y, w, h] = report.landmarks['.mh-respawn'].rect
             const [u, v, a, b] = report.landmarks['[data-recap-toggle]'].rect
             const gap = v - y - h
             assert(Math.abs(x + w / 2 - u - a / 2) < 1 && gap >= 2.9 && gap <= 8, 'Unstacked death controls ' + path)
             assert(a >= 44 && b >= 44, 'Undersized recap toggle ' + path)
+            for (const tag of ['.mh-timers', '.mh-feed']) {
+              const marker = report.landmarks[tag]
+              if (!marker) continue
+              const [tx, ty, tw, th] = marker.rect
+              if (!tw || !th) continue
+              for (const key of ['.mh-respawn', '[data-recap-toggle]', '[data-recap]']) {
+                if (!report.landmarks[key]) continue
+                const [cx, cy, cw, ch] = report.landmarks[key].rect
+                assert(tx + tw <= cx || cx + cw <= tx || ty + th <= cy || cy + ch <= ty,
+                  tag + ' covers ' + key + ' at ' + path)
+              }
+            }
             const below = report.landmarks[name.endsWith('down') ? '[data-fold-hand]' : '[data-recap]']
             if (below) assert(below.rect[1] > v + b, 'Overlapping hand or damage breakdown ' + path)
           }
@@ -787,6 +806,20 @@ await playTest(
         await wait('.mh-swaps [data-swap]')
         await measure('duel-swap')
         await tap('.mh-dialog [data-close]')
+        if (focus?.some(name => name === 'duel-down' || name === 'duel-recap')) {
+          room.act = (g) => {
+            const [victim, other] = g.world.roster
+            g.combat.damage(other, victim, 99999, { type: 'true', basic: true })
+            room.respawning = victim
+          }
+          await wait('[data-recap-toggle]')
+          await measure('duel-down')
+          await tap('[data-recap-toggle]')
+          await wait('[data-recap] .mh-damage')
+          await measure('duel-recap')
+          room.respawning = undefined
+          await tap('[data-recap-toggle]')
+        }
         room.act = (g) =>
           g.down(
             g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),

@@ -207,7 +207,7 @@
 @media (orientation: landscape) and (min-width: 520px) {
   .preferences > section {
     grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-columns: clamp(114px, 18vw, 10em) minmax(0, 1fr);
+    grid-template-columns: clamp(9.6em, 18vw, 10em) minmax(0, 1fr);
   }
   .preferences nav {
     flex-direction: column;

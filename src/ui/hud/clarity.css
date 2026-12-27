@@ -173,10 +173,13 @@
 
 /* Keep a single scrollable column between the stick, shop and skill fan.
    The countdown stays immediately above the disclosure even when expanded. */
+.mh-root {
+  --recap-left: max(34%, calc(50% - 170px), calc(var(--left) + max(var(--map), var(--supply-width)) + var(--gap)));
+}
 .mh-recap {
   position: absolute;
   top: max(calc(var(--top) + var(--tool) + 5px), calc(38% - 2.45em - 5px));
-  left: max(34%, calc(50% - 170px), calc(var(--left) + max(var(--map), var(--supply-width)) + var(--gap)));
+  left: var(--recap-left);
   right: max(calc(4.1 * var(--wheel-unit) + var(--right)), calc(50% - 170px));
   bottom: calc(1.35 * var(--wheel-unit) + var(--safe-bottom) + var(--gap));
   max-width: 340px;
@@ -189,6 +192,66 @@
 }
 .mh-root:has([data-signals-toggle][aria-expanded='true']) .mh-recap {
   display: none;
+}
+/* Allow the two names in a notice to shrink before the recap can cover
+   either portrait. In the narrowest rail the portraits carry the names. */
+@media (orientation: landscape) and (min-height: 361px) {
+  .mh-root:not(.mh-aram):has(.mh-respawn:not([hidden])) .mh-feed {
+    right: calc(100% - var(--recap-left) + 5px);
+    grid-template-columns: minmax(0, 1fr);
+    container: notices / inline-size;
+  }
+  .mh-feed > div {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+}
+@container notices (max-width: 144px) {
+  .mh-feed bdi {
+    display: none;
+  }
+  .mh-feed > div {
+    padding-inline: 2px;
+    gap: 2px;
+  }
+}
+/* In the single-row shop layout the wallet is wider than the minimap.
+   Use the space beside the map for boss clocks and below the offers for
+   the latest notice. Keep the center free for the whole death report. */
+@media (orientation: landscape) and (max-height: 360px) {
+  .mh-classic:has(.mh-respawn:not([hidden])) .mh-timers {
+    left: calc(var(--map) + 5px);
+    gap: 1px;
+  }
+  .mh-duel:has(.mh-respawn:not([hidden])) .mh-timers {
+    gap: 1px;
+  }
+  .mh-duel:has(.mh-respawn:not([hidden])) .mh-timers span {
+    padding-block: 1px;
+  }
+  .mh-root:not(.mh-aram):has(.mh-respawn:not([hidden])) .mh-feed {
+    top: calc(var(--top) + var(--map) + var(--offer) + 9px);
+    left: var(--left);
+    max-width: var(--supply-width);
+  }
+  .mh-root.mh-duel:has(.mh-respawn:not([hidden])) .mh-feed {
+    top: calc(var(--top) + var(--map) / 2 + var(--offer) + 13px);
+  }
+  .mh-root:not(.mh-aram):has(.mh-respawn:not([hidden])) .mh-feed > div:not([data-team-signal]):not(:last-child),
+  .mh-root:not(.mh-aram):has(.mh-respawn:not([hidden])) .mh-feed:has([data-team-signal]) > div:not([data-team-signal]),
+  .mh-root:not(.mh-aram):has(.mh-respawn:not([hidden])) .mh-announcement small {
+    display: none;
+  }
+  .mh-root:not(.mh-aram):has(.mh-respawn:not([hidden])) .mh-announcement > div {
+    padding: 0 1em;
+  }
+  .mh-root:not(.mh-aram):has(.mh-respawn:not([hidden])) .mh-announcement img {
+    width: 1.5em;
+    height: 1.5em;
+  }
+  .mh-root:not(.mh-aram):has(.mh-respawn:not([hidden])) .mh-announcement b {
+    font-size: 1.1em;
+  }
 }
 .mh-root [data-recap-toggle],
 .mh-root [data-recap] {
