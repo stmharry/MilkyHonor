@@ -523,6 +523,56 @@ body[data-page='wardrobe'] #spot {
   border-color: #8ddacb;
   text-align: center;
 }
+#update-notice[data-status='downloading'] {
+  top: max(calc(var(--safe-top) + 48px), 15vh);
+  display: grid;
+  grid-template-columns: auto 4ch;
+  align-items: baseline;
+  gap: 1px 12px;
+  padding: 7px 13px 10px;
+  border-color: #92d7be99;
+  background: #062934ea;
+  font-weight: 650;
+  font-family: system-ui, Cloudrise, Daybreak, sans-serif;
+}
+#update-text {
+  grid-area: 1 / 1;
+}
+#update-progress {
+  display: grid;
+  grid-area: 1 / 1 / 3 / 3;
+  grid-template-columns: 1fr 4ch;
+  gap: 2px 0;
+}
+#update-progress .load-track {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 4px;
+  outline: none;
+}
+#update-progress .load-value {
+  grid-row: 1;
+  grid-column: 2;
+}
+/* On Home the space above the stage belongs to settings and the player wallet.
+   Use the build label's slot while its offline pack is being installed. */
+body[data-page='home'] #update-notice[data-status='downloading'] {
+  top: auto;
+  left: auto;
+  right: var(--right);
+  bottom: max(1px, var(--safe-bottom));
+  transform: none;
+  padding: 0 6px 2px;
+  font-size: clamp(10px, 2.7dvh, 14px);
+  line-height: 1.1;
+  border-radius: 5px;
+}
+body[data-page='home'] #update-progress .load-track {
+  height: 2px;
+}
+body:has(#update-notice[data-status='downloading']:not([hidden])) .release {
+  visibility: hidden;
+}
 #update-reload {
   pointer-events: auto;
   min-height: 44px;
@@ -596,6 +646,12 @@ body[data-page='wardrobe'] #spot {
   letter-spacing: .04em;
   color: #eafff6;
 }
+#loading-message {
+  max-width: 88vw;
+  text-align: center;
+  text-wrap: balance;
+  font-family: system-ui, Cloudrise, Daybreak, sans-serif;
+}
 #loading-retry {
   padding: .4em 1.6em;
   border-radius: 24px;
@@ -609,29 +665,46 @@ body[data-page='wardrobe'] #spot {
   letter-spacing: 0.2em;
   color: white;
 }
-#loading i {
-  display: block;
-  overflow: hidden;
-  width: min(62vw, 228px);
-  height: 2px;
-  margin-block: clamp(2px, .65dvh, 8px);
-  background: #66c8bd52;
+#loading-progress {
+  width: min(74vw, clamp(252px, 53dvh, 360px));
+  display: grid;
+  grid-template-columns: 1fr 4.4ch;
+  gap: 12px;
+  align-items: center;
+  margin-top: clamp(4px, 1.8dvh, 18px);
+  font: 750 clamp(15px, 3.1dvh, 19px)/1.25 var(--body);
 }
-#loading i:before {
+.load-value {
+  color: #ffebae;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  letter-spacing: 0;
+}
+.load-track {
+  height: 7px;
+  border-radius: 99px;
+  background: #052533;
+  box-shadow: inset 0 1px 3px #011823a8, 0 1px 0 #b5ffed29;
+  outline: 1px solid #edce8280;
+  outline-offset: 2px;
+}
+.load-track::before {
   content: '';
   display: block;
-  width: 60%;
   height: 100%;
-  background: linear-gradient(90deg, transparent, #fff7bf, #73eccf, transparent);
-  animation: wave 1s infinite alternate ease-in-out;
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
+  border-radius: inherit;
+  background: linear-gradient(90deg, #27bca4, #7ef2cc 80%, #ffe395);
+  box-shadow: 0 0 10px #62f0c961, inset 0 1px 1px #fff8;
 }
-@keyframes wave {
-  from {
-    transform: translateX(-50%);
+@media (prefers-reduced-motion: no-preference) {
+  .load-meter:not([aria-valuenow='0'], [aria-valuenow='100']) .load-track::before {
+    transition: transform 110ms ease-out;
   }
-  to {
-    transform: translateX(110%);
-  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .launch-seal::before { animation: none }
 }
 dialog.mh-meta,
 .mh-meta .medal,

@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 import { runInNewContext } from 'node:vm'
 
 const scope = 'https://example.test/MilkyHonor/'
@@ -22,13 +23,14 @@ const select = 'voices/frog/select.mp3'
 
 // Run the generated script with real Fetch and Web Crypto primitives and no network.
 function worker(dist: string, source: string, saved = new Map<string, Response>(), omit?: string,
-  previous?: Map<string, Response>) {
+  previous?: Map<string, Response>, clients?: { matchAll: (options: unknown) => Promise<unknown> }) {
   const listeners: Record<string, (event: unknown) => void> = {}
   const downloads: string[] = []
   const network = { onLine: true, failures: 0 }
   let ready = false
   runInNewContext(source, {
     URL,
+    Date: { now: () => 0 }, // Exercise file-count throttling independently of host speed.
     setTimeout,
     AbortSignal,
     ArrayBuffer,
@@ -36,6 +38,7 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
     Response,
     Headers,
     self: {
+      clients,
       navigator: network,
       registration: { scope },
       location: { href: scope + 'sw.js' },
@@ -83,6 +86,59 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
   }
   return { installed, get, downloads, heard, network, ready: () => ready }
 }
+
+test('install progress counts verified files in scope and reserves completion for a complete cache', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'progress-worker-'))
+  t.after(() => rmSync(cwd, { recursive: true, force: true }))
+  const dist = join(cwd, 'dist')
+  mkdirSync(join(cwd, 'scripts'))
+  copyFileSync('scripts/worker.js', join(cwd, 'scripts/worker.js'))
+  writeFileSync(join(cwd, 'package.json'), '{"version":"test"}')
+  mkdirSync(join(dist, 'voices/frog'), { recursive: true })
+  mkdirSync(join(dist, 'audio'))
+  writeFileSync(join(dist, 'index.html'), '<head></head>')
+  writeFileSync(join(dist, 'audio/milky-swing.mp3'), 'optional')
+  writeFileSync(join(dist, kill), 'hit')
+  writeFileSync(join(dist, select), 'selected')
+  for (let i = 0; i < 11; i++) writeFileSync(join(dist, i + '.js'), String(i))
+  execFileSync(process.execPath, [resolve('scripts/offline.mjs')], { cwd })
+  const source = readFileSync(join(dist, 'sw.js'), 'utf8')
+  const { version, fingerprint } = JSON.parse(readFileSync(join(dist, 'build.json'), 'utf8'))
+  const messages: unknown[] = []
+  const queries: unknown[] = []
+  const clients = {
+    async matchAll(options: unknown) {
+      queries.push(structuredClone(options))
+      return [
+        { url: scope, postMessage() { throw Error('closed tab') } },
+        { url: scope + 'play.html', postMessage: (data: unknown) => messages.push(structuredClone(data)) },
+        { url: 'https://example.test/elsewhere/', postMessage: () => messages.push('out of scope') },
+      ]
+    },
+  }
+  // Eleven scripts, the two pages, version marker and one bank. A final
+  // count divisible by five also tests the last throttled update on failure.
+  const expected = [0, 5, 10, 15].map(done => ({
+    type: 'offline-progress', version, fingerprint, done, total: 15,
+  }))
+  const saved = new Map<string, Response>()
+  await worker(dist, source, saved, undefined, undefined, clients).installed
+  await setImmediate() // Client delivery runs independently of install.waitUntil.
+  assert.deepEqual(messages, expected)
+  assert.deepEqual(queries, expected.map(() => ({ type: 'window', includeUncontrolled: true })))
+  messages.length = 0
+  await worker(dist, source, saved, undefined, undefined, clients).installed
+  await setImmediate()
+  assert.deepEqual(messages, [expected[0], expected.at(-1)])
+  messages.length = 0
+  const missing = worker(dist, source, new Map(), scope + kill, undefined, clients)
+  await assert.rejects(missing.installed, /Incomplete offline cache/)
+  await setImmediate()
+  assert.deepEqual(messages, expected.slice(0, -1))
+  const stalled = worker(dist, source, saved, undefined, undefined, { matchAll: () => new Promise(() => {}) })
+  await stalled.installed
+  assert(stalled.ready())
+})
 
 test('optional music verifies a single full response for concurrent ranges and survives a worker restart', async t=>{
   const cwd=mkdtempSync(join(tmpdir(),'music-worker-'))

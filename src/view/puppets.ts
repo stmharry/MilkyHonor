@@ -219,7 +219,14 @@ export class Puppets {
 
   // From a public seat take identity and clothing only. Even the warm-up
   // camera has no reason to know positions, orders or cooldowns.
-  *prime(stage: UploadStage, arena: Arena, roster: readonly Unit[], low: boolean) {
+  *prime(
+    stage: UploadStage,
+    arena: Arena,
+    roster: readonly Unit[],
+    low: boolean,
+    progress: { heroesDone: number; heroesTotal: number; batches: number },
+  ) {
+    const hasTea = roster.some((u) => u.hero === 'tea')
     const seats = roster.map(({ id, hero, skin, accessory, team }) => ({
       id,
       hero,
@@ -228,7 +235,15 @@ export class Puppets {
       team,
       tier: 0,
       kind: 'hero' as const,
+      copies: hero === 'tea' ? 4 : hero === 'little' && hasTea ? 9 : 0,
     }))
+    const index = arena.mode === 'classic' ? 1 : arena.mode === 'duel' ? 2 : 3
+    const waves = stock.filter((row) => row[index])
+    // Count complete batches, including the optional wardrobe pass. Clones
+    // yield in groups of three and never count as roster heroes.
+    progress.batches += progress.heroesTotal + waves.length + arena.camps.length + arena.structures.length
+    for (const seat of seats) progress.batches += Math.floor(seat.copies / 3)
+    if (seats.some((seat) => seat.hero && seat.accessory)) progress.batches++
     const fittings: Puppet[] = []
     for (const look of seats) {
       if (!look.hero) continue
@@ -249,18 +264,17 @@ export class Puppets {
           p.group.visible = false
         }
       }
+      progress.heroesDone++
       yield
     }
 
     // A clone borrows its owner's model and palette, never its skeleton.
     // Reserve all concurrent bodies, including Little copying Tea.
     for (const look of seats) {
-      if (look.hero !== 'little' && look.hero !== 'tea') continue
-      if (look.hero === 'little' && !seats.some((s) => s.hero === 'tea')) continue
-      const count = look.hero === 'tea' ? 4 : 9
+      if (!look.copies || !look.hero) continue
       const bin: Puppet[] = []
       this.echoes.set(look.id, bin)
-      for (let j = 0; j < count; j++) {
+      for (let j = 0; j < look.copies; j++) {
         const copy = this.create({ ...look, id: 0, kind: 'clone', owner: look.id }, low)
         copy.group.visible = false
         bin.push(copy)
@@ -280,11 +294,9 @@ export class Puppets {
       yield
     }
 
-    const index = arena.mode === 'classic' ? 1 : arena.mode === 'duel' ? 2 : 3
-    for (const row of stock) {
+    for (const row of waves) {
       const kind = row[0],
         count = row[index]
-      if (!count) continue
       for (const team of [0, 1] as const) {
         this.preparePieces(stage, { id: 0, kind, team, tier: 0 }, count)
       }

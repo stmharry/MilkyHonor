@@ -182,21 +182,36 @@ async function song(address) {
   // Give each overlapping range its own readable body.
   return recording(await pending.get(address))
 }
+function installProgress(total) {
+  const { version, fingerprint } = inventory
+  let last = 0, time = 0
+  // Serialize client lookups to preserve order, but never make installation
+  // wait on a window or on the availability of the Clients API.
+  let delivery = Promise.resolve()
+  return (done) => {
+    const now = Date.now()
+    if (done && done < total && done - last < 5 && now - time < 150) return
+    last = done
+    time = now
+    delivery = delivery.then(async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      for (const client of windows) {
+        try {
+          if (client.url.startsWith(scope))
+            client.postMessage({ type: 'offline-progress', version, fingerprint, done, total })
+        } catch {
+          // A tab may have closed since matchAll.
+        }
+      }
+    }).catch(() => {})
+  }
+}
 self.addEventListener('install', (event) =>
   event.waitUntil(
     (async () => {
       // A cached script from a different release must never be installed.
       const requested = new URL(self.location.href).searchParams.get('release')
       if (requested && requested !== inventory.fingerprint) throw Error('Stale service worker')
-      // A failed install can leave part of this revision behind. Replacing
-      // those records in place can lose other entries on a WebKit retry.
-      // A verified release already in use by a tab must remain untouched.
-      if (await caches.has(name)) {
-        if (await reusable(await caches.open(name))) return self.skipWaiting()
-        await caches.delete(name)
-      }
-      const previous = (await caches.keys()).filter((key) => key.startsWith(prefix) && key !== name).reverse()
-      const cache = await caches.open(name)
       const clips = []
       const queue = []
       for (const file of inventory.assets) {
@@ -205,6 +220,23 @@ self.addEventListener('install', (event) =>
         else queue.push(file)
       }
       if (clips.length && !queue.some((file) => file.path === bank)) throw Error('Missing voice bank')
+      // Count the bank once, after all of its clips are verified and stored.
+      const total = queue.length
+      const progress = installProgress(total)
+      let done = 0
+      progress(0)
+      // A failed install can leave part of this revision behind. Replacing
+      // those records in place can lose other entries on a WebKit retry.
+      // A verified release already in use by a tab must remain untouched.
+      if (await caches.has(name)) {
+        if (await reusable(await caches.open(name))) {
+          progress(total)
+          return self.skipWaiting()
+        }
+        await caches.delete(name)
+      }
+      const previous = (await caches.keys()).filter((key) => key.startsWith(prefix) && key !== name).reverse()
+      const cache = await caches.open(name)
       async function preload() {
         while (queue.length) {
           const file = queue.shift()
@@ -212,6 +244,7 @@ self.addEventListener('install', (event) =>
           const { response, bytes } = await verifiedAsset(file, address, previous[0])
           if (file.path === bank) await unpackVoices(cache, bytes, clips)
           await cache.put(address, response)
+          if (++done < total) progress(done)
         }
       }
       // Drain the in-flight writes before deleting an unpublished cache.
@@ -233,6 +266,7 @@ self.addEventListener('install', (event) =>
         await caches.delete(name)
         throw error
       }
+      progress(total)
       await self.skipWaiting()
     })(),
   ),

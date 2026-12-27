@@ -106,6 +106,38 @@ type Ending = {
   age: number
 }
 
+type PrepProgress = (fraction: number, heroesDone: number, heroesTotal: number) => void
+
+class UploadProgress {
+  heroesDone = 0
+  readonly heroesTotal: number
+  completed = 0
+  batches: number
+  readonly listeners = new Set<PrepProgress>()
+
+  constructor(roster: readonly Unit[], hats: boolean) {
+    this.heroesTotal = roster.reduce((n, u) => n + Number(!!u.hero), 0)
+    // Puppets adds the actor batches to the final hat, tower and effects passes.
+    this.batches = hats ? 3 : 2
+  }
+
+  advance(ready: boolean) {
+    // Only completing the generator (including stage disposal) can report 1.
+    this.completed = ready ? this.batches : Math.min(this.completed + 1, this.batches - 1)
+    if (this.listeners.size) for (const listener of this.listeners) this.report(listener)
+  }
+
+  report(callback: PrepProgress) {
+    // Sculpting and compiling a hero costs several small scenery uploads.
+    // Give each rig six shares so a Classic load doesn't spend most of its
+    // time on the first ten points and then race through the structures.
+    const extra = 5
+    const done = this.completed + extra * this.heroesDone
+    const total = this.batches + extra * this.heroesTotal
+    callback(done / total, this.heroesDone, this.heroesTotal)
+  }
+}
+
 export class Battle {
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 135)
   private scene = new T.Scene()
@@ -165,15 +197,20 @@ export class Battle {
     this.overlay = new Overlay(this, lang)
   }
   private warming?: Generator<void>
+  private progress?: UploadProgress
   private ready = false
   private released = false
 
-  private *upload(roster: readonly Unit[]) {
+  private *upload(roster: readonly Unit[], progress: UploadProgress) {
     const stage = new UploadStage(this.surface, this.scene)
     try {
-      yield* this.actors.prime(stage, this.arena, roster, this.compactModel)
-      this.hats?.warm(stage)
+      yield* this.actors.prime(stage, this.arena, roster, this.compactModel, progress)
+      if (this.hats) {
+        this.hats.warm(stage)
+        yield
+      }
       this.towers.warm(stage)
+      yield
       this.effects.warm(stage)
     } finally {
       stage.dispose()
@@ -184,21 +221,33 @@ export class Battle {
   // rig or archetype, never in a half-applied outfit or WebGL pass.
   advanceUpload(roster: readonly Unit[]) {
     if (this.ready || this.released) return
-    this.warming ??= this.upload(roster)
+    const p = (this.progress ??= new UploadProgress(roster, !!this.hats))
+    const warming = (this.warming ??= this.upload(roster, p))
     const until = performance.now() + 5
     do {
-      if (this.warming.next().done) {
+      if (warming.next().done) {
         this.warming = undefined
         this.ready = true
-        return
       }
-    } while (performance.now() < until)
+      p.advance(this.ready)
+    } while (!this.ready && !this.released && performance.now() < until)
   }
 
-  async prepare(f: Frame) {
-    while (!this.ready && !this.released) {
-      this.advanceUpload(f.roster)
-      if (!this.ready) await new Promise<void>((done) => requestAnimationFrame(() => done()))
+  async prepare(f: Frame, onProgress?: PrepProgress) {
+    if (this.released) return
+    const p = (this.progress ??= new UploadProgress(f.roster, !!this.hats))
+    if (onProgress) {
+      onProgress(0, 0, p.heroesTotal)
+      if (p.completed) p.report(onProgress)
+      p.listeners.add(onProgress)
+    }
+    try {
+      while (!this.ready && !this.released) {
+        this.advanceUpload(f.roster)
+        if (!this.ready && !this.released) await new Promise<void>((done) => requestAnimationFrame(() => done()))
+      }
+    } finally {
+      if (onProgress) p.listeners.delete(onProgress)
     }
   }
 

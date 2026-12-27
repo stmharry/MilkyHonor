@@ -1,5 +1,6 @@
 import type { Broadcast } from './broadcast/index.ts'
 import { tr, tx } from './i18n.ts'
+import { downloading, loadingProgress, type Loading, type Route } from './loading.ts'
 import type { Meta } from './meta/index.ts'
 import type { LobbyEntry, PartyReturn, RoomSetup } from './net/api.ts'
 import { offline, type UpdateNotice } from './offline.ts'
@@ -46,18 +47,24 @@ const menu = get('menu'),
   host = get('match'),
   panels = get('panels'),
   cover = get('loading')
-const messages = {
-  home: ['正在召集奶家人…', 'Gathering the family…', '正在召集奶家人…'],
-  lobby: ['正在開啟房間…', 'Opening rooms…', '正在开启房间…'],
-  broadcast: ['正在接通觀戰席…', 'Opening spectator view…', '正在接通观战席…'],
-  draft: ['正在準備選角…', 'Preparing the draft…', '正在准备选角…'],
-  panel: ['正在翻開手冊…', 'Opening the handbook…', '正在翻开手册…'],
-  classic: ['正在鋪設峽谷…', 'Entering arena…', '正在铺设峡谷…'],
-  duel: ['正在準備單挑場…', 'Entering duel…', '正在准备单挑场…'],
-  aram: ['正在鋪設長橋…', 'Entering the bridge…', '正在铺设长桥…'],
-  restore: ['正在恢復畫面…', 'Restoring graphics…', '正在恢复画面…'],
-} satisfies Record<string, Words>
-type Phase = keyof typeof messages
+
+function meter(id: string) {
+  const element = get(id)
+  const value = element.querySelector('.load-value')!
+  return (percent: number) => {
+    if (element.getAttribute('aria-valuenow') === String(percent)) return
+    element.setAttribute('aria-valuenow', String(percent))
+    element.style.setProperty('--fill', String(percent / 100))
+    value.textContent = percent + '%'
+  }
+}
+const loadingMeter = meter('loading-progress')
+const updateMeter = meter('update-progress')
+
+// Yield a paint before synchronous WebGL work and before lifting the cover.
+function painted() {
+  return new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+}
 
 let toastTimer = 0
 function toast(text: string) {
@@ -70,6 +77,7 @@ function toast(text: string) {
 }
 
 const notices = {
+  downloading,
   queued: [
     '有新版本，本場結束後自動更新',
     'Update ready — reloading after this match',
@@ -93,15 +101,27 @@ const notices = {
 } satisfies Record<Exclude<UpdateNotice, 'none'>, Words>
 
 let noticeTimer = 0
-function updateNotice(status: UpdateNotice) {
+function updateNotice(status: UpdateNotice, percent = 0) {
   const bar = get('update-notice')
   const button = get('update-reload')
+  const progress = get('update-progress')
   clearTimeout(noticeTimer)
+  if (status === 'none' && bar.dataset.status === 'downloading' && progress.ariaValueNow === '100') {
+    noticeTimer = window.setTimeout(() => {
+      bar.hidden = true
+      bar.dataset.status = 'none'
+      progress.hidden = true
+    }, 220)
+    return
+  }
   bar.hidden = status === 'none'
   bar.dataset.status = status
+  progress.hidden = status !== 'downloading'
   if (status === 'none') return
-  get('update-text').textContent = tr(prefs.lang, notices[status])
-  button.hidden = status === 'queued'
+  const text = tr(prefs.lang, notices[status])
+  if (get('update-text').textContent !== text) get('update-text').textContent = text
+  button.hidden = status === 'queued' || status === 'downloading'
+  if (status === 'downloading') return updateMeter(percent)
   button.textContent =
     status === 'retry'
       ? tx(prefs.lang, '重試更新', 'Retry update', '重试更新')
@@ -158,39 +178,64 @@ function start() {
   get('update-reload').onclick = updates.retry
   let transition = 0
   let previous = 0
-  let phase: Phase = 'home'
-  const glyphs = Promise.race([
-    Promise.all([
-      document.fonts.load('15px Cloudrise', '繁對抗閃現'),
-      document.fonts.load('32px Daybreak', '奶蛙榮耀'),
-    ]),
-    new Promise((resolve) => setTimeout(resolve, 1800)),
-  ]).catch(() => {})
+  let subtitle = ''
+  const fonts = Promise.allSettled([
+    document.fonts.load('15px Cloudrise', '繁對抗閃現'),
+    document.fonts.load('32px Daybreak', '奶蛙榮耀'),
+  ])
+  let glyphs: Promise<unknown> | undefined
 
   function splash() {
     cover.hidden = !lost && !loading
-    if (!cover.hidden) get('loading-message').textContent = tr(prefs.lang, messages[lost ? 'restore' : phase])
+    if (cover.hidden) return
+    get('loading-progress').hidden = lost
+    const text = lost ? tx(prefs.lang, '正在恢復畫面…', 'Restoring graphics…', '正在恢复画面…') : subtitle
+    if (get('loading-message').textContent !== text) get('loading-message').textContent = text
   }
 
   // A live room can start while its player is still opening the loadout.
   // Only the latest transition may mount a panel or dismiss the splash.
   async function enter<T>(
-    next: Phase,
+    next: Route,
     load: Promise<T>,
-    mount: (result: T) => void | Promise<void>,
+    mount: (result: T, progress: Loading) => void | Promise<void>,
     cancel?: () => void,
   ) {
     const key = ++transition
-    phase = next
     loading = true
+    const progress = loadingProgress(next, prefs.lang, (percent, label) => {
+      if (key !== transition) return
+      loadingMeter(percent)
+      subtitle = label
+      if (!lost && get('loading-message').textContent !== label) get('loading-message').textContent = label
+    })
     splash()
     let installed = false
     try {
-      const [result] = await Promise.all([load, glyphs])
+      const result = await load
       if (key !== transition) return
-      const mounted = mount(result)
+      progress.modulesReady()
+      // Fetch in parallel, but a slow module must not consume the font timeout.
+      glyphs ??= Promise.race([fonts, new Promise((resolve) => setTimeout(resolve, 1800))])
+      await glyphs
+      if (key !== transition) return
+      progress.fontsReady()
+      await painted()
+      if (key !== transition) return
+      const mounted = mount(result, progress)
       if (mounted) await mounted
       installed = true
+      if (key !== transition) return
+      if (!progress.battle) {
+        progress.mounted()
+        if (next === 'home' || next === 'draft') showcase?.draw(1 / 60)
+        else if (next === 'broadcast') cast?.draw(0)
+        // DOM-only routes must also get a frame before reporting success.
+        await painted()
+      }
+      if (key !== transition) return
+      progress.finish()
+      await painted()
     } catch (error) {
       if (key !== transition) return
       console.error(error)
@@ -202,6 +247,7 @@ function start() {
       } else {
         loading = true
         transition++
+        get('loading-progress').hidden = true
         get('loading-message').textContent =
           error === rendererError
             ? tx(
@@ -220,16 +266,8 @@ function start() {
       if (!installed) cancel?.()
       if (key === transition) {
         loading = false
-        // These routes have already submitted a first frame. Reveal it
-        // immediately and ignore any animation callback queued before it.
-        if (next === 'home' || next === 'classic' || next === 'duel' || next === 'aram') {
-          previous = performance.now()
-          splash()
-        } else {
-          requestAnimationFrame(() => {
-            if (key === transition) splash()
-          })
-        }
+        previous = performance.now()
+        splash()
       }
     }
   }
@@ -251,7 +289,8 @@ function start() {
 
   function players(thenRoom = false) {
     const player = initial.player ?? import('./player.ts')
-    void enter(thenRoom ? 'lobby' : 'home', player, ({ Home, Meta, Showcase, Surface }) => {
+    const load = Promise.all([player, thenRoom ? import('./ui/lobby.ts') : undefined])
+    void enter(thenRoom ? 'lobby' : 'home', load, ([{ Home, Meta, Showcase, Surface }, room]) => {
       const display = renderer(Surface)
       const stage = (showcase = new Showcase(display, get('spot')))
       meta = new Meta(
@@ -277,12 +316,11 @@ function start() {
         },
       })
       home.offline = offlineReady
-      if (thenRoom) {
+      if (room) {
         meta.lang = prefs.lang
-        rooms()
+        mountRoom(room.Lobby)
       } else {
         home.draw()
-        stage.draw(1 / 60)
       }
     })
   }
@@ -351,34 +389,35 @@ function start() {
   }
   function rooms(returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry) {
     if (milestone < 5) return
-    const fromHub = home?.inHub
     void enter(
       'lobby',
       import('./ui/lobby.ts'),
-      ({ Lobby }) => {
-        change('lobby')
-        sound.play(false)
-        lobby = new Lobby(panels, {
-          returning,
-          setup,
-          entry,
-          battlefields: (form) => showMenu(true, form),
-          checkBuild: updates.check,
-          playing: updates.playing,
-          voice: (hero) => sound.heroes.select(hero),
-          lang: prefs.lang,
-          name: prefs.name,
-          hero: prefs.hero,
-          portrait,
-          toast,
-          loadout: (id, mode, lane) => meta.loadout(id, mode, lane),
-          prep: (id, mode, done, lane) => meta.open('prep', id, done, mode, lane),
-          play: (session) => launch(session),
-          exit: fromHub ? battlefields : back,
-        })
-      },
+      ({ Lobby }) => mountRoom(Lobby, returning, setup, entry),
       () => returning?.client.dispose(),
     )
+  }
+  function mountRoom(Room: typeof Lobby, returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry) {
+    const fromHub = home?.inHub
+    change('lobby')
+    sound.play(false)
+    lobby = new Room(panels, {
+      returning,
+      setup,
+      entry,
+      battlefields: (form) => showMenu(true, form),
+      checkBuild: updates.check,
+      playing: updates.playing,
+      voice: (hero) => sound.heroes.select(hero),
+      lang: prefs.lang,
+      name: prefs.name,
+      hero: prefs.hero,
+      portrait,
+      toast,
+      loadout: (id, mode, lane) => meta.loadout(id, mode, lane),
+      prep: (id, mode, done, lane) => meta.open('prep', id, done, mode, lane),
+      play: (session) => launch(session),
+      exit: fromHub ? battlefields : back,
+    })
   }
   function solo(options: Options) {
     if (options.mode !== 'aram') return launch(undefined, options)
@@ -404,15 +443,13 @@ function start() {
     const game = remote
       ? Promise.resolve(remote)
       : import('./sim/game.ts').then(({ LocalSession }) => new LocalSession(options!))
-    const paint = new Promise<void>((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-    )
     void enter(
       remote?.arena.mode ?? options!.mode,
-      Promise.all([import('./match.ts'), game, paint]),
-      async ([{ mountMatch }, session]) => {
+      Promise.all([import('./match.ts'), game]),
+      async ([{ mountMatch }, session], loading) => {
         if (armed()) session.setBoost?.(true)
         match = mountMatch({
+          loading,
           host,
           surface: surface!,
           sound,
@@ -448,11 +485,12 @@ function start() {
         const active = match
         await active.prepare()
         if (match !== active) return
+        await painted()
+        if (match !== active) return
         active.draw(0)
+        if (match !== active) return
         if (remote?.loaded && !remote.frame.tick) {
-          if (!lost) get('loading-message').textContent = tx(
-            prefs.lang, '場地就緒，等候其他玩家', 'Arena ready. Waiting for players', '场地就绪，等候其他玩家',
-          )
+          loading.waiting()
           await remote.loaded()
         }
       },

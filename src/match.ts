@@ -1,6 +1,7 @@
 import type { Bridge } from './bridge.ts'
 import { GoldTrace } from './meta/gold.ts'
 import { tx } from './i18n.ts'
+import type { Loading } from './loading.ts'
 import { prefs } from './prefs.ts'
 import type { Frame, Session, Team, Vec } from './sim/types.ts'
 import { currentPad } from './ui/gamepad.ts'
@@ -15,6 +16,7 @@ import { Battle } from './view/battle.ts'
 import type { Surface } from './view/surface.ts'
 
 type MatchOptions = {
+  loading: Loading
   host: HTMLElement
   surface: Surface
   sound: Sound
@@ -27,6 +29,7 @@ type MatchOptions = {
 }
 
 export function mountMatch({
+  loading,
   host,
   surface,
   sound,
@@ -40,6 +43,7 @@ export function mountMatch({
   const me = () => session.frame.roster.find((u) => u.id === session.id)!
   const team = me().team as Team
   const field = new Battle(surface, session.arena, team, prefs.lang, sound.effects)
+  loading.terrainReady()
   const point = { x: 0, y: 0 }
   // Project after draw so red-team rotation and map peeks match what is visible.
   const panFor = (p: Vec) => {
@@ -124,7 +128,7 @@ export function mountMatch({
   }
   window.addEventListener('keydown', escape)
   return {
-    prepare: () => field.prepare(session.frame),
+    prepare: () => field.prepare(session.frame, loading.warm),
     draw(dt: number) {
       if (over) return
       const paused = !online && popups.open

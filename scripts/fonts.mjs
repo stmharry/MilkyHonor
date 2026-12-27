@@ -83,7 +83,9 @@ async function make(familyName, requested, weight, families) {
   console.log(familyName, glyphs.length, 'glyphs', data.length, 'bytes')
 }
 await make('Cloudrise', base, 590, ['noto-sans-tc', 'noto-sans-sc'])
-await make('Daybreak', chars(special + '西格瑪玛小粉豆鼠兔狗雞鸡貓猫魚鱼茶蛋奶瓶皮子屎祝賀'), 900, [
+// The small title face arrives before the full UI on a slow first load.
+const loading = fs.readFileSync('src/loading.ts', 'utf8')
+await make('Daybreak', chars(special + loading + '西格瑪玛小粉豆鼠兔狗雞鸡貓猫魚鱼茶蛋奶瓶皮子屎祝賀'), 900, [
   'noto-serif-tc',
   'noto-sans-sc',
 ])

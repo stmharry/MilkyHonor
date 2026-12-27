@@ -1,8 +1,15 @@
 import { isUpdate, readBuild, reserveReload, sameBuild, updateAction } from './build.ts'
 import type { Build, BuildMonitor, CheckBuild } from './build.ts'
+import { readInstallProgress, type InstallProgress } from './install-progress.ts'
 import { version } from './release.ts'
 
-export type UpdateNotice = 'queued' | 'mismatch' | 'retry' | 'blocked' | 'none'
+export type UpdateNotice = 'queued' | 'mismatch' | 'retry' | 'blocked' | 'downloading' | 'none'
+
+interface Install {
+  build: Build
+  worker?: ServiceWorker
+  progress?: InstallProgress
+}
 
 function serviceWorkers() {
   try {
@@ -25,7 +32,7 @@ async function originBuild() {
 
 export function offline(
   ready: (available: boolean) => void,
-  notice: (status: UpdateNotice) => void,
+  notice: (status: UpdateNotice, percent?: number) => void,
 ): BuildMonitor & { retry(): void } {
   const stamp = readBuild({
     version,
@@ -45,23 +52,25 @@ export function offline(
   let again = false
   let installFailed = false
   let status: UpdateNotice = 'none'
-  let pending: Build | undefined
+  let shownPercent: number | undefined
+  let pending: Install | undefined
   let installTimer = 0
   const blocked = new Set<string>()
 
-  function show(next: UpdateNotice) {
-    if (next === status) return
+  function show(next: UpdateNotice, percent?: number) {
+    if (next === status && percent === shownPercent) return
     status = next
-    notice(next)
+    shownPercent = percent
+    notice(next, percent)
   }
 
   function decide() {
     if (navigating) return
     const active = !sw ? 'no-worker' : activated && controller === sw.controller ? installed : undefined
     const action = updateAction(local, origin, active, playing, rejected)
-    if (action === 'install') {
-      show(installFailed && !playing ? 'retry' : 'none')
-      return
+    if (action === 'install' || action === 'none') {
+      if (action === 'install' && installFailed && !playing) return show('retry')
+      return pending?.progress ? show('downloading', pending.progress.percent) : show('none')
     }
     if (action !== 'reload') return show(action)
     if (!origin) return
@@ -71,6 +80,7 @@ export function offline(
     try {
       if (reserveReload(origin, sessionStorage, Date.now())) {
         navigating = true
+        if (status === 'downloading') show('none')
         location.reload()
         return
       }
@@ -95,6 +105,15 @@ export function offline(
   }
 
   sw?.addEventListener('message', (e) => {
+    if (e.data?.type === 'offline-progress') {
+      // The installer can reach an uncontrolled tab or one still using the old pack.
+      if (!pending?.worker || e.source !== pending.worker || pending.worker.state === 'redundant') return
+      const progress = readInstallProgress(e.data, pending.build, pending.progress)
+      if (!progress) return
+      pending.progress = progress
+      decide()
+      return
+    }
     if (e.data?.type !== 'offline' || !sw.controller || e.source !== sw.controller) return
     const build = readBuild(e.data)
     if (!build) return
@@ -102,7 +121,9 @@ export function offline(
     controller = sw.controller
     installed = build
     activated = sw.controller.state === 'activated' || e.data.activated === true
-    if (activated && sameBuild(pending, build)) {
+    if (activated && sameBuild(pending?.build, build)) {
+      // Activation can win the race against the installer’s last postMessage.
+      if (status === 'downloading') show('downloading', 100)
       clearTimeout(installTimer)
       pending = undefined
       installFailed = false
@@ -126,13 +147,15 @@ export function offline(
       if (!activated) ask()
       return
     }
-    if (sameBuild(pending, build)) return
-    const path = new URL('./sw.js?release=' + build.fingerprint, document.baseURI).href
+    if (sameBuild(pending?.build, build)) return
+    const scope = new URL('./', document.baseURI).href
+    const path = new URL('sw.js?release=' + build.fingerprint, scope).href
     const retrying = installFailed
     installFailed = false
-    pending = build
+    const attempt: Install = { build }
+    pending = attempt
     const failed = () => {
-      if (pending !== build) return
+      if (pending !== attempt) return
       clearTimeout(installTimer)
       pending = undefined
       installFailed = true
@@ -145,10 +168,12 @@ export function offline(
     if (sw.controller?.scriptURL === path && !retrying && !installed) return ask()
     try {
       const registration = await sw.register(path, { scope: './', updateViaCache: 'none' })
-      if (pending !== build) return
+      if (pending !== attempt) return
       if (sw.controller?.scriptURL === path && !registration.installing) await registration.update()
+      if (pending !== attempt) return
       const worker = registration.installing
       if (worker) {
+        if (registration.scope === scope && worker.scriptURL === path) attempt.worker = worker
         worker.addEventListener('statechange', () => {
           if (worker.state === 'redundant') failed()
         })

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.5 · 2026-12-27
+
+- 進入大廳、選角、觀戰和戰場時，進度條會顯示載入階段與百分比。開戰前能看到英雄預熱數量，連線對戰會標明正在等候其他玩家。
+- 下載新版離線資源時，另有進度條顯示已驗證的檔案比例。對戰中仍會等到結算才更新。
+- Loading screens show real milestones from module loading to the first frame. Track heroes as they warm up and see when the room is waiting for other players.
+- A second meter tracks verified offline resources. An update during a match still waits for the result.
+- 进入大厅、选角、观战和战场时，进度条会显示加载阶段与百分比。开战前能看到英雄预热数量，联机对战会标明正在等待其他玩家。
+- 下载新版离线资源时，另有进度条显示已验证的文件比例。对战中仍会等到结算才更新。
+
 ## 2.5.4 · 2026-12-27
 
 - 新增雲端主機，朋友在不同網路也能用四位數房號對戰。主機重啟後保留戰報。

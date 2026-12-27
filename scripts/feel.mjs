@@ -142,7 +142,7 @@ await playTest(
     await page.locator('.mh-root').waitFor({ timeout: 35000 })
     await ready()
     const loading = await page.evaluate(() => window.feedback.loading)
-    assert(loading.includes('Opening rooms…') && loading.includes('Entering duel…'), JSON.stringify(loading))
+    assert(loading.includes('Opening rooms…') && loading.includes('Loading arena modules…'), JSON.stringify(loading))
     await page.waitForFunction(() =>
       /\d+ FPS · Battery/.test(document.querySelector('[data-fps]')?.textContent),
     )
