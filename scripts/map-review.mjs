@@ -1,0 +1,119 @@
+// Render only on a disposable loopback origin. No hooks ship in the game.
+// Pair a clean build with the renderer from the same source revision.
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { build } from 'esbuild'
+import { webkit } from 'playwright'
+import { createGameServer } from '../server/index.ts'
+import { browser, watchBrowser } from './browser.mjs'
+
+assert(!process.env.SITE && !process.env.DIST, 'Use the local build only')
+const wk = process.env.MOBILE_WEBKIT === '1'
+const dir = process.env.SHOTS || 'test-results/map-review'
+const maps = (process.env.MAPS || 'classic,aram,duel').split(',')
+const chosen = (process.env.TOUR || '').split(',').filter(Boolean)
+const sizes = { mobile: [852, 393], desktop: [1440, 900] }
+const qualities = (process.env.QUALITY || 'auto').split(',')
+const views = (process.env.VIEWS || 'mobile,desktop').split(',')
+const budget = Number(process.env.MAX_DRAWS || 0)
+const { version, revision } = JSON.parse(readFileSync('dist/build.json', 'utf8'))
+const entry = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[^"]+?\.js/)?.[0]
+assert(entry)
+const fixture = await build({
+  entryPoints: ['scripts/map-scene.mjs'],
+  bundle: true,
+  write: false,
+  format: 'esm',
+  target: 'es2022',
+  loader: { '.css': 'empty' },
+})
+const host = createGameServer()
+const b = wk
+  ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
+  : await browser()
+const engine = b.browserType().name() + ' ' + b.version()
+const errors = [],
+  rows = []
+try {
+  host.server.listen(0, '127.0.0.1')
+  await once(host.server, 'listening')
+  const site = 'http://127.0.0.1:' + host.server.address().port + '/'
+  for (const size of views) {
+    const [width, height] = sizes[size]
+    const p = await b.newPage({
+      viewport: { width, height },
+      hasTouch: size === 'mobile',
+      deviceScaleFactor: 1,
+      serviceWorkers: 'block',
+    })
+    watchBrowser(p, site, errors)
+    await p.route('**/' + entry, (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: fixture.outputFiles[0].text }),
+    )
+    await p.goto(site)
+    await p.waitForFunction(() => !!window.tour)
+    await p.evaluate(async () => {
+      await document.fonts.ready
+    })
+    for (const quality of qualities)
+      for (const mode of maps) {
+        const dest = join(dir, size, quality)
+        mkdirSync(dest, { recursive: true })
+        const names = await p.evaluate(([m, q]) => window.tour.begin(m, q), [mode, quality])
+        for (const name of names) {
+          if (chosen.length && !chosen.includes(name)) continue
+          const row = await p.evaluate((n) => window.tour.render(n), name)
+          const peak = Math.max(...row.draws.map((r) => r.calls))
+          const triangles = Math.max(...row.draws.map((r) => r.triangles))
+          rows.push({ size, quality, ...row, peak, triangles })
+          await p.screenshot({
+            path: join(dest, mode + '-' + name + '.png'),
+            animations: 'disabled',
+            scale: 'css',
+            timeout: 60000,
+          })
+          console.log(
+            size,
+            quality,
+            mode,
+            name,
+            peak,
+            'calls',
+            triangles,
+            'triangles',
+            row.visible,
+            'labels',
+          )
+          assert(peak > 0 && triangles > 0)
+          assert.deepEqual(errors, [])
+        }
+        const memory = await p.evaluate(() => window.tour.close())
+        console.log('Released', mode, memory)
+        // Two textures belong to the reusable floor. Three.js can also keep
+        // its single 16x16 DFG lookup texture until the context is released.
+        assert.equal(memory.geometries, 0)
+        assert.equal(memory.overlays, 0)
+        assert.equal(memory.materials, 0)
+        assert(memory.textures <= 3, 'An old floor or private texture is still resident')
+      }
+    const empty = await p.evaluate(() => window.tour.stop())
+    assert.deepEqual(empty, { geometries: 0, textures: 0 })
+    await p.close()
+  }
+  assert(rows.length > 0)
+  assert.deepEqual(errors, [])
+  writeFileSync(join(dir, 'tour.json'), JSON.stringify({ version, revision, engine, rows }, null, 2) + '\n')
+  if (budget)
+    assert.deepEqual(
+      rows
+        .filter((row) => row.peak > budget)
+        .map(({ size, quality, mode, name, peak }) => ({ size, quality, mode, name, peak })),
+      [],
+      'Over draw budget',
+    )
+} finally {
+  await b.close()
+  await host.close()
+}

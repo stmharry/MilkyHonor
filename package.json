@@ -21,6 +21,7 @@
     "publish:pages": "node --import tsx scripts/publish.mjs",
     "verify:pages": "node scripts/verify-pages.mjs",
     "test:terrain": "node --import tsx scripts/terrain.mjs",
+    "test:map-review": "node --import tsx scripts/map-review.mjs",
     "test:browser": "node --import tsx scripts/smoke.mjs",
     "test:art": "node scripts/studio.mjs && node scripts/field.mjs",
     "fonts": "node scripts/fonts.mjs",
