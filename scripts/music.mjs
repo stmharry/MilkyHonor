@@ -217,8 +217,12 @@ await playTest(
     assert(Math.abs((await page.evaluate(() => tracks.offset)) - hiddenAt) < 0.05)
     await page.evaluate(() => tracks.source.context.suspend())
     await paused()
+    // Stay suspended longer than the 300 ms watchdog. A healthy second
+    // interruption must not destroy the device while we wait for focus.
+    await page.waitForTimeout(400)
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await playing(roll)
+    assert.equal((await summary()).contexts, 1)
     assert.equal((await summary()).media, 0)
     console.log(
       'Recovered after pagehide without pageshow and after suspending a live context. No media player created.',

@@ -941,6 +941,30 @@ test('hide suspends once, clears a frozen fade and lets a healthy clock keep one
   )
 })
 
+test('a second suspension starts a new verification window only after resuming', async (t) => {
+  const { contexts, activation, send, sound } = interruptedDevice(t)
+  await flush()
+  const device = contexts[0]
+  send('pagehide')
+  send('pageshow')
+  await flush()
+  device.currentTime += 0.1
+  t.mock.timers.tick(160)
+  activation.isActive = true
+  // A second route change can arrive inside the first 300 ms and hold
+  // the device for longer than a probe. No resume was requested yet.
+  await device.suspend()
+  t.mock.timers.tick(680)
+  assert.equal(contexts.length, 1)
+  assert.equal(sound.music.current.playing, false)
+  send('focus')
+  await flush()
+  device.currentTime += 0.18
+  t.mock.timers.tick(301)
+  assert.equal(contexts.length, 1)
+  assert.equal(sound.music.current.playing, true)
+})
+
 for (const failure of ['frozen', 'interrupted', 'suspended']) {
   test(failure + ' clock is replaced on one gesture with a fresh music, effects and voice bus', async (t) => {
     const { sound, contexts, visible, order, send } = interruptedDevice(t)

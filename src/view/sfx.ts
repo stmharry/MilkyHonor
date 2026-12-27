@@ -271,12 +271,19 @@ export class Sfx {
   }
 
   private changed = () => {
+    const pending = this.resuming
     this.resuming = undefined
     const ctx = this.context
     if (ctx?.state === 'closed') this.detach()
     else if (ctx && !this.sleeping) {
-      if (ctx.state !== 'running') this.needsVerify = true
-      this.verify(ctx)
+      if (ctx.state === 'running') this.verify(ctx)
+      else {
+        // A second OS suspension can interrupt an earlier probe. An
+        // intentionally stopped clock tells us nothing about its health.
+        // Keep a watchdog only if a resume attempt is itself stuck.
+        this.needsVerify = true
+        if (!pending) this.cancelProbe()
+      }
     }
     this.onStateChange?.()
   }

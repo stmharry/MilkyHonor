@@ -30,27 +30,44 @@ await playTest(
     const check = async (selector, expected) =>
       assert.equal(await page.locator(selector).evaluate((el) => el.classList.contains('is-armed')), expected)
     const cdp = mobile ? null : await page.context().newCDPSession(page)
-    const press = async (selector, count, withMouse = false) => {
+    const press = async (selector, count, withMouse = false, lastSelector) => {
       const box = await page.locator(selector).boundingBox()
       assert.ok(box && box.width > 0 && box.height > 0)
+      const last = lastSelector ? await page.locator(lastSelector).boundingBox() : box
+      assert.ok(last && last.width > 0 && last.height > 0)
       const x = box.x + box.width / 2
       const y = box.y + box.height / 2
       // Send a real burst within the gesture window even on a busy GPU.
       // Waiting for a paint between every pair can take several seconds.
-      if (cdp && !withMouse && count > 1) {
-        const points = [{ x, y, id: 1 }]
+      if (cdp && count > 1) {
         const sent = []
         for (let i = 0; i < count; i++) {
-          sent.push(cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points }))
+          const hit = i === count - 1 ? last : box
+          const point = { x: hit.x + hit.width / 2, y: hit.y + hit.height / 2 }
+          const mouse = { ...point, button: 'left', clickCount: 1 }
+          sent.push(
+            withMouse
+              ? cdp.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed', buttons: 1 })
+              : cdp.send('Input.dispatchTouchEvent', {
+                  type: 'touchStart',
+                  touchPoints: [{ ...point, id: 1 }],
+                }),
+          )
           await delay(25)
-          sent.push(cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }))
+          sent.push(
+            withMouse
+              ? cdp.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased', buttons: 0 })
+              : cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+          )
           await delay(65)
         }
         await Promise.all(sent)
         return
       }
       for (let i = 0; i < count; i++) {
-        if (withMouse) await page.mouse.click(x, y)
+        if (lastSelector && i === count - 1)
+          await page.touchscreen.tap(last.x + last.width / 2, last.y + last.height / 2)
+        else if (withMouse) await page.mouse.click(x, y)
         else await page.touchscreen.tap(x, y)
       }
     }
@@ -101,9 +118,18 @@ await playTest(
     await check('.release i', false)
     assert(await page.locator('[data-act=play]').isVisible())
     await manipulation(brand)
-    await press(brand, 4)
-    await check('.release i', false)
-    await press('.brand span', 1)
+    await page.evaluate(() => {
+      window.logoChecks = []
+      document.addEventListener('pointerdown', function observe(e) {
+        if (!e.target.closest('.brand')) return
+        window.logoChecks.push(
+          e.isTrusted && document.querySelector('.release i').classList.contains('is-armed'),
+        )
+        if (window.logoChecks.length === 5) document.removeEventListener('pointerdown', observe)
+      })
+    })
+    await press(brand, 5, false, '.brand span')
+    assert.deepEqual(await page.evaluate(() => window.logoChecks), [false, false, false, false, true])
     await check('.release i', true)
     assert.equal(await zoom(), initialScale)
     assert(await page.locator('[data-act=play]').isVisible())
