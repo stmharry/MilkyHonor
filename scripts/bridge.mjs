@@ -11,6 +11,7 @@ const l = process.env.BRIDGE_LANG || 'en'
 const widths = [
   [844, 390],
   [480, 320],
+  [480, 270],
   [568, 320],
   [667, 375],
   [320, 568],
@@ -29,13 +30,23 @@ const sizeOf = async (page) =>
     const [group] = select('.ma-options')
     const [header] = select('[data-fold-hand]')
     const buttons = select('[data-augment]')
-    const inputs = select('.mc-btn, .mc-stick, .mh-quick button, .mh-score, .mh-wallet, .mh-tools button')
+    const controls = select('.mc-btn, .mc-stick, .mh-quick button, .mh-score, .mh-wallet, .mh-tools button')
+    const targeting = select('[data-lock], [data-signals-toggle]')
+    const blocked = [
+      ...document.querySelectorAll('[data-signals-toggle], [data-lock], [data-fold-hand], [data-augment]'),
+    ]
+      .filter((el) => {
+        const r = el.getBoundingClientRect()
+        return r.width && !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+      })
+      .map((el) => el.getAttribute('aria-label') || el.innerText)
     const hit = (a, b) =>
       Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
       Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
     return {
       w: innerWidth,
       h: innerHeight,
+      blocked,
       cards: buttons.length,
       smallest: Math.min(...buttons.map((r) => Math.min(r.width, r.height))),
       within:
@@ -46,7 +57,10 @@ const sizeOf = async (page) =>
         group.y >= -1 &&
         group.right <= innerWidth + 1 &&
         group.bottom <= innerHeight + 1,
-      overlap: Math.round(inputs.reduce((sum, b) => sum + hit(b, group) + hit(b, header), 0)),
+      overlap: Math.round(
+        [...controls, ...targeting].reduce((sum, b) => sum + hit(b, group) + hit(b, header), 0) +
+          targeting.reduce((n, b) => n + controls.reduce((sum, c) => sum + hit(c, b), 0), 0),
+      ),
     }
   })
 await playTest(
@@ -103,6 +117,13 @@ await playTest(
       await until(() => current()?.augments.at(-1) === hand.choices[slot], 'accepted card ' + stage)
       await page.locator('.ma-draft').waitFor({ state: 'hidden' })
     }
+    // The opening hand normally arrives under fog. Reveal everyone on the
+    // loopback host so neither lock row can hide underneath the cards.
+    const rivals = g.world.roster.filter((u) => u.team !== me.team)
+    tick.next = () => {
+      for (const u of rivals) u.buffs.reveal = { until: g.world.time + 600, value: 1, source: me.id }
+    }
+    await page.waitForFunction(() => document.querySelectorAll('.mh-locks [data-lock]').length === 5)
     for (const [w, h, side = 0, foot = 0] of widths) {
       await page.evaluate(
         ([side, foot]) => {
@@ -112,13 +133,29 @@ await playTest(
         [side, foot],
       )
       await resize(w, h)
-      await shot('offer-' + w + (side ? '-inset' : ''))
+      await shot('offer-' + w + (h === 270 ? '-short' : side ? '-inset' : ''))
       const info = await sizeOf(page)
       console.log('Draft layout', info)
       assert(
-        info.within && info.cards === 3 && info.smallest >= 44 && info.overlap === 0,
+        info.within && info.cards === 3 && info.smallest >= 44 && info.overlap === 0 && !info.blocked.length,
         JSON.stringify(info),
       )
+      if (w === 320 || w === 393) {
+        const before = [...me.offer.choices]
+        await tap('[data-signals-toggle]')
+        await page.locator('.mh-pings').waitFor()
+        await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+        await tap('[data-emotes]')
+        await page.locator('.mh-emote-wheel').waitFor()
+        await shot('offer-emotes-' + w)
+        await tap('[data-signals-toggle]')
+        await page.locator(cards).first().waitFor()
+        assert.deepEqual(me.offer.choices, before)
+        assert.equal(me.augments.length, 0)
+      }
+    }
+    tick.next = () => {
+      for (const u of rivals) delete u.buffs.reveal
     }
     await resize(852, 393)
     console.log('All viewports captured, folding')

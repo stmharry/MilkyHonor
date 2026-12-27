@@ -157,10 +157,49 @@
   outline: 0;
 }
 @media (orientation: portrait) {
-  .ma-draft {
-    left: var(--left);
-    right: var(--right);
-    bottom: calc(var(--bottom) + var(--wheel-unit) * 5.46);
+  /* Use the actual translated card height. Keep all five locks above the
+     offer and give Team Signals the right end of its header. */
+  .mh-aram:has(> .ma-draft:not([hidden])) {
+    display: grid;
+    grid-template-columns: var(--left) minmax(0, 1fr) var(--right);
+    grid-template-rows: minmax(0, 1fr) auto calc(var(--bottom) + var(--wheel-unit) * 5.46);
+  }
+  .mh-aram .ma-draft {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    grid-area: 2 / 2;
+  }
+  .mh-aram:has(> .ma-draft:not([hidden])) .mh-locks {
+    grid-row: 1 / 2;
+    bottom: var(--gap);
+  }
+  .mh-aram:has(> .ma-draft:not([hidden])) .mh-signals {
+    grid-row: 2 / -1;
+  }
+  .mh-aram:has(> .ma-draft:not([hidden])) .mh-signals [data-signals-toggle] {
+    top: 0;
+  }
+  .mh-aram .ma-draft [data-fold-hand] {
+    min-height: var(--portrait-tab);
+    max-width: calc(100% - var(--portrait-tab) - var(--gap));
+    translate: calc((var(--portrait-tab) + var(--gap)) / -2) 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 359px) {
+  /* The English hand can be taller than the single row of portraits. */
+  .mh-aram:has(> .ma-draft:not([hidden])) .mh-locks {
+    top: calc(var(--top) + var(--tool) + 4px);
+    bottom: auto;
+  }
+}
+@media (orientation: portrait) and (max-width: 420px) {
+  .mh-aram .ma-draft [data-fold-hand] {
+    padding-inline: 0.55em;
+    gap: 0.35em;
+  }
+  .ma-draft [data-fold-hand] b span {
+    display: none;
   }
 }
 @media (max-height: 450px), (max-width: 420px) {
@@ -212,6 +251,34 @@
   }
   .ma-options b {
     font-size: 11px;
+  }
+}
+@media (orientation: landscape) and (max-height: 319px) and (max-width: 735px) {
+  /* On the shortest screen the timer fits beside the single lock row.
+     Preserve the text of each upgrade before its decorative icon. */
+  .mh-aram .ma-draft [data-fold-hand] {
+    position: fixed;
+    top: calc(var(--top) + var(--tool) + 4px);
+    right: calc(var(--right) + 5 * var(--lock-size) + 20px);
+    width: 44px;
+    padding-inline: 2px;
+    gap: 1px;
+  }
+  .ma-draft [data-fold-hand] b {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .mh-aram .ma-options button {
+    line-height: 1.07;
+    padding: 2px 1px;
+    gap: 2px;
+  }
+  .ma-draft[data-folded] [data-fold-hand] kbd:not(:empty),
+  .ma-options .ma-sigil {
+    display: none;
   }
 }
 @media (pointer: coarse) {

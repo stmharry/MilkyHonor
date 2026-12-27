@@ -105,10 +105,12 @@ export class BridgeDraft {
       btn.disabled = this.submitted >= 0
     })
   }
-  update() {
+  update(signalsOpen: boolean) {
     const f = this.b.frame()
     const hand = this.b.me().offer
-    const show = !!hand && f.winner === null && !this.b.blocked()
+    // A signal temporarily takes the tray. Keep the card focus, folded state
+    // and server deadline so closing the wheel restores the same offer.
+    const show = !!hand && !signalsOpen && f.winner === null && !this.b.blocked()
     if (this.root.hidden === show) this.root.hidden = !show
     if (!hand) {
       this.key = ''

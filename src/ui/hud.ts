@@ -485,7 +485,7 @@ export class Hud {
     this.map.update(f)
     this.signals.update(f)
     this.clarity.update(f)
-    this.draft?.update()
+    this.draft?.update(this.signals.expanded)
     if (this.lastTick === f.tick) {
       if ((f.events.at(-1)?.id ?? 0) > this.lastEvent) this.events(f)
       return

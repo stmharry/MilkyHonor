@@ -120,6 +120,10 @@ export class Signals {
     )
   }
 
+  get expanded() {
+    return this.page !== 'closed'
+  }
+
   private show(page: Page, keyboard = false) {
     this.page = page
     this.quick.hidden = page !== 'quick'
