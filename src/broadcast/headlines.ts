@@ -3,72 +3,66 @@ import type { Lang, Words } from '../sim/types.ts'
 import { Rotation } from './rotation.ts'
 import type { Mood } from './types.ts'
 
-// Each sentence has its own word order in each language.
+// A kill confirms credit, but says nothing about the weapon, margin or bounty.
 const actions: Words[] = [
-  ['{a}收掉{b}！', '{a} drops {b}!', '{a}收掉了{b}！'],
-  ['{a}把{b}送回泉水！', '{a} sends {b} packing!', '{a}把{b}送回泉水！'],
-  ['{a}這一下，帶走{b}！', '{a} clips {b} for the finish!', '{a}这一下，带走{b}！'],
-  ['{b}沒撐住，{a}拿下！', 'Down goes {b}! Credit to {a}.', '{b}没扛住，{a}拿下！'],
-  ['{a}灌翻了{b}！', '{a} folds {b}!', '{a}掀翻了{b}！'],
-  ['{a}出手，{b}倒地！', '{a} strikes and {b} goes down!', '{a}出手，{b}倒地！'],
-  ['這一分給{a}，{b}得等復活！', 'One for {a}. {b} gets the respawn timer!', '这一分归{a}，{b}得等复活！'],
-  ['{a}抓到了！{b}回家！', '{a} catches {b} and closes it out!', '{a}抓到了！{b}回家！'],
-  ['{b}倒了！最後一下是{a}！', 'Last hit from {a}! That’s it for {b}.', '{b}倒了！最后一下是{a}！'],
-  ['{a}一招收尾，{b}出局！', '{a} deletes {b}!', '{a}一招收尾，{b}出局！'],
-  ['{a}擊倒{b}，賞金入袋！', '{a} takes the bounty on {b}!', '{a}击倒{b}，赏金到手！'],
-  ['{a}贏下這波，{b}先休息！', '{a} outplays {b}!', '{a}拿下这波，{b}先歇一歇！'],
-  ['等一下——是{a}收了{b}！', 'Wait for it — {a} gets {b}!', '等一下——是{a}拿下了{b}！'],
-  ['誰能攔住{a}？{b}沒攔住！', 'Can anyone stop {a}? {b} couldn’t!', '谁能拦住{a}？{b}没拦住！'],
-  ['{a}，漂亮！{b}出局。', 'Beautiful from {a}! {b} is out.', '{a}，漂亮！{b}出局。'],
-  ['這一回合，{a}送走{b}。', 'That round goes to {a} over {b}.', '这一回合，{a}送走{b}。'],
-  ['再看一眼！{b}倒在{a}手上！', 'Take another look! {b} falls to {a}!', '再看一眼！{b}倒在{a}手上！'],
-  ['{b}還有機會嗎？{a}說沒有。', 'A chance for {b}? {a} says no.', '{b}还有机会吗？{a}说没有。'],
-  ['收尾的是誰？{a}帶走{b}！', 'Who finishes it? {a} takes out {b}!', '谁来收尾？{a}带走{b}！'],
-  ['{a}點名，{b}讀秒！', '{a} puts {b} on the clock!', '{a}点名，{b}读秒！'],
-]
-const interjections: Words[] = [
-  ['哇！', 'Whoa!', '哇！'],
-  ['漂亮！', 'Clean!', '漂亮！'],
-  ['天啊！', 'No way!', '天哪！'],
-  ['看這波！', 'Watch this!', '看这波！'],
-  ['離譜！', 'Unreal!', '离谱！'],
-  ['有夠狠！', 'Boom!', '够狠的！'],
-  ['喔唷！', 'Oh, spicy!', '哎哟！'],
-  ['好球！', 'What a play!', '好家伙！'],
-  ['誰看到了？', 'Did you see that?', '谁看见了？'],
-  ['欸，注意看！', 'Eyes on this!', '诶，注意看！'],
+  ['{a}收掉{b}。', '{a} drops {b}.', '{a}收掉了{b}。'],
+  ['{a}把{b}送回泉水。', '{a} sends {b} back to spawn.', '{a}把{b}送回泉水。'],
+  ['{a}這一下，帶走{b}。', '{a} finishes off {b}.', '{a}这一下，带走了{b}。'],
+  ['{b}沒撐住，{a}拿到擊殺。', '{b} goes down. Credit to {a}.', '{b}没扛住，{a}拿到人头。'],
+  ['{a}擊倒了{b}。', '{a} takes out {b}.', '{a}击倒了{b}。'],
+  ['{a}出手，{b}倒地。', '{a} strikes and {b} goes down.', '{a}出手，{b}倒了。'],
+  ['{b}要等復活了，這分給{a}。', '{b} is out. One for {a}.', '{b}得等复活了，这分归{a}。'],
+  ['{a}抓到機會，收下{b}。', '{a} finds the kill on {b}.', '{a}抓住机会，收下{b}。'],
+  ['{b}倒了，擊殺算在{a}身上。', '{b} falls. The kill goes to {a}.', '{b}倒了，人头算在{a}身上。'],
+  ['{a}收尾，送走{b}。', '{a} puts {b} away.', '{a}来收尾，带走了{b}。'],
+  ['這一波，{a}擊殺了{b}。', '{a} gets the better of {b}.', '这一波，{a}击杀了{b}。'],
+  ['{a}拿到人頭，{b}先休息。', '{a} gets the kill. A break for {b}.', '{a}拿到人头，{b}先歇一会儿。'],
+  ['這次是{a}帶走{b}。', 'This time it’s {a} taking down {b}.', '这次是{a}带走了{b}。'],
+  ['{b}回泉水，{a}記上一分。', '{b} heads back to spawn. A kill for {a}.', '{b}回泉水，{a}记上一分。'],
+  ['{a}收得漂亮，{b}倒了。', 'Nice finish from {a} to take down {b}.', '{a}收得漂亮，{b}倒下了。'],
+  ['這一回合，{a}送走{b}。', 'That round goes to {a} over {b}.', '这一回合，{a}送走了{b}。'],
+  ['{b}倒在{a}手上。', '{b} falls to {a}.', '{b}倒在了{a}手上。'],
+  ['{b}想活下來，{a}沒答應。', '{a} shuts the door on {b}.', '{b}想活下来，{a}没答应。'],
+  ['{b}血條見底，{a}收尾。', '{b} is down, with {a} getting the kill.', '{b}血条见底，{a}收尾。'],
+  ['{a}點名，{b}讀秒。', '{a} puts {b} on the respawn timer.', '{a}点名，{b}读秒。'],
 ]
 const tower: Words[] = [
-  ['{a}拆掉了{b}塔！', '{a} knocks down the {b} tower!', '{a}拆掉了{b}塔！'],
-  ['{b}塔倒了，{a}再開一路！', 'The {b} tower falls to {a}!', '{b}塔倒了，{a}打开了缺口！'],
-  ['{a}推進，{b}塔沒了！', '{a} pushes through on {b}. Tower down!', '{a}推进，{b}塔没了！'],
-  ['看{b}！{a}把塔拆了！', 'Over on {b}, {a} takes a tower!', '看{b}！{a}把塔拆了！'],
+  ['{a}拆掉了{b}塔。', '{a} takes down the {b} tower.', '{a}拆掉了{b}塔。'],
+  ['{b}塔倒了，這座算{a}的。', 'The {b} tower falls to {a}.', '{b}塔倒了，这座算{a}的。'],
+  ['{a}往前推，{b}掉了一座塔。', '{a} pushes down the {b} tower.', '{a}往前推，{b}掉了一座塔。'],
+  ['看一下{b}，{a}把塔拆了。', 'Over in {b} lane, {a} takes a tower.', '看一眼{b}，{a}把塔拆了。'],
+  ['{b}這座塔，讓{a}推掉了。', 'That’s a {b} tower for {a}.', '{b}这座塔，被{a}推掉了。'],
+  ['{a}拿下{b}這座塔。', '{a} brings down a tower in {b} lane.', '{a}拿下了{b}这座塔。'],
 ]
 const steal: Words[] = [
   ['{a}搶到{b}了！', '{a} steals the {b}!', '{a}抢到了{b}！'],
-  ['誰搶到{b}？是{a}！', 'Who got the {b}? {a} stole it!', '谁抢到{b}？是{a}！'],
-  ['{b}被{a}搶走了！', 'The {b}, snatched away by {a}!', '{b}被{a}抢走了！'],
-  ['壓線一擊！{a}搶下{b}！', 'Right at the wire! {a} swipes the {b}!', '极限一击！{a}抢下{b}！'],
+  ['誰搶到{b}？是{a}。', 'Who got the {b}? {a} stole it.', '谁抢到了{b}？是{a}。'],
+  ['{b}被{a}搶走了。', 'The {b} gets stolen by {a}.', '{b}被{a}抢走了。'],
+  ['最後一下，{a}搶下{b}！', 'On the last hit, {a} steals the {b}!', '最后一下，{a}抢下了{b}！'],
 ]
 const secure: Words[] = [
   ['{a}拿下{b}。', '{a} secures the {b}.', '{a}拿下{b}。'],
-  ['{b}倒地，這隻歸{a}！', 'The {b} goes down. It belongs to {a}!', '{b}倒地，这只归{a}！'],
-  ['收下來了！{a}打掉{b}！', 'That’s the {b} in the bag for {a}!', '收下了！{a}打掉{b}！'],
-  ['河道傳來消息，{a}拿到{b}了。', 'From the river, a {b} for {a}.', '河道传来消息，{a}拿到了{b}。'],
+  ['{b}倒了，這隻歸{a}。', 'The {b} goes to {a}.', '{b}倒了，这只归{a}。'],
+  ['{a}收掉了{b}。', '{a} finishes off the {b}.', '{a}收掉了{b}。'],
+  ['河道這邊，{a}打掉了{b}。', 'In the river, {a} takes the {b}.', '河道这边，{a}打掉了{b}。'],
+  ['{b}這個尾刀，{a}補到了。', '{a} gets the last hit on the {b}.', '{b}的最后一下，{a}补到了。'],
+  ['這隻{b}，{a}收下了。', 'That’s the {b} for {a}.', '这只{b}，{a}收下了。'],
 ]
 const lead: Words[] = [
   ['{a}超前了，現在多出{b}金。', '{a} goes ahead by {b} gold.', '{a}反超了，现在多出{b}金币。'],
   ['看一下經濟，{a}領先{b}金。', 'Check the gold. {a} is up by {b}.', '看一眼经济，{a}领先{b}金币。'],
-  ['帳本翻過來，{a}多了{b}金！', 'The lead changes hands. {a}, up {b} gold!', '账本翻过来，{a}多了{b}金币！'],
-  ['{b}金的優勢，來到{a}手上！', 'A {b} gold lead, now in the hands of {a}!', '{b}金币的优势，来到{a}手里！'],
+  ['現在換{a}領先，差距是{b}金。', 'The lead changes hands. {a} is up {b} gold.', '现在换{a}领先，相差{b}金币。'],
+  ['{a}反超，領先{b}金。', '{a} pulls ahead by {b} gold.', '{a}反超，领先{b}金币。'],
+  ['算一下，{a}現在多了{b}金。', 'Make that a lead of {b} gold for {a}.', '算下来，{a}现在多了{b}金币。'],
+  ['差了{b}金，跑在前面的是{a}。', 'The gap is {b} gold, with {a} out in front.', '差了{b}金币，走在前面的是{a}。'],
 ]
 const win: Words[] = [
-  ['{a}贏啦！', '{a} wins!', '{a}赢了！'],
-  ['拿下比賽的是{a}！', 'The match goes to {a}!', '拿下比赛的是{a}！'],
-  ['恭喜{a}，這局拿下了！', 'Give it up for {a}! That’s game!', '恭喜{a}，这局拿下了！'],
-  ['結束了！{a}獲勝！', 'It’s over! Victory for {a}!', '结束了！{a}获胜！'],
+  ['{a}贏了。', '{a} wins.', '{a}赢了。'],
+  ['拿下比賽的是{a}。', 'The match goes to {a}.', '拿下比赛的是{a}。'],
+  ['恭喜{a}，這局拿下了。', '{a} takes the game.', '恭喜{a}，这局拿下了。'],
+  ['比賽結束，{a}獲勝。', 'That’s game. Victory for {a}.', '比赛结束，{a}获胜。'],
 ]
-const formats = ['direct', 'cheer', 'medal', 'punch', 'finish', 'react', 'staccato'] as const
+const formats = ['direct', 'medal', 'short', 'direct', 'direct'] as const
 
 export class Headlines {
   private bag: Rotation
@@ -90,40 +84,44 @@ export class Headlines {
     )
   }
 
+  // Shared ticker reactions and hero signatures can be emphatic on screen.
+  // Only adjust authored copy here, never a rendered line containing names.
+  private aside(tail: string) {
+    return tail.replace(/[!！]+/g, tx(this.lang, '。', '.'))
+  }
+
   kill(attacker: string, victim: string, medal: string, tail: string, mood: Mood, signature = false) {
     const action = this.say(actions, attacker, victim)
     const style = this.bag.pick(formats, 13)
-    const cheer = style === 'cheer' || (style === 'medal' && !medal)
-    const opening = cheer ? tr(this.lang, this.bag.pick(interjections, 19)) : ''
-    // Routine solo takedowns already have a one-on-one punchline. Give
-    // that line room instead of saying "Solo kill" after every duel.
-    if (mood === 'playful' && (style === 'direct' || style === 'cheer' || style === 'punch'))
-      return this.join(opening, action, tail)
-    const award = medal && medal + tx(this.lang, '！', '!')
-    if (style === 'react') return this.join(tail, action, award)
-    if (style === 'staccato' && !signature) return this.join(action, mood === 'playful' ? '' : award)
-    // Let the biggest calls land without a joke between the action and medal.
-    if (style === 'medal' && award) return this.join(award, action, tail)
-    const joke = signature || !award || style === 'punch'
-    return this.join(opening, action, award, joke ? tail : '')
+    const solo = medal === tx(this.lang, '單殺', 'Solo kill', '单杀')
+    // The solo reaction often says it already. Never drop a stacked award.
+    if (solo && mood === 'playful' && tail && !signature && style !== 'short')
+      return this.join(action, this.aside(tail))
+
+    const labels = medal.split(/\s*[！!·。.]+\s*/u).filter(Boolean)
+    const award = labels.length ? labels.join(tx(this.lang, '，', ', ')) + tx(this.lang, '。', '.') : ''
+    const brief = style === 'short' || labels.length > 1
+    const reaction = signature || !brief ? this.aside(tail) : ''
+    if (style === 'medal' && award) return this.join(award, action, reaction)
+    return this.join(action, award, reaction)
   }
 
   tower(actor: string, road: string, tail: string) {
     const fact = road
       ? this.say(tower, actor, road)
-      : tx(this.lang, actor + '拆掉一座塔！', actor + ' takes a tower!', actor + '拆掉一座塔！')
-    return this.join(fact, tail)
+      : tx(this.lang, actor + '拆掉一座塔。', actor + ' takes a tower.', actor + '拆掉一座塔。')
+    return this.join(fact, this.aside(tail))
   }
 
   objective(actor: string, boss: string, stolen: boolean, tail: string) {
-    return this.join(this.say(stolen ? steal : secure, actor, boss), tail)
+    return this.join(this.say(stolen ? steal : secure, actor, boss), this.aside(tail))
   }
 
   lead(team: string, gold: number, comeback: boolean, tail: string) {
     return this.join(
-      comeback ? tx(this.lang, '逆轉了！', 'What a comeback!', '逆转了！') : '',
+      comeback ? tx(this.lang, '追上來了。', 'They’ve made up the deficit.', '追上来了。') : '',
       this.say(lead, team, String(gold)),
-      tail,
+      this.aside(tail),
     )
   }
 

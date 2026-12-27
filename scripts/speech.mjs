@@ -16,7 +16,10 @@ const directions = {
     '奶豆买鞋啦，找谁报销？',
     'Milky Bean bought shoes. Who pays for those?',
   ],
-  calm: ['坐這邊，茶剛泡好。', '坐这边，茶刚泡好。', 'Sit here. The tea is ready.'],
+  calm: ['先等下一波兵。', '先等下一波兵。', 'Let’s wait for the next wave.'],
+  analytic: ['先清兵，再往河道走。', '先清兵，再往河道走。', 'Clear the wave, then move to the river.'],
+  dry: ['帽子還站著。', '帽子还站着。', 'The hat is still standing.'],
+  somber: ['這一塔，守得很辛苦。', '这座塔，守得很辛苦。', 'They held that tower for so long.'],
 }
 const pick = process.env.TTS_MOODS
 const moods = pick === 'all' ? Object.keys(directions) : (pick?.split(',') ?? [undefined])
@@ -35,10 +38,10 @@ try {
   const headers = { 'content-type': 'application/json', origin: process.env.ORIGIN || url.origin }
   const post = (line) =>
     fetch(url, { method: 'POST', headers, body: JSON.stringify(line), signal: AbortSignal.timeout(6500) })
-  for (const [lang, sample, voices] of [
-    ['tw', '一血！奶蛙率先拿下一分。', ['zh-TW-YunJheNeural', 'zh-TW-HsiaoChenNeural']],
-    ['cn', '双杀！奶豆冲进了野区。', ['zh-CN-YunjianNeural']],
-    ['en', 'First blood. The tea is still warm.', ['en-US-GuyNeural']],
+  for (const [lang, sample] of [
+    ['tw', '一血！奶蛙率先拿下一分。'],
+    ['cn', '双杀！奶豆冲进了野区。'],
+    ['en', 'First blood. The tea is still warm.'],
   ]) {
     if (language && language !== lang) continue
     for (const mood of moods) {
@@ -50,8 +53,8 @@ try {
       assert.equal(response.headers.get('content-type'), 'audio/mpeg')
       assert.equal(response.headers.get('access-control-allow-origin'), headers.origin)
       const voice = response.headers.get('x-voice')
-      const fish = /^fish:[\w.-]{1,64}(?::[a-fA-F0-9]{8})?$/.test(voice ?? '')
-      assert(fish || voices.includes(voice), 'Unexpected speech provider')
+      assert(/^(fish|edge):[a-f0-9]{24}$/.test(voice ?? ''), 'Unexpected speech provider or identity')
+      const fish = voice.startsWith('fish:')
       if (provider) assert.equal(fish ? 'fish' : 'edge', provider)
       if (process.env.TTS_EXPECT_VOICE) assert(voice === process.env.TTS_EXPECT_VOICE, 'Unexpected voice')
       const audio = Buffer.from(await response.arrayBuffer())

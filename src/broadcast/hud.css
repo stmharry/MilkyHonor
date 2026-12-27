@@ -545,6 +545,9 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   transform: rotate(90deg);
 }
 .bc-commentary [data-bc-calls] {
+  --line-height: 1.38;
+  --lines: 2;
+  --caption-height: 3em;
   min-width: 0;
   flex: 1;
   pointer-events: auto;
@@ -556,15 +559,49 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   font-size: 0.95em;
   font-weight: 550;
   line-height: 1.5;
-  height: 3em;
+  height: var(--caption-height);
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
+}
+.bc-commentary [data-bc-live] {
+  display: flex;
+  align-items: center;
+  line-height: var(--line-height);
+}
+.bc-hud:not(.bc-expanded) [data-bc-live] {
+  height: var(--caption-height);
+}
+.bc-hud:not(.bc-expanded) [data-bc-live] span {
+  display: -webkit-box;
+  -webkit-line-clamp: var(--lines);
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bc-commentary [data-bc-speaker] {
+  font-size: .87em;
+  font-weight: 800;
+  white-space: nowrap;
+  border-left: .18em solid;
+  padding: .06em .45em;
+  margin-right: .25em;
+  border-radius: .2em;
+  color: var(--coin);
+  background: #ffd98118;
+}
+.bc-commentary [data-bc-speaker='cohost'] {
+  color: var(--ui-jade);
+  background: #79f2d61c;
+}
+.bc-expanded [data-bc-live] {
+  margin-top: .45em;
+  border-top: 1px solid var(--line);
+  padding-top: .45em;
 }
 .bc-hud.bc-expanded [data-bc-calls] {
   height: min(15em, 35vh);
 }
 .bc-commentary p {
   min-height: 1.5em;
+  white-space: pre-wrap;
 }
 .bc-commentary p:not(:last-child) {
   color: #b4c7d1;
@@ -684,7 +721,26 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
     font-size: 0.9em;
   }
   .bc-commentary [data-bc-calls] {
+    --lines: 3;
+    --line-height: 1.25;
+    --caption-height: 3.8em;
     font-size: 1em;
+  }
+}
+@media (max-width: 740px) {
+  .bc-controls [data-bc-director] span,
+  .bc-controls [data-bc-voice] span {
+    display: none;
+  }
+}
+@media (max-width: 379px), (min-width: 541px) and (max-width: 740px) {
+  .bc-controls [data-bc-style] {
+    width: var(--tap);
+  }
+  .bc-controls [data-bc-style] .field-value {
+    position: absolute;
+    width: 1px;
+    clip-path: inset(50%);
   }
 }
 

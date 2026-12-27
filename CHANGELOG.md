@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.4.0 · 2026-12-27
+
+- 主播與賽評輪流接話，關鍵時刻能短暫搭腔。兩人用同一個聲音時會等對方說完，字幕也跟著換人。
+- 在觀戰台選均衡、戰術、冷面或說書，也能每局自動挑。平時聊賞金、出裝、保命和高帽，搶到主宰再激動。
+- Two casters trade calls and share brief reactions. The speaker badge follows the floor. Shared voices wait their turn.
+- Choose Balanced, Analyst, Deadpan, Storyteller or Auto. Hear the story behind a bounty, a clutch save or a 23-hat stack.
+- 主播和评述轮流接话，关键时刻会短暂搭腔。同一声音按顺序播报，字幕跟着换人。
+- 观战台可选均衡、战术、冷面、说书或自动。平时聊悬赏、装备、保命和高帽，抢到主宰再激动。
+
 ## 2.3.0 · 2026-12-27
 
 - 打野就拿勺，遊走就帶隊。經典模式換路時，四套預設出裝會配合新分路調整。自訂的六件和銘文會照原樣保留。

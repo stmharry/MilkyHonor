@@ -73,10 +73,10 @@ test('field voice rotates copied ultimates, names catalogue gear and keeps the c
     a.hp = a.stats.hp * 0.3
     assert.equal(at(67, { type: 'spell', tag: 'flash' }, { type: 'recall' }), undefined)
     a.hp = a.stats.hp * 0.29
-    check(at(68, { type: 'spell', tag: 'flash' }), 'shock', name)
-    check(at(70, { type: 'recall' }), 'shock', name)
+    check(at(68, { type: 'spell', tag: 'flash' }), 'tense', name)
+    check(at(70, { type: 'recall' }), 'tense', name)
     a.hp = a.stats.hp * 0.51
-    check(at(72, { type: 'spell', tag: 'restore' }), 'shock', name)
+    check(at(72, { type: 'spell', tag: 'restore' }), 'tense', name)
     a.hero = '<script>' as Unit['hero']
     check(at(75, { type: 'cast', tag: 'mouse', slot: 2 }), 'tense', side(l, a.team), skill)
   }
@@ -100,7 +100,7 @@ test('chases, duels and group fights distinguish mirror picks and count actual p
     check(at(3, hit, back, hit, back), 'tense', ...names)
     check(at(15, { ...hit, source: c.id }, back, hit), 'tense', ...names, '3')
     c.hp = c.stats.hp * 0.51
-    check(at(17, { type: 'spell', tag: 'heal' }), 'shock', names[0])
+    check(at(17, { type: 'spell', tag: 'heal' }), 'tense', names[0])
   }
 })
 

@@ -10,7 +10,7 @@ import { Watch } from '../net/watch.ts'
 import { endpoint, isPages, roomCode } from '../ui/lobby/address.ts'
 import { words } from '../ui/lobby/words.ts'
 import { initialBroadcastState, type BroadcastActions, type Delay, type Portrait, type Timeline } from './types.ts'
-import { Desk, type DeskState } from './desk.ts'
+import { Desk, readBoothStyle, type DeskState } from './desk.ts'
 import type { BroadcastHud, BroadcastReport, Director, Reporter } from './coverage.ts'
 import { CommentarySpeech } from './speech.ts'
 
@@ -72,10 +72,12 @@ export class Broadcast {
       }
     }
     if (direct && query.get('voice') === '0') this.state.voice = false
+    this.state.style = readBoothStyle()
     this.s = {
       pin: roomCode(pin) ? pin : undefined,
       delay: this.state.delay,
       voice: this.state.voice,
+      style: this.state.style,
       address,
       custom,
       status: 'idle',
@@ -91,6 +93,11 @@ export class Broadcast {
         this.refresh()
       },
       delay: (value) => this.switchClock(value),
+      style: (value) => {
+        this.s.style = this.state.style = value
+        this.reporter?.setStyle(value)
+        this.refresh()
+      },
       voice: (value) => {
         if (this.reporter) this.reporter.setVoice(value, true)
         else this.speech?.setVoice(value)
@@ -119,6 +126,7 @@ export class Broadcast {
       this.desk = new Desk(this.host, this.lang, this.portrait, this.s, {
         exit: this.exit,
         voice: this.actions.voice,
+        style: this.actions.style,
         delay: (value) => this.switchClock(value),
         watch: (code, address) => this.connect(code, address),
       }, this.unlock)
@@ -264,7 +272,7 @@ export class Broadcast {
       this.updates?.playing(true)
       this.music?.select(true)
       this.director = new Director(this.surface, arenas[frame.mode], this.lang, this.sound)
-      this.reporter = new Reporter(this.lang, this.speech, timeline.seed ?? Number(code))
+      this.reporter = new Reporter(this.lang, this.speech, timeline.seed ?? Number(code), this.state.style)
       this.state.speechAvailable = this.reporter.available
       this.reporter.setVoice(this.state.voice)
       this.hud = new BroadcastHud(this.host, this.lang, this.portrait, this.actions, this.unlock)
@@ -275,8 +283,18 @@ export class Broadcast {
     this.refresh()
   }
 
-  private refresh() {
+  private refresh(force = true) {
     if (this.frame && this.hud && this.director) {
+      // Speech can hand off between snapshots, even if the connection stalls.
+      // Keep one stable snapshot per turn so we only repaint on a change.
+      const floor = this.reporter?.floor
+      if (
+        this.state.floor?.id !== floor?.id ||
+        this.state.floor?.index !== floor?.index ||
+        this.state.floor?.speaker !== floor?.speaker
+      ) {
+        this.state.floor = floor && { ...floor }
+      } else if (!force && this.state.camera === this.director.mode) return
       this.state.voiceMode = this.reporter?.voiceMode
       this.s.voice = this.state.voice = !!this.reporter?.voice
       this.state.speechAvailable = !!this.reporter?.available
@@ -300,7 +318,7 @@ export class Broadcast {
     const frame = this.frame
     if (!this.director || !frame) return
     const finished = this.director.draw(frame, dt, this.state.vision)
-    if (this.state.camera !== this.director.mode) this.refresh()
+    this.refresh(false)
     if (!finished) return
     this.releaseField()
     // Pinned broadcasts stay subscribed for the next round in this room.
@@ -324,6 +342,7 @@ export class Broadcast {
     // The report can replace the battlefield while the victory call is
     // still being fetched or played. The broadcast owns the audio lifetime.
     this.reporter = undefined
+    this.state.floor = undefined
     this.surface?.gl.clear()
   }
   private reset(keepFinale = false) {

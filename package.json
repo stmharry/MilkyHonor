@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -91,6 +91,7 @@
     "test:bridge": "node --import tsx scripts/bridge.mjs",
     "test:brawl": "node --import tsx scripts/brawl.mjs",
     "test:aram-party": "node --import tsx scripts/aram-party.mjs",
+    "test:booth": "node --import tsx scripts/booth.mjs",
     "test:tv-voice": "node --import tsx scripts/tv-voice.mjs",
     "test:tv-continuity": "node --import tsx scripts/tv-continuity.mjs",
     "test:pad-navigation": "node --import tsx scripts/pad-navigation.mjs",

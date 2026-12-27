@@ -2,6 +2,29 @@
 
 A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb positions of 王者榮耀 and give the family its own maps, kits and visual identity. Support offline Duel, Classic and ARAM as well as rooms with a shared TV.
 
+## Fast delivery & delegation (default)
+
+When a change has two or more independent layers, agree on their interfaces and file ownership and immediately assign parallel subagents in isolated worktrees. Follow `moonlake-subagent-routing` and the user's model preferences. Keep integration, verification and publishing with the lead. No nested delegation.
+
+### Default fast gate
+
+Run the following once on the active Node runtime. Only add a second Node version for a runtime-specific issue. Run `npm run fonts` first only if you added CJK characters.
+
+```sh
+npm test
+npm run build && npm run build:server
+```
+
+- Pick 1–3 targeted checks for the changed subsystem. Use one browser engine by default. Add `MOBILE_WEBKIT=1` for Safari or WebKit layout, PWA orientation or iOS audio changes. Inspect the relevant captures. Emulation cannot establish physical FPS or iOS audio behavior.
+- Use the checks below as change-specific references. Skip unchanged screens. Never run multi-game balance simulations without an explicit request.
+- Keep each changelog entry to 3–6 concise bullets. Edit the README or docs only when a contract or rule changes. Report what shipped, verified results and any limits briefly.
+
+### Optional deep-audit tools
+
+- Only on explicit request or for offline or upgrade pipeline changes, build `PREVIOUS_DIST`, run `test:upgrade` or make full before/after matrices with `review:desktop`. Scope `test:layout` and `test:desktop` with `SCREENS`, `VIEWS`, `LANGS` and `CAPTURE`. Keep reports, screenshots, invites and fixtures local.
+- Reserve LAN archive extraction drills for changes to packaging or host startup. Publishing a requested kit still uses `npm run package:lan`.
+- Use detailed checks for the affected subsystem or by request. Avoid broad Playwright sweeps across unrelated features.
+
 ## Start here
 
 - Use Node.js 22.13+ and npm. Check the branch and preserve other people's work. Keep adjacent projects read-only. Only approved character art, scripts and audio belong here. Leave out adventure lore, White River, private references, local machine paths, model IDs and credentials.
@@ -45,11 +68,11 @@ Keep collision, sight and brush rules in the simulation. Fit scenery to those ru
 
 Target iPhone 17/18 and Apple Silicon Macs at 60 FPS. Preserve the rich colors, reflective materials, carved stone and rounded canopies. High Auto and Detail use up to 3× resolution and refresh a soft 2048² directional map every frame. Cast from solid terrain and buildings as well as heroes, bosses, jungle camps and minions. Battery can turn the shadow pass off. Measure draw calls, including shadow draws, without a fixed ceiling.
 
-Follow the [camera and benchmark workflow](docs/performance.md#rendering-checks). Inspect all 21 matched stops at mobile and desktop sizes in Chromium and WebKit. Check the edges, wind, brush, tower warnings, bounty pills and moving water. Exercise ordinary and maximum camera distance with outfits, echoes, full waves and ten hat stacks. Verify disposal at each map change and on surface shutdown. Report mean, p95, p99 and peak CPU submission, fenced software completion and actual device FPS separately. Keep the 2.5 ms CPU submission goal.
+For a requested deep rendering audit, follow the [camera and benchmark workflow](docs/performance.md#rendering-checks). Inspect all 21 matched stops at mobile and desktop sizes in Chromium and WebKit. Check the edges, wind, brush, tower warnings, bounty pills and moving water. Exercise ordinary and maximum camera distance with outfits, echoes, full waves and ten hat stacks. Verify disposal at each map change and on surface shutdown. Report mean, p95, p99 and peak CPU submission, fenced software completion and actual device FPS separately. Keep the 2.5 ms CPU submission goal.
 
 Warm heroes from public roster identity and cosmetics, with separate poses for each copy. Keep unobserved bodies off the field, including in the shadow pass. Use `npm run test:first-contact` for 5v5 first sight, crossing 10 m, clones and re-entry. Keep the first encounter free of rig builds, mesh resolution changes, shader compilation, new GPU buffers and new textures. Include a rematch and rerun with `CONTACT_ADAPT=1` so a quality drop during the opening countdown cannot skip a shader variant. Run `npm run test:bounties` for player and TV claims and check all three locales.
 
-## Desktop layout checks
+## Desktop layout checks for optional audits
 
 Use the 1280 × 800 laptop as the starting point. Inspect an actual mouse viewport at 1440 × 900, 1512 × 982 and 1920 × 1080 too. Keep the compact layouts available below 1152 × 680 or 4∶3. Scope mouse-specific sizing to a fine pointer. Check touch, a paired controller and spectator screens independently.
 
@@ -59,47 +82,14 @@ Use the 1280 × 800 laptop as the starting point. Inspect an actual mouse viewpo
 - Keep Report, Charts and Teams in order. Sample public gold every five seconds and on the terminal frame. Leave gaps for lost snapshots. Preserve the scoreboard meters during live updates. Exercise all metrics with touch and the D-pad, including an all-zero team and a red-side player. Run `npm run test:charts` with `CHART_LANG=tw`, `en` and `cn`, with and without `MOUSE=1` in both engines.
 - Inspect live and delayed spectator views, standings, history and the report. Recheck touch at 852 × 393, 568 × 320 and 1024 × 768 and TV at 1600 × 900. Verify that the rotation notice covers the active view at 393 × 852 and 320 × 568, blocks touch and clears on returning to landscape. Check the spectator and narrow mouse exemptions. Inspect images and geometry together. Overflow candidates include decorative marks and keycaps.
 
-Build the previous client separately and set `PREVIOUS_DIST` to its absolute output directory. Run the current capture harness against each build. For the v2.0.0 baseline, set `PREVIOUS_SERVER` to the absolute path to its matching `server/http.ts` with dependencies available. The earlier client uses protocol v8. It starts disposable loopback rooms and leaves the live service alone. Set `REVIEW` to change the output directory.
-
-```sh
-npm run build
-npm run test:desktop-controls
-MOBILE_WEBKIT=1 npm run test:desktop-controls
-npm run test:target-locks
-MOBILE_WEBKIT=1 npm run test:target-locks
-for engine in 0 1; do
-  MOBILE_WEBKIT=$engine VIEWS=tiny,portrait LANGS=en,tw PAD_LAYOUT=1 LONG_RANK=1 SCREENS=home CAPTURE=home,home-classic SHOTS="test-results/narrow-pad-$engine" npm run test:desktop
-done
-export REVIEW=test-results/2.1.0
-export PAD_SCREENS=home,home-classic,home-aram,home-duel,home-pad,home-pad-test,prep-wardrobe,prep-prep,draft-pick,draft-aram,lobby-teams,lobby-aram,battle-hud,battle-shop,battle-vamp,battle-order,battle-score,battle-result,bridge-hand,bridge-hats
-for phase in before after; do
-  client="$PWD/dist"
-  if [ "$phase" = before ]; then client="${PREVIOUS_DIST:?Set PREVIOUS_DIST first}"; fi
-  if [ "$phase" = before ]; then export PREVIOUS_CLIENT=1; else unset PREVIOUS_CLIENT; fi
-  DIST="$client" SHOTS="$REVIEW/$phase/desktop" npm run test:desktop
-  DIST="$client" SHOTS="$REVIEW/$phase/controller" PAD_LAYOUT=1 SCREENS=home,prep,draft,lobby,battle,bridge CAPTURE="$PAD_SCREENS" npm run test:desktop
-done
-npm run review:desktop
-VIEWS=landscape,portrait,tiny,tablet,desktop,tv SHOTS="$REVIEW/touch" npm run test:layout
-MOBILE_WEBKIT=1 VIEWS=landscape,portrait,tiny,tablet,desktop,tv SHOTS="$REVIEW/webkit" npm run test:layout
-for engine in chromium webkit; do
-  mobile=0
-  if [ "$engine" = webkit ]; then mobile=1; fi
-  MOBILE_WEBKIT=$mobile SCREENS=battle,bridge VIEWS=compact CAPTURE=battle-recap,bridge-hand,bridge-folded,bridge-down,bridge-recap,bridge-return SHOTS="$REVIEW/$engine" npm run test:layout
-  MOBILE_WEBKIT=$mobile BRIDGE_LANG=tw SHOTS="$REVIEW/$engine/bridge-tw" npm run test:bridge
-done
-```
-
-Open `Desktop-Review.html` in the review directory. Drag the divider or use B, S and A for before, split and after. Use `SCREENS`, `VIEWS`, `LANGS` and `CAPTURE` to rerun a subset into the same directory. Inspect every pair and investigate any mismatch. At 568 × 320 check the death recap and at 480 × 270 check a hand with short Chinese labels. Both must keep 44 px tap targets. Keep captures local. The generated report, invites and fixture state stay out of source control and releases.
-
 ## Audio
 
 - Use the shared AudioContext. On mute or hide, save the song position, stop voices, clear gain automation, suspend the clock and release the audio session. Request playback before resume. Retry on a genuine touch release or click even if an earlier resume is pending. Verify a returned clock after 300 ms and rebuild a stalled graph once during activation or on the next gesture. Abandon interrupted decodes, keep the validated effects sprite and resume one song. Avoid media elements and duplicate loops. Test both stalled and healthy clocks offline.
 - Ship only the 48 takes on the eight-hero allowlist. Selection / ultimate / takedown counts are 2/2/3 for Frog, Powder, Little, Sigma and Veil, 2/2/2 for Rabbit, 2/1/1 for Rooster and 1/1/1 for Soy. The other nine retain combat sounds with zero dialogue requests. Keep `src/art/voices.ts`, packaging and `tests/hero-clips.test.ts` aligned. Use 24 kHz mono 48 kbps CBR MP3 without ID3 or Xing. Keep all 75 sources within 864 KiB and the installed set within 544 KiB. The only long exception is the exact 39,600-byte, 6.60 s Rabbit selection master. Never re-encode it.
 - Keep the 45 CC0 cues in `sfx-sprite.mp3`, the pooled mixer, procedural fallback and credits together. Four core songs and the victory and defeat cues install offline. Keep both result tracks out of the 14-song picker and loop only their bodies. Ten more cache on first play. Preserve Auto and per-track choices and release old decoded buffers.
-- Measure decoded music at −16 LUFS, aim for ≤−1.5 dBTP and respect the quieter legacy track’s gain trim. The music bus uses 0.82× in battle and a single −5 dB dip during speech, takedowns and finales. Schedule with the audio clock. Keep the 35 ms attack and 300 ms recovery, and release every hold on stop, failure or completion. Run `npm run measure:mix` with FFmpeg, then `test:music`, `test:voice-play` and `test:sfx` in both engines.
+- Measure decoded music at −16 LUFS, aim for ≤−1.5 dBTP and respect the quieter legacy track’s gain trim. The music bus uses 0.82× in battle and a single −5 dB dip during speech, takedowns and finales. Schedule with the audio clock. Keep the 35 ms attack and 300 ms recovery, and release every hold on stop, failure or completion. Choose `measure:mix`, `test:music`, `test:voice-play` or `test:sfx` for the affected audio path.
 - Arrange only supplied or original music. Keep the roll-call rhythm, contour and phrase landmarks recognizable. Change the scale, harmony, groove, ornament and touch for each style. Give Bhangra slides and a drone, Matsuri pentatonic tension, Latin minor cadences, swing enclosures, funk blue thirds, jig modal turns and Eurobeat minor-key lift. Audition the actual encoded file and check its loop, loudness, headroom and size. Keep editable sources private.
-- TV speech uses Fish Audio `s3-pro`, then Edge, then Web Speech. Normalize Traditional Chinese to Simplified Chinese and space Latin/CJK boundaries only for synthesis. Keep provider config and the persistent cache on the host. Autoplay blocking needs an unlock gesture. Keep the pending voice and let the current sentence finish before switching.
+- TV speech uses Fish Audio `s3-pro`, then Edge, then Web Speech. Normalize Traditional Chinese to Simplified Chinese and space Latin/CJK boundaries only for synthesis. Keep provider config and the persistent cache on the host. Autoplay blocking needs an unlock gesture. Preserve pending speech. Only distinct resolved voices may overlap. Keep routine calls measured and allow a genuine peak to fade an analyst out gently. Clear both channels on mute or timebase changes.
 
 ## Rooms, updates and releases
 
@@ -108,41 +98,4 @@ Open `Desktop-Review.html` in the review directory. Drag the divider or use B, S
 - Run `npm run fonts` after adding Chinese characters. Commit the changed glyph subsets. The offline coverage test checks labels as well as visible text.
 - Update both ends and bump `VERSION` in `src/net/protocol.ts` for incompatible wire changes. Test disconnects, backfill, resume, redaction and both TV delays. Use relative paths for Pages under `/MilkyHonor/` and for root LAN hosting.
 - The HTTP client checks the release marker directly. HTTPS also uses the scoped worker. Verify asset hashes before reuse. Preserve the previous offline install during a partial rollout. Keep the reload guard, defer reload in a match and leave unrelated caches alone.
-- Run from the repository root with an up-to-date lockfile. Install Playwright engines once. Capture layout checks in both engines with all three locales at 852 × 393, 393 × 852, 1440 × 900 and 1600 × 900. Inspect the actual screenshots, controls and overflow reports. Emulation cannot establish physical-device FPS or iOS audio behavior.
-
-```sh
-npm ci
-npx playwright install chromium webkit
-npm test
-npm run build
-npm run build:server
-npm run test:host
-npm run test:browser
-npm run test:webkit
-npm run test:portrait
-MOBILE_WEBKIT=1 npm run test:rotation
-npm run test:controls
-MOBILE_WEBKIT=1 npm run test:controls
-MOUSE=1 npm run test:controls
-npm run test:multiplayer
-npm run test:shop-scroll
-npm run test:attributes
-npm run test:opening
-npm run test:bridge
-MODE=aram FULL=1 npm run test:rooms
-npm run test:finale
-npm run test:pads
-npm run test:terrain
-npm run test:pad-navigation
-npm run test:pad-rooms
-npm run test:audio-start
-npm run test:layout
-MOBILE_WEBKIT=1 SHOTS=test-results/layout-webkit npm run test:layout
-npm run test:split
-npm run test:updates
-npm run test:upgrade -- "$PREVIOUS_DIST"
-```
-
-For upgrade tests point `PREVIOUS_DIST` at the previous release's complete distribution. Repeat the offline and audio checks with `MOBILE_WEBKIT=1`. Choose additional scenarios for the change, including `test:art`, `test:gestures`, `test:build-plan`, `test:equipment`, `test:music`, `test:voice-play`, `test:broadcast` and `test:halftime`.
-
-For an authorized release, update version, lockfile and changelog together. Commit tested changes to `main`, push and rebuild from the clean release commit. Run `npm run package:lan`, check the archive and start an extracted copy with `npm run lan`. Run `npm run publish:pages` only for `stmharry/MilkyHonor`. It atomically publishes the version tag and `gh-pages`. Verify the live site with `SITE=https://www.stmharry.io/MilkyHonor/ npm run verify:pages`, upgrade an existing client, reload offline and test real room clients. Keep deployment within the authorized hosts. Record measured results and remaining physical-device checks.
+- For authorized releases, update the version, lockfile and changelog. Push tested changes to `main` and build the release from the clean commit. Run `npm run publish:pages` only for `stmharry/MilkyHonor`. It atomically publishes the tag and `gh-pages`. Verify the live version, assets and worker with `SITE=https://www.stmharry.io/MilkyHonor/ npm run verify:pages`. Limit service deployments to authorized hosts.

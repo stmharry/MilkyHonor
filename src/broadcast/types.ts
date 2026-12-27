@@ -1,7 +1,13 @@
 import type { Frame, GameEvent, HeroId, Mode, Team } from '../sim/types.ts'
-import type { Mood } from './voice-line.ts'
+import type { Mood, Speaker } from './voice-line.ts'
 
-export type { Mood } from './voice-line.ts'
+export type { Mood, Speaker } from './voice-line.ts'
+export type BoothStyle = 'auto' | 'balanced' | 'analyst' | 'deadpan' | 'storyteller'
+export interface VoiceTurn {
+  speaker: Speaker
+  text: string
+  mood: Mood
+}
 
 export type Delay = 0 | 10
 export type Vision = 'full' | Team
@@ -35,6 +41,9 @@ export interface Callout {
   // Spoken copy is separate from the searchable match ticker.
   spoken?: string
   mood?: Mood
+  turns?: VoiceTurn[]
+  reaction?: VoiceTurn
+  peak?: boolean
   priority: number // 0-3, highest is most important
 }
 export interface Channel {
@@ -51,6 +60,8 @@ export interface BroadcastState {
   vision: Vision
   camera: CameraMode
   voice: boolean
+  style?: BoothStyle
+  floor?: { id: number; speaker: Speaker; index: number }
   voiceMode?: import('./speech.ts').SpeechMode
   speechAvailable: boolean
   connected: boolean
@@ -62,6 +73,7 @@ export interface BroadcastActions {
   vision(value: Vision): void
   camera(value: CameraMode): void
   voice(value: boolean): void
+  style?(value: BoothStyle): void
   autoFollow(value: boolean): void
 }
 export interface BroadcastResult {

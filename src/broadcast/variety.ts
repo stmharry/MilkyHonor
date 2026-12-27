@@ -19,6 +19,9 @@ const killCue = [true, false, false] as const
 const ultCue = [true, false] as const
 const beat = ['fact', 'reaction', 'question', 'fact', 'fact', 'short'] as const
 export class Delivery {
+  // Author-supplied boundary for a second caster. Never split the rendered
+  // copy at punctuation since it may belong to a player or a skill name.
+  aside?: string
   private rotation: Rotation
   constructor(
     private lang: Lang,
@@ -40,6 +43,7 @@ export class Delivery {
   say(fact: string, reaction: string, required = false) {
     const style = this.rotation.pick(beat, 103)
     if (style === 'short' && !required) return fact
+    this.aside = reaction
     const lead = style === 'reaction' || (style === 'question' && /[？?]$/.test(reaction))
     const parts = lead ? [reaction, fact] : [fact, reaction]
     return parts.filter(Boolean).join(this.lang === 'en' ? ' ' : '')

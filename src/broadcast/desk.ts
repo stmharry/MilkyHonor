@@ -2,13 +2,57 @@ import { broadcastMode } from './aram.ts'
 import { tr, tx } from '../i18n.ts'
 import type { Room } from '../net/api.ts'
 import { heroes } from '../sim/heroes.ts'
-import { LANES, type HeroId, type Lang, type Team } from '../sim/types.ts'
+import { LANES, type HeroId, type Lang, type Team, type Words } from '../sim/types.ts'
+import { picker, showChoice } from '../ui/fields.ts'
 import { icon } from '../ui/icons.ts'
 import { escapeText as esc } from '../ui/hud/markup.ts'
 import { lanes } from '../ui/words.ts'
-import type { Delay, Portrait } from './types.ts'
+import type { BoothStyle, Delay, Portrait } from './types.ts'
 import './desk.css'
 import { Halftime } from './halftime.ts'
+
+const styleKey = 'milky-honor.booth-style.1'
+const styles: Record<BoothStyle, Words> = {
+  auto: ['自動', 'Auto', '自动'],
+  balanced: ['均衡主播', 'Balanced', '均衡主播'],
+  analyst: ['戰術分析', 'Analyst', '战术分析'],
+  deadpan: ['冷面吐槽', 'Deadpan', '冷面吐槽'],
+  storyteller: ['說書戲劇', 'Storyteller', '说书戏剧'],
+}
+const choices = Object.keys(styles) as BoothStyle[]
+
+export function readBoothStyle(): BoothStyle {
+  try {
+    const saved = localStorage.getItem(styleKey)
+    return choices.find((value) => value === saved) ?? 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
+export function stylePicker(lang: Lang, attr: 'data-cast-style' | 'data-bc-style', style: BoothStyle = 'auto') {
+  const label = tx(lang, '播報風格', 'Commentary style', '播报风格')
+  return picker(
+    label,
+    `${attr} title="${label}"`,
+    choices.map((value) => ({ value, label: tr(lang, styles[value]) })),
+    style,
+  )
+}
+
+export function bindStyle(button: HTMLButtonElement, change?: (style: BoothStyle) => void) {
+  button.hidden = !change
+  button.onchange = () => {
+    const style = choices.find((value) => value === button.value)
+    if (!style || !change) return
+    try {
+      localStorage.setItem(styleKey, style)
+    } catch {
+      // The current broadcast still keeps the choice across room changes.
+    }
+    change(style)
+  }
+}
 
 export interface DeskState {
   socket?: string
@@ -17,6 +61,7 @@ export interface DeskState {
   pin?: string
   room?: Room
   voice: boolean
+  style?: BoothStyle
   delay: Delay
   status: 'connecting' | 'connected' | 'retrying' | 'idle'
   error?: string
@@ -25,6 +70,7 @@ type Actions = {
   exit(): void
   watch(pin: string, address: string): void
   voice(value: boolean): void
+  style?(value: BoothStyle): void
   delay(value: Delay): void
 }
 
@@ -52,6 +98,7 @@ export class Desk {
       <h1>${t('觀戰 · 導播', 'Broadcast desk', '观战 · 导播')}</h1>
       <div class="bd-output">
         <button data-cast-voice aria-label="${t('語音播報','Voice commentary','语音播报')}"></button>
+        ${stylePicker(lang, 'data-cast-style', s.style)}
         <button class="bd-delay" data-cast-delay></button>
       </div></header>
       <div class="bd-stage"></div>
@@ -70,6 +117,7 @@ export class Desk {
     this.code.value = s.pin ?? ''
     el.querySelector<HTMLButtonElement>('[data-cast-exit]')!.onclick = actions.exit
     el.querySelector<HTMLButtonElement>('[data-cast-voice]')!.onclick = () => actions.voice(!s.voice)
+    bindStyle(el.querySelector('[data-cast-style]')!, actions.style)
     el.querySelector<HTMLButtonElement>('[data-cast-delay]')!.onclick = () =>
       actions.delay(s.delay === 10 ? 0 : 10)
     el.querySelector<HTMLButtonElement>('[data-cast-auto]')!.onclick = () => {
@@ -119,6 +167,7 @@ export class Desk {
     const waiting = room?.phase === 'match'
     const badge = this.root.querySelector<HTMLElement>('[data-cast-delay]')!
     const voice = this.root.querySelector<HTMLButtonElement>('[data-cast-voice]')!
+    showChoice(this.root.querySelector('[data-cast-style]')!, s.style ?? 'auto')
     if (voice.getAttribute('aria-pressed') !== String(s.voice)) {
       voice.setAttribute('aria-pressed', String(s.voice))
       voice.innerHTML = icon(s.voice ? 'sound' : 'mute', 19)

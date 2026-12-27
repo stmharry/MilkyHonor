@@ -4,7 +4,10 @@ import { setImmediate } from 'node:timers/promises'
 import { CommentarySpeech } from '../src/broadcast/speech.ts'
 import type { Callout } from '../src/broadcast/types.ts'
 
-function clip(voice = 'fish:s2-pro', body = 'audio', type = 'audio/mpeg') {
+const fishLabel = 'fish:0123456789abcdef01234567'
+const edgeLabel = 'edge:0123456789abcdef01234567'
+
+function clip(voice = fishLabel, body = 'audio', type = 'audio/mpeg') {
   return new Response(body, { headers: { 'Content-Type': type, 'X-Voice': voice } })
 }
 
@@ -199,11 +202,14 @@ for (const reset of ['silence', 'mute']) {
 }
 
 for (const [mood, rate, pitch] of [
-  ['hype', 1.18, 1.14],
-  ['shock', 1.14, 1.16],
-  ['tense', 1.12, 1.06],
-  ['playful', 1.06, 1.08],
+  ['hype', 1.11, 1.1],
+  ['shock', 1.08, 1.12],
+  ['tense', 1.04, 1.04],
+  ['playful', 1, 1.05],
   ['calm', 1, 0.98],
+  ['analytic', 0.96, 0.97],
+  ['dry', 0.96, 0.96],
+  ['somber', 0.94, 0.92],
 ] as const) {
   test(`${mood} sends plain spoken copy and uses matching Web Speech prosody on failure`, async (t) => {
     const { say, payloads, utterances } = client(t, new Response(null, { status: 503 }))
@@ -264,12 +270,12 @@ test('the newest queued copy retains its own mood and clips on code points', asy
     { lang: 'en', text, mood: 'playful' },
   ])
   assert.equal(utterances[0].text, text)
-  assert.equal(utterances[0].rate, 1.06)
-  assert.equal(utterances[0].pitch, 1.08)
+  assert.equal(utterances[0].rate, 1)
+  assert.equal(utterances[0].pitch, 1.05)
 })
 
 test('Fish persists between clips until another provider actually plays', async (t) => {
-  const { voice, say, playing, spoken } = client(t, clip(), clip('en-US-GuyNeural'), clip('fish:s2:0123abcd'))
+  const { voice, say, playing, spoken } = client(t, clip(), clip(edgeLabel), clip('fish:abcdef0123456789abcdef01'))
   say('Opening')
   assert.equal(voice.mode, 'pending')
   await setImmediate()
@@ -372,7 +378,7 @@ test('a victory call can still receive Edge audio after the Fish budget expires'
   say('Victory', 5)
   t.mock.timers.tick(5200)
   assert.equal(requests[0].aborted, false)
-  reply(clip('en-US-GuyNeural'))
+  reply(clip(edgeLabel))
   await setImmediate()
   t.mock.timers.tick(1000)
   assert.equal(voice.mode, 'neural')
@@ -395,15 +401,15 @@ test('the 5.6s deadline falls back once and ignores late Fish decoding', async (
   await setImmediate()
   assert.equal(voice.mode, 'system')
   assert.deepEqual(spoken, ['Tower. Call'])
-  assert.equal(utterances[0].rate, 1.12)
-  assert.equal(utterances[0].pitch, 1.06)
+  assert.equal(utterances[0].rate, 1.04)
+  assert.equal(utterances[0].pitch, 1.04)
   assert.equal(playing.length, 0)
 })
 
 test('a late Fish response cannot overwrite victory playback and silence clears Fish', async (t) => {
   let reply!: (response: Response) => void
   const late = new Promise<Response>((resolve) => (reply = resolve))
-  const { say, voice, requests, payloads, playing, spoken } = client(t, late, clip('en-US-GuyNeural'), clip())
+  const { say, voice, requests, payloads, playing, spoken } = client(t, late, clip(edgeLabel), clip())
   say('Ace', 4, { mood: 'shock' })
   say('Aside', 1, { mood: 'playful' })
   say('Victory', 5, { mood: 'hype', spoken: 'Blue wins!' })
@@ -446,7 +452,7 @@ for (const failure of ['503', 'offline', 'wrong type', 'empty', 'decode', 'inval
   test(`${failure} uses Web Speech without a Fish badge`, async (t) => {
     const body = failure === 'empty' ? '' : 'audio'
     const type = failure === 'wrong type' ? 'text/plain' : 'audio/mpeg'
-    const response = failure === '503' ? new Response(null, { status: 503 }) : clip('fish:s2', body, type)
+    const response = failure === '503' ? new Response(null, { status: 503 }) : clip(fishLabel, body, type)
     const { say, voice, browser, requests, playing, spoken, audio } = client(t, response)
     if (failure === 'offline') browser.navigator.onLine = false
     if (failure === 'decode') audio.decodeAudioData = () => Promise.reject(Error())

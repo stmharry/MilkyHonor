@@ -54,8 +54,8 @@ const health = (u: Unit) => u.hp / u.stats.hp
 const percent = (u: Unit) => Math.ceil(health(u) * 100)
 const count = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's')
 const topics = ['push', 'gold', 'kda', 'family', 'tempo', 'lane'] as const
-const deskMoods = ['calm', 'playful', 'calm', 'tense'] as const
-const laneMoods = ['tense', 'calm'] as const
+const deskMoods = ['analytic', 'dry', 'calm', 'analytic', 'calm'] as const
+const laneMoods = ['analytic', 'calm', 'dry'] as const
 const categoryDelay = 12
 const pickupVariants = [0, 1, 2] as const
 const join = (l: Lang, ...parts: string[]) => parts.join(l === 'en' ? ' ' : '')
@@ -113,6 +113,8 @@ export class LiveCommentary {
     return aram.pickup(this.lang, who, this.rotation.pick(pickupVariants))
   }
 
+  get aside() { return this.delivery.aside }
+
   update(
     f: Frame,
     last: number,
@@ -120,6 +122,7 @@ export class LiveCommentary {
     seen: ReadonlySet<number>,
     afterAmbience = false,
   ): Callout | undefined {
+    this.delivery.aside = undefined
     const l = this.lang
     this.joined ??= f.time
     const gap = f.time - last
@@ -401,7 +404,7 @@ export class LiveCommentary {
                   : tx(l, who + '閃了！', who + ' blinks!', who + '闪了！'),
               tail,
             ),
-            'shock',
+            'tense',
             this.delivery.say(this.rotation.pick(action)(l, who), tail),
           ]
         },
@@ -551,7 +554,7 @@ export class LiveCommentary {
           const bridge = f.mode === 'aram'
           const tail = this.next(bridge ? aram.brawls : fights)
           const line = this.delivery.say(this.rotation.pick(lines.fight)(l, attacker(), victim(), n), tail, bridge)
-          if (bridge && n >= 4) return [tx(l, '橋上團戰', 'Bridge brawl', '桥上团战'), line, 'hype', line]
+          if (bridge && n >= 4) return [tx(l, '橋上團戰', 'Bridge brawl', '桥上团战'), line, 'tense', line]
           return [
             n >= 4
               ? tx(l, '團戰爆發', 'Teamfight', '团战爆发')
@@ -704,7 +707,7 @@ export class LiveCommentary {
               ),
               tail,
             ),
-            mood: clean ? 'hype' : this.rotation.pick(deskMoods, 47),
+            mood: clean ? 'calm' : this.rotation.pick(deskMoods, 47),
             spoken: this.delivery.say(fact, tail),
           }
         }
@@ -763,7 +766,7 @@ export class LiveCommentary {
               : tx(l, '河道觀察', 'River watch', '河道观察'),
             body,
             spoken: body,
-            mood: countTowers ? 'calm' : 'tense',
+            mood: countTowers ? 'calm' : 'analytic',
           }
         }
         case 'family':

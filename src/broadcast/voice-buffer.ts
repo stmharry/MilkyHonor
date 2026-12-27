@@ -1,9 +1,10 @@
 import type { Lang } from '../sim/types.ts'
-import type { Mood } from './types.ts'
+import type { Mood, Speaker } from './types.ts'
 
 export interface Take {
   decoded: AudioBuffer
   fish: boolean
+  voice?: string
 }
 
 type Entry = Take & { bytes: number; expires: number }
@@ -31,8 +32,12 @@ export class VoiceBuffer {
     this.clips.delete(key)
   }
 
-  async get(line: { text: string; mood?: Mood }, signal: AbortSignal, audio: AudioContext): Promise<Take> {
-    const body = JSON.stringify({ lang: this.lang, text: line.text, mood: line.mood })
+  async get(
+    line: { text: string; mood?: Mood; speaker?: Speaker },
+    signal: AbortSignal,
+    audio: AudioContext,
+  ): Promise<Take> {
+    const body = JSON.stringify({ lang: this.lang, text: line.text, mood: line.mood, speaker: line.speaker })
     const hit = this.clips.get(body)
     if (hit && hit.expires > performance.now()) {
       this.clips.delete(body)
@@ -58,7 +63,8 @@ export class VoiceBuffer {
       Number(response.headers.get('content-length')) > 524288
     )
       throw Error()
-    const fish = !!response.headers.get('x-voice')?.startsWith('fish:')
+    const voice = response.headers.get('x-voice')?.trim() || undefined
+    const fish = !!voice?.startsWith('fish:')
     const data = await response.arrayBuffer()
     if (!data.byteLength || data.byteLength > 524288 || signal.aborted) throw Error()
     const decoded = await audio.decodeAudioData(data)
@@ -68,11 +74,12 @@ export class VoiceBuffer {
     if (bytes > 0 && bytes <= budget) {
       // Retry the preferred voice soon after a provider fallback.
       const expires = performance.now() + (fish ? 180000 : 15000)
+      this.remove(body) // Two concurrent turns can finish decoding the same line.
       while (this.clips.size >= 12 || this.bytes + bytes > budget)
         this.remove(this.clips.keys().next().value!)
-      this.clips.set(body, { decoded, fish, bytes, expires })
+      this.clips.set(body, { decoded, fish, voice, bytes, expires })
       this.bytes += bytes
     }
-    return { decoded, fish }
+    return { decoded, fish, voice }
   }
 }

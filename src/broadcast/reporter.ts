@@ -1,4 +1,8 @@
 import { tr, tx } from '../i18n.ts'
+import { shutdownBounty } from '../sim/bounty.ts'
+import { Booth } from './booth.ts'
+import type { Beat } from './copy/booth.ts'
+import { FieldInsights } from './field-insights.ts'
 import { report } from '../meta/report.ts'
 import type { Frame, Lang, Words } from '../sim/types.ts'
 import { laneName, LiveCommentary, player, side } from './analysis.ts'
@@ -25,7 +29,7 @@ import { Headlines } from './headlines.ts'
 import { baseAlarm, perfect, revenge, Rivalries, rivalry } from './drama.ts'
 import { Delivery } from './variety.ts'
 import { aceRank, CommentarySpeech, victoryRank } from './speech.ts'
-import type { Callout, Highlight, Mood, Timeline } from './types.ts'
+import type { BoothStyle, Callout, Highlight, Mood, Timeline } from './types.ts'
 
 const combos: Words[] = [
   ['雙殺', 'Double kill', '双杀'],
@@ -33,7 +37,13 @@ const combos: Words[] = [
   ['四殺', 'Quadra kill', '四杀'],
   ['五殺', 'Penta kill', '五杀'],
 ]
+type Cue = { call: Callout; beat?: Beat; aside?: string; kill?: boolean }
 export class Reporter {
+  private booth: Booth
+  private field: FieldInsights
+  private fallen = new Map<number, number>()
+  private lead = 0
+  private sample = 0
   private calls: Callout[] = []
   private cursor = 0
   private previous = -Infinity
@@ -48,12 +58,21 @@ export class Reporter {
     private lang: Lang,
     private speech = new CommentarySpeech(lang),
     seed = 0,
+    style: BoothStyle = 'auto',
   ) {
+    this.booth = new Booth(lang, seed, style)
+    this.field = new FieldInsights(lang, seed)
     this.live = new LiveCommentary(lang, seed)
     this.headlines = new Headlines(lang, seed)
     this.delivery = new Delivery(lang, seed)
   }
 
+  get floor() {
+    return this.speech.floor
+  }
+  setStyle(style: BoothStyle) {
+    this.booth.selection = style
+  }
   get voiceMode() {
     return this.speech.mode
   }
@@ -75,7 +94,8 @@ export class Reporter {
     const l = this.lang
     let best: Callout | undefined
     let rank = -1
-    const record = (call: Callout, weight = call.priority) => {
+    const record = ({ call, beat, aside, kill }: Cue, weight = call.priority) => {
+      this.booth.arrange(call, beat, aside, kill)
       this.calls.push(call)
       if (call.time >= this.previous && frame.time - call.time < 1 && weight >= rank) {
         best = call
@@ -83,57 +103,61 @@ export class Reporter {
       }
     }
     if (!this.calls.length) {
-      const title = frame.mode === 'aram'
-        ? broadcastMode(l, frame.mode)
-        : tx(l, '奶蛙開播', 'Honor of Milky', '奶蛙开播')
+      const title =
+        frame.mode === 'aram' ? broadcastMode(l, frame.mode) : tx(l, '奶蛙開播', 'Honor of Milky', '奶蛙开播')
       const body = this.live.next(frame.mode === 'aram' ? aram.openings : welcomes)
       record({
-        id: 0,
-        time: 0,
-        team: 2,
-        priority: 0,
-        title,
-        body,
-        mood: 'calm',
-        spoken: this.headlines.join(title + tx(l, '！', '!'), body),
+        beat: 'open',
+        call: {
+          id: 0,
+          time: 0,
+          team: 2,
+          priority: 0,
+          title,
+          body,
+          mood: 'calm',
+          spoken: this.headlines.join(title + tx(l, '。', '.'), body),
+        },
       })
     }
 
     // Consume only the new suffix of the cumulative delayed timeline. Preserve
     // the original event IDs so report chart pins can link to these lines.
     const before = this.calls.length
-    let finish: Callout | undefined
+    let finish: Cue | undefined
     while (this.cursor < timeline.events.length) {
       const e = timeline.events[this.cursor]
       if (e.time > frame.time) break
       this.cursor++
       if (this.seen.has(e.id)) continue
       this.seen.add(e.id)
-      const call = this.highlight(frame, e)
-      if (e.type === 'end') finish = call
-      else if (call?.topic === 'shrine') {
+      // Read only gold samples that were visible at the time of this play.
+      while (this.sample < timeline.gold.length && timeline.gold[this.sample].time <= e.time) {
+        const { blue, red } = timeline.gold[this.sample++]
+        this.lead = blue - red
+      }
+      const cue = this.highlight(frame, e)
+      if (e.type === 'end') finish = cue
+      else if (cue?.call.topic === 'shrine') {
         // Preserve every pickup for the report, but give simultaneous heals
         // one voice slot and never interrupt a recent play.
         if (e.time >= this.nextShrine && e.time - this.calls.at(-1)!.time >= 2) {
           this.nextShrine = e.time + 12
-          record(call)
-        } else this.calls.push(call)
-      } else if (call) record(call, e.ace ? aceRank : call.priority)
+          record(cue)
+        } else this.calls.push(cue.call)
+      } else if (cue) record(cue, e.ace ? aceRank : cue.call.priority)
     }
     // The final gold sample can flag a lead change on the same tick.
     if (finish) record(finish, victoryRank)
     const last = this.calls.at(-1)!
     if (frame.winner === null && !finish) {
-      const aside = this.live.update(
-        frame,
-        last.time,
-        before === this.calls.length,
-        this.seen,
-        last.priority === 0,
-      )
+      const open = before === this.calls.length
+      const insight = this.field.update(frame, this.booth.style, open, frame.time - last.time)
+      const live = this.live.update(frame, last.time, open && !insight, this.seen, last.priority === 0)
+      const aside = insight ?? live
       if (aside) {
         this.seen.add(aside.id)
-        record(aside)
+        record({ call: aside, aside: insight ? undefined : this.live.aside })
       }
     }
     // A mid-game join restores the written record silently.
@@ -151,24 +175,30 @@ export class Reporter {
     return this.live.next(e.ambush ? ambush : e.solo ? solos : exits)
   }
 
-  private highlight(f: Frame, e: Highlight): Callout | undefined {
+  private highlight(f: Frame, e: Highlight): Cue | undefined {
     const l = this.lang
     const { id, time, team } = e
     const who = side(l, team)
-    const call = (priority: number, title: string, body: string, mood: Mood, spoken: string): Callout => ({
-      id,
-      time,
-      team,
-      priority,
-      title: who + ' · ' + title,
-      body,
-      mood,
-      spoken,
+    const trailing = team !== 2 && (team ? -this.lead : this.lead) > (f.mode === 'duel' ? 300 : 850)
+    const cue = (
+      beat: Beat,
+      priority: number,
+      title: string,
+      body: string,
+      mood: Mood,
+      spoken: string,
+      aside?: string,
+    ): Cue => ({
+      call: { id, time, team, priority, title: who + ' · ' + title, body, mood, spoken },
+      beat,
+      aside,
     })
 
     if (f.mode === 'aram' && e.type === 'rune' && e.tag === 'shrine') {
       const line = this.live.pickup(player(l, f, e.source) ?? who)
-      return { ...call(1, shrineName(l), line, 'calm', line), topic: 'shrine' }
+      const pickup = cue('rune', 1, shrineName(l), line, 'calm', line)
+      pickup.call.topic = 'shrine'
+      return pickup
     }
     if (e.type === 'kill') {
       const { payback, together, count } = this.duels.note(f, e)
@@ -194,7 +224,9 @@ export class Reporter {
       if (payback) labels.push(tx(l, '復仇成功', 'Revenge', '复仇成功'))
       const faceOff = together && (count === 1 || (count ?? 0) % 3 === 0) && !payback
       if (faceOff) labels.push(tx(l, '真人對決', 'Head-to-head', '真人对决'))
-      const medals = labels.join(tx(l, '！', '! '))
+      const bonus = shutdown ? (e.bounty ?? shutdownBounty(e.shutdown)) : 0
+      if (bonus > 0) labels.push(tx(l, `懸賞 +${bonus} 金`, `+${bonus} bounty gold`, `悬赏 +${bonus} 金`))
+      const medals = labels.join(' · ')
       if (e.streak && Number.isInteger(e.streak) && e.streak >= 3)
         labels.push(tx(l, e.streak + ' 連殺', e.streak + ' kill streak', e.streak + ' 连杀'))
       if (e.solo) labels.push(tx(l, '單殺', 'Solo kill', '单杀'))
@@ -208,8 +240,22 @@ export class Reporter {
         attacker + '击倒' + victim + '。',
       )
       const big = e.ace || (e.multi ?? 0) >= 2 || run >= 4 || payback
-      const surprise = e.first || shutdown || e.ambush
-      const mood = big ? 'hype' : surprise ? 'shock' : together ? 'hype' : e.solo ? 'playful' : 'tense'
+      const repeat = time - (this.fallen.get(e.target) ?? -Infinity) < 28
+      this.fallen.set(e.target, time)
+      const beat = e.ace
+        ? 'ace'
+        : (e.multi ?? 0) >= 2
+          ? 'multi'
+          : e.first
+            ? 'first'
+            : shutdown
+              ? 'shutdown'
+              : payback
+                ? 'revenge'
+                : e.ambush
+                  ? 'ambush'
+                  : 'kill'
+      const mood = trailing || repeat ? 'somber' : e.ambush ? 'tense' : 'calm'
       const award =
         medals ||
         (e.ambush
@@ -220,9 +266,9 @@ export class Reporter {
               ? tx(l, '單殺', 'Solo kill', '单杀')
               : '')
       const hero = f.roster.find((u) => u.id === e.source)?.hero
-      const cue = this.delivery.signature(hero, 'kill')
+      const signature = this.delivery.signature(hero, 'kill')
       const tail =
-        cue ??
+        signature ??
         (payback
           ? this.live.next(revenge)
           : faceOff
@@ -232,13 +278,18 @@ export class Reporter {
               : f.mode === 'aram'
                 ? this.live.next(e.ace ? aram.aces : aram.picks)
                 : this.killLine(e))
-      return call(
+      const play = cue(
+        beat,
         big || e.first || shutdown ? 3 : labels.length || together ? 2 : 1,
         labels.join(' · ') || tx(l, '擊殺', 'Kill', '击杀'),
         action + tail,
         mood,
-        this.headlines.kill(attacker, victim, award, tail, mood, !!cue),
+        this.headlines.kill(attacker, victim, award, tail, mood, !!signature),
+        tail,
       )
+      if ((e.multi ?? 0) >= 3 || (e.shutdown ?? 0) >= 4) play.call.peak = true
+      play.kill = true
+      return play
     }
     if (e.type === 'tower' && e.tag !== 'crystal') {
       const tower = f.units.find((u) => u.id === e.target)
@@ -261,24 +312,23 @@ export class Reporter {
               `${actor} takes the outer tower. Just one tower guards the crystal now.`,
               `${actor}推掉外塔，只剩一座塔守着水晶。`,
             )
-        return call(inner ? 3 : 2, title, line, 'tense', line)
+        return cue(inner ? 'base' : 'tower', inner ? 3 : 2, title, line, trailing ? 'somber' : 'calm', line)
       }
       const lane = tower?.lane
       const road = laneName(l, lane)
       const base = tower?.kind === 'tower' && (tower.tier === 3 || f.mode === 'duel')
-      const line = this.headlines.tower(
-        player(l, f, e.source) ?? who,
-        road,
-        this.live.next(base ? baseAlarm : towers),
-      )
-      return call(
+      const tail = this.live.next(base ? baseAlarm : towers)
+      const line = this.headlines.tower(player(l, f, e.source) ?? who, road, tail)
+      return cue(
+        base ? 'base' : 'tower',
         base ? 3 : 2,
         base
           ? tx(l, '高地告急', 'Base exposed', '高地告急')
           : tx(l, road + '破塔', (road ? road + ' ' : '') + 'Tower down', road + '破塔'),
         line,
-        'tense',
+        trailing ? 'somber' : 'calm',
         line,
+        tail,
       )
     }
     if (f.mode !== 'aram' && e.type === 'objective' && (e.tag === 'tyrant' || e.tag === 'overlord')) {
@@ -289,31 +339,47 @@ export class Reporter {
         : tx(l, '拿下' + boss, boss + ' secured')
       const tail = this.live.next(e.steal ? bossSteals : tyrant ? tyrants : overlords)
       const line = this.headlines.objective(player(l, f, e.source) ?? who, boss, !!e.steal, tail)
-      return call(e.steal ? 3 : 2, title, line, e.steal ? 'hype' : 'tense', line)
+      return cue(e.steal ? 'steal' : 'boss', e.steal ? 3 : 2, title, line, 'calm', line, tail)
     }
     if (e.type === 'effect' && e.tag === 'lead') {
       const gold = Math.abs(e.swing ?? 0)
       const tail = this.live.next(f.mode === 'aram' ? aram.lead : e.comeback ? comebacks : leadChanges)
-      return call(
+      return cue(
+        e.comeback ? 'comeback' : 'lead',
         e.comeback ? 3 : 2,
         e.comeback ? tx(l, '逆轉', 'Comeback', '逆转') : tx(l, '經濟反超', 'Lead change', '经济反超'),
         this.headlines.join(
           tx(l, '領先 ' + gold + ' 金。', 'Up ' + gold + ' gold.', '领先 ' + gold + ' 金。'),
           tail,
         ),
-        e.comeback ? 'hype' : 'calm',
+        'analytic',
         this.headlines.lead(who, gold, !!e.comeback, tail),
+        tail,
       )
     }
     if (e.type === 'end') {
       const mvp = report(f, f.roster[0]?.id)?.players.find((p) => p.team === team && p.medal === 'MVP')
       const name = mvp && player(l, f, mvp.id)
       const award = name ? tx(l, `本場 MVP 是${name}！`, `MVP goes to ${name}!`, `本场 MVP 是${name}！`) : ''
-      const victory = f.mode === 'aram'
-        ? tx(l, '水晶碎了，這座橋是他們的了！', 'The crystal falls! The bridge is theirs!', '水晶碎了，这座桥是他们的了！')
-        : this.live.next(victories)
+      const victory =
+        f.mode === 'aram'
+          ? tx(
+              l,
+              '水晶碎了，這座橋是他們的了！',
+              'The crystal falls! The bridge is theirs!',
+              '水晶碎了，这座桥是他们的了！',
+            )
+          : this.live.next(victories)
       const body = this.headlines.join(award, victory)
-      return call(3, tx(l, '勝利', 'Victory', '胜利'), body, 'hype', this.headlines.win(who, body))
+      return cue(
+        'end',
+        3,
+        tx(l, '勝利', 'Victory', '胜利'),
+        body,
+        'calm',
+        this.headlines.win(who, body),
+        victory,
+      )
     }
   }
 }

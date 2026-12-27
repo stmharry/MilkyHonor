@@ -1,7 +1,6 @@
-import type { Mood } from '../src/broadcast/types.ts'
-import { withoutDirections } from '../src/broadcast/voice-line.ts'
+import { withoutDirections, type Mood, type Speaker } from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
-import { fishVoice, loadFishConfig, type FishConfig } from './env.ts'
+import { fishVoice, loadFishConfig, voiceLabel, type FishConfig } from './env.ts'
 import { validFishMp3 } from './fish-mp3.ts'
 import { fishText } from './fish-text.ts'
 
@@ -9,41 +8,66 @@ const endpoint = 'https://api.fish.audio/v1/tts'
 const maxBytes = 512 * 1024
 const blockedMs = 5 * 60_000
 
+function fishIdentity(model: string, ref?: string) {
+  return 'fish:' + model + ':' + (ref?.toLowerCase() ?? '')
+}
+
 const delivery = {
   hype: {
-    s1: ['(excited)', '(shouting)'],
-    tags: ['[excited][shouting]', '[excited][cheering]', '[shouting]'],
-    temperature: 0.82,
-    top_p: 0.88,
-    speed: 1.16,
-  },
-  shock: {
-    s1: ['(surprised)', '(excited)'],
-    tags: ['[surprised][gasping]', '[gasping]', '[surprised][excited]'],
+    s1: ['(excited)', '(cheering)'],
+    tags: ['[excited][cheering]', '[cheering]', '[excited]'],
     temperature: 0.82,
     top_p: 0.88,
     speed: 1.12,
   },
-  tense: {
-    s1: ['(whispering)', '(shouting)'],
-    tags: ['[intense][urgent]', '[urgent][fast]', '[intense]'],
-    temperature: 0.78,
-    top_p: 0.86,
+  shock: {
+    s1: ['(surprised)', '(excited)'],
+    tags: ['[surprised][excited]', '[excited]', '[surprised][cheering]'],
+    temperature: 0.82,
+    top_p: 0.88,
     speed: 1.08,
   },
-  playful: {
-    s1: ['(laughing)', '(excited)'],
-    tags: ['[laughing][amused]', '[playful][laughing]', '[amused]'],
-    temperature: 0.83,
-    top_p: 0.88,
+  tense: {
+    s1: ['(focused)', '(suspenseful)'],
+    tags: ['[focused][suspenseful]', '[focused][urgent]', '[focused]'],
+    temperature: 0.78,
+    top_p: 0.86,
     speed: 1.04,
   },
+  playful: {
+    s1: ['(amused)', '(playful)'],
+    tags: ['[amused][warm]', '[playful][amused]', '[playful]'],
+    temperature: 0.83,
+    top_p: 0.88,
+    speed: 1,
+  },
   calm: {
-    s1: ['(relaxed)', '(whispering)'],
+    s1: ['(relaxed)', '(warm)'],
     tags: ['[warm][conversational]', '[warm][relaxed]', '[conversational]'],
     temperature: 0.74,
     top_p: 0.85,
     speed: 0.95,
+  },
+  analytic: {
+    s1: ['(thoughtful)', '(measured)'],
+    tags: ['[measured][thoughtful]', '[calm][thoughtful]', '[measured][conversational]'],
+    temperature: 0.72,
+    top_p: 0.85,
+    speed: 0.96,
+  },
+  dry: {
+    s1: ['(deadpan)', '(amused)'],
+    tags: ['[deadpan][amused]', '[deadpan][relaxed]', '[dry][amused]'],
+    temperature: 0.76,
+    top_p: 0.86,
+    speed: 0.96,
+  },
+  somber: {
+    s1: ['(soft)', '(reflective)'],
+    tags: ['[soft][reflective]', '[sighing][reflective]', '[soft][empathetic]'],
+    temperature: 0.7,
+    top_p: 0.84,
+    speed: 0.92,
   },
 }
 
@@ -108,28 +132,33 @@ export class FishAudio {
     return performance.now() >= this.retryAt
   }
 
-  identity(lang: Lang, mood: Mood = 'calm', text = '') {
-    const ref = fishVoice(this.#config, lang, mood, text)
-    return 'fish:' + this.#config.model + ':' + (ref ?? '')
+  hasCohost(lang: Lang) {
+    const { cohosts } = this.#config
+    return !!(cohosts?.[lang]?.length || cohosts?.shared?.length)
   }
 
-  label(lang: Lang, mood: Mood = 'calm', text = '') {
-    const ref = fishVoice(this.#config, lang, mood, text)
-    return 'fish:' + this.#config.model + (ref ? ':' + ref.slice(0, 8) : '')
+  identity(lang: Lang, _mood: Mood = 'calm', text = '', speaker: Speaker = 'lead') {
+    const ref = fishVoice(this.#config, lang, speaker, text)
+    return fishIdentity(this.#config.model, ref)
+  }
+
+  label(lang: Lang, mood: Mood = 'calm', text = '', speaker: Speaker = 'lead') {
+    return voiceLabel(this.identity(lang, mood, text, speaker))
   }
 
   // Timed-out requests and transport failures are handled by the caller.
   // Authentication and quota failures put the entire account on cooldown.
-  async request(lang: Lang, text: string, signal: AbortSignal, mood: Mood = 'calm') {
+  async request(lang: Lang, text: string, signal: AbortSignal, mood: Mood = 'calm', speaker: Speaker = 'lead') {
     signal.throwIfAborted()
     const { apiKey, model, latency } = this.#config
-    const ref = fishVoice(this.#config, lang, mood, text)
+    const ref = fishVoice(this.#config, lang, speaker, text)
     const { s1, tags, temperature, top_p, speed } = delivery[mood]
     const legacy = /^s1\b/i.test(model)
     const plain = withoutDirections(text)
     // Keep quiet setups distinct from a contested objective. Directions
     // come only from the host, never from markup in a player nickname.
     const sneak =
+      mood === 'tense' &&
       !legacy &&
       /草叢|草丛|蹲草|埋伏|伏擊|伏击|偷襲|偷袭|隱身|隐身|暗處|暗处|\b(?:ambush\w*|brush|stealth\w*|sneak\w*|from cover)\b/i.test(
         plain,
@@ -151,7 +180,7 @@ export class FishAudio {
         latency,
         temperature,
         top_p,
-        prosody: { speed: sneak ? 0.97 : speed, volume: 0 },
+        prosody: { speed, volume: 0 },
       }),
     })
     signal.throwIfAborted()
@@ -160,7 +189,7 @@ export class FishAudio {
     if (!bytes) throw Error('Speech unavailable')
     // A successful in-flight call must not clear another request's auth cooldown.
     this.failures = 0
-    return { voice: this.label(lang, mood, text), bytes }
+    return { voice: voiceLabel(fishIdentity(model, ref)), bytes }
   }
 
   unavailable() {

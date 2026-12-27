@@ -1,14 +1,18 @@
+import { BoothMixer, type Track } from './booth-mixer.ts'
 import { VoiceBuffer, type Take } from './voice-buffer.ts'
 import type { Lang } from '../sim/types.ts'
-import type { Callout, Mood } from './types.ts'
-import { isMood, plainLine } from './voice-line.ts'
+import type { Callout, Mood, Speaker, VoiceTurn } from './types.ts'
+import { plainLine } from './voice-line.ts'
 
 const locale = { tw: 'zh-TW', en: 'en-US', cn: 'zh-CN' }
 const prosody: Record<Mood, { rate: number; pitch: number }> = {
-  hype: { rate: 1.18, pitch: 1.14 },
-  shock: { rate: 1.14, pitch: 1.16 },
-  tense: { rate: 1.12, pitch: 1.06 },
-  playful: { rate: 1.06, pitch: 1.08 },
+  hype: { rate: 1.11, pitch: 1.1 },
+  shock: { rate: 1.08, pitch: 1.12 },
+  tense: { rate: 1.04, pitch: 1.04 },
+  playful: { rate: 1, pitch: 1.05 },
+  analytic: { rate: 0.96, pitch: 0.97 },
+  somber: { rate: 0.94, pitch: 0.92 },
+  dry: { rate: 0.96, pitch: 0.96 },
   calm: { rate: 1, pitch: 0.98 },
 }
 export const aceRank = 4
@@ -16,7 +20,17 @@ export const victoryRank = 5
 const maxWait = 7500
 const breathMs = 150
 const audioDeadline = 5600 // Server allows 5.2s for Fish and Edge, plus client transfer and decode.
-type Line = { text: string; mood?: Mood; rank: number; at: number }
+type Copy = { text: string; mood?: Mood; speaker?: Speaker }
+type Line = Copy & {
+  id: number
+  index: number
+  rank: number
+  at: number
+  peak: boolean
+  reply?: Line
+  reaction?: VoiceTurn
+}
+type Preparation = { line: Line; controller: AbortController; take: Promise<Take | undefined> }
 export type SpeechMode = 'fish' | 'neural' | 'system' | 'pending'
 
 function fresh(line: Line, now: number) {
@@ -55,6 +69,54 @@ function spokenText(lang: Lang, call: Callout, rank: number) {
   return clippedLine((intro + (english ? ' ' : '') + body).trim())
 }
 
+function validMood(value: unknown): value is Mood {
+  return typeof value === 'string' && Object.hasOwn(prosody, value)
+}
+
+function cleanTurn(turn?: VoiceTurn): VoiceTurn | undefined {
+  if (
+    !turn ||
+    (turn.speaker !== 'lead' && turn.speaker !== 'cohost') ||
+    typeof turn.text !== 'string' ||
+    !validMood(turn.mood)
+  )
+    return
+  const text = clippedLine(turn.text)
+  if (text) return { speaker: turn.speaker, mood: turn.mood, text }
+}
+
+function script(lang: Lang, call: Callout, rank: number): Line | undefined {
+  const info = { id: call.id, rank, at: performance.now(), peak: call.peak === true }
+  const turns = Array.isArray(call.turns) ? Array.from(call.turns, cleanTurn) : []
+  if (turns.length && turns.every((turn) => !!turn)) {
+    let reply: Line | undefined
+    for (let index = turns.length - 1; index >= 0; index--) {
+      reply = { ...info, ...turns[index]!, index, reply }
+    }
+    reply!.reaction = cleanTurn(call.reaction)
+    return reply
+  }
+  const text = spokenText(lang, call, rank)
+  const mood = validMood(call.mood) ? call.mood : undefined
+  if (text) return { ...info, index: 0, text, mood, reaction: cleanTurn(call.reaction) }
+}
+
+function systemVoice(synth: SpeechSynthesis, language: string, speaker: Speaker) {
+  // Web Speech exposes names and locales, but no standard gender field.
+  const male = /\b(male|david|daniel|alex|guy|mark|aaron)\b|yun(jhe|jian|xi|yang)|ting-wei|男/i
+  const female = /\b(female|zira|samantha|victoria|karen|aria|jenny)\b|hsiao|xiao|mei-jia|ting-ting|女/i
+  const preferred = speaker === 'lead' ? male : female
+  const matches =
+    synth.getVoices?.().filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === language.slice(0, 2)) ?? []
+  const local = matches.filter((v) => v.lang.replace('_', '-').toLowerCase() === language.toLowerCase())
+  return (
+    local.find((v) => preferred.test(v.name)) ??
+    matches.find((v) => preferred.test(v.name)) ??
+    local[0] ??
+    matches[0]
+  )
+}
+
 // Use only the server to which the operator explicitly connected. A Pages
 // install with no room server has no reason to send a POST to its own origin.
 export function speechEndpoint(socket?: string) {
@@ -70,7 +132,12 @@ export class CommentarySpeech {
   private active?: SpeechSynthesisUtterance
   private engine?: typeof AudioContext
   private audio?: AudioContext
-  private source?: AudioBufferSourceNode
+  private mixer?: BoothMixer
+  private unlockBuffer?: AudioBufferSourceNode
+  private source?: Track
+  private pickup?: Track
+  private reaction?: AbortController
+  private reply?: Line
   private buffered?: () => void
   private listening = false
   private controller?: AbortController
@@ -83,11 +150,16 @@ export class CommentarySpeech {
   private rank = -1
   private enabled = false
   private clips?: VoiceBuffer
-  private ahead?: { line: Line; controller: AbortController; take: Promise<Take | undefined> }
+  private ahead?: Preparation
   private prepareAt?: ReturnType<typeof setTimeout>
-  private sourceEnd = 0
   private warmed = false
-  mode: SpeechMode = 'pending'
+  private provider: SpeechMode = 'pending'
+
+  get mode(): SpeechMode {
+    if (this.pickup && this.audio!.currentTime >= this.pickup.start)
+      return this.pickup.take.fish ? 'fish' : 'neural'
+    return this.provider
+  }
 
   constructor(
     private lang: Lang,
@@ -111,6 +183,12 @@ export class CommentarySpeech {
     }
   }
 
+  get floor(): { id: number; speaker: Speaker; index: number } | undefined {
+    if (!this.playing) return
+    const line = this.pickup && this.audio!.currentTime >= this.pickup.start ? this.reply : this.current
+    if (line) return { id: line.id, speaker: line.speaker ?? 'lead', index: line.index }
+  }
+
   get available() {
     return !!(this.engine || this.synth)
   }
@@ -132,6 +210,9 @@ export class CommentarySpeech {
   // The live view can move on while the last sentence and its MVP call
   // finish. Don't bring routine commentary from the old match with them.
   nextRound() {
+    // Scripted turns and their scheduled responses belong to this round.
+    const finale = (this.current?.rank ?? 0) >= aceRank || (this.next?.rank ?? 0) >= aceRank
+    if (!finale || this.current?.speaker || this.reply || this.next?.speaker) return this.silence()
     this.last = -Infinity
     if (this.next && this.next.rank < aceRank) {
       this.next = undefined
@@ -149,8 +230,22 @@ export class CommentarySpeech {
     clearTimeout(this.breath)
     this.breath = undefined
     this.cancelPreparation()
-    this.mode = this.audio ? 'pending' : 'system'
-    this.releaseSource(true)
+    this.provider = this.audio ? 'pending' : 'system'
+    this.source = this.pickup = this.reply = undefined
+    this.reaction?.abort()
+    this.reaction = undefined
+    if (this.unlockBuffer) {
+      this.unlockBuffer.onended = null
+      try {
+        this.unlockBuffer.stop?.()
+        this.unlockBuffer.disconnect?.()
+      } catch {
+        /* Already released. */
+      }
+      this.unlockBuffer = undefined
+    }
+    this.mixer?.clear()
+    this.clips?.clear()
     if (!this.active) return
     this.active.onend = this.active.onerror = null
     this.active = undefined
@@ -166,8 +261,8 @@ export class CommentarySpeech {
   private removeUnlock() {
     if (!this.listening) return
     this.listening = false
-    window.removeEventListener('pointerdown', this.unlock, { capture: true })
-    window.removeEventListener('keydown', this.unlock, { capture: true })
+    window.removeEventListener?.('pointerdown', this.unlock, { capture: true })
+    window.removeEventListener?.('keydown', this.unlock, { capture: true })
   }
 
   private monitor = () => {
@@ -193,7 +288,11 @@ export class CommentarySpeech {
   private async resume(audio: AudioContext) {
     if (!this.enabled || this.audio !== audio) return
     this.monitor()
-    await audio.resume().catch(() => {})
+    try {
+      await audio.resume?.()
+    } catch {
+      /* A gesture may be required. */
+    }
     if (this.audio === audio) this.monitor()
   }
 
@@ -202,31 +301,42 @@ export class CommentarySpeech {
     this.enabled = enabled && this.available
     if (!this.enabled) {
       this.silence()
-      this.clips?.clear()
+      this.mixer?.dispose()
+      this.mixer = undefined
       const audio = this.audio
       this.removeUnlock()
       if (audio) audio.removeEventListener?.('statechange', this.monitor)
       this.audio = undefined
-      if (audio) void audio.close().catch(() => {})
+      if (audio) void audio.close?.()?.catch(() => {})
       return
     }
     // Unlock Web Audio in the button's activation handler (especially iOS).
     if (this.engine && !this.audio) {
       try {
         const audio = (this.audio = new this.engine())
+        this.mixer = new BoothMixer(audio)
         audio.addEventListener?.('statechange', this.monitor)
         void this.resume(audio)
-        const silent = audio.createBufferSource()
-        silent.buffer = audio.createBuffer(1, 1, audio.sampleRate)
-        silent.connect(audio.destination)
-        silent.onended = () => silent.disconnect()
-        silent.start()
+        if (typeof audio.createBuffer === 'function') {
+          const silent = (this.unlockBuffer = audio.createBufferSource())
+          silent.buffer = audio.createBuffer(1, 1, audio.sampleRate)
+          silent.connect(audio.destination)
+          silent.onended = () => {
+            if (this.unlockBuffer === silent) this.unlockBuffer = undefined
+            silent.disconnect?.()
+          }
+          silent.start()
+        }
       } catch {
         this.engine = undefined
         this.enabled = !!this.synth
       }
     }
-    this.mode = this.audio ? 'pending' : 'system'
+    this.provider = this.audio ? 'pending' : 'system'
+  }
+
+  dispose() {
+    this.setVoice(false)
   }
 
   private dropAhead() {
@@ -235,40 +345,111 @@ export class CommentarySpeech {
     this.ahead = undefined
   }
 
-  // At most one stable follow-up per sentence. Timing follows the displayed
-  // feed's audio clock, including on a delayed spectator screen. Preparing
-  // a clip does not grant permission to play it or interrupt the speaker.
+  private warm(line: Line) {
+    const controller = new AbortController()
+    const take = this.clips!.get(line, controller.signal, this.audio!).catch(() => undefined)
+    this.ahead = { line, controller, take }
+    return take
+  }
+
+  // Scripted responses get the first prefetch slot. Only warm an unrelated
+  // queued call close to the end, when it is less likely to be replaced.
   private prepareNext() {
-    const { next, audio, clips, source } = this
-    if (!source || !next || !audio || !clips || this.warmed || audio.state !== 'running') return
-    const remaining = (this.sourceEnd - audio.currentTime) * 1000
-    if (!(remaining > 220 && fresh(next, performance.now() + remaining + breathMs))) return
+    const { next, audio, clips, source, current } = this
+    if (!source || !next || !audio || !clips || !current || this.reply || audio.state !== 'running') return
+    const remaining = (source.end - audio.currentTime) * 1000
+    if (
+      next.peak &&
+      next.rank >= 3 &&
+      current.rank < 3 &&
+      (current.mood === 'analytic' || (current.rank <= 1 && current.mood === 'calm')) &&
+      (next.speaker ?? 'lead') !== source.speaker &&
+      remaining >= 400
+    ) {
+      void this.warm(next).then((take) => {
+        if (
+          !take ||
+          current.rank >= 3 ||
+          this.source !== source ||
+          this.next !== next ||
+          audio.state !== 'running' ||
+          !fresh(next, performance.now())
+        )
+          return
+        const track = this.mixer!.interrupt(source, next.speaker ?? 'lead', take, this.ended)
+        if (track) {
+          this.next = undefined
+          this.reaction?.abort()
+          this.cancelPreparation()
+          this.promote(next, track)
+        }
+      })
+      return
+    }
+    if (this.warmed || !(remaining > 220 && fresh(next, performance.now() + remaining + breathMs))) return
     clearTimeout(this.prepareAt)
     this.prepareAt = setTimeout(
       () => {
         if (this.source !== source || next !== this.next || audio.state !== 'running' || !this.enabled) return
         if (!fresh(next, performance.now())) return
         this.warmed = true
-        const controller = new AbortController()
-        const take = clips.get(next, controller.signal, audio).catch(() => undefined)
-        this.ahead = { line: next, controller, take }
+        this.warm(next)
       },
       Math.max(180, remaining - 1700),
     )
   }
 
-  private releaseSource(interrupted: boolean) {
-    clearTimeout(this.prepareAt)
-    const source = this.source
-    if (!source) return
-    this.source = undefined
-    source.onended = null
-    try {
-      if (interrupted) source.stop()
-      source.disconnect()
-    } catch {
-      /* The audio device was already released. */
+  private promote(line: Line, track: Track) {
+    this.controller = this.ahead?.controller
+    this.ahead = undefined
+    this.begin(line)
+    this.playingTake(track)
+  }
+
+  private playingTake(source: Track) {
+    this.source = source
+    this.provider = source.take.fish ? 'fish' : 'neural'
+    this.warmed = false
+    const { reply, current } = this
+    if (reply) {
+      void this.warm(reply).then((take) => {
+        if (!take || this.source !== source || this.reply !== reply) return
+        this.pickup = this.mixer!.pickup(source, current?.mood, reply.speaker!, reply.mood, take, this.ended)
+      })
+    } else this.prepareNext()
+    const reaction = current?.reaction
+    if (
+      reaction &&
+      reaction.speaker !== source.speaker &&
+      source.take.decoded.duration >= 1.8 &&
+      source.take.voice
+    ) {
+      const controller = (this.reaction = new AbortController())
+      void this.clips!.get(reaction, controller.signal, this.audio!)
+        .then((take) => {
+          if (this.source === source && !controller.signal.aborted)
+            this.mixer!.reaction(source, reaction.speaker, take)
+        })
+        .catch(() => {}) // Reactions are optional and never use Web Speech.
     }
+  }
+
+  private ended = (track: Track) => {
+    if (track === this.pickup) {
+      // Both end events can be delivered together after a background pause.
+      this.pickup = this.reply = undefined
+      return
+    }
+    if (track !== this.source) return
+    this.source = undefined
+    this.reaction?.abort()
+    this.reaction = undefined
+    clearTimeout(this.prepareAt)
+    if (this.pickup && this.reply) {
+      const pickup = this.pickup
+      this.pickup = undefined
+      this.promote(this.reply, pickup)
+    } else this.finish(this.generation)
   }
 
   private cancelPreparation() {
@@ -285,7 +466,6 @@ export class CommentarySpeech {
     clearTimeout(this.deadline)
     if (this.active) this.active.onend = this.active.onerror = null
     this.active = undefined
-    this.releaseSource(false)
     this.controller = undefined
     this.current = undefined
     // Keep the slot live during the pause. A new headline can still win it,
@@ -293,6 +473,7 @@ export class CommentarySpeech {
     this.breath = setTimeout(() => {
       if (this.generation !== generation || !this.enabled) return
       this.breath = undefined
+      if (this.reply) return this.start(this.reply)
       const waiting = this.next
       this.next = undefined
       if (waiting && fresh(waiting, performance.now())) this.start(waiting)
@@ -302,14 +483,22 @@ export class CommentarySpeech {
 
   private system(line: Line, generation: number) {
     if (!this.enabled || this.generation !== generation) return
-    this.mode = 'system'
+    this.provider = 'system'
     try {
       if (!this.synth || this.synth.speaking || this.synth.pending) return this.finish(generation)
       const speech = new window.SpeechSynthesisUtterance(line.text)
       speech.lang = locale[this.lang]
       const { rate, pitch } = prosody[line.mood ?? 'calm']
       speech.rate = rate
-      speech.pitch = pitch
+      speech.pitch = pitch + (line.speaker === 'cohost' ? 0.06 : 0)
+      if (line.speaker) {
+        try {
+          const voice = systemVoice(this.synth, speech.lang, line.speaker)
+          if (voice) speech.voice = voice
+        } catch {
+          /* Use the locale default when voice enumeration is blocked. */
+        }
+      }
       speech.onend = speech.onerror = () => this.finish(generation)
       this.active = speech
       // A locked phone can lose the end/error event. Recover only once the
@@ -345,32 +534,21 @@ export class CommentarySpeech {
       const result = warm ? await warm.take : await this.clips!.get(line, controller.signal, audio)
       if (controller.signal.aborted || this.generation !== generation) return
       if (!result) throw Error()
-      const { decoded, fish } = result
       clearTimeout(this.deadline)
       let blocked = audio.state !== 'running'
       const play = () => {
         if (!this.enabled || this.audio !== audio || this.generation !== generation) return
-        // The TV can wait minutes for its first tap. Retire a stale call
-        // before creating a source, never a sentence that has started.
-        if (blocked && !fresh(line, performance.now())) return this.finish(generation)
-        try {
-          const source = (this.source = audio.createBufferSource())
-          source.buffer = decoded
-          source.connect(audio.destination)
-          source.onended = () => this.finish(generation)
-          source.start()
-          this.mode = fish ? 'fish' : 'neural'
-          this.sourceEnd = audio.currentTime + decoded.duration
-          this.warmed = false
-          this.prepareNext()
-        } catch {
-          this.releaseSource(false)
-          if (audio.state === 'running' || audio.state === 'closed') this.system(line, generation)
-          else {
-            blocked = true
-            this.buffered = play
-            this.monitor()
-          }
+        if (blocked && !fresh(line, performance.now())) {
+          this.reply = undefined
+          return this.finish(generation)
+        }
+        const source = this.mixer!.play(line.speaker ?? 'lead', result, this.ended)
+        if (source) this.playingTake(source)
+        else if (audio.state === 'running' || audio.state === 'closed') this.system(line, generation)
+        else {
+          blocked = true
+          this.buffered = play
+          this.monitor()
         }
       }
       if (audio.state === 'closed') throw Error()
@@ -380,34 +558,35 @@ export class CommentarySpeech {
     } catch {
       if (controller.signal.aborted || this.generation !== generation) return
       clearTimeout(this.deadline)
-      this.releaseSource(false)
       this.system(line, generation)
     }
   }
 
-  private start(line: Line) {
+  private begin(line: Line) {
     this.current = line
-    const generation = ++this.generation
+    this.reply = line.reply
+    ++this.generation
     this.last = performance.now()
     this.rank = line.rank
-    if (this.clips && this.audio) void this.neural(line, generation, this.audio)
-    else this.system(line, generation)
   }
 
-  // Replace silent preparation only. Once either engine starts, let it
-  // finish and keep one fresh follow-up, breaking priority ties by recency.
+  private start(line: Line) {
+    this.begin(line)
+    if (this.clips && this.audio) void this.neural(line, this.generation, this.audio)
+    else this.system(line, this.generation)
+  }
+
+  // Only a decoded peak can duck live analysis. Other headlines may drop
+  // an unspoken response, but never truncate the sentence already on air.
   speak(call: Callout, rank: number) {
     if (!this.enabled || rank < 0) return
-    const text = spokenText(this.lang, call, rank)
-    if (!text) return
-    if (this.current?.text === text) {
-      // A later event may confirm the same words as a bigger play.
+    const line = script(this.lang, call, rank)
+    if (!line) return
+    const { text, at } = line
+    if (this.current?.text === text && this.current.speaker === line.speaker) {
       this.rank = this.current.rank = Math.max(rank, this.current.rank)
       return
     }
-    const at = performance.now()
-    const { mood } = call
-    const line = { text, mood: isMood(mood) ? mood : undefined, rank, at }
     if (this.current && !this.playing && rank > this.current.rank) {
       this.cancelPreparation()
       this.dropAhead()
@@ -415,11 +594,27 @@ export class CommentarySpeech {
     } else if (this.current || this.breath !== undefined) {
       const pending = this.next
       if (pending && fresh(pending, at)) {
-        if (rank < pending.rank || (rank === pending.rank && text === pending.text)) return
+        if (
+          rank < pending.rank ||
+          (rank === pending.rank && text === pending.text && pending.speaker === line.speaker)
+        )
+          return
       }
-      this.dropAhead()
+      if (
+        this.reply &&
+        rank >= this.reply.rank &&
+        (rank >= aceRank || (rank === 3 && (line.peak || call.topic === 'steal')))
+      ) {
+        if (!this.pickup || this.mixer!.cancelPickup(this.source!, this.pickup)) {
+          this.pickup = this.reply = undefined
+          this.reaction?.abort()
+        }
+      }
       this.next = line
-      this.prepareNext()
+      if (!this.reply) {
+        this.dropAhead()
+        this.prepareNext()
+      }
       return
     } else if (at - this.last < 950 && rank <= this.rank) return
     this.start(line)

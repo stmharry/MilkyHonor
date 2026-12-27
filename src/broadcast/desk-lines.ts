@@ -1,7 +1,32 @@
 import { tr, tx } from '../i18n.ts'
 import type { Lang, Words } from '../sim/types.ts'
 import { Rotation } from './rotation.ts'
+import type { BroadcastState, Callout, Speaker } from './types.ts'
 import { scriptSalt } from './variety.ts'
+
+type Caption = { call: Callout; speaker: Speaker; badge: string; text: string }
+
+// Queued calls can already be in the ticker while an earlier exchange is
+// playing. Between sentences keep the last turn until the next call arrives.
+export function onAir(
+  lang: Lang,
+  calls: readonly Callout[],
+  floor: BroadcastState['floor'],
+  previous?: Caption,
+): Caption | undefined {
+  const latest = calls.at(-1)
+  if (!latest) return
+  const call = floor && floor.id !== latest.id ? calls.find((item) => item.id === floor.id) ?? latest : latest
+  const active = floor?.id === call.id ? call.turns?.[floor.index] : undefined
+  if (previous?.call === call && (!active || active.speaker !== floor?.speaker)) return previous
+  const turn = active && active.speaker === floor?.speaker ? active : call.turns?.[0]
+  const speaker = turn?.speaker ?? 'lead'
+  const text = turn?.text ?? call.spoken ?? call.body
+  const badge = speaker === 'lead'
+    ? tx(lang, '主播', 'Play-by-Play', '解说')
+    : tx(lang, '賽評', 'Analyst', '评述')
+  return { call, speaker, badge, text }
+}
 
 // Stable arrays give each topic its own shuffled bag. Substitute only after
 // selecting a line so a different player or score cannot reset the rotation.

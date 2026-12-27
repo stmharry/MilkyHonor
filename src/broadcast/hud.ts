@@ -5,10 +5,13 @@ import { heroes } from '../sim/heroes.ts'
 import { items } from '../sim/items.ts'
 import { rallyRune } from '../sim/rules.ts'
 import type { Frame, GameEvent, Lang, Team, Unit } from '../sim/types.ts'
+import { showChoice } from '../ui/fields.ts'
 import { announcements, bindBounty, bountyBadge, objectives } from '../ui/hud/events.ts'
 import { clock, escapeText, label } from '../ui/hud/markup.ts'
 import { icon } from '../ui/icons.ts'
 import { broadcastMode } from './aram.ts'
+import { bindStyle, stylePicker } from './desk.ts'
+import { onAir } from './desk-lines.ts'
 import type { BroadcastActions, BroadcastState, Callout, Portrait, Vision } from './types.ts'
 import './hud.css'
 
@@ -74,14 +77,18 @@ function layout(l: Lang) {
     <div class="bc-bottom">
       <div class="bc-commentary">
         <button data-bc-history aria-expanded="false">${tx(l, '即時播報', 'Play by play', '即时播报')}${icon('right')}</button>
-        <div data-bc-calls role="log" tabindex="0" aria-label="${tx(l, '播報紀錄', 'Commentary', '播报记录')}"></div>
+        <div data-bc-calls role="log" tabindex="0" aria-label="${tx(l, '播報紀錄', 'Commentary', '播报记录')}">
+          <div data-bc-record></div>
+          <div data-bc-live hidden><span><strong data-bc-speaker></strong> <bdi data-bc-line></bdi></span></div>
+        </div>
       </div>
       <div class="bc-controls">
         <button data-bc-voice title="${voice}" aria-label="${voice}">${icon('sound')}${icon('mute')}<span>${voice}</span></button>
+        ${stylePicker(l, 'data-bc-style')}
         <div class="bc-vision" role="group" aria-label="${tx(l, '視野', 'Vision', '视野')}">
           ${icon('eye')}${vision('full', tx(l, '全圖', 'Full', '全图'))}${vision(0, sideName(l, 0))}${vision(1, sideName(l, 1))}
         </div>
-        <button data-bc-director title="${director}">${icon('fullscreen')}${director}</button>
+        <button data-bc-director title="${director}" aria-label="${director}">${icon('fullscreen')}<span>${director}</span></button>
       </div>
     </div>`
 }
@@ -160,6 +167,8 @@ export class BroadcastHud {
   private lastKill = 0
   private calls: HTMLElement
   private lastCall?: Callout
+  private caption?: ReturnType<typeof onAir>
+  private floor?: BroadcastState['floor']
   private pinned = true
   private resize: ResizeObserver
   private time = 0
@@ -183,6 +192,7 @@ export class BroadcastHud {
     find(root, '[data-bc-exit]').onclick = () => actions.exit()
     find(root, '[data-bc-director]').onclick = () => actions.camera('auto')
     find(root, '[data-bc-voice]').onclick = () => actions.voice(!this.state.voice)
+    bindStyle(find(root, '[data-bc-style]'), actions.style)
     for (const v of ['full', 0, 1] as const) {
       find(root, `[data-bc-vision="${v}"]`).onclick = () => actions.vision(v)
     }
@@ -242,6 +252,7 @@ export class BroadcastHud {
         mode === 'fish' ? 'Fish' : source || tx(l, '語音播報', 'Voice', '语音播报')
     }
     pressed(voice, s.voice)
+    showChoice(find(root, '[data-bc-style]'), s.style ?? 'auto')
     pressed(find(root, '[data-bc-follow]'), s.autoFollow)
     pressed(find(root, '[data-bc-director]'), s.camera === 'auto')
     if (root.dataset.bcCamera !== String(s.camera)) root.dataset.bcCamera = String(s.camera)
@@ -345,10 +356,25 @@ export class BroadcastHud {
     find(banner, 'bdi:last-child').textContent = target ? playerName(l, target) : ''
   }
 
-  private ticker(calls: readonly Callout[]) {
+  private ticker({ calls, floor }: BroadcastState) {
     const last = calls.at(-1)
-    if (last?.id === this.lastCall?.id) return
-    const log = this.calls
+    if (last === this.lastCall && floor === this.floor) return
+    this.floor = floor
+    this.caption = onAir(this.lang, calls, floor, this.caption)
+    const live = find(this.calls, '[data-bc-live]')
+    live.hidden = !this.caption
+    if (this.caption) {
+      const badge = find(live, '[data-bc-speaker]')
+      badge.dataset.bcSpeaker = this.caption.speaker
+      label(badge, this.caption.badge)
+      label(find(live, '[data-bc-line]'), this.caption.text)
+    }
+    if (last !== this.lastCall) this.record(calls)
+    if (this.pinned) this.calls.scrollTop = this.calls.scrollHeight
+  }
+
+  private record(calls: readonly Callout[]) {
+    const log = find(this.calls, '[data-bc-record]')
     const previous = calls.findIndex((c) => c.id === this.lastCall?.id)
     if (previous < 0) log.replaceChildren()
     for (const call of calls.slice(previous + 1)) {
@@ -361,8 +387,7 @@ export class BroadcastHud {
       log.append(row)
     }
     while (log.childElementCount > calls.length) log.firstElementChild!.remove()
-    this.lastCall = last
-    if (this.pinned) log.scrollTop = log.scrollHeight
+    this.lastCall = calls.at(-1)
   }
 
   update(frame: Frame, state: BroadcastState) {
@@ -374,7 +399,10 @@ export class BroadcastHud {
       feed.replaceChildren()
       banner.replaceChildren()
       delete banner.dataset.time
-      this.calls.replaceChildren()
+      find(this.calls, '[data-bc-record]').replaceChildren()
+      find(this.calls, '[data-bc-live]').hidden = true
+      this.caption = undefined
+      this.floor = undefined
       this.pinned = true
       this.lastCall = undefined
     }
@@ -392,7 +420,7 @@ export class BroadcastHud {
     for (const row of feed.querySelectorAll<HTMLElement>('[data-bc-kill]')) {
       if (frame.time - Number(row.dataset.time) >= 9) row.remove()
     }
-    this.ticker(state.calls)
+    this.ticker(state)
   }
 
   dispose() {

@@ -2,6 +2,7 @@ import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
+import { voiceLabel } from '../server/env.ts'
 import { createHost } from '../server/http.ts'
 import { SpeechCache, readLine, validMp3, voices } from '../server/tts.ts'
 import { CommentarySpeech, speechEndpoint } from '../src/broadcast/speech.ts'
@@ -15,11 +16,12 @@ const line = (text: string) => ({ lang, text })
 const call = (title: string): Callout => ({ id: 1, time: 0, team: 0, title, body: 'tea', priority: 1 })
 
 test('short plain-text calls, canonical whitespace, no SSML, controls, voice overrides or ambiguous inputs', () => {
-  assert.deepEqual(readLine(line('   café   &   tea   ')), { ...line('café & tea'), mood: 'calm' })
+  assert.deepEqual(readLine(line('   café   &   tea   ')), { ...line('café & tea'), mood: 'calm', speaker: 'lead' })
   assert.deepEqual(readLine({ lang: 'tw', text: '奶蛙'.repeat(120) }), {
     lang: 'tw',
     text: '奶蛙'.repeat(120),
     mood: 'calm',
+    speaker: 'lead',
   })
   for (const invalid of [
     null,
@@ -52,7 +54,7 @@ test('all three primary voices, per-language cache keys and in-flight coalescing
   for (const lang of ['tw', 'cn', 'en'] as const) {
     const sample = { lang, text: '奶蛙' }
     const [a, b] = await Promise.all([cache.say(sample), cache.say(sample)])
-    assert.equal(a.voice, voices[lang])
+    assert.equal(a.voice, voiceLabel(voices[lang]))
     assert.strictEqual(a.bytes, b.bytes)
     assert.strictEqual(await cache.say(sample), b)
   }
@@ -88,7 +90,7 @@ test('an unavailable Taiwan voice is retried later, with the other Taiwan voice 
   })
   const a = { lang: 'tw', text: '奶豆' } as const
   const [one, two] = await Promise.all([cache.say(a), cache.say(a)])
-  assert.equal(one.voice, 'zh-TW-HsiaoChenNeural')
+  assert.equal(one.voice, voiceLabel('zh-TW-HsiaoChenNeural'))
   assert.strictEqual(one, two)
   assert.strictEqual(one, await cache.say(a))
   await cache.say({ ...a, text: '奶鼠' })
@@ -145,7 +147,7 @@ test('POST /tts checks origin, method, type, bytes and quota, returns opaque 503
   const response = await post('hello')
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('content-type'), 'audio/mpeg')
-  assert.equal(response.headers.get('x-voice'), voices.en)
+  assert.equal(response.headers.get('x-voice'), voiceLabel(voices.en))
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), mp3)
   const unavailable = await post('gone')
   assert.equal(unavailable.status, 503)
@@ -228,7 +230,7 @@ test('a cached secondary line stays instant when the primary voice is ready to r
   now += 61_000
   assert.strictEqual(await cache.say(phrase), cached)
   assert.equal(called.length, 2)
-  assert.equal((await cache.say({ ...phrase, text: '五連絕世' })).voice, voices.tw)
+  assert.equal((await cache.say({ ...phrase, text: '五連絕世' })).voice, voiceLabel(voices.tw))
   assert.equal(called.length, 3)
 })
 
@@ -511,6 +513,7 @@ for (const [language, title, body, expected] of [
       lang: language,
       text: expected,
       mood: 'calm',
+      speaker: 'lead',
     })
   })
 }
@@ -520,7 +523,7 @@ test('speech fits the server limit without splitting a supplementary character',
   voice.speak({ ...call('藍方 · 追擊'), body: '𠮷'.repeat(250) }, 0)
   const text = '藍方，追擊，' + '𠮷'.repeat(234)
   assert.deepEqual(spoken(), [text])
-  assert.deepEqual(readLine({ lang: 'tw', text }), { lang: 'tw', text, mood: 'calm' })
+  assert.deepEqual(readLine({ lang: 'tw', text }), { lang: 'tw', text, mood: 'calm', speaker: 'lead' })
 })
 
 test('the TV can cover a 1.5 s provider delay with one queued take and still wait for the full sentence', async t => {
@@ -558,7 +561,7 @@ test('the TV can cover a 1.5 s provider delay with one queued take and still wai
     const { text } = JSON.parse(String(options.body))
     calls.push({ signal: options.signal!, text })
     await new Promise(done => setTimeout(done, 1500))
-    return new Response(text, { headers: { 'content-type': 'audio/mpeg', 'x-voice': 'fish:fixture' } })
+    return new Response(text, { headers: { 'content-type': 'audio/mpeg', 'x-voice': 'fish:0123456789abcdef01234567' } })
   })
   const voice = new CommentarySpeech('en', 'ws://127.0.0.1/ws')
   t.after(() => {

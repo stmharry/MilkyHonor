@@ -1,8 +1,9 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
-import type { Mood } from '../src/broadcast/types.ts'
+import type { Mood, Speaker } from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
 
 export const defaultFishModel = 's3-pro'
@@ -46,11 +47,11 @@ export function loadFishConfig(
 
   const model = get('FISH_AUDIO_MODEL')
   const key = apiKey.toLowerCase()
-  const safeLabel = (value: string) => !value.toLowerCase().includes(key)
+  const safeSetting = (value: string) => !value.toLowerCase().includes(key)
   const config: FishConfig = {
     apiKey,
-    // A misplaced key must not become part of the public X-Voice label.
-    model: /^[\w.-]{1,64}$/.test(model) && safeLabel(model) ? model : defaultFishModel,
+    // Keep misplaced credentials out of model headers and cache keys.
+    model: /^[\w.-]{1,64}$/.test(model) && safeSetting(model) ? model : defaultFishModel,
     latency: get('FISH_AUDIO_LATENCY') === 'normal' ? 'normal' : 'balanced',
   }
   if (config.model === key) return // Even the default model must not echo the credential.
@@ -59,7 +60,7 @@ export function loadFishConfig(
     get(name)
       .split(',')
       .map((id) => id.trim())
-      .filter((id) => /^[\da-f]{32}$/i.test(id) && safeLabel(id))
+      .filter((id) => /^[\da-f]{32}$/i.test(id) && safeSetting(id))
 
   for (const lang of ['shared', 'tw', 'cn', 'en'] as const) {
     const suffix = lang === 'shared' ? '' : `_${lang.toUpperCase()}`
@@ -83,11 +84,12 @@ export function loadFishConfig(
 export function fishVoice(
   config: FishConfig,
   lang: Lang,
-  mood: Mood = 'calm',
+  speaker: Speaker | Mood = 'lead',
   text = '',
 ): string | undefined {
   const lead = config.voices?.[lang] ?? config.voice
-  if (mood !== 'playful' && mood !== 'calm') return lead
+  // Legacy callers passing only a mood get the default speaker.
+  if (speaker !== 'cohost') return lead
   const cohosts = config.cohosts?.[lang] ?? config.cohosts?.shared
   if (!cohosts?.length) return lead
   if (cohosts.length === 1) return cohosts[0]
@@ -96,4 +98,11 @@ export function fishVoice(
   let hash = 0
   for (let i = 0; i < text.length; i++) hash = (hash * 31 + text.charCodeAt(i)) >>> 0
   return cohosts[hash % cohosts.length]
+}
+
+// Keep the provider prefix for the TV's source indicator. Only the resolved
+// voice determines the token, even when two roles share one voice.
+export function voiceLabel(identity: string) {
+  const provider = identity.startsWith('fish:') ? 'fish:' : 'edge:'
+  return provider + createHash('sha256').update(identity).digest('hex').slice(0, 24)
 }

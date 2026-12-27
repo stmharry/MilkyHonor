@@ -1,8 +1,8 @@
 import { MsEdgeTTS, OUTPUT_FORMAT, type ProsodyOptions } from 'msedge-tts'
-import { isMood, plainLine, type Mood } from '../src/broadcast/voice-line.ts'
+import { isMood, isSpeaker, plainLine, type Mood, type Speaker } from '../src/broadcast/voice-line.ts'
 import { FishAudio } from './fish.ts'
 import { ClipStore } from './clip-store.ts'
-import { speechDirectory } from './env.ts'
+import { speechDirectory, voiceLabel } from './env.ts'
 import { validFishMp3 } from './fish-mp3.ts'
 import type { Lang } from '../src/sim/types.ts'
 
@@ -11,32 +11,49 @@ export const voices = {
   cn: 'zh-CN-YunjianNeural',
   en: 'en-US-GuyNeural',
 } as const
-const alternate = 'zh-TW-HsiaoChenNeural'
+export const cohosts = {
+  tw: 'zh-TW-HsiaoChenNeural',
+  cn: 'zh-CN-XiaoxiaoNeural',
+  en: 'en-US-JennyNeural',
+} as const
 const maxClip = 512 * 1024
 const maxBytes = 24 * 1024 * 1024
-type Line = { lang: Lang; text: string; mood?: Mood }
+type Line = { lang: Lang; text: string; mood?: Mood; speaker?: Speaker }
 type Clip = { voice: string; bytes: Buffer }
 type Engine = (voice: string, text: string, signal: AbortSignal, options: ProsodyOptions) => Promise<Buffer>
 const prosody = {
-  hype: { rate: '+12%', pitch: '+6Hz' },
-  shock: { rate: '+10%', pitch: '+8Hz' },
-  tense: { rate: '+9%', pitch: '+3Hz' },
-  playful: { rate: '+3%', pitch: '+4Hz' },
-  calm: { rate: '-2%', pitch: '+0Hz' },
-} satisfies Record<Mood, ProsodyOptions>
+  hype: { rate: '+12%', pitch: ['+6Hz', '+5Hz'] },
+  shock: { rate: '+8%', pitch: ['+7Hz', '+6Hz'] },
+  tense: { rate: '+4%', pitch: ['+2Hz', '+1Hz'] },
+  playful: { rate: '+0%', pitch: ['+3Hz', '+2Hz'] },
+  calm: { rate: '-5%', pitch: ['+0Hz', '+1Hz'] },
+  analytic: { rate: '-4%', pitch: ['-1Hz', '+0Hz'] },
+  dry: { rate: '-4%', pitch: ['-3Hz', '-2Hz'] },
+  somber: { rate: '-8%', pitch: ['-4Hz', '-3Hz'] },
+} satisfies Record<Mood, { rate: string; pitch: string[] }>
+
+function edgeVoice({ lang, speaker }: Line) {
+  return speaker === 'cohost' ? cohosts[lang] : voices[lang]
+}
+
+function alternateVoice({ lang, speaker }: Line) {
+  if (lang === 'tw') return speaker === 'cohost' ? voices.tw : cohosts.tw
+}
 
 export function readLine(value: unknown): Required<Line> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return
   if (!Object.hasOwn(value, 'lang') || !Object.hasOwn(value, 'text')) return
   const hasMood = Object.hasOwn(value, 'mood')
-  if (Object.keys(value).length !== (hasMood ? 3 : 2)) return
+  const hasSpeaker = Object.hasOwn(value, 'speaker')
+  if (Object.keys(value).length !== 2 + Number(hasMood) + Number(hasSpeaker)) return
   const fields = value as Record<string, unknown>
   const { lang, text } = fields
   const mood = hasMood ? fields.mood : 'calm'
+  const speaker = hasSpeaker ? fields.speaker : 'lead'
   if (lang !== 'tw' && lang !== 'cn' && lang !== 'en') return
-  if (!isMood(mood) || typeof text !== 'string') return
+  if (!isMood(mood) || !isSpeaker(speaker) || typeof text !== 'string') return
   const normalized = plainLine(text)
-  if (normalized) return { lang, text: normalized, mood }
+  if (normalized) return { lang, text: normalized, mood, speaker }
 }
 
 // The requested 48 kbps, 24 kHz MPEG-2 layer III stream contains 144-byte
@@ -94,7 +111,8 @@ export class SpeechCache {
   private clips = new Map<string, Clip>()
   private pending = new Map<string, Promise<Clip>>()
   private size = 0
-  private retryTaiwan = 0
+  private retryTaiwan = { lead: 0, cohost: 0 }
+  private nextPitch: Partial<Record<Mood, number>> = {}
   private disk?: ClipStore
 
   constructor(
@@ -116,11 +134,9 @@ export class SpeechCache {
     if (storage) this.disk = typeof storage === 'string' ? new ClipStore(storage) : storage
   }
 
-  private key({ lang, text, mood = 'calm' }: Line, voice: string) {
-    // Hosts may already have S3 audio rendered with the earlier text and
-    // sampling settings. Invalidate only that provider's old deliveries.
-    if (voice.startsWith('fish:')) voice += ':v2'
-    return [lang, voice, mood, text].join('|')
+  private key({ lang, text, mood = 'calm', speaker = 'lead' }: Line, voice: string) {
+    // The extra role field also invalidates older clips with different prosody.
+    return [lang, speaker, voice, mood, text].join('|')
   }
 
   private cached(key: string) {
@@ -142,9 +158,7 @@ export class SpeechCache {
 
   private async restore(key: string, voice: string) {
     const bytes = await this.disk?.read(key, voice.startsWith('fish:') ? validFishMp3 : validMp3)
-    // Reconstruct the public label from the configured voice used to derive
-    // the hash. Neither a nickname nor a private reference goes in a file.
-    if (bytes) return this.save(key, { voice, bytes })
+    if (bytes) return this.save(key, { voice: voiceLabel(voice), bytes })
   }
 
   private save(key: string, clip: Clip) {
@@ -159,32 +173,34 @@ export class SpeechCache {
   }
 
   private async requestEdge(line: Line, voice: string, ms: number) {
+    const mood = line.mood ?? 'calm'
+    const { rate, pitch } = prosody[mood]
+    const index = this.nextPitch[mood] ?? 0
+    this.nextPitch[mood] = (index + 1) % pitch.length
     const bytes = await bounded(ms, (signal) =>
-      this.engine(voice, line.text, signal, prosody[line.mood ?? 'calm']),
+      this.engine(voice, line.text, signal, { rate, pitch: pitch[index] }),
     )
     if (!validMp3(bytes)) throw Error('Incomplete audio')
-    return this.persist(this.key(line, voice), { voice, bytes })
+    return this.persist(this.key(line, voice), { voice: voiceLabel(voice), bytes })
   }
 
   private cachedEdge(line: Line) {
-    return (
-      this.cached(this.key(line, voices[line.lang])) ??
-      (line.lang === 'tw' ? this.cached(this.key(line, alternate)) : undefined)
-    )
+    const alternate = alternateVoice(line)
+    return this.cached(this.key(line, edgeVoice(line))) ?? (alternate && this.cached(this.key(line, alternate)))
   }
 
-  private async synthesize(line: Line, key: string) {
-    if (this.disk && this.fish) {
-      const clip = await this.restore(key, this.fish.label(line.lang, line.mood, line.text))
+  private async synthesize(line: Line, key: string, identity: string, fish?: FishAudio) {
+    if (this.disk && fish) {
+      const clip = await this.restore(key, identity)
       if (clip) return clip
     }
     const start = performance.now()
     let remaining = this.deadline
-    if (this.fish?.ready) {
-      const provider = this.fish
+    if (fish?.ready) {
+      const provider = fish
       try {
         const clip = await bounded(provider.timeout, (signal) =>
-          provider.request(line.lang, line.text, signal, line.mood),
+          provider.request(line.lang, line.text, signal, line.mood, line.speaker),
         )
         return this.persist(key, clip)
       } catch {
@@ -195,40 +211,47 @@ export class SpeechCache {
     }
     const cached = this.cachedEdge(line)
     if (cached) return cached
-    const primary = voices[line.lang]
+    const primary = edgeVoice(line)
+    const alternate = alternateVoice(line)
     if (this.disk) {
       const clip =
         (await this.restore(this.key(line, primary), primary)) ??
-        (line.lang === 'tw' && (await this.restore(this.key(line, alternate), alternate)))
+        (alternate && (await this.restore(this.key(line, alternate), alternate)))
       if (clip) return clip
     }
-    if (line.lang !== 'tw') return this.requestEdge(line, primary, remaining)
+    if (!alternate) return this.requestEdge(line, primary, remaining)
+    const speaker = line.speaker ?? 'lead'
     const started = performance.now()
     // A listed voice can be unavailable at a particular Edge region. Stay in
     // Taiwanese Mandarin, share the remaining deadline and periodically retry.
-    if (started >= this.retryTaiwan) {
+    if (started >= this.retryTaiwan[speaker]) {
       try {
         return await this.requestEdge(line, primary, Math.ceil(remaining * 0.36))
       } catch {
-        this.retryTaiwan = performance.now() + 60_000
+        this.retryTaiwan[speaker] = performance.now() + 60_000
       }
     }
     return this.requestEdge(line, alternate, Math.max(1, remaining - (performance.now() - started)))
   }
 
   say(line: Line): Promise<Clip> {
-    const key = this.key(line, this.fish?.identity(line.lang, line.mood, line.text) ?? voices[line.lang])
+    // An existing host may only have a Fish anchor. Give its new analyst
+    // a distinct voice. Explicitly assigning the same ID still opts into
+    // sequential single-voice delivery, even across a cache restart.
+    const fish = line.speaker === 'cohost' && !this.fish?.hasCohost(line.lang) ? undefined : this.fish
+    const identity = fish?.identity(line.lang, line.mood, line.text, line.speaker) ?? edgeVoice(line)
+    const key = this.key(line, identity)
     // Cache hits remain usable during provider backoff. Only read an Edge
     // fallback before trying Fish if the primary is currently unavailable.
     const cached =
-      this.cached(key) ?? (!this.fish || (!this.disk && !this.fish.ready) ? this.cachedEdge(line) : undefined)
+      this.cached(key) ?? (!fish || (!this.disk && !fish.ready) ? this.cachedEdge(line) : undefined)
     if (cached) return Promise.resolve(cached)
     const current = this.pending.get(key)
     if (current) return current
     if (this.pending.size >= 6) return Promise.reject(Error('Busy'))
     // One slot covers the full fallback chain, including the gap between
     // providers. Multiple TVs watching the same play share the same request.
-    const job = this.synthesize(line, key).finally(() => this.pending.delete(key))
+    const job = this.synthesize(line, key, identity, fish).finally(() => this.pending.delete(key))
     this.pending.set(key, job)
     return job
   }

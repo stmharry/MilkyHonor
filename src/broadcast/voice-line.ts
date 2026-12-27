@@ -1,5 +1,11 @@
-export const moods = ['hype', 'shock', 'tense', 'playful', 'calm'] as const
+export const moods = ['hype', 'shock', 'tense', 'playful', 'calm', 'analytic', 'dry', 'somber'] as const
 export type Mood = (typeof moods)[number]
+
+export type Speaker = 'lead' | 'cohost'
+
+export function isSpeaker(value: unknown): value is Speaker {
+  return value === 'lead' || value === 'cohost'
+}
 
 export function isMood(value: unknown): value is Mood {
   return typeof value === 'string' && moods.some((mood) => mood === value)

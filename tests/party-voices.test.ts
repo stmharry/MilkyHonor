@@ -26,6 +26,7 @@ const fish = data(417, [0xff, 0xfb, 0x90, 0])
 const audio = () => new Response(Uint8Array.from(fish), { headers: { 'Content-Type': 'audio/mpeg' } })
 const line = { lang: 'tw', text: '阿超的奶蛙出手了！', mood: 'hype' } as const
 const voice = 'e3'.repeat(16)
+const token = (identity: string) => createHash('sha256').update(identity).digest('hex').slice(0, 24)
 const config = { apiKey: 'test', model: 's3-pro', latency: 'normal', voice } as const
 
 test('names strip compatibility markup, bidi text, broken delimiters and excess code points', () => {
@@ -72,7 +73,7 @@ test('raw Fish client calls strip injected directions before adding the host dir
       new AbortController().signal,
       'hype',
     )
-    assert.equal(body.trim(), (model === 's1' ? '(excited)' : '[excited][shouting]') + ' Harry')
+    assert.equal(body.trim(), (model === 's1' ? '(excited)' : '[excited][cheering]') + ' Harry')
   }
 })
 
@@ -96,7 +97,7 @@ test('Fish hits survive a restart, coalesce across TVs, retain public voice and 
   const a = await create().say(line)
   const filename =
     createHash('sha256')
-      .update('tw|fish:s3-pro:' + voice + ':v2|hype|' + line.text)
+      .update('tw|lead|fish:s3-pro:' + voice + '|hype|' + line.text)
       .digest('hex') + '.mp3'
   assert.deepEqual(await readdir(dir), [filename])
   const fresh = create()
@@ -104,12 +105,13 @@ test('Fish hits survive a restart, coalesce across TVs, retain public voice and 
   assert(requests.every((job) => job === requests[0]))
   for (const clip of await Promise.all(requests)) {
     assert.deepEqual(clip, a)
-    assert.equal(clip.voice, 'fish:s3-pro:' + voice.slice(0, 8))
+    assert.equal(clip.voice, 'fish:' + token('fish:s3-pro:' + voice))
   }
   assert.equal(upstream, 1)
   await create().say({ ...line, mood: 'calm' })
   await create().say({ ...line, lang: 'cn' })
-  await create(voice.slice(0, 8) + 'a'.repeat(24)).say(line)
+  const other = await create(voice.slice(0, 8) + 'a'.repeat(24)).say(line)
+  assert.notEqual(other.voice, a.voice)
   assert.equal(upstream, 4)
   await writeFile(join(dir, filename), fish.subarray(0, fish.length - 1))
   assert.deepEqual(await create().say(line), a)
@@ -118,10 +120,43 @@ test('Fish hits survive a restart, coalesce across TVs, retain public voice and 
   assert.equal(upstream, 5)
 })
 
+test('roles sharing one Fish voice keep distinct pending jobs and disk takes after restart', async (t) => {
+  const dir = await root(t)
+  let takes = 0
+  const create = () => {
+    const provider = new FishAudio({ ...config, cohosts: { shared: [voice] } }, async () => {
+      const bytes = Buffer.from(fish)
+      bytes[bytes.length - 1] = ++takes
+      return new Response(Uint8Array.from(bytes))
+    })
+    return new SpeechCache(async () => edge, 500, 2, 1 << 20, provider, dir)
+  }
+  const cache = create()
+  const reply = { ...line, speaker: 'cohost' } as const
+  const lead = cache.say(line)
+  const cohost = cache.say(reply)
+  assert.notStrictEqual(lead, cohost)
+  assert.strictEqual(cache.say({ ...line, speaker: 'lead' }), lead)
+  assert.strictEqual(cache.say(reply), cohost)
+  const [a, b] = await Promise.all([lead, cohost])
+  assert.equal(a.voice, 'fish:' + token('fish:s3-pro:' + voice))
+  assert.equal(b.voice, a.voice)
+  assert.notDeepEqual(a.bytes, b.bytes)
+  assert.equal((await readdir(dir)).length, 2)
+  const restarted = create()
+  assert.deepEqual(await restarted.say(reply), b)
+  assert.deepEqual(await restarted.say(line), a)
+  assert.equal(takes, 2)
+})
+
 test('new speech settings bypass old S3 disk hits and isolate explicit model overrides', async (t) => {
   const dir = await root(t)
-  const stale = createHash('sha256').update('tw|fish:s3-pro:' + voice + '|hype|' + line.text).digest('hex')
-  await writeFile(join(dir, stale + '.mp3'), fish)
+  for (const suffix of ['', ':v2']) {
+    const stale = createHash('sha256')
+      .update('tw|fish:s3-pro:' + voice + suffix + '|hype|' + line.text)
+      .digest('hex')
+    await writeFile(join(dir, stale + '.mp3'), fish)
+  }
   const calls: string[] = []
   for (const model of ['s3-pro', 's3-pro', 's2-pro', 's3-pro']) {
     const provider = new FishAudio({ ...config, model }, async () => {
@@ -129,7 +164,7 @@ test('new speech settings bypass old S3 disk hits and isolate explicit model ove
       return audio()
     })
     const cache = new SpeechCache(async () => edge, 500, 2, 1 << 20, provider, dir)
-    assert.equal((await cache.say(line)).voice, 'fish:' + model + ':' + voice.slice(0, 8))
+    assert.equal((await cache.say(line)).voice, 'fish:' + token('fish:' + model + ':' + voice))
   }
   assert.deepEqual(calls, ['s3-pro', 's2-pro'])
 })
@@ -177,18 +212,24 @@ test('Edge disk cache restores both Taiwan voices and rejects a non-Edge MP3', a
       dir,
     )
   const a = await build().say(line)
-  assert.equal(a.voice, 'zh-TW-HsiaoChenNeural')
+  assert.equal(a.voice, 'edge:' + token('zh-TW-HsiaoChenNeural'))
   assert.deepEqual(await build().say(line), a)
   assert.equal(calls, 2)
   const [file] = await readdir(dir)
   await writeFile(join(dir, file), fish)
   assert.deepEqual(await build().say(line), a)
   assert.equal(calls, 4)
+  // The lead fallback and the cohost primary resolve to the same Taiwan voice.
+  const reply = { ...line, speaker: 'cohost' } as const
+  assert.equal((await build().say(reply)).voice, a.voice)
+  assert.equal(calls, 5)
+  assert.equal((await build().say(reply)).voice, a.voice)
+  assert.equal(calls, 5)
   const other = { ...line, text: '午安！' }
   const b = await build().say(other)
-  assert.equal(b.voice, voices.tw)
+  assert.equal(b.voice, 'edge:' + token(voices.tw))
   assert.deepEqual(await build().say(other), b)
-  assert.equal(calls, 5)
+  assert.equal(calls, 6)
   // A cached Edge fallback must not keep a healthy Fish host off the air.
   const premium = new SpeechCache(
     async () => edge,
@@ -198,7 +239,7 @@ test('Edge disk cache restores both Taiwan voices and rejects a non-Edge MP3', a
     new FishAudio(config, async () => audio()),
     dir,
   )
-  assert.equal((await premium.say(line)).voice, 'fish:s3-pro:' + voice.slice(0, 8))
+  assert.equal((await premium.say(line)).voice, 'fish:' + token('fish:s3-pro:' + voice))
 })
 test('a host can override or disable storage, tests and injected providers stay hermetic', async (t) => {
   const home = await root(t)

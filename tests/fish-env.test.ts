@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { fishVoice, loadFishConfig } from '../server/env.ts'
+import { moods } from '../src/broadcast/voice-line.ts'
 
 const shared = 'a'.repeat(32)
 const tw = 'B'.repeat(32)
@@ -136,7 +137,7 @@ test('a single voice keeps the original config shape and covers every mood', (t)
     voice: shared,
     voices: { en },
   })
-  for (const mood of ['hype', 'shock', 'tense', 'playful', 'calm'] as const) {
+  for (const mood of moods) {
     assert.equal(fishVoice(config, 'tw', mood), shared)
     assert.equal(fishVoice(config, 'en', mood), en)
   }
@@ -156,19 +157,17 @@ test('language cohosts and list extras precede shared cohosts and list extras', 
   const config = load(env)!
   assert.equal(config.voice, shared)
   assert.deepEqual(config.voices, { tw, cn, en })
-  for (const mood of ['hype', 'shock', 'tense'] as const) {
+  for (const mood of moods) {
     assert.equal(fishVoice(config, 'tw', mood), tw)
     assert.equal(fishVoice(config, 'cn', mood), cn)
     assert.equal(fishVoice(config, 'en', mood), en)
   }
-  for (const mood of ['playful', 'calm'] as const) {
-    assert.equal(fishVoice(config, 'tw', mood), shared)
-    assert.equal(fishVoice(config, 'cn', mood), tw)
-    assert.equal(fishVoice(config, 'en', mood), cn)
-  }
+  assert.equal(fishVoice(config, 'tw', 'cohost'), shared)
+  assert.equal(fishVoice(config, 'cn', 'cohost'), tw)
+  assert.equal(fishVoice(config, 'en', 'cohost'), cn)
   const fallback = load({ ...env, FISH_AUDIO_COHOST: '', FISH_AUDIO_VOICE_EN: '' })!
   assert.equal(fishVoice(fallback, 'en', 'tense'), shared)
-  assert.equal(fishVoice(fallback, 'en'), en)
+  assert.equal(fishVoice(fallback, 'en', 'cohost'), en)
 })
 
 test('voice lists and cohosts resolve per setting, including empty overrides', (t) => {
@@ -194,20 +193,20 @@ test('voice lists and cohosts resolve per setting, including empty overrides', (
   )
   const local = load({})!
   assert.equal(fishVoice(local, 'en', 'hype'), tw)
-  assert.equal(fishVoice(local, 'en'), cn)
-  assert.equal(fishVoice(local, 'cn'), en)
+  assert.equal(fishVoice(local, 'en', 'cohost'), cn)
+  assert.equal(fishVoice(local, 'cn', 'cohost'), en)
   const processConfig = load({
     FISH_AUDIO_VOICE: `${en},${shared}`,
     FISH_AUDIO_COHOST_CN: ' ',
     FISH_AUDIO_COHOST_EN: tw,
   })!
   assert.equal(fishVoice(processConfig, 'cn', 'shock'), en)
-  assert.equal(fishVoice(processConfig, 'cn'), shared)
-  assert.equal(fishVoice(processConfig, 'en'), tw)
+  assert.equal(fishVoice(processConfig, 'cn', 'cohost'), shared)
+  assert.equal(fishVoice(processConfig, 'en', 'cohost'), tw)
   const cohostOnly = load({ FISH_AUDIO_VOICE: '' })!
   assert.equal(fishVoice(cohostOnly, 'cn', 'shock'), undefined)
-  assert.equal(fishVoice(cohostOnly, 'cn'), en)
-  assert.equal(fishVoice(cohostOnly, 'tw'), undefined)
+  assert.equal(fishVoice(cohostOnly, 'cn', 'cohost'), en)
+  assert.equal(fishVoice(cohostOnly, 'tw', 'cohost'), undefined)
 })
 
 test('additional cohosts vary by text and stay stable across lookups and reloads', (t) => {
@@ -219,14 +218,14 @@ test('additional cohosts vary by text and stay stable across lookups and reloads
   }
   const config = load(env)!
   const reloaded = load(env)!
-  assert.equal(fishVoice(config, 'tw'), tw)
+  assert.equal(fishVoice(config, 'tw', 'cohost'), tw)
   const lines = Array.from({ length: 20 }, (_, i) => `精彩！ ${i}`)
   for (const lang of ['tw', 'en'] as const) {
-    const selected = lines.map((text) => fishVoice(config, lang, 'playful', text))
+    const selected = lines.map((text) => fishVoice(config, lang, 'cohost', text))
     assert.deepEqual(new Set(selected), new Set(lang === 'tw' ? [tw, cn, en] : [tw, cn]))
     for (const [i, text] of lines.entries()) {
       assert.equal(fishVoice(config, lang, 'hype', text), shared)
-      assert.equal(fishVoice(reloaded, lang, 'calm', text), selected[i])
+      assert.equal(fishVoice(reloaded, lang, 'cohost', text), selected[i])
     }
   }
 })

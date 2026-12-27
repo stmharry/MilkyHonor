@@ -70,7 +70,7 @@ body[data-page='broadcast'] #spot {
 }
 .bd-dial header {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 0.6em;
   padding-bottom: 0.85em;
@@ -84,6 +84,27 @@ body[data-page='broadcast'] #spot {
   gap: 0.45em;
   justify-self: end;
 }
+.bd-output [data-cast-style],
+.bc-controls [data-bc-style] {
+  color: var(--ui-jade);
+  width: 9.5em;
+  padding-left: .55em;
+}
+/* Keep a waveform next to the voice switch even on icon-only controls. */
+[data-cast-style]::before,
+[data-bc-style]::before {
+  content: '';
+  flex: none;
+  width: 1.1em;
+  height: 1.2em;
+  --bar: linear-gradient(currentColor 0 0);
+  background:
+    var(--bar) left center / 12% 32% no-repeat,
+    var(--bar) 25% center / 12% 72% no-repeat,
+    var(--bar) center / 12% 100% no-repeat,
+    var(--bar) 75% center / 12% 58% no-repeat,
+    var(--bar) right center / 12% 32% no-repeat;
+}
 .bd-output button[data-cast-voice] {
   padding: 0.42em;
   min-width: max(var(--tap), 2.7em);
@@ -92,15 +113,37 @@ body[data-page='broadcast'] #spot {
   color: var(--gold);
   border-color: var(--gold);
 }
-@media (max-width: 520px) {
+@media (max-width: 780px) {
   .bd-dial header {
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0.4em;
   }
   .bd-dial header h1 {
+    text-align: center;
+  }
+}
+@media (max-width: 520px) {
+  section.bd-desk .bd-dial header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .bd-dial .bd-output {
+    grid-column: 1/-1;
+    justify-self: center;
+    gap: .25em;
+  }
+  .bd-dial .bd-output .bd-delay {
+    padding-inline: .35em;
+  }
+  .bd-output [data-cast-style] {
+    width: 7.5em;
+  }
+  [data-cast-style]::before {
+    display: none;
+  }
+  .bd-dial header h1 {
     overflow: hidden;
     font-size: 1.07em;
-    text-align: center;
     letter-spacing: 0;
   }
 }

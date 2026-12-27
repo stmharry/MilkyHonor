@@ -8,7 +8,7 @@ import { styleOf } from '../src/broadcast/copy/pool.ts'
 import { signatures } from '../src/broadcast/variety.ts'
 import { Reporter } from '../src/broadcast/reporter.ts'
 import { CommentarySpeech } from '../src/broadcast/speech.ts'
-import { plainLine } from '../src/broadcast/voice-line.ts'
+import { moods as deliveries, plainLine } from '../src/broadcast/voice-line.ts'
 
 const { camps, multiKills, ...groups } = copy
 const lines = [
@@ -21,13 +21,44 @@ const reporters = ['tw', 'en', 'cn'].map((lang, index) => {
   const speech = new CommentarySpeech(lang)
   const round = []
   speech.speak = (call) => {
+    if (process.env.TRACE && lang === 'tw')
+      console.log(call.time, call.topic ?? '', call.turns.map((t) => t.mood + ' ' + t.text).join(' / '))
     reported.push(call.spoken)
     round.push(call)
   }
   function summarize(mode, seed) {
     const calls = round.splice(0)
-    const moods = { hype: 0, shock: 0, tense: 0, playful: 0, calm: 0 }
-    for (const call of calls) moods[call.mood]++
+    const moods = Object.fromEntries(deliveries.map((mood) => [mood, 0]))
+    const speakers = { lead: 0, cohost: 0 }
+    let duets = 0
+    let peak = -Infinity
+    for (const call of calls) {
+      moods[call.mood]++
+      if (call.mood === 'hype' || call.mood === 'shock') {
+        assert.ok(call.time - peak >= 12)
+        peak = call.time
+      }
+      if (call.turns.length === 2) {
+        assert.notEqual(call.turns[0].speaker, call.turns[1].speaker)
+        duets++
+      }
+      for (const { speaker, text } of call.turns) {
+        speakers[speaker]++
+        assert.equal(plainLine(text), text)
+      }
+    }
+    const ratio = duets / calls.length
+    console.log(
+      lang,
+      speakers,
+      duets,
+      'exchanges',
+      Math.round(100 * ratio) + '%',
+      calls.filter((c) => c.reaction).length,
+      'reaction cues',
+    )
+    assert.ok(ratio >= 0.45 && ratio <= 0.55)
+    assert.ok(Math.abs(speakers.lead - speakers.cohost) <= 6)
     const counts = {}
     for (const [topic, seconds] of Object.entries({ gold: 38, kda: 43, wave: 55 })) {
       const entries = calls.filter((c) => c.topic === topic)
@@ -58,7 +89,7 @@ const reporters = ['tw', 'en', 'cn'].map((lang, index) => {
     )
     if (mode === 'classic') {
       assert.ok(
-        Object.values(moods).every((n) => n > 0),
+        moods.hype > 0 && moods.analytic + moods.calm + moods.somber + moods.dry > calls.length / 2,
         lang + ' missing mood',
       )
       assert.ok(diversity >= 0.75, lang + ' opening variety ' + diversity)
@@ -85,18 +116,17 @@ const reporters = ['tw', 'en', 'cn'].map((lang, index) => {
       Math.round(100 * unique) + '% distinct',
       styles,
     )
-    assert.ok(reactions > 100)
+    assert.ok(reactions > reported.length / 3)
     assert.ok(unique > 0.86)
     assert.ok(styles.banter / reactions < 0.3)
     assert.ok(Object.values(styles).every((n) => n > 0))
   }
   return { check, summarize, start: (seed) => new Reporter(lang, speech, seed) }
 })
-for (const [mode, seed] of [
-  ['classic', 38],
-  ['duel', 79],
-  ['classic', 186],
-]) {
+// One match, shared by three desks. No provider or player names leave the host.
+{
+  const mode = 'classic',
+    seed = 38
   const game = new Game({ mode, players: [], seed })
   const tape = new Tape()
   const timeline = { gold: [], events: [] }

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createHost } from '../server/http.ts'
-import { SpeechCache, readLine, validMp3, voices } from '../server/tts.ts'
+import { SpeechCache, cohosts, readLine, validMp3, voices } from '../server/tts.ts'
 import { FishAudio } from '../server/fish.ts'
 import { Rotation } from '../src/broadcast/rotation.ts'
 import { Reporter } from '../src/broadcast/reporter.ts'
@@ -13,9 +13,18 @@ import type { Lang } from '../src/sim/types.ts'
 
 const sample = { lang: 'en', text: 'One cup for the road!' } as const
 
-test('only an optional named mood may accompany ordinary, untagged speech', () => {
-  assert.deepEqual(readLine(sample), { ...sample, mood: 'calm' })
-  for (const mood of moods) assert.deepEqual(readLine({ ...sample, mood }), { ...sample, mood })
+test('untagged speech accepts only optional named moods and speakers, defaulting to the calm lead', () => {
+  assert.deepEqual(readLine(sample), { ...sample, mood: 'calm', speaker: 'lead' })
+  for (const speaker of ['lead', 'cohost']) {
+    assert.deepEqual(readLine({ ...sample, speaker }), { ...sample, mood: 'calm', speaker })
+    for (const mood of moods) {
+      const line = { ...sample, mood, speaker }
+      assert.deepEqual(readLine(line), line)
+      if (speaker === 'lead') assert.deepEqual(readLine({ ...sample, mood }), line)
+    }
+  }
+  for (const speaker of [1, null, [], {}, true, 'LEAD', 'guest', 'toString', '', undefined, 'cohost '])
+    assert.equal(readLine({ ...sample, speaker }), undefined)
   for (const mood of [1, null, [], {}, true, 'HYPE', 'shouting', 'toString', '', undefined, 'hype '])
     assert.equal(readLine({ ...sample, mood }), undefined)
   for (const text of [
@@ -33,7 +42,6 @@ test('only an optional named mood may accompany ordinary, untagged speech', () =
     assert.equal(readLine({ ...sample, text }), undefined, text)
   for (const key of [
     'tags',
-    'speaker',
     'model',
     'voice',
     'reference_id',
@@ -41,8 +49,10 @@ test('only an optional named mood may accompany ordinary, untagged speech', () =
     'temperature',
     'latency',
     '__proto__',
-  ])
+  ]) {
     assert.equal(readLine({ ...sample, mood: 'hype', [key]: 'x' }), undefined)
+    assert.equal(readLine({ ...sample, mood: 'hype', speaker: 'cohost', [key]: 'x' }), undefined)
+  }
 })
 
 function edgeAudio() {
@@ -53,8 +63,9 @@ function edgeAudio() {
 
 test('Edge takes each mood through the HTTP boundary and cache, preserving strict MPEG checks', async (t) => {
   const settings: unknown[] = []
+  const names: string[] = []
   const cache = new SpeechCache(async (voice, text, _signal, opts) => {
-    assert.equal(voice, voices.en)
+    names.push(voice)
     settings.push(opts)
     return text === 'truncated' ? edgeAudio().subarray(0, 301) : edgeAudio()
   })
@@ -77,29 +88,46 @@ test('Edge takes each mood through the HTTP boundary and cache, preserving stric
       headers: { 'content-type': 'application/json', origin: 'https://www.stmharry.io' },
       body: JSON.stringify(body),
     })
+  let lead: string | undefined
   for (const mood of moods) {
-    for (const res of await Promise.all([post({ ...sample, mood }), post({ ...sample, mood })])) {
+    const line = { ...sample, mood }
+    for (const res of await Promise.all([post(line), post({ ...line, speaker: 'lead' })])) {
       assert.equal(res.status, 200)
-      assert.equal(res.headers.get('x-voice'), voices.en)
+      const label = res.headers.get('x-voice') ?? ''
+      assert.match(label, /^edge:[a-f0-9]{24}$/)
+      lead ??= label
+      assert.equal(label, lead)
       assert(validMp3(Buffer.from(await res.arrayBuffer())))
     }
   }
-  assert.equal((await post(sample)).status, 200)
+  const legacy = await post(sample)
+  assert.equal(legacy.status, 200)
+  assert.equal(legacy.headers.get('x-voice'), lead)
+  const cohost = await post({ ...sample, speaker: 'cohost' })
+  assert.equal(cohost.status, 200)
+  assert.match(cohost.headers.get('x-voice') ?? '', /^edge:[a-f0-9]{24}$/)
+  assert.notEqual(cohost.headers.get('x-voice'), lead)
+  assert.deepEqual(names, [...moods.map(() => voices.en), cohosts.en])
   assert.deepEqual(settings, [
     { rate: '+12%', pitch: '+6Hz' },
-    { rate: '+10%', pitch: '+8Hz' },
-    { rate: '+9%', pitch: '+3Hz' },
-    { rate: '+3%', pitch: '+4Hz' },
-    { rate: '-2%', pitch: '+0Hz' },
+    { rate: '+8%', pitch: '+7Hz' },
+    { rate: '+4%', pitch: '+2Hz' },
+    { rate: '+0%', pitch: '+3Hz' },
+    { rate: '-5%', pitch: '+0Hz' },
+    { rate: '-4%', pitch: '-1Hz' },
+    { rate: '-4%', pitch: '-3Hz' },
+    { rate: '-8%', pitch: '-4Hz' },
+    { rate: '-5%', pitch: '+1Hz' },
   ])
   for (const extra of [
     { mood: '[laugh]' },
+    { speaker: 'guest' },
     { text: '(whispering) Get ready' },
     { mood: 'hype', model: 's3-pro' },
     { mood: 'shock', pitch: '+8Hz' },
   ])
     assert.equal((await post({ ...sample, ...extra })).status, 400)
-  assert.equal(settings.length, 5)
+  assert.equal(settings.length, moods.length + 1)
   assert.equal((await post({ ...sample, text: 'truncated', mood: 'hype' })).status, 503)
 })
 
@@ -129,28 +157,48 @@ test('one voice take per mood and full voice ID, with simultaneous requests coal
     24 << 20,
     fish,
   )
-  const jobs = moods.map((mood) => cache.say({ ...sample, mood }))
-  assert.strictEqual(cache.say(sample), jobs.at(-1))
-  await Promise.all(jobs)
-  for (const mood of moods) await cache.say({ ...sample, mood })
+  const jobs = moods.slice(0, 6).map((mood) => cache.say({ ...sample, mood }))
+  assert.strictEqual(cache.say({ ...sample, speaker: 'lead' }), jobs[moods.indexOf('calm')])
+  await assert.rejects(cache.say({ ...sample, mood: 'dry' }), /Busy/)
+  const first = await Promise.all(jobs)
+  const rest = await Promise.all(moods.slice(6).map((mood) => cache.say({ ...sample, mood })))
+  const label = first[0].voice
+  assert.match(label, /^fish:[a-f0-9]{24}$/)
+  assert(!label.includes(lead.slice(0, 8)))
+  for (const clip of [...first, ...rest]) assert.equal(clip.voice, label)
+  for (const mood of moods) await cache.say({ ...sample, mood, speaker: 'lead' })
   assert.deepEqual(
     takes.map((t) => t.reference_id),
-    [lead, lead, lead, cohost, cohost],
+    moods.map(() => lead),
   )
   assert.deepEqual(
     takes.map((t) => t.text.split(' ')[0]),
     [
-      '[excited][shouting]',
-      '[surprised][gasping]',
-      '[intense][urgent]',
-      '[laughing][amused]',
+      '[excited][cheering]',
+      '[surprised][excited]',
+      '[focused][suspenseful]',
+      '[amused][warm]',
       '[warm][conversational]',
+      '[measured][thoughtful]',
+      '[deadpan][amused]',
+      '[soft][reflective]',
     ],
   )
+
+  const reply = { ...sample, speaker: 'cohost' } as const
+  const other = await cache.say(reply)
+  assert.match(other.voice, /^fish:[a-f0-9]{24}$/)
+  assert.notEqual(other.voice, label)
+  assert.equal(takes.at(-1)!.reference_id, cohost)
+  assert.equal(takes.at(-1)!.text, '[warm][relaxed] ' + sample.text)
+  // The same resolved voice has one public identity, but each role needs its own take.
   config.cohosts.shared = [lead]
+  assert.equal((await cache.say(reply)).voice, label)
+  assert.equal(takes.at(-1)!.reference_id, lead)
+  assert.equal(takes.at(-1)!.text, '[conversational] ' + sample.text)
+  await cache.say(reply)
   await cache.say(sample)
-  assert.equal(takes.length, 6)
-  assert.match(takes.at(-1)!.text, /^\[warm\]/)
+  assert.equal(takes.length, moods.length + 2)
 })
 
 test('seeded shuffle uses every entry and never repeats across bag boundaries', () => {
@@ -191,30 +239,37 @@ function highlights(lang: Lang, seed: number, changes: Partial<Highlight>[], mir
 
 for (const lang of ['tw', 'cn', 'en'] as const) {
   test(lang + ' spoken scripts rotate, keep mirrored teams clear and reflect real match stakes', () => {
-    const cases: [Partial<Highlight>, Mood][] = [
-      [{ first: true }, 'shock'],
-      [{ solo: true }, 'playful'],
-      [{ shutdown: 4 }, 'shock'],
-      [{ ambush: true }, 'shock'],
-      [{ ace: true }, 'hype'],
-      ...[2, 3, 4, 5].map((multi): [Partial<Highlight>, Mood] => [{ multi }, 'hype']),
-      [{ type: 'objective', tag: 'overlord', steal: true }, 'hype'],
-      [{ type: 'objective', tag: 'tyrant' }, 'tense'],
-      [{ type: 'tower', tag: 'tower' }, 'tense'],
-      [{ type: 'effect', tag: 'lead', swing: 539 }, 'calm'],
-      [{ type: 'effect', tag: 'lead', swing: 1102, comeback: true }, 'hype'],
-      [{ type: 'end' }, 'hype'],
-    ]
     const all = highlights(
       lang,
       1250,
-      cases.map(([change]) => change),
+      [
+        { first: true },
+        { solo: true },
+        { shutdown: 4 },
+        { ambush: true },
+        { ace: true },
+        ...[2, 3, 4, 5].map((multi) => ({ multi })),
+        { type: 'objective', tag: 'overlord', steal: true },
+        { type: 'objective', tag: 'tyrant' },
+        { type: 'tower', tag: 'tower' },
+        { type: 'effect', tag: 'lead', swing: 539 },
+        { type: 'effect', tag: 'lead', swing: 1102, comeback: true },
+        { type: 'end' },
+      ],
       true,
     )
+    // One second per play. An early surprise and the comeback crest twelve
+    // seconds apart. Even the victory a second later leaves room to breathe.
     assert.deepEqual(
-      all.map((c) => c.mood),
-      ['calm', ...cases.map(([, m]) => m)],
+      all.filter((c) => c.mood === 'hype' || c.mood === 'shock').map((c) => [c.id, c.mood]),
+      [
+        [1, 'shock'],
+        [14, 'hype'],
+      ],
     )
+    assert.match(all[3].spoken!, /160/)
+    for (const i of [2, 11, 12, 13, 15]) assert.match(all[i].mood!, /^(calm|analytic|somber|dry)$/)
+    for (const line of all.slice(2, 10)) assert.equal(line.turns?.length, 1)
     assert.doesNotMatch(JSON.stringify(all), /untrusted|\[tag\]|undefined/)
     for (const line of all) {
       assert(line.spoken)
