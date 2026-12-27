@@ -183,3 +183,21 @@
     font-size: 0.9em;
   }
 }
+
+@container ml-desktop (min-width: 1100px) and (min-height: 640px) {
+  .ml-lobby .ml-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.9em;
+  }
+  .ml-lobby .ml-bonus {
+    padding-inline-start: 0.9em;
+    border-inline-start: 1px solid var(--ml-edge);
+  }
+  .ml-lobby .ml-tiers {
+    gap: 0.3em;
+  }
+  .ml-lobby .ml-turns {
+    grid-template-rows: var(--tap) minmax(0, 1fr) var(--tap);
+  }
+}

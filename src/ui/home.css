@@ -14,6 +14,12 @@
   min-height: var(--tap);
   min-width: var(--tap);
 }
+.rules .rule-stats {
+  display: contents;
+}
+.rule-stats .stat-label {
+  display: none;
+}
 .rules [data-difficulty-bonus] {
   color: var(--edge);
   font-size: max(11px, 0.88em);
@@ -271,5 +277,149 @@
     transform: rotate(45deg);
     height: 1.1em;
     width: 1.1em;
+  }
+}
+
+/* The desktop stage fits between the biography and the mode illustrations.
+   Keep the upper rim above the portrait row, even on a 16:10 laptop. */
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
+  body[data-page='home'] #spot {
+    left: 43.85%;
+    width: 35.6%;
+    height: 54%;
+    bottom: 29.25%;
+    --rim-scale: 0.87;
+  }
+  #menu {
+    --top: max(var(--safe-top), 3.25vh);
+    --bottom: max(var(--safe-bottom), 3.5vh);
+    --utility-size: clamp(46px, 5.45vh, 64px);
+  }
+  #menu .tools {
+    top: calc(var(--top) + 15.2vh);
+    gap: 0;
+    border: 1px solid #ffdd959c;
+    border-radius: 0.6em;
+    background: linear-gradient(110deg, #082d40ec, #0a3545dc);
+    box-shadow: inset 0 0 0 2px #0d364590, 0 4px 14px #0524323b;
+    padding: 0.28em;
+  }
+  #menu .tools button {
+    position: relative;
+    padding-inline: 0.75em;
+    min-width: 4.28em;
+    min-height: max(3.75em, var(--tap));
+    font-size: clamp(14px, 0.83em, 20px);
+    border-radius: 0.4em;
+  }
+  #menu .tools button + button::before {
+    content: '';
+    position: absolute;
+    inset: 12% auto 12% 0;
+    width: 1px;
+    background: linear-gradient(transparent, #ffdc9696, transparent);
+  }
+  #menu .tools svg {
+    width: 1.68em;
+    height: 1.68em;
+  }
+  #menu .tools button:hover, .trio .rule-controls :is(button, label):hover {
+    background: #80dfd623;
+    color: #fff2bf;
+  }
+  #menu .hero-copy {
+    top: 51.5%;
+    max-width: 21.7vw;
+  }
+  #menu .epithet::after {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  #menu .epithet:lang(en) {
+    gap: 0.5em;
+    font-size: clamp(15px, min(1.375vw, 2.25vh), 22px);
+    text-wrap: balance;
+  }
+  #menu .hero-copy h2:lang(en) {
+    font-size: min(3.05vw, 5.5vh);
+    text-wrap: balance;
+  }
+  #menu .hero-role {
+    font-size: max(1.05em, 16px);
+  }
+  #menu .hero-copy .hero-build {
+    gap: 0.33em;
+    padding: 0.35em 0.3em 0.35em 0.55em;
+  }
+  #menu .moves {
+    margin-top: 1.45em;
+  }
+  #menu .cast {
+    width: calc(100% - var(--left) - var(--right) - var(--card-size) - 2.1vw);
+    bottom: calc(var(--bottom) - 0.5vh);
+    --visible: 7;
+  }
+  /* cqw measures this scroller's content box after the fixed arrows, gallery
+     and selection glow. Both dimensions must stay explicit in WebKit. */
+  #menu .scrollcast {
+    flex: 1;
+    min-width: 0;
+    container-type: inline-size;
+    --between: min(1.05vw, 1.9vh);
+    --fade: calc(1.1em - var(--between) * 0.7);
+    max-width: calc((min(10.2vh, 118px) + var(--between)) * var(--visible) - var(--between) + 2.2em);
+    gap: var(--between);
+    padding: 1.12em 1.1em;
+    scroll-snap-type: x mandatory;
+    mask-image: linear-gradient(
+      90deg, transparent var(--fade), #000 calc(1.1em - 4px),
+      #000 calc(100% - 1.1em + 4px), transparent calc(100% - var(--fade))
+    );
+  }
+  #menu .scrollcast button {
+    --dot: calc((100cqw + var(--between)) / var(--visible) - var(--between));
+    scroll-snap-align: center;
+  }
+  #menu .scrollcast button:hover {
+    border: 2px solid #fff5bd;
+    padding: 0;
+    filter: brightness(1.12);
+  }
+  #menu .trio .rule-stats {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 92%;
+    gap: 0.55em;
+    font-variant-numeric: tabular-nums;
+    padding: 0.2em 0 0.32em;
+  }
+  #menu .rule-stats::before, #menu .rule-stats::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #ffdf9b7d);
+  }
+  #menu .rule-stats::after {
+    transform: rotate(180deg);
+  }
+  #menu .stat-label {
+    display: inline;
+    font-size: 0.84em;
+    color: #c2dedf;
+  }
+  #menu [data-difficulty-bonus] {
+    padding: 0;
+  }
+  #menu .battle-nav button {
+    min-height: max(var(--tap), 3em);
+  }
+  #menu .release {
+    font-size: clamp(12px, 0.7em, 16px);
+  }
+}
+@media (min-width: 1680px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
+  #menu .cast {
+    --visible: 9;
   }
 }

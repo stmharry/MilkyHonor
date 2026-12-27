@@ -472,3 +472,24 @@ body[data-page='broadcast'] #spot {
   .bd-desk .bd-seat { padding-block: 0; }
   .bd-desk .bd-status { padding-block: 2px; }
 }
+
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) and (pointer: fine) {
+  .bd-desk {
+    font-size: min(1.6vw, 2.5dvh, 26px);
+  }
+  .bd-seat small {
+    font-size: .88em;
+  }
+  .bd-seat bdi {
+    font-size: 1.08em;
+    margin-top: .08em;
+  }
+  .bd-seat > svg {
+    flex: none;
+    width: 1.05em;
+    height: 1.05em;
+  }
+  .bd-center [data-cast-room] {
+    font-size: 2.8em;
+  }
+}

@@ -18,6 +18,7 @@ import { Shop } from './hud/shop.ts'
 import { BridgeDraft } from './hud/bridge-draft.ts'
 import './hud.css'
 import './bridge-art.css'
+import './hud/desktop.css'
 
 type Panel = 'shop' | 'score' | 'skills'
 type Notice = { team: number; html: string; expires: number }

@@ -183,3 +183,66 @@
     font-size: max(11px, .86em);
   }
 }
+
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
+  .prompt.family {
+    width: min(86vw, 128dvh, 1450px);
+    height: min(86dvh, 980px);
+    font-size: clamp(16px, 2.08dvh, 23px);
+  }
+  .prompt.family section {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: 5px;
+    flex: 1;
+    min-height: 0;
+  }
+  .prompt.family .roster-grid {
+    grid-template-rows: repeat(3, minmax(var(--tap), 1fr));
+  }
+  .prompt.family .roster-grid button {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .prompt.family .roster-grid button span {
+    aspect-ratio: auto;
+  }
+  .prompt.family .roster-grid strong {
+    font-size: 0.91em;
+    padding-inline: 0.36em;
+  }
+  .prompt.family .roster-grid button svg {
+    width: 1.25em;
+    height: 1.25em;
+  }
+
+  :is(.prompt.family, .bp-board) .roster-grid img {
+    object-position: center bottom;
+  }
+  :is(.prompt.family, .bp-board) .roster-filters svg {
+    width: 1.12em;
+    height: 1.12em;
+  }
+  :is(.prompt.family, .bp-board) .roster-filters button:focus-visible {
+    outline-offset: -3px;
+  }
+
+  /* Keep the tabs fixed while a lane narrows either roster to 3–5 heroes. */
+  :is(.prompt.family, .bp-board) .roster-grid:not(:has(> :nth-child(7))) {
+    grid-template-rows: repeat(2, minmax(var(--tap), 1fr));
+    place-content: center;
+  }
+  :is(.prompt.family, .bp-board) .roster-grid:not(:has(> :nth-child(7))) button {
+    grid-column: span 2;
+  }
+  :is(.prompt.family, .bp-board) .roster-grid:has(> :nth-child(3):last-child) {
+    grid-template-rows: 65%;
+  }
+  :is(.prompt.family, .bp-board) .roster-grid:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, 18%);
+  }
+  :is(.prompt.family, .bp-board) .roster-grid:has(> :nth-child(5):last-child) button:nth-child(4) {
+    grid-column: 2 / span 2;
+  }
+}

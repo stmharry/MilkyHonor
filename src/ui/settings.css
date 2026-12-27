@@ -358,3 +358,69 @@
     gap: 0;
   }
 }
+
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
+  .prompt.preferences {
+    --tap: clamp(44px, 5dvh, 52px);
+    --pad-sm: 0.75em;
+    --pad-md: 1.25em;
+    --row: 4.2em;
+    font-size: clamp(16px, 2.1dvh, 20px);
+    width: 50em;
+    height: 28em;
+  }
+  .prompt.preferences > section {
+    padding: 0;
+    grid-template-columns: 11em minmax(0, 1fr);
+  }
+  .prompt.preferences footer {
+    margin: 0;
+  }
+  .preferences nav {
+    gap: var(--gap);
+  }
+  .preferences [role='tab'] {
+    flex: 1 0 var(--row);
+    gap: 0.65em;
+  }
+  .preferences [role='tab'] svg {
+    width: 1.25em;
+    height: 1.25em;
+  }
+  .preferences .music-row {
+    margin-block: 0 0.4em;
+  }
+  .preferences .pref-volume {
+    grid-template-columns: 5em minmax(0, 1fr) 3.5em;
+    gap: 1em;
+  }
+  .preferences .pref-switches {
+    gap: 4%;
+    margin-top: var(--gap);
+  }
+  .preferences .pref-switches label {
+    min-height: calc(var(--row) - var(--gap));
+    padding-inline: var(--gap);
+    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius);
+    background: var(--ui-well);
+  }
+  .preferences input[type='checkbox'] {
+    width: 52px;
+    height: 28px;
+    outline-offset: 3px;
+  }
+  .preferences input[type='checkbox']::before {
+    width: 22px;
+    height: 22px;
+  }
+  .preferences [data-full] {
+    display: flex;
+    width: 48%;
+    margin: var(--pad-md) 0 0 auto;
+  }
+  .preferences .pref-tip {
+    padding: 1em;
+    text-wrap: balance;
+  }
+}

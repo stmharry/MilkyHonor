@@ -5,13 +5,19 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { playTest } from './play-test.mjs'
 import { Game } from '../src/sim/game.ts'
-import { itemList } from '../src/sim/items.ts'
+import { itemList, recommended } from '../src/sim/items.ts'
+import { refresh } from '../src/sim/units.ts'
+import { Profile, SAVE_KEY } from '../src/meta/profile.ts'
 import { createHost } from '../server/http.ts'
 import { exampleHistory } from './example-history.mjs'
 import { checkLegend, installPads } from './pad-fixture.mjs'
 
 if (process.env.SITE || process.env.ROOM_SERVER) throw Error('Layout capture requires a local build')
+const desktop = process.argv.includes('--desktop')
 const viewports = {
+  laptop: [1280, 800],
+  mac: [1512, 982],
+  fhd: [1920, 1080],
   landscape: [852, 393],
   portrait: [393, 852],
   desktop: [1440, 900],
@@ -24,16 +30,51 @@ const viewports = {
   inset: [852, 393, 59, 0, 21],
   installed: [393, 852, 0, 59, 34],
   hd: [1280, 720],
+  tablet: [1024, 768],
+  tabletTall: [768, 1024],
 }
-const sizes = (process.env.VIEWS || 'landscape,portrait,desktop,tv').split(',')
-const locales = (process.env.LANGS || 'tw,en,cn').split(',')
-const range = (process.env.SCREENS || 'home,prep,draft,lobby,battle,tv').split(',')
+const defaults = desktop ? 'laptop,desktop,mac,fhd' : 'landscape,portrait,desktop,tv'
+const sizes = (process.env.VIEWS || defaults).split(',')
+const locales = (process.env.LANGS || (desktop ? 'tw,en' : 'tw,en,cn')).split(',')
+for (const size of sizes) assert(Object.hasOwn(viewports, size), 'Unknown viewport ' + size)
+const extended = desktop || process.env.EXTENDED_LAYOUT === '1'
+const range = (
+  process.env.SCREENS ||
+  'home,prep,draft,lobby,battle,tv' + (desktop ? ',bridge,duel' : extended ? ',bridge' : '')
+).split(',')
 const webkit = process.env.MOBILE_WEBKIT === '1'
 const controller = process.env.PAD_LAYOUT === '1'
 const active = (key) => range.includes(key)
-const focus = process.env.CAPTURE?.split(',')
-const start = [852, 393]
+const focus = process.env.CAPTURE ? process.env.CAPTURE.split(',') : null
+const start = desktop ? viewports.desktop : viewports.landscape
 const games = []
+
+// The test origin is disposable. Populate a full timeline through the same
+// versioned save format that a returning player would open.
+function returningProfile() {
+  const profile = new Profile({ getItem: () => null, setItem: () => {} })
+  const history = Array.from({ length: 12 }, (_, i) => {
+    const won = i % 3 !== 1
+    const mode = ['classic', 'classic', 'duel', 'aram'][i % 4]
+    const ranked = mode === 'classic'
+    return {
+      at: Date.UTC(2026, 10, 22 - i, 12),
+      hero: ['sigma', 'little', 'veil', 'egg'][i % 4],
+      mode,
+      ranked,
+      won,
+      seconds: 605 + 29 * i,
+      kills: 12 - i,
+      deaths: i,
+      assists: 18 - i,
+      medal: i % 3 === 2 ? '' : won ? 'MVP' : 'SVP',
+      delta: ranked ? (won ? 1 : -1) : 0,
+      protected: false,
+      reward: won ? 100 : 50,
+    }
+  })
+  return JSON.stringify({ ...profile.save, history, stars: 23, protection: 75, coins: 12580 })
+}
 const makeHost = () =>
   createHost(
     resolve(process.env.DIST || 'dist'),
@@ -46,6 +87,15 @@ const makeHost = () =>
         // Keep the match alive across slow CPU-rendered captures and rotations.
         // Only this in-memory test host can supply the winning blow.
         for (const u of g.world.units) if (u.kind === 'crystal') u.hp = u.stats.hp
+        if (options.mode === 'aram') {
+          // Keep the same hand across all four screenshots, even with
+          // software rendering. A normal room would auto-pick on timeout.
+          for (const u of g.world.roster) {
+            if (u.bot) g.setBot(u.id, false)
+            u.xp = 0
+            if (u.offer) u.offer.until = g.world.time + 12
+          }
+        }
         step()
         if (entry.respawning) entry.respawning.deadUntil = g.world.time + 20
         const act = entry.act
@@ -66,9 +116,7 @@ function layout() {
       .replace(/\s+/g, ' ')
       .slice(0, 60)
   const show = (el) =>
-    el.getClientRects().length &&
-    !el.closest('[hidden]') &&
-    getComputedStyle(el).visibility === 'visible'
+    el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility === 'visible'
   const rect = (el) => {
     const r = el.getBoundingClientRect()
     return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10)
@@ -119,19 +167,86 @@ function layout() {
       })
     }
   }
+  const landmarks = {}
+  for (const selector of [
+    '#spot',
+    '.brand',
+    '#menu .tools',
+    '.utility',
+    '.hero-copy',
+    '.cast',
+    '.scrollcast',
+    '.playbook',
+    'dialog[open]',
+    '.mh-meta .surface',
+    '.mh-meta .history .scroll',
+    '.mh-meta .catalog',
+    '.boutique',
+    '.bp',
+    '.aram-draft',
+    '.ml-table',
+    '.ml-invitation',
+    '.ml-foot',
+    '.mh-score',
+    '.mh-wallet',
+    '.mh-quick',
+    '.mc-stick',
+    '.ma-options',
+    '.mh-board',
+    '.mh-market',
+    '.mh-shelf',
+    '.mh-details',
+    '.mh-filter-row',
+    '.mh-attributes',
+    '.mh-market nav',
+    '.mh-market footer',
+    '.mh-market section',
+    '.mh-shop-actions',
+    '.mh-dialog',
+    '.mh-map',
+    '.mc-fan',
+    '.mc-belt',
+    '.mh-result .board',
+    '.mh-result .overview',
+    '.mh-result .radar',
+    '.mh-meta .hero-result',
+    '.mh-result .board tbody:last-child tr:last-child',
+    '.mh-result footer',
+    '.ml-grid',
+    '.pad-legend',
+    '[data-bc-hud]',
+    '.bc-roster',
+    '.bd-desk',
+    '.bpdm',
+  ]) {
+    const el = document.querySelector(selector)
+    if (el && show(el)) {
+      landmarks[selector] = {
+        rect: rect(el),
+        scroll: [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight],
+      }
+    }
+  }
   return {
     page: document.body.dataset.page,
     wide: document.documentElement.scrollWidth - innerWidth,
     tall: document.documentElement.scrollHeight - innerHeight,
     buttons,
     overflow,
+    landmarks,
   }
 }
 
 await playTest(
-  'layout',
+  desktop ? 'desktop' : 'layout',
   async ({ page, site, context, out, ready, tap, resize, watch }) => {
-    page.setDefaultTimeout(30000)
+    page.setDefaultTimeout(60000)
+    if (desktop) {
+      const coarse = await page.evaluate(
+        () => navigator.maxTouchPoints > 0 || matchMedia('(pointer: coarse)').matches,
+      )
+      assert(!coarse, 'Desktop capture must use a mouse')
+    }
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await context.route('**/tts', (route) => route.fulfill({ status: 503 }))
     const connectPad = async (p) => {
@@ -142,7 +257,7 @@ await playTest(
         await p.waitForFunction(() => !document.getElementById('toast')?.textContent)
       }
     }
-    const measure = async (name, p = page, views = sizes) => {
+    const measure = async (name, p = page, views = sizes, openAfterResize) => {
       if (!active(name.split('-')[0])) return
       if (focus && !focus.includes(name)) return
       console.log('Capturing', name)
@@ -161,6 +276,9 @@ await playTest(
       for (const view of views) {
         const [width, height, side = 0, top = 0, bottom = 0] = viewports[view]
         await p.setViewportSize({ width, height })
+        // A real mouse movement hands navigation back to the pointer.
+        // Leave the pad cursor intact while rotating controller captures.
+        if (desktop && !controller) await p.mouse.move(width - 1, height - 1)
         await p.evaluate(
           ([x, t, b]) => {
             const root = document.documentElement.style
@@ -176,22 +294,19 @@ await playTest(
             requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))),
           )
         })
+        if (openAfterResize) await openAfterResize()
         const dir = join(out, lang, view)
         mkdirSync(dir, { recursive: true })
         const path = join(dir, name)
         const report = await p.evaluate(layout)
         writeFileSync(path + '.json', JSON.stringify(report, null, 2) + '\n')
-        await p.screenshot({ path: path + '.png', animations: 'disabled', scale: 'css', timeout: 30000 })
+        await p.screenshot({ path: path + '.png', animations: 'disabled', scale: 'css', timeout: 60000 })
         if (surface) await checkLegend(p, surface)
         assert(report.wide <= 1 && report.tall <= 1, 'Document exceeds viewport at ' + path)
         // WebKit can round a fractional border-box down by a tenth of a
         // pixel. Report the actual control instead of a generic screenshot diff.
         const undersized = report.buttons.filter((b) => !b.disabled && Math.min(b.w, b.h) < 43.88)
-        assert.deepEqual(
-          undersized,
-          [],
-          'Small touch targets at ' + path + ' ' + JSON.stringify(undersized),
-        )
+        assert.deepEqual(undersized, [], 'Small touch targets at ' + path + ' ' + JSON.stringify(undersized))
         console.log(
           lang,
           view,
@@ -224,11 +339,31 @@ await playTest(
     for (lang of locales) {
       assert(['tw', 'en', 'cn'].includes(lang))
       await resize(...start)
+      if (extended)
+        await page.evaluate(([key, data]) => localStorage.setItem(key, data), [SAVE_KEY, returningProfile()])
       await go(page, site)
       await tap('[data-lang=' + lang + ']')
       await tap('[data-mode=classic]')
+      if (extended) await tap('[data-pick=frog]')
       if (active('home')) {
         await measure('home')
+        if (extended && (!focus || focus.some((n) => ['home-sigma', 'home-duel', 'home-aram'].includes(n)))) {
+          await tap('[data-pick=sigma]')
+          await measure('home-sigma')
+          await tap('[data-mode=duel]')
+          await measure('home-duel')
+          await tap('[data-mode=aram]')
+          await measure('home-aram')
+          await tap('[data-mode=classic]')
+          await tap('[data-pick=frog]')
+        }
+        if (extended && (!focus || focus.includes('home-little'))) {
+          await page.locator('.rules select[name=difficulty]').selectOption('novice')
+          await tap('[data-pick=little]')
+          await measure('home-little')
+          await page.locator('.rules select[name=difficulty]').selectOption('normal')
+          await tap('[data-pick=frog]')
+        }
         if (controller && (!focus || focus.some((name) => name.startsWith('home-pad')))) {
           await connectPad(page)
           await tap('#menu .pad-badge')
@@ -258,15 +393,32 @@ await playTest(
       }
       if (active('prep')) {
         for (const tab of ['rank', 'prep', 'wardrobe', 'backup']) {
+          const extra = { prep: 'runes', wardrobe: 'tryon', backup: 'replace' }[tab]
+          if (focus && ![tab, extra].some((name) => name && focus.includes('prep-' + name))) continue
           await tap('#menu .tools [data-meta=' + tab + ']')
           await wait('.mh-meta[open]')
+          if (extended && tab === 'rank') assert.equal(await page.locator('.mh-rank .match').count(), 12)
           await measure('prep-' + tab)
+          if (extended && tab === 'wardrobe') {
+            await page.locator('.mh-wardrobe select[name=hero]').selectOption('veil')
+            await tap('.mh-wardrobe .dyes button', 2)
+            await tap('.mh-wardrobe .pins button', 2)
+            await measure('prep-tryon')
+          }
           if (tab === 'prep') {
             const alt = '.mh-meta .tabs button'
             if ((await page.locator(alt).count()) >= 2) {
               await tap(alt, 1)
               await measure('prep-runes')
             }
+          }
+          if (extended && tab === 'backup' && (!focus || focus.includes('prep-replace'))) {
+            // Only inspect the confirmation. The running save remains intact.
+            const actions = '.mh-backup .transfer .tools:last-child button'
+            await tap(actions)
+            await tap(actions, 1)
+            await wait('.mh-backup .transfer:not([data-scroll])')
+            await measure('prep-replace')
           }
           await exit('.mh-meta .close')
         }
@@ -278,6 +430,12 @@ await playTest(
         await tap('.bp [data-confirm=ban]')
         await tap('.bp [data-card=frog]:enabled')
         await measure('draft-pick')
+        if (extended) {
+          await tap('.bp [data-filter=farm]')
+          await measure('draft-filter')
+          await tap('.bp [data-filter=all]')
+          await tap('.bp [data-card=frog]:enabled')
+        }
         await tap('[data-confirm=pick]')
         await wait('.bp [data-confirm=ready]')
         await measure('draft-ready')
@@ -292,20 +450,27 @@ await playTest(
       if (active('lobby') || active('battle') || active('tv')) {
         const foot = '.ml-foot .ml-gold:enabled'
         const first = await context.newPage()
-        first.setDefaultTimeout(30000)
+        first.setDefaultTimeout(60000)
         await first.emulateMedia({ reducedMotion: 'reduce' })
         watch(first)
-        const button = (p, sel) => p.locator(sel).first().tap()
+        const button = (p, sel) => tap(sel, 0, p)
         try {
           if (
             active('tv') &&
-            (!focus || focus.some((n) => ['tv-standings', 'tv-history', 'tv-archive'].includes(n)))
+            (!focus || focus.some((n) => /^tv-(standings|wins|damage|kills|feats|history|archive)$/.test(n)))
           ) {
             await go(first, new URL('?spectate=1&voice=0', site).href)
             await wait('[data-party=mvp]', first)
             await button(first, '[data-party=mvp]')
             await wait('.bpdm[data-slide=mvp]', first)
             await measure('tv-standings', first)
+            if (extended) {
+              for (const slide of ['wins', 'damage', 'kills', 'feats']) {
+                await button(first, '[data-party=' + slide + ']')
+                await wait('.bpdm[data-slide=' + slide + ']', first)
+                await measure('tv-' + slide, first)
+              }
+            }
             await button(first, '[data-party=history]')
             await wait('[data-past]', first)
             await measure('tv-history', first)
@@ -325,14 +490,19 @@ await playTest(
           await wait(foot)
           await tap('[data-tier=easy]')
           await measure('lobby-teams')
+          if (extended && active('lobby') && (!focus || focus.includes('lobby-ban'))) {
+            await tap('.ml-ban')
+            await wait('.ml-banning')
+            await measure('lobby-ban')
+            await tap('.ml-ban')
+          }
           if (active('lobby') && (!focus || focus.includes('lobby-qr'))) {
-            await wait('.ml-qr-open')
-            await tap('.ml-qr-open')
+            await tap((await page.locator('.ml-qr-open').isVisible()) ? '.ml-qr-open' : '.ml-qr-zoom')
             await wait('.ml-qr-dialog[open]')
             await measure(
               'lobby-qr',
               page,
-              sizes.filter((key) => key === 'portrait' || key === 'landscape'),
+              desktop ? sizes : sizes.filter((key) => key === 'portrait' || key === 'landscape'),
             )
             await tap('.ml-qr-dialog button')
           }
@@ -347,6 +517,9 @@ await playTest(
             await ready()
             const room = games.at(-1)
             if (active('tv')) {
+              // Only the page being inspected needs a full-resolution WebGL
+              // buffer while rotating a pair of live clients in software.
+              if (desktop) await resize(568, 320)
               await wait('[data-bc-hud]', first)
               await measure('tv-live', first)
               await button(first, '[data-bc-delay]')
@@ -355,8 +528,16 @@ await playTest(
               await button(first, '[data-bc-delay]')
               await wait('[data-bc-delay="0"]', first)
               await first.setViewportSize({ width: 480, height: 270 })
+              if (desktop) await resize(...start)
             }
-            if (active('battle')) {
+            // Results-only comparisons can finish the match immediately.
+            if (
+              active('battle') &&
+              (!focus ||
+                focus.some(
+                  (name) => name.startsWith('battle-') && !['battle-result', 'battle-teams'].includes(name),
+                ))
+            ) {
               await measure('battle-hud')
               const close = async () => {
                 await tap('.mh-dialog [data-close]')
@@ -365,6 +546,11 @@ await playTest(
               await tap('.mh-wallet')
               await wait('.mh-market')
               await measure('battle-shop')
+              if (extended) {
+                await tap('.mh-dialog [data-attr=vamp]')
+                await wait('.mh-shelf .mh-stat')
+                await measure('battle-vamp')
+              }
               await tap('[data-group=physical]')
               await tap('.mh-shelf [data-item]:enabled')
               await wait('.mh-order')
@@ -383,6 +569,16 @@ await playTest(
               await tap('[data-menu]')
               await wait(dismiss)
               await measure('battle-settings')
+              if (extended) {
+                for (const tab of ['display', 'controls']) {
+                  await tap('[data-settings-tab=' + tab + ']')
+                  await measure('battle-settings-' + tab)
+                }
+                await tap('[data-abandon]')
+                await wait('[data-leave]')
+                await measure('battle-leave')
+                await tap('dialog:has([data-leave]) footer [data-dismiss]')
+              }
               await tap(dismiss)
               room.act = (g) => {
                 const victim = g.world.roster.find((u) => !u.bot)
@@ -407,6 +603,11 @@ await playTest(
               )
             await wait('[data-rematch]')
             await measure('battle-result')
+            if (extended && active('battle')) {
+              await tap('.mh-result .tabs button', 1)
+              await wait('.mh-result .team-label')
+              await measure('battle-teams')
+            }
             if (active('tv')) {
               await first.locator('[data-broadcast-report]').waitFor({ timeout: 120000 })
               await measure('tv-report', first)
@@ -417,10 +618,19 @@ await playTest(
           }
           await tap('.ml-back')
           await wait('.ml-actions')
-          if (active('lobby')) {
+          if (active('lobby') && (!focus || focus.some((n) => /^lobby-(duel|bridge|aram)$/.test(n)))) {
+            if (extended) {
+              await tap('.ml-arena[data-mode=duel]')
+              await tap('.ml-actions .ml-gold')
+              await wait(foot)
+              await measure('lobby-duel')
+              await tap('.ml-back')
+              await wait('.ml-actions')
+            }
             await tap('.ml-arena[data-mode=aram]')
             await tap('.ml-actions .ml-gold')
             await wait(foot)
+            if (extended) await measure('lobby-bridge')
             await tap(foot)
             await wait('[data-aram-reroll]')
             await tap('[data-aram-reroll]')
@@ -432,9 +642,137 @@ await playTest(
           await first.close()
         }
       }
+      if (active('duel')) {
+        await go(page, site)
+        await tap('[data-act=rooms]')
+        await page.locator('.ml-player input').fill('奶蛙 · Milky')
+        await tap('.ml-arena[data-mode=duel]')
+        await tap('.ml-actions .ml-gold')
+        await tap('.ml-foot .ml-gold:enabled')
+        await wait('.mh-root.mh-duel')
+        await ready()
+        const room = games.at(-1)
+        // The one-lane board must fit two players without leaving eight
+        // empty rows. Keep the test opponent at spawn during the menus.
+        room.act = (g) => {
+          for (const u of g.world.roster) {
+            if (u.bot) g.setBot(u.id, false)
+            u.gold = 22000
+          }
+        }
+        await measure('duel-hud')
+        // The game cancels an open signal wheel on resize. Reopen it via
+        // ordinary input in each viewport, including the initial one.
+        const openSignals = async () => {
+          if (await page.locator('[data-signals-toggle][aria-expanded=true]').count())
+            await page.keyboard.press('Escape')
+          await tap('[data-signals-toggle]')
+          await wait('.mh-pings [data-emotes]')
+        }
+        await measure('duel-pings', page, sizes, openSignals)
+        await measure('duel-emotes', page, sizes, async () => {
+          await openSignals()
+          await tap('[data-emotes]')
+          await wait('[data-signals-back]')
+        })
+        if (await page.locator('[data-signals-toggle][aria-expanded=true]').count())
+          await page.keyboard.press('Escape')
+        await tap('.mh-score b:first-of-type')
+        await wait('.mh-board')
+        await measure('duel-score')
+        await tap('.mh-dialog [data-close]')
+        await tap('.mh-wallet')
+        await tap('[data-attr=vamp]')
+        const results = page.locator('.mh-shelf [data-item]:enabled')
+        await results.first().waitFor()
+        for (const index of [0, 1]) {
+          const item = await results.nth(index).getAttribute('data-item')
+          await tap('.mh-shelf [data-item=' + item + ']')
+          await tap('.mh-order')
+          await wait('[data-cancel-order=' + item + ']')
+        }
+        await measure('duel-orders')
+        room.act = (g) => {
+          for (const u of g.world.roster) {
+            u.items = [...recommended(u.hero, 'duel')]
+            refresh(u, true)
+          }
+        }
+        await tap('.mh-market footer [data-slot="5"]')
+        await wait('.mh-swaps [data-swap]')
+        await measure('duel-swap')
+        await tap('.mh-dialog [data-close]')
+        room.act = (g) =>
+          g.down(
+            g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
+            g.world.roster[0],
+          )
+        await wait('[data-rematch]')
+        await measure('duel-result')
+      }
+      if (active('bridge')) {
+        await go(page, site)
+        await tap('[data-act=rooms]')
+        await page.locator('.ml-player input').fill('小綠 Milky')
+        await tap('.ml-arena[data-mode=aram]')
+        await tap('.ml-actions .ml-gold')
+        const code = await page.locator('.ml-code b').innerText()
+        const startGame = '.ml-foot .ml-gold:enabled'
+        await tap(startGame)
+        await wait('[data-aram-reroll]')
+        await tap(startGame)
+        const cards = '.ma-draft:not([hidden]) [data-augment]'
+        await wait(cards)
+        await ready()
+        const room = games.at(-1)
+        room.act = (g) => {
+          g.world.roster[0].gold = 11000
+        }
+        await measure('bridge-hand')
+        await tap('[data-fold-hand]')
+        await page.locator('.ma-options').waitFor({ state: 'hidden' })
+        await measure('bridge-folded')
+        await tap('[data-fold-hand]')
+        await tap(cards, 1)
+        await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+        await tap('.mh-wallet')
+        await tap('[data-item=cappa]')
+        await wait('.mh-trade[data-buy=cappa]:enabled')
+        await measure('bridge-shop')
+        await tap('.mh-trade')
+        await page.locator('[data-caps]').filter({ hasText: '×1' }).waitFor()
+        await tap('.mh-dialog [data-close]')
+        room.act = (g) => {
+          for (const [i, u] of g.world.roster.entries()) {
+            delete u.offer
+            u.items = [...recommended(u.hero, 'aram')]
+            u.hats = i === 0 ? 50 : i + 1
+            u.augments = ['goose', i % 2 ? 'micro' : 'colossus', 'chain', i % 2 ? 'comet' : 'hatter']
+            u.level = 15
+            refresh(u, true)
+          }
+        }
+        await wait('.mh-quick [data-buy=cappa]')
+        await measure('bridge-hats')
+        await tap('.mh-score b:first-of-type')
+        await wait('.mh-board .ma-loadout')
+        await measure('bridge-score')
+        await tap('.mh-dialog [data-close]')
+        if (!focus || focus.includes('bridge-tv')) {
+          await go(page, new URL('?spectate=1&room=' + code + '&voice=0', site).href)
+          await page.locator('.bc-roster .ma-loadout').filter({ hasText: '×50' }).waitFor()
+          await measure('bridge-tv')
+        }
+        room.act = (g) =>
+          g.down(
+            g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
+            g.world.roster[0],
+          )
+      }
     }
   },
   start,
   webkit,
   makeHost,
+  { mouse: desktop },
 )

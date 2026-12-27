@@ -29,6 +29,36 @@ A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb posi
 - Keep ARAM hands between the wallet, joystick and skill fan. All three cards must be reachable at 568 × 320 and 320 × 568. Fold and reopen with touch and a single Joy-Con. Inspect all ten public loadouts on TV and keep private offers out of rival frames. Keep the real count after the 22-hat rendering limit. Classic and Duel have no hands or hats.
 - Preserve five primary pointer downs on the home logo within 2.5 s or match `<time>` within 2 s. This session-only toggle adds no VFX or XP. Round gold to integers and redact the state from opponent and TV snapshots. Keep normal scoreboard gestures intact.
 
+## Desktop layout checks
+
+Use the 1280 × 800 laptop as the starting point. Inspect an actual mouse viewport at 1440 × 900, 1512 × 982 and 1920 × 1080 too. Keep the compact layouts available below 1152 × 680 or 4∶3. Scope mouse-specific sizing to a fine pointer. Check touch, a paired controller and spectator screens independently.
+
+- Keep the hero name and build clear of the drag area. The pedestal needs space between the hero and mode cards. Leave seven complete portraits visible, or nine above 1680 px, and check the carousel at both ends. Test Sigma, Little Frog, the tallest model and the wardrobe with accessories.
+- Balance the two teams around the picker in a room. Check the filtered draft, spare heroes, all six spells, difficulty, QR code, leave and ready buttons. Change focus with the controller and keep both the cursor and the button legend visible.
+- Keep the scoreboard centered. Leave clearance between quick buy and the joystick, and between the ARAM hand and every action. Show all ten loadouts and all ten result rows. Check both preorders, a full inventory, long English item names, prices and the component tree. The three shop panes stay anchored at the upper left.
+- Inspect live and delayed spectator views, standings, history and the report. Recheck touch at 852 × 393, 393 × 852, 320 × 568 and 1024 × 768 and TV at 1600 × 900. Inspect images and geometry together. Overflow candidates include decorative marks and keycaps.
+
+Build the previous client separately and set `PREVIOUS_DIST` to its absolute output directory. Run the current capture harness against each build. It starts disposable loopback rooms and leaves the live service alone. Set `REVIEW` to change the output directory.
+
+```sh
+npm run build
+npm run test:desktop-controls
+MOBILE_WEBKIT=1 npm run test:desktop-controls
+export REVIEW=test-results/1.13.0
+export PAD_SCREENS=home,home-pad,home-pad-test,prep-wardrobe,prep-prep,draft-pick,draft-aram,lobby-teams,lobby-aram,battle-hud,battle-shop,battle-vamp,battle-order,battle-score,battle-result,bridge-hand,bridge-hats
+for phase in before after; do
+  client="$PWD/dist"
+  if [ "$phase" = before ]; then client="${PREVIOUS_DIST:?Set PREVIOUS_DIST first}"; fi
+  DIST="$client" SHOTS="$REVIEW/$phase/desktop" npm run test:desktop
+  DIST="$client" SHOTS="$REVIEW/$phase/controller" PAD_LAYOUT=1 SCREENS=home,prep,draft,lobby,battle,bridge CAPTURE="$PAD_SCREENS" npm run test:desktop
+done
+npm run review:desktop
+VIEWS=landscape,portrait,tiny,tablet,desktop,tv SHOTS="$REVIEW/touch" npm run test:layout
+MOBILE_WEBKIT=1 VIEWS=landscape,portrait,tiny,tablet,desktop,tv SHOTS="$REVIEW/webkit" npm run test:layout
+```
+
+Open `Desktop-Review.html` in the review directory. Drag the divider or use B, S and A for before, split and after. Use `SCREENS`, `VIEWS`, `LANGS` and `CAPTURE` to rerun a subset into the same directory. Inspect every pair and investigate any mismatch. Keep captures local. The generated report, invites and fixture state stay out of source control and releases.
+
 ## Audio
 
 - Use the shared AudioContext. Retry on a genuine touch release or click even if an earlier resume is pending. Mute and backgrounding release the audio session. Resume one song on return. Avoid media elements and duplicate loops.

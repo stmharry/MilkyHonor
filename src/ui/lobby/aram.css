@@ -239,3 +239,34 @@
   color: var(--ui-gold);
   background: var(--ui-pressed);
 }
+
+@container ml-desktop (min-width: 1100px) and (min-height: 640px) {
+  .ml-lobby .ml-aram-hand {
+    --ml-card-height: min(27%, 7.5em);
+    grid-template-rows: var(--ml-card-height) auto minmax(0, 1fr) auto max(var(--tap), min(18%, 4.2em));
+    gap: 0.65em;
+  }
+  .ml-lobby .ml-aram-card {
+    gap: 0.65em;
+    padding-inline: 0.8em;
+  }
+  .ml-lobby .ml-aram-card .ml-btn {
+    min-width: 4.5em;
+  }
+  /* The room fills the bench in groups of five. Give the second row
+     room for portraits and names without pushing the spells down. */
+  .ml-lobby .ml-aram-hand:has(.ml-reserve:nth-child(6)) {
+    --ml-card-height: min(22%, 6em);
+    gap: 0.45em;
+  }
+  .ml-lobby .ml-bench {
+    grid-auto-rows: minmax(var(--tap), 1fr);
+    gap: 0.5em;
+  }
+  .ml-lobby .ml-reserve img {
+    max-height: 6em;
+  }
+  .ml-lobby .ml-bench .ml-reserve span {
+    font-size: 0.8em;
+  }
+}

@@ -555,3 +555,64 @@ body[data-page='draft'] #spot {
     column-gap: 3px;
   }
 }
+
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
+  body[data-page='draft'] #spot {
+    /* At 32vw the scaled rim spans at most 33.3vw, clear of the board. */
+    --rim-scale: 0.78;
+    height: 45%;
+  }
+  .bp {
+    --head: clamp(76px, 10dvh, 104px);
+    --foot: clamp(82px, 11.5dvh, 122px);
+    --g: clamp(10px, 1.45dvh, 17px);
+    font-size: clamp(16px, min(1.37vw, 2.25dvh), 24px);
+  }
+  .bp-caption {
+    top: calc(var(--head) + var(--safe-top) + 3.6dvh);
+  }
+  .bp-board .roster-filters button {
+    min-height: clamp(var(--tap), 5.8dvh, 60px);
+  }
+  .bp-scroll {
+    padding: 5px;
+  }
+  .bp-board .roster-grid button svg {
+    left: 0.25em;
+    bottom: 0.25em;
+  }
+  .bp-board .roster-grid strong {
+    min-height: 2em;
+    padding: 0.22em 0.38em;
+    font-size: 0.92em;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+  /* Align portraits even when English names wrap on the six-column board. */
+  .bp-board .roster-grid:has(> :nth-child(7)) strong:lang(en) {
+    min-height: 2.72em;
+    font-size: 0.88em;
+  }
+  .bp-board .roster-grid:not(:has(> :nth-child(7))) strong {
+    font-size: 1.04em;
+  }
+  .bp-side {
+    gap: calc(0.6 * var(--g));
+  }
+  .bp-seat div {
+    gap: 0.24em;
+  }
+  .bp-seat > svg {
+    height: 1.7em;
+  }
+  .bp-ready select {
+    height: clamp(48px, 5.8dvh, 60px);
+  }
+  .bp-bottom button {
+    height: clamp(54px, 7.4dvh, 78px);
+    border-radius: var(--ui-radius);
+  }
+  .bp-bottom [data-confirm] {
+    width: min(28%, 450px);
+  }
+}

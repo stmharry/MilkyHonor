@@ -374,3 +374,36 @@ body[data-page='aram-draft'] #spot {
     display: none;
   }
 }
+
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
+  body[data-page='aram-draft'] {
+    --aram-bottom: calc(clamp(82px, 11.5dvh, 122px) + var(--safe-bottom));
+    --aram-roll: 16dvh;
+  }
+  body[data-page='aram-draft'] #spot {
+    /* Leave a gutter on both sides of the 46vw stage. */
+    --rim-scale: 0.79;
+  }
+  .aram-draft {
+    --gap: clamp(9px, 1.35dvh, 16px);
+    font-size: clamp(16px, min(1.4vw, 2.25dvh), 24px);
+  }
+  .aram-card img {
+    object-position: center bottom;
+  }
+  .aram-card span {
+    padding: 0.42em 0.36em;
+  }
+  .aram-draft [data-aram-reroll] {
+    align-self: end;
+    margin-bottom: 2.2dvh;
+    height: clamp(54px, 7.4dvh, 78px);
+  }
+  .aram-bottom :is(button, label) {
+    height: clamp(54px, 7.4dvh, 78px);
+    max-height: none;
+  }
+  .aram-bottom [data-aram-start] {
+    width: min(28%, 450px);
+  }
+}

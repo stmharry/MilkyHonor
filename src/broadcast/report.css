@@ -596,3 +596,43 @@
     display: none;
   }
 }
+
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) and (pointer: fine) {
+  .br-report {
+    --gap: clamp(12px, 1.6dvh, 22px);
+    font-size: clamp(15px, 1.16vw, 21px);
+  }
+  .br-wrap {
+    width: min(100%, 1840px);
+  }
+  .br-panel h2 {
+    padding-block: .55em;
+  }
+  .br-plot {
+    font-size: clamp(13px, .94vw, 16px);
+  }
+  /* Long axis labels can use the inset between the chart and its panel. */
+  .br-plot > svg {
+    overflow: visible;
+  }
+  .br-key,
+  .br-board thead,
+  .br-who small,
+  .br-star small {
+    font-size: .94em;
+  }
+  .br-timeline li {
+    padding-block: .58em;
+    font-size: 1em;
+  }
+  .br-board {
+    overflow-x: auto;
+  }
+  .br-board :is(th, td) {
+    padding-block: .38em;
+  }
+  .br-who div {
+    width: auto;
+    max-width: 15em;
+  }
+}

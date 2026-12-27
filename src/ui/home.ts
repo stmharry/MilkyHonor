@@ -295,7 +295,7 @@ export class Home {
               )
               .join('')}</select></label>
           </div>
-          <span data-difficulty-bonus role="status"></span>
+          <div class="rule-stats"><span class="stat-label">${t('屬性倍率', 'Stat scaling', '属性倍率')}</span><span data-difficulty-bonus role="status"></span></div>
         </div>
         ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button><button data-act="spectate" title="${t('觀戰 · 導播', 'Watch a broadcast', '观战 · 导播')}">${icon('eye', 25)}${t('觀戰', 'Watch', '观战')}</button>` : ''}</div>` : ''}
         <button class="launch" data-act="play"><span>${flower}${p.mode === 'aram' ? roll : t('開始對戰', 'Play now', '开始对战')}${flower}</span></button>
@@ -315,10 +315,21 @@ export class Home {
     )
     const rail = this.host.querySelector<HTMLElement>('.scrollcast')!
     rail.scrollLeft = this.scroll
+    let snapTimer = 0
     rail.addEventListener(
       'wheel',
       (e) => {
         if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
+        // Let fine vertical wheel deltas accumulate between portrait stops.
+        // Horizontal swipes and trackpad scrolls already do this natively.
+        if (snapTimer || getComputedStyle(rail).scrollSnapType !== 'none') {
+          rail.style.scrollSnapType = 'none'
+          clearTimeout(snapTimer)
+          snapTimer = window.setTimeout(() => {
+            rail.style.removeProperty('scroll-snap-type')
+            snapTimer = 0
+          }, 100)
+        }
         rail.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 25 : 1)
         e.preventDefault()
       },

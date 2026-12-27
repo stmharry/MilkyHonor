@@ -418,3 +418,38 @@
   .bpdm .bpdm-link { padding-top: .36em; }
   .bpdm .bpdm-head strong { font-size: 1.85em; }
 }
+
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) and (pointer: fine) {
+  /* Fit five complete entries in the scrollport, with four gaps between them.
+     Rows can still grow if the available height or text needs it. */
+  .bpdm .bpdm-ladder {
+    gap: 1.5cqh;
+  }
+  .bpdm .bpdm-row,
+  .bpdm .bpdm-past {
+    min-height: max(var(--tap), 18.8cqh);
+    padding-block: .35em;
+    align-content: center;
+  }
+  .bpdm .bpdm-past {
+    margin-bottom: 1.5cqh;
+    font-size: min(1.65cqw, 25px);
+  }
+  .bpdm .bpdm-who small,
+  .bpdm .bpdm-mode small {
+    font-size: .9em;
+  }
+  @container (height >= 410px) {
+    .bpdm .bpdm-link {
+      font-size: 1em;
+    }
+    /* The MVP and kills lists often have only one or two runners-up. */
+    .bpdm-ladder:has(> :last-child:nth-child(-n + 3)) .bpdm-row {
+      min-height: 24cqh;
+      column-gap: .65em;
+    }
+    .bpdm-ladder:has(> :last-child:nth-child(-n + 3)) img {
+      width: 3.55em;
+    }
+  }
+}

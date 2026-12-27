@@ -1132,3 +1132,82 @@
     font-size: 11px;
   }
 }
+
+/* Scope the desktop layout to the lobby itself. Seats and ARAM hands are
+   also size containers, so an unnamed query here would measure those. */
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) and (pointer: fine) {
+  .ml-lobby {
+    container-name: ml-desktop;
+  }
+}
+@container ml-desktop (min-width: 1100px) and (min-height: 640px) {
+  .ml-lobby .ml-panel {
+    --tap: clamp(44px, 5.6dvh, 54px);
+    --ml-gap: 0.85em;
+    font-size: clamp(16px, min(1.4cqw, 2.3cqh), 22px);
+  }
+  .ml-lobby .ml-entry {
+    width: min(94cqw, 50em);
+  }
+  .ml-lobby .ml-side {
+    padding: 1.25em;
+  }
+  .ml-lobby .ml-switch,
+  .ml-lobby .ml-modes {
+    gap: 0.55em;
+  }
+  .ml-lobby .ml-arena {
+    gap: 0.32em;
+  }
+  .ml-lobby .ml-actions .ml-gold,
+  .ml-lobby .ml-foot .ml-gold {
+    min-height: max(var(--tap), 2.8em);
+  }
+  .ml-lobby .ml-room {
+    width: min(94cqw, 63em);
+    height: min(89cqh, 40em);
+  }
+  .ml-lobby .ml-with-qr {
+    width: min(94cqw, 78em);
+    grid-template-columns: minmax(0, 1fr) 20%;
+  }
+  .ml-lobby .ml-with-qr .ml-foot .ml-gold {
+    min-width: 20%;
+  }
+  .ml-lobby .ml-qr-dialog {
+    font-size: clamp(18px, 2.5cqh, 24px);
+  }
+
+  /* Two seat columns share half the table. Align the six spell buttons
+     with the six portraits above them, including the outside edges. */
+  .ml-lobby .ml-room .ml-table {
+    grid-template-columns: 1fr 2fr 1fr;
+  }
+  .ml-lobby .ml-table:not(.ml-duel) .ml-team {
+    grid-template-rows: var(--tap) repeat(5, minmax(var(--tap), 1fr));
+  }
+  .ml-lobby .ml-duel .ml-team {
+    grid-template-rows: var(--tap) minmax(0, 1fr);
+  }
+  .ml-lobby .ml-team,
+  .ml-lobby .ml-draft {
+    gap: 0.6em;
+  }
+  .ml-lobby .ml-roster,
+  .ml-lobby .ml-spells {
+    gap: 0.5em;
+  }
+  .ml-lobby .ml-table:not(.ml-duel) .ml-seat {
+    padding-inline: 0.45em;
+    gap: 0.45em;
+  }
+  .ml-lobby .ml-classic .ml-lane {
+    font-size: 0.85em;
+  }
+  .ml-lobby .ml-draft {
+    padding-inline: 0;
+  }
+  .ml-lobby .ml-draft-title strong {
+    line-height: 1.1;
+  }
+}

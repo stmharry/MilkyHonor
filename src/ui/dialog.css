@@ -128,3 +128,60 @@
     padding-block: 3px;
   }
 }
+
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
+  .prompt:has(> section > .skill-row) {
+    width: 38em;
+    font-size: clamp(16px, 2.1dvh, 21px);
+  }
+  .prompt .skill-row {
+    padding-inline: 0.85em;
+    gap: 1em;
+  }
+  .prompt article.skill-row {
+    min-height: 6.5em;
+  }
+  .prompt article.skill-row .medallion {
+    width: 4em;
+    height: 4em;
+  }
+  .prompt .skill-row > div {
+    flex: 1;
+  }
+  .prompt .skill-row small {
+    font-variant-numeric: tabular-nums;
+  }
+  .prompt .skill-row p {
+    text-wrap: balance;
+  }
+  .prompt button.skill-row:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .prompt:has(> section > .guide) {
+    width: 50em;
+    font-size: clamp(16px, 2.1dvh, 20px);
+    line-height: 1.5;
+  }
+  /* Keep the opening view on whole lines. Each row adds one line of
+     padding, and the inset rule doesn't add to the row height. */
+  .prompt > section:has(> .guide) {
+    padding-block: 0.75em 0;
+    margin-bottom: 1em;
+    max-height: 72dvh;
+    max-height: round(down, min(72dvh, 27lh), 1lh);
+  }
+  .prompt .guide article {
+    display: grid;
+    grid-template-columns: 9.5em minmax(0, 1fr);
+    gap: 1.25em;
+    padding: 0.75em 0;
+    border: 0;
+    box-shadow: inset 0 -1px var(--ui-line);
+  }
+  .prompt .guide :is(h3, p) {
+    margin: 0;
+    font-size: 1em;
+    text-wrap: pretty;
+  }
+}

@@ -14,6 +14,7 @@ export async function playTest(
   size = [844, 390],
   mobileWebKit = false,
   makeHost = createGameServer,
+  { mouse = false } = {},
 ) {
   const out = resolve(process.env.SHOTS || 'test-results/' + label)
   mkdirSync(out, { recursive: true })
@@ -27,13 +28,18 @@ export async function playTest(
     ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
     : await browser()
   try {
-    console.log(label, b.browserType().name(), b.version(), mobileWebKit ? "iPhone 13 emulation" : "touch viewport")
+    console.log(
+      label,
+      b.browserType().name(),
+      b.version(),
+      mouse ? 'desktop mouse' : mobileWebKit ? 'iPhone 13 emulation' : 'touch viewport',
+    )
     const newContext = (width, height) => {
       const viewport = { width, height }
       return b.newContext({
-        ...(mobileWebKit ? { ...devices['iPhone 13'], screen: viewport } : {}),
+        ...(mobileWebKit && !mouse ? { ...devices['iPhone 13'], screen: viewport } : {}),
         viewport,
-        hasTouch: true,
+        hasTouch: !mouse,
         acceptDownloads: true,
       })
     }
@@ -54,7 +60,10 @@ export async function playTest(
       await p.screenshot({ path: join(out, name + '.png'), animations: 'disabled', timeout: 60000 })
       console.log('Captured', name)
     }
-    const tap = (q, i = 0) => page.locator(q).nth(i).tap()
+    const tap = (q, i = 0, p = page) => {
+      const target = p.locator(q).nth(i)
+      return mouse ? target.click() : target.tap()
+    }
     const resize = (width, height) => page.setViewportSize({ width, height })
     const actions = { page, context, newContext, site, tap, watch, shot, resize, ready, b, game, out }
     await page.goto(site)

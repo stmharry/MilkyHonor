@@ -1019,3 +1019,215 @@ dialog.mh-meta {
     font-size: 1.12em;
   }
 }
+
+/* The desktop canvas grows with both dimensions. Reserve a smaller reading
+   measure for backup codes, and share the wardrobe width with the 3D stage. */
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
+  dialog.mh-meta {
+    width: min(84vw, 1380px);
+    height: min(89dvh, 940px);
+    font-size: clamp(15px, min(1.215vw, 1.99dvh), 20px);
+    --control: clamp(var(--tap), 5.35dvh, 56px);
+    --gap: clamp(10px, 1.65dvh, 18px);
+    --pad: clamp(18px, 2.5dvh, 28px);
+  }
+  .mh-meta button.close {
+    height: var(--control);
+  }
+  .mh-meta header :is(h2 svg, .coin svg) {
+    width: 1.12em;
+    height: 1.12em;
+  }
+  .mh-meta select {
+    padding-inline: 0.9em 1.85em;
+  }
+  .mh-meta .history .scroll {
+    --games: 8;
+    min-height: 0;
+  }
+  .mh-meta .match {
+    min-height: calc(100% / var(--games));
+    grid-template-columns: auto 1.25fr 1fr 0.74fr auto;
+    padding: 0.4em 0.68em;
+  }
+  .mh-meta .medal {
+    font-size: 0.8em;
+  }
+  .mh-meta .ladder {
+    gap: 0.66em;
+  }
+  .mh-meta .stars svg {
+    width: 1.55em;
+    height: 1.55em;
+  }
+  .mh-meta .ladder small {
+    max-width: 22em;
+    text-wrap: balance;
+  }
+  .mh-prep .surface {
+    gap: clamp(9px, 1.38dvh, 16px);
+  }
+  .mh-prep :is(.six, .detail, .catalog) {
+    font-size: 1em;
+  }
+  .mh-prep .slot > svg {
+    width: 3.4em;
+    height: 3.4em;
+  }
+  .mh-prep .item > svg {
+    width: 3em;
+    height: 3em;
+  }
+  .mh-prep button.slot {
+    gap: 0.45em;
+    padding: 0.54em 0.4em;
+  }
+  .mh-prep .slot span {
+    margin-block: auto;
+  }
+  .mh-prep .catalog {
+    --rows: 3;
+    --gutter: 0.55em;
+    grid-template-columns: repeat(auto-fill, minmax(13em, 1fr));
+    gap: var(--gutter);
+    /* Use the available height as a floor. Long names can still grow a row. */
+    grid-auto-rows: minmax(calc((100% + var(--gutter)) / var(--rows) - var(--gutter)), max-content);
+    scrollbar-gutter: stable;
+  }
+  .mh-prep button.item {
+    min-height: max(3.65em, var(--control));
+    padding: 0.38em 0.62em;
+    gap: 0.64em;
+    line-height: 1.22;
+  }
+  .mh-prep .rune-page {
+    display: grid;
+    grid-template-rows: auto auto auto minmax(11em, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--gap);
+  }
+  .mh-prep .rune-page .tools {
+    padding-block: 0.9em;
+    gap: 0.9em;
+  }
+  .mh-prep .rune-page .tools button {
+    min-width: 7.5em;
+  }
+  .mh-prep .rune-page .rune {
+    font-size: 1.1em;
+    gap: 0.7em;
+    padding: 1em;
+  }
+  .mh-prep .rune-page .rune svg {
+    width: 1.6em;
+    height: 1.6em;
+  }
+  .mh-prep .rune-page .three:last-child .rune {
+    flex-direction: column;
+    padding-block: 0.45em;
+    gap: 0.5em;
+  }
+  .mh-prep .three:last-child .rune svg {
+    width: 2.25em;
+    height: 2.25em;
+    filter: drop-shadow(0 2px 6px #00131c80);
+  }
+  dialog.mh-meta.mh-backup {
+    width: min(53em, 80vw);
+    height: min(34em, 76dvh);
+  }
+  .mh-meta.mh-backup:has(.transfer:not([data-scroll])) {
+    height: min(24em, 70dvh);
+  }
+  .mh-meta .transfer {
+    width: min(100%, 41em);
+    line-height: 1.5;
+  }
+  .mh-meta .transfer p {
+    text-wrap: balance;
+  }
+  .mh-meta .transfer [role='status']:empty {
+    display: none;
+  }
+  .mh-meta .transfer textarea {
+    height: 30%;
+    padding: 0.9em;
+    border-color: var(--ui-rule);
+  }
+  .mh-meta .transfer .tools button {
+    min-width: 10em;
+  }
+  body[data-page='wardrobe'] {
+    --rack-width: min(60vw, 1200px);
+    --studio: calc(100vw - var(--right) - var(--rack-width));
+  }
+  body[data-page='wardrobe'] #spot {
+    left: calc(var(--studio) * 0.5);
+    width: var(--studio);
+    bottom: 31.5%;
+    height: 57%;
+    --rim-scale: 0.685;
+  }
+  dialog.mh-meta.mh-wardrobe {
+    width: var(--rack-width);
+    margin-right: var(--right);
+  }
+  .mh-meta .sample {
+    gap: 0.36em;
+    padding-inline: 0.42em;
+    line-height: 1.23;
+    text-wrap: balance;
+  }
+  .mh-meta .sample > svg {
+    width: clamp(40px, 6.6dvh, 76px);
+    height: auto;
+  }
+  .mh-meta .dye {
+    height: clamp(32px, 5.2dvh, 62px);
+  }
+  .mh-meta .sample .coin {
+    font-size: 0.95em;
+  }
+  /* Ten players, two team dividers and sticky headings share the report.
+     Keep the chart and table in the same frame as the user changes tabs. */
+  dialog.mh-meta.mh-result {
+    height: min(91dvh, 1000px);
+    --gap: clamp(8px, 1.2dvh, 15px);
+    --pad: clamp(14px, 2dvh, 24px);
+  }
+  .mh-result .board table {
+    line-height: 1.14;
+    font-size: clamp(14px, min(.96em, 1.84dvh), 19px);
+  }
+  .mh-result .board:has(tbody tr:nth-child(6)) table {
+    height: 100%;
+  }
+  .mh-result .board :is(td, th) {
+    padding-block: .16em;
+  }
+  .mh-result .board :is(th, .team-label td) {
+    height: 1.8em;
+  }
+  .mh-result .board .face {
+    width: 2.16em;
+    height: 2.16em;
+  }
+  .mh-result .board td span {
+    max-width: 12em;
+  }
+  .mh-result .board td small {
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .mh-result .hero-result h3 {
+    text-wrap: balance;
+  }
+}
+@media (min-width: 1152px) and (min-height: 965px) and (min-aspect-ratio: 4/3) {
+  .mh-meta .history .scroll {
+    --games: 9;
+  }
+  .mh-prep .catalog {
+    --rows: 4;
+  }
+}

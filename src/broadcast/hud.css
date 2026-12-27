@@ -944,3 +944,44 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   }
   .bc-vision > svg { display: none; }
 }
+
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) and (pointer: fine) {
+  .bc-hud {
+    --rail: 14.75em;
+  }
+  .bc-hud:has(.ma-loadout) {
+    --rail: 15.75em;
+  }
+  .bc-detail bdi {
+    font-size: .98em;
+  }
+  .bc-face kbd,
+  .bc-stats {
+    font-size: .8em;
+  }
+  /* Keep the controller badge beside Auto-follow and all three kill notices
+     below those controls, above the first player on the red team. */
+  .bc-board {
+    width: min(56em, 100% - max(32em, 470px));
+  }
+  .bc-hud [data-bc-feed] {
+    top: max(calc(var(--tap) + 2em), 3.9em);
+    flex-direction: row;
+  }
+  /* Let the play-by-play expand between the rosters without covering slots. */
+  .bc-expanded .bc-bottom {
+    inset-inline: calc(var(--rail) + 1.4em);
+    display: grid;
+    grid-template-columns: 1fr auto;
+  }
+  .bc-expanded .bc-commentary {
+    display: contents;
+  }
+  .bc-expanded [data-bc-calls] {
+    grid-area: 1/1/2/-1;
+    padding-inline: .55em;
+  }
+  .bc-expanded [data-bc-history] {
+    justify-self: start;
+  }
+}

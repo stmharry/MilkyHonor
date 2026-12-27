@@ -238,6 +238,9 @@ export class Showcase {
       // Wardrobe, draft and landscape still anchor the feet at the bottom.
       const fullStage = h > w && document.body.dataset.page === 'home'
       const px = fullStage ? Math.min(r.height / 5.1, r.width / 4.4) : Math.min(r.height / 2.7, r.width / 3.2)
+      // A narrower pedestal leaves the flanking controls clear without
+      // shrinking the figure or changing the camera angle on wide screens.
+      this.dais.root.scale.setScalar(Number(getComputedStyle(this.anchor).getPropertyValue('--rim-scale')) || 1)
       const feet = fullStage ? r.top + r.height / 2 + 0.52 * px : r.bottom
       const row = feet - h * 0.5
       const col = r.left + r.width * 0.5 - w * 0.5
