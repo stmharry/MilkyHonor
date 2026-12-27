@@ -1,0 +1,1 @@
+export{t as Panels}from"./panels-a7N4-4ds.js";
