@@ -182,6 +182,13 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
         await ready(p)
         await p.locator('[data-act=settings]').click()
         assert.equal(await p.locator('.rotate-view[open]').count(), 0)
+        const track = await p.locator('.preferences .music-choice').boundingBox()
+        const next = await p.locator('.preferences [data-next-track]').boundingBox()
+        assert(track && next && track.y + track.height <= next.y)
+        assert(
+          Math.abs(track.x - next.x) < 1 && Math.abs(track.width - next.width) < 1,
+          'The stacked track picker must fill the row above Next Track',
+        )
         await shot('narrow-mouse', p)
       } finally {
         await desktop.close()
