@@ -2,6 +2,7 @@
 // Only the loopback test host supplies gold for a late-game inventory.
 import { strict as assert } from 'node:assert'
 import { setTimeout as pause } from 'node:timers/promises'
+import { openingGate } from '../src/sim/rules.ts'
 import { buildPresets, items } from '../src/sim/items.ts'
 import { SAVE_KEY } from '../src/meta/profile.ts'
 import { playTest } from './play-test.mjs'
@@ -128,7 +129,7 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resize }) 
   assert.equal(me.hero, 'frog')
   assert.deepEqual(me.build, personal)
   const actual = () => seat.frame?.roster.find(u => u.id === me.id)
-  await until(() => actual() && seat.frame.time > 2.1, 'simulation started')
+  await until(() => actual() && seat.frame.time > openingGate('duel'), 'simulation started', 30)
   await tap('.mh-wallet')
   await page.locator('.mh-market').waitFor()
   assert.deepEqual(await shelf(), personal)

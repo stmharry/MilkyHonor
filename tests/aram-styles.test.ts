@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { CHOICE_SECONDS, deal } from '../src/sim/augments.ts'
+import { BOT_CHOICE_SECONDS, deal } from '../src/sim/augments.ts'
 import { Bots } from '../src/sim/bots.ts'
 import { bridgeTurn, preferred } from '../src/sim/bridge.ts'
 import { Game } from '../src/sim/game.ts'
@@ -188,7 +188,7 @@ test('flanks avoid unescorted towers and converge inside basic range', () => {
   }
 })
 
-test('bot styles choose differently from identical hands without changing deals or human timeouts', () => {
+test('bot styles choose differently from identical hands without changing deals or forcing human picks', () => {
   const g = scene(['frog', 0, 45])
   const f = g.world
   const [u] = f.roster
@@ -199,10 +199,10 @@ test('bot styles choose differently from identical hands without changing deals 
     u.level = 15
     u.augments = []
     delete u.offer
-    bridgeTurn(g, u, 72, true, style)
-    assert.deepEqual(u.offer, deal(72, u.id, 0, f.time))
-    u.offer = { level: 3, choices: ['thorn', 'drift', 'cheer'], until: f.time + CHOICE_SECONDS - 1 }
-    bridgeTurn(g, u, 72, true, style)
+    bridgeTurn(g, u, 72, style)
+    assert.deepEqual(u.offer, deal(72, u.id, 0, f.time + BOT_CHOICE_SECONDS))
+    u.offer = { level: 3, choices: ['thorn', 'drift', 'cheer'], until: f.time }
+    bridgeTurn(g, u, 72, style)
     silver.add(u.augments[0])
     u.build = []
     u.offer = { level: 7, choices: ['barrier', 'chain', 'tempo'], until: 50 }
@@ -211,19 +211,19 @@ test('bot styles choose differently from identical hands without changing deals 
     const hand = {
       level: 15,
       choices: ['blood', 'hatter', 'bunker'],
-      until: f.time + CHOICE_SECONDS - 1,
+      until: f.time,
     } as const
     u.offer = { ...hand, choices: [...hand.choices] }
     assert.equal(preferred(u, 'fighter'), 0)
-    bridgeTurn(g, u, 72, true, style)
+    bridgeTurn(g, u, 72, style)
     picks.add(u.augments[3])
     u.augments.pop()
     u.offer = { ...hand, choices: [...hand.choices] }
-    bridgeTurn(g, u, 72, false, style)
-    assert(u.offer)
-    u.offer.until = f.time
-    bridgeTurn(g, u, 72, false, style)
-    assert.equal(u.augments[3], 'blood')
+    g.setBot(u.id, false)
+    bridgeTurn(g, u, 72, style)
+    assert.equal(u.offer.until, 0)
+    assert.equal(u.augments.length, 3)
+    g.setBot(u.id, true)
     u.hats = 4
     u.offer = { ...hand, choices: [...hand.choices] }
     assert.equal(preferred(u, 'fighter', style), 1)

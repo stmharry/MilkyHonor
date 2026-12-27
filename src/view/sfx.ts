@@ -241,6 +241,11 @@ export class Sfx {
   }
 
   play(id: string) {
+    // Keep a newly earned hand audible without displacing combat sounds.
+    if (id === 'draw') {
+      if (this.audible) this.mix?.play('marker', { gain: 0.62, rate: 1.2, priority: 1 })
+      return
+    }
     if (id === 'victory' || id === 'win') return this.stinger('win', 0.86)
     if (id === 'defeat' || id === 'lose') return this.stinger('lose', 0.86)
     const key = ['close', 'cancel', 'back'].includes(id)

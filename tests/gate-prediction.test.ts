@@ -36,7 +36,7 @@ function seat(mode: Mode, team: Team, radius = 0) {
   return { session, frame, gate, me, sent, base, move, at, onRing }
 }
 
-for (const mode of ['classic', 'duel'] as const) {
+for (const mode of ['classic', 'duel', 'aram'] as const) {
   for (const team of [0, 1] as const) {
     const label = mode + ' team ' + team
 

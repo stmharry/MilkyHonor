@@ -22,12 +22,16 @@ Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family 
 
 一座花園長橋，十位英雄。每人能重抽兩次，把換下的英雄留在隊伍候補席。換候補不扣次數。離開泉水後，陣亡或重生時才能再買賣裝備。別走回家等回血，帶隊友去吃發光的治療神壇。
 
-**海克斯奶蛙強化**　開局 3 級，之後在 7、11、15 級再挑一次。每次三選一。選不到就等 16 秒，系統會依英雄定位幫你挑。按倒數可收起選單。買一杯 **瘋帽奶昔** 花 500 蛙幣，頭上多一頂帽子。裝備欄滿了也能買。帽子太多會發光，戰績表會幫你數。
+**抽強化**　開局 3 級，之後 7、11、15 級各有一次三選一。提示音響起時，點小牌扇或按 **U** 才會展開牌面。**×2** 表示有兩手牌在等你。按 **1、2、3** 選牌，點標題可收起。只要保持連線，留到下次陣亡再選也行。陣亡自動展開，重生自動收起。斷線由電腦接手時，它會在約一秒後代選。
 
-- **Four upgrades per round.** Choose one of three cards at level 3, then again at 7, 11 and 15. The first hand is silver, the middle two gold and the final hand prismatic. Pick within 16 seconds or the game picks for your role. Tap or click a card, or press 1, 2 or 3. Tap the timer to fold or reopen the hand.
-- **With a controller** use Left/Right and confirm with A on Switch. B folds the cards. The D-pad reopens them. A single sideways Joy-Con uses its stick to navigate and ZL or ZR plus a horizontal stick move to reopen. On a pair the left stick still moves your hero while you choose.
+**抽强化**　开局 3 级，之后 7、11、15 级各有一次三选一。听到提示音后，点小牌扇或按 **U** 展开。**×2** 表示有两手牌等你选。按 **1、2、3** 选牌，点标题收起。保持连接时没有倒计时，阵亡自动展开，重生自动收起。断线由电脑接手时，它会在约一秒后代选。
+
+- **Draw** lights up with a chime at levels 3, 7, 11 and 15. Tap the badge or press **U** to open or fold. Click a card or press **1**, **2** or **3** to pick. Hands wait while you play. **×2** means two draws are ready. Pick the silver hand first, then the two gold hands and finally the prismatic hand. A pending hand opens on death and folds on respawn. A bot taking over a disconnected seat picks after about one second.
+- **With a controller** use D-pad Left to open, Left/Right to browse, A on Switch to confirm and B to fold. Use ZL or ZR with a fresh horizontal stick tilt to open on one sideways Joy-Con. With a pair, the left stick still moves your hero while choosing. A folded hand leaves attacks, skills and active items available.
+- **瘋帽奶昔** 每杯 500 蛙幣，裝滿六格也能買。帽子繼續往上疊，名字、血條和實際頂數留在英雄頭頂。
+
 - **Cappa Milkshake** costs 500 gold at the top of the recommended build. Each hat adds 8 attack damage, 12 ability power, 75 HP and 1.2% movement speed. Speed tops out at +36%. Other bonuses keep stacking. Hats survive respawns, use no gear slots and appear in quick buy after six finished items. Mad Hatter doubles the bonuses and gives one hat per hero kill or assist.
-- **Scoreboard and spectator TV** show everyone’s hats and upgrades. The 3D stack shows up to 22 hats and a glowing crown for taller stacks. The counter keeps the actual total.
+- **Scoreboard and spectator TV** show everyone’s hats and upgrades. The 3D stack shows up to 22 hats and a glowing crown for taller stacks. The name, HP, mana and actual count stay at head height while the stack rises behind them.
 - Each side draws five different heroes. The two sides may draw the same hero. Each seat gets two rerolls. A reroll puts your former hero on the shared bench. Swaps are free and leave the outgoing hero there for a teammate. Solo bots contribute two opening swaps.
 - Push through two towers to break the enemy crystal. Start with 1,050 gold. Every second grants 16 gold and 13 XP before item bonuses. New waves follow every 14 seconds. After eight minutes both teams send a vanguard with each wave. New waves speed up gradually until they march 50% faster at ten minutes.
 - Buy and sell until you first leave the fountain each life, or while dead. You can still plan purchases at any time. There is no recall or fountain healing. Four shrines open at 18 seconds and recharge 32 seconds after use. A pickup restores 24% HP and 32% mana, with half that benefit for nearby allies within 4.6 metres.
@@ -110,9 +114,11 @@ The game installs 48 recordings. Music drops to 82% of the lobby level in battle
 
 ## Controls
 
-**泉水開局結界** · 峽谷倒數三秒，單挑倒數兩秒。可以先買裝，在光圈內移動，也可以按住搖桿等「全軍出擊！」。閃現和位移會停在光圈邊緣，開場後一秒出兵。
+**泉水開局結界** · 單挑 6 秒，經典峽谷 10 秒，單中大亂鬥 15 秒。可以先買裝，在光圈內移動，也可以按住搖桿等「全軍出擊！」。閃現和位移會停在光圈邊緣，開場後一秒出兵。
 
-**Opening gate** · The countdown runs for three seconds in the canyon and two in a duel. Buy gear and move inside the glowing ring. Hold your stick or set a destination to walk through on release. Flash and dashes stop at the boundary and still use their cooldowns. Bots start moving at the signal. The first wave leaves one second later.
+**泉水开局结界** · 单挑 6 秒，经典峡谷 10 秒，单中大乱斗 15 秒。可以先买装备，在光圈内移动。电脑也会先买装备，开闸后才出发。一秒后出兵。
+
+**Opening gate** · Spend the first 6 seconds in Duel, 10 in Classic or 15 in ARAM at the fountain. Buy gear and move inside the glowing ring. Hold your stick or set a destination to walk through on release. Flash and dashes stop at the boundary and still use their cooldowns. Bots start moving at the signal. The first wave leaves one second later.
 
 On desktop, roll the mouse wheel over the hero portraits to browse. Press **←** or **→** to select the previous or next hero, including across the ends of the list. Drag the 3D character to turn it.
 
@@ -184,7 +190,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.14.0/MilkyHonor-1.14.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v7. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.15.0/MilkyHonor-1.15.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v8. Earlier clients predict a different opening time and cannot join. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -317,7 +323,7 @@ npm run dev
 - `npm run test:portrait` projects all 17 live models and their pedestals in WebKit with a shortened initial viewport and simulated iPhone safe areas.
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
-- `npm run test:bridge` takes a real ARAM seat through four hands with touch, keyboard, Joy-Con and mouse. It checks the full inventory, death, respawn and TV. Set `BRIDGE_LANG=tw` or `BRIDGE_LANG=cn` to check a Chinese locale. `MODE=aram FULL=1 npm run test:rooms` verifies ten players, reconnect and a delayed observer.
+- `npm run test:bridge` takes a real ARAM seat through four hands with touch, keyboard, Joy-Con and mouse. It checks pending counts, the death recap, respawn, the full inventory, TV and nameplate positions at 0, 10, 25 and 50 hats. Set `BRIDGE_LANG=tw` or `BRIDGE_LANG=cn` to check a Chinese locale. `MODE=aram FULL=1 npm run test:rooms` verifies ten players, reconnect and a delayed observer.
 - `npm run test:brawl` checks the ARAM home card, solo draft, shopping restrictions and live HUD. `npm run test:aram-party` checks two touch clients, a shared bench, loadouts, death purchase, history and rematch. Use `MOBILE_WEBKIT=1` for mobile WebKit. `MODE=aram FULL=1 npm run test:rooms` exercises all ten LAN seats. `MODE=aram npm run test:broadcast` follows a full bridge match.
 - `npm run test:tv-voice` checks the live feed, autoplay restrictions, a local MP3 response, voice badges and mute across clock changes. It makes no external speech requests. Use `MOBILE_WEBKIT=1` to check WebKit.
 - `npm run test:tv-continuity` drives a WebSocket duel and immediate rematch with a local recording. It checks full Web Audio playback through a kill and victory, pauses between calls, and explicit mute. Use `MOBILE_WEBKIT=1` for mobile WebKit.

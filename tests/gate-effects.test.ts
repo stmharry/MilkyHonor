@@ -31,7 +31,7 @@ function fixture(mode: Mode) {
   return { at, me }
 }
 
-for (const mode of ['duel', 'classic'] as const) {
+for (const mode of ['duel', 'classic', 'aram'] as const) {
   const open = openingGate(mode)
   test(`${mode} gates hold both fountains through a late snapshot, expand and clear the batch`, () => {
     const scene = new Scene()
@@ -93,6 +93,15 @@ function audio(mode: Mode) {
   return { sfx, played, paint: (time: number) => sfx.update(at(time), me) }
 }
 
+test('a Draw notice uses the short marker bell and respects mute', () => {
+  const { sfx, played } = audio('aram')
+  sfx.play('draw')
+  sfx.setVolume(0)
+  sfx.play('draw')
+  sfx.setVolume(1)
+  assert.deepEqual(played, ['marker'])
+})
+
 test('mid-count joins, packet gaps and muted countdowns never queue stale cues', () => {
   const { sfx, paint, played } = audio('classic')
   paint(1)
@@ -104,9 +113,9 @@ test('mid-count joins, packet gaps and muted countdowns never queue stale cues',
   assert.deepEqual(played, [])
   const next = fixture('duel')
   sfx.setVolume(0)
-  for (let tick = 0; tick <= 40; tick++) sfx.update(next.at(tick / 20), next.me)
+  for (let tick = 0; tick <= 20 * openingGate('duel'); tick++) sfx.update(next.at(tick / 20), next.me)
   sfx.setVolume(1)
-  sfx.update(next.at(2), next.me)
-  sfx.update(next.at(2.05), next.me)
+  sfx.update(next.at(openingGate('duel')), next.me)
+  sfx.update(next.at(openingGate('duel') + 0.05), next.me)
   assert.deepEqual(played, [])
 })

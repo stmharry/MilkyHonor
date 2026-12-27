@@ -205,6 +205,7 @@ try {
     for (const [i, seat] of seats.entries()) {
       const me = seat.frame.roster.find((p) => p.id === seat.id)
       assert.equal(me.offer.level, 3)
+      assert.equal(me.offer.until, 0)
       assert.equal(me.offer.choices.length, 3)
       assert(seat.frame.roster.every((p) => p.team === me.team || p.offer === undefined))
       const slot = i % 3
@@ -222,7 +223,7 @@ try {
   a.send('input', { input: { move: { x: 1, z: 0 }, action: { type: 'buy', item: 'knife' } } })
   await until(() => blue().x > x + 0.5 && blue().items.includes('knife'), 'movement and purchase')
   assert(a.frame.time < openingGate(mode), 'Starter purchase missed the opening window')
-  await until(() => a.frame.time >= openingGate(mode), 'opening gate')
+  await until(() => a.frame.time >= openingGate(mode), 'opening gate', openingGate(mode) * 1000 + 4500)
   assert(dist(blue(), arenas[mode].bases[0]) > FOUNTAIN_RADIUS, 'Held stick did not carry through release')
   a.send('input', { input: { move: { x: 0, z: 0 } } })
   await until(() => a.ack === 2 + extra && seats.every((p) => p.frame.time >= openingGate(mode)), 'clock')

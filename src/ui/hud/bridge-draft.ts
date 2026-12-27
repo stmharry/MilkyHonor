@@ -1,6 +1,7 @@
+import type { Clarity } from './clarity.ts'
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
-import { augments, CHOICE_SECONDS, ranks, type Augment, type Offer } from '../../sim/augments.ts'
+import { augments, pendingHands, ranks, type Augment, type Offer, type Rarity } from '../../sim/augments.ts'
 import type { Words } from '../../sim/types.ts'
 import { sigil } from '../bridge-art.ts'
 import { glyphs, menuKeys, single, type PadLayout } from '../control/pad.ts'
@@ -34,166 +35,229 @@ const quick: Record<Augment, Words> = {
   bunker: ['雙防 +50% · 殘血生盾', '+50% DEF · panic shield', '双防 +50% · 残血生盾'],
 }
 
-/** Match time is the only clock, including after an offline pause or rejoin. */
+const fan = `<svg class="ma-fan" viewBox="0 0 36 30" aria-hidden="true">
+  <g stroke="currentColor" stroke-width="1.4" stroke-linejoin="round">
+    <rect x="5" y="7" width="14" height="19" rx="2.4" transform="rotate(-24 12 17)" fill="var(--gem)"/>
+    <rect x="17" y="7" width="14" height="19" rx="2.4" transform="rotate(24 24 17)" fill="var(--gem)"/>
+    <rect x="10" y="3" width="16" height="22" rx="2.5" fill="#11283c"/>
+  </g>
+  <path fill="currentColor" d="M18 6.5 20 12 24 14 20 16 18 21.5 16 16 12 14 16 12Z"/>
+</svg>`
+
+/** The hand belongs to the sim. Only a new hand or a life transition
+ * changes its presentation automatically. Menus just cover it. */
 export class BridgeDraft {
+  private stage = document.createElement('div')
   private root = document.createElement('section')
-  private key = ''
   private level = 0
+  private count = 0
   private focus = 0
-  private folded = false
+  private folded = true
+  private dead = false
   private submitted = -1
+  private notified = 0
   private layout?: PadLayout
-  private clock?: HTMLElement
-  private remaining = -1
+  private stickAcross = false
+  private openingPress = false
   private buttons: HTMLButtonElement[] = []
+
   constructor(
     host: HTMLElement,
     private b: Bridge,
+    private recap: Pick<Clarity, 'expanded' | 'release'>,
   ) {
     this.root.className = 'ma-draft'
     this.root.hidden = true
-    this.root.setAttribute('aria-label', tx(b.lang, '海克斯奶蛙強化', 'Milky Augments', '海克斯奶蛙强化'))
-    host.append(this.root)
+    this.root.setAttribute('aria-label', tx(b.lang, '奶蛙強化', 'Milky Augments', '奶蛙强化'))
+    // On death, the countdown and recap toggle share a row above the hand.
+    // Keep the existing nodes and listeners across deaths and resizes.
+    const stage = this.stage
+    const summary = document.createElement('div')
+    stage.className = 'ma-stage'
+    summary.className = 'ma-summary'
+    summary.append(host.querySelector('.mh-respawn')!, host.querySelector('.mh-recap')!)
+    stage.append(summary, this.root)
+    host.insertBefore(stage, host.querySelector('.mh-shade'))
   }
 
   private show(hand: Offer) {
     const l = this.b.lang
-    this.focus = 0
     this.level = hand.level
+    this.focus = 0
     this.submitted = -1
-    this.folded = false
-    this.remaining = -1
-    this.root.removeAttribute('data-folded')
     const rank = augments[hand.choices[0]].rank
     this.root.dataset.rank = rank
-    const label = tx(l, '奶蛙強化', 'Augment', '奶蛙强化')
     this.root.innerHTML = `
-      <button data-fold-hand aria-expanded="true">
-        <b>${tr(l, ranks[rank])}<span> · ${label}</span></b><span>Lv.${hand.level}</span>
-        <kbd></kbd><time></time>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <button type="button" data-fold-hand aria-controls="ma-options" aria-keyshortcuts="U">
+        ${fan}<b class="ma-draw">${tx(l, '抽強化', 'Draw', '抽强化')}</b>
+        <b class="ma-rank">${tr(l, ranks[rank])}<span> · Lv.${hand.level}</span></b>
+        <span class="ma-quantity" role="status"></span><kbd></kbd>
+        <svg class="ma-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
       </button>
-      <div class="ma-options">${hand.choices
+      <div id="ma-options" class="ma-options">${hand.choices
         .map((id, i) => {
           const card = augments[id]
-          const title = tr(l, card.name),
-            text = tr(l, card.desc)
-          return `<button data-augment="${i}" data-card="${id}" aria-keyshortcuts="${i + 1}" title="${title} · ${text}" aria-label="${title} · ${text}">
-          <kbd>${i + 1}</kbd>${sigil(id)}<b>${title}</b><span>${text}</span><small>${tr(l, quick[id])}</small></button>`
+          const title = tr(l, card.name)
+          const text = tr(l, card.desc)
+          return `<button type="button" data-augment="${i}" data-card="${id}" aria-keyshortcuts="${i + 1}" title="${title} · ${text}" aria-label="${title} · ${text}">
+            <kbd>${i + 1}</kbd>${sigil(id)}<b>${title}</b><span>${text}</span><small>${tr(l, quick[id])}</small></button>`
         })
         .join('')}</div>`
     this.buttons = [...this.root.querySelectorAll<HTMLButtonElement>('[data-augment]')]
-    this.clock = this.root.querySelector('time')!
-    this.paint()
   }
+
   private paint() {
-    const head = this.root.querySelector<HTMLButtonElement>('[data-fold-hand]')
-    if (!head) return
+    if (!this.level) return
+    const head = this.root.querySelector<HTMLButtonElement>('[data-fold-hand]')!
     const pad = this.layout && glyphs(this.layout)
-    head.setAttribute('aria-expanded', String(!this.folded))
+    const l = this.b.lang
+    const command = this.folded
+      ? tx(l, '抽強化', 'Draw augment', '抽强化')
+      : tx(l, '收起強化', 'Fold augments', '收起强化')
+    const rank = tr(l, ranks[this.root.dataset.rank as Rarity])
     const solo = this.layout && single(this.layout)
-    head.querySelector('kbd')!.textContent = !pad
-      ? ''
-      : this.folded
-        ? solo
-          ? (this.layout === 'right' ? 'ZR' : 'ZL') + ' + ← →'
-          : '← →'
-        : '← → ' + pad.ok
+    const shortcut = !pad ? 'U' : !solo ? '←' : this.layout === 'right' ? 'ZR + ↔' : 'ZL + ↔'
+    head.setAttribute('aria-expanded', String(!this.folded))
+    head.setAttribute('aria-label', `${command} · ${rank} Lv.${this.level} ×${this.count}`)
+    head.title = `${command} · ${rank} Lv.${this.level} (${this.folded ? shortcut : (pad?.back ?? 'U')})`
+    head.querySelector('.ma-quantity')!.textContent = this.count > 1 ? '×' + this.count : ''
+    head.querySelector('kbd')!.textContent = this.folded ? shortcut : pad ? '← → ' + pad.ok : 'U'
+    this.root.dataset.count = String(this.count)
+    this.root.toggleAttribute('data-pad', !!pad)
     this.root.toggleAttribute('data-folded', this.folded)
+    this.root.toggleAttribute('data-dead', this.dead)
     this.buttons.forEach((btn, i) => {
       btn.toggleAttribute('data-pointed', !!pad && this.focus === i)
       btn.disabled = this.submitted >= 0
     })
   }
+
   update(signalsOpen: boolean) {
     const f = this.b.frame()
-    const hand = this.b.me().offer
-    // A signal temporarily takes the tray. Keep the card focus, folded state
-    // and server deadline so closing the wheel restores the same offer.
-    const show = !!hand && !signalsOpen && f.winner === null && !this.b.blocked()
-    if (this.root.hidden === show) this.root.hidden = !show
-    if (!hand) {
-      this.key = ''
+    const me = this.b.me()
+    const hand = me.offer
+    const dead = me.hp <= 0
+    const covered = signalsOpen || this.b.blocked()
+    this.stage.toggleAttribute('data-down', dead && !covered && f.winner === null)
+    if (!hand || f.winner !== null) {
+      if (!this.root.hidden) this.root.hidden = true
       this.level = 0
       return
     }
-    if (!show) return
-    const key = hand.level + ':' + hand.choices.join()
-    if (key !== this.key) {
-      this.key = key
-      this.show(hand)
+    const count = pendingHands(me)
+    const fresh = this.level !== hand.level
+    let dirty = fresh || this.dead !== dead || this.count !== count
+    if (fresh) this.show(hand)
+    if (fresh || this.dead !== dead) {
+      this.dead = dead
+      this.folded = !dead
+      if (dead) this.recap.release()
     }
+    if (this.recap.expanded && !this.folded) {
+      this.folded = true
+      dirty = true
+    }
+    this.count = count
     if (this.submitted >= 0 && f.time - this.submitted >= 1.5) {
       this.submitted = -1
-      this.paint()
+      dirty = true
     }
-    const left = Math.max(0, hand.until - f.time)
-    if (this.remaining === Math.ceil(left)) return
-    this.remaining = Math.ceil(left)
-    this.clock!.textContent = this.remaining + 's'
-    this.root.style.setProperty('--left-time', Math.min(1, this.remaining / CHOICE_SECONDS) * 100 + '%')
-    this.root.toggleAttribute('data-urgent', this.remaining <= 4)
+    if (dirty) this.paint()
+    const hidden = covered || this.recap.expanded
+    if (this.root.hidden !== hidden) this.root.hidden = hidden
+    // One cue per newly earned threshold, never on folding or a shop close.
+    const earned = (me.augments?.length ?? 0) + count
+    if (!hidden && earned > this.notified) {
+      this.notified = earned
+      this.b.sound('draw')
+    }
   }
-  private choose(slot: number) {
-    if (
-      this.root.hidden ||
-      this.b.blocked() ||
-      this.submitted >= 0 ||
-      this.b.me().offer?.level !== this.level ||
-      (slot !== 0 && slot !== 1 && slot !== 2)
+
+  private available() {
+    const me = this.b.me()
+    return (
+      !this.root.hidden &&
+      !this.b.blocked() &&
+      !this.recap.expanded &&
+      me.offer?.level === this.level &&
+      me.hp <= 0 === this.dead &&
+      this.b.frame().winner === null
     )
+  }
+
+  private toggle() {
+    this.folded = !this.folded
+    this.paint()
+  }
+
+  private choose(slot: number) {
+    if (!this.available() || this.folded || this.submitted >= 0 || (slot !== 0 && slot !== 1 && slot !== 2))
       return
     this.submitted = this.b.frame().time
     this.b.send({ action: { type: 'augment', level: this.level, slot } })
     this.b.sound('click')
     this.paint()
   }
+
   activate(data: DOMStringMap) {
     if (data.augment !== undefined) this.choose(Number(data.augment))
-    else if (data.foldHand !== undefined) {
-      this.folded = !this.folded
-      this.paint()
-    }
+    else if (data.foldHand !== undefined && this.available()) this.toggle()
   }
+
   keydown(e: KeyboardEvent) {
     if (
-      this.root.hidden ||
-      this.b.blocked() ||
+      e.defaultPrevented ||
       e.altKey ||
       e.metaKey ||
       e.ctrlKey ||
       e.isComposing ||
-      !(e.key === '1' || e.key === '2' || e.key === '3')
+      (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable]')) ||
+      !this.available()
     )
       return false
+    if (e.code === 'KeyU' || (e.key === 'Escape' && !this.folded)) {
+      if (!e.repeat) this.toggle()
+      return true
+    }
+    if (this.folded || !['1', '2', '3'].includes(e.key)) return false
     if (!e.repeat) this.choose(Number(e.key) - 1)
     return true
   }
+
   pad(pad: PadFrame | null) {
     if (this.layout !== pad?.layout) {
       this.layout = pad?.layout
+      this.openingPress = this.stickAcross = false
       this.paint()
     }
-    if (!pad || this.root.hidden || this.b.blocked()) return false
-    const keys = menuKeys(pad.layout)
+    if (!pad) return false
     const solo = single(pad.layout)
-    // With two sticks, leave movement and combat available throughout the hand.
-    // A sideways Joy-Con uses Z + stick to reopen without stealing a walk.
-    const horizontal = solo || pad.held.has(14) || pad.held.has(15)
-    const move = !horizontal ? 0 : pad.direction === 'right' ? 1 : pad.direction === 'left' ? -1 : 0
+    const tilt = !!pad.left && Math.abs(pad.left.x) > 0.53 && Math.abs(pad.left.x) > Math.abs(pad.left.y)
+    const freshTilt = tilt && !this.stickAcross
+    this.stickAcross = tilt
+    if (!this.available()) return false
+    const keys = menuKeys(pad.layout)
+    // ARAM has no Recall. Its free D-pad Left can open the hand without
+    // claiming D-pad Right (active item), A, B or plain movement.
     if (this.folded) {
-      if (!move || (solo && !pad.held.has(7))) return false
-      this.folded = false
+      const open = solo
+        ? freshTilt && pad.held.has(7) && pad.held.size === 1
+        : pad.pressed.has(14) && pad.held.size === 1
+      if (!open) return false
+      this.openingPress = true
+      this.toggle()
     } else if (pad.pressed.has(keys.back)) {
-      this.folded = true
-      this.paint()
-      return solo || 'draft'
+      this.toggle()
+    } else {
+      const horizontal = solo || pad.held.has(14) || pad.held.has(15)
+      if (!(solo ? tilt : pad.held.has(14))) this.openingPress = false
+      const move = pad.direction === 'right' ? 1 : pad.direction === 'left' ? -1 : 0
+      if (!this.openingPress && horizontal && move) {
+        this.focus = (this.focus + move + 3) % 3
+        this.paint()
+      }
+      if (pad.pressed.has(keys.ok)) this.choose(this.focus)
     }
-    if (move) {
-      this.focus = (this.focus + move + 3) % 3
-      this.paint()
-    }
-    if (pad.pressed.has(keys.ok)) this.choose(this.focus)
     return solo || 'draft'
   }
 }

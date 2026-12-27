@@ -126,7 +126,7 @@ export class Hud {
       this.get('.mh-quick'),
       b.mode === 'aram' ? this.get('#mh-shop-window') : undefined,
     )
-    if (b.mode === 'aram') this.draft = new BridgeDraft(this.root, b)
+    if (b.mode === 'aram') this.draft = new BridgeDraft(this.root, b, this.clarity)
     this.root.addEventListener('pointerdown', this.down)
     this.root.addEventListener('click', this.click)
     window.addEventListener('keydown', this.key, true)

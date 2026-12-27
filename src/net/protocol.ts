@@ -3,8 +3,9 @@ import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import { checkEvents, checkHeader, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v7 adds ARAM hat counts, upgrade hands and earned augments to unit deltas.
-export const VERSION = 7
+// v8 keeps the predicted and authoritative fountain gates in sync. Older
+// clients also interpret a manual ARAM hand (until = 0) as an expired one.
+export const VERSION = 8
 export type Command =
   | { type: 'spectate'; code?: string; delay?: Delay }
   | { type: 'create'; mode: Mode; pick: PickConfig }

@@ -1,5 +1,5 @@
-// A real v7 room and the release clients. Only this loopback fixture can
-// pin XP during slow captures, extend a hand, lend gold and advance levels.
+// A real room and the release clients. The loopback fixture can pin XP
+// during slow captures, lend gold and advance levels. Hand rules stay live.
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
@@ -22,18 +22,52 @@ const widths = [
   [1440, 900],
 ]
 const cards = '.ma-draft:not([hidden]) [data-augment]'
+const folded = '.ma-draft[data-folded]:not([hidden]) [data-fold-hand]'
+const liveDraw = '.ma-draft[data-folded]:not([hidden],[data-dead]) [data-fold-hand]'
+const down = '.ma-draft[data-dead]:not([hidden],[data-folded]) [data-augment]'
 const selector = '[data-open=shop]'
+// Observe the production overlay at its canvas boundary. Nothing in the
+// renderer or WebSocket protocol exposes a test mode.
+function trackPlate(name) {
+  const ctx = document.querySelector('#field-ink').getContext('2d')
+  const { fillText, fillRect } = ctx
+  let hp, mp, own
+  ctx.fillRect = function (x, y, ...rest) {
+    if (this.fillStyle === '#73ff9a') hp = y
+    if (this.fillStyle === '#47b4ff') mp = y
+    fillRect.call(this, x, y, ...rest)
+  }
+  ctx.fillText = function (text, x, y, ...rest) {
+    if (text === name) {
+      window.plate = { name: y, hp, mp, count: 0 }
+      own = true
+    } else {
+      if (own && text.startsWith('×')) {
+        window.plate.count = Number(text.slice(1))
+        window.plate.counter = y
+      }
+      own = false
+    }
+    fillText.call(this, text, x, y, ...rest)
+  }
+  window.untrack = () => Object.assign(ctx, { fillText, fillRect })
+}
 const sizeOf = async (page) =>
   page.evaluate(() => {
     const select = (s) =>
       [...document.querySelectorAll(s)].map((node) => node.getBoundingClientRect()).filter((r) => r.width > 0)
-    const [group] = select('.ma-options')
     const [header] = select('[data-fold-hand]')
+    const areas = [header, ...select('.ma-options')]
     const buttons = select('[data-augment]')
-    const controls = select('.mc-btn, .mc-stick, .mh-quick button, .mh-score, .mh-wallet, .mh-tools button')
+    const controls = select(
+      '.mc-btn, .mc-stick, .mh-quick button, .mh-score, .mh-wallet, .mh-tools button, .mh-map',
+    )
+    const recap = select('.mh-respawn, [data-recap-toggle]')
     const targeting = select('[data-lock], [data-signals-toggle]')
     const blocked = [
-      ...document.querySelectorAll('[data-signals-toggle], [data-lock], [data-fold-hand], [data-augment]'),
+      ...document.querySelectorAll(
+        '[data-signals-toggle], [data-lock], [data-fold-hand], [data-augment], [data-recap-toggle], .mh-wallet, .mh-quick button',
+      ),
     ]
       .filter((el) => {
         const r = el.getBoundingClientRect()
@@ -48,18 +82,16 @@ const sizeOf = async (page) =>
       h: innerHeight,
       blocked,
       cards: buttons.length,
-      smallest: Math.min(...buttons.map((r) => Math.min(r.width, r.height))),
-      within:
-        header.y >= -1 &&
-        header.x >= -1 &&
-        header.right <= innerWidth + 1 &&
-        group.x >= -1 &&
-        group.y >= -1 &&
-        group.right <= innerWidth + 1 &&
-        group.bottom <= innerHeight + 1,
+      smallest: Math.min(...[header, ...buttons].map((r) => Math.min(r.width, r.height))),
+      within: [...areas, ...recap].every(
+        (r) => r.x >= -1 && r.y >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1,
+      ),
       overlap: Math.round(
-        [...controls, ...targeting].reduce((sum, b) => sum + hit(b, group) + hit(b, header), 0) +
-          targeting.reduce((n, b) => n + controls.reduce((sum, c) => sum + hit(c, b), 0), 0),
+        [...areas, ...recap].reduce(
+          (sum, a, i, all) =>
+            sum + [...controls, ...targeting, ...all.slice(i + 1)].reduce((n, b) => n + hit(a, b), 0),
+          0,
+        ) + targeting.reduce((n, b) => n + controls.reduce((sum, c) => sum + hit(c, b), 0), 0),
       ),
     }
   })
@@ -85,7 +117,6 @@ await playTest(
           // The next test stage advances levels explicitly. A slow phone may
           // otherwise hit Lv.7 while still rotating its Lv.3 hand.
           u.xp = 0
-          if (u.offer) u.offer.until = g.world.time + 12
         }
         for (const u of g.world.units) if (u.kind === 'crystal' || u.kind === 'tower') u.hp = u.stats.hp
         original()
@@ -93,29 +124,62 @@ await playTest(
       me.gold = 11000
     }
     await tap(button)
-    await page.locator(cards).first().waitFor({ timeout: 55000 })
+    await page.locator(liveDraw).waitFor({ timeout: 55000 })
     await ready()
     const g = games[0].g
     const me = g.world.roster.find((t) => t.id === seat.id)
     const current = () => seat.frame?.roster.find((t) => t.id === seat.id)
     const capCount = () => current()?.hats
     assert.equal(me.level, 3)
+    const inspect = async (n, kind) => {
+      const info = await sizeOf(page)
+      console.log(kind, info)
+      assert(
+        info.within && info.cards === n && info.smallest >= 44 && info.overlap === 0 && !info.blocked.length,
+        JSON.stringify(info),
+      )
+    }
+    const level = async (stage, queued = false) => {
+      tick.next = () => {
+        me.level = stage
+        refresh(me)
+      }
+      await until(() => current()?.level === stage, 'reached level ' + stage)
+      await page
+        .locator('.ma-draft[data-count="' + (queued ? '2' : '1') + '"]' + (queued ? '' : '[data-folded]'))
+        .waitFor()
+      await page.locator(liveDraw).waitFor()
+      if (queued) assert.equal(await page.locator('.ma-quantity').innerText(), '×2')
+      await inspect(0, 'Level ' + stage)
+    }
+    const die = async () => {
+      tick.next = () => {
+        g.combat.damage(rivals[0], me, 300, { type: 'true', basic: true })
+        g.combat.damage(rivals[0], me, 99999, { type: 'true' })
+        me.deadUntil = g.world.time + 180
+      }
+      await page.locator(down).first().waitFor()
+      await page.locator('[data-recap-toggle]').waitFor()
+    }
+    const revive = async () => {
+      tick.next = () => {
+        me.deadUntil = g.world.time
+      }
+      await page.locator(liveDraw).waitFor()
+      assert(current().hp > 0)
+      await inspect(0, 'Respawn')
+    }
     const draft = async (stage, slot, play) => {
-      if (stage > 3)
-        tick.next = () => {
-          me.level = stage
-          refresh(me)
-        }
       await until(() => current()?.offer?.level === stage, 'draft level ' + stage, 30)
-      await page.locator(cards).first().waitFor()
       const hand = me.offer
+      assert.equal(hand.until, 0)
       assert.deepEqual(
         await page.locator(cards).evaluateAll((bs) => bs.map((b) => b.dataset.card)),
         hand.choices,
       )
       await play()
       await until(() => current()?.augments.at(-1) === hand.choices[slot], 'accepted card ' + stage)
-      await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+      if (!current()?.offer) await page.locator('.ma-draft').waitFor({ state: 'hidden' })
     }
     // The opening hand normally arrives under fog. Reveal everyone on the
     // loopback host so neither lock row can hide underneath the cards.
@@ -124,7 +188,40 @@ await playTest(
       for (const u of rivals) u.buffs.reveal = { until: g.world.time + 600, value: 1, source: me.id }
     }
     await page.waitForFunction(() => document.querySelectorAll('.mh-locks [data-lock]').length === 5)
-    for (const [w, h, side = 0, foot = 0] of widths) {
+    for (const key of ['1', '2', '3']) await page.keyboard.press(key)
+    await page.locator(liveDraw).waitFor()
+    assert.equal(me.augments.length, 0)
+    await page.keyboard.press('u')
+    await page.locator(cards).first().waitFor()
+    await page.keyboard.press('u')
+    await page.locator(liveDraw).waitFor()
+    if (!mobile) {
+      // Keep contact one on the floating joystick. The second contact must
+      // open and fold the cards on pointer-down without firing an attack.
+      const cdp = await page.context().newCDPSession(page)
+      const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+      const thumb = { x: 84, y: 310, id: 1 }
+      await touch('touchStart', [thumb])
+      await page.locator('.mc-stick.mc-drag').waitFor()
+      for (const open of [true, false]) {
+        const r = await page.locator('[data-fold-hand]').boundingBox()
+        const tap = { x: r.x + r.width / 2, y: r.y + r.height / 2, id: 2 }
+        await touch('touchStart', [thumb, tap])
+        await page
+          .locator(open ? cards : liveDraw)
+          .first()
+          .waitFor()
+        assert.equal(await page.locator('.mc-stick.mc-drag').count(), 1)
+        await touch('touchEnd', [tap])
+      }
+      await touch('touchEnd', [])
+      await cdp.detach()
+      await page.locator('.mc-stick.mc-drag').waitFor({ state: 'hidden' })
+      await page.locator(liveDraw).waitFor()
+      assert.equal(me.augments.length, 0)
+      console.log('Draw opened and folded under two simultaneous native touches')
+    }
+    const rotate = async ([w, h, side = 0, foot = 0]) => {
       await page.evaluate(
         ([side, foot]) => {
           for (const [edge, pixels] of Object.entries({ left: side, right: side, bottom: foot }))
@@ -133,13 +230,16 @@ await playTest(
         [side, foot],
       )
       await resize(w, h)
-      await shot('offer-' + w + (h === 270 ? '-short' : side ? '-inset' : ''))
-      const info = await sizeOf(page)
-      console.log('Draft layout', info)
-      assert(
-        info.within && info.cards === 3 && info.smallest >= 44 && info.overlap === 0 && !info.blocked.length,
-        JSON.stringify(info),
-      )
+      return w + (h === 270 ? '-short' : side ? '-inset' : '')
+    }
+    for (const [w, h, side = 0, foot = 0] of widths) {
+      const label = await rotate([w, h, side, foot])
+      await shot('draw-' + label)
+      await inspect(0, 'Badge')
+      await tap(liveDraw)
+      await page.locator(cards).first().waitFor()
+      await shot('offer-' + label)
+      await inspect(3, 'Draft layout')
       if (w === 320 || w === 393) {
         const before = [...me.offer.choices]
         await tap('[data-signals-toggle]')
@@ -153,15 +253,44 @@ await playTest(
         assert.deepEqual(me.offer.choices, before)
         assert.equal(me.augments.length, 0)
       }
+      await tap('[data-fold-hand]')
+      await page.locator(liveDraw).waitFor()
     }
+    await until(() => seat.frame.time > 17, 'outlive the former timeout', 30)
+    assert.equal(current().offer.level, 3)
+    assert.equal(current().augments.length, 0)
+    const first = [...me.offer.choices]
+    await die()
+    for (const size of widths) {
+      const label = await rotate(size)
+      await shot('down-' + label)
+      await inspect(3, 'Death')
+    }
+    await resize(568, 320)
+    await tap('[data-fold-hand]')
+    await page.locator(folded).waitFor()
+    await inspect(0, 'Down, folded')
+    await tap(selector)
+    await page.locator('.mh-market').waitFor()
+    await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+    await tap('.mh-dialog [data-close]')
+    await page.locator(folded).waitFor()
+    await tap(folded)
+    await tap('[data-recap-toggle]')
+    await page.locator('[data-recap] .mh-damage').first().waitFor()
+    await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+    await shot('recap-568')
+    await tap('[data-recap-toggle]')
+    await page.locator(folded).waitFor()
+    await tap(folded)
+    await page.locator(down).first().waitFor()
+    await revive()
+    assert.deepEqual(me.offer.choices, first)
     tick.next = () => {
       for (const u of rivals) delete u.buffs.reveal
     }
     await resize(852, 393)
-    console.log('All viewports captured, folding')
-    await tap('[data-fold-hand]')
-    await page.locator('.ma-options').waitFor({ state: 'hidden' })
-    await tap('[data-fold-hand]')
+    await tap(liveDraw)
     await draft(3, 1, () => tap(cards, 1))
     await tap(selector)
     await tap('[data-item=cappa]')
@@ -182,10 +311,28 @@ await playTest(
     await tap('.mh-quick [data-buy=cappa]')
     await until(() => capCount() === 2, 'six slots and a second hat')
     assert.deepEqual(me.items, gear)
+    await level(7)
+    const gold = [...me.offer.choices]
+    await level(11, true)
+    assert.deepEqual(me.offer.choices, gold)
+    await shot('two-draws')
+    await die()
     await draft(7, 2, () => page.keyboard.press('3'))
+    // Selecting the first hand while already down immediately promotes
+    // the next one, even though no new death transition occurred.
+    await page.locator('.ma-draft[data-count="1"][data-dead] [data-augment]').first().waitFor()
+    assert.equal(current().offer.level, 11)
+    await revive()
     await page.evaluate(installPads)
     await page.evaluate(() => window.plug(['Nintendo Switch Pro Controller']))
     await draft(11, 1, async () => {
+      await page.locator('.pad-badge[data-layout=switch]').waitFor()
+      await page.evaluate(() => window.stroke(1))
+      await page.evaluate(() => window.stroke(0))
+      await page.evaluate(() => window.stroke(15))
+      await page.locator(liveDraw).waitFor()
+      assert.equal(current().offer.level, 11)
+      await page.evaluate(() => window.stroke(14))
       await page.locator('[data-augment="0"][data-pointed]').waitFor()
       await page.evaluate(() => window.setKeys([], [-0.6, 0, 0, 0]))
       await page.locator('.mc-stick.mc-drag').waitFor()
@@ -202,9 +349,18 @@ await playTest(
         await window.setKeys([7], [-1, 0, 0, 0])
         await window.setKeys([])
       })
-      await page.locator('[data-augment="0"][data-pointed]').waitFor()
+      await page.locator('[data-augment="1"][data-pointed]').waitFor()
       await page.evaluate(() => window.plug(['Joy-Con (L/R)']))
       await page.locator('.pad-badge[data-layout=switch]').waitFor()
+      await page.evaluate(() => window.stroke(0))
+      await page.locator(liveDraw).waitFor()
+      await die()
+      await page.evaluate(() => window.stroke(0))
+      await page.locator(folded).waitFor()
+      await page.evaluate(() => window.stroke(14))
+      await page.locator(down).first().waitFor()
+      await page.evaluate(() => window.stroke(14))
+      await page.locator('[data-augment="0"][data-pointed]').waitFor()
       await page.evaluate(() => window.stroke(15))
       await page.locator('[data-augment="1"][data-pointed]').waitFor()
       await shot('gold-pad')
@@ -224,7 +380,13 @@ await playTest(
       assert.equal(me.lastAttackAt, at)
     })
     await page.evaluate(() => window.plug([]))
+    tick.next = () => {
+      me.deadUntil = g.world.time
+    }
+    await until(() => current().hp > 0, 'revive after choosing')
+    await level(15)
     await draft(15, 0, async () => {
+      await tap(liveDraw)
       await shot('prismatic')
       for (const [w, h] of [
         [568, 320],
@@ -243,13 +405,33 @@ await playTest(
       for (const [i, t] of g.world.roster.entries()) {
         delete t.offer
         t.level = 15
-        t.hats = i === 0 ? 50 : i + 1
+        t.hats = t === me ? 0 : i + 1
         if (t !== me)
           t.augments = ['goose', i % 2 ? 'micro' : 'colossus', 'chain', i % 2 ? 'comet' : 'hatter']
         refresh(t, true)
       }
     }
-    await until(() => capCount() === 50, 'hat tower')
+    await until(() => capCount() === 0, 'hatless baseline')
+    await page.evaluate(trackPlate, me.name)
+    let baseline
+    for (const n of [0, 10, 25, 50]) {
+      tick.next = () => {
+        me.hats = n
+        refresh(me, true)
+      }
+      await until(() => capCount() === n, 'hat tower ' + n)
+      await page.waitForFunction((n) => window.plate?.count === n, n)
+      const plate = await page.evaluate(() => window.plate)
+      console.log('Head anchor', plate)
+      baseline ??= plate
+      for (const part of ['name', 'hp', 'mp'])
+        assert(Math.abs(plate[part] - baseline[part]) <= 2, part + ' moved at ' + n)
+      if (n) assert(Math.abs(plate.counter - plate.name) <= 2)
+      if (n < 50) await shot('tower-' + n + '-hats')
+    }
+    await page.evaluate(() => {
+      window.untrack()
+    })
     await shot('tower-852')
     await resize(1440, 900)
     await shot('tower-1440')

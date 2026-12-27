@@ -146,6 +146,10 @@ export class Clarity {
     label(this.fps, this.rate + ' FPS · ' + tr(this.b.lang, qualityNames[this.quality]))
   }
 
+  get expanded() {
+    return !this.panel.hidden
+  }
+
   private click = () => {
     if (this.toggle.hidden || this.b.blocked()) return
     this.panel.hidden = !this.panel.hidden

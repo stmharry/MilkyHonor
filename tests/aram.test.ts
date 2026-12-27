@@ -6,7 +6,7 @@ import { aramRoster, changeAram, dealAram } from '../src/sim/aram.ts'
 import { Game } from '../src/sim/game.ts'
 import { items, recommended } from '../src/sim/items.ts'
 import { dist } from '../src/sim/math.ts'
-import { canShop, FOUNTAIN_RADIUS } from '../src/sim/rules.ts'
+import { canShop, FOUNTAIN_RADIUS, openingGate } from '../src/sim/rules.ts'
 import { HERO_IDS, LANES, type PickConfig } from '../src/sim/types.ts'
 import { canSiege } from '../src/sim/units.ts'
 
@@ -85,7 +85,7 @@ test('one bridge has four brush-side shrines and two ordered turrets guarding ea
   }
 })
 
-test('the gate holds three seconds, first waves use the middle road and accelerated income starts at spawn', () => {
+test('the 15-second shopping window holds the first wave and accelerated income starts at spawn', () => {
   const g = game()
   const [u] = g.world.roster
   assert.equal(u.gold, 1050)
@@ -93,6 +93,10 @@ test('the gate holds three seconds, first waves use the middle road and accelera
   step(g, 59)
   assert.equal(u.gold, 1050 + 32)
   assert.equal(u.xp, 26)
+  step(g, openingGate('aram') * 20 - 1 - g.world.tick)
+  assert(canShop(g.arena, u))
+  assert.equal(u.gold, 1050 + 14 * 16)
+  assert(u.offer && u.offer.until === 0)
   assert(dist(u, g.arena.bases[0]) <= FOUNTAIN_RADIUS + 1e-5)
   step(g, 21)
   assert(!canShop(g.arena, u))
@@ -229,8 +233,7 @@ test('full-build bridge waves catch up to their escort on both sides without alt
     for (const [time, factor] of [[479, 1], [480, 1], [540, 1.25], [600, 1.5], [1500, 1.5]]) {
       const g = new Game({ mode, players: [pick] })
       const hero = g.world.roster[0]
-      // Settle the level-three draft before jumping forward. A live hand
-      // would auto-pick Drift King at the timeout and change the reference.
+      // A speed upgrade would change the reference before the sweep.
       if (hero.offer) {
         const slot = hero.offer.choices.findIndex(id => id !== 'drift') as 0|1|2
         g.input(hero.id, { action: { type: 'augment', level: 3, slot } })

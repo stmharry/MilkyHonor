@@ -111,6 +111,7 @@ await playTest(
     await page.locator('#mh-shop-window[data-window=base]').waitFor()
     assert.equal(await page.locator('.mc-recall').count(), 0)
     const choices = page.locator('.ma-draft [data-augment]')
+    await tap('.ma-draft[data-folded] [data-fold-hand]')
     await choices.first().waitFor()
     assert.equal(await choices.count(), 3)
     const picked = await choices.nth(1).getAttribute('data-card')

@@ -88,12 +88,10 @@ const makeHost = () =>
         // Only this in-memory test host can supply the winning blow.
         for (const u of g.world.units) if (u.kind === 'crystal') u.hp = u.stats.hp
         if (options.mode === 'aram') {
-          // Keep the same hand across all four screenshots, even with
-          // software rendering. A normal room would auto-pick on timeout.
+          // Pin the level through rotations. Leave the real hand rules intact.
           for (const u of g.world.roster) {
             if (u.bot) g.setBot(u.id, false)
             u.xp = 0
-            if (u.offer) u.offer.until = g.world.time + 12
           }
         }
         step()
@@ -735,17 +733,48 @@ await playTest(
         await wait('[data-aram-reroll]')
         await tap(startGame)
         const cards = '.ma-draft:not([hidden]) [data-augment]'
-        await wait(cards)
+        const folded = '.ma-draft[data-folded]:not([hidden]) [data-fold-hand]'
+        await wait(folded)
         await ready()
         const room = games.at(-1)
+        room.scouting = true
         room.act = (g) => {
           g.world.roster[0].gold = 11000
         }
+        await wait('.mh-locks [data-lock]:nth-child(5)')
+        await measure('bridge-folded')
+        await tap(folded)
+        await wait(cards)
         await measure('bridge-hand')
         await tap('[data-fold-hand]')
-        await page.locator('.ma-options').waitFor({ state: 'hidden' })
-        await measure('bridge-folded')
-        await tap('[data-fold-hand]')
+        await wait(folded)
+        room.act = (g) => {
+          const me = g.world.roster[0]
+          const rival = g.world.roster.find((u) => u.team !== me.team)
+          g.combat.damage(rival, me, 250, { type: 'true', basic: true })
+          g.combat.damage(rival, me, 99999, { type: 'true', tag: 'coin' }, 0)
+          me.deadUntil = g.world.time + 20
+          room.respawning = me
+        }
+        await wait('.ma-draft[data-dead] [data-augment]')
+        await wait('[data-recap-toggle]')
+        await measure('bridge-down')
+        await tap('[data-recap-toggle]')
+        await wait('[data-recap] .mh-damage')
+        await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+        await measure('bridge-recap')
+        await tap('[data-recap-toggle]')
+        await wait(folded)
+        await tap(folded)
+        await wait(cards)
+        room.act = (g) => {
+          room.respawning = undefined
+          g.world.roster[0].deadUntil = g.world.time
+        }
+        await wait('.ma-draft[data-folded]:not([data-dead])')
+        await measure('bridge-return')
+        room.scouting = false
+        await tap(folded)
         await tap(cards, 1)
         await page.locator('.ma-draft').waitFor({ state: 'hidden' })
         await tap('.mh-wallet')

@@ -4,6 +4,7 @@ import { Rooms, type Peer } from '../server/rooms.ts'
 import { validate } from '../server/validation.ts'
 import type { Room } from '../src/net/api.ts'
 import { decodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
+import { Game } from '../src/sim/game.ts'
 import { LANES, type Frame, type Mode, type Options, type PickConfig } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 
@@ -105,7 +106,7 @@ function lobby(mode: Mode = 'aram') {
   return { rooms, options, history, send, host, join, code }
 }
 
-test('v7 validates ARAM IDs and rejects client control of the deck or slot', () => {
+test('v8 validates ARAM IDs and rejects client control of the deck or slot', () => {
   const valid = (cmd: object) => validate({ v: VERSION, ...cmd }, new Set(['knife']))
   const roll = { type: 'aram', current: 'frog' }
   assert(valid({ type: 'create', mode: 'aram', pick }))
@@ -115,12 +116,65 @@ test('v7 validates ARAM IDs and rejects client control of the deck or slot', () 
     assert(!valid({ ...roll, current: bad }))
     if (bad !== undefined) assert(!valid({ ...roll, hero: bad }))
   }
-  for (const extra of [{ v: 3 }, { team: 1 }, { lane: 'mid' }, { dice: 2 }, { bench: [] }, { pick }])
+  for (const extra of [
+    { v: 7 },
+    { v: 3 },
+    { team: 1 },
+    { lane: 'mid' },
+    { dice: 2 },
+    { bench: [] },
+    { pick },
+  ])
     assert(!valid({ ...roll, ...extra }))
   for (const mode of ['classic', 'duel'] as const) {
     const { host, send } = lobby(mode)
     assert.equal(send(host, host.roll), 'invalid')
   }
+})
+
+test('a room resumes the exact manual hand before one second and returns the bot pick after it', () => {
+  let game!: Game
+  const rooms = new Rooms((opts) => (game = new Game({ ...opts, seed: 51 })))
+  const host = new Player(),
+    guest = new Player()
+  assert.equal(rooms.handle(host, { type: 'create', mode: 'aram', pick }, 0), undefined)
+  const { code } = host.room
+  assert.equal(rooms.handle(guest, { type: 'join', code, pick: { ...pick, team: 1 } }, 0), undefined)
+  for (let i = 0; i < 2; i++) {
+    assert.equal(rooms.handle(guest, ready, 0), undefined)
+    assert.equal(rooms.handle(host, start, 0), undefined)
+  }
+  let now = 0
+  const advance = (ticks: number) => {
+    for (let i = 0; i < ticks; i++) rooms.update((now += 50))
+  }
+  const resume = (peer: Player) => {
+    const next = new Player()
+    assert.equal(rooms.handle(next, { type: 'resume', code, token: peer.token }, now), undefined)
+    const last = next.packets.at(-1)
+    assert(last?.type === 'frame')
+    const hero = last.frame.roster.find((u) => u.id === last.id)!
+    assert(!hero.bot)
+    return { next, hero }
+  }
+  const player = game.world.roster[1]
+  const original = structuredClone(player.offer!)
+  advance(340)
+  assert.equal(game.world.time, 17)
+  assert.deepEqual(player.offer, original)
+  rooms.disconnect(guest, now)
+  advance(19)
+  const first = resume(guest)
+  assert.deepEqual(first.hero.offer, original)
+  advance(3)
+  assert.deepEqual(player.offer, original)
+  rooms.disconnect(first.next, now)
+  advance(20)
+  const second = resume(first.next)
+  assert.equal(second.hero.offer, undefined)
+  assert.equal(second.hero.augments?.length, 1)
+  assert(original.choices.includes(second.hero.augments![0]))
+  assert.equal(game.world.roster[0].offer?.until, 0)
 })
 
 test('ten seats allow duplicate placeholders, then lock sides and require a second ready check', () => {

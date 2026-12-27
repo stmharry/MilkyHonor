@@ -26,15 +26,15 @@ const round = (mode: Mode, team: Team) => {
   return { g, f, base, end, me, open, inside }
 }
 
-for (const mode of ['classic', 'duel'] as const)
+for (const mode of ['classic', 'duel', 'aram'] as const)
   for (const team of [0, 1] as const) {
     const id = mode + ' team ' + team
     for (const move of ['stick', 'go'] as const)
       test(id + ' keeps ' + move + ' and purchases, then releases players and bots on the same tick', () => {
         const { g, f, base, end, me, open, inside } = round(mode, team)
-        assert.equal(open, mode === 'classic' ? 3 : 2)
+        assert.equal(open, { duel: 6, classic: 10, aram: 15 }[mode])
         const bots = f.roster.filter((u) => u.bot)
-        assert.equal(bots.length, mode === 'classic' ? 9 : 1)
+        assert.equal(bots.length, mode === 'duel' ? 1 : 9)
         g.input(me.id, { action: { type: 'buy', item: 'knife' } })
         assert.deepEqual(me.items, ['knife'])
         g.input(me.id, move === 'stick' ? { move: dir(base, end) } : { go: end })
@@ -62,7 +62,7 @@ for (const mode of ['classic', 'duel'] as const)
         }
         g.step()
         assert.equal(f.time, open + 1)
-        assert.equal(f.units.filter(waveUnit).length, mode === 'classic' ? 18 : 6)
+        assert.equal(f.units.filter(waveUnit).length, { duel: 6, classic: 18, aram: 8 }[mode])
         assert.equal(f.events.find((e) => e.type === 'wave')?.amount, 1)
       })
 

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Snapshots } from '../server/snapshots.ts'
+import { Tape } from '../server/tape.ts'
 import { validate } from '../server/validation.ts'
 import { expand, VERSION } from '../src/net/protocol.ts'
 import { checkUnit } from '../src/net/wire.ts'
@@ -8,8 +9,8 @@ import { planAction } from '../src/net/plan-action.ts'
 import {
   augments,
   augmentIds,
-  CHOICE_SECONDS,
   deal,
+  pendingHands,
   stages,
   stature,
   type Augment,
@@ -48,10 +49,10 @@ test('seeded seat decks cover the catalogue with four tiered hands, no repeats o
     for (let seat = 1; seat <= 10; seat++) {
       const shown = new Set<Augment>()
       for (let round = 0; round < 4; round++) {
-        const hand = deal(seed, seat, round, 23)
-        assert.deepEqual(hand, deal(seed, seat, round, 23))
+        const hand = deal(seed, seat, round)
+        assert.deepEqual(hand, deal(seed, seat, round))
         assert.equal(hand.level, [3, 7, 11, 15][round])
-        assert.equal(hand.until, 23 + CHOICE_SECONDS)
+        assert.equal(hand.until, 0)
         assert.equal(hand.choices.length, 3)
         for (const id of hand.choices) {
           assert.equal(augments[id].rank, stages[round].rank)
@@ -70,10 +71,12 @@ test('seeded seat decks cover the catalogue with four tiered hands, no repeats o
     }
 })
 
-test('level gates survive multi-level rewards, ignores stale or duplicate input, no hand leaks to enemies', () => {
+test('four queued hands wait for separate valid picks and stay private from rivals and TV', () => {
   const { g, u } = match()
   assert.equal(u.level, 3)
   assert.equal(u.offer?.level, 3)
+  assert.equal(pendingHands(u), 1)
+  const tape = new Tape()
   const rival = () => g.view(1).roster.find((t) => t.id === u.id)!
   assert(!rival().offer)
   assert.equal(g.view(0).roster[0].offer?.level, 3)
@@ -82,6 +85,17 @@ test('level gates survive multi-level rewards, ignores stale or duplicate input,
   for (const [round, stage] of stages.entries()) {
     const before: NonNullable<Unit['offer']> = u.offer!
     assert.equal(before.level, stage.level)
+    assert.equal(before.until, 0)
+    assert.equal(pendingHands(u), 4 - round)
+    tick(g, 20 * 18)
+    assert.equal(u.offer, before)
+    assert.equal(u.augments?.length, round)
+    const opponentView = rival()
+    assert.equal(pendingHands(opponentView), 0)
+    assert(!opponentView.offer)
+    tape.capture(g.world, g.world.time * 1000)
+    const tv = tape.last!.frame
+    assert([...tv.units, ...tv.roster].every((t) => !t.offer))
     g.input(u.id, { action: { type: 'augment', level: stage.level - 4, slot: 1 } })
     g.input(u.id, { action: { type: 'augment', level: stage.level, slot: 4 as 1 } })
     assert.equal(u.offer, before)
@@ -91,27 +105,103 @@ test('level gates survive multi-level rewards, ignores stale or duplicate input,
     assert.equal(u.augments?.[round], before.choices[1])
     assert.equal(rival().augments?.length, round + 1)
     assert.equal(u.offer, undefined)
+    assert.equal(pendingHands(u), 0)
     g.step()
     assert.equal(u.augments?.length, round + 1)
   }
   assert.equal(u.offer, undefined)
 })
 
-test('human seats retain a live choice across brief bot takeover and auto-select by role at expiry', () => {
-  const { g, u, ally } = match()
+test('reconnecting cancels a takeover without changing the hand or the next manual choice', () => {
+  const { g, u, v, ally } = match()
   const hand = u.offer!
-  const expected = hand.choices[preferred(u, heroes[u.hero!].role)]
+  const original = structuredClone(hand)
+  assert.equal(ally.offer?.until, 1)
   g.setBot(u.id, true)
-  tick(g, 22)
-  assert.equal(ally.augments?.length, 1)
+  assert.equal(hand.until, 1)
+  tick(g, 19)
+  assert.equal(ally.augments?.length, 0)
   assert.equal(u.offer, hand)
   g.setBot(u.id, false)
-  tick(g, CHOICE_SECONDS * 20 - 23)
+  assert.equal(hand.until, 0)
+  g.step()
+  assert.equal(ally.augments?.length, 1)
+  tick(g, 20 * 30)
+  assert.equal(u.offer, hand)
+  assert.deepEqual(hand, original)
+  assert.deepEqual(u.augments, [])
+  u.x = v.x
+  u.z = v.z
+  const visible = g.view(1).units.find((t) => t.id === u.id)
+  assert(visible && !visible.offer)
+  g.input(u.id, { action: { type: 'augment', level: 3, slot: 2 } })
+  assert.deepEqual(u.augments, [original.choices[2]])
+})
+
+test('a takeover gets a full second on an old hand, chooses by role and leaves human shopping alone', () => {
+  const { g, u, v } = match()
+  award(u, 0, 20000)
+  tick(g, 20 * 30)
+  const hand = u.offer!
+  const expected = hand.choices[preferred(u, heroes[u.hero!].role)]
+  g.down(u, v)
+  u.gold = 10000
+  g.setBot(u.id, true)
+  assert.equal(hand.until, g.world.time + 1)
+  tick(g, 19)
+  g.setBot(u.id, true)
+  g.input(u.id, { action: { type: 'augment', level: 3, slot: 1 } })
   assert.equal(u.offer, hand)
   g.step()
-  assert.equal(u.augments?.[0], expected)
+  assert.deepEqual(u.augments, [expected])
+  const current = () => u.offer
+  assert.equal(current(), undefined)
+  assert.deepEqual(u.items, [])
+  assert.equal(u.hats, 0)
+  g.step()
+  const next = current()!
+  assert.equal(next.level, 7)
+  assert.equal(next.until, g.world.time + 1)
+  g.setBot(u.id, false)
+  tick(g, 40)
+  assert.equal(next.until, 0)
+  assert.equal(current(), next)
+  assert.equal(pendingHands(u), 3)
+  g.input(u.id, { action: { type: 'augment', level: 7, slot: 0 } })
+  assert.deepEqual(u.augments, [expected, next.choices[0]])
+  assert.equal(u.hp, 0)
+  g.step()
+  const third = current()!
+  assert.equal(third.level, 11)
+  assert.equal(third.until, 0)
+  tick(g, 20 * 20)
+  assert(u.hp > 0)
+  assert.equal(current(), third)
+  assert.equal(pendingHands(u), 2)
+})
+
+test('a disconnected seat takes a fresh second for each queued hand', () => {
+  const { g, u } = match()
+  award(u, 0, 20000)
+  g.setBot(u.id, true)
+  for (const [round, stage] of stages.entries()) {
+    const hand: NonNullable<Unit['offer']> = u.offer!
+    assert.equal(hand.level, stage.level)
+    assert.equal(hand.until, g.world.time + 1)
+    tick(g, 19)
+    assert.equal(u.offer, hand)
+    g.step()
+    assert.equal(u.offer, undefined)
+    assert.equal(u.augments?.length, round + 1)
+    assert(hand.choices.includes(u.augments![round]))
+    g.step()
+  }
   assert.equal(u.offer, undefined)
-  u.offer = { level: 15, choices: ['blood', 'hatter', 'comet'], until: 999 }
+})
+
+test('existing hats give Hatter priority even off role', () => {
+  const { u } = match()
+  u.offer = { level: 15, choices: ['blood', 'hatter', 'comet'], until: 0 }
   u.hats = 4
   assert.equal(preferred(u, 'assassin'), 1)
 })
@@ -214,6 +304,10 @@ test('only declared levels and a slot enter the protocol. A delta replaces a cho
   feed.update(g.view(0))
   const f = feed.current!
   assert.equal(f.roster[0].hats, 0)
+  assert.equal(f.roster[0].offer?.until, 0)
+  assert.doesNotThrow(() => checkUnit(JSON.parse(JSON.stringify(f.roster[0]))))
+  for (const until of [-1, Infinity, NaN])
+    assert.throws(() => checkUnit({ ...f.roster[0], offer: { ...f.roster[0].offer!, until } }))
   g.input(u.id, { action: a })
   g.input(u.id, { action: drink })
   tick(g)
@@ -235,7 +329,7 @@ test('Golden Goose, Cheer, Drift, Fountain and Shredder apply once, including au
   const base = u.gold,
     mp = u.stats.mp,
     speed = u.stats.speed
-  u.offer = { level: 3, choices: ['goose', 'cheer', 'frost'], until: 16 }
+  u.offer = { level: 3, choices: ['goose', 'cheer', 'frost'], until: 0 }
   g.input(u.id, { action: { type: 'augment', level: 3, slot: 0 } })
   assert.equal(u.gold, base + 500)
   tick(g, 20)

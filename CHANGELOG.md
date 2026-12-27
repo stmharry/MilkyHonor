@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 1.15.0 · 2026-12-27
+
+- 大亂鬥升級時只亮起「抽強化」，連線中不會限時代選。陣亡展開牌面，重生收起。帽子再高，名字和血條都留在頭頂。
+- ARAM now signals pending cards with a small Draw badge, a chime and a queue count. Tap it, press U or use D-pad Left. Hands wait through combat, open on death and fold on respawn. A bot taking over a disconnected seat picks after one second.
+- Hero names, health, mana and hat counts follow the hero’s head, even with a stack taller than the screen. The death recap, Draw and quick buys have separate space on small phones.
+- The shopping countdown is 6 seconds in Duel, 10 in Classic and 15 in ARAM. Bots shop before moving. The first wave follows one second after the gate opens.
+- Update room hosts, players and TVs together for protocol v8. Older clients predict a different gate time.
+- 大乱斗升级时只亮起「抽强化」，连接中不再限时代选。阵亡展开，重生收起。名字和血条留在头顶。单挑、峡谷、大乱斗分别有 6、10、15 秒准备时间。
+
 ## 1.14.0 · 2026-12-27
 
 - The same hero can now take different roles in a fight, even across the two sides of a mirror match. Each team draws five distinct playstyles. Replay the same draft, seed and inputs to get the same decisions.

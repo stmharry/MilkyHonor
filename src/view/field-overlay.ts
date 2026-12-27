@@ -174,11 +174,6 @@ export class Overlay {
     const h = (hero ? 6 : large ? 6 : 3.4) * size
     const x = Math.round(t.x - w / 2)
     let y = Math.round(t.y - (hero ? 24 : 14) * size)
-    if (u.hats && y < 22 * size) {
-      // Pin a tall stack's counter only while the hero is still on the field.
-      if (b.screen(at, 0, this.point).y < 0) return
-      y = Math.ceil(22 * size)
-    }
     const pad = (hero ? 21 : 4) * size
     const height = (hero ? 33 : 13) * size
     const base = y
@@ -285,8 +280,13 @@ export class Overlay {
     if (hero || boss(u)) {
       const value = title || (hero && !u.bot && u.name !== nameOf(u)[0] ? u.name : tr(this.lang, nameOf(u)))
       c.lineJoin = 'round'
-      c.lineWidth = 3 * size
-      c.strokeStyle = '#081426d9'
+      c.lineWidth = (u.hats ? 4 : 3) * size
+      c.strokeStyle = u.hats ? '#051221' : '#081426d9'
+      if (u.hats) {
+        // Keep white names legible as bright brims sway through the bar.
+        c.fillStyle = '#051221cc'
+        c.fillRect(x + w / 2 - 56 * size, y - 18 * size, 80 * size, 17 * size)
+      }
       c.fillStyle = title ? '#fff0a2' : 'white'
       const center = x + w/2 - (u.hats ? 16 * size : 0)
       const limit = (u.hats ? 74 : 115) * size

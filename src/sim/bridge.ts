@@ -1,4 +1,4 @@
-import { CHOICE_SECONDS, augmentIds, augments, deal, has, stages, type Augment } from './augments.ts'
+import { augmentIds, augments, choiceDeadline, deal, has, stages, type Augment } from './augments.ts'
 import { roll, type BotStyle } from './bots/style.ts'
 import { items } from './items/catalog.ts'
 import { heroes } from './heroes.ts'
@@ -71,15 +71,14 @@ export function preferred(u: Unit, role: ClassId, style?: BotStyle): Slot {
   return best
 }
 
-export function bridgeTurn(g: Game, u: Unit, seed: number, ai: boolean, style?: BotStyle) {
+export function bridgeTurn(g: Game, u: Unit, seed: number, style?: BotStyle) {
   const now = g.world.time
   const round = u.augments!.length
   const stage = stages[round]
   if (!stage || u.level < stage.level) return
-  const hand = (u.offer ??= deal(seed, u.id, round, now))
-  // An abandoned human seat keeps its hand until the original deadline.
-  if (now < hand.until - (ai ? CHOICE_SECONDS - 1 : 0)) return
-  const slot = preferred(u, heroes[u.hero!].role, ai ? style : undefined)
+  const hand = (u.offer ??= deal(seed, u.id, round, choiceDeadline(now, u.bot)))
+  if (!u.bot || now < hand.until) return
+  const slot = preferred(u, heroes[u.hero!].role, style)
   choose(g, u, { type: 'augment', level: hand.level, slot })
 }
 

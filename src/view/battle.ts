@@ -318,7 +318,6 @@ export class Battle {
       const { group, actor, piece, ring } = p
       const root = (actor ?? piece!).root
       const size = u.augments ? stature(u) : 1
-      let top = 0
       if (group.scale.x !== size || (p.resumed && size !== 1)) {
         group.scale.setScalar(size)
         p.shade.extent = 1.12 * size
@@ -368,7 +367,7 @@ export class Battle {
         p.shade.visible = visible && hop < 0.82
         if (visible && u.hats && !(u.hero === 'fish' && u.buffs.untargetable)) {
           const hats = (this.hats ??= new HatTowers(this.scene))
-          top = hats.stack(root, u, now, size)
+          hats.stack(root, u, now, size)
         }
       }
       if (piece && building(u)) {
@@ -392,7 +391,8 @@ export class Battle {
         label.u = u
         label.x = v.x
         label.z = v.z
-        label.height = Math.max((p.height + root.position.y) * size, top)
+        // Follow the animated head. The hat tower grows behind the overlay.
+        label.height = (p.height + root.position.y) * size
         count++
       }
     }

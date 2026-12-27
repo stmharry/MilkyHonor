@@ -84,11 +84,15 @@ Each life has a purchase window. The host latches the first departure, resets th
 
 ### ARAM growth
 
-ARAM heroes spawn at level 3 with a hat count and an empty list of earned augments. A separate deterministic shuffle uses the match seed and seat. Deal three cards at each of levels 3, 7, 11 and 15. The two gold hands draw from disjoint parts of one deck. The two size modifiers cannot be picked together. The server validates the stage and slot, then resolves the choice against the current hand. Only one hand can be open. Elapsed match time drives the 16-second deadline. A permanent bot chooses after one second. A disconnected human keeps the original deadline.
+ARAM heroes spawn at level 3 with a hat count and an empty list of earned augments. A separate deterministic shuffle uses the match seed and seat. Deal three cards at each of levels 3, 7, 11 and 15. The two gold hands draw from disjoint parts of one deck. The two size modifiers cannot be picked together. The server validates the stage and slot, then resolves the choice against the current hand. Only the oldest waiting hand is dealt. `pendingHands` counts it and later unlocked stages. When the player chooses, the following tick deals the next one. Manual hands use the finite sentinel `until = 0` and never expire. A bot receives one second from the deal or takeover. Restoring a human seat cancels the deadline. Repeated takeovers of the same active bot leave the timer alone.
 
-The standard buy command pays 500 for `cappa`. Check the map and shop window before the quote. It uses neither an inventory slot nor a team discount. Refresh stats from base values, equipment, upgrades and the entire hat count. Limit the speed bonus to 36%. Keep the cap on rendering separate from simulation. The scene shares instanced geometry for all towers, displays at most 22 hats per head and adds a gold halo above that limit.
+The local HUD tracks the current level, pending count and life state. A new hand starts folded during play and open during death. Each death or respawn changes visibility once. The player can then toggle the hand without fighting repeated snapshots. The recap and deck share the same space while the shop and signals take priority. The chime follows newly unlocked stages, so dealing a queued hand or reopening a menu cannot repeat it.
 
-### Room protocol v7
+The standard buy command pays 500 for `cappa`. Check the map and shop window before the quote. It uses neither an inventory slot nor a team discount. Refresh stats from base values, equipment, upgrades and the entire hat count. Limit the speed bonus to 36%. Keep the cap on rendering separate from simulation. The scene shares instanced geometry for all towers, displays at most 22 hats per head and adds a gold halo above that limit. Anchor each nameplate to the animated hero height, including stance and size modifiers. A hat affects the counter and contrast only.
+
+### Room protocol v8
+
+- Prediction and simulation share a 6 s Duel gate, 10 s Classic gate and 15 s ARAM gate. Players can buy and move within the fountain and bots shop before departure. The first wave spawns one second later. The gate controls stick, click, dash and spell landings. Protocol v7 peers would predict an early exit and display an expired timer on a manual hand. The version check rejects mixed sessions.
 
 - Hero deltas include the ARAM hat count, earned augments and pending hand. Enemy views and both live and delayed TV omit pending hands. Spectator badges and the scoreboard use the public choices. Run the room probe with `MODE=aram FULL=1` to compare every client's earned upgrades against a resumed seat and the delayed feed.
 

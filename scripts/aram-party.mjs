@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert'
+import { openingGate } from '../src/sim/rules.ts'
 import { refresh } from '../src/sim/units.ts'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tap, tick, unique, until, watchSeat } from './party-engine.mjs'
@@ -99,7 +100,7 @@ await playTest(
         expected,
       )
       assert.equal(g.world.roster[0].spell, 'heal')
-      await until(() => host.frame.time > 3, 'gate')
+      await until(() => host.frame.time > openingGate('aram'), 'gate', 40)
       tick.next = (game) => {
         const victim = game.world.roster[0]
         game.down(

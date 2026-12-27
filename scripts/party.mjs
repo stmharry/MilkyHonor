@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert'
+import { openingGate } from '../src/sim/rules.ts'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tap, tick, unique, until, watchSeat } from './party-engine.mjs'
 
@@ -144,7 +145,7 @@ await playTest(
       assert.equal(await page.locator('.mh-board .mh-side-1 [data-ult-ready]').count(), 0)
       await shot('score')
       await tap(page, '.mh-dialog [data-close]')
-      await until(() => host.frame.time >= 3, 'gate open')
+      await until(() => host.frame.time >= openingGate('classic'), 'gate open', 30)
       tick.next = (g) => {
         const [victim, actor] = g.world.roster
         g.combat.damage(actor, victim, 100, { type: 'true', basic: true })

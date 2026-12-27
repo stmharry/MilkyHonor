@@ -1,6 +1,7 @@
 // Real client and room. Only Gamepad API samples and the server-side
 // budget/finish are synthetic. No controller or test bridge ships in the app.
 import assert from 'node:assert/strict'
+import { openingGate } from '../src/sim/rules.ts'
 import { installPads, navigateByPad } from './pad-fixture.mjs'
 import { playTest } from './play-test.mjs'
 import { games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
@@ -229,7 +230,7 @@ await playTest(
     tick.next = (g) => {
       g.setBot(enemy.id, false)
     }
-    await until(() => seat.frame?.time > 3.3, 'opening gate')
+    await until(() => seat.frame?.time > openingGate(game.world.mode), 'opening gate', 30)
     for (const [selector, key] of Object.entries({
       '.mh-wallet': '+',
       '.mh-score': 'R3',

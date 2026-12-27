@@ -26,7 +26,9 @@ A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb posi
 - Keep minimap, wallet and quick buys on the left above the floating joystick. Keep kills, clock and KDA centered at the top. Skills and settings stay at top right. Keep lock portraits, pings and emotes on the right. Preserve the bottom-right attack, minion and tower buttons, three-skill arc, recall, heal, spell and active item. Test aim, cancel, peek and pointer release.
 - Poll controllers once per frame. Keep native indices and the single Joy-Con transforms in `src/ui/control/pad.ts`. Share the same sample with the guide, menus and combat. Check both a combined pad and separate halves. A trade, a reconnect or closing a panel must never fire a held skill or attack. Preserve the test view, stick feedback and glyphs on both shop offers.
 - Shop order is left categories, scrolling shelf, right details with actions, then six slots and gold below. Patch keyed buttons and slots in place. Category, preset and filter changes can reset the shelf. Leave both order slots and the close control clear of the scrollable attribute strip. Only a new item resets details. Preserve rail scroll, focus, momentum and the joystick. Keep quick buys, preorders, four builds, 67 completed items and atomic swaps consistent with server rules.
-- Keep ARAM hands between the wallet, joystick and skill fan. All three cards must be reachable at 568 × 320 and 320 × 568. Fold and reopen with touch and a single Joy-Con. Reveal all five rivals in the room test. Check that the locks and Team Signals stay clear of the cards in both orientations and that closing emotes restores the hand without resetting its timer. Inspect all ten public loadouts on TV and keep private offers out of rival frames. Keep the real count after the 22-hat rendering limit. Classic and Duel have no hands or hats.
+- In ARAM, show only the tier-colored Draw badge while alive until the player opens it. At 3, 7, 11 and 15 chime once per new hand and count queued draws. Preserve manual choices indefinitely with `until = 0`. A takeover bot gets a fresh second. Opening the shop or Team Signals covers the hand. Death opens pending cards, including a hand dealt while dead. Keep the countdown, recap and purchases clear. Respawn folds any remaining hand.
+- Check the Draw badge, manual hand and death deck with all five rivals revealed at 568 × 320, 320 × 568, 852 × 393 and 393 × 852. Test U, 1/2/3, D-pad Left, a sideways Joy-Con with ZL/ZR and a horizontal tilt, and two simultaneous touches. A folded hand must leave combat inputs alone. Keep rival and TV frames free of private offers. Inspect all ten public loadouts on TV. Anchor the name, resources and actual count at head height through the 22-hat mesh cap. Classic and Duel have no hands or hats.
+- Use `openingGate(mode)` for movement, prediction, buyers, audio and HUD. Duel opens at 6 s, Classic at 10 s and ARAM at 15 s. Bots can buy during the hold. The first wave follows one second after release. Keep host and client gate timing compatible and check earlier protocol rejection.
 - Preserve five primary pointer downs on the home logo within 2.5 s or match `<time>` within 2 s. This session-only toggle adds no VFX or XP. Round gold to integers and redact the state from opponent and TV snapshots. Keep normal scoreboard gestures intact.
 
 ## Desktop layout checks
@@ -60,7 +62,7 @@ MOBILE_WEBKIT=1 VIEWS=landscape,portrait,tiny,tablet,desktop,tv SHOTS="$REVIEW/w
 for engine in chromium webkit; do
   mobile=0
   if [ "$engine" = webkit ]; then mobile=1; fi
-  MOBILE_WEBKIT=$mobile SCREENS=battle,bridge VIEWS=compact CAPTURE=battle-recap,bridge-hand,bridge-folded SHOTS="$REVIEW/$engine" npm run test:layout
+  MOBILE_WEBKIT=$mobile SCREENS=battle,bridge VIEWS=compact CAPTURE=battle-recap,bridge-hand,bridge-folded,bridge-down,bridge-recap,bridge-return SHOTS="$REVIEW/$engine" npm run test:layout
   MOBILE_WEBKIT=$mobile BRIDGE_LANG=tw SHOTS="$REVIEW/$engine/bridge-tw" npm run test:bridge
 done
 ```
@@ -97,6 +99,7 @@ npm run test:portrait
 npm run test:multiplayer
 npm run test:shop-scroll
 npm run test:attributes
+npm run test:opening
 npm run test:bridge
 MODE=aram FULL=1 npm run test:rooms
 npm run test:finale

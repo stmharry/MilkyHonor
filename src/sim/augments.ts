@@ -12,7 +12,7 @@ export const stages = [
   { level: 11, rank: 'gold' },
   { level: 15, rank: 'prismatic' },
 ] as const
-export const CHOICE_SECONDS = 16
+export const BOT_CHOICE_SECONDS = 1
 export const CAPPA_COST = 500
 export const capName: Words = ['瘋帽奶昔', 'Cappa Milkshake', '疯帽奶昔']
 export const capStats: Words = [
@@ -250,14 +250,26 @@ export const augments = {
 }
 export type Augment = keyof typeof augments
 export const augmentIds = Object.keys(augments) as Augment[]
+// A zero deadline keeps the hand open for a manual choice.
 export type Offer = { level: number; choices: Augment[]; until: number }
+
+export function pendingHands(u: Pick<Unit, 'level' | 'augments' | 'offer'>): number {
+  if (!u.offer) return 0
+  const chosen = u.augments?.length ?? 0
+  let count = 1
+  while (chosen + count < stages.length && u.level >= stages[chosen + count].level) count++
+  return count
+}
+
+export const choiceDeadline = (now: number, bot: boolean) => (bot ? now + BOT_CHOICE_SECONDS : 0)
+
 export const has = (u: Unit, id: Augment) => u.kind === 'hero' && !!u.augments?.includes(id)
 export const stature = (u: Unit) =>
   u.augments?.includes('colossus') ? 1.35 : u.augments?.includes('micro') ? 0.75 : 1
 
 // Each seat has its own deck, independent of bot decisions and combat RNG.
 // Draw the second gold hand from the rest of the shuffled gold deck.
-export function deal(seed: number, seat: number, round: number, now: number): Offer {
+export function deal(seed: number, seat: number, round: number, until = 0): Offer {
   const stage = stages[round]
   let state =
     (seed ^ Math.imul(seat + 1, 0x9e3779b1) ^ Math.imul(stage.level === 11 ? 7 : stage.level, 0x85ebca6b)) >>>
@@ -280,5 +292,5 @@ export function deal(seed: number, seat: number, round: number, now: number): Of
     }
   }
   const at = stage.level === 11 ? 3 : 0
-  return { level: stage.level, choices: deck.slice(at, at + 3), until: now + CHOICE_SECONDS }
+  return { level: stage.level, choices: deck.slice(at, at + 3), until }
 }

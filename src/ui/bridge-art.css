@@ -29,6 +29,10 @@
   color: #ebe2ff;
   background: #4e367b;
 }
+.ma-stage,
+.ma-summary {
+  display: contents;
+}
 .ma-draft {
   position: absolute;
   /* Stay between the wallet/stick and the outermost point of the skill fan. */
@@ -65,31 +69,27 @@
   border-radius: 18px;
   overflow: hidden;
 }
-.ma-draft [data-fold-hand]::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  width: var(--left-time);
-  background: var(--tier);
-}
-.ma-draft time {
-  min-width: 2em;
-  font-weight: 850;
-  font-variant-numeric: tabular-nums;
-  color: var(--paper);
-}
-.ma-draft[data-urgent] time {
-  color: #ffad8d;
-}
-.ma-draft [data-fold-hand] svg {
+.ma-draft .ma-chevron {
   width: 1em;
   height: 1em;
 }
-.ma-draft[data-folded] [data-fold-hand] svg {
-  transform: rotate(180deg);
+.ma-draft .ma-fan {
+  width: 2.12em;
+  height: 1.85em;
+  color: var(--tier);
+  filter: drop-shadow(0 2px 2px #02172e);
 }
+.ma-draft .ma-quantity {
+  color: #0b2032;
+  font-weight: 850;
+  border-radius: 1em;
+  padding: 0.16em 0.44em;
+  background: var(--tier);
+  font-variant-numeric: tabular-nums;
+}
+.ma-draft .ma-quantity:empty,
+.ma-draft:not([data-folded]) .ma-draw,
+.ma-draft[data-folded] :is(.ma-chevron, .ma-rank),
 .ma-draft[data-folded] .ma-options {
   display: none;
 }
@@ -160,7 +160,7 @@
 @media (orientation: portrait) {
   /* Use the actual translated card height. Keep all five locks above the
      offer and give Team Signals the right end of its header. */
-  .mh-aram:has(> .ma-draft:not([hidden])) {
+  .mh-aram:has(.ma-draft:not([hidden], [data-dead])) {
     display: grid;
     grid-template-columns: var(--left) minmax(0, 1fr) var(--right);
     grid-template-rows: minmax(0, 1fr) auto calc(var(--bottom) + var(--wheel-unit) * 5.46);
@@ -171,14 +171,14 @@
     width: 100%;
     grid-area: 2 / 2;
   }
-  .mh-aram:has(> .ma-draft:not([hidden])) .mh-locks {
+  .mh-aram:has(.ma-draft:not([hidden], [data-dead])) .mh-locks {
     grid-row: 1 / 2;
     bottom: var(--gap);
   }
-  .mh-aram:has(> .ma-draft:not([hidden])) .mh-signals {
+  .mh-aram:has(.ma-draft:not([hidden], [data-dead])) .mh-signals {
     grid-row: 2 / -1;
   }
-  .mh-aram:has(> .ma-draft:not([hidden])) .mh-signals [data-signals-toggle] {
+  .mh-aram:has(.ma-draft:not([hidden], [data-dead])) .mh-signals [data-signals-toggle] {
     top: 0;
   }
   .mh-aram .ma-draft [data-fold-hand] {
@@ -189,7 +189,7 @@
 }
 @media (orientation: landscape) and (max-height: 359px) {
   /* The English hand can be taller than the single row of portraits. */
-  .mh-aram:has(> .ma-draft:not([hidden])) .mh-locks {
+  .mh-aram:has(.ma-draft:not([hidden], [data-dead])) .mh-locks {
     top: calc(var(--top) + var(--tool) + 4px);
     bottom: auto;
   }
@@ -244,10 +244,10 @@
     padding-inline: 6px;
     gap: 4px;
   }
-  .ma-draft [data-fold-hand] :is(span, kbd) {
+  .ma-draft [data-fold-hand] :is(.ma-rank span, kbd) {
     display: none;
   }
-  .ma-draft[data-folded] [data-fold-hand] kbd:not(:empty) {
+  .ma-draft[data-pad][data-folded] [data-fold-hand] kbd:not(:empty) {
     display: inline-block;
   }
   .ma-options b {
@@ -255,9 +255,8 @@
   }
 }
 @media (orientation: landscape) and (max-height: 319px) and (max-width: 735px) {
-  /* On the shortest screen the timer fits beside the single lock row.
-     Preserve the text of each upgrade before its decorative icon. */
-  .mh-aram .ma-draft [data-fold-hand] {
+  /* A manually opened hand shares the short top row with five locks. */
+  .mh-aram .ma-draft:not([data-folded], [data-dead]) [data-fold-hand] {
     position: fixed;
     top: calc(var(--top) + var(--tool) + 4px);
     right: calc(var(--right) + 5 * var(--lock-size) + 20px);
@@ -265,7 +264,7 @@
     padding-inline: 2px;
     gap: 1px;
   }
-  .ma-draft [data-fold-hand] b {
+  .ma-draft:not([data-dead], [data-folded]) [data-fold-hand] :is(b, .ma-quantity, .ma-fan) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -277,16 +276,216 @@
     padding: 2px 1px;
     gap: 2px;
   }
-  .ma-draft[data-folded] [data-fold-hand] kbd:not(:empty),
   .ma-options .ma-sigil {
     display: none;
   }
 }
 @media (pointer: coarse) {
+  .ma-draft:not([data-pad]) [data-fold-hand] kbd,
   .ma-options kbd {
     display: none;
   }
 }
+/* Keep the idle button just above the utility belt. Its light moves
+   inside the rim, so the tap target stays still throughout the cue. */
+.mh-root .ma-draft[data-folded] [data-fold-hand] {
+  min-width: 44px;
+  margin-inline: auto;
+  border-radius: 999px;
+  border-color: var(--tier);
+  background:
+    radial-gradient(ellipse at 12% 120%, var(--gem), transparent 76%),
+    linear-gradient(165deg, #163b51, #06192c);
+  box-shadow:
+    0 2px 8px #06101fb0,
+    0 0 14px color-mix(in srgb, var(--tier) 40%, transparent),
+    inset 0 0 0 2px #081724,
+    inset 0 0 0 3px color-mix(in srgb, var(--tier) 36%, transparent);
+}
+.ma-draft[data-folded] [data-fold-hand]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 26%, #fffc 46%, transparent 65%);
+  translate: -110% 0;
+}
+.ma-draw {
+  font-size: 1.1em;
+  font-weight: 800;
+  color: var(--paper);
+  text-shadow: 0 1px 3px #00111d;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ma-draft[data-folded] [data-fold-hand]::after {
+    animation: ma-glint 2.5s ease-in-out 2;
+  }
+}
+@keyframes ma-glint {
+  0% {
+    translate: -110% 0;
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.42;
+  }
+  35%,
+  100% {
+    translate: 110% 0;
+    opacity: 0;
+  }
+}
+
+/* Disabled combat controls yield the field to the hand. Keep the wallet,
+   both offers, Team Signals and the recap switch independently reachable. */
+#match:has(.ma-stage[data-down]) .mc-controls[inert],
+.mh-aram:has(.ma-stage[data-down]) :is(.mh-locks, .mh-feed, .mh-statuses, .mh-announcement, .mh-opening) {
+  display: none;
+}
+.mh-aram:has(.ma-stage[data-down] .ma-draft:not([hidden], [data-folded]))::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse, #03132284 10%, #03132229 88%);
+}
+.ma-stage[data-down] {
+  position: absolute;
+  inset: calc(var(--top) + var(--tool) + 7px) calc(var(--right) + 58px) var(--bottom)
+    calc(var(--left) + max(var(--map), var(--supply-width)) + var(--gap));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 1.4dvh, 14px);
+  max-width: min(780px, 67vw);
+  margin-inline: auto;
+}
+.ma-stage[data-down] .ma-summary {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  gap: 5px;
+  font-size: clamp(12px, 1.95dvh, 16px);
+}
+.mh-aram .ma-stage[data-down] .ma-summary :is(.mh-respawn, .mh-recap) {
+  position: static;
+  transform: none;
+  margin: 0;
+  font-size: inherit;
+}
+.ma-summary .mh-respawn {
+  flex: none;
+}
+.ma-stage[data-down] .mh-recap {
+  width: 16em;
+  min-width: 0;
+  min-height: 0;
+}
+.ma-stage[data-down] .mh-recap:has([data-recap-toggle][hidden]) {
+  display: none;
+}
+.ma-stage[data-down] .ma-summary:has([data-recap]:not([hidden])) {
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+}
+.ma-stage[data-down] .mh-recap:has([data-recap]:not([hidden])) {
+  width: 100%;
+  max-width: 430px;
+}
+@container (max-width: 136px) {
+  .ma-stage[data-down] [data-recap-toggle] {
+    gap: 1px;
+    padding-inline: 3px;
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 1.08;
+  }
+  .ma-stage[data-down] [data-recap-toggle]::after {
+    display: none;
+  }
+}
+.mh-aram .ma-stage .ma-draft[data-dead] {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+.mh-aram .ma-stage .ma-draft[data-dead] [data-fold-hand] {
+  margin-inline: auto;
+  max-width: 100%;
+  translate: none;
+}
+.ma-draft[data-dead] .ma-options {
+  gap: clamp(4px, 1.2dvh, 15px);
+  margin-top: clamp(5px, 1.45dvh, 16px);
+}
+.mh-root .ma-draft[data-dead] .ma-options button {
+  min-height: clamp(72px, 28dvh, 205px);
+  justify-content: center;
+  border-radius: 14px 6px;
+  background:
+    radial-gradient(ellipse at 50% 0, var(--gem), transparent 82%),
+    linear-gradient(158deg, #1a3854, #061624 82%);
+  box-shadow:
+    0 5px 16px #03192d75,
+    inset 0 0 0 3px #041a33,
+    inset 0 0 0 4px #e0faff2b;
+}
+.mh-root .ma-draft[data-dead] .ma-options button:is([data-pointed], :focus-visible) {
+  box-shadow:
+    inset 0 0 0 3px var(--tier),
+    0 0 14px #ffe399bc;
+}
+@media (orientation: landscape) and (min-width: 736px) {
+  .ma-stage[data-down] {
+    /* Center the deck whenever the left rail and safe insets permit. */
+    --rail: calc(max(var(--map), var(--supply-width)) + var(--gap));
+    right: calc(
+      var(--right) + clamp(58px, 100vw - var(--left) - var(--right) - var(--rail) - 420px, var(--rail))
+    );
+  }
+}
+@media (orientation: portrait) {
+  .ma-stage[data-down] {
+    inset: calc(var(--top) + var(--map) / 3 + var(--shrine-row) + var(--wallet) + var(--offer) + 26px)
+      var(--right) calc(var(--bottom) + 57px) var(--left);
+    max-width: 780px;
+  }
+  .mh-aram:has(.ma-stage[data-down]) .mh-signals [data-signals-toggle] {
+    top: auto;
+    bottom: var(--bottom);
+  }
+  .mh-root .ma-draft[data-dead] .ma-options button {
+    min-height: clamp(104px, 20dvh, 212px);
+  }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  .ma-stage[data-down] {
+    gap: 3px;
+  }
+  .ma-stage[data-down] .mh-respawn {
+    padding: 0.45em;
+  }
+  .ma-draft[data-dead] .ma-options {
+    margin-top: 4px;
+  }
+  .ma-draft[data-dead] .ma-options kbd {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-width: 520px) {
+  .ma-stage[data-down] .mh-respawn {
+    font-size: 11px;
+    padding-inline: 0.3em;
+  }
+  .ma-stage[data-down] [data-recap-toggle] {
+    font-size: 11px;
+  }
+}
+
 .ma-loadout {
   display: flex;
   gap: 0.22em;

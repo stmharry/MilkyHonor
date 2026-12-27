@@ -22,19 +22,22 @@ export function promptBox(title: string, html: string, variant = '') {
   if (variant) el.classList.add(variant)
   el.setAttribute('aria-label', title)
   el.innerHTML = `<header><h2 tabindex="-1" autofocus>${title}</h2><button class="ui-close" data-dismiss aria-label="${tx(l, '關閉', 'Close', '关闭')}">${icon('close')}</button></header><section>${html}</section>`
-  // A dialog opened on pointer-down may receive the matching compatibility
-  // click on its backdrop. Only dismiss a gesture that also began here.
+  // On a compact phone the HUD's settings button can sit directly under
+  // the new dialog's X. Ignore the opening tap's retargeted click.
   let backdrop = false
+  let pressed = false
   el.addEventListener('pointerdown', (e) => {
+    pressed = true
     backdrop = e.target === el
   })
   el.addEventListener('pointercancel', () => {
-    backdrop = false
+    pressed = backdrop = false
   })
   el.addEventListener('click', (e) => {
-    if ((backdrop && e.target === el) || (e.target instanceof Element && e.target.closest('[data-dismiss]')))
+    const dismiss = e.target instanceof Element && e.target.closest('[data-dismiss]')
+    if ((backdrop && e.target === el) || (dismiss && (pressed || e.detail === 0)))
       el.close()
-    backdrop = false
+    pressed = backdrop = false
   })
   el.addEventListener('close', () => el.remove(), { once: true })
   document.body.append(el)
@@ -137,6 +140,14 @@ export function help() {
             '每人兩次重抽，隊伍可自由交換候補英雄。離開泉水後，陣亡或重生時才能買賣。無法回城，泉水不回血。靠近發光的神壇，和附近隊友一起回復生命與魔力。八分鐘後，每波都有先鋒。',
             'Each player gets two rerolls. Swap freely with your team bench. After leaving base, trade again when dead or freshly respawned. No recall or fountain healing. Take a glowing shrine to restore health and mana to nearby teammates and yourself. Vanguards join each wave after eight minutes.',
             '每人两次重抽，队伍可自由交换候补英雄。离开泉水后，阵亡或重生时才能买卖。无法回城，泉水不回血。靠近发光的神坛，和附近队友一起回复生命与法力。',
+          ),
+        ],
+        [
+          t('抽強化', 'Draw augments', '抽强化'),
+          t(
+            '大亂鬥 3、7、11、15 級各抽一次。點「抽強化」、按 U 或方向鍵左展開。左右選牌，A 確認、B 收起，也可按 1、2、3 選牌。沒選的牌會等你，陣亡時自動展開，重生時收起。',
+            'In ARAM, draw at levels 3, 7, 11 and 15. Tap Draw, press U or use D-pad Left. Choose with 1, 2 or 3. On Switch, move left or right, press A to pick or B to fold. Unpicked hands wait for you, opening on death and folding on respawn.',
+            '大乱斗 3、7、11、15 级各抽一次。点「抽强化」、按 U 或方向键左展开。左右选牌，A 确认、B 收起，也可按 1、2、3 选牌。没选的牌会等你，阵亡时自动展开，重生时收起。',
           ),
         ],
         [

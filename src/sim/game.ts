@@ -1,5 +1,5 @@
 import { bounty, bridgeTurn, choose, detonate, reward } from './bridge.ts'
-import { has } from './augments.ts'
+import { choiceDeadline, has } from './augments.ts'
 import { boosted, setBoost } from './boost.ts'
 import { resetFlashes } from './motion-events.ts'
 import type {
@@ -133,7 +133,7 @@ export class Game {
     for (const [i, u] of this.world.roster.entries()) {
       const style = u.bot ? this.bots.style(this.world, u) : undefined
       if (u.bot && !picks[i].build?.length) u.build = botBuild(picks[i], opts.mode, picks, style)
-      if (opts.mode === 'aram') bridgeTurn(this, u, this.deckSeed, u.bot, style)
+      if (opts.mode === 'aram') bridgeTurn(this, u, this.deckSeed, style)
     }
     this.combat = new Combat(this)
     this.orders = new Orders(this)
@@ -174,6 +174,7 @@ export class Game {
   setBot(id: number, enabled: boolean) {
     const u = this.get(id)
     if (u?.kind !== 'hero') return
+    if (u.offer && u.bot !== enabled) u.offer.until = choiceDeadline(this.world.time, enabled)
     u.bot = enabled
     this.orders.clear(u)
   }
@@ -450,8 +451,9 @@ export class Game {
     if (w.mode === 'aram')
       for (const u of w.roster) {
         if (w.winner === null) {
-          const ai = u.bot && !this.humans.has(u.id)
-          bridgeTurn(this, u, this.deckSeed, ai, ai ? this.bots.style(w, u) : undefined)
+          // A disconnected player's bot picks by role without a permanent bot's style.
+          const style = u.bot && !this.humans.has(u.id) ? this.bots.style(w, u) : undefined
+          bridgeTurn(this, u, this.deckSeed, style)
         }
         if (alive(u) && !u.state.aramLeftBase && !canShop(this.arena, u)) u.state.aramLeftBase = 1
       }

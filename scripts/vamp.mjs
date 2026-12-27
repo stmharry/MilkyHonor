@@ -2,6 +2,7 @@
 // match supplies gold and puts the two test heroes in melee range.
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
+import { openingGate } from '../src/sim/rules.ts'
 import { join } from 'node:path'
 import { buildPresets, items } from '../src/sim/items.ts'
 import { playTest } from './play-test.mjs'
@@ -40,7 +41,7 @@ await playTest('vamp', async ({ page, out, tap, ready, resize }) => {
     g.setBot(enemy.id, false)
     me.gold = 400
   }
-  await until(() => actual() && seat.frame.time > 2.1, 'server opened the gate')
+  await until(() => actual() && seat.frame.time > openingGate('duel'), 'server opened the gate', 30)
   const measurements = []
   for (const [w, h, safe] of sizes) {
     await resize(w, h)
