@@ -22,6 +22,7 @@ const sizes = {
   desktop: [1440, 900],
   tv: [1600, 900],
   wide: [1920, 810],
+  ultrawide: [1280, 360],
   phone: [932, 430],
 }
 const qualities = (process.env.QUALITY || 'auto').split(',')

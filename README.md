@@ -191,9 +191,17 @@ The driver uses the [Gamepad API](https://www.w3.org/TR/gamepad/). Its orientati
 
 在「設定」打開「顯示 FPS 與畫質」可查看幀率和畫質模式。支援震動的裝置可另開「擊殺與施放技能時震動」。兩項預設都關閉。靜音時不震動。技能回復時會亮起一圈，開啟系統的減少動態效果可關閉動畫。
 
-自動畫質會在持續掉幀時先調低解析度，再視需要簡化陰影。裝置穩定一段時間後，畫質會逐步回升。
+在峽谷茶園過河時，淺水裡看得見石階。單挑場的湖心石臺和單中大橋的金色日輪都標出交戰中心。蓮花塔血量越低，裂痕和火花越明顯。
 
-Auto quality first lowers resolution during sustained slowdowns. If the frame rate stays low, it reduces shadows too. Quality returns in stages once the game runs smoothly.
+自動畫質以 60 FPS 為目標。持續掉幀時會逐步調低解析度，減少水面細節、落葉和陰影。畫面穩定後會逐步恢復。想看清遠景可以選「精緻」，長時間遊玩可選「省電」。
+
+Look for the submerged steps in the tea gardens, the stone platform in the lagoon and the golden sun at the center of the bridge. Cracks and sparks show how close a lotus tower is to falling.
+
+Auto targets 60 FPS. During sustained slowdowns it steps down resolution, water detail, leaf density and shadows, then restores them as performance recovers. Choose Detail for distant scenery or Battery for longer sessions.
+
+在峡谷茶园过河时，浅水里看得见石阶。单挑场的湖心石台和单中大桥的金色日轮都标出交战中心。莲花塔血量越低，裂痕和火花越明显。
+
+自动画质以 60 FPS 为目标。持续掉帧时会逐步调低分辨率，减少水面细节、落叶和阴影。画面稳定后会逐步恢复。想看清远景可以选「精致」，长时间游玩可选「省电」。
 
 In **Settings → Display**, enable **Show FPS & quality** to see the frame rate and Auto, Detail or Battery mode during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. A connected controller with dual rumble can pulse for confirmed ultimates, enemy hero kills, towers and the crystal finale. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
 
@@ -321,6 +329,7 @@ npm run dev
 - `npm run test:desktop` covers four mouse viewports from 1280 × 800 to 1920 × 1080. [Desktop checks](AGENTS.md#desktop-layout-checks) describe how to compare two builds with the local review gallery. Run `npm run test:desktop-controls` for the carousel and six controller layouts and `npm run test:target-locks` for a five-opponent visibility and lock-on test. Both support `MOBILE_WEBKIT=1`.
 - `npm run test:split` checks that the TV standings can open without loading the 3D engine, inspects player and spectator requests, stops the origin and starts a bot match offline. `npm run test:feel` checks the control settings, readiness, vibration requests and reconnecting a room on narrow screens. Set `MOBILE_WEBKIT=1` to use WebKit.
 - See [Performance measurements](docs/performance.md) for the launch, rematch, frame, audio and simulation benchmarks and their reproduction steps.
+- After building, run `MAX_DRAWS=70 npm run test:map-review` for the three-map camera tour. The [rendering checks](docs/performance.md#rendering-checks) include the maximum zoom, all quality modes, WebKit, resource disposal and the crowded bridge.
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.
 - `npm run test:finale` checks the 2.4-second winning sequence in an isolated browser fixture. It captures the overload, impact, aftermath and final panel for both players and spectators.

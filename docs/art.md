@@ -27,6 +27,16 @@ The 17 family actors use the supplied procedural character code as their startin
 - 西格瑪奶蛙 has sculpted muscle planes, a chiseled jaw, a pointing hand and a shoulder turn. 奶兔 has scooped ears and a continuous pear torso. 奶貓 has thick rounded paws.
 - 奶蛙, 奶粉, 奶蛋, 奶狗 and 奶皮子 retain their distinctive stances, smiles and height differences. The high camera uses a separate gaze bias for face readability.
 
+## The three battlefields
+
+The map should read before its ornaments. Keep the lanes pale and quiet enough to see red and blue warnings, then concentrate the strongest warm accents at objectives and along the skyline. Use the same sun direction across all three arenas. Warm limestone faces the sun, a cool rim separates faces from the banks and painted creases anchor plants, tiles and architecture. The battle camera uses ACES filmic tone mapping at 0.97 exposure. The gallery keeps its own lights.
+
+- **Tea gardens.** Terrace the limestone and plant curved tea rows on the sunny side. Keep the river entrances open. Submerged stone, shore foam and a change from turquoise to deep jade mark the crossing. The buff camps have their own braziers. Tiered stone seats and pillars frame the two boss pools.
+- **Marble causeway.** Keep the rally rune visible between the two grass pockets. Use lotus trim, gold braziers, islands and falling water to frame the short lane, with the darkest tones outside the walking surface.
+- **Sunweave Viaduct.** Fit the gold sun relief into the deck. Red eaves and lanterns mark each gate, jade surrounds the healing alcoves and silk hangs from the parapets. Layers of moving cloud under the arches separate the bridge from the distant peaks.
+
+Lotus roofs and crystal facets carry team color. Damage opens fissures and releases sparks. Ginkgo leaves, mist, motes and fountain glints share one instanced mesh. Keep their contrast below the aim indicator and combat effects. The mist at the edge of vision follows the authoritative visibility grid. Never uncover a hidden hero to soften that edge.
+
 ## Sound and type
 
 The lobby opens with the supplied **奶氏家族點名歌**. Its vocal master keeps the pickup and final chime. The first five instrumental arrangements follow the same transcribed C-major, 90 BPM, 4/4 call and response. The working score uses twelve bars, 52 lead notes, 18 replies and a reduced accompaniment. The first set uses synthesized instruments at 112 kbps stereo. The seven World Tour arrangements use sampled instruments at 96 kbps stereo. The jig maps each original beat to one dotted quarter. The game ships only the finished recordings.

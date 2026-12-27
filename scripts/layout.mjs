@@ -294,6 +294,10 @@ await playTest(
       if (!active(name.split('-')[0])) return
       if (focus && !focus.includes(name)) return
       console.log('Capturing', name)
+      // The ARAM spectator view shares the same portrait exemption as the
+      // broadcast desk, even though its capture lives in the bridge group.
+      const spectator = name.startsWith('tv-') || name === 'bridge-tv'
+      if (spectator) assert.equal(await p.locator('body').getAttribute('data-page'), 'broadcast')
       let surface
       if (controller) {
         await connectPad(p)
@@ -330,7 +334,7 @@ await playTest(
         const dir = join(out, lang, view)
         mkdirSync(dir, { recursive: true })
         const path = join(dir, name)
-        const portrait = !desktop && width<=height && !name.startsWith('tv-')
+        const portrait = !desktop && width <= height && !spectator
         if (portrait) {
           await rotateCheck(p,lang)
           await p.screenshot({path:path+'-rotate.png',animations:'disabled',scale:'css',timeout:60000})

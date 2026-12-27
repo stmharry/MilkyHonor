@@ -1,5 +1,197 @@
 # Performance measurements
 
+## 1.17.0 → 2.0.0
+
+In a fixed Classic team fight the new battlefield used **28 draws per frame on average**, down from 53.5. Peak draws fell from 72 to 33. The mean time to update and submit the scene fell from 1.801 ms to **1.683 ms**. The 95th percentile rose from 2.4 ms to **2.5 ms**, right at the target. In both versions 173 of 180 frames met the CPU target. The first few frames cost more. Maximum submission in the steady sample fell from 6.2 to 5.2 ms.
+
+**60 FPS remains a device target.** A device has 16.67 ms for an entire 60 Hz frame. Submission covers the update and dispatch to WebGL. It excludes GPU completion, input, a full game tick, HUD layout and the browser compositor. The fenced timings below include a blocking readback on SwiftShader, a CPU rasterizer. They cannot predict how fast a phone GPU will finish.
+
+### Scope and tradeoffs
+
+- The paired builds used `94dd9a3` and `c5237cd`. The latter contains the production renderer. The subsequent changes cover documentation and measurement scripts. The comparison spans the 1.17.1 lobby and death-screen patch as well. The intervening patch left the 3D renderer unchanged.
+- A single Linux allocation ran the baseline then the candidate serially on the same eight logical CPUs of an Intel Xeon Gold 6530. Both used Node 22.24.0, Playwright 1.66.1, Chromium 148.0.7778.96, SwiftShader and an 844 × 390 touch viewport at DPR 1. The browser reached a loopback origin. Startup trials blocked service workers. Small timing differences can reflect host load.
+- Each sustained sample advanced ten heroes, ten minions and repeated combat events. It warmed up for 12 frames then timed 180 with fixed simulation-time increments. The 95th percentile is the 171st sorted value. The shorter Auto trials used three fresh contexts, two warmup frames and 12 measured frames each. Their initial submission mean was 2.747 ms. The map-specific probes also sampled 12 frames per scene in each of three contexts, with forced collection around the heap readings. ARAM averaged 31 calls, peaking at 36.
+- The 3D pass uses ACES tone mapping without a fullscreen color pass. Water shares the floor draw. The three particle densities share one instanced draw. Terrain groups outside the camera frustum are culled. Soldiers of each type share geometry and a pose texture across both teams. Hero copies, cosmetics, ground rings, shadows and hats use separate batches. The height limit on the hat meshes leaves the real count visible.
+- The added scenery and batched actor paths increased the offline script set by 54,001 bytes. First match readiness increased by 7.7 ms and rematch readiness by 24.4 ms. The JS-only update rose by 0.019 ms. Retained JS heap after leaving a match increased slightly. Each map exit check permits the current floor pair and one renderer lookup texture. It requires zero tracked materials, geometries and overlay canvases. Closing the surface releases the remaining textures.
+- The upgrade rows start with the same 1.16.0 install and a 25 ms request delay. The 2.0.0 update replaced more code and style bundles, including chunks with changed dependency references. It transferred 854,730 more bytes in that workload. The separate direct 1.17.1 upgrade check in both engines reused unchanged music and hero clips and tested partial rolls, worker recovery and offline play.
+- The offline simulation took the median of seven 2,400-tick Classic runs with seed 186 and alternating team views. The room workload used five 1,200-tick runs with seed 157. The world and view digest matched. A separate every-tick run also matched across Classic, ARAM and Duel, including both team streams and the observer feed. No collision, steering or combat changes were required.
+
+### Adaptive quality
+
+| Mode or step | DPR cap | Scene pixel cap | Shadow map | Detail |
+|---|---:|---:|---|---|
+| Detail | 2 | 4,000,000 | 1024 | Full shading, every frame |
+| Auto, high | 2 | 2,550,000 | 1024, 512 on compact screens | Full surface detail, alternating shadow refresh |
+| Auto, middle | 1.5 | 1,600,000 | 512 | Fewer surface samples and fewer particles |
+| Auto, low or Battery | 1.125 | 1,000,000 | Off | Essential geometry, sparse particles and contact shadows |
+
+Auto measures windows of at least 1.1 seconds. Two consecutive windows below 48 FPS drop one step. A stable 30 Hz cadence with low CPU usage can keep the middle step. Recovery requires at least nine windows above 55 FPS and takes longer if an upgrade quickly failed. The overlay keeps a separate resolution floor for readable text. Camera cuts and changes to the visible casters refresh the shadow map immediately when shadows are enabled.
+
+### Temporary allocations
+
+A separate local Chromium run sampled the JS update path with WebGL submission disabled. After loading the fight and four rendered frames, each run warmed up for 240 updates, forced collection and sampled the next 512 updates at 1,024-byte intervals. The profiler included objects collected during the sample. The table gives the median of three alternating runs per version. These are estimates of temporary allocation traffic, separate from retained heap or bytes per simulation tick.
+
+| Sampled bytes per update | 1.17.0 | 2.0.0 | Change |
+|---|---:|---:|---:|
+| Classic | 96,924 | 49,176 | −49.3% |
+| ARAM | 94,200 | 43,989 | −53.3% |
+
+The renderer reuses joint transforms, pose tables, particle attributes, effect vertices, label rectangles and fog buffers. The sample still includes temporary allocations in update, label and effect paths, the test driver and runtime. It does not establish allocation-free frames.
+
+### Camera and crowd checks
+
+The ordinary tour visited 21 positions, covering both boss pits and both buff camps, the fog boundary, a five-on-five river fight, the bridge gates and shrines, ten hat stacks and the Duel causeway. We inspected 84 matching Auto pairs at 852 × 393 and 1440 × 900 in Chromium 148 and WebKit 27.2. The full three-setting sweep sampled three frames at each of 252 positions to cover shadow refresh and reuse.
+
+Six additional stress scenes include 60 soldiers from five classes, seven accessory designs, overlapping spells and eight copies of Tea. The echo scene adds 18 copies of Little Frog for 36 hero bodies in two palettes. The bridge test gives each real hero 50 hats. The ordinary crown scene checks that all ten ×50 counters actually reach the canvas. The extra runs cover 852 × 393 and 1440 × 900 at ordinary zoom and 852 × 393, 1600 × 900 and 1920 × 810 at the farthest 38-unit camera span. A 32∶9 check at 1280 × 360 repeats that span in Detail and Battery.
+
+| Peak WebGL calls including shadow passes | Classic | ARAM | Duel |
+|---|---:|---:|---:|
+| Ordinary tour, Auto and Detail | 39 | 49 | 15 |
+| Ordinary tour, Battery | 29 | 39 | 13 |
+| Crowded fight at normal zoom, Auto and Detail | 55 | 67 | — |
+| Crowded fight at normal zoom, Battery | 41 | 50 | — |
+| Crowded fight at maximum zoom, Auto and Detail | 69 | 67 | — |
+| Crowded fight at maximum zoom, Battery | 60 | 52 | — |
+| Crowded 32∶9 overview, Detail | 69 | 70 | — |
+| Crowded 32∶9 overview, Battery | 66 | 57 | — |
+
+The 70-call ceiling held for these scenes. Each check accounts for all color and shadow draws. Battery permits no shadow pass. The other tiers only permit rigs and their copies, towers, crystals and bosses to cast. The team fight at maximum zoom is a draw-count stress test. Its large geometry load and crowded labels make it a poor proxy for ordinary play. The captured views cannot establish a worst case for every possible camera position or timing sequence.
+
+### Full paired results
+
+| Measurement | v1.17.0 | v2.0.0 | Change |
+|---|---:|---:|---:|
+| Entry module (B) | 87,908 | 87,986 | +0.1% |
+| Entry, gzip (B) | 33,506 | 33,539 | +0.1% |
+| Home JS (B) | 1,013,564 | 1,017,635 | +0.4% |
+| Home JS, gzip (B) | 317,561 | 318,933 | +0.4% |
+| Spectator JS (B) | 331,407 | 331,485 | +0% |
+| All offline JS (B) | 1,719,753 | 1,773,754 | +3.1% |
+| Home visible (ms) | 486.2 | 492.7 | +1.3% |
+| Spectator visible (ms) | 110 | 107.6 | -2.2% |
+| Floor commands (ms) | 40.9 | 37.8 | -7.6% |
+| Floor ready in WebGL (ms) | 239.3 | 249.4 | +4.2% |
+| Rematch floor commands (ms) | 0.2 | 0.1 | -50% |
+| First match (ms) | 1,586 | 1,593.7 | +0.5% |
+| Rematch (ms) | 1,095.2 | 1,119.6 | +2.2% |
+| RGBA floor (MiB) | 18.1 | 18.1 | 0% |
+| Floor fills | 2,209 | 2,444 | +10.6% |
+| Floor gradients | 13 | 13 | 0% |
+| Draw calls per frame | 53.5 | 28 | -47.7% |
+| Triangles per frame | 280,248 | 197,390 | -29.6% |
+| JS update without WebGL (ms) | 0.35 | 0.369 | +5.4% |
+| Initial frame submission (ms) | 2.844 | 2.747 | -3.4% |
+| Initial software frame (ms) | 162.2 | 158.4 | -2.4% |
+| Sustained submission (ms) | 1.801 | 1.683 | -6.6% |
+| Sustained submission p95 (ms) | 2.4 | 2.5 | +4.2% |
+| Sustained software frame (ms) | 160.9 | 154.9 | -3.8% |
+| Sustained frame p95 (ms) | 179.4 | 165.3 | -7.9% |
+| Fog return submission (ms) | 1.9 | 1.9 | -0% |
+| Hero rebuilds per return | 0 | 0 | — |
+| Minion rebuilds per wave | 0 | 0 | — |
+| Font writes in 60 frames | 180 | 180 | 0% |
+| Overlay gradients in 60 frames | 0 | 0 | — |
+| Simulation step (µs) | 504.1 | 506.6 | +0.5% |
+| Team view (µs) | 226.4 | 227.7 | +0.6% |
+| Allocation per step + view (B) | 551,292 | 556,328 | +0.9% |
+| Ultimate cue to start (ms) | 0.3 | 0.3 | 0% |
+| Kill cue to start (ms) | 0.1 | 0.2 | +100% |
+| Portraits on first reveal (of 9) | 9 | 9 | 0% |
+| Music PCM during play (MiB) | 31.49 | 31.49 | 0% |
+| Music PCM at track change (MiB) | 31.49 | 31.49 | 0% |
+| Spectator JS, gzip (B) | 131,580 | 131,615 | +0% |
+| LAN scripts and styles (B) | 675,720 | 697,549 | +3.2% |
+| SW upgrade (ms) | 411.2 | 486.5 | +18.3% |
+| Upgrade transfers (B) | 1,675,060 | 2,529,790 | +51% |
+| Upgrade requests | 38 | 44 | +15.8% |
+| Hero clips before combat | 2 | 2 | 0% |
+| Effect sources | 300 | 300 | 0% |
+| Effect gains | 10 | 10 | 0% |
+| Effect panners | 8 | 8 | 0% |
+| Classic step (µs) | 528.4 | 522.9 | -1% |
+| Classic team view (µs) | 210.1 | 208.7 | -0.7% |
+| Classic team snapshot (µs) | 355.3 | 356.9 | +0.4% |
+| Classic serialize (µs) | 17.9 | 18.2 | +2% |
+| Classic client expansion (µs) | 101 | 99.5 | -1.5% |
+| Classic TV capture (µs) | 569.1 | 569.2 | +0% |
+| Classic server tick (µs) | 1,977 | 1,986.5 | +0.5% |
+| Classic server tick p95 (µs) | 3,372.4 | 3,362 | -0.3% |
+| Classic player delta (B) | 1,377.2 | 1,377.2 | 0% |
+| Classic TV delta (B) | 2,072.8 | 2,072.8 | 0% |
+| Classic draw calls | 53.5 | 28 | -47.7% |
+| Classic floor RGBA (MiB) | 18.06 | 18.06 | 0% |
+| Classic active JS heap (MiB) | 7.72 | 7.77 | +0.5% |
+| Classic JS heap after exit (MiB) | 6.03 | 6.28 | +4.1% |
+| ARAM step (µs) | 281.5 | 275.3 | -2.2% |
+| ARAM team view (µs) | 160.3 | 163.5 | +2% |
+| ARAM team snapshot (µs) | 237.5 | 235.6 | -0.8% |
+| ARAM serialize (µs) | 14.9 | 14.8 | -0.9% |
+| ARAM client expansion (µs) | 73.6 | 76.3 | +3.6% |
+| ARAM TV capture (µs) | 536.3 | 533.1 | -0.6% |
+| ARAM server tick (µs) | 1,369.9 | 1,365.2 | -0.3% |
+| ARAM server tick p95 (µs) | 2,282 | 2,240.2 | -1.8% |
+| ARAM player delta (B) | 1,243.1 | 1,243.1 | 0% |
+| ARAM TV delta (B) | 1,821.8 | 1,821.8 | 0% |
+| ARAM draw calls | 54 | 31 | -42.6% |
+| ARAM floor RGBA (MiB) | 6.75 | 6.75 | 0% |
+| ARAM active JS heap (MiB) | 7.52 | 7.7 | +2.3% |
+| ARAM JS heap after exit (MiB) | 6 | 6.2 | +3.4% |
+
+### Rendering checks
+
+Build both releases in clean, separate directories. Keep a complete 1.16.0 distribution for the common upgrade workload. Copy the current `scripts/profile-*.mjs`, `scripts/map-review.mjs` and `scripts/map-scene.mjs` into the disposable baseline directory. Keep each build paired with its own renderer. Unset `DIST` and `SITE` and use a different output directory for each version. Use the same logical CPUs and browser binaries for both. Run the timing commands serially.
+
+```sh
+npm ci
+npm run build
+export SHOTS="$RESULTS/$VERSION"
+mkdir -p "$SHOTS"
+SUSTAINED=1 npm run profile:browser
+PROBE=1 npm run profile:browser
+npm run profile:browser
+npm run profile:simulation
+npm run profile:match
+EVERY_TICK=1 npm run profile:match
+npm run profile:extras -- "$PRIOR"
+npm run profile:music
+for trial in 1 2 3; do
+  ALLOCATIONS=1 SHOTS="$SHOTS/heap-$trial" npm run profile:browser
+done
+```
+
+Set `RESULTS` to an absolute results directory, `VERSION` to the version being tested and `PRIOR` to the common prior distribution. Run `npm run profile:report -- "$RESULTS/1.17.0" "$RESULTS/2.0.0" "$RESULTS/report"` for the paired HTML comparison and full table. The report checks the engine, workload and simulation digests. The allocation samples are separate from the timing table.
+
+Run the ordinary Auto tour on the baseline without a draw limit. Use the following checks on the candidate. For an extra 32∶9 check, repeat the far view in Detail and Battery with `VIEWS=ultrawide` and a separate `SHOTS` directory. Keep the images in separate directories. Compare the matching camera positions, then inspect the crowd shots for missing copies, detached outfits, displaced labels and stacks with incorrect counts.
+
+```sh
+for engine in 0 1; do
+  export MOBILE_WEBKIT=$engine
+  for quality in auto detail battery; do
+    export QUALITY=$quality MAX_DRAWS=70
+    dest="$RESULTS/$VERSION/tour-$engine-$quality"
+    VIEWS=mobile,desktop SHOTS="$dest/normal" npm run test:map-review
+    MAPS=classic,aram STRESS=1 VIEWS=mobile,desktop SHOTS="$dest/fight" npm run test:map-review
+    MAPS=classic,aram STRESS=1 VIEWS=mobile,tv,wide SPAN=38 SHOTS="$dest/far" npm run test:map-review
+  done
+done
+```
+
+To build an offline comparison, give the generator an output directory and the two matching Auto capture directories per engine.
+
+```sh
+before="$RESULTS/1.17.0"
+after="$RESULTS/2.0.0"
+node scripts/map-comparison.mjs "$RESULTS/gallery" \
+  "$before/tour-0-auto/normal" "$after/tour-0-auto/normal" \
+  "$before/tour-1-auto/normal" "$after/tour-1-auto/normal"
+```
+
+Open `Map-Review.html` in the gallery directory. Use B, S or A for before, split or after, drag the divider, or select 1:1 to view original pixels. Keep the capture directories in place. The page links to the originals and reads no remote resources.
+
+Check a physical phone with the frame meter on and the battery saver off. Record the device, OS, browser or installed mode, refresh rate, elapsed time, selected quality and any thermal throttling. Repeat after a long fight, a rematch, an app switch and a return from the background. Use the public build for device checks. The browser fixtures override a local entry point and are excluded from the release.
+
+---
+
 ## 1.7.0 → 1.8.0
 
 Opening a TV invite now loads the standings and connection controls first. Three.js, the 3D field and live commentary arrive when a match starts. Direct TV startup used **77.8% less JavaScript**. Home gained 3,026 bytes of JavaScript and the complete offline script set grew 0.6%. On LAN, the host compressed JS and CSS to about one third of their previous transfer size.

@@ -34,6 +34,12 @@ A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb posi
 - Use `openingGate(mode)` for movement, prediction, buyers, audio and HUD. Duel opens at 6 s, Classic at 10 s and ARAM at 15 s. Bots can buy during the hold. The first wave follows one second after release. Keep host and client gate timing compatible and check earlier protocol rejection.
 - Preserve five primary pointer downs on the home logo within 2.5 s or match `<time>` within 2 s. This session-only toggle adds no VFX or XP. Round gold to integers and redact the state from opponent and TV snapshots. Keep normal scoreboard gestures intact.
 
+## Rendering checks
+
+Keep collision, sight and brush rules in the simulation. Fit scenery to those rules. Reserve the brightest colors for heroes, aim, damage and objectives. The floor, moving water, silk, leaf and mist shaders use the match clock. Keep particle data, rig poses, effect buffers and label placement scratch space reusable. Only primary silhouettes cast dynamic shadows. Keep the gallery's exposure separate from the battle pass.
+
+Follow the [camera and benchmark workflow](docs/performance.md#rendering-checks) for renderer changes. Compare all three arenas on mobile and desktop in Chromium and WebKit. Run the 70-draw check at ordinary and maximum camera distance including outfits, echoes, full minion waves and all ten hat stacks. Count shadow draws. Verify disposal at each map change and at surface shutdown. Report mean, p95 and worst submission times separately from fenced software rendering and physical-device FPS. Target 2.5 ms CPU submission and 60 FPS. Inspect the actual captures for occlusion, flicker, disconnected props and label collisions.
+
 ## Desktop layout checks
 
 Use the 1280 × 800 laptop as the starting point. Inspect an actual mouse viewport at 1440 × 900, 1512 × 982 and 1920 × 1080 too. Keep the compact layouts available below 1152 × 680 or 4∶3. Scope mouse-specific sizing to a fine pointer. Check touch, a paired controller and spectator screens independently.

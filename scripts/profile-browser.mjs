@@ -118,6 +118,65 @@ async function run() {
       )
     return page
   }
+  if (process.env.ALLOCATIONS === '1') {
+    // Avoid changing the renderer for an allocation probe. Sample collected
+    // objects too so short-lived hot-path work is visible after a GC.
+    const data = { version, revision, engine: report.engine, rows: [] }
+    const source = bundle.outputFiles[0].text.split('\n')
+    let file = ''
+    const owners = source.map((line) => {
+      if (/^\/\/ (src|node_modules|scripts)\//.test(line)) file = line.slice(3)
+      return file
+    })
+    for (const map of ['classic', 'aram']) {
+      const page = await pageFor(true)
+      const session = await page.context().newCDPSession(page)
+      await page.goto(site + '?map=' + map)
+      await page.waitForFunction(() => !!window.profile)
+      await page.evaluate(() => {
+        window.profile.start()
+        window.profile.fight()
+        window.profile.frames(4)
+        window.profile.updateBatches(15, 16)
+      })
+      await session.send('HeapProfiler.collectGarbage')
+      await session.send('HeapProfiler.startSampling', {
+        samplingInterval: 1024,
+        includeObjectsCollectedByMajorGC: true,
+        includeObjectsCollectedByMinorGC: true,
+        stackDepth: 20,
+      })
+      const batches = 32,
+        count = 16
+      await page.evaluate(([a, b]) => window.profile.updateBatches(a, b), [batches, count])
+      const { profile } = await session.send('HeapProfiler.stopSampling')
+      const amounts = new Map()
+      function visit(node, parent) {
+        const { functionName: name, lineNumber: line } = node.callFrame
+        const label = (owners[line] || 'runtime') + ' ' + (name || '<anonymous>') + ' ' + line
+        if (node.selfSize) {
+          const key = label + ' from ' + parent
+          amounts.set(key, (amounts.get(key) || 0) + node.selfSize)
+        }
+        for (const child of node.children) visit(child, label)
+      }
+      visit(profile.head, '')
+      const rows = [...amounts].sort((a, b) => b[1] - a[1])
+      const disposed = await page.evaluate(() => window.profile.close())
+      await page.evaluate(() => window.profile.stop())
+      const updates = count * batches
+      const sampledBytes = rows.reduce((sum, entry) => sum + entry[1], 0)
+      assert(sampledBytes > 0, 'Empty allocation sample')
+      assert.equal(disposed.geometries, 0)
+      data.rows.push({ map, updates, sampledBytes, rows, disposed })
+      console.log(map, Math.round(sampledBytes / updates), 'sampled bytes/update', rows.slice(0, 5))
+      await session.detach()
+      await page.close()
+    }
+    assert.deepEqual(errors, [])
+    writeFileSync(join(out, 'allocations.json'), JSON.stringify(data, null, 2) + '\n')
+    return
+  }
   if (process.env.PROBE === '1') {
     const data = { version, revision, engine: report.engine, rows: [] }
     for (const map of ['classic', 'aram']) {

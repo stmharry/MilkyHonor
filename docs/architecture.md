@@ -35,6 +35,14 @@ Keep at least 2.8 world units of clearance between rocks or to the arena edge. A
 
 `constrain` sweeps against the original circles. A connected ridge caches its outer common tangents per arena. At an inner join the stick's direction along that face chooses the escape, then a sweep against the next flank limits the step. This keeps the visible rocks, pathfinding and sight lines consistent. Temporary walls still collide independently.
 
+## Battle rendering
+
+`Battle` projects a frame onto the existing arena shapes. The view owns the banks, fords and bridge trim. The simulation owns all collisions, brush and visibility. `FogGrid` shades the hidden side of the boundary after visibility has been determined. Nameplates avoid nearby faces in screen space.
+
+`Puppets` keeps the full actor or a lighter mesh for the same skeleton. A shared pose texture draws both teams of each soldier type with independent animation. `Mirages` groups matching heroes by skin and mesh, including the depth pass. `Wardrobe` mounts accessories to their moving bones in one batch. The shadow budget reserves color, effects and contact shadows first, then assigns remaining depth draws to characters near the camera focus before structures. A change to the caster list forces a refresh.
+
+`Surface` owns the context and resolution. `BattleShadows` restores the shared renderer settings after each pass. `RenderBudget` samples whole windows in Auto. The floor cache keeps one CPU canvas per visited mode and a reusable GPU texture pair for the current arena. Leaving a match releases pose textures, batches, actors, effects and shadow resources. A mode change retires the previous GPU floor once its last viewer leaves. See [rendering checks](performance.md#rendering-checks) for the camera sweep and disposal assertions.
+
 ## Controller routing
 
 The sample reader normalizes upright Nintendo X and Y before creating edges or updating the button tester. On sideways right halves those letters occupy indices 1 and 3. A saved reversal applies before binding and gates held inputs until release. The left half, sticks and Sony symbols are unaffected.
