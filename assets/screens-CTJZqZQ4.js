@@ -1,1 +1,0 @@
-export{t as Panels}from"./panels-sVplx8I0.js";
