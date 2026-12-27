@@ -11,7 +11,8 @@ export async function discoverLan(controller: AbortController, check?: CheckBuil
       redirect: 'error',
       signal: controller.signal,
     })
-    if (!response.ok) return response.status >= 500 ? null : undefined
+    if (response.status === 204 || response.status >= 500) return null
+    if (!response.ok) return
     const data = await response.json()
     if (controller.signal.aborted) return
     const hint = readBuild({ version: data?.buildVersion, fingerprint: data?.buildFingerprint })

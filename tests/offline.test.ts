@@ -1,9 +1,68 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
+
+test('room discovery is network-only and optional on a disconnected root install', async () => {
+  const source = readFileSync('scripts/worker.js', 'utf8')
+  const directory = 'https://arena.test/lan'
+  for (const scope of ['https://arena.test/', 'https://arena.test/MilkyHonor/']) {
+    let handle!: (event: { request: Request; respondWith: (r: Promise<Response>) => void }) => void
+    const requests: string[] = []
+    const self = {
+      registration: { scope },
+      addEventListener(type: string, listener: typeof handle) {
+        if (type === 'fetch') handle = listener
+      },
+    }
+    runInNewContext(source, {
+      self,
+      URL,
+      Response,
+      __INVENTORY__: { revision: 'next', fingerprint: 'worker', assets: [] },
+      async fetch(request: Request) {
+        requests.push(request.url)
+        if (requests.length === 2) throw new TypeError('disconnected')
+        return Response.json({ rooms: requests.length === 1 ? ['1234'] : [] })
+      },
+    })
+    const get = (url: string, method = 'GET') => {
+      let result: Promise<Response> | undefined
+      handle({
+        request: new Request(url, { method }),
+        respondWith: (r) => {
+          result = r
+        },
+      })
+      return result
+    }
+    assert.equal(get(directory, 'POST'), undefined)
+    assert.equal(get(directory + '/extra'), undefined)
+    if (scope.endsWith('/MilkyHonor/')) {
+      assert.equal(get(directory), undefined)
+      assert.equal(get(scope + 'lan'), undefined)
+      assert.equal(requests.length, 0)
+      continue
+    }
+    assert.deepEqual(await (await get(directory)!).json(), { rooms: ['1234'] })
+    const offline = await get(directory)!
+    assert.equal(offline.status, 204)
+    assert.equal(await offline.text(), '')
+    assert.deepEqual(await (await get(directory)!).json(), { rooms: [] })
+    assert.equal(requests.length, 3)
+  }
+})
 
 test('Finder and Explorer metadata never change the offline inventory or worker', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'offline-assets-'))

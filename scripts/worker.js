@@ -8,6 +8,7 @@ const accepted = new Set(inventory.assets.map((e) => target(e.path)))
 const songs = new Map(inventory.assets.filter((a) => a.optional).map((a) => [target(a.path), a]))
 const pending = new Map()
 const index = target('index.html')
+const directory = target('/lan')
 // A game may stay open across a deployment and import its results or room
 // bundle for the first time afterwards. Window IDs belong to a single
 // document, so refreshing a tab automatically stops pinning its old files.
@@ -301,9 +302,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || !request.url.startsWith(scope)) return
   const address = request.url.split('?')[0]
   if (address === scope || address === index) event.respondWith(read(request, index))
-  else if (address === target('build.json') || address === target('version.json')) {
+  else if (address === directory || address === target('build.json') || address === target('version.json')) {
     // Captive portals and offline browser contexts can still report online.
-    // Metadata is optional and never served from the old release's inventory.
+    // Never serve stale availability or a cached list of private room codes.
     event.respondWith(fetch(request).catch(() => new Response(null, { status: 204 })))
   } else if (accepted.has(address)) event.respondWith(read(request, address))
   else if (event.clientId && /^(assets|art|audio|portraits|voices|fonts)\//.test(address.slice(scope.length)))
