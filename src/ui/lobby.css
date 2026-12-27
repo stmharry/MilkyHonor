@@ -243,7 +243,6 @@
 }
 .ml-lobby .ml-setup,
 .ml-lobby .ml-switch,
-.ml-lobby .ml-modes,
 .ml-lobby .ml-join {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -341,24 +340,70 @@
 .ml-lobby .ml-switch .ml-btn {
   padding: 0 0.2em;
 }
-.ml-lobby .ml-modes {
+.ml-lobby .ml-key {
+  color: var(--ui-gold);
+  font: 780 1.2em var(--display);
+  text-align: center;
+  margin-block: auto;
+}
+.ml-lobby .ml-battlefield {
+  flex: none;
+}
+.ml-lobby .ml-battlefield .game-picker {
+  width: max-content;
+  color: var(--ui-gold);
+  border: 1px solid var(--ml-edge);
+  border-radius: var(--ui-radius);
+  background-color: var(--ui-well);
+  padding-left: 0.7em;
+  font-weight: 700;
+}
+.ml-lobby .ml-choice {
   flex: 1;
-  grid-template-columns: 1fr 1fr 1.2fr;
+  display: grid;
+  align-content: end;
   gap: 0.4em;
+  color: #ffe8ae;
+  padding: 1em;
+  background:
+    linear-gradient(25deg, #041826fb, #0418267d 54%, transparent),
+    var(--scene) 74% 48% / cover;
+  border-radius: var(--ui-radius);
+  text-shadow: 0 1px 5px #041826;
 }
-.ml-lobby .ml-arena {
-  flex-direction: column;
-  gap: 0.18em;
-  padding: 0.5em 0.1em;
-  background: radial-gradient(ellipse at top, #41738675, #102c3b80);
+.ml-choice[data-battlefield='duel'] { --scene: url('/art/duel.webp'); }
+.ml-choice[data-battlefield='classic'] { --scene: url('/art/classic.webp'); }
+.ml-choice[data-battlefield='aram'] { --scene: url('/art/aram.webp'); }
+.ml-lobby .ml-choice strong { font: 800 1.32em var(--display); color: var(--ui-paper); }
+@container (max-width: 930px) {
+  .ml-lobby .ml-room .ml-head .ml-code span {
+    display: none;
+  }
 }
-.ml-lobby .ml-arena .ml-icon {
-  color: var(--ml-brass);
-  font-size: 1.85em;
+/* A landscape phone can lose 118px to the camera and rounded corners.
+   Keep the four digits, invite and map visible with either room header. */
+@container (max-width: 805px) {
+  .ml-lobby .ml-room .ml-head .ml-back span:not(.ml-icon),
+  .ml-lobby .ml-room .ml-head .ml-invite .ml-icon {
+    display: none;
+  }
+  .ml-lobby .ml-room .ml-head .ml-back .ml-icon { display: inline-flex; }
+  .ml-lobby .ml-room .ml-head .ml-code { flex: none; }
 }
-.ml-lobby .ml-arena b {
-  font-size: 1.12em;
-  font-variant-numeric: tabular-nums;
+@container (max-width: 700px) {
+  .ml-lobby .ml-room .ml-battlefield .game-picker {
+    padding-left: 0.35em;
+    font-size: 11px;
+  }
+  .ml-lobby .ml-room .ml-head:has(.ml-battlefield) .ml-status {
+    font-size: 0;
+    gap: 0;
+    /* Reserve the corners of the rotated connection diamond. */
+    padding-inline: 3px;
+  }
+  .ml-lobby .ml-room .ml-head:has(.ml-battlefield) .ml-status::before {
+    font-size: 12px;
+  }
 }
 .ml-lobby .ml-or,
 .ml-lobby .ml-spell-label {
@@ -808,10 +853,6 @@
   .ml-lobby .ml-switch .ml-btn {
     padding-inline: 0.15em;
   }
-  .ml-lobby .ml-arena {
-    padding: 0.3em 0.1em;
-    gap: 0.1em;
-  }
   .ml-lobby .ml-roster,
   .ml-lobby .ml-spells {
     gap: 0.25em;
@@ -829,9 +870,6 @@
   .ml-lobby .ml-local {
     height: 2em;
     line-height: 2em;
-  }
-  .ml-lobby .ml-arena .ml-icon {
-    font-size: 1.5em;
   }
   .ml-lobby .ml-player .ml-portrait {
     width: 4em;
@@ -974,7 +1012,7 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
-@container (min-width: 486px) and (max-height: 520px) {
+@container ((min-width: 486px) and (max-height: 520px)) or ((min-width: 440px) and (max-height: 509px)) {
   .ml-lobby .ml-room {
     --ml-gap: clamp(3px, 1.15cqh, 7px);
     grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
@@ -1070,7 +1108,7 @@
     padding-block: 0;
   }
 }
-@container (min-width: 486px) and (max-width: 700px) and (max-height: 520px) {
+@container ((min-width: 486px) and (max-width: 700px) and (max-height: 520px)) or ((min-width: 440px) and (max-width: 485px) and (max-height: 509px)) {
   .ml-lobby .ml-room .ml-head .ml-back span:not(.ml-icon),
   .ml-lobby .ml-room .ml-ai, .ml-lobby .ml-head .ml-code span,
   .ml-lobby .ml-room .ml-head .ml-mode, .ml-lobby .ml-room .ml-invite .ml-icon,
@@ -1083,14 +1121,65 @@
   .ml-lobby .ml-room .ml-party .ml-btn {
     padding-inline: .33em;
   }
-  .ml-lobby .ml-seat > .ml-icon:last-child {
-    display: none;
-  }
   .ml-lobby .ml-seat {
     padding-inline: 2px;
   }
   .ml-lobby .ml-status {
     font-size: 11px;
+  }
+}
+/* Keep the same scrollable team table on small landscape phones. Compact
+   the invite and round summary before sacrificing a row of controls. */
+@container (min-width: 440px) and (max-width: 600px) and (max-height: 509px) {
+  .ml-lobby .ml-room { padding-inline: 5px; }
+  .ml-lobby .ml-room .ml-summary {
+    min-width: 0;
+    width: 8.7em;
+    white-space: normal;
+    padding-inline-start: .42em;
+    margin-left: 0;
+    font-size: 11px;
+  }
+  .ml-lobby .ml-room .ml-head { gap: 4px; }
+  .ml-lobby .ml-room .ml-code { flex: none; }
+  .ml-lobby .ml-room .ml-head .ml-invite {
+    width: var(--tap);
+    padding: 0;
+    flex: none;
+    font-size: 0;
+  }
+  .ml-lobby .ml-room .ml-head .ml-invite .ml-icon {
+    display: inline-flex;
+    font-size: 16px;
+  }
+  .ml-lobby .ml-room .ml-code b { font-size: 17px; padding-inline: .26em; }
+  .ml-lobby .ml-room .ml-foot .ml-gold { min-width: 0; font-size: 11px; }
+  .ml-lobby .ml-room .ml-party .ml-btn { font-size: 11px; padding-inline: .25em; }
+}
+@container (min-width: 440px) and (max-width: 521px) and (max-height: 509px) {
+  .ml-lobby .ml-room .ml-banner { padding-inline: .25em; white-space: nowrap; gap: 2px; }
+  .ml-lobby .ml-room .ml-banner .ml-icon { display: none; }
+}
+/* Each seat is itself a size container. Pin ready/host to its portrait
+   when two team columns leave little room for the lane and player name. */
+@container (max-width: 104px) {
+  .ml-lobby .ml-table:not(.ml-duel) .ml-seat > .ml-icon:last-child {
+    position: absolute;
+    left: 15cqw;
+    top: 50%;
+    background: var(--ui-well);
+    border-radius: 50%;
+    font-size: 10px;
+  }
+  .ml-lobby .ml-seat .ml-lane .ml-icon { display: none; }
+  .ml-lobby .ml-seat .ml-seat-info { font-size: 11px; }
+  .ml-lobby .ml-seat-info .ml-lane {
+    display: block;
+    font-size: 11px;
+    line-height: 1.05;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 @container (max-width: 485px) and (min-height: 510px) {
@@ -1152,12 +1241,8 @@
   .ml-lobby .ml-side {
     padding: 1.25em;
   }
-  .ml-lobby .ml-switch,
-  .ml-lobby .ml-modes {
+  .ml-lobby .ml-switch {
     gap: 0.55em;
-  }
-  .ml-lobby .ml-arena {
-    gap: 0.32em;
   }
   .ml-lobby .ml-actions .ml-gold,
   .ml-lobby .ml-foot .ml-gold {

@@ -160,6 +160,12 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
+.field-sheet [role='option'] small {
+  display: block;
+  font: 500 max(12px, 0.8em)/1.35 var(--body);
+  color: var(--ui-subtle);
+  margin-top: 0.18em;
+}
 .field-sheet [role='option'] b {
   font:
     700 0.85em Cinzel,

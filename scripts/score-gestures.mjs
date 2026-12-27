@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -116,7 +117,7 @@ await playTest(
       assert.equal(await page.locator(q).evaluate((el) => getComputedStyle(el).touchAction), 'manipulation')
     await press('.release', 7)
     await check('.release i', false)
-    assert(await page.locator('[data-act=play]').isVisible())
+    assert(await page.locator('[data-act=battlefields]').isVisible())
     await manipulation(brand)
     await page.evaluate(() => {
       window.logoChecks = []
@@ -132,7 +133,7 @@ await playTest(
     assert.deepEqual(await page.evaluate(() => window.logoChecks), [false, false, false, false, true])
     await check('.release i', true)
     assert.equal(await zoom(), initialScale)
-    assert(await page.locator('[data-act=play]').isVisible())
+    assert(await page.locator('[data-act=battlefields]').isVisible())
     assert.equal(await page.locator('.mh-root').count(), 0)
     await page.reload()
     await ready()
@@ -141,6 +142,7 @@ await playTest(
     await check('.release i', false)
     await press(brand, 5)
     await check('.release i', true)
+    await tap('[data-act=battlefields]')
     await tap('[data-mode=duel]')
     await tap('[data-act=play]')
     await page.locator(clock).waitFor({ timeout: 35000 })
@@ -160,10 +162,7 @@ await playTest(
     await tap('[data-leave]')
     await page.locator(brand).waitFor()
     await check('.release i', true)
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('星光')
-    await tap('.ml-arena', 0)
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'duel', '星光')
     await page.locator('.ml-code b').waitFor()
     await tap('.ml-foot .ml-gold:enabled')
     await page.locator(clock).waitFor({ timeout: 35000 })

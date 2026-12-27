@@ -57,6 +57,7 @@ try {
     await page.evaluate(() => {
       window.trail.length = 0
     })
+    await tap('[data-act=battlefields]')
     await tap('[data-mode=' + mode + ']')
     await tap('[data-act=play]')
     await page.locator('.mh-quick [data-buy]').first().waitFor()
@@ -263,7 +264,7 @@ try {
     await tap('[data-menu]')
     await tap('[data-abandon]')
     await tap('[data-leave]')
-    await page.locator('[data-act=play]').waitFor()
+    await page.locator('[data-act=battlefields]').waitFor()
     await cdp.detach()
     console.log(
       mode,

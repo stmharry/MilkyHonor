@@ -1,7 +1,7 @@
 import type { Broadcast } from './broadcast/index.ts'
 import { tr, tx } from './i18n.ts'
 import type { Meta } from './meta/index.ts'
-import type { PartyReturn } from './net/api.ts'
+import type { LobbyEntry, PartyReturn, RoomSetup } from './net/api.ts'
 import { offline, type UpdateNotice } from './offline.ts'
 import { prefs } from './prefs.ts'
 import { milestone } from './release.ts'
@@ -253,14 +253,16 @@ function start() {
       )
       home = new Home(menu, display, stage, sound, meta, {
         play: solo,
-        rooms: () => rooms(),
+        rooms: (setup, entry) => rooms(undefined, setup, entry),
+        checkBuild: updates.check,
         spectate: () => spectate(false),
         draft,
         meta: (tab) => {
-          menu.hidden = true
+          const fromHub = home!.inHub
+          home!.hide()
           document.body.dataset.page = tab
           stage.reframe()
-          meta.open(tab, prefs.hero, back, prefs.mode)
+          meta.open(tab, prefs.hero, fromHub ? battlefields : back, prefs.mode)
         },
       })
       home.offline = offlineReady
@@ -275,19 +277,28 @@ function start() {
   }
 
   function back() {
+    showMenu(false)
+  }
+
+  function battlefields() {
+    showMenu(true)
+  }
+
+  function showMenu(hub: boolean, entry?: LobbyEntry) {
     transition++
     cleanup()
     updates.playing(false)
     sound.play(false)
     if (!home) return players()
-    home.draw()
+    if (hub) home.hub(entry)
+    else home.draw()
     loading = false
     splash()
   }
 
   function change(page: string, hideStage = true) {
     cleanup()
-    menu.hidden = true
+    home?.hide()
     document.body.dataset.page = page
     if (hideStage) {
       showcase?.hide()
@@ -317,8 +328,9 @@ function start() {
       cast = new Broadcast(panels, renderer, prefs.lang, portrait, back, direct, sound.effects, updates, sound.music)
     })
   }
-  function rooms(returning?: PartyReturn) {
+  function rooms(returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry) {
     if (milestone < 5) return
+    const fromHub = home?.inHub
     void enter(
       'lobby',
       import('./ui/lobby.ts'),
@@ -327,6 +339,9 @@ function start() {
         sound.play(false)
         lobby = new Lobby(panels, {
           returning,
+          setup,
+          entry,
+          battlefields: (form) => showMenu(true, form),
           checkBuild: updates.check,
           playing: updates.playing,
           voice: (hero) => sound.heroes.select(hero),
@@ -338,7 +353,7 @@ function start() {
           loadout: (id, mode) => meta.loadout(id, mode),
           prep: (id, mode, done) => meta.open('prep', id, done, mode),
           play: (session) => launch(session),
-          exit: back,
+          exit: fromHub ? battlefields : back,
         })
       },
       () => returning?.client.dispose(),
@@ -351,7 +366,7 @@ function start() {
       change('aram-draft', false)
       sound.play(false)
       ranking = new AramDraft(panels, meta, showcase!, options, {
-        exit: back,
+        exit: battlefields,
         play: (draw) => launch(undefined, draw),
         click: () => sound.effects.play('click'),
         voice: (hero) => sound.heroes.select(hero),
@@ -402,6 +417,13 @@ function start() {
       () => remote?.dispose(),
     )
   }
+
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || !lobby ||
+        document.querySelector('dialog[open]') || document.body.dataset.page !== 'lobby') return
+    event.preventDefault()
+    lobby.back()
+  })
 
   const frame = (time: number) => {
     requestAnimationFrame(frame)

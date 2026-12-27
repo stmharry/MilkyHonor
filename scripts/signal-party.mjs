@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 import { decodeReply, expand } from '../src/net/protocol.ts'
@@ -35,14 +36,7 @@ await playTest(
     }
     await grant(context)
     const a = wire(page)
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('起司隊長')
-    if (server) {
-      if (await page.locator('.ml-switch').count()) await tap('.ml-switch button', 1)
-      await page.locator('input[inputmode=url]').fill(server)
-    }
-    await tap('.ml-arena', 1)
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'classic', '起司隊長', server)
     const code = await page.locator('.ml-code b').innerText()
     assert.match(code, /^\d{4}$/)
     const url = new URL(site)

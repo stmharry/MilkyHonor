@@ -63,7 +63,9 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
   switch (v.type) {
     case 'spectate': return keys('code','delay') && (v.code === undefined || code(v.code)) &&
       (v.delay === undefined || v.delay === 10 || v.delay === 0)
-    case 'create': return keys('mode','pick') && member(MODES,v.mode) && pick(v.pick,items)
+    case 'create': return keys('mode','pick','difficulty') && member(MODES,v.mode) && pick(v.pick,items) &&
+      (v.difficulty === undefined || member(DIFFICULTIES,v.difficulty))
+    case 'battlefield': return keys('mode') && member(MODES,v.mode)
     case 'join': return keys('code','pick') && code(v.code) && pick(v.pick,items)
     case 'resume': return keys('code','token') && code(v.code) && typeof v.token === 'string' && /^[\w-]{32}$/.test(v.token)
     case 'pick': return keys('pick') && pick(v.pick,items)

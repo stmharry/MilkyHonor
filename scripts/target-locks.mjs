@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 // Drive real rival visibility, button presses and confirmed lock targets over
 // the room protocol. Only this loopback server can grant a scout reveal.
 import assert from 'node:assert/strict'
@@ -9,10 +10,7 @@ await playTest(
   'target-locks',
   async ({ page, tap, ready, shot }) => {
     const seat = watchSeat(page)
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('偵查兵')
-    await tap('.ml-arena[data-mode=classic]')
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'classic', '偵查兵')
     await page.locator('.ml-code b').waitFor()
     await tap(button)
     await page.locator('.mh-root').waitFor({ timeout: 50000 })

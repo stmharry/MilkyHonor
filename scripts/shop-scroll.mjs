@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 // A real touch client and an authoritative LAN seat. Only the test host can
 // fund this seat. Watch native scroll events and identical DOM references.
 import assert from 'node:assert/strict'
@@ -8,10 +9,7 @@ await playTest(
   'shop-scroll',
   async ({ page, shot, tap, ready }) => {
     const seat = watchSeat(page)
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('小小蛙')
-    await tap('.ml-arena[data-mode=duel]')
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'duel', '小小蛙')
     await page.locator('.ml-code b').waitFor()
     await tap(button)
     await page.locator('.mh-root').waitFor({ timeout: 50000 })

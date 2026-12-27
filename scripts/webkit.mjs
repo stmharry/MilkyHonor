@@ -94,7 +94,8 @@ try {
     await page.locator('dialog.family [data-dismiss]').first().tap()
     await page.locator('dialog.family[open]').waitFor({ state: 'hidden' })
     if (width > height) {
-      await page.locator('[data-mode=duel]').tap()
+      await page.locator('[data-act=battlefields]').tap()
+  await page.locator('[data-mode=duel]').tap()
       await page.locator('[data-act=play]').tap()
       await page.locator('.mh-root').waitFor()
       await page.locator('#loading').waitFor({ state: 'hidden' })

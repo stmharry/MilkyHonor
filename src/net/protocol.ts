@@ -3,12 +3,13 @@ import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import { checkEvents, checkHeader, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v8 keeps the predicted and authoritative fountain gates in sync. Older
-// clients also interpret a manual ARAM hand (until = 0) as an expired one.
-export const VERSION = 8
+// v9 creates a room with its chosen difficulty and supports host map changes.
+// Older clients assume the battlefield stays fixed throughout a party.
+export const VERSION = 9
 export type Command =
   | { type: 'spectate'; code?: string; delay?: Delay }
-  | { type: 'create'; mode: Mode; pick: PickConfig }
+  | { type: 'create'; mode: Mode; pick: PickConfig; difficulty?: PartyRules['difficulty'] }
+  | { type: 'battlefield'; mode: Mode }
   | { type: 'join'; code: string; pick: PickConfig }
   | { type: 'resume'; code: string; token: string }
   | { type: 'pick'; pick: PickConfig }

@@ -72,6 +72,11 @@
 #menu .pad-badge {
   height: var(--utility-size);
 }
+@media (max-width: 750px) and (max-height: 510px) {
+  .ml-lobby:has(.ml-head .pad-badge) {
+    padding-bottom: calc(var(--safe-bottom) + 23px);
+  }
+}
 .mh-root button.pad-badge {
   position: absolute;
   top: 0;
@@ -94,7 +99,7 @@
   }
 }
 @media (orientation: portrait) {
-  #menu .pad-badge {
+  #menu .utility .pad-badge {
     position: absolute;
     right: 0;
     top: calc(200% + 2 * var(--pad-xs) + 2px);

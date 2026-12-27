@@ -78,6 +78,12 @@ An installing worker checks each reusable response against the size and SHA-256 
 
 The LAN host compresses hashed JavaScript and CSS when a client accepts gzip. It bounds the in-memory cache by 3 MiB of input and shares an in-flight job for simultaneous joins. The validator includes the representation and file identity. Byte ranges use the original file. Build markers and room responses remain uncached.
 
+## Home and battlefield selection
+
+`Home` owns the gallery and the battlefield screen. The three Home cards launch the shared battlefield screen, ranked draft, or Join and Watch. The gold and secondary launch actions read the same persisted mode, AI difficulty, hero, spell and Classic lane. ARAM rolls the team in draft. The battlefield surface survives the loadout editor, lobby and ARAM draft so controllers can restore the last button. The gallery and its same-origin discovery timer stop while hidden.
+
+Only a successful connection saves a server and nickname. Transferring from Join to the battlefield carries the form in memory. A URL-supplied server still needs confirmation. Pages never probes a local host in the background.
+
 ## Room integration
 
 src/net/api.ts freezes the client/lobby contract. src/net/client.ts exports class Client implementing RoomClient, constructor(events:RoomEvents). User-provided address includes path, default /ws for bare host and empty path, or same origin /ws for local play. The Pages client requires WSS. Server listens on 0.0.0.0:7865 by default (configurable HOST, PORT, DIST), serving built dist from /, /health for liveness, WebSocket endpoint /ws. Lobby clients first connect and wait for open, then create/join. Server may select an available side/lane/hero automatically on join conflicts. Subsequent pick conflicts give an error. Host can ban unpicked heroes (up to 2 for classic), all nonhost players must ready before host starts. Players choose team and lane in classic (one per side), duel uses mid. Server error code vocabulary: invalid, version, not-found, full, started, taken, banned, host, not-ready, rate, expired, offline. Client status retrying on transient drop, role returns to AI, reconnect by private token. Session.dispose closes the client unless settlement transfers ownership back to the lobby. Lobby UI unmounts when play fires, must not close Client until Session disposal. src/ui/lobby.ts exports class Lobby constructor(host:HTMLElement,options:LobbyOptions), dispose():void. Use localStorage for last explicit server URL only, never publish any devbox metadata or private room state to source control.
@@ -104,7 +110,9 @@ The local HUD tracks the current level, pending count and life state. A new hand
 
 The standard buy command pays 500 for `cappa`. Check the map and shop window before the quote. It uses neither an inventory slot nor a team discount. Refresh stats from base values, equipment, upgrades and the entire hat count. Limit the speed bonus to 36%. Keep the cap on rendering separate from simulation. The scene shares instanced geometry for all towers, displays at most 22 hats per head and adds a gold halo above that limit. Anchor each nameplate to the animated hero height, including stance and size modifiers. A hat affects the counter and contrast only.
 
-### Room protocol v8
+### Room protocol v9
+
+- `create` includes the selected difficulty so the very first room snapshot reflects the launch options. The host may send `battlefield` before dealing or drafting. The server checks seat capacity and connectivity, reserves a legal team and lane for everyone, invalidates ready flags, bans and draft state, then broadcasts the result. A refused change leaves the existing room untouched. Clients refresh their own mode-specific builds. Protocol v8 assumed the map was fixed. A mixed room would load incompatible rules and is rejected.
 
 - Prediction and simulation share a 6 s Duel gate, 10 s Classic gate and 15 s ARAM gate. Players can buy and move within the fountain and bots shop before departure. The first wave spawns one second later. The gate controls stick, click, dash and spell landings. Protocol v7 peers would predict an early exit and display an expired timer on a manual hand. The version check rejects mixed sessions.
 

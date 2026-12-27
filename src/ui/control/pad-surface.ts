@@ -27,6 +27,7 @@ export function currentSurface(page: string): HTMLElement | null {
   }
   if (page === 'battle')
     return document.querySelector('#match .mh-shade:not([hidden]) .mh-dialog[aria-modal="true"]')
+  if (page === 'battlefields') return document.querySelector('#menu:not([hidden]) .battlefields')
   if (page === 'home') return document.querySelector('#menu:not([hidden])')
   return null
 }
@@ -49,7 +50,7 @@ export const adjustable = '[role="combobox"],[role="slider"]'
 export const back =
   '[data-dismiss],button.close,.ml-qr-details button,[data-close],[data-back],.ml-head .ml-back,[data-exit],[data-aram-back],[data-report-back],[data-report-exit],[data-bc-exit],[data-cast-exit]'
 export const primary =
-  '.launch,[data-rematch],.ml-foot .ml-gold,.ml-actions .ml-gold,[data-confirm],[data-aram-start],[data-cast-join],[data-watch-next]'
+  '[data-act=battlefields],.launch,[data-rematch],.ml-foot .ml-gold,.ml-actions .ml-gold,.ml-join .ml-jade,[data-confirm],[data-aram-start],[data-cast-join],[data-watch-next]'
 
 function visible(node: HTMLElement) {
   if (node.matches(':disabled,[disabled]') || node.closest(ignored)) return false
@@ -63,7 +64,9 @@ export const controls = (root: HTMLElement) =>
 
 export function initial(list: HTMLElement[]): HTMLElement | undefined {
   for (const choice of [
-    '.launch,[data-rematch],.ml-foot .ml-gold,[data-aram-start],[data-confirm]',
+    '.hub-maps [aria-pressed=true]',
+    '.ml-join .ml-input',
+    '[data-act=battlefields],.launch,[data-rematch],.ml-foot .ml-gold,[data-aram-start],[data-confirm]',
     '[aria-selected="true"],.tabs [aria-pressed="true"],[data-spell][aria-pressed="true"]',
     '[data-cast-voice],[data-bc-vision][aria-pressed="true"],[data-pad-check],.ml-actions .ml-gold',
     '[aria-pressed="true"],[aria-current="true"]',
@@ -111,6 +114,7 @@ export function activate(node: HTMLElement) {
 
 export function tabs(list: HTMLElement[]) {
   for (const selector of [
+    '.hub-maps [data-mode]',
     '[role="tab"]',
     '.tabs button',
     '[data-filter]',

@@ -241,6 +241,7 @@ await playTest(
     await tap('[data-act=settings]')
     await page.waitForFunction(() => probe.audio && probe.ctx.state === 'running')
     await tap('dialog[open] header [data-dismiss]')
+    await tap('[data-act=battlefields]')
     await tap('[data-mode=duel]')
     await page.waitForFunction(() => probe.starts.length > 0)
     const metrics = await page.evaluate((bank) => {

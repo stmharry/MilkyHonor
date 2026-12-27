@@ -26,7 +26,11 @@ function hints(
   else if (tabs(list).length || root.matches('.mh-wardrobe'))
     actions.push([g.prev + '/' + g.next, tx(l, '切換', 'Tabs', '切换')])
   else if (ok) {
-    const name = ok.matches('[data-confirm]')
+    const name = ok.matches('[data-act=battlefields]')
+      ? tx(l, '戰場', 'Battle', '战场')
+      : ok.matches('.ml-join .ml-jade')
+        ? tx(l, '加入', 'Join', '加入')
+        : ok.matches('[data-confirm]')
       ? tx(l, '鎖定', 'Lock in', '锁定')
       : ok.matches('[data-rematch]')
         ? tx(l, '再戰', 'Again', '再战')
@@ -71,7 +75,7 @@ export function showLegend(
   const obstacles = [
     ...list,
     ...root.querySelectorAll(
-      'button:disabled,.brand,.release,.hero-copy,header h1,header h2,footer small,.ml-code,.ml-status,.ml-summary,.ml-rule,.ml-foot .ml-note,.ml-foot .ml-error,.bc-board,.bc-channel,.bc-session,.bc-bottom,.bp-call,.bp-top nav,.bp-top b,.bp-bans,.aram-top h1,.aram-top > b,.aram-title h2,.aram-card,.aram-rules,.aram-board h3',
+      'button:disabled,.brand,.release,.hero-copy,header h1,header h2,footer small,.ml-code,.ml-status,.ml-summary,.ml-rule,.ml-banner,.ml-draft-title strong,.ml-foot .ml-note,.ml-foot .ml-error,.bc-board,.bc-channel,.bc-session,.bc-bottom,.bp-call,.bp-top nav,.bp-top b,.bp-bans,.aram-top h1,.aram-top > b,.aram-title h2,.aram-card,.aram-rules,.aram-board h3',
     ),
   ]
   // Seats and spells can scroll behind the fixed room footer. Only their

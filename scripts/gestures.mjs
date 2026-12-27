@@ -84,6 +84,7 @@ await playTest(
     await tap('#menu .tools [data-meta=backup]')
     await edit('.mh-meta textarea')
     await tap('.mh-meta .close')
+    await tap('[data-act=battlefields]')
     await tap('[data-mode=duel]')
     await tap('[data-act=play]')
     await page.locator('.mh-root').waitFor({ timeout: 35000 })

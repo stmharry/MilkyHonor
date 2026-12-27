@@ -1,3 +1,4 @@
+import { homeEntry, legacyHome, openHub, closeHub, hostRoom } from './match-hub.mjs'
 import { rotateCheck } from './rotation.mjs'
 import { chooseField, noNative } from './fields.mjs'
 // Rehearse the complete release on a loopback room. The host supplies the
@@ -10,9 +11,12 @@ import { Game } from '../src/sim/game.ts'
 import { itemList, recommended } from '../src/sim/items.ts'
 import { refresh } from '../src/sim/units.ts'
 import { Profile, SAVE_KEY } from '../src/meta/profile.ts'
-import { createHost } from '../server/http.ts'
+// A v2.0 baseline uses the matching v8 server, isolated from the release under test.
+const { createHost } = await import(
+  (process.env.PREVIOUS_CLIENT === '1' && process.env.PREVIOUS_SERVER) || '../server/http.ts'
+)
 import { exampleHistory } from './example-history.mjs'
-import { checkLegend, installPads } from './pad-fixture.mjs'
+import { checkLegend, installPads, navigateByPad } from './pad-fixture.mjs'
 
 if (process.env.SITE || process.env.ROOM_SERVER) throw Error('Layout capture requires a local build')
 const desktop = process.argv.includes('--desktop')
@@ -188,6 +192,16 @@ function layout() {
     '.cast',
     '.scrollcast',
     '.playbook',
+    '.entry-battle',
+    '.entry-rank',
+    '.rank-level',
+    '.rank-crest',
+    '.entry-party',
+    '.hub-maps',
+    '.hub-options',
+    '.hub-actions',
+    '.hub-hero',
+    '.hub-roll',
     'dialog[open]',
     '.mh-meta .surface',
     '.mh-meta .history .scroll',
@@ -197,6 +211,12 @@ function layout() {
     '.aram-draft',
     '[data-aram-bench]',
     '.aram-rules',
+    '.ml-head',
+    '.ml-battlefield',
+    '.ml-code b',
+    '.ml-invite',
+    '.ml-roster',
+    '.ml-spells',
     '.ml-table',
     '.ml-invitation',
     '.ml-foot',
@@ -305,6 +325,8 @@ await playTest(
           const battle =
             document.body.dataset.page === 'battle' && !document.querySelector('.mh-result[open]')
           const modal = document.querySelector('dialog[open],.mh-shade:not([hidden]) [aria-modal=true]')
+          // The alias editor owns the keyboard until the player presses B.
+          if (document.activeElement?.matches('.ml-player input')) await window.stroke(0)
           if (!battle || modal) await window.stroke(3)
           if (battle || document.querySelector('[data-pad-lab]:not([hidden])')) return null
           return document.querySelector('dialog[open]') ? 'dialog[open]' : 'body'
@@ -362,19 +384,42 @@ await playTest(
         writeFileSync(path + '.json', JSON.stringify(report, null, 2) + '\n')
         await p.screenshot({ path: path + '.png', animations: 'disabled', scale: 'css', timeout: 60000 })
         if (!process.env.PREVIOUS_CLIENT && name === 'home') {
-          assert.equal(Object.keys(report.clearance).length, 6, 'Missing header at ' + path)
-          const [left, , width] = report.landmarks['.home-head'].rect
-          const [x, , w] = report.landmarks['.utility'].rect
-          assert(x + w <= left + width + 0.5, 'Header extends into the safe inset at ' + path)
+          // In a narrow mouse window the header is display:contents, its
+          // controls are placed in two rows on the page grid instead.
+          if (width > height) {
+            assert.equal(Object.keys(report.clearance).length, 6, 'Missing header at ' + path)
+            const [left, , headW] = report.landmarks['.home-head'].rect
+            const [x, , w] = report.landmarks['.utility'].rect
+            assert(x + w <= left + headW + 0.5, 'Header extends into the safe inset at ' + path)
+          }
+          const [rankX, , rankW] = report.landmarks['.rank-level'].rect
+          const [crestX] = report.landmarks['.rank-crest'].rect
+          assert(rankX + rankW < crestX, 'Rank stars touch the crest at ' + path)
           const clipped = await p.locator('#menu .tools button span').evaluateAll((nodes) =>
             nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.innerText))
           assert.deepEqual(clipped, [], 'Truncated Home shortcut at ' + path)
+        }
+        if (!process.env.PREVIOUS_CLIENT && /^home-(classic|duel)$/.test(name)) {
+          const loadout = report.landmarks['.hub-hero']
+          assert(loadout?.scroll.every(delta => delta <= 1), 'Hero or loadout link clipped at ' + path)
         }
         if (!process.env.PREVIOUS_CLIENT && name === 'home-settings-controls')
           assert(!report.overflow.some(item => item.key.startsWith('BUTTON.settingsTab')), 'Clipped tab at ' + path)
         if (!process.env.PREVIOUS_CLIENT && name === 'draft-aram') {
           const [, y, , h] = report.landmarks['[data-aram-bench]'].rect
           assert(report.landmarks['.aram-rules'].rect[1] >= y + h, 'Rules cover the ARAM bench at ' + path)
+        }
+        if (!process.env.PREVIOUS_CLIENT && ['lobby-teams', 'lobby-aram', 'lobby-duel'].includes(name)) {
+          const digits = report.landmarks['.ml-code b']
+          const [x, , w] = digits.rect
+          assert(digits.scroll[0] <= 1 && x + w <= report.landmarks['.ml-invite'].rect[0],
+            'Room number touches the invitation at ' + path)
+          const roster = report.landmarks['.ml-roster']
+          const spells = report.landmarks['.ml-spells']
+          if (roster && spells) {
+            const [, y, , h] = roster.rect
+            assert(y + h <= spells.rect[1], 'Spells cover heroes at ' + path)
+          }
         }
         if (!process.env.PREVIOUS_CLIENT) {
           for (const [pair, gap] of Object.entries(report.clearance))
@@ -401,7 +446,10 @@ await playTest(
             if (below) assert(below.rect[1] > v + b, 'Overlapping hand or damage breakdown ' + path)
           }
         }
-        if (surface) await checkLegend(p, surface)
+        if (surface) {
+          const scope = await p.locator('.field-popup[open]').count() ? '.field-popup[open]' : surface
+          await checkLegend(p, scope)
+        }
         assert(report.wide <= 1 && report.tall <= 1, 'Document exceeds viewport at ' + path)
         // WebKit can round a fractional border-box down by a tenth of a
         // pixel. Report the actual control instead of a generic screenshot diff.
@@ -427,7 +475,7 @@ await playTest(
     const wait = async (sel, p = page) => p.locator(sel).first().waitFor({ timeout: 45000 })
     const exit = async (sel) => {
       await tap(sel)
-      await wait('#menu .launch')
+      await wait(homeEntry)
       await ready()
     }
     const dismiss = 'dialog.prompt[open] header [data-dismiss]'
@@ -443,18 +491,41 @@ await playTest(
         await page.evaluate(([key, data]) => localStorage.setItem(key, data), [SAVE_KEY, returningProfile()])
       await go(page, site)
       await tap('[data-lang=' + lang + ']')
-      await tap('[data-mode=classic]')
+      await openHub(page, 'classic')
+      await closeHub(page)
       if (extended) await tap('[data-pick=frog]')
       if (active('home')) {
         await measure('home')
-        if (extended && (!focus || focus.some((n) => ['home-sigma', 'home-duel', 'home-aram'].includes(n)))) {
+        if (!focus || focus.some((n) => /^home-(sigma|classic|duel|aram|spell|lane|ai)$/.test(n))) {
           await tap('[data-pick=sigma]')
-          await measure('home-sigma')
-          await tap('[data-mode=duel]')
-          await measure('home-duel')
-          await tap('[data-mode=aram]')
-          await measure('home-aram')
-          await tap('[data-mode=classic]')
+          if (extended) await measure('home-sigma')
+          for (const mode of ['duel', 'aram', 'classic']) {
+            await openHub(page, mode)
+            await measure('home-' + mode)
+          }
+          if (!legacyHome) {
+            for (const [field, name] of [['spell','spell'],['lane','lane'],['difficulty','ai']]) {
+              if (focus && !focus.includes('home-' + name)) continue
+              await measure('home-' + name, page, sizes, async () => {
+                if (!await page.locator('.field-popup[open]').count()) {
+                  // A touch hands focus to the pointer. Exercise the paired
+                  // controller path when capturing the pad's legend.
+                  const trigger = '.hub-options [name=' + field + ']'
+                  if (controller) {
+                    await navigateByPad(page)(trigger)
+                    await page.evaluate(() => window.stroke(1))
+                  } else await tap(trigger)
+                  await wait('.field-popup[open]')
+                }
+              })
+              if (await page.locator('.field-popup[open]').count()) {
+                if (controller) await page.evaluate(() => window.stroke(0))
+                else await tap('.field-popup[open] [data-dismiss]')
+                await page.locator('.field-popup[open]').waitFor({ state: 'detached' })
+              }
+            }
+          }
+          await closeHub(page)
           await tap('[data-pick=frog]')
         }
         if (extended && (!focus || focus.includes('home-little'))) {
@@ -472,7 +543,7 @@ await playTest(
           await measure('home-pad-test')
           await tap(dismiss)
         }
-        for (const action of ['roster', 'skills', 'spell', 'settings', 'help']) {
+        for (const action of ['roster', 'skills', ...(legacyHome ? ['spell'] : []), 'settings', 'help']) {
           if (focus && !focus.some((name) => name.startsWith('home-' + action))) continue
           await tap('#menu [data-act=' + action + ']')
           await wait(dismiss)
@@ -538,12 +609,13 @@ await playTest(
         await wait('.bp [data-confirm=ready]')
         await measure('draft-ready')
         await exit('.bp [data-exit]')
-        await tap('[data-mode=aram]')
+        await openHub(page, 'aram')
         await tap('[data-act=play]')
         await wait('[data-aram-start]')
         await tap('[data-aram-reroll]')
         await measure('draft-aram')
-        await exit('[data-aram-back]')
+        await tap('[data-aram-back]')
+        await closeHub(page)
       }
       if (active('lobby') || active('battle') || active('tv')) {
         const foot = '.ml-foot .ml-gold:enabled'
@@ -580,9 +652,9 @@ await playTest(
           await tap('[data-act=rooms]')
           await wait('.ml-player input')
           await page.locator('.ml-player input').fill('小綠 Milky')
-          await tap('.ml-arena[data-mode=classic]')
           await measure('lobby-enter')
-          await tap('.ml-actions .ml-gold')
+          await tap('.ml-back')
+          await hostRoom(page, 'classic', '小綠 Milky')
           const code = await page.locator('.ml-code b').innerText()
           assert.match(code, /^[0-9]{4}$/)
           await wait(foot)
@@ -724,27 +796,35 @@ await playTest(
             await wait('.ml-code')
             await measure('lobby-rematch')
           }
-          await tap('.ml-back')
-          await wait('.ml-actions')
+          // A rematch exits to Join, a fresh host returns to the battlefield.
+          const leaveRoom = async () => {
+            await tap('.ml-back')
+            await wait('.ml-actions:visible,.battlefields:visible')
+            if (await page.locator('.ml-actions').isVisible()) await tap('.ml-back')
+            else await closeHub(page)
+            await wait(homeEntry)
+          }
+          await leaveRoom()
           if (active('lobby') && (!focus || focus.some((n) => /^lobby-(duel|bridge|aram)$/.test(n)))) {
+            await hostRoom(page, extended ? 'duel' : 'aram', '小綠 Milky')
             if (extended) {
-              await tap('.ml-arena[data-mode=duel]')
-              await tap('.ml-actions .ml-gold')
               await wait(foot)
               await measure('lobby-duel')
-              await tap('.ml-back')
-              await wait('.ml-actions')
+              if (legacyHome) {
+                await leaveRoom()
+                await hostRoom(page, 'aram', '小綠 Milky')
+              } else {
+                await chooseField(page.locator('[name=battlefield]'), 'aram')
+                await wait('[data-aram-deal]')
+              }
             }
-            await tap('.ml-arena[data-mode=aram]')
-            await tap('.ml-actions .ml-gold')
             await wait(foot)
             if (extended) await measure('lobby-bridge')
             await tap(foot)
             await wait('[data-aram-reroll]')
             await tap('[data-aram-reroll]')
             await measure('lobby-aram')
-            await tap('.ml-back')
-            await wait('.ml-actions')
+            await leaveRoom()
           }
         } finally {
           await first.close()
@@ -752,10 +832,7 @@ await playTest(
       }
       if (active('duel')) {
         await go(page, site)
-        await tap('[data-act=rooms]')
-        await page.locator('.ml-player input').fill('奶蛙 · Milky')
-        await tap('.ml-arena[data-mode=duel]')
-        await tap('.ml-actions .ml-gold')
+        await hostRoom(page, 'duel', '奶蛙 · Milky')
         await tap('.ml-foot .ml-gold:enabled')
         await wait('.mh-root.mh-duel')
         await ready()
@@ -834,10 +911,7 @@ await playTest(
       }
       if (active('bridge')) {
         await go(page, site)
-        await tap('[data-act=rooms]')
-        await page.locator('.ml-player input').fill('小綠 Milky')
-        await tap('.ml-arena[data-mode=aram]')
-        await tap('.ml-actions .ml-gold')
+        await hostRoom(page, 'aram', '小綠 Milky')
         const code = await page.locator('.ml-code b').innerText()
         const startGame = '.ml-foot .ml-gold:enabled'
         await tap(startGame)

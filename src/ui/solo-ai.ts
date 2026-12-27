@@ -5,7 +5,7 @@ import { picker } from './fields.ts'
 import { difficulty, difficultyBonus, difficultyDetails } from './words.ts'
 import './solo-ai.css'
 
-// Room rules belong to the host. Only solo menus use this preference.
+// New rooms start with this preference. Later host changes stay in the room.
 export function soloAI(level = prefs.difficulty) {
   const l = prefs.lang
   const title = difficultyDetails(l, level)

@@ -4,14 +4,15 @@ import assert from 'node:assert/strict'
 import { closeSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const base = resolve(process.env.REVIEW || 'test-results/1.13.0')
+const base = resolve(process.env.REVIEW || 'test-results/2.1.0')
 const sizes = { laptop: [1280, 800], desktop: [1440, 900], mac: [1512, 982], fhd: [1920, 1080] }
 const languages = { tw: '繁體中文', en: 'English' }
 const groups = {
   Home: {
     home: 'Hero stage',
     'home-sigma': 'Sigma',
-    'home-little': 'Little Frog · Novice',
+    'home-little': 'Little Frog',
+    'home-classic': 'Classic canyon',
     'home-duel': 'Duel',
     'home-aram': 'ARAM',
     'home-roster': 'Hero collection',
@@ -39,7 +40,7 @@ const groups = {
     'draft-aram': 'ARAM bench',
   },
   Lobby: {
-    'lobby-enter': 'Host or join',
+    'lobby-enter': 'Join by code',
     'lobby-teams': 'Team and hero selection',
     'lobby-ban': 'Bans',
     'lobby-qr': 'Invitation',
@@ -96,6 +97,9 @@ const groups = {
 }
 const controller = {
   home: 'Home',
+  'home-classic': 'Classic canyon',
+  'home-aram': 'ARAM',
+  'home-duel': 'Duel',
   'home-pad': 'Button map',
   'home-pad-test': 'Input monitor',
   'prep-wardrobe': 'Wardrobe',
@@ -113,11 +117,16 @@ const controller = {
   'bridge-hand': 'Augment cards',
   'bridge-hats': 'Hat stack',
 }
+const selected = process.env.CAPTURE?.split(',')
 const entries = []
 for (const [category, screens] of Object.entries({ ...groups, 'Joy-Con': controller })) {
   const directory = screens === controller ? 'controller' : 'desktop'
-  for (const [screen, title] of Object.entries(screens)) entries.push({ category, directory, screen, title })
+  for (const [screen, title] of Object.entries(screens)) {
+    if (!selected || selected.includes(screen)) entries.push({ category, directory, screen, title })
+  }
 }
+
+assert(entries.length, 'No matching desktop screens')
 
 function verifyLayout(screen, width, report) {
   const area = (selector) => {
@@ -125,6 +134,11 @@ function verifyLayout(screen, width, report) {
     assert(part, 'Missing ' + selector)
     const [left, top, w, h] = part.rect
     return { left, top, w, h, right: left + w, bottom: top + h, scroll: part.scroll }
+  }
+  if (['home-duel', 'home-aram', 'home-classic'].includes(screen)) {
+    assert(area('.hub-maps').bottom < area('.hub-options').top, 'Map overlaps configuration')
+    assert(area('.hub-options').bottom < area('.hub-actions').top, 'Configuration overlaps launch controls')
+    assert(area('.hub-actions').scroll.every((n) => n <= 1), 'Launch controls do not fit')
   }
   if (screen === 'battle-teams') {
     const table = area('.mh-result .board')
@@ -273,16 +287,16 @@ aside{margin-top:14px;color:#9ebdc4;font-size:13px}
 </nav>
 <section aria-live="polite"><h2 id="title"></h2><span id="count"></span></section>
 <figure id="scene">
-<img id="old" alt="Before · v1.12.0" draggable="false">
-<img id="new" alt="After · v1.13.0" draggable="false">
+<img id="old" alt="Before the change" draggable="false">
+<img id="new" alt="After the change" draggable="false">
 <input type="range" id="split" value="50" min="0" max="100" aria-label="Amount of previous version visible">
 </figure>
 <footer>
-<a id="old-file" target="_blank" rel="noopener">Open v1.12.0 ↗</a>
+<a id="old-file" target="_blank" rel="noopener">Open before ↗</a>
 <div class="steps">
 <button data-cut="100">Before</button><button data-cut="50">Split view</button><button data-cut="0">After</button>
 </div>
-<a id="new-file" target="_blank" rel="noopener">Open v1.13.0 ↗</a>
+<a id="new-file" target="_blank" rel="noopener">Open after ↗</a>
 </footer>
 <aside>Drag the divider to compare. Use ← and → to change screens, or B, S and A to switch views.
 Captures use separate test matches. Clocks, teams and sample invites vary. Room codes and QR links are inactive.</aside>

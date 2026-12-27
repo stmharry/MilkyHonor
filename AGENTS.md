@@ -22,9 +22,10 @@ A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb posi
 
 ## Protect the controls
 
-- Keep the logo at top left, hero stage central, round portrait rail below, modes and Play to the right in landscape. Play in landscape on touch phones and tablets. Retain the landscape manifest hint and try the native lock at standalone startup, fullscreen and entry to a room or match. Cover portrait with the localized rotation dialog. Release held inputs and keep the WebSocket, audio and WebGL session alive. Exempt fine pointers and spectator TV. Give portraits equal dimensions and prevent flex shrink on WebKit. Use safe insets, dynamic viewport height and 44 × 44 CSS px touch targets. Check two simultaneous touches and native panel scrolling.
+- Keep the logo at top left, hero stage central, round portrait rail below and three entry cards to the right in landscape. Battle opens the battlefield screen. Ranked opens the Classic draft directly and shows the current tier, stars and protection. Keep Join and Watch distinct. Count available rooms only on a visible, local Home screen. Play in landscape on touch phones and tablets. Retain the landscape manifest hint and try the native lock at standalone startup, fullscreen and entry to a room or match. Cover portrait with the localized rotation dialog. Release held inputs and keep the WebSocket, audio and WebGL session alive. Exempt fine pointers and spectator TV. Give portraits equal dimensions and prevent flex shrink on WebKit. Use safe insets, dynamic viewport height and 44 × 44 CSS px touch targets. Check two simultaneous touches and native panel scrolling.
 - Use the shared game picker, switch and slider in `src/ui/fields.ts`. Keep roles, keyboard focus, touch capture, A/B and directional pad controls in sync. Make every option reachable inside safe insets. Preserve IME entry, paste and selection in real text fields with the shared glass treatment. Reserve the hidden file input for save import. Do not reintroduce native dropdowns, checkboxes or range controls.
-- In landscape, keep rank, prep, wardrobe and backup beside the logo. Allow at least 14 px between the logo, shortcuts and hero bio. Check the 12 px regression floor with safe insets and the controller badge. Keep solo AI difficulty in Settings → Gameplay and the ranked and ARAM drafts. The host owns the separate room setting.
+- In landscape, keep rank, prep, wardrobe and backup beside the logo. Allow at least 14 px between the logo, shortcuts and hero bio. Check the 12 px regression floor with safe insets and the controller badge. Share the saved AI level across battlefield selection, Settings → Gameplay and the ranked and ARAM drafts. A new room starts with the chosen difficulty. Later room changes belong to the host.
+- Keep the three painted map cards, hero and loadout or ARAM roll reminder, spell, Classic lane, difficulty summary and launch controls together. Check Esc, keyboard focus, shoulder tabs and B with a pair and either sideways half. Preserve the entry point when closing a loadout, draft or room. Launch Solo or Create room with one map choice. A code or QR opens Join directly. Confirm URL-supplied hosts before connecting.
 - Keep minimap, wallet and quick buys on the left above the floating joystick. Keep kills, clock and KDA centered at the top. Skills and settings stay at top right. Keep lock portraits, pings and emotes on the right. Preserve the bottom-right attack, minion and tower buttons, three-skill arc, recall, heal, spell and active item. Test aim, cancel, peek and pointer release.
 - Poll controllers once per frame. Keep native indices and the single Joy-Con transforms in `src/ui/control/pad.ts`. Share the same sample with the guide, menus and combat. Check both a combined pad and separate halves. A trade, a reconnect or closing a panel must never fire a held skill or attack. Preserve the test view, stick feedback and glyphs on both shop offers.
 - Shop order is left categories, scrolling shelf, right details with actions, then six slots and gold below. Patch keyed buttons and slots in place. Category, preset and filter changes can reset the shelf. Leave both order slots and the close control clear of the scrollable attribute strip. Only a new item resets details. Preserve rail scroll, focus, momentum and the joystick. Keep quick buys, preorders, four builds, 67 completed items and atomic swaps consistent with server rules.
@@ -44,13 +45,13 @@ Follow the [camera and benchmark workflow](docs/performance.md#rendering-checks)
 
 Use the 1280 × 800 laptop as the starting point. Inspect an actual mouse viewport at 1440 × 900, 1512 × 982 and 1920 × 1080 too. Keep the compact layouts available below 1152 × 680 or 4∶3. Scope mouse-specific sizing to a fine pointer. Check touch, a paired controller and spectator screens independently.
 
-- Keep the hero name and build clear of the drag area. The pedestal needs space between the hero and mode cards. Leave seven complete portraits visible, or nine above 1680 px, and check the carousel at both ends. Test Sigma, Little Frog, the tallest model and the wardrobe with accessories.
+- Keep the hero name and build clear of the drag area. The pedestal needs space between the hero and entry cards. Inspect the battlefield cards and each picker separately. Leave seven complete portraits visible, or nine above 1680 px, and check the carousel at both ends. Test Sigma, Little Frog, the tallest model and the wardrobe with accessories.
 - Balance the two teams around the picker in a room. Check the filtered draft, spare heroes, all six spells, difficulty, QR code, leave and ready buttons. Change focus with the controller and keep both the cursor and the button legend visible. Show all three command groups together in the desktop guide. Offer the scroll hint only when the list overflows.
 - Keep the scoreboard centered. Leave clearance between quick buy and the joystick, and between the ARAM hand and every action. Show all ten loadouts and all ten result rows. Check both preorders, a full inventory, long English item names, prices and the component tree. The three shop panes stay anchored at the upper left.
 - Keep Report, Charts and Teams in order. Sample public gold every five seconds and on the terminal frame. Leave gaps for lost snapshots. Preserve the scoreboard meters during live updates. Exercise all metrics with touch and the D-pad, including an all-zero team and a red-side player. Run `npm run test:charts` with `CHART_LANG=tw`, `en` and `cn`, with and without `MOUSE=1` in both engines.
 - Inspect live and delayed spectator views, standings, history and the report. Recheck touch at 852 × 393, 568 × 320 and 1024 × 768 and TV at 1600 × 900. Verify that the rotation notice covers the active view at 393 × 852 and 320 × 568, blocks touch and clears on returning to landscape. Check the spectator and narrow mouse exemptions. Inspect images and geometry together. Overflow candidates include decorative marks and keycaps.
 
-Build the previous client separately and set `PREVIOUS_DIST` to its absolute output directory. Run the current capture harness against each build. It starts disposable loopback rooms and leaves the live service alone. Set `REVIEW` to change the output directory.
+Build the previous client separately and set `PREVIOUS_DIST` to its absolute output directory. Run the current capture harness against each build. For the v2.0.0 baseline, set `PREVIOUS_SERVER` to the absolute path to its matching `server/http.ts` with dependencies available. The earlier client uses protocol v8. It starts disposable loopback rooms and leaves the live service alone. Set `REVIEW` to change the output directory.
 
 ```sh
 npm run build
@@ -58,8 +59,11 @@ npm run test:desktop-controls
 MOBILE_WEBKIT=1 npm run test:desktop-controls
 npm run test:target-locks
 MOBILE_WEBKIT=1 npm run test:target-locks
-export REVIEW=test-results/1.13.0
-export PAD_SCREENS=home,home-pad,home-pad-test,prep-wardrobe,prep-prep,draft-pick,draft-aram,lobby-teams,lobby-aram,battle-hud,battle-shop,battle-vamp,battle-order,battle-score,battle-result,bridge-hand,bridge-hats
+for engine in 0 1; do
+  MOBILE_WEBKIT=$engine VIEWS=tiny,portrait LANGS=en,tw PAD_LAYOUT=1 LONG_RANK=1 SCREENS=home CAPTURE=home,home-classic SHOTS="test-results/narrow-pad-$engine" npm run test:desktop
+done
+export REVIEW=test-results/2.1.0
+export PAD_SCREENS=home,home-classic,home-aram,home-duel,home-pad,home-pad-test,prep-wardrobe,prep-prep,draft-pick,draft-aram,lobby-teams,lobby-aram,battle-hud,battle-shop,battle-vamp,battle-order,battle-score,battle-result,bridge-hand,bridge-hats
 for phase in before after; do
   client="$PWD/dist"
   if [ "$phase" = before ]; then client="${PREVIOUS_DIST:?Set PREVIOUS_DIST first}"; fi
@@ -91,6 +95,7 @@ Open `Desktop-Review.html` in the review directory. Drag the divider or use B, S
 
 ## Rooms, updates and releases
 
+- Only the host can change the battlefield in a room. Check all seats before a change. Preserve room code, identity and difficulty, clear stale bans and ready flags and refresh mode-specific builds. Refuse changes during a draft, after a deal or while anyone is absent or still in settlement. A third player must never be dropped to make a Duel fit.
 - The host is authoritative. Validate HTTP hosts, origins, paths, body sizes, WS payloads, rates and room permissions before applying commands. Support trusted LAN HTTP/WS and Tailscale HTTPS/WSS. Allow additional DNS names explicitly through `MILKY_HOSTS`. Keep secrets out of client builds, logs and archives. The last 200 finished room games live in `~/.local/share/milky-honor/matches.json`. Use isolated history in tests.
 - Run `npm run fonts` after adding Chinese characters. Commit the changed glyph subsets. The offline coverage test checks labels as well as visible text.
 - Update both ends and bump `VERSION` in `src/net/protocol.ts` for incompatible wire changes. Test disconnects, backfill, resume, redaction and both TV delays. Use relative paths for Pages under `/MilkyHonor/` and for root LAN hosting.

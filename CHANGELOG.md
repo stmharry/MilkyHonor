@@ -1,5 +1,17 @@
 # 奶蛙榮耀 · Releases
 
+## 2.1.0 · 2026-12-27
+
+- 大廳改為匹配對戰、排位賽和加入房間／觀戰。排位卡顯示段位、星數和保星進度。房間徽章顯示這台主機可加入的房間數量。
+- 戰場只選一次。選好分路、召喚師技能和 AI 難度就能單人開戰或建立多人房間。單中大亂鬥先擲骰選角。手把用 L／R 切換戰場，B 回大廳。
+- 房主可在禁選或發牌前切換地圖，保留房號與玩家。換圖後請重新準備。通訊協定升至 v9，主機、玩家和觀戰裝置請一起更新。
+- Home now has Battle, Ranked and Join room / Watch. See your rank, stars, protection progress and open rooms at a glance.
+- Pick a map once for solo play or hosting. Set your lane, spell and AI difficulty, or roll a team in ARAM. Use L and R to switch maps and B to go back.
+- Hosts can change maps before the draft or ARAM deal. Players keep their room code and ready up again. Update the host, players and TV together for protocol v9.
+- 大厅改为匹配对战、排位赛和加入房间／观战。排位卡显示段位、星数和保星进度。房间徽章显示这台主机可加入的房间数量。
+- 战场只选一次。选好分路、召唤师技能和 AI 难度就能单人开战或建立多人房间。单中大乱斗先掷骰选角。手柄用 L／R 切换战场，B 返回大厅。
+- 房主可在禁选或发牌前切换地图，保留房号与玩家。换图后请重新准备。通信协议升至 v9，主机、玩家和观战设备请一起更新。
+
 ## 2.0.0 · 2026-12-27
 
 - 峽谷茶園多了層層石壁、涉水石階和野區祭壇。單挑場移到湖上白石臺，單中大橋換上朱漆樓閣、金色日輪和雲海。三張地圖的道路、草叢和碰撞範圍維持原樣。

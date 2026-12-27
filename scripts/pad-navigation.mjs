@@ -49,9 +49,9 @@ await playTest(
       await wait(selector + '[data-pad-focus]')
     }
     await press(3)
-    await wait('#menu .launch[data-pad-focus]')
+    await wait('#menu [data-act=battlefields][data-pad-focus]')
     await hold([-1, 0, 0, 0], 1)
-    assert.equal(await page.locator('#menu .launch[data-pad-focus]').count(), 0)
+    assert.equal(await page.locator('#menu [data-act=battlefields][data-pad-focus]').count(), 0)
     await move('[data-act=settings]')
     await check('#menu', 'home')
     for (const lang of ['en', 'cn', 'tw']) {
@@ -62,13 +62,23 @@ await playTest(
         new RegExp({ tw: '選擇', cn: '选择', en: 'Select' }[lang]),
       )
     }
+    assert.equal(await page.locator('#menu [data-mode]').count(), 0)
+    await click('[data-act=battlefields]')
     await click('[data-mode=classic]')
-    assert.equal(await page.locator('#menu [name=difficulty]').count(), 0)
-    await next('[name=lane]')
-    await click('[data-act=spell]')
-    await wait('[data-spell]')
-    await click('[data-spell=heal]')
-    await wait('#menu [data-act=spell][data-pad-focus]')
+    await press(5)
+    await wait('[data-mode=aram][aria-pressed=true]')
+    await press(4)
+    await wait('[data-mode=classic][aria-pressed=true]')
+    await next('.hub-options [name=lane]')
+    await next('.hub-options [name=spell]', 1)
+    await next('.hub-options [name=difficulty]', 1)
+    await check('.battlefields', 'battlefields')
+    await click('.hub-hero')
+    await wait('dialog.mh-prep')
+    await back()
+    await wait('.hub-hero[data-pad-focus]')
+    await back()
+    await wait('#menu [data-act=battlefields]')
     await click('[data-act=roster]')
     await wait('.family')
     await press(5)
@@ -176,7 +186,7 @@ await playTest(
     await back()
     await wait('.mh-wardrobe .pad-badge[data-pad-focus]')
     await back()
-    await wait('#menu .launch')
+    await wait('#menu [data-act=battlefields]')
     await click('.tools [data-meta=prep]')
     await wait('.mh-prep [data-preset]')
     await next('.mh-prep .game-picker[name=hero]', 14)
@@ -198,7 +208,7 @@ await playTest(
     await wait('.mh-backup textarea')
     await type('.mh-backup textarea', 'test')
     await back()
-    await wait('#menu .launch')
+    await wait('#menu [data-act=battlefields]')
     console.log(
       'Skins, accessory preview, guide over wardrobe, builds, Arcana, ranked history and backup passed',
     )
@@ -219,7 +229,8 @@ await playTest(
     await back()
     await wait('.bp[data-phase=ready] .pad-badge')
     await back()
-    await wait('#menu .launch')
+    await wait('#menu [data-act=battlefields]')
+    await click('[data-act=battlefields]')
     await click('[data-mode=aram]')
     await click('#menu .launch')
     await wait('.aram-draft .pad-badge')
@@ -234,6 +245,8 @@ await playTest(
     await back()
     await back()
     await wait('#menu .launch')
+    await back()
+    await wait('#menu [data-act=battlefields]')
     console.log('Ranked bans, lane filters, lock-in, nested build editor, ARAM roll and swap passed')
 
     await click('[data-act=spectate]')
@@ -244,10 +257,9 @@ await playTest(
     await check('.bd-desk', 'desk')
     await type('[data-cast-code]', '1234')
     await back()
-    await wait('#menu .launch')
+    await wait('#menu [data-act=battlefields]')
 
-    // The current product uses native checkboxes. Exercise the contract for
-    // custom controls and links with a transient test-only overlay as well.
+    // Also exercise custom controls and links with a transient test-only overlay.
     await page.evaluate(() => {
       const overlay = document.createElement('section')
       overlay.dataset.overlay = ''
@@ -297,6 +309,14 @@ await playTest(
     assert.equal(await page.locator('.preferences [data-settings-tab=audio][data-pad-focus]').count(), 0)
     await half(1, 2)
     await wait('#menu [data-act=settings][data-pad-focus]')
+    await half(1, 9)
+    await wait('.hub-maps [aria-pressed=true][data-pad-focus]')
+    await half(1, 8)
+    await wait('.hub-maps [data-mode=duel][aria-pressed=true]')
+    await half(0, 8)
+    await wait('.hub-maps [data-mode=aram][aria-pressed=true]')
+    await half(1, 2)
+    await wait('#menu [data-act=settings][data-pad-focus]')
     for (const [pad, layout, confirm, cancel] of [
       ['Joy-Con (L)', 'left', 1, 0],
       ['Joy-Con (R)', 'right', 0, 2],
@@ -309,6 +329,14 @@ await playTest(
       await wait('[data-settings-tab=display][aria-selected=true]')
       await press(cancel)
       await wait('#menu [data-act=settings][data-pad-focus]')
+      await press(layout === 'left' ? 8 : 9)
+      await wait('.hub-roll')
+      await press(5)
+      await wait('.hub-maps [data-mode=duel][aria-pressed=true]')
+      await press(4)
+      await wait('.hub-roll')
+      await press(cancel)
+      await wait('#menu [data-act=settings][data-pad-focus]')
     }
     await page.evaluate(() => window.plug(['Joy-Con (L/R)']))
     await wait('.pad-badge[data-layout=switch]')
@@ -316,11 +344,11 @@ await playTest(
       'Modal panel scope, custom switches, links, disabled controls and individual halves passed',
     )
 
-    await move('#menu .launch')
+    await move('#menu [data-act=battlefields]')
     await tap('[data-act=help]')
     assert.equal(await page.locator('.pad-nav,.pad-legend,[data-pad-focus]').count(), 0)
     await back()
-    await wait('#menu .launch')
+    await wait('#menu [data-act=battlefields]')
     await page.evaluate(() => window.plug(['DualSense Wireless Controller']))
     await wait('.pad-badge[data-layout=sony]')
     await move('[data-act=settings]')

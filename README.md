@@ -14,7 +14,21 @@ Turn your phone or tablet sideways. If the screen stays upright, turn off Orient
 
 手机和平板请横向游玩。若画面未旋转，请关闭竖排方向锁定。联机对战会继续。转回横向后重新推动摇杆。
 
-Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family heroes. For 單中大亂鬥 (5v5 ARAM), tap **擲骰選角** for a random team. Tap the four diamonds to filter the roster by lane. Pick a portrait, choose a spell, then press **開始對戰**. Drag the 3D preview to turn it. Tap any skill icon for its effect, cost and cooldown in battle.
+### 選擇玩法 · Pick a mode · 选择玩法
+
+- **匹配對戰** → 選擇經典峽谷、單中大亂鬥或單挑訓練場，設定召喚師技能、AI 難度和峽谷分路。按 **開始單人對戰** 或 **建立多人房間**，單中大亂鬥則先 **擲骰選角**。按返回、Esc 或手把 B 回大廳。
+- **排位賽** 直接進入 5v5 禁選。卡片顯示段位、星數和保星積分，點上方的 **排位紀錄** 可看戰績。
+- **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
+
+Choose one of the 17 heroes on Home. Tap the four diamonds to filter by lane, drag the hero to rotate it or tap a skill for details.
+
+- **Battle** opens Classic canyon (5v5), ARAM (5v5) and Duel arena (1v1). Choose a spell, AI level and, in Classic, a lane. **Play solo** and **Create room** share these choices. ARAM starts with **Roll a hero**. Check **Loadout** here or return with Back, Esc or B.
+- **Ranked** starts the Classic 5v5 draft directly. The card shows tier, stars and protection. Open **Record** for past results.
+- **Join room** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
+
+**匹配对战** → 选择战场、召唤师技能、AI 难度和峡谷分路，再点 **开始单人对战** 或 **建立多人房间**。单中大乱斗先 **掷骰选角**。**排位赛** 直接进入 5v5 禁选。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
+
+### 對戰提示 · Match tips · 对战提示
 
 - In Classic 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
 - While waiting to respawn, the 3D field fades to gray. Tap **死亡回顧 / Death recap** below the countdown for a breakdown of the last eight seconds. The shop, minimap and ARAM hand stay in color.
@@ -54,7 +68,7 @@ In Classic, bots respond to threats the team can see. One or two usually cover a
 
 ### 難度 · Difficulty · 难度
 
-Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. Change solo difficulty in **設定 → 對戰 / Settings → Gameplay** or at the top of the ranked or ARAM draft. The level and stat adjustments follow you between solo modes. Changing it mid-match applies to your next match. The room host chooses separately for all LAN players. Bonuses use the complete hero build, including equipment and Arcana.
+Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. Change difficulty on the battlefield screen, in **設定 → 對戰 / Settings → Gameplay** or at the top of the ranked or ARAM draft. The level and stat adjustments follow you between solo modes. Changing it mid-match applies to your next match. A new room inherits the selected difficulty. Further changes by the host apply only to that room. Bonuses use the complete hero build, including equipment and Arcana.
 
 | 難度 · Level | Human HP, attack, magic power | Bot HP, attack, magic power | Bot armor and magic resistance |
 |---|---|---|---|
@@ -160,7 +174,7 @@ On desktop, roll the mouse wheel over the hero portraits to browse. Press **←*
 
 Pair in the operating system, focus the game tab and press and release a button. Use HTTPS or open the host on `http://127.0.0.1:7865/`. Browsers can withhold gamepads on plain HTTP from another machine. A Mac can present the pair as **Joy-Con (L/R)** or separate halves. The game combines compatible halves automatically. A single half works sideways with SL and SR on top.
 
-Open the controller badge on Home, in a room, during a draft, in the wardrobe or on TV. In battle you can also tap the badge. **Test inputs** shows the buttons and stick directions the game receives. Press both confirm and back to leave the test or click **Button guide**. Testing consumes controller input. A network match keeps running, so check your pairing on Home first.
+Open the controller badge on Home, in battlefield selection, in a room, during a draft, in the wardrobe or on TV. In battle you can also tap the badge. **Test inputs** shows the buttons and stick directions the game receives. Press both confirm and back to leave the test or click **Button guide**. Testing consumes controller input. A network match keeps running, so check your pairing on Home first.
 
 **X / Y** · 若 X 和 Y 相反，點手把圖示 → 測試按鍵 → 對調 X / Y。若 X 和 Y 相反，点手柄图标 → 测试按键 → 对调 X / Y。
 
@@ -169,10 +183,11 @@ On a Mac, X pushes towers or pre-orders equipment. Y last-hits or opens inventor
 | With two Joy-Cons or a Switch Pro | Physical buttons |
 | --- | --- |
 | Move menu focus / select / back | D-pad or left stick / A / B |
-| Adjust sliders and selectors | Left or right. A also advances a selector. Use up or down to leave the row. |
+| Adjust sliders and selectors | Left or right. A opens a picker. Use up or down to leave the row. |
 | Edit nickname, room code or save text | A to edit, type on the keyboard, then B to end editing |
 | Switch tabs or categories / scroll | L or R / right stick |
 | Start, ready, lock in or rematch | + |
+| Battlefield selection | L or R switches maps. A confirms, B returns to Home and + launches solo. |
 | Home shortcuts | L for ranked draft, R for rooms, X for abilities. In ARAM draft X rerolls. |
 | Move / aim | Left stick / right stick. Release the skill button to cast. A centered right stick uses your movement direction. |
 | Attack / last hit / push | ZR or B / Y / X |
@@ -217,7 +232,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.17.0/MilkyHonor-1.17.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v8. Earlier clients predict a different opening time and cannot join. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v2.1.0/MilkyHonor-2.1.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v9. Versions before 2.1.0 cannot follow a host changing maps and cannot join. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -230,14 +245,15 @@ npm run lan
 The prebuilt LAN kit can start offline. A first run from the source checkout needs internet for npm packages. In a source checkout the launcher builds the browser app and a portable Node server. Subsequent starts reuse unchanged builds. On macOS it holds an idle sleep assertion with `caffeinate` while running. Leave the lid open and allow incoming connections for Node in the macOS firewall prompt. Stop with Ctrl+C.
 
 1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app requires a secure room connection.
-2. Choose **多人房間 / Rooms**, enter a nickname and create a 1v1 or 5v5 room. Guests can scan its QR, enter four digits including leading zeroes, or select the room from the server list. A room QR fills in the code and opens the join screen. Confirm the nickname before joining.
+2. Set a nickname in **Settings → Gameplay** or use your hero’s name on the local host. Open **匹配對戰 / Battle**, choose a map and select **建立多人房間 / Create room**. Guests can scan the room QR or use **加入房間 / Join room** to pick a host listing or enter four digits, including leading zeroes. Confirm your nickname before joining. On a remote server, confirm the server address too.
 3. Pick a team and seat. Classic includes lane selection and optional bans. Duel uses a fixed lane. In ARAM, ready up for a draw, choose a spell and loadout, then ready up again. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
 4. For the big screen, open [觀戰 / Watch on the host](http://localhost:7865/?spectate=1) or the printed **Broadcast** URL on a TV. The operator can pin a room with `?spectate=1&room=0123` or follow successive matches automatically.
 
 ### 禁選與重賽 · Draft and rematch
 
-房主可以調整電腦難度。經典峽谷開啟 **輪流禁選** 後，雙方各禁一名英雄，再按分路輪流選角。每手 18 秒。結算點 **再來一局**，即可保留座位回到同一間房。房主可讓 **雙方換邊**，重新準備後開戰。
+同房玩家都在線且已回到房間時，房主可在禁選或發牌前切換戰場。超過兩人時無法改為單挑。換圖後房號不變，請重新準備。房主可以調整電腦難度。經典峽谷開啟 **輪流禁選** 後，雙方各禁一名英雄，再按分路輪流選角。每手 18 秒。結算點 **再來一局**，即可保留座位回到同一間房。房主可讓 **雙方換邊**，重新準備後開戰。
 
+- Before bans or the ARAM deal, the host can switch maps at the top of the room. Everyone must be connected and back in the lobby. The code stays the same. Check your new seat and ready up again. A Duel can hold two people.
 - In ARAM, pick a team and a numbered seat. When all guests are ready, the host deals five heroes per side. Reroll or swap with your bench, check your skills, edit your build and select a spell. Ready up again to start. A rematch gets a new draw and fresh dice.
 - In Classic 5v5, turn on **Draft** before readying up. The first player on each team bans one hero. The ten seats take turns picking unique heroes. An empty seat chooses immediately and a human turn expires after 18 seconds. When the lineup is locked, the host starts.
 - After the match, tap **Play again** to return to the same code. Wait for everyone to return or leave. Choose the next difficulty, optionally swap sides and ready up again. A delayed TV feed still shows the full ending when players return early.
@@ -309,7 +325,7 @@ On a Mac with [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-c
 tailscale serve --bg --https=9445 http://127.0.0.1:7865
 ```
 
-Open the printed HTTPS URL on another device in the same tailnet. In the [Pages game](https://www.stmharry.io/MilkyHonor/), select **Rooms** or **Watch**, enter `wss://<host>.<tailnet>.ts.net:9445/ws` and connect. Approve local network access if the browser requests it. Local bot play stays available when no server is connected. To remove that specific listener, use `tailscale serve --https=9445 off`.
+Open the printed HTTPS URL on another device in the same tailnet. In the [Pages game](https://www.stmharry.io/MilkyHonor/), select **Battle → Create room**, **Join room** or **Watch**, enter `wss://<host>.<tailnet>.ts.net:9445/ws` and connect. Approve local network access if the browser requests it. Local bot play stays available when no server is connected. To remove that specific listener, use `tailscale serve --https=9445 off`.
 
 For a persistent Linux host with user systemd, `npm run deploy:server` builds, stages and checks a private LAN release. `npm run deploy:tailnet` also sets up a dedicated private Tailscale Serve port. The defaults are `PORT=7865` and `TAILSCALE_PORT=9445`. Adding a new Serve listener needs Tailscale operator access. If the CLI reports access denied, the LAN service stays available. Have the machine administrator add just that private listener, then rerun the deployment to verify it. The installer refuses conflicting listeners, a public Funnel on the target port, unmanaged service files and upgrades during active rooms. Check `systemctl --user status milky-honor.service`. Stop and disable the process with `systemctl --user disable --now milky-honor.service`. Remove the specific Serve listener separately. Keep the host signed in or enable user lingering for operation after logout.
 
@@ -325,6 +341,7 @@ npm run dev
 - `npm test` runs the deterministic engine, game rules, art, UI, transport and server tests.
 - `npm run build` typechecks and builds a relocatable site under `dist/`. The service worker is production-only.
 - `npm run test:updates` switches two real builds under an isolated local server. It checks HTTP and offline updates, room version errors, reload guards and match completion for both the player and spectator. Set `MOBILE_WEBKIT=1` to use WebKit.
+- `npm run test:battlefields` runs two browser profiles through saved choices, direct ranked draft, local discovery, code entry, map switching and remote host confirmation. Use `MOBILE_WEBKIT=1` or `MOUSE=1` and `SIZE=1280x800` to vary input and viewport.
 - `npm run test:layout` captures the home, settings, preparation, draft, room, match and TV screens in all three languages. Repeat with `MOBILE_WEBKIT=1 SHOTS=test-results/layout-webkit`. Filter a focused run with `LANGS=en SCREENS=lobby,draft VIEWS=landscape,inset,portrait,installed`. Each image has a JSON report with target bounds, hit tests and potential overflows.
 - `npm run test:desktop` covers four mouse viewports from 1280 × 800 to 1920 × 1080. [Desktop checks](AGENTS.md#desktop-layout-checks) describe how to compare two builds with the local review gallery. Run `npm run test:desktop-controls` for the carousel and six controller layouts and `npm run test:target-locks` for a five-opponent visibility and lock-on test. Both support `MOBILE_WEBKIT=1`.
 - `npm run test:split` checks that the TV standings can open without loading the 3D engine, inspects player and spectator requests, stops the origin and starts a bot match offline. `npm run test:feel` checks the control settings, readiness, vibration requests and reconnecting a room on narrow screens. Set `MOBILE_WEBKIT=1` to use WebKit.
@@ -353,7 +370,7 @@ npm run dev
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
 - `npm run test:bridge` takes a real ARAM seat through four hands with touch, keyboard, Joy-Con and mouse. It checks pending counts, the death recap, respawn, the full inventory, TV and nameplate positions at 0, 10, 25 and 50 hats. Set `BRIDGE_LANG=tw` or `BRIDGE_LANG=cn` to check a Chinese locale. `MODE=aram FULL=1 npm run test:rooms` verifies ten players, reconnect and a delayed observer.
-- `npm run test:brawl` checks the ARAM home card, solo draft, shopping restrictions and live HUD. `npm run test:aram-party` checks two touch clients, a shared bench, loadouts, death purchase, history and rematch. Use `MOBILE_WEBKIT=1` for mobile WebKit. `MODE=aram FULL=1 npm run test:rooms` exercises all ten LAN seats. `MODE=aram npm run test:broadcast` follows a full bridge match.
+- `npm run test:brawl` checks the ARAM battlefield card, solo draft, shopping restrictions and live HUD. `npm run test:aram-party` checks two touch clients, a shared bench, loadouts, death purchase, history and rematch. Use `MOBILE_WEBKIT=1` for mobile WebKit. `MODE=aram FULL=1 npm run test:rooms` exercises all ten LAN seats. `MODE=aram npm run test:broadcast` follows a full bridge match.
 - `npm run test:tv-voice` checks the live feed, autoplay restrictions, a local MP3 response, voice badges and mute across clock changes. It makes no external speech requests. Use `MOBILE_WEBKIT=1` to check WebKit.
 - `npm run test:tv-continuity` drives a WebSocket duel and immediate rematch with a local recording. It checks full Web Audio playback through a kill and victory, pauses between calls, and explicit mute. Use `MOBILE_WEBKIT=1` for mobile WebKit.
 - `npm run test:multiplayer` drives two browser clients in Classic and Duel, including a QR decode, saved builds and purchases. Set `MOBILE_WEBKIT=1` to run both clients in WebKit with iPhone emulation. `SLOW_START=1 MODE=classic npm run test:multiplayer` pauses the first draw for 27 seconds on one loopback client and checks that both players retain their original sockets and seats.

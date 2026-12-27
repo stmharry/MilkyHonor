@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 // Exercise the production client without replacing its modules. Hold actual
 // downstream WebSocket messages until the first paint and a confirming packet
 // have both arrived. No test flag or delayed transport in the game bundle.
@@ -74,10 +75,7 @@ await playTest(
       },
       JSON.parse(readFileSync('public/audio/sprite-manifest.json', 'utf8')),
     )
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('A')
-    await tap('.ml-arena[data-mode=duel]')
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'duel', 'A')
     await page.locator('.ml-code b').waitFor()
     await page.locator('.ml-hero[aria-pressed=true][title="奶蛙"]').waitFor()
     await tap('.ml-foot .ml-gold')

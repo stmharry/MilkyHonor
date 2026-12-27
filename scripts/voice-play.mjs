@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 import { fieldOn } from './fields.mjs'
 // Instrument Web Audio without replacing it. A note counts only once the decoded
 // MP3 reaches a running AudioBufferSourceNode. No credentials or TTS calls.
@@ -211,6 +212,7 @@ await playTest(
       'All', clips.length, 'curated mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
     )
     const beforeMatch = (await report()).reads.length
+    await tap('[data-act=battlefields]')
     await tap('[data-mode=duel]')
     await tap('[data-act=play]')
     await page.locator('.mh-root').waitFor({ timeout: 35000 })
@@ -233,7 +235,7 @@ await playTest(
     assert(await fieldOn(page.locator(hero)))
     await tap('[data-abandon]')
     await tap('[data-leave]')
-    await page.locator('[data-act=play]').waitFor()
+    await page.locator('[data-act=battlefields]').waitFor()
     await context.setOffline(false)
     await resize(844, 390)
     await tap('[data-act=draft]')
@@ -243,10 +245,7 @@ await playTest(
     await hear('frog', 'select', 2)
     await tap('.bp [data-exit]')
     if (!process.env.SITE) {
-      await tap('[data-act=rooms]')
-      await page.locator('.ml-player input').fill('演練')
-      await tap('.ml-arena', 0)
-      await tap('.ml-actions .ml-gold')
+      await hostRoom(page, 'duel', '演練')
       await page.locator('.ml-code b').waitFor()
       await tap('.ml-hero[title="奶粉"]')
       await hear('powder', 'select', 2)

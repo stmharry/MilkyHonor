@@ -1,9 +1,11 @@
 import {
   DIFFICULTIES,
   HERO_IDS,
+  LANES,
   SPELLS,
   type Difficulty,
   type HeroId,
+  type Lane,
   type Lang,
   type Mode,
   type Spell,
@@ -21,6 +23,7 @@ export const qualityNames: Record<Quality, Words> = {
 export type Prefs = {
   lang: Lang
   hero: HeroId
+  lane?: Lane
   mode: Mode
   spell: Spell
   name: string
@@ -62,6 +65,7 @@ function read(): Prefs {
     return {
       lang: value(['tw', 'en', 'cn'] as const, v.lang, 'tw'),
       hero: value(HERO_IDS, v.hero, 'frog'),
+      lane: LANES.find((lane) => lane === v.lane),
       mode: value(['classic', 'aram', 'duel'] as const, v.mode, 'duel'),
       spell: value(SPELLS, v.spell, 'flash'),
       name: typeof v.name === 'string' ? v.name.trim().slice(0, 14) : '',

@@ -96,24 +96,32 @@ function party(mode: Mode = 'classic') {
   return { a, b, code, rooms, games, options, send, finish }
 }
 
-test('v8 admits only bounded party commands, legal picks and exact pings', () => {
+test('v9 admits only bounded party commands, legal picks and exact pings', () => {
   const valid = (packet: object) => validate({ v: VERSION, ...packet }, new Set(['knife', 'axe']))
   const choose = { type: 'draft', turn: 11, hero: 'frog', pick: blue }
   for (const cmd of [
     rematch,
     rules,
+    { type: 'create', mode: 'classic', pick: blue, difficulty: 'novice' },
+    { type: 'battlefield', mode: 'duel' },
     { type: 'swap' },
     choose,
     { type: 'draft', turn: 0, hero: 'egg' },
     { type: 'ping', nonce: 0 },
   ]) {
     assert(valid(cmd))
-    assert(!valid({ ...cmd, v: 2 }))
+    assert(!valid({ ...cmd, v: VERSION - 1 }))
     assert(!valid({ ...cmd, token: 'test' }))
   }
   for (const difficulty of DIFFICULTIES) assert(valid({ ...rules, rules: { draft: true, difficulty } }))
   for (const difficulty of ['', 0, {}, 'constructor', 'nightmare'])
     assert(!valid({ ...rules, rules: { draft: true, difficulty } }))
+  for (const mode of [undefined, 'toString', 'duels', 0, null]) {
+    assert(!valid({ type: 'battlefield', mode }))
+    assert(!valid({ type: 'create', mode, pick: blue }))
+  }
+  assert(!valid({ type: 'create', mode: 'classic', pick: blue, difficulty: 'nightmare' }))
+  assert(!valid({ type: 'battlefield', mode: 'classic', difficulty: 'hard' }))
   for (const bad of [
     { ...rules.rules, seed: 3 },
     { draft: 1, difficulty: 'normal' },
@@ -133,6 +141,84 @@ test('v8 admits only bounded party commands, legal picks and exact pings', () =>
     { ...choose, pick: { ...blue, build: ['nonexistent'] } },
   ])
     assert(!valid(bad))
+})
+
+test('the first lobby snapshot and subsequent match use the requested battlefield and difficulty', () => {
+  for (const mode of ['classic', 'aram', 'duel'] as const) {
+    for (const difficulty of DIFFICULTIES) {
+      const host = new Player()
+      const rooms = new Rooms((opts) => {
+        assert.equal(opts.mode, mode)
+        assert.equal(opts.difficulty, difficulty)
+        return new Game({ ...opts, seed: 42 })
+      })
+      assert.equal(rooms.handle(host, { type: 'create', mode, pick: blue, difficulty }, 0), undefined)
+      const first = host.packets.find((p) => p.type === 'room')
+      assert.equal(first?.room.mode, mode)
+      assert.deepEqual(first?.room.rules, { difficulty, draft: false })
+      if (mode === 'aram') assert.equal(rooms.handle(host, start, 50), undefined)
+      assert.equal(rooms.handle(host, start, 100), undefined)
+      assert.equal(host.room.phase, 'match')
+      assert.equal(rooms.handle(host, { type: 'battlefield', mode: 'duel' }, 101), 'started')
+    }
+  }
+})
+
+test('a host can change maps without losing players, leaking loadouts or carrying obsolete bans', () => {
+  const { a, b, send, code } = party()
+  const duel = { type: 'battlefield', mode: 'duel' } as const
+  assert.equal(send(b, duel), 'host')
+  assert.equal(send(b, { type: 'pick', pick: { ...red, lane: 'farm', team: 0 } }), undefined)
+  assert.equal(send(a, { type: 'ban', hero: 'cat' }), undefined)
+  send(b, ready)
+  const keys = a.room.members.map((m) => m.key)
+  assert.equal(send(a, duel), undefined)
+  for (const client of [a, b]) {
+    assert.equal(client.room.code, code)
+    assert.equal(client.room.mode, 'duel')
+    assert.deepEqual(client.room.members.map((m) => m.key), keys)
+    assert.deepEqual(client.room.members.map((m) => [m.team, m.lane]), [[0, 'mid'], [1, 'mid']])
+    assert.deepEqual(client.room.banned, [])
+    assert(client.room.members.every((m) => !m.ready && !m.build && !m.runes))
+  }
+  assert.equal(send(a, start), 'not-ready')
+  assert.equal(send(a, { type: 'battlefield', mode: 'aram' }), undefined)
+  assert.equal(send(b, { type: 'pick', pick: { ...red, hero: blue.hero } }), undefined)
+  assert(a.room.members[1].concealed)
+  assert.equal(send(a, { type: 'battlefield', mode: 'classic' }), undefined)
+  assert.equal(new Set(a.room.members.map((m) => m.hero)).size, 2)
+  assert.equal(send(a, rules), undefined)
+  assert.equal(send(a, duel), undefined)
+  assert.deepEqual(b.room.rules, { difficulty: 'hard', draft: false })
+})
+
+test('a smaller map never evicts members and a disconnected seat stays reserved', () => {
+  const { a, b, send, code, rooms } = party()
+  const c = new Player()
+  assert.equal(send(c, { type: 'join', code, pick: blue }), undefined)
+  const before = structuredClone(a.room)
+  const duel = { type: 'battlefield', mode: 'duel' } as const
+  assert.equal(send(a, duel), 'full')
+  assert.deepEqual(a.room, before)
+  rooms.disconnect(c, 10, true)
+  rooms.disconnect(b, 20)
+  assert.equal(send(a, duel, 30), 'not-ready')
+  assert.equal(a.room.mode, 'classic')
+  assert.equal(send(new Player(), { type: 'resume', token: b.token, code }, 40), undefined)
+  assert.equal(send(a, duel, 50), undefined)
+  assert.equal(a.room.members.length, 2)
+})
+
+test('deal and draft locks prevent switching maps to scout hands or restart bans', () => {
+  for (const mode of ['aram', 'classic'] as const) {
+    const { a, b, send } = party(mode)
+    if (mode === 'classic') send(a, rules)
+    send(b, ready)
+    assert.equal(send(a, start), undefined)
+    assert(a.room.aram || a.room.draft)
+    assert.equal(send(a, { type: 'battlefield', mode: 'duel' }), 'started')
+    assert.equal(a.room.mode, mode)
+  }
 })
 
 test('only the host controls difficulty and side swaps, and changes invalidate ready state', () => {
@@ -290,6 +376,8 @@ test('a rematch preserves players and rules, resets private turn state and start
   assert.equal(b.room.members[0].pending, true)
   assert.equal(b.room.members[1].pending, undefined)
   assert.equal(send(a, start, 123), 'not-ready')
+  assert.equal(send(b, { type: 'battlefield', mode: 'aram' }, 125), 'host')
+  assert.equal(send(a, { type: 'battlefield', mode: 'aram' }, 126), 'not-ready')
   assert.equal(send(a, rematch, 128), undefined)
   assert.equal(send(b, ready, 129), undefined)
   assert.equal(send(a, rematch, 130), undefined)

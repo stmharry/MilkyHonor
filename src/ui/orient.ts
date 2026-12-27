@@ -117,7 +117,7 @@ export function orient(tv: boolean) {
       if (
         e.target instanceof Element &&
         e.target.closest(
-          '[data-act=play],[data-act=rooms],[data-act=draft],[data-confirm],[data-aram-start],.ml-join button,.ml-gold',
+          '[data-act=play],[data-act=rooms],[data-act=create],[data-act=draft],[data-confirm],[data-aram-start],.ml-join button,.ml-gold',
         )
       )
         landscapeLock()

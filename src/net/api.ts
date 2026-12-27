@@ -2,6 +2,7 @@ import type {Difficulty,Mode,PickConfig,Session,HeroId,Lang,Look,Rune,Team,Lane}
 import type {CheckBuild} from '../build.ts'
 export type PartyDifficulty = Difficulty
 export interface PartyRules {difficulty: PartyDifficulty; draft:boolean}
+export type RoomSetup = Pick<PickConfig, 'lane' | 'spell'> & {mode: Mode; difficulty: Difficulty}
 export interface DraftSlot {team:Team; lane:Lane; key?:string; hero?:HeroId}
 export interface DraftState {
   stage:'ban'|'pick'|'locked'; turn:number; team:Team; key?:string; lane?:Lane
@@ -22,7 +23,8 @@ export interface RoomEvents {
 }
 export interface RoomClient {
   connect(url:string):void
-  create(mode:Mode,pick:PickConfig):void
+  create(mode:Mode,pick:PickConfig,difficulty?:Difficulty):void
+  battlefield(mode:Mode):void
   join(code:string,pick:PickConfig):void
   pick(pick:PickConfig):void
   aram(current:HeroId, hero?:HeroId):void
@@ -36,7 +38,14 @@ export interface RoomClient {
   leave():void
   dispose():void
 }
+// A hand-off from the join form is transient. Only a successful connection
+// may save a player name and server, and new remote addresses need confirmation.
+export type LobbyEntry = { name?: string; address: string | null }
+
 export interface LobbyOptions {
+  entry?: LobbyEntry
+  setup?: RoomSetup
+  battlefields: (entry: LobbyEntry) => void
   checkBuild?: CheckBuild
   playing?:(active:boolean)=>void
   returning?:PartyReturn

@@ -124,7 +124,10 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
           ws.send(packet())
         })
       })
-      await p.goto(site + '?spectate=1')
+      // This case measures the crystal, SFX and result theme. Keep it
+      // independent of the host's external speech services. The TV tests
+      // exercise commentary through the last frame separately.
+      await p.goto(site + '?spectate=1&voice=0')
       await p.locator('[data-bc-hud]').waitFor()
       await ready(p)
       assert.deepEqual(await p.evaluate(() => window.themes), [])
@@ -141,6 +144,7 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
     } else {
       await p.goto(site)
       await ready(p)
+      await p.locator('[data-act=battlefields]').tap()
       await p.locator('[data-mode=classic]').tap()
       await p.locator('[data-act=play]').tap()
       await p.locator('.mh-classic').waitFor()
@@ -190,7 +194,7 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
     await shot(kind + '-result', p)
     if (!tv) {
       await p.evaluate(() => { window.destroy = false })
-      const after = kind === 'loss' ? '#menu .launch' : '.mh-classic'
+      const after = kind === 'loss' ? '#menu [data-act=battlefields]' : '.mh-classic'
       await p.locator(kind === 'loss' ? '.mh-result footer button:first-child' : '[data-rematch]').tap()
       await p.locator(after).waitFor()
       await p.waitForFunction(

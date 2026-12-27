@@ -59,7 +59,6 @@ await playTest(
       return report
     }
     await tap('[data-lang=en]')
-    await tap('[data-mode=classic]')
     await tap(first)
     for (const [w, h] of [
       [1280, 800],

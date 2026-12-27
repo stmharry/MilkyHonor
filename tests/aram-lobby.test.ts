@@ -131,6 +131,7 @@ function returning(t: TestContext) {
     dispose() {},
     connect() {},
     create() {},
+    battlefield() {},
     join() {},
     swap() {},
     configure() {},
@@ -156,6 +157,7 @@ function returning(t: TestContext) {
     },
     portrait: (id) => id,
     exit() {},
+    battlefields() {},
     play() {},
     toast() {},
   })

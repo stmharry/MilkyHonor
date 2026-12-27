@@ -78,6 +78,7 @@ await playTest(
   mobile ? 'signals-webkit' : 'signals',
   async ({ page, context, tap, shot, resizeForPlay: resize }) => {
     if (language) await tap('[data-lang=' + locale + ']')
+    await tap('[data-act=battlefields]')
     await tap('[data-mode=classic]')
     await tap('[data-act=play]')
     await page.locator('.mh-classic').waitFor()
@@ -185,6 +186,7 @@ await playTest(
     await tap('[data-menu]')
     await tap('[data-abandon]')
     await tap('[data-leave]')
+    await tap('[data-act=battlefields]')
     await tap('[data-mode=duel]')
     await tap('[data-act=play]')
     await page.locator('.mh-duel').waitFor()

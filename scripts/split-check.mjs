@@ -32,7 +32,7 @@ await playTest(
       return layers.filter((layer) => paths.some((p) => p.endsWith('/' + chunks[layer])))
     }
     const home = async () => {
-      await page.locator('#menu [data-act=play]').waitFor()
+      await page.locator('#menu [data-act=battlefields]').waitFor()
       await ready()
     }
     const exit = async (selector) => {
@@ -73,9 +73,11 @@ await playTest(
     await exit('.ml-back')
     await tap('[data-act=draft]')
     await exit('.bp [data-exit]')
+    await tap('[data-act=battlefields]')
     await tap('[data-mode=aram]')
     await tap('[data-act=play]')
-    await exit('[data-aram-back]')
+    await tap('[data-aram-back]')
+    await page.locator('.battlefields').waitFor()
     assert.deepEqual(await loaded(), ['engine', 'player', 'lobby', 'draft', 'aram-draft', 'screens'])
     await tap('[data-mode=duel]')
     await tap('[data-act=play]')

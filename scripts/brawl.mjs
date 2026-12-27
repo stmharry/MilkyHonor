@@ -44,18 +44,19 @@ await playTest(
     for (const [width, height, lang] of cases) {
       await resizeForPlay(width, height)
       await tap('[data-lang="' + lang + '"]')
+      await tap('[data-act=battlefields]')
       await tap('[data-mode="aram"]')
       const label = lang + '-' + width
       assert.deepEqual(
-        await page.locator('.playbook [data-mode]').evaluateAll((list) => list.map((el) => el.dataset.mode)),
+        await page.locator('.hub-maps [data-mode]').evaluateAll((list) => list.map((el) => el.dataset.mode)),
         ['classic', 'aram', 'duel'],
       )
       assert.equal(await page.locator('.game-picker[name=lane]:visible').count(), 0)
-      await shot('home-' + label)
+      await shot('battlefields-' + label)
       await accessible(
         page,
-        '.playbook [data-mode],[data-act="play"],[data-act="rooms"]',
-        'Home ' + label,
+        '.hub-maps [data-mode],.hub-actions button',
+        'Battlefields ' + label,
       )
       await tap('[data-act=play]')
       await hand.waitFor()
@@ -92,7 +93,7 @@ await playTest(
         assert.equal(await fieldValue(page.locator('.aram-draft [name=spell]')), 'heal')
       }
       await tap('[data-aram-back]')
-      await page.locator('[data-act=play]').waitFor()
+      await tap('[data-act=home]')
     }
     // Install the actual scoped worker, reload offline and play through it.
     if (!mobile) {
@@ -102,8 +103,9 @@ await playTest(
       await context.setOffline(true)
       await page.reload()
       await ready()
-      assert.equal(await page.locator('[data-mode="aram"]').getAttribute('aria-pressed'), 'true')
     }
+    await tap('[data-act=battlefields]')
+    assert.equal(await page.locator('[data-mode="aram"]').getAttribute('aria-pressed'), 'true')
     await tap('[data-act=play]')
     await hand.waitFor()
     const mine = await hero()

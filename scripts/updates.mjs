@@ -195,7 +195,7 @@ try {
     return { page, ws }
   }
   for (const [name, path, event, selector] of [
-    ['home', '', 'visibilitychange', '[data-act=play]'],
+    ['home', '', 'visibilitychange', '[data-act=battlefields]'],
     ['lobby', '?room=4816', 'pageshow', '.ml-join input'],
     ['desk', tv, 'online', '[data-cast-exit]'],
   ])
@@ -310,6 +310,7 @@ try {
   for (const worker of [false, true])
     await scenario(worker ? 'worker-player-exit' : 'http-player-exit', async () => {
       const p = await open('', worker)
+      await p.locator('[data-act=battlefields]').tap()
       await p.locator('[data-act=play]').tap()
       await p.locator('.mh-root').waitFor()
       await p.locator('#loading').waitFor({ state: 'hidden' })
@@ -334,9 +335,9 @@ try {
     })
   await scenario('live-result', async () => {
     const player = await open()
-    await player.locator('[data-act=rooms]').tap()
-    await player.locator('.ml-arena').first().tap()
-    await player.locator('.ml-actions .ml-gold').tap()
+    await player.locator('[data-act=battlefields]').tap()
+    await player.locator('[data-mode=duel]').tap()
+    await player.locator('[data-act=create]').tap()
     const pin = await player.locator('.ml-code b').innerText()
     await player.locator('.ml-foot .ml-gold:enabled').tap()
     await player.locator('.mh-root').waitFor()

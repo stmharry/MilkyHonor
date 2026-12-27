@@ -134,6 +134,27 @@ function stopDraft(t: Table) {
   clearReady(t)
 }
 
+// Reserve every human seat before changing anything. ARAM permits duplicate
+// heroes and two Classic teammates might need opposite sides for a Duel.
+function changeBattlefield(t: Table, mode: Mode): Failure | undefined {
+  if (t.aram || t.draft) return 'started'
+  if (t.mode === mode) return
+  if (t.seats.length > lanes(mode).length * 2) return 'full'
+  if (t.seats.some((seat) => seat.pending || !seat.peer)) return 'not-ready'
+  const next = { ...t, mode, seats: [] as Seat[], banned: [] }
+  for (const seat of t.seats) {
+    const pick = free(next, seat.pick)
+    // Clients refresh mode-specific equipment from their own profiles.
+    delete pick.build
+    delete pick.runes
+    next.seats.push({ ...seat, pick })
+  }
+  t.mode = mode
+  t.seats.forEach((seat, i) => (seat.pick = next.seats[i].pick))
+  t.rules.draft = false
+  stopDraft(t)
+}
+
 function syncDraft(t: Table) {
   const draft = t.draft!
   t.banned = draft.banned
@@ -350,7 +371,7 @@ export class Rooms {
     this.audience.remove(code)
   }
 
-  private create(mode: Mode, now: number) {
+  private create(mode: Mode, now: number, difficulty: PartyRules['difficulty'] = 'normal') {
     let code: string
     do {
       code = String(randomInt(10000)).padStart(4, '0')
@@ -363,7 +384,7 @@ export class Rooms {
       host: '',
       banned: [],
       round: 1,
-      rules: { difficulty: 'normal', draft: false },
+      rules: { difficulty, draft: false },
       next: 0,
       expires: now + lobbyLifetime,
       history: [new Snapshots(), new Snapshots()],
@@ -516,7 +537,7 @@ export class Rooms {
     if (c.type === 'create' || c.type === 'join') {
       if (link) return 'invalid'
       if (c.type === 'create' && this.tables.size >= 64) return 'full'
-      const t = c.type === 'create' ? this.create(c.mode, now) : this.tables.get(c.code)
+      const t = c.type === 'create' ? this.create(c.mode, now, c.difficulty) : this.tables.get(c.code)
       if (!t) return 'not-found'
       if (t.game || t.draft || t.aram) return 'started'
       if (t.seats.length >= lanes(t.mode).length * 2) return 'full'
@@ -600,6 +621,12 @@ export class Rooms {
     if (s.pending) return 'not-ready'
     if (t.draft && c.type !== 'draft' && c.type !== 'rules' && c.type !== 'start') return 'started'
     switch (c.type) {
+      case 'battlefield': {
+        if (t.host !== s.key) return 'host'
+        const error = changeBattlefield(t, c.mode)
+        if (error) return error
+        break
+      }
       case 'rules':
         if (t.host !== s.key) return 'host'
         if ((t.mode !== 'classic' || t.draft) && c.rules.draft) return 'invalid'

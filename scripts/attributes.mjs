@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 // The shop runs in a real room. The fixture supplies only the starting
 // budget, a quiet opponent and device samples.
 import assert from 'node:assert/strict'
@@ -13,10 +14,7 @@ await playTest(
     const seat = watchSeat(page)
     const lang = process.env.SHOP_LANG ?? 'en'
     await tap('[data-lang=' + lang + ']')
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('稽核員')
-    await tap('.ml-arena[data-mode=duel]')
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'duel', '稽核員')
     await page.locator('.ml-code b').waitFor()
     await tap(button)
     await page.locator('.mh-root').waitFor({ timeout: 50000 })

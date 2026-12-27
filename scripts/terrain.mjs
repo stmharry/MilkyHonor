@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 // Real joystick events, authoritative frames and the LAN delta decoder.
 // Only the loopback fixture can place a hero at the mouth of the passage.
 import assert from 'node:assert/strict'
@@ -11,10 +12,7 @@ await playTest(
   'terrain',
   async ({ page, shot, tap, ready }) => {
     const seat = watchSeat(page)
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('滑行測試')
-    await tap('.ml-arena[data-mode=classic]')
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'classic', '滑行測試')
     await page.locator('.ml-code b').waitFor()
     await tap(button)
     await page.locator('.mh-root').waitFor({ timeout: 50000 })

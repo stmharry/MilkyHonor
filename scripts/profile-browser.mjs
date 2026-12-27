@@ -250,7 +250,7 @@ async function run() {
           if (
             cover?.hidden &&
             document.querySelector(
-              'body[data-page="broadcast"] #panels > *,#menu:not([hidden]) [data-act=play]',
+              'body[data-page="broadcast"] #panels > *,#menu:not([hidden]) [data-act=battlefields]',
             )
           ) {
             window.readyAt = performance.now()

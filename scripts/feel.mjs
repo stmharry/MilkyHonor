@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 import { chooseField, fieldOn } from './fields.mjs'
 // A real room on the built client. The host sets cooldowns and resolves one
 // takedown, and the browser holds a resume so the transition is observable.
@@ -135,10 +136,7 @@ await playTest(
     await done()
     const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('milky-honor.preferences.1')))
     assert(prefs.showFps && prefs.haptics && !prefs.muted)
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('Mango')
-    await tap('.ml-arena', 0)
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'duel', 'Mango')
     const code = await page.locator('.ml-code b').innerText()
     await tap(button)
     await page.locator('.mh-root').waitFor({ timeout: 35000 })

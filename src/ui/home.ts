@@ -1,10 +1,15 @@
-import { picker, isPicker } from './fields.ts'
+import { isPicker, showChoice } from './fields.ts'
+import type { CheckBuild } from '../build.ts'
+import type { LobbyEntry, RoomSetup } from '../net/api.ts'
+import { battlefield, entries, fieldOptions, startLabel } from './battlefields.ts'
+import { observeRooms } from './lobby/discovery.ts'
+import { saveSoloAI } from './solo-ai.ts'
 import { tr, tx } from '../i18n.ts'
 import { prefs, savePrefs } from '../prefs.ts'
 import { milestone, pool, version } from '../release.ts'
 import { items } from '../sim/items.ts'
 import { heroes } from '../sim/heroes.ts'
-import { LANES, type HeroId, type Lane, type Mode, type Options, type PickConfig } from '../sim/types.ts'
+import { MODES, type HeroId, type Lane, type Mode, type Options, type PickConfig, type Spell } from '../sim/types.ts'
 import type { Showcase } from '../view/showcase.ts'
 import type { Sound } from '../view/audio.ts'
 import type { Surface } from '../view/surface.ts'
@@ -12,8 +17,8 @@ import type { Meta } from '../meta/index.ts'
 import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
 import { roster } from './roster.ts'
-import { lanes, modes, portrait, roles, spells } from './words.ts'
-import { chooseSpell, help, skills } from './dialog.ts'
+import { lanes, portrait, roles } from './words.ts'
+import { help, skills } from './dialog.ts'
 import { settings } from './settings.ts'
 import './home.css'
 
@@ -21,19 +26,10 @@ const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor
   <path d="M0-49C-2-18-16-3-47 0-16 3-2 17 0 49 2 17 16 3 47 0 16-3 2-18 0-49Z"/>
   <path d="M0-34 34 0 0 34-34 0Z" fill="none" stroke="currentColor" stroke-width="2"/>
   <circle r="5" fill="#fffce0"/></svg>`
-const die = `<svg viewBox="0 0 32 32" aria-hidden="true">
-  <g transform="rotate(-15 16 16)">
-    <rect x="4" y="5" width="24" height="25" rx="5" fill="#bc863e"/>
-    <rect x="4" y="3" width="24" height="24" rx="5" fill="currentColor"/>
-    <g fill="#19394a">
-      <circle cx="10" cy="9" r="2"/><circle cx="22" cy="9" r="2"/>
-      <circle cx="16" cy="15" r="2.4"/>
-      <circle cx="10" cy="21" r="2"/><circle cx="22" cy="21" r="2"/>
-    </g>
-  </g></svg>`
 type Hooks = {
   play: (o: Options) => void
-  rooms: () => void
+  rooms: (setup?: RoomSetup, entry?: LobbyEntry) => void
+  checkBuild: CheckBuild
   spectate: () => void
   meta: (name: 'rank' | 'prep' | 'wardrobe' | 'backup') => void
   draft: () => void
@@ -42,6 +38,9 @@ export class Home {
   lane: Lane = 'clash'
   offline = false
   private scroll = 0
+  private unwatch?: () => void
+  private roomCount = 0
+  private entry?: LobbyEntry
   constructor(
     private host: HTMLElement,
     private surface: Surface,
@@ -52,7 +51,7 @@ export class Home {
   ) {
     if (!pool.includes(prefs.hero)) prefs.hero = 'frog'
     if (milestone < 2) prefs.mode = 'duel'
-    this.lane = heroes[prefs.hero].lanes[0]
+    this.lane = prefs.lane ?? heroes[prefs.hero].lanes[0]
     const tapBrand = boostTaps('home')
     host.addEventListener('pointerdown', (e) => {
       if (!(e.target instanceof Element) || !e.target.closest('.brand')) return
@@ -68,8 +67,7 @@ export class Home {
       this.sound.effects.play('click')
       if (d.pick) this.select(d.pick as HeroId)
       else if (d.mode) {
-        prefs.mode = d.mode as Mode
-        this.draw()
+        this.choose(d.mode as Mode)
       } else if (d.lang) {
         prefs.lang = d.lang as 'tw' | 'cn' | 'en'
         this.draw()
@@ -77,6 +75,17 @@ export class Home {
       else if (d.meta) this.hooks.meta(d.meta as 'rank' | 'prep' | 'wardrobe' | 'backup')
       else
         switch (d.act) {
+          case 'battlefields':
+            this.hub()
+            break
+          case 'home':
+            this.draw()
+            this.host.querySelector<HTMLElement>('[data-act=battlefields]')?.focus({preventScroll:true})
+            break
+          case 'create':
+            this.hooks.rooms({mode: prefs.mode, lane: this.lane, spell: prefs.spell, difficulty: prefs.difficulty}, this.entry)
+            this.entry = undefined
+            break
           case 'play':
             this.hooks.play(this.options())
             break
@@ -94,9 +103,6 @@ export class Home {
             this.stage.salute()
             skills(prefs.hero)
             break
-          case 'spell':
-            chooseSpell(() => this.draw())
-            break
           case 'settings':
             settings(this.surface, this.sound).addEventListener('close', () => {
               if (!this.host.hidden) this.draw()
@@ -106,7 +112,8 @@ export class Home {
             this.hooks.spectate()
             break
           case 'rooms':
-            this.hooks.rooms()
+            this.hooks.rooms(undefined, this.entry ?? (this.roomCount ? { address: null } : undefined))
+            this.entry = undefined
             break
           case 'draft':
             this.hooks.draft()
@@ -117,33 +124,93 @@ export class Home {
     host.addEventListener('change', (e) => {
       const select = e.target
       if (!isPicker(select)) return
+      if (select.name === 'difficulty') {
+        saveSoloAI(select)
+        return
+      }
       if (select.name === 'lane') {
         if (this.lane === 'jungle' && select.value !== 'jungle' && prefs.spell === 'smite')
           prefs.spell = 'flash'
-        this.lane = select.value as Lane
+        prefs.lane = this.lane = select.value as Lane
         if (this.lane === 'jungle') prefs.spell = 'smite'
-        this.draw()
+        const spell = this.host.querySelector<HTMLButtonElement>('[name=spell]')!
+        showChoice(spell, prefs.spell)
+        this.markField(spell)
       }
+      if (select.name === 'spell') prefs.spell = select.value as Spell
+      this.markField(select)
       savePrefs()
     })
     window.addEventListener('keydown', (e) => {
-      if (
-        document.querySelector('dialog[open]') ||
-        this.host.hidden ||
-        isPicker(e.target) ||
-        e.target instanceof HTMLInputElement ||
-        e.altKey ||
-        e.metaKey ||
-        e.ctrlKey
-      )
+      if (e.defaultPrevented || document.querySelector('dialog[open]') || this.host.hidden ||
+          e.target instanceof HTMLInputElement || e.altKey || e.metaKey || e.ctrlKey) return
+      if (this.inHub && e.key === 'Escape') {
+        e.preventDefault()
+        this.host.querySelector<HTMLElement>('[data-back]')?.click()
         return
+      }
+      if (isPicker(e.target)) return
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        this.offset(e.key === 'ArrowLeft' ? -1 : 1)
+        const step = e.key === 'ArrowLeft' ? -1 : 1
+        if (this.inHub) {
+          const next = MODES[(MODES.indexOf(prefs.mode) + step + MODES.length) % MODES.length]
+          this.choose(next)
+          this.host.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus({preventScroll:true})
+        } else this.offset(step)
         e.preventDefault()
       }
-      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !e.repeat)
-        this.hooks.play(this.options())
+      if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !e.repeat) {
+        e.preventDefault()
+        this.host.querySelector<HTMLElement>(this.inHub ? '[data-act=play]' : '[data-act=battlefields]')?.click()
+      }
     })
+  }
+  get inHub() {
+    return document.body.dataset.page === 'battlefields'
+  }
+  hide() {
+    this.unwatch?.()
+    this.unwatch = undefined
+    this.roomCount = 0
+    this.host.hidden = true
+  }
+  private roomBadge(count: number) {
+    this.roomCount = count
+    const badge = this.host.querySelector<HTMLElement>('[data-room-count]')
+    if (!badge) return
+    badge.hidden = !count
+    badge.textContent = String(count)
+    badge.setAttribute('aria-label', tx(prefs.lang, `${count} 間可加入`, `${count} open rooms`, `${count} 间可加入`))
+  }
+  private markField(control: HTMLButtonElement) {
+    const slot = control.parentElement?.querySelector('i')
+    if (slot) slot.innerHTML = icon(control.value, 28)
+  }
+  private choose(mode: Mode) {
+    if (prefs.mode === mode) return
+    prefs.mode = mode
+    savePrefs()
+    // Keep the painted cards and focus in place as the configuration changes.
+    for (const card of this.host.querySelectorAll<HTMLElement>('[data-mode]'))
+      card.setAttribute('aria-pressed', String(card.dataset.mode === mode))
+    this.host.querySelector('.hub-options')!.innerHTML = fieldOptions(this.lane)
+    this.host.querySelector('.launch b')!.textContent = startLabel()
+  }
+  hub(entry?: LobbyEntry) {
+    if (entry) this.entry = entry
+    const rail = this.host.querySelector('.scrollcast')
+    if (rail) this.scroll = rail.scrollLeft
+    this.hide()
+    this.stage.hide()
+    this.profile.lang = prefs.lang
+    document.body.dataset.page = 'battlefields'
+    // Retain the surface so a controller returns to the loadout, room or
+    // draft action it opened, even if that screen changed a preference.
+    const hub = this.host.querySelector('.battlefields')
+    if (hub) hub.querySelector('.hub-options')!.innerHTML = fieldOptions(this.lane)
+    else this.host.innerHTML = battlefield(this.lane)
+    this.host.hidden = false
+    this.host.querySelector<HTMLElement>('[data-mode][aria-pressed=true]')!.focus({preventScroll:true})
   }
   options(): Options {
     const player: PickConfig = {
@@ -173,7 +240,7 @@ export class Home {
     }
     prefs.hero = id
     const previous = this.lane
-    this.lane = lane ?? heroes[id].lanes[0]
+    prefs.lane = this.lane = lane ?? heroes[id].lanes[0]
     if (prefs.mode !== 'aram' && previous === 'jungle' && this.lane !== 'jungle' && prefs.spell === 'smite')
       prefs.spell = 'flash'
     if (prefs.mode === 'classic' && this.lane === 'jungle') prefs.spell = 'smite'
@@ -188,13 +255,14 @@ export class Home {
     el.querySelector('i')?.classList.toggle('is-armed', armed())
   }
   draw() {
+    this.entry = undefined
     const p = prefs,
       l = p.lang,
       id = p.hero,
       h = heroes[id]
     const t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
     this.profile.lang = l
-    const shortcuts = [this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')]
+    const shortcuts = [t('排位紀錄', 'Record', '排位记录'), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')]
     document.documentElement.lang = l === 'tw' ? 'zh-Hant' : l === 'cn' ? 'zh-Hans' : 'en'
     document.body.dataset.page = 'home'
     this.host.hidden = false
@@ -202,20 +270,6 @@ export class Home {
     if (old) this.scroll = old.scrollLeft
     const round = (act: string, svg: string, label: string) =>
       `<button class="round" data-act="${act}" title="${label}" aria-label="${label}">${icon(svg)}</button>`
-    const roll = t('擲骰選角', 'Roll a hero', '掷骰选角')
-    const aramInfo = t(
-      '隨機抽取英雄，十人齊聚中路。',
-      'Random heroes. All ten players fight in mid.',
-      '随机抽取英雄，十人齐聚中路。',
-    )
-    const mode = (m: Mode) => `<button data-mode="${m}" aria-pressed="${p.mode === m}" class="mode ${m}"
-      ${m === 'aram' ? `title="${aramInfo}" aria-description="${aramInfo}"` : ''}>
-      <span class="vista"></span>
-      <span class="label">
-        <b>${m === 'aram' ? die : icon(m)}${m === 'duel' ? '1v1' : '5v5'}</b>
-        <strong>${tr(l, modes[m])}</strong>
-      </span>
-      <i>${icon('check', 16)}</i></button>`
     const portraitList = pool
       .map(
         (
@@ -234,7 +288,7 @@ export class Home {
       </header>
       ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => {
         const label = shortcuts[i]
-        const short = k === 'rank' ? label.split(' ').at(-1) : k === 'prep' ? t('備戰', 'Prep', '备战') : label
+        const short = k === 'rank' ? t('紀錄', 'Rank', '记录') : k === 'prep' ? t('備戰', 'Prep', '备战') : label
         return `<button data-meta="${k}" aria-label="${label}" title="${label}" data-short="${short}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${label}</span></button>`
       }).join('')}</nav>` : ''}
       <nav class="utility">
@@ -266,31 +320,12 @@ export class Home {
         <div class="scrollcast">${portraitList}</div>
         <button data-step="1" aria-label="${t('下一位', 'Next')}">${icon('right')}</button>
       </section>
-      <section class="playbook ${milestone === 1 ? 'one' : 'trio'}">
-        <div class="mode-heading">${flower}${t('選擇模式', 'Game mode', '选择模式')}${flower}</div>
-        ${milestone >= 2 ? mode('classic') + mode('aram') : ''}${mode('duel')}
-        <div class="rules">
-          <div class="rule-controls">
-            <button data-act="spell" title="${t('召喚師技能', 'Summoner spell', '召唤师技能')}">${icon(p.spell, 33)}<span>${tr(l, spells[p.spell])}</span></button>
-            ${
-              p.mode === 'classic'
-                ? `<label>${icon(this.lane, 19)}${picker(
-                    t('分路', 'Lane'),
-                    'name="lane"',
-                    LANES.map((value) => ({ value, label: tr(l, lanes[value]), mark: icon(value, 24) })),
-                    this.lane,
-                  )}</label>`
-                : ''
-            }
-            ${p.mode === 'aram' ? `<span class="all-mid">${icon('mid', 19)}${t('全員中路', 'All mid', '全员中路')}</span>` : ''}
-          </div>
-        </div>
-        ${milestone >= 4 ? `<div class="battle-nav"><button data-act="draft">${icon('ranked', 25)}${t('排位賽', 'Ranked', '排位赛')}</button>${milestone >= 5 ? `<button data-act="rooms">${icon('room', 25)}${t('多人房間', 'Rooms', '多人房间')}</button><button data-act="spectate" title="${t('觀戰 · 導播', 'Watch a broadcast', '观战 · 导播')}">${icon('eye', 25)}${t('觀戰', 'Watch', '观战')}</button>` : ''}</div>` : ''}
-        <button class="launch" data-act="play"><span>${flower}${p.mode === 'aram' ? roll : t('開始對戰', 'Play now', '开始对战')}${flower}</span></button>
-      </section>
+      ${entries(this.profile)}
       <div class="release"></div>
     `
     this.status()
+    this.roomBadge(this.roomCount)
+    this.unwatch ??= observeRooms((count) => this.roomBadge(count), this.hooks.checkBuild)
     // Keep a touch on inert text from being retargeted to Play by WebKit.
     this.host.querySelector('.release')!.addEventListener(
       'touchstart',

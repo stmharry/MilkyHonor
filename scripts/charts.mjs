@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 import { strict as assert } from 'node:assert'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -113,10 +114,7 @@ await playTest(
     }
     const wait = (q) => page.locator(q).first().waitFor()
     await tap('[data-lang=' + lang + ']')
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('小綠 Nova')
-    await tap('.ml-arena[data-mode=classic]')
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'classic', '小綠 Nova')
     await wait('.ml-code b')
     if (mouse) await tap('.ml-red .ml-seat')
     await tap(button)

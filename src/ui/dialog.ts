@@ -1,9 +1,8 @@
 import { tx, tr } from '../i18n.ts'
-import { prefs, savePrefs, type Prefs } from '../prefs.ts'
+import { prefs } from '../prefs.ts'
 import { heroes } from '../sim/heroes.ts'
-import { SPELLS, type HeroId } from '../sim/types.ts'
+import type { HeroId } from '../sim/types.ts'
 import { icon } from './icons.ts'
-import { spells, spellDetails } from './words.ts'
 import './dialog.css'
 
 export const popups = {
@@ -56,26 +55,6 @@ export function skills(id: HeroId) {
           `<article class="skill-row"><span class="medallion">${icon(id + '-' + (i ? i - 1 : 'p'), 54)}</span><div><h3>${tr(l, s.name)}<small>${i ? ['Q', 'E', 'R'][i - 1] + ' · ' + h.skills[i - 1].cd + 's' : tx(l, '被動', 'Passive', '被动')}</small></h3><p>${tr(l, s.desc)}</p></div></article>`,
       )
       .join(''),
-  )
-}
-
-export function chooseSpell(again: () => void) {
-  const l = prefs.lang
-  const panel = promptBox(
-    tx(l, '召喚師技能', 'Summoner spell', '召唤师技能'),
-    SPELLS.map(
-      (s) =>
-        `<button data-spell="${s}" class="skill-row" aria-pressed="${prefs.spell === s}"><span class="medallion">${icon(s, 51)}</span><div><h3>${tr(l, spells[s])}</h3><p>${tr(l, spellDetails[s])}</p></div></button>`,
-    ).join(''),
-  )
-  panel.querySelectorAll<HTMLButtonElement>('[data-spell]').forEach(
-    (btn) =>
-      (btn.onclick = () => {
-        prefs.spell = btn.dataset.spell as Prefs['spell']
-        savePrefs()
-        panel.close()
-        again()
-      }),
   )
 }
 

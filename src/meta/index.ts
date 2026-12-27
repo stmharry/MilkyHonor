@@ -27,6 +27,9 @@ export class Meta {
   get coins() {
     return this.profile.save.coins
   }
+  get protection() {
+    return this.profile.save.protection
+  }
   rank() {
     const { stars } = this.profile.save
     return tr(this.lang, ranks[tier(stars)]) + ' ' + progress(stars) + '★'

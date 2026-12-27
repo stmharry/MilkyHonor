@@ -1,182 +1,5 @@
-.playbook .rules {
-  flex-direction: column;
-  justify-content: center;
-  gap: 0;
-}
-.rules .rule-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-evenly;
-  gap: 0.49em;
-  width: 100%;
-}
-.rules .rule-controls button {
-  min-height: var(--tap);
-  min-width: var(--tap);
-}
-/* The same slot that holds the lane picker in Classic is a fixed rule in ARAM. */
-.playbook .all-mid {
-  display: flex;
-  align-items: center;
-  gap: 0.3em;
-  font-size: 0.95em;
-  font-weight: 650;
-  color: #aef1e9;
-  white-space: nowrap;
-}
-.playbook .mode.aram .vista {
-  background-color: #a3604e;
-  background-image:
-    linear-gradient(93deg, #102236f5, #38273885 46%, transparent 76%), url('/art/aram.webp');
-  background-position: 54% 48%;
-}
-.playbook .mode .label b {
-  display: flex;
-  align-items: center;
-  gap: 0.2em;
-}
-.playbook .mode .label b svg {
-  width: 0.86em;
-  height: 0.86em;
-  filter: drop-shadow(0 1px 2px #052236);
-}
-.trio .mode .label {
-  white-space: nowrap;
-  text-shadow:
-    0 2px 3px #051f32,
-    0 0 8px #051f32;
-}
-.trio .mode:focus-visible .vista {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: -3px;
-}
-.trio .mode i svg {
-  height: 85%;
-}
-.trio .mode[aria-pressed='true'] .label {
-  color: #fffdf0;
-}
-.trio .launch span:lang(en) {
-  letter-spacing: 0.065em;
-}
-.trio .mode .vista:after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-
-/* Divide the space between the utility bar and footer equally among the
-   panoramas. Let the settings, navigation and launch button size themselves. */
-@media (orientation: landscape) {
-  #menu .playbook.trio {
-    top: calc(var(--top) + var(--utility-size) + 2vh);
-    bottom: max(calc(var(--bottom) + 1.8vh), calc(var(--safe-bottom) + 17px));
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto repeat(3, minmax(0, 1fr));
-    gap: 1.25vh;
-  }
-  .trio .mode {
-    height: auto;
-    min-height: 0;
-  }
-  .trio .mode .label b {
-    font-size: min(2.46em, 4.9vh);
-  }
-  .trio .mode strong {
-    font-size: min(1.44em, 3vh);
-  }
-}
-
-/* Keep the art visible beside the text on shallow landscape cards. */
-@media (orientation: landscape) and (max-height: 480px) {
-  #menu .playbook.trio {
-    top: calc(var(--top) + var(--utility-size) + 6px);
-    grid-template-rows: repeat(3, minmax(0, 1fr));
-    gap: 0.95vh;
-  }
-  .trio .mode-heading {
-    display: none;
-  }
-  .trio .mode .label {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.75em;
-    left: 5%;
-  }
-  .trio .mode .label b {
-    font-size: clamp(1.62em, 5.3vh, 2em);
-  }
-  .trio .mode strong {
-    font-size: clamp(1.22em, 3.8vh, 1.44em);
-  }
-  .trio .mode strong:lang(en) {
-    font-family: var(--body);
-  }
-  .trio .mode .vista:after {
-    background: linear-gradient(90deg, transparent 20%, #09243980 55%, transparent 90%);
-  }
-  .trio .mode i {
-    top: 50%;
-    bottom: auto;
-    transform: translateY(-50%) rotate(45deg);
-  }
-}
-
-/* Leave room for both native dropdown arrows beside long English spell names. */
-@media (orientation: landscape) and (max-width: 720px) {
-  .trio .rule-controls:lang(en) label svg {
-    display: none;
-  }
-  .trio .rule-controls:lang(en) label:before {
-    left: -0.35em;
-  }
-}
-
-/* Share the existing portrait track with the roster and the WebGL stage.
-   Keep the selection diamond above the name, even at 320px wide. */
-@media (orientation: portrait) {
-  #menu .playbook.trio {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 1.6vw;
-    row-gap: min(2vw, 1vh);
-  }
-  .trio .mode .vista:after {
-    background: linear-gradient(0deg, #051f33f5, #082c4566 54%, transparent 92%);
-  }
-  .trio .mode .label {
-    top: auto;
-    bottom: 10%;
-    left: 8%;
-    transform: none;
-    gap: 0.22em;
-  }
-  .trio .mode .label b {
-    font-size: min(1.82em, 3.1vh);
-  }
-  .trio .mode strong {
-    font-size: 1.17em;
-    letter-spacing: 0.025em;
-  }
-  .trio .mode strong:lang(en) {
-    font: 750 min(3.45vw, 1.15em)/1.35 var(--body);
-    letter-spacing: 0;
-  }
-  .trio .mode i {
-    top: 0.55em;
-    bottom: auto;
-    width: 1.22em;
-    height: 1.22em;
-  }
-  .trio .launch {
-    min-height: var(--tap);
-  }
-}
-
 /* Leave both 44px actions clear of the portrait rail on short phones. */
 @media (orientation: landscape) and (max-height: 310px) {
-  .playbook .mode-heading {
-    display: none;
-  }
   #menu .hero-copy {
     top: calc(var(--top) + var(--tap) + 16px);
     transform: none;
@@ -193,79 +16,6 @@
   }
   #menu .hero-copy :is(.moves, .hero-build) {
     margin-top: 0;
-  }
-}
-@media (orientation: portrait) and (max-height: 560px) {
-  #menu .playbook,
-  #menu .playbook.trio {
-    row-gap: 0.6vh;
-  }
-  .playbook.one .mode .label b {
-    font-size: 1.7em;
-  }
-}
-
-/* Native controls keep the full touch height. The tier note sits in their
-   shared lower margin, leaving all three controls operable with one tap. */
-@media (max-height: 620px), (orientation: portrait) {
-  .trio .rules {
-    position: relative;
-    padding: 0 0.3em;
-    min-height: calc(var(--tap) + 4px);
-    font-size: max(11px, 1em);
-  }
-  .trio .rule-controls {
-    gap: 0.28em;
-  }
-  .trio .rule-controls :is(button, .all-mid) {
-    padding-block: 1px;
-    font-weight: 700;
-  }
-  .trio .rule-controls label:before {
-    left: -0.3em;
-  }
-
-}
-/* Short landscape phones share the portrait trio row inside the same
-   right-hand panel. A stacked set here would cover Play at 568 × 320. */
-@media (orientation: landscape) and (max-height: 360px) {
-  #menu .playbook.trio {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: minmax(50px, 1fr) 48px var(--tap) var(--tap);
-    gap: clamp(2px, 1.2vh, 5px);
-    bottom: max(19px, calc(var(--safe-bottom) + 18px));
-  }
-  .trio :is(.rules, .battle-nav, .launch) {
-    grid-column: 1 / -1;
-  }
-  .trio .mode .vista:after {
-    background: linear-gradient(0deg, #031e33e6 0%, #142e48a8 52%, transparent 95%);
-  }
-  .trio .mode .label {
-    inset: auto 3px 8%;
-    transform: none;
-    flex-direction: column;
-    align-items: start;
-    gap: 2px;
-  }
-  .trio .mode .label b {
-    font-size: 1.33em;
-  }
-  .trio .mode strong {
-    font-size: 1.12em;
-  }
-  .trio .mode strong:lang(en) {
-    font-size: 1em;
-    letter-spacing: -.02em;
-    white-space: normal;
-    line-height: 1.12;
-  }
-  .trio .mode i {
-    top: 6px;
-    right: 6px;
-    transform: rotate(45deg);
-    height: 1.1em;
-    width: 1.1em;
   }
 }
 
@@ -311,7 +61,7 @@
     width: 1.68em;
     height: 1.68em;
   }
-  #menu .tools button:hover, .trio .rule-controls :is(button, label):hover {
+  #menu .tools button:hover {
     background: #80dfd623;
     color: #fff2bf;
   }
@@ -372,9 +122,6 @@
     border: 2px solid #fff5bd;
     padding: 0;
     filter: brightness(1.12);
-  }
-  #menu .battle-nav button {
-    min-height: max(var(--tap), 3em);
   }
   #menu .release {
     font-size: clamp(12px, 0.7em, 16px);
@@ -483,7 +230,7 @@
     min-width: var(--tap);
   }
 }
-@container home-strip (max-width: 980px) {
+@container home-strip (max-width: 755px) {
   #menu .home-head .utility .funds {
     display: none;
   }

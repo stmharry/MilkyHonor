@@ -15,6 +15,7 @@ await playTest(
     ]) {
       await resize(x, y)
       await tap('[data-lang=' + lang + ']')
+      await tap('[data-act=battlefields]')
       await tap('[data-mode=' + mode + ']')
       await page.evaluate(() => {
         window.gate = []
@@ -96,7 +97,7 @@ await playTest(
       await tap('[data-menu]')
       await tap('[data-abandon]')
       await tap('[data-leave]')
-      await page.locator('[data-act=play]').waitFor()
+      await page.locator('[data-act=battlefields]').waitFor()
     }
   },
   [844, 390],

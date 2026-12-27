@@ -5,7 +5,7 @@ import { nextOption, rangeStep } from './control/spatial.ts'
 
 // Values and labels come from the game's catalogues. Decorations are trusted
 // SVG or an already escaped portrait. No profile or room text is interpolated.
-export type Choice = { value: string; label: string; mark?: string; lang?: string }
+export type Choice = { value: string; label: string; mark?: string; lang?: string; detail?: string }
 const escape = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const arrows = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
@@ -17,7 +17,7 @@ export function picker(label: string, attrs: string, choices: Choice[], value: s
     .map(
       (c) => `<button type="button" tabindex="-1" role="option" value="${escape(c.value)}"
     aria-selected="${c === current}" ${c.lang ? `lang="${c.lang}"` : ''}>
-    ${c.mark ?? ''}<span>${escape(c.label)}</span><i aria-hidden="true">${icon('check', 18)}</i>
+    ${c.mark ?? ''}<span>${escape(c.label)}${c.detail ? `<small>${escape(c.detail)}</small>` : ''}</span><i aria-hidden="true">${icon('check', 18)}</i>
   </button>`,
     )
     .join('')
@@ -41,7 +41,7 @@ export function showChoice(trigger: HTMLButtonElement, value: string) {
   trigger.value = value
   for (const el of options) el.setAttribute('aria-selected', String(el === option))
   const text = trigger.querySelector('.field-value')
-  if (text) text.textContent = option.querySelector('span')!.textContent
+  if (text) text.textContent = option.querySelector('span')!.firstChild?.textContent ?? ''
 }
 function commit(trigger: HTMLButtonElement, value: string) {
   if (trigger.value === value || !trigger.isConnected || trigger.disabled) return

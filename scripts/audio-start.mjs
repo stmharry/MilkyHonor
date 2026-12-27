@@ -230,6 +230,7 @@ await playTest(
       await tap('dialog[open] header [data-dismiss]')
       await page.waitForFunction(() => routeProbe.peak > 0.001, null, { timeout: 12000 })
       await page.waitForTimeout(410)
+      await tap('[data-act=battlefields]')
       await tap('[data-mode=duel]')
       await page.waitForFunction(() => routeProbe.effects.includes(2), null, { timeout: 5000 })
       const result = await page.evaluate(() => window.routeProbe)

@@ -1,14 +1,15 @@
 import { renderSVG } from 'uqr'
-import { readBuild } from '../build.ts'
+import { discoverLan } from './lobby/discovery.ts'
 import { tr } from '../i18n.ts'
 import type { LobbyOptions, Member, PartyReturn, Room, RoomClient, RoomEvents } from '../net/api.ts'
 import { Client } from '../net/client.ts'
 import { heroes } from '../sim/heroes.ts'
-import { DIFFICULTIES, HERO_IDS, LANES, SPELLS } from '../sim/types.ts'
+import { DIFFICULTIES, HERO_IDS, LANES, MODES, SPELLS } from '../sim/types.ts'
 import type { HeroId, Lane, Mode, PickConfig, Team } from '../sim/types.ts'
 import { skills } from './dialog.ts'
 import { icon } from './icons.ts'
-import { difficultyBonus, difficultyDetails, roles } from './words.ts'
+import { isPicker, picker } from './fields.ts'
+import { difficultyBonus, difficultyDetails, modes, roles } from './words.ts'
 import {
   endpoint,
   inviteLink,
@@ -17,7 +18,6 @@ import {
   lobbyEntry,
   localMachine,
   nickname,
-  parseLan,
   roomCode,
   type Lan,
 } from './lobby/address.ts'
@@ -106,13 +106,14 @@ export class Lobby {
     private options: LobbyOptions,
   ) {
     const entry = lobbyEntry(this.page, saved(serverKey))
-    this.code = entry.code
-    this.address = entry.address
-    this.custom = entry.custom
-    this.name =
+    this.code = options.setup ? '' : entry.code
+    this.mode = options.setup?.mode ?? 'classic'
+    this.address = options.entry?.address ?? entry.address
+    this.custom = this.pages || (options.entry ? options.entry.address !== null : entry.custom)
+    this.name = options.entry?.name ?? (
       nickname(options.name) ||
       nickname(saved(nameKey)) ||
-      (this.custom ? '' : tr(options.lang, heroes[options.hero].name))
+      (this.custom ? '' : tr(options.lang, heroes[options.hero].name)))
     this.root.lang = { en: 'en', cn: 'zh-Hans', tw: 'zh-Hant' }[options.lang]
     host.append(this.root)
     const returning = options.returning
@@ -125,6 +126,13 @@ export class Lobby {
       this.attach('join', returning.name, returning.url, returning)
       return
     }
+    // A same-origin host can open the table in one tap. A URL supplied
+    // in an invite must never receive a saved alias without confirmation.
+    const knownHost = !this.custom || (this.address && this.address === saved(serverKey) && !this.page.searchParams.has('server'))
+    if (options.setup && knownHost && this.name) {
+      this.connect('create')
+      return
+    }
     this.render()
     void this.discover()
   }
@@ -135,6 +143,10 @@ export class Lobby {
     this.disconnect()
     this.root.replaceChildren()
     this.root.remove()
+  }
+
+  back() {
+    this.root.querySelector<HTMLButtonElement>('.ml-head .ml-back')?.click()
   }
 
   private disconnect() {
@@ -163,26 +175,7 @@ export class Lobby {
     if (this.custom || this.disposed) return
     const controller = new AbortController()
     this.discovery = controller
-    const timeout = window.setTimeout(() => controller.abort(), 4000)
-    let lan: Lan | undefined
-    try {
-      const response = await fetch('/lan', {
-        cache: 'no-store',
-        mode: 'same-origin',
-        redirect: 'error',
-        signal: controller.signal,
-      })
-      if (response.ok) {
-        const data = await response.json()
-        lan = parseLan(data)
-        const hint = readBuild({ version: data?.buildVersion, fingerprint: data?.buildFingerprint })
-        if (hint && this.discovery === controller) this.options.checkBuild?.('discovery', hint)
-      }
-    } catch {
-      // Older hosts support direct room codes without discovery.
-    } finally {
-      window.clearTimeout(timeout)
-    }
+    const lan = await discoverLan(controller, this.options.checkBuild)
     if (this.discovery !== controller || this.custom || this.disposed) return
     this.discovery = undefined
     if (lan) this.lan = lan
@@ -253,15 +246,16 @@ export class Lobby {
         // A reopened socket resumes its own membership. Never replay the original command.
         if (status === 'open' && !sent) {
           sent = true
+          const setup = request === 'create' ? this.options.setup : undefined
           const pick: PickConfig = {
             ...this.options.loadout(hero, requestedMode),
             name,
             hero,
             team: 0,
-            lane: requestedMode === 'duel' ? 'mid' : heroes[hero].lanes[0],
-            spell: 'flash',
+            lane: requestedMode === 'duel' ? 'mid' : (setup?.lane ?? heroes[hero].lanes[0]),
+            spell: setup?.spell ?? 'flash',
           }
-          if (request === 'create') client.create(this.mode, pick)
+          if (request === 'create') client.create(this.mode, pick, setup?.difficulty)
           else client.join(this.code, pick)
         }
       },
@@ -282,7 +276,7 @@ export class Lobby {
           !room ||
           !roomCode(room.code) ||
           !Object.hasOwn(sizes, room.mode) ||
-          (returning && (room.code !== returning.code || room.mode !== returning.mode)) ||
+          (returning && (room.code !== returning.code || (!this.room && room.mode !== returning.mode))) ||
           !Array.isArray(room.banned) ||
           !validParty(room) ||
           !Array.isArray(room.members) ||
@@ -295,10 +289,12 @@ export class Lobby {
           return failed('invalid')
         window.clearTimeout(this.timer)
         const first = !this.room
+        const changed = this.room && this.room.mode !== room.mode
         if (first) {
           try {
             localStorage.setItem(nameKey, name)
             if (this.custom) localStorage.setItem(serverKey, url)
+            else localStorage.removeItem(serverKey)
           } catch {
             /* storage disabled */
           }
@@ -314,7 +310,7 @@ export class Lobby {
         this.mode = room.mode
         this.issue = undefined
         this.deadline = performance.now() + (room.draft?.remainingMs ?? 0)
-        if (room.host !== key || room.draft || partyRules(room).draft) this.banning = false
+        if (changed || room.host !== key || room.draft || partyRules(room).draft) this.banning = false
         const me = room.members.find((m) => m.key === key)!
         if (room.mode === 'aram') {
           // A deal clears saved builds even if it assigns the placeholder hero.
@@ -331,8 +327,9 @@ export class Lobby {
             if (!me.ready) this.pick(me, {})
             this.options.voice?.(me.hero)
           }
-        } else if (first && !returning && (me.hero !== hero || room.mode !== requestedMode)) {
-          // An occupied or banned first choice can produce a different hero on join.
+        } else if (changed || (first && !returning && (me.hero !== hero || room.mode !== requestedMode))) {
+          // Refresh local equipment after a map switch or a reassigned hero.
+          hand = undefined
           this.pick(me, {})
         }
         this.render()
@@ -452,7 +449,7 @@ export class Lobby {
         'ml-btn ml-back',
         t(back),
         () => {
-          if (room) return this.reset()
+          if (room && !this.options.setup) return this.reset()
           this.dispose()
           this.options.exit()
         },
@@ -465,7 +462,7 @@ export class Lobby {
       // Avoid copying localhost while discovery is still resolving the LAN address.
       copy.disabled = !this.custom && !this.lan && !!this.discovery && localMachine(this.page)
       head.append(
-        el('strong', 'ml-mode', glyph(room.mode === 'aram' ? 'mid' : room.mode), this.modeLabel(room.mode)),
+        this.battlefield(room),
         el('span', 'ml-code', el('span', '', t('code')), el('b', '', room.code)),
         copy,
       )
@@ -474,12 +471,38 @@ export class Lobby {
         scan.setAttribute('aria-haspopup', 'dialog')
         head.append(scan)
       }
-    } else head.append(el('strong', 'ml-title', glyph('room'), t('title')))
+    } else head.append(el('strong', 'ml-title', glyph('room'), t(this.options.setup ? 'create' : 'joinRoom')))
     const status = el('span', 'ml-status', this.status ? t(this.status) : 'LAN  /  Tailscale')
     status.dataset.status = this.status ?? ''
     status.setAttribute('role', 'status')
     head.append(status)
     return head
+  }
+
+  private battlefield(room: Room) {
+    if (room.host !== this.key || room.draft || room.aram || room.phase !== 'lobby')
+      return el('strong', 'ml-mode', glyph(room.mode === 'aram' ? 'mid' : room.mode), this.modeLabel(room.mode))
+    const wrap = el('div', 'ml-battlefield')
+    // Only trusted catalogue labels and known mode IDs go into the picker.
+    const choices = MODES.map((mode) => ({
+      value: mode,
+      label: this.t(mode),
+      detail: sizes[mode],
+      mark: icon(mode === 'aram' ? 'mid' : mode, 24),
+    }))
+    const disabled = this.status !== 'open' || room.members.some((m) => !m.connected || m.pending)
+    wrap.innerHTML = picker(this.t('battlefield'), 'name="battlefield"' + (disabled ? ' disabled' : ''),
+      choices, room.mode)
+    wrap.onchange = (event) => {
+      const control = event.target
+      if (!isPicker(control) || this.room !== room || disabled) return
+      const mode = MODES.find((m) => m === control.value)
+      if (mode && mode !== room.mode) {
+        if (mode === 'duel' && room.members.length > 2) return this.report('duelFull')
+        this.client?.battlefield(mode)
+      }
+    }
+    return wrap
   }
 
   private modeLabel(mode: Mode) {
@@ -568,24 +591,6 @@ export class Lobby {
       left.append(this.localInfo())
     }
 
-    const modes = el('div', 'ml-modes')
-    for (const mode of ['duel', 'classic', 'aram'] as const) {
-      const label = sizes[mode] + ' ' + t(mode)
-      const choice = button(
-        'ml-btn ml-arena',
-        label,
-        () => {
-          this.mode = mode
-          this.render()
-        },
-        glyph(mode === 'aram' ? 'mid' : mode),
-        el('b', '', sizes[mode]),
-        el('span', '', t(mode)),
-      )
-      choice.dataset.mode = mode
-      choice.setAttribute('aria-pressed', String(this.mode === mode))
-      modes.append(choice)
-    }
     const code = field(t('code'), this.code, (value) => (this.code = value))
     code.placeholder = '0000'
     code.autocomplete = 'off'
@@ -596,20 +601,24 @@ export class Lobby {
     code.onkeydown = (e) => {
       if (e.key === 'Enter') this.connect('join')
     }
-    const right = el(
-      'div',
-      'ml-side ml-actions',
-      modes,
-      button('ml-btn ml-gold', t('create'), () => this.connect('create'), glyph('plus'), t('create')),
-      el('span', 'ml-or', t('or')),
-      el(
-        'div',
-        'ml-join',
-        code,
-        button('ml-btn ml-jade', t('join'), () => this.connect('join'), t('join'), glyph('right')),
-      ),
-    )
-    if (roomCode(this.code)) right.classList.add('ml-invited')
+    const right = el('div', 'ml-side ml-actions')
+    const setup = this.options.setup
+    if (setup && this.retry !== 'join') {
+      const summary = el('div', 'ml-choice',
+        el('strong', '', sizes[setup.mode] + ' ' + tr(this.options.lang, modes[setup.mode])),
+        el('span', '', t('ai') + ' · ' + t(setup.difficulty)),
+      )
+      summary.dataset.battlefield = setup.mode
+      right.append(summary, button('ml-btn ml-gold', t('create'), () => this.connect('create'), glyph('plus'), t('create')))
+    } else {
+      if (roomCode(this.code)) right.classList.add('ml-invited')
+      right.append(
+        el('strong', 'ml-key', t('byCode')),
+        el('div', 'ml-join', code, button('ml-btn ml-jade', t('join'), () => this.connect('join'), t('join'), glyph('right'))),
+        el('span', 'ml-or', t('or')),
+        button('ml-btn ml-to-hub', t('hostMap'), () => this.options.battlefields({ name: this.name, address: this.custom ? this.address : null }), glyph('plus'), t('hostMap')),
+      )
+    }
     const grid = el('div', 'ml-setup', left, right)
     if (busy)
       grid.querySelectorAll('button, input').forEach((control) => control.setAttribute('disabled', ''))
@@ -1108,7 +1117,8 @@ export class Lobby {
     if (this.root.firstElementChild) this.root.firstElementChild.replaceWith(panel)
     else this.root.append(panel)
     if (previous instanceof HTMLButtonElement) {
-      let next = [...panel.querySelectorAll('button')].find((b) => b.title === previous.title)
+      let next = [...panel.querySelectorAll('button')].find((b) =>
+        previous.name ? b.name === previous.name : b.title === previous.title)
       const handAction = 'aramReroll' in previous.dataset || 'aramBench' in previous.dataset
       if (handAction && oldHand && oldHand !== member?.hero) {
         const reroll = 'aramReroll' in previous.dataset && this.room?.aram?.dice

@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-房間使用通訊協定 v8。請一起更新主機、手機與觀戰頁，1.14.x 及更早版本無法加入。
+房間使用通訊協定 v9。請一起更新主機、手機與觀戰頁，2.1.0 以前的版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 區網 IP、Bonjour 與 Tailscale 主機名稱可直接連線。自訂內網網域可設定 MILKY_HOSTS。
 內含十四首配樂與八位英雄的四十八段語音，離線可用。設定中的「英雄語音」與電視播報分開控制。
@@ -13,9 +13,9 @@ MacBook Pro · 同桌對戰
 2. 開啟「終端機」，輸入 cd 加一個空格，將解壓縮後的資料夾拖進視窗，按 Return。
 3. 輸入 npm run lan 並按 Return。已內含遊戲、主機與音效，無需 npm install 或 Python。
 4. 若 macOS 防火牆詢問，請允許 Node 接受連入連線。保持電腦上蓋開啟。
-5. 手機連上同一個可信任的 Wi-Fi，掃描終端機的 QR 碼。點選「多人房間」建立房間。
-   朋友可掃房內 QR 碼或輸入四位數房號，選擇隊伍、路線與英雄。按下準備後，由房主開戰。
-   房主可調整電腦難度，經典峽谷可啟用輪流禁選。結算按「再來一局」會回到同一房間。
+5. 手機連上同一個可信任的 Wi-Fi，掃描終端機的 QR 碼。點「匹配對戰」選戰場，再點「建立多人房間」。
+   朋友可掃房內 QR 碼或點「加入房間」輸入四位數房號，選擇隊伍、路線與英雄。按下準備後，由房主開戰。
+   房主可調整難度，在禁選或發牌前切換戰場。換圖後房號不變，請重新準備。結算按「再來一局」會回到同一房間。
    單中大亂鬥先選隊伍、座位並準備。房主發牌後可重抽兩次，免費交換候補。再次準備後開戰。
    單挑、峽谷、大亂鬥分別有 6、10、15 秒備戰時間。
    大亂鬥 3、7、11、15 級點「抽強化」三選一。連線可保留，陣亡展開，重生收起。
@@ -53,8 +53,8 @@ MacBook Pro · 同桌對戰
 English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
-folder separately. Room protocol v8 requires updating the host, phones
-and TV together. Reload every device after restart. Clients older than 1.15.0
+folder separately. Room protocol v9 requires updating the host, phones
+and TV together. Reload every device after restart. Clients older than 2.1.0
 cannot join.
 
 IP addresses, Bonjour and Tailscale names work by default. For a private
@@ -68,11 +68,13 @@ Install Node.js 22.13 or later and open a terminal in the extracted folder.
 Run npm run lan. No dependency install, Python or internet is needed to play.
 Allow Node to accept incoming connections if macOS asks. Keep the lid open.
 
-Connect phones to the same trusted Wi-Fi. Scan the terminal QR and open Rooms.
+Connect phones to the same trusted Wi-Fi. Scan the terminal QR.
+Choose Battle, select a map and press Create room. Guests use Join room.
 Share the room QR or four-digit code. Choose sides, lanes and heroes. All guests
 must ready up before the host starts. AI fills empty slots. Keep the tab open
 during a connection drop to reclaim a seat within 90 seconds during the match.
-The host can set AI difficulty and enable Classic draft. After the match choose
+The host can set AI difficulty, switch maps before bans or the ARAM deal,
+and enable Classic draft. Check seats and ready up again after a map change. After the match choose
 Play again for the same room. Ready up again after swapping sides.
 
 In ARAM choose a team and seat, then ready up for the deal. Each player gets

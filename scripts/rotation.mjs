@@ -88,11 +88,11 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
           await resize(w, h)
           await rotateCheck(page, lang)
           await shot(lang + '-' + w)
-          const play = await page.locator('.launch').boundingBox()
+          const play = await page.locator('[data-act=battlefields]').boundingBox()
           await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2)
           await page.keyboard.press('Escape')
           assert(await guard.isVisible())
-          assert(await page.locator('#menu .launch').isVisible())
+          assert(await page.locator('#menu [data-act=battlefields]').isVisible())
           await landscape(h, w)
           await tap('[data-act=settings]')
           await tap('[data-track-mode]')
@@ -106,10 +106,12 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
         await landscape()
       }
       const seat = watchSeat(page)
-      await tap('[data-act=rooms]')
-      await tap('.ml-arena[data-mode=duel]')
-      await tap('.ml-actions .ml-gold')
+      await tap('[data-act=battlefields]')
+      await tap('[data-mode=duel]')
+      const beforeCreate = await page.evaluate(() => window.requested.length)
+      await tap('[data-act=create]')
       await page.locator('.ml-code b').waitFor()
+      assert.deepEqual(await page.evaluate(n => window.requested.slice(n), beforeCreate), ['landscape'])
       // Rendering a rotated software frame can take several game seconds.
       // Park the rival at spawn so an unrelated takedown cannot consume
       // the first movement key. Keep the actual clock, gate and orders.

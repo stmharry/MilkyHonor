@@ -118,7 +118,7 @@ try {
       await page.locator('#loading').waitFor({ state: 'hidden' })
       if (mobile) await page.locator('.ml-back').tap()
       else await page.locator('.ml-back').click()
-      await page.locator('[data-act=play]').waitFor()
+      await page.locator('#menu [data-act=battlefields],#menu [data-act=play]').first().waitFor()
     }
     try {
       await page.locator('.release .ready').waitFor()
@@ -309,6 +309,7 @@ try {
     // Simulate a new branch deployment while an old tab is still drafting.
     // Its new shell has no old modules. No request for the previous release
     // can succeed over the network once this replacement is active.
+    await page.locator('[data-act=battlefields]').click()
     await page.locator('[data-mode=aram]').click()
     await page.locator('[data-act=play]').click()
     await page.locator('[data-aram-prep]').waitFor()

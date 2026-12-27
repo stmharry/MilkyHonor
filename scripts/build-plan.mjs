@@ -6,7 +6,9 @@ await playTest('build-plan', async ({ page, tap, shot, resize, ready }) => {
   const items = () =>
     page.locator('.mh-shelf [data-item]').evaluateAll((els) => els.map((s) => s.dataset.item))
   const planned = ['axe', 'grip', 'edge', 'sky', 'double', 'glaive']
+  await tap('[data-act=battlefields]')
   await tap('[data-mode=duel]')
+  await tap('[data-act=home]')
   await shot('home')
   await tap('.hero-build')
   await page.locator('.mh-prep').waitFor()
@@ -29,6 +31,7 @@ await playTest('build-plan', async ({ page, tap, shot, resize, ready }) => {
   await page.reload()
   await ready()
   assert.deepEqual(await home(), planned)
+  await tap('[data-act=battlefields]')
   await tap('[data-act=play]')
   await page.locator('.mh-wallet').waitFor()
   await ready()

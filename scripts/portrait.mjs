@@ -155,7 +155,7 @@ try {
       initial: [innerHeight, document.documentElement.getBoundingClientRect().height, visualViewport.height],
       items: [...document.querySelectorAll('.hero-build span svg')].map(rect),
       moves: [...document.querySelectorAll('.moves .medallion')].map(rect),
-      nav: [...document.querySelectorAll('.battle-nav button')].map(rect),
+      nav: [...document.querySelectorAll('.playbook button')].map(rect),
     }
   })
   console.log({ initial, buffer, boxes })
@@ -208,7 +208,7 @@ try {
   assert.ok(Math.abs(viewport.height - bottom - boxes['.release'].bottom) < 1)
   assert.equal(items.length, 6)
   assert.equal(moves.length, 4)
-  assert.equal(nav.length, 3)
+  assert.equal(nav.length, 4)
   for (const group of ['.moves', '.hero-build']) inside(boxes[group], boxes['.hero-copy'], group)
   for (const item of items) inside(item, boxes['.hero-build'], 'build item')
   for (const move of moves) inside(move, boxes['.moves'], 'skill')

@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 // A real room and the release clients. The loopback fixture can pin XP
 // during slow captures, lend gold and advance levels. Hand rules stay live.
 import assert from 'node:assert/strict'
@@ -107,10 +108,7 @@ await playTest(
     page.setDefaultTimeout(40000)
     const seat = watchSeat(page)
     await tap('[data-lang=' + l + ']')
-    await tap('[data-act=rooms]')
-    await page.locator('.ml-player input').fill('帽子隊長')
-    await tap('.ml-arena[data-mode=aram]')
-    await tap('.ml-actions .ml-gold')
+    await hostRoom(page, 'aram', '帽子隊長')
     const code = await page.locator('.ml-code b').innerText()
     await tap(button)
     await page.locator('[data-aram-hero]').waitFor()

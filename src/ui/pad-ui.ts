@@ -69,6 +69,7 @@ export class PadUI {
     this.page = page
     if (meta) document.querySelector('dialog.mh-meta[open] .surface > header .close')?.before(this.badge)
     else if (page === 'home') document.querySelector('#menu .utility')?.prepend(this.badge)
+    else if (page === 'battlefields') document.querySelector('.hub-utility')?.append(this.badge)
     else if (page === 'lobby') document.querySelector('.ml-head .ml-back')?.after(this.badge)
     else if (page === 'battle') document.querySelector('.mh-root .mh-left')?.append(this.badge)
     else if (page === 'draft') document.querySelector('.bp-top [data-exit]')?.after(this.badge)

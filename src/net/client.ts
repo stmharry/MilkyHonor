@@ -234,7 +234,11 @@ export class Client implements RoomClient {
     ws.send(JSON.stringify({...command,v:VERSION}))
   }
 
-  create(mode:Mode,pick:PickConfig) { this.waiting=true; this.send({type:'create',mode,pick}) }
+  create(mode:Mode,pick:PickConfig,difficulty:PartyRules['difficulty']='normal') {
+    this.waiting=true
+    this.send({type:'create',mode,pick,difficulty})
+  }
+  battlefield(mode:Mode) { this.send({type:'battlefield',mode}) }
   join(code:string,pick:PickConfig) { this.waiting=true; this.send({type:'join',code,pick}) }
   pick(pick:PickConfig) { this.send({type:'pick',pick}) }
   aram(current:HeroId,hero?:HeroId) { this.send({type:'aram',current,hero}) }

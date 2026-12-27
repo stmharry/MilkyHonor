@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 // Exercise the production HUD through the same WebSocket orders as a phone.
 // Only the loopback test host supplies gold for a late-game inventory.
 import { strict as assert } from 'node:assert'
@@ -88,7 +89,9 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resizeForP
   await ready()
   const language = process.env.GEAR_LANG || 'tw'
   await tap('[data-lang=' + language + ']')
+  await tap('[data-act=battlefields]')
   await tap('[data-mode=duel]')
+  await tap('[data-act=home]')
   assert.deepEqual(await home(), personal)
   await tap('.hero-build')
   await page.locator('.mh-prep').waitFor()
@@ -116,10 +119,7 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resizeForP
   assert.deepEqual(await saved(), previous)
   assert.deepEqual(await home(), personal)
   const seat = watchSeat(page)
-  await tap('[data-act=rooms]')
-  await page.locator('.ml-player input').fill('晨風')
-  await tap('.ml-arena[data-mode=duel]')
-  await tap('.ml-actions .ml-gold')
+  await hostRoom(page, 'duel', '晨風')
   await page.locator('.ml-code b').waitFor()
   await tap(button)
   await page.locator('.mh-root').waitFor({ timeout: 50000 })

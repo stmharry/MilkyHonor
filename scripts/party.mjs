@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 import { chooseField, options as fieldOptions } from './fields.mjs'
 import { strict as assert } from 'node:assert'
 import { openingGate } from '../src/sim/rules.ts'
@@ -39,7 +40,9 @@ await playTest(
     ]) {
       await resizeForPlay(...size)
       await tap(page, '[data-lang=' + locale + ']')
+      await tap(page, '[data-act=battlefields]')
       await tap(page, '[data-mode=' + mode + ']')
+      await tap(page, '[data-act=home]')
       await tap(page, '[data-act=settings]')
       await tap(page, '[data-settings-tab=controls]')
       assert.deepEqual((await fieldOptions(menu)).map(o=>o.value), tiers)
@@ -54,10 +57,7 @@ await playTest(
       await shot('difficulty-' + mode + '-' + locale)
       await tap(page, '.preferences header [data-dismiss]')
     }
-    await tap(page, '[data-act=rooms]')
-    await page.locator('.ml-player input').fill('小綠')
-    await page.locator('.ml-arena').nth(1).tap()
-    await tap(page, '.ml-actions .ml-gold')
+    await hostRoom(page, 'classic', '小綠')
     const code = await page.locator('.ml-code b').innerText()
     assert.deepEqual(
       await page.locator('[data-tier]').evaluateAll((items) => items.map((i) => i.dataset.tier)),

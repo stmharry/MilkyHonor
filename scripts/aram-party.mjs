@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 import { strict as assert } from 'node:assert'
 import { openingGate } from '../src/sim/rules.ts'
 import { refresh } from '../src/sim/units.ts'
@@ -20,10 +21,7 @@ await playTest(
   'aram-party',
   async ({ page, shot, watch, ready, resize, newContext, site }) => {
     const host = watchSeat(page)
-    await tap(page, '[data-act=rooms]')
-    await page.locator('.ml-player input').fill('藍羽')
-    await tap(page, '.ml-arena[data-mode=aram]')
-    await tap(page, '.ml-actions .ml-gold')
+    await hostRoom(page, 'aram', '藍羽')
     const code = await page.locator('.ml-code b').innerText()
     const other = await newContext(390, 844)
     try {

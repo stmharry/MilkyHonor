@@ -141,6 +141,7 @@ function returning(t: TestContext) {
       calls.push('connect')
     },
     create() {},
+    battlefield() {},
     ban() {},
     configure() {},
     choose() {},
@@ -172,6 +173,7 @@ function returning(t: TestContext) {
     toast() {},
     prep() {},
     exit() {},
+    battlefields() {},
     loadout: () => assert.fail('return must preserve the server seat'),
     play: () => calls.push('play'),
   })

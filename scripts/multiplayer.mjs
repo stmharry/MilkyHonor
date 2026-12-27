@@ -1,3 +1,4 @@
+import { hostRoom } from './match-hub.mjs'
 import assert from 'node:assert/strict'
 import { Resvg } from '@resvg/resvg-js'
 import jsQR from 'jsqr'
@@ -93,15 +94,7 @@ for (const mode of modes)
       const host = frames(page)
       if (server && !mobile)
         await context.grantPermissions(['local-network-access'], { origin: new URL(site).origin })
-      await tap('[data-act=rooms]')
-      await page.locator('.ml-player input').fill('A · 磨豆')
-      if (server) {
-        if (await page.locator('.ml-switch').count()) await tap('.ml-switch button', 1)
-        await page.locator('input[inputmode=url]').fill(server)
-      }
-      await tap('.ml-arena', classic ? 1 : 0)
-      await shot(mode + '-create')
-      await tap('.ml-actions .ml-gold')
+      await hostRoom(page, mode, 'A · 磨豆', server, () => shot(mode + '-create'))
       const code = await page.locator('.ml-code b').innerText()
       assert.match(code, /^\d{4}$/)
       const url = new URL(site)

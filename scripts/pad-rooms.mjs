@@ -19,10 +19,9 @@ await playTest(
       )
     }
     try {
-      await p.press(5)
-      await p.wait('.ml-actions .ml-gold')
-      await p.click('[data-mode=classic].ml-arena')
-      await p.press(9)
+      await p.click('[data-act=battlefields]')
+      await p.click('[data-mode=classic]')
+      await p.click('[data-act=create]')
       await p.wait('.ml-code b')
       const code = (await page.locator('.ml-code b').innerText()).trim()
       assert.match(code, /^\d{4}$/)
@@ -167,7 +166,7 @@ await playTest(
       await checkLegend(tv, '.br-report')
       await shot('report', tv)
       await t.back()
-      await t.wait('#menu .launch')
+      await t.wait('#menu [data-act=battlefields]')
       await foreground(guest)
       await g.move('[data-rematch]')
       await g.press(5)
@@ -193,9 +192,9 @@ await playTest(
       await until(() => host.room.round === 2, 'same room rematch')
       assert.equal(host.room.code, code)
       await p.back()
-      await p.wait('.ml-actions .ml-gold')
+      await p.wait('.ml-join input')
       await p.back()
-      await p.wait('#menu .launch')
+      await p.wait('#menu [data-act=battlefields]')
       console.log(
         'Live observer camera, fog views, history, report, result tabs and both rematch shortcuts passed',
       )
