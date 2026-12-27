@@ -1,3 +1,4 @@
+import { chooseField, options as fieldOptions } from './fields.mjs'
 import { strict as assert } from 'node:assert'
 import { openingGate } from '../src/sim/rules.ts'
 import { playTest } from './play-test.mjs'
@@ -5,7 +6,7 @@ import { button, games, makeHost, mobile, tap, tick, unique, until, watchSeat } 
 
 await playTest(
   'party',
-  async ({ page, shot, watch, ready, resize, newContext, site }) => {
+  async ({ page, shot, watch, ready, resizeForPlay, resize, newContext, site }) => {
     const host = watchSeat(page)
     const tiers = ['novice', 'easy', 'normal', 'hard']
     const tierSummary = async (p, tier) => {
@@ -30,18 +31,18 @@ await playTest(
         JSON.stringify(rect),
       )
     }
-    const menu = page.locator('select[name=difficulty]')
+    const menu = page.locator('.game-picker[name=difficulty]')
     for (const [mode, locale, size] of [
       ['duel', 'en', [568, 320]],
       ['classic', 'cn', [320, 568]],
       ['classic', 'tw', [844, 390]],
     ]) {
-      await resize(...size)
+      await resizeForPlay(...size)
       await tap(page, '[data-lang=' + locale + ']')
       await tap(page, '[data-mode=' + mode + ']')
-      assert.deepEqual(await menu.locator('option').evaluateAll((opts) => opts.map((o) => o.value)), tiers)
+      assert.deepEqual((await fieldOptions(menu)).map(o=>o.value), tiers)
       for (const t of tiers) {
-        await menu.selectOption(t)
+        await chooseField(menu, t)
         await tierSummary(page, t)
         assert.equal(
           await page.evaluate(() => JSON.parse(localStorage.getItem('milky-honor.preferences.1')).difficulty),

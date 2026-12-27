@@ -143,7 +143,7 @@ dialog.mh-meta {
   vertical-align: middle;
   transform: skew(-7deg);
 }
-.mh-meta :is(button, select, textarea) {
+.mh-meta :is(button, textarea) {
   color: var(--paper);
   min-height: var(--control);
   border: 1px solid var(--ui-line);
@@ -163,7 +163,7 @@ dialog.mh-meta {
   gap: 0.4em;
   touch-action: manipulation;
 }
-.mh-meta select {
+.mh-meta .game-picker {
   padding-inline: 0.6em;
   background-color: var(--ui-well);
 }
@@ -394,7 +394,7 @@ dialog.mh-meta {
   align-items: center;
   gap: var(--gap);
 }
-.mh-prep .detail select {
+.mh-prep .detail .game-picker {
   flex: none;
   max-width: 30%;
 }
@@ -643,7 +643,7 @@ dialog.mh-meta {
   .mh-meta small {
     font-size: 0.9em;
   }
-  .mh-meta :is(button, select) {
+  .mh-meta button {
     padding: 0.2em 0.65em;
     border-radius: 7px;
   }
@@ -727,7 +727,7 @@ dialog.mh-meta {
   .mh-meta.mh-wardrobe h2 {
     font-size: 1.1em;
   }
-  .mh-meta.mh-wardrobe select {
+  .mh-meta.mh-wardrobe .game-picker {
     max-width: 10em;
   }
   .mh-meta .record {
@@ -832,7 +832,7 @@ dialog.mh-meta {
   .mh-prep .detail {
     flex-wrap: wrap;
   }
-  .mh-prep .detail select {
+  .mh-prep .detail .game-picker {
     flex: 1;
     max-width: none;
   }
@@ -915,7 +915,7 @@ dialog.mh-meta {
     grid-template-columns: 1fr auto auto;
     grid-template-rows: auto minmax(0, 1fr);
   }
-  .mh-prep .detail select {
+  .mh-prep .detail .game-picker {
     max-width: none;
   }
   .mh-prep .detail .scroll {
@@ -1038,7 +1038,7 @@ dialog.mh-meta {
     width: 1.12em;
     height: 1.12em;
   }
-  .mh-meta select {
+  .mh-meta .game-picker {
     padding-inline: 0.9em 1.85em;
   }
   .mh-meta .history .scroll {

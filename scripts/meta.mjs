@@ -1,3 +1,4 @@
+import { chooseField, fieldValue } from './fields.mjs'
 import { playTest } from './play-test.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -39,9 +40,11 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
       document.querySelector('.mh-wardrobe').getBoundingClientRect().top,
   )
   assert.ok(fits, 'wardrobe preview must be above the portrait sheet')
+  await page.locator('.rotate-view[open]').waitFor()
+  await resize(844,390)
+  await page.locator('.rotate-view[open]').waitFor({state:'detached'})
   await close()
-  await shot('portrait')
-  await resize(844, 390)
+  await shot('restored')
   await tab('backup')
   const downloaded = page.waitForEvent('download')
   await clickText('匯出檔案')
@@ -71,15 +74,15 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await tap('.bp [data-filter=jungle]')
   await shot('call')
   await tap('[data-confirm=pick]')
-  assert.equal(await page.locator('.bp [name=spell]').inputValue(), 'smite')
+  assert.equal(await fieldValue(page.locator('.bp [name=spell]')), 'smite')
   await tap('[data-switch]')
   await tap('.bp [data-card=frog]')
   await tap('[data-confirm=pick]')
   const teams = await page.locator('.bp-seat').evaluateAll((els) => els.map((el) => el.dataset.hero))
   assert.equal(new Set(teams).size, 10)
   assert.ok(!teams.includes('egg') && teams.includes('frog'))
-  assert.equal(await page.locator('.bp [name=accessory]').inputValue(), 'shades')
-  await page.selectOption('.bp [name=spell]', 'heal')
+  assert.equal(await fieldValue(page.locator('.bp [name=accessory]')), 'shades')
+  await chooseField(page.locator('.bp [name=spell]'),'heal')
   await tap('.bp [data-edit]')
   await tap('.mh-prep [data-shift="1"]')
   await close()

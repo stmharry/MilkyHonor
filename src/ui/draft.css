@@ -20,7 +20,7 @@ body[data-page='draft'] #spot {
   pointer-events: none;
 }
 .bp button,
-.bp select {
+.bp .game-picker {
   pointer-events: auto;
   touch-action: manipulation;
 }
@@ -361,7 +361,7 @@ body[data-page='draft'] #spot {
   flex: none;
   height: auto;
 }
-.bp-ready select {
+.bp-ready .game-picker {
   border: 0;
   color: inherit;
   background-color: transparent;
@@ -370,9 +370,6 @@ body[data-page='draft'] #spot {
   width: 100%;
   min-width: 0;
   height: clamp(var(--tap), 8vh, 48px);
-}
-.bp-ready option {
-  background-color: #0a2c3d;
 }
 @media (max-width: 760px) {
   .bp-top strong {
@@ -537,7 +534,7 @@ body[data-page='draft'] #spot {
   .bp-ready label svg {
     display: none;
   }
-  .bp-ready select {
+  .bp-ready .game-picker {
     text-align: center;
     font-size: 12px;
   }
@@ -605,7 +602,7 @@ body[data-page='draft'] #spot {
   .bp-seat > svg {
     height: 1.7em;
   }
-  .bp-ready select {
+  .bp-ready .game-picker {
     height: clamp(48px, 5.8dvh, 60px);
   }
   .bp-bottom button {

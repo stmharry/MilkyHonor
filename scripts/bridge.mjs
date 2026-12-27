@@ -97,7 +97,7 @@ const sizeOf = async (page) =>
   })
 await playTest(
   'bridge',
-  async ({ page, site, ready, resize, shot, tap, watch, newContext }) => {
+  async ({ page, site, ready, resizeForPlay: resize, shot, tap, watch, newContext }) => {
     page.setDefaultTimeout(40000)
     const seat = watchSeat(page)
     await tap('[data-lang=' + l + ']')
@@ -233,7 +233,7 @@ await playTest(
         [side, foot],
       )
       await resize(w, h)
-      return w + (h === 270 ? '-short' : side ? '-inset' : '')
+      return (w < h ? 'rotated-' + h : w) + (h === 270 ? '-short' : side ? '-inset' : '')
     }
     for (const [w, h, side = 0, foot = 0] of widths) {
       const label = await rotate([w, h, side, foot])

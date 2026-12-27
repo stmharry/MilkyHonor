@@ -1,3 +1,4 @@
+import { picker, isPicker, type Choice } from './fields.ts'
 import { tx, tr } from '../i18n.ts'
 import { draftBans, matchSeats, rankPicks } from '../meta/draft.ts'
 import type { Meta } from '../meta/index.ts'
@@ -114,7 +115,7 @@ export class Draft {
 
   private change = (e: Event) => {
     const target = e.target
-    if (!(target instanceof HTMLSelectElement)) return
+    if (!isPicker(target)) return
     if (target.name === 'spell') this.spell = target.value as Spell
     if (target.name === 'skin') this.look.skin = target.value as Skin
     if (target.name === 'accessory')
@@ -194,32 +195,30 @@ export class Draft {
         </div>`
       }).join('')}
     </div>`
-    const option = (key: string, value: string, selected: boolean) =>
-      `<option value="${key}" ${selected ? 'selected' : ''}>${value}</option>`
     const owned = this.meta.owned
     const look = this.look
-    const gear = (label: string, name: string, glyph: string, options: string) =>
-      `<label title="${label}">${icon(glyph, 22)}<select name="${name}" aria-label="${label}">${options}</select></label>`
+    const gear = (label: string, name: string, glyph: string, options: Choice[], value: string) =>
+      `<label title="${label}">${icon(glyph, 22)}${picker(label, `name="${name}"`, options, value)}</label>`
     return `<div class="bp-teams">${side(0)}${side(1)}</div>
       <div class="bp-ready">
-        ${gear(t('召喚師技能', 'Summoner spell', '召唤师技能'), 'spell', this.spell, SPELLS.map((id) => option(id, tr(l, spells[id]), id === this.spell)).join(''))}
+        ${gear(
+          t('召喚師技能', 'Summoner spell', '召唤师技能'),
+          'spell',
+          this.spell,
+          SPELLS.map((value) => ({ value, label: tr(l, spells[value]), mark: icon(value, 26) })),
+          this.spell,
+        )}
         ${gear(
           t('造型', 'Skin'),
           'skin',
           'wardrobe',
-          SKINS.filter((id) => owned.includes(id))
-            .map((id) => option(id, tr(l, lookNames[id]), id === look.skin))
-            .join(''),
+          SKINS.filter((id) => owned.includes(id)).map((value) => ({
+            value,
+            label: tr(l, lookNames[value]),
+          })),
+          look.skin ?? 'classic',
         )}
-        ${gear(
-          t('配件', 'Accessory'),
-          'accessory',
-          'star',
-          option('none', tr(l, lookNames.none), !look.accessory) +
-            ACCESSORIES.filter((id) => owned.includes(id))
-              .map((id) => option(id, tr(l, lookNames[id]), id === look.accessory))
-              .join(''),
-        )}
+        ${gear(t('配件', 'Accessory'), 'accessory', 'star', [{ value: 'none', label: tr(l, lookNames.none) }, ...ACCESSORIES.filter((id) => owned.includes(id)).map((value) => ({ value, label: tr(l, lookNames[value]) }))], look.accessory ?? 'none')}
       </div>`
   }
 

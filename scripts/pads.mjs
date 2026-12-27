@@ -1,3 +1,4 @@
+import { fieldOn } from './fields.mjs'
 // Real client and room. Only Gamepad API samples and the server-side
 // budget/finish are synthetic. No controller or test bridge ships in the app.
 import assert from 'node:assert/strict'
@@ -8,7 +9,7 @@ import { games, makeHost, mobile, tick, until, watchSeat } from './party-engine.
 
 await playTest(
   'pads',
-  async ({ page, ready, shot, tap, resize }) => {
+  async ({ page, ready, shot, tap, resizeForPlay: resize }) => {
     const seat = watchSeat(page)
     const tw = process.env.PAD_LANG || 'tw'
     const wait = (selector) => page.locator(selector).first().waitFor({ timeout: 40000 })
@@ -175,7 +176,7 @@ await playTest(
     await tap('[data-act=settings]')
     await tap('[data-settings-tab=controls]')
     assert.ok(await page.locator('[data-haptics]').isEnabled())
-    await page.locator('[data-haptics]').check()
+    if(!await fieldOn(page.locator('[data-haptics]')))await page.locator('[data-haptics]').tap()
     await press(0)
     await press(5)
     await wait('.ml-actions .ml-gold')

@@ -1,4 +1,5 @@
-import { nextOption, rangeStep, spatialLinks, type FocusBox } from './spatial.ts'
+import { adjustField } from '../fields.ts'
+import { spatialLinks, type FocusBox } from './spatial.ts'
 import type { Direction } from './pad-driver.ts'
 
 // Combat and the market have their own bindings. Only the visible,
@@ -17,15 +18,8 @@ export function currentSurface(page: string): HTMLElement | null {
     for (let i = overlays.length - 1; i >= 0; --i) if (visible(overlays[i])) return overlays[i]
     // A report can be mounted above an existing TV desk. Prefer the most
     // recently appended surface, even when the previous one is still mounted.
-    for (
-      let child: Element | null = panels.lastElementChild;
-      child;
-      child = child.previousElementSibling
-    ) {
-      if (
-        !(child instanceof HTMLElement) ||
-        child.matches('dialog,[hidden],[inert],[aria-hidden="true"]')
-      )
+    for (let child: Element | null = panels.lastElementChild; child; child = child.previousElementSibling) {
+      if (!(child instanceof HTMLElement) || child.matches('dialog,[hidden],[inert],[aria-hidden="true"]'))
         continue
       if (child.matches('.br-report,.bc-hud,.bd-desk,.bp,.aram-draft,.ml-lobby') || visible(child))
         return child
@@ -41,7 +35,6 @@ const interactive = [
   'button',
   'a[href]',
   'input:not([type="hidden"])',
-  'select',
   'textarea',
   'summary',
   '[role="button"]',
@@ -52,7 +45,7 @@ const interactive = [
 const ignored = '[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],dialog:not([open])'
 export const entry =
   'textarea,input:is(:not([type]),[type="text"],[type="number"],[type="tel"],[type="url"],[type="email"],[type="search"],[type="password"])'
-export const adjustable = 'select,input[type="range"]'
+export const adjustable = '[role="combobox"],[role="slider"]'
 export const back =
   '[data-dismiss],button.close,.ml-qr-details button,[data-close],[data-back],.ml-head .ml-back,[data-exit],[data-aram-back],[data-report-back],[data-report-exit],[data-bc-exit],[data-cast-exit]'
 export const primary =
@@ -86,9 +79,7 @@ export function initial(list: HTMLElement[]): HTMLElement | undefined {
 // A profile edit, locale change or network update can replace the entire
 // subtree. Use stable action IDs, then the occurrence within an equal group.
 export function identity(node: HTMLElement) {
-  const action = [...node.attributes].find(
-    (a) => a.name.startsWith('data-') && a.name !== 'data-pad-focus',
-  )
+  const action = [...node.attributes].find((a) => a.name.startsWith('data-') && a.name !== 'data-pad-focus')
   const label = action
     ? action.name + '=' + action.value
     : node.id || node.getAttribute('name') || node.classList[0] || node.getAttribute('type')
@@ -110,46 +101,12 @@ export function neighbour(list: HTMLElement[], node: HTMLElement, direction: Dir
   return list[spatialLinks(list.map(box))[list.indexOf(node)][direction]]
 }
 
-function emit(node: HTMLElement, type: string) {
-  node.dispatchEvent(new Event(type, { bubbles: true }))
-}
-export function adjust(node: HTMLElement, delta: number) {
-  if (node instanceof HTMLSelectElement) {
-    const enabled = [...node.options].map((o) => !o.matches(':disabled') && !o.closest('[hidden]'))
-    const next = nextOption(enabled, node.selectedIndex, delta)
-    if (next === node.selectedIndex) return
-    node.selectedIndex = next
-  } else if (node instanceof HTMLInputElement && node.type === 'range') {
-    const next = rangeStep(
-      Number(node.min),
-      Number(node.max || 100),
-      Number(node.step || 1),
-      node.valueAsNumber,
-      delta,
-    )
-    if (next === node.valueAsNumber) return
-    node.valueAsNumber = next
-  } else return
-  emit(node, 'input')
-  emit(node, 'change')
-}
+export const adjust = adjustField
 
 export function activate(node: HTMLElement) {
   if (node.matches(entry)) node.focus({ preventScroll: true })
-  else if (node instanceof HTMLSelectElement) adjust(node, 1)
-  else if (node.matches('[role="switch"]:not(input)')) {
-    const checked = node.getAttribute('aria-checked')
-    let changed = false
-    const onchange = () => {
-      changed = true
-    }
-    node.addEventListener('change', onchange)
-    node.click()
-    node.removeEventListener('change', onchange)
-    if (node.getAttribute('aria-checked') === checked)
-      node.setAttribute('aria-checked', String(checked !== 'true'))
-    if (!changed) emit(node, 'change')
-  } else node.click() // Includes the native checkbox input and change events.
+  else if (node.matches('[role="slider"]')) adjust(node, 1)
+  else node.click()
 }
 
 export function tabs(list: HTMLElement[]) {

@@ -13,8 +13,8 @@ const language = process.env.GEAR_LANG || 'tw'
 const lang = ['tw', 'en', 'cn'].indexOf(language)
 const sizes = [
   // Width, height, simulated safe areas [top, right, bottom, left].
-  [852, 393, [0, 59, 21, 59]], [393, 852, [59, 0, 34, 0]],
-  [568, 320], [320, 568], [480, 270], [1366, 768], [844, 390],
+  [852, 393, [0, 59, 21, 59]], [844, 390, [0, 44, 20, 44]],
+  [568, 320], [667, 375], [480, 270], [1366, 768], [844, 390],
 ]
 
 await playTest('vamp', async ({ page, out, tap, ready, resize }) => {

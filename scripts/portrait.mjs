@@ -119,6 +119,10 @@ try {
     await Promise.all([...document.querySelectorAll('.scrollcast img')].map((img) => img.decode()))
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   })
+  const overlay=page.locator('.rotate-view[open]')
+  await overlay.waitFor()
+  assert.equal(await overlay.locator('h1').textContent(),'請將裝置轉為橫向')
+  assert(await overlay.evaluate(el=>el.getBoundingClientRect().height===visualViewport.height && el.scrollHeight<=el.clientHeight+1))
   await page.screenshot({ path: join(out, 'iphone-393-short.png'), scale: 'css' })
 
   const { boxes, buffer, initial, items, moves, nav } = await page.evaluate(() => {
@@ -232,6 +236,8 @@ try {
       }
     }
   }
+  await page.setViewportSize({width:852,height:393})
+  await overlay.waitFor({state:'detached'})
   assert.deepEqual(errors, [])
   console.log('Passed WebKit standalone portrait and projected bounds for all 17 models in', out)
 } finally {

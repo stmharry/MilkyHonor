@@ -1,3 +1,4 @@
+import { chooseField, fieldOn } from './fields.mjs'
 // A real room on the built client. The host sets cooldowns and resolves one
 // takedown, and the browser holds a resume so the transition is observable.
 import assert from 'node:assert/strict'
@@ -56,7 +57,7 @@ function instrument() {
 
 await playTest(
   'feel',
-  async ({ page, site, tap, ready, shot, resize }) => {
+  async ({ page, site, tap, ready, shot, resizeForPlay: resize }) => {
     const seat = watchSeat(page)
     const settings = 'dialog.prompt[open]'
     const done = async () => {
@@ -101,7 +102,7 @@ await playTest(
     await tap('[data-lang=en]')
     await tap('[data-act=settings]')
     assert(await page.locator('[data-haptics]').isDisabled())
-    assert(!(await page.locator('[data-show-fps]').isChecked()))
+    assert(!(await fieldOn(page.locator('[data-show-fps]'))))
     await done()
     await page.evaluate(() =>
       Object.defineProperty(navigator, 'vibrate', {
@@ -113,7 +114,7 @@ await playTest(
     )
     await tap('[data-act=settings]')
     await tap('[data-settings-tab=display]')
-    await page.locator(settings + ' [data-quality]').selectOption('battery')
+    await chooseField(page.locator(settings + ' [data-quality]'), 'battery')
     for (const [w, h] of [
       [320, 568],
       [568, 320],

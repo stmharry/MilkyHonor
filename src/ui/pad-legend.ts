@@ -20,8 +20,7 @@ function hints(
   ]
   const ok = list.find((n) => n.matches(primary))
   if (focus?.matches(adjustable)) {
-    if (focus.matches('input')) actions.shift()
-    else actions[0][1] = tx(l, '下一個', 'Next', '下一个')
+    if (focus.matches('[role=slider]')) actions[0][1] = tx(l, '增加', 'Raise', '增加')
     actions.push(['←→', change])
   } else if (focus?.matches(entry)) actions[0][1] = tx(l, '輸入', 'Type', '输入')
   else if (tabs(list).length || root.matches('.mh-wardrobe'))

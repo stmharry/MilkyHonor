@@ -203,7 +203,7 @@ export class Signals {
 
   private key = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || this.b.blocked()) return
-    if (e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable]')) return
+    if (e.target instanceof Element && e.target.closest('input,textarea,[role=combobox],[role=slider],[role=switch],[contenteditable]')) return
     if (e.code === 'KeyP' || (this.page !== 'closed' && e.key === 'Escape')) {
       e.preventDefault()
       e.stopImmediatePropagation()

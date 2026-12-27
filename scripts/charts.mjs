@@ -15,8 +15,8 @@ const sizes = mouse
     ]
   : [
       [852, 393],
-      [393, 852],
-      [320, 568],
+      [1024, 768],
+      [667, 375],
       [568, 320],
     ]
 const profileKey = 'honor-of-milky.profile.v1'

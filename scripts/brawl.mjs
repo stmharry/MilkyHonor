@@ -1,3 +1,4 @@
+import { chooseField, fieldValue } from './fields.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 const mobile = process.env.MOBILE_WEBKIT === '1'
@@ -28,7 +29,7 @@ async function accessible(page, selector, label) {
 }
 await playTest(
   'brawl',
-  async ({ page, context, tap, ready, resize, shot }) => {
+  async ({ page, context, tap, ready, resizeForPlay, resize, shot }) => {
     const hand = page.locator('.aram-draft [data-aram-hero]')
     const hero = () => hand.getAttribute('data-aram-hero')
     const roll = page.locator('.aram-draft [data-aram-reroll]')
@@ -41,7 +42,7 @@ await playTest(
       [844, 390, 'tw'],
     ]
     for (const [width, height, lang] of cases) {
-      await resize(width, height)
+      await resizeForPlay(width, height)
       await tap('[data-lang="' + lang + '"]')
       await tap('[data-mode="aram"]')
       const label = lang + '-' + width
@@ -49,17 +50,17 @@ await playTest(
         await page.locator('.playbook [data-mode]').evaluateAll((list) => list.map((el) => el.dataset.mode)),
         ['classic', 'aram', 'duel'],
       )
-      assert.equal(await page.locator('select[name=lane]:visible').count(), 0)
+      assert.equal(await page.locator('.game-picker[name=lane]:visible').count(), 0)
       await shot('home-' + label)
       await accessible(
         page,
-        '.playbook [data-mode],[data-act="play"],[data-act="rooms"],select[name=difficulty]',
+        '.playbook [data-mode],[data-act="play"],[data-act="rooms"],.game-picker[name=difficulty]',
         'Home ' + label,
       )
       await tap('[data-act=play]')
       await hand.waitFor()
       await shot('draw-' + label)
-      await accessible(page, '.aram-draft button,.aram-draft select', 'Draw ' + label)
+      await accessible(page, '.aram-draft button', 'Draw ' + label)
       assert.equal(await page.locator('[data-aram-ally]').count(), 4)
       assert.equal(await page.locator('[data-aram-bench]').count(), 2)
       const initial = await hero()
@@ -78,7 +79,7 @@ await playTest(
         .locator('[data-aram-bench],[data-aram-ally]')
         .evaluateAll((list) => list.map((el) => el.dataset.aramBench || el.dataset.aramAlly))
       assert.equal(new Set([initial, ...cards]).size, 9)
-      await page.locator('.aram-draft [name=spell]').selectOption('heal')
+      await chooseField(page.locator('.aram-draft [name=spell]'), 'heal')
       if (width === 390 || width === 568) {
         await tap('[data-aram-skills]')
         await tap('dialog[open] [data-dismiss]')
@@ -87,7 +88,7 @@ await playTest(
         await shot('loadout-' + label)
         await tap('.mh-prep header .close')
         assert.equal(await hero(), initial)
-        assert.equal(await page.locator('.aram-draft [name=spell]').inputValue(), 'heal')
+        assert.equal(await fieldValue(page.locator('.aram-draft [name=spell]')), 'heal')
       }
       await tap('[data-aram-back]')
       await page.locator('[data-act=play]').waitFor()

@@ -1,3 +1,4 @@
+import { fieldValue, options as fieldOptions, fieldOn } from './fields.mjs'
 // Exercise the production browser UI from Gamepad API samples. The only
 // keyboard input here is actual text, after pressing A on its edit box.
 import assert from 'node:assert/strict'
@@ -15,15 +16,21 @@ await playTest(
     }
     const next = async (selector, button = 15) => {
       await move(selector)
-      const read = () => page.locator(selector).first().inputValue()
+      const read = () => fieldValue(page.locator(selector).first())
       const old = await read()
-      await press(button)
+      if (button===1) {
+        await press(1)
+        await wait('.field-popup [role=option][data-pad-focus]')
+        await press(13)
+        await press(1)
+        await wait(selector+'[data-pad-focus]')
+      } else await press(button)
       assert.notEqual(await read(), old, selector + ' should cycle')
       await press(button === 14 ? 15 : 14)
       assert.equal(await read(), old, selector + ' should cycle back')
     }
     const toggle = async (selector) => {
-      const value = () => page.locator(selector).isChecked()
+      const value = () => fieldOn(page.locator(selector))
       const old = await value()
       await click(selector)
       assert.equal(await value(), !old)
@@ -108,7 +115,7 @@ await playTest(
     for (const name of ['music', 'effects']) {
       const slider = '[data-level=' + name + ']'
       await move(slider)
-      const value = async () => Number(await page.locator(slider).inputValue())
+      const value = async () => Number(await fieldValue(page.locator(slider)))
       const base = await value()
       await press(14)
       assert.equal(await value(), base - 5)
@@ -118,8 +125,15 @@ await playTest(
       assert.equal(await page.locator(slider + '[data-pad-focus]').count(), 0)
     }
     await toggle('[data-mute]')
-    assert.equal(await page.locator('[data-track-mode] option').count(), 15)
+    assert.equal((await fieldOptions(page.locator('[data-track-mode]'))).length, 15)
     await next('[data-track-mode]')
+    await press(1)
+    await wait('.field-popup [role=option][data-pad-focus]')
+    await press(13)
+    await check('.field-popup','picker')
+    await back()
+    await wait('[data-track-mode][data-pad-focus]')
+    assert.equal(await fieldValue(page.locator('[data-track-mode]')),'auto')
     assert.deepEqual(await page.evaluate(() => window.events), Array(8).fill(['input', 'change']).flat())
     await check('.preferences', 'soundtrack')
     await toggle('[data-hero-voices]')
@@ -143,12 +157,12 @@ await playTest(
     await back()
     await wait('#menu [data-act=settings][data-pad-focus]')
     console.log(
-      'Settings sliders, events, 14 songs plus Auto, native switches, editing and stacked dialogs passed',
+      'Settings sliders, events, 14 songs plus Auto, game switches, editing and stacked dialogs passed',
     )
 
     await click('.tools [data-meta=wardrobe]')
     await wait('.mh-wardrobe .pad-badge')
-    await next('.mh-wardrobe select[name=hero]')
+    await next('.mh-wardrobe .game-picker[name=hero]')
     await press(5)
     await wait('.dyes [data-pad-focus]')
     await press(5)
@@ -164,8 +178,8 @@ await playTest(
     await wait('#menu .launch')
     await click('.tools [data-meta=prep]')
     await wait('.mh-prep [data-preset]')
-    await next('.mh-prep select[name=hero]', 14)
-    await next('.mh-prep select[name=group]')
+    await next('.mh-prep .game-picker[name=hero]', 14)
+    await next('.mh-prep .game-picker[name=group]')
     await click('.mh-prep [data-preset="1"]')
     await wait('[data-preset="1"][aria-pressed=true]')
     await press(5)
@@ -238,11 +252,10 @@ await playTest(
       overlay.style.cssText =
         'position:fixed;top:32px;left:10%;width:80%;background:#123;display:grid;grid-template-columns:1fr 1fr;gap:9px'
       overlay.innerHTML =
-        '<div role="switch" aria-checked="false" tabindex="0">Power</div>' +
+        '<div role="switch" class="game-switch" aria-checked="false" tabindex="0">Power</div>' +
         '<a href="#test">Link</a><div role="button" tabindex="0">Apply</div>' +
         '<button hidden>Hidden</button><button disabled>Disabled</button>' +
         '<button style="visibility:hidden">Invisible</button><button aria-disabled="true">Inert</button>' +
-        '<select><option>First</option><option disabled>Skip</option><option>Last</option></select>' +
         '<button data-close>Close</button>'
       const events = (window.overlayEvents = [])
       overlay.querySelector('a').onclick = (e) => {
@@ -259,9 +272,7 @@ await playTest(
     await wait('[data-overlay] [aria-checked=true]')
     await click('[data-overlay] a')
     await click('[data-overlay] [role=button]')
-    await click('[data-overlay] select')
     assert.deepEqual(await page.evaluate(() => window.overlayEvents), ['switch', 'link', 'button'])
-    assert.equal(await page.locator('[data-overlay] select').inputValue(), 'Last')
     await back()
     await wait('#menu [data-pad-focus]')
 
@@ -299,7 +310,7 @@ await playTest(
     await page.evaluate(() => window.plug(['Joy-Con (L/R)']))
     await wait('.pad-badge[data-layout=switch]')
     console.log(
-      'Modal panel scope, custom switches, links, disabled options and individual halves passed',
+      'Modal panel scope, custom switches, links, disabled controls and individual halves passed',
     )
 
     await move('#menu .launch')

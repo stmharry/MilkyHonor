@@ -36,6 +36,8 @@ export class PadReader {
   reset() {
     this.prior = undefined
     this.axis = null
+    this.sustained = false
+    this.next = 0
     this.bindings.clear()
     this.gated = true
   }

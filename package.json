@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "1.16.0",
+  "version": "1.17.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -46,7 +46,9 @@
     "build:server": "node scripts/build-server.mjs",
     "deploy:server": "node scripts/host.mjs --install",
     "deploy:tailnet": "node scripts/host.mjs --install --tailscale",
-    "test:portrait": "node --import tsx scripts/portrait.mjs",
+    "test:controls": "node --import tsx scripts/game-controls.mjs",
+    "test:rotation": "node --import tsx scripts/rotation.mjs",
+    "test:portrait": "node --import tsx scripts/portrait.mjs && npm run test:rotation",
     "test:skill-copy": "node --import tsx scripts/skill-copy.mjs",
     "test:multiplayer": "node --import tsx scripts/multiplayer.mjs",
     "test:broadcast": "node --import tsx scripts/broadcast.mjs",

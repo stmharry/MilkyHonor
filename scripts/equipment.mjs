@@ -16,7 +16,7 @@ const previous = {
   history: [],
 }
 
-await playTest('equipment', async ({ context, page, shot, tap, ready, resize }) => {
+await playTest('equipment', async ({ context, page, shot, tap, ready, resizeForPlay: resize }) => {
   const pick = (i) => '[data-preset="' + i + '"]'
   const shelf = () => page.locator('.mh-shelf [data-item]').evaluateAll(els => els.map(b => b.dataset.item))
   const home = () => page.locator('.hero-build [data-plan]').evaluateAll(els => els.map(b => b.dataset.plan))

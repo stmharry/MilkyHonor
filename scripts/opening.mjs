@@ -5,7 +5,7 @@ import { openingGate } from '../src/sim/rules.ts'
 const mobile = process.env.MOBILE_WEBKIT === '1'
 await playTest(
   'opening',
-  async ({ page, tap, resize, shot, ready }) => {
+  async ({ page, tap, resizeForPlay: resize, shot, ready }) => {
     for (const [mode, lang, x, y, message] of [
       ['classic', 'tw', 844, 390, '全軍出擊！'],
       ['duel', 'en', 320, 568, 'Battle begins!'],

@@ -1,3 +1,4 @@
+import { picker, isPicker } from './fields.ts'
 import { tr, tx } from '../i18n.ts'
 import type { Meta } from '../meta/index.ts'
 import { prefs } from '../prefs.ts'
@@ -98,14 +99,15 @@ export class AramDraft {
   }
 
   private key = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || document.querySelector('dialog[open]')) return
+    if (e.key !== 'Escape' || e.defaultPrevented || e.repeat || document.querySelector('dialog[open]'))
+      return
     e.preventDefault()
     this.actions.exit()
   }
 
   private change = (e: Event) => {
     const field = e.target
-    if (!(field instanceof HTMLSelectElement) || field.name !== 'spell') return
+    if (!isPicker(field) || field.name !== 'spell') return
     this.spell = field.value as Spell
     this.el.querySelector('.aram-spell svg')!.outerHTML = icon(this.spell)
   }
@@ -217,9 +219,12 @@ export class AramDraft {
           <span>${look.build.map((key) => `<i title="${tr(l, items[key].name)}">${icon('item-' + key)}</i>`).join('')}</span>
         </button>
         <label class="aram-spell">${icon(this.spell)}
-          <select name="spell" aria-label="${spell}">
-            ${SPELLS.map((s) => `<option value="${s}" ${s === this.spell ? 'selected' : ''}>${tr(l, spells[s])}</option>`).join('')}
-          </select>
+          ${picker(
+            spell,
+            'name="spell"',
+            SPELLS.map((value) => ({ value, label: tr(l, spells[value]), mark: icon(value, 26) })),
+            this.spell,
+          )}
         </label>
         <button data-aram-start>${t('開始戰鬥', 'Fight', '开始战斗')}${icon('right')}</button>
       </footer>`

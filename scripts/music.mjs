@@ -1,3 +1,4 @@
+import { chooseField, fieldValue, options as fieldOptions } from './fields.mjs'
 // Measure the real decoded soundtrack down the game's Web Audio gain path.
 // Speed up a source only when a test requires its natural ended event.
 import assert from 'node:assert/strict'
@@ -144,7 +145,7 @@ await playTest(
     assert.deepEqual(await listStored(),[...coreTracks,...endings,'sfx-sprite'].sort())
     console.log('First install stores four core songs, two result themes and the effects sprite')
     const selector=page.locator('[data-track-mode]')
-    const choose=async id=>{await selector.selectOption(id);assert.equal(await selector.inputValue(),id)}
+    const choose=async id=>{await chooseField(selector, id);assert.equal(await fieldValue(selector),id)}
     const savedMode=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('milky-honor.preferences.1')).musicMode)
     const open = () => tap('[data-act=settings]')
     const close = () => tap('dialog[open] header [data-dismiss]')
@@ -194,11 +195,13 @@ await playTest(
       assert(Math.abs((await time()) - t) < 0.075)
       return t
     }
-    const level = (n) =>
-      page.locator('[data-level=music]').evaluate((el, level) => {
-        el.value = level
-        el.dispatchEvent(new Event('input', { bubbles: true }))
-      }, n)
+    const level = async (n) => {
+      const slider = page.locator('[data-level=music]')
+      await slider.focus()
+      await slider.press('Home')
+      for (let i=0;i<n;i+=5) await slider.press('ArrowRight')
+      assert.equal(await fieldValue(slider),String(n))
+    }
     const finish = async () => {
       await page.evaluate(() => {
         tracks.source.playbackRate.value = 32
@@ -230,7 +233,7 @@ await playTest(
     await finish()
     await playing(lofi)
     assert.deepEqual((await summary()).ended, [roll])
-    assert.equal(await selector.inputValue(),'auto')
+    assert.equal(await fieldValue(selector),'auto')
     await choose('milky-bollywood')
     await playing(roll)
     assert.equal(await savedMode(),'milky-bollywood')
@@ -302,17 +305,17 @@ await playTest(
       await tap('[data-lang=' + locale + ']')
       await open()
       await playing(roll, index)
-      assert.deepEqual(await selector.locator('option').evaluateAll(options=>options.map(o=>o.textContent).slice(1)),ids.map(id=>trackNames[id][index]))
+      assert.deepEqual((await fieldOptions(selector)).map(o=>o.label).slice(1),ids.map(id=>trackNames[id][index]))
       if (index === 1) {
         for (const [w, h] of [
-          [320, 568],
+          [667, 375],
           [568, 320],
           [844, 390],
         ]) {
           await resize(w, h)
           await shot('english-' + w)
           const bounds = await page.locator('.music-row').evaluate((el) => {
-            const rect = el.querySelector('button').getBoundingClientRect()
+            const rect = el.querySelector('[data-next-track]').getBoundingClientRect()
             return [el.scrollWidth - el.clientWidth, rect.width, rect.height, rect.left, rect.right]
           })
           assert(
@@ -362,7 +365,7 @@ await playTest(
     await page.waitForFunction(() => Math.abs(tracks.gain.gain.value - 0.35) < 0.003)
     await open()
     assert.equal((await summary()).played.length,beforeReturn)
-    assert.equal(await page.locator('[data-level=music]').inputValue(),'35')
+    assert.equal(await fieldValue(page.locator('[data-level=music]')),'35')
     console.log('Long Rabbit pick, measured music gain',dip,'restored to',(await summary()).gain)
     const report = await summary()
     console.log('Output on a single gesture-unlocked AudioContext', report)
@@ -376,7 +379,7 @@ await playTest(
     await offlineReload()
     await open()
     await playing(jig)
-    assert.equal(await selector.inputValue(),jig)
+    assert.equal(await fieldValue(selector),jig)
     assert(await page.evaluate(()=>tracks.source.loop))
     await shot('offline-lock')
     await choose('auto')

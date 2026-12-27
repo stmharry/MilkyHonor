@@ -1,3 +1,4 @@
+import { picker, isPicker } from './fields.ts'
 import { tr, tx } from '../i18n.ts'
 import { prefs, savePrefs } from '../prefs.ts'
 import { milestone, pool, version } from '../release.ts'
@@ -124,7 +125,7 @@ export class Home {
     })
     host.addEventListener('change', (e) => {
       const select = e.target
-      if (!(select instanceof HTMLSelectElement)) return
+      if (!isPicker(select)) return
       if (select.name === 'lane') {
         if (this.lane === 'jungle' && select.value !== 'jungle' && prefs.spell === 'smite')
           prefs.spell = 'flash'
@@ -142,7 +143,7 @@ export class Home {
       if (
         document.querySelector('dialog[open]') ||
         this.host.hidden ||
-        e.target instanceof HTMLSelectElement ||
+        isPicker(e.target) ||
         e.target instanceof HTMLInputElement ||
         e.altKey ||
         e.metaKey ||
@@ -158,13 +159,14 @@ export class Home {
     })
   }
   private updateDifficulty() {
-    const select = this.host.querySelector<HTMLSelectElement>('select[name="difficulty"]')!
+    const select = this.host.querySelector<HTMLButtonElement>('[name="difficulty"]')!
     const bonus = this.host.querySelector<HTMLElement>('[data-difficulty-bonus]')!
     const details = difficultyDetails(prefs.lang, prefs.difficulty)
     select.title = details
     select.setAttribute('aria-description', details)
     bonus.title = details
-    bonus.textContent = prefs.difficulty === 'normal' ? '100%' : difficultyBonus(prefs.lang, prefs.difficulty)
+    bonus.textContent =
+      prefs.difficulty === 'normal' ? '100%' : difficultyBonus(prefs.lang, prefs.difficulty)
   }
   options(): Options {
     const player: PickConfig = {
@@ -267,7 +269,8 @@ export class Home {
           ${this.profile
             .loadout(id, p.mode)
             .build.map(
-              (k) => `<span data-plan="${k}" title="${tr(l, items[k].name)}">${icon('item-' + k, 24)}</span>`,
+              (k) =>
+                `<span data-plan="${k}" title="${tr(l, items[k].name)}">${icon('item-' + k, 24)}</span>`,
             )
             .join('')}${icon('right', 17)}
         </button>
@@ -284,16 +287,23 @@ export class Home {
         <div class="rules">
           <div class="rule-controls">
             <button data-act="spell" title="${t('召喚師技能', 'Summoner spell', '召唤师技能')}">${icon(p.spell, 33)}<span>${tr(l, spells[p.spell])}</span></button>
-            ${p.mode === 'classic' ? `<label>${icon(this.lane, 19)}<select name="lane" aria-label="${t('分路', 'Lane')}">${LANES.map((r) => `<option value="${r}" ${r === this.lane ? 'selected' : ''}>${tr(l, lanes[r])}</option>`).join('')}</select></label>` : ''}
+            ${
+              p.mode === 'classic'
+                ? `<label>${icon(this.lane, 19)}${picker(
+                    t('分路', 'Lane'),
+                    'name="lane"',
+                    LANES.map((value) => ({ value, label: tr(l, lanes[value]), mark: icon(value, 24) })),
+                    this.lane,
+                  )}</label>`
+                : ''
+            }
             ${p.mode === 'aram' ? `<span class="all-mid">${icon('mid', 19)}${t('全員中路', 'All mid', '全员中路')}</span>` : ''}
-            <label><em>AI</em><select name="difficulty" aria-label="${t('難度', 'Difficulty', '难度')}">${Object.entries(
-              difficulty,
-            )
-              .map(
-                ([k, v]) =>
-                  `<option value="${k}" ${k === p.difficulty ? 'selected' : ''}>${tr(l, v)}</option>`,
-              )
-              .join('')}</select></label>
+            <label><em>AI</em>${picker(
+              t('難度', 'Difficulty', '难度'),
+              'name="difficulty"',
+              Object.entries(difficulty).map(([value, v]) => ({ value, label: tr(l, v) })),
+              p.difficulty,
+            )}</label>
           </div>
           <div class="rule-stats"><span class="stat-label">${t('屬性倍率', 'Stat scaling', '属性倍率')}</span><span data-difficulty-bonus role="status"></span></div>
         </div>

@@ -106,10 +106,10 @@ body {
   position: relative;
   isolation: isolate;
 }
-:where(h1, h2, h3, p, button, select) {
+:where(h1, h2, h3, p, button) {
   margin: 0;
 }
-:where(button, select, input) {
+:where(button, input) {
   color: inherit;
   font: inherit;
   border: 0;
@@ -118,8 +118,7 @@ body {
   padding: 0;
   background: none;
 }
-:where(button):focus-visible,
-:where(select):focus-visible {
+:where(button, .game-slider):focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
 }
@@ -158,33 +157,9 @@ button:disabled {
   display: none !important;
 }
 
-/* Flexible player names and native controls must be able to shrink inside
-   both dialog grids and the narrow portrait editor. */
-:where(input, textarea, select) {
+/* Let long values shrink inside narrow dialog grids. */
+:where(input, textarea) {
   min-width: 0;
-}
-/* Retain the platform's picker while giving closed selects the same arrow
-   in Safari and Chromium. The record sleeve has its own visible label. */
-:root body select:not([data-track-mode], [multiple]) {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-inline-end: 1.3em;
-  background-image:
-    linear-gradient(45deg, transparent 48%, var(--ui-gold) 50% 70%, transparent 72%),
-    linear-gradient(-45deg, transparent 48%, var(--ui-gold) 50% 70%, transparent 72%);
-  background-position:
-    right 0.69em center,
-    right 0.35em center;
-  background-size: 0.35em 0.4em;
-  background-repeat: no-repeat;
-}
-select option {
-  color: var(--ui-paper);
-  background: var(--ui-well);
-}
-:where(input, textarea):focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: -2px;
 }
 :where(dialog) {
   overscroll-behavior: contain;
@@ -194,12 +169,12 @@ select option {
 :where(dialog)::backdrop {
   background: var(--ui-backdrop);
 }
-:where(.prompt, .mh-meta, .bd-desk, .ml-lobby, .bp, .ad-root, .mh-dialog, .br-report) :where(button, select) {
+:where(.prompt, .mh-meta, .bd-desk, .ml-lobby, .bp, .ad-root, .mh-dialog, .br-report) :where(button) {
   min-height: var(--tap);
   min-width: var(--tap);
 }
 :where(.ml-lobby, .mh-meta, .prompt, .bd-desk, .mh-dialog, .bp)
-  :where(input[type='text'], input:not([type]), textarea, select) {
+  :where(input[type='text'], input:not([type]), textarea) {
   font-size: max(16px, 1em);
 }
 :where(.ui-action, .ui-close) {

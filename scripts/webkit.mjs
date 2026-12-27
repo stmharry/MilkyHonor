@@ -81,6 +81,11 @@ try {
     }
     await check('initial')
     await page.screenshot({ path: join(out, 'iphone-' + width + '.png'), scale: 'css' })
+    if(width<height){
+      await page.locator('.rotate-view[open]').waitFor()
+      await page.setViewportSize({width:height,height:width})
+      await page.locator('.rotate-view[open]').waitFor({state:'detached'})
+    }
     await page.locator('.scrollcast [data-pick="mouse"]').tap()
     await page.locator('.scrollcast [data-pick="mouse"][aria-pressed=true]').waitFor()
     await check('selected')

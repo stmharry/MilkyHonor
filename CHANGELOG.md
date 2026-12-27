@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 1.17.0 · 2026-12-27
+
+- 手機與平板改為橫向遊玩。支援的裝置會嘗試鎖定橫向。直向時停止移動並提醒旋轉，連線不中斷。觀戰電視與桌面滑鼠不受影響。
+- 分路、難度、造型、選角、備戰和音樂共用遊戲選單。音量滑桿與設定開關支援觸控、鍵盤及手把。暱稱、房號與存檔保留輸入法和貼上功能。
+- Touch devices request landscape orientation. Turning upright releases movement and shows a rotation guide while the room stays connected. Desktop mouse windows and spectator TV remain unrestricted.
+- Game menus replace system dropdowns throughout the lobby, loadouts and drafts. Drag the volume controls, use keyboard arrows or steer with a controller. Text fields retain IME, paste and selection.
+- 手机和平板改为横向游玩。支持的设备会尝试锁定横向。竖屏时停止移动并提示旋转，联机不中断。观战电视与桌面鼠标不受影响。
+- 分路、难度、造型、选角、备战和音乐共用游戏菜单。音量滑块与设置开关支持触控、键盘及手柄。昵称、房号与存档保留输入法和粘贴功能。
+
 ## 1.16.0 · 2026-12-27
 
 - 戰報新增兩隊比較和經濟差走勢。在「圖表」切換輸出、承傷、經濟、治療與推塔，查看每位英雄的數值與隊內占比。全場明細也加上長條圖。

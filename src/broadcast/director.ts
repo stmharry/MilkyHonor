@@ -8,7 +8,7 @@ import { AutoDirector, fieldView, type Shot } from './heat.ts'
 import type { CameraMode, Vision } from './types.ts'
 
 const sin = Math.sin(pitch)
-const editable = 'input, textarea, select, [contenteditable], [role="textbox"], dialog'
+const editable = 'input, textarea, [role=combobox], [role=slider], [role=switch], [contenteditable], [role="textbox"], dialog'
 const interactive = editable + ', button, a, label, [role="button"], [role="slider"], [tabindex]'
 const point = (e: MouseEvent) => ({ x: e.clientX, z: e.clientY })
 

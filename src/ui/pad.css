@@ -453,9 +453,8 @@ dialog.pad-guide {
   }
 }
 
-/* Keep a bright inner edge when a rail clips the outer focus halo. The
-   invisible native music select uses its visible label as the outline. */
-body.pad-nav :is([data-pad-focus], .music-choice:has([data-pad-focus])) {
+/* Keep the inner edge visible when the rail clips the outer halo. */
+body.pad-nav [data-pad-focus] {
   outline: 3px solid #ffe08a !important;
   outline-offset: -3px !important;
   box-shadow:
@@ -468,7 +467,7 @@ body.pad-nav :is([data-pad-focus], .music-choice:has([data-pad-focus])) {
 body.pad-nav [data-pad-focus]:focus {
   transition-property: background-color, color;
 }
-body.pad-nav [data-pad-focus]:is(input[type='checkbox'], input[type='range']) {
+body.pad-nav [data-pad-focus]:is([role='switch'], [role='slider']) {
   outline-offset: 1px !important;
   border-radius: 24px;
 }

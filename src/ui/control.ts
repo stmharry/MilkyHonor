@@ -1,3 +1,4 @@
+import { rotating } from './orient.ts'
 import { prefs } from '../prefs.ts'
 import type { Bridge } from '../bridge.ts'
 import { add, dist } from '../sim/math.ts'
@@ -67,6 +68,7 @@ export class Control {
     window.addEventListener('blur',() => {this.blurred = true; this.reset()},{signal})
     window.addEventListener('focus',() => {this.blurred = false},{signal})
     window.addEventListener('resize',() => this.reset(),{signal})
+    window.addEventListener('milky-rotate',() => this.reset(),{signal})
     document.addEventListener('visibilitychange',() => {if (document.hidden) this.reset()},{signal})
     for (const {btn,key} of this.deck.buttons) {
       btn.addEventListener('click',e => {
@@ -82,7 +84,7 @@ export class Control {
   private blocked() {
     // The shop occupies only part of the field. Keep the exposed controls
     // usable, including fresh holds after releasing a thumb to make a trade.
-    return this.blurred || document.hidden || (this.bridge.blocked() && !this.bridge.shopOpen()) ||
+    return this.blurred || rotating() || document.hidden || (this.bridge.blocked() && !this.bridge.shopOpen()) ||
       this.bridge.me().hp <= 0 || this.bridge.frame().winner !== null
   }
 
@@ -271,7 +273,7 @@ export class Control {
 
   private keyDown = (e:KeyboardEvent) => {
     if (e.defaultPrevented || this.blocked() || e.isComposing ||
-      (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable]'))) return
+      (e.target instanceof Element && e.target.closest('input,textarea,[role=combobox],[role=slider],[role=switch],[contenteditable]'))) return
     if (e.code === 'Escape' && this.cast) {
       e.preventDefault()
       e.stopPropagation()

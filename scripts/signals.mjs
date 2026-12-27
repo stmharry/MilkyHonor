@@ -76,7 +76,7 @@ async function controls(page) {
 }
 await playTest(
   mobile ? 'signals-webkit' : 'signals',
-  async ({ page, context, tap, shot, resize }) => {
+  async ({ page, context, tap, shot, resizeForPlay: resize }) => {
     if (language) await tap('[data-lang=' + locale + ']')
     await tap('[data-mode=classic]')
     await tap('[data-act=play]')

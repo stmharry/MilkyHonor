@@ -1,3 +1,4 @@
+import { fieldOn } from './fields.mjs'
 // Instrument Web Audio without replacing it. A note counts only once the decoded
 // MP3 reaches a running AudioBufferSourceNode. No credentials or TTS calls.
 import assert from 'node:assert/strict'
@@ -94,7 +95,7 @@ function instrument() {
 }
 await playTest(
   'voice-play',
-  async ({ page, context, ready, shot, tap, resize }) => {
+  async ({ page, context, ready, shot, tap, resizeForPlay: resize }) => {
     await page.waitForFunction(() => !!navigator.serviceWorker?.controller, undefined, { timeout: 42000 })
     const stored = await page.evaluate(async () => {
       const paths = []
@@ -136,7 +137,7 @@ await playTest(
     await tap('[data-pick=frog]')
     await hear('frog')
     await tap('[data-act=settings]')
-    assert(await page.locator(hero).isChecked())
+    assert(await fieldOn(page.locator(hero)))
     for (const [w, h] of [
       [568, 320],
       [844, 390],
@@ -157,7 +158,7 @@ await playTest(
     await ready()
     await page.evaluate(instrument)
     await tap('[data-act=settings]')
-    assert.equal(await page.locator(hero).isChecked(), false)
+    assert.equal(await fieldOn(page.locator(hero)), false)
     await tap(hero)
     await tap(close)
     await tap(toggle)
@@ -229,7 +230,7 @@ await playTest(
     await tap('[data-menu]')
     await resize(320, 568)
     await shot('paused-voice')
-    assert(await page.locator(hero).isChecked())
+    assert(await fieldOn(page.locator(hero)))
     await tap('[data-abandon]')
     await tap('[data-leave]')
     await page.locator('[data-act=play]').waitFor()

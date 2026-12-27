@@ -77,7 +77,6 @@ body[data-page='wardrobe'] #spot {
   --utility-size: clamp(var(--tap), 2.56em, 56px);
 }
 #menu button,
-#menu select,
 #menu .scrollcast {
   pointer-events: auto;
 }
@@ -586,7 +585,7 @@ body[data-page='wardrobe'] #spot {
   width: 1.84em;
   height: 1.84em;
 }
-.rules select {
+.rules .game-picker {
   background: transparent;
   border: 0;
   min-height: var(--tap);

@@ -65,7 +65,17 @@ export async function playTest(
       return mouse ? target.click() : target.tap()
     }
     const resize = (width, height) => page.setViewportSize({ width, height })
-    const actions = { page, context, newContext, site, tap, watch, shot, resize, ready, b, game, out }
+    // Scenarios exercising combat after a device turn must wait for the
+    // modal guard and actually turn back before interacting with the field.
+    const resizeForPlay = async (width,height)=>{
+      await resize(width,height)
+      if (width>height || mouse) return
+      const guard=page.locator('.rotate-view[open]')
+      await guard.waitFor()
+      await resize(height,width)
+      await guard.waitFor({state:'detached'})
+    }
+    const actions = { resizeForPlay, page, context, newContext, site, tap, watch, shot, resize, ready, b, game, out }
     await page.goto(site)
     await ready()
     try {

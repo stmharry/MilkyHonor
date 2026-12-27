@@ -1,3 +1,4 @@
+import { chooseField, fieldValue, options as fieldOptions } from './fields.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { once } from 'node:events'
@@ -40,16 +41,16 @@ try {
   }
   await home()
   await shot('desktop')
-  const difficulty = page.locator('select[name=difficulty]')
+  const difficulty = page.locator('.game-picker[name=difficulty]')
   assert.deepEqual(
-    await difficulty.locator('option').evaluateAll((options) => options.map((option) => option.value)),
+    (await fieldOptions(difficulty)).map(o=>o.value),
     ['novice', 'easy', 'normal', 'hard'],
   )
-  assert.equal(await difficulty.inputValue(), 'normal')
-  await difficulty.selectOption('novice')
+  assert.equal(await fieldValue(difficulty), 'normal')
+  await chooseField(difficulty, 'novice')
   await page.reload()
   await page.locator('#loading').waitFor({ state: 'hidden' })
-  assert.equal(await difficulty.inputValue(), 'novice')
+  assert.equal(await fieldValue(difficulty), 'novice')
   console.log('Novice order, default and persisted selection passed')
   if (!process.env.NOSW) {
     await page.locator('.release .ready').waitFor({ timeout: 45000 })
@@ -87,12 +88,12 @@ try {
       'fish',
     ])
     await tap('[data-card=rooster]')
-    assert.equal(await page.locator('select[name=lane]').inputValue(), 'farm')
+    assert.equal(await fieldValue(page.locator('.game-picker[name=lane]')), 'farm')
     await shot('rooster')
     await tap('[data-act=roster]')
     await tap('[data-filter=jungle]')
     await tap('[data-card=sigma]')
-    assert.equal(await page.locator('select[name=lane]').inputValue(), 'jungle')
+    assert.equal(await fieldValue(page.locator('.game-picker[name=lane]')), 'jungle')
     await shot('sigma')
     await tap('[data-step="1"]')
     assert.equal(await page.locator('[aria-pressed=true][data-pick]').getAttribute('data-pick'), 'dog')

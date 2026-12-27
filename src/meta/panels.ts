@@ -1,3 +1,4 @@
+import { picker, isPicker } from '../ui/fields.ts'
 import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import { buildPresets, itemList, items, type Item } from '../sim/items.ts'
@@ -5,7 +6,16 @@ import { ACCESSORIES, HERO_IDS, RUNES, SKINS } from '../sim/types.ts'
 import type { Accessory, HeroId, Lang, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
 import { icon } from '../ui/icons.ts'
 import { crest, pin, radar, tint } from './graphics.ts'
-import { comparison, goldPlot, measure, metricNames, metrics, percent, recentForm, type Metric } from './charts.ts'
+import {
+  comparison,
+  goldPlot,
+  measure,
+  metricNames,
+  metrics,
+  percent,
+  recentForm,
+  type Metric,
+} from './charts.ts'
 import type { Standing } from './report.ts'
 import {
   decode,
@@ -90,8 +100,6 @@ const kda = (m: Pick<Match, 'kills' | 'deaths' | 'assists'>) => [m.kills, m.deat
 const medal = (name: string) => (name ? `<b class="medal">${name}</b>` : '')
 const coins = (n: number, plus = false) => `<b class="coin">${icon('coin', 18)}${plus ? '+' : ''}${n}</b>`
 const pressed = (selected: boolean) => `aria-pressed="${selected}"`
-const option = (key: string, label: string, active: boolean) =>
-  `<option value="${key}" ${active ? 'selected' : ''}>${label}</option>`
 
 export class Panels {
   private root: HTMLDialogElement
@@ -132,7 +140,7 @@ export class Panels {
     }
     this.root.onchange = (e) => {
       const el = e.target
-      if (el instanceof HTMLSelectElement) {
+      if (isPicker(el)) {
         if (el.name === 'hero') this.choose(el.value as HeroId)
         if (el.name === 'group') {
           this.group = el.value as keyof typeof groups
@@ -173,9 +181,12 @@ export class Panels {
     return `<button type="button" class="${css}" data-act="${key}" ${attrs}>${label}</button>`
   }
   private heroSelect() {
-    return `<select name="hero" aria-label="${this.t('英雄', 'Hero')}">${HERO_IDS.map((id) =>
-      option(id, this.w(heroes[id].name), id === this.hero),
-    ).join('')}</select>`
+    return picker(
+      this.t('英雄', 'Hero'),
+      'name="hero"',
+      HERO_IDS.map((value) => ({ value, label: this.w(heroes[value].name), mark: this.img(value) })),
+      this.hero,
+    )
   }
   private tabs(first: string, second: string) {
     return `<div class="tabs">${[first, second]
@@ -198,20 +209,21 @@ export class Panels {
     const focus = this.root.querySelector<HTMLElement>(':focus')
     const control = focus?.dataset.act
       ? `[data-act="${focus.dataset.act}"]`
-      : focus?.tagName === 'SELECT'
-        ? `select[name="${focus.getAttribute('name')}"]`
+      : isPicker(focus)
+        ? `.game-picker[name="${focus.getAttribute('name')}"]`
         : ''
     this.actions = []
     const { tab, t, w, receipt: r } = this
-    const title = tab === 'result'
-      ? this.resultTab !== 'report' ? this.outcome(r!.won) : t('結算', 'Results', '结算')
-      : w(titles[tab])
-    const symbol = { rank: 'ranked', prep: 'bag', wardrobe: 'wardrobe', backup: 'save', result: 'score' }[tab]
-    const tools = r
-      ? this.resultTabs()
-      : tab === 'prep' || tab === 'wardrobe'
-        ? this.heroSelect()
-        : ''
+    const title =
+      tab === 'result'
+        ? this.resultTab !== 'report'
+          ? this.outcome(r!.won)
+          : t('結算', 'Results', '结算')
+        : w(titles[tab])
+    const symbol = { rank: 'ranked', prep: 'bag', wardrobe: 'wardrobe', backup: 'save', result: 'score' }[
+      tab
+    ]
+    const tools = r ? this.resultTabs() : tab === 'prep' || tab === 'wardrobe' ? this.heroSelect() : ''
     const warning =
       this.profile.status === 'saved'
         ? ''
@@ -253,7 +265,10 @@ export class Panels {
     return won ? this.t('勝利', 'Victory', '胜利') : this.t('落敗', 'Defeat', '落败')
   }
   private mode(m: Match) {
-    return (m.ranked ? this.t('排位', 'Ranked') + ' · ' : '') + (m.mode === 'duel' ? '1v1' : m.mode === 'aram' ? this.t('大亂鬥', 'ARAM', '大乱斗') : '5v5')
+    return (
+      (m.ranked ? this.t('排位', 'Ranked') + ' · ' : '') +
+      (m.mode === 'duel' ? '1v1' : m.mode === 'aram' ? this.t('大亂鬥', 'ARAM', '大乱斗') : '5v5')
+    )
   }
   private change(m: Match) {
     if (!m.ranked) return ''
@@ -338,7 +353,8 @@ export class Panels {
       this.group = 'all'
       this.render(true)
     }
-    const mode = this.arena === 'duel' ? '1v1' : this.arena === 'aram' ? t('大亂鬥', 'ARAM', '大乱斗') : '5v5'
+    const mode =
+      this.arena === 'duel' ? '1v1' : this.arena === 'aram' ? t('大亂鬥', 'ARAM', '大乱斗') : '5v5'
     const hints = []
     if (!this.secondary) hints.push(t('點選方案立即套用', 'Tap a build to equip', '点击方案立即应用'))
     if (this.profile.status === 'saved') hints.push(t('自動儲存', 'Auto-save', '自动保存'))
@@ -415,9 +431,7 @@ export class Panels {
         ),
       )
       .join('')
-    const options = Object.entries(groups)
-      .map(([key, label]) => option(key, w(label), key === this.group))
-      .join('')
+    const options = Object.entries(groups).map(([value, label]) => ({ value, label: w(label) }))
     const catalog = itemList
       .filter((it) => it.id !== 'empty' && (this.group === 'all' || it.group === this.group))
       .map((it) => {
@@ -435,7 +449,7 @@ export class Panels {
       })
       .join('')
     const detail = `<div class="detail">
-        <select name="group" aria-label="${t('分類', 'Category', '分类')}">${options}</select>
+        ${picker(t('分類', 'Category', '分类'), 'name="group"', options, this.group)}
         ${shift(-1)}${shift(1)}
         <div class="scroll" tabindex="0"><strong>${slot + 1} · ${w(chosen.name)}</strong> ${w(chosen.desc)}</div>
       </div>`

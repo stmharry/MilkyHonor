@@ -1,0 +1,88 @@
+/* Top-layer dialog keeps live rooms and the existing renderer mounted. */
+.rotate-view {
+  inset: 0;
+  position: fixed;
+  width: 100dvw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: calc(var(--safe-top) + 14px) calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 14px)
+    calc(var(--safe-left) + 12px);
+  border: none;
+  color: var(--ui-paper);
+  background:
+    radial-gradient(ellipse at 50% 42%, #296868a6, transparent 62%),
+    linear-gradient(145deg, #145663 0%, #072533 65%, #0d3443);
+  overflow: hidden;
+  pointer-events: auto;
+  touch-action: none;
+}
+.rotate-view[open] {
+  display: grid;
+  place-items: center;
+}
+.rotate-view::backdrop {
+  background: #092838;
+}
+.rotate-plate {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  align-items: center;
+  gap: min(2dvh, 17px);
+  text-align: center;
+  width: min(100%, 460px);
+  height: min(100%, 590px);
+  padding: 3%;
+}
+.rotate-plate::before,
+.rotate-plate::after {
+  content: '';
+  height: 1px;
+  width: 80%;
+  background: linear-gradient(90deg, transparent, #f8ce819c, transparent);
+  margin-block: min(1.3dvh, 10px);
+}
+.turn-icon {
+  flex: none;
+  width: min(44vw, 28dvh, 188px);
+  height: auto;
+  filter: drop-shadow(0 5px 11px #07233180);
+}
+.turn-phone {
+  transform-origin: 82px 82px;
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .turn-phone {
+    animation: tilt-right 3.4s cubic-bezier(0.65, 0, 0.38, 1) infinite;
+  }
+  @keyframes tilt-right {
+    0%,
+    14%,
+    100% {
+      transform: rotate(0);
+    }
+    50%,
+    80% {
+      transform: rotate(90deg);
+    }
+  }
+}
+.rotate-plate h1 {
+  font:
+    800 clamp(21px, min(6.7vw, 4.9dvh), 31px)/1.24 Daybreak,
+    var(--body);
+  letter-spacing: 0.025em;
+  color: var(--ui-gold);
+  text-wrap: balance;
+  outline: none;
+}
+.rotate-plate p {
+  font: 550 clamp(14px, min(4.5vw, 3dvh), 18px)/1.65 var(--body);
+  text-wrap: balance;
+  max-width: 22em;
+  color: #d3ebe4;
+}

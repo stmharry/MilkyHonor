@@ -8,7 +8,7 @@ import { attributes, matching, stat } from '../src/ui/hud/attributes.ts'
 
 await playTest(
   'attributes',
-  async ({ page, shot, tap, ready, resize }) => {
+  async ({ page, shot, tap, ready, resizeForPlay: resize }) => {
     page.setDefaultTimeout(36000)
     const seat = watchSeat(page)
     const lang = process.env.SHOP_LANG ?? 'en'
@@ -226,7 +226,7 @@ await playTest(
     await focused('[data-item]')
     await press(12)
     await focused(btn('vamp'))
-    await resize(320, 568)
+    await resize(667, 375)
     await settle()
     const inView = async (key) => {
       await focused(btn(key))

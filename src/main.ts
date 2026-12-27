@@ -17,6 +17,10 @@ import { Sound } from './view/audio.ts'
 import type { Showcase } from './view/showcase.ts'
 import type { Surface } from './view/surface.ts'
 import './ui/system.css'
+import './ui/fields.css'
+import './ui/orient.css'
+import { installFields } from './ui/fields.ts'
+import { orient } from './ui/orient.ts'
 import './home.css'
 
 // Safari emits dedicated pinch gestures. Leave touch and pointer streams
@@ -114,6 +118,8 @@ function start() {
   // Three.js and allocate its drawing buffer for a stage or live field.
   const query = new URL(location.href).searchParams
   const tv = milestone >= 5 && query.get('spectate') === '1'
+  installFields()
+  orient(tv)
   const initial = tv ? { broadcast: import('./broadcast/index.ts') } : { player: import('./player.ts') }
   const canvas = get('scene') as HTMLCanvasElement
   let surface: Surface | undefined

@@ -52,7 +52,7 @@
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
-.preferences label {
+.preferences label, .preferences .pref-volume {
   min-width: 0;
   min-height: var(--row);
   justify-content: space-between;
@@ -66,7 +66,7 @@
   font-weight: 550;
   font-size: max(12px, 0.82em);
 }
-.preferences :is(input:not([type]), select) {
+.preferences :is(input:not([type]), .game-picker) {
   font-size: max(1em, 16px);
   padding-inline: 0.62em;
   min-height: var(--tap);
@@ -108,53 +108,10 @@
 .pref-switches label {
   border: 0;
 }
-.preferences input[type='checkbox'] {
-  appearance: none;
-  position: relative;
-  flex: none;
-  margin: 0;
-  width: 44px;
-  height: 24px;
-  cursor: pointer;
-  border: 1px solid #8ab4bb;
-  border-radius: 20px;
-  background: var(--ui-well);
-}
-.preferences input[type='checkbox']::before {
-  content: '';
-  display: block;
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--ui-subtle);
-}
-.preferences input:checked {
-  background: #0b7b72;
-  border-color: var(--ui-jade);
-}
-.preferences input:checked::before {
-  left: auto;
-  right: 2px;
-  background: #fff9da;
-}
-.preferences input:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 .preferences .pref-volume {
   display: grid;
   grid-template-columns: minmax(4em, 20%) 1fr 3.5em;
   gap: 0.5em;
-}
-.preferences [type='range'] {
-  width: 100%;
-  height: var(--tap);
-  margin: 0;
-  accent-color: var(--ui-gold);
-  cursor: pointer;
 }
 .pref-volume output {
   color: var(--ui-gold);
@@ -205,13 +162,6 @@
   flex: none;
   color: var(--ui-gold);
   transform: rotate(90deg);
-}
-.preferences select[data-track-mode] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
 }
 .music-disc {
   flex: none;
@@ -404,15 +354,6 @@
     border: 1px solid var(--ui-line);
     border-radius: var(--ui-radius);
     background: var(--ui-well);
-  }
-  .preferences input[type='checkbox'] {
-    width: 52px;
-    height: 28px;
-    outline-offset: 3px;
-  }
-  .preferences input[type='checkbox']::before {
-    width: 22px;
-    height: 22px;
   }
   .preferences [data-full] {
     display: flex;

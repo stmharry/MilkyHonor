@@ -78,7 +78,7 @@ function inspect(selector) {
     onScreen: r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight,
     boxes: nodes.map((el) => {
       const { left, top, width: w, height: h } = el.getBoundingClientRect()
-      return { x: left + w / 2, y: top + h / 2, w, h, adjust: el.matches('select,input[type=range]') }
+      return { x: left + w / 2, y: top + h / 2, w, h, adjust: el.matches('[role=combobox],[role=slider]') }
     }),
   }
 }

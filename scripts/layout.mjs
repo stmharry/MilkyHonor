@@ -1,3 +1,5 @@
+import { rotateCheck } from './rotation.mjs'
+import { chooseField, noNative } from './fields.mjs'
 // Rehearse the complete release on a loopback room. The host supplies the
 // final hit and sample history, with no script injected into the game build.
 import assert from 'node:assert/strict'
@@ -33,7 +35,7 @@ const viewports = {
   tablet: [1024, 768],
   tabletTall: [768, 1024],
 }
-const defaults = desktop ? 'laptop,desktop,mac,fhd' : 'landscape,portrait,desktop,tv'
+const defaults = desktop ? 'laptop,desktop,mac,fhd' : 'landscape,portrait,tiny,desktop,tv'
 const sizes = (process.env.VIEWS || defaults).split(',')
 const locales = (process.env.LANGS || (desktop ? 'tw,en' : 'tw,en,cn')).split(',')
 for (const size of sizes) assert(Object.hasOwn(viewports, size), 'Unknown viewport ' + size)
@@ -132,7 +134,7 @@ function layout() {
     [...document.querySelectorAll('dialog[open]')].at(-1) ||
     document.querySelector('.mh-shade:not([hidden]) .mh-dialog') ||
     document.body
-  const buttons = [...target.querySelectorAll('button,select,input:not([type=hidden]),[role=button]')]
+  const buttons = [...target.querySelectorAll('button,[role=slider],input:not([type=hidden]),[role=button]')]
     .filter(show)
     .map((el) => {
       const touch = el.matches('input[type=checkbox],input[type=radio]') ? el.closest('label') || el : el
@@ -300,10 +302,25 @@ await playTest(
             requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))),
           )
         })
-        if (openAfterResize) await openAfterResize()
         const dir = join(out, lang, view)
         mkdirSync(dir, { recursive: true })
         const path = join(dir, name)
+        const portrait = !desktop && width<=height && !name.startsWith('tv-')
+        if (portrait) {
+          await rotateCheck(p,lang)
+          await p.screenshot({path:path+'-rotate.png',animations:'disabled',scale:'css',timeout:60000})
+          // Real touch actions resume only after returning to landscape.
+          await p.setViewportSize({width:height,height:width})
+          await p.locator('.rotate-view[open]').waitFor({state:'detached'})
+          await p.evaluate(() => {
+            for(const edge of ['left','right','top','bottom'])
+              document.documentElement.style.removeProperty('--safe-'+edge)
+          })
+          await ready(p)
+        }
+        if (openAfterResize) await openAfterResize()
+        assert.equal(await p.locator('.rotate-view[open]').count(),0)
+        if(!process.env.PREVIOUS_CLIENT)await noNative(p)
         const report = await p.evaluate(layout)
         writeFileSync(path + '.json', JSON.stringify(report, null, 2) + '\n')
         await p.screenshot({ path: path + '.png', animations: 'disabled', scale: 'css', timeout: 60000 })
@@ -364,10 +381,10 @@ await playTest(
           await tap('[data-pick=frog]')
         }
         if (extended && (!focus || focus.includes('home-little'))) {
-          await page.locator('.rules select[name=difficulty]').selectOption('novice')
+          await chooseField(page.locator('.rules :is(.game-picker,select)[name=difficulty]'), 'novice')
           await tap('[data-pick=little]')
           await measure('home-little')
-          await page.locator('.rules select[name=difficulty]').selectOption('normal')
+          await chooseField(page.locator('.rules :is(.game-picker,select)[name=difficulty]'), 'normal')
           await tap('[data-pick=frog]')
         }
         if (controller && (!focus || focus.some((name) => name.startsWith('home-pad')))) {
@@ -406,7 +423,7 @@ await playTest(
           if (extended && tab === 'rank') assert.equal(await page.locator('.mh-rank .match').count(), 12)
           await measure('prep-' + tab)
           if (extended && tab === 'wardrobe') {
-            await page.locator('.mh-wardrobe select[name=hero]').selectOption('veil')
+            await chooseField(page.locator('.mh-wardrobe :is(.game-picker,select)[name=hero]'), 'veil')
             await tap('.mh-wardrobe .dyes button', 2)
             await tap('.mh-wardrobe .pins button', 2)
             await measure('prep-tryon')

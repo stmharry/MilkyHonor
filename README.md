@@ -8,6 +8,12 @@ A mobile-first, original 3D battle arena. A seeded TypeScript match engine runs 
 
 ## 快速開始 · Quick start
 
+手機和平板請橫向遊玩。畫面未旋轉時，請關閉直向鎖定。連線對戰會繼續。轉回橫向後重新推動搖桿。
+
+Turn your phone or tablet sideways. If the screen stays upright, turn off Orientation Lock. Online matches keep running. Move the stick again after turning back. Spectator TV and desktop mouse windows work in either orientation.
+
+手机和平板请横向游玩。若画面未旋转，请关闭竖排方向锁定。联机对战会继续。转回横向后重新推动摇杆。
+
 Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family heroes. For 單中大亂鬥 (5v5 ARAM), choose a difficulty and tap **擲骰選角** for a random team. Tap the four diamonds to filter the roster by lane. Pick a portrait, choose a spell and AI difficulty, then press **開始對戰**. Drag the 3D preview to turn it. Tap any skill icon for its effect, cost and cooldown in battle.
 
 - In Classic 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
@@ -202,7 +208,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.15.0/MilkyHonor-1.15.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v8. Earlier clients predict a different opening time and cannot join. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.17.0/MilkyHonor-1.17.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v8. Earlier clients predict a different opening time and cannot join. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -324,7 +330,7 @@ npm run dev
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.
 - `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.
-- `npm run test:pad-navigation` walks the menus, native controls, nested dialogs, drafts, TV desk and controller hand-off. `npm run test:pad-rooms` drives two players and an observer through a 5v5 room, the scoreboard, live TV, results and rematch. Both accept `MOBILE_WEBKIT=1`.
+- `npm run test:pad-navigation` walks the menus, game pickers, volume sliders, switches, nested dialogs, drafts, TV desk and controller hand-off. `npm run test:pad-rooms` drives two players and an observer through a 5v5 room, the scoreboard, live TV, results and rematch. Both accept `MOBILE_WEBKIT=1`.
 - `npm run test:pads` drives simulated Gamepad API samples through a real room, including controller detection, aiming, both quick buys, shop transactions, reconnect, results and rematch. Repeat with `MOBILE_WEBKIT=1` for mobile WebKit. This exercises browser integration without measuring physical hardware.
 - `npm run test:touch` exercises a simultaneous two-finger purchase and measures the HUD at nine viewport sizes in Classic and Duel.
 - `npm run test:equipment` opens an existing v1 save, changes plans, scrolls the shelves, buys all six slots and exchanges all four replacements through a test WebSocket host. Use `GEAR_LANG=en` or `GEAR_LANG=cn` to change language. Chromium uses touch swipes. `MOBILE_WEBKIT=1` uses native smooth scrolling and touch taps in iPhone emulation.
@@ -332,7 +338,8 @@ npm run dev
 - `npm run test:vamp` measures the shop and quick buys on desktop, compact screens and simulated phone safe areas. It buys all seven new items, then checks healing and an overheal shield from real basic attacks in a loopback match. The same browser and language options apply.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.
-- `npm run test:portrait` projects all 17 live models and their pedestals in WebKit with a shortened initial viewport and simulated iPhone safe areas.
+- `npm run test:portrait` checks the 17 projected models and the rotation screen with shortened WebKit viewport and phone safe areas. `npm run test:rotation` exercises the lock request, its failure paths, trilingual cover, controller safety, live room movement and spectator exemptions. Repeat the latter with `MOBILE_WEBKIT=1`.
+- `npm run test:controls` walks the game pickers, sliders, switches and text fields. Set `MOUSE=1` for a desktop window or `COMPACT=1` for a short landscape phone. Use arrows to change values, Enter or A to choose, Escape or B to dismiss. The save importer opens a file chooser only when requested.
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
 - `npm run test:bridge` takes a real ARAM seat through four hands with touch, keyboard, Joy-Con and mouse. It checks pending counts, the death recap, respawn, the full inventory, TV and nameplate positions at 0, 10, 25 and 50 hats. Set `BRIDGE_LANG=tw` or `BRIDGE_LANG=cn` to check a Chinese locale. `MODE=aram FULL=1 npm run test:rooms` verifies ten players, reconnect and a delayed observer.

@@ -1,3 +1,5 @@
+import { picker as field, toggle, volume, showChoice } from './fields.ts'
+import { landscapeLock } from './orient.ts'
 import { tr, tx } from '../i18n.ts'
 import { prefs, qualityNames, savePrefs, type Prefs } from '../prefs.ts'
 import type { Sound } from '../view/audio.ts'
@@ -54,12 +56,14 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     ['display', 'eye', t('顯示', 'Display', '显示')],
     ['controls', 'settings', t('操作', 'Controls')],
   ]
-  const slider = (key: 'music' | 'effects', label: string) => {
-    const value = Math.round(prefs[key] * 100)
-    return `<label class="pref-volume"><span>${label}</span>
-      <input type="range" min="0" max="100" value="${value}" data-level="${key}" aria-label="${label}">
-      <output aria-hidden="true">${value}%</output></label>`
-  }
+  const slider = (key: 'music' | 'effects', label: string) =>
+    volume(label, key, Math.round(prefs[key] * 100))
+  const audio = t('背景音樂', 'Soundtrack', '背景音乐')
+  const display = t('畫質', 'Quality', '画质')
+  const lang = t('語言', 'Language', '语言')
+  const shake = t('擊殺與施放技能時震動', 'Vibrate on kills & casts', '击杀与施放技能时震动')
+  const setting = (label: string, key: string, on: boolean) =>
+    `<label>${label}${toggle(label, key, on)}</label>`
   const group = (id: string, content: string) =>
     `<div id="prefs-${id}" class="pref-pane" role="tabpanel" aria-labelledby="tab-${id}" ${id === 'audio' ? '' : 'hidden'}>${content}</div>`
   const panel = promptBox(
@@ -70,33 +74,56 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
       'audio',
       `
       <div class="music-row">
-        <div class="music-choice">
-          <span class="music-disc" aria-hidden="true"></span>
+        ${field(
+          audio,
+          'data-track-mode',
+          [
+            {
+              value: 'auto',
+              label: t('自動輪播（推薦）', 'Auto Rotate (Recommended)', '自动轮播（推荐）'),
+              mark: icon('sound', 22),
+            },
+            ...tracks.map((value, i) => ({
+              value,
+              label: tr(l, trackNames[value]),
+              mark: `<b aria-hidden="true">${String(i + 1).padStart(2, '0')}</b>`,
+            })),
+          ],
+          sound.music.selected,
+          `<span class="music-disc" aria-hidden="true"></span>
           <span class="music-title" aria-live="polite" aria-atomic="true"><small></small><strong data-track></strong></span>
-          ${icon('right', 15)}
-          <select data-track-mode aria-label="${t('背景音樂', 'Soundtrack', '背景音乐')}">
-            <option value="auto">${t('自動輪播（推薦）', 'Auto Rotate (Recommended)', '自动轮播（推荐）')}</option>
-            ${tracks.map((id) => `<option value="${id}">${tr(l, trackNames[id])}</option>`).join('')}
-          </select>
-        </div>
+          ${icon('right', 15)}`,
+        )}
         <button type="button" class="ui-action" data-next-track>${icon('skip', 18)}<span>${t('下一首', 'Next Track', '下一首')}</span></button>
       </div>
       ${slider('music', t('音樂', 'Music', '音乐'))}
       ${slider('effects', t('音效', 'Effects'))}
       <div class="pref-switches">
-        <label>${t('靜音', 'Mute', '静音')}<input type="checkbox" data-mute ${prefs.muted ? 'checked' : ''}></label>
-        <label>${t('英雄語音', 'Hero voices', '英雄语音')}<input type="checkbox" data-hero-voices ${prefs.heroVoices ? 'checked' : ''}></label>
+        ${setting(t('靜音', 'Mute', '静音'), 'data-mute', prefs.muted)}
+        ${setting(t('英雄語音', 'Hero voices', '英雄语音'), 'data-hero-voices', prefs.heroVoices)}
       </div>`,
     )}
     ${group(
       'display',
       `
-      <label>${t('畫質', 'Quality', '画质')}<select data-quality>${quality.map(([q, name]) => `<option value="${q}" ${q === prefs.quality ? 'selected' : ''}>${tr(l, name)}</option>`).join('')}</select></label>
-      <label>${t('顯示 FPS 與畫質', 'Show FPS & quality', '显示帧率与画质')}<input type="checkbox" data-show-fps ${prefs.showFps ? 'checked' : ''}></label>
-      <label><span>${t('語言', 'Language', '语言')}<small>${leave ? t('回到大廳後套用', 'Applies on returning home', '回到大厅后应用') : t('關閉設定後套用', 'Applies when you close settings', '关闭设置后应用')}</small></span>
-        <select data-locale aria-label="${t('語言', 'Language', '语言')}">
-          <option value="tw" lang="zh-Hant">繁體中文</option><option value="en" lang="en">English</option><option value="cn" lang="zh-Hans">简体中文</option>
-        </select>
+      <label>${display}${field(
+        display,
+        'data-quality',
+        quality.map(([value, name]) => ({ value, label: tr(l, name) })),
+        prefs.quality,
+      )}</label>
+      ${setting(t('顯示 FPS 與畫質', 'Show FPS & quality', '显示帧率与画质'), 'data-show-fps', prefs.showFps)}
+      <label><span>${lang}<small>${leave ? t('回到大廳後套用', 'Applies on returning home', '回到大厅后应用') : t('關閉設定後套用', 'Applies when you close settings', '关闭设置后应用')}</small></span>
+        ${field(
+          lang,
+          'data-locale',
+          [
+            { value: 'tw', lang: 'zh-Hant', label: '繁體中文' },
+            { value: 'en', lang: 'en', label: 'English' },
+            { value: 'cn', lang: 'zh-Hans', label: '简体中文' },
+          ],
+          l,
+        )}
       </label>
       ${document.fullscreenEnabled ? `<button class="ui-action" data-full>${icon('fullscreen', 19)}${t('全螢幕', 'Fullscreen', '全屏')}</button>` : ''}
     `,
@@ -105,9 +132,9 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
       'controls',
       `
       ${!leave ? `<label>${t('暱稱', 'Nickname', '昵称')}<input maxlength="14" autocomplete="off" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>` : ''}
-      <label><span>${t('擊殺與施放技能時震動', 'Vibrate on kills & casts', '击杀与施放技能时震动')}
+      <label><span>${shake}
         <small>${vibration ? t('靜音時停用', 'Off when muted', '静音时停用') : t('此裝置不支援', 'Unavailable on this device', '此设备不支持')}</small></span>
-        <input type="checkbox" data-haptics ${vibration ? (prefs.haptics ? 'checked' : '') : 'disabled'}></label>
+        ${toggle(shake, 'data-haptics', vibration && prefs.haptics, !vibration)}</label>
       <p class="pref-tip">${icon('info', 20)}${t('拖曳技能瞄準，放手施放。拖至右上角可取消。', 'Drag a skill to aim. Release to cast or drag to the top right to cancel.', '拖动技能瞄准，松手施放。拖至右上角可取消。')}</p>
     `,
     )}
@@ -120,20 +147,19 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     'preferences',
   )
   bindTabs(panel)
-  const locale = panel.querySelector<HTMLSelectElement>('[data-locale]')!
-  locale.value = l
+  const locale = panel.querySelector<HTMLButtonElement>('[data-locale]')!
   locale.onchange = () => {
     prefs.lang = locale.value as Prefs['lang']
     savePrefs()
   }
   const row = panel.querySelector<HTMLElement>('.music-row')!
   const track = row.querySelector<HTMLElement>('[data-track]')!
-  const picker = row.querySelector<HTMLSelectElement>('[data-track-mode]')!
+  const picker = row.querySelector<HTMLButtonElement>('[data-track-mode]')!
   const caption = row.querySelector('small')!
   const stopObserving = sound.music.observe(() => {
     const { id, position, count, playing } = sound.music.current
     row.classList.toggle('playing', playing)
-    picker.value = sound.music.selected
+    showChoice(picker, sound.music.selected)
     const mode = isEnding(id)
       ? t('結算', 'Result', '结算')
       : sound.music.usingFallback
@@ -172,39 +198,39 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
       prefs.name = name.value.trim()
     }
   }
-  const q = panel.querySelector<HTMLSelectElement>('[data-quality]')!
+  const q = panel.querySelector<HTMLButtonElement>('[data-quality]')!
   q.onchange = () => {
     prefs.quality = q.value as Prefs['quality']
     surface.quality(prefs.quality)
   }
-  const mute = panel.querySelector<HTMLInputElement>('[data-mute]')!
+  const mute = panel.querySelector<HTMLButtonElement>('[data-mute]')!
   mute.onchange = () => {
-    if (prefs.muted !== mute.checked) sound.toggle()
+    if (prefs.muted !== (mute.ariaChecked === 'true')) sound.toggle()
   }
-  const voices = panel.querySelector<HTMLInputElement>('[data-hero-voices]')!
+  const voices = panel.querySelector<HTMLButtonElement>('[data-hero-voices]')!
   voices.onchange = () => {
-    prefs.heroVoices = voices.checked
+    prefs.heroVoices = voices.ariaChecked === 'true'
     sound.sync()
     savePrefs()
   }
-  const fps = panel.querySelector<HTMLInputElement>('[data-show-fps]')!
-  const haptics = panel.querySelector<HTMLInputElement>('[data-haptics]')!
+  const fps = panel.querySelector<HTMLButtonElement>('[data-show-fps]')!
+  const haptics = panel.querySelector<HTMLButtonElement>('[data-haptics]')!
   fps.onchange = () => {
-    prefs.showFps = fps.checked
+    prefs.showFps = fps.ariaChecked === 'true'
     savePrefs()
   }
   haptics.onchange = () => {
-    prefs.haptics = haptics.checked
+    prefs.haptics = haptics.ariaChecked === 'true'
     savePrefs()
   }
-  panel.querySelectorAll<HTMLInputElement>('[data-level]').forEach(
+  panel.querySelectorAll<HTMLElement>('[data-level]').forEach(
     (input) =>
       (input.oninput = () => {
-        input.parentElement!.querySelector('output')!.textContent = input.value + '%'
-        prefs[input.dataset.level as 'music' | 'effects'] = Number(input.value) / 100
+        prefs[input.dataset.level as 'music' | 'effects'] =
+          Number(input.getAttribute('aria-valuenow')) / 100
         if (prefs.muted) {
           sound.toggle()
-          mute.checked = false
+          mute.ariaChecked = 'false'
         }
         sound.sync()
       }),
@@ -214,8 +240,12 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   if (full)
     full.onclick = () => {
       void (
-        document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()
-      ).catch(() => {})
+        document.fullscreenElement
+          ? document.exitFullscreen()
+          : document.documentElement.requestFullscreen()
+      )
+        .then(landscapeLock)
+        .catch(() => {})
     }
   if (leave)
     panel.querySelector<HTMLButtonElement>('[data-abandon]')!.onclick = () => {

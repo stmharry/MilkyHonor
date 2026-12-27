@@ -10,7 +10,7 @@
   gap: 0.49em;
   width: 100%;
 }
-.rules .rule-controls :is(select, button) {
+.rules .rule-controls button {
   min-height: var(--tap);
   min-width: var(--tap);
 }
@@ -216,7 +216,7 @@
   .trio .rule-controls {
     gap: 0.28em;
   }
-  .trio .rule-controls :is(select, button, .all-mid) {
+  .trio .rule-controls :is(button, .all-mid) {
     padding-block: 1px 14px;
     font-weight: 700;
   }
@@ -233,7 +233,7 @@
   .trio .rule-controls label:before {
     left: -0.3em;
   }
-  :root body .trio .rule-controls select {
+  :root body .trio .rule-controls .game-picker {
     background-position: right 0.69em calc(50% - 6px), right 0.35em calc(50% - 6px);
   }
 }
