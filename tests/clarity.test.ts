@@ -21,6 +21,8 @@ class ElementStub extends EventTarget {
   children: ElementStub[] = []
   nodes = new Map<string, ElementStub>()
   classList = { toggle() {} }
+  styles = new Map<string, string>()
+  style = { setProperty: (key: string, value: string) => this.styles.set(key, value) }
   innerHTML = ''
   textContent = ''
   scrollTop = 0
@@ -156,8 +158,8 @@ for (const [lang, title, basic, skill, tower] of [
   })
 }
 
-test('scoreboard updates readiness for self and teammates without adding an enemy marker', (t) => {
-  const { me, ally, b, f } = setup(t)
+test('scoreboard keeps allies on the left for red and updates only allied readiness', (t) => {
+  const { me, ally, enemy, b, f } = setup(t)
   ally.cd[2] = 4
   const [ours, theirs] = scoreboard(b).split('</section>')
   assert.equal(ours.match(/data-ult-ready/g)?.length, 2)
@@ -168,12 +170,23 @@ test('scoreboard updates readiness for self and teammates without adding an enem
     panel.querySelector(`[data-player="${id}"]`).querySelector('[data-ult-ready]').hidden
   const render = bindScores(panel as unknown as HTMLElement, b)
   const update = () => render(f)
+  const share = (metric: string) =>
+    panel.querySelector(`[data-balance="${metric}"]`).styles.get('--share')
+  me.score.earned = ally.score.earned = enemy.score.earned = 0
   update()
   assert.deepEqual([hidden(1), hidden(2)], [false, true])
+  assert.equal(share('kills'), '0.00%')
+  assert.equal(share('earned'), '0.00%')
+  f.kills = [1, 3]
+  me.score.earned = 100
+  ally.score.earned = 100
+  enemy.score.earned = 400
   me.cd[2] = 0.05
   ally.cd[2] = -0.01
   update()
   assert.deepEqual([hidden(1), hidden(2)], [true, false])
+  assert.equal(share('kills'), '75.00%')
+  assert.equal(share('earned'), '33.33%')
 })
 
 for (const team of [0, 1] as Team[]) {
