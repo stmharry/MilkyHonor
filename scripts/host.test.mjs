@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { once } from 'node:events'
 import { spawn, execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:net'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -87,6 +88,21 @@ test(
     assert.match(out, /Scan to play/)
     assert.match(out, /[█▀▄]/)
     assert.equal((await fetch(base)).status, 200)
+    await t.test('the LAN host serves every asset in both offline inventories', async () => {
+      const hash = (data) => createHash('sha256').update(data).digest('hex')
+      const { worker, ...inventory } = await (await fetch(base + '/build.json')).json()
+      const script = await (await fetch(base + '/sw.js')).text()
+      assert.equal(hash(script), worker)
+      assert(script.includes('const inventory = ' + JSON.stringify(inventory)))
+      assert(inventory.assets.length > 0)
+      for (const { path, sha256 } of inventory.assets) {
+        assert(!path.split('/').some((part) => part.startsWith('.')), path)
+        const response = await fetch(base + '/' + path + '?release=' + inventory.fingerprint)
+        assert.equal(response.status, 200, path)
+        assert.match(response.headers.get('content-type') ?? '', /^[\w.+-]+\/[\w.+-]+(?:;|$)/, path)
+        assert.equal(hash(await response.bytes()), sha256, path)
+      }
+    })
     const { rooms } = await (await fetch(base + '/lan')).json()
     assert.deepEqual(rooms, [])
     const stopped = once(child, 'exit')

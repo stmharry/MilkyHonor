@@ -1,5 +1,9 @@
 # 奶蛙榮耀 · Releases
 
+## 1.13.1 · 2026-12-27
+
+- Fixed Safari's “Update download incomplete” warning on Mac LAN hosts when Finder copied `.DS_Store` files into a build. The offline installer now excludes hidden files and Windows desktop metadata.
+
 ## 1.13.0 · 2026-12-27
 
 - The desktop hero stage, wardrobe and draft now leave room for the character and the controls. Scroll the hero portraits with the mouse wheel or use the arrow keys to wrap around.

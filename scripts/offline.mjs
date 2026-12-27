@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
 import endings from '../src/view/endings.json' with {type:'json'}
 import coreMusic from '../src/view/core-music.json' with { type: 'json' }
 import {hasHeroVoice} from '../src/art/voices.ts'
@@ -25,17 +25,24 @@ const html = readFileSync('dist/index.html', 'utf8').replace(
   '',
 )
 const worker = readFileSync('scripts/worker.js', 'utf8')
+// Vite copies desktop metadata from public/. A single unservable file
+// makes the worker reject the entire offline update. Prune it only in dist/.
+function* siteFiles(prefix = '') {
+  for (const entry of readdirSync('dist/' + prefix, { withFileTypes: true })) {
+    const path = prefix + entry.name
+    if (path === '.nojekyll') continue
+    if (entry.name.startsWith('.') || /^(?:thumbs\.db|ehthumbs\.db|desktop\.ini)$/i.test(entry.name)) {
+      rmSync('dist/' + path, { recursive: true, force: true })
+    } else if (entry.isDirectory()) yield* siteFiles(path + '/')
+    else if (entry.isFile()) yield path
+  }
+}
 // Only source clips belong in the bank, even when reusing a previous dist.
 const bank = 'voices/bank.bin'
 rmSync('dist/' + bank, { force: true })
 const clips = []
-const assets = readdirSync('dist', { recursive: true })
-  .filter(
-    (path) =>
-      !['.nojekyll', 'sw.js', 'build.json', 'version.json', 'index.html', 'play.html'].includes(path) &&
-      statSync('dist/' + path).isFile(),
-  )
-  .map((path) => path.replaceAll('\\', '/'))
+const assets = [...siteFiles()]
+  .filter((path) => !['sw.js', 'build.json', 'version.json', 'index.html', 'play.html'].includes(path))
   .filter((path)=>{
     const voice=/^voices\/([a-z]+)\/[\w-]+\.mp3$/.exec(path)
     if (!voice || hasHeroVoice(voice[1])) return true
