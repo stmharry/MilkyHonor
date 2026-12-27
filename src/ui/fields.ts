@@ -28,7 +28,7 @@ export function picker(label: string, attrs: string, choices: Choice[], value: s
 }
 
 export const isPicker = (el: EventTarget | null): el is HTMLButtonElement & { role: 'combobox' } =>
-  el instanceof HTMLButtonElement && el.matches('.game-picker')
+  el !== null && el instanceof HTMLButtonElement && el.matches('.game-picker')
 const choices = (trigger: HTMLButtonElement) => [
   ...trigger.querySelector('template')!.content.querySelectorAll<HTMLButtonElement>('[role=option]'),
 ]

@@ -46,7 +46,11 @@ class ElementStub extends EventTarget {
 
 function setup(t: TestContext, online = true) {
   const win = new EventTarget()
-  const doc = Object.assign(new EventTarget(), { createElement: () => new ElementStub() })
+  let upright = false
+  const doc = Object.assign(new EventTarget(), {
+    createElement: () => new ElementStub(),
+    body: { hasAttribute: (name: string) => name === 'data-rotate' && upright },
+  })
   const pad = {
     id: '',
     mapping: 'standard',
@@ -124,6 +128,11 @@ function setup(t: TestContext, online = true) {
     button,
     lit,
     pad,
+    rotate: (portrait: boolean) => {
+      upright = portrait
+      if (portrait) win.dispatchEvent(new Event('milky-rotate'))
+      win.dispatchEvent(new Event('resize'))
+    },
     field: deck.field,
     openShop: () => {
       shop = true
@@ -149,6 +158,26 @@ test('keyboard chords send all turns before the next paint, with no repeats', (t
     { move: { x: 1, z: 0 } },
     { move: { x: 0, z: 0 } },
   ])
+})
+
+test('turning upright releases a held stick once and ignores its remaining movement and release', (t) => {
+  const { control, pointer, field, rotate, sent } = setup(t)
+  pointer('down', 1, 100, 100, field)
+  pointer('move', 1, 300, 100)
+  rotate(true)
+  control.update()
+  pointer('move', 1, 90, 150)
+  pointer('down', 2, 150, 100, field)
+  pointer('move', 2, 150, 300)
+  rotate(false)
+  pointer('move', 1, 100, 300)
+  pointer('up', 1, 100, 300)
+  pointer('up', 2, 150, 300)
+  control.update()
+  assert.deepEqual(sent, [{ move: { x: 1, z: 0 } }, { move: { x: 0, z: 0 } }])
+  pointer('down', 3, 100, 100, field)
+  pointer('move', 3, 100, 300)
+  assert.deepEqual(sent.at(-1), { move: { x: 0, z: 1 } })
 })
 
 test('holding D alone waits for the strafe threshold and releases without a spell', (t) => {
