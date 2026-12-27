@@ -3,6 +3,7 @@ import type { Accessory, Frame, HeroId, Look, Mode, Rune, Skin, Words } from '..
 import { heroes } from '../sim/heroes.ts'
 import { buildPresets, items, recommended } from '../sim/items.ts'
 import { report, type Report, type Standing } from './report.ts'
+import type { GoldPoint } from '../broadcast/types.ts'
 
 export type Loadout = Look & { build: string[]; runes: Rune[] }
 type SavedLoadout = Loadout & { preset?: number }
@@ -60,7 +61,7 @@ export interface Match {
   protected: boolean
   reward: number
 }
-export type Receipt = Report & { match: Match }
+export type Receipt = Report & { match: Match; gold?: readonly GoldPoint[] }
 interface Save {
   version: 1
   coins: number

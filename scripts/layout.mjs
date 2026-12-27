@@ -615,7 +615,10 @@ await playTest(
             await wait('[data-rematch]')
             await measure('battle-result')
             if (extended && active('battle')) {
-              await tap('.mh-result .tabs button', 1)
+              await tap('[data-result-tab=charts]')
+              await wait('[data-metric=damage]')
+              await measure('battle-charts')
+              await tap('[data-result-tab=teams]')
               await wait('.mh-result .team-label')
               await measure('battle-teams')
             }

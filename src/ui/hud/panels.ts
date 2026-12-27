@@ -46,12 +46,24 @@ export function scoreboard(b: Bridge) {
   const f = b.frame(),
     l = b.lang
   const ready = tx(l, '大招就緒', 'Ultimate ready', '大招就绪')
-  return `<div class="mh-board">${[b.team, 1 - b.team]
-    .map((team) => {
-      return `<section class="mh-side-${team}">
-      <header><b>${team === b.team ? tx(l, '我方', 'Allies') : tx(l, '敵方', 'Enemies', '敌方')}</b>
-        ${icon('sword', 18)}<span data-kills="${team}"></span>
-        ${icon('coin', 18)}<span data-earned="${team}"></span></header>
+  const enemy = 1 - b.team
+  const balance = (stat: 'earned' | 'kills', glyph: 'coin' | 'sword', title: string) =>
+    `<div class="mh-balance" role="group" aria-label="${title}">
+      <span class="mh-side-${b.team}" data-${stat}="${b.team}"></span>
+      <i aria-hidden="true" data-balance="${stat}"></i>${icon(glyph, 16)}
+      <span class="mh-side-${enemy}" data-${stat}="${enemy}"></span>
+    </div>`
+  return `<div class="mh-board" style="--ally:var(--ui-${b.team ? 'red' : 'blue'});--enemy:var(--ui-${b.team ? 'blue' : 'red'})">
+    <header class="mh-totals">
+      <strong>${tx(l, '我方', 'Allies')}</strong>
+      ${balance('kills', 'sword', tx(l, '擊殺', 'Kills', '击杀'))}
+      ${balance('earned', 'coin', tx(l, '經濟', 'Gold', '经济'))}
+      <strong>${tx(l, '敵方', 'Enemies', '敌方')}</strong>
+    </header>
+    ${[b.team, enemy]
+      .map((team) => {
+        return `<section class="mh-side-${team}">
+      <b class="mh-team-heading">${team === b.team ? tx(l, '我方', 'Allies') : tx(l, '敵方', 'Enemies', '敌方')}</b>
       ${f.roster
         .filter((u) => u.team === team)
         .map(
@@ -70,12 +82,28 @@ export function scoreboard(b: Bridge) {
         )
         .join('')}
     </section>`
-    })
-    .join('')}</div>`
+      })
+      .join('')}</div>`
 }
 
 /** Resolve stable slots once when opening a board. A rematch binds a fresh roster. */
 export function bindScores(panel: HTMLElement, b: Bridge) {
+  const meter = (stat: 'earned' | 'kills') => {
+    const bar = panel.querySelector<HTMLElement>(`[data-balance="${stat}"]`)!
+    let left = -1,
+      right = -1
+    return (blue: number, red: number) => {
+      const a = b.team === 0 ? blue : red
+      const other = b.team === 0 ? red : blue
+      if (a === left && other === right) return
+      left = a
+      right = other
+      bar.classList.toggle('mh-empty', !left && !right)
+      bar.style.setProperty('--share', ((left / (left + right || 1)) * 100).toFixed(2) + '%')
+    }
+  }
+  const kills = meter('kills')
+  const goldSplit = meter('earned')
   const headers = [0, 1].map((team) => ({
     kills: panel.querySelector<HTMLElement>(`[data-kills="${team}"]`)!,
     earned: panel.querySelector<HTMLElement>(`[data-earned="${team}"]`)!,
@@ -131,5 +159,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
     label(headers[1].kills, f.kills[1])
     label(headers[0].earned, Math.floor(blue))
     label(headers[1].earned, Math.floor(red))
+    kills(f.kills[0], f.kills[1])
+    goldSplit(Math.floor(blue), Math.floor(red))
   }
 }

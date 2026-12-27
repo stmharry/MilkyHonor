@@ -379,7 +379,7 @@ function start() {
           back,
           toast,
           canHear: () => !document.hidden && !lost,
-          finish: (frame) => {
+          finish: (frame, gold) => {
             sound.heroes.reset()
             // Profile.finish commits the reward and history synchronously.
             meta.result(frame, session.id, !!options?.ranked, back, () => {
@@ -387,7 +387,7 @@ function start() {
               else if (options?.mode === 'aram') solo({ ...home!.options(), mode: 'aram' })
               else if (options) solo({ ...options, seed: home!.options().seed })
               else rooms(remote?.takeParty?.())
-            })
+            }, gold)
             updates.playing(false)
           },
         })

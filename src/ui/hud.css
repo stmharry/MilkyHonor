@@ -623,9 +623,12 @@
   gap: var(--gap);
   padding: var(--gap);
 }
+.mh-board {
+  grid-template-rows: auto minmax(min-content, 1fr);
+  row-gap: 3px;
+}
 .mh-board section {
   display: grid;
-  grid-template-rows: auto;
   grid-auto-rows: minmax(40px, 1fr);
   align-content: start;
   max-height: 100%;
@@ -640,13 +643,74 @@
   align-items: center;
   gap: 0.52em;
 }
-.mh-board header {
-  color: var(--side);
-  padding: 0.45em;
-  border-bottom: 1px solid var(--side);
+.mh-board .mh-totals {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: auto 4fr 5fr auto;
+  align-items: center;
+  padding: 0.35em 0.48em;
+  gap: clamp(8px, 1.9vw, 36px);
+  border-bottom: var(--fine);
+  color: var(--ally);
+  font-variant-numeric: tabular-nums;
 }
-.mh-board header b {
-  margin-right: auto;
+.mh-totals strong:last-child {
+  color: var(--enemy);
+}
+.mh-balance {
+  display: grid;
+  grid-template-columns: auto auto minmax(30px, 1fr) auto;
+  gap: 0.38em;
+  align-items: center;
+  color: var(--gold);
+}
+.mh-balance svg {
+  order: -1;
+}
+.mh-balance span {
+  color: var(--side);
+}
+.mh-balance i {
+  display: block;
+  height: 6px;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px #0005;
+  background: linear-gradient(90deg, var(--ally) var(--share), var(--enemy) var(--share));
+}
+.mh-balance i.mh-empty {
+  background: #d9faf42b;
+}
+.mh-team-heading {
+  display: none;
+}
+@media (max-width: 550px) {
+  .mh-root .mh-board {
+    grid-template-rows: auto auto auto;
+  }
+  .mh-board .mh-totals {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 3px 5px;
+    font-size: clamp(11px, 3.4vw, 14px);
+    padding-inline: 2px;
+  }
+  .mh-balance {
+    gap: 3px;
+    grid-template-columns: auto auto minmax(17px, 1fr) auto;
+  }
+  .mh-totals strong {
+    grid-row: 1/3;
+  }
+  .mh-totals strong:last-child {
+    grid-column: 3;
+  }
+  .mh-board section {
+    grid-template-rows: auto;
+  }
+  .mh-team-heading {
+    display: block;
+    color: var(--side);
+    padding-block: 0.3em;
+  }
 }
 .mh-player {
   padding: 0.4em;

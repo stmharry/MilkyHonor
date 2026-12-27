@@ -60,6 +60,8 @@ await playTest(
     await p.locator('.mh-classic').waitFor()
     await p.locator('.mh-result .radar').waitFor({ timeout: 150000 })
     assert.equal(await p.locator('.radar tspan').count(), 6)
+    assert.equal(await p.locator(".compare-row").count(), 5)
+    assert.match(await p.locator(".lead-line").getAttribute("d"), /^M.*L/)
     const state = () => p.evaluate(() => JSON.parse(localStorage.getItem('honor-of-milky.profile.v1')))
     const profile = await state(),
       record = profile.history[0]

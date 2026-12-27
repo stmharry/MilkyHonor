@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 1.16.0 · 2026-12-27
+
+- 戰報新增兩隊比較和經濟差走勢。在「圖表」切換輸出、承傷、經濟、治療與推塔，查看每位英雄的數值與隊內占比。全場明細也加上長條圖。
+- Compare team totals and track the gold lead in Report. Charts shows exact totals and team shares for five metrics on one player scale. Teams keeps every column, with bars behind the numbers.
+- The scoreboard compares kills and gold in real time. Ranked record shows recent form and KDA after two matches. An interrupted connection leaves a gap in the gold graph.
+- 战报新增双方对比和经济差走势。在“图表”切换输出、承伤、经济、治疗与推塔，查看每位英雄的数值与队内占比。全场明细也加上条形图。对局中可比较击杀与经济，排位记录可查看近期胜负与 KDA。
+
 ## 1.15.1 · 2026-12-27
 
 - 切換 App 時會先記住樂曲進度，再暫停音訊。回到遊戲時會檢查聲音是否真的在播放。若系統中斷後沒有恢復，輕點畫面就會重新連接音訊。

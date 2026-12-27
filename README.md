@@ -78,6 +78,12 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 準備與排位 · Loadouts and ranked
 
+**戰報與圖表**　對局中點比分看兩隊擊殺與經濟。結算後，戰報的綠線表示我方經濟領先，紅線表示落後，斷線期間留白。在「圖表」點選指標，長條以全場最高值為準，百分比是個人占全隊的比例。「全場」保留完整數字。手把用 L / R 換頁，方向鍵選指標，按 A 確認。排位紀錄的走勢從左到右，最右邊是最近一場。
+
+**Reading the charts** · Tap the score during a match to compare kills and gold. In Report, green is a gold lead, red is a deficit and gaps mean samples were missed. In Charts, bars use the highest player value in the match. Percentages show each player's share of their team total. Towers measures structure damage. Teams has the full table. Use L / R to switch tabs, then the D-pad and A to select a metric. The latest match is on the right of the form and KDA graphs in Ranked record.
+
+**战报与图表**　对局中点比分查看双方击杀与经济。结算后，战报的绿线表示我方经济领先，红线表示落后，断线期间留白。在“图表”选择指标，条形图以全场最高值为准，百分比是个人占全队的比例。“全场”保留完整数字。手柄用 L / R 翻页，方向键选择指标，按 A 确认。排位记录的趋势从左到右，最右边是最近一场。
+
 - **銘文 / Arcana** offers three slots and four presets. Changes apply independently of your equipment plan.
 - In **排位賽**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Ranked uses the AI level you chose on the home screen.
 - A ranked win adds one star. Advance every five stars from Bronze to Supreme King. A ranked loss costs a star unless you are at zero or consume 100 protection points. Ranked wins give 25 protection and other losses give 10.

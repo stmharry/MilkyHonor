@@ -2,6 +2,7 @@ import type { Frame, HeroId, Lang, Look, Mode } from '../sim/types.ts'
 import { tr } from '../i18n.ts'
 import { Profile, progress, ranks, tier } from './profile.ts'
 import type { Panels, Tab } from './panels.ts'
+import type { GoldPoint } from '../broadcast/types.ts'
 
 export class Meta {
   private profile = new Profile()
@@ -74,7 +75,14 @@ export class Meta {
   open(tab: Tab, hero: HeroId, close: () => void, mode: Mode = 'classic') {
     this.show(tab, hero, close, undefined, undefined, mode)
   }
-  result(frame: Frame, id: number, ranked: boolean, close: () => void, rematch: () => void) {
+  result(
+    frame: Frame,
+    id: number,
+    ranked: boolean,
+    close: () => void,
+    rematch: () => void,
+    gold?: readonly GoldPoint[],
+  ) {
     // LAN can deliver the terminal scoreboard again as a fresh object while the modal is open.
     if (this.showingResult) return
     const receipt = this.profile.finish(frame, id, ranked)
@@ -82,8 +90,9 @@ export class Meta {
       close()
       return
     }
-    this.show('result', receipt.me.hero, close, receipt, rematch)
+    this.show('result', receipt.me.hero, close, { ...receipt, gold }, rematch)
   }
+
   dispose() {
     this.panel?.dispose()
     this.panel = undefined

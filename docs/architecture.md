@@ -50,6 +50,12 @@ The shop header reserves space for up to two pre-orders alongside ten stat toggl
 
 Keep the category rail on the left, the scrollable shelf in the middle, item details and actions on the right, gold and six slots along the bottom. Quick buys stay on the left above the joystick. The shelf key combines the category, preset and ordered list of IDs. Identical keys retain the same buttons, including repeat buys in a plan. A changed list within the same tab preserves its offset. Only a new category or preset resets the shelf. The detail pane resets only on an item change. Programmatic focus uses `preventScroll`. Run `npm run test:shop-scroll` on both touch engines after changing the market.
 
+## Match statistics
+
+Each mounted match owns a short list of gold samples. Offline play uses the simulation clock after advancing. A room samples the authoritative roster on snapshot receipt, even if rendering is paused. Both paths start with the first observed frame, record every five seconds and include the final tally once. The list holds only time and two team totals. No samples are sent back to the server or included in saved history.
+
+Report plots the difference from the local team's perspective. A gap longer than 7.5 seconds starts a new line segment. Charts and Teams use the largest player value for each metric across both teams. The percentage next to each player uses that player's own team total and becomes zero when the team value is zero. Ranked record reverses a copy of the existing history for a chronological KDA trace. Live balances patch a pair of persistent meter nodes on score changes.
+
 ## Delivery
 
 Feature gates open duel, classic, roster, meta and multiplayer in order. Type checks, deterministic simulation tests, browser play at mobile and desktop sizes, static offline reload and real WebSocket clients are release gates. Atomic branch/tag publication uses the pushed main commit with relative paths. Fresh service workers stage complete versioned caches scoped to the project before updates. Keep releases independent from the existing site and any other service on the host.

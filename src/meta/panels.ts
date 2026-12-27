@@ -5,6 +5,8 @@ import { ACCESSORIES, HERO_IDS, RUNES, SKINS } from '../sim/types.ts'
 import type { Accessory, HeroId, Lang, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
 import { icon } from '../ui/icons.ts'
 import { crest, pin, radar, tint } from './graphics.ts'
+import { comparison, goldPlot, measure, metricNames, metrics, percent, recentForm, type Metric } from './charts.ts'
+import type { Standing } from './report.ts'
 import {
   decode,
   defaults,
@@ -95,6 +97,8 @@ export class Panels {
   private root: HTMLDialogElement
   private actions: (() => void)[] = []
   private secondary = false
+  private resultTab: 'report' | 'charts' | 'teams' = 'report'
+  private metric: Metric = 'damage'
   private slot = 0
   private group: keyof typeof groups = 'all'
   private look: Look = {}
@@ -200,11 +204,11 @@ export class Panels {
     this.actions = []
     const { tab, t, w, receipt: r } = this
     const title = tab === 'result'
-      ? this.secondary ? this.outcome(r!.won) : t('結算', 'Results', '结算')
+      ? this.resultTab !== 'report' ? this.outcome(r!.won) : t('結算', 'Results', '结算')
       : w(titles[tab])
     const symbol = { rank: 'ranked', prep: 'bag', wardrobe: 'wardrobe', backup: 'save', result: 'score' }[tab]
     const tools = r
-      ? this.tabs(t('戰報', 'Report', '战报'), t('全場', 'Teams', '全场'))
+      ? this.resultTabs()
       : tab === 'prep' || tab === 'wardrobe'
         ? this.heroSelect()
         : ''
@@ -298,7 +302,7 @@ export class Panels {
       <section class="history">
         <h4>${icon('clock', 19)} ${t('近期戰績', 'Recent games', '近期战绩')} · ${history.length}
         <small>${t('勝率', 'Wins', '胜率')} ${winRate}</small></h4>
-        <div class="scroll" data-scroll>${
+        <div class="scroll" data-scroll>${recentForm(this.language(), history)}${
           rows ||
           `<div class="empty">${icon('classic', 42)}
           ${t('完成第一場對戰，留下你的紀錄。', 'Finish a match to start your record.', '完成第一场对战，留下你的记录。')}</div>`
@@ -499,6 +503,73 @@ export class Panels {
       ${this.button(label + (cost ? coins(cost) : ''), apply, 'primary', equipped || !enough ? 'disabled' : '')}</footer>`
   }
 
+  private resultTabs() {
+    const { t } = this
+    const labels = {
+      report: t('戰報', 'Report', '战报'),
+      charts: t('圖表', 'Charts', '图表'),
+      teams: t('全場', 'Teams', '全场'),
+    }
+    return `<div class="tabs">${(['report', 'charts', 'teams'] as const)
+      .map((key) =>
+        this.button(
+          labels[key],
+          () => {
+            this.resultTab = key
+            this.render(true)
+          },
+          '',
+          `data-result-tab="${key}" ${pressed(this.resultTab === key)}`,
+        ),
+      )
+      .join('')}</div>`
+  }
+
+  private playerName(p: Standing) {
+    return p.bot || !p.name ? this.w(heroes[p.hero].name) : escapeHtml(p.name)
+  }
+
+  private playerChart(r: Receipt) {
+    const { t, w, metric } = this
+    const { totals, max } = measure(r.players, metric)
+    const pills = metrics
+      .map((key) =>
+        this.button(
+          w(metricNames[key]),
+          () => {
+            this.metric = key
+            this.render()
+          },
+          '',
+          `data-metric="${key}" ${pressed(metric === key)}`,
+        ),
+      )
+      .join('')
+    const sides = [r.me.team, 1 - r.me.team]
+      .map((side, i) => {
+        const label = i ? t('敵方', 'Enemies', '敌方') : t('我方', 'Allies')
+        const total = totals[side]
+        const rows = r.players
+          .filter((p) => p.team === side)
+          .map((p) => {
+            const n = Math.round(p.score[metric])
+            const name = this.playerName(p)
+            const self = r.me.id === p.id
+            return `<div class="player-bar${self ? ' personal' : ''}" data-standing="${p.id}">
+          ${this.img(p.hero)}
+          <div class="bar-id"><bdi title="${name}">${name}</bdi>${medal(p.medal)}</div>
+          <div class="bar-gauge" aria-hidden="true"><i style="width:${percent(n, max)}%"></i></div>
+          <strong>${n}</strong><small>${+percent(n, total).toFixed(1)}%</small>
+        </div>`
+          })
+          .join('')
+        return `<section class="${i ? 'foes' : 'allies'}"><h4>${label} <span>${total}</span></h4>${rows}</section>`
+      })
+      .join('')
+    return `<main class="player-charts"><div role="group" aria-label="${w(metricNames[metric])}" class="chart-controls">${pills}</div>
+      <div class="chart-teams scroll" data-scroll>${sides}</div></main>`
+  }
+
   private result(r: Receipt) {
     const { match: m, me } = r
     const { t, w } = this
@@ -510,7 +581,13 @@ export class Panels {
       ${this.button(icon('exit', 18) + t('回大廳', 'Lobby', '回大厅'), this.close)}
       ${this.button(icon('play', 18) + t('再來一局', 'Play again', '再来一局'), this.rematch!, 'primary', 'data-rematch')}
     </footer>`
-    if (this.secondary) {
+    if (this.resultTab === 'charts') return title + this.playerChart(r) + footer
+    if (this.resultTab === 'teams') {
+      const scales = new Map(metrics.map((key) => [key, measure(r.players, key).max]))
+      const cell = (p: Standing, key: Metric) => {
+        const n = Math.round(p.score[key])
+        return `<td data-stat="${key}" style="--share:${percent(n, scales.get(key)!)}%">${n}</td>`
+      }
       const rows = [me.team, 1 - me.team]
         .map((side, i) => {
           const team = r.players.filter((p) => p.team === side)
@@ -520,20 +597,17 @@ export class Panels {
             .map(
               (p) =>
                 `<tr class="${p.id === me.id ? 'personal' : ''}"><td><div>${this.img(p.hero)}
-            <span><bdi>${p.bot ? w(heroes[p.hero].name) : escapeHtml(p.name) || w(heroes[p.hero].name)}</bdi><small>${p.bot ? 'AI' : p.name ? w(heroes[p.hero].name) : p.id === me.id ? t('你', 'You') : t('玩家', 'Player')}</small></span>
+            <span><bdi>${this.playerName(p)}</bdi><small>${p.bot ? 'AI' : p.name ? w(heroes[p.hero].name) : p.id === me.id ? t('你', 'You') : t('玩家', 'Player')}</small></span>
             ${medal(p.medal)}</div></td><td>${kda(p.score)}</td>
-            ${p.values
-              .slice(0, 5)
-              .map((n, j) => `<td>${n}${j === 2 ? '%' : ''}</td>`)
-              .join('')}
-            <td>${Math.round(p.score.healed)}</td><td>${p.score.lastHits}</td></tr>`,
+            ${cell(p, 'damage')}${cell(p, 'taken')}<td>${p.values[2]}%</td>
+            ${cell(p, 'earned')}${cell(p, 'towers')}${cell(p, 'healed')}<td>${p.score.lastHits}</td></tr>`,
             )
             .join('')}</tbody>`
         })
         .join('')
       return (
         title +
-        `<main class="scroll board"><table>
+        `<main class="scroll board" data-scroll><table>
         <thead><tr><th>${t('玩家', 'Player')}</th><th>K / D / A</th>
         ${axes
           .slice(0, 5)
@@ -550,7 +624,7 @@ export class Panels {
       : ''
     return (
       title +
-      `<main class="overview">
+      `<main class="overview scroll" data-scroll>
       <section class="hero-result">
         <b class="verdict${r.won ? '' : ' loss'}">${this.outcome(r.won)}</b>
         ${this.img(me.hero)}
@@ -558,6 +632,10 @@ export class Panels {
         <strong>${kda(m)}</strong>${rank}
       </section>
       ${radar(axes.map(w), me.values, me.axes)}
+      <div class="team-summary">
+        ${comparison(this.language(), r.players, me.team)}
+        ${goldPlot(this.language(), r.gold, me.team)}
+      </div>
       </main>` +
       footer
     )

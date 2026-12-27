@@ -1,4 +1,5 @@
 import type { Bridge } from './bridge.ts'
+import { GoldTrace } from './meta/gold.ts'
 import { tx } from './i18n.ts'
 import { prefs } from './prefs.ts'
 import type { Frame, Session, Team, Vec } from './sim/types.ts'
@@ -22,7 +23,7 @@ type MatchOptions = {
   back(): void
   toast(message: string): void
   canHear(): boolean
-  finish(frame: Frame): void
+  finish(frame: Frame, gold: GoldTrace['points']): void
 }
 
 export function mountMatch({
@@ -102,11 +103,14 @@ export function mountMatch({
   const control = new Control(host, b, true),
     hud = new Hud(host, b)
   const haptics = new Haptics()
+  const gold = new GoldTrace()
+  gold.observe(session.frame)
   haptics.update(session.frame, b)
   if (online) {
     // A slow render can span several host updates. Consume confirmed casts
     // on receipt, including while muted, so a later draw never replays one.
     session.onSnapshot = (frame, self) => {
+      gold.observe(frame)
       haptics.update(frame, b)
       if (canHear()) sound.heroes.update(frame, self)
     }
@@ -126,7 +130,10 @@ export function mountMatch({
       control.update(pad, hud.handlePad(pad))
       if (!paused) session.advance(dt)
       const frame = session.frame
-      if (!online) haptics.update(frame, b)
+      if (!online) {
+        gold.observe(frame)
+        haptics.update(frame, b)
+      }
       if (online && frame.winner === null) {
         if (session.disconnected) {
           back()
@@ -172,7 +179,8 @@ export function mountMatch({
       if (!finished) return
       over = true
       for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
-      finish(frame)
+      gold.observe(frame)
+      finish(frame, gold.points)
     },
     dispose() {
       session.onSnapshot = undefined
