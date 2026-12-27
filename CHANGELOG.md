@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.2 · 2026-12-27
+
+- 池畔拳王登場。奶蛙一拳打上分頁、主畫面、啟動畫面與轉播台。換成圓形圖示，眼睛和拳頭也都在框內。
+- Milky Frog punches through the new tab, home screen, launch and TV icons. The Android version leaves room for both eyes and the fist under a circular mask.
+- 池畔拳王登场。奶蛙一拳打上标签页、主屏幕、启动画面与转播台。换成圆形图标，眼睛和拳头也都在框内。
+
 ## 2.5.1 · 2026-12-27
 
 - 單挑訓練場可從 18 位英雄中自選雙方，也能隨機配對或鏡像對決。按「再來一局」保留原班人馬。

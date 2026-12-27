@@ -229,7 +229,7 @@ export class Desk {
         <div class="bd-versus">VS</div>
         ${room.mode !== 'aram' && room.banned.length ? `<small>${t('禁用', 'Bans')}</small><div data-cast-bans>${room.banned.map((id) => this.face(id)).join('')}</div>` : ''}
       </div>${this.team(room, 1)}`
-      : `<div class="bd-center bd-idle"><img src="./icon.svg" alt=""><small>HONOR OF MILKY</small>
+      : `<div class="bd-center bd-idle"><img src="./app-192.png" alt=""><small>HONOR OF MILKY</small>
         <strong>${online ? t('等待下一場', 'On standby', '等待下一场') : t('奶蛙轉播台', 'Honor of Milky TV', '奶蛙转播台')}</strong></div>`
     const socket = online && !waiting && !room?.draft ? s.socket : undefined
     if (socket !== this.party?.socket) {

@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.5.1",
+  "version": "2.5.2",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -124,6 +124,7 @@
     "opentype.js": "^1.3.4",
     "playwright": "1.66.1",
     "prettier": "3.10.3",
+    "sharp": "0.35.6",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.5",

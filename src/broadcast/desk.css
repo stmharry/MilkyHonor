@@ -191,6 +191,7 @@ body[data-page='broadcast'] #spot {
 }
 .bd-idle > img {
   width: 5em;
+  border-radius: 26%;
   filter: drop-shadow(0 0.3em 0.6em #002129);
 }
 .bd-versus {

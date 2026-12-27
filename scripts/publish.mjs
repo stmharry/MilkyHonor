@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, readFileSync, readdirSync, lstatSync } from 'node:
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import sharp from 'sharp'
 import { CURATED_VOICE_HEROES, VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
 import { endings, trackNames } from '../src/view/music.ts'
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
@@ -31,6 +32,12 @@ const expectedAudio = new Set([
   ...[...Object.keys(trackNames), ...endings].map((name) => 'audio/' + name + '.mp3'),
   ...CURATED_VOICE_HEROES.flatMap((hero) => VOICE_CUES.flatMap((cue) => voiceURLs(hero, cue).map((url) => url.slice(2)))),
 ])
+const expectedIcons = [
+  ['app-192.png', 192, 'any'],
+  ['app-512.png', 512, 'any'],
+  ['maskable-512.png', 512, 'maskable'],
+]
+const expectedInstall = new Set(['manifest.webmanifest', ...expectedIcons.map(([path]) => path)])
 const allowed = new Set([
   '.nojekyll',
   'index.html',
@@ -38,16 +45,12 @@ const allowed = new Set([
   'build.json',
   'version.json',
   'sw.js',
-  'icon.svg',
-  'manifest.webmanifest',
   'voices/bank.bin',
-  'maskable-512.png',
-  'app-192.png',
-  'app-512.png',
 ])
 for (const { path, sha256 } of build.assets) {
   if (
     !allowed.has(path) &&
+    !expectedInstall.delete(path) &&
     !expectedAudio.delete(path) &&
     !/^(assets\/[\w.-]+\.(?:css|js)|art\/(?:cloudrise|duel|classic|aram)\.webp|portraits\/[a-z]+\.webp|fonts\/[\w-]+\.(?:woff2|txt))$/.test(
       path,
@@ -58,10 +61,21 @@ for (const { path, sha256 } of build.assets) {
   allowed.add(path)
 }
 if (expectedAudio.size) throw Error('Missing audio ' + [...expectedAudio].join(', '))
+if (expectedInstall.size) throw Error('Missing install assets ' + [...expectedInstall].join(', '))
 for (const path of readdirSync('dist', { recursive: true })) {
   const stat = lstatSync('dist/' + path)
   if (stat.isSymbolicLink() || (!stat.isDirectory() && !allowed.has(path)))
     throw Error('Unexpected build entry ' + path)
+}
+const { icons } = JSON.parse(readFileSync('dist/manifest.webmanifest'))
+if (!Array.isArray(icons) || icons.length !== expectedIcons.length) throw Error('Unexpected manifest icon list')
+for (const [path, size, purpose] of expectedIcons) {
+  const icon = icons.find((entry) => entry.src === './' + path)
+  if (icon?.type !== 'image/png' || icon.sizes !== `${size}x${size}` || icon.purpose !== purpose)
+    throw Error('Invalid manifest icon ' + path)
+  const image = await sharp('dist/' + path).metadata()
+  if (image.format !== 'png' || image.width !== size || image.height !== size || image.hasAlpha)
+    throw Error('Expected a full-bleed opaque PNG for ' + path)
 }
 const tag = 'v' + version
 const remote = git('ls-remote', 'origin', 'refs/heads/main', 'refs/heads/gh-pages', 'refs/tags/' + tag)

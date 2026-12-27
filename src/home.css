@@ -575,6 +575,7 @@ body[data-page='wardrobe'] #spot {
 .launch-seal img {
   width: 78%;
   height: auto;
+  border-radius: 26%;
   filter: drop-shadow(0 4px 5px #04273899);
 }
 .launch-seal::before {
