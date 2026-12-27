@@ -293,7 +293,6 @@
 }
 @container (max-width: 260px) {
   .mh-root [data-recap-toggle] {
-    min-height: 40px;
     gap: 4px;
     padding: 0 5px;
     font-size: 12px;

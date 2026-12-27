@@ -57,9 +57,15 @@ done
 npm run review:desktop
 VIEWS=landscape,portrait,tiny,tablet,desktop,tv SHOTS="$REVIEW/touch" npm run test:layout
 MOBILE_WEBKIT=1 VIEWS=landscape,portrait,tiny,tablet,desktop,tv SHOTS="$REVIEW/webkit" npm run test:layout
+for engine in chromium webkit; do
+  mobile=0
+  if [ "$engine" = webkit ]; then mobile=1; fi
+  MOBILE_WEBKIT=$mobile SCREENS=battle,bridge VIEWS=compact CAPTURE=battle-recap,bridge-hand,bridge-folded SHOTS="$REVIEW/$engine" npm run test:layout
+  MOBILE_WEBKIT=$mobile BRIDGE_LANG=tw SHOTS="$REVIEW/$engine/bridge-tw" npm run test:bridge
+done
 ```
 
-Open `Desktop-Review.html` in the review directory. Drag the divider or use B, S and A for before, split and after. Use `SCREENS`, `VIEWS`, `LANGS` and `CAPTURE` to rerun a subset into the same directory. Inspect every pair and investigate any mismatch. Keep captures local. The generated report, invites and fixture state stay out of source control and releases.
+Open `Desktop-Review.html` in the review directory. Drag the divider or use B, S and A for before, split and after. Use `SCREENS`, `VIEWS`, `LANGS` and `CAPTURE` to rerun a subset into the same directory. Inspect every pair and investigate any mismatch. At 568 × 320 check the death recap and at 480 × 270 check a hand with short Chinese labels. Both must keep 44 px tap targets. Keep captures local. The generated report, invites and fixture state stay out of source control and releases.
 
 ## Audio
 
