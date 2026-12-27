@@ -68,7 +68,7 @@ test('Hem Through Walls crosses terrain, damages each foe along the swept path o
   const w = addPlayer(g.uid(), pick('dog', 1), g.arena)
   Object.assign(w, { x: 26.8, z: 15 })
   g.add(w)
-  g.world.walls.push({ x: 28.6, z: 15, r: 0.85, until: 4, side: 1, id: g.uid() })
+  g.world.walls.push({ x: 28.6, z: 15, r: 0.85, until: g.world.time + 2, side: 1, id: g.uid() })
   cast(0, { x: 32, z: 15 })
   tick(5)
   assert.ok(u.x > 30)

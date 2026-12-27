@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { Mesh, Scene } from 'three'
 import type { ActionCue, Feedback } from '../src/net/feedback.ts'
+import { openingGate } from '../src/sim/rules.ts'
 import type { Frame, GameEvent, Shot } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 import { battlePose } from '../src/view/battle.ts'
@@ -11,10 +12,11 @@ import { Sfx } from '../src/view/sfx.ts'
 function fixture() {
   const me = unit(1, 'hero', 0, { x: 0, z: 0 })
   me.hero = 'frog'
+  const time = openingGate('duel') + 2
   const frame: Frame = {
     mode: 'duel',
-    time: 5,
-    tick: 100,
+    time,
+    tick: time * 20,
     winner: null,
     units: [me],
     roster: [me],

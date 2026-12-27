@@ -73,8 +73,12 @@ function duel(hero: HeroId = 'frog', prepare?: (u: Unit) => void) {
   })
   const listen = () => audio.update(session.frame, me(), session.feedback)
   listen()
-  // A stationary Frog can have its passive-ready tick on the opening frame.
-  if (hero === 'frog') assert.deepEqual(played, ['tick'])
+  // The charge was earned four seconds ago. Joining at the gate must
+  // not replay its expired ready sound over the first input.
+  if (hero === 'frog') {
+    assert.equal(actual.state.frogReady, 1)
+    assert.deepEqual(played, [])
+  }
   played.length = 0
   return { session, step, me, actual, other, game, commands, listen, played, baseline: start.frame, original }
 }

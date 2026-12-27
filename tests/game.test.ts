@@ -37,8 +37,17 @@ test('movement feeds the running and chin passives across fixed steps', () => {
   for (const hero of ['bean', 'frog'] as const) {
     const g = duel(hero),
       u = g.world.roster[0]
-    // Start walking half a second before release to prevent a free idle charge.
-    tick(g, (openingGate(g.world.mode) - 0.5) * 20)
+    tick(g, openingGate(g.world.mode) * 20)
+    // Waiting through the full gate charges Frog. Spend that hit before
+    // testing whether running for two seconds can earn another one.
+    if (hero === 'frog') {
+      const enemy = g.world.roster[1]
+      Object.assign(u, { x: 32, z: 15 })
+      Object.assign(enemy, { x: 30.5, z: 15 })
+      assert.equal(u.state.frogReady, 1)
+      g.combat.attack(u, enemy)
+      assert.equal(u.state.frogReady, 0)
+    }
     g.input(u.id, { move: { x: 1, z: 0 } })
     tick(g, 45)
     assert.equal(u.moving, true)
