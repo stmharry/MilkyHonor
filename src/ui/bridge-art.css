@@ -478,6 +478,45 @@
   width: 1.8em;
   height: 1.8em;
 }
+/* Both public rosters share a coin, distinct from the player's earned gold. */
+.mh-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.36em;
+}
+:is(.mh-identity, .bc-face) [data-bounty]:not([hidden]) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.08em;
+  padding: 0.08em 0.32em 0.08em 0.14em;
+  border-radius: 1em;
+  background: linear-gradient(#643f1b, #332112);
+  box-shadow: inset 0 0 0 1px #efbd66b8, 0 1px 2px #04141e80;
+  color: #ffe4a3;
+  font-size: max(10px, 0.82em);
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+:is(.mh-identity, .bc-face) [data-bounty] svg {
+  width: 1.12em;
+  height: 1.12em;
+}
+/* The portrait stays visible even when the name line folds on short screens. */
+.bc-roster .bc-face [data-bounty]:not([hidden]) {
+  position: absolute;
+  top: -0.24em;
+  right: -0.22em;
+  font-size: max(9px, 0.74em);
+}
+@media (max-height: 445px), (max-width: 540px), (max-aspect-ratio: 4/5) {
+  .bc-roster .bc-face [data-bounty]:not([hidden]) {
+    right: 50%;
+    transform: translateX(50%);
+  }
+}
+
 .mh-aram .mh-board section {
   grid-auto-rows: minmax(68px, 1fr);
 }

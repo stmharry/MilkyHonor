@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { HeroId, Skin } from '../sim/types.ts'
+import type { UploadStage } from './upload.ts'
 import { poseTable } from './waves.ts'
 
 type Body = T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial>
@@ -45,7 +46,7 @@ const rows = 20
 class Mirage {
   private texture: T.DataTexture
   private pose = new T.Matrix4()
-  private glow = new T.InstancedBufferAttribute(new Float32Array(rows * 3), 3).setUsage(T.DynamicDrawUsage)
+  private glow = new T.InstancedBufferAttribute(new Float32Array(rows * 4), 4).setUsage(T.DynamicDrawUsage)
   private geometry = new T.InstancedBufferGeometry()
   private depth = new T.MeshDepthMaterial()
   readonly mesh: T.Mesh<T.InstancedBufferGeometry, T.MeshStandardMaterial>
@@ -70,11 +71,13 @@ class Mirage {
       finish.call(material, shader, renderer)
       skin(shader, this.texture)
       shader.vertexShader =
-        'attribute vec3 flash; varying vec3 lightHit;\n' +
+        'attribute vec4 flash; varying vec4 lightHit;\n' +
         shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nlightHit=flash;')
       shader.fragmentShader =
-        'varying vec3 lightHit;\n' +
-        shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += lightHit;')
+        'varying vec4 lightHit;\n' +
+        shader.fragmentShader
+          .replace('uniform float leafShade;', '#define leafShade lightHit.w\n')
+          .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += lightHit.xyz;')
     }
     this.depth.onBeforeCompile = (shader) => skin(shader, this.texture)
     this.mesh = new T.Mesh(g, material)
@@ -87,7 +90,7 @@ class Mirage {
   begin() {
     this.geometry.instanceCount = 0
   }
-  add(body: Body) {
+  add(body: Body, cover = 0) {
     const g = this.geometry
     const row = g.instanceCount++
     const { start, count } = body.geometry.drawRange
@@ -98,7 +101,7 @@ class Mirage {
       this.pose.toArray(this.texture.image.data!, (row * bones.length + i) * 16)
     }
     const { r, g: green, b } = body.material.emissive
-    this.glow.setXYZ(row, r, green, b)
+    this.glow.setXYZW(row, r, green, b, cover)
   }
   flush(scene: T.Scene) {
     if (!this.geometry.instanceCount) {
@@ -125,16 +128,26 @@ export class Mirages {
   begin() {
     for (const batch of this.batches) batch.begin()
   }
-  add(hero: HeroId, palette: Skin | undefined, body: Body) {
+  warm(stage: UploadStage, hero: HeroId, palette: Skin | undefined, body: Body) {
+    if (this.batches.some((batch) => batch.hero === hero && batch.palette === palette)) return
+    const batch = new Mirage(hero, palette, body)
+    this.batches.push(batch)
+    batch.add(body)
+    batch.flush(stage.scene)
+    batch.mesh.removeFromParent()
+    stage.draw(batch.mesh)
+    batch.begin()
+  }
+  add(hero: HeroId, palette: Skin | undefined, body: Body, cover = 0) {
     for (const batch of this.batches) {
       if (batch.hero === hero && batch.palette === palette && batch.mesh.geometry.instanceCount < rows) {
-        batch.add(body)
+        batch.add(body, cover)
         return
       }
     }
     const next = new Mirage(hero, palette, body)
     this.batches.push(next)
-    next.add(body)
+    next.add(body, cover)
   }
   end(scene: T.Scene) {
     let visible = 0

@@ -124,6 +124,7 @@ export function mountMatch({
   }
   window.addEventListener('keydown', escape)
   return {
+    prepare: () => field.prepare(session.frame),
     draw(dt: number) {
       if (over) return
       const paused = !online && popups.open

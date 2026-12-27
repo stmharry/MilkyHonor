@@ -40,7 +40,7 @@ export function guardian(p: Part, cold: boolean) {
   chest.oval(fur,0,.791,0,.714,.651,.621,0,14)
   chest.oval(cold ? 0xbafaff : 0xffba63,0,.754,.327,.524,.472,.37,0,12)
   chest.gem(dark,0,.69,.696,.159,.184,.039)
-  chest.gem(accent,0,.69,.722,.102,.137,.033)
+  chest.surface('cabochon').gem(accent,0,.69,.722,.102,.137,.033)
   const head = chest.hinge([0,1.21,0],(b,m)=>{
     b.rotation.x = -.191+.098*m.attack+.051*m.breath
     b.rotation.y = .064*Math.sin(m.time*1.56)
@@ -72,7 +72,8 @@ export function guardian(p: Part, cold: boolean) {
     arm.oval(dark,.707*s,.851,.057,.261,.422,.298,.36*s)
     arm.oval(fur,.833*s,.618,.323,.317,.319,.334,0,10)
     arm.oval(dark,.843*s,.64,.518,.272,.227,.182)
-    arm.gem(accent,.843*s,.647,.682,.112,.142,.05,4)
+    arm.gem(brass,.843*s,.647,.665,.161,.179,.057,4)
+    arm.surface('cabochon').gem(accent,.843*s,.647,.706,.109,.132,.046,4)
     arm.oval(accent,.753*s,1.05,.01,.238,.145,.244,.369*s)
   }
   head.oval(ink,0,1.33,.799,.132,.091,.082)
@@ -153,13 +154,42 @@ export function wisp(p: Part) {
   eyes(spirit,.112,.639,.411,.036)
   spirit.oval(ink,0,.552,.427,.025,.029,.013)
   for (const s of sides) spirit.oval(0xffab90,.183*s,.567,.375,.046,.023,.019)
-  spirit.gem(gold,0,.854,.308,.087,.109,.041)
+  spirit.gem(gold,0,.854,.308,.104,.131,.048)
+  spirit.surface('cabochon').gem(0x89ffda,0,.854,.348,.067,.084,.036)
   for (const s of sides) {
     const fin = spirit.hinge([.28*s,.461,0],(b,m)=>{ b.rotation.z = s*(.39*m.breath+.81*m.attack) })
     fin.oval(0x7afbed,.411*s,.486,.026,.089,.224,.172,-s*.911)
   }
   const pearls = p.hinge([0,.256,0],(b,m)=>{ b.rotation.y = m.time*1.4 })
-  pearls.around(3,.314,(bead,i)=>bead.oval(0xc5ff97,0,.118+.084*i,0,.067,.067,.067))
+  pearls.surface('cabochon').around(3,.314,(bead,i)=>bead.oval(0xc5ff97,0,.118+.084*i,0,.067,.067,.067))
+}
+
+// The camera often sees the bosses in profile. Carry the colours of the
+// breast jewel out onto a curved clasp on the shoulder of each wing.
+function clasp(p: Part, dark: number, jewel: number, night: boolean) {
+  p.loft(brass,[[-.123,0],[-.088,.213],[.004,.264],[.067,.241],[.075,.182]],12)
+  p.loft(gold,[[.051,.252],[.084,.237],[.093,.187],[.077,.161]],12)
+  p.surface('lacquer').loft(dark,[[.066,.194],[.097,.175],[.131,0]],12)
+  const center = p.surface('cabochon')
+  if (night) {
+    center.gem(jewel,0,.138,0,.106,.096,.177,4)
+    for (const s of sides) p.gem(gold,s*.155,.089,0,.034,.043,.068,4)
+  } else {
+    center.oval(jewel,0,.119,0,.13,.091,.13,0,10)
+    p.around(6,.2,r=>r.gem(gold,0,.088,0,.044,.049,.088,4))
+  }
+}
+
+// Broad primaries overlap like roof tiles. A lighter inner vane returns
+// along the back, visible from the opposite bank of the pit.
+function primary(p: Part, color: number, light: number, jewel: number, night: boolean) {
+  const tip = night ? .876 : .736
+  p.loft(color,[[-.605,0],[-.385,.158,.161],[-.139,.211,.298],
+    [.107,.215,.336],[.384,.184,.243,0,-.033],[.601,.111,.14,0,-.085],[tip,0,0,0,-.183]],10)
+  p.loft(light,[[-.33,0,0,0,-.193],[.087,.153,.082,0,-.291],
+    [.394,.119,.061,0,-.242],[.58,.068,.056,0,-.19],[tip-.024,0,0,0,-.184]],8)
+  p.gem(gold,0,.088,.29,.123,.307,.054,4)
+  p.surface('cabochon').gem(jewel,0,.097,.33,.073,.213,.036,4)
 }
 
 // The dawn bird and the night owl: a rumpled comb versus tired eyes behind
@@ -178,17 +208,33 @@ export function boss(p: Part, night: boolean) {
     b.rotation.z = .049*Math.sin(m.time*1.29)-.085*m.hurt
     b.position.z += .17*m.attack
   })
-  head.oval(plumage,0,2.092,.044,1.046,.893,.885,0,16)
+  head.oval(plumage,0,2.092,.044,1.046,.893,.885,0,20)
+  // A tilted fillet sweeps over the brows and disappears under the tufts.
+  const crown = head.at(0,2.471,.044,0,-.184)
+  crown.loft(brass,[[-.044,.804,.668],[-.044,1.02,.828],[.015,1.023,.825],[.076,.974,.782]],24)
+  crown.loft(gold,[[.052,.996,.802],[.089,.978,.787],[.112,.797,.617]],24)
+  for (let i=-1;i<=1;i++) {
+    const plume = torso.at(i*.223,1.04,-.772,0,-.913,-i*.628)
+    const h = i ? 1.14 : 1.36
+    plume.loft(i ? plumage : dark,[[0,0],[.39,.207,.154],[h*.68,.232,.134],
+      [h*.891,.133,.068,0,.084],[h,0,0,0,.219]],10)
+    plume.loft(light,[[.279,0,0,0,-.137],[.655,.145,.059,0,-.106],
+      [h*.84,.102,.036,0,-.052],[h*.974,0,0,0,.141]],6)
+  }
   for (const s of sides) {
     head.oval(night ? light : ivory,s*.383,2.149,.633,.488,.47,.331,-.16*s,12)
     head.oval(night ? dark : 0xfac48b,s*.376,2.099,.88,.227,.114,.068,s*.066)
     head.oval(ink,s*.407,2.391,.899,.318,.072,.082,s*(night ? -.147 : .326))
+    const tuft = head.at(s*.431,2.514,-.243,0,-.65,-s*.38)
+    tuft.loft(dark,[[0,0],[.221,.263,.209],[.46,.181,.169],[.721,0,0,0,.089]],10)
+    tuft.loft(light,[[.167,0,0,0,.211],[.362,.143,.073,0,.155],
+      [.554,.093,.069,0,.118],[.684,0,0,0,.107]],8)
     if (night) {
       const specs = head.at(s*.39,2.177,.962,-s*.005,Math.PI/2)
       specs.loft(gold,[[-.022,.273],[-.022,.311],[0,.322],[.022,.311],[.022,.273],[0,.262],[-.022,.273]],16)
       head.loft(dark,[[2.065,0,0,s*.592],[2.398,.37,.395,s*.706],[2.758,.281,.295,s*.98,-.121],
         [3.175,.138,.131,s*1.174,-.206],[3.643,0,0,s*1.095,-.156]],10)
-      head.loft(jewel,[[2.45,0,0,s*.741,.317],[2.64,.122,.073,s*.886,.232],
+      head.surface('cabochon').loft(jewel,[[2.45,0,0,s*.741,.317],[2.64,.122,.073,s*.886,.232],
         [3.099,.059,.051,s*1.118,-.033],[3.254,0,0,s*1.164,-.064]],6)
     } else {
       head.loft(gold,[[2.114,0,0,.797*s],[2.331,.236,.256,.873*s],
@@ -201,7 +247,7 @@ export function boss(p: Part, night: boolean) {
     }).at(.211*s,1.121,-.848,0,-.69,-.362*s)
     tail.oval(dark,0,.268,0,.26,.698,.237)
     tail.gem(light,0,.678,-.107,.156,.333,.156)
-    tail.gem(jewel,0,.711,-.22,.089,.192,.084)
+    tail.surface('cabochon').gem(jewel,0,.711,-.22,.089,.192,.084)
     const wing = torso.hinge([s*.879,1.71,0],(b,m)=>{
       b.rotation.z = s*(.101*m.breath+.75*m.attack)
       b.rotation.y = -s*(.119*m.stride+1.069*m.attack)
@@ -210,12 +256,11 @@ export function boss(p: Part, night: boolean) {
     wing.oval(dark,1.063*s,1.323,-.184,.425,.704,.663,.353*s,12)
     for(let i=0;i<3;i++) {
       const feather = wing.at((.978+i*.177)*s,1.312+i*.103,.198-i*.287,0,-.544-i*.155,-s*.263)
-      feather.loft(i===1 ? light : plumage,[[-.605,0],[-.299,.178,.226],[.107,.203,.336],
-        [.512,.149,.172],[night ? .876 : .736,0]],8)
-      feather.gem(jewel,0,.102,.319,.082,.254,.04,4)
+      primary(feather,i===1 ? light : plumage,i===1 ? plumage : light,jewel,night)
     }
     wing.oval(brass,1.054*s,1.532,.216,.371,.282,.294,.351*s,10)
-    wing.oval(light,1.051*s,1.605,.205,.378,.26,.318,.351*s,10)
+    wing.oval(light,1.051*s,1.605,.205,.378,.26,.318,.351*s,12)
+    clasp(wing.at(1.287*s,1.714,.291,s*1.07,.93),dark,jewel,night)
   }
   eyes(head,.389,2.193,.974,.123,true)
   head.loft(night ? gold : 0xffa923,[[1.785,0,0,0,1.27],[1.978,.253,.293,0,1.077],
@@ -223,17 +268,19 @@ export function boss(p: Part, night: boolean) {
   if (night) {
     head.oval(brass,0,2.197,.999,.123,.027,.022)
     head.gem(gold,0,2.641,.754,.199,.284,.102)
-    head.gem(jewel,0,2.65,.821,.121,.202,.082)
+    head.surface('cabochon').gem(jewel,0,2.65,.821,.121,.202,.082)
     const tie = torso.hinge([0,1.601,1],(b,m)=>{ b.rotation.z = .13+.176*m.stride })
     tie.gem(dark,0,1.184,1.017,.206,.45,.097,4)
-    tie.gem(jewel,0,1.553,1.029,.188,.15,.11,4)
-    tie.gem(jewel,0,1.081,1.112,.097,.153,.034,4)
+    tie.surface('cabochon').gem(jewel,0,1.553,1.029,.188,.15,.11,4)
+    tie.surface('cabochon').gem(jewel,0,1.081,1.112,.097,.153,.034,4)
   } else {
     const comb = head.hinge([0,2.79,0],(b,m)=>{ b.rotation.x = -.19*m.attack+.072*m.breath })
     for(let i=0;i<3;i++) {
       comb.at(0,2.863-i*.062,.308-i*.437,0,-.393-i*.272)
         .oval(i===1 ? 0xff723a : 0xf53e32,0,.204,0,.202,.604,.288,-.151)
     }
+    head.gem(brass,0,2.613,.825,.149,.182,.082)
+    head.surface('cabochon').gem(jewel,0,2.631,.877,.097,.125,.067)
     head.oval(0xc82738,0,1.706,.989,.164,.284,.133)
     torso.gem(gold,0,1.266,1.034,.204,.289,.094)
     torso.gem(plumage,0,1.266,1.106,.118,.183,.064)

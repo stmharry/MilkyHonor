@@ -8,8 +8,9 @@ const palette = { mint:0x53efb2, peach:0xff8774, sky:0x66baff, lilac:0xc29aff }
 // Dye the painted body before lighting. Preserve luminance variation, dark
 // linework, pale bibs, and eyes. The frog's two samplings own separate paint.
 export function dye(mesh:T.SkinnedMesh, skin:Skin) {
-  if (skin==='classic') return
-  const {color,skinIndex}=mesh.geometry.attributes
+  const {color:original,skinIndex}=mesh.geometry.attributes
+  if (skin==='classic') return original
+  const color=original.clone()
   const preserve=mesh.skeleton.bones.map(b=>/^(blink|gaze|mouth|lips|beak|comb|wattle|brew|bite)/.test(b.name))
   const base=new T.Color(palette[skin])
   const c=new T.Color(), tint=new T.Color(), white=new T.Color(1,1,1)
@@ -24,7 +25,7 @@ export function dye(mesh:T.SkinnedMesh, skin:Skin) {
     c.lerp(tint,amount)
     color.setXYZ(i,c.r,c.g,c.b)
   }
-  color.needsUpdate=true
+  return color
 }
 
 type Fit = {
@@ -204,7 +205,7 @@ export function hatSocket(root: T.Group, hero: HeroId, item?: Accessory) {
 
 // Attach rigid ornaments in the same rest space used to sculpt the mesh.
 // Inverting the live head transform here would bake in its first idle pose.
-export function dress(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
+function ornament(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
   const {eyes:[span,eyeY,eyeZ],mouth:[lipY,lipZ],crown:[capY,capZ],
     collar:[y,x,z,center],frame:[width,top,bottom,back]}=fits[hero]
   const {bones,boneInverses}=mesh.skeleton
@@ -283,15 +284,28 @@ export function dress(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
       break
     }
   }
+  const anchor=bones.indexOf(bone)
+  return {geometry:m.geometry(),anchor,pos:pos.applyMatrix4(boneInverses[anchor]),scale,rot}
+}
+
+// Cache bind-space data only. Never retain the first wearer's bone or material.
+const ornaments=new Map<string,ReturnType<typeof ornament>>()
+export function clearOrnaments(){ornaments.clear()}
+export function dress(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
+  const key=hero+'/'+item
+  let fit=ornaments.get(key)
+  if(!fit)ornaments.set(key,fit=ornament(mesh,hero,item))
+  const {geometry,anchor,pos,scale,rot}=fit
   const material=new T.MeshStandardMaterial({
     vertexColors:true,roughness:item==='exam'?.78:.34,
     metalness:item==='chain'||item==='frame'?.41:.055,
   })
-  const piece=m.mesh(material)
+  const piece=new T.Mesh(geometry,material)
+  piece.castShadow=piece.receiveShadow=true
   piece.name=item
-  piece.position.copy(pos).applyMatrix4(boneInverses[bones.indexOf(bone)])
+  piece.position.copy(pos)
   piece.scale.setScalar(scale)
   piece.rotation.copy(rot)
-  bone.add(piece)
+  mesh.skeleton.bones[anchor].add(piece)
   return piece
 }

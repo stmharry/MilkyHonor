@@ -1,7 +1,34 @@
+import { shutdownBounty } from '../../sim/bounty.ts'
 import { rallyRune } from '../../sim/rules.ts'
 import { tx } from '../../i18n.ts'
+import { icon } from '../icons.ts'
 import { clock } from './markup.ts'
-import type { Frame, GameEvent, Lang, Words } from '../../sim/types.ts'
+import type { Frame, GameEvent, Lang, Unit, Words } from '../../sim/types.ts'
+
+export const bountyBadge = `<span data-bounty hidden role="img">${icon('coin', 12)}<span></span></span>`
+
+/** Both rosters keep the same badge and coin through streak changes and respawns. */
+export function bindBounty(row: HTMLElement, l: Lang) {
+  const badge = row.querySelector<HTMLElement>('[data-bounty]')!
+  const value = badge.querySelector('span')!
+  const title = tx(l, '終結賞金', 'Shutdown bounty', '终结赏金')
+  let previous = 0
+  return (u: Unit) => {
+    const bonus = u.hp > 0 ? shutdownBounty(u.state.streak) : 0
+    if (bonus === previous) return
+    previous = bonus
+    badge.hidden = !bonus
+    badge.dataset.bounty = bonus ? String(bonus) : ''
+    value.textContent = bonus ? '+' + bonus : ''
+    badge.title = bonus ? title + ' ' + value.textContent : ''
+    badge.setAttribute('aria-label', badge.title)
+    // The TV camera button has its own accessible name, which masks its children.
+    if (row.tagName === 'BUTTON') {
+      if (bonus) row.setAttribute('aria-description', badge.title)
+      else row.removeAttribute('aria-description')
+    }
+  }
+}
 
 type Callout = [Words, Words]
 const first: Callout = [
@@ -42,6 +69,12 @@ export function announcements(e: GameEvent): Callout[] {
   if (e.multi && e.multi >= 2) result.push(combos[Math.min(5, e.multi) - 2])
   if (e.streak === 7) result.push(streak)
   if (e.ace) result.push(ace)
+  // The victim's public streak has already reset. The TV banner takes the last call.
+  if (e.bounty && Number.isSafeInteger(e.bounty) && e.bounty > 0)
+    result.push([
+      [`終結賞金 +${e.bounty}`, `Shutdown +${e.bounty}`, `终结赏金 +${e.bounty}`],
+      ['連殺中斷。', 'Streak ended.', '连杀中断。'],
+    ])
   return result
 }
 

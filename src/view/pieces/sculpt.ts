@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { finishes, type Finish } from './finish.ts'
 
 export type Point = [x: number, y: number, z: number]
 export type Ring = [y: number, radius: number, depth?: number, x?: number, z?: number]
@@ -26,6 +27,7 @@ export class Sculpt {
   readonly joints: Joint[] = [{ parent: -1, pivot: new T.Vector3(), pose() {} }]
   readonly position: number[] = []
   readonly color: number[] = []
+  readonly polish: number[] = []
   readonly triangles: number[] = []
   readonly bone: number[] = []
   readonly weight: number[] = []
@@ -35,6 +37,7 @@ export class Sculpt {
     g.setIndex(this.triangles)
     g.setAttribute('position', new T.Float32BufferAttribute(this.position, 3))
     g.setAttribute('color', new T.Float32BufferAttribute(this.color, 3))
+    g.setAttribute('finish', new T.Uint8BufferAttribute(this.polish, 3, true))
     g.setAttribute('skinIndex', new T.Uint8BufferAttribute(this.bone, 4))
     g.setAttribute('skinWeight', new T.Uint8BufferAttribute(this.weight, 4, true))
     g.computeVertexNormals()
@@ -48,19 +51,43 @@ const tau = 2 * Math.PI
 export const sides = [-1, 1] as const
 
 export class Part {
-  constructor(private sculpt: Sculpt, private joint = 0, private transform = new T.Matrix4()) {}
+  constructor(
+    private sculpt: Sculpt,
+    private joint = 0,
+    private transform = new T.Matrix4(),
+    private finish?: Finish,
+  ) {}
+
+  surface(finish: Finish) {
+    return new Part(this.sculpt, this.joint, this.transform, finish)
+  }
+
+  private vertex(point: T.Vector3, tint: T.Color, finish: Finish, light: number) {
+    const s = this.sculpt
+    const { x, y, z } = point.applyMatrix4(this.transform)
+    const [roughness, metalness, glow] = finishes[finish]
+    // Broad mineral bands in bind space. A weathered vein is slightly
+    // warmer and rougher, with no texture lookup or moving grain.
+    const wear = finish === 'stone' ? .5 + .5 * Math.sin(7*x + 5*y - 3*z + Math.sin(8*z)) : 0
+    s.position.push(x, y, z)
+    s.color.push(tint.r * light * (1-.05*wear), tint.g * light * (1-.095*wear), tint.b * light * (1-.15*wear))
+    s.polish.push(roughness + Math.round(29*wear), metalness, glow)
+    s.bone.push(this.joint, 0, 0, 0)
+    s.weight.push(255, 0, 0, 0)
+    return s.position.length / 3 - 1
+  }
 
   // Bones are aligned with the model axes at rest, including on mirrored limbs.
   hinge(at: Point, pose: Pose) {
     const pivot = new T.Vector3(...at).applyMatrix4(this.transform)
     const index = this.sculpt.joints.push({parent: this.joint, pivot, pose}) - 1
-    return new Part(this.sculpt, index, this.transform)
+    return new Part(this.sculpt, index, this.transform, this.finish)
   }
 
   at(x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0) {
     const local = new T.Matrix4().makeRotationFromEuler(new T.Euler(pitch, yaw, roll, 'YXZ'))
     local.setPosition(x, y, z)
-    return new Part(this.sculpt, this.joint, this.transform.clone().multiply(local))
+    return new Part(this.sculpt, this.joint, this.transform.clone().multiply(local), this.finish)
   }
 
   around(count: number, radius: number, fn: (part: Part, i: number) => void, offset = 0) {
@@ -71,18 +98,16 @@ export class Part {
   }
 
   // An isolated plane keeps the ridges between gem cuts and roof tiles sharp.
-  face(color: number, a: Point, b: Point, c: Point, d?: Point, light = 1) {
+  face(color: number, a: Point, b: Point, c: Point, d?: Point, light: number | [a: number, b: number, c: number, d?: number] = 1) {
     const s = this.sculpt
     const start = s.position.length / 3
-    const tint = new T.Color(color).multiplyScalar(light)
+    const tint = new T.Color(color)
+    const finish = this.finish ?? paint(color)
     const v = new T.Vector3()
-    for (const point of d ? [a, b, c, d] : [a, b, c]) {
-      v.set(...point).applyMatrix4(this.transform)
-      s.position.push(v.x, v.y, v.z)
-      s.color.push(tint.r, tint.g, tint.b)
-      s.bone.push(this.joint, 0, 0, 0)
-      s.weight.push(255, 0, 0, 0)
-    }
+    this.vertex(v.set(...a), tint, finish, typeof light === 'number' ? light : light[0])
+    this.vertex(v.set(...b), tint, finish, typeof light === 'number' ? light : light[1])
+    this.vertex(v.set(...c), tint, finish, typeof light === 'number' ? light : light[2])
+    if (d) this.vertex(v.set(...d), tint, finish, typeof light === 'number' ? light : light[3] ?? light[2])
     s.triangles.push(start, start + 1, start + 2)
     if (d) s.triangles.push(start, start + 2, start + 3)
   }
@@ -92,16 +117,13 @@ export class Part {
   loft(color: number, rings: Ring[], n = 10, cut = false) {
     const s = this.sculpt
     const tint = new T.Color(color)
+    const finish = this.finish ?? paint(color)
     const point = new T.Vector3()
     const vertex = (r: Ring, i: number, light: number) => {
       const [y, rx, rz = rx, x = 0, z = 0] = r
       const a = tau * i / n
-      point.set(x + rx * Math.sin(a), y, z + rz * Math.cos(a)).applyMatrix4(this.transform)
-      s.position.push(point.x, point.y, point.z)
-      s.color.push(tint.r * light, tint.g * light, tint.b * light)
-      s.bone.push(this.joint, 0, 0, 0)
-      s.weight.push(255, 0, 0, 0)
-      return s.position.length / 3 - 1
+      point.set(x + rx * Math.sin(a), y, z + rz * Math.cos(a))
+      return this.vertex(point, tint, finish, light)
     }
     const surface = (a: number, b: number, c: number, d: number) => {
       if (a !== b) s.triangles.push(a, b, c)
@@ -159,3 +181,23 @@ export const brass = 0xe49b45, gold = 0xffd87a, white = 0xfffdf2
 export const blue = {deep:0x243375, mid:0x276bdf, gem:0x36dcff, glow:0xc6ffff}
 export const red = {deep:0x912944, mid:0xf44138, gem:0xff7644, glow:0xffec98}
 export type Enamel = typeof blue
+
+// Shared pigments have the same finish on both teams. A part can opt into
+// a different material when the same ivory is used for stone or armour.
+function paint(color: number): Finish {
+  switch (color) {
+    case brass: return 'bronze'
+    case gold: return 'gilt'
+    case ivory:
+    case white: return 'porcelain'
+    case blue.deep:
+    case red.deep:
+    case blue.mid:
+    case red.mid: return 'lacquer'
+    case blue.gem:
+    case red.gem:
+    case blue.glow:
+    case red.glow: return 'cabochon'
+    default: return 'down'
+  }
+}

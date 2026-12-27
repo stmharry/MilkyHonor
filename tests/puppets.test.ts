@@ -29,7 +29,12 @@ test('fog detaches the roster, forgets clones and permits promotion and cosmetic
   const first = pool.take(hero, true)
   const double = pool.take(clone, false)
   pool.end(1)
-  assert.equal(scene.children.filter((o) => o instanceof T.Group).length, 2)
+  assert.equal(scene.children.filter((o) => o instanceof T.Group).length, 1)
+  assert.ok(scene.getObjectByName('mirage-tea')?.visible)
+  assert.equal(
+    (scene.getObjectByName('mirage-tea') as T.Mesh<T.InstancedBufferGeometry>).geometry.instanceCount,
+    1,
+  )
   assert.equal(scene.children.find((o) => o instanceof T.InstancedMesh)?.count, 2)
   first.actor!.root.visible = first.shade.visible = false
   first.actor!.root.position.y = -1
@@ -37,7 +42,7 @@ test('fog detaches the roster, forgets clones and permits promotion and cosmetic
   first.ring.visible = true
   pool.begin(false)
   pool.end(15)
-  assert.equal(pool.changed, true)
+  assert.equal(first.group.parent, null)
   assert.equal(scene.children.length, 0)
   assert.equal(first.group.visible, false)
   assert.equal(double.group.children.length, 0)
@@ -264,32 +269,29 @@ test('Tea and Little share colour and depth poses with full skin weights, includ
   assert.equal(disposed, 8)
 })
 
-test('an overloaded camera keeps all bodies and decals, then restores the full shadow pass', () => {
+test('all visible casters, bodies and decals survive repeated full frames', () => {
   const scene = new T.Scene()
   const pool = puppets(scene)
   const tea = unit(9, 'hero', 0, { x: 12, z: 0 })
   tea.hero = 'tea'
   const clone = { ...tea, id: 11, x: 2, kind: 'clone' as const }
   const tower = unit(17, 'tower', 0, { x: 1, z: 0 })
-  function shot(x: number, limit: number) {
+  function shot() {
     pool.begin(false)
     const trio = [tower, tea, clone].map((u) => {
       const p = pool.take(u, false)
       p.ring.visible = true
       return p
     })
-    pool.end(0, limit, { x, z: 0 })
+    pool.end(0)
     assert.ok(trio.every((p) => p.group.visible && p.caster!.visible && p.shade.visible && p.ring.visible))
     return trio.map((p) => p.caster!.castShadow)
   }
-  assert.deepEqual(shot(0, 6), [false, false, true])
-  assert.deepEqual(shot(14, 6), [false, true, false])
-  assert.equal(pool.changed, true)
-  assert.deepEqual(shot(14, 7), [false, true, true])
-  assert.deepEqual(shot(14, 8), [true, true, true])
-  assert.equal(pool.changed, true)
-  assert.deepEqual(shot(14, 8), [true, true, true])
-  assert.equal(pool.changed, false)
+  assert.deepEqual(shot(), [true, true, true])
+  const attached = scene.children.slice()
+  assert.deepEqual(shot(), [true, true, true])
+  assert.equal(scene.children.length, attached.length)
+  assert.ok(scene.children.every((object, index) => object === attached[index]))
   pool.dispose()
 })
 
@@ -308,7 +310,7 @@ test('wearable transforms follow the bone, preserve finishes, hide in fog and re
   pool.end(0)
   scene.updateMatrixWorld(true)
   const batch = scene.getObjectByName('field-accessories') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
-  assert.ok(batch.receiveShadow && !batch.castShadow)
+  assert.ok(batch.receiveShadow && batch.castShadow)
   const geo = batch.geometry
   assert.equal(
     geo.drawRange.count,
@@ -403,7 +405,8 @@ test('soldiers and camps use one draw per kind with independent gaits, hinges an
     const geo = batch.geometry,
       table = waveTable(batch)
     for (const item of [geo, batch.material, table]) item.addEventListener('dispose', () => disposed++)
-    assert(!batch.castShadow)
+    assert(batch.castShadow)
+    assert(batch.customDepthMaterial instanceof T.MeshDepthMaterial)
     assert(batch.receiveShadow)
     assert.equal(geo.instanceCount, 13)
     const rows = units.filter(({ u }) => u.kind === kind)

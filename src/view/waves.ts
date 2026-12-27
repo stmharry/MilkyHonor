@@ -1,5 +1,7 @@
 import * as T from 'three'
+import type { UploadStage } from './upload.ts'
 import type { Unit } from '../sim/types.ts'
+import { applyPieceFinish } from './pieces/finish.ts'
 
 // Every vertex of a soldier belongs to exactly one hinge. Each row of this
 // texture holds one soldier's pose, in world space, including scale and facing.
@@ -8,10 +10,36 @@ export function poseTable(joints: number, rows: number) {
   return new T.DataTexture(new Float32Array(16 * joints * rows), 4 * joints, rows, T.RGBAFormat, T.FloatType)
 }
 
-type Soldier = T.SkinnedMesh<T.BufferGeometry, T.MeshPhongMaterial>
+type Soldier = T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial | T.MeshPhongMaterial>
+
+const poseVertex = `
+        ivec2 k = ivec2(int(hinge) * 4, gl_InstanceID);
+        mat4 joint = mat4(
+          texelFetch(waveBones, k, 0),
+          texelFetch(waveBones, k + ivec2(1, 0), 0),
+          texelFetch(waveBones, k + ivec2(2, 0), 0),
+          texelFetch(waveBones, k + ivec2(3, 0), 0)
+        );
+`
+
+function waveDepth(table: { value: T.DataTexture }) {
+  const depth = new T.MeshDepthMaterial()
+  depth.onBeforeCompile = (shader) => {
+    shader.uniforms.waveBones = table
+    shader.vertexShader =
+      'uniform highp sampler2D waveBones; attribute float hinge;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+        ${poseVertex}
+        vec3 transformed = (joint * vec4(position,1.)).xyz;`,
+      )
+  }
+  return depth
+}
 
 function waveMaterial(table: { value: T.DataTexture }) {
-  const material = new T.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0x282120 })
+  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.53, metalness: 0.09 })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.waveBones = table
     shader.vertexShader =
@@ -35,13 +63,7 @@ function waveMaterial(table: { value: T.DataTexture }) {
           '#include <beginnormal_vertex>',
           `
         #include <beginnormal_vertex>
-        ivec2 k = ivec2(int(hinge) * 4, gl_InstanceID);
-        mat4 joint = mat4(
-          texelFetch(waveBones, k, 0),
-          texelFetch(waveBones, k + ivec2(1, 0), 0),
-          texelFetch(waveBones, k + ivec2(2, 0), 0),
-          texelFetch(waveBones, k + ivec2(3, 0), 0)
-        );
+        ${poseVertex}
         objectNormal = mat3(joint) * objectNormal;
       `,
         )
@@ -53,11 +75,12 @@ function waveMaterial(table: { value: T.DataTexture }) {
         '#include <emissivemap_fragment>\n totalEmissiveRadiance += hitLight;',
       )
   }
+  applyPieceFinish(material)
   return material
 }
 
 class Wave {
-  readonly mesh: T.Mesh<T.InstancedBufferGeometry, T.MeshPhongMaterial>
+  readonly mesh: T.Mesh<T.InstancedBufferGeometry, T.MeshStandardMaterial>
   private table: { value: T.DataTexture }
   private state: T.InstancedBufferAttribute
   private otherReady = false
@@ -69,19 +92,20 @@ class Wave {
     const source = first.geometry
     const geo = new T.InstancedBufferGeometry()
     geo.setIndex(source.index!.clone())
-    for (const attr of ['position', 'normal', 'color'])
+    for (const attr of ['position', 'normal', 'color', 'finish'])
       geo.setAttribute(attr, source.getAttribute(attr).clone())
     geo.setAttribute('otherColor', source.getAttribute('color').clone())
     const skin = source.getAttribute('skinIndex')
     const hinge = new Uint8Array(skin.count)
     for (let i = 0; i < skin.count; i++) hinge[i] = skin.getX(i)
     geo.setAttribute('hinge', new T.BufferAttribute(hinge, 1))
-    this.table = { value: poseTable(first.skeleton.bones.length, 8) }
-    this.state = new T.InstancedBufferAttribute(new Float32Array(8 * 4), 4).setUsage(T.DynamicDrawUsage)
+    this.table = { value: poseTable(first.skeleton.bones.length, 24) }
+    this.state = new T.InstancedBufferAttribute(new Float32Array(24 * 4), 4).setUsage(T.DynamicDrawUsage)
     geo.setAttribute('soldier', this.state)
     this.mesh = new T.Mesh(geo, waveMaterial(this.table))
     this.mesh.name = 'wave-' + first.parent!.name
-    this.mesh.receiveShadow = true
+    this.mesh.customDepthMaterial = waveDepth(this.table)
+    this.mesh.castShadow = this.mesh.receiveShadow = true
     // The match already checks camera and team vision. The bind-space sphere
     // does not cover all the independently positioned instances in this draw.
     this.mesh.frustumCulled = false
@@ -132,6 +156,7 @@ class Wave {
     this.mesh.removeFromParent()
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
+    this.mesh.customDepthMaterial?.dispose()
     this.table.value.dispose()
   }
 }
@@ -144,6 +169,23 @@ export class Waves {
   constructor(private scene: T.Scene) {}
   begin() {
     for (const wave of this.waves) if (wave) wave.mesh.geometry.instanceCount = 0
+  }
+  warm(stage: UploadStage, slot: number, soldier: Soldier, side: Unit['team']) {
+    let wave = this.waves[slot]
+    if (wave) {
+      // Prime opponent colours while retaining any visible rows.
+      const count = wave.mesh.geometry.instanceCount
+      wave.add(soldier, side)
+      wave.mesh.geometry.instanceCount = count
+      return
+    }
+    this.waves[slot] = wave = new Wave(soldier, side)
+    wave.add(soldier, side)
+    wave.flush()
+    stage.draw(wave.mesh)
+    wave.mesh.geometry.instanceCount = 0
+    wave.mesh.visible = false
+    this.scene.add(wave.mesh)
   }
   add(slot: number, soldier: Soldier, side: Unit['team']) {
     let wave = this.waves[slot]

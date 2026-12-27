@@ -1,7 +1,10 @@
 import * as T from 'three'
-import type { HeroId, Look } from '../sim/types.ts'
+import { ACCESSORIES, SKINS, type HeroId, type Look } from '../sim/types.ts'
 import type { Actor as Rig } from './contracts.ts'
-import { dress, dye } from './cosmetics.ts'
+import { clearOrnaments, dress } from './cosmetics.ts'
+import { clearCompanionCache } from './companions/rig.ts'
+import { clearForms } from './form.ts'
+import { acquire } from './cache.ts'
 import { Hero } from './hero.ts'
 import { companionArt } from './companions.ts'
 
@@ -23,6 +26,15 @@ const stature:Record<HeroId,number>={
 // Measure once in the full standing pose, before changing detail or moving
 // into the world. Keep the renderer's transform independent of rig scale.
 const bounds = new Map<HeroId,T.Box3>()
+
+/** Drop CPU templates at surface shutdown. Live actors keep their leases. */
+export function clearActorCache():void {
+  bounds.clear()
+  clearCompanionCache()
+  clearForms()
+  clearOrnaments()
+}
+
 export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
   const rig = hero==='frog'||hero==='powder' ? new Hero(hero==='powder') : companionArt(hero)
   const root = new T.Group()
@@ -38,15 +50,34 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
   }
   rig.root.position.y = -box.min.y
   const mesh = rig.root.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh
-  const accessory = look.accessory && dress(mesh,hero,look.accessory)
-  const skin = look.skin
-  const painted = new Set<T.BufferGeometry>()
+  // Keep even untrusted looks within the finite cache key space.
+  const accessory = look.accessory && ACCESSORIES.includes(look.accessory) ? dress(mesh,hero,look.accessory) : undefined
+  const skin = look.skin && SKINS.includes(look.skin) ? look.skin : 'classic'
+  const leases:ReturnType<typeof acquire>[]=[]
+  const materials=new Set<T.Material>()
+  rig.root.traverse(node=>{
+    if(!(node instanceof T.Mesh))return
+    for(const material of [node.material].flat())materials.add(material)
+    if(node===mesh)return
+    const lease=acquire(node)
+    node.geometry=lease.geometry
+    leases.push(lease)
+  })
+  // A rig selects its unpainted template and contact samples first. Keep
+  // each visited resolution until disposal so repeated switches are free.
+  const levels:T.BufferGeometry[]=[]
+  let current:boolean|undefined
   function setDetail(low:boolean) {
+    if(current===low)return
+    current=low
     rig.detail(low)
-    if (skin && skin!=='classic' && !painted.has(mesh.geometry)) {
-      dye(mesh,skin)
-      painted.add(mesh.geometry)
+    const slot=Number(low)
+    if(!levels[slot]){
+      const lease=acquire(mesh,skin)
+      levels[slot]=lease.geometry
+      leases.push(lease)
     }
+    mesh.geometry=levels[slot]
   }
   setDetail(compact)
   root.updateMatrixWorld(true)
@@ -60,16 +91,8 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
       if (disposed) return
       disposed = true
       root.removeFromParent()
-      // Both samplings of the frog surface can have live GPU buffers.
-      const geometries = new Set(rig instanceof Hero ? rig.skins : [])
-      const materials = new Set<T.Material>()
-      rig.root.traverse(node=>{
-        if (!(node instanceof T.Mesh)) return
-        geometries.add(node.geometry)
-        for (const material of [node.material].flat()) materials.add(material)
-        if (node instanceof T.SkinnedMesh) node.skeleton.dispose()
-      })
-      for (const geometry of geometries) geometry.dispose()
+      mesh.skeleton.dispose()
+      for (const lease of leases) lease.release()
       for (const material of materials) material.dispose()
       root.clear()
     }

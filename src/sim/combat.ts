@@ -231,7 +231,14 @@ export class Combat {
         g.add(clone)
         return clone
       },
-      fx: (tag, at, radius, to) => g.event('effect', self, at, { tag, radius, to: to && pos(to) }),
+      fx: (tag, at, radius, to) => {
+        // Capture the identity before pos() flattens a victim to a point.
+        // A lit tile may still contain a hidden hero.
+        const anchor = at !== self && 'id' in at ? at : to
+        const target = anchor && 'id' in anchor && typeof anchor.id === 'number' &&
+          g.get(anchor.id) === anchor ? anchor.id : 0
+        g.event('effect', self, at, { tag, radius, target, to: to && pos(to) })
+      },
       projectile: (tag, target, speed, land) => this.projectile(self, tag, target, speed, land),
       roll: (chance) => g.random() < chance,
       repeat: (hero, slot, aim, target) => {
@@ -373,7 +380,7 @@ export class Combat {
             dist(v, other) < 3.1
           )
             this.damage(u, other, amount * 0.55, { type: 'magic', tag: u.kind })
-        this.g.event('effect', u, v, { tag: u.kind, radius: 3.1 })
+        this.g.event('effect', u, v, { tag: u.kind, radius: 3.1, target: v.id })
       }
     }
     if (ranged) this.projectile(u, tag, v, building(u) ? 18 : 21, impact)

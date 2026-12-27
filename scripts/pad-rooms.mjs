@@ -10,8 +10,8 @@ await playTest(
   async ({ page, watch, shot, ready, site, newContext }) => {
     const host = watchSeat(page)
     const p = await joyCon(page)
-    const guestCtx = await newContext(852, 393)
-    const tvCtx = await newContext(960, 540)
+    const guestCtx = await newContext(852, 393, { separateDevice: true })
+    const tvCtx = await newContext(960, 540, { separateDevice: true })
     async function foreground(view) {
       await view.bringToFront()
       await view.evaluate(

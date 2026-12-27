@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Arena } from '../sim/types.ts'
+import type { Arena, Unit } from '../sim/types.ts'
 import { add, dir, dist } from '../sim/math.ts'
 import { gardenSurface } from './terrain/light.ts'
 import { courts } from './terrain/courts.ts'
@@ -8,32 +8,54 @@ import { paving, margin } from './terrain/paving.ts'
 import { floorMaps } from './terrain/paving-cache.ts'
 import { sunweave } from './terrain/sunweave.ts'
 
-// A repeatable plate of curved glints and broad, overlapping ribbons. Two
-// samples drift across one another on the river and the surrounding lagoon.
+// One small periodic plate. R marks curved crests, G stores signed swell
+// about 0.5, B carries a much broader field for drifting cloud shadows.
 function reflections() {
   const random = sampler(417)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 256
   const c = canvas.getContext('2d', { willReadFrequently: true })!
-  c.fillStyle = '#111'
+  c.fillStyle = '#008000'
   c.fillRect(0, 0, 256, 256)
-  for (let i = 0; i < 142; i++) {
-    const x = random() * 256,
-      y = random() * 256,
-      r = 4 + random() * 22
-    c.fillStyle = i < 55 ? '#94949452' : i % 3 ? '#dbdbdb85' : '#fff'
-    for (const dx of [-256, 0, 256])
-      for (const dy of [-256, 0, 256]) {
-        const a = x + dx,
-          b = y + dy
-        if (a + r < 0 || a - r > 256 || b + 20 < 0 || b - 20 > 256) continue
-        c.beginPath()
-        c.moveTo(a - r, b)
-        c.quadraticCurveTo(a, b + 7, a + r, b - 2)
-        c.quadraticCurveTo(a, b + (i < 55 ? -16 : 2), a - r, b)
-        c.fill()
-      }
+
+  function layer(count: number, size: number, aspect: number, stops: [number, string][]) {
+    const tint = c.createRadialGradient(0, 0, 0, 0, 0, 1)
+    for (const [stop, color] of stops) tint.addColorStop(stop, color)
+    c.fillStyle = tint
+    for (let i = 0; i < count; i++) {
+      const x = random() * 256,
+        y = random() * 256
+      const r = size * (0.35 + random() * 0.65)
+      const h = r * aspect * (0.55 + random() * 0.45)
+      const angle = (random() - 0.5) * 0.62
+      for (const dx of [-256, 0, 256])
+        for (const dy of [-256, 0, 256]) {
+          const a = x + dx,
+            b = y + dy
+          if (a + r < 0 || a - r > 256 || b + r < 0 || b - r > 256) continue
+          c.save()
+          c.translate(a, b)
+          c.rotate(angle)
+          c.scale(r, h)
+          c.fillRect(-1, -1, 2, 2)
+          c.restore()
+        }
+    }
   }
+  layer(142, 37, 0.37, [
+    [0, '#001800cf'],
+    [0.36, '#084700e0'],
+    [0.52, '#347a00e6'],
+    [0.61, '#ffb700ed'],
+    [0.7, '#30fc00ca'],
+    [1, '#00800000'],
+  ])
+  c.globalCompositeOperation = 'lighter'
+  layer(42, 74, 0.93, [
+    [0, '#000057'],
+    [0.45, '#00002c'],
+    [1, '#000000'],
+  ])
   const texture = new THREE.CanvasTexture(canvas)
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   return texture
@@ -102,29 +124,38 @@ export function makeTerrain(arena: Arena, compact = false) {
     }
     for (let i = -12; i < length + 12; i += 5.54 + random() * 3.4) {
       const d = 10 + random() * 4
-      art.cliff(
-        x + i * dx + dz * d,
-        z + i * dz - dx * d,
-        3.6 + random() * 2.81,
-        2.5 + random() * 4.7,
-        Math.floor(random() * 50),
-        true,
-      )
+      const tx = x + i * dx + dz * d,
+        tz = z + i * dz - dx * d
+      const width = 3.6 + random() * 2.81
+      const rise = 2.5 + random() * 4.7
+      const terrain = Math.floor(random() * 50)
+      // Occasional planted terraces step down from the outcrop, framing
+      // the waterfall mouths and the gaps between the closer islets.
+      if (terrain % 4 === 0) art.cliff(tx, tz, width * 0.87, rise * 0.84, terrain)
+      else art.ridge(tx, tz, width, rise, false)
     }
     for (let i = -24; i < length + 24; i += 7 + random() * 4.6) {
       const d = 19 + random() * 6
-      art.cliff(x + i * dx + dz * d, z + i * dz - dx * d, 4 + random() * 4, 3 + random() * 5.1, 0, true)
+      art.ridge(x + i * dx + dz * d, z + i * dz - dx * d, 4 + random() * 4, 3 + random() * 5.1, true)
     }
     for (let i = 0.4; i < length; i += 0.62 + random() * 0.85) {
       const d = 0.25 + random() * 0.42
-      art.tuft(x + i * dx + dz * d, 0.006, z + i * dz - dx * d, 0.25 + random() * 0.32, random() < 0.51)
+      const size = 0.25 + random() * 0.32
+      const blossom = random() < 0.51
+      if (!duel) art.tuft(x + i * dx + dz * d, 0.006, z + i * dz - dx * d, size, blossom)
     }
   }
 
+  if (duel) {
+    for (const x of [-1.7, w + 1.7]) {
+      pads(x, h / 2 - 5.36)
+      pads(x, h / 2 + 5.95)
+    }
+  }
   courts(arena, art)
   const scenery = art.finish(root)
   const { map, companion: ripple, release } = floorMaps(paving(arena, art.islands, compact), reflections)
-  const ground = new THREE.MeshLambertMaterial({ map })
+  const ground = new THREE.MeshStandardMaterial({ map })
   const extent = new THREE.Vector2(w + margin * 2, h + margin * 2)
   // Clamp the uniform outermost strip of ocean to extend the painted map
   // into the distance, while keeping the water pattern in world coordinates.
@@ -141,10 +172,10 @@ export function makeTerrain(arena: Arena, compact = false) {
   let disposed = false
   return {
     root,
-    update(time: number, camera: THREE.Camera, low: boolean, level = low ? 2 : 0) {
+    update(time: number, camera: THREE.Camera, low: boolean, level = low ? 2 : 0, units?: readonly Unit[]) {
       tier.value = level
       clock.value = time
-      return 1 + scenery.detail(low, camera) // shore and visible strips
+      return 1 + scenery.detail(low, camera, units) // shore and visible strips
     },
     dispose() {
       if (disposed) return

@@ -24,9 +24,11 @@ export async function playTest(
     await once(game.server, 'listening')
   }
   const site = process.env.SITE || 'http://127.0.0.1:' + game.server.address().port + '/'
-  const b = mobileWebKit
-    ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
-    : await browser()
+  const launch = () => mobileWebKit
+    ? webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
+    : browser()
+  const b = await launch()
+  const browsers = [b]
   try {
     console.log(
       label,
@@ -34,9 +36,13 @@ export async function playTest(
       b.version(),
       mouse ? 'desktop mouse' : mobileWebKit ? 'iPhone 13 emulation' : 'touch viewport',
     )
-    const newContext = (width, height) => {
+    const newContext = async (width, height, { separateDevice = false } = {}) => {
+      // Keep independent player and TV devices on separate GL queues. A full
+      // desktop SwiftShader frame can otherwise starve the second context.
+      const host = separateDevice ? await launch() : b
+      if (host !== b) browsers.push(host)
       const viewport = { width, height }
-      return b.newContext({
+      return host.newContext({
         ...(mobileWebKit && !mouse ? { ...devices['iPhone 13'], screen: viewport } : {}),
         viewport,
         hasTouch: !mouse,
@@ -50,7 +56,10 @@ export async function playTest(
     const watch = (p) => watchBrowser(p, site, errors)
     watch(page)
     const ready = async (p = page) => {
-      await p.locator('#loading').waitFor({ state: 'hidden' })
+      // A cold software WebGL context stages both shadow variants for ten
+      // public seats on the loading screen. Keep the shorter interaction
+      // deadline for actual player input and every countdown assertion.
+      await p.locator('#loading').waitFor({ state: 'hidden', timeout: 60000 })
       await p.evaluate(() => document.fonts.ready)
     }
     const shot = async (name, p = page) => {
@@ -87,7 +96,10 @@ export async function playTest(
     assert.deepEqual(errors, [])
     console.log('Passed', label, 'at', site)
   } finally {
-    await b.close()
-    await game?.close()
+    try {
+      await Promise.all(browsers.map((host) => host.close()))
+    } finally {
+      await game?.close()
+    }
   }
 }

@@ -15,6 +15,8 @@ export interface Member extends PickConfig { concealed?:boolean; key:string; con
 export interface AramView {hands:HeroId[]; bench:HeroId[]; dice:number}
 export interface Room {aram?:AramView; code:string; mode:Mode; host:string; members:Member[]; phase:'lobby'|'match'|'finished'; banned:HeroId[]; round?:number; rules?:PartyRules; draft?:DraftState }
 export interface RoomEvents {
+  /** Set only when play() mounts an arena and calls session.loaded after painting. */
+  waitForScene?: boolean
   status(message:'connecting'|'open'|'retrying'|'closed'):void
   room(room:Room,key:string):void
   /** Fires once on first authoritative frame. Resume should update that session. */

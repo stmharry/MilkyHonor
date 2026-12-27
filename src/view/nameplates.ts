@@ -2,6 +2,21 @@
  * Keep this anchor for both damage numbers and team signals. */
 export type Plate = { x: number; y: number; w: number; h: number }
 
+// Extend only the right edge. Keep the original bar anchor and put the
+// hat count and coin in one column beside it, even on a narrow screen.
+export const bountyWidth = 48
+export function reserveBounty(
+  plate: Plate,
+  barWidth: number,
+  size: number,
+  screen: { width: number; height: number },
+) {
+  plate.w = plate.w / 2 + barWidth / 2 + (4 + bountyWidth + 2) * size
+  plate.h = 36 * size
+  plate.x = Math.max(0, Math.min(plate.x, screen.width - plate.w))
+  plate.y = Math.max(21 * size, Math.min(plate.y, screen.height - 15 * size))
+}
+
 // Search the nearest gap on the current row, then the rows above it. In
 // particular, the hat counter extends well past the end of a hero's HP bar.
 // Moving slightly sideways is preferable to jumping over two entire rows.

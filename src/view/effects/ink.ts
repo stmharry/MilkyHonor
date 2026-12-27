@@ -8,6 +8,7 @@ import {
   MeshBasicMaterial,
   type Scene,
 } from 'three'
+import type { UploadStage } from '../upload.ts'
 import type { Vec } from '../../sim/types.ts'
 
 export const TAU = Math.PI * 2
@@ -65,6 +66,21 @@ export class Ink {
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 4
     scene.add(this.mesh)
+  }
+
+  warm(stage: UploadStage) {
+    const scene = this.mesh.parent
+    this.begin(false)
+    this.gem(this.at(0, 0), 0, 0.08, 0.1, gold, 1)
+    this.end()
+    this.mesh.removeFromParent()
+    try {
+      stage.draw(this.mesh)
+    } finally {
+      this.begin(false)
+      this.end()
+      scene?.add(this.mesh)
+    }
   }
 
   begin(low: boolean) {

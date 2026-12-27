@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Kind, Side, Unit } from '../sim/types.ts'
 import { blue, Part, red, Sculpt, type Motion } from './pieces/sculpt.ts'
+import { applyPieceFinish } from './pieces/finish.ts'
 import { crystal, tower } from './pieces/landmarks.ts'
 import { soldier } from './pieces/soldiers.ts'
 import { boar, boss, crab, guardian, wisp } from './pieces/wild.ts'
@@ -59,7 +60,9 @@ export function makePiece(kind: PieceKind, team: Side, tier: number) {
   const { geometry, joints } = model
   const root = new T.Group()
   root.name = kind
-  const material = new T.MeshPhongMaterial({ vertexColors: true, shininess: 24, specular: 0x282120 })
+  const structure = kind === 'tower' || kind === 'crystal'
+  const material = new T.MeshStandardMaterial({ vertexColors: true, alphaToCoverage: structure })
+  const light = applyPieceFinish(material)
   const mesh = new T.SkinnedMesh(geometry, material)
   const bones = joints.map(() => new T.Bone())
   const bind = joints.map(({ parent, pivot }, i) => {
@@ -73,8 +76,7 @@ export function makePiece(kind: PieceKind, team: Side, tier: number) {
   const skeleton = new T.Skeleton(bones)
   mesh.bind(skeleton)
   const large = kind === 'tyrant' || kind === 'overlord'
-  const structure = kind === 'tower' || kind === 'crystal'
-  mesh.castShadow = structure || large
+  mesh.castShadow = true
   mesh.receiveShadow = true
   mesh.boundingSphere = geometry.boundingSphere!.clone()
   mesh.boundingSphere.radius *= 1.45 // allow full extension on lunges
@@ -94,16 +96,15 @@ export function makePiece(kind: PieceKind, team: Side, tier: number) {
     reset() {
       gait = m.travel = 0
       this.fade(false)
+      light.value = 1
       material.emissive.set(0)
       // All other motion channels and joint offsets are sampled from the
       // new unit by update() before the first draw.
     },
     fade(occluding: boolean) {
-      if (material.transparent === occluding) return
-      material.transparent = occluding
-      material.depthWrite = !occluding
+      // Keep depth, shadow casting and the compiled program stable. With
+      // coverage instead of blending, even many layers leave the hero clear.
       material.opacity = occluding ? 0.31 : 1
-      material.needsUpdate = true
     },
     update(unit: Unit, time: number, dt: number) {
       if (released) return
@@ -124,6 +125,7 @@ export function makePiece(kind: PieceKind, team: Side, tier: number) {
         b.position.copy(bind[i])
         joints[i].pose(b, m)
       }
+      light.value = 1 + .1 * m.breath + .55 * m.attack
       material.emissive.setRGB(0.48 * m.hurt, 0.165 * m.hurt, 0.09 * m.hurt)
     },
     dispose() {

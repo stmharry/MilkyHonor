@@ -46,14 +46,23 @@ export class CombatLabels {
         const dx = side * column * Math.max(62, path.half * 2)
         // A short multi-hit burst already has a few pixels of time offset.
         // Keep enough spacing to fit the next hit in a neighbouring row.
-        const dy = row * 31
+        const dy = row * (path.crit ? 36 : 31)
         const x = path.x + dx,
           y = path.y + dy
-        if (x < path.half || x > b.surface.width - path.half || y < 22 || y > b.surface.height) continue
+        if (
+          x < path.half ||
+          x > b.surface.width - path.half ||
+          y < (path.crit ? 32 : 22) ||
+          y > b.surface.height - (path.crit ? 4 : 0)
+        )
+          continue
         let free = true
         for (const other of this.paths.values()) {
           if (other === path || other.side || other.frame !== this.frame) continue
-          if (Math.abs(x - other.x) < path.half + other.half && Math.abs(y - other.y) < 26) {
+          if (
+            Math.abs(x - other.x) < path.half + other.half &&
+            Math.abs(y - other.y) < (path.crit || other.crit ? 34 : 26)
+          ) {
             free = false
             break
           }
@@ -67,8 +76,8 @@ export class CombatLabels {
             const bar = bars[i]
             if (x + path.half < bar.x || x - path.half > bar.x + bar.w) continue
             if (
-              y + 2 < bar.y - 0.6 * bar.h ||
-              y - (path.crit ? 25 : 18) - rise * 0.65 > bar.y + 0.55 * bar.h + 2
+              y + (path.crit ? 4 : 2) < bar.y - 0.6 * bar.h ||
+              y - (path.crit ? 32 : 18) - rise * 0.65 > bar.y + 0.55 * bar.h + 2
             )
               continue
             free = false
@@ -118,7 +127,7 @@ export class CombatLabels {
         continue
       const heal = e.type === 'heal'
       const crit = !!e.crit
-      const color = heal ? '#81ffa8' : e.target === self ? '#ff987f' : crit ? '#ffd169' : '#fff4c7'
+      const color = heal ? '#81ffa8' : e.target === self ? '#ff987f' : crit ? '#ffe477' : '#fff4c7'
       let path = this.paths.get(e.id)
       if (!path || path.amount !== e.amount || path.color !== color || path.crit !== crit) {
         const text = combatText(e.amount, heal)
@@ -136,7 +145,7 @@ export class CombatLabels {
           text,
           crit,
           color,
-          half: 4 + text.length * (crit ? 8 : 6),
+          half: crit ? 7 + text.length * 10 : 4 + text.length * 6,
         }
         this.paths.set(e.id, path)
       }
@@ -170,11 +179,20 @@ export class CombatLabels {
   }
 
   private paint(c: CanvasRenderingContext2D, crit: boolean) {
-    c.font = crit ? 'italic 900 24px system-ui' : 'italic 900 17px system-ui'
+    c.font = crit ? 'italic 900 28px system-ui' : 'italic 900 17px system-ui'
     for (const path of this.paths.values()) {
       if (path.crit !== crit) continue
       c.globalAlpha = path.alpha
       c.fillStyle = path.color
+      if (crit) {
+        // A deep offset keyline and a thin copper bevel survive both pale
+        // paving and bright spell effects without a shadow blur per glyph.
+        c.lineWidth = 7
+        c.strokeStyle = '#220f20'
+        c.strokeText(path.text, path.x, path.y + 1.5)
+        c.lineWidth = 3
+        c.strokeStyle = '#9c341a'
+      }
       c.strokeText(path.text, path.x, path.y)
       c.fillText(path.text, path.x, path.y)
     }

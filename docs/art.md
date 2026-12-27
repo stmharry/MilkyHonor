@@ -33,7 +33,9 @@ The map should read before its ornaments. Keep the lanes pale and quiet enough t
 
 - **Tea gardens.** Terrace the limestone and plant curved tea rows on the sunny side. Keep the river entrances open. Submerged stone, shore foam and a change from turquoise to deep jade mark the crossing. The buff camps have their own braziers. Tiered stone seats and pillars frame the two boss pools.
 - **Marble causeway.** Keep the rally rune visible between the two grass pockets. Use lotus trim, gold braziers, islands and falling water to frame the short lane, with the darkest tones outside the walking surface.
-- **Sunweave Viaduct.** Fit the gold sun relief into the deck. Red eaves and lanterns mark each gate, jade surrounds the healing alcoves and silk hangs from the parapets. Layers of moving cloud under the arches separate the bridge from the distant peaks.
+- **Sunweave Viaduct.** Fit the gold sun relief into the deck. Swept jade roofs, gilded ridges, vermilion columns and amber lanterns mark each gate, jade surrounds the healing alcoves and silk hangs from the parapets. Layers of moving cloud under the arches separate the bridge from the distant peaks.
+
+The field uses a fine-grained relief map on cut marble and brushed metal. A shared sky reflection runs over lacquer, gilding and faceted gems. Moving glints and a refracted riverbed share the same animated surface. The two banks stay fixed so ripples never move the apparent edge of the land. Keep the high cliffs pale behind the carved foreground. Test the approach behind both bridge gates and the ends of the causeway.
 
 Lotus roofs and crystal facets carry team color. Damage opens fissures and releases sparks. Ginkgo leaves, mist, motes and fountain glints share one instanced mesh. Keep their contrast below the aim indicator and combat effects. The mist at the edge of vision follows the authoritative visibility grid. Never uncover a hidden hero to soften that edge.
 

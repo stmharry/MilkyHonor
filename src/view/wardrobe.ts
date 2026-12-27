@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { UploadStage } from './upload.ts'
 import type { HeroId } from '../sim/types.ts'
 
 type Piece = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
@@ -27,7 +28,17 @@ export class Wardrobe {
   constructor() {
     const mesh = this.mesh
     mesh.name = 'field-accessories'
-    mesh.receiveShadow = true
+    mesh.castShadow = mesh.receiveShadow = true
+    mesh.customDepthMaterial = new T.MeshDepthMaterial()
+    mesh.customDepthMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.worn = { value: this.poses }
+      shader.vertexShader =
+        `uniform mat4 worn[${capacity}]; attribute vec3 fitting;\n` +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          'vec3 transformed=(worn[int(fitting.x)]*vec4(position,1.)).xyz;',
+        )
+    }
     mesh.frustumCulled = false
     mesh.material.onBeforeCompile = (shader) => {
       shader.uniforms.worn = { value: this.poses }
@@ -118,6 +129,16 @@ export class Wardrobe {
     this.dirty = false
   }
 
+  warm(stage: UploadStage) {
+    // Seal the combined vertex layout, including every decoy slot. Battle
+    // will rebuild only the index list for the currently visible fittings.
+    if (!this.mesh.parent) {
+      this.end(stage.scene)
+      this.mesh.removeFromParent()
+      stage.draw(this.mesh)
+    }
+    this.begin()
+  }
   end(scene: T.Scene) {
     if (!this.count) {
       this.mesh.removeFromParent()
@@ -150,6 +171,7 @@ export class Wardrobe {
     this.mesh.removeFromParent()
     this.mesh.geometry.dispose()
     this.mesh.material.dispose()
+    this.mesh.customDepthMaterial?.dispose()
     this.slots.length = 0
     this.poses.length = 0
   }

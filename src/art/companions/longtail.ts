@@ -221,8 +221,7 @@ function tail(r:Rig){
 
 // Blend the roots of the limbs into the long torso. Independent loops at
 // the arm and hip can then flex without leaving a hard lighting seam.
-function roots(actor:Actor){
-  const mesh=actor.root.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh
+function roots(mesh:T.SkinnedMesh){
   const {position,normal,skinIndex}=mesh.geometry.attributes
   const q=new T.Vector3(),p=new T.Vector3(),n=new T.Vector3()
   for(let i=0;i<position.count;i++){
@@ -243,7 +242,6 @@ function roots(actor:Actor){
       normal.setXYZ(i,p.x,p.y,p.z)
     }
   }
-  return actor
 }
 
 export function veilArt():Actor {
@@ -256,6 +254,5 @@ export function veilArt():Actor {
   }
   lip(r)
   tail(r)
-  const actor=roots(r.finish(.71))
-  return actor
+  return r.finish(.71,true,roots)
 }

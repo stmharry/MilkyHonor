@@ -2,6 +2,7 @@
 // values used in DOM attributes in their native types at the wire boundary.
 import { ACCESSORIES, HERO_IDS, LANES, MODES, SKINS, SPELLS, type Frame, type Kind, type Unit } from '../sim/types.ts'
 import { augments, stages } from '../sim/augments.ts'
+import { shutdownBounty } from '../sim/bounty.ts'
 import type { Room } from './api.ts'
 
 const kinds = new Set<Kind>([
@@ -50,6 +51,8 @@ export function checkUnit(u: Unit) {
     (u.skin !== undefined && !SKINS.includes(u.skin)) ||
     (u.accessory !== undefined && !ACCESSORIES.includes(u.accessory)) ||
     !serial(u.level) || !serial(u.target) || !serial(u.owner) ||
+    !u.state || typeof u.state !== 'object' || Array.isArray(u.state) ||
+    (u.state.streak !== undefined && !serial(u.state.streak)) ||
     !Number.isFinite(u.x) || !Number.isFinite(u.z) || !Number.isFinite(u.hp) || !Number.isFinite(u.mp) ||
     !Number.isFinite(u.gold) || !Number.isFinite(u.xp) || !Number.isFinite(u.stats.hp) ||
     !Array.isArray(u.cd) || u.cd.length !== 3 || !u.cd.every(Number.isFinite) ||
@@ -71,9 +74,13 @@ export function checkRoster(rows: Unit[]) {
 
 export function checkEvents(events: Frame['events']) {
   for (const event of events) {
+    const claim = shutdownBounty(event.shutdown)
     if (!identifier(event.id) || !(team(event.team) || event.team === 2) ||
       !serial(event.source) || !serial(event.target) || !Number.isFinite(event.time) ||
       typeof event.type !== 'string' || (event.tag !== undefined && typeof event.tag !== 'string') ||
+      (event.streak !== undefined && !serial(event.streak)) ||
+      (event.shutdown !== undefined && (event.type !== 'kill' || !claim)) ||
+      (event.bounty !== undefined && (!claim || event.bounty !== claim)) ||
       (event.amount !== undefined && !Number.isFinite(event.amount))) throw Error('Invalid event')
   }
   return events

@@ -32,6 +32,7 @@ type Seat = {
   token: string
   peer?: Peer
   ready: boolean
+  warmup?: true
   // A reconnect may have missed the old final packet while someone else
   // returned to the lobby. Retain that seat's private terminal view only.
   pending?: string
@@ -53,6 +54,7 @@ type Table = {
   draft?: PartyDraft
   aram?: [AramDeck, AramDeck]
   loadingUntil?: number
+  preparing?: Set<Seat>
   finishedAt?: number
   expires: number
   viewerUntil?: number
@@ -175,12 +177,14 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
       }
       seat.id = seat.ack = 0
       seat.tick = -1
+      seat.warmup = undefined
       seat.queue.length = 0
       seat.signalBudget = new SignalBudget()
     }
     t.round++
     t.game = undefined
     t.loadingUntil = undefined
+    t.preparing = undefined
     t.history = [new Snapshots(), new Snapshots()]
     t.next = 0
     t.finishedAt = t.viewerUntil = t.tailUntil = undefined
@@ -240,6 +244,7 @@ function announce(t: Table, now: number, recipient?: Seat) {
       encode({
         type: 'room',
         room: { ...room, members, aram },
+        warmup: room.phase === 'lobby' || t.preparing?.has(s) ? true : undefined,
         key: s.key,
         token: s === recipient ? s.token : undefined,
       }),
@@ -278,8 +283,17 @@ function broadcast(t: Table, now: number, final = false) {
 
 type Completed = (frame: Frame, timeline: Timeline, seats: ReadonlySet<number>) => void
 
+// Keep the first snapshot available while the players compile their own scenes.
+// Each seat releases once. Spectators and replacement sockets never add time.
+function loaded(t: Table, s: Seat, now: number) {
+  if (!t.preparing?.delete(s) || t.preparing.size) return
+  t.preparing = undefined
+  t.next = Math.min(t.next, now + stepMs)
+}
+
 function advance(t: Table, now: number, completed?: Completed) {
   const game = t.game!
+  t.preparing = undefined
   // Limit catch-up after scheduling stalls. Never let a busy room monopolize
   // the event loop, and never enlarge a physics step.
   for (let n = 0; n < 4 && now >= t.next; n++) {
@@ -400,6 +414,7 @@ export class Rooms {
       // authority before closing it, including for late close callbacks.
       this.links.delete(old)
       old.close()
+      loaded(table, seat, now)
     }
     seat.peer = peer
     seat.queue = []
@@ -427,6 +442,7 @@ export class Rooms {
     this.links.delete(peer)
     const { table: t, seat: s } = link
     s.peer = undefined
+    loaded(t, s, now)
     if (!t.draft) s.ready = false
     s.until = leave ? 0 : now + (t.game ? 90_000 : 20_000)
     if (leave) s.token = ''
@@ -559,6 +575,11 @@ export class Rooms {
     }
     if (!link) return 'expired'
     const { table: t, seat: s } = link
+    if (c.type === 'loaded') {
+      // An old tab can finish painting after timeout or settlement.
+      if (t.round === c.round) loaded(t, s, now)
+      return
+    }
     if (c.type === 'ping') {
       peer.send(encode({ type: 'pong', nonce: c.nonce }))
       return
@@ -684,9 +705,11 @@ export class Rooms {
         break
       case 'ready':
         s.ready = c.ready
+        s.warmup = c.warmup
         break
       case 'start': {
         if (t.host !== s.key) return 'host'
+        s.warmup = c.warmup
         if (t.draft && !t.draft.locked) return 'not-ready'
         if (
           t.seats.some((other) => other.pending || !other.peer || (!t.draft && other !== s && !other.ready))
@@ -719,7 +742,10 @@ export class Rooms {
         t.seats.forEach((seat, i) => {
           seat.id = game.players[i]
         })
-        t.next = now + stepMs
+        // Unanimous opt-in keeps mixed-version rooms on their normal clock.
+        // The fixed deadline is also the next wake-up if a tab stops answering.
+        if (t.seats.every((seat) => seat.warmup)) t.preparing = new Set(t.seats)
+        t.next = now + stepMs + (t.preparing ? 35_000 : 0)
         t.expires = now + 90 * 60_000
         announce(t, now)
         broadcast(t, now)

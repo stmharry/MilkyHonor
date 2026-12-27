@@ -13,7 +13,7 @@ type Panel={start:number;end:number;kind:Surface}
 
 export class Finish {
   areas:Panel[]=[]
-  apply(mesh:T.SkinnedMesh<T.BufferGeometry,T.MeshStandardMaterial>){
+  paint(mesh:T.SkinnedMesh<T.BufferGeometry,T.MeshStandardMaterial>){
     const {geometry,material}=mesh
     const data=new Uint8Array(3*geometry.attributes.position.count)
     function dye(start:number,end:number,paint:readonly number[]){
@@ -26,6 +26,9 @@ export class Finish {
     dye(0,data.length,[material.roughness,.493,.047])
     for(const area of this.areas)dye(area.start,area.end,response[area.kind])
     geometry.setAttribute('finish',new T.BufferAttribute(data,3,true))
+  }
+
+  apply({geometry,material}:T.SkinnedMesh<T.BufferGeometry,T.MeshStandardMaterial>){
     const base=material.onBeforeCompile.bind(material)
     const marked=geometry.hasAttribute('mark')
     material.customProgramCacheKey=()=>marked?'traveller-mark':'traveller'

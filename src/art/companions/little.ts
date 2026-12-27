@@ -74,7 +74,6 @@ function join(a:number,b:number,k:number) {
   return min(a,b)-h*h/(4*k)
 }
 
-const samples:Point[]=[]
 // Trace rays from the middle of the star, keeping a single uninterrupted
 // grid across both shoulders, the arch between the feet and the soles.
 function surface(v:number,a:number):Point {
@@ -111,11 +110,10 @@ function star(r:Rig,cue:Cue) {
   const [left,right]=sides.map(s=>limbs(r,s,cue))
   const warm=wash(0xffcf2f,0xffdf41,.12,1.4), sole=new Color(0xffed84)
   const start=r.positions.length
-  let index=0, joint=0, weight=0
+  let joint=0, weight=0
   r.bind=()=>[body,joint,weight]
   r.rings(40,112,(v,_,a)=>{
-    // All actors trace the same rest surface, so solve it only once.
-    const point=(samples[index++]??=surface(v,a))
+    const point=surface(v,a)
     const [x,y]=point, side=x<0?left:right
     if(y<.568){
       joint=side.foot

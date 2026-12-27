@@ -5,6 +5,8 @@ import { settle, unit } from '../src/sim/units.ts'
 import { Battle } from '../src/view/battle.ts'
 import { Surface } from '../src/view/surface.ts'
 
+import { moments, moment } from './field-moments.mjs'
+
 const views = {
   classic: [
     ['mid', 46, 66, 'lane'],
@@ -32,6 +34,33 @@ const views = {
     ['sanctuary', 8, 15, 'spawn'],
     ['lagoon', 25, 7],
     ['tower', 46, 16, 'damage'],
+  ],
+}
+// Keep close views and edge-of-map checks separate from the historical
+// 21-camera tour so existing before/after sets keep identical framing.
+const vistas = {
+  classic: [
+    ['crossing', 57, 55, 12],
+    ['canopy', 21, 97, 13],
+    ['headwaters', 56, 0, 25],
+    ['east-bank', 104, 6, 24],
+    ['amphitheatre', 77, 77, 13],
+    ['temple', 34, 35, 13],
+  ],
+  aram: [
+    ['west-stairs', 0, 16, 26],
+    ['east-stairs', 94, 16, 26],
+    ['colonnade', 41, 2, 29],
+    ['sea-of-clouds', 49, 31, 38],
+    ['roof', 0, 16, 12],
+    ['deck', 29, 16, 12],
+  ],
+  duel: [
+    ['lotus', 4, 15, 12],
+    ['eastern-lagoon', 59, 15, 25],
+    ['islands', 6, 10, 27],
+    ['cascade', 25, 0, 21],
+    ['sun-stone', 32, 15, 12],
   ],
 }
 // Additional stress checkpoints are separate from the paired camera tour.
@@ -69,6 +98,14 @@ CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
   return fillText.call(this, text, ...args)
 }
 let bins = {}
+// Count target changes, not just casters. A camera over water can have no
+// solid silhouette, but a reused shadow would still smear after a pan.
+let shadowWrites = 0
+const target = gl.setRenderTarget
+gl.setRenderTarget = function (texture, ...args) {
+  if (texture && texture === battle?.sun.shadow.map) shadowWrites++
+  return target.call(this, texture, ...args)
+}
 const submit = gl.renderBufferDirect
 gl.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
   const calls = this.info.render.calls
@@ -102,16 +139,24 @@ function check() {
 }
 let game, battle
 const angle = 1 / 60
-function begin(mode, quality, stress) {
+let actions = false
+function begin(mode, quality, stress, live, scenic) {
+  actions = live
   if (battle) throw Error('Unreleased arena')
   surface.quality(quality)
   game = new Game({ mode, players: [], seed: 186 })
   battle = new Battle(surface, game.arena, 0, 'tw')
-  return (stress ? sieges[mode] : views[mode]).map(([name]) => name)
+  return (scenic ? vistas[mode] : live ? moments[mode] : stress ? sieges[mode] : views[mode]).map(
+    ([name]) => name,
+  )
 }
 function render(name, span = 0) {
   const { mode } = game.arena
-  const stops = views[mode].concat(sieges[mode])
+  if (actions) {
+    const { frame, me, x, z } = moment(battle, mode, name)
+    return capture(name, mode, x, z, surface.height / battle.ppm, () => battle.draw(frame, me, 0))
+  }
+  const stops = views[mode].concat(sieges[mode], vistas[mode])
   const index = stops.findIndex((row) => row[0] === name)
   const [, x, z, action] = stops[index]
   const frame = structuredClone(game.world)
@@ -119,7 +164,7 @@ function render(name, span = 0) {
   frame.tick = frame.time * 20
   const view = {
     focus: { x, z },
-    span: span || (action === 'wide' ? 26 : 17.5),
+    span: span || (typeof action === 'number' ? action : action === 'wide' ? 26 : 17.5),
     vision: action === 'fog' ? 0 : 'full',
   }
   const { roster } = frame
@@ -233,14 +278,25 @@ function render(name, span = 0) {
   } else if (action === 'spawn') {
     add(roster[0], 2.7, 2.7)
   }
+  return capture(name, mode, x, z, view.span, () => battle.spectate(frame, angle, view))
+}
+function capture(name, mode, x, z, span, renderFrame) {
   // Include a fresh shadow frame as well as an unchanged view.
   const draws = []
   for (let i = 0; i < 3; i++) {
     bins = {}
+    shadowWrites = 0
     counter.length = 0
     gl.info.reset()
-    battle.spectate(frame, angle, view)
-    draws.push({ bins, calls: gl.info.render.calls, triangles: gl.info.render.triangles })
+    renderFrame()
+    draws.push({
+      bins,
+      shadowWrites,
+      shadow: battle.sun.shadow.map?.width ?? 0,
+      height: battle.sun.shadow.map?.height ?? 0,
+      calls: gl.info.render.calls,
+      triangles: gl.info.render.triangles,
+    })
   }
   check()
   return {
@@ -248,8 +304,10 @@ function render(name, span = 0) {
     mode,
     x,
     z,
-    span: view.span,
+    span,
     draws,
+    density: gl.getPixelRatio(),
+    buffer: [gpu.drawingBufferWidth, gpu.drawingBufferHeight],
     visible: battle.labels.length,
     hats: counter.slice(),
     ...gl.info.memory,

@@ -1,5 +1,75 @@
 # Performance measurements
 
+## 2.2.0 · Flagship rendering
+
+Optimize the field for iPhone 17/18 and Apple Silicon Macs. The target is 60 FPS, or 16.67 ms end to end. Keep the sun, sculpted silhouettes, polished stone and readable heroes at the highest tier. Treat draw counts as diagnostics. A fixed draw limit can hide missing trees, clothing or shadows.
+
+| Setting | Maximum pixel ratio | Framebuffer limit | Shadow map |
+| --- | ---: | ---: | ---: |
+| Detail | 3 | 8.4 MP | 2048 × 2048 |
+| Auto, high | 3 | 5.4 MP | 2048 × 2048 |
+| Auto, medium | 2 | 2.75 MP | 1024 × 1024 |
+| Battery and lowest Auto tier | 1.125 | 1 MP | Off |
+
+The camera bounds the light in world space and snaps it to texels. Three r188 supplies its soft filter through `PCFShadowMap`. The sun refreshes once per displayed field frame. The gallery uses its own exposure. The effect of wind on the depth pass and the visible pass must agree. Adaptive resolution changes preserve the selected rig geometry.
+
+Auto evaluates sustained frame pacing. An isolated pause over 450 ms has no effect. A sequence of stalls can reduce quality even if submission itself takes only a few milliseconds. Dropping shadows changes the shader signature. Auto prepares both lit variants privately so a change in quality before the first fight will not compile opponents on sight. Fixed settings warm their selected variant alone.
+
+### Stress scenes
+
+Chromium 148 and WebKit 27.2 reported the same peak submissions in the echo scene with outfits, copies and full waves. ARAM also included full hat stacks. Each cell shows total draws with the shadow draws in parentheses.
+
+| Setting and camera | Classic | ARAM |
+| --- | ---: | ---: |
+| Auto at normal distance | 69 (27) | 104 (41) |
+| Auto at 38 m | 93 (42) | 110 (44) |
+| Detail at 38 m, 1280 × 360 | 98 (42) | 120 (48) |
+| Battery at 38 m, 1280 × 360 | 69 (0) | 77 (0) |
+
+The first two rows use the higher count across phone and desktop or TV. The widest Detail view submitted up to 2.33 million triangles including depth. A separate six-camera check across all three arenas at 852 × 393 and 3× pixel ratio produced a 2556 × 1179 buffer and a 2048-square shadow map in both engines. These are software-renderer workload measurements. Compare frame pacing on hardware before choosing a new default.
+
+### First contact
+
+The old renderer constructed missing enemies, gear and wave pieces on first sight. Approaching within ten metres could then construct a second mesh. Match setup now stages the public roster, applicable copies, clothes, hats, units and effects across animation frames. A private scene exercises shaders and buffer uploads with no writes to the field. Staging moves work into load time. Count it separately from frame submissions.
+
+Measure the first approach in a fresh context, then a rematch on the same surface. The fixture shows five opponents, a wave of ten soldiers, the first hats and a cast. It crosses the old detail boundary, creates copies, hides the opponents and returns them to sight. Accessing a hidden seat's position, direction or recent actions throws. Each hidden root must have no field parent. New builds must perform zero actor, piece or detail builds and zero WebGL program, texture or buffer creations during the measured combat sample. Check that the shared floor and reflection textures stay bounded between rounds. After closing the surface verify the program handles with WebGL as well.
+
+For a comparison, run the current `scripts/first-contact.mjs` from each source directory with its own built `dist` and dependencies. Put the current script's absolute path in `PROBE_PATH`. Run one job at a time on the same CPU allocation. The fixture stays in the current script directory while imports resolve against each build.
+
+```sh
+unset SITE DIST QUALITY
+for engine in 0 1; do
+  export MOBILE_WEBKIT=$engine MAPS=aram REPS=2 CONTACT_GATE=90 CONTACT_FRAMES=100
+  (cd "$BEFORE" && CONTACT_BASELINE=1 SHOTS="$RESULTS/old-$engine" node --import tsx "$PROBE_PATH")
+  (cd "$AFTER" && SHOTS="$RESULTS/new-$engine" node --import tsx "$PROBE_PATH")
+done
+```
+
+Use `CONTACT_DURING_GATE=1` to exercise incremental setup while the opening gate is visible. Set `CONTACT_ADAPT=1` on the new build to stage at full quality and force both automatic drops before the first encounter. Keep `setupMs`, loading batches, time to GPU readiness, CPU mean, p95, p99, peak and fenced readback separate. The fixed 100 combat steps plus disappearance and return yield 102 samples. The p99 is the 101st sorted value, so always inspect the first contact and maximum too. The browser uses software rasterization in these tests.
+
+### ARAM measurements
+
+On 27 December 2026 the same four logical CPUs ran the Detail scenario once on a cold page and once on a shared surface per version and engine. Each row covers 102 samples after the 90-step opening and six-step approach. Times in milliseconds include the scene update and WebGL submission. A browser can block inside a WebGL call, especially with a software renderer.
+
+| Engine | Version | Round | First sight | Mean | p95 | p99 | Worst | Fenced mean | Fenced p95 | Fenced worst |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chromium 148 | 2.1 | Cold | 662.6 | 13.17 | 11.3 | 137.3 | 662.6 | 497.6 | 523.1 | 1544.5 |
+| Chromium 148 | 2.2 | Cold | 13.9 | 4.22 | 6.4 | 13.9 | 16.5 | 1021.1 | 1073.5 | 1420.1 |
+| Chromium 148 | 2.1 | Rematch | 427.5 | 9.80 | 9.3 | 108 | 427.5 | 493.2 | 553.5 | 1053.6 |
+| Chromium 148 | 2.2 | Rematch | 4.9 | 4.12 | 7.5 | 8.7 | 9.6 | 1006.3 | 1033.7 | 1397.5 |
+| WebKit 27.2 | 2.1 | Cold | 1629 | 87.66 | 73 | 466 | 1629 | 195.3 | 207 | 1716 |
+| WebKit 27.2 | 2.2 | Cold | 175 | 137.87 | 155 | 170 | 175 | 361.3 | 466 | 507 |
+| WebKit 27.2 | 2.1 | Rematch | 244 | 67.69 | 71 | 193 | 244 | 164.2 | 206 | 330 |
+| WebKit 27.2 | 2.2 | Rematch | 144 | 136.25 | 144 | 153 | 156 | 353.8 | 461 | 463 |
+
+The cold encounter in 2.1 built 11 rigs and 10 wave pieces and created 10 programs, 163 buffers and 16 textures during the sample. The same counters were zero on both 2.2 rounds in both engines. First sight and worst submission fell, while the richer geometry and dynamic shadows raised average fenced time and WebKit submission. The 2.5 ms submission target remains open. These measurements cannot establish iPhone or Mac FPS.
+
+The work moved into setup. Cold construction and the additional preparation interval through readback took 290 ms and 4279 ms on Chromium and 845 ms and 6373 ms on WebKit. The corresponding rematch times were 201 ms and 1788 ms, then 152 ms and 624 ms. Those are software measurements with the Detail setting. Auto also prepares the variant without shadows. In a separate four-core Chromium run, switching tiers just before first sight previously compiled seven shaders and cost 143.9 ms on first sight. With both variants ready it compiled zero shaders and took 4.9 ms on that frame. Each match left zero field geometries or overlays and at most four shared textures. Closing the surface released the remaining program handles.
+
+### Room opening
+
+`SLOW_START=1 MODE=duel npm run test:multiplayer` deliberately stalls one player for 27 seconds after its first snapshot. With two independent Chromium software renderers on four CPU cores the two sockets saw 29.35 and 29.37 seconds between tick zero and the first advancing frame. Both kept their seats. At the two-stream check the match clock read 0.20 seconds. This measures startup coordination on a loopback host. It does not predict loading or frame times on a phone.
+
 ## 1.17.0 → 2.0.0
 
 In a fixed Classic team fight the new battlefield used **28 draws per frame on average**, down from 53.5. Peak draws fell from 72 to 33. The mean time to update and submit the scene fell from 1.801 ms to **1.683 ms**. The 95th percentile rose from 2.4 ms to **2.5 ms**, right at the target. In both versions 173 of 180 frames met the CPU target. The first few frames cost more. Maximum submission in the steady sample fell from 6.2 to 5.2 ms.
@@ -139,7 +209,7 @@ The 70-call ceiling held for these scenes. Each check accounts for all color and
 
 ### Rendering checks
 
-Build both releases in clean, separate directories. Keep a complete 1.16.0 distribution for the common upgrade workload. Copy the current `scripts/profile-*.mjs`, `scripts/map-review.mjs` and `scripts/map-scene.mjs` into the disposable baseline directory. Keep each build paired with its own renderer. Unset `DIST` and `SITE` and use a different output directory for each version. Use the same logical CPUs and browser binaries for both. Run the timing commands serially.
+Use a separate clean build for each version. Keep each renderer with its own source and use the same camera stops, surface size, clock and engine version. The 1.16.0 upgrade workload and the following profiling sequence belong to the historical 2.0.0 performance study. Use the capture commands below and the [first-contact test](#first-contact) for 2.2.0. Unset `DIST` and `SITE` and use a different output directory for each version. Use the same logical CPUs and browser binaries for both. Run the timing commands serially.
 
 ```sh
 npm ci
@@ -167,7 +237,8 @@ Run the ordinary Auto tour on the baseline without a draw limit. Use the followi
 for engine in 0 1; do
   export MOBILE_WEBKIT=$engine
   for quality in auto detail battery; do
-    export QUALITY=$quality MAX_DRAWS=70
+    export QUALITY=$quality
+    unset MAX_DRAWS
     dest="$RESULTS/$VERSION/tour-$engine-$quality"
     VIEWS=mobile,desktop SHOTS="$dest/normal" npm run test:map-review
     MAPS=classic,aram STRESS=1 VIEWS=mobile,desktop SHOTS="$dest/fight" npm run test:map-review
@@ -176,17 +247,31 @@ for engine in 0 1; do
 done
 ```
 
-To build an offline comparison, give the generator an output directory and the two matching Auto capture directories per engine.
+Run the standard 21-camera tour at both sizes on every release. Use each historical release's own test harness and keep `MAX_DRAWS` unset. In the new build capture additional player-side effects, cliff views, both ends of the bridge and a full-resolution backing buffer. Screenshots remain CSS-sized. Check the drawing buffer dimensions in `tour.json`.
 
 ```sh
-before="$RESULTS/1.17.0"
-after="$RESULTS/2.0.0"
-node scripts/map-comparison.mjs "$RESULTS/gallery" \
-  "$before/tour-0-auto/normal" "$after/tour-0-auto/normal" \
-  "$before/tour-1-auto/normal" "$after/tour-1-auto/normal"
+for engine in 0 1; do
+  export MOBILE_WEBKIT=$engine QUALITY=auto VIEWS=mobile
+  dest="$RESULTS/$VERSION/tour-$engine-auto"
+  MOMENTS=1 SHOTS="$dest/actions" npm run test:map-review
+  VISTAS=1 SHOTS="$dest/edges" npm run test:map-review
+  DPR=3 TOUR=tyrant,teamfight,gate,hats,rally,sanctuary SHOTS="$dest/retina" npm run test:map-review
+  SHOTS="$dest/rewards" npm run test:bounties
+done
 ```
 
-Open `Map-Review.html` in the gallery directory. Use B, S or A for before, split or after, drag the divider, or select 1:1 to view original pixels. Keep the capture directories in place. The page links to the originals and reads no remote resources.
+Inspect all 84 matched triples. Check brush before and after attacks, water steps and dashes, koi, birds, covered and locked targets, fallen towers, a recharge dial, recall, shutdowns and hats separately. For the offline comparison supply the three matching Auto capture directories per engine.
+
+```sh
+before="$RESULTS/1.17.1"
+middle="$RESULTS/2.0.0"
+after="$RESULTS/2.2.0"
+node scripts/map-comparison.mjs --three "$RESULTS/gallery" \
+  "$before/tour-0-auto/normal" "$middle/tour-0-auto/normal" "$after/tour-0-auto/normal" \
+  "$before/tour-1-auto/normal" "$middle/tour-1-auto/normal" "$after/tour-1-auto/normal"
+```
+
+Open `Map-Review.html` in the gallery directory. Select a comparison with 1, 2 or 3. Use B, S or A for before, split or after, drag the divider, or select 1:1 to view original pixels. Keep the capture directories in place. The page links to the originals and reads no remote resources.
 
 Check a physical phone with the frame meter on and the battery saver off. Record the device, OS, browser or installed mode, refresh rate, elapsed time, selected quality and any thermal throttling. Repeat after a long fight, a rematch, an app switch and a return from the background. Use the public build for device checks. The browser fixtures override a local entry point and are excluded from the release.
 

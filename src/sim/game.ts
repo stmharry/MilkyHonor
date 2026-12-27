@@ -1,6 +1,7 @@
 import { bounty, bridgeTurn, choose, detonate, reward } from './bridge.ts'
 import { choiceDeadline, has } from './augments.ts'
 import { boosted, setBoost } from './boost.ts'
+import { shutdownBounty, streakBonus } from './bounty.ts'
 import { resetFlashes } from './motion-events.ts'
 import type {
   ActionType,
@@ -60,6 +61,11 @@ const localOrders = new Set<ActionType>(['attack', 'last', 'push', 'buy', 'sell'
 function withoutRecap(copy: Unit): Unit {
   delete copy.recap
   return copy
+}
+
+// Only the hero's kill streak is public among the mechanic counters.
+function publicState(u: Unit): Unit['state'] {
+  return u.kind === 'hero' && u.state.streak !== undefined ? { streak: u.state.streak } : {}
 }
 
 // The scoreboard shows earned gold, equipped items and level. Current
@@ -220,13 +226,15 @@ export class Game {
         source.kind === 'hero'
           ? source
           : recent.sort((a, b) => v.state['from' + b.id] - v.state['from' + a.id])[0]
+      const streak = v.state.streak
+      const claimed = winner && shutdownBounty(streak)
       v.score.deaths++
       v.deadUntil = w.time + (w.mode === 'duel' ? 5 + v.level * 0.56 : w.mode === 'aram' ? 5 + v.level * 0.8 : 7 + v.level * 0.95)
       let solo = false
       if (winner) {
         const s = winner.state
         winner.score.kills++
-        award(winner, bounty(winner, (first ? 265 : 200) + Math.min(200, (v.state.streak || 0) * 40)), 155)
+        award(winner, bounty(winner, (first ? 265 : 200) + streakBonus(streak)), 155)
         s.multi = (s.lastKill > 0 && w.time - s.lastKill <= 9 ? s.multi || 0 : 0) + 1
         s.lastKill = w.time
         s.streak = (s.streak || 0) + 1
@@ -257,7 +265,7 @@ export class Game {
         ambush: !!winner && v.state['ambush'+winner.id] > w.time,
         multi: winner?.state.multi,
         streak: winner?.state.streak,
-        shutdown: winner && v.state.streak >= 3 ? v.state.streak : undefined,
+        ...(claimed ? { shutdown: streak, bounty: claimed } : {}),
         rivalry: !!winner && !winner.bot && !v.bot,
         flawless: winner && winner.state.streak >= 4 && winner.score.deaths === 0 ? true : undefined,
       })
@@ -510,7 +518,7 @@ export class Game {
         if (u.recap || boosted(u)) units[i] = { ...u }
         continue
       }
-      const copy = { ...u, target: ids.has(u.target) ? u.target : 0, state: {}, build: [], runes: [] }
+      const copy = { ...u, target: ids.has(u.target) ? u.target : 0, state: publicState(u), build: [], runes: [] }
       units[i] = u.kind === 'hero' || u.kind === 'clone' ? rival(copy) : withoutRecap(copy)
     }
     const roster = w.roster.map((u) => {
@@ -524,7 +532,7 @@ export class Game {
         mp: 0,
         hp: u.hp > 0 ? u.stats.hp : 0,
         stats: hiddenStats(u),
-        state: {},
+        state: publicState(u),
         build: [],
         runes: [],
         buffs: {},
@@ -545,11 +553,14 @@ export class Game {
       const publicEvent =
         bulletin.has(e.type) && (e.type !== 'objective' || e.tag === 'tyrant' || e.tag === 'overlord')
       if (publicEvent) {
-        events.push(lit(a, vision, team, e) ? e : { ...e, x: -1, z: -1, to: undefined })
+        const concealed = e.type === 'kill' && !ids.has(e.target)
+        events.push(!concealed && lit(a, vision, team, e) ? e : { ...e, x: -1, z: -1, to: undefined })
         continue
       }
       if (e.team !== team && !ids.has(e.source) && !ids.has(e.target)) continue
       const hiddenTarget = e.target && !ids.has(e.target)
+      if (e.type === 'effect' && (hiddenTarget || !ids.has(e.source))) continue
+      if (hiddenTarget && e.type === 'hit' && this.get(e.target)) continue
       if ((e.team !== team || (hiddenTarget && e.type === 'hit')) && !lit(a, vision, team, e)) continue
       if (hiddenTarget || (e.to && !lit(a, vision, team, e.to)))
         events.push({ ...e, to: undefined, target: ids.has(e.target) ? e.target : 0 })

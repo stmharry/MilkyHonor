@@ -1,15 +1,17 @@
 import type { Aim } from '../bridge.ts'
 import { tr, tx } from '../i18n.ts'
-import { inBrush } from '../sim/maps.ts'
-import { clamp, dist } from '../sim/math.ts'
-import { boss, building, champion, nameOf } from '../sim/units.ts'
+import { shutdownBounty } from '../sim/bounty.ts'
+import { visible } from '../sim/maps.ts'
+import { clamp } from '../sim/math.ts'
+import { boss, building, champion, enemy, nameOf } from '../sim/units.ts'
 import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
 import type { Battle } from './battle.ts'
 import { activeSignals, drawBeacons, drawRipples, type FieldBox } from './beacons.ts'
 import { FogGrid } from './fog-grid.ts'
 import { CombatLabels } from './combat-labels.ts'
-import { fitPlate, type Plate } from './nameplates.ts'
+import { bountyWidth, fitPlate, reserveBounty, type Plate } from './nameplates.ts'
 import { overlayRatio } from './quality.ts'
+import { inCover } from './sunlight.ts'
 export { combatText } from './combat-labels.ts'
 
 const tau = 2 * Math.PI
@@ -22,6 +24,46 @@ export interface Label extends Vec {
 export const pitch = (50 * Math.PI) / 180
 const sin = Math.sin(pitch)
 const offscreen = () => document.createElement('canvas').getContext('2d')!
+
+function hidden(arena: Arena, f: Frame, u: Unit, side: Team) {
+  if ((u.buffs.stealth?.until ?? 0) <= f.time) return inCover(arena, f, u, side)
+  return (
+    f.time - u.lastAttackAt >= 1 &&
+    (u.buffs.reveal?.until ?? 0) <= f.time &&
+    !visible(arena, f, enemy(side), u)
+  )
+}
+
+function drawBounty(c: CanvasRenderingContext2D, x: number, y: number, size: number, gold: number) {
+  c.beginPath()
+  c.roundRect(x, y - size, bountyWidth * size, 14 * size, 7 * size)
+  c.fillStyle = '#382019'
+  c.fill()
+  c.strokeStyle = '#211622'
+  c.lineWidth = 2.6 * size
+  c.stroke()
+  c.strokeStyle = '#f5b84e'
+  c.lineWidth = size
+  c.stroke()
+  // A square aperture and a bright upper lip distinguish the coin from the level.
+  const cx = x + 8 * size,
+    cy = y + 6 * size
+  c.beginPath()
+  c.arc(cx, cy, 5 * size, 0, tau)
+  c.fillStyle = '#ffb82c'
+  c.fill()
+  c.beginPath()
+  c.arc(cx, cy, 4.3 * size, Math.PI, 1.86 * Math.PI)
+  c.strokeStyle = '#fff8bd'
+  c.lineWidth = 1.5 * size
+  c.stroke()
+  c.fillStyle = '#85400d'
+  c.fillRect(cx - 1.6 * size, cy - 1.6 * size, 3.2 * size, 3.2 * size)
+  c.fillStyle = '#ffeaa1'
+  c.textBaseline = 'middle'
+  c.fillText('+' + gold, x + 29.5 * size, cy, 30 * size)
+  c.textBaseline = 'bottom'
+}
 
 class Mist {
   private buffer = offscreen()
@@ -47,8 +89,9 @@ class Mist {
     const { width, height } = b.surface
     const center = b.focus
     const px = b.ppm
-    const w = Math.ceil(width / px) + 6,
-      h = Math.ceil(height / (sin * px)) + 6
+    // Two cells of feather, a half-cell for filtering and 1.7 for panning.
+    const w = Math.ceil(width / px) + 9,
+      h = Math.ceil(height / (sin * px)) + 9
     if (
       this.team !== team ||
       this.next <= f.time ||
@@ -189,6 +232,13 @@ export class Overlay {
     plate.y = base
     plate.w = half * 2
     plate.h = (hero ? 34 : named ? 32 : 17) * size
+    // Battle supplies only live, visible labels. Clones can copy a hero's
+    // counters but never carry a shutdown reward of their own.
+    const gold =
+      u.kind === 'hero' && u.hp > 0 && t.x >= 0 && t.x <= b.surface.width && t.y >= 0
+        ? shutdownBounty(u.state.streak)
+        : 0
+    if (gold) reserveBounty(plate, w, size, b.surface)
     // The local hero is first and fixed. Other champions get the nearest
     // free gap. Suppress a minor bar rather than covering a name or count.
     const travel = hero ? (this.faceCount > 10 ? 252 : 91) * size : large ? 32 * size : 0
@@ -200,7 +250,7 @@ export class Overlay {
         this.occupied,
         b.surface.width,
         travel,
-        named ? 18 * size : 8,
+        gold ? 21 * size : named ? 18 * size : 8,
         hero ? this.faces : undefined,
         hero ? this.faceCount : 0,
       )
@@ -221,7 +271,7 @@ export class Overlay {
     if (x < -w || x > b.surface.width || y < 0 || y > b.surface.height + 10) return
     if (bars) {
       // Capture the final, staggered position including the name and level badge.
-      const top = y - (hero || boss(u) ? 19 * size : 2)
+      const top = y - (gold ? 21 * size : named ? 19 * size : 2)
       const box = (this.barPool[bars.length] ??= {
         x: 0,
         y: 0,
@@ -229,10 +279,10 @@ export class Overlay {
         h: 0,
         owner: { id: 0, team: 0 },
       })
-      box.x = x + w / 2 - half
+      box.x = plate.x
       box.y = top
-      box.w = half * 2
-      box.h = y + h + (hero ? 9 : 3) - top
+      box.w = plate.w
+      box.h = gold ? plate.h : y + h + (hero ? 9 : 3) - top
       if (u.kind === 'hero' && u.team !== 2) {
         box.owner.id = u.id
         box.owner.team = u.team
@@ -290,10 +340,7 @@ export class Overlay {
               ? tx(this.lang, '嘲諷', 'Taunted', '嘲讽')
               : u.recallUntil > f.time
                 ? tx(this.lang, '回城', 'Recall') + ' ' + (u.recallUntil - f.time).toFixed(1)
-                : own &&
-                    (ready.stealth || inBrush(b.arena, u) !== -1) &&
-                    !ready.reveal &&
-                    f.time - u.lastAttackAt >= 1
+                : own && hidden(b.arena, f, u, b.team)
                   ? tx(this.lang, '隱蔽', 'Hidden', '隐蔽')
                   : ''
     if (hero || boss(u)) {
@@ -304,17 +351,19 @@ export class Overlay {
       if (u.hats) {
         // Keep white names legible as bright brims sway through the bar.
         c.fillStyle = '#051221cc'
-        c.fillRect(x + w / 2 - 56 * size, y - 18 * size, 80 * size, 17 * size)
+        c.fillRect(x + w / 2 - 56 * size, y - 18 * size, gold ? w / 2 + 56 * size : 80 * size, 17 * size)
       }
       c.fillStyle = title ? '#fff0a2' : 'white'
-      const center = x + w / 2 - (u.hats ? 16 * size : 0)
-      const limit = (u.hats ? 74 : 115) * size
+      const center = x + w / 2 - (gold ? 9 : u.hats ? 16 : 0) * size
+      const limit = (gold ? 88 : u.hats ? 74 : 115) * size
       c.strokeText(value, center, y - 3 * size, limit)
       c.fillText(value, center, y - 3 * size, limit)
+      const coinX = plate.x + plate.w - (bountyWidth + 2) * size
+      if (gold) drawBounty(c, coinX, y, size, gold)
       if (u.hats) {
         // A drawn brim keeps the counter recognizable without emoji fonts.
-        const hx = x + w / 2 + 31 * size,
-          hy = y - 9 * size
+        const hx = gold ? coinX + 13 * size : x + w / 2 + 31 * size,
+          hy = y - (gold ? 11 : 9) * size
         c.fillStyle = '#271732'
         c.fillRect(hx - 8 * size, hy - 8 * size, 37 * size, 15 * size)
         c.fillStyle = '#ffe593'
@@ -374,26 +423,6 @@ export class Overlay {
       c.fillStyle = this.tint
       c.fillRect(0, 0, w, h)
     }
-    if (me)
-      for (const { u } of labels) {
-        if (!building(u) || u.team === me.team || dist(u, me) > u.stats.range + 5) continue
-        const t = b.screen(u, 0, this.point),
-          r = b.ppm * (u.stats.range + me.r)
-        c.beginPath()
-        c.ellipse(t.x, t.y, r, r * sin, 0, 0, tau)
-        c.strokeStyle = u.target === me.id ? '#ff504c' : '#ff9a6eac'
-        c.lineWidth = 2
-        c.stroke()
-        if (u.target === me.id) {
-          c.fillStyle = '#ff331b16'
-          c.fill()
-          const m = b.screen(me, 0.8, this.other)
-          c.beginPath()
-          c.moveTo(t.x, t.y)
-          c.lineTo(m.x, m.y)
-          c.stroke()
-        }
-      }
     if (this.marker) {
       const t = f.time - this.marker.start
       if (t > 0.66) this.marker = undefined

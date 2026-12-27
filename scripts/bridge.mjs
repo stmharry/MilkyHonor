@@ -117,6 +117,12 @@ await playTest(
       const me = g.world.roster[0]
       for (const u of g.world.roster) if (u.bot) g.setBot(u.id, false)
       g.step = () => {
+        // A software GPU may take longer than the original three-minute
+        // fixture to rotate through every recap. Only the explicit revive
+        // below should release this controlled death.
+        if (me.hp <= 0 && me.deadUntil > g.world.time) {
+          me.deadUntil = Math.max(me.deadUntil, g.world.time + 6)
+        }
         for (const u of g.world.roster) {
           // The next test stage advances levels explicitly. A slow phone may
           // otherwise hit Lv.7 while still rotating its Lv.3 hand.
@@ -507,7 +513,7 @@ await playTest(
       me.deadUntil = g.world.time
     }
     await until(() => current().hp > 0 && capCount() === 51, 'respawn')
-    const other = await newContext(1600, 900)
+    const other = await newContext(1600, 900, { separateDevice: true })
     try {
       await other.addInitScript((lang) => {
         localStorage.setItem('milky-honor.preferences.1', JSON.stringify({ lang }))

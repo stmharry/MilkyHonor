@@ -262,7 +262,7 @@ export function dogArt():Actor {
     else r.body.rotation.x+=.035*laugh-.117*run
     r.body.rotation.z+=.025*run*cos(step)
   })
-  blendSeams(r,seams)
+  if(!r.cached)blendSeams(r,seams)
   return r.finish(.78)
 }
 

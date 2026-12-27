@@ -23,6 +23,8 @@ export class OnlineSession implements Session {
   rttMs?: number
   reconnecting = false
   takeParty?: Session['takeParty']
+  loaded?: Session['loaded']
+  private opening?: () => void
   frame: Frame
   onSnapshot?: (frame: Frame, self: Unit) => void
   private baseline: Frame
@@ -59,6 +61,25 @@ export class OnlineSession implements Session {
     this.turns = new TurnStream(send)
     this.release = release
     this.receive(frame, ack)
+  }
+
+  syncOpening(send: () => void) {
+    this.loaded = async () => {
+      this.loaded = undefined
+      if (this.disconnected || this.frame.tick !== 0) return
+      send()
+      // A disconnect or a host that stops responding must release the cover
+      // so the ordinary reconnect and exit controls remain reachable.
+      await new Promise<void>((resolve) => {
+        const finish = () => {
+          clearTimeout(timer)
+          this.opening = undefined
+          resolve()
+        }
+        const timer = setTimeout(finish, 38_000)
+        this.opening = finish
+      })
+    }
   }
 
   readonly sampleRemote = (unit: Unit, out: Vec) => {
@@ -122,6 +143,7 @@ export class OnlineSession implements Session {
       units: frame.units.map(show),
       roster: frame.roster.map(show),
     }
+    if (frame.tick > 0) this.opening?.()
     this.onSnapshot?.(frame, hero)
     this.sampleAt = Math.max(this.clock - horizon, timing.at)
 
@@ -369,6 +391,8 @@ export class OnlineSession implements Session {
   }
 
   detach() {
+    this.loaded = undefined
+    this.opening?.()
     this.reconnecting = false
     this.onSnapshot = undefined
     this.release = undefined

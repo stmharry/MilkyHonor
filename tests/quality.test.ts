@@ -1,15 +1,55 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { compactCrowd, RenderBudget, overlayRatio } from '../src/view/quality.ts'
+import { sceneRatio, shadowSize, RenderBudget, overlayRatio } from '../src/view/quality.ts'
+import { DirectionalLight, Vector3 } from 'three'
+import { aimSun } from '../src/view/sunlight.ts'
 
-test('crowd detail tracks actual render pixels per metre and preserves the Detail setting', () => {
-  const phone = 393 / 17.5
-  assert.equal(compactCrowd(0, false, phone), true)
-  assert.equal(compactCrowd(0, false, phone * 2), false)
-  assert.equal(compactCrowd(1, false, phone * 1.5), true)
-  assert.equal(compactCrowd(0, true, phone), false)
-  assert.equal(compactCrowd(0, false, 900 / 17.5), false)
-  assert.equal(compactCrowd(0, false, 720 / 30), true)
+test('full phone density at flagship quality, independent of CSS layout', () => {
+  for (const [w, h] of [
+    [568, 320],
+    [852, 393],
+    [393, 852],
+    [932, 430],
+    [1024, 443],
+  ]) {
+    assert.equal(sceneRatio(w, h, 3, 0, true), 3)
+    assert.equal(sceneRatio(w, h, 3, 0, false), 3)
+    assert.equal(sceneRatio(w, h, 4, 0, false), 3)
+    assert.equal(sceneRatio(w, h, 1, 0, false), 1)
+    assert.equal(sceneRatio(w, h, 3, 1, false), 2)
+    assert.equal(sceneRatio(w, h, 3, 2, false), 1.125)
+  }
+  assert.equal(sceneRatio(1440, 900, 2, 0, false), 2)
+  assert.equal(sceneRatio(1920, 1080, 2, 0, true), 2)
+  assert(sceneRatio(3840, 2160, 2, 0, false) < 1)
+  assert.deepEqual([shadowSize(0), shadowSize(1), shadowSize(2)], [2048, 1024, 0])
+})
+
+test('light-space snapping keeps fixed points stable and covers the corners of a wide spectator camera', () => {
+  const sun = new DirectionalLight()
+  const camera = sun.shadow.camera
+  const origin = new Vector3(0, 0, 0)
+  const projected = new Vector3()
+  for (const [w, h] of [
+    [19, 11.4],
+    [42, 25],
+    [64, 19],
+    [12, 19],
+  ]) {
+    for (const x of [0, 3.719, 75.21]) {
+      aimSun(sun, x, 73.124, w, h, 0)
+      sun.updateMatrixWorld()
+      sun.target.updateMatrixWorld()
+      sun.shadow.updateMatrices(sun)
+      projected.copy(origin).project(camera).multiplyScalar(1024)
+      for (const v of [projected.x, projected.y]) assert(Math.abs(v - Math.round(v)) < 1e-7)
+      for (const dx of [-w, w])
+        for (const dz of [-h, h]) {
+          projected.set(x + dx, 0, 73.124 + dz).project(camera)
+          assert(projected.toArray().every((value) => Math.abs(value) < 1))
+        }
+    }
+  }
 })
 
 function run(q: RenderBudget, fps: number, seconds: number, workMs = 5) {
@@ -29,6 +69,19 @@ test('auto steps down resolution before shadows and recovers gradually', () => {
   run(q, 60, 11)
   assert.equal(q.tier, 1)
   run(q, 60, 12)
+  assert.equal(q.tier, 0)
+})
+
+test('sustained slow presentation lowers Auto even when the CPU only spends 6 ms drawing', () => {
+  const q = new RenderBudget()
+  for (const pause of [5, 1, Infinity, NaN]) q.sample(pause, 6)
+  assert.equal(q.tier, 0)
+  run(q, 60, 2)
+  for (const t of [.967, 1.15, .85]) q.sample(t, 6)
+  assert.equal(q.tier, 1)
+  for (const t of [.9, 1 / 60, .9, 1 / 60, .9, .9]) q.sample(t, 6)
+  assert.equal(q.tier, 2)
+  run(q, 60, 24)
   assert.equal(q.tier, 0)
 })
 
@@ -54,15 +107,15 @@ test('failed attempts to restore shadows back off instead of flipping every twel
 })
 
 test('fog and labels keep phone DPR, constrain Retina backing area and retain CSS pixel legibility', () => {
-  assert.equal(overlayRatio(852, 393, 3, false, false), 2)
+  assert.equal(overlayRatio(852, 393, 3, false, false), 3)
   assert.equal(overlayRatio(393, 852, 3, true, false), 1.25)
   assert.equal(overlayRatio(3840, 2160, 1, false, false), 1)
   for (const [width, height] of [
     [1194, 834],
     [1512, 982],
   ]) {
-    const ratio = overlayRatio(width, height, 2, false, false)
-    assert(Math.abs(width * height * ratio ** 2 - 2550000) < 1)
-    assert(overlayRatio(width, height, 2, false, true) > ratio)
+    const ratio = overlayRatio(width, height, 3, false, false)
+    assert(Math.abs(width * height * ratio ** 2 - 4200000) < 1)
+    assert(overlayRatio(width, height, 3, false, true) > ratio)
   }
 })

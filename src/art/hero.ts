@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { contact } from './contact.ts'
 import { clamp, decay, mix, smooth, TAU } from './math.ts'
-import { bodySkin, mouthLine, legWidth, upper as a, lower as b, rest, shoulder as shoulders, shoulderY as armHeight, shoulderZ as armDepth } from './form.ts'
+import { bodySkin, eyeShape, mouthLine, legWidth, upper as a, lower as b, rest, shoulder as shoulders, shoulderY as armHeight, shoulderZ as armDepth } from './form.ts'
 
 export type Stance = 'walk' | 'ponder' | 'proud' | 'talk' | 'stun' | 'glide'
 /** Speed in m/s and head turn in radians. Punch and swing are signed
@@ -250,7 +250,7 @@ export class Hero {
       eye.rotation.y=side*(pink?.609:.491)
       const pupil=new T.Vector2()
       this.pupils.push(pupil)
-      const dome=new T.Mesh(new T.SphereGeometry(1,28,14),cornea(pink,pupil))
+      const dome=new T.Mesh(eyeShape(),cornea(pink,pupil))
       if(pink)dome.scale.set(.067,.069,.041)
       else dome.scale.set(.076,.078,.051)
       eye.add(dome)
@@ -264,7 +264,7 @@ export class Hero {
       arm.quaternion.copy(rotation)
     }
     for(const {side,arm} of this.limbs)bone('bend.'+side,arm,0,-a,0)
-    const geo=bodySkin(pink).clone()
+    const geo=bodySkin(pink)
     this.skins.push(geo)
     this.mesh = new T.SkinnedMesh(geo,this.material)
     this.mesh.name = 'skin'
@@ -294,7 +294,7 @@ export class Hero {
     if(compact===this.compact)return
     this.compact=compact
     const slot=Number(compact)
-    this.mesh.geometry=this.skins[slot]??=bodySkin(this.pink,compact).clone()
+    this.mesh.geometry=this.skins[slot]??=bodySkin(this.pink,compact)
     this.settle=this.support[slot]??=contact(this.root,this.model,this.mesh)
   }
 

@@ -1,3 +1,4 @@
+import type { UploadStage } from './upload.ts'
 import * as T from 'three'
 import { hatSocket } from '../art/cosmetics.ts'
 import { MeshBuilder } from '../art/mesh.ts'
@@ -144,14 +145,24 @@ export class HatTowers {
   begin() {
     for (const m of this.meshes) if (m) m.count = 0
   }
-  private add(style: number, size: number) {
+  warm(stage: UploadStage) {
+    this.begin()
+    for (let i = 0; i < names.length; i++) this.add(i, 1, false)
+    this.end()
+    const fresh = this.meshes.filter((m) => !m.parent)
+    if (fresh.length) stage.draw(...fresh)
+    for (const m of fresh) this.scene.add(m)
+    this.begin()
+    this.end()
+  }
+  private add(style: number, size: number, attach = true) {
     let mesh = this.meshes[style]
     if (!mesh || mesh.count === mesh.instanceMatrix.count) {
       const first = mesh
       mesh = new T.InstancedMesh(
         first?.geometry ?? makeHat(style),
         style === 8 ? this.glow : this.material,
-        first ? first.instanceMatrix.count * 2 : 32,
+        first ? first.instanceMatrix.count * 2 : 64,
       )
       mesh.count = 0
       mesh.name = 'cappa-' + names[style]
@@ -163,7 +174,8 @@ export class HatTowers {
         first.removeFromParent()
         first.dispose()
       }
-      this.scene.add(mesh)
+      mesh.castShadow = mesh.receiveShadow = style !== 8
+      if (attach) this.scene.add(mesh)
       this.meshes[style] = mesh
     }
     this.scale.setScalar(size)
@@ -221,7 +233,7 @@ export class HatTowers {
         m.visible = m.count > 0
         if (!m.visible) continue
         visible++
-        // A full 32-slot block is 2 KiB. The single bufferSubData path
+        // A 64-slot block is 4 KiB. The single bufferSubData path
         // avoids allocating, sorting and merging new update ranges per hat.
         m.instanceMatrix.needsUpdate = true
       }

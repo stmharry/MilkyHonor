@@ -1,19 +1,21 @@
 import * as T from 'three'
 import { makeActor, type Actor } from '../art/index.ts'
-import type { Unit, Vec } from '../sim/types.ts'
+import type { Unit, Arena } from '../sim/types.ts'
+import { enamelBody, type Coat } from './sunlight.ts'
+import type { UploadStage } from './upload.ts'
 import { makePiece } from './pieces.ts'
 import { shadowTexture } from './surface.ts'
 import { Waves } from './waves.ts'
 import { Wardrobe } from './wardrobe.ts'
 import { Mirages } from './mirages.ts'
 
-type Puppet = Pick<Unit, 'id' | 'kind' | 'hero' | 'team' | 'skin' | 'accessory' | 'tier'> & {
+type Model = Pick<Unit, 'id' | 'kind' | 'hero' | 'team' | 'skin' | 'accessory' | 'tier'> & { owner?: number }
+type Puppet = Model & {
+  cover?: Coat
   group: T.Group
   actor?: Actor
   piece?: ReturnType<typeof makePiece>
   caster?: T.Mesh
-  cost: number
-  distance: number
   ring: { visible: boolean; radius: number; color: number }
   shade: { visible: boolean; extent: number }
   seen: number
@@ -49,9 +51,26 @@ const lanes: Partial<Record<Unit['kind'], number>> = {
   super: 6,
   vanguard: 8,
 }
-function reserveIndex(p: Pick<Unit, 'kind' | 'team'>) {
+// Prime a complete wave even when TV can see all three lanes. Siege and
+// vanguard reinforcements also appear on the bridge, well after the first wave.
+const stock = [
+  // kind, Classic, Duel, ARAM
+  ['melee', 6, 2, 2],
+  ['ranged', 3, 1, 2],
+  ['siege', 6, 1, 2],
+  ['super', 3, 1, 1],
+  ['vanguard', 3, 0, 1],
+] as const
+function reserveIndex(p: Pick<Unit, 'kind' | 'team' | 'tier'>) {
+  if (p.team === 2) {
+    if (p.kind === 'tyrant') return 15
+    if (p.kind === 'overlord') return 16
+    return camps[p.kind] === undefined ? -1 : 5 + camps[p.kind]!
+  }
+  if (p.kind === 'crystal') return 17 + p.team
+  if (p.kind === 'tower') return 19 + 2 * Math.max(0, Math.min(2, p.tier - 1)) + p.team
   const base = lanes[p.kind]
-  return p.team === 2 || base === undefined ? -1 : base + p.team
+  return base === undefined ? -1 : base + p.team
 }
 
 // A wide spectator shot can include both halves of the jungle. Reuse the
@@ -59,7 +78,7 @@ function reserveIndex(p: Pick<Unit, 'kind' | 'team'>) {
 // and buildings can independently fade when they occlude a followed hero.
 const camps: Partial<Record<Unit['kind'], number>> = { boar: 5, wisp: 6, sprite: 7, red: 8, blue: 9 }
 function batchIndex(p: Pick<Unit, 'kind' | 'team'>) {
-  return p.team === 2 ? (camps[p.kind] ?? -1) : reserveIndex(p) >> 1
+  return p.team === 2 ? (camps[p.kind] ?? -1) : (lanes[p.kind] ?? -1) >> 1
 }
 
 const colors = [0x79eaff, 0xff5753, 0x9fff86, 0xffb545, 0xffed87].map((color) => new T.Color(color))
@@ -74,7 +93,7 @@ class GroundLayer {
     private material: T.MeshBasicMaterial,
     private order: number,
   ) {
-    this.mesh = this.make(32)
+    this.mesh = this.make(96)
   }
   private make(count: number) {
     const mesh = new T.InstancedMesh(this.geometry, this.material, count)
@@ -114,12 +133,11 @@ class GroundLayer {
 /** Match-owned models. Only this frame's visible units are attached to the scene. */
 export class Puppets {
   private active = new Map<number, Puppet>()
-  private reserve: Puppet[][] = Array.from({ length: 10 }, () => [])
+  private reserve: Puppet[][] = Array.from({ length: 25 }, () => [])
   private waves: Waves
   private wardrobe?: Wardrobe
   private doubles?: Mirages
-  private copies = 0
-  private casters: (Puppet | undefined)[] = []
+  private echoes = new Map<number, Puppet[]>()
   private frame = 0
   private shade = shadowTexture()
   private shadowMat = new T.MeshBasicMaterial({
@@ -133,7 +151,6 @@ export class Puppets {
   private ringMat = new T.MeshBasicMaterial({ transparent: true, opacity: 0.91, depthWrite: false })
   private shades = new GroundLayer(this.shadowGeo, this.shadowMat, 1)
   private rings = new GroundLayer(this.ringGeo, this.ringMat, 2)
-  changed = false
 
   constructor(private scene: T.Scene) {
     this.waves = new Waves(scene)
@@ -141,12 +158,10 @@ export class Puppets {
 
   begin(low: boolean) {
     this.frame++
-    this.copies = 0
-    this.changed = false
     this.shadowMat.opacity = low ? 0.66 : 0.49
   }
 
-  private create(u: Unit, low: boolean): Puppet {
+  private create(u: Model, low: boolean): Puppet {
     const group = new T.Group()
     const actor = u.hero ? makeActor(u.hero, u, low) : undefined
     const piece = u.kind === 'hero' || u.kind === 'clone' ? undefined : makePiece(u.kind, u.team, u.tier)
@@ -156,10 +171,8 @@ export class Puppets {
     const height = model.height * scale
     group.add(model.root)
     let caster: T.Mesh | undefined
-    let cost = 0
     model.root.traverse((node) => {
       if (!(node instanceof T.Mesh) || node === actor?.accessory) return
-      cost++
       if (node.castShadow) caster = node
     })
     const { kind, hero, team, skin, accessory, tier } = u
@@ -175,8 +188,8 @@ export class Puppets {
       actor,
       piece,
       caster,
-      cost,
-      distance: 0,
+      cover: actor ? enamelBody(actor.root) : undefined,
+      owner: u.owner,
       ring: { visible: false, radius: 1, color: 0 },
       shade: { visible: true, extent: 1 },
       seen: -Infinity,
@@ -204,6 +217,111 @@ export class Puppets {
     }
   }
 
+  // From a public seat take identity and clothing only. Even the warm-up
+  // camera has no reason to know positions, orders or cooldowns.
+  *prime(stage: UploadStage, arena: Arena, roster: readonly Unit[], low: boolean) {
+    const seats = roster.map(({ id, hero, skin, accessory, team }) => ({
+      id,
+      hero,
+      skin,
+      accessory,
+      team,
+      tier: 0,
+      kind: 'hero' as const,
+    }))
+    const fittings: Puppet[] = []
+    for (const look of seats) {
+      if (!look.hero) continue
+      let p = this.active.get(look.id)
+      if (!p) {
+        this.makeRoom()
+        p = this.create(look, low)
+        p.group.visible = false
+        this.active.set(look.id, p)
+      }
+      if (p.actor?.accessory) fittings.push(p)
+      if (!p.group.parent && p.frame === -1) {
+        p.group.visible = true
+        if (p.actor?.accessory) p.actor.accessory.visible = false
+        try {
+          stage.draw(p.group)
+        } finally {
+          p.group.visible = false
+        }
+      }
+      yield
+    }
+
+    // A clone borrows its owner's model and palette, never its skeleton.
+    // Reserve all concurrent bodies, including Little copying Tea.
+    for (const look of seats) {
+      if (look.hero !== 'little' && look.hero !== 'tea') continue
+      if (look.hero === 'little' && !seats.some((s) => s.hero === 'tea')) continue
+      const count = look.hero === 'tea' ? 4 : 9
+      const bin: Puppet[] = []
+      this.echoes.set(look.id, bin)
+      for (let j = 0; j < count; j++) {
+        const copy = this.create({ ...look, id: 0, kind: 'clone', owner: look.id }, low)
+        copy.group.visible = false
+        bin.push(copy)
+        if (copy.actor?.accessory) fittings.push(copy)
+        if (j === 0 && copy.caster instanceof T.SkinnedMesh) {
+          copy.group.updateMatrixWorld(true)
+          ;(this.doubles ??= new Mirages()).warm(stage, look.hero, look.skin, copy.caster)
+        }
+        if (j % 3 === 2) yield
+      }
+    }
+    if (fittings.length) {
+      const gear = (this.wardrobe ??= new Wardrobe())
+      gear.begin()
+      for (const fit of fittings) gear.add(fit.hero!, fit.actor!.accessory!)
+      gear.warm(stage)
+      yield
+    }
+
+    const index = arena.mode === 'classic' ? 1 : arena.mode === 'duel' ? 2 : 3
+    for (const row of stock) {
+      const kind = row[0],
+        count = row[index]
+      if (!count) continue
+      for (const team of [0, 1] as const) {
+        this.preparePieces(stage, { id: 0, kind, team, tier: 0 }, count)
+      }
+      yield
+    }
+    // Camp and tower shapes come from the public map. They are independent
+    // of spawn timers and are only associated with a visible unit by take().
+    for (const { kind } of arena.camps) {
+      this.preparePieces(stage, { id: 0, kind, team: 2, tier: 0 }, 1)
+      yield
+    }
+    for (const { kind, team, tier } of arena.structures) {
+      this.preparePieces(stage, { id: 0, kind, team, tier }, 1)
+      yield
+    }
+  }
+
+  private preparePieces(stage: UploadStage, look: Model, count: number) {
+    const bin = this.reserve[reserveIndex(look)]
+    if (!bin) return
+    for (let i = 0; i < count; i++) {
+      const p = this.create(look, false)
+      bin.push(p)
+      if (i !== 0) continue
+      const slot = batchIndex(p)
+      if (slot >= 0) this.waves.warm(stage, slot, p.piece!.mesh, p.team)
+      else {
+        stage.draw(p.group)
+        if (look.kind === 'tower' || look.kind === 'crystal') {
+          p.piece!.fade(true)
+          stage.draw(p.group)
+          p.piece!.reset()
+        }
+      }
+    }
+  }
+
   take(u: Unit, low: boolean) {
     let p = this.active.get(u.id)
     if (p && !matches(p, u)) {
@@ -213,13 +331,15 @@ export class Puppets {
     }
     if (!p) {
       if (u.kind === 'hero') this.makeRoom()
-      p = this.reserve[reserveIndex(u)]?.pop() ?? this.create(u, low)
+      const spare = u.kind === 'clone' && u.owner ? this.echoes.get(u.owner) : this.reserve[reserveIndex(u)]
+      const recycled = spare?.pop()
+      if (recycled && !matches(recycled, u)) drop(recycled)
+      p = recycled && matches(recycled, u) ? recycled : this.create(u, low)
       p.id = u.id
       this.active.set(u.id, p)
     }
     p.resumed = !p.group.parent && p.frame !== -1
     if (!p.group.parent) {
-      this.changed = true
       const root = (p.actor ?? p.piece!).root
       p.shade.extent = p.actor ? 1.12 : Math.max(0.66, u.r * 1.46)
       p.group.position.set(u.x, 0, u.z)
@@ -236,15 +356,13 @@ export class Puppets {
       p.actor.detail(low)
       p.low = low
     }
-    if (p.kind === 'clone' && p.frame !== this.frame) this.copies++
     p.frame = this.frame
     return p
   }
 
-  end(time: number, remaining = Infinity, focus?: Vec) {
+  end(time: number) {
     this.shades.begin(this.active.size)
     this.rings.begin(this.active.size)
-    let count = 0
     this.waves.begin()
     this.doubles?.begin()
     this.wardrobe?.begin()
@@ -256,27 +374,18 @@ export class Puppets {
           p.group.updateMatrixWorld(true)
           this.waves.add(batchIndex(p), p.piece!.mesh, p.team)
         } else if (
-          this.copies > 1 &&
           p.kind === 'clone' &&
           (p.hero === 'tea' || p.hero === 'little') &&
           p.caster instanceof T.SkinnedMesh
         ) {
           const doubles = (this.doubles ??= new Mirages())
-          if (p.group.parent !== doubles.rigs) {
-            doubles.rigs.add(p.group)
-            this.changed = true
-          }
+          if (p.group.parent !== doubles.rigs) doubles.rigs.add(p.group)
           if (p.actor!.root.visible) {
             p.group.updateMatrixWorld(true)
-            doubles.add(p.hero, p.skin, p.caster)
+            doubles.add(p.hero, p.skin, p.caster, p.cover?.value)
           }
         } else if (!p.actor || p.actor.root.visible) {
-          if (p.group.parent !== this.scene) {
-            this.scene.add(p.group)
-            this.changed = true
-          }
-          remaining -= p.cost
-          if (p.caster) this.casters[count++] = p
+          if (p.group.parent !== this.scene) this.scene.add(p.group)
         }
         const { x, z } = p.group.position
         const { shade, ring } = p
@@ -285,51 +394,28 @@ export class Puppets {
         continue
       }
       if (p.group.visible) {
-        this.changed = true
         p.group.visible = false
         p.group.removeFromParent()
       }
       if (p.kind === 'hero') continue
-      const bin = this.reserve[reserveIndex(p)]
+      const bin = p.kind === 'clone' && p.owner ? this.echoes.get(p.owner) : this.reserve[reserveIndex(p)]
       if (!bin && !p.actor && time >= p.seen && time - p.seen <= 2) continue
       this.active.delete(p.id)
-      if (bin && bin.length < 6) bin.push(p)
+      if (bin && bin.length < (p.kind === 'clone' ? 9 : 6)) bin.push(p)
       else drop(p)
     }
     this.shades.end(this.scene)
     this.rings.end(this.scene)
-    remaining -= this.waves.end() + (this.wardrobe?.end(this.scene) ?? 0) + 2 // shades and rings
-    remaining -= 2 * (this.doubles?.end(this.scene) ?? 0) // colour and depth
-    // In a crowded overview, reserve all colour draws and contact shadows.
-    // Only rank extra shadow-map draws under pressure. Keep the nearest
-    // characters first. A decoy has exactly the same priority as its owner.
-    if (count > remaining && focus) {
-      for (let i = 0; i < count; i++) {
-        const p = this.casters[i]!
-        const { x, z } = p.group.position
-        p.distance = (x - focus.x) ** 2 + (z - focus.z) ** 2 + (p.actor ? 0 : 1e5)
-        let j = i
-        while (j && this.casters[j - 1]!.distance > p.distance) {
-          this.casters[j] = this.casters[j - 1]
-          j--
-        }
-        this.casters[j] = p
-      }
-    }
-    for (let i = 0; i < count; i++) {
-      const mesh = this.casters[i]!.caster!
-      const enabled = i < remaining
-      if (mesh.castShadow !== enabled) {
-        mesh.castShadow = enabled
-        this.changed = true
-      }
-      this.casters[i] = undefined
-    }
+    this.waves.end()
+    this.wardrobe?.end(this.scene)
+    this.doubles?.end(this.scene)
   }
 
   dispose() {
     for (const p of this.active.values()) drop(p)
     this.active.clear()
+    for (const bin of this.echoes.values()) for (const p of bin) drop(p)
+    this.echoes.clear()
     for (const bin of this.reserve) {
       for (const p of bin) drop(p)
       bin.length = 0

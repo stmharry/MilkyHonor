@@ -4,7 +4,7 @@ import * as T from 'three'
 import { BattleShadows, Surface } from '../src/view/surface.ts'
 import { garden } from '../src/view/terrain/garden.ts'
 
-test('battle shadows alternate on auto, refresh on change and restore shared renderer flags', () => {
+test('battle shadows refresh every frame across auto, battery, warm-up and the shared gallery', () => {
   const shadows = new BattleShadows()
   const scene = new T.Scene(),
     camera = new T.Camera(),
@@ -15,8 +15,13 @@ test('battle shadows alternate on auto, refresh on change and restore shared ren
   const surface: Surface = Object.assign(Object.create(Surface.prototype), {
     gl: {
       shadowMap,
+      toneMapping: T.NoToneMapping,
+      toneMappingExposure: 1.05,
+      compile() {},
       render() {
         assert.equal(shadowMap.autoUpdate, false)
+        assert.equal(shadowMap.type, T.PCFShadowMap)
+        assert.equal(surface.gl.toneMapping, T.ACESFilmicToneMapping)
         assert.equal(shadowMap.enabled, sun.castShadow)
         frames.push(shadowMap.needsUpdate ? sun.shadow.mapSize.width : 0)
       },
@@ -27,9 +32,11 @@ test('battle shadows alternate on auto, refresh on change and restore shared ren
     low: false,
     size() {},
   })
-  function draw(force = false) {
-    shadows.render(surface, sun, scene, camera, force)
+  function draw(staging = false) {
+    shadows.render(surface, sun, scene, camera, staging)
     assert.deepEqual(shadowMap, original)
+    assert.equal(surface.gl.toneMapping, T.NoToneMapping)
+    assert.equal(surface.gl.toneMappingExposure, 1.05)
   }
   draw()
   draw()
@@ -46,10 +53,12 @@ test('battle shadows alternate on auto, refresh on change and restore shared ren
   surface.quality('auto')
   draw()
   let released = false
-  sun.shadow.map = new T.WebGLRenderTarget(512, 512)
+  sun.shadow.map = new T.WebGLRenderTarget(2048, 2048)
   sun.shadow.map.addEventListener('dispose', () => {
     released = true
   })
+  for (let i = 0; i < 360 && surface.tier === 0; i++) surface.sample(1 / 20, 51)
+  assert.equal(surface.tier, 1)
   surface.width = 1280
   surface.height = 720
   draw()
@@ -60,16 +69,29 @@ test('battle shadows alternate on auto, refresh on change and restore shared ren
   surface.quality('detail')
   draw()
   draw()
-  assert.deepEqual(frames, [512, 0, 512, 512, 0, 512, 0, 0, 512, 1024, 0, 1024, 1024])
+  assert.deepEqual(frames, [2048, 2048, 2048, 0, 16, 2048, 2048, 2048, 0, 2048, 1024, 1024, 2048, 2048])
+  // Fixed tiers warm just one program variant. Every auto batch must warm
+  // both variants even if the player joins while the GPU is already busy.
+  draw(true)
+  surface.quality('battery')
+  draw(true)
+  surface.quality('auto')
+  for (let i = 0; i < 6; i++) surface.sample(0.6, 5)
+  assert.equal(surface.tier, 2)
+  draw(true)
+  draw()
+  assert.deepEqual(frames.slice(-5), [16, 0, 0, 16, 0])
   surface.gl.render = () => {
     throw new Error('interrupted render')
   }
   assert.throws(() => draw(), /interrupted render/)
   assert.deepEqual(shadowMap, original)
+  assert.equal(surface.gl.toneMapping, T.NoToneMapping)
+  assert.equal(surface.gl.toneMappingExposure, 1.05)
   sun.shadow.dispose()
 })
 
-test('garden cells receive light without casting and restore full detail after battery mode', () => {
+test('garden cells cast and receive shadows, then restore full detail after battery mode', () => {
   const art = garden({ value: 0 })
   art.banner(4, 4, 1, 1)
   art.grass({ x: 5, z: 5, r: 1 })
@@ -80,7 +102,7 @@ test('garden cells receive light without casting and restore full detail after b
   const scenery = art.finish(root)
   assert.equal(root.children.length, 2)
   const [mixed, south] = root.children as T.Mesh[]
-  assert.equal(mixed.castShadow, false)
+  assert.equal(mixed.castShadow, true)
   assert.equal(mixed.receiveShadow, true)
   const g = mixed.geometry
   const camera = new T.OrthographicCamera(-6, 6, 6, -6, 1, 100)
@@ -98,7 +120,8 @@ test('garden cells receive light without casting and restore full detail after b
   assert.ok(west > 0 && west < g.attributes.position.count)
   assert.deepEqual(mixed.material, [scenery.material])
   assert.ok(g.groups[0].count > 0 && g.groups[0].count < west)
-  assert.ok(root.children.every((cell) => !cell.castShadow))
+  assert.ok(root.children.every((cell) => cell.castShadow && cell.receiveShadow))
+  assert.ok(mixed.customDepthMaterial instanceof T.MeshDepthMaterial)
   pan(25, 5)
   assert.equal(mixed.material, scenery.material)
   assert.equal(g.drawRange.start, west)

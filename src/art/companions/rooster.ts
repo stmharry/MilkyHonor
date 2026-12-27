@@ -1,4 +1,4 @@
-import { Color, CubicBezierCurve3, type SkinnedMesh, Vector3 } from 'three'
+import { Color, CubicBezierCurve3, Vector3 } from 'three'
 import { decay, mix, smooth, TAU } from '../math.ts'
 import type { Actor } from '../contracts.ts'
 import { ink, Rig, sides, wash } from './rig.ts'
@@ -285,12 +285,11 @@ export function roosterArt():Actor {
   train(r,cue)
   r.coat(0,'feather')
   roosterFace(r,cue)
-  const actor=r.finish(.54)
-  // Both detail lists sample matching even columns along each hip seam.
-  // Weld once after decimation so the normals remain smooth at either LOD.
-  const mesh=actor.root.getObjectByProperty('isSkinnedMesh',true) as SkinnedMesh
-  const index=mesh.geometry.index!.array
-  for(let i=0;i<index.length;i++)index[i]=seams.get(index[i])??index[i]
-  mesh.geometry.computeVertexNormals()
-  return actor
+  return r.finish(.54,true,mesh=>{
+    // Both detail lists sample matching even columns along each hip seam.
+    // Weld once after decimation so the normals remain smooth at either LOD.
+    const index=mesh.geometry.index!.array
+    for(let i=0;i<index.length;i++)index[i]=seams.get(index[i])??index[i]
+    mesh.geometry.computeVertexNormals()
+  })
 }

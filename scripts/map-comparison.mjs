@@ -1,13 +1,17 @@
-// Build an offline comparison from pairs of map-review output directories.
+// Build an offline comparison from pairs or triples of map-review output directories.
 // This intentionally links the full captures instead of publishing or duplicating them.
 import assert from 'node:assert/strict'
 import { closeSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 
-const [output, ...dirs] = process.argv.slice(2)
+const inputs = process.argv.slice(2)
+const triple = inputs[0] === '--three'
+if (triple) inputs.shift()
+const [output, ...dirs] = inputs
+const width = triple ? 3 : 2
 assert(
-  output && dirs.length && !(dirs.length % 2),
-  'Usage: node scripts/map-comparison.mjs OUTPUT BEFORE AFTER [BEFORE AFTER ...]',
+  output && dirs.length && !(dirs.length % width),
+  'Usage: node scripts/map-comparison.mjs [--three] OUTPUT FIRST [MIDDLE] LAST [FIRST [MIDDLE] LAST ...]',
 )
 const root = resolve(output)
 const pairs = []
@@ -33,33 +37,37 @@ function capture(dir, row) {
     triangles: Math.max(...row.draws.map((d) => d.triangles)),
   }
 }
-for (let i = 0; i < dirs.length; i += 2) {
-  const before = read(dirs[i]),
-    after = read(dirs[i + 1])
-  assert.equal(before.engine, after.engine, 'Match the two browser versions')
-  const entries = new Map(after.rows.map((row) => [key(row), row]))
-  assert.equal(entries.size, after.rows.length, 'Duplicate camera stop')
-  for (const a of before.rows) {
-    const b = entries.get(key(a))
-    assert(b, 'Missing ' + key(a))
-    entries.delete(key(a))
-    assert.deepEqual([a.x, a.z], [b.x, b.z], key(a))
-    if (a.span && b.span) assert.equal(a.span, b.span, key(a))
-    const first = capture(dirs[i], a),
-      last = capture(dirs[i + 1], b)
-    assert.deepEqual([first.w, first.h], [last.w, last.h], key(a))
+for (let i = 0; i < dirs.length; i += width) {
+  const shots = dirs.slice(i, i + width).map((dir) => {
+    const { version, engine, rows } = read(dir)
+    const index = new Map(rows.map((row) => [key(row), row]))
+    assert.equal(index.size, rows.length, 'Duplicate camera stop')
+    return { dir, version, engine, index }
+  })
+  const first = shots[0]
+  for (const shot of shots) {
+    assert.equal(shot.engine, first.engine, 'Match the browser versions')
+    assert.equal(shot.index.size, first.index.size, 'Unmatched camera stops')
+  }
+  for (const [name, a] of first.index) {
+    const images = shots.map(({ dir, version, index }) => {
+      const b = index.get(name)
+      assert(b, 'Missing ' + name)
+      assert.deepEqual([a.x, a.z], [b.x, b.z], name)
+      if (a.span && b.span) assert.equal(a.span, b.span, name)
+      return { ...capture(dir, b), version }
+    })
+    for (const b of images) assert.deepEqual([images[0].w, images[0].h], [b.w, b.h], name)
     pairs.push({
-      engine: before.engine,
+      engine: first.engine,
       mode: a.mode,
       name: a.name,
       q: a.quality,
-      before: before.version,
-      after: after.version,
-      first,
-      last,
+      first: images[0],
+      last: images.at(-1),
+      images,
     })
   }
-  assert.equal(entries.size, 0, 'Unmatched camera stops')
 }
 assert(pairs.length)
 mkdirSync(root, { recursive: true })
@@ -91,6 +99,11 @@ figure img{width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
 figure:after{content:"";position:absolute;inset:0 auto 0 var(--cut);width:2px;background:#ffe8ab;pointer-events:none;transform:translateX(-1px);box-shadow:0 0 4px #07121a}
 figure.single:after{display:none}input{position:absolute;inset:0;appearance:none;opacity:0;cursor:ew-resize;width:100%;height:100%;margin:0;touch-action:pan-y}figure:focus-within{outline:3px solid #ffda83}
 .readout{justify-content:space-between;font-variant-numeric:tabular-nums}.readout span:first-child{color:#ffd88b}.readout span:last-child{color:#8ee4cd}
+#triptych:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:15px 0}
+#triptych button{padding:6px;min-width:0;font-variant-numeric:tabular-nums;font-size:13px}
+#triptych img{display:block;width:100%;height:auto;border-radius:4px;margin-bottom:6px}
+@media(max-width:740px){#triptych:not([hidden]){grid-template-columns:1fr}}
+@media (min-width:651px) and (max-height:520px){#triptych{grid-column:1/-1}}
 footer{margin-top:12px}footer small{margin-inline-start:auto}#error{color:#ff9c88}
 @media(max-width:650px){body{font-size:13px}main{padding-top:10px}button,select{padding:6px 9px}header{margin-bottom:8px}#engine,#size{flex:1;min-width:136px;padding-inline:5px}#map{min-width:min(100%,200px)}.readout{gap:2px}}
 @media (min-width:651px) and (max-height:520px){body{font-size:13px}main{padding-block:4px;display:grid;grid-template-columns:106px 1fr;gap:3px 8px}header{margin:0}header h1{display:none}section,footer,.readout{grid-column:1 / -1}figure{margin:0 auto;width:min(100%,var(--original),calc(var(--ratio) * (100dvh - 154px)))!important}button,select{padding:6px 8px}footer{margin-top:0}footer small{display:none}#locale{width:100%}#counter{min-width:46px}}
@@ -104,6 +117,7 @@ footer{margin-top:12px}footer small{margin-inline-start:auto}#error{color:#ff9c8
 <section><figure><img id="last" alt="After"><img id="first" alt="Before"><input type="range" min="0" max="100" value="50" aria-label="Before / after"></figure></section>
 <div id="error" role="alert"></div><div class="readout" aria-live="polite"><span id="old"></span><span id="current"></span></div>
 <footer><button id="b"></button><button id="s"></button><button id="a"></button><button id="zoom" aria-pressed="false">1:1</button><small id="help"></small></footer>
+<div id="triptych" hidden></div>
 </main>
 <script>
 const rows=${JSON.stringify(pairs).replaceAll('<', '\\u003c')};
@@ -125,7 +139,7 @@ const data=r=>r.mode+'-'+r.name
 const options=(select,list)=>{const saved=select.value;select.replaceChildren(...list.map(([k,v])=>new Option(v,k)));if(list.some(([k])=>k===saved))select.value=saved}
 const pick=(select,values)=>options(select,[...new Set(values)].map(v=>[v,v]))
 options(engine,[...new Set(rows.map(r=>r.engine))].map(v=>[v,v.split('.')[0]]))
-let items=[]
+let items=[], base=0
 function refresh(){
   const t=text[locale.value]
   document.documentElement.lang={tw:'zh-Hant',en:'en',cn:'zh-Hans'}[locale.value]
@@ -139,6 +153,7 @@ function refresh(){
 }
 function show(){
   const r=items[map.selectedIndex],t=text[locale.value]
+  r.first=r.images[base]
   el('counter').textContent=map.selectedIndex+1+' / '+items.length
   el('error').textContent=''
   fig.style.setProperty('--ratio',r.first.w/r.first.h)
@@ -151,8 +166,27 @@ function show(){
     img.src=r[k].path
   }
   const details=(v,d)=>'v'+v+' · '+d.calls+' '+t[5]+' · '+d.triangles.toLocaleString()+' '+t[6]
-  el('old').textContent=details(r.before,r.first)
-  el('current').textContent=details(r.after,r.last)
+  el('old').textContent=details(r.first.version,r.first)
+  el('current').textContent=details(r.last.version,r.last)
+  if(r.images.length===3){
+    const group=el('triptych')
+    group.hidden=false
+    group.replaceChildren(...r.images.map((d,i)=>{
+      const button=document.createElement('button')
+      const image=new Image()
+      image.alt='v'+d.version
+      image.onerror=()=>el('error').textContent=t[10]
+      image.src=d.path
+      button.append(image,details(d.version,d))
+      button.onclick=()=>selectBaseline(i)
+      button.setAttribute('aria-pressed',i===base)
+      return button
+    }))
+  }
+}
+function selectBaseline(i){
+  if(i<2){base=i;show();split(50)}
+  else split(0)
 }
 function move(delta){map.selectedIndex=(map.selectedIndex+delta+items.length)%items.length;show()}
 function split(value){
@@ -173,10 +207,11 @@ for(const [k,v] of Object.entries({b:100,s:50,a:0}))el(k).onclick=()=>split(v)
 document.onkeydown=e=>{
   if(e.altKey||e.metaKey||e.ctrlKey||e.target instanceof HTMLSelectElement)return
   const k=e.key.toLowerCase()
+  if(rows[0].images.length===3 && ['1','2','3'].includes(k))selectBaseline(Number(k)-1)
   if(['b','s','a'].includes(k))el(k).click()
   if(e.target!==slider&&(k==='arrowleft'||k==='arrowright')){e.preventDefault();move(k==='arrowleft'?-1:1)}
 }
 refresh();split(50)
 </script></html>`,
 )
-console.log(pairs.length, 'matched camera pairs in', out)
+console.log(pairs.length, triple ? 'matched camera triples in' : 'matched camera pairs in', out)

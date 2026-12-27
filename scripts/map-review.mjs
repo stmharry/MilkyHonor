@@ -14,7 +14,10 @@ const wk = process.env.MOBILE_WEBKIT === '1'
 const dir = process.env.SHOTS || 'test-results/map-review'
 const maps = (process.env.MAPS || 'classic,aram,duel').split(',')
 const chosen = (process.env.TOUR || '').split(',').filter(Boolean)
+const moments = process.env.MOMENTS === '1'
 const stress = process.env.STRESS === '1'
+const scenic = process.env.VISTAS === '1'
+assert([moments, stress, scenic].filter(Boolean).length <= 1, 'Select a single camera tour')
 const span = Number(process.env.SPAN ?? 0)
 assert(span === 0 || (span >= 10 && span <= 38), 'Use a legal TV zoom between 10 and 38')
 const sizes = {
@@ -27,6 +30,8 @@ const sizes = {
 }
 const qualities = (process.env.QUALITY || 'auto').split(',')
 const views = (process.env.VIEWS || 'mobile,desktop').split(',')
+const ratio = Number(process.env.DPR || 1)
+assert(ratio > 0 && ratio <= 4)
 const budget = Number(process.env.MAX_DRAWS || 0)
 const { version, revision } = JSON.parse(readFileSync('dist/build.json', 'utf8'))
 const entry = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[^"]+?\.js/)?.[0]
@@ -55,7 +60,7 @@ try {
     const p = await b.newPage({
       viewport: { width, height },
       hasTouch: size === 'mobile',
-      deviceScaleFactor: 1,
+      deviceScaleFactor: ratio,
       serviceWorkers: 'block',
     })
     watchBrowser(p, site, errors)
@@ -71,30 +76,53 @@ try {
       for (const mode of maps) {
         const dest = join(dir, size, quality)
         mkdirSync(dest, { recursive: true })
-        const names = await p.evaluate(([m, q, s]) => window.tour.begin(m, q, s), [mode, quality, stress])
+        const names = await p.evaluate(
+          ([m, q, s, a, v]) => window.tour.begin(m, q, s, a, v),
+          [mode, quality, stress, moments, scenic],
+        )
         for (const name of names) {
           if (chosen.length && !chosen.includes(name)) continue
           const row = await p.evaluate(([n, s]) => window.tour.render(n, s), [name, span])
           const peak = Math.max(...row.draws.map((r) => r.calls))
           const triangles = Math.max(...row.draws.map((r) => r.triangles))
           rows.push({ size, quality, ...row, peak, triangles })
-          for (const { bins, calls } of row.draws) {
+          for (const { bins, calls, shadow, height: shadowHeight, shadowWrites } of row.draws) {
             assert.equal(
               Object.values(bins).reduce((n, x) => n + x, 0),
               calls,
             )
-            if (!budget) continue
+            const battery = quality === 'battery'
+            assert.equal(shadow, battery ? 0 : 2048, 'Unexpected sun resolution')
+            assert.equal(shadowHeight, shadow)
+            assert.equal(shadowWrites, battery ? 0 : 1, 'Stale or duplicate directional shadow')
+            if (battery) assert(!Object.keys(bins).some((key) => key.startsWith('shadow.')))
+            if (
+              !battery &&
+              !moments &&
+              !span &&
+              ['teamfight', 'hats', 'crowns', 'siege', 'echo'].includes(name)
+            ) {
+              assert(bins['shadow.rig'] >= 1, 'Heroes need real silhouettes')
+              assert(bins['shadow.waves'] >= 1, 'Packed soldiers need animated shadows')
+            }
+            if (
+              !battery &&
+              !moments &&
+              !span &&
+              ['base', 'sanctuary', 'gate', 'tyrant', 'overlord'].includes(name)
+            )
+              assert(bins['shadow.garden'] >= 1, 'Landmarks must cast')
+
             if (stress) assert.equal(bins['scene.wardrobe'], 1, 'Outfits must share one draw')
             if (stress && name === 'echo')
               assert.equal(bins['scene.mirage'], 4, 'Each copied body and palette must share a draw')
-            for (const key of Object.keys(bins)) {
-              if (!key.startsWith('shadow.')) continue
-              assert.notEqual(quality, 'battery', 'A shadow pass ran in Battery')
-              assert.match(key, /^shadow\.(rig|mirage|crystal|tower|tyrant|overlord)$/)
-            }
           }
-          if (budget && !span && name === 'crowns') assert.deepEqual(row.hats, Array(10).fill(50))
-          if (budget && !span && name === 'hats')
+          if (ratio === 3 && size === 'mobile' && quality !== 'battery') {
+            assert.equal(row.density, 3)
+            assert.deepEqual(row.buffer, [width * ratio, height * ratio])
+          }
+          if (!span && name === 'crowns') assert.deepEqual(row.hats, Array(10).fill(50))
+          if (!span && name === 'hats')
             assert.deepEqual(row.hats.slice().sort(), [1, 1, 2, 2, 3, 3, 4, 4, 5, 5])
           if (mode !== 'aram') assert.deepEqual(row.hats, [])
           await p.screenshot({
@@ -109,12 +137,12 @@ try {
         }
         const memory = await p.evaluate(() => window.tour.close())
         console.log('Released', mode, memory)
-        // Two textures belong to the reusable floor. Three.js can also keep
-        // its single 16x16 DFG lookup texture until the context is released.
+        // The shared floor keeps two textures. The context retains a DFG
+        // lookup and one filtered sky atlas. All four must leave at stop().
         assert.equal(memory.geometries, 0)
         assert.equal(memory.overlays, 0)
         assert.equal(memory.materials, 0)
-        assert(memory.textures <= 3, 'An old floor or private texture is still resident')
+        assert(memory.textures <= 4, 'An old floor or private texture is still resident')
       }
     const empty = await p.evaluate(() => window.tour.stop())
     assert.deepEqual(empty, { geometries: 0, textures: 0 })

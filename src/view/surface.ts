@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { clearActorCache } from '../art/index.ts'
+import { highSky } from './sunlight.ts'
 import { RenderBudget, sceneRatio, shadowSize, type RenderTier } from './quality.ts'
 
 export type Quality = 'auto' | 'detail' | 'battery'
@@ -6,6 +8,22 @@ export type Quality = 'auto' | 'detail' | 'battery'
 /** One WebGL context shared by the gallery, the wardrobe and the battlefield. */
 export class Surface {
   readonly gl: T.WebGLRenderer
+  private sky?: T.WebGLRenderTarget
+  private lightProbe() {
+    const raw = highSky()
+    const filter = new T.PMREMGenerator(this.gl)
+    try {
+      const atlas = filter.fromEquirectangular(raw)
+      atlas.texture.name = 'Jade valley reflection atlas'
+      return atlas
+    } finally {
+      filter.dispose()
+      raw.dispose()
+    }
+  }
+  get environment() {
+    return (this.sky ??= this.lightProbe()).texture
+  }
   private setting: Quality = 'auto'
   private budget?: RenderBudget = new RenderBudget()
   private ratio = 0
@@ -27,6 +45,16 @@ export class Surface {
     })
     this.gl.setClearColor(0x000000, 0)
     const { signal } = this.listeners
+    // A target loses its contents on context loss. Regenerate it the
+    // next time a battlefield needs reflections.
+    canvas.addEventListener(
+      'webglcontextrestored',
+      () => {
+        this.sky?.dispose()
+        this.sky = undefined
+      },
+      { signal },
+    )
     this.observer.observe(canvas)
     window.addEventListener('resize', this.invalidate, { signal })
     window.addEventListener('orientationchange', this.invalidate, { signal })
@@ -41,18 +69,33 @@ export class Surface {
     this.size()
   }
   dispose() {
+    if (this.listeners.signal.aborted) return
     this.listeners.abort()
+    this.sky?.dispose()
+    this.sky = undefined
+    clearActorCache()
     this.observer.disconnect()
     this.gl.dispose()
+    // r188 keeps the renderer-owned depth and filtering programs after
+    // dispose(). This is the end of this canvas's lifetime, never a match
+    // switch or a bfcache pause. Release their actual WebGL handles too.
+    const programs = this.gl.info.programs
+    if (programs?.length) {
+      this.gl.getContext().useProgram(null)
+      while (programs.length) programs.pop()!.destroy()
+    }
+  }
+  get battery() {
+    return this.setting === 'battery'
   }
   get detail() {
     return this.setting === 'detail'
   }
+  get adaptive() {
+    return this.setting === 'auto'
+  }
   get tier(): RenderTier {
     return this.low ? 2 : (this.budget?.tier ?? 0)
-  }
-  get compact() {
-    return this.low || (!this.detail && Math.min(this.width, this.height) <= 540)
   }
   quality(q: Quality) {
     this.setting = q
@@ -87,30 +130,41 @@ export class Surface {
 
 /** The gallery, broadcast and player share one renderer. Keep lighting state local to this draw. */
 export class BattleShadows {
-  private skip = false
-  render(surface: Surface, sun: T.DirectionalLight, scene: T.Scene, camera: T.Camera, changed: boolean) {
-    const { gl, low, compact, detail, tier } = surface
+  render(surface: Surface, sun: T.DirectionalLight, scene: T.Scene, camera: T.Camera, staging = false) {
+    const { gl, tier } = surface
+    const both = staging && surface.adaptive
+    const low = !both && surface.low
     const shadow = sun.shadow
-    const size = shadowSize(tier, compact)
+    const size = staging && !low ? 16 : shadowSize(tier)
     if (low ? shadow.map !== null : shadow.mapSize.width !== size) {
       shadow.dispose()
       shadow.map = null
       if (size) shadow.mapSize.set(size, size)
-      changed = true
     }
-    const refresh = !low && (detail || changed || !this.skip)
-    this.skip = refresh && !detail
     sun.castShadow = !low
     const map = gl.shadowMap
     const { enabled, type, autoUpdate, needsUpdate } = map
     map.enabled = !low
+    // r188 implements the soft PCF kernel here, with radius set on the sun.
     map.type = T.PCFShadowMap
     map.autoUpdate = false
-    map.needsUpdate = refresh
+    map.needsUpdate = !low
     const { toneMapping, toneMappingExposure } = gl
     gl.toneMapping = T.ACESFilmicToneMapping
-    gl.toneMappingExposure = 0.97
+    gl.toneMappingExposure = 0.91
     try {
+      // Compile includes off-axis meshes. Rendering also binds skinning
+      // textures, VAOs, instanced poses and the custom depth programs.
+      if (both) {
+        // A quality drop changes Three's light signature. Include the plain
+        // variant while each unseen outfit is here on the private stage.
+        // Keep its tiny depth target for the next batch.
+        sun.castShadow = map.enabled = map.needsUpdate = false
+        gl.compile(scene, camera)
+        gl.render(scene, camera)
+        sun.castShadow = map.enabled = map.needsUpdate = true
+      }
+      if (staging) gl.compile(scene, camera)
       gl.render(scene, camera)
     } finally {
       gl.toneMapping = toneMapping
@@ -126,13 +180,13 @@ export class BattleShadows {
 export function daylight(scene: T.Scene, stage = false) {
   // Balance the warm key with skylight so horizontal limestone stays near
   // neutral. The cooler rim separates silhouettes from the shaded banks.
-  const sun = stage ? new T.DirectionalLight(0xffefd5, 2.06) : new T.DirectionalLight(0xffebcb, 2.52)
+  const sun = stage ? new T.DirectionalLight(0xffefd5, 2.06) : new T.DirectionalLight(0xffebcb, 2.69)
   sun.position.set(-8, 15, 6)
-  const rim = stage ? new T.DirectionalLight(0xfff3d8, 1.18) : new T.DirectionalLight(0xddf7ff, 0.7)
+  const rim = stage ? new T.DirectionalLight(0xfff3d8, 1.18) : new T.DirectionalLight(0xfff0c7, 1.03)
   rim.position.set(4, 4, -6)
   const sky = stage
     ? new T.HemisphereLight(0xf3fbff, 0xffdec3, 1.31)
-    : new T.HemisphereLight(0xd8f3ff, 0xc9b9ab, 1.47)
+    : new T.HemisphereLight(0xc7e6ff, 0xdbba9b, 1.12)
   scene.add(sun, rim, sky)
   return sun
 }

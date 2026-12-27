@@ -84,7 +84,7 @@ export interface Unit extends Circle,Look {
   spell:Spell; cd:[number,number,number]; spellCd:number; healCd:number; activeCd:number; attackCd:number // remaining seconds
   recallUntil:number; lastHitAt:number; lastAttackAt:number; lastCastAt:number; lastSlot:Slot
   target:number; owner:number; expires:number; buffs: Partial<Record<Status,Buff>> // absolute seconds
-  state:Record<string,number> // per-unit mechanic counters
+  state:Record<string,number> // per-unit mechanic counters. Only hero streak is public to rivals.
 }
 export type ActionType='attack'|'last'|'push'|'skill'|'spell'|'heal'|'recall'|'buy'|'sell'|'swap'|'active'|'lock'|'stop'|'augment'
 export interface Action {type:ActionType;slot?:Slot;level?:number;aim?:Vec;target?:number;item?:string;index?:number;from?:string}
@@ -105,6 +105,7 @@ export type EventType='cast'|'attack'|'hit'|'heal'|'shield'|'kill'|'tower'|'obje
 export interface GameEvent extends Vec {
   id:number; time:number; type:EventType; source:number; target:number; team:Side
   solo?:boolean; ambush?:boolean; steal?:boolean; shutdown?:number; rivalry?:boolean; flawless?:boolean
+  bounty?:number // claimed shutdown bonus, before personal income modifiers
   tag?:string; amount?:number; to?:Vec; radius?:number; slot?:Slot; crit?:boolean; streak?:number; multi?:number; ace?:boolean; first?:boolean
 }
 export interface Frame {
@@ -116,6 +117,8 @@ export interface Frame {
 }
 export interface Session {
   setBoost?(enabled:boolean):void
+  /** After the first paint, wait for the room's shared opening tick. */
+  loaded?:()=>Promise<void>
   readonly rttMs?:number
   /** Transport dropped and this seat is waiting for a fresh baseline. */
   readonly reconnecting?:boolean

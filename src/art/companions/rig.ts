@@ -4,7 +4,10 @@ import { clamp, decay, mix, TAU } from '../math.ts'
 import type { Actor, OtherRole } from '../contracts.ts'
 import type { Point } from '../mesh.ts'
 import { Finish, type Surface } from './surface.ts'
-import { DetailBuilder } from '../detail.ts'
+import { DetailBuilder, type Levels } from '../detail.ts'
+
+const templates=new Map<OtherRole,Levels>()
+export function clearCompanionCache(){templates.clear()}
 
 // Preserve the per-character phase offsets of the supplied animations.
 const roles = [
@@ -55,12 +58,13 @@ export class Rig extends DetailBuilder {
   /** Mark newly authored vertices. Save positions.length before sculpting
    * the part. Later marks can pick out a polished edge within the panel. */
   coat(start:number,kind:Surface) {
-    this.finishMap.areas.push({start,end:this.positions.length,kind})
+    if(!this.cached)this.finishMap.areas.push({start,end:this.positions.length,kind})
   }
-  private paint?:{color:T.Color; values:Float32Array}
+  private inkColor?:T.Color
+  private marks?:Float32Array
 
   constructor(private role:OtherRole, hip:number, neck?:number) {
-    super()
+    super(templates.get(role))
     this.root.name = role
     this.root.userData.role=role
     this.seed = roles.indexOf(role)*1.41
@@ -94,11 +98,13 @@ export class Rig extends DetailBuilder {
   // Interpolate the outline distance across the mesh before shading it.
   // A separate, nearly touching layer can expose triangles during a bend.
   motif(start:number,ink:number,distance:(x:number,y:number,z:number)=>number, gain=1) {
+    this.inkColor=new T.Color(ink).multiplyScalar(gain)
+    if(this.cached)return
     const values=new Float32Array(this.positions.length/3).fill(1)
     for(let i=start/3;i<values.length;i++){
       values[i]=distance(this.positions[i*3],this.positions[i*3+1],this.positions[i*3+2])
     }
-    this.paint={values,color:new T.Color(ink).multiplyScalar(gain)}
+    this.marks=values
   }
 
   feet(x:number,height:number,color:number,shoe:number,r=.13,z=0) {
@@ -152,16 +158,18 @@ export class Rig extends DetailBuilder {
     return hand
   }
 
-  finish(roughness=.62,tumbles=true):Actor {
+  finish(roughness=.62,tumbles=true,refine?:(mesh:T.SkinnedMesh)=>void):Actor {
     const mat = new T.MeshStandardMaterial({vertexColors:true,roughness})
-    const mesh = new T.SkinnedMesh(this.geometry(),mat)
-    const paint=this.paint
-    if(paint){
+    const mesh = new T.SkinnedMesh(this.cached?.full??this.geometry(),mat)
+    if(this.marks){
       const values=new Float32Array(this.positions.length/3).fill(1)
-      values.set(paint.values)
+      values.set(this.marks)
       mesh.geometry.setAttribute('mark',new T.BufferAttribute(values,1))
+    }
+    const inkColor=this.inkColor
+    if(inkColor){
       mat.onBeforeCompile=shader=>{
-        shader.uniforms.inkColor={value:paint.color}
+        shader.uniforms.inkColor={value:inkColor}
         shader.vertexShader='attribute float mark; varying float markDistance;\n'+shader.vertexShader
           .replace('#include <begin_vertex>','#include <begin_vertex>\nmarkDistance=mark;')
         shader.fragmentShader='uniform vec3 inkColor;varying float markDistance;\n'+shader.fragmentShader
@@ -172,6 +180,7 @@ export class Rig extends DetailBuilder {
       }
       mat.customProgramCacheKey=()=>'companion-mark'
     }
+    if(!this.cached)this.finishMap.paint(mesh)
     this.finishMap.apply(mesh)
     mesh.name = this.root.name
     mesh.userData.role=this.role
@@ -179,11 +188,17 @@ export class Rig extends DetailBuilder {
     // Three can cull the whole rig in the colour and shadow passes without
     // reskinning thousands of vertices to find a new sphere each frame.
     mesh.boundingSphere=new T.Sphere(new T.Vector3(0,1.05,0),3.8)
-    const detail=this.levels(mesh.geometry)
     mesh.castShadow = mesh.receiveShadow = true
     this.model.add(mesh)
     this.model.updateMatrixWorld(true)
     mesh.bind(new T.Skeleton(this.joints))
+    const levels=this.cached??this.levels(mesh.geometry)
+    if(!this.cached){
+      // Finish both index lists and the shared normals before publication.
+      refine?.(mesh)
+      templates.set(this.role,levels)
+    }
+    const detail=(low:boolean)=>{mesh.geometry=low?levels.compact:levels.full}
     const {body,head,model,root,motions} = this
     const hip = body.position.y, split = body!==head
     let t=this.seed, step=0, runSpeed=0, air=0, lean=0
@@ -252,7 +267,7 @@ export class Rig extends DetailBuilder {
     this.positions=[]; this.colors=[]; this.indices=[]
     this.bones=[]; this.weights=[]
     this.bind=undefined
-    this.paint=undefined
+    this.marks=undefined
     actor.animate(0,{})
     return actor
   }

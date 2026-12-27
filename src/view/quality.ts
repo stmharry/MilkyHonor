@@ -3,26 +3,21 @@ export type RenderTier = 0 | 1 | 2
 // Framebuffer limits are independent of HUD text resolution. Detail keeps the
 // full tier on larger displays. Auto can shed fill cost before losing shadows.
 const tiers = [
-  { dpr: 2, pixels: 2_550_000, shadow: 1024 },
-  { dpr: 1.5, pixels: 1_600_000, shadow: 512 },
+  { dpr: 3, pixels: 5_400_000, shadow: 2048 },
+  { dpr: 2, pixels: 2_750_000, shadow: 1024 },
   { dpr: 1.125, pixels: 1_000_000, shadow: 0 },
 ] as const
 
 export function sceneRatio(width: number, height: number, dpr: number, tier: RenderTier, detail: boolean) {
   const limits = tiers[tier]
-  const pixels = detail ? 4_000_000 : limits.pixels
+  const pixels = detail && !tier ? 8_400_000 : limits.pixels
   return Math.min(dpr || 1, limits.dpr, Math.sqrt(pixels / (width * height)))
 }
 
-export function shadowSize(tier: RenderTier, compact: boolean) {
-  return tiers[compact && tier === 0 ? 1 : tier].shadow
-}
-
-// The small mesh retains the painted bands, eyes and joints. At 28 render
-// pixels per metre a typical companion is only about 50 pixels tall. Avoid
-// spending the shadow pass on subpixel curves in those small silhouettes.
-export function compactCrowd(tier: RenderTier, detail: boolean, pixelsPerMetre: number) {
-  return !detail && pixelsPerMetre < (tier === 0 ? 28 : 39)
+// A narrow CSS viewport can still be a 3x Retina screen. Never reduce
+// geometry or shadows just because the browser reports a phone layout.
+export function shadowSize(tier: RenderTier) {
+  return tiers[tier].shadow
 }
 
 /** Auto changes resolution first, preserving the shadow shaders for moderate load.
@@ -37,9 +32,26 @@ export class RenderBudget {
   private good = 0
   private cooldown = 9
   private sinceUpgrade = Infinity
+  private stalls = 0
+
+  private reduce() {
+    if (this.sinceUpgrade <= 4) this.cooldown = Math.min(90, this.cooldown * 2)
+    this.sinceUpgrade = Infinity
+    this.tier = this.tier === 0 ? 1 : 2
+    this.stalls = this.poor = this.good = 0
+    this.count = this.elapsed = this.busy = this.paced = 0
+  }
 
   sample(dt: number, workMs: number) {
-    if (!(dt > 0 && dt <= 0.45)) return
+    if (!(dt > 0) || !Number.isFinite(dt)) return
+    // Ignore an isolated long pause. Several slow presentations in a row
+    // mean the GPU is backed up, even if submitting each frame was cheap.
+    // Discarding every one of them would leave Auto at full size forever.
+    if (dt > 0.45) {
+      if (this.tier < 2 && (this.stalls += 2) >= 6) this.reduce()
+      return
+    }
+    if (this.stalls) this.stalls--
     this.count++
     this.elapsed += dt
     this.busy += workMs
@@ -54,10 +66,7 @@ export class RenderBudget {
     this.poor = fps < 48 && (!capped || this.tier === 0) ? this.poor + 1 : 0
     this.good = fps > 55 ? this.good + 1 : 0
     if (this.poor >= 2 && this.tier < 2) {
-      if (this.sinceUpgrade <= 4) this.cooldown = Math.min(90, this.cooldown * 2)
-      this.sinceUpgrade = Infinity
-      this.tier = this.tier === 0 ? 1 : 2
-      this.poor = 0
+      this.reduce()
     } else if (this.good >= this.cooldown && this.tier > 0) {
       this.tier = this.tier === 2 ? 1 : 0
       this.sinceUpgrade = this.good = 0
@@ -70,6 +79,6 @@ export class RenderBudget {
 // Avoid supersampling text and fog beyond the scene budget on large Retina
 // displays. Preserve at least one backing pixel per CSS pixel for names.
 export function overlayRatio(width: number, height: number, dpr: number, low: boolean, detail: boolean) {
-  const limit = low ? 1_500_000 : detail ? 4_000_000 : 2_550_000
-  return Math.min(dpr || 1, low ? 1.25 : 2, Math.max(1, Math.sqrt(limit / (width * height))))
+  const limit = low ? 1_500_000 : detail ? 6_300_000 : 4_200_000
+  return Math.min(dpr || 1, low ? 1.25 : 3, Math.max(1, Math.sqrt(limit / (width * height))))
 }

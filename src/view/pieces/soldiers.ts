@@ -15,10 +15,13 @@ function helmet(p: Part, c: Enamel, kind: Soldier) {
   p.loft(c.mid,[[.69,0],[.732,.273],[.81,.296]],12)
   p.band(brass,.802,.308,.06)
   if (kind==='ranged') {
-    p.loft(c.mid,[[.813,0],[.835,.346],[.89,.32],[1,.16,undefined,0,-.045],
-      [1.101,0,0,0,-.137]],12)
-    p.band(gold,.839,.35,.042)
-    p.gem(c.gem,0,1.066,-.113,.066,.073)
+    // A wide, swept-back hat reads from above even when the wand is hidden.
+    p.loft(c.deep,[[.802,.265],[.83,.378],[.857,.384]],12)
+    p.loft(gold,[[.847,.387],[.876,.386],[.891,.338]],12)
+    p.loft(c.mid,[[.868,.372],[.91,.274],[.969,.192,undefined,0,-.054],
+      [1.043,.113,undefined,0,-.13],[1.103,0,0,0,-.198]],12)
+    p.at(0,.948,-.044,0,-.16).loft(brass,[[-.022,.262],[.014,.218],[.032,.188]],12)
+    p.gem(c.gem,0,1.066,-.158,.081,.078)
     return
   }
   p.loft(ivory,[[.811,.299],[.85,.292],[.937,.229]],12)
@@ -28,14 +31,17 @@ function helmet(p: Part, c: Enamel, kind: Soldier) {
   p.gem(c.gem,0,.862,.309,.055,.073,.034,4)
   if (heavy) {
     for (const s of sides) {
-      p.loft(gold,[[.82,0,0,.19*s],[.87,.092,.118,.237*s],
-        [.975,.065,.08,.326*s],[1.12,0,0,.376*s,-.087]],6)
+      p.loft(gold,[[.82,0,0,.19*s],[.87,.102,.128,.237*s],
+        [.974,.082,.103,.334*s],[1.063,.05,.061,.382*s,-.051],
+        [1.12,0,0,.381*s,-.105]],8)
+      p.gem(c.deep,.293*s,.918,.081,.056,.09,.049,4)
     }
     p.gem(c.mid,0,.991,0,.104,.119)
   } else {
     const crest = p.hinge([0,.952,0],(b,m)=>{ b.rotation.x = -.14*m.step-.32*m.attack })
-    crest.loft(c.mid,[[.946,0],[1,.074,.16,0,-.07],[1.076,.072,.185,0,-.094],
-      [1.118,.044,.111,0,-.089],[1.131,0,0,0,-.084]],8)
+    crest.loft(brass,[[.94,0],[.973,.088,.201],[1.03,.077,.149],[1.059,0]],8)
+    crest.loft(c.mid,[[.973,0],[1.016,.083,.218,0,-.07],[1.076,.092,.236,0,-.114],
+      [1.118,.063,.164,0,-.124],[1.131,0,0,0,-.094]],8)
   }
 }
 
@@ -55,6 +61,11 @@ function siege(p: Part, c: Enamel) {
   })
   hull.loft(c.deep,[[.179,0],[.195,.36,.515],[.361,.459,.591],[.424,.415,.53],[.438,0]])
   hull.oval(ivory,0,.456,0,.484,.165,.631,0,12)
+  for (const s of sides) {
+    const rail = hull.at(s*.382,.51,0,0,0,-s*.35)
+    rail.loft(brass,[[-.086,0],[-.024,.104,.439],[.024,.095,.42],[.048,0]],8)
+    rail.oval(c.mid,0,.033,0,.083,.07,.389)
+  }
   hull.oval(brass,0,.573,-.26,.36,.102,.33)
   helmet(hull.at(0,.073,-.249),c,'siege')
   const cannon = hull.hinge([0,.64,.29],(b,m)=>{
@@ -64,23 +75,24 @@ function siege(p: Part, c: Enamel) {
   cannon.loft(c.mid,[[-.22,0],[-.125,.17],[.06,.224],[.388,.18],[.413,0]])
   cannon.band(brass,.088,.236,.084)
   cannon.band(ivory,.32,.222,.163)
-  cannon.band(brass,.417,.235,.083)
-  cannon.band(ink,.46,.171,.023)
-  cannon.band(c.gem,.478,.099,.025)
+  cannon.loft(brass,[[.373,.206],[.397,.248],[.492,.253],[.517,.223],[.507,.167]],12)
+  cannon.loft(ink,[[.507,.17],[.454,.15],[.454,0]],12)
+  cannon.band(c.gem,.458,.1,.028)
 }
 
 function buckler(p: Part, c: Enamel) {
-  const face = p.at(-.299,.438,.195,-.27,Math.PI/2)
-  face.band(brass,0,.186,.071,10)
-  face.band(c.mid,.04,.155,.046,10)
-  face.gem(gold,0,.069,0,.083,.047,.083,4)
+  const face = p.at(-.329,.438,.211,-.39,1.296)
+  face.loft(brass,[[-.051,0],[-.02,.206],[.022,.219],[.055,.198],[.069,.164]],10)
+  face.loft(c.mid,[[.055,.184],[.085,.141],[.098,0]],10)
+  face.gem(gold,0,.094,0,.092,.043,.162,4)
+  face.gem(c.gem,0,.129,0,.049,.026,.084,4)
 }
 
 function blade(p: Part, c: Enamel) {
-  const sword = p.at(.325,.439,.198,0,.29,-.145)
+  const sword = p.at(.334,.439,.212,0,.41,-.215)
   sword.band(brass,0,.036,.23,6)
   sword.oval(gold,0,.089,0,.116,.03,.041)
-  sword.loft(ivory,[[.093,0],[.097,.058,.028],[.303,.075,.034],[.44,0]],4,true)
+  sword.loft(ivory,[[.093,0],[.097,.064,.03],[.327,.085,.038],[.485,0]],4,true)
   sword.gem(c.gem,0,.185,.026,.018,.083,.012,4)
 }
 
@@ -99,6 +111,15 @@ export function soldier(p: Part, c: Enamel, kind: Soldier) {
   chest.oval(ivory,0,.402,.017,heavy ? .254 : .216,.17,.203)
   chest.gem(c.mid,0,.424,.211,.097,.121,.033,4)
   chest.band(c.mid,.534,.268,.111)
+  if (heavy || ranged) {
+    // The mantle stays on the chest hinge through the lunge and recovery.
+    const cape = chest.at(0,.54,-.146,0,.492)
+    const width = heavy ? .293 : .219
+    cape.loft(c.deep,[[-.382,0],[-.349,width,.075],[-.183,width*.89,.087],
+      [-.034,.196,.086],[.021,0]],8)
+    cape.loft(gold,[[-.347,width,.077],[-.317,width,.081]],8)
+    cape.gem(c.mid,0,-.147,-.081,width*.67,.159,.036,4)
+  }
   const head = chest.hinge([0,.55,0],(b,m)=>{ b.rotation.x = -.131+.035*m.breath+.047*m.step })
   helmet(head,c,kind)
   for (const s of sides) {
@@ -119,7 +140,9 @@ export function soldier(p: Part, c: Enamel, kind: Soldier) {
       arm.oval(brass,.323*s,.442,.137,.143,.161,.155)
       arm.oval(ivory,.341*s,.465,.184,.138,.139,.156)
       arm.gem(c.gem,.342*s,.466,.336,.067,.086,.021,4)
-      arm.oval(c.mid,.315*s,.573,0,.167,.11,.159)
+      arm.oval(brass,.329*s,.537,.008,.179,.1,.178)
+      arm.oval(c.mid,.324*s,.582,0,.176,.112,.177)
+      arm.gem(gold,.421*s,.662,-.006,.053,.048,.108,4)
       if (kind==='vanguard') {
         for (let i=0;i<2;i++) {
           const wing = arm.at(.31*s,.51,-.071,0,-.58,-s*(.57+i*.37))

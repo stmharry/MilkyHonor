@@ -15,7 +15,7 @@ if (slow && (server || process.env.SITE)) throw Error('Slow startup checks run o
 
 // Pause one browser's main thread after the first authoritative frame,
 // before it can finish drawing the map. Playwright answers the synchronous
-// request locally so the other player and room clock continue normally.
+// request locally. The other player must keep the seat and a full countdown.
 async function stallFirstDraw(page) {
   let stalls = 0
   await page.route('**/__slow_draw', async route => {
@@ -46,6 +46,10 @@ function frames(page) {
   const info = { connections: 0, frames: 0, delta: 0, issues: [], checks: new Map(), bots: new Set() }
   page.on('websocket', (ws) => {
     info.connections++
+    ws.on('framesent', ({ payload }) => {
+      const message = JSON.parse(payload.toString())
+      if (message.type === 'loaded') info.loadedAt = performance.now()
+    })
     ws.on('framereceived', ({ payload }) => {
       const r = decodeReply(payload.toString())
       if (r.type === 'frame') {
@@ -59,6 +63,8 @@ function frames(page) {
       else if (r.type === 'room') info.room = r.room
       if (r.type === 'frame' || r.type === 'delta') {
         const f = info.world
+        info.initialAt ??= performance.now()
+        if (f.tick) info.openedAt ??= performance.now()
         if (slow) for (const u of f.roster) if (u.bot) info.bots.add(u.id)
         info.checks.set(f.tick, {
           time: f.time,
@@ -150,7 +156,7 @@ for (const mode of modes)
         await shot('classic-portrait')
       }
       await resize(844, 390)
-      const other = await newContext(844, 390)
+      const other = await newContext(844, 390, { separateDevice: true })
       if (server && !mobile) await other.grantPermissions(['local-network-access'], { origin: url.origin })
       const guest = await other.newPage()
       guest.setDefaultTimeout(20000)
@@ -181,6 +187,14 @@ for (const mode of modes)
         }),
       )
       await until(() => host.delta >= 2 && red.delta >= 2, 'two authoritative streams')
+      if (!server && !process.env.SITE) {
+        for (const peer of [host, red]) {
+          const held = peer.openedAt - peer.initialAt
+          if (slow) assert(held >= 26_500, 'Clock started while one player was stalled')
+          else assert(peer.loadedAt <= peer.openedAt, 'First tick preceded warm-up')
+          console.log(mode, 'opening hold', Math.round(held), 'ms, first input-ready time', peer.world.time)
+        }
+      }
       if (slow) {
         checkStall()
         for (const peer of [red, host]) {
@@ -204,7 +218,7 @@ for (const mode of modes)
       console.log('Opposite teams and lanes, loadout, fog and backfill passed')
       const start = host.me().x
       await page.keyboard.down('d')
-      await until(() => host.me().x > start + 0.4, 'server advanced blue movement')
+      await until(() => host.me().x > start + 0.4, 'server advanced blue movement', classic ? 16000 : 12000)
       await page.keyboard.up('d')
       await tap('.mh-quick [data-buy]')
       await until(() => host.me().items.length > 0, 'server accepted purchase')

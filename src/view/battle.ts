@@ -16,7 +16,9 @@ import { Ink } from './effects/ink.ts'
 import { zone } from './effects/live.ts'
 import { Overlay, pitch, type Label } from './field-overlay.ts'
 import { Puppets } from './puppets.ts'
-import { compactCrowd } from './quality.ts'
+import { aimSun, inCover } from './sunlight.ts'
+import { UploadStage } from './upload.ts'
+import { TurretResponse } from './turret-response.ts'
 import { BattleShadows, daylight, type Surface } from './surface.ts'
 import { makeTerrain } from './terrain.ts'
 
@@ -109,6 +111,8 @@ export class Battle {
   private terrain: ReturnType<typeof makeTerrain>
   private sun: T.DirectionalLight
   private effects: Effects
+  private readonly compactModel: boolean
+  private towers: TurretResponse
   private extra?: Ink
   private overlay: Overlay
   private actors = new Puppets(this.scene)
@@ -139,7 +143,12 @@ export class Battle {
   ) {
     this.flip = team === 0 ? 1 : -1
     this.focus = pos(arena.bases[team])
-    this.terrain = makeTerrain(arena, surface.compact)
+    // Lock the rig tessellation for this match. Adaptive quality still
+    // adjusts the framebuffer, decorations and shadow pass independently.
+    this.compactModel = surface.battery
+    this.terrain = makeTerrain(arena, surface.low)
+    this.scene.environment = surface.environment
+    this.scene.environmentIntensity = 0.27
     this.scene.add(this.terrain.root)
     // The orthographic focus is 60 m from the lens. Keep the playfield
     // clear around the player and haze the far bank and recessed terraces.
@@ -147,18 +156,51 @@ export class Battle {
     this.sun = daylight(this.scene)
     this.scene.add(this.sun.target)
     const shadow = this.sun.shadow
-    shadow.normalBias = 0.045
-    shadow.bias = -0.0004
-    shadow.intensity = 0.72
-    shadow.radius = 1.65
-    const camera = shadow.camera
-    camera.left = camera.bottom = -23
-    camera.right = camera.top = 23
-    camera.far = 105
-    camera.updateProjectionMatrix()
+    shadow.intensity = 0.83
+    shadow.radius = 2.05
+    this.towers = new TurretResponse(this.scene, arena)
+    if (arena.mode === 'aram') this.hats = new HatTowers(this.scene)
     this.effects = new Effects(this.scene, arena)
     this.overlay = new Overlay(this, lang)
   }
+  private warming?: Generator<void>
+  private ready = false
+  private released = false
+
+  private *upload(roster: readonly Unit[]) {
+    const stage = new UploadStage(this.surface, this.scene)
+    try {
+      yield* this.actors.prime(stage, this.arena, roster, this.compactModel)
+      this.hats?.warm(stage)
+      this.towers.warm(stage)
+      this.effects.warm(stage)
+    } finally {
+      stage.dispose()
+    }
+  }
+
+  // Spend at most one small batch in a turn. Each yield is at a complete
+  // rig or archetype, never in a half-applied outfit or WebGL pass.
+  advanceUpload(roster: readonly Unit[]) {
+    if (this.ready || this.released) return
+    this.warming ??= this.upload(roster)
+    const until = performance.now() + 5
+    do {
+      if (this.warming.next().done) {
+        this.warming = undefined
+        this.ready = true
+        return
+      }
+    } while (performance.now() < until)
+  }
+
+  async prepare(f: Frame) {
+    while (!this.ready && !this.released) {
+      this.advanceUpload(f.roster)
+      if (!this.ready) await new Promise<void>((done) => requestAnimationFrame(() => done()))
+    }
+  }
+
   world(x: number, y: number) {
     return {
       x: this.focus.x + ((x - this.surface.width / 2) * this.flip) / this.ppm,
@@ -301,14 +343,10 @@ export class Battle {
       sample = undefined
     }
     const { width: w, height: h, low, tier } = this.surface
+    this.scene.environment = this.surface.environment
     this.effects.setAtmosphere(this.focus, tier)
-    // Keep a small, texel-aligned shadow frustum over the visible play area.
-    const sx = Math.round(this.focus.x * 16) / 16,
-      sz = Math.round(this.focus.z * 16) / 16
-    const center = this.sun.target.position
-    const cut = Math.abs(center.x - sx) > 2 || Math.abs(center.z - sz) > 2
-    center.set(sx, 0, sz)
-    this.sun.position.set(sx - 22, 39, sz + 18)
+    if (!view && !this.ready && f.time < openingGate(f.mode)) this.advanceUpload(f.roster)
+    aimSun(this.sun, this.focus.x, this.focus.z, this.camera.right, this.camera.top / sin, tier)
     // Keep blue as the friendly palette throughout a broadcast, even under hero lock.
     let followed = me,
       reference = me
@@ -320,7 +358,9 @@ export class Battle {
       }
     }
     const now = reference ? this.effects.update(f, reference, dt, low, feedback) : f.time
-    const scenery = this.terrain.update(now, this.camera, low, tier)
+    this.terrain.update(now, this.camera, low, tier, f.units)
+    this.towers.update(f, me, low)
+    const vision = view?.vision ?? this.team
     // Offline actions can also arrive between ticks. Follow the effects clock
     // unless prediction already knows the exact time since the button press.
     const ages = me && !this.ending ? this.ages : undefined
@@ -329,7 +369,6 @@ export class Battle {
       ages.castAge = feedback?.castAge ?? Math.max(0, now - me.lastCastAt)
     }
     let count = 0
-    const crowd = compactCrowd(tier, this.surface.detail, this.ppm * this.surface.gl.getPixelRatio())
     this.actors.begin(low)
     this.hats?.begin()
     for (const u of f.units) {
@@ -341,20 +380,18 @@ export class Battle {
       if (t.x < -bleed || t.y < -bleed || t.x > w + bleed || t.y > h + bottom) continue
       const own = u.id === me?.id
       const target = (me?.target ?? view?.lock) === u.id
-      const compact = low || (!own && !target && !!u.hero && (crowd || dist(u, this.focus) > 10))
-      const p = this.actors.take(u, compact)
+      const p = this.actors.take(u, this.compactModel)
+      if (p.cover) p.cover.value = Number(inCover(this.arena, f, u, vision))
       const { group, actor, piece, ring } = p
       const root = (actor ?? piece!).root
       const size = u.augments ? stature(u) : 1
       if (group.scale.x !== size || (p.resumed && size !== 1)) {
         group.scale.setScalar(size)
         p.shade.extent = 1.12 * size
-        this.actors.changed = true
       }
       const smoothing = own ? 33 : 23
       const v = group.position
       const snap = f.time < p.seen || f.time - p.seen > 0.75 || Math.hypot(u.x - v.x, u.z - v.z) > 4
-      if (snap) this.actors.changed = true
       if (sample) {
         // Network actors have already been interpolated or predicted. A
         // second damping pass would restart the surge after every packet.
@@ -389,12 +426,10 @@ export class Battle {
           (u.hero === 'fish' ? 0.07 + 0.053 * Math.sin(f.time * 4) : 0)
         if (u.buffs.untargetable && u.hero === 'fish') root.position.y = -p.height * 0.68
         const visible = !(u.hero === 'veil' && u.buffs.untargetable && u.lastSlot === 2)
-        if (root.visible !== visible) this.actors.changed = true
         root.visible = visible
         p.shade.visible = visible && hop < 0.82
         if (visible && u.hats && !(u.hero === 'fish' && u.buffs.untargetable)) {
-          const hats = (this.hats ??= new HatTowers(this.scene))
-          hats.stack(root, u, now, size)
+          this.hats?.stack(root, u, now, size)
         }
       }
       if (piece && building(u)) {
@@ -425,7 +460,7 @@ export class Battle {
       }
     }
     this.labels.length = count
-    const hats = this.hats?.end() ?? 0
+    this.hats?.end()
     if (view) {
       this.extra?.begin(low)
       for (const mine of f.zones) {
@@ -439,17 +474,18 @@ export class Battle {
       }
       this.extra?.end()
     }
-    // Reserve room for ambience, combat ink, observer mines and the finale.
-    // Battery never renders a shadow map, so its essential groups have no
-    // effect on the number of available caster slots.
-    const effects = 2 + Number(!!this.extra) + (this.ending ? 5 : 0)
-    this.actors.end(f.time, low ? Infinity : 70 - scenery - hats - effects, this.focus)
-    this.shadows.render(this.surface, this.sun, this.scene, this.camera, cut || this.actors.changed)
+    this.actors.end(f.time)
+    this.shadows.render(this.surface, this.sun, this.scene, this.camera)
     if (this.ending) this.overlay.finale(this.ending.age)
     else this.overlay.draw(f, me, this.labels, this.aim, view?.vision)
     return this.ending?.age === FINALE_DURATION
   }
   dispose() {
+    if (this.released) return
+    this.released = true
+    this.warming?.return(undefined)
+    this.warming = undefined
+    this.towers.dispose()
     if (this.ending) {
       this.ending.effect.dispose()
       delete document.body.dataset.finale

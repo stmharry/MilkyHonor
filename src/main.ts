@@ -174,7 +174,12 @@ function start() {
 
   // A live room can start while its player is still opening the loadout.
   // Only the latest transition may mount a panel or dismiss the splash.
-  async function enter<T>(next: Phase, load: Promise<T>, mount: (result: T) => void, cancel?: () => void) {
+  async function enter<T>(
+    next: Phase,
+    load: Promise<T>,
+    mount: (result: T) => void | Promise<void>,
+    cancel?: () => void,
+  ) {
     const key = ++transition
     phase = next
     loading = true
@@ -183,7 +188,8 @@ function start() {
     try {
       const [result] = await Promise.all([load, glyphs])
       if (key !== transition) return
-      mount(result)
+      const mounted = mount(result)
+      if (mounted) await mounted
       installed = true
     } catch (error) {
       if (key !== transition) return
@@ -198,7 +204,12 @@ function start() {
         transition++
         get('loading-message').textContent =
           error === rendererError
-            ? tx(prefs.lang, '請啟用 WebGL 2 後重新整理', 'Enable WebGL 2 and reload', '请启用 WebGL 2 后重新加载')
+            ? tx(
+                prefs.lang,
+                '請啟用 WebGL 2 後重新整理',
+                'Enable WebGL 2 and reload',
+                '请启用 WebGL 2 后重新加载',
+              )
             : tx(prefs.lang, '載入失敗', 'Unable to load', '加载失败')
         const retry = get('loading-retry')
         retry.hidden = false
@@ -325,7 +336,17 @@ function start() {
     void enter('broadcast', broadcast, ({ Broadcast }) => {
       change('broadcast')
       sound.play(false)
-      cast = new Broadcast(panels, renderer, prefs.lang, portrait, back, direct, sound.effects, updates, sound.music)
+      cast = new Broadcast(
+        panels,
+        renderer,
+        prefs.lang,
+        portrait,
+        back,
+        direct,
+        sound.effects,
+        updates,
+        sound.music,
+      )
     })
   }
   function rooms(returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry) {
@@ -389,7 +410,7 @@ function start() {
     void enter(
       remote?.arena.mode ?? options!.mode,
       Promise.all([import('./match.ts'), game, paint]),
-      ([{ mountMatch }, session]) => {
+      async ([{ mountMatch }, session]) => {
         if (armed()) session.setBoost?.(true)
         match = mountMatch({
           host,
@@ -403,24 +424,47 @@ function start() {
           finish: (frame, gold) => {
             sound.heroes.reset()
             // Profile.finish commits the reward and history synchronously.
-            meta.result(frame, session.id, !!options?.ranked, back, () => {
-              if (options?.ranked) draft()
-              else if (options?.mode === 'aram') solo({ ...home!.options(), mode: 'aram' })
-              else if (options) solo({ ...options, seed: home!.options().seed })
-              else rooms(remote?.takeParty?.())
-            }, gold)
+            meta.result(
+              frame,
+              session.id,
+              !!options?.ranked,
+              back,
+              () => {
+                if (options?.ranked) draft()
+                else if (options?.mode === 'aram') solo({ ...home!.options(), mode: 'aram' })
+                else if (options) solo({ ...options, seed: home!.options().seed })
+                else rooms(remote?.takeParty?.())
+              },
+              gold,
+            )
             updates.playing(false)
           },
         })
-        match.draw(0)
+        const active = match
+        await active.prepare()
+        if (match !== active) return
+        active.draw(0)
+        if (remote?.loaded && !remote.frame.tick) {
+          if (!lost) get('loading-message').textContent = tx(
+            prefs.lang, '場地就緒，等候其他玩家', 'Arena ready. Waiting for players', '场地就绪，等候其他玩家',
+          )
+          await remote.loaded()
+        }
       },
       () => remote?.dispose(),
     )
   }
 
   window.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || !lobby ||
-        document.querySelector('dialog[open]') || document.body.dataset.page !== 'lobby') return
+    if (
+      event.key !== 'Escape' ||
+      event.defaultPrevented ||
+      event.repeat ||
+      !lobby ||
+      document.querySelector('dialog[open]') ||
+      document.body.dataset.page !== 'lobby'
+    )
+      return
     event.preventDefault()
     lobby.back()
   })

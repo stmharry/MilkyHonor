@@ -2,8 +2,8 @@ import { clear, inBrush } from '../sim/maps.ts'
 import type { Arena, Frame, Team } from '../sim/types.ts'
 import { building, champion } from '../sim/units.ts'
 
-function coverage(pixels: Uint32Array, i: number) {
-  return Number(pixels[i - 1] !== 0) + Number(pixels[i] !== 0) + Number(pixels[i + 1] !== 0)
+function coverage(pixels: Uint32Array, i: number, step = 1) {
+  return Number(pixels[i - step] !== 0) + Number(pixels[i] !== 0) + Number(pixels[i + step] !== 0)
 }
 
 export class FogGrid {
@@ -11,7 +11,7 @@ export class FogGrid {
   private local: Arena
   private fog: number
   private point = { x: 0, z: 0 }
-  private fringe = new Uint32Array(9)
+  private fringe = new Uint32Array(45)
   private xs: Float64Array
   private zs: Float64Array
 
@@ -22,12 +22,16 @@ export class FogGrid {
     rgba = [10, 33, 58, 113],
   ) {
     // Interpret RGBA bytes in the same native order as the ImageData view.
-    const colors = new Uint8Array(this.fringe.buffer)
-    for (let i = 0; i <= 8; i++) {
-      colors.set(rgba, i * 4)
-      colors[i * 4 + 3] = Math.round(rgba[3] * (0.54 + 0.46 * (i / 8) ** 2))
+    this.fog = new Uint32Array(new Uint8Array(rgba).buffer)[0]
+    const colors = new Uint8ClampedArray(this.fringe.buffer)
+    for (let i = 0; i <= 44; i++) {
+      const d = i / 44
+      // A blue-green wash at the edge falls away to indigo in deep shade.
+      colors[i * 4] = 49 - 33 * d
+      colors[i * 4 + 1] = 118 - 90 * d * d
+      colors[i * 4 + 2] = 133 - 70 * d * d
+      colors[i * 4 + 3] = rgba[3] * (0.55 + 0.45 * d * d)
     }
-    this.fog = this.fringe[8]
     this.grass = new Int16Array(columns * rows).fill(-2)
     this.local = { ...arena, rocks: [] }
     const cells = (size: number, count: number) =>
@@ -37,17 +41,32 @@ export class FogGrid {
   }
 
   // Field presentation only. Keep every lit sample clear and every hidden
-  // sample nonzero, so this one-cell feather can read coverage in place.
+  // sample nonzero, so this two-cell feather can read coverage in place.
   // The minimap and tactical mask continue to use paint() directly.
   paintMist(f: Frame, team: Team, x: number, z: number, w: number, h: number, pixels: Uint32Array) {
     this.paint(f, team, x, z, w, h, pixels)
     // The field image includes a guard band outside the viewport.
-    for (let j = 1; j < h - 1; j++) {
-      const end = (j + 1) * w - 1
-      for (let i = j * w + 1; i < end; i++) {
+    for (let j = 2; j < h - 2; j++) {
+      const row = j * w
+      for (let i = row + 2; i < row + w - 2; i++) {
         if (!pixels[i]) continue
-        const n = coverage(pixels, i - w) + coverage(pixels, i) + coverage(pixels, i + w) - 1
-        pixels[i] = this.fringe[n]
+        // Eight close neighbours carry four times the weight of the
+        // twelve further out. Drift the pigment only along that boundary.
+        const near = coverage(pixels, i - w) + coverage(pixels, i) + coverage(pixels, i + w) - 1
+        const far =
+          coverage(pixels, i - 2 * w) +
+          coverage(pixels, i + 2 * w) +
+          coverage(pixels, i - 2, w) +
+          coverage(pixels, i + 2, w)
+        let shade = near * 4 + far
+        if (shade < 44) {
+          const wx = x + i - row + 0.5,
+            wz = z + j + 0.5
+          const wind = 0.31 * wx - 0.17 * wz - 1.34 * f.time
+          const curl = Math.sin(wind + 1.4 * Math.sin(wx * 0.21 + wz * 0.59))
+          shade += Math.round(Math.min(3, shade, 44 - shade) * curl)
+        }
+        pixels[i] = this.fringe[shade]
       }
     }
   }

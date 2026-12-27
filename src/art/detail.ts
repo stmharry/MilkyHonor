@@ -1,17 +1,30 @@
 import * as T from 'three'
 import { MeshBuilder } from './mesh.ts'
 
+export type Levels={full:T.BufferGeometry; compact:T.BufferGeometry}
+
 /** A reduced triangle list for the same painted and skinned vertices.
  * Leave custom silhouettes, caps and neck seams intact. Only round surfaces
  * whose construction is known to the builder can have a lower detail level. */
 export class DetailBuilder extends MeshBuilder {
+  // Joint creation and motion registration still run for every rig. On a
+  // hit skip surface sampling, primitive expansion and vertex binding.
+  constructor(readonly cached?:Levels){super()}
   private sections:{start:number,end:number,base:number,rows:number,sides:number,sphere:boolean}[]=[]
+  override lathe(...args:Parameters<MeshBuilder['lathe']>){
+    if(!this.cached)super.lathe(...args)
+  }
+  override append(...args:Parameters<MeshBuilder['append']>){
+    if(!this.cached)super.append(...args)
+  }
   override rings(...args:Parameters<MeshBuilder['rings']>){
+    if(this.cached)return
     const [rows,sides]=args,start=this.indices.length,base=this.positions.length/3
     super.rings(...args)
     if(sides>=12)this.sections.push({start,end:this.indices.length,base,rows,sides,sphere:false})
   }
   override oval(...args:Parameters<MeshBuilder['oval']>){
+    if(this.cached)return
     const sides=args[4]??12,start=this.indices.length,base=this.positions.length/3
     super.oval(...args)
     if(sides>=10)this.sections.push({start,end:this.indices.length,base,rows:Math.max(4,sides>>1),sides,sphere:true})
@@ -50,9 +63,14 @@ export class DetailBuilder extends MeshBuilder {
     const Index=source instanceof Uint32Array?Uint32Array:Uint16Array
     const combined=new Index(source.length+far.length)
     combined.set(source);combined.set(far,source.length)
-    const full=source.length,reduced=far.length
     geometry.setIndex(new T.BufferAttribute(combined,1))
-    geometry.setDrawRange(0,full)
-    return (compact:boolean)=>geometry.setDrawRange(compact?full:0,compact?reduced:full)
+    geometry.setDrawRange(0,source.length)
+    // Two CPU views of one immutable set of vertices and triangle lists.
+    const compact=new T.BufferGeometry()
+    compact.attributes=geometry.attributes
+    compact.index=geometry.index
+    compact.boundingSphere=geometry.boundingSphere
+    compact.setDrawRange(source.length,far.length)
+    return {full:geometry,compact}
   }
 }

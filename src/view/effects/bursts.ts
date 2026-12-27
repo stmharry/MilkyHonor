@@ -2,9 +2,9 @@ import type { Color } from 'three'
 import { ARAM_SHRINE_RADIUS } from '../../sim/rules.ts'
 import { heroes } from '../../sim/heroes.ts'
 import type { GameEvent, Side, Unit, Vec } from '../../sim/types.ts'
-import { crossAxes, gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
+import { gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
 import { crown, paints, style, type Paint } from './style.ts'
-import { tell } from './live.ts'
+import { petal, tell } from './live.ts'
 import { slide, splash, vial } from './soy.ts'
 import { equipmentBurst, hasEquipmentBurst } from './equipment.ts'
 
@@ -40,13 +40,76 @@ function renew(g: Ink, p: Vec, t: number, shield: boolean) {
     k = 1 - t
   g.arc(p, 1.18 - 0.34 * t, 0.15, c, k, 0.07, 0, TAU, 0.05, 1.1 + t)
   for (let j = 0; j < 3; j++) {
-    const q = g.radial(p, (j * TAU) / 3 + 2 * t, 0.83)
+    const a = (j * TAU) / 3 + 2 * t
+    const q = g.radial(p, a, 0.83)
     const h = 0.46 + t * 1.65
     if (shield) g.gem(q, h, 0.18, 0.44, c, k)
-    else
-      for (const a of crossAxes) {
-        g.ribbon(g.radial(q, a, 0.23), g.radial(q, a, -0.23), h, h, 0.078, 0.078, c, Math.sqrt(k))
-      }
+    else petal(g, q, a + 0.65 + t, h, 0.53, Math.sqrt(k))
+  }
+}
+
+function hit(g: Ink, e: GameEvent, source: Unit | undefined, h: number, r: number, s: Paint, t: number) {
+  const k = 1 - t
+  const crit = e.crit
+  const hue = crit ? gold : s.accent
+  // Only a visible attacker supplies a direction. A hidden source and
+  // point-blank damage both get the same radial spray.
+  const dx = source ? e.x - source.x : 0
+  const dz = source ? e.z - source.z : 0
+  const directed = source && !(source.x === -1 && source.z === -1) && dx * dx + dz * dz > 0.09
+  const angle = directed ? Math.atan2(dz, dx) : e.id * 2.4
+  const count = (crit ? 8 : 4) - (g.low ? 2 : 0)
+  const spread = directed ? 2.1 : TAU
+  for (let j = 0; j < count; j++) {
+    const a = angle + spread * ((j + 0.5) / count - 0.5)
+    const reach = r * (0.9 + 0.22 * ((j + e.id) % 3)) * (1.48 - k ** 3)
+    const tail = g.radial(e, a, reach * (0.18 + 0.68 * t))
+    const head = g.radial(e, a, reach)
+    const y = h + (j % 2 ? 1.6 : -1.1) * t * k
+    const size = (crit ? 0.13 : 0.085) * k
+    g.ribbon(tail, head, h, y, 0, size, j % 2 ? hue : white, 0.06 * k, k)
+    if (!g.low || crit) g.gem(head, y, size, size * 1.48, hue, k, a + t * 5)
+  }
+  if (crit) {
+    // A bright edge inside the amber cut stays readable against the river.
+    const end = g.radial(e, angle, r * (1 + 0.42 * t))
+    const start = g.radial(e, angle, -r * k)
+    g.ribbon(start, end, h - 0.49, h + 0.49, 0.29 * k, 0, gold, k)
+    g.ribbon(start, end, h - 0.48, h + 0.5, 0.11 * k, 0, white, k)
+  }
+  if (t < 0.62) crown(g, e, h, r * k, crit ? paints.mouse : s, k, angle + 0.38)
+}
+
+function coins(g: Ink, e: GameEvent, bonus: number, t: number) {
+  // One pair per 40 bonus gold. The rim turns edge-on during flight.
+  const count = Math.min(5, Math.round(bonus / 40)) * (g.low ? 1 : 2)
+  for (let j = 0; j < count; j++) {
+    const a = e.id + j * 2.4
+    const f = Math.min(1, t * (1 + (j % 4) * 0.074))
+    if (f >= 1) continue
+    const fade = Math.min(1, (1 - f) * 4)
+    const d = 0.36 + (2 * f - f * f) * (1.43 + 0.37 * (j % 3))
+    const p = g.radial(e, a, d)
+    const h = 0.2 + 0.78 * (1 - f) + f * (1 - f) * (6 + 1.6 * (j % 3))
+    const width = 0.21 * (0.25 + 0.75 * Math.abs(Math.cos(a + 9 * f)))
+    const axis = a + f * 2
+    const top = g.radial(p, axis, 0.21)
+    const bottom = g.radial(p, axis, -0.21)
+    g.ribbon(bottom, p, h, h, width * 0.47, width, gold, fade)
+    g.ribbon(p, top, h, h, width, width * 0.47, gold, fade)
+    g.ribbon(p, top, h, h, width * 0.86, width * 0.42, white, 0, fade)
+    if (g.low) continue
+    g.ribbon(
+      g.radial(p, axis, -0.062),
+      g.radial(p, axis, 0.062),
+      h,
+      h,
+      width * 0.31,
+      width * 0.31,
+      ink,
+      0.74 * fade,
+    )
+    g.gem(top, h, 0.08, 0.13, white, fade * width * 4, axis)
   }
 }
 
@@ -352,6 +415,8 @@ export function drawEvent(
   team: Side,
   ranged?: boolean,
 ) {
+  // Public announcements outside vision have no world-space origin.
+  if (e.x === -1 && e.z === -1) return
   const source = units.get(e.source),
     hostile = e.team !== team
   const s = style(e.tag, e.team, source?.hero)
@@ -367,7 +432,10 @@ export function drawEvent(
     case 'recall': {
       // A short lift at the start. The sustained channel belongs to status().
       const t = age / 0.42
-      if (t < 1) g.arc(e, 1.5 - 0.36 * t, 0.2, ice, 1 - t, 0.1 + 2 * t, 0, TAU, 0, 1)
+      if (t < 1) {
+        g.arc(e, 1.5 - 0.36 * t, 0.2, mint, 1 - t, 0.1 + 2 * t, 0, TAU, 0, 1)
+        g.arc(e, 1.5 - 0.36 * t, 0.08, gold, 1 - t, 0.1 + 2 * t, 4 * t, 4.1, 1, 0, true)
+      }
       break
     }
     case 'spell':
@@ -387,7 +455,18 @@ export function drawEvent(
       if (t >= 1) break
       const r = (ult ? 1.7 : 1.16) * (0.6 + t * 0.4)
       g.arc(e, r, 0.19, s.base, 1 - t, 0.15, t * 6, 4.9, 1, 0.26, true)
-      if (ult) crown(g, e, 0.19, r + 0.33, s, 1 - t, t)
+      if (ult) {
+        const k = 1 - t
+        g.arc(e, r + 0.24, r, s.accent, 0.68 * k, 0.1, 0, TAU, 0.04)
+        g.arc(e, r, 0.26, s.accent, 0.57 * k, 0.12, 0, TAU, 0, 1.9 + t)
+        crown(g, e, 0.19, r + 0.33, s, k, t)
+        if (!g.low)
+          for (let j = 0; j < 5; j++) {
+            const a = (j * TAU) / 5 + t
+            const foot = g.radial(e, a, r)
+            g.ribbon(foot, g.radial(e, a, r + 0.14), 0.16, 1.8 + t + (j % 2), 0.14 * k, 0, white, 0.86 * k, 0)
+          }
+      }
       break
     }
     case 'attack': {
@@ -414,17 +493,16 @@ export function drawEvent(
       const r = e.crit ? 1.65 : (e.amount ?? 0) > 150 ? 1.2 : 0.8
       const h = units.get(e.target)?.hero ? 1.28 : 0.77
       // Area procs can add a secondary hit to every victim in one tick.
-      if (hasEquipmentBurst(e.tag)) {
+      if (!e.crit && hasEquipmentBurst(e.tag)) {
         sparks(g, e, h, 0.7, white, t, e.id, 2)
         break
       }
       // Multiple simultaneous doses already share one splash or zone.
-      if (e.tag?.startsWith('soy-')) {
+      if (!e.crit && e.tag?.startsWith('soy-')) {
         sparks(g, e, h, 0.74, mint, t, e.id, 2)
         break
       }
-      sparks(g, e, h, r, e.crit ? gold : s.base, t, e.id, e.crit ? 8 : 4)
-      if (t < 0.62) crown(g, e, h, r * (1 - t), e.crit ? paints.mouse : s, 1 - t, e.id)
+      hit(g, e, source, h, r, s, t)
       break
     }
     case 'tower':
@@ -441,18 +519,39 @@ export function drawEvent(
       blast(g, e, r, s, t, e.id)
       if (e.first || e.ace || e.streak === 7 || (e.multi ?? 0) > 1)
         crown(g, e, 0.38, r, paints.mouse, k, t * 2)
+      if (e.type === 'kill' && e.shutdown && e.bounty && Number.isInteger(e.bounty)) coins(g, e, e.bounty, t)
       break
     }
     case 'respawn':
     case 'rune':
-      if (e.tag === 'shrine') {
+      if (e.tag === 'return') {
+        // Only a completed recall produces the matching arrival seal.
+        const t = age / 0.68
+        if (t >= 1) break
+        const k = 1 - t
+        const r = 1.52 - 0.87 * k ** 3
+        g.arc(e, r, 0.17, mint, k, 0.1, 0, TAU, 0, 3.8 * k * k)
+        g.arc(e, r, 0.09, gold, k, 0.11)
+        const count = g.low ? 4 : 8
+        for (let j = 0; j < count; j++) {
+          const a = (j * TAU) / count + t
+          petal(g, g.radial(e, a, r * 0.73), a, 0.14 + t * 0.34, 0.68, k)
+        }
+      } else if (e.tag === 'shrine') {
         const t = age / 0.83
         if (t >= 1) break
         const k = 1 - t
         const r = ARAM_SHRINE_RADIUS * (1 - k ** 3)
         g.arc(e, r, r * 0.76, mint, k * 0.54, 0.17, 0, TAU, 0.16, k * 0.7)
         g.arc(e, r, 0.12, white, k, 0.2)
-        sparks(g, e, 0.4, ARAM_SHRINE_RADIUS, gold, t, e.id, 13)
+        const count = g.low ? 6 : 12
+        for (let j = 0; j < count; j++) {
+          const a = (j * TAU) / count + t * 0.75
+          const p = g.radial(e, a, r * (j % 2 ? 0.84 : 0.63))
+          const h = 0.22 + (j % 2 ? 3 : 5) * k * t
+          petal(g, p, a + 0.76, h, 0.76, Math.sqrt(k))
+          if (!g.low) g.gem(p, h, 0.084, 0.18, gold, k, a)
+        }
       } else if (age < 0.65) blast(g, e, 1.9, paints.little, age / 0.65, e.id)
       break
   }

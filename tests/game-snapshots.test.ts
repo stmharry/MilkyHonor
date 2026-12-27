@@ -4,8 +4,46 @@ import { Game, STEP } from '../src/sim/game.ts'
 import { pos } from '../src/sim/math.ts'
 import type { Frame } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
+import { fieldView } from '../src/broadcast/heat.ts'
 
 const match = () => new Game({ mode: 'classic', players: [], seed: 186 })
+
+for (const cover of ['brush', 'stealth'] as const) {
+  test('blind hits, impact bursts and item links respect ' + cover + ' on the field and team TV', () => {
+    const g = new Game({ mode: 'duel', players: [], seed: 186 })
+    const [me, foe] = g.world.roster
+    g.world.time = 30
+    Object.assign(me, { x: 32, z: 15 })
+    Object.assign(foe, { x: cover === 'brush' ? 32 : 37, z: cover === 'brush' ? 20 : 15 })
+    const c = g.combat.context(me)
+    if (cover === 'stealth') g.combat.apply(foe, foe, 'stealth', 5)
+    assert(!g.view(0).units.some((u) => u.id === foe.id))
+    me.items = ['ice', 'echo', 'blazing']
+    c.damage(foe, 50, { type: 'magic', skill: true })
+    c.fx('item-volt', me, 0.3, foe)
+    c.fx('item-echo', foe, 2.8)
+    const full = g.world
+    assert(full.events.some((e) => e.type === 'hit'))
+    const views = () => [g.view(0), fieldView(g.arena, full, 0)]
+    for (const f of views()) {
+      assert(!f.events.some((e) => e.x === foe.x && e.z === foe.z))
+      assert(!f.events.some((e) => e.to?.x === foe.x && e.to.z === foe.z))
+      assert(!f.events.some((e) => e.target === foe.id))
+    }
+    g.event('kill', me, foe, { target: foe.id, shutdown: 5, bounty: 200 })
+    const bulletin = g.view(0).events.at(-1)!
+    assert.deepEqual([bulletin.type, bulletin.bounty, bulletin.x, bulletin.z], ['kill', 200, -1, -1])
+    g.combat.apply(me, foe, 'reveal', 1)
+    Object.assign(me, { x: foe.x - 1, z: foe.z })
+    for (const f of views()) {
+      assert(f.events.some((e) => e.type === 'hit' && e.target === foe.id))
+      assert(f.events.some((e) => e.tag === 'item-echo' && e.x === foe.x))
+      assert(f.events.some((e) => e.tag === 'item-volt' && e.to?.z === foe.z))
+    }
+    assert.equal(full.events.find((e) => e.tag === 'item-volt')!.to?.x, foe.x)
+    assert.equal(g.view(0).events.at(-1)!.x, foe.x)
+  })
+}
 
 test('visible slots track this observation, including targets and reordered scoreboard entries', () => {
   const g = match()

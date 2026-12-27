@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, type SkinnedMesh, Vector3 } from 'three'
+import { CatmullRomCurve3, Vector3 } from 'three'
 import { mix, smooth } from '../math.ts'
 import type { Actor } from '../contracts.ts'
 import type { Point } from '../mesh.ts'
@@ -81,17 +81,16 @@ export function mouseArt():Actor {
   })
   // Both detail levels use these boundary vertices. Share the normals too,
   // so the lighting continues from the thighs across the belly.
-  const actor=r.finish(.68)
-  const mesh=actor.root.getObjectByProperty('isSkinnedMesh',true) as SkinnedMesh
-  const normal=mesh.geometry.attributes.normal
-  const n=new Vector3(),other=new Vector3()
-  for(const group of seams){
-    n.setScalar(0)
-    for(const i of group)n.add(other.fromBufferAttribute(normal,i))
-    n.normalize()
-    for(const i of group)normal.setXYZ(i,n.x,n.y,n.z)
-  }
-  return actor
+  return r.finish(.68,true,mesh=>{
+    const normal=mesh.geometry.attributes.normal
+    const n=new Vector3(),other=new Vector3()
+    for(const group of seams){
+      n.setScalar(0)
+      for(const i of group)n.add(other.fromBufferAttribute(normal,i))
+      n.normalize()
+      for(const i of group)normal.setXYZ(i,n.x,n.y,n.z)
+    }
+  })
 }
 
 /** A rounded sweep from shoulder through elbow to the knuckles. */

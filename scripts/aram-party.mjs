@@ -23,7 +23,7 @@ await playTest(
     const host = watchSeat(page)
     await hostRoom(page, 'aram', '藍羽')
     const code = await page.locator('.ml-code b').innerText()
-    const other = await newContext(390, 844)
+    const other = await newContext(390, 844, { separateDevice: true })
     try {
       const guest = await other.newPage()
       guest.setDefaultTimeout(30000)

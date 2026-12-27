@@ -1,5 +1,12 @@
+import { Color } from 'three'
 import { arenas } from '../../sim/maps.ts'
-import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN, FOUNTAIN_RADIUS, openingGate } from '../../sim/rules.ts'
+import {
+  ARAM_FIRST_SHRINE,
+  ARAM_SHRINE_COOLDOWN,
+  FOUNTAIN_RADIUS,
+  RECALL_SECONDS,
+  openingGate,
+} from '../../sim/rules.ts'
 import type { Frame, Side, Shot, Unit, Vec, Wall, Zone } from '../../sim/types.ts'
 import { TAU, crossAxes, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
 import { crown, paints, style, type Paint } from './style.ts'
@@ -7,6 +14,9 @@ import { cauldron, herbalFog } from './soy.ts'
 import { active, equipmentStatus } from './equipment.ts'
 
 const teams = [0, 1] as const
+const jade = new Color(0x00b38b)
+const deepJade = new Color(0x053e42)
+const opal = new Color(0xb9a0ff)
 
 export function fountainGates(g: Ink, f: Frame, now: number) {
   const open = openingGate(f.mode)
@@ -48,28 +58,69 @@ export function fountainGates(g: Ink, f: Frame, now: number) {
   }
 }
 
+// A curled blade with a pale lip. The bend stays visible from overhead.
+export function petal(g: Ink, p: Vec, angle: number, y: number, size: number, alpha: number) {
+  const fold = g.radial(p, angle + 0.17, size * 0.56)
+  const tip = g.radial(p, angle, size)
+  const h = y + size * 0.19
+  g.ribbon(p, fold, y, h, 0, size * 0.29, jade, alpha)
+  g.ribbon(fold, tip, h, y + size * 0.6, size * 0.29, 0, mint, alpha)
+  if (!g.low) g.ribbon(p, tip, y, y + size * 0.6, size * 0.075, 0, white, 0.12 * alpha, alpha)
+}
+
 export function shrine(g: Ink, p: Vec, now: number, readyAt: number, time: number) {
   const charging = time < readyAt
   const beat = 0.5 + 0.5 * Math.sin(now * 3.5)
-  const h = charging ? 0.18 : 0.75 + 0.14 * beat
-  g.arc(p, 1.02, 1.02, ink, 0.64, 0.13, 0, TAU, 0.23)
-  g.arc(p, 0.95, 0.09, charging ? ink : gold, 0.98, 0.14)
+  const h = charging ? 0.18 : 0.84 + 0.14 * beat
+  g.arc(p, 1.04, 1.04, deepJade, 0.95, 0.13, 0, TAU, 0.68)
+  g.arc(p, 1.04, 0.065, gold, 0.94, 0.14)
   if (charging) {
     const interval = readyAt === ARAM_FIRST_SHRINE ? ARAM_FIRST_SHRINE : ARAM_SHRINE_COOLDOWN
-    const progress = 1 - (readyAt - time) / interval
-    if (progress > 0) g.arc(p, 0.94, 0.09, mint, 0.88, 0.15, -TAU / 4, TAU * progress)
+    const progress = Math.max(0, Math.min(1, 1 - (readyAt - now) / interval))
+    const start = -TAU / 4
+    // Follow the twelve carved leaves on the bridge. Keep the cross dim
+    // until the snapshot, even if the interpolated dial has filled.
+    g.arc(p, 1.4, 0.32, deepJade, 0.88, 0.145)
+    g.arc(p, 1.36, 0.23, mint, 0.97, 0.15, start, TAU * progress, 0.46)
+    for (let j = 0; j < 12; j++) {
+      const a = start + (j * TAU) / 12
+      const major = j % 3 === 0
+      g.ribbon(
+        g.radial(p, a, 1.48),
+        g.radial(p, a, major ? 1.18 : 1.32),
+        0.16,
+        0.16,
+        major ? 0.08 : 0.045,
+        0.02,
+        major ? gold : white,
+        major ? 1 : 0.73,
+      )
+    }
+    g.gem(g.radial(p, start + progress * TAU, 1.25), 0.22, 0.16, 0.18, gold, 1, now * 2)
   } else {
-    g.arc(p, 0.91, 0.78, mint, 0.55 + 0.14 * beat, 0.16, 0, TAU, 0.16, 0.35)
-    g.arc(p, 1 + 0.15 * beat, 0.08, mint, 0.54, 0.18)
-    if (!g.low)
-      for (let j = 0; j < 4; j++)
-        g.gem(g.radial(p, now * 0.95 + (j * TAU) / 4, 0.83), h + 0.08, 0.086, 0.16, gold, 0.95, now)
+    g.arc(p, 1.03, 0.06, mint, 0.54 + 0.14 * beat, 0.16, 0, TAU, 0, 1.13)
+    const count = g.low ? 4 : 8
+    for (let j = 0; j < count; j++) {
+      const a = (j * TAU) / count + Math.PI / 4 + 0.1 * Math.sin(now * 1.6)
+      petal(g, g.radial(p, a, 0.62), a, 0.17, 0.69 + beat * 0.13, 0.93)
+      if (g.low || j % 2) continue
+      const lift = (now * 0.72 + j * 0.37) % 1
+      g.gem(
+        g.radial(p, a + lift * 0.6, 1.12 - lift * 0.31),
+        0.54 + lift,
+        0.085,
+        0.15,
+        gold,
+        Math.sin(lift * Math.PI),
+        now,
+      )
+    }
   }
   // An inset plus sign stays readable at both camera angles and low resolution.
   for (const a of crossAxes) {
     const p1 = g.radial(p, a, 0.52)
     const p2 = g.radial(p, a, -0.52)
-    g.ribbon(p1, p2, h, h, 0.21, 0.21, charging ? ink : mint, 0.97)
+    g.ribbon(p1, p2, h, h, 0.21, 0.21, charging ? ink : jade, 0.97)
     g.ribbon(p1, p2, h + 0.015, h + 0.015, 0.13, 0.13, charging ? mint : white, charging ? 0.38 : 1)
   }
 }
@@ -225,35 +276,115 @@ export function projectile(g: Ink, shot: Shot, u: Unit | undefined, head: Vec, n
   if (tower || shot.tag === 'rabbit-express') g.arc(head, size * 1.5, 0.08, s.accent, 1, h, now * 9, 5)
 }
 
+function recall(g: Ink, u: Unit, now: number) {
+  const left = u.recallUntil - now
+  const age = Math.max(0, RECALL_SECONDS - left)
+  const seal = Math.min(1, age * 3.6) * Math.min(1, left * 4)
+  const lift = Math.max(0, 1 - left / 0.56) ** 2
+  const spin = age * 2.5 + 2.2 * lift
+  const radius = 1.51 - lift * 0.74
+  const height = 1.1 + Math.min(1, age * 1.5) * 2.48 + lift * 1.34
+  // The floor seal counts down inside a stationary gold rim. The two
+  // illuminated strokes pull inward and lift away as the channel completes.
+  g.arc(u, radius, 0.71, deepJade, 0.89 * seal, 0.075, 0, TAU, 0.12)
+  g.arc(u, radius, 0.06, gold, seal, 0.085)
+  g.arc(u, radius - 0.11, 0.13, mint, seal, 0.09, -TAU / 4, (TAU * left) / RECALL_SECONDS)
+  g.arc(u, radius - 0.14, 0.31, jade, 0.34 * seal, 0.1, 0, TAU, 0, height)
+  const runes = g.low ? 4 : 8
+  for (let j = 0; j < runes; j++) {
+    const a = (j * TAU) / runes - spin * 0.29
+    const tip = g.radial(u, a, radius + 0.21)
+    for (let sign = -1; sign <= 1; sign += 2)
+      g.ribbon(g.radial(u, a + sign * 0.14, radius - 0.09), tip, 0.12, 0.14, 0.015, 0.063, gold, seal)
+    if (!g.low) {
+      // Short, staggered shafts grow from the points on the seal.
+      const pulse = (age * 0.73 + j * 0.38) % 1
+      const inner = g.radial(u, a, radius - 0.05)
+      g.ribbon(tip, inner, 0.13, height * (0.36 + 0.56 * pulse), 0.041, 0.016,
+        j % 2 ? mint : gold, seal * (0.56 + 0.43 * lift), 0)
+      g.gem(inner, 0.19 + height * pulse, 0.047, 0.118, j % 2 ? gold : mint, seal * Math.sin(pulse * Math.PI), a)
+    }
+  }
+  const steps = g.low ? 9 : 17
+  for (let j = 0; j < 2; j++) {
+    let prev = g.radial(u, spin + j * Math.PI, radius)
+    let y = 0.12,
+      width = 0
+    const hue = j ? gold : mint
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps
+      const a = spin + j * Math.PI - t * 5.4
+      const q = g.radial(u, a, radius * (1 - 0.29 * t))
+      const h = 0.12 + height * t
+      const w = (j ? 0.066 : 0.117) * Math.sin(t * Math.PI)
+      g.ribbon(prev, q, y, h, width, w, hue, 0.78 * seal)
+      prev = q
+      y = h
+      width = w
+    }
+    const phase = (age * 0.86 + j * 0.5) % 1
+    const angle = spin + j * Math.PI - phase * 5.4
+    g.gem(
+      g.radial(u, angle, radius * (1 - 0.29 * phase)),
+      0.12 + phase * height,
+      0.14,
+      0.28,
+      hue,
+      seal * Math.sin(phase * Math.PI),
+      spin,
+    )
+  }
+}
+
+// Anchor the light to the carved pool, never to a boss pulled out of it.
+function pit(g: Ink, u: Unit, now: number) {
+  const sun = u.kind === 'tyrant'
+  const hue = sun ? gold : opal
+  for (const p of arenas.classic.camps) {
+    if (p.kind !== u.kind) continue
+    const pulse = 0.5 + 0.5 * Math.sin(now * 2.4)
+    const spin = (sun ? 1 : -1) * now * 0.56
+    g.arc(p, 2.78, 1.24, hue, 0.41 + 0.17 * pulse, 0.065, 0, TAU, 0)
+    g.arc(p, 2.78, 0.062, hue, 0.89, 0.075)
+    for (let j = 0; j < 4; j++) {
+      const a = spin + (j * TAU) / 4
+      g.arc(p, 2.58, 0.13, white, 0.84, 0.08, a, 1, 0.56, 0, true)
+      if (g.low) continue
+      g.arc(p, 2.7, 0.23, hue, 0.41, 0.08, a, 1, 0, 0.67 + pulse * 0.42, true)
+      const lift = (0.67 * now + j * 0.38) % 1
+      g.gem(g.radial(p, a + 0.5, 2.6), 0.17 + lift, 0.12, 0.23, hue, Math.sin(lift * Math.PI), a)
+    }
+    // Four pairs of mirrored strokes pick up the outer court's inlay.
+    for (let j = 0; j < 4; j++) {
+      const a = (j * TAU) / 4 + Math.PI / 4
+      const tip = g.radial(p, a, sun ? 2.61 : 2.02)
+      for (let sign = -1; sign <= 1; sign += 2)
+        g.ribbon(
+          g.radial(p, a + sign * 0.16, sun ? 2.02 : 2.61),
+          tip,
+          0.082,
+          0.082,
+          0.028,
+          0.093,
+          hue,
+          0.51,
+          1,
+        )
+    }
+    return
+  }
+}
+
 export function status(g: Ink, u: Unit, now: number) {
-  if (u.hp <= 0) return
+  if (u.hp <= 0 || (u.x === -1 && u.z === -1)) return
+  if (u.kind === 'tyrant' || u.kind === 'overlord') pit(g, u, now)
   const r = u.r + 0.32,
     h = u.hero ? 2.32 : 1.6
   if (u.hero === 'veil' && (u.state.veilAmbush || u.state.veilReady > now)) {
     for (let k = 0; k < 2; k++)
       g.arc(u, r + 0.32, 0.085, ice, 0.88, 0.32, now * 5 + k * Math.PI, 1.7, 0.58, 0.24, true)
   }
-  if (u.recallUntil > now) {
-    g.arc(u, 1.44, 0.17, ice, 0.97)
-    g.arc(u, 1.4, 0.2, ice, 0.36, 0.08, 0, TAU, 0, 4)
-    for (let j = 0; j < 3; j++) {
-      const phase = (now + j / 3) % 1
-      g.arc(
-        u,
-        1.32 - 0.36 * phase,
-        0.1,
-        white,
-        1 - phase,
-        0.09 + phase * 3.8,
-        now * 3 + j,
-        4.6,
-        1,
-        0.04,
-        true,
-      )
-      g.gem(g.radial(u, now * 4 + (j * TAU) / 3, 1.18), 0.25 + phase * 3, 0.1, 0.31, ice, 1 - phase)
-    }
-  }
+  if (u.recallUntil > now) recall(g, u, now)
   const tint = equipmentStatus(g, u, now)
   const shield = u.shield > 0 && (u.shieldUntil > now || active(u, now, 'drinker'))
   if (

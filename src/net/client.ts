@@ -36,6 +36,7 @@ export class Client implements RoomClient {
   private disposed=false
   private waiting=false
   private resuming=false
+  private warmup?:number
 
   constructor(events:RoomEvents, private readonly checkBuild?:CheckBuild) { this.events=events }
 
@@ -75,7 +76,7 @@ export class Client implements RoomClient {
     }
     ws.onmessage=e=>{
       if (this.socket!==ws) return
-      watchdog(25000)
+      watchdog(this.warmup && this.session?.frame.tick===0 ? 45_000 : 25_000)
       let reply:Reply
       try { reply=decodeReply(e.data) }
       catch { ws.close(4002); return }
@@ -124,6 +125,7 @@ export class Client implements RoomClient {
         if (!this.waiting && !this.seat) return
         this.checkBuild?.('room')
         this.waiting=false
+        this.warmup=this.events.waitForScene && reply.warmup===true ? reply.room.round : undefined
         if (reply.token) this.seat={code:reply.room.code,token:reply.token}
         const member=Array.isArray(reply.room.members) ? reply.room.members.find(m=>m?.key===reply.key) : undefined
         if (member) this.name=member.name
@@ -158,6 +160,10 @@ export class Client implements RoomClient {
             if (!this.retry) this.send({type:'input',input,seq})
           },()=>this.dispose(),reply.ack,(enabled)=>{
             if (!this.retry) this.send({type:'boost',enabled})
+          })
+          const round=this.warmup
+          if (round && reply.frame.tick===0) this.session.syncOpening(()=>{
+            if (!this.retry) this.send({type:'loaded',round})
           })
         }
         this.resuming=false
@@ -246,13 +252,14 @@ export class Client implements RoomClient {
   configure(rules:PartyRules) { this.send({type:'rules',rules}) }
   choose(turn:number,hero:HeroId,pick?:PickConfig) { this.send({type:'draft',turn,hero,pick}) }
   swap() { this.send({type:'swap'}) }
-  ready(ready:boolean) { this.send({type:'ready',ready}) }
-  start() { this.send({type:'start'}) }
+  ready(ready:boolean) { this.send({type:'ready',ready,warmup:this.warmup ? true : undefined}) }
+  start() { this.send({type:'start',warmup:this.warmup ? true : undefined}) }
 
   leave() {
     if (this.seat || this.waiting) this.send({type:'leave'})
     this.stopPing()
     this.waiting=false
+    this.warmup=undefined
     this.resuming=false
     this.party=undefined
     this.name=''

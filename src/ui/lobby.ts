@@ -238,6 +238,7 @@ export class Lobby {
       void this.discover()
     }
     const events: RoomEvents = {
+      waitForScene: true,
       status: (status) => {
         if (this.client !== client) return
         if (status === 'closed') return failed('offline')

@@ -1,14 +1,15 @@
 import type {Arena,Vec,Circle} from '../../sim/types.ts'
 import {add,dir,dist,dot} from '../../sim/math.ts'
-import {fixtures} from './courts.ts'
+import {causewayRim,causewayRoad,fixtures} from './courts.ts'
 import {sampler,tau} from './garden.ts'
+import {shingle,veining} from './marble.ts'
 import {floorCanvas} from './paving-cache.ts'
 
 const {cos,sin,PI}=Math
-const gold='#dfb660',ivory='#fff0bf', bronze='#89734d'
+const gold='#e4aa47',ivory='#fff0cb', bronze='#946137'
 const banks=['#c7d674','#b5cf77','#92bd68','#65ad6e','#499c79','#317f72']
-const limestone=['#d5ceae','#c7c8aa','#cdcbb1','#d8d3b5','#bfc3aa','#cfcfae']
-const alabaster=['#e6d6bc','#d9d2c1','#e3d9c9','#ddd7c1','#d5d1bd','#e0d6bf']
+const limestone=['#d5c7aa','#bac2b2','#cfc6b4','#d9d0b7','#b8bcac','#cec7ae']
+const alabaster=['#e2d1b8','#cdcbbb','#e3d8c8','#d9d3be','#bec5b9','#d8ceb9']
 export const margin=12
 
 // All coordinates in metres. The alpha channel carries the water mask for
@@ -140,30 +141,58 @@ function paint(arena:Arena,islands:Circle[],density:number) {
 
   // In Duel the marble spine rises above shallow jade shelves. The same
   // polygon carries the reflected-light mask after the paint and contact pass.
-  const pools=new Path2D()
+  const edge:Vec[]=duel?causewayRim(arena):[]
+  function outline(){
+    path(edge,true)
+    c.rect(-margin-1,-margin-1,w+margin*2+2,h+margin*2+2)
+  }
   if(duel) {
-    const road=arena.roads.mid!
-    for(const side of [-1,1]) {
-      const edge=side<0?0:h
-      pools.moveTo(0,edge)
-      pools.lineTo(w,edge)
-      pools.lineTo(w,h/2+side*4.21)
-      for(let j=road.length-1;j>=0;j--) pools.lineTo(road[j].x,road[j].z+side*4.21)
-      pools.lineTo(0,h/2+side*4.21)
-      pools.closePath()
-    }
+    const road=causewayRoad(arena)
     c.fillStyle='#c3c2ac'
-    c.fillRect(0,h/2-5.9,w,11.8)
-    fill('#56c1bc',pools)
-    for(const p of arena.rocks) {
-      wash(p.x,p.z,p.r*1.79,'#98e1c3d9',.92)
-      disk(p.x,p.z,p.r*1.08,'#92af78')
+    c.fillRect(-3,h/2-5.9,w+6,11.8)
+    c.save()
+    outline()
+    c.clip('evenodd')
+    c.fillStyle='#248e96'
+    c.fill('evenodd')
+    const gravel=shingle(c)
+    const shoal=sampler(447)
+    // Sunlit fans reach down from both lips of the causeway. Deep
+    // channels remain between the fans and each group of islands.
+    path(road)
+    line('#49b4a980',12.5)
+    line('#81cfba9e',10.3)
+    for(const side of [-1,1]) {
+      for(let x=0;x<w;x+=1.4+shoal()*2.7) {
+        const z=side<0?0:h
+        wash(x,z,2.5+shoal()*2.2,'#72cdb1a0',.81)
+        gravel.fan(x,z-side*(.39+shoal()*.55),0,.17+shoal()*.22)
+      }
+      for(let i=1;i<road.length;i++) {
+        const a=road[i-1],b=road[i]
+        for(let t=.05;t<1;t+=.27+shoal()*.42) {
+          const x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t+side*4.86
+          wash(x,z,1.08+shoal()*1.53,'#9cd9b1a8',.71)
+          gravel.fan(x,z+side*shoal()*.76,0,.16+shoal()*.24)
+        }
+      }
     }
-    // Short reflected strokes lie under the moving water, behind the islands.
+    // Low-contrast sand bars keep the same three draws per stroke as
+    // the original lagoon. The road and outer mask share this seed.
     for(let i=0;i<110;i++) {
-      const x=random()*w, z=random()*6.9
-      disk(x,i%2?z:h-z,.18+random()*1.17,i%3?'#d9ffe941':'#11758236',.16)
+      const x=random()*w,z=random()*7.9
+      disk(x,i%2?z:h-z,.27+random()*1.34,i%3?'#bfecd423':'#154f6529',.19)
     }
+    for(const {x,z,r} of arena.rocks) {
+      wash(x,z,r*1.94,'#98e1c3d9',.92)
+      disk(x,z,r*1.08,'#92af78')
+      for(let j=0;j<4;j++) {
+        const a=(j+shoal())*PI/2, d=r*(1.12+shoal()*.33)
+        gravel.fan(x+cos(a)*d,z+sin(a)*d,a+PI/2,.21+shoal()*.31)
+      }
+    }
+    gravel.finish()
+    c.restore()
   } else {
     // Curves of young tea and cooler furrows wrap the outcrops. The
     // contour fades under the roads and at each objective clearing.
@@ -182,11 +211,14 @@ function paint(arena:Arena,islands:Circle[],density:number) {
 
   // Build one course per bend. Within a course the stones share paint
   // and bevel passes, then the inlay and moss sit above the joints.
+  const mineral=sampler(8127)
   function course() {
+    const veins=veining(mineral)
     const faces=new Map<string,Path2D>()
     const sun=new Path2D(), shade=new Path2D(), cracks=new Path2D(), rails=new Path2D()
     const flowers:Vec[]=[]
-    function slab(points:Vec[],color:string) {
+    function slab(points:Vec[],color:string,border:boolean) {
+      if(!border)veins.trace(points)
       let face=faces.get(color)
       if(!face)faces.set(color,face=new Path2D())
       // Clip individual corners and expose a light bevel on the sunny side.
@@ -194,15 +226,18 @@ function paint(arena:Arena,islands:Circle[],density:number) {
       for(let i=0;i<4;i++) {
         const p=points[i],r=.035+random()*.104
         const left=add(p,dir(p,points[(i+3)%4]),r),right=add(p,dir(p,points[(i+1)%4]),r)
-        const bevel=i<2?sun:shade
+        const edge=dir(p,points[(i+1)%4])
+        const bevel=-23*edge.z-15*edge.x>0?sun:shade
+        const lip={x:-edge.z,z:edge.x}
+        const a=add(right,lip,.069)
+        const b=add(add(points[(i+1)%4],edge,-.115),lip,.069)
+        bevel.moveTo(a.x,a.z)
+        bevel.lineTo(b.x,b.z)
         if(!i) {
           face.moveTo(left.x,left.z)
           first=left
         } else face.lineTo(left.x,left.z)
         face.lineTo(right.x,right.z)
-        if(i%2)bevel.lineTo(left.x,left.z)
-        else bevel.moveTo(left.x,left.z)
-        bevel.lineTo(right.x,right.z)
       }
       face.closePath()
       if(random()<.26) {
@@ -214,12 +249,21 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     }
     function finish(angle:number) {
       for(const [color,face] of faces)fill(color,face)
-      for(const face of faces.values())line(duel?'#7e82796e':'#516e647d',duel ? .039 : .051,face)
-      line('#fff3d3a8',.041,sun)
-      line('#88795867',.049,shade)
-      line('#788d7855',.026,cracks)
-      line('#78613dc9',duel ? .146 : .105,rails)
-      line('#ffe198',duel ? .078 : .052,rails)
+      line('#809f9726',.154,veins.seam)
+      line('#68847b45',.039,veins.seam)
+      line('#788d7838',.03,veins.hairline)
+      c.save()
+      c.translate(-.041,.03)
+      line('#fffcdf66',.045,veins.seam)
+      c.restore()
+      for(const face of faces.values())line(duel?'#605e55a4':'#395b51a3',.059,face)
+      line('#fffae4ba',.069,sun)
+      line('#7f745f82',.067,shade)
+      line('#546d656d',.039,cracks)
+      line('#254b48',duel ? .214 : .18,rails)
+      line(bronze,duel ? .162 : .131,rails)
+      line(gold,duel ? .112 : .086,rails)
+      line('#ffdf95',.037,rails)
       for(const center of flowers) {
         c.save()
         c.translate(center.x,center.z)
@@ -231,8 +275,11 @@ function paint(arena:Arena,islands:Circle[],density:number) {
           c.quadraticCurveTo(.22,.24,0,.51)
           c.quadraticCurveTo(-.22,.24,0,.1)
         }
-        line('#8a8a656e',.047)
-        diamond(0,0,.089,'#b5a36a')
+        fill('#86a89b84')
+        line('#72604091',.057)
+        line('#f1d798c2',.023)
+        diamond(0,0,.116,bronze)
+        diamond(0,0,.079,gold)
         c.restore()
       }
     }
@@ -283,8 +330,8 @@ function paint(arena:Arena,islands:Circle[],density:number) {
         const count=n+(row%2)
         for(let k=1;k<=count;k++) {
           const end=k===count?1:(k-(row%2)*.5+(random()-.5)*.25)/n
-          const color=border?pick(duel?['#bcac88','#c9c0a4','#cdc09b']:['#97a581','#afb18c','#95a58a']):pick(marbles)
-          stones.slab([corner(start,l),corner(end,l),corner(end,r),corner(start,r)],color)
+          const color=border?pick(duel?['#789482','#63867e','#719589']:['#628875','#809a7f','#67917e']):pick(marbles)
+          stones.slab([corner(start,l),corner(end,l),corner(end,r),corner(start,r)],color,border)
           if(border) {
             const t=(r+l)*.5,p=corner(start+.012,t),q=corner(end-.012,t)
             stones.rails.moveTo(p.x,p.z)
@@ -306,9 +353,11 @@ function paint(arena:Arena,islands:Circle[],density:number) {
         c.moveTo(-1.44,.17)
         c.bezierCurveTo(-.51,.21,-.32,-.56,.81,.03)
         c.bezierCurveTo(.18,.11,-.28,.54,-1.44,.17)
-        fill(duel?'#c7a05b90':'#638970a6')
-        line('#fff1cdb5',.052)
-        diamond(.96,.025,.119,'#b28b44')
+        fill(duel?'#39786f':'#588578')
+        line('#785e3a',.102)
+        line('#f0bd60',.061)
+        diamond(.96,.025,.154,bronze)
+        diamond(.96,.025,.122,gold)
         diamond(.96,.025,.062,'#ffecbb')
         c.restore()
       }
@@ -350,6 +399,29 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     p.bezierCurveTo(.18,.34,.13,.48,0,.645)
     p.bezierCurveTo(-.13,.48,-.18,.34,0,.23)
   })
+  // The low points between raised petals are hollowed out, with a
+  // second tier of small jade leaves set into the carved recess.
+  const calyx=wreath(8,p=>{
+    p.moveTo(.084,.214)
+    p.bezierCurveTo(.093,.37,.117,.467,.24,.58)
+    p.bezierCurveTo(.27,.40,.181,.306,.084,.214)
+  })
+  const folds=wreath(8,p=>{
+    p.moveTo(0,.23)
+    p.bezierCurveTo(.18,.34,.13,.48,0,.645)
+    p.lineTo(0,.23)
+  })
+  const settings=wreath(8,p=>{
+    p.moveTo(-.146,.69)
+    p.lineTo(0,.657)
+    p.lineTo(.146,.69)
+    p.lineTo(0,.733)
+    p.closePath()
+  })
+  const jade=c.createLinearGradient(-.6,.55,.6,-.55)
+  jade.addColorStop(0,'#91b8a3')
+  jade.addColorStop(.45,'#588e83')
+  jade.addColorStop(1,'#265c5b')
   const hearts=[.063,.026].map(r=>wreath(8,p=>{
     p.moveTo(-r,.46)
     p.lineTo(0,.46-r*1.38)
@@ -373,12 +445,14 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     c.save()
     c.translate(p.x,p.z)
     c.scale(r,r)
-    disk(0,.049,1.05,'#174d526f')
-    disk(0,0,1.025,'#4e776c')
+    disk(.026,-.038,1.06,'#174d527c')
+    disk(0,0,1.034,'#254c48')
+    arc(1.011,gold,.014)
     for(let i=0;i<20;i++) {
       c.rotate(tau/20)
       fill(pick(marbles),stone)
-      line('#8c957d',.013,stone)
+      line('#696d5a',.015,stone)
+      arc(.945,'#fff2d491',.021,.026,.28)
       if(plaza) {
         arc(.9,ivory,.028,.025,.28)
         c.rotate(PI/20)
@@ -387,17 +461,34 @@ function paint(arena:Arena,islands:Circle[],density:number) {
         c.rotate(-PI/20)
       }
     }
-    disk(0,0,.77,plaza?'#c7d1ba':'#b7bfaa')
-    line(bronze,.037,rings[0])
-    line(gold,.023,rings[0])
-    line(ivory,.008,rings[1])
-    if(plaza) arc(.724,accent,.05)
-    fill(plaza?ivory:'#e8dfbc',petals)
-    line('#ad945d',.016,petals)
+    disk(0,0,.77,'#21484b')
+    arc(.722,plaza?accent:'#508375',.061)
+    fill(bronze,settings)
+    line(gold,.014,settings)
+    c.beginPath()
+    c.arc(0,0,.659,0,tau)
+    c.fillStyle=jade
+    c.fill()
+    line('#493f2c',.051,rings[0])
+    line(gold,.031,rings[0])
+    line(ivory,.009,rings[1])
+    fill('#366e64',calyx)
+    line('#b9d0a7',.016,calyx)
+    c.save()
+    c.translate(.023,-.021)
+    fill('#1d454a',petals)
+    c.restore()
+    fill(plaza?ivory:'#e1d5b7',petals)
+    fill('#ad946953',folds)
+    line(bronze,.037,petals)
+    line('#f9c972',.018,petals)
     fill(accent,hearts[0])
+    line('#5f563d',.013,hearts[0])
     fill(ivory,hearts[1])
-    disk(0,0,.264,accent)
-    arc(.246,ivory,.016)
+    disk(0,0,.29,'#294e50')
+    arc(.269,gold,.023)
+    disk(0,0,.244,accent)
+    arc(.226,ivory,.012)
     diamond(0,0,.154,gold)
     diamond(0,0,.104,ivory)
     c.restore()
@@ -418,71 +509,82 @@ function paint(arena:Arena,islands:Circle[],density:number) {
 
   // Both sides of the playfield meet a turquoise lagoon. Outside its
   // scalloped shelf the same water shader continues under the cliff islands.
-  const edge:Vec[]=[]
-  for(const [x,z,dx,dz,n] of [[0,0,1,0,w],[w,0,0,1,h],[w,h,-1,0,w],[0,h,0,-1,h]]) {
+  if(!duel)for(const [x,z,dx,dz,n] of [[0,0,1,0,w],[w,0,0,1,h],[w,h,-1,0,w],[0,h,0,-1,h]]) {
     for(let i=0;i<n;i++) {
       const d=.69+.23*sin(i*.78)+.27*random()
       edge.push({x:x+dx*i+dz*d,z:z+dz*i-dx*d})
     }
   }
   function water(mask=false) {
-    path(edge,true)
-    c.rect(-margin-1,-margin-1,w+margin*2+2,h+margin*2+2)
+    if(duel&&!mask)return
+    outline()
     if(!mask) {
       line('#44886677',.68)
       line('#e5d99f',.28)
     }
-    c.fillStyle=mask?'#0000009c':'#218d99'
+    c.fillStyle=mask?'#0000009c':'#1c798a'
     c.fill('evenodd')
-    if(!mask)line('#b7f3d4',.096)
-    if(duel&&mask)fill('#0000009c',pools)
+    if(!mask) {
+      c.save()
+      c.clip('evenodd')
+      path(edge,true)
+      line('#379e9882',4.9)
+      line('#60c7ad7b',2.38)
+      line('#b3e1c7a3',.8)
+      const gravel=shingle(c)
+      const tide=sampler(602)
+      for(let i=0;i<edge.length;i+=2+Math.floor(tide()*4)) {
+        const a=edge[i],b=edge[(i+1)%edge.length],d=dir(a,b)
+        const reach=.29+tide()*.84
+        gravel.fan(a.x+d.z*reach,a.z-d.x*reach,Math.atan2(d.z,d.x),.13+tide()*.3)
+      }
+      gravel.finish()
+      c.restore()
+    }
     if(arena.river.length) {
       path(arena.river)
       const width=arena.riverWidth
       if(mask)line('#0000009c',width)
       else {
-        line('#25695151',width+1.5)
-        line('#8ba873',width+.69)
-        line('#e1cb93',width+.35)
-        line('#c7f4d9',width+.10)
-        line('#6ad6c9',width)
-        // Preserve the exact water mask. Meandering submerged shelves give
-        // each bank its own depth and let the sun catch intermittent shoals.
-        const current = sampler(811)
-        const shoals = [new Path2D(),new Path2D(),new Path2D()]
-        const stones = new Path2D()
-        const sand = new Path2D()
-        let run = 0
+        line('#25695151',width+1.29)
+        line('#8ba873bc',width+.61)
+        line('#d4c28cbb',width+.23)
+        line('#a5d5b3',width)
+        // Keep a continuous bed through every bend of the collision
+        // polyline. The deeper courses swing farther out than the shallows.
+        const current=sampler(811),gravel=shingle(c)
+        const shoals=Array.from({length:5},()=>new Path2D())
+        let run=0
         for(let i=1;i<arena.river.length;i++) {
           const p=arena.river[i-1], q=arena.river[i], length=dist(p,q), d=dir(p,q)
           const n={x:-d.z,z:d.x}
-          const slices=Math.ceil(length*2.5)
+          const slices=Math.ceil(length*3)
           for(let k=0;k<=slices;k++) {
             const u=k*length/slices, t=run+u
             const x=p.x+d.x*u, z=p.z+d.z*u
-            const offset=.28*sin(.92*t)+.14*sin(2.5*t+.4)
-            for(let j=0;j<3;j++) {
-              const f=offset*(.44+.31*j)+.14*j*sin(.64*t+j)
-              if(k===0)shoals[j].moveTo(x+n.x*f,z+n.z*f)
+            const offset=.29*sin(.92*t)+.16*sin(2.5*t+.4)+.06*sin(4.2*t)
+            for(let j=0;j<shoals.length;j++) {
+              const f=offset*(.33+.22*j)+.15*j*sin(.64*t+j*.39)
+              if(i===1&&k===0)shoals[j].moveTo(x+n.x*f,z+n.z*f)
               else shoals[j].lineTo(x+n.x*f,z+n.z*f)
             }
-            if(current()<.38) {
-              const sign = current()<.5 ? -1 : 1
-              const r = (width*.5-.31+current()*.58)*sign
-              const a = x+n.x*r, b=z+n.z*r
-              const size = .085+current()*.21
-              const s=current()<.5?stones:sand
-              s.moveTo(a+d.x*size,b+d.z*size)
-              s.ellipse(a,b,size,size*.61,Math.atan2(d.z,d.x),0,tau)
+            if(current()<.18) {
+              const sign=current()<.5?-1:1
+              const r=(width*.5-.12-current()*1.03)*sign
+              const a=x+n.x*r,b=z+n.z*r
+              const radius=.15+current()*.29
+              wash(a,b,radius*3.6,'#c1dcae8f',.76)
+              gravel.fan(a,b,Math.atan2(d.z,d.x),radius)
             }
           }
           run+=length
         }
-        line('#35b8afad',width-.79,shoals[0])
-        line('#23999db8',width-1.94,shoals[1])
-        line('#177b90af',width-3.71,shoals[2])
-        fill('#f3edba87',sand)
-        fill('#28776368',stones)
+        line('#66c8b2ae',width-.39,shoals[0])
+        line('#3bb7b0ba',width-1.04,shoals[1])
+        line('#1b9da2b5',width-2.09,shoals[2])
+        line('#147d8da6',width-3.38,shoals[3])
+        line('#105c776f',width-5.16,shoals[4])
+        gravel.finish()
       }
     }
   }
@@ -519,7 +621,8 @@ function paint(arena:Arena,islands:Circle[],density:number) {
             c.lineTo(x,y+.23*worn())
             c.closePath()
             c.globalAlpha=(.83-.22*j)*(.73+.27*worn())
-            fill('#8bbeb0')
+            fill(j===0?'#a4c9b6':j===1?'#83bbaa':'#70a9a6')
+            line('#215e6680',.071)
             c.beginPath()
             c.moveTo(x+.05,end-.2)
             c.lineTo(x+.056,y+.17)
@@ -560,8 +663,7 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     c.restore()
   }
 
-  // Short cast washes point away from the key light. Ground the lanterns
-  // even when units and buildings are the only live shadow casters.
+  // Short washes ground the lanterns even in Battery without the sun pass.
   function pedestal(x:number,z:number,r:number){
     wash(x+.38,z-.31,1.41*r,'#174f52a3',.88)
     wash(x,z,r,'#15483cde')

@@ -8,7 +8,8 @@ import { AutoDirector, fieldView, type Shot } from './heat.ts'
 import type { CameraMode, Vision } from './types.ts'
 
 const sin = Math.sin(pitch)
-const editable = 'input, textarea, [role=combobox], [role=slider], [role=switch], [contenteditable], [role="textbox"], dialog'
+const editable =
+  'input, textarea, [role=combobox], [role=slider], [role=switch], [contenteditable], [role="textbox"], dialog'
 const interactive = editable + ', button, a, label, [role="button"], [role="slider"], [tabindex]'
 const point = (e: MouseEvent) => ({ x: e.clientX, z: e.clientY })
 
@@ -128,6 +129,9 @@ export class Director {
 
   draw(frame: Frame, dt: number, vision: Vision) {
     const { arena, surface } = this.battle
+    // Use public identities before a one-team camera filters its roster.
+    // Only the camera's filtered view reaches the field and its labels.
+    this.battle.advanceUpload(frame.roster)
     const first = !this.source
     if (!this.view || this.source !== frame || this.tick !== frame.tick || this.vision !== vision) {
       if (this.vision !== vision || frame.tick < this.tick) {

@@ -1,111 +1,162 @@
 import type * as THREE from 'three'
 
-// The plate stores sRGB paint and an inverted, partially transparent water
-// mask. Work in linear light before Lambert lighting, live shadows and ACES.
-// All coordinates are in metres, including the lagoon beyond the clamped map.
+// A single, opaque receiver keeps the illusion of a submerged bed without
+// sorting transparent water against shadows, actors or the targeting reticle.
 const uniforms = /* glsl */ `
   uniform float waterTime;
   uniform float gardenTier;
   uniform sampler2D reflections;
   uniform vec2 extent;
+  varying vec2 gardenPoint;
 
-  // A tiny, stationary fleck in the stone or a longer stroke in the lawn.
-  float fleck(vec2 cell) {
-    vec3 p = fract(vec3(cell.xyx) * vec3(.1031, .1030, .0973));
-    p += dot(p, p.yzx + 33.33);
-    return fract((p.x + p.y) * p.z) - .5;
+  // Burgundy team enamel lacks the green of bronze. Ivory and limestone
+  // lack its red/green separation. Keep their specular response dielectric.
+  float gilding(vec3 rgb) {
+    return smoothstep(.095, .25, rgb.r - rgb.g) * smoothstep(.06, .19, rgb.g - rgb.b);
+  }
+  float reliefAt(vec2 uv) {
+    vec3 rgb = textureLod(map, uv, 0.).rgb;
+    return dot(rgb, vec3(.26, .62, .12)) + .16 * gilding(rgb);
   }
 `
 
 const surface = /* glsl */ `
   #include <map_fragment>
-  vec2 garden = vMapUv * extent;
-  vec2 dxGarden = dFdx(garden), dyGarden = dFdy(garden);
+  vec2 p = gardenPoint;
   vec3 paint = diffuseColor.rgb;
-  float river = clamp((1. - diffuseColor.a) * 1.64, 0., 1.);
-  float lightBand = dot(garden, vec2(.39, .26)) + waterTime * .094;
-  float sun = smoothstep(-1., 1., sin(lightBand + .87 * sin(garden.y * .57)));
-  vec3 daylight = mix(vec3(.74, .84, .92), vec3(1.12, 1.055, .99), sun);
+  float wet = clamp((1. - diffuseColor.a) * (255. / 156.), 0., 1.);
+  float metal = gilding(paint) * (1. - wet);
+  float grass = smoothstep(.028, .165, paint.g - paint.r);
+  float contact = 1. - smoothstep(.07, .36, dot(paint, vec3(.26, .62, .12)));
+  float gardenRoughness = mix(.64, .94, grass);
+  vec2 gardenSlope = vec2(0.);
+  vec3 land = paint * mix(vec3(1.), vec3(.76, .89, .94), contact);
 
-  // The painted occlusion underneath rocks, tufts and masonry remains on
-  // battery. Cool the recesses without brightening the mortar or losing ink.
-  float contact = 1. - smoothstep(.09, .39, dot(paint, vec3(.26, .62, .12)));
-  vec3 land = paint * mix(vec3(1.), vec3(.78, .9, .96), contact);
-  if (gardenTier < 1.5 && river < 1.) {
-    float lawn = smoothstep(.025, .22, paint.g - paint.r);
-    vec2 stroke = mix(vec2(.19, .32), vec2(.38, .16), lawn);
-    float grain = textureGrad(reflections, garden * stroke, dxGarden * stroke, dyGarden * stroke).r - .14;
-    land *= 1. + grain * mix(.074, .14, lawn);
+  // Broad banks of cool shadow with a soft penumbra. Sample in world
+  // space so they pass over the road, gardens and open sea together.
+  vec2 wind = vec2(.31, -.17);
+  float phase = dot(p, wind) - 1.34 * waterTime;
+  float gust = smoothstep(.18, 1., sin(phase));
+  float cloud = .28;
+  if (gardenTier < 1.5) {
+    vec2 sky = p - wind * (.91 * waterTime);
+    float veil = texture2D(reflections, sky * .021).b;
+    cloud = smoothstep(.19, .76, veil + .105 * sin(dot(sky, vec2(.16, .23))));
+  }
+  vec3 daylight = mix(vec3(1.025, 1., .975), vec3(.72, .81, .9), cloud);
+
+  // UV grows northward while the arena's z grows southward. Sample along
+  // world axes, not screen axes, to keep the cut edge lit from either spawn.
+  vec2 dx = dFdx(p), dy = dFdy(p);
+  float footprint = max(length(dx), length(dy));
+  float detail = 1. - smoothstep(.062, .15, footprint);
+  if (gardenTier < 1.5 && wet < 1.) {
+    vec2 stepUV = vec2(.059, -.059) / extent;
+    vec2 u = vec2(stepUV.x, 0.), v = vec2(0., stepUV.y);
+    vec2 bevel = vec2(reliefAt(vMapUv - u) - reliefAt(vMapUv + u),
+                      reliefAt(vMapUv - v) - reliefAt(vMapUv + v));
+    gardenSlope = clamp(bevel, vec2(-.39), vec2(.39)) * detail * mix(.91, .37, grass);
+    gardenRoughness += .11 * length(bevel);
     if (gardenTier < .5) {
-      // Fade subpixel grain when the TV camera pulls back.
-      float detail = 1. - smoothstep(.055, .125, max(abs(dxGarden.x), abs(dyGarden.y)));
-      vec2 cell = garden * mix(vec2(9., 12.), vec2(11., 5.), lawn);
-      cell.x += cell.y * .41;
-      land *= 1. + fleck(floor(cell)) * detail * mix(.065, .105, lawn);
+      vec2 grainScale = vec2(.37, .59);
+      vec3 grain = textureGrad(reflections, p * grainScale, dx * grainScale, dy * grainScale).rgb;
+      float silk = (grain.g - .5) * detail;
+      gardenSlope += vec2(.037, .058) * silk;
+      gardenRoughness += .08 * silk;
+      land *= 1. + silk * mix(.046, .104, grass);
     }
   }
+  gardenRoughness = mix(gardenRoughness, .36 + .09 * contact, metal);
+  land *= 1. + metal * vec3(.19, .08, .015);
 
-  if (river > .001) {
-    // Shallows follow the painted shelves. Leave gilded camp markings and
-    // dark contact washes intact even where the river crosses a boss pit.
-    float shelf = smoothstep(.26, .65, paint.g);
-    vec3 jade = mix(vec3(.008, .138, .19), vec3(.097, .67, .55), shelf);
-    float aqua = smoothstep(.035, .20, paint.g - paint.r);
-    vec3 pool = mix(paint, jade, aqua * .79);
-    float t = waterTime * .052;
-    vec2 scaleA = vec2(.12, .163);
-    vec2 scaleB = vec2(-.164, .22);
-    // Supply gradients from outside the shoreline branch for stable mip
-    // selection on quads that straddle dry land and water.
-    float a = textureGrad(reflections, garden * scaleA + vec2(t, -.61*t),
-                          dxGarden * scaleA, dyGarden * scaleA).r;
-    float b = 0.;
-    float foam = 1. - river;
+  if (wet > .001) {
+    // Project each signed swell onto its own travelling wave normal.
+    // Derivatives come from outside the wet branch for bank-straddling quads.
+    mat2 swell = mat2(.052, .086, .078, -.083);
+    mat2 chop = mat2(.098, .071, -.061, .144);
+    vec2 drift = wind * waterTime;
+    // Refract each train across a lower-frequency swell. The crest,
+    // its glint and the lens underneath all share the same curved phase.
+    vec2 bow = .21 * sin(mat2(.65, 1.27, .77, -.64) * p + waterTime * vec2(.94, -.78));
+    vec3 a = textureGrad(reflections, swell * (p + bow - drift * .83), swell * dx, swell * dy).rgb;
+    vec2 slope = vec2(.91, -.39) * (a.g - .5);
+    float crest = a.r;
+    float foam = 1. - wet;
+    vec3 bed = paint;
     if (gardenTier < 1.5) {
-      b = textureGrad(reflections, garden * scaleB + vec2(.73*t, t),
-                      dxGarden * scaleB, dyGarden * scaleB).r;
-      // The alpha step locates dry shores. A green-channel drop also
-      // catches submerged cliff feet where the water mask is continuous.
-      vec2 reach = (.16 + .105 * a) / extent;
-      vec4 leftBank = textureLod(map, vMapUv - reach, 0.);
-      vec4 rightBank = textureLod(map, vMapUv + reach, 0.);
-      float bank = max(leftBank.a, rightBank.a);
-      float rock = min(leftBank.g, rightBank.g);
+      vec2 crossUV = chop * (p - bow - drift * .53) + vec2(.047, -.076) * a.b;
+      vec3 b = textureGrad(reflections, crossUV, chop * dx, chop * dy).rgb;
+      slope += vec2(.31, .67) * (b.g - .5);
+      crest = a.r * (.58 + .51 * b.b) + b.r * (.47 + .42 * a.b);
+      // A shallow lens shifts the stones and the submerged ford only.
+      // The wet mask itself and all dry masonry stay fixed.
+      vec2 lens = slope * vec2(.21, -.21) / extent;
+      vec4 below = textureLod(map, vMapUv + lens, 0.);
+      bed = mix(bed, below.rgb, .87 * (1. - smoothstep(.42, .92, below.a)));
+      vec2 reach = (.127 + .185 * a.b + .095 * b.r) / extent;
+      vec4 left = textureLod(map, vMapUv - reach, 0.);
+      vec4 right = textureLod(map, vMapUv + reach, 0.);
+      float bank = max(left.a, right.a);
+      float rock = min(left.g, right.g);
       if (gardenTier < .5) {
-        vec2 crossReach = vec2(reach.x, -reach.y);
-        vec4 nearBank = textureLod(map, vMapUv + crossReach, 0.);
-        vec4 farBank = textureLod(map, vMapUv - crossReach, 0.);
+        vec2 across = vec2(reach.x, -reach.y);
+        vec4 nearBank = textureLod(map, vMapUv + across, 0.);
+        vec4 farBank = textureLod(map, vMapUv - across, 0.);
         bank = max(bank, max(nearBank.a, farBank.a));
         rock = min(rock, min(nearBank.g, farBank.g));
       }
-      float shore = smoothstep(.42, .96, bank);
-      float rocks = smoothstep(.07, .18, paint.g - rock) * (1. - smoothstep(.22, .37, rock));
-      foam = max(foam, max(shore, rocks) * smoothstep(.13, .79, a + b));
+      float cliff = smoothstep(.08, .27, paint.g - rock) * (1. - smoothstep(.11, .25, rock));
+      float bankEdge = max(smoothstep(.43, .93, bank), cliff);
+      foam = max(foam, bankEdge * smoothstep(.18, .79, crest + .44 * b.b));
     }
-    float caustic = a * .64 + b * .48 + a * b;
-    pool *= .94 + .21 * caustic;
-    pool += vec3(.044, .166, .139) * caustic;
-    pool = mix(pool, vec3(.69, .97, .89), .65 * foam);
-    float sparkle = smoothstep(1.04, 1.52, a + b) * (.29 + .71 * sun);
-    pool += vec3(1.45, 1.26, .86) * sparkle;
-    land = mix(land, pool, river);
+    float shelf = smoothstep(.17, .61, bed.g);
+    float waterDye = smoothstep(.024, .146, bed.g - bed.r);
+    vec3 tint = mix(vec3(.007, .135, .185), vec3(.108, .61, .46), shelf);
+    vec3 pool = mix(bed, tint, waterDye * (.31 - .13 * shelf));
+    pool *= .94 + .13 * a.b + (.1 + .18 * shelf) * crest;
+    pool += vec3(.027, .077, .072) * crest;
+    pool = mix(pool, vec3(.64, .92, .83), .61 * foam);
+    float glint = smoothstep(.73, 1.18, crest + .1 * gust);
+    pool += vec3(.99, .94, .73) * glint * (.88 - .54 * cloud);
+    land = mix(land, pool, wet);
+    gardenSlope = mix(gardenSlope, slope * (.31 + .13 * gust), wet);
+    gardenRoughness = mix(gardenRoughness, .33 + .12 * foam - .046 * glint, wet);
   }
   diffuseColor = vec4(land * daylight, 1.);
 `
 
+const finish = /* glsl */ `
+  #include <normal_fragment_maps>
+  normal = normalize(normal + mat3(viewMatrix) * vec3(gardenSlope.x, 0., gardenSlope.y));
+  roughnessFactor = gardenRoughness;
+  metalnessFactor = .72 * metal;
+`
+
 /** Reuse the floor's two cached textures and one material at every tier. */
 export function gardenSurface(
-  material: THREE.MeshLambertMaterial,
+  material: THREE.MeshStandardMaterial,
   clock: { value: number },
   ripple: THREE.Texture,
   extent: THREE.Vector2,
   tier: { value: number },
 ): void {
+  const reflectionMap = { value: ripple },
+    dimensions = { value: extent }
+  material.customProgramCacheKey = () => 'garden-marble-water-v1'
   material.onBeforeCompile = (shader) => {
     shader.uniforms.waterTime = clock
     shader.uniforms.gardenTier = tier
-    shader.uniforms.reflections = { value: ripple }
-    shader.uniforms.extent = { value: extent }
-    shader.fragmentShader = uniforms + shader.fragmentShader.replace('#include <map_fragment>', surface)
+    shader.uniforms.reflections = reflectionMap
+    shader.uniforms.extent = dimensions
+    shader.vertexShader =
+      'varying vec2 gardenPoint;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n gardenPoint = (modelMatrix * vec4(transformed, 1.)).xz;',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_pars_fragment>', '#include <map_pars_fragment>\n' + uniforms)
+      .replace('#include <map_fragment>', surface)
+      .replace('#include <normal_fragment_maps>', finish)
   }
 }

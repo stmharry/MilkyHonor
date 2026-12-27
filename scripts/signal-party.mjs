@@ -42,7 +42,7 @@ await playTest(
     const url = new URL(site)
     url.searchParams.set('room', code)
     if (server) url.searchParams.set('server', server)
-    const other = await newContext(844, 390)
+    const other = await newContext(844, 390, { separateDevice: true })
     await grant(other)
     const guest = await other.newPage()
     watch(guest)

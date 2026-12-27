@@ -17,11 +17,13 @@ export type Command =
   | { type: 'ban'; hero: HeroId }
   | { type: 'rules'; rules: PartyRules }
   | { type: 'draft'; turn:number; hero:HeroId; pick?: PickConfig }
-  | { type: 'rematch' | 'swap' }
+  | { type: 'rematch' | 'swap' | 'leave' }
   | { type: 'boost'; enabled: boolean }
   | { type: 'ping'; nonce:number }
-  | { type: 'ready'; ready: boolean }
-  | { type: 'start' | 'leave' }
+  // Older v9 hosts reject unknown fields. Only opt in after an advertised offer.
+  | { type: 'ready'; ready: boolean; warmup?: true }
+  | { type: 'start'; warmup?: true }
+  | { type: 'loaded'; round: number }
   // A standalone signal shares the input sequence and acknowledgement.
   | { type: 'input'; seq: number; input: Input }
 
@@ -45,7 +47,7 @@ export type BroadcastReply =
 export type Reply =
   | BroadcastReply
   | { type: 'hello' }
-  | { type: 'room'; room: Room; key: string; token?: string }
+  | { type: 'room'; room: Room; key: string; token?: string; warmup?: true }
   | { type: 'error'; code: Failure }
   | { type: 'frame'; ack: number; frame: Frame; id: number }
   | { type: 'delta'; ack: number; delta: Delta }

@@ -12,11 +12,17 @@ await playTest(
     const seat = watchSeat(page)
     await hostRoom(page, 'classic', '偵查兵')
     await page.locator('.ml-code b').waitFor()
+    // Freeze the squads on the first server tick. If the client takes longer
+    // than the gate to load, a real skirmish could keep a rival visible after
+    // we revoke the scout, preventing the intended total-fog check.
+    tick.next = (g) => {
+      for (const u of g.world.roster) if (u.bot) g.setBot(u.id, false)
+    }
     await tap(button)
     await page.locator('.mh-root').waitFor({ timeout: 50000 })
     await ready()
     const { g } = games[0]
-    for (const u of g.world.roster) if (u.bot) g.setBot(u.id, false)
+    assert(g.world.roster.every((u) => !u.bot))
     await until(() => seat.frame?.time > openingGate('classic'), 'gate opens', 45)
     const me = g.world.roster.find((u) => u.id === seat.id)
     const rivals = g.world.roster.filter((u) => u.team !== me.team)

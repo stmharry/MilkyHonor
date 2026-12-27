@@ -98,7 +98,13 @@ for (const mode of ['classic', 'duel'] as const)
     assert.ok(cold.reduce((n, c) => n + c.fills, 0) < (mode === 'classic' ? 10000 : 1900))
     assert.ok(cold.reduce((n, c) => n + c.gradients, 0) < 24)
     assert.ok(cold[0].images > 100)
-    assert.equal(cold[0].edge.length, 2 * (arena.width + arena.height))
+    const rim = cold[0].edge
+    if (mode === 'duel') {
+      // Reflections wrap both ends of the marble beyond the fountains.
+      const xs = rim.map(([x]) => x)
+      assert(Math.min(...xs) < -1.8 && Math.max(...xs) > arena.width + 1.8)
+      assert(rim.every(([, z]) => z > 8 && z < 22))
+    } else assert.equal(rim.length, 2 * (arena.width + arena.height))
     assert.deepEqual(cold[0].mask, cold[0].edge)
     assert.equal(cold[0].riverWidth, arena.riverWidth)
     const warm = contexts.length
@@ -128,9 +134,9 @@ test('the rematch slot distinguishes layouts, mode and generated cliff shadows',
 
 function ground(scene: ReturnType<typeof makeTerrain>) {
   const floor = scene.root.children.find(
-    (o) => o instanceof T.Mesh && o.material instanceof T.MeshLambertMaterial && o.material.map,
+    (o) => o instanceof T.Mesh && o.material instanceof T.MeshStandardMaterial && o.material.map,
   )
-  assert.ok(floor instanceof T.Mesh && floor.material instanceof T.MeshLambertMaterial)
+  assert.ok(floor instanceof T.Mesh && floor.material instanceof T.MeshStandardMaterial)
   const map = floor.material.map
   assert.ok(map instanceof T.CanvasTexture)
   return { floor, map }
@@ -144,7 +150,7 @@ test('rematches keep the upload, release private resources and retire shared map
   assert.equal(map.colorSpace, T.SRGBColorSpace)
   assert.equal(map.wrapS, T.ClampToEdgeWrapping)
   assert.ok(map.offset.x < 0 && map.repeat.x > 1)
-  const shader = { ...T.ShaderLib.lambert, uniforms: {} } as Parameters<T.Material['onBeforeCompile']>[0]
+  const shader = { ...T.ShaderLib.standard, uniforms: {} } as Parameters<T.Material['onBeforeCompile']>[0]
   floor.material.onBeforeCompile(shader, {} as T.WebGLRenderer)
   const ripple: T.Texture = shader.uniforms.reflections.value
   let released = 0,

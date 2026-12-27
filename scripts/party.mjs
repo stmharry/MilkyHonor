@@ -70,7 +70,7 @@ await playTest(
     await until(() => host.room?.rules?.difficulty === 'novice', 'Novice room')
     await tap(page, '[data-party-draft]')
     await until(() => host.room?.rules?.draft && host.room.rules.difficulty === 'novice', 'Host settings')
-    const other = await newContext(844, 390)
+    const other = await newContext(844, 390, { separateDevice: true })
     try {
       const guest = await other.newPage()
       guest.setDefaultTimeout(22000)

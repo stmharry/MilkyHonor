@@ -1,5 +1,17 @@
 # 奶蛙榮耀 · Releases
 
+## 2.2.0 · 2026-12-27
+
+- 茶園樹影落回石階，荷塘看得見錦鯉，雲橋換上翹角青瓦。走進草叢會撥開葉片，藏好時身上泛綠，出手或被發現就會恢復原色。命中特效不再洩露隱身對手的位置。
+- 開戰前分批準備雙方造型、小兵與特效。房內全員更新後，開局倒數會等大家載入，最多 35 秒。防禦塔鎖定你時會亮起紅圈與光束，倒下後留下冒煙的碎石。
+- 三連擊破起，頭上、計分板和觀戰台會標出賞金。終結對手額外獲得 120、160 或 200 蛙幣，播報會顯示實得賞金。
+- Tree shadows fall across the tea gardens, koi dart between lotus pads and jade roofs rise above the clouds. Brush parts as you enter. A green tint shows when you’re concealed and clears when you attack or get spotted. Impact effects no longer give away a hidden opponent’s position.
+- The match prepares both teams’ outfits, waves and effects before first contact. Updated rooms wait up to 35 seconds for players to load before the countdown starts. A red ring and beam warn you when a tower locks on. Fallen towers leave smoking rubble.
+- Three consecutive kills put a bounty on your nameplate, the scoreboard and TV. The shutdown announcement shows the extra 120, 160 or 200 coins earned.
+- 茶园树影落回石阶，荷塘看得见锦鲤，云桥换上翘角青瓦。走进草丛会拨开叶片，藏好时身上泛绿，出手或被发现就会恢复原色。命中特效不再泄露隐身对手的位置。
+- 开战前分批准备双方造型、小兵与特效。房内全员更新后，开局倒数会等大家加载，最多 35 秒。防御塔锁定你时会亮起红圈与光束，倒下后留下冒烟的碎石。
+- 三连击破起，头上、计分板和观战台会标出赏金。终结对手额外获得 120、160 或 200 蛙币，播报会显示实得赏金。
+
 ## 2.1.0 · 2026-12-27
 
 - 大廳改為匹配對戰、排位賽和加入房間／觀戰。排位卡顯示段位、星數和保星進度。房間徽章顯示這台主機可加入的房間數量。

@@ -7,6 +7,7 @@ import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN } from '../../sim/rules.ts'
 import type { Frame, Unit } from '../../sim/types.ts'
 import { icon } from '../icons.ts'
 import { lanes } from '../words.ts'
+import { bindBounty, bountyBadge } from './events.ts'
 import { displayName, escapeText, label, portrait } from './markup.ts'
 
 export function kda(u: Unit) {
@@ -74,8 +75,11 @@ export function scoreboard(b: Bridge) {
               ? `<em data-ult-ready role="img" aria-label="${ready}" title="${ready}"${u.cd[2] <= 0 ? '' : ' hidden'}></em>`
               : ''
           }</div>
-          <div><bdi>${displayName(b, u)}</bdi><small>${f.mode === 'classic' ? tr(l, lanes[u.lane]) : tr(l, heroes[u.hero!].name)}${u.bot ? ' · AI' : ''}</small></div>
-          <div><strong></strong><small>${icon('coin', 14)}<span></span></small></div>
+          <div>
+            <div class="mh-identity"><bdi>${displayName(b, u)}</bdi>${bountyBadge}</div>
+            <small>${f.mode === 'classic' ? tr(l, lanes[u.lane]) : tr(l, heroes[u.hero!].name)}${u.bot ? ' · AI' : ''}</small>
+          </div>
+          <div><strong></strong><small>${icon('coin', 14)}<span data-player-gold></span></small></div>
           <aside></aside>
           ${f.mode === 'aram' ? '<div class="ma-loadout" role="img"></div>' : ''}
         </div>`,
@@ -118,7 +122,8 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
           ready: row.querySelector<HTMLElement>('[data-ult-ready]'),
           level: row.querySelector('small')!,
           kdaText: row.querySelector('strong')!,
-          gold: row.querySelector('span')!,
+          gold: row.querySelector<HTMLElement>('[data-player-gold]')!,
+          bounty: bindBounty(row, b.lang),
           gear: row.querySelector('aside')!,
           growth: row.querySelector<HTMLElement>('.ma-loadout'),
         },
@@ -143,6 +148,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
       label(level, dead ? Math.ceil(u.deadUntil - f.time) + 's' : u.level)
       label(kdaText, kda(u))
       label(gold, Math.floor(u.score.earned))
+      nodes.bounty(u)
       if (nodes.growth) paintLoadout(nodes.growth, u, b.lang)
       const key = u.items.join()
       if (gear.dataset.ids !== key) {

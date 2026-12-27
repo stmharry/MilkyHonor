@@ -78,8 +78,11 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
       (v.pick === undefined || (pick(v.pick,items) && v.pick.bot===undefined && v.pick.hero === v.hero))
     case 'boost': return keys('enabled') && typeof v.enabled === 'boolean'
     case 'ping': return keys('nonce') && integer(v.nonce,Number.MAX_SAFE_INTEGER)
-    case 'ready': return keys('ready') && typeof v.ready === 'boolean'
-    case 'swap': case 'rematch': case 'leave': case 'start': return keys()
+    case 'ready': return keys('ready','warmup') && typeof v.ready === 'boolean' &&
+      (v.warmup === undefined || v.warmup === true)
+    case 'start': return keys('warmup') && (v.warmup === undefined || v.warmup === true)
+    case 'loaded': return keys('round') && integer(v.round, Number.MAX_SAFE_INTEGER) && (v.round as number) > 0
+    case 'swap': case 'rematch': case 'leave': return keys()
     case 'input': return keys('seq','input') && Number.isSafeInteger(v.seq) && (v.seq as number)>0 && input(v.input,items)
     default: return false
   }

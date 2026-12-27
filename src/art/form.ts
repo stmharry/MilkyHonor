@@ -43,6 +43,9 @@ function section(rows:Row[],y:number,n:number) {
 
 // Immutable rest meshes are shared across the actor and the wardrobe.
 const forms=new Map<number,T.BufferGeometry>()
+let dome:T.SphereGeometry|undefined
+export function eyeShape(){return dome??=new T.SphereGeometry(1,28,14)}
+export function clearForms(){forms.clear();dome=undefined}
 export function bodySkin(pink:boolean,compact=false){
   const key=Number(pink)+2*Number(compact)
   const known=forms.get(key)

@@ -17,10 +17,16 @@ import {
   wall,
   zone,
 } from './effects/live.ts'
+import type { UploadStage } from './upload.ts'
+import { Flourishes } from './effects/flourishes.ts'
 import { drawEvent } from './effects/bursts.ts'
 
 export class Effects {
   private readonly g: Ink
+  private readonly flourishes = new Flourishes()
+  warm(stage: UploadStage) {
+    this.g.warm(stage)
+  }
   private readonly visible = new Map<number, Unit>()
   private readonly visibleIds: number[] = []
   private readonly clock = new EffectsClock()
@@ -43,7 +49,7 @@ export class Effects {
 
   update(f: Frame, me: Unit, dt: number, low: boolean, feedback?: Feedback): number {
     const now = this.clock.update(f, dt)
-    this.air?.update(now)
+    this.air?.update(now, f)
     const previous = this.clock.previous
     const step = now - (previous ?? now)
     if (previous === undefined) {
@@ -135,6 +141,7 @@ export class Effects {
       const age = now - e.time
       if (age >= 0 && age < 1.2) drawEvent(g, e, age, this.visible, me.team)
     }
+    this.flourishes.draw(g, f, me, now, low)
     g.end()
     return now
   }

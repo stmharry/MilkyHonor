@@ -5,7 +5,7 @@ import { heroes } from '../sim/heroes.ts'
 import { items } from '../sim/items.ts'
 import { rallyRune } from '../sim/rules.ts'
 import type { Frame, GameEvent, Lang, Team, Unit } from '../sim/types.ts'
-import { announcements, objectives } from '../ui/hud/events.ts'
+import { announcements, bindBounty, bountyBadge, objectives } from '../ui/hud/events.ts'
 import { clock, escapeText, label } from '../ui/hud/markup.ts'
 import { icon } from '../ui/icons.ts'
 import { broadcastMode } from './aram.ts'
@@ -99,6 +99,7 @@ function heroCard(l: Lang, portrait: Portrait, actions: BroadcastActions, unit: 
   button.innerHTML = `
     <span class="bc-face"><img alt="" draggable="false">
       <kbd>${shortcut}</kbd><b class="bc-level"></b><strong></strong><i data-bc-ult></i>
+      ${bountyBadge}
     </span>
     <span class="bc-detail">
       <bdi></bdi>
@@ -115,6 +116,7 @@ function heroCard(l: Lang, portrait: Portrait, actions: BroadcastActions, unit: 
   const level = find(button, '.bc-level'),
     revive = find(button, 'strong')
   const ult = find(button, '[data-bc-ult]')
+  const bounty = bindBounty(button, l)
   const kda = find(button, '[data-bc-kda]'),
     gold = find(button, '[data-bc-earned]')
   const growth = button.querySelector<HTMLElement>('.ma-loadout')
@@ -138,6 +140,7 @@ function heroCard(l: Lang, portrait: Portrait, actions: BroadcastActions, unit: 
     const s = u.score
     label(kda, `${s.kills}/${s.deaths}/${s.assists}`)
     label(gold, Math.floor(s.earned))
+    bounty(u)
     slots.forEach((slot, i) => {
       const id = u.items[i] ?? ''
       if (slot.dataset.bcItem === id) return

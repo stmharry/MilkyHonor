@@ -147,11 +147,11 @@ The game installs 48 recordings. Music drops to 82% of the lobby level in battle
 
 ## Controls
 
-**泉水開局結界** · 單挑 6 秒，經典峽谷 10 秒，單中大亂鬥 15 秒。可以先買裝，在光圈內移動，也可以按住搖桿等「全軍出擊！」。閃現和位移會停在光圈邊緣，開場後一秒出兵。
+**泉水開局結界** · 單挑 6 秒，經典峽谷 10 秒，單中大亂鬥 15 秒。可以先買裝，在光圈內移動，也可以按住搖桿等「全軍出擊！」。閃現和位移會停在光圈邊緣，開場後一秒出兵。 房內全員更新後，等大家載入戰場才開始倒數，最多等 35 秒。觀戰者不影響開局。
 
-**泉水开局结界** · 单挑 6 秒，经典峡谷 10 秒，单中大乱斗 15 秒。可以先买装备，在光圈内移动。电脑也会先买装备，开闸后才出发。一秒后出兵。
+**泉水开局结界** · 单挑 6 秒，经典峡谷 10 秒，单中大乱斗 15 秒。可以先买装备，在光圈内移动。电脑也会先买装备，开闸后才出发。一秒后出兵。 房内全员更新后，等大家加载战场才开始倒数，最多等 35 秒。观战者不影响开局。
 
-**Opening gate** · Spend the first 6 seconds in Duel, 10 in Classic or 15 in ARAM at the fountain. Buy gear and move inside the glowing ring. Hold your stick or set a destination to walk through on release. Flash and dashes stop at the boundary and still use their cooldowns. Bots start moving at the signal. The first wave leaves one second later.
+**Opening gate** · Spend the first 6 seconds in Duel, 10 in Classic or 15 in ARAM at the fountain. Buy gear and move inside the glowing ring. Hold your stick or set a destination to walk through on release. Flash and dashes stop at the boundary and still use their cooldowns. Bots start moving at the signal. The first wave leaves one second later. When everyone in a room runs 2.2 or later, the host waits up to 35 seconds for players to load before the countdown starts. Spectators can join at any time.
 
 On desktop, roll the mouse wheel over the hero portraits to browse. Press **←** or **→** to select the previous or next hero, including across the ends of the list. Drag the 3D character to turn it.
 
@@ -203,6 +203,12 @@ With six items equipped, press **Y**, select a slot, then press **↑** to focus
 The driver uses the [Gamepad API](https://www.w3.org/TR/gamepad/). Its orientation handling accounts for [Chromium's sideways mapping](https://chromium.googlesource.com/chromium/src/%2B/HEAD/device/gamepad/nintendo_controller.cc) and the [Nintendo simple report](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering/blob/master/bluetooth_hid_notes.md#input-0x3f). Native pairing and browser input are separate steps. Button and vibration support vary by browser.
 
 ### 畫質與操作回饋 · Match feedback
+
+躲入草叢，英雄會染上葉影。出手或被看見時恢復原色。敵塔轉向你時，射程圈會轉紅，光束直指目標。連續擊殺三、四、五人以上，名字旁會依序出現 +120、+160、+200 蛙幣。戰績表與觀戰席也看得到賞金。迷霧中只公開連殺數，不公開位置。
+
+Leaf shade marks a concealed hero. It clears when you attack or become visible. A red range circle and a beam warn that a tower has turned on you. Three, four and five or more kills in a row put +120, +160 and +200 coins on your head. The scoreboard and TV show the bounty through fog. Your location stays hidden.
+
+躲入草丛，英雄会染上叶影。出手或被看见时恢复原色。敌塔转向你时，射程圈会转红，光束直指目标。连续击杀三、四、五人以上，名字旁会依次出现 +120、+160、+200 蛙币。战绩表与观战席也看得到赏金。迷雾中只公开连杀数，不公开位置。
 
 在「設定」打開「顯示 FPS 與畫質」可查看幀率和畫質模式。支援震動的裝置可另開「擊殺與施放技能時震動」。兩項預設都關閉。靜音時不震動。技能回復時會亮起一圈，開啟系統的減少動態效果可關閉動畫。
 
@@ -346,7 +352,7 @@ npm run dev
 - `npm run test:desktop` covers four mouse viewports from 1280 × 800 to 1920 × 1080. [Desktop checks](AGENTS.md#desktop-layout-checks) describe how to compare two builds with the local review gallery. Run `npm run test:desktop-controls` for the carousel and six controller layouts and `npm run test:target-locks` for a five-opponent visibility and lock-on test. Both support `MOBILE_WEBKIT=1`.
 - `npm run test:split` checks that the TV standings can open without loading the 3D engine, inspects player and spectator requests, stops the origin and starts a bot match offline. `npm run test:feel` checks the control settings, readiness, vibration requests and reconnecting a room on narrow screens. Set `MOBILE_WEBKIT=1` to use WebKit.
 - See [Performance measurements](docs/performance.md) for the launch, rematch, frame, audio and simulation benchmarks and their reproduction steps.
-- After building, run `MAX_DRAWS=70 npm run test:map-review` for the three-map camera tour. The [rendering checks](docs/performance.md#rendering-checks) include the maximum zoom, all quality modes, WebKit, resource disposal and the crowded bridge.
+- After building, run `npm run test:map-review` for the three-map camera tour, `npm run test:first-contact` for enemy and wave entry, and `npm run test:bounties` for the scoreboard and spectator feed. The [rendering checks](docs/performance.md#rendering-checks) include maximum zoom, all quality modes, WebKit, resource disposal and the crowded bridge.
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.
 - `npm run test:finale` checks the 2.4-second winning sequence in an isolated browser fixture. It captures the overload, impact, aftermath and final panel for both players and spectators.
