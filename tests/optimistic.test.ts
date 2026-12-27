@@ -160,6 +160,23 @@ test('the first paint already shows a cast, then the matched server cast stays s
   assert(played.includes('slam'), 'keep the real landing')
 })
 
+test('two nearby Flashes in one packet replace only the local sound already heard on input', () => {
+  const { session, game, step, actual, other, listen, played } = duel()
+  session.input({ action: { type: 'spell', aim: { x: 42, z: 15 } } })
+  listen()
+  assert.deepEqual(played, ['zap'])
+  game.input(other.id, { action: { type: 'spell', aim: { x: 20, z: 15 } } })
+  assert.equal(step(), 1)
+  const flashes = session.frame.events.filter((e) => e.type === 'spell' && e.tag === 'flash')
+  assert.deepEqual(new Set(flashes.map((e) => e.source)), new Set([actual.id, other.id]))
+  for (const e of flashes) assert.equal(session.feedback.hiddenEvents.has(e.id), e.source === actual.id)
+  listen()
+  session.advance(0.05)
+  step()
+  listen()
+  assert.equal(played.filter((cue) => cue === 'zap').length, 2)
+})
+
 test('Flash crosses the field on the input edge, ignores pre-ack snapshots and blends a server rejection back', () => {
   for (const accepted of [true, false]) {
     const { session, step, me, actual, played, listen, baseline } = duel()

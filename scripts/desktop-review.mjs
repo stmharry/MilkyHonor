@@ -206,14 +206,21 @@ if (failures.length) {
 }
 
 const data = JSON.stringify({ entries, languages, sizes })
+// file:// can block local font requests. Keep the Chinese labels readable
+// on bare Linux review machines using the game's existing Han subset.
+const font = readFileSync('public/fonts/Cloudrise.woff2').toString('base64')
+const license = readFileSync('public/fonts/noto-sans-tc-OFL.txt', 'utf8')
 const page = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Honor of Milky · Desktop review</title>
+<!-- Cloudrise, derived from Noto Sans TC and SC
+${license} -->
 <style>
+@font-face{font-family:Cloudrise;src:url(data:font/woff2;base64,${font}) format('woff2');unicode-range:U+4E00-9FFF}
 *{box-sizing:border-box}
-:root{color-scheme:dark;background:#071720;color:#ecf7f6;font:15px/1.45 system-ui,sans-serif}
+:root{color-scheme:dark;background:#071720;color:#ecf7f6;font:15px/1.45 system-ui,Cloudrise,sans-serif}
 body{margin:0}
 main{max-width:1820px;margin:auto;padding:clamp(12px,2vw,32px)}
 header,nav,section,footer,.steps{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
@@ -244,7 +251,14 @@ footer{margin-top:16px}
 footer button[aria-pressed=true]{background:#f9d28d;color:#0b2630}
 footer a{background:none;color:#a0dcdb}
 aside{margin-top:14px;color:#9ebdc4;font-size:13px}
-@media(max-width:680px){nav label{flex:1}#screen-label{order:3}aside{font-size:12px}.steps{gap:4px}footer,header{justify-content:center}footer button,footer a{font-size:12px;min-height:44px}}
+@media(max-width:800px){
+ nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ #screen-label{grid-column:1/-1;order:3;min-width:0}
+ select{min-width:0;min-height:44px;padding-inline:6px}
+ aside{font-size:12px}.steps{gap:4px}footer,header{justify-content:center}
+ footer button,footer a{font-size:12px;min-height:44px}
+}
+@media(max-width:490px){nav{grid-template-columns:repeat(2,minmax(0,1fr))}nav label:first-child{grid-column:1/-1}}
 </style>
 <main>
 <header>

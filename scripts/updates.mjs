@@ -54,7 +54,9 @@ function deploy(hot, staleHTML = false) {
 let b
 try {
   mkdirSync(out, { recursive: true })
-  cpSync('dist', dist, { recursive: true })
+  // A verification checkout can link to a shared build. Copy its contents
+  // so the simulated hotfix cannot rewrite the original release.
+  cpSync('dist', dist, { recursive: true, dereference: true })
   mkdirSync(join(dir, 'scripts'))
   cpSync('scripts/worker.js', join(dir, 'scripts/worker.js'))
   cpSync('package.json', join(dir, 'package.json'))

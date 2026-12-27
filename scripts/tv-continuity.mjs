@@ -39,6 +39,9 @@ function makeHost() {
     resolve(process.env.DIST || 'dist'),
     (opts) => {
       const game = new Game(opts)
+      // Keep both rounds on the scripted commentary sequence. An unrelated
+      // bot cast can otherwise queue its own line during the ten-second MVP.
+      for (const hero of game.world.roster) if (hero.bot) game.setBot(hero.id, false)
       const step = game.step.bind(game)
       game.step = () => {
         step()

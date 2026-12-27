@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { playTest } from './play-test.mjs'
+import { games, makeHost, mobile } from './party-engine.mjs'
 
-if (process.env.SITE) throw Error('Run the response probe on loopback')
 await playTest(
   'response',
   async ({ page, tap, ready, shot }) => {
@@ -76,13 +76,19 @@ await playTest(
     )
     await tap('[data-act=rooms]')
     await page.locator('.ml-player input').fill('A')
-    await tap('.ml-arena', 0)
+    await tap('.ml-arena[data-mode=duel]')
     await tap('.ml-actions .ml-gold')
     await page.locator('.ml-code b').waitFor()
     await page.locator('.ml-hero[aria-pressed=true][title="奶蛙"]').waitFor()
     await tap('.ml-foot .ml-gold')
     await page.locator('.mh-root').waitFor({ timeout: 35000 })
     await ready()
+    // The browser observes sound samples, not their owners. An opponent
+    // retreating with Flash can play the same sample during the held packet.
+    const { g } = games[0]
+    const rival = g.world.roster.find((u) => u.bot)
+    assert(rival)
+    g.setBot(rival.id, false)
     for (const [key, type, cue] of [
       ['e', 'skill', 'rush'],
       ['buy', 'buy', 'till'],
@@ -115,5 +121,6 @@ await playTest(
     await shot('confirmed')
   },
   [844, 390],
-  process.env.MOBILE_WEBKIT === '1',
+  mobile,
+  makeHost,
 )
