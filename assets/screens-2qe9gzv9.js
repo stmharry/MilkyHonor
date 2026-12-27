@@ -1,0 +1,1 @@
+export{t as Panels}from"./panels-CTDSf5-a.js";
