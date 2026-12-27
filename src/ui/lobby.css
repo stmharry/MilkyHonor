@@ -1174,6 +1174,10 @@
   .ml-lobby .ml-with-qr .ml-foot .ml-gold {
     min-width: 20%;
   }
+  .ml-lobby .ml-invitation .ml-url {
+    font-size: max(13px, 0.75em);
+    margin-inline: -0.5em;
+  }
   .ml-lobby .ml-qr-dialog {
     font-size: clamp(18px, 2.5cqh, 24px);
   }

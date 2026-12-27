@@ -97,6 +97,14 @@ const makeHost = () =>
           }
         }
         step()
+        // Keep the lock row populated during desktop HUD captures. This uses
+        // the same short scout reveal and fog rules as a match.
+        if (entry.scouting) {
+          const me = g.world.roster.find((u) => !u.bot)
+          for (const u of g.world.roster)
+            if (u.team !== me.team)
+              u.buffs.reveal = { until: g.world.time + 0.5, source: me.id, value: 1 }
+        }
         if (entry.respawning) entry.respawning.deadUntil = g.world.time + 20
         const act = entry.act
         entry.act = undefined
@@ -538,7 +546,12 @@ await playTest(
                   (name) => name.startsWith('battle-') && !['battle-result', 'battle-teams'].includes(name),
                 ))
             ) {
+              if (desktop && (!focus || focus.includes('battle-hud'))) {
+                room.scouting = true
+                await wait('.mh-locks [data-lock] img')
+              }
               await measure('battle-hud')
+              room.scouting = false
               const close = async () => {
                 await tap('.mh-dialog [data-close]')
                 await page.locator('.mh-dialog').waitFor({ state: 'hidden' })

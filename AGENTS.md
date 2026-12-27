@@ -44,6 +44,8 @@ Build the previous client separately and set `PREVIOUS_DIST` to its absolute out
 npm run build
 npm run test:desktop-controls
 MOBILE_WEBKIT=1 npm run test:desktop-controls
+npm run test:target-locks
+MOBILE_WEBKIT=1 npm run test:target-locks
 export REVIEW=test-results/1.13.0
 export PAD_SCREENS=home,home-pad,home-pad-test,prep-wardrobe,prep-prep,draft-pick,draft-aram,lobby-teams,lobby-aram,battle-hud,battle-shop,battle-vamp,battle-order,battle-score,battle-result,bridge-hand,bridge-hats
 for phase in before after; do

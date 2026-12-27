@@ -385,12 +385,15 @@ export class Lobby {
     }
     const open = button('ml-qr-zoom', this.t('expand'), () => this.expand(room), this.qr.image)
     open.setAttribute('aria-haspopup', 'dialog')
+    // Prefer a line break after the complete host and port. A soft break
+    // leaves the actual link unchanged when the player selects and copies it.
+    const path = url.indexOf('/', url.indexOf('://') + 3)
     return el(
       'aside',
       'ml-invitation',
       el('strong', '', this.t('scan')),
       open,
-      el('bdi', 'ml-url', url),
+      el('bdi', 'ml-url', url.slice(0, path), document.createElement('wbr'), url.slice(path)),
       el('span', 'ml-note', glyph('fullscreen'), this.t('expand')),
     )
   }

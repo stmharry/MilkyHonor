@@ -74,6 +74,7 @@
     "test:layout": "node --import tsx scripts/layout.mjs",
     "test:desktop": "node --import tsx scripts/layout.mjs --desktop",
     "test:desktop-controls": "node --import tsx scripts/desktop-controls.mjs",
+    "test:target-locks": "node --import tsx scripts/target-locks.mjs",
     "review:desktop": "node scripts/desktop-review.mjs",
     "measure:mix": "node --import tsx scripts/measure-mix.mjs",
     "test:halftime": "node --import tsx scripts/halftime.mjs",

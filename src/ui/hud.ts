@@ -50,8 +50,7 @@ export class Hud {
   private pending: Notice[] = []
   private bannerUntil = 0
   private lastEvent = -1
-  private targets: Unit[] = []
-  private targetList: { id: number; button: HTMLElement; hp?: number; pressed?: boolean }[] = []
+  private targetList = new Map<number, { button: HTMLButtonElement; hp?: number; pressed?: boolean }>()
   private timerKey = ''
   private statusKey = ''
   private titles: Record<Panel, string>
@@ -309,35 +308,42 @@ export class Hud {
   }
 
   private locks(f: Frame, me: Unit) {
-    const seen = this.targets
-    seen.length = 0
-    if (me.hp > 0)
-      for (const u of f.units) {
-        if (
-          u.kind === 'hero' &&
-          u.team !== me.team &&
-          u.hp > 0 &&
-          u.x >= 0 &&
-          u.z >= 0 &&
-          (u.buffs.untargetable?.until ?? 0) <= f.time &&
-          (u.buffs.stasis?.until ?? 0) <= f.time
-        )
-          seen.push(u)
-      }
-    if (seen.length !== this.targetList.length || seen.some((u, i) => u.id !== this.targetList[i].id)) {
-      const locks = this.get('.mh-locks')
-      locks.innerHTML = seen
+    const locks = this.get('.mh-locks')
+    if (!this.targetList.size) {
+      // Load the public roster portraits during the opening gate. Keep each
+      // button and its decoded image when enemies cross the edge of vision.
+      const pool = document.createElement('div')
+      pool.innerHTML = f.roster
+        .filter((u) => u.team !== me.team)
         .map((u) => {
           const hint = tx(this.b.lang, '鎖定', 'Lock', '锁定') + ' ' + displayName(this.b, u)
           return `<button data-lock="${Number(u.id)}" title="${hint}" aria-label="${hint}">
           ${portrait(this.b, u)}${icon('lock', 15)}</button>`
         })
         .join('')
-      this.targetList = seen.map((u, i) => ({ id: u.id, button: locks.children[i] as HTMLElement }))
+      for (const button of pool.querySelectorAll('button')) {
+        button.remove()
+        this.targetList.set(Number(button.dataset.lock), { button })
+      }
     }
-    for (let i = 0; i < seen.length; i++) {
-      const u = seen[i]
-      const lock = this.targetList[i]
+    let index = 0
+    for (const u of f.roster) {
+      const lock = this.targetList.get(u.id)
+      if (!lock) continue
+      // Both local and network frames redact an unseen opponent to (-1, -1).
+      if (
+        me.hp <= 0 ||
+        u.hp <= 0 ||
+        u.x < 0 ||
+        u.z < 0 ||
+        (u.buffs.untargetable?.until ?? 0) > f.time ||
+        (u.buffs.stasis?.until ?? 0) > f.time
+      ) {
+        if (lock.button.parentNode) lock.button.remove()
+        continue
+      }
+      if (!lock.button.parentNode) locks.insertBefore(lock.button, locks.children.item(index))
+      index++
       const hp = Math.max(0, Math.min(100, Math.ceil((u.hp / u.stats.hp) * 100)))
       const pressed = me.target === u.id
       if (lock.hp !== hp) {
