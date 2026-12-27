@@ -5,6 +5,7 @@
 - The desktop hero stage, wardrobe and draft now leave room for the character and the controls. Scroll the hero portraits with the mouse wheel or use the arrow keys to wrap around.
 - Rooms give both teams, lane names, spells, invitations and ARAM reserves more space. Settings, saves and match reports scale to the window.
 - The minimap, quick buys, skill arc and controller hints scale together. The left-side shop keeps its three panes and gives item art, attributes, preorders, component trees and full-inventory swaps more room.
+- The desktop controller guide shows battle, shop and menu commands side by side. On compact screens, look for the scroll hint when more commands are available.
 - Rival portraits load during the opening countdown. When someone enters a bush, the remaining lock buttons keep their portraits and selection.
 - The ARAM hand, scoreboards and spectator views are easier to read across laptop and full HD screens. Match rules, saves and room protocol v7 carry over.
 

@@ -41,8 +41,11 @@ function hints(
                 ? tx(l, '觀戰', 'Watch', '观战')
                 : tx(l, '開始', 'Start', '开始')
     actions.push([g.shop, name])
-  } else if (root.matches('.pad-guide,.mh-rank,.prompt:has(section article)'))
-    actions.push([single(layout) ? '↑↓' : tx(l, '右桿', 'RS', '右杆'), scroll])
+  } else if (root.matches('.pad-guide,.mh-rank,.prompt:has(section article)')) {
+    const panel = root.querySelector(':scope > section')
+    if (!panel || panel.scrollHeight > panel.clientHeight + 1)
+      actions.push([single(layout) ? '↑↓' : tx(l, '右桿', 'RS', '右杆'), scroll])
+  }
   return actions
 }
 

@@ -324,6 +324,30 @@ dialog.pad-guide {
     grid-template-columns: 1fr;
   }
 }
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) and (pointer: fine) {
+  /* The live input monitor keeps its compact width. Show the three command
+     groups together so players can read all bindings without scrolling. */
+  dialog.pad-guide:has([data-pad-manual]:not([hidden])) {
+    width: min(92vw, 66em);
+    font-size: clamp(16px, 2.1dvh, 21px);
+  }
+  .pad-map {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--pad-md);
+  }
+  .pad-map section:last-child {
+    grid-column: auto;
+  }
+  .pad-map section {
+    padding: 0.75em;
+  }
+  .pad-map kbd {
+    font-size: 0.85em;
+  }
+  .pad-guide [data-pad-manual] .pad-note {
+    text-wrap: pretty;
+  }
+}
 
 .pad-check-actions {
   display: grid;

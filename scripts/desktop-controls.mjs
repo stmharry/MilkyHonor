@@ -2,6 +2,7 @@
 // either end after vertical wheel events, keyboard wrap and viewport changes.
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
+import { installPads } from './pad-fixture.mjs'
 
 const first = '[data-pick=frog]'
 const last = '[data-pick=trickster]'
@@ -101,6 +102,53 @@ await playTest(
       }
     }
     console.log('Wheel stops and long names passed in all three languages')
+    await page.evaluate(installPads)
+    for (const [layout, ...ids] of [
+      ['switch', 'Joy-Con (L/R)'],
+      ['pair', '057e-2006', '057e-2007'],
+      ['left', '057e-2006'],
+      ['right', 'Joy-Con (R)'],
+      ['sony', 'DualSense Wireless Controller'],
+      ['generic', 'Xbox Wireless Controller'],
+    ]) {
+      await page.evaluate((names) => window.plug(names), ids)
+      await tap('#menu .pad-badge[data-layout=' + layout + ']')
+      const manual = page.locator('[data-pad-manual]')
+      await manual.waitFor()
+      if (layout === 'switch') {
+        await resize(852, 393)
+        await page.evaluate(() => window.stroke(15))
+        await page.locator('.pad-guide .pad-legend').getByText('Scroll').waitFor()
+      }
+      for (const [w, h] of [
+        [1152, 680],
+        [1280, 800],
+        [1512, 982],
+        [1920, 1080],
+      ]) {
+        await resize(w, h)
+        await ready()
+        const fit = await manual.evaluate((el) => {
+          const groups = [...el.querySelectorAll('.pad-map section')]
+          const top = groups[0].getBoundingClientRect().top
+          const panel = el.parentElement
+          return {
+            columns: groups.filter((g) => g.getBoundingClientRect().top === top).length,
+            scroll: panel.scrollHeight > panel.clientHeight + 1,
+            overflow: [...el.querySelectorAll('.pad-map div')].some((r) => r.scrollWidth > r.clientWidth + 1),
+          }
+        })
+        assert.deepEqual(fit, { columns: 3, scroll: false, overflow: false }, layout + ' ' + w)
+        if (layout === 'switch') {
+          // The game refreshes controller hints on the frame after resize.
+          const legend = page.locator('.pad-guide .pad-legend')
+          await legend.getByText('Scroll').waitFor({ state: 'hidden' })
+          assert.match(await legend.innerText(), /Back/)
+        }
+      }
+      await tap('.pad-guide header [data-dismiss]')
+      console.log(layout, 'full controller guide in view')
+    }
   },
   [1280, 800],
   process.env.MOBILE_WEBKIT === '1',
