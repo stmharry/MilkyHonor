@@ -1,0 +1,1 @@
+var e=(e,t)=>t[e===`tw`?0:e===`en`?1:2],t=(t,n,r,i=n)=>e(t,[n,r,i]);export{t as n,e as t};
