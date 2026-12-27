@@ -126,7 +126,3 @@ export class MeshBuilder {
     return mesh
   }
 }
-
-export function tint(base: Paint, light: number) {
-  return new T.Color(base).multiplyScalar(light)
-}

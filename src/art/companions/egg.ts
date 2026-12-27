@@ -131,12 +131,12 @@ function performance(r:Rig):Actor {
       .175*action-.115*cast-.067*charge+.1*dodge)
   })
   // High roughness across the irises keeps the stare matte in full sun.
-  const actor=r.finish(.96)
+  const actor=r.finish(.96,false)
   const animate=actor.animate
   actor.animate=(dt,next)=>{
     pose=next
     // Use the rig clock and run/air filters without its somersault.
-    animate(dt,next.roll?{...next,roll:0}:next)
+    animate(dt,next)
   }
   return actor
 }

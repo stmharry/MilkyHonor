@@ -152,7 +152,7 @@ export class Rig extends DetailBuilder {
     return hand
   }
 
-  finish(roughness=.62):Actor {
+  finish(roughness=.62,tumbles=true):Actor {
     const mat = new T.MeshStandardMaterial({vertexColors:true,roughness})
     const mesh = new T.SkinnedMesh(this.geometry(),mat)
     const paint=this.paint
@@ -190,9 +190,15 @@ export class Rig extends DetailBuilder {
     const settle=contact(root,model,mesh)
     const dart=this.role==='dog'||this.role==='cat'||this.role==='fish'||this.role==='veil'
     const raiseGaze=this.role==='sigma'?.446:this.role==='soy'?.11:this.role==='veil'?.08:.086
+    // Motion hooks consume a single synchronous sample per character.
+    const motion:Motion = {
+      finishing:false,halt:0,glance:0,t,punch:0,run:0,step,air,action:0,talk:0,
+      glide:0,carry:0,charge:0,
+    }
     const actor:Actor = {root,detail,animate(dt,pose){
       t+=dt
-      const {speed=0,stance,roll=0,slam=0,charge=0,hurt=0,punch=0,swing=0,look=0}=pose
+      const {speed=0,stance,slam=0,charge=0,hurt=0,punch=0,swing=0,look=0}=pose
+      const roll=tumbles?(pose.roll??0):0
       const action = max(abs(punch),abs(swing),slam)
       const glide = +(stance==='glide'), stun = +(stance==='stun')
       runSpeed = mix(runSpeed,clamp(speed/5.8),decay(14,dt))
@@ -220,8 +226,24 @@ export class Rig extends DetailBuilder {
         body.rotation.x=dart?-.93:-.16
         if(split)head.rotation.x=-.18
       }
-      const motion = {slot:pose.slot,castAge:pose.castAge,carry:pose.carry??0,finishing:!!pose.contact,punchAt:pose.punchAt,halt:pose.halt??0,glance:pose.glance??0,climb:pose.climb,t,punch,run,step,air,action,talk,glide,charge}
-      for(const move of motions) move(motion)
+      motion.slot = pose.slot
+      motion.castAge = pose.castAge
+      motion.carry = pose.carry??0
+      motion.finishing = !!pose.contact
+      motion.punchAt = pose.punchAt
+      motion.halt = pose.halt??0
+      motion.glance = pose.glance??0
+      motion.climb = pose.climb
+      motion.t = t
+      motion.punch = punch
+      motion.run = run
+      motion.step = step
+      motion.air = air
+      motion.action = action
+      motion.talk = talk
+      motion.glide = glide
+      motion.charge = charge
+      for(let i=0;i<motions.length;i++) motions[i](motion)
       if(roll>0&&roll<1)settle((dart?.141:.07)*dodge)
       mat.emissive.set(0xff7836).multiplyScalar(hurt)
     }}

@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { contact } from './contact.ts'
 import { clamp, decay, mix, smooth, TAU } from './math.ts'
-import { tint } from './mesh.ts'
 import { bodySkin, mouthLine, legWidth, upper as a, lower as b, rest, shoulder as shoulders, shoulderY as armHeight, shoulderZ as armDepth } from './form.ts'
 
 export type Stance = 'walk' | 'ponder' | 'proud' | 'talk' | 'stun' | 'glide'
@@ -42,7 +41,8 @@ export interface Pose {
   crouch?: number
 }
 
-const down = new T.Vector3(0,-1,0)
+const down = new T.Vector3(0,-1,0), up = new T.Vector3(0,1,0)
+const hitLight = new T.Color(0xff7836)
 const V = (x=0,y=0,z=0) => new T.Vector3(x,y,z)
 const shoulderBind=[-1,1].map(side=>{
   const rotation=new T.Quaternion().setFromAxisAngle(V(0,0,side),rest)
@@ -213,6 +213,18 @@ export class Hero {
   private airborne = 0
   private glance = 0
   private blinkSeed = 0
+
+  // Each arm finishes before the next target is sampled. Reuse the rig's
+  // working space without modifying the caller's pose or any bind transform.
+  private target = V()
+  private pole = V()
+  private waypoint = V()
+  private direction = V()
+  private palmX = V()
+  private palmZ = V()
+  private palmBasis = new T.Matrix4()
+  private turn = new T.Quaternion()
+  private inverse = new T.Quaternion()
   readonly pink: boolean
 
   constructor(pink = false) {
@@ -286,6 +298,24 @@ export class Hero {
     this.settle=this.support[slot]??=contact(this.root,this.model,this.mesh)
   }
 
+  private direct(index:number, amount:number, x:number, y:number, z:number, free=false) {
+    if(amount<.001)return
+    const {arm,fore,hand}=this.limbs[index]
+    const direction=this.direction.set(x,y,z).normalize()
+    const toLocal=this.inverse.copy(arm.quaternion).multiply(fore.quaternion).invert()
+    if(free){
+      // Follow the shortest arc as the hand comes to rest behind the hip.
+      this.turn.setFromUnitVectors(down,direction.applyQuaternion(toLocal))
+    }else{
+      direction.negate()
+      this.palmX.crossVectors(direction,up).normalize()
+      this.palmZ.crossVectors(this.palmX,direction)
+      this.palmBasis.makeBasis(this.palmX,direction,this.palmZ)
+      this.turn.setFromRotationMatrix(this.palmBasis).premultiply(toLocal)
+    }
+    hand.quaternion.slerp(this.turn,amount)
+  }
+
   private reach(index:number, target:T.Vector3, pole:T.Vector3, fist:number, hold:number,crouch:number, strike:number) {
     const {arm,fore,hand,side} = this.limbs[index]
     // Protract the shoulder under a long punch while keeping the target fixed.
@@ -299,7 +329,7 @@ export class Hero {
     fore.position.y=this.bones[15+index].position.y=-length
     const reach=this.pink?(side===1?.24:.021):(side===1?.4:.184)
     const span=Math.max(b+reach*this.think+.008*this.proud, len-length+.001+.002*drive)
-    const direction=target.clone().divideScalar(len)
+    const direction=this.direction.copy(target).divideScalar(len)
     const center=(length*length-span*span+len*len)/(2*len)
     const elbow = pole.addScaledVector(direction,-pole.dot(direction)).normalize()
       .multiplyScalar(Math.sqrt(Math.max(0,length*length-center*center))).addScaledVector(direction,center)
@@ -307,39 +337,29 @@ export class Hero {
     arm.quaternion.setFromUnitVectors(down,elbow.normalize())
     if(drive){
       // Turn from the sculpted arm axis to avoid twisting the shoulder seam.
-      const turn=new T.Quaternion().setFromUnitVectors(bind.axis,elbow)
+      const turn=this.turn.setFromUnitVectors(bind.axis,elbow)
       arm.quaternion.slerp(turn.multiply(bind.rotation),drive)
     }
     hand.position.y=-span
-    const local = lower.applyQuaternion(arm.quaternion.clone().invert())
+    const local = lower.applyQuaternion(this.inverse.copy(arm.quaternion).invert())
     fore.quaternion.setFromUnitVectors(down,local)
     this.bones[15+index].quaternion.identity().slerp(fore.quaternion,.5)
     hand.rotation.set(-.115,side*.12,.103*side)
-    const direct=(direction:T.Vector3,amount:number,free=false)=>{
-      if(amount<.001)return
-      const toLocal=arm.quaternion.clone().multiply(fore.quaternion).invert()
-      if(free){
-        // The hands rest behind the hips. Following the shortest arc
-        // leaves the wrists round even when the elbow turns forward.
-        hand.quaternion.slerp(new T.Quaternion().setFromUnitVectors(down,direction.normalize().applyQuaternion(toLocal)),amount)
-        return
-      }
-      const y=direction.normalize().negate()
-      const x=V().crossVectors(y,V(0,1,0)).normalize()
-      const z=V().crossVectors(x,y)
-      const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z))
-      q.premultiply(toLocal)
-      hand.quaternion.slerp(q,amount)
+    this.direct(index,hold,-side,-.107,.332)
+    if(side===1)this.direct(index,crouch,-.291,.498,1)
+    if(this.pink){
+      if(side===-1)this.direct(index,this.think,.739,.449,-.163)
+      else this.direct(index,this.think,-.881,.161,-.389)
+      this.direct(index,this.proud,-side*.235,-1.12,-1,true)
+    }else{
+      if(side===-1)this.direct(index,this.think,.817,.316,-.208)
+      else this.direct(index,this.think,-.881,.161,-.501)
+      this.direct(index,this.proud,side*.446,-.485,-1,true)
     }
-    direct(V(-side,-.107,.332),hold)
-    if(side===1)direct(V(-.291,.498,1),crouch)
-    if(this.pink)direct(side===-1?V(.739,.449,-.163):V(-.881,.161,-.389),this.think)
-    else direct(side===-1?V(.817,.316,-.208):V(-.881,.161,-.501),this.think)
-    direct(this.pink?V(-side*.235,-1.12,-1):V(side*.446,-.485,-1.),this.proud,true)
     if(!this.pink&&this.think>.001){
       // Share pronation with the forearm without moving the palm target.
-      const twist=new T.Quaternion().slerp(
-        new T.Quaternion(0,hand.quaternion.y,0,hand.quaternion.w).normalize(),.68*this.think)
+      const twist=this.turn.identity().slerp(
+        this.inverse.set(0,hand.quaternion.y,0,hand.quaternion.w).normalize(),.68*this.think)
       fore.quaternion.multiply(twist)
       hand.quaternion.premultiply(twist.invert())
     }
@@ -431,11 +451,11 @@ export class Hero {
       foot.rotation.x=-.09+run*(.28*walk-.2-(this.pink?.41*lift:0))+.19*leap
       foot.rotation.y=side*(.397-.301*run)
       const strike = side*punch>0 ? Math.abs(punch) : 0
-      const target=V(side*(.175+.058*run),-.766+.009*breath+run*(.23+.251*Math.abs(walk)),.112+run*(.111-.514*walk))
+      const target=this.target.set(side*(.175+.058*run),-.766+.009*breath+run*(.23+.251*Math.abs(walk)),.112+run*(.111-.514*walk))
       const hold=this.pink?0:clamp(1-crouch-run*2.3-leap-charge-slam-dodge-Math.abs(punch)-Math.abs(swing)-this.proud-stunned)
-      target.lerp(V(-side*.079,-.28+.006*breath,.553),hold)
-      if(this.pink)target.lerp(V(side*.147,-.132+.13*walk,.417-.226*walk),run*.747)
-      target.lerp(V(side*.7,-.27+side*.16,.26),leap)
+      target.lerp(this.waypoint.set(-side*.079,-.28+.006*breath,.553),hold)
+      if(this.pink)target.lerp(this.waypoint.set(side*.147,-.132+.13*walk,.417-.226*walk),run*.747)
+      target.lerp(this.waypoint.set(side*.7,-.27+side*.16,.26),leap)
       if(stance==='glide') target.set(side*1.025,.05,.1)
       if(pose.climb!==undefined){
         const reach=side*Math.sin(pose.climb)
@@ -444,25 +464,25 @@ export class Hero {
         calf.rotation.x=.73-.23*reach
         foot.rotation.x=.18
       }
-      if(this.pink)target.lerp(side===-1?V(.272,.303,.508):V(-.573,-.218,.543),this.think)
+      if(this.pink)target.lerp(side===-1?this.waypoint.set(.272,.303,.508):this.waypoint.set(-.573,-.218,.543),this.think)
       else if(this.think>.001){
         if(side===-1){
           // Follow the moving chin as the head tips down and the mouth opens.
-          const chin=V(0,mouthLine(false)-1.725,.376).applyQuaternion(this.head.quaternion)
+          const chin=this.waypoint.set(0,mouthLine(false)-1.725,.376).applyQuaternion(this.head.quaternion)
             .add(this.head.position).sub(socket)
-          target.lerp(chin.add(V(-.049,-.173-.043*(pose.mouth??0),-.002)),this.think)
+          target.lerp(chin.add(this.direction.set(-.049,-.173-.043*(pose.mouth??0),-.002)),this.think)
         }else{
           // Travel around the belly to cup the opposite elbow.
-          target.lerp(V(-.617,-.384,.608),this.think)
+          target.lerp(this.waypoint.set(-.617,-.384,.608),this.think)
           target.z+=.255*this.think*(1-this.think)
         }
       }
       // Keep the pink wrist outside the hip. The curled fingers turn
       // back and in to make contact while the elbow stays clear.
-      target.lerp(this.pink?V(.244*side,-.494,-.056):V(.226*side,-.451,-.027),this.proud)
-      target.lerp(V(.32*side,.035,-.47),charge)
-      target.lerp(V(side*.2,-.685,.75),slam)
-      target.lerp(V(side*.15,-.26,.564),dodge)
+      target.lerp(this.pink?this.waypoint.set(.244*side,-.494,-.056):this.waypoint.set(.226*side,-.451,-.027),this.proud)
+      target.lerp(this.waypoint.set(.32*side,.035,-.47),charge)
+      target.lerp(this.waypoint.set(side*.2,-.685,.75),slam)
+      target.lerp(this.waypoint.set(side*.15,-.26,.564),dodge)
       if(pose.contact){
         const brace=side===1?charge:punch
         thigh.rotation.x-=.29*brace-.164*side*punch
@@ -470,9 +490,9 @@ export class Hero {
         calf.rotation.x+=.35*brace
         foot.rotation.x-=.093*brace
         if(side===1){
-          target.lerp(V(.29,this.pink?.368:.577,-.43),charge)
+          target.lerp(this.waypoint.set(.29,this.pink?.368:.577,-.43),charge)
           if(strike>0){
-            const hit=this.spine.worldToLocal(pose.contact.clone()).sub(socket)
+            const hit=this.spine.worldToLocal(this.waypoint.copy(pose.contact)).sub(socket)
             // The curled knuckles are in front of the palm socket.
             hit.setLength(clamp(hit.length()-.17,.41,4.59))
             target.lerp(hit,strike)
@@ -481,16 +501,16 @@ export class Hero {
             target.y+=arc*(this.pink?.48:.74)
           }
         }else{
-          target.lerp(V(-.148,-.068,.788),charge)
-          target.lerp(V(-.39,-.186,-.473),punch)
+          target.lerp(this.waypoint.set(-.148,-.068,.788),charge)
+          target.lerp(this.waypoint.set(-.39,-.186,-.473),punch)
         }
-      }else target.lerp(V(side*-.32,.031,1.65+strike*.75),strike)
-      target.lerp(V(side*.69,.085,.69),Math.abs(swing))
-      const pole=V(side*(.62+.12*run),-.54,-.42+.68*strike)
-      pole.lerp(this.pink?V(side*.183,-.232,.312):V(side*.118,-.3,.37),hold)
-      pole.lerp(this.pink?V(side,-.42,-.172):V(side,-.425,-.206),this.proud)
-      if(this.pink)pole.lerp(side===-1?V(-.595,-1,.831):V(.751,-.821,1.222),this.think)
-      else pole.lerp(side===-1?V(-.024,-.184,.432):V(.156,-.313,.385),this.think)
+      }else target.lerp(this.waypoint.set(side*-.32,.031,1.65+strike*.75),strike)
+      target.lerp(this.waypoint.set(side*.69,.085,.69),Math.abs(swing))
+      const pole=this.pole.set(side*(.62+.12*run),-.54,-.42+.68*strike)
+      pole.lerp(this.pink?this.waypoint.set(side*.183,-.232,.312):this.waypoint.set(side*.118,-.3,.37),hold)
+      pole.lerp(this.pink?this.waypoint.set(side,-.42,-.172):this.waypoint.set(side,-.425,-.206),this.proud)
+      if(this.pink)pole.lerp(side===-1?this.waypoint.set(-.595,-1,.831):this.waypoint.set(.751,-.821,1.222),this.think)
+      else pole.lerp(side===-1?this.waypoint.set(-.024,-.184,.432):this.waypoint.set(.156,-.313,.385),this.think)
       if(crouch){
         // Heel down. Fold the thigh and shin around the knee before
         // leaning in to offer a hand, with the other resting on one knee.
@@ -498,8 +518,8 @@ export class Hero {
         thigh.rotation.z+=side*.285*crouch
         calf.rotation.x+=1.694*crouch
         foot.rotation.x-=.834*crouch
-        target.lerp(side===1?V(-.294,.013,.68):V(-.069,-.625,.373),crouch)
-        pole.lerp(V(.761*side,-.56,.093),crouch)
+        target.lerp(side===1?this.waypoint.set(-.294,.013,.68):this.waypoint.set(-.069,-.625,.373),crouch)
+        pole.lerp(this.waypoint.set(.761*side,-.56,.093),crouch)
       }
       this.reach(k,target,pole,Math.max(strike,charge,slam),hold,crouch,strike)
     }
@@ -511,6 +531,6 @@ export class Hero {
       const flight=(this.pink?.037:.06)*run*smooth(.59,1,Math.abs(Math.cos(phase)))
       this.settle(flight,false)
     }
-    this.material.emissive.copy(tint(0xff7836,pose.hurt??0))
+    this.material.emissive.copy(hitLight).multiplyScalar(pose.hurt??0)
   }
 }
