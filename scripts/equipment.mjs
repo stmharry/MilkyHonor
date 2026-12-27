@@ -7,7 +7,7 @@ import { openingGate } from '../src/sim/rules.ts'
 import { buildPresets, items } from '../src/sim/items.ts'
 import { SAVE_KEY } from '../src/meta/profile.ts'
 import { playTest } from './play-test.mjs'
-import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
+import { button, games, holdDuel, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 
 const plans = buildPresets('frog', 'duel')
 const personal = ['grip', 'axe', 'chin', 'sky', 'double', 'glaive']
@@ -121,17 +121,7 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resizeForP
   const seat = watchSeat(page)
   await hostRoom(page, 'duel', '晨風')
   await page.locator('.ml-code b').waitFor()
-  tick.next = g => {
-    // A long device sweep can outlast the Duel. Keep both structures up
-    // throughout, including while a slow device captures the swap buttons.
-    for (const p of g.world.roster) if (p.bot) g.setBot(p.id, false)
-    const advance = g.step
-    g.step = () => {
-      for (const u of g.world.units)
-        if (u.kind === 'tower' || u.kind === 'crystal') u.hp = u.stats.hp
-      advance()
-    }
-  }
+  tick.next = holdDuel
   await tap(button)
   await page.locator('.mh-root').waitFor({ timeout: 50000 })
   await ready()

@@ -20,13 +20,16 @@ async function fits(page) {
 await playTest(
   'aram-party',
   async ({ page, shot, watch, ready, resize, newContext, site }) => {
+    // Two simultaneous software renderers can take several frames to
+    // acknowledge a touch even after the server has received the order.
+    page.setDefaultTimeout(45000)
     const host = watchSeat(page)
     await hostRoom(page, 'aram', '藍羽')
     const code = await page.locator('.ml-code b').innerText()
     const other = await newContext(390, 844, { separateDevice: true })
     try {
       const guest = await other.newPage()
-      guest.setDefaultTimeout(30000)
+      guest.setDefaultTimeout(45000)
       watch(guest)
       const mate = watchSeat(guest)
       const invite = new URL(site)
@@ -108,7 +111,15 @@ await playTest(
           victim,
           game.world.roster.find((u) => u.team === 1),
         )
-        victim.deadUntil = game.world.time + 100
+        // Keep this simulated death through both purchases, independent of
+        // how fast each browser renders. The revive below releases it.
+        const advance = game.step
+        game.step = () => {
+          if (victim.hp <= 0 && victim.deadUntil > game.world.time)
+            victim.deadUntil = Math.max(victim.deadUntil, game.world.time + 6)
+          else game.step = advance
+          advance()
+        }
       }
       await page.locator('#mh-shop-window[data-window=dead]').waitFor()
       await tap(page, '.mh-quick [data-buy]')

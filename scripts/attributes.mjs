@@ -3,7 +3,7 @@ import { hostRoom } from './match-hub.mjs'
 // budget, a quiet opponent and device samples.
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
-import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
+import { button, games, holdDuel, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 import { installPads } from './pad-fixture.mjs'
 import { attributes, matching, stat } from '../src/ui/hud/attributes.ts'
 
@@ -22,7 +22,7 @@ await playTest(
     const me = games[0].g.world.roster[0]
     tick.next = (g) => {
       me.gold = 32000
-      for (const p of g.world.roster) if (p.bot) g.setBot(p.id, false)
+      holdDuel(g)
     }
     await until(() => seat.frame?.roster.find((u) => u.id === me.id)?.gold > 31000, 'funded')
     await tap('.mh-wallet')

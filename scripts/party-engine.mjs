@@ -32,6 +32,18 @@ function makeHost() {
   )
 }
 
+// A slow software renderer can outlive a no-input Duel. Keep ordinary
+// shopping, timers and snapshots running throughout the device sweep.
+export function holdDuel(g) {
+  for (const p of g.world.roster) if (p.bot) g.setBot(p.id, false)
+  const advance = g.step
+  g.step = () => {
+    for (const u of g.world.units)
+      if (u.kind === 'tower' || u.kind === 'crystal') u.hp = u.stats.hp
+    advance()
+  }
+}
+
 async function until(ok, why, seconds = 15) {
   const end = Date.now() + seconds * 1000
   while (!ok()) {
