@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.0.0 · 2026-12-27
+
+- 峽谷茶園多了層層石壁、涉水石階和野區祭壇。單挑場移到湖上白石臺，單中大橋換上朱漆樓閣、金色日輪和雲海。三張地圖的道路、草叢和碰撞範圍維持原樣。
+- 看蓮花塔的裂痕和火花就能判斷損傷。小兵整隊繪製，河面波光、銀杏和薄霧在顯示晶片上飄動。自動畫質會依負載調整陰影、解析度和特效。
+- Cross the terraced tea gardens on half-submerged steps, duel on a marble causeway or fight beneath red pavilions on the Sunweave Viaduct. Roads, brush and collision boundaries are unchanged.
+- Lotus towers crack and spark as they take damage. Minions render in batches. Water, ginkgo leaves and mist animate on the GPU. Auto adjusts shadows, resolution and effects as frame times change.
+- 峡谷茶园多了层层石壁、涉水石阶和野区祭坛。单挑场移到湖上白石台，单中大桥换上朱漆楼阁、金色日轮和云海。三张地图的道路、草丛和碰撞范围维持原样。
+- 看莲花塔的裂痕和火花就能判断损伤。小兵整队绘制，河面波光、银杏和薄雾在显示芯片上飘动。自动画质会根据负载调整阴影、分辨率和特效。
+
 ## 1.17.1 · 2026-12-27
 
 - 橫向大廳把排位、備戰、造型和存檔移到標誌旁，留出英雄介紹的空間。到「設定 → 對戰」、排位徵召或單中選角調整 AI 難度，房間仍由房主設定。
