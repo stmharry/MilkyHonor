@@ -36,6 +36,13 @@
 .mh-result .team-summary:not(:has(.gold-plot)) {
   grid-template-rows: 1fr;
 }
+@media (min-width: 1152px) and (min-height: 680px) {
+  /* Chromium can reuse a tile from the circular portrait over the plot
+     at 1920 × 1080. Keep this results-only panel on its own layer. */
+  .mh-result .team-summary {
+    transform: translateZ(0);
+  }
+}
 .mh-result :is(.compare, .gold-plot, .chart-teams section),
 .mh-rank .recent-form {
   border: var(--well-border);
