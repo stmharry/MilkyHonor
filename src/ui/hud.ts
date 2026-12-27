@@ -128,6 +128,7 @@ export class Hud {
     )
     if (b.mode === 'aram') this.draft = new BridgeDraft(this.root, b, this.clarity)
     this.root.addEventListener('pointerdown', this.down)
+    this.root.addEventListener('click', this.consumePress, true)
     this.root.addEventListener('click', this.click)
     window.addEventListener('keydown', this.key, true)
     host.append(this.root)
@@ -180,12 +181,15 @@ export class Hud {
     e.preventDefault()
     this.activate(e)
   }
+  // Folding the deck can move the recap into the same spot before touchup.
+  // Intercept that click before it reaches the recap's own target listener.
+  private consumePress = (e: MouseEvent) => {
+    if (e.detail === 0 || !this.handledPress) return
+    this.handledPress = false
+    e.preventDefault()
+    e.stopPropagation()
+  }
   private click = (e: MouseEvent) => {
-    if (e.detail !== 0 && this.handledPress) {
-      this.handledPress = false
-      e.preventDefault()
-      return
-    }
     if (e.detail !== 0 && e.target instanceof Element && e.target.closest(this.instant)) return
     this.activate(e)
   }
@@ -529,6 +533,7 @@ export class Hud {
     this.signals.dispose()
     this.clarity.dispose()
     this.root.removeEventListener('pointerdown', this.down)
+    this.root.removeEventListener('click', this.consumePress, true)
     this.root.removeEventListener('click', this.click)
     window.removeEventListener('keydown', this.key, true)
     this.root.remove()

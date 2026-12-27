@@ -154,6 +154,9 @@ await playTest(
     }
     const die = async () => {
       tick.next = () => {
+        // The random hero's full build can save a lethal hit. Put both
+        // lifelines on cooldown so this fixture always exercises a death.
+        me.state.shellAt = me.state.preserveAt = g.world.time + 1
         g.combat.damage(rivals[0], me, 300, { type: 'true', basic: true })
         g.combat.damage(rivals[0], me, 99999, { type: 'true' })
         me.deadUntil = g.world.time + 180
@@ -267,6 +270,18 @@ await playTest(
       await inspect(3, 'Death')
     }
     await resize(568, 320)
+    // WebKit can target the compatibility click at the recap that slid
+    // under this finger when pointerdown folded the hand.
+    await page.evaluate(() => {
+      const fold = document.querySelector('[data-fold-hand]')
+      fold.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', button: 0 }))
+      document
+        .querySelector('[data-recap-toggle]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    })
+    assert.equal(await page.locator('[data-recap-toggle]').getAttribute('aria-expanded'), 'false')
+    await tap(folded)
+    await page.locator(down).first().waitFor()
     await tap('[data-fold-hand]')
     await page.locator(folded).waitFor()
     await inspect(0, 'Down, folded')
