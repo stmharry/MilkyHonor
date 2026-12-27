@@ -2,7 +2,6 @@ import * as T from 'three'
 import { clamp } from '../sim/math.ts'
 import type { Team, Vec } from '../sim/types.ts'
 import { gold, Ink, TAU, white } from './effects/ink.ts'
-import { radial } from './effects/style.ts'
 import { makePiece } from './pieces.ts'
 import { blue, Part, red, Sculpt, type Enamel } from './pieces/sculpt.ts'
 import { sampler } from './terrain/garden.ts'
@@ -218,11 +217,11 @@ export class CrystalFinale {
     // Zigzag seams follow the taper of the heart under its gilded belt.
     for (let i = 0; i < 7; i++) {
       const angle = (i * TAU) / 7 - heart.rotation.y
-      let p = radial(core.root.position, angle, 0.36 * size)
+      let p = g.radial(core.root.position, angle, 0.36 * size)
       let y = 2.94 + 1.32 * size
       for (let j = 0; j < seam.length; j++) {
         const r = seam[j]
-        const q = radial(core.root.position, angle + 0.26 * Math.sin(j * 3 + i * 7), r * size)
+        const q = g.radial(core.root.position, angle + 0.26 * Math.sin(j * 3 + i * 7), r * size)
         const next = y - 0.48 * size
         const a = clamp(4 * u - j * 0.36 - (i % 3) * 0.29, 0, 1)
         g.ribbon(p, q, y, next, 0.074 * u, 0.1 * u, gold, a)
@@ -237,10 +236,20 @@ export class CrystalFinale {
       const a = i * 2.4 + heat
       const f = (i * 0.38197 + u * 1.3) % 1
       const r = 0.85 + (1 - f) * (reach + 1)
-      const q = radial(at, a, r)
+      const q = g.radial(at, a, r)
       const y = 0.13 + f ** 2 * (i % 3 ? 3 : 5.8)
       const alpha = Math.sin(Math.PI * f)
-      g.ribbon(radial(at, a - 0.16, r + 1.5), q, y * 0.52, y, 0.01, 0.062, i % 2 ? gold : this.tint, 0, alpha)
+      g.ribbon(
+        g.radial(at, a - 0.16, r + 1.5),
+        q,
+        y * 0.52,
+        y,
+        0.01,
+        0.062,
+        i % 2 ? gold : this.tint,
+        0,
+        alpha,
+      )
       g.gem(q, y, 0.064, 0.15, white, alpha, a)
     }
   }
@@ -265,7 +274,7 @@ export class CrystalFinale {
         elapsed -= duration
       }
       const d = 0.56 + s.speed * travel
-      const q = radial(at, s.angle, d)
+      const q = g.radial(at, s.angle, d)
       const keep = d < 4.8 ? 0.72 : i % 4 === 0 ? 0.37 : 0
       const size = s.size * Math.max(keep, fade((t - 1.09 - 0.04 * (i % 7)) / 0.59))
       if (size < 0.006) continue
@@ -282,7 +291,7 @@ export class CrystalFinale {
       if (hot > 0 && t < s.hit) {
         const dt = Math.min(t, 0.13 * hot)
         g.ribbon(
-          radial(at, s.angle, d - dt * s.speed),
+          g.radial(at, s.angle, d - dt * s.speed),
           q,
           y - dt * (s.vy - gravity * (t - 0.5 * dt)),
           y,
@@ -323,10 +332,10 @@ export class CrystalFinale {
     g.arc(at, 0.91 * beam, 0.75 * beam, white, beam, 0.12, 0, TAU, 0.15, 17)
     for (let i = 0; i < 12; i++) {
       const a = (i * TAU) / 12 + t * 2
-      const q = radial(at, a, 1.5 * beam)
+      const q = g.radial(at, a, 1.5 * beam)
       g.ribbon(
         q,
-        radial(at, a, 1.32 * beam),
+        g.radial(at, a, 1.32 * beam),
         0.28,
         4 + (i % 5) * 2,
         0.082 * beam,
@@ -338,7 +347,7 @@ export class CrystalFinale {
     }
     for (let i = 0; i < 26; i++) {
       const a = i * 2.4
-      const end = radial(at, a, (4.2 + (i % 5)) * (1 - 0.43 * flash))
+      const end = g.radial(at, a, (4.2 + (i % 5)) * (1 - 0.43 * flash))
       g.ribbon(at, end, 2.8, 0.9 + (i % 6), 0.24 * beam, 0.01, i % 2 ? white : gold, beam ** 2, 0)
     }
   }
@@ -352,15 +361,15 @@ export class CrystalFinale {
     g.arc(at, 1.9, -1.42, soot, 0.84, 0.052, 0, TAU, 0)
     for (let i = 0; i < 13; i++) {
       const a = ((i + random() * 0.6) * TAU) / 13
-      let p = radial(at, a, 0.26)
+      let p = g.radial(at, a, 0.26)
       const reach = 3.4 + random() * 2.05
       for (let j = 1; j <= 6; j++) {
-        const q = radial(at, a + (random() - 0.5) * 0.23, 0.26 + ((reach - 0.26) * j) / 6)
+        const q = g.radial(at, a + (random() - 0.5) * 0.23, 0.26 + ((reach - 0.26) * j) / 6)
         const w = 0.16 * (1 - j / 7)
         const y = j < 3 ? 0.108 : 0.062
         g.ribbon(p, q, y, y, w, w * 0.67, soot, 0.94)
         g.ribbon(p, q, y, y, w * 0.38, w * 0.19, fire, pulse, pulse * (1 - j / 7))
-        if (j === 4) g.ribbon(p, radial(p, a + 0.69, 1.05), y, y, w * 0.81, 0, soot, 0.88)
+        if (j === 4) g.ribbon(p, g.radial(p, a + 0.69, 1.05), y, y, w * 0.81, 0, soot, 0.88)
         p = q
       }
     }
@@ -371,7 +380,7 @@ export class CrystalFinale {
     for (let i = 0; i < (g.low ? 32 : 65); i++) {
       const f = (random() + t * (0.64 + random() * 0.5)) % 1
       const a = i * 2.4 + f * 0.42
-      const q = radial(at, a, random() * (2.1 + heat * 3) + f * 0.42)
+      const q = g.radial(at, a, random() * (2.1 + heat * 3) + f * 0.42)
       const y = 0.19 + f * (1.4 + random() * 3.5) * (0.25 + 0.75 * heat) * end
       const size = (0.026 + random() * 0.049) * end
       g.gem(q, y, size, size * 2, i % 3 ? gold : fire, end * Math.sin(f * Math.PI), a)

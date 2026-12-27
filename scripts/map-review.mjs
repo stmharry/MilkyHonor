@@ -14,6 +14,7 @@ const wk = process.env.MOBILE_WEBKIT === '1'
 const dir = process.env.SHOTS || 'test-results/map-review'
 const maps = (process.env.MAPS || 'classic,aram,duel').split(',')
 const chosen = (process.env.TOUR || '').split(',').filter(Boolean)
+const stress = process.env.STRESS === '1'
 const sizes = { mobile: [852, 393], desktop: [1440, 900] }
 const qualities = (process.env.QUALITY || 'auto').split(',')
 const views = (process.env.VIEWS || 'mobile,desktop').split(',')
@@ -61,7 +62,7 @@ try {
       for (const mode of maps) {
         const dest = join(dir, size, quality)
         mkdirSync(dest, { recursive: true })
-        const names = await p.evaluate(([m, q]) => window.tour.begin(m, q), [mode, quality])
+        const names = await p.evaluate(([m, q, s]) => window.tour.begin(m, q, s), [mode, quality, stress])
         for (const name of names) {
           if (chosen.length && !chosen.includes(name)) continue
           const row = await p.evaluate((n) => window.tour.render(n), name)
@@ -74,18 +75,7 @@ try {
             scale: 'css',
             timeout: 60000,
           })
-          console.log(
-            size,
-            quality,
-            mode,
-            name,
-            peak,
-            'calls',
-            triangles,
-            'triangles',
-            row.visible,
-            'labels',
-          )
+          console.log(size, quality, mode, name, peak, 'calls', triangles, 'triangles', row.visible, 'labels')
           assert(peak > 0 && triangles > 0)
           assert.deepEqual(errors, [])
         }

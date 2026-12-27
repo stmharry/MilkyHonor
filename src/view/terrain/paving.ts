@@ -171,10 +171,10 @@ function paint(arena:Arena,islands:Circle[],density:number) {
       const a=sin(x+z)*PI
       c.save()
       c.translate(x,z)
-      for(let i=0;i<3;i++) {
-        const t=r+.39+i*.49, start=a+i*.27
-        arc(t,'#29684e48',.42,start,start+2.47)
-        arc(t+.11,'#c7dc656e',.21,start+.13,start+2.34)
+      for(let i=0;i<2;i++) {
+        const t=r+.22+i*.37, start=a+i*.25
+        arc(t,'#29684e29',.39,start,start+1.94)
+        arc(t+.11,'#c7dc6539',.14,start+.13,start+1.73)
       }
       c.restore()
     }
@@ -441,20 +441,98 @@ function paint(arena:Arena,islands:Circle[],density:number) {
       const width=arena.riverWidth
       if(mask)line('#0000009c',width)
       else {
-        line('#1c665e59',width+2.1)
-        line('#9dba6c',width+1.53)
-        line('#407761',width+.97)
-        line('#89ab75',width+.68)
-        line('#e6d59d',width+.36)
-        line('#baf3dc',width+.105)
-        line('#66d3c5',width)
-        line('#43bfbb',width-.77)
-        line('#279fa4',width-2.03)
-        line('#208293',width-4)
+        line('#25695151',width+1.5)
+        line('#8ba873',width+.69)
+        line('#e1cb93',width+.35)
+        line('#c7f4d9',width+.10)
+        line('#6ad6c9',width)
+        // Preserve the exact water mask. Meandering submerged shelves give
+        // each bank its own depth and let the sun catch intermittent shoals.
+        const current = sampler(811)
+        const shoals = [new Path2D(),new Path2D(),new Path2D()]
+        const stones = new Path2D()
+        const sand = new Path2D()
+        let run = 0
+        for(let i=1;i<arena.river.length;i++) {
+          const p=arena.river[i-1], q=arena.river[i], length=dist(p,q), d=dir(p,q)
+          const n={x:-d.z,z:d.x}
+          const slices=Math.ceil(length*2.5)
+          for(let k=0;k<=slices;k++) {
+            const u=k*length/slices, t=run+u
+            const x=p.x+d.x*u, z=p.z+d.z*u
+            const offset=.28*sin(.92*t)+.14*sin(2.5*t+.4)
+            for(let j=0;j<3;j++) {
+              const f=offset*(.44+.31*j)+.14*j*sin(.64*t+j)
+              if(k===0)shoals[j].moveTo(x+n.x*f,z+n.z*f)
+              else shoals[j].lineTo(x+n.x*f,z+n.z*f)
+            }
+            if(current()<.38) {
+              const sign = current()<.5 ? -1 : 1
+              const r = (width*.5-.31+current()*.58)*sign
+              const a = x+n.x*r, b=z+n.z*r
+              const size = .085+current()*.21
+              const s=current()<.5?stones:sand
+              s.moveTo(a+d.x*size,b+d.z*size)
+              s.ellipse(a,b,size,size*.61,Math.atan2(d.z,d.x),0,tau)
+            }
+          }
+          run+=length
+        }
+        line('#35b8afad',width-.79,shoals[0])
+        line('#23999db8',width-1.94,shoals[1])
+        line('#177b90af',width-3.71,shoals[2])
+        fill('#f3edba87',sand)
+        fill('#28776368',stones)
       }
     }
   }
   water()
+  // Fractured slabs disappear into the channel under the two brass edges.
+  // Paint below the same water mask so flowing light crosses the whole ford.
+  if (arena.river.length) {
+    const worn=sampler(918)
+    for (const [lane,road] of Object.entries(arena.roads)) {
+      const ford=road.find(p=>arena.river.some(q=>q.x===p.x&&q.z===p.z))
+      if (!ford) continue
+      c.save()
+      c.translate(ford.x,ford.z)
+      c.rotate(-PI/4)
+      const width=lane==='mid'?2.62:2.32
+      for (const side of [-1,1]) {
+        c.save()
+        c.scale(side,1)
+        for(let j=0;j<3;j++) {
+          const count=j===1?5:4, step=width*2/count
+          const depth=2.96-j*.9
+          for(let i=0;i<count;i++) {
+            if (j===2&&(i===0||i===count-1))continue
+            const y=i*step-width+.048, end=y+step-.088
+            const x=depth-.69-.19*worn(), toe=depth-.05*worn()
+            c.beginPath()
+            c.moveTo(x+.12,y)
+            c.lineTo(toe-.08,y+.02)
+            c.lineTo(toe,y+.18*worn())
+            c.lineTo(toe-.024,end-.09)
+            c.lineTo(toe-.16,end)
+            c.lineTo(x+.13,end-.026)
+            c.lineTo(x-.09*worn(),end-.14)
+            c.lineTo(x,y+.23*worn())
+            c.closePath()
+            c.globalAlpha=(.83-.22*j)*(.73+.27*worn())
+            fill('#8bbeb0')
+            c.beginPath()
+            c.moveTo(x+.05,end-.2)
+            c.lineTo(x+.056,y+.17)
+            c.lineTo(x+.21,y+.08)
+            c.lineTo(toe-.1,y+.076)
+            line('#f2dfb699',.057)
+          }
+        }
+        c.restore()
+      }
+      c.restore()
+    }
+  }
   for(const p of arena.camps) {
     if(p.kind!=='tyrant'&&p.kind!=='overlord')continue
     c.save()

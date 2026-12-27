@@ -12,6 +12,8 @@ import { overlayRatio } from './quality.ts'
 export { combatText } from './combat-labels.ts'
 
 const tau = 2 * Math.PI
+const dashed = [6, 5],
+  solid: number[] = []
 export interface Label extends Vec {
   u: Unit
   height: number
@@ -86,6 +88,9 @@ export class Overlay {
   private point = { x: 0, y: 0 }
   private other = { x: 0, y: 0 }
   private champions: Label[] = []
+  private signals: ReturnType<typeof activeSignals> = []
+  private pins: (FieldBox & { below: boolean })[] = []
+  private barPool: (FieldBox & { owner: { id: number; team: Team } })[] = []
   private bars: FieldBox[] = []
   private levels: { x: number; y: number; level: number }[] = []
   private levelCount = 0
@@ -144,9 +149,9 @@ export class Overlay {
         c.lineTo(dx, dy)
         c.strokeStyle = '#fffdc5'
         c.lineWidth = 2
-        c.setLineDash([6, 5])
+        c.setLineDash(dashed)
         c.stroke()
-        c.setLineDash([])
+        c.setLineDash(solid)
         c.beginPath()
       }
       c.arc(dx, dy, Math.max(13, radius), 0, tau)
@@ -213,13 +218,23 @@ export class Overlay {
       // Capture the final, staggered position including the name and level badge.
       const half = hero || boss(u) ? 62 * size : w / 2 + 2
       const top = y - (hero || boss(u) ? 19 * size : 2)
-      bars.push({
-        x: x + w / 2 - half,
-        y: top,
-        w: half * 2,
-        h: y + h + (hero ? 9 : 3) - top,
-        hero: u.kind === 'hero' && u.team !== 2 ? { id: u.id, team: u.team } : undefined,
+      const box = (this.barPool[bars.length] ??= {
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+        owner: { id: 0, team: 0 },
       })
+      box.x = x + w / 2 - half
+      box.y = top
+      box.w = half * 2
+      box.h = y + h + (hero ? 9 : 3) - top
+      if (u.kind === 'hero' && u.team !== 2) {
+        box.owner.id = u.id
+        box.owner.team = u.team
+        box.hero = box.owner
+      } else box.hero = undefined
+      bars.push(box)
     }
     const outline = '#0b1928'
     const color = own
@@ -288,22 +303,23 @@ export class Overlay {
         c.fillRect(x + w / 2 - 56 * size, y - 18 * size, 80 * size, 17 * size)
       }
       c.fillStyle = title ? '#fff0a2' : 'white'
-      const center = x + w/2 - (u.hats ? 16 * size : 0)
+      const center = x + w / 2 - (u.hats ? 16 * size : 0)
       const limit = (u.hats ? 74 : 115) * size
       c.strokeText(value, center, y - 3 * size, limit)
       c.fillText(value, center, y - 3 * size, limit)
       if (u.hats) {
         // A drawn brim keeps the counter recognizable without emoji fonts.
-        const hx = x + w/2 + 31*size, hy = y - 9*size
+        const hx = x + w / 2 + 31 * size,
+          hy = y - 9 * size
         c.fillStyle = '#271732'
-        c.fillRect(hx-8*size,hy-8*size,37*size,15*size)
+        c.fillRect(hx - 8 * size, hy - 8 * size, 37 * size, 15 * size)
         c.fillStyle = '#ffe593'
-        c.fillRect(hx-4*size,hy-4.5*size,8*size,7*size)
-        c.fillRect(hx-6*size,hy+2*size,12*size,2*size)
+        c.fillRect(hx - 4 * size, hy - 4.5 * size, 8 * size, 7 * size)
+        c.fillRect(hx - 6 * size, hy + 2 * size, 12 * size, 2 * size)
         c.fillStyle = '#f17657'
-        c.fillRect(hx-4*size,hy,8*size,2*size)
+        c.fillRect(hx - 4 * size, hy, 8 * size, 2 * size)
         c.fillStyle = '#fff1b9'
-        c.fillText('×'+u.hats, hx + 17*size,hy + 5*size,21*size)
+        c.fillText('×' + u.hats, hx + 17 * size, hy + 5 * size, 21 * size)
       }
     }
   }
@@ -388,11 +404,11 @@ export class Overlay {
     }
     if (aim && me) this.target(aim, me)
     const audience = me ? b.team : vision
-    const signals = activeSignals(f.events, f.time, audience)
+    const signals = activeSignals(f.events, f.time, audience, this.signals)
     const bars = signals.length ? this.bars : undefined
     if (bars) {
       bars.length = 0
-      drawRipples(c, b, signals, f.time, audience === 'full', sin)
+      drawRipples(c, b, signals, f.time, audience === 'full', sin, this.point)
     }
     this.occupied = this.levelCount = 0
     this.size = clamp(Math.min(w / 970, h / 630), 0.81, 1.26)
@@ -403,9 +419,15 @@ export class Overlay {
     others.length = 0
     for (const at of labels) {
       if (at.u.id === me?.id) this.label(at, me, f, bars)
-      else if (champion(at.u)) others.push(at)
+      else if (champion(at.u)) {
+        let j = others.length
+        while (j && b.flip * (at.z - others[j - 1].z) > 0) {
+          others[j] = others[j - 1]
+          j--
+        }
+        others[j] = at
+      }
     }
-    others.sort((a, z) => b.flip * (z.z - a.z))
     for (const at of others) this.label(at, me, f, bars)
     for (const at of labels) if (!champion(at.u)) this.label(at, me, f, bars)
     if (this.levelCount) {
@@ -417,7 +439,7 @@ export class Overlay {
         c.fillText(String(badge.level), badge.x, badge.y)
       }
     }
-    if (bars) drawBeacons(c, b, signals, f.time, audience === 'full', this.lang, bars)
+    if (bars) drawBeacons(c, b, signals, f.time, audience === 'full', this.lang, bars, this.point, this.pins)
     this.combat.draw(c, b, f.events, f.time, me?.id, this.reserved, this.occupied)
   }
   dispose() {

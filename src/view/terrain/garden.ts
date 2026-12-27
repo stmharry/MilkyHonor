@@ -284,73 +284,95 @@ export function garden(clock: { value: number }) {
     }
   }
 
-  // Reuse each outcrop's angular outline through the strata. Paired rows
-  // form the shadow under each lip, keeping the seam continuous on corners.
+  // A broken limestone face follows the blocking circle at ankle height.
+  // The upper ledge drifts toward the high side and erodes into a saddle.
+  // Using the same angles for each course seals the gaps between layers.
   function limestone(b: Batch, p: Point, r: number, h: number, tea: boolean) {
-    const phase = random() * tau,
-      n = tea ? 15 : 10
-    const steps = tea ? 3 : 2
-    const prev: Point[] = [],
-      widths: number[] = [],
-      angles: number[] = []
+    const phase = random() * tau
+    const n = 12
+    const foot: Point[] = [],
+      step: Point[] = [],
+      ledge: Point[] = [],
+      lip: Point[] = [],
+      cap: Point[] = []
+    const lean = 0.06 + 0.11 * random()
+    const shift = offset(p, phase, lean * r)
+    const stone = pick([0x7e9b96, 0x799498, 0x8a9c90, 0x98a998])
+    const moss = pick([0x91bf53, 0x7daa59, 0x8ba952, 0xb0c661])
+    const split = 0.27 + 0.18 * random()
     for (let i = 0; i < n; i++) {
-      const a = phase + ((i + random() * 0.26) * tau) / n
-      angles.push(a)
-      widths.push(r * (tea ? 0.96 + 0.091 * sin(3 * a) : 0.93 + 0.12 * random()))
-      prev.push(offset(p, a, widths[i]))
+      const a = phase + ((i + random() * 0.5) * tau) / n
+      const d = cos(a - phase)
+      const erosion = 0.5 + 0.5 * sin(3 * a + phase)
+      const top = 0.76 + d * 0.16 + random() * 0.14
+      const k = r * (0.9 + 0.09 * random())
+      foot.push(offset(p, a, k * 1.025))
+      step.push(offset(p, a, k * (0.94 + 0.07 * erosion), (split + 0.085 * d) * h))
+      ledge.push(offset(p, a, k * (0.79 + 0.15 * erosion), (split + 0.11 * d + 0.06) * h))
+      const radius = k * (0.65 + 0.18 * random() + 0.065 * erosion - lean * d)
+      lip.push(offset(shift, a, radius, (top - 0.075) * h))
+      cap.push(offset(shift, a, radius * (0.72 + 0.18 * random()), top * h))
     }
-    function course(width: number, level: number, tint: number, shade: number, light: number) {
-      const next = angles.map((a, i) =>
-        offset(p, a, widths[i] * width, level * h + sin(a * 2 + phase) * h * 0.038),
-      )
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n,
-          f = 0.91 + 0.14 * cos(angles[i] * 5)
-        b.quad(prev[i], prev[j], next[j], next[i], tint, shade * f, light * f)
+    const peak = lift(shift, h)
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n
+      const light = 0.67 + 0.45 * random()
+      const green = (i + 3) % 6 < 3 || tea
+      b.quad(foot[i], foot[j], step[j], step[i], stone, 0.31, light)
+      b.quad(step[i], step[j], ledge[j], ledge[i], green ? moss : 0xd2ceaa, light, light * 0.58)
+      b.quad(ledge[i], ledge[j], lip[j], lip[i], stone, light * 0.53, light * 1.23)
+      b.quad(lip[i], lip[j], cap[j], cap[i], green ? 0x618c55 : 0xc1c6ab, light * 0.7, light * 1.14)
+      b.tri(peak, cap[i], cap[j], green ? moss : 0xaab782, 0.51, light)
+      if (green && i % 3 === 0) vine(b.extra(), lip[i], h * 0.47, i)
+    }
+    // Curved rows of tea follow the sunny side of the steepest slopes.
+    // Each row has a dark recess, individual plucked crowns and a gold edge.
+    if (tea) {
+      for (let row = 0; row < 2; row++) {
+        const line = offset(shift, phase + Math.PI, r * (0.19 + row * 0.31), h * (0.88 - row * 0.14))
+        const tint = row ? 0x458657 : 0x4e9850
+        for (let i = -3; i <= 3; i++) {
+          const q = offset(line, phase + Math.PI / 2, r * i * 0.156)
+          const root = offset(q, phase, r * i * i * 0.023, -h * (0.14 + i * i * 0.007))
+          mass(b, root, r * 0.134, h * (0.32 + 0.07 * random()), tint, row ? 0x95c74b : 0xc7d957, true, 5)
+        }
       }
-      for (let i = 0; i < n; i++) prev[i] = next[i]
     }
-    for (let i = 0; i < steps; i++) {
-      const d = 1 - i * 0.196,
-        y = (i + 1) / steps
-      course(d - 0.052, y - 0.15, i === 0 ? 0x638486 : 0x9baf98, 0.34, 1.04)
-      course(d, y - 0.095, tea ? 0x396848 : 0xc5bea0, 0.58, 1.1)
-      if (tea) {
-        course(d - 0.026, y, 0x459247, 0.46, 1.25)
-        course(d - 0.133, y, 0xa2c940, 1.25, 0.74)
-        course(d - 0.16, y - 0.07, 0x336b4c, 1, 0.46)
-        course(d - 0.218, y - 0.067, 0xc2ae67, 0.89, 0.51)
-      } else {
-        course(d - 0.073, y, i === 1 ? 0x8cab5a : 0xabc071, 1.25, 0.89)
-        course(d - 0.21, y + 0.012, 0x709352, 0.95, 0.49)
-      }
-    }
-    const peak = lift(p, h)
-    for (let i = 0; i < n; i++) b.tri(peak, prev[i], prev[(i + 1) % n], 0x54834c, 0.45, 0.9)
+    return shift
   }
 
   function rock({ x, z, r }: Circle, index: number) {
     const b = at(x, z),
-      h = Math.min(1.63, 0.5 * r + 0.3)
-    const tea = index % 5 === 2 || index % 5 === 4
-    limestone(b, [x, -0.12, z], r, h + 0.12, tea)
+      h = Math.min(1.68, 0.46 * r + 0.4) * (0.78 + 0.33 * random())
+    const tea = index % 5 === 2
+    const center: Point = [x, -0.12, z]
+    const high = limestone(b, center, r, h + 0.12, tea)
     const theme = [1, 3, 0, 1, 0, 3, 1, 0][index % 8]
-    if (index % 3 !== 2) tree([x, h * 0.93, z], Math.min(0.91, r * 0.38), theme)
+    const side = random() * tau
+    const summit = offset(high, side, r * 0.17, h * 0.91)
+    if (tea || index % 4 !== 2)
+      tree(summit, Math.min(1.2, r * (0.37 + random() * 0.18)) * (tea ? 0.67 : 1), theme)
     else {
-      const cap: Point = [x, h * 0.86, z]
-      mass(b, cap, r * 0.45, h * 0.42, 0x58804f, 0x93be58, true)
-      tuft(x, h * 1.21, z, 0.52, true)
+      mass(b, lift(summit, -0.16), r * 0.41, h * 0.67, 0x748d87, 0xb0c7a1, false, 6)
+      tuft(summit[0], summit[1] + h * 0.45, summit[2], 0.52, true)
     }
-    for (let i = 0; i < 4; i++) {
-      const a = (i * tau) / 4 + index,
-        p = offset([x, -0.11, z], a, 0.85 * r)
-      const s = r * (0.17 + 0.12 * random())
-      mass(b, p, s, Math.min(0.88, s * 1.45), 0x81958f, i % 2 ? 0x80a957 : 0xcaceaf, false, 5)
-      if (i % 2 === 0) tuft(p[0], 0.03, p[2], Math.min(0.55, 0.23 * r), i === 0)
-      if (i < 2) vine(b, offset([x, h * 0.92, z], a, 0.79 * r), h * 0.72, i)
+    // Lean slabs and tufts against the foot. Their outside edge still
+    // reads as the same collision circle, with a different skyline above.
+    for (let i = 0; i < 6; i++) {
+      const a = (i * tau) / 6 + side + random() * 0.36
+      const s = r * (0.21 + 0.22 * random())
+      const p = offset(center, a, r - 0.94 * s)
+      const rise = (i === 1 || i === 3 ? 0.72 : 0.27) + 0.36 * random()
+      mass(b, p, s, rise * h + 0.1, i % 2 ? 0x718c8a : 0x99a69a, i % 2 ? 0x9fbf66 : 0xd3d3b5, false, 6)
+      if (i % 2 === 0) {
+        const toe = offset(center, a + 0.26, r * 0.92)
+        tuft(toe[0], 0.02, toe[2], Math.min(0.61, 0.26 * r), i === 0)
+      } else if (i === 3 && !tea) {
+        const q = lift(p, rise * h * 0.9)
+        mass(b, q, s * 0.93, s * 0.63, 0x285e51, 0x88b553, true)
+      }
     }
   }
-
   function grass({ x, z, r }: Circle) {
     const b = at(x, z).groundCover()
     // Group blades into sheaves with a dark heart and fresh tips. Keep

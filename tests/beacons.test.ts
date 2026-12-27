@@ -49,6 +49,21 @@ test('the newest signal replaces both emotes and ground pins from the same sende
   assert.deepEqual(activeSignals(burst, 10, 'full'), burst.slice(-10).reverse())
 })
 
+test('reused beacon storage keeps the newest ten distinct senders across reordered frames', () => {
+  const events = Array.from({ length: 14 }, (_, i) => signal({ source: i + 1, id: i + 1 }))
+  const latest = signal({ source: 9, id: 22, time: 10.5 })
+  const report = [signal({ x: NaN }), ...events, latest, events[8], signal({ source: 3, id: 33, time: 10.2 })]
+  const order = [22, 33, 14, 13, 12, 11, 10, 8, 7, 6]
+  const stored = activeSignals(report, 11, 'full')
+  assert.deepEqual(stored.map(e => e.id), order)
+  assert.equal(activeSignals(report.slice().reverse(), 11, 'full', stored), stored)
+  assert.deepEqual(stored.map(e => e.id), order)
+  assert.equal(activeSignals(report, 11, 1, stored), stored)
+  assert.equal(stored.length, 0)
+  assert.equal(activeSignals([latest], 11, 0, stored)[0], latest)
+  assert.equal(activeSignals(report, 13, 0, stored).length, 0)
+})
+
 test('expired, malformed, redacted and unrelated events never become pins', () => {
   const events = [
     signal({ time: 0 }),

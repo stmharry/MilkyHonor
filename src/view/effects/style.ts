@@ -27,20 +27,25 @@ export const paints: Record<HeroId, Paint> = {
 }
 const sides = [paint(0x168aff, 0x8afcff, 4), paint(0xfe4029, 0xffce7d, 4), paint(0xee963d, 0xffe4a5, 4)]
 export function style(tag: string | undefined, side: Side, source?: HeroId) {
-  const id = tag?.split('-', 1)[0] as HeroId | undefined
+  const dash = tag?.indexOf('-') ?? -1
+  const id = (dash < 0 ? tag : tag!.slice(0, dash)) as HeroId | undefined
   if (id && Object.hasOwn(paints, id)) return paints[id]
   return source ? paints[source] : sides[side]
-}
-export function radial(p: Vec, a: number, r: number): Vec {
-  return { x: p.x + r * Math.cos(a), z: p.z + r * Math.sin(a) }
-}
-export function lerp(p: Vec, q: Vec, t: number): Vec {
-  return { x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t }
 }
 export function crown(g: Ink, p: Vec, y: number, r: number, s: Paint, a: number, spin: number) {
   for (let j = 0; j < s.rays; j++) {
     const angle = spin + (TAU * j) / s.rays
-    g.ribbon(radial(p, angle, r * 0.6), radial(p, angle, r), y, y + 0.07, 0.12 * r, 0, s.accent, a * 0.35, a)
+    g.ribbon(
+      g.radial(p, angle, r * 0.6),
+      g.radial(p, angle, r),
+      y,
+      y + 0.07,
+      0.12 * r,
+      0,
+      s.accent,
+      a * 0.35,
+      a,
+    )
   }
   g.gem(p, y, 0.18 * r, 0.38 * r, white, a, spin)
 }

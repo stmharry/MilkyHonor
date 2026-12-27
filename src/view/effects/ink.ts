@@ -22,11 +22,15 @@ export const ink = new Color(0x281642)
 // a single mesh, with opaque scenery and actors still able to occlude it.
 const capacity = 65532
 function dynamic(data: Float32Array | Uint16Array, size: number) {
-  return new BufferAttribute(data, size).setUsage(DynamicDrawUsage)
+  const attr = new BufferAttribute(data, size).setUsage(DynamicDrawUsage)
+  return Object.assign(attr, { span: { start: 0, count: 0 } })
 }
-function upload(attr: BufferAttribute, count: number) {
+function upload(attr: ReturnType<typeof dynamic>, count: number) {
+  // WebGL clears the ranges after each partial upload. Reuse the descriptor,
+  // including when we build two frames without a render between them.
   attr.clearUpdateRanges()
-  attr.addUpdateRange(0, count * attr.itemSize)
+  attr.span.count = count * attr.itemSize
+  attr.updateRanges.push(attr.span)
   attr.needsUpdate = true
 }
 
@@ -47,6 +51,8 @@ export class Ink {
   private readonly mesh = new Mesh(this.geo, this.mat)
   private n = 0
   private i = 0
+  private cursor = 0
+  private readonly points: Vec[] = []
   low = false
 
   constructor(scene: Scene) {
@@ -61,8 +67,25 @@ export class Ink {
   }
 
   begin(low: boolean) {
-    this.n = this.i = 0
+    this.n = this.i = this.cursor = 0
     this.low = low
+  }
+
+  // Transient positions live through end(). Keep independent entries for
+  // both endpoints of a ribbon, including nested arcs and long trails.
+  at(x: number, z: number) {
+    const v = (this.points[this.cursor++] ??= { x: 0, z: 0 })
+    v.x = x
+    v.z = z
+    return v
+  }
+
+  radial(p: Vec, angle: number, r: number) {
+    return this.at(p.x + r * Math.cos(angle), p.z + r * Math.sin(angle))
+  }
+
+  lerp(p: Vec, q: Vec, t: number) {
+    return this.at(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t)
   }
 
   end() {
@@ -75,6 +98,7 @@ export class Ink {
   }
 
   dispose() {
+    this.points.length = 0
     this.mesh.removeFromParent()
     this.geo.dispose()
     this.mat.dispose()

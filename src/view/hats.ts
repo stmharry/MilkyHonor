@@ -4,6 +4,10 @@ import { MeshBuilder } from '../art/mesh.ts'
 import type { Unit } from '../sim/types.ts'
 
 export const VISIBLE_HATS = 22
+const scaleByHeight = Array.from({ length: VISIBLE_HATS }, (_, i) =>
+  Math.max(0.41, 1.08 * Math.pow(0.926, i)),
+)
+const turnByHeight = Array.from({ length: VISIBLE_HATS }, (_, i) => 0.08 * Math.sin(i))
 const names = ['crown', 'chef', 'wizard', 'frog', 'cowboy', 'party', 'egg', 'top', 'halo']
 const rise = [0.45, 0.52, 0.68, 0.42, 0.44, 0.67, 0.32, 0.5]
 const gold = 0xffc344,
@@ -195,12 +199,12 @@ export class HatTowers {
     this.point.y += size * (0.012 + (0.008 + swing.run * 0.019) * Math.sin(phase * 2))
     for (let i = 0; i < count; i++) {
       const style = u.hats! > VISIBLE_HATS && i === count - 1 ? 0 : (u.id * 3 + i * 5) % 8
-      const k = size * Math.max(0.41, 1.08 * Math.pow(0.926, i))
+      const k = size * scaleByHeight[i]
       const lean = wave * Math.sin(i * 0.57 + phase * 0.5)
       this.axis.set(lean - swing.x, 1, 0.4 * lean - swing.z).normalize()
       this.rotation
         .setFromUnitVectors(up, this.axis)
-        .multiply(this.yaw.setFromAxisAngle(up, facing + 0.08 * Math.sin(i)))
+        .multiply(this.yaw.setFromAxisAngle(up, facing + turnByHeight[i]))
       this.add(style, k)
       this.point.addScaledVector(this.axis, rise[style] * k)
     }
@@ -215,8 +219,8 @@ export class HatTowers {
       if (m) {
         m.visible = m.count > 0
         if (!m.visible) continue
-        m.instanceMatrix.clearUpdateRanges()
-        m.instanceMatrix.addUpdateRange(0, 16 * m.count)
+        // A full 32-slot block is 2 KiB. The single bufferSubData path
+        // avoids allocating, sorting and merging new update ranges per hat.
         m.instanceMatrix.needsUpdate = true
       }
   }

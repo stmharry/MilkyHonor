@@ -7,8 +7,16 @@ import type { Battle } from './battle.ts'
 const lifetime = 2.4
 type SignalEvent = GameEvent & { tag: SignalId; team: Team }
 
-export function activeSignals(events: GameEvent[], now: number, vision: Team | 'full') {
-  let latest: Map<number, SignalEvent> | undefined
+// At most ten heroes can signal. Insert the newest event per speaker in
+// priority order, even across out-of-order room snapshots. The renderer
+// supplies its own scratch list and treats the frame events as read-only.
+export function activeSignals(
+  events: GameEvent[],
+  now: number,
+  vision: Team | 'full',
+  latest: SignalEvent[] = [],
+) {
+  latest.length = 0
   for (const e of events) {
     if (e.type !== 'signal' || (e.team !== 0 && e.team !== 1) || (vision !== 'full' && e.team !== vision))
       continue
@@ -16,25 +24,40 @@ export function activeSignals(events: GameEvent[], now: number, vision: Team | '
     if (!(age >= 0 && age < lifetime) || !isSignalId(e.tag) || !Number.isInteger(e.source) || e.source <= 0)
       continue
     if (!(e.x >= 0 && e.z >= 0 && Number.isFinite(e.x) && Number.isFinite(e.z))) continue
-    latest ??= new Map()
-    const prev = latest.get(e.source)
-    if (!prev || prev.time < e.time || (prev.time === e.time && prev.id < e.id))
-      latest.set(e.source, { ...e, team: e.team, tag: e.tag })
+    let slot = 0
+    let end = latest.length
+    for (let i = 0; i < latest.length; i++) {
+      const prev = latest[i]
+      if (prev.time > e.time || (prev.time === e.time && prev.id >= e.id)) slot++
+      if (prev.source === e.source) {
+        end = i
+        break
+      }
+    }
+    if (slot > end || slot >= 10) continue
+    for (let i = Math.min(end, 9); i > slot; i--) latest[i] = latest[i - 1]
+    latest[slot] = e as SignalEvent
   }
-  if (!latest) return []
-  // Newest gets first choice of space, even if overlapping packets arrived out of order.
-  return [...latest.values()].sort((a, b) => b.time - a.time || b.id - a.id).slice(0, 10)
+  return latest
 }
 
 type Point = { x: number; y: number }
 export type FieldBox = Point & { w: number; h: number; hero?: { id: number; team: Team } }
 
-export function emoteAnchor(e: SignalEvent, bars: FieldBox[]) {
+export function emoteAnchor(e: SignalEvent, bars: FieldBox[], out: Point = { x: 0, y: 0 }) {
   // Only a drawn hero label is an anchor. Never fall back to the roster or a stale event position.
-  const bar = bars.find((r) => r.hero?.id === e.source && r.hero.team === e.team)
-  if (bar) return { x: bar.x + bar.w / 2, y: bar.y }
+  for (const bar of bars) {
+    if (bar.hero?.id !== e.source || bar.hero.team !== e.team) continue
+    out.x = bar.x + bar.w / 2
+    out.y = bar.y
+    return out
+  }
 }
 
+const speechOffsets = [0, 1, 2],
+  pinOffsets = [0, 1, -1, 2, -2]
+type Beacon = FieldBox & { below: boolean }
+const blank = (): Beacon => ({ x: 0, y: 0, w: 0, h: 0, below: false })
 export function placeBeacon(
   at: Point,
   w: number,
@@ -42,19 +65,25 @@ export function placeBeacon(
   speech: boolean,
   screen: { width: number; height: number },
   occupied: FieldBox[],
+  out: Beacon = blank(),
 ) {
   const { width, height } = screen
   if (w + 12 > width || at.x < 0 || at.x > width || at.y < 0 || at.y > height) return
   const x = clamp(at.x - w / 2, 6, width - w - 6)
   const gap = speech ? 10 : 22
   // Keep speech above its owner. A ground pin can point up if the top edge is crowded.
-  for (const offset of speech ? [0, 1, 2] : [0, 1, -1, 2, -2]) {
+  next: for (const offset of speech ? speechOffsets : pinOffsets) {
     const below = offset < 0
     const y = below ? at.y + gap + (-offset - 1) * (h + 10) : at.y - gap - h - offset * (h + 10)
     if (y < 44 || y + h > height - 8) continue
-    if (occupied.some((r) => x < r.x + r.w + 4 && x + w + 4 > r.x && y < r.y + r.h + 9 && y + h + 9 > r.y))
-      continue
-    return { x, y, w, h, below }
+    for (const r of occupied)
+      if (x < r.x + r.w + 4 && x + w + 4 > r.x && y < r.y + r.h + 9 && y + h + 9 > r.y) continue next
+    out.x = x
+    out.y = y
+    out.w = w
+    out.h = h
+    out.below = below
+    return out
   }
 }
 
@@ -69,11 +98,12 @@ export function drawRipples(
   now: number,
   full: boolean,
   tilt: number,
+  point: Point,
 ) {
   const radius = clamp(b.ppm * 1.45, 24, 56)
   for (const e of events) {
     if (isEmote(e.tag)) continue
-    const { x, y } = b.screen(e)
+    const { x, y } = b.screen(e, 0, point)
     if (x < 0 || y < 0 || x > b.surface.width || y > b.surface.height) continue
     const age = now - e.time
     const alpha = fade(age)
@@ -127,6 +157,8 @@ export function drawBeacons(
   full: boolean,
   lang: Lang,
   occupied: FieldBox[],
+  point: Point,
+  pool: Beacon[],
 ) {
   if (!events.length) return
   const scale = clamp(b.surface.height / 580, 0.88, 1.22)
@@ -136,10 +168,11 @@ export function drawBeacons(
   c.textBaseline = 'middle'
   c.textAlign = 'left'
   c.lineCap = c.lineJoin = 'round'
+  let count = 0
   for (const e of events) {
     const id = e.tag,
       speech = isEmote(id)
-    const at = speech ? emoteAnchor(e, occupied) : b.screen(e)
+    const at = speech ? emoteAnchor(e, occupied, point) : b.screen(e, 0, point)
     if (!at) continue
     let text = tr(lang, signalWords[id])
     if (full) {
@@ -148,8 +181,9 @@ export function drawBeacons(
     }
     const textWidth = Math.min(c.measureText(text).width, (full ? 160 : 124) * scale, b.surface.width * 0.36)
     const w = textWidth + 40 * scale
-    const box = placeBeacon(at, w, h, speech, b.surface, occupied)
+    const box = placeBeacon(at, w, h, speech, b.surface, occupied, (pool[count] ??= blank()))
     if (!box) continue
+    count++
     occupied.push(box)
     const age = now - e.time
     const ink = full ? teamInk[e.team] : signalColor[id]

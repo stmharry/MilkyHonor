@@ -23,8 +23,10 @@ export class Effects {
   private readonly g: Ink
   private readonly visible = new Map<number, Unit>()
   private readonly clock = new EffectsClock()
-  private heads = new Map<number, Vec>()
-  private nextHeads = new Map<number, Vec>()
+  private readonly heads = new Map<number, Vec & { frame: number }>()
+  private readonly spare: (Vec & { frame: number })[] = []
+  private readonly direct = { x: 0, z: 0 }
+  private frame = 0
 
   private readonly air?: ReturnType<typeof ambience>
   private readonly tail = { x: 0, z: 0 }
@@ -43,7 +45,10 @@ export class Effects {
     this.air?.update(now)
     const previous = this.clock.previous
     const step = now - (previous ?? now)
-    if (previous === undefined) this.heads.clear()
+    if (previous === undefined) {
+      for (const head of this.heads.values()) this.spare.push(head)
+      this.heads.clear()
+    }
     const g = this.g
     g.begin(low)
     this.visible.clear()
@@ -76,9 +81,17 @@ export class Effects {
     for (const w of f.walls) wall(g, w, me.team, now)
     for (const u of f.units) status(g, u, now)
     // Retain only consecutive, visible shots. Fog can redact a target mid-flight.
+    this.frame++
     for (const shot of f.shots) {
       const prior = shot.target ? this.heads.get(shot.id) : undefined
-      const head = projectileHead(shot, prior, now - f.time, step)
+      let head: Vec
+      if (shot.target) {
+        const position = prior ?? this.spare.pop() ?? { x: 0, z: 0, frame: 0 }
+        position.frame = this.frame
+        if (!prior) this.heads.set(shot.id, position)
+        head = position
+      } else head = this.direct
+      projectileHead(shot, prior, now - f.time, step, head)
       const source = this.visible.get(shot.source)
       // A narrow keyline under the coloured streak. Keep the same height
       // as projectile(), including the descent of a tower bolt.
@@ -93,12 +106,13 @@ export class Effects {
       g.ribbon(this.tail, head, y, y, 0.036, width, ink, 0, 0.83)
       g.arc(head, width * 1.12, width * 1.12, ink, 0.72, y, 0, TAU, 1)
       projectile(g, shot, source, head, now)
-      if (shot.target) this.nextHeads.set(shot.id, head)
     }
-    this.heads.clear()
-    const spare = this.heads
-    this.heads = this.nextHeads
-    this.nextHeads = spare
+    for (const id of this.heads.keys()) {
+      const head = this.heads.get(id)!
+      if (head.frame === this.frame) continue
+      this.heads.delete(id)
+      this.spare.push(head)
+    }
 
     // Reconstruct transient geometry from each event's age, so replaying a
     // snapshot neither emits more particles nor accumulates stale positions.
@@ -119,7 +133,7 @@ export class Effects {
 
   dispose(): void {
     this.heads.clear()
-    this.nextHeads.clear()
+    this.spare.length = 0
     this.visible.clear()
     this.air?.dispose()
     this.g.dispose()

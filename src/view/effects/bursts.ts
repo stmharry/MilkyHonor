@@ -3,7 +3,7 @@ import { ARAM_SHRINE_RADIUS } from '../../sim/rules.ts'
 import { heroes } from '../../sim/heroes.ts'
 import type { GameEvent, Side, Unit, Vec } from '../../sim/types.ts'
 import { gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
-import { crown, lerp, paints, radial, style, type Paint } from './style.ts'
+import { crown, paints, style, type Paint } from './style.ts'
 import { tell } from './live.ts'
 import { slide, splash, vial } from './soy.ts'
 import { equipmentBurst, hasEquipmentBurst } from './equipment.ts'
@@ -16,11 +16,11 @@ function sparks(g: Ink, p: Vec, y: number, r: number, c: Color, t: number, seed:
     const f = Math.min(1, t * (1 + (j % 4) * 0.12)),
       k = 1 - f
     const d = (1 - k * k) * r * (0.56 + 0.2 * (j % 3))
-    const q = radial(p, a, d)
+    const q = g.radial(p, a, d)
     const h = y + (1.3 + (j % 3) * 0.55) * f * k * Math.min(r, 2)
     const size = (0.06 + Math.min(r, 3) * 0.036) * k
     const col = j % 3 ? c : white
-    g.ribbon(radial(p, a, d * 0.65), q, h - 0.1, h, 0.01, size, col, 0, k)
+    g.ribbon(g.radial(p, a, d * 0.65), q, h - 0.1, h, 0.01, size, col, 0, k)
     g.gem(q, h, size, size * 1.6, col, k, a + f * 5)
   }
 }
@@ -40,12 +40,12 @@ function renew(g: Ink, p: Vec, t: number, shield: boolean) {
     k = 1 - t
   g.arc(p, 1.18 - 0.34 * t, 0.15, c, k, 0.07, 0, TAU, 0.05, 1.1 + t)
   for (let j = 0; j < 3; j++) {
-    const q = radial(p, (j * TAU) / 3 + 2 * t, 0.83)
+    const q = g.radial(p, (j * TAU) / 3 + 2 * t, 0.83)
     const h = 0.46 + t * 1.65
     if (shield) g.gem(q, h, 0.18, 0.44, c, k)
     else
       for (const a of [0, TAU / 4]) {
-        g.ribbon(radial(q, a, 0.23), radial(q, a, -0.23), h, h, 0.078, 0.078, c, Math.sqrt(k))
+        g.ribbon(g.radial(q, a, 0.23), g.radial(q, a, -0.23), h, h, 0.078, 0.078, c, Math.sqrt(k))
       }
   }
 }
@@ -53,7 +53,7 @@ function renew(g: Ink, p: Vec, t: number, shield: boolean) {
 function lightning(g: Ink, p: Vec, t: number, c: Color, seed: number) {
   let prev = p
   for (let j = 1; j <= 6; j++) {
-    const q = radial(p, seed + j * 2.3, 0.22 + j * 0.042)
+    const q = g.radial(p, seed + j * 2.3, 0.22 + j * 0.042)
     g.ribbon(prev, q, (j - 1) * 0.91, j * 0.91, 0.22, 0.11, c, 1 - t)
     g.ribbon(prev, q, (j - 1) * 0.91 + 0.06, j * 0.91 + 0.06, 0.096, 0.048, white, 1 - t)
     prev = q
@@ -67,13 +67,13 @@ function warning(g: Ink, p: Vec, q: Vec, r: number, t: number, hostile: boolean)
   const a = Math.atan2(q.z - p.z, q.x - p.x)
   g.ribbon(p, q, 0.07, 0.07, r, r, c, 0.27)
   g.ribbon(p, q, 0.08, 0.08, r * t, r * t, c, 0.42)
-  for (const sign of [-1, 1]) {
+  for (let sign = -1; sign <= 1; sign += 2) {
     const angle = a + (sign * TAU) / 4
-    g.ribbon(radial(p, angle, r), radial(q, angle, r), 0.09, 0.09, 0.062, 0.062, c, 0.98)
+    g.ribbon(g.radial(p, angle, r), g.radial(q, angle, r), 0.09, 0.09, 0.062, 0.062, c, 0.98)
   }
   g.arc(p, r, 0.1, c, 1, 0.09, a + TAU / 4, TAU / 2)
   g.arc(q, r, 0.1, c, 1, 0.09, a - TAU / 4, TAU / 2)
-  g.ribbon(p, lerp(p, q, t), 0.105, 0.105, 0.04, 0.1, white, 0.95)
+  g.ribbon(p, g.lerp(p, q, t), 0.105, 0.105, 0.04, 0.1, white, 0.95)
 }
 
 function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boolean) {
@@ -99,11 +99,11 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
   if (t >= 1) return
   const a = Math.atan2(q.z - e.z, q.x - e.x)
   const heavy = tag === 'cat-finish' || tag === 'frog-cross' || tag === 'rooster-gust'
-  const head = lerp(e, q, Math.min(1, 3 * t + 0.22))
+  const head = g.lerp(e, q, Math.min(1, 3 * t + 0.22))
   if (tag === 'item-volt' || tag === 'augment-chain') {
     let prev: Vec = e
     for (let j = 1; j <= 7; j++) {
-      const p = radial(lerp(e, q, j / 7), a + TAU / 4, j === 7 ? 0 : j % 2 ? -0.24 : 0.24)
+      const p = g.radial(g.lerp(e, q, j / 7), a + TAU / 4, j === 7 ? 0 : j % 2 ? -0.24 : 0.24)
       g.ribbon(prev, p, 1, 1, 0.14, 0.14, ice, k)
       g.ribbon(prev, p, 1.01, 1.01, 0.05, 0.05, white, k)
       prev = p
@@ -116,7 +116,7 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
     for (let j = 1; j <= n; j++) {
       const progress = j / n
       const bend = Math.sin(progress * Math.PI) * Math.sin(5 * progress - 9 * t) * 1.18 * k
-      const end = radial(lerp(e, q, progress), a + TAU / 4, bend)
+      const end = g.radial(g.lerp(e, q, progress), a + TAU / 4, bend)
       const y = 0.88 + 0.46 * Math.sin(progress * TAU + 5 * t)
       g.ribbon(prev, end, py, y, 0.18 * k, 0.18 * k, s.base, k)
       g.ribbon(prev, end, py + 0.04, y + 0.04, 0.061, 0.061, white, k)
@@ -128,14 +128,14 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
     const cross = tag === 'veil-cross' || tag === 'veil-execute'
     const point =
       tag === 'veil-cross'
-        ? lerp(e, q, Math.max(0, 1 - 1.55 / Math.max(0.01, Math.hypot(e.x - q.x, e.z - q.z))))
-        : lerp(e, q, 0.5)
+        ? g.lerp(e, q, Math.max(0, 1 - 1.55 / Math.max(0.01, Math.hypot(e.x - q.x, e.z - q.z))))
+        : g.lerp(e, q, 0.5)
     const y = tag === 'veil-execute' ? 1.75 : 0.3
     const end = tag === 'veil-execute' ? 0.22 : 1.8
     g.ribbon(e, q, y, end, 0.045, (cross ? 0.42 : 0.29) * k, s.base, 0.25 * k, k)
     g.ribbon(e, q, y + 0.04, end + 0.04, 0.035, 0.083, white, k, 0.98 * k)
-    for (const side of [-1, 1]) {
-      const from = radial(e, a + TAU / 4, side * (cross ? 0.42 : 0.25))
+    for (let side = -1; side <= 1; side += 2) {
+      const from = g.radial(e, a + TAU / 4, side * (cross ? 0.42 : 0.25))
       g.ribbon(from, q, y + 0.14 * side, end, 0.019, 0.035, ice, k, 0.26 * k)
     }
     if (cross) {
@@ -145,17 +145,17 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
   } else if (tag === 'powder-lasso' || tag === 'powder-grip') {
     g.ribbon(e, head, 1, 0.81, 0.105, 0.105, gold, k)
     g.arc(head, 0.75, 0.14, white, k, 0.88, t * 8, 5.6, 1, 0.14)
-    for (let j = 1; j < 6; j++) g.gem(lerp(e, head, j / 6), 0.98, 0.14, 0.21, s.base, k)
+    for (let j = 1; j < 6; j++) g.gem(g.lerp(e, head, j / 6), 0.98, 0.14, 0.21, s.base, k)
   } else if (tag === 'bottle-drip' || tag === 'bottle-pulse' || tag === 'egg-dawn') {
     const friend = tag === 'bottle-drip' ? q : e
     const source = friend === q ? e : q
     g.ribbon(source, friend, 0.94, 1.2, 0.08, 0.23, s.accent, 0.1 * k, 0.87 * k)
-    g.gem(lerp(source, friend, 1 - k * k), 1.23, 0.3, 0.48, mint, k)
+    g.gem(g.lerp(source, friend, 1 - k * k), 1.23, 0.3, 0.48, mint, k)
     renew(g, friend, t, tag === 'egg-dawn')
   } else if (tag.startsWith('cat-') || tag === 'sigma-step') {
     for (let j = -1; j <= 1; j++) {
-      const start = radial(e, a + TAU / 4, j * 0.25),
-        end = radial(q, a + TAU / 4, j * 0.48)
+      const start = g.radial(e, a + TAU / 4, j * 0.25),
+        end = g.radial(q, a + TAU / 4, j * 0.48)
       g.ribbon(
         start,
         end,
@@ -170,17 +170,17 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
       g.ribbon(start, end, 0.58 + j * 0.14, 1.5 + j * 0.15, 0.012, 0.048, s.accent, k, 0.85 * k)
     }
     if (heavy) {
-      g.ribbon(radial(q, a - 1, 1.55), radial(q, a + 2, 1.65), 0.18, 2.3, 0.18, 0.04, white, k)
+      g.ribbon(g.radial(q, a - 1, 1.55), g.radial(q, a + 2, 1.65), 0.18, 2.3, 0.18, 0.04, white, k)
       sparks(g, q, 1, 2.5, gold, t, e.id, 10)
     }
   } else if (tag === 'mouse-coin' || tag === 'rooster-feather') {
-    const p = lerp(e, q, 1 - k * k * k)
-    g.ribbon(lerp(e, p, 0.5), p, 0.81, 1, 0.015, 0.17, s.base, 0, k)
+    const p = g.lerp(e, q, 1 - k * k * k)
+    g.ribbon(g.lerp(e, p, 0.5), p, 0.81, 1, 0.015, 0.17, s.base, 0, k)
     if (tag === 'mouse-coin') {
       g.gem(p, 1, 0.28, 0.13, gold, k, 10 * t)
       g.arc(p, 0.22, 0.07, white, k, 1.07)
     } else {
-      g.ribbon(p, radial(p, a, 0.76), 1, 1.12, 0.21, 0, gold, k)
+      g.ribbon(p, g.radial(p, a, 0.76), 1, 1.12, 0.21, 0, gold, k)
     }
   } else {
     const dash =
@@ -189,7 +189,7 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
       tag !== 'rooster-gust'
     const y = dash ? 0.21 : 0.91
     const w = r * (heavy ? 1 : 0.7)
-    const end = dash ? lerp(e, q, Math.min(1, t * 1.5 + 0.16)) : head
+    const end = dash ? g.lerp(e, q, Math.min(1, t * 1.5 + 0.16)) : head
     g.ribbon(e, end, y, y, w * 0.27, w, s.base, 0.12 * k, 0.82 * k)
     g.ribbon(e, end, y + 0.05, y + 0.05, w * 0.06, w * 0.26, s.accent, 0.42 * k, k)
     g.arc(end, w, 0.22, s.accent, k, y, a - 1.4, 2.8, 1, 0.5, true)
@@ -197,10 +197,11 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
       g.gem(end, y, w, w * 1.1, s.base, k, t * 5)
       g.arc(end, w + 0.12, 0.14, white, k, y + 0.22, a - 1.65, 3.3)
     } else if (tag.startsWith('rabbit-') || tag === 'tea-swap') {
-      for (let j = 0; j < 3; j++) g.arc(lerp(e, q, j / 3), 0.7, 0.14, s.accent, k, 0.2, a, 4.8, 1, 0.24, true)
+      for (let j = 0; j < 3; j++)
+        g.arc(g.lerp(e, q, j / 3), 0.7, 0.14, s.accent, k, 0.2, a, 4.8, 1, 0.24, true)
     } else if (tag === 'tea-wave' || tag === 'fish-arrow' || heavy) {
       for (let j = 1; j <= 6; j++) {
-        const p = radial(lerp(e, end, j / 6), a + TAU / 4, (j % 2 ? 1 : -1) * w * 0.67)
+        const p = g.radial(g.lerp(e, end, j / 6), a + TAU / 4, (j % 2 ? 1 : -1) * w * 0.67)
         g.gem(p, y + 0.27 * Math.sin(j + t * 8), 0.17, 0.25, white, k)
       }
     }
@@ -231,7 +232,7 @@ function spell(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>) {
     }
     case 'execute':
       for (const a of [-0.7, 0.7]) {
-        g.ribbon(radial(e, a, -r), radial(e, a, r), 1.6, 0.1, 0.34 * k, 0.06, red, k)
+        g.ribbon(g.radial(e, a, -r), g.radial(e, a, r), 1.6, 0.1, 0.34 * k, 0.06, red, k)
       }
       blast(g, e, r, paints.rooster, t, e.id)
       break
@@ -288,10 +289,11 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
   if (t >= 1) return
   if (tag?.startsWith('augment-') || tag === 'cappa') {
     const area = tag === 'augment-frost' || tag === 'augment-burst'
-    const hue = tag === 'augment-frost' ? ice : tag === 'augment-burst' ? red : tag === 'augment-reload' ? mint : gold
-    const span = area ? r * (1 - k*k) : r * (.38 + .45*t)
-    g.arc(e,span,.13*k + .04,hue,k,.11+ (area ? 0 : t*1.6),0,TAU,0,0,true)
-    sparks(g,e,area ? .28 : 1.35,span,hue,t,e.id,g.low ? 5 : 10)
+    const hue =
+      tag === 'augment-frost' ? ice : tag === 'augment-burst' ? red : tag === 'augment-reload' ? mint : gold
+    const span = area ? r * (1 - k * k) : r * (0.38 + 0.45 * t)
+    g.arc(e, span, 0.13 * k + 0.04, hue, k, 0.11 + (area ? 0 : t * 1.6), 0, TAU, 0, 0, true)
+    sparks(g, e, area ? 0.28 : 1.35, span, hue, t, e.id, g.low ? 5 : 10)
     return
   }
   if (tag === 'veil-fade' || tag === 'veil-return') {
@@ -299,14 +301,14 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
     for (let j = 0; j < 5; j++) {
       const h = j * 0.51 + f * 0.4
       g.arc(e, 0.18 + (1 - f) * 1.06, 0.135, s.accent, k, h, -4 * f + j * 0.9, 3.9, 1, 0.19, true)
-      g.gem(radial(e, j * 2.4 + 3 * t, 0.57 + k * 0.7), h, 0.128, 0.52, s.base, k, j - 5 * t)
+      g.gem(g.radial(e, j * 2.4 + 3 * t, 0.57 + k * 0.7), h, 0.128, 0.52, s.base, k, j - 5 * t)
     }
     return
   }
   if (tag === 'mouse-coins' || tag === 'bottle-lanterns') {
     const fall = tag === 'mouse-coins'
     for (let j = 0; j < (g.low ? 6 : 11); j++) {
-      const p = radial(e, j * 2.4 + e.id, r * (0.28 + 0.22 * (j % 4)))
+      const p = g.radial(e, j * 2.4 + e.id, r * (0.28 + 0.22 * (j % 4)))
       const h = fall ? 0.21 + 3 * k * k : 0.2 + 2.6 * t
       g.gem(p, h, 0.24, fall ? 0.11 : 0.34, gold, Math.sin(t * Math.PI), t * 9)
       if (fall) g.arc(p, 0.28, 0.095, gold, k, h)
@@ -322,7 +324,7 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
   if (tag === 'fish-freeze' || tag === 'bean-wave' || tag === 'frog-impact' || tag === 'little-stomp') {
     const height = Math.sin(Math.PI * Math.sqrt(t))
     for (let j = 0; j < 8; j++) {
-      const p = radial(e, (j * TAU) / 8, r * (0.62 + 0.19 * (j % 2)))
+      const p = g.radial(e, (j * TAU) / 8, r * (0.62 + 0.19 * (j % 2)))
       const h = height * (tag === 'fish-freeze' ? 1.32 : 0.86)
       g.gem(p, h, 0.48 * height, h + 0.02, s.base, Math.sqrt(k), j)
     }
@@ -331,7 +333,7 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
     for (let j = 0; j < 2; j++) {
       g.arc(e, r * (0.56 + 0.42 * k), 0.31, s.base, k, 0.79, (TAU * j) / 2 + 0.51, 2.1, 1, 0.26, true)
       for (let i = 0; i < 3; i++)
-        g.gem(radial(e, (TAU * j) / 2 + 0.96 + i * 0.58, r * 0.61 * k), 0.89, 0.17, 0.42, white, k)
+        g.gem(g.radial(e, (TAU * j) / 2 + 0.96 + i * 0.58, r * 0.61 * k), 0.89, 0.17, 0.42, white, k)
     }
   }
   if (tag === 'powder-slam' || tag === 'egg-sunrise' || tag === 'sigma-beat') {
@@ -393,8 +395,8 @@ export function drawEvent(
       if (!q) break
       const a = Math.atan2(q.z - e.z, q.x - e.x)
       if (ranged ?? (source?.stats.range ?? 0) > 3) {
-        const muzzle = radial(e, a, 0.85)
-        g.ribbon(muzzle, radial(e, a, 1.52), 1, 1.08, 0.18, 0, s.accent, 1 - t)
+        const muzzle = g.radial(e, a, 0.85)
+        g.ribbon(muzzle, g.radial(e, a, 1.52), 1, 1.08, 0.18, 0, s.accent, 1 - t)
         sparks(g, muzzle, 1, 0.62, s.accent, t, e.id, 4)
       } else {
         const r = Math.min(2.8, Math.hypot(e.x - q.x, e.z - q.z) + 0.25)

@@ -34,6 +34,17 @@ const views = {
     ['tower', 46, 16, 'damage'],
   ],
 }
+// Additional stress checkpoints are separate from the paired camera tour.
+// Fight near the towers as both Tea ultimates resolve and five classes of
+// minion share the view. Include two spell silhouettes and a wall of hats.
+const sieges = {
+  classic: [
+    ['siege', 13, 99, 'siege'],
+    ['pit', 78, 78, 'siege'],
+  ],
+  aram: [['siege', 15, 16, 'siege']],
+  duel: [],
+}
 document.getElementById('loading').hidden = true
 document.body.dataset.page = 'battle'
 const surface = new Surface(document.getElementById('scene'))
@@ -56,20 +67,16 @@ gl.renderBufferDirect = function (camera, scene, geometry, material, object, gro
     materials.add(real)
     real.addEventListener('dispose', release)
   }
-  const key =
-    (material.isMeshDepthMaterial ? 'shadow.' : 'scene.') +
-    (object.isSkinnedMesh
-      ? object.parent?.name || 'rig'
-      : object.geometry?.attributes?.motion
-        ? 'garden'
-        : object.isInstancedMesh
-          ? object.name?.startsWith('cappa-')
-            ? 'hats'
-            : 'instanced'
-          : object.material.map
-            ? 'floor'
-            : 'other')
+  const key = (material.isMeshDepthMaterial ? 'shadow.' : 'scene.') + classify(object)
   bins[key] = (bins[key] || 0) + count
+}
+
+function classify(object) {
+  if (object.name?.startsWith('wave-')) return 'waves'
+  if (object.isSkinnedMesh) return object.parent?.name || 'rig'
+  if (object.geometry?.attributes?.motion) return 'garden'
+  if (object.isInstancedMesh) return object.name?.startsWith('cappa-') ? 'hats' : 'instanced'
+  return object.material.map ? 'floor' : 'other'
 }
 
 const gpu = gl.getContext()
@@ -80,17 +87,18 @@ function check() {
 }
 let game, battle
 const angle = 1 / 60
-function begin(mode, quality) {
+function begin(mode, quality, stress) {
   if (battle) throw Error('Unreleased arena')
   surface.quality(quality)
   game = new Game({ mode, players: [], seed: 186 })
   battle = new Battle(surface, game.arena, 0, 'tw')
-  return views[mode].map(([name]) => name)
+  return (stress ? sieges[mode] : views[mode]).map(([name]) => name)
 }
 function render(name) {
   const { mode } = game.arena
-  const index = views[mode].findIndex((row) => row[0] === name)
-  const [, x, z, action] = views[mode][index]
+  const stops = views[mode].concat(sieges[mode])
+  const index = stops.findIndex((row) => row[0] === name)
+  const [, x, z, action] = stops[index]
   const frame = structuredClone(game.world)
   frame.time = 180 + index * 5
   frame.tick = frame.time * 20
@@ -115,17 +123,53 @@ function render(name) {
     if (hats) u.hats = hats
     frame.units.push(u)
   }
-  if (action === 'fight' || action === 'crowns') {
+  if (action === 'fight' || action === 'crowns' || action === 'siege') {
     for (const [i, u] of roster.entries()) {
       const side = u.team ? 1 : -1
-      const hats = action === 'crowns' ? 50 : mode === 'aram' ? [1, 3, 5, 2, 4, 3, 2, 5, 1, 4][i] : 0
+      const hats =
+        action === 'crowns' || (action === 'siege' && mode === 'aram')
+          ? 50
+          : mode === 'aram'
+            ? [1, 3, 5, 2, 4, 3, 2, 5, 1, 4][i]
+            : 0
       add(u, side * (2 + (i % 3) * 1.88), 0.75 + 2.28 * ((i % 5) - 2), hats)
     }
-    for (let i = 0; i < 10; i++) {
-      const team = Number(i >= 5)
-      const m = unit(1000 + i, ['melee', 'melee', 'ranged', 'siege', 'super'][i % 5], team, { x, z })
+    const waves = action === 'siege' ? 6 : 1
+    for (let i = 0; i < 10 * waves; i++) {
+      const team = Number(i % 10 >= 5)
+      const line = Math.floor(i / 10)
+      const kind = line === 1 ? 'vanguard' : ['melee', 'melee', 'ranged', 'siege', 'super'][i % 5]
+      const m = unit(1000 + i, kind, team, { x, z })
       settle(m, frame)
-      add(m, team ? 0.92 : -0.92, ((i % 5) - 2) * 1.92)
+      add(m, (team ? 1 : -1) * (0.92 + line * 1.26), ((i % 5) - 2) * 1.92)
+    }
+    if (action === 'siege') {
+      for (const team of [0, 1]) {
+        const tea = roster[team * 5 + 2]
+        tea.hero = 'tea'
+        const side = team ? 1 : -1
+        for (let j = 0; j < 3; j++) {
+          const clone = {
+            ...tea,
+            id: 900 + team * 3 + j,
+            owner: tea.id,
+            kind: 'clone',
+            expires: frame.time + 1.3,
+          }
+          add(clone, side * 2.2, j * 2 - 2)
+        }
+        frame.zones.push({
+          id: 800 + team,
+          team,
+          source: roster[team * 5].id,
+          tag: team ? 'frog-skyfall' : 'soy-cauldron',
+          x: x + 4 * side,
+          z,
+          r: 3,
+          start: frame.time - 0.21,
+          until: frame.time + 1,
+        })
+      }
     }
     frame.events = roster.slice(0, 5).map((u, i) => ({
       id: 100 + i,
