@@ -1,7 +1,27 @@
+export type RenderTier = 0 | 1 | 2
+
+// Framebuffer limits are independent of HUD text resolution. Detail keeps the
+// full tier on larger displays. Auto can shed fill cost before losing shadows.
+const tiers = [
+  { dpr: 2, pixels: 2_550_000, shadow: 1024 },
+  { dpr: 1.5, pixels: 1_600_000, shadow: 512 },
+  { dpr: 1.125, pixels: 1_000_000, shadow: 0 },
+] as const
+
+export function sceneRatio(width: number, height: number, dpr: number, tier: RenderTier, detail: boolean) {
+  const limits = tiers[tier]
+  const pixels = detail ? 4_000_000 : limits.pixels
+  return Math.min(dpr || 1, limits.dpr, Math.sqrt(pixels / (width * height)))
+}
+
+export function shadowSize(tier: RenderTier, compact: boolean) {
+  return tiers[compact && tier === 0 ? 1 : tier].shadow
+}
+
 /** Auto changes resolution first, preserving the shadow shaders for moderate load.
  * Use whole windows to avoid reacting to a single slow upload or a tab switch. */
 export class RenderBudget {
-  tier: 0 | 1 | 2 = 0
+  tier: RenderTier = 0
   private count = 0
   private elapsed = 0
   private busy = 0

@@ -72,7 +72,10 @@ export function makePiece(kind: PieceKind, team: Side, tier: number) {
   })
   const skeleton = new T.Skeleton(bones)
   mesh.bind(skeleton)
-  mesh.castShadow = mesh.receiveShadow = true
+  const large = kind === 'tyrant' || kind === 'overlord'
+  const structure = kind === 'tower' || kind === 'crystal'
+  mesh.castShadow = structure || large
+  mesh.receiveShadow = true
   mesh.boundingSphere = geometry.boundingSphere!.clone()
   mesh.boundingSphere.radius *= 1.45 // allow full extension on lunges
   const size = sizes[kind] ?? 1
@@ -81,12 +84,12 @@ export function makePiece(kind: PieceKind, team: Side, tier: number) {
   root.add(mesh)
   root.updateMatrixWorld(true)
 
-  const m: Motion = { time: 0, travel: 0, breath: 0, stride: 0, step: 0, attack: 0, hurt: 0, blink: 1 }
-  const large = kind === 'tyrant' || kind === 'overlord'
+  const m: Motion = { time: 0, travel: 0, breath: 0, stride: 0, step: 0, attack: 0, hurt: 0, damage: 0, blink: 1 }
   let gait = 0
   let released = false
   return {
     root,
+    mesh,
     height,
     reset() {
       gait = m.travel = 0
@@ -108,6 +111,7 @@ export function makePiece(kind: PieceKind, team: Side, tier: number) {
       m.time = time + phase
       m.breath = Math.sin(time * (large ? 2.22 : 3.39) + phase)
       m.attack = impulse(time - unit.lastAttackAt, large ? 0.55 : 0.354)
+      if (structure) m.damage = 1 - unit.hp / Math.max(1, unit.stats.hp)
       m.hurt = impulse(time - unit.lastHitAt, 0.217)
       m.blink = Math.min(1, 0.105 + Math.abs(((time + phase) % 3.81) - 1.905) * 12)
       gait = T.MathUtils.damp(gait, unit.moving ? 1 : 0, 18, dt)

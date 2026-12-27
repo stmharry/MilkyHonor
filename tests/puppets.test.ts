@@ -152,7 +152,10 @@ test('ground marks grow in batches and follow only actors surviving visibility c
     p.ring.color = u.id === 49 ? 4 : 0
   }
   pool.end(3)
-  assert.deepEqual(meshes().map((m) => m.count), [49, 49])
+  assert.deepEqual(
+    meshes().map((m) => m.count),
+    [49, 49],
+  )
   const [shade, ring] = meshes()
   const color = new T.Color()
   ring.getColorAt(48, color)
@@ -164,7 +167,10 @@ test('ground marks grow in batches and follow only actors surviving visibility c
   const actor = pool.take(minions[3], true)
   actor.shade.visible = false
   pool.end(4)
-  assert.deepEqual(meshes().map((m) => m.count), [1])
+  assert.deepEqual(
+    meshes().map((m) => m.count),
+    [1],
+  )
   assert.equal(shade.parent, null)
   ring.getMatrixAt(0, transform)
   assert.equal(transform.elements[12], 5)
@@ -172,5 +178,83 @@ test('ground marks grow in batches and follow only actors surviving visibility c
   for (const m of [shade, ring]) m.addEventListener('dispose', () => disposed++)
   pool.dispose()
   assert.equal(disposed, 2)
+  assert.equal(scene.children.length, 0)
+})
+
+type Instance = T.Mesh<T.InstancedBufferGeometry, T.MeshPhongMaterial>
+function waveTable(instances: Instance) {
+  const program = {
+    uniforms: {},
+    vertexShader: T.ShaderLib.phong.vertexShader,
+    fragmentShader: T.ShaderLib.phong.fragmentShader,
+  } as Parameters<T.Material['onBeforeCompile']>[0]
+  instances.material.onBeforeCompile(program, {} as T.WebGLRenderer)
+  return program.uniforms.waveBones.value as T.DataTexture
+}
+
+test('both teams share a single draw per soldier kind without sharing gait, hinge transforms or hit color', () => {
+  const scene = new T.Scene()
+  const pool = puppets(scene)
+  const kinds = ['melee', 'ranged', 'super', 'siege', 'vanguard'] as const
+  pool.begin(false)
+  let id = 0
+  const units = kinds.flatMap((kind) =>
+    Array.from({ length: 13 }, (_, i) => {
+      const u = unit(++id, kind, i % 2 ? 0 : 1, { x: i + 3, z: 30 - i })
+      u.stats.speed = 3
+      u.dir = { x: 1, z: 0.22 }
+      u.lastAttackAt = i % 3 ? 1.95 : 0
+      u.lastHitAt = i % 2 ? 1.91 : 0
+      u.moving = i % 4 === 0
+      const p = pool.take(u, false)
+      p.piece!.update(u, 2, 0.12)
+      const mesh = p.piece!.root.children[0] as T.SkinnedMesh<T.BufferGeometry, T.MeshPhongMaterial>
+      return { u, mesh }
+    }),
+  )
+  pool.end(2)
+  const batches = () => scene.children.filter((o): o is Instance => o.name.startsWith('wave-'))
+  assert.equal(batches().length, kinds.length)
+  let disposed = 0
+  for (const kind of kinds) {
+    const batch = scene.getObjectByName('wave-' + kind) as Instance
+    const geo = batch.geometry,
+      table = waveTable(batch)
+    for (const item of [geo, batch.material, table]) item.addEventListener('dispose', () => disposed++)
+    assert(!batch.castShadow)
+    assert(batch.receiveShadow)
+    assert.equal(geo.instanceCount, 13)
+    const rows = units.filter(({ u }) => u.kind === kind)
+    for (const [row, { mesh }] of rows.entries()) {
+      const state = geo.getAttribute('soldier')
+      const lit = new T.Color().setRGB(state.getY(row), state.getZ(row), state.getW(row))
+      assert(lit.toArray().every((x, i) => Math.abs(x - mesh.material.emissive.toArray()[i]) < 1e-6))
+      const colors = geo.getAttribute(state.getX(row) ? 'otherColor' : 'color')
+      assert.deepEqual(colors.array, mesh.geometry.getAttribute('color').array)
+      // Compare a sample from every articulated part against normal Three skinning.
+      const joints = geo.getAttribute('hinge')
+      const pose = new T.Matrix4()
+      const seen = new Set<number>()
+      for (let i = 0; i < joints.count; i++) {
+        const bone = joints.getX(i)
+        if (seen.has(bone)) continue
+        seen.add(bone)
+        pose.fromArray(table.image.data!, 16 * (row * mesh.skeleton.bones.length + bone))
+        const p = new T.Vector3().fromBufferAttribute(geo.getAttribute('position'), i)
+        const expected = mesh.getVertexPosition(i, new T.Vector3()).applyMatrix4(mesh.matrixWorld)
+        assert(p.applyMatrix4(pose).distanceTo(expected) < 1e-5)
+      }
+      assert(seen.size > 2)
+    }
+  }
+  pool.begin(true)
+  pool.take(units[1].u, true)
+  pool.end(3)
+  const visible = batches().filter((o) => o.visible)
+  assert.equal(visible.length, 1)
+  assert.equal(visible[0].geometry.instanceCount, 1)
+  assert.equal(visible[0].geometry.getAttribute('soldier').getX(0), 1)
+  pool.dispose()
+  assert.equal(disposed, 3 * kinds.length)
   assert.equal(scene.children.length, 0)
 })

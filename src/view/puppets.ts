@@ -3,6 +3,7 @@ import { makeActor, type Actor } from '../art/index.ts'
 import type { Unit } from '../sim/types.ts'
 import { makePiece } from './pieces.ts'
 import { shadowTexture } from './surface.ts'
+import { Waves } from './waves.ts'
 
 type Puppet = Pick<Unit, 'id' | 'kind' | 'hero' | 'team' | 'skin' | 'accessory' | 'tier'> & {
   group: T.Group
@@ -36,7 +37,13 @@ function drop(p: Puppet) {
   p.group.clear()
 }
 
-const lanes: Partial<Record<Unit['kind'], number>> = { melee: 0, ranged: 2, siege: 4, super: 6 }
+const lanes: Partial<Record<Unit['kind'], number>> = {
+  melee: 0,
+  ranged: 2,
+  siege: 4,
+  super: 6,
+  vanguard: 8,
+}
 function reserveIndex(p: Pick<Unit, 'kind' | 'team'>) {
   const base = lanes[p.kind]
   return p.team === 2 || base === undefined ? -1 : base + p.team
@@ -94,7 +101,8 @@ class GroundLayer {
 /** Match-owned models. Only this frame's visible units are attached to the scene. */
 export class Puppets {
   private active = new Map<number, Puppet>()
-  private reserve: Puppet[][] = Array.from({ length: 8 }, () => [])
+  private reserve: Puppet[][] = Array.from({ length: 10 }, () => [])
+  private waves: Waves
   private frame = 0
   private shade = shadowTexture()
   private shadowMat = new T.MeshBasicMaterial({
@@ -110,7 +118,9 @@ export class Puppets {
   private rings = new GroundLayer(this.ringGeo, this.ringMat, 2)
   changed = false
 
-  constructor(private scene: T.Scene) {}
+  constructor(private scene: T.Scene) {
+    this.waves = new Waves(scene)
+  }
 
   begin(low: boolean) {
     this.frame++
@@ -191,7 +201,8 @@ export class Puppets {
       p.ring.visible = false
       p.poseSpeed = 0
       p.piece?.reset()
-      this.scene.add(p.group)
+      if (reserveIndex(p) >= 0) this.waves.rigs.add(p.group)
+      else this.scene.add(p.group)
     }
     if (p.actor && p.low !== low) {
       p.actor.detail(low)
@@ -204,8 +215,13 @@ export class Puppets {
   end(time: number) {
     this.shades.begin(this.active.size)
     this.rings.begin(this.active.size)
+    this.waves.begin()
     for (const p of this.active.values()) {
       if (p.frame === this.frame) {
+        if (p.group.parent === this.waves.rigs) {
+          p.group.updateMatrixWorld(true)
+          this.waves.add(reserveIndex(p) >> 1, p.piece!.mesh, p.team)
+        }
         const { x, z } = p.group.position
         const { shade, ring } = p
         if (shade.visible) this.shades.add(x + 0.08, 0.025, z + 0.02, shade.extent, shade.extent * 0.86)
@@ -226,6 +242,7 @@ export class Puppets {
     }
     this.shades.end(this.scene)
     this.rings.end(this.scene)
+    this.waves.end()
   }
 
   dispose() {
@@ -237,6 +254,7 @@ export class Puppets {
     }
     this.shades.dispose()
     this.rings.dispose()
+    this.waves.dispose()
     this.shade.dispose()
     this.shadowGeo.dispose()
     this.shadowMat.dispose()

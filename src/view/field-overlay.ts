@@ -64,7 +64,7 @@ class Mist {
         this.image = ctx.createImageData(w, h)
         this.pixels = new Uint32Array(this.image.data.buffer)
       }
-      this.grid.paint(f, team, this.x, this.z, w, h, this.pixels)
+      this.grid.paintMist(f, team, this.x, this.z, w, h, this.pixels)
       ctx.putImageData(this.image, 0, 0)
       this.next = f.time + (b.surface.low ? 0.25 : 0.15)
     }

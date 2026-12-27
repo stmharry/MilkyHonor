@@ -2,10 +2,16 @@ import { clear, inBrush } from '../sim/maps.ts'
 import type { Arena, Frame, Team } from '../sim/types.ts'
 import { building, champion } from '../sim/units.ts'
 
+function coverage(pixels: Uint32Array, i: number) {
+  return Number(pixels[i - 1] !== 0) + Number(pixels[i] !== 0) + Number(pixels[i + 1] !== 0)
+}
+
 export class FogGrid {
   private grass: Int16Array
   private local: Arena
   private fog: number
+  private point = { x: 0, z: 0 }
+  private fringe = new Uint32Array(9)
   private xs: Float64Array
   private zs: Float64Array
 
@@ -16,13 +22,34 @@ export class FogGrid {
     rgba = [10, 33, 58, 113],
   ) {
     // Interpret RGBA bytes in the same native order as the ImageData view.
-    this.fog = new Uint32Array(new Uint8Array(rgba).buffer)[0]
+    const colors = new Uint8Array(this.fringe.buffer)
+    for (let i = 0; i <= 8; i++) {
+      colors.set(rgba, i * 4)
+      colors[i * 4 + 3] = Math.round(rgba[3] * (0.54 + 0.46 * (i / 8) ** 2))
+    }
+    this.fog = this.fringe[8]
     this.grass = new Int16Array(columns * rows).fill(-2)
     this.local = { ...arena, rocks: [] }
     const cells = (size: number, count: number) =>
       Float64Array.from({ length: count }, (_, i) => (size === count ? i + 0.5 : size * ((i + 0.5) / count)))
     this.xs = cells(arena.width, columns)
     this.zs = cells(arena.height, rows)
+  }
+
+  // Field presentation only. Keep every lit sample clear and every hidden
+  // sample nonzero, so this one-cell feather can read coverage in place.
+  // The minimap and tactical mask continue to use paint() directly.
+  paintMist(f: Frame, team: Team, x: number, z: number, w: number, h: number, pixels: Uint32Array) {
+    this.paint(f, team, x, z, w, h, pixels)
+    // The field image includes a guard band outside the viewport.
+    for (let j = 1; j < h - 1; j++) {
+      const end = (j + 1) * w - 1
+      for (let i = j * w + 1; i < end; i++) {
+        if (!pixels[i]) continue
+        const n = coverage(pixels, i - w) + coverage(pixels, i) + coverage(pixels, i + w) - 1
+        pixels[i] = this.fringe[n]
+      }
+    }
   }
 
   // Same samples and sight rules as lit(), visited source-first. Only cache
@@ -42,7 +69,7 @@ export class FogGrid {
       pixels.fill(fog, row + left, row + right)
     }
 
-    const p = { x: 0, z: 0 }
+    const p = this.point
     for (const u of f.units) {
       if (u.team !== team || u.hp <= 0) continue
       const range = building(u) ? 13 : champion(u) ? 15 : 10

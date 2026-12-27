@@ -26,7 +26,7 @@ const ease = (time: number, duration: number) =>
 const part = (time: number, duration: number) => (time <= 0 || time >= duration ? 0 : time / duration)
 type ActionAges = { attackAge?: number; castAge?: number }
 
-export function battlePose(u: Unit, f: Frame, velocity: number, feedback?: ActionAges): Pose {
+export function battlePose(u: Unit, f: Frame, velocity: number, feedback?: ActionAges, out: Pose = {}): Pose {
   const s = u.lastSlot
   // Enter the windup on the press itself. Keep the same lead after confirmation.
   const age = feedback?.castAge === undefined ? f.time - u.lastCastAt : feedback.castAge + 0.025
@@ -52,32 +52,38 @@ export function battlePose(u: Unit, f: Frame, velocity: number, feedback?: Actio
   const strike = combo ? Math.sin((Math.PI * age) / 0.15) : swing || ease(age, 0.38)
   const whip = h === 'veil' && s === 1 ? ease(age, 0.38) : 0
   const sigma = h === 'sigma' && s === 2
-  const glance = h === 'sigma' && f.units.some((v) => v.kind === 'tower' && v.hp > 0 && dist(v, u) < 4.9)
-  return {
-    battle: true,
-    slot: age >= 0 && age < 0.9 ? s : undefined,
-    castAge: age >= 0 && age < 0.9 ? age : undefined,
-    speed: velocity,
-    stance: stunned
-      ? 'stun'
-      : idle && (h === 'frog' || h === 'sigma')
-        ? 'ponder'
-        : idle && h === 'powder'
-          ? 'proud'
-          : leap > 0.05 || (h === 'fish' && velocity > 0.3)
-            ? 'glide'
-            : 'walk',
-    roll,
-    air: leap || Number(!!u.buffs.airborne) * 0.7,
-    hurt: hit,
-    punch: roll || sigma ? 0 : strike,
-    swing: whip * 1.8 || swing || ease(age, 0.4),
-    charge: h === 'veil' && s === 0 ? ease(age, 0.24) : s === 2 ? ease(age, 0.46) : 0,
-    slam: s === 2 ? ease(age - 0.39, 0.45) : 0,
-    halt: sigma ? ease(age, 1.7) : 0,
-    glance: glance ? 0.9 : 0,
-    crouch: u.buffs.stealth ? 0.75 : 0,
+  out.glance = 0
+  if (h === 'sigma') {
+    for (const v of f.units) {
+      if (v.kind === 'tower' && v.hp > 0 && dist(v, u) < 4.9) {
+        out.glance = 0.9
+        break
+      }
+    }
   }
+  out.battle = true
+  out.slot = age >= 0 && age < 0.9 ? s : undefined
+  out.castAge = age >= 0 && age < 0.9 ? age : undefined
+  out.speed = velocity
+  out.stance = stunned
+    ? 'stun'
+    : idle && (h === 'frog' || h === 'sigma')
+      ? 'ponder'
+      : idle && h === 'powder'
+        ? 'proud'
+        : leap > 0.05 || (h === 'fish' && velocity > 0.3)
+          ? 'glide'
+          : 'walk'
+  out.roll = roll
+  out.air = leap || Number(!!u.buffs.airborne) * 0.7
+  out.hurt = hit
+  out.punch = roll || sigma ? 0 : strike
+  out.swing = whip * 1.8 || swing || ease(age, 0.4)
+  out.charge = h === 'veil' && s === 0 ? ease(age, 0.24) : s === 2 ? ease(age, 0.46) : 0
+  out.slam = s === 2 ? ease(age - 0.39, 0.45) : 0
+  out.halt = sigma ? ease(age, 1.7) : 0
+  out.crouch = u.buffs.stealth ? 0.75 : 0
+  return out
 }
 
 interface SpectatorView {
@@ -110,11 +116,14 @@ export class Battle {
   private point = { x: 0, y: 0 }
   private tracked = { x: 0, z: 0 }
   private ages: ActionAges = {}
+  private pose: Pose = {}
+  private finaleFrame?: Frame
   private ending?: Ending
   private audienceMotion?: RemoteMotion
   private lastSpectated?: Frame
   private first = true
   private labels: Label[] = []
+  private labelPool: Label[] = []
   readonly flip: number
   focus: Vec
   peek: Vec | null = null
@@ -131,19 +140,22 @@ export class Battle {
     this.focus = pos(arena.bases[team])
     this.terrain = makeTerrain(arena, surface.compact)
     this.scene.add(this.terrain.root)
+    // The orthographic focus is 60 m from the lens. Keep the playfield
+    // clear around the player and haze the far bank and recessed terraces.
+    this.scene.fog = new T.Fog(0xaddeda, 59, 103)
     this.sun = daylight(this.scene)
     this.scene.add(this.sun.target)
     const shadow = this.sun.shadow
     shadow.normalBias = 0.045
     shadow.bias = -0.0004
-    shadow.intensity = 0.6
-    shadow.radius = 2
+    shadow.intensity = 0.72
+    shadow.radius = 1.65
     const camera = shadow.camera
     camera.left = camera.bottom = -23
     camera.right = camera.top = 23
     camera.far = 105
     camera.updateProjectionMatrix()
-    this.effects = new Effects(this.scene)
+    this.effects = new Effects(this.scene, arena)
     this.overlay = new Overlay(this, lang)
   }
   world(x: number, y: number) {
@@ -249,10 +261,10 @@ export class Battle {
     const pan = 1 - (1 - travel) ** 3
     const impact = age - DETONATION
     const shake = impact < 0 ? 0.055 * (age / DETONATION) ** 2 : 0.31 * Math.exp(-7 * impact)
-    this.focus = {
-      x: T.MathUtils.lerp(shot.start.x, shot.at.x, pan) + Math.sin(age * 110) * shake,
-      z: T.MathUtils.lerp(shot.start.z, shot.at.z - 1.45 * this.flip, pan) + Math.sin(age * 75) * shake,
-    }
+    this.tracked.x = T.MathUtils.lerp(shot.start.x, shot.at.x, pan) + Math.sin(age * 110) * shake
+    this.tracked.z =
+      T.MathUtils.lerp(shot.start.z, shot.at.z - 1.45 * this.flip, pan) + Math.sin(age * 75) * shake
+    this.focus = this.tracked
     const widen = 1 - Math.exp(-4 * Math.max(0, impact))
     const target = Math.max(14, (13.6 * h) / w) + 2.45 * widen
     const span = T.MathUtils.lerp(shot.span, target, pan)
@@ -274,16 +286,21 @@ export class Battle {
       const age = this.finish(f.winner, dt)
       // Drain transient effects without changing the final scoreboard or
       // replaying the generic tower blast on top of the crystal's overload.
-      f = {
-        ...f,
-        time: f.time + age,
-        shots: [],
-        events: f.events.filter((e) => e.type !== 'end' && !(e.type === 'tower' && e.tag === 'crystal')),
+      const frame = (this.finaleFrame ??= { ...f, shots: [], events: [] })
+      const { events, shots } = frame
+      Object.assign(frame, f)
+      frame.time = f.time + age
+      frame.shots = shots
+      frame.events = events
+      events.length = 0
+      for (const e of f.events) {
+        if (e.type !== 'end' && !(e.type === 'tower' && e.tag === 'crystal')) events.push(e)
       }
+      f = frame
       sample = undefined
     }
-    const { width: w, height: h, low } = this.surface
-    this.terrain.update(f.time, this.focus, low)
+    const { width: w, height: h, low, tier } = this.surface
+    this.effects.setAtmosphere(this.focus, tier)
     // Keep a small, texel-aligned shadow frustum over the visible play area.
     const sx = Math.round(this.focus.x * 16) / 16,
       sz = Math.round(this.focus.z * 16) / 16
@@ -291,10 +308,18 @@ export class Battle {
     const cut = Math.abs(center.x - sx) > 2 || Math.abs(center.z - sz) > 2
     center.set(sx, 0, sz)
     this.sun.position.set(sx - 22, 39, sz + 18)
-    const followed = me ?? (view?.lock ? f.units.find((u) => u.id === view.lock) : undefined)
     // Keep blue as the friendly palette throughout a broadcast, even under hero lock.
-    const reference = me ?? f.units.find((u) => u.team === 0)
+    let followed = me,
+      reference = me
+    if (!me) {
+      for (const u of f.units) {
+        if (!reference && u.team === 0) reference = u
+        if (view?.lock && u.id === view.lock) followed = u
+        if (reference && (!view?.lock || followed)) break
+      }
+    }
     const now = reference ? this.effects.update(f, reference, dt, low, feedback) : f.time
+    this.terrain.update(now, this.focus, low, tier)
     // Offline actions can also arrive between ticks. Follow the effects clock
     // unless prediction already knows the exact time since the button press.
     const ages = me && !this.ending ? this.ages : undefined
@@ -353,7 +378,7 @@ export class Battle {
       ring.radius = (actor ? 1.14 * size : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1)
       if (actor) {
         p.poseSpeed = T.MathUtils.damp(p.poseSpeed, u.moving ? u.stats.speed : 0, 18, dt)
-        const pose = battlePose(u, f, p.poseSpeed, own ? ages : undefined)
+        const pose = battlePose(u, f, p.poseSpeed, own ? ages : undefined, this.pose)
         // Settle damped poses on re-entry, including short gaps in vision.
         actor.animate(p.resumed ? 2 : dt, pose)
         const hop = pose.air ?? 0
@@ -387,7 +412,8 @@ export class Battle {
         u.team !== me?.team ||
         f.time >= openingGate(f.mode) + LAUNCH_BANNER_SECONDS
       ) {
-        const label = (this.labels[count] ??= { u, x: 0, z: 0, height: 0 })
+        const label = (this.labelPool[count] ??= { u, x: 0, z: 0, height: 0 })
+        this.labels[count] = label
         label.u = u
         label.x = v.x
         label.z = v.z
@@ -428,7 +454,8 @@ export class Battle {
     this.extra?.dispose()
     this.actors.dispose()
     this.hats?.dispose()
-    this.labels.length = 0
+    this.labels.length = this.labelPool.length = 0
+    this.finaleFrame = this.lastSpectated = undefined
     this.sun.shadow.dispose()
     this.scene.clear()
   }

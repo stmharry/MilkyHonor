@@ -10,6 +10,7 @@ export interface Motion {
   step: number
   attack: number
   hurt: number
+  damage: number
   blink: number
 }
 type Pose = (bone: T.Bone, m: Motion) => void
@@ -67,6 +68,23 @@ export class Part {
       const a = tau * i / count + offset
       fn(this.at(radius * Math.sin(a), 0, radius * Math.cos(a), a), i)
     }
+  }
+
+  // An isolated plane keeps the ridges between gem cuts and roof tiles sharp.
+  face(color: number, a: Point, b: Point, c: Point, d?: Point, light = 1) {
+    const s = this.sculpt
+    const start = s.position.length / 3
+    const tint = new T.Color(color).multiplyScalar(light)
+    const v = new T.Vector3()
+    for (const point of d ? [a, b, c, d] : [a, b, c]) {
+      v.set(...point).applyMatrix4(this.transform)
+      s.position.push(v.x, v.y, v.z)
+      s.color.push(tint.r, tint.g, tint.b)
+      s.bone.push(this.joint, 0, 0, 0)
+      s.weight.push(255, 0, 0, 0)
+    }
+    s.triangles.push(start, start + 1, start + 2)
+    if (d) s.triangles.push(start, start + 2, start + 3)
   }
 
   // A sequence of horizontal elliptical sections, bottom to top. Single
