@@ -22,6 +22,7 @@ import { drawEvent } from './effects/bursts.ts'
 export class Effects {
   private readonly g: Ink
   private readonly visible = new Map<number, Unit>()
+  private readonly visibleIds: number[] = []
   private readonly clock = new EffectsClock()
   private readonly heads = new Map<number, Vec & { frame: number }>()
   private readonly spare: (Vec & { frame: number })[] = []
@@ -51,8 +52,15 @@ export class Effects {
     }
     const g = this.g
     g.begin(low)
-    this.visible.clear()
-    for (const u of f.units) {
+    // Keep the map's backing storage across repeated render frames. Drop
+    // displaced IDs before repopulating so a swap or fog change cannot leave
+    // a hidden source in the projectile or hit-effect lookup.
+    const ids = this.visibleIds
+    for (let i = 0; i < ids.length; i++) if (ids[i] !== f.units[i]?.id) this.visible.delete(ids[i])
+    ids.length = f.units.length
+    for (let i = 0; i < f.units.length; i++) {
+      const u = f.units[i]
+      ids[i] = u.id
       this.visible.set(u.id, u)
       // Soften the paving just inside the existing team ring. Keep the
       // gradient under telegraphs and skip hidden actors and the finale.
@@ -135,6 +143,7 @@ export class Effects {
     this.heads.clear()
     this.spare.length = 0
     this.visible.clear()
+    this.visibleIds.length = 0
     this.air?.dispose()
     this.g.dispose()
   }

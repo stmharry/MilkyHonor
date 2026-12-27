@@ -11,6 +11,7 @@ import {
 import type { Vec } from '../../sim/types.ts'
 
 export const TAU = Math.PI * 2
+export const crossAxes = [0, TAU / 4] as const
 export const white = new Color(0xfffcef)
 export const gold = new Color(0xffc043)
 export const mint = new Color(0x43ffae)
@@ -105,8 +106,18 @@ export class Ink {
   }
 
   private point(x: number, y: number, z: number, c: Color, a: number, light = 1) {
-    this.xyz.setXYZ(this.n, x, y, z)
-    this.color.setXYZW(this.n++, c.r * light, c.g * light, c.b * light, a)
+    const pos = this.xyz.array,
+      rgba = this.color.array
+    const i = this.n * 3,
+      k = this.n * 4
+    pos[i] = x
+    pos[i + 1] = y
+    pos[i + 2] = z
+    rgba[k] = c.r * light
+    rgba[k + 1] = c.g * light
+    rgba[k + 2] = c.b * light
+    rgba[k + 3] = a
+    this.n++
   }
 
   private tri(a: number, b: number, c: number) {

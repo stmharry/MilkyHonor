@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Mesh, Scene } from 'three'
+import { unit } from '../src/sim/units.ts'
 import type { Frame, Shot, Unit } from '../src/sim/types.ts'
 import { Effects } from '../src/view/effects.ts'
 import { EffectsClock } from '../src/view/effects/clock.ts'
@@ -74,6 +75,27 @@ function fixture() {
 
 const shot = (x: number): Shot => ({
   id: 3, team: 0, source: 1, target: 2, tag: 'attack', x, z: 0, speed: 10, end: { x: 10, z: 0 },
+})
+
+test('changing team vision drops the old projectile source even when unit order changes', () => {
+  const { effects, frame, mesh, draw } = fixture()
+  const tower = unit(1, 'tower', 0, { x: 0, z: 0 })
+  const minion = unit(2, 'melee', 1, { x: 10, z: 0 })
+  frame.units.push(tower, minion)
+  frame.shots = [shot(0)]
+  const height = () => mesh.geometry.getAttribute('position').getY(0)
+  draw(0, 0)
+  close(height(), 2.7)
+  frame.units.reverse()
+  draw(1, 0.05)
+  close(height(), 2.7)
+  frame.units.pop()
+  draw(2, 0.05)
+  close(height(), 0.72)
+  frame.units.push(tower)
+  draw(3, 0.05)
+  close(height(), 2.7)
+  effects.dispose()
 })
 
 test('projectiles keep moving across camera changes, late updates and early batches', () => {

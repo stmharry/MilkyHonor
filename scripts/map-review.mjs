@@ -69,6 +69,22 @@ try {
           const peak = Math.max(...row.draws.map((r) => r.calls))
           const triangles = Math.max(...row.draws.map((r) => r.triangles))
           rows.push({ size, quality, ...row, peak, triangles })
+          for (const { bins, calls } of row.draws) {
+            assert.equal(
+              Object.values(bins).reduce((n, x) => n + x, 0),
+              calls,
+            )
+            if (!budget) continue
+            for (const key of Object.keys(bins)) {
+              if (!key.startsWith('shadow.')) continue
+              assert.notEqual(quality, 'battery', 'A shadow pass ran in Battery')
+              assert.match(key, /^shadow\.(rig|crystal|tower|tyrant|overlord)$/)
+            }
+          }
+          if (budget && name === 'crowns') assert.deepEqual(row.hats, Array(10).fill(50))
+          if (budget && name === 'hats')
+            assert.deepEqual(row.hats.slice().sort(), [1, 1, 2, 2, 3, 3, 4, 4, 5, 5])
+          if (mode !== 'aram') assert.deepEqual(row.hats, [])
           await p.screenshot({
             path: join(dest, mode + '-' + name + '.png'),
             animations: 'disabled',

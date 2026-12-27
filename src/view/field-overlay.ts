@@ -8,6 +8,7 @@ import type { Battle } from './battle.ts'
 import { activeSignals, drawBeacons, drawRipples, type FieldBox } from './beacons.ts'
 import { FogGrid } from './fog-grid.ts'
 import { CombatLabels } from './combat-labels.ts'
+import { fitPlate, type Plate } from './nameplates.ts'
 import { overlayRatio } from './quality.ts'
 export { combatText } from './combat-labels.ts'
 
@@ -164,7 +165,7 @@ export class Overlay {
     c.restore()
   }
   private occupied = 0
-  private reserved: { x: number; y: number; w: number; h: number }[] = []
+  private reserved: Plate[] = []
   private label(at: Label, me: Unit | undefined, f: Frame, bars?: FieldBox[]) {
     const { u } = at,
       hero = champion(u),
@@ -177,46 +178,38 @@ export class Overlay {
     const size = this.size
     const w = (hero || large ? (own ? 88 : 76) : u.team === 2 ? 46 : 30) * size
     const h = (hero ? 6 : large ? 6 : 3.4) * size
-    const x = Math.round(t.x - w / 2)
-    let y = Math.round(t.y - (hero ? 24 : 14) * size)
-    const pad = (hero ? 21 : 4) * size
-    const height = (hero ? 33 : 13) * size
-    const base = y
-    // Reserve the local player's bar first. Stagger nearby heroes, and
-    // avoid putting a minion's bar across a player name in a crowded fight.
-    for (let tries = 0; tries < 5; tries++) {
-      let other
-      for (let i = 0; i < this.occupied; i++) {
-        const r = this.reserved[i]
-        if (x - pad < r.x + r.w && x + w > r.x && y < r.y + height && y > r.y - r.h) {
-          other = r
-          break
-        }
-      }
-      if (!other) break
-      if (!hero && !large) return
-      y = Math.round(other.y - other.h - 1)
-    }
-    if (!own && (base - y > height * 3 || y < 8)) return
-    if ((hero || large) && y > 0) {
-      const box = (this.reserved[this.occupied++] ??= { x: 0, y: 0, w: 0, h: 0 })
-      box.x = x - pad
-      box.y = y
-      box.w = w + pad + 4
-      box.h = height
-    }
-    if (hero && base !== y) {
+    const base = Math.round(t.y - (hero ? 24 : 14) * size)
+    const named = hero || boss(u)
+    const half = named ? 62 * size : w / 2 + 3
+    if (t.x < -half || t.x > b.surface.width + half || base > b.surface.height + 10) return
+    const plate = (this.reserved[this.occupied] ??= { x: 0, y: 0, w: 0, h: 0 })
+    plate.x = t.x - half
+    plate.y = base
+    plate.w = half * 2
+    plate.h = (hero ? 34 : named ? 32 : 17) * size
+    // The local hero is first and fixed. Other champions get the nearest
+    // free gap. Suppress a minor bar rather than covering a name or count.
+    const travel = hero ? 91 * size : large ? 32 * size : 0
+    if (
+      !own &&
+      !fitPlate(plate, this.reserved, this.occupied, b.surface.width, travel, named ? 18 * size : 8)
+    )
+      return
+    if (hero || large) this.occupied++
+    const centerX = plate.x + half
+    const x = Math.round(centerX - w / 2)
+    const y = plate.y
+    if (hero && (base !== y || Math.abs(t.x - centerX) > 3)) {
       c.strokeStyle = '#fff6d47a'
       c.lineWidth = 1
       c.beginPath()
-      c.moveTo(t.x, y + 11)
-      c.lineTo(t.x, base + 10)
+      c.moveTo(centerX, y + 10 * size)
+      c.lineTo(t.x, base + 17 * size)
       c.stroke()
     }
     if (x < -w || x > b.surface.width || y < 0 || y > b.surface.height + 10) return
     if (bars) {
       // Capture the final, staggered position including the name and level badge.
-      const half = hero || boss(u) ? 62 * size : w / 2 + 2
       const top = y - (hero || boss(u) ? 19 * size : 2)
       const box = (this.barPool[bars.length] ??= {
         x: 0,

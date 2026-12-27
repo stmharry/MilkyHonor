@@ -2,7 +2,7 @@ import type { Color } from 'three'
 import { ARAM_SHRINE_RADIUS } from '../../sim/rules.ts'
 import { heroes } from '../../sim/heroes.ts'
 import type { GameEvent, Side, Unit, Vec } from '../../sim/types.ts'
-import { gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
+import { crossAxes, gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
 import { crown, paints, style, type Paint } from './style.ts'
 import { tell } from './live.ts'
 import { slide, splash, vial } from './soy.ts'
@@ -44,7 +44,7 @@ function renew(g: Ink, p: Vec, t: number, shield: boolean) {
     const h = 0.46 + t * 1.65
     if (shield) g.gem(q, h, 0.18, 0.44, c, k)
     else
-      for (const a of [0, TAU / 4]) {
+      for (const a of crossAxes) {
         g.ribbon(g.radial(q, a, 0.23), g.radial(q, a, -0.23), h, h, 0.078, 0.078, c, Math.sqrt(k))
       }
   }
@@ -217,7 +217,8 @@ function spell(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>) {
     case 'flash': {
       const end = e.to ?? units.get(e.source) ?? e
       g.ribbon(e, end, 0.75, 0.75, 0.31 * k, 0.15 * k, gold, 0.56 * k, k)
-      for (const p of [e, end]) {
+      for (let i = 0; i < 2; i++) {
+        const p = i === 0 ? e : end
         g.arc(p, 1 + 0.5 * t, 0.25, gold, k, 0.09, 0, TAU, 0.04, 2.75 * k)
         crown(g, p, 1, 1.8 * k, paints.mouse, k, 0)
         sparks(g, p, 0.81, 1.6, gold, t, e.id, 9)
@@ -231,7 +232,8 @@ function spell(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>) {
       break
     }
     case 'execute':
-      for (const a of [-0.7, 0.7]) {
+      for (let sign = -1; sign <= 1; sign += 2) {
+        const a = sign * 0.7
         g.ribbon(g.radial(e, a, -r), g.radial(e, a, r), 1.6, 0.1, 0.34 * k, 0.06, red, k)
       }
       blast(g, e, r, paints.rooster, t, e.id)

@@ -55,6 +55,14 @@ gl.info.autoReset = false
 // is for scene inspection only. Timing trials use the uninstrumented renderer.
 const materials = new Set()
 const release = (e) => materials.delete(e.target)
+// Count the text that is actually painted. Ten tall stacks can stop at the
+// mesh limit, but every public badge must still display the owned quantity.
+const counter = []
+const fillText = CanvasRenderingContext2D.prototype.fillText
+CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+  if (this.canvas.id === 'field-ink' && /^×\d+$/.test(text)) counter.push(Number(text.slice(1)))
+  return fillText.call(this, text, ...args)
+}
 let bins = {}
 const submit = gl.renderBufferDirect
 gl.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
@@ -199,12 +207,13 @@ function render(name) {
   const draws = []
   for (let i = 0; i < 3; i++) {
     bins = {}
+    counter.length = 0
     gl.info.reset()
     battle.spectate(frame, angle, view)
     draws.push({ bins, calls: gl.info.render.calls, triangles: gl.info.render.triangles })
   }
   check()
-  return { name, mode, x, z, draws, visible: battle.labels.length, ...gl.info.memory }
+  return { name, mode, x, z, draws, visible: battle.labels.length, hats: counter.slice(), ...gl.info.memory }
 }
 function close() {
   battle.dispose()

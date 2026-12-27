@@ -16,6 +16,7 @@ import { Ink } from './effects/ink.ts'
 import { zone } from './effects/live.ts'
 import { Overlay, pitch, type Label } from './field-overlay.ts'
 import { Puppets } from './puppets.ts'
+import { compactCrowd } from './quality.ts'
 import { BattleShadows, daylight, type Surface } from './surface.ts'
 import { makeTerrain } from './terrain.ts'
 
@@ -328,6 +329,7 @@ export class Battle {
       ages.castAge = feedback?.castAge ?? Math.max(0, now - me.lastCastAt)
     }
     let count = 0
+    const crowd = compactCrowd(tier, this.surface.detail, this.ppm * this.surface.gl.getPixelRatio())
     this.actors.begin(low)
     this.hats?.begin()
     for (const u of f.units) {
@@ -338,7 +340,8 @@ export class Battle {
       const bottom = u.hats ? this.ppm * Math.min(11, 4.5 + 0.5 * u.hats) : bleed
       if (t.x < -bleed || t.y < -bleed || t.x > w + bleed || t.y > h + bottom) continue
       const own = u.id === me?.id
-      const compact = low || (!own && !!u.hero && dist(u, this.focus) > 10)
+      const target = (me?.target ?? view?.lock) === u.id
+      const compact = low || (!own && !target && !!u.hero && (crowd || dist(u, this.focus) > 10))
       const p = this.actors.take(u, compact)
       const { group, actor, piece, ring } = p
       const root = (actor ?? piece!).root
@@ -372,7 +375,6 @@ export class Battle {
         }
       }
       p.seen = f.time
-      const target = (me?.target ?? view?.lock) === u.id
       ring.visible = champion(u) || target
       ring.color = target ? 4 : own ? 2 : u.team === 2 ? 3 : u.team
       ring.radius = (actor ? 1.14 * size : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1)

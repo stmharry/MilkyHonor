@@ -1,10 +1,12 @@
 import { arenas } from '../../sim/maps.ts'
 import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN, FOUNTAIN_RADIUS, openingGate } from '../../sim/rules.ts'
 import type { Frame, Side, Shot, Unit, Vec, Wall, Zone } from '../../sim/types.ts'
-import { TAU, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
+import { TAU, crossAxes, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
 import { crown, paints, style, type Paint } from './style.ts'
 import { cauldron, herbalFog } from './soy.ts'
 import { active, equipmentStatus } from './equipment.ts'
+
+const teams = [0, 1] as const
 
 export function fountainGates(g: Ink, f: Frame, now: number) {
   const open = openingGate(f.mode)
@@ -19,7 +21,7 @@ export function fountainGates(g: Ink, f: Frame, now: number) {
   const beat = Math.max(0, Math.cos(TAU * now)) ** 6
   const h = (1.45 + 0.17 * beat) * fade
   const count = g.low ? 4 : 8
-  for (const team of [0, 1] as const) {
+  for (const team of teams) {
     const p = arenas[f.mode].bases[team]
     const { base, accent } = style(undefined, team)
     // A soft inward wash and bright foot keep the boundary visible from above.
@@ -64,7 +66,7 @@ export function shrine(g: Ink, p: Vec, now: number, readyAt: number, time: numbe
         g.gem(g.radial(p, now * 0.95 + (j * TAU) / 4, 0.83), h + 0.08, 0.086, 0.16, gold, 0.95, now)
   }
   // An inset plus sign stays readable at both camera angles and low resolution.
-  for (const a of [0, TAU / 4]) {
+  for (const a of crossAxes) {
     const p1 = g.radial(p, a, 0.52)
     const p2 = g.radial(p, a, -0.52)
     g.ribbon(p1, p2, h, h, 0.21, 0.21, charging ? ink : mint, 0.97)

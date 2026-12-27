@@ -18,6 +18,13 @@ export function shadowSize(tier: RenderTier, compact: boolean) {
   return tiers[compact && tier === 0 ? 1 : tier].shadow
 }
 
+// The small mesh retains the painted bands, eyes and joints. At 28 render
+// pixels per metre a typical companion is only about 50 pixels tall. Avoid
+// spending the shadow pass on subpixel curves in those small silhouettes.
+export function compactCrowd(tier: RenderTier, detail: boolean, pixelsPerMetre: number) {
+  return !detail && pixelsPerMetre < (tier === 0 ? 28 : 39)
+}
+
 /** Auto changes resolution first, preserving the shadow shaders for moderate load.
  * Use whole windows to avoid reacting to a single slow upload or a tab switch. */
 export class RenderBudget {

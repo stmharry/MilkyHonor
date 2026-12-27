@@ -1,14 +1,16 @@
 import { Color } from 'three'
 import type { GameEvent, Status, Unit, Vec } from '../../sim/types.ts'
-import { gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
+import { crossAxes, gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
 
 const crimson = new Color(0xf51851)
 const ember = new Color(0xff7929)
 const violet = new Color(0xb27aff)
 const lime = new Color(0xc6ff43)
+const slashes = [-0.8, 0.8] as const
+const eyelids = [-TAU / 4, TAU / 4] as const
 
 function cross(g: Ink, p: Vec, y: number, size: number, opacity: number) {
-  for (const a of [0, TAU / 4]) {
+  for (const a of crossAxes) {
     g.ribbon(g.radial(p, a, -size), g.radial(p, a, size), y, y, size * 0.32, size * 0.32, mint, opacity)
   }
 }
@@ -52,7 +54,7 @@ function pulse(g: Ink, e: GameEvent, t: number, hostile: boolean) {
   // battlefield independently of any units revealed by the pulse.
   const y = 2.16 + t * 0.4
   const half = Math.acos(0.9 / 1.65)
-  for (const a of [-TAU / 4, TAU / 4]) {
+  for (const a of eyelids) {
     g.arc(g.radial(e, a, -0.9), 1.65, 0.17, white, k, y, a - half, 2 * half, 1, 0, true)
   }
   const pupil = g.radial(e, 0, -0.55 * Math.cos(TAU * t))
@@ -116,7 +118,7 @@ function link(g: Ink, e: GameEvent, t: number) {
 function cut(g: Ink, e: GameEvent, t: number) {
   const venom = e.tag === 'item-venom',
     k = 1 - t
-  for (const a of [-0.8, 0.8]) {
+  for (const a of slashes) {
     g.ribbon(g.radial(e, a, -1), g.radial(e, a, 1), 1.54, 0.42, 0.22 * k, 0.03, venom ? lime : crimson, k)
     if (venom) g.gem(g.radial(e, a, 0.84), 0.55 - t * 0.3, 0.14, 0.2, lime, k)
   }
@@ -125,7 +127,8 @@ function cut(g: Ink, e: GameEvent, t: number) {
 function orbit(g: Ink, e: GameEvent, t: number) {
   const shadow = e.tag === 'item-shadow',
     k = 1 - t
-  for (const a of [3 * t, Math.PI + 3 * t]) {
+  for (let i = 0; i < 2; i++) {
+    const a = 3 * t + Math.PI * i
     const r = 0.92 + k * 0.61
     g.arc(e, r, 0.35, shadow ? ink : violet, k, 0.5 + t, a, 2.6, 1, 0.27, true)
     g.gem(g.radial(e, a + 2.1, r), 0.64 + t, 0.17, 0.27, shadow ? crimson : white, k)
@@ -173,7 +176,7 @@ function drain(g: Ink, e: GameEvent, t: number, hostile: boolean) {
 function feast(g: Ink, e: GameEvent, t: number) {
   const claw = e.tag === 'item-fang',
     k = 1 - t
-  for (const i of [-1, 0, 1]) {
+  for (let i = -1; i <= 1; i++) {
     const a = claw ? -0.55 : (i * TAU) / 3 + t
     const p = claw ? g.radial(e, 1, 0.28 * i) : e
     g.arc(p, 0.97 + k * 0.4, 0.23, claw ? crimson : gold, k, 0.25 + t, a - 0.83, 1.66, 1, 0.43, true)
@@ -247,7 +250,7 @@ export function equipmentStatus(g: Ink, u: Unit, now: number) {
   if (active(u, now, 'grievous')) {
     const mark = g.radial(u, 0, r)
     const y = u.hero ? 1.65 : 1.1
-    for (const a of [-0.8, 0.8]) {
+    for (const a of slashes) {
       const from = g.radial(mark, a, -0.38),
         to = g.radial(mark, a, 0.38)
       g.ribbon(from, to, y, y, 0.13, 0.13, ink, 0.86)
@@ -261,8 +264,10 @@ export function equipmentStatus(g: Ink, u: Unit, now: number) {
   }
   if (active(u, now, 'fang') && u.moving) {
     const back = Math.atan2(u.dir.z, u.dir.x) + Math.PI
-    for (const a of [back - 0.38, back + 0.38])
+    for (let sign = -1; sign <= 1; sign += 2) {
+      const a = back + sign * 0.38
       g.ribbon(g.radial(u, a, r), g.radial(u, a, r + 0.85), 0.38, 0.13, 0.14, 0, crimson, 0.93, 0.1)
+    }
   }
   if (active(u, now, 'sunbow')) {
     const a = Math.atan2(u.dir.z, u.dir.x)
@@ -272,7 +277,8 @@ export function equipmentStatus(g: Ink, u: Unit, now: number) {
     g.arc(u, u.stats.range, 0.085, gold, 0.64, 0.09, a - 0.28, 0.56, 1, 0, true)
   }
   if (active(u, now, 'shadow')) {
-    for (const a of [now * 7, now * 7 + Math.PI]) {
+    for (let i = 0; i < 2; i++) {
+      const a = now * 7 + Math.PI * i
       g.arc(u, r + 0.15, 0.2, ink, 0.9, 0.51, a, 1.5, 1, 0.18, true)
       g.gem(g.radial(u, a + 1.15, r + 0.1), 0.6, 0.12, 0.17, crimson, 0.9)
     }

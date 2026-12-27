@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { RenderBudget, overlayRatio } from '../src/view/quality.ts'
+import { compactCrowd, RenderBudget, overlayRatio } from '../src/view/quality.ts'
+
+test('crowd detail tracks actual render pixels per metre and preserves the Detail setting', () => {
+  const phone = 393 / 17.5
+  assert.equal(compactCrowd(0, false, phone), true)
+  assert.equal(compactCrowd(0, false, phone * 2), false)
+  assert.equal(compactCrowd(1, false, phone * 1.5), true)
+  assert.equal(compactCrowd(0, true, phone), false)
+  assert.equal(compactCrowd(0, false, 900 / 17.5), false)
+  assert.equal(compactCrowd(0, false, 720 / 30), true)
+})
 
 function run(q: RenderBudget, fps: number, seconds: number, workMs = 5) {
   for (let i = 0; i < fps * seconds; i++) q.sample(1 / fps, workMs)

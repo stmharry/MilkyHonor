@@ -58,7 +58,7 @@ function leg(r:Rig,s:number,cue:Strut,hip:number,body:number,seams:Map<number,nu
     // Let the broad sole rock from its heel to the leading edge.
     const dx=sin(swing),dy=cos(swing)
     let pivot=0
-    for(const [y,,rz,z] of sole)pivot=max(pivot,(.38-y)*dy+(z-.045)*dx+rz*abs(dx))
+    for(const row of sole)pivot=max(pivot,(.38-row[0])*dy+(row[3]-.045)*dx+row[2]*abs(dx))
     foot.position.y=pivot+.089*walk*max(0,s*sin(step))+.064*lift+.092*tuck
     foot.position.z=.045+.175*lift-.12*tuck
   })
