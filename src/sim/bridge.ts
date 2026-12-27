@@ -1,4 +1,5 @@
-import { CHOICE_SECONDS, augments, deal, has, stages, type Augment } from './augments.ts'
+import { CHOICE_SECONDS, augmentIds, augments, deal, has, stages, type Augment } from './augments.ts'
+import { roll, type BotStyle } from './bots/style.ts'
 import { items } from './items/catalog.ts'
 import { heroes } from './heroes.ts'
 import type { Game } from './game.ts'
@@ -27,9 +28,17 @@ export function choose(g: Game, u: Unit, action: Action) {
   g.event('effect', u, u, { tag: 'augment-' + id, radius: 2 })
 }
 
-export function preferred(u: Unit, role: ClassId): Slot {
+const favorites: Readonly<Record<BotStyle['archetype'], readonly Augment[]>> = {
+  brawler: ['shredder', 'colossus', 'last', 'blood', 'phantom'],
+  guardian: ['frost', 'cheer', 'thorn', 'barrier', 'bunker'],
+  splitter: ['goose', 'chain', 'tempo', 'hatter'],
+  skirmisher: ['drift', 'micro', 'bomber', 'surge', 'refill'],
+  tactician: ['fountain', 'overdrive', 'reload', 'comet'],
+}
+
+export function preferred(u: Unit, role: ClassId, style?: BotStyle): Slot {
   const cards = u.offer!.choices
-  const weight = (id: Augment) => {
+  const fit = (id: Augment) => {
     const natural = augments[id].likes.includes(role) ? 4 : 0
     if (id === 'hatter' && u.hats) return 5 + u.hats
     // Gold hands often arrive while a bot is saving for its second item.
@@ -49,12 +58,20 @@ export function preferred(u: Unit, role: ClassId): Slot {
     if (id === 'surge' && u.stats.crit > 0.75) return 2
     return natural
   }
+  const weight = (id: Augment) => {
+    const base = fit(id)
+    if (!style || base < 0) return base
+    // Break ties by card, independent of both slot order and the deck RNG.
+    // A growth specialist can invest in Hatter even before buying a hat.
+    const bonus = favorites[style.archetype].includes(id) ? (id === 'hatter' ? 5 : 3) : 0
+    return base + bonus + roll(style.key, 64, augmentIds.indexOf(id))
+  }
   let best: Slot = 0
   for (const i of [1, 2] as const) if (weight(cards[i]) > weight(cards[best])) best = i
   return best
 }
 
-export function bridgeTurn(g: Game, u: Unit, seed: number, ai: boolean) {
+export function bridgeTurn(g: Game, u: Unit, seed: number, ai: boolean, style?: BotStyle) {
   const now = g.world.time
   const round = u.augments!.length
   const stage = stages[round]
@@ -62,7 +79,7 @@ export function bridgeTurn(g: Game, u: Unit, seed: number, ai: boolean) {
   const hand = (u.offer ??= deal(seed, u.id, round, now))
   // An abandoned human seat keeps its hand until the original deadline.
   if (now < hand.until - (ai ? CHOICE_SECONDS - 1 : 0)) return
-  const slot = preferred(u, heroes[u.hero!].role)
+  const slot = preferred(u, heroes[u.hero!].role, ai ? style : undefined)
   choose(g, u, { type: 'augment', level: hand.level, slot })
 }
 

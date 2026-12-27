@@ -33,6 +33,16 @@ Choose 經典峽谷 (5v5) or 單挑訓練場 (1v1) to pick any of the 17 family 
 - Buy and sell until you first leave the fountain each life, or while dead. You can still plan purchases at any time. There is no recall or fountain healing. Four shrines open at 18 seconds and recharge 32 seconds after use. A pickup restores 24% HP and 32% mana, with half that benefit for nearby allies within 4.6 metres.
 - ARAM is unranked. Completed LAN rounds count toward the host's party board. The TV director and commentator follow shrine contests, team fights and the final push.
 
+### 電腦隊友 · Playing with bots · 电脑队友
+
+經典峽谷的電腦隊友看得到哪裡，就守到哪裡。外塔和二塔通常有一到兩人回防，高地塔有兩到三人。近的用走的，遠的分批回城。同樣是對抗路奶蛙，這一局可能先回防，下一局可能帶兵換塔。想集結或撤退時，用隊伍信號叫附近的隊友。
+
+In Classic, bots respond to threats the team can see. One or two usually cover an outer or inner tower and two or three cover high ground. Nearby defenders walk back and distant ones recall in stages. Your Clash Frog might cover the tower in one match and push a wave into the enemy base in the next. Use team signals to call nearby bots to gather or retreat.
+
+经典峡谷的电脑队友只会应对队伍视野内的威胁。外塔和二塔通常有一到两人回防，高地塔有两到三人。近的走过去，远的分批回城。同样是对抗路奶蛙，这一局可能先回防，下一局可能带兵换塔。想集结或撤退时，用队伍信号叫附近的队友。
+
+### 難度 · Difficulty · 难度
+
 Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. The home selection applies to duels, solo 5v5 and ranked. The room host chooses separately for all LAN players. Bonuses use the complete hero build, including equipment and Arcana.
 
 | 難度 · Level | Human HP, attack, magic power | Bot HP, attack, magic power | Bot armor and magic resistance |
@@ -174,7 +184,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.13.1/MilkyHonor-1.13.1.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v7. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.14.0/MilkyHonor-1.14.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v7. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 

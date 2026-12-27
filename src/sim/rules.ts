@@ -21,6 +21,7 @@ export const canyonSiege = 720
 export const rallyRune = (f: Pick<Frame, 'mode' | 'time'>) => f.mode === 'duel' && f.time >= 390
 
 export const FOUNTAIN_RADIUS = 4.2
+export const RECALL_SECONDS = 3.5
 export const LAUNCH_BANNER_SECONDS = 1.15
 export const openingGate = (mode: Mode) => (mode === 'duel' ? 2 : 3)
 

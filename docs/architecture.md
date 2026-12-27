@@ -19,6 +19,16 @@ Meters with origin NW, +x east, +z south. Blue 0, red 1, camps 2. Duel 64×30, o
 * ui/icons.ts catalog uses heroId + '-' + ('p'|'0'|'1'|'2') for abilities. Spells by id. General names attack,last,push,heal,recall,active,close,settings,sound,mute,exit,shop,coin,score,lock,duel,classic,ranked,room,play,back,left,right,clash,mid,farm,jungle,roam,crystal,tower,skull,shield,sword,star,rune,bag,wardrobe,check,plus,minus,info,save,load,fullscreen,help,eye,clock,pause,heart. Item names 'item-' + id. Unknown keys must have an intentional fallback.
 * meta/profile.ts and meta/panels.ts own versioned progression, rank, stats, report, backup, preparations and cosmetics. net/client.ts and server/ own protocol, rooms and server. See supplemental interfaces in src when introduced.
 
+## Bot decisions
+
+`Game` creates one `Bots` controller per match. Before the first purchase, each side draws brawler, guardian, splitter, skirmisher and tactician once each in a five-seat game. Hero class and lane affect the odds. Match seed, side and unit ID determine the draw independently of input order and the combat RNG. Smooth samples interpolate between personal time windows. A disconnected player keeps their stats, items and build.
+
+Each team plans from its visible units. The defense planner counts each attacker at one fort, prioritizes the crystal, weighs tower health and siege pressure, and credits nearby human defenders. It retains the friendly post and departure time. Targets are selected again from current vision. Bots compare walking with the recall channel plus the walk from spawn. An escorted splitter can trade a vulnerable structure. During a crystal emergency that requires an enemy crystal within two basic hits.
+
+Group timing, main lane and side assignments vary with the seed, wave pressure and surviving teammates. A jungler remembers visited camp coordinates and can abandon a raid when a defender appears. The observer, the room server and the offline client share the same simulation. No bot traits travel over the wire.
+
+Run `node --import tsx --test tests/bot-*.test.ts tests/aram-styles.test.ts` for mirror matches, seed variation, role decisions, fog, recall timing, legal purchases and bridge choices.
+
 ## Terrain and steering
 
 Keep at least 2.8 world units of clearance between rocks or to the arena edge. Adjacent parts of a solid ridge overlap by at least 0.3. The four river entrances in Classic need at least 3.4 units of clearance. Geometry tests also check the widest playable hero. Use `npm run test:terrain` to drive the actual touch joystick through the western entrance in a loopback room.
@@ -66,7 +76,7 @@ Each life has a purchase window. The host latches the first departure, resets th
 
 ### Equipment and match plans
 
-- At spawn, bots choose a preset using their assigned lane, arena and public hero roster. A forced off-role pick can use an economy-free Duel build with the appropriate starter for Jungle or Roam. An explicit build takes priority, including during a disconnect. Bots buy through the player transaction path and can trade a spent shell for Preserver.
+- At spawn, bots weight presets by playstyle, assigned lane, arena and public hero roster. A forced off-role pick can use an economy-free Duel build with the appropriate starter for Jungle or Roam. An explicit build takes priority, including during a disconnect. Bots buy through the player transaction path and can trade a spent shell for Preserver.
 - `sim/items/catalog.ts` contains 67 finished items, 17 ordinary parts, the three starter items and the spent shell. `sim/items/presets.ts` supplies four independent six-slot arrays per hero and mode. The v1 profile accepts the original build plus an optional preset index. High Vamp uses index 3 so earlier choices keep their meaning. Loadouts send the actual six IDs to the room host. The in-match selector changes only the local quick-buy route.
 - `sim/items/vamp.ts` calculates healing on actual damage before takedown rewards. Equipment and temporary bonuses have a combined 85% ceiling per rate. Combat applies healing modifiers once before splitting real health restored from excess basic lifesteal. The latter can fill Bloodsipper's 15% layer. The displayed shield is the total, `shieldUntil` times the ordinary portion and `buffs.drinker` tracks the other portion's value and deadline. The earlier deadline absorbs damage first. The shield pool remains capped at 80% of maximum health.
 - Resolve a swap against a copy of the inventory with the selected item sold. The server checks the expected old ID, six-slot count, 60% refund, receipt price after credit for remaining parts, team discount, active and shell restrictions, and ARAM access. One accepted action changes inventory and gold together, refreshes stats once and produces one buy event. A stale order has no effect.

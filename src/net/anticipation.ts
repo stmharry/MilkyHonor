@@ -1,4 +1,5 @@
 import type { Action, Frame, GameEvent, Unit } from '../sim/types.ts'
+import { RECALL_SECONDS } from '../sim/rules.ts'
 import type { ActionCue, Feedback } from './feedback.ts'
 import { planAction } from './plan-action.ts'
 
@@ -76,7 +77,7 @@ export class Anticipation implements Feedback {
       me.lastCastAt = e.time
       me.lastSlot = e.slot!
     }
-    if (e.type !== 'buy') me.recallUntil = e.type === 'recall' ? e.time + 3.5 : 0
+    if (e.type !== 'buy') me.recallUntil = e.type === 'recall' ? e.time + RECALL_SECONDS : 0
   }
 
   facing(afterSeq: number) {

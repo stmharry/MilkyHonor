@@ -96,12 +96,13 @@ export class Game {
   private sequence = 0
   private byId = new Map<number, Unit>()
   private humans = new Set<number>()
-  private bots = new Bots()
+  private readonly bots: Bots
   private signals = new TeamSignals()
   private difficulty: NonNullable<Options['difficulty']>
 
   constructor(opts: Options) {
     this.deckSeed = this.seed = opts.seed ?? 157
+    this.bots = new Bots(this.deckSeed)
     this.difficulty = opts.difficulty ?? 'normal'
     this.arena = arenas[opts.mode]
     this.world = {
@@ -122,13 +123,17 @@ export class Game {
     }
     const picks = lineup(opts, () => this.random())
     for (const p of picks) {
-      if (p.bot && !p.build?.length) p.build = botBuild(p, opts.mode, picks)
       const u = addPlayer(this.uid(), p, this.arena, this.difficulty)
       this.add(u)
       this.world.roster.push(u)
       this.players.push(u.id)
       if (!u.bot) this.humans.add(u.id)
-      if (opts.mode === 'aram') bridgeTurn(this, u, this.deckSeed, u.bot)
+    }
+    // Deal styles against complete allied lineups before the first buy.
+    for (const [i, u] of this.world.roster.entries()) {
+      const style = u.bot ? this.bots.style(this.world, u) : undefined
+      if (u.bot && !picks[i].build?.length) u.build = botBuild(picks[i], opts.mode, picks, style)
+      if (opts.mode === 'aram') bridgeTurn(this, u, this.deckSeed, u.bot, style)
     }
     this.combat = new Combat(this)
     this.orders = new Orders(this)
@@ -419,7 +424,7 @@ export class Game {
       const observed = new Map<number, Unit>()
       for (const u of w.roster)
         if (w.mode === 'aram' && u.bot && !alive(u) && !this.humans.has(u.id)) {
-          const action = botPurchase(u, discount(w, u.team))
+          const action = botPurchase(u, discount(w, u.team), this.bots.style(w, u))
           if (action) this.orders.input(u, { action })
         } else if (u.bot && alive(u)) {
           const team = u.team as Team
@@ -444,7 +449,10 @@ export class Game {
     this.field.separate()
     if (w.mode === 'aram')
       for (const u of w.roster) {
-        if (w.winner === null) bridgeTurn(this, u, this.deckSeed, u.bot && !this.humans.has(u.id))
+        if (w.winner === null) {
+          const ai = u.bot && !this.humans.has(u.id)
+          bridgeTurn(this, u, this.deckSeed, ai, ai ? this.bots.style(w, u) : undefined)
+        }
         if (alive(u) && !u.state.aramLeftBase && !canShop(this.arena, u)) u.state.aramLeftBase = 1
       }
   }

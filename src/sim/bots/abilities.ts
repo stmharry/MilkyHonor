@@ -12,6 +12,7 @@ export interface Fight {
   foe?:Unit
   target?:Unit
   danger:boolean
+  side?:number
   escape:Vec
   retreat:boolean
   difficulty:Difficulty
@@ -37,7 +38,7 @@ export function utility({f,u,friends,foe,target,danger,escape,retreat,difficulty
 }
 
 export function ability(ctx:Fight):Action|undefined {
-  const {f,u,friends,foe,target:v,danger,escape,retreat,difficulty,safe}=ctx
+  const {f,u,friends,foe,target:v,danger,escape,retreat,difficulty,safe,side=1}=ctx
   const kit=heroes[u.hero!]
   const novice=difficulty==='novice'
   const ready=(slot:Slot)=>u.cd[slot]<=0 && u.mp>=kit.skills[slot].cost
@@ -138,7 +139,7 @@ export function ability(ctx:Fight):Action|undefined {
     case 'rabbit': {
       if(can(1)) return cast(1,v,v)
       if(!novice && u.attackCd>.2 && d<8 && !(u.state.rabbitReady>f.time)){
-        const to=add(u,rotate(dir(v,u),d<4?.45:1.8),3)
+        const to=add(u,rotate(dir(v,u),side*(d<4?.45:1.8)),3)
         if(safe(to)){
           if(major && ready(2)) return cast(2,to)
           if(ready(0)) return cast(0,to)
@@ -155,7 +156,7 @@ export function ability(ctx:Fight):Action|undefined {
       if(major && can(2)) return cast(2,lead(.4))
       if(can(0)) return cast(0,v)
       if(!novice && major && ready(1) && u.attackCd>.25 && d<7){
-        const to=add(u,rotate(dir(v,u),d<4?.35:1.6),3.4)
+        const to=add(u,rotate(dir(v,u),side*(d<4?.35:1.6)),3.4)
         if(safe(to)) return cast(1,to)
       }
       break
