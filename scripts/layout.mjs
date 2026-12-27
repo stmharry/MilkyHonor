@@ -26,6 +26,7 @@ const viewports = {
   desktop: [1440, 900],
   tv: [1600, 900],
   compact: [568, 320],
+  short: [480, 270],
   tiny: [320, 568],
   narrow: [360, 740],
   phone: [390, 844],
@@ -76,7 +77,7 @@ function returningProfile() {
       reward: won ? 100 : 50,
     }
   })
-  return JSON.stringify({ ...profile.save, history, stars: 23, protection: 75, coins: 12580 })
+  return JSON.stringify({ ...profile.save, history, stars: process.env.LONG_RANK ? 513 : 23, protection: 75, coins: 12580 })
 }
 const makeHost = () =>
   createHost(
@@ -179,6 +180,7 @@ function layout() {
   const landmarks = {}
   for (const selector of [
     '#spot',
+    '.home-head',
     '.brand',
     '#menu .tools',
     '.utility',
@@ -193,6 +195,8 @@ function layout() {
     '.boutique',
     '.bp',
     '.aram-draft',
+    '[data-aram-bench]',
+    '.aram-rules',
     '.ml-table',
     '.ml-invitation',
     '.ml-foot',
@@ -338,6 +342,14 @@ await playTest(
           await ready(p)
         }
         if (openAfterResize) await openAfterResize()
+        // Blink can keep the last tapped tab :active through the first few
+        // frames. Read its resting target, after the press transition ends.
+        if (name.startsWith('home-settings')) {
+          await p.waitForFunction(() => !document.querySelector('[data-settings-tab]:active'))
+          await p.evaluate(() => Promise.allSettled(
+            [...document.querySelectorAll('[data-settings-tab]')].flatMap(tab => tab.getAnimations().map(a => a.finished)),
+          ))
+        }
         assert.equal(await p.locator('.rotate-view[open]').count(), 0)
         if(!process.env.PREVIOUS_CLIENT)await noNative(p)
         const report = await p.evaluate(layout)
@@ -345,6 +357,13 @@ await playTest(
         await p.screenshot({ path: path + '.png', animations: 'disabled', scale: 'css', timeout: 60000 })
         if (!process.env.PREVIOUS_CLIENT && name === 'home') {
           assert.equal(Object.keys(report.clearance).length, 6, 'Missing header at ' + path)
+          const [left, , width] = report.landmarks['.home-head'].rect
+          const [x, , w] = report.landmarks['.utility'].rect
+          assert(x + w <= left + width + 0.5, 'Header extends into the safe inset at ' + path)
+        }
+        if (!process.env.PREVIOUS_CLIENT && name === 'draft-aram') {
+          const [, y, , h] = report.landmarks['[data-aram-bench]'].rect
+          assert(report.landmarks['.aram-rules'].rect[1] >= y + h, 'Rules cover the ARAM bench at ' + path)
         }
         if (!process.env.PREVIOUS_CLIENT) {
           for (const [pair, gap] of Object.entries(report.clearance))
@@ -397,7 +416,7 @@ await playTest(
     for (lang of locales) {
       assert(['tw', 'en', 'cn'].includes(lang))
       await resize(...start)
-      if (extended)
+      if (extended || process.env.LONG_RANK)
         await page.evaluate(([key, data]) => localStorage.setItem(key, data), [SAVE_KEY, returningProfile()])
       await go(page, site)
       await tap('[data-lang=' + lang + ']')

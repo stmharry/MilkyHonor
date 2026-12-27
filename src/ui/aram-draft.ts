@@ -164,10 +164,12 @@ export class AramDraft {
     const hero = heroes[id]
     const name = tr(prefs.lang, hero.name)
     const label = name + ' · ' + tr(prefs.lang, roles[hero.role])
+    // The first distinctive word fits a single line on a 480 px phone.
+    const brief = prefs.lang === 'en' ? name.replace(/^Milky? /, '').split(' ')[0] : name.slice(0, 3)
     const tag = bench ? 'button' : 'div'
-    return `<${tag} class="aram-card" ${bench ? `data-aram-bench="${id}"` : `data-aram-ally="${id}"`}
+    return `<${tag} class="aram-card" ${bench ? `data-aram-bench="${id}" aria-label="${label}"` : `data-aram-ally="${id}"`}
         style="--aura:${hero.color}" title="${label}">
-      <img src="${portrait(id)}" alt=""><span>${name}</span>
+      <img src="${portrait(id)}" alt=""><span><i>${name}</i><i>${brief}</i></span>
     </${tag}>`
   }
 

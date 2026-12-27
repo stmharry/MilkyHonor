@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
-import { button, games, makeHost, mobile, until, watchSeat } from './party-engine.mjs'
+import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 
 const copy = {
   tw: ['請將裝置轉為橫向', '若畫面沒有自動旋轉，請先關閉控制中心的「直向鎖定」。'],
@@ -110,6 +110,12 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       await tap('.ml-arena[data-mode=duel]')
       await tap('.ml-actions .ml-gold')
       await page.locator('.ml-code b').waitFor()
+      // Rendering a rotated software frame can take several game seconds.
+      // Park the rival at spawn so an unrelated takedown cannot consume
+      // the first movement key. Keep the actual clock, gate and orders.
+      tick.next = (g) => {
+        for (const unit of g.world.roster) if (unit.bot) g.setBot(unit.id, false)
+      }
       await tap(button)
       await page.locator('.mh-root').waitFor()
       await ready()
@@ -155,6 +161,7 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       await page.evaluate(() => hold('pointerup', 112))
       assert.equal(await page.locator('.mc-stick.mc-drag').count(), 0)
       assert(await page.evaluate(() => window.keptScene === document.getElementById('scene')))
+      assert(self.hp > 0 && self.score.deaths === 0, 'rotation test must keep the local player alive')
       await page.keyboard.down('d')
       await until(() => !!stick(), 'moving again after turn')
       await page.keyboard.up('d')

@@ -392,6 +392,8 @@
     margin-left: auto;
   }
   #menu .home-head .tools {
+    flex: 0 1 auto;
+    min-width: calc(4 * var(--tap));
     border-radius: 0.8em;
     gap: 0;
     background: linear-gradient(136deg, #12445af5, #06283deb);
@@ -400,6 +402,13 @@
   #menu .tools button {
     position: relative;
     text-shadow: 0 1px 2px #041d2f;
+  }
+  #menu .home-head .tools button span,
+  #menu .home-head .tools button::after {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   #menu .tools button + button::before {
     content: '';
@@ -447,23 +456,36 @@
     display: none;
   }
 }
-@container home-strip (max-width: 731px) {
+@container home-strip (max-width: 885px) {
   #menu .home-head .utility:has(.pad-badge) .funds {
     display: none;
   }
 }
-@container home-strip (max-width: 675px) {
+@container home-strip (max-width: 800px) {
   #menu .home-head .utility .funds {
     display: none;
   }
+}
+@container home-strip (max-width: 695px) {
   #menu .home-head .brand {
     font-size: min(7.6vh, 3.6cqw);
   }
   #menu .home-head .tools {
     padding: 0;
   }
+  #menu .home-head .tools button {
+    padding-inline: 0;
+  }
 }
-@container home-strip (max-width: 640px) {
+@container home-strip (max-width: 755px) {
+  #menu .home-head .tools button:is([data-meta='rank'], [data-meta='prep']) span {
+    display: none;
+  }
+  #menu .home-head .tools button:is([data-meta='rank'], [data-meta='prep'])::after {
+    content: attr(data-short);
+  }
+}
+@container home-strip (max-width: 658px) {
   #menu .home-head .utility:has(.pad-badge) [data-act='help'] {
     display: none;
   }
@@ -481,5 +503,14 @@
   }
   #menu .home-head .brand {
     font-size: min(7.6vh, 3.5cqw);
+  }
+}
+/* Settings → Display keeps language switching available on short phones. */
+@container home-strip (max-width: 515px) {
+  #menu .home-head .utility .locales {
+    display: none;
+  }
+  #menu .home-head [data-act='help'] {
+    display: flex;
   }
 }

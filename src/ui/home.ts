@@ -194,6 +194,7 @@ export class Home {
       h = heroes[id]
     const t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
     this.profile.lang = l
+    const shortcuts = [this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')]
     document.documentElement.lang = l === 'tw' ? 'zh-Hant' : l === 'cn' ? 'zh-Hans' : 'en'
     document.body.dataset.page = 'home'
     this.host.hidden = false
@@ -231,7 +232,11 @@ export class Home {
         <h1 data-copy="${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}">${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}</h1>
         <span>Honor of Milky</span>
       </header>
-      ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => `<button data-meta="${k}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${[this.profile.rank(), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')][i]}</span></button>`).join('')}</nav>` : ''}
+      ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => {
+        const label = shortcuts[i]
+        const short = k === 'rank' ? label.split(' ').at(-1) : k === 'prep' ? t('備戰', 'Prep', '备战') : label
+        return `<button data-meta="${k}" aria-label="${label}" title="${label}" data-short="${short}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${label}</span></button>`
+      }).join('')}</nav>` : ''}
       <nav class="utility">
         ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe">${icon('coin', 21)} ${this.profile.coins}</button>` : ''}
         <div class="locales" aria-label="Language">${(['tw', 'en', 'cn'] as const).map((k, i) => `<button data-lang="${k}" aria-pressed="${l === k}">${['繁', 'EN', '简'][i]}</button>`).join('')}</div>

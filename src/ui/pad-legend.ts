@@ -71,7 +71,7 @@ export function showLegend(
   const obstacles = [
     ...list,
     ...root.querySelectorAll(
-      'button:disabled,.brand,.release,.hero-copy h2,header h1,header h2,footer small,.ml-code,.ml-status,.ml-summary,.ml-rule,.ml-foot .ml-note,.ml-foot .ml-error,.bc-board,.bc-channel,.bc-session,.bc-bottom,.bp-call,.bp-top nav,.bp-top b,.bp-bans,.aram-top h1',
+      'button:disabled,.brand,.release,.hero-copy,header h1,header h2,footer small,.ml-code,.ml-status,.ml-summary,.ml-rule,.ml-foot .ml-note,.ml-foot .ml-error,.bc-board,.bc-channel,.bc-session,.bc-bottom,.bp-call,.bp-top nav,.bp-top b,.bp-bans,.aram-top h1,.aram-top > b,.aram-title h2,.aram-card,.aram-rules,.aram-board h3',
     ),
   ]
   // Seats and spells can scroll behind the fixed room footer. Only their
