@@ -1,1 +1,0 @@
-export{t as Panels}from"./panels-BDi6FnDQ.js";
