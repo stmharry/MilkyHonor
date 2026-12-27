@@ -13,6 +13,7 @@ import {
 } from './sim/types.ts'
 import type { Quality } from './view/surface.ts'
 import { musicMode, type MusicMode } from './view/music.ts'
+import { faceProfiles, validFace, type FaceProfile, type PadFace } from './ui/control/pad-face.ts'
 
 export const qualityNames: Record<Quality, Words> = {
   auto: ['自動', 'Auto', '自动'],
@@ -32,7 +33,9 @@ export type Prefs = {
   quality: Quality
   showFps: boolean
   haptics: boolean
-  swapXY: boolean
+  padFace?: PadFace
+  padFaceProfile?: FaceProfile
+  swapXY?: boolean
   muted: boolean
   heroVoices: boolean
   music: number
@@ -50,7 +53,6 @@ const fallback: Prefs = {
   quality: 'auto',
   showFps: false,
   haptics: false,
-  swapXY: false,
   muted: false,
   heroVoices: true,
   music: 0.21,
@@ -63,6 +65,8 @@ function read(): Prefs {
     if (!v) return { ...fallback }
     const value = <T>(choices: readonly T[], x: T, base: T) => (choices.includes(x) ? x : base)
     const volume = (x: number, d: number) => (Number.isFinite(x) && x >= 0 && x <= 1 ? x : d)
+    const padFaceProfile = faceProfiles.find((profile) => profile === v.padFaceProfile)
+    const padFace = validFace(v.padFace) && (!v.padFaceProfile || padFaceProfile) ? v.padFace : undefined
     return {
       lang: value(['tw', 'en', 'cn'] as const, v.lang, 'tw'),
       hero: value(HERO_IDS, v.hero, 'frog'),
@@ -75,7 +79,9 @@ function read(): Prefs {
       quality: value(['auto', 'detail', 'battery'] as const, v.quality, 'auto'),
       showFps: v.showFps === true,
       haptics: v.haptics === true,
-      swapXY: v.swapXY === true,
+      padFace,
+      padFaceProfile: padFace && padFaceProfile,
+      swapXY: !padFace && v.swapXY === true ? true : undefined,
       muted: v.muted === true,
       heroVoices: v.heroVoices !== false,
       music: volume(v.music, 0.21),

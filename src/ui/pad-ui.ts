@@ -82,7 +82,7 @@ export class PadUI {
   }
   tick(time: number, reconnect: boolean) {
     if (!reconnect && time < this.next) return
-    const pad = this.reader.read(gamepads(), time, prefs.swapXY),
+    const pad = this.reader.read(gamepads(), time, prefs),
       old = this.connected
     this.connected = pad ?? undefined
     this.game = null
@@ -103,7 +103,7 @@ export class PadUI {
         padName(pad.layout, pad.devices[0].id) + ' ' + tx(prefs.lang, '已連線', 'connected', '已连接'),
       )
     }
-    if (old?.layout !== pad.layout || prefs.lang !== this.lang) this.label(pad.layout)
+    if (old?.identity !== pad.identity || prefs.lang !== this.lang) this.label(pad.layout)
     const root = currentSurface(page)
     const meta = !!document.querySelector('dialog.mh-meta[open]')
     if (

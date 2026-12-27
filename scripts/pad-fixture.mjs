@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import { arrows, spatialLinks } from '../src/ui/control/spatial.ts'
 
+// Browser Gamepad API indices for a combined Joy-Con, independent of the
+// client driver. Keep setKeys and stroke raw so calibration can override them.
+export async function combinedFace(page) {
+  const ua = await page.evaluate(() => navigator.userAgent)
+  const safari = /AppleWebKit/i.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox/i.test(ua)
+  return safari ? { A: 0, B: 2, X: 1, Y: 3 } : { A: 1, B: 0, X: 3, Y: 2 }
+}
+
 // Install through page.evaluate. The game still reads navigator.getGamepads
 // exactly once per frame and handles every button through the real driver.
 export function installPads() {
@@ -101,7 +109,7 @@ export function route(boxes, start, goal) {
 export function navigateByPad(page) {
   const press = (key) => page.evaluate((i) => window.stroke(i), key)
   return async (selector) => {
-    if (!(await page.locator('[data-pad-focus]').count())) await press(3)
+    if (!(await page.locator('[data-pad-focus]').count())) await press((await combinedFace(page)).Y)
     let state
     const trail = []
     for (let step = 0; step < 60; step++) {
@@ -133,12 +141,16 @@ export function navigateByPad(page) {
 export async function joyCon(page) {
   await page.evaluate(installPads)
   await page.evaluate(() => window.plug(['Joy-Con (L/R)']))
+  const face = await combinedFace(page)
+  const slots = [face.B, face.A, face.Y, face.X]
   const move = navigateByPad(page)
   const wait = (selector) => {
     if (process.env.TRACE_PAD) console.log('Waiting for', selector)
     return page.locator(selector).first().waitFor({ timeout: 20000 })
   }
-  const press = (key) => page.evaluate((i) => window.stroke(i), key)
+  const rawPress = (key) => page.evaluate((i) => window.stroke(i), key)
+  // Navigation scenarios use physical slots. Use rawPress after changing devices.
+  const press = (slot) => rawPress(slots[slot] ?? slot)
   const click = async (selector) => {
     await move(selector)
     await press(1)
@@ -155,7 +167,7 @@ export async function joyCon(page) {
       [axes, count],
     )
   await wait('.pad-badge[data-layout=switch]')
-  return { move, wait, press, click, back, hold }
+  return { move, wait, press, rawPress, face, click, back, hold }
 }
 
 export async function checkLegend(page, scope) {

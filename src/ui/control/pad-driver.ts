@@ -1,4 +1,5 @@
 import { canonical, readPads, single, type PadDevice, type PadSample } from './pad.ts'
+import type { PadOptions } from './pad-face.ts'
 
 export type Direction = 'up' | 'down' | 'left' | 'right'
 export interface PadFrame extends PadSample {
@@ -32,7 +33,6 @@ export class PadReader {
   private next = 0
   private sustained = false
   private gated = false
-  private swapXY = false
   reset() {
     this.prior = undefined
     this.axis = null
@@ -41,15 +41,15 @@ export class PadReader {
     this.bindings.clear()
     this.gated = true
   }
-  read(devices: ArrayLike<PadDevice | null>, now: number, swapXY = false): PadFrame | null {
-    const sample = readPads(devices, this.prior?.identity, swapXY)
+  read(devices: ArrayLike<PadDevice | null>, now: number, options?: PadOptions): PadFrame | null {
+    const sample = readPads(devices, this.prior?.identity, options)
     if (!sample) {
       if (this.prior) this.reset()
       return null
     }
     const connected = this.prior?.identity !== sample.identity
-    if (connected || this.swapXY !== swapXY) {
-      this.swapXY = swapXY
+    const priorFace = this.prior?.face
+    if (connected || (sample.face !== priorFace && sample.face.some((n, i) => n !== priorFace?.[i]))) {
       this.axis = null
       this.bindings.clear()
       // A button waking the browser or changing halves must not buy, cast,
@@ -92,7 +92,13 @@ export class PadReader {
     if (step) this.next = now + (changed ? 320 : 115)
     this.axis = dir
     this.prior = sample
-    return { ...sample, pressed, triggered, combat: new Set(this.bindings.values()), direction: step }
+    return {
+      ...sample,
+      pressed,
+      triggered,
+      combat: new Set(this.bindings.values()),
+      direction: step,
+    }
   }
 }
 

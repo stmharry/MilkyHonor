@@ -323,7 +323,7 @@ test('Switch stick deflection, aim fallback, cancel and hot unplug agree with th
     control.update()
   }
   set([0, 0])
-  assert.equal(deck.buttons.find((b) => b.key === 'attack')?.hint.textContent, 'ZR / B')
+  assert.equal(deck.buttons.find((b) => b.key === 'attack')?.hint.textContent, 'ZR / A')
   set([1, 0], 4)
   assert.equal(stick.css.get('--mc-x'), '82.5%')
   assert.ok(stick.classList.contains('mc-drag'))
@@ -331,7 +331,7 @@ test('Switch stick deflection, aim fallback, cancel and hot unplug agree with th
   assert.ok(aim()!.center.x > 10)
   set([1, 0, 0, -1], 4)
   assert.ok(aim()!.center.z < 10)
-  set([1, 0], 1, 4)
+  set([1, 0], 0, 4)
   assert.equal(aim(), null)
   set([0, 0])
   assert.equal(stick.css.get('--mc-x'), '0%')

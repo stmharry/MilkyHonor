@@ -381,7 +381,7 @@ export class Control {
     this.destination = false
   }
 
-  update(pad:PadFrame|null=this.localReader?.read(gamepads(),performance.now(),prefs.swapXY) ?? null, menu:boolean|'draft'=false) {
+  update(pad:PadFrame|null=this.localReader?.read(gamepads(),performance.now(),prefs) ?? null, menu:boolean|'draft'=false) {
     const now = this.bridge.frame().time
     const blocked = this.blocked()
     if (this.deck.root.inert !== blocked) this.deck.root.inert = blocked

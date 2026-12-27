@@ -117,11 +117,11 @@ await playTest(
       await shot('confirm')
       await p.back()
       await p.wait('.preferences [data-abandon][data-pad-focus]')
-      await page.evaluate(async () => {
-        await window.setKeys([0, 7])
+      await page.evaluate(async (back) => {
+        await window.setKeys([back, 7])
         for (let frame = 0; frame < 6; frame++) await window.setKeys([7], [1, 0, 0, 0])
         await window.setKeys([])
-      })
+      }, p.face.B)
       await page.locator('dialog[open]').waitFor({ state: 'detached' })
       assert.deepEqual(inputs, [], 'closing an overlay leaked a combat order')
       await p.press(9)

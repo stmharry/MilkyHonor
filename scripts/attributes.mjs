@@ -4,7 +4,7 @@ import { hostRoom } from './match-hub.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 import { button, games, holdDuel, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
-import { installPads } from './pad-fixture.mjs'
+import { combinedFace, installPads } from './pad-fixture.mjs'
 import { attributes, matching, stat } from '../src/ui/hud/attributes.ts'
 
 await playTest(
@@ -219,6 +219,7 @@ await playTest(
     await page.evaluate(installPads)
     await page.evaluate(() => window.plug(['Joy-Con (L/R)']))
     await page.locator('.mh-root .pad-badge').waitFor({ state: 'attached' })
+    const { A, B, X, Y } = await combinedFace(page)
     const press = (key) => page.evaluate((k) => window.stroke(k), key)
     const focused = (selector) => page.locator(selector + '[data-pad-focus]').waitFor()
     await focused('[data-item]')
@@ -243,22 +244,22 @@ await playTest(
     }
     await press(14)
     await inView('speed')
-    await press(1)
+    await press(A)
     await check('speed')
     await inView('speed')
     await page.waitForFunction(() => !document.getElementById('toast')?.textContent)
     await shot('pad-narrow')
-    await press(1)
+    await press(A)
     await inView('speed')
     await press(15)
     await inView('vamp')
     await resize(568, 320)
     await settle()
-    await press(1)
+    await press(A)
     await check('vamp')
     await press(15)
     await focused(btn('ad'))
-    await press(1)
+    await press(A)
     await check('vamp', 'ad')
     await page.waitForFunction(() => !document.getElementById('toast')?.textContent)
     await shot('pad-attributes')
@@ -268,12 +269,12 @@ await playTest(
     assert.equal(await page.locator('.mh-attributes kbd').count(), 0)
     assert.equal(await page.locator('.mh-order kbd').textContent(), 'X')
     assert.equal(await page.locator('.mh-trade kbd').textContent(), 'A')
-    await press(2)
+    await press(X)
     await page.locator(firstMatch + '[data-queued]').waitFor()
-    await press(3)
+    await press(Y)
     await press(5)
     assert.equal(await page.locator('[data-attr][aria-pressed=true]').count(), 0)
-    await press(0)
+    await press(B)
     await page.locator('.mh-dialog').waitFor({ state: 'hidden' })
     assert.equal(me.items.length, 0)
     assert.deepEqual(seat.issues, [])

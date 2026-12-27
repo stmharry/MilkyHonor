@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.3 · 2026-12-27
+
+- 修正 Safari 與 Chrome 的 Joy-Con 按鍵。雙手把用 A 確認或普攻，B 返回或取消瞄準，X 推塔，Y 補刀。
+- 在手把指南點「校準 ABXY」，依序按下並放開四個鍵。瀏覽器會記住設定，也能一鍵重設。
+- Fixed Joy-Con letters in Safari and Chrome. With a pair, A confirms or attacks, B goes back or cancels aim, X pushes towers and Y last-hits.
+- Choose Calibrate ABXY in the controller guide and press each button in turn. The setting survives reloads and can be reset.
+- 修正 Safari 和 Chrome 的 Joy-Con 按键。双手柄用 A 确认或普攻，B 返回或取消瞄准，X 推塔，Y 补刀。
+- 在手柄指南点“校准 ABXY”，依次按下并松开四个键。浏览器会记住设置，也能一键重置。
+
 ## 2.5.2 · 2026-12-27
 
 - 池畔拳王登場。奶蛙一拳打上分頁、主畫面、啟動畫面與轉播台。換成圓形圖示，眼睛和拳頭也都在框內。

@@ -3,7 +3,7 @@ import { fieldOn } from './fields.mjs'
 // budget/finish are synthetic. No controller or test bridge ships in the app.
 import assert from 'node:assert/strict'
 import { openingGate } from '../src/sim/rules.ts'
-import { installPads, navigateByPad } from './pad-fixture.mjs'
+import { combinedFace, installPads, navigateByPad } from './pad-fixture.mjs'
 import { playTest } from './play-test.mjs'
 import { games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 
@@ -30,6 +30,8 @@ await playTest(
     await tap('[data-act=home]')
     await page.evaluate(installPads)
     const move = navigateByPad(page)
+    const face = await combinedFace(page)
+    const { A, B, X, Y } = face
     const checkBadge = async (scene) => {
       const original = page.viewportSize()
       for (const [w, h] of [
@@ -110,20 +112,20 @@ await playTest(
     await move('#menu [data-pick][aria-pressed=true]')
     await press(15)
     assert.equal(await current(), first, 'moving focus must not activate the next hero')
-    await press(1)
+    await press(A)
     assert.notEqual(await current(), first)
     await move('#menu [data-pick="' + first + '"]')
-    await press(1)
+    await press(A)
     assert.equal(await current(), first)
     await shot('home')
     await checkBadge('home')
     await tap('.pad-badge')
     await wait('dialog.pad-guide')
-    assert.match(await text('.pad-guide'), /ZR \/ B/)
+    assert.match(await text('.pad-guide'), /ZR \/ A/)
     await shot('guide')
-    await press(2)
+    await press(X)
     await wait('[data-pad-lab]')
-    await hold([0, 2, 5, 7], [0.83, 0.45, -0.77, -0.68])
+    await hold([B, X, 5, 7], [0.83, 0.45, -0.77, -0.68])
     await wait('[data-pad-button="7"].is-pressed')
     assert.deepEqual(await page.locator('.pad-caps .is-pressed').allTextContents(), [
       'B',
@@ -146,45 +148,92 @@ await playTest(
     )
     await shot('test-inputs')
     await hold([])
-    const checkLetter = async (key, letter) => {
-      await hold([key])
-      await wait('.pad-caps .is-pressed')
-      assert.deepEqual(await page.locator('.pad-caps .is-pressed').allTextContents(), [letter])
-      await hold([])
+    const checkFace = async (mapping) => {
+      for (const [letter, raw] of Object.entries(mapping)) {
+        await hold([raw])
+        const slot = 'BAYX'.indexOf(letter)
+        await wait(`[data-pad-button="${slot}"].is-pressed`)
+        assert.deepEqual(await page.locator('.pad-caps .is-pressed').allTextContents(), [letter])
+        await hold([])
+      }
     }
-    await checkLetter(3, 'Y')
-    await tap('[data-pad-xy]')
-    await wait('[data-pad-xy][aria-pressed=true]')
-    await checkLetter(2, 'Y')
-    await checkLetter(3, 'X')
+    const storedFace = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('milky-honor.preferences.1'))?.padFace ?? null)
+    const prompt = async (letter) => {
+      await wait('[data-pad-prompt]')
+      const label = new RegExp('(^|[^a-zA-Z])' + letter + '([^a-zA-Z]|$)')
+      assert.match(await text('[data-pad-prompt]'), label)
+    }
+    const reset = page.locator('[data-pad-reset]')
+    assert.equal(await reset.isVisible(), false)
+    assert.equal(await page.locator('[data-pad-prompt]').isVisible(), false)
+    await checkFace(face)
+    await tap('[data-pad-calibrate]')
+    await prompt('A')
+    await shot('calibrate')
+    // Start with the original back key. Holding it, adding another key before
+    // release, or pressing the same key again must not answer the B prompt.
+    const learned = { A: B, B: X, X: Y, Y: A }
+    await hold([learned.A])
+    await hold([learned.A])
+    await hold([learned.A, learned.B])
+    await hold([])
+    await prompt('B')
+    await press(learned.A)
+    await prompt('B')
+    await press(learned.B)
+    await prompt('X')
+    await press(learned.X)
+    await prompt('Y')
+    assert.equal(await storedFace(), null)
+    assert.equal(await reset.isVisible(), false)
+    await press(learned.Y)
+    await wait('[data-pad-reset]')
+    assert.equal(await page.locator('[data-pad-prompt]').isVisible(), false)
+    await wait('[data-pad-lab]')
+    assert.deepEqual(await storedFace(), Object.values(learned))
+    await checkFace(learned)
     await page.reload()
     await ready()
     await page.evaluate(installPads)
     await connect(both)
     await wait('#menu .pad-badge[data-layout=switch]')
     await tap('.pad-badge')
-    await wait('[data-pad-xy][aria-pressed=true]')
-    await press(3)
+    await wait('[data-pad-reset]')
+    await press(learned.X)
     await wait('[data-pad-lab]')
-    await checkLetter(2, 'Y')
-    await tap('[data-pad-xy]')
-    await wait('[data-pad-xy][aria-pressed=false]')
-    await checkLetter(2, 'X')
-    console.log('Combined X/Y guide, diagnostic toggle and cold reload passed')
-    await hold([0, 1])
+    await checkFace(learned)
+    await hold([learned.A, learned.B])
     await hold([])
     await wait('[data-pad-manual]')
-    await press(0)
+    await press(learned.B)
+    await page.locator('dialog.pad-guide').waitFor({ state: 'hidden' })
+    await wait('#menu [data-pad-focus]')
+    await move('#menu .pad-badge')
+    await press(learned.A)
+    await wait('[data-pad-manual]')
+    await tap('[data-pad-check]')
+    await wait('[data-pad-lab]')
+    await tap('[data-pad-reset]')
+    await reset.waitFor({ state: 'hidden' })
+    assert.equal(await storedFace(), null)
+    await wait('[data-pad-lab]')
+    await checkFace(face)
+    await hold([A, B])
+    await hold([])
+    await wait('[data-pad-manual]')
+    await press(B)
+    console.log('Combined Joy-Con face buttons, calibration, cold reload and reset passed')
     await tap('[data-act=settings]')
     await tap('[data-settings-tab=controls]')
     assert.ok(await page.locator('[data-haptics]').isEnabled())
     if(!await fieldOn(page.locator('[data-haptics]')))await page.locator('[data-haptics]').tap()
-    await press(0)
+    await press(B)
     await press(9)
     await wait('.battlefields .pad-badge')
     await wait('[data-mode=duel][aria-pressed=true]')
     await move('.hub-actions [data-act=create]')
-    await press(1)
+    await press(A)
     await wait('.ml-code b')
     await wait('[name=battlefield][value=duel]')
     await wait('.ml-hero[aria-pressed=true]')
@@ -192,13 +241,13 @@ await playTest(
     const hero = () => page.locator('.ml-hero[aria-pressed=true]').first().getAttribute('title')
     const original = await hero()
     await move('.ml-hero:not([aria-pressed=true]):enabled')
-    await press(1)
+    await press(A)
     await page.waitForFunction(
       (value) => document.querySelector('.ml-hero[aria-pressed=true]')?.title !== value,
       original,
     )
     await move('.ml-hero[title="' + original + '"]')
-    await press(1)
+    await press(A)
     await page.waitForFunction(
       (value) => document.querySelector('.ml-hero[aria-pressed=true]')?.title === value,
       original,
@@ -237,7 +286,7 @@ await playTest(
       '.mh-score': 'R3',
       '.mh-quick button': '−',
       '.mh-quick button:nth-child(2)': 'L3',
-      '.mc-attack': 'ZR / B',
+      '.mc-attack': 'ZR / A',
       '.mc-q': 'R',
       '.mc-e': 'L',
       '.mc-r': 'ZL',
@@ -248,6 +297,18 @@ await playTest(
       assert.equal(await text(selector + ' kbd'), key, selector)
     }
     await checkBadge('hud')
+    for (const [key, type] of [
+      [A, 'attack'],
+      [7, 'attack'],
+      [Y, 'last'],
+      [X, 'push'],
+    ]) {
+      const n = actions.length
+      await press(key)
+      await until(() => actions.length > n, 'combat button ' + key)
+      assert.equal(actions[n].type, type)
+    }
+    const beforeAim = actions.length
     await hold([5], [1, 0, 0, -1])
     await wait('.mc-stick.mc-drag')
     assert.ok(
@@ -260,15 +321,15 @@ await playTest(
         ),
     )
     await wait('.mc-cancel:not([hidden])')
-    assert.match(await text('.mc-cancel'), /A/)
+    assert.match(await text('.mc-cancel'), /B/)
     // Release the movement stick before the screenshot. With a slow GPU
     // the readback used to run our player all the way into an enemy tower.
     await hold([5], [0, 0, 0, -1])
     await shot('aim')
-    await hold([1, 5])
+    await hold([B, 5])
     await hold([])
     assert.equal(await page.locator('.mc-cancel').isVisible(), false)
-    assert.ok(!actions.some((a) => a.type === 'skill'))
+    assert.equal(actions.length, beforeAim, 'B cancels without firing')
     await hold([5], [0, 0, 1, 0])
     await hold([], [0, 0, 1, 0])
     await hold([])
@@ -276,6 +337,7 @@ await playTest(
       () => actions.some((a) => a.type === 'skill' && a.slot === 0 && a.aim),
       'right-stick skill',
     )
+    assert.deepEqual(actions.slice(beforeAim).map((a) => a.type), ['skill'], 'only the second aim fired')
     await press(11)
     await wait('.mh-board')
     await press(11)
@@ -317,15 +379,15 @@ await playTest(
     assert.notEqual(await active(), before)
     await press(14)
     assert.equal(await active(), before)
-    await press(2)
+    await press(X)
     await wait('.mh-shelf [data-queued][data-pad-focus]')
     assert.equal(await page.locator('.mh-wallet .pad-key').isVisible(), false)
     assert.equal(await text('.mh-order kbd'), 'X')
     assert.equal(await text('.mh-trade kbd'), 'A')
     await shot('order')
-    await press(2)
+    await press(X)
     await page.locator('.mh-shelf [data-queued]').waitFor({ state: 'detached' })
-    await press(2)
+    await press(X)
     await wait('.mh-shelf [data-queued][data-pad-focus]')
     await resize(852, 393)
     for (let i = 0; i < 5; i++) await press(13)
@@ -338,7 +400,7 @@ await playTest(
       })
     assert.ok(await visible(), 'focused cell scrolled into view')
     const item = await active()
-    await hold([1])
+    await hold([A])
     await wait('.mh-shelf [data-owned][data-pad-focus]')
     await hold([])
     await until(() => actual().items.includes(item), 'bought from the shelf')
@@ -349,12 +411,12 @@ await playTest(
     )
     assert.ok(await visible())
     await shot('shelf')
-    await press(3)
+    await press(Y)
     await wait('[data-slot="0"][data-pad-focus]')
     await press(15)
     await wait('[data-slot="1"][data-pad-focus]')
     const old = me.items.length
-    await press(1)
+    await press(A)
     await until(() => actual().items.length === old - 1, 'sold a slot')
     await press(4)
     await press(4)
@@ -365,7 +427,7 @@ await playTest(
       me.items = ['vampblade', 'drinker', 'siphon', 'fang', 'cauldron', 'leechplate']
     }
     await wait('footer [data-slot="5"]')
-    await press(3)
+    await press(Y)
     await wait('[data-slot="0"][data-pad-focus]')
     await press(12)
     await wait('[data-swap][data-pad-focus]')
@@ -379,7 +441,7 @@ await playTest(
     await shot('swap')
     await press(7)
     await until(() => actual()?.items[0] === shortcut, 'atomic swap with ZR')
-    await press(0)
+    await press(B)
     await page.locator('.mh-dialog').waitFor({ state: 'hidden' })
     await hold([])
     assert.deepEqual(
@@ -392,7 +454,7 @@ await playTest(
     await hold([9, 7])
     await hold([7])
     await hold([])
-    assert.ok(!actions.some((a) => a.type === 'attack'), 'closing shop swallowed held ZR')
+    assert.ok(!actions.slice(menuAt).some((a) => a.type === 'attack'), 'closing shop swallowed held ZR')
     await connect(['057e-2006', '057e-2007'])
     await wait('.pad-badge[data-layout=pair]')
     await hold([], [0, 0, 0, 0, 0, 0, 0, 0, 0, -1], 0)
@@ -442,11 +504,11 @@ await playTest(
       )
     await wait('[data-rematch]')
     assert.ok(await page.evaluate(() => window.pulses.some((p) => p.duration === 165)))
-    await press(1)
+    await press(A)
     await wait('.ml-code b')
-    await press(0)
+    await press(B)
     await wait('.ml-join input')
-    await press(0)
+    await press(B)
     await wait('[data-act=battlefields]')
     await press(9)
     await wait('#menu .launch')

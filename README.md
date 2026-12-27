@@ -174,15 +174,17 @@ On desktop, roll the mouse wheel over the hero portraits to browse. Press **←*
 
 ### Joy-Con 與手把 · Controllers
 
-先在系統配對，開啟遊戲分頁並按一下手把再放開。點手把圖示，選「測試按鍵」即可看兩支搖桿和實際收到的按鍵。雙手把用方向鍵或左搖桿移動游標，**A** 選擇、**B** 返回、**L/R** 切換分頁。左右調整音量或選項，右搖桿捲動內容。按 **A** 編輯暱稱或房號，用鍵盤輸入，按 **B** 結束輸入。**+** 可直接開始、準備、鎖定或再戰。對戰中 **B** 普攻、**A** 取消瞄準。**−** 和 **L3** 快買，**+** 開店，**R3** 看戰績，再向左可選技能或設定。單支請橫握，依圖示上標的實體按鍵操作。
+先在系統配對，開啟遊戲分頁並按一下手把再放開。點手把圖示，選「測試按鍵」即可看兩支搖桿和實際收到的按鍵。雙手把用方向鍵或左搖桿移動游標，**A** 選擇、**B** 返回、**L/R** 切換分頁。左右調整音量或選項，右搖桿捲動內容。按 **A** 編輯暱稱或房號，用鍵盤輸入，按 **B** 結束輸入。**+** 可直接開始、準備、鎖定或再戰。對戰中 **A** 普攻、**B** 取消瞄準。**−** 和 **L3** 快買，**+** 開店，**R3** 看戰績，再向左可選技能或設定。單支請橫握，依圖示上標的實體按鍵操作。
 
 Pair in the operating system, focus the game tab and press and release a button. Use HTTPS or open the host on `http://127.0.0.1:7865/`. Browsers can withhold gamepads on plain HTTP from another machine. A Mac can present the pair as **Joy-Con (L/R)** or separate halves. The game combines compatible halves automatically. A single half works sideways with SL and SR on top.
 
 Open the controller badge on Home, in battlefield selection, in a room, during a draft, in the wardrobe or on TV. In battle you can also tap the badge. **Test inputs** shows the buttons and stick directions the game receives. Press both confirm and back to leave the test or click **Button guide**. Testing consumes controller input. A network match keeps running, so check your pairing on Home first.
 
-**X / Y** · 若 X 和 Y 相反，點手把圖示 → 測試按鍵 → 對調 X / Y。若 X 和 Y 相反，点手柄图标 → 测试按键 → 对调 X / Y。
+若「測試按鍵」亮起的字母和實體按鍵不同，點「校準 ABXY」，依序按下並放開 **A、B、X、Y**。完成後，選單與對戰立即套用。點「重設預設」恢復瀏覽器的預設配置。
 
-On a Mac, X pushes towers or pre-orders equipment. Y last-hits or opens inventory. Press each button in **Test inputs**. If the wrong letter lights up, tap **Swap X / Y**. The setting survives a reload and leaves sticks, A and B alone.
+If the wrong letter lights up in **Test inputs**, choose **Calibrate ABXY**. Press and release **A**, **B**, **X**, then **Y**. This browser remembers the mapping for that controller layout. **Restore defaults** clears it. On paired Joy-Cons, **A** confirms or attacks, **B** backs out or cancels aim, **X** pre-orders or pushes towers and **Y** opens inventory or last-hits.
+
+若“测试按键”亮起的字母和实体按键不同，点“校准 ABXY”，依次按下并松开 **A、B、X、Y**。完成后，菜单和对战立即生效。点“恢复默认”可重置。双手柄用 **A** 确认或普攻，**B** 返回或取消瞄准。
 
 | With two Joy-Cons or a Switch Pro | Physical buttons |
 | --- | --- |
@@ -194,8 +196,8 @@ On a Mac, X pushes towers or pre-orders equipment. Y last-hits or opens inventor
 | Battlefield selection | L or R switches maps. A confirms, B returns to Home and + launches solo. |
 | Home shortcuts | L for ranked draft, R for rooms, X for abilities. In ARAM draft X rerolls. |
 | Move / aim | Left stick / right stick. Release the skill button to cast. A centered right stick uses your movement direction. |
-| Attack / last hit / push | ZR or B / Y / X |
-| Skill 1 / skill 2 / ultimate / cancel | R / L / ZL / A |
+| Attack / last hit / push | ZR or A / Y / X |
+| Skill 1 / skill 2 / ultimate / cancel | R / L / ZL / B |
 | Spell / heal / recall / equipment | ↑ / ↓ / ← / → |
 | Quick buys 1 and 2 / scoreboard | − and L3 / R3. Move left from Close to reach abilities and settings. |
 | Open or close shop / previous or next category | + / L or R |

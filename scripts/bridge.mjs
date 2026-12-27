@@ -4,7 +4,7 @@ import { hostRoom } from './match-hub.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
-import { installPads } from './pad-fixture.mjs'
+import { combinedFace, installPads } from './pad-fixture.mjs'
 import { recommended } from '../src/sim/items.ts'
 import { refresh } from '../src/sim/units.ts'
 
@@ -386,12 +386,13 @@ await playTest(
         await window.setKeys([])
       })
       await page.locator('[data-augment="1"][data-pointed]').waitFor()
+      const { A, B } = await combinedFace(page)
       await page.evaluate(() => window.plug(['Joy-Con (L/R)']))
       await page.locator('.pad-badge[data-layout=switch]').waitFor()
-      await page.evaluate(() => window.stroke(0))
+      await page.evaluate((key) => window.stroke(key), B)
       await page.locator(liveDraw).waitFor()
       await die()
-      await page.evaluate(() => window.stroke(0))
+      await page.evaluate((key) => window.stroke(key), B)
       await page.locator(folded).waitFor()
       await page.evaluate(() => window.stroke(14))
       await page.locator(down).first().waitFor()
@@ -411,7 +412,7 @@ await playTest(
         assert(info.within && info.overlap === 0 && info.smallest >= 44)
       }
       const at = me.lastAttackAt
-      await page.evaluate(() => window.stroke(1))
+      await page.evaluate((key) => window.stroke(key), A)
       await until(() => !me.offer, 'pad select')
       assert.equal(me.lastAttackAt, at)
     })

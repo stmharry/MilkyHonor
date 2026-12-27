@@ -1,12 +1,14 @@
 import { tx } from '../i18n.ts'
 import { prefs, savePrefs } from '../prefs.ts'
-import { glyphs, menuKeys, single, type PadLayout } from './control/pad.ts'
+import { faceLabels, glyphs, menuKeys, rawFaceMask, single, type PadLayout } from './control/pad.ts'
+import { FaceCalibration, type PadFace } from './control/pad-face.ts'
 import type { PadFrame } from './control/pad-driver.ts'
 import { promptBox } from './dialog.ts'
 import { padGuide, padName } from './pad-guide.ts'
 
 const tr = (tw: string, en: string, cn: string) => tx(prefs.lang, tw, en, cn)
 const testLabel = () => tr('測試按鍵', 'Test inputs', '测试按键')
+const letters = 'ABXY'
 
 // Use the very same sample as combat, including Joy-Con rotation and
 // pairing. The browser IDs stay local and never enter markup or storage.
@@ -14,10 +16,7 @@ function labels(layout: PadLayout) {
   const g = glyphs(layout)
   if (single(layout))
     return [
-      g.attack,
-      g.q,
-      g.e,
-      g.r,
+      ...faceLabels(layout),
       'SL',
       'SR',
       layout === 'left' ? 'L' : 'R',
@@ -26,16 +25,12 @@ function labels(layout: PadLayout) {
       layout === 'left' ? '−' : '+',
       g.quickBuy2,
     ]
-  const [trigger, bottom] = g.attack.split(' / ')
   return [
-    bottom,
-    g.cancel,
-    g.last,
-    g.push,
+    ...faceLabels(layout),
     g.e,
     g.q,
     g.r,
-    trigger,
+    g.attack.split(' / ')[0],
     g.quickBuy1,
     g.shop,
     g.quickBuy2,
@@ -54,11 +49,15 @@ export class PadCheck {
   private switcher!: HTMLButtonElement
   private sticks: HTMLElement[] = []
   private caps: HTMLElement[] = []
+  private calibration?: FaceCalibration
+  private mask = 0
+  private change!: () => void
   constructor(pad: PadFrame) {
     this.panel = promptBox(padName(pad.layout, pad.devices[0].id), '', 'pad-guide')
     this.paint(pad)
   }
   private render(pad: PadFrame) {
+    this.calibration = undefined
     this.identity = pad.identity
     const title = padName(pad.layout, pad.devices[0].id)
     this.panel.querySelector('h2')!.textContent = title
@@ -85,21 +84,30 @@ export class PadCheck {
       )
       .join(' + ')
     const exit = tr('一起按可返回指南。', 'Press together to return to the guide.', '一起按可返回指南。')
-    const swap =
-      pad.layout === 'left' || pad.layout === 'sony'
-        ? ''
-        : '<button class="ui-action" data-pad-xy aria-pressed="' +
-          prefs.swapXY +
-          '">' +
-          tr('對調 X / Y', 'Swap X / Y', '对调 X / Y') +
-          '</button>'
+    const profile = pad.faceProfile
+    const calibrate = tr('校準 ABXY', 'Calibrate ABXY', '校准 ABXY')
+    const actions = profile
+      ? '<button class="ui-action" data-pad-calibrate></button>' +
+        '<button class="ui-action" data-pad-reset hidden>' +
+        tr('重設預設', 'Restore defaults', '恢复默认') +
+        '</button>'
+      : ''
     body.innerHTML =
       '<div class="pad-check-actions"><button class="ui-action" data-pad-check></button>' +
-      swap +
+      actions +
       '</div><div data-pad-manual>' +
       padGuide(pad.layout) +
       '</div>' +
-      '<div data-pad-lab hidden><div class="pad-check-live"><div class="pad-axes">' +
+      '<div data-pad-lab hidden><div class="pad-learn" hidden>' +
+      '<strong data-pad-prompt role="status"></strong><div aria-hidden="true">' +
+      [...letters].map((letter) => '<kbd>' + letter + '</kbd>').join('') +
+      '</div><span>' +
+      tr(
+        '每次按一個鍵，放開再按下一個。',
+        'Press one button at a time. Release it before the next.',
+        '每次按一个键，松开再按下一个。',
+      ) +
+      '</span></div><div data-pad-monitor><div class="pad-check-live"><div class="pad-axes">' +
       (single(pad.layout) ? stick(movement + ' / ' + aim) : stick(movement) + stick(aim)) +
       '</div><div class="pad-caps">' +
       labels(pad.layout)
@@ -113,33 +121,72 @@ export class PadCheck {
       g.back +
       '</kbd> ' +
       exit +
-      '</p></div>'
+      '</p></div></div>'
     this.sticks = [...body.querySelectorAll<HTMLElement>('.pad-orbit i')]
     this.caps = [...body.querySelectorAll<HTMLElement>('[data-pad-button]')]
     this.switcher = body.querySelector('[data-pad-check]')!
-    const toggle = body.querySelector<HTMLButtonElement>('[data-pad-xy]')
-    if (toggle)
-      toggle.onclick = () => {
-        prefs.swapXY = !prefs.swapXY
-        toggle.setAttribute('aria-pressed', String(prefs.swapXY))
-        savePrefs()
-      }
-    const change = () => {
+    const start = body.querySelector<HTMLButtonElement>('[data-pad-calibrate]')
+    const reset = body.querySelector<HTMLButtonElement>('[data-pad-reset]')
+    const learn = body.querySelector<HTMLElement>('.pad-learn')!
+    this.change = () => {
       this.switcher.setAttribute('aria-pressed', String(this.showing))
       this.switcher.innerHTML = this.showing ? back : '<kbd>' + g.order + '</kbd> ' + testLabel()
       body.querySelector<HTMLElement>('[data-pad-manual]')!.hidden = this.showing
       body.querySelector<HTMLElement>('[data-pad-lab]')!.hidden = !this.showing
+      body.querySelector<HTMLElement>('[data-pad-monitor]')!.hidden = !!this.calibration
+      learn.hidden = !this.calibration
+      if (start && reset) {
+        start.textContent = this.calibration
+          ? tr('取消校準', 'Cancel calibration', '取消校准')
+          : calibrate
+        const saved = prefs.padFace && (!prefs.padFaceProfile || prefs.padFaceProfile === profile)
+        reset.hidden = !!this.calibration || !(saved || prefs.swapXY)
+      }
+      if (this.calibration) {
+        const step = this.calibration.step
+        learn.querySelector('[data-pad-prompt]')!.textContent =
+          tr('請按實體 ', 'Press the physical ', '请按实体 ') + letters[step]
+        learn.querySelectorAll('kbd').forEach((cap, i) => {
+          cap.classList.toggle('is-done', i < step)
+          cap.classList.toggle('is-next', i === step)
+        })
+      }
       body.scrollTop = 0
     }
     this.switcher.onclick = () => {
+      this.calibration = undefined
       this.showing = !this.showing
-      change()
+      this.change()
     }
-    change()
+    if (start && reset) {
+      start.onclick = () => {
+        this.showing = true
+        this.calibration = this.calibration ? undefined : new FaceCalibration(this.mask)
+        this.change()
+      }
+      reset.onclick = () => this.save(pad)
+    }
+    this.change()
+  }
+  private save(pad: PadFrame, face?: PadFace) {
+    prefs.padFace = face
+    prefs.padFaceProfile = face ? pad.faceProfile : undefined
+    delete prefs.swapXY
+    savePrefs()
+    this.calibration = undefined
+    this.change()
   }
   paint(pad: PadFrame) {
     if (this.identity !== pad.identity) this.render(pad)
+    this.mask = rawFaceMask(pad)
     const keys = menuKeys(pad.layout)
+    if (this.calibration) {
+      const step = this.calibration.step
+      const result = this.calibration.press(this.mask)
+      if (result) this.save(pad, result)
+      else if (this.calibration.step !== step) this.change()
+      return true
+    }
     if (!this.showing) {
       if (pad.pressed.has(keys.order)) this.switcher.click()
       return this.showing

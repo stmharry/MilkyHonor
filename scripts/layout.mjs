@@ -16,7 +16,7 @@ const { createHost } = await import(
   (process.env.PREVIOUS_CLIENT === '1' && process.env.PREVIOUS_SERVER) || '../server/http.ts'
 )
 import { exampleHistory } from './example-history.mjs'
-import { checkLegend, installPads, navigateByPad } from './pad-fixture.mjs'
+import { checkLegend, combinedFace, installPads, navigateByPad } from './pad-fixture.mjs'
 
 if (process.env.SITE || process.env.ROOM_SERVER) throw Error('Layout capture requires a local build')
 const desktop = process.argv.includes('--desktop')
@@ -321,16 +321,16 @@ await playTest(
       let surface
       if (controller) {
         await connectPad(p)
-        surface = await p.evaluate(async () => {
+        surface = await p.evaluate(async ({ B, Y }) => {
           const battle =
             document.body.dataset.page === 'battle' && !document.querySelector('.mh-result[open]')
           const modal = document.querySelector('dialog[open],.mh-shade:not([hidden]) [aria-modal=true]')
           // The alias editor owns the keyboard until the player presses B.
-          if (document.activeElement?.matches('.ml-player input')) await window.stroke(0)
-          if (!battle || modal) await window.stroke(3)
+          if (document.activeElement?.matches('.ml-player input')) await window.stroke(B)
+          if (!battle || modal) await window.stroke(Y)
           if (battle || document.querySelector('[data-pad-lab]:not([hidden])')) return null
           return document.querySelector('dialog[open]') ? 'dialog[open]' : 'body'
-        })
+        }, await combinedFace(p))
       }
       for (const view of views) {
         const [width, height, side = 0, top = 0, bottom = 0] = viewports[view]
@@ -513,13 +513,13 @@ await playTest(
                   const trigger = '.hub-options [name=' + field + ']'
                   if (controller) {
                     await navigateByPad(page)(trigger)
-                    await page.evaluate(() => window.stroke(1))
+                    await page.evaluate((key) => window.stroke(key), (await combinedFace(page)).A)
                   } else await tap(trigger)
                   await wait('.field-popup[open]')
                 }
               })
               if (await page.locator('.field-popup[open]').count()) {
-                if (controller) await page.evaluate(() => window.stroke(0))
+                if (controller) await page.evaluate((key) => window.stroke(key), (await combinedFace(page)).B)
                 else await tap('.field-popup[open] [data-dismiss]')
                 await page.locator('.field-popup[open]').waitFor({ state: 'detached' })
               }
