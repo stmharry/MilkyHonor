@@ -1,1 +1,0 @@
-export{t as Panels}from"./panels-kapjSv5Q.js";
