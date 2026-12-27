@@ -40,3 +40,15 @@ test('crowds keep the self plate fixed, skip an impossible placement and reuse e
   assert.deepEqual(again, first)
   assert.deepEqual(plates[0], first)
 })
+
+test('small lateral adjustments clear a face without losing a plate in a packed crowd', () => {
+  const bar = { x: 240, y: 90, w: 124, h: 34 }
+  const face = { x: 350, y: 98, w: 28, h: 18 }
+  assert.ok(fitPlate(bar, [], 0, 844, 91, 18, [face], 1))
+  assert.equal(bar.y, 90)
+  assert.equal(bar.x + bar.w, face.x - 1)
+  const blocked = { x: 0, y: 200, w: 844, h: 180 }
+  const previous = { ...bar }
+  assert.ok(fitPlate(bar, [], 0, 844, 91, 18, [blocked], 1))
+  assert.deepEqual(bar, previous)
+})

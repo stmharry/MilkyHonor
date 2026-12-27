@@ -120,7 +120,7 @@ export class MeshBuilder {
     this.pillar([mix(from[0],to[0],.5),mix(from[1],to[1],.5),mix(from[2],to[2],.5)],
       width,end,h,color,sides,new T.Quaternion().setFromUnitVectors(unit,dir.normalize()))
   }
-  mesh(material: T.Material, shadows = true) {
+  mesh<M extends T.Material>(material: M, shadows = true) {
     const mesh = new T.Mesh(this.geometry(),material)
     mesh.castShadow = mesh.receiveShadow = shadows
     return mesh

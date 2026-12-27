@@ -12,20 +12,22 @@ export function fitPlate(
   width: number,
   travel: number,
   minY: number,
+  faces?: readonly Plate[],
+  faceCount = 0,
 ): boolean {
   const { x, y, w, h } = plate
   const step = Math.ceil(h + 1)
   let best = Infinity
   const minX = Math.max(x - travel, Math.min(0, x))
   const maxX = Math.min(x + travel, Math.max(x, width - w))
-  for (let row = 0; row <= (travel ? 3 : 0); row++) {
+  for (let row = 0; row <= (travel ? (faceCount > 10 ? 5 : 3) : 0); row++) {
     const rise = row * step
     const top = y - rise
     if (rise >= best || top < minY) break
     for (let side = -1; side <= 1; side += 2) {
       let left = x
       // Each move clears at least one blocker permanently in this direction.
-      for (let hop = 0; hop <= count; hop++) {
+      for (let hop = 0; hop <= count + faceCount; hop++) {
         const cost = rise + Math.abs(left - x) * 1.2
         if (cost >= best || left < minX || left > maxX) break
         let next = left
@@ -37,10 +39,21 @@ export function fitPlate(
           next = side < 0 ? Math.min(next, r.x - w - 1) : Math.max(next, r.x + r.w + 1)
         }
         if (next === left) {
-          best = cost
-          plate.x = left
-          plate.y = top
-          break
+          // Avoid masking a nearby face when a small nudge will clear it.
+          // Keep a valid fallback even in a packed cluster of doubles.
+          if (faces)
+            for (let i = 0; i < faceCount; i++) {
+              const r = faces[i]
+              if (top <= r.y - r.h || top >= r.y + h || left + w <= r.x || left >= r.x + r.w) continue
+              next = side < 0 ? Math.min(next, r.x - w - 1) : Math.max(next, r.x + r.w + 1)
+            }
+          const score = cost + (next === left ? 0 : step * 1.7)
+          if (score < best) {
+            best = score
+            plate.x = left
+            plate.y = top
+          }
+          if (next === left) break
         }
         left = next
       }

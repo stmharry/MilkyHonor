@@ -10,6 +10,7 @@ export type { Pose, Stance } from './hero.ts'
 export interface Actor extends Rig {
   /** Standing height in metres, including the selected accessory. */
   readonly height: number
+  readonly accessory?: ReturnType<typeof dress>
   dispose(): void
 }
 
@@ -52,7 +53,7 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
   const height = Math.max(box.max.y-box.min.y,accessory ? new T.Box3().setFromObject(accessory,true).max.y : 0)
   let disposed = false
   return {
-    root, height,
+    root, height, accessory,
     animate(dt,pose) { if (!disposed) rig.animate(dt,pose) },
     detail(low) { if (!disposed) setDetail(low) },
     dispose() {

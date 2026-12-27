@@ -4,14 +4,8 @@ import type { Unit } from '../sim/types.ts'
 // Every vertex of a soldier belongs to exactly one hinge. Each row of this
 // texture holds one soldier's pose, in world space, including scale and facing.
 // The same indexed surface then draws both teams with independent animations.
-function poseTable(joints: number, rows: number) {
-  return new T.DataTexture(
-    new Float32Array(16 * joints * rows),
-    4 * joints,
-    rows,
-    T.RGBAFormat,
-    T.FloatType,
-  )
+export function poseTable(joints: number, rows: number) {
+  return new T.DataTexture(new Float32Array(16 * joints * rows), 4 * joints, rows, T.RGBAFormat, T.FloatType)
 }
 
 type Soldier = T.SkinnedMesh<T.BufferGeometry, T.MeshPhongMaterial>
@@ -160,7 +154,13 @@ export class Waves {
     wave.add(soldier, side)
   }
   end() {
-    for (const wave of this.waves) if (wave) wave.flush()
+    let visible = 0
+    for (const wave of this.waves)
+      if (wave) {
+        wave.flush()
+        if (wave.mesh.visible) visible++
+      }
+    return visible
   }
   dispose() {
     for (const wave of this.waves) wave?.dispose()

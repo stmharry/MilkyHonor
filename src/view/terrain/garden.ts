@@ -61,43 +61,72 @@ export class Batch {
     this.tri(a, d, c, color, base, top, m, n)
     this.tri(c, b, a, color, top, base, n, m)
   }
-  finish(material: THREE.Material) {
+  static strip(material: THREE.Material, cells: Batch[]) {
     const g = new THREE.BufferGeometry()
-    // One colour draw per cell. The cover stays in the essential range so that
-    // changing detail never removes the silhouette of a stealth patch.
-    const essential = this.count + (this.cover?.count ?? 0)
-    const data = new Float32Array(essential + (this.detail?.count ?? 0) + (this.cover?.detail?.count ?? 0))
+    // A row is contiguous from west to east. At full detail a moving camera
+    // can draw all the intersecting cells with one range and no index buffer.
+    let length = 0
+    for (const cell of cells)
+      length +=
+        cell.count + (cell.cover?.count ?? 0) + (cell.detail?.count ?? 0) + (cell.cover?.detail?.count ?? 0)
+    const data = new Float32Array(length)
+    const spans: { start: number; end: number; bounds: THREE.Box3 }[] = []
     let offset = 0
-    for (const part of [this, this.cover, this.detail, this.cover?.detail]) {
-      if (!part) continue
-      data.set(part.data.subarray(0, part.count), offset)
-      offset += part.count
+    const point = new THREE.Vector3()
+    for (const cell of cells) {
+      const start = offset / 7
+      const bounds = new THREE.Box3()
+      // Adjacent essential ranges touch in pairs. Battery can draw both in
+      // a single group, and the draw range still trims the outermost cell.
+      const essential = (cell.count + (cell.cover?.count ?? 0)) / 7
+      const extra = ((cell.detail?.count ?? 0) + (cell.cover?.detail?.count ?? 0)) / 7
+      const left = spans.length % 2 === 0
+      if (essential) {
+        const base = start + (left ? extra : 0)
+        const last = g.groups.at(-1)
+        if (last && last.start + last.count === base) last.count += essential
+        else g.addGroup(base, essential, 0)
+      }
+      const parts = left
+        ? [cell.detail, cell.cover?.detail, cell, cell.cover]
+        : [cell, cell.cover, cell.detail, cell.cover?.detail]
+      for (const part of parts) {
+        if (!part) continue
+        data.set(part.data.subarray(0, part.count), offset)
+        offset += part.count
+      }
+      if (offset === start * 7) continue
+      for (let i = start * 7; i < offset; i += 7) bounds.expandByPoint(point.fromArray(data, i))
+      // Include the maximum wind displacement of leaf and silk tips.
+      spans.push({ start, end: offset / 7, bounds: bounds.expandByScalar(0.3) })
     }
     const buffer = new THREE.InterleavedBuffer(data, 7)
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, 3, 0))
     g.setAttribute('color', new THREE.InterleavedBufferAttribute(buffer, 3, 3))
     g.setAttribute('motion', new THREE.InterleavedBufferAttribute(buffer, 1, 6))
     g.computeVertexNormals()
-    g.computeBoundingSphere()
-    g.boundingSphere!.radius += 0.25
-    const mesh = new THREE.Mesh(g, material)
+    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(g, material)
+    mesh.frustumCulled = false
     mesh.receiveShadow = true
     mesh.castShadow = false
-    return { mesh, essential: essential / 7 }
+    return { mesh, spans }
   }
 }
 
 export function garden(clock: { value: number }) {
   const random = sampler(721)
   const pick = (palette: number[]) => palette[Math.floor(random() * palette.length)]
-  const cells = new Map<string, Batch>()
+  const rows = new Map<number, Map<number, Batch>>()
   const islands: Circle[] = []
   function at(x: number, z: number) {
     // Align the split with the 16 m centreline of the narrow arena, so
     // each parapet and the islands behind it share a row.
-    const key = Math.floor((x + 4) / 28) + ',' + Math.floor((z + 8) / 24)
-    let b = cells.get(key)
-    if (!b) cells.set(key, (b = new Batch()))
+    const row = Math.floor((z + 8) / 24)
+    const column = Math.floor((x + 4) / 20)
+    let cells = rows.get(row)
+    if (!cells) rows.set(row, (cells = new Map()))
+    let b = cells.get(column)
+    if (!b) cells.set(column, (b = new Batch()))
     return b
   }
 
@@ -618,7 +647,7 @@ export function garden(clock: { value: number }) {
   }
 
   function finish(root: THREE.Group) {
-    const ranges: { geometry: THREE.BufferGeometry; essential: number }[] = []
+    const strips: ReturnType<typeof Batch.strip>[] = []
     const material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
     material.onBeforeCompile = (shader) => {
       shader.uniforms.gardenTime = clock
@@ -649,20 +678,44 @@ export function garden(clock: { value: number }) {
           #include <opaque_fragment>`,
         )
     }
-    for (const [key, batch] of cells) {
-      const { mesh, essential } = batch.finish(material)
-      root.add(mesh)
-      if (essential < mesh.geometry.attributes.position.count)
-        ranges.push({ geometry: mesh.geometry, essential })
-      cells.delete(key)
+    for (const [key, cells] of rows) {
+      const columns = [...cells.keys()].sort((a, b) => a - b)
+      const strip = Batch.strip(
+        material,
+        columns.map((col) => cells.get(col)!),
+      )
+      root.add(strip.mesh)
+      strips.push(strip)
+      rows.delete(key)
     }
-    let reduced = false
+    const groups = [material]
+    const frustum = new THREE.Frustum()
+    const clip = new THREE.Matrix4()
     return {
       material,
-      detail(low: boolean) {
-        if (reduced === low) return
-        reduced = low
-        for (const { geometry, essential } of ranges) geometry.setDrawRange(0, low ? essential : Infinity)
+      detail(low: boolean, camera: THREE.Camera) {
+        camera.updateMatrixWorld()
+        frustum.setFromProjectionMatrix(
+          clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+        )
+        let visible = 0
+        for (let i = 0; i < strips.length; i++) {
+          const { mesh, spans } = strips[i]
+          let start = Infinity,
+            end = 0
+          for (let j = 0; j < spans.length; j++) {
+            const cell = spans[j]
+            if (!frustum.intersectsBox(cell.bounds)) continue
+            if (start === Infinity) start = cell.start
+            end = cell.end
+          }
+          mesh.visible = end > start
+          if (!mesh.visible) continue
+          visible++
+          mesh.material = low ? groups : material
+          mesh.geometry.setDrawRange(start, end - start)
+        }
+        return visible
       },
     }
   }

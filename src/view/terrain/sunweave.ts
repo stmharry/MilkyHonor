@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Arena, Vec } from '../../sim/types.ts'
+import type { Arena } from '../../sim/types.ts'
 import { release } from '../surface.ts'
 import { garden, sampler, tau, type Point } from './garden.ts'
 import { floorCanvas, floorMaps } from './paving-cache.ts'
@@ -476,10 +476,10 @@ export function sunweave(arena: Arena, compact = false) {
   let disposed = false
   return {
     root,
-    update(time: number, _focus: Vec, low: boolean, quality = low ? 2 : 0) {
+    update(time: number, camera: THREE.Camera, low: boolean, quality = low ? 2 : 0) {
       tier.value = quality
       clock.value = time
-      scenery.detail(low)
+      return 4 + scenery.detail(low, camera) // floor, mist, silk and halos
     },
     dispose() {
       if (disposed) return

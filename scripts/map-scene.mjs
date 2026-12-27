@@ -35,14 +35,19 @@ const views = {
   ],
 }
 // Additional stress checkpoints are separate from the paired camera tour.
-// Fight near the towers as both Tea ultimates resolve and five classes of
-// minion share the view. Include two spell silhouettes and a wall of hats.
+// Stack a decoy with each Tea ultimate, all seven outfits, sixty soldiers
+// across five classes, two area spells and (on the bridge) a wall of hats.
 const sieges = {
   classic: [
     ['siege', 13, 99, 'siege'],
     ['pit', 78, 78, 'siege'],
+    ['river-siege', 56, 56, 'siege'],
+    ['echo', 56, 56, 'siege'],
   ],
-  aram: [['siege', 15, 16, 'siege']],
+  aram: [
+    ['siege', 15, 16, 'siege'],
+    ['echo', 15, 16, 'siege'],
+  ],
   duel: [],
 }
 document.getElementById('loading').hidden = true
@@ -70,7 +75,7 @@ gl.renderBufferDirect = function (camera, scene, geometry, material, object, gro
   submit.call(this, camera, scene, geometry, material, object, group)
   const count = this.info.render.calls - calls
   if (!count) return
-  const real = object.material
+  const real = Array.isArray(object.material) ? object.material[group.materialIndex] : object.material
   if (real?.isMaterial && !materials.has(real)) {
     materials.add(real)
     real.addEventListener('dispose', release)
@@ -80,6 +85,8 @@ gl.renderBufferDirect = function (camera, scene, geometry, material, object, gro
 }
 
 function classify(object) {
+  if (object.name?.startsWith('mirage-')) return 'mirage'
+  if (object.name === 'field-accessories') return 'wardrobe'
   if (object.name?.startsWith('wave-')) return 'waves'
   if (object.isSkinnedMesh) return object.parent?.name || 'rig'
   if (object.geometry?.attributes?.motion) return 'garden'
@@ -102,7 +109,7 @@ function begin(mode, quality, stress) {
   battle = new Battle(surface, game.arena, 0, 'tw')
   return (stress ? sieges[mode] : views[mode]).map(([name]) => name)
 }
-function render(name) {
+function render(name, span = 0) {
   const { mode } = game.arena
   const stops = views[mode].concat(sieges[mode])
   const index = stops.findIndex((row) => row[0] === name)
@@ -112,7 +119,7 @@ function render(name) {
   frame.tick = frame.time * 20
   const view = {
     focus: { x, z },
-    span: action === 'wide' ? 26 : 17.5,
+    span: span || (action === 'wide' ? 26 : 17.5),
     vision: action === 'fog' ? 0 : 'full',
   }
   const { roster } = frame
@@ -133,6 +140,12 @@ function render(name) {
   }
   if (action === 'fight' || action === 'crowns' || action === 'siege') {
     for (const [i, u] of roster.entries()) {
+      if (name === 'echo') {
+        u.hero = ['frog', 'powder', 'tea', 'little', 'fish'][i % 5]
+        u.skin = u.team === 1 ? 'peach' : 'mint'
+      }
+      if (action === 'siege')
+        u.accessory = ['frame', 'shades', 'exam', 'chain', 'pacifier', 'sticker', 'boba'][i % 7]
       const side = u.team ? 1 : -1
       const hats =
         action === 'crowns' || (action === 'siege' && mode === 'aram')
@@ -156,15 +169,32 @@ function render(name) {
         const tea = roster[team * 5 + 2]
         tea.hero = 'tea'
         const side = team ? 1 : -1
-        for (let j = 0; j < 3; j++) {
+        for (let j = 0; j < 4; j++) {
           const clone = {
             ...tea,
-            id: 900 + team * 3 + j,
+            id: 900 + team * 4 + j,
             owner: tea.id,
             kind: 'clone',
             expires: frame.time + 1.3,
           }
           add(clone, side * 2.2, j * 2 - 2)
+        }
+        // Little can copy Tea's last cast, reset, then copy it twice more.
+        if (name === 'echo') {
+          const little = roster[team * 5 + 3]
+          for (let i = 0; i < 9; i++) {
+            add(
+              {
+                ...little,
+                kind: 'clone',
+                id: 920 + 9 * team + i,
+                owner: little.id,
+                expires: frame.time + 1,
+              },
+              side * (1.5 + 2.1 * Math.floor(i / 3)),
+              ((i % 3) - 1) * 2.4,
+            )
+          }
         }
         frame.zones.push({
           id: 800 + team,
@@ -213,7 +243,17 @@ function render(name) {
     draws.push({ bins, calls: gl.info.render.calls, triangles: gl.info.render.triangles })
   }
   check()
-  return { name, mode, x, z, draws, visible: battle.labels.length, hats: counter.slice(), ...gl.info.memory }
+  return {
+    name,
+    mode,
+    x,
+    z,
+    span: view.span,
+    draws,
+    visible: battle.labels.length,
+    hats: counter.slice(),
+    ...gl.info.memory,
+  }
 }
 function close() {
   battle.dispose()

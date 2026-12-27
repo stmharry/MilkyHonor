@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Arena, Vec } from '../sim/types.ts'
+import type { Arena } from '../sim/types.ts'
 import { add, dir, dist } from '../sim/math.ts'
 import { gardenSurface } from './terrain/light.ts'
 import { courts } from './terrain/courts.ts'
@@ -141,10 +141,10 @@ export function makeTerrain(arena: Arena, compact = false) {
   let disposed = false
   return {
     root,
-    update(time: number, _focus: Vec, low: boolean, level = low ? 2 : 0) {
+    update(time: number, camera: THREE.Camera, low: boolean, level = low ? 2 : 0) {
       tier.value = level
       clock.value = time
-      scenery.detail(low)
+      return 1 + scenery.detail(low, camera) // shore and visible strips
     },
     dispose() {
       if (disposed) return

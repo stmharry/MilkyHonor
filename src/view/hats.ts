@@ -215,14 +215,17 @@ export class HatTowers {
     return this.point.y
   }
   end() {
+    let visible = 0
     for (const m of this.meshes)
       if (m) {
         m.visible = m.count > 0
         if (!m.visible) continue
+        visible++
         // A full 32-slot block is 2 KiB. The single bufferSubData path
         // avoids allocating, sorting and merging new update ranges per hat.
         m.instanceMatrix.needsUpdate = true
       }
+    return visible
   }
   dispose() {
     for (const m of this.meshes)

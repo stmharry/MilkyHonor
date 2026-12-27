@@ -1,0 +1,149 @@
+import * as T from 'three'
+import type { HeroId, Skin } from '../sim/types.ts'
+import { poseTable } from './waves.ts'
+
+type Body = T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial>
+type Shader = Parameters<T.Material['onBeforeCompile']>[0]
+
+// Tea's four doubles and Little's repeated copies can all be on screen at
+// once. Share their surface, never their poses. The same joint lookup runs
+// for colour and depth so a shadow cannot give the original away.
+function skin(shader: Shader, texture: T.DataTexture) {
+  shader.uniforms.miragePose = { value: texture }
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <skinning_pars_vertex>',
+      `
+    uniform highp sampler2D miragePose;
+    attribute vec4 skinWeight;
+    attribute vec4 skinIndex;
+    mat4 hingeAt(float joint) {
+      ivec2 p = ivec2(4 * int(joint), gl_InstanceID);
+      return mat4(
+        texelFetch(miragePose, p, 0),
+        texelFetch(miragePose, p + ivec2(1,0), 0),
+        texelFetch(miragePose, p + ivec2(2,0), 0),
+        texelFetch(miragePose, p + ivec2(3,0), 0)
+      );
+    }`,
+    )
+    .replace(
+      '#include <skinbase_vertex>',
+      `
+      mat4 pose = hingeAt(skinIndex.x) * skinWeight.x;
+      if (skinWeight.y != 0.) pose += hingeAt(skinIndex.y) * skinWeight.y;
+      if (skinWeight.z != 0.) pose += hingeAt(skinIndex.z) * skinWeight.z;
+      if (skinWeight.w != 0.) pose += hingeAt(skinIndex.w) * skinWeight.w;
+    `,
+    )
+    .replace('#include <skinnormal_vertex>', 'objectNormal = mat3(pose) * objectNormal;')
+    .replace('#include <skinning_vertex>', 'transformed = (pose * vec4(transformed, 1.)).xyz;')
+}
+
+const rows = 20
+
+class Mirage {
+  private texture: T.DataTexture
+  private pose = new T.Matrix4()
+  private glow = new T.InstancedBufferAttribute(new Float32Array(rows * 3), 3).setUsage(T.DynamicDrawUsage)
+  private geometry = new T.InstancedBufferGeometry()
+  private depth = new T.MeshDepthMaterial()
+  readonly mesh: T.Mesh<T.InstancedBufferGeometry, T.MeshStandardMaterial>
+  constructor(
+    readonly hero: HeroId,
+    readonly palette: Skin | undefined,
+    source: Body,
+  ) {
+    this.texture = poseTable(source.skeleton.bones.length, rows)
+    const g = this.geometry
+    for (const name of Object.keys(source.geometry.attributes))
+      g.setAttribute(name, source.geometry.getAttribute(name).clone())
+    g.setAttribute('flash', this.glow)
+    g.setIndex(source.geometry.index!.clone())
+    g.instanceCount = 0
+    const material = source.material.clone()
+    const finish = source.material.onBeforeCompile
+    const key = source.material.customProgramCacheKey()
+    material.customProgramCacheKey = () => 'mirage-' + key
+    material.emissive.set(0)
+    material.onBeforeCompile = (shader, renderer) => {
+      finish.call(material, shader, renderer)
+      skin(shader, this.texture)
+      shader.vertexShader =
+        'attribute vec3 flash; varying vec3 lightHit;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nlightHit=flash;')
+      shader.fragmentShader =
+        'varying vec3 lightHit;\n' +
+        shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += lightHit;')
+    }
+    this.depth.onBeforeCompile = (shader) => skin(shader, this.texture)
+    this.mesh = new T.Mesh(g, material)
+    this.mesh.customDepthMaterial = this.depth
+    this.mesh.name = 'mirage-' + hero
+    this.mesh.frustumCulled = false
+    this.mesh.castShadow = this.mesh.receiveShadow = true
+  }
+
+  begin() {
+    this.geometry.instanceCount = 0
+  }
+  add(body: Body) {
+    const g = this.geometry
+    const row = g.instanceCount++
+    const { start, count } = body.geometry.drawRange
+    if (!row || !start) g.setDrawRange(start, count)
+    const { bones, boneInverses } = body.skeleton
+    for (let i = 0; i < bones.length; i++) {
+      this.pose.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]).multiply(body.bindMatrix)
+      this.pose.toArray(this.texture.image.data!, (row * bones.length + i) * 16)
+    }
+    const { r, g: green, b } = body.material.emissive
+    this.glow.setXYZ(row, r, green, b)
+  }
+  flush(scene: T.Scene) {
+    if (!this.geometry.instanceCount) {
+      this.mesh.removeFromParent()
+      return 0
+    }
+    if (!this.mesh.parent) scene.add(this.mesh)
+    this.texture.needsUpdate = this.glow.needsUpdate = true
+    return 1
+  }
+  dispose() {
+    this.mesh.removeFromParent()
+    this.texture.dispose()
+    this.mesh.material.dispose()
+    this.depth.dispose()
+    this.geometry.dispose()
+  }
+}
+
+export class Mirages {
+  readonly rigs = new T.Group()
+  private batches: Mirage[] = []
+
+  begin() {
+    for (const batch of this.batches) batch.begin()
+  }
+  add(hero: HeroId, palette: Skin | undefined, body: Body) {
+    for (const batch of this.batches) {
+      if (batch.hero === hero && batch.palette === palette && batch.mesh.geometry.instanceCount < rows) {
+        batch.add(body)
+        return
+      }
+    }
+    const next = new Mirage(hero, palette, body)
+    this.batches.push(next)
+    next.add(body)
+  }
+  end(scene: T.Scene) {
+    let visible = 0
+    for (const batch of this.batches) visible += batch.flush(scene)
+    return visible
+  }
+  dispose() {
+    for (const batch of this.batches) batch.dispose()
+    this.rigs.clear()
+    this.batches.length = 0
+  }
+}

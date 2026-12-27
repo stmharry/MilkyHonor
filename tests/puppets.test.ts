@@ -182,6 +182,177 @@ test('ground marks grow in batches and follow only actors surviving visibility c
 })
 
 type Instance = T.Mesh<T.InstancedBufferGeometry, T.MeshPhongMaterial>
+
+test('Tea and Little share colour and depth poses with full skin weights, including copied ultimates', () => {
+  const scene = new T.Scene()
+  const pool = puppets(scene)
+  pool.begin(false)
+  let id = 1
+  for (const hero of ['little', 'tea'] as const) {
+    for (let i = 0; i < (hero === 'tea' ? 8 : 18); i++) {
+      const u = unit(id++, 'clone', i % 2 ? 0 : 1, { x: 12 + i, z: 8 - i })
+      u.owner = (i % 2) + 103
+      u.hero = hero
+      u.accessory = 'exam'
+      u.skin = 'mint'
+      const actor = pool.take(u, i % 3 > 0).actor!
+      actor.animate(0.11, { speed: i, hurt: i * 0.03, punch: i * 0.05 })
+    }
+  }
+  pool.end(1)
+  let disposed = 0
+  for (const hero of ['little', 'tea'] as const) {
+    const batch = scene.getObjectByName('mirage-' + hero) as T.Mesh<
+      T.InstancedBufferGeometry,
+      T.MeshStandardMaterial
+    >
+    const geo = batch.geometry
+    const material = batch.material
+    const depth = batch.customDepthMaterial!
+    const n = hero === 'tea' ? 8 : 18
+    assert.equal(geo.instanceCount, n)
+    assert.equal(geo.drawRange.start, 0)
+    function texture(m: T.Material) {
+      const program = m === material ? T.ShaderLib.standard : T.ShaderLib.depth
+      const shader = {
+        uniforms: {},
+        vertexShader: program.vertexShader,
+        fragmentShader: program.fragmentShader,
+      } as Parameters<T.Material['onBeforeCompile']>[0]
+      m.onBeforeCompile(shader, {} as T.WebGLRenderer)
+      assert.match(shader.vertexShader, /skinWeight.z/)
+      return shader.uniforms.miragePose.value as T.DataTexture
+    }
+    const table = texture(material)
+    assert.equal(table, texture(depth))
+    assert.equal(batch.castShadow, true)
+    for (const item of [geo, material, depth, table]) item.addEventListener('dispose', () => disposed++)
+    const joint = new T.Matrix4()
+    const local = new T.Vector3(),
+      world = new T.Vector3(),
+      sample = new T.Vector3()
+    const { skinIndex, skinWeight, position, flash } = geo.attributes
+    let blended = false
+    for (let row = 0; row < n; row++) {
+      const u = unit((hero === 'tea' ? 19 : 1) + row, 'clone', row % 2 ? 0 : 1, { x: 12 + row, z: 8 - row })
+      u.hero = hero
+      u.skin = 'mint'
+      u.accessory = 'exam'
+      const body = pool.take(u, row % 3 > 0).caster as T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial>
+      const rgb = new T.Color().fromBufferAttribute(flash as T.BufferAttribute, row)
+      assert.ok(rgb.toArray().every((x, i) => Math.abs(x - body.material.emissive.toArray()[i]) < 1e-6))
+      for (let v = 0; v < position.count; v += 37) {
+        local.fromBufferAttribute(position, v)
+        world.set(0, 0, 0)
+        for (let k = 0; k < 4; k++) {
+          const weight = skinWeight.getComponent(v, k)
+          if (!weight) continue
+          if (k > 0) blended = true
+          const bone = skinIndex.getComponent(v, k)
+          joint.fromArray(table.image.data!, (row * body.skeleton.bones.length + bone) * 16)
+          world.addScaledVector(sample.copy(local).applyMatrix4(joint), weight)
+        }
+        assert.ok(world.distanceTo(body.getVertexPosition(v, sample).applyMatrix4(body.matrixWorld)) < 1e-5)
+      }
+    }
+    if (hero === 'little') assert.ok(blended)
+  }
+  pool.begin(true)
+  pool.end(2)
+  assert.equal(scene.children.length, 0)
+  pool.dispose()
+  assert.equal(disposed, 8)
+})
+
+test('an overloaded camera keeps all bodies and decals, then restores the full shadow pass', () => {
+  const scene = new T.Scene()
+  const pool = puppets(scene)
+  const tea = unit(9, 'hero', 0, { x: 12, z: 0 })
+  tea.hero = 'tea'
+  const clone = { ...tea, id: 11, x: 2, kind: 'clone' as const }
+  const tower = unit(17, 'tower', 0, { x: 1, z: 0 })
+  function shot(x: number, limit: number) {
+    pool.begin(false)
+    const trio = [tower, tea, clone].map((u) => {
+      const p = pool.take(u, false)
+      p.ring.visible = true
+      return p
+    })
+    pool.end(0, limit, { x, z: 0 })
+    assert.ok(trio.every((p) => p.group.visible && p.caster!.visible && p.shade.visible && p.ring.visible))
+    return trio.map((p) => p.caster!.castShadow)
+  }
+  assert.deepEqual(shot(0, 6), [false, false, true])
+  assert.deepEqual(shot(14, 6), [false, true, false])
+  assert.equal(pool.changed, true)
+  assert.deepEqual(shot(14, 7), [false, true, true])
+  assert.deepEqual(shot(14, 8), [true, true, true])
+  assert.equal(pool.changed, true)
+  assert.deepEqual(shot(14, 8), [true, true, true])
+  assert.equal(pool.changed, false)
+  pool.dispose()
+})
+
+test('wearable transforms follow the bone, preserve finishes, hide in fog and reuse duplicate fits', () => {
+  const scene = new T.Scene()
+  const pool = puppets(scene)
+  const tea = unit(1, 'hero', 0, { x: 5, z: 6 })
+  tea.hero = 'tea'
+  tea.accessory = 'exam'
+  const clone = { ...tea, id: 3, kind: 'clone' as const, x: 6 }
+  const frog = unit(2, 'hero', 1, { x: 2, z: 3 })
+  frog.hero = 'frog'
+  frog.accessory = 'chain'
+  pool.begin(false)
+  const worn = [tea, frog, clone].map((u) => pool.take(u, false).actor!.accessory!)
+  pool.end(0)
+  scene.updateMatrixWorld(true)
+  const batch = scene.getObjectByName('field-accessories') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+  assert.ok(batch.receiveShadow && !batch.castShadow)
+  const geo = batch.geometry
+  assert.equal(
+    geo.drawRange.count,
+    worn.reduce((n, m) => n + m.geometry.index!.count, 0),
+  )
+  const shader = {
+    uniforms: {},
+    vertexShader: T.ShaderLib.standard.vertexShader,
+    fragmentShader: T.ShaderLib.standard.fragmentShader,
+  } as Parameters<T.Material['onBeforeCompile']>[0]
+  batch.material.onBeforeCompile(shader, {} as T.WebGLRenderer)
+  const { fitting } = geo.attributes
+  let start = 0
+  for (const [i, piece] of worn.entries()) {
+    assert.equal(piece.visible, false)
+    assert.equal(shader.uniforms.worn.value[i], piece.matrixWorld)
+    assert.equal(fitting.getX(start), i)
+    assert.ok(Math.abs(fitting.getY(start) - piece.material.roughness) < 1e-6)
+    assert.ok(Math.abs(fitting.getZ(start) - piece.material.metalness) < 1e-6)
+    start += piece.geometry.attributes.position.count
+  }
+  pool.begin(true)
+  pool.take(frog, true)
+  pool.end(1)
+  assert.equal(geo.drawRange.count, worn[1].geometry.index!.count)
+  for (const vertex of geo.index!.array.subarray(0, geo.drawRange.count))
+    assert.equal(fitting.getX(vertex), 1)
+  pool.begin(true)
+  pool.end(2)
+  assert.equal(batch.parent, null)
+  pool.begin(false)
+  const next = pool.take({ ...clone, id: 4 }, false)
+  pool.end(3)
+  assert.equal(batch.parent, scene)
+  assert.equal(batch.geometry, geo)
+  assert.equal(shader.uniforms.worn.value[0], next.actor!.accessory!.matrixWorld)
+  assert.equal(geo.drawRange.count, worn[0].geometry.index!.count)
+  let disposed = 0
+  for (const m of [geo, batch.material]) m.addEventListener('dispose', () => disposed++)
+  pool.dispose()
+  assert.equal(disposed, 2)
+  assert.equal(scene.children.length, 0)
+})
+
 function waveTable(instances: Instance) {
   const program = {
     uniforms: {},
@@ -192,15 +363,26 @@ function waveTable(instances: Instance) {
   return program.uniforms.waveBones.value as T.DataTexture
 }
 
-test('both teams share a single draw per soldier kind without sharing gait, hinge transforms or hit color', () => {
+test('soldiers and camps use one draw per kind with independent gaits, hinges and hit colors', () => {
   const scene = new T.Scene()
   const pool = puppets(scene)
-  const kinds = ['melee', 'ranged', 'super', 'siege', 'vanguard'] as const
+  const kinds = [
+    'melee',
+    'ranged',
+    'super',
+    'siege',
+    'vanguard',
+    'boar',
+    'wisp',
+    'sprite',
+    'red',
+    'blue',
+  ] as const
   pool.begin(false)
   let id = 0
-  const units = kinds.flatMap((kind) =>
+  const units = kinds.flatMap((kind, k) =>
     Array.from({ length: 13 }, (_, i) => {
-      const u = unit(++id, kind, i % 2 ? 0 : 1, { x: i + 3, z: 30 - i })
+      const u = unit(++id, kind, k >= 5 ? 2 : i % 2 ? 0 : 1, { x: i + 3, z: 30 - i })
       u.stats.speed = 3
       u.dir = { x: 1, z: 0.22 }
       u.lastAttackAt = i % 3 ? 1.95 : 0

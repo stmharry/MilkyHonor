@@ -89,6 +89,8 @@ export class Overlay {
   private point = { x: 0, y: 0 }
   private other = { x: 0, y: 0 }
   private champions: Label[] = []
+  private faces: Plate[] = []
+  private faceCount = 0
   private signals: ReturnType<typeof activeSignals> = []
   private pins: (FieldBox & { below: boolean })[] = []
   private barPool: (FieldBox & { owner: { id: number; team: Team } })[] = []
@@ -189,10 +191,19 @@ export class Overlay {
     plate.h = (hero ? 34 : named ? 32 : 17) * size
     // The local hero is first and fixed. Other champions get the nearest
     // free gap. Suppress a minor bar rather than covering a name or count.
-    const travel = hero ? 91 * size : large ? 32 * size : 0
+    const travel = hero ? (this.faceCount > 10 ? 252 : 91) * size : large ? 32 * size : 0
     if (
       !own &&
-      !fitPlate(plate, this.reserved, this.occupied, b.surface.width, travel, named ? 18 * size : 8)
+      !fitPlate(
+        plate,
+        this.reserved,
+        this.occupied,
+        b.surface.width,
+        travel,
+        named ? 18 * size : 8,
+        hero ? this.faces : undefined,
+        hero ? this.faceCount : 0,
+      )
     )
       return
     if (hero || large) this.occupied++
@@ -409,11 +420,19 @@ export class Overlay {
     c.textBaseline = 'bottom'
     c.font = 'bold ' + Math.round(12 * this.size) + 'px system-ui, Cloudrise, sans-serif'
     const others = this.champions
-    others.length = 0
+    this.faceCount = 0
+    let n = 0
     for (const at of labels) {
+      if (!champion(at.u)) continue
+      const face = (this.faces[this.faceCount++] ??= { x: 0, y: 0, w: 0, h: 0 })
+      const p = b.screen(at, at.height * 0.56, this.point)
+      face.w = b.ppm * 1.03
+      face.h = b.ppm * 0.72
+      face.x = p.x - face.w / 2
+      face.y = p.y + face.h / 2 - 10 * this.size
       if (at.u.id === me?.id) this.label(at, me, f, bars)
-      else if (champion(at.u)) {
-        let j = others.length
+      else {
+        let j = n++
         while (j && b.flip * (at.z - others[j - 1].z) > 0) {
           others[j] = others[j - 1]
           j--
@@ -421,7 +440,8 @@ export class Overlay {
         others[j] = at
       }
     }
-    for (const at of others) this.label(at, me, f, bars)
+    if (others.length !== n) others.length = n
+    for (let i = 0; i < n; i++) this.label(others[i], me, f, bars)
     for (const at of labels) if (!champion(at.u)) this.label(at, me, f, bars)
     if (this.levelCount) {
       c.font = 'bold ' + Math.round(11 * this.size) + 'px system-ui'

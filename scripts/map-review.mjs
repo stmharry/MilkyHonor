@@ -15,7 +15,15 @@ const dir = process.env.SHOTS || 'test-results/map-review'
 const maps = (process.env.MAPS || 'classic,aram,duel').split(',')
 const chosen = (process.env.TOUR || '').split(',').filter(Boolean)
 const stress = process.env.STRESS === '1'
-const sizes = { mobile: [852, 393], desktop: [1440, 900] }
+const span = Number(process.env.SPAN ?? 0)
+assert(span === 0 || (span >= 10 && span <= 38), 'Use a legal TV zoom between 10 and 38')
+const sizes = {
+  mobile: [852, 393],
+  desktop: [1440, 900],
+  tv: [1600, 900],
+  wide: [1920, 810],
+  phone: [932, 430],
+}
 const qualities = (process.env.QUALITY || 'auto').split(',')
 const views = (process.env.VIEWS || 'mobile,desktop').split(',')
 const budget = Number(process.env.MAX_DRAWS || 0)
@@ -65,7 +73,7 @@ try {
         const names = await p.evaluate(([m, q, s]) => window.tour.begin(m, q, s), [mode, quality, stress])
         for (const name of names) {
           if (chosen.length && !chosen.includes(name)) continue
-          const row = await p.evaluate((n) => window.tour.render(n), name)
+          const row = await p.evaluate(([n, s]) => window.tour.render(n, s), [name, span])
           const peak = Math.max(...row.draws.map((r) => r.calls))
           const triangles = Math.max(...row.draws.map((r) => r.triangles))
           rows.push({ size, quality, ...row, peak, triangles })
@@ -75,14 +83,17 @@ try {
               calls,
             )
             if (!budget) continue
+            if (stress) assert.equal(bins['scene.wardrobe'], 1, 'Outfits must share one draw')
+            if (stress && name === 'echo')
+              assert.equal(bins['scene.mirage'], 4, 'Each copied body and palette must share a draw')
             for (const key of Object.keys(bins)) {
               if (!key.startsWith('shadow.')) continue
               assert.notEqual(quality, 'battery', 'A shadow pass ran in Battery')
-              assert.match(key, /^shadow\.(rig|crystal|tower|tyrant|overlord)$/)
+              assert.match(key, /^shadow\.(rig|mirage|crystal|tower|tyrant|overlord)$/)
             }
           }
-          if (budget && name === 'crowns') assert.deepEqual(row.hats, Array(10).fill(50))
-          if (budget && name === 'hats')
+          if (budget && !span && name === 'crowns') assert.deepEqual(row.hats, Array(10).fill(50))
+          if (budget && !span && name === 'hats')
             assert.deepEqual(row.hats.slice().sort(), [1, 1, 2, 2, 3, 3, 4, 4, 5, 5])
           if (mode !== 'aram') assert.deepEqual(row.hats, [])
           await p.screenshot({

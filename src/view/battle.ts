@@ -320,7 +320,7 @@ export class Battle {
       }
     }
     const now = reference ? this.effects.update(f, reference, dt, low, feedback) : f.time
-    this.terrain.update(now, this.focus, low, tier)
+    const scenery = this.terrain.update(now, this.camera, low, tier)
     // Offline actions can also arrive between ticks. Follow the effects clock
     // unless prediction already knows the exact time since the button press.
     const ages = me && !this.ending ? this.ages : undefined
@@ -425,8 +425,7 @@ export class Battle {
       }
     }
     this.labels.length = count
-    this.actors.end(f.time)
-    this.hats?.end()
+    const hats = this.hats?.end() ?? 0
     if (view) {
       this.extra?.begin(low)
       for (const mine of f.zones) {
@@ -440,6 +439,11 @@ export class Battle {
       }
       this.extra?.end()
     }
+    // Reserve room for ambience, combat ink, observer mines and the finale.
+    // Battery never renders a shadow map, so its essential groups have no
+    // effect on the number of available caster slots.
+    const effects = 2 + Number(!!this.extra) + (this.ending ? 5 : 0)
+    this.actors.end(f.time, low ? Infinity : 70 - scenery - hats - effects, this.focus)
     this.shadows.render(this.surface, this.sun, this.scene, this.camera, cut || this.actors.changed)
     if (this.ending) this.overlay.finale(this.ending.age)
     else this.overlay.draw(f, me, this.labels, this.aim, view?.vision)

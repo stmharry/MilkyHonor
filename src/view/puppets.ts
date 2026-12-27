@@ -1,14 +1,19 @@
 import * as T from 'three'
 import { makeActor, type Actor } from '../art/index.ts'
-import type { Unit } from '../sim/types.ts'
+import type { Unit, Vec } from '../sim/types.ts'
 import { makePiece } from './pieces.ts'
 import { shadowTexture } from './surface.ts'
 import { Waves } from './waves.ts'
+import { Wardrobe } from './wardrobe.ts'
+import { Mirages } from './mirages.ts'
 
 type Puppet = Pick<Unit, 'id' | 'kind' | 'hero' | 'team' | 'skin' | 'accessory' | 'tier'> & {
   group: T.Group
   actor?: Actor
   piece?: ReturnType<typeof makePiece>
+  caster?: T.Mesh
+  cost: number
+  distance: number
   ring: { visible: boolean; radius: number; color: number }
   shade: { visible: boolean; extent: number }
   seen: number
@@ -47,6 +52,14 @@ const lanes: Partial<Record<Unit['kind'], number>> = {
 function reserveIndex(p: Pick<Unit, 'kind' | 'team'>) {
   const base = lanes[p.kind]
   return p.team === 2 || base === undefined ? -1 : base + p.team
+}
+
+// A wide spectator shot can include both halves of the jungle. Reuse the
+// same pose table format for the matching camps. Bosses still cast shadows,
+// and buildings can independently fade when they occlude a followed hero.
+const camps: Partial<Record<Unit['kind'], number>> = { boar: 5, wisp: 6, sprite: 7, red: 8, blue: 9 }
+function batchIndex(p: Pick<Unit, 'kind' | 'team'>) {
+  return p.team === 2 ? (camps[p.kind] ?? -1) : reserveIndex(p) >> 1
 }
 
 const colors = [0x79eaff, 0xff5753, 0x9fff86, 0xffb545, 0xffed87].map((color) => new T.Color(color))
@@ -103,6 +116,10 @@ export class Puppets {
   private active = new Map<number, Puppet>()
   private reserve: Puppet[][] = Array.from({ length: 10 }, () => [])
   private waves: Waves
+  private wardrobe?: Wardrobe
+  private doubles?: Mirages
+  private copies = 0
+  private casters: (Puppet | undefined)[] = []
   private frame = 0
   private shade = shadowTexture()
   private shadowMat = new T.MeshBasicMaterial({
@@ -124,6 +141,7 @@ export class Puppets {
 
   begin(low: boolean) {
     this.frame++
+    this.copies = 0
     this.changed = false
     this.shadowMat.opacity = low ? 0.66 : 0.49
   }
@@ -137,6 +155,13 @@ export class Puppets {
     model.root.scale.multiplyScalar(scale)
     const height = model.height * scale
     group.add(model.root)
+    let caster: T.Mesh | undefined
+    let cost = 0
+    model.root.traverse((node) => {
+      if (!(node instanceof T.Mesh) || node === actor?.accessory) return
+      cost++
+      if (node.castShadow) caster = node
+    })
     const { kind, hero, team, skin, accessory, tier } = u
     return {
       id: u.id,
@@ -149,6 +174,9 @@ export class Puppets {
       group,
       actor,
       piece,
+      caster,
+      cost,
+      distance: 0,
       ring: { visible: false, radius: 1, color: 0 },
       shade: { visible: true, extent: 1 },
       seen: -Infinity,
@@ -201,26 +229,54 @@ export class Puppets {
       p.ring.visible = false
       p.poseSpeed = 0
       p.piece?.reset()
-      if (reserveIndex(p) >= 0) this.waves.rigs.add(p.group)
+      if (batchIndex(p) >= 0) this.waves.rigs.add(p.group)
       else this.scene.add(p.group)
     }
     if (p.actor && p.low !== low) {
       p.actor.detail(low)
       p.low = low
     }
+    if (p.kind === 'clone' && p.frame !== this.frame) this.copies++
     p.frame = this.frame
     return p
   }
 
-  end(time: number) {
+  end(time: number, remaining = Infinity, focus?: Vec) {
     this.shades.begin(this.active.size)
     this.rings.begin(this.active.size)
+    let count = 0
     this.waves.begin()
+    this.doubles?.begin()
+    this.wardrobe?.begin()
     for (const p of this.active.values()) {
       if (p.frame === this.frame) {
+        if (p.actor?.accessory && p.actor.root.visible)
+          (this.wardrobe ??= new Wardrobe()).add(p.hero!, p.actor.accessory)
         if (p.group.parent === this.waves.rigs) {
           p.group.updateMatrixWorld(true)
-          this.waves.add(reserveIndex(p) >> 1, p.piece!.mesh, p.team)
+          this.waves.add(batchIndex(p), p.piece!.mesh, p.team)
+        } else if (
+          this.copies > 1 &&
+          p.kind === 'clone' &&
+          (p.hero === 'tea' || p.hero === 'little') &&
+          p.caster instanceof T.SkinnedMesh
+        ) {
+          const doubles = (this.doubles ??= new Mirages())
+          if (p.group.parent !== doubles.rigs) {
+            doubles.rigs.add(p.group)
+            this.changed = true
+          }
+          if (p.actor!.root.visible) {
+            p.group.updateMatrixWorld(true)
+            doubles.add(p.hero, p.skin, p.caster)
+          }
+        } else if (!p.actor || p.actor.root.visible) {
+          if (p.group.parent !== this.scene) {
+            this.scene.add(p.group)
+            this.changed = true
+          }
+          remaining -= p.cost
+          if (p.caster) this.casters[count++] = p
         }
         const { x, z } = p.group.position
         const { shade, ring } = p
@@ -242,7 +298,33 @@ export class Puppets {
     }
     this.shades.end(this.scene)
     this.rings.end(this.scene)
-    this.waves.end()
+    remaining -= this.waves.end() + (this.wardrobe?.end(this.scene) ?? 0) + 2 // shades and rings
+    remaining -= 2 * (this.doubles?.end(this.scene) ?? 0) // colour and depth
+    // In a crowded overview, reserve all colour draws and contact shadows.
+    // Only rank extra shadow-map draws under pressure. Keep the nearest
+    // characters first. A decoy has exactly the same priority as its owner.
+    if (count > remaining && focus) {
+      for (let i = 0; i < count; i++) {
+        const p = this.casters[i]!
+        const { x, z } = p.group.position
+        p.distance = (x - focus.x) ** 2 + (z - focus.z) ** 2 + (p.actor ? 0 : 1e5)
+        let j = i
+        while (j && this.casters[j - 1]!.distance > p.distance) {
+          this.casters[j] = this.casters[j - 1]
+          j--
+        }
+        this.casters[j] = p
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const mesh = this.casters[i]!.caster!
+      const enabled = i < remaining
+      if (mesh.castShadow !== enabled) {
+        mesh.castShadow = enabled
+        this.changed = true
+      }
+      this.casters[i] = undefined
+    }
   }
 
   dispose() {
@@ -255,6 +337,8 @@ export class Puppets {
     this.shades.dispose()
     this.rings.dispose()
     this.waves.dispose()
+    this.doubles?.dispose()
+    this.wardrobe?.dispose()
     this.shade.dispose()
     this.shadowGeo.dispose()
     this.shadowMat.dispose()
