@@ -8,7 +8,7 @@ import { heroes } from './heroes.ts'
 import { health, Strategy } from './bots/strategy.ts'
 import { Route } from './bots/jungle.ts'
 import { draftStyles, pulse, type BotStyle } from './bots/style.ts'
-import { building, champion as hero, discount, waveUnit as wave } from './units.ts'
+import { attackReach as reach, building, champion as hero, discount, waveUnit as wave } from './units.ts'
 import { clear } from './maps.ts'
 import { add, clamp, dir, dist, dot, nearest, pos, rotate, sub, toward } from './math.ts'
 import type { Arena, Difficulty, Frame, Input, SignalOrder, Unit, Vec } from './types.ts'
@@ -26,7 +26,6 @@ class Memory {
   withdrawUntil = 0
 }
 
-const reach = (u: Unit, v: Unit) => u.stats.range + v.r
 const hit = (u: Unit, v: Unit) => (u.stats.ad * 100) / (100 + v.stats.armor)
 
 // A retreat concerns the local fight. Pit calls also reach adjoining lanes.

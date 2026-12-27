@@ -1,6 +1,7 @@
 import { ACCESSORIES, HERO_IDS, RUNES, SKINS } from '../sim/types.ts'
-import type { Accessory, Frame, HeroId, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
+import type { Accessory, Frame, HeroId, Lane, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
 import { heroes } from '../sim/heroes.ts'
+import { lanePresets } from '../sim/items/lane.ts'
 import { buildPresets, items, recommended } from '../sim/items.ts'
 import { report, type Report, type Standing } from './report.ts'
 import type { GoldPoint } from '../broadcast/types.ts'
@@ -268,10 +269,10 @@ export class Profile {
     this.write()
     return true
   }
-  loadout(hero: HeroId, mode: Mode = 'classic'): Loadout {
+  loadout(hero: HeroId, mode: Mode = 'classic', lane?: Lane): Loadout {
     const g = this.data.heroes[hero] ?? defaults(hero)
     const index = this.presetIndex(hero)
-    const build = index === -1 ? [...g.build] : buildPresets(hero, mode)[index].build
+    const build = index === -1 ? [...g.build] : lanePresets(hero, mode, lane)[index].build
     // Only the chosen items travel to the host. The preset selection is local.
     return { skin: g.skin, ...(g.accessory ? { accessory: g.accessory } : {}), build, runes: [...g.runes] }
   }

@@ -219,7 +219,7 @@ export class Home {
       name: prefs.name,
       lane: prefs.mode === 'classic' ? this.lane : 'mid',
       spell: prefs.spell,
-      ...(milestone >= 4 ? this.profile.loadout(prefs.hero, prefs.mode) : {}),
+      ...(milestone >= 4 ? this.profile.loadout(prefs.hero, prefs.mode, this.lane) : {}),
     }
     return {
       mode: prefs.mode,
@@ -306,7 +306,7 @@ export class Home {
         <div class="moves"><button data-act="skills" aria-label="${t('查看技能', 'View abilities', '查看技能')}">${[h.passive, ...h.skills].map((s, i) => `<span class="medallion" title="${tr(l, s.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</span>`).join('')}</button></div>
         <button data-meta="prep" class="hero-build" aria-label="${t('編輯出裝', 'Edit build', '编辑出装')}">
           ${this.profile
-            .loadout(id, p.mode)
+            .loadout(id, p.mode, this.lane)
             .build.map(
               (k) =>
                 `<span data-plan="${k}" title="${tr(l, items[k].name)}">${icon('item-' + k, 24)}</span>`,

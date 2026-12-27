@@ -53,7 +53,10 @@ test('tiny shield grants preserve precision, report only added shield and suppre
   g.combat.shield(a, a, 55, 2)
   g.combat.shield(a, a, 55, 3)
   assert.equal(a.shield, a.stats.hp * 0.8)
-  assert.equal(a.shieldUntil, 3)
+  // The second grant added nothing at the cap. It cannot extend the first.
+  assert.equal(a.shieldUntil, 2)
+  g.combat.effects.expire(a, 2)
+  assert.equal(a.shield, 0)
   for (const amount of [0, -5, NaN, Infinity]) {
     g.combat.shield(a, a, amount, 2)
     g.combat.heal(a, a, amount)

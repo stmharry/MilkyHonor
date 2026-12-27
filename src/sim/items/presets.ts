@@ -4,7 +4,8 @@ type Build = [string, string, string, string, string, string]
 type Plan = { name: Words } & Record<Mode, Build>
 
 // Preset order is saved in profiles: standard, alternate, anti-heal, high vamp.
-// Buy economy gear first, and get healing reduction online by the third slot.
+// Heal Cut buys boots and the counter first, after any required economy opener.
+// High Vamp pairs two sources of recovery, with the first online by slot three.
 const healCut: Words = ['斷療', 'Heal Cut', '断疗']
 const highVamp: Words = ['高吸血續航', 'High Vamp', '高吸血续航']
 const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
@@ -23,7 +24,7 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['grip', 'axe', 'punish', 'frostgrip', 'sky', 'hammer'],
+      classic: ['grip', 'punish', 'axe', 'frostgrip', 'sky', 'hammer'],
       duel: ['treads', 'punish', 'axe', 'chin', 'wardblade', 'glaive'],
       aram: ['grip', 'punish', 'foam', 'axe', 'bloodrage', 'spill'],
     },
@@ -49,9 +50,9 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['treads', 'oven', 'punish', 'heart', 'double', 'foam'],
-      duel: ['treads', 'axe', 'punish', 'mirror', 'frostgrip', 'longnight'],
-      aram: ['grip', 'heart', 'punish', 'dawnlight', 'double', 'spill'],
+      classic: ['treads', 'punish', 'oven', 'heart', 'double', 'foam'],
+      duel: ['treads', 'punish', 'axe', 'mirror', 'frostgrip', 'longnight'],
+      aram: ['grip', 'punish', 'heart', 'dawnlight', 'double', 'spill'],
     },
     {
       name: highVamp,
@@ -75,9 +76,9 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['grip', 'oven', 'punish', 'spill', 'double', 'ferment'],
-      duel: ['treads', 'oven', 'punish', 'frostgrip', 'mirror', 'foam'],
-      aram: ['grip', 'oven', 'punish', 'heart', 'longnight', 'dawnlight'],
+      classic: ['grip', 'punish', 'oven', 'spill', 'double', 'ferment'],
+      duel: ['treads', 'punish', 'oven', 'frostgrip', 'mirror', 'foam'],
+      aram: ['grip', 'punish', 'oven', 'heart', 'longnight', 'dawnlight'],
     },
     {
       name: highVamp,
@@ -101,9 +102,9 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['slippers', 'chin', 'punish', 'axe', 'hammer', 'preserve'],
-      duel: ['treads', 'chin', 'punish', 'frostspear', 'hammer', 'bloodrage'],
-      aram: ['grip', 'axe', 'punish', 'chin', 'wardblade', 'sky'],
+      classic: ['slippers', 'punish', 'chin', 'axe', 'hammer', 'preserve'],
+      duel: ['treads', 'punish', 'chin', 'frostspear', 'hammer', 'bloodrage'],
+      aram: ['grip', 'punish', 'axe', 'chin', 'wardblade', 'sky'],
     },
     {
       name: highVamp,
@@ -154,7 +155,7 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     {
       name: healCut,
       classic: ['juicer', 'grip', 'punish', 'edge', 'hammer', 'glaive'],
-      duel: ['axe', 'treads', 'punish', 'chin', 'edge', 'hammer'],
+      duel: ['treads', 'punish', 'axe', 'chin', 'edge', 'hammer'],
       aram: ['grip', 'punish', 'axe', 'edge', 'glaive', 'preserve'],
     },
     {
@@ -179,14 +180,14 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['pedals', 'shadow', 'punish', 'edge', 'dawn', 'sunbow'],
+      classic: ['pedals', 'punish', 'shadow', 'edge', 'dawn', 'sunbow'],
       duel: ['pedals', 'punish', 'sour', 'edge', 'dawn', 'preserve'],
-      aram: ['pedals', 'volt', 'punish', 'edge', 'sunbow', 'dawn'],
+      aram: ['pedals', 'punish', 'volt', 'edge', 'sunbow', 'dawn'],
     },
     {
       name: highVamp,
-      classic: ['pedals', 'fang', 'shadow', 'edge', 'drinker', 'dawn'],
-      duel: ['pedals', 'drinker', 'frostspear', 'fang', 'dawn', 'preserve'],
+      classic: ['pedals', 'fang', 'shadow', 'drinker', 'dawn', 'edge'],
+      duel: ['pedals', 'drinker', 'chin', 'fang', 'hammer', 'preserve'],
       aram: ['pedals', 'fang', 'volt', 'drinker', 'dawn', 'sunbow'],
     },
   ],
@@ -194,7 +195,7 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     {
       name: ['跳射', 'Hop Shot', '跳射'],
       classic: ['pedals', 'chin', 'shadow', 'edge', 'dawn', 'sky'],
-      duel: ['pedals', 'chin', 'sour', 'shadow', 'edge', 'dawn'],
+      duel: ['pedals', 'chin', 'sour', 'shadow', 'dawn', 'edge'],
       aram: ['pedals', 'shadow', 'chin', 'edge', 'sunbow', 'dawn'],
     },
     {
@@ -205,13 +206,13 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['pedals', 'chin', 'punish', 'edge', 'dawn', 'sky'],
-      duel: ['pedals', 'punish', 'chin', 'frostspear', 'edge', 'dawn'],
-      aram: ['grip', 'chin', 'punish', 'shadow', 'dawn', 'sunbow'],
+      classic: ['pedals', 'punish', 'chin', 'edge', 'dawn', 'sky'],
+      duel: ['pedals', 'punish', 'chin', 'frostspear', 'dawn', 'edge'],
+      aram: ['grip', 'punish', 'chin', 'shadow', 'dawn', 'sunbow'],
     },
     {
       name: highVamp,
-      classic: ['pedals', 'chin', 'fang', 'drinker', 'edge', 'dawn'],
+      classic: ['pedals', 'chin', 'fang', 'refill', 'dawn', 'edge'],
       duel: ['pedals', 'chin', 'drinker', 'siphon', 'hammer', 'sky'],
       aram: ['grip', 'chin', 'fang', 'drinker', 'dawn', 'sunbow'],
     },
@@ -231,14 +232,14 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['pedals', 'shadow', 'punish', 'edge', 'dawn', 'preserve'],
+      classic: ['pedals', 'punish', 'shadow', 'edge', 'dawn', 'preserve'],
       duel: ['pedals', 'punish', 'shadow', 'frostspear', 'edge', 'hammer'],
-      aram: ['slippers', 'axe', 'punish', 'sunbow', 'hammer', 'glaive'],
+      aram: ['slippers', 'punish', 'axe', 'sunbow', 'hammer', 'glaive'],
     },
     {
       name: highVamp,
       classic: ['pedals', 'fang', 'shadow', 'drinker', 'dawn', 'sunbow'],
-      duel: ['treads', 'fang', 'shadow', 'edge', 'drinker', 'dawn'],
+      duel: ['treads', 'fang', 'shadow', 'drinker', 'dawn', 'edge'],
       aram: ['slippers', 'axe', 'siphon', 'drinker', 'hammer', 'glaive'],
     },
   ],
@@ -257,8 +258,8 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['pedals', 'goldblade', 'venom', 'boba', 'cap', 'void'],
-      duel: ['pedals', 'goldblade', 'venom', 'lich', 'twilight', 'fiery'],
+      classic: ['pedals', 'venom', 'goldblade', 'boba', 'cap', 'void'],
+      duel: ['pedals', 'venom', 'goldblade', 'lich', 'twilight', 'fiery'],
       aram: ['yogurt', 'venom', 'goldblade', 'ice', 'cap', 'void'],
     },
     {
@@ -283,9 +284,9 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['slippers', 'mask', 'venom', 'ice', 'twilight', 'cap'],
+      classic: ['slippers', 'venom', 'mask', 'ice', 'twilight', 'cap'],
       duel: ['yogurt', 'venom', 'boba', 'mask', 'cap', 'void'],
-      aram: ['slippers', 'venom', 'chalice', 'mask', 'ice', 'twilight'],
+      aram: ['yogurt', 'venom', 'chalice', 'mask', 'ice', 'twilight'],
     },
     {
       name: highVamp,
@@ -303,15 +304,15 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: ['回甘', 'Rebrew', '回甘'],
-      classic: ['slippers', 'chalice', 'lich', 'cap', 'prophecy', 'stasis'],
+      classic: ['grip', 'chalice', 'lich', 'cap', 'prophecy', 'stasis'],
       duel: ['slippers', 'boba', 'lich', 'cap', 'prophecy', 'fiery'],
       aram: ['slippers', 'chalice', 'ice', 'echo', 'cap', 'stasis'],
     },
     {
       name: healCut,
-      classic: ['yogurt', 'echo', 'venom', 'cap', 'void', 'stasis'],
+      classic: ['yogurt', 'venom', 'echo', 'cap', 'void', 'stasis'],
       duel: ['yogurt', 'venom', 'lich', 'cap', 'void', 'fiery'],
-      aram: ['slippers', 'echo', 'venom', 'ice', 'cap', 'void'],
+      aram: ['slippers', 'venom', 'echo', 'ice', 'cap', 'void'],
     },
     {
       name: highVamp,
@@ -335,7 +336,7 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['slippers', 'echo', 'venom', 'cap', 'void', 'tome'],
+      classic: ['slippers', 'venom', 'echo', 'cap', 'void', 'tome'],
       duel: ['slippers', 'venom', 'boba', 'cap', 'twilight', 'prophecy'],
       aram: ['yogurt', 'venom', 'echo', 'mask', 'cap', 'void'],
     },
@@ -361,14 +362,14 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     },
     {
       name: healCut,
-      classic: ['banner', 'grip', 'venom', 'heart', 'dawnlight', 'double'],
-      duel: ['treads', 'oven', 'venom', 'mask', 'heart', 'double'],
-      aram: ['bucket', 'grip', 'venom', 'oven', 'dawnlight', 'longnight'],
+      classic: ['banner', 'grip', 'punish', 'heart', 'dawnlight', 'double'],
+      duel: ['treads', 'punish', 'oven', 'frostgrip', 'heart', 'double'],
+      aram: ['bucket', 'grip', 'punish', 'oven', 'dawnlight', 'longnight'],
     },
     {
       name: highVamp,
       classic: ['bucket', 'grip', 'leechplate', 'heart', 'cauldron', 'phoenix'],
-      duel: ['treads', 'oven', 'leechplate', 'cauldron', 'heart', 'prophecy'],
+      duel: ['treads', 'oven', 'leechplate', 'siphon', 'heart', 'phoenix'],
       aram: ['banner', 'grip', 'leechplate', 'dawnlight', 'cauldron', 'longnight'],
     },
   ],
@@ -388,8 +389,8 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
     {
       name: healCut,
       classic: ['juicer', 'slippers', 'punish', 'chin', 'glaive', 'preserve'],
-      duel: ['axe', 'slippers', 'punish', 'chin', 'hammer', 'glaive'],
-      aram: ['grip', 'axe', 'punish', 'chin', 'sky', 'glaive'],
+      duel: ['slippers', 'punish', 'axe', 'chin', 'hammer', 'glaive'],
+      aram: ['grip', 'punish', 'axe', 'chin', 'sky', 'glaive'],
     },
     {
       name: highVamp,
@@ -403,7 +404,7 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
       name: ['甘霖', 'Rainfall', '甘霖'],
       classic: ['polar', 'slippers', 'chalice', 'cap', 'dawnlight', 'tome'],
       duel: ['pedals', 'goldblade', 'mask', 'cap', 'prophecy', 'fiery'],
-      aram: ['polar', 'slippers', 'chalice', 'cap', 'prophecy', 'dawnlight'],
+      aram: ['polar', 'yogurt', 'chalice', 'cap', 'prophecy', 'dawnlight'],
     },
     {
       name: ['暖泉', 'Hot Spring', '暖泉'],
@@ -415,7 +416,7 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
       name: healCut,
       classic: ['polar', 'slippers', 'venom', 'ice', 'cap', 'prophecy'],
       duel: ['pedals', 'venom', 'goldblade', 'cap', 'phoenix', 'void'],
-      aram: ['spring', 'slippers', 'venom', 'chalice', 'ice', 'dawnlight'],
+      aram: ['spring', 'grip', 'venom', 'chalice', 'ice', 'dawnlight'],
     },
     {
       name: highVamp,
@@ -447,7 +448,7 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
       name: highVamp,
       classic: ['mirror_eye', 'yogurt', 'cauldron', 'ice', 'nectar', 'void'],
       duel: ['yogurt', 'goldblade', 'cauldron', 'boba', 'lich', 'cap'],
-      aram: ['banner', 'slippers', 'nectar', 'mask', 'ice', 'cauldron'],
+      aram: ['banner', 'slippers', 'nectar', 'goldblade', 'cauldron', 'mask'],
     },
   ],
 }

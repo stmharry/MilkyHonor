@@ -1,4 +1,5 @@
-import { buildPresets, items, quickBuy, quote, swapQuote } from '../items.ts'
+import { items, quickBuy, quote, swapQuote } from '../items.ts'
+import { lanePresets } from '../items/lane.ts'
 import { heroes } from '../heroes.ts'
 import { dist } from '../math.ts'
 import { FOUNTAIN_RADIUS } from '../rules.ts'
@@ -9,37 +10,11 @@ import { roll, type BotStyle } from './style.ts'
 
 const needsRestore = (v: Unit) => health(v) < 0.7 || v.mp < 0.3 * v.stats.mp
 
-// Preset indices mean standard, alternate, heal cut and high vamp in every mode.
-function seatPlans(p: PickConfig, mode: Mode, vary: boolean) {
-  const plans = buildPresets(p.hero, mode).map(({ build }, index) => ({ build, index }))
-  if (mode !== 'classic') return plans
-  const desired = p.lane === 'jungle' ? 'jungle' : p.lane === 'roam' ? 'support' : undefined
-  const matching = plans.filter(({ build }) => {
-    const group = items[build[0]].group
-    return (group === 'jungle' || group === 'support' ? group : undefined) === desired
-  })
-  if (matching.length >= 2 || (!vary && matching.length)) return matching
-
-  // A forced seat may have no native plan. Some junglers have just one.
-  // Duel has no economy gear. Keep the native opener or add a passive one
-  // so the hero can still use their own boots and shared active button.
-  const fallback = desired === 'support' ? 'banner' : heroes[p.hero].magic ? 'runeblade' : 'juicer'
-  const opener = matching[0]?.build[0] ?? fallback
-  return buildPresets(p.hero, 'duel').map(({ build }, index) => {
-    if (matching[0]?.index === index) return matching[0]
-    if (desired) {
-      build.splice(items[build[5]].group === 'boots' ? 4 : 5, 1)
-      build.unshift(opener)
-    }
-    return { build, index }
-  })
-}
-
 // Choose once at spawn from public hero/seat choices. Never consult opponents'
 // Arcana, planned items or positions. A disconnected human keeps their plan.
 export function botBuild(p: PickConfig, mode: Mode, roster: PickConfig[], style?: BotStyle) {
   if (p.build?.length) return [...p.build]
-  const plans = seatPlans(p, mode, !!style)
+  const plans = lanePresets(p.hero, mode, p.lane)
   const other = roster.filter((q) => q.team !== p.team)
   const healing = other.some((q) => q.hero === 'soy' || q.hero === 'bottle')
   const stealth = other.some((q) => q.hero === 'tea' || q.hero === 'trickster')
@@ -64,24 +39,25 @@ export function botBuild(p: PickConfig, mode: Mode, roster: PickConfig[], style?
   )
     choice = 3
 
-  const preferred = plans.find((plan) => plan.index === choice) ?? plans[0]
+  const preferred = plans[choice]
   if (!style) return preferred.build
 
   // Favor a split pusher's sustain and a skirmisher's alternate kit.
   // Avoid paying for heal cut in a draft without a healer.
   const weights = [4, 1 + 4 * style.roamBias, healing ? 2 : 0, 1 + 4 * style.splitBias]
   if (choice) weights[choice] += 7
-  let draw = roll(style.key, 80) * plans.reduce((sum, plan) => sum + weights[plan.index], 0)
-  const selected = plans.find((plan) => (draw -= weights[plan.index]) < 0) ?? preferred
+  let draw = roll(style.key, 80) * weights.reduce((sum, weight) => sum + weight, 0)
+  const selected = plans.find((_, index) => (draw -= weights[index]) < 0) ?? preferred
   if (!choice || selected === preferred) return selected.build
 
   // Keep the counter online by slot three even when the bot prefers a
-  // different finish. Fall back to the counter preset on a slot conflict.
+  // different finish. A bridge sustain choice still needs both sources.
   const build = [...preferred.build.slice(0, 3), ...selected.build.slice(3)]
   if (
     new Set(build).size !== 6 ||
     build.filter((id) => items[id].active).length > 1 ||
-    build.filter((id) => items[id].group === 'boots').length !== 1
+    build.filter((id) => items[id].group === 'boots').length !== 1 ||
+    (choice === 3 && build.filter((id) => items[id].bonus.lifesteal || items[id].bonus.spellVamp).length < 2)
   )
     return preferred.build
   return build

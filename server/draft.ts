@@ -1,7 +1,8 @@
-import { defaults } from '../src/meta/profile.ts'
+import { draftBot } from '../src/meta/draft.ts'
 import type { DraftState } from '../src/net/api.ts'
 import type { Failure } from '../src/net/protocol.ts'
 import { heroes } from '../src/sim/heroes.ts'
+import { lanePresets } from '../src/sim/items/lane.ts'
 import { HERO_IDS, LANES, type HeroId, type Lane, type PickConfig, type Team } from '../src/sim/types.ts'
 
 const teams = [0, 1] as const
@@ -13,15 +14,10 @@ type Turn = Slot | { team: Team; seat?: Seat; lane?: never }
 function automaticPick(slot: Slot, hero: HeroId): PickConfig {
   const { team, lane, seat } = slot
   if (seat?.pick.hero === hero) return seat.pick
-  return {
-    team,
-    lane,
-    hero,
-    name: seat?.pick.name ?? heroes[hero].name[0],
-    bot: !seat,
-    ...defaults(hero),
-    spell: lane === 'jungle' ? 'smite' : lane === 'roam' ? 'heal' : heroes[hero].range < 4 ? 'execute' : 'flash',
-  }
+  const pick = draftBot({ team, lane, hero })
+  if (!seat) return pick
+  // A timed-out player whose preferred hero was taken still needs a human plan.
+  return { ...pick, bot: false, name: seat.pick.name, build: lanePresets(hero, 'classic', lane)[0].build }
 }
 
 export class PartyDraft {

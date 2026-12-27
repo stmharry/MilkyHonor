@@ -1,5 +1,6 @@
 import { playTest } from './play-test.mjs'
 import assert from 'node:assert/strict'
+import { items as catalog } from '../src/sim/items.ts'
 
 await playTest('build-plan', async ({ page, tap, shot, resize, ready }) => {
   const home = () => page.locator('[data-plan]').evaluateAll((els) => els.map((s) => s.dataset.plan))
@@ -70,7 +71,7 @@ await playTest('build-plan', async ({ page, tap, shot, resize, ready }) => {
   assert.equal(await page.locator('.mh-market footer [data-slot]').count(), 1)
   await tap('[data-item=glaive]')
   assert.ok(
-    (await page.locator('.mh-trade').textContent()).includes(String(1990 - (id === 'knife' ? 250 : 620))),
+    (await page.locator('.mh-trade').textContent()).includes(String(catalog.glaive.price - catalog[id].price)),
   )
   await tap('.mh-order')
   assert.equal(await page.locator('[data-cancel-order]').count(), 0)

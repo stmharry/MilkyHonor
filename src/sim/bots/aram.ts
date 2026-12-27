@@ -1,7 +1,7 @@
 import { heroes } from '../heroes.ts'
 import { add, clamp, dir, dist, dot, nearest, sub, toward } from '../math.ts'
 import type { Arena, Difficulty, Frame, SignalOrder, Team, Unit, Vec } from '../types.ts'
-import { building, champion, waveUnit } from '../units.ts'
+import { attackReach, building, champion, waveUnit } from '../units.ts'
 import { health } from './strategy.ts'
 import { pulse, roll, type BotStyle } from './style.ts'
 
@@ -17,7 +17,7 @@ type Intent = {
 
 const ranged = (v: Unit) => v.stats.range > 4
 const role = (v: Unit) => heroes[v.hero!].role
-const inRange = (u: Unit, v: Unit) => dist(u, v) <= u.stats.range + v.r
+const inRange = (u: Unit, v: Unit) => dist(u, v) <= attackReach(u, v)
 
 // Reserve each pickup for the teammate most in need within a short walk.
 // Recompute from current vision so a dead ally or a newly contested route
@@ -247,7 +247,7 @@ export function aramPlan({
   let hold = false
   let goal: Vec = behind(fort ?? a.bases[1 - team], fort && exposed.includes(fort) ? fort.stats.range + 1 : 0)
   if (target) {
-    const reach = u.stats.range + target.r
+    const reach = attackReach(u, target)
     goal = inRange(u, target) ? u : target
     if (!simple && champion(target)) {
       if (ranged(u)) {
@@ -297,7 +297,7 @@ export function aramPlan({
   // A safe direct attack can still have an unsafe flank or firing angle.
   // Fall back to the edge of basic range, never through an uncovered tower.
   if (!safeRoute(goal)) {
-    const gap = target ? dist(u, target) - u.stats.range - target.r : 0
+    const gap = target ? dist(u, target) - attackReach(u, target) : 0
     const edge = target && gap > 0 ? toward(u, target, gap + 0.25) : u
     goal = safeRoute(edge) ? edge : u
   }

@@ -226,6 +226,8 @@ export class Lobby {
   private attach(request: Request, name: string, url: string, returning?: PartyReturn) {
     const hero = this.options.hero
     const requestedMode = this.mode
+    const setup = request === 'create' ? this.options.setup : undefined
+    const requestedLane = requestedMode === 'duel' ? 'mid' : (setup?.lane ?? heroes[hero].lanes[0])
     this.issue = this.retry = undefined
     let sent = !!returning
     let hand: HeroId | undefined
@@ -247,13 +249,12 @@ export class Lobby {
         // A reopened socket resumes its own membership. Never replay the original command.
         if (status === 'open' && !sent) {
           sent = true
-          const setup = request === 'create' ? this.options.setup : undefined
           const pick: PickConfig = {
-            ...this.options.loadout(hero, requestedMode),
+            ...this.options.loadout(hero, requestedMode, requestedLane),
             name,
             hero,
             team: 0,
-            lane: requestedMode === 'duel' ? 'mid' : (setup?.lane ?? heroes[hero].lanes[0]),
+            lane: requestedLane,
             spell: setup?.spell ?? 'flash',
           }
           if (request === 'create') client.create(this.mode, pick, setup?.difficulty)
@@ -328,8 +329,8 @@ export class Lobby {
             if (!me.ready) this.pick(me, {})
             this.options.voice?.(me.hero)
           }
-        } else if (changed || (first && !returning && (me.hero !== hero || room.mode !== requestedMode))) {
-          // Refresh local equipment after a map switch or a reassigned hero.
+        } else if (changed || (first && !returning && (me.hero !== hero || me.lane !== requestedLane || room.mode !== requestedMode))) {
+          // Refresh local equipment after a map switch or a reassigned hero or lane.
           hand = undefined
           this.pick(me, {})
         }
@@ -646,7 +647,7 @@ export class Lobby {
     if (this.room?.phase !== 'lobby' || this.room.draft || this.status !== 'open') return
     const { name, lane, team, spell } = me
     const hero = change.hero ?? me.hero
-    this.client?.pick({ name, hero, lane, team, spell, ...change, ...this.options.loadout(hero, this.mode) })
+    this.client?.pick({ name, hero, lane, team, spell, ...change, ...this.options.loadout(hero, this.mode, change.lane ?? lane) })
   }
 
   private settings(room: Room, host: boolean) {
@@ -773,7 +774,7 @@ export class Lobby {
         this.options.prep(me.hero, room.mode, () => {
           const member = this.room?.members.find((m) => m.key === this.key)
           if (!this.disposed && this.room?.phase === 'lobby' && member) this.pick(member, {})
-        })
+        }, me.lane)
       },
       glyph('bag'),
       label,

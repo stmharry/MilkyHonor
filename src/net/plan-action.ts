@@ -6,7 +6,7 @@ import { dir, dist, pos } from '../sim/math.ts'
 import { Orders } from '../sim/orders.ts'
 import { gatePosition } from '../sim/rules.ts'
 import { HERO_IDS, type Action, type Frame, type GameEvent, type Unit } from '../sim/types.ts'
-import { STEP } from '../sim/units.ts'
+import { STEP, attackReach } from '../sim/units.ts'
 import type { ActionPlan } from './feedback.ts'
 
 const ignore = () => {}
@@ -114,7 +114,10 @@ export function planAction(frame: Frame, me: Unit, action: Action, seq: number):
   const c = Object.assign(combat.context(self), effects)
   // Spring restores mana directly as well as calling heal(). Planning its
   // animation must never write to a teammate's authoritative snapshot.
-  if (action.type === 'active') c.allies = () => [self]
+  if (action.type === 'active') {
+    const allies = c.allies
+    c.allies = (at, radius) => allies(at, radius).map((u) => (u === self ? self : { ...u }))
+  }
   c.recent = () => {
     for (let i = frame.events.length - 1; i >= 0; --i) {
       const e = frame.events[i]
@@ -138,7 +141,7 @@ export function planAction(frame: Frame, me: Unit, action: Action, seq: number):
   // reach check before giving feedback, without resolving an actual hit.
   const victim = host.get(orders.order(self).aim)
   if (victim) {
-    if (me.attackCd > 0 || me.stats.ad <= 0 || dist(me, victim) > me.stats.range + victim.r) return
+    if (me.attackCd > 0 || me.stats.ad <= 0 || dist(me, victim) > attackReach(me, victim)) return
     host.event('attack', self, self, { tag: me.hero, target: victim.id, to: pos(victim) })
   }
   if (!event) return

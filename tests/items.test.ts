@@ -125,7 +125,7 @@ test('derived stats apply AP multiplication last, sum attack speed, and leave ba
   const u = shopper('cap','page','pedals','volt')
   const s = { ...u.stats, ap: 8 }
   equip(u,s)
-  assert.equal(s.ap,(8+92+19)*1.23)
+  assert.equal(s.ap,(8+96+19)*1.23)
   assert.equal(s.interval,1/(1+.22+.35))
   assert.equal(s.crit,.14)
   assert.equal(u.stats.ap,0)
@@ -178,7 +178,7 @@ test('support actives affect both wearer and nearby allies', () => {
     const { c, self, ally, foes } = battle(id)
     assert.ok(useItem(c))
     for (const u of [self,ally]) {
-      if (id === 'bucket') assert.equal(u.shield,180)
+      if (id === 'bucket') assert.equal(u.shield,210)
       else assert.equal(u.buffs.haste?.value,.35)
     }
     assert.equal(foes[0].shield,0)
@@ -224,7 +224,7 @@ test('basic passives count primary attacks, shock three targets and spend each c
   }
   assert.equal(hits.filter(h => h.hit.tag === 'item-chin').length,1)
   assert.equal(hits.filter(h => h.hit.tag === 'item-sour' && h.amount === 15).length,3)
-  assert.equal(hits.filter(h => h.hit.tag === 'item-glaive' && h.amount === 18).length,3)
+  assert.equal(hits.filter(h => h.hit.tag === 'item-glaive' && h.amount === 20).length,3)
   assert.deepEqual(hits.filter(h => h.hit.tag === 'item-volt').map(h => h.target.id),[3,4,5])
   const n = hits.length
   for (const { target, amount, hit } of hits.slice()) {

@@ -79,5 +79,5 @@ export function chooseHero(
   if (!draft || !canChoose(room, me, hero)) return
   if (draft.stage === 'ban') return client.choose(draft.turn, hero)
   const { name, team, lane, spell } = me
-  client.choose(draft.turn, hero, { ...loadout(hero, room.mode), name, team, lane, hero, spell })
+  client.choose(draft.turn, hero, { ...loadout(hero, room.mode, lane), name, team, lane, hero, spell })
 }

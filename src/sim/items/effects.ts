@@ -27,14 +27,15 @@ export function useItem(c: Context): boolean {
       c.buff(u, 'stasis', 1.5)
       break
     case 'horn':
-      u.activeCd = 40
-      radius = 8
-      for (const ally of c.allies(u, radius)) c.buff(ally, 'haste', 3, .35)
-      break
     case 'bucket':
-      u.activeCd = 45
+      u.activeCd = id === 'horn' ? 35 : 45
       radius = 8
-      for (const ally of c.allies(u, radius)) c.shield(ally, 130 + u.stats.hp * .05, 3)
+      // allies() measures center distance and includes the wearer and clones.
+      for (const ally of c.allies(u, radius)) {
+        if (ally.kind !== 'hero') continue
+        if (id === 'horn') c.buff(ally, 'haste', 3, .35)
+        else c.shield(ally, 150 + u.stats.hp * .06, 3)
+      }
       break
     default: return !!id && useNewActive(c, id)
   }
@@ -47,13 +48,15 @@ export function itemTick(c: Context): void {
   if (u.hp <= 0 || (u.buffs.stasis?.until ?? 0) > now) return
   survivalTick(c)
   if (u.items.includes('leechplate') && ready(u, 'leechplateAt', now, 1)) proximityDrain(c)
-  if (u.items.includes('sprint') && !u.buffs.sprint && now - (u.state.heroCombatAt ?? 0) >= 5 - 1e-7)
+  if (u.items.includes('sprint') && !u.buffs.sprint && now - (u.state.heroCombatAt ?? 0) >= 4 - 1e-7)
     c.buff(u, 'sprint', 3600, .18)
   if (u.items.includes('ferment') && u.hp < u.stats.hp && now - u.lastHitAt >= 6 &&
       ready(u, 'fermentAt', now, 1)) c.heal(u, u.stats.hp * .03)
   if (u.items.includes('oven') && ready(u, 'ovenAt', now, 1)) {
+    const base = 18 + u.stats.hp * .01
     for (const t of c.enemies(u, 2.7)) {
-      c.damage(t, 18 + u.stats.hp * .01, { type: 'magic', tag: 'item-oven', secondary: true })
+      const amount = t.kind === 'hero' || t.kind === 'clone' ? base : base * 1.5
+      c.damage(t, amount, { type: 'magic', tag: 'item-oven', secondary: true })
     }
   }
 }
@@ -64,13 +67,14 @@ function structure(u: Unit) {
 
 export function itemHit(c: Context, target: Unit, amount: number, hit: Hit): void {
   if (hit.secondary || amount <= 0 || structure(target)) return
-  bonusHit(c, target, amount, hit)
   const { self: u, now } = c
   const gear = u.items
-  const { ad, ap } = u.stats
+  // Resolve the finisher before any other item can push HP across the threshold.
   if (gear.includes('glaive') && target.hp > 0 && target.hp < target.stats.hp * .4) {
-    c.damage(target, amount * .18, { type: 'true', tag: 'item-glaive', secondary: true })
+    c.damage(target, amount * .2, { type: 'true', tag: 'item-glaive', secondary: true })
   }
+  bonusHit(c, target, amount, hit)
+  const { ad, ap } = u.stats
 
   if (hit.basic) {
     if (gear.includes('volt')) {

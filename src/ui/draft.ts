@@ -106,7 +106,7 @@ export class Draft {
       lane: this.lane,
       name: prefs.name,
       spell: this.spell,
-      ...this.meta.loadout(id),
+      ...this.meta.loadout(id, 'classic', this.lane),
       ...this.look,
     }
   }
@@ -259,7 +259,7 @@ export class Draft {
       : t('我走', 'My lane', '我走') + ' · ' + tr(l, lanes[this.lane])
     const back = t('返回大廳', 'Back to home', '返回大厅')
     const detail = t('技能', 'Abilities')
-    const plan = this.meta.loadout(id).build
+    const plan = this.meta.loadout(id, 'classic', this.lane).build
     const history = this.banned
       .map((k, i) => `<span class="bp-ban-${i}">${icon('lock', 15)}${tr(l, heroes[k].name)}</span>`)
       .join('')

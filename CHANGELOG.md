@@ -1,5 +1,17 @@
 # 奶蛙榮耀 · Releases
 
+## 2.3.0 · 2026-12-27
+
+- 打野就拿勺，遊走就帶隊。經典模式換路時，四套預設出裝會配合新分路調整。自訂的六件和銘文會照原樣保留。
+- 普攻與技能吸血各自上限 55%。打小兵、野怪或分身只有四成效果。斷供剪與警戒斑更早買得起，重傷持續 2.5 秒，減療 40%。
+- 逐一核對 88 件裝備。合成保留零件屬性或明確轉換，護盾各自到期。烤爐清兵更快，烙鐵打野更痛，同隊只有一位輔助可領額外經濟。
+- Change lanes in Classic and all four preset builds follow your new job. Your personal six items and Arcana stay as you saved them.
+- Basic lifesteal and spell vamp each cap at 55%. Minions, monsters and clones return 40% of the usual healing. Milky Ration Shears and Warning Spots cost less and cut healing by 40% for 2.5 seconds.
+- We checked all 88 items. Upgrades retain or explicitly convert component stats, and shields expire independently. Scalding Milk Oven clears waves faster, Dairy Brand burns monsters harder and only one support per team earns the extra income.
+- 打野就拿勺，游走就带队。经典模式换路时，四套预设出装会按新分路调整。自定义的六件和铭文会原样保留。
+- 普攻与技能吸血各自上限 55%。打小兵、野怪或分身只有四成效果。断供剪与警戒斑更早买得起，重伤持续 2.5 秒，减疗 40%。
+- 逐一核对 88 件装备。合成保留零件属性或明确转换，护盾各自到期。烤炉清兵更快，烙铁打野更疼，同队只有一位辅助可领额外经济。
+
 ## 2.2.0 · 2026-12-27
 
 - 茶園樹影落回石階，荷塘看得見錦鯉，雲橋換上翹角青瓦。走進草叢會撥開葉片，藏好時身上泛綠，出手或被發現就會恢復原色。命中特效不再洩露隱身對手的位置。

@@ -31,13 +31,26 @@ test('31 additions bring the shop to 67 finished choices with the same 17 compon
   assert.deepEqual(ids.filter(id => items[id].active), ['sunbow', 'bloodrage', 'spring', 'mirror_eye'])
 })
 
-test('new names are distinct in each language and every translation includes an effect', () => {
+test('each translation keeps distinct names, item effects and one copy of each shared rule', () => {
   for (const lang of [0, 1, 2]) {
     assert.equal(new Set(itemList.map(i => i.name[lang])).size, itemList.length)
-    for (const id of ids) {
-      const { name, flavor, desc, bonus } = items[id]
+    function rule(starter: string, values: number[]) {
+      const text = items[starter].desc[lang].split(' · ').at(-1)!
+      assert.deepEqual(text.match(/\d+/g)?.map(Number).sort((a, b) => a - b), values, starter)
+      return text
+    }
+    const hunting = rule('scoop', [32, 50, 60])
+    const sharing = rule('bottle', [3, 13, 53])
+    const vamp = rule('straw', [40, 55])
+    for (const { id, group, name, flavor, desc, bonus } of itemList) {
       assert.ok(name[lang].trim() && flavor[lang].trim(), id)
-      assert.equal(desc[lang].split(' · ').length, Object.keys(bonus).length + 1, id)
+      const effects = desc[lang].split(' · ').slice(Object.keys(bonus).length)
+      const shared: string[] = []
+      if (group === 'jungle') shared.push(hunting)
+      if (group === 'support') shared.push(sharing)
+      if (bonus.lifesteal || bonus.spellVamp) shared.push(vamp)
+      assert.deepEqual(effects.filter(line => [hunting, sharing, vamp].includes(line)), shared, id)
+      if (ids.includes(id)) assert.equal(effects.length, shared.length + 1, id)
     }
   }
 })
@@ -66,10 +79,10 @@ test('base stats exclude triggered buffs, auras and scaling defenses', () => {
   const stats: Record<string, (keyof Item['bonus'])[]> = {
     sprint: ['speed'],
     drinker: ['ad', 'hp', 'lifesteal'],
-    siphon: ['ad', 'hp', 'haste', 'lifesteal', 'spellVamp'],
+    siphon: ['ad', 'hp', 'armor', 'haste', 'lifesteal', 'spellVamp'],
     fang: ['ad', 'attackSpeed', 'crit', 'lifesteal'],
-    cauldron: ['ap', 'hp', 'haste', 'spellVamp'],
-    nectar: ['ap', 'mp', 'hp', 'magicPen', 'spellVamp'],
+    cauldron: ['ap', 'hp', 'mp', 'haste', 'spellVamp'],
+    nectar: ['ap', 'mp', 'hp', 'haste', 'magicPen', 'spellVamp'],
     leechplate: ['hp', 'armor', 'mr', 'lifesteal', 'spellVamp'],
     vampblade: ['ad', 'attackSpeed', 'haste', 'lifesteal'],
     shadow: ['attackSpeed', 'crit', 'speed'],
@@ -80,11 +93,11 @@ test('base stats exclude triggered buffs, auras and scaling defenses', () => {
     wardblade: ['ad', 'hp'],
     venom: ['ap', 'haste', 'speed'],
     goldblade: ['ap', 'attackSpeed', 'speed'],
-    lich: ['ap', 'hp', 'mp', 'speed'],
-    fiery: ['ap', 'mp', 'speed'],
+    lich: ['ap', 'hp', 'mp', 'haste', 'speed'],
+    fiery: ['ap', 'mp', 'haste', 'speed'],
     twilight: ['ap', 'hp', 'haste'],
     chalice: ['ap', 'haste', 'hp'],
-    prophecy: ['ap', 'hp', 'mp'],
+    prophecy: ['ap', 'hp', 'mp', 'haste'],
     phoenix: ['hp', 'mr'],
     longnight: ['hp', 'mr'],
     frostgrip: ['hp', 'armor', 'haste', 'ad'],

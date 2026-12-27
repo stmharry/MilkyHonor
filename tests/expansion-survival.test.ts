@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Game } from '../src/sim/game.ts'
-import { survivalHurt, survivalTick, useNewActive } from '../src/sim/items/survival.ts'
+import { useItem } from '../src/sim/items/effects.ts'
+import { survivalHurt, survivalTick, syncSurvivalGear, useNewActive } from '../src/sim/items/survival.ts'
 import { visible } from '../src/sim/maps.ts'
 import type { Kind, Side } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
@@ -48,9 +49,9 @@ test('Sunbow sets its timed buff and leaves other active IDs to the dispatcher',
 
 test('Bloodrage spends current HP directly, even below 1 HP, and shields from max HP', () => {
   for (const hp of [600, .25]) {
-    const { u, activate } = battle('bloodrage')
+    const { c, u, activate } = battle('bloodrage')
     u.hp = hp
-    u.shield = 50
+    c.shield(u, 50, 2)
     activate('bloodrage', 55)
     assert.equal(u.hp, hp * .75)
     assert.equal(u.shield, 400)
@@ -58,6 +59,29 @@ test('Bloodrage spends current HP directly, even below 1 HP, and shields from ma
     assert.deepEqual(u.buffs.bloodrage, { source: u.id, value: 45, until: 4 })
   }
 })
+
+for (const item of ['horn', 'bucket']) {
+  test(item + ' reaches the wearer and living real allies through 8 m by center', () => {
+    const { c, u, add } = battle(item)
+    u.stats.hp = 4000
+    const edge = add('hero', 0, 8)
+    const dead = add('hero', 0, 1)
+    dead.hp = 0
+    const skipped = [dead, add('clone', 0, 2), add('hero', 0, 8.01), add('hero', 1, 1)]
+    assert.ok(useItem(c))
+    assert.equal(u.activeCd, item === 'horn' ? 35 : 45)
+    assert.equal(c.world.events.at(-1)?.radius, 8)
+    assert.equal(useItem(c), false)
+    for (const ally of [u, edge]) {
+      if (item === 'horn') assert.deepEqual(ally.buffs.haste, { value: .35, until: 3, source: u.id })
+      else assert.deepEqual([ally.shield, ally.shieldUntil], [390, 3])
+    }
+    for (const t of skipped) {
+      assert.equal(t.shield, 0)
+      assert.equal(t.buffs.haste, undefined)
+    }
+  })
+}
 
 test('Spring restores self and one nearby living hero by lowest health percentage', () => {
   const { u, activate, add } = battle('spring')
@@ -83,6 +107,24 @@ test('Spring restores the wearer once when there is no nearby ally', () => {
   u.hp = 500
   activate('spring', 45, 8)
   assert.deepEqual([u.hp, u.mp], [650, 60])
+})
+
+test('Spring skips full allies, accepts MP alone and spends nothing without an eligible recipient', () => {
+  const { c, u, add } = battle('spring')
+  const first = add('hero', 0, 1)
+  const edge = add('hero', 0, 8)
+  for (const t of [u, first, edge]) t.mp = t.stats.mp
+  add('hero', 0, 8.01).hp = 1
+  add('clone', 0, 2).hp = 1
+  add('hero', 0, 2).hp = 0
+  assert.equal(useItem(c), false)
+  assert.equal(u.activeCd, 0)
+  assert.deepEqual(c.world.events, [])
+  edge.mp = 100
+  assert.ok(useItem(c))
+  assert.equal(edge.mp, 160)
+  assert.equal(u.activeCd, 45)
+  assert.equal(first.mp, first.stats.mp)
 })
 
 test('Mirror Eye marks stealth in brush at 10 m and leaves structures and farther targets alone', () => {
@@ -137,6 +179,30 @@ test('Chalice waits a full second, caps mana and switches to healing on the next
   assert.equal(u.hp, 615)
   tick(21)
   assert.equal(u.hp, 630)
+})
+
+test('same-tick removal resets Chalice and Longnight only on losing the final copy', () => {
+  const { c, u, hurt, advance } = battle('chalice', 'longnight')
+  survivalTick(c)
+  hurt(0, 200)
+  assert.deepEqual(JSON.parse(JSON.stringify(u.state)), { chaliceAt: 1 })
+  u.items.push('longnight', 'bun')
+  syncSurvivalGear(u)
+  u.items.splice(1, 1)
+  syncSurvivalGear(u)
+  assert.equal(u.state.chaliceAt, 1)
+  hurt(.5, 51)
+  assert.equal(u.state.longnightAt, 7.5)
+  u.items = ['bun']
+  syncSurvivalGear(u)
+  assert.equal(u.state.chaliceAt, undefined)
+  u.items.push('chalice', 'longnight')
+  syncSurvivalGear(u)
+  survivalTick(c)
+  assert.equal(u.state.chaliceAt, 1.5)
+  assert.equal(u.state.longnightAt, 7.5)
+  for (const time of [1.5, 2.5, 3.5]) advance(time)
+  assert.equal(u.hp, 749)
 })
 
 test('Fiery triggers only across 30%, cleanses control and respects its cooldown across swaps', () => {

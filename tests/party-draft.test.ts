@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PartyDraft } from '../server/draft.ts'
 import { defaults } from '../src/meta/profile.ts'
+import { lanePresets } from '../src/sim/items/lane.ts'
 import { heroes } from '../src/sim/heroes.ts'
 import { LANES, type HeroId, type Lane, type PickConfig, type Team } from '../src/sim/types.ts'
 
@@ -130,7 +131,7 @@ test('bot turns take no clock time and late ticks catch up from the original dea
   assert.deepEqual(checkLocked(delayed), roster)
 })
 
-test('a banned preference times out to a fitting hero and bots use normal lane defaults', () => {
+test('a banned preference times out to a fitting hero and bots defer their gear until the roster is known', () => {
   const human = seat(0, 'jungle', 'dog')
   const draft = new PartyDraft([human], 0)
   assert.equal(draft.choose(human.key, 0, 'dog', undefined, 500), undefined)
@@ -145,7 +146,7 @@ test('a banned preference times out to a fitting hero and bots use normal lane d
     if (p.lane === 'jungle') assert.equal(p.spell, 'smite')
     if (p.lane === 'roam') assert.equal(p.spell, 'heal')
     if (p.bot) assert.equal(p.name, heroes[p.hero].name[0])
-    assert.deepEqual(p.build, defaults(p.hero).build)
+    assert.deepEqual(p.build, p.bot ? undefined : lanePresets(p.hero, 'classic', p.lane)[0].build)
   }
   const bots = checkLocked(new PartyDraft([], 0))
   assert.ok(bots.every((p) => p.bot && heroes[p.hero].lanes.includes(p.lane)))

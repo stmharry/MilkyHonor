@@ -3,7 +3,7 @@ import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import { buildPresets, itemList, items, type Item } from '../sim/items.ts'
 import { ACCESSORIES, HERO_IDS, RUNES, SKINS } from '../sim/types.ts'
-import type { Accessory, HeroId, Lang, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
+import type { Accessory, HeroId, Lane, Lang, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
 import { icon } from '../ui/icons.ts'
 import { crest, pin, radar, tint } from './graphics.ts'
 import {
@@ -126,6 +126,7 @@ export class Panels {
     private receipt?: Receipt,
     private rematch?: () => void,
     private arena: Mode = 'classic',
+    private seat?: { hero: HeroId; lane: Lane },
   ) {
     this.root = host.ownerDocument.createElement('dialog')
     host.append(this.root)
@@ -345,7 +346,7 @@ export class Panels {
 
   private prep() {
     const { w, t, hero, slot } = this
-    const { build, runes } = this.profile.loadout(hero, this.arena)
+    const { build, runes } = this.profile.loadout(hero, this.arena, this.seat?.hero === hero ? this.seat.lane : undefined)
     const reset = () => {
       if (this.secondary) this.profile.prepareRunes(hero, defaults(hero).runes)
       else this.profile.choosePreset(hero, 0)

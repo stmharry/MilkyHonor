@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Game } from '../src/sim/game.ts'
+import { itemHit, itemTick } from '../src/sim/items/effects.ts'
 import { bonusHit } from '../src/sim/items/onhit.ts'
 import type { Hit } from '../src/sim/kit.ts'
 import type { Kind, Side } from '../src/sim/types.ts'
@@ -81,6 +82,25 @@ test('Venom requires a skill and shares one healing reduction with Punish', () =
   bonusHit(c, target, 100, { basic: true })
   assert.equal(target.buffs.grievous?.until, 6.5)
   assert.deepEqual(fx(), ['item-venom', 'item-punish'])
+})
+
+test('Punish accepts direct spell hits but neither wound item refreshes on secondary hits', () => {
+  const { g, u, target, at } = battle('punish', 'venom')
+  g.combat.damage(u, target, 10, { tag: 'smite', type: 'true' })
+  assert.deepEqual(target.buffs.grievous, { value: .4, until: 2.5, source: u.id })
+  at(1)
+  g.combat.damage(u, target, 10, { type: 'magic', skill: true, secondary: true })
+  assert.equal(target.buffs.grievous?.until, 2.5)
+})
+
+test('Frostspear respects the pre-basic snapshot even if the slow changes before impact', () => {
+  const { c, target, hits } = battle('frostspear')
+  c.buff(target, 'slow', 1, .35)
+  bonusHit(c, target, 100, { basic: true, preSlowed: false })
+  assert.deepEqual(hits, [])
+  delete target.buffs.slow
+  bonusHit(c, target, 100, { basic: true, preSlowed: true })
+  assert.deepEqual(hits, [[target.id, 'item-frostspear', 25, 'physical']])
 })
 
 test('Frostspear checks for an existing slow and Goldblade adds magic damage once per basic', () => {
@@ -174,6 +194,41 @@ test('a killing basic preserves single-target cast bonuses while area effects st
   }
 })
 
+test('Glaive uses only the mitigated primary hit and checks the strict threshold before Goldblade', () => {
+  for (const [hp, remaining, tags] of [
+    [500, 330, ['item-goldblade']],
+    [499, 309, ['item-glaive', 'item-goldblade']],
+    [100, 0, []],
+  ] as const) {
+    const { g, u, target, hits } = battle('goldblade', 'glaive', 'glaive')
+    Object.assign(target.stats, { hp: 1000, armor: 100, mr: 0 })
+    target.hp = hp
+    assert.equal(g.combat.damage(u, target, 200, { basic: true }), 100)
+    assert.deepEqual(hits.map(([, tag]) => tag), tags)
+    assert.equal(target.hp, remaining)
+  }
+})
+
+test('Glaive counts absorbed damage below threshold and cannot chain from a secondary hit', () => {
+  const { g, c, u, add, hits } = battle('glaive')
+  for (const t of [add('tower', 1, 2), add('crystal', 1, 2)]) {
+    t.hp = 100
+    itemHit(c, t, 100, { basic: true })
+  }
+  assert.deepEqual(hits, [])
+  const target = add('melee', 1, 2)
+  target.hp = target.stats.hp * .3
+  const before = target.hp
+  g.combat.shield(target, target, 150, 3)
+  g.combat.damage(u, target, 100, { type: 'true', skill: true })
+  assert.deepEqual(hits, [[target.id, 'item-glaive', 20, 'true']])
+  assert.equal(target.hp, before)
+  assert.equal(target.shield, 30)
+  g.combat.damage(u, target, 100, { type: 'true', secondary: true })
+  assert.equal(hits.length, 1)
+  assert.equal(target.hp, before - 70)
+})
+
 test('Blazing independently burns each victim once per second for three seconds', () => {
   const { c, target, add, at, hits } = battle('blazing')
   const mob = add('boar', 2, 2)
@@ -187,7 +242,53 @@ test('Blazing independently burns each victim once per second for three seconds'
     assert.equal(hits.length, 2 * i)
   }
   at(5)
-  assert.deepEqual(hits.map(([id]) => id), [target.id, mob.id, target.id, mob.id, target.id, mob.id])
+  assert.deepEqual(hits, Array(3).fill([
+    [target.id, 'item-blazing', 20, 'true'],
+    [mob.id, 'item-blazing', 30, 'true'],
+  ]).flat())
+})
+
+test('Oven and Blazing use hero rates on clones and bonus rates on waves and every camp tier', () => {
+  const { c, u, target, add, hits, at } = battle('oven', 'blazing')
+  const clone = add('clone', 1, 2)
+  const farm = [add('melee', 1, 2), add('vanguard', 1, 2), add('boar', 2, 2),
+    add('tyrant', 2, 2), add('overlord', 2, 2)]
+  const victims = [target, clone, ...farm]
+  const excluded = [add('tower', 1, 2), add('crystal', 1, 2), add('melee', 0, 2)]
+  for (const t of [...victims, ...excluded]) {
+    t.stats.mr = 0
+    bonusHit(c, t, 100, { basic: true })
+  }
+  u.hp = 500
+  const before = target.hp
+  itemTick(c)
+  at(.95)
+  itemTick(c)
+  at(1)
+  const oven = victims.map(t => [t.id, 'item-oven', farm.includes(t) ? 57 : 38, 'magic'])
+  const blaze = victims.map(t => [t.id, 'item-blazing', farm.includes(t) ? 30 : 20, 'true'])
+  assert.deepEqual(hits, [...oven, ...blaze])
+  assert.equal(target.hp, before - 38 - 20)
+  assert.equal(clone.hp, 1000 - Math.round(38 * 1.55) - Math.round(20 * 1.55))
+  for (const t of farm) assert.equal(t.hp, 1000 - Math.round(57 * (t.team === 2 ? 1.32 : 1)) - 30)
+  for (const t of excluded) assert.equal(t.hp, 1000)
+  itemTick(c)
+  assert.deepEqual(hits, [...oven, ...blaze, ...oven])
+})
+
+test('two Blazing wearers refresh only their own ticks on a shared victim', () => {
+  const { g, c, target, add, at } = battle('blazing')
+  const ally = add('hero', 0, 1)
+  ally.items = ['blazing']
+  const before = target.hp
+  bonusHit(c, target, 1, { basic: true })
+  bonusHit(g.combat.context(ally), target, 1, { skill: true })
+  at(1)
+  assert.equal(target.hp, before - 30)
+  bonusHit(c, target, 1, { skill: true })
+  for (const time of [2, 3, 4, 5]) at(time)
+  assert.equal(target.hp, before - 4 * 20 - 3 * 10)
+  assert.ok(!Object.keys(target.state).some(k => k.startsWith('blazing')))
 })
 
 test('Blazing refreshes without stacking or delaying ticks during continuous hits', () => {
@@ -196,7 +297,7 @@ test('Blazing refreshes without stacking or delaying ticks during continuous hit
     at(i / 10)
     bonusHit(c, target, 100, { basic: true })
   }
-  assert.deepEqual(hits, [[target.id, 'item-blazing', 14, 'true']])
+  assert.deepEqual(hits, [[target.id, 'item-blazing', 20, 'true']])
   for (const time of [2, 3, 4, 5]) at(time)
   assert.equal(hits.length, 4)
   assert.deepEqual(fx(), ['item-blazing'])

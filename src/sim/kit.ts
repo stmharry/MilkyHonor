@@ -11,7 +11,7 @@ export function closeRecast(self: Unit, slot: Slot, now: number) {
   delete self.state['recastUntil' + slot]
 }
 
-export interface Hit { type?:DamageType; tag?:string; crit?:boolean; basic?:boolean; secondary?:boolean; skill?:boolean }
+export interface Hit { type?:DamageType; tag?:string; crit?:boolean; basic?:boolean; preSlowed?:boolean; secondary?:boolean; skill?:boolean }
 export interface Context {
   world:Frame; arena:Arena; self:Unit; now:number; dt:number
   enemies(center:Vec,radius:number):Unit[] // enemies (incl monsters) in radius, alive targetable non-structures, respects stealth for lock-ons via select

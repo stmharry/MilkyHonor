@@ -69,18 +69,23 @@ export function draftBans(seed: number, ban: HeroId, preferred: HeroId): [HeroId
   throw Error('Roster cannot fill every position after bans')
 }
 
-export function rankPicks(seed: number, bans: readonly HeroId[], player: PickConfig): PickConfig[] {
-  const picks = matchSeats(seed, bans, player.hero, player.lane)
-  if (!picks) throw Error('Unavailable draft pick')
-  const bots = picks.slice(1).map(({ team, lane, hero }): PickConfig => ({
+// Leave the build unset until Game can see both teams and deal a bot style.
+export function draftBot({ team, lane, hero }: Choice): PickConfig {
+  const { build: _build, ...loadout } = defaults(hero)
+  return {
     hero,
     team,
     lane,
     bot: true,
     name: heroes[hero].name[0],
-    ...defaults(hero),
+    ...loadout,
     spell:
       lane === 'jungle' ? 'smite' : lane === 'roam' ? 'heal' : heroes[hero].range < 4 ? 'execute' : 'flash',
-  }))
-  return [{ ...player, team: 0, bot: false }, ...bots]
+  }
+}
+
+export function rankPicks(seed: number, bans: readonly HeroId[], player: PickConfig): PickConfig[] {
+  const picks = matchSeats(seed, bans, player.hero, player.lane)
+  if (!picks) throw Error('Unavailable draft pick')
+  return [{ ...player, team: 0, bot: false }, ...picks.slice(1).map(draftBot)]
 }

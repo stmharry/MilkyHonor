@@ -83,18 +83,22 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 67 件成裝共用原有的 17 件配件。點英雄下方的裝備列，或到 **備戰 → 出裝** 選四套方案之一。想邊打邊回血就選「高吸血續航」。敵人太會回血時，切換到「斷療」。自己排過的六件裝備會保留在「自訂」。
 
+經典模式換路時，推薦方案會配合分路調整打野或遊走裝，自訂的六件照舊。普攻與技能吸血各以 55% 為限，打小兵、野怪或分身只有四成效果。想清兵可選滾燙熱奶烤爐，想在敵人身旁久戰則選吸血防裝。詳見[裝備數值與實測](docs/equipment.md)。
+
 點商店上方的血滴，就能依吸血數值由高到低看所有吸血成裝。再點劍，只留下同時增加物攻的裝備。再點一次圖示可取消，切換分類會清除篩選。窄螢幕可左右滑動圖示。
+
+经典模式换路时，推荐方案会按分路调整打野或游走装，自定义的六件照旧。普攻与技能吸血各以 55% 为限，打小兵、野怪或分身只有四成效果。想清兵可选滚烫热奶烤炉，想在敌人身旁久战则选吸血防装。详见[装备数值与实测](docs/equipment.md)。
 
 点商店上方的血滴，按吸血数值从高到低查看所有吸血成装。再点剑，只留下同时增加物攻的装备。再点一次图标可取消，切换分类会清除筛选。窄屏可以左右滑动图标。
 
-- **Before a match**, open the six slots below a hero or go to **備戰 → 出裝 / Loadouts → Items**. Each hero has four builds for each arena. The third counters healing and the fourth specializes in lifesteal and spell vamp. Tap any slot to reorder or replace an item. This saves a personal build across modes. Switching presets keeps that build under **自訂 / Custom**.
+- **Before a match**, open the six slots below a hero or go to **備戰 → 出裝 / Loadouts → Items**. Each hero has four builds for each arena. In Classic the recommendations follow your lane, including when the host reassigns a seat. The third counters healing and the fourth specializes in lifesteal and spell vamp. Tap any slot to reorder or replace an item. This saves a personal build across modes. Switching presets keeps that build under **自訂 / Custom**.
 - **During a match**, tap your gold below the minimap and open **推薦 / Build**. Switching plans changes the next quick buys for this game only. You keep your equipment, gold and both pre-orders. Keep holding the joystick to move while shopping. Tap ✕ or outside the shop to close.
 - **Filter gear** with the icons above the shop. Tap the blood drop for all 11 vamp items across categories, sorted by the higher of lifesteal and spell vamp. Add the sword for gear with both vamp and attack damage. The latest filter controls the sort and each card shows its value. Tap a filter again to remove it. Change category or tap the crossed-out funnel to clear all filters.
 - **Controller** · Press Up on the first row of items. Move between stats with Left and Right, press A to toggle and Down to return to the shelf. On narrow screens you can swipe the icons horizontally.
 - **At six slots**, select the item you want to give up. Each shortcut shows the extra coins needed after 60% sale credit. Tap a replacement to complete the trade in one action. A rejected trade keeps your original gear. The four options are One-Second Preserver, Regenerative Eggshell, Milky Frog’s Puff Sac and Gilded Egg Timer. An eggshell that has revived you twice can still be traded out.
-- **Active gear** shares one button and a cooldown. Clothesline Bow extends basic range. Puff Sac trades current health for a shield and attack power. Spring restores health and mana to you and a wounded teammate. Night Lens reveals nearby hidden enemies. The two passive support auras leave the active slot free.
-- **Healing** from skills, lifesteal, shrines and regeneration follows the same multipliers. 重傷 / Grievous reduces healing by 40% for 2.5 seconds. Repeated hits refresh it. Phoenix increases healing by 20% to 45% with missing health. Both effects multiply.
-- **高吸血續航 / High Vamp** uses basic-attack lifesteal or spell vamp on physical and magical abilities. Each rate caps at 85% before healing modifiers. Minions and monsters give 55% of normal vamp. Structures and secondary damage give none.
+- **Active gear** shares one button and a cooldown. Clothesline Bow extends basic range against units other than structures. Puff Sac trades current health for a shield and attack power. Spring restores health and mana to you and the nearby ally with the lowest health percentage among those missing health or mana. It stays ready if everyone is full. Night Lens reveals nearby hidden enemies. The two passive support auras leave the active slot free.
+- **Healing** from skills, lifesteal, shrines and regeneration follows the same multipliers. 重傷 / Grievous reduces healing by 40% for 2.5 seconds. Repeated hits refresh it. Phoenix increases healing by 10% to 25% with missing health. Both effects multiply.
+- **高吸血續航 / High Vamp** uses basic-attack lifesteal or spell vamp on physical and magical abilities. Each rate caps at 55% before healing modifiers. Minions, monsters and clones give 40% of normal vamp. Structures and secondary damage give none. Bloodsipper turns excess basic lifesteal into a five-second shield worth up to 10% of max health. The ARAM Overheal Shield raises that shared limit to 15%. See the [equipment guide and measurements](docs/equipment.md).
 - **After two revives**, the Eggshell becomes an empty shell. Tap its slot to trade it in for Preserver. Selling and rebuying equipment keeps the same cooldown, and a second Eggshell cannot restore those revives.
 
 ## 準備與排位 · Loadouts and ranked

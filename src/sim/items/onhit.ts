@@ -43,7 +43,8 @@ function blaze(c: Context, target: Unit) {
     if (target.state !== state || state[life] !== u.score.deaths) return
     // Instant revivals keep the state object but grant invulnerability.
     if (u.hp > 0 && target.hp > 0 && target.score.deaths === targetLife && !target.buffs.invulnerable) {
-      c.damage(target, .007 * u.stats.hp, { type: 'true', tag: 'item-blazing', secondary: true })
+      const rate = target.kind === 'hero' || target.kind === 'clone' ? .01 : .015
+      c.damage(target, rate * u.stats.hp, { type: 'true', tag: 'item-blazing', secondary: true })
       if (--state[ticks] > 0 && target.hp > 0 && !target.buffs.invulnerable) {
         c.after(1, tick)
         return
@@ -88,8 +89,8 @@ export function bonusHit(c: Context, target: Unit, amount: number, hit: Hit): vo
   if (!hit.basic) return
   const { ad, ap } = u.stats
   if (gear.includes('frostspear') && target.hp > 0) {
-    // Test before applying either this slow or Frostgrip's area slow.
-    if ((target.buffs.slow?.until ?? 0) > now) {
+    // A kit can apply its own slow before damage. Direct hits may omit the snapshot.
+    if (hit.preSlowed ?? ((target.buffs.slow?.until ?? 0) > now)) {
       c.damage(target, .25 * ad, { type: 'physical', tag: 'item-frostspear', secondary: true })
     } else c.fx('item-frostspear', target, target.r)
     if (target.hp > 0) c.buff(target, 'slow', 1.2, .18)

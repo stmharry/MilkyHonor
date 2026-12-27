@@ -7,7 +7,7 @@ import { openingGate } from '../src/sim/rules.ts'
 import { join } from 'node:path'
 import { buildPresets, items } from '../src/sim/items.ts'
 import { playTest } from './play-test.mjs'
-import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
+import { button, games, holdDuel, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 
 const gear = ['siphon', 'fang', 'cauldron', 'nectar', 'leechplate', 'vampblade', 'drinker']
 const language = process.env.GEAR_LANG || 'tw'
@@ -35,7 +35,7 @@ await playTest('vamp', async ({ page, out, tap, ready, resize }) => {
   const actual = () => seat.frame?.roster.find(p => p.id === me.id)
   assert.equal(me.hero, 'frog')
   tick.next = g => {
-    g.setBot(enemy.id, false)
+    holdDuel(g)
     me.gold = 400
   }
   await until(() => actual() && seat.frame.time > openingGate('duel'), 'server opened the gate', 30)
@@ -194,13 +194,13 @@ await playTest('vamp', async ({ page, out, tap, ready, resize }) => {
   await until(() => actual().score.healed > 0, 'authoritative basic-attack healing')
   const hit = seat.frame.events.find(e => e.type === 'hit' && e.source === me.id && e.target === enemy.id)
   assert.ok(hit && actual().hp > health)
-  assert.equal(actual().score.healed, Math.round(hit.amount * .32))
+  assert.equal(actual().score.healed, Math.round(hit.amount * .2))
   console.log('Bloodsipper hit', hit.amount, 'healed', actual().score.healed)
   await place(0)
   await tap('.mc-attack')
   await until(() => actual().buffs.drinker && actual().shield > 0, 'authoritative excess shield')
   assert.ok(seat.frame.events.some(e => e.tag === 'item-drinker' && e.type === 'effect'))
-  assert.ok(actual().shield <= actual().stats.hp * .15)
+  assert.ok(actual().shield <= actual().stats.hp * .1)
   await shot('shield')
   assert.deepEqual(seat.issues, [])
   console.log('All seven icons, descriptions, purchases, six sales, real attack healing and overheal passed')

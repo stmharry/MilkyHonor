@@ -27,21 +27,21 @@ test('vamp compares lifesteal and spell vamp, then the last selected stat breaks
     set.map((i) => i.id),
     [
       'drinker',
+      'refill',
       'cauldron',
       'fang',
-      'nectar',
-      'refill',
-      'siphon',
       'boba',
+      'nectar',
       'vampblade',
-      'leechplate',
-      'punish',
+      'siphon',
       'sour',
+      'punish',
+      'leechplate',
     ],
   )
   assert.deepEqual(
     set.slice(0, 4).map((i) => stat(i, 'vamp')),
-    ['+32%', '+30%', '+28%', '+26%'],
+    ['+20%', '+17%', '+17%', '+16%'],
   )
   assert.equal(value({ ...items.drinker, bonus: { lifesteal: 0.22, spellVamp: 0.2 } }, 'vamp'), 0.22)
   assert.equal(stat(items.grip, 'speed'), '+0.62')
@@ -58,7 +58,7 @@ test('vamp compares lifesteal and spell vamp, then the last selected stat breaks
   )
   assert.deepEqual(
     matching(['as', 'vamp']).map((i) => i.id),
-    ['fang', 'vampblade', 'punish', 'sour'],
+    ['fang', 'vampblade', 'sour', 'punish'],
   )
   assert.deepEqual(matching(['vamp', 'speed']), [])
   assert.deepEqual(

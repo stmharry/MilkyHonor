@@ -1,4 +1,4 @@
-import type { Frame, HeroId, Lang, Look, Mode } from '../sim/types.ts'
+import type { Frame, HeroId, Lane, Lang, Look, Mode } from '../sim/types.ts'
 import { tr } from '../i18n.ts'
 import { Profile, progress, ranks, tier } from './profile.ts'
 import type { Panels, Tab } from './panels.ts'
@@ -34,8 +34,8 @@ export class Meta {
     const { stars } = this.profile.save
     return tr(this.lang, ranks[tier(stars)]) + ' ' + progress(stars) + '★'
   }
-  loadout(id: HeroId, mode: Mode = 'classic') {
-    return this.profile.loadout(id, mode)
+  loadout(id: HeroId, mode: Mode = 'classic', lane?: Lane) {
+    return this.profile.loadout(id, mode, lane)
   }
   get owned() {
     return this.profile.save.owned.slice()
@@ -51,6 +51,7 @@ export class Meta {
     receipt?: ReturnType<Profile['finish']>,
     rematch?: () => void,
     mode: Mode = 'classic',
+    lane?: Lane,
   ) {
     this.dispose()
     const exit = (next: () => void) => () => {
@@ -71,12 +72,13 @@ export class Meta {
         receipt,
         rematch && exit(rematch),
         mode,
+        lane ? { hero, lane } : undefined,
       )
       this.panel.mount()
     })
   }
-  open(tab: Tab, hero: HeroId, close: () => void, mode: Mode = 'classic') {
-    this.show(tab, hero, close, undefined, undefined, mode)
+  open(tab: Tab, hero: HeroId, close: () => void, mode: Mode = 'classic', lane?: Lane) {
+    this.show(tab, hero, close, undefined, undefined, mode, lane)
   }
   result(
     frame: Frame,

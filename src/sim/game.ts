@@ -35,9 +35,9 @@ import {
 import { dist, nearest, pos } from './math.ts'
 import { kits } from './heroes.ts'
 import { closeRecast } from './kit.ts'
-import { itemTick, jungle, support } from './items.ts'
+import { designatedSupport, itemTick, jungle } from './items.ts'
 import { healingReceived, modifiesStats, updateAuras } from './items/modifiers.ts'
-import { expireShield, itemTakedown } from './items/vamp.ts'
+import { itemTakedown } from './items/vamp.ts'
 import { TeamSignals } from './signals.ts'
 import { Bots } from './bots.ts'
 import { botBuild, botPurchase } from './bots/equipment.ts'
@@ -315,9 +315,11 @@ export class Game {
       if (last) source.score.lastHits++
       const near = w.roster.filter((u) => u.team === side && alive(u) && dist(v, u) <= 13)
       if (last && !near.includes(source)) near.push(source)
-      const farmers = near.filter((u) => !support(u)).length
+      const helper = near.length > 1 ? designatedSupport(w, side) : undefined
+      const farmers = near.length - (helper && near.includes(helper) ? 1 : 0)
+      const split = 1 / Math.max(1, Math.sqrt(farmers))
       for (const u of near) {
-        const share = support(u) && farmers ? 0.53 : 1 / Math.max(1, Math.sqrt(farmers))
+        const share = u === helper ? 0.53 : split
         award(u, Math.round(share * gold * (source === u ? 1.2 : 0.74)), Math.round(share * 64))
       }
     }
@@ -332,8 +334,10 @@ export class Game {
       u.activeCd = countdown(u.activeCd)
       for (let i = 0; i < 3; i++) u.cd[i] = countdown(u.cd[i])
       if (w.tick % 20 === 0) {
-        if (w.mode === 'aram') award(u, bounty(u, support(u) ? 19 : 16), 13)
-        else award(u, (support(u) ? 10 : 7) + (w.mode === 'duel' ? 2 : 0), 6)
+        const helping = u === designatedSupport(w, u.team) &&
+          w.roster.some((v) => v !== u && v.team === u.team && alive(v) && dist(u, v) <= 13)
+        if (w.mode === 'aram') award(u, bounty(u, helping ? 19 : 16), 13)
+        else award(u, (helping ? 10 : 7) + (w.mode === 'duel' ? 2 : 0), 6)
       }
     }
     if (u.hp <= 0) {
@@ -360,13 +364,15 @@ export class Game {
       }
       return
     }
-    if (u.shield) expireShield(u, w.time)
+    if (u.shield) this.combat.effects.expire(u, w.time)
     let changed = false
     for (const name in u.buffs) {
       if (!Object.hasOwn(u.buffs, name)) continue
       const key = name as Status
       if (u.buffs[key]!.until > w.time + 1e-7) continue
-      delete u.buffs[key]
+      const next = this.combat.effects.remaining(u.buffs[key]!, w.time)
+      if (next) u.buffs[key] = next
+      else delete u.buffs[key]
       changed ||= modifiesStats(key)
     }
     if (changed) refresh(u)

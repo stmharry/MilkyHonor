@@ -10,7 +10,7 @@ export function modifiesStats(key: Status) {
 
 export function healingReceived(u: Unit, now: number) {
   const wound = u.buffs.grievous
-  const recovery = u.items.includes('phoenix') ? 1.2 + .25 * (1 - u.hp / u.stats.hp) : 1
+  const recovery = u.items.includes('phoenix') ? 1.1 + .15 * (1 - u.hp / u.stats.hp) : 1
   return recovery * (wound && wound.until > now ? 1 - wound.value : 1)
 }
 

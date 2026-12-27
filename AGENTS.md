@@ -20,6 +20,10 @@ A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb posi
 | `src/broadcast/` | Observer desk, camera direction, commentary, history, standings and reports. Load the field when needed. Keep observer and player views separate. |
 | `scripts/`, `tests/` | Build, release, executable browser scenarios, benchmarks and Node tests. Keep fixtures and debug controls outside the shipped client. |
 
+## Equipment and hero checks
+
+Use the [item pricing guide](docs/item-balance.md) and `npm run item:check` for changes to the shop. Prefer static gold budgets, recipe invariants and targeted unit and integration tests. Run multi-game balance simulations, including `scripts/balance.mjs`, only when the user explicitly requests a sweep. This applies to new heroes too.
+
 ## Protect the controls
 
 - Keep the logo at top left, hero stage central, round portrait rail below and three entry cards to the right in landscape. Battle opens the battlefield screen. Ranked opens the Classic draft directly and shows the current tier, stars and protection. Keep Join and Watch distinct. Count available rooms only on a visible, local Home screen. Play in landscape on touch phones and tablets. Retain the landscape manifest hint and try the native lock at standalone startup, fullscreen and entry to a room or match. Cover portrait with the localized rotation dialog. Release held inputs and keep the WebSocket, audio and WebGL session alive. Exempt fine pointers and spectator TV. Give portraits equal dimensions and prevent flex shrink on WebKit. Use safe insets, dynamic viewport height and 44 × 44 CSS px touch targets. Check two simultaneous touches and native panel scrolling.

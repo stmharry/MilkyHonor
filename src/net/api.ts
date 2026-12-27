@@ -53,8 +53,8 @@ export interface LobbyOptions {
   returning?:PartyReturn
   lang:Lang; hero:HeroId; name:string; portrait:(id:HeroId)=>string
   voice?:(id:HeroId)=>void
-  prep:(id:HeroId,mode:Mode,done:()=>void)=>void
-  loadout:(id:HeroId,mode:Mode)=>Look & {build:string[];runes:Rune[]}
+  prep:(id:HeroId,mode:Mode,done:()=>void,lane?:Lane)=>void
+  loadout:(id:HeroId,mode:Mode,lane?:Lane)=>Look & {build:string[];runes:Rune[]}
   exit:()=>void
   play:(session:Session)=>void
   toast:(text:string)=>void

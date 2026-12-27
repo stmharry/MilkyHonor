@@ -38,7 +38,7 @@ test('the full family covers five lanes with four farm carries and distinct kits
   }
 })
 
-test('duel kits skip economy items, preserve custom orders and leave canyon builds alone', () => {
+test('Duel kits skip economy items, custom orders stay intact and Classic builds follow their seats', () => {
   for (const id of HERO_IDS) {
     const g = new Game({ mode: 'duel', players: [pick(id)] })
     const build = g.world.roster[0].build
@@ -55,7 +55,10 @@ test('duel kits skip economy items, preserve custom orders and leave canyon buil
     new Game({ mode: 'duel', players: [{ ...pick('cat'), build: custom }] }).world.roster[0].build,
     custom,
   )
-  assert.equal(new Game({ mode: 'classic', players: [pick('egg')] }).world.roster[0].build[0], 'bucket')
+  const mid = new Game({ mode: 'classic', players: [pick('egg')] }).world.roster[0]
+  assert.ok(mid.build.every(id => items[id].group !== 'support'))
+  const roam = new Game({ mode: 'classic', players: [{ ...pick('egg'), lane: 'roam' }] }).world.roster[0]
+  assert.equal(roam.build[0], 'bucket')
 })
 
 test('cat can claim one backstab against a turning target just after crossing behind', () => {

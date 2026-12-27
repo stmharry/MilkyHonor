@@ -273,7 +273,7 @@ function start() {
           home!.hide()
           document.body.dataset.page = tab
           stage.reframe()
-          meta.open(tab, prefs.hero, fromHub ? battlefields : back, prefs.mode)
+          meta.open(tab, prefs.hero, fromHub ? battlefields : back, prefs.mode, prefs.lane)
         },
       })
       home.offline = offlineReady
@@ -371,8 +371,8 @@ function start() {
           hero: prefs.hero,
           portrait,
           toast,
-          loadout: (id, mode) => meta.loadout(id, mode),
-          prep: (id, mode, done) => meta.open('prep', id, done, mode),
+          loadout: (id, mode, lane) => meta.loadout(id, mode, lane),
+          prep: (id, mode, done, lane) => meta.open('prep', id, done, mode, lane),
           play: (session) => launch(session),
           exit: fromHub ? battlefields : back,
         })

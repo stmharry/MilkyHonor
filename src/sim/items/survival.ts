@@ -2,6 +2,10 @@ import type { Context } from '../kit.ts'
 import { dist } from '../math.ts'
 import type { Unit } from '../types.ts'
 
+function needsSpring(u: Unit) {
+  return u.hp < u.stats.hp || u.mp < u.stats.mp
+}
+
 export function useNewActive(c: Context, id: string): boolean {
   const u = c.self
   let radius = u.r
@@ -18,13 +22,14 @@ export function useNewActive(c: Context, id: string): boolean {
       c.buff(u, 'bloodrage', 4, 45)
       break
     case 'spring': {
-      u.activeCd = 45
       radius = 8
       let lowest: Unit | undefined
       for (const ally of c.allies(u, radius)) {
-        if (ally === u || ally.kind !== 'hero') continue
+        if (ally === u || ally.kind !== 'hero' || !needsSpring(ally)) continue
         if (!lowest || ally.hp / ally.stats.hp < lowest.hp / lowest.stats.hp) lowest = ally
       }
+      if (!lowest && !needsSpring(u)) return false
+      u.activeCd = 45
       for (const target of lowest ? [u, lowest] : [u]) {
         c.heal(target, target.stats.hp * .15)
         target.mp = Math.min(target.stats.mp, target.mp + target.stats.mp * .15)
@@ -51,15 +56,20 @@ export function useNewActive(c: Context, id: string): boolean {
 // The state object changes on death. Aggregate hits per simulation tick so even
 // at 20 Hz with both endpoints included a life retains at most 61 entries.
 type Loss = { at: number; fraction: number }
-const losses = new WeakMap<Unit['state'], Loss[]>()
+// A symbol keeps the rolling history out of the string-keyed counters and wire data.
+const losses = Symbol('longnight')
+type SurvivalState = Unit['state'] & { [losses]?: Loss[] }
+
+export function syncSurvivalGear(u: Unit): void {
+  const state: SurvivalState = u.state
+  if (state[losses] && !u.items.includes('longnight')) delete state[losses]
+  if (state.chaliceAt !== undefined && !u.items.includes('chalice')) delete state.chaliceAt
+}
 
 export function survivalTick(c: Context): void {
   const { self: u, now } = c
-  if (!u.items.includes('longnight')) losses.delete(u.state)
-  if (!u.items.includes('chalice')) {
-    delete u.state.chaliceAt
-    return
-  }
+  syncSurvivalGear(u)
+  if (!u.items.includes('chalice')) return
   // Start a fresh interval on purchase. Never bank pulses while unequipped.
   u.state.chaliceAt ??= now + 1
   if (now + 1e-7 < u.state.chaliceAt) return
@@ -84,11 +94,12 @@ export function survivalHurt(c: Context, lost: number): void {
     c.fx('item-fiery', u, u.r)
   }
 
+  const state: SurvivalState = u.state
   if (!u.items.includes('longnight')) {
-    losses.delete(u.state)
+    delete state[losses]
     return
   }
-  const recent = losses.get(u.state) ?? []
+  const recent = state[losses] ??= []
   while (recent.length && now - recent[0].at > 3 + 1e-7) recent.shift()
   // Refresh preserves HP percentage across equipment changes. Track losses
   // on the same basis so selling max HP cannot inflate earlier damage.
@@ -96,14 +107,14 @@ export function survivalHurt(c: Context, lost: number): void {
   const last = recent.at(-1)
   if (last?.at === now) last.fraction += fraction
   else recent.push({ at: now, fraction })
-  losses.set(u.state, recent)
   if (u.state.longnightAt > now + 1e-7) return
   if (recent.reduce((sum, hit) => sum + hit.fraction, 0) <= .25 + 1e-12) return
   u.state.longnightAt = now + 7
   c.fx('item-longnight', u, u.r)
   for (let second = 1; second <= 3; second++) {
     c.after(second, () => {
-      if (losses.get(u.state) === recent && u.items.includes('longnight')) c.heal(u, u.stats.hp * .04)
+      if (u.state === state && state[losses] === recent && u.items.includes('longnight'))
+        c.heal(u, u.stats.hp * .04)
     })
   }
 }

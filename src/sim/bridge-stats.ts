@@ -2,14 +2,19 @@ import { has } from './augments.ts'
 import { VAMP_CAP } from './items/vamp.ts'
 import type { Stats, Unit } from './types.ts'
 
-// Recompute from the equipment sheet. The display budget never caps the
-// player's stack count, only the speed component has a movement limit.
-export function bridgeStats(u: Unit, s: Stats) {
-  const hats = (u.hats ?? 0) * (has(u, 'hatter') ? 2 : 1)
+const hatCount = (u: Unit) => (u.hats ?? 0) * (has(u, 'hatter') ? 2 : 1)
+
+// Flat hat stats feed equipment conversions. Multipliers such as Bunker
+// and Colossus then apply to the finished equipment sheet.
+export function hatStats(u: Unit, s: Stats) {
+  const hats = hatCount(u)
   s.ad += 8 * hats
   s.ap += 12 * hats
   s.hp += 75 * hats
-  let speed = Math.min(0.36, hats * 0.012)
+}
+
+export function bridgeStats(u: Unit, s: Stats) {
+  let speed = Math.min(0.36, hatCount(u) * 0.012)
   if (has(u, 'shredder')) {
     s.penetration += 30
     s.magicPen += 30

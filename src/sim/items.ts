@@ -1,5 +1,5 @@
 import { CAPPA_COST } from './augments.ts'
-import type { Stats, Unit } from './types.ts'
+import type { Frame, Side, Stats, Unit } from './types.ts'
 import { items, type Item } from './items/catalog.ts'
 import { recommended } from './items/presets.ts'
 import { VAMP_CAP } from './items/vamp.ts'
@@ -15,6 +15,20 @@ export function jungle(u: Unit) {
 
 export function support(u: Unit) {
   return u.items.some((id) => items[id]?.group === 'support')
+}
+
+// Only one living wearer can protect a team's farmer income. The Classic
+// roam seat takes priority. In ARAM lanes are just spawn slots, so use the
+// stable roster order. A lone laner still receives ordinary solo income.
+export function designatedSupport(w: Pick<Frame, 'roster' | 'mode'>, team: Side): Unit | undefined {
+  if (w.mode === 'duel' || team === 2) return
+  let first: Unit | undefined
+  for (const u of w.roster) {
+    if (u.team !== team || u.hp <= 0 || !support(u)) continue
+    if (w.mode === 'classic' && u.lane === 'roam') return u
+    first ??= u
+  }
+  return first
 }
 
 // Round the price of each node, not each transaction. The mouse discount is
@@ -195,29 +209,32 @@ export function quickBuy(u: Unit, discount = false, orders: readonly string[] = 
 
 export function equip(u: Unit, stats: Stats): void {
   let attackSpeed = 0
+  let critBonus = 0
   for (const id of u.items) {
     const bonus = items[id]?.bonus
     if (!bonus) continue
     for (const key of Object.keys(bonus) as (keyof typeof bonus)[]) {
       if (key === 'attackSpeed') attackSpeed += bonus[key]!
+      else if (key === 'critDamage') critBonus = Math.max(critBonus, bonus[key]!)
       else stats[key] += bonus[key]!
     }
   }
+  stats.critDamage += critBonus
   if (u.items.includes('cap')) stats.ap *= 1.23
   // Rebuild from the base sheet whenever a timed stat changes. No stacked
   // multipliers or permanent stats after a level-up, purchase or respawn.
   if (u.buffs.sunbow) stats.range += u.buffs.sunbow.value
   if (u.buffs.bloodrage) stats.ad += u.buffs.bloodrage.value
   if (u.buffs.twilight) stats.magicPen += 4 * u.buffs.twilight.value
-  if (u.buffs.nectar && u.items.includes('nectar')) stats.spellVamp += .04 * u.buffs.nectar.value
+  if (u.buffs.nectar && u.items.includes('nectar')) stats.spellVamp += .02 * u.buffs.nectar.value
   if (u.buffs.shadow) attackSpeed += u.buffs.shadow.value
   if (u.buffs.polar) {
     attackSpeed += .15
     stats.haste += .06
   }
   if (u.buffs.banner) {
-    stats.armor += 24
-    stats.mr += 24
+    stats.armor += 18
+    stats.mr += 18
   }
   if (u.items.includes('prophecy')) {
     const guard = Math.min(65, stats.ap * .14)

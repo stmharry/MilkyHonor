@@ -99,18 +99,33 @@ test('every item actually equips each advertised stat, including AP and AD defen
   close(scaled.armor - base.armor, 65)
 })
 
+test('duplicate Edge keeps the AD and crit chance per copy but grants crit damage once', () => {
+  const { u } = scene()
+  const base = { ...u.stats }
+  for (const copies of [1, 2, 6]) {
+    wear(u, ...Array(copies).fill('edge'))
+    close(u.stats.ad, base.ad + 56 * copies)
+    close(u.stats.crit, Math.min(1, base.crit + .23 * copies))
+    close(u.stats.critDamage, base.critDamage + .33)
+  }
+})
+
 test('out-of-combat Sprint ignores lane damage and consistently resets on both sides of a hero hit', () => {
   const { g, u, v, ticks } = scene()
+  const speed = u.stats.speed
   for (const seat of [u, v]) wear(seat, 'sprint')
+  close(u.stats.speed, speed + .72)
   ticks(1)
   close(moveSpeed(u, g.world.time), u.stats.speed * 1.18)
   const minion = unit(300, 'melee', 1, v)
   g.combat.damage(minion, u, 1)
   assert.ok(u.buffs.sprint)
+  g.combat.shield(v, v, 20, 1)
   g.combat.damage(u, v, 20, { type: 'true' })
+  assert.equal(v.hp, v.stats.hp)
   for (const seat of [u, v]) close(moveSpeed(seat, g.world.time), seat.stats.speed)
-  ticks(99)
-  assert.equal(u.buffs.sprint, undefined)
+  ticks(79)
+  for (const seat of [u, v]) assert.equal(seat.buffs.sprint, undefined)
   ticks(1)
   for (const seat of [u, v]) assert.ok(seat.buffs.sprint)
   g.input(u.id, { action: { type: 'sell', index: 0 } })
@@ -141,6 +156,25 @@ test('Sunbow modifies real reach for orders and predictions for exactly five sec
   close(u.stats.range, base)
   close(moveSpeed(u, g.world.time), u.stats.speed)
   close(u.activeCd, 50)
+})
+
+test('Sunbow never extends tower reach for predictions or server attacks', () => {
+  const { g, u } = scene('mouse')
+  wear(u, 'sunbow')
+  const reach = u.stats.range
+  const tower = unit(g.uid(), 'tower', 1, u)
+  tower.x += reach + tower.r + 1
+  g.add(tower)
+  const attack = { type: 'attack', target: tower.id } as const
+  g.input(u.id, { action: { type: 'active' } })
+  assert.ok(u.buffs.sunbow)
+  assert.equal(planAction(g.world, u, attack, 1), undefined)
+  g.combat.attack(u, tower)
+  assert.equal(u.attackCd, 0)
+  tower.x -= 1.1
+  assert.equal(planAction(g.world, u, attack, 2)?.event.type, 'attack')
+  g.combat.attack(u, tower)
+  assert.ok(u.attackCd > 0)
 })
 
 test('Bloodrage pays HP once and grants four seconds of bonus AD, shield, and the matching Wardblade resistance', () => {
@@ -178,15 +212,15 @@ test('Venom follows delayed skill damage, never a basic or a spell. Phoenix mult
   assert.equal(wound(), .4)
   v.hp = v.stats.hp / 2
   g.combat.heal(v, v, 100)
-  close(v.hp - v.stats.hp / 2, 100 * 1.325 * .6)
+  close(v.hp - v.stats.hp / 2, 100 * 1.175 * .6)
   v.hp = v.stats.hp * .01
   const low = v.hp
   g.combat.heal(v, v, 50)
-  close(v.hp - low, 50 * (1.2 + .25 * .99) * .6)
+  close(v.hp - low, 50 * (1.1 + .15 * .99) * .6)
   g.world.time += 2.5
   v.hp = v.stats.hp / 2
   g.combat.heal(v, v, 100)
-  close(v.hp - v.stats.hp / 2, 132.5)
+  close(v.hp - v.stats.hp / 2, 117.5)
 })
 
 test('Punish cuts real lifesteal, Restore and spell vamp while never stacking with itself', () => {
@@ -222,6 +256,23 @@ test('Shadow and Twilight change actual speed and flat pierce without compoundin
   close(u.stats.magicPen, magicPen)
 })
 
+test('Frog cannot prime Frostspear with the same basic and the weaker slow lasts its remaining time', () => {
+  const { g, u, v, ticks } = scene()
+  wear(u, 'frostspear')
+  v.x = u.x + 1.5
+  u.state.frogReady = 1
+  const procs = () => g.world.events.filter(e => e.type === 'hit' && e.tag === 'item-frostspear')
+  g.combat.attack(u, v)
+  assert.equal(u.state.frogReady, 0)
+  assert.equal(procs().length, 0)
+  assert.equal(v.buffs.slow?.value, .35)
+  ticks(20)
+  assert.equal(v.buffs.slow?.value, .18)
+  close(v.buffs.slow!.until, 11.2)
+  g.combat.attack(u, v)
+  assert.equal(procs().length, 1)
+})
+
 test('Frostspear needs a prior slow even while red is armed. Secondary hits never loop into procs.', () => {
   const { g, u, v } = scene()
   wear(u, 'frostspear', 'goldblade', 'blazing')
@@ -249,8 +300,8 @@ test('Auras include their wearer, never double, follow owner changes and drop at
   assert.ok(!v.buffs.polar && !v.buffs.banner)
   close(u.stats.interval, base.interval / 1.15)
   close(u.stats.haste, base.haste + .06)
-  close(u.stats.armor, base.armor + 24)
-  close(u.stats.mr, base.mr + 24)
+  close(u.stats.armor, base.armor + 18)
+  close(u.stats.mr, base.mr + 18)
   a.hp = 0
   upkeep()
   assert.equal(u.buffs.polar?.source, b.id)
@@ -259,6 +310,34 @@ test('Auras include their wearer, never double, follow owner changes and drop at
   c.items = []
   upkeep()
   assert.deepEqual(u.stats, base)
+})
+
+test('Horn keeps its full duration before the remaining second of Foam', () => {
+  const { g, u, v, ticks } = scene()
+  wear(u, 'horn', 'foam')
+  g.input(u.id, { action: { type: 'active' } })
+  ticks(40)
+  g.combat.damage(v, u, 10, { type: 'true' })
+  assert.equal(u.buffs.haste?.value, .35)
+  ticks(20)
+  assert.equal(u.buffs.haste?.value, .09)
+  ticks(20)
+  assert.equal(u.buffs.haste, undefined)
+})
+
+test('Bucket does not extend the lifetime of an earlier shield', () => {
+  const { g, v, ticks } = scene()
+  wear(v, 'bucket')
+  // Exclude nearby tower shots while measuring expiration alone.
+  g.combat.apply(v, v, 'invulnerable', 4)
+  g.combat.shield(v, v, 100, 1)
+  g.input(v.id, { action: { type: 'active' } })
+  const bucket = 150 + .06 * v.stats.hp
+  close(v.shield, bucket + 100)
+  ticks(20)
+  close(v.shield, bucket)
+  ticks(40)
+  close(v.shield, 0)
 })
 
 test('Trying Spring in the input preview cannot give a real ally mana ahead of the server', () => {
@@ -273,6 +352,32 @@ test('Trying Spring in the input preview cannot give a real ally mana ahead of t
   g.input(u.id, { action })
   close(mate.mp, mate.stats.mp * .15)
   close(mate.hp, 100 + mate.stats.hp * .15)
+})
+
+test('real shop orders clear Longnight and Chalice on sale even when rebought before the next tick', () => {
+  const { g, u, v, ticks } = scene()
+  wear(u, 'longnight', 'chalice')
+  u.gold = 10000
+  ticks(1)
+  const firstPulse = u.state.chaliceAt
+  assert.ok(firstPulse > g.world.time)
+  const hurt = () => g.combat.damage(v, u, u.stats.hp * .15, { type: 'true' })
+  hurt()
+  g.input(u.id, { action: { type: 'buy', item: 'knife' } })
+  assert.equal(u.state.chaliceAt, firstPulse)
+  for (const item of ['chalice', 'longnight']) {
+    g.input(u.id, { action: { type: 'sell', index: u.items.indexOf(item) } })
+    assert.ok(!u.items.includes(item))
+    g.input(u.id, { action: { type: 'buy', item } })
+    assert.ok(u.items.includes(item))
+  }
+  assert.equal(u.state.chaliceAt, undefined)
+  hurt()
+  assert.equal(u.state.longnightAt, undefined)
+  hurt()
+  close(u.state.longnightAt, g.world.time + 7)
+  ticks(1)
+  close(u.state.chaliceAt, firstPulse + .05)
 })
 
 test('Fiery reacts to lost health after shields, cleanses and remembers its cooldown across a death and rebuy', () => {
@@ -313,13 +418,32 @@ test('fog hides active range and nearby support stats while the scoreboard keeps
   updateAuras(g.world.roster)
   g.input(u.id, { action: { type: 'active' } })
   close(u.stats.range, base.range + 1.8)
-  close(u.stats.mr, base.mr + 24)
+  close(u.stats.mr, base.mr + 18)
   const hidden = g.view(1).roster.find(s => s.id === u.id)!
   assert.equal(hidden.x, -1)
   assert.deepEqual(hidden.items, ['sunbow'])
   assert.deepEqual(hidden.buffs, {})
   assert.deepEqual(hidden.stats, base)
   assert.equal(g.view(0).roster[0].stats.range, base.range + 1.8)
+})
+
+test('a blind area hit never sends hidden item impacts or victim coordinates to the attacking team', () => {
+  const { g, u, v } = scene()
+  wear(u, 'echo', 'blazing', 'venom', 'ice')
+  v.x = u.x + 6
+  g.combat.apply(v, v, 'stealth', 9)
+  const strikes = ['item-echo', 'item-blazing', 'item-venom', 'item-ice']
+  g.combat.damage(u, v, 80, { skill: true, type: 'magic', tag: 'test-zone' })
+  const events = g.world.events.filter(e => e.type === 'effect' && e.tag && strikes.includes(e.tag))
+  assert.equal(events.length, strikes.length)
+  assert.ok(events.every(e => e.target === v.id))
+  assert.ok(v.hp < v.stats.hp && v.buffs.grievous && v.buffs.slow)
+  const attackView = g.view(0)
+  assert.ok(!attackView.units.some(t => t.id === v.id))
+  assert.ok(!attackView.events.some(e => e.tag && strikes.includes(e.tag)))
+  assert.ok(!attackView.events.some(e => e.x === v.x && e.z === v.z))
+  g.combat.apply(u, v, 'reveal', 2)
+  assert.equal(g.view(0).events.filter(e => e.tag && strikes.includes(e.tag) && e.type === 'effect').length, 4)
 })
 
 test('the reveal active can find a hidden hero and puts it into the opponent’s view only for its lifetime', () => {

@@ -3,10 +3,11 @@ import { moveSpeed } from './motion.ts'
 import { disabled, targetable } from './combat.ts'
 import type { Game } from './game.ts'
 import { buy, sell, swap, useItem, items } from './items.ts'
+import { syncSurvivalGear } from './items/survival.ts'
 import { visible, waypoint } from './maps.ts'
 import { add, clamp, dir, dist, len, nearest, norm, pos, toward } from './math.ts'
 import type { Action, Input, Unit, Vec } from './types.ts'
-import { STEP, alive, building, canSiege, champion, discount, refresh, waveUnit } from './units.ts'
+import { STEP, alive, attackReach, building, canSiege, champion, discount, refresh, waveUnit } from './units.ts'
 
 type Order = { stick?: Vec; go?: Vec; aim?: number; until?: number; next?: Vec; pathAt?: number }
 const valid = (a: Vec | undefined) => a && Number.isFinite(a.x) && Number.isFinite(a.z)
@@ -43,7 +44,7 @@ export class Orders {
         ? swap(u, a.index!, a.from!, item, discount(g.world, u.team))
         : buy(u, item, discount(g.world, u.team))
       if (accepted) {
-        if (!u.items.includes('sprint')) delete u.buffs.sprint
+        syncSurvivalGear(u)
         refresh(u)
         g.event('buy', u, u, { tag: item, amount: sale ? -1 : 1 })
       }
@@ -244,7 +245,7 @@ export class Orders {
       if (w.time - u.lastAttackAt > 0.7) u.target = u.state.lock
       return
     }
-    if (dist(u, v) <= u.stats.range + v.r) g.combat.attack(u, v)
+    if (dist(u, v) <= attackReach(u, v)) g.combat.attack(u, v)
     else if (!o.stick && !o.go && !u.bot) this.walk(u, v)
   }
 }

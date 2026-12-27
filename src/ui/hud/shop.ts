@@ -2,8 +2,8 @@ import { capName, capStats, CAPPA_COST } from '../../sim/augments.ts'
 import { capIcon } from '../bridge-art.ts'
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
+import { lanePresets } from '../../sim/items/lane.ts'
 import {
-  buildPresets,
   buildSteps,
   items,
   itemList,
@@ -232,7 +232,7 @@ export class Shop {
     const l = this.b.lang
     const u = this.b.me()
     if (u.hero && !this.presets.length) {
-      this.presets = buildPresets(u.hero, this.b.mode).map((p, index) => ({ ...p, index }))
+      this.presets = lanePresets(u.hero, this.b.mode, u.lane).map((p, index) => ({ ...p, index }))
       this.preset = u.build.length ? this.presets.findIndex((p) => p.build.join() === u.build.join()) : 0
       if (this.preset === -1)
         this.presets.push({ index: -1, name: ['自訂', 'Custom', '自定义'], build: [...u.build] })

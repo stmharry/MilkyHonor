@@ -11,9 +11,10 @@ import { add, clamp, dir, dist, len, nearest, pos, toward } from './math.ts'
 import { itemHit, itemHurt, itemSave, jungle } from './items.ts'
 import { healingReceived, modifiesStats } from './items/modifiers.ts'
 import { survivalHurt } from './items/survival.ts'
-import { absorbShield, vampHit } from './items/vamp.ts'
+import { overhealCap, vampHit } from './items/vamp.ts'
+import { TimedEffects } from './timed-effects.ts'
 import { DamageLedger } from './recap.ts'
-import { STEP, alive, boss, building, canSiege, champion, refresh, unit, waveUnit } from './units.ts'
+import { STEP, alive, attackReach, boss, building, canSiege, champion, refresh, unit, waveUnit } from './units.ts'
 
 const control: Status[] = ['slow', 'airborne', 'stun', 'taunt', 'root', 'silence']
 export const buff = (u: Unit, k: Status) => u.buffs[k]?.value ?? 0
@@ -37,6 +38,7 @@ type Schedule = { u: Unit; life: number; time: number; run: () => void }
 type History = { u: Unit; time: number; hero: HeroId; slot: Slot }
 
 export class Combat {
+  readonly effects = new TimedEffects()
   readonly incoming = new DamageLedger()
   private g: Game
   private contexts = new Map<number, Context>()
@@ -73,14 +75,10 @@ export class Combat {
       if (key !== 'slow') u.recallUntil = 0
     }
     const prior = u.buffs[key]
-    const until = this.now + seconds
-    if (prior && prior.value > value && prior.until > until) return
-    u.buffs[key] = {
-      source: by.id,
-      until: prior?.value === value ? Math.max(prior.until, until) : until,
-      value,
-    }
-    if (prior?.value !== value && modifiesStats(key)) refresh(u)
+    const added = { source: by.id, until: this.now + seconds, value }
+    const chosen = this.effects.merge(key, prior, added, this.now)
+    u.buffs[key] = chosen
+    if (prior?.value !== chosen.value && modifiesStats(key)) refresh(u)
   }
   heal(by: Unit, u: Unit, amount: number, overheal?: 'drinker') {
     if (!alive(u) || building(u) || !Number.isFinite(amount) || amount <= 0) return
@@ -98,10 +96,10 @@ export class Combat {
     let granted = Math.min(amount, u.stats.hp * 0.8 - u.shield)
     if (layer) {
       const prior = u.buffs[layer]?.value ?? 0
-      granted = Math.min(granted, .15 * u.stats.hp - prior)
+      granted = Math.min(granted, overhealCap(u) - prior)
       if (prior || granted > 0) this.apply(by, u, layer, duration, prior + Math.max(0, granted))
       if (!prior && granted > 0) this.context(u).fx('item-drinker', u, u.r)
-    } else u.shieldUntil = Math.max(u.shieldUntil, this.now + duration)
+    } else if (granted > 0) this.effects.grant(u, granted, this.now + duration)
     if (granted <= 0) return
     u.shield += granted
     if (by !== u && by.team === u.team) u.state['aid' + by.id] = this.now + 8
@@ -337,7 +335,7 @@ export class Combat {
       u.stats.ad <= 0
     )
       return
-    if (dist(u, v) > u.stats.range + v.r + 0.025 || !canSiege(this.g.world, v)) return
+    if (dist(u, v) > attackReach(u, v) + 0.025 || !canSiege(this.g.world, v)) return
     if (u.team !== 2 && !visible(this.g.arena, this.g.world, u.team, v)) return
     const hero = u.hero && u.kind === 'hero' ? heroes[u.hero] : undefined
     const prior = u.target === v.id && this.now - u.lastAttackAt < 2.1
@@ -349,6 +347,9 @@ export class Combat {
     const ranged = u.stats.range > 3
     const tag = building(u) ? 'tower' : (hero?.id ?? u.kind)
     this.g.event('attack', u, u, { target: v.id, to: pos(v), tag })
+    // Only override the impact-time check when the basic itself applied a
+    // slow. A projectile can still benefit from allies' intervening slows.
+    const beforeSlow = v.buffs.slow
     let crit = !!hero && !building(v) && this.g.random() < u.stats.crit
     let amount = u.stats.ad * (crit ? u.stats.critDamage : 1)
     if (hero && !building(v)) {
@@ -357,6 +358,7 @@ export class Combat {
       if (u.hero === 'cat' && before !== u.state.catNext) crit = true
       if (hero.magic) amount += 0.22 * u.stats.ap
     }
+    const preSlowed = beforeSlow === v.buffs.slow ? undefined : (beforeSlow?.until ?? 0) > this.now
     if (building(u) && champion(v)) {
       u.state.ramp = prior ? Math.min(3, (u.state.ramp || 0) + 1) : 0
       amount *= 1 + 0.36 * u.state.ramp
@@ -368,6 +370,7 @@ export class Combat {
         basic: true,
         type: hero?.magic && !building(v) ? 'magic' : 'physical',
         crit,
+        preSlowed,
         tag,
       })
       if (boss(u)) {
@@ -453,7 +456,7 @@ export class Combat {
     const total = Math.min(available, Math.max(1, Math.round(power)))
     const shown = Math.max(1, Math.round(total))
     const absorbed = Math.min(v.shield, total)
-    if (absorbed) absorbShield(v, absorbed)
+    if (absorbed) this.effects.absorb(v, absorbed)
     // A lethal subtraction through a fractional shield can leave a tiny residue.
     v.hp = total >= available ? 0 : Math.max(0, v.hp - (total - absorbed))
     v.lastHitAt = this.now
@@ -503,7 +506,7 @@ export class Combat {
     const primary = by.kind === 'hero' && alive(by) && !fort && !hit.secondary
     if (primary) vampHit(this.context(by), v, total, hit)
     if (!fort && has(by, 'blood') && (hit.secondary || (!hit.basic && !hit.skill)))
-      this.heal(by, by, total * .25 * (champion(v) ? 1 : .55), has(by, 'barrier') ? 'drinker' : undefined)
+      this.heal(by, by, total * .25 * (v.kind === 'hero' ? 1 : .4), has(by, 'barrier') ? 'drinker' : undefined)
     if (v.hp <= 0) g.down(v, by)
     if (primary) {
       // Frostspear checks the slow already present before this basic hit.
