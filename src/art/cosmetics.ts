@@ -182,6 +182,26 @@ function chain(m:MeshBuilder,x:number,z:number) {
   m.rock([-.037*u,y+.065*u,z+.241*u],[.056*u,.079*u,.03*u],cream)
 }
 
+// Build once per on-screen actor, using exactly the accessory fit and bind
+// pose. The match renderer reads this animated point without reskinning faces.
+export function hatSocket(root: T.Group, hero: HeroId, item?: Accessory) {
+  const mesh = root.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh
+  const { bones, boneInverses } = mesh.skeleton
+  const special = hero === 'trickster' ? 'swirl' : hero === 'bottle' ? 'teat' : hero === 'rooster' ? 'comb' : 'head'
+  const bone = bones.find(b => b.name === special) ?? bones.find(b => b.name === 'head') ??
+    bones.find(b => b.name === 'chest' || b.name === 'body')!
+  const { crown: [y,z] } = fits[hero]
+  const point = new T.Object3D()
+  point.name = 'cappa-socket'
+  point.position.set(hero === 'trickster' ? .101 : 0, y, z).applyMatrix4(boneInverses[bones.indexOf(bone)])
+  if (item === 'exam' || item === 'boba') {
+    const worn = bone.getObjectByName(item)
+    if (worn) point.position.y += worn.scale.y * (item === 'exam' ? .63 : 1.35)
+  }
+  bone.add(point)
+  return point
+}
+
 // Attach rigid ornaments in the same rest space used to sculpt the mesh.
 // Inverting the live head transform here would bake in its first idle pose.
 export function dress(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {

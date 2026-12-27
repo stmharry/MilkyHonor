@@ -24,6 +24,12 @@ export function botBuild(p: PickConfig, mode: Mode, roster: PickConfig[]) {
     ? heroes[p.hero].role === 'mage'
     : p.lane === 'mid' || p.lane === 'farm' && other.some(q => q.hero === 'bottle')))
   const choice = counters ? 2 : mode !== 'duel' && (sustain || reveal) ? 1 : 0
+  // The bridge has no fountain healing. In a prolonged front-to-back fight
+  // with no team healer, carry the vamp plan into the gold card choices.
+  if (mode === 'aram' && !choice && ['fighter', 'mage', 'marksman'].includes(heroes[p.hero].role) &&
+      !roster.some(q => q.team === p.team && (q.hero === 'soy' || q.hero === 'bottle')) &&
+      other.filter(q => ['tank', 'fighter'].includes(heroes[q.hero].role)).length >= 2)
+    return plans[3].build
   if (mode !== 'classic') return plans[choice].build
 
   const economy = (build: string[]) => build.map(id => items[id].group)

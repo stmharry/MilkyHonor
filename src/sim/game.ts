@@ -1,3 +1,5 @@
+import { bounty, bridgeTurn, choose, detonate, reward } from './bridge.ts'
+import { has } from './augments.ts'
 import { boosted, setBoost } from './boost.ts'
 import { resetFlashes } from './motion-events.ts'
 import type {
@@ -21,6 +23,7 @@ import {
   award,
   boss,
   building,
+  discount,
   enemy,
   lineup,
   refresh,
@@ -36,7 +39,7 @@ import { healingReceived, modifiesStats, updateAuras } from './items/modifiers.t
 import { expireShield, itemTakedown } from './items/vamp.ts'
 import { TeamSignals } from './signals.ts'
 import { Bots } from './bots.ts'
-import { botBuild } from './bots/equipment.ts'
+import { botBuild, botPurchase } from './bots/equipment.ts'
 import { Combat } from './combat.ts'
 import { Orders } from './orders.ts'
 import { ARAM_FIRST_SHRINE, canShop, openingGate } from './rules.ts'
@@ -45,6 +48,7 @@ import { Field } from './field.ts'
 export { STEP } from './units.ts'
 const countdown = (n: number) => (n < STEP + 0.00001 ? 0 : n - STEP)
 const persistent = [
+  'bunkerAt', 'chainAt', 'frostAt', 'cometAt', 'phantomHits',
   'shellUses', 'shellAt', 'preserveAt', 'heartAt', 'doubleAt', 'echoAt', 'chinAt',
   'lichAt', 'frostgripAt', 'runebladeAt', 'dawnlightAt', 'fieryAt', 'longnightAt', 'heroCombatAt',
 ]
@@ -61,6 +65,7 @@ function withoutRecap(copy: Unit): Unit {
 // The scoreboard shows earned gold, equipped items and level. Current
 // spending power, level progress and skill timers belong to teammates only.
 function rival(copy: Unit): Unit {
+  delete copy.offer
   copy.gold = copy.xp = 0
   copy.attackCd = copy.activeCd = copy.healCd = copy.spellCd = 0
   copy.cd = [0, 0, 0]
@@ -71,7 +76,7 @@ function rival(copy: Unit): Unit {
 // and other live bonuses would disclose a hidden action or nearby teammate.
 function hiddenStats(u: Unit) {
   const b = u.buffs
-  if (!(b.polar || b.banner || b.shadow || b.twilight || b.bloodrage || b.sunbow || b.nectar)) return u.stats
+  if (!(b.polar || b.cheer || b.banner || b.shadow || b.twilight || b.bloodrage || b.sunbow || b.nectar)) return u.stats
   const base = { ...u, buffs: {} }
   refresh(base)
   return base.stats
@@ -86,6 +91,7 @@ export class Game {
   readonly orders: Orders
   private field: Field
   private seed: number
+  private readonly deckSeed: number
   private next = 1
   private sequence = 0
   private byId = new Map<number, Unit>()
@@ -95,7 +101,7 @@ export class Game {
   private difficulty: NonNullable<Options['difficulty']>
 
   constructor(opts: Options) {
-    this.seed = opts.seed ?? 157
+    this.deckSeed = this.seed = opts.seed ?? 157
     this.difficulty = opts.difficulty ?? 'normal'
     this.arena = arenas[opts.mode]
     this.world = {
@@ -122,6 +128,7 @@ export class Game {
       this.world.roster.push(u)
       this.players.push(u.id)
       if (!u.bot) this.humans.add(u.id)
+      if (opts.mode === 'aram') bridgeTurn(this, u, this.deckSeed, u.bot)
     }
     this.combat = new Combat(this)
     this.orders = new Orders(this)
@@ -174,6 +181,11 @@ export class Game {
       if (at) this.event('signal', u, at, { tag: cmd.signal.id })
       return
     }
+    if (cmd.action?.type === 'augment') {
+      if (cmd.move || cmd.go) this.orders.input(u, { move: cmd.move, go: cmd.go })
+      choose(this, u, cmd.action)
+      return
+    }
     this.orders.input(u, cmd)
   }
   down(v: Unit, by: Unit) {
@@ -208,12 +220,13 @@ export class Game {
       if (winner) {
         const s = winner.state
         winner.score.kills++
-        award(winner, (first ? 265 : 200) + Math.min(200, (v.state.streak || 0) * 40), 155)
+        award(winner, bounty(winner, (first ? 265 : 200) + Math.min(200, (v.state.streak || 0) * 40)), 155)
         s.multi = (s.lastKill > 0 && w.time - s.lastKill <= 9 ? s.multi || 0 : 0) + 1
         s.lastKill = w.time
         s.streak = (s.streak || 0) + 1
         kits[winner.hero!].kill?.(this.combat.context(winner), v, false)
         itemTakedown(this.combat.context(winner))
+        if (w.mode === 'aram') reward(this.combat.context(winner))
         const assists = w.roster.filter(
           (u) =>
             u.team === side && u !== winner && (recent.includes(u) || winner.state['aid' + u.id] > w.time),
@@ -221,9 +234,10 @@ export class Game {
         solo = assists.length === 0
         for (const u of assists) {
           u.score.assists++
-          award(u, 85, 80)
+          award(u, bounty(u, 85), 80)
           kits[u.hero!].kill?.(this.combat.context(u), v, true)
           itemTakedown(this.combat.context(u))
+          if (w.mode === 'aram') reward(this.combat.context(u))
         }
       }
       w.kills[side]++
@@ -247,6 +261,7 @@ export class Game {
       for (const slot of [0, 1, 2] as const) closeRecast(v, slot, w.time)
       v.state = Object.fromEntries(persistent.filter((k) => k in v.state).map((k) => [k, v.state[k]]))
       refresh(v)
+      if (winner && w.mode === 'aram') detonate(this.combat.context(winner), v)
       return
     }
     if (v.team === 2) {
@@ -303,7 +318,7 @@ export class Game {
       u.activeCd = countdown(u.activeCd)
       for (let i = 0; i < 3; i++) u.cd[i] = countdown(u.cd[i])
       if (w.tick % 20 === 0) {
-        if (w.mode === 'aram') award(u, support(u) ? 19 : 16, 13)
+        if (w.mode === 'aram') award(u, bounty(u, support(u) ? 19 : 16), 13)
         else award(u, (support(u) ? 10 : 7) + (w.mode === 'duel' ? 2 : 0), 6)
       }
     }
@@ -356,7 +371,7 @@ export class Game {
     }
     u.mp = Math.min(
       u.stats.mp,
-      u.mp + STEP * (5.5 + (u.buffs.blue ? 18 : 0) + (atHome ? u.stats.mp * 0.32 : 0)),
+      u.mp + STEP * (5.5 + (has(u, 'fountain') ? .05 * u.stats.mp : 0) + (u.buffs.blue ? 18 : 0) + (atHome ? u.stats.mp * 0.32 : 0)),
     )
     if (dist(u, this.arena.bases[enemy(u.team as Team)]) < 3.6 && w.tick % 10 === 0) {
       const fountain = w.units.find((b) => b.kind === 'crystal' && b.team !== u.team)
@@ -403,7 +418,10 @@ export class Game {
       const views: Partial<Record<Team, Frame>> = {}
       const observed = new Map<number, Unit>()
       for (const u of w.roster)
-        if (u.bot && alive(u)) {
+        if (w.mode === 'aram' && u.bot && !alive(u) && !this.humans.has(u.id)) {
+          const action = botPurchase(u, discount(w, u.team))
+          if (action) this.orders.input(u, { action })
+        } else if (u.bot && alive(u)) {
           const team = u.team as Team
           const cached = views[team]
           const frame = cached
@@ -426,6 +444,7 @@ export class Game {
     this.field.separate()
     if (w.mode === 'aram')
       for (const u of w.roster) {
+        if (w.winner === null) bridgeTurn(this, u, this.deckSeed, u.bot && !this.humans.has(u.id))
         if (alive(u) && !u.state.aramLeftBase && !canShop(this.arena, u)) u.state.aramLeftBase = 1
       }
   }

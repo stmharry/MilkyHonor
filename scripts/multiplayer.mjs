@@ -178,7 +178,9 @@ for (const mode of modes)
       await page.locator('.ml-foot .ml-gold:enabled').waitFor()
       await shot(mode + '-joined')
       await shot(mode + '-guest', guest)
-      await tap('.ml-foot .ml-gold')
+      // The scripted 27-second pause can also block Chromium's tap acknowledgement.
+      // Allow the same slow-start budget as the first frame, only for that test.
+      await page.locator('.ml-foot .ml-gold').tap(slow ? { timeout: 75000 } : undefined)
       await Promise.all(
         [page, guest].map(async (p) => {
           await p.locator('.mh-root').waitFor({ timeout: slow ? 75000 : 35000 })

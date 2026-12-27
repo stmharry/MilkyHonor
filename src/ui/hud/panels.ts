@@ -1,3 +1,4 @@
+import { paintLoadout } from '../bridge-art.ts'
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
 import { heroes } from '../../sim/heroes.ts'
@@ -64,6 +65,7 @@ export function scoreboard(b: Bridge) {
           <div><bdi>${displayName(b, u)}</bdi><small>${f.mode === 'classic' ? tr(l, lanes[u.lane]) : tr(l, heroes[u.hero!].name)}${u.bot ? ' · AI' : ''}</small></div>
           <div><strong></strong><small>${icon('coin', 14)}<span></span></small></div>
           <aside></aside>
+          ${f.mode === 'aram' ? '<div class="ma-loadout" role="img"></div>' : ''}
         </div>`,
         )
         .join('')}
@@ -90,6 +92,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
           kdaText: row.querySelector('strong')!,
           gold: row.querySelector('span')!,
           gear: row.querySelector('aside')!,
+          growth: row.querySelector<HTMLElement>('.ma-loadout'),
         },
       ]
     }),
@@ -112,6 +115,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
       label(level, dead ? Math.ceil(u.deadUntil - f.time) + 's' : u.level)
       label(kdaText, kda(u))
       label(gold, Math.floor(u.score.earned))
+      if (nodes.growth) paintLoadout(nodes.growth, u, b.lang)
       const key = u.items.join()
       if (gear.dataset.ids !== key) {
         gear.dataset.ids = key

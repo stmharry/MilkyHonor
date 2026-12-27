@@ -1,6 +1,7 @@
 // Replies can also come from a custom room host. Keep identifiers and other
 // values used in DOM attributes in their native types at the wire boundary.
 import { ACCESSORIES, HERO_IDS, LANES, MODES, SKINS, SPELLS, type Frame, type Kind, type Unit } from '../sim/types.ts'
+import { augments, stages } from '../sim/augments.ts'
 import type { Room } from './api.ts'
 
 const kinds = new Set<Kind>([
@@ -32,6 +33,17 @@ export function checkHeader(f: Pick<Frame, 'mode' | 'tick' | 'time' | 'winner' |
 
 export function checkUnit(u: Unit) {
   const player = u.kind === 'hero' || u.kind === 'clone'
+  if (u.hats !== undefined || u.augments !== undefined || u.offer !== undefined) {
+    const a = u.augments, hand = u.offer
+    if (!player || !serial(u.hats!) || !Array.isArray(a) || a.length > stages.length ||
+        a.some((id,i) => typeof id !== 'string' || !Object.hasOwn(augments,id) || augments[id].rank !== stages[i].rank || a.indexOf(id)!==i))
+      throw Error('Invalid bridge loadout')
+    const next = stages[a.length]
+    if (hand !== undefined && (!hand || u.kind !== 'hero' || !next || hand.level !== next.level ||
+        !Number.isFinite(hand.until) || hand.until < 0 || !Array.isArray(hand.choices) || hand.choices.length !== 3 ||
+        hand.choices.some((id,i) => typeof id !== 'string' || !Object.hasOwn(augments,id) || augments[id].rank !== next.rank ||
+          hand.choices.indexOf(id)!==i || a.includes(id)))) throw Error('Invalid bridge hand')
+  }
   if (!identifier(u.id) || !kinds.has(u.kind) || !(team(u.team) || (!player && u.team === 2)) ||
     (player ? !HERO_IDS.includes(u.hero!) : u.hero !== undefined) ||
     !LANES.includes(u.lane) || !SPELLS.includes(u.spell) || typeof u.name !== 'string' ||

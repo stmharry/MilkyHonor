@@ -100,7 +100,7 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
   const a = Math.atan2(q.z - e.z, q.x - e.x)
   const heavy = tag === 'cat-finish' || tag === 'frog-cross' || tag === 'rooster-gust'
   const head = lerp(e, q, Math.min(1, 3 * t + 0.22))
-  if (tag === 'item-volt') {
+  if (tag === 'item-volt' || tag === 'augment-chain') {
     let prev: Vec = e
     for (let j = 1; j <= 7; j++) {
       const p = radial(lerp(e, q, j / 7), a + TAU / 4, j === 7 ? 0 : j % 2 ? -0.24 : 0.24)
@@ -286,6 +286,14 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
   const t = age / (r > 3 ? 0.64 : 0.44),
     k = 1 - t
   if (t >= 1) return
+  if (tag?.startsWith('augment-') || tag === 'cappa') {
+    const area = tag === 'augment-frost' || tag === 'augment-burst'
+    const hue = tag === 'augment-frost' ? ice : tag === 'augment-burst' ? red : tag === 'augment-reload' ? mint : gold
+    const span = area ? r * (1 - k*k) : r * (.38 + .45*t)
+    g.arc(e,span,.13*k + .04,hue,k,.11+ (area ? 0 : t*1.6),0,TAU,0,0,true)
+    sparks(g,e,area ? .28 : 1.35,span,hue,t,e.id,g.low ? 5 : 10)
+    return
+  }
   if (tag === 'veil-fade' || tag === 'veil-return') {
     const f = tag === 'veil-fade' ? t : k
     for (let j = 0; j < 5; j++) {

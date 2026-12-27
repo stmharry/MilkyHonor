@@ -65,7 +65,7 @@ function patch<T extends { id: number }>(row: T, mask: number, extra?: Fields): 
 }
 
 // The wire layout covers every Unit member. Compare each column once instead
-// of walking all 46 fields four times to discover changes and deletions.
+// of walking the entire record four times to discover changes and deletions.
 // No live object enters history, even when a nested branch changed in place.
 function updateUnit<T extends { id: number }>(live: T, before: T, changes: Change<T>[]): T {
   const source = live as Fields

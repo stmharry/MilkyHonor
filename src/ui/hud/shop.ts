@@ -1,3 +1,5 @@
+import { capName, capStats, CAPPA_COST } from '../../sim/augments.ts'
+import { capIcon } from '../bridge-art.ts'
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
 import {
@@ -63,12 +65,19 @@ const swapNames: Record<(typeof replacements)[number], Words> = {
   stasis: ['小金身', 'Egg Timer', '小金身'],
 }
 
+// Consumable, kept outside all equipment catalogues and saved builds.
+const shake = {
+  name: capName, desc: capStats, price: CAPPA_COST, parts: [],
+  flavor: ['這頂不佔格，只佔樓上。','Unlimited headroom.','这顶不占格，只占楼上。'] as Words,
+}
+const entry = (id: string) => id === 'cappa' ? shake : items[id]
+
 function name(l: Lang, id: string) {
-  return escapeText(tr(l, items[id].name))
+  return escapeText(tr(l, entry(id).name))
 }
 
 function art(id: string) {
-  return icon('item-' + id, 36)
+  return id === 'cappa' ? capIcon() : icon('item-' + id, 36)
 }
 
 export class Shop {
@@ -196,7 +205,7 @@ export class Shop {
       const hint =
         tx(l, '購買', 'Buy', '购买') +
         ' ' +
-        tr(l, items[id].name) +
+        tr(l, entry(id).name) +
         ' · ' +
         cost +
         (order ? ' · ' + this.orderLabel + ' ' + tr(l, items[order].name) : '')
@@ -211,9 +220,10 @@ export class Shop {
   private list(u: Unit) {
     if (this.filters.length) return matching(this.filters).map((item) => item.id)
     if (this.plan) {
-      return buildSteps(this.planned(u))
+      const route = buildSteps(this.planned(u))
         .map((step) => step.id)
         .filter((id) => Object.hasOwn(items, id) && id !== 'empty')
+      return this.b.mode === 'aram' ? ['cappa', ...route] : route
     }
     return itemList.filter((it) => it.group === this.group && it.id !== 'empty').map((it) => it.id)
   }
@@ -387,7 +397,9 @@ export class Shop {
     const l = this.b.lang
     const plan = this.plan ? buildSteps(this.planned(u)) : []
     const by = this.filters.at(-1)
-    const next = plan.findIndex((step) => !step.owned)
+    const cap = this.plan && this.b.mode === 'aram' ? 1 : 0
+    const pending = plan.findIndex((step) => !step.owned)
+    const next = pending < 0 ? -1 : pending + cap
     const list = this.list(u)
     const tab = [this.group, this.preset, ...this.filters].join('|')
     const key = tab + '|' + list.join()
@@ -402,7 +414,7 @@ export class Shop {
         shelf.innerHTML = list
           .map(
             (id, i) => `<button data-item="${id}">
-          ${plan.length ? '<b class="mh-step">' + (i + 1) + '</b>' : ''}
+          ${id === 'cappa' ? '<b class="mh-step" data-caps></b>' : plan.length ? '<b class="mh-step">' + (i + 1 - cap) + '</b>' : ''}
           ${art(id)}<span>${name(l, id)}</span>${by ? attrTag(l, items[id], by) : ''}<strong></strong><i hidden></i></button>`,
           )
           .join('')
@@ -410,7 +422,8 @@ export class Shop {
       }
       shelves.get(shelf)!.forEach(({ button, price, badge }, i) => {
         const id = list[i]
-        const owned = plan[i]?.owned ?? u.items.includes(id)
+        const owned = plan[i - cap]?.owned ?? u.items.includes(id)
+        if (id === 'cappa') label(button.querySelector('[data-caps]')!, '×' + (u.hats ?? 0))
         const n = this.orders.indexOf(id)
         const pressed = String(this.slot === -1 && this.selected === id)
         if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed)
@@ -465,10 +478,11 @@ export class Shop {
       sale = discount(this.b.frame(), u.team)
     const ids = u.items
     const id = this.selected,
-      it = items[id]
+      it = entry(id)
     if (this.slot !== -1 && ids[this.slot] !== id) this.slot = -1
     const key = [
       ids.join(),
+      u.hats,
       sale,
       this.orders.join(),
       u.state.shellUses,
@@ -564,7 +578,7 @@ export class Shop {
     const ordered = this.orders.includes(id)
     const orderButton = panel.querySelector<HTMLButtonElement>('.mh-order')!
     orderButton.hidden =
-      selling || ids.includes(id) || id === 'empty' || (id === 'shell' && u.state.shellUses >= 2)
+      selling || id === 'cappa' || ids.includes(id) || id === 'empty' || (id === 'shell' && u.state.shellUses >= 2)
     orderButton.textContent = ordered ? this.cancelLabel : this.orderLabel
     orderButton.setAttribute('aria-pressed', String(ordered))
     const queue = panel.querySelector<HTMLElement>('.mh-order-queue')!

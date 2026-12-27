@@ -229,6 +229,12 @@ test('full-build bridge waves catch up to their escort on both sides without alt
     for (const [time, factor] of [[479, 1], [480, 1], [540, 1.25], [600, 1.5], [1500, 1.5]]) {
       const g = new Game({ mode, players: [pick] })
       const hero = g.world.roster[0]
+      // Settle the level-three draft before jumping forward. A live hand
+      // would auto-pick Drift King at the timeout and change the reference.
+      if (hero.offer) {
+        const slot = hero.offer.choices.findIndex(id => id !== 'drift') as 0|1|2
+        g.input(hero.id, { action: { type: 'augment', level: 3, slot } })
+      }
       const speed = hero.stats.speed
       g.world.tick = time * 20 - 1
       g.step()

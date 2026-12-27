@@ -51,6 +51,7 @@ export function planAction(frame: Frame, me: Unit, action: Action, seq: number):
     !Number.isSafeInteger(seq) ||
     seq <= 0 ||
     !action ||
+    action.type === 'augment' ||
     action.type === 'stop' ||
     action.type === 'lock'
   )

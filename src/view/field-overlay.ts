@@ -174,6 +174,11 @@ export class Overlay {
     const h = (hero ? 6 : large ? 6 : 3.4) * size
     const x = Math.round(t.x - w / 2)
     let y = Math.round(t.y - (hero ? 24 : 14) * size)
+    if (u.hats && y < 22 * size) {
+      // Pin a tall stack's counter only while the hero is still on the field.
+      if (b.screen(at, 0, this.point).y < 0) return
+      y = Math.ceil(22 * size)
+    }
     const pad = (hero ? 21 : 4) * size
     const height = (hero ? 33 : 13) * size
     const base = y
@@ -283,8 +288,23 @@ export class Overlay {
       c.lineWidth = 3 * size
       c.strokeStyle = '#081426d9'
       c.fillStyle = title ? '#fff0a2' : 'white'
-      c.strokeText(value, x + w / 2, y - 3 * size, 115 * size)
-      c.fillText(value, x + w / 2, y - 3 * size, 115 * size)
+      const center = x + w/2 - (u.hats ? 16 * size : 0)
+      const limit = (u.hats ? 74 : 115) * size
+      c.strokeText(value, center, y - 3 * size, limit)
+      c.fillText(value, center, y - 3 * size, limit)
+      if (u.hats) {
+        // A drawn brim keeps the counter recognizable without emoji fonts.
+        const hx = x + w/2 + 31*size, hy = y - 9*size
+        c.fillStyle = '#271732'
+        c.fillRect(hx-8*size,hy-8*size,37*size,15*size)
+        c.fillStyle = '#ffe593'
+        c.fillRect(hx-4*size,hy-4.5*size,8*size,7*size)
+        c.fillRect(hx-6*size,hy+2*size,12*size,2*size)
+        c.fillStyle = '#f17657'
+        c.fillRect(hx-4*size,hy,8*size,2*size)
+        c.fillStyle = '#fff1b9'
+        c.fillText('×'+u.hats, hx + 17*size,hy + 5*size,21*size)
+      }
     }
   }
   finale(age: number) {

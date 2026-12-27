@@ -1,3 +1,4 @@
+import { CAPPA_COST } from './augments.ts'
 import type { Stats, Unit } from './types.ts'
 import { items, type Item } from './items/catalog.ts'
 import { recommended } from './items/presets.ts'
@@ -61,6 +62,8 @@ export function quote(
   id: string,
   discount = false,
 ): { cost: number; ok: boolean; consume: number[] } {
+  if (id === 'cappa' && u.hats !== undefined && u.kind === 'hero')
+    return { cost: CAPPA_COST, ok: u.gold >= CAPPA_COST, consume: [] }
   const item = typeof id === 'string' && Object.hasOwn(items, id) && items[id]
   if (!item) return { cost: 0, ok: false, consume: [] }
   const { cost, consume } = recipe(u, item, discount)
@@ -72,6 +75,10 @@ export function buy(u: Unit, id: string, discount = false): boolean {
   const q = quote(u, id, discount)
   if (!q.ok) return false
   u.gold -= q.cost
+  if (id === 'cappa') {
+    u.hats!++
+    return true
+  }
   for (const slot of q.consume.sort((a, b) => b - a)) u.items.splice(slot, 1)
   u.items.push(id)
   return true
@@ -177,6 +184,8 @@ export function quickOffer(u: Unit, discount = false, orders: readonly string[] 
     const ids = offer(step.id)
     if (ids) return { ids }
   }
+  if (u.hats !== undefined && u.items.length === 6 && quote(u, 'cappa').ok &&
+      u.items.every(id => items[id]?.group !== 'parts' && items[id]?.parts.length > 0)) return { ids: ['cappa'] }
   return { ids: [] }
 }
 

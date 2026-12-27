@@ -49,7 +49,9 @@ export async function playTest(
     }
     const shot = async (name, p = page) => {
       await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
-      await p.screenshot({ path: join(out, name + '.png'), animations: 'disabled', timeout: 22000 })
+      // Software WebGL can take longer to drain a desktop frame after rotating
+      // two live views. Keep interaction deadlines separate from capture time.
+      await p.screenshot({ path: join(out, name + '.png'), animations: 'disabled', timeout: 60000 })
       console.log('Captured', name)
     }
     const tap = (q, i = 0) => page.locator(q).nth(i).tap()

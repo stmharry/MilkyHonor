@@ -1,3 +1,5 @@
+import { paintLoadout } from '../ui/bridge-art.ts'
+import '../ui/bridge-art.css'
 import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import { items } from '../sim/items.ts'
@@ -103,6 +105,7 @@ function heroCard(l: Lang, portrait: Portrait, actions: BroadcastActions, unit: 
       <span class="bc-bars"><i class="bc-hp" data-bc-hp></i><i class="bc-mp" data-bc-mp></i></span>
       <span class="bc-stats"><b data-bc-kda></b><span class="bc-gold">${icon('coin')}<span data-bc-earned></span></span></span>
       <span class="bc-gear">${'<i></i>'.repeat(6)}</span>
+      ${unit.hats !== undefined ? '<span class="ma-loadout" role="img"></span>' : ''}
     </span>`
   find<HTMLImageElement>(button, 'img').src = portrait(hero.id)
   find(button, 'bdi').textContent = name
@@ -114,9 +117,11 @@ function heroCard(l: Lang, portrait: Portrait, actions: BroadcastActions, unit: 
   const ult = find(button, '[data-bc-ult]')
   const kda = find(button, '[data-bc-kda]'),
     gold = find(button, '[data-bc-earned]')
+  const growth = button.querySelector<HTMLElement>('.ma-loadout')
   const slots = button.querySelectorAll<HTMLElement>('.bc-gear i')
   function update(u: Unit, time: number, selected: boolean) {
     pressed(button, selected)
+    if (growth) paintLoadout(growth, u, l)
     const dead = u.hp <= 0
     button.classList.toggle('bc-dead', dead)
     label(revive, dead ? Math.max(0, Math.ceil(u.deadUntil - time)) : '')

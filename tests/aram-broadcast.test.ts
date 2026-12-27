@@ -22,6 +22,38 @@ const game = () => new Game({ mode: 'aram', players: [] })
 const locales = ['tw', 'en', 'cn'] as const
 const names = { tw: '單中大亂鬥', en: 'ARAM', cn: '单中大乱斗' }
 
+test('live and delayed TV see earned hats and cards, never the pending choices', () => {
+  const g = game()
+  const tape = new Tape()
+  const hero = g.world.roster[0]
+  hero.build = []
+  hero.runes = []
+  const pending = hero.offer!
+  tape.capture(g.world, 0)
+  const early = decodeReply(tape.packet('1234', tape.last!, -1))
+  assert.equal(early.type, 'broadcast')
+  assert([...early.frame.units, ...early.frame.roster].every((u) => !u.offer))
+  assert.equal(hero.offer, pending)
+  hero.hats = 51
+  for (let i = 0; i < 22; ++i) g.step()
+  tape.capture(g.world, 1100)
+  const patch = decodeReply(tape.packet('1234', tape.last!, early.frame.tick))
+  assert.equal(patch.type, 'broadcast-delta')
+  const later = expand(early.frame, patch.delta)
+  assert.equal(later.roster[0].hats, 51)
+  assert.equal(later.roster[0].augments?.length, 1)
+  assert(pending.choices.includes(later.roster[0].augments![0]))
+  assert.equal(early.frame.roster[0].hats, 0)
+  assert.equal(early.frame.roster[0].augments?.length, 0)
+  assert.equal(tape.at(10, 10000), undefined)
+  for (let i = 22; i < 200; ++i) g.step()
+  tape.capture(g.world, 10000)
+  const delayed = decodeReply(tape.packet('1234', tape.at(10, 10000)!, -1))
+  assert.equal(delayed.type, 'broadcast')
+  assert.equal(delayed.frame.tick, early.frame.tick)
+  assert(delayed.frame.roster.every((u) => !u.offer && !u.augments?.length))
+})
+
 test('ten-second tape isolates shrine deadlines, events and all ten public seats across a delta', () => {
   const g = game()
   const f = g.world

@@ -1,3 +1,4 @@
+import { bridgeStats } from './bridge-stats.ts'
 import { income } from './boost.ts'
 import {difficultyScaling} from './rules.ts'
 import {heroes} from './heroes.ts'
@@ -73,6 +74,7 @@ export function refresh(u:Unit,refill=false) {
     if(r==='health')s.hp+=65
   }
   equip(u,s)
+  if(u.hats!==undefined) bridgeStats(u,s)
   if(u.statScale) {
     const [power,defense]=u.statScale
     s.hp*=power
@@ -126,6 +128,7 @@ export function addPlayer(id:number,p:PickConfig,arena:Arena,difficulty:Difficul
   u.build=p.build?.length?[...p.build]:recommended(p.hero,arena.mode)
   u.runes=p.runes?.slice(0,3)??[]
   u.skin=p.skin;u.accessory=p.accessory
+  if(arena.mode==='aram'){u.level=3;u.hats=0;u.augments=[]}
   award(u,arena.mode==='aram'?1050:400)
   refresh(u,true)
   return u

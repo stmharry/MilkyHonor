@@ -15,7 +15,9 @@ import { kda, scoreboard, skills, bindScores } from './hud/panels.ts'
 import { padMenuAction, PadShop } from './control/pad-shop.ts'
 import type { PadFrame } from './control/pad-driver.ts'
 import { Shop } from './hud/shop.ts'
+import { BridgeDraft } from './hud/bridge-draft.ts'
 import './hud.css'
+import './bridge-art.css'
 
 type Panel = 'shop' | 'score' | 'skills'
 type Notice = { team: number; html: string; expires: number }
@@ -36,6 +38,7 @@ export class Hud {
   private clarity: Clarity
   private signalBudget = new SignalBudget()
   private lastSignal?: { html: string; expires: number }
+  private draft?: BridgeDraft
   private shop: Shop
   private padShop?: PadShop
   private panel: HTMLElement
@@ -123,6 +126,7 @@ export class Hud {
       this.get('.mh-quick'),
       b.mode === 'aram' ? this.get('#mh-shop-window') : undefined,
     )
+    if (b.mode === 'aram') this.draft = new BridgeDraft(this.root, b)
     this.root.addEventListener('pointerdown', this.down)
     this.root.addEventListener('click', this.click)
     window.addEventListener('keydown', this.key, true)
@@ -131,6 +135,11 @@ export class Hud {
   }
 
   private key = (e: KeyboardEvent) => {
+    if (!this.active && this.draft?.keydown(e)) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      return
+    }
     if (!this.active && e.key === 'Tab' && !e.repeat && !this.b.blocked()) {
       e.preventDefault()
       this.open('score')
@@ -158,7 +167,7 @@ export class Hud {
   // Use the real secondary contact, even when a browser suppresses its
   // compatibility click during a drag. Leave scrollable lists on click.
   private instant =
-    '.mh-quick button,.mh-wallet,[data-lock],.mh-score,.mh-tools button,.mh-trade,.mh-order,[data-cancel-order],.mh-dialog [data-close]'
+    '[data-augment],[data-fold-hand],.mh-quick button,.mh-wallet,[data-lock],.mh-score,.mh-tools button,.mh-trade,.mh-order,[data-cancel-order],.mh-dialog [data-close]'
   // A touch may be re-targeted to a newly exposed tab or button at the
   // same coordinates. Consume its compatibility click even after reflow.
   private handledPress = false
@@ -212,6 +221,10 @@ export class Hud {
     const d = button.dataset
     if (d.close || d.open || d.lock || d.group || d.item || d.part || d.slot)
       b.sound(d.close ? 'back' : 'click')
+    if (d.augment !== undefined || d.foldHand !== undefined) {
+      this.draft?.activate(d)
+      return
+    }
     if (d.padPanel && this.active && this.active !== 'shop') {
       this.close()
       this.get(d.padPanel === 'skills' ? '[data-open="skills"]' : '[data-menu]').click()
@@ -234,6 +247,7 @@ export class Hud {
   handlePad(pad: PadFrame | null) {
     if (!pad) {
       this.padShop?.attach()
+      this.draft?.pad(null)
       return false
     }
     const controls = (this.padShop ??= new PadShop(this.root, this.panel))
@@ -254,6 +268,8 @@ export class Hud {
       controls.paint()
       return true
     }
+    const draft = this.draft?.pad(pad)
+    if (draft) return draft
     if (command === 'first') controls.quickBuy(0)
     else if (command === 'second') controls.quickBuy(1)
     return false
@@ -462,6 +478,7 @@ export class Hud {
     this.map.update(f)
     this.signals.update(f)
     this.clarity.update(f)
+    this.draft?.update()
     if (this.lastTick === f.tick) {
       if ((f.events.at(-1)?.id ?? 0) > this.lastEvent) this.events(f)
       return

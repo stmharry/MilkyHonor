@@ -26,6 +26,7 @@ A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb posi
 - Keep minimap, wallet and quick buys on the left above the floating joystick. Keep kills, clock and KDA centered at the top. Skills and settings stay at top right. Keep lock portraits, pings and emotes on the right. Preserve the bottom-right attack, minion and tower buttons, three-skill arc, recall, heal, spell and active item. Test aim, cancel, peek and pointer release.
 - Poll controllers once per frame. Keep native indices and the single Joy-Con transforms in `src/ui/control/pad.ts`. Share the same sample with the guide, menus and combat. Check both a combined pad and separate halves. A trade, a reconnect or closing a panel must never fire a held skill or attack. Preserve the test view, stick feedback and glyphs on both shop offers.
 - Shop order is left categories, scrolling shelf, right details with actions, then six slots and gold below. Patch keyed buttons and slots in place. Category, preset and filter changes can reset the shelf. Leave both order slots and the close control clear of the scrollable attribute strip. Only a new item resets details. Preserve rail scroll, focus, momentum and the joystick. Keep quick buys, preorders, four builds, 67 completed items and atomic swaps consistent with server rules.
+- Keep ARAM hands between the wallet, joystick and skill fan. All three cards must be reachable at 568 × 320 and 320 × 568. Fold and reopen with touch and a single Joy-Con. Inspect all ten public loadouts on TV and keep private offers out of rival frames. Keep the real count after the 22-hat rendering limit. Classic and Duel have no hands or hats.
 - Preserve five primary pointer downs on the home logo within 2.5 s or match `<time>` within 2 s. This session-only toggle adds no VFX or XP. Round gold to integers and redact the state from opponent and TV snapshots. Keep normal scoreboard gestures intact.
 
 ## Audio
@@ -40,6 +41,7 @@ A mobile-first 3D MOBA with 17 奶氏家族 heroes. Keep the familiar thumb posi
 ## Rooms, updates and releases
 
 - The host is authoritative. Validate HTTP hosts, origins, paths, body sizes, WS payloads, rates and room permissions before applying commands. Support trusted LAN HTTP/WS and Tailscale HTTPS/WSS. Allow additional DNS names explicitly through `MILKY_HOSTS`. Keep secrets out of client builds, logs and archives. The last 200 finished room games live in `~/.local/share/milky-honor/matches.json`. Use isolated history in tests.
+- Run `npm run fonts` after adding Chinese characters. Commit the changed glyph subsets. The offline coverage test checks labels as well as visible text.
 - Update both ends and bump `VERSION` in `src/net/protocol.ts` for incompatible wire changes. Test disconnects, backfill, resume, redaction and both TV delays. Use relative paths for Pages under `/MilkyHonor/` and for root LAN hosting.
 - The HTTP client checks the release marker directly. HTTPS also uses the scoped worker. Verify asset hashes before reuse. Preserve the previous offline install during a partial rollout. Keep the reload guard, defer reload in a match and leave unrelated caches alone.
 - Run from the repository root with an up-to-date lockfile. Install Playwright engines once. Capture layout checks in both engines with all three locales at 852 × 393, 393 × 852, 1440 × 900 and 1600 × 900. Inspect the actual screenshots, controls and overflow reports. Emulation cannot establish physical-device FPS or iOS audio behavior.
@@ -57,6 +59,8 @@ npm run test:portrait
 npm run test:multiplayer
 npm run test:shop-scroll
 npm run test:attributes
+npm run test:bridge
+MODE=aram FULL=1 npm run test:rooms
 npm run test:finale
 npm run test:pads
 npm run test:terrain

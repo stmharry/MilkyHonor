@@ -88,6 +88,8 @@ try {
             r.score.kills,
             r.score.deaths,
             r.items,
+            r.hats,
+            r.augments,
           ])
           c.ticks.set(tick, { at: performance.now(), state: [kills, score] })
         }
@@ -184,6 +186,33 @@ try {
   await until(() => seats.every((p) => p.frame), 'initial frames')
   assert.equal(a.frame.roster.filter((r) => r.bot).length, (mode === 'duel' ? 2 : 10) - seats.length)
   assert.equal(new Set(seats.map((p) => p.id)).size, seats.length)
+  const extra = mode === 'aram' ? 2 : 0
+  const earned = new Map()
+  const checkLoadouts = (client) => {
+    for (const hero of client.frame.roster) {
+      if (mode !== 'aram') {
+        assert.equal(hero.hats, undefined)
+        assert.equal(hero.augments, undefined)
+        assert.equal(hero.offer, undefined)
+      } else if (earned.has(hero.id)) {
+        assert.equal(hero.hats, 1)
+        assert.deepEqual(hero.augments, [earned.get(hero.id)])
+        assert.equal(hero.offer, undefined)
+      }
+    }
+  }
+  if (mode === 'aram') {
+    for (const [i, seat] of seats.entries()) {
+      const me = seat.frame.roster.find((p) => p.id === seat.id)
+      assert.equal(me.offer.level, 3)
+      assert.equal(me.offer.choices.length, 3)
+      assert(seat.frame.roster.every((p) => p.team === me.team || p.offer === undefined))
+      const slot = i % 3
+      earned.set(seat.id, me.offer.choices[slot])
+      seat.send('input', { input: { action: { type: 'augment', level: 3, slot } } })
+      seat.send('input', { input: { action: { type: 'buy', item: 'cappa' } } })
+    }
+  }
   for (const guest of seats.slice(1)) {
     guest.send('input', { input: { action: { type: 'buy', item: 'knife' } } })
   }
@@ -196,10 +225,11 @@ try {
   await until(() => a.frame.time >= openingGate(mode), 'opening gate')
   assert(dist(blue(), arenas[mode].bases[0]) > FOUNTAIN_RADIUS, 'Held stick did not carry through release')
   a.send('input', { input: { move: { x: 0, z: 0 } } })
-  await until(() => a.ack === 2 && seats.every((p) => p.frame.time >= openingGate(mode)), 'clock')
+  await until(() => a.ack === 2 + extra && seats.every((p) => p.frame.time >= openingGate(mode)), 'clock')
+  seats.forEach(checkLoadouts)
   for (const seat of seats) assert(seat.frame.roster.find((r) => r.id === seat.id).items.includes('knife'))
-  assert.equal(a.ack, 2)
-  assert.equal(b.ack, 1)
+  assert.equal(a.ack, 2 + extra)
+  assert.equal(b.ack, 1 + extra)
   assert.equal(a.ws.extensions, '')
   const skew = []
   for (const [tick, one] of a.ticks) {
@@ -218,11 +248,15 @@ try {
   assert.equal(c.id, b.id)
   assert.equal(c.key, b.key)
   assert.equal(c.frame.roster.find((r) => r.id === b.id).bot, false)
+  checkLoadouts(c)
   await until(() => tv.first, 'delayed frame', 14500)
   const delay = tv.first - start
   assert(delay >= 9910, 'Early spectator feed')
   assert.equal(tv.frame.roster.filter((r) => r.x >= 0).length, mode === 'duel' ? 2 : 10)
-  await until(() => tv.frame.tick >= 10, 'delayed motion')
+  await until(() => tv.frame.tick >= 10 && tv.frame.roster.every((u) =>
+    !earned.has(u.id) || u.hats === 1), 'delayed motion and purchases')
+  checkLoadouts(tv)
+  if (earned.size) console.log(earned.size, 'augment choices and hats match across both teams, resume and delayed TV')
   assert(tv.frame.tick <= a.frame.tick - 196)
   assert.deepEqual(errors, [])
   const middle = (arr) => arr.sort((a, b) => a - b)[Math.floor(arr.length / 2)]

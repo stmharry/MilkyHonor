@@ -3,8 +3,8 @@ import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import { checkEvents, checkHeader, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v6 adds seven equipment IDs and the independent Bloodsipper shield layer.
-export const VERSION = 6
+// v7 adds ARAM hat counts, upgrade hands and earned augments to unit deltas.
+export const VERSION = 7
 export type Command =
   | { type: 'spectate'; code?: string; delay?: Delay }
   | { type: 'create'; mode: Mode; pick: PickConfig }
@@ -133,6 +133,9 @@ export const unitColumns = [
   'accessory',
   'recap',
   'statScale',
+  'hats',
+  'augments',
+  'offer',
 ] as const satisfies readonly Exclude<keyof Unit, 'id'>[]
 // A new Unit member must be part of a baseline before patches can use it.
 export const unitLayoutComplete: Exclude<keyof Unit, 'id' | (typeof unitColumns)[number]> extends never

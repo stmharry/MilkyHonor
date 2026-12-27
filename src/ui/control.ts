@@ -330,18 +330,18 @@ export class Control {
     stick.style.setProperty('--mc-y',((axis?.y ?? 0)*82.5)+'%')
   }
 
-  private pollPad(frame:PadFrame|null, menu:boolean) {
+  private pollPad(frame:PadFrame|null, menu:boolean|'draft') {
     const changed = this.padIdentity !== frame?.identity
-    if (changed || menu) {
+    if (changed || menu === true) {
       for (const i of this.padHeld) this.release('pad'+i,true)
       this.padHeld.clear()
       this.padLeft = this.padRight = null
       this.showStick(null)
       this.padIdentity = frame?.identity
       this.pad = frame?.layout ?? false
-      this.waitNeutral = menu
+      this.waitNeutral = menu === true
     }
-    if (!frame || menu) return
+    if (!frame || menu === true) return
     const {left,right,combat:pressed,layout} = frame
     if (this.waitNeutral) {
       this.waitNeutral = !!(left || right || frame.held.size)
@@ -351,10 +351,13 @@ export class Control {
     this.padRight = right
     this.showStick(left)
     if (left || right || frame.held.size) this.pad = layout
-    const cancelling = pressed.has(1) || (single(layout) && !!this.cast && frame.triggered.has(13))
+    const cancelling = (menu !== 'draft' && pressed.has(1)) || (single(layout) && !!this.cast && frame.triggered.has(13))
     if (cancelling) this.clearCast()
     for (const i of this.padHeld) if (!pressed.has(i)) this.release('pad'+i)
     for (const i of frame.triggered) {
+      // A visible ARAM hand owns confirm, fold and the horizontal D-pad.
+      // Do not replay those edges as attacks or active items on dismissal.
+      if (menu === 'draft' && (i === 0 || i === 1 || i === 14 || i === 15)) continue
       const key = padButtons[i]
       if (!this.padHeld.has(i) && key && key !== 'cancel' && !cancelling) this.press('pad'+i,key)
     }
@@ -376,7 +379,7 @@ export class Control {
     this.destination = false
   }
 
-  update(pad:PadFrame|null=this.localReader?.read(gamepads(),performance.now(),prefs.swapXY) ?? null, menu=false) {
+  update(pad:PadFrame|null=this.localReader?.read(gamepads(),performance.now(),prefs.swapXY) ?? null, menu:boolean|'draft'=false) {
     const now = this.bridge.frame().time
     const blocked = this.blocked()
     if (this.deck.root.inert !== blocked) this.deck.root.inert = blocked

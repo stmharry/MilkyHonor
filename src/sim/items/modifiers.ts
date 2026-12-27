@@ -1,3 +1,4 @@
+import { has } from '../augments.ts'
 import type { Status, Unit } from '../types.ts'
 import { dist } from '../math.ts'
 import { refresh } from '../units.ts'
@@ -15,11 +16,13 @@ export function healingReceived(u: Unit, now: number) {
 
 // A single owner per aura prevents stacking. Updating on membership changes
 // keeps the combat sheet and wire deltas stable while a formation holds.
-const auras = ['polar', 'banner'] as const
+const auras = ['polar', 'banner', 'cheer'] as const
 export function updateAuras(roster: Unit[]) {
   for (const key of auras) {
-    if (!roster.some((u) => u.buffs[key] || (u.hp > 0 && u.items.includes(key)))) continue
-    const sources = roster.filter((u) => u.hp > 0 && u.items.includes(key))
+    if (key === 'cheer' && !roster[0]?.augments) continue
+    const wears = (u: Unit) => u.hp > 0 && (key === 'cheer' ? has(u, 'cheer') : u.items.includes(key))
+    if (!roster.some((u) => u.buffs[key] || wears(u))) continue
+    const sources = roster.filter(wears)
     for (const u of roster) {
       const current = u.buffs[key]
       if (!sources.length && !current) continue

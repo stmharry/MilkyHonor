@@ -1,3 +1,4 @@
+import { has } from '../augments.ts'
 import type { Context, Hit } from '../kit.ts'
 import { dist } from '../math.ts'
 import type { Unit } from '../types.ts'
@@ -31,7 +32,7 @@ export function vampHit(c: Context, target: Unit, dealt: number, hit: Hit) {
   const rate = Math.min(VAMP_CAP, base + (desperate ? .15 : 0) + (feast ? .12 : 0))
   if (rate > 0) {
     const scale = target.kind === 'hero' || target.kind === 'clone' ? 1 : .55
-    c.heal(u, dealt * scale * rate, hit.basic && gear.includes('drinker') ? 'drinker' : undefined)
+    c.heal(u, dealt * scale * rate, has(u, 'barrier') || (hit.basic && gear.includes('drinker')) ? 'drinker' : undefined)
   }
   if (skill && gear.includes('cauldron')) {
     const key = 'cauldronTo' + target.id
@@ -92,7 +93,7 @@ export function syncVampGear(u: Unit) {
   if (u.buffs.fang && !u.items.includes('fang')) delete u.buffs.fang
   const layer = u.buffs.drinker
   if (!layer) return
-  const cap = u.items.includes('drinker') ? .15 * u.stats.hp : 0
+  const cap = has(u, 'barrier') || u.items.includes('drinker') ? .15 * u.stats.hp : 0
   if (layer.value <= cap) return
   u.shield = Math.max(0, u.shield - (layer.value - cap))
   if (cap) u.buffs.drinker = { ...layer, value: cap }

@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-房間使用通訊協定 v6。請一起更新主機、手機與觀戰頁，1.1.1 及更早版本無法加入。
+房間使用通訊協定 v7。請一起更新主機、手機與觀戰頁，1.11.x 及更早版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 區網 IP、Bonjour 與 Tailscale 主機名稱可直接連線。自訂內網網域可設定 MILKY_HOSTS。
 內含十四首配樂與八位英雄的四十八段語音，離線可用。設定中的「英雄語音」與電視播報分開控制。
@@ -17,6 +17,7 @@ MacBook Pro · 同桌對戰
    朋友可掃房內 QR 碼或輸入四位數房號，選擇隊伍、路線與英雄。按下準備後，由房主開戰。
    房主可調整電腦難度，經典峽谷可啟用輪流禁選。結算按「再來一局」會回到同一房間。
    單中大亂鬥先選隊伍、座位並準備。房主發牌後可重抽兩次，免費交換候補。再次準備後開戰。
+   等級 3、7、11、15 時三選一強化。每 500 蛙幣可在商店多疊一頂帽子，不佔裝備格。
    備戰可選四套出裝方案。局內點左側金幣進入「推薦」，可切換「高吸血續航」或「斷療」。
    滿六格點選舊裝可補差額換裝。點右上角 ✕ 或商店外可關閉商店。
    離開泉水後要等陣亡或重生才能買賣。泉水不回血，請與隊友搶治療神壇。
@@ -50,9 +51,9 @@ MacBook Pro · 同桌對戰
 English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
-folder separately. Room protocol v6 requires updating the host, phones
-and TV together. Reload every device after restart. Older clients through
-1.1.1 cannot join.
+folder separately. Room protocol v7 requires updating the host, phones
+and TV together. Reload every device after restart. Clients older than 1.12.0
+cannot join.
 
 IP addresses, Bonjour and Tailscale names work by default. For a private
 reverse proxy, use MILKY_HOSTS=arena.example.org npm run lan.
@@ -76,6 +77,8 @@ In ARAM choose a team and seat, then ready up for the deal. Each player gets
 two rerolls and free team bench swaps. Pick a spell and ready up again to play.
 Trade before leaving base each life or while dead. Gather at glowing shrines
 to share healing. The fountain does not heal, and recall is disabled.
+Pick an augment at levels 3, 7, 11 and 15. A Cappa Milkshake adds a permanent
+hat for 500 gold. You can keep stacking hats even with all six slots full.
 
 On the Mac, watch at http://localhost:7865/?spectate=1 or use the printed
 Broadcast address on a TV. Live picture and voice are on by default.

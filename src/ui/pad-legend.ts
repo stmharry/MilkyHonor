@@ -69,10 +69,20 @@ export function showLegend(
   const obstacles = [
     ...list,
     ...root.querySelectorAll(
-      'button:disabled,.brand,.release,.hero-copy h2,header h1,header h2,footer small,.ml-code,.ml-status,.ml-summary,.bc-board,.bc-channel,.bc-session,.bc-bottom,.bp-call,.bp-top nav,.bp-top b,.bp-bans,.aram-top h1',
+      'button:disabled,.brand,.release,.hero-copy h2,header h1,header h2,footer small,.ml-code,.ml-status,.ml-summary,.ml-rule,.ml-foot .ml-note,.ml-foot .ml-error,.bc-board,.bc-channel,.bc-session,.bc-bottom,.bp-call,.bp-top nav,.bp-top b,.bp-bans,.aram-top h1',
     ),
   ]
-  const rects = obstacles.map((node) => node.getBoundingClientRect())
+  // Seats and spells can scroll behind the fixed room footer. Only their
+  // visible part competes with the legend for space on a short screen.
+  const table = root.querySelector('.ml-table')
+  const clip = table?.getBoundingClientRect()
+  const rects = obstacles.map((node) => {
+    const r = node.getBoundingClientRect()
+    if (!clip || !table?.contains(node)) return r
+    const top = Math.max(r.top, clip.top)
+    const bottom = Math.min(r.bottom, clip.bottom)
+    return { left: r.left, right: r.right, width: r.width, top, bottom, height: Math.max(0, bottom - top) }
+  })
   const style = getComputedStyle(document.body)
   const inset = (side: string) => parseFloat(style.getPropertyValue('--safe-' + side)) || 0
   const left = inset('left') + 6,

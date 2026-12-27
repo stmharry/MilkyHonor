@@ -76,6 +76,7 @@ function actionGroup(action: Action) {
     case 'last':
     case 'push':
       return 'basic'
+    case 'augment':
     case 'buy':
     case 'sell':
     case 'swap':

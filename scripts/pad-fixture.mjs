@@ -175,6 +175,12 @@ export async function checkLegend(page, scope) {
       l.right > r.left + 1 && l.bottom > r.top + 1 && l.left < r.right - 1 && l.top < r.bottom - 1
     if (!inside(l) || legend.scrollWidth > legend.clientWidth + 1 || overlaps(c))
       return 'legend or focus overlap ' + JSON.stringify([l, c])
+    const room = cursor.closest('.ml-room')
+    for (const rule of room?.querySelectorAll('.ml-rule,.ml-foot .ml-note,.ml-foot .ml-error') ?? []) {
+      const r = rule.getBoundingClientRect()
+      if (r.width > 1 && r.height > 1 && overlaps(r))
+        return 'controller hints cover the room rules or status'
+    }
     const score = document.querySelector('.bc-hud .bc-board')
     if (score && !cursor.closest('dialog') && overlaps(score.getBoundingClientRect()))
       return 'controller hints cover spectator score or objective timers'

@@ -6,9 +6,10 @@ import { Snapshots } from './snapshots.ts'
 
 const empty = (): Timeline => ({ gold: [], events: [] })
 const publicUnit = (u: Unit): Unit => {
-  if (!u.build.length && !u.runes.length && !u.recap) return u
+  if (!u.build.length && !u.runes.length && !u.recap && !u.offer) return u
   const publicView: Unit = { ...u, build: [], runes: [] }
   delete publicView.recap
+  delete publicView.offer
   return publicView
 }
 

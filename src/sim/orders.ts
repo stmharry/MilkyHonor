@@ -37,7 +37,8 @@ export class Orders {
       if (!canShop(g.arena, u)) return
       const sale = a.type === 'sell'
       const item = sale ? u.items[a.index ?? -1] : a.item
-      if (!item || !Object.hasOwn(items, item)) return
+      const shake = a.type === 'buy' && item === 'cappa' && g.arena.mode === 'aram'
+      if (!item || (!shake && !Object.hasOwn(items, item))) return
       const accepted = sale ? sell(u, a.index!) : a.type === 'swap'
         ? swap(u, a.index!, a.from!, item, discount(g.world, u.team))
         : buy(u, item, discount(g.world, u.team))

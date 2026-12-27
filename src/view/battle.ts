@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { stature } from '../sim/augments.ts'
+import { HatTowers } from './hats.ts'
 import type { Pose } from '../art/index.ts'
 import type { Aim } from '../bridge.ts'
 import { clamp, dist, norm, pos } from '../sim/math.ts'
@@ -103,6 +105,7 @@ export class Battle {
   private extra?: Ink
   private overlay: Overlay
   private actors = new Puppets(this.scene)
+  private hats?: HatTowers
   private shadows = new BattleShadows()
   private point = { x: 0, y: 0 }
   private tracked = { x: 0, z: 0 }
@@ -301,16 +304,26 @@ export class Battle {
     }
     let count = 0
     this.actors.begin(low)
+    this.hats?.begin()
     for (const u of f.units) {
       if (u.hp <= 0 || (u.x === -1 && u.z === -1)) continue
       const t = this.screen(u, 0, this.point)
       const bleed = this.ppm * (building(u) ? 6 : 3.7)
-      if (t.x < -bleed || t.y < -bleed || t.x > w + bleed || t.y > h + bleed) continue
+      // A tower of hats can enter the bottom of the screen before its owner.
+      const bottom = u.hats ? this.ppm * Math.min(11, 4.5 + 0.5 * u.hats) : bleed
+      if (t.x < -bleed || t.y < -bleed || t.x > w + bleed || t.y > h + bottom) continue
       const own = u.id === me?.id
       const compact = low || (!own && !!u.hero && dist(u, this.focus) > 10)
       const p = this.actors.take(u, compact)
       const { group, actor, piece, ring } = p
       const root = (actor ?? piece!).root
+      const size = u.augments ? stature(u) : 1
+      let top = 0
+      if (group.scale.x !== size || (p.resumed && size !== 1)) {
+        group.scale.setScalar(size)
+        p.shade.extent = 1.12 * size
+        this.actors.changed = true
+      }
       const smoothing = own ? 33 : 23
       const v = group.position
       const snap = f.time < p.seen || f.time - p.seen > 0.75 || Math.hypot(u.x - v.x, u.z - v.z) > 4
@@ -338,7 +351,7 @@ export class Battle {
       const target = (me?.target ?? view?.lock) === u.id
       ring.visible = champion(u) || target
       ring.color = target ? 4 : own ? 2 : u.team === 2 ? 3 : u.team
-      ring.radius = (actor ? 1.14 : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1)
+      ring.radius = (actor ? 1.14 * size : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1)
       if (actor) {
         p.poseSpeed = T.MathUtils.damp(p.poseSpeed, u.moving ? u.stats.speed : 0, 18, dt)
         const pose = battlePose(u, f, p.poseSpeed, own ? ages : undefined)
@@ -353,6 +366,10 @@ export class Battle {
         if (root.visible !== visible) this.actors.changed = true
         root.visible = visible
         p.shade.visible = visible && hop < 0.82
+        if (visible && u.hats && !(u.hero === 'fish' && u.buffs.untargetable)) {
+          const hats = (this.hats ??= new HatTowers(this.scene))
+          top = hats.stack(root, u, now, size)
+        }
       }
       if (piece && building(u)) {
         const dz = followed ? (u.z - followed.z) * this.flip : 0
@@ -375,12 +392,13 @@ export class Battle {
         label.u = u
         label.x = v.x
         label.z = v.z
-        label.height = p.height + root.position.y
+        label.height = Math.max((p.height + root.position.y) * size, top)
         count++
       }
     }
     this.labels.length = count
     this.actors.end(f.time)
+    this.hats?.end()
     if (view) {
       this.extra?.begin(low)
       for (const mine of f.zones) {
@@ -409,6 +427,7 @@ export class Battle {
     this.effects.dispose()
     this.extra?.dispose()
     this.actors.dispose()
+    this.hats?.dispose()
     this.labels.length = 0
     this.sun.shadow.dispose()
     this.scene.clear()

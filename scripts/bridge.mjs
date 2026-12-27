@@ -1,0 +1,329 @@
+// A real v7 room and the release clients. Only this loopback fixture can
+// pin XP during slow captures, extend a hand, lend gold and advance levels.
+import assert from 'node:assert/strict'
+import { playTest } from './play-test.mjs'
+import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
+import { installPads } from './pad-fixture.mjs'
+import { recommended } from '../src/sim/items.ts'
+import { refresh } from '../src/sim/units.ts'
+
+const l = process.env.BRIDGE_LANG || 'en'
+const widths = [
+  [844, 390],
+  [480, 320],
+  [568, 320],
+  [667, 375],
+  [320, 568],
+  [393, 852],
+  [852, 393],
+  [852, 393, 59, 21],
+  [1024, 768],
+  [1440, 900],
+]
+const cards = '.ma-draft:not([hidden]) [data-augment]'
+const selector = '[data-open=shop]'
+const sizeOf = async (page) =>
+  page.evaluate(() => {
+    const select = (s) =>
+      [...document.querySelectorAll(s)].map((node) => node.getBoundingClientRect()).filter((r) => r.width > 0)
+    const [group] = select('.ma-options')
+    const [header] = select('[data-fold-hand]')
+    const buttons = select('[data-augment]')
+    const inputs = select('.mc-btn, .mc-stick, .mh-quick button, .mh-score, .mh-wallet, .mh-tools button')
+    const hit = (a, b) =>
+      Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+      Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+    return {
+      w: innerWidth,
+      h: innerHeight,
+      cards: buttons.length,
+      smallest: Math.min(...buttons.map((r) => Math.min(r.width, r.height))),
+      within:
+        header.y >= -1 &&
+        header.x >= -1 &&
+        header.right <= innerWidth + 1 &&
+        group.x >= -1 &&
+        group.y >= -1 &&
+        group.right <= innerWidth + 1 &&
+        group.bottom <= innerHeight + 1,
+      overlap: Math.round(inputs.reduce((sum, b) => sum + hit(b, group) + hit(b, header), 0)),
+    }
+  })
+await playTest(
+  'bridge',
+  async ({ page, site, ready, resize, shot, tap, watch, newContext }) => {
+    page.setDefaultTimeout(40000)
+    const seat = watchSeat(page)
+    await tap('[data-lang=' + l + ']')
+    await tap('[data-act=rooms]')
+    await page.locator('.ml-player input').fill('帽子隊長')
+    await tap('.ml-arena[data-mode=aram]')
+    await tap('.ml-actions .ml-gold')
+    const code = await page.locator('.ml-code b').innerText()
+    await tap(button)
+    await page.locator('[data-aram-hero]').waitFor()
+    tick.next = (g) => {
+      const original = g.step
+      const me = g.world.roster[0]
+      for (const u of g.world.roster) if (u.bot) g.setBot(u.id, false)
+      g.step = () => {
+        for (const u of g.world.roster) {
+          // The next test stage advances levels explicitly. A slow phone may
+          // otherwise hit Lv.7 while still rotating its Lv.3 hand.
+          u.xp = 0
+          if (u.offer) u.offer.until = g.world.time + 12
+        }
+        for (const u of g.world.units) if (u.kind === 'crystal' || u.kind === 'tower') u.hp = u.stats.hp
+        original()
+      }
+      me.gold = 11000
+    }
+    await tap(button)
+    await page.locator(cards).first().waitFor({ timeout: 55000 })
+    await ready()
+    const g = games[0].g
+    const me = g.world.roster.find((t) => t.id === seat.id)
+    const current = () => seat.frame?.roster.find((t) => t.id === seat.id)
+    const capCount = () => current()?.hats
+    assert.equal(me.level, 3)
+    const draft = async (stage, slot, play) => {
+      if (stage > 3)
+        tick.next = () => {
+          me.level = stage
+          refresh(me)
+        }
+      await until(() => current()?.offer?.level === stage, 'draft level ' + stage, 30)
+      await page.locator(cards).first().waitFor()
+      const hand = me.offer
+      assert.deepEqual(
+        await page.locator(cards).evaluateAll((bs) => bs.map((b) => b.dataset.card)),
+        hand.choices,
+      )
+      await play()
+      await until(() => current()?.augments.at(-1) === hand.choices[slot], 'accepted card ' + stage)
+      await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+    }
+    for (const [w, h, side = 0, foot = 0] of widths) {
+      await page.evaluate(
+        ([side, foot]) => {
+          for (const [edge, pixels] of Object.entries({ left: side, right: side, bottom: foot }))
+            document.documentElement.style.setProperty('--safe-' + edge, pixels + 'px')
+        },
+        [side, foot],
+      )
+      await resize(w, h)
+      await shot('offer-' + w + (side ? '-inset' : ''))
+      const info = await sizeOf(page)
+      console.log('Draft layout', info)
+      assert(
+        info.within && info.cards === 3 && info.smallest >= 44 && info.overlap === 0,
+        JSON.stringify(info),
+      )
+    }
+    await resize(852, 393)
+    console.log('All viewports captured, folding')
+    await tap('[data-fold-hand]')
+    await page.locator('.ma-options').waitFor({ state: 'hidden' })
+    await tap('[data-fold-hand]')
+    await draft(3, 1, () => tap(cards, 1))
+    await tap(selector)
+    await tap('[data-item=cappa]')
+    await page.locator('.mh-trade[data-buy=cappa]:enabled').waitFor()
+    await shot('shop-cappa')
+    await tap('.mh-trade')
+    await until(() => capCount() === 1, 'first hat')
+    assert.equal(me.items.length, 0)
+    await page.locator('[data-caps]').filter({ hasText: '×1' }).waitFor()
+    await tap('.mh-dialog [data-close]')
+    const gear = recommended(me.hero, 'aram')
+    tick.next = () => {
+      me.items = [...gear]
+      refresh(me)
+    }
+    await page.locator('.mh-quick [data-buy=cappa]').waitFor()
+    await shot('cappa-quick')
+    await tap('.mh-quick [data-buy=cappa]')
+    await until(() => capCount() === 2, 'six slots and a second hat')
+    assert.deepEqual(me.items, gear)
+    await draft(7, 2, () => page.keyboard.press('3'))
+    await page.evaluate(installPads)
+    await page.evaluate(() => window.plug(['Nintendo Switch Pro Controller']))
+    await draft(11, 1, async () => {
+      await page.locator('[data-augment="0"][data-pointed]').waitFor()
+      await page.evaluate(() => window.setKeys([], [-0.6, 0, 0, 0]))
+      await page.locator('.mc-stick.mc-drag').waitFor()
+      await page.evaluate(() => window.setKeys([]))
+      await page.locator('[data-augment="0"][data-pointed]').waitFor()
+      await page.evaluate(() => window.stroke(15))
+      await page.locator('[data-augment="1"][data-pointed]').waitFor()
+      await page.evaluate(() => window.stroke(0))
+      await page.locator('.ma-draft[data-folded]').waitFor()
+      await page.evaluate(() => window.plug(['Joy-Con (R)']))
+      await page.locator('.pad-badge[data-layout=right]').waitFor()
+      await page.evaluate(async () => {
+        await window.setKeys([])
+        await window.setKeys([7], [-1, 0, 0, 0])
+        await window.setKeys([])
+      })
+      await page.locator('[data-augment="0"][data-pointed]').waitFor()
+      await page.evaluate(() => window.plug(['Joy-Con (L/R)']))
+      await page.locator('.pad-badge[data-layout=switch]').waitFor()
+      await page.evaluate(() => window.stroke(15))
+      await page.locator('[data-augment="1"][data-pointed]').waitFor()
+      await shot('gold-pad')
+      for (const [w, h] of [
+        [568, 320],
+        [320, 568],
+        [852, 393],
+      ]) {
+        await resize(w, h)
+        const info = await sizeOf(page)
+        console.log('Controller hand', info)
+        assert(info.within && info.overlap === 0 && info.smallest >= 44)
+      }
+      const at = me.lastAttackAt
+      await page.evaluate(() => window.stroke(1))
+      await until(() => !me.offer, 'pad select')
+      assert.equal(me.lastAttackAt, at)
+    })
+    await page.evaluate(() => window.plug([]))
+    await draft(15, 0, async () => {
+      await shot('prismatic')
+      for (const [w, h] of [
+        [568, 320],
+        [320, 568],
+        [852, 393],
+      ]) {
+        await resize(w, h)
+        const info = await sizeOf(page)
+        console.log('Prismatic hand', info)
+        assert(info.within && info.overlap === 0 && info.smallest >= 44)
+      }
+      await page.locator(cards).first().click()
+    })
+    assert.equal(me.augments.length, 4)
+    tick.next = () => {
+      for (const [i, t] of g.world.roster.entries()) {
+        delete t.offer
+        t.level = 15
+        t.hats = i === 0 ? 50 : i + 1
+        if (t !== me)
+          t.augments = ['goose', i % 2 ? 'micro' : 'colossus', 'chain', i % 2 ? 'comet' : 'hatter']
+        refresh(t, true)
+      }
+    }
+    await until(() => capCount() === 50, 'hat tower')
+    await shot('tower-852')
+    await resize(1440, 900)
+    await shot('tower-1440')
+    await page.keyboard.press('Tab')
+    await page.locator('.mh-board .ma-loadout').first().waitFor()
+    assert.equal(await page.locator('.mh-board .ma-loadout').count(), 10)
+    assert.equal(await page.locator('.mh-board .ma-loadout [data-rank]').count(), 40)
+    for (const [w, h] of [
+      [1440, 900],
+      [852, 393],
+      [320, 568],
+    ]) {
+      await resize(w, h)
+      await shot('loadouts-' + w)
+      const bottom = await page
+        .locator('.mh-board')
+        .evaluate((board) => board.scrollHeight - board.clientHeight)
+      console.log('Scoreboard scroll distance', w, bottom)
+      if (w >= 852) assert(bottom <= 1)
+    }
+    await tap('.mh-dialog [data-close]')
+    await resize(852, 393)
+    tick.next = () => {
+      me.x += 12
+    }
+    await page.locator('#mh-shop-window[data-window=locked]').waitFor()
+    assert.equal(await page.locator('.mh-quick [data-buy=cappa]').count(), 0)
+    await tap(selector)
+    await tap('[data-item=cappa]')
+    await page.locator('.mh-trade[data-buy=cappa]:disabled').waitFor()
+    tick.next = () => {
+      g.down(
+        me,
+        g.world.roster.find((t) => t.team === 1),
+      )
+      me.deadUntil = g.world.time + 180
+    }
+    await page.locator('.mh-trade[data-buy=cappa]:enabled').waitFor()
+    await tap('.mh-trade')
+    await until(() => capCount() === 51, 'buy when down')
+    await tap('.mh-dialog [data-close]')
+    tick.next = () => {
+      me.deadUntil = g.world.time
+    }
+    await until(() => current().hp > 0 && capCount() === 51, 'respawn')
+    const other = await newContext(1600, 900)
+    try {
+      await other.addInitScript((lang) => {
+        localStorage.setItem('milky-honor.preferences.1', JSON.stringify({ lang }))
+      }, l)
+      const tv = await other.newPage()
+      watch(tv)
+      tv.setDefaultTimeout(50000)
+      await tv.goto(new URL('?spectate=1&room=' + code + '&voice=0', site).href)
+      await ready(tv)
+      assert.equal(
+        await tv.evaluate(() => document.documentElement.lang),
+        { tw: 'zh-Hant', cn: 'zh-Hans', en: 'en' }[l],
+      )
+      await tv.locator('.bc-roster .ma-loadout').filter({ hasText: '×51' }).waitFor()
+      assert.equal(await tv.locator('.bc-roster .ma-loadout [data-rank]').count(), 40)
+      for (const [width, height] of [
+        [1600, 900],
+        [852, 393],
+        [393, 852],
+        [320, 568],
+        [568, 320],
+      ]) {
+        await tv.setViewportSize({ width, height })
+        await tv.evaluate(
+          () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        )
+        await shot('tv-' + width, tv)
+        const outside = await tv.locator('.bc-hero').evaluateAll((nodes) =>
+          nodes.flatMap((node, i) => {
+            const r = node.getBoundingClientRect()
+            const rail = node.parentElement.getBoundingClientRect()
+            const footer = document.querySelector('.bc-bottom').getBoundingClientRect()
+            const header = document.querySelector('.bc-channel').getBoundingClientRect()
+            if (
+              r.height < 43.99 ||
+              r.width < 43.99 ||
+              r.top < Math.max(rail.top, header.bottom) - 1 ||
+              r.bottom > Math.min(rail.bottom, footer.top) + 1
+            )
+              return [i, 'clipped row', r.top, r.bottom, rail.bottom, footer.top]
+            const bad = [...node.querySelectorAll('.ma-loadout span,.bc-gear i')].filter((slot) => {
+              const b = slot.getBoundingClientRect()
+              return (
+                !b.width ||
+                b.bottom > r.bottom + 1 ||
+                b.top < r.top - 1 ||
+                b.left < r.left - 1 ||
+                b.right > r.right + 1
+              )
+            })
+            return bad.length ? [i, bad.length] : []
+          }),
+        )
+        console.log('TV roster overflow', width, outside)
+        assert.deepEqual(outside, [])
+      }
+    } finally {
+      await other.close()
+    }
+    assert.deepEqual(seat.issues, [])
+    console.log(
+      'All four inputs, client/server hands, capped 3D stack, six-slot trade, departure, death, respawn and TV passed.',
+    )
+  },
+  [852, 393],
+  mobile,
+  makeHost,
+)

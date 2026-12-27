@@ -1,5 +1,12 @@
 # 奶蛙榮耀 · Releases
 
+## 1.12.0 · 2026-12-27
+
+- ARAM now starts at level 3. Draw three cards at levels 3, 7, 11 and 15 and pick one each time. The 23 upgrades include Mad Hatter, Colossus Frog and Rapid Reload.
+- Buy a Cappa Milkshake for 500 gold to stack hats and permanent stats. A full inventory leaves room for more hats. The scoreboard and TV show every player's count and upgrades.
+- Choose with touch, mouse, number keys or a controller. The server handles choices, deadlines and bot picks. Update the host, phones and TV together for protocol v7. Duel and Classic retain their previous rules.
+- Controller hints now clear the difficulty and shop rules in compact ARAM rooms, even when the roster scrolls behind the footer.
+
 ## 1.11.0 · 2026-12-27
 
 - Added two arrangements of the family roll call for victory and defeat. Spectator audio follows the visible result, including on delayed feeds. Both themes install offline.

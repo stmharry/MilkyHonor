@@ -1,3 +1,5 @@
+import { has } from './augments.ts'
+import { bridgeCooldown, bridgeHit, bridgeHurt } from './bridge-combat.ts'
 import { boosted } from './boost.ts'
 import type { Game } from './game.ts'
 import { gatePosition } from './rules.ts'
@@ -218,6 +220,10 @@ export class Combat {
         clone.level = self.level
         clone.skin = self.skin
         clone.accessory = self.accessory
+        if (self.hats !== undefined) {
+          clone.hats = self.hats
+          clone.augments = self.augments
+        }
         clone.stats = { ...self.stats, ad: 0.35 * self.stats.ad }
         clone.hp = self.hp
         clone.mp = self.mp
@@ -292,6 +298,7 @@ export class Combat {
       u.mp -= skill.cost
       const haste = Math.min(0.45, u.stats.haste + (boosted(u) ? 0.15 : 0))
       u.cd[slot] = skill.cd * (1 - Math.min(0.5, haste + (u.buffs.blue?.value ?? 0)))
+      if (u.augments?.length) bridgeCooldown(c, slot, typeof this.g.random === 'function' ? () => this.g.random() : undefined)
       delete u.buffs.stealth
       this.history.unshift({ u, time: this.now, hero, slot })
       if (this.history.length > 64) this.history.pop()
@@ -388,6 +395,15 @@ export class Combat {
       fort = building(v),
       owner = g.get(by.owner) ?? by
     let power = raw
+    if (!fort && !hit.secondary && by.augments?.length) {
+      if (hit.basic && has(by, 'colossus')) power += .03 * by.stats.hp
+      if (hit.skill && slot === 2 && has(by, 'overdrive')) power *= 1.2
+      if (hit.skill && !hit.basic && has(by, 'surge') && g.random() < by.stats.crit) {
+        power *= 1.35
+        hit = { ...hit, crit: true }
+      }
+      if (has(by, 'last') && by.hp < .35 * by.stats.hp) power *= 1.3
+    }
     if (fort) {
       if (!canSiege(w, v)) return 0
       const escorted = w.units.some((u) => u.team === by.team && waveUnit(u) && alive(u) && dist(u, v) < 10)
@@ -479,10 +495,13 @@ export class Combat {
     }
     const primary = by.kind === 'hero' && alive(by) && !fort && !hit.secondary
     if (primary) vampHit(this.context(by), v, total, hit)
+    if (!fort && has(by, 'blood') && (hit.secondary || (!hit.basic && !hit.skill)))
+      this.heal(by, by, total * .25 * (champion(v) ? 1 : .55), has(by, 'barrier') ? 'drinker' : undefined)
     if (v.hp <= 0) g.down(v, by)
     if (primary) {
       // Frostspear checks the slow already present before this basic hit.
       itemHit(this.context(by), v, total, hit)
+      if (by.augments?.length) bridgeHit(this.context(by), v, total, hit)
       if (hit.basic && by.buffs.red && alive(v)) {
         this.apply(by, v, 'burn', 2.6, 14 + by.level * 3)
         this.apply(by, v, 'slow', 1.2, 0.19)
@@ -491,6 +510,7 @@ export class Combat {
     if (v.kind === 'hero' && v.hero && alive(v) && !hit.secondary) {
       const c = this.context(v)
       itemHurt(c, by, total, hit)
+      if (v.augments?.length) bridgeHurt(c, by, total)
       kits[v.hero].struck?.(c, by, total)
     }
     return total
