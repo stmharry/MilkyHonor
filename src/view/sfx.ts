@@ -137,6 +137,9 @@ export class Sfx {
   private disposed = false
 
   constructor(private readonly onStateChange?: () => void, private readonly duck?: Duck) {}
+  get audible() {
+    return this.volume > 0 && this.context?.state === 'running'
+  }
 
   // A permitted desktop autoplay can start music before the first gesture.
   // Reserve the effects download and silent prime for an actual interaction.
@@ -258,7 +261,7 @@ export class Sfx {
     } else play()
   }
 
-  update(f: Frame, me: Unit, feedback?: Feedback, pan: Projection = centered) {
+  update(f: Frame, me: Unit, feedback?: Feedback, pan: Projection = centered, scoringResult = false) {
     if (this.disposed) return
     const seat = feedback ?? me.spawn
     const changed = this.gateSeat !== seat
@@ -272,7 +275,7 @@ export class Sfx {
       this.mix?.reset()
     }
     this.gateSeat = seat
-    const mix = this.volume > 0 && this.context?.state === 'running' ? this.mix : undefined
+    const mix = this.audible ? this.mix : undefined
     // Consume input while locked, muted and suspended as well. Negative press
     // IDs are held through clock corrections until confirmation or expiration.
     if (feedback && f.winner === null)
@@ -326,7 +329,9 @@ export class Sfx {
     }
     this.shots = current
     if (mix) this.actions.update(mix, f, me, this.fresh, this.launches, pan)
-    if (result) this.stinger(result, 1, 1.45)
+    // Leave the brass or trombone intro clear. Effects-only players still
+    // get a short verdict, and the crystal break plays in either mix.
+    if (result && !scoringResult) this.stinger(result, 1, 1.45)
   }
 
   endMatch() {

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { playTest } from './play-test.mjs'
-import { playlists, trackNames,coreTracks } from '../src/view/music.ts'
+import { playlists, trackNames,coreTracks,endings } from '../src/view/music.ts'
 
 function observe() {
   const probe = (window.tracks = {
@@ -141,8 +141,8 @@ await playTest(
       const cache=await caches.open(key)
       return (await cache.keys()).map(r=>new URL(r.url).pathname.match(/\/audio\/([^/]+)\.mp3$/)?.[1]).filter(Boolean).sort()
     })
-    assert.deepEqual(await listStored(),[...coreTracks,'sfx-sprite'].sort())
-    console.log('First install stores only four songs and the effects sprite')
+    assert.deepEqual(await listStored(),[...coreTracks,...endings,'sfx-sprite'].sort())
+    console.log('First install stores four core songs, two result themes and the effects sprite')
     const selector=page.locator('[data-track-mode]')
     const choose=async id=>{await selector.selectOption(id);assert.equal(await selector.inputValue(),id)}
     const savedMode=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('milky-honor.preferences.1')).musicMode)
@@ -230,11 +230,11 @@ await playTest(
     await choose('milky-bollywood')
     await playing(roll)
     assert.equal(await savedMode(),'milky-bollywood')
-    assert.deepEqual(await listStored(),[...coreTracks,'sfx-sprite'].sort())
+    assert.deepEqual(await listStored(),[...coreTracks,...endings,'sfx-sprite'].sort())
     assert.deepEqual(downloads,[])
     await context.setOffline(false)
     await playing('milky-bollywood')
-    assert.deepEqual(await listStored(),[...coreTracks,'sfx-sprite','milky-bollywood'].sort())
+    assert.deepEqual(await listStored(),[...coreTracks,...endings,'sfx-sprite','milky-bollywood'].sort())
     const slices=await page.evaluate(()=>Promise.all(['bytes=0-1','bytes=-12','bytes=321-342'].map(async range=>{
       const r=await fetch('./audio/milky-latin.mp3',{headers:{Range:range}})
       return [r.status,...new Uint8Array(await r.arrayBuffer())]
@@ -338,7 +338,7 @@ await playTest(
       const expected = 0.35 * 0.82 * (id === gardens ? 10 ** (3.9 / 20) : 1)
       await page.waitForFunction(v=>Math.abs(tracks.gain.gain.value-v)<0.005,expected)
     }
-    assert.deepEqual(await listStored(),[...ids,'sfx-sprite'].sort())
+    assert.deepEqual(await listStored(),[...ids,...endings,'sfx-sprite'].sort())
     await choose(jig)
     await playing(jig)
     const beforeReturn=(await summary()).played.length
@@ -380,6 +380,7 @@ await playTest(
     assert(!(await page.evaluate(()=>tracks.source.loop)))
     await next()
     await playing(playlists.lobby[4])
+    const installed = [...ids, ...endings]
     const ranges = await page.evaluate(async (ids) => {
       const results = []
       for (const id of ids) {
@@ -391,13 +392,13 @@ await playTest(
         ])
       }
       return results
-    }, ids)
-    for (const [index, id] of ids.entries()) {
+    }, installed)
+    for (const [index, id] of installed.entries()) {
       const bytes = readFileSync('public/audio/' + id + '.mp3')
       assert.deepEqual(ranges[index], [206, 'bytes 8-31/' + bytes.length, ...bytes.subarray(8, 32)])
     }
     assert.equal(downloads.length,count)
-    console.log('All 14 offline ranges match the masters with no origin requests')
+    console.log('All 14 playlist tracks and both result themes match the offline master ranges with no origin requests')
   },
   [844, 390],
   process.env.MOBILE_WEBKIT === '1',

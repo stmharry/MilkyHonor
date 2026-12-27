@@ -54,6 +54,7 @@ export function padGuide(layout: PadLayout) {
       row(t('快買一、二', 'Quick buys', '快买一、二'), g.quickBuy1, g.quickBuy2) +
         row(t('開關商店', 'Toggle shop', '开关商店'), g.shop) +
         row(t('切換分類', 'Categories', '切换分类'), g.prev, g.next) +
+        row(t('首排篩屬性', 'Filter from row 1', '首排筛属性'), '↑', '↔', g.ok) +
         row(
           t('選擇／換裝', 'Item / Swap', '选择／换装'),
           single(layout) ? t('搖桿', 'Stick', '摇杆') : '↕ ↔',

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import endings from '../src/view/endings.json' with {type:'json'}
 import coreMusic from '../src/view/core-music.json' with { type: 'json' }
 import {hasHeroVoice} from '../src/art/voices.ts'
-const core = new Set([...coreMusic, 'sfx-sprite'].map((id) => 'audio/' + id + '.mp3'))
+const core = new Set([...coreMusic,...Object.keys(endings), 'sfx-sprite'].map((id) => 'audio/' + id + '.mp3'))
 const hash = (data) => createHash('sha256').update(data).digest('hex')
 const asset = (path, bytes) => ({
   path, bytes: bytes.length, sha256: hash(bytes),

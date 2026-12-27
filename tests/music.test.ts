@@ -1,8 +1,9 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { Soundtrack, playlists, trackNames, musicMode,coreTracks,tracks } from '../src/view/music.ts'
+import { Soundtrack, playlists, trackNames, musicMode,coreTracks,tracks, endings, endingNames, isEnding } from '../src/view/music.ts'
 
+import endingCues from '../src/view/endings.json' with { type: 'json' }
 import type { TestContext } from 'node:test'
 import { Sound } from '../src/view/audio.ts'
 import { prefs } from '../src/prefs.ts'
@@ -26,13 +27,17 @@ class Node {
 class Source extends Node {
   buffer?: AudioBuffer
   onended?: () => void
+  when = 0
   offset = 0
   stopped = false
   loop = false
+  loopStart = 0
+  loopEnd = 0
   constructor(readonly context: Context) {
     super()
   }
   start(_time = 0, offset = 0) {
+    this.when = _time
     this.offset = offset
   }
   stop() {
@@ -91,7 +96,7 @@ function fixture(t: TestContext) {
   })
   return { ctx, player, sync, urls }
 }
-test('all 14 local songs have three labels, with seven 96 kbps stereo World Tour masters', () => {
+test('14 playlist songs and two separate result themes have three labels and verified MP3 frames', () => {
   assert.equal(tracks.length,14)
   assert.deepEqual(coreTracks,['milky-rollcall','milky-lofi','milky-guofeng','milky-edm'])
   const tour=new Set(['milky-swing','milky-funk','milky-latin','milky-eurobeat','milky-celtic','milky-matsuri','milky-bollywood'])
@@ -102,12 +107,16 @@ test('all 14 local songs have three labels, with seven 96 kbps stereo World Tour
   }
   const catalog = new Set([...playlists.lobby, ...playlists.battle])
   assert.deepEqual([...catalog].sort(), Object.keys(trackNames).sort())
-  for (const id of catalog) {
-    assert(trackNames[id].length === 3 && trackNames[id].every(Boolean))
+  assert.deepEqual(endings, ['milky-victory', 'milky-defeat'])
+  for (const id of [...catalog, ...endings]) {
+    const ending = isEnding(id)
+    const labels = ending ? endingNames[id] : trackNames[id]
+    if (ending) assert.equal(musicMode(id), 'auto')
+    assert(labels.length === 3 && labels.every(Boolean))
     const data = readFileSync('public/audio/' + id + '.mp3')
     if (!id.startsWith('milky-')) continue
-    const extended = tour.has(id)
-    assert(data.length >= 350000 && data.length <= 722000)
+    const extended = ending || tour.has(id)
+    assert(data.length >= (ending ? 239000 : 350000) && data.length <= 722000)
     let pos = 0,
       seconds = 0
     while (pos < data.length) {
@@ -116,11 +125,18 @@ test('all 14 local songs have three labels, with seven 96 kbps stereo World Tour
       assert.equal(data[pos + 2] >>> 4, extended ? 7:8, id + ' at ' + pos)
       assert(data[pos + 3] >> 6 < 3, id)
       const rate = [44100, 48000, 32000][(data[pos + 2] >> 2) & 3]
+      if (ending) assert.equal(rate, 44100)
       seconds += 1152 / rate
       pos += Math.floor((144 * (extended?96000:112000)) / rate) + ((data[pos + 2] >> 1) & 1)
     }
     assert.equal(pos, data.length)
-    assert(seconds >= (extended?45:30) && seconds <= 60.1)
+    if (ending) {
+      // The first frame carries the Xing/Info header and no music.
+      const frames = Math.round((seconds * 44100) / 1152)
+      assert.equal(endingCues[id].encodedFrames, frames - 1)
+      const min = id === 'milky-victory' ? 25 : 20
+      assert(seconds >= min && seconds <= min + 10.1, id + ': ' + seconds)
+    } else assert(seconds >= (extended ? 45 : 30) && seconds <= 60.1)
   }
 })
 
@@ -432,6 +448,13 @@ test('only distinct early songs are shared on first claim, and a blocked install
     player.choose(id)
     await flush()
   }
+  player.finish(true)
+  await flush()
+  assert.equal(urls.at(-1), './audio/milky-victory.mp3?release=next-tour')
+  assert(player.scoringResult)
+  player.select(false)
+  await flush()
+  assert(!player.scoringResult)
   const received: string[] = []
   sw.controller = {
     postMessage: (data: { url: string, bytes: ArrayBuffer }) => {
@@ -634,4 +657,183 @@ test('a released audio context cannot hold the next song down', async (t) => {
   done()
   assert.equal(gain.gain.value,0.3)
   await flush()
+})
+
+for (const [won, id, intro] of [
+  [true, 'milky-victory', 2],
+  [false, 'milky-defeat', 4],
+] as const) {
+  test(id + ' trims decoder padding and resumes on the same beat at both browser rates', async (t) => {
+    const { ctx, player, sync } = fixture(t)
+    const { duration, encodedFrames } = endingCues[id]
+    for (const rate of [44100, 48000]) {
+      for (const padded of [true, false]) {
+        const decoded = padded ? Math.floor((encodedFrames * 1152 * rate) / 44100) / rate : duration
+        const delay = padded ? Math.round((1105 * rate) / 44100) / rate : 0
+        ctx.decodeAudioData = async () => ({ duration: decoded, sampleRate: rate })
+        player.select(true)
+        sync(0.3)
+        player.finish(won)
+        await flush()
+        assert.equal(ctx.last.loopStart, intro + delay)
+        assert.equal(ctx.last.loopEnd, duration + delay)
+        assert.equal(ctx.last.offset, delay)
+        ctx.currentTime += duration + 3 * (duration - intro) + 0.25
+        sync(0)
+        sync(0.3)
+        await flush()
+        assert(Math.abs(ctx.last.offset - (intro + delay + 0.25)) < 1e-6)
+        player.select(false)
+        await flush()
+      }
+    }
+  })
+
+  test(id + ' replaces a pinned song, plays its intro once and releases it on rematch', async (t) => {
+    const {ctx, player, sync, urls} = fixture(t)
+    player.choose('milky-lofi')
+    player.select(true)
+    sync(0.7)
+    await flush()
+    const previous = ctx.last
+    player.finish(won)
+    player.finish(won)
+    await flush()
+    assert(previous.stopped)
+    assert.equal(player.current.id, id)
+    assert.equal(player.current.count, 1)
+    assert.equal(player.selected, 'milky-lofi')
+    assert.equal(ctx.last.loop, true)
+    assert.equal(ctx.last.loopStart, intro)
+    assert.equal(ctx.last.loopEnd, 35)
+    assert.equal(ctx.last.offset, 0)
+    assert.equal(urls.filter((url) => url.endsWith(id + '.mp3')).length, 1)
+    assert.equal(ctx.gains[0].gain.value, 0.7)
+    previous.onended?.()
+    const first = ctx.last
+    player.next()
+    ctx.currentTime += 35 + 2 * (35 - intro) + 1.5
+    sync(0)
+    assert(first.stopped)
+    assert.equal(player.current.playing, false)
+    sync(0.4)
+    await flush()
+    assert.equal(ctx.gains[0].gain.value, 0.4)
+    assert.equal(ctx.last.offset, intro + 1.5)
+    assert.equal(urls.length, 2)
+    const loop = ctx.last
+    player.select(true)
+    await flush()
+    assert(loop.stopped)
+    assert.equal(player.current.id, 'milky-lofi')
+    assert.equal(ctx.last.offset, 0)
+    assert.equal(ctx.last.loopStart, 0)
+    assert.equal(urls.length, 3)
+    player.finish(!won)
+    await flush()
+    assert.equal(player.current.id, won ? 'milky-defeat' : 'milky-victory')
+    player.select(false)
+    await flush()
+    assert.equal(player.current.id, 'milky-lofi')
+    assert.equal(player.current.playing, true)
+  })
+}
+
+test('an audible crystal gets the foreground once and cannot eat the first brass note on resume', async (t) => {
+  const { ctx, player, sync } = fixture(t)
+  player.select(true)
+  sync(0.45)
+  const firstNote = ctx.currentTime + 1.35
+  player.finish(true, true)
+  await flush()
+  const scheduled = ctx.last
+  assert.equal(scheduled.when, firstNote)
+  ctx.currentTime += 0.4
+  sync(0)
+  assert(scheduled.stopped)
+  sync(0.45)
+  await flush()
+  assert.equal(ctx.last.when, firstNote)
+  assert.equal(ctx.last.offset, 0)
+  ctx.currentTime = firstNote + 1.25
+  sync(0)
+  sync(0.45)
+  await flush()
+  assert.equal(ctx.last.when, ctx.currentTime)
+  assert.equal(ctx.last.offset, 1.25)
+  player.select(true)
+  player.finish(false, false)
+  await flush()
+  assert.equal(ctx.last.when, ctx.currentTime)
+})
+
+test('changing scenes cancels a pending ending and mute cancels its outgoing fade', async (t) => {
+  const {ctx, player, sync, urls} = fixture(t)
+  player.select(true)
+  sync(0.5)
+  await flush()
+  const battle = ctx.last
+  player.finish(true)
+  assert.equal(player.current.id, 'milky-victory')
+  assert(battle.onended)
+  sync(0)
+  assert.equal(battle.onended, null)
+  await flush()
+  assert.equal(ctx.sources.length, 1)
+  assert.equal(player.current.playing, false)
+  player.choose('milky-jazz')
+  assert.equal(player.current.id, 'milky-victory')
+  player.select(false)
+  sync(0.5)
+  await flush()
+  assert.equal(ctx.sources.length, 2)
+  assert.equal(urls.at(-1), './audio/milky-jazz.mp3')
+  assert.equal(player.current.id, 'milky-jazz')
+})
+
+test('a silent result starts on unmute, with the correct loop after an OS interruption', async (t) => {
+  const {ctx, player, sync, urls} = fixture(t)
+  sync(0)
+  player.select(true)
+  player.finish(false)
+  await flush()
+  assert.equal(urls.length, 0)
+  sync(0.6)
+  await flush()
+  assert.equal(ctx.last.loopStart, 4)
+  ctx.currentTime += 36.25
+  ctx.change('suspended')
+  sync(0.6)
+  assert.equal(player.current.playing, false)
+  ctx.change('running')
+  sync(0.6)
+  await flush()
+  assert.equal(ctx.last.offset, 5.25)
+  assert.equal(urls.length, 1)
+  player.select(false)
+  await flush()
+  assert.equal(player.current.id, 'milky-rollcall')
+  assert.equal(ctx.last.loop, false)
+})
+
+test('a missing result recording resumes the normal soundtrack and ignores duplicate snapshots', async (t) => {
+  const {player, sync} = fixture(t)
+  const realFetch = globalThis.fetch
+  let tries = 0
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (!url.endsWith('milky-victory.mp3')) return realFetch(url)
+    tries++
+    return new Response(null, {status: 404})
+  })
+  player.select(true)
+  sync(0.3)
+  await flush()
+  const playing = player.current.id
+  player.finish(true)
+  await flush()
+  player.finish(true)
+  await flush()
+  assert.equal(tries, 1)
+  assert.equal(player.current.id, playing)
+  assert.equal(player.current.playing, true)
 })

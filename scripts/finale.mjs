@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
 import { fixture } from './fixture.mjs'
 import { playTest } from './play-test.mjs'
+import { checkLoops } from './result-loop.mjs'
 import { Game } from '../src/sim/game.ts'
 import { encodeReply } from '../src/net/protocol.ts'
 
@@ -15,7 +16,20 @@ const bundle = await build({
       import { LocalSession } from './src/sim/game.ts'
       import { Battle } from './src/view/battle.ts'
       import { Sfx } from './src/view/sfx.ts'
+      import { Soundtrack } from './src/view/music.ts'
       import './src/main.ts'
+
+      const select=Soundtrack.prototype.select
+      Soundtrack.prototype.select=function(battle) {
+        window.soundtrack=this
+        return select.call(this,battle)
+      }
+      window.themes=[]
+      const start=AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start=function(...args) {
+        if(this.loopStart>0 && this.loopEnd>15) window.themes.push([this.loopStart,this.loopEnd,this.loop,args[1] || 0])
+        return start.apply(this,args)
+      }
 
       window.cues=[]
       const audio=Sfx.prototype.finale
@@ -36,8 +50,9 @@ const bundle = await build({
       const step=LocalSession.prototype.advance
       LocalSession.prototype.advance=function(dt) {
         if(window.destroy && this.frame.winner===null) {
-          const crystal=this.game.world.units.find(u=>u.kind==='crystal' && u.team!==this.team)
-          this.game.down(crystal,this.game.world.roster[0])
+          const side=window.destroy==='loss' ? this.team : 1-this.team
+          const crystal=this.game.world.units.find(u=>u.kind==='crystal' && u.team===side)
+          this.game.down(crystal,this.game.world.roster.find(u=>u.team!==side))
           this.frame=this.game.view(this.team)
         } else step.call(this,dt)
       }
@@ -56,8 +71,9 @@ const bundle = await build({
 })
 
 await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
+  await checkLoops(page)
   await page.close()
-  for (const kind of ['player', 'spectator']) {
+  for (const kind of ['player', 'loss', 'spectator']) {
     const tv = kind === 'spectator'
     const context = await b.newContext({
       serviceWorkers: 'block',
@@ -104,6 +120,7 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
       await p.goto(site + '?spectate=1')
       await p.locator('[data-bc-hud]').waitFor()
       await ready(p)
+      assert.deepEqual(await p.evaluate(() => window.themes), [])
       // A red player wins while the director is locked far from the blue crystal.
       await p.locator('[data-bc-hero]').last().tap()
       g.step()
@@ -121,7 +138,7 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
       await p.locator('[data-act=play]').tap()
       await p.locator('.mh-classic').waitFor()
       await ready(p)
-      await p.evaluate(() => (window.destroy = true))
+      await p.evaluate((kind) => (window.destroy = kind), kind)
     }
     const panel = p.locator(tv ? '[data-broadcast-report]' : '.mh-result .radar')
     for (const [age, phase] of [
@@ -146,7 +163,28 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
     await panel.waitFor()
     assert.equal(await p.evaluate(() => window.sceneSample.age), 2.4)
     assert.deepEqual(await p.evaluate(() => window.cues), ['overload', 'detonate'])
+    const ending = kind === 'loss' ? 'milky-defeat' : 'milky-victory'
+    await p.waitForFunction((t) => window.soundtrack?.current.id === t && window.soundtrack.current.playing, ending)
+    const themes = await p.evaluate(() => window.themes)
+    assert.equal(themes.length, 1)
+    const [loopStart, loopEnd, repeats, offset] = themes[0]
+    assert(Math.abs(loopStart - offset - (kind === 'loss' ? 4 : 2)) < 1e-6)
+    assert(Math.abs(loopEnd - offset - (kind === 'loss' ? 28 : 29)) < 1e-4)
+    assert.equal(repeats, true)
+    assert.equal(await p.locator('audio').count(), 0)
+    console.log(kind, ending, themes[0])
     await shot(kind + '-result', p)
+    if (!tv) {
+      await p.evaluate(() => { window.destroy = false })
+      const after = kind === 'loss' ? '#menu .launch' : '.mh-classic'
+      await p.locator(kind === 'loss' ? '.mh-result footer button:first-child' : '[data-rematch]').tap()
+      await p.locator(after).waitFor()
+      await p.waitForFunction(
+        (t) => window.soundtrack.current.id !== t && window.soundtrack.current.playing,
+        ending,
+      )
+      assert.equal(await p.evaluate(() => window.themes.length), 1)
+    }
     await context.close()
   }
-})
+}, [844, 390], process.env.MOBILE_WEBKIT === '1')

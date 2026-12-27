@@ -42,8 +42,14 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 67 件成裝共用原有的 17 件配件。點英雄下方的裝備列，或到 **備戰 → 出裝** 選四套方案之一。想邊打邊回血就選「高吸血續航」。敵人太會回血時，切換到「斷療」。自己排過的六件裝備會保留在「自訂」。
 
+點商店上方的血滴，就能依吸血數值由高到低看所有吸血成裝。再點劍，只留下同時增加物攻的裝備。再點一次圖示可取消，切換分類會清除篩選。窄螢幕可左右滑動圖示。
+
+点商店上方的血滴，按吸血数值从高到低查看所有吸血成装。再点剑，只留下同时增加物攻的装备。再点一次图标可取消，切换分类会清除筛选。窄屏可以左右滑动图标。
+
 - **Before a match**, open the six slots below a hero or go to **備戰 → 出裝 / Loadouts → Items**. Each hero has four builds for each arena. The third counters healing and the fourth specializes in lifesteal and spell vamp. Tap any slot to reorder or replace an item. This saves a personal build across modes. Switching presets keeps that build under **自訂 / Custom**.
 - **During a match**, tap your gold below the minimap and open **推薦 / Build**. Switching plans changes the next quick buys for this game only. You keep your equipment, gold and both pre-orders. Keep holding the joystick to move while shopping. Tap ✕ or outside the shop to close.
+- **Filter gear** with the icons above the shop. Tap the blood drop for all 11 vamp items across categories, sorted by the higher of lifesteal and spell vamp. Add the sword for gear with both vamp and attack damage. The latest filter controls the sort and each card shows its value. Tap a filter again to remove it. Change category or tap the crossed-out funnel to clear all filters.
+- **Controller** · Press Up on the first row of items. Move between stats with Left and Right, press A to toggle and Down to return to the shelf. On narrow screens you can swipe the icons horizontally.
 - **At six slots**, select the item you want to give up. Each shortcut shows the extra coins needed after 60% sale credit. Tap a replacement to complete the trade in one action. A rejected trade keeps your original gear. The four options are One-Second Preserver, Regenerative Eggshell, Milky Frog’s Puff Sac and Gilded Egg Timer. An eggshell that has revived you twice can still be traded out.
 - **Active gear** shares one button and a cooldown. Clothesline Bow extends basic range. Puff Sac trades current health for a shield and attack power. Spring restores health and mana to you and a wounded teammate. Night Lens reveals nearby hidden enemies. The two passive support auras leave the active slot free.
 - **Healing** from skills, lifesteal, shrines and regeneration follows the same multipliers. 重傷 / Grievous reduces healing by 40% for 2.5 seconds. Repeated hits refresh it. Phoenix increases healing by 20% to 45% with missing health. Both effects multiply.
@@ -60,7 +66,13 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 奶氏家族點名歌 · Music
 
-輕點大廳播放原版點名歌。開啟 **設定 → 音訊 → 背景音樂** 可選自動輪播，或指定一首歌重複播放。「下一首」會保留目前的模式。離線安裝內含原版、Lo-Fi、古風與電音。其餘十首第一次連線播放後就能離線收聽。
+**結算樂**　水晶破裂時，勝方聽「全員凱旋」，敗方聽「雨中散會」。觀戰台會等到自己的畫面分出勝負。開頭的銅管或長號只響一次，之後循環播放點名歌。結算樂支援靜音與音量調整，再戰或回大廳便恢復原本選曲。
+
+**Result music** · The score follows the crystal. Players hear Victory Parade or Rain Check, and spectators hear Victory Parade when their delayed view reaches the result. Only the body repeats. Rematching or leaving restores your playlist or chosen song. The music volume and mute controls apply throughout.
+
+**结算乐**　水晶破裂时，胜方听「全员凯旋」，败方听「雨中散会」。观战台会等到自己的画面分出胜负。开头的铜管或长号只响一次，之后循环播放点名歌。结算乐支持静音与音量调节，再战或回大厅会恢复原本的选曲。
+
+輕點大廳播放原版點名歌。開啟 **設定 → 音訊 → 背景音樂** 可選自動輪播，或指定一首歌重複播放。「下一首」會保留目前的模式。離線安裝內含原版、Lo-Fi、古風、電音及兩首結算樂。其餘十首第一次連線播放後就能離線收聽。
 
 **世界巡迴 · 1.10**　先聽「印度寶萊塢舞曲」開頭的西塔琴滑音，再換「日本和風祭典」的三味線。七首新編曲都保留點名與應答的節奏。更新會記住你的選曲。每首新版第一次播放時需連線，之後就能離線聽。
 
@@ -68,7 +80,7 @@ The original vocal starts when the browser permits playback. In an installed web
 
 **World Tour · 1.10** brings seven new performances of the roll call. Listen to the sitar slide into the first Bhangra call, the whistle take the fiddle's part in the jig, or the Eurobeat finale step up a whole tone at 0:36. The [listening guide](docs/art.md) gives the tempos and instrumentation. Updates keep your song choice. Play each new recording online once to save it again.
 
-Once **Offline ready** appears, the original, lo-fi, canyon orchestra and dance mix work offline. Play another song online once to save it on this device. If a locked song isn’t available offline, a core song plays until the connection returns. The LAN kit contains all 14 tracks.
+Once **Offline ready** appears, the original, lo-fi, canyon orchestra, dance mix and both result themes work offline. Play another song online once to save it on this device. If a locked song isn’t available offline, a core song plays until the connection returns. The LAN kit includes all 14 songs and both result themes.
 
 **世界巡回 · 1.10**　在 **设置 → 音频 → 背景音乐** 里选「印度宝莱坞舞曲」，听西塔琴的滑音，再换「日本和风祭典」的三味线。七首新编曲都保留了点名和应答的节奏。更新会记住你的选曲。每首新版首次播放时需要联网，之后就可以离线听。
 
@@ -154,7 +166,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.10.2/MilkyHonor-1.10.2.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v1.11.0/MilkyHonor-1.11.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Room protocol v6 and existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 

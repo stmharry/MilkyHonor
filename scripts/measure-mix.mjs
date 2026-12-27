@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CURATED_VOICE_HEROES, VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
-import { tracks, trackTrim, battleLevel, duckLevel } from '../src/view/music.ts'
+import { tracks, endings, isEnding, trackTrim, battleLevel, duckLevel } from '../src/view/music.ts'
 import { prefs } from '../src/prefs.ts'
 import { originOf } from '../src/view/hybrid.ts'
 
@@ -57,11 +57,12 @@ function read(path, effects = '') {
 
 const db = (g) => 20 * Math.log10(g)
 const num = (d) => +d.toFixed(2)
-const music = tracks.map((id) => {
+const music = [...tracks, ...endings].map((id) => {
   const stats = read('public/audio/' + id + '.mp3')
   const matched = stats.integrated + db(trackTrim(id))
-  const battle = matched + db(prefs.music * battleLevel)
-  return { id, ...stats, matched: num(matched), battle: num(battle), underVoice: num(battle + db(duckLevel)) }
+  const level = matched + db(prefs.music * (isEnding(id) ? 1 : battleLevel))
+  const scene = isEnding(id) ? { result: num(level) } : { battle: num(level) }
+  return { id, ...stats, matched: num(matched), ...scene, underVoice: num(level + db(duckLevel)) }
 })
 const voices = CURATED_VOICE_HEROES.flatMap((hero) =>
   VOICE_CUES.flatMap((cue) =>
@@ -103,6 +104,7 @@ for (const [kind, rows] of Object.entries({ music, voices, effects })) {
 }
 assert.equal(effects.length, 45)
 for (const track of music) {
+  if (isEnding(track.id)) assert(track.peak <= -1.5, track.id + ' needs more result headroom')
   assert(Math.abs(track.matched + 16) <= 0.3, track.id + ' needs a loudness check')
   assert(track.peak + db(trackTrim(track.id)) <= -1, track.id + ' needs more peak headroom')
 }

@@ -57,7 +57,7 @@ try {
     await page.reload()
     await page.locator('[data-act=play]').waitFor()
     assert.ok(await page.evaluate(() => navigator.serviceWorker.controller !== null))
-    const { coreTracks } = await import('../src/view/music.ts')
+    const { coreTracks, endings } = await import('../src/view/music.ts')
     const ranges = await page.evaluate(
       (ids) =>
         Promise.all(
@@ -66,7 +66,7 @@ try {
             return [r.status, (await r.arrayBuffer()).byteLength]
           }),
         ),
-      [...coreTracks, 'sfx-sprite'],
+      [...coreTracks, ...endings, 'sfx-sprite'],
     )
     for (const range of ranges) assert.deepEqual(range, [206, 30])
     console.log('Offline launch and', ranges.length, 'audio range requests passed')

@@ -308,7 +308,7 @@ function start() {
     void enter('broadcast', broadcast, ({ Broadcast }) => {
       change('broadcast')
       sound.play(false)
-      cast = new Broadcast(panels, renderer, prefs.lang, portrait, back, direct, sound.effects, updates)
+      cast = new Broadcast(panels, renderer, prefs.lang, portrait, back, direct, sound.effects, updates, sound.music)
     })
   }
   function rooms(returning?: PartyReturn) {
@@ -380,7 +380,7 @@ function start() {
           toast,
           canHear: () => !document.hidden && !lost,
           finish: (frame) => {
-            sound.play(false)
+            sound.heroes.reset()
             // Profile.finish commits the reward and history synchronously.
             meta.result(frame, session.id, !!options?.ranked, back, () => {
               if (options?.ranked) draft()

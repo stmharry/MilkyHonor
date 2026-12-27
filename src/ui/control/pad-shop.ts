@@ -14,7 +14,11 @@ function focus(element?: Button | null) {
   if (!element) return
   element.setAttribute('data-pad-focus', '')
   if (!element.disabled) element.focus({ preventScroll: true })
-  element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+  element.scrollIntoView({
+    block: 'nearest',
+    inline: element.dataset.attr ? 'center' : 'nearest',
+    behavior: 'instant',
+  })
 }
 
 export function padMenuAction(pad: PadFrame, active?: 'shop' | 'score' | 'skills') {
@@ -108,10 +112,16 @@ export class PadShop {
     const swap = current?.dataset.swap ? current : null
     // A tap, an acknowledged sale or an atomic replacement can change the
     // selection without a stick event. Keep the ring on the actual trade.
-    if (!swap && current !== picked) this.follow(picked)
-    hint(this.find('.mh-order'), g.order)
+    const filtering = !!current?.dataset.attr && !current.disabled
+    if (!swap && !filtering && current !== picked) this.follow(picked)
+    const order = this.find('.mh-order')
+    if (filtering) {
+      order?.querySelector('kbd.pad-key')?.remove()
+      hint(current, g.ok)
+    } else hint(order, g.order)
     const trade = this.find('.mh-trade')
-    if (swap) {
+    if (filtering) trade?.querySelector('kbd.pad-key')?.remove()
+    else if (swap) {
       trade?.querySelector('kbd.pad-key')?.remove()
       hint(swap, g.ok)
     } else hint(trade, g.ok)
@@ -123,7 +133,7 @@ export class PadShop {
   private follow(el?: Button | null) {
     const old = this.find(hot)
     if (old === el) return
-    if (old?.dataset.swap) old.querySelector('kbd.pad-key')?.remove()
+    if (old?.dataset.swap || old?.dataset.attr) old.querySelector('kbd.pad-key')?.remove()
     old?.removeAttribute('data-pad-focus')
     if (el?.dataset.item) this.shelfId = el.dataset.item
     focus(el)
@@ -140,7 +150,7 @@ export class PadShop {
   private tab(step: number) {
     const groups = buttons(this.panel, '[data-group]')
     const index = groups.findIndex((b) => b.matches(marked))
-    const group = groups[wrap(index + step, groups.length)]
+    const group = groups[wrap(index < 0 ? (step > 0 ? 0 : -1) : index + step, groups.length)]
     if (!group) return
     group.click()
     group.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
@@ -169,13 +179,16 @@ export class PadShop {
     if (!start) return
     const i = cells.indexOf(start)
     const columns = cells.findIndex((b) => b.offsetTop !== cells[0].offsetTop)
+    if (dir === 'up' && (columns < 1 || i < columns)) {
+      const filter = this.find('[data-attr][data-sort]') ?? this.find('[data-attr]:enabled')
+      if (filter) this.follow(filter)
+      return
+    }
     const next = i + step * (vertical(dir) ? (columns < 1 ? cells.length : columns) : 1)
     // Clamp a downward move into an incomplete final row to its last item.
     if (
       vertical(dir) &&
-      (columns < 1 ||
-        (step < 0 && i < columns) ||
-        (step > 0 && Math.floor(i / columns) === Math.floor((cells.length - 1) / columns)))
+      (columns < 1 || (step > 0 && Math.floor(i / columns) === Math.floor((cells.length - 1) / columns)))
     )
       return
     const target = Math.max(0, Math.min(cells.length - 1, next))
@@ -187,9 +200,17 @@ export class PadShop {
     const p = pad.pressed,
       keys = menuKeys(pad.layout)
     const slot = this.find(equipped)
+    const filter = this.find('[data-attr]' + hot)
     if (p.has(4) || p.has(5)) this.tab(p.has(5) ? 1 : -1)
     else if (p.has(keys.inventory)) this.pick(slot ? this.onShelf() : this.find('[data-slot]'))
-    else if (p.has(keys.order)) {
+    else if (filter) {
+      if (p.has(keys.ok) || p.has(keys.trigger)) filter.click()
+      else if (pad.direction === 'down') this.pick(this.onShelf())
+      else if (pad.direction === 'left' || pad.direction === 'right') {
+        const list = buttons(this.panel, '[data-attr]:enabled')
+        this.follow(list[wrap(list.indexOf(filter) + move(pad.direction), list.length)])
+      }
+    } else if (p.has(keys.order)) {
       const order = this.find('.mh-order')
       if (order && !order.hidden && !order.disabled) order.click()
     } else if (p.has(keys.ok) || p.has(keys.trigger)) {

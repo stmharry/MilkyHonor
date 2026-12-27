@@ -66,7 +66,7 @@ The 45 recordings in `audio/sfx-sprite.mp3` use [CC0 1.0](https://creativecommon
 
 ## World Tour instruments
 
-The seven World Tour arrangements of the supplied 奶氏家族點名歌 use FluidSynth 2.3.4 with the FluidR3 GM SoundFont. The game distributes the rendered mixes. The SoundFont carries the following notice.
+The seven World Tour tracks and both match endings arranged from the supplied 奶氏家族點名歌 use FluidSynth 2.3.4 with the FluidR3 GM SoundFont. The game distributes the rendered mixes. The SoundFont carries the following notice.
 
 ```text
 Copyright © 2000-2002, 2008 Frank Wen

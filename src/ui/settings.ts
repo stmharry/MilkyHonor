@@ -1,7 +1,7 @@
 import { tr, tx } from '../i18n.ts'
 import { prefs, qualityNames, savePrefs, type Prefs } from '../prefs.ts'
 import type { Sound } from '../view/audio.ts'
-import { musicMode, trackNames, tracks } from '../view/music.ts'
+import { endingNames, isEnding, musicMode, trackNames, tracks } from '../view/music.ts'
 import type { Surface } from '../view/surface.ts'
 import { help, promptBox } from './dialog.ts'
 import { canVibrate } from './haptics.ts'
@@ -134,17 +134,22 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     const { id, position, count, playing } = sound.music.current
     row.classList.toggle('playing', playing)
     picker.value = sound.music.selected
-    const mode = sound.music.usingFallback
-      ? t('備用曲目', 'Fallback', '备用曲目')
-      : picker.value === 'auto'
-        ? t('自動輪播', 'Auto', '自动轮播')
-        : t('單曲循環', 'Repeat', '单曲循环')
+    const mode = isEnding(id)
+      ? t('結算', 'Result', '结算')
+      : sound.music.usingFallback
+        ? t('備用曲目', 'Fallback', '备用曲目')
+        : picker.value === 'auto'
+          ? t('自動輪播', 'Auto', '自动轮播')
+          : t('單曲循環', 'Repeat', '单曲循环')
     const label = playing ? t('背景音樂', 'Music', '背景音乐') : t('已暫停', 'Paused', '已暂停')
     caption.textContent =
-      label + ' · ' + mode + (picker.value === 'auto' ? ' · ' + position + '/' + count : '')
+      label +
+      ' · ' +
+      mode +
+      (!isEnding(id) && picker.value === 'auto' ? ' · ' + position + '/' + count : '')
     if (track.dataset.track !== id) {
       track.dataset.track = id
-      track.textContent = tr(l, trackNames[id])
+      track.textContent = tr(l, isEnding(id) ? endingNames[id] : trackNames[id])
     }
   })
   panel.addEventListener('close', stopObserving, { once: true })

@@ -155,7 +155,10 @@ export function mountMatch({
         } else if (now - lastPacket > 2500) warned = true
         recovering = !!session.reconnecting
       }
-      if (frame.winner !== null && popups.open) popups.close()
+      if (frame.winner !== null) {
+        if (popups.open) popups.close()
+        sound.music.finish(frame.winner === team, sound.effects.audible)
+      }
       const finished = field.draw(
         frame,
         me(),
@@ -164,7 +167,7 @@ export function mountMatch({
         session.feedback,
       )
       if (frame.winner === null) hud.update()
-      sound.effects.update(frame, me(), session.feedback, panFor)
+      sound.effects.update(frame, me(), session.feedback, panFor, sound.music.scoringResult)
       sound.heroes.update(frame, me())
       if (!finished) return
       over = true

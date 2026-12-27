@@ -1,5 +1,6 @@
 import type { Words } from '../sim/types.ts'
 import core from './core-music.json' with { type: 'json' }
+import endingCues from './endings.json' with { type: 'json' }
 
 export const trackNames = {
   'milky-rollcall': ['奶氏家族點名歌 · 原版', 'Milky Roll Call · Original', '奶氏家族点名歌 · 原版'],
@@ -19,9 +20,27 @@ export const trackNames = {
 } satisfies Record<string, Words>
 
 export type Track = keyof typeof trackNames
+type Ending = keyof typeof endingCues
+type Recording = Track | Ending
+export const endings = Object.keys(endingCues) as Ending[]
+export const endingNames: Record<Ending, Words> = {
+  'milky-victory': ['點名歌 · 全員凱旋', 'Roll Call · Victory Parade', '点名歌 · 全员凯旋'],
+  'milky-defeat': ['點名歌 · 雨中散會', 'Roll Call · Rain Check', '点名歌 · 雨中散会'],
+}
+export const isEnding = (id: Recording): id is Ending => Object.hasOwn(endingCues, id)
+// Some MP3 decoders keep all MPEG audio frames, including the encoder
+// delay and trailing padding. Compare with the encoded size at 44.1 kHz,
+// allowing for resampling. A gapless decoder needs no such offset.
+export function endingRange(id: Ending, buffer: Pick<AudioBuffer, 'duration' | 'sampleRate'>) {
+  const { intro, duration, encodedFrames } = endingCues[id]
+  const untrimmed = Math.abs(buffer.duration * 44100 - encodedFrames * 1152) < 2
+  const rate = buffer.sampleRate
+  const offset = untrimmed ? Math.round((1105 * rate) / 44100) / rate : 0
+  return { offset, start: intro + offset, end: untrimmed ? duration + offset : buffer.duration }
+}
 // Decoded masters target -16 LUFS. Preserve the level of the quieter legacy
 // track without remastering its bytes or storing a second decoded buffer.
-export const trackTrim = (id: Track) => (id === 'across-the-tea-gardens' ? 10 ** (3.9 / 20) : 1)
+export const trackTrim = (id: Recording) => (id === 'across-the-tea-gardens' ? 10 ** (3.9 / 20) : 1)
 export const battleLevel = 0.82
 export const duckLevel = 10 ** (-5 / 20)
 export type Duck = (start: number) => () => void
@@ -88,16 +107,15 @@ function shareWithInstaller(worker: ServiceWorkerContainer, url: string, bytes: 
 
 // While offline, skip unplayed tracks without issuing failing network requests.
 // Restrict the lookup to this document's distribution, including pinned old tabs.
-async function recording(id: Track, signal: AbortSignal) {
+async function recording(id: Recording, signal: AbortSignal) {
   const url = './audio/' + id + '.mp3'
-  const extended = !coreTracks.includes(id)
-  const fingerprint = extended
-    ? globalThis.document?.querySelector?.<HTMLMetaElement>('meta[name=milky-build]')?.content
-    : undefined
+  const extended = !isEnding(id) && !coreTracks.includes(id)
+  const fingerprint =
+    globalThis.document?.querySelector?.<HTMLMetaElement>('meta[name=milky-build]')?.content
   let worker: ServiceWorkerContainer | undefined
   try {
-    if (extended && globalThis.isSecureContext) worker = navigator.serviceWorker
-    if (worker?.controller && !navigator.onLine) {
+    if (globalThis.isSecureContext) worker = navigator.serviceWorker
+    if (extended && worker?.controller && !navigator.onLine) {
       const prefix = 'milky-honor/' + new URL('./', document.baseURI).href + '/'
       const cacheName = (await caches.keys()).find(
         (key) => key.startsWith(prefix) && key.endsWith('-' + fingerprint),
@@ -115,7 +133,7 @@ async function recording(id: Track, signal: AbortSignal) {
   const response = await fetch(request, { signal })
   if (!response.ok) return
   const bytes = await response.arrayBuffer()
-  if (worker && installing) shareWithInstaller(worker, url, bytes)
+  if (extended && worker && installing) shareWithInstaller(worker, url, bytes)
   return bytes
 }
 
@@ -130,7 +148,13 @@ export class Soundtrack {
   private gain?: GainNode
   private source?: AudioBufferSourceNode
   private pending?: AbortController
-  private decoded?: { id: Track; buffer: AudioBuffer }
+  private decoded?: { id: Recording; buffer: AudioBuffer }
+  private ending?: Ending
+  private introAt = 0
+  private concluded = false
+  private fadeIn = false
+  private inlet?: GainNode
+  private stopTail?: () => void
   private decoding?: Promise<AudioBuffer>
   private offset = 0
   private started = 0
@@ -148,18 +172,23 @@ export class Soundtrack {
   get usingFallback() {
     return !!this.fallback
   }
+  get scoringResult() {
+    return !!this.ending && this.level > 0 && this.context?.state === 'running'
+  }
 
   private get list() {
     return playlists[this.mode]
   }
   get current() {
     const auto = this.choice === 'auto'
-    const id = this.choice === 'auto' ? this.list[this.index[this.mode]] : (this.fallback ?? this.choice)
-    const position = auto ? this.index[this.mode] : tracks.indexOf(id)
+    const id =
+      this.ending ??
+      (this.choice === 'auto' ? this.list[this.index[this.mode]] : (this.fallback ?? this.choice))
+    const position = isEnding(id) ? 0 : auto ? this.index[this.mode] : tracks.indexOf(id)
     return {
       id,
       position: position + 1,
-      count: auto ? this.list.length : tracks.length,
+      count: this.ending ? 1 : auto ? this.list.length : tracks.length,
       playing: !!this.source && this.context?.state === 'running' && this.level > 0,
     }
   }
@@ -182,6 +211,7 @@ export class Soundtrack {
     this.choice = value
     this.failures = 0
     this.fallback = undefined
+    if (isEnding(before)) return this.notify()
     if (value === 'auto') {
       const index = this.list.indexOf(before)
       if (index >= 0) this.index[this.mode] = index
@@ -190,20 +220,36 @@ export class Soundtrack {
     this.source.loop = value !== 'auto'
     this.notify()
   }
+  // Endings override a pinned track for this result only. Repeated final
+  // snapshots, including one that follows a failed decode, are harmless.
+  finish(won: boolean, crystalBreak = false) {
+    if (this.concluded) return
+    this.concluded = true
+    this.ending = won ? 'milky-victory' : 'milky-defeat'
+    // Fade the battle music now. Give the crystal impact the foreground
+    // before the first brass note. A slow fetch never adds a second wait.
+    this.introAt = crystalBreak && this.scoringResult ? this.context!.currentTime + 1.35 : 0
+    this.failures = 0
+    this.load(true)
+  }
   select(battle: boolean) {
     const mode = battle ? 'battle' : 'lobby'
-    if (this.mode === mode) return
+    if (this.mode === mode && !this.concluded) return
     const before = this.current.id
+    this.ending = undefined
+    this.introAt = 0
+    this.concluded = false
     if (this.choice === 'auto' && this.sounded) this.increment()
     this.mode = mode
     this.failures = 0
-    if (this.current.id !== before) this.load()
+    if (this.current.id !== before) this.load(isEnding(before))
     else {
       this.balance()
       this.notify()
     }
   }
   next() {
+    if (this.ending) return
     if (this.choice !== 'auto') {
       this.choose(tracks[(tracks.indexOf(this.choice) + 1) % tracks.length])
       return
@@ -215,8 +261,9 @@ export class Soundtrack {
     this.increment()
     this.load()
   }
-  private load() {
-    this.pause()
+  private load(transition = false) {
+    this.pause(transition)
+    this.fadeIn = transition
     if (this.decoded?.id !== this.current.id) this.decoded = undefined
     this.offset = 0
     this.sounded = false
@@ -232,18 +279,52 @@ export class Soundtrack {
     }
   }
 
-  private pause() {
+  private pause(transition = false) {
+    this.stopTail?.()
     this.pending?.abort()
     this.pending = undefined
     const source = this.source
     if (!source) return
     // The context clock stops during an interruption, unlike wall time.
     this.offset += Math.max(0, source.context.currentTime - this.started)
-    if (source.loop && source.buffer) this.offset %= source.buffer.duration
+    if (source.loop && source.buffer) {
+      const start = source.loopStart || 0
+      const end = source.loopEnd || source.buffer.duration
+      if (this.offset >= end && end > start)
+        this.offset = start + ((this.offset - start) % (end - start))
+    }
     source.onended = null
     this.source = undefined
-    source.stop()
-    source.disconnect()
+    const inlet = this.inlet
+    this.inlet = undefined
+    if (transition && this.level && this.gain && source.context.state === 'running') {
+      // A short tail bridges the fetch and decode. It remains downstream
+      // of the same volume and ducking controls as the incoming theme.
+      const tail = inlet ?? source.context.createGain()
+      if (!inlet) {
+        source.disconnect()
+        source.connect(tail)
+        tail.connect(this.gain)
+      }
+      const now = source.context.currentTime
+      tail.gain.setTargetAtTime(0, now, 0.045)
+      const detach = () => {
+        source.onended = null
+        source.disconnect()
+        tail.disconnect()
+        this.stopTail = undefined
+      }
+      this.stopTail = () => {
+        source.stop()
+        detach()
+      }
+      source.onended = detach
+      source.stop(now + 0.24)
+    } else {
+      source.stop()
+      source.disconnect()
+      inlet?.disconnect()
+    }
     this.notify()
   }
   // Each successful source owns one release. The earliest active source
@@ -258,10 +339,14 @@ export class Soundtrack {
     }
   }
   private balance() {
-    const ctx = this.context, param = this.gain?.gain
+    const ctx = this.context,
+      param = this.gain?.gain
     if (!ctx || !param) return
     const now = ctx.currentTime
-    const normal = this.level * trackTrim(this.current.id) * (this.mode === 'battle' ? battleLevel : 1)
+    const normal =
+      this.level *
+      trackTrim(this.current.id) *
+      (!this.ending && this.mode === 'battle' ? battleLevel : 1)
     let start = Infinity
     for (const cue of this.foreground) start = Math.min(start, cue.start)
     const prior = this.envelope
@@ -273,7 +358,11 @@ export class Soundtrack {
     if (prior?.normal === normal && (prior.start === start || (active && held))) return
     param.cancelScheduledValues?.(now)
     // A setTargetAtTime reaches 95% of its destination in three constants.
-    param.setTargetAtTime(normal * (active ? duckLevel : 1), now, held && !active && normal ? 0.1 : 0.012)
+    param.setTargetAtTime(
+      normal * (active ? duckLevel : 1),
+      now,
+      held && !active && normal ? 0.1 : 0.012,
+    )
     if (Number.isFinite(start) && !active) param.setTargetAtTime(normal * duckLevel, start, 0.012)
   }
   sync(level: number, context?: AudioContext, output?: AudioNode) {
@@ -282,6 +371,7 @@ export class Soundtrack {
     if (context?.state === 'closed') context = undefined
     if (context !== this.context) {
       this.pause()
+      this.introAt = 0
       this.gain?.disconnect()
       this.envelope = undefined
       this.foreground.clear()
@@ -308,7 +398,7 @@ export class Soundtrack {
     const request = (this.pending = new AbortController())
     void this.start(id, ctx, gain, request)
   }
-  private async start(id: Track, ctx: AudioContext, gain: GainNode, request: AbortController) {
+  private async start(id: Recording, ctx: AudioContext, gain: GainNode, request: AbortController) {
     const signal = request.signal
     const timeout = setTimeout(() => request.abort(), 15000)
     try {
@@ -333,24 +423,46 @@ export class Soundtrack {
       if (ctx.state !== 'running') return
       const source = ctx.createBufferSource()
       source.buffer = buffer
-      source.loop = this.choice !== 'auto'
-      source.connect(gain)
+      source.loop = isEnding(id) || this.choice !== 'auto'
+      const start = isEnding(id) ? Math.max(ctx.currentTime, this.introAt) : ctx.currentTime
+      if (isEnding(id)) {
+        const loop = endingRange(id, buffer)
+        source.loopStart = loop.start
+        source.loopEnd = loop.end
+        this.offset = Math.max(this.offset, loop.offset)
+      }
+      if (this.fadeIn) {
+        const inlet = ctx.createGain()
+        inlet.gain.value = 0
+        inlet.gain.setTargetAtTime(1, start, 0.026)
+        source.connect(inlet)
+        inlet.connect(gain)
+        this.inlet = inlet
+        this.fadeIn = false
+      } else source.connect(gain)
       source.onended = () => {
         if (this.source !== source) return
         source.disconnect()
+        this.inlet?.disconnect()
+        this.inlet = undefined
         this.source = undefined
         if (this.choice === 'auto') this.next()
         else this.load()
       }
-      this.started = ctx.currentTime
+      this.started = start
       if (this.offset >= buffer.duration) this.offset = 0
-      source.start(0, this.offset)
+      source.start(start, this.offset)
       this.source = source
       this.sounded = true
       this.failures = 0
     } catch {
       if (this.pending !== request) return
       this.pending = undefined
+      if (isEnding(id)) {
+        this.ending = undefined
+        this.load(true)
+        return
+      }
       if (!coreTracks.includes(id)) this.unavailable.add(id)
       if (++this.failures >= this.list.length) return this.notify()
       if (this.choice !== 'auto') {

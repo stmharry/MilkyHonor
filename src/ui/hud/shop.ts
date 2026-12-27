@@ -16,6 +16,7 @@ import type { Frame, Lang, Unit, Words } from '../../sim/types.ts'
 import { discount } from '../../sim/units.ts'
 import { icon } from '../icons.ts'
 import { escapeText, label } from './markup.ts'
+import { attributes, attributeBar, attrTag, matching, value, type Attribute } from './attributes.ts'
 
 const upgradesByPart = new Map<string, string[]>()
 for (const item of itemList)
@@ -72,6 +73,10 @@ function art(id: string) {
 
 export class Shop {
   private group = 'plan'
+  private filters: Attribute[] = []
+  private get plan() {
+    return !this.filters.length && this.group === 'plan'
+  }
   private presets: { index: number; name: Words; build: string[] }[] = []
   private preset?: number
   private selected = ''
@@ -182,7 +187,11 @@ export class Shop {
         if (order) button.dataset.order = order
         else delete button.dataset.order
         button.innerHTML =
-          art(id) + '<b>' + name(l, id) + '</b><span></span>' + (order ? '<i>' + this.badge + '</i>' : '')
+          art(id) +
+          '<b>' +
+          name(l, id) +
+          '</b><span></span>' +
+          (order ? '<i>' + this.badge + '</i>' : '')
       }
       const hint =
         tx(l, '購買', 'Buy', '购买') +
@@ -200,7 +209,8 @@ export class Shop {
   }
 
   private list(u: Unit) {
-    if (this.group === 'plan') {
+    if (this.filters.length) return matching(this.filters).map((item) => item.id)
+    if (this.plan) {
       return buildSteps(this.planned(u))
         .map((step) => step.id)
         .filter((id) => Object.hasOwn(items, id) && id !== 'empty')
@@ -218,6 +228,7 @@ export class Shop {
         this.presets.push({ index: -1, name: ['自訂', 'Custom', '自定义'], build: [...u.build] })
     }
     this.group = 'plan'
+    this.filters = []
     this.selected =
       this.orders[0] ??
       buildSteps(this.planned(u)).find((s) => !s.owned)?.id ??
@@ -227,9 +238,15 @@ export class Shop {
     this.inventory = ''
     this.back = []
     panel.innerHTML = `<div class="mh-market">
+      <div class="mh-filter-row">
+        <aside class="mh-order-queue" hidden></aside>
+        <div class="mh-filter-title">${icon('shop', 21)}${tx(l, '商店', 'Shop', '商店')}</div>
+        <div class="mh-filter-dock">${attributeBar(l)}</div>
+      </div>
       <nav>${Object.entries(groups)
         .map(
-          ([group, w]) => `<button data-group="${group}">${icon(groupIcons[group], 22)}${tr(l, w)}</button>`,
+          ([group, w]) =>
+            `<button data-group="${group}">${icon(groupIcons[group], 22)}${tr(l, w)}</button>`,
         )
         .join('')}</nav>
       <div class="mh-presets" role="group" aria-label="${tx(l, '出裝方案', 'Build plan', '出装方案')}">
@@ -239,7 +256,6 @@ export class Shop {
       <section><div class="mh-details"></div>
       ${this.b.mode === 'aram' ? '<div class="mh-shop-rule" role="status"></div>' : ''}
       <div class="mh-shop-actions"><button class="mh-order" data-order-toggle="1"></button><button class="mh-trade"></button></div></section>
-      <aside class="mh-order-queue" hidden></aside>
       <footer><strong>${icon('coin', 18)}<span></span></strong><div>${'<i></i>'.repeat(6)}</div></footer>
     </div>`
     this.update(panel)
@@ -247,7 +263,8 @@ export class Shop {
 
   handle(panel: HTMLElement, data: DOMStringMap) {
     const u = this.b.me()
-    const slotFocus = data.slot !== undefined && panel.ownerDocument?.activeElement?.matches('[data-slot]')
+    const slotFocus =
+      data.slot !== undefined && panel.ownerDocument?.activeElement?.matches('[data-slot]')
     if (data.slot !== undefined && !u.items[Number(data.slot)]) return
     if (data.orderToggle || data.cancelOrder) {
       const toggle = data.cancelOrder || this.selected
@@ -267,8 +284,25 @@ export class Shop {
         return
       this.b.send({ action: { type: 'swap', index: this.slot, item: id, from: this.selected } })
       return
+    } else if (data.attr) {
+      const a = data.attr as Attribute
+      if (data.attr !== 'clear' && !attributes.includes(a)) return
+      const next =
+        data.attr === 'clear'
+          ? []
+          : this.filters.includes(a)
+            ? this.filters.filter((other) => other !== a)
+            : [...this.filters, a]
+      if (!matching(next).length || (!next.length && !this.filters.length)) return
+      this.filters = next
+      this.b.sound('click')
+      this.selectFirst(u)
     } else if (data.group || data.preset !== undefined) {
-      if (data.group === this.group || (this.group === 'plan' && Number(data.preset) === this.preset)) return
+      if (
+        !this.filters.length &&
+        (data.group === this.group || (this.plan && Number(data.preset) === this.preset))
+      )
+        return
       if (data.preset !== undefined) {
         const index = Number(data.preset)
         if (!this.presets.some((p) => p.index === index)) return
@@ -276,11 +310,9 @@ export class Shop {
         this.b.sound('click')
         this.updateQuick(this.b.frame(), u)
       }
+      this.filters = []
       this.group = data.group ?? 'plan'
-      const next = this.group === 'plan' ? buildSteps(this.planned(u)).find((s) => !s.owned) : undefined
-      this.selected = next?.id ?? this.list(u)[0]
-      this.slot = -1
-      this.back = []
+      this.selectFirst(u)
     } else if (data.part) {
       this.back.push(this.selected)
       this.selected = data.part
@@ -303,6 +335,13 @@ export class Shop {
       panel
         .querySelector<HTMLElement>('.mh-swaps, [data-slot][aria-pressed="true"]')
         ?.focus({ preventScroll: true })
+  }
+
+  private selectFirst(u: Unit) {
+    const next = this.plan ? buildSteps(this.planned(u)).find((s) => !s.owned) : undefined
+    this.selected = next?.id ?? this.list(u)[0]
+    this.slot = -1
+    this.back = []
   }
 
   // A branch can contain the same ingredient twice. Mark each consumed slot at most once.
@@ -346,10 +385,11 @@ export class Shop {
   // Writing scrollTop, even to the same value, can interrupt a WebKit fling.
   private prepareShelf(shelf: HTMLElement, u: Unit, sale: boolean) {
     const l = this.b.lang
-    const plan = this.group === 'plan' ? buildSteps(this.planned(u)) : []
+    const plan = this.plan ? buildSteps(this.planned(u)) : []
+    const by = this.filters.at(-1)
     const next = plan.findIndex((step) => !step.owned)
     const list = this.list(u)
-    const tab = this.group + '|' + this.preset
+    const tab = [this.group, this.preset, ...this.filters].join('|')
     const key = tab + '|' + list.join()
     const rebuild = shelf.dataset.list !== key
     const top = rebuild && shelf.dataset.tab === tab ? shelf.scrollTop : 0
@@ -357,12 +397,13 @@ export class Shop {
       if (rebuild) {
         shelf.dataset.list = key
         shelf.dataset.tab = tab
-        shelf.classList.toggle('mh-plan', this.group === 'plan')
+        shelf.classList.toggle('mh-plan', this.plan)
+        shelf.classList.toggle('mh-filtered', !!by)
         shelf.innerHTML = list
           .map(
             (id, i) => `<button data-item="${id}">
           ${plan.length ? '<b class="mh-step">' + (i + 1) + '</b>' : ''}
-          ${art(id)}<span>${name(l, id)}</span><strong></strong><i hidden></i></button>`,
+          ${art(id)}<span>${name(l, id)}</span>${by ? attrTag(l, items[id], by) : ''}<strong></strong><i hidden></i></button>`,
           )
           .join('')
         shelves.set(shelf, shelfNodes(shelf))
@@ -432,11 +473,12 @@ export class Shop {
       this.orders.join(),
       u.state.shellUses,
       this.group,
+      this.filters.join(),
       this.preset,
       id,
       this.slot,
       this.back.length,
-      this.group === 'plan' ? u.build.join() : '',
+      this.plan ? u.build.join() : '',
     ].join('|')
     const selling = this.slot !== -1
     const q = quote(u, id, sale)
@@ -455,7 +497,8 @@ export class Shop {
         parts.join(),
         swapping ? [this.slot, ids.join(), sale, u.state.shellUses].join() : '',
       ].join('|')
-      const top = details.dataset.view !== detailKey && details.dataset.itemId === id ? details.scrollTop : 0
+      const top =
+        details.dataset.view !== detailKey && details.dataset.itemId === id ? details.scrollTop : 0
       content = { details, parts, detailKey, top }
     }
     const btn = panel.querySelector<HTMLButtonElement>('.mh-trade')!
@@ -494,8 +537,28 @@ export class Shop {
     this.swapAccess = access
     this.inventory = key
     for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-group]'))
-      button.setAttribute('aria-pressed', String(button.dataset.group === this.group))
-    panel.querySelector<HTMLElement>('.mh-presets')!.hidden = this.group !== 'plan' || !this.presets.length
+      button.setAttribute(
+        'aria-pressed',
+        String(!this.filters.length && button.dataset.group === this.group),
+      )
+    const strip = panel.querySelector<HTMLElement>('.mh-attributes')
+    if (strip && strip.dataset.filters !== this.filters.join()) {
+      strip.dataset.filters = this.filters.join()
+      const available = matching(this.filters)
+      for (const button of strip.querySelectorAll<HTMLButtonElement>('[data-attr]')) {
+        const a = button.dataset.attr as Attribute
+        button.setAttribute('aria-pressed', String(this.filters.includes(a)))
+        button.toggleAttribute('data-sort', this.filters.at(-1) === a)
+        button.disabled =
+          button.dataset.attr === 'clear'
+            ? !this.filters.length
+            : !available.some((item) => value(item, a) > 0)
+      }
+      // A pad user may be toggling the last icon on a narrow screen.
+      // Keep the focused button in view even when it was the last filter.
+      if (!this.filters.length && !strip.querySelector('[data-pad-focus]:enabled')) strip.scrollLeft = 0
+    }
+    panel.querySelector<HTMLElement>('.mh-presets')!.hidden = !this.plan || !this.presets.length
     for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-preset]'))
       button.setAttribute('aria-pressed', String(Number(button.dataset.preset) === this.preset))
     const ordered = this.orders.includes(id)

@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 1.11.0 · 2026-12-27
+
+- Added two arrangements of the family roll call for victory and defeat. Spectator audio follows the visible result, including on delayed feeds. Both themes install offline.
+- Filter all finished equipment by ten attributes. Combine filters, read the latest stat on each card and keep your place through purchases and pre-orders.
+- Press Up from the first shelf row to use the new filters with a controller.
+
 ## 1.10.2 · 2026-12-26
 
 - Widened the blue jungle crossing from 1.23 to 3.8 units and adjusted its three reflections. Cleared misleading gaps in all three arenas and sealed the narrow pockets behind border rocks.

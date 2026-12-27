@@ -3,6 +3,7 @@ import type { BuildMonitor } from '../build.ts'
 import { icon } from '../ui/icons.ts'
 import { tr, tx } from '../i18n.ts'
 import type { Sfx } from '../view/sfx.ts'
+import type { Soundtrack } from '../view/music.ts'
 import type { Surface } from '../view/surface.ts'
 import type { Room } from '../net/api.ts'
 import { Watch } from '../net/watch.ts'
@@ -51,6 +52,7 @@ export class Broadcast {
     direct: boolean,
     private readonly sound?: Sfx,
     private readonly updates?: BuildMonitor,
+    private readonly music?: Soundtrack,
   ) {
     this.unlock.hidden = true
     this.unlock.type = 'button'
@@ -260,12 +262,15 @@ export class Broadcast {
     if (!this.director) {
       const { Director, Reporter, BroadcastHud, arenas } = this.coverage
       this.updates?.playing(true)
+      this.music?.select(true)
       this.director = new Director(this.surface, arenas[frame.mode], this.lang, this.sound)
       this.reporter = new Reporter(this.lang, this.speech, timeline.seed ?? Number(code))
       this.state.speechAvailable = this.reporter.available
       this.reporter.setVoice(this.state.voice)
       this.hud = new BroadcastHud(this.host, this.lang, this.portrait, this.actions, this.unlock)
     }
+    // The delayed viewer must never hear a live result early.
+    if (frame.winner !== null) this.music?.finish(true, this.sound?.audible)
     this.state.calls = this.reporter!.update(frame, timeline)
     this.refresh()
   }
@@ -322,6 +327,7 @@ export class Broadcast {
     this.surface?.gl.clear()
   }
   private reset(keepFinale = false) {
+    this.music?.select(false)
     if (keepFinale) this.speech?.nextRound()
     else this.speech?.silence()
     this.releaseField()

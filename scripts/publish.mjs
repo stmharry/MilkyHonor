@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { CURATED_VOICE_HEROES, VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
-import { trackNames } from '../src/view/music.ts'
+import { endings, trackNames } from '../src/view/music.ts'
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 const hash = (file) =>
   createHash('sha256')
@@ -28,7 +28,7 @@ if (version !== build.version || build.revision !== main || hash('sw.js') !== bu
 const expectedAudio = new Set([
   'audio/sfx-sprite.mp3',
   'audio/sprite-manifest.json',
-  ...Object.keys(trackNames).map((name) => 'audio/' + name + '.mp3'),
+  ...[...Object.keys(trackNames), ...endings].map((name) => 'audio/' + name + '.mp3'),
   ...CURATED_VOICE_HEROES.flatMap((hero) => VOICE_CUES.flatMap((cue) => voiceURLs(hero, cue).map((url) => url.slice(2)))),
 ])
 const allowed = new Set([

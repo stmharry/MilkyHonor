@@ -1330,10 +1330,9 @@
 .mh-order-queue {
   display: flex;
   align-items: center;
-  position: absolute;
-  top: calc(-1 * var(--shop-header));
+  flex: none;
   height: var(--shop-header);
-  left: var(--gap);
+  margin-inline: 3px;
   color: var(--gold);
   gap: 0.65em;
   font-size: 0.88em;
@@ -1428,7 +1427,6 @@
   }
   .mh-order-queue {
     gap: 5px;
-    left: 3px;
   }
   .mh-order-queue b {
     display: none;
@@ -1921,4 +1919,149 @@
   .mh-root:not(.mh-aram):has(.mh-opening:not([hidden])) .mh-timers {
     display: none;
   }
+}
+
+/* Occupy the title row without taking any height from the three panes.
+   Leave the last 48px exclusively to the existing close button. */
+.mh-dialog:has(.mh-market) > header h2,
+.mh-dialog:has(.mh-market) > header::after {
+  display: none;
+}
+.mh-filter-row {
+  position: absolute;
+  inset: auto 50px 100% 0;
+  height: var(--shop-header);
+  display: flex;
+  gap: var(--gap);
+  align-items: center;
+  justify-content: space-evenly;
+}
+.mh-filter-title {
+  display: flex;
+  gap: 0.4em;
+  align-items: center;
+  flex: none;
+  color: var(--gold);
+  font-weight: 800;
+  font-size: 1.1em;
+}
+.mh-order-queue:not([hidden]) + .mh-filter-title {
+  display: none;
+}
+.mh-filter-dock {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  container: filters / inline-size;
+}
+.mh-attributes {
+  display: flex;
+  gap: clamp(0px, calc((100cqi - 484px) / 10), 8px);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+/* The edge shadows disappear at the limits of the swipeable strip.
+   Only the icon strip snaps. Keep the item shelf free-scrolling. */
+@container filters (width < 484px) {
+  .mh-attributes {
+    /* Keep whole icons at either scroll limit, even with two orders. */
+    max-width: round(down, 100%, 44px);
+    background:
+      linear-gradient(90deg, #0b3042 40%, transparent) left center / 20px 100% no-repeat local,
+      linear-gradient(270deg, #0b3042 40%, transparent) right center / 20px 100% no-repeat local,
+      linear-gradient(90deg, #010d2080, transparent) left center / 10px 100% no-repeat scroll,
+      linear-gradient(270deg, #010d2080, transparent) right center / 10px 100% no-repeat scroll;
+    scroll-snap-type: x proximity;
+  }
+  .mh-attributes button {
+    scroll-snap-align: start;
+  }
+}
+.mh-attributes::-webkit-scrollbar {
+  display: none;
+}
+@container shop (min-width: 511px) and (max-width: 619px) {
+  .mh-market:lang(en) .mh-shelf button {
+    font-size: 12px;
+    padding-inline: 2px;
+    letter-spacing: -0.02em;
+  }
+}
+.mh-market .mh-attributes button {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: radial-gradient(ellipse, #073346 0%, #071b2430 68%, transparent 72%);
+}
+.mh-attributes svg {
+  filter: drop-shadow(0 2px 2px #010b1a);
+}
+.mh-market .mh-attributes button:disabled {
+  opacity: 0.36;
+}
+.mh-market .mh-attributes button[aria-pressed='true'] {
+  background: linear-gradient(#004250, #086b6c);
+  box-shadow: inset 0 0 9px #82f9ce55;
+  border-color: var(--ui-jade);
+}
+.mh-market .mh-attributes button[data-sort]::after {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  border: 4px solid transparent;
+  border-top-color: #fff2b2;
+  border-bottom-width: 0;
+}
+.mh-root .mh-market .mh-attributes button:is([data-pad-focus],:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 9px #31ffdf;
+}
+.mh-root .mh-attributes kbd.pad-key {
+  inset: 0 auto auto 0;
+  min-width: 14px;
+  font-size: 10px;
+  padding: 0 2px;
+}
+@media (hover: hover) {
+  .mh-market .mh-attributes button:enabled:hover {
+    border-color: var(--gold);
+  }
+}
+@container shop (max-width: 640px) {
+  .mh-filter-title {
+    display: none;
+  }
+}
+.mh-stat {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 1px 4px;
+  color: #eefbff;
+  background: #031e30b5;
+  border-radius: 5px;
+  white-space: nowrap;
+  font-size: max(12px, 0.94em);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.mh-stat svg {
+  width: 1em;
+  height: 1em;
+}
+.mh-shelf button > .mh-stat {
+  grid-column: 1 / -1;
+  justify-self: center;
 }

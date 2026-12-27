@@ -201,7 +201,14 @@ export class Hud {
       }
       return
     }
-    if (e.detail > 0) button.blur()
+    if (e.detail > 0) {
+      button.blur()
+      if (this.active === 'shop') {
+        const focus = this.panel.querySelector('[data-attr][data-pad-focus]')
+        focus?.querySelector('.pad-key')?.remove()
+        focus?.removeAttribute('data-pad-focus')
+      }
+    }
     const d = button.dataset
     if (d.close || d.open || d.lock || d.group || d.item || d.part || d.slot)
       b.sound(d.close ? 'back' : 'click')
