@@ -69,7 +69,7 @@ test('battle shadows alternate on auto, refresh on change and restore shared ren
   sun.shadow.dispose()
 })
 
-test('garden cells exclude cover from shadow draws and restore both colour detail ranges', () => {
+test('garden cells receive light without casting and restore full detail after battery mode', () => {
   const art = garden({ value: 0 })
   art.banner(4, 4, 1, 1)
   art.grass({ x: 5, z: 5, r: 1 })
@@ -80,21 +80,13 @@ test('garden cells exclude cover from shadow draws and restore both colour detai
   assert.equal(root.children.length, 2)
   const [mixed, lily] = root.children as T.Mesh[]
   assert.equal(lily.castShadow, false)
-  assert.equal(mixed.castShadow, true)
+  assert.equal(mixed.castShadow, false)
+  assert.equal(mixed.receiveShadow, true)
   const g = mixed.geometry
-  const shadowCount = () => {
-    const before = g.drawRange.count
-    Reflect.apply(mixed.onBeforeShadow, mixed, [])
-    const count = g.drawRange.count
-    Reflect.apply(mixed.onAfterShadow, mixed, [])
-    assert.equal(g.drawRange.count, before)
-    return count
-  }
-  const solid = shadowCount()
-  assert.ok(solid > 0 && solid < g.attributes.position.count)
+  assert.equal(g.drawRange.count, Infinity)
   scenery.detail(true)
-  assert.ok(g.drawRange.count > solid && g.drawRange.count < g.attributes.position.count)
-  assert.equal(shadowCount(), solid)
+  assert.ok(g.drawRange.count > 0 && g.drawRange.count < g.attributes.position.count)
+  assert.ok(root.children.every((cell) => !cell.castShadow))
   scenery.detail(false)
   assert.equal(g.drawRange.count, Infinity)
   g.dispose()

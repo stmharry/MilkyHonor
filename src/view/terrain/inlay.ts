@@ -1,3 +1,4 @@
+import type * as THREE from 'three'
 import type { Arena } from '../../sim/types.ts'
 import { FOUNTAIN_RADIUS } from '../../sim/rules.ts'
 import { sampler, tau } from './garden.ts'
@@ -5,6 +6,42 @@ import { sampler, tau } from './garden.ts'
 const { cos, sin, PI } = Math
 const ink = '#496c69', jade = '#4ca69c', brass = '#bf8c49', gold = '#f4ce7f', cream = '#ffebbb'
 const team = ['#479cc4', '#d86e54']
+
+// Read the bevel directly from the gilding in the plate. The narrow sun
+// reflection travels across brass only and needs no second floor texture.
+export function enamel(
+  material: THREE.MeshLambertMaterial,
+  arena: Arena,
+  clock: { value: number },
+  tier: { value: number },
+) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.bridgeExtent = { value: [arena.width, arena.height] }
+    shader.uniforms.lacquerTime = clock
+    shader.uniforms.lacquerTier = tier
+    shader.fragmentShader =
+      'uniform vec2 bridgeExtent; uniform float lacquerTime, lacquerTier;\n' +
+      shader.fragmentShader.replace('#include <map_fragment>', `
+        #include <map_fragment>
+        vec2 p = (vMapUv - .5) * bridgeExtent;
+        vec3 paint = diffuseColor.rgb;
+        float sun = smoothstep(-1., 1., sin(p.x*.39 + p.y*.56 + sin(p.y*.79)));
+        diffuseColor.rgb *= mix(vec3(.74, .84, .93), vec3(1.05, 1.01, .96), sun);
+        if (lacquerTier < 1.5) {
+          float metal = smoothstep(.17, .38, paint.r - paint.g) * (1. - smoothstep(5.2, 5.38, length(p)));
+          float bevel = clamp(dFdx(metal) - dFdy(metal), -.7, .7);
+          float ray = abs(fract((p.x + p.y*.39)*.055 - lacquerTime*.108) - .5);
+          float gleam = 1. - smoothstep(.0, .038, ray);
+          diffuseColor.rgb *= 1. + bevel*.32;
+          diffuseColor.rgb += vec3(.41, .29, .11) * metal * gleam * gleam;
+          if (lacquerTier < .5) {
+            vec2 cell = floor(p * vec2(9., 15.));
+            float fleck = fract(52.982 * fract(dot(cell, vec2(.06711, .00583))));
+            diffuseColor.rgb *= 1. + .055 * (fleck - .5) * (1. - smoothstep(.06, .13, fwidth(p.x)));
+          }
+        }`)
+  }
+}
 
 // Paint directly in arena coordinates. Keep the entire walkable surface at
 // y=0, including the metalwork and the recessed sockets under the pickups.
@@ -82,8 +119,8 @@ export function inlay(arena: Arena, density: number) {
     const tile = lane ? 2.5 : 1.86
     const row = lane ? 1.65 : 1.27
     const palette = lane
-      ? ['#ded2b8', '#d9ceb6', '#e2d7bf', '#dbd3bd', '#d8cdb3']
-      : ['#a7bda8', '#aebfaa', '#afc2b2', '#a2b7a9', '#b7c6b3']
+      ? ['#d1c6ae', '#ccbea5', '#d7cbb6', '#cec7ae', '#cfc3a9']
+      : ['#92aa9c', '#97b09f', '#a0b6a9', '#8da39b', '#a4b8a2']
     c.fillStyle = lane ? '#aa9c81' : '#768f87'
     c.fillRect(0, 0, w, h)
     for (let j = -Math.ceil(mid / row); j <= Math.ceil(mid / row); j++) {
@@ -167,7 +204,7 @@ export function inlay(arena: Arena, density: number) {
   }
 
   // A split ginkgo leaf with a brass midrib, repeated at several scales.
-  function fan(color: string, edge: string) {
+  function fan(color: string | CanvasGradient, edge: string) {
     c.beginPath()
     c.moveTo(0, 0)
     c.quadraticCurveTo(-0.17, -0.45, -0.51, -0.8)
@@ -230,7 +267,8 @@ export function inlay(arena: Arena, density: number) {
     c.restore()
   })
   for (const { x, z } of arena.runes) {
-    setting(x, z, 2.02, jade, 8)
+    wash(x + 0.19, z - 0.24, 2.76, '#20433e9a', 0.98)
+    setting(x, z, 2.16, '#266861', 12)
     c.save()
     c.translate(x, z)
     for (let j = 0; j < 8; j++) {
@@ -244,33 +282,51 @@ export function inlay(arena: Arena, density: number) {
     c.restore()
   }
 
-  const radius = 5.28
-  setting(w / 2, mid, radius, jade, 24)
+  // Sun boss with raised rays and folded, split ginkgo leaves. Paint the
+  // shadow first so the relief survives low resolution and battery mode.
+  const radius = 5.22
+  setting(w / 2, mid, radius, '#639784', 16)
   c.save()
   c.translate(w / 2, mid)
-  circle(0, 0, 3.78, '#74b6a4')
-  for (let j = 0; j < 12; j++) {
-    c.rotate(tau / 12)
+  const jadePool = c.createRadialGradient(-0.73, 1.3, 0.1, 0, 0, 4)
+  jadePool.addColorStop(0, '#b5c9a5')
+  jadePool.addColorStop(0.76, '#80aa99')
+  jadePool.addColorStop(1, '#537f77')
+  circle(0, 0, 3.79, jadePool)
+  const leaf = c.createLinearGradient(-0.49, -0.78, 0.49, -0.81)
+  leaf.addColorStop(0, '#b17c36')
+  leaf.addColorStop(0.33, '#efbe65')
+  leaf.addColorStop(0.51, '#ffe3a4')
+  leaf.addColorStop(0.63, '#d7a254')
+  leaf.addColorStop(1, '#f8d486')
+  for (let j = 0; j < 10; j++) {
+    c.rotate(tau / 10)
+    lozenge(2.46, 0, 1.29, 0.17, '#5b7864')
+    lozenge(2.42, 0, 1.19, 0.11, '#dcba79')
     c.save()
-    c.rotate(PI / 12)
-    lozenge(2.54, 0, 1.18, 0.44, '#467e78')
-    lozenge(2.85, 0, 0.68, 0.21, '#98d6b3')
-    c.restore()
-    c.save()
-    c.translate(0, -1.09)
-    c.scale(1.62, 2.54)
-    fan(j % 2 ? '#f2d690' : '#eabe6b', '#fff0be')
+    c.translate(0.08, -1.15)
+    c.scale(1.94, 2.38)
+    fan('#64542994', '#5f634c')
+    c.translate(-0.04, 0.048)
+    fan(leaf, '#ffe4a4')
+    c.beginPath()
+    for (const dir of [-1, 1]) {
+      c.moveTo(0, 0)
+      c.quadraticCurveTo(dir * 0.07, -0.55, dir * 0.38, -0.87)
+      c.moveTo(0, -0.25)
+      c.quadraticCurveTo(dir * 0.04, -0.71, dir * 0.14, -0.96)
+    }
+    line('#a874318c', 0.024)
     c.restore()
   }
-  circle(0, 0, 1.53, ink)
-  ring(1.43, gold, 0.1)
-  circle(0, 0, 1.24, jade)
-  for (let j = 0; j < 8; j++) {
-    c.rotate(PI / 4)
-    lozenge(0.65, 0, 0.54, 0.22, cream)
-  }
-  circle(0, 0, 0.37, brass)
-  circle(0, 0, 0.28, gold)
+  circle(0.07, -0.07, 1.57, '#6e573d')
+  circle(0, 0, 1.51, '#b57d39')
+  ring(1.41, '#ffe7aa', 0.12)
+  const sun = c.createRadialGradient(-0.58, 0.58, 0.05, 0, 0, 1.32)
+  sun.addColorStop(0, '#fff0bd')
+  sun.addColorStop(0.7, '#f2c064')
+  sun.addColorStop(1, '#c4883e')
+  circle(0, 0, 1.28, sun)
   c.restore()
 
   // Baked contact shade and leaf litter survive battery mode.
@@ -278,8 +334,9 @@ export function inlay(arena: Arena, density: number) {
     wash(random() * w, random() * h, 1.4 + 4 * random(), i % 2 ? '#fff3ae25' : '#316c8021', 0.76)
   }
   for (const { x, z, r } of arena.rocks) {
-    wash(x + 0.72, z - 0.6, r * 1.48, '#284354ad')
-    wash(x, z, r * 1.36, '#254947dc')
+    wash(x + 1.09, z - 0.86, r * 1.55, '#24465795')
+    wash(x, z, r * 1.39, '#254947dc')
+    circle(x + 0.29, z - 0.25, r + 0.06, '#2038338c')
     for (let i = 0; i < 28; i++) {
       const a = random() * tau, d = r + random() ** 2 * 2.87
       const size = 0.09 + random() * 0.18
@@ -294,6 +351,17 @@ export function inlay(arena: Arena, density: number) {
   for (const { x, z, r } of arena.brush) {
     wash(x, z, r * 1.18, '#185439d1')
     circle(x, z, r, '#396e42b8')
+  }
+  for (const side of [-1, 1]) {
+    const edge = mid + side * mid
+    const shade = c.createLinearGradient(0, edge, 0, edge - side * 2.8)
+    shade.addColorStop(0, '#173b46aa')
+    shade.addColorStop(0.4, '#1f404839')
+    shade.addColorStop(1, '#22404900')
+    c.fillStyle = shade
+    c.fillRect(0, edge, w, -side * 2.8)
+    for (let x = 0; x <= w; x += 4) wash(x + 0.36, edge, 0.92, '#11353889', 1.57)
+    wash(w / 2 + side * w / 2, mid, 3.75, '#28435457', 1.85)
   }
   return canvas
 }

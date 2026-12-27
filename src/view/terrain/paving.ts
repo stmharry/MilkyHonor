@@ -1,12 +1,14 @@
 import type {Arena,Vec,Circle} from '../../sim/types.ts'
 import {add,dir,dist,dot} from '../../sim/math.ts'
+import {fixtures} from './courts.ts'
 import {sampler,tau} from './garden.ts'
 import {floorCanvas} from './paving-cache.ts'
 
 const {cos,sin,PI}=Math
 const gold='#dfb660',ivory='#fff0bf', bronze='#89734d'
-const banks=['#b3db87','#bada95','#9ac986','#81bd7c','#79bb81','#68ab7d']
-const marbles=['#d8d5b7','#c8cbb2','#d1ceb6','#dedac1','#c6c8ae','#d4d6b9']
+const banks=['#c7d674','#b5cf77','#92bd68','#65ad6e','#499c79','#317f72']
+const limestone=['#d5ceae','#c7c8aa','#cdcbb1','#d8d3b5','#bfc3aa','#cfcfae']
+const alabaster=['#e6d6bc','#d9d2c1','#e3d9c9','#ddd7c1','#d5d1bd','#e0d6bf']
 export const margin=12
 
 // All coordinates in metres. The alpha channel carries the water mask for
@@ -20,6 +22,7 @@ function paint(arena:Arena,islands:Circle[],density:number) {
   const random=sampler(9913)
   const pick=(palette:string[])=>palette[Math.floor(random()*palette.length)]
   const {width:w,height:h}=arena, duel=arena.mode==='duel'
+  const marbles=duel?alabaster:limestone
   const canvas=document.createElement('canvas')
   canvas.width=(w+2*margin)*density
   canvas.height=(h+2*margin)*density
@@ -82,10 +85,10 @@ function paint(arena:Arena,islands:Circle[],density:number) {
 
   // Broad swathes of warm and cool grass, flecked with strokes in the
   // prevailing wind direction. The small details are deliberately clustered.
-  c.fillStyle='#8fc685'
+  c.fillStyle=duel?'#9dd1be':'#81b870'
   c.fillRect(-margin,-margin,w+2*margin,h+2*margin)
   for(let i=0;i<w*h*.061;i++) {
-    wash(random()*w,random()*h,2+random()*6,pick(banks)+'88',.69)
+    wash(random()*w,random()*h,2+random()*6,pick(banks)+'a3',.78)
   }
   // Keep the original wash and stone seeds, but draw the fine blades in
   // sixteen reusable patches. The gutter lets every tuft cross a tile edge.
@@ -104,7 +107,8 @@ function paint(arena:Arena,islands:Circle[],density:number) {
       const x=px+pattern()*tile,z=pz+pattern()*tile,s=.15+pattern()*.58
       const tuft=patch[Math.floor(pattern()*banks.length)]
       tuft.moveTo(x+s,z)
-      tuft.ellipse(x,z,s,s*.48,0,0,tau)
+      tuft.bezierCurveTo(x+s*.37,z+s*.41,x-s*.16,z+s*.37,x-s,z+s*.2)
+      tuft.bezierCurveTo(x-s*.41,z-s*.23,x+s*.11,z-s*.44,x+s,z)
       for(let k=0;k<4;k++) {
         const a=x+s*(pattern()*4-2),b=z+s*(pattern()*3-1.5)
         const blade=patch[banks.length+k%2]
@@ -133,6 +137,48 @@ function paint(arena:Arena,islands:Circle[],density:number) {
   }
   // Each original tuft took twelve draws plus fifteen for every flower.
   for(let n=count*12+Math.ceil(count/15)*15;n>0;n--)random()
+
+  // In Duel the marble spine rises above shallow jade shelves. The same
+  // polygon carries the reflected-light mask after the paint and contact pass.
+  const pools=new Path2D()
+  if(duel) {
+    const road=arena.roads.mid!
+    for(const side of [-1,1]) {
+      const edge=side<0?0:h
+      pools.moveTo(0,edge)
+      pools.lineTo(w,edge)
+      pools.lineTo(w,h/2+side*4.21)
+      for(let j=road.length-1;j>=0;j--) pools.lineTo(road[j].x,road[j].z+side*4.21)
+      pools.lineTo(0,h/2+side*4.21)
+      pools.closePath()
+    }
+    c.fillStyle='#c3c2ac'
+    c.fillRect(0,h/2-5.9,w,11.8)
+    fill('#56c1bc',pools)
+    for(const p of arena.rocks) {
+      wash(p.x,p.z,p.r*1.79,'#98e1c3d9',.92)
+      disk(p.x,p.z,p.r*1.08,'#92af78')
+    }
+    // Short reflected strokes lie under the moving water, behind the islands.
+    for(let i=0;i<110;i++) {
+      const x=random()*w, z=random()*6.9
+      disk(x,i%2?z:h-z,.18+random()*1.17,i%3?'#d9ffe941':'#11758236',.16)
+    }
+  } else {
+    // Curves of young tea and cooler furrows wrap the outcrops. The
+    // contour fades under the roads and at each objective clearing.
+    for(const {x,z,r} of arena.rocks) {
+      const a=sin(x+z)*PI
+      c.save()
+      c.translate(x,z)
+      for(let i=0;i<3;i++) {
+        const t=r+.39+i*.49, start=a+i*.27
+        arc(t,'#29684e48',.42,start,start+2.47)
+        arc(t+.11,'#c7dc656e',.21,start+.13,start+2.34)
+      }
+      c.restore()
+    }
+  }
 
   // Build one course per bend. Within a course the stones share paint
   // and bevel passes, then the inlay and moss sit above the joints.
@@ -168,12 +214,12 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     }
     function finish(angle:number) {
       for(const [color,face] of faces)fill(color,face)
-      for(const face of faces.values())line('#798f768c',.052,face)
+      for(const face of faces.values())line(duel?'#7e82796e':'#516e647d',duel ? .039 : .051,face)
       line('#fff3d3a8',.041,sun)
-      line('#8a896c82',.051,shade)
+      line('#88795867',.049,shade)
       line('#788d7855',.026,cracks)
-      line('#887a52aa',.088,rails)
-      line('#f9d986',.037,rails)
+      line('#78613dc9',duel ? .146 : .105,rails)
+      line('#ffe198',duel ? .078 : .052,rails)
       for(const center of flowers) {
         c.save()
         c.translate(center.x,center.z)
@@ -202,10 +248,18 @@ function paint(arena:Arena,islands:Circle[],density:number) {
   }
   function road(route:Vec[],width:number) {
     path(route)
-    line('#5384654d',width+1.37)
-    line('#aabd81',width+.84)
-    line('#6f956f',width+.21)
-    line('#9aab88',width)
+    if(duel) {
+      line('#1a576286',width+2.31)
+      line('#215f66',width+1.36)
+      line('#61897f',width+.94)
+      line('#bead86',width+.68)
+      line('#f9e4b6',width+.37)
+    } else {
+      line('#2c594a55',width+1.56)
+      line('#95b366',width+.91)
+      line('#446f59',width+.28)
+      line('#9aab88',width)
+    }
     // Interpolate mitered cross sections to keep joints connected through
     // bends, including the split at the main garden entrances.
     const frames=route.map((p,i)=>{
@@ -216,7 +270,7 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     })
     const lanes=[0,.085,.32,.68,.915,1].map(t=>(t-.5)*width)
     for(let i=1;i<route.length;i++) {
-      const a=route[i-1],b=route[i],n=Math.max(2,Math.round(dist(a,b)/1.7))
+      const a=route[i-1],b=route[i],n=Math.max(2,Math.round(dist(a,b)/(duel?2.45:1.97)))
       function corner(t:number,u:number) {
         const p=add(a,frames[i-1],u),q=add(b,frames[i],u)
         return {x:p.x+(q.x-p.x)*t,z:p.z+(q.z-p.z)*t}
@@ -229,16 +283,36 @@ function paint(arena:Arena,islands:Circle[],density:number) {
         const count=n+(row%2)
         for(let k=1;k<=count;k++) {
           const end=k===count?1:(k-(row%2)*.5+(random()-.5)*.25)/n
-          stones.slab([corner(start,l),corner(end,l),corner(end,r),corner(start,r)],border?pick(['#b8bc94','#c3c4a0','#aeb597']):pick(marbles))
+          const color=border?pick(duel?['#bcac88','#c9c0a4','#cdc09b']:['#97a581','#afb18c','#95a58a']):pick(marbles)
+          stones.slab([corner(start,l),corner(end,l),corner(end,r),corner(start,r)],color)
           if(border) {
             const t=(r+l)*.5,p=corner(start+.012,t),q=corner(end-.012,t)
             stones.rails.moveTo(p.x,p.z)
             stones.rails.lineTo(q.x,q.z)
-          } else if(row===2 && k%3===1)stones.flowers.push(corner((start+end)*.5,0))
+          } else if(!duel&&row===2&&k%4===1)stones.flowers.push(corner((start+end)*.5,0))
           start=end
         }
       }
       stones.finish(angle)
+      // The paired inlays aim along the route. Leave the centre of the lane
+      // empty for the moving units and their selection rings.
+      for(const side of [-1,1]){
+        const mark=corner(.5,side*width*.37)
+        c.save()
+        c.translate(mark.x,mark.z)
+        c.rotate(angle)
+        c.scale(i<=route.length/2?1:-1,side)
+        c.beginPath()
+        c.moveTo(-1.44,.17)
+        c.bezierCurveTo(-.51,.21,-.32,-.56,.81,.03)
+        c.bezierCurveTo(.18,.11,-.28,.54,-1.44,.17)
+        fill(duel?'#c7a05b90':'#638970a6')
+        line('#fff1cdb5',.052)
+        diamond(.96,.025,.119,'#b28b44')
+        diamond(.96,.025,.062,'#ffecbb')
+        c.restore()
+      }
+      if(duel)continue
       // Little tongues of moss and a paired leaf scroll crossing the joints.
       for(const side of [-1,1]) for(let k=0;k<n;k++) {
         const t=random(),p=corner(t,side*width*.5)
@@ -299,7 +373,8 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     c.save()
     c.translate(p.x,p.z)
     c.scale(r,r)
-    disk(0,0,1.02,'#718d76')
+    disk(0,.049,1.05,'#174d526f')
+    disk(0,0,1.025,'#4e776c')
     for(let i=0;i<20;i++) {
       c.rotate(tau/20)
       fill(pick(marbles),stone)
@@ -332,11 +407,12 @@ function paint(arena:Arena,islands:Circle[],density:number) {
   for(const p of arena.structures) {
     rosette(p,p.kind==='crystal'?(duel?3.22:5.22):2.22,teams[p.team],p.kind==='crystal')
   }
-  if(duel) rosette({x:w/2,z:h/2},3.27,'#89a891')
+  if(duel) for(const rally of arena.runes) rosette(rally,3.27,'#6d978f')
   arena.bases.forEach((p,i)=>rosette(p,duel?3.42:4.65,teams[i],true))
   for(const p of arena.camps) {
     if(['overlord','tyrant','sprite'].includes(p.kind))continue
-    wash(p.x,p.z,4.77,'#dfcf96dc')
+    wash(p.x,p.z,4.6,'#d2c48aaa')
+    wash(p.x+.18,p.z-.19,3.18,'#15483cde')
     rosette(p,2.47,p.kind==='red'?teams[1]:p.kind==='blue'?teams[0]:'#90aa71')
   }
 
@@ -356,21 +432,25 @@ function paint(arena:Arena,islands:Circle[],density:number) {
       line('#44886677',.68)
       line('#e5d99f',.28)
     }
-    c.fillStyle=mask?'#0000009c':'#42bbbe'
+    c.fillStyle=mask?'#0000009c':'#218d99'
     c.fill('evenodd')
     if(!mask)line('#b7f3d4',.096)
+    if(duel&&mask)fill('#0000009c',pools)
     if(arena.river.length) {
       path(arena.river)
       const width=arena.riverWidth
       if(mask)line('#0000009c',width)
       else {
-        line('#376f6263',width+.74)
+        line('#1c665e59',width+2.1)
+        line('#9dba6c',width+1.53)
+        line('#407761',width+.97)
+        line('#89ab75',width+.68)
         line('#e6d59d',width+.36)
         line('#baf3dc',width+.105)
         line('#66d3c5',width)
         line('#43bfbb',width-.77)
-        line('#36aeb6',width-2.03)
-        line('#329eae',width-4)
+        line('#279fa4',width-2.03)
+        line('#208293',width-4)
       }
     }
   }
@@ -379,7 +459,18 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     if(p.kind!=='tyrant'&&p.kind!=='overlord')continue
     c.save()
     c.translate(p.x,p.z)
-    wash(0,0,4.03,'#186483e6')
+    disk(0,.16,4.68,'#15444b9c')
+    disk(0,0,3.73,'#267d8b')
+    wash(0,0,3.67,'#104e69eb')
+    const accent=p.kind==='tyrant'?'#ffd572':'#af9ada'
+    for(let j=0;j<5;j++) {
+      c.rotate(tau/5)
+      c.beginPath()
+      c.moveTo(0,.61)
+      c.bezierCurveTo(1.08,1.13,.16,2.04,-1.41,1.77)
+      line(accent+'94',.094)
+      line('#e2fbe7b5',.041)
+    }
     arc(3.62,'#8ce6cf',.1)
     for(let i=0;i<12;i++) {
       c.rotate(PI/6)
@@ -390,6 +481,17 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     }
     c.restore()
   }
+
+  // Short cast washes point away from the key light. Ground the lanterns
+  // even when units and buildings are the only live shadow casters.
+  function pedestal(x:number,z:number,r:number){
+    wash(x+.38,z-.31,1.41*r,'#174f52a3',.88)
+    wash(x,z,r,'#15483cde')
+  }
+  const {gates,banners,braziers}=fixtures(arena)
+  for(const {p} of gates)pedestal(p[0],p[2],duel?2.68:3.48)
+  for(const {x,z} of banners)pedestal(x,z,.55)
+  for(const {x,z} of braziers)pedestal(x,z,.75)
 
   // Baked occlusion holds scenery to the ground even with shadows disabled.
   for(const {x,z,r} of islands) {

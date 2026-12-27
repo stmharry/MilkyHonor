@@ -7,12 +7,12 @@ export function sampler(seed: number) {
 }
 export type Point = [number, number, number]
 const { sin, cos } = Math
-const offset = ([x, y, z]: Point, a: number, r: number, h = 0): Point => [
+export const offset = ([x, y, z]: Point, a: number, r: number, h = 0): Point => [
   x + r * cos(a),
   y + h,
   z + r * sin(a),
 ]
-const lift = ([x, y, z]: Point, h: number): Point => [x, y + h, z]
+export const lift = ([x, y, z]: Point, h: number): Point => [x, y + h, z]
 const colors = new Map<number, THREE.Color>()
 function dye(tint: number) {
   let color = colors.get(tint)
@@ -22,7 +22,7 @@ function dye(tint: number) {
 
 // Flat faces share a single material. Positive motion weights mark wind-blown
 // tips. Negative weights encode the fall distance along each curtain of water.
-class Batch {
+export class Batch {
   // A single growable typed array keeps the build-time heap close to
   // the size of the uploaded vertex data, even in a full classic arena.
   private data = new Float32Array(7 * 1024)
@@ -63,8 +63,8 @@ class Batch {
   }
   finish(material: THREE.Material) {
     const g = new THREE.BufferGeometry()
-    // One colour draw per cell. Only the solid prefix (cliffs, trees, banners,
-    // buildings) needs a shadow. Keep optional leaves and blades at the end.
+    // One colour draw per cell. The cover stays in the essential range so that
+    // changing detail never removes the silhouette of a stealth patch.
     const essential = this.count + (this.cover?.count ?? 0)
     const data = new Float32Array(essential + (this.detail?.count ?? 0) + (this.cover?.detail?.count ?? 0))
     let offset = 0
@@ -82,16 +82,7 @@ class Batch {
     g.boundingSphere!.radius += 0.25
     const mesh = new THREE.Mesh(g, material)
     mesh.receiveShadow = true
-    const solid = this.count / 7
-    mesh.castShadow = solid > 0
-    if (solid > 0 && solid < data.length / 7) {
-      let visible = Infinity
-      mesh.onBeforeShadow = () => {
-        visible = g.drawRange.count
-        g.setDrawRange(0, solid)
-      }
-      mesh.onAfterShadow = () => g.setDrawRange(0, visible)
-    }
+    mesh.castShadow = false
     return { mesh, essential: essential / 7 }
   }
 }
@@ -102,7 +93,9 @@ export function garden(clock: { value: number }) {
   const cells = new Map<string, Batch>()
   const islands: Circle[] = []
   function at(x: number, z: number) {
-    const key = Math.floor(x / 20) + ',' + Math.floor(z / 20)
+    // Align the split with the 16 m centreline of the narrow arena, so
+    // each parapet and the islands behind it share a row.
+    const key = Math.floor((x + 4) / 28) + ',' + Math.floor((z + 8) / 24)
     let b = cells.get(key)
     if (!b) cells.set(key, (b = new Batch()))
     return b
@@ -216,110 +209,195 @@ export function garden(clock: { value: number }) {
       q = next
     }
   }
+  // The canopy is a set of staggered, flattened boughs. A dark underside,
+  // a broken sunlit edge and a different silhouette for each family read
+  // even when the camera sees the tree almost entirely from above.
   const palettes = [
-    [0x24745e, 0x49a66a, 0x87c954, 0xc1e75c],
-    [0x24615b, 0x248f7b, 0x47b987, 0x92da74],
-    [0xb54858, 0xe96665, 0xff997a, 0xffce8e],
-    [0xbc6645, 0xe78c43, 0xffbf4f, 0xffdf79],
-    [0x94506a, 0xde7189, 0xffa5ae, 0xffdbbb],
+    [0x174c49, 0x307856, 0x74ae4c, 0xc7dc62],
+    [0x103f43, 0x196358, 0x389574, 0x99cb76],
+    [0x872e27, 0xbe4930, 0xeb7534, 0xffc968],
+    [0xa95120, 0xdb8120, 0xf3b52d, 0xffe477],
+    [0x904249, 0xcb6662, 0xf7a582, 0xffe1b8],
   ]
   function tree(p: Point, s: number, theme: number) {
     const b = at(p[0], p[2]),
-      palette = palettes[theme],
+      palette = palettes[theme]
+    const pine = theme < 2,
       a = random() * tau
-    const fork = offset(p, a, 0.18 * s, 0.76 * s)
-    stem(b, p, fork, 0.21 * s, 0.12 * s, 0x895645)
-    for (let i = 0; i < 5; i++) {
+    const bend = offset(p, a, 0.23 * s, 0.56 * s)
+    const fork = offset(bend, a + 2.52, 0.32 * s, 0.51 * s)
+    stem(b, p, bend, 0.23 * s, 0.14 * s, 0x593833)
+    stem(b, bend, fork, 0.15 * s, 0.09 * s, 0x82513b)
+    for (let i = 0; i < 6; i++) {
       const angle = a + 2.4 * i
-      const q = offset(fork, angle, (i === 4 ? 0 : 0.66) * s, (i === 4 ? 0.87 : 0.17 + i * 0.13) * s)
-      stem(b, fork, q, 0.105 * s, 0.055 * s, 0x84574c)
-      const r = (0.57 + 0.25 * random()) * s
-      mass(b, lift(q, -0.19 * s), r, 0.87 * r, palette[0], palette[1], true)
-      for (let j = 0; j < 3; j++) {
-        const theta = angle + 2.09 * j
-        const tip = offset(q, theta, 0.55 * r, r * (0.01 + 0.24 * random()))
-        mass(j === 2 ? b.extra() : b, tip, r * 0.58, r * 0.54, palette[1], palette[j === 2 ? 1 : 2], true, 5)
-        for (let k = 0; k < 3; k++) {
-          const dir = theta + k * 1.8
-          leaf(
-            b.extra(),
-            offset(tip, dir, 0.21 * r, 0.45 * r),
-            dir,
-            0.22 * r,
-            0.08 * r,
-            0.068 * r,
-            palette[3],
-            0.12,
-          )
+      const start = i < 3 ? bend : fork
+      const q = offset(p, angle, (i === 5 ? 0.07 : 0.85 - i * 0.063) * s, (0.78 + i * 0.196) * s)
+      const elbow = offset(q, angle, -0.19 * s, -0.28 * s)
+      stem(b, start, elbow, 0.089 * s, 0.058 * s, 0x624032, 4)
+      stem(b, elbow, q, 0.06 * s, 0.024 * s, 0x784838, 4)
+      const r = (0.67 + random() * 0.25) * s,
+        h = r * (pine ? 0.48 : 0.79)
+      const edge: Point[] = [],
+        top: Point[] = []
+      for (let j = 0; j < 10; j++) {
+        const t = angle + (j * tau) / 10
+        const w = r * (j % 2 ? 0.68 : 1) * (0.86 + 0.22 * random())
+        edge.push(offset(q, t, w, h * (0.09 + random() * 0.18)))
+        top.push(offset(q, t, w * (pine ? 0.63 : 0.79), h * (0.54 + random() * 0.31)))
+      }
+      for (let j = 0; j < 10; j++) {
+        const k = (j + 1) % 10,
+          light = 0.76 + random() * 0.37
+        b.tri(lift(q, -0.12 * r), edge[j], edge[k], palette[0], 0.35, light)
+        b.quad(edge[j], edge[k], top[k], top[j], palette[1], light * 0.58, light * 1.25)
+        b.tri(lift(q, h), top[j], top[k], palette[2], i < 2 ? 0.8 : 1.24, light)
+        if (j % 2) continue
+        const tip = top[j],
+          t = angle + (j * tau) / 10
+        if (pine) {
+          for (let n = -1; n <= 1; n++)
+            leaf(b.extra(), tip, t + n * 0.73, r * 0.47, 0.095 * r, r * 0.14, palette[3], 0.17)
+        } else {
+          // Fan leaves, with a small cleft cut into each gold rim.
+          const base = offset(tip, t, -0.1 * r, 0.01)
+          for (let n = -1; n <= 1; n++) {
+            const u = t + n * 1.05,
+              l = r * (0.38 + random() * 0.19)
+            const notch = offset(base, u, l * 0.77, l * 0.48)
+            for (const side of [-1, 1]) {
+              const end = offset(base, u + side * 0.29, l, l * 0.51)
+              b.extra().tri(base, notch, end, palette[3], 0.61, 1.24, 0, 0.25)
+              b.extra().tri(
+                base,
+                end,
+                offset(base, u + side * 0.67, l * 0.82, l * 0.29),
+                palette[3],
+                0.66,
+                1.06,
+                0,
+                0.25,
+              )
+            }
+          }
         }
       }
     }
   }
 
+  // Reuse each outcrop's angular outline through the strata. Paired rows
+  // form the shadow under each lip, keeping the seam continuous on corners.
+  function limestone(b: Batch, p: Point, r: number, h: number, tea: boolean) {
+    const phase = random() * tau,
+      n = tea ? 15 : 10
+    const steps = tea ? 3 : 2
+    const prev: Point[] = [],
+      widths: number[] = [],
+      angles: number[] = []
+    for (let i = 0; i < n; i++) {
+      const a = phase + ((i + random() * 0.26) * tau) / n
+      angles.push(a)
+      widths.push(r * (tea ? 0.96 + 0.091 * sin(3 * a) : 0.93 + 0.12 * random()))
+      prev.push(offset(p, a, widths[i]))
+    }
+    function course(width: number, level: number, tint: number, shade: number, light: number) {
+      const next = angles.map((a, i) =>
+        offset(p, a, widths[i] * width, level * h + sin(a * 2 + phase) * h * 0.038),
+      )
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n,
+          f = 0.91 + 0.14 * cos(angles[i] * 5)
+        b.quad(prev[i], prev[j], next[j], next[i], tint, shade * f, light * f)
+      }
+      for (let i = 0; i < n; i++) prev[i] = next[i]
+    }
+    for (let i = 0; i < steps; i++) {
+      const d = 1 - i * 0.196,
+        y = (i + 1) / steps
+      course(d - 0.052, y - 0.15, i === 0 ? 0x638486 : 0x9baf98, 0.34, 1.04)
+      course(d, y - 0.095, tea ? 0x396848 : 0xc5bea0, 0.58, 1.1)
+      if (tea) {
+        course(d - 0.026, y, 0x459247, 0.46, 1.25)
+        course(d - 0.133, y, 0xa2c940, 1.25, 0.74)
+        course(d - 0.16, y - 0.07, 0x336b4c, 1, 0.46)
+        course(d - 0.218, y - 0.067, 0xc2ae67, 0.89, 0.51)
+      } else {
+        course(d - 0.073, y, i === 1 ? 0x8cab5a : 0xabc071, 1.25, 0.89)
+        course(d - 0.21, y + 0.012, 0x709352, 0.95, 0.49)
+      }
+    }
+    const peak = lift(p, h)
+    for (let i = 0; i < n; i++) b.tri(peak, prev[i], prev[(i + 1) % n], 0x54834c, 0.45, 0.9)
+  }
+
   function rock({ x, z, r }: Circle, index: number) {
     const b = at(x, z),
-      h = Math.min(1.64, 0.61 * r + 0.35)
-    const c = pick([0x889d98, 0x789399, 0x9ca89a, 0xa8afa3])
-    mass(b, [x, -0.19, z], r, h + 0.19, c, 0xb2c095, false, 9)
-    const high: Point = [x - 0.19 * r, h * 0.59, z - 0.26 * r]
-    mass(b, high, r * 0.67, h * 0.7, 0xb8bbaa, index % 3 ? 0x93bf67 : 0xe3d9b4)
-    for (let i = 0; i < 5; i++) {
-      const a = (i * tau) / 5 + index,
-        p = offset([x, -0.11, z], a, 0.83 * r)
-      const s = r * (0.21 + 0.13 * random())
-      mass(b, p, s, Math.min(0.82, s * 1.32), c, i % 2 ? 0x87b761 : 0xcaceaf, false, 5)
-      tuft(p[0], 0.03, p[2], Math.min(0.62, 0.24 * r), i % 2 === 0)
+      h = Math.min(1.63, 0.5 * r + 0.3)
+    const tea = index % 5 === 2 || index % 5 === 4
+    limestone(b, [x, -0.12, z], r, h + 0.12, tea)
+    const theme = [1, 3, 0, 1, 0, 3, 1, 0][index % 8]
+    if (index % 3 !== 2) tree([x, h * 0.93, z], Math.min(0.91, r * 0.38), theme)
+    else {
+      const cap: Point = [x, h * 0.86, z]
+      mass(b, cap, r * 0.45, h * 0.42, 0x58804f, 0x93be58, true)
+      tuft(x, h * 1.21, z, 0.52, true)
     }
-    if (index % 3 !== 2 && r > 1.05)
-      tree([high[0], h * 1.13, z - 0.08 * r], Math.min(0.97, r * 0.46), [0, 1, 0, 2, 1, 4, 3][index % 7])
-    else tuft(high[0], h * 1.25, high[2], 0.5, true)
-    for (let i = 0; i < 3; i++)
-      vine(b, [x + (0.25 * i - 0.29) * r, h * 0.93, z + 0.83 * r], h * (0.53 + 0.25 * random()), i)
+    for (let i = 0; i < 4; i++) {
+      const a = (i * tau) / 4 + index,
+        p = offset([x, -0.11, z], a, 0.85 * r)
+      const s = r * (0.17 + 0.12 * random())
+      mass(b, p, s, Math.min(0.88, s * 1.45), 0x81958f, i % 2 ? 0x80a957 : 0xcaceaf, false, 5)
+      if (i % 2 === 0) tuft(p[0], 0.03, p[2], Math.min(0.55, 0.23 * r), i === 0)
+      if (i < 2) vine(b, offset([x, h * 0.92, z], a, 0.79 * r), h * 0.72, i)
+    }
   }
 
   function grass({ x, z, r }: Circle) {
     const b = at(x, z).groundCover()
     // Group blades into sheaves with a dark heart and fresh tips. Keep
     // their roots inside the visibility circle, with shorter perimeter tufts.
-    for (let i = 0; i < Math.PI * r * r * 6; i++) {
+    for (let i = 0; i < Math.PI * r * r * 5; i++) {
       const d = Math.sqrt(random()),
         a = random() * tau
-      const p = offset([x, 0.004, z], a, d * r)
+      const p = offset([x, 0.004, z], a, d * (r - 0.08))
       const h = (0.61 + 0.49 * random()) * (1 - 0.35 * Math.pow(d, 6))
-      const color = pick([0x68bd59, 0x8ecd4e, 0x40b467, 0x55bd6a, 0x95d953])
+      const sun = sin(p[0] * 2.4 + sin(p[2] * 1.5)) + cos(p[2] * 2.8)
+      const color = sun > 0.82 ? 0x9cc743 : sun > -0.48 ? 0x56b947 : 0x21955d
       for (let j = 0; j < 5; j++) {
         const angle = j * 2.4 + a
         const foot = offset(p, angle, 0.056)
-        const mid = offset(foot, angle, 0.075, h * 0.52)
-        const tip = offset(p, angle, 0.17 + random() * 0.19, h * (0.73 + random() * 0.46))
-        const l = offset(mid, angle + 1.57, 0.072),
-          right = offset(mid, angle - 1.57, 0.072)
+        const mid = offset(foot, angle, 0.094, h * 0.54)
+        const tip = offset(p, angle, 0.21 + random() * 0.18, h * (0.73 + random() * 0.46))
+        const l = offset(mid, angle + 1.57, 0.096),
+          right = offset(mid, angle - 1.57, 0.096)
         const blades = j < 3 ? b : b.extra()
-        blades.tri(foot, l, right, color, 0.19, 0.84, 0, 0.34)
-        blades.tri(tip, l, right, color, 1.57, 0.84, 1, 0.34)
+        blades.tri(foot, l, right, color, 0.12, 0.71, 0, 0.34)
+        blades.tri(tip, l, right, color, 1.7, 0.71, 1, 0.34)
       }
-      if (i % 8 === 0) {
-        const q = lift(p, h * 1.03)
-        b.tri(offset(q, 0, 0.047), offset(q, Math.PI, 0.047), lift(q, 0.25), 0xffed95, 0.84, 1.25, 0.82, 1)
+      if (i % 6 === 0) {
+        const q = lift(p, h * 0.99)
+        const tip = offset(q, 0.28, 0.16, 0.29)
+        b.tri(q, offset(q, 0, 0.06), tip, 0xd7ee78, 0.84, 1.25, 0.82, 1)
+        b.tri(tip, offset(q, 0, 0.03, 0.12), offset(q, 0, 0.18, 0.16), 0xffe28d, 1.23, 0.91, 1, 0.89)
       }
     }
   }
   function lily(x: number, z: number, r: number, flower: boolean) {
     const b = at(x, z).groundCover(),
-      p: Point = [x, 0.028 + random() * 0.034, z],
+      p: Point = [x, 0.023 + random() * 0.018, z],
       a = random() * tau
     for (let i = 0; i < 10; i++) {
       b.tri(
         p,
         offset(p, a + i * 0.56, r, 0.022),
         offset(p, a + (i + 1) * 0.56, r, 0.022),
-        0x54ad71,
-        0.65,
-        i % 2 ? 1 : 1.14,
+        i % 2 ? 0x3c9161 : 0x50a86a,
+        0.52,
+        1.25,
       )
     }
     if (flower) {
-      for (let i = 0; i < 8; i++) leaf(b, lift(p, 0.025), a + i * 0.79, r * 0.7, 0.21 * r, 0.54 * r, 0xff91ae)
+      for (let i = 0; i < 8; i++)
+        leaf(b, lift(p, 0.025), a + i * 0.79, r * 0.87, 0.28 * r, 0.68 * r, 0xff81a8)
       bloom(b, lift(p, 0.38 * r), 0.53 * r, 0xffebdf)
     }
   }
@@ -328,18 +406,39 @@ export function garden(clock: { value: number }) {
       b = at(x, z)
     const t = far ? 0x599aa1 : pick([0x657e84, 0x6f8e8a, 0x90a496])
     if (!far) islands.push({ x, z, r })
-    mass(b, p, r, h + 0.42, t, far ? 0x85b7a0 : 0x91bd64, false, 9)
-    if (far) return
-    mass(b, [x, h * 0.66, z], r * 0.81, h * 0.37, 0x99aa88, 0x96c85e)
+    if (far) {
+      mass(b, p, r, h + 0.42, t, 0x85b7a0, false, 8)
+      return
+    }
+    limestone(b, p, r, h + 0.42, index % 3 === 1)
     for (let i = 0; i < 4; i++) {
       const a = i * 1.57 + index
       const q = offset(p, a, r * 0.76)
       mass(b, q, r * 0.49, h * (0.47 + 0.41 * random()) + 0.4, t, 0x97b662)
     }
     if (index % 3 !== 1)
-      tree([x, h * 0.96, z], Math.min(h * 0.69, r * 0.67, 1.83), [1, 0, 3, 0, 4, 1, 2][index % 7])
+      tree([x, h * 0.96, z], Math.min(h * 0.69, r * 0.67, 1.83), [1, 0, 3, 0, 3, 1, 3][index % 7])
     for (let i = 0; i < 3; i++)
       vine(b, [x + (0.45 * i - 0.42) * r, h * 0.92, z + 0.86 * r], Math.min(h * 0.87, 2.2), i * 1.7)
+  }
+  // Short, broken arcs group the impact ripples without another transparent pass.
+  function ripple(b: Batch, p: Point, r: number, phase: number) {
+    for (let i = 0; i < 16; i++) {
+      if (i === 0 || i === 6 || i === 11) continue
+      const a = phase + (i * tau) / 16,
+        d = a + tau / 16
+      b.quad(
+        offset(p, a, r),
+        offset(p, d, r),
+        offset(p, d, r + 0.044),
+        offset(p, a, r + 0.044),
+        0x94ebe0,
+        0.75,
+        1,
+        -1 - i * 0.1,
+        -1.1 - i * 0.1,
+      )
+    }
   }
   function falls(x: number, z: number, width: number, h: number) {
     const b = at(x, z)
@@ -359,11 +458,13 @@ export function garden(clock: { value: number }) {
       [h * 0.59, 0.65],
       [0.045, 0.79],
     ]
-    for (let i = 0; i < 17; i++) {
-      const left = x + width * (i / 17 - 0.5),
-        right = left + width / 17
-      const c = pick([0xa4f8f4, 0x6bdcdf, 0x50cbd6, 0x7feaec])
-      const dz = random() * 0.13
+    const strips = 23
+    for (let i = 0; i < strips; i++) {
+      const left = x + width * (i / strips - 0.5),
+        right = left + width / strips + 0.018
+      const c = pick([0xa4f8f4, 0x55cdda, 0x40b3c2, 0x77e3e7])
+      const dz = random() * 0.09
+      const strength = 0.9 + 0.13 * cos(i * 0.62)
       for (let j = 1; j < profile.length; j++) {
         const [y1, z1] = profile[j - 1],
           [y2, z2] = profile[j]
@@ -373,11 +474,16 @@ export function garden(clock: { value: number }) {
           [right, y2, z + z2 + dz],
           [left, y2, z + z2 + dz],
           c,
-          1,
-          1,
+          strength,
+          strength,
           y1 - h - 1,
           y2 - h - 1,
         )
+      }
+      if (i % 4 === 1) {
+        const impact: Point = [left, 0.022 + i * 0.001, z + 0.97]
+        ripple(b, impact, 0.71, i)
+        ripple(b.extra(), impact, 1.04, i + 0.5)
       }
       mass(
         b,
@@ -399,7 +505,7 @@ export function garden(clock: { value: number }) {
     // The front half is flush with the lane so the exit is easy to read.
     for (let i = -10; i < 10; i++) {
       const a = angle + i * 0.123,
-        d = a + 0.119
+        d = a + 0.123
       for (const ring of [0.79, 0.986]) {
         const inside = offset(p, a, r * ring),
           outside = offset(p, d, r * ring)
@@ -429,20 +535,25 @@ export function garden(clock: { value: number }) {
     for (let i = -2; i <= 2; i++) {
       const a = angle + i * 0.492,
         q = offset(p, a, 0.897 * r, 0.08)
-      for (let j = 0; j < 8; j++) leaf(b, q, j * 0.785, 0.31, 0.104, 0.23, 0xffce69)
-      bloom(b, lift(q, 0.22), 0.29, 0xfff4df)
+      for (let j = 0; j < 8; j++) leaf(b, q, j * 0.785, 0.46, 0.18, 0.34, 0xffbe5a)
+      bloom(b, lift(q, 0.28), 0.34, 0xfff4df)
       for (let j = -1; j <= 1; j++) {
         // Thin arcing streams with travelling highlights.
         const aim = a + Math.PI + j * 0.8
-        let prev = lift(q, 0.27)
+        let prev = lift(q, 0.37)
+        if (!j) {
+          const impact = offset(q, aim, 0.66, 0.002)
+          ripple(b, impact, 0.26, i)
+          ripple(b, impact, 0.43, i + 1)
+        }
         for (let k = 1; k <= 8; k++) {
           const t = k / 8
-          const next = offset(q, aim, t * 0.66, 0.27 * (1 - t) + 2.84 * t * (1 - t))
+          const next = offset(q, aim, t * 0.66, 0.37 * (1 - t) + 3.54 * t * (1 - t))
           b.quad(
-            offset(prev, 0, 0.027),
-            offset(prev, Math.PI, 0.027),
-            offset(next, Math.PI, 0.027),
-            offset(next, 0, 0.027),
+            offset(prev, aim + 1.57, 0.039),
+            offset(prev, aim - 1.57, 0.039),
+            offset(next, aim - 1.57, 0.034),
+            offset(next, aim + 1.57, 0.034),
             0x65ede6,
             1,
             1,
@@ -497,9 +608,10 @@ export function garden(clock: { value: number }) {
           #include <begin_vertex>
           fall=vec2(-motion,position.x);
           if(motion>0.) {
-            float gust=sin(position.x*1.7+position.z*.91+gardenTime*2.4);
-            transformed.x+=motion*(.06+.082*gust);
-            transformed.z+=motion*.067*sin(position.x*3.2+gardenTime*3.2+gust);
+            float front=position.x*.78+position.z*.41+gardenTime*1.92;
+            float gust=sin(front+.72*sin(position.z*1.3+gardenTime*.83));
+            transformed.x+=motion*(.052+.125*gust);
+            transformed.z+=motion*.069*sin(position.x*2.7+gardenTime*2.75+gust);
           }`,
         )
       shader.fragmentShader =
@@ -508,8 +620,9 @@ export function garden(clock: { value: number }) {
           '#include <opaque_fragment>',
           `
           if(fall.x>0.) {
-            float wave=sin(fall.x*5.-gardenTime*9.+sin(fall.y*17.)*3.);
-            outgoingLight=mix(diffuseColor.rgb,vec3(.88,1.,1.),.08+.56*smoothstep(.64,1.,wave));
+            float wave=sin(fall.x*4.4-gardenTime*8.7+sin(fall.y*4.1)*1.4);
+            wave+=.32*sin(fall.x*8.3-gardenTime*13.2+fall.y*21.);
+            outgoingLight=mix(diffuseColor.rgb,vec3(.88,1.,1.),.065+.61*smoothstep(.54,1.24,wave));
           }
           #include <opaque_fragment>`,
         )
