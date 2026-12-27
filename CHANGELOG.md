@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.4 · 2026-12-27
+
+- 新增雲端主機，朋友在不同網路也能用四位數房號對戰。主機重啟後保留戰報。
+- Fish Audio 只需設定金鑰就有男主播和女解說，兩人的聲音都可自訂。
+- Play across networks with a four-digit code on the new Fly.io host. Match reports survive a restart.
+- A Fish Audio key now enables both commentators. Hosts can still choose either voice.
+- 新增云端主机，朋友在不同网络也能用四位数房号对战。主机重启后保留战报。
+- Fish Audio 只需设置密钥就有男主播和女解说，两人的声音都可以自定义。
+
 ## 2.5.3 · 2026-12-27
 
 - 修正 Safari 與 Chrome 的 Joy-Con 按鍵。雙手把用 A 確認或普攻，B 返回或取消瞄準，X 推塔，Y 補刀。

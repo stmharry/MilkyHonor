@@ -1,0 +1,43 @@
+app = "honor-of-naiwa"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "7865"
+  HOST = "0.0.0.0"
+  HOME = "/data"
+  TTS_CACHE_DIR = "/data/tts"
+  MILKY_HOSTS = "honor-of-naiwa.stmharry.io"
+  FISH_AUDIO_MODEL = "s3-pro"
+
+[[mounts]]
+  source = "milky_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 7865
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 60
+    hard_limit = 80
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/health"
+    [http_service.checks.headers]
+      Host = "honor-of-naiwa.stmharry.io"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

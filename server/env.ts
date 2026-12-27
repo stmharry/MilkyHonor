@@ -7,6 +7,7 @@ import type { Mood, Speaker } from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
 
 export const defaultFishModel = 's3-pro'
+export const defaultFishVoice = '93b2e60807e346c0ab19ead0cdec28f5'
 export const defaultFishCohost = '1593f893ae4943448d0123ed72b28524'
 
 export interface FishConfig {
@@ -14,7 +15,8 @@ export interface FishConfig {
   model: string
   latency: 'normal' | 'balanced'
   voice?: string
-  voices?: Partial<Record<Lang, string>>
+  // A null override requests the model's own voice instead of the automatic lead.
+  voices?: Partial<Record<Lang, string | null>>
   cohosts?: Partial<Record<Lang | 'shared', readonly string[]>>
 }
 
@@ -64,27 +66,25 @@ export function loadFishConfig(
       .map((id) => id.trim())
       .filter((id) => /^[\da-f]{32}$/i.test(id) && safeSetting(id))
 
+  const disabled = (value?: string) => value === '' || value?.toLowerCase() === 'off'
+  const sharedVoice = setting('FISH_AUDIO_VOICE')
   const masks: NonNullable<FishConfig['cohosts']> = {}
   for (const lang of ['shared', 'tw', 'cn', 'en'] as const) {
     const suffix = lang === 'shared' ? '' : `_${lang.toUpperCase()}`
-    const [lead, ...extras] = ids(get('FISH_AUDIO_VOICE' + suffix))
-    if (lead) {
-      if (lang === 'shared') config.voice = lead
-      else {
-        config.voices ??= {}
-        config.voices[lang] = lead
-      }
+    const voice = lang === 'shared' ? sharedVoice ?? defaultFishVoice : setting('FISH_AUDIO_VOICE' + suffix)
+    const [lead, ...extras] = ids(voice ?? '')
+    if (lang === 'shared') {
+      if (lead) config.voice = lead
+    } else if (lead || (sharedVoice === undefined && disabled(voice))) {
+      config.voices ??= {}
+      config.voices[lang] = lead ?? null
     }
     const cohost = setting('FISH_AUDIO_COHOST' + suffix)
     const explicit = ids(cohost ?? '')
     if (explicit.length || extras.length) {
       config.cohosts ??= {}
       config.cohosts[lang] = explicit.length ? explicit : extras
-    } else if (
-      cohost === '' ||
-      cohost?.toLowerCase() === 'off' ||
-      lead?.toLowerCase() === defaultFishCohost
-    ) {
+    } else if (disabled(cohost) || lead?.toLowerCase() === defaultFishCohost) {
       // Mask only the automatic choice. Explicit voices retain their usual fallback order.
       masks[lang] = []
     }
@@ -101,7 +101,8 @@ export function fishVoice(
   speaker: Speaker | Mood = 'lead',
   text = '',
 ): string | undefined {
-  const lead = config.voices?.[lang] ?? config.voice
+  const override = config.voices?.[lang]
+  const lead = override === null ? undefined : override ?? config.voice
   // Legacy callers passing only a mood get the default speaker.
   if (speaker !== 'cohost') return lead
   const cohosts = config.cohosts?.[lang] ?? config.cohosts?.shared

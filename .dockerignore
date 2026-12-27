@@ -1,0 +1,27 @@
+# Only send build inputs to the remote builder. In particular omit Git,
+# local recordings, host configuration, captures and previous builds.
+**
+!package.json
+!package-lock.json
+!index.html
+!tsconfig.json
+!vite.config.ts
+!src/
+!src/**
+!public/
+!public/**
+!server/
+!server/**/*.ts
+!tests/
+!tests/**/*.ts
+!scripts/
+!scripts/build-server.mjs
+!scripts/offline.mjs
+!scripts/worker.js
+!scripts/item-value.ts
+!scripts/voice-cast.ts
+**/.env*
+**/.git
+**/.DS_Store
+**/*.log
+**/node_modules/

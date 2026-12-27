@@ -11,13 +11,18 @@ const asset = (path, bytes) => ({
   ...(/^audio\/[^/]+\.mp3$/.test(path) && !core.has(path) ? {optional:true} : {}),
 })
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
-let revision = 'local'
+let revision
 try {
   revision = execFileSync('git', ['rev-parse', 'HEAD'], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
   }).trim()
-} catch {}
+} catch {
+  // Docker builds can omit both Git and the checkout metadata.
+  revision = [process.env.GIT_REV, process.env.GITHUB_SHA]
+    .map((value) => value?.trim().toLowerCase())
+    .find((value) => /^[a-f0-9]{40}$/.test(value)) ?? 'local'
+}
 // Compute the identity from the unstamped document to avoid hashing a value
 // into itself. Re-running this step on an existing build must be idempotent.
 const html = readFileSync('dist/index.html', 'utf8').replace(

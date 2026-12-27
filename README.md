@@ -244,7 +244,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v2.5.0/MilkyHonor-2.5.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v10. Rooms require 2.5.0 or newer so every screen can show Mai and fear. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v2.5.4/MilkyHonor-2.5.4.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v10. Rooms require 2.5.0 or newer so every screen can show Mai and fear. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -315,20 +315,32 @@ Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.en
 | `FISH_AUDIO_API_KEY` | Your private Fish Audio key. Leave it out to use Edge directly. |
 | `FISH_AUDIO_MODEL` | Defaults to `s3-pro`. An explicit `s1` or `s2-pro` selection is respected. |
 | `FISH_AUDIO_LATENCY` | `balanced` by default, or `normal`. |
-| `FISH_AUDIO_VOICE` | One 32-digit hexadecimal reference ID or a comma-separated list. The first is the male play-by-play reference. Omit for the model's default. |
-| `FISH_AUDIO_VOICE_TW`, `FISH_AUDIO_VOICE_CN`, `FISH_AUDIO_VOICE_EN` | Optional overrides for Taiwanese Mandarin, mainland Mandarin and English. Missing voices use the shared reference if set. |
+| `FISH_AUDIO_VOICE` | One 32-digit hexadecimal reference ID or a comma-separated list. The first voice leads. Omit for the built-in male lead, or set to `off` or empty to use the model’s own voice. |
+| `FISH_AUDIO_VOICE_TW`, `FISH_AUDIO_VOICE_CN`, `FISH_AUDIO_VOICE_EN` | Lead overrides for Taiwanese Mandarin, mainland Mandarin and English. An empty value or `off` skips the automatic lead for that language. An explicitly configured shared voice still applies. |
 | `FISH_AUDIO_COHOST` | Analyst reference for every mood. Accepts a comma-separated list. Set to `off` or an empty value to disable the automatic Fish analyst. |
 | `FISH_AUDIO_COHOST_TW`, `FISH_AUDIO_COHOST_CN`, `FISH_AUDIO_COHOST_EN` | Optional co-host choices for each language. |
 
 On every host including macOS, the Fish request uses simplified character forms and spaces between Latin letters or digits and CJK text. For example, `Harry擊倒豆奶` becomes `Harry 击倒豆奶` in the speech request. The ticker, names, UI, Taiwanese vocabulary and other voice providers keep their original wording.
 
-With a Fish key alone, the lead uses the model’s default voice and a Taiwanese Mandarin female voice provides analysis. The automatic analyst steps aside if she is already the lead. To customize the pair, supply a co-host ID or extra voices in any voice list. This replaces the automatic choice across all languages. Each language uses its own co-host or list extras first, then the shared co-host or shared list extras. Edge supplies the analyst when no Fish co-host is available. Assign the same ID to both roles for sequential playback in a single voice. When several co-hosts are available, the same words select the same one for all viewers.
+With a Fish key alone, the male lead calls the action and a Taiwanese Mandarin female voice provides analysis. The automatic analyst steps aside if she is already the lead. To customize the pair, supply a co-host ID or extra voices in any voice list. This replaces the automatic choice across all languages. Each language uses its own co-host or list extras first, then the shared co-host or shared list extras. Edge supplies the analyst when no Fish co-host is available. Assign the same ID to both roles for sequential playback in a single voice. When several co-hosts are available, the same words select the same one for all viewers.
 
 The optional `speaker` on `POST /tts` defaults to `lead`. Send `cohost` for the analyst. The optional `mood` accepts `calm`, `analytic`, `dry`, `somber`, `tense`, `playful`, `shock` or `hype`. Older clients that send just `lang` and `text` receive calm delivery. The host adds the direction for each model, using parentheses with S1 and brackets with newer models. The cache distinguishes language, role, resolved voice, mood and text. `X-Voice` identifies the provider and an opaque voice token. Web Speech uses the same mood if the network fails. Browser support for pitch varies.
 
-**Privacy.** Rooms stay on your LAN or tailnet. With spectator speech enabled, Fish Audio can receive the callout text including nicknames and use your account’s quota. Edge sends the line to Microsoft. The fallback system voice may use online services depending on your device. Use `?spectate=1&voice=0` for text-only commentary. Use a trusted network and keep the key out of client files, shared archives and source control. Each host keeps up to 240 clips or 24 MiB in memory, shares simultaneous requests and skips Fish for five minutes after an authentication or quota error. Edge pairs YunJhe with HsiaoChen for Taiwan, Yunjian with Xiaoxiao for mainland Mandarin and Guy with Jenny for US English. No Python installation is needed.
+**Privacy.** Local rooms stay on your LAN or tailnet. The public cloud host shares rooms and match reports online. With spectator speech enabled, Fish Audio can receive the callout text including nicknames and use your account’s quota. Edge sends the line to Microsoft. The fallback system voice may use online services depending on your device. Use `?spectate=1&voice=0` for text-only commentary. Use a trusted network and keep the key out of client files, shared archives and source control. Each host keeps up to 240 clips or 24 MiB in memory, shares simultaneous requests and skips Fish for five minutes after an authentication or quota error. Edge pairs YunJhe with HsiaoChen for Taiwan, Yunjian with Xiaoxiao for mainland Mandarin and Guy with Jenny for US English. No Python installation is needed.
 
 For faster replays between rounds and after restarting the host, a private disk cache stores up to 2,000 MP3s or 128 MiB. Clips have hashed filenames and **may contain spoken nicknames**. Only matching language, role, voice, mood and text reuse a clip. If the folder is unavailable, the game uses memory alone. To clear saved commentary, stop the host and remove its cached MP3s. Changing `TTS_CACHE_DIR` leaves earlier clips in place.
+
+## 雲端對戰 · Fly.io rooms · 云端对战
+
+在[雲端主機](https://honor-of-naiwa.stmharry.io/)開房，朋友用同一網址輸入四位數房號。房間和戰報公開，請用暱稱。僅需在主機設定 `FISH_AUDIO_API_KEY`，即可啟用男主播和女解說。
+
+Open the [cloud host](https://honor-of-naiwa.stmharry.io/) on every device, or enter `wss://honor-of-naiwa.stmharry.io/ws` on Pages. Rooms and reports on this host are public. Choose a nickname. For a private match, use a local host or Tailscale.
+
+在[云端主机](https://honor-of-naiwa.stmharry.io/)开房，朋友用同一网址输入四位数房号。房间和战报公开，请使用昵称。主机只需设置 `FISH_AUDIO_API_KEY` 就能启用男主播和女解说。
+
+The [deploy workflow](.github/workflows/deploy-fly.yml) runs on `v*.*.*` tags or a manual dispatch. A push to `main` alone leaves the host unchanged. Store the app-scoped `FLY_API_TOKEN` in GitHub Actions and the optional `FISH_AUDIO_API_KEY` in Fly secrets. The build records the selected commit in `/build.json`.
+
+[fly.toml](fly.toml) keeps rooms together on one Machine in `iad`. The first request wakes an idle host. Finish matches before deploying because a restart closes active rooms. The 1 GB `milky_data` volume retains `/data/.local/share/milky-honor/matches.json` and the speech cache in `/data/tts`. Check [host health](https://honor-of-naiwa.stmharry.io/health) for the current version.
 
 ## Private Tailscale hosting and Pages
 

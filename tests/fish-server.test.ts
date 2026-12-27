@@ -7,7 +7,14 @@ import { CommentarySpeech } from '../src/broadcast/speech.ts'
 import { moods } from '../src/broadcast/voice-line.ts'
 import { FishAudio } from '../server/fish.ts'
 import { SpeechCache, cohosts, voices, validMp3 } from '../server/tts.ts'
-import { defaultFishCohost, fishVoice, loadFishConfig, voiceLabel, type FishConfig } from '../server/env.ts'
+import {
+  defaultFishCohost,
+  defaultFishVoice,
+  fishVoice,
+  loadFishConfig,
+  voiceLabel,
+  type FishConfig,
+} from '../server/env.ts'
 
 function gate<T>() {
   let resolve!: (value: T) => void
@@ -224,19 +231,19 @@ for (const [model, tags] of [
   })
 }
 
-test('the default analyst uses Fish except for masked languages and lead collisions', async () => {
+test('Fish sends the presets privately and respects language masks and lead collisions', async () => {
   // A regular file cannot contain a .env file.
   const opts = loadFishConfig(
     {
       FISH_AUDIO_API_KEY: secret,
-      FISH_AUDIO_VOICE: shared,
       FISH_AUDIO_VOICE_CN: defaultFishCohost.toUpperCase(),
+      FISH_AUDIO_VOICE_EN: 'off',
       FISH_AUDIO_COHOST_EN: '',
     },
     import.meta.filename,
     import.meta.filename,
   )!
-  const refs: string[] = []
+  const refs: (string | undefined)[] = []
   const fish = new FishAudio(opts, async (_, init) => {
     refs.push(JSON.parse(String(init?.body)).reference_id)
     return response()
@@ -244,13 +251,27 @@ test('the default analyst uses Fish except for masked languages and lead collisi
   const cache = new SpeechCache(async () => edgeData, 500, 20, 1 << 20, fish)
   const lead = await cache.say(tw)
   const analyst = await cache.say({ ...tw, speaker: 'cohost' })
+  assert.equal(lead.voice, voiceLabel('fish:s3-pro:' + defaultFishVoice))
+  assert.equal(analyst.voice, voiceLabel('fish:s3-pro:' + defaultFishCohost))
   assert.notEqual(analyst.voice, lead.voice)
   assert.equal(analyst.voice, fish.label('tw', 'calm', tw.text, 'cohost'))
+  assert.equal((await cache.say(en)).voice, voiceLabel('fish:s3-pro:'))
   for (const lang of ['cn', 'en'] as const) {
     const clip = await cache.say({ ...tw, lang, speaker: 'cohost' })
     assert.equal(clip.voice, voiceLabel(cohosts[lang]))
   }
-  assert.deepEqual(refs, [shared, defaultFishCohost])
+  assert.deepEqual(refs, [defaultFishVoice, defaultFishCohost, undefined])
+})
+
+test('an explicit cohost matching the automatic lead shares its opaque voice label regardless of case', () => {
+  const opts = loadFishConfig(
+    { FISH_AUDIO_API_KEY: secret, FISH_AUDIO_COHOST: defaultFishVoice.toUpperCase() },
+    import.meta.filename,
+    import.meta.filename,
+  )!
+  const fish = new FishAudio(opts, async () => response())
+  assert(fish.hasCohost('tw'))
+  assert.equal(fish.label('tw', 'analytic', tw.text, 'cohost'), fish.label('tw'))
 })
 
 test('Fish selects the same full voice ID for cache lookup and dispatch before tagging the line', async () => {

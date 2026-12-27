@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { defaultFishCohost, fishVoice, loadFishConfig } from '../server/env.ts'
+import { defaultFishCohost, defaultFishVoice, fishVoice, loadFishConfig } from '../server/env.ts'
 import { moods } from '../src/broadcast/voice-line.ts'
 
 const shared = 'a'.repeat(32)
@@ -77,7 +77,13 @@ test('missing and unreadable files are optional', (t) => {
   assert.equal(load({}), undefined)
   mkdirSync(localFile)
   writeFileSync(homeFile, 'FISH_AUDIO_API_KEY=home')
-  assert.deepEqual(load({}), { apiKey: 'home', model: 's3-pro', latency: 'balanced', cohosts: automatic })
+  assert.deepEqual(load({}), {
+    apiKey: 'home',
+    model: 's3-pro',
+    latency: 'balanced',
+    voice: defaultFishVoice,
+    cohosts: automatic,
+  })
 })
 
 test('only Fish settings are used and unsafe header values are rejected', (t) => {
@@ -92,6 +98,7 @@ test('only Fish settings are used and unsafe header values are rejected', (t) =>
         apiKey: 'test',
         model: 's3-pro',
         latency: 'balanced',
+        voice: defaultFishVoice,
         cohosts: automatic,
       },
     )
@@ -129,16 +136,55 @@ test('accidentally assigning the credential as a public label or reference canno
   assert.equal(config.model, 's3-pro')
   assert.equal(fishVoice(config, 'en'), undefined)
   assert.equal(load({ FISH_AUDIO_API_KEY: 's3-pro' }), undefined)
+  assert.equal(load({ FISH_AUDIO_API_KEY: defaultFishVoice.toUpperCase() })!.voice, undefined)
+  assert.equal(load({ FISH_AUDIO_API_KEY: defaultFishVoice.slice(4, 20) })!.voice, undefined)
   assert.equal(load({ FISH_AUDIO_API_KEY: defaultFishCohost.toUpperCase() })!.cohosts, undefined)
 })
 
-test('a key alone adds a shared analyst without pinning the lead', (t) => {
+test('a key alone selects the shared Fish lead and analyst in all languages', (t) => {
   const { load } = fixture(t)
   const config = load({ FISH_AUDIO_API_KEY: 'test' })!
+  assert.equal(config.voice, defaultFishVoice)
+  assert.equal(config.model, 's3-pro')
   assert.deepEqual(config.cohosts, automatic)
   for (const lang of ['tw', 'cn', 'en'] as const) {
-    assert.equal(fishVoice(config, lang), undefined)
+    assert.equal(fishVoice(config, lang), defaultFishVoice)
     assert.equal(fishVoice(config, lang, 'cohost'), defaultFishCohost)
+  }
+})
+
+test('shared opt-outs suppress the preset and lower sources without clearing language choices', (t) => {
+  const { homeFile, localFile, load } = fixture(t)
+  writeFileSync(homeFile, `FISH_AUDIO_API_KEY=test\nFISH_AUDIO_VOICE=${shared}\nFISH_AUDIO_VOICE_EN=${en}`)
+  writeFileSync(localFile, 'FISH_AUDIO_VOICE=off')
+  assert.equal(load({})!.voice, undefined)
+  writeFileSync(localFile, `FISH_AUDIO_VOICE=${tw}`)
+  assert.equal(load({})!.voice, tw)
+  for (const value of ['', '   ', ' OFF ']) {
+    const config = load({ FISH_AUDIO_VOICE: value })!
+    assert.equal(config.voice, undefined)
+    assert.equal(fishVoice(config, 'tw'), undefined)
+    assert.equal(fishVoice(config, 'en'), en)
+    assert.equal(fishVoice(config, 'tw', 'cohost'), defaultFishCohost)
+  }
+})
+
+test('language opt-outs mask only the automatic lead, even when the same ID is chosen explicitly', (t) => {
+  const { homeFile, localFile, load } = fixture(t)
+  writeFileSync(homeFile, `FISH_AUDIO_API_KEY=test\nFISH_AUDIO_VOICE_TW=${tw}\nFISH_AUDIO_VOICE_EN=${en}`)
+  writeFileSync(localFile, `FISH_AUDIO_VOICE_TW=\nFISH_AUDIO_VOICE_EN=${cn},${tw}`)
+  const local = load({})!
+  assert.equal(fishVoice(local, 'tw'), undefined)
+  assert.equal(fishVoice(local, 'cn'), defaultFishVoice)
+  assert.equal(fishVoice(local, 'en'), cn)
+  assert.equal(fishVoice(local, 'en', 'cohost'), tw)
+  for (const value of ['', '  ', ' Off ']) {
+    const config = load({ FISH_AUDIO_VOICE_EN: value })!
+    assert.equal(fishVoice(config, 'en'), undefined)
+    assert.equal(fishVoice(config, 'en', 'cohost'), defaultFishCohost)
+    assert.equal(fishVoice(config, 'cn'), defaultFishVoice)
+    const explicit = load({ FISH_AUDIO_VOICE: defaultFishVoice, FISH_AUDIO_VOICE_EN: value })!
+    assert.equal(fishVoice(explicit, 'en'), defaultFishVoice)
   }
 })
 
