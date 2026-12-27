@@ -121,6 +121,17 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resizeForP
   const seat = watchSeat(page)
   await hostRoom(page, 'duel', '晨風')
   await page.locator('.ml-code b').waitFor()
+  tick.next = g => {
+    // A long device sweep can outlast the Duel. Keep both structures up
+    // throughout, including while a slow device captures the swap buttons.
+    for (const p of g.world.roster) if (p.bot) g.setBot(p.id, false)
+    const advance = g.step
+    g.step = () => {
+      for (const u of g.world.units)
+        if (u.kind === 'tower' || u.kind === 'crystal') u.hp = u.stats.hp
+      advance()
+    }
+  }
   await tap(button)
   await page.locator('.mh-root').waitFor({ timeout: 50000 })
   await ready()
@@ -163,9 +174,8 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resizeForP
   await tap('[data-group=plan]')
   await tap(pick(2))
   const build = plans[2].build
-  tick.next = g => {
+  tick.next = () => {
     me.gold = 32000
-    for (const p of g.world.roster) if (p.bot) g.setBot(p.id, false)
   }
   await until(() => actual().gold > 31000, 'funded the test seat')
   for (const [i, id] of build.entries()) {

@@ -65,20 +65,34 @@ await playTest(
   async ({ page, site, ready, tap, shot }) => {
     const socket = new WebSocket(new URL('/ws', site).href.replace(/^http/, 'ws'))
     const send = (type, fields = {}) => socket.send(JSON.stringify({ v: VERSION, type, ...fields }))
-    const calls = []
-    page.on('request', (r) => {
-      if (new URL(r.url()).pathname === '/tts' && r.method() === 'POST') calls.push(r.postDataJSON().text)
-    })
     try {
       await once(socket, 'open')
       await page.addInitScript((sizes) => {
         const clips = (window.clips = [])
-        const decoded = new WeakSet()
+        // A new-round wave call may be prefetched while the previous MVP is
+        // speaking, then replaced by the kill. Follow bytes through the real
+        // decoder to the actual speaker instead of counting network requests.
+        const requested = new WeakMap()
+        const decoded = new WeakMap()
+        const fetchVoice = window.fetch.bind(window)
+        window.fetch = async (url, init) => {
+          const response = await fetchVoice(url, init)
+          if (new URL(response.url).pathname === '/tts' && init?.method === 'POST') {
+            const read = response.arrayBuffer.bind(response)
+            const { text } = JSON.parse(init.body)
+            response.arrayBuffer = async () => {
+              const data = await read()
+              requested.set(data, text)
+              return data
+            }
+          }
+          return response
+        }
         window.AudioContext = class extends window.AudioContext {
           async decodeAudioData(data) {
             const bytes = data.byteLength
             const buffer = await super.decodeAudioData(data)
-            if (sizes.includes(bytes)) decoded.add(buffer)
+            if (sizes.includes(bytes) && requested.has(data)) decoded.set(buffer, requested.get(data))
             return buffer
           }
           createBufferSource() {
@@ -88,6 +102,7 @@ await playTest(
             source.start = (...args) => {
               if (decoded.has(source.buffer)) {
                 const clip = {
+                  text: decoded.get(source.buffer),
                   start: performance.now(),
                   time: this.currentTime,
                   duration: source.buffer.duration,
@@ -125,8 +140,8 @@ await playTest(
       await page.waitForFunction(() => window.clips.length > 0)
       takeDown = 'hero'
       await page.waitForFunction(() => window.clips.length >= 2)
-      assert.match(calls[0], /奶蛙開播/)
-      assert.match(calls[1], /杏仁/)
+      assert.match(await page.evaluate(() => window.clips[0].text), /奶蛙開播/)
+      assert.match(await page.evaluate(() => window.clips[1].text), /杏仁/)
       assert.equal(await page.evaluate(() => window.clips[0].stopped), false, 'cut off the welcome')
       // Restart the moment the host confirms the result. The previous
       // fight is still being read, with victory waiting behind it.
@@ -141,7 +156,7 @@ await playTest(
       send('start')
       await page.locator('[data-broadcast-report]').waitFor()
       await page.waitForFunction(() => window.clips.length >= 3)
-      assert.match(calls[2], /MVP.*杏仁/)
+      assert.match(await page.evaluate(() => window.clips[2].text), /MVP.*杏仁/)
       await hud.waitFor()
       const during = await page.evaluate(() => window.clips[2])
       assert(during.duration > 10 && !during.stopped && !during.end, 'the rematch must overlap the MVP')
@@ -153,7 +168,7 @@ await playTest(
       takeDown = 'hero'
       await page.waitForFunction(() => window.clips.length >= 4, null, { timeout: 30000 })
       const clips = await page.evaluate(() => window.clips)
-      assert.match(calls[3], /杏仁/)
+      assert.match(clips[3].text, /杏仁/)
       for (const [i, clip] of clips.slice(0, 3).entries()) {
         assert.equal(clip.stopped, false, 'stopped clip ' + i)
         assert(clip.elapsed >= clip.duration - 0.05, 'short playback ' + i)

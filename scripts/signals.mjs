@@ -107,6 +107,12 @@ await playTest(
     await page.locator(ping('nice')).waitFor()
     await shot('wheel')
     await controls(page)
+    // Wait for the team to fan out. A full fountain can intentionally
+    // suppress the speech bubble when all three placements cover a bar.
+    await page.waitForFunction(() => {
+      const [m, s] = document.querySelector('.mh-score time').textContent.split(':').map(Number)
+      return m * 60 + s >= 15
+    }, undefined, { timeout: 60000 })
     await tap(ping('nice'))
     await sent('nice')
     await seen(word('nice'))
@@ -171,7 +177,8 @@ await playTest(
       [844, 390],
     ]) {
       await resize(w, h)
-      await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [w, h])
+      // resizeForPlay exercises the rotation guard, then returns to landscape.
+      await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [Math.max(w, h), Math.min(w, h)])
       await page.locator(toggle + '[aria-expanded=false]').waitFor()
       await tap(toggle)
       await page.locator(ping('tyrant')).waitFor()
