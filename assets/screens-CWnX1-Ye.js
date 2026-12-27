@@ -1,0 +1,1 @@
+export{t as Panels}from"./panels-DZsyedn1.js";
