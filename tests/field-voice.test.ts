@@ -157,3 +157,14 @@ test('lulls vary their order, keep exact ticker stats and round only the spoken 
     for (const key of ['push', 'gold', 'kda', 'lane', 'family']) assert.ok(seen.has(key), key)
   }
 })
+
+test('Mai’s bite, brush ambush and bath each get the right skill name on TV', () => {
+  for (const l of languages) {
+    const { a, at, check } = booth(l)
+    a.hero = 'mai'
+    for (const slot of [0, 1, 2] as const) {
+      const call = at(1 + 20 * slot, { type: 'cast', tag: 'mai', slot })
+      check(call, slot === 2 ? 'tense' : 'playful', tr(l, heroes.mai.name), tr(l, heroes.mai.skills[slot].name))
+    }
+  }
+})

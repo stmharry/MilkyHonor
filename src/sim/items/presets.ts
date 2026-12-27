@@ -399,6 +399,32 @@ const plans: Record<HeroId, [Plan, Plan, Plan, Plan]> = {
       aram: ['grip', 'axe', 'siphon', 'leechplate', 'glaive', 'sky'],
     },
   ],
+  mai: [
+    {
+      name: ['伏擊', 'Ambush', '伏击'],
+      classic: ['juicer', 'grip', 'axe', 'frostgrip', 'sky', 'hammer'],
+      duel: ['treads', 'axe', 'chin', 'frostgrip', 'wardblade', 'hammer'],
+      aram: ['grip', 'axe', 'frostgrip', 'foam', 'sky', 'phoenix'],
+    },
+    {
+      name: ['護主', 'Guard', '护主'],
+      classic: ['churn', 'grip', 'frostspear', 'heart', 'phoenix', 'bloodrage'],
+      duel: ['treads', 'oven', 'frostgrip', 'foam', 'phoenix', 'sky'],
+      aram: ['grip', 'frostspear', 'dawnlight', 'longnight', 'heart', 'shell'],
+    },
+    {
+      name: healCut,
+      classic: ['juicer', 'grip', 'punish', 'axe', 'foam', 'sky'],
+      duel: ['treads', 'punish', 'axe', 'frostgrip', 'hammer', 'bloodrage'],
+      aram: ['grip', 'punish', 'axe', 'heart', 'phoenix', 'sky'],
+    },
+    {
+      name: highVamp,
+      classic: ['vampblade', 'grip', 'axe', 'siphon', 'sky', 'hammer'],
+      duel: ['treads', 'axe', 'siphon', 'drinker', 'hammer', 'wardblade'],
+      aram: ['grip', 'axe', 'leechplate', 'siphon', 'phoenix', 'bloodrage'],
+    },
+  ],
   bottle: [
     {
       name: ['甘霖', 'Rainfall', '甘霖'],

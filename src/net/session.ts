@@ -13,7 +13,7 @@ type Motion = { seq: number; at: number; move?: Vec; go?: Vec; interrupt?: Attem
 const horizon = 0.24
 const historyLimit = 96
 const noMotion = (): Motion => ({ seq: 0, at: 0 })
-const immobilized = ['stun', 'airborne', 'root', 'stasis', 'taunt'] as const
+const immobilized = ['stun', 'airborne', 'root', 'stasis', 'taunt', 'fear'] as const
 
 // A movement order persists until superseded. Only motion gets replayed.
 // Combat, purchases, cooldowns and health always come from the server.

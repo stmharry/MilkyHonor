@@ -93,7 +93,7 @@ function prey(u: Unit, foes: Unit[], friends: Unit[], focus: number, simple: boo
         (engaged ? 2 : 0) -
         (isolated ? 1.4 : 0) -
         (peel ? 4 : 0) -
-        (v.buffs.stun || v.buffs.root || v.buffs.airborne ? 1.5 : 0) -
+        (v.buffs.stun || v.buffs.root || v.buffs.airborne || v.buffs.fear ? 1.5 : 0) -
         (role(u) === 'assassin' && ranged(v) ? 2 : 0)
     }
     if (score < cost || (score === cost && best && v.id < best.id)) {

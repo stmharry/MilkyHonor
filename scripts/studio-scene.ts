@@ -20,6 +20,7 @@ const pose = (id: HeroId, active: boolean): Pose => {
     if (id === 'sigma') return { halt: 1 }
     if (id === 'rooster' || id === 'rabbit') return { stance: 'glide', air: 0.65, punch: 0.55 }
     if (id === 'little') return { speed: 5, air: 0.34, punch: 0.9 }
+    if (id === 'mai') return { slot: 0, castAge: 0.2, speed: 4, punch: 0.8 }
     if (id === 'soy') return { slot: 1, castAge: 0.2, speed: 5, swing: 0.9 }
     if (id === 'egg') return { slam: 0.69, swing: 0.5 }
     return { punch: 0.85, speed: 2 }
@@ -84,6 +85,7 @@ function plate(id: HeroId) {
         powder: 0.72,
         cat: 0.79,
         dog: 0.77,
+        mai: 0.733,
         bean: 1.06,
         rooster: 0.78,
         rabbit: 0.72,
@@ -100,6 +102,7 @@ function plate(id: HeroId) {
         cat: 0.58,
         bean: 0.53,
         dog: 0.65,
+        mai: 0.694,
         rooster: 0.64,
         rabbit: 0.58,
         bottle: 0.56,
@@ -155,7 +158,7 @@ function lineup() {
   renderer.setSize(430, 430, false)
   backdrop(ctx, w, h)
   const rows: HeroId[][] = [
-    ['frog', 'powder', 'sigma', 'veil', 'dog', 'egg', 'fish', 'cat'],
+    ['frog', 'powder', 'sigma', 'veil', 'dog', 'egg', 'fish', 'cat', 'mai'],
     ['mouse', 'rooster', 'rabbit', 'bean', 'soy', 'little', 'tea', 'trickster', 'bottle'],
   ]
   rows.forEach((row, i) =>

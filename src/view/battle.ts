@@ -65,8 +65,9 @@ export function battlePose(u: Unit, f: Frame, velocity: number, feedback?: Actio
     }
   }
   out.battle = true
-  out.slot = age >= 0 && age < 0.9 ? s : undefined
-  out.castAge = age >= 0 && age < 0.9 ? age : undefined
+  const casting = age >= 0 && age < (h === 'mai' && s === 2 ? 1.6 : 0.9)
+  out.slot = casting ? s : undefined
+  out.castAge = casting ? age : undefined
   out.speed = velocity
   out.stance = stunned
     ? 'stun'

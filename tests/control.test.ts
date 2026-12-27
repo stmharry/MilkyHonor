@@ -4,7 +4,7 @@ import type { Frame, Unit } from '../src/sim/types.ts'
 import { canTarget, project, stick, throwVector } from '../src/ui/control/input.ts'
 
 function unit(id:number, x:number, z:number, fields:Partial<Unit> = {}):Unit {
-  return { id,x,z,kind:'hero',r:.6,hp:100,stats:{hp:100},team:1,dir:{x:1,z:0},buffs:{},...fields } as Unit
+  return { id,x,z,kind:'hero',r:.6,hp:100,stats:{hp:100},team:1,dir:{x:1,z:0},buffs:{},state:{},...fields } as Unit
 }
 const me = unit(1,30,41,{team:0})
 const frame = (...units:Unit[]) => ({time:3,units:[me,...units]} as Frame)
@@ -74,4 +74,11 @@ test('cooldown and control states follow simulation time, including cleanse duri
   assert.equal(unavailable('q',u,3),true)
   assert.equal(unavailable('spell',u,3),false)
   assert.equal(unavailable('q',u,4),false)
+  u.buffs.fear = { until: 5, value: 1, source: 1 }
+  assert.equal(unavailable('q',u,4),true)
+  assert.equal(unavailable('spell',u,4),false)
+  assert.equal(unavailable('q',u,5),false)
+  u.state.maiShakeUntil = 6.6
+  assert.equal(unavailable('q',u,5),true)
+  assert.equal(unavailable('q',u,6.6),false)
 })

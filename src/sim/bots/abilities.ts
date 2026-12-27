@@ -1,5 +1,6 @@
 import { heroes } from '../heroes.ts'
-import { add, dir, dist, pos, rotate, sub, toward } from '../math.ts'
+import { arenas, clear } from '../maps.ts'
+import { add, clamp, dir, dist, dot, pos, rotate, sub, toward } from '../math.ts'
 import type { Action, Difficulty, Frame, Slot, Status, Unit, Vec } from '../types.ts'
 import { boss, building, champion as hero, waveUnit as wave } from '../units.ts'
 import { health } from './strategy.ts'
@@ -19,8 +20,48 @@ export interface Fight {
   safe:(at:Vec)=>boolean
 }
 
-const controlled=(u:Unit,time:number)=> (['stun','root','taunt','airborne','silence'] as Status[])
+const controlled=(u:Unit,time:number)=> (['stun','root','taunt','fear','airborne','silence'] as Status[])
   .some(key=>(u.buffs[key]?.until??0)>time)
+
+const brushFearRadius=3.8
+
+// Fear sends enemies away from the landing. Get between a diver and our
+// teammate, or split a group at its midpoint. Prefer brush on equal catches.
+function maiLanding({f,u,target,safe,side=1,difficulty}:Fight, aim:Vec, rivals:Unit[], ally?:Unit) {
+  const arena=arenas[f.mode], skill=heroes.mai.skills[1]
+  const recent=f.time-u.state.maiBrush<=2
+  const grass=recent?[]:arena.brush.filter(g=>dist(u,g)<=skill.range+g.r)
+  const direct=toward(u,aim,skill.range)
+  let best:Vec|undefined, score=-Infinity
+  function consider(point:Vec) {
+    const at=toward(u,point,skill.range)
+    if(!safe(at) || !clear(arena,u,at,u.r,f.walls)) return
+    const direction=dir(u,at), length=dist(u,at)
+    const brush=recent || grass.some(g=>{
+      const along=clamp(dot(sub(g,u),direction),0,length)
+      return dist(g,add(u,direction,along))<=g.r
+    })
+    const radius=brush?brushFearRadius:skill.radius
+    if(dist(at,aim)>radius) return
+    // A landing on the far side would drive the attacker into the ally.
+    if(ally && dot(sub(at,aim),sub(ally,aim))<=0) return
+    // Prefer a central landing to clipping the second opponent at the edge.
+    let value=brush?2:0
+    for(const w of rivals){
+      const gap=dist(at,w.id===target?.id?aim:w)
+      if(gap<=radius) value+=10-(gap/radius)**2
+    }
+    if(value>score){best=at;score=value}
+  }
+  if(ally) consider(toward(aim,ally,1.2))
+  consider(direct)
+  if(difficulty==='novice' || difficulty==='easy') return best
+  for(const w of rivals) if(w.id!==target?.id && dist(w,aim)<=2*brushFearRadius) consider(add(aim,sub(w,aim),.5))
+  const flank=rotate(dir(u,aim),side*Math.PI/2)
+  for(const offset of [2,-2]) consider(add(direct,flank,offset))
+  for(const g of grass) consider(toward(g,direct,g.r-.1))
+  return best
+}
 
 export function utility({f,u,friends,foe,target,danger,escape,retreat,difficulty}:Fight):Action|undefined {
   if(difficulty==='novice') return
@@ -72,6 +113,10 @@ export function ability(ctx:Fight):Action|undefined {
     return
   }
   if(danger || (retreat && threatened)){
+    if(u.hero==='mai' && ready(1) && !u.buffs.root){
+      const at=toward(u,escape,kit.skills[1].range)
+      if(safe(at) && clear(arenas[f.mode],u,at,u.r,f.walls)) return cast(1,at)
+    }
     if(u.hero==='veil' && ready(0) && (retreat || health(u)<.28)) return cast(0,escape)
     if(u.hero==='rabbit' && ready(0)) return cast(0,escape)
     if(u.hero==='bean' && ready(0)) return cast(0,escape)
@@ -98,6 +143,28 @@ export function ability(ctx:Fight):Action|undefined {
   }
 
   switch(u.hero){
+    case 'mai': {
+      if(retreat) break
+      const rip=lead(.15)
+      const lunge=can(0) && !u.buffs.root && safe(rip) && clear(arenas[f.mode],u,rip,u.r,f.walls)
+      if(lunge && major && health(v)<.3) return cast(0,rip)
+      const dash=hero(v) && ready(1) && !u.buffs.root && d<=kit.skills[1].range+brushFearRadius
+      const rivals=dash || ready(2) ? f.units.filter(w=>w.kind==='hero' && w.team===1-u.team && w.hp>0 &&
+        !w.buffs.invulnerable && !w.buffs.untargetable && !w.buffs.stasis && (!novice || dist(u,w)<6.5)) : []
+      if(ready(2)){
+        const caught=rivals.filter(w=>dist(u,w)<=kit.skills[2].radius).length
+        if(caught>=2 || (caught && health(u)<.5 && f.time-u.lastHitAt<1)) return cast(2)
+      }
+      if(dash){
+        const ally=friends.find(w=>w.id!==u.id && (w.stats.range>4 || health(w)<.5) && dist(w,v)<3.5)
+        if(ally || d>u.stats.range+v.r || !lunge || rivals.some(w=>w.id!==v.id && dist(v,w)<6)){
+          const at=maiLanding(ctx,lead(.25),rivals,ally)
+          if(at) return cast(1,at)
+        }
+      }
+      if(lunge) return cast(0,rip)
+      break
+    }
     case 'frog':
       if(major && !retreat && can(2) && safe(lead(.4))) return cast(2,lead(.4))
       if(can(0)) return cast(0,lead(.12))

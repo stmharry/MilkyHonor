@@ -4,7 +4,7 @@ import { boosted } from './boost.ts'
 import type { Game } from './game.ts'
 import { CLONE_ATTACK_RATIO, gatePosition } from './rules.ts'
 import type { Cast, Context, Hit } from './kit.ts'
-import type { Action, HeroId, Shot, Slot, Status, Unit, Vec, Zone } from './types.ts'
+import type { Action, Buff, HeroId, Shot, Slot, Status, Unit, Vec, Zone } from './types.ts'
 import { heroes, kits } from './heroes.ts'
 import { constrain, inBrush, visible } from './maps.ts'
 import { add, clamp, dir, dist, len, nearest, pos, toward } from './math.ts'
@@ -16,14 +16,17 @@ import { TimedEffects } from './timed-effects.ts'
 import { DamageLedger } from './recap.ts'
 import { STEP, alive, attackReach, boss, building, canSiege, champion, refresh, unit, waveUnit } from './units.ts'
 
-const control: Status[] = ['slow', 'airborne', 'stun', 'taunt', 'root', 'silence']
+const control: Status[] = ['slow', 'airborne', 'stun', 'taunt', 'fear', 'root', 'silence']
 export const buff = (u: Unit, k: Status) => u.buffs[k]?.value ?? 0
-export const disabled = (u: Unit) => !!(u.buffs.stun || u.buffs.airborne || u.buffs.stasis)
+const incapacitated = (u: Unit) => !!(u.buffs.stun || u.buffs.airborne || u.buffs.stasis)
+export const disabled = (u: Unit) => incapacitated(u) || !!u.buffs.fear
+export const actionLocked = (u: Unit, now: number) => disabled(u) || u.state.maiShakeUntil > now + 1e-7
 export const targetable = (v: Unit) => alive(v) && !v.buffs.untargetable && !v.buffs.stasis
 export function cleanse(u: Unit) {
   for (const key of control) delete u.buffs[key]
   delete u.buffs.weaken
   delete u.buffs.shred
+  delete u.buffs.armorShred
 }
 type Dash = {
   u: Unit
@@ -42,6 +45,8 @@ export class Combat {
   readonly incoming = new DamageLedger()
   private g: Game
   private contexts = new Map<number, Context>()
+  // Buffs are public. Keep the caster's position at impact out of fogged snapshots.
+  private fearCenters = new WeakMap<Buff, Vec>()
   private dashes = new Map<number, Dash>()
   private queue: Schedule[] = []
   private projectiles = new Map<number, () => void>()
@@ -59,6 +64,11 @@ export class Combat {
   stop(u: Unit) {
     this.dashes.delete(u.id)
   }
+  fearCenter(u: Unit) {
+    const fear = u.buffs.fear
+    if (!fear || !alive(u) || incapacitated(u) || u.buffs.root || this.dashing(u)) return
+    return this.fearCenters.get(fear)
+  }
   move(u: Unit, at: Vec, through = false) {
     if (!alive(u) || building(u)) return
     const { arena, world } = this.g
@@ -69,6 +79,7 @@ export class Combat {
   apply(by: Unit, u: Unit, key: Status, seconds: number, value = 1) {
     if ((!alive(u) && key !== 'invulnerable') || building(u)) return
     const hostile = u.team !== by.team
+    if (key === 'fear' && (!hostile || !targetable(u) || u.buffs.invulnerable)) return
     if (hostile && control.includes(key)) {
       if (u.buffs.immune || boss(u)) return
       seconds *= 1 - clamp(u.stats.tenacity, 0, 0.7)
@@ -78,6 +89,7 @@ export class Combat {
     const added = { source: by.id, until: this.now + seconds, value }
     const chosen = this.effects.merge(key, prior, added, this.now)
     u.buffs[key] = chosen
+    if (key === 'fear' && chosen === added) this.fearCenters.set(chosen, pos(by))
     if (prior?.value !== chosen.value && modifiesStats(key)) refresh(u)
   }
   heal(by: Unit, u: Unit, amount: number, overheal?: 'drinker') {
@@ -258,7 +270,7 @@ export class Combat {
     if (
       !skill ||
       (!copy &&
-        (disabled(u) ||
+        (actionLocked(u, this.now) ||
           u.buffs.silence ||
           u.buffs.taunt ||
           u.cd[slot] > 0 ||
@@ -329,7 +341,7 @@ export class Combat {
       !targetable(v) ||
       u.team === v.team ||
       u.attackCd > 0 ||
-      disabled(u) ||
+      actionLocked(u, this.now) ||
       this.dashing(u) ||
       u.recallUntil ||
       u.stats.ad <= 0
@@ -426,7 +438,8 @@ export class Combat {
       const defense = magic ? v.stats.mr : v.stats.armor
       const pierce = magic ? by.stats.magicPen : by.stats.penetration
       const ratio = magic ? by.stats.percentMagicPen : by.stats.percentPen
-      const result = Math.max(0, defense * (1 - buff(v, 'shred')) * (1 - ratio) - pierce)
+      const shred = Math.max(buff(v, 'shred'), magic ? 0 : buff(v, 'armorShred'))
+      const result = Math.max(0, defense * (1 - shred) * (1 - ratio) - pierce)
       power *= 100 / (100 + result)
       power *=
         (1 - buff(v, 'reduction')) * (1 - buff(by, 'weaken')) * (1 + buff(by, 'empower') + buff(by, 'tyrant'))

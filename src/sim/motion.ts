@@ -17,5 +17,7 @@ export function moveSpeed(u: Unit, now: number, enabled = boosted(u)) {
     Math.max(0.2, 1 - (slow && slow.until > now ? slow.value : 0))
   const firing =
     u.kind === 'hero' && u.stats.range > 4 && now - u.lastAttackAt < Math.min(0.21, u.stats.interval * 0.33)
-  return (firing ? normal * 0.52 : normal) * (enabled ? 1.08 : 1)
+  // A channel's gait survives cleansing. Its cost is independent of enemy slows.
+  const channel = u.state.maiShakeUntil > now + 1e-7 ? .75 : 1
+  return (firing ? normal * 0.52 : normal) * channel * (enabled ? 1.08 : 1)
 }

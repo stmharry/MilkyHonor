@@ -244,6 +244,7 @@ export class Field {
     } else g.orders.walk(u, add(u, u.dir), false)
   }
   tick(u: Unit) {
+    if (u.buffs.fear) return this.g.orders.flee(u)
     if (!alive(u) || disabled(u) || this.g.combat.dashing(u)) return
     if (building(u)) this.tower(u)
     else if (u.team === 2) this.monster(u)

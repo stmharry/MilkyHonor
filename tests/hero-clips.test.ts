@@ -7,7 +7,7 @@ import { validFishMp3 } from '../server/fish-mp3.ts'
 import { hasHeroVoice, voiceLines, VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.ts'
 import { HERO_IDS } from '../src/sim/types.ts'
 
-test('all 75 primary and alternate clips are distinct 24 kHz mono takes without metadata or trailing data', () => {
+test('all 81 primary and alternate clips are distinct 24 kHz mono takes without metadata or trailing data', () => {
   const scripts = new Set<string>()
   const audio = new Set<string>()
   assert.deepEqual(Object.keys(voiceLines).sort(), [...HERO_IDS].sort())
@@ -34,7 +34,7 @@ test('all 75 primary and alternate clips are distinct 24 kHz mono takes without 
         ? cue === 'kill'
           ? 3
           : 2
-        : hero === 'rabbit' || (hero === 'rooster' && cue === 'select')
+        : hero === 'rabbit' || hero === 'mai' || (hero === 'rooster' && cue === 'select')
           ? 2
           : 1
       assert.equal(paths.length, expected)
@@ -70,9 +70,9 @@ test('all 75 primary and alternate clips are distinct 24 kHz mono takes without 
       }
     }
   }
-  assert.equal(audio.size, 75)
-  assert.equal(playable, 48)
-  assert(shipped <= 544 * 1024)
-  assert.equal(scripts.size, 42)
-  assert(total <= 864 * 1024)
+  assert.equal(audio.size, 81)
+  assert.equal(playable, 54)
+  assert(shipped <= 608 * 1024)
+  assert.equal(scripts.size, 45)
+  assert(total <= 928 * 1024)
 })

@@ -39,6 +39,11 @@ const profiles: Record<HeroId, Words> = {
     'Sigma Frog wants one second. How long will that take?',
     '西格玛奶蛙说再等一秒。这一秒要等多久？',
   ],
+  mai: [
+    '奶麥睡著了。剛才那團棉花，牠說跟牠沒關係。',
+    'Milky Mai is asleep. Apparently the toy came that way.',
+    '奶麦睡着了。刚才那团棉花，它说跟它没关系。',
+  ],
   dog: [
     '跟奶狗玩躲貓貓，誰准牠用鼻子的？',
     'Who let Milky Dog use that nose in hide-and-seek?',

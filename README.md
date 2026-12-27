@@ -20,7 +20,7 @@ Turn your phone or tablet sideways. If the screen stays upright, turn off Orient
 - **排位賽** 直接進入 5v5 禁選。卡片顯示段位、星數和保星積分，點上方的 **排位紀錄** 可看戰績。
 - **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
 
-Choose one of the 17 heroes on Home. Tap the four diamonds to filter by lane, drag the hero to rotate it or tap a skill for details.
+Choose one of the 18 heroes on Home. Tap the four diamonds to filter by lane, drag the hero to rotate it or tap a skill for details.
 
 - **Battle** opens Classic canyon (5v5), ARAM (5v5) and Duel arena (1v1). Choose a spell, AI level and, in Classic, a lane. **Play solo** and **Create room** share these choices. ARAM starts with **Roll a hero**. Check **Loadout** here or return with Back, Esc or B.
 - **Ranked** starts the Classic 5v5 draft directly. The card shows tier, stars and protection. Open **Record** for past results.
@@ -143,11 +143,11 @@ Once **Offline ready** appears, the original, lo-fi, canyon orchestra, dance mix
 
 ## 英雄語音 · Hero voices
 
-奶蛙、奶粉、小奶蛙、西格瑪奶蛙與奶皮子各有七段語音。奶兔有六段，包含完整的 6.60 秒選角歌聲。奶雞有四段。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 音訊 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
+奶蛙、奶粉、小奶蛙、西格瑪奶蛙與奶皮子各有七段語音。奶兔有六段，包含完整的 6.60 秒選角歌聲。奶雞有四段。奶麥的六段錄音包含本尊的呼嚕聲。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 音訊 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
 
-Eight heroes have dialogue in every UI language. All 17 retain their combat sounds. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
+Nine heroes have recordings in every UI language, including Mai’s own snores. All 18 retain their combat sounds. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
-The game installs 48 recordings. Music drops to 82% of the lobby level in battle, then dips by 5 dB for voice lines, takedowns and the crystal finale. Overlapping cues share one dip. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
+The game installs 54 recordings. Music drops to 82% of the lobby level in battle, then dips by 5 dB for voice lines, takedowns and the crystal finale. Overlapping cues share one dip. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
 
 ## Controls
 
@@ -242,7 +242,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v2.1.0/MilkyHonor-2.1.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v9. Versions before 2.1.0 cannot follow a host changing maps and cannot join. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v2.5.0/MilkyHonor-2.5.0.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v10. Rooms require 2.5.0 or newer so every screen can show Mai and fear. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -287,7 +287,7 @@ The server accepts direct IPs, single-label hostnames, its own machine name, Bon
 - Different decoded voices can pick up the tail of a lively line or add a brief reaction. A decisive play can fade out a tactical explanation over 400 ms. Measured calls, shared voices and Web Speech take turns with a short pause. Ordinary plays expire after 7.5 seconds. Muting, leaving, changing delay or entering another round clears the booth.
 - The report shows a gold curve with event pins, a highlights timeline, MVP and SVP, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
 
-Each match shuffles new scripts in Traditional Chinese, Simplified Chinese and English. Listen for play-by-play, tactical reads, friendly ribbing, sideline banter and signature reactions for all 17 heroes. A return kill can settle a score. The desk also calls human rivalries, shutdowns, deathless streaks and tight finishes. Voice pace and pitch follow the game across eight moods. During quieter stretches the desk rotates between lane pressure, tower counts, river objectives, current heroes and statistics. The ticker shows exact earnings. Speech rounds to hundreds and skips most wave numbers. Gold updates are at least 38 seconds apart, KDA 43 seconds and waves 55 seconds.
+Each match shuffles new scripts in Traditional Chinese, Simplified Chinese and English. Listen for play-by-play, tactical reads, friendly ribbing, sideline banter and signature reactions for all 18 heroes. A return kill can settle a score. The desk also calls human rivalries, shutdowns, deathless streaks and tight finishes. Voice pace and pitch follow the game across eight moods. During quieter stretches the desk rotates between lane pressure, tower counts, river objectives, current heroes and statistics. The ticker shows exact earnings. Speech rounds to hundreds and skips most wave numbers. Gold updates are at least 38 seconds apart, KDA 43 seconds and waves 55 seconds.
 
 ### 今晚聚會戰績榜 · Party leaderboard
 
@@ -376,7 +376,7 @@ npm run dev
 - `npm run test:vamp` measures the shop and quick buys on desktop, compact screens and simulated phone safe areas. It buys all seven new items, then checks healing and an overheal shield from real basic attacks in a loopback match. The same browser and language options apply.
 - `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.
-- `npm run test:portrait` checks the 17 projected models and the rotation screen with shortened WebKit viewport and phone safe areas. `npm run test:rotation` exercises the lock request, its failure paths, trilingual cover, controller safety, live room movement and spectator exemptions. Repeat the latter with `MOBILE_WEBKIT=1`.
+- `npm run test:portrait` checks the 18 projected models and the rotation screen with shortened WebKit viewport and phone safe areas. `npm run test:rotation` exercises the lock request, its failure paths, trilingual cover, controller safety, live room movement and spectator exemptions. Repeat the latter with `MOBILE_WEBKIT=1`.
 - `npm run test:controls` walks the game pickers, sliders, switches and text fields. Set `MOUSE=1` for a desktop window or `COMPACT=1` for a short landscape phone. Use arrows to change values, Enter or A to choose, Escape or B to dismiss. The save importer opens a file chooser only when requested.
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.

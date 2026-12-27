@@ -338,11 +338,13 @@ export class Overlay {
             ? tx(this.lang, '定身', 'Rooted')
             : ready.taunt
               ? tx(this.lang, '嘲諷', 'Taunted', '嘲讽')
-              : u.recallUntil > f.time
-                ? tx(this.lang, '回城', 'Recall') + ' ' + (u.recallUntil - f.time).toFixed(1)
-                : own && hidden(b.arena, f, u, b.team)
-                  ? tx(this.lang, '隱蔽', 'Hidden', '隐蔽')
-                  : ''
+              : ready.fear && ready.fear.until > f.time
+                ? tx(this.lang, '恐懼', 'FEARED', '恐惧')
+                : u.recallUntil > f.time
+                  ? tx(this.lang, '回城', 'Recall') + ' ' + (u.recallUntil - f.time).toFixed(1)
+                  : own && hidden(b.arena, f, u, b.team)
+                    ? tx(this.lang, '隱蔽', 'Hidden', '隐蔽')
+                    : ''
     if (hero || boss(u)) {
       const value = title || (hero && !u.bot && u.name !== nameOf(u)[0] ? u.name : tr(this.lang, nameOf(u)))
       c.lineJoin = 'round'

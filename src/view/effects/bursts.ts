@@ -6,6 +6,7 @@ import { gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
 import { crown, paints, style, type Paint } from './style.ts'
 import { petal, tell } from './live.ts'
 import { slide, splash, vial } from './soy.ts'
+import { maiEffect } from './mai.ts'
 import { equipmentBurst, hasEquipmentBurst } from './equipment.ts'
 
 function sparks(g: Ink, p: Vec, y: number, r: number, c: Color, t: number, seed: number, count: number) {
@@ -419,7 +420,9 @@ export function drawEvent(
   if (e.x === -1 && e.z === -1) return
   const source = units.get(e.source),
     hostile = e.team !== team
-  const s = style(e.tag, e.team, source?.hero)
+  const mai = e.tag?.startsWith('mai-')
+  if (mai && e.type === 'effect') return maiEffect(g, e, age, hostile)
+  const s = mai ? paints.mai : style(e.tag, e.team, source?.hero)
   switch (e.type) {
     case 'buy': {
       const t = age / 0.36
@@ -498,8 +501,8 @@ export function drawEvent(
         break
       }
       // Multiple simultaneous doses already share one splash or zone.
-      if (!e.crit && e.tag?.startsWith('soy-')) {
-        sparks(g, e, h, 0.74, mint, t, e.id, 2)
+      if (!e.crit && (mai || e.tag?.startsWith('soy-'))) {
+        sparks(g, e, h, 0.74, mai ? s.accent : mint, t, e.id, 2)
         break
       }
       hit(g, e, source, h, r, s, t)

@@ -74,12 +74,18 @@ test('Finder and Explorer metadata never change the offline inventory or worker'
   mkdirSync(join(dist, 'audio'), { recursive: true })
   writeFileSync(join(dist, 'index.html'), '<head></head>')
   writeFileSync(join(dist, 'audio/sound.mp3'), 'sound')
+  // Exercise the actual portrait and voice allowlist with the newest roster entry.
+  mkdirSync(join(dist, 'portraits'))
+  mkdirSync(join(dist, 'voices/mai'), { recursive: true })
+  const mai = ['portraits/mai.webp', 'voices/mai/select.mp3', 'voices/mai/ultimate-2.mp3']
+  for (const path of mai) copyFileSync(join('public', path), join(dist, path))
   const generate = () => {
     execFileSync(process.execPath, [resolve('scripts/offline.mjs')], { cwd })
     return ['build.json', 'sw.js'].map((name) => readFileSync(join(dist, name), 'utf8'))
   }
   const clean = generate()
   assert(clean.every((text) => text.includes('audio/sound.mp3')))
+  for (const path of mai) assert(clean.every((text) => text.includes(path)), path)
   mkdirSync(join(dist, 'audio/.private'))
   const junk = ['.DS_Store', 'audio/.DS_Store', 'audio/.private/clip.mp3', 'audio/Thumbs.db', 'desktop.ini']
   for (const path of junk) writeFileSync(join(dist, path), 'metadata')

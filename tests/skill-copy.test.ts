@@ -5,7 +5,7 @@ import { HERO_IDS } from '../src/sim/types.ts'
 import { plainLine } from '../src/broadcast/voice-line.ts'
 
 for (const [i, locale] of ['tw', 'en', 'cn'].entries()) {
-  test(locale + ' has 68 unambiguous ability names and consistent skill references', () => {
+  test(locale + ' has 72 unambiguous ability names and consistent skill references', () => {
     const names = new Set<string>()
     for (const id of HERO_IDS) {
       const hero = heroes[id]
@@ -18,7 +18,7 @@ for (const [i, locale] of ['tw', 'en', 'cn'].entries()) {
         names.add(name)
       }
     }
-    assert.equal(names.size, 68)
+    assert.equal(names.size, 72)
     const { sigma, veil, tea, little, trickster } = heroes
     assert(sigma.passive.desc[i].includes(['第二招', 'second skill', '二技能'][i]))
     for (const [from, to] of [

@@ -1,8 +1,8 @@
-import type { HeroId } from '../sim/types.ts'
+import type { HeroId, Words } from '../sim/types.ts'
 
 // The player, offline voice bank and release packaging share this list.
 // Keep the other recordings in source for future curation.
-export const CURATED_VOICE_HEROES: readonly HeroId[] = ['frog', 'powder', 'soy', 'little', 'sigma', 'rabbit', 'rooster', 'veil']
+export const CURATED_VOICE_HEROES: readonly HeroId[] = ['frog', 'powder', 'soy', 'little', 'sigma', 'rabbit', 'rooster', 'veil', 'mai']
 export const hasHeroVoice = (hero: HeroId) => CURATED_VOICE_HEROES.includes(hero)
 
 export const VOICE_CUES = ['select', 'ultimate', 'kill'] as const
@@ -16,14 +16,16 @@ export function voiceURL(hero: HeroId, cue: VoiceCue) {
 // Numbered takes sit beside the primary clip. Keep rotation metadata
 // independent from production transcripts and voice-provider configuration.
 const family = { select: 2, ultimate: 2, kill: 3 }
+const pairs = { select: 2, ultimate: 2, kill: 2 }
 const variants: Partial<Record<HeroId, Partial<Record<VoiceCue, number>>>> = {
   frog: family,
   powder: family,
   little: family,
   sigma: family,
-  rabbit: { select: 2, ultimate: 2, kill: 2 },
+  rabbit: pairs,
   rooster: { select: 2 },
   veil: family,
+  mai: pairs,
 }
 export function voiceURLs(hero: HeroId, cue: VoiceCue) {
   const primary = voiceURL(hero, cue)
@@ -32,6 +34,22 @@ export function voiceURLs(hero: HeroId, cue: VoiceCue) {
     i ? primary.slice(0, -4) + '-' + (i + 1) + '.mp3' : primary,
   )
 }
+
+// Mai's supplied recordings in playback order. Most takes have no spoken words.
+export const maiVoiceDescriptions = {
+  select: [
+    ['打呼', 'Snoring', '打呼'],
+    ['打呼後汪兩聲', 'A snore, then two barks', '打呼后汪两声'],
+  ],
+  ultimate: [
+    ['洗澡時尖叫，水花四濺', 'A bath-time scream and a splash', '洗澡时尖叫，水花四溅'],
+    ['鼾聲加速，撲通落水', 'A snore revs up, then a splash', '鼾声加速，扑通落水'],
+  ],
+  kill: [
+    ['玩具吱一聲，繼續打呼', 'A toy squeaks, then back to snoring', '玩具吱一声，继续打呼'],
+    ['狗狗在幹嘛？', "What the dog doin'?", '狗狗在干嘛？'],
+  ],
+} as const satisfies Record<VoiceCue, [Words, Words]>
 
 // Text prompts for the optional authoring tool, not subtitles. Supplied dry
 // masters can have different words, including Rabbit’s long selection.
@@ -61,4 +79,9 @@ export const voiceLines = {
   veil: { select: 'Nothing personal, kid.', ultimate: 'お前はもう死んでいる。何ぃ？！', kill: 'HASAGI!' },
   bottle: { select: '您好，急救請按奶。', ultimate: '您已加奶，加蓋。', kill: '抱歉，餘命不足。' },
   trickster: { select: '嘿嘿，來拔蔥啊！', ultimate: '一棵蔥，連環轟！', kill: '捧腹大笑！' },
+  mai: {
+    select: maiVoiceDescriptions.select[0][0],
+    ultimate: maiVoiceDescriptions.ultimate[0][0],
+    kill: maiVoiceDescriptions.kill[0][0],
+  },
 } as const satisfies Record<HeroId, Record<VoiceCue, string>>

@@ -4,10 +4,10 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-房間使用通訊協定 v9。請一起更新主機、手機與觀戰頁，2.1.0 以前的版本無法加入。
+房間使用通訊協定 v10。請一起更新主機、手機與觀戰頁，2.5.0 以前的版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 區網 IP、Bonjour 與 Tailscale 主機名稱可直接連線。自訂內網網域可設定 MILKY_HOSTS。
-內含十四首配樂與八位英雄的四十八段語音，離線可用。設定中的「英雄語音」與電視播報分開控制。
+內含十四首配樂與九位英雄的五十四段語音，離線可用。設定中的「英雄語音」與電視播報分開控制。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
 2. 開啟「終端機」，輸入 cd 加一個空格，將解壓縮後的資料夾拖進視窗，按 Return。
@@ -43,7 +43,7 @@ MacBook Pro · 同桌對戰
 可用 FISH_AUDIO_VOICE 指定 32 位十六進位語音 ID。金鑰只放在主機，請勿轉傳。
 預設使用 s3-pro。只在傳送給 Fish 的語音稿中轉換字形、分隔中英文字與數字。
 兩人搭檔時，用逗號分開兩個 ID，或另設 FISH_AUDIO_COHOST。
-第一位負責團戰與搶龍，第二位負責分析與吐槽。只設一個 ID 也有五種語氣。
+第一位當主播，第二位當賽評。只指定主播時，賽評會嘗試用 Microsoft 的女聲。
 啟用時會將播報文字傳給 Fish Audio（可能計費），失敗或未設定時改用 Microsoft。
 兩者皆無法使用時，瀏覽器會嘗試系統語音。系統語音也可能連網。純文字觀戰請保持語音關閉。
 主機會在 ~/.cache/milky-honor/tts/ 保留最多 2,000 段或 128 MiB 的播報音檔。
@@ -53,8 +53,8 @@ MacBook Pro · 同桌對戰
 English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
-folder separately. Room protocol v9 requires updating the host, phones
-and TV together. Reload every device after restart. Clients older than 2.1.0
+folder separately. Room protocol v10 requires updating the host, phones
+and TV together. Reload every device after restart. Clients older than 2.5.0
 cannot join.
 
 IP addresses, Bonjour and Tailscale names work by default. For a private
@@ -96,7 +96,7 @@ History to view or export reports. Use distinct player names. The rankings
 reset daily at 04:00 local time. Anyone who can reach the host can read the
 last 200 match reports and names in ~/.local/share/milky-honor/matches.json.
 Start with MILKY_HISTORY=off npm run lan for memory-only results.
-All 14 songs and 48 clips for eight heroes are built in. Choose a song or turn off hero voices in Settings.
+All 14 songs and 54 clips for nine heroes are built in. Choose a song or turn off hero voices in Settings.
 Spectator speech sends commentary including human nicknames to Fish Audio
 when configured, then Microsoft if Fish is unavailable. The browser can use a
 system voice if both fail. That voice may use the network. Mute on the desk or match HUD. Use nicknames you are happy to share.
@@ -107,6 +107,7 @@ For Fish Audio, put FISH_AUDIO_API_KEY in the host's ~/.env or local .env
 as a KEY=VALUE line. The default model is s3-pro. Only the Fish text uses
 simplified character forms and mixed-script spacing. FISH_AUDIO_VOICE accepts a
 32-hex-digit ID. For a co-host, add a second ID after a comma or set
-FISH_AUDIO_COHOST separately. One voice still gets all five delivery styles.
+FISH_AUDIO_COHOST separately. With only an anchor configured, the analyst
+uses a female Microsoft voice when available.
 Restart to apply. Keep this file private. Synthesis can use paid quota.
 Keep the game on a trusted network. Stop the host with Control+C.

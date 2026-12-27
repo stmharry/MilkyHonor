@@ -173,7 +173,7 @@ await playTest(
     await silence(0)
     assert.deepEqual((await report()).reads,[])
     console.log('All 9 silent picks produced zero voice requests and starts')
-    const order=['rabbit','rooster','veil','sigma','little','soy','powder','frog']
+    const order=['mai','rabbit','rooster','veil','sigma','little','soy','powder','frog']
     for(const id of order) {
       await tap('[data-pick='+id+']')
       await hear(id)

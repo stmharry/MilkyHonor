@@ -12,6 +12,7 @@ export const paints: Record<HeroId, Paint> = {
   bean: paint(0xd18931, 0xffed98, 6),
   sigma: paint(0x3979ff, 0xb1ffff, 3),
   dog: paint(0xee5332, 0xffd284, 4),
+  mai: paint(0x6ec8ff, 0xe6fcff, 4),
   cat: paint(0x994fff, 0xffaffc, 3),
   mouse: paint(0xffad16, 0xfff89d, 4),
   rabbit: paint(0xff70b0, 0xffefc0, 2),

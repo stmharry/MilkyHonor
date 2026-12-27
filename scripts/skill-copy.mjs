@@ -41,7 +41,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await fixture(page, bundle)
   await page.goto(site)
-  await page.waitForFunction(() => window.heroes?.length === 17, null, { timeout: 9000 })
+  await page.waitForFunction(() => window.heroes?.length === 18, null, { timeout: 9000 })
   await page.evaluate(async () => {
     window.check('frog', 'tw')
     await document.fonts.ready
@@ -63,13 +63,13 @@ try {
       b.browserType().name(),
       width,
       height,
-      '51 hero and language combinations,',
+      '54 hero and language combinations,',
       failures.length,
       'issues',
       failures.slice(0, 3),
     )
     for (const err of failures) errors.push(width + '×' + height + ' ' + err)
-    checked += 51
+    checked += 54
     if (width === 320 || width === 844) {
       for (const [hero, lang, show] of [
         ['powder', 'en', 'home'],

@@ -45,8 +45,8 @@ function withCast(
 test('a private cast needs one distinct voice per hero and the matching transcript before recording', () => {
   withCast((heroes, _, read) => {
     const takes = read()
-    assert.equal(takes.size, 51)
-    assert.equal(new Set([...takes.values()].map((t) => t.key)).size, 51)
+    assert.equal(takes.size, 54)
+    assert.equal(new Set([...takes.values()].map((t) => t.key)).size, 54)
     for (const hero of HERO_IDS)
       for (const cue of VOICE_CUES) {
         const body = JSON.parse(takes.get(hero + '/' + cue)!.body)

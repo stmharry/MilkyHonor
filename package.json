@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.5.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -97,7 +97,8 @@
     "test:pad-navigation": "node --import tsx scripts/pad-navigation.mjs",
     "test:pad-rooms": "node --import tsx scripts/pad-rooms.mjs",
     "test:pads": "node --import tsx scripts/pads.mjs",
-    "test:charts": "node --import tsx scripts/charts.mjs"
+    "test:charts": "node --import tsx scripts/charts.mjs",
+    "test:mai": "node --import tsx scripts/mai-views.mjs"
   },
   "dependencies": {
     "msedge-tts": "2.1.1",

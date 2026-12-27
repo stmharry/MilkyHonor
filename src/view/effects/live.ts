@@ -11,6 +11,7 @@ import type { Frame, Side, Shot, Unit, Vec, Wall, Zone } from '../../sim/types.t
 import { TAU, crossAxes, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
 import { crown, paints, style, type Paint } from './style.ts'
 import { cauldron, herbalFog } from './soy.ts'
+import { stink } from './mai.ts'
 import { active, equipmentStatus } from './equipment.ts'
 
 const teams = [0, 1] as const
@@ -167,6 +168,7 @@ export function zone(g: Ink, z: Zone, team: Side, now: number) {
   const fade = Math.min(1, (until - now) * 4)
   if (tag === 'soy-cauldron') return cauldron(g, z, age, t, fade, hostile)
   if (tag === 'soy-fog') return herbalFog(g, z, age, t, fade, hostile)
+  if (tag === 'mai-stink') return stink(g, z, age, t, fade, hostile)
   const s = style(tag, z.team)
   const edge = hostile ? red : s.base
   if (tag === 'trickster-mine') {
@@ -405,7 +407,21 @@ export function status(g: Ink, u: Unit, now: number) {
       g.gem(g.radial(u, a + 0.85, r + 0.1), 1, 0.12, 0.3, white, opacity)
     }
   }
-  if (active(u, now, 'stun') || active(u, now, 'taunt') || active(u, now, 'silence')) {
+  if (active(u, now, 'fear')) {
+    // A broken dizzy halo trails the fleeing unit. Its heading is public,
+    // even when the source of the fear is out of sight.
+    const back = Math.atan2(u.dir.z, u.dir.x) + Math.PI
+    const spin = now * 8
+    g.arc(u, 0.74, 0.09, opal, 1, h, spin, 5.43)
+    for (let i = 0; i < 3; i++) {
+      const a = spin + (i * TAU) / 3
+      g.gem(g.radial(u, a, 0.68), h + 0.1 * Math.sin(a), 0.18, 0.24, opal, 1, a)
+    }
+    for (let side = -1; side <= 1; side += 2) {
+      const p = g.radial(u, back + side * 0.55, 0.69)
+      g.ribbon(p, g.radial(p, back, 0.68), h, h + 0.11, 0.1, 0, white, 1, 0)
+    }
+  } else if (active(u, now, 'stun') || active(u, now, 'taunt') || active(u, now, 'silence')) {
     const c = active(u, now, 'stun') ? gold : active(u, now, 'taunt') ? red : paints.cat.base
     g.arc(u, 0.7, 0.06, c, 0.95, h, now * 6, 5.4)
     for (let j = 0; j < 3; j++)
@@ -433,6 +449,7 @@ export function status(g: Ink, u: Unit, now: number) {
     active(u, now, 'burn') ||
     active(u, now, 'poison') ||
     active(u, now, 'shred') ||
+    active(u, now, 'armorShred') ||
     active(u, now, 'weaken')
   ) {
     const c = active(u, now, 'poison') ? paints.trickster.base : active(u, now, 'burn') ? red : ink

@@ -3,9 +3,8 @@ import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import { checkEvents, checkHeader, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v9 creates a room with its chosen difficulty and supports host map changes.
-// Older clients assume the battlefield stays fixed throughout a party.
-export const VERSION = 9
+// v10 adds Mai, her active shake and fear to player and spectator snapshots.
+export const VERSION = 10
 export type Command =
   | { type: 'spectate'; code?: string; delay?: Delay }
   | { type: 'create'; mode: Mode; pick: PickConfig; difficulty?: PartyRules['difficulty'] }
@@ -20,7 +19,7 @@ export type Command =
   | { type: 'rematch' | 'swap' | 'leave' }
   | { type: 'boost'; enabled: boolean }
   | { type: 'ping'; nonce:number }
-  // Older v9 hosts reject unknown fields. Only opt in after an advertised offer.
+  // Only opt in after an advertised offer.
   | { type: 'ready'; ready: boolean; warmup?: true }
   | { type: 'start'; warmup?: true }
   | { type: 'loaded'; round: number }

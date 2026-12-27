@@ -289,7 +289,7 @@ async function main() {
         console.log('Verified', alternate, round(verified.seconds) + 's', bytes.length + 'B')
       }
     }
-  if (total > 864 * 1024) throw Error('Source library exceeds 864 KiB')
+  if (total > 928 * 1024) throw Error('Source library exceeds 928 KiB')
   const durations = all.map((t) => t.seconds)
   console.log(
     all.length,

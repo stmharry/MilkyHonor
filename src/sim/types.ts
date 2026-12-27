@@ -1,7 +1,7 @@
 import type { Augment, Offer } from './augments.ts'
 
 /** Wire-safe match vocabulary. Metres on the XZ plane, +Z south, seconds. */
-export const HERO_IDS = ['frog','powder','bean','sigma','dog','cat','mouse','rabbit','rooster','fish','soy','tea','little','egg','veil','bottle','trickster'] as const
+export const HERO_IDS = ['frog','powder','bean','sigma','dog','cat','mouse','rabbit','rooster','fish','soy','tea','little','egg','veil','bottle','trickster','mai'] as const
 export type HeroId = typeof HERO_IDS[number]
 export const LANES = ['clash','mid','farm','jungle','roam'] as const
 export type Lane = typeof LANES[number]
@@ -66,7 +66,7 @@ export interface Score {
 }
 export type Status = 'slow'|'stun'|'root'|'airborne'|'taunt'|'immune'|'invulnerable'|'untargetable'|'stealth'|'reveal'|'haste'|'frenzy'|'reduction'|'shred'|'weaken'|'revive'|'stasis'|'red'|'blue'|'tyrant'|'burn'|'poison'|'empower'|'silence'
   |'grievous'|'sunbow'|'shadow'|'fiery'|'bloodrage'|'sprint'|'twilight'|'polar'|'banner'
-  |'drinker'|'fang'|'nectar'|'cheer'
+  |'drinker'|'fang'|'nectar'|'cheer'|'fear'|'armorShred'
 export interface Buff { until:number; value:number; source:number }
 export type DamageCause = 'basic'|'skill'|'tower'|'minion'|'jungle'|'item'|'spell'
 export interface DamageRow {source:number; hero?:HeroId; kind:Kind; via:DamageCause; amount:number; slot?:Slot}

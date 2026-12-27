@@ -41,6 +41,19 @@ function frame(...roster: Unit[]) {
   return f
 }
 
+test('a purchase on the opening tick travels with the first movement order on either side', () => {
+  for (const team of [0, 1] as const) {
+    const u = player(1, 'little', team, a.bases[team].x)
+    const f = frame(u)
+    f.time = openingGate('aram')
+    f.tick = f.time * 20
+    u.gold = 1050
+    const cmd = new Bots().think(f, a, u, 'normal')
+    assert.equal(cmd.action?.type, 'buy')
+    assert.ok(cmd.go && dist(cmd.go, a.bases[1 - team]) < dist(u, a.bases[1 - team]))
+  }
+})
+
 test('spend at each decision before departure, even for a novice with multiple respawn buys', () => {
   const bots = new Bots()
   const u = player(1, 'frog', 0, a.bases[0].x)

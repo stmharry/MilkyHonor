@@ -73,8 +73,17 @@ for (const l of ['en', 'tw', 'cn'] as const) {
       }
       live.update(frame, 0, true, new Set())
       frame.time = 0.1
-      frame.events = [event]
-      assert.equal(live.update(frame, 0, true, new Set()), undefined, hero + ' unrelated basic skill')
+      // Both of Mai's basic skills have a signature. Test the ambush on a
+      // separate desk so its call does not suppress the bite on cooldown.
+      if (hero === 'mai') {
+        const desk = new LiveCommentary(l, 241)
+        desk.update({ ...frame, time: 0 }, 0, true, new Set())
+        const ambush = desk.update({ ...frame, events: [event] }, 0, true, new Set())
+        assert.ok(ambush?.spoken?.includes(tr(l, heroes.mai.skills[1].name)))
+      } else {
+        frame.events = [event]
+        assert.equal(live.update(frame, 0, true, new Set()), undefined, hero + ' unrelated basic skill')
+      }
       frame.events.push({ ...event, id: 2, slot: lines.slot, time: 0.1 })
       frame.time = 0.2
       const cue = live.update(frame, 0, true, new Set())

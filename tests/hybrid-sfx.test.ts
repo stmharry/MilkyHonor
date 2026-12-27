@@ -47,7 +47,7 @@ test('the CC0 pack retains every frame, guard band, layer and source credit', ()
     assert(gain > 0 && rate >= 0.56 && rate <= 1.65 && trim > 0)
   }
   assert.deepEqual(Object.keys(heroes).sort(), [...HERO_IDS].sort())
-  assert.equal(new Set(Object.values(heroes).map((h) => JSON.stringify(h.basic))).size, 17)
+  assert.equal(new Set(Object.values(heroes).map((h) => JSON.stringify(h.basic))).size, 18)
   let effects = 0
   for (const hero of HERO_IDS) {
     const { basic, skills, effects: fx } = heroes[hero]
@@ -62,7 +62,7 @@ test('the CC0 pack retains every frame, guard band, layer and source credit', ()
       effects++
     }
   }
-  assert.equal(effects, 85)
+  assert.equal(effects, 91)
   assert.deepEqual(Object.keys(items).sort(), itemList.map((i) => i.id).sort())
   assert.equal(itemList.length, 88)
   for (const [id, v] of Object.entries(items)) {

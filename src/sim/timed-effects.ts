@@ -41,6 +41,7 @@ export class TimedEffects {
       case 'frenzy':
       case 'weaken':
       case 'shred':
+      case 'armorShred':
       case 'reduction':
       case 'empower':
         return this.combine(prior, added)

@@ -119,6 +119,27 @@ const heart = (c: Enamel) =>
     'M11 25 14 16 22 15Z',
   )
 
+const frost: Enamel = [ink, '#2267bc', '#6ec8ff', '#b5faff', '#ffffff']
+const stuffing =
+  path(
+    'M14 46C-4 43 2 17 18 21C16 1 46 2 46 20C65 15 67 45 51 44Q46 62 31 51Q13 59 14 46Z',
+    frost[4],
+    frost[1],
+    4,
+  ) +
+  path('M6 31Q11 44 22 37Q26 49 38 40Q50 46 59 32Q58 42 49 42Q45 58 31 48Q15 57 16 44Q7 42 6 31', frost[2])
+const jaw =
+  metal(
+    frost,
+    'M6 32Q13 5 34 7Q54 7 58 32L48 22Q30 14 16 23Z',
+    'M6 32Q26 0 58 32L48 22Q30 14 16 23Z',
+    'M8 27Q19 2 43 10Q23 9 8 27',
+  ) +
+  mirror(
+    path('M13 21 24 17 20 35Q14 30 13 21ZM24 17 32 16 28 24Z', frost[4], ink, 1.6) +
+      path('M13 21 18 20 20 35Q14 29 13 21', frost[2]),
+  )
+
 // Passive followed by the three cast slots in simulation order.
 const art: Record<HeroId, [string, string, string, string]> = {
   frog: [
@@ -201,6 +222,44 @@ const art: Record<HeroId, [string, string, string, string]> = {
     wind(gold) + place(eyes(jade), 33, 33, 0.83, -10),
     place(shield(steel), 32, 32, 0.89) + claws(gold) + star(45, 18, 9),
     comet(ruby) + place(parcel, 36, 29, 0.9, 25) + place(wing(gold), 18, 26, 0.58, -91),
+  ],
+  mai: [
+    // A torn teddy with a stitched eye and a loose wad of stuffing.
+    dot(16, 19, 12, ink) +
+      dot(16, 19, 10, gold[2]) +
+      dot(16, 19, 6, rose[2]) +
+      metal(
+        gold,
+        'M10 38Q7 12 35 13L32 21 43 18 39 28 52 27 47 38 55 42Q52 56 32 56Q11 56 10 38Z',
+        'M10 38Q20 57 44 44L47 38 55 42Q52 56 32 56Q11 56 10 38',
+        'M11 33Q14 14 35 13L32 18Q18 18 11 33',
+      ) +
+      line('M17 27 25 35M25 27 17 35', ink, 3.5) +
+      dot(32, 43, 10, gold[4]) +
+      path('M26 39Q32 36 38 39Q32 50 26 39', ink) +
+      place(stuffing, 45, 26, 0.46, -16) +
+      place(stuffing, 51, 10, 0.19),
+    place(jaw + place(jaw, 32, 32, 0.96, 180) + star(32, 32, 12, ruby[2]) + star(32, 32, 6), 32, 32, 1, -22),
+    steam(lime) +
+      path('M5 23 17 30Q32 23 47 30L59 23 54 45 32 56 10 45Z', ink, lime[1]) +
+      mirror(path('M13 31 30 35Q19 48 13 31', frost[3])) +
+      mirror(place(leaf(lime), 18, 48, 0.5, -108)) +
+      place(leaf(jade), 33, 51, 0.35, -38) +
+      dot(53, 15, 3, lime[3]),
+    metal(
+      frost,
+      'M19 16C77 -5 71 40 10 35Q28 33 44 23C18 32 -1 24 19 16M8 32Q19 44 55 31Q54 48 18 46ZM20 46Q37 53 47 43L26 59Z',
+      'M10 35Q50 31 56 17Q63 36 10 35M18 46Q38 44 55 31Q54 48 18 46M26 59 28 54 47 43Z',
+      'M11 22Q17 9 51 13Q22 14 11 22M8 32Q19 44 55 31Q41 42 15 41Z',
+      'M10 35Q32 32 49 20Q43 30 10 35',
+    ) +
+      path('M22 23Q25 17 45 18Q39 23 22 23', lake[1]) +
+      place(droplet(lake), 14, 15, 0.38, -36) +
+      dot(50, 45, 7, rose[3]) +
+      dot(49, 44, 6, frost[2]) +
+      star(47, 42, 5) +
+      star(48, 15, 9) +
+      dot(9, 27, 3, frost[3]),
   ],
   mouse: [
     metal(

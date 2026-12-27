@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.0 · 2026-12-27
+
+- 第 18 位英雄奶麥登場。打野、對抗路都能玩，三次命中撕出棉花，穿草再撲能嚇跑更多人。洗完澡，記得離隊友遠一點。
+- 加入六段奶麥錄音、四種毛色與雙人播報。房間升級至通訊協定 v10，主機、手機與觀戰台請一起更新。
+- Milky Mai joins jungle and clash. Tear out stuffing on the third hit, dash through brush for a stronger fear, then keep moving through four sprays and a final knockback.
+- Six recordings include Mai’s own snores. Try four coat tints and listen for both casters. Update the host, players and TV together for room protocol v10.
+- 第 18 位英雄奶麦登场。打野、对抗路都能玩，命中三次撕出棉花，穿草再扑能吓跑更多人。洗完澡，记得离队友远一点。
+- 加入六段奶麦录音、四种毛色与双人播报。房间升级至通信协议 v10，主机、手机与观战台请一起更新。
+
 ## 2.4.0 · 2026-12-27
 
 - 主播與賽評輪流接話，關鍵時刻能短暫搭腔。兩人用同一個聲音時會等對方說完，字幕也跟著換人。

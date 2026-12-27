@@ -21,7 +21,7 @@ function body(root:T.Group) {
 const expected:Record<HeroId,number>={
   frog:2.271,powder:2.268,bean:.754,sigma:2.309,dog:1.307,cat:1.224,
   mouse:1.303,rabbit:1.632,rooster:1.319,fish:1.175,soy:1.714,tea:1.233,
-  little:1.241,egg:1.021,veil:3.221,bottle:1.491,trickster:.908,
+  little:1.241,egg:1.021,veil:3.221,bottle:1.491,trickster:.908,mai:1.429,
 }
 
 for (const id of HERO_IDS) test(id+' standing, movement and detail',()=>{

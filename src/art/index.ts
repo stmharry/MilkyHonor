@@ -18,7 +18,7 @@ export interface Actor extends Rig {
 }
 
 const stature:Record<HeroId,number>={
-  frog:1,egg:.63,dog:.603,rooster:.534,fish:.612,sigma:1.048,
+  frog:1,egg:.63,dog:.603,mai:.574,rooster:.534,fish:.612,sigma:1.048,
   trickster:.471,veil:1,mouse:.636,little:.78,bean:.51,powder:1,
   cat:.646,rabbit:.568,soy:.847,tea:.566,bottle:.812,
 }

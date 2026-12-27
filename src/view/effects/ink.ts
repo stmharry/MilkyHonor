@@ -23,6 +23,13 @@ export const ink = new Color(0x281642)
 // All geometry is in world space. Keep the order of transparent layers inside
 // a single mesh, with opaque scenery and actors still able to occlude it.
 const capacity = 65532
+// A softly scalloped silhouette for small clouds. Both quality levels sample
+// the same four lobes, using a single triangle fan instead of overlapping disks.
+const puffRim = Array.from({ length: 24 }, (_, i) => {
+  const a = (i * TAU) / 24
+  const r = 0.85 + 0.15 * Math.cos(4 * a)
+  return { x: r * Math.cos(a), z: r * Math.sin(a) }
+})
 function dynamic(data: Float32Array | Uint16Array, size: number) {
   const attr = new BufferAttribute(data, size).setUsage(DynamicDrawUsage)
   return Object.assign(attr, { span: { start: 0, count: 0 } })
@@ -198,6 +205,21 @@ export class Ink {
     this.point(q.x + dx * endW, endY, q.z + dz * endW, c, endA)
     this.tri(k, k + 1, k + 2)
     this.tri(k + 2, k + 1, k + 3)
+  }
+
+  puff(p: Vec, y: number, r: number, angle: number, rim: Color, core: Color, a: number, edge: number) {
+    const step = this.low ? 2 : 1
+    if (a < 0.01 || this.n + 1 + puffRim.length / step > capacity) return
+    const k = this.n,
+      x = r * Math.cos(angle),
+      z = r * Math.sin(angle)
+    this.point(p.x, y + r * 0.48, p.z, core, a)
+    for (let i = 0; i < puffRim.length; i += step) {
+      const v = puffRim[i]
+      this.point(p.x + x * v.x - z * v.z, y, p.z + z * v.x + x * v.z, rim, a * edge)
+      if (i) this.tri(k, this.n - 2, this.n - 1)
+    }
+    this.tri(k, this.n - 1, k + 1)
   }
 
   // Faceted double pyramid. The highlight and shadow faces stay readable

@@ -101,7 +101,7 @@ test('a replacement socket cannot extend the warm-up', () => {
   assert.equal(rooms.handle(b.peer, loaded, 300), 'expired')
 })
 
-test('either player using the previous v9 client keeps the normal first tick', () => {
+test('either player without a warmup offer keeps the normal first tick', () => {
   for (const [host, guest] of [[true, false], [false, true], [false, false]]) {
     const { rooms, game } = room('classic', host, guest)
     assert.equal(rooms.update(0), 50)

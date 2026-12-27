@@ -17,7 +17,7 @@ const pick = (hero: HeroId, team: Team = 0) => ({
 
 test('the full family covers five lanes with four farm carries and distinct kits', () => {
   const roster = HERO_IDS.map((h) => heroes[h])
-  assert.equal(roster.length, 17)
+  assert.equal(roster.length, 18)
   assert.deepEqual(
     roster.filter((h) => h.lanes.includes('farm')).map((h) => h.id),
     ['mouse', 'rabbit', 'rooster', 'fish'],
@@ -26,7 +26,7 @@ test('the full family covers five lanes with four farm carries and distinct kits
   for (let i = 0; i < 3; i++) {
     const names = roster.flatMap((h) => [h.passive, ...h.skills].map((s) => s.name[i]))
     assert.ok(names.every((n) => n.trim()))
-    assert.equal(new Set(names).size, 68)
+    assert.equal(new Set(names).size, 72)
   }
   for (const hero of roster) {
     const dps = hero.ad / hero.interval

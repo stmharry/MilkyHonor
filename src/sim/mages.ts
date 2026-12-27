@@ -19,7 +19,7 @@ function patient(c: Cast, range: number, cleanse = false) {
   const chosen = friends.find((u) => u.id === c.target?.id) ?? nearest(c.aim, friends)
   if (chosen && (chosen.id === c.target?.id || dist(c.aim, chosen) <= 1.5)) return chosen
   if (cleanse) {
-    const cc: Status[] = ['stun', 'airborne', 'taunt', 'root', 'silence', 'slow']
+    const cc: Status[] = ['stun', 'airborne', 'taunt', 'fear', 'root', 'silence', 'slow']
     const controlled = weakest(friends.filter((u) => cc.some((key) => active(c, u, key))))
     if (controlled) return controlled
   }

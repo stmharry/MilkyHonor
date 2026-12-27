@@ -13,7 +13,7 @@ function seat(hero: HeroId, id: number, hats: number) {
   return u
 }
 
-test('real rig attachment follows all seventeen heroes, both mesh levels and head accessories', () => {
+test('real rig attachment follows all eighteen heroes, both mesh levels and head accessories', () => {
   const scene = new T.Scene(),
     hats = new HatTowers(scene)
   const markers = new T.Vector3()

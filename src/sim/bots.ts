@@ -134,9 +134,9 @@ export class Bots {
       if (!aram) mem.shopAt = f.time + (novice ? 12 : 1)
       const purchase = botPurchase(u, discount(f, team), style)
       if (purchase) cmd.action = purchase
-      // Spend at bot input cadence and hold the departure line until the
-      // final combine, even on a late respawn with several thousand gold.
-      if (aram && purchase) return { ...cmd, move: { x: 0, z: 0 } }
+      // On the opening tick, spend the last income pulse and depart in one
+      // command. On respawn, stay in the shop for successive combines.
+      if (aram && purchase && f.time !== openingGate(f.mode)) return { ...cmd, move: { x: 0, z: 0 } }
     }
     // Shopping stays open before the first path, blink or skill is chosen.
     if (f.time < openingGate(f.mode)) return cmd

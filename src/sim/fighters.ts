@@ -1,3 +1,4 @@
+import { mai } from './mai.ts'
 import { inBrush } from './maps.ts'
 import type { Context, Kit, KitGroup } from './kit.ts'
 import { add, clamp, dir, dist, dot, pos, rotate, sub, toward } from './math.ts'
@@ -25,6 +26,7 @@ function interrupted(c: Context) {
     c.self.hp <= 0 ||
     active(c, c.self, 'stun') ||
     active(c, c.self, 'airborne') ||
+    active(c, c.self, 'fear') ||
     active(c, c.self, 'stasis')
   )
 }
@@ -949,4 +951,4 @@ const veil: Kit = {
   },
 }
 
-export const fighters: KitGroup = { frog, cat, powder, bean, sigma, dog, veil }
+export const fighters: KitGroup = { frog, cat, powder, bean, sigma, dog, veil, mai }

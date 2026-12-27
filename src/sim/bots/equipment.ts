@@ -94,7 +94,7 @@ export function botPurchase(u: Unit, sale: boolean, style?: BotStyle): Action | 
 export function shouldActivate({ u, friends, foe, target, difficulty, retreat }: Fight, a: Arena): boolean {
   if (difficulty === 'novice' || u.activeCd > 0 || u.team === 2) return false
   const b = u.buffs
-  if (b.stun || b.airborne || b.stasis || b.taunt || b.silence || b.root) return false
+  if (b.stun || b.airborne || b.stasis || b.taunt || b.fear || b.silence || b.root) return false
 
   const active = u.items.find((id) => items[id]?.active)
   if (!active) return false

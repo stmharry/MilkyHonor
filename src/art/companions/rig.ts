@@ -12,7 +12,7 @@ export function clearCompanionCache(){templates.clear()}
 // Preserve the per-character phase offsets of the supplied animations.
 const roles = [
   'frog','egg','dog','rooster','fish','sigma','trickster','veil','mouse',
-  'little','bean','powder','cat','rabbit','soy','tea','bottle',
+  'little','bean','powder','cat','rabbit','soy','tea','bottle','mai',
 ]
 export const ink = 0x241829, ivory = 0xffedc2, gold = 0xfab547
 export const sides = [-1,1]
@@ -27,6 +27,7 @@ interface Motion {
   slot?:0|1|2
   castAge?:number
   finishing:boolean
+  groundLift?:number
   punchAt?:T.Vector3
   halt:number
   glance:number
@@ -204,7 +205,7 @@ export class Rig extends DetailBuilder {
     let t=this.seed, step=0, runSpeed=0, air=0, lean=0
     const settle=contact(root,model,mesh)
     const dart=this.role==='dog'||this.role==='cat'||this.role==='fish'||this.role==='veil'
-    const raiseGaze=this.role==='sigma'?.446:this.role==='soy'?.11:this.role==='veil'?.08:.086
+    const raiseGaze=this.role==='mai'?.33:this.role==='sigma'?.446:this.role==='soy'?.11:this.role==='veil'?.08:.086
     // Motion hooks consume a single synchronous sample per character.
     const motion:Motion = {
       finishing:false,halt:0,glance:0,t,punch:0,run:0,step,air,action:0,talk:0,
@@ -260,6 +261,7 @@ export class Rig extends DetailBuilder {
       motion.charge = charge
       for(let i=0;i<motions.length;i++) motions[i](motion)
       if(roll>0&&roll<1)settle((dart?.141:.07)*dodge)
+      else if(motion.groundLift!==undefined)settle(motion.groundLift)
       mat.emissive.set(0xff7836).multiplyScalar(hurt)
     }}
     // Motion closures retain their rig. Release the construction buffers

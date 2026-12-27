@@ -28,6 +28,7 @@ import * as aram from './copy/aram.ts'
 import * as lines from './field-lines.ts'
 import { castName } from './names.ts'
 import { perfect, photoFinish, tight } from './drama.ts'
+import { stink } from './copy/mai.ts'
 import { Delivery, scriptSalt, signatures } from './variety.ts'
 import { approximateGold, readOpening } from './desk-lines.ts'
 import { RosterTalk } from './roster-talk.ts'
@@ -310,7 +311,9 @@ export class LiveCommentary {
       const key = e.tag ?? f.roster.find((u) => u.id === e.source)?.hero
       if (!key || !Object.hasOwn(signatures, key)) return
       const id = key as HeroId
-      if (e.slot !== signatures[id].slot) return
+      const slot = e.slot
+      const ambush = id === 'mai' && slot === 1
+      if (!ambush && slot !== signatures[id].slot) return
       // Reserve this channel for quieter moments. A basic cast cannot crowd
       // a chase, an ultimate or a teamfight out of the broadcast.
       offer(
@@ -318,14 +321,14 @@ export class LiveCommentary {
         2,
         e.team,
         () => {
-          const skill = tr(l, heroes[id].skills[signatures[id].slot].name)
+          const skill = tr(l, heroes[id].skills[slot].name)
           const line = tx(
             l,
             actor(true) + '使出' + skill + '！',
             actor(true) + ' casts ' + skill + '!',
             actor(true) + '使出' + skill + '！',
           )
-          const tail = this.delivery.signature(id, 'skill')!
+          const tail = ambush ? this.next(stink) : this.delivery.signature(id, 'skill')!
           return [
             tx(l, '招牌動作', 'Signature play', '招牌动作'),
             join(l, line, tail),

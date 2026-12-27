@@ -2,11 +2,12 @@ import { tr } from '../i18n.ts'
 import type { HeroId, Lang, Words } from '../sim/types.ts'
 import { frontline } from './copy/frontline.ts'
 import { backline } from './copy/backline.ts'
+import { mai } from './copy/mai.ts'
 import { specialists } from './copy/specialists.ts'
 import type { Signatures } from './copy/pool.ts'
 import { Rotation } from './rotation.ts'
 
-export const signatures: Record<HeroId, Signatures> = { ...frontline, ...backline, ...specialists }
+export const signatures: Record<HeroId, Signatures> = { ...frontline, ...backline, ...specialists, mai }
 
 // Distinct salts keep equal-size pools from playing the same style at once.
 export function scriptSalt(lines: Words[]) {

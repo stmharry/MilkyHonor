@@ -36,7 +36,7 @@ test('both dice for all five hands and repeated swaps preserve exactly one of ev
     intact()
   }
   assert.equal(deck.bench.length, 10)
-  assert.equal(deck.reserve.length, 2)
+  assert.equal(deck.reserve.length, HERO_IDS.length - deck.hands.length - deck.bench.length)
   for (let j = 0; j < 40; j++) {
     const slot = j % 5
     assert(changeAram(deck, slot, deck.hands[slot], deck.bench[j % 10]))

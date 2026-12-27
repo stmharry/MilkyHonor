@@ -19,7 +19,7 @@ Use case: stylized-concept. Full-bleed, very wide 2.5:1 landscape painting for a
 
 ## In-game art
 
-The 17 family actors use the supplied procedural character code as their starting point. The gallery and matches use the same skeletons. The roster portraits are WebGL renders of those models. No photographs, adventure props or external game imagery are included.
+The original 17 actors use the supplied procedural character code. Mai joins them with a 20-bone rig, a painted blaze and a three-joint tail. The gallery and matches use the same skeletons. The roster portraits are WebGL renders of those models. No photographs, adventure props or external game imagery are included.
 
 - 奶魚 is an upright flippered swimmer with a cream bib and a forked golden tail. 豆奶 has a chestnut bob and a level stainless bowl. 奶茶 laughs over a belly panel and a rim of moving leaves.
 - 奶豆 is a smooth walking orb. 奶屎 has four golden coils and a curved tip. 奶瓶 has a silicone cap and a milk scale.
@@ -69,7 +69,7 @@ The World Tour and result masters use FluidSynth and [FluidR3 GM](sound-credits.
 
 ## Character recordings
 
-The source library contains 75 selections, ultimate calls and takedown recordings. The game uses the 48 from 奶蛙, 奶粉, 小奶蛙, 西格瑪奶蛙, 豆奶, 奶兔, 奶雞 and 奶皮子. The bank combines independently mastered Fish Audio readings with supplied character recordings. The delivery is baked into the distributed MP3s, so local matches work offline. The private casting file, audition previews, raw takes and voice references are excluded from the game.
+The source library contains 81 selections, ultimate calls and takedown recordings. The game uses the 54 from 奶蛙, 奶粉, 小奶蛙, 西格瑪奶蛙, 豆奶, 奶兔, 奶雞, 奶皮子 and 奶麥. The bank combines independently mastered Fish Audio readings with supplied character recordings. The delivery is baked into the distributed MP3s, so local matches work offline. The private casting file, audition previews, raw takes and voice references are excluded from the game.
 
 The original Rooster's call ended with a squeak from [Rubber chicken by ideaph](https://freesound.org/people/ideaph/sounds/738610/). The Trickster's takedown ends with a cut from [Evil Laugh by Fabrizio84](https://freesound.org/people/Fabrizio84/sounds/457971/). Both pages mark their recordings CC0. Neither sound plays over the spoken line.
 

@@ -1,6 +1,7 @@
 // Layer gains and rates multiply the action's distance, pitch and priority mix.
 // An empty effect deliberately leaves its launch or landing as the only voice.
 import type { HeroId, Spell, SignalId } from '../sim/types.ts'
+import { maiCues } from './sfx/mai.ts'
 import type { Sample } from './hybrid.ts'
 
 export type Layer = { cue: Sample; rate?: number; gain?: number; trim?: number; delay?: number }
@@ -9,6 +10,7 @@ type HeroCues = { basic: Layers; skills: [Layers, Layers, Layers]; effects: Reco
 type ItemCues = { channel: 'active' | 'effect' | 'hit' | 'coalesce' | 'no-tag' | 'passive'; layers: Layers }
 
 export const heroes: Record<HeroId, HeroCues> = {
+  mai: maiCues,
   frog: {
     basic: [{ cue: 'rush', rate: 1.25 }],
     skills: [

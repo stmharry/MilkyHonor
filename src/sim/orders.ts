@@ -1,6 +1,6 @@
 import { canShop, gatePosition, RECALL_SECONDS } from './rules.ts'
 import { moveSpeed } from './motion.ts'
-import { disabled, targetable } from './combat.ts'
+import { actionLocked, disabled, targetable } from './combat.ts'
 import type { Game } from './game.ts'
 import { buy, sell, swap, useItem, items } from './items.ts'
 import { syncSurvivalGear } from './items/survival.ts'
@@ -84,7 +84,7 @@ export class Orders {
       this.summon(u, a)
       return
     }
-    if (disabled(u) || u.buffs.taunt) return
+    if (actionLocked(u, g.world.time) || u.buffs.taunt) return
     if (a.type === 'recall' && g.arena.mode !== 'aram' && !g.combat.dashing(u)) {
       this.clear(u)
       u.recallUntil = g.world.time + RECALL_SECONDS
@@ -207,7 +207,17 @@ export class Orders {
       if (t - Math.max(u.lastCastAt, u.lastAttackAt) > 0.17) u.dir = dir(at, u)
     } else o.next = undefined
   }
+  flee(u: Unit) {
+    const g = this.g,
+      center = g.combat.fearCenter(u)
+    if (!center) return
+    const at = pos(u)
+    u.dir = dist(center, u) > 1e-7 ? dir(center, u) : { x: u.id % 2 ? 1 : -1, z: 0 }
+    g.combat.move(u, add(u, u.dir, 0.65 * moveSpeed(u, g.world.time) * STEP))
+    u.moving = dist(at, u) > 0.001
+  }
   tick(u: Unit) {
+    if (u.buffs.fear) return this.flee(u)
     if (!alive(u) || u.team === 2 || disabled(u) || this.g.combat.dashing(u)) return
     const g = this.g,
       w = g.world,
@@ -231,6 +241,7 @@ export class Orders {
       if (dist(u, o.go) < 0.16) o.go = undefined
       else this.walk(u, o.go)
     }
+    if (u.state.maiShakeUntil > w.time + 1e-7) return
     const v = g.get(o.aim)
     if (
       !v ||

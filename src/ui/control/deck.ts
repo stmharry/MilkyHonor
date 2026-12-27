@@ -26,6 +26,7 @@ export function cooldown(k:Key, u:Unit, now:number) {
 export function unavailable(k:Key,u:Unit,now:number) {
   if (u.hp <= 0 || (u.buffs.stasis?.until ?? 0) > now) return true
   if (k === 'spell' && u.spell === 'cleanse') return false
+  if ((u.buffs.fear?.until ?? 0) > now || u.state.maiShakeUntil > now + 1e-7) return true
   if ((u.buffs.stun?.until ?? 0) > now || (u.buffs.airborne?.until ?? 0) > now) return true
   return k in slots && (u.buffs.silence?.until ?? 0) > now
 }

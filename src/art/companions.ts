@@ -1,6 +1,7 @@
 import type { Actor, OtherRole } from './contracts.ts'
 import { eggArt } from './companions/egg.ts'
 import { dogArt } from './companions/hound.ts'
+import { maiArt } from './companions/mai.ts'
 import { catArt } from './companions/cat.ts'
 import { mouseArt } from './companions/mouse.ts'
 import { rabbitArt } from './companions/rabbit.ts'
@@ -16,7 +17,7 @@ import { teaArt } from './companions/tea.ts'
 import { bottleArt } from './companions/bottle.ts'
 
 const makers:Record<OtherRole,()=>Actor> = {
-  egg:eggArt, dog:dogArt, rooster:roosterArt, fish:fishArt,
+  egg:eggArt, dog:dogArt, mai:maiArt, rooster:roosterArt, fish:fishArt,
   mouse:mouseArt, cat:catArt, rabbit:rabbitArt,
   little:littleArt, sigma:sigmaArt, bean:beanArt, trickster:tricksterArt, veil:veilArt,
   soy:soyArt, tea:teaArt, bottle:bottleArt,

@@ -216,7 +216,7 @@ try {
   const ids = await page
     .locator('.scrollcast [data-pick]')
     .evaluateAll((list) => list.map((e) => e.dataset.pick))
-  assert.equal(new Set(ids).size, 17)
+  assert.equal(new Set(ids).size, 18)
   for (const id of ids) {
     await page.locator('.scrollcast [data-pick="' + id + '"]').evaluate((el) => el.click())
     await page.waitForFunction((id) => window.stage.id === id, id)
@@ -239,7 +239,7 @@ try {
   await page.setViewportSize({width:852,height:393})
   await overlay.waitFor({state:'detached'})
   assert.deepEqual(errors, [])
-  console.log('Passed WebKit standalone portrait and projected bounds for all 17 models in', out)
+  console.log('Passed WebKit standalone portrait and projected bounds for all 18 models in', out)
 } finally {
   await browser.close()
   await game.close()
