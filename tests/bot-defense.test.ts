@@ -158,7 +158,7 @@ test('urgent recalls respect interruption risk, distance, and loss of vision eve
   assert.deepEqual(commands(0), commands(0, new Bots()))
 })
 
-test('a protected inner tower never counts as a trade, and only a close, escorted finish beats a base emergency', () => {
+test('only a vulnerable, escorted crystal within two basics beats a base emergency', () => {
   const { fort, side, commands, wave } = crisis(0)
   const u = side(0)[0],
     rival = fort(1, 4)
@@ -242,4 +242,25 @@ test('one siege produces distinct wave clear, peel, flank and cover positions by
     if (support === 'bottle') assert.deepEqual(peel.goal, toward(carry, g.arena.bases[0], 2))
     else assert.ok(dist(peel.goal, diver) <= guard.stats.range)
   }
+})
+
+test('ranged bots stay in reach while finishing a crystal and retreat again if their wave falls', () => {
+  const { f, side, g, wave, fort, bots } = mirror(27)
+  const u = side(0)[2],
+    defender = side(1)[0],
+    core = fort(1, 4)
+  for (let i = 1; i <= 3; i++) fort(1, i).hp = 0
+  Object.assign(u, toward(core, center, u.stats.range + core.r - 0.1))
+  Object.assign(defender, toward(u, core, 2.5))
+  const cover = wave(0, toward(core, center, 5))
+  const think = () => bots.think(f, g.arena, u, 'hard')
+  const attack = think()
+  assert.equal(attack.action?.target, core.id)
+  if (attack.go) assert.ok(dist(attack.go, core) <= u.stats.range + core.r)
+  core.hp = 10
+  assert.deepEqual(think().move, { x: 0, z: 0 })
+  cover.hp = 0
+  const back = think()
+  assert.notEqual(back.action?.target, core.id)
+  assert.ok(back.go && dist(back.go, core) > dist(u, core))
 })

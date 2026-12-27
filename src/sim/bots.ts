@@ -1,5 +1,6 @@
 import { canShop, openingGate, rallyRune } from './rules.ts'
 import { aramPlan } from './bots/aram.ts'
+import { canFinish } from './bots/defense.ts'
 import { ability, utility } from './bots/abilities.ts'
 import { botPurchase, shouldActivate } from './bots/equipment.ts'
 import type { Fight } from './bots/abilities.ts'
@@ -284,6 +285,17 @@ export class Bots {
       if (!plan.travel) target = defending.target
     } else if (!call) {
       target = rival ?? plan.hunt ?? fort ?? nearest(u, minions)
+      // Keep the rally reward moving. Clear soldiers blocking our vanguard
+      // before pursuing a healthy defender around the side of the wave.
+      if (!simple && !fort && rallyRune(f) && minions.length) {
+        const escort = cover.find((v) => v.kind === 'vanguard' && dist(v, u) < 12)
+        if (escort)
+          target =
+            nearest(
+              escort,
+              minions.filter((v) => dist(v, escort) < 7),
+            ) ?? target
+      }
       if (fort && (!foe || dist(u, foe) > 7 - style.splitBias * 2)) target = fort
       if (last) target = last
       if (!novice && rival && health(rival) < 0.22 + 0.17 * style.aggression) target = rival
@@ -352,9 +364,12 @@ export class Bots {
         range = reach(u, target)
       goal = d > range ? target : u
       const spacing = (hard ? 0.85 : 0.71) + 0.16 * (style.caution - 0.5)
+      // Don't kite a defender out of crystal range during a covered finish.
+      // Losing the wave or drawing aggro already removes the crystal target.
       if (
         !simple &&
         !plan.trade &&
+        !canFinish(u, target) &&
         u.stats.range > 4 &&
         near &&
         dist(u, foe) < u.stats.range * spacing &&
@@ -364,6 +379,9 @@ export class Bots {
         const out = dir(foe, u)
         for (const angle of [side * (0.22 + 0.2 * style.aggression), side, -side, 0]) {
           const to = add(u, rotate(out, angle), 2)
+          // Circle a covered objective without giving up a shot. A wounded
+          // attacker still has room to disengage.
+          if (target.kind === 'crystal' && health(u) > 0.4 && dist(to, target) > range) continue
           if (safe(to) && clear(a, u, to, u.r, f.walls)) {
             goal = to
             break

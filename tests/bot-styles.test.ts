@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Bots } from '../src/sim/bots.ts'
+import { Game } from '../src/sim/game.ts'
+import { unit } from '../src/sim/units.ts'
 import { Route } from '../src/sim/bots/jungle.ts'
 import { Strategy } from '../src/sim/bots/strategy.ts'
 import { draftStyles, pulse } from '../src/sim/bots/style.ts'
@@ -283,4 +285,43 @@ test('strafe choices turn both ways over time, persist across nearby steps and d
     const turns = trace.slice(1).filter((row, tick) => row[i] !== trace[tick][i]).length
     assert.ok(turns >= 1 && turns < 14, String(turns))
   }
+})
+
+test('in a late duel, clear the vanguard path before chasing a healthy rival', () => {
+  const g = new Game({
+    mode: 'duel',
+    players: [
+      { hero: 'little', team: 0, name: 'mid', lane: 'mid', bot: true, spell: 'flash' },
+      { hero: 'frog', team: 1, name: 'mid', lane: 'mid', bot: true, spell: 'flash' },
+    ],
+  })
+  const [me, rival] = g.world.roster
+  Object.assign(me, { x: 30, z: 15, gold: 0, cd: [99, 99, 99], spellCd: 100, healCd: 100 })
+  Object.assign(rival, { x: 35, z: 15 })
+  g.world.time = 450
+  g.world.runes[0] = 470
+  const blocker = unit(g.uid(), 'melee', 1, { x: 34, z: 15 })
+  const vanguard = unit(g.uid(), 'vanguard', 0, { x: 32, z: 15 })
+  g.add(blocker)
+  const target = () => new Bots(17).think(g.view(0, true), g.arena, me, 'normal').action?.target
+  assert.equal(target(), rival.id)
+  g.add(vanguard)
+  assert.equal(target(), blocker.id)
+  rival.hp *= 0.1
+  assert.equal(target(), rival.id)
+})
+
+test('each seat sets its own limit on an outnumbered skirmish', () => {
+  const { side, f, g } = mirror()
+  const u = side(0)[0]
+  Object.assign(u, center)
+  u.hp = u.stats.hp * 0.6
+  for (const [i, foe] of side(1).slice(0, 2).entries()) Object.assign(foe, { x: 58, z: 56 + i })
+  const reactions = seeds.map((seed) => {
+    const bots = new Bots(seed)
+    const { go } = bots.think(f, g.arena, u, 'normal')
+    return { style: bots.style(f, u).archetype, retreat: !!go && dist(go, g.arena.bases[0]) < 0.1 }
+  })
+  assert.ok(reactions.some((r) => r.style === 'guardian' && r.retreat))
+  assert.ok(reactions.some((r) => r.style === 'brawler' && !r.retreat))
 })

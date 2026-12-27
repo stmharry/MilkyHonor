@@ -69,18 +69,22 @@ function threats(friends: Unit[], foes: Unit[]) {
   return danger.sort((a, b) => b.priority - a.priority || a.fort.id - b.fort.id)
 }
 
+// Estimate two escorted basics conservatively, ignoring any bonus from
+// penetration or temporary buffs. A tank may still need several seconds
+// to finish the same nearly empty bar a mage can take in one hit.
+export function canFinish(u: Unit, v: Unit) {
+  if (v.kind !== 'crystal') return false
+  const basic = ((u.stats.ad + 0.38 * u.stats.ap) * 100) / (100 + v.stats.armor)
+  return v.hp + v.shield <= basic * 2
+}
+
 // A trade needs a real escort and a vulnerable structure. At the crystal,
 // only stay for a finish that is already in basic attack range.
 function trade(f: Frame, u: Unit, style: BotStyle, targets: Unit[], friends: Unit[], emergency: boolean) {
   if (!emergency && style.splitBias < 0.7) return
   return targets.find((v) => {
     if (v.tier < 2 || dist(u, v) > u.stats.range + v.r + (emergency ? 0 : 3)) return false
-    if (emergency) {
-      // A nearly empty bar can still take a tank several seconds. Count
-      // only a finish within two escorted basics at current attack power.
-      const basic = ((u.stats.ad + 0.38 * u.stats.ap) * 100) / (100 + v.stats.armor)
-      if (v.kind !== 'crystal' || hp(v) > 0.1 || v.hp + v.shield > basic * 2) return false
-    }
+    if (emergency && (hp(v) > 0.1 || !canFinish(u, v))) return false
     return canSiege(f, v) && v.target !== u.id && friends.some((w) => waveUnit(w) && dist(w, v) < 9.4)
   })
 }
