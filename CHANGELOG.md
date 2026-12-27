@@ -5,7 +5,7 @@
 - The same hero can now take different roles in a fight, even across the two sides of a mirror match. Each team draws five distinct playstyles. Replay the same draft, seed and inputs to get the same decisions.
 - Bots respond to visible attacks on every tower. One or two rotate to an outer or inner tower, two or three cover high ground, and more rush to defend the crystal. Nearby defenders walk back. Distant ones stagger their recalls.
 - Junglers can open at either buff, gank after one to three camps or steal a buff while ahead. Roamers cover mid, farm and jungle. Teams vary when they group and can keep one or two side lanes pushing.
-- Frontliners peel, ranged heroes clear waves, assassins flank and supports cover allies. Bots vary their retreat thresholds, cast timing, dodges and equipment while retaining role gear and counters.
+- Frontliners peel, ranged heroes clear waves, assassins flank and supports cover allies. Bots vary their retreat thresholds, cast timing, dodges and equipment while retaining role gear and counters. Tea’s decoys still draw fire, and opponents weigh their reduced attack power when deciding to retreat.
 - ARAM bots vary their positioning, shrine detours, augment picks and hat purchases.
 - In long Duels, bots clear the path for their rally vanguard. Ranged attackers keep a covered crystal in reach and disengage if their escort falls.
 

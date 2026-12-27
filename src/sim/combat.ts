@@ -2,7 +2,7 @@ import { has } from './augments.ts'
 import { bridgeCooldown, bridgeHit, bridgeHurt } from './bridge-combat.ts'
 import { boosted } from './boost.ts'
 import type { Game } from './game.ts'
-import { gatePosition } from './rules.ts'
+import { CLONE_ATTACK_RATIO, gatePosition } from './rules.ts'
 import type { Cast, Context, Hit } from './kit.ts'
 import type { Action, HeroId, Shot, Slot, Status, Unit, Vec, Zone } from './types.ts'
 import { heroes, kits } from './heroes.ts'
@@ -224,7 +224,7 @@ export class Combat {
           clone.hats = self.hats
           clone.augments = self.augments
         }
-        clone.stats = { ...self.stats, ad: 0.35 * self.stats.ad }
+        clone.stats = { ...self.stats, ad: CLONE_ATTACK_RATIO * self.stats.ad }
         clone.hp = self.hp
         clone.mp = self.mp
         clone.expires = world.time + t

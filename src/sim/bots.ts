@@ -1,4 +1,4 @@
-import { canShop, openingGate, rallyRune } from './rules.ts'
+import { canShop, CLONE_ATTACK_RATIO, openingGate, rallyRune } from './rules.ts'
 import { aramPlan } from './bots/aram.ts'
 import { canFinish } from './bots/defense.ts'
 import { ability, utility } from './bots/abilities.ts'
@@ -220,8 +220,10 @@ export class Bots {
       (!near && u.mp < 30 && health(u) < 0.65)
     )
       mem.recover = true
-    const deficit =
-      champions.filter((v) => dist(v, u) < 9).length - friends.filter((v) => dist(v, u) < 11).length
+    // Tea's visible decoys draw fire, but their reduced basics should not
+    // turn one opponent into five full-strength heroes in the retreat check.
+    let deficit = -friends.filter((v) => dist(v, u) < 11).length
+    for (const v of champions) if (dist(v, u) < 9) deficit += v.kind === 'clone' ? CLONE_ATTACK_RATIO : 1
     const outnumbered = deficit > 0
     if (
       !simple &&

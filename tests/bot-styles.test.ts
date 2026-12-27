@@ -325,3 +325,38 @@ test('each seat sets its own limit on an outnumbered skirmish', () => {
   assert.ok(reactions.some((r) => r.style === 'guardian' && r.retreat))
   assert.ok(reactions.some((r) => r.style === 'brawler' && !r.retreat))
 })
+
+test('visible Tea decoys add pressure without counting as four more full-power enemies', () => {
+  const g = new Game({
+    mode: 'classic',
+    seed: 52,
+    players: [
+      { hero: 'bottle', lane: 'roam', team: 0, bot: true, name: 'guard', spell: 'heal' },
+      { hero: 'tea', lane: 'mid', team: 1, bot: true, name: 'tea', spell: 'flash' },
+    ],
+  })
+  const f = g.world
+  f.time = 100
+  const u = f.roster.find((v) => v.team === 0 && v.hero === 'bottle')!
+  const tea = f.roster.find((v) => v.team === 1 && v.hero === 'tea')!
+  const reinforcements = f.roster.filter((v) => v.team === 1 && v !== tea)
+  Object.assign(u, center, { gold: 0 })
+  Object.assign(tea, { x: 58, z: 56 })
+  const retreats = (hp: number) => {
+    u.hp = u.stats.hp * hp
+    const view = g.view(0, true)
+    return seeds.filter((seed) => {
+      const cmd = new Bots(seed).think(view, g.arena, u, 'normal')
+      return cmd.go && dist(cmd.go, g.arena.bases[0]) < 0.05
+    }).length
+  }
+  assert.equal(retreats(0.57), 0)
+  const decoys = reinforcements.map((_, i) => g.combat.context(tea).clone({ x: 58, z: 55 + i }, 4))
+  assert.ok(retreats(0.57) > 0)
+  assert.equal(retreats(0.84), 0)
+  for (const [i, v] of reinforcements.entries()) {
+    Object.assign(v, pos(decoys[i]))
+    decoys[i].hp = 0
+  }
+  assert.ok(retreats(0.84) > 0)
+})
