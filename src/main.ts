@@ -432,8 +432,13 @@ function start() {
               () => {
                 if (options?.ranked) draft()
                 else if (options?.mode === 'aram') solo({ ...home!.options(), mode: 'aram' })
-                else if (options) solo({ ...options, seed: home!.options().seed })
-                else rooms(remote?.takeParty?.())
+                else if (options) {
+                  // Rematch the actual bot even after a random draw. Returning
+                  // to setup leaves the player's Random preference intact.
+                  const again = { ...options, seed: home!.options().seed }
+                  if (again.mode === 'duel') again.opponent = frame.roster.find((u) => u.id !== session.id)?.hero
+                  solo(again)
+                } else rooms(remote?.takeParty?.())
               },
               gold,
             )

@@ -16,17 +16,17 @@ Turn your phone or tablet sideways. If the screen stays upright, turn off Orient
 
 ### 選擇玩法 · Pick a mode · 选择玩法
 
-- **匹配對戰** → 選擇經典峽谷、單中大亂鬥或單挑訓練場，設定召喚師技能、AI 難度和峽谷分路。按 **開始單人對戰** 或 **建立多人房間**，單中大亂鬥則先 **擲骰選角**。按返回、Esc 或手把 B 回大廳。
+- **匹配對戰** → 選擇經典峽谷、單中大亂鬥或單挑訓練場，設定召喚師技能、AI 難度和峽谷分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留這一局的對手。按 **開始單人對戰** 或 **建立多人房間**，單中大亂鬥則先 **擲骰選角**。按返回、Esc 或手把 B 回大廳。
 - **排位賽** 直接進入 5v5 禁選。卡片顯示段位、星數和保星積分，點上方的 **排位紀錄** 可看戰績。
 - **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
 
 Choose one of the 18 heroes on Home. Tap the four diamonds to filter by lane, drag the hero to rotate it or tap a skill for details.
 
-- **Battle** opens Classic canyon (5v5), ARAM (5v5) and Duel arena (1v1). Choose a spell, AI level and, in Classic, a lane. **Play solo** and **Create room** share these choices. ARAM starts with **Roll a hero**. Check **Loadout** here or return with Back, Esc or B.
+- **Battle** opens Classic canyon (5v5), ARAM (5v5) and Duel arena (1v1). Choose a spell, AI level and, in Classic, a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup, including mirrors and random draws. **Play solo** and **Create room** share these choices. ARAM starts with **Roll a hero**. Check **Loadout** here or return with Back, Esc or B.
 - **Ranked** starts the Classic 5v5 draft directly. The card shows tier, stars and protection. Open **Record** for past results.
 - **Join room** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
 
-**匹配对战** → 选择战场、召唤师技能、AI 难度和峡谷分路，再点 **开始单人对战** 或 **建立多人房间**。单中大乱斗先 **掷骰选角**。**排位赛** 直接进入 5v5 禁选。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
+**匹配对战** → 选择战场、召唤师技能、AI 难度和峡谷分路，再点 **开始单人对战** 或 **建立多人房间**。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留这一局的对手。单中大乱斗先 **掷骰选角**。**排位赛** 直接进入 5v5 禁选。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
 
 ### 對戰提示 · Match tips · 对战提示
 
@@ -315,12 +315,12 @@ Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.en
 | `FISH_AUDIO_LATENCY` | `balanced` by default, or `normal`. |
 | `FISH_AUDIO_VOICE` | One 32-digit hexadecimal reference ID or a comma-separated list. The first is the male play-by-play reference. Omit for the model's default. |
 | `FISH_AUDIO_VOICE_TW`, `FISH_AUDIO_VOICE_CN`, `FISH_AUDIO_VOICE_EN` | Optional overrides for Taiwanese Mandarin, mainland Mandarin and English. Missing voices use the shared reference if set. |
-| `FISH_AUDIO_COHOST` | Female analyst reference for every mood. Supports a comma-separated list. |
+| `FISH_AUDIO_COHOST` | Analyst reference for every mood. Accepts a comma-separated list. Set to `off` or an empty value to disable the automatic Fish analyst. |
 | `FISH_AUDIO_COHOST_TW`, `FISH_AUDIO_COHOST_CN`, `FISH_AUDIO_COHOST_EN` | Optional co-host choices for each language. |
 
 On every host including macOS, the Fish request uses simplified character forms and spaces between Latin letters or digits and CJK text. For example, `Harry擊倒豆奶` becomes `Harry 击倒豆奶` in the speech request. The ticker, names, UI, Taiwanese vocabulary and other voice providers keep their original wording.
 
-For two voices, set `FISH_AUDIO_VOICE` to two IDs separated by a comma or give the second ID its own `FISH_AUDIO_COHOST` line. Play-by-play uses the lead. Color commentary tries a language-specific co-host, extra IDs in the language-specific voice list, the shared co-host, then extra IDs in the shared voice list. If only the anchor is configured, Edge supplies a female analyst. Assign the same ID to both roles for sequential playback in a single voice. When several co-hosts are available, the same words select the same one for all viewers.
+With a Fish key alone, the lead uses the model’s default voice and a Taiwanese Mandarin female voice provides analysis. The automatic analyst steps aside if she is already the lead. To customize the pair, supply a co-host ID or extra voices in any voice list. This replaces the automatic choice across all languages. Each language uses its own co-host or list extras first, then the shared co-host or shared list extras. Edge supplies the analyst when no Fish co-host is available. Assign the same ID to both roles for sequential playback in a single voice. When several co-hosts are available, the same words select the same one for all viewers.
 
 The optional `speaker` on `POST /tts` defaults to `lead`. Send `cohost` for the analyst. The optional `mood` accepts `calm`, `analytic`, `dry`, `somber`, `tense`, `playful`, `shock` or `hype`. Older clients that send just `lang` and `text` receive calm delivery. The host adds the direction for each model, using parentheses with S1 and brackets with newer models. The cache distinguishes language, role, resolved voice, mood and text. `X-Voice` identifies the provider and an opaque voice token. Web Speech uses the same mood if the network fails. Browser support for pitch varies.
 

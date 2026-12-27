@@ -3,13 +3,14 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { fishVoice, loadFishConfig } from '../server/env.ts'
+import { defaultFishCohost, fishVoice, loadFishConfig } from '../server/env.ts'
 import { moods } from '../src/broadcast/voice-line.ts'
 
 const shared = 'a'.repeat(32)
 const tw = 'B'.repeat(32)
 const cn = '0123456789abcdef'.repeat(2)
 const en = '9'.repeat(32)
+const automatic = { shared: [defaultFishCohost] }
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'fish-env-'))
@@ -38,7 +39,13 @@ test('Fish settings resolve per key from environment, working directory, then ho
       'FISH_AUDIO_LATENCY=normal # comment',
     ].join('\r\n'),
   )
-  const expected = { apiKey: 'local#key=1', model: 'local-1.2_test', latency: 'normal', voice: shared }
+  const expected = {
+    apiKey: 'local#key=1',
+    model: 'local-1.2_test',
+    latency: 'normal',
+    voice: shared,
+    cohosts: automatic,
+  }
   assert.deepEqual(load({}), expected)
   const env = Object.freeze({
     FISH_AUDIO_API_KEY: 'process',
@@ -61,6 +68,7 @@ test('empty entries mask lower sources, including an explicit provider opt-out',
     apiKey: 'test',
     model: 's3-pro',
     latency: 'balanced',
+    cohosts: automatic,
   })
 })
 
@@ -69,7 +77,7 @@ test('missing and unreadable files are optional', (t) => {
   assert.equal(load({}), undefined)
   mkdirSync(localFile)
   writeFileSync(homeFile, 'FISH_AUDIO_API_KEY=home')
-  assert.deepEqual(load({}), { apiKey: 'home', model: 's3-pro', latency: 'balanced' })
+  assert.deepEqual(load({}), { apiKey: 'home', model: 's3-pro', latency: 'balanced', cohosts: automatic })
 })
 
 test('only Fish settings are used and unsafe header values are rejected', (t) => {
@@ -84,6 +92,7 @@ test('only Fish settings are used and unsafe header values are rejected', (t) =>
         apiKey: 'test',
         model: 's3-pro',
         latency: 'balanced',
+        cohosts: automatic,
       },
     )
   }
@@ -120,9 +129,20 @@ test('accidentally assigning the credential as a public label or reference canno
   assert.equal(config.model, 's3-pro')
   assert.equal(fishVoice(config, 'en'), undefined)
   assert.equal(load({ FISH_AUDIO_API_KEY: 's3-pro' }), undefined)
+  assert.equal(load({ FISH_AUDIO_API_KEY: defaultFishCohost.toUpperCase() })!.cohosts, undefined)
 })
 
-test('a single voice keeps the original config shape and covers every mood', (t) => {
+test('a key alone adds a shared analyst without pinning the lead', (t) => {
+  const { load } = fixture(t)
+  const config = load({ FISH_AUDIO_API_KEY: 'test' })!
+  assert.deepEqual(config.cohosts, automatic)
+  for (const lang of ['tw', 'cn', 'en'] as const) {
+    assert.equal(fishVoice(config, lang), undefined)
+    assert.equal(fishVoice(config, lang, 'cohost'), defaultFishCohost)
+  }
+})
+
+test('the automatic analyst leaves configured leads in place for every mood', (t) => {
   const { load } = fixture(t)
   const config = load({
     FISH_AUDIO_API_KEY: 'test',
@@ -136,11 +156,48 @@ test('a single voice keeps the original config shape and covers every mood', (t)
     latency: 'balanced',
     voice: shared,
     voices: { en },
+    cohosts: automatic,
   })
   for (const mood of moods) {
     assert.equal(fishVoice(config, 'tw', mood), shared)
     assert.equal(fishVoice(config, 'en', mood), en)
   }
+})
+
+test('a cohost or voice list in any one language disables automatic choices everywhere', (t) => {
+  const { load } = fixture(t)
+  for (const settings of [{ FISH_AUDIO_COHOST_EN: en }, { FISH_AUDIO_VOICE_EN: `${tw},${en}` }]) {
+    const config = load({ FISH_AUDIO_API_KEY: 'test', FISH_AUDIO_VOICE: shared, ...settings })!
+    assert.deepEqual(config.cohosts, { en: [en] })
+    assert.equal(fishVoice(config, 'en', 'cohost'), en)
+    assert.equal(fishVoice(config, 'tw', 'cohost'), shared)
+  }
+})
+
+test('empty and off cohost settings mask lower sources and opt out of automatic selection', (t) => {
+  const { homeFile, localFile, load } = fixture(t)
+  writeFileSync(homeFile, `FISH_AUDIO_API_KEY=test\nFISH_AUDIO_COHOST=${tw}`)
+  writeFileSync(localFile, 'FISH_AUDIO_COHOST=')
+  assert.equal(load({})!.cohosts, undefined)
+  assert.deepEqual(load({ FISH_AUDIO_COHOST: en })!.cohosts, { shared: [en] })
+  writeFileSync(localFile, `FISH_AUDIO_COHOST=${cn}`)
+  for (const value of ['', ' OFF ']) assert.equal(load({ FISH_AUDIO_COHOST: value })!.cohosts, undefined)
+  writeFileSync(homeFile, `FISH_AUDIO_API_KEY=test\nFISH_AUDIO_COHOST_EN=${tw}`)
+  writeFileSync(localFile, 'FISH_AUDIO_COHOST_EN=off')
+  const config = load({ FISH_AUDIO_VOICE: shared })!
+  assert.equal(fishVoice(config, 'en', 'cohost'), shared)
+  assert.equal(fishVoice(config, 'tw', 'cohost'), defaultFishCohost)
+})
+
+test('only an explicit choice may reuse the lead as analyst, regardless of ID case', (t) => {
+  const { load } = fixture(t)
+  const env = { FISH_AUDIO_API_KEY: 'test', FISH_AUDIO_VOICE: defaultFishCohost.toUpperCase() }
+  assert.equal(load(env)!.cohosts, undefined)
+  assert.deepEqual(load({ ...env, FISH_AUDIO_COHOST: defaultFishCohost })!.cohosts, automatic)
+  const local = load({ ...env, FISH_AUDIO_VOICE: shared, FISH_AUDIO_VOICE_CN: env.FISH_AUDIO_VOICE })!
+  assert.deepEqual(local.cohosts, { ...automatic, cn: [] })
+  assert.equal(fishVoice(local, 'cn', 'cohost'), env.FISH_AUDIO_VOICE)
+  assert.equal(fishVoice(local, 'tw', 'cohost'), defaultFishCohost)
 })
 
 test('language cohosts and list extras precede shared cohosts and list extras', (t) => {

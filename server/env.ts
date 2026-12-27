@@ -7,6 +7,7 @@ import type { Mood, Speaker } from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
 
 export const defaultFishModel = 's3-pro'
+export const defaultFishCohost = '1593f893ae4943448d0123ed72b28524'
 
 export interface FishConfig {
   apiKey: string
@@ -41,7 +42,8 @@ export function loadFishConfig(
   const local = readEnv(cwd)
   const user = readEnv(home)
   // An explicit empty value masks all lower-priority sources.
-  const get = (name: string) => (env[name] ?? local[name] ?? user[name] ?? '').trim()
+  const setting = (name: string) => (env[name] ?? local[name] ?? user[name])?.trim()
+  const get = (name: string) => setting(name) ?? ''
   const apiKey = get('FISH_AUDIO_API_KEY')
   if (!/^[\x20-\x7e]+$/.test(apiKey)) return
 
@@ -56,15 +58,16 @@ export function loadFishConfig(
   }
   if (config.model === key) return // Even the default model must not echo the credential.
 
-  const ids = (name: string) =>
-    get(name)
+  const ids = (value: string) =>
+    value
       .split(',')
       .map((id) => id.trim())
       .filter((id) => /^[\da-f]{32}$/i.test(id) && safeSetting(id))
 
+  const masks: NonNullable<FishConfig['cohosts']> = {}
   for (const lang of ['shared', 'tw', 'cn', 'en'] as const) {
     const suffix = lang === 'shared' ? '' : `_${lang.toUpperCase()}`
-    const [lead, ...extras] = ids('FISH_AUDIO_VOICE' + suffix)
+    const [lead, ...extras] = ids(get('FISH_AUDIO_VOICE' + suffix))
     if (lead) {
       if (lang === 'shared') config.voice = lead
       else {
@@ -72,11 +75,22 @@ export function loadFishConfig(
         config.voices[lang] = lead
       }
     }
-    const explicit = ids('FISH_AUDIO_COHOST' + suffix)
+    const cohost = setting('FISH_AUDIO_COHOST' + suffix)
+    const explicit = ids(cohost ?? '')
     if (explicit.length || extras.length) {
       config.cohosts ??= {}
       config.cohosts[lang] = explicit.length ? explicit : extras
+    } else if (
+      cohost === '' ||
+      cohost?.toLowerCase() === 'off' ||
+      lead?.toLowerCase() === defaultFishCohost
+    ) {
+      // Mask only the automatic choice. Explicit voices retain their usual fallback order.
+      masks[lang] = []
     }
+  }
+  if (!config.cohosts && masks.shared === undefined && safeSetting(defaultFishCohost)) {
+    config.cohosts = { shared: [defaultFishCohost], ...masks }
   }
   return config
 }

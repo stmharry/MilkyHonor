@@ -374,3 +374,87 @@ body[data-page='battlefields'] #menu {
   .hub-actions .launch { grid-column: 1 / -1; }
   .hub-head:has(.pad-badge) .pad-badge span { display: none; }
 }
+
+/* Both sides of a Duel stay beside the map and launch buttons. */
+.hub-options:has([name=opponent]) {
+  grid-template-columns: 1.17fr max(48px, 6.5%) 1.17fr 1fr 1.07fr;
+}
+.hub-options .duel-prep {
+  padding: 0;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  background: linear-gradient(#2c4b51, #112b37);
+  border: 1px solid var(--ui-rim);
+  color: var(--ui-gold);
+}
+.hub-hero.duel-prep small { font-size: clamp(10px, 1.5dvh, 15px); }
+.duel-prep svg { width: clamp(20px, 3.7dvh, 32px); height: auto; }
+.duel-side { --side: #85ddff; --inset: min(32%, 9.8dvh); }
+.duel-side:has([name=opponent]) { --side: #ffb29e; }
+.hub-setting.duel-side > i { display: flex; left: 4%; width: min(24%, 7.4dvh); }
+.duel-side > i img, .duel-side > i svg {
+  width: 100%;
+  aspect-ratio: 1;
+  background: #174052;
+  border: 1.5px solid var(--side);
+  border-radius: 50%;
+}
+.duel-side > i svg { padding: 9%; }
+.hub-setting.duel-side > span { color: var(--side); left: var(--inset); }
+#menu .hub-setting.duel-side .game-picker { padding-left: var(--inset); }
+#menu .duel-side:lang(en) .game-picker {
+  font-size: clamp(12px, min(1.32vw, 2.9dvh), 24px);
+}
+#menu .duel-side:lang(en) .field-value {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.06;
+}
+.hero-grid [role=listbox] {
+  display: grid;
+  gap: clamp(3px, 0.8dvh, 9px);
+  padding: 6px;
+}
+.hero-grid [role=option] {
+  position: relative;
+  gap: clamp(4px, 0.8vw, 12px);
+  min-height: clamp(44px, 15dvh, 94px);
+  padding: 2px 5%;
+  background: #061d2d8c;
+  border-color: var(--ui-line);
+  font-size: clamp(12px, min(1.9vw, 3.7dvh), 17px);
+}
+.hero-grid [role=option] :is(img,svg) { width: min(34%, 11dvh, 58px); height: auto; }
+.hero-grid [role=option] > svg { color: var(--ui-gold); padding: 3%; }
+.hero-grid [role=option] i {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-radius: 0 6px;
+  color: #14303f;
+  background: var(--ui-gold);
+}
+.hero-grid [role=option] i svg { width: 14px; }
+@media (max-height: 340px) {
+  .field-sheet.hero-grid [role=listbox] { padding: 3px; }
+  .field-sheet.hero-grid [role=option] { min-height: 44px; }
+}
+@media (max-width: 720px) {
+  .hub-options:has([name=opponent]) { grid-template-columns: 1.08fr 46px 1.08fr 0.93fr 1.18fr; }
+  .hub-options:has([name=opponent]):lang(en) { grid-template-columns: 1fr 50px 1fr 0.9fr 1.36fr; }
+  .duel-side:lang(en) { --inset: 8%; }
+  .hub-setting.duel-side:lang(en) > span { top: 10%; }
+  .hub-setting.duel-side:lang(en) > i { display: none; }
+  .hub-options:has([name=opponent]):lang(en) .hub-setting:not(.duel-side) > span { font-size: 9px; }
+  #menu .hub-options:has([name=opponent]):lang(en) .game-picker { font-size: 12px; }
+}
+@media (orientation: portrait) {
+  .hub-options:has([name=opponent]), .hub-options:has([name=opponent]):lang(en) { grid-template-columns: 1fr 1fr; }
+  .hub-options:has([name=opponent]) > .duel-prep {
+    grid-area: 3 / 1 / auto / -1;
+    flex-direction: row;
+    gap: 8px;
+  }
+  .hub-options:has([name=opponent]) > .duel-side:first-child { grid-column: auto; }
+}

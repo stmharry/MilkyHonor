@@ -134,7 +134,7 @@ export class FishAudio {
 
   hasCohost(lang: Lang) {
     const { cohosts } = this.#config
-    return !!(cohosts?.[lang]?.length || cohosts?.shared?.length)
+    return !!(cohosts?.[lang] ?? cohosts?.shared)?.length
   }
 
   identity(lang: Lang, _mood: Mood = 'calm', text = '', speaker: Speaker = 'lead') {

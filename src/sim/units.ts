@@ -31,6 +31,9 @@ export function lineup(opts:Options,random:()=>number):PickConfig[] {
   const picks=opts.players.map(p=>({...p}))
   const pool=(opts.pool??HERO_IDS).filter(id=>!opts.banned?.includes(id))
   if(!pool.length) throw Error('No heroes available')
+  // A solo Duel may explicitly mirror the player. Keep the usual one draw per bot.
+  const opponent=opts.mode==='duel'&&picks.length===1&&!picks[0].bot&&opts.opponent&&pool.includes(opts.opponent)
+    ?[opts.opponent]:undefined
   for(const team of [0,1] as const) {
     const side=picks.filter(p=>p.team===team)
     const slots:Lane[]=opts.mode==='duel'?['mid']:[...LANES]
@@ -47,7 +50,7 @@ export function lineup(opts:Options,random:()=>number):PickConfig[] {
     for(const lane of slots) {
       const unused=pool.filter(id=>!picks.some(p=>p.team===team&&p.hero===id))
       const fitting=opts.mode==='aram'?unused:opts.mode==='duel'?unused.filter(id=>!picks.some(p=>p.hero===id)):unused.filter(id=>heroes[id].lanes.includes(lane))
-      const choices=fitting.length?fitting:unused.length?unused:pool
+      const choices=opponent??(fitting.length?fitting:unused.length?unused:pool)
       const hero=choices[Math.floor(random()*choices.length)]
       picks.push({name:heroes[hero].name[0],team,lane,hero,bot:true,
         spell:opts.mode==='aram'?(heroes[hero].lanes.includes('roam')?'heal':heroes[hero].range<4?'execute':'flash'):lane==='jungle'?'smite':lane==='roam'?'heal':heroes[hero].range<4?'execute':'flash'})

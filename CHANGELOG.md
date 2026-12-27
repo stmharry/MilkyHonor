@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.1 · 2026-12-27
+
+- 單挑訓練場可從 18 位英雄中自選雙方，也能隨機配對或鏡像對決。按「再來一局」保留原班人馬。
+- 觀戰台啟用 Fish Audio 後，預設由台灣腔女聲擔任賽評。自訂搭檔與停用設定照舊。
+- Pick both heroes in solo Duel, mirror your pick or draw a random opponent. Play Again keeps the matchup.
+- Fish Audio now pairs the lead with a Taiwanese Mandarin female analyst by default. Custom voices and opt-outs still take priority.
+- 单挑训练场可从 18 位英雄中自选双方，也能随机配对或镜像对决。点“再来一局”保留原班人马。
+- 观战台启用 Fish Audio 后，默认由台湾腔女声担任解说。自定义搭档与停用设置照旧。
+
 ## 2.5.0 · 2026-12-27
 
 - 第 18 位英雄奶麥登場。打野、對抗路都能玩，三次命中撕出棉花，穿草再撲能嚇跑更多人。洗完澡，記得離隊友遠一點。

@@ -1,8 +1,9 @@
 import { tr, tx } from '../i18n.ts'
 import { prefs } from '../prefs.ts'
+import { pool } from '../release.ts'
 import type { Meta } from '../meta/index.ts'
 import { heroes } from '../sim/heroes.ts'
-import { LANES, MODES, SPELLS, type Lane, type Mode } from '../sim/types.ts'
+import { LANES, MODES, SPELLS, type HeroId, type Lane, type Mode } from '../sim/types.ts'
 import { picker } from './fields.ts'
 import { icon } from './icons.ts'
 import { rankCrest } from './rank-crest.ts'
@@ -64,13 +65,32 @@ function card(mode: Mode) {
   </button>`
 }
 
+export const duelMark = (hero?: HeroId) =>
+  hero ? `<img src="${portrait(hero)}" alt="" draggable="false">` : die
+
+function duelFields(prep: string) {
+  const choices = pool.map((id) => ({ value: id, label: tr(prefs.lang, heroes[id].name), mark: duelMark(id) }))
+  const random = { value: 'random', label: t('隨機', 'Random', '随机'), mark: die }
+  const side = (label: string, name: 'duel-hero' | 'opponent', hero?: HeroId) => `<label class="hub-setting duel-side">
+    <span>${label}</span><i>${duelMark(hero)}</i>
+    ${picker(label, `name="${name}" data-hero-grid`, name === 'opponent' ? [random, ...choices] : choices, hero ?? 'random')}
+  </label>`
+  return `${side(t('我方英雄', 'Your hero'), 'duel-hero', prefs.hero)}
+    <button data-meta="prep" class="hub-hero duel-prep" aria-label="${prep}" title="${prep}">
+      ${icon('bag', 24)}<small>${prep}</small>
+    </button>
+    ${side(t('對手英雄', 'Opponent', '对手英雄'), 'opponent', prefs.duelOpponent)}`
+}
+
 export function fieldOptions(lane: Lane) {
   const { lang: l, mode, hero, spell } = prefs
   const spellLabel = t('召喚師技能', 'Summoner spell', '召唤师技能')
   const laneLabel = t('分路', 'Lane')
   const heroName = tr(l, heroes[hero].name)
   const prep = t('備戰', 'Loadout', '备战')
-  const player = mode === 'aram'
+  const player = mode === 'duel'
+    ? duelFields(prep)
+    : mode === 'aram'
       ? `<div class="hub-roll">${die}<strong>${t('隨機擲骰選角', 'Roll a random hero', '随机掷骰选角')}</strong></div>`
       : `<button data-meta="prep" class="hub-hero" aria-label="${heroName} · ${prep}">
           <img src="${portrait(hero)}" alt=""><span><strong>${heroName}</strong><small>${prep}${icon('right', 14)}</small></span>

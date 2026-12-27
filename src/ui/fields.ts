@@ -77,6 +77,9 @@ function openPicker(trigger: HTMLButtonElement, step = 0) {
   list.append(trigger.querySelector('template')!.content.cloneNode(true))
   const sheet = popup.firstElementChild as HTMLElement
   const items = [...list.querySelectorAll<HTMLButtonElement>('[role=option]')]
+  const grid = trigger.hasAttribute('data-hero-grid')
+  let columns = 1
+  if (grid) sheet.classList.add('hero-grid')
   const realign = () => {
     if (!trigger.isConnected || (owner && !owner.open)) return close()
     const bounds = trigger.getBoundingClientRect()
@@ -85,6 +88,17 @@ function openPicker(trigger: HTMLButtonElement, step = 0) {
       left = parseFloat(inset.paddingLeft)
     const right = popup.clientWidth - parseFloat(inset.paddingRight)
     const bottom = popup.clientHeight - parseFloat(inset.paddingBottom)
+    if (grid) {
+      const width = Math.min(right - left, 980)
+      columns = Math.max(2, Math.min(5, Math.floor(width / 133)))
+      list.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`
+      sheet.style.width = width + 'px'
+      sheet.style.maxHeight = bottom - top + 'px'
+      sheet.style.left = left + (right - left - width) / 2 + 'px'
+      sheet.style.top = top + (bottom - top - sheet.offsetHeight) / 2 + 'px'
+      if (list.contains(document.activeElement)) document.activeElement?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     const width = Math.min(
       right - left,
       Math.max(bounds.width, Math.min(360, Math.max(252, popup.clientWidth * 0.26))),
@@ -166,12 +180,13 @@ function openPicker(trigger: HTMLButtonElement, step = 0) {
     e.preventDefault()
     e.stopPropagation()
     const at = items.indexOf(document.activeElement as HTMLButtonElement)
+    const stride = e.key === 'ArrowDown' || e.key === 'ArrowUp' ? columns : 1
     focus(
       e.key === 'Home'
         ? 0
         : e.key === 'End'
           ? items.length - 1
-          : at + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1),
+          : at + (e.key === 'ArrowDown' || e.key === 'ArrowRight' ? stride : -stride),
     )
   }
   document.body.append(popup)

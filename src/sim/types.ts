@@ -43,7 +43,7 @@ export interface PickConfig extends Look {
   hero: HeroId; lane: Lane; team:Team; spell:Spell; name:string
   bot?:boolean; build?:string[]; runes?: Rune[] // max 3 entries, repetitions ok
 }
-export interface Options {mode:Mode; players:PickConfig[]; seed?:number; banned?:HeroId[]; pool?:HeroId[]; ranked?:boolean; difficulty?:Difficulty}
+export interface Options {mode:Mode; players:PickConfig[]; opponent?:HeroId; seed?:number; banned?:HeroId[]; pool?:HeroId[]; ranked?:boolean; difficulty?:Difficulty}
 export type Slot=0|1|2
 export type AimType = 'line'|'cone'|'area'|'dash'|'self'|'lock'
 export interface Skill {

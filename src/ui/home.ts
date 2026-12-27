@@ -1,7 +1,7 @@
 import { isPicker, showChoice } from './fields.ts'
 import type { CheckBuild } from '../build.ts'
 import type { LobbyEntry, RoomSetup } from '../net/api.ts'
-import { battlefield, entries, fieldOptions, startLabel } from './battlefields.ts'
+import { battlefield, duelMark, entries, fieldOptions, startLabel } from './battlefields.ts'
 import { observeRooms } from './lobby/discovery.ts'
 import { saveSoloAI } from './solo-ai.ts'
 import { tr, tx } from '../i18n.ts'
@@ -124,6 +124,19 @@ export class Home {
     host.addEventListener('change', (e) => {
       const select = e.target
       if (!isPicker(select)) return
+      if (select.name === 'duel-hero' || select.name === 'opponent') {
+        const hero = pool.find((id) => id === select.value)
+        if (select.name === 'duel-hero') {
+          if (!hero) return
+          this.sound.heroes.select(hero)
+          prefs.hero = hero
+          prefs.lane = this.lane = heroes[hero].lanes[0]
+        } else prefs.duelOpponent = hero
+        // Patch only the badge. The shared picker retains pad and keyboard focus.
+        select.parentElement!.querySelector('i')!.innerHTML = duelMark(hero)
+        savePrefs()
+        return
+      }
       if (select.name === 'difficulty') {
         saveSoloAI(select)
         return
@@ -224,6 +237,7 @@ export class Home {
     return {
       mode: prefs.mode,
       players: [player],
+      ...(prefs.mode === 'duel' && prefs.duelOpponent ? { opponent: prefs.duelOpponent } : {}),
       difficulty: prefs.difficulty,
       seed: crypto.getRandomValues(new Uint32Array(1))[0],
       pool: [...pool],

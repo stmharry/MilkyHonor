@@ -42,8 +42,8 @@ MacBook Pro · 同桌對戰
 主機可在 ~/.env 或此資料夾的 .env 設定 FISH_AUDIO_API_KEY，重開主機後生效。
 可用 FISH_AUDIO_VOICE 指定 32 位十六進位語音 ID。金鑰只放在主機，請勿轉傳。
 預設使用 s3-pro。只在傳送給 Fish 的語音稿中轉換字形、分隔中英文字與數字。
-兩人搭檔時，用逗號分開兩個 ID，或另設 FISH_AUDIO_COHOST。
-第一位當主播，第二位當賽評。只指定主播時，賽評會嘗試用 Microsoft 的女聲。
+預設由台灣腔女聲擔任賽評。自訂搭檔可用逗號分開兩個 ID，或另設 FISH_AUDIO_COHOST。
+設定 FISH_AUDIO_COHOST=off 可停用預設賽評，改用 Microsoft 女聲。
 啟用時會將播報文字傳給 Fish Audio（可能計費），失敗或未設定時改用 Microsoft。
 兩者皆無法使用時，瀏覽器會嘗試系統語音。系統語音也可能連網。純文字觀戰請保持語音關閉。
 主機會在 ~/.cache/milky-honor/tts/ 保留最多 2,000 段或 128 MiB 的播報音檔。
@@ -106,8 +106,9 @@ and leaves existing files in place. Stop the host before clearing its MP3s.
 For Fish Audio, put FISH_AUDIO_API_KEY in the host's ~/.env or local .env
 as a KEY=VALUE line. The default model is s3-pro. Only the Fish text uses
 simplified character forms and mixed-script spacing. FISH_AUDIO_VOICE accepts a
-32-hex-digit ID. For a co-host, add a second ID after a comma or set
-FISH_AUDIO_COHOST separately. With only an anchor configured, the analyst
-uses a female Microsoft voice when available.
+32-hex-digit ID. Fish uses a Taiwanese Mandarin female analyst by default.
+To choose another co-host, add a second ID after a comma or set
+FISH_AUDIO_COHOST separately. Set FISH_AUDIO_COHOST=off to disable the
+automatic choice and use a Microsoft analyst when available.
 Restart to apply. Keep this file private. Synthesis can use paid quota.
 Keep the game on a trusted network. Stop the host with Control+C.

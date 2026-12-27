@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.5.0",
+  "version": "2.5.1",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -54,6 +54,7 @@
     "deploy:tailnet": "node scripts/host.mjs --install --tailscale",
     "test:controls": "node --import tsx scripts/game-controls.mjs",
     "test:battlefields": "node --import tsx scripts/battlefields.mjs",
+    "test:duel-practice": "node --import tsx scripts/duel-practice.mjs",
     "test:rotation": "node --import tsx scripts/rotation.mjs",
     "test:portrait": "node --import tsx scripts/portrait.mjs && node --import tsx scripts/rotation.mjs",
     "test:skill-copy": "node --import tsx scripts/skill-copy.mjs",
