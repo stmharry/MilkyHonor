@@ -1,0 +1,1 @@
+function e(e,t,n){for(let r=t.length-1;r>=0&&t[r].id>n;r--){let n=t[r];n.type===`spell`&&n.tag===`flash`&&e.delete(n.source)}return Math.max(n,t.at(-1)?.id??0)}export{e as t};
