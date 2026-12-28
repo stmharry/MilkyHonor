@@ -111,6 +111,7 @@ export class Matchmaking {
       find: (choice) => this.connect({ type: 'queue:join', ...entry(choice) }),
       party: (choice, code) => this.connect({ type: 'queue:party', code, ...entry(choice) }),
       start: () => {
+        document.body.toggleAttribute('data-queuing', true)
         this.hub?.busy(true)
         this.client?.queue({ type: 'queue:start' })
       },
@@ -127,6 +128,7 @@ export class Matchmaking {
       const pick = command.pick
       pick.name = nickname(pick.name) || tr(prefs.lang, heroes[pick.hero].name)
     }
+    if (command.type !== 'queue:party') document.body.toggleAttribute('data-queuing', true)
     this.hub?.busy(true)
     const user = account.state.user?.id
     const client = new Client(
@@ -182,6 +184,8 @@ export class Matchmaking {
         return this.problem(message.reason, message.retryMs)
       case 'queue:found':
       case 'queue:status':
+        // Invited members enter the queue when the host starts searching.
+        document.body.toggleAttribute('data-queuing', true)
         this.hub?.dispose()
         this.hub = undefined
         this.pill ??= queuePill({
@@ -205,6 +209,7 @@ export class Matchmaking {
   }
 
   private disconnect() {
+    document.body.removeAttribute('data-queuing')
     this.unwatch?.()
     this.unwatch = undefined
     this.pill?.dispose()

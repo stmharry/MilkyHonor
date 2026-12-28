@@ -104,7 +104,7 @@ export class Reporter {
     }
     if (!this.calls.length) {
       const title =
-        frame.mode === 'aram' ? broadcastMode(l, frame.mode) : tx(l, '奶蛙開播', 'Honor of Milky', '奶蛙开播')
+        frame.mode === 'aram' ? broadcastMode(l, frame.mode) : tx(l, '奶蛙開播', 'Honor of Naiwa', '奶蛙开播')
       const body = this.live.next(frame.mode === 'aram' ? aram.openings : welcomes)
       record({
         beat: 'open',

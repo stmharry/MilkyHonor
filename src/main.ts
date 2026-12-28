@@ -637,5 +637,5 @@ try {
 } catch (e) {
   console.error(e)
   cover.innerHTML =
-    '<small>奶蛙榮耀 · Honor of Milky</small><small>請啟用 WebGL 2 後重新整理</small><small>Enable WebGL 2 and reload</small>'
+    '<small>奶蛙榮耀 · Honor of Naiwa</small><small>請啟用 WebGL 2 後重新整理</small><small>Enable WebGL 2 and reload</small>'
 }

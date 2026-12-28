@@ -2,4 +2,6 @@
 // wardrobe, preparation or settlement panels.
 import './meta.css'
 import './charts.css'
+import './portrait-panels.css'
+import './portrait-wardrobe.css'
 export { Panels } from './panels.ts'

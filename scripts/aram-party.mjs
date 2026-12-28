@@ -36,9 +36,15 @@ await playTest(
       invite.searchParams.set('room', code)
       await guest.goto(invite.href)
       await ready(guest)
-      await guest.locator('.rotate-view[open]').waitFor()
-      await guest.setViewportSize({width:844,height:390})
-      await guest.locator('.rotate-view[open]').waitFor({state:'detached'})
+      // An invitation lands directly in the lobby, including before joining.
+      const guard = guest.locator('.rotate-view[open]')
+      const resumeLandscape = async () => {
+        await guest.setViewportSize({ width: 844, height: 390 })
+        await guard.waitFor({ state: 'detached' })
+      }
+      await guest.locator('body[data-page=lobby] .ml-player input').waitFor()
+      await guard.waitFor()
+      await resumeLandscape()
       await guest.locator('.ml-player input').fill('白羽')
       await tap(guest, '.ml-join button')
       await guest.locator('.ml-seat.ml-mine').waitFor()
@@ -78,7 +84,12 @@ await playTest(
       await tap(page, '[data-aram-bench="' + original + '"]')
       await until(() => current(host).hero === original && current(host).build?.length, 'original + loadout')
       await shot('hands')
+      const guestHero = current(mate).hero
+      await guest.setViewportSize({ width: 390, height: 844 })
+      await guard.waitFor()
       await shot('portrait', guest)
+      await resumeLandscape()
+      assert.equal(await guest.locator(hand).getAttribute('data-aram-hero'), guestHero)
       await resize(568, 320)
       await fits(page)
       await tap(page, '[data-aram-skills]')

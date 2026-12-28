@@ -431,3 +431,111 @@
     order: -1;
   }
 }
+
+/* Only Ranked has tabs. The ARAM party dialog shares the rest of this shell. */
+@media (orientation: portrait) and (pointer: coarse) {
+  .rq-hub:has(#rq-main) {
+    --rq-gap: clamp(8px, 1.4dvh, 14px);
+    width: min(560px, var(--safe-width) - 16px);
+    height: min(880px, var(--safe-height) - 16px);
+    padding: clamp(9px, 3vw, 16px);
+    font-size: clamp(14px, 3.9vw, 17px);
+  }
+  .rq-top:has(nav) {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    padding: 0;
+    row-gap: 4px;
+  }
+  .rq-top:has(nav) .rq-count {
+    margin-left: 0.5em;
+  }
+  .rq-top:has(nav) .ui-close {
+    grid-area: 1 / 3;
+    aspect-ratio: 1;
+  }
+  .rq-top nav {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .rq-top [role='tab'] {
+    flex: 1;
+    padding-inline: 0;
+    font-size: 1em;
+  }
+
+  /* Scroll the crest and form together when the available height drops. */
+  #rq-play[role='tabpanel'] {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: thin;
+  }
+  #rq-play[role='tabpanel'] .rq-banner {
+    flex: none;
+    padding-block: var(--rq-gap) 1em;
+    gap: 0.35em;
+    border-radius: var(--ui-radius);
+    overflow: hidden;
+  }
+  #rq-play[role='tabpanel'] .rq-banner > b {
+    display: block;
+  }
+  #rq-play[role='tabpanel'] .rq-medal {
+    flex: none;
+  }
+  .rq-medal .rank-crest {
+    height: clamp(88px, 14dvh, 158px);
+  }
+  .rq-medal .rank-crest:only-child {
+    height: clamp(138px, 24dvh, 240px);
+  }
+  #rq-play[role='tabpanel'] .rq-panel {
+    overflow: visible;
+    flex: 1 0 auto;
+    padding: var(--rq-gap) 4px 10px;
+  }
+  #rq-play[role='tabpanel'] .rq-setup {
+    gap: var(--rq-gap);
+  }
+  .rq-lanes .game-picker {
+    height: 3.45em;
+  }
+  #rq-play[role='tabpanel'] .rq-ai small {
+    margin-top: 0.25em;
+    line-height: 1.35;
+  }
+  #rq-play[role='tabpanel'] .rq-invite {
+    grid-template-columns: minmax(0, 1fr) 36%;
+    gap: var(--rq-gap);
+  }
+  #rq-play[role='tabpanel'] [data-queue-create] {
+    grid-column: 1 / -1;
+  }
+  #rq-play[role='tabpanel'] .rq-invite svg {
+    display: block;
+  }
+  #rq-play[role='tabpanel'] .rq-share {
+    flex-wrap: wrap;
+  }
+  #rq-play[role='tabpanel'] .launch span {
+    min-height: var(--tap);
+  }
+}
+@media (orientation: portrait) and (pointer: coarse) and (min-width: 375px) {
+  .rq-top nav svg {
+    display: block;
+  }
+  .rq-lanes i {
+    display: flex;
+    left: 0.52em;
+  }
+  .rq-lanes .game-picker {
+    padding-left: 2.25em;
+  }
+  .rq-lanes small {
+    left: 3.15em;
+  }
+}

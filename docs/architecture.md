@@ -1,4 +1,4 @@
-# Honor of Milky · architecture
+# Honor of Naiwa · architecture
 
 An original three-arena MOBA around the supplied procedural family, bright sunlit sculpted tea gardens and floating limestone, aged ivory masonry with turquoise water, apricot/red vs lapis/blue banners, circular brass inlays, tiny white blossoms and fireflies. Original layouts, interface, stats, art, sound and writing. No existing game assets, adventure props, private images or story. Default zh-Hant, English and zh-Hans. Only character geometry, shader, animation and stature code comes from the supplied sibling project.
 

@@ -366,7 +366,7 @@ const plots = sections
   })
   .join('')
 const html =
-  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Honor of Milky performance</title><style>' +
+  '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Honor of Naiwa performance</title><style>' +
   'body{margin:0;color:var(--foreground,CanvasText);font:14px/1.4 var(--font-sans,system-ui);font-variant-numeric:tabular-nums}' +
   'header,aside,.legend,.key{display:flex;align-items:center;gap:12px}header{justify-content:space-between;flex-wrap:wrap;margin:0 0 9px}h2{font-size:13px;font-weight:650;margin:0 0 6px}' +
   'section{padding:11px 0;border-top:1px solid var(--border,#8886)}.legend,.key{gap:7px;font-size:12px}.legend{gap:14px}.key i{width:10px;height:10px;border-radius:3px}' +
@@ -375,7 +375,7 @@ const html =
   '.nums{grid-column:3;grid-row:1;text-align:right;white-space:nowrap;font-size:12px}.nums b{font-weight:650}strong{grid-column:4;grid-row:1;text-align:right;font-size:12px;color:var(--success,#168664)}' +
   'footer{font-size:12px;line-height:1.5;color:var(--muted-foreground,GrayText)}@media(max-width:595px){.metric{grid-template-columns:minmax(0,1fr) auto;gap:2px 9px}.bars{grid-column:1;grid-row:2}.nums{grid-column:2;grid-row:2;font-size:11px}strong{grid-column:2}.name{font-size:12px}.metric{padding:7px 0}}' +
   'strong.higher{color:var(--warning,#c57b23)}' +
-  '</style></head><body><header><b>Honor of Milky · Performance</b><div class="legend"><div class="key"><i></i>' +
+  '</style></head><body><header><b>Honor of Naiwa · Performance</b><div class="legend"><div class="key"><i></i>' +
   prev +
   '</div><div class="key"><i></i>' +
   next +

@@ -6,6 +6,15 @@ import { createGameServer } from '../server/index.ts'
 import { browser, watchBrowser } from './browser.mjs'
 import { devices, webkit } from 'playwright'
 
+// Ranked setup is a Home dialog. An active search or ready check can
+// follow the player into Home, Looks or Loadouts without changing the page.
+export function needsLandscape(page) {
+  return page.evaluate(() =>
+    ['battlefields', 'lobby', 'draft', 'aram-draft', 'battle'].includes(document.body.dataset.page) ||
+    document.body.hasAttribute('data-queuing'),
+  )
+}
+
 // Drive the production bundle on a loopback-only ephemeral origin, or the
 // actual Pages site via SITE. No hidden controls in the shipped client.
 export async function playTest(
@@ -62,8 +71,10 @@ export async function playTest(
       await p.locator('#loading').waitFor({ state: 'hidden', timeout: 60000 })
       await p.evaluate(() => document.fonts.ready)
     }
+    const settle = (p) =>
+      p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
     const shot = async (name, p = page) => {
-      await p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+      await settle(p)
       // Software WebGL can take longer to drain a desktop frame after rotating
       // two live views. Keep interaction deadlines separate from capture time.
       await p.screenshot({ path: join(out, name + '.png'), animations: 'disabled', timeout: 60000 })
@@ -74,15 +85,19 @@ export async function playTest(
       return mouse ? target.click() : target.tap()
     }
     const resize = (width, height) => page.setViewportSize({ width, height })
-    // Scenarios exercising combat after a device turn must wait for the
-    // modal guard and actually turn back before interacting with the field.
-    const resizeForPlay = async (width,height)=>{
-      await resize(width,height)
-      if (width>height || mouse) return
-      const guard=page.locator('.rotate-view[open]')
-      await guard.waitFor()
-      await resize(height,width)
-      await guard.waitFor({state:'detached'})
+    // Some scenarios turn on Home before entering Battlefields. Check the
+    // current screen upright, then restore landscape for the upcoming play.
+    const resizeForPlay = async (width, height) => {
+      await resize(width, height)
+      if (width > height || mouse) return
+      const guard = page.locator('.rotate-view[open]')
+      if (await needsLandscape(page)) await guard.waitFor()
+      else {
+        await settle(page)
+        assert.equal(await page.locator('body[data-rotate], .rotate-view[open]').count(), 0)
+      }
+      await resize(height, width)
+      await guard.waitFor({ state: 'detached' })
     }
     const actions = { resizeForPlay, page, context, newContext, site, tap, watch, shot, resize, ready, b, game, out }
     await page.goto(site)

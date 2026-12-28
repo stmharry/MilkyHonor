@@ -77,7 +77,7 @@ async function make(familyName, requested, weight, families) {
     ascender: 880,
     descender: -120,
     glyphs,
-    copyright: '2014-2021 Adobe. Modified for Honor of Milky. SIL Open Font License 1.1.',
+    copyright: '2014-2021 Adobe. Modified for Honor of Naiwa. SIL Open Font License 1.1.',
   })
   const data = await wawoff.compress(new Uint8Array(font.toArrayBuffer()))
   fs.writeFileSync(dir + '/' + familyName + '.woff2', data)

@@ -1,6 +1,5 @@
 import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker as field, toggle, volume, showChoice } from './fields.ts'
-import { landscapeLock } from './orient.ts'
 import { tr, tx } from '../i18n.ts'
 import { prefs, qualityNames, savePrefs, type Prefs } from '../prefs.ts'
 import { account } from '../meta/account.ts'
@@ -275,7 +274,6 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
           ? document.exitFullscreen()
           : document.documentElement.requestFullscreen()
       )
-        .then(landscapeLock)
         .catch(() => {})
     }
   if (leave)

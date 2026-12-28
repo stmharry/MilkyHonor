@@ -196,15 +196,6 @@ body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .in
     transform: translateX(-50%);
   }
 }
-@media (orientation: portrait) {
-  body[data-page='home']:has(.install-space:not([hidden])):not([data-rotate]) {
-    --head-room: calc(max(100px, min(28vw, 14%)) + 76px);
-  }
-  .install-space {
-    position: absolute;
-    inset: calc(var(--top) + max(100px, min(28vw, 14%)) + 21px) var(--right) auto var(--left);
-  }
-}
 .preferences [data-install-settings] {
   margin-top: var(--gap);
   color: var(--ui-gold);

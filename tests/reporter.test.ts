@@ -83,7 +83,7 @@ test('opening, hero names and play-by-play use the selected language', () => {
   for (const [lang, opening, solo, name, steal] of [
     ['tw', '奶蛙開播', '單殺', '奶蛙', '搶下主宰'],
     ['cn', '奶蛙开播', '单杀', '奶蛙', '抢下主宰'],
-    ['en', 'Honor of Milky', 'Solo kill', 'Milky Frog', 'Overlord steal'],
+    ['en', 'Honor of Naiwa', 'Solo kill', 'Milky Frog', 'Overlord steal'],
   ] as const) {
     const [welcome, kill, objective] = new Reporter(lang).update(frame, timeline)
     assert.equal(welcome.title, opening)

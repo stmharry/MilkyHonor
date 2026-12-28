@@ -25,6 +25,7 @@ import { enableSound, lanes, portrait, roles } from './words.ts'
 import { help, skills } from './dialog.ts'
 import { settings } from './settings.ts'
 import './home.css'
+import './portrait-home.css'
 import { installBanner, installSettings, startInstall } from './install.ts'
 
 const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor" aria-hidden="true">
@@ -381,10 +382,10 @@ export class Home {
     this.host.innerHTML = `
       <div class="horizon"></div>
       <div class="home-head">
-      <header class="brand" aria-label="奶蛙榮耀 · Honor of Milky">
+      <header class="brand" aria-label="奶蛙榮耀 · Honor of Naiwa">
         <div class="sun">${flower}</div>
         <h1 data-copy="${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}">${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}</h1>
-        <span>Honor of Milky</span>
+        <span>Honor of Naiwa</span>
       </header>
       ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe'] as const).map((k, i) => {
         const label = shortcuts[i]

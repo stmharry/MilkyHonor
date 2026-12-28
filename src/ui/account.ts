@@ -112,7 +112,7 @@ function currentName() {
 export function openAccount(lang: Lang): HTMLDialogElement {
   const t = (tw: string, en: string, cn: string) => tx(lang, tw, en, cn)
   const panel = promptBox(
-    '奶蛙榮耀 · Honor of Milky',
+    '奶蛙榮耀 · Honor of Naiwa',
     `<div class="account-identity">
       ${portrait}
       <div>

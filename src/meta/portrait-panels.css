@@ -1,0 +1,170 @@
+/* Keep the modal inside the same safe rectangle as the game pickers. */
+@media (orientation: portrait) and (max-width: 660px) and (not (pointer: fine)) {
+  dialog.mh-meta:is(.mh-prep, .mh-rank) {
+    --gap: clamp(5px, 0.8dvh, 8px);
+    --pad: clamp(8px, 2.6vw, 14px);
+    height: calc(var(--safe-height) - 10px);
+    font-size: clamp(13px, 3.6vw, 15px);
+  }
+  :is(.mh-prep, .mh-rank) header {
+    flex-wrap: wrap;
+  }
+  .mh-prep header .game-picker {
+    flex: 1;
+  }
+  .mh-prep header .game-picker .field-value {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .mh-prep header:has(.pad-badge, [data-queue-pill]) .game-picker {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .mh-prep .prep-tools {
+    flex-wrap: wrap;
+  }
+  .mh-prep .prep-tools .face {
+    display: block;
+  }
+  .mh-prep .prep-tools .tabs,
+  .mh-prep .prep-tools .tabs button {
+    flex: 1;
+    min-width: var(--tap);
+  }
+  .mh-prep .prep-tools small {
+    order: 1;
+    flex-basis: 100%;
+    text-align: center;
+  }
+
+  /* Keep all six slots and the selected item's controls above the catalog.
+     On short screens the surface can scroll instead of shrinking the rows. */
+  .mh-prep .build-picker,
+  .mh-prep .build-hint {
+    flex: none;
+  }
+  .mh-prep .build-picker {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-columns: 5.25em;
+    font-size: max(13px, 0.94em);
+  }
+  .mh-prep .build-picker [data-preset='-1'] {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    flex-direction: column;
+  }
+  .mh-prep .six {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mh-prep button.slot {
+    min-height: 76px;
+    padding: 4px 2px;
+    gap: 3px;
+  }
+  .mh-prep .slot > svg,
+  .mh-prep .item > svg {
+    width: 36px;
+    height: 36px;
+  }
+  .mh-prep .detail {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+  }
+  .mh-prep .detail .game-picker {
+    max-width: none;
+  }
+  .mh-prep .detail .scroll {
+    grid-column: 1 / -1;
+    padding: 0.4em 0.6em;
+    background: var(--ui-well);
+    border-radius: var(--ui-radius);
+    max-height: 4.7em;
+  }
+  .mh-prep .catalog {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+    min-height: 136px;
+  }
+  .mh-prep button.item {
+    padding: 0.36em;
+    gap: 0.35em;
+    line-height: 1.2;
+  }
+
+  .mh-prep .rune-page .tools {
+    flex-wrap: wrap;
+  }
+  .mh-prep .rune-page .tools > button {
+    flex: 1 0 4.6em;
+    padding-inline: 0.2em;
+  }
+  .mh-prep .rune {
+    flex-direction: column;
+    min-height: clamp(72px, 10dvh, 104px);
+    text-wrap: balance;
+  }
+  .mh-prep .rune svg {
+    width: 1.8em;
+    height: 1.8em;
+  }
+  .mh-prep .three:last-child {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Size the rank summary to its contents, leaving recent games their
+     own scroll area even when the next-rank message is absent. */
+  .mh-rank .record {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content minmax(12em, 1fr);
+    overflow-y: auto;
+  }
+  .mh-rank .ladder .crest {
+    height: clamp(72px, 12dvh, 132px);
+    max-height: none;
+  }
+  .mh-rank .ladder small {
+    max-width: 26em;
+    text-wrap: balance;
+  }
+  .mh-rank .history {
+    min-height: 0;
+  }
+  .mh-rank .match {
+    grid-template-columns: auto 1.1fr 1fr 6.8em auto;
+    gap: 4px;
+    padding-block: 0.6em;
+    font-size: max(12px, 0.9em);
+    overflow-wrap: anywhere;
+  }
+  .mh-rank .match .face {
+    width: 2.9em;
+    height: 2.9em;
+  }
+  .mh-rank .match strong {
+    font-size: 1.05em;
+  }
+  .mh-rank .match small {
+    font-size: 12px;
+  }
+  .mh-rank .match svg {
+    width: 1.2em;
+    height: 1.2em;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 359px) and (not (pointer: fine)) {
+  .mh-prep header .game-picker {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .mh-rank .match {
+    grid-template-columns: auto 1.1fr 1fr auto;
+  }
+  /* Move star changes and rewards under the hero on compact phones. */
+  .mh-rank .match > div:nth-of-type(3) {
+    grid-area: 2 / 2 / auto / -1;
+    display: flex;
+    gap: var(--gap);
+  }
+}

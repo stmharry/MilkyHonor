@@ -156,7 +156,7 @@ for (const mouse of [false, true]) {
         const emblem = page.locator(panel + ' img[src$="app-192.png"]:visible').first()
         await emblem.waitFor()
         await emblem.evaluate((img) => img.decode())
-        assert.match(await page.locator(panel).innerText(), /奶蛙榮耀\s*·\s*Honor of Milky/i)
+        assert.match(await page.locator(panel).innerText(), /奶蛙榮耀\s*·\s*Honor of Naiwa/i)
       }
       const actions = panel + ' :is(button, input, a, img[src$="app-192.png"])'
       const close = async () => {

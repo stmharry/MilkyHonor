@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.8.1 · 2026-12-28
+
+- 大廳支援直向瀏覽。轉動英雄、試穿造型、調整出裝、查戰績與天梯，瀏覽器和安裝版都能用。
+- 選擇戰場、配對、進房、選角與對戰時才提示橫向。英文名稱改為 Honor of Naiwa，原有存檔和設定保留。
+- Browse Home, spin heroes, try on looks, edit loadouts and check records or the ladder in portrait in the browser and installed app.
+- Landscape starts at battlefield selection, matchmaking, room entry, draft or play. The English title is now Honor of Naiwa. Saves and preferences carry over.
+- 大厅支持竖屏浏览。转动英雄、试穿造型、调整出装、查战绩与天梯，浏览器和安装版都能用。
+- 选择战场、匹配、进房、选角与对战时才提示横屏。英文名称改为 Honor of Naiwa，原有存档和设置保留。
+
 ## 2.8.0 · 2026-12-28
 
 - 第 1 賽季排位與單中大亂鬥開放線上配對。選分路、揪好友同隊，逛造型間也能等開戰。

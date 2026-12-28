@@ -1,4 +1,4 @@
-奶蛙榮耀 · Honor of Milky {{VERSION}}
+奶蛙榮耀 · Honor of Naiwa {{VERSION}}
 MacBook Pro · 同桌對戰
 
 更新至 {{VERSION}}

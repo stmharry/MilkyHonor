@@ -238,10 +238,11 @@ export class Showcase {
     if (this.dirty) {
       const r = this.anchor.getBoundingClientRect()
       if (!r.width || !r.height) return
-      // In portrait home the anchor contains the entire stage. The rim spans
+      // On portrait Home and Wardrobe the anchor contains the entire stage. The rim spans
       // 4.26 units and the tilted base projects ~1.84 units below the feet.
-      // Wardrobe, draft and landscape still anchor the feet at the bottom.
-      const fullStage = h > w && document.body.dataset.page === 'home'
+      // Draft and landscape still anchor the feet at the bottom.
+      const page = document.body.dataset.page
+      const fullStage = h > w && (page === 'home' || page === 'wardrobe')
       const px = fullStage ? Math.min(r.height / 5.1, r.width / 4.4) : Math.min(r.height / 2.7, r.width / 3.2)
       // A narrower pedestal leaves the flanking controls clear without
       // shrinking the figure or changing the camera angle on wide screens.

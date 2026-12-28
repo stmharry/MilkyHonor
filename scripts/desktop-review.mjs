@@ -226,7 +226,7 @@ const page = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Honor of Milky · Desktop review</title>
+<title>Honor of Naiwa · Desktop review</title>
 <!-- Cloudrise, derived from Noto Sans TC and SC
 ${license} -->
 <style>
@@ -274,7 +274,7 @@ aside{margin-top:14px;color:#9ebdc4;font-size:13px}
 </style>
 <main>
 <header>
-<div><p class="eyebrow">奶蛙榮耀 · Honor of Milky</p><h1>Desktop review</h1></div>
+<div><p class="eyebrow">奶蛙榮耀 · Honor of Naiwa</p><h1>Desktop review</h1></div>
 <div class="steps"><button id="prev">← Previous</button><button id="next">Next →</button></div>
 </header>
 <nav aria-label="Capture">

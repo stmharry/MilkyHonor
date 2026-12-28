@@ -1,0 +1,403 @@
+/* The canvas and the UI are siblings. Share one set of tracks so that
+   install, reconnect and safe-area changes resize the actual drag target. */
+@media (orientation: portrait) {
+  body[data-page='home'] {
+    --gutter: max(8px, min(3.5vw, 24px), (var(--safe-width) - 660px) / 2);
+    --head: clamp(52px, 7.8dvh, 90px);
+    --offer: 0px;
+    --bio: clamp(90px, 11.4dvh, 124px);
+    --rail: clamp(61px, 8.3dvh, 100px);
+    --shortcuts: clamp(48px, 6dvh, 74px);
+    --entry-gap: clamp(5px, 0.9dvh, 12px);
+    --entries: clamp(174px, var(--safe-height) * 0.28, 305px);
+    --return: 0px;
+    --footer: clamp(18px, 2.9dvh, 36px);
+    --after-stage: calc(
+      var(--bio) + var(--rail) + var(--shortcuts) + var(--entry-gap) + var(--entries) + var(--return) +
+        var(--footer)
+    );
+  }
+  body[data-page='home']:has(.install-space:not([hidden])) {
+    --offer: 52px;
+  }
+  body[data-page='home']:has([data-queue-resume]) {
+    --return: calc(var(--tap) + var(--entry-gap));
+  }
+  body[data-page='home'] #spot {
+    position: fixed;
+    inset: calc(var(--safe-top) + var(--head) + var(--offer)) calc(var(--safe-right) + var(--gutter) + 48px)
+      calc(var(--safe-bottom) + var(--after-stage)) calc(var(--safe-left) + var(--gutter) + 48px);
+    transform: none;
+    width: auto;
+    height: auto;
+  }
+  body[data-page='home'] #menu {
+    --utility-size: var(--tap);
+    display: grid;
+    height: 100dvh;
+    padding: var(--safe-top) calc(var(--safe-right) + var(--gutter)) var(--safe-bottom)
+      calc(var(--safe-left) + var(--gutter));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows:
+      var(--head) var(--offer) minmax(0, 1fr) var(--bio) var(--rail) var(--shortcuts)
+      var(--entry-gap) calc(var(--entries) + var(--return)) var(--footer);
+  }
+  #menu .home-head {
+    display: contents;
+  }
+  #menu :is(.brand, .utility, .hero-copy, .cast, .tools, .playbook, .release) {
+    position: static;
+    width: auto;
+    transform: none;
+    grid-column: 1;
+    min-width: 0;
+  }
+  #menu .horizon {
+    z-index: -1;
+    background: linear-gradient(
+      0deg,
+      #031e2b 4%,
+      #072c3af7 calc(var(--safe-bottom) + var(--after-stage) - var(--bio) - 20px),
+      #083444c4 calc(var(--safe-bottom) + var(--after-stage) - 10px),
+      transparent calc(var(--safe-bottom) + var(--after-stage) + 48px)
+    );
+  }
+  #menu .brand {
+    grid-row: 1;
+    place-self: center start;
+    display: grid;
+    align-content: center;
+    min-height: var(--tap);
+    font-size: clamp(19px, 6.7vw, 43px);
+  }
+  #menu .utility {
+    grid-row: 1;
+    place-self: center end;
+    gap: clamp(3px, 1.45vw, 12px);
+  }
+  #menu .utility .funds {
+    order: -1;
+    padding-inline: 0.68em;
+    min-width: var(--tap);
+    font-size: clamp(12px, 3.55vw, 16px);
+    font-variant-numeric: tabular-nums;
+  }
+  #menu .utility .locales,
+  #menu .pad-badge > span {
+    display: none;
+  }
+  #menu .utility :is([name='home-language'], [data-act='help'], .pad-badge) {
+    position: absolute;
+    top: calc(var(--safe-top) + var(--head) + var(--offer) + 4px);
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+  }
+  #menu .home-head .utility [name='home-language'] {
+    display: grid;
+    place-content: center;
+    left: calc(var(--safe-left) + var(--gutter));
+    border-radius: 50%;
+    color: var(--ui-paper);
+    background: #0a3649ec;
+    font-size: 14px;
+    border: 1px solid #f5d99a;
+    box-shadow:
+      inset 0 0 0 2px #102d36,
+      inset 0 0 0 3px #ffedb332;
+  }
+  #menu .utility [data-act='help'],
+  #menu .utility .pad-badge {
+    right: calc(var(--safe-right) + var(--gutter));
+  }
+  #menu .utility .pad-badge {
+    margin-top: 50px;
+  }
+  #menu .install-space {
+    grid-area: 2 / 1;
+    align-self: center;
+    width: 100%;
+  }
+
+  #menu .hero-copy {
+    grid-row: 4;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48%;
+    grid-template-rows: 1fr auto 1fr;
+    align-items: center;
+    column-gap: 6px;
+    padding-inline: 1%;
+  }
+  #menu .hero-copy .epithet {
+    align-self: end;
+    gap: 0.38em;
+    font-size: clamp(11px, 3.2vw, 17px);
+    letter-spacing: 0.08em;
+    line-height: 1.15;
+    text-wrap: balance;
+  }
+  #menu .epithet::after {
+    display: none;
+  }
+  #menu .hero-copy h2 {
+    margin: 0.07em 0;
+    font-size: clamp(25px, min(8.5vw, 4.3dvh), 48px);
+    line-height: 1.14;
+    max-width: 100%;
+  }
+  #menu .hero-copy h2.wide-name {
+    font-size: min(6.1vw, 3.6dvh, 38px);
+  }
+  #menu .hero-copy h2:lang(en) {
+    font-size: min(5.4vw, 3.1dvh, 34px);
+    letter-spacing: 0;
+    text-wrap: balance;
+  }
+  #menu .hero-role {
+    align-self: start;
+    gap: 0.32em;
+    font-size: clamp(11px, 3.1vw, 16px);
+    line-height: 1.15;
+  }
+  #menu .hero-copy :is(.moves, .hero-build) {
+    grid-area: 1 / 2 / -1;
+    margin: 0;
+    min-width: 0;
+    height: 50%;
+  }
+  #menu .hero-copy .moves {
+    align-self: start;
+  }
+  #menu .moves button {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0;
+  }
+  #menu .moves .medallion {
+    width: min(23%, 5.2dvh, 54px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+  #menu .hero-copy .hero-build {
+    align-self: end;
+    gap: 1.2%;
+  }
+  #menu .hero-build span {
+    min-width: 0;
+  }
+  #menu .hero-build span svg {
+    width: min(5.7vw, 34px);
+    max-width: 100%;
+  }
+
+  #menu .cast {
+    grid-row: 5;
+    align-self: center;
+    gap: 0;
+  }
+  #menu .scrollcast {
+    min-width: 0;
+    padding: 12px 8px 5px;
+    gap: clamp(8px, 2.35vw, 18px);
+  }
+  #menu .scrollcast button {
+    --dot: clamp(var(--tap), min(12vw, var(--rail) - 18px), 80px);
+  }
+  #menu .tools {
+    grid-row: 6;
+    border-radius: 12px;
+    background: linear-gradient(138deg, #12495bfa, #082939e8);
+    box-shadow:
+      inset 0 0 0 1px #ffdf9d88,
+      0 3px 10px #03273f55;
+    gap: 0;
+  }
+  #menu .tools button {
+    flex: 1;
+    height: 100%;
+    flex-direction: row;
+    gap: 0.36em;
+    position: relative;
+    font-size: clamp(12px, 3.4vw, 18px);
+  }
+  #menu .tools button + button::before {
+    content: '';
+    position: absolute;
+    inset: 14% auto 14% 0;
+    width: 1px;
+    background: linear-gradient(transparent, #e5d5a584, transparent);
+  }
+  #menu .tools svg {
+    width: 1.55em;
+    height: 1.55em;
+    flex: none;
+  }
+
+  #menu .playbook {
+    grid-row: 8;
+    grid-template-rows: minmax(0, 1.05fr) minmax(0, 1fr) minmax(var(--tap), 0.64fr);
+    gap: var(--entry-gap);
+  }
+  #menu .playbook:has([data-queue-resume]) {
+    grid-template-rows: var(--tap) minmax(0, 1.05fr) minmax(0, 1fr) minmax(var(--tap), 0.64fr);
+  }
+  .entry-battle {
+    align-items: center;
+  }
+  .battle-seal {
+    display: none;
+  }
+  .entry-go {
+    bottom: auto;
+    width: min(3.4dvh, 40px);
+    height: min(3.4dvh, 40px);
+  }
+  .entry .entry-copy {
+    gap: 0.16dvh;
+    margin: 0 0 0 6%;
+  }
+  .entry-copy strong {
+    font-size: min(6.4cqw, 2.8dvh, 34px);
+  }
+  .entry-copy > span {
+    font-size: clamp(11px, 1.7dvh, 18px);
+  }
+  .rank-crest {
+    width: 33%;
+  }
+  .entry-rank .entry-copy {
+    width: 57cqw;
+  }
+  .entry-copy .rank-level {
+    letter-spacing: 0;
+    line-height: 1.1;
+    font-size: clamp(11px, 1.65dvh, 19px);
+  }
+  .entry-copy .rank-protection {
+    width: 86%;
+  }
+  .entry-party button,
+  .entry-party button:lang(en) {
+    font-size: clamp(14px, 1.95dvh, 22px);
+  }
+  #menu .release {
+    grid-row: 9;
+    place-self: center end;
+    font-size: clamp(10px, 2.7vw, 14px);
+  }
+}
+@media (orientation: portrait) and (max-width: 365px) {
+  #menu .utility .funds {
+    padding-inline: 0.36em;
+  }
+  #menu .utility {
+    gap: 3px;
+  }
+  #menu .brand {
+    font-size: 5.8vw;
+  }
+  #menu .utility .wide-funds {
+    font-size: 10px;
+  }
+  #menu .tools button {
+    gap: 2px;
+    font-size: 11px;
+  }
+  #menu .hero-role:lang(en) svg,
+  #menu .epithet:lang(en) svg {
+    display: none;
+  }
+}
+
+/* A full wallet may reach ten digits. Stack the coin on compact phones
+   and give the account chip and the logo independent clearance. */
+@media (orientation: portrait) and (max-width: 480px) {
+  #menu .utility .funds.wide-funds {
+    flex-flow: column;
+    gap: 1px;
+    font-size: clamp(10px, 2.95vw, 13px);
+    line-height: 1;
+    border-radius: 17px;
+    padding-inline: 0.48em;
+  }
+  #menu:has(.wide-funds) .brand {
+    font-size: clamp(16px, 5.2vw, 26px);
+  }
+}
+/* Short viewports keep both actions and the full character on screen.
+   Battle and Ranked share one row, with Join and Watch below. */
+@media (orientation: portrait) and (max-height: 640px) {
+  body[data-page='home'] {
+    --entries: 120px;
+    --bio: 90px;
+    --head: 51px;
+    --rail: 62px;
+    --shortcuts: 44px;
+    --footer: 17px;
+  }
+  #menu .playbook,
+  #menu .playbook:has([data-queue-resume]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr) var(--tap);
+  }
+  #menu .playbook:has([data-queue-resume]) {
+    grid-template-rows: var(--tap) minmax(0, 1fr) var(--tap);
+  }
+  .playbook :is(.entry-party, [data-queue-resume]) {
+    grid-column: 1 / -1;
+  }
+  .entry .entry-copy {
+    width: auto;
+    margin-inline: 8%;
+    gap: 3px;
+  }
+  .entry-copy strong {
+    font-size: min(5.2vw, 19px);
+  }
+  .entry-rank .entry-copy {
+    width: 84%;
+  }
+  .entry-copy .rank-level,
+  .entry-copy > span {
+    font-size: clamp(10px, 3vw, 13px);
+    white-space: normal;
+    text-wrap: balance;
+    letter-spacing: 0;
+  }
+  .entry-copy .rank-protection {
+    width: 100%;
+  }
+  .entry-go {
+    width: 15px;
+    height: 15px;
+    top: 14px;
+    right: 13px;
+    box-shadow:
+      0 0 0 2px #664114cf,
+      0 0 0 3px #ffdf93;
+  }
+  .entry-rank .rank-crest {
+    top: 3px;
+    right: 5%;
+    width: 17%;
+    height: 46%;
+  }
+  #menu .entry-party button {
+    font-size: 14px;
+  }
+  #menu .entry-rank small {
+    font-size: 0.48em;
+  }
+  body[data-page='home']:has([data-queue-resume]) {
+    --bio: 52px;
+  }
+  #menu:has([data-queue-resume]) .hero-copy {
+    grid-template-rows: auto auto;
+  }
+  #menu:has([data-queue-resume]) .hero-copy :is(.epithet, .hero-build) {
+    display: none;
+  }
+  #menu:has([data-queue-resume]) .hero-copy .moves {
+    height: 100%;
+  }
+}

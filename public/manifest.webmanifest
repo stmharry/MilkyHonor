@@ -1,11 +1,11 @@
 {
   "id":"./",
-  "name":"奶蛙榮耀 · Honor of Milky",
+  "name":"奶蛙榮耀 · Honor of Naiwa",
   "short_name":"奶蛙榮耀",
   "lang":"zh-Hant",
   "start_url":"./",
   "scope":"./",
-  "orientation":"landscape",
+  "orientation":"any",
   "display":"standalone",
   "theme_color":"#103d49",
   "background_color":"#0a2837",

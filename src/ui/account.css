@@ -246,3 +246,37 @@
     padding-top: 18px;
   }
 }
+
+@media (orientation: portrait) and (pointer: coarse) {
+  .account-panel header > img {
+    width: 3em;
+  }
+  .account-panel h2 {
+    font-size: 1.16em;
+    text-wrap: balance;
+  }
+  .account-panel > section {
+    min-height: 0;
+    padding-inline: var(--pad-md);
+  }
+  .account-panel .account-name {
+    white-space: normal;
+    font-size: 1.15em;
+  }
+  .account-edit label {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--pad-xs);
+  }
+  .account-edit input {
+    width: 100%;
+  }
+  .account-panel footer a {
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .account-panel footer button {
+    flex: 1;
+    min-width: var(--tap);
+  }
+}

@@ -8,8 +8,13 @@ const mobile = () =>
 const watching = () =>
   document.body.dataset.page === 'broadcast' || new URLSearchParams(location.search).get('spectate') === '1'
 
-export function landscapeLock() {
-  if (!mobile() || watching()) return
+// A ranked result, leaderboard or party is still browsable until queue entry.
+export function matchStage(page: string | undefined, queued: boolean) {
+  if (!page || page === 'broadcast') return false
+  return queued || ['battlefields', 'lobby', 'draft', 'aram-draft', 'battle'].includes(page)
+}
+
+function landscapeLock() {
   try {
     const orientation = screen.orientation as ScreenOrientation & {
       lock?: (mode: 'landscape') => Promise<void>
@@ -27,10 +32,7 @@ export function orient(tv: boolean) {
   const tall = matchMedia('(orientation: portrait)')
   const coarse = matchMedia('(pointer: coarse)')
   const fine = matchMedia('(pointer: fine)')
-  const standalone =
-    matchMedia('(display-mode: standalone)').matches ||
-    matchMedia('(display-mode: fullscreen)').matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone
+  let lockedStage: string | undefined
   const panel = document.createElement('dialog')
   panel.className = 'rotate-view'
   panel.setAttribute('aria-labelledby', 'rotate-title')
@@ -67,7 +69,22 @@ export function orient(tv: boolean) {
     }
   })
   const sync = () => {
-    const show = tall.matches && mobile() && !watching()
+    const { page } = document.body.dataset
+    const queued = document.body.hasAttribute('data-queuing')
+    const protect = matchStage(page, queued) && mobile() && !watching()
+    const stage = protect ? (queued ? 'queue' : page) : undefined
+    if (lockedStage !== stage) {
+      lockedStage = stage
+      if (stage) landscapeLock()
+      else {
+        try {
+          screen.orientation?.unlock?.()
+        } catch {
+          // Some embedded browsers expose the method but forbid access.
+        }
+      }
+    }
+    const show = protect && tall.matches
     if (show === panel.open) return
     if (!show) {
       topLayer.disconnect()
@@ -98,9 +115,12 @@ export function orient(tv: boolean) {
   for (const media of [tall, coarse, fine]) media.addEventListener('change', sync)
   window.addEventListener('resize', sync)
   window.addEventListener('pageshow', sync)
-  new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['data-page'] })
+  new MutationObserver(sync).observe(document.body, {
+    attributes: true,
+    attributeFilter: ['data-page', 'data-queuing'],
+  })
   document.addEventListener('fullscreenchange', () => {
-    if (document.fullscreenElement) landscapeLock()
+    if (lockedStage && document.fullscreenElement) landscapeLock()
   })
   window.addEventListener(
     'keydown',
@@ -111,19 +131,5 @@ export function orient(tv: boolean) {
     },
     true,
   )
-  document.addEventListener(
-    'click',
-    (e) => {
-      if (
-        e.target instanceof Element &&
-        e.target.closest(
-          '[data-act=play],[data-act=rooms],[data-act=create],[data-act=draft],[data-confirm],[data-aram-start],.ml-join button,.ml-gold',
-        )
-      )
-        landscapeLock()
-    },
-    true,
-  )
-  if (standalone) landscapeLock()
   sync()
 }

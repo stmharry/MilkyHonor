@@ -1,4 +1,4 @@
-# 奶蛙榮耀 · Honor of Milky
+# 奶蛙榮耀 · Honor of Naiwa
 
 [開始對戰 · Play on the web](https://www.stmharry.io/MilkyHonor/)
 
@@ -8,11 +8,11 @@ A mobile-first, original 3D battle arena. A seeded TypeScript match engine runs 
 
 ## 快速開始 · Quick start
 
-手機和平板請橫向遊玩。畫面未旋轉時，請關閉直向鎖定。連線對戰會繼續。轉回橫向後重新推動搖桿。
+手機和平板可直向逛大廳、試穿造型、備戰與查看天梯。選擇戰場、開始配對、進入房間或對戰時請轉為橫向。畫面未旋轉時，請關閉直向鎖定。連線對戰會繼續。轉回橫向後重新推動搖桿。
 
-Turn your phone or tablet sideways. If the screen stays upright, turn off Orientation Lock. Online matches keep running. Move the stick again after turning back. Spectator TV and desktop mouse windows work in either orientation.
+Browse Home, try on looks, edit loadouts and check the ladder in portrait, including in the installed app. Turn your phone or tablet sideways to pick a battlefield, start matchmaking, join a room, draft or play. If the screen stays upright, turn off Orientation Lock. Online matches keep running. Move the stick again after turning back. Spectator TV and desktop mouse windows work in either orientation.
 
-手机和平板请横向游玩。若画面未旋转，请关闭竖排方向锁定。联机对战会继续。转回横向后重新推动摇杆。
+手机和平板可竖屏逛大厅、试穿造型、备战与查看天梯。选择战场、开始匹配、进入房间或对战时请转为横屏。若画面未旋转，请关闭竖排方向锁定。联机对战会继续。转回横向后重新推动摇杆。
 
 ### 選擇玩法 · Pick a mode · 选择玩法
 

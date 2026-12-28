@@ -199,25 +199,6 @@
     display: block;
   }
 }
-@media (orientation: portrait) {
-  #menu .utility:has([data-account-chip]:not([hidden])) .locales {
-    display: none;
-  }
-  #menu .utility [data-account-chip]:not([hidden]),
-  #menu .utility:has([data-account-chip]:not([hidden])) :is([name='home-language'], .pad-badge) {
-    position: absolute;
-    top: calc(100% + var(--pad-xs));
-    right: calc(var(--tap) + var(--pad-xs));
-    width: var(--tap);
-  }
-  #menu .utility:has([data-account-chip]:not([hidden])) [name='home-language'] {
-    display: block;
-    right: 0;
-  }
-  #menu .utility:has([data-account-chip]:not([hidden])) .pad-badge {
-    right: calc(2 * (var(--tap) + var(--pad-xs)));
-  }
-}
 /* Keep the hero biography and the shortcut bar in separate bands.
    Container width already excludes the camera cutout and safe insets. */
 @media (orientation: landscape) {

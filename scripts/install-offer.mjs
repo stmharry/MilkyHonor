@@ -48,10 +48,15 @@ async function box(page, selector) {
   return rect
 }
 
-async function layout({ page, shot }, label = '', inset = 0) {
+async function layout({ page, shot }, label = '', { side = 0, top = 0, bottom = 0 } = {}) {
+  await page.evaluate((insets) => {
+    for (const [edge, value] of Object.entries(insets))
+      document.documentElement.style.setProperty('--safe-' + edge, value + 'px')
+  }, { left: side, right: side, top, bottom })
   await page.locator(banner).waitFor()
   await page.waitForFunction(() => !document.querySelector('button:active'))
   await shot((ios ? 'ios-' : 'chromium-') + page.viewportSize().width + label)
+  assert.equal(await page.locator('body[data-rotate], .rotate-view[open]').count(), 0)
   assert(
     await page.evaluate(() => {
       const root = document.documentElement
@@ -60,10 +65,36 @@ async function layout({ page, shot }, label = '', inset = 0) {
     'Home overflows viewport',
   )
   const b = await box(page, banner)
-  assert(b.left >= inset && b.right <= page.viewportSize().width - inset, 'Offer in the camera cutout')
-  assert(b.bottom < 0.24 * page.viewportSize().height, 'Offer obstructs hero stage')
+  const { width, height } = page.viewportSize()
+  assert(
+    b.left >= side && b.right <= width - side && b.top >= top && b.bottom <= height - bottom,
+    'Offer outside safe area',
+  )
   await box(page, action)
   await box(page, dismiss)
+  if (width <= height) {
+    // The portrait header may wrap across rows. Inspect its visible controls
+    // individually, including both buttons on the offer.
+    const conflicts = await page.locator(banner).evaluate((offer) => {
+      const issues = []
+      for (const el of offer.querySelectorAll('button')) {
+        const r = el.getBoundingClientRect()
+        if (!el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+          issues.push('Covered ' + el.dataset.act)
+      }
+      const b = offer.getBoundingClientRect()
+      for (const el of document.querySelectorAll('#menu :is(.brand, .tools button, .utility button, .hero-copy)')) {
+        const r = el.getBoundingClientRect()
+        if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue
+        if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top)
+          issues.push('Overlaps ' + (el.dataset.act || el.className || el.innerText))
+      }
+      return issues
+    })
+    assert.deepEqual(conflicts, [])
+    return
+  }
+  assert(b.bottom < 0.24 * height, 'Offer obstructs hero stage')
   for (const name of ['.brand', 'nav.tools', 'nav.utility']) {
     const h = await page.locator('#menu ' + name).boundingBox()
     assert(h, 'Missing ' + name)
@@ -82,6 +113,8 @@ async function controls({ page, tap }) {
 async function instructions({ page, tap, shot }, source, name) {
   await tap(source)
   await page.locator(guide).waitFor()
+  await page.locator(banner).waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('.rotate-view[open]').count(), 0)
   assert.equal(await page.locator(guide + ' li:visible').count(), 2)
   await shot(name)
   await box(page, guide)
@@ -102,18 +135,13 @@ await playTest(
     }
     const first = ios ? null : await offer(page, 'dismissed')
     await layout(ui)
-    const insets = (size) =>
-      page.evaluate((size) => {
-        for (const side of ['left', 'right']) document.documentElement.style.setProperty('--safe-' + side, size + 'px')
-      }, size)
-    await insets(50)
-    await layout(ui, '-insets', 50)
-    await insets(0)
+    await layout(ui, '-insets', { side: 50 })
     await resize(393, 852)
-    await page.locator('.rotate-view[open]').waitFor()
-    await hidden()
+    await layout(ui, '-insets', { top: 59, bottom: 34 })
+    if (ios) await instructions(ui, action, 'ios-guide-portrait')
+    else await first(0)
+    await layout(ui)
     await resize(568, 320)
-    await page.locator('.rotate-view[open]').waitFor({ state: 'detached' })
     await tap('[name=home-language]')
     await tap('#field-options [value=cn]')
     await page.locator('html[lang=zh-Hans]').waitFor()
@@ -147,6 +175,7 @@ await playTest(
       await page.evaluate((key) => localStorage.removeItem(key), dismissed)
       await reload()
       const unused = await offer(page, 'accepted')
+      await resize(393, 852)
       await tap(dismiss)
       await hidden()
       await unused(0)
@@ -166,7 +195,9 @@ await playTest(
         localStorage.removeItem(key)
         Object.defineProperty(navigator, 'standalone', { value: true })
       }, dismissed)
+      await resize(393, 852)
       await reload()
+      assert.equal(await page.locator('.rotate-view[open]').count(), 0)
       await hidden()
       await controls(ui)
       assert(await page.locator(settings).isHidden())

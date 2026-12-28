@@ -133,6 +133,53 @@
   }
 }
 
+@media (orientation: portrait) and (pointer: coarse) {
+  .prompt:is(.account-panel, .preferences, :has(> section > :is(.skill-row, .guide))) {
+    --pad-sm: clamp(8px, 2.5vw, 12px);
+    --pad-md: clamp(14px, 4vw, 20px);
+    max-width: calc(var(--safe-width) - 24px);
+    max-height: calc(var(--safe-height) - 24px);
+    font-size: clamp(15px, 4vw, 17px);
+    overflow-wrap: anywhere;
+  }
+  .prompt:has(> section > :is(.skill-row, .guide)) > section {
+    min-height: 0;
+    padding-block: 0 var(--pad-sm);
+    line-height: 1.55;
+  }
+  .prompt :is(.skill-row, .guide article) {
+    padding: 1em 0;
+  }
+  .prompt :is(.skill-row, .guide article):last-child {
+    border-bottom: 0;
+  }
+
+  /* Pair the icon with the name and cooldown, leaving the full line for the description. */
+  .prompt article.skill-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--pad-xs) var(--pad-sm);
+  }
+  .skill-row > div {
+    display: contents;
+  }
+  .skill-row .medallion {
+    width: 3em;
+    height: 3em;
+  }
+  .skill-row h3 {
+    flex-direction: column;
+    align-items: start;
+    line-height: 1.25;
+  }
+  .skill-row small {
+    margin-inline-start: 0;
+  }
+  .skill-row p {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
   .prompt:has(> section > .skill-row) {
     width: 38em;

@@ -4,7 +4,7 @@ export const privacyHTML = `<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#103d49">
-  <title>隱私權政策 · Privacy Policy | 奶蛙榮耀 · Honor of Milky</title>
+  <title>隱私權政策 · Privacy Policy | 奶蛙榮耀 · Honor of Naiwa</title>
   <link rel="icon" href="/app-192.png">
   <style>
     @font-face {
@@ -51,7 +51,7 @@ export const privacyHTML = `<!doctype html>
 <body>
   <main>
     <header>
-      <a class="brand" href="/"><img src="/app-192.png" width="52" height="52" alt="">奶蛙榮耀 · Honor of Milky</a>
+      <a class="brand" href="/"><img src="/app-192.png" width="52" height="52" alt="">奶蛙榮耀 · Honor of Naiwa</a>
       <h1>隱私權政策 <span lang="en">Privacy Policy</span></h1>
       <nav><a href="#tw">繁體中文</a><a href="#en" lang="en">English</a></nav>
     </header>

@@ -58,61 +58,114 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
     'rotation',
     async ({ page, resize, ready, tap, site, shot, b, watch }) => {
       const guard = page.locator('.rotate-view[open]')
+      const home = '#menu [data-act=battlefields]'
+      const requests = () => page.evaluate(() => window.requested)
+      const unguarded = async (p = page) => {
+        assert.equal(await p.locator('.rotate-view[open], [data-rotate]').count(), 0)
+      }
       const landscape = async (w = 852, h = 393) => {
         await resize(w, h)
         await guard.waitFor({ state: 'detached' })
-        assert.equal(await page.locator('[data-rotate]').count(), 0)
+        await unguarded()
+      }
+      const protectedEntry = async (trigger, target, lang) => {
+        await unguarded()
+        const before = (await requests()).length
+        await tap(trigger)
+        await page.locator(target).waitFor()
+        // No intervening resize. The page transition itself must raise the guard.
+        await rotateCheck(page, lang)
+        const attempts = (await requests()).slice(before)
+        assert(attempts.length && attempts.every((mode) => mode === 'landscape'), trigger)
+      }
+      const returnHome = async (trigger) => {
+        const before = await page.evaluate(() => window.unlocks)
+        await tap(trigger)
+        await page.locator(home).waitFor()
+        await unguarded()
+        assert((await page.evaluate(() => window.unlocks)) > before, 'Home releases the landscape lock')
       }
       await page.addInitScript(() => {
         window.requested = []
+        window.unlocks = 0
         Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
         Object.defineProperty(screen, 'orientation', {
           configurable: true,
           value: {
             lock(mode) {
               window.requested.push(mode)
-              if (window.requested.length % 2 === 0) throw new DOMException('Not allowed', 'SecurityError')
+              if (window.requested.length % 3 === 1) return Promise.resolve()
+              if (window.requested.length % 3 === 2) throw new DOMException('Not allowed', 'SecurityError')
               return Promise.reject(new DOMException('Not supported', 'NotSupportedError'))
+            },
+            unlock() {
+              window.unlocks++
             },
           },
         })
+        window.AudioContext = class extends window.AudioContext {
+          constructor(...args) {
+            super(...args)
+            window.audio = this
+          }
+        }
       })
       await page.goto(site)
       await ready()
-      assert.deepEqual(await page.evaluate(() => window.requested), ['landscape'])
+      await page.locator(home).waitFor()
+      await unguarded()
+      assert.deepEqual(await requests(), [], 'Installed Home starts upright without a lock request')
+      await tap('[data-act=settings]')
+      await page.locator('.preferences[open]').waitFor()
+      await unguarded()
+      await tap('.preferences header [data-dismiss]')
+      assert.deepEqual(await requests(), [])
       for (const lang of ['tw', 'en', 'cn']) {
+        await landscape()
         await tap('[data-lang=' + lang + ']')
         for (const [w, h] of [
           [393, 852],
           [320, 568],
         ]) {
           await resize(w, h)
-          await rotateCheck(page, lang)
+          await protectedEntry(home, '.battlefields', lang)
           await shot(lang + '-' + w)
-          const play = await page.locator('[data-act=battlefields]').boundingBox()
-          await page.touchscreen.tap(play.x + play.width / 2, play.y + play.height / 2)
+          const back = await page.locator('.hub-head [data-act=home]').boundingBox()
+          await page.touchscreen.tap(back.x + back.width / 2, back.y + back.height / 2)
           await page.keyboard.press('Escape')
           assert(await guard.isVisible())
-          assert(await page.locator('#menu [data-act=battlefields]').isVisible())
+          assert(await page.locator('.battlefields').isVisible())
           await landscape(h, w)
-          await tap('[data-act=settings]')
-          await tap('[data-track-mode]')
+          await tap('.hub-options [name=spell]')
           await page.locator('.field-popup[open]').waitFor()
           await resize(w, h)
           await rotateCheck(page, lang)
           assert.equal(await page.locator('.field-popup[open]').count(), 0)
           await landscape(h, w)
-          await tap('.preferences header [data-dismiss]')
+          await returnHome('.hub-head [data-act=home]')
         }
-        await landscape()
       }
+      await resize(393, 852)
+      await protectedEntry('[data-act=rooms]', '.ml-back', 'cn')
+      await landscape()
+      await returnHome('.ml-back')
+      await resize(393, 852)
+      const beforeRanked = await requests()
+      await tap('[data-act=draft]')
+      await page.locator('[data-queue-practice]').waitFor()
+      await unguarded()
+      assert.deepEqual(await requests(), beforeRanked, 'The Ranked Hub supports portrait')
+      await protectedEntry('[data-queue-practice]', '.bp[data-phase=ban]', 'cn')
+      await landscape()
+      await returnHome('.bp [data-exit]')
+
       const seat = watchSeat(page)
-      await tap('[data-act=battlefields]')
+      const beforeBattle = (await requests()).length
+      await tap(home)
       await tap('[data-mode=duel]')
-      const beforeCreate = await page.evaluate(() => window.requested.length)
+      assert((await requests()).slice(beforeBattle).includes('landscape'))
       await tap('[data-act=create]')
       await page.locator('.ml-code b').waitFor()
-      assert.deepEqual(await page.evaluate(n => window.requested.slice(n), beforeCreate), ['landscape'])
       // Rendering a rotated software frame can take several game seconds.
       // Park the rival at spawn so an unrelated takedown cannot consume
       // the first movement key. Keep the actual clock, gate and orders.
@@ -127,9 +180,12 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       const self = game.world.roster.find((u) => u.id === seat.id)
       const count = seat.sockets
       const stick = () => game.orders.order(self).stick
-      assert((await page.evaluate(() => window.requested)).length >= 3)
+      assert((await requests()).every((mode) => mode === 'landscape'))
+      await page.waitForFunction(() => window.audio?.state === 'running')
       await page.evaluate(() => {
         window.keptScene = document.getElementById('scene')
+        window.keptGL = window.keptScene.getContext('webgl2')
+        window.keptAudio = window.audio
         const field = document.querySelector('.mc-field')
         const r = field.getBoundingClientRect()
         const capture = field.setPointerCapture.bind(field)
@@ -156,26 +212,45 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       await resize(393, 852)
       await rotateCheck(page, 'cn')
       await until(() => !stick(), 'rotation sends neutral')
-      const t = game.world.tick
+      const audioTime = await page.evaluate(() => window.keptAudio.currentTime)
+      const t = seat.frame.tick
       await shot('mid-match')
-      await until(() => game.world.tick > t + 8, 'room still stepping while upright')
+      await until(() => seat.frame.tick > t + 8, 'client still receiving frames while upright')
+      assert(
+        await page.evaluate((start) => window.keptAudio.currentTime > start, audioTime),
+        'Audio clock must advance while upright',
+      )
       assert.equal(stick(), undefined)
       await landscape()
       await page.evaluate(() => hold('pointerup', 112))
       assert.equal(await page.locator('.mc-stick.mc-drag').count(), 0)
-      assert(await page.evaluate(() => window.keptScene === document.getElementById('scene')))
+      assert(
+        await page.evaluate(() => window.audio === window.keptAudio && window.audio.state === 'running'),
+        'Rotation must preserve the running AudioContext',
+      )
+      assert(
+        await page.evaluate(
+          () =>
+            window.keptScene === document.getElementById('scene') &&
+            window.keptGL === window.keptScene.getContext('webgl2') &&
+            !window.keptGL.isContextLost(),
+        ),
+        'Rotation must preserve the canvas and WebGL context',
+      )
       assert(self.hp > 0 && self.score.deaths === 0, 'rotation test must keep the local player alive')
       await page.keyboard.down('d')
       await until(() => !!stick(), 'moving again after turn')
       await page.keyboard.up('d')
       await until(() => !stick(), 'new input releases')
       assert.equal(seat.sockets, count)
+      assert.deepEqual(seat.issues, [])
       await shot('restored')
       await page.goto(site + '?spectate=1&voice=0')
       await ready()
       await resize(320, 568)
       await page.locator('[data-cast-code],[data-bc-hud]').first().waitFor()
-      assert.equal(await guard.count(), 0)
+      await unguarded()
+      assert.deepEqual(await requests(), [])
       await shot('spectator')
       const desktop = await b.newContext({ viewport: { width: 393, height: 852 }, hasTouch: false })
       try {
@@ -184,7 +259,7 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
         await p.goto(site)
         await ready(p)
         await p.locator('[data-act=settings]').click()
-        assert.equal(await p.locator('.rotate-view[open]').count(), 0)
+        await unguarded(p)
         const track = await p.locator('.preferences .music-choice').boundingBox()
         const next = await p.locator('.preferences [data-next-track]').boundingBox()
         assert(track && next && track.y + track.height <= next.y)
@@ -193,14 +268,18 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
           'The stacked track picker must fill the row above Next Track',
         )
         await shot('narrow-mouse', p)
+        await p.locator('.preferences header [data-dismiss]').click()
+        await p.locator(home).click()
+        await p.locator('.battlefields').waitFor()
+        await unguarded(p)
       } finally {
         await desktop.close()
       }
       console.log(
-        'Landscape lock invocation, sync/async refusal, 3 locales, modal priority, WebSocket movement reset, spectator and narrow mouse passed',
+        'Portrait Home, landscape lock and release, sync/async refusal, 3 locales, lobby, draft, live match, spectator and narrow mouse passed',
       )
     },
-    [852, 393],
+    [393, 852],
     mobile,
     makeHost,
   )

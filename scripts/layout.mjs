@@ -6,7 +6,7 @@ import { chooseField, noNative } from './fields.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { playTest } from './play-test.mjs'
+import { needsLandscape, playTest } from './play-test.mjs'
 import { Game } from '../src/sim/game.ts'
 import { itemList, recommended } from '../src/sim/items.ts'
 import { refresh } from '../src/sim/units.ts'
@@ -356,16 +356,18 @@ await playTest(
         const dir = join(out, lang, view)
         mkdirSync(dir, { recursive: true })
         const path = join(dir, name)
-        const portrait = !desktop && width <= height && !spectator
-        if (portrait) {
-          await rotateCheck(p,lang)
-          await p.screenshot({path:path+'-rotate.png',animations:'disabled',scale:'css',timeout:60000})
+        // Capture Home and its panels at the requested portrait size. The
+        // home-* group also includes the landscape-only battlefield pickers.
+        const upright = !desktop && width <= height && !spectator
+        if (upright && (await needsLandscape(p))) {
+          await rotateCheck(p, lang)
+          await p.screenshot({ path: path + '-rotate.png', animations: 'disabled', scale: 'css', timeout: 60000 })
           // Real touch actions resume only after returning to landscape.
-          await p.setViewportSize({width:height,height:width})
-          await p.locator('.rotate-view[open]').waitFor({state:'detached'})
+          await p.setViewportSize({ width: height, height: width })
+          await p.locator('.rotate-view[open]').waitFor({ state: 'detached' })
           await p.evaluate(() => {
-            for(const edge of ['left','right','top','bottom'])
-              document.documentElement.style.removeProperty('--safe-'+edge)
+            for (const edge of ['left', 'right', 'top', 'bottom'])
+              document.documentElement.style.removeProperty('--safe-' + edge)
           })
           await ready(p)
         }
@@ -378,7 +380,7 @@ await playTest(
             [...document.querySelectorAll('[data-settings-tab]')].flatMap(tab => tab.getAnimations().map(a => a.finished)),
           ))
         }
-        assert.equal(await p.locator('.rotate-view[open]').count(), 0)
+        assert.equal(await p.locator('body[data-rotate], .rotate-view[open]').count(), 0, path)
         if(!process.env.PREVIOUS_CLIENT)await noNative(p)
         const report = await p.evaluate(layout)
         writeFileSync(path + '.json', JSON.stringify(report, null, 2) + '\n')

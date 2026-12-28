@@ -1,10 +1,11 @@
 // Run after npm run build with node --import tsx scripts/portrait.mjs.
-// Playwright WebKit has neither a Home Screen launcher nor iOS viewport overrides.
+// Set MOBILE_WEBKIT=1 to run the same stage checks in iPhone emulation.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build } from 'esbuild'
+import { browser as chromium, watchBrowser } from './browser.mjs'
 import { fixture } from './fixture.mjs'
 import { devices, webkit } from 'playwright'
 import { createGameServer } from '../server/index.ts'
@@ -12,10 +13,9 @@ import { createGameServer } from '../server/index.ts'
 if (process.env.SITE) throw Error('Portrait instrumentation is for local tests only')
 const out = process.env.SHOTS || 'test-results/portrait'
 mkdirSync(out, { recursive: true })
-const viewport = { width: 393, height: 852 }
+const mobileWebKit = process.env.MOBILE_WEBKIT === '1'
 const top = 59,
   bottom = 34
-const shortHeight = viewport.height - top - bottom
 
 // Keep the release CSS, markup and all art. Expose projected bounds only in
 // this test entry. getVertexPosition includes the current skinned pose.
@@ -24,12 +24,6 @@ const bundle = await build({
     contents: `
       import { Vector3 } from 'three'
       import { Showcase } from './src/view/showcase.ts'
-      import { Home } from './src/ui/home.ts'
-      const status = Home.prototype.status
-      Home.prototype.status = function () {
-        this.offline = true
-        status.call(this)
-      }
       const draw = Showcase.prototype.draw
       Showcase.prototype.draw = function (dt) {
         draw.call(this, dt)
@@ -72,174 +66,219 @@ const bundle = await build({
   },
 })
 
-const browser = await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
-const game = createGameServer()
-try {
-  game.server.listen(0, '127.0.0.1')
-  await once(game.server, 'listening')
+function inside(box, outer, label) {
+  assert.ok(box.left < box.right && box.top < box.bottom, label + ' is empty')
+  assert.ok(
+    box.left >= outer.left - 0.5 &&
+      box.right <= outer.right + 0.5 &&
+      box.top >= outer.top - 0.5 &&
+      box.bottom <= outer.bottom + 0.5,
+    label + ' spills outside ' + JSON.stringify({ box, outer }),
+  )
+}
+
+async function checkStage(page, width, height, id) {
+  await page.locator(`.scrollcast [data-pick="${id}"][aria-pressed=true]`).waitFor()
+  await page.waitForFunction((id) => window.stage?.id === id && !window.stage.dirty, id)
+  const { actor, pedestal, spot, header, rails, details, title, moves } = await page.evaluate(async () => {
+    await document.fonts.ready
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    const rect = (el) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect()
+      return { left, right, top, bottom }
+    }
+    // The header may use display:contents, with controls outside the nav box.
+    const visible = (selector) =>
+      [...document.querySelectorAll(selector)].filter((el) => el.offsetWidth && el.offsetHeight).map(rect)
+    return {
+      ...window.projectStage(),
+      spot: rect(document.querySelector('#spot')),
+      header: visible(
+        '#menu :is(.brand, .install-space button, [data-account-chip], .funds, [data-act=sound], [data-act=settings])',
+      ),
+      rails: visible('#menu :is([name=home-language], [data-act=help], .pad-badge)'),
+      details: visible('#menu .hero-copy > *, #menu .cast, #menu .playbook'),
+      title: visible('#menu .hero-copy h2'),
+      moves: visible('#menu .moves .medallion'),
+    }
+  })
+  const label = width + ' ' + id
+  assert.ok(header.length, label + ' missing header')
+  assert.equal(moves.length, 4, label + ' skills')
+  assert.equal(title.length, 1, label + ' missing title')
+  const available = {
+    left: 0,
+    right: width,
+    top: Math.max(...header.map((box) => box.bottom)),
+    bottom: Math.min(...[...details, ...title, ...moves].map((box) => box.top)),
+  }
+  console.log(label, { available, spot, actor, pedestal })
+  inside(available, { left: 0, right: width, top, bottom: height - bottom }, label + ' stage area')
+  inside(spot, available, label + ' #spot')
+  for (const box of rails) {
+    assert.ok(box.right <= spot.left || box.left >= spot.right, label + ' drag area obstructed')
+  }
+  inside(actor, spot, label + ' hero')
+  inside(pedestal, spot, label + ' pedestal')
+
+  const centerX = width / 2
+  const centerY = (available.top + available.bottom) / 2
+  const room = available.bottom - available.top
+  assert.ok(Math.abs((spot.left + spot.right) / 2 - centerX) <= 2, label + ' #spot off center')
+  assert.ok(Math.abs((spot.top + spot.bottom) / 2 - centerY) <= room * 0.05, label + ' #spot too high or low')
+  // The circular rim stays centered even when a pose extends an arm or tail.
+  // Compare the full silhouette with the free space, independently of #spot.
+  const middle = (actor.top + pedestal.bottom) / 2
+  const rim = pedestal.right - pedestal.left
+  assert.ok(Math.abs((pedestal.left + pedestal.right) / 2 - centerX) <= 2, label + ' rim off center')
+  assert.ok(Math.abs((actor.left + actor.right) / 2 - centerX) <= rim * 0.2, label + ' hero off center')
+  assert.ok(
+    Math.abs(middle - (spot.top + spot.bottom) / 2) <= (spot.bottom - spot.top) * 0.1,
+    label + ' pose off center',
+  )
+  assert.ok(Math.abs(middle - centerY) <= room * 0.1, label + ' stage too high or low')
+  assert.ok(pedestal.bottom - actor.top >= room * 0.65, label + ' stage too small')
+  assert.ok(actor.top < pedestal.top && actor.bottom < pedestal.bottom, label + ' hero misplaced')
+}
+
+async function swipe(page, selector, from, to) {
+  const box = await page.locator(selector).boundingBox()
+  const y = box.y + box.height / 2
+  const start = box.x + box.width * from
+  const end = box.x + box.width * to
+  // Playwright exposes native swipes via Chromium CDP. WebKit supports
+  // touchscreen taps on the rail and a captured mouse drag on the stage.
+  if (mobileWebKit) {
+    await page.mouse.move(start, y)
+    await page.mouse.down()
+    await page.mouse.move(end, y, { steps: 6 })
+    await page.mouse.up()
+    return
+  }
+  const touch = await page.context().newCDPSession(page)
+  const send = (type, x) =>
+    touch.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y, id: 1 }] })
+  try {
+    await send('touchStart', start)
+    for (let i = 1; i <= 6; i++) await send('touchMove', start + ((end - start) * i) / 6)
+    await send('touchEnd')
+  } finally {
+    await touch.detach()
+  }
+}
+
+async function portrait(browser, site, width, height) {
+  const viewport = { width, height }
   const context = await browser.newContext({
-    ...devices['iPhone 14 Pro'],
+    ...(mobileWebKit ? devices['iPhone 14 Pro'] : { hasTouch: true, isMobile: true }),
     viewport,
     screen: viewport,
     serviceWorkers: 'block',
     reducedMotion: 'reduce',
   })
   const page = await context.newPage()
+  page.setDefaultTimeout(12000)
   const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  // Only substitute the missing device inputs, leaving the actual positioning
-  // rules unchanged. The root and innerHeight start 93px short. A transformed
-  // body makes fixed children follow its size even in desktop WebKit.
-  await fixture(page, bundle, (source) => {
-    const css = source
+  watchBrowser(page, site, errors)
+  // Keep the production HTML and the browser's real layout and visual viewports.
+  // Only supply the standalone flag and safe-area values missing in emulation.
+  await fixture(page, bundle, (css) =>
+    css
       .replace(/env\(safe-area-inset-top(?:,[^)]*)?\)/g, top + 'px')
-      .replace(/env\(safe-area-inset-bottom(?:,[^)]*)?\)/g, bottom + 'px')
-    return css + `html { height: ${shortHeight}px !important; min-height: 0 !important }
-                  body { transform: translateZ(0) }`
-  })
-  await page.addInitScript((height) => {
+      .replace(/env\(safe-area-inset-bottom(?:,[^)]*)?\)/g, bottom + 'px'),
+  )
+  await page.addInitScript(() => {
     Object.defineProperty(navigator, 'standalone', { value: true })
-    Object.defineProperty(window, 'innerHeight', { value: height, configurable: true })
     localStorage.setItem(
       'milky-honor.preferences.1',
-      JSON.stringify({
-        hero: 'cat',
-        mode: 'classic',
-        spell: 'smite',
-        lang: 'tw',
-      }),
+      JSON.stringify({ hero: 'frog', mode: 'classic', muted: true }),
     )
-  }, shortHeight)
-  await page.goto('http://127.0.0.1:' + game.server.address().port + '/')
-  await page.locator('#loading').waitFor({ state: 'hidden' })
-  await page.locator('.scrollcast [data-pick=cat][aria-pressed=true]').waitFor()
-  await page.locator('.release .ready').waitFor()
-  await page.evaluate(async () => {
-    await document.fonts.ready
+  })
+  await page.goto(site)
+  await page.locator('#loading').waitFor({ state: 'hidden', timeout: 60000 })
+  await page.locator('body[data-page=home] .scrollcast').waitFor()
+  assert.equal(await page.locator('.rotate-view[open]').count(), 0)
+  const { size, insets, buffer, portraits } = await page.evaluate(async () => {
     await Promise.all([...document.querySelectorAll('.scrollcast img')].map((img) => img.decode()))
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  })
-  const overlay=page.locator('.rotate-view[open]')
-  await overlay.waitFor()
-  assert.equal(await overlay.locator('h1').textContent(),'請將裝置轉為橫向')
-  assert(await overlay.evaluate(el=>el.getBoundingClientRect().height===visualViewport.height && el.scrollHeight<=el.clientHeight+1))
-  await page.screenshot({ path: join(out, 'iphone-393-short.png'), scale: 'css' })
-
-  const { boxes, buffer, initial, items, moves, nav } = await page.evaluate(() => {
-    const rect = (el) => {
-      const { left, right, top, bottom } = el.getBoundingClientRect()
-      return { left, right, top, bottom }
-    }
-    const boxes = window.projectStage()
-    for (const selector of [
-      '#sky',
-      '#scene',
-      '#menu',
-      '.brand',
-      '.utility',
-      '.funds',
-      '#menu .tools',
-      '.hero-copy',
-      '.moves',
-      '.hero-build',
-      '#spot',
-      '.cast',
-      '.playbook',
-      '.release',
-    ])
-      boxes[selector] = rect(document.querySelector(selector))
+    const css = getComputedStyle(document.documentElement)
     const canvas = document.querySelector('#scene')
+    const rect = canvas.getBoundingClientRect()
     return {
-      boxes,
+      size: [
+        innerWidth,
+        innerHeight,
+        visualViewport.width,
+        visualViewport.height,
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+      ],
+      insets: ['--safe-top', '--safe-bottom'].map((key) => parseFloat(css.getPropertyValue(key))),
       buffer: [canvas.width, canvas.height],
-      initial: [innerHeight, document.documentElement.getBoundingClientRect().height, visualViewport.height],
-      items: [...document.querySelectorAll('.hero-build span svg')].map(rect),
-      moves: [...document.querySelectorAll('.moves .medallion')].map(rect),
-      nav: [...document.querySelectorAll('.playbook button')].map(rect),
+      portraits: [...document.querySelectorAll('.scrollcast [data-pick]')].map((el) => ({
+        id: el.dataset.pick,
+        width: el.offsetWidth,
+        height: el.offsetHeight,
+      })),
     }
   })
-  console.log({ initial, buffer, boxes })
-  assert.deepEqual(errors, [])
-  assert.deepEqual(initial, [shortHeight, shortHeight, viewport.height])
-  assert.ok(Math.abs(buffer[0] / buffer[1] - viewport.width / viewport.height) < 0.001)
-  for (const layer of ['#sky', '#scene', '#menu']) {
-    assert.deepEqual(boxes[layer], { left: 0, right: viewport.width, top: 0, bottom: viewport.height }, layer)
-  }
-  function inside(box, outer, label) {
-    assert.ok(box.left < box.right && box.top < box.bottom, label + ' is empty')
+  assert.deepEqual(size, [width, height, width, height, 0, 0, width, height])
+  assert.deepEqual(insets, [top, bottom])
+  assert.ok(Math.abs(buffer[0] / buffer[1] - width / height) < 0.001)
+  assert.equal(new Set(portraits.map((p) => p.id)).size, 18)
+  for (const p of portraits) {
     assert.ok(
-      box.left >= outer.left - 0.1 &&
-        box.right <= outer.right + 0.1 &&
-        box.top >= outer.top - 0.1 &&
-        box.bottom <= outer.bottom + 0.1,
-      label + ' spills outside its bounds',
+      p.width >= 44 && p.width === p.height && p.width === portraits[0].width,
+      p.id + ' portrait size',
     )
   }
-  function separate(a, b) {
-    const first = boxes[a],
-      second = boxes[b]
-    assert.ok(
-      first.right <= second.left ||
-        second.right <= first.left ||
-        first.bottom <= second.top ||
-        second.bottom <= first.top,
-      a + ' overlaps ' + b,
-    )
-  }
-  const controls = [
-    '.brand',
-    '.utility',
-    '.funds',
-    '#menu .tools',
-    '.hero-copy',
-    '.cast',
-    '.playbook',
-    '.release',
-  ]
-  for (const [i, name] of controls.entries()) {
-    inside(boxes[name], { top, bottom: viewport.height - bottom, left: 0, right: viewport.width }, name)
-    for (const other of controls.slice(i + 1)) separate(name, other)
-    for (const part of ['#spot', 'actor', 'pedestal']) separate(name, part)
-  }
-  inside(boxes['#spot'], boxes['#menu'], '#spot')
-  for (const part of ['actor', 'pedestal']) inside(boxes[part], boxes['#spot'], part)
-  assert.ok(boxes['.cast'].top - boxes.pedestal.bottom >= 8)
-  assert.ok(boxes['#menu .tools'].top - boxes['.brand'].bottom >= 8)
-  assert.ok(Math.abs(viewport.height - bottom - boxes['.release'].bottom) < 1)
-  assert.equal(items.length, 6)
-  assert.equal(moves.length, 4)
-  assert.equal(nav.length, 4)
-  for (const group of ['.moves', '.hero-build']) inside(boxes[group], boxes['.hero-copy'], group)
-  for (const item of items) inside(item, boxes['.hero-build'], 'build item')
-  for (const move of moves) inside(move, boxes['.moves'], 'skill')
-  for (const button of nav) inside(button, boxes['.playbook'], 'battle nav')
-  const ids = await page
-    .locator('.scrollcast [data-pick]')
-    .evaluateAll((list) => list.map((e) => e.dataset.pick))
-  assert.equal(new Set(ids).size, 18)
-  for (const id of ids) {
-    await page.locator('.scrollcast [data-pick="' + id + '"]').evaluate((el) => el.click())
-    await page.waitForFunction((id) => window.stage.id === id, id)
-    const model = await page.evaluate(async () => {
-      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
-      return window.projectStage()
-    })
-    if (id === 'soy') await page.screenshot({ path: join(out, 'iphone-393-soy.png'), scale: 'css' })
-    if (id === 'little') await page.screenshot({ path: join(out, 'iphone-393-little.png'), scale: 'css' })
-    for (const part of ['actor', 'pedestal']) {
-      const r = model[part]
-      try {
-        inside(r, boxes['#spot'], id + ' ' + part)
-      } catch (e) {
-        console.log(id, r, boxes['#spot'])
-        throw e
-      }
+  // Veil is the tallest standing rig. Include the short and wide-name cases.
+  for (const id of ['frog', 'sigma', 'little', 'veil']) {
+    if (id !== 'frog') {
+      const portrait = page.locator(`.scrollcast [data-pick="${id}"]`)
+      await portrait.evaluate((el) =>
+        el.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' }),
+      )
+      await portrait.tap()
+    }
+    await checkStage(page, width, height, id)
+    const name = `${browser.browserType().name()}-${width}-${id}.png`
+    await page.screenshot({ path: join(out, name), scale: 'css' })
+    if (id === 'frog') {
+      const yaw = await page.evaluate(() => window.stage.yaw)
+      await swipe(page, '#spot', 0.35, 0.65)
+      // Let the fling settle. A second contact during a native swipe can
+      // stop kinetic scrolling and consume the tap before click delivery.
+      await page.waitForFunction(
+        (yaw) =>
+          !window.stage.pointer && window.stage.yaw > yaw + 0.5 && Math.abs(window.stage.throwSpeed) < 0.1,
+        yaw,
+      )
+      await checkStage(page, width, height, id)
     }
   }
-  await page.setViewportSize({width:852,height:393})
-  await overlay.waitFor({state:'detached'})
+  if (!mobileWebKit) {
+    const left = await page.locator('.scrollcast').evaluate((el) => el.scrollLeft)
+    await swipe(page, '.scrollcast', 0.15, 0.85)
+    await page.waitForFunction((left) => document.querySelector('.scrollcast').scrollLeft < left - 20, left)
+    assert.equal(await page.evaluate(() => window.stage.id), 'veil', 'swiping the rail selected a hero')
+  }
   assert.deepEqual(errors, [])
-  console.log('Passed WebKit standalone portrait and projected bounds for all 18 models in', out)
+  await context.close()
+}
+
+const browser = mobileWebKit
+  ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
+  : await chromium()
+const game = createGameServer()
+try {
+  game.server.listen(0, '127.0.0.1')
+  await once(game.server, 'listening')
+  const site = 'http://127.0.0.1:' + game.server.address().port + '/'
+  await portrait(browser, site, 390, 844)
+  await portrait(browser, site, 430, 932)
+  console.log('Passed', browser.browserType().name(), 'standalone portrait stage checks in', out)
 } finally {
   await browser.close()
   await game.close()

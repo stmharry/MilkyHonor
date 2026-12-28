@@ -6,6 +6,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { webkit, devices } from 'playwright'
 import { createGameServer } from '../server/index.ts'
+import { HERO_IDS } from '../src/sim/types.ts'
 
 const out = process.env.SHOTS || 'test-results/webkit'
 mkdirSync(out, { recursive: true })
@@ -61,7 +62,7 @@ try {
         }))
       })
       for (const { selector, boxes } of readings) {
-        assert.equal(boxes.length, selector.includes('gallery') ? 1 : 17)
+        assert.equal(boxes.length, selector.includes('gallery') ? 1 : HERO_IDS.length)
         const bad = boxes.filter(
           (box) =>
             box.width <= 0 ||
@@ -79,23 +80,36 @@ try {
         readings.map(({ boxes: [r] }) => r.width.toFixed(2) + '×' + r.height.toFixed(2)).join(' '),
       )
     }
+    const guard = page.locator('.rotate-view[open]')
+    assert.equal(await guard.count(), 0)
     await check('initial')
     await page.screenshot({ path: join(out, 'iphone-' + width + '.png'), scale: 'css' })
-    if(width<height){
-      await page.locator('.rotate-view[open]').waitFor()
-      await page.setViewportSize({width:height,height:width})
-      await page.locator('.rotate-view[open]').waitFor({state:'detached'})
+    if (width < height) {
+      const rail = page.locator('.scrollcast')
+      const last = rail.locator('[data-pick]').last()
+      await last.scrollIntoViewIfNeeded()
+      assert(
+        await rail.evaluate((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX) && el.scrollLeft > 0),
+        'Portrait hero rail did not scroll',
+      )
+      await last.tap()
+      assert.equal(await last.getAttribute('aria-pressed'), 'true')
     }
     await page.locator('.scrollcast [data-pick="mouse"]').tap()
     await page.locator('.scrollcast [data-pick="mouse"][aria-pressed=true]').waitFor()
     await check('selected')
     await page.locator('.cast .gallery').tap()
     await page.locator('dialog.family[open]').waitFor()
+    assert.equal(await guard.count(), 0)
     await page.locator('dialog.family [data-dismiss]').first().tap()
     await page.locator('dialog.family[open]').waitFor({ state: 'hidden' })
-    if (width > height) {
-      await page.locator('[data-act=battlefields]').tap()
-  await page.locator('[data-mode=duel]').tap()
+    await page.locator('[data-act=battlefields]').tap()
+    if (width < height) {
+      await guard.waitFor()
+      await page.setViewportSize({ width: height, height: width })
+      await guard.waitFor({ state: 'detached' })
+    } else {
+      await page.locator('[data-mode=duel]').tap()
       await page.locator('[data-act=play]').tap()
       await page.locator('.mh-root').waitFor()
       await page.locator('#loading').waitFor({ state: 'hidden' })

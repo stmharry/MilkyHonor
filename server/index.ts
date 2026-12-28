@@ -44,7 +44,7 @@ export function startHost() {
     const base = policy.isPublic || all
       ? lan.urls[0]
       : 'http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + address.port + '/'
-    console.log('\n奶蛙榮耀 · Honor of Milky')
+    console.log('\n奶蛙榮耀 · Honor of Naiwa')
     console.log('玩家 · Players       ' + base)
     if (!policy.isPublic && all) {
       console.log('Bonjour              http://' + lan.hostname + ':' + lan.port + '/')

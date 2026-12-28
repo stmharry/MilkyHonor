@@ -40,7 +40,7 @@ const literal = (path) =>
   '"' + path.replaceAll('%', '%%').replaceAll('\\', '\\\\').replaceAll('"', '\\"') + '"'
 export const serviceUnit = (port) => `${marker}
 [Unit]
-Description=Honor of Milky private LAN rooms
+Description=Honor of Naiwa private LAN rooms
 After=network.target
 
 [Service]

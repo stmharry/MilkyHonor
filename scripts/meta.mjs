@@ -4,10 +4,12 @@ import { playTest } from './play-test.mjs'
 import assert from 'node:assert/strict'
 
 await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
+  const guard = page.locator('.rotate-view[open]')
   const profile = () => page.evaluate(() => JSON.parse(localStorage.getItem('honor-of-milky.profile.v1')))
   const tab = async (name) => {
     await tap('#menu .tools [data-meta=' + name + ']')
     await page.locator('.mh-meta[open]').waitFor()
+    assert.equal(await page.locator('body').getAttribute('data-page'), name)
   }
   const close = () => tap('.mh-meta .close')
   await shot('home')
@@ -34,10 +36,21 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await shot('wardrobe-compact')
   await resize(390, 844)
   await shot('wardrobe-portrait')
-  await page.locator('.rotate-view[open]').waitFor()
-  await resize(844,390)
-  await page.locator('.rotate-view[open]').waitFor({state:'detached'})
+  assert.equal(await guard.count(), 0)
+  await tap('[data-look-slot=skin]')
+  const catalog = page.locator('.mh-wardrobe .boutique')
+  const lastSkin = catalog.locator('[data-look-item]').last()
+  await lastSkin.scrollIntoViewIfNeeded()
+  assert(
+    await catalog.evaluate((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowY) && el.scrollTop > 0),
+    'Portrait wardrobe did not scroll',
+  )
+  await lastSkin.tap()
+  assert.equal(await lastSkin.getAttribute('aria-pressed'), 'true')
   await close()
+  await page.locator('body[data-page=home] .scrollcast').waitFor()
+  assert.equal(await guard.count(), 0)
+  await resize(844, 390)
   await shot('restored')
   assert.deepEqual(await page.locator('#menu .tools [data-meta]').evaluateAll(
     nodes => nodes.map(node => node.dataset.meta)), ['rank','prep','wardrobe'])
@@ -50,15 +63,21 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await shot('ban')
   await tap('[data-confirm=ban]')
   assert.equal(await page.locator('.bp [data-card]:disabled').count(), 2)
+  // Banning Egg leaves both remaining roamers committed to that lane.
   await tap('.bp [data-filter=mid]')
   assert.equal(await page.locator('.bp [data-card=trickster]:disabled').count(), 1)
+  await tap('.bp [data-filter=roam]')
+  await tap('.bp [data-card=trickster]:enabled')
   await tap('.bp [data-filter=jungle]')
   await shot('call')
   await tap('[data-confirm=pick]')
   assert.equal(await fieldValue(page.locator('.bp [name=spell]')), 'smite')
   await tap('[data-switch]')
-  await tap('.bp [data-card=frog]')
+  await tap('.bp [data-filter=clash]')
+  await tap('.bp [data-card=frog]:enabled')
   await tap('[data-confirm=pick]')
+  assert.equal(await fieldValue(page.locator('.bp [name=spell]')), 'flash')
+  assert.equal(await page.locator('.bp-seat[aria-current=true]').getAttribute('data-hero'), 'frog')
   const teams = await page.locator('.bp-seat').evaluateAll((els) => els.map((el) => el.dataset.hero))
   assert.equal(new Set(teams).size, 10)
   assert.ok(!teams.includes('egg') && teams.includes('frog'))
@@ -75,8 +94,10 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await resize(568, 320)
   await shot('ready-small')
   await resize(390, 844)
+  await guard.waitFor()
   await shot('ready-tall')
   await resize(1440, 810)
+  await guard.waitFor({ state: 'detached' })
   await shot('ready-wide')
   await resize(844, 390)
   await tap('[data-confirm=ready]')

@@ -323,6 +323,57 @@
   }
 }
 
+@media (orientation: portrait) and (pointer: coarse) {
+  .prompt.preferences {
+    --row: clamp(54px, 7dvh, 64px);
+    width: min(94vw, 35em);
+    height: min(42em, calc(var(--safe-height) - 24px));
+  }
+  .preferences header {
+    gap: var(--pad-xs);
+  }
+  .preferences h2 {
+    flex: none;
+    font-size: 1.2em;
+  }
+  .preferences [data-account-settings]:not([hidden]) {
+    font-size: max(13px, 0.86em);
+    padding-inline: 6px 9px;
+    gap: 5px;
+  }
+  .preferences [role='tab'] {
+    flex-direction: column;
+    gap: 0.25em;
+    font-size: max(13px, 0.9em);
+  }
+  .preferences nav svg {
+    display: block;
+  }
+  .preferences button.music-choice {
+    flex: none;
+  }
+  .preferences .pref-switches {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .preferences .pref-switches label + label {
+    border-top: 1px solid var(--ui-line);
+  }
+  .preferences label > .game-picker {
+    flex: none;
+  }
+  .preferences :is(.solo-setting, label:has(input[maxlength])) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--pad-xs);
+    padding-block: var(--gap);
+  }
+  .preferences .solo-setting .solo-ai,
+  .preferences input[maxlength] {
+    width: 100%;
+  }
+}
+
 @media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
   .prompt.preferences {
     --tap: clamp(44px, 5dvh, 52px);

@@ -123,7 +123,7 @@ footer{margin-top:12px}footer small{margin-inline-start:auto}#error{color:#ff9c8
 const rows=${JSON.stringify(pairs).replaceAll('<', '\\u003c')};
 const text={
 tw:['奶蛙榮耀 · 戰場對照','舊版','對照','新版','拖曳分隔線，按 ← → 切換場景','次提交','三角形','峽谷茶園','單中大橋','單挑場','無法讀取截圖，請保留原始截圖目錄。'],
-en:['Honor of Milky · Map review','Before','Split','After','Drag the divider or use ← → to change scene','draws','triangles','Tea gardens','Sunweave','Causeway','Capture missing. Keep the original screenshot directories.'],
+en:['Honor of Naiwa · Map review','Before','Split','After','Drag the divider or use ← → to change scene','draws','triangles','Tea gardens','Sunweave','Causeway','Capture missing. Keep the original screenshot directories.'],
 cn:['奶蛙荣耀 · 战场对照','旧版','对照','新版','拖动分隔线，按 ← → 切换场景','次提交','三角形','峡谷茶园','单中大桥','单挑场','无法读取截图，请保留原始截图目录。']
 }
 const titles={
