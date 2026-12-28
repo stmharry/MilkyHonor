@@ -136,6 +136,88 @@
 .home-head {
   display: contents;
 }
+/* Use a single utility target unless there is room for a name. */
+#menu [data-account-chip]:not([hidden]) {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: var(--utility-size);
+  width: var(--utility-size);
+  border: 1px solid var(--ui-rim);
+  border-radius: 999px;
+  background: linear-gradient(150deg, #155468f2, #062432f0);
+  box-shadow: inset 0 0 0 2px #102d36, 0 3px 9px #082c3e44;
+}
+#menu [data-account-chip] .account-label {
+  display: none;
+}
+#menu [data-account-chip] .account-status {
+  position: absolute;
+  right: 3px;
+  bottom: 4px;
+  outline: 2px solid var(--ui-well);
+}
+@container home-strip (min-width: 1120px) {
+  #menu .utility [data-account-chip]:not([hidden]) {
+    width: auto;
+    max-width: 148px;
+    gap: 7px;
+    padding-inline: 7px 13px;
+  }
+  #menu [data-account-chip] .account-label {
+    display: block;
+    font-size: clamp(13px, 0.93em, 17px);
+    font-weight: 700;
+  }
+  #menu [data-account-chip] .account-status {
+    position: static;
+    outline: none;
+  }
+}
+/* Share the install offer's language picker when the safe width is tight. */
+@container home-strip (516px <= width <= 1220px) {
+  #menu .home-head:has(.install-space:not([hidden])) .utility:has([data-account-chip]:not([hidden])) {
+    --use-picker: block;
+    --show-locales: none;
+  }
+}
+#menu .utility:has([data-account-chip]:not([hidden])) [name='home-language'] {
+  width: var(--tap);
+  padding-left: 5px;
+  border: 1px solid var(--ui-rim);
+  border-radius: 50%;
+  background-color: var(--ui-well);
+  font-weight: 700;
+}
+@container home-strip (516px <= width <= 780px) {
+  #menu .install-space[hidden] + .utility:has([data-account-chip]:not([hidden])) .locales {
+    display: none;
+  }
+  #menu .install-space[hidden] + .utility:has([data-account-chip]:not([hidden])) [name='home-language'] {
+    display: block;
+  }
+}
+@media (orientation: portrait) {
+  #menu .utility:has([data-account-chip]:not([hidden])) .locales {
+    display: none;
+  }
+  #menu .utility [data-account-chip]:not([hidden]),
+  #menu .utility:has([data-account-chip]:not([hidden])) :is([name='home-language'], .pad-badge) {
+    position: absolute;
+    top: calc(100% + var(--pad-xs));
+    right: calc(var(--tap) + var(--pad-xs));
+    width: var(--tap);
+  }
+  #menu .utility:has([data-account-chip]:not([hidden])) [name='home-language'] {
+    display: block;
+    right: 0;
+  }
+  #menu .utility:has([data-account-chip]:not([hidden])) .pad-badge {
+    right: calc(2 * (var(--tap) + var(--pad-xs)));
+  }
+}
 /* Keep the hero biography and the shortcut bar in separate bands.
    Container width already excludes the camera cutout and safe insets. */
 @media (orientation: landscape) {
@@ -157,7 +239,7 @@
   }
   #menu .home-head .tools {
     flex: 0 1 auto;
-    min-width: calc(4 * var(--tap));
+    min-width: calc(3 * var(--tap));
     border-radius: 0.8em;
     gap: 0;
     background: linear-gradient(136deg, #12445af5, #06283deb);

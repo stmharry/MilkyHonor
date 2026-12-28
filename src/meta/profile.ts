@@ -1,6 +1,6 @@
 import { ACCESSORIES, HERO_IDS, RUNES, SKINS, SLOTS } from '../sim/types.ts'
 import type { Accessory, Frame, HeroId, Lane, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
-import { copyLook, lookItems, slotOf, validLook } from '../sim/looks.ts'
+import { copyLook, lookItems, sameLook, slotOf, validLook } from '../sim/looks.ts'
 import { heroes } from '../sim/heroes.ts'
 import { lanePresets } from '../sim/items/lane.ts'
 import { buildPresets, items, recommended } from '../sim/items.ts'
@@ -10,7 +10,7 @@ import type { GoldPoint } from '../broadcast/types.ts'
 
 export { prices }
 export type Loadout = Look & { build: string[]; runes: Rune[] }
-type SavedLoadout = Loadout & { preset?: number }
+export type SavedLoadout = Loadout & { preset?: number }
 export const ranks: Words[] = [
   ['青銅', 'Bronze', '青铜'],
   ['白銀', 'Silver', '白银'],
@@ -52,7 +52,7 @@ export interface Match {
   reward: number
 }
 export type Receipt = Report & { match: Match; gold?: readonly GoldPoint[] }
-interface Save {
+export interface Save {
   version: 1
   coins: number
   stars: number
@@ -65,7 +65,7 @@ interface Save {
 }
 export const SAVE_KEY = 'honor-of-milky.profile.v1'
 export const MAX_BYTES = 65536
-const maxHistory = 20
+export const maxHistory = 20
 const limit = 1_000_000_000
 const initial = (): Save => ({
   version: 1,
@@ -197,17 +197,31 @@ export function decode(raw: string): Save | undefined {
   }
 }
 
+function copySave(save: Save) {
+  try {
+    return decode(JSON.stringify(save))
+  } catch {
+    return undefined
+  }
+}
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 export class Profile {
   private data = initial()
+  private guest?: Save
   private store?: Store
+  private listeners = new Set<() => void>()
   private receipts = new WeakMap<Frame, Receipt>()
   status: 'saved' | 'memory' | 'corrupt' = 'saved'
 
-  constructor(storage?: Store) {
+  constructor(
+    storage?: Store,
+    private key: string = SAVE_KEY,
+  ) {
     try {
-      this.store = storage ?? window.localStorage
-      const raw = this.store.getItem(SAVE_KEY)
+      const store = storage ?? window.localStorage
+      const raw = store.getItem(key)
+      this.store = store
       if (raw !== null) {
         const loaded = decode(raw)
         if (loaded) this.data = loaded
@@ -223,21 +237,74 @@ export class Profile {
   encode() {
     return JSON.stringify(this.data)
   }
-  private write() {
-    if (!this.store || this.status === 'corrupt') return
-    try {
-      this.store.setItem(SAVE_KEY, this.encode())
-      this.status = 'saved'
-    } catch {
-      this.status = 'memory'
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+  private write(notify = true) {
+    if (this.store && this.status !== 'corrupt') {
+      try {
+        this.store.setItem(this.key, this.encode())
+        this.status = 'saved'
+      } catch {
+        this.status = 'memory'
+      }
     }
+    if (notify) for (const listener of this.listeners) listener()
+  }
+  // Bind only after the destination is readable and any new cache has been seeded.
+  switchCache(key: string, fallback?: Save): boolean {
+    if (!this.store) return false
+    try {
+      const raw = this.store.getItem(key)
+      const next = raw !== null ? decode(raw) : fallback === undefined ? initial() : copySave(fallback)
+      if (!next) return false
+      if (raw === null) this.store.setItem(key, JSON.stringify(next))
+      if (key === SAVE_KEY) this.guest = undefined
+      else if (this.key === SAVE_KEY) this.guest = this.data
+      this.key = key
+      this.data = next
+      this.status = 'saved'
+      return true
+    } catch {
+      return false
+    }
+  }
+  resumeGuest() {
+    if (this.switchCache(SAVE_KEY)) return true
+    // Even if the guest key became unreadable mid-session, signing out
+    // must detach all subsequent guest edits from the former account.
+    this.key = SAVE_KEY
+    this.data = this.guest ?? initial()
+    this.guest = undefined
+    this.status = 'corrupt'
+    return false
+  }
+  acceptCloud(save: Save): boolean {
+    if (this.status === 'corrupt') return false
+    const next = copySave(save)
+    if (!next) return false
+    // The cache may have changed while the request was in flight.
+    try {
+      const raw = this.store?.getItem(this.key)
+      if (raw != null && !decode(raw)) {
+        this.status = 'corrupt'
+        return false
+      }
+    } catch {
+      return false
+    }
+    this.data = next
+    this.write(false)
+    return true
   }
   restore(raw: string) {
     const next = decode(raw)
     if (!next) return false
+    const changed = this.encode() !== JSON.stringify(next)
     this.data = next
     this.status = 'memory'
-    this.write()
+    this.write(changed)
     return true
   }
   hasCustom(hero: HeroId) {
@@ -252,6 +319,7 @@ export class Profile {
   choosePreset(hero: HeroId, index: number) {
     if (index === -1 ? !this.hasCustom(hero) : !uint(index, buildPresets(hero).length - 1)) return false
     const entry: SavedLoadout = (this.data.heroes[hero] ??= defaults(hero))
+    if ((entry.preset ?? -1) === index) return true
     if (index === -1) delete entry.preset
     else entry.preset = index
     this.write()
@@ -259,6 +327,8 @@ export class Profile {
   }
   prepareRunes(hero: HeroId, runes: Rune[]) {
     if (!validRunes(runes)) return false
+    const previous = this.data.heroes[hero]?.runes
+    if (previous && runes.every((id, i) => id === previous[i])) return true
     const entry = (this.data.heroes[hero] ??= defaults(hero))
     entry.runes = [...runes]
     this.write()
@@ -273,6 +343,14 @@ export class Profile {
   }
   prepare(hero: HeroId, build: string[], runes: Rune[]) {
     if (!validBuild(build) || !validRunes(runes)) return false
+    const entry = this.data.heroes[hero]
+    if (
+      entry &&
+      entry.preset === undefined &&
+      build.every((id, i) => id === entry.build[i]) &&
+      runes.every((id, i) => id === entry.runes[i])
+    )
+      return true
     this.data.heroes[hero] = { ...this.loadout(hero), build: [...build], runes: [...runes] }
     this.write()
     return true
@@ -290,6 +368,8 @@ export class Profile {
   equip(hero: HeroId, look: Look) {
     const quote = this.quote(look)
     if (!HERO_IDS.includes(hero) || !quote || quote.cost > this.data.coins) return false
+    const previous = this.data.heroes[hero]
+    if (previous && sameLook(previous, quote.outfit)) return true
     const entry = (this.data.heroes[hero] ??= defaults(hero))
     this.data.coins -= quote.cost
     this.data.owned.push(...quote.missing)

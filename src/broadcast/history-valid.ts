@@ -1,5 +1,6 @@
 import { items } from '../sim/items/catalog.ts'
 import { HERO_IDS, MODES } from '../sim/types.ts'
+import { isAccountId } from './history.ts'
 import type { Feat, HistoryList, HistoryRow, Moment, PartyBoard, PartyPlayer, SavedMatch, SavedPlayer } from './history.ts'
 
 type Check = (value: unknown) => boolean
@@ -19,6 +20,13 @@ function shape<T extends object>(schema: Record<keyof T, Check>) {
     return (proto === Object.prototype || proto === null) && Reflect.ownKeys(v).length === entries.length &&
       entries.every(([key, check]) => field(v, key, check))
   }
+}
+
+// Guests and older reports omit the field entirely. Keep both shapes exact.
+function participant<T extends { accountId?: string }>(schema: Record<Exclude<keyof T, 'accountId'>, Check>) {
+  const guest = shape(schema)
+  const signedIn = shape({ ...schema, accountId: isAccountId })
+  return (v: unknown): v is T => guest(v) || signedIn(v)
 }
 
 function list(check: Check, max: number, min = 0): Check {
@@ -54,7 +62,7 @@ const summary = {
   kills: shape<HistoryRow['kills']>({ blue: count, red: count }),
 }
 const stats = { kills: count, deaths: count, assists: count, damage: count }
-const player = shape<SavedPlayer>({
+const player = participant<SavedPlayer>({
   ...identity, ...stats, human: flag, team, medal: oneOf(['', 'MVP', 'SVP']),
   taken: count, healed: count, earned: gold, towers: count, items: list(nullable(item), 6, 6),
 })
@@ -79,6 +87,7 @@ export function isSavedMatch(v: unknown): v is SavedMatch {
   const size = v.mode === 'duel' ? 2 : 10
   const role = (i: number | null) => i === null || i < size
   return v.players.length === size && v.players.filter((p) => p.team === 0).length === size / 2 &&
+    v.players.every((p) => p.human || !Object.hasOwn(p, 'accountId')) &&
     v.gold.every((p) => p.time <= v.seconds) && v.milestones.every((p) => allowed(p.kind) && p.time <= v.seconds) &&
     v.moments.every((m) => allowed(m.kind) && m.time <= v.seconds && role(m.actor) && role(m.victim))
 }
@@ -88,12 +97,12 @@ const row = shape<HistoryRow>({
 })
 export const isHistoryList = shape<HistoryList>({ matches: list(row, 200) })
 
-const partyPlayer = shape<PartyPlayer>({
+const partyPlayer = participant<PartyPlayer>({
   ...identity, ...stats, games: count, wins: count, mvps: count, svps: count,
   bestKills: count, bestDamage: count, bestMulti: count, pentas: count,
   lastMatch: matchId, killsMatch: matchId, damageMatch: matchId,
 })
-const feat = shape<Feat>({ ...identity, matchId, at: seconds, endedAt, multi: count })
+const feat = participant<Feat>({ ...identity, matchId, at: seconds, endedAt, multi: count })
 const board = shape<PartyBoard>({
   since: timestamp, until: timestamp, games: count, players: list(partyPlayer, 2000), feats: list(feat, 100),
 })

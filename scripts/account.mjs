@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { Profile, SAVE_KEY, prices } from '../src/meta/profile.ts'
+import { until } from './party-engine.mjs'
+import { playTest } from './play-test.mjs'
+
+assert(!process.env.SITE, 'Account fixtures require the loopback server')
+const chip = '[data-account-chip]'
+const settings = '[data-account-settings]'
+const panel = '[data-account-panel]'
+const login = '[data-account-login]'
+const sync = '[data-account-sync]'
+const logout = '[data-account-logout]'
+const name = '[data-account-name]'
+const player = { id: 'a'.repeat(24), name: 'Mica Moon', picture: 'https://lh3.googleusercontent.com/a/mock' }
+const grant = 'x'.repeat(43)
+const bearer = grant + '.' + 'y'.repeat(43)
+
+// Check the whole target as well as its hit point. A successful Playwright
+// click alone can miss a partially covered or off-screen button.
+async function checkTarget(page, selector, neighbors) {
+  const target = page.locator(selector)
+  await target.waitFor()
+  const issues = await target.evaluate((node, neighbors) => {
+    const r = node.getBoundingClientRect()
+    const issues = []
+    if (r.width < 44 || r.height < 44) issues.push('smaller than 44px')
+    if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) issues.push('off screen')
+    if (!node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
+      issues.push('covered')
+    for (const other of document.querySelectorAll(neighbors)) {
+      if (node.contains(other) || !other.checkVisibility({ visibilityProperty: true })) continue
+      const o = other.getBoundingClientRect()
+      if (o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top)
+        issues.push('overlaps ' + other.outerHTML.split('>')[0])
+    }
+    return issues
+  }, neighbors)
+  assert.deepEqual(issues, [], selector + ' ' + issues.join(', '))
+}
+
+for (const mouse of [false, true]) {
+  await playTest(
+    'account',
+    async ({ page, context, site, ready, tap, shot }) => {
+      const capture = (label) => shot((mouse ? 'desktop-' : 'mobile-') + label)
+      const guest = { ...new Profile({ getItem: () => null, setItem() {} }).save, coins: 4200, stars: 14 }
+      let enabled = false
+      let user = null
+      let cloud = { profile: null, revision: 0, updatedAt: 0 }
+      let hold
+      let challenge
+      const requests = []
+      const origin = new URL(site).origin
+      await context.route(
+        (url) =>
+          url.origin !== origin || url.pathname.startsWith('/auth/') || url.pathname === '/api/profile',
+        async (route, request) => {
+          const url = new URL(request.url())
+          if (url.href === player.picture)
+            return route.fulfill({
+              contentType: 'image/webp',
+              body: readFileSync('public/portraits/frog.webp'),
+            })
+          const key = request.method() + ' ' + url.pathname
+          requests.push(key)
+          if (url.origin === origin && key === 'GET /auth/google') {
+            assert.equal(url.searchParams.get('return'), site)
+            assert.equal(url.searchParams.get('standalone'), mouse ? null : '1')
+            challenge = url.searchParams.get('challenge')
+            if (mouse) user = player
+            else assert.match(challenge, /^[\w-]{43}$/)
+            // Simulate the provider's final redirect. No cookie is available
+            // to the touch client, even after navigating back to the game.
+            return route.fulfill({
+              status: 302,
+              headers: { location: site + '#auth=' + (mouse ? 'done' : grant) },
+            })
+          }
+          if (url.origin !== origin || url.search) return route.abort()
+          const headers = await request.allHeaders()
+          if (request.method() !== 'GET') assert.equal(headers.origin, origin)
+          if (key === 'POST /auth/exchange') {
+            const { code, verifier } = request.postDataJSON()
+            assert.equal(code, grant)
+            assert.equal(createHash('sha256').update(verifier).digest('base64url'), challenge)
+            user = player
+            return route.fulfill({ json: { user, token: bearer } })
+          }
+          if (key === 'GET /auth/status') return route.fulfill({ json: { enabled, user } })
+          if (!user) return route.abort()
+          assert.equal(headers['x-milky-account'], user.id)
+          assert.equal(headers.authorization, mouse ? undefined : 'Bearer ' + bearer)
+          if (key === 'POST /auth/logout') {
+            user = null
+            return route.fulfill({ json: { ok: true } })
+          }
+          if (key === 'GET /api/profile') await hold?.promise
+          else if (key === 'PUT /api/profile') {
+            const { profile, baseRevision } = request.postDataJSON()
+            if (baseRevision !== cloud.revision)
+              return route.fulfill({ status: 409, json: { user, ...cloud } })
+            cloud = { profile, revision: baseRevision + 1, updatedAt: Date.now() }
+          } else return route.abort()
+          return route.fulfill({ json: { user, ...cloud } })
+        },
+      )
+      const installed = async () => {
+        await ready()
+        await page.locator('#menu [data-act=settings]').waitFor()
+        await page.evaluate(() => {
+          const event = new Event('beforeinstallprompt', { cancelable: true })
+          window.dispatchEvent(Object.assign(event, { prompt() {} }))
+        })
+        await page.locator('[data-install-banner]').waitFor()
+      }
+      const boot = async () => {
+        await Promise.all([page.waitForResponse(site + 'auth/status'), page.reload({ timeout: 60000 })])
+        await installed()
+      }
+      const home = async (label) => {
+        await page.locator(chip).waitFor()
+        await capture(label)
+        const neighbors =
+          '#menu :is(.brand, .tools, .hero-copy, .playbook, .utility button, [data-account-chip], [data-install-banner])'
+        await checkTarget(page, chip, neighbors)
+        await checkTarget(page, '[data-install-banner]', neighbors)
+        await checkTarget(page, '#menu [data-act=settings]', neighbors)
+      }
+      const openSettings = async () => {
+        await tap('#menu [data-act=settings]')
+        await tap('[data-settings-tab=controls]')
+        await page.locator('[data-install-settings]').waitFor()
+      }
+      const branding = async () => {
+        const emblem = page.locator(panel + ' img[src$="app-192.png"]:visible').first()
+        await emblem.waitFor()
+        await emblem.evaluate((img) => img.decode())
+        assert.match(await page.locator(panel).innerText(), /奶蛙榮耀\s*·\s*Honor of Milky/i)
+      }
+      const actions = panel + ' :is(button, input, a, img[src$="app-192.png"])'
+      const close = async () => {
+        await page.keyboard.press('Escape')
+        await page.locator(panel).waitFor({ state: 'hidden' })
+      }
+
+      await page.evaluate(([key, save]) => localStorage.setItem(key, JSON.stringify(save)), [SAVE_KEY, guest])
+      await boot()
+      assert(await page.locator(chip).isHidden())
+      await openSettings()
+      assert(await page.locator(settings).isHidden())
+      await tap('.preferences header [data-dismiss]')
+      assert.deepEqual(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY), guest)
+
+      enabled = true
+      if (mouse) await tap('[data-lang=en]')
+      await boot()
+      await home('guest')
+      await tap(chip)
+      await branding()
+      await checkTarget(page, login, actions)
+      assert.match(await page.locator(login).innerText(), /Google/)
+      assert(await page.locator(login).isEnabled())
+      await page.locator(panel + ' a[href$="/privacy"]').waitFor()
+      if (mouse) {
+        const summary = await page.locator(panel).innerText()
+        for (const topic of [/coin/i, /rank/i, /skin|look/i, /loadout|build/i]) assert.match(summary, topic)
+      }
+      await capture('sign-in')
+      assert(
+        requests.every((key) => key === 'GET /auth/status'),
+        'Guest requested account data',
+      )
+
+      if (!mouse) await page.evaluate(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+      hold = Promise.withResolvers()
+      try {
+        await Promise.all([page.waitForRequest(site + 'api/profile', { timeout: 60000 }), tap(login)])
+        await ready()
+        await page.locator(panel + '[data-phase=syncing]').waitFor()
+        await branding()
+        assert.equal(page.url(), site)
+        assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('x'.repeat(43))), false)
+        await capture('callback')
+      } finally {
+        hold.resolve()
+      }
+      await until(() => cloud.revision > 0, 'First sign-in uploads guest progress')
+      await page.locator(panel + '[data-phase=synced]').waitFor()
+      await close()
+      await installed()
+      assert(requests.includes('GET /api/profile'))
+      assert.deepEqual(cloud.profile, guest)
+      await page.locator(chip + ' .account-status').waitFor()
+      await page.locator(chip + ' img').evaluate((img) => img.decode())
+      await home('signed-in')
+      await openSettings()
+      await page.locator(settings).scrollIntoViewIfNeeded()
+      await capture('settings')
+      await checkTarget(page, settings, '.preferences :is(button, input)')
+      await tap(settings)
+      await branding()
+      assert((await page.locator(panel).innerText()).includes(player.name))
+      for (const selector of [name, sync, logout]) await checkTarget(page, selector, actions)
+      await capture('account')
+      const field = page.locator(name)
+      assert.equal(await field.inputValue(), player.name)
+      await field.fill('Mint Leaf')
+      await field.blur()
+      await page.waitForFunction(
+        () =>
+          JSON.parse(localStorage.getItem('milky-honor.preferences.1'))?.name === 'Mint Leaf' &&
+          localStorage.getItem('honor-of-milky.nickname') === 'Mint Leaf',
+      )
+
+      // Change another device's save and hold the manual pull for a stable capture.
+      cloud = {
+        profile: { ...guest, coins: 6400, stars: 17 },
+        revision: cloud.revision + 1,
+        updatedAt: Date.now(),
+      }
+      hold = Promise.withResolvers()
+      try {
+        const pull = page.waitForRequest(
+          (req) => req.url() === site + 'api/profile' && req.method() === 'GET',
+        )
+        await Promise.all([pull, tap(sync)])
+        await branding()
+        await capture('syncing')
+      } finally {
+        hold.resolve()
+      }
+      await page.waitForFunction(() => document.querySelector('#menu .funds')?.textContent.trim() === '6400')
+      await close()
+      await tap('.preferences header [data-dismiss]')
+      await page.locator('[data-install-banner]').waitFor()
+      assert.match(await page.locator('#menu .rank-level').innerText(), /2★/)
+      await tap('#menu .tools [data-meta=wardrobe]')
+      await tap('[data-look-item=mint]')
+      await tap('[data-look-apply]')
+      await until(() => cloud.profile.heroes.frog?.skin === 'mint', 'Wardrobe changes sync automatically')
+      assert.equal(cloud.profile.coins, 6400 - prices.mint)
+      assert.equal(cloud.profile.stars, 17)
+      await tap('.mh-wardrobe .close')
+      await tap(chip)
+      assert.equal(await field.inputValue(), 'Mint Leaf')
+      await tap(logout)
+      await until(() => !user, 'Sign out revokes the session')
+      await page.locator(login + ':visible, body:not(:has([data-account-panel][open])) ' + chip).waitFor()
+      if (await page.locator(panel).isHidden()) await tap(chip)
+      await page.locator(login).waitFor()
+      assert(await page.locator(logout).isHidden())
+      assert.deepEqual(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY), guest)
+      assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('x'.repeat(43))), false)
+      await close()
+      assert.equal(
+        await page
+          .locator('#menu .funds')
+          .textContent()
+          .then((s) => s.trim()),
+        '4200',
+      )
+      const privacy = await page.goto(site + 'privacy')
+      assert.equal(privacy.status(), 200)
+      await page.locator('main img').evaluate((img) => img.decode())
+      assert(
+        await page.evaluate(async () => (await document.fonts.load('16px Cloudrise', '隱私權政策')).length),
+      )
+      assert.match(await page.locator('main').innerText(), /Privacy Policy/i)
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width)
+      await capture('privacy')
+    },
+    mouse ? [1440, 900] : [852, 393],
+    false,
+    undefined,
+    { mouse },
+  )
+}

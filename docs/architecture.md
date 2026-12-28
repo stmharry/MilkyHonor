@@ -88,6 +88,14 @@ The local v1 profile owns unlocks across heroes. The loader checks the UTF-8 siz
 
 The wardrobe quotes a combination against the current inventory and buys every missing piece in one operation. The in-draft drawer only equips owned items. Both use the same catalog. The render cache pairs vertex colors with surface finishes. A shared pose texture holds 96 fittings and expands during priming for mirrored clone-heavy teams. A single accessory mesh supplies both the color and shadow passes.
 
+## Account and sync
+
+The guest profile and each signed-in account use separate local keys. A new cache starts from the guest save. A known account can keep playing offline. Signing out switches back to the original guest key. `CloudSync` serializes writes after settlement, equipment or cosmetic edits. It stores the last acknowledged save per account so ordinary spending, unequipping and rank losses can sync in either direction.
+
+The host validates every profile and commits each revision by atomic rename. A stale `baseRevision` returns HTTP 409 and the latest snapshot. First sign-in and concurrent edits merge unlocks, keep the larger balance and best rank, preserve personal hero choices and sort the latest 20 distinct matches by time, hero and mode. One-sided changes use the changed save directly. Paid coins never accumulate by adding balances.
+
+The Google callback checks the browser cookie, one-use state, PKCE and signed identity token. Only the game ID, display name and avatar URL enter the session. The normal browser session uses an HttpOnly cookie. Pages and standalone clients strip a 60-second grant from the fragment and exchange it with their own verifier. Only the game session token goes into tab storage. The server stores signed session records without raw tokens. A 20-second single-use WebSocket ticket can carry identity to the account host without exposing credentials in a URL. Custom room servers receive no account ticket.
+
 ## Home and battlefield selection
 
 `Home` owns the gallery and the battlefield screen. The three Home cards launch the shared battlefield screen, ranked draft, or Join and Watch. The gold and secondary launch actions read the same persisted mode, AI difficulty, hero, spell and Classic lane. ARAM rolls the team in draft. The battlefield surface survives the loadout editor, lobby and ARAM draft so controllers can restore the last button. The gallery and its same-origin discovery timer stop while hidden.
@@ -192,4 +200,4 @@ Rooms captures the terminal tick of each round before recycling a lobby. At that
 
 The CLI host opens a versioned 200-entry archive in the host account’s private data directory. Embedded hosts default to isolated memory. A finished report is visible immediately, then an asynchronous writer replaces the on-disk snapshot atomically. The writer coalesces bursts and flushes at shutdown. A read-only or conflicting file leaves the live game and in-memory reports available. Run one writer per archive.
 
-The leaderboard uses the host’s local 04:00 boundary, folding equivalent human names and skipping ambiguous same-game aliases. Read-only feeds return uncached projections. The TV starts fetching only after the spectator has connected. It validates the data, limits response size and aborts outstanding requests on return to the match. The browser rebuilds report text in the viewer's language from structured moments. No archived speech or raw event stream is needed.
+The leaderboard uses the host’s local 04:00 boundary. It groups authenticated seats by game account ID and guests by folded nickname, skipping duplicate identities in a single game. Read-only feeds return uncached projections. The TV starts fetching only after the spectator has connected. It validates the data, limits response size and aborts outstanding requests on return to the match. The browser rebuilds report text in the viewer's language from structured moments. No archived speech or raw event stream is needed.

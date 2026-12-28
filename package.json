@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.6.0",
+  "version": "2.7.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -49,6 +49,7 @@
     "test:vamp": "node --import tsx scripts/vamp.mjs",
     "test:meta": "node --import tsx scripts/meta.mjs",
     "test:wardrobe": "node --import tsx scripts/wardrobe.mjs",
+    "test:account": "node --import tsx scripts/account.mjs",
     "test:webkit": "node --import tsx scripts/webkit.mjs",
     "test:settlement": "node --import tsx scripts/settlement.mjs",
     "lan": "node scripts/host.mjs",
@@ -107,6 +108,7 @@
     "test:first-cast": "node --import tsx scripts/first-cast.mjs"
   },
   "dependencies": {
+    "jose": "6.3.1",
     "msedge-tts": "2.1.1",
     "opencc-js": "1.4.2",
     "three": "0.188.0",

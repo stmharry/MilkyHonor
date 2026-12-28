@@ -16,11 +16,14 @@ import { saveMatch } from './history-match.ts'
 import { HistoryFeeds } from './history-http.ts'
 import { readLine, SpeechCache } from './tts.ts'
 import { maxSpeechBytes, readSpeechBody } from './speech-body.ts'
+import { Auth } from './auth.ts'
+import { Bucket, RequestLimits } from './limits.ts'
+import { privacyHTML } from './privacy.ts'
 import { acceptsGzip, StaticCache } from './static-cache.ts'
 
 export { allowedHost, allowedOrigin, clientIp } from './access.ts'
 
-const csp = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http: https: ws: wss:"
+const csp = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' http: https: ws: wss:"
 const permissions = 'camera=(), microphone=(), geolocation=(), payment=()'
 const hsts = 'max-age=31536000; includeSubDomains'
 
@@ -79,6 +82,17 @@ async function serve(
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Cache-Control', 'no-cache')
   if (!allowedHost(req.headers.host, policy)) return fail(421)
+  if (/^\/(?:auth(?:\/|$)|api\/profile(?:\?|$))/.test(req.url ?? '')) {
+    return access.auth.serve(req, res)
+  }
+  if (req.url?.split('?')[0] === '/privacy') {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405)
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'",
+    }).end(req.method === 'GET' ? privacyHTML : undefined)
+    return
+  }
   if (/^\/(?:history|leaderboard)(?:\?|$)/.test(req.url ?? '')) {
     const { origin, host } = req.headers
     // A different service on the same laptop isn't the game origin.
@@ -201,7 +215,7 @@ async function serve(
   }
   const root = await realpath(dist)
   const file = await realpath(resolve(root, path.slice(1)))
-  if (!file.startsWith(root + sep)) {
+  if (!file.startsWith(root + sep) || access.auth.isPrivateFile(file)) {
     res.writeHead(404).end()
     return
   }
@@ -262,44 +276,8 @@ async function serve(
   else pipeline(createReadStream(file, range), res, () => {})
 }
 
-class Bucket {
-  private last = 0
-  private tokens: number
-  private capacity: number
-  private rate: number
-  constructor(capacity: number, rate: number) {
-    this.tokens = this.capacity = capacity
-    this.rate = rate
-  }
-  take(now: number) {
-    this.tokens = Math.min(this.capacity, this.tokens + ((now - this.last) * this.rate) / 1000)
-    this.last = now
-    if (this.tokens < 1) return false
-    this.tokens--
-    return true
-  }
-}
-
-class RequestLimits {
-  private readonly entries = new Map<string, { seen: number; bucket: Bucket }>()
-  constructor(private burst: number, private rate: number) {}
-  check(ip: string) {
-    const now = performance.now()
-    let entry = this.entries.get(ip)
-    if (!entry) {
-      if (this.entries.size >= 2048) return 503
-      entry = { seen: now, bucket: new Bucket(this.burst, this.rate) }
-      this.entries.set(ip, entry)
-    }
-    entry.seen = now
-    if (!entry.bucket.take(now)) return 429
-  }
-  prune(now: number) {
-    for (const [ip, entry] of this.entries) if (now - entry.seen > 120_000) this.entries.delete(ip)
-  }
-}
-
 interface HostAccess {
+  auth: Auth
   policy: ReturnType<typeof hostPolicy>
   tokens: SpeechTokens
   feeds: RequestLimits
@@ -313,8 +291,10 @@ export function createHost(
   speech = new SpeechCache(),
   history = new MatchHistory(null),
   policy = hostPolicy(),
+  auth = new Auth(policy),
 ) {
   const access: HostAccess = {
+    auth,
     policy,
     tokens: new SpeechTokens(),
     feeds: new RequestLimits(30, 5),
@@ -324,8 +304,8 @@ export function createHost(
   const reports = new HistoryFeeds(history)
   const rooms = new Rooms(
     factory,
-    (frame, timeline, seats) => {
-      const match = saveMatch(frame, timeline, seats, Date.now())
+    (frame, timeline, seats, accounts) => {
+      const match = saveMatch(frame, timeline, seats, Date.now(), accounts)
       if (match) history.add(match)
     },
     { maxRooms: policy.maxRooms, maxPerIp: policy.isPublic ? 3 : undefined },
@@ -377,12 +357,15 @@ export function createHost(
       reject('429 Too Many Requests')
       return
     }
+    const identity = auth.socket(req)
+    if (identity === false) return reject('403 Forbidden')
     req.socket.setNoDelay(true)
     sockets.handleUpgrade(req, socket, head, (ws) => {
       host.active++
       let blocked = false
       const peer: Peer = {
         ip,
+        get accountId() { return identity?.() },
         buffered() {
           const bytes = ws.bufferedAmount
           if (bytes > 128 * 1024) blocked = true
@@ -470,6 +453,7 @@ export function createHost(
   const heartbeat = setInterval(() => {
     const now = performance.now()
     access.tokens.prune(now)
+    access.auth.prune(now)
     access.feeds.prune(now)
     access.speech.prune(now)
     for (const [ip, h] of hosts) if (!h.active && now - h.seen > 120_000) hosts.delete(ip)

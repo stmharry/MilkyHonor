@@ -1,9 +1,13 @@
 import type { HeroId, Mode, Team } from '../sim/types.ts'
 import type { ReportLog } from './report-data.ts'
 
+export function isAccountId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{24}$/.test(value)
+}
+
 // A final scoreboard and its public timeline. Never store a room code, seat
 // identifier, live frame, chat, token, loadout plan, or speech provider data.
-export type SavedPlayer = ReportLog['players'][number] & { human: boolean }
+export type SavedPlayer = ReportLog['players'][number] & { human: boolean; accountId?: string }
 export type Moment = {
   id: number
   time: number
@@ -37,6 +41,7 @@ export interface HistoryRow {
 export type HistoryList = { matches: HistoryRow[] }
 
 export interface PartyPlayer {
+  accountId?: string
   name: string
   hero: HeroId // last played
   games: number
@@ -56,6 +61,7 @@ export interface PartyPlayer {
   damageMatch: string
 }
 export interface Feat {
+  accountId?: string
   matchId: string
   at: number // game seconds
   endedAt: number

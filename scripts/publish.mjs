@@ -37,7 +37,7 @@ const expectedIcons = [
   ['app-512.png', 512, 'any'],
   ['maskable-512.png', 512, 'maskable'],
 ]
-const expectedInstall = new Set(['manifest.webmanifest', ...expectedIcons.map(([path]) => path)])
+const expectedInstall = new Set(['manifest.webmanifest', 'google-g.svg', ...expectedIcons.map(([path]) => path)])
 const allowed = new Set([
   '.nojekyll',
   'index.html',

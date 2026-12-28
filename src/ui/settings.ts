@@ -3,10 +3,12 @@ import { picker as field, toggle, volume, showChoice } from './fields.ts'
 import { landscapeLock } from './orient.ts'
 import { tr, tx } from '../i18n.ts'
 import { prefs, qualityNames, savePrefs, type Prefs } from '../prefs.ts'
+import { account } from '../meta/account.ts'
 import type { Sound } from '../view/audio.ts'
 import { endingNames, isEnding, musicMode, trackNames, tracks } from '../view/music.ts'
 import type { Surface } from '../view/surface.ts'
 import { help, promptBox } from './dialog.ts'
+import { accountBadge } from './account.ts'
 import { canVibrate } from './haptics.ts'
 import { icon } from './icons.ts'
 import './settings.css'
@@ -197,9 +199,34 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   }
   const name = panel.querySelector<HTMLInputElement>('[maxlength]')
   if (name) {
-    name.value = prefs.name
+    // Only Home settings allow account changes. Keep the pause menu and
+    // active match bound to the identity that entered the game.
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.dataset.accountSettings = ''
+    button.hidden = true
+    panel.querySelector('header [data-dismiss]')!.before(button)
+    const stopBadge = accountBadge(button, l)
+    // accountBadge handles edits in the nested dialog. A background login
+    // can also supply a first nickname while Settings is already open.
+    const stopName = account.subscribe(() => {
+      if (document.activeElement !== name && name.value.trim() !== prefs.name) name.value = prefs.name
+    })
+    panel.addEventListener('close', () => {
+      stopBadge()
+      stopName()
+    }, { once: true })
     name.oninput = () => {
       prefs.name = name.value.trim()
+    }
+    name.onchange = () => {
+      if (!account.state.enabled) return
+      savePrefs()
+      try {
+        localStorage.setItem('honor-of-milky.nickname', prefs.name)
+      } catch {
+        /* The active nickname remains available in memory. */
+      }
     }
   }
   const q = panel.querySelector<HTMLButtonElement>('[data-quality]')!

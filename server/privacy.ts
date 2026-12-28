@@ -1,0 +1,80 @@
+export const privacyHTML = `<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#103d49">
+  <title>隱私權政策 · Privacy Policy | 奶蛙榮耀 · Honor of Milky</title>
+  <link rel="icon" href="/app-192.png">
+  <style>
+    @font-face {
+      font-family: Cloudrise;
+      src: url('/fonts/Cloudrise.woff2') format('woff2');
+      font-display: swap;
+      unicode-range: U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
+    }
+    :root { color-scheme: dark; background: #061f2a; color: #e1f3f2; font: 100%/1.7 Cloudrise, system-ui, sans-serif }
+    body {
+      margin: 0;
+      background: radial-gradient(ellipse at top, #185a61, transparent 38rem);
+      overflow-wrap: anywhere;
+    }
+    main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem) }
+    header { text-align: center }
+    a { display: inline-flex; align-items: center; gap: .75rem; min-height: 44px; color: #fff1cc; text-underline-offset: .25em }
+    a:focus-visible { outline: 3px solid #ffda89; outline-offset: 4px }
+    .brand { font-weight: 700; text-decoration: none }
+    .brand:hover { text-decoration: underline }
+    img { border-radius: 24%; box-shadow: 0 0 0 1px #ffdc93, 0 4px 14px #00181f99 }
+    h1 { margin: .6em 0 .85em; font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.3; color: #ffde98; text-wrap: balance }
+    h1 span { display: inline-block }
+    nav { display: flex; justify-content: center; gap: 2rem; margin-bottom: 1rem }
+    .languages { display: grid; gap: 1.25rem }
+    article {
+      scroll-margin-top: 1rem;
+      padding: clamp(1.1rem, 3vw, 2rem);
+      background: linear-gradient(#103d49, #0a2c38);
+      border: 1px solid #477076;
+      border-top: 2px solid #e5be76;
+      border-radius: 1rem;
+      box-shadow: 0 1rem 2rem #00151d4d;
+    }
+    p { margin: 0 }
+    p:first-child { font-size: 1.1rem; font-weight: 600; color: #fff5da }
+    h2 { margin: 1.2em 0 .3em; padding-top: .8em; border-top: 1px solid #ffffff26; font-size: 1.15rem; color: #ffde98 }
+    @media (min-width: 56rem) {
+      nav { display: none }
+      .languages { grid-template-columns: 1fr 1fr }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <a class="brand" href="/"><img src="/app-192.png" width="52" height="52" alt="">奶蛙榮耀 · Honor of Milky</a>
+      <h1>隱私權政策 <span lang="en">Privacy Policy</span></h1>
+      <nav><a href="#tw">繁體中文</a><a href="#en" lang="en">English</a></nav>
+    </header>
+    <div class="languages">
+      <article id="tw" aria-label="繁體中文">
+        <p>你可以用訪客身分遊玩，進度會存在這台裝置上。只有在你同意使用 Google 登入後，遊戲才會啟用雲端同步。</p>
+        <h2>帳號與雲端存檔</h2>
+        <p>我們在 honor-of-naiwa.stmharry.io 儲存的帳號資料僅包括遊戲專用的帳號代碼、Google 顯示名稱、頭像網址與遊戲進度。名稱和頭像讓你辨認目前的帳號。我們不儲存或公開你的 Google 電子郵件地址，也不出售你的資料。</p>
+        <h2>同步與登出</h2>
+        <p>登入後，遊戲會合併本機與雲端存檔，並在裝置間同步金幣、段位、造型、備戰配置和近期戰績。遊戲透過 Cookie 或權杖維持登入狀態，最長 30 天。登出後會停止同步，回到訪客模式，並保留本機存檔。</p>
+        <h2>其他人能看到什麼？</h2>
+        <p>多人戰報和戰績榜會顯示你的遊戲暱稱與戰績。登入後，戰報和戰績榜也會附上帳號代碼，讓你在不同裝置上的戰績歸入同一帳號。若尚未設定暱稱，遊戲會先填入 Google 顯示名稱，你可以隨時修改。語音播報可能會將暱稱傳給語音服務。</p>
+      </article>
+      <article id="en" lang="en" aria-label="English">
+        <p>You can play as a guest and save progress on this device. Cloud sync starts only when you consent to Google Sign-In.</p>
+        <h2>Account and cloud save</h2>
+        <p>Your profile on honor-of-naiwa.stmharry.io contains only an opaque account ID, your Google display name, your avatar URL and your game progress. Your name and avatar help you recognize your account. We never store or share your Google email address. We never sell your data.</p>
+        <h2>Sync and sign-out</h2>
+        <p>Signing in merges local and cloud saves and syncs coins, rank, skins, loadouts and recent match history across devices. A session cookie or token keeps you signed in for up to 30 days. Signing out stops sync and returns you to guest mode without deleting local saves.</p>
+        <h2>What can others see?</h2>
+        <p>Multiplayer reports and leaderboards show your game nickname and results. When you sign in, they include your account ID to link results across devices. If you haven’t set a nickname, the game uses your Google display name by default. You can change it anytime. Voice services may receive your nickname for match commentary.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>`

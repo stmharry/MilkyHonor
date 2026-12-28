@@ -1,0 +1,410 @@
+import { randomBytes } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { join, resolve, sep } from 'node:path'
+import { accountHost, projectSite } from '../src/account-types.ts'
+import { decode, MAX_BYTES } from '../src/meta/profile.ts'
+import { clientIp, type hostPolicy } from './access.ts'
+import { Accounts } from './accounts.ts'
+import { challenge, GoogleLogin } from './google.ts'
+import { RequestLimits } from './limits.ts'
+import { Sessions } from './sessions.ts'
+import { readTextBody } from './speech-body.ts'
+
+const loginCookie = '__Host-mh_login'
+const sessionCookie = '__Host-mh_session'
+const random = () => randomBytes(32).toString('base64url')
+const keyPattern = /^[\w-]{43}$/
+const methods = new Map([
+  ['/auth/status', 'GET'],
+  ['/auth/google', 'GET'],
+  ['/auth/google/callback', 'GET'],
+  ['/auth/exchange', 'POST'],
+  ['/auth/logout', 'POST'],
+  ['/auth/room', 'POST'],
+  ['/api/profile', 'GET, PUT'],
+])
+
+function cookie(name: string, value = '', seconds = 0) {
+  return name + '=' + value + '; Path=/; Max-Age=' + seconds + '; HttpOnly; Secure; SameSite=Lax'
+}
+
+function getCookie(req: IncomingMessage, name: string) {
+  const entries = req.headers.cookie
+    ?.split(';')
+    .map((v) => v.trim())
+    .filter((v) => v.startsWith(name + '='))
+  if (entries?.length === 1) return entries[0].slice(name.length + 1)
+}
+
+function reject(req: IncomingMessage, res: ServerResponse, status: number) {
+  if (!req.complete) res.setHeader('Connection', 'close')
+  res.writeHead(status, { 'Content-Type': 'application/json' }).end('{"ok":false}')
+  req.resume()
+}
+
+function reply(res: ServerResponse, data: object, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data))
+}
+
+function redirect(res: ServerResponse, location: string, ...cookies: string[]) {
+  res.writeHead(302, { Location: location, 'Set-Cookie': cookies }).end()
+}
+
+function exact(data: Record<string, unknown>, ...keys: string[]) {
+  return keys.length === Object.keys(data).length && keys.every((key) => Object.hasOwn(data, key))
+}
+
+async function body(req: IncomingMessage, max: number): Promise<Record<string, unknown> | number> {
+  if (
+    !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? '') ||
+    req.headers['content-encoding']
+  )
+    return 415
+  if (Number(req.headers['content-length'] ?? 0) > max) return 413
+  const raw = await readTextBody(req, max)
+  if (typeof raw !== 'string') return raw
+  try {
+    const data = JSON.parse(raw)
+    if (data && typeof data === 'object' && !Array.isArray(data)) return data
+  } catch {
+    /* Reject incomplete and non-JSON requests. */
+  }
+  return 400
+}
+
+// Each grant is consumed synchronously before any provider or file I/O.
+// Bounded, oldest-first expiry keeps abandoned redirects from leaking memory.
+class Grants<T> {
+  private records = new Map<string, { expires: number; value: T }>()
+  constructor(
+    private clock: () => number,
+    private lifetime: number,
+  ) {}
+
+  prune() {
+    const now = this.clock()
+    for (const [key, record] of this.records) {
+      if (record.expires > now) break
+      this.records.delete(key)
+    }
+  }
+
+  issue(value: T) {
+    this.prune()
+    if (this.records.size >= 2048) return
+    const key = random()
+    this.records.set(key, { value, expires: this.clock() + this.lifetime })
+    return key
+  }
+
+  take(key: string) {
+    const record = this.records.get(key)
+    this.records.delete(key)
+    if (record && record.expires > this.clock()) return record.value
+  }
+}
+
+interface Attempt {
+  binder: string
+  nonce: string
+  verifier: string
+  target: string
+  handoff: boolean
+  proof?: string
+}
+
+interface Ticket {
+  token: string
+  origin: string
+  proof?: string
+}
+
+type Policy = ReturnType<typeof hostPolicy>
+
+export class Auth {
+  private attempts: Grants<Attempt>
+  private handoffs: Grants<Ticket>
+  private rooms: Grants<Ticket>
+  private starts = new RequestLimits(10, 0.1)
+  private traffic = new RequestLimits(60, 5)
+  private changes = new RequestLimits(24, 2)
+  private origin: string
+  private targets = new Set<string>([projectSite])
+  private origins = new Set<string>()
+  private dataDir: string
+  private active?: { google: GoogleLogin; sessions: Sessions; accounts: Accounts }
+
+  constructor(
+    private policy: Policy,
+    env: NodeJS.ProcessEnv = process.env,
+    request = fetch,
+    clock = Date.now,
+  ) {
+    this.attempts = new Grants(clock, 600_000)
+    this.handoffs = new Grants(clock, 60_000)
+    this.rooms = new Grants(clock, 20_000)
+    this.origin = policy.hosts.size ? 'https://' + policy.primary : accountHost
+    for (const origin of [this.origin, accountHost, ...[...policy.hosts].map((host) => 'https://' + host)]) {
+      this.targets.add(origin + '/')
+    }
+    for (const base of [...this.targets]) {
+      this.origins.add(new URL(base).origin)
+      this.targets.add(base + 'play.html')
+      this.targets.add(base + 'index.html')
+    }
+
+    this.dataDir = resolve(env.AUTH_DATA_DIR?.trim() || join(env.HOME || '.', 'accounts'))
+    const id = env.GOOGLE_CLIENT_ID?.trim()
+    const secret = env.GOOGLE_CLIENT_SECRET?.trim()
+    const signing = env.AUTH_SESSION_SECRET?.trim()
+    if (!id || !secret || !signing) return
+    this.active = {
+      google: new GoogleLogin(id, secret, this.origin + '/auth/google/callback', request, clock),
+      sessions: new Sessions(this.dataDir, signing, clock),
+      accounts: new Accounts(this.dataDir, clock),
+    }
+  }
+
+  // Apply this to the resolved file, even when a host has since disabled
+  // login or an operator has placed a symlink in the web root.
+  isPrivateFile(file: string) {
+    return file === this.dataDir || file.startsWith(this.dataDir + sep)
+  }
+
+  prune(now: number) {
+    for (const limit of [this.starts, this.traffic, this.changes]) limit.prune(now)
+    for (const grants of [this.attempts, this.handoffs, this.rooms]) grants.prune()
+  }
+
+  private canonical(req: IncomingMessage) {
+    const host = req.headers.host?.toLowerCase().replace(/:443$/, '')
+    return (
+      this.origin === 'https://' + host && (!this.policy.fly || req.headers['x-forwarded-proto'] === 'https')
+    )
+  }
+
+  private token(req: IncomingMessage) {
+    // A stale bearer cannot silently fall through to a different cookie account.
+    const header = req.headers.authorization
+    if (header !== undefined) return /^Bearer ([\w.-]+)$/.exec(header)?.[1]
+    const id = req.headers['x-milky-account']
+    if (
+      !req.headers.origin ||
+      req.headers.origin === this.origin ||
+      (typeof id === 'string' && /^[a-f0-9]{24}$/.test(id))
+    )
+      return getCookie(req, sessionCookie)
+  }
+
+  /** No credentials in the WS URL, JSON command packets or client-chosen names. */
+  socket(req: IncomingMessage): false | undefined | (() => string | undefined) {
+    const origin = req.headers.origin
+    const protocol = req.headers['sec-websocket-protocol']
+    const auth = this.active
+    if (!auth || !origin || !this.canonical(req) || !this.origins.has(origin))
+      return protocol ? false : undefined
+    let token: string | undefined
+    if (protocol) {
+      // The ws server selects only the first protocol, not the short-lived ticket.
+      const id = /^milky,\s*mh\.([\w-]{43})$/.exec(protocol)?.[1]
+      const ticket = id && this.rooms.take(id)
+      if (!ticket || ticket.origin !== origin || !auth.sessions.lookup(ticket.token)) return false
+      token = ticket.token
+    } else if (origin === this.origin) {
+      token = getCookie(req, sessionCookie)
+    }
+    if (token) return () => auth.sessions.lookup(token)?.id
+  }
+
+  async serve(req: IncomingMessage, res: ServerResponse) {
+    res.setHeader('Cache-Control', 'no-store')
+    res.setHeader('Vary', 'Origin, Cookie, Authorization')
+    const fail = (status: number) => reject(req, res, status)
+    try {
+      const path = req.url!.split('?')[0]
+      const allow = methods.get(path)
+      if (!allow) return fail(404)
+      const { origin } = req.headers
+      if (
+        req.method !== 'PUT' &&
+        !(req.method === 'POST' && path === '/auth/exchange') &&
+        (req.headers['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0)
+      )
+        return fail(413)
+      if (origin !== undefined) {
+        if (!this.origins.has(origin)) return fail(403)
+        res.setHeader('Access-Control-Allow-Origin', origin)
+        res.setHeader('Access-Control-Allow-Credentials', 'true')
+      }
+      if (req.method === 'OPTIONS') {
+        if (!origin || !allow.split(', ').includes(req.headers['access-control-request-method'] ?? ''))
+          return fail(403)
+        res
+          .writeHead(204, {
+            'Access-Control-Allow-Methods': allow,
+            'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Milky-Account',
+            'Access-Control-Max-Age': '600',
+          })
+          .end()
+        return
+      }
+      if (!allow.split(', ').includes(req.method ?? '')) {
+        res.setHeader('Allow', allow)
+        return fail(405)
+      }
+      const auth = this.active
+      if (!auth || !this.canonical(req)) {
+        if (path === '/auth/status') return reply(res, { enabled: false, user: null })
+        return fail(404)
+      }
+      if (req.method !== 'GET' && !origin) return fail(403)
+      const ip = clientIp(req, this.policy.fly)
+      const limited = this.traffic.check(ip)
+      if (limited) return fail(limited)
+      if (path === '/auth/google' || path === '/auth/google/callback') {
+        if (req.url!.length > 8192) return fail(400)
+        const query = new URL(req.url!, this.origin).searchParams
+        if (path === '/auth/google') {
+          const status = this.starts.check(ip)
+          return status ? fail(status) : this.start(req, res, query, auth.google)
+        }
+        return await this.callback(req, res, query, auth.google, auth.sessions)
+      }
+      if (req.url !== path) return fail(400)
+      if (path === '/auth/exchange') {
+        const data = await body(req, 1024)
+        if (typeof data === 'number') return fail(data)
+        const { code, verifier } = data
+        if (
+          !(exact(data, 'code') || exact(data, 'code', 'verifier')) ||
+          typeof code !== 'string' ||
+          !keyPattern.test(code)
+        )
+          return fail(400)
+        const grant = this.handoffs.take(code)
+        if (!grant || grant.origin !== origin) return fail(403)
+        // A code from a direct, unbound login must never be accepted by a
+        // client presenting the independent proof for its own navigation.
+        if (
+          grant.proof === undefined
+            ? verifier !== undefined
+            : typeof verifier !== 'string' ||
+              !keyPattern.test(verifier) ||
+              challenge(verifier) !== grant.proof
+        )
+          return fail(403)
+        const user = auth.sessions.lookup(grant.token)
+        if (!user) return fail(401)
+        // The standalone application can have a different cookie jar from
+        // the browser that received Google's callback.
+        if (grant.proof) res.setHeader('Set-Cookie', cookie(sessionCookie, grant.token, 30 * 86400))
+        return reply(res, { token: grant.token, user })
+      }
+
+      const token = this.token(req)
+      const user = auth.sessions.lookup(token)
+      const expected = req.headers['x-milky-account']
+      if (path === '/auth/status') {
+        const sameSite = origin === undefined || origin === this.origin
+        return reply(res, {
+          enabled: true,
+          user: sameSite || !expected || user?.id === expected ? (user ?? null) : null,
+        })
+      }
+      if (user && expected !== undefined && expected !== user.id) return fail(401)
+      if (path === '/auth/logout') {
+        if (origin !== this.origin && !token) return fail(401)
+        if (token) await auth.sessions.revoke(token)
+        if (!req.headers.authorization || getCookie(req, sessionCookie) === token)
+          res.setHeader('Set-Cookie', cookie(sessionCookie))
+        return reply(res, { ok: true })
+      }
+      if (!user || !token) return fail(401)
+      // If a different tab just switched the cookie, do not upload the first
+      // player's outbox to the second player's save, even at the same revision.
+      if (path === '/auth/room') {
+        const ticket = this.rooms.issue({ token, origin: origin! })
+        return ticket ? reply(res, { ticket }) : fail(503)
+      }
+      if (req.method === 'GET') return reply(res, { user, ...(await auth.accounts.read(user.id)) })
+      const status = this.changes.check(user.id)
+      if (status) return fail(status)
+      const data = await body(req, MAX_BYTES)
+      if (typeof data === 'number') return fail(data)
+      const { baseRevision, profile } = data
+      if (
+        !exact(data, 'baseRevision', 'profile') ||
+        typeof baseRevision !== 'number' ||
+        !Number.isSafeInteger(baseRevision) ||
+        baseRevision < 0
+      )
+        return fail(400)
+      const save = decode(JSON.stringify(profile))
+      if (!save) return fail(400)
+      if (!auth.sessions.lookup(token)) return fail(401)
+      const { conflict, ...snapshot } = await auth.accounts.write(user.id, save, baseRevision)
+      return reply(res, { user, ...snapshot }, conflict ? 409 : 200)
+    } catch {
+      if (!res.headersSent) fail(503)
+      else res.end()
+    }
+  }
+
+  private start(req: IncomingMessage, res: ServerResponse, query: URLSearchParams, google: GoogleLogin) {
+    // Match literal entry points, not suffixes, nested redirects or arbitrary
+    // paths on the user's other site that happens to host GitHub Pages.
+    const target = query.get('return') ?? this.origin + '/'
+    const proof = query.get('challenge') ?? undefined
+    const standalone = query.get('standalone')
+    if (
+      [...query.keys()].some(
+        (name) => !['return', 'standalone', 'challenge'].includes(name) || query.getAll(name).length !== 1,
+      ) ||
+      !this.targets.has(target) ||
+      (proof !== undefined && !keyPattern.test(proof)) ||
+      (standalone !== null && standalone !== '1')
+    )
+      return reject(req, res, 400)
+    const binder = random()
+    const nonce = random()
+    const verifier = random()
+    const handoff = !!standalone || new URL(target).origin !== this.origin
+    const state = this.attempts.issue({ target, proof, binder, nonce, verifier, handoff })
+    if (!state) return reject(req, res, 503)
+    redirect(res, google.authorize(state, nonce, verifier), cookie(loginCookie, binder, 600))
+  }
+
+  private async callback(
+    req: IncomingMessage,
+    res: ServerResponse,
+    query: URLSearchParams,
+    google: GoogleLogin,
+    sessions: Sessions,
+  ) {
+    const states = query.getAll('state')
+    const attempt = states.length === 1 && this.attempts.take(states[0])
+    if (!attempt || attempt.binder !== getCookie(req, loginCookie)) return reject(req, res, 400)
+    const { target, proof, nonce, verifier, handoff } = attempt
+    const codes = query.getAll('code')
+    const clear = cookie(loginCookie)
+    if (query.has('error') || codes.length !== 1 || !codes[0] || codes[0].length > 4096)
+      return redirect(res, target + '#auth=failed', clear)
+    let token: string
+    try {
+      const identity = await google.exchange(codes[0], nonce, verifier)
+      token = await sessions.issue(identity)
+    } catch {
+      return redirect(res, target + '#auth=failed', clear)
+    }
+    let result = 'done'
+    if (handoff) {
+      const code = this.handoffs.issue({ token, proof, origin: new URL(target).origin })
+      if (!code) {
+        await sessions.revoke(token)
+        return redirect(res, target + '#auth=failed', clear)
+      }
+      result = code
+    }
+    redirect(res, target + '#auth=' + result, clear, cookie(sessionCookie, token, 30 * 86400))
+  }
+}

@@ -7,9 +7,10 @@ test('offline UI font covers both Chinese locales, including glyphs in control l
   const font = create(readFileSync('public/fonts/Cloudrise.woff2'))
   assert('hasGlyphForCodePoint' in font)
   const missing = new Set<string>()
-  for (const name of readdirSync('src', { encoding: 'utf8', recursive: true })) {
+  const sources = readdirSync('src', { encoding: 'utf8', recursive: true }).map((file) => 'src/' + file)
+  for (const name of [...sources, 'server/privacy.ts']) {
     if (!/\.(ts|css)$/.test(name)) continue
-    const source = readFileSync('src/' + name, 'utf8')
+    const source = readFileSync(name, 'utf8')
     for (const [glyph] of source.matchAll(/[\p{Script=Han}\u3001-\u301f\uff01-\uff60]/gu)) {
       if (!font.hasGlyphForCodePoint(glyph.codePointAt(0)!)) missing.add(glyph)
     }

@@ -15,6 +15,8 @@ import type { Showcase } from '../view/showcase.ts'
 import type { Sound } from '../view/audio.ts'
 import type { Surface } from '../view/surface.ts'
 import type { Meta } from '../meta/index.ts'
+import { account } from '../meta/account.ts'
+import { accountBadge } from './account.ts'
 import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
 import { roster } from './roster.ts'
@@ -42,6 +44,7 @@ export class Home {
   offline = false
   private scroll = 0
   private unwatch?: () => void
+  private stopAccount?: () => void
   private roomCount = 0
   private entry?: LobbyEntry
   constructor(
@@ -119,10 +122,16 @@ export class Home {
             this.hooks.install.dismiss()
             break
           case 'settings': {
+            const lang = prefs.lang
             const panel = settings(this.surface, this.sound)
             installSettings(panel, this.hooks.install)
             panel.addEventListener('close', () => {
-              if (!this.host.hidden) this.draw()
+              if (this.host.hidden) return
+              if (prefs.lang === lang) this.speaker()
+              else {
+                this.draw()
+                this.host.querySelector<HTMLElement>('[data-act=settings]')?.focus({ preventScroll: true })
+              }
             })
             break
           }
@@ -206,6 +215,8 @@ export class Home {
     return document.body.dataset.page === 'battlefields'
   }
   hide() {
+    this.stopAccount?.()
+    this.stopAccount = undefined
     this.unwatch?.()
     this.unwatch = undefined
     this.roomCount = 0
@@ -307,6 +318,7 @@ export class Home {
     el.querySelector('i')?.classList.toggle('is-armed', armed())
   }
   draw() {
+    this.stopAccount?.()
     this.entry = undefined
     const p = prefs,
       l = p.lang,
@@ -350,7 +362,8 @@ export class Home {
       }).join('')}</nav>` : ''}
       <div class="install-space" hidden></div>
       <nav class="utility">
-        ${milestone >= 4 ? `<button class="funds${this.profile.coins >= 10000 ? ' wide-funds' : ''}" data-meta="wardrobe">${icon('coin', 21)} ${this.profile.coins}</button>` : ''}
+        <button type="button" data-account-chip hidden></button>
+        ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe">${icon('coin', 21)} <span></span></button>` : ''}
         <div class="locales" aria-label="Language">${languages.map(({ value, label }) => `<button data-lang="${value}" aria-pressed="${l === value}">${label}</button>`).join('')}</div>
         ${picker(t('語言', 'Language', '语言'), 'name="home-language"', languages, l)}
         <button class="round" data-act="sound"></button>
@@ -363,15 +376,7 @@ export class Home {
         <h2 class="${id === 'sigma' ? 'wide-name' : ''}">${tr(l, h.name)}</h2>
         <div class="hero-role">${icon(h.lanes[0], 18)} ${h.lanes.map((r) => tr(l, lanes[r])).join(' / ')}<i></i>${tr(l, roles[h.role])}</div>
         <div class="moves"><button data-act="skills" aria-label="${t('查看技能', 'View abilities', '查看技能')}">${[h.passive, ...h.skills].map((s, i) => `<span class="medallion" title="${tr(l, s.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</span>`).join('')}</button></div>
-        <button data-meta="prep" class="hero-build" aria-label="${t('編輯出裝', 'Edit build', '编辑出装')}">
-          ${this.profile
-            .loadout(id, p.mode, this.lane)
-            .build.map(
-              (k) =>
-                `<span data-plan="${k}" title="${tr(l, items[k].name)}">${icon('item-' + k, 24)}</span>`,
-            )
-            .join('')}${icon('right', 17)}
-        </button>
+        <button data-meta="prep" class="hero-build" aria-label="${t('編輯出裝', 'Edit build', '编辑出装')}"></button>
       </section>
       <section class="cast" aria-label="${t('英雄', 'Heroes')}">
         <button class="gallery" data-act="roster" title="${t('全部英雄', 'All heroes')}" aria-label="${t('全部英雄', 'All heroes')}">${icon('gallery')}</button>
@@ -382,6 +387,7 @@ export class Home {
       ${entries(this.profile)}
       <div class="release"></div>
     `
+    this.bindAccount(id)
     installBanner(this.host, this.hooks.install)
     this.speaker()
     this.status()
@@ -423,6 +429,47 @@ export class Home {
       selected.offsetLeft + selected.offsetWidth > rail.scrollLeft + rail.clientWidth - 2
     )
       rail.scrollLeft = selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2
-    this.stage.show(id, milestone >= 4 ? this.profile.loadout(id) : {})
+  }
+  private bindAccount(id: HeroId) {
+    // The first notification paints the local save. Later cloud updates keep
+    // the same controls, keyboard focus and portrait scroll position.
+    const { lang, mode } = prefs
+    const stopBadge = accountBadge(this.host.querySelector<HTMLButtonElement>('[data-account-chip]')!, lang)
+    const funds = this.host.querySelector<HTMLElement>('.funds')
+    const build = this.host.querySelector<HTMLElement>('.hero-build')!
+    const ranked = this.host.querySelector<HTMLElement>('.entry-rank')!
+    let rank = this.profile.rank()
+    let protection = this.profile.protection
+    let plan = ''
+    const stopProfile = account.subscribe(() => {
+      const { coins } = this.profile
+      if (funds) {
+        funds.classList.toggle('wide-funds', coins >= 10000)
+        funds.querySelector('span')!.textContent = String(coins)
+      }
+      if (rank !== this.profile.rank() || protection !== this.profile.protection) {
+        rank = this.profile.rank()
+        protection = this.profile.protection
+        const template = document.createElement('template')
+        template.innerHTML = entries(this.profile)
+        const next = template.content.querySelector<HTMLElement>('.entry-rank')!
+        ranked.title = next.title
+        ranked.setAttribute('aria-description', next.title)
+        ranked.replaceChildren(...next.childNodes)
+      }
+      const loadout = this.profile.loadout(id, mode, this.lane)
+      const nextPlan = loadout.build.join(',')
+      if (plan !== nextPlan) {
+        plan = nextPlan
+        build.innerHTML = loadout.build.map(
+          (k) => `<span data-plan="${k}" title="${tr(lang, items[k].name)}">${icon('item-' + k, 24)}</span>`,
+        ).join('') + icon('right', 17)
+      }
+      this.stage.show(id, milestone >= 4 ? loadout : {})
+    })
+    this.stopAccount = () => {
+      stopBadge()
+      stopProfile()
+    }
   }
 }

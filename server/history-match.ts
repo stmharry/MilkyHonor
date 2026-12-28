@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { isAccountId } from '../src/broadcast/history.ts'
 import type { HistoryRow, Moment, SavedMatch } from '../src/broadcast/history.ts'
 import { reportLog } from '../src/broadcast/report-data.ts'
 import type { Highlight, Timeline } from '../src/broadcast/types.ts'
@@ -62,6 +63,7 @@ export function saveMatch(
   timeline: Timeline,
   humanIds: ReadonlySet<number>,
   endedAt: number,
+  accounts?: ReadonlyMap<number, string>,
 ): SavedMatch | undefined {
   if (frame.winner === null) return
   // reportLog keeps eligible heroes in roster order. Only use seat IDs here,
@@ -72,6 +74,11 @@ export function saveMatch(
   const offsets = new Map(roster.map((u, i) => [u.id, i]))
   const log = reportLog({ frame, timeline, code: '', calls: [] })
   const milestones = sample(log.milestones, 256)
+  function seat(id: number) {
+    const human = humanIds.has(id)
+    const accountId = human && accounts?.get(id)
+    return isAccountId(accountId) ? { human, accountId } : { human }
+  }
   return {
     id: randomBytes(16).toString('hex'),
     endedAt,
@@ -93,7 +100,7 @@ export function saveMatch(
       towers: p.towers,
       earned: Math.round(p.earned),
       items: p.items,
-      human: humanIds.has(roster[i].id),
+      ...seat(roster[i].id),
     })),
     gold: sample(log.gold, 512).map(({ time, blue, red }) => {
       blue = Math.round(blue)

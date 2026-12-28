@@ -1,3 +1,5 @@
+import { account } from './account.ts'
+import { openAccount } from '../ui/account.ts'
 import type { Frame, HeroId, Lane, Lang, Look, Mode } from '../sim/types.ts'
 import { tr } from '../i18n.ts'
 import { Profile, progress, ranks, tier } from './profile.ts'
@@ -20,6 +22,12 @@ export class Meta {
     private stageControls: { rotate(radians: number): void; salute(): void },
   ) {}
 
+  startAccount(loginReturn?: string) {
+    account.start(this.profile, loginReturn)
+  }
+  showAccount() {
+    openAccount(this.lang)
+  }
   get lang() {
     return this.language
   }

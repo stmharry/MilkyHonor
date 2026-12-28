@@ -8,6 +8,7 @@ import { HERO_IDS, LANES, SLOTS } from '../src/sim/types.ts'
 import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 import { Audience } from './audience.ts'
+import { isAccountId } from '../src/broadcast/history.ts'
 import type { Channel, Timeline } from '../src/broadcast/types.ts'
 
 export interface Engine {
@@ -23,12 +24,14 @@ export type Factory = (options: Options) => Engine
 
 export interface Peer {
   readonly ip?: string
+  readonly accountId?: string
   send(data: string): void
   buffered(): number
   close(): void
 }
 type Seat = {
   pick: PickConfig
+  accountId?: string
   key: string
   token: string
   peer?: Peer
@@ -188,6 +191,7 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
         seat.pending = encode({ type: 'frame', id: seat.id, ack: seat.ack, frame })
       }
       seat.id = seat.ack = 0
+      seat.accountId = undefined
       seat.tick = -1
       seat.warmup = undefined
       seat.queue.length = 0
@@ -293,7 +297,12 @@ function broadcast(t: Table, now: number, final = false) {
   }
 }
 
-type Completed = (frame: Frame, timeline: Timeline, seats: ReadonlySet<number>) => void
+type Completed = (
+  frame: Frame,
+  timeline: Timeline,
+  seats: ReadonlySet<number>,
+  accounts?: ReadonlyMap<number, string>,
+) => void
 
 // Keep the first snapshot available while the players compile their own scenes.
 // Each seat releases once. Spectators and replacement sockets never add time.
@@ -351,7 +360,9 @@ function advance(t: Table, now: number, completed?: Completed) {
       const timeline = t.audience.finalTimeline(t.code)
       if (timeline && completed) {
         try {
-          completed(game.world, timeline, new Set(t.seats.map((s) => s.id)))
+          const accounts = new Map<number, string>()
+          for (const s of t.seats) if (s.accountId) accounts.set(s.id, s.accountId)
+          completed(game.world, timeline, new Set(t.seats.map((s) => s.id)), accounts)
         } catch {
           // Bookkeeping must never invalidate a completed round or rematch.
           console.warn('Could not record a completed match')
@@ -770,6 +781,9 @@ export class Rooms {
         t.aram = undefined
         t.seats.forEach((seat, i) => {
           seat.id = game.players[i]
+          // A resume token restores control, never changes credit for a round in progress.
+          const accountId = seat.peer?.accountId
+          seat.accountId = isAccountId(accountId) ? accountId : undefined
         })
         // Unanimous opt-in keeps mixed-version rooms on their normal clock.
         // The fixed deadline is also the next wake-up if a tab stops answering.

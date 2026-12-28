@@ -14,6 +14,7 @@ const source = fs
   .readdirSync('src', { recursive: true })
   .filter((x) => /\.(css|ts)$/.test(x))
   .map((file) => fs.readFileSync('src/' + file, 'utf8'))
+  .concat(fs.readFileSync('server/privacy.ts', 'utf8'))
   .join('')
 const special =
   '房間觀戰房间观战紀錄记录房號輸入擲骰掷骰開房开房單中大亂鬥单中大乱斗治療神壇神坛祭壇候補候补重抽共享電腦隊友拋骰' +

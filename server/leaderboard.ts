@@ -1,4 +1,5 @@
 import type { Feat, Moment, PartyBoard, PartyPlayer, SavedMatch } from '../src/broadcast/history.ts'
+import { isAccountId } from '../src/broadcast/history.ts'
 
 function partyDay(now: number) {
   const date = new Date(now)
@@ -14,9 +15,11 @@ function humanSeats(match: SavedMatch) {
     if (!player.human) continue
     const name = player.name.trim().normalize('NFC')
     // Fold both forms of sigma and sharp S, keeping dotless i distinct from I.
-    const key = name.toLowerCase().replace(/[^\u0131]+/gu, (s) => s.toUpperCase()).normalize('NFC')
-    // A shared name only disqualifies the ambiguous seats in this game.
-    if (key) seats.set(key, seats.has(key) ? null : index)
+    const folded = name.toLowerCase().replace(/[^\u0131]+/gu, (s) => s.toUpperCase()).normalize('NFC')
+    if (!folded) continue
+    const key = isAccountId(player.accountId) ? 'account:' + player.accountId : 'guest:' + folded
+    // Count neither seat if a guest name or account occurs twice in this game.
+    seats.set(key, seats.has(key) ? null : index)
   }
   return seats
 }
@@ -24,6 +27,7 @@ function humanSeats(match: SavedMatch) {
 function newStanding(match: SavedMatch, index: number): PartyPlayer {
   const player = match.players[index]
   return {
+    ...(isAccountId(player.accountId) && { accountId: player.accountId }),
     name: player.name.trim().normalize('NFC'),
     hero: player.hero,
     games: 0,
@@ -102,7 +106,10 @@ export function leaderboard(matches: readonly SavedMatch[], now: number): PartyB
       for (const { multi, time } of peaks(match.moments, index)) {
         row.bestMulti = Math.max(row.bestMulti, multi)
         if (multi >= 5) row.pentas++
-        feats.push({ matchId: match.id, endedAt: match.endedAt, at: time, name: row.name, hero: p.hero, multi })
+        feats.push({
+          matchId: match.id, endedAt: match.endedAt, at: time, name: row.name, hero: p.hero, multi,
+          ...(row.accountId && { accountId: row.accountId }),
+        })
       }
     }
   }

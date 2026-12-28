@@ -1,3 +1,4 @@
+import {roomTicket} from './room-auth.ts'
 import type {HeroId, Mode, PickConfig} from '../sim/types.ts'
 import type {CheckBuild} from '../build.ts'
 import type {PartyRules, RoomClient, RoomEvents} from './api.ts'
@@ -22,6 +23,7 @@ function address(input:string) {
 export class Client implements RoomClient {
   private events:RoomEvents
   private socket?:WebSocket
+  private connection=0
   private url=''
   private timer?:ReturnType<typeof setTimeout>
   private seat?:{code:string; token:string}
@@ -50,8 +52,19 @@ export class Client implements RoomClient {
 
   private open() {
     if (this.disposed) return
+    const generation=++this.connection
+    const ticket=roomTicket(this.url)
+    if (!ticket) return this.connectSocket()
+    void ticket.then(protocols=>{
+      if (this.connection===generation && !this.disposed) this.connectSocket(protocols)
+    },()=>{
+      if (this.connection===generation) this.lost()
+    })
+  }
+
+  private connectSocket(protocols?:string[]) {
     let ws:WebSocket
-    try { ws=new WebSocket(this.url) }
+    try { ws=protocols ? new WebSocket(this.url,protocols) : new WebSocket(this.url) }
     catch { this.lost(); return }
     this.socket=ws
     const watchdog=(ms:number)=>{
@@ -271,6 +284,7 @@ export class Client implements RoomClient {
   }
 
   private stopSocket() {
+    this.connection++
     clearTimeout(this.timer)
     const old=this.socket
     this.socket=undefined

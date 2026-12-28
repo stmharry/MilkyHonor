@@ -4,8 +4,12 @@ export const maxSpeechBytes = 2048
 
 /** A small raw UTF-8 document. A trickle of bytes does not restart the deadline. */
 export function readSpeechBody(stream: Readable, deadlineMs = 5000): Promise<string | 400 | 408 | 413> {
+  return readTextBody(stream, maxSpeechBytes, deadlineMs)
+}
+
+export function readTextBody(stream: Readable, limit: number, deadlineMs = 5000): Promise<string | 400 | 408 | 413> {
   return new Promise((resolve) => {
-    const bytes = Buffer.alloc(maxSpeechBytes)
+    const bytes = Buffer.alloc(limit)
     let length = 0
     const finish = (result: string | 400 | 408 | 413) => {
       clearTimeout(timer)

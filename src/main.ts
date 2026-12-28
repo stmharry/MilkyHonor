@@ -1,3 +1,4 @@
+import { takeAuthReturn } from './auth-return.ts'
 import type { Broadcast } from './broadcast/index.ts'
 import { tr, tx } from './i18n.ts'
 import { InstallOffer } from './install-offer.ts'
@@ -25,6 +26,10 @@ import { installFields } from './ui/fields.ts'
 import { orient } from './ui/orient.ts'
 import { guardTaps } from './ui/touch.ts'
 import './home.css'
+
+// A login grant is for this navigation only. Consume the hash before
+// background updates, room routing, or any shared links see it.
+let loginReturn = takeAuthReturn(location, history)
 
 // Safari emits dedicated pinch gestures. Leave touch and pointer streams
 // intact so aiming, moving and scrolling can happen at the same time.
@@ -322,12 +327,16 @@ function start() {
           meta.open(tab, prefs.hero, fromHub ? battlefields : back, prefs.mode, prefs.lane)
         },
       })
+      const result = loginReturn
+      loginReturn = undefined
+      meta.startAccount(result)
       home.offline = offlineReady
       if (room) {
         meta.lang = prefs.lang
         mountRoom(room.Lobby)
       } else {
         home.draw()
+        if (result) meta.showAccount()
       }
     })
   }

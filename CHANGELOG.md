@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.7.0 · 2026-12-28
+
+- 在大廳或設定用 Google 登入，跨裝置同步蛙幣、段位、造型、備戰與近期戰績。訪客仍可離線遊玩，登出即回到原有進度。
+- 帳號面板可改暱稱、查看同步時間與隱私權政策。登入後改名，聚會戰績榜仍會認得你。
+- Sign in with Google from Home or Settings to sync coins, rank, looks, loadouts and recent matches across devices. Guest play stays available offline. Sign out to return to your guest save.
+- Change your nickname, check the last sync or read the privacy policy in Account. The party board keeps your results together when you rename yourself.
+- 在大厅或设置用 Google 登录，跨设备同步蛙币、段位、造型、备战与近期战绩。游客仍可离线游玩，退出登录即可回到原有进度。
+- 账号面板可改昵称、查看同步时间与隐私政策。登录后改名，聚会战绩榜仍会认得你。
+
 ## 2.6.0 · 2026-12-28
 
 - 造型間推出 15 款塗裝、18 件配飾和 6 套穿搭。頭、臉、背頸可分開搭配，拖曳轉身試穿，一次解鎖缺少的單品。

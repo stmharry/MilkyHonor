@@ -115,7 +115,15 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 - Completed wins pay 100 wardrobe coins and losses pay 50. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
 - In **造型 / Looks**, try any of 15 coatings with one head, face and back or neck piece. Drag the hero to turn, tap for a pose, or try one of six presets. The price covers only pieces you still need. **僅看已擁有 / Owned only** also limits random outfits.
 - **造型 / Look** in setup, ranked, ARAM and room lobbies equips unlocked pieces without spending coins. Changing an outfit in a room sends a fresh pick and clears your ready flag.
-- Rank, the last 20 matches, looks, Arcana and builds save automatically in this browser. Older accessories move into their matching slots. Each origin keeps separate progress, including Pages, LAN and Tailscale. If the browser blocks storage or the save is unreadable, new progress lasts for this session only.
+- Rank, the last 20 matches, looks, Arcana and builds save automatically in this browser. Older accessories move into their matching slots. Each origin keeps a separate guest save, including Pages, LAN and Tailscale. If the browser blocks storage or the save is unreadable, new progress lasts for this session only.
+
+### 帳號與雲端同步 · Account and cloud saves · 账号与云端同步
+
+在大廳或設定點選帳號，用 Google 登入即可同步蛙幣、段位、造型、備戰與最近 20 場戰績。首次登入會合併訪客進度。離線時照常儲存，連線後自動同步，也可點「立即同步」。登出會回到本機訪客存檔。暱稱會出現在公開戰報，第一次登入時若尚未設定，會先採用 Google 顯示名稱。可在帳號面板更改。詳見[隱私權政策](https://honor-of-naiwa.stmharry.io/privacy)。
+
+Open **Account** on Home or in Settings. The first Google sign-in merges your guest progress with your cloud save. Changes save locally and sync after reconnecting. **Sync now** pulls the latest progress. Signing out restores the original guest save and keeps a separate local copy of the account. Match reports show your nickname. If you have not set one, the game suggests your Google display name. You can edit it before playing.
+
+在大厅或设置打开账号，用 Google 登录即可同步蛙币、段位、造型、备战和最近 20 场战绩。首次登录会合并游客进度。离线时照常保存，联网后自动同步，也可点“立即同步”。退出登录后回到本机游客存档。昵称会出现在公开战报，若尚未设置会先使用 Google 显示名称。可在账号面板更改。
 
 ## 奶氏家族點名歌 · Music
 
@@ -300,7 +308,7 @@ Each match shuffles new scripts in Traditional Chinese, Simplified Chinese and E
 Leave the TV on **Auto-follow**. After a finished game, an unattended report gives way to the party board after 18 seconds. Standings rotate every eight seconds. Pick a category to pause, or press **Play** to resume. With reduced motion enabled, rotation starts paused. Pick a name to see a related report or open **History** to choose a game. The next match takes over automatically. A TV pinned to one room stays with that room.
 
 - The host keeps up to **200 completed LAN games** across restarts at `~/.local/share/milky-honor/matches.json`. Solo games and unfinished rooms stay out of the archive. Only one running host should write to this account’s archive. To keep this session in memory and leave the existing file untouched, start with `MILKY_HISTORY=off npm run lan`.
-- Standings reset at **04:00 in the host’s local time**. The archive stays available. Use distinct, consistent nicknames. Matching ignores case. Two people using the same name in a game are excluded from that game's individual rankings. A seat that began with a person still counts after AI takeover. Bot-only seats do not rank.
+- Standings reset at **04:00 in the host’s local time**. The archive stays available. Signed-in players on the account host are grouped by an opaque game ID. Guests are grouped separately by nickname, ignoring case. Two seats sharing an account or two guests with the same name are excluded from that game's individual rankings. A seat that began with a person still counts after AI takeover. Bot-only seats do not rank.
 - Anyone who can reach the host can read the reports, including names, match times, builds and results. Use a trusted network and names everyone is happy to share. The host exposes read-only `GET /history`, `GET /history?id=<report-id>` and `GET /leaderboard`. They work from the host and the [Pages TV screen](https://www.stmharry.io/MilkyHonor/?spectate=1) connected to that host over WSS. The offline cache excludes these responses. No match data is published with the static site.
 
 主機將最近 200 場已完成的連線戰報存到使用者家目錄。能連到主機的人都可查閱暱稱和成績，請只在可信任的網路開房。使用 `MILKY_HISTORY=off npm run lan` 可改成只在記憶體保留本次戰報。
@@ -354,6 +362,14 @@ Send the UTF-8 JSON body within five seconds and keep it at or below 2 KiB. Publ
 Fly deployments are manual. Keep the optional `FISH_AUDIO_API_KEY` in Fly secrets. For an authorized release, use a clean checkout of the selected commit, run `flyctl deploy --ha=false --build-arg GIT_REV="$(git rev-parse HEAD)"`, then verify `/health` and the revision in `/build.json`.
 
 [fly.toml](fly.toml) keeps rooms together on one Machine in `iad`. The first request wakes an idle host. Finish matches before deploying because a restart closes active rooms. The 1 GB `milky_data` volume retains `/data/.local/share/milky-honor/matches.json` and the speech cache in `/data/tts`. Check [host health](https://honor-of-naiwa.stmharry.io/health) for the current version.
+
+### Google 登入設定 · Optional Google sign-in
+
+在主機設定下列三個環境變數，並在 Google 登記完整的 HTTPS 回呼網址。缺少任一項時登入入口會隱藏，訪客對戰不受影響。請勿將密鑰放進網頁、建置參數或版本庫。
+
+1. Register a Google web client with the exact redirect URI `https://honor-of-naiwa.stmharry.io/auth/google/callback`. For a private deployment use the first HTTPS hostname in `MILKY_HOSTS`. The host serves the bilingual policy at `/privacy`.
+2. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a separate, persistent random `AUTH_SESSION_SECRET` in the server environment only. Omitting any one hides sign-in. The button uses the local [Google branding asset](https://developers.google.com/identity/branding-guidelines). The game loads no provider scripts.
+3. Use a single server process and a private persistent volume. `AUTH_DATA_DIR` defaults to `$HOME/accounts` (`/data/accounts` on Fly). Keep it outside the website. The service creates the directory with mode `0700` and files with `0600`. It issues 30-day sessions that can be revoked by signing out. Guest LAN and Tailscale hosts need no Google configuration.
 
 ## Private Tailscale hosting and Pages
 
