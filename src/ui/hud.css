@@ -28,7 +28,7 @@
   --well: var(--ui-well);
   --panel: var(--ui-panel);
   --fine: 1px solid var(--ui-rule);
-  --edge: 1px solid var(--rim);
+  --hud-edge: 1px solid var(--rim);
   --shade: 0 2px 7px #00112265, inset 0 0 0 2px #061d299c, inset 0 0 0 3px #ffda8826;
   --gap: clamp(5px, 1.6vh, 12px);
   --top: max(var(--safe-top), var(--gap));
@@ -143,7 +143,7 @@
 }
 .mh-map,
 .mh-root :is(.mh-score, .mh-wallet, .mh-tools button, .mh-quick button, .mh-dialog) {
-  border: var(--edge);
+  border: var(--hud-edge);
   background: var(--panel);
   box-shadow: var(--shade);
 }
@@ -1404,7 +1404,7 @@
 }
 .mh-market .mh-shop-actions .mh-order {
   color: #ffe8b4;
-  border: var(--edge);
+  border: var(--hud-edge);
   border-radius: 7px;
   max-width: 46%;
   background: #124151;

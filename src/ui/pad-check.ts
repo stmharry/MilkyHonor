@@ -87,13 +87,13 @@ export class PadCheck {
     const profile = pad.faceProfile
     const calibrate = tr('校準 ABXY', 'Calibrate ABXY', '校准 ABXY')
     const actions = profile
-      ? '<button class="ui-action" data-pad-calibrate></button>' +
-        '<button class="ui-action" data-pad-reset hidden>' +
+      ? '<button class="ui-btn--secondary" data-pad-calibrate></button>' +
+        '<button class="ui-btn--ghost" data-pad-reset hidden>' +
         tr('重設預設', 'Restore defaults', '恢复默认') +
         '</button>'
       : ''
     body.innerHTML =
-      '<div class="pad-check-actions"><button class="ui-action" data-pad-check></button>' +
+      '<div class="pad-check-actions"><button class="ui-btn--secondary" data-pad-check></button>' +
       actions +
       '</div><div data-pad-manual>' +
       padGuide(pad.layout) +

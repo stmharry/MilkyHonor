@@ -63,7 +63,7 @@ function status(lang: Lang, { phase, reason }: Readonly<AccountState>) {
 export function accountBadge(button: HTMLButtonElement, lang: Lang): () => void {
   const label = tx(lang, '帳號', 'Account', '账号')
   const guest = button.hasAttribute('data-account-settings')
-    ? tx(lang, 'Google 登入', 'Google sign-in', 'Google 登录')
+    ? tx(lang, 'Google 帳戶', 'Google Account', 'Google 账号')
     : label
   button.innerHTML = `${portrait}<bdi class="account-label"></bdi><span class="account-status" aria-hidden="true"></span>`
   button.setAttribute('aria-haspopup', 'dialog')
@@ -112,7 +112,7 @@ function currentName() {
 export function openAccount(lang: Lang): HTMLDialogElement {
   const t = (tw: string, en: string, cn: string) => tx(lang, tw, en, cn)
   const panel = promptBox(
-    '奶蛙榮耀 · Honor of Naiwa',
+    t('帳號', 'Account', '账号'),
     `<div class="account-identity">
       ${portrait}
       <div>
@@ -122,21 +122,23 @@ export function openAccount(lang: Lang): HTMLDialogElement {
         </div>
       </div>
     </div>
-    <p>${t('跨裝置同步金幣、段位、造型與備戰配置。', 'Sync coins, rank, skins and loadouts across devices.', '跨设备同步金币、段位、皮肤和备战配置。')}</p>
-    <button type="button" data-account-login hidden><img src="./google-g.svg" alt="" width="20" height="20">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
+    <p>${t('跨裝置同步金幣、段位、造型與備戰。', 'Sync coins, rank, looks and loadouts across devices.', '跨设备同步金币、段位、造型和备战。')}</p>
+    <button type="button" class="ui-google-btn" data-account-login hidden><img src="./google-g.svg" alt="" width="20" height="20">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
     <div class="account-edit" hidden>
       <label>${t('遊戲暱稱', 'Game nickname', '游戏昵称')}<input type="text" data-account-name maxlength="14" autocomplete="off" enterkeyhint="done" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>
       <small role="alert" hidden>${t('暱稱含有無法使用的字元', 'This nickname contains unsupported characters.', '昵称含有不可用的字符')}</small>
     </div>
     <footer>
       <a href="https://honor-of-naiwa.stmharry.io/privacy" target="_blank" rel="noopener noreferrer">${icon('shield', 16)}${t('隱私權政策', 'Privacy policy', '隐私政策')}</a>
-      <button type="button" class="ui-action" data-account-logout hidden>${icon('exit', 18)}${t('登出', 'Sign out', '退出登录')}</button>
-      <button type="button" class="ui-action bronze" data-account-sync hidden>${t('立即同步', 'Sync now', '立即同步')}</button>
+      <button type="button" class="ui-btn ui-btn--secondary" data-account-logout hidden>${icon('exit', 18)}${t('登出', 'Sign out', '退出登录')}</button>
+      <button type="button" class="ui-btn ui-btn--primary" data-account-sync hidden>${t('立即同步', 'Sync now', '立即同步')}</button>
     </footer>`,
     'account-panel',
   )
   panel.dataset.accountPanel = ''
-  panel.querySelector('header')!.insertAdjacentHTML('afterbegin', '<img src="./app-192.png" alt="">')
+  const title = panel.querySelector('h2')!
+  title.insertAdjacentHTML('beforebegin', '<img src="./app-192.png" alt="">')
+  title.insertAdjacentHTML('afterend', '<small>奶蛙榮耀 · Honor of Naiwa</small>')
   const showPortrait = bindPortrait(panel)
   const name = panel.querySelector<HTMLElement>('.account-name')!
   const message = panel.querySelector<HTMLElement>('[data-account-state]')!

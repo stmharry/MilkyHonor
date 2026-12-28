@@ -46,3 +46,213 @@
     flex-basis: 100%;
   }
 }
+
+/* Ranked shares the seat and turn headings, leaving the full width below
+   both teams for the selected hero, local editors and commit action. */
+.ml-lobby [data-queue-draft='ranked']:has(.ml-turns) {
+  --draft-heading: max(2em, 26px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-head {
+  flex-wrap: nowrap;
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-head :is(.ml-note, .ml-error) {
+  font-size: max(12px, .92em);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-tally {
+  flex: none;
+  font-size: max(12px, .95em);
+  gap: .5em;
+  color: var(--ui-red);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-tally span {
+  margin-inline-start: .5em;
+}
+.ml-lobby .ml-tally [aria-current='step'] {
+  padding: .3em .5em;
+  border: 1px solid currentColor;
+  border-radius: var(--ui-pill-radius);
+  background: var(--ui-glass-pill);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-table .ml-team {
+  grid-template-rows: var(--draft-heading) repeat(5, minmax(0, 1fr));
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-banner span {
+  font-size: max(12px, .88em);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-team .ml-seat {
+  /* Ranked seats are read-only. Let them track the three roster rows. */
+  min-height: 0;
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-seat .ml-seat-info {
+  font-size: max(12px, 1em);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-seat .ml-lane {
+  font-size: max(12px, .85em);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-turns {
+  grid-template-rows: var(--draft-heading) minmax(0, 1fr);
+  padding-inline: 0;
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-clock {
+  border-radius: var(--ui-pill-radius);
+  padding-block: .1em;
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-banning .ml-your-turn {
+  color: var(--ui-red);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-hero {
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  container: draft-card / size;
+  min-width: var(--tap);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-hero .ml-portrait {
+  min-height: 0;
+  flex: 1;
+  height: auto;
+}
+.ml-lobby .ml-hero strong {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 100%;
+  background: var(--ui-well);
+  color: var(--ml-ivory);
+  min-height: 1.7em;
+  /* Five Han characters fit on one line even when desktop type scales up. */
+  font-size: max(12px, min(.86em, 18cqw));
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.ml-lobby .ml-hero strong:lang(en) {
+  min-height: 2.5em;
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-hero .ml-icon {
+  top: 0;
+  bottom: auto;
+  border-radius: 0 0 0 var(--ui-badge-radius);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-hero[aria-pressed='true'] {
+  --accent: var(--ml-brass);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.ml-lobby [data-queue-draft='ranked'] .ml-banning .ml-hero[aria-pressed='true'] {
+  --accent: var(--ui-red);
+}
+.ml-lobby .ml-hero[aria-pressed='true'] strong {
+  color: var(--ui-well);
+  background: var(--accent);
+}
+/* Only abbreviate when the tile cannot fit a full caption at the 12px floor.
+   An em threshold would shorten names again as the desktop type grows. */
+@container draft-card (max-width: 63px) or (max-height: 59px) {
+  .ml-lobby .ml-hero strong:lang(en),
+  .ml-lobby .ml-hero strong {
+    min-height: 1.36em;
+  }
+  .ml-lobby .ml-hero strong span {
+    display: none;
+  }
+  .ml-lobby .ml-hero strong::after {
+    content: attr(data-short);
+    letter-spacing: -.035em;
+  }
+}
+.ml-lobby .ml-draft-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ml-gap);
+  border-top: 1px solid var(--ml-edge);
+  padding-top: var(--ml-gap);
+}
+.ml-lobby .ml-draft-selection {
+  display: grid;
+  flex: 1;
+  gap: .15em;
+  color: var(--ml-mist);
+}
+.ml-lobby .ml-draft-selection strong {
+  color: var(--ml-brass);
+  font-size: 1.15em;
+}
+.ml-lobby .ml-draft-actions button {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding-inline: .8em;
+  font-size: max(12px, 1em);
+}
+.ml-lobby .ml-draft-actions [data-draft-confirm] {
+  flex: 0 0 30%;
+  font-size: max(12px, 1.1em);
+  line-height: 1.12;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+@container (min-width: 440px) and (max-height: 520px) {
+  .ml-lobby [data-queue-draft='ranked'] .ml-table {
+    grid-template-rows: minmax(172px, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(clamp(280px, 56%, 312px), 2.4fr) minmax(0, 1fr);
+  }
+  .ml-lobby [data-queue-draft='ranked'] .ml-turns {
+    gap: 2px;
+  }
+  .ml-lobby .ml-draft-actions {
+    padding-top: 0;
+    border: 0;
+  }
+}
+@container (max-width: 700px) {
+  .ml-lobby .ml-draft-actions button {
+    padding-inline: .44em;
+    gap: .22em;
+  }
+  .ml-lobby .ml-draft-actions .ml-icon {
+    display: none;
+  }
+  .ml-lobby .ml-draft-selection strong {
+    font-size: 1em;
+  }
+  .ml-lobby .ml-draft-actions [data-draft-confirm] {
+    font-size: 1em;
+    flex-basis: 34%;
+  }
+}
+@container (max-width: 520px) and (max-height: 509px) {
+  .ml-lobby [data-queue-draft='ranked'] .ml-head .ml-note {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container (max-width: 485px) and (min-height: 510px) {
+  .ml-lobby [data-queue-draft='ranked'] .ml-head {
+    flex-wrap: wrap;
+  }
+  .ml-lobby .ml-draft-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(var(--tap), 1fr));
+  }
+  .ml-lobby .ml-draft-selection {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: .5em;
+  }
+  .ml-lobby .ml-draft-actions [data-draft-confirm] {
+    grid-column: 1 / -1;
+  }
+}
+@container ml-desktop (min-width: 1100px) and (min-height: 640px) {
+  .ml-lobby [data-queue-draft='ranked']:has(.ml-turns) {
+    --draft-heading: var(--tap);
+  }
+  .ml-lobby .ml-draft-actions button {
+    min-height: max(var(--tap), 2.8em);
+  }
+}

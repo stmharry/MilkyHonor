@@ -114,23 +114,6 @@ const pins:Record<Accessory|'none',string>={
 }
 export const pin=(id:Accessory|'none')=>`<svg viewBox="0 0 48 48" fill="none" stroke="#ffefa8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${pins[id]}</svg>`
 
-export function crest(tier:number) {
-  const color=['#ec975d','#c9dfff','#ffce4e','#6feed1','#5fbbff','#ce91ff','#ffe991'][tier]
-  const wing=`<path d="M88 52L4 17 24 51 53 60 21 56 43 77 64 78 46 84 78 99Z" fill="${color}" stroke="#fff2c6" stroke-width="2"/>
-    <path d="M87 61L4 17 28 42 57 55 24 51 55 61 22 56 55 72 78 77 46 84 79 88Z" fill="#461c39" opacity=".45"/>`
-  return `<svg class="crest" viewBox="0 0 220 140" aria-hidden="true">
-    <circle cx="110" cy="70" r="66" fill="none" stroke="${color}" stroke-opacity=".5" stroke-dasharray="2 5"/>
-    ${wing}<g transform="translate(220 0) scale(-1 1)">${wing}</g>
-    <path fill="#172636" stroke="#ffe79f" stroke-width="3" d="M110 9L160 35 154 91 110 128 66 91 60 35Z"/>
-    <path fill="${color}" d="M110 14L155 37 149 89 110 121 71 89 65 37Z"/>
-    <path fill="#061d35" opacity=".45" d="M110 121L149 89 155 37 110 101 65 37 71 89Z"/>
-    <path fill="#173344" d="M110 25L144 47 138 82 110 107 82 82 76 47Z"/>
-    <path fill="${color}" d="M110 33L136 64 110 98 84 64Z"/>
-    <path fill="#fff5d6" d="M110 33L104 61 84 64ZM110 43L115 59 131 64 115 69 110 85 105 69 89 64 105 59Z"/>
-    <path fill="#1e183e" opacity=".4" d="M136 64L110 98 119 70Z"/>
-  </svg>`
-}
-
 export function radar(labels:string[],values:number[],axes:number[]) {
   const point=(i:number,r:number)=>[170+Math.sin(i*Math.PI/3)*r,118-Math.cos(i*Math.PI/3)*r]
   const polygon=(r:number,shape?:number[])=>labels.map((_,i)=>point(i,r*(shape?.[i]??1)).join(',')).join(' ')

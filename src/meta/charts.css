@@ -1,17 +1,16 @@
 /* A single palette for a player's own side, regardless of spawn colour. */
 .mh-result,
 .mh-rank {
-  --us: #69e7cd;
-  --them: #ff9786;
-  --ahead: #319c94;
-  --behind: #cf665c;
-  --track: #0118229c;
-  --well-border: 1px solid #a5e5df29;
+  --us: var(--ui-jade);
+  --them: var(--ui-red);
+  --ahead: color-mix(in srgb, var(--us) 66%, var(--ui-well));
+  --behind: color-mix(in srgb, var(--them) 78%, var(--ui-well));
+  --track: var(--ui-well);
 }
 .mh-meta .split {
   display: block;
   height: 6px;
-  border-radius: 12px;
+  border-radius: var(--ui-pill-radius);
   background: linear-gradient(
     to right,
     var(--us),
@@ -19,7 +18,7 @@
     var(--behind) var(--share),
     var(--them)
   );
-  box-shadow: 0 0 0 1px #0004;
+  box-shadow: 0 0 0 1px var(--ui-line);
 }
 .mh-meta .split.empty-total {
   background: var(--track);
@@ -45,9 +44,9 @@
 }
 .mh-result :is(.compare, .gold-plot, .chart-teams section),
 .mh-rank .recent-form {
-  border: var(--well-border);
-  border-radius: clamp(9px, 1.3dvh, 16px);
-  background: linear-gradient(150deg, #34887517, #01142165 80%);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  background: color-mix(in srgb, var(--ui-well) 60%, transparent);
 }
 .mh-result :is(.compare, .gold-plot) {
   display: grid;
@@ -63,7 +62,7 @@
 }
 .mh-result .compare h4 {
   padding-bottom: 0.35em;
-  border-bottom: var(--edge);
+  border-bottom: 1px solid var(--ui-rule);
 }
 .mh-result :is(.compare h4 span:first-child, .compare-row b:first-child, .gold-plot b:first-of-type) {
   color: var(--us);
@@ -80,7 +79,7 @@
   font-size: clamp(12px, 1.97dvh, 1.02em);
 }
 .mh-result .compare-row span {
-  font-size: 0.92em;
+  font-size: max(12px, 0.92em);
 }
 .mh-result .compare-row b:last-of-type {
   text-align: right;
@@ -101,11 +100,11 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: var(--muted);
-  font-size: 0.8em;
+  color: var(--ui-subtle);
+  font-size: max(12px, 0.8em);
 }
 .mh-result .gold-plot b {
-  font-weight: 600;
+  font-weight: 650;
 }
 .mh-result .gold-plot b::before {
   content: '';
@@ -140,8 +139,6 @@
 }
 .mh-result .chart-controls {
   flex: none;
-  display: flex;
-  gap: clamp(3px, 0.55vw, 10px);
   width: min(100%, 700px);
   align-self: center;
 }
@@ -150,8 +147,7 @@
   padding: 0 0.2em;
   min-width: var(--tap);
   min-height: var(--tap);
-  border-radius: 99px;
-  font-size: 0.94em;
+  font-size: max(12px, 0.94em);
 }
 .mh-result .chart-teams {
   flex: 1;
@@ -183,17 +179,17 @@
   gap: 0.5em 0.7em;
   padding: 0.6em;
   min-height: 4.5em;
-  border-bottom: var(--edge);
+  border-bottom: 1px solid var(--ui-rule);
 }
 .mh-result .player-bar:last-child {
   border-bottom: none;
 }
 .mh-result .player-bar.personal {
-  background: linear-gradient(90deg, #efbf5e22, #efbf5e05);
-  box-shadow: inset 3px 0 var(--brass);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ui-gold) 13%, transparent), transparent);
+  box-shadow: inset 3px 0 var(--ui-gold);
 }
 .mh-result .player-bar.personal bdi {
-  color: var(--brass);
+  color: var(--ui-gold);
 }
 .mh-result .player-bar .face {
   grid-area: portrait;
@@ -214,7 +210,7 @@
 }
 .mh-result .bar-id .medal {
   flex: none;
-  font-size: 0.74em;
+  font-size: max(11px, 0.74em);
 }
 .mh-result .player-bar strong {
   grid-area: number;
@@ -225,32 +221,32 @@
   text-align: right;
   min-width: 3.75em;
   color: var(--tint);
-  font-weight: 680;
+  font-weight: 650;
 }
 .mh-result .bar-gauge {
   grid-area: bar;
   height: clamp(6px, 1.1dvh, 12px);
   background: var(--track);
   overflow: hidden;
-  border-radius: 7px;
+  border-radius: var(--ui-pill-radius);
 }
 .mh-result .bar-gauge i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(to right, color-mix(in srgb, var(--tint) 48%, #102737), var(--tint));
+  background: linear-gradient(to right, color-mix(in srgb, var(--tint) 48%, var(--ui-well)), var(--tint));
 }
 .mh-result .chart-teams section:has(.player-bar:only-of-type) .player-bar {
   max-height: 9em;
 }
 .mh-rank .recent-form {
-  color: var(--brass);
+  color: var(--ui-gold);
   display: grid;
   grid-template-columns: 1.1fr 1fr;
   gap: 1.15em;
   padding: 0.8em;
   margin-bottom: var(--gap);
-  font-size: 0.9em;
+  font-size: max(12px, 0.9em);
 }
 .mh-rank .recent-form > div {
   display: flex;
@@ -272,7 +268,7 @@
   height: 100%;
   flex: auto;
   max-width: 1.2em;
-  border-radius: 2px;
+  border-radius: var(--ui-badge-radius);
 }
 .mh-rank .form-marks .won {
   background: var(--us);
@@ -288,7 +284,7 @@
     grid-template-rows: minmax(215px, 1fr);
   }
   .mh-result .team-summary {
-    grid-template-rows: minmax(132px, 1.68fr) minmax(78px, 1fr);
+    grid-template-rows: minmax(137px, 1.68fr) minmax(74px, 1fr);
     gap: 4px;
   }
   .mh-result :is(.compare, .gold-plot) {
@@ -299,14 +295,14 @@
     padding-bottom: 2px;
   }
   .mh-result .compare-row {
-    font-size: 11px;
+    font-size: 12px;
     row-gap: 1px;
   }
   .mh-result .compare-row i {
     height: 4px;
   }
   .mh-result .gold-plot div {
-    font-size: 10px;
+    font-size: 12px;
   }
   .mh-result .chart-teams section {
     padding: 0 4px;
@@ -357,7 +353,7 @@
   .mh-result .bar-gauge {
     height: 5px;
   }
-  .mh-result .tabs button {
+  .mh-result .ui-tabs-bar button {
     padding-inline: 0.5em;
     min-width: var(--tap);
   }
@@ -412,11 +408,11 @@
   .mh-meta.mh-result header h2 {
     display: none;
   }
-  .mh-result .tabs {
+  .mh-result .ui-tabs-bar {
     margin-right: auto;
   }
   .mh-result .chart-controls button {
-    font-size: clamp(10px, 3.15vw, 13px);
+    font-size: clamp(12px, 3.15vw, 13px);
     padding: 0 0.08em;
   }
   .mh-result .chart-controls button:first-child {

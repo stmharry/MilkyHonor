@@ -21,7 +21,7 @@ import type { Showcase } from '../view/showcase.ts'
 import { popups, skills } from './dialog.ts'
 import { icon } from './icons.ts'
 import { heroGrid, laneFilters, type Filter } from './roster.ts'
-import { lanes, portrait, roles, spells } from './words.ts'
+import { lanes, modes, portrait, roles, spells } from './words.ts'
 import './draft.css'
 
 type Phase = 'ban' | 'pick' | 'ready'
@@ -178,10 +178,6 @@ export class Draft {
     this.draw()
   }
 
-  private lookButton() {
-    return `<button data-quick-open aria-haspopup="dialog">${icon('wardrobe', 22)}${this.t('造型', 'Look')}</button>`
-  }
-
   private teams() {
     const l = prefs.lang,
       t = this.t,
@@ -197,16 +193,20 @@ export class Draft {
         </div>`
       }).join('')}
     </div>`
+    return `<div class="bp-teams">${side(0)}${side(1)}</div>`
+  }
+
+  private readyControls() {
+    const l = prefs.lang, t = this.t
     const spell = t('召喚師技能', 'Summoner spell', '召唤师技能')
-    return `<div class="bp-teams">${side(0)}${side(1)}</div>
-      <div class="bp-ready">
+    return `<div class="bp-ready">
         <label title="${spell}">${icon(this.spell, 22)}${picker(
           spell,
           'name="spell"',
           SPELLS.map((value) => ({ value, label: tr(l, spells[value]), mark: icon(value, 26) })),
           this.spell,
         )}</label>
-        ${this.lookButton()}
+        <button class="ui-btn ui-btn--ghost" data-switch="1">${t('改選', 'Switch', '改选')}</button>
       </div>`
   }
 
@@ -233,15 +233,14 @@ export class Draft {
       ready = phase === 'ready'
     const steps = [t('禁用', 'Ban'), t('選角', 'Pick', '选角'), t('整備', 'Prepare', '整备')]
     const action = ban
-      ? t('確認禁用', 'Ban hero', '确认禁用')
+      ? t('確認禁用', 'Confirm ban', '确认禁用')
       : ready
-        ? t('進入峽谷', 'Enter canyon', '进入峡谷')
+        ? t('開始戰鬥', 'Fight', '开始战斗')
         : t('鎖定英雄', 'Lock in', '锁定英雄')
     const note = ban
       ? t('雙方各禁用一位英雄', 'Each team bans one hero', '双方各禁用一位英雄')
       : t('我走', 'My lane', '我走') + ' · ' + tr(l, lanes[this.lane])
     const back = t('返回大廳', 'Back to home', '返回大厅')
-    const detail = t('技能', 'Abilities')
     const loadout = this.meta.loadout(id, 'classic', this.lane)
     const history = this.banned
       .map((k, i) => `<span class="bp-ban-${i}">${icon('lock', 15)}${tr(l, heroes[k].name)}</span>`)
@@ -249,8 +248,8 @@ export class Draft {
     this.el.dataset.phase = phase
     this.el.innerHTML = `
       <header class="bp-top">
-        <button data-exit="1" aria-label="${back}">${icon('back', 23)}</button>
-        <strong>${t('排位徵召', 'Ranked draft', '排位征召')}</strong>
+        <button class="ui-btn ui-btn--ghost" data-exit="1" aria-label="${back}">${icon('back', 23)}</button>
+        <strong>${t('排位練習', 'Ranked practice', '排位练习')}</strong>
         <nav>${steps.map((v, i) => `<span ${phase === ['ban', 'pick', 'ready'][i] ? 'aria-current="step"' : ''}><i>${i + 1}</i>${v}</span>`).join('')}</nav>
         <b>${icon('ranked', 24)}${this.meta.rank()}</b>
         ${soloAI()}
@@ -258,18 +257,19 @@ export class Draft {
       <div class="bp-board">${this.board()}</div>
       <aside class="bp-caption" aria-live="polite">
         <strong>${!this.selected ? t('選擇禁用英雄', 'Choose a ban', '选择禁用英雄') : tr(l, h.name)}</strong>
-        <small>${this.selected ? tr(l, h.title) + ' · ' + tr(l, roles[h.role]) : t('本機對戰 · 5v5', 'Offline · 5v5', '本机对战 · 5v5')}</small>
+        <small>${this.selected ? tr(l, h.title) + ' · ' + tr(l, roles[h.role]) : tr(l, modes.classic) + ' · ' + t('本機對戰 · 5v5', 'Offline · 5v5', '本机对战 · 5v5')}</small>
       </aside>
-      <button data-help="1" aria-label="${detail}">${icon('info', 25)}</button>
       <footer class="bp-bottom">
-        ${
-          ready
-            ? `<button data-edit="1"><b>${t('出裝', 'Build', '出装')}</b>${loadout.build.map((k) => `<span data-plan="${k}" title="${tr(l, items[k].name)}">${icon('item-' + k, 28)}</span>`).join('')}${icon('right', 16)}</button>
-          <button data-switch="1">${t('改選', 'Switch', '改选')}</button>`
-            : `<div class="bp-call">${icon(ban ? 'lock' : this.lane, 22)}<strong>${note}</strong></div>
-          <div class="bp-bans">${history}</div>${ban ? '' : this.lookButton()}`
-        }
-        <button data-confirm="${phase}" ${this.selected ? '' : 'disabled'}>${action}</button>
+        ${ready ? '' : `<div class="bp-call">${icon(ban ? 'lock' : this.lane, 22)}<strong>${note}</strong></div>
+          <div class="bp-bans">${history}</div>`}
+        <button class="ui-btn ui-btn--secondary" data-help="1" aria-haspopup="dialog">${icon('info')}${t('技能', 'Skills')}</button>
+        ${ban ? '' : `<button class="ui-btn ui-btn--secondary" data-edit="1">
+            ${icon('bag')}${t('備戰', 'Loadout', '备战')}
+            ${ready ? loadout.build.map((k) => `<span data-plan="${k}" title="${tr(l, items[k].name)}">${icon('item-' + k, 28)}</span>`).join('') : ''}
+          </button>
+          <button class="ui-btn ui-btn--secondary" data-quick-open aria-haspopup="dialog">${icon('wardrobe')}${t('造型', 'Looks')}</button>`}
+        ${ready ? this.readyControls() : ''}
+        <button class="ui-btn ${ban ? 'ui-btn--danger' : 'ui-btn--hero'}" data-confirm="${phase}" ${this.selected ? '' : 'disabled'}>${action}</button>
       </footer>`
     this.stage.show(id, loadout)
     this.stage.reframe()

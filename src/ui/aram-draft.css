@@ -49,42 +49,34 @@ body[data-page='aram-draft'] #spot {
   height: 1.45em;
   flex: none;
 }
-.aram-draft :is(button, label) {
-  justify-content: center;
-  border-radius: var(--ui-radius);
-  border: 1px solid #efc77eb3;
-  background: var(--ui-button);
-  color: #ffebbf;
-  white-space: normal;
-  text-wrap: balance;
-}
 .aram-top,
 .aram-bottom {
   padding-inline: var(--pad);
   gap: 1em;
-  background: linear-gradient(110deg, #062638f7, #134755f7 46%, #042434f7);
-  box-shadow: 0 0 1.6em #051d2e66;
+  background: var(--ui-panel);
 }
 .aram-top {
   grid-area: header;
   padding-top: var(--safe-top);
-  border-bottom: 1px solid #eac5789e;
+  border-bottom: 1px solid var(--ui-rule);
 }
-.aram-top > button {
-  height: max(var(--tap), 80%);
-  max-height: max(var(--tap), 3em);
+.aram-top [data-aram-back] {
+  flex: none;
+  width: clamp(var(--tap), 8.5dvh, 56px);
   aspect-ratio: 1;
-  border-radius: 50%;
+  padding: 0;
+}
+.aram-top [data-difficulty-bonus] {
+  font-size: clamp(12px, .82em, 16px);
 }
 .aram-top h1 {
-  font: 900 1.5em var(--display);
-  color: var(--edge);
+  font: 800 1.32em var(--display);
 }
 .aram-top b {
-  border-left: 1px solid #a0d6de73;
-  padding-left: 0.9em;
-  color: #a5f4f0;
-  font-size: 1.1em;
+  padding: .3em .7em;
+  color: var(--ui-jade);
+  background: var(--ui-glass-pill);
+  border-radius: var(--ui-pill-radius);
 }
 .aram-hand {
   grid-area: hand;
@@ -107,32 +99,18 @@ body[data-page='aram-draft'] #spot {
   margin-bottom: 0.14em;
   text-wrap: balance;
 }
-.aram-title button {
-  height: clamp(35px, 8dvh, 54px);
-  padding: 0 0.72em;
-  border-radius: 2em;
-  background: #072939db;
-}
 .aram-draft [data-aram-reroll] {
   grid-row: 3;
-  background: linear-gradient(#1c757e, #094856);
-  box-shadow: inset 0 0 0 2px #1b5569, 0 2px 7px #02131eb3;
-  border-color: #9af3ed;
-  color: #edfffc;
-  height: clamp(38px, 10dvh, 68px);
+  height: clamp(var(--tap), 10dvh, 68px);
   padding-inline: 1.15em;
   font-size: 1.18em;
 }
 .aram-draft [data-aram-reroll] b {
   font-variant-numeric: tabular-nums;
-  color: #b2fff5;
+  color: var(--ui-jade);
   margin-left: 0.32em;
   padding-left: 0.7em;
-  border-left: 1px solid #9cebdf66;
-}
-.aram-draft [data-aram-reroll]:disabled {
-  filter: grayscale(0.88);
-  opacity: 0.8;
+  border-left: 1px solid var(--ui-line);
 }
 .aram-board {
   grid-area: board;
@@ -142,17 +120,17 @@ body[data-page='aram-draft'] #spot {
   gap: var(--gap);
   margin: var(--gap) 0 var(--gap) var(--pad);
   padding: var(--gap) calc(var(--gap) * 1.6);
-  border: 1px solid #f6cb8099;
-  border-radius: 0.8em;
-  background: linear-gradient(145deg, #114856f5, #092737fa 75%);
-  box-shadow: inset 0 0 0 3px #05213499, 0 4px 22px #04253880;
+  border: 1px solid var(--ui-rim);
+  border-radius: var(--ui-panel-radius);
+  background: var(--ui-panel);
+  box-shadow: var(--ui-shadow);
 }
 .aram-board h3 {
-  font-size: 1.09em;
-  color: var(--edge);
+  font-size: 1em;
+  color: var(--ui-gold);
 }
 .aram-board h3:first-child {
-  color: #acf1f3;
+  color: var(--ui-blue);
 }
 .aram-board h3::after {
   content: '';
@@ -163,7 +141,8 @@ body[data-page='aram-draft'] #spot {
 }
 .aram-board h3 small {
   order: 1;
-  color: #ffedc1;
+  color: var(--ui-subtle);
+  font-size: max(12px, .9em);
   font-weight: 600;
 }
 .aram-row {
@@ -178,9 +157,9 @@ body[data-page='aram-draft'] #spot {
   grid-template-rows: minmax(0, 1fr) auto;
   gap: 0;
   justify-content: stretch;
-  border-radius: 0.45em;
-  border: 1px solid #8fdcde5c;
-  background: radial-gradient(ellipse at 50% 78%, var(--aura), #174755 84%);
+  border-radius: var(--ui-radius);
+  border: 1px solid color-mix(in srgb, var(--ui-blue) 36%, transparent);
+  background: radial-gradient(ellipse at 50% 78%, var(--aura), var(--ui-well) 84%);
   overflow: hidden;
   text-align: center;
   white-space: normal;
@@ -193,12 +172,12 @@ body[data-page='aram-draft'] #spot {
   object-fit: contain;
 }
 .aram-card span {
-  font-size: max(11px, .95em);
+  font-size: max(12px, .95em);
   line-height: 1.12;
   padding: 0.22em 0.1em;
   text-wrap: balance;
-  background: #0b3142;
-  color: #dcfaff;
+  background: var(--ui-well);
+  color: var(--ui-blue);
 }
 .aram-card span i {
   font-style: normal;
@@ -207,21 +186,21 @@ body[data-page='aram-draft'] #spot {
   display: none;
 }
 .aram-board button.aram-card {
-  border-color: #f3d08e;
-  box-shadow: inset 0 0 0 2px #ffe7a547;
+  border-color: var(--ui-rim);
+  box-shadow: inset 0 0 0 2px var(--ui-rule);
 }
 .aram-board button.aram-card span {
-  color: #3c290b;
+  color: var(--ui-gold);
   font-weight: 800;
-  background: linear-gradient(110deg, #f1c678, #fff2ba, #efc47e);
+  background: var(--ui-button);
 }
 .aram-empty {
   display: grid;
   place-items: center;
-  border: 1px dashed #82bdc955;
-  border-radius: 0.45em;
-  color: #7bbdc346;
-  background: #031f2a66;
+  border: 1px dashed var(--ui-line);
+  border-radius: var(--ui-radius);
+  color: var(--ui-line);
+  background: var(--ui-well);
 }
 .aram-empty svg {
   width: 2em;
@@ -230,13 +209,13 @@ body[data-page='aram-draft'] #spot {
 .aram-rules {
   padding-top: var(--gap);
   text-align: center;
-  color: #c6e5e8;
-  font-size: 0.96em;
+  color: var(--ui-subtle);
+  font-size: max(12px, 0.96em);
   line-height: 1.4;
 }
 .aram-rules b {
   justify-content: center;
-  color: #fff0c7;
+  color: var(--ui-paper);
   margin-bottom: 0.22em;
 }
 .aram-rules svg + svg {
@@ -245,17 +224,16 @@ body[data-page='aram-draft'] #spot {
 .aram-bottom {
   grid-area: footer;
   padding-bottom: var(--safe-bottom);
-  border-top: 1px solid #eac5789e;
+  border-top: 1px solid var(--ui-rule);
 }
-.aram-bottom :is(button, label) {
-  height: 72%;
-  max-height: 3.45em;
+.aram-bottom > :is(button, label) {
+  height: max(var(--tap), 72%);
   padding-inline: 0.8em;
 }
 .aram-bottom > :not([data-aram-start]) {
   flex: none;
 }
-.aram-bottom button span {
+.aram-bottom [data-aram-prep] span {
   display: flex;
   margin-left: 0.5em;
   gap: 0.18em;
@@ -264,30 +242,37 @@ body[data-page='aram-draft'] #spot {
   width: 1.9em;
   height: 1.9em;
 }
+.aram-spell {
+  border: 1px solid var(--ui-rule);
+  border-radius: var(--ui-radius);
+  background: var(--ui-well);
+  color: var(--ui-gold);
+}
 .aram-spell .game-picker {
   height: 100%;
-  min-width: var(--tap);
+  padding-left: 0;
+  text-align: center;
+  cursor: pointer;
 }
 .aram-bottom [data-aram-start] {
   margin-left: auto;
-  width: 31%;
-  color: var(--ui-primary-text);
+  width: 24%;
+  min-width: max-content;
   font-size: 1.32em;
-  font-weight: 900;
-  border-color: #ffedbb;
-  background: var(--ui-primary);
-  box-shadow: inset 0 0 0 2px #bd8738ae, 0 3px #794125;
 }
 .aram-bottom [data-aram-start] svg {
   width: 1.1em;
 }
-@media (max-width: 700px) {
-  .aram-bottom button span {
+@media (max-width: 760px) {
+  .aram-bottom > :is(button, label) {
+    padding-inline: .55em;
+  }
+  .aram-bottom [data-aram-prep] span {
     display: none;
   }
   .aram-bottom,
   .aram-top {
-    gap: 0.6em;
+    gap: .55em;
   }
 }
 @media (orientation: landscape) and (max-height: 355px) {
@@ -307,7 +292,6 @@ body[data-page='aram-draft'] #spot {
 }
 @media (orientation: landscape) and (max-height: 430px) {
   .aram-card span {
-    font-size: 11px;
     padding-block: 0.12em;
   }
   .aram-card span i:first-child {
@@ -367,9 +351,6 @@ body[data-page='aram-draft'] #spot {
   .aram-title h2 {
     font-size: 1.55em;
   }
-  .aram-title button {
-    height: clamp(34px, 5dvh, 54px);
-  }
   .aram-draft [data-aram-reroll] {
     grid-row: auto;
     height: clamp(39px, 6dvh, 65px);
@@ -379,7 +360,7 @@ body[data-page='aram-draft'] #spot {
   .aram-board {
     margin-inline: var(--pad);
   }
-  .aram-bottom :is(button, label) {
+  .aram-bottom > :is(button, label) {
     padding-inline: 0.48em;
     gap: 0.28em;
   }
@@ -389,25 +370,34 @@ body[data-page='aram-draft'] #spot {
     flex: 1;
   }
 }
-@media (orientation: portrait) and (max-width: 440px) {
-  .aram-bottom [data-quick-open] svg,
-  .aram-bottom [data-aram-start] svg {
+@media (max-width: 520px) {
+  body[data-page='aram-draft'] {
+    --aram-bottom: calc(104px + var(--safe-bottom));
+  }
+  .aram-bottom {
+    flex-wrap: wrap;
+    justify-content: center;
+    align-content: center;
+  }
+  .aram-bottom > :is(button, label) {
+    height: var(--tap);
+  }
+  .aram-bottom [data-aram-start] {
+    flex: none;
+    margin-left: 0;
+  }
+  .aram-top > b,
+  .aram-bottom .ui-btn > svg {
     display: none;
   }
 }
 
-.aram-spell .game-picker {
-  text-align: center;
-  color: var(--ui-gold);
-  cursor: pointer;
-}
 .aram-draft .aram-row .aram-card span {
   white-space: normal;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
 @media (orientation: portrait) and (max-width: 365px) {
-  .aram-bottom [data-aram-prep] > svg,
   .aram-bottom .aram-spell > svg {
     display: none;
   }
@@ -437,9 +427,8 @@ body[data-page='aram-draft'] #spot {
     margin-bottom: 2.2dvh;
     height: clamp(54px, 7.4dvh, 78px);
   }
-  .aram-bottom :is(button, label) {
+  .aram-bottom > :is(button, label) {
     height: clamp(54px, 7.4dvh, 78px);
-    max-height: none;
   }
   .aram-bottom [data-aram-start] {
     width: min(28%, 450px);

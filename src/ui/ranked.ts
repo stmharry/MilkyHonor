@@ -24,12 +24,12 @@ function insignia(lang: Lang, record?: Ranked) {
       record.protection > 100)
   )
     throw new Error('Invalid rank')
-  const level = record ? tier(record.stars) : 0
+  const level = record ? tier(record.stars) : -1
   // Home stays mounted under the dialog. Give this stone its own SVG paint servers.
-  const crest = rankCrest(level).replaceAll('id="rank-', 'id="rq-').replaceAll('#rank-', '#rq-')
+  const crest = rankCrest(level, 'rq')
   if (!record) return crest
   const count = progress(record.stars)
-  const protection = tx(lang, '保星值', 'Protection', '保星值')
+  const protection = tx(lang, '保星值', 'Star protection', '保星值')
   const stars =
     level === ranks.length - 1
       ? icon('star') + ' ' + count
@@ -67,13 +67,16 @@ export function rankedHub(options: HubOptions): HubView {
   const ranked = mode === 'ranked'
   const guest = ranked && !signedIn
   const t = (tw: string, en: string, cn = tw) => tx(lang, tw, en, cn)
-  const title = ranked ? t('線上排位', 'Online Ranked', '在线排位') : tr(lang, modes.aram)
+  const title = ranked
+    ? t('排位賽 · 第 1 賽季', 'Ranked · Season 1', '排位赛 · 第 1 赛季')
+    : tr(lang, modes.aram) + ' · ' + t('好友組隊', 'Party', '好友组队')
+  const matchmaking = t('配對', 'Find Match', '匹配')
   const ladder = t('賽季天梯榜', 'Leaderboard', '赛季天梯榜')
-  const humans = t('僅等待真人', 'Humans only', '仅等待真人')
+  const humans = t('至少兩位真人', 'Wait for another player', '至少两位真人')
   const code = t('組隊碼', 'Party code', '组队码')
   const find = t('開始配對', 'Find Match', '开始匹配')
   const copyLabel = t('複製', 'Copy', '复制')
-  const practice = t('單機排位練習', 'Solo practice', '单机排位练习')
+  const practice = t('排位練習', 'Ranked practice', '排位练习')
   const choices: QueueChoices = {
     primary: ranked ? options.lane : 'fill',
     secondary: 'fill',
@@ -86,52 +89,53 @@ export function rankedHub(options: HubOptions): HubView {
   let refresh: ReturnType<typeof setTimeout> | undefined
 
   const root = document.createElement('dialog')
-  root.className = 'rq-hub'
+  root.className = 'rq-hub ui-modal'
+  root.toggleAttribute('data-guest', guest)
   root.setAttribute('aria-label', title)
   root.innerHTML = `<header class="rq-top">
+    <h2>${icon(ranked ? 'ranked' : 'room')}${title}</h2>
     ${
       ranked
-        ? `<nav role="tablist" aria-label="${title}">
-      <button id="rq-main" role="tab" aria-selected="true" aria-controls="rq-play">${icon('ranked')}${title}</button>
-      <button id="rq-board" role="tab" aria-selected="false" aria-controls="rq-ladder" tabindex="-1" data-queue-leaderboard>${icon('score')}${ladder}</button>
+        ? `<nav class="ui-tabs-bar" role="tablist" aria-label="${title}">
+      <button id="rq-main" role="tab" aria-selected="true" aria-controls="rq-play">${matchmaking}</button>
+      <button id="rq-board" role="tab" aria-selected="false" aria-controls="rq-ladder" tabindex="-1" data-queue-leaderboard>${ladder}</button>
     </nav>`
-        : `<h2>${icon('room')}${title} · ${t('好友組隊', 'Party', '好友组队')}</h2>`
+        : ''
     }
     <span class="rq-count" role="status">…</span>
-    <button class="ui-action" data-queue-retry hidden>${t('重試', 'Retry', '重试')}</button>
-    <button class="ui-close" data-dismiss aria-label="${t('返回', 'Back')}">${icon('close', 20)}</button>
+    <button class="ui-btn ui-btn--secondary" data-queue-retry hidden>${t('重試', 'Retry', '重试')}</button>
+    <button class="ui-close" data-dismiss aria-label="${t('關閉', 'Close', '关闭')}">${icon('close', 20)}</button>
   </header>
-  <div id="rq-play" ${ranked ? 'role="tabpanel" aria-labelledby="rq-main"' : ''}>
+  <div id="rq-play" data-scroll ${ranked ? 'role="tabpanel" aria-labelledby="rq-main"' : ''}>
     <aside class="rq-banner">
       <img src="./art/${ranked ? 'classic' : 'aram'}.webp" alt="">
-      <b>${ranked ? t('第 1 賽季', 'Season 1', '第 1 赛季') : '5v5'}</b>
-      <div class="rq-medal">${ranked ? insignia(lang) : capIcon() + '<h2>' + title + '</h2>'}</div>
+      <div class="rq-medal">${ranked ? insignia(lang) : capIcon() + '<h2>' + tr(lang, modes.aram) + ' · 5v5</h2>'}</div>
     </aside>
     <section class="rq-panel scroll">
       <div class="rq-gate" hidden>
         <h2></h2><p></p>
-        <button class="ui-action" data-queue-login hidden><img src="./google-g.svg" alt="" width="21" height="21">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
+        <button class="ui-google-btn" data-queue-login hidden><img src="./google-g.svg" alt="" width="20" height="20">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
       </div>
       <fieldset class="rq-setup">
         ${ranked ? laneFields(lang, choices) : `<h2>${t('邀請好友', 'Invite friends', '邀请好友')}</h2>`}
-        <div class="rq-ai"><div><strong>${humans}</strong><small></small></div>
-          ${toggle(humans, 'data-queue-humans', false)}
+        <div class="rq-ai"><div><strong>${humans}</strong><small id="rq-ai-hint"></small></div>
+          <div class="ui-segmented">${toggle(humans, 'data-queue-humans aria-describedby="rq-ai-hint"', false)}</div>
         </div>
         <div class="rq-invite">
-          <button class="ui-action" data-queue-create>${icon('room', 22)}${t('建立隊伍', 'Create party', '创建队伍')}</button>
+          <button class="ui-btn ui-btn--secondary" data-queue-create>${icon('room', 22)}${t('建立隊伍', 'Create party', '创建队伍')}</button>
           <input type="text" inputmode="numeric" enterkeyhint="go" maxlength="4" autocomplete="off" data-queue-code aria-label="${code}" placeholder="${code}">
-          <button class="ui-action" data-queue-join disabled>${t('加入', 'Join')}</button>
+          <button class="ui-btn ui-btn--primary" data-queue-join disabled>${t('加入', 'Join')}</button>
         </div>
       </fieldset>
       <div class="rq-party" hidden>
-        <div class="rq-share">${code}<strong></strong><button class="ui-action" data-queue-copy>${copyLabel}</button></div>
+        <div class="rq-share">${code}<strong></strong><button class="ui-btn ui-btn--ghost" data-queue-copy>${copyLabel}</button></div>
         <div class="rq-roster" aria-live="polite"></div>
       </div>
       <p class="rq-error" role="alert" hidden></p>
       <footer>
-        <button class="ui-action" data-queue-practice ${ranked ? '' : 'hidden'}>${practice}</button>
-        <button class="ui-action" data-queue-leave hidden>${t('離開隊伍', 'Leave party', '离开队伍')}</button>
-        <button class="launch" data-queue-find><span>${find}</span></button>
+        <button class="ui-btn ui-btn--secondary" data-queue-practice ${ranked ? '' : 'hidden'}>${practice}</button>
+        <button class="ui-btn ui-btn--danger" data-queue-leave hidden>${t('離開隊伍', 'Leave party', '离开队伍')}</button>
+        <button class="ui-btn ui-btn--hero" data-queue-find data-confirm><span>${find}</span></button>
       </footer>
     </section>
   </div>
@@ -173,7 +177,7 @@ export function rankedHub(options: HubOptions): HubView {
             )
           : t(
               '此伺服器未開放登入，可先單機練習。',
-              'Sign-in is unavailable on this server. Solo practice is open.',
+              'Sign-in is unavailable on this server. You can still practice.',
               '此服务器未开放登录，可先单机练习。',
             )
     }
@@ -199,14 +203,14 @@ export function rankedHub(options: HubOptions): HubView {
   function aiHint() {
     get('.rq-ai small').textContent = choices.allowBots
       ? t(
-          '單人等候 15 秒後由 AI 補滿。',
-          'When solo, AI fills open slots after 15s.',
-          '单人等候 15 秒后由 AI 补满。',
+          '等候 15 秒後可單人開局，由 AI 補位',
+          'After 15 seconds, you can start solo. AI fills the remaining slots.',
+          '等候 15 秒后可单人开局，由 AI 补位',
         )
       : t(
-          '至少兩位真人，其餘由 AI 補滿。',
-          'Wait for 2+ players. AI fills open slots.',
-          '至少两位真人，其余由 AI 补满。',
+          '等到另一位玩家，其餘由 AI 補位',
+          'Wait for another player, then AI fills the remaining slots.',
+          '等到另一位玩家，其余由 AI 补位',
         )
   }
   button('humans').onchange = () => {

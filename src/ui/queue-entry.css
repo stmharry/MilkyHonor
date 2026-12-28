@@ -12,11 +12,6 @@
   justify-content: center;
   gap: 0.55em;
   font: 750 clamp(12px, min(6.2cqw, 3.1dvh), 30px)/1.15 var(--body);
-  color: var(--ui-primary-text);
-  background: var(--ui-primary);
-  border: 1px solid var(--ui-gold);
-  border-radius: var(--ui-radius);
-  box-shadow: var(--ui-primary-shadow);
 }
 .playbook [data-queue-resume] svg {
   width: 1.35em;
@@ -47,36 +42,22 @@
   display: contents;
 }
 .hub-actions:has([data-act='queue-aram']) {
-  container: aram-footer / inline-size;
   gap: clamp(5px, 1vw, 18px);
-}
-.aram-actions button[data-act='queue-aram'] {
-  color: #052c35;
-  background: linear-gradient(#b6ffe7, #69ddcd 60%, #45bdb4);
-  border-color: #d7fff1;
-  box-shadow:
-    inset 0 0 0 2px #dcfff88c,
-    0 4px 0 #116669;
-  font-weight: 850;
-}
-.aram-actions button[data-act='queue-aram'] svg {
-  color: inherit;
 }
 @media (orientation: landscape) {
   .hub-actions:has([data-act='queue-aram']) {
+    container: aram-footer / inline-size;
     grid-template-columns: 1fr 1.08fr 1.18fr 0.8fr 1.21fr;
   }
   .hub-actions:has([data-act='queue-aram']) button {
     font-size: clamp(12px, 1.91cqw, 27px);
     gap: 0.32em;
   }
-  #menu .hub-actions:has([data-act='queue-aram']) .launch span {
+  .hub-actions:has([data-act='queue-aram']) .ui-btn--hero {
     font-size: clamp(13px, 2.04cqw, 30px);
-    letter-spacing: 0;
-    gap: 0.32em;
   }
 }
-@container aram-footer (width < 690px) {
+@container aram-footer (width < 720px) {
   #menu .hub-actions button svg {
     display: none;
   }

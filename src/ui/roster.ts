@@ -12,7 +12,7 @@ export type Filter = Lane | 'all'
 export function laneFilters(l: Lang, filter: Filter) {
   const all = ['all', ...LANES] as const
   return (
-    '<nav class="roster-filters">' +
+    '<nav class="roster-filters ui-segmented">' +
     all
       .map(
         (id) =>

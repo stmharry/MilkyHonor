@@ -256,7 +256,7 @@
 .mh-root [data-recap-toggle],
 .mh-root [data-recap] {
   background: var(--panel);
-  border: var(--edge);
+  border: var(--hud-edge);
   box-shadow: var(--shade);
   border-radius: 10px 5px;
 }

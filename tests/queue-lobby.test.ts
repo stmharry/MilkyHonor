@@ -205,15 +205,26 @@ test('matched ARAM adopts once, keeps the hand playable and follows the server d
 test('matched ranked uses the assigned lane, turn clock and draft actions through automatic launch', (t) => {
   const room = match('ranked')
   const { events, all, calls, update } = adopt(t, room, 'tw')
-  assert.match(all('ml-title')[0].textContent, /線上排位 · 打野/)
+  assert.match(all('ml-title')[0].textContent, /排位賽 · 打野/)
   assert.equal(all('ml-clock')[0].textContent, '15s')
   all('ml-hero')
     .find((b) => b.dataset.draftHero === 'cat')!
     .onclick()
+  assert.deepEqual(calls, [], 'first tap previews a ban')
+  const ban = all('ui-btn--danger')[0]
+  assert.match(ban.textContent, /禁用 · 奶貓/)
+  ban.onclick()
+  ban.onclick()
+  assert.equal(ban.disabled, true)
   update({ ...room, draft: { ...room.draft!, turn: 2, stage: 'pick', lane: 'jungle' } })
   all('ml-hero')
     .find((b) => b.dataset.draftHero === 'dog')!
     .onclick()
+  const lock = all('ui-btn--hero')[0]
+  assert.match(lock.textContent, /鎖定 · 奶狗/)
+  assert.deepEqual(calls, [[0, 'cat']], 'pick also needs explicit confirmation')
+  lock.onclick()
+  lock.onclick()
   assert.deepEqual(calls.splice(0), [
     [0, 'cat'],
     [
@@ -240,7 +251,7 @@ test('matched ranked uses the assigned lane, turn clock and draft actions throug
 
 test('a lost match exits without offering its internal code for private re-entry', (t) => {
   const { events, all, calls } = adopt(t, match('ranked'), 'cn')
-  assert.match(all('ml-title')[0].textContent, /线上排位/)
+  assert.match(all('ml-title')[0].textContent, /排位赛/)
   events.status('closed')
   assert.deepEqual(calls, ['leave', 'dispose', 'exit', '无法连接，请检查服务器。'])
   assert.equal(all('ml-entry').length, 0)

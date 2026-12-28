@@ -20,7 +20,7 @@ export const lanes: Record<Lane, Words> = {
 export const modes: Record<Mode, Words> = {
   aram: ['單中大亂鬥', 'ARAM', '单中大乱斗'],
   duel: ['單挑訓練場', 'Duel arena', '单挑训练场'],
-  classic: ['經典峽谷', 'Tea canyon', '经典峡谷'],
+  classic: ['經典峽谷', 'Classic Canyon', '经典峡谷'],
 }
 export const spells: Record<Spell, Words> = {
   flash: ['閃現', 'Flash', '闪现'],

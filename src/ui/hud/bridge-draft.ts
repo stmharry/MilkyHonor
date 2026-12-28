@@ -68,7 +68,7 @@ export class BridgeDraft {
   ) {
     this.root.className = 'ma-draft'
     this.root.hidden = true
-    this.root.setAttribute('aria-label', tx(b.lang, '奶蛙強化', 'Milky Augments', '奶蛙强化'))
+    this.root.setAttribute('aria-label', tx(b.lang, '奶蛙強化', 'Naiwa Augments', '奶蛙强化'))
     // The same countdown and disclosure stay together above the hand.
     const stage = this.stage
     stage.className = 'ma-stage'

@@ -9,7 +9,11 @@ import { nickname } from './lobby/address.ts'
 import type { LadderOptions } from './queue-contract.ts'
 import './ladder.css'
 
-const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
+const percent = new Intl.NumberFormat('en-US', {
+  style: 'percent',
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+})
 
 function standings({ season, top, me }: Ladder, { lang, portrait }: LadderOptions) {
   const t = (tw: string, en: string, cn = tw) => tx(lang, tw, en, cn)
@@ -79,7 +83,7 @@ export function mountLadder(host: HTMLElement, options: LadderOptions): () => vo
       if (disposed) return
       view.innerHTML = `<div class="ladder-state">
         <p role="alert">${tx(lang, '無法載入天梯榜', 'Couldn’t load the leaderboard', '无法载入天梯榜')}</p>
-        <button type="button" class="ui-action">${tx(lang, '重試', 'Retry', '重试')}</button>
+        <button type="button" class="ui-btn ui-btn--secondary">${tx(lang, '重試', 'Retry', '重试')}</button>
       </div>`
       view.querySelector('button')!.onclick = refresh
     }

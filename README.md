@@ -8,33 +8,33 @@ A mobile-first, original 3D battle arena. A seeded TypeScript match engine runs 
 
 ## 快速開始 · Quick start
 
-手機和平板可直向逛大廳、試穿造型、備戰與查看天梯。選擇戰場、開始配對、進入房間或對戰時請轉為橫向。畫面未旋轉時，請關閉直向鎖定。連線對戰會繼續。轉回橫向後重新推動搖桿。
+手機和平板可直向逛大廳、試穿造型、備戰、查看天梯與選擇戰場。配對、進入房間、選角或對戰時請轉為橫向。開戰前可在轉向提示中返回大廳或取消配對。畫面未旋轉時，請關閉直向鎖定。連線對戰會繼續。轉回橫向後重新推動搖桿。
 
-Browse Home, try on looks, edit loadouts and check the ladder in portrait, including in the installed app. Turn your phone or tablet sideways to pick a battlefield, start matchmaking, join a room, draft or play. If the screen stays upright, turn off Orientation Lock. Online matches keep running. Move the stick again after turning back. Spectator TV and desktop mouse windows work in either orientation.
+Browse Home, try on looks, edit loadouts, check the ladder and pick a battlefield in portrait, including in the installed app. Turn your phone or tablet sideways to start matchmaking, join a room, draft or play. Before play, the rotation screen lets you go home or cancel a search. If the screen stays upright, turn off Orientation Lock. Online matches keep running. Move the stick again after turning back. Spectator TV and desktop mouse windows work in either orientation.
 
-手机和平板可竖屏逛大厅、试穿造型、备战与查看天梯。选择战场、开始匹配、进入房间或对战时请转为横屏。若画面未旋转，请关闭竖排方向锁定。联机对战会继续。转回横向后重新推动摇杆。
+手机和平板可竖屏逛大厅、试穿造型、备战、查看天梯和选择战场。匹配、进入房间、选角或对战时请转为横屏。开战前可在旋转提示中返回大厅或取消匹配。若画面未旋转，请关闭竖排方向锁定。联机对战会继续。转回横向后重新推动摇杆。
 
 ### 選擇玩法 · Pick a mode · 选择玩法
 
-- **匹配對戰** → 選擇經典峽谷、單中大亂鬥或單挑訓練場，設定召喚師技能、AI 難度和峽谷分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留這一局的對手。按 **開始單人對戰** 或 **建立多人房間**，單中大亂鬥則先 **擲骰選角**。按返回、Esc 或手把 B 回大廳。
+- **對戰** → 選擇經典峽谷、單中大亂鬥或單挑訓練場，設定召喚師技能、AI 難度和峽谷分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留這一局的對手。按 **開始單人對戰** 或 **建立多人房間**，單中大亂鬥則先 **擲骰選角**。按返回、Esc 或手把 B 回大廳。
 - **排位賽** 可用 Google 登入，選首選、次選分路或補位，再點 **開始配對**。訪客可玩單機排位練習，也能從單中大亂鬥點 **線上配對**。
 - **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
 
 Choose one of the 18 heroes on Home. Tap the four diamonds to filter by lane, drag the hero to rotate it or tap a skill for details.
 
-- **Battle** opens Classic canyon (5v5), ARAM (5v5) and Duel arena (1v1). Choose a spell, AI level and, in Classic, a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup, including mirrors and random draws. **Play solo** and **Create room** share these choices. ARAM starts with **Roll a hero**. Check **Loadout** here or return with Back, Esc or B.
-- **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Solo practice** or use **Battle → ARAM → Find Match**.
+- **Battle** opens Classic Canyon (5v5), ARAM (5v5) and Duel arena (1v1). Choose a spell, AI level and, in Classic, a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup, including mirrors and random draws. **Play solo** and **Create room** share these choices. ARAM starts with **Roll a hero**. Check **Loadout** here or return with Back, Esc or B.
+- **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Ranked practice** or use **Battle → ARAM → Find Match**.
 - **Join room** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
 
-**匹配对战** → 选择战场、召唤师技能、AI 难度和峡谷分路，再点 **开始单人对战** 或 **建立多人房间**。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留这一局的对手。单中大乱斗先 **掷骰选角**。**排位赛** 登录 Google 后可选首选与次选分路或补位，点 **开始匹配**。游客可玩单机排位练习，也可以从单中大乱斗进入 **在线匹配**。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
+**对战** → 选择战场、召唤师技能、AI 难度和峡谷分路，再点 **开始单人对战** 或 **建立多人房间**。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留这一局的对手。单中大乱斗先 **掷骰选角**。**排位赛** 登录 Google 后可选首选与次选分路或补位，点 **开始匹配**。游客可玩单机排位练习，也可以从单中大乱斗进入 **在线匹配**。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
 
 ### 線上配對 · Matchmaking · 在线匹配
 
-在「排位賽」或「單中大亂鬥」單排，或用四位組隊碼邀好友組成最多五人的隊伍。跨段位配對，隊友不拆隊。十人立刻配對，兩到九人等 10 秒，單人等 15 秒，空位由 AI 補齊。「僅等待真人」會等到至少兩位真人。排隊中可逛造型間與備戰，配對成功後有 12 秒接受。排位斷線可從大廳重連。
+在「排位賽」或「單中大亂鬥」單排，或用四位組隊碼邀好友組成最多五人的隊伍。跨段位配對，隊友不拆隊。十人立刻配對，兩到九人等 10 秒，單人等 15 秒，空位由 AI 補齊。開啟「至少兩位真人」會等到另一位玩家，空位仍由 AI 補齊。排隊中可逛造型間與備戰，配對成功後有 12 秒接受。排位每回合有 15 秒，先選英雄再確認禁用或鎖定。斷線可從大廳重連。
 
-Queue solo or form a party of up to five using a four-digit party code. Players of every tier can meet immediately. Parties stay together. A full lobby starts its ready check immediately. Two to nine humans wait 10 seconds and one waits 15 seconds. **Humans only** waits for at least two people. AI fills the remaining seats at the group's level. Browse Looks or Loadouts while waiting. Accept within 12 seconds by touch, click, Enter, Space or controller A. B declines. Repeated declines trigger a 20-second cooldown. Accepted players keep priority if the check fails. Ranked uses 15-second turns and ARAM gives 20 seconds to roll or swap. Use **Rejoin ranked match** on Home after a disconnect.
+Queue solo or form a party of up to five using a four-digit party code. Players of every tier can meet immediately. Parties stay together. A full lobby starts its ready check immediately. Two to nine humans wait 10 seconds and one waits 15 seconds. **Wait for another player** requires at least two people. AI fills the remaining seats at the group's level. Browse Looks or Loadouts while waiting. Accept within 12 seconds by touch, click, Enter, Space or controller A. B declines. Repeated declines trigger a 20-second cooldown. Accepted players keep priority if the check fails. In Ranked, select a hero and confirm the ban or lock-in within 15 seconds. ARAM gives 20 seconds to roll or swap. Use **Rejoin ranked match** on Home after a disconnect.
 
-可单排或用四位组队码邀请好友，最多五人。跨段位匹配，队伍不会拆散。十人立即匹配，两到九人等 10 秒，单人等 15 秒，空位由 AI 补齐。“仅等待真人”会等到至少两名真人。排队中可逛造型间和备战，匹配成功后有 12 秒接受。排位断线可从大厅重连。
+可单排或用四位组队码邀请好友，最多五人。跨段位匹配，队伍不会拆散。十人立即匹配，两到九人等 10 秒，单人等 15 秒，空位由 AI 补齐。开启“至少两位真人”会等到另一位玩家，空位仍由 AI 补齐。排队中可逛造型间和备战，匹配成功后有 12 秒接受。排位每回合有 15 秒，先选英雄再确认禁用或锁定。断线可从大厅重连。
 
 ### 對戰提示 · Match tips · 对战提示
 
@@ -111,19 +111,19 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 準備與排位 · Loadouts and ranked
 
-**戰報與圖表**　對局中點比分看兩隊擊殺與經濟。結算後，戰報的綠線表示我方經濟領先，紅線表示落後，斷線期間留白。在「圖表」點選指標，長條以全場最高值為準，百分比是個人占全隊的比例。「全場」保留完整數字。手把用 L / R 換頁，方向鍵選指標，按 A 確認。排位紀錄的走勢從左到右，最右邊是最近一場。
+**戰報與圖表**　對局中點比分看兩隊擊殺與經濟。結算後，戰報的綠線表示我方經濟領先，紅線表示落後，斷線期間留白。在「圖表」點選指標，長條以全場最高值為準，百分比是個人占全隊的比例。「全場」保留完整數字。手把用 L / R 換頁，方向鍵選指標，按 A 確認。對戰紀錄的走勢從左到右，最右邊是最近一場。
 
-**Reading the charts** · Tap the score during a match to compare kills and gold. In Report, green is a gold lead, red is a deficit and gaps mean samples were missed. In Charts, bars use the highest player value in the match. Percentages show each player's share of their team total. Towers measures structure damage. Teams has the full table. Use L / R to switch tabs, then the D-pad and A to select a metric. The latest match is on the right of the form and KDA graphs in Ranked record.
+**Reading the charts** · Tap the score during a match to compare kills and gold. In Report, green is a gold lead, red is a deficit and gaps mean samples were missed. In Charts, bars use the highest player value in the match. Percentages show each player's share of their team total. Towers measures structure damage. Teams has the full table. Use L / R to switch tabs, then the D-pad and A to select a metric. The latest match is on the right of the form and KDA graphs in Match history.
 
-**战报与图表**　对局中点比分查看双方击杀与经济。结算后，战报的绿线表示我方经济领先，红线表示落后，断线期间留白。在“图表”选择指标，条形图以全场最高值为准，百分比是个人占全队的比例。“全场”保留完整数字。手柄用 L / R 翻页，方向键选择指标，按 A 确认。排位记录的趋势从左到右，最右边是最近一场。
+**战报与图表**　对局中点比分查看双方击杀与经济。结算后，战报的绿线表示我方经济领先，红线表示落后，断线期间留白。在“图表”选择指标，条形图以全场最高值为准，百分比是个人占全队的比例。“全场”保留完整数字。手柄用 L / R 翻页，方向键选择指标，按 A 确认。对战记录的趋势从左到右，最右边是最近一场。
 
 - **銘文 / Arcana** offers three slots and four presets. Changes apply independently of your equipment plan.
 - In **排位賽 → 單機排位練習**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Changing the AI level keeps the current bans and picks.
 - **Season 1** uses the host's results. A win adds one star. A loss costs one star above zero unless 100 protection absorbs it. MVP or SVP earns 20 protection and an underdog win earns 15 more. Inactivity or disconnection longer than 60 seconds forfeits a winning star and disables loss protection. **Leaderboard** shows the top 50 and your own position after a completed game.
-- **Solo practice** has separate stars and protection. A practice win grants 25 protection and a loss without a shield grants 10. Advance every five stars from Bronze to Supreme King.
+- **Ranked practice** has separate stars and protection. A practice win grants 25 protection and a loss without a shield grants 10. Advance every five stars from Bronze to Supreme King.
 - On a sign-in server, accounts earn 100 wardrobe coins for a win and 50 for a loss. Guests can claim the last match from its result screen. Hosts with sign-in disabled use local rewards and purchases. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
 - In **造型 / Looks**, try any of 15 coatings with one head, face and back or neck piece. Drag the hero to turn, tap for a pose, or try one of six presets. The price covers only pieces you still need. **僅看已擁有 / Owned only** also limits random outfits.
-- **造型 / Look** in setup, ranked, ARAM and room lobbies equips unlocked pieces without spending coins. Changing an outfit in a room sends a fresh pick and clears your ready flag.
+- **造型 / Looks** in setup, ranked, ARAM and room lobbies equips unlocked pieces without spending coins. Changing an outfit in a room sends a fresh pick and clears your ready flag.
 - Rank, the last 20 matches, looks, Arcana and builds save automatically in this browser. Older accessories move into their matching slots. Each origin keeps a separate guest save, including Pages, LAN and Tailscale. If the browser blocks storage or the save is unreadable, new progress lasts for this session only.
 
 ### 帳號與雲端同步 · Account and cloud saves · 账号与云端同步
@@ -276,7 +276,7 @@ npm run lan
 The prebuilt LAN kit can start offline. A first run from the source checkout needs internet for npm packages. In a source checkout the launcher builds the browser app and a portable Node server. Subsequent starts reuse unchanged builds. On macOS it holds an idle sleep assertion with `caffeinate` while running. Leave the lid open and allow incoming connections for Node in the macOS firewall prompt. Stop with Ctrl+C.
 
 1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app requires a secure room connection.
-2. Set a nickname in **Settings → Gameplay** or use your hero’s name on the local host. Open **匹配對戰 / Battle**, choose a map and select **建立多人房間 / Create room**. Guests can scan the room QR or use **加入房間 / Join room** to pick a host listing or enter four digits, including leading zeroes. Confirm your nickname before joining. On a remote server, confirm the server address too.
+2. Set a nickname in **Settings → Gameplay** or use your hero’s name on the local host. Open **對戰 / Battle**, choose a map and select **建立多人房間 / Create room**. Guests can scan the room QR or use **加入房間 / Join room** to pick a host listing or enter four digits, including leading zeroes. Confirm your nickname before joining. On a remote server, confirm the server address too.
 3. Pick a team and seat. Classic includes lane selection and optional bans. Duel uses a fixed lane. In ARAM, ready up for a draw, choose a spell and loadout, then ready up again. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
 4. For the big screen, open [觀戰 / Watch on the host](http://localhost:7865/?spectate=1) or the printed **Broadcast** URL on a TV. The operator can pin a room with `?spectate=1&room=0123` or follow successive matches automatically.
 

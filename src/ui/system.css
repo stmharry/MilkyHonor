@@ -24,6 +24,8 @@
   --pad-sm: clamp(8px, 1.4dvh, 14px);
   --pad-md: clamp(12px, 2.1dvh, 22px);
   --ui-radius: 8px;
+  --ui-badge-radius: 6px;
+  --ui-pill-radius: 999px;
   --ui-panel-radius: clamp(12px, 2.3dvh, 20px);
   --ui-paper: #fff7e1;
   --ui-subtle: #b8d8d9;
@@ -32,10 +34,19 @@
   --ui-focus: #92ffed;
   --ui-blue: #8adbff;
   --ui-red: #ffad98;
+  --ui-danger-bg: #842e294d;
+  --ui-danger-edge: #fe95797a;
+  --ui-rarity-common: #c5dbdd;
+  --ui-rarity-rare: #8be0ff;
+  --ui-rarity-epic: #edb8ff;
+  --ui-rarity-legendary: #ffda7e;
   --ui-rim: #e4c27f;
+  --ui-brass-grad: linear-gradient(146deg, #fff9de, #d28f39 22%, #fff2ba 49%, #ad6c20 75%, #ffeaaa);
   --ui-line: #c9e6ed39;
   --ui-rule: #edcf8b55;
   --ui-well: #062433;
+  --ui-glass-pill: linear-gradient(145deg, #164a58e6, #061e30e6);
+  --ui-header-tint: linear-gradient(115deg, #1c72825e, transparent);
   --ui-panel:
     radial-gradient(ellipse at 14% 0%, #26777c55, transparent 64%),
     linear-gradient(148deg, #123f50fa, #081f31fc 70%, #103340fa);
@@ -60,13 +71,12 @@
   --edge: var(--ui-gold);
   --light: var(--ui-paper);
   --deep: #0a2738;
-  --brass: linear-gradient(146deg, #fff9de, #d28f39 22%, #fff2ba 49%, #ad6c20 75%, #ffeaaa);
   --ink: var(--ui-panel);
   --left: max(var(--safe-left), 3.6vw);
   --right: max(var(--safe-right), 3.6vw);
   --top: max(var(--safe-top), 3.9vh);
   --bottom: max(var(--safe-bottom), 4vh);
-  --t: clamp(11px, min(1.24vw, 2.3vh), 23px);
+  --t: clamp(12px, min(1.24vw, 2.3vh), 23px);
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
 }
@@ -160,6 +170,7 @@ button:disabled {
 /* Let long values shrink inside narrow dialog grids. */
 :where(input, textarea) {
   min-width: 0;
+  font-size: max(16px, 1em);
 }
 :where(dialog) {
   overscroll-behavior: contain;
@@ -169,15 +180,24 @@ button:disabled {
 :where(dialog)::backdrop {
   background: var(--ui-backdrop);
 }
-:where(.prompt, .mh-meta, .bd-desk, .ml-lobby, .bp, .ad-root, .mh-dialog, .br-report) :where(button) {
+:where(.ui-modal, .prompt, .mh-meta, .bd-desk, .ml-lobby, .bp, .ad-root, .mh-dialog, .br-report) :where(button) {
   min-height: var(--tap);
   min-width: var(--tap);
 }
-:where(.ml-lobby, .mh-meta, .prompt, .bd-desk, .mh-dialog, .bp)
-  :where(input[type='text'], input:not([type]), textarea) {
-  font-size: max(16px, 1em);
-}
-:where(.ui-action, .ui-close) {
+
+/* Each variant works on its own. Keep geometry easy to override in compact rows. */
+:where(
+  .ui-action,
+  .ui-close,
+  .ui-btn--hero,
+  .ui-btn--primary,
+  .ui-btn--secondary,
+  .ui-btn--ghost,
+  .ui-btn--danger,
+  .ui-google-btn,
+  .ui-tabs-bar > button,
+  .ui-segmented > button
+) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -189,16 +209,20 @@ button:disabled {
   border-radius: var(--ui-radius);
   background: var(--ui-button);
   color: var(--ui-paper);
+  font-size: max(12px, 1em);
   font-weight: 700;
 }
-:where(.ui-close) {
+.ui-close,
+.ui-modal .ui-close {
+  width: var(--tap);
+  height: var(--tap);
   padding: 0;
   border-radius: 50%;
   color: var(--ui-gold);
   background: var(--ui-well);
   flex: none;
 }
-:where(.ui-action, .ui-close):focus-visible {
+:where(.ui-action, .ui-close, .ui-modal button, .ui-tabs-bar > button, .ui-segmented > button):focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: -3px;
 }
@@ -206,4 +230,194 @@ button:disabled {
   background: var(--ui-pressed);
   border-color: var(--ui-jade);
   box-shadow: var(--ui-pressed-shadow);
+}
+
+/* Reserve the bevel for launching or accepting a match. */
+.ui-btn--hero,
+.ui-btn--primary {
+  color: var(--ui-primary-text);
+  border-color: var(--ui-rim);
+  background: var(--ui-gold);
+  font-weight: 800;
+  text-shadow: none;
+  box-shadow: none;
+}
+.ui-btn--hero {
+  background: var(--ui-primary);
+  border-color: #ffeab1;
+  box-shadow: var(--ui-primary-shadow);
+}
+.ui-btn--secondary {
+  background: var(--ui-button);
+  border-color: var(--ui-line);
+  color: var(--ui-paper);
+}
+.ui-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ui-subtle);
+  box-shadow: none;
+}
+.ui-btn--danger {
+  color: var(--ui-red);
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-edge);
+}
+.ui-google-btn {
+  gap: 10px;
+  padding: 0 12px;
+  border-radius: var(--ui-pill-radius);
+  border: 1px solid #747775;
+  color: #1f1f1f;
+  background: #fff;
+  font:
+    500 14px/20px 'Google Sans',
+    Roboto,
+    system-ui,
+    Cloudrise,
+    sans-serif;
+  letter-spacing: 0.25px;
+  text-shadow: none;
+  box-shadow: none;
+}
+.ui-google-btn > img {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+}
+.ui-google-btn:where(:enabled:hover, :focus-visible):not([aria-disabled='true']) {
+  filter: none;
+  box-shadow: 0 0 0 3px #8ef5db61;
+}
+
+/* Both navigation patterns support native toggle buttons and ARIA tabs. */
+:where(.ui-tabs-bar, .ui-segmented) {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+.ui-tabs-bar > button,
+.ui-segmented > button {
+  color: var(--ui-subtle);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.ui-tabs-bar > button {
+  border-radius: 0;
+}
+.ui-tabs-bar > button:is([aria-selected='true'], [aria-pressed='true'], .active) {
+  color: var(--ui-gold);
+  background: linear-gradient(transparent, #f9cc7324);
+  box-shadow: inset 0 -2px var(--ui-gold);
+}
+.ui-segmented {
+  background: var(--ui-well);
+  border-radius: var(--ui-radius);
+  box-shadow: inset 0 2px 5px #0010197a, inset 0 0 0 1px var(--ui-line);
+}
+:where(.ui-segmented > button) {
+  flex: 1;
+}
+.ui-segmented > button:is([aria-selected='true'], [aria-pressed='true'], .active) {
+  color: var(--ui-paper);
+  border-color: var(--ui-jade);
+  background: var(--ui-pressed);
+  box-shadow: var(--ui-pressed-shadow);
+}
+:is(
+  .ui-action,
+  .ui-close,
+  .ui-btn--hero,
+  .ui-btn--primary,
+  .ui-btn--secondary,
+  .ui-btn--ghost,
+  .ui-btn--danger,
+  .ui-google-btn,
+  .ui-tabs-bar > button,
+  .ui-segmented > button
+):is(:disabled, [aria-disabled='true']) {
+  cursor: default;
+  background: var(--ui-well);
+  color: var(--ui-subtle);
+  border-color: var(--ui-line);
+  box-shadow: none;
+  text-shadow: none;
+  filter: none;
+  opacity: 1;
+}
+
+/* The dialog owns placement. Its content owns the grid or scrolling layout. */
+:where(.ui-modal) {
+  --ui-modal-inset: clamp(6px, 1.5dvmin, 16px);
+  position: fixed;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  margin: auto;
+  max-width: calc(var(--safe-width) - 2 * var(--ui-modal-inset));
+  max-height: calc(var(--safe-height) - 2 * var(--ui-modal-inset));
+  padding: 0;
+  pointer-events: auto;
+  color: var(--ui-paper);
+  font: 600 clamp(13px, 2dvh, 18px)/1.45 var(--body);
+}
+.ui-modal:where(:not(.mh-wardrobe)),
+.mh-wardrobe.ui-modal > .surface {
+  border: 1px solid var(--ui-rim);
+  border-radius: var(--ui-panel-radius);
+  background: var(--ui-panel);
+  box-shadow: var(--ui-shadow);
+}
+.ui-modal:where(:not(.mh-wardrobe))::backdrop {
+  background: var(--ui-backdrop);
+  backdrop-filter: blur(5px);
+}
+/* Leave the preview canvas sharp and its drag target reachable outside the rack. */
+.mh-wardrobe.ui-modal {
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+:where(.ui-modal, .ui-modal > :is(.surface, .queue-check)) > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pad-sm);
+  flex: none;
+  position: relative;
+  padding: var(--pad-sm) var(--pad-md);
+  background: var(--ui-header-tint);
+  border-bottom: 1px solid var(--ui-rule);
+}
+:where(.ui-modal, .ui-modal > :is(.surface, .queue-check)) > header::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -0.5px;
+  width: 6px;
+  height: 6px;
+  background: var(--ui-brass-grad);
+  box-shadow: 0 0 6px #ffdd8580;
+  transform: translate(-50%, 50%) rotate(45deg);
+  pointer-events: none;
+  z-index: 1;
+}
+:where(.ui-modal, .ui-modal > :is(.surface, .queue-check)) > header h2,
+:where(.ui-modal > .queue-check > .queue-copy) > h2 {
+  color: var(--ui-gold);
+  font: 800 clamp(17px, 1.35em, 28px)/1.25 var(--display);
+  text-wrap: balance;
+}
+:where(.ui-modal, .ui-modal > :is(.surface, .queue-check, section)) > footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  gap: var(--pad-sm);
+  border-top: 1px solid var(--ui-rule);
+  padding-top: var(--pad-sm);
+}
+:where(.ui-modal, .ui-modal > :is(.surface, .queue-check, section)) > footer > :where(a, small, .ui-footer-aux) {
+  margin-inline-end: auto;
 }

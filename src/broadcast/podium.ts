@@ -15,7 +15,7 @@ const labels: Record<Slide, Words> = {
   damage: ['單場傷害', 'Best damage', '单场伤害'],
   kills: ['單場擊殺', 'Best kills', '单场击杀'],
   feats: ['連殺殿堂', 'Multikills', '连杀殿堂'],
-  history: ['對戰紀錄', 'History', '对战记录'],
+  history: ['對戰紀錄', 'Match history', '对战记录'],
 }
 
 export function slideLabel(lang: Lang, slide: Slide): string {
@@ -161,7 +161,7 @@ function stage(lang: Lang, portrait: Portrait, slide: Slide, entries: Entry[], m
 
 function empty(lang: Lang, slide: Slide) {
   const copy: Record<Slide, Words> = {
-    history: ['尚無對戰紀錄', 'No match reports yet', '暂无对战记录'],
+    history: ['尚無對戰紀錄', 'No match history yet', '暂无对战记录'],
     mvp: ['尚無玩家獲得 MVP', 'No player MVPs yet', '暂无玩家获得 MVP'],
     wins: ['尚無玩家戰績', 'No player results yet', '暂无玩家战绩'],
     damage: ['尚無傷害紀錄', 'No damage recorded yet', '暂无伤害记录'],

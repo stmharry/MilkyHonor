@@ -2,7 +2,7 @@
 // account fixtures. No external login, install prompt or player data required.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { createGameServer } from '../server/index.ts'
+import { accountHost } from './account-host.mjs'
 import { playTest } from './play-test.mjs'
 import { chooseField } from './fields.mjs'
 import { rotateCheck } from './rotation.mjs'
@@ -13,14 +13,18 @@ const home = 'body[data-page=home] .scrollcast'
 const brand = '奶蛙榮耀 · Honor of Naiwa'
 const account = '[data-account-chip]'
 const offer = '[data-install-banner]'
+const language = '[name=home-language]'
+const utility = [account, '.funds', language, '[data-act=sound]', '[data-act=help]', '[data-act=settings]']
+const accountTitle = { tw: '帳號', en: 'Account', cn: '账号' }
+const signIn = { tw: /登入/, en: /sign in/i, cn: /登录/ }
+const aram = { tw: /大亂鬥|ARAM/, en: /ARAM/, cn: /大乱斗|ARAM/ }
+const modeControls = {
+  classic: ['[data-quick-open]', '.hub-hero', '[name=lane]'],
+  duel: ['[data-quick-open]', '.hub-hero', '[name=duel-hero]', '[name=opponent]'],
+  aram: ['[data-act=party-aram]', '[data-act=queue-aram]'],
+}
 const selectors = [
   '.brand',
-  '.funds',
-  account,
-  '[data-act=sound]',
-  '[data-act=settings]',
-  '[data-act=help]',
-  '[name=home-language]',
   '.moves button',
   '.hero-build',
   '.gallery',
@@ -33,42 +37,10 @@ const selectors = [
   '[data-act=spectate]',
 ]
 
-// Supply the same guest on both navigations, including requests issued
-// during reload or by a page already controlled by the offline worker.
-function guestHost() {
-  const game = createGameServer()
-  const { server } = game
-  const [serve] = server.listeners('request')
-  const fixtures = new Map([
-    ['/auth/status', { enabled: true, user: null }],
-    ['/api/ranked/status', { queues: { ranked: 3, aram: 2 } }],
-    [
-      '/api/ranked/leaderboard',
-      {
-        season: 1,
-        top: Array.from({ length: 50 }, (_, i) => ({
-          position: i + 1,
-          name: i ? 'Player ' + (i + 1) : 'Mint Leaf',
-          avatar: 'frog',
-          stars: 50 - i,
-          wins: 70 - i,
-          losses: 10,
-          mvps: 5,
-        })),
-      },
-    ],
-  ])
-  server.off('request', serve)
-  server.on('request', (req, res) => {
-    const data = fixtures.get(req.url)
-    if (req.method !== 'GET' || !data) return serve.call(server, req, res)
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-    res.end(JSON.stringify(data))
-  })
-  return game
-}
-
-async function checkControls(page, list, width, height) {
+async function checkControls(page, list) {
+  const { width, height } = page.viewportSize()
+  const top = height > width ? 59 : 0
+  const bottom = height > width ? 34 : 0
   const boxes = await page.evaluate(
     (selectors) =>
       selectors.map((selector) => {
@@ -83,7 +55,7 @@ async function checkControls(page, list, width, height) {
   for (const [index, a] of boxes.entries()) {
     assert(a.width >= 43.99 && a.height >= 43.99, 'Undersize ' + JSON.stringify(a))
     assert(
-      a.top >= 58.9 && a.left >= -0.1 && a.right <= width + 0.1 && a.bottom <= height - 33.9,
+      a.top >= top - 0.1 && a.left >= -0.1 && a.right <= width + 0.1 && a.bottom <= height - bottom + 0.1,
       'Outside insets ' + JSON.stringify(a),
     )
     assert(a.hit, 'Covered ' + JSON.stringify(a))
@@ -94,11 +66,56 @@ async function checkControls(page, list, width, height) {
       assert(!overlap, 'Overlap ' + JSON.stringify([a, b]))
     }
   }
+  return boxes
+}
+
+async function checkEnglishPicker(page) {
+  const value = page.locator(language + ' .field-value')
+  assert.equal(await value.innerText(), 'EN')
+  assert(
+    await value.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const button = el.closest('button').getBoundingClientRect()
+      return (
+        el.clientWidth > 0 &&
+        el.scrollWidth <= el.clientWidth + 1 &&
+        r.left >= button.left &&
+        r.right <= button.right
+      )
+    }),
+    'Clipped EN picker label',
+  )
+}
+
+async function checkHome(page, lang, { signedIn = false, install = false } = {}) {
+  const buttons = utility.filter((s) => signedIn || s !== '.funds')
+  const controls = [...buttons.map((s) => '.utility ' + s), ...selectors]
+  if (install) controls.push('[data-install-action]', '[data-install-dismiss]')
+  const boxes = await checkControls(page, controls)
+  for (let i = 1; i < buttons.length; i++) {
+    const a = boxes[i - 1]
+    const b = boxes[i]
+    assert(
+      a.bottom <= b.top || (a.right <= b.left && a.top < b.bottom),
+      'Utility order ' + JSON.stringify([a, b]),
+    )
+  }
+  if (signedIn) {
+    assert.equal(await page.locator('.funds span').innerText(), '4200')
+  } else {
+    assert(await page.locator('.utility .funds').isHidden())
+    assert(await page.locator(account + ' .account-status').isHidden())
+    const rank = await page.locator('.entry-rank').innerText()
+    assert.match(rank, /S1/)
+    assert.match(rank, signIn[lang])
+  }
+  assert.match(await page.locator('.entry-battle').innerText(), aram[lang])
+  if (lang === 'en') await checkEnglishPicker(page)
 }
 
 await playTest(
   'home-portrait',
-  async ({ page, ready, resize, tap, out }) => {
+  async ({ page, ready, resize, tap, out, game }) => {
     const find = (s) => page.locator(s)
     const visible = (s) => find(s).first().waitFor()
     const gone = (s) => find(s).first().waitFor({ state: 'hidden' })
@@ -154,6 +171,26 @@ await playTest(
       await gone(root)
       await visible(home)
     }
+    const checkAccount = async (lang, capture) => {
+      await tap(account)
+      await visible('[data-account-login]')
+      assert.equal(await find('.account-panel header h2').innerText(), accountTitle[lang])
+      if (capture) await shot(capture)
+      await close('dialog.account-panel')
+    }
+    const checkHeader = async (selector) => {
+      const { width, height } = page.viewportSize()
+      const box = await find(selector).boundingBox()
+      assert(box && box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height)
+      for (const neighbor of ['.brand', '.tools', '.utility']) {
+        const b = await find('.home-head ' + neighbor).boundingBox()
+        assert(b, 'Missing ' + neighbor)
+        const gapX = Math.max(b.x - box.x - box.width, box.x - b.x - b.width)
+        const gapY = Math.max(b.y - box.y - box.height, box.y - b.y - b.height)
+        assert(Math.max(gapX, gapY) >= -0.1, selector + ' overlaps ' + neighbor)
+      }
+      if (await find(language).isVisible()) await checkEnglishPicker(page)
+    }
     await page.addInitScript(() => {
       if (sessionStorage.getItem('installed')) Object.defineProperty(navigator, 'standalone', { value: true })
       localStorage.setItem(
@@ -187,11 +224,37 @@ await playTest(
       )
     await visible(offer)
     await shot('browser-install')
-    await checkControls(page, [...selectors, '[data-install-action]', '[data-install-dismiss]'], 390, 844)
+    await checkHome(page, 'tw', { install: true })
+    await chooseField(find(language), 'en')
+    await checkHome(page, 'en', { install: true })
+    await resize(844, 390)
+    await shot('browser-install-landscape')
+    await checkHeader(offer)
+    await checkControls(page, ['[data-install-action]', '[data-install-dismiss]'])
+    // Keep the install invitation available when the queue moves back to Home.
+    await tap('.entry-battle')
+    await tap('[data-mode=aram]')
+    await tap('[data-act=queue-aram]')
+    await visible('[data-queue-pill]')
+    if (await find('.battlefields').isVisible()) await tap('.hub-head [data-act=home]')
+    await visible(home)
+    await visible('.home-head [data-queue-pill]')
+    await gone(offer)
+    await checkHeader('[data-queue-pill]')
+    await checkControls(page, ['[data-queue-cancel]'])
+    await resize(390, 844)
+    await rotateCheck(page, 'en')
+    await tap('.rotate-plate [data-rotate-exit]')
+    await gone('[data-queue-pill]')
+    await gone('body[data-queuing]')
+    await visible(offer)
+    await shot('queue-cancelled')
+    await checkHome(page, 'en', { install: true })
+    await chooseField(find(language), 'tw')
     await tap('[data-install-dismiss]')
     await gone(offer)
     await shot('browser-home')
-    await checkControls(page, selectors, 390, 844)
+    await checkHome(page, 'tw')
     for (const installed of [false, true]) {
       const prefix = installed ? 'app-' : 'browser-'
       if (installed) {
@@ -204,13 +267,9 @@ await playTest(
         await visible(account)
         assert.equal(await find(offer).count(), 0)
         await shot('app-home')
-        await checkControls(page, selectors, 390, 844)
+        await checkHome(page, 'tw')
       }
-      await tap(account)
-      await visible('[data-account-login]')
-      await shot(prefix + 'account')
-      assert((await find('.account-panel').innerText()).includes('Honor of Naiwa'))
-      await close('dialog.account-panel')
+      await checkAccount('tw', prefix + 'account')
       await tap('#menu [data-act=settings]')
       await visible('.preferences[open]')
       await shot(prefix + 'settings')
@@ -253,6 +312,7 @@ await playTest(
     }
     await tap('#menu [data-act=draft]')
     await visible('[data-queue-practice]')
+    await visible('[data-queue-login]')
     await shot('app-ranked')
     await tap('[data-queue-leaderboard]')
     await page.getByText('Mint Leaf', { exact: true }).first().waitFor()
@@ -267,41 +327,71 @@ await playTest(
     await shot('app-ladder-last')
     await close('.rq-hub')
     for (const lang of ['en', 'cn', 'tw']) {
-      await chooseField(find('[name=home-language]'), lang)
+      await chooseField(find(language), lang)
       await visible(home)
-      await checkControls(page, selectors, 390, 844)
-      if (lang !== 'tw') await shot('app-' + lang)
+      await checkHome(page, lang)
+      if (lang !== 'tw') {
+        await shot('app-' + lang)
+        await checkAccount(lang)
+      }
     }
     await resize(430, 932)
     await shot('app-large')
-    await checkControls(page, selectors, 430, 932)
+    await checkHome(page, 'tw')
     await resize(390, 844)
     await tap('.entry-battle')
-    await rotateCheck(page, 'tw')
+    await visible('.battlefields')
+    for (const [mode, extra] of Object.entries(modeControls)) {
+      await tap('[data-mode=' + mode + ']')
+      await visible('[data-mode=' + mode + '][aria-pressed=true]')
+      await shot('app-battlefields-' + mode)
+      const controls = [
+        '[data-act=home]',
+        ...Object.keys(modeControls).map((key) => '[data-mode=' + key + ']'),
+        '[name=spell]',
+        '[name=difficulty]',
+        '[data-act=rooms]',
+        '[data-act=create]',
+        '[data-act=play]',
+        ...extra,
+      ]
+      await checkControls(page, controls.map((s) => '.battlefields ' + s))
+      if (mode === 'classic') {
+        await chooseField(find('.hub-options [name=lane]'), 'jungle')
+        await chooseField(find('.hub-options [name=difficulty]'), 'hard')
+      } else if (mode === 'duel') await chooseField(find('.hub-options [name=opponent]'), 'veil')
+      else await visible('.hub-roll')
+    }
     await resize(844, 390)
-    await gone('.rotate-view')
     await visible('.battlefields')
     await tap('.hub-head [data-act=home]')
     await visible(home)
     await shot('landscape')
-    // An active guest search follows the player back to Home. Cancelling
-    // restores upright browsing without needing to change the route.
+    // The ordinary landscape Cancel action remains available after rotation.
+    await resize(390, 844)
     await tap('.entry-battle')
     await tap('[data-mode=aram]')
     await tap('[data-act=queue-aram]')
     await visible('[data-queue-pill]')
-    if (await find('.battlefields').isVisible()) await tap('.hub-head [data-act=home]')
-    await visible(home)
-    await resize(390, 844)
     await rotateCheck(page, 'tw')
     await resize(844, 390)
     await gone('.rotate-view')
     await tap('[data-queue-cancel]')
     await gone('[data-queue-pill]')
+    if (await find('.battlefields').isVisible()) await tap('.hub-head [data-act=home]')
+    await visible(home)
     await resize(390, 844)
-    await shot('queue-cancelled')
+    await shot('app-queue-cancelled')
+    await checkHome(page, 'tw')
+    game.signIn()
+    await page.reload()
+    await ready()
+    await visible(account + '[data-phase=synced]')
+    await chooseField(find(language), 'en')
+    await shot('app-signed-in')
+    await checkHome(page, 'en', { signedIn: true })
   },
   [390, 844],
   mobileWebKit,
-  guestHost,
+  accountHost,
 )

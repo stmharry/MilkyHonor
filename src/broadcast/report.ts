@@ -82,7 +82,7 @@ function scoreboard(lang: Lang, showPlayer: Identity, players: Player[]) {
     <table data-report-stats>
       <thead><tr><th>${tx(lang, '英雄', 'Hero')}</th><th>K/D/A</th>
       ${stats.map((key) => `<th>${tr(lang, labels[key])}</th>`).join('')}
-      <th>${tx(lang, '最終裝備', 'Final build', '最终装备')}</th></tr></thead>
+      <th>${tx(lang, '最終出裝', 'Final build', '最终出装')}</th></tr></thead>
       ${teams
         .map(
           (team) => `<tbody data-team="${team}">
@@ -144,7 +144,7 @@ function matchDate(lang: Lang, endedAt: number) {
 function download(log: ReportLog | ReturnType<typeof pastReportExport>) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([JSON.stringify(log, null, 2)], { type: 'application/json' }))
-  link.download = `milky-honor-${new Date().toISOString().replaceAll(':', '-')}.json`
+  link.download = `honor-of-naiwa-${new Date().toISOString().replaceAll(':', '-')}.json`
   document.body.append(link)
   link.click()
   link.remove()
@@ -180,11 +180,11 @@ export class BroadcastReport {
       <nav>
         ${
           archived
-            ? `<button data-report-back type="button">${icon('back', 16)}${tx(lang, '返回', 'Back')}</button>`
-            : `<button data-report-exit>${icon('back', 16)}${tx(lang, '首頁', 'Home', '首页')}</button>`
+            ? `<button class="ui-btn--ghost" data-report-back type="button">${icon('back', 16)}${tx(lang, '返回', 'Back')}</button>`
+            : `<button class="ui-btn--ghost" data-report-exit>${icon('back', 16)}${tx(lang, '首頁', 'Home', '首页')}</button>`
         }
-        <button data-report-export type="button">${icon('save', 17)}${tx(lang, '匯出戰報', 'Export report', '导出战报')} <small>JSON</small></button>
-        ${archived ? '' : `<button data-watch-next>${tx(lang, '觀看下一場', 'Watch next', '观看下一场')}${icon('right', 16)}</button>`}
+        <button class="ui-btn--secondary" data-report-export type="button">${icon('save', 17)}${tx(lang, '匯出戰報', 'Export report', '导出战报')} <small>JSON</small></button>
+        ${archived ? '' : `<button class="ui-btn--primary" data-watch-next>${tx(lang, '觀看下一場', 'Watch next', '观看下一场')}${icon('right', 16)}</button>`}
       </nav>
     </div></header>
     <main class="br-wrap">${headline(lang, showPlayer, log)}${analysis(lang, log)}${scoreboard(lang, showPlayer, log.players)}</main>`

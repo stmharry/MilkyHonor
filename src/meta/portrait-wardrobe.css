@@ -15,6 +15,7 @@
   }
 
   dialog.mh-meta.mh-wardrobe[open] {
+    --ui-modal-inset: var(--studio-gap);
     --gap: clamp(5px, 0.8dvh, 10px);
     --pad: clamp(8px, 2.5vw, 18px);
     display: grid;
@@ -24,13 +25,7 @@
     margin: 0 auto;
     width: var(--studio-width);
     height: calc(var(--safe-height) - 2 * var(--studio-gap));
-    border: none;
-    box-shadow: none;
-    background: transparent;
     font-size: clamp(12px, 3.35vw, 16px);
-  }
-  .mh-meta.mh-wardrobe::backdrop {
-    background: linear-gradient(transparent 50%, #0a2938 68%);
   }
   .mh-wardrobe .fitting {
     position: static;
@@ -58,12 +53,10 @@
   }
 
   .mh-wardrobe .surface {
-    border: 1px solid #e8bf76ad;
     overflow-y: auto;
   }
-  .mh-wardrobe header {
+  .mh-wardrobe .surface > header {
     flex-wrap: wrap;
-    justify-content: space-between;
     row-gap: 0;
   }
   .mh-wardrobe header h2 {
@@ -83,7 +76,7 @@
     .mh-wardrobe .owned-filter {
       font-size: 12px;
     }
-    .mh-wardrobe .tabs button {
+    .mh-wardrobe .ui-tabs-bar button {
       flex: 1 1 auto;
       padding-inline: 2px;
       text-wrap: balance;
@@ -91,11 +84,8 @@
     .mh-wardrobe .piece-info {
       gap: 3px;
     }
-    .mh-wardrobe .look-total {
-      min-width: min-content;
-    }
     .mh-wardrobe footer button[data-look-random],
-    .mh-wardrobe footer button.primary {
+    .mh-wardrobe footer .ui-btn--primary {
       padding-inline: 0.5em;
     }
   }

@@ -1,7 +1,6 @@
 import { tr, tx } from '../i18n.ts'
 import { prefs } from '../prefs.ts'
 import { pool } from '../release.ts'
-import type { Meta } from '../meta/index.ts'
 import { progress, ranks, tier } from '../meta/profile.ts'
 import { heroes } from '../sim/heroes.ts'
 import { LANES, MODES, SPELLS, type HeroId, type Lane, type Mode } from '../sim/types.ts'
@@ -25,35 +24,43 @@ const die = `<svg viewBox="0 0 32 32" aria-hidden="true">
     </g>
   </g></svg>`
 
-export function rankInfo(profile: Pick<Meta, 'rank' | 'tier' | 'protection'>, online?: { stars: number; protection: number }) {
-  const index = online ? tier(online.stars) : profile.tier
-  const level = online ? tr(prefs.lang, ranks[index]) + ' ' + progress(online.stars) + '★' : profile.rank()
-  const protection = online?.protection ?? profile.protection
-  const title = t('保星積分', 'Star protection', '保星积分') + ' ' + protection + '/100'
-  return { index, level, protection, title, online: !!online }
+export function rankInfo(online?: { stars: number; protection: number }, rejoin = false) {
+  if (rejoin) {
+    const level = t('請先重連', 'Rejoin active match', '请先重连')
+    return { index: -1, level, protection: 0, title: level, online: false, rejoin }
+  }
+  if (!online) {
+    const level = t('登入參加第 1 賽季', 'Sign in for Season 1', '登录参加第 1 赛季')
+    return { index: -1, level, protection: 0, title: level, online: false, rejoin }
+  }
+  const { stars, protection } = online
+  const index = tier(stars)
+  const level = tr(prefs.lang, ranks[index]) + ' ' + progress(stars) + '★'
+  const title = t('保星值', 'Star protection', '保星值') + ' ' + protection + '/100'
+  return { index, level, protection, title, online: true, rejoin }
 }
 
 export function rankContent(rank: ReturnType<typeof rankInfo>) {
   return `${rankCrest(rank.index)}
       <span class="entry-copy">
-        <strong>${t('排位賽', 'Ranked', '排位赛')}<small>${rank.online ? 'S1' : '5v5'}</small></strong>
+        <strong>${t('排位賽', 'Ranked', '排位赛')}<small>S1</small></strong>
         <span class="rank-level">${rank.level}</span>
-        <span class="rank-protection" aria-hidden="true">${icon('shield', 18)}<i><b style="width:${rank.protection}%"></b></i></span>
+        ${rank.online ? `<span class="rank-protection" aria-hidden="true">${icon('shield', 18)}<i><b style="width:${rank.protection}%"></b></i></span>` : ''}
       </span>`
 }
 
 export function entries(rank: ReturnType<typeof rankInfo>) {
-  return `<section class="playbook" aria-label="${t('對戰', 'Play', '对战')}">
+  return `<section class="playbook" aria-label="${t('對戰', 'Battle', '对战')}">
     <button class="entry entry-battle" data-act="battlefields">
       <span class="entry-scene"></span>
       <span class="battle-seal">${icon('duel', 40)}</span>
       <span class="entry-copy">
-        <strong>${t('匹配對戰', 'Battle', '匹配对战')}</strong>
-        <span>${t('單人對戰 · 好友開房', 'Solo or host a room', '单人对战 · 好友开房')}</span>
+        <strong>${t('對戰', 'Battle', '对战')}</strong>
+        <span>${t('單人 · 線上大亂鬥 · 好友房', 'Solo · Online ARAM · Rooms', '单人 · 在线大乱斗 · 好友房')}</span>
       </span>
       <span class="entry-go">${icon('right')}</span>
     </button>
-    <button class="entry entry-rank" data-act="draft" title="${rank.title}" aria-description="${rank.title}">
+    <button class="entry entry-rank" data-act="draft"${rank.rejoin ? ' disabled' : ''} title="${rank.title}" aria-description="${rank.title}">
       ${rankContent(rank)}
     </button>
     <div class="entry entry-party" role="group" aria-label="${t('多人房間與觀戰', 'Rooms and broadcasts', '多人房间与观战')}">
@@ -130,14 +137,18 @@ export function fieldOptions(lane: Lane) {
 
 export function startLabel(queue = false) {
   if (prefs.mode !== 'aram') return t('開始單人對戰', 'Play solo', '开始单人对战')
-  return queue ? t('單人擲骰', 'Solo roll', '单人掷骰') : t('擲骰選角', 'Roll a hero', '掷骰选角')
+  return queue ? t('單人練習', 'Solo practice', '单人练习') : t('擲骰選角', 'Roll a hero', '掷骰选角')
+}
+
+export function launchClass(queue: boolean) {
+  return queue && prefs.mode === 'aram' ? 'launch ui-btn--secondary' : 'launch ui-btn--hero'
 }
 
 export function aramActions() {
   if (prefs.mode !== 'aram') return ''
   const invite = t('邀請好友組隊', 'Invite friends to a party', '邀请好友组队')
-  return `<button data-act="party-aram" aria-label="${invite}" title="${invite}">${icon('room', 24)}${t('邀好友', 'Invite')}</button>
-    <button data-act="queue-aram">${icon('duel', 24)}${t('線上配對', 'Find Match', '在线匹配')}</button>`
+  return `<button class="ui-btn--secondary" data-act="party-aram" aria-label="${invite}" title="${invite}">${icon('room', 24)}${t('邀好友', 'Invite')}</button>
+    <button class="ui-btn--hero" data-act="queue-aram">${icon('duel', 24)}${t('線上配對', 'Find Match', '在线匹配')}</button>`
 }
 
 export function battlefield(lane: Lane, queue = false) {
@@ -147,15 +158,15 @@ export function battlefield(lane: Lane, queue = false) {
       <button data-act="home" data-back>${icon('left', 24)}${t('返回大廳', 'Back', '返回大厅')}</button>
       <h1>${title}</h1>
       <div class="hub-utility">
-        <button data-quick-open aria-haspopup="dialog">${icon('wardrobe', 24)}${t('造型', 'Look')}</button>
+        <button data-quick-open aria-haspopup="dialog">${icon('wardrobe', 24)}${t('造型', 'Looks')}</button>
       </div>
     </header>
     <div class="hub-maps" role="group" aria-label="${title}">${MODES.map(card).join('')}</div>
     <div class="hub-options">${fieldOptions(lane)}</div>
     <footer class="hub-actions">
-      <button data-act="rooms">${icon('room', 24)}${t('輸入房號加入', 'Join by code', '输入房号加入')}</button>
-      <button data-act="create">${icon('plus', 24)}${t('建立多人房間', 'Create room', '建立多人房间')}</button>
-      <button class="launch" data-act="play"><span>${icon('duel', 30)}<b>${startLabel(queue)}</b></span></button>
+      <button class="ui-btn--ghost" data-act="rooms">${icon('room', 24)}${t('輸入房號加入', 'Join by code', '输入房号加入')}</button>
+      <button class="ui-btn--ghost" data-act="create">${icon('plus', 24)}${t('建立多人房間', 'Create room', '建立多人房间')}</button>
+      <button class="${launchClass(queue)}" data-act="play">${icon('duel', 30)}<b>${startLabel(queue)}</b></button>
       ${queue ? `<div class="aram-actions">${aramActions()}</div>` : ''}
     </footer>
   </section>`

@@ -146,8 +146,8 @@
   height: var(--utility-size);
   width: var(--utility-size);
   border: 1px solid var(--ui-rim);
-  border-radius: 999px;
-  background: linear-gradient(150deg, #155468f2, #062432f0);
+  border-radius: var(--ui-pill-radius);
+  background: var(--ui-glass-pill);
   box-shadow: inset 0 0 0 2px #102d36, 0 3px 9px #082c3e44;
 }
 #menu [data-account-chip] .account-label {
@@ -176,27 +176,29 @@
     outline: none;
   }
 }
-/* Share the install offer's language picker when the safe width is tight. */
-@container home-strip (516px <= width <= 1220px) {
-  #menu .home-head:has(.install-space:not([hidden])) .utility:has([data-account-chip]:not([hidden])) {
+/* Only switch the visible language control as space changes. The picker
+   owns its chevron via background-image in fields.css. */
+#menu .utility .locales {
+  display: var(--show-locales, flex);
+}
+#menu .utility [name='home-language'] {
+  display: var(--use-picker, none);
+  flex: none;
+  width: auto;
+  min-width: clamp(58px, 3.6em, 68px);
+  height: var(--utility-size);
+  padding-inline-start: 0.75em;
+  border: 1px solid var(--ui-rim);
+  border-radius: var(--ui-pill-radius);
+  background-color: var(--ui-well);
+  box-shadow: inset 0 0 0 2px var(--ui-line);
+  font-size: clamp(14px, 1em, 18px);
+  font-weight: 800;
+}
+@container home-strip (max-width: 1080px) {
+  #menu .utility:has([data-account-chip]:not([hidden]), .wide-funds) {
     --use-picker: block;
     --show-locales: none;
-  }
-}
-#menu .utility:has([data-account-chip]:not([hidden])) [name='home-language'] {
-  width: var(--tap);
-  padding-left: 5px;
-  border: 1px solid var(--ui-rim);
-  border-radius: 50%;
-  background-color: var(--ui-well);
-  font-weight: 700;
-}
-@container home-strip (516px <= width <= 780px) {
-  #menu .install-space[hidden] + .utility:has([data-account-chip]:not([hidden])) .locales {
-    display: none;
-  }
-  #menu .install-space[hidden] + .utility:has([data-account-chip]:not([hidden])) [name='home-language'] {
-    display: block;
   }
 }
 /* Keep the hero biography and the shortcut bar in separate bands.
@@ -249,6 +251,7 @@
   }
   #menu .home-head .brand {
     font-size: min(4.55vw, 8.2vh, 5.15cqw);
+    min-height: var(--tap);
   }
 }
 @container home-strip (max-width: 1470px) {
@@ -268,20 +271,45 @@
     display: none;
   }
 }
+@container home-strip (max-width: 1120px) {
+  /* Keep the subtitle inside the logo width, wrapping on short phones. */
+  #menu .home-head .brand span {
+    width: 0;
+    min-width: 100%;
+    letter-spacing: 0;
+    margin-top: 1px;
+    text-wrap: balance;
+  }
+  #menu .home-head .brand span::before,
+  #menu .home-head .brand span::after {
+    display: none;
+  }
+}
 @container home-strip (max-width: 1030px) {
   #menu .home-head .tools button {
     padding-inline: 0.48em;
     min-width: max(var(--tap), 5.2cqw);
     min-height: var(--tap);
-    font-size: clamp(10px, 1.33cqw, 14px);
+    font-size: clamp(12px, 1.33cqw, 14px);
     border-radius: 0.6em;
   }
   #menu .home-head .tools {
     border: 0;
     padding: 0 0.25em;
   }
-  #menu .home-head .utility:has(.pad-badge) .funds {
+  #menu .home-head .tools button:is([data-meta='rank'], [data-meta='prep']) span {
     display: none;
+  }
+  #menu .home-head .tools button:is([data-meta='rank'], [data-meta='prep'])::after {
+    content: attr(data-short);
+  }
+  #menu .home-head .utility .funds {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+  #menu .home-head .utility .wide-funds {
+    flex-direction: column;
+    gap: 0;
   }
 }
 @container home-strip (max-width: 804px) {
@@ -294,11 +322,14 @@
   }
 }
 @container home-strip (max-width: 755px) {
-  #menu .home-head .utility .funds {
+  #menu .home-head .utility:has(.pad-badge) .funds {
     display: none;
   }
 }
 @container home-strip (max-width: 695px) {
+  #menu .home-head .utility .funds {
+    display: none;
+  }
   #menu .home-head .brand {
     font-size: min(7.6vh, 3.6cqw);
   }
@@ -307,14 +338,6 @@
   }
   #menu .home-head .tools button {
     padding-inline: 0;
-  }
-}
-@container home-strip (max-width: 755px) {
-  #menu .home-head .tools button:is([data-meta='rank'], [data-meta='prep']) span {
-    display: none;
-  }
-  #menu .home-head .tools button:is([data-meta='rank'], [data-meta='prep'])::after {
-    content: attr(data-short);
   }
 }
 @container home-strip (max-width: 658px) {
@@ -339,10 +362,19 @@
 }
 /* Settings → Display keeps language switching available on short phones. */
 @container home-strip (max-width: 515px) {
-  #menu .home-head .utility .locales {
-    display: none;
+  #menu .home-head .utility {
+    --use-picker: none;
+    --show-locales: none;
   }
   #menu .home-head [data-act='help'] {
     display: flex;
   }
+}
+
+/* A waiting player keeps their install reminder for after matchmaking. */
+#menu .home-head:has([data-queue-pill]) .install-space {
+  display: none;
+}
+.rank-crest[data-unranked] {
+  filter: grayscale(1);
 }

@@ -19,12 +19,15 @@ test('installed shell allows portrait browsing and retains its original app iden
   assert.equal(manifest.name, '奶蛙榮耀 · Honor of Naiwa')
 })
 
-test('only a queue, match or match preparation requires landscape', () => {
-  for (const page of [undefined, 'home', 'wardrobe', 'prep', 'rank', 'broadcast'])
+test('browsing stays upright until a queue, lobby, draft or battle starts', () => {
+  for (const page of ['home', 'battlefields', 'wardrobe', 'prep', 'rank', 'result']) {
     assert.equal(matchStage(page, false), false, page)
-  for (const page of ['battlefields', 'lobby', 'draft', 'aram-draft', 'battle'])
+    assert.equal(matchStage(page, true), true, page + ' while queued')
+  }
+  for (const page of ['lobby', 'draft', 'aram-draft', 'battle'])
     assert.equal(matchStage(page, false), true, page)
-  assert.equal(matchStage('home', true), true)
-  assert.equal(matchStage('prep', true), true)
-  assert.equal(matchStage('broadcast', true), false)
+  for (const queued of [false, true]) {
+    assert.equal(matchStage(undefined, queued), false)
+    assert.equal(matchStage('broadcast', queued), false)
+  }
 })

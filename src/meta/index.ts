@@ -104,6 +104,7 @@ export class Meta {
     rematch?: () => void,
     mode: Mode = 'classic',
     lane?: Lane,
+    queued?: boolean,
   ) {
     this.dispose()
     const exit = (next: () => void) => () => {
@@ -126,6 +127,7 @@ export class Meta {
         mode,
         lane ? { hero, lane } : undefined,
         this.stageControls,
+        queued,
       )
       this.panel.mount()
     })
@@ -142,6 +144,7 @@ export class Meta {
     gold?: readonly GoldPoint[],
     remote = false,
     onlineId?: string,
+    queued?: boolean,
   ) {
     // LAN can deliver the terminal scoreboard again as a fresh object while the modal is open.
     if (this.showingResult) return
@@ -151,7 +154,7 @@ export class Meta {
       return
     }
     account.afterMatch(receipt, remote)
-    this.show('result', receipt.me.hero, close, { ...receipt, gold }, rematch)
+    this.show('result', receipt.me.hero, close, { ...receipt, gold }, rematch, frame.mode, undefined, queued)
   }
 
   dispose() {

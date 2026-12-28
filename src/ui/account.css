@@ -9,7 +9,7 @@
   overflow: hidden;
   color: var(--ui-gold);
   border: 1px solid var(--ui-rim);
-  background: radial-gradient(ellipse at top, #327674, #0b2b3e);
+  background: var(--ui-pressed);
 }
 .account-avatar > svg {
   width: 80%;
@@ -37,6 +37,9 @@
   border-radius: 50%;
   background: currentColor;
   box-shadow: 0 0 7px currentColor;
+}
+[data-phase='guest'] .account-status {
+  display: none;
 }
 :is([data-account-chip], [data-account-settings], .account-panel) {
   --sync-color: var(--ui-subtle);
@@ -75,20 +78,29 @@
 .prompt.account-panel {
   width: min(36em, 94vw);
   font-size: clamp(14px, 2dvh, 18px);
-  background: radial-gradient(ellipse at 50% 0, #2d9c8c33, transparent 72%), var(--ui-panel);
+}
+.account-panel > header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 0;
+}
+.account-panel header > img,
+.account-panel header > .ui-close {
+  grid-row: 1 / 3;
 }
 .account-panel header > img {
-  flex: none;
-  width: clamp(40px, 8dvh, 72px);
+  width: var(--tap);
   aspect-ratio: 1;
-  border-radius: 22%;
-  box-shadow:
-    0 0 0 1px var(--ui-rule),
-    0 4px 12px #00172780;
+  border-radius: var(--ui-radius);
+  box-shadow: 0 0 0 1px var(--ui-rule);
 }
-.account-panel h2 {
-  flex: 1;
-  text-shadow: 0 2px 5px #031b2d;
+.account-panel header > .ui-close {
+  grid-column: 3;
+}
+.account-panel header > small {
+  grid-column: 2;
+  font-size: max(12px, 0.82em);
+  color: var(--ui-subtle);
 }
 /* The heading receives initial focus for screen readers. Only actions
    should look like keyboard controls during the automatic redirect. */
@@ -100,8 +112,7 @@
 }
 .account-identity,
 .account-state,
-.account-panel footer a,
-.account-panel [data-account-login] {
+.account-panel footer a {
   display: flex;
   align-items: center;
 }
@@ -151,6 +162,7 @@
 }
 .account-edit small {
   color: var(--ui-red);
+  font-size: max(12px, 0.85em);
 }
 .account-panel footer a {
   min-height: var(--tap);
@@ -188,44 +200,12 @@
 .account-guest[data-phase='guest'] .account-state {
   color: var(--ui-jade);
 }
-.account-guest[data-phase='guest'] .account-status {
-  display: none;
-}
 .account-guest footer {
   margin-top: var(--pad-sm);
 }
+.account-guest [data-account-login],
 .account-guest footer a {
   margin-inline: auto;
-}
-.account-panel [data-account-login] {
-  justify-content: center;
-  gap: 10px;
-  margin-inline: auto;
-  padding: 0 12px;
-  border-radius: 24px;
-  border: 1px solid #747775;
-  color: #1f1f1f;
-  background: #fff;
-  font:
-    500 14px/20px 'Google Sans',
-    Roboto,
-    system-ui,
-    Cloudrise,
-    sans-serif;
-  letter-spacing: 0.25px;
-  filter: none;
-}
-/* The approved 40px SVG includes a border and 10px of white padding on
-   either side. The outer localized button supplies that border and spacing. */
-.account-panel [data-account-login] > img {
-  width: 40px;
-  height: 40px;
-  margin-inline: -10px;
-  clip-path: inset(10px);
-}
-.account-panel [data-account-login]:focus-visible,
-.account-panel [data-account-login]:hover {
-  box-shadow: 0 0 0 3px #8ef5db61;
 }
 
 @media (max-height: 420px) {
@@ -247,16 +227,8 @@
   }
 }
 
-@media (orientation: portrait) and (pointer: coarse) {
-  .account-panel header > img {
-    width: 3em;
-  }
-  .account-panel h2 {
-    font-size: 1.16em;
-    text-wrap: balance;
-  }
+@media (orientation: portrait) and (max-width: 660px) {
   .account-panel > section {
-    min-height: 0;
     padding-inline: var(--pad-md);
   }
   .account-panel .account-name {

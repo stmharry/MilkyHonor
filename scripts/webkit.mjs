@@ -105,7 +105,8 @@ try {
     await page.locator('dialog.family[open]').waitFor({ state: 'hidden' })
     await page.locator('[data-act=battlefields]').tap()
     if (width < height) {
-      await guard.waitFor()
+      await page.locator('.battlefields [data-act=play]').waitFor()
+      assert.equal(await guard.count(), 0)
       await page.setViewportSize({ width: height, height: width })
       await guard.waitFor({ state: 'detached' })
     } else {

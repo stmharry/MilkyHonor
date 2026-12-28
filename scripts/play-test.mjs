@@ -10,7 +10,7 @@ import { devices, webkit } from 'playwright'
 // follow the player into Home, Looks or Loadouts without changing the page.
 export function needsLandscape(page) {
   return page.evaluate(() =>
-    ['battlefields', 'lobby', 'draft', 'aram-draft', 'battle'].includes(document.body.dataset.page) ||
+    ['lobby', 'draft', 'aram-draft', 'battle'].includes(document.body.dataset.page) ||
     document.body.hasAttribute('data-queuing'),
   )
 }

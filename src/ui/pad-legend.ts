@@ -27,7 +27,7 @@ function hints(
     actions.push([g.prev + '/' + g.next, tx(l, '切換', 'Tabs', '切换')])
   else if (ok) {
     const name = ok.matches('[data-act=battlefields]')
-      ? tx(l, '戰場', 'Battle', '战场')
+      ? tx(l, '對戰', 'Battle', '对战')
       : ok.matches('.ml-join .ml-jade')
         ? tx(l, '加入', 'Join', '加入')
         : ok.matches('[data-confirm]')

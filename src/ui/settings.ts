@@ -56,7 +56,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   const tabs = [
     ['audio', 'sound', t('音訊', 'Audio', '音频')],
     ['display', 'eye', t('顯示', 'Display', '显示')],
-    ['controls', 'settings', t('對戰', 'Gameplay', '对战')],
+    ['controls', 'settings', t('對戰', 'Battle', '对战')],
   ]
   const slider = (key: 'music' | 'effects', label: string) =>
     volume(label, key, Math.round(prefs[key] * 100))
@@ -71,7 +71,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   const panel = promptBox(
     title,
     `
-    <nav role="tablist" aria-label="${title}">${tabs.map(([id, glyph, label]) => `<button type="button" id="tab-${id}" data-settings-tab="${id}" role="tab" aria-controls="prefs-${id}">${icon(glyph, 20)}<span>${label}</span></button>`).join('')}</nav>
+    <nav class="ui-tabs-bar" role="tablist" aria-label="${title}">${tabs.map(([id, glyph, label]) => `<button type="button" id="tab-${id}" data-settings-tab="${id}" role="tab" aria-controls="prefs-${id}">${icon(glyph, 20)}<span>${label}</span></button>`).join('')}</nav>
     ${group(
       'audio',
       `
@@ -96,7 +96,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
           <span class="music-title" aria-live="polite" aria-atomic="true"><small></small><strong data-track></strong></span>
           ${icon('right', 15)}`,
         )}
-        <button type="button" class="ui-action" data-next-track>${icon('skip', 18)}<span>${t('下一首', 'Next Track', '下一首')}</span></button>
+        <button type="button" class="ui-btn ui-btn--secondary" data-next-track>${icon('skip', 18)}<span>${t('下一首', 'Next Track', '下一首')}</span></button>
       </div>
       ${slider('music', t('音樂', 'Music', '音乐'))}
       ${slider('effects', t('音效', 'Effects'))}
@@ -127,7 +127,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
           l,
         )}
       </label>
-      ${document.fullscreenEnabled ? `<button class="ui-action" data-full>${icon('fullscreen', 19)}${t('全螢幕', 'Fullscreen', '全屏')}</button>` : ''}
+      ${document.fullscreenEnabled ? `<button class="ui-btn ui-btn--secondary" data-full>${icon('fullscreen', 19)}${t('全螢幕', 'Fullscreen', '全屏')}</button>` : ''}
     `,
     )}
     ${group(
@@ -142,10 +142,10 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     `,
     )}
     <footer>
-      <button class="ui-action" data-guide>${icon('help', 19)}${t('指南', 'Guide')}</button>
-      ${online ? `<small role="status">${t('連線對戰仍在進行', 'Match in progress', '连线对战仍在进行')}</small>` : ''}
-      ${leave ? `<button class="ui-action" data-abandon>${t('離開', 'Leave', '离开')}</button>` : ''}
-      <button class="ui-action bronze" data-dismiss>${leave ? t('繼續', 'Resume', '继续') : t('完成', 'Done')}</button>
+      <button class="ui-btn ui-btn--ghost" data-guide>${icon('help', 19)}${t('指南', 'Guide')}</button>
+      ${online ? `<small role="status">${t('線上對戰仍在進行', 'Match in progress', '在线对战仍在进行')}</small>` : ''}
+      ${leave ? `<button class="ui-btn ui-btn--danger" data-abandon>${t('離開', 'Leave', '离开')}</button>` : ''}
+      <button class="ui-btn ui-btn--primary" data-dismiss>${leave ? t('繼續', 'Resume', '继续') : t('完成', 'Done')}</button>
     </footer>`,
     'preferences',
   )
@@ -202,6 +202,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     // active match bound to the identity that entered the game.
     const button = document.createElement('button')
     button.type = 'button'
+    button.className = 'ui-btn ui-btn--ghost'
     button.dataset.accountSettings = ''
     button.hidden = true
     panel.querySelector('header [data-dismiss]')!.before(button)
@@ -279,8 +280,8 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   if (leave)
     panel.querySelector<HTMLButtonElement>('[data-abandon]')!.onclick = () => {
       const confirm = promptBox(
-        t('離開戰場？', 'Leave match?', '离开战场？'),
-        `<p>${online ? t('隊友將由電腦接手。', 'A bot will take your place.', '队友将由电脑接手。') : t('本局將結束，沒有結算獎勵。', 'This match will end without rewards.', '本局将结束，没有结算奖励。')}</p><footer><button data-dismiss>${t('取消', 'Cancel')}</button><button class="bronze" data-leave>${t('確定離開', 'Leave', '确定离开')}</button></footer>`,
+        t('離開對戰？', 'Leave match?', '离开对战？'),
+        `<p>${online ? t('電腦將接手你的英雄。', 'A bot will take your place.', '电脑将接手你的英雄。') : t('本局將結束，沒有結算獎勵。', 'This match will end without rewards.', '本局将结束，没有结算奖励。')}</p><footer><button class="ui-btn ui-btn--secondary" data-dismiss>${t('取消', 'Cancel')}</button><button class="ui-btn ui-btn--danger" data-leave>${t('確定離開', 'Leave', '确定离开')}</button></footer>`,
       )
       confirm.querySelector<HTMLButtonElement>('[data-leave]')!.onclick = () => {
         confirm.close()

@@ -40,7 +40,7 @@ export function padGuide(layout: PadLayout) {
     ) +
     '</p><div class="pad-map">' +
     part(
-      t('戰場', 'Battle', '战场'),
+      t('對戰', 'Battle', '对战'),
       row(t('普攻', 'Attack'), g.attack) +
         row(t('技能一、二、大招', 'Skill 1 / 2 / Ult'), g.q, g.e, g.r) +
         row(t('取消瞄準', 'Cancel aim', '取消瞄准'), g.cancel) +
@@ -75,7 +75,7 @@ export function padGuide(layout: PadLayout) {
         row(t('分頁、分類', 'Tabs / Filters', '分页、分类'), g.prev, g.next) +
         row(t('開始、準備、再戰', 'Play / Ready / Again', '开始、准备、再战'), g.shop) +
         row(t('返回、關閉', 'Back / Close', '返回、关闭'), g.back) +
-        row(t('排位、多人房間', 'Ranked / Rooms', '排位、多人房间'), g.prev, g.next) +
+        row(t('排位賽、多人房間', 'Ranked / Rooms', '排位赛、多人房间'), g.prev, g.next) +
         row(t('技能、重擲', 'Skills / Reroll', '技能、重掷'), g.order),
     ) +
     '</div><p class="pad-note">' +

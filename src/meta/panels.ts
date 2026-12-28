@@ -30,7 +30,8 @@ import {
   slotNames,
 } from './cosmetics.ts'
 import { icon } from '../ui/icons.ts'
-import { crest, pin, radar, tint } from './graphics.ts'
+import { rankCrest } from '../ui/rank-crest.ts'
+import { pin, radar, tint } from './graphics.ts'
 import {
   comparison,
   goldPlot,
@@ -48,10 +49,12 @@ import { account } from './account.ts'
 
 export type Tab = 'rank' | 'prep' | 'wardrobe'
 const titles: Record<Tab, Words> = {
-  rank: ['對戰紀錄', 'Match record', '对战记录'],
-  prep: ['備戰', 'Loadouts', '备战'],
+  rank: ['對戰紀錄', 'Match history', '对战记录'],
+  prep: ['備戰', 'Loadout', '备战'],
   wardrobe: ['造型間', 'Wardrobe', '造型间'],
 }
+const practice: Words = ['排位練習', 'Ranked practice', '排位练习']
+const starProtection: Words = ['保星值', 'Star protection', '保星值']
 const groups: Record<Item['group'] | 'all', Words> = {
   all: ['全部裝備', 'All items', '全部装备'],
   boots: ['鞋子', 'Boots', '鞋子'],
@@ -100,12 +103,13 @@ const medal = (name: string) => (name ? `<b class="medal">${name}</b>` : '')
 const coins = (n: number, plus = false) => `<b class="coin">${icon('coin', 18)}${plus ? '+' : ''}${n}</b>`
 const pressed = (selected: boolean) => `aria-pressed="${selected}"`
 const guest = () => account.state.enabled && !account.state.user
-const google = '<img src="./google-g.svg" alt="" width="18" height="18">'
+const google = '<img src="./google-g.svg" alt="" width="20" height="20">'
 
 export class Panels {
   private root: HTMLDialogElement
   private actions: (() => void)[] = []
   private secondary = false
+  private rankTab?: 'online' | 'practice'
   private resultTab: 'report' | 'charts' | 'teams' = 'report'
   private metric: Metric = 'damage'
   private slot = 0
@@ -131,10 +135,11 @@ export class Panels {
     private arena: Mode = 'classic',
     private seat?: { hero: HeroId; lane: Lane },
     private stageControls?: { rotate(radians: number): void; salute(): void },
+    private queued = !!receipt?.onlineId,
   ) {
     this.root = host.ownerDocument.createElement('dialog')
     host.append(this.root)
-    this.root.className = 'mh-meta mh-' + tab
+    this.root.className = 'ui-modal mh-meta mh-' + tab
     this.root.addEventListener('cancel', (e) => {
       e.preventDefault()
       this.close()
@@ -175,14 +180,21 @@ export class Panels {
       // A sync can replace the save or settle this game while the panel is open.
       // Ignore unrelated notifications so a drag or picker keeps its capture.
       const access = () => (guest() ? account.state.phase : undefined)
+      const season = () => (this.tab === 'rank' && account.state.user ? account.ranked : undefined)
       const data = () =>
         this.tab === 'result' ? this.receipt?.onlineId && account.lastRanked?.id : this.profile.save
       let previousAccess = access()
       let previousData = data()
-      this.stopAccount = account.subscribe(() => {
-        if (access() === previousAccess && data() === previousData) return
+      let previousSeason = season()
+      let previousUser = account.state.user?.id
+      this.stopAccount = account.subscribe(({ user }) => {
+        if (user?.id !== previousUser) {
+          this.rankTab = undefined
+          previousUser = user?.id
+        } else if (access() === previousAccess && data() === previousData && season() === previousSeason) return
         previousAccess = access()
         previousData = data()
+        previousSeason = season()
         if (this.root.open && !this.unlocking) this.render()
       })
     }
@@ -209,6 +221,12 @@ export class Panels {
   private img(id: HeroId) {
     return `<img class="face" draggable="false" alt="" src="${escapeHtml(this.portrait(id))}">`
   }
+  private googleSignIn() {
+    const label = account.state.phase === 'signing-in'
+      ? this.t('登入中…', 'Signing in…', '登录中…')
+      : this.t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')
+    return google + label
+  }
   private button(label: string, act: () => void, css = '', attrs = '') {
     const key = this.actions.push(act) - 1
     return `<button type="button" class="${css}" data-act="${key}" ${attrs}>${label}</button>`
@@ -222,7 +240,7 @@ export class Panels {
     )
   }
   private tabs(first: string, second: string) {
-    return `<div class="tabs">${[first, second]
+    return `<div class="tabs ui-tabs-bar" role="group" aria-label="${this.w(titles.prep)}">${[first, second]
       .map((s, i) =>
         this.button(
           s,
@@ -272,7 +290,7 @@ export class Panels {
           : t('無法讀取存檔，新進度僅暫存於記憶體。', 'Unreadable save. New progress is temporary.', '无法读取存档，新进度仅暂存于内存。')
     const header = `<header><h2 class="${r && !r.won ? 'loss' : ''}">${icon(symbol)}${title}</h2>
       ${tools}${!r && !guest() ? coins(this.profile.save.coins) : ''}
-      ${this.button(icon('close', 21), this.close, 'close', `aria-label="${t('關閉', 'Close', '关闭')}"`)}
+      ${r ? '' : this.button(icon('close', 21), this.close, 'close ui-close', `aria-label="${t('關閉', 'Close', '关闭')}"`)}
     </header>`
     const stage = tab === 'wardrobe' ? this.wardrobeStage() : ''
     const body =
@@ -303,7 +321,7 @@ export class Panels {
   }
   private mode(m: Match) {
     return (
-      (m.ranked ? this.t('排位練習', 'Practice', '排位练习') + ' · ' : '') +
+      (m.ranked ? this.w(practice) + ' · ' : '') +
       (m.mode === 'duel' ? '1v1' : m.mode === 'aram' ? this.t('大亂鬥', 'ARAM', '大乱斗') : '5v5')
     )
   }
@@ -311,12 +329,70 @@ export class Panels {
     if (m.protected) return icon('shield', 18) + this.t('保星', 'Protected')
     return (m.delta > 0 ? '+' : '') + m.delta + icon('star', 17)
   }
-  private record() {
+  private rankSummary() {
     const { t, w } = this
-    const { stars, history, protection } = this.profile.save
+    const { enabled, user, phase } = account.state
+    const season = user ? account.ranked : undefined
+    const selected = this.rankTab ?? (season ? 'online' : 'practice')
+    const tab = (key: 'online' | 'practice', label: string) =>
+      this.button(
+        label,
+        () => {
+          this.rankTab = key
+          this.render()
+        },
+        '',
+        `data-rank-tab="${key}" ${pressed(selected === key)}`,
+      )
+    const tabs = enabled
+      ? `<div class="tabs ui-segmented" role="group" aria-label="${t('段位', 'Rank')}">
+          ${tab('online', t('線上賽季', 'Online season', '在线赛季'))}
+          ${tab('practice', w(practice))}
+        </div>`
+      : `<small>${w(practice)}</small>`
+    const online = enabled && selected === 'online'
+    const rank = online ? season : this.profile.save
+    if (!rank) {
+      if (user)
+        return tabs + `<small role="status">${t('暫無賽季資料', 'Season data unavailable', '暂无赛季数据')}</small>`
+      const disabled = phase === 'signing-in' ? 'disabled' : ''
+      return `${tabs}<small>${t('登入參加第 1 賽季', 'Sign in for Season 1', '登录参加第 1 赛季')}</small>
+        ${this.button(this.googleSignIn(), () => account.signIn(), 'ui-google-btn', disabled)}`
+    }
+
+    const { stars, protection } = rank
     const level = tier(stars),
       count = progress(stars)
     const top = level === ranks.length - 1
+    const details =
+      online && season
+        ? `S${season.season} · ${season.wins}${t('勝', 'W', '胜')} ${season.losses}${t('敗', 'L', '负')} · ${season.mvps} MVP`
+        : t(
+            '練習勝 +25、敗 +10。集滿 100 抵銷一次掉星。',
+            'Practice wins add 25, losses add 10. At 100, keep your next lost star.',
+            '练习胜 +25、败 +10。集满 100 抵消一次掉星。',
+          )
+    return `${tabs}
+        ${rankCrest(level, 'record')}
+        <h3>${w(ranks[level])}</h3>
+        <div class="stars" role="img" aria-label="${count} ${t('星', 'stars')}">${
+          top
+            ? icon('star') + count
+            : Array.from(
+                { length: 5 },
+                (_, i) => `<span class="${i < count ? '' : 'dim'}">${icon('star')}</span>`,
+              ).join('')
+        }</div>
+        ${top ? '' : `<small>${t('再贏', 'Win', '再赢')} ${5 - count} ${t('場晉級', 'to reach', '场晋级')} ${w(ranks[level + 1])}</small>`}
+        <div class="shield">${icon('shield', 20)} ${w(starProtection)} ${protection}/100</div>
+        <div class="protection" role="meter" aria-label="${w(starProtection)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${protection}"><i style="width:${protection}%"></i></div>
+        <small>${details}</small>`
+  }
+
+  private record() {
+    const { t, w } = this
+    // Only practice deltas are persisted. The recent list and its stats span every mode.
+    const { history } = this.profile.save
     const winRate = history.length
       ? Math.round((history.filter((m) => m.won).length / history.length) * 100) + '%'
       : '—'
@@ -334,25 +410,10 @@ export class Panels {
       })
       .join('')
     return `<main class="record">
-      <section class="ladder">
-        ${crest(level)}
-        <h3>${t('練習', 'Practice', '练习')} · ${w(ranks[level])}</h3>
-        <div class="stars">${
-          top
-            ? icon('star') + count
-            : Array.from(
-                { length: 5 },
-                (_, i) => `<span class="${i < count ? '' : 'dim'}">${icon('star')}</span>`,
-              ).join('')
-        }</div>
-        ${top ? '' : `<small>${t('再贏', 'Win', '再赢')} ${5 - count} ${t('場晉級', 'to reach', '场晋级')} ${w(ranks[level + 1])}</small>`}
-        <div class="shield">${icon('shield', 20)} ${t('保星值', 'Protection')} ${protection}/100</div>
-        <div class="protection" role="meter" aria-label="${t('保星值', 'Protection')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${protection}"><i style="width:${protection}%"></i></div>
-        <small>${t('練習勝 +25、敗 +10。集滿 100 抵銷一次掉星。', 'Practice wins add 25, losses add 10. At 100, keep your next lost star.', '练习胜 +25、败 +10。集满 100 抵消一次掉星。')}</small>
-      </section>
+      <section class="ladder">${this.rankSummary()}</section>
       <section class="history">
-        <h4>${icon('clock', 19)} ${t('近期戰績', 'Recent games', '近期战绩')} · ${history.length}
-        <small>${t('勝率', 'Wins', '胜率')} ${winRate}</small></h4>
+        <h4>${icon('clock', 19)} ${t('近期戰績（全部模式）', 'Recent games (all modes)', '近期战绩（全部模式）')} · ${history.length}
+        <small>${t('勝率', 'Win rate', '胜率')} ${winRate}</small></h4>
         <div class="scroll" data-scroll>${recentForm(this.language(), history)}${
           rows ||
           `<div class="empty">${icon('classic', 42)}
@@ -376,7 +437,7 @@ export class Panels {
       )
     const choices = buildPresets(hero, this.arena).map(({ name }, i) => plan(w(name), i))
     if (profile.hasCustom(hero)) choices.push(plan(t('自訂', 'Custom', '自定义'), -1))
-    return `<div class="build-picker" role="group" aria-label="${t('出裝方案', 'Item builds', '出装方案')}">${choices.join('')}</div>`
+    return `<div class="build-picker ui-segmented" role="group" aria-label="${t('出裝方案', 'Item builds', '出装方案')}">${choices.join('')}</div>`
   }
 
   private prep() {
@@ -391,13 +452,16 @@ export class Panels {
     }
     const mode =
       this.arena === 'duel' ? '1v1' : this.arena === 'aram' ? t('大亂鬥', 'ARAM', '大乱斗') : '5v5'
+    const context = this.secondary
+      ? t('全模式共用', 'All modes', '全模式共用')
+      : t(`推薦出裝：${mode}`, `${mode} presets`, `推荐出装：${mode}`)
     const hints = []
     if (!this.secondary) hints.push(t('點選方案立即套用', 'Tap a build to equip', '点击方案立即应用'))
     if (this.profile.status === 'saved') hints.push(t('自動儲存', 'Auto-save', '自动保存'))
     const tools = `<div class="tools prep-tools">${this.img(hero)}
-      ${this.tabs(icon('bag', 17) + t('出裝', 'Items', '出装'), icon('rune', 17) + t('銘文', 'Arcana', '铭文'))}
-      <small>${mode}<span>${hints.map((hint) => ' · ' + hint).join('')}</span></small>
-      ${this.button(t('恢復推薦', 'Reset', '恢复推荐'), reset)}
+      ${this.tabs(icon('bag', 17) + t('出裝', 'Build', '出装'), icon('rune', 17) + t('銘文', 'Arcana', '铭文'))}
+      <small>${context}<span>${hints.map((hint) => ' · ' + hint).join('')}</span></small>
+      ${this.button(t('恢復推薦', 'Reset', '恢复推荐'), reset, 'ui-btn--ghost')}
     </div>`
     const select = (i: number) => () => {
       this.slot = i
@@ -413,7 +477,7 @@ export class Panels {
               this.profile.prepareRunes(hero, p)
               this.render()
             },
-            '',
+            'ui-btn--secondary',
             pressed(p.every((id, j) => runes[j] === id)),
           ),
         )
@@ -452,7 +516,7 @@ export class Panels {
           this.slot = next
           this.render()
         },
-        'shift',
+        'shift ui-btn--secondary',
         `data-shift="${by}" title="${label}" aria-label="${label}" ${next < 0 || next >= build.length ? 'disabled' : ''}`,
       )
     }
@@ -524,7 +588,7 @@ export class Panels {
       this.button(
         icon(step < 0 ? 'left' : 'right', 18),
         () => stageControls?.rotate((step * Math.PI) / 4),
-        '',
+        'ui-btn--secondary',
         `aria-label="${label}"`,
       )
     return `<div class="fitting">
@@ -532,7 +596,7 @@ export class Panels {
       <div data-wardrobe-stage aria-hidden="true" title="${t('拖曳旋轉 360°', 'Drag to rotate 360°', '拖动旋转 360°')}"></div>
       <div class="pose-controls">
         ${turn(-1, t('向左轉', 'Rotate left', '向左转'))}
-        ${this.button(t('擺姿勢', 'Pose', '摆姿势'), () => stageControls?.salute(), '', 'data-wardrobe-pose')}
+        ${this.button(t('擺姿勢', 'Pose', '摆姿势'), () => stageControls?.salute(), 'ui-btn--secondary', 'data-wardrobe-pose')}
         ${turn(1, t('向右轉', 'Rotate right', '向右转'))}
       </div>
     </div>`
@@ -661,13 +725,7 @@ export class Panels {
     const signingIn = login && account.state.phase === 'signing-in'
     const label = () => {
       if (this.unlocking) return t('解鎖中…', 'Unlocking…', '解锁中…')
-      if (signingIn) return t('登入中…', 'Signing in…', '登录中…')
-      if (login)
-        return (
-          google +
-          `<span>${t('登入 Google 解鎖造型', 'Sign in with Google', '登录 Google 解锁造型')}
-        <small>${t('跨裝置保存', 'Unlock & sync looks', '跨设备保存')}</small></span>`
-        )
+      if (login) return this.googleSignIn()
       if (equipped) return t('已裝備', 'Equipped', '已装备')
       if (!enough) return t('金幣不足', 'Need coins', '金币不足')
       if (this.unlockFailed && cost) return t('重試解鎖', 'Retry unlock', '重试解锁')
@@ -677,6 +735,7 @@ export class Panels {
     const summary = cost
       ? `<small>${t(`共 ${count} 件`, count === 1 ? '1 item' : `${count} items`, `共 ${count} 件`)}</small>${coins(cost)}`
       : `<small>${t('解鎖後全英雄共用', 'Unlocks for all heroes', '解锁后全英雄共用')}</small>`
+    const sync = login ? `<small>${t('跨裝置保存', 'Unlock & sync looks', '跨设备保存')}</small>` : ''
     const die = `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
       <g transform="rotate(-12 12 12)">
         <rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2" fill="none"/>
@@ -689,12 +748,12 @@ export class Panels {
       (login ? ' data-look-login' : '') +
       (disabled ? ' disabled' : '')
     const footer = `<footer>
-      ${this.button(die + t('隨機穿搭', 'Random', '随机穿搭'), () => tryOn(randomLook(ownedOnly ? owned : undefined)), '', 'data-look-random')}
-      <div class="look-total" id="wardrobe-total" role="status">${summary}</div>
-      ${this.button(label(), () => void this.applyLook(hero, look), 'primary', applyAttrs)}
+      ${this.button(die + t('隨機造型', 'Random', '随机造型'), () => tryOn(randomLook(ownedOnly ? owned : undefined)), 'ui-btn--secondary', 'data-look-random')}
+      <div class="look-total" id="wardrobe-total" role="status">${summary}${sync}</div>
+      ${this.button(label(), () => void this.applyLook(hero, look), login ? 'ui-google-btn' : 'primary ui-btn--primary', applyAttrs)}
     </footer>`
     const cards = lookSlot === 'presets' ? presetCards() : pieceCards(lookSlot)
-    return `<div class="tabs" role="group" aria-label="${w(titles.wardrobe)}">${slots}</div>
+    return `<div class="tabs ui-tabs-bar" role="group" aria-label="${w(titles.wardrobe)}">${slots}</div>
       <main class="scroll boutique" data-scroll aria-label="${w(slotNames[lookSlot])}">
         ${cards || `<p>${t('尚未擁有完整套裝', 'No complete outfits owned yet', '尚未拥有完整套装')}</p>`}
       </main>${footer}`
@@ -707,7 +766,7 @@ export class Panels {
       charts: t('圖表', 'Charts', '图表'),
       teams: t('全場', 'Teams', '全场'),
     }
-    return `<div class="tabs">${(['report', 'charts', 'teams'] as const)
+    return `<div class="tabs ui-tabs-bar" role="group" aria-label="${t('結算', 'Results', '结算')}">${(['report', 'charts', 'teams'] as const)
       .map((key) =>
         this.button(
           labels[key],
@@ -763,7 +822,7 @@ export class Panels {
         return `<section class="${i ? 'foes' : 'allies'}"><h4>${label} <span>${total}</span></h4>${rows}</section>`
       })
       .join('')
-    return `<main class="player-charts"><div role="group" aria-label="${w(metricNames[metric])}" class="chart-controls">${pills}</div>
+    return `<main class="player-charts"><div role="group" aria-label="${w(metricNames[metric])}" class="chart-controls ui-segmented">${pills}</div>
       <div class="chart-teams scroll" data-scroll>${sides}</div></main>`
   }
 
@@ -775,10 +834,10 @@ export class Panels {
       : t('Google 登入領取', 'Claim with Google', 'Google 登录领取')
     return `<aside class="reward-offer">
       <div id="reward-terms">
-        <span>${t('本場可領', 'Match reward', '本场可领')} ${coins(reward, true)}</span>
-        <small>${t('首次登入再送 +300 金幣', 'First sign-in +300 coins', '首次登录再送 +300 金币')}</small>
+        <span>${t('本場可領', 'Reward', '本场可领')} ${coins(reward, true)}</span>
+        <small>${t('首次登入再送 +300 金幣', 'First sign-in +300', '首次登录再送 +300 金币')}</small>
       </div>
-      ${this.button(google + label, () => account.claimAndSignIn(), 'primary', 'data-claim-reward aria-describedby="reward-terms"' + (busy ? ' disabled' : ''))}
+      ${this.button(google + label, () => account.claimAndSignIn(), 'ui-google-btn', 'data-claim-reward aria-describedby="reward-terms"' + (busy ? ' disabled' : ''))}
     </aside>`
   }
 
@@ -795,20 +854,23 @@ export class Panels {
     const afk = change?.afk ? `<b class="loss">${t('掛機', 'AFK', '挂机')}</b>` : ''
     return `<div class="rank-result" role="status">
       <div class="shield">${icon('ranked', 18)} ${tierName} <span>${this.change(change ?? match)}</span></div>
-      <small>${t('保星值', 'Protection')} ${rank ? rank.protection + '/100' : ''} ${bonus}${afk}</small>
+      <small>${w(starProtection)} ${rank ? rank.protection + '/100' : ''} ${bonus}${afk}</small>
     </div>`
   }
 
   private result(r: Receipt) {
     const { match: m, me } = r
     const { t, w } = this
-    const mode = r.onlineId ? t('線上排位', 'Online Ranked', '线上排位') : this.mode(m)
+    const mode = r.onlineId ? t('排位賽', 'Ranked', '排位赛') : this.mode(m)
     const title = `<div class="summary"><b>${mode}</b>
       <span class="win">${r.kills[me.team]}</span> / <span class="loss">${r.kills[1 - me.team]}</span>
       ${icon('clock', 16)} ${time(m.seconds)} ${guest() ? '' : coins(m.reward, true)}</div>`
+    const again = this.queued
+      ? t('再次配對', 'Queue again', '再次匹配')
+      : t('再來一局', 'Play again', '再来一局')
     const actions = `
-      ${this.button(icon('exit', 18) + t('回大廳', 'Lobby', '回大厅'), this.close)}
-      ${this.button(icon('play', 18) + t('再來一局', 'Play again', '再来一局'), this.rematch!, 'primary', 'data-rematch')}`
+      ${this.button(icon('exit', 18) + t('回大廳', 'Back to Home', '回大厅'), this.close, 'ui-btn--secondary', 'data-back')}
+      ${this.button(icon('play', 18) + again, this.rematch!, 'primary ui-btn--primary', 'data-rematch')}`
     const footer = `<footer>${guest() ? this.rewardOffer(m.reward) : ''}${actions}</footer>`
     if (this.resultTab === 'charts') return title + this.playerChart(r) + footer
     if (this.resultTab === 'teams') {

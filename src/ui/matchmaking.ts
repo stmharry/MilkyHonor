@@ -175,6 +175,7 @@ export class Matchmaking {
   private receive(message: QueueReply) {
     switch (message.type) {
       case 'queue:party':
+        document.body.removeAttribute('data-queuing')
         this.hub?.party(message)
         break
       case 'queue:cancelled':

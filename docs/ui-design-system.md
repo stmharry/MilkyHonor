@@ -1,0 +1,106 @@
+# Honor of Naiwa UI design system
+
+Use this guide for every new screen, translation and control. The [shared stylesheet](../src/ui/system.css) implements the tokens and components. Change the stylesheet and this guide together when the contract changes.
+
+## Start with the player's decision
+
+- Keep the hero and the next action easy to find. Reserve the brightest gold for the one action that starts or accepts play. Let the sky, painted maps and equipment art carry the detail.
+- Give each control a verb or a familiar noun. Pair colors with a label, icon or state. Show the selection before committing a ban, pick, purchase or exit.
+- Keep irreversible actions away from browsing gestures. Keep a visible way back from every pre-match overlay. A held key, a resize or a second touch must never commit a choice.
+- Use Traditional Chinese first, then English and Simplified Chinese. Use the shared translation helpers and escape player text. Keep jokes in the characters' voices, outside system instructions and error recovery.
+
+## Tokens
+
+Use `var(--…)` in feature CSS. Each name has a single CSS value type. A color can be used as a border color. A gradient must be used as an image. A complete border belongs in a border declaration. The old `--edge` alias is a gold color. The HUD's `--hud-edge` is a complete border. Never redefine them, `--brass` or the shared tokens in a feature.
+
+| Role | Token or size | Use |
+| --- | --- | --- |
+| Surfaces | `--ui-well`, `--ui-panel` | Recessed controls and the layered blue-green dialog surface |
+| Overlays | `--ui-glass-pill`, `--ui-header-tint`, `--ui-backdrop` | Floating controls, title strip and modal dimming |
+| Borders | `--ui-rim`, `--ui-rule`, `--ui-line` | Gold outside edge, section divider and quiet inner rule |
+| Ornament | `--ui-brass-grad`, `--ui-shadow` | Gradient on the frame or header diamond, and shared panel depth |
+| Text | `--ui-paper`, `--ui-subtle`, `--ui-gold` | Main copy, supporting copy, titles and rewards |
+| Status | `--ui-jade`, `--ui-blue`, `--ui-red`, `--ui-focus` | Selected or positive, friendly or informational, opposing or negative, keyboard or controller focus |
+| Risk | `--ui-danger-bg`, `--ui-danger-edge` | Red-tinted button and outline for a destructive action |
+| Controls | `--ui-button`, `--ui-pressed`, `--ui-pressed-shadow` | Resting button and selected inset treatment |
+| Launch | `--ui-primary`, `--ui-primary-text`, `--ui-primary-shadow` | Beveled fill, dark text and edge lighting |
+| Rarity | `--ui-rarity-common`, `--ui-rarity-rare`, `--ui-rarity-epic`, `--ui-rarity-legendary` | Coating and accessory labels in Wardrobe and quick selection |
+| Corners | 4 px or `--ui-badge-radius` (6 px), `--ui-radius` (8 px), `--ui-panel-radius` (12–20 px), `--ui-pill-radius` (999 px) | Badge, control, panel, pill. Use 50% for circles. Reserve chamfers for mode cards and their Rejoin row. |
+| Space | `--pad-xs` (4–8 px), `--pad-sm` (8–14 px), `--pad-md` (12–22 px) | Inside a group, between controls, between sections |
+| Reach | `--tap` (44 px), `--safe-top`, `--safe-right`, `--safe-bottom`, `--safe-left`, `--safe-width`, `--safe-height` | Minimum pointer target on both axes and the usable viewport rectangle |
+
+Keep paint in the shared palette. No new raw hex colors or one-off radii in feature CSS. The [style check](../tests/ui-system.test.ts) preserves a limited inventory of pre-existing paint and shape values. Remove old literals as controls move to the shared components. Dedicated illustration, field effects and broadcast artwork can use their own palettes. A dialog over the field still follows this system.
+
+### Type and depth
+
+Use `--body` for controls, instructions and statistics. Use `--display` for titles, hero names and results. Its Latin face is Cinzel. Daybreak supplies the Traditional and Simplified Chinese serif outlines. Run `npm run fonts` when adding Chinese characters and commit both generated subsets. The heading test checks all shipped Han text, including names supplied by game data.
+
+| CSS size | Role |
+| --- | --- |
+| 11 px | Compact badges and version only |
+| 12 px | Readable floor for labels, captions and secondary text |
+| 14 / 16 px | Controls and body copy. Use `max(16px, 1em)` for text fields to avoid focus zoom. |
+| 20 / 28 px | Section and dialog headings |
+| 40 px and above | Hero and outcome displays, scaled to fit |
+
+Use weights 500 for copy, 650 for labels, 800 for emphasis and 900 for display accents. Use tabular numerals for clocks and counters. Allow enough space for the full translation. Prefer a documented short label to clipping or shrinking the text. Keep the full accessible name.
+
+Within the relevant stacking context, use −2/−1 for painted scenery, 0 for content, 1 for sticky rows, 2 for a header above its filters, 3–4 for controls and HUD, and 10 for a detached queue pill. The app reserves 30 for toast, 39 for update, 40 for loading, 50 for outcome and 900 for controller guidance. Use native `showModal()` for blocking layers. Keep the rotation guard last in the top layer and restore focus on dismissal. A larger z-index cannot put a page element in front of a native modal.
+
+## Components
+
+| Button | When to use it |
+| --- | --- |
+| `.ui-btn--hero` | At most one per active screen. Beveled gold for launch, acceptance or final lock-in. In ARAM only Find Match gets this weight. Classic and Duel give it to Play solo. |
+| `.ui-btn--primary` | Flat gold for a modal confirmation or continuing a completed game |
+| `.ui-btn--secondary` | Standard `--ui-button` fill for alternatives, tools, practice and invites |
+| `.ui-btn--ghost` | Transparent, low-priority actions such as Reset, Join by code and Create room |
+| `.ui-btn--danger` | Red label, tint and edge for a ban, leaving play or another destructive action. Never use gold. |
+| `.ui-google-btn` | White Google pill with a single borderless 20 × 20 [G](../public/google-g.svg). Use it in Account, Ranked, Wardrobe and reward claims. Put reward terms beside the button. |
+
+A disabled action uses a well fill, muted text, a quiet border, no glow and opacity 1. Set native `disabled` whenever possible. If an accessible alternative uses `aria-disabled`, also guard its action. Keep an obvious focus ring and an accessible name for icon-only buttons.
+
+- **Navigation.** Use `.ui-tabs-bar` for sections with a gold underline and optional diamond. Use `.ui-segmented` inside a section for mutually exclusive choices with a recessed well and jade pressed state. Use selected tabs with matching tab panels, or native buttons with pressed states. Keep Reset outside the tab group.
+- **Dialogs.** Use `dialog.ui-modal` with the shared safe inset, rim, radius, shadow and blurred backdrop. The header has the shared tint, a centered 6 px gold diamond and a gold `h2` in `--display`. The circular `.ui-close` has a well fill, gold × and localized accessible name 關閉 / Close / 关闭. Keep the header and footer reachable while the middle scrolls. Put auxiliary information on the left and secondary then primary actions on the right. Results uses Back to Home as the sole exit. Wardrobe alone may leave the 3D backdrop transparent and frame just the rack.
+- **Fields.** Use the shared [picker, switch and slider](../src/ui/fields.ts). Preserve the picker chevron with `background-color`. Support touch, keyboard, controller focus, IME and paste. Keep controls at least 44 × 44 CSS px even when the artwork is small.
+- **Status.** Badges convey non-interactive status. A live pill names the activity and mode, e.g. 配對中 · 大亂鬥 / Finding · ARAM / 匹配中 · 大乱斗, alongside time, count and Cancel. Hide guest status dots. If sign-in is enabled, expose a wallet only to a signed-in player. Offline-only hosts retain local coins.
+- **Ranked.** Use [rankCrest](../src/ui/rank-crest.ts) with distinct SVG prefixes for simultaneously mounted crests. A guest sees S1, a neutral crest and a sign-in prompt. Keep host season scores separate from local practice stars, including history and settlement. A live seat gets a Rejoin card and disables a new ranked search. Waiting for another player requires two people, then AI fills the remaining seats.
+- **Draft.** Use the same title, seat rhythm and Skills → Loadout → Looks tool order for both drafts. Show a legible tile caption and mark previews with `aria-pressed`. Online Ranked shows hero, role and an explicit Ban or Lock in action. Clear stale previews at a turn change, timeout or reconnect. Preserve fast mouse and keyboard confirmation.
+
+## Responsive behavior
+
+Size screens by geometry. Use `(orientation: portrait) and (max-width: 660px)` for upright phones and narrow desktop windows, `(orientation: landscape) and (max-height: 500px)` for short phones and `(min-width: 1152px) and (min-height: 680px)` for desktop expansion. Pointer type controls interactions and the touch rotation guard. It must not split portrait panel layouts.
+
+Home keeps **Account → Funds → Language → Audio → Help → Settings** in that order. Hide unavailable slots in place. Collapse the account name before removing a language choice. Portrait row 2, `--offer`, belongs to the install invitation or the active queue. The queue takes priority. Never float either over Language. Keep the hero, evenly sized round portraits, shortcuts and entry cards in separate tracks.
+
+Home, Battlefields, Account, Settings, Looks, Loadout, Match history, Ranked setup, leaderboard and Results work upright. In a touch queue, room, draft or live match, request landscape and cover portrait with the localized rotation dialog. Offer Back to Home before play and Cancel search when queued. Hide the exit during live play. Release held inputs, preserve the network, audio and WebGL sessions and unlock rotation on return to browsing. Exempt mouse windows and spectator TV.
+
+## Shared vocabulary
+
+| Meaning | 繁體中文 | English | 简体中文 |
+| --- | --- | --- | --- |
+| Brand | 奶蛙榮耀 · Honor of Naiwa | Honor of Naiwa | 奶蛙荣耀 · Honor of Naiwa |
+| Main entry | 對戰 | Battle | 对战 |
+| Entry detail | 單人 · 線上大亂鬥 · 好友房 | Solo · Online ARAM · Rooms | 单人 · 在线大乱斗 · 好友房 |
+| Season / practice | 排位賽 / 排位練習 | Ranked / Ranked practice | 排位赛 / 排位练习 |
+| History / short | 對戰紀錄 / 戰績 | Match history / Record | 对战记录 / 战绩 |
+| Season tab | 線上賽季 | Online season | 在线赛季 |
+| Protection | 保星值 | Star protection | 保星值 |
+| Cosmetics / room | 造型 / 造型間 | Looks / Wardrobe | 造型 / 造型间 |
+| Apply a look | 裝備 | Equip | 装备 |
+| Preparation | 備戰 | Loadout | 备战 |
+| Loadout tabs | 出裝 / 銘文 | Build / Arcana | 出装 / 铭文 |
+| Matchmaking | 配對 | Matchmaking | 匹配 |
+| Search / waiting / stop | 開始配對 / 配對中 / 取消配對 | Find Match / Finding Match / Cancel search | 开始匹配 / 匹配中 / 取消匹配 |
+| ARAM search | 線上配對 | Find Match | 在线匹配 |
+| Require company | 至少兩位真人 | Wait for another player | 至少两位真人 |
+| Main map | 經典峽谷 | Classic Canyon | 经典峡谷 |
+| Reconnect action | 重連 | Rejoin | 重连 |
+| Result actions | 回大廳 / 再次配對 | Back to Home / Queue again | 回大厅 / 再次匹配 |
+| Account / provider | 帳號 / Google 帳戶 | Account / Google Account | 账号 / Google 账号 |
+
+Keep Milky in family and hero names. Preserve existing `honor-of-milky.*` and `milky-honor.*` storage keys. Use 在线 for online service in Simplified Chinese. Keep automatic connection status distinct from a player-initiated Rejoin.
+
+## Check changes
+
+After building, use `npm run test:ui` for the visual fixtures, `npm run test:ranked-draft` for room traffic and confirmation, and `npm run test:portrait` for rotation and touch. Filter visual fixtures with `VIEWS=390x844,430x932,852x393,1440x900` and `LANGS=tw,en,cn`. The live draft test starts at 852×393 or 1440×900 and turns the phone upright during selection. Set `MOBILE_WEBKIT=1` for WebKit. Inspect the screenshots alongside geometry assertions. The visual fixture can display a pending queue row without a live search so the rotation guard does not obscure its layout. The separate rotation test must exercise the real guard.

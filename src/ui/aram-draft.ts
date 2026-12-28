@@ -193,7 +193,7 @@ export class AramDraft {
     const prep = t('備戰', 'Loadout', '备战')
     this.el.innerHTML = `
       <header class="aram-top">
-        <button data-aram-back aria-label="${t('返回大廳', 'Back to home', '返回大厅')}">${icon('back')}</button>
+        <button class="ui-btn ui-btn--ghost" data-aram-back aria-label="${t('返回大廳', 'Back to home', '返回大厅')}">${icon('back')}</button>
         <h1>${tr(l, modes.aram)}</h1>
         <b>5v5</b>
         ${soloAI(this.level)}
@@ -204,9 +204,8 @@ export class AramDraft {
             <h2>${tr(l, hero.name)}</h2>
             <span>${tr(l, roles[hero.role])}</span>
           </div>
-          <button data-aram-skills>${icon('info')}${t('技能', 'Abilities')}</button>
         </div>
-        <button data-aram-reroll ${rolls ? '' : 'disabled'}>
+        <button class="ui-btn ui-btn--secondary" data-aram-reroll ${rolls ? '' : 'disabled'}>
           ${die}${t('重抽', 'Reroll')}<b>${rolls} / 2</b>
         </button>
       </section>
@@ -233,11 +232,12 @@ export class AramDraft {
         </div>
       </section>
       <footer class="aram-bottom">
-        <button data-aram-prep>
+        <button class="ui-btn ui-btn--secondary" data-aram-skills aria-haspopup="dialog">${icon('info')}${t('技能', 'Skills')}</button>
+        <button class="ui-btn ui-btn--secondary" data-aram-prep>
           ${icon('bag')}${prep}
           <span>${look.build.map((key) => `<i title="${tr(l, items[key].name)}">${icon('item-' + key)}</i>`).join('')}</span>
         </button>
-        <button data-quick-open aria-haspopup="dialog">${icon('wardrobe')}${t('造型', 'Look')}</button>
+        <button class="ui-btn ui-btn--secondary" data-quick-open aria-haspopup="dialog">${icon('wardrobe')}${t('造型', 'Looks')}</button>
         <label class="aram-spell">${icon(this.spell)}
           ${picker(
             spell,
@@ -246,7 +246,7 @@ export class AramDraft {
             this.spell,
           )}
         </label>
-        <button data-aram-start>${t('開始戰鬥', 'Fight', '开始战斗')}${icon('right')}</button>
+        <button class="ui-btn ui-btn--hero" data-aram-start>${t('開始戰鬥', 'Fight', '开始战斗')}${icon('right')}</button>
       </footer>`
     this.stage.show(id, look)
     this.stage.reframe()

@@ -1,27 +1,18 @@
-.rq-hub {
+.rq-hub.ui-modal {
   --rq-gap: clamp(5px, 1.9dvh, 18px);
-  position: fixed;
   inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
-  margin: auto;
   width: min(990px, var(--safe-width) - 16px);
   height: min(586px, var(--safe-height) - 16px);
-  overflow: hidden;
   padding: clamp(6px, 1.5dvh, 14px);
-  border: 1px solid var(--ui-rim);
-  border-radius: var(--ui-panel-radius);
-  background: var(--ui-panel);
-  box-shadow: var(--ui-shadow);
-  color: var(--ui-paper);
+  overflow: hidden;
   font: 650 clamp(13px, min(2.2vw, 3.5dvh), 18px)/1.24 var(--body);
 }
 .rq-hub[open] {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   gap: var(--rq-gap);
 }
 .rq-top,
-.rq-top nav,
-.rq-top button,
 .rq-top h2,
 .rq-ai,
 .rq-share,
@@ -33,47 +24,37 @@
 }
 .rq-top {
   border-bottom: 1px solid var(--ui-rule);
-  padding-inline: 0.45em;
+  gap: var(--pad-sm);
+}
+.rq-top h2 {
+  gap: 0.4em;
+  color: var(--ui-gold);
+  font: 800 1.12em/1.2 var(--display);
+}
+.rq-top h2 svg {
+  flex: none;
+  fill: currentColor;
 }
 .rq-top nav {
   align-self: stretch;
-  gap: 0;
+  margin-inline-start: auto;
 }
-.rq-top [role='tab'],
-.rq-top h2 {
-  position: relative;
-  justify-content: center;
+.rq-top [role='tab'] {
   min-height: var(--tap);
-  gap: 0.4em;
-  padding-inline: 1em;
-  color: var(--ui-subtle);
-  font-size: 1.12em;
-  font-weight: 800;
-}
-.rq-top [role='tab'][aria-selected='true'],
-.rq-top h2 {
-  color: var(--ui-gold);
-  background: linear-gradient(transparent, #f9cc7324);
-  box-shadow: inset 0 -2px #fbd887;
-}
-.rq-top [aria-selected='true']::after {
-  content: '';
-  position: absolute;
-  bottom: -3px;
-  width: 8px;
-  height: 8px;
-  background: #fff4bf;
-  transform: rotate(45deg);
-  box-shadow: 0 0 9px #ffb641;
+  padding-inline: 0.8em;
 }
 .rq-count {
-  margin-left: auto;
-  font-size: 0.9em;
-  color: var(--ui-jade);
+  flex: none;
+  margin-inline-start: auto;
+  padding: 0.35em 0.75em;
+  border-radius: var(--ui-pill-radius);
+  background: var(--ui-glass-pill);
+  color: var(--ui-subtle);
+  font-size: max(12px, 0.84em);
   font-variant-numeric: tabular-nums;
 }
-.rq-top .ui-action {
-  padding-inline: 0.48em;
+.rq-top [data-queue-retry] {
+  padding-inline: 0.5em;
 }
 #rq-ladder {
   min-height: 0;
@@ -82,6 +63,8 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 #rq-play {
+  min-height: 0;
+  min-width: 0;
   display: grid;
   grid-template-columns: 35% minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -118,11 +101,6 @@
   box-shadow:
     inset 0 0 0 4px #07253886,
     inset 0 0 0 5px #f8da8f55;
-}
-.rq-banner > b {
-  color: var(--ui-gold);
-  font: 850 1.04em var(--display);
-  letter-spacing: 0.12em;
 }
 .rq-medal {
   width: 100%;
@@ -170,15 +148,15 @@
 .rq-meter {
   width: 68%;
   height: 7px;
-  background: #021320;
-  border-radius: 1em;
-  box-shadow: 0 0 0 1px #9ddcdb66;
+  background: var(--ui-well);
+  border-radius: var(--ui-pill-radius);
+  box-shadow: 0 0 0 1px var(--ui-line);
 }
 .rq-meter i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #129e97, var(--ui-jade));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ui-jade) 55%, var(--ui-well)), var(--ui-jade));
 }
 .rq-panel {
   display: flex;
@@ -211,15 +189,32 @@
 .rq-panel .rq-gate {
   align-items: center;
   justify-content: center;
-  gap: 1em;
+  gap: var(--pad-sm);
+}
+.rq-hub[data-guest] .rq-gate {
+  flex: none;
+  margin-block-start: auto;
+}
+.rq-hub[data-guest] footer {
+  margin-block-end: auto;
+}
+.rq-hub[data-guest] :is(.ui-google-btn, footer) {
+  width: min(100%, 20em);
+  align-self: center;
 }
 .rq-gate p {
   color: var(--ui-subtle);
   max-width: 30em;
 }
-.rq-gate .ui-action {
-  background: #fff;
-  color: #193041;
+.rq-gate .ui-google-btn {
+  min-height: var(--tap);
+  border: 0;
+}
+.rq-gate .ui-google-btn img {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
 }
 .rq-lanes {
   display: grid;
@@ -228,10 +223,9 @@
 }
 .rq-lanes > div {
   position: relative;
-  background: linear-gradient(105deg, #165557, #092738);
-  border: 1px solid #a0d7c577;
+  background: var(--ui-button);
+  border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius);
-  box-shadow: inset 0 0 0 2px #08222e80;
 }
 .rq-lanes small,
 .rq-lanes i {
@@ -241,8 +235,8 @@
 }
 .rq-lanes small {
   top: 12%;
-  left: 3.84em;
-  font-size: 0.8em;
+  left: 3.5em;
+  font-size: max(12px, 0.85em);
 }
 .rq-lanes i {
   display: flex;
@@ -268,10 +262,20 @@
 }
 .rq-ai small {
   display: block;
+  margin-block-start: 0.25em;
+  font-size: max(12px, 0.88em);
+  line-height: 1.35;
   color: var(--ui-subtle);
 }
+.rq-ai .ui-segmented {
+  flex: none;
+}
 .rq-ai .game-switch {
+  display: grid;
+  place-items: center;
+  min-width: var(--tap);
   min-height: var(--tap);
+  padding: 0;
 }
 .rq-invite {
   display: grid;
@@ -286,7 +290,7 @@
   font-weight: 700;
 }
 .rq-invite input::placeholder {
-  color: #aecbce;
+  color: var(--ui-subtle);
   font-size: 0.86em;
 }
 .rq-invite svg {
@@ -301,22 +305,13 @@
 .rq-panel footer > button {
   flex: 1 1 0;
 }
-.rq-panel .launch {
-  flex-grow: 1.45;
+.rq-panel [data-queue-find] {
+  flex-grow: 1.35;
+}
+.rq-panel .ui-btn {
   min-width: var(--tap);
-  min-height: var(--tap);
-}
-.rq-panel .launch span {
-  min-height: max(38px, 2.4em);
-  font-size: 1.31em;
-  letter-spacing: 0.05em;
-}
-.rq-panel .launch:lang(en) span {
-  letter-spacing: 0;
-  font-size: 1.16em;
-}
-.rq-panel .ui-action {
-  padding: 0.38em 0.52em;
+  padding-inline: 0.55em;
+  white-space: normal;
 }
 .rq-share {
   justify-content: center;
@@ -340,7 +335,7 @@
   gap: 0.45em;
   min-height: 2.45em;
   padding-inline: 0.58em;
-  background: linear-gradient(95deg, #19605c91, #14394c44);
+  background: var(--ui-glass-pill);
   border-bottom: 1px solid var(--ui-line);
 }
 .rq-roster div:first-child {
@@ -354,8 +349,8 @@
   text-overflow: ellipsis;
 }
 .rq-roster .rq-vacant {
-  background: #051c2838;
-  color: #77b8ba;
+  background: var(--ui-well);
+  color: var(--ui-subtle);
   justify-content: center;
 }
 .rq-error {
@@ -364,13 +359,11 @@
   overflow-wrap: anywhere;
 }
 @media (max-height: 440px), (max-width: 700px) {
-  .rq-top [role='tab'],
-  .rq-top h2 {
+  .rq-top [role='tab'] {
     padding-inline: 0.55em;
-    font-size: 1em;
   }
-  .rq-top nav svg {
-    width: 1.34em;
+  .rq-top h2 {
+    font-size: 1em;
   }
   .rq-panel {
     padding-inline: 12px;
@@ -384,21 +377,25 @@
   .rq-lanes .game-picker {
     height: 48px;
   }
-  .rq-panel .launch span {
-    min-height: 38px;
-  }
 }
-@media (max-width: 530px) {
-  .rq-top nav svg,
+@media (max-width: 700px) {
+  .rq-top {
+    flex-wrap: wrap;
+    gap: var(--pad-xs);
+  }
+  .rq-top nav {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .rq-top [role='tab'] {
+    flex: 1;
+  }
+  .rq-top h2 {
+    flex: 1;
+  }
   .rq-top h2 svg,
   .rq-invite svg {
     display: none;
-  }
-  .rq-top {
-    padding-inline: 0;
-  }
-  .rq-hub {
-    --rq-gap: 4px;
   }
   .rq-panel {
     padding-inline: 6px;
@@ -413,129 +410,67 @@
     left: 0.67em;
   }
 }
-@media (max-aspect-ratio: 1/1) {
-  #rq-play {
-    grid-template: minmax(0, 36%) minmax(0, 1fr) / 1fr;
-  }
-  .rq-banner {
-    clip-path: none;
-    padding-block: 6px;
-  }
-  .rq-banner > b {
-    display: none;
-  }
-  .rq-top {
-    flex-wrap: wrap;
-  }
-  .rq-top .ui-close {
-    order: -1;
-  }
-}
 
-/* Only Ranked has tabs. The ARAM party dialog shares the rest of this shell. */
-@media (orientation: portrait) and (pointer: coarse) {
-  .rq-hub:has(#rq-main) {
-    --rq-gap: clamp(8px, 1.4dvh, 14px);
+/* Scroll the crest with the form when the available height drops. */
+@media (orientation: portrait) and (max-width: 660px) {
+  .rq-hub.ui-modal {
+    --rq-gap: var(--pad-sm);
     width: min(560px, var(--safe-width) - 16px);
     height: min(880px, var(--safe-height) - 16px);
+    max-height: min(880px, var(--safe-height) - 16px);
     padding: clamp(9px, 3vw, 16px);
     font-size: clamp(14px, 3.9vw, 17px);
   }
-  .rq-top:has(nav) {
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-    padding: 0;
-    row-gap: 4px;
+  /* The leaderboard still needs its full scroll region for guests. */
+  .rq-hub[data-guest]:has(#rq-play:not([hidden])) {
+    height: fit-content;
   }
-  .rq-top:has(nav) .rq-count {
-    margin-left: 0.5em;
-  }
-  .rq-top:has(nav) .ui-close {
-    grid-area: 1 / 3;
-    aspect-ratio: 1;
-  }
-  .rq-top nav {
-    grid-area: 2 / 1 / auto / -1;
-  }
-  .rq-top [role='tab'] {
-    flex: 1;
-    padding-inline: 0;
-    font-size: 1em;
-  }
-
-  /* Scroll the crest and form together when the available height drops. */
-  #rq-play[role='tabpanel'] {
+  #rq-play {
     display: flex;
     flex-direction: column;
-    min-width: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     touch-action: pan-y;
     scrollbar-width: thin;
   }
-  #rq-play[role='tabpanel'] .rq-banner {
+  .rq-banner {
     flex: none;
-    padding-block: var(--rq-gap) 1em;
-    gap: 0.35em;
+    clip-path: none;
+    padding-block: var(--rq-gap);
     border-radius: var(--ui-radius);
     overflow: hidden;
   }
-  #rq-play[role='tabpanel'] .rq-banner > b {
-    display: block;
-  }
-  #rq-play[role='tabpanel'] .rq-medal {
+  .rq-medal {
     flex: none;
   }
-  .rq-medal .rank-crest {
+  .rq-medal :is(.rank-crest, .ma-cappa) {
     height: clamp(88px, 14dvh, 158px);
   }
   .rq-medal .rank-crest:only-child {
-    height: clamp(138px, 24dvh, 240px);
+    height: clamp(120px, 20dvh, 200px);
   }
-  #rq-play[role='tabpanel'] .rq-panel {
+  .rq-panel {
     overflow: visible;
     flex: 1 0 auto;
-    padding: var(--rq-gap) 4px 10px;
+    padding: var(--rq-gap) 4px 4px;
   }
-  #rq-play[role='tabpanel'] .rq-setup {
+  .rq-panel .rq-setup {
     gap: var(--rq-gap);
   }
   .rq-lanes .game-picker {
     height: 3.45em;
   }
-  #rq-play[role='tabpanel'] .rq-ai small {
-    margin-top: 0.25em;
-    line-height: 1.35;
-  }
-  #rq-play[role='tabpanel'] .rq-invite {
+  .rq-invite {
     grid-template-columns: minmax(0, 1fr) 36%;
     gap: var(--rq-gap);
   }
-  #rq-play[role='tabpanel'] [data-queue-create] {
+  .rq-invite [data-queue-create] {
     grid-column: 1 / -1;
   }
-  #rq-play[role='tabpanel'] .rq-invite svg {
+  .rq-invite svg {
     display: block;
   }
-  #rq-play[role='tabpanel'] .rq-share {
+  .rq-share {
     flex-wrap: wrap;
-  }
-  #rq-play[role='tabpanel'] .launch span {
-    min-height: var(--tap);
-  }
-}
-@media (orientation: portrait) and (pointer: coarse) and (min-width: 375px) {
-  .rq-top nav svg {
-    display: block;
-  }
-  .rq-lanes i {
-    display: flex;
-    left: 0.52em;
-  }
-  .rq-lanes .game-picker {
-    padding-left: 2.25em;
-  }
-  .rq-lanes small {
-    left: 3.15em;
   }
 }

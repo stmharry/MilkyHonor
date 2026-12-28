@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.8.2 · 2026-12-28
+
+- 直向也能選戰場。轉向提示可返回大廳或取消配對，安裝提示與排隊狀態共用一列。
+- 排位賽先選英雄再確認禁用或鎖定。線上賽季與排位練習分開顯示，選單、按鈕與中文字體統一。
+- Pick a battlefield in portrait. Return home or cancel a search from the rotation screen. Install and queue notices share one row.
+- Preview a ranked ban or pick before confirming. Season and practice ranks are distinct throughout the updated menus, with shared controls and fuller Chinese font coverage.
+- 竖屏也能选战场。旋转提示可返回大厅或取消匹配，安装提示与排队状态共用一行。
+- 排位赛先选英雄再确认禁用或锁定。在线赛季与排位练习分开显示，菜单、按钮与中文字体统一。
+
 ## 2.8.1 · 2026-12-28
 
 - 大廳支援直向瀏覽。轉動英雄、試穿造型、調整出裝、查戰績與天梯，瀏覽器和安裝版都能用。

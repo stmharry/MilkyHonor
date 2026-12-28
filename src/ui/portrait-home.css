@@ -3,7 +3,7 @@
 @media (orientation: portrait) {
   body[data-page='home'] {
     --gutter: max(8px, min(3.5vw, 24px), (var(--safe-width) - 660px) / 2);
-    --head: clamp(52px, 7.8dvh, 90px);
+    --head: clamp(72px, 7.8dvh, 90px);
     --offer: 0px;
     --bio: clamp(90px, 11.4dvh, 124px);
     --rail: clamp(61px, 8.3dvh, 100px);
@@ -17,8 +17,12 @@
         var(--footer)
     );
   }
-  body[data-page='home']:has(.install-space:not([hidden])) {
+  body[data-page='home']:has(.install-space:not([hidden])),
+  body[data-page='home']:has([data-queue-pill]) {
     --offer: 52px;
+  }
+  body[data-page='home']:has([data-queue-pill]) .install-space {
+    display: none;
   }
   body[data-page='home']:has([data-queue-resume]) {
     --return: calc(var(--tap) + var(--entry-gap));
@@ -68,50 +72,27 @@
     display: grid;
     align-content: center;
     min-height: var(--tap);
-    font-size: clamp(19px, 6.7vw, 43px);
+    font-size: clamp(19px, 5vw, 43px);
   }
   #menu .utility {
+    --use-picker: block;
+    --show-locales: none;
     grid-row: 1;
     place-self: center end;
-    gap: clamp(3px, 1.45vw, 12px);
+    gap: clamp(3px, 1vw, 8px);
   }
   #menu .utility .funds {
-    order: -1;
-    padding-inline: 0.68em;
-    min-width: var(--tap);
-    font-size: clamp(12px, 3.55vw, 16px);
+    padding-inline: 0.5em;
+    font-size: clamp(12px, 3.4vw, 16px);
     font-variant-numeric: tabular-nums;
   }
-  #menu .utility .locales,
   #menu .pad-badge > span {
     display: none;
   }
-  #menu .utility :is([name='home-language'], [data-act='help'], .pad-badge) {
-    position: absolute;
-    top: calc(var(--safe-top) + var(--head) + var(--offer) + 4px);
-    width: var(--tap);
-    height: var(--tap);
+  #menu .home-head .utility .pad-badge {
+    position: static;
     padding: 0;
-  }
-  #menu .home-head .utility [name='home-language'] {
-    display: grid;
-    place-content: center;
-    left: calc(var(--safe-left) + var(--gutter));
-    border-radius: 50%;
-    color: var(--ui-paper);
-    background: #0a3649ec;
-    font-size: 14px;
-    border: 1px solid #f5d99a;
-    box-shadow:
-      inset 0 0 0 2px #102d36,
-      inset 0 0 0 3px #ffedb332;
-  }
-  #menu .utility [data-act='help'],
-  #menu .utility .pad-badge {
-    right: calc(var(--safe-right) + var(--gutter));
-  }
-  #menu .utility .pad-badge {
-    margin-top: 50px;
+    width: var(--tap);
   }
   #menu .install-space {
     grid-area: 2 / 1;
@@ -131,7 +112,7 @@
   #menu .hero-copy .epithet {
     align-self: end;
     gap: 0.38em;
-    font-size: clamp(11px, 3.2vw, 17px);
+    font-size: clamp(12px, 3.2vw, 17px);
     letter-spacing: 0.08em;
     line-height: 1.15;
     text-wrap: balance;
@@ -156,7 +137,7 @@
   #menu .hero-role {
     align-self: start;
     gap: 0.32em;
-    font-size: clamp(11px, 3.1vw, 16px);
+    font-size: clamp(12px, 3.1vw, 16px);
     line-height: 1.15;
   }
   #menu .hero-copy :is(.moves, .hero-build) {
@@ -205,7 +186,7 @@
   }
   #menu .tools {
     grid-row: 6;
-    border-radius: 12px;
+    border-radius: var(--ui-panel-radius);
     background: linear-gradient(138deg, #12495bfa, #082939e8);
     box-shadow:
       inset 0 0 0 1px #ffdf9d88,
@@ -219,6 +200,12 @@
     gap: 0.36em;
     position: relative;
     font-size: clamp(12px, 3.4vw, 18px);
+  }
+  #menu .tools button[data-meta='rank'] span {
+    display: none;
+  }
+  #menu .tools button[data-meta='rank']::after {
+    content: attr(data-short);
   }
   #menu .tools button + button::before {
     content: '';
@@ -260,7 +247,7 @@
     font-size: min(6.4cqw, 2.8dvh, 34px);
   }
   .entry-copy > span {
-    font-size: clamp(11px, 1.7dvh, 18px);
+    font-size: clamp(12px, 1.7dvh, 18px);
   }
   .rank-crest {
     width: 33%;
@@ -269,9 +256,11 @@
     width: 57cqw;
   }
   .entry-copy .rank-level {
+    white-space: normal;
+    text-wrap: balance;
     letter-spacing: 0;
     line-height: 1.1;
-    font-size: clamp(11px, 1.65dvh, 19px);
+    font-size: clamp(12px, 1.65dvh, 19px);
   }
   .entry-copy .rank-protection {
     width: 86%;
@@ -283,45 +272,62 @@
   #menu .release {
     grid-row: 9;
     place-self: center end;
-    font-size: clamp(10px, 2.7vw, 14px);
+    font-size: clamp(11px, 2.7vw, 14px);
   }
 }
-@media (orientation: portrait) and (max-width: 365px) {
-  #menu .utility .funds {
-    padding-inline: 0.36em;
-  }
-  #menu .utility {
-    gap: 3px;
+/* On phones the wordmark and optional controller occupy the top of
+   the header. Keep all utilities together, in keyboard and reading order. */
+@media (orientation: portrait) and (max-width: 660px) {
+  body[data-page='home'] {
+    --head: 100px;
+    --entries: clamp(172px, var(--safe-height) * 0.25, 250px);
   }
   #menu .brand {
-    font-size: 5.8vw;
+    place-self: start center;
+    margin-top: 4px;
+    font-size: 25px;
   }
-  #menu .utility .wide-funds {
-    font-size: 10px;
+  #menu .brand span {
+    font-size: 12px;
+    margin-top: 1px;
+    letter-spacing: 0.08em;
+  }
+  #menu .utility {
+    place-self: end center;
+    margin-bottom: 4px;
+    gap: clamp(3px, 1.4vw, 9px);
+  }
+  #menu .home-head .utility .pad-badge {
+    position: absolute;
+    top: calc(var(--safe-top) + 4px);
+    right: calc(var(--safe-right) + var(--gutter));
+  }
+  #menu .utility .funds {
+    flex-flow: column;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 1;
+  }
+  #menu .utility .funds svg {
+    height: 1.25em;
+  }
+}
+@media (orientation: portrait) and (max-width: 389px) {
+  #menu .utility {
+    gap: 2px;
+  }
+  #menu .utility .funds {
+    max-width: calc(var(--safe-width) - 2 * var(--gutter) - 4 * var(--tap) - 68px);
+    padding-inline: 3px;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
   #menu .tools button {
     gap: 2px;
-    font-size: 11px;
   }
   #menu .hero-role:lang(en) svg,
   #menu .epithet:lang(en) svg {
     display: none;
-  }
-}
-
-/* A full wallet may reach ten digits. Stack the coin on compact phones
-   and give the account chip and the logo independent clearance. */
-@media (orientation: portrait) and (max-width: 480px) {
-  #menu .utility .funds.wide-funds {
-    flex-flow: column;
-    gap: 1px;
-    font-size: clamp(10px, 2.95vw, 13px);
-    line-height: 1;
-    border-radius: 17px;
-    padding-inline: 0.48em;
-  }
-  #menu:has(.wide-funds) .brand {
-    font-size: clamp(16px, 5.2vw, 26px);
   }
 }
 /* Short viewports keep both actions and the full character on screen.
@@ -330,7 +336,6 @@
   body[data-page='home'] {
     --entries: 120px;
     --bio: 90px;
-    --head: 51px;
     --rail: 62px;
     --shortcuts: 44px;
     --footer: 17px;
@@ -359,7 +364,7 @@
   }
   .entry-copy .rank-level,
   .entry-copy > span {
-    font-size: clamp(10px, 3vw, 13px);
+    font-size: clamp(12px, 3vw, 13px);
     white-space: normal;
     text-wrap: balance;
     letter-spacing: 0;
@@ -386,7 +391,7 @@
     font-size: 14px;
   }
   #menu .entry-rank small {
-    font-size: 0.48em;
+    font-size: 11px;
   }
   body[data-page='home']:has([data-queue-resume]) {
     --bio: 52px;

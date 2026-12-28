@@ -1,88 +1,35 @@
-.prompt {
-  color: var(--ui-paper);
-  font: 600 clamp(13px, 2dvh, 18px)/1.45 var(--body);
-  overflow: hidden;
-  padding: 0;
-  width: min(94vw, 35em);
-  max-width: calc(var(--safe-width) - 12px);
-  max-height: min(93dvh, calc(var(--safe-height) - 12px));
-  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
-  border-radius: var(--ui-panel-radius);
-  border: 1px solid var(--ui-rim);
-  background: var(--ui-panel);
-  box-shadow: var(--ui-shadow);
-  pointer-events: auto;
-}
 .prompt[open] {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
-.prompt::backdrop {
-  backdrop-filter: blur(5px);
+.prompt {
+  font: 600 clamp(13px, 2dvh, 18px)/1.45 var(--body);
+  width: min(94vw, 35em);
 }
-.prompt header,
-.prompt label,
-.prompt footer,
-.skill-row,
-.skill-row h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.8em;
-}
-.prompt header {
-  flex: none;
-  position: relative;
-  justify-content: space-between;
-  background: linear-gradient(115deg, #1c72825e, transparent);
-  border-bottom: 1px solid var(--ui-rule);
-  padding: var(--pad-sm) var(--pad-md);
-}
-.prompt header::after {
-  content: '';
-  position: absolute;
-  inset: auto 50% -3.5px;
-  width: 6px;
-  height: 6px;
-  background: var(--brass);
-  box-shadow: 0 0 6px #ffdd8580;
-  transform: rotate(45deg);
-  z-index: 1;
-}
-.prompt h2 {
-  margin: 0;
-  font: 800 clamp(17px, 1.35em, 28px)/1.25 var(--display);
-  color: var(--ui-gold);
-  text-wrap: balance;
-}
-.prompt h3 {
-  font-size: 1.07em;
-  color: var(--ui-gold);
+/* Keep the header ornament above sticky filters as the roster scrolls. */
+.prompt > header {
+  z-index: 2;
 }
 .prompt > section {
+  isolation: isolate;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   touch-action: pan-y;
   padding: var(--pad-sm) var(--pad-md) var(--pad-md);
 }
-.prompt footer {
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: var(--pad-sm);
-  margin-top: var(--pad-md);
+.prompt label,
+.skill-row,
+.skill-row h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
 }
-.prompt footer button:not(.ui-action) {
-  padding-inline: 0.95em;
-  border: 1px solid var(--ui-rule);
-  background: var(--ui-button);
-  border-radius: var(--ui-radius);
-}
-.prompt footer button.bronze {
-  color: var(--ui-primary-text);
-  background: var(--ui-primary);
-  border: 1px solid var(--ui-gold);
-  box-shadow: var(--ui-primary-shadow);
-  font-weight: 800;
+.prompt h3 {
+  font-size: 1.07em;
+  color: var(--ui-gold);
 }
 .skill-row,
 .guide article {
@@ -106,14 +53,14 @@
   overflow-wrap: anywhere;
 }
 .skill-row small {
-  font: 700 max(11px, 0.8em)/1.2 var(--body);
+  font: 700 max(12px, 0.8em)/1.2 var(--body);
   font-variant-numeric: tabular-nums;
   margin-inline-start: auto;
   color: var(--ui-jade);
   white-space: nowrap;
 }
 .prompt p {
-  color: #deeeea;
+  color: var(--ui-paper);
   font-weight: 450;
   font-size: 0.97em;
   margin-top: 0.2em;
@@ -128,13 +75,10 @@
   .guide article {
     padding: 0.62em 0.35em;
   }
-  .prompt header {
-    padding-block: 3px;
-  }
 }
 
-@media (orientation: portrait) and (pointer: coarse) {
-  .prompt:is(.account-panel, .preferences, :has(> section > :is(.skill-row, .guide))) {
+@media (orientation: portrait) and (max-width: 660px) {
+  .prompt:is(.account-panel, .preferences, .family, :has(> section > :is(.skill-row, .guide))) {
     --pad-sm: clamp(8px, 2.5vw, 12px);
     --pad-md: clamp(14px, 4vw, 20px);
     max-width: calc(var(--safe-width) - 24px);
@@ -143,7 +87,6 @@
     overflow-wrap: anywhere;
   }
   .prompt:has(> section > :is(.skill-row, .guide)) > section {
-    min-height: 0;
     padding-block: 0 var(--pad-sm);
     line-height: 1.55;
   }

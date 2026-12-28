@@ -206,7 +206,7 @@ test('online report waits for its own settlement and releases the subscription o
   notify()
   assert.match(view.html, /Gold 3/)
   assert.match(view.html, /\+1<svg/)
-  assert.match(view.html, /Protection 85\/100/)
+  assert.match(view.html, /Star protection 85\/100/)
   assert.match(view.html, /\+35/)
   view.dispose()
   assert.equal(listeners.size, 0)

@@ -16,9 +16,9 @@
   align-items: center;
   justify-content: center;
   padding: 0.14em 1.05em 1.32em 0.48em;
-  background-color: #062839d9;
-  border: 1px solid #f4d1929c;
-  border-radius: 0.7em;
+  background-color: var(--ui-well);
+  border: 1px solid var(--ui-rule);
+  border-radius: var(--ui-radius);
   font-size: clamp(13px, 1em, 20px);
   font-weight: 750;
   color: var(--edge);
@@ -35,9 +35,9 @@
   bottom: 0.46em;
   text-align: center;
   white-space: nowrap;
-  font: 650 clamp(11px, 0.82em, 16px)/1.1 var(--body);
+  font: 650 clamp(12px, 0.82em, 16px)/1.1 var(--body);
   font-variant-numeric: tabular-nums;
-  color: #cfede7;
+  color: var(--ui-subtle);
 }
 .aram-top .solo-ai {
   margin-left: auto;

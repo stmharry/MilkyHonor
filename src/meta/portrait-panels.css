@@ -1,5 +1,5 @@
 /* Keep the modal inside the same safe rectangle as the game pickers. */
-@media (orientation: portrait) and (max-width: 660px) and (not (pointer: fine)) {
+@media (orientation: portrait) and (max-width: 660px) {
   dialog.mh-meta:is(.mh-prep, .mh-rank) {
     --gap: clamp(5px, 0.8dvh, 8px);
     --pad: clamp(8px, 2.6vw, 14px);
@@ -27,8 +27,8 @@
   .mh-prep .prep-tools .face {
     display: block;
   }
-  .mh-prep .prep-tools .tabs,
-  .mh-prep .prep-tools .tabs button {
+  .mh-prep .prep-tools .ui-tabs-bar,
+  .mh-prep .prep-tools .ui-tabs-bar button {
     flex: 1;
     min-width: var(--tap);
   }
@@ -119,9 +119,8 @@
     grid-template-rows: max-content minmax(12em, 1fr);
     overflow-y: auto;
   }
-  .mh-rank .ladder .crest {
+  .mh-rank .ladder .rank-crest {
     height: clamp(72px, 12dvh, 132px);
-    max-height: none;
   }
   .mh-rank .ladder small {
     max-width: 26em;
@@ -153,7 +152,7 @@
   }
 }
 
-@media (orientation: portrait) and (max-width: 359px) and (not (pointer: fine)) {
+@media (orientation: portrait) and (max-width: 359px) {
   .mh-prep header .game-picker {
     order: 1;
     flex-basis: 100%;

@@ -11,7 +11,7 @@ const watching = () =>
 // A ranked result, leaderboard or party is still browsable until queue entry.
 export function matchStage(page: string | undefined, queued: boolean) {
   if (!page || page === 'broadcast') return false
-  return queued || ['battlefields', 'lobby', 'draft', 'aram-draft', 'battle'].includes(page)
+  return queued || ['lobby', 'draft', 'aram-draft', 'battle'].includes(page)
 }
 
 function landscapeLock() {
@@ -27,7 +27,7 @@ function landscapeLock() {
 
 export const rotating = () => document.body.hasAttribute('data-rotate')
 
-export function orient(tv: boolean) {
+export function orient(tv: boolean, exitSetup: (queued: boolean) => void) {
   if (tv) return
   const tall = matchMedia('(orientation: portrait)')
   const coarse = matchMedia('(pointer: coarse)')
@@ -56,7 +56,14 @@ export function orient(tv: boolean) {
     </svg>
     <h1 id="rotate-title" tabindex="-1" autofocus></h1>
     <p id="rotate-tip"></p>
+    <button type="button" data-rotate-exit class="ui-action ui-btn--secondary"></button>
   </div>`
+  const exit = panel.querySelector<HTMLButtonElement>('[data-rotate-exit]')!
+  exit.onclick = () => {
+    // A match can start between pointerdown and click. Never leave live play.
+    if (!panel.open || document.body.dataset.page === 'battle') return
+    exitSetup(document.body.hasAttribute('data-queuing'))
+  }
   // A settlement or a reconnection prompt can arrive while the device is
   // upright. Keep the guard last in the top layer without closing the prompt.
   const topLayer = new MutationObserver((records) => {
@@ -85,6 +92,12 @@ export function orient(tv: boolean) {
       }
     }
     const show = protect && tall.matches
+    if (show) {
+      exit.hidden = page === 'battle'
+      exit.textContent = queued
+        ? tx(prefs.lang, '取消配對', 'Cancel search', '取消匹配')
+        : tx(prefs.lang, '返回大廳', 'Back to Home', '返回大厅')
+    }
     if (show === panel.open) return
     if (!show) {
       topLayer.disconnect()
@@ -128,6 +141,9 @@ export function orient(tv: boolean) {
       if (!panel.open) return
       e.preventDefault()
       e.stopImmediatePropagation()
+      if (exit.hidden || e.repeat) return
+      if (e.key === 'Tab') exit.focus()
+      else if (e.key === 'Escape' || (e.target === exit && (e.key === 'Enter' || e.key === ' '))) exit.click()
     },
     true,
   )

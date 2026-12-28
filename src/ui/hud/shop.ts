@@ -37,7 +37,7 @@ const shelfNodes = (shelf: HTMLElement) =>
 const shelves = new WeakMap<HTMLElement, ReturnType<typeof shelfNodes>>()
 
 const groups: Record<string, Words> = {
-  plan: ['推薦', 'Build', '推荐'],
+  plan: ['出裝', 'Build', '出装'],
   boots: ['移動', 'Boots', '移动'],
   physical: ['物攻', 'Attack', '物攻'],
   magic: ['法術', 'Magic', '法术'],

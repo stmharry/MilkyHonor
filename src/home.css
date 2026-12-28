@@ -52,11 +52,11 @@
 #spot:active {
   cursor: grabbing;
 }
-body[data-page='battle'] :is(#sky, #spot),
+body:is([data-page='battle'], [data-page='result']) :is(#sky, #spot),
 body[data-page='lobby'] #spot {
   display: none;
 }
-body[data-page='battle'] {
+body:is([data-page='battle'], [data-page='result']) {
   background: #386f62;
 }
 body[data-page='wardrobe'] #spot {
@@ -123,7 +123,7 @@ body[data-page='wardrobe'] #spot {
   justify-content: center;
   margin-top: 0.27em;
   font:
-    800 0.219em/1.12 Cinzel,
+    800 max(12px, 0.219em)/1.12 Cinzel,
     serif;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -159,13 +159,15 @@ body[data-page='wardrobe'] #spot {
 .utility .round,
 .utility .locales,
 .utility .funds {
-  background: linear-gradient(150deg, #155468f2, #062432f0);
-  border: 1px solid #f5d99a;
+  background: var(--ui-glass-pill);
+  border: 1px solid var(--ui-rim);
   box-shadow:
     0 3px 9px #082c3e44,
     inset 0 0 0 2px #102d36,
     inset 0 0 0 3px #ffedb332;
-  border-radius: 4em;
+  border-radius: var(--ui-pill-radius);
+  flex: none;
+  min-width: var(--tap);
   display: flex;
   gap: 0.36em;
   align-items: center;
@@ -209,9 +211,9 @@ button.audio-waiting::after {
 .utility .locales button {
   height: 100%;
   width: clamp(var(--tap), 2.47em, 52px);
-  border-radius: 2em;
+  border-radius: var(--ui-pill-radius);
   font-weight: 700;
-  font-size: 0.88em;
+  font-size: max(12px, 0.88em);
 }
 .utility .locales button[aria-pressed='true'] {
   background: linear-gradient(#ffefbe, #e9af56) padding-box;
@@ -220,6 +222,7 @@ button.audio-waiting::after {
   box-shadow: 0 1px 3px #001421;
 }
 .utility .funds {
+  font-size: max(12px, 1em);
   padding: 0 0.88em;
   font-weight: 750;
 }
@@ -273,7 +276,7 @@ button.audio-waiting::after {
   letter-spacing: 0.03em;
 }
 .hero-role {
-  font-size: 1.03em;
+  font-size: max(12px, 1.03em);
   display: flex;
   gap: 0.5em;
   align-items: center;
@@ -310,7 +313,7 @@ button.audio-waiting::after {
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  background: var(--brass);
+  background: var(--ui-brass-grad);
   border-radius: 50%;
   filter: drop-shadow(0 4px 5px #02283ab0);
   padding: 2px;
@@ -476,7 +479,7 @@ button.audio-waiting::after {
   pointer-events: auto;
   right: var(--right);
   bottom: max(var(--safe-bottom), 0.9vh);
-  font-size: clamp(9px, 0.69em, 15px);
+  font-size: clamp(11px, 0.69em, 15px);
   color: #f8efd7;
   letter-spacing: 0.04em;
   text-shadow: 0 1px 3px #08293a;
@@ -503,7 +506,7 @@ button.audio-waiting::after {
   flex-direction: column;
   align-items: center;
   font-weight: 650;
-  font-size: 0.83em;
+  font-size: max(12px, 0.83em);
   gap: 0.24em;
   text-shadow:
     0 1px 4px #102432,
@@ -585,9 +588,9 @@ body[data-page='home'] #update-notice[data-status='downloading'] {
   bottom: max(1px, var(--safe-bottom));
   transform: none;
   padding: 0 6px 2px;
-  font-size: clamp(10px, 2.7dvh, 14px);
+  font-size: clamp(12px, 2.7dvh, 14px);
   line-height: 1.1;
-  border-radius: 5px;
+  border-radius: var(--ui-badge-radius);
 }
 body[data-page='home'] #update-progress .load-track {
   height: 2px;
@@ -682,7 +685,7 @@ body:has(#update-notice[data-status='downloading']:not([hidden])) .release {
 }
 #loading small {
   font:
-    700 max(11px, .29em)/1.4 Cinzel,
+    700 max(12px, .29em)/1.4 Cinzel,
     serif;
   letter-spacing: 0.2em;
   color: white;
@@ -779,7 +782,7 @@ dialog.mh-meta,
     font-size: 5vw;
   }
   .epithet {
-    font-size: 1em;
+    font-size: max(12px, 1em);
   }
   .moves {
     gap: 0.42em;
@@ -792,7 +795,7 @@ dialog.mh-meta,
     gap: 0.42em;
   }
   .hero-role {
-    font-size: 0.91em;
+    font-size: max(12px, 0.91em);
   }
 }
 @media (max-aspect-ratio: 6/5) {
@@ -814,7 +817,7 @@ dialog.mh-meta,
 }
 @media (orientation: portrait) {
   :root {
-    --t: clamp(11px, min(3.23vw, 1.69vh), 18px);
+    --t: clamp(12px, min(3.23vw, 1.69vh), 18px);
     --top: max(2.4vh, var(--safe-top));
     --bottom: max(2.1vh, var(--safe-bottom));
     --left: 4vw;
@@ -866,7 +869,7 @@ dialog.mh-meta,
   min-height: var(--tap);
   background: linear-gradient(110deg, #052e40ed, #0a253bbe);
   border: 1px solid #fad39477;
-  border-radius: 6px;
+  border-radius: var(--ui-badge-radius);
   box-shadow: 0 3px 8px #08283942;
 }
 .hero-build span {
@@ -945,7 +948,7 @@ body[data-finale] :is(#match, .bc-hud) * {
   isolation: isolate;
   display: flex;
   align-items: center;
-  background: var(--brass);
+  background: var(--ui-brass-grad);
   clip-path: var(--frame);
   color: var(--ui-paper);
   line-height: 1.2;
@@ -960,6 +963,36 @@ body[data-finale] :is(#match, .bc-hud) * {
   inset: clamp(1px, 0.45cqw, 3px);
   clip-path: var(--frame);
   box-shadow: inset 0 0 0 2px #372c1b80;
+}
+/* Rejoin shares the mode card frame, including the clipped inner edge. */
+.playbook .entry[data-queue-resume] {
+  --cut: min(4cqw, 1.6dvh);
+  padding-inline: var(--cut);
+  border: 0;
+  border-radius: 0;
+  background: var(--ui-brass-grad);
+  box-shadow: none;
+  color: var(--ui-paper);
+}
+.entry[data-queue-resume]::before {
+  background: var(--ui-pressed), var(--ui-well);
+}
+.entry-rank:disabled {
+  background: var(--ui-rule);
+  color: var(--ui-subtle);
+  text-shadow: none;
+  opacity: 1;
+}
+.entry-rank:disabled::before {
+  background: var(--ui-well);
+  box-shadow: none;
+}
+.entry-rank:disabled :is(small, .rank-level) {
+  color: inherit;
+}
+.entry-rank:disabled :is(.rank-crest, .rank-protection) {
+  filter: grayscale(1);
+  opacity: 0.5;
 }
 .entry-battle {
   background: linear-gradient(142deg, #fffcea 4%, #efb85d 26%, #ffe697 50%, #fffcde 72%, #d98924 88%, #fff6b7);
@@ -982,6 +1015,9 @@ body[data-finale] :is(#match, .bc-hud) * {
   gap: clamp(4px, 1.24dvh, 15px);
 }
 .entry-battle .entry-copy {
+  max-width: 67cqw;
+  white-space: normal;
+  text-wrap: balance;
   margin-bottom: min(3.6dvh, 7cqw);
 }
 .entry-copy strong {
@@ -1044,7 +1080,7 @@ body[data-finale] :is(#match, .bc-hud) * {
   font-size: min(7.8cqw, 4.4dvh);
 }
 .entry-rank small {
-  font: 750 0.53em Cinzel, serif;
+  font: 750 max(11px, 0.53em) Cinzel, serif;
   letter-spacing: 0;
   margin-left: 0.45em;
   color: var(--ui-gold);
@@ -1127,8 +1163,8 @@ body[data-finale] :is(#match, .bc-hud) * {
   background: #92fae1;
   color: #052a39;
   text-shadow: none;
-  font: 800 0.72em/1.62 var(--body);
-  border-radius: 2em;
+  font: 800 max(11px, 0.72em)/1.62 var(--body);
+  border-radius: var(--ui-pill-radius);
   min-width: 1.62em;
   padding-inline: 0.25em;
 }
@@ -1155,7 +1191,7 @@ body.pad-nav .playbook [data-pad-focus] {
   .entry-rank .rank-crest { right: 3%; width: 42%; }
   .entry-battle .entry-go { bottom: 24%; }
   .entry-copy > span { letter-spacing: 0; }
-  .entry-party button { gap: 0.3em; font-size: 5.6cqw; }
+  .entry-party button { gap: 0.3em; font-size: max(12px, 5.6cqw); }
 }
 /* Wide silhouettes need a clear path between the bio and Battle.
    Keep the full star count within the text side of the rank banner. */
@@ -1164,7 +1200,12 @@ body.pad-nav .playbook [data-pad-focus] {
     max-width: 46cqw;
     white-space: normal;
     overflow-wrap: anywhere;
+    text-wrap: balance;
     line-height: 1.15;
+  }
+  @container (max-width: 235px) {
+    .entry-battle .entry-copy { max-width: 86cqw; }
+    .entry-battle .entry-go { display: none; }
   }
 }
 @media (orientation: landscape) and (max-width: 640px) {
@@ -1180,7 +1221,7 @@ body.pad-nav .playbook [data-pad-focus] {
   .entry-copy .rank-protection { width: 39cqw; }
 }
 @media (orientation: landscape) and (max-width: 525px) {
-  #menu .hero-role { font-size: 0.88em; }
+  #menu .hero-role { font-size: max(12px, 0.88em); }
   #menu .hero-role svg { display: none; }
   #menu .hero-copy { max-width: 25.8vw; }
   #menu .moves .medallion { width: 5.5vw; height: 5.5vw; }
@@ -1191,7 +1232,7 @@ body.pad-nav .playbook [data-pad-focus] {
   }
   .entry-rank .entry-copy { margin-left: 6%; }
   .entry-rank .rank-crest { width: 39%; }
-  .entry-copy .rank-level { font-size: 11px; max-width: 50cqw; }
+  .entry-copy .rank-level { font-size: 12px; max-width: 50cqw; }
   .entry-copy .rank-protection svg { width: 11px; height: 11px; }
   .entry-party button:has([data-room-count]:not([hidden])) svg { display: none; }
 }

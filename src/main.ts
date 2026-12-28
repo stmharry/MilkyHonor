@@ -150,7 +150,10 @@ function start() {
   // The browser may offer installation while the player chunk is still loading.
   const install = new InstallOffer()
   installFields()
-  orient(tv)
+  orient(tv, (queued) => {
+    cancelQueue()
+    if (!queued) back()
+  })
   const initial = tv ? { broadcast: import('./broadcast/index.ts') } : { player: import('./player.ts') }
   const canvas = get('scene') as HTMLCanvasElement
   let surface: Surface | undefined
@@ -243,7 +246,9 @@ function start() {
       if (key !== transition) return
       if (!progress.battle) {
         progress.mounted()
-        if (next === 'home' || next === 'draft') showcase?.draw(1 / 60)
+        // Wardrobe moves the hero from Home to a side stage while the frame loop is paused.
+        const wardrobe = next === 'panel' && document.body.dataset.page === 'wardrobe'
+        if (next === 'home' || next === 'draft' || wardrobe) showcase?.draw(1 / 60)
         else if (next === 'broadcast') cast?.draw(0)
         // DOM-only routes must also get a frame before reporting success.
         await painted()
@@ -537,6 +542,8 @@ function start() {
           canHear: () => !document.hidden && !lost,
           finish: (frame, gold) => {
             sound.heroes.reset()
+            // The report is safe to browse upright once live controls are released.
+            document.body.dataset.page = 'result'
             // Matched games have no private lobby to return to.
             meta.result(
               frame,
@@ -560,6 +567,7 @@ function start() {
               gold,
               !!remote && !remote.externalRoom,
               matched?.queue === 'ranked' ? matched.matchId : undefined,
+              !!matched?.queue,
             )
             updates.playing(false)
           },

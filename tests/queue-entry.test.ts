@@ -28,32 +28,40 @@ test('ARAM queue and invite are optional and preserve the solo and room setup', 
     assert.doesNotMatch(offline, /(?:queue|party)-aram/)
     assert.ok(online.includes('data-act="queue-aram"') && online.includes(find))
     assert.ok(online.includes(`data-act="party-aram" aria-label="${invite}"`))
+    assert.equal(online.match(/ui-btn--hero/g)?.length, 1)
+    assert.match(online, /ui-btn--hero" data-act="queue-aram"/)
+    assert.match(online, /ui-btn--secondary" data-act="play"/)
     assert.equal(online.split('<footer')[0], offline.split('<footer')[0])
     for (const action of ['play', 'create', 'rooms']) assert.ok(online.includes(`data-act="${action}"`))
     for (const mode of ['duel', 'classic'] as const) {
       prefs.mode = mode
+      assert.match(battlefield('farm', true), /ui-btn--hero" data-act="play"/)
       assert.doesNotMatch(battlefield('farm', true), /(?:queue|party)-aram/)
     }
   }
 })
 
-test('the Ranked card uses the season tier and protection, including zero, with local fallback', () => {
+test('the Ranked card uses the season tier and protection, including zero, and never substitutes a practice record', () => {
   prefs.lang = 'en'
-  const profile = { rank: () => 'Silver 1★', tier: 1, protection: 73 }
-  const online = entries(rankInfo(profile, { stars: 28, protection: 0 }))
+  const online = entries(rankInfo({ stars: 28, protection: 0 }))
   assert.match(online, /Starlight 3★/)
   assert.match(online, /Star protection 0\/100/)
   assert.match(online, /width:0%/)
-  const practice = entries(rankInfo(profile))
-  assert.match(practice, /Silver 1★/)
-  assert.match(practice, /width:73%/)
+  const guest = entries(rankInfo())
+  assert.match(guest, /Sign in for Season 1/)
+  assert.match(guest, /data-unranked/)
+  assert.doesNotMatch(guest, /★|rank-protection/)
+  const active = entries(rankInfo({ stars: 28, protection: 64 }, true))
+  assert.match(active, /data-act="draft" disabled/)
+  assert.match(active, /Rejoin active match/)
 })
 
 test('Home routes Ranked, direct ARAM, party and active reconnect independently', (t) => {
   let banner = ''
+  const ranked = { disabled: false, setAttribute() {} }
   const book = {
-    querySelector: () =>
-      banner
+    querySelector: (selector: string) =>
+      selector === '.entry-rank' ? ranked : banner
         ? {
             remove: () => {
               banner = ''
@@ -100,8 +108,11 @@ test('Home routes Ranked, direct ARAM, party and active reconnect independently'
   home.reconnect(true)
   home.reconnect(true)
   assert.equal(banner.match(/data-queue-resume/g)?.length, 1)
+  assert.equal(ranked.disabled, true)
+  menu.click('draft')
   menu.click('resume')
   home.reconnect(false)
+  assert.equal(ranked.disabled, false)
   assert.equal(banner, '')
   menu.click('resume')
   Reflect.deleteProperty(hooks, 'queue')

@@ -7,13 +7,13 @@
   min-width: var(--dot);
   appearance: none;
   padding: 0;
-  color: #ffe097;
-  background: radial-gradient(circle at 50% 70%, #226474, #082938);
-  border: 1px solid #f7cd78;
+  color: var(--ui-gold);
+  background: var(--ui-button);
+  border: 1px solid var(--ui-rim);
   border-radius: 50%;
   box-shadow:
-    inset 0 0 0 3px #0b2c3c,
-    inset 0 0 0 4px #ebcd8350;
+    inset 0 0 0 3px var(--ui-well),
+    inset 0 0 0 4px var(--ui-rule);
   display: grid;
   place-items: center;
 }
@@ -25,43 +25,32 @@
   width: min(95vw, 58em);
   max-height: min(93dvh, calc(var(--safe-height) - 12px));
 }
-.prompt.family section {
-  padding: 0.15em 1.2em 1.25em;
-}
 .roster-filters {
   display: flex;
-  align-items: stretch;
-  gap: 4px;
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 0.76em 0;
-  background: var(--ink);
-  isolation: isolate;
+  overflow-x: auto;
+  touch-action: pan-x;
+  scrollbar-width: none;
+}
+.prompt.family .roster-filters {
+  margin-bottom: var(--pad-sm);
+  background-color: var(--ui-well);
 }
 .roster-filters button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.28em;
-  flex: 1;
+  flex: 1 0 max-content;
   min-width: var(--tap);
-  white-space: nowrap;
-  color: #c1e0e5;
-  padding: 0.6em 0.25em;
   min-height: var(--tap);
-  border-bottom: 2px solid #8ecfdb44;
-  font: inherit;
-  font-weight: 700;
+  gap: 0.28em;
+  white-space: nowrap;
+  padding-inline: 0.25em;
 }
 .roster-filters svg {
-  flex: none;
-  color: #e4c482;
-}
-.roster-filters button[aria-pressed='true'] {
-  background: linear-gradient(transparent, #cf9d3c36);
-  border-color: #ffd487;
-  color: #ffdd99;
+  color: var(--ui-gold);
 }
 .roster-grid {
   display: grid;
@@ -71,13 +60,13 @@
 .roster-grid button {
   position: relative;
   overflow: hidden;
-  border: 1px solid #b0d6df69;
-  border-radius: 5px;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
   font: inherit;
   font-weight: 700;
   text-align: center;
-  background: #0c3344;
-  color: #effaff;
+  background: var(--ui-well);
+  color: var(--ui-paper);
   min-width: 0;
   padding: 0;
 }
@@ -87,7 +76,7 @@
   width: 100%;
   aspect-ratio: 1.12;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 90%, var(--aura), #194855 85%);
+  background: radial-gradient(ellipse at 50% 90%, var(--aura), var(--ui-well) 85%);
 }
 .roster-grid img {
   display: block;
@@ -96,20 +85,20 @@
   object-fit: contain;
 }
 .roster-grid button svg {
-  color: #ffe693;
+  color: var(--ui-gold);
   position: absolute;
   left: 4px;
   bottom: 5px;
-  filter: drop-shadow(0 1px 2px black);
+  filter: drop-shadow(0 1px 2px var(--ui-well));
 }
 .roster-grid button i {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  color: white;
+  color: var(--ui-paper);
   font-style: normal;
-  background: #092330a8;
+  background: var(--ui-backdrop);
   backdrop-filter: grayscale(1);
 }
 .roster-grid strong {
@@ -117,17 +106,18 @@
   align-items: center;
   justify-content: center;
   min-height: 2.2em;
-  line-height: 1.05;
-  font-size: 0.88em;
+  line-height: 1.15;
+  text-wrap: balance;
+  font-size: max(12px, 0.88em);
   padding: 0.15em 0.1em;
 }
 .roster-grid button[aria-pressed='true']:enabled {
-  border-color: #ffe791;
+  border-color: var(--ui-gold);
   box-shadow:
-    0 0 0 2px #ffda77,
-    inset 0 0 6px #f5bf66,
-    0 0 12px #fece7259;
-  color: #ffe791;
+    0 0 0 2px var(--ui-gold),
+    inset 0 0 6px var(--ui-rim),
+    0 0 12px var(--ui-rule);
+  color: var(--ui-gold);
 }
 .roster-grid button:enabled:is(:hover, :focus-visible) {
   background: var(--ui-pressed);
@@ -139,13 +129,13 @@
     gap: 0.54em;
   }
   .roster-filters button {
-    font-size: 0.87em;
+    font-size: max(12px, 0.87em);
   }
   .roster-filters button svg {
     display: none;
   }
   .prompt.family section {
-    padding: 0 0.8em 1em;
+    padding: var(--pad-sm);
   }
 }
 @media (max-height: 500px) and (orientation: landscape) {
@@ -160,27 +150,20 @@
   .roster-grid strong {
     min-height: 2em;
   }
-  .prompt.family header {
-    padding: 0.3em 1em;
+}
+@media (orientation: portrait) and (max-width: 660px) {
+  .prompt.family .roster-grid {
+    /* Reserve one line for the longest five-character name. */
+    grid-template-columns: repeat(auto-fit, minmax(5.3em, 1fr));
   }
-  .roster-filters {
-    padding: 0.2em 0 0.6em;
+  .prompt.family .roster-grid strong:lang(en) {
+    min-height: 2.7em;
   }
-}
-
-.roster-filters {
-  overflow-x: auto;
-  touch-action: pan-x;
-  scrollbar-width: none;
-}
-.roster-filters button {
-  flex-shrink: 0;
-  flex-basis: max-content;
-}
-@media (max-width: 420px) {
-  .roster-filters button {
-    padding-inline: .32em;
-    font-size: max(11px, .86em);
+  .prompt.family .roster-filters button {
+    font-size: max(12px, 0.86em);
+  }
+  .prompt.family .roster-filters svg {
+    display: none;
   }
 }
 
@@ -193,7 +176,6 @@
   .prompt.family section {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
-    row-gap: 5px;
     flex: 1;
     min-height: 0;
   }

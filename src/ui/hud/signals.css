@@ -18,7 +18,7 @@
 .mh-root .mh-signals button {
   touch-action: none;
   transform: none;
-  border: var(--edge);
+  border: var(--hud-edge);
   background: var(--panel);
   box-shadow: var(--shade);
   text-shadow: 0 1px 2px #041827;
@@ -55,7 +55,7 @@
   bottom: -3px;
   padding: 0 4px;
   background: var(--well);
-  border: var(--edge);
+  border: var(--hud-edge);
   border-radius: 5px;
   font:
     700 12px/1.3 system-ui,
@@ -81,7 +81,7 @@
 }
 .mh-pings {
   padding: 4px;
-  border: var(--edge);
+  border: var(--hud-edge);
   border-radius: 17px 8px;
   box-shadow: var(--shade);
   background: var(--well);
@@ -123,7 +123,7 @@
   position: absolute;
   inset: -6px 8%;
   z-index: -1;
-  border: var(--edge);
+  border: var(--hud-edge);
   border-radius: 50%;
   background: radial-gradient(ellipse closest-side, #1e5960, #092736f5 67%, #efbf6744 69%, #061e2cec 71%);
   box-shadow: var(--shade);

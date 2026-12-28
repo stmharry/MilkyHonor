@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { openingGate } from '../src/sim/rules.ts'
+import { chooseField } from './fields.mjs'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 
@@ -11,12 +12,24 @@ const copy = {
   ],
   cn: ['请将设备转为横向', '若画面没有自动旋转，请先关闭控制中心的「竖排方向锁定」。'],
 }
+const exit = '.rotate-plate [data-rotate-exit].ui-action'
+const backText = { tw: /回.*(大廳|首頁)/, en: /back to home/i, cn: /回.*(大厅|首页)/ }
+const cancelText = { tw: /取消.*(搜尋|配對)/, en: /cancel search/i, cn: /取消.*(搜索|匹配)/ }
 
 export async function rotateCheck(page, lang) {
   const overlay = page.locator('.rotate-view[open]')
   await overlay.waitFor()
   await page.evaluate(() => document.fonts.ready)
   assert.deepEqual(await overlay.locator('h1,p').allTextContents(), copy[lang])
+  const action = overlay.locator(exit)
+  if (await page.locator('body[data-page=battle]').count()) {
+    assert(await overlay.locator('[data-rotate-exit]').isHidden(), 'No exit during a live match')
+  } else {
+    const queued = await page.locator('body[data-queuing]').count()
+    assert(await action.isVisible())
+    assert(await action.isEnabled())
+    assert.match(await action.innerText(), queued ? cancelText[lang] : backText[lang])
+  }
   const errors = await overlay.evaluate((el) => {
     const problems = []
     const box = el.getBoundingClientRect()
@@ -30,8 +43,13 @@ export async function rotateCheck(page, lang) {
     if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
       problems.push('overflow')
     const style = getComputedStyle(el)
-    for (const child of el.querySelectorAll('h1,p,svg')) {
+    for (const child of el.querySelectorAll('h1,p,svg,[data-rotate-exit]')) {
       const r = child.getBoundingClientRect()
+      if (!r.width && !r.height && child.closest('[data-rotate-exit]')) continue
+      if (child.matches('[data-rotate-exit]')) {
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+        if (r.width < 44 || r.height < 44 || !child.contains(hit)) problems.push(['exit', r.toJSON()])
+      }
       if (
         r.top < parseFloat(style.paddingTop) - 1 ||
         r.left < parseFloat(style.paddingLeft) - 1 ||
@@ -80,8 +98,10 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       }
       const returnHome = async (trigger) => {
         const before = await page.evaluate(() => window.unlocks)
-        await tap(trigger)
+        if (trigger === 'Escape') await page.keyboard.press('Escape')
+        else await tap(trigger)
         await page.locator(home).waitFor()
+        await guard.waitFor({ state: 'detached' })
         await unguarded()
         assert((await page.evaluate(() => window.unlocks)) > before, 'Home releases the landscape lock')
       }
@@ -122,27 +142,33 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       assert.deepEqual(await requests(), [])
       for (const lang of ['tw', 'en', 'cn']) {
         await landscape()
-        await tap('[data-lang=' + lang + ']')
+        const language = page.locator('.utility [name=home-language]')
+        if (await language.isVisible()) await chooseField(language, lang)
+        else await tap('[data-lang=' + lang + ']')
         for (const [w, h] of [
           [393, 852],
           [320, 568],
         ]) {
           await resize(w, h)
-          await protectedEntry(home, '.battlefields', lang)
-          await shot(lang + '-' + w)
-          const back = await page.locator('.hub-head [data-act=home]').boundingBox()
-          await page.touchscreen.tap(back.x + back.width / 2, back.y + back.height / 2)
-          await page.keyboard.press('Escape')
-          assert(await guard.isVisible())
-          assert(await page.locator('.battlefields').isVisible())
+          const before = await requests()
+          await tap(home)
+          await page.locator('.battlefields').waitFor()
+          await unguarded()
+          await chooseField(page.locator('.hub-options [name=spell]'), w === 393 ? 'heal' : 'flash')
+          await shot('battlefields-' + lang + '-' + w)
           await landscape(h, w)
-          await tap('.hub-options [name=spell]')
-          await page.locator('.field-popup[open]').waitFor()
+          await page.locator('.battlefields').waitFor()
           await resize(w, h)
-          await rotateCheck(page, lang)
-          assert.equal(await page.locator('.field-popup[open]').count(), 0)
-          await landscape(h, w)
-          await returnHome('.hub-head [data-act=home]')
+          await unguarded()
+          await tap('.hub-head [data-act=home]')
+          assert.deepEqual(await requests(), before, 'Battlefield setup must not lock orientation')
+          await protectedEntry('[data-act=rooms]', '.ml-back', lang)
+          await shot(lang + '-' + w)
+          const back = await page.locator('.ml-back').boundingBox()
+          await page.touchscreen.tap(back.x + back.width / 2, back.y + back.height / 2)
+          assert(await guard.isVisible())
+          assert(await page.locator('.ml-back').isVisible())
+          await returnHome(w === 393 ? exit : 'Escape')
         }
       }
       await resize(393, 852)
@@ -156,19 +182,44 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       await unguarded()
       assert.deepEqual(await requests(), beforeRanked, 'The Ranked Hub supports portrait')
       await protectedEntry('[data-queue-practice]', '.bp[data-phase=ban]', 'cn')
+      await returnHome(exit)
+      await tap('[data-act=draft]')
+      await protectedEntry('[data-queue-practice]', '.bp[data-phase=ban]', 'cn')
       await landscape()
       await returnHome('.bp [data-exit]')
 
-      const seat = watchSeat(page)
-      const beforeBattle = (await requests()).length
+      await resize(393, 852)
+      await tap(home)
+      await tap('[data-mode=aram]')
+      await protectedEntry('[data-act=queue-aram]', 'body[data-queuing] [data-queue-pill]', 'cn')
+      const beforeCancel = await page.evaluate(() => window.unlocks)
+      await tap(exit)
+      await guard.waitFor({ state: 'detached' })
+      assert.equal(await page.locator('body[data-queuing], [data-queue-pill]').count(), 0)
+      await unguarded()
+      assert((await page.evaluate(() => window.unlocks)) > beforeCancel, 'Cancelling releases the lock')
+      if (await page.locator(home).isVisible()) await tap(home)
+      await page.locator('[data-mode=aram][aria-pressed=true]').waitFor()
+      await protectedEntry('[data-act=play]', '[data-aram-hero]', 'cn')
+      await returnHome(exit)
+
+      const beforeBattle = await requests()
       await tap(home)
       await tap('[data-mode=duel]')
-      assert((await requests()).slice(beforeBattle).includes('landscape'))
-      await tap('[data-act=create]')
-      await page.locator('.ml-code b').waitFor()
+      assert.deepEqual(await requests(), beforeBattle)
+      const seat = watchSeat(page)
+      await protectedEntry('[data-act=create]', '.ml-code b', 'cn')
+      await landscape()
+      await tap('.ml-battlefield [name=battlefield]')
+      await page.locator('.field-popup[open]').waitFor()
+      await resize(393, 852)
+      await rotateCheck(page, 'cn')
+      assert.equal(await page.locator('.field-popup[open]').count(), 0)
+      await landscape()
       // Rendering a rotated software frame can take several game seconds.
       // Park the rival at spawn so an unrelated takedown cannot consume
       // the first movement key. Keep the actual clock, gate and orders.
+      const beforeLaunch = (await requests()).length
       tick.next = (g) => {
         for (const unit of g.world.roster) if (unit.bot) g.setBot(unit.id, false)
       }
@@ -176,6 +227,8 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       await page.locator('.mh-root').waitFor()
       await ready()
       await until(() => seat.frame?.time > openingGate('duel'), 'gate open', 45)
+      assert.equal(await page.locator('body').getAttribute('data-page'), 'battle')
+      assert((await requests()).length > beforeLaunch, 'Entering battle requests landscape')
       const game = games.at(-1).g
       const self = game.world.roster.find((u) => u.id === seat.id)
       const count = seat.sockets
@@ -211,6 +264,8 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       await until(() => !!stick(), 'server sees movement')
       await resize(393, 852)
       await rotateCheck(page, 'cn')
+      await page.keyboard.press('Escape')
+      assert(await guard.isVisible(), 'Escape cannot leave a live match')
       await until(() => !stick(), 'rotation sends neutral')
       const audioTime = await page.evaluate(() => window.keptAudio.currentTime)
       const t = seat.frame.tick
@@ -276,7 +331,7 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
         await desktop.close()
       }
       console.log(
-        'Portrait Home, landscape lock and release, sync/async refusal, 3 locales, lobby, draft, live match, spectator and narrow mouse passed',
+        'Portrait Home and Battlefields, lock and release, sync/async refusal, 3 locales, queue, lobby, drafts, live match, spectator and narrow mouse passed',
       )
     },
     [393, 852],

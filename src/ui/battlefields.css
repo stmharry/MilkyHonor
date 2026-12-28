@@ -5,7 +5,7 @@ body[data-page='battlefields'] :is(#scene, #spot) {
 body[data-page='battlefields'] #menu {
   display: grid;
   place-items: center;
-  grid-template: 1fr / 1fr;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   padding: max(3.6dvh, var(--safe-top)) var(--right) max(5dvh, var(--safe-bottom)) var(--left);
   background:
     linear-gradient(0deg, #021927f7, #042337c2 28%, #082d4633 72%, #06263bc7),
@@ -17,6 +17,7 @@ body[data-page='battlefields'] #menu {
   width: min(100%, 1510px, 160dvh);
   height: min(100%, 1000px);
   min-height: 0;
+  min-width: 0;
   display: grid;
   grid-template-rows: max(var(--tap), 9%) minmax(0, 1fr) max(74px, 15%) max(56px, 11%);
   gap: clamp(12px, 3.4dvh, 36px);
@@ -57,7 +58,7 @@ body[data-page='battlefields'] #menu {
 }
 /* ARAM gets its Look button after the hero is dealt. */
 .battlefields:has(.hub-roll) [data-quick-open] { display: none; }
-.hub-head :is([data-back], [data-quick-open]), .hub-actions button:not(.launch) {
+.hub-head :is([data-back], [data-quick-open]) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -65,19 +66,17 @@ body[data-page='battlefields'] #menu {
   gap: 0.45em;
   color: var(--ui-paper);
   border: 1px solid #f6d58f94;
-  border-radius: var(--ui-radius);
-  background: linear-gradient(156deg, #205064ed, #082d40e3);
+  border-radius: var(--ui-pill-radius);
+  background: var(--ui-glass-pill);
   box-shadow: inset 0 0 0 2px #062c3c80, 0 4px 12px #00192b45;
   font-weight: 700;
-}
-.hub-head :is([data-back], [data-quick-open]) {
   justify-self: start;
   min-width: var(--tap);
   font-size: clamp(13px, 1.08em, 22px);
   padding: 0.58em 1.1em 0.58em 0.65em;
   white-space: nowrap;
 }
-.hub-head :is([data-back], [data-quick-open]) svg, .hub-actions button:not(.launch) svg {
+.hub-head :is([data-back], [data-quick-open]) svg {
   height: 1.38em;
   width: 1.38em;
   color: var(--ui-gold);
@@ -104,7 +103,7 @@ body[data-page='battlefields'] #menu {
 }
 .hub-maps .mode[aria-pressed='true'] {
   --rim: calc(var(--line) + 1px);
-  background: linear-gradient(145deg, #fffdeb, #ffc555 48%, #fff5ad 95%);
+  background: var(--ui-brass-grad);
 }
 .mode .vista {
   position: absolute;
@@ -211,7 +210,7 @@ body[data-page='battlefields'] #menu {
   gap: 0.8em;
   text-align: left;
   min-width: 0;
-  border-radius: 0.5em;
+  border-radius: var(--ui-radius);
 }
 .hub-hero img, .hub-roll > svg {
   width: clamp(35px, 8.3dvh, 88px);
@@ -231,13 +230,13 @@ body[data-page='battlefields'] #menu {
   text-wrap: balance;
 }
 .hub-hero strong:lang(en), .hub-roll strong:lang(en) {
-  font: 700 min(1.47vw, 2.9dvh, 22px)/1.12 var(--body);
+  font: 700 clamp(12px, min(1.47vw, 2.9dvh), 22px)/1.12 var(--body);
 }
 .hub-hero small {
   display: flex;
   align-items: center;
   gap: 0.3em;
-  font-size: max(11px, 0.88em);
+  font-size: max(12px, 0.88em);
   font-weight: 650;
   color: var(--ui-gold);
 }
@@ -256,7 +255,7 @@ body[data-page='battlefields'] #menu {
   top: 16%;
   left: 25%;
   color: var(--ui-subtle);
-  font-size: max(11px, 0.86em);
+  font-size: max(12px, 0.86em);
   line-height: 1;
   font-weight: 550;
   white-space: nowrap;
@@ -290,7 +289,20 @@ body[data-page='battlefields'] #menu {
 #menu .hub-options .solo-ai .game-picker { color: var(--ui-gold); }
 .hub-options .solo-ai [data-difficulty-bonus] {
   bottom: 16%;
-  font-size: clamp(11px, min(1.22vw, 2.25dvh), 19px);
+  font-size: clamp(12px, min(1.22vw, 2.25dvh), 19px);
+}
+.hub-options .solo-ai { container: hub-ai / inline-size; }
+@container hub-ai (width < 156px) {
+  #menu .hub-options .solo-ai .game-picker {
+    align-items: start;
+    padding-top: 0.2em;
+    font-size: 12px;
+  }
+  #menu .hub-options .solo-ai [data-difficulty-bonus] {
+    bottom: 3px;
+    white-space: normal;
+    text-wrap: balance;
+  }
 }
 .hub-actions {
   display: grid;
@@ -298,17 +310,22 @@ body[data-page='battlefields'] #menu {
   gap: clamp(10px, 1.4vw, 26px);
   font-size: min(1.68vw, 3.4dvh, 29px);
 }
-.hub-actions button { min-width: 0; white-space: nowrap; }
-.hub-actions button[data-act='rooms'] { background: transparent; border-color: transparent; box-shadow: none; }
-.hub-actions button[data-act='create'] { border-color: var(--ui-rim); }
-#menu .hub-actions .launch { min-height: var(--tap); }
-#menu .hub-actions .launch span {
-  font-size: min(2.28vw, 4.36dvh, 38px);
-  min-height: 0;
-  height: 100%;
-  letter-spacing: 0.05em;
+.hub-actions button {
+  padding: 0 0.2em;
+  white-space: nowrap;
+  border-radius: var(--ui-radius);
 }
-.hub-actions .launch span svg { height: 1em; width: 1em; }
+.hub-actions button svg { width: 1.25em; height: 1.25em; }
+.hub-actions .ui-btn--hero {
+  font-size: min(2.28vw, 4.36dvh, 38px);
+  background: var(--ui-primary);
+  box-shadow: var(--ui-primary-shadow);
+}
+/* The legacy .launch selector is also used for controller navigation. */
+.hub-actions .launch.ui-btn--secondary {
+  background: var(--ui-button);
+  box-shadow: none;
+}
 @media (max-height: 650px), (max-width: 920px) {
   body[data-page='battlefields'] #menu {
     padding: max(var(--safe-top), 2.5dvh) max(var(--safe-right), 3vw) max(var(--safe-bottom), 4dvh) max(var(--safe-left), 3vw);
@@ -321,30 +338,30 @@ body[data-page='battlefields'] #menu {
   .hub-options { --gap: clamp(4px, 1.2dvh, 8px); }
   .hub-hero, .hub-roll { gap: 0.55em; padding-left: 0.4em; }
   .hub-hero strong, .hub-roll strong { font-size: clamp(12px, min(2.05vw, 3.68dvh), 20px); }
-  .hub-hero strong:lang(en), .hub-roll strong:lang(en) { font-size: clamp(11px, 2.6dvh, 18px); }
+  .hub-hero strong:lang(en), .hub-roll strong:lang(en) { font-size: clamp(12px, 2.6dvh, 18px); }
   .hub-setting > span { top: 12%; }
   .hub-options .solo-ai [data-difficulty-bonus] { bottom: 12%; }
   .hub-actions { font-size: max(13px, min(2.1vw, 3.85dvh)); }
-  #menu .hub-actions .launch span { font-size: max(16px, min(2.74vw, 4.96dvh)); }
+  .hub-actions .ui-btn--hero { font-size: max(16px, min(2.74vw, 4.96dvh)); }
   .field-name { gap: 0.2em; margin: 5.8%; }
   .field-name strong { font-size: max(16px, min(3.1vw, 5.5dvh)); }
-  .field-name strong:lang(en) { font-size: min(2.49vw, 4.7dvh); }
+  .field-name strong:lang(en) { font-size: max(12px, min(2.49vw, 4.7dvh)); }
   .mode .vista::after { background: linear-gradient(0deg,#041927, #082639a8 30%, transparent 70%); }
 }
-@media (max-width: 720px) {
+@media (orientation: landscape) and (max-width: 720px) {
   .hub-options:has([name='lane']) { grid-template-columns: 1fr 1fr 0.74fr 1.18fr; }
   .hub-options:where(:lang(en)):has([name='lane']) {
     grid-template-columns: 1.04fr 1fr 0.7fr minmax(143px, 1.18fr);
   }
-  .hub-setting > span { font-size: 10px; }
-  .hub-setting:lang(en) > i { display: none; }
-  .hub-setting:lang(en) > span { left: 9%; }
-  #menu .hub-setting:lang(en) .game-picker { padding-left: 9%; }
   #menu .hub-options .game-picker { font-size: 13px; }
-  .field-name > span:lang(en) { font-size: 10px; }
-  .hub-options .solo-ai [data-difficulty-bonus] { font-size: 10px; }
+  .field-name > span:lang(en) { display: none; }
   .hub-head h1:lang(en) { font-size: 17px; }
   .hub-utility .pad-badge span { display: none; }
+}
+@media (orientation: landscape) and (max-width: 720px), (max-width: 380px) {
+  .hub-setting:lang(en) > i { display: none; }
+  .hub-setting:lang(en) > span { left: 5%; }
+  #menu .hub-setting:lang(en) .game-picker { padding-left: 5%; }
 }
 @media (max-height: 360px), (max-width: 545px) {
   .hub-hero { padding-left: 1px; gap: 4px; }
@@ -357,34 +374,6 @@ body[data-page='battlefields'] #menu {
   .hub-maps .mode b { font-size: 14px; }
   .hub-maps .mode i { right: 9%; top: 14%; }
 }
-@media (orientation: portrait) {
-  .battlefields {
-    width: min(100%, 74dvh);
-    grid-template-rows: max(var(--tap), 7%) minmax(0, 1fr) auto auto;
-    gap: 1.7dvh;
-  }
-  .hub-maps { grid-template-columns: 1fr; grid-template-rows: repeat(3, minmax(0, 1fr)); }
-  .hub-maps .mode b { top: 16%; }
-  .hub-maps .mode i { right: 6%; top: 38%; }
-  .field-name { margin: 0 0 2.5% 4%; }
-  .field-name strong, .field-name strong:lang(en) { font-size: min(5vw, 2.7dvh); }
-  .field-name > span, .hub-head h1::before, .hub-head h1::after { display: none; }
-  .hub-head { column-gap: 9px; }
-  .hub-head h1 { font-size: min(4.8vw, 3.4dvh); letter-spacing: 0; }
-  .hub-head h1:lang(en) { font-size: min(4.25vw, 3.4dvh); letter-spacing: 0; }
-  .hub-head :is([data-back], [data-quick-open]) { font-size: 12px; padding-inline: 0.28em; }
-  .hub-head:has(.pad-badge) [data-quick-open] svg { display: none; }
-  .hub-options, .hub-options:has([name='lane']) {
-    grid-template-columns: 1fr 1fr;
-    grid-auto-rows: max(var(--tap), 7.2dvh);
-  }
-  .hub-options:not(:has([name='lane'])) > :first-child { grid-column: 1 / -1; justify-content: center; }
-  .hub-hero img, .hub-roll > svg { width: min(38px, 6dvh); }
-  .hub-actions { grid-template-columns: 1fr 1fr; grid-auto-rows: max(var(--tap), 7dvh); }
-  .hub-actions .launch { grid-column: 1 / -1; }
-  .hub-head:has(.pad-badge) .pad-badge span { display: none; }
-}
-
 /* Both sides of a Duel stay beside the map and launch buttons. */
 .hub-options:has([name=opponent]) {
   grid-template-columns: 1.17fr max(48px, 6.5%) 1.17fr 1fr 1.07fr;
@@ -398,7 +387,7 @@ body[data-page='battlefields'] #menu {
   border: 1px solid var(--ui-rim);
   color: var(--ui-gold);
 }
-.hub-hero.duel-prep small { font-size: clamp(10px, 1.5dvh, 15px); }
+.hub-hero.duel-prep small { font-size: clamp(12px, 1.5dvh, 15px); }
 .duel-prep svg { width: clamp(20px, 3.7dvh, 32px); height: auto; }
 .duel-side { --side: #85ddff; --inset: min(32%, 9.8dvh); }
 .duel-side:has([name=opponent]) { --side: #ffb29e; }
@@ -441,7 +430,7 @@ body[data-page='battlefields'] #menu {
   position: absolute;
   top: 0;
   right: 0;
-  border-radius: 0 6px;
+  border-radius: 0 var(--ui-badge-radius);
   color: #14303f;
   background: var(--ui-gold);
 }
@@ -450,21 +439,85 @@ body[data-page='battlefields'] #menu {
   .field-sheet.hero-grid [role=listbox] { padding: 3px; }
   .field-sheet.hero-grid [role=option] { min-height: 44px; }
 }
-@media (max-width: 720px) {
+@media (orientation: landscape) and (max-width: 720px) {
   .hub-options:has([name=opponent]) { grid-template-columns: 1.08fr 46px 1.08fr 0.93fr 1.18fr; }
-  .hub-options:has([name=opponent]):lang(en) { grid-template-columns: 1fr 50px 1fr 0.9fr 1.36fr; }
+  .hub-options:has([name=opponent]):lang(en) { grid-template-columns: 1fr 58px 1fr 1.18fr 1.36fr; }
   .duel-side:lang(en) { --inset: 8%; }
   .hub-setting.duel-side:lang(en) > span { top: 10%; }
   .hub-setting.duel-side:lang(en) > i { display: none; }
-  .hub-options:has([name=opponent]):lang(en) .hub-setting:not(.duel-side) > span { font-size: 9px; }
   #menu .hub-options:has([name=opponent]):lang(en) .game-picker { font-size: 12px; }
 }
+
+/* A short viewport can scroll the entire hub inside the safe area.
+   Keep all three paintings large enough for their badges and titles. */
 @media (orientation: portrait) {
-  .hub-options:has([name=opponent]), .hub-options:has([name=opponent]):lang(en) { grid-template-columns: 1fr 1fr; }
-  .hub-options:has([name=opponent]) > .duel-prep {
+  body[data-page='battlefields'] #menu {
+    padding: max(var(--safe-top), 2dvh) max(var(--safe-right), 3vw) max(var(--safe-bottom), 2dvh) max(var(--safe-left), 3vw);
+  }
+  .battlefields {
+    width: min(100%, 74dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 4px;
+    grid-template-rows: auto minmax(252px, 1fr) auto auto;
+    gap: clamp(8px, 1.5dvh, 18px);
+  }
+  .hub-head {
+    grid-template-columns: 1fr minmax(0, auto) 1fr;
+    gap: 6px;
+  }
+  .hub-head:has(.pad-badge, [data-queue-pill]) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .hub-head h1 {
+    justify-content: center;
+    text-align: center;
+    text-wrap: balance;
+    font-size: clamp(16px, 5vw, 32px);
+    letter-spacing: 0;
+  }
+  .hub-head h1:lang(en) { font-size: clamp(14px, 4.1vw, 28px); letter-spacing: 0; }
+  .hub-head h1::before, .hub-head h1::after { display: none; }
+  .hub-head :is([data-back], [data-quick-open]) {
+    font-size: clamp(12px, 3vw, 18px);
+    padding-inline: 0.45em;
+  }
+  .hub-utility { gap: 4px; }
+  .hub-head:has(.pad-badge) [data-quick-open] svg, .hub-head .pad-badge span { display: none; }
+  .hub-head [data-queue-pill] { justify-self: center; }
+  .hub-maps {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: clamp(6px, 1dvh, 12px);
+  }
+  .hub-maps .mode b { top: 12%; font-size: clamp(14px, 3.8vw, 20px); }
+  .hub-maps .mode i { top: calc(50% - 0.74em); right: 6%; font-size: clamp(14px, 4vw, 21px); }
+  .field-name { margin: 0 0 min(2.5%, 12px) 4%; }
+  .field-name strong, .field-name strong:lang(en) { font-size: clamp(16px, 5vw, 24px); }
+  .field-name > span { display: none; }
+  .hub-options, .hub-options:has([name='lane'], [name='opponent']) {
+    --gap: clamp(5px, 0.9dvh, 10px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: clamp(54px, 7.2dvh, 76px);
+  }
+  .hub-roll { grid-column: 1 / -1; justify-content: center; }
+  .hub-hero img, .hub-roll > svg { width: clamp(32px, 9vw, 46px); }
+  .hub-hero strong:lang(en), .hub-roll strong:lang(en) { font-size: clamp(12px, 3.6vw, 18px); }
+  .hub-options .duel-prep {
     grid-area: 3 / 1 / auto / -1;
     flex-direction: row;
     gap: 8px;
   }
-  .hub-options:has([name=opponent]) > .duel-side:first-child { grid-column: auto; }
+  .hub-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: clamp(var(--tap), 6.3dvh, 68px);
+    gap: var(--pad-xs);
+    font-size: clamp(13px, 3.8vw, 20px);
+  }
+  .hub-actions .launch { grid-column: 1 / -1; }
+  .hub-actions .ui-btn--hero { font-size: clamp(16px, 4.7vw, 24px); }
+}
+@media (orientation: portrait) and (max-width: 380px) {
+  .hub-head:has([data-queue-pill]) :is([data-back], [data-quick-open]) svg { display: none; }
+  .hub-head:has(.pad-badge) [data-queue-pill] { grid-area: 2 / 1 / auto / -1; }
+  .hub-utility { grid-column: 3; }
 }

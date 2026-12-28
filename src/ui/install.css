@@ -16,12 +16,12 @@ body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .in
   align-items: center;
   min-height: var(--utility-size);
   margin: 0 auto;
-  border-radius: 999px;
-  background: linear-gradient(145deg, #145065f7, #082c3df7 70%);
+  border-radius: var(--ui-pill-radius);
+  background: var(--ui-glass-pill);
   box-shadow:
     inset 0 0 0 1px var(--ui-rim),
-    inset 0 0 0 3px #062d3a,
-    0 3px 10px #02213050;
+    inset 0 0 0 3px var(--ui-well),
+    0 3px 10px color-mix(in srgb, var(--ui-well) 32%, transparent);
   color: var(--ui-paper);
   font-size: clamp(13px, 0.95em, 17px);
   font-weight: 700;
@@ -33,7 +33,7 @@ body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .in
   justify-content: center;
   min-width: var(--tap);
   min-height: var(--tap);
-  border-radius: 999px;
+  border-radius: var(--ui-pill-radius);
 }
 [data-install-action] {
   gap: 0.65em;
@@ -47,12 +47,11 @@ body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .in
   color: var(--ui-primary-text);
   background: var(--ui-primary);
   box-shadow: var(--ui-primary-shadow);
-  border-radius: 999px;
+  border-radius: var(--ui-pill-radius);
   padding: 0.56em 0.92em;
   line-height: 1.2;
 }
-[data-install-action] b span,
-#menu .utility [name='home-language'] {
+[data-install-action] b span {
   display: none;
 }
 .install-copy {
@@ -84,20 +83,24 @@ body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .in
     padding-inline: 0.55em;
   }
 }
-@container home-strip (max-width: 880px) {
-  #menu .home-head:has(.install-space:not([hidden])) .funds {
-    font-size: 12px;
-    padding-inline: 5px;
+@container home-strip (max-width: 570px) {
+  #menu .home-head:has(.install-space:not([hidden])):has(.pad-badge) .tools button {
+    width: var(--tap);
   }
-}
-@container home-strip (max-width: 515px) {
-  #menu .home-head:has(.install-space:not([hidden])):has(.pad-badge) .brand {
-    font-size: 2.3cqw;
+  #menu .home-head:has(.install-space:not([hidden])):has(.pad-badge) .tools button span,
+  #menu .home-head:has(.install-space:not([hidden])):has(.pad-badge) .tools button::after {
+    display: none;
   }
 }
 /* The small header cannot fit three separate language keys and the offer.
    Keep every language reachable through the same picker used in Settings. */
-@container home-strip (516px <= width <= 776px) {
+@container home-strip (max-width: 1220px) {
+  #menu .home-head:has(.install-space:not([hidden])) .utility:has([data-account-chip]:not([hidden])) {
+    --use-picker: block;
+    --show-locales: none;
+  }
+}
+@container home-strip (max-width: 776px) {
   #menu .home-head:has(.install-space:not([hidden])) .utility {
     --use-picker: block;
     --show-locales: none;
@@ -116,23 +119,13 @@ body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .in
     display: none;
   }
 }
-@container home-strip (516px <= width <= 1550px) {
-  #menu .home-head:has(.install-space:not([hidden])) .locales {
-    display: var(--show-locales, flex);
-  }
-  #menu .home-head:has(.install-space:not([hidden])) [name='home-language'] {
-    display: var(--use-picker, none);
-    width: var(--tap);
-    border: 1px solid var(--ui-rim);
-    border-radius: 50%;
-    background-color: var(--ui-well);
-    padding-left: 5px;
-    font-weight: 700;
+@container home-strip (max-width: 610px) {
+  #menu .home-head:has(.install-space:not([hidden])) .utility:has([data-account-chip]:not([hidden]), .pad-badge) [data-act='sound'] {
+    display: none;
   }
 }
 @container home-strip (max-width: 540px) {
-  #menu .home-head:has(.install-space:not([hidden])) [data-act='help'],
-  #menu .home-head:has(.install-space:not([hidden])) .utility:has(.pad-badge) [name='home-language'] {
+  #menu .home-head:has(.install-space:not([hidden])) [data-act='help'] {
     display: none;
   }
 }
@@ -173,19 +166,21 @@ body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .in
   }
 }
 @container offer (width < 117px) {
+  [data-install-action] b span {
+    display: none;
+  }
   [data-install-action] b {
     max-width: 47px;
     padding-inline: 2px;
-    font-size: 11px;
   }
 }
 @container offer (width < 98px) {
   [data-install-action] {
-    padding-left: 3px;
+    padding-left: 0;
   }
   [data-install-action] b {
-    max-width: 41px;
-    font-size: 10px;
+    padding-inline: 0;
+    max-width: var(--tap);
   }
 }
 @container offer (width < 88px) {

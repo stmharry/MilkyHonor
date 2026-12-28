@@ -94,9 +94,9 @@ async function checkStage(page, width, height, id) {
       ...window.projectStage(),
       spot: rect(document.querySelector('#spot')),
       header: visible(
-        '#menu :is(.brand, .install-space button, [data-account-chip], .funds, [data-act=sound], [data-act=settings])',
+        '#menu :is(.brand, .install-space button, [data-account-chip], .funds, [name=home-language], [data-act=sound], [data-act=help], [data-act=settings])',
       ),
-      rails: visible('#menu :is([name=home-language], [data-act=help], .pad-badge)'),
+      rails: visible('#menu .pad-badge'),
       details: visible('#menu .hero-copy > *, #menu .cast, #menu .playbook'),
       title: visible('#menu .hero-copy h2'),
       moves: visible('#menu .moves .medallion'),
@@ -116,7 +116,10 @@ async function checkStage(page, width, height, id) {
   inside(available, { left: 0, right: width, top, bottom: height - bottom }, label + ' stage area')
   inside(spot, available, label + ' #spot')
   for (const box of rails) {
-    assert.ok(box.right <= spot.left || box.left >= spot.right, label + ' drag area obstructed')
+    assert.ok(
+      box.bottom <= spot.top || box.top >= spot.bottom || box.right <= spot.left || box.left >= spot.right,
+      label + ' drag area obstructed',
+    )
   }
   inside(actor, spot, label + ' hero')
   inside(pedestal, spot, label + ' pedestal')

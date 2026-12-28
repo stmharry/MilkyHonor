@@ -94,7 +94,7 @@ export class Desk {
       el = this.root
     el.className = 'bd-desk'
     el.innerHTML = `<div class="bd-dial">
-      <header><button data-cast-exit>${icon('back', 21)} ${t('返回', 'Home')}</button>
+      <header><button class="ui-btn--ghost" data-cast-exit>${icon('back', 21)} ${t('返回', 'Home')}</button>
       <h1>${t('觀戰 · 導播', 'Broadcast desk', '观战 · 导播')}</h1>
       <div class="bd-output">
         <button data-cast-voice aria-label="${t('語音播報','Voice commentary','语音播报')}"></button>
@@ -105,9 +105,9 @@ export class Desk {
       <div class="bd-status" role="status" data-cast-status></div>
       <form>
         <label class="bd-server" ${s.custom ? '' : 'hidden'}>${t('伺服器', 'Server', '服务器')} <input autocomplete="off" spellcheck="false" inputmode="url" placeholder="wss://…/ws" data-cast-server></label>
-        <button class="bd-auto" type="button" data-cast-auto>${icon('eye', 19)} ${t('自動跟場', 'Auto-follow', '自动跟场')}</button>
+        <button class="bd-auto ui-btn--secondary" type="button" data-cast-auto>${icon('eye', 19)} ${t('自動跟場', 'Auto-follow', '自动跟场')}</button>
         <label>${t('房號', 'Code', '房号')} <input inputmode="numeric" maxlength="4" placeholder="0000" data-cast-code></label>
-        <button class="bd-pin" type="submit" data-cast-join>${t('進入觀戰', 'Watch', '进入观战')} ${icon('right', 16)}</button>
+        <button class="bd-pin ui-btn--primary" type="submit" data-cast-join>${t('進入觀戰', 'Watch', '进入观战')} ${icon('right', 16)}</button>
       </form>
     </div>`
     el.querySelector('h1')!.after(unlock)

@@ -15,43 +15,22 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
 }
-.preferences [data-account-settings]:not([hidden]) {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+.preferences [data-account-settings] {
   margin-left: auto;
   max-width: min(16em, 55%);
-  padding-inline: 7px 12px;
-  border: 1px solid var(--ui-rule);
-  border-radius: 999px;
-  background: var(--ui-well);
-  font-weight: 700;
+  padding-inline: var(--pad-sm);
 }
-.preferences nav {
+.preferences .ui-tabs-bar {
   display: flex;
-  gap: var(--pad-xs);
   padding: var(--gap);
-  background: #0116224d;
-  border-bottom: 1px solid var(--ui-line);
 }
 .preferences [role='tab'] {
   display: flex;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
   flex: 1;
   gap: 0.45em;
   padding: 0.4em;
-  border-radius: var(--ui-radius);
-  color: var(--ui-subtle);
-  font-weight: 750;
-  border: 1px solid transparent;
-}
-.preferences [role='tab'][aria-selected='true'] {
-  border-color: var(--ui-rule);
-  background: var(--ui-pressed);
-  color: var(--ui-gold);
-  box-shadow: var(--ui-pressed-shadow);
 }
 .preferences button:focus-visible {
   outline-offset: -3px;
@@ -65,9 +44,11 @@
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
-.preferences label, .preferences .pref-volume {
+.preferences label,
+.preferences .pref-volume {
   min-width: 0;
   min-height: var(--row);
+  align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--ui-line);
   gap: 0.55em;
@@ -79,13 +60,15 @@
   font-weight: 550;
   font-size: max(12px, 0.82em);
 }
-.preferences :is(input:not([type]), .game-picker) {
+.preferences :where(input:not([type]), .game-picker:not(.music-choice)) {
   font-size: max(1em, 16px);
   padding-inline: 0.62em;
   min-height: var(--tap);
   min-width: 0;
   width: 48%;
-  background: var(--ui-well);
+}
+.preferences .game-picker:not(.music-choice) {
+  background-color: var(--ui-well);
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius);
 }
@@ -95,11 +78,9 @@
 .preferences footer {
   grid-column: 1/-1;
   padding: var(--gap) var(--pad-md);
-  border-top: 1px solid var(--ui-rule);
-  background: #041b2a66;
   margin: 0;
 }
-.preferences footer .bronze {
+.preferences footer [data-dismiss] {
   min-width: max(6.7em, 20%);
 }
 .preferences footer [data-guide] {
@@ -107,11 +88,6 @@
 }
 .preferences footer small {
   color: var(--ui-jade);
-}
-.preferences [data-abandon] {
-  color: #ffbfaa;
-  background: #842e294d;
-  border-color: #fe95795e;
 }
 .pref-switches {
   display: grid;
@@ -141,8 +117,8 @@
   padding: var(--pad-sm);
   margin-top: var(--pad-md);
   border-left: 3px solid var(--ui-jade);
-  background: #45858120;
-  color: #d6eeeb;
+  background: var(--ui-well);
+  color: var(--ui-subtle);
 }
 .pref-tip svg {
   color: var(--ui-jade);
@@ -154,9 +130,9 @@
   gap: var(--gap);
   padding: var(--pad-sm);
   margin-block: var(--pad-xs);
-  border: 1px solid #8fddc85e;
+  border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius);
-  background: radial-gradient(ellipse at 10% 0%, #1e898077, transparent 75%), var(--ui-well);
+  background: var(--ui-well);
 }
 .music-choice {
   display: flex;
@@ -180,13 +156,13 @@
   flex: none;
   width: 2.85em;
   aspect-ratio: 1;
-  border: 1px solid #e1cd87a6;
+  border: 1px solid var(--ui-rim);
   border-radius: 50%;
-  box-shadow: 0 2px 6px #001c2499;
+  box-shadow: 0 2px 6px var(--ui-backdrop);
   background:
-    radial-gradient(circle, #163a49 6%, #ffda82 8% 24%, transparent 26%),
-    conic-gradient(from 35deg, #7edbbe66, transparent 19% 50%, #7edbbe66, transparent 69%),
-    repeating-radial-gradient(circle, #05242f 1px 3px, #18525b 4px 5px);
+    radial-gradient(circle, var(--ui-well) 6%, var(--ui-gold) 8% 24%, transparent 26%),
+    conic-gradient(from 35deg, var(--ui-line), transparent 19% 50%, var(--ui-line), transparent 69%),
+    repeating-radial-gradient(circle, var(--ui-well) 1px 3px, var(--ui-line) 4px 5px);
 }
 @media (prefers-reduced-motion: no-preference) {
   .playing .music-disc {
@@ -213,8 +189,6 @@
   color: var(--ui-jade);
 }
 .preferences [data-next-track] {
-  color: var(--ui-gold);
-  border-color: var(--ui-rule);
   white-space: nowrap;
 }
 @media (orientation: landscape) and (min-width: 520px) {
@@ -222,7 +196,7 @@
     grid-template-rows: minmax(0, 1fr) auto;
     grid-template-columns: clamp(9.6em, 18vw, 10em) minmax(0, 1fr);
   }
-  .preferences nav {
+  .preferences .ui-tabs-bar {
     flex-direction: column;
     border: 0;
     border-right: 1px solid var(--ui-line);
@@ -232,9 +206,6 @@
     flex: 0 0 var(--row);
     justify-content: start;
     padding-left: 0.85em;
-  }
-  .preferences [role='tab'][aria-selected='true'] {
-    box-shadow: inset 3px 0 var(--ui-gold);
   }
 }
 @media (orientation: landscape) and (max-height: 415px) {
@@ -295,7 +266,7 @@
   .preferences nav svg {
     display: none;
   }
-  .preferences footer .ui-action {
+  .preferences footer .ui-btn {
     padding-inline: 0.62em;
     min-width: var(--tap);
   }
@@ -323,7 +294,7 @@
   }
 }
 
-@media (orientation: portrait) and (pointer: coarse) {
+@media (orientation: portrait) and (max-width: 660px) {
   .prompt.preferences {
     --row: clamp(54px, 7dvh, 64px);
     width: min(94vw, 35em);
@@ -334,9 +305,8 @@
   }
   .preferences h2 {
     flex: none;
-    font-size: 1.2em;
   }
-  .preferences [data-account-settings]:not([hidden]) {
+  .preferences [data-account-settings] {
     font-size: max(13px, 0.86em);
     padding-inline: 6px 9px;
     gap: 5px;
@@ -376,7 +346,6 @@
 
 @media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
   .prompt.preferences {
-    --tap: clamp(44px, 5dvh, 52px);
     --pad-sm: 0.75em;
     --pad-md: 1.25em;
     --row: 4.2em;
@@ -388,10 +357,7 @@
     padding: 0;
     grid-template-columns: 11em minmax(0, 1fr);
   }
-  .prompt.preferences footer {
-    margin: 0;
-  }
-  .preferences nav {
+  .preferences .ui-tabs-bar {
     gap: var(--gap);
   }
   .preferences [role='tab'] {

@@ -38,7 +38,7 @@ function dock(pill: HTMLElement) {
 export function queuePill(options: PillOptions): PillView {
   const t = (tw: string, en: string, cn = tw) => tx(options.lang, tw, en, cn)
   const mode = (id: QueueMode) => (id === 'ranked' ? t('排位', 'Ranked') : t('大亂鬥', 'ARAM', '大乱斗'))
-  const cancel = t('取消配對', 'Cancel matchmaking', '取消匹配')
+  const cancel = t('取消配對', 'Cancel search', '取消匹配')
   const pill = document.createElement('div')
   pill.setAttribute('data-queue-pill', '')
   pill.setAttribute('role', 'group')
@@ -82,13 +82,12 @@ export function queuePill(options: PillOptions): PillView {
       }
       match?.dispose()
       match = undefined
-      const status = message.priority
-        ? t('優先配對', 'Priority queue', '优先匹配')
-        : t('配對中', 'Finding match', '匹配中')
-      pill.title = status
-      pill.setAttribute('aria-label', status)
+      const name = mode(message.mode)
+      const status = `${t('配對中', 'Finding', '匹配中')} · ${name}`
+      pill.title = message.priority ? `${t('優先配對', 'Priority queue', '优先匹配')} · ${name}` : status
+      pill.setAttribute('aria-label', pill.title)
       pill.toggleAttribute('data-priority', !!message.priority)
-      label(pill.querySelector('strong')!, mode(message.mode))
+      label(pill.querySelector('strong')!, status)
       label(pill.querySelector('b')!, message.count)
       started = performance.now() - message.elapsedMs
       tick()
@@ -107,14 +106,18 @@ export function queuePill(options: PillOptions): PillView {
 function readyCheck(options: PillOptions, first: QueueFound, mode: string) {
   const t = (tw: string, en: string, cn = tw) => tx(options.lang, tw, en, cn)
   const dialog = document.createElement('dialog')
-  dialog.className = 'queue-ready'
+  dialog.className = 'ui-modal queue-ready'
   dialog.setAttribute('aria-labelledby', 'queue-title')
   dialog.setAttribute('aria-describedby', 'queue-count')
-  dialog.innerHTML = `<div class="queue-check">
+  dialog.innerHTML = `<header>
+    <h2 id="queue-title">${t('配對成功', 'Match found', '匹配成功')}</h2>
+    <button type="button" class="ui-close" aria-label="${t('關閉', 'Close', '关闭')}">${icon('close', 20)}</button>
+  </header>
+  <div class="queue-check">
     <div class="queue-ring" role="timer">
       <svg viewBox="0 0 120 120" aria-hidden="true" fill="none">
         <circle cx="60" cy="60" r="57" stroke="var(--ui-rim)" stroke-dasharray="1 5" pathLength="360"/>
-        <circle cx="60" cy="60" r="49" stroke="#041f2c" stroke-width="8"/>
+        <circle cx="60" cy="60" r="49" stroke="var(--ui-well)" stroke-width="8"/>
         <circle class="queue-arc" cx="60" cy="60" r="49" pathLength="12000" stroke-dasharray="12000"
           transform="rotate(-90 60 60)" stroke="currentColor" stroke-linecap="round" stroke-width="5"/>
         <circle cx="60" cy="60" r="41" stroke="var(--ui-rule)"/>
@@ -124,15 +127,15 @@ function readyCheck(options: PillOptions, first: QueueFound, mode: string) {
     </div>
     <div class="queue-copy">
       <strong>${icon(first.mode === 'ranked' ? 'ranked' : 'duel', 22)}${mode} · 5v5</strong>
-      <h2 id="queue-title">${t('配對成功', 'Match found', '匹配成功')}</h2>
       <div class="queue-seats" aria-hidden="true">${'<i></i>'.repeat(first.total)}</div>
       <p id="queue-count" role="status">${t('已接受', 'Accepted')} <b></b></p>
     </div>
-    <footer>
-      <button type="button" class="ui-action" data-queue-decline data-back>${icon('close', 17)}${t('拒絕', 'Decline', '拒绝')}</button>
-      <button type="button" class="ui-action" data-queue-accept data-confirm autofocus>${icon('check', 20)}<span>${t('接受', 'Accept')}</span></button>
-    </footer>
-  </div>`
+  </div>
+  <footer>
+    <button type="button" class="ui-btn ui-btn--ghost" data-queue-decline data-back>${t('拒絕', 'Decline', '拒绝')}</button>
+    <button type="button" class="ui-btn ui-btn--hero" data-queue-accept data-confirm autofocus>${icon('check', 20)}<span>${t('接受', 'Accept')}</span></button>
+  </footer>`
+  const close = dialog.querySelector<HTMLButtonElement>('.ui-close')!
   const accept = dialog.querySelector<HTMLButtonElement>('[data-queue-accept]')!
   const decline = dialog.querySelector<HTMLButtonElement>('[data-queue-decline]')!
   const arc = dialog.querySelector<SVGCircleElement>('.queue-arc')!
@@ -141,7 +144,7 @@ function readyCheck(options: PillOptions, first: QueueFound, mode: string) {
   const seats = dialog.querySelectorAll('.queue-seats i')
   let deadline = Infinity
   let timer: ReturnType<typeof setTimeout>
-  let choice: boolean | undefined
+  let locked = false
 
   function tick() {
     const left = Math.max(0, deadline - performance.now())
@@ -149,23 +152,25 @@ function readyCheck(options: PillOptions, first: QueueFound, mode: string) {
     arc.style.strokeDashoffset = String(12000 - left)
     dialog.toggleAttribute('data-urgent', left <= 3000)
     if (left) timer = setTimeout(tick, Math.min(100, left))
-    else dialog.setAttribute('data-locked', '')
+    else lock()
   }
 
-  function lock(yes: boolean) {
-    choice = yes
+  function lock(accepted = false) {
+    locked = true
+    close.disabled = true
     // Keep the back action mounted while waiting. Otherwise PadNavigation
     // falls back to closing the native dialog on the next B press.
     dialog.setAttribute('data-locked', '')
-    if (yes) label(accept.querySelector('span')!, t('等待隊友', 'Waiting…', '等待队友'))
+    if (accepted) label(accept.querySelector('span')!, t('等待隊友', 'Waiting…', '等待队友'))
   }
   function respond(yes: boolean) {
-    if (!dialog.open || choice !== undefined || performance.now() >= deadline) return
+    if (!dialog.open || locked || performance.now() >= deadline) return
     lock(yes)
     options.ready(first.matchId, yes)
   }
   accept.onclick = () => respond(true)
   decline.onclick = () => respond(false)
+  close.onclick = () => respond(false)
   dialog.oncancel = (event) => {
     event.preventDefault()
     respond(false)

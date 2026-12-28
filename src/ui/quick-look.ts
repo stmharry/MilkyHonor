@@ -26,18 +26,18 @@ function outfitIcons(look: Look) {
 // and it can only equip pieces already unlocked in the full wardrobe.
 export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
   let look = copyLook(profile.loadout(hero))
-  const title = tr(lang, heroes[hero].name) + ' · ' + tx(lang, '造型', 'Look')
+  const title = tr(lang, heroes[hero].name) + ' · ' + tx(lang, '造型', 'Looks')
   const tabs = lookTabs
     .map((tab) => `<button class="ui-action" data-look-slot="${tab}">${tr(lang, slotNames[tab])}</button>`)
     .join('')
   const dialog = promptBox(
     title,
     `
-    <nav class="tabs">${tabs}</nav>
+    <nav class="tabs ui-segmented">${tabs}</nav>
     <div class="quick-pieces"></div>
     <footer>
       <div class="quick-current" role="status"></div>
-      <button class="bronze" data-look-apply>${tx(lang, '穿上', 'Equip')}</button>
+      <button class="ui-btn--primary" data-look-apply>${tx(lang, '裝備', 'Equip', '装备')}</button>
     </footer>`,
     'quick-look',
   )
@@ -90,9 +90,9 @@ export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
         const empty = document.createElement('p')
         empty.textContent = tx(
           lang,
-          '在造型舖集齊一套後，就能在這裡換穿。',
-          'Unlock a complete set in Looks to equip it here.',
-          '在造型铺集齐一套后，就能在这里换穿。',
+          '在造型間集齊一套後，就能在這裡裝備。',
+          'Unlock a complete set in the Wardrobe to equip it here.',
+          '在造型间集齐一套后，就能在这里装备。',
         )
         shelf.append(empty)
       }
