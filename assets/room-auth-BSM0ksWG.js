@@ -1,1 +1,0 @@
-var e;function t(t,n){e=t&&/^https?:\/\//.test(t)?{socket:t.replace(/^http/,`ws`)+`/ws`,issue:t.startsWith(`https://`)?n:void 0}:void 0}function n(t){return!!e&&e.socket!==t}function r(t){let n=e;if(n?.socket===t&&n.issue)return n.issue().then(t=>{if(n!==e||!/^[\w-]{43}$/.test(t))throw Error(`Account changed`);return[`milky`,`mh.`+t]})}export{n,r,t};
