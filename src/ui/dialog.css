@@ -101,11 +101,14 @@
   justify-content: space-between;
 }
 .skill-row > div {
+  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .skill-row small {
   font: 700 max(11px, 0.8em)/1.2 var(--body);
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
   color: var(--ui-jade);
   white-space: nowrap;
 }
@@ -116,6 +119,7 @@
   margin-top: 0.2em;
 }
 .prompt .medallion {
+  flex: none;
   width: 3.6em;
   height: 3.6em;
 }
@@ -144,12 +148,6 @@
   .prompt article.skill-row .medallion {
     width: 4em;
     height: 4em;
-  }
-  .prompt .skill-row > div {
-    flex: 1;
-  }
-  .prompt .skill-row small {
-    font-variant-numeric: tabular-nums;
   }
   .prompt .skill-row p {
     text-wrap: balance;

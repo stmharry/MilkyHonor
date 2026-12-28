@@ -22,6 +22,7 @@ import './ui/fields.css'
 import './ui/orient.css'
 import { installFields } from './ui/fields.ts'
 import { orient } from './ui/orient.ts'
+import { guardTaps } from './ui/touch.ts'
 import './home.css'
 
 // Safari emits dedicated pinch gestures. Leave touch and pointer streams
@@ -43,6 +44,7 @@ for (const name of ['selectstart', 'contextmenu', 'dblclick'])
   })
 
 const get = (id: string) => document.getElementById(id)!
+guardTaps(get('scene'))
 const menu = get('menu'),
   host = get('match'),
   panels = get('panels'),
@@ -451,6 +453,7 @@ function start() {
         match = mountMatch({
           loading,
           host,
+          panels,
           surface: surface!,
           sound,
           session,

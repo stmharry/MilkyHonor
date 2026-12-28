@@ -180,7 +180,11 @@ await playTest(
           g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
           g.world.roster[0],
         )
-      await Promise.all(players.map((s) => s.page.locator('[data-rematch]').waitFor({ timeout: 50000 })))
+      await Promise.all([
+        page.locator('[data-outcome=win] [data-continue]').tap({ timeout: 50000 }),
+        guest.locator('[data-outcome=loss] [data-continue]').tap({ timeout: 50000 }),
+      ])
+      await Promise.all(players.map((s) => s.page.locator('[data-rematch]').waitFor()))
       await shot('result')
       await tap(guest, '[data-rematch]')
       await until(() => red.room.round === 2, 'guest return')

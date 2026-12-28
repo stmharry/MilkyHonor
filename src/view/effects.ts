@@ -3,7 +3,7 @@ import { rallyRune } from '../sim/rules.ts'
 import type { Scene } from 'three'
 import type { Feedback } from '../net/feedback.ts'
 import { arenas } from '../sim/maps.ts'
-import type { Arena, Frame, Unit, Vec } from '../sim/types.ts'
+import type { Arena, Frame, HeroId, Unit, Vec } from '../sim/types.ts'
 import { EffectsClock } from './effects/clock.ts'
 import { ambience } from './ambience.ts'
 import { Ink, ink, TAU } from './effects/ink.ts'
@@ -19,14 +19,12 @@ import {
 } from './effects/live.ts'
 import type { UploadStage } from './upload.ts'
 import { Flourishes } from './effects/flourishes.ts'
+import { primeAbilities } from './effects/prepare.ts'
 import { drawEvent } from './effects/bursts.ts'
 
 export class Effects {
   private readonly g: Ink
   private readonly flourishes = new Flourishes()
-  warm(stage: UploadStage) {
-    this.g.warm(stage)
-  }
   private readonly visible = new Map<number, Unit>()
   private readonly visibleIds: number[] = []
   private readonly clock = new EffectsClock()
@@ -43,11 +41,17 @@ export class Effects {
     if (arena) this.air = ambience(scene, arena)
   }
 
+  *prime(stage: UploadStage, heroes: ReadonlySet<HeroId>) {
+    for (let i = 0; i < 24; i++) this.spare.push({ x: 0, z: 0, frame: 0 })
+    yield* primeAbilities(this.g, heroes)
+    this.g.warm(stage)
+  }
+
   setAtmosphere(focus: Vec, tier: number): void {
     this.air?.setFocus(focus, tier)
   }
 
-  update(f: Frame, me: Unit, dt: number, low: boolean, feedback?: Feedback): number {
+  update(f: Frame, me: Unit, dt: number, low: boolean, feedback?: Feedback, broadcast = false): number {
     const now = this.clock.update(f, dt)
     this.air?.update(now, f)
     const previous = this.clock.previous
@@ -90,7 +94,9 @@ export class Effects {
         const opacity = (z.team === me.team ? 0.46 : 0.72) * Math.min(1, (z.until - now) * 8)
         g.arc(z, z.r, 0.42, ink, opacity, 0.053, 0, TAU, 0)
       }
-      zone(g, z, me.team, now)
+      // A broadcast already receives only the mines visible to its chosen
+      // vision. Draw both sides in this batch without a second Ink mesh.
+      zone(g, z, broadcast && z.tag === 'trickster-mine' ? z.team : me.team, now)
     }
     for (const w of f.walls) wall(g, w, me.team, now)
     for (const u of f.units) status(g, u, now)

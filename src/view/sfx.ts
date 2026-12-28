@@ -3,7 +3,8 @@ import { openingGate } from '../sim/rules.ts'
 import type { Feedback } from '../net/feedback.ts'
 import type { Frame, GameEvent, Shot, Unit, Vec } from '../sim/types.ts'
 import { ActionAudio, attenuation, type Projection } from './action-audio.ts'
-import { ceiling, Hybrid, type Sprite, type Stinger } from './hybrid.ts'
+import { ceiling, Hybrid, SpriteSource, type Sprite, type Stinger } from './hybrid.ts'
+import { detachedBuffers, finish, warm, type Buffers, type Synthesis } from './sfx/warm.ts'
 import type { Duck } from './music.ts'
 
 const centered: Projection = () => 0
@@ -15,9 +16,9 @@ const sounds = {
 type Cue = keyof typeof sounds
 type FinaleStage = 'overload' | 'detonate'
 
-// Construct each short mono buffer once on demand. Sweep the pitch and the
+// Construct each short mono buffer once. Sweep the pitch and the
 // band of a seeded noise transient together to keep impacts tight on phones.
-function synth(ctx: AudioContext, cue: Cue): AudioBuffer {
+function* synth(ctx: Buffers, cue: Cue): Synthesis {
   const [duration, from, to, mix, cutoff, attack, flutter] = sounds[cue]
   const rate = 24000,
     buffer = ctx.createBuffer(1, Math.ceil(duration * rate), rate)
@@ -27,6 +28,7 @@ function synth(ctx: AudioContext, cue: Cue): AudioBuffer {
     fast = 0,
     slow = 0
   for (let i = 0; i < data.length; i++) {
+    if (i && !(i % 1024)) yield
     const t = i / rate,
       x = t / duration,
       decay = 1 - x
@@ -47,7 +49,7 @@ function synth(ctx: AudioContext, cue: Cue): AudioBuffer {
 
 // Mix each stage into one voice so the shards and reflections share the
 // impact's gain, lifetime and voice budget even in a crowded fight.
-function synthFinale(ctx: AudioContext, stage: FinaleStage): AudioBuffer {
+function* synthFinale(ctx: Buffers, stage: FinaleStage): Synthesis {
   const rate = 24000,
     duration = stage === 'overload' ? 0.45 : 1.5,
     buffer = ctx.createBuffer(1, duration * rate, rate),
@@ -62,6 +64,7 @@ function synthFinale(ctx: AudioContext, stage: FinaleStage): AudioBuffer {
   let phase = 0,
     low = 0
   for (let i = 0; i < data.length; i++) {
+    if (i && !(i % 1024)) yield
     const t = i / rate,
       noise = 2 * random() - 1
     low += 0.085 * (noise - low)
@@ -94,6 +97,7 @@ function synthFinale(ctx: AudioContext, stage: FinaleStage): AudioBuffer {
         prevHigh = 0,
         high = Math.sin(step * 2.31)
       for (let j = 0; j < length; j++) {
+        if (!(j % 1024)) yield
         const fade = 1 - j / length
         data[start + j] += amplitude * fade * fade * fade * (wave + 0.42 * high)
         const next = a * wave - prev,
@@ -106,13 +110,19 @@ function synthFinale(ctx: AudioContext, stage: FinaleStage): AudioBuffer {
     }
     // Feed damped reflections back at uneven intervals for a diffuse tail.
     for (let i = 911; i < data.length; i++) {
+      if (!((i - 911) % 1024)) yield
       data[i] += 0.295 * (data[i - 523] + data[i - 709] + data[i - 911])
     }
   }
   for (let i = 0; i < data.length; i++) {
+    if (!(i % 1024)) yield
     data[i] = Math.tanh(data[i]) * Math.min(1, i / 12, (data.length - i - 1) / 480)
   }
   return buffer
+}
+
+function render(ctx: Buffers, cue: Stinger) {
+  return cue === 'overload' || cue === 'detonate' ? synthFinale(ctx, cue) : synth(ctx, cue)
 }
 
 export class Sfx {
@@ -121,6 +131,9 @@ export class Sfx {
   private output?: AudioNode
   private mix?: Hybrid
   private sprite?: Sprite
+  private readonly source = new SpriteSource()
+  private cancelWarm?: () => void
+  private bass?: AudioBuffer
   private sleeping = false
   private needsVerify = false
   private stale = false
@@ -155,8 +168,46 @@ export class Sfx {
     return this.stale
   }
 
-  // A permitted desktop autoplay can start music before the first gesture.
-  // Reserve the effects download and silent prime for an actual interaction.
+  // Never wake a device for prep. Compressed bytes and generated samples
+  // can be ready before the first gesture. Native decode waits for unlock.
+  preload(): void {
+    if (this.disposed || this.sleeping || !this.volume) return
+    const ctx = this.context
+    const running = ctx?.state === 'running' && this.mix
+    if (running && typeof ctx.decodeAudioData === 'function') void running.load()
+    else if (!this.sprite && !this.mix?.sprite) void this.source.read()
+    if (this.cancelWarm || (this.bass && this.cache.size === 4 && (!running || running.sprite))) return
+    const buffers = running ? ctx : typeof AudioBuffer !== 'undefined' ? detachedBuffers : undefined
+    if (buffers) this.cancelWarm = warm(this.primeBuffers(buffers))
+  }
+
+  private *primeBuffers(buffers: Buffers) {
+    try {
+      if (!this.bass) {
+        this.bass = yield* Hybrid.bass(buffers)
+        this.mix?.useBass(this.bass)
+        yield
+      }
+      for (const cue of ['overload', 'detonate', 'win', 'lose'] as const) {
+        if (this.cache.has(cue)) continue
+        const buffer = yield* render(buffers, cue)
+        if (!this.cache.has(cue)) this.cache.set(cue, buffer)
+        yield
+      }
+      // A slow or unavailable decoder shouldn't move a whole cast onto its input frame.
+      if (this.mix && this.context?.state === 'running') yield* this.mix.primeFallback()
+    } finally {
+      this.cancelWarm = undefined
+    }
+  }
+
+  private interrupt() {
+    this.cancelWarm?.()
+    this.cancelWarm = undefined
+    if (this.mix) this.mix.interrupt()
+    else this.source.interrupt()
+  }
+
   private prepare(): void {
     if (this.disposed || typeof AudioContext === 'undefined') return
     try {
@@ -171,8 +222,9 @@ export class Sfx {
         this.master.gain.value = this.volume
         this.master.connect(this.output)
         ctx.addEventListener?.('statechange', this.changed)
-        this.mix = new Hybrid(ctx, this.master, Math.random, this.duck, this.sprite)
+        this.mix = new Hybrid(ctx, this.master, Math.random, this.duck, this.sprite, this.source)
         this.sprite = undefined
+        if (this.bass) this.mix.useBass(this.bass)
         this.mix.mute(!this.volume)
       }
     } catch {
@@ -185,13 +237,14 @@ export class Sfx {
   // this shared clock. Never wait for a native promise to permit a retry.
   suspend(): void {
     const ctx = this.context
-    if (this.sleeping || !ctx || this.disposed) return
+    if (this.sleeping || this.disposed) return
+    this.interrupt()
+    if (!ctx) return
     this.sleeping = true
     this.cancelProbe()
     this.needsVerify = true
     this.primed = false
     this.resuming = undefined
-    this.mix?.interrupt()
     try {
       if (ctx.state !== 'closed' && ctx.state !== 'suspended') void ctx.suspend?.().catch(() => {})
     } catch {
@@ -284,6 +337,7 @@ export class Sfx {
             // Some WebKit builds resolve without a statechange notification.
             if (this.context === ctx && ctx.state === 'running') {
               this.verify(ctx)
+              this.preload()
               this.onStateChange?.()
             }
           })
@@ -297,7 +351,7 @@ export class Sfx {
       // Some embedded web views deny audio, even during a gesture.
     }
     this.verify(ctx)
-    if (gesture && typeof ctx.decodeAudioData === 'function') void this.mix?.load()
+    this.preload()
     if (replace) this.onStateChange?.()
   }
 
@@ -307,8 +361,11 @@ export class Sfx {
     const ctx = this.context
     if (ctx?.state === 'closed') this.detach()
     else if (ctx && !this.sleeping) {
-      if (ctx.state === 'running') this.verify(ctx)
-      else {
+      if (ctx.state === 'running') {
+        this.verify(ctx)
+        this.preload()
+      } else {
+        this.interrupt()
         // A second OS suspension can interrupt an earlier probe. An
         // intentionally stopped clock tells us nothing about its health.
         // Keep a watchdog only if a resume attempt is itself stuck.
@@ -325,8 +382,11 @@ export class Sfx {
   }
 
   setVolume(value: number) {
+    const wasMuted = !this.volume
     this.volume = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
     this.mix?.mute(!this.volume)
+    if (!this.volume && !wasMuted) this.interrupt()
+    if (this.volume && wasMuted && this.context) this.preload()
     if (this.master && this.context) {
       const now = this.context.currentTime
       this.master.gain.cancelScheduledValues?.(now)
@@ -338,8 +398,7 @@ export class Sfx {
     if (!this.volume || !this.mix || this.context?.state !== 'running') return
     let buffer = this.cache.get(cue)
     if (!buffer) {
-      buffer =
-        cue === 'overload' || cue === 'detonate' ? synthFinale(this.context, cue) : synth(this.context, cue)
+      buffer = finish(render(this.context, cue))
       this.cache.set(cue, buffer)
     }
     this.mix.stinger(cue, buffer, gain, delay)
@@ -462,6 +521,7 @@ export class Sfx {
   }
 
   private detach() {
+    this.interrupt()
     this.context?.removeEventListener?.('statechange', this.changed)
     this.cancelProbe()
     this.stale = this.needsVerify = false
@@ -475,7 +535,10 @@ export class Sfx {
     this.master = undefined
     this.context = undefined
     this.output = undefined
-    this.cache.clear()
+    if (this.disposed) {
+      this.bass = undefined
+      this.cache.clear()
+    }
   }
 
   private release() {
@@ -491,6 +554,7 @@ export class Sfx {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.source.clear()
     this.endMatch()
     this.release()
   }

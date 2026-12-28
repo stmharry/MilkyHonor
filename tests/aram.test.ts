@@ -85,7 +85,7 @@ test('one bridge has four brush-side shrines and two ordered turrets guarding ea
   }
 })
 
-test('the 15-second shopping window holds the first wave and accelerated income starts at spawn', () => {
+test('the opening gate holds the first wave and accelerated income starts at spawn', () => {
   const g = game()
   const [u] = g.world.roster
   assert.equal(u.gold, 1050)
@@ -93,9 +93,10 @@ test('the 15-second shopping window holds the first wave and accelerated income 
   step(g, 59)
   assert.equal(u.gold, 1050 + 32)
   assert.equal(u.xp, 26)
-  step(g, openingGate('aram') * 20 - 1 - g.world.tick)
+  const open = openingGate('aram')
+  step(g, open * 20 - 1 - g.world.tick)
   assert(canShop(g.arena, u))
-  assert.equal(u.gold, 1050 + 14 * 16)
+  assert.equal(u.gold, 1050 + (open - 1) * 16)
   assert(u.offer && u.offer.until === 0)
   assert(dist(u, g.arena.bases[0]) <= FOUNTAIN_RADIUS + 1e-5)
   step(g, 21)

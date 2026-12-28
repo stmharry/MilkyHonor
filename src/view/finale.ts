@@ -5,6 +5,7 @@ import { gold, Ink, TAU, white } from './effects/ink.ts'
 import { makePiece } from './pieces.ts'
 import { blue, Part, red, Sculpt, type Enamel } from './pieces/sculpt.ts'
 import { sampler } from './terrain/garden.ts'
+import type { UploadStage } from './upload.ts'
 
 export const FINALE_DURATION = 2.4
 export const DETONATION = 0.45
@@ -136,7 +137,10 @@ function trajectories(c: Enamel) {
 }
 
 export class CrystalFinale {
-  private readonly ink: Ink
+  private readonly root = new T.Group()
+  // Even at full detail the simultaneous rings, trails, scars and shard
+  // shadows fit in 8192 vertices. Avoid reserving two full combat buffers.
+  private readonly ink = new Ink(this.root, 8192)
   private readonly core: ReturnType<typeof makePiece>
   private readonly ruin: ReturnType<typeof wreckage>
   private readonly paths: ReturnType<typeof trajectories>
@@ -145,16 +149,16 @@ export class CrystalFinale {
   private readonly tint: T.Color
   private readonly transform = new T.Object3D()
   private readonly color = new T.Color()
+  private settled = false
   private disposed = false
 
   constructor(
-    scene: T.Scene,
+    private readonly scene: T.Scene,
     private readonly at: Vec,
     team: Team,
   ) {
     const enamel = team ? red : blue
     this.tint = new T.Color(enamel.gem)
-    this.ink = new Ink(scene)
     this.core = makePiece('crystal', team, 0)
     this.paths = trajectories(enamel)
     this.ruin = wreckage(enamel)
@@ -163,12 +167,38 @@ export class CrystalFinale {
     this.glow.name = 'Crystal radiance'
     this.ruin.position.set(at.x, 0, at.z)
     this.shards.frustumCulled = this.glow.frustumCulled = false
-    scene.add(this.core.root, this.ruin, this.shards, this.glow)
+    this.root.add(this.core.root, this.ruin, this.shards, this.glow)
     this.draw(0, false)
+  }
+
+  warm(stage: UploadStage): void {
+    if (this.disposed) return
+    // Impact fills both instance colour buffers and exercises the longest
+    // trail list. Include the intact rig in the same private shadow pass.
+    this.draw(DETONATION, false)
+    this.root.removeFromParent()
+    this.core.root.visible = true
+    this.core.root.position.copy(this.ruin.position)
+    // The stage camera covers the origin, not the team's actual base.
+    this.root.position.set(-this.at.x, 0, -this.at.z)
+    try {
+      stage.draw(this.root)
+    } finally {
+      this.root.position.set(0, 0, 0)
+      this.root.visible = false
+    }
   }
 
   draw(age: number, low: boolean) {
     if (this.disposed) return
+    if (!this.root.parent) this.scene.add(this.root)
+    this.root.visible = true
+    // After the last bounce only the ember light changes. Keep the settled
+    // geometry on the GPU until a seek or a quality change.
+    const hold = Math.max(0, age - FINALE_DURATION)
+    this.glow.material.color.setScalar(1 + 0.22 * Math.sin(hold * 3) + 0.1 * Math.sin(hold * 7))
+    if (age >= FINALE_DURATION && this.settled && this.ink.low === low) return
+    this.settled = age >= FINALE_DURATION
     const t = clamp(age, 0, FINALE_DURATION) - DETONATION
     this.ink.begin(low)
     this.shards.count = this.glow.count = 0
@@ -390,6 +420,7 @@ export class CrystalFinale {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.root.removeFromParent()
     this.core.dispose()
     this.ink.dispose()
     for (const mesh of [this.shards, this.ruin, this.glow]) {

@@ -161,7 +161,12 @@ await playTest(
           game.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
           game.world.roster[0],
         )
-      await Promise.all([page, guest].map((p) => p.locator('[data-rematch]').waitFor({ timeout: 65000 })))
+      await Promise.all(
+        [page, guest].map(async (p) => {
+          await p.locator('[data-outcome=win] [data-continue]').tap({ timeout: 65000 })
+          await p.locator('[data-rematch]').waitFor()
+        }),
+      )
       const list = await (await fetch(new URL('/history', site))).json()
       assert.equal(list.matches[0].mode, 'aram')
       const report = await (await fetch(new URL('/history?id=' + list.matches[0].id, site))).json()

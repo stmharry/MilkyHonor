@@ -12,6 +12,15 @@ type Line = {
   release?: () => void
 }
 
+type Warm = {
+  urls: string[]
+  controller: AbortController
+  fetching: Map<string, Promise<ArrayBuffer>>
+  retried: Set<string>
+  decoding?: AbortController
+  frame?: number
+}
+
 const cacheLimit = 8
 const freshness = 0.35 // seconds of snapshot history to consider
 const quipWindow = 4
@@ -29,7 +38,10 @@ export class HeroVoices {
   private context?: AudioContext
   // Preserve each rotation across picks, scenes, rematches and mute toggles.
   private readonly rotations = new Map<string, number>()
-  private warm?: { hero: HeroId; controller: AbortController }
+  private hero?: HeroId
+  private warm?: Warm
+  // Only the current hero's undecoded clips survive a device interruption.
+  private readonly bytes = new Map<string, ArrayBuffer>()
   private scheduled?: HeroId
   private current?: Line
   private quip?: { time: number; audioTime: number }
@@ -39,47 +51,117 @@ export class HeroVoices {
 
   setEnabled(on: boolean): void {
     this.enabled = on && !this.disposed
-    const context = this.enabled ? this.bus()?.context : undefined
-    if (!this.enabled || context !== this.context) {
+    if (this.enabled) this.syncContext()
+    else {
       this.cancel()
-      this.pending.clear()
-      this.context = context
+      this.context = undefined
     }
+  }
+
+  private syncContext() {
+    const context = this.bus()?.context
+    if (this.context && (context !== this.context || context?.state !== 'running')) {
+      // Raw downloads belong to the match. Only native decodes and sources
+      // belong to the interrupted device.
+      const activatingPick = this.current?.cue === 'select' && !this.current.source
+      if (context !== this.context || !activatingPick) this.stop()
+      this.warm?.decoding?.abort()
+      if (this.warm) this.warm.decoding = undefined
+    }
+    this.context = context
   }
 
   preload(hero: HeroId): void {
-    if (!hasHeroVoice(hero) || !this.enabled || this.ended || this.warm?.hero === hero) return
-    const bus = this.bus()
-    if (bus?.context.state !== 'running') return
-    this.warm?.controller.abort()
-    const controller = new AbortController()
-    this.warm = { hero, controller }
-    this.scheduled = undefined
-    // Decode only the next take in each cycle at the gate. Later takes
-    // are warmed as the preceding ones begin to play.
-    for (const cue of ['ultimate', 'kill'] as const) {
-      const cycle = voiceURLs(hero, cue)
-      this.prefetch(bus.context, cycle[this.rotations.get(cycle[0]) ?? 0], controller.signal)
+    if (this.disposed || this.ended) return
+    if (this.hero !== hero) {
+      this.cancelWarm()
+      this.bytes.clear()
+      this.hero = hasHeroVoice(hero) ? hero : undefined
+    }
+    this.resumeWarm()
+  }
+
+  /** Called at launch and when the shared effects device becomes usable. */
+  resumeWarm(): void {
+    if (!this.enabled || !this.hero || this.ended) return
+    this.syncContext()
+    if (!this.warm) {
+      const urls: string[] = []
+      for (const cue of ['ultimate', 'kill', 'select'] as const) {
+        const cycle = voiceURLs(this.hero, cue)
+        const next = this.rotations.get(cycle[0]) ?? 0
+        for (let i = 0; i < cycle.length; i++) {
+          const url = cycle[(next + i) % cycle.length]
+          // Refresh existing takes before new arrivals can evict them.
+          if (!this.cached(url)) urls.push(url)
+        }
+      }
+      const warm: Warm = { urls, controller: new AbortController(), fetching: new Map(), retried: new Set() }
+      this.warm = warm
+      const queue = urls.filter((url) => !this.bytes.has(url))
+      // Two independent lanes let a stalled request yield to other takes.
+      void this.fetchNext(warm, queue)
+      void this.fetchNext(warm, queue)
+    }
+    this.decodeNext(this.warm)
+  }
+
+  private async fetchNext(warm: Warm, queue: string[]) {
+    while (queue.length && !warm.controller.signal.aborted) {
+      const url = queue.shift()!
+      if (this.cache.has(url) || this.pending.has(url)) continue
+      const controller = new AbortController()
+      const { signal } = controller
+      const abort = () => controller.abort()
+      // Keep the clip tied to its owner through handoff to a pending
+      // decoder. The timeout or the end of the rotation removes this link.
+      warm.controller.signal.addEventListener('abort', abort, { once: true, signal })
+      const timeout = setTimeout(abort, 5000)
+      const request = audioWait(this.read(url, signal), signal)
+      warm.fetching.set(url, request)
+      try {
+        const bytes = await request
+        if (!signal.aborted) this.bytes.set(url, bytes)
+      } catch {
+        // One retry at the tail. Never retry from a combat event.
+        if (!warm.retried.has(url)) {
+          warm.retried.add(url)
+          queue.push(url)
+        }
+      } finally {
+        clearTimeout(timeout)
+        warm.fetching.delete(url)
+      }
+      this.decodeNext(warm)
     }
   }
 
-  private prefetch(context: AudioContext, url: string, lifetime: AbortSignal) {
-    if (lifetime.aborted || this.cache.has(url) || this.pending.has(url)) return
-    // Each alternate has its own deadline. A stalled fetch must not keep
-    // the URL pending for the rest of the match or cancel its sibling.
+  private decodeNext(warm: Warm): void {
+    const context = this.context
+    if (this.warm !== warm || warm.decoding || warm.frame !== undefined || context?.state !== 'running') return
+    const url = warm.urls.find((path) => this.bytes.has(path) && !this.pending.has(path))
+    if (!url) return
     const controller = new AbortController()
-    const cancel = () => {
+    warm.decoding = controller
+    const timeout = setTimeout(() => controller.abort(), 5000)
+    const done = (success: boolean) => {
       clearTimeout(timeout)
-      controller.abort()
-      lifetime.removeEventListener('abort', cancel)
+      if (warm.decoding !== controller || this.warm !== warm) return
+      warm.decoding = undefined
+      if (!success && !warm.retried.has(url)) {
+        warm.retried.add(url)
+        warm.urls.splice(warm.urls.indexOf(url), 1)
+        warm.urls.push(url)
+      } else this.bytes.delete(url)
+      // Start the first ready take immediately, then yield between decodes.
+      if (!this.bytes.size && !warm.fetching.size) return
+      if (typeof requestAnimationFrame === 'undefined') return this.decodeNext(warm)
+      warm.frame = requestAnimationFrame(() => {
+        warm.frame = undefined
+        this.decodeNext(warm)
+      })
     }
-    const timeout = setTimeout(cancel, 5000)
-    lifetime.addEventListener('abort', cancel, { once: true })
-    const done = () => {
-      clearTimeout(timeout)
-      lifetime.removeEventListener('abort', cancel)
-    }
-    void this.load(context, url, controller.signal).then(done, done)
+    void this.load(context, url, controller.signal).then(() => done(true), () => done(false))
   }
 
   select(id: HeroId): void {
@@ -155,13 +237,18 @@ export class HeroVoices {
     }
   }
 
-  private async load(context: AudioContext, url: string, signal: AbortSignal): Promise<AudioBuffer> {
+  private cached(url: string) {
     const buffer = this.cache.get(url)
     if (buffer) {
       this.cache.delete(url)
       this.cache.set(url, buffer)
-      return buffer
     }
+    return buffer
+  }
+
+  private async load(context: AudioContext, url: string, signal: AbortSignal): Promise<AudioBuffer> {
+    const buffer = this.cached(url)
+    if (buffer) return buffer
     const existing = this.pending.get(url)
     if (existing) return audioWait(existing, signal)
     const request = this.decode(context, url, signal)
@@ -178,14 +265,22 @@ export class HeroVoices {
     }
   }
 
-  private async decode(context: AudioContext, url: string, signal: AbortSignal): Promise<AudioBuffer> {
+  private async read(url: string, signal: AbortSignal) {
     const response = await fetch(url, { signal })
     signal.throwIfAborted()
     if (!response.ok) throw new Error('Voice clip unavailable')
-    const bytes = await response.arrayBuffer()
+    return response.arrayBuffer()
+  }
+
+  private async decode(context: AudioContext, url: string, signal: AbortSignal): Promise<AudioBuffer> {
+    const bytes = this.bytes.get(url) ?? (await (this.warm?.fetching.get(url) ?? this.read(url, signal)))
     signal.throwIfAborted()
+    // Web Audio detaches the input. Save a retry copy only until the device
+    // finishes decoding, so a replacement device can start without a fetch.
+    if (this.bytes.has(url)) this.bytes.set(url, bytes.slice(0))
     const buffer = await context.decodeAudioData(bytes)
     signal.throwIfAborted()
+    this.bytes.delete(url)
     if (this.cache.size >= cacheLimit) this.cache.delete(this.cache.keys().next().value!)
     this.cache.set(url, buffer)
     return buffer
@@ -193,18 +288,27 @@ export class HeroVoices {
 
   private async play(bus: Bus, hero: HeroId, cue: VoiceCue): Promise<void> {
     if (!hasHeroVoice(hero)) return
+    const urls = voiceURLs(hero, cue)
+    const next = this.rotations.get(urls[0]) ?? 0
+    const url = urls[next]
+    const combat = cue !== 'select' && this.hero === hero
+    const ready = this.cached(url)
+    // An unlock gesture can itself be a cast. It can join an active decode
+    // briefly, but never start a download or wait for a future unlock.
+    if (combat && !ready && !this.pending.has(url)) return
     const line: Line = { hero, cue, controller: new AbortController() }
     this.current = line
     const { context, master } = bus
-    const timeout = setTimeout(() => {
-      line.controller.abort()
-      this.finish(line, context)
-    }, 2000)
-    line.controller.signal.onabort = () => clearTimeout(timeout)
+    let timeout: ReturnType<typeof setTimeout> | undefined
+    if (!ready) {
+      timeout = setTimeout(() => {
+        line.controller.abort()
+        this.finish(line, context)
+      }, combat ? freshness * 1000 : 2000)
+      line.controller.signal.onabort = () => clearTimeout(timeout)
+    }
     try {
-      const urls = voiceURLs(hero, cue)
-      const next = this.rotations.get(urls[0]) ?? 0
-      const buffer = await this.load(context, urls[next], line.controller.signal)
+      const buffer = ready ?? (await this.load(context, url, line.controller.signal))
       if (this.current !== line) return
       // The activating gesture may still have been resuming the bus on pick.
       if (context.state !== 'running' || this.bus()?.master !== master) return this.finish(line, context)
@@ -215,13 +319,7 @@ export class HeroVoices {
       source.onended = () => this.finish(line, context)
       source.start()
       line.release = this.duck?.(context.currentTime)
-      if (urls.length > 1) {
-        const upcoming = (next + 1) % urls.length
-        this.rotations.set(urls[0], upcoming)
-        if (cue !== 'select' && this.warm?.hero === hero) {
-          this.prefetch(context, urls[upcoming], this.warm.controller.signal)
-        }
-      }
+      if (urls.length > 1) this.rotations.set(urls[0], (next + 1) % urls.length)
       if (cue !== 'select') this.last[cue] = this.time
     } catch {
       // A failed clip must leave the speaker free and the next request retryable.
@@ -261,15 +359,23 @@ export class HeroVoices {
     }
   }
 
-  private cancel(): void {
-    this.stop()
+  private cancelWarm(): void {
     this.scheduled = undefined
     this.warm?.controller.abort()
+    this.warm?.decoding?.abort()
+    if (this.warm?.frame !== undefined) cancelAnimationFrame(this.warm.frame)
     this.warm = undefined
+  }
+
+  private cancel(): void {
+    this.stop()
+    this.cancelWarm()
   }
 
   reset(): void {
     this.cancel()
+    this.hero = undefined
+    this.bytes.clear()
     this.tick = -1
     this.time = this.seen = 0
     this.ended = false
@@ -279,6 +385,7 @@ export class HeroVoices {
   dispose(): void {
     this.disposed = true
     this.setEnabled(false)
+    this.bytes.clear()
     this.cache.clear()
     this.rotations.clear()
   }

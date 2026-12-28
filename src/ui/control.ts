@@ -23,6 +23,8 @@ const skillKeys = ['q','e','r'] as const
 const directions = ['KeyW','KeyA','KeyS','KeyD']
 const zero = {x:0,z:0}
 const point = (e:PointerEvent) => ({ x:e.clientX, y:e.clientY })
+const combatTarget = (target:EventTarget|null) =>
+  target instanceof Element ? target.closest<HTMLElement>('.mc-btn,.mc-field') : null
 
 export class Control {
   private deck:Deck
@@ -54,6 +56,10 @@ export class Control {
     this.deck = new Deck(host,this.actions)
     const {signal} = this.events
     const {root} = this.deck
+    // Pointer events drive combat. Cancel each native touch before iOS starts the loupe.
+    root.addEventListener('touchstart',e => {
+      if (combatTarget(e.target)) e.preventDefault()
+    },{signal,passive:false})
     root.addEventListener('pointerdown',this.down,{signal})
     root.addEventListener('lostpointercapture',this.cancelPointer,{signal})
     window.addEventListener('pointermove',this.drag,{signal})
@@ -114,8 +120,8 @@ export class Control {
   }
 
   private down = (e:PointerEvent) => {
-    if (e.button !== 0 || this.blocked() || !(e.target instanceof Element)) return
-    const control = e.target.closest<HTMLElement>('.mc-btn,.mc-field')
+    if (e.button !== 0 || this.blocked()) return
+    const control = combatTarget(e.target)
     if (!control) return
     e.preventDefault()
     this.pad = false

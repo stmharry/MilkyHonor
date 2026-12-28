@@ -37,8 +37,11 @@ function makeButton(key:Key) {
   btn.className = 'mc-btn mc-' + key
   btn.dataset.command = key
   btn.innerHTML = '<span class="mc-face"></span><span class="mc-clock"></span><span class="mc-count"></span><span class="mc-caption"></span><kbd></kbd><span class="mc-cost"></span>'
+  // Update the same text node through every cooldown, including the first.
+  const count = document.createTextNode('')
+  btn.querySelector('.mc-count')!.append(count)
   return {
-    btn, face:btn.querySelector('.mc-face')!, count:btn.querySelector('.mc-count')!,
+    btn, face:btn.querySelector('.mc-face')!, count,
     caption:btn.querySelector('.mc-caption')!, hint:btn.querySelector('kbd')!,
     cost:btn.querySelector('.mc-cost')!, remaining:0, duration:0, degrees:-1, pulseUntil:0, key
   }
@@ -162,7 +165,7 @@ export class Deck {
       }
       if (!basic) {
         const text = cd <= 0 ? '' : cd < 1 ? (Math.ceil(cd*10)/10).toFixed(1) : String(Math.ceil(cd))
-        if (b.count.textContent !== text) b.count.textContent = text
+        if (b.count.data !== text) b.count.data = text
       }
     }
     if (ready) {

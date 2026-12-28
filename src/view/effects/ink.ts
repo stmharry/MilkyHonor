@@ -6,7 +6,7 @@ import {
   DynamicDrawUsage,
   Mesh,
   MeshBasicMaterial,
-  type Scene,
+  type Object3D,
 } from 'three'
 import type { UploadStage } from '../upload.ts'
 import type { Vec } from '../../sim/types.ts'
@@ -22,7 +22,7 @@ export const ink = new Color(0x281642)
 
 // All geometry is in world space. Keep the order of transparent layers inside
 // a single mesh, with opaque scenery and actors still able to occlude it.
-const capacity = 65532
+const maxVertices = 65532
 // A softly scalloped silhouette for small clouds. Both quality levels sample
 // the same four lobes, using a single triangle fan instead of overlapping disks.
 const puffRim = Array.from({ length: 24 }, (_, i) => {
@@ -44,9 +44,9 @@ function upload(attr: ReturnType<typeof dynamic>, count: number) {
 }
 
 export class Ink {
-  private readonly xyz = dynamic(new Float32Array(3 * capacity), 3)
-  private readonly color = dynamic(new Float32Array(4 * capacity), 4)
-  private readonly indices = dynamic(new Uint16Array(4 * capacity), 1)
+  private readonly xyz
+  private readonly color
+  private readonly indices
   private readonly geo = new BufferGeometry()
   private readonly mat = new MeshBasicMaterial({
     vertexColors: true,
@@ -64,7 +64,13 @@ export class Ink {
   private readonly points: Vec[] = []
   low = false
 
-  constructor(scene: Scene) {
+  constructor(parent: Object3D, capacity = maxVertices) {
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > maxVertices) {
+      throw new RangeError('Invalid Ink vertex capacity')
+    }
+    this.xyz = dynamic(new Float32Array(3 * capacity), 3)
+    this.color = dynamic(new Float32Array(4 * capacity), 4)
+    this.indices = dynamic(new Uint16Array(4 * capacity), 1)
     this.geo.setAttribute('position', this.xyz)
     this.geo.setAttribute('color', this.color)
     this.geo.setIndex(this.indices)
@@ -72,7 +78,7 @@ export class Ink {
     this.mesh.name = 'Spellwork'
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 4
-    scene.add(this.mesh)
+    parent.add(this.mesh)
   }
 
   warm(stage: UploadStage) {
@@ -167,7 +173,7 @@ export class Ink {
   ) {
     if (opacity < 0.005 || r < 0.01 || sweep < 0.01) return
     const count = Math.max(3, Math.ceil(sweep * Math.min(10, 4 + r) * (this.low ? 0.6 : 1)))
-    if (this.n + 2 * (count + 1) > capacity) return
+    if (this.n + 2 * (count + 1) > this.xyz.count) return
     const da = sweep / count,
       cos = Math.cos(da),
       sin = Math.sin(da)
@@ -192,7 +198,7 @@ export class Ink {
 
   // Horizontal ribbon between two heights. Widths are half widths.
   ribbon(p: Vec, q: Vec, y: number, endY: number, w: number, endW: number, c: Color, a: number, endA = a) {
-    if (this.n + 4 > capacity) return
+    if (this.n + 4 > this.xyz.count) return
     const x = q.x - p.x,
       z = q.z - p.z
     const len = Math.sqrt(x * x + z * z) || 1
@@ -209,7 +215,7 @@ export class Ink {
 
   puff(p: Vec, y: number, r: number, angle: number, rim: Color, core: Color, a: number, edge: number) {
     const step = this.low ? 2 : 1
-    if (a < 0.01 || this.n + 1 + puffRim.length / step > capacity) return
+    if (a < 0.01 || this.n + 1 + puffRim.length / step > this.xyz.count) return
     const k = this.n,
       x = r * Math.cos(angle),
       z = r * Math.sin(angle)
@@ -225,7 +231,7 @@ export class Ink {
   // Faceted double pyramid. The highlight and shadow faces stay readable
   // against sunlit ground even when the particle is only a few pixels wide.
   gem(p: Vec, y: number, r: number, h: number, c: Color, a: number, angle = 0) {
-    if (this.n + 6 > capacity || a < 0.01) return
+    if (this.n + 6 > this.xyz.count || a < 0.01) return
     const k = this.n,
       x = Math.cos(angle) * r,
       z = Math.sin(angle) * r

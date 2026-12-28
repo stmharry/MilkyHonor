@@ -24,7 +24,7 @@ export const FOUNTAIN_RADIUS = 4.2
 export const RECALL_SECONDS = 3.5
 export const CLONE_ATTACK_RATIO = 0.35
 export const LAUNCH_BANNER_SECONDS = 1.15
-export const openingGate = (mode: Mode) => (mode === 'duel' ? 6 : mode === 'aram' ? 15 : 10)
+export const openingGate = (mode: Mode) => (mode === 'duel' ? 3 : mode === 'aram' ? 7 : 5)
 
 /** Project a landing onto the opening ring. Use the authoritative snapshot
  * clock on clients, even while extrapolating across a late packet. */

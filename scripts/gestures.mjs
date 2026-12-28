@@ -22,7 +22,6 @@ await playTest(
             'gesturestart',
             'gesturechange',
             'gestureend',
-            'touchstart',
             'touchmove',
           ]
           return [
@@ -45,16 +44,51 @@ await playTest(
           true,
           false,
           false,
-          false,
           true,
           true,
         ],
         selector,
       )
     }
+    // WebKit doesn't expose a native press-and-hold through Playwright. Give
+    // each contact its own ID and inspect the start after propagation, while
+    // the finger is still down. A guard on touchend is too late for the loupe.
+    const rapid = async (selector, protectedSurface) => {
+      const starts = await page
+        .locator(selector)
+        .first()
+        .evaluate(async (el) => {
+          const rect = el.getBoundingClientRect()
+          const clientX = rect.left + rect.width / 2
+          const clientY = rect.top + rect.height / 2
+          const dispatch = (type, identifier) => {
+            const point = { identifier, target: el, clientX, clientY }
+            const touches = type === 'touchstart' ? [point] : []
+            const event = new Event(type, { bubbles: true, cancelable: true, composed: true })
+            Object.assign(event, { touches, targetTouches: touches, changedTouches: [point] })
+            el.dispatchEvent(event)
+            return event.defaultPrevented
+          }
+          const tap = (id) => {
+            const blocked = dispatch('touchstart', id)
+            dispatch('touchend', id)
+            return blocked
+          }
+          const starts = [tap(1), tap(2), tap(3), dispatch('touchstart', 4)]
+          await new Promise(requestAnimationFrame)
+          dispatch('touchcancel', 4)
+          return starts
+        })
+      if (protectedSurface) {
+        assert.equal(starts[0], selector !== '.brand h1', selector + ' initial tap')
+        assert.equal(starts[1], true, selector + ' rapid tap')
+        assert.equal(starts[3], true, selector + ' tap then hold')
+      } else assert.deepEqual(starts, [false, false, false, false], selector + ' native touch')
+    }
     const edit = async (selector) => {
       const field = page.locator(selector).first()
       await guards(selector, true)
+      await rapid(selector, false)
       await field.fill('奶蛙123')
       await field.evaluate((f) => f.setSelectionRange(2, 5))
       await page.keyboard.insertText('456')
@@ -73,10 +107,54 @@ await playTest(
       assert.equal(result[0], 'pan-y', selector)
       assert.ok(['auto', 'scroll'].includes(result[1]) && result[2], selector)
     }
+    // Use real back-to-back taps on a stable, non-scrolling button. Observe
+    // the same capture phase as Sound, including any extra synthesized click.
+    const speaker = page.locator('[data-act=sound]')
+    const { x, y } = await speaker.evaluate((button) => {
+      const { left, top, width, height } = button.getBoundingClientRect()
+      const presses = (window.speakerPresses = [])
+      const controller = new AbortController()
+      window.stopSpeakerProbe = () => controller.abort()
+      for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) {
+        window.addEventListener(
+          type,
+          (event) => {
+            if (!event.composedPath().includes(button) || (type !== 'click' && !event.isTrusted)) return
+            if (type === 'pointerdown') presses.push({ pointerup: 0, touchend: 0, click: 0 })
+            else presses.at(-1)[type]++
+          },
+          { capture: true, passive: true, signal: controller.signal },
+        )
+      }
+      return { x: left + width / 2, y: top + height / 2 }
+    })
+    await page.touchscreen.tap(x, y)
+    await page.touchscreen.tap(x, y)
+    await page.waitForFunction(() => window.speakerPresses[1]?.click)
+    await page.evaluate(() => window.stopSpeakerProbe())
+    const press = { pointerup: 1, touchend: 1, click: 1 }
+    assert.deepEqual(await page.evaluate(() => window.speakerPresses), [press, press])
+    if ((await speaker.getAttribute('data-glyph')) === 'mute') await speaker.tap()
+    // Changing the pick rebuilds the rail between the two real taps.
+    const rail = page.locator('.scrollcast [data-pick]')
+    const picks = await rail.evaluateAll((buttons) => buttons.map((button) => button.dataset.pick))
+    const selected = () => page.locator('.scrollcast [aria-pressed=true]').getAttribute('data-pick')
+    const original = await selected()
+    const next = await page.locator('[data-step="1"]').boundingBox()
+    assert(next)
+    for (let i = 0; i < 2; ++i) await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2)
+    assert.equal(await selected(), picks[(picks.indexOf(original) + 2) % picks.length])
+    await page.locator('.scrollcast [data-pick="' + original + '"]').tap()
     await guards('.brand')
+    await rapid('.brand h1', true)
     await guards('#scene')
+    await rapid('#scene', true)
+    await rapid('.scrollcast', false)
+    assert.equal(await page.locator('.scrollcast').evaluate((el) => getComputedStyle(el).touchAction), 'pan-x')
     await tap('[data-act=settings]')
     await scroll('dialog.prompt[open] section')
+    await scroll('#prefs-audio')
+    await rapid('#prefs-audio .pref-switches', false)
     await tap('dialog[open] header [data-dismiss]')
     await tap('[data-act=rooms]')
     await edit('.ml-player input')
@@ -90,8 +168,9 @@ await playTest(
     await page.locator('.mh-root').waitFor({ timeout: 35000 })
     await ready()
     await page.waitForFunction(() => !document.querySelector('.mc-q').disabled)
-    for (const sel of ['#scene', '#match', '.mc-field', '.mc-q'])
+    for (const sel of ['#scene', '#match', '.mc-field', '.mc-q', '.mh-map canvas'])
       assert.equal(await page.locator(sel).evaluate((el) => getComputedStyle(el).touchAction), 'none', sel)
+    for (const sel of ['#scene', '.mc-field', '.mc-btn.mc-q', '.mh-map canvas']) await rapid(sel, true)
     // WebKit's automation API provides single contacts. Hold a synthetic first
     // pointer while a real tap uses the other hand. test:touch drives two native
     // concurrent contacts on Chromium via its input protocol.
@@ -125,10 +204,12 @@ await playTest(
     await page.evaluate(() => joystick('pointerup', 112))
     await tap('.mh-wallet')
     await scroll('.mh-market nav')
+    await tap('.mh-market [data-group=physical]')
     await scroll('.mh-market .mh-shelf')
+    await rapid('.mh-market .mh-shelf', false)
     await guards('.mh-market')
     console.log(
-      'Viewport, zoom and selection guards, input replacement, backup editing, scrolling, joystick hold and skill cast passed',
+      'Viewport, zoom, selection, rapid touches, click and unlock events, editing, scrolling, joystick hold and skill cast passed',
     )
   },
   [852, 393],

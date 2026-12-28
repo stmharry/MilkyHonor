@@ -6,14 +6,12 @@ import type { Aim } from '../bridge.ts'
 import { clamp, dist, norm, pos } from '../sim/math.ts'
 import { LAUNCH_BANNER_SECONDS, openingGate } from '../sim/rules.ts'
 import { building, champion } from '../sim/units.ts'
-import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
+import type { Arena, Frame, HeroId, Lang, Team, Unit, Vec } from '../sim/types.ts'
 import type { Feedback } from '../net/feedback.ts'
 import { RemoteMotion } from '../net/interpolation.ts'
 import { CrystalFinale, DETONATION, FINALE_DURATION } from './finale.ts'
 import type { Sfx } from './sfx.ts'
 import { Effects } from './effects.ts'
-import { Ink } from './effects/ink.ts'
-import { zone } from './effects/live.ts'
 import { Overlay, pitch, type Label } from './field-overlay.ts'
 import { Puppets } from './puppets.ts'
 import { aimSun, inCover } from './sunlight.ts'
@@ -104,6 +102,7 @@ type Ending = {
   start: Vec
   span: number
   age: number
+  rest: number
 }
 
 type PrepProgress = (fraction: number, heroesDone: number, heroesTotal: number) => void
@@ -114,11 +113,14 @@ class UploadProgress {
   completed = 0
   batches: number
   readonly listeners = new Set<PrepProgress>()
+  readonly kits = new Set<HeroId>()
 
   constructor(roster: readonly Unit[], hats: boolean) {
+    for (const u of roster) if (u.hero) this.kits.add(u.hero)
     this.heroesTotal = roster.reduce((n, u) => n + Number(!!u.hero), 0)
-    // Puppets adds the actor batches to the final hat, tower and effects passes.
-    this.batches = hats ? 3 : 2
+    // Hats, towers, overlays, two crystal teams, shared effects, each
+    // distinct kit and the final Ink upload. Puppets adds its own batches.
+    this.batches = (hats ? 7 : 6) + this.kits.size
   }
 
   advance(ready: boolean) {
@@ -146,7 +148,6 @@ export class Battle {
   private effects: Effects
   private readonly compactModel: boolean
   private towers: TurretResponse
-  private extra?: Ink
   private overlay: Overlay
   private actors = new Puppets(this.scene)
   private hats?: HatTowers
@@ -157,6 +158,7 @@ export class Battle {
   private pose: Pose = {}
   private finaleFrame?: Frame
   private ending?: Ending
+  private finales = new Map<Team, { at: Vec; effect: CrystalFinale }>()
   private audienceMotion?: RemoteMotion
   private lastSpectated?: Frame
   private first = true
@@ -211,7 +213,16 @@ export class Battle {
       }
       this.towers.warm(stage)
       yield
-      this.effects.warm(stage)
+      this.overlay.warm()
+      // One reusable set for the roster, clones, buildings and nearby waves.
+      const seed = roster[0]
+      if (seed) while (this.labelPool.length < 64) this.labelPool.push({ u: seed, x: 0, z: 0, height: 0 })
+      yield
+      for (const team of [0, 1] as const) {
+        if (!this.ending) this.finale(team).effect.warm(stage)
+        yield
+      }
+      yield* this.effects.prime(stage, progress.kits)
     } finally {
       stage.dispose()
     }
@@ -244,7 +255,8 @@ export class Battle {
     try {
       while (!this.ready && !this.released) {
         this.advanceUpload(f.roster)
-        if (!this.ready && !this.released) await new Promise<void>((done) => requestAnimationFrame(() => done()))
+        if (!this.ready && !this.released)
+          await new Promise<void>((done) => requestAnimationFrame(() => done()))
       }
     } finally {
       if (onProgress) p.listeners.delete(onProgress)
@@ -324,20 +336,29 @@ export class Battle {
   }
   private sampleAudience = (u: Unit, out: Vec) => this.audienceMotion?.sample(u, out) ?? false
 
+  private finale(team: Team) {
+    let ready = this.finales.get(team)
+    if (!ready) {
+      const crystal = this.arena.structures.find((s) => s.kind === 'crystal' && s.team === team)
+      const at = pos(crystal ?? this.arena.bases[team])
+      ready = { at, effect: new CrystalFinale(this.scene, at, team) }
+      this.finales.set(team, ready)
+    }
+    return ready
+  }
+
   // One presentation clock, independent of the terminal simulation tick.
   // Start from the current shot, including a manual camera or minimap peek.
   private finish(winner: Team, dt: number) {
     const { height: h, width: w, low } = this.surface
     if (!this.ending) {
       const team = winner === 0 ? 1 : 0
-      const crystal = this.arena.structures.find((s) => s.kind === 'crystal' && s.team === team)
-      const at = pos(crystal ?? this.arena.bases[team])
       this.ending = {
-        at,
+        ...this.finale(team),
         start: pos(this.focus),
         span: clamp(h / this.ppm, 12, 40),
         age: 0,
-        effect: new CrystalFinale(this.scene, at, team),
+        rest: 0,
       }
       document.body.dataset.finale = 'overload'
       this.sound?.finale('overload')
@@ -363,7 +384,8 @@ export class Battle {
     const span = T.MathUtils.lerp(shot.span, target, pan)
     this.ppm = h / span
     this.project(w / this.ppm / 2, span / 2)
-    shot.effect.draw(age, low)
+    if (before >= FINALE_DURATION) shot.rest += dt
+    shot.effect.draw(age + shot.rest, low)
     return age
   }
 
@@ -377,6 +399,8 @@ export class Battle {
   ) {
     if (f.winner !== null) {
       const age = this.finish(f.winner, dt)
+      // The wreckage owns the only animation clock once the crest appears.
+      if (age === FINALE_DURATION) dt = 0
       // Drain transient effects without changing the final scoreboard or
       // replaying the generic tower blast on top of the crystal's overload.
       const frame = (this.finaleFrame ??= { ...f, shots: [], events: [] })
@@ -407,7 +431,7 @@ export class Battle {
         if (reference && (!view?.lock || followed)) break
       }
     }
-    const now = reference ? this.effects.update(f, reference, dt, low, feedback) : f.time
+    const now = reference ? this.effects.update(f, reference, dt, low, feedback, !!view) : f.time
     this.terrain.update(now, this.camera, low, tier, f.units)
     this.towers.update(f, me, low)
     const vision = view?.vision ?? this.team
@@ -511,22 +535,9 @@ export class Battle {
     }
     this.labels.length = count
     this.hats?.end()
-    if (view) {
-      this.extra?.begin(low)
-      for (const mine of f.zones) {
-        if (mine.team !== 1 || mine.tag !== 'trickster-mine') continue
-        if (!this.extra) {
-          this.extra = new Ink(this.scene)
-          this.extra.begin(low)
-        }
-        // Player effects deliberately omit hostile mines.
-        zone(this.extra, mine, mine.team, f.time)
-      }
-      this.extra?.end()
-    }
     this.actors.end(f.time)
     this.shadows.render(this.surface, this.sun, this.scene, this.camera)
-    if (this.ending) this.overlay.finale(this.ending.age)
+    if (this.ending) this.overlay.finale()
     else this.overlay.draw(f, me, this.labels, this.aim, view?.vision)
     return this.ending?.age === FINALE_DURATION
   }
@@ -536,14 +547,12 @@ export class Battle {
     this.warming?.return(undefined)
     this.warming = undefined
     this.towers.dispose()
-    if (this.ending) {
-      this.ending.effect.dispose()
-      delete document.body.dataset.finale
-    }
+    for (const { effect } of this.finales.values()) effect.dispose()
+    this.finales.clear()
+    if (this.ending) delete document.body.dataset.finale
     this.overlay.dispose()
     this.terrain.dispose()
     this.effects.dispose()
-    this.extra?.dispose()
     this.actors.dispose()
     this.hats?.dispose()
     this.labels.length = this.labelPool.length = 0

@@ -106,7 +106,7 @@ function lobby(mode: Mode = 'aram') {
   return { rooms, options, history, send, host, join, code }
 }
 
-test('v10 validates ARAM IDs and rejects client control of the deck or slot', () => {
+test('v11 validates ARAM IDs and rejects client control of the deck or slot', () => {
   const valid = (cmd: object) => validate({ v: VERSION, ...cmd }, new Set(['knife']))
   const roll = { type: 'aram', current: 'frog' }
   assert(valid({ type: 'create', mode: 'aram', pick }))

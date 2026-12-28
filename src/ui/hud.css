@@ -847,13 +847,22 @@
   padding: var(--pad-sm);
 }
 .mh-skills section > div {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.65em;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.mh-skills section > div > p {
+  flex-basis: 100%;
 }
 .mh-skills small {
   display: inline-flex;
   gap: 0.35em;
-  margin-left: 0.65em;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
   color: #94ebde;
   align-items: center;
   white-space: nowrap;

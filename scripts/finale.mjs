@@ -6,6 +6,8 @@ import { build } from 'esbuild'
 import { fixture } from './fixture.mjs'
 import { playTest } from './play-test.mjs'
 import { checkLoops } from './result-loop.mjs'
+import { joyCon } from './pad-fixture.mjs'
+import { openingGate } from '../src/sim/rules.ts'
 import { Game } from '../src/sim/game.ts'
 import { encodeReply } from '../src/net/protocol.ts'
 
@@ -17,20 +19,12 @@ const bundle = await build({
       import { Battle } from './src/view/battle.ts'
       import { Sfx } from './src/view/sfx.ts'
       import { Soundtrack } from './src/view/music.ts'
-      import './src/main.ts'
 
       const select=Soundtrack.prototype.select
       Soundtrack.prototype.select=function(battle) {
         window.soundtrack=this
         return select.call(this,battle)
       }
-      window.themes=[]
-      const start=AudioBufferSourceNode.prototype.start
-      AudioBufferSourceNode.prototype.start=function(...args) {
-        if(this.loopStart>0 && this.loopEnd>15) window.themes.push([this.loopStart,this.loopEnd,this.loop,args[1] || 0])
-        return start.apply(this,args)
-      }
-
       window.cues=[]
       const audio=Sfx.prototype.finale
       Sfx.prototype.finale=function(stage) {
@@ -39,13 +33,22 @@ const bundle = await build({
       }
       const finish=Battle.prototype.finish
       Battle.prototype.finish=function(winner,dt) {
-        const step=Math.max(0, Math.min(.05, (window.goal || 0) - (this.ending?.age ?? 0)))
+        // The rematches exercise another input with the same camera path.
+        const step=this.ending?.age===2.4 ? dt : Math.max(0, Math.min(window.rematch ? .4 : .05, (window.goal || 0) - (this.ending?.age ?? 0)))
         const age=finish.call(this,winner,step)
         const {at,effect}=this.ending
+        window.wreckageActive=()=>!this.released && !effect.disposed && effect.ruin.parent?.parent===this.scene &&
+          effect.ruin.visible && !effect.core.root.visible
         window.sceneSample={age, phase:document.body.dataset.finale, x:this.focus.x-at.x,
           z:this.focus.z-at.z, core:effect.core.root.visible, ruin:effect.ruin.visible,
           count:effect.shards.count, low:this.surface.low}
         return age
+      }
+      window.orders=0
+      const input=LocalSession.prototype.input
+      LocalSession.prototype.input=function(cmd) {
+        if(this.frame.winner!==null) window.orders++
+        return input.call(this,cmd)
       }
       const step=LocalSession.prototype.advance
       LocalSession.prototype.advance=function(dt) {
@@ -63,6 +66,7 @@ const bundle = await build({
           this.frame=this.game.view(this.team)
         } else step.call(this,dt)
       }
+      await import('./src/main.ts')
     `,
     resolveDir: process.cwd(),
   },
@@ -77,11 +81,133 @@ const bundle = await build({
   },
 })
 
+// Observe real result sources in both the clock-controlled scene and the
+// unmodified production entry. Ordinary songs have no intro loop points.
+function trackThemes() {
+  window.themes = []
+  const start = AudioBufferSourceNode.prototype.start
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    if (this.loopStart > 0 && this.loopEnd > 15) {
+      const theme = { range: [this.loopStart, this.loopEnd, this.loop, args[1] || 0], ended: false }
+      window.themes.push(theme)
+      this.addEventListener('ended', () => { theme.ended = true })
+      window.playing = () =>
+        !theme.ended && this.context.state === 'running' && this.context.currentTime > args[0]
+    }
+    return start.apply(this, args)
+  }
+}
+
+async function checkTheme(p, loss, round) {
+  await p.waitForFunction((n) => window.themes.length >= n && window.playing(), round)
+  const themes = await p.evaluate(() => window.themes)
+  assert.equal(themes.length, round)
+  const [loopStart, loopEnd, repeats, offset] = themes.at(-1).range
+  assert(Math.abs(loopStart - offset - (loss ? 4 : 2)) < 1e-6)
+  assert(Math.abs(loopEnd - offset - (loss ? 28 : 29)) < 1e-4)
+  assert.equal(repeats, true)
+  assert.equal(await p.locator('audio').count(), 0)
+}
+
+const banner = '#panels [data-outcome]'
+const stats = '.mh-result, [data-broadcast-report]'
+const words = {
+  tw: { win: /勝利/, loss: /落敗/, next: /繼續/ },
+  en: { win: /victory/i, loss: /defeat/i, next: /continue/i },
+  cn: { win: /胜利/, loss: /落败/, next: /继续/ },
+}
+
+async function checkHold(p, loss, lang, round) {
+  const verdict = loss ? 'loss' : 'win'
+  const outcome = p.locator(banner)
+  const next = outcome.locator('button[data-continue]')
+  await next.waitFor()
+  await checkTheme(p, loss, round)
+  assert.equal(await outcome.getAttribute('data-outcome'), verdict)
+  const title = loss && lang !== 'en' ? (lang === 'tw' ? /敗北/ : /败北/) : words[lang][verdict]
+  assert.match(await outcome.innerText(), title)
+  assert.match(await next.innerText(), words[lang].next)
+  assert.equal(await p.locator(stats).count(), 0)
+  // Playwright considers opacity-zero elements visible. Check ancestors too
+  // because the match host may fade out while its children stay mounted.
+  const visible = (el) => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+  assert.equal(await p.locator('#scene').evaluate(visible), true)
+  assert.equal(await p.locator('#scene').evaluate((el) => getComputedStyle(el).filter), 'none')
+  for (const root of await p.locator('.mh-root, .mc-controls').all()) {
+    assert.equal(await root.evaluate(visible), false)
+  }
+  assert.equal(await p.locator('dialog.prompt[open], .mh-shade:not([hidden])').count(), 0)
+  return next
+}
+
+async function checkResult(p, loss, lang, round) {
+  assert.equal(await p.locator(banner).count(), 0)
+  assert.match(await p.locator('.mh-result .verdict').innerText(), words[lang][loss ? 'loss' : 'win'])
+  const history = await p.evaluate(() => JSON.parse(localStorage.getItem('honor-of-milky.profile.v1')).history)
+  assert.equal(history.length, round)
+  assert.equal(history[0].won, !loss)
+  await checkTheme(p, loss, round)
+}
+
+// Exercise the actual lazy-loaded match, pad driver and report. Only the
+// loopback transport supplies a scripted baseline and terminal snapshot.
+async function onlineWin(p, site, ready, shot) {
+  const code = '7404'
+  const key = 'guest'
+  const mode = 'duel'
+  const member = {
+    key, name: 'Guest', team: 1, hero: 'frog', lane: 'mid', spell: 'flash', ready: true, connected: true,
+  }
+  const room = { code, mode, phase: 'match', banned: [], host: key, members: [member] }
+  const game = new Game({ mode, players: [member], seed: 42 })
+  while (game.world.time < openingGate(mode)) game.step()
+  const packet = () => encodeReply({ type: 'frame', id: game.players[0], ack: 0, frame: game.view(member.team) })
+  let connection
+  await p.routeWebSocket('**/ws', (ws) => {
+    ws.onMessage((payload) => {
+      const request = JSON.parse(payload)
+      if (request.type !== 'join') return
+      assert.equal(request.code, code)
+      connection = ws
+      ws.send(encodeReply({ type: 'room', key, room, token: 'fixture' }))
+      ws.send(packet())
+    })
+  })
+  await p.goto(site + '?room=' + code)
+  await ready(p)
+  await p.evaluate(() => {
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('close', (e) => { window.closeCode = e.code })
+      }
+    }
+  })
+  await p.locator('.ml-join button').tap()
+  await p.locator('.mh-duel').waitFor()
+  await ready(p)
+  const pad = await joyCon(p)
+  game.step()
+  game.down(game.world.units.find((u) => u.kind === 'crystal' && u.team === 0), game.world.roster[0])
+  connection.send(packet())
+  await checkHold(p, false, 'cn', 1)
+  await connection.close({ code: 4001, reason: 'Seat closed after victory' })
+  await p.waitForFunction(() => window.closeCode === 4001)
+  await shot('online-hold', p)
+  await checkHold(p, false, 'cn', 1)
+  await pad.rawPress(pad.face.A)
+  await p.locator('.mh-result .radar').waitFor()
+  await shot('online-result', p)
+  await checkResult(p, false, 'cn', 1)
+}
+
 await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
   await checkLoops(page)
   await page.close()
-  for (const kind of ['player', 'loss', 'spectator']) {
+  for (const kind of ['player', 'loss', 'online', 'spectator']) {
     const tv = kind === 'spectator'
+    const loss = kind === 'loss'
+    const lang = loss ? 'en' : kind === 'online' ? 'cn' : 'tw'
     const context = await b.newContext({
       serviceWorkers: 'block',
       hasTouch: true,
@@ -90,14 +216,20 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
     const p = await context.newPage()
     p.setDefaultTimeout(38000)
     watch(p)
+    await p.addInitScript(trackThemes)
     await p.addInitScript(
-      (quality) =>
+      ({ quality, lang }) =>
         localStorage.setItem(
           'milky-honor.preferences.1',
-          JSON.stringify({ quality, mode: 'classic', lang: 'tw' }),
+          JSON.stringify({ quality, mode: 'classic', lang }),
         ),
-      tv ? 'detail' : 'battery',
+      { quality: tv ? 'detail' : 'battery', lang },
     )
+    if (kind === 'online') {
+      await onlineWin(p, site, ready, shot)
+      await context.close()
+      continue
+    }
     await fixture(p, bundle)
     if (tv) {
       let connection
@@ -105,7 +237,7 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
       const g = new Game({ mode: 'classic', players: [], seed: 42 })
       const world = g.world
       const timeline = { gold: [{ time: 0, blue: 2000, red: 2000 }], events: [] }
-      for (let i = 0; i < 130; i++) g.step()
+      while (world.time < openingGate(world.mode) + 1.5) g.step()
       const packet = () => encodeReply({ type: 'broadcast', code, frame: world, timeline })
       await p.routeWebSocket('**/ws', (ws) => {
         ws.onMessage((payload) => {
@@ -149,7 +281,7 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
       await p.locator('[data-act=play]').tap()
       await p.locator('.mh-classic').waitFor()
       await ready(p)
-      if (kind === 'loss') {
+      if (loss) {
         await p.evaluate(() => { window.knockout = true })
         await p.locator('#scene[data-respawning]').waitFor()
         await p.waitForFunction(() => getComputedStyle(document.querySelector('#scene')).filter.includes('grayscale(0.9'))
@@ -174,34 +306,66 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
       assert(Math.abs(s.x) < 0.4 && Math.abs(s.z) < 2)
       assert.equal(s.low, !tv)
       if (phase === 'impact') assert(s.count >= 40)
-      assert.equal(await panel.count(), 0)
+      assert.equal(await p.locator(stats).count(), 0)
+      assert.equal(await p.locator(banner).count(), 0)
       await shot(kind + '-' + phase, p)
     }
-    await p.evaluate(() => (window.goal = 2.4))
-    await panel.waitFor()
-    assert.equal(await p.evaluate(() => window.sceneSample.age), 2.4)
-    assert.deepEqual(await p.evaluate(() => window.cues), ['overload', 'detonate'])
-    const ending = kind === 'loss' ? 'milky-defeat' : 'milky-victory'
-    await p.waitForFunction((t) => window.soundtrack?.current.id === t && window.soundtrack.current.playing, ending)
-    const themes = await p.evaluate(() => window.themes)
-    assert.equal(themes.length, 1)
-    const [loopStart, loopEnd, repeats, offset] = themes[0]
-    assert(Math.abs(loopStart - offset - (kind === 'loss' ? 4 : 2)) < 1e-6)
-    assert(Math.abs(loopEnd - offset - (kind === 'loss' ? 28 : 29)) < 1e-4)
-    assert.equal(repeats, true)
-    assert.equal(await p.locator('audio').count(), 0)
-    console.log(kind, ending, themes[0])
-    await shot(kind + '-result', p)
-    if (!tv) {
-      await p.evaluate(() => { window.destroy = false })
-      const after = kind === 'loss' ? '#menu [data-act=battlefields]' : '.mh-classic'
-      await p.locator(kind === 'loss' ? '.mh-result footer button:first-child' : '[data-rematch]').tap()
-      await p.locator(after).waitFor()
+    await p.evaluate(() => (window.goal = 2.39))
+    await p.waitForFunction(() => window.sceneSample.age === 2.39)
+    if (!tv) await p.keyboard.press('Enter')
+    assert.equal(await p.locator(stats).count(), 0)
+    assert.equal(await p.locator(banner).count(), 0)
+    const ending = loss ? 'milky-defeat' : 'milky-victory'
+    const actions = tv ? ['auto'] : loss ? ['Enter', 'Space'] : ['tap', 'click']
+    for (const [index, action] of actions.entries()) {
+      const round = index + 1
+      const name = index ? kind + '-rematch' : kind
+      await p.evaluate(() => (window.goal = 2.4))
+      if (!tv) {
+        await checkHold(p, loss, lang, round)
+        assert.equal(await p.evaluate(() => window.sceneSample.age), 2.4)
+        await p.keyboard.press('w')
+        await p.keyboard.press('Escape')
+        // Leave one banner untouched for longer than the whole animation.
+        if (name === 'player') await p.waitForTimeout(2600)
+        await shot(name + '-hold', p)
+        const next = await checkHold(p, loss, lang, round)
+        assert.equal(await p.evaluate(() => window.wreckageActive()), true)
+        assert.equal(await p.evaluate(() => window.orders), 0)
+        if (action === 'tap') await next.tap()
+        else if (action === 'click') await next.click()
+        else await p.keyboard.press(action)
+      }
+      await panel.waitFor()
+      assert.equal(await p.evaluate(() => window.sceneSample.age), 2.4)
+      assert.deepEqual(await p.evaluate(() => window.cues), ['overload', 'detonate'])
+      await shot(name + '-result', p)
+      if (tv) {
+        assert.equal(await p.locator('[data-outcome]').count(), 0)
+        await checkTheme(p, loss, round)
+      } else await checkResult(p, loss, lang, round)
+      const track = await p.evaluate(() => window.soundtrack.current)
+      assert.equal(track.id, ending)
+      assert.equal(track.playing, true)
+      console.log(name, action, ending)
+      if (tv) break
+      await p.evaluate(() => {
+        window.destroy = false
+        window.goal = 0
+        window.cues = []
+      })
+      await p.locator(index ? '.mh-result footer button:first-child' : '[data-rematch]').tap()
+      await p.locator(index ? '#menu [data-act=battlefields]' : '.mh-classic').waitFor()
+      await ready(p)
       await p.waitForFunction(
         (t) => window.soundtrack.current.id !== t && window.soundtrack.current.playing,
         ending,
       )
-      assert.equal(await p.evaluate(() => window.themes.length), 1)
+      assert.equal(await p.evaluate(() => window.themes.length), round)
+      if (!index) await p.evaluate((kind) => {
+        window.rematch = true
+        window.destroy = kind
+      }, kind)
     }
     await context.close()
   }

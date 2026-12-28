@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.9 · 2026-12-28
+
+- 會戰時血條和名牌固定在頭頂，自己的名牌永遠在最上層。水晶炸裂後可欣賞勝敗畫面，按「繼續」才查看戰績。
+- 開場預載招式特效與聲音，手機技能欄對齊並防止 iOS 連點叫出放大鏡。單挑、峽谷、大亂鬥分別在 3、5、7 秒開門。連線請一起更新至協定 v11。
+- Nameplates stay above champions in a crowd, with yours on top. After the crystal shatters, press Continue to see your stats.
+- Skills and audio warm up before combat. Mobile cooldowns align and rapid taps guard against the iOS loupe. Duel, Classic and ARAM now open at 3, 5 and 7 seconds. Update all room devices to protocol v11.
+- 团战时血条和名牌固定在头顶，自己的名牌始终在最上层。水晶炸裂后可欣赏胜败画面，按“继续”才查看战绩。
+- 开场预载技能特效与声音，手机技能栏对齐并防止 iOS 连点唤出放大镜。单挑、峡谷、大乱斗分别在 3、5、7 秒开门。联机请一起更新至协议 v11。
+
 ## 2.5.8 · 2026-12-28
 
 - 公開房的語音播報會核對觀戰身分、來源網站與 IP。切換網路後，請重新連線。

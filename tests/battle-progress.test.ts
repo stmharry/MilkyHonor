@@ -4,6 +4,7 @@ import * as T from 'three'
 import { arenas } from '../src/sim/maps.ts'
 import type { Frame } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
+import { Effects } from '../src/view/effects.ts'
 import { Battle } from '../src/view/battle.ts'
 import { Puppets } from '../src/view/puppets.ts'
 import { UploadStage } from '../src/view/upload.ts'
@@ -28,9 +29,10 @@ function fixture(t: TestContext) {
     compactModel: true,
     hats: pass('hats'),
     towers: pass('towers'),
-    effects: pass('effects'),
+    effects: new Effects(scene),
+    finales: new Map(),
     terrain: inert,
-    overlay: inert,
+    overlay: pass('overlay'),
     sun: { shadow: inert },
     labels: [],
     labelPool: [],
@@ -61,10 +63,12 @@ test('prepare reports each rig, prototype batch and final pass even within a sin
   })
   assert.deepEqual(events[0], [0, 0, 2])
   assert.deepEqual(events.at(-1), [1, 2, 2])
-  assert.deepEqual(passes, ['hats', 'towers', 'effects'])
-  assert.deepEqual(warmed.slice(-4), [0, 1, 2, 3])
-  // Two heroes, four clone batches, wardrobe, five waves, map pieces and three passes.
-  assert.equal(events.length, 1 + 2 + 4 + 1 + 5 + arenas.aram.camps.length + arenas.aram.structures.length + 3)
+  assert.deepEqual(passes, ['hats', 'towers', 'overlay'])
+  assert.deepEqual(warmed.slice(-10), [0, 1, 2, 3, 3, 3, 3, 3, 3, 3])
+  assert.equal(battle['finales'].size, 2)
+  assert.equal(draws.mock.calls.at(-1)?.arguments[0].name, 'Spellwork')
+  // The last nine steps include both crystals, shared VFX, both kits and the final upload.
+  assert.equal(events.length, 1 + 2 + 4 + 1 + 5 + arenas.aram.camps.length + arenas.aram.structures.length + 9)
   for (let i = 1; i < events.length; i++) {
     const [fraction, done, total] = events[i]
     assert.ok(fraction > events[i - 1][0])

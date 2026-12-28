@@ -38,7 +38,7 @@ function gameServer() {
 }
 
 function instrument() {
-  const p = (window.voiceTest = { reads: [], starts: [], errors: [], ends: [], overlaps: [] })
+  const p = (window.voiceTest = { reads: [], decoded: [], starts: [], errors: [], ends: [], overlaps: [] })
   const urls = new WeakMap()
   const fetch = window.fetch
   window.fetch = async (...args) => {
@@ -61,7 +61,10 @@ function instrument() {
     const d = decode.apply(this, args)
     if (path)
       d.then(
-        (b) => urls.set(b, path),
+        (b) => {
+          urls.set(b, path)
+          p.decoded.push(path)
+        },
         (e) => p.errors.push(path + ' ' + e),
       )
     return d
@@ -211,24 +214,27 @@ await playTest(
     console.log(
       'All', clips.length, 'curated mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
     )
-    const beforeMatch = (await report()).reads.length
+    const beforeMatch = await report()
     await tap('[data-act=battlefields]')
     await tap('[data-mode=duel]')
     await tap('[data-act=play]')
     await page.locator('.mh-root').waitFor({ timeout: 35000 })
     await ready()
-    const combat = [voiceURL('frog', 'ultimate'), voiceURL('frog', 'kill')]
-    await page.waitForFunction((n) => window.voiceTest.reads.length >= n, beforeMatch + combat.length)
-    assert.deepEqual((await report()).reads.slice(beforeMatch).sort(), combat.sort())
+    // The first selection take is still cached from the final home pick.
+    const warm = [...voiceURLs('frog', 'ultimate'), ...voiceURLs('frog', 'kill'), voiceURLs('frog', 'select')[1]]
+    await page.waitForFunction((n) => window.voiceTest.decoded.length >= n, beforeMatch.decoded.length + warm.length)
+    const primed = await report()
+    assert.deepEqual(primed.reads.slice(beforeMatch.reads.length).sort(), warm.sort())
+    assert.deepEqual(primed.decoded.slice(beforeMatch.decoded.length).sort(), warm)
     await tap('.mc-r')
     await hear('frog', 'ultimate')
-    const alternate = voiceURLs('frog', 'ultimate')[1]
-    await page.waitForFunction((path) => window.voiceTest.reads.includes(path), alternate)
-    assert.deepEqual((await report()).reads.slice(beforeMatch).sort(), [...combat, alternate].sort())
     await page.locator('.mc-r.mc-cooling').waitFor()
     await page.keyboard.press('r')
     await page.waitForFunction(() => window.voiceTest.ends.some((path) => path.endsWith('ultimate.mp3')))
-    assert.equal((await report()).starts.filter((s) => s.path.endsWith('ultimate.mp3')).length, 1)
+    const afterCast = await report()
+    assert.equal(afterCast.starts.filter((s) => s.path.endsWith('ultimate.mp3')).length, 1)
+    assert.deepEqual(afterCast.reads, primed.reads)
+    assert.deepEqual(afterCast.decoded, primed.decoded)
     await tap('[data-menu]')
     await resize(320, 568)
     await shot('paused-voice')

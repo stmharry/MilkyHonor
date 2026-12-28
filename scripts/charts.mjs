@@ -167,6 +167,7 @@ await playTest(
         g.world.units.find((u) => u.kind === 'crystal' && u.team === other),
         me,
       )
+    await tap('[data-outcome=win] [data-continue]')
     await wait('[data-rematch]')
     assert.equal(await page.locator('.compare-row').count(), 5)
     assert.equal(await page.locator('.radar tspan').count(), 6)

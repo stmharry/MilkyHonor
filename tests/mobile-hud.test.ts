@@ -49,7 +49,7 @@ class NodeStub extends EventTarget {
 
 function battle(t: TestContext, lang: Lang = 'en', online = true) {
   const saved = { ...prefs }
-  const doc = { hidden: false, createElement: () => new NodeStub() }
+  const doc = { hidden: false, createElement: () => new NodeStub(), createTextNode: (data: string) => ({ data }) }
   Object.assign(globalThis, { document: doc })
   t.after(() => {
     Reflect.deleteProperty(globalThis, 'document')

@@ -24,6 +24,22 @@ type NumberPath = {
   alpha: number
 }
 
+const numberPath = (): NumberPath => ({
+  id: 0,
+  frame: 0,
+  amount: 0,
+  side: 0,
+  dx: 0,
+  dy: 0,
+  x: 0,
+  y: 0,
+  half: 0,
+  text: '',
+  color: '',
+  crit: false,
+  alpha: 0,
+})
+
 type Bar = { x: number; y: number; w: number; h: number }
 const rows = [0, -1, 1, -2, 2, -3, 3, -4, 4]
 const columns = [0, 1, -1]
@@ -31,6 +47,10 @@ const columns = [0, 1, -1]
 /** Anchor at the reported impact, never at a hidden unit or a cached world position. */
 export class CombatLabels {
   private paths = new Map<number, NumberPath>()
+  private spare: NumberPath[] = []
+  warm() {
+    while (this.spare.length < 32) this.spare.push(numberPath())
+  }
   private point = { x: 0, y: 0 }
   private frame = 0
   private reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
@@ -109,6 +129,7 @@ export class CombatLabels {
     count = bars?.length ?? 0,
   ) {
     if (self === undefined) {
+      for (const path of this.paths.values()) this.spare.push(path)
       this.paths.clear()
       return
     }
@@ -132,21 +153,15 @@ export class CombatLabels {
       if (!path || path.amount !== e.amount || path.color !== color || path.crit !== crit) {
         const text = combatText(e.amount, heal)
         if (!text) continue
-        path = {
-          id: e.id,
-          frame: this.frame,
-          amount: e.amount,
-          side: heal ? 1 : -1,
-          x: 0,
-          y: 0,
-          dx: 0,
-          dy: 0,
-          alpha: 1,
-          text,
-          crit,
-          color,
-          half: crit ? 7 + text.length * 10 : 4 + text.length * 6,
-        }
+        path ??= this.spare.pop() ?? numberPath()
+        path.id = e.id
+        path.amount = e.amount
+        path.side = heal ? 1 : -1
+        path.dx = path.dy = 0
+        path.text = text
+        path.crit = crit
+        path.color = color
+        path.half = crit ? 7 + text.length * 10 : 4 + text.length * 6
         this.paths.set(e.id, path)
       }
       const p = b.screen(e, 1.5, this.point)
@@ -161,6 +176,7 @@ export class CombatLabels {
     for (const path of this.paths.values()) {
       if (path.frame !== this.frame) {
         this.paths.delete(path.id)
+        this.spare.push(path)
         continue
       }
       if (path.side) this.place(path, b, bars, count, rise)

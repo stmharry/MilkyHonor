@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs'
 import { test, type TestContext } from 'node:test'
 import { itemList } from '../src/sim/items.ts'
 import { signalWords } from '../src/sim/signals.ts'
-import { HERO_IDS, SPELLS } from '../src/sim/types.ts'
+import { HERO_IDS, SPELLS, type Frame, type Unit } from '../src/sim/types.ts'
 import { ceiling, Hybrid, originOf, type Sample } from '../src/view/hybrid.ts'
+import { Sfx } from '../src/view/sfx.ts'
 import { heroes, items, signals, spells, type Layer } from '../src/view/sound-routes.ts'
 
 const mp3 = readFileSync('public/audio/sfx-sprite.mp3')
@@ -120,6 +121,7 @@ class Gain extends Node {
       this.cancelled++
       this.ramp = [0, 0]
     },
+    setTargetAtTime() {},
     setValueAtTime() {},
     linearRampToValueAtTime: (level: number, end: number) => {
       this.ramp = [level, end]
@@ -173,7 +175,7 @@ function rig(random = () => 0.5, pan = true, duck?: (start: number) => () => voi
     createBuffer(_ch: number, n: number, rate: number) {
       return mono(n / rate, rate)
     },
-    decodeAudioData: async () => mono(26.88, 48000, 0.046),
+    decodeAudioData: async (_bytes: ArrayBuffer) => mono(26.88, 48000, 0.046),
   }
   const ctx = clock as unknown as AudioContext
   const master = new Gain() as unknown as GainNode
@@ -327,7 +329,9 @@ test('damage, repeated hits, critical bass and takedown tiers affect playback ra
   clock.currentTime++
   h.reset()
   assert(h.impact(55, true, 1))
-  assert(Math.abs((sources[5].output as Gain).gain.value / (sources[4].output as Gain).gain.value - 0.48) < 1e-7)
+  assert(
+    Math.abs((sources[5].output as Gain).gain.value / (sources[4].output as Gain).gain.value - 0.48) < 1e-7,
+  )
   h.reset()
   const rates: number[] = []
   for (let i = 1; i <= 5; i++) {
@@ -370,10 +374,16 @@ test('mute clears delayed fades and an old ended callback cannot release a reuse
 test('only audible stingers and takedowns duck music and every finished or muted source releases once', () => {
   const holds: number[] = []
   let releases = 0
-  const { h, sources, clock } = rig(() => 0.5, true, (start) => {
-    holds.push(start)
-    return () => { releases++ }
-  })
+  const { h, sources, clock } = rig(
+    () => 0.5,
+    true,
+    (start) => {
+      holds.push(start)
+      return () => {
+        releases++
+      }
+    },
+  )
   assert(h.play('bonk'))
   assert.equal(holds.length, 0)
   assert(h.stinger('win', mono(1), 1, 1.45))
@@ -394,9 +404,9 @@ test('only audible stingers and takedowns duck music and every finished or muted
   assert(h.stinger('overload', mono(1.1), 1))
   assert(h.stinger('detonate', mono(1.5), 1))
   h.reset()
-  assert.equal(releases,4)
+  assert.equal(releases, 4)
   h.dispose()
-  assert.equal(releases,4)
+  assert.equal(releases, 4)
 })
 
 test('a replacement mixer reuses only validated PCM and never the old output nodes', async (t) => {
@@ -436,4 +446,268 @@ test('suspension releases a hung sprite decoder and a fresh load on this device 
   assert(await h.load())
   assert(h.sprite)
   h.dispose()
+})
+
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
+function device(t: TestContext) {
+  // Even a coarse clock must yield to the frame after the block limit.
+  t.mock.method(performance, 'now', () => 1)
+  const { clock, sources } = rig()
+  const ctx = Object.assign(new EventTarget(), clock, {
+    currentTime: 0,
+    sampleRate: 48000,
+    change(state: string) {
+      ctx.state = state
+      ctx.dispatchEvent(new Event('statechange'))
+    },
+    resume: () => new Promise<void>(() => {}),
+    async close() {},
+  })
+  const allocations = t.mock.method(ctx, 'createBuffer')
+  const idle = new Map<number, IdleRequestCallback>()
+  let id = 0,
+    opens = 0
+  const sfx = new Sfx()
+  t.after(() => sfx.dispose())
+  for (const [name, value] of Object.entries({
+    AudioContext: function () {
+      opens++
+      return ctx
+    },
+    requestIdleCallback(callback: IdleRequestCallback) {
+      idle.set(++id, callback)
+      return id
+    },
+    cancelIdleCallback(key: number) {
+      idle.delete(key)
+    },
+  })) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (prior) Object.defineProperty(globalThis, name, prior)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
+  function slice(ms = 4) {
+    assert.equal(idle.size, 1)
+    const [key, callback] = [...idle][0]
+    idle.delete(key)
+    callback({ didTimeout: false, timeRemaining: () => ms })
+  }
+  function drain() {
+    let count = 0
+    while (idle.size) {
+      assert(++count < 1000)
+      slice()
+    }
+    return count
+  }
+  return {
+    ctx,
+    sfx,
+    sources,
+    idle,
+    slice,
+    drain,
+    opens: () => opens,
+    allocations: () => allocations.mock.callCount(),
+  }
+}
+
+function firstUltimate(sfx: Sfx) {
+  const me = { id: 1, team: 0, hero: 'frog', x: 0, z: 0 } as Unit
+  const base = { time: 10, source: 1, target: 2, team: 0, x: 0, z: 0 } as const
+  const frame: Frame = {
+    mode: 'duel',
+    time: 10,
+    tick: 200,
+    winner: null,
+    shots: [],
+    units: [me],
+    roster: [me],
+    walls: [],
+    zones: [],
+    runes: [],
+    kills: [0, 0],
+    vanguard: [0, 0],
+    tyrant: [0, 0],
+    events: [
+      { ...base, type: 'cast', id: 1, slot: 2 },
+      { ...base, type: 'hit', id: 2, amount: 350, crit: true },
+    ],
+  }
+  sfx.update(frame, me)
+}
+
+test('idle PCM can finish before any user gesture without opening or decoding on the device', async (t) => {
+  const reads = http(t)
+  const { ctx, sfx, opens, allocations, drain, sources } = device(t)
+  const decode = t.mock.method(ctx, 'decodeAudioData')
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'AudioBuffer')
+  const sizes: number[] = []
+  Object.defineProperty(globalThis, 'AudioBuffer', {
+    configurable: true,
+    value: function ({ length, sampleRate }: AudioBufferOptions) {
+      sizes.push(length)
+      return mono(length / sampleRate, sampleRate)
+    },
+  })
+  t.after(() => {
+    if (prior) Object.defineProperty(globalThis, 'AudioBuffer', prior)
+    else Reflect.deleteProperty(globalThis, 'AudioBuffer')
+  })
+  sfx.preload()
+  await flush()
+  assert(drain() > 10)
+  assert.equal(sizes.length, 5)
+  assert.equal(opens(), 0)
+  assert.equal(decode.mock.callCount(), 0)
+  assert.equal(reads.length, 2)
+  ctx.state = 'running'
+  sfx.unlock(false)
+  await flush()
+  assert.equal(decode.mock.callCount(), 1)
+  firstUltimate(sfx)
+  sfx.finale('detonate')
+  assert.equal(sources.at(-2)!.buffer.duration, 0.145)
+  assert.equal(sources.at(-1)!.buffer.duration, 1.5)
+  assert.equal(allocations(), 0)
+  assert.equal(sizes.length, 5)
+})
+
+test('preload shares the locked download and primes the first ultimate and finale in idle slices', async (t) => {
+  const reads = http(t)
+  const { ctx, sfx, sources, opens, idle, allocations, slice, drain } = device(t)
+  const decode = t.mock.method(ctx, 'decodeAudioData')
+  sfx.preload()
+  sfx.preload()
+  await flush()
+  assert.equal(reads.length, 2)
+  assert.equal(opens(), 0)
+  ctx.state = 'suspended'
+  sfx.unlock(false)
+  await flush()
+  assert.equal(opens(), 1)
+  assert.equal(decode.mock.callCount(), 0)
+  assert.equal(idle.size, 0)
+  ctx.change('running')
+  await flush()
+  assert.equal(decode.mock.callCount(), 1)
+  sfx.preload()
+  assert.equal(reads.length, 2)
+  slice(0)
+  assert.equal(allocations(), 0)
+  assert(drain() > 10, 'split even a single large detonation across callbacks')
+  assert.equal(allocations(), 5)
+  assert.equal(sources.length, 0)
+  firstUltimate(sfx)
+  sfx.finale('overload')
+  sfx.finale('detonate')
+  sfx.play('win')
+  sfx.play('lose')
+  assert.deepEqual(
+    sources.map((s) => Math.round(s.buffer.duration * 1000)),
+    [26880, 26880, 26880, 145, 450, 1500, 540, 550],
+  )
+  sfx.preload()
+  assert.equal(allocations(), 5)
+  assert.equal(idle.size, 0)
+})
+
+test('an interrupted decoder can retry detached bytes and a late sprite preserves the primed sub', async (t) => {
+  const reads = http(t)
+  const { ctx, sfx, sources, idle, allocations, drain } = device(t)
+  let finish!: (audio: AudioBuffer) => void
+  const sizes: number[] = []
+  ctx.decodeAudioData = (bytes) => {
+    sizes.push(bytes.byteLength)
+    structuredClone(bytes, { transfer: [bytes] })
+    return new Promise((resolve) => {
+      finish = resolve
+    })
+  }
+  sfx.unlock(false)
+  await flush()
+  const stale = finish
+  sfx.setVolume(0)
+  assert.equal(idle.size, 0)
+  sfx.setVolume(0.7)
+  await flush()
+  assert.deepEqual(sizes, [mp3.length, mp3.length])
+  assert.equal(reads.length, 2)
+  stale(mono(26.88))
+  await flush()
+  drain()
+  assert.equal(allocations(), 50)
+  firstUltimate(sfx)
+  assert.deepEqual(
+    sources.map((s) => s.buffer.duration),
+    [0.2, 0.42, 0.16, 0.145],
+  )
+  const sub = sources.at(-1)!.buffer
+  const sprite = mono(26.784)
+  finish(sprite)
+  await flush()
+  sfx.endMatch()
+  firstUltimate(sfx)
+  assert.equal(sources.at(-2)!.buffer, sprite)
+  assert.equal(sources.at(-1)!.buffer, sub)
+  assert.equal(allocations(), 50)
+})
+
+test('a failed preload can retry on unlock and disposal cancels a locked download', async (t) => {
+  const { sfx, sources } = device(t)
+  const reads = http(t, manifest, true)
+  sfx.preload()
+  await flush()
+  assert.equal(reads.length, 2)
+  const retry = http(t)
+  sfx.unlock(false)
+  await flush()
+  sfx.play('click')
+  assert.equal(retry.length, 2)
+  assert.equal(sources[0].buffer.duration, 26.88)
+  const signals: AbortSignal[] = []
+  t.mock.method(globalThis, 'fetch', (_url: string, { signal }: RequestInit) => {
+    signals.push(signal!)
+    return new Promise<Response>(() => {})
+  })
+  const locked = new Sfx()
+  locked.preload()
+  locked.dispose()
+  locked.preload()
+  assert.equal(signals.length, 2)
+  assert(signals.every((signal) => signal.aborted))
+})
+
+test('resume without statechange starts timed slices and hiding cancels pending work', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  http(t)
+  const { ctx, sfx, allocations } = device(t)
+  Reflect.deleteProperty(globalThis, 'requestIdleCallback')
+  ctx.state = 'suspended'
+  let resume!: () => void
+  ctx.resume = () =>
+    new Promise<void>((resolve) => {
+      resume = resolve
+    })
+  sfx.unlock(false)
+  await flush()
+  ctx.state = 'running'
+  resume()
+  await flush()
+  assert.equal(allocations(), 0)
+  t.mock.timers.tick(16)
+  assert.equal(allocations(), 1)
+  sfx.suspend()
+  t.mock.timers.tick(500)
+  assert.equal(allocations(), 1)
+  sfx.unlock(false)
+  ctx.currentTime++
+  for (let i = 0; i < 200; i++) t.mock.timers.tick(16)
+  assert.equal(allocations(), 5)
+  firstUltimate(sfx)
+  sfx.finale('detonate')
+  assert.equal(allocations(), 5)
 })

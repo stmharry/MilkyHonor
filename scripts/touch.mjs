@@ -109,8 +109,13 @@ try {
           }
         })
         for (const selector of ['.mh-score', '.mh-locks button', '.mh-tools button', '[data-signals-toggle]']) {
-          const rect = get(selector).getBoundingClientRect()
-          if (Math.min(rect.width, rect.height) < 43.5) collisions.push([selector, 'small', rect.width, rect.height])
+          // The audio unlock button is hidden while the device is running.
+          const targets = document.querySelectorAll(selector + ':not([hidden])')
+          if (!targets.length) collisions.push([selector, 'missing'])
+          for (const target of targets) {
+            const rect = target.getBoundingClientRect()
+            if (Math.min(rect.width, rect.height) < 43.5) collisions.push([selector, 'small', rect.width, rect.height])
+          }
         }
         for (const button of document.querySelectorAll('.mc-btn:not([hidden])')) {
           const r = button.getBoundingClientRect()

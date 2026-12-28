@@ -14,7 +14,7 @@ import { Shop } from '../src/ui/hud/shop.ts'
 const arena = arenas.aram
 
 test('shrine row tracks availability and the soonest refill in match time', () => {
-  assert.equal(openingGate('aram'), 15)
+  assert.equal(openingGate('aram'), 7)
   const f = { mode: 'aram', time: 0, runes: arena.runes.map(() => ARAM_FIRST_SHRINE) } as Frame
   assert.deepEqual(objectives(f, 'en'), ['Shrines 0/4 · 18s'])
   f.time = 18

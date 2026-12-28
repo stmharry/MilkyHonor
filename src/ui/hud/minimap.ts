@@ -156,6 +156,8 @@ export class Minimap {
       this.release()
       if (drag.tap && e.timeStamp - drag.start <= tapMs) send?.({ id: 'beacon', at })
     }
+    // Both pings and peeks use pointer events, so no touch needs a synthesized click.
+    canvas.addEventListener('touchstart', (e) => e.preventDefault(), { ...opt, passive: false })
     canvas.addEventListener(
       'pointerdown',
       (e) => {

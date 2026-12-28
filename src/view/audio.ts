@@ -119,7 +119,14 @@ export class Sound {
     const bus = this.effects.voiceBus()
     if (bus?.context.state === 'running') this.unlocked = true
     this.playback(!quiet && !!bus && (prefs.music > 0 || prefs.effects > 0))
-    this.heroes.setEnabled(prefs.heroVoices && !quiet && prefs.effects > 0 && !!bus)
+    // Downloads may run before the first gesture. Decoding needs the live
+    // device and resumes here on activation or graph replacement.
+    const effects = !quiet && prefs.effects > 0
+    this.heroes.setEnabled(prefs.heroVoices && effects)
+    if (effects) {
+      this.effects.preload()
+      if (prefs.heroVoices && bus?.context.state === 'running') this.heroes.resumeWarm()
+    }
     this.music.sync(!quiet && this.unlocked ? prefs.music : 0, bus?.context, bus?.output)
     if (quiet) this.effects.suspend()
     const waiting = this.waitingForGesture

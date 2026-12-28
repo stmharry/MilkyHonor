@@ -6,7 +6,7 @@ import { unit } from '../src/sim/units.ts'
 import type { Battle } from '../src/view/battle.ts'
 import { Overlay } from '../src/view/field-overlay.ts'
 import { FogGrid } from '../src/view/fog-grid.ts'
-import { fitPlate, reserveBounty, type Plate } from '../src/view/nameplates.ts'
+import { placeChampion, type Plate } from '../src/view/nameplates.ts'
 
 function frame(mode: Frame['mode'], hero: Unit): Frame {
   return {
@@ -27,14 +27,15 @@ function frame(mode: Frame['mode'], hero: Unit): Frame {
   }
 }
 
-test('a bounty reserves its full right edge against other bars and neighboring heroes', () => {
-  const hero = { x: 150, y: 100, w: 124, h: 34 }
-  reserveBounty(hero, 88, 1, { width: 568, height: 320 })
-  const overlap = { x: 280, y: 100, w: 34, h: 17 }
-  assert.equal(fitPlate(overlap, [hero], 1, 568, 0, 8), false)
-  const next = { ...hero, x: 280 }
-  assert.ok(fitPlate(next, [hero], 1, 568, 91, 21))
-  assert.ok(next.x >= hero.x + hero.w || next.y + next.h <= hero.y)
+test('the coin extends the plate to the right without shifting the health bar', () => {
+  const screen = { width: 568, height: 320 }
+  const plate = { x: 0, y: 0, w: 0, h: 0 }
+  for (const width of [76, 88]) {
+    placeChampion(plate, 212, 100, width, 1, 200, screen)
+    assert.deepEqual(plate, { x: 150, y: 100, w: 62 + width / 2 + 54, h: 36 })
+    placeChampion(plate, 212, 100, width, 1, 0, screen)
+    assert.deepEqual(plate, { x: 150, y: 100, w: 124, h: 34 })
+  }
 })
 
 test('the drawn coin clears level and uncapped hats at each corner and follows only live heroes', () => {
@@ -55,8 +56,9 @@ test('the drawn coin clears level and uncapped hats at each corner and follows o
     clearRect() {},
     fillRect() {},
     beginPath() {},
-    moveTo() {},
-    lineTo() {},
+    lineTo() {
+      assert.fail('a clamped plate must not draw a tether')
+    },
     arc() {},
     fill() {},
     stroke() {},
@@ -92,6 +94,11 @@ test('the drawn coin clears level and uncapped hats at each corner and follows o
       for (const x of [1, width - 1])
         for (const y of [1, height - 1]) {
           Object.assign(at, { x, y })
+          u.state.streak = 0
+          draw(false)
+          assert.ok(text.has('Milk') && text.has('×50') && text.has('15'))
+          for (const point of text.values())
+            assert.ok(point.x >= 0 && point.x <= width && point.y >= 0 && point.y <= height)
           for (const [streak, amount] of [
             [3, 120],
             [4, 160],
@@ -109,6 +116,17 @@ test('the drawn coin clears level and uncapped hats at each corner and follows o
             assert.ok(text.get('15')!.x + p.h < p.x)
           }
         }
+    }
+    for (const [x, y] of [
+      [-1, 150],
+      [1441, 150],
+      [400, -1],
+      [400, 901],
+    ]) {
+      Object.assign(at, { x, y })
+      draw(false)
+      assert.equal(text.size, 0)
+      assert.equal(pills.length, 0)
     }
     Object.assign(at, { x: 300, y: 200 })
     u.state.streak = 2
@@ -137,6 +155,7 @@ test('the drawn coin clears level and uncapped hats at each corner and follows o
     u.hp = 0
     draw(false)
     assert.equal(pills.length, 0)
+    assert.equal(text.size, 0)
     overlay.dispose()
   } finally {
     Reflect.deleteProperty(globalThis, 'document')

@@ -151,11 +151,11 @@ The game installs 54 recordings. Music drops to 82% of the lobby level in battle
 
 ## Controls
 
-**泉水開局結界** · 單挑 6 秒，經典峽谷 10 秒，單中大亂鬥 15 秒。可以先買裝，在光圈內移動，也可以按住搖桿等「全軍出擊！」。閃現和位移會停在光圈邊緣，開場後一秒出兵。 房內全員更新後，等大家載入戰場才開始倒數，最多等 35 秒。觀戰者不影響開局。
+**泉水開局結界** · 單挑 3 秒，經典峽谷 5 秒，單中大亂鬥 7 秒。可以先買裝，在光圈內移動，也可以按住搖桿等「全軍出擊！」。閃現和位移會停在光圈邊緣，開場後一秒出兵。 房內全員更新後，等大家載入戰場才開始倒數，最多等 35 秒。觀戰者不影響開局。
 
-**泉水开局结界** · 单挑 6 秒，经典峡谷 10 秒，单中大乱斗 15 秒。可以先买装备，在光圈内移动。电脑也会先买装备，开闸后才出发。一秒后出兵。 房内全员更新后，等大家加载战场才开始倒数，最多等 35 秒。观战者不影响开局。
+**泉水开局结界** · 单挑 3 秒，经典峡谷 5 秒，单中大乱斗 7 秒。可以先买装备，在光圈内移动。电脑也会先买装备，开闸后才出发。一秒后出兵。 房内全员更新后，等大家加载战场才开始倒数，最多等 35 秒。观战者不影响开局。
 
-**Opening gate** · Spend the first 6 seconds in Duel, 10 in Classic or 15 in ARAM at the fountain. Buy gear and move inside the glowing ring. Hold your stick or set a destination to walk through on release. Flash and dashes stop at the boundary and still use their cooldowns. Bots start moving at the signal. The first wave leaves one second later. When everyone in a room runs 2.2 or later, the host waits up to 35 seconds for players to load before the countdown starts. Spectators can join at any time.
+**Opening gate** · Spend the first 3 seconds in Duel, 5 in Classic or 7 in ARAM at the fountain. Buy gear and move inside the glowing ring. Hold your stick or set a destination to walk through on release. Flash and dashes stop at the boundary and still use their cooldowns. Bots start moving at the signal. The first wave leaves one second later. When all players support the loading check, the host waits up to 35 seconds for players to load before the countdown starts. Spectators can join at any time.
 
 On desktop, roll the mouse wheel over the hero portraits to browse. Press **←** or **→** to select the previous or next hero, including across the ends of the list. Drag the 3D character to turn it.
 
@@ -244,7 +244,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and extract the [LAN kit](https://github.com/stmharry/MilkyHonor/releases/download/v2.5.4/MilkyHonor-2.5.4.zip) into a fresh folder, or run `git pull --ff-only` in a source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v10. Rooms require 2.5.0 or newer so every screen can show Mai and fear. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v11. Rooms require 2.5.9 or newer so every screen uses the same opening countdown. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 

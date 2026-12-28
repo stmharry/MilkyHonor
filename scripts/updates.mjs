@@ -351,6 +351,10 @@ try {
     }
     await shoot(screen, 'live-queued')
     finish = true
+    const proceed = player.locator('[data-outcome=win] [data-continue]')
+    await proceed.waitFor()
+    assert.equal(navs.get(player).pages, 1)
+    await proceed.tap()
     await Promise.all([changed(player), changed(screen)])
     const saved = await player.evaluate(() => JSON.parse(localStorage.getItem('honor-of-milky.profile.v1')))
     assert.equal(saved.history.length, 1)

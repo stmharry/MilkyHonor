@@ -473,6 +473,15 @@ await playTest(
       await ready(p)
     }
     const wait = async (sel, p = page) => p.locator(sel).first().waitFor({ timeout: 45000 })
+    const openResults = async () => {
+      // Older comparison builds open the report directly.
+      if (process.env.PREVIOUS_CLIENT === '1') {
+        await wait('[data-continue]:visible,[data-rematch]:visible')
+        if (await page.locator('[data-rematch]').isVisible()) return
+      }
+      await tap('[data-outcome=win] [data-continue]')
+      await wait('[data-rematch]')
+    }
     const exit = async (sel) => {
       await tap(sel)
       await wait(homeEntry)
@@ -778,7 +787,7 @@ await playTest(
                 g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
                 g.world.roster[0],
               )
-            await wait('[data-rematch]')
+            await openResults()
             await measure('battle-result')
             if (extended && active('battle')) {
               await tap('[data-result-tab=charts]')
@@ -906,7 +915,7 @@ await playTest(
             g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
             g.world.roster[0],
           )
-        await wait('[data-rematch]')
+        await openResults()
         await measure('duel-result')
       }
       if (active('bridge')) {

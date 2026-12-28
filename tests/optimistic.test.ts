@@ -73,7 +73,7 @@ function duel(hero: HeroId = 'frog', prepare?: (u: Unit) => void) {
   })
   const listen = () => audio.update(session.frame, me(), session.feedback)
   listen()
-  // The charge was earned four seconds ago. Joining at the gate must
+  // Frog charged during the countdown. Joining at the gate must
   // not replay its expired ready sound over the first input.
   if (hero === 'frog') {
     assert.equal(actual.state.frogReady, 1)

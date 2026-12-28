@@ -44,6 +44,12 @@ function check(id: HeroId, lang: Lang, show?: string) {
     if (!el.clientWidth || el.scrollWidth > el.clientWidth + 1)
       issue(name + ' ' + el.clientWidth + '/' + el.scrollWidth)
   }
+  function rightAligned(name: string, row: HTMLElement) {
+    const tag = row.querySelector('small')!
+    const edge = row.querySelector('div')!.getBoundingClientRect().right
+    if (Math.abs(tag.getBoundingClientRect().right - edge) > 1) issue(name + ' cooldown edge')
+    if (getComputedStyle(tag).fontVariantNumeric !== 'tabular-nums') issue(name + ' proportional cooldown')
+  }
   function measure(name: string, el: HTMLElement, box: HTMLElement, text: string) {
     const range = new Range()
     if (!el.firstChild || el.firstChild.textContent?.trim() !== text) {
@@ -81,6 +87,14 @@ function check(id: HeroId, lang: Lang, show?: string) {
   if (rows.length !== 4) issue('missing abilities')
   rows.forEach((r, i) => {
     width('modal row', r)
+    rightAligned('modal', r)
+    if (
+      Math.abs(
+        r.querySelector('small')!.getBoundingClientRect().right -
+          rows[0].querySelector('small')!.getBoundingClientRect().right,
+      ) > 1
+    )
+      issue('ragged skill column')
     measure('modal', r.querySelector('h3')!, r, tr(lang, moves[i].name))
     measure('modal description', r.querySelector('p')!, r, tr(lang, moves[i].desc))
   })
@@ -105,6 +119,7 @@ function check(id: HeroId, lang: Lang, show?: string) {
   width('combat panel', panel.querySelector('.mh-skills')!)
   panel.querySelectorAll<HTMLElement>('section').forEach((r, i) => {
     width('combat row', r)
+    rightAligned('combat', r)
     measure('combat', r.querySelector('b')!, r, tr(lang, moves[i].name))
     measure('combat description', r.querySelector('p')!, r, tr(lang, moves[i].desc))
   })

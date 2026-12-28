@@ -32,7 +32,7 @@ for (const mode of ['classic', 'duel', 'aram'] as const)
     for (const move of ['stick', 'go'] as const)
       test(id + ' keeps ' + move + ' and purchases, then releases players and bots on the same tick', () => {
         const { g, f, base, end, me, open, inside } = round(mode, team)
-        assert.equal(open, { duel: 6, classic: 10, aram: 15 }[mode])
+        assert.equal(open, { duel: 3, classic: 5, aram: 7 }[mode])
         const bots = f.roster.filter((u) => u.bot)
         assert.equal(bots.length, mode === 'duel' ? 1 : 9)
         g.input(me.id, { action: { type: 'buy', item: 'knife' } })

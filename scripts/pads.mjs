@@ -502,6 +502,8 @@ await playTest(
         g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
         me,
       )
+    await wait('[data-outcome=win] [data-continue]')
+    await press(A)
     await wait('[data-rematch]')
     assert.ok(await page.evaluate(() => window.pulses.some((p) => p.duration === 165)))
     await press(A)

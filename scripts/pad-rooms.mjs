@@ -155,19 +155,22 @@ await playTest(
           g.world.units.find((u) => u.kind === 'crystal' && u.team === 1),
           g.world.roster.find((u) => u.team === 0),
         )
-      await Promise.all(
-        [page, guest, tv].map((view) =>
-          view
-            .locator(view === tv ? '[data-report-exit]' : '[data-rematch]')
-            .waitFor({ timeout: 65000 }),
-        ),
-      )
+      await Promise.all([
+        page.locator('[data-outcome=win] [data-continue]').waitFor({ timeout: 65000 }),
+        guest.locator('[data-outcome=loss] [data-continue]').waitFor({ timeout: 65000 }),
+        tv.locator('[data-report-exit]').waitFor({ timeout: 65000 }),
+      ])
       await t.move('[data-report-export]')
       await checkLegend(tv, '.br-report')
       await shot('report', tv)
       await t.back()
       await t.wait('#menu [data-act=battlefields]')
+      await foreground(page)
+      await p.press(1)
+      await p.wait('[data-rematch]')
       await foreground(guest)
+      await g.press(1)
+      await g.wait('[data-rematch]')
       await g.move('[data-rematch]')
       await g.press(5)
       await g.wait('[data-result-tab="charts"][aria-pressed=true]')

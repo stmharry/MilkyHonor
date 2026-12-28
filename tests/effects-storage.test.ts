@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { Mesh, Scene } from 'three'
 import { Ink, gold } from '../src/view/effects/ink.ts'
 import { projectileHead } from '../src/view/effects/live.ts'
-import type { Shot } from '../src/sim/types.ts'
+import { HERO_IDS, type Shot } from '../src/sim/types.ts'
+import { primeAbilities } from '../src/view/effects/prepare.ts'
 
 test('effect points last for one frame and use separate storage for simultaneous scenes', () => {
   const left = new Ink(new Scene())
@@ -87,4 +88,30 @@ test('a homing correction can reuse its own position without modifying the snaps
   assert.deepEqual(current, shot.end)
   const still = { ...shot, end: { x: 3, z: 3 } }
   assert.deepEqual(projectileHead(still, current, 1, 0.05, current), still.end)
+})
+
+test('warming all kits yields between heroes without publishing a synthetic spell or replacing live buffers', () => {
+  const scene = new Scene()
+  const g = new Ink(scene)
+  const mesh = scene.getObjectByName('Spellwork')
+  assert.ok(mesh instanceof Mesh)
+  const position = mesh.geometry.getAttribute('position')
+  const version = position.version
+  const kits = new Set(HERO_IDS)
+  let count = 0
+  for (const _ of primeAbilities(g, kits)) {
+    assert.equal(mesh.geometry.drawRange.count, 0)
+    assert.equal(mesh.geometry.getAttribute('position'), position)
+    assert.equal(position.version, version)
+    count++
+  }
+  assert.equal(count, kits.size + 1)
+  g.begin(false)
+  const scratch = g.at(1, 1)
+  g.end()
+  assert.equal(mesh.visible, false)
+  g.begin(true)
+  assert.equal(g.at(3, 5), scratch)
+  g.dispose()
+  assert.equal(scene.getObjectByName('Spellwork'), undefined)
 })

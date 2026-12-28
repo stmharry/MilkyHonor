@@ -1,4 +1,5 @@
 import type { Duck } from './music.ts'
+import { finish, type Buffers, type Synthesis } from './sfx/warm.ts'
 import { audioWait } from './audio-wait.ts'
 
 // The order matches sprite-manifest.json. The short sub transient is always synthesized.
@@ -70,7 +71,7 @@ const pi2 = 2 * Math.PI
 
 // One buffer per cue per context. Equal-timbre families use different fundamentals,
 // envelopes and transient patterns. No timer or per-sample work during playback.
-function synth(ctx: BaseAudioContext, key: Key) {
+function* synth(ctx: Buffers, key: Key): Synthesis {
   const [kind, d, f] = presets[key],
     sr = 24000,
     b = ctx.createBuffer(1, Math.round(d * sr), sr)
@@ -81,6 +82,7 @@ function synth(ctx: BaseAudioContext, key: Key) {
     max = 0.01,
     seed = Math.floor(f * 71 + 1000 * d)
   for (let i = 0; i < x.length; i++) {
+    if (i && !(i % 1024)) yield
     seed = (Math.imul(seed, 1664525) + 1013904223) | 0
     const t = i / sr,
       u = t / d,
@@ -162,7 +164,10 @@ function synth(ctx: BaseAudioContext, key: Key) {
     x[i] = v * env * Math.min(1, i / 14, (x.length - 1 - i) / 91)
     max = Math.max(max, Math.abs(x[i]))
   }
-  for (let i = 0; i < x.length; i++) x[i] *= (kind === 'bell' || kind === 'rubber' ? 0.36 : 0.64) / max
+  for (let i = 0; i < x.length; i++) {
+    if (!(i % 1024)) yield
+    x[i] *= (kind === 'bell' || kind === 'rubber' ? 0.36 : 0.64) / max
+  }
   return b
 }
 
@@ -206,6 +211,51 @@ export function ceiling(ctx: AudioContext, destination: AudioNode, knee: number,
 // verified sprite across a context replacement, never its nodes or voices.
 export type Sprite = { audio: AudioBuffer; meta: Bank; origin: number }
 
+// Fetching compressed bytes needs neither a device nor an activation gesture.
+// A failed speculative request can be retried when playback is unlocked.
+export class SpriteSource {
+  private pending?: AbortController
+  private raw?: Promise<{ meta: Bank; bytes: ArrayBuffer } | undefined>
+
+  read(base = './audio/') {
+    if (this.raw) return this.raw
+    const request = (this.pending = new AbortController())
+    const timer = setTimeout(() => request.abort(), 10000)
+    return (this.raw = audioWait(this.fetch(base, request.signal), request.signal)
+      .catch(() => {
+        request.abort()
+        if (this.pending === request) this.raw = undefined
+        return undefined
+      })
+      .finally(() => {
+        clearTimeout(timer)
+        if (this.pending === request) this.pending = undefined
+      }))
+  }
+  clear() {
+    this.pending?.abort()
+    this.pending = undefined
+    this.raw = undefined
+  }
+  interrupt() {
+    if (this.pending) this.clear()
+  }
+  private async fetch(base: string, signal: AbortSignal) {
+    const get = async (file: string) => {
+      const r = await fetch(base + file, { signal })
+      if (!r.ok) throw Error('sprite HTTP ' + r.status)
+      return r
+    }
+    const [meta, bytes] = await Promise.all([
+      get('sprite-manifest.json').then((r) => r.json() as Promise<Bank>),
+      get('sfx-sprite.mp3').then((r) => r.arrayBuffer()),
+    ])
+    if (bytes.byteLength !== 322272 || !meta || Object.keys(meta).length !== 45)
+      throw Error('unexpected bank')
+    return { meta, bytes }
+  }
+}
+
 export class Hybrid {
   private ctx: AudioContext
   private out: AudioNode
@@ -220,7 +270,14 @@ export class Hybrid {
   private paused = false
   private loaded?: Promise<boolean>
   private random: () => number
-  constructor(ctx: AudioContext, master: GainNode, random = Math.random, private readonly duck?: Duck, sprite?: Sprite) {
+  constructor(
+    ctx: AudioContext,
+    master: GainNode,
+    random = Math.random,
+    private readonly duck?: Duck,
+    sprite?: Sprite,
+    private readonly source = new SpriteSource(),
+  ) {
     this.ctx = ctx
     this.random = random
     this.bank = sprite
@@ -236,35 +293,32 @@ export class Hybrid {
   load(base = './audio/') {
     if (this.loaded) return this.loaded
     if (this.bank || this.abort.signal.aborted) return (this.loaded = Promise.resolve(!!this.bank))
+    if (this.ctx.state !== 'running') return Promise.resolve(false)
     const request = (this.loading = new AbortController())
     const timer = setTimeout(() => request.abort(), 10000)
     return (this.loaded = audioWait(this.fetchBank(base, request.signal), request.signal)
       .catch(() => false)
       .finally(() => {
         clearTimeout(timer)
-        if (this.loading === request) this.loading = undefined
+        if (this.loading === request) {
+          this.loading = undefined
+          this.source.clear()
+        }
       }))
   }
   interrupt() {
+    this.source.interrupt()
     this.loading?.abort()
     this.loading = undefined
     if (!this.bank) this.loaded = undefined
   }
   private async fetchBank(base: string, signal: AbortSignal) {
-    const get = async (file: string) => {
-      const r = await fetch(base + file, { signal })
-      if (!r.ok) throw Error('sprite HTTP ' + r.status)
-      return r
-    }
-    const [meta, bytes] = await Promise.all([
-      get('sprite-manifest.json').then((r) => r.json() as Promise<Bank>),
-      get('sfx-sprite.mp3').then((r) => r.arrayBuffer()),
-    ])
-    if (signal.aborted) return false
-    if (bytes.byteLength !== 322272 || !meta || Object.keys(meta).length !== 45)
-      throw Error('unexpected bank')
-    const audio = await this.ctx.decodeAudioData(bytes)
-    if (signal.aborted || this.ctx.state === 'closed') return false
+    const raw = await this.source.read(base)
+    if (!raw || signal.aborted || this.ctx.state !== 'running') return false
+    const { meta, bytes } = raw
+    // Native decode detaches its input. Keep a retryable copy until validated.
+    const audio = await this.ctx.decodeAudioData(bytes.slice(0))
+    if (signal.aborted || this.ctx.state !== 'running') return false
     const origin = originOf(audio)
     let end = 0
     for (const key of Object.keys(presets) as Key[]) {
@@ -286,13 +340,32 @@ export class Hybrid {
     }
     if (Math.abs(end - 26.641) > 0.0001 || origin + end > audio.duration) throw Error('mismatched bank')
     this.bank = { audio, meta, origin }
-    this.cache.clear()
+    for (const key of this.cache.keys()) if (key !== 'sub') this.cache.delete(key)
     return true
+  }
+  static bass(buffers: Buffers) {
+    return synth(buffers, 'sub')
+  }
+  useBass(buffer: AudioBuffer) {
+    if (!this.cache.has('sub')) this.cache.set('sub', buffer)
+  }
+  private *prime(key: Key) {
+    if (this.cache.has(key) || (key !== 'sub' && this.bank)) return
+    const buffer = yield* synth(this.ctx, key)
+    // A live cue or completed decode may have won the race between slices.
+    if (!this.cache.has(key) && (!this.bank || key === 'sub')) this.cache.set(key, buffer)
+    yield
+  }
+  *primeFallback() {
+    for (const key of Object.keys(presets) as Key[]) {
+      if (this.bank) return
+      yield* this.prime(key)
+    }
   }
   private procedural(key: Key) {
     let b = this.cache.get(key)
     if (!b) {
-      b = synth(this.ctx, key)
+      b = finish(synth(this.ctx, key))
       this.cache.set(key, b)
     }
     return b

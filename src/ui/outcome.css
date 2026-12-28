@@ -1,0 +1,129 @@
+/* Keep the crystal and its sparks in an untinted window between the two fades. */
+[data-outcome] {
+  --foil: #ffdc81;
+  --bronze: #b66a26;
+  --glint: #abfff8;
+  --jewel: #18deda;
+  --shade: #094465;
+  --ink-rgb: 4 32 50;
+  --bloom: #25cddc42;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  height: 100dvh;
+  padding: calc(var(--safe-top) + 4dvh) var(--safe-right) calc(var(--safe-bottom) + 7dvh)
+    var(--safe-left);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  overflow: hidden;
+  pointer-events: auto;
+  touch-action: none;
+  background:
+    radial-gradient(ellipse 42% 24% at 50% 15%, var(--bloom), transparent),
+    linear-gradient(
+      rgb(var(--ink-rgb) / 90%),
+      rgb(var(--ink-rgb) / 70%) 22%,
+      transparent 45%,
+      transparent 69%,
+      rgb(var(--ink-rgb) / 82%)
+    ),
+    radial-gradient(ellipse at 50% 56%, transparent 36%, rgb(var(--ink-rgb) / 47%));
+}
+
+[data-outcome='loss'] {
+  --foil: #ffae76;
+  --bronze: #b33b20;
+  --glint: #ffc798;
+  --jewel: #f43e27;
+  --shade: #68162b;
+  --ink-rgb: 49 16 36;
+  --bloom: #f4472447;
+}
+[data-outcome] header {
+  display: grid;
+  justify-items: center;
+  font-size: min(calc(var(--safe-height) * 0.01), calc(var(--safe-width) * 0.0115), 13px);
+  filter: drop-shadow(0 0.45em 0.22em rgb(var(--ink-rgb) / 90%))
+    drop-shadow(0 0 1em rgb(var(--ink-rgb) / 85%));
+}
+[data-outcome] svg {
+  width: 80em;
+  height: 16em;
+  overflow: visible;
+}
+[data-outcome] h1 {
+  color: var(--foil);
+  font: 900 12em/1.16 Cloudrise, sans-serif;
+  letter-spacing: 0.2em;
+  padding-left: 0.2em;
+  white-space: nowrap;
+  -webkit-text-stroke: 0.022em currentColor;
+}
+[data-outcome][lang='en'] h1 {
+  font-family: var(--display);
+  letter-spacing: 0.075em;
+  padding-left: 0.075em;
+  -webkit-text-stroke: 0;
+}
+@media (forced-colors: none) {
+  [data-outcome] h1 {
+    background: linear-gradient(#fffdf0 18%, #fff4cb 38%, var(--foil) 61%, var(--bronze) 81%, var(--foil) 88%);
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    -webkit-text-stroke-color: var(--foil);
+  }
+}
+
+[data-outcome] [data-continue] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: clamp(180px, 39dvh, 326px);
+  min-height: clamp(var(--tap), 8dvh, 70px);
+  padding-inline: 1em;
+  border: 2px solid #ffefbc;
+  border-radius: var(--ui-radius);
+  color: var(--ui-primary-text);
+  background: var(--ui-primary);
+  box-shadow:
+    inset 0 0 0 1px #aa631c,
+    inset 0 2px 0 1px #fffce0,
+    inset 0 -4px 0 1px #c47732,
+    0 0 0 2px rgb(var(--ink-rgb)),
+    0 5px 16px rgb(var(--ink-rgb) / 70%);
+  font: 800 clamp(17px, 3dvh, 26px)/1.2 var(--body);
+  text-shadow: 0 1px #fff5be;
+}
+[data-outcome] [data-continue]::before,
+[data-outcome] [data-continue]::after {
+  content: '';
+  width: 0.37em;
+  height: 0.37em;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--jewel) 50%, var(--shade) 51%);
+  box-shadow: 0 0 0 1px #9f541c, 0 0 0 2px #fff5bd;
+}
+[data-outcome] [data-continue]:active {
+  transform: translateY(2px) scale(0.98);
+  filter: brightness(0.94);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-outcome] header {
+    animation: outcome-reveal 480ms cubic-bezier(0.17, 0.77, 0.23, 1);
+  }
+  @keyframes outcome-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(-1.6dvh) scale(0.93);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-outcome] [data-continue] {
+    transition: none;
+  }
+}

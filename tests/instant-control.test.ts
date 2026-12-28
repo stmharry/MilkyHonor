@@ -49,6 +49,7 @@ function setup(t: TestContext, online = true) {
   let upright = false
   const doc = Object.assign(new EventTarget(), {
     createElement: () => new ElementStub(),
+    createTextNode: (data: string) => ({ data }),
     body: { hasAttribute: (name: string) => name === 'data-rotate' && upright },
   })
   const pad = {

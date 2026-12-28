@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { openingGate } from '../src/sim/rules.ts'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 
@@ -121,7 +122,7 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       await tap(button)
       await page.locator('.mh-root').waitFor()
       await ready()
-      await until(() => seat.frame?.time > 6, 'gate open', 45)
+      await until(() => seat.frame?.time > openingGate('duel'), 'gate open', 45)
       const game = games.at(-1).g
       const self = game.world.roster.find((u) => u.id === seat.id)
       const count = seat.sockets

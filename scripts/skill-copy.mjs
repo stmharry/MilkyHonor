@@ -72,6 +72,8 @@ try {
     checked += 54
     if (width === 320 || width === 844) {
       for (const [hero, lang, show] of [
+        ['fish', 'tw', 'home'],
+        ['fish', 'tw', 'hud'],
         ['powder', 'en', 'home'],
         ['dog', 'en', 'hud'],
         ['little', 'tw', 'recap'],
@@ -84,7 +86,7 @@ try {
           [hero, lang, show],
         )
         await page.screenshot({
-          path: join(out, width + '-' + show + '.png'),
+          path: join(out, width + '-' + (hero === 'fish' ? 'fish-' : '') + show + '.png'),
           scale: 'css',
           animations: 'disabled',
         })

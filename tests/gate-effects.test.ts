@@ -88,7 +88,8 @@ function audio(mode: Mode) {
   // Observe requests before mixer debounce, as duplicate requests can be masked.
   Object.assign(sfx, {
     context: { state: 'running' },
-    mix: { play: (cue: string) => played.push(cue), reset() {}, mute() {} },
+    preload() {},
+    mix: { play: (cue: string) => played.push(cue), reset() {}, mute() {}, interrupt() {} },
   })
   return { sfx, played, paint: (time: number) => sfx.update(at(time), me) }
 }

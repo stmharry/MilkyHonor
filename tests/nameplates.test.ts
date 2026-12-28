@@ -1,54 +1,209 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fitPlate, type Plate } from '../src/view/nameplates.ts'
+import type { Frame, Kind, Unit, Vec } from '../src/sim/types.ts'
+import { unit } from '../src/sim/units.ts'
+import type { Battle } from '../src/view/battle.ts'
+import { Overlay, type Label } from '../src/view/field-overlay.ts'
+import { placeChampion } from '../src/view/nameplates.ts'
 
-test('a small minion bar yields to the name, not just the hero health meter', () => {
-  const hero = { x: 250, y: 96, w: 124, h: 34 }
-  const shelf = [hero]
-  const bar = { x: 280, y: 76, w: 34, h: 17 }
-  assert.equal(fitPlate(bar, shelf, 1, 844, 0, 8), false)
-  bar.y = 61
-  assert.equal(fitPlate(bar, shelf, 1, 844, 0, 8), true)
-  bar.y = 113
-  assert.equal(fitPlate(bar, shelf, 1, 844, 0, 8), true)
-})
-
-test('the closest horizontal space clears the full hat count on either edge', () => {
-  for (const edge of [0, 728]) {
-    const direct = edge ? -1 : 1
-    const plate = { x: edge + 118 * direct, y: 120, w: 124, h: 34 }
-    const shelf = [{ ...plate, x: edge }]
-    assert.equal(fitPlate(plate, shelf, 1, 852, 91, 18), true)
-    assert.equal(plate.x, edge + 125 * direct)
-    assert.equal(plate.y, 120)
-    assert.ok(plate.x >= 0 && plate.x + plate.w <= 852)
+test('only viewport edges can shift the projected anchor', () => {
+  const screen = { width: 568, height: 320 }
+  const plate = { x: 0, y: 0, w: 0, h: 0 }
+  for (const size of [0.81, 1, 1.26]) {
+    for (const gold of [0, 120]) {
+      for (const x of [0, 120, 220.5, 568]) {
+        for (const y of [-20, 90, 160, 318]) {
+          placeChampion(plate, x, y, 76 * size, size, gold, screen)
+          assert.ok(plate.x >= 0 && plate.x + plate.w <= screen.width)
+          if (!x) assert.equal(plate.x, 0)
+          else if (x === screen.width) assert.equal(plate.x + plate.w, screen.width)
+          else assert.equal(plate.x + 62 * size, x)
+          assert.equal(plate.y, y < 0 ? (gold ? 21 : 19) * size : y > 300 ? 320 - 15 * size : y)
+        }
+      }
+    }
   }
 })
 
-test('crowds keep the self plate fixed, skip an impossible placement and reuse empty slots', () => {
-  const first = { x: 361, y: 130, w: 124, h: 34 }
-  const plates: Plate[] = []
-  for (let i = 0; i < 4; i++) {
-    const next = { ...first }
-    assert.ok(fitPlate(next, plates, i, 844, 90, 18))
-    assert.equal(next.y, first.y - i * 35)
-    plates.push(next)
+function label(id: number, kind: Kind, x: number, z: number, height = 2): Label {
+  const u = unit(id, kind, id <= 5 ? 0 : 1, { x, z })
+  if (kind === 'hero') {
+    u.hero = 'tea'
+    u.name = 'Player ' + id
+    u.level = id
+    u.hats = 22 + id
+    u.state.streak = 3
   }
-  assert.equal(fitPlate({ ...first }, plates, 4, 844, 90, 18), false)
-  const again = { ...first }
-  assert.ok(fitPlate(again, plates, 0, 844, 90, 18))
-  assert.deepEqual(again, first)
-  assert.deepEqual(plates[0], first)
+  u.stats.hp = 1000
+  u.hp = 500
+  u.shield = 100
+  u.stats.mp = 100
+  u.mp = 50
+  return { x, z, height, u }
+}
+
+type Draw = { value: string; x: number; y: number; w?: number }
+function withOverlay(
+  run: (overlay: Overlay, battle: Battle, ink: Draw[], fonts: string[], gradients: number[]) => void,
+) {
+  const draws: Draw[] = []
+  const fonts: string[] = []
+  const gradients: number[] = []
+  const c = {
+    fillStyle: '',
+    set font(value: string) {
+      fonts.push(value)
+    },
+    fillText(value: string, x: number, y: number) {
+      draws.push({ value, x, y })
+    },
+    fillRect(x: number, y: number, w: number) {
+      draws.push({ value: this.fillStyle, x, y, w })
+    },
+    createRadialGradient(w: number) {
+      gradients.push(w)
+      return { addColorStop() {} }
+    },
+    clearRect() {
+      draws.length = 0
+    },
+    lineTo() {
+      assert.fail('unexpected nameplate tether')
+    },
+    save() {},
+    restore() {},
+    setTransform() {},
+    strokeText() {},
+    beginPath() {},
+    roundRect() {},
+    arc() {},
+    fill() {},
+    stroke() {},
+  }
+  const b = {
+    arena: { width: 80, height: 80, brush: [] },
+    team: 0,
+    surface: { width: 970, height: 630, gl: { domElement: { after() {} } } },
+    screen(p: Vec, height: number, out: { x: number; y: number }) {
+      out.x = p.x
+      out.y = p.z - height * 10
+      return out
+    },
+  } as unknown as Battle
+  Object.defineProperty(globalThis, 'devicePixelRatio', { configurable: true, value: 1 })
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ getContext: () => c, remove() {} }) },
+  })
+  try {
+    const overlay = new Overlay(b, 'en')
+    run(overlay, b, draws, fonts, gradients)
+    overlay.dispose()
+  } finally {
+    Reflect.deleteProperty(globalThis, 'document')
+    Reflect.deleteProperty(globalThis, 'devicePixelRatio')
+  }
+}
+
+test('ten overlapping champions keep every part fixed through repeated frames, movement and lost vision', () => {
+  withOverlay((overlay, _, ink) => {
+    const labels = Array.from({ length: 10 }, (_, i) => label(i + 1, 'hero', 470 + i, 300 - i, 3 - i * 0.2))
+    const me = labels[0].u
+    me.target = 5
+    const frame = { events: [], time: 10, roster: labels.map((at) => at.u) } as unknown as Frame
+    const draw = (list: Label[], own?: Unit) => overlay.draw(frame, own, list, null, 'full')
+    for (let tick = 0; tick < 30; tick++) {
+      const tv = tick % 3 === 0
+      const visible = tick % 4 ? labels : labels.filter((at) => at.u.id !== 6)
+      const ordered = visible.filter((at) => tv || at.u !== me)
+      if (!tv) ordered.push(labels[0])
+      draw(tick % 2 ? visible : [...visible].reverse(), tv ? undefined : me)
+      const by = (value: string) => ink.filter((d) => d.value === value)
+      assert.deepEqual(
+        ink.filter((d) => d.value.startsWith('Player')).map((d) => d.value),
+        ordered.map((at) => at.u.name),
+      )
+      const health = by('#582e32'),
+        shield = by('#fff8d3'),
+        resource = by('#47b4ff'),
+        coins = by('+120')
+      for (const parts of [health, shield, resource, coins]) assert.equal(parts.length, ordered.length)
+      assert.equal(by('#ffde92').length, tv ? 0 : 1)
+      for (const [i, at] of ordered.entries()) {
+        const width = at.u === me && !tv ? 88 : 76
+        const x = at.x - width / 2
+        const y = Math.round(at.z - 10 * at.height - 24)
+        assert.deepEqual(health[i], { value: '#582e32', x, y, w: width })
+        assert.deepEqual(shield[i], { value: '#fff8d3', x: at.x, y, w: width * 0.1 })
+        assert.deepEqual(resource[i], { value: '#47b4ff', x, y: y + 7, w: width / 2 })
+        assert.deepEqual(by(at.u.name), [{ value: at.u.name, x: at.x - 9, y: y - 3 }])
+        const level = String(at.u.level)
+        assert.deepEqual(by(level), [{ value: level, x: x - 7, y: y + 4 }])
+        if (i + 1 < ordered.length) assert.ok(ink.indexOf(by(level)[0]) < ink.indexOf(health[i + 1]))
+        assert.deepEqual(coins[i], { value: '+120', x: x + width + 33.5, y: y + 6 })
+        const hats = '×' + at.u.hats
+        assert.deepEqual(by(hats), [{ value: hats, x: x + width + 34, y: y - 6 }])
+      }
+      labels[9].x += tick % 2 ? -1 : 1
+    }
+    draw([])
+    assert.deepEqual(ink, [])
+    const hidden = labels[9]
+    hidden.u.x = hidden.u.z = -1
+    draw([hidden])
+    assert.deepEqual(ink, [])
+  })
 })
 
-test('small lateral adjustments clear a face without losing a plate in a packed crowd', () => {
-  const bar = { x: 240, y: 90, w: 124, h: 34 }
-  const face = { x: 350, y: 98, w: 28, h: 18 }
-  assert.ok(fitPlate(bar, [], 0, 844, 91, 18, [face], 1))
-  assert.equal(bar.y, 90)
-  assert.equal(bar.x + bar.w, face.x - 1)
-  const blocked = { x: 0, y: 200, w: 844, h: 180 }
-  const previous = { ...bar }
-  assert.ok(fitPlate(bar, [], 0, 844, 91, 18, [blocked], 1))
-  assert.deepEqual(bar, previous)
+test('small units, structures and bosses, then champions each paint in projected depth order', () => {
+  withOverlay((overlay, _, ink) => {
+    const labels = [
+      label(1, 'hero', 401, 200),
+      label(2, 'tower', 402, 290),
+      label(3, 'red', 403, 360),
+      label(4, 'tyrant', 404, 300, 5),
+      label(5, 'hero', 405, 215, 5),
+      label(6, 'melee', 406, 350),
+    ]
+    labels[2].u.team = labels[3].u.team = 2
+    const f = { events: [], time: 10 } as unknown as Frame
+    overlay.draw(f, undefined, labels, null, 'full')
+    assert.deepEqual(
+      ink.filter((d) => d.value === '#582e32').map((d) => d.x + d.w! / 2),
+      [406, 403, 404, 402, 405, 401],
+    )
+  })
+})
+
+test('exact ties keep a stable order with the lock and then the player on top', () => {
+  withOverlay((overlay, _, ink) => {
+    const labels = [4, 3, 2, 1].map((id) => label(id, 'hero', 400, 220))
+    const me = labels[0].u
+    me.target = 1
+    const f = { events: [], time: 10 } as unknown as Frame
+    for (const list of [labels, [...labels].reverse()]) {
+      overlay.draw(f, me, list, null, 'full')
+      assert.deepEqual(
+        ink.filter((d) => d.value.startsWith('Player')).map((d) => d.value),
+        ['Player 2', 'Player 3', 'Player 1', 'Player 4'],
+      )
+    }
+  })
+})
+
+test('loading primes combat fonts and reuses the low-health gradient until resize', () => {
+  withOverlay((overlay, b, ink, fonts, gradients) => {
+    overlay.warm()
+    assert.ok(fonts.includes('italic 900 17px system-ui') && fonts.includes('italic 900 28px system-ui'))
+    assert.deepEqual(ink, [])
+    assert.equal(gradients.length, 1)
+    const at = label(1, 'hero', 400, 200)
+    at.u.hp = 10
+    const draw = () => overlay.draw({ events: [], time: 10 } as unknown as Frame, at.u, [at], null, 'full')
+    draw()
+    assert.equal(gradients.length, 1)
+    b.surface.width = 800
+    draw()
+    assert.equal(gradients.length, 2)
+  })
 })

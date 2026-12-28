@@ -131,22 +131,19 @@ test('an activating pick can finish resuming during load and failed requests are
 test('decoded picks use a bounded least-recently-used cache across scenes', async (t) => {
   const { voices, requests } = fixture(t)
 
-  for (const hero of ['soy','sigma','frog','powder'] as const) {
+  // Refresh Soy just before filling seven of eight slots with Frog.
+  for (const hero of ['soy', 'sigma', 'soy'] as const) {
     voices.select(hero)
     await flush()
-    if (hero==='frog' || hero==='powder') voices.preload(hero)
-    await flush()
     voices.reset()
-    if(hero==='frog'){
-      // Refresh Soy before filling the cache with the next hero's two combat takes.
-      voices.select('soy')
-      await flush()
-      voices.reset()
-    }
   }
+  voices.preload('frog')
+  await flush()
+  assert.equal(voices['cache'].size, 8)
+  voices.reset()
   // Cycle past Sigma’s second pick and ask for the evicted first take again.
-  for(const id of ['soy','sigma','sigma'] as const){
-    voices.select(id)
+  for (const hero of ['soy', 'sigma', 'sigma'] as const) {
+    voices.select(hero)
     await flush()
     voices.reset()
   }
@@ -196,7 +193,7 @@ for (const hero of CURATED_VOICE_HEROES) {
       started.at(-1)!.onended!()
       voices.preload(hero)
       await flush()
-      assert.equal(requests.length, round === 0 ? 3 : count - (round === 1 && count === 7 ? 1 : 0))
+      assert.equal(requests.length, count)
       voices.update(frame(0), local)
       voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
       await flush()

@@ -7,6 +7,8 @@ import type { Frame, Session, Team, Vec } from './sim/types.ts'
 import { currentPad } from './ui/gamepad.ts'
 import { Control } from './ui/control.ts'
 import { popups } from './ui/dialog.ts'
+import { rotating } from './ui/orient.ts'
+import { showOutcome } from './ui/outcome.ts'
 import { settings } from './ui/settings.ts'
 import { Haptics } from './ui/haptics.ts'
 import { Hud } from './ui/hud.ts'
@@ -18,6 +20,7 @@ import type { Surface } from './view/surface.ts'
 type MatchOptions = {
   loading: Loading
   host: HTMLElement
+  panels: HTMLElement
   surface: Surface
   sound: Sound
   session: Session
@@ -31,6 +34,7 @@ type MatchOptions = {
 export function mountMatch({
   loading,
   host,
+  panels,
   surface,
   sound,
   session,
@@ -40,7 +44,12 @@ export function mountMatch({
   canHear,
   finish,
 }: MatchOptions) {
-  const me = () => session.frame.roster.find((u) => u.id === session.id)!
+  // Keep the authoritative last snapshot through a disconnect or a long
+  // pause on the crest. The host may have already retired the room.
+  let terminal: Frame | undefined
+  let dismissOutcome: (() => void) | undefined
+  const ended = () => !!terminal || session.frame.winner !== null
+  const me = () => (terminal ?? session.frame).roster.find((u) => u.id === session.id)!
   const team = me().team as Team
   const field = new Battle(surface, session.arena, team, prefs.lang, sound.effects)
   loading.terrainReady()
@@ -80,6 +89,7 @@ export function mountMatch({
     me,
     frame: () => session.frame,
     send(input) {
+      if (ended()) return
       if (input.go) field.mark(input.go, session.frame.time)
       session.input(input)
     },
@@ -93,14 +103,14 @@ export function mountMatch({
     aim: (a) => {
       field.aim = a
     },
-    blocked: () => modal || over || popups.open,
+    blocked: () => modal || ended() || popups.open,
     modal: (v, shop) => {
       modal = v
       shopping = v && !!shop
     },
-    shopOpen: () => shopping && !over && !popups.open,
+    shopOpen: () => shopping && !ended() && !popups.open,
     menu: () => {
-      if (!modal && !over && !popups.open) settings(surface, sound, back, online)
+      if (!modal && !ended() && !popups.open) settings(surface, sound, back, online)
     },
     sound: (id) => sound.effects.play(id),
     toast,
@@ -115,28 +125,43 @@ export function mountMatch({
     // A slow render can span several host updates. Consume confirmed casts
     // on receipt, including while muted, so a later draw never replays one.
     session.onSnapshot = (frame, self) => {
+      if (terminal) return
       gold.observe(frame)
       haptics.update(frame, b)
       if (canHear()) sound.heroes.update(frame, self)
     }
   }
-  const escape = (e: KeyboardEvent) => {
+  function confirm() {
+    if (!terminal || !dismissOutcome || over || rotating()) return
+    over = true
+    dismissOutcome()
+    dismissOutcome = undefined
+    finish(terminal, gold.points)
+  }
+  const keydown = (e: KeyboardEvent) => {
+    if (ended() && !over && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      if (!e.repeat && !e.isComposing) confirm()
+      return
+    }
     if (!e.defaultPrevented && e.key === 'Escape' && !b.blocked()) {
       e.preventDefault()
       b.menu()
     }
   }
-  window.addEventListener('keydown', escape)
+  window.addEventListener('keydown', keydown)
   return {
     prepare: () => field.prepare(session.frame, loading.warm),
     draw(dt: number) {
       if (over) return
       const paused = !online && popups.open
-      const pad = currentPad()
-      control.update(pad, hud.handlePad(pad))
-      if (!paused) session.advance(dt)
-      const frame = session.frame
-      if (!online) {
+      if (!ended()) {
+        const pad = currentPad()
+        control.update(pad, hud.handlePad(pad))
+        if (!paused) session.advance(dt)
+      }
+      const frame = terminal ?? session.frame
+      if (!online && !terminal) {
         gold.observe(frame)
         haptics.update(frame, b)
       }
@@ -176,8 +201,13 @@ export function mountMatch({
         respawning = down
         surface.gl.domElement.toggleAttribute('data-respawning', down)
       }
-      if (frame.winner !== null) {
-        if (popups.open) popups.close()
+      const continuing = !!terminal
+      if (frame.winner !== null && !terminal) {
+        terminal = frame
+        gold.observe(frame)
+        control.dispose()
+        hud.dispose()
+        for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
         sound.music.finish(frame.winner === team, sound.effects.audible)
       }
       const finished = field.draw(
@@ -188,20 +218,24 @@ export function mountMatch({
         session.feedback,
       )
       if (frame.winner === null) hud.update()
-      sound.effects.update(frame, player, session.feedback, panFor, sound.music.scoringResult)
-      sound.heroes.update(frame, player)
-      if (!finished) return
-      over = true
-      for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
-      gold.observe(frame)
-      finish(frame, gold.points)
+      if (!continuing) {
+        sound.effects.update(frame, player, session.feedback, panFor, sound.music.scoringResult)
+        sound.heroes.update(frame, player)
+      }
+      // #panels participates in the normal gamepad menu navigation, so
+      // only a fresh press of the configured confirm button can continue.
+      if (finished && !dismissOutcome)
+        dismissOutcome = showOutcome(panels, b.lang, frame.winner === team, confirm)
     },
     dispose() {
       if (respawning) surface.gl.domElement.removeAttribute('data-respawning')
       session.onSnapshot = undefined
-      window.removeEventListener('keydown', escape)
-      control.dispose()
-      hud.dispose()
+      window.removeEventListener('keydown', keydown)
+      dismissOutcome?.()
+      if (!terminal) {
+        control.dispose()
+        hud.dispose()
+      }
       sound.effects.endMatch()
       field.dispose()
       session.dispose()

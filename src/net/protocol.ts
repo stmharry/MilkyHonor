@@ -3,8 +3,8 @@ import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import { checkEvents, checkHeader, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v10 adds Mai, her active shake and fear to player and spectator snapshots.
-export const VERSION = 10
+// v11 shortens the opening gates shared by host simulation and client prediction.
+export const VERSION = 11
 export type Command =
   | { type: 'spectate'; code?: string; delay?: Delay }
   | { type: 'create'; mode: Mode; pick: PickConfig; difficulty?: PartyRules['difficulty'] }

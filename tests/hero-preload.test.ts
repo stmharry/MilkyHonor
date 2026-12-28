@@ -7,18 +7,27 @@ import { HeroVoices } from '../src/view/hero-voices.ts'
 
 const me = { id: 1, hero: 'frog', kind: 'hero' } as Unit
 const rival = { id: 2, hero: 'cat', kind: 'hero' } as Unit
-const clips = [voiceURLs('frog', 'ultimate')[0], voiceURLs('frog', 'kill')[0]]
-const nextUltimate = voiceURLs('frog', 'ultimate')[1]
+const ultimates = voiceURLs('frog', 'ultimate')
+const clips = [...ultimates, ...voiceURLs('frog', 'kill'), ...voiceURLs('frog', 'select')]
 const frame = (time: number, ...events: GameEvent[]) =>
   ({ tick: time * 20, time, winner: null, events, roster: [me, rival] }) as Frame
 const cast: GameEvent = { id: 1, type: 'cast', slot: 2, source: 1, team: 0, target: 0, x: 0, z: 0, time: 1 }
 
 function setup(t: TestContext) {
   const requests: string[] = [], started: string[] = [], signals: AbortSignal[] = []
+  const decoded: string[] = []
+  const network = { get: async (url: string) => new Response(url) }
   const audio = {
+    active: true,
     state: 'running',
     currentTime: 0,
-    decodeAudioData: async (bytes: ArrayBuffer) => new TextDecoder().decode(bytes),
+    decodeAudioData: async (bytes: ArrayBuffer) => {
+      const path = new TextDecoder().decode(bytes)
+      decoded.push(path)
+      // Like Web Audio, transfer ownership of the compressed input.
+      structuredClone(bytes, { transfer: [bytes] })
+      return path
+    },
     createBufferSource: () => ({
       buffer: '',
       connect() {},
@@ -28,88 +37,176 @@ function setup(t: TestContext) {
     }),
   }
   const bus = { context: audio as unknown as AudioContext, master: {} as GainNode }
-  const voices = new HeroVoices(() => bus)
+  const voices = new HeroVoices(() => audio.active ? bus : undefined)
   const fetch = globalThis.fetch
   globalThis.fetch = async (url, init) => {
     requests.push(String(url))
     signals.push(init!.signal!)
-    return new Response(String(url))
+    return network.get(String(url))
   }
   voices.setEnabled(true)
   t.after(() => {
     voices.dispose()
     globalThis.fetch = fetch
   })
-  return { audio, voices, started, requests, signals }
+  return { audio, bus, voices, started, requests, signals, decoded, network }
 }
 
-test('launch and a live cast share a decode, then only the used cycle warms another take', async (t) => {
-  const { audio, voices, requests, started } = setup(t)
-  let release!: () => void
-  const wait = new Promise<void>((resolve) => { release = resolve })
-  const decode = audio.decodeAudioData
-  audio.decodeAudioData = async (bytes) => {
-    await wait
-    return decode(bytes)
-  }
+test('launch fetches two at a time and warms one take per frame, with no work on cast', async (t) => {
+  const { voices, requests, started, decoded } = setup(t)
+  const frames: FrameRequestCallback[] = []
+  Object.defineProperty(globalThis, 'requestAnimationFrame', {
+    configurable: true,
+    value: (callback: FrameRequestCallback) => frames.push(callback),
+  })
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', {
+    configurable: true,
+    value: () => { frames.length = 0 },
+  })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'requestAnimationFrame')
+    Reflect.deleteProperty(globalThis, 'cancelAnimationFrame')
+  })
   voices.preload('frog')
   voices.preload('frog')
+  assert.deepEqual(requests, ultimates)
   voices.update(frame(0), me)
-  await flush()
+  for (let i = 0; i < clips.length; i++) {
+    voices.resumeWarm()
+    await flush()
+    assert.deepEqual(decoded, clips.slice(0, i + 1))
+    assert.equal(frames.length, i + 1 < clips.length ? 1 : 0)
+    frames.shift()?.(i * 16)
+  }
   assert.deepEqual(requests, clips)
-  assert.equal(started.length, 0)
+  assert.deepEqual(started, [])
   voices.update(frame(1, cast), me)
-  release()
-  await flush()
-  assert.deepEqual(requests, [...clips, nextUltimate])
   assert.deepEqual(started, [clips[0]])
-  assert.deepEqual([...voices['cache'].keys()].sort(), [...clips, nextUltimate].sort())
+  await flush()
   voices.reset()
   voices.preload('frog')
   await flush()
-  assert.deepEqual(requests, [...clips, nextUltimate])
+  assert.deepEqual(requests, clips)
+  assert.deepEqual(decoded, clips)
 })
 
-test('first available frame warms silently after unlock and unmute without replaying old events', async (t) => {
-  const { voices, audio, requests, started } = setup(t)
+for (const mode of ['absent', 'suspended']) {
+  test(mode + ' device still fetches once and unlock warms without replay', async (t) => {
+    const { voices, audio, requests, started, decoded } = setup(t)
+    audio.active = mode !== 'absent'
+    audio.state = 'suspended'
+    voices.setEnabled(true)
+    voices.preload('frog')
+    voices.update(frame(0), me)
+    await flush()
+    assert.deepEqual(requests, clips)
+    assert.deepEqual(decoded, [])
+    voices.update(frame(1, cast), me)
+    audio.active = true
+    audio.state = 'running'
+    voices.setEnabled(true)
+    voices.resumeWarm()
+    voices.resumeWarm()
+    voices.update(frame(1.05, cast), me)
+    await flush()
+    assert.deepEqual(decoded, clips)
+    assert.deepEqual(started, [])
+    voices.update(frame(2, { ...cast, id: 2, time: 2 }), me)
+    assert.deepEqual(started, [clips[0]])
+    assert.deepEqual(requests, clips)
+  })
+}
+
+test('a cast unlocking the device shares the first running decode within the freshness window', async (t) => {
+  const { voices, audio, requests, started, decoded } = setup(t)
   audio.state = 'suspended'
   voices.preload('frog')
   voices.update(frame(0), me)
   await flush()
-  voices.setEnabled(false)
   audio.state = 'running'
-  voices.preload('frog')
-  voices.update(frame(1, cast), me)
-  await flush()
-  assert.equal(requests.length, 0)
-  voices.setEnabled(true)
-  voices.update(frame(1.05, cast), me)
-  await flush()
-  assert.deepEqual(requests, clips)
-  assert.equal(voices['cache'].size, 2)
-  assert.equal(started.length, 0)
-})
-
-test('failed warmups stay quiet until a new cue retries the missing clip', async (t) => {
-  const { voices, audio, requests, started } = setup(t)
-  const decode = audio.decodeAudioData
-  audio.decodeAudioData = async () => { throw Error('unavailable') }
-  voices.update(frame(0), me)
-  await flush()
-  audio.decodeAudioData = decode
-  voices.update(frame(0.5), me)
-  await flush()
-  assert.deepEqual(requests, clips)
-  assert.equal(voices['cache'].size, 0)
+  voices.resumeWarm()
   voices.update(frame(1, cast), me)
   await flush()
   assert.deepEqual(started, [clips[0]])
-  assert.deepEqual(requests, [...clips, clips[0], nextUltimate])
+  assert.deepEqual(requests, clips)
+  assert.deepEqual(decoded, clips)
+})
+
+test('opt-out suppresses downloads until permission returns, with no queued play', async (t) => {
+  const { voices, requests, started, decoded } = setup(t)
+  voices.setEnabled(false)
+  voices.preload('frog')
+  voices.resumeWarm()
+  voices.update(frame(0), me)
+  voices.update(frame(1, cast), me)
+  await flush()
+  assert.deepEqual(requests, [])
+  voices.setEnabled(true)
+  voices.resumeWarm()
+  voices.update(frame(1.05, cast), me)
+  await flush()
+  assert.deepEqual(requests, clips)
+  assert.deepEqual(decoded, clips)
+  assert.deepEqual(started, [])
+})
+
+test('late responses cannot fetch, decode or replay a missed cast after mute', async (t) => {
+  const { voices, requests, signals, decoded, started, network } = setup(t)
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => { release = resolve })
+  const get = network.get
+  network.get = async (url) => {
+    await wait
+    return get(url)
+  }
+  voices.preload('frog')
+  voices.update(frame(0), me)
+  voices.update(frame(1, cast), me)
+  assert.deepEqual(requests, ultimates)
+  voices.setEnabled(false)
+  assert(signals.every((s) => s.aborted))
+  release()
+  await flush()
+  assert.deepEqual(decoded, [])
+  assert.deepEqual(started, [])
+  assert.deepEqual(requests, ultimates)
+  voices.setEnabled(true)
+  voices.resumeWarm()
+  await flush()
+  assert.deepEqual(decoded, clips)
+  assert.deepEqual(started, [])
+})
+
+test('a replaced context reuses compressed bytes and ignores the old native completion', async (t) => {
+  const { voices, bus, requests, started, audio, decoded } = setup(t)
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => { release = resolve })
+  const decode = audio.decodeAudioData
+  audio.decodeAudioData = async (bytes) => {
+    await decode(bytes)
+    await wait
+    return 'obsolete'
+  }
+  voices.preload('frog')
+  voices.update(frame(0), me)
+  await flush()
+  assert.deepEqual(decoded, [clips[0]])
+  voices.update(frame(1, cast), me)
+  bus.context = { ...audio, decodeAudioData: decode } as unknown as AudioContext
+  voices.resumeWarm()
+  await flush()
+  release()
+  await flush()
+  assert.deepEqual(requests, clips)
+  assert.deepEqual(decoded, [clips[0], ...clips])
+  assert.deepEqual(started, [])
+  voices.update(frame(2, { ...cast, id: 2, time: 2 }), me)
+  assert.deepEqual(started, [clips[0]])
 })
 
 for (const action of ['mute', 'reset', 'winner', 'gap', 'dispose']) {
   test(action + ' cancels warm and live consumers through a late decode', async (t) => {
-    const { voices, audio, signals, started } = setup(t)
+    const { voices, audio, signals, started, decoded } = setup(t)
     let release!: () => void
     const wait = new Promise<void>((resolve) => { release = resolve })
     const decode = audio.decodeAudioData
@@ -119,42 +216,103 @@ for (const action of ['mute', 'reset', 'winner', 'gap', 'dispose']) {
     }
     voices.preload('frog')
     voices.update(frame(0), me)
-    voices.update(frame(1, cast), me)
     await flush()
+    voices.update(frame(1, cast), me)
     if (action === 'mute') voices.setEnabled(false)
     if (action === 'reset') voices.reset()
     if (action === 'winner') voices.update({ ...frame(2), winner: 1 }, me)
     if (action === 'gap') voices.update(frame(4, cast), me)
     if (action === 'dispose') voices.dispose()
-    assert.equal(signals.length, 2)
+    assert.equal(signals.length, clips.length)
     assert.ok(signals.every((s) => s.aborted))
     release()
     await flush()
+    assert.deepEqual(decoded, [clips[0]])
     assert.equal(started.length, 0)
     assert.equal(voices['cache'].size, 0)
   })
 }
 
-test('an alternate with a stalled decoder expires and can be retried on the next cast', async (t) => {
-  const { voices, requests, started, signals, audio } = setup(t)
+test('a wedged decode expires, retries after sibling clips and never replays the stale cast', async (t) => {
+  const { voices, requests, started, audio, decoded } = setup(t)
   t.mock.timers.enable({ apis: ['setTimeout'] })
+  const decode = audio.decodeAudioData
+  audio.decodeAudioData = async (bytes) => {
+    await decode(bytes)
+    return new Promise<string>(() => {})
+  }
   voices.preload('frog')
   voices.update(frame(0), me)
   await flush()
-  const decode = audio.decodeAudioData
-  audio.decodeAudioData = () => new Promise<string>(() => {})
+  voices.update(frame(1, cast), me)
+  t.mock.timers.tick(351)
+  assert.equal(voices['current'], undefined)
+  audio.decodeAudioData = decode
+  t.mock.timers.tick(5000)
+  await flush()
+  assert.deepEqual(started, [])
+  assert.deepEqual(decoded, [...clips, clips[0]])
+  assert.equal(voices['pending'].size, 0)
+  voices.update(frame(2, { ...cast, id: 2, time: 2 }), me)
+  assert.deepEqual(started, [clips[0]])
+  assert.deepEqual(requests, clips)
+})
+
+test('a missing recording has bounded retries and a cast never starts new work', async (t) => {
+  const { voices, requests, started, network, decoded } = setup(t)
+  const get = network.get
+  network.get = async (url) => url === clips[0] ? new Response(null, { status: 503 }) : get(url)
+  voices.preload('frog')
+  voices.update(frame(0), me)
+  await flush()
+  assert.deepEqual(requests, [...clips, clips[0]])
+  assert.deepEqual(decoded, clips.slice(1))
+  voices.resumeWarm()
   voices.update(frame(1, cast), me)
   await flush()
-  assert.equal(requests.at(-1), nextUltimate)
-  assert.equal(signals.at(-1)?.aborted, false)
-  voices['current']!.source!.onended!({} as Event)
-  t.mock.timers.tick(5001)
-  assert.equal(signals.at(-1)?.aborted, true)
+  assert.deepEqual(started, [])
+  assert.deepEqual(requests, [...clips, clips[0]])
+  assert.deepEqual(decoded, clips.slice(1))
+})
+
+test('suspending the same device drops an interrupted cast and primes its take again', async (t) => {
+  const { voices, requests, audio, decoded, started } = setup(t)
+  const decode = audio.decodeAudioData
+  audio.decodeAudioData = async (bytes) => {
+    await decode(bytes)
+    return new Promise<string>(() => {})
+  }
+  voices.preload('frog')
+  voices.update(frame(0), me)
+  await flush()
+  voices.update(frame(1, cast), me)
+  audio.state = 'suspended'
+  voices.setEnabled(true)
   assert.equal(voices['pending'].size, 0)
   audio.decodeAudioData = decode
-  for (let i = 2; i < 7; i++) voices.update(frame(i), me)
-  voices.update(frame(7, { ...cast, id: 2, time: 7 }), me)
+  audio.state = 'running'
+  voices.resumeWarm()
   await flush()
-  assert.deepEqual(started, [clips[0], nextUltimate])
-  assert.equal(requests.filter((url) => url === nextUltimate).length, 2)
+  assert.deepEqual(decoded, [clips[0], ...clips])
+  assert.deepEqual(requests, clips)
+  assert.deepEqual(started, [])
+  voices.update(frame(2, { ...cast, id: 2, time: 2 }), me)
+  assert.deepEqual(started, [clips[0]])
+})
+
+test('one stalled download leaves the other lane free and retries at its deadline', async (t) => {
+  const { voices, requests, network, decoded, signals } = setup(t)
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const get = network.get
+  network.get = async (url) => url === clips[0] ? new Promise<Response>(() => {}) : get(url)
+  voices.preload('frog')
+  await flush()
+  assert.deepEqual(decoded, clips.slice(1))
+  assert.deepEqual(requests, clips)
+  network.get = get
+  t.mock.timers.tick(5001)
+  await flush()
+  assert(signals[0].aborted)
+  assert.deepEqual(requests, [...clips, clips[0]])
+  assert.deepEqual(decoded, [...clips.slice(1), clips[0]])
 })
