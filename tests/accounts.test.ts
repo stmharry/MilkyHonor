@@ -53,6 +53,7 @@ test('private snapshots preserve all slots, survive restart and isolate accounts
     updatedAt: 100,
     welcomeGranted: true,
     ranked: initialRanked(),
+    online: { matches: 0, wins: 0 },
   }
   assert.deepEqual(first, expected)
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).profile, expected.profile)
@@ -81,6 +82,7 @@ test('concurrent writes across instances have one winner and return it on every 
     updatedAt: 100,
     welcomeGranted: true,
     ranked: initialRanked(),
+    online: { matches: 0, wins: 0 },
   })
   const winner = await store.read(id)
   assert.equal(winner.revision, 1)
@@ -130,6 +132,13 @@ test('corruption cannot become a new account or be overwritten, and a repaired r
       { welcomeGranted: false },
       { ranked: { ...first.ranked, mmr: 5001 } },
       { ranked: { ...first.ranked, private: 'secret' } },
+      { online: null },
+      { online: { wins: 0 } },
+      { online: { matches: 1, wins: 2 } },
+      { online: { matches: -1, wins: 0 } },
+      { online: { matches: 2, wins: 1.5 } },
+      { online: { matches: Number.MAX_SAFE_INTEGER + 1, wins: 0 } },
+      { online: { matches: 1, wins: 0, private: 'secret' } },
       { claims: [0] },
       { received: [-1] },
       { results: null },

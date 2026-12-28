@@ -1,5 +1,7 @@
 import { tr, tx } from '../i18n.ts'
+import { account } from '../meta/account.ts'
 import { progress, ranks, tier } from '../meta/profile.ts'
+import { seasonRewards } from '../meta/season-rewards.ts'
 import type { Preference, QueueParty } from '../net/queue-types.ts'
 import type { Ranked } from '../progression.ts'
 import { LANES, type Lang } from '../sim/types.ts'
@@ -12,6 +14,7 @@ import { roomCode } from './lobby/address.ts'
 import type { HubOptions, HubView, QueueChoices } from './queue-contract.ts'
 import { rankCrest } from './rank-crest.ts'
 import { lanes, modes } from './words.ts'
+import '../meta/season-rewards.css'
 import './ranked.css'
 
 function insignia(lang: Lang, record?: Ranked) {
@@ -137,6 +140,7 @@ export function rankedHub(options: HubOptions): HubView {
         <button class="ui-btn ui-btn--danger" data-queue-leave hidden>${t('離開隊伍', 'Leave party', '离开队伍')}</button>
         <button class="ui-btn ui-btn--hero" data-queue-find data-confirm><span>${find}</span></button>
       </footer>
+      ${ranked ? `<div class="rq-rewards">${guest ? seasonRewards(lang, undefined, undefined, []) : ''}</div>` : ''}
     </section>
   </div>
   <div id="rq-ladder" ${ranked ? 'role="tabpanel" aria-labelledby="rq-board"' : ''} hidden></div>`
@@ -151,6 +155,26 @@ export function rankedHub(options: HubOptions): HubView {
   const count = get('.rq-count')
   const copy = button('copy')
   const retry = button('retry')
+
+  // Status and settlement can arrive in either order. Peak stars never decrease in S1.
+  let season: Ranked | undefined
+  let owner: string | undefined
+  let lastStrip = ''
+  function rewards(record?: Ranked) {
+    if (record && (!season || record.peakStars > season.peakStars)) season = record
+    const strip = seasonRewards(lang, season, account.online, account.owned)
+    if (strip === lastStrip) return
+    get('.rq-rewards').innerHTML = strip
+    lastStrip = strip
+  }
+  const stopRewards =
+    ranked && signedIn
+      ? account.subscribe(({ user }) => {
+          if (owner !== user?.id) season = undefined
+          owner = user?.id
+          rewards(account.ranked)
+        })
+      : undefined
 
   function notice(text: string) {
     message.textContent = text
@@ -248,6 +272,7 @@ export function rankedHub(options: HubOptions): HubView {
       if (ranked && signedIn) {
         reconnect = !!(state.activeMatchCode || state.ranked?.activeMatchCode)
         get('.rq-medal').innerHTML = insignia(lang, state.ranked)
+        rewards(state.ranked)
         controls()
       }
     } catch {
@@ -344,7 +369,8 @@ export function rankedHub(options: HubOptions): HubView {
   document.body.append(root)
   root.showModal()
   const initial = guest ? button(authEnabled ? 'login' : 'practice') : ranked ? action : button('create')
-  initial.focus()
+  initial.focus({ preventScroll: true })
+  initial.scrollIntoView({ block: 'nearest' })
   void status()
 
   return {
@@ -376,6 +402,7 @@ export function rankedHub(options: HubOptions): HubView {
     },
     dispose() {
       clearTimeout(refresh)
+      stopRewards?.()
       unmount?.()
       root.close()
       root.remove()

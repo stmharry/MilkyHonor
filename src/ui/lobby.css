@@ -680,6 +680,12 @@
   height: 1em;
   flex: none;
 }
+.ml-lobby .ml-pieces:has(> :nth-child(5)) {
+  display: grid;
+  grid-template-columns: repeat(3, 1em);
+  justify-items: center;
+  border-radius: var(--ui-radius);
+}
 .ml-lobby .ml-pieces .dye {
   flex: none;
   width: .85em;

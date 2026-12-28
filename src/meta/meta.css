@@ -214,6 +214,13 @@ dialog.mh-meta {
 .mh-meta .history .scroll {
   flex: 1;
 }
+.mh-rank .history [data-season-rewards] {
+  margin-bottom: var(--gap);
+}
+.mh-rank .history .empty {
+  height: auto;
+  padding-block: var(--pad);
+}
 .mh-meta .match {
   display: grid;
   grid-template-columns: auto 1.1fr 1fr 0.85fr auto;
@@ -1000,10 +1007,12 @@ dialog.mh-meta.mh-wardrobe {
 .mh-wardrobe .pose-controls {
   display: flex;
   gap: 4px;
+  max-width: 100%;
 }
 .mh-wardrobe .pose-controls button {
   padding: 0;
   width: var(--control);
+  flex: none;
 }
 .mh-wardrobe .pose-controls [data-wardrobe-pose] {
   width: clamp(var(--tap), 12vw, 6em);
@@ -1014,6 +1023,13 @@ dialog.mh-meta.mh-wardrobe {
   background: var(--ui-glass-pill);
   border: 1px solid var(--ui-rule);
   border-radius: var(--ui-pill-radius);
+}
+.mh-wardrobe .pose-controls :is([data-preview-recall], [data-preview-vfx]) {
+  flex: 0 1 auto;
+  width: 9em;
+  line-height: 1.1;
+  color: var(--ui-gold);
+  border-color: var(--ui-rim);
 }
 .mh-wardrobe .owned-filter {
   display: flex;
@@ -1037,8 +1053,12 @@ dialog.mh-meta.mh-wardrobe {
 }
 .mh-wardrobe .ui-tabs-bar button {
   min-width: var(--tap);
-  flex: 1 0 auto;
-  padding-inline: 0.4em;
+  flex: 1 1 auto;
+  padding-inline: 0.2em;
+  text-wrap: balance;
+}
+.mh-wardrobe .slot-short {
+  display: none;
 }
 .mh-wardrobe :is(.slot-art, .set-art, .piece-art) {
   display: flex;
@@ -1075,6 +1095,54 @@ dialog.mh-meta.mh-wardrobe {
   text-align: center;
   color: var(--ui-subtle);
   padding-block: var(--pad);
+  text-wrap: balance;
+  line-height: 1.6;
+}
+.mh-wardrobe .boutique[data-catalogue='recall'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mh-wardrobe .boutique[data-catalogue='signature'] {
+  grid-template-columns: minmax(0, 1fr) minmax(7em, 24%);
+}
+.mh-wardrobe [data-catalogue='signature'] .piece:not([data-look-item='none']) {
+  padding: var(--gap);
+  gap: var(--gap);
+}
+.mh-wardrobe [data-catalogue='signature'] [data-rarity='legendary'][aria-pressed='false'] {
+  background:
+    linear-gradient(120deg, color-mix(in srgb, var(--grade) 14%, transparent), transparent),
+    var(--ui-button);
+}
+.mh-wardrobe [data-catalogue='signature'] .piece:not([data-look-item='none']) .piece-art {
+  --size: clamp(44px, min(15dvh, 17cqw), 136px);
+}
+.mh-wardrobe .signature-owner {
+  display: block;
+  margin-bottom: 0.2em;
+}
+.mh-wardrobe .signature-owner + strong {
+  font: 800 clamp(14px, 3.2cqw, 28px)/1.25 var(--display);
+  color: var(--ui-gold);
+}
+.mh-wardrobe [data-catalogue='signature'] .piece[data-look-item='none'] {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+.mh-wardrobe .piece-info .locked,
+.mh-wardrobe .look-total .locked {
+  color: var(--ui-gold);
+}
+.mh-wardrobe .reward-hint {
+  display: block;
+  margin-top: 0.4em;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.mh-wardrobe .boutique:not([data-catalogue='signature']) .piece:has(.reward-hint) {
+  grid-column: 1 / -1;
+  gap: var(--gap);
+  padding-inline: var(--gap);
 }
 .mh-wardrobe .boutique button {
   min-height: clamp(60px, 10dvh, 116px);
@@ -1110,7 +1178,7 @@ dialog.mh-meta.mh-wardrobe {
   margin-top: 0.36em;
 }
 .mh-wardrobe .grade {
-  font-size: max(11px, 0.8em);
+  font-size: max(12px, 0.8em);
   padding: 0.12em 0.38em;
   border-radius: var(--ui-badge-radius);
   color: var(--grade);
@@ -1146,15 +1214,24 @@ dialog.mh-meta.mh-wardrobe {
   font-size: 1.14em;
 }
 
+@container (width < 690px) {
+  .mh-wardrobe .slot-art {
+    display: none;
+  }
+}
 @container (width < 500px) {
   .mh-wardrobe .boutique {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .mh-wardrobe .slot-art,
+  .mh-wardrobe .slot-full,
   .mh-wardrobe h2 svg {
     display: none;
   }
+  .mh-wardrobe .slot-short {
+    display: inline;
+  }
   .mh-wardrobe .ui-tabs-bar button {
+    font-size: clamp(12px, 3.4cqw, 15px);
     padding-inline: 0.1em;
   }
   .mh-wardrobe .look-total {
@@ -1190,8 +1267,16 @@ dialog.mh-meta.mh-wardrobe {
   .mh-wardrobe .owned-filter {
     gap: 0.2em;
   }
+}
+@container (width < 352px) {
+  .mh-wardrobe .ui-tabs-bar {
+    flex-wrap: wrap;
+  }
   .mh-wardrobe .ui-tabs-bar button {
-    flex-shrink: 1;
+    flex: 1 0 22%;
+  }
+  .mh-wardrobe .boutique[data-catalogue='signature'] {
+    grid-template-columns: 1fr;
   }
 }
 @media (max-height: 600px), (max-width: 760px) {
@@ -1201,6 +1286,15 @@ dialog.mh-meta.mh-wardrobe {
   }
   .mh-wardrobe .pose-controls [data-wardrobe-pose] {
     width: var(--tap);
+  }
+  .mh-wardrobe .pose-controls :is([data-preview-recall], [data-preview-vfx]) {
+    font-size: 12px;
+  }
+  .mh-wardrobe .surface {
+    overflow-y: auto;
+  }
+  .mh-wardrobe .boutique {
+    min-height: var(--tap);
   }
 }
 @media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {

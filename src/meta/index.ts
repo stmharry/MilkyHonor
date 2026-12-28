@@ -19,7 +19,12 @@ export class Meta {
     private portrait: (id: HeroId) => string,
     private preview: (id: HeroId, look: Look) => void,
     private load: (mount: (panels: typeof Panels) => void) => void,
-    private stageControls: { rotate(radians: number): void; salute(): void },
+    private stageControls: {
+      rotate(radians: number): void
+      salute(): void
+      previewVFX?(): void
+      previewRecall?(): void
+    },
   ) {}
 
   startAccount(loginReturn?: string) {

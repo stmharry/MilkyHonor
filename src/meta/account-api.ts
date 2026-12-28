@@ -1,9 +1,11 @@
 import { accountHost, projectSite, validUser, type AccountUser } from '../account-types.ts'
 import { parseHandle, type HandleAvailability, type HandleClaim } from '../handle.ts'
 import type { Claim, Ladder, LadderRow, RankedStatus } from '../progression.ts'
+import { copyLook, validLook } from '../sim/looks.ts'
 import { HERO_IDS, type HeroId, type Look } from '../sim/types.ts'
 import { nickname, roomCode } from '../ui/lobby/address.ts'
-import { isChange, isRanked } from './entitlements.ts'
+import { isPremium } from './cosmetics.ts'
+import { entitled, isChange, isOnlineProgress, isRanked } from './entitlements.ts'
 import { decode, type Save } from './profile.ts'
 import type { CloudSnapshot, CloudTransport } from './cloud.ts'
 
@@ -88,7 +90,7 @@ function snapshot(
   id: string,
   mutation?: 'initialize' | 'claim',
 ): CloudSnapshot {
-  const { user, revision, updatedAt, ranked, welcomeGranted, lastRanked } = payload
+  const { user, revision, updatedAt, ranked, online, welcomeGranted, lastRanked } = payload
   const { welcomeCoins, rewardCoins } = payload
   if (!validUser(user) || user.id !== id) throw error(401)
   if (
@@ -97,6 +99,7 @@ function snapshot(
     updatedAt > 8.64e15 ||
     (payload.profile === null) !== (revision === 0) ||
     (ranked !== undefined && !validRanked(ranked)) ||
+    (online !== undefined && !isOnlineProgress(online)) ||
     (welcomeGranted !== undefined && typeof welcomeGranted !== 'boolean') ||
     (welcomeCoins !== undefined && (!mutation || revision !== 1 || welcomeCoins !== 300)) ||
     (rewardCoins !== undefined &&
@@ -112,6 +115,7 @@ function snapshot(
     updatedAt,
     ...handleFields(payload, user),
     ...(ranked && { ranked }),
+    ...(online && { online }),
     ...(welcomeGranted !== undefined && { welcomeGranted }),
     ...(welcomeCoins !== undefined && { welcomeCoins }),
     ...(rewardCoins !== undefined && { rewardCoins }),
@@ -298,10 +302,11 @@ export class AccountAPI {
   }
 
   async unlock(id: string, hero: HeroId, look: Look, baseRevision: number) {
+    if (!HERO_IDS.includes(hero) || !validLook(look, hero)) throw error(422)
     const { payload, conflict } = await this.request(
       '/api/wardrobe/unlock',
       'POST',
-      { hero, look, baseRevision },
+      { hero, look: copyLook(look), baseRevision },
       id,
     )
     return { ...snapshot(payload, id, !conflict && baseRevision === 0 ? 'initialize' : undefined), conflict }
@@ -315,6 +320,13 @@ export class AccountAPI {
   transport(id: string, legacy?: (save: Save) => boolean): CloudTransport {
     let empty = false
     const transfer = async (profile?: Save, baseRevision?: number) => {
+      // A v1 guest save can seed legacy pieces only. Strip the corresponding
+      // selections too, without changing the guest or an offline account cache.
+      if (profile && baseRevision === 0 && profile.owned.some(isPremium))
+        profile = entitled(profile, {
+          coins: profile.coins,
+          owned: profile.owned.filter((item) => !isPremium(item)),
+        })
       const migrate = profile && empty && baseRevision === 0 && legacy?.(profile)
       const { payload, conflict } = await this.request(
         migrate ? '/api/profile/migrate' : '/api/profile',

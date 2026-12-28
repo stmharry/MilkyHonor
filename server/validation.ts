@@ -1,4 +1,4 @@
-import {DIFFICULTIES, HERO_IDS, LANES, MODES, RUNES, SLOTS, SPELLS} from '../src/sim/types.ts'
+import {DIFFICULTIES, HERO_IDS, LANES, LOOK_SLOTS, MODES, RUNES, SPELLS} from '../src/sim/types.ts'
 import {validLook} from '../src/sim/looks.ts'
 import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
 import {stages} from '../src/sim/augments.ts'
@@ -17,7 +17,7 @@ const point = (p:unknown):p is Vec => record(p) && only(p,'x','z') && coordinate
 const preference = (v:unknown) => v === 'fill' || member(LANES,v)
 
 function pick(p:unknown,items:ReadonlySet<string>):p is PickConfig {
-  return record(p) && only(p,'name','team','lane','hero','spell','bot','build','runes','skin',...SLOTS) &&
+  return record(p) && only(p,'name','team','lane','hero','spell','bot','build','runes',...LOOK_SLOTS) &&
     playerName(p.name) &&
     integer(p.team,1) && member(LANES,p.lane) && member(HERO_IDS,p.hero) && member(SPELLS,p.spell) &&
     (p.bot === undefined || p.bot === false) &&

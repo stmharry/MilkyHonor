@@ -58,7 +58,7 @@ export class Audience {
           connected: m.connected,
           ready: m.ready,
           pending: m.pending,
-          ...copyLook(m),
+          ...(!m.concealed && copyLook(m)),
         })),
       },
       revision: (old?.revision ?? 0) + 1,

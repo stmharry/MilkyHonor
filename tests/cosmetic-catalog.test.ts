@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  isPremium,
+  isReward,
   lookNames,
   outfits,
   owns,
@@ -10,11 +12,11 @@ import {
   rarityNames,
   setPiece,
 } from '../src/meta/cosmetics.ts'
-import { lookItems, sameLook, slotOf, validLook } from '../src/sim/looks.ts'
-import { ACCESSORIES, SKINS, SLOT_ITEMS, SLOTS } from '../src/sim/types.ts'
+import { copyLook, lookItems, sameLook, signatureOf, slotOf, validLook } from '../src/sim/looks.ts'
+import { ACCESSORIES, HERO_IDS, RECALLS, SIGNATURES, SKINS, SLOT_ITEMS, SLOTS } from '../src/sim/types.ts'
 
 test('every fitting has a single slot, three names and a priced rarity', () => {
-  assert.equal(new Set(SKINS).size, 15)
+  assert.equal(new Set(SKINS).size, 17)
   assert.equal(new Set(ACCESSORIES).size, 18)
   for (const slot of SLOTS) {
     assert.equal(SLOT_ITEMS[slot].length, 6)
@@ -23,14 +25,46 @@ test('every fitting has a single slot, three names and a priced rarity', () => {
   assert.equal(prices.classic, 0)
   const special = new Set(['gold', 'porcelain', 'cow', 'cyber', 'starlight', 'ink'])
   for (const id of SKINS.slice(1)) {
+    if (isReward(id)) continue
     const [min, max] = special.has(id) ? [420, 680] : [180, 320]
     assert.ok(prices[id] >= min && prices[id] <= max, id)
   }
-  for (const id of [...SKINS, ...ACCESSORIES]) {
+  const catalog = [...SKINS, ...ACCESSORIES, ...Object.values(SIGNATURES), ...RECALLS.slice(1)]
+  assert.equal(new Set(catalog).size, 45)
+  assert.equal(catalog.filter(isPremium).length, 12)
+  assert.equal(catalog.filter(isReward).length, 4)
+  for (const id of catalog) {
     assert.equal(lookNames[id].filter(Boolean).length, 3)
     assert.ok(Object.hasOwn(rarityNames, rarity[id]))
-    if (id !== 'classic') assert.ok(Number.isInteger(prices[id]) && prices[id] > 0)
+    if (id === 'classic' || isReward(id)) assert.equal(prices[id], 0)
+    else assert.ok(Number.isInteger(prices[id]) && prices[id] > 0)
   }
+})
+
+test('a signature is bound to just one hero and a recall fits the entire roster', () => {
+  assert.equal(Object.keys(SIGNATURES).length, 6)
+  assert.equal(RECALLS.length, 5)
+  for (const hero of HERO_IDS) {
+    for (const signature of Object.values(SIGNATURES)) {
+      const fits = signatureOf(hero) === signature
+      assert.equal(validLook({ hero, signature }), fits)
+      assert.equal(validLook({ signature }, hero), fits)
+      assert.equal(rarity[signature], 'legendary')
+      assert.equal(prices[signature], signature === 'pondSovereign' ? 0 : 1200)
+    }
+    for (const recall of RECALLS) {
+      const look = { ...outfits[0].look, signature: signatureOf(hero), recall }
+      assert.ok(validLook(look, hero))
+      assert.ok(sameLook(look, copyLook(look)))
+      assert.ok(sameLook(look, setPiece(setPiece(look, 'recall', 'none'), 'recall', recall)))
+      assert.equal(lookItems(look).includes(recall), recall !== 'classic')
+    }
+  }
+  assert.ok(sameLook({}, { recall: 'classic' }))
+  for (const forged of [
+    { recall: 'gold' }, { signature: 'classic' }, { signature: 'moonPhantom', hero: 'frog' },
+    Object.create({ recall: 'seasonGlory' }), Object.create({ signature: 'starCourier' }),
+  ]) assert.ok(!validLook(forged))
 })
 
 test('the six presets cover every accessory and can be edited one slot at a time', () => {

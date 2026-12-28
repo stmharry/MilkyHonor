@@ -3,13 +3,13 @@ import { discoverLan } from './lobby/discovery.ts'
 import { tr, tx } from '../i18n.ts'
 import { account } from '../meta/account.ts'
 import { lookNames } from '../meta/cosmetics.ts'
-import { pin, tint } from '../meta/graphics.ts'
+import { cosmeticIcon } from '../meta/graphics.ts'
 import type { LobbyOptions, Member, PartyReturn, Room, RoomClient, RoomEvents } from '../net/api.ts'
 import { Client } from '../net/client.ts'
 import { prefs } from '../prefs.ts'
 import { heroes } from '../sim/heroes.ts'
 import { copyLook, lookItems, sameLook, validLook } from '../sim/looks.ts'
-import { DIFFICULTIES, HERO_IDS, LANES, MODES, SLOTS, SPELLS } from '../sim/types.ts'
+import { DIFFICULTIES, HERO_IDS, LANES, MODES, SPELLS } from '../sim/types.ts'
 import type { HeroId, Lane, Look, Mode, PickConfig, Team } from '../sim/types.ts'
 import { skills } from './dialog.ts'
 import { openHandleWelcome } from './handle.ts'
@@ -853,12 +853,7 @@ export class Lobby {
   private seatPortrait(member: Member) {
     const pieces = el('span', 'ml-pieces')
     pieces.setAttribute('aria-hidden', 'true')
-    let art = tint(member.skin ?? 'classic')
-    for (const slot of SLOTS) {
-      const item = member[slot]
-      if (item) art += pin(item)
-    }
-    pieces.innerHTML = art
+    pieces.innerHTML = lookItems(member).map(cosmeticIcon).join('')
     return el('span', 'ml-avatar', this.portrait(member.hero), pieces)
   }
 

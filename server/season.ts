@@ -1,5 +1,5 @@
 import { isRanked } from '../src/meta/entitlements.ts'
-import type { Ladder, LadderRow, Outcome, Ranked, RankedChange } from '../src/progression.ts'
+import type { Ladder, LadderRow, OnlineProgress, Outcome, Ranked, RankedChange } from '../src/progression.ts'
 import { HERO_IDS, type HeroId } from '../src/sim/types.ts'
 import { nickname } from '../src/ui/lobby/address.ts'
 
@@ -22,6 +22,17 @@ const fields = new Set([...Object.keys(initialRanked()), 'activeMatchCode'])
 
 export function validRanked(value: unknown): value is Ranked {
   return isRanked(value) && Object.keys(value).every((key) => fields.has(key))
+}
+
+// Pre-2.9 result IDs include ranked games and have no outcome flags. Use
+// overlapping lower bounds, never infer unranked wins from the wallet or Save.
+export function recoverOnline(ranked: Ranked, results: number, last?: RankedChange): OnlineProgress {
+  // The last ranked game is the only one with a retained AFK flag. A win
+  // advances the streak even when the player was absent.
+  const absent = last?.afk === true
+  const wins = Math.max(0, ranked.wins - Number(absent && ranked.streak > 0))
+  const matches = Math.max(results, wins, ranked.wins + ranked.losses - Number(absent))
+  return { matches, wins }
 }
 
 export function settleRanked(current: Ranked, result: Outcome): { ranked: Ranked; change: RankedChange } {

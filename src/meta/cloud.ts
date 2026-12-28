@@ -1,4 +1,4 @@
-import type { Ranked, RankedChange } from '../progression.ts'
+import type { OnlineProgress, Ranked, RankedChange } from '../progression.ts'
 import { entitled } from './entitlements.ts'
 import { mergeSaves, rebaseSave } from './merge.ts'
 import { decode, type Profile, type Save } from './profile.ts'
@@ -18,6 +18,7 @@ export interface CloudSnapshot {
   handle?: string | null
   needsHandle?: boolean
   ranked?: Ranked
+  online?: OnlineProgress
   welcomeGranted?: boolean
   welcomeCoins?: 300
   rewardCoins?: number
@@ -150,7 +151,9 @@ export class CloudSync {
     const incoming = JSON.stringify(remote)
     if (acknowledged && !remote) return false
     this.authority = undefined
-    if (remote && snapshot.welcomeGranted !== undefined) {
+    const managed =
+      this.profile.managed || snapshot.online !== undefined || snapshot.welcomeGranted !== undefined
+    if (remote && managed) {
       this.authority = { coins: remote.coins, owned: [...remote.owned] }
       const unchanged = acknowledged ? local === this.pending : !this.pending && local === this.base
       const next = entitled(

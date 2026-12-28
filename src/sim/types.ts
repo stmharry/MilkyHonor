@@ -41,13 +41,24 @@ export const SLOT_ITEMS = {
 export const ACCESSORIES = [...SLOT_ITEMS.head, ...SLOT_ITEMS.face, ...SLOT_ITEMS.back] as const
 export const SKINS = [
   'classic','mint','peach','sky','lilac','roast','sesame','matcha','berry',
-  'gold','porcelain','cow','cyber','starlight','ink',
+  'gold','porcelain','cow','cyber','starlight','ink','firstLight','silverMist',
 ] as const
+// The signature layers over a coating and leaves all three accessory sockets free.
+export const SIGNATURES = {
+  frog:'pondSovereign', dog:'starCourier', sigma:'gildedTitan',
+  mai:'frostByte', cat:'moonPhantom', veil:'celestialOracle',
+} as const satisfies Partial<Record<HeroId,string>>
+export const RECALLS = ['classic','starGate','goldenLotus','neonVortex','seasonGlory'] as const
+export const LOOK_SLOTS = ['skin','signature','recall',...SLOTS] as const
+export type Signature=typeof SIGNATURES[keyof typeof SIGNATURES]
+export type Recall=typeof RECALLS[number]
 export type AccessorySlot=typeof SLOTS[number]
 export type Accessory=typeof ACCESSORIES[number]
 export type Skin=typeof SKINS[number]
 export interface Look {
   skin?:Skin
+  signature?:Signature
+  recall?:Recall
   head?:typeof SLOT_ITEMS.head[number]
   face?:typeof SLOT_ITEMS.face[number]
   back?:typeof SLOT_ITEMS.back[number]

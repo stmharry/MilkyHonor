@@ -2,21 +2,13 @@ import { picker, isPicker, toggle } from '../ui/fields.ts'
 import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import { buildPresets, itemList, items, type Item } from '../sim/items.ts'
-import { HERO_IDS, RUNES, SKINS, SLOT_ITEMS, SLOTS } from '../sim/types.ts'
-import type {
-  Accessory,
-  AccessorySlot,
-  HeroId,
-  Lane,
-  Lang,
-  Look,
-  Mode,
-  Rune,
-  Skin,
-  Words,
-} from '../sim/types.ts'
-import { copyLook, lookItems, sameLook } from '../sim/looks.ts'
+import { HERO_IDS, LOOK_SLOTS, RECALLS, RUNES, SKINS, SLOT_ITEMS, SLOTS } from '../sim/types.ts'
+import type { HeroId, Lane, Lang, Look, Mode, Rune, Words } from '../sim/types.ts'
+import { copyLook, lookItems, sameLook, signatureOf } from '../sim/looks.ts'
 import {
+  type Cosmetic,
+  isPremium,
+  isReward,
   lookNames,
   lookTabs,
   type LookTab,
@@ -31,7 +23,8 @@ import {
 } from './cosmetics.ts'
 import { icon } from '../ui/icons.ts'
 import { rankCrest } from '../ui/rank-crest.ts'
-import { pin, radar, tint } from './graphics.ts'
+import { cosmeticIcon, pin, radar, tint } from './graphics.ts'
+import { rewardHint, seasonRewards } from './season-rewards.ts'
 import {
   comparison,
   goldPlot,
@@ -134,7 +127,12 @@ export class Panels {
     private rematch?: () => void,
     private arena: Mode = 'classic',
     private seat?: { hero: HeroId; lane: Lane },
-    private stageControls?: { rotate(radians: number): void; salute(): void },
+    private stageControls?: {
+      rotate(radians: number): void
+      salute(): void
+      previewVFX?(): void
+      previewRecall?(): void
+    },
     private queued = !!receipt?.onlineId,
   ) {
     this.root = host.ownerDocument.createElement('dialog')
@@ -180,21 +178,30 @@ export class Panels {
       // A sync can replace the save or settle this game while the panel is open.
       // Ignore unrelated notifications so a drag or picker keeps its capture.
       const access = () => (guest() ? account.state.phase : undefined)
-      const season = () => (this.tab === 'rank' && account.state.user ? account.ranked : undefined)
+      const season = () => (this.tab !== 'result' && account.state.user ? account.ranked : undefined)
+      const online = () => (this.tab !== 'result' && account.state.user ? account.online : undefined)
       const data = () =>
         this.tab === 'result' ? this.receipt?.onlineId && account.lastRanked?.id : this.profile.save
       let previousAccess = access()
       let previousData = data()
       let previousSeason = season()
+      let previousOnline = online()
       let previousUser = account.state.user?.id
       this.stopAccount = account.subscribe(({ user }) => {
         if (user?.id !== previousUser) {
           this.rankTab = undefined
           previousUser = user?.id
-        } else if (access() === previousAccess && data() === previousData && season() === previousSeason) return
+        } else if (
+          access() === previousAccess &&
+          data() === previousData &&
+          season() === previousSeason &&
+          online() === previousOnline
+        )
+          return
         previousAccess = access()
         previousData = data()
         previousSeason = season()
+        previousOnline = online()
         if (this.root.open && !this.unlocking) this.render()
       })
     }
@@ -213,6 +220,7 @@ export class Panels {
       this.unlockFailed = false
       this.look = copyLook(this.profile.loadout(hero))
       this.preview(hero, this.look)
+      this.stageEffect()?.play()
     }
     this.render(true)
   }
@@ -392,7 +400,14 @@ export class Panels {
   private record() {
     const { t, w } = this
     // Only practice deltas are persisted. The recent list and its stats span every mode.
-    const { history } = this.profile.save
+    const { history, owned } = this.profile.save
+    const { user } = account.state
+    const rewards = seasonRewards(
+      this.language(),
+      user ? account.ranked : undefined,
+      user ? account.online : undefined,
+      owned,
+    )
     const winRate = history.length
       ? Math.round((history.filter((m) => m.won).length / history.length) * 100) + '%'
       : '—'
@@ -412,13 +427,16 @@ export class Panels {
     return `<main class="record">
       <section class="ladder">${this.rankSummary()}</section>
       <section class="history">
-        <h4>${icon('clock', 19)} ${t('近期戰績（全部模式）', 'Recent games (all modes)', '近期战绩（全部模式）')} · ${history.length}
-        <small>${t('勝率', 'Win rate', '胜率')} ${winRate}</small></h4>
-        <div class="scroll" data-scroll>${recentForm(this.language(), history)}${
-          rows ||
-          `<div class="empty">${icon('classic', 42)}
-          ${t('完成第一場對戰，留下你的紀錄。', 'Finish a match to start your record.', '完成第一场对战，留下你的记录。')}</div>`
-        }</div>
+        <div class="scroll" data-scroll>
+          ${rewards}
+          <h4>${icon('clock', 19)} ${t('近期戰績（全部模式）', 'Recent games (all modes)', '近期战绩（全部模式）')} · ${history.length}
+          <small>${t('勝率', 'Win rate', '胜率')} ${winRate}</small></h4>
+          ${recentForm(this.language(), history)}${
+            rows ||
+            `<div class="empty">${icon('classic', 42)}
+            ${t('完成第一場對戰，留下你的紀錄。', 'Finish a match to start your record.', '完成第一场对战，留下你的记录。')}</div>`
+          }
+        </div>
       </section>
     </main>`
   }
@@ -572,7 +590,7 @@ export class Panels {
     // A filtered-out item must never be part of a purchase. Keep any owned pieces being tried on.
     if (checked) {
       const current = this.profile.loadout(this.hero)
-      for (const slot of ['skin', ...SLOTS] as const) {
+      for (const slot of LOOK_SLOTS) {
         const piece = this.look[slot]
         if (piece && !this.profile.save.owned.includes(piece))
           this.look = setPiece(this.look, slot, current[slot] ?? (slot === 'skin' ? 'classic' : 'none'))
@@ -582,8 +600,29 @@ export class Panels {
     this.render(true)
   }
 
+  private stageEffect() {
+    const { t, stageControls } = this
+    if (this.lookSlot === 'recall' && stageControls?.previewRecall)
+      return {
+        label: t('預覽回城', 'Preview Recall', '预览回城'),
+        attr: 'data-preview-recall',
+        play: () => stageControls.previewRecall?.(),
+      }
+    if (this.lookSlot === 'signature' && this.look.signature && stageControls?.previewVFX)
+      return {
+        label: t('預覽特效', 'Preview VFX', '预览特效'),
+        attr: 'data-preview-vfx',
+        play: () => stageControls.previewVFX?.(),
+      }
+  }
+
   private wardrobeStage() {
     const { t, stageControls } = this
+    const action = this.stageEffect() ?? {
+      label: t('擺姿勢', 'Pose', '摆姿势'),
+      attr: 'data-wardrobe-pose',
+      play: () => stageControls?.salute(),
+    }
     const turn = (step: number, label: string) =>
       this.button(
         icon(step < 0 ? 'left' : 'right', 18),
@@ -596,16 +635,16 @@ export class Panels {
       <div data-wardrobe-stage aria-hidden="true" title="${t('拖曳旋轉 360°', 'Drag to rotate 360°', '拖动旋转 360°')}"></div>
       <div class="pose-controls">
         ${turn(-1, t('向左轉', 'Rotate left', '向左转'))}
-        ${this.button(t('擺姿勢', 'Pose', '摆姿势'), () => stageControls?.salute(), 'ui-btn--secondary', 'data-wardrobe-pose')}
+        ${this.button(action.label, action.play, 'ui-btn--secondary', action.attr)}
         ${turn(1, t('向右轉', 'Rotate right', '向右转'))}
       </div>
     </div>`
   }
 
   private bindStage() {
-    const stage = this.root.querySelector<HTMLElement>('[data-wardrobe-stage]')!
+    const stage = this.root.querySelector<HTMLElement>('[data-wardrobe-stage]')
     const controls = this.stageControls
-    if (!controls) return
+    if (!stage || !controls) return
     let drag: { id: number; x: number; y: number; moved: boolean } | undefined
     stage.onpointerdown = (e) => {
       if (drag || e.button !== 0) return
@@ -622,7 +661,11 @@ export class Panels {
     }
     stage.onpointerup = (e) => {
       if (drag?.id !== e.pointerId) return
-      if (!drag.moved) controls.salute()
+      if (!drag.moved) {
+        const effect = this.stageEffect()
+        if (effect) effect.play()
+        else controls.salute()
+      }
       drag = undefined
     }
     stage.onlostpointercapture = (e) => {
@@ -630,13 +673,27 @@ export class Panels {
     }
   }
 
+  private offer(look: Look) {
+    const missing = lookItems(look).filter((id) => !this.profile.save.owned.includes(id))
+    const current = this.lookSlot === 'presets' ? undefined : look[this.lookSlot]
+    return {
+      count: missing.length,
+      cost: this.profile.cost(look),
+      reward: current && isReward(current) && missing.includes(current) ? current : missing.find(isReward),
+      offline: !account.state.enabled && missing.some(isPremium),
+      login: missing.length > 0 && guest(),
+    }
+  }
+
   private async applyLook(hero: HeroId, look: Look) {
     if (this.unlocking) return
-    if (!this.profile.cost(look) || !account.state.enabled) {
+    const { cost, reward, offline, login } = this.offer(look)
+    if (login) return account.signIn()
+    if (reward || offline || !Number.isFinite(cost)) return
+    if (!cost || !account.state.enabled) {
       if (this.profile.equip(hero, look)) this.render()
       return
     }
-    if (!account.state.user) return account.signIn()
 
     this.unlocking = true
     this.unlockFailed = false
@@ -660,24 +717,34 @@ export class Panels {
       this.unlockFailed = false
       this.look = next
       this.preview(hero, next)
+      this.stageEffect()?.play()
       this.render()
     }
+    const signature = signatureOf(hero)
     const slots = lookTabs
       .map((slot) => {
         const mark =
           slot === 'presets'
             ? icon('star', 18)
-            : slot === 'skin'
-              ? tint(look.skin ?? 'classic')
-              : pin(look[slot] ?? 'none')
+            : slot === 'recall' && (!look.recall || look.recall === 'classic')
+              ? icon('recall', 18)
+              : slot === 'signature' && !look.signature
+                ? icon('rune', 18)
+                : cosmeticIcon(look[slot] ?? (slot === 'skin' ? 'classic' : 'none'))
+        const label = w(slotNames[slot])
+        const short =
+          this.language() === 'en' && (slot === 'skin' || slot === 'back' || slot === 'presets')
+            ? { skin: 'Color', back: 'Back', presets: 'Sets' }[slot]
+            : label
         return this.button(
-          `<span class="slot-art">${mark}</span>${w(slotNames[slot])}`,
+          `<span class="slot-art">${mark}</span>${short === label ? label : `<span class="slot-full">${label}</span><span class="slot-short">${short}</span>`}`,
           () => {
             this.lookSlot = slot
+            this.stageEffect()?.play()
             this.render(true)
           },
           '',
-          `data-look-slot="${slot}" ${pressed(lookSlot === slot)}`,
+          `data-look-slot="${slot}" aria-label="${label}" ${pressed(lookSlot === slot)}`,
         )
       })
       .join('')
@@ -699,62 +766,100 @@ export class Panels {
           )
         })
         .join('')
-    const pieceCards = (slot: 'skin' | AccessorySlot) => {
-      const selected = look[slot] ?? (slot === 'skin' ? 'classic' : 'none')
-      const card = (id: Skin | Accessory | 'none', art: string) => {
-        const cost = id === 'none' || owned.includes(id) ? 0 : prices[id]
-        if (ownedOnly && cost) return ''
+    const pieceCards = (slot: Exclude<LookTab, 'presets'>) => {
+      const selected = look[slot] ?? (slot === 'skin' || slot === 'recall' ? 'classic' : 'none')
+      const card = (id: Cosmetic | 'none') => {
+        const unlocked = id === 'none' || owned.includes(id)
+        if (ownedOnly && !unlocked) return ''
         const grade = id === 'none' ? '' : rarity[id]
         const badge = grade ? `<span class="grade">${w(rarityNames[grade])}</span>` : ''
+        const reward = id !== 'none' && isReward(id)
+        const { user } = account.state
+        const hint = reward
+          ? rewardHint(
+              id,
+              this.language(),
+              user ? account.ranked : undefined,
+              user ? account.online : undefined,
+            )
+          : ''
+        const status = unlocked
+          ? price(0)
+          : reward
+            ? `<small class="locked">${icon('lock', 14)}${t('未解鎖', 'Locked', '未解锁')}</small>`
+            : price(prices[id])
+        const art = slot === 'recall' && id === 'classic' ? icon('recall') : cosmeticIcon(id)
+        const name = w(lookNames[id])
+        const title =
+          slot === 'signature' && id !== 'none'
+            ? `<small class="signature-owner">${w(heroes[hero].name)}</small><strong>${name}</strong>`
+            : name
         return this.button(
           `<span class="piece-art">${art}</span>
-           <span>${w(lookNames[id])}<span class="piece-info">${badge}${price(cost)}</span></span>`,
+           <span>${title}<span class="piece-info">${badge}${status}</span>
+           ${hint ? `<small class="reward-hint">${hint}</small>` : ''}</span>`,
           () => tryOn(setPiece(look, slot, id)),
           'piece',
           `data-look-item="${id}" data-rarity="${grade}" ${pressed(selected === id)}`,
         )
       }
-      if (slot === 'skin') return SKINS.map((id) => card(id, tint(id))).join('')
-      return (['none', ...SLOT_ITEMS[slot]] as const).map((id) => card(id, pin(id))).join('')
+      if (slot === 'skin') return SKINS.map(card).join('')
+      if (slot === 'recall') return RECALLS.map(card).join('')
+      if (slot === 'signature') {
+        if (!signature) {
+          const names = HERO_IDS.filter(signatureOf)
+            .map((id) => w(heroes[id].name))
+            .join(' · ')
+          return `<p>${t('切換英雄，試穿專屬造型', 'Switch heroes to try a Signature', '切换英雄，试穿专属造型')}<br>${names}</p>`
+        }
+        const skin = card(signature)
+        return skin
+          ? skin + card('none')
+          : `<p>${t('尚未擁有此英雄的專屬造型', 'No Signature owned for this hero yet', '尚未拥有此英雄的专属造型')}</p>`
+      }
+      return ['none' as const, ...SLOT_ITEMS[slot]].map(card).join('')
     }
 
     const equipped = sameLook(profile.loadout(hero), look)
-    const cost = profile.cost(look)
+    const { cost, count, reward, offline, login } = this.offer(look)
     const enough = profile.save.coins >= cost
-    const login = cost > 0 && guest()
     const signingIn = login && account.state.phase === 'signing-in'
     const label = () => {
       if (this.unlocking) return t('解鎖中…', 'Unlocking…', '解锁中…')
       if (login) return this.googleSignIn()
       if (equipped) return t('已裝備', 'Equipped', '已装备')
+      if (offline) return t('需連線登入', 'Online only', '需联网登录')
+      if (reward) return t('未解鎖', 'Locked', '未解锁')
       if (!enough) return t('金幣不足', 'Need coins', '金币不足')
       if (this.unlockFailed && cost) return t('重試解鎖', 'Retry unlock', '重试解锁')
       return cost ? t('解鎖並裝備', 'Unlock & equip', '解锁并装备') : t('裝備', 'Equip', '装备')
     }
-    const count = lookItems(look).filter((id) => !owned.includes(id)).length
-    const summary = cost
-      ? `<small>${t(`共 ${count} 件`, count === 1 ? '1 item' : `${count} items`, `共 ${count} 件`)}</small>${coins(cost)}`
-      : `<small>${t('解鎖後全英雄共用', 'Unlocks for all heroes', '解锁后全英雄共用')}</small>`
-    const sync = login ? `<small>${t('跨裝置保存', 'Unlock & sync looks', '跨设备保存')}</small>` : ''
+    const summary = reward
+      ? `<small class="locked">${icon('lock', 16)} ${w(lookNames[reward])}</small>`
+      : cost
+        ? `<small>${t(`共 ${count} 件`, count === 1 ? '1 item' : `${count} items`, `共 ${count} 件`)}</small>${coins(cost)}`
+        : `<small>${look.signature ? w(lookNames[look.signature]) : t('解鎖後全英雄共用', 'Unlocks for all heroes', '解锁后全英雄共用')}</small>`
+    const sync =
+      login && !reward ? `<small>${t('跨裝置保存', 'Unlock & sync looks', '跨设备保存')}</small>` : ''
     const die = `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
       <g transform="rotate(-12 12 12)">
         <rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2" fill="none"/>
         <path stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M8 8h0M16 8h0M12 12h0M8 16h0M16 16h0"/>
       </g></svg>`
     // Register the persistent actions before the variable-length catalogue for stable pad focus.
-    const disabled = this.unlocking || signingIn || equipped || (!login && !enough)
+    const disabled = this.unlocking || signingIn || equipped || (!login && (offline || !!reward || !enough))
     const applyAttrs =
       'data-look-apply aria-describedby="wardrobe-total"' +
       (login ? ' data-look-login' : '') +
       (disabled ? ' disabled' : '')
     const footer = `<footer>
-      ${this.button(die + t('隨機造型', 'Random', '随机造型'), () => tryOn(randomLook(ownedOnly ? owned : undefined)), 'ui-btn--secondary', 'data-look-random')}
+      ${this.button(die + t('隨機造型', 'Random', '随机造型'), () => tryOn(randomLook(ownedOnly ? owned : undefined, hero)), 'ui-btn--secondary', 'data-look-random')}
       <div class="look-total" id="wardrobe-total" role="status">${summary}${sync}</div>
       ${this.button(label(), () => void this.applyLook(hero, look), login ? 'ui-google-btn' : 'primary ui-btn--primary', applyAttrs)}
     </footer>`
     const cards = lookSlot === 'presets' ? presetCards() : pieceCards(lookSlot)
     return `<div class="tabs ui-tabs-bar" role="group" aria-label="${w(titles.wardrobe)}">${slots}</div>
-      <main class="scroll boutique" data-scroll aria-label="${w(slotNames[lookSlot])}">
+      <main class="scroll boutique" data-catalogue="${lookSlot}" data-scroll aria-label="${w(slotNames[lookSlot])}">
         ${cards || `<p>${t('尚未擁有完整套裝', 'No complete outfits owned yet', '尚未拥有完整套装')}</p>`}
       </main>${footer}`
   }

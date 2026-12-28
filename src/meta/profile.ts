@@ -1,10 +1,11 @@
-import { ACCESSORIES, HERO_IDS, RUNES, SKINS, SLOTS } from '../sim/types.ts'
-import type { Accessory, Frame, HeroId, Lane, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
+import { HERO_IDS, LOOK_SLOTS, RUNES } from '../sim/types.ts'
+import type { Accessory, Frame, HeroId, Lane, Look, Mode, Rune, Words } from '../sim/types.ts'
 import { copyLook, lookItems, sameLook, slotOf, validLook } from '../sim/looks.ts'
 import { heroes } from '../sim/heroes.ts'
 import { lanePresets } from '../sim/items/lane.ts'
 import { buildPresets, items, recommended } from '../sim/items.ts'
-import { owns, prices } from './cosmetics.ts'
+import { isPremium, isReward, owns, prices, type Cosmetic } from './cosmetics.ts'
+import { entitled } from './entitlements.ts'
 import { report, type Report, type Standing } from './report.ts'
 import type { GoldPoint } from '../broadcast/types.ts'
 import type { RankedChange } from '../progression.ts'
@@ -63,7 +64,7 @@ export interface Save {
   coins: number
   stars: number
   protection: number
-  owned: (Accessory | Skin)[]
+  owned: Cosmetic[]
   // An optional selection points to an arena-aware preset. The v1 build
   // remains the player's personal six slots and survives switching presets.
   heroes: Partial<Record<HeroId, SavedLoadout>>
@@ -147,7 +148,8 @@ function validMatch(m: unknown) {
 
 // Only these seven items ever occupied the single accessory field in v1.
 const legacyAccessories: readonly Accessory[] = ['frame', 'exam', 'shades', 'boba', 'chain', 'sticker', 'pacifier']
-const optionalFields = [...SLOTS, 'preset']
+const optionalSlots = LOOK_SLOTS.filter((slot) => slot !== 'skin')
+const optionalFields = [...optionalSlots, 'preset']
 
 // Migrate only the freshly parsed JSON. No live data changes until the entire save passes.
 function validateAndMigrate(v: unknown): v is Save {
@@ -169,13 +171,14 @@ function validateAndMigrate(v: unknown): v is Save {
   if (
     !owned.includes('classic') ||
     new Set(owned).size !== owned.length ||
-    !owned.every((id) => contains(SKINS, id) || contains(ACCESSORIES, id))
+    !owned.every((id) => typeof id === 'string' && Object.hasOwn(prices, id))
   )
     return false
   for (const [hero, g] of Object.entries(v.heroes)) {
     if (!contains(HERO_IDS, hero) || !object(g)) return false
     if (Object.hasOwn(g, 'accessory')) {
-      if (!contains(legacyAccessories, g.accessory) || SLOTS.some((slot) => Object.hasOwn(g, slot))) return false
+      if (!contains(legacyAccessories, g.accessory) || optionalSlots.some((slot) => Object.hasOwn(g, slot)))
+        return false
       g[slotOf(g.accessory)] = g.accessory
       delete g.accessory
     }
@@ -184,7 +187,7 @@ function validateAndMigrate(v: unknown): v is Save {
       (Object.hasOwn(g, 'preset') && !uint(g.preset, buildPresets(hero).length - 1)) ||
       !validBuild(g.build) ||
       !validRunes(g.runes) ||
-      !validLook(g) ||
+      !validLook(g, hero) ||
       !owns(owned, g)
     )
       return false
@@ -211,6 +214,13 @@ function copySave(save: Save) {
   }
 }
 
+// Only per-account caches can carry previously granted items into offline play.
+function readCache(key: string, raw: string) {
+  const save = decode(raw)
+  if (key !== SAVE_KEY || !save?.owned.some(isPremium)) return save
+  return entitled(save, { coins: save.coins, owned: save.owned.filter((id) => !isPremium(id)) })
+}
+
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 export class Profile {
   private data = initial()
@@ -230,7 +240,7 @@ export class Profile {
       const raw = store.getItem(key)
       this.store = store
       if (raw !== null) {
-        const loaded = decode(raw)
+        const loaded = readCache(key, raw)
         if (loaded) this.data = loaded
         else this.status = 'corrupt'
       }
@@ -261,11 +271,13 @@ export class Profile {
   }
   // A local import can carry preparations and practice progress. Only a cloud
   // response can change the active account's balance or unlocks.
-  private sameEntitlements(next: Save) {
+  private canImport(next: Save) {
+    const owned = this.managed ? this.data.owned : this.data.owned.filter(isPremium)
+    const incoming = this.managed ? next.owned : next.owned.filter(isPremium)
     return (
-      next.coins === this.data.coins &&
-      next.owned.length === this.data.owned.length &&
-      next.owned.every((id) => this.data.owned.includes(id))
+      (!this.managed || next.coins === this.data.coins) &&
+      incoming.length === owned.length &&
+      incoming.every((id) => owned.includes(id))
     )
   }
   // Bind only after the destination is readable and any new cache has been seeded.
@@ -273,9 +285,9 @@ export class Profile {
     if (!this.store) return false
     try {
       const raw = this.store.getItem(key)
-      const next = raw !== null ? decode(raw) : fallback === undefined ? initial() : copySave(fallback)
+      const next = raw !== null ? readCache(key, raw) : fallback === undefined ? initial() : copySave(fallback)
       if (!next) return false
-      if (this.managed && raw === null && fallback && !this.sameEntitlements(next)) return false
+      if (raw === null && fallback && (next.owned.some(isPremium) || !this.canImport(next))) return false
       if (raw === null) this.store.setItem(key, JSON.stringify(next))
       if (key === SAVE_KEY) this.guest = undefined
       else if (this.key === SAVE_KEY) this.guest = this.data
@@ -317,7 +329,7 @@ export class Profile {
   }
   restore(raw: string) {
     const next = decode(raw)
-    if (!next || (this.managed && !this.sameEntitlements(next))) return false
+    if (!next || !this.canImport(next)) return false
     const changed = this.encode() !== JSON.stringify(next)
     this.data = next
     this.status = 'memory'
@@ -372,26 +384,27 @@ export class Profile {
     this.write()
     return true
   }
-  private quote(look: Look) {
-    if (!validLook(look)) return
+  private quote(look: Look, hero?: HeroId) {
+    if (!validLook(look, hero)) return
     const outfit = copyLook(look)
     outfit.skin ??= 'classic'
     const missing = lookItems(outfit).filter((id) => !this.data.owned.includes(id))
-    return { outfit, missing, cost: missing.reduce((sum, id) => sum + prices[id], 0) }
+    const cost = missing.some(isReward) ? Infinity : missing.reduce((sum, id) => sum + prices[id], 0)
+    return { outfit, missing, cost }
   }
   cost(look: Look) {
     return this.quote(look)?.cost ?? Infinity
   }
   equip(hero: HeroId, look: Look) {
-    const quote = this.quote(look)
+    const quote = this.quote(look, hero)
     if (!HERO_IDS.includes(hero) || !quote || quote.cost > this.data.coins) return false
-    if (this.managed && quote.missing.length) return false
+    if (quote.missing.length && (this.managed || quote.missing.some(isPremium))) return false
     const previous = this.data.heroes[hero]
     if (previous && sameLook(previous, quote.outfit)) return true
     const entry = (this.data.heroes[hero] ??= defaults(hero))
     this.data.coins -= quote.cost
     this.data.owned.push(...quote.missing)
-    for (const slot of SLOTS) delete entry[slot]
+    for (const slot of optionalSlots) delete entry[slot]
     Object.assign(entry, quote.outfit)
     this.write()
     return true

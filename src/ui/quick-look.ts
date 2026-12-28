@@ -7,19 +7,26 @@ import {
   rarity,
   setPiece,
   slotNames,
+  type Cosmetic,
   type LookTab,
 } from '../meta/cosmetics.ts'
-import { pin, tint } from '../meta/graphics.ts'
+import { cosmeticIcon } from '../meta/graphics.ts'
 import type { Profile } from '../meta/profile.ts'
 import { heroes } from '../sim/heroes.ts'
-import { copyLook, lookItems, sameLook } from '../sim/looks.ts'
-import { SKINS, SLOT_ITEMS, SLOTS, type HeroId, type Lang, type Look } from '../sim/types.ts'
+import { copyLook, lookItems, sameLook, signatureOf } from '../sim/looks.ts'
+import { RECALLS, SKINS, SLOT_ITEMS, SLOTS, type HeroId, type Lang, type Look } from '../sim/types.ts'
 import { promptBox } from './dialog.ts'
+import { icon } from './icons.ts'
 import './quick-look.css'
 import '../meta/progression.css'
 
 function outfitIcons(look: Look) {
-  return tint(look.skin ?? 'classic') + SLOTS.map((slot) => pin(look[slot] ?? 'none')).join('')
+  return [
+    cosmeticIcon(look.skin ?? 'classic'),
+    look.signature && cosmeticIcon(look.signature),
+    look.recall && look.recall !== 'classic' ? cosmeticIcon(look.recall) : '',
+    ...SLOTS.map((slot) => cosmeticIcon(look[slot] ?? 'none')),
+  ].join('')
 }
 
 // Keep the underlying draft mounted. Only the Apply gesture may persist a change,
@@ -27,14 +34,16 @@ function outfitIcons(look: Look) {
 export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
   let look = copyLook(profile.loadout(hero))
   const title = tr(lang, heroes[hero].name) + ' · ' + tx(lang, '造型', 'Looks')
-  const tabs = lookTabs
+  const signature = signatureOf(hero)
+  const slots = lookTabs.filter((tab) => tab !== 'signature' || signature)
+  const tabs = slots
     .map((tab) => `<button class="ui-action" data-look-slot="${tab}">${tr(lang, slotNames[tab])}</button>`)
     .join('')
   const dialog = promptBox(
     title,
     `
-    <nav class="tabs ui-segmented">${tabs}</nav>
-    <div class="quick-pieces"></div>
+    <nav class="tabs ui-segmented" aria-label="${title}">${tabs}</nav>
+    <div class="quick-pieces" role="group" data-scroll></div>
     <footer>
       <div class="quick-current" role="status"></div>
       <button class="ui-btn--primary" data-look-apply>${tx(lang, '裝備', 'Equip', '装备')}</button>
@@ -55,13 +64,16 @@ export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
   function show(tab: LookTab) {
     // A cloud refresh can replace the inventory while the draft stays open.
     const owned = profile.save.owned
-    for (const button of buttons) button.setAttribute('aria-pressed', String(tab === button.dataset.lookSlot))
+    for (const button of buttons)
+      button.setAttribute('aria-pressed', String(tab === button.dataset.lookSlot))
     shelf.replaceChildren()
+    shelf.setAttribute('aria-label', tr(lang, slotNames[tab]))
     shelf.scrollTop = 0
     shelf.classList.toggle('quick-sets', tab === 'presets')
     const choices: { button: HTMLButtonElement; selected: () => boolean }[] = []
     function refresh() {
       for (const { button, selected } of choices) button.setAttribute('aria-pressed', String(selected()))
+      apply.disabled = !owns(profile.save.owned, look)
       summary.innerHTML = outfitIcons(look)
       summary.title = lookItems(look)
         .map((id) => tr(lang, lookNames[id]))
@@ -81,31 +93,53 @@ export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
       choices.push({ button, selected: () => sameLook(select(), look) })
       shelf.append(button)
     }
+    function hint(message: string) {
+      const empty = document.createElement('p')
+      empty.textContent = message
+      shelf.append(empty)
+    }
     if (tab === 'presets') {
       for (const set of outfits) {
-        if (owns(owned, set.look))
-          add(set.id, tr(lang, set.name), outfitIcons(set.look), () => copyLook(set.look))
-      }
-      if (!choices.length) {
-        const empty = document.createElement('p')
-        empty.textContent = tx(
-          lang,
-          '在造型間集齊一套後，就能在這裡裝備。',
-          'Unlock a complete set in the Wardrobe to equip it here.',
-          '在造型间集齐一套后，就能在这里装备。',
+        if (!owns(owned, set.look)) continue
+        // Presets replace the coating and accessories, leaving independent effects intact.
+        add(set.id, tr(lang, set.name), outfitIcons(set.look), () =>
+          copyLook({ signature: look.signature, recall: look.recall, ...set.look }),
         )
-        shelf.append(empty)
       }
-    } else if (tab === 'skin') {
-      for (const id of SKINS) {
-        if (owned.includes(id))
-          add(id, tr(lang, lookNames[id]), tint(id), () => setPiece(look, tab, id), rarity[id])
-      }
+      if (!choices.length)
+        hint(
+          tx(
+            lang,
+            '在造型間集齊一套後，就能在這裡裝備。',
+            'Unlock a complete set in the Wardrobe to equip it here.',
+            '在造型间集齐一套后，就能在这里装备。',
+          ),
+        )
     } else {
-      add('none', tr(lang, lookNames.none), pin('none'), () => setPiece(look, tab, 'none'))
-      for (const id of SLOT_ITEMS[tab]) {
-        if (owned.includes(id))
-          add(id, tr(lang, lookNames[id]), pin(id), () => setPiece(look, tab, id), rarity[id])
+      const piece = (id: Cosmetic | 'none') => {
+        if (id !== 'none' && !owned.includes(id)) return
+        const classic = tab === 'recall' && id === 'classic'
+        const label = classic ? tx(lang, '經典回城', 'Classic Recall', '经典回城') : tr(lang, lookNames[id])
+        const art = classic ? icon('recall') : cosmeticIcon(id)
+        add(id, label, art, () => setPiece(look, tab, id), id === 'none' ? '' : rarity[id])
+      }
+      if (tab === 'skin') SKINS.forEach(piece)
+      else if (tab === 'recall') RECALLS.forEach(piece)
+      else if (tab === 'signature') {
+        piece('none')
+        if (signature) piece(signature)
+        if (choices.length === 1)
+          hint(
+            tx(
+              lang,
+              '尚未擁有此英雄的專屬造型',
+              'No Signature owned for this hero yet',
+              '尚未拥有此英雄的专属造型',
+            ),
+          )
+      } else {
+        piece('none')
+        SLOT_ITEMS[tab].forEach(piece)
       }
     }
     refresh()
@@ -113,7 +147,7 @@ export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
     if (active) active.scrollIntoView({ block: 'nearest' })
   }
   for (const [i, button] of buttons.entries()) {
-    button.onclick = () => show(lookTabs[i])
+    button.onclick = () => show(slots[i])
     button.onkeydown = (event) => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
       event.preventDefault()

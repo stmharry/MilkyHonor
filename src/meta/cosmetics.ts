@@ -1,18 +1,32 @@
-import { copyLook, lookItems, validLook } from '../sim/looks.ts'
+import { copyLook, lookItems, signatureOf, validLook } from '../sim/looks.ts'
 import {
+  LOOK_SLOTS,
+  RECALLS,
+  SIGNATURES,
   SKINS,
   SLOT_ITEMS,
   SLOTS,
   type Accessory,
   type AccessorySlot,
+  type HeroId,
   type Look,
+  type Recall,
+  type Signature,
   type Skin,
   type Words,
 } from '../sim/types.ts'
+import { rewardIds, type RewardId } from './entitlements.ts'
 
-export type Cosmetic = Skin | Accessory
-export type LookTab = 'skin' | AccessorySlot | 'presets'
+export type Cosmetic = Skin | Accessory | Signature | Recall
+export type LookTab = 'skin' | 'signature' | 'recall' | AccessorySlot | 'presets'
 export type Rarity = 'common' | 'rare' | 'epic' | 'legendary'
+
+export function isReward(item: Cosmetic): item is RewardId {
+  return (rewardIds as readonly Cosmetic[]).includes(item)
+}
+const premium = new Set<Cosmetic>([...rewardIds, ...Object.values(SIGNATURES), ...RECALLS])
+premium.delete('classic')
+export const isPremium = (item: Cosmetic) => premium.has(item)
 
 export const rarityNames: Record<Rarity, Words> = {
   common: ['普通', 'Common', '普通'],
@@ -22,12 +36,14 @@ export const rarityNames: Record<Rarity, Words> = {
 }
 export const slotNames: Record<LookTab, Words> = {
   skin: ['塗裝', 'Coatings', '涂装'],
+  signature: ['專屬', 'Signature', '专属'],
+  recall: ['回城', 'Recall', '回城'],
   head: ['頭飾', 'Head', '头饰'],
   face: ['臉部', 'Face', '脸部'],
   back: ['背頸飾', 'Back & Neck', '背颈饰'],
   presets: ['套裝', 'Presets', '套装'],
 }
-export const lookTabs: readonly LookTab[] = ['skin', ...SLOTS, 'presets']
+export const lookTabs: readonly LookTab[] = [...LOOK_SLOTS, 'presets']
 
 // Keep unlock terms and player-facing labels together. The simulation needs only IDs.
 type Entry = { name: Words; price: number; rarity: Rarity }
@@ -48,6 +64,20 @@ const catalog: Record<Cosmetic, Entry> = {
   cyber: piece(560, 'epic', '賽博霓虹', 'Cyber Neon', '赛博霓虹'),
   starlight: piece(660, 'legendary', '銀河失眠', 'Starlight Insomnia', '银河失眠'),
   ink: piece(520, 'epic', '水墨丹青', 'Ink Wash', '水墨丹青'),
+  firstLight: piece(0, 'rare', '破曉初光', 'First Light', '破晓初光'),
+  silverMist: piece(0, 'epic', '銀霧流光', 'Silver Mist', '银雾流光'),
+
+  pondSovereign: piece(0, 'legendary', '蓮池蛙皇', 'Pond Sovereign', '莲池蛙皇'),
+  starCourier: piece(1200, 'legendary', '星河信使', 'Starlight Courier', '星河信使'),
+  gildedTitan: piece(1200, 'legendary', '黃金西格瑪', 'Gilded Titan', '黄金西格玛'),
+  frostByte: piece(1200, 'legendary', '冰霜駭客', 'Frost Byte', '冰霜黑客'),
+  moonPhantom: piece(1200, 'legendary', '月影夜行', 'Moonlit Phantom', '月影夜行'),
+  celestialOracle: piece(1200, 'legendary', '星穹祭司', 'Celestial Oracle', '星穹祭司'),
+
+  starGate: piece(480, 'epic', '星光之門', 'Starlight Gate', '星光之门'),
+  goldenLotus: piece(480, 'epic', '金蓮綻放', 'Golden Lotus', '金莲绽放'),
+  neonVortex: piece(480, 'epic', '霓虹漩渦', 'Neon Vortex', '霓虹漩涡'),
+  seasonGlory: piece(0, 'legendary', 'S1 榮耀', 'Season 1 Glory', 'S1 荣耀'),
 
   exam: piece(120, 'common', '奶蛙學 100 分試卷帽', 'Perfect score hat', '奶蛙学 100 分试卷帽'),
   boba: piece(160, 'common', '頭頂珍奶杯', 'Boba crown', '头顶珍奶杯'),
@@ -124,17 +154,23 @@ export function setPiece(look: Look, slot: Exclude<LookTab, 'presets'>, id: Cosm
   if (id === 'none') {
     if (slot === 'skin') next.skin = 'classic'
     else delete next[slot]
-  } else if ((slot === 'skin' || SLOTS.includes(slot)) && validLook({ [slot]: id })) {
+  } else if (LOOK_SLOTS.includes(slot) && validLook({ [slot]: id })) {
     Object.assign(next, { [slot]: id })
   }
   return next
 }
 
 // Cosmetic rolls are local to the dressing room and never consume the match RNG.
-export function randomLook(owned?: readonly Cosmetic[]): Look {
-  const allowed = (id: Cosmetic) => !owned || owned.includes(id)
+export function randomLook(owned?: readonly Cosmetic[], hero?: HeroId): Look {
+  const allowed = (id: Cosmetic) => owned ? owned.includes(id) : !isReward(id)
   const sample = <T>(values: readonly T[]) => values[Math.floor(Math.random() * values.length)]
   const look: Look = { skin: sample(SKINS.filter(allowed)) ?? 'classic' }
+  if (hero) {
+    const signature = signatureOf(hero)
+    if (signature && allowed(signature) && Math.random() < 0.5) look.signature = signature
+    const recall = sample(RECALLS.filter(allowed))
+    if (recall && recall !== 'classic') look.recall = recall
+  }
   for (const slot of SLOTS) {
     const choices = SLOT_ITEMS[slot].filter(allowed)
     if (choices.length) Object.assign(look, { [slot]: sample(choices) })

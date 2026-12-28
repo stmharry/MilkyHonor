@@ -1,4 +1,4 @@
-import { HERO_IDS, SLOTS, type HeroId } from '../sim/types.ts'
+import { HERO_IDS, LOOK_SLOTS, type HeroId } from '../sim/types.ts'
 import { defaults, maxHistory, type Match, type Save, type SavedLoadout } from './profile.ts'
 
 function mergeLoadout(hero: HeroId, local: SavedLoadout, cloud: SavedLoadout) {
@@ -14,10 +14,10 @@ function mergeLoadout(hero: HeroId, local: SavedLoadout, cloud: SavedLoadout) {
     if (cloud.preset !== undefined) local.preset = cloud.preset
     else if (cloud.build.some((id, i) => id !== base.build[i])) delete local.preset
   }
-  if (local.skin === 'classic') local.skin = cloud.skin
-  if (cloud.head) local.head ??= cloud.head
-  if (cloud.face) local.face ??= cloud.face
-  if (cloud.back) local.back ??= cloud.back
+  for (const slot of LOOK_SLOTS) {
+    const item = cloud[slot]
+    if (item && (!local[slot] || local[slot] === 'classic')) Object.assign(local, { [slot]: item })
+  }
 }
 
 function compare(a: string, b: string) {
@@ -74,10 +74,18 @@ export function rebaseSave(local: Save, base: Save, cloud: Save): Save {
     }
     const prior: SavedLoadout = before ?? defaults(hero)
     const next: SavedLoadout = (merged.heroes[hero] ??= defaults(hero))
-    for (const key of ['build', 'runes', 'preset', 'skin', ...SLOTS] as const) {
+    for (const key of ['build', 'runes', 'preset'] as const) {
       if (JSON.stringify(mine[key]) === JSON.stringify(prior[key])) continue
       if (mine[key] === undefined) delete next[key]
       else Object.assign(next, { [key]: structuredClone(mine[key]) })
+    }
+    for (const slot of LOOK_SLOTS) {
+      const item = mine[slot]
+      if (item === prior[slot]) continue
+      // A v1 save may omit the default recall. Don't replay that as a reset.
+      if (slot === 'recall' && (item ?? 'classic') === (prior.recall ?? 'classic')) continue
+      if (!item) delete next[slot]
+      else if (cloud.owned.includes(item)) Object.assign(next, { [slot]: item })
     }
   }
   if (JSON.stringify(local.history) !== JSON.stringify(base.history)) {

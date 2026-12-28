@@ -5,6 +5,7 @@ import { extname, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
 import { VERSION, type Failure } from '../src/net/protocol.ts'
+import { isPremium } from '../src/meta/cosmetics.ts'
 import { isQueueCommand } from '../src/net/queue-types.ts'
 import { readBuild } from '../src/build.ts'
 import { Rooms, type Factory, type Peer } from './rooms.ts'
@@ -471,6 +472,17 @@ export function createHost(
           return fail('rate')
         state.active = at
         try {
+          // Picks can come from a different hosting origin or a stale cache.
+          // Keep the seat and its ordinary fittings, and show only premium
+          // pieces the session's host can confirm. Never forward the ledger.
+          if ('pick' in packet && packet.pick) {
+            const { pick } = packet
+            const id = peer.accountId
+            const owned = id ? auth.accounts?.wardrobeFor(id) : undefined
+            if (pick.signature && !owned?.includes(pick.signature)) delete pick.signature
+            if (pick.recall && isPremium(pick.recall) && !owned?.includes(pick.recall)) delete pick.recall
+            if (pick.skin && isPremium(pick.skin) && !owned?.includes(pick.skin)) delete pick.skin
+          }
           if (isQueueCommand(packet)) {
             online.handle(peer, packet, at)
             ticks.refresh()

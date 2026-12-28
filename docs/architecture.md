@@ -84,7 +84,7 @@ The LAN host compresses hashed JavaScript and CSS when a client accepts gzip. It
 
 ## Wardrobe and automatic saves
 
-The v1 profile shares looks across heroes. Its local wallet is authoritative only when sign-in is disabled. The loader checks the UTF-8 size and exact fields, moves an original `accessory` into its matching slot and validates the whole profile before use. Mixed formats, mismatched slots and locked pieces are invalid. The next automatic write stores the new shape. An unreadable profile stays untouched and the session uses memory.
+The v1 profile shares inventory across heroes and stores a look per hero. Optional `signature` and `recall` default to no signature and the classic channel. A signature must match its hero. Every hero can use any owned recall. The local wallet can buy original catalog pieces only when sign-in is disabled. The loader checks the UTF-8 size and exact fields, moves an original `accessory` into its matching slot and validates the whole profile before use. Mixed formats, mismatched slots and locked pieces are invalid. The next automatic write stores the new shape. An unreadable profile stays untouched and the session uses memory.
 
 The wardrobe quotes a combination against the current inventory and buys every missing piece in one operation. The in-draft drawer only equips owned items. Both use the same catalog. The render cache pairs vertex colors with surface finishes. A shared pose texture holds 96 fittings and expands during priming for mirrored clone-heavy teams. A single accessory mesh supplies both the color and shadow passes.
 
@@ -95,6 +95,8 @@ The guest profile and each signed-in account use separate local keys. An eligibl
 The host commits validated profiles by atomic rename. A stale `baseRevision` returns HTTP 409 and the latest snapshot. `PUT /api/profile` can change the practice record, recent games and loadouts. The server restores the authoritative balance and inventory, removes unowned equipment and keeps the ranked object outside the save. The browser rebases pending changes against that response.
 
 A fresh account starts with 180 coins plus a one-time welcome credit of 300. Existing cloud balances and unlocks carry forward. `POST /api/profile/migrate` accepts a validated legacy inventory only at revision zero. The original guest save remains local. These old offline saves have no signed proof of ownership. `POST /api/wardrobe/unlock` checks the revision and charges the catalog price of missing pieces atomically.
+
+Account-only pieces cannot enter through guest migration. On each signed, non-AFK host settlement, the durable online match and win counters advance once per result. The host unions the qualifying rewards into the ledger on settlement and when opening an older account. First Light needs a completed game. Season 1 peak stars of 5, 10 and 15 grant Silver Mist, Season 1 Glory and Pond Sovereign. Ten online wins are an alternate route to Pond Sovereign. Legacy files retain result IDs and ranked totals. The upgrade uses overlapping counts only once and excludes the last known AFK result. Older unranked wins and earlier AFK flags cannot be reconstructed. Client claims never contribute.
 
 The host credits signed seats once per game. For offline matches and games on independent private hosts, `POST /api/rewards/claim` accepts only a match ID, finish time, 15–5400 seconds played, mode, hero and result. The server sets the payout, deduplicates IDs for seven days and allows one credit per 45 seconds, at most twelve per hour. These client-reported games never change the online ladder. The result button can carry one guest claim through the current tab's sign-in flow. A normal login clears that offer.
 
@@ -146,9 +148,9 @@ The host packs parties of one to five into two five-seat teams and minimizes the
 
 After confirmation the same socket enters a private matched room. Ranked turns last 15 seconds. ARAM rolls last 20 seconds. These rooms have no player host controls, boost, spectator, directory or party history entry. The server starts play automatically, retains identities through bot takeover and settles the terminal frame once. An account can reclaim its own ranked seat with `queue:resume`. A retained code alone proves nothing. Season stars, 100-point loss protection, medal and underdog bonuses and the 60-second inactivity rule live on the host.
 
-### Room protocol v13
+### Room protocol v14
 
-- A look carries an optional `skin` and optional `head`, `face` and `back` IDs. Picks, visible and hidden roster rows, and full and delta snapshots use the same slot checks. An empty slot removes the old piece. When the host assigns a different hero, it clears the previous look until the client submits the new loadout.
+- A look carries optional `skin`, `signature`, `recall`, `head`, `face` and `back` IDs. Picks, visible and hidden roster rows, and full and delta snapshots use the same slot checks. An empty slot removes the old piece. When the host assigns a different hero, it clears the previous look until the client submits the new loadout. The socket host drops unverified account-only pieces before routing picks to the queue or room. Only the rendered look travels to other seats and TV. The ledger and online totals remain private.
 
 - The host, players and TV must all recognize Mai, fear and armor-only shred. Older clients receive a version error before joining. Fear stores the landing point on the host so the target flees away from the cloud even after Mai moves.
 

@@ -38,6 +38,7 @@ const mountVertex = `
 
 export class Wardrobe {
   private slots: Slot[] = []
+  private byPosition = new Map<T.TypedArray, Slot[]>()
   private poses = { value: poseTable(1, capacity) }
   private posesPending = false
   private count = 0
@@ -102,37 +103,50 @@ export class Wardrobe {
     for (let i = 0; i < this.slots.length; i++) this.slots[i].used = false
   }
   add(hero: HeroId, piece: Piece) {
-    // Reuse the fit when a decoy disappears, or when fog detaches its owner.
-    let i = 0
-    while (i < this.slots.length) {
-      const slot = this.slots[i]
-      if (!slot.used && slot.hero === hero && slot.name === piece.name) break
-      i++
-    }
+    // Leases can change when a TV seat returns. Match the immutable template
+    // arrays and finish, since two looks can have the same named ornament.
+    const { name, geometry: source, material } = piece
+    const key = source.attributes.position.array
+    let fits = this.byPosition.get(key)
+    if (!fits) this.byPosition.set(key, (fits = []))
     piece.visible = false
-    if (i === this.slots.length) {
-      const { name, geometry: source, material } = piece
-      this.slots.push({
-        hero,
-        name,
-        source,
-        roughness: material.roughness,
-        metalness: material.metalness,
-        indices: new Uint32Array(source.index!.count),
-        pose: piece.matrixWorld,
-        used: false,
-        drawn: false,
-      })
-      this.dirty = true
-    }
-    this.slots[i].pose = piece.matrixWorld
-    this.slots[i].used = true
     this.count++
+    for (let i = 0; i < fits.length; i++) {
+      const slot = fits[i]
+      if (
+        slot.used ||
+        slot.hero !== hero ||
+        slot.name !== name ||
+        slot.roughness !== material.roughness ||
+        slot.metalness !== material.metalness ||
+        slot.source.index!.array !== source.index!.array ||
+        slot.source.attributes.normal.array !== source.attributes.normal.array ||
+        slot.source.attributes.color.array !== source.attributes.color.array
+      )
+        continue
+      slot.pose = piece.matrixWorld
+      slot.used = true
+      return
+    }
+    const slot = {
+      hero,
+      name,
+      source,
+      roughness: material.roughness,
+      metalness: material.metalness,
+      indices: new Uint32Array(source.index!.count),
+      pose: piece.matrixWorld,
+      used: true,
+      drawn: false,
+    }
+    fits.push(slot)
+    this.slots.push(slot)
+    this.dirty = true
   }
 
   private pack() {
-    // Mirrored Tea and Little seats can reserve 36 bodies including copies.
-    // Grow during priming so even that roster stays in a single draw.
+    // Include every signature piece on top of the three ordinary slots and
+    // all reserved copies. Grow once during priming for a single field draw.
     if (this.slots.length > this.poses.value.image.height) {
       this.poses.value.dispose()
       this.poses.value = poseTable(1, this.slots.length)
@@ -165,6 +179,10 @@ export class Wardrobe {
   warm(stage: UploadStage) {
     // Seal the combined vertex layout, including every decoy slot. Battle
     // will rebuild only the index list for the currently visible fittings.
+    // TV may already have sampled live bones between upload steps. Keep
+    // world coordinates off the staging pass, even for those seats.
+    const neutral = new T.Matrix4()
+    for (const slot of this.slots) slot.pose = neutral
     this.end(stage.scene)
     this.mesh.removeFromParent()
     stage.draw(this.mesh)
@@ -205,6 +223,7 @@ export class Wardrobe {
     this.mesh.material.dispose()
     this.mesh.customDepthMaterial?.dispose()
     this.slots.length = 0
+    this.byPosition.clear()
     this.poses.value.dispose()
   }
 }

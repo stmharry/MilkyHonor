@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mergeSaves } from '../src/meta/merge.ts'
+import { mergeSaves, rebaseSave } from '../src/meta/merge.ts'
 import {
   decode,
   defaults,
@@ -111,6 +111,68 @@ test('a default preset on one device does not deactivate a personal build on the
   b.heroes.frog = { ...defaults('frog'), build: defaults('frog').build.reverse() }
   assert.deepEqual(mergeSaves(a, b).heroes.frog, b.heroes.frog)
   assert.deepEqual(mergeSaves(b, a).heroes.frog, b.heroes.frog)
+})
+
+test('merging v1 builds with newer looks fills independent slots and keeps local recall choices', () => {
+  const local = fresh()
+  const cloud = fresh()
+  local.owned.push('starGate', 'exam')
+  cloud.owned.push('starCourier', 'neonVortex', 'firstLight')
+  const build = defaults('dog').build.reverse()
+  const gear = { ...defaults('dog'), build, head: 'exam' } as const
+  const look = { skin: 'firstLight', signature: 'starCourier', recall: 'neonVortex' } as const
+  cloud.heroes.dog = { ...defaults('dog'), ...look }
+  for (const recall of [undefined, 'classic', 'starGate'] as const) {
+    local.heroes.dog = { ...gear, ...(recall && { recall }) }
+    const before = structuredClone([local, cloud])
+    const merged = mergeSaves(local, cloud)
+    assert.deepEqual(merged.heroes.dog, {
+      ...gear,
+      ...look,
+      recall: recall === 'starGate' ? recall : look.recall,
+    })
+    assert.deepEqual(decode(JSON.stringify(merged)), merged)
+    assert.deepEqual(mergeSaves(merged, cloud), merged)
+    assert.deepEqual([local, cloud], before)
+  }
+})
+
+test('rebasing clears removed slots without losing a concurrent build, preset or grant', () => {
+  const base = fresh()
+  base.owned.push('pondSovereign', 'starGate', 'exam')
+  base.heroes.frog = { ...defaults('frog'), signature: 'pondSovereign', recall: 'starGate', head: 'exam' }
+  const local = structuredClone(base)
+  local.heroes.frog = { ...defaults('frog'), runes: ['haste', 'guard', 'guard'] }
+  const cloud = structuredClone(base)
+  cloud.owned.push('silverMist', 'seasonGlory')
+  const build = defaults('frog').build.reverse()
+  cloud.heroes.frog = { ...base.heroes.frog, skin: 'silverMist', recall: 'seasonGlory', preset: 2, build }
+  const before = structuredClone([local, base, cloud])
+  const merged = rebaseSave(local, base, cloud)
+  assert.deepEqual(merged, {
+    ...cloud,
+    heroes: { frog: { ...local.heroes.frog, skin: 'silverMist', preset: 2, build } },
+  })
+  assert.deepEqual(decode(JSON.stringify(merged)), merged)
+  assert.deepEqual(rebaseSave(local, base, merged), merged)
+  assert.deepEqual([local, base, cloud], before)
+})
+
+test('rebase treats omitted and classic recall alike and ignores edits outside the cloud inventory', () => {
+  const base = fresh()
+  base.heroes.mai = defaults('mai')
+  const cloud = structuredClone(base)
+  cloud.owned.push('neonVortex')
+  cloud.heroes.mai = { ...defaults('mai'), recall: 'neonVortex' }
+  const local = structuredClone(base)
+  local.owned.push('frostByte', 'seasonGlory')
+  local.heroes.mai = { ...defaults('mai'), signature: 'frostByte', preset: 1, recall: 'classic' }
+  const expected = { ...cloud, heroes: { mai: { ...cloud.heroes.mai, preset: 1 } } }
+  assert.deepEqual(rebaseSave(local, base, cloud), expected)
+  local.heroes.mai.recall = 'seasonGlory'
+  assert.deepEqual(rebaseSave(local, base, cloud), expected)
+  cloud.owned.push('frostByte', 'seasonGlory')
+  assert.deepEqual(rebaseSave(local, base, cloud).heroes.mai, local.heroes.mai)
 })
 
 test('history uses the full match key, keeps the local result, sorts ties and caps after deduplication', () => {

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { Arena, Frame, GameEvent, Vec } from '../sim/types.ts'
+import type { UploadStage } from './upload.ts'
 import { sampler, tau, type Point } from './terrain/garden.ts'
 
 const { sin, cos } = Math
@@ -229,6 +230,19 @@ export function wildlife(scene: T.Scene, arena: Arena) {
     }
   }
   return {
+    warm(stage: UploadStage) {
+      // A first ultimate can flush a flock before any garden is visible.
+      // Prime the shared double-sided shadow material and streaming buffers.
+      const sample = mesh.clone()
+      sample.visible = true
+      const { start, count } = geometry.drawRange
+      geometry.setDrawRange(0, 3)
+      try {
+        stage.draw(sample)
+      } finally {
+        geometry.setDrawRange(start, count)
+      }
+    },
     update(time: number, frame: Frame | undefined, focus: Vec, tier: number, reset: boolean) {
       if (reset) for (const flight of flights) flight.time = -Infinity
       if (frame)

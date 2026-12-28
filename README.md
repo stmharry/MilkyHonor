@@ -125,10 +125,20 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 - In **排位賽 → 單機排位練習**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Changing the AI level keeps the current bans and picks.
 - **Season 1** uses the host's results. A win adds one star. A loss costs one star above zero unless 100 protection absorbs it. MVP or SVP earns 20 protection and an underdog win earns 15 more. Inactivity or disconnection longer than 60 seconds forfeits a winning star and disables loss protection. **Leaderboard** shows the top 50 and your own position after a completed game.
 - **Ranked practice** has separate stars and protection. A practice win grants 25 protection and a loss without a shield grants 10. Advance every five stars from Bronze to Supreme King.
-- On a sign-in server, accounts earn 100 wardrobe coins for a win and 50 for a loss. Guests can claim the last match from its result screen. Hosts with sign-in disabled use local rewards and purchases. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
-- In **造型 / Looks**, try any of 15 coatings with one head, face and back or neck piece. Drag the hero to turn, tap for a pose, or try one of six presets. The price covers only pieces you still need. **僅看已擁有 / Owned only** also limits random outfits.
+- On a sign-in server, accounts earn 100 wardrobe coins for a win and 50 for a loss. Guests can claim the last match from its result screen. Hosts with sign-in disabled use local rewards and purchases for the original catalog. This balance is separate from in-match gold. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
+- In **造型 / Looks**, try any of 17 coatings with one head, face and back or neck piece. Drag the hero to turn, tap for a pose, or try one of six presets. The price covers only pieces you still need. **僅看已擁有 / Owned only** also limits random outfits.
 - **造型 / Looks** in setup, ranked, ARAM and room lobbies equips unlocked pieces without spending coins. Changing an outfit in a room sends a fresh pick and clears your ready flag.
 - Rank, the last 20 matches, looks, Arcana and builds save automatically in this browser. Older accessories move into their matching slots. Each origin keeps a separate guest save, including Pages, LAN and Tailscale. If the browser blocks storage or the save is unreadable, new progress lasts for this session only.
+
+### 專屬造型與回城 · Signatures and recalls · 专属造型与回城
+
+在「造型 → 專屬」選英雄並預覽招式特效。「回城」的四款新特效全英雄通用。訪客可試穿，登入後可用金幣解鎖。首次線上完賽送「破曉初光」。S1 最高達 5、10、15 星分別送「銀霧流光」、「S1 榮耀」回城、奶蛙「蓮池蛙皇」。線上十勝也能領蛙皇。在排位賽或戰績查看進度。
+
+Open **Wardrobe → Signature** to preview skill colors for Frog, Dog, Sigma, Mai, Cat and Veil. Replay a channel and its arrival burst in **Recall**. A signature fits its own hero. Each recall works on all 18. Guests can preview everything. Sign in to buy the five paid signatures for 1,200 coins each and three recalls for 480 each. A room host must be able to verify your account to show these items and milestone rewards.
+
+Check **Ranked** or **Record** for permanent rewards. The first completed online game grants First Light. S1 peaks of 5, 10 and 15 stars unlock Silver Mist, the Season 1 Glory recall and Frog’s Pond Sovereign respectively. Ten online wins also unlock Pond Sovereign. Only games settled by the account host count. Practice, guest claims and AFK results do not advance these milestones.
+
+在“造型 → 专属”选择英雄并预览招式特效。“回城”的四款新特效全英雄通用。访客可试穿，登录后可用金币解锁。首次在线完赛送“破晓初光”。S1 最高达到 5、10、15 星分别送“银雾流光”、“S1 荣耀”回城、奶蛙“莲池蛙皇”。在线十胜也能领蛙皇。在排位赛或战绩查看进度。
 
 ### 帳號與雲端同步 · Account and cloud saves · 账号与云端同步
 
@@ -267,7 +277,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v13. Rooms require 2.8.0 or newer. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v14. Rooms require 2.9.0 or newer. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 

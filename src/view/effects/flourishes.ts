@@ -4,6 +4,7 @@ import { shutdownBounty } from '../../sim/bounty.ts'
 import { arenas, inBrush, inRiver } from '../../sim/maps.ts'
 import type { Arena, Frame, Unit, Vec } from '../../sim/types.ts'
 import { active } from './equipment.ts'
+import { signaturePaint, type Paint } from './style.ts'
 import { gold, ice, mint, TAU, white, type Ink } from './ink.ts'
 
 const foam = new Color(0xb7fff2)
@@ -37,7 +38,7 @@ function bounty(g: Ink, u: Unit, now: number, bonus: number) {
 type Kind = 'wake' | 'splash' | 'brush' | 'dust' | 'land'
 type Mark = Vec & { kind: Kind; at: number; angle: number }
 
-function wake(g: Ink, m: Mark, t: number, low: boolean) {
+function wake(g: Ink, m: Mark, t: number, low: boolean, s?: Paint) {
   const k = 1 - t
   const splash = m.kind === 'splash'
   const r = (splash ? 1.88 : 1.36) * (1 - 0.6 * k * k)
@@ -47,18 +48,18 @@ function wake(g: Ink, m: Mark, t: number, low: boolean) {
   const a = m.angle + Math.PI - sweep / 2
   // Keep a bright lip above the wet paving and leave air between the crests.
   const gleam = 1 - t * t
-  g.arc(m, r, 0.143, foam, 0.94 * gleam, 0.101, a, sweep, 0.38, 0, !splash)
-  if (!low) g.arc(m, r * 0.67, 0.085, ice, 0.7 * gleam, 0.094, a, sweep, 0.52, 0, !splash)
+  g.arc(m, r, 0.143, s?.accent ?? foam, 0.94 * gleam, 0.101, a, sweep, 0.38, 0, !splash)
+  if (!low) g.arc(m, r * 0.67, 0.085, s?.base ?? ice, 0.7 * gleam, 0.094, a, sweep, 0.52, 0, !splash)
   const count = low ? 2 : splash ? 7 : 4
   for (let j = 0; j < count; j++) {
     const angle = splash ? a + (j * TAU) / count : m.angle + (j % 2 ? 1 : -1) * (1.56 + 0.29 * j)
     const q = g.radial(m, angle, r * (0.95 + 0.12 * (j % 3)))
     const h = 0.12 + (splash ? 3.2 : 1.7) * (1 + (j % 2) * 0.43) * t * k
-    g.gem(q, h, 0.101 * gleam, 0.16 * gleam, j % 2 ? foam : white, gleam, angle)
+    g.gem(q, h, 0.101 * gleam, 0.16 * gleam, j % 2 ? (s?.base ?? foam) : white, gleam, angle)
   }
 }
 
-function leaves(g: Ink, m: Mark, t: number, low: boolean) {
+function leaves(g: Ink, m: Mark, t: number, low: boolean, s?: Paint) {
   const wind = Math.sin(0.31 * m.x - 0.17 * m.z - 1.34 * m.at)
   const gust = Math.max(0, (wind - 0.18) / 0.82)
   const drift = t * (0.34 + gust * gust * (3 - 2 * gust))
@@ -70,12 +71,12 @@ function leaves(g: Ink, m: Mark, t: number, low: boolean) {
     const h = 0.54 + (2.4 + (j % 3) * 1.2) * t * (1 - t)
     const w = 0.057 + 0.052 * Math.abs(Math.cos(spin))
     const fade = 1 - t * t
-    g.ribbon(g.radial(p, spin, -0.17), p, h - 0.06, h, 0, w, leaf, fade)
-    g.ribbon(p, g.radial(p, spin, 0.21), h, h + 0.11, w, 0, j % 3 ? mint : gold, fade)
+    g.ribbon(g.radial(p, spin, -0.17), p, h - 0.06, h, 0, w, s?.base ?? leaf, fade)
+    g.ribbon(p, g.radial(p, spin, 0.21), h, h + 0.11, w, 0, s?.accent ?? (j % 3 ? mint : gold), fade)
   }
 }
 
-function dust(g: Ink, m: Mark, t: number, low: boolean) {
+function dust(g: Ink, m: Mark, t: number, low: boolean, s?: Paint) {
   const k = 1 - t
   const land = m.kind === 'land'
   const count = low ? 2 : land ? 6 : 3
@@ -85,8 +86,8 @@ function dust(g: Ink, m: Mark, t: number, low: boolean) {
     const p = g.radial(m, a, r)
     const h = 0.11 + (1.1 + 0.68 * (j % 2)) * k * t
     const w = (land ? 0.23 : 0.15) * (0.6 + t)
-    g.ribbon(g.radial(m, a, r - 0.31), p, 0.085, h, 0.033, w, sand, 0.61 * k, 0)
-    g.gem(p, h, 0.091 * k, 0.082 * k, j % 2 ? sand : white, 0.79 * k, a)
+    g.ribbon(g.radial(m, a, r - 0.31), p, 0.085, h, 0.033, w, s?.base ?? sand, 0.61 * k, 0)
+    g.gem(p, h, 0.091 * k, 0.082 * k, j % 2 ? (s?.accent ?? sand) : white, 0.79 * k, a)
   }
 }
 
@@ -170,13 +171,13 @@ class Trail {
     this.stepAt = now + (low ? 0.24 : this.dashUntil ? 0.095 : 0.17)
   }
 
-  draw(g: Ink, now: number, low: boolean) {
+  draw(g: Ink, now: number, low: boolean, s?: Paint) {
     for (const m of this.marks) {
       const t = (now - m.at) / (m.kind === 'brush' ? 0.61 : m.kind === 'dust' ? 0.31 : 0.46)
       if (t < 0 || t >= 1) continue
-      if (m.kind === 'brush') leaves(g, m, t, low)
-      else if (m.kind === 'wake' || m.kind === 'splash') wake(g, m, t, low)
-      else dust(g, m, t, low)
+      if (m.kind === 'brush') leaves(g, m, t, low, s)
+      else if (m.kind === 'wake' || m.kind === 'splash') wake(g, m, t, low, s)
+      else dust(g, m, t, low, s)
     }
   }
 }
@@ -220,7 +221,7 @@ export class Flourishes {
         } else if (reset) trail.start(u, arena, now)
         else trail.sample(u, arena, now, low)
         trail.seen = this.frame
-        trail.draw(g, now, low)
+        trail.draw(g, now, low, signaturePaint(u))
       }
     }
     // Even a single missing paint breaks continuity. Never draw from the

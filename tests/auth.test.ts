@@ -62,7 +62,8 @@ function checkProfile(
   receipt: { welcomeCoins?: 300; rewardCoins?: 100 | 50 } = {},
 ) {
   const data = reply.json()
-  const { profile, revision, updatedAt, ranked, welcomeGranted, lastRanked, ...envelope } = data
+  const { profile, revision, updatedAt, ranked, online, welcomeGranted, lastRanked, ...envelope } = data
+  if (revision) assert.deepEqual(online, { matches: 0, wins: 0 })
   assert.deepEqual(envelope, { ...identity(user, handle), ...receipt })
   if (handle) assert(!reply.text.includes(user.name))
   return data

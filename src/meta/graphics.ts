@@ -1,4 +1,6 @@
 import type { Accessory, Skin } from '../sim/types.ts'
+import type { Cosmetic } from './cosmetics.ts'
+import { insignia } from './insignia.ts'
 
 // Counter-rotate the motifs inside the 225° CSS droplet. Background layers
 // share its rounded clip and sit beneath the inset rim at every picker size.
@@ -32,7 +34,18 @@ const swatches:Record<Skin,Swatch>={
     <circle fill="#da3c23" cx="31" cy="14" r="5"/>
     <path fill="#434751" opacity=".44" d="M-2 13L9 19 16 14 30 32 41 23 49 28V47H-2Z"/>
     <path fill="#1b212a" d="M0 27L5 30 14 22 26 37 36 30 49 39V51H0Z"/>`)+
-    ',linear-gradient(315deg,#fff9e6 35%,#acaca6 62%,#292931)']
+    ',linear-gradient(315deg,#fff9e6 35%,#acaca6 62%,#292931)'],
+  firstLight:['#ffae55',motif(`
+    <circle cx="24" cy="26" r="11" fill="#fffaab"/>
+    <path stroke="#fff5bd" stroke-width="3" stroke-linecap="round" d="M24 5V10M9 12L13 16M39 12L35 16M3 25H8M40 25H45"/>
+    <path fill="#e34a50" d="M0 31L10 27 24 32 38 26 48 29V48H0Z"/>
+    <path stroke="#ffe78d" stroke-width="3" d="M13 34H35M19 40H29"/>`)+
+    ',linear-gradient(135deg,#e33975,#ffb347 58%,#ffefb2)'],
+  silverMist:['#b5d8f3',motif(`
+    <path fill="#5c7fa4" d="M0 37L12 20 18 27 27 9 48 39V48H0Z"/>
+    <path fill="#f4ffff" d="M18 27L27 9 38 25 29 20 25 25 24 20Z"/>
+    <path fill="none" stroke="#eaffff" stroke-width="4" stroke-linecap="round" d="M0 29H24M17 36H48M4 43H32"/>`)+
+    ',linear-gradient(160deg,#437bb6 5%,#ddf6ff 42%,#9eafdc 62%,#455089)']
 }
 export function tint(skin:Skin) {
   const [paint,finish]=swatches[skin]
@@ -113,6 +126,16 @@ const pins:Record<Accessory|'none',string>={
     <path stroke="#ff7cde" stroke-width="5" d="M14 6Q24 13 34 6"/>`
 }
 export const pin=(id:Accessory|'none')=>`<svg viewBox="0 0 48 48" fill="none" stroke="#ffefa8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${pins[id]}</svg>`
+
+function hasArt<T extends object>(table: T, id: string): id is keyof T & string {
+  return Object.hasOwn(table, id)
+}
+
+export function cosmeticIcon(id: Cosmetic | 'none'): string {
+  if (hasArt(swatches, id)) return tint(id)
+  if (hasArt(pins, id)) return pin(id)
+  return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">${insignia[id]}</svg>`
+}
 
 export function radar(labels:string[],values:number[],axes:number[]) {
   const point=(i:number,r:number)=>[170+Math.sin(i*Math.PI/3)*r,118-Math.cos(i*Math.PI/3)*r]

@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { SLOT_ITEMS, SLOTS, SKINS, type Accessory, type HeroId, type Look } from '../sim/types.ts'
+import { signatureOf } from '../sim/looks.ts'
 import type { Actor as Rig } from './contracts.ts'
 import { clearOrnaments, dress } from './cosmetics.ts'
+import { clearRegalia, regalia } from './signatures.ts'
 import { clearCompanionCache } from './companions/rig.ts'
 import { clearForms } from './form.ts'
 import { acquire } from './cache.ts'
@@ -33,6 +35,7 @@ export function clearActorCache():void {
   clearCompanionCache()
   clearForms()
   clearOrnaments()
+  clearRegalia()
 }
 
 export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
@@ -51,13 +54,18 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
   rig.root.position.y = -box.min.y
   const mesh = rig.root.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh
   // Keep even untrusted looks within the finite cache key space.
+  const skin = look.skin && SKINS.includes(look.skin) ? look.skin : 'classic'
+  const available = signatureOf(hero)
+  const signature = look.signature === available ? available : undefined
+  const outfit:Look = { skin, signature, head:look.head, face:look.face, back:look.back }
   const accessories:ReturnType<typeof dress>[]=[]
   for (const slot of SLOTS) {
-    const item=look[slot]
+    const item=outfit[slot]
     if (item && (SLOT_ITEMS[slot] as readonly Accessory[]).includes(item))
       accessories.push(dress(mesh,hero,item))
+    else if (item !== undefined) delete outfit[slot]
   }
-  const skin = look.skin && SKINS.includes(look.skin) ? look.skin : 'classic'
+  if (signature) accessories.push(...regalia(mesh,hero,signature,outfit))
   const leases:ReturnType<typeof acquire>[]=[]
   const materials=new Set<T.Material>()
   rig.root.traverse(node=>{
@@ -78,7 +86,7 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
     rig.detail(low)
     const slot=Number(low)
     if(!levels[slot]){
-      const lease=acquire(mesh,skin)
+      const lease=acquire(mesh,skin,signature)
       levels[slot]=lease.geometry
       leases.push(lease)
     }

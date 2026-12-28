@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { makeActor, type Actor } from '../art/index.ts'
 import { SLOTS, type Unit, type Arena, type Look } from '../sim/types.ts'
-import { copyLook, sameLook } from '../sim/looks.ts'
+import { copyLook } from '../sim/looks.ts'
 import { enamelBody, type Coat } from './sunlight.ts'
 import type { UploadStage } from './upload.ts'
 import { makePiece } from './pieces.ts'
@@ -32,7 +32,12 @@ function matches(p: Puppet, u: Unit) {
     p.kind === u.kind &&
     p.team === u.team &&
     p.hero === u.hero &&
-    sameLook(p, u) &&
+    // Recall belongs to the effects pass and never changes a rig lease.
+    (p.skin ?? 'classic') === (u.skin ?? 'classic') &&
+    p.signature === u.signature &&
+    p.head === u.head &&
+    p.face === u.face &&
+    p.back === u.back &&
     (u.kind !== 'tower' || p.tier === u.tier)
   )
 }
@@ -241,7 +246,8 @@ export class Puppets {
     // yield in groups of three and never count as roster heroes.
     progress.batches += progress.heroesTotal + waves.length + arena.camps.length + arena.structures.length
     for (const seat of seats) progress.batches += Math.floor(seat.copies / 3)
-    if (seats.some((seat) => seat.hero && SLOTS.some((slot) => seat[slot]))) progress.batches++
+    if (seats.some((seat) => seat.hero && (seat.signature || SLOTS.some((slot) => seat[slot]))))
+      progress.batches++
     const fittings: Puppet[] = []
     for (const look of seats) {
       if (!look.hero) continue
@@ -279,7 +285,7 @@ export class Puppets {
         if (copy.actor?.accessories.length) fittings.push(copy)
         if (j === 0 && copy.caster instanceof T.SkinnedMesh) {
           copy.group.updateMatrixWorld(true)
-          ;(this.doubles ??= new Mirages()).warm(stage, look.hero, look.skin, copy.caster)
+          ;(this.doubles ??= new Mirages()).warm(stage, look.hero, copy.caster, look.copies)
         }
         if (j % 3 === 2) yield
       }
@@ -343,8 +349,11 @@ export class Puppets {
       if (u.kind === 'hero') this.makeRoom()
       const spare = u.kind === 'clone' && u.owner ? this.echoes.get(u.owner) : this.reserve[reserveIndex(u)]
       const recycled = spare?.pop()
-      if (recycled && !matches(recycled, u)) drop(recycled)
-      p = recycled && matches(recycled, u) ? recycled : this.create(u, low)
+      if (recycled && matches(recycled, u)) p = recycled
+      else {
+        if (recycled) drop(recycled)
+        p = this.create(u, low)
+      }
       p.id = u.id
       this.active.set(u.id, p)
     }
@@ -378,7 +387,9 @@ export class Puppets {
     this.wardrobe?.begin()
     for (const p of this.active.values()) {
       if (p.frame === this.frame) {
-        if (p.actor?.accessories.length && p.actor.root.visible) {
+        // A phased-out body must also lose its fittings, shadow and ring.
+        if (p.actor && !p.actor.root.visible) continue
+        if (p.actor?.accessories.length) {
           const gear = (this.wardrobe ??= new Wardrobe())
           for (const piece of p.actor.accessories) gear.add(p.hero!, piece)
         }
@@ -392,13 +403,9 @@ export class Puppets {
         ) {
           const doubles = (this.doubles ??= new Mirages())
           if (p.group.parent !== doubles.rigs) doubles.rigs.add(p.group)
-          if (p.actor!.root.visible) {
-            p.group.updateMatrixWorld(true)
-            doubles.add(p.hero, p.skin, p.caster, p.cover?.value)
-          }
-        } else if (!p.actor || p.actor.root.visible) {
-          if (p.group.parent !== this.scene) this.scene.add(p.group)
-        }
+          p.group.updateMatrixWorld(true)
+          doubles.add(p.hero, p.caster, p.cover?.value)
+        } else if (p.group.parent !== this.scene) this.scene.add(p.group)
         const { x, z } = p.group.position
         const { shade, ring } = p
         if (shade.visible) this.shades.add(x + 0.08, 0.025, z + 0.02, shade.extent, shade.extent * 0.86)

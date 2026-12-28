@@ -3,10 +3,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, resolve, sep } from 'node:path'
 import { accountHost, projectSite, type AccountUser } from '../src/account-types.ts'
 import { decode, MAX_BYTES } from '../src/meta/profile.ts'
-import { validLook } from '../src/sim/looks.ts'
-import { HERO_IDS, SLOTS, type HeroId } from '../src/sim/types.ts'
+import { HERO_IDS, type HeroId } from '../src/sim/types.ts'
 import { clientIp, type hostPolicy } from './access.ts'
-import { Accounts, validClaim, type AccountSnapshot } from './accounts.ts'
+import { Accounts, validClaim, validOutfit, type AccountSnapshot } from './accounts.ts'
 import type { Online } from './online.ts'
 import { challenge, GoogleLogin } from './google.ts'
 import { RequestLimits } from './limits.ts'
@@ -414,8 +413,7 @@ export class Auth {
         if (
           !exact(data, 'baseRevision', 'hero', 'look') ||
           !HERO_IDS.includes(hero as HeroId) ||
-          !validLook(look) ||
-          Object.keys(look).some((key) => !['skin', ...SLOTS].includes(key))
+          !validOutfit(look, hero as HeroId)
         )
           return fail(400)
         const { insufficient, conflict, ...snapshot } = await auth.accounts.unlock(
@@ -427,8 +425,8 @@ export class Auth {
         if (insufficient) return fail(422)
         return profileReply(snapshot, conflict)
       }
-      // Local v1 saves predate online ownership. This one-time import can only
-      // initialize an empty account. No PUT can ever add an item or grant coins.
+      // Only pre-signature items can transfer from a local v1 save, once.
+      // No PUT can ever add an item or grant coins.
       if (!exact(data, 'baseRevision', 'profile') || (migrate && baseRevision !== 0)) return fail(400)
       const save = decode(JSON.stringify(profile))
       if (!save) return fail(400)

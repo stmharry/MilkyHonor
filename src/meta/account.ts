@@ -76,6 +76,14 @@ class Account {
     return this.snapshot?.ranked
   }
 
+  get owned() {
+    return this.snapshot?.profile?.owned ?? []
+  }
+
+  get online() {
+    return this.snapshot?.online
+  }
+
   get lastRanked() {
     return this.snapshot?.lastRanked
   }
@@ -112,13 +120,14 @@ class Account {
       resumeGuestNames()
       return this.show(guest)
     }
-    const last = cachedIdentity()
-    if (last && profile.switchCache(profileKey(last.user.id))) {
+    // A sign-in callback may belong to someone other than the last cached player.
+    const last = result ? undefined : cachedIdentity()
+    if (result) this.show({ ...guest, enabled: true, phase: 'signing-in' })
+    else if (last && profile.switchCache(profileKey(last.user.id))) {
       this.selected = last.user.id
       this.show({ enabled: true, ...last, phase: 'offline', updatedAt: 0 })
     } else this.show({ ...guest, enabled: managedByDefault(this.api.origin) })
     window.addEventListener('online', this.restore)
-    if (result) this.show({ ...guest, enabled: true, phase: 'signing-in' })
     void this.load(result, result ? claim : undefined)
   }
 
@@ -183,8 +192,12 @@ class Account {
       // Reapplying it on every launch would restore spent coins. Never seed
       // one account with the preceding signed-in player's progress.
       if (this.selected !== user.id) {
+        if (this.selected) {
+          // Detach the previous cache even when the guest save became unreadable.
+          this.selected = undefined
+          profile.resumeGuest()
+        }
         if (
-          (this.selected && !profile.switchCache(SAVE_KEY)) ||
           profile.status === 'corrupt' ||
           !profile.switchCache(profileKey(user.id), originalGuest(user.id) ? profile.save : undefined)
         ) {
@@ -419,6 +432,7 @@ class Account {
 
   private async settlement(id: string, onlineId?: string) {
     const generation = this.generation
+    const before = this.online?.matches
     for (const delay of [0, 500, 1500]) {
       if (delay)
         await new Promise<void>((resolve) => {
@@ -427,7 +441,11 @@ class Account {
         })
       if (generation !== this.generation || this.current.user?.id !== id) return
       await this.sync()
-      if (onlineId && this.lastRanked?.id === onlineId) return
+      // Only Ranked receipts carry a match ID. Other rooms settle against the
+      // host's completed-match count, never the local practice history.
+      if (onlineId) {
+        if (this.lastRanked?.id === onlineId) return
+      } else if (before !== undefined && (this.online?.matches ?? 0) > before) return
     }
   }
 
@@ -467,7 +485,9 @@ class Account {
       if (syncer !== this.syncer) return
       const status = (e as { status?: number })?.status
       if (status === 401 || status === 403) return this.asGuest(true, 'session')
-      if (status === 400 || status === 422) {
+      // Only the host's invalid-claim response is terminal. A malformed reply
+      // (422) may follow a successful credit, so retry the same idempotent ID.
+      if (status === 400) {
         rewards.remove(claim.id)
         delay = 0
       } else if (status !== 429) delay = 5000
@@ -494,7 +514,7 @@ class Account {
       !profile ||
       this.purchasing ||
       !HERO_IDS.includes(hero) ||
-      !validLook(outfit)
+      !validLook(outfit, hero)
     )
       return false
     const look = copyLook(outfit)
@@ -504,7 +524,9 @@ class Account {
       for (let attempt = 0; attempt < 2; attempt++) {
         const revision = syncer.currentRevision
         if (syncer !== this.syncer || !revision || this.current.phase !== 'synced') return false
-        if (profile.cost(look) === 0) return profile.equip(hero, look)
+        const cost = profile.cost(look)
+        if (!Number.isFinite(cost) || cost > profile.save.coins) return false
+        if (cost === 0) return profile.equip(hero, look)
         const result = await api.unlock(selected, hero, look, revision)
         if (!(await this.apply(syncer, result)) || this.syncer !== syncer) return false
         if (!result.conflict) return profile.cost(look) === 0 && profile.equip(hero, look)

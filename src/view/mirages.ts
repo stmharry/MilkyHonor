@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { HeroId, Skin } from '../sim/types.ts'
+import type { HeroId } from '../sim/types.ts'
 import type { UploadStage } from './upload.ts'
 import { poseTable } from './waves.ts'
 
@@ -44,6 +44,7 @@ function skin(shader: Shader, texture: T.DataTexture) {
 const rows = 20
 
 class Mirage {
+  reserved = 0
   private texture: T.DataTexture
   private pose = new T.Matrix4()
   private glow = new T.InstancedBufferAttribute(new Float32Array(rows * 4), 4).setUsage(T.DynamicDrawUsage)
@@ -52,15 +53,16 @@ class Mirage {
   readonly mesh: T.Mesh<T.InstancedBufferGeometry, T.MeshStandardMaterial>
   constructor(
     readonly hero: HeroId,
-    readonly palette: Skin,
     source: Body,
   ) {
     this.texture = poseTable(source.skeleton.bones.length, rows)
     const g = this.geometry
-    for (const name of Object.keys(source.geometry.attributes))
-      g.setAttribute(name, source.geometry.getAttribute(name).clone())
+    // Own the GPU attributes, sharing only the immutable CPU arrays. Both
+    // detail levels of a companion use the same vertices and index lists.
+    for (const [name, a] of Object.entries(source.geometry.attributes))
+      g.setAttribute(name, new T.BufferAttribute(a.array, a.itemSize, a.normalized))
     g.setAttribute('flash', this.glow)
-    g.setIndex(source.geometry.index!.clone())
+    g.setIndex(new T.BufferAttribute(source.geometry.index!.array, 1))
     g.instanceCount = 0
     const material = source.material.clone()
     const finish = source.material.onBeforeCompile
@@ -87,6 +89,16 @@ class Mirage {
     this.mesh.castShadow = this.mesh.receiveShadow = true
   }
 
+  matches(hero: HeroId, body: Body) {
+    const g = body.geometry
+    return (
+      this.hero === hero &&
+      this.geometry.index!.array === g.index!.array &&
+      this.geometry.attributes.position.array === g.attributes.position.array &&
+      this.geometry.attributes.color.array === g.attributes.color.array &&
+      this.geometry.attributes.finish.array === g.attributes.finish.array
+    )
+  }
   begin() {
     this.geometry.instanceCount = 0
   }
@@ -128,24 +140,36 @@ export class Mirages {
   begin() {
     for (const batch of this.batches) batch.begin()
   }
-  warm(stage: UploadStage, hero: HeroId, palette: Skin = 'classic', body: Body) {
-    if (this.batches.some((batch) => batch.hero === hero && batch.palette === palette)) return
-    const batch = new Mirage(hero, palette, body)
-    this.batches.push(batch)
-    batch.add(body)
-    batch.flush(stage.scene)
-    batch.mesh.removeFromParent()
-    stage.draw(batch.mesh)
-    batch.begin()
-  }
-  add(hero: HeroId, palette: Skin = 'classic', body: Body, cover = 0) {
+  warm(stage: UploadStage, hero: HeroId, body: Body, copies: number) {
+    // Count every seat using this surface, including mirrored teams. TV can
+    // already have live batches when incremental preparation reaches a seat.
     for (const batch of this.batches) {
-      if (batch.hero === hero && batch.palette === palette && batch.mesh.geometry.instanceCount < rows) {
+      if (!batch.matches(hero, body)) continue
+      const n = Math.min(copies, rows - batch.reserved)
+      batch.reserved += n
+      copies -= n
+      if (!copies) return
+    }
+    while (copies > 0) {
+      const batch = new Mirage(hero, body)
+      this.batches.push(batch)
+      batch.reserved = Math.min(copies, rows)
+      copies -= batch.reserved
+      batch.add(body)
+      batch.flush(stage.scene)
+      batch.mesh.removeFromParent()
+      stage.draw(batch.mesh)
+      batch.begin()
+    }
+  }
+  add(hero: HeroId, body: Body, cover = 0) {
+    for (const batch of this.batches) {
+      if (batch.mesh.geometry.instanceCount < rows && batch.matches(hero, body)) {
         batch.add(body, cover)
         return
       }
     }
-    const next = new Mirage(hero, palette, body)
+    const next = new Mirage(hero, body)
     this.batches.push(next)
     next.add(body, cover)
   }

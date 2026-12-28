@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { makeActor, type Actor, type Pose } from '../art/index.ts'
-import type { HeroId, Look } from '../sim/types.ts'
+import type { HeroId, Look, Recall, Signature } from '../sim/types.ts'
+import type { Pedestal } from './pedestal.ts'
 import { daylight, release, shadowTexture, type Surface } from './surface.ts'
 const tau = Math.PI * 2
 // Keep the hero near the gallery's 2.7 world units for the skin shader.
@@ -300,6 +301,11 @@ export class Showcase {
   private actor?: Actor
   private id: HeroId = 'frog'
   private stamp = ''
+  private pedestal?: Pedestal
+  private loadingEffects = false
+  private cue?: 'recall' | 'signature'
+  private signature?: Signature
+  private recall: Recall = 'classic'
   private yaw = 0.22
   private throwSpeed = 0
   private pointer?: { id: number; x: number; start: number; y: number; turned: boolean }
@@ -391,6 +397,40 @@ export class Showcase {
   salute() {
     this.strike = this.time
   }
+  previewVFX() {
+    if (!this.signature) return
+    this.cue = 'signature'
+    this.preview()
+  }
+  previewRecall() {
+    this.cue = 'recall'
+    this.preview()
+  }
+  private preview() {
+    if (!this.onScreen || document.body.dataset.page !== 'wardrobe') return
+    if (!this.pedestal) {
+      if (this.loadingEffects) return
+      this.loadingEffects = true
+      // Load the brushes only when the Wardrobe first opens. Retain a tap
+      // made before the module arrives, using the most recent selection.
+      void import('./pedestal.ts').then(({ Pedestal }) => {
+        this.loadingEffects = false
+        if (this.listeners.signal.aborted || document.body.dataset.page !== 'wardrobe') return
+        this.pedestal = new Pedestal(this.scene)
+        this.preview()
+      }, () => { this.loadingEffects = false })
+      return
+    }
+    if (!this.cue) return
+    const signature = this.cue === 'signature' ? this.signature : undefined
+    if (signature && !this.reduced.matches) this.salute()
+    this.pedestal.play(this.time, this.recall, signature)
+    this.cue = undefined
+  }
+  private stopPreview() {
+    this.cue = undefined
+    this.pedestal?.stop()
+  }
   rotate(radians: number) {
     this.throwSpeed = 0
     this.yaw += radians
@@ -432,7 +472,12 @@ export class Showcase {
     this.dirty = true
     const page = document.body.dataset.page
     const seatedCape = page === 'home' && look.back === 'cape' && (id === 'dog' || id === 'mai')
-    const stamp = [id, look.skin ?? 'classic', look.head, look.face, look.back, seatedCape].join('|')
+    const stamp = [id, look.skin ?? 'classic', look.signature, look.head, look.face, look.back, seatedCape].join('|')
+    const recall = look.recall ?? 'classic'
+    if (page !== 'wardrobe' || recall !== this.recall || stamp !== this.stamp) this.stopPreview()
+    this.signature = look.signature
+    this.recall = recall
+    if (page === 'wardrobe') this.preview()
     if (stamp === this.stamp) return
     const keepAngle = this.id === id && page === 'wardrobe'
     this.direction = page === 'home' && this.id !== id && !this.reduced.matches ? Math.sign(direction) : 0
@@ -512,6 +557,7 @@ export class Showcase {
   }
   hide() {
     this.endFade?.()
+    this.stopPreview()
     this.onScreen = false
     this.direction = 0
   }
@@ -588,6 +634,7 @@ export class Showcase {
     this.actor.animate(dt, pose)
     if (this.direction) this.slideHome()
     this.heroGroup.position.y = (pose.air ?? 0) * (this.homeWidth ? homeLift * stageHeight : 0.33)
+    this.pedestal?.draw(this.time, this.reduced.matches)
     this.surface.gl.render(this.scene, this.camera)
   }
   dispose() {
@@ -596,6 +643,7 @@ export class Showcase {
     this.observer.disconnect()
     this.envelope = undefined
     this.actor?.dispose()
+    this.pedestal?.dispose()
     this.dais.dispose()
   }
 }

@@ -78,7 +78,9 @@ test('a v2.7 cloud account retains its balance and inventory across migration an
   const { file, store, restart } = fixture(t)
   const old = { profile: { ...save(), coins: 140 }, revision: 7, updatedAt: epoch - 5000 }
   writeFileSync(file, JSON.stringify(old), { mode: 0o600 })
-  assert.deepEqual(await store.read(id), { ...old, ranked: initialRanked(), welcomeGranted: true })
+  assert.deepEqual(await store.read(id), {
+    ...old, ranked: initialRanked(), online: { matches: 0, wins: 0 }, welcomeGranted: true,
+  })
   const paid = await store.unlock(id, 'frog', { skin: 'mint', face: 'shades' }, 7)
   assert.equal(paid.profile?.coins, 0)
   assert.deepEqual(paid.profile?.owned, [...old.profile.owned, 'shades'])
@@ -169,6 +171,7 @@ test('claim IDs and rate limits survive restarts and use server receipt time per
   advance(3_600_000 - 12 * 45_000)
   assert.equal((await restart().claim(id, next)).profile?.coins, 1230)
   assert.deepEqual(Object.keys(latest).sort(), [
+    'online',
     'profile',
     'ranked',
     'revision',
@@ -208,6 +211,7 @@ test('host results alone update online stats, reconnect state and ladder, with o
   assert.equal(win.lastRanked?.id, result.id)
   assert.deepEqual(Object.keys(win).sort(), [
     'lastRanked',
+    'online',
     'profile',
     'ranked',
     'revision',

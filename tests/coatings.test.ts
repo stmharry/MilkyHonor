@@ -16,7 +16,7 @@ function template(id: HeroId) {
 const legacy = ['classic', 'mint', 'peach', 'sky', 'lilac']
 
 test('all coatings leave the source, facial paint, pale bibs and Mai’s markings intact', () => {
-  assert.equal(SKINS.length, 15)
+  assert.equal(SKINS.length, 17)
   for (const id of HERO_IDS) {
     const { mesh } = template(id)
     const { skinIndex, mark } = mesh.geometry.attributes
@@ -83,12 +83,17 @@ test('all coatings leave the source, facial paint, pale bibs and Mai’s marking
         } else if (skin === 'starlight') {
           if (g > 0.55 && b > 0.6) light++
           if (r > 0.55 && b < 0.48) accent++
+        } else if (skin === 'firstLight' || skin === 'silverMist') {
+          if (r < 0.25 && g < 0.23) dark++
+          if (skin === 'firstLight' ? r > 0.65 && g > 0.49 && b < 0.37 : r > 0.57 && g > 0.62 && b > 0.66)
+            light++
         } else if (skin === 'ink' && r > 0.49 && g < 0.17) accent++
       }
       assert.ok(changed > color.count / 4, label)
       swatches.add([red, green, blue].join())
       if (!material) continue
-      if (['porcelain', 'cow', 'cyber'].includes(skin)) assert.ok(light && dark, label)
+      if (['porcelain', 'cow', 'cyber', 'firstLight', 'silverMist'].includes(skin))
+        assert.ok(light && dark, label)
       if (skin === 'starlight') assert.ok(light, label)
       if (['cyber', 'starlight', 'ink'].includes(skin)) assert.ok(accent, label)
     }

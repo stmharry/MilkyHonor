@@ -1,5 +1,11 @@
 import type { HeroId, Mode } from './sim/types.ts'
 
+/** Private cumulative results credited by the host, including unranked rooms. */
+export interface OnlineProgress {
+  matches: number
+  wins: number
+}
+
 /** Online Season 1 has a separate ledger from the local practice rank in Save. */
 export interface Ranked {
   season: 1

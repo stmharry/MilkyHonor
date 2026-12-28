@@ -43,6 +43,7 @@ export class Effects {
 
   *prime(stage: UploadStage, heroes: ReadonlySet<HeroId>) {
     for (let i = 0; i < 24; i++) this.spare.push({ x: 0, z: 0, frame: 0 })
+    this.air?.warm(stage)
     yield* primeAbilities(this.g, heroes)
     this.g.warm(stage)
   }
@@ -71,10 +72,14 @@ export class Effects {
     for (let i = 0; i < f.units.length; i++) {
       const u = f.units[i]
       ids[i] = u.id
+      if (u.x === -1 && u.z === -1) {
+        this.visible.delete(u.id)
+        continue
+      }
       this.visible.set(u.id, u)
       // Soften the paving just inside the existing team ring. Keep the
       // gradient under telegraphs and skip hidden actors and the finale.
-      if (!this.air || !u.hero || u.hp <= 0 || f.winner !== null || (u.x === -1 && u.z === -1)) continue
+      if (!this.air || !u.hero || u.hp <= 0 || f.winner !== null) continue
       if (u.buffs.untargetable || u.buffs.airborne) continue
       const r = 1.01 * stature(u)
       g.arc(u, r, r, ink, 0.03, 0.035, 0, TAU, 8)
@@ -96,10 +101,10 @@ export class Effects {
       }
       // A broadcast already receives only the mines visible to its chosen
       // vision. Draw both sides in this batch without a second Ink mesh.
-      zone(g, z, broadcast && z.tag === 'trickster-mine' ? z.team : me.team, now)
+      zone(g, z, broadcast && z.tag === 'trickster-mine' ? z.team : me.team, now, this.visible.get(z.source))
     }
     for (const w of f.walls) wall(g, w, me.team, now)
-    for (const u of f.units) status(g, u, now)
+    for (const u of f.units) status(g, u, now, this.visible)
     // Retain only consecutive, visible shots. Fog can redact a target mid-flight.
     this.frame++
     for (const shot of f.shots) {

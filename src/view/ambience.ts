@@ -247,6 +247,7 @@ export function ambience(scene: T.Scene, arena: Arena) {
   mesh.frustumCulled = false
   scene.add(mesh)
   return {
+    warm: wings.warm,
     setFocus(p: Vec, tier: number) {
       focus.x = p.x
       focus.z = p.z

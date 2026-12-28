@@ -1,5 +1,5 @@
 import * as T from 'three'
-import type { Skin } from '../sim/types.ts'
+import type { Signature, Skin } from '../sim/types.ts'
 import { dye } from './coatings.ts'
 
 type Attribute = T.BufferAttribute | T.InterleavedBufferAttribute
@@ -8,17 +8,18 @@ type Lease = { geometry: T.BufferGeometry; owners: number; release(): void }
 // Keys are CPU templates, bounded by the roster, detail levels and fittings.
 // Both companion detail levels read the same pair of attributes, even
 // across rematches with no live render geometry.
-const paints = new WeakMap<Attribute, Map<Skin, ReturnType<typeof dye>>>()
-const active = new WeakMap<T.BufferGeometry, Map<Skin, Lease>>()
+type PaintKey = Skin | `${Signature}/${Skin}`
+const paints = new WeakMap<Attribute, Map<PaintKey, ReturnType<typeof dye>>>()
+const active = new WeakMap<T.BufferGeometry, Map<PaintKey, Lease>>()
 
-function paint(mesh: T.SkinnedMesh, skin: Skin) {
+function paint(mesh: T.SkinnedMesh, key: PaintKey, skin: Skin, signature?: Signature) {
   const original = mesh.geometry.attributes.color
   let variants = paints.get(original)
   if (!variants) paints.set(original, (variants = new Map()))
-  let pair = variants.get(skin)
+  let pair = variants.get(key)
   if (!pair) {
-    pair = dye(mesh, skin)
-    variants.set(skin, pair)
+    pair = dye(mesh, skin, signature)
+    variants.set(key, pair)
   }
   return pair
 }
@@ -30,17 +31,18 @@ function view(a: Attribute) {
   return new T.BufferAttribute(a.array, a.itemSize, a.normalized)
 }
 
-export function acquire(mesh: T.Mesh, skin: Skin = 'classic'): Lease {
+export function acquire(mesh: T.Mesh, skin: Skin = 'classic', signature?: Signature): Lease {
   const source = mesh.geometry
-  const variants = active.get(source) ?? new Map<Skin, Lease>()
-  const known = variants.get(skin)
+  const key: PaintKey = signature ? `${signature}/${skin}` : skin
+  const variants = active.get(source) ?? new Map<PaintKey, Lease>()
+  const known = variants.get(key)
   if (known) {
     known.owners++
     return known
   }
 
   const geometry = new T.BufferGeometry()
-  const pair = mesh instanceof T.SkinnedMesh ? paint(mesh, skin) : undefined
+  const pair = mesh instanceof T.SkinnedMesh ? paint(mesh, key, skin, signature) : undefined
   for (const name in source.attributes) {
     if (pair && (name === 'color' || name === 'finish')) continue
     geometry.setAttribute(name, view(source.attributes[name]))
@@ -63,11 +65,11 @@ export function acquire(mesh: T.Mesh, skin: Skin = 'classic'): Lease {
     owners: 1,
     release() {
       if (--lease.owners) return
-      variants.delete(skin)
+      variants.delete(key)
       geometry.dispose()
     },
   }
-  variants.set(skin, lease)
+  variants.set(key, lease)
   active.set(source, variants)
   return lease
 }

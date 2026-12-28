@@ -1,0 +1,111 @@
+[data-season-rewards] {
+  container-type: inline-size;
+  width: 100%;
+  margin-block-end: var(--pad-xs);
+  font: 500 clamp(12px, 0.83em, 14px) / 1.3 var(--body);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  color: var(--ui-subtle);
+}
+.season-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--pad-sm);
+  padding-block: var(--pad-xs);
+  color: var(--ui-gold);
+}
+.season-heading strong {
+  font: 800 1.14em / 1.3 var(--display);
+}
+.season-heading::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--ui-rule);
+}
+.season-heading span {
+  order: 1;
+  color: var(--ui-jade);
+}
+[data-season-rewards] ul {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--pad-xs);
+  list-style: none;
+}
+[data-reward] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: center;
+  gap: 2px var(--pad-xs);
+  padding: 0.45em;
+  background: var(--ui-well);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  overflow-wrap: anywhere;
+}
+[data-reward] strong {
+  color: var(--ui-paper);
+  font-weight: 800;
+}
+.season-art {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 2.35em;
+}
+.season-art svg {
+  width: 2.35em;
+  height: 2.35em;
+}
+.season-art .dye {
+  width: 1.8em;
+  aspect-ratio: 1;
+  border-radius: 50% 50% 10% 50%;
+  transform: rotate(225deg);
+  background-color: var(--paint);
+  box-shadow: inset 0 0 0 1px var(--ui-rule);
+}
+.season-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.season-state svg {
+  width: 1.3em;
+  height: 1.3em;
+  padding: 1px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  fill: currentColor;
+}
+[data-reward][data-earned='true'] {
+  border-color: color-mix(in srgb, var(--ui-jade) 45%, transparent);
+  background: var(--ui-pressed);
+}
+[data-earned='true'] .season-state {
+  color: var(--ui-jade);
+}
+.season-goal {
+  grid-column: 2 / -1;
+}
+@container (min-width: 320px) and (max-width: 480px) {
+  [data-reward] {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .season-state {
+    grid-column: 2;
+  }
+  .season-goal {
+    grid-column: 1 / -1;
+  }
+}
+@container (width < 320px) {
+  [data-season-rewards] ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

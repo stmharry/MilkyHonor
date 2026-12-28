@@ -47,6 +47,9 @@
   .mh-wardrobe .pose-controls [data-wardrobe-pose] {
     width: clamp(54px, 17vw, 84px);
   }
+  .mh-wardrobe .pose-controls :is([data-preview-recall], [data-preview-vfx]) {
+    width: clamp(66px, 22vw, 9em);
+  }
   .mh-wardrobe [data-wardrobe-stage] {
     grid-area: 2 / 1 / 3 / -1;
     align-self: stretch;
@@ -76,11 +79,6 @@
     .mh-wardrobe .owned-filter {
       font-size: 12px;
     }
-    .mh-wardrobe .ui-tabs-bar button {
-      flex: 1 1 auto;
-      padding-inline: 2px;
-      text-wrap: balance;
-    }
     .mh-wardrobe .piece-info {
       gap: 3px;
     }
@@ -93,5 +91,12 @@
     .mh-wardrobe header h2 {
       display: none;
     }
+  }
+}
+
+/* A second row of tabs and guest sign-in still leave a scrollable catalogue. */
+@media (orientation: portrait) and (max-width: 390px) {
+  body[data-page='wardrobe'] {
+    --stage-height: clamp(104px, min(var(--safe-height) * 0.44, var(--safe-height) - 414px), 560px);
   }
 }

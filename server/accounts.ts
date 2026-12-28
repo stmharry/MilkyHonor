@@ -3,12 +3,13 @@ import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { handleKey, parseHandle, type HandleAvailability, type HandleClaim } from '../src/handle.ts'
-import { entitled, isChange } from '../src/meta/entitlements.ts'
+import { isPremium, isReward, type Cosmetic } from '../src/meta/cosmetics.ts'
+import { eligibleRewards, entitled, isChange, isOnlineProgress } from '../src/meta/entitlements.ts'
 import { decode, defaults, MAX_BYTES, prices, Profile, type Save } from '../src/meta/profile.ts'
-import type { Claim, Ladder, Outcome, Ranked, RankedChange } from '../src/progression.ts'
+import type { Claim, Ladder, OnlineProgress, Outcome, Ranked, RankedChange } from '../src/progression.ts'
 import { copyLook, lookItems, sameLook, validLook } from '../src/sim/looks.ts'
-import { HERO_IDS, SLOTS, type HeroId, type Look } from '../src/sim/types.ts'
-import { initialRanked, ladder, settleRanked, validRanked } from './season.ts'
+import { HERO_IDS, LOOK_SLOTS, type HeroId, type Look } from '../src/sim/types.ts'
+import { initialRanked, ladder, recoverOnline, settleRanked, validRanked } from './season.ts'
 
 export interface AccountSnapshot {
   profile: Save | null
@@ -16,6 +17,7 @@ export interface AccountSnapshot {
   updatedAt: number
   handle?: string
   ranked?: Ranked
+  online?: OnlineProgress
   welcomeGranted?: boolean
   lastRanked?: RankedChange
 }
@@ -23,6 +25,7 @@ export interface AccountSnapshot {
 interface AccountRecord extends AccountSnapshot {
   profile: Save
   ranked: Ranked
+  online: OnlineProgress
   welcomeGranted: true
   claims: string[]
   received: number[]
@@ -40,6 +43,11 @@ const digest = (id: string) => createHash('sha256').update(id).digest('base64url
 const matchId = (id: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{16,64}$/.test(id)
 const exact = (data: object, keys: string[]) =>
   Object.keys(data).length === keys.length && keys.every((key) => Object.hasOwn(data, key))
+
+const slots = new Set<string>(LOOK_SLOTS)
+export function validOutfit(look: unknown, hero: HeroId): look is Look {
+  return validLook(look, hero) && Object.keys(look).every((key) => slots.has(key))
+}
 
 export function validClaim(value: unknown, now: number): value is Claim {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
@@ -67,6 +75,7 @@ function fresh(): AccountRecord {
     revision: 0,
     updatedAt: 0,
     ranked: initialRanked(),
+    online: { matches: 0, wins: 0 },
     welcomeGranted: true,
     claims: [],
     received: [],
@@ -76,17 +85,26 @@ function fresh(): AccountRecord {
 
 // Always project explicitly, including replays, conflicts and refusals.
 function snapshot(record: AccountRecord): AccountSnapshot {
-  const { revision, updatedAt, profile, handle, ranked, welcomeGranted, lastRanked } = record
+  const { revision, updatedAt, profile, handle, ranked, online, welcomeGranted, lastRanked } = record
   if (!revision) return { profile: null, revision, updatedAt }
   return {
     profile,
     revision,
     updatedAt,
     ranked,
+    online,
     welcomeGranted,
     ...(handle && { handle }),
     ...(lastRanked && { lastRanked }),
   }
+}
+
+function grantRewards({ profile, ranked, online }: AccountRecord) {
+  const before = profile.owned.length
+  for (const item of eligibleRewards(ranked, online)) {
+    if (!profile.owned.includes(item)) profile.owned.push(item)
+  }
+  return profile.owned.length !== before
 }
 
 function credit(profile: Save, won: boolean) {
@@ -190,6 +208,7 @@ function parse(bytes: Buffer): AccountRecord {
       'claims',
       'received',
       'results',
+      ...(data.online !== undefined ? ['online'] : []),
       ...(handle ? ['handle'] : []),
       ...(player ? ['player'] : []),
       ...(lastRanked ? ['lastRanked'] : []),
@@ -212,6 +231,12 @@ function parse(bytes: Buffer): AccountRecord {
         !HERO_IDS.includes(player.avatar)))
   )
     throw Error('Invalid account snapshot')
+  if (data.online === undefined) {
+    const results = new Set(data.results)
+    if (lastRanked?.afk) results.delete(digest(lastRanked.id))
+    data.online = recoverOnline(ranked, results.size, lastRanked)
+  }
+  if (!isOnlineProgress(data.online)) throw Error('Invalid account progress')
   return data
 }
 
@@ -276,6 +301,14 @@ class DirectoryState {
   ready?: Promise<void>
   handles = new Map<string, string>()
   owners = new Map<string, string>()
+  // The socket loop never reads files. Keep only the permanent, account-only
+  // subset and update it in the same per-file queue as the wallet.
+  wardrobe = new Map<string, readonly Cosmetic[]>()
+  indexWardrobe(id: string, profile: Save) {
+    const unlocked = profile.owned.filter(isPremium)
+    if (unlocked.length) this.wardrobe.set(id, unlocked)
+    else this.wardrobe.delete(id)
+  }
   listeners = new Set<HandleListener>()
   handleVersion = 0
   boardVersion = 0
@@ -340,7 +373,11 @@ export class Accounts {
     // Never offer a name from an incomplete scan. Only publish a complete index.
     for (const id of await this.accountIds()) {
       const file = this.file(id)
-      const { record } = await serialized(file, () => load(file))
+      const record = await serialized(file, async () => {
+        const { record } = await load(file)
+        this.state.indexWardrobe(id, record.profile)
+        return record
+      })
       if (!record.handle) continue
       const key = handleKey(record.handle)
       if (owners.has(key)) throw Error('Duplicate account handle')
@@ -361,6 +398,10 @@ export class Accounts {
 
   handleFor(id: string): string | undefined {
     return this.state.handles.get(id)
+  }
+
+  wardrobeFor(id: string) {
+    return this.state.wardrobe.get(id)
   }
 
   get handleVersion(): number {
@@ -402,13 +443,12 @@ export class Accounts {
   }
 
   async read(id: string): Promise<AccountSnapshot> {
-    const file = this.file(id)
-    return serialized(file, async () => snapshot((await load(file)).record))
+    return this.update(id)
   }
 
   private update(
     id: string,
-    apply: (
+    apply?: (
       record: AccountRecord,
       now: number,
     ) => 'commit' | 'conflict' | 'insufficient' | 'limited' | undefined,
@@ -416,17 +456,28 @@ export class Accounts {
     const file = this.file(id)
     return serialized(file, async () => {
       const { record, info } = await load(file)
+      // Repair old peaks inside the same file queue as purchases. Even a
+      // replay or conflict must return a durable, fully granted snapshot.
+      const granted = grantRewards(record)
+      if (!apply && !granted) return snapshot(record)
       const now = this.now()
       const previous = record.lastRanked?.id
       const previousHandle = record.handle
-      const result = apply(record, now)
-      if (result !== 'commit') return { ...snapshot(record), ...(result && { [result]: true }) }
+      const result = apply?.(record, now)
+      const refusal = result && result !== 'commit' && { [result]: true }
+      if (result !== 'commit' && !granted) return { ...snapshot(record), ...refusal }
       record.revision++
       record.updatedAt = now
       if (record.handle && record.player) record.player.name = record.handle
-      if (!uint(record.revision) || !uint(now) || !validRanked(record.ranked))
+      if (
+        !uint(record.revision) ||
+        !uint(now) ||
+        !validRanked(record.ranked) ||
+        !isOnlineProgress(record.online)
+      )
         throw Error('Invalid account metadata')
       await replace(file, info, record)
+      this.state.indexWardrobe(id, record.profile)
       if (record.handle && record.handle !== previousHandle) {
         this.state.pendingRename = { id, handle: record.handle }
         await this.state.finishRename(this.dir)
@@ -434,7 +485,7 @@ export class Accounts {
         await syncDirectory(this.dir)
         if (record.lastRanked?.id !== previous) this.state.boardVersion++
       }
-      return snapshot(record)
+      return { ...snapshot(record), ...refusal }
     })
   }
 
@@ -448,7 +499,7 @@ export class Accounts {
     const save = validated(profile) // Detach caller-owned arrays before queueing.
     return this.update(id, (record) => {
       if (record.revision !== baseRevision) return 'conflict'
-      if (legacy && !record.revision) record.profile.owned = save.owned
+      if (legacy && !record.revision) record.profile.owned = save.owned.filter((item) => !isPremium(item))
       record.profile = entitled(save, record.profile)
       return 'commit'
     })
@@ -460,24 +511,20 @@ export class Accounts {
     look: Look,
     baseRevision: number,
   ): Promise<AccountSnapshot & { conflict?: boolean; insufficient?: boolean }> {
-    if (
-      !uint(baseRevision) ||
-      !HERO_IDS.includes(hero) ||
-      !validLook(look) ||
-      Object.keys(look).some((key) => !['skin', ...SLOTS].includes(key))
-    )
+    if (!uint(baseRevision) || !HERO_IDS.includes(hero) || !validOutfit(look, hero))
       throw Error('Invalid purchase')
     const outfit = copyLook(look)
     outfit.skin ??= 'classic'
     return this.update(id, ({ revision, profile }) => {
       if (revision !== baseRevision) return 'conflict'
       const missing = lookItems(outfit).filter((item) => !profile.owned.includes(item))
+      if (missing.some(isReward)) return 'insufficient'
       const cost = missing.reduce((sum, item) => sum + prices[item], 0)
       if (cost > profile.coins) return 'insufficient'
       const previous = profile.heroes[hero]
       if (previous && sameLook(previous, outfit)) return
       const gear = (profile.heroes[hero] ??= defaults(hero))
-      for (const slot of SLOTS) delete gear[slot]
+      for (const slot of LOOK_SLOTS) delete gear[slot]
       Object.assign(gear, outfit)
       profile.coins -= cost
       profile.owned.push(...missing)
@@ -535,6 +582,11 @@ export class Accounts {
         record.ranked = ranked
         record.lastRanked = change
         record.player = { name: result.name, avatar: result.hero }
+      }
+      if (!result.afk) {
+        record.online.matches++
+        if (result.won) record.online.wins++
+        grantRewards(record)
       }
       return 'commit'
     })

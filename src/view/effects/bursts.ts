@@ -3,7 +3,8 @@ import { ARAM_SHRINE_RADIUS } from '../../sim/rules.ts'
 import { heroes } from '../../sim/heroes.ts'
 import type { GameEvent, Side, Unit, Vec } from '../../sim/types.ts'
 import { gold, ice, ink, mint, red, TAU, white, type Ink } from './ink.ts'
-import { crown, paints, style, type Paint } from './style.ts'
+import { recallBurst } from './recalls.ts'
+import { crown, paints, signaturePaint, signaturePulse, style, type Paint } from './style.ts'
 import { petal, tell } from './live.ts'
 import { slide, splash, vial } from './soy.ts'
 import { maiEffect } from './mai.ts'
@@ -36,7 +37,7 @@ function blast(g: Ink, p: Vec, r: number, s: Paint, t: number, seed: number) {
   sparks(g, p, 0.42, Math.min(r * 1.2, 4), s.accent, t, seed, s.rays + 3)
 }
 
-function renew(g: Ink, p: Vec, t: number, shield: boolean) {
+function renew(g: Ink, p: Vec, t: number, shield: boolean, signature?: Paint) {
   const c = shield ? ice : mint,
     k = 1 - t
   g.arc(p, 1.18 - 0.34 * t, 0.15, c, k, 0.07, 0, TAU, 0.05, 1.1 + t)
@@ -44,15 +45,16 @@ function renew(g: Ink, p: Vec, t: number, shield: boolean) {
     const a = (j * TAU) / 3 + 2 * t
     const q = g.radial(p, a, 0.83)
     const h = 0.46 + t * 1.65
-    if (shield) g.gem(q, h, 0.18, 0.44, c, k)
-    else petal(g, q, a + 0.65 + t, h, 0.53, Math.sqrt(k))
+    if (shield) g.gem(q, h, 0.18, 0.44, signature?.accent ?? c, k)
+    else petal(g, q, a + 0.65 + t, h, 0.53, Math.sqrt(k), signature)
   }
 }
 
 function hit(g: Ink, e: GameEvent, source: Unit | undefined, h: number, r: number, s: Paint, t: number) {
   const k = 1 - t
   const crit = e.crit
-  const hue = crit ? gold : s.accent
+  const classicCrit = crit && s !== signaturePaint(source)
+  const hue = classicCrit ? gold : s.accent
   // Only a visible attacker supplies a direction. A hidden source and
   // point-blank damage both get the same radial spray.
   const dx = source ? e.x - source.x : 0
@@ -78,7 +80,7 @@ function hit(g: Ink, e: GameEvent, source: Unit | undefined, h: number, r: numbe
     g.ribbon(start, end, h - 0.49, h + 0.49, 0.29 * k, 0, gold, k)
     g.ribbon(start, end, h - 0.48, h + 0.5, 0.11 * k, 0, white, k)
   }
-  if (t < 0.62) crown(g, e, h, r * k, crit ? paints.mouse : s, k, angle + 0.38)
+  if (t < 0.62) crown(g, e, h, r * k, classicCrit ? paints.mouse : s, k, angle + 0.38)
 }
 
 function coins(g: Ink, e: GameEvent, bonus: number, t: number) {
@@ -126,7 +128,7 @@ function lightning(g: Ink, p: Vec, t: number, c: Color, seed: number) {
 
 // Warn with the full width on frame one. The bright interior fills as the
 // deadline approaches. Use the same snapshots as the simulation's line test.
-function warning(g: Ink, p: Vec, q: Vec, r: number, t: number, hostile: boolean) {
+function warning(g: Ink, p: Vec, q: Vec, r: number, t: number, hostile: boolean, s?: Paint) {
   const c = hostile ? red : ice
   const a = Math.atan2(q.z - p.z, q.x - p.x)
   g.ribbon(p, q, 0.07, 0.07, r, r, c, 0.27)
@@ -137,15 +139,23 @@ function warning(g: Ink, p: Vec, q: Vec, r: number, t: number, hostile: boolean)
   }
   g.arc(p, r, 0.1, c, 1, 0.09, a + TAU / 4, TAU / 2)
   g.arc(q, r, 0.1, c, 1, 0.09, a - TAU / 4, TAU / 2)
-  g.ribbon(p, g.lerp(p, q, t), 0.105, 0.105, 0.04, 0.1, white, 0.95)
+  const tip = g.lerp(p, q, t)
+  if (s) {
+    g.ribbon(p, tip, 0.098, 0.098, 0.1, 0.23, ink, 0, 0.8)
+    g.ribbon(p, tip, 0.1, 0.1, 0.08, 0.19, s.base, 0, 1)
+    g.gem(tip, 0.19, 0.18, 0.19, s.accent, 1, t * TAU)
+  }
+  g.ribbon(p, tip, 0.105, 0.105, 0.04, 0.1, white, 0.95)
 }
 
 function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boolean) {
   const tag = e.tag || '',
     r = e.radius || 0.7
+  const veilLight = s === paints.veil ? ice : s.accent
   const delay = tag === 'rooster-warning' ? 0.75 : tag === 'veil-warning' ? 0.25 : 0
   if (delay) {
-    if (age < delay) warning(g, e, q, r, age / delay, hostile)
+    const signature = tag === 'veil-warning' && s !== paints.veil ? s : undefined
+    if (age < delay) warning(g, e, q, r, age / delay, hostile, signature)
     return
   }
   const duration =
@@ -187,7 +197,7 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
       prev = end
       py = y
     }
-    sparks(g, q, 1, 1.45, ice, t, e.id, 9)
+    sparks(g, q, 1, 1.45, veilLight, t, e.id, 9)
   } else if (tag.startsWith('veil-')) {
     const cross = tag === 'veil-cross' || tag === 'veil-execute'
     const point =
@@ -200,10 +210,10 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
     g.ribbon(e, q, y + 0.04, end + 0.04, 0.035, 0.083, white, k, 0.98 * k)
     for (let side = -1; side <= 1; side += 2) {
       const from = g.radial(e, a + TAU / 4, side * (cross ? 0.42 : 0.25))
-      g.ribbon(from, q, y + 0.14 * side, end, 0.019, 0.035, ice, k, 0.26 * k)
+      g.ribbon(from, q, y + 0.14 * side, end, 0.019, 0.035, veilLight, k, 0.26 * k)
     }
     if (cross) {
-      g.arc(point, 1.5 + 0.74 * t, 0.085, ice, k, 0.18 + t, 3 * t, 5.4, 1, 0.32, true)
+      g.arc(point, 1.5 + 0.74 * t, 0.085, veilLight, k, 0.18 + t, 3 * t, 5.4, 1, 0.32, true)
       sparks(g, point, 1, 2.6, white, t, e.id, 13)
     }
   } else if (tag === 'powder-lasso' || tag === 'powder-grip') {
@@ -235,7 +245,7 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
     }
     if (heavy) {
       g.ribbon(g.radial(q, a - 1, 1.55), g.radial(q, a + 2, 1.65), 0.18, 2.3, 0.18, 0.04, white, k)
-      sparks(g, q, 1, 2.5, gold, t, e.id, 10)
+      sparks(g, q, 1, 2.5, s === paints.cat ? gold : s.accent, t, e.id, 10)
     }
   } else if (tag === 'mouse-coin' || tag === 'rooster-feather') {
     const p = g.lerp(e, q, 1 - k * k * k)
@@ -347,9 +357,11 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
     return
   }
   if (e.to) {
+    if (e.to.x === -1 && e.to.z === -1) return
     trail(g, e, e.to, s, age, hostile)
     return
   }
+  if (tag === 'veil-warning') return
   const t = age / (r > 3 ? 0.64 : 0.44),
     k = 1 - t
   if (t >= 1) return
@@ -421,8 +433,8 @@ export function drawEvent(
   const source = units.get(e.source),
     hostile = e.team !== team
   const mai = e.tag?.startsWith('mai-')
-  if (mai && e.type === 'effect') return maiEffect(g, e, age, hostile)
-  const s = mai ? paints.mai : style(e.tag, e.team, source?.hero)
+  const s = style(e.tag, e.team, source?.hero, source?.signature)
+  if (mai && e.type === 'effect') return maiEffect(g, e, age, hostile, s)
   switch (e.type) {
     case 'buy': {
       const t = age / 0.36
@@ -433,12 +445,10 @@ export function drawEvent(
       break
     }
     case 'recall': {
-      // A short lift at the start. The sustained channel belongs to status().
-      const t = age / 0.42
-      if (t < 1) {
-        g.arc(e, 1.5 - 0.36 * t, 0.2, mint, 1 - t, 0.1 + 2 * t, 0, TAU, 0, 1)
-        g.arc(e, 1.5 - 0.36 * t, 0.08, gold, 1 - t, 0.1 + 2 * t, 4 * t, 4.1, 1, 0, true)
-      }
+      // The press needs immediate feedback even at zero channel opacity.
+      // Only status() paints the countdown, so cancelling cuts it off at once.
+      const t = age / 0.24
+      if (t < 1) g.arc(e, 1.1 + t * 0.22, 0.11, white, 1 - t, 0.12 + t, 5 * t, 4.8, 1, 0.24, true)
       break
     }
     case 'spell':
@@ -450,7 +460,8 @@ export function drawEvent(
     case 'heal':
     case 'shield':
       if (e.tag === 'item-chalice' && equipmentBurst(g, e, age, hostile)) break
-      if (age < 0.42 && (e.amount ?? 100) > 5) renew(g, e, age / 0.42, e.type === 'shield')
+      if (age < 0.42 && (e.amount ?? 100) > 5)
+        renew(g, e, age / 0.42, e.type === 'shield', signaturePaint(source))
       break
     case 'cast': {
       const ult = e.slot === 2,
@@ -458,12 +469,17 @@ export function drawEvent(
       if (t >= 1) break
       const r = (ult ? 1.7 : 1.16) * (0.6 + t * 0.4)
       g.arc(e, r, 0.19, s.base, 1 - t, 0.15, t * 6, 4.9, 1, 0.26, true)
+      if (!ult && s === signaturePaint(source)) {
+        const tip = g.radial(e, t * 6 + 4.45, r)
+        g.gem(tip, 0.34, 0.14, 0.26, s.accent, 1 - t, 5 * t)
+      }
       if (ult) {
         const k = 1 - t
         g.arc(e, r + 0.24, r, s.accent, 0.68 * k, 0.1, 0, TAU, 0.04)
         g.arc(e, r, 0.26, s.accent, 0.57 * k, 0.12, 0, TAU, 0, 1.9 + t)
         crown(g, e, 0.19, r + 0.33, s, k, t)
-        if (!g.low)
+        if (source?.signature && s === signaturePaint(source)) signaturePulse(g, e, source.signature, t)
+        else if (!g.low)
           for (let j = 0; j < 5; j++) {
             const a = (j * TAU) / 5 + t
             const foot = g.radial(e, a, r)
@@ -529,17 +545,7 @@ export function drawEvent(
     case 'rune':
       if (e.tag === 'return') {
         // Only a completed recall produces the matching arrival seal.
-        const t = age / 0.68
-        if (t >= 1) break
-        const k = 1 - t
-        const r = 1.52 - 0.87 * k ** 3
-        g.arc(e, r, 0.17, mint, k, 0.1, 0, TAU, 0, 3.8 * k * k)
-        g.arc(e, r, 0.09, gold, k, 0.11)
-        const count = g.low ? 4 : 8
-        for (let j = 0; j < count; j++) {
-          const a = (j * TAU) / count + t
-          petal(g, g.radial(e, a, r * 0.73), a, 0.14 + t * 0.34, 0.68, k)
-        }
+        if (age < 0.68) recallBurst(g, e, source?.recall ?? 'classic', age / 0.68)
       } else if (e.tag === 'shrine') {
         const t = age / 0.83
         if (t >= 1) break

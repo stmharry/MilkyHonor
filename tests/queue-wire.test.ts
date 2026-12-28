@@ -22,8 +22,8 @@ const join = {
 const ready = { type: 'queue:ready', matchId, accept: true } as const
 const badIds = [null, 1234, 'a'.repeat(15), 'a'.repeat(65), 'x/'.repeat(10)]
 
-test('v13 admits queue commands with human picks and rejects extra authority or stale versions', () => {
-  assert.equal(VERSION, 13)
+test('v14 admits queue commands with human picks and rejects extra authority or stale versions', () => {
+  assert.equal(VERSION, 14)
   const valid = (command: object) => validate({ v: VERSION, ...command }, new Set<string>())
   const party = { ...join, type: 'queue:party' } as const
   const commands: QueueCommand[] = [
@@ -39,7 +39,7 @@ test('v13 admits queue commands with human picks and rejects extra authority or 
   ]
   for (const cmd of commands) {
     assert(valid(cmd))
-    for (const extra of [{ v: 12 }, { bot: false }, { accountId: 'other' }, { mmr: 3000 }])
+    for (const extra of [{ v: VERSION - 1 }, { bot: false }, { accountId: 'other' }, { mmr: 3000 }])
       assert(!valid({ ...cmd, ...extra }))
   }
   for (const entry of [join, party]) {

@@ -1,11 +1,12 @@
+import { LOOK_SLOTS } from '../sim/types.ts'
 import type { Frame, HeroId, Input, Mode, PickConfig, Score, Stats, Unit } from '../sim/types.ts'
 import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import type { QueueCommand, QueueReply } from './queue-types.ts'
 import { checkEvents, checkHeader, checkQueueReply, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v13 adds matchmaking commands, ready checks and matched room metadata.
-export const VERSION = 13
+// v14 requires 2.9.0 or newer. Packed units include hero signatures and recall effects.
+export const VERSION = 14
 export type Command =
   | QueueCommand
   | { type: 'spectate'; code?: string; delay?: Delay }
@@ -135,10 +136,7 @@ export const unitColumns = [
   'buffs',
   'state',
   'hero',
-  'skin',
-  'head',
-  'face',
-  'back',
+  ...LOOK_SLOTS,
   'recap',
   'statScale',
   'hats',

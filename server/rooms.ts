@@ -6,7 +6,7 @@ import type { PartyRules, Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
 import { aramRoster, changeAram, dealAram, type AramDeck } from '../src/sim/aram.ts'
 import { SignalBudget, signalFits } from '../src/sim/signals.ts'
-import { HERO_IDS, LANES, SLOTS } from '../src/sim/types.ts'
+import { HERO_IDS, LANES, LOOK_SLOTS } from '../src/sim/types.ts'
 import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 import { Audience } from './audience.ts'
@@ -129,8 +129,7 @@ function actionGroup(action: Action) {
 function assignHero(pick: PickConfig, hero: HeroId) {
   if (pick.hero === hero) return
   pick.hero = hero
-  delete pick.skin
-  for (const slot of SLOTS) delete pick[slot]
+  for (const slot of LOOK_SLOTS) delete pick[slot]
 }
 
 function free(t: Table, p: PickConfig): PickConfig {

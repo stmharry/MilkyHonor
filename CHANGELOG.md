@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.9.0 · 2026-12-28
+
+- 奶蛙、奶狗、西格瑪奶蛙、奶麥、奶貓與奶皮子各有專屬傳說造型和招式特效。到造型間轉一圈，試搭塗裝、配件和四款全英雄通用的回城特效。
+- 登入後首次線上完賽送「破曉初光」。S1 最高達白銀、黃金、鉑金，依序永久解鎖「銀霧流光」、「S1 榮耀」回城與「蓮池蛙皇」。線上十勝也能領蛙皇。房間與觀戰請一併更新至 v14。
+- Frog, Dog, Sigma, Mai, Cat and Veil each get a legendary signature with matching skill effects. Turn them on the Wardrobe stage, mix in coatings and accessories, and preview four new recalls for all 18 heroes.
+- Sign in and finish an online game for First Light. Reach S1 Silver for Silver Mist, Gold for the Glory recall and Platinum or ten online wins for Pond Sovereign. Keep every reward after a rank drop. Update players, hosts and TV together for room protocol v14.
+- 奶蛙、奶狗、西格玛奶蛙、奶麦、奶猫与奶皮子各有专属传说造型和招式特效。到造型间转一圈，试搭涂装、配件和四款全英雄通用的回城特效。
+- 登录后首次在线完赛送“破晓初光”。S1 最高达到白银、黄金、铂金，依次永久解锁“银雾流光”、“S1 荣耀”回城与“莲池蛙皇”。在线十胜也能领蛙皇。房间与观战请一并更新至 v14。
+
 ## 2.8.5 · 2026-12-28
 
 - 大廳英雄轉一圈也能維持大小與中心位置，長尾巴也能完整入鏡。

@@ -171,6 +171,17 @@
 .rq-panel > * {
   flex: none;
 }
+/* Rewards follow the actions in the same scroll region, including when the
+   entire portrait form scrolls. Keep the compact controls above the fold. */
+.rq-panel:has(.rq-rewards) {
+  --rq-gap: var(--pad-sm);
+  padding-block: var(--pad-xs);
+}
+@media (min-width: 701px) and (min-height: 441px) {
+  .rq-panel:has(.rq-rewards) {
+    padding-inline: min(2vw, 24px);
+  }
+}
 .rq-panel :is(.rq-gate, .rq-setup, .rq-party) {
   flex: 1 0 auto;
   display: flex;
@@ -408,6 +419,19 @@
   }
   .rq-lanes small {
     left: 0.67em;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 370px) and (max-width: 700px) {
+  .rq-top:has(nav) {
+    padding-block: var(--pad-xs);
+  }
+  .rq-top nav {
+    order: 0;
+    flex: 0 0 auto;
+  }
+  .rq-top h2 {
+    flex: 0 0 auto;
   }
 }
 

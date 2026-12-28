@@ -39,14 +39,16 @@ export function accountHost() {
     auth.user = { id: 'a'.repeat(24), name: 'Mint Leaf', picture: '' }
     status.ranked = initialRanked()
     const profile = new Profile({ getItem: () => null, setItem() {} }).save
-    fixtures.set('/api/profile', {
+    const snapshot = {
       user: auth.user,
       profile: { ...profile, coins: 4200 },
       revision: 1,
       updatedAt: 1,
       welcomeGranted: true,
       ranked: status.ranked,
-    })
+    }
+    fixtures.set('/api/profile', snapshot)
+    return snapshot
   }
   game.activeMatch = (active) => {
     if (active) status.activeMatchCode = '1624'

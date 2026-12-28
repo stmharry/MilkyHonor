@@ -116,3 +116,72 @@ test('managed practice records potential rewards while online results leave prac
   )
   assert.deepEqual(decode(p.encode()), p.save)
 })
+
+test('unowned signatures, recalls and rewards cannot be bought locally or imported as unlocks', () => {
+  const store = storage()
+  const p = new Profile(store)
+  assert.ok(p.restore(JSON.stringify({ ...p.save, coins: 10000 })))
+  const before = p.encode()
+  const purchase = { signature: 'starCourier', recall: 'starGate', head: 'exam' } as const
+  const rewards = [
+    { skin: 'firstLight' },
+    { skin: 'silverMist' },
+    { recall: 'seasonGlory' },
+    { signature: 'pondSovereign' },
+  ] as const
+  for (const managed of [false, true]) {
+    p.managed = managed
+    assert.equal(p.cost(purchase), 1200 + 480 + 120)
+    assert.equal(p.equip('dog', purchase), false)
+    assert.equal(p.equip('dog', { recall: 'goldenLotus' }), false)
+    for (const reward of rewards) {
+      const look = { ...reward, head: 'exam' } as const
+      assert.equal(p.cost(look), Infinity)
+      assert.equal(p.equip('frog', look), false)
+    }
+    for (const item of [
+      'starCourier',
+      'starGate',
+      'firstLight',
+      'silverMist',
+      'seasonGlory',
+      'pondSovereign',
+    ]) {
+      const raw = JSON.stringify({ ...p.save, owned: ['classic', item] })
+      const seed = decode(raw)
+      assert.ok(seed)
+      assert.equal(p.restore(raw), false)
+      assert.equal(p.switchCache('seed', seed), false)
+    }
+    assert.equal(store.getItem('seed'), null)
+    assert.equal(store.getItem(SAVE_KEY), before)
+    assert.equal(p.encode(), before)
+  }
+})
+
+test('only the account cache retains offline access to granted pieces', () => {
+  const store = storage()
+  const gear = { ...defaults('frog'), preset: 2, head: 'exam' } as const
+  const look = { skin: 'silverMist', signature: 'pondSovereign', recall: 'neonVortex' } as const
+  const owned = ['classic', 'exam', ...Object.values(look)] as const
+  const save = { ...new Profile(store).save, owned: [...owned], heroes: { frog: { ...gear, ...look } } }
+  store.setItem(SAVE_KEY, JSON.stringify(save))
+  const guest = new Profile(store)
+  assert.deepEqual(guest.save.owned, ['classic', 'exam'])
+  assert.deepEqual(guest.save.heroes.frog, gear)
+  const original = guest.encode()
+  assert.ok(guest.switchCache('account', guest.save))
+  guest.managed = true
+  assert.ok(guest.acceptCloud(save))
+  assert.ok(guest.equip('frog', { head: 'exam' }))
+  const offline = new Profile(store, 'account')
+  assert.equal(offline.restore(original), false)
+  assert.equal(offline.cost(look), 0)
+  assert.ok(offline.equip('frog', { ...look, head: 'exam' }))
+  assert.deepEqual(offline.save, save)
+  assert.equal(offline.switchCache('different-account', offline.save), false)
+  assert.ok(offline.resumeGuest())
+  assert.deepEqual(offline.save.heroes.frog, gear)
+  assert.equal(offline.equip('frog', look), false)
+  assert.deepEqual(new Profile(store, 'account').save, save)
+})

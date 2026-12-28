@@ -3,14 +3,14 @@ import test from 'node:test'
 import { decode, defaults, MAX_BYTES, prices, Profile, SAVE_KEY } from '../src/meta/profile.ts'
 import { ACCESSORIES, SKINS, SLOT_ITEMS, type Look } from '../src/sim/types.ts'
 
-function storage(raw: string | null = null) {
+function storage(raw: string | null = null, expectedKey = SAVE_KEY) {
   return {
     getItem(key: string) {
-      assert.equal(key, SAVE_KEY)
+      assert.equal(key, expectedKey)
       return raw
     },
     setItem(key: string, value: string) {
-      assert.equal(key, SAVE_KEY)
+      assert.equal(key, expectedKey)
       raw = value
     },
   }
@@ -58,16 +58,16 @@ test('all original accessories migrate on load and import, with only the new slo
   }
 })
 
-test('every coating and accessory survives a three-slot save and reload', () => {
-  const store = storage()
-  const profile = new Profile(store)
-  assert.ok(profile.restore(JSON.stringify({ ...profile.save, owned: [...SKINS, ...ACCESSORIES] })))
+test('every owned coating and accessory survives a three-slot account save and reload', () => {
+  const store = storage(null, 'account')
+  const profile = new Profile(store, 'account')
+  assert.ok(profile.acceptCloud({ ...profile.save, owned: [...SKINS, ...ACCESSORIES] }))
   const { head, face, back } = SLOT_ITEMS
   for (const [i, skin] of SKINS.entries()) {
     const look = { skin, head: head[i % head.length], face: face[i % face.length], back: back[i % back.length] }
     assert.equal(profile.cost(look), 0)
     assert.ok(profile.equip('frog', look))
-    assert.deepEqual(new Profile(store).loadout('frog'), { ...defaults('frog'), ...look })
+    assert.deepEqual(new Profile(store, 'account').loadout('frog'), { ...defaults('frog'), ...look })
   }
 })
 
@@ -100,7 +100,7 @@ test('invalid slots, locked pieces and ambiguous legacy entries never replace a 
     { skin: undefined }, { skin: 'exam' }, { head: 'shades' }, { face: 'chain' }, { back: 'exam' },
     { head: 'crown', face: 'crown' }, { head: 'gold' }, { back: 'none' },
   ]) reject(patch)
-  for (const key of ['skin', 'head', 'face', 'back', 'accessory']) {
+  for (const key of ['skin', 'head', 'face', 'back', 'accessory', 'signature', 'recall']) {
     for (const value of [null, 0, false, [], {}, '', '__proto__', 'constructor', 'toString']) reject({ [key]: value })
   }
 })
@@ -143,6 +143,7 @@ test('live outfit changes refuse legacy, inherited and wrong-slot items even whe
     { accessory: 'exam' }, { head: 'exam', accessory: 'exam' }, { skin: 'toString' },
     { head: 'chain' }, { face: 'crown' }, { back: 'shades' }, { head: 'boba', back: null },
     Object.create({ head: 'exam' }), Object.create({ skin: 'gold' }),
+    Object.create({ signature: 'pondSovereign' }), Object.create({ recall: 'starGate' }),
   ]) {
     assert.equal(profile.cost(look as Look), Infinity)
     assert.equal(profile.equip('frog', look as Look), false)

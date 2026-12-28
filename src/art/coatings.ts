@@ -1,6 +1,7 @@
 import * as T from 'three'
-import type { Skin } from '../sim/types.ts'
-import { smooth } from './math.ts'
+import type { Signature, Skin } from '../sim/types.ts'
+import { mix, smooth } from './math.ts'
+import { signatureFinishes } from './signature-finish.ts'
 
 const palette = { mint: 0x53efb2, peach: 0xff8774, sky: 0x66baff, lilac: 0xc29aff }
 type Coating = Exclude<Skin, 'classic' | keyof typeof palette>
@@ -22,6 +23,8 @@ const coatings = {
   cyber: coating(0x00faff, 0xff099d, 0.26, 0.18, 0.44),
   starlight: coating(0x100f49, 0x773ac8, 0.34, 0.31, 0.38),
   ink: coating(0x191d28, 0xfff3d8, 0.9, 0.61, 0.02),
+  firstLight: coating(0x792f65, 0xff8b59, 0.38, 0.62, 0.36),
+  silverMist: coating(0x384d76, 0xd7edff, 0.24, 0.29, 0.78),
 } satisfies Record<Coating, ReturnType<typeof coating>>
 
 const { sin, cos, abs } = Math
@@ -29,6 +32,8 @@ const obsidian = new T.Color(0x0a0a21),
   vermilion = new T.Color(0xe12e1b)
 const ice = new T.Color(0xc6f6ff),
   star = new T.Color(0xffcd46)
+const dawn = new T.Color(0xffed93),
+  pearl = new T.Color(0xf9ffff)
 
 // Sample in rest space so the print crosses primitive seams, moves with the
 // joints, and doesn't depend on triangle order or the active detail level.
@@ -81,6 +86,32 @@ function print(skin: Coating, c: T.Color, x: number, y: number, z: number, nz: n
         .lerp(high, smooth(0.23, 0.73, wash))
         .lerp(vermilion, smooth(0.034, 0.009, stroke) * smooth(-0.14, 0.04, x))
     }
+    case 'firstLight': {
+      // Sunburst fans above the horizon, mirrored on the back.
+      const horizon = 0.34 + 0.06 * cos(9 * x + 4 * z)
+      const altitude = y - horizon
+      const sun = Math.hypot(x, altitude)
+      const rays = cos(12 * Math.atan2(x, altitude))
+      const fan = smooth(0.47, 0.94, rays) * smooth(0.46, 0.18, sun)
+      return c
+        .lerp(high, smooth(-0.18, 0.29, altitude))
+        .lerp(
+          dawn,
+          Math.max(
+            smooth(0.033, 0.009, abs(altitude)),
+            smooth(-0.04, 0, altitude) * Math.max(fan, smooth(0.167, 0.129, sun)),
+          ),
+        )
+    }
+    case 'silverMist': {
+      // Two winding mist banks with narrow silver edges.
+      const cloud = y + 0.083 * sin(12 * x - 6 * z + 0.78 * sin(23 * z))
+      const ribbon = abs(abs(cloud - 0.48) - 0.152)
+      return c
+        .lerp(high, smooth(0.14, 0.87, cloud))
+        .lerp(ice, smooth(0.093, 0.024, ribbon) * 0.59)
+        .lerp(pearl, smooth(0.029, 0.011, ribbon))
+    }
   }
 }
 
@@ -97,10 +128,10 @@ function plainFinish(source: T.BufferAttribute | T.InterleavedBufferAttribute) {
   return finish
 }
 
-export function dye(mesh: T.SkinnedMesh, skin: Skin) {
+export function dye(mesh: T.SkinnedMesh, skin: Skin, signature?: Signature) {
   const { color: original, skinIndex, position, normal, mark } = mesh.geometry.attributes
   const surface = mesh.geometry.attributes.finish ?? plainFinish(original)
-  if (skin === 'classic') return { color: original, finish: surface }
+  if (skin === 'classic' && !signature) return { color: original, finish: surface }
 
   const color = original.clone()
   const preserve = mesh.skeleton.bones.map((b) =>
@@ -109,47 +140,61 @@ export function dye(mesh: T.SkinnedMesh, skin: Skin) {
   const role = mesh.userData.role
   const c = new T.Color(),
     tint = new T.Color()
-  if (skin === 'mint' || skin === 'peach' || skin === 'sky' || skin === 'lilac') {
-    // Preserve the original four dye recipes exactly, including Mai's tint.
-    const base = new T.Color(palette[skin]),
-      white = new T.Color(1, 1, 1)
-    for (let i = 0; i < color.count; i++) {
-      if (preserve[skinIndex.getX(i)]) continue
-      c.fromBufferAttribute(color, i)
-      const high = Math.max(c.r, c.g, c.b),
-        low = Math.min(c.r, c.g, c.b)
-      if (role === 'egg' && c.g > c.r) continue
-      if (role === 'mai') {
-        if (surface.getY(i) > 0.5 && high < 0.07)
-          color.setXYZ(i, base.r * high * 7, base.g * high * 7, base.b * high * 7)
-        continue
-      }
-      const amount = 0.93 * smooth(0.09, 0.42, high) * smooth(0.09, 0.36, high - low)
-      tint
-        .copy(base)
-        .multiplyScalar(high)
-        .lerp(white, 0.34 * low)
-      c.lerp(tint, amount)
-      color.setXYZ(i, c.r, c.g, c.b)
-    }
-    return { color, finish: surface }
-  }
-
-  const finish = surface.clone()
-  const { roughness, scatter, polish } = coatings[skin]
+  const legacy = skin === 'mint' || skin === 'peach' || skin === 'sky' || skin === 'lilac'
+  const base = legacy ? new T.Color(palette[skin]) : undefined
+  const white = new T.Color()
+  const coating = !legacy && skin !== 'classic' ? skin : undefined
+  const material = coating && coatings[coating]
+  const motif = signature && signatureFinishes[signature]
+  const field = new T.Color()
+  // The custom coating owns most of the field. The signature owns the
+  // polished inlay, including its response to the light on a full turn.
+  const coverage = skin === 'classic' ? 0 : 0.72
+  const response =
+    material && motif
+      ? {
+          roughness: mix(motif.roughness, material.roughness, coverage),
+          scatter: mix(motif.scatter, material.scatter, coverage),
+          polish: mix(motif.polish, material.polish, coverage),
+        }
+      : (material ?? motif)
+  const finish = response ? surface.clone() : surface
   let bottom = Infinity,
     top = -Infinity
-  for (let i = 0; i < position.count; i++) {
-    bottom = Math.min(bottom, position.getY(i))
-    top = Math.max(top, position.getY(i))
+  if (response) {
+    for (let i = 0; i < position.count; i++) {
+      bottom = Math.min(bottom, position.getY(i))
+      top = Math.max(top, position.getY(i))
+    }
   }
   const scale = 1 / (top - bottom || 1)
   for (let i = 0; i < color.count; i++) {
-    if (preserve[skinIndex.getX(i)] || mark?.getX(i) < 0) continue
+    if (preserve[skinIndex.getX(i)]) continue
     c.fromBufferAttribute(original, i)
     const high = Math.max(c.r, c.g, c.b),
       low = Math.min(c.r, c.g, c.b)
     const soft = surface.getY(i)
+    if (base) {
+      // Preserve the original four dye recipes exactly, including Mai's tint.
+      if (role === 'egg' && c.g > c.r) continue
+      if (role === 'mai') {
+        if (soft <= 0.5 || high >= 0.07) continue
+        tint.copy(base).multiplyScalar(high).multiplyScalar(7)
+      } else {
+        const amount = 0.93 * smooth(0.09, 0.42, high) * smooth(0.09, 0.36, high - low)
+        tint
+          .copy(base)
+          .multiplyScalar(high)
+          .lerp(white, 0.34 * low)
+        tint.lerpColors(c, tint, amount)
+      }
+    }
+    if (!response) {
+      color.setXYZ(i, tint.r, tint.g, tint.b)
+      continue
+    }
+
+    if (mark?.getX(i) < 0) continue
     if (role === 'mai') {
       // Only the blue-black guard hairs, never the blaze, roan or muzzle.
       if (soft <= 0.5 || high >= 0.07) continue
@@ -168,9 +213,17 @@ export function dye(mesh: T.SkinnedMesh, skin: Skin) {
       y = (position.getY(i) - bottom) * scale,
       z = position.getZ(i) * scale
     const shade = role === 'mai' ? Math.min(1, 0.68 + 7 * high) : 0.68 + 0.32 * high
-    print(skin, tint, x, y, z, normal.getZ(i)).multiplyScalar(shade)
+    if (coating) print(coating, tint, x, y, z, normal.getZ(i)).multiplyScalar(shade)
+    const { roughness, scatter, polish } = response
+    if (motif) {
+      const inlay = motif.sample(field, x, y, z)
+      field.multiplyScalar(shade)
+      tint.lerpColors(field, tint, coverage).lerp(motif.inlay, inlay)
+      finish.setXYZ(i, mix(roughness, 0.17, inlay), mix(scatter, 0.1, inlay), mix(polish, 0.86, inlay))
+    } else {
+      finish.setXYZ(i, roughness, scatter, polish)
+    }
     color.setXYZ(i, tint.r, tint.g, tint.b)
-    finish.setXYZ(i, roughness, scatter, polish)
   }
   return { color, finish }
 }

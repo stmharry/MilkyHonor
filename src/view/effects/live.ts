@@ -9,7 +9,8 @@ import {
 } from '../../sim/rules.ts'
 import type { Frame, Side, Shot, Unit, Vec, Wall, Zone } from '../../sim/types.ts'
 import { TAU, crossAxes, gold, ice, ink, mint, red, white, type Ink } from './ink.ts'
-import { crown, paints, style, type Paint } from './style.ts'
+import { recallChannel } from './recalls.ts'
+import { crown, paints, signaturePaint, style, type Paint } from './style.ts'
 import { cauldron, herbalFog } from './soy.ts'
 import { stink } from './mai.ts'
 import { active, equipmentStatus } from './equipment.ts'
@@ -60,12 +61,12 @@ export function fountainGates(g: Ink, f: Frame, now: number) {
 }
 
 // A curled blade with a pale lip. The bend stays visible from overhead.
-export function petal(g: Ink, p: Vec, angle: number, y: number, size: number, alpha: number) {
+export function petal(g: Ink, p: Vec, angle: number, y: number, size: number, alpha: number, s?: Paint) {
   const fold = g.radial(p, angle + 0.17, size * 0.56)
   const tip = g.radial(p, angle, size)
   const h = y + size * 0.19
-  g.ribbon(p, fold, y, h, 0, size * 0.29, jade, alpha)
-  g.ribbon(fold, tip, h, y + size * 0.6, size * 0.29, 0, mint, alpha)
+  g.ribbon(p, fold, y, h, 0, size * 0.29, s?.base ?? jade, alpha)
+  g.ribbon(fold, tip, h, y + size * 0.6, size * 0.29, 0, s?.accent ?? mint, alpha)
   if (!g.low) g.ribbon(p, tip, y, y + size * 0.6, size * 0.075, 0, white, 0.12 * alpha, alpha)
 }
 
@@ -159,7 +160,7 @@ const telegraphs = new Set([
   'little-footprint',
 ])
 
-export function zone(g: Ink, z: Zone, team: Side, now: number) {
+export function zone(g: Ink, z: Zone, team: Side, now: number, source?: Unit) {
   const { r, tag, until, start } = z
   if (until <= now || now < start) return
   const hostile = z.team !== team
@@ -168,8 +169,8 @@ export function zone(g: Ink, z: Zone, team: Side, now: number) {
   const fade = Math.min(1, (until - now) * 4)
   if (tag === 'soy-cauldron') return cauldron(g, z, age, t, fade, hostile)
   if (tag === 'soy-fog') return herbalFog(g, z, age, t, fade, hostile)
-  if (tag === 'mai-stink') return stink(g, z, age, t, fade, hostile)
-  const s = style(tag, z.team)
+  const s = style(tag, z.team, source?.hero, source?.signature)
+  if (tag === 'mai-stink') return stink(g, z, age, t, fade, hostile, s)
   const edge = hostile ? red : s.base
   if (tag === 'trickster-mine') {
     if (hostile) return
@@ -178,6 +179,12 @@ export function zone(g: Ink, z: Zone, team: Side, now: number) {
     return
   }
   if (telegraphs.has(tag)) {
+    if (tag === 'frog-skyfall' && s !== paints.frog) {
+      for (let i = 0; i < s.rays; i++) {
+        const a = (i * TAU) / s.rays + t
+        g.ribbon(g.radial(z, a, r * 0.28), g.radial(z, a, r * 0.76), 0.08, 0.19, 0.27, 0, s.base, 0.86)
+      }
+    }
     tell(g, z, r, s, hostile, t)
     if (tag === 'little-footprint') {
       g.arc(z, r * 0.41, r, s.base, 0.5, 0.1)
@@ -193,7 +200,7 @@ export function zone(g: Ink, z: Zone, team: Side, now: number) {
           0.11,
           0.06,
           0.06,
-          white,
+          s === paints.sigma ? white : s.base,
           0.9,
         )
       }
@@ -265,7 +272,7 @@ export function projectileHead(
 }
 
 export function projectile(g: Ink, shot: Shot, u: Unit | undefined, head: Vec, now: number) {
-  const s = style(shot.tag, shot.team, u?.hero)
+  const s = style(shot.tag, shot.team, u?.hero, u?.signature)
   const d = Math.hypot(shot.end.x - head.x, shot.end.z - head.z) || 0.01
   const tower = u?.kind === 'tower' || u?.kind === 'crystal'
   const size = tower ? 0.36 : u?.hero || shot.tag === 'rabbit-express' ? 0.23 : 0.15
@@ -276,66 +283,6 @@ export function projectile(g: Ink, shot: Shot, u: Unit | undefined, head: Vec, n
   g.gem(head, h, size * 1.34, size, s.base, 1, now * 9)
   g.gem(head, h + 0.05, size * 0.66, size, s.accent, 1)
   if (tower || shot.tag === 'rabbit-express') g.arc(head, size * 1.5, 0.08, s.accent, 1, h, now * 9, 5)
-}
-
-function recall(g: Ink, u: Unit, now: number) {
-  const left = u.recallUntil - now
-  const age = Math.max(0, RECALL_SECONDS - left)
-  const seal = Math.min(1, age * 3.6) * Math.min(1, left * 4)
-  const lift = Math.max(0, 1 - left / 0.56) ** 2
-  const spin = age * 2.5 + 2.2 * lift
-  const radius = 1.51 - lift * 0.74
-  const height = 1.1 + Math.min(1, age * 1.5) * 2.48 + lift * 1.34
-  // The floor seal counts down inside a stationary gold rim. The two
-  // illuminated strokes pull inward and lift away as the channel completes.
-  g.arc(u, radius, 0.71, deepJade, 0.89 * seal, 0.075, 0, TAU, 0.12)
-  g.arc(u, radius, 0.06, gold, seal, 0.085)
-  g.arc(u, radius - 0.11, 0.13, mint, seal, 0.09, -TAU / 4, (TAU * left) / RECALL_SECONDS)
-  g.arc(u, radius - 0.14, 0.31, jade, 0.34 * seal, 0.1, 0, TAU, 0, height)
-  const runes = g.low ? 4 : 8
-  for (let j = 0; j < runes; j++) {
-    const a = (j * TAU) / runes - spin * 0.29
-    const tip = g.radial(u, a, radius + 0.21)
-    for (let sign = -1; sign <= 1; sign += 2)
-      g.ribbon(g.radial(u, a + sign * 0.14, radius - 0.09), tip, 0.12, 0.14, 0.015, 0.063, gold, seal)
-    if (!g.low) {
-      // Short, staggered shafts grow from the points on the seal.
-      const pulse = (age * 0.73 + j * 0.38) % 1
-      const inner = g.radial(u, a, radius - 0.05)
-      g.ribbon(tip, inner, 0.13, height * (0.36 + 0.56 * pulse), 0.041, 0.016,
-        j % 2 ? mint : gold, seal * (0.56 + 0.43 * lift), 0)
-      g.gem(inner, 0.19 + height * pulse, 0.047, 0.118, j % 2 ? gold : mint, seal * Math.sin(pulse * Math.PI), a)
-    }
-  }
-  const steps = g.low ? 9 : 17
-  for (let j = 0; j < 2; j++) {
-    let prev = g.radial(u, spin + j * Math.PI, radius)
-    let y = 0.12,
-      width = 0
-    const hue = j ? gold : mint
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps
-      const a = spin + j * Math.PI - t * 5.4
-      const q = g.radial(u, a, radius * (1 - 0.29 * t))
-      const h = 0.12 + height * t
-      const w = (j ? 0.066 : 0.117) * Math.sin(t * Math.PI)
-      g.ribbon(prev, q, y, h, width, w, hue, 0.78 * seal)
-      prev = q
-      y = h
-      width = w
-    }
-    const phase = (age * 0.86 + j * 0.5) % 1
-    const angle = spin + j * Math.PI - phase * 5.4
-    g.gem(
-      g.radial(u, angle, radius * (1 - 0.29 * phase)),
-      0.12 + phase * height,
-      0.14,
-      0.28,
-      hue,
-      seal * Math.sin(phase * Math.PI),
-      spin,
-    )
-  }
 }
 
 // Anchor the light to the carved pool, never to a boss pulled out of it.
@@ -377,16 +324,22 @@ function pit(g: Ink, u: Unit, now: number) {
   }
 }
 
-export function status(g: Ink, u: Unit, now: number) {
+export function status(g: Ink, u: Unit, now: number, visible?: ReadonlyMap<number, Unit>) {
   if (u.hp <= 0 || (u.x === -1 && u.z === -1)) return
   if (u.kind === 'tyrant' || u.kind === 'overlord') pit(g, u, now)
+  const signature = signaturePaint(u)
   const r = u.r + 0.32,
     h = u.hero ? 2.32 : 1.6
   if (u.hero === 'veil' && (u.state.veilAmbush || u.state.veilReady > now)) {
-    for (let k = 0; k < 2; k++)
-      g.arc(u, r + 0.32, 0.085, ice, 0.88, 0.32, now * 5 + k * Math.PI, 1.7, 0.58, 0.24, true)
+    for (let k = 0; k < 2; k++) {
+      const c = signature ? (k ? signature.base : signature.accent) : ice
+      g.arc(u, r + 0.32, 0.085, c, 0.88, 0.32, now * 5 + k * Math.PI, 1.7, 0.58, 0.24, true)
+    }
   }
-  if (u.recallUntil > now) recall(g, u, now)
+  if (u.recallUntil > now) {
+    const progress = Math.max(0, 1 - (u.recallUntil - now) / RECALL_SECONDS)
+    recallChannel(g, u, u.recall ?? 'classic', progress, now)
+  }
   const tint = equipmentStatus(g, u, now)
   const shield = u.shield > 0 && (u.shieldUntil > now || active(u, now, 'drinker'))
   if (
@@ -398,37 +351,43 @@ export function status(g: Ink, u: Unit, now: number) {
   ) {
     const protectedUnit =
       active(u, now, 'stasis') || active(u, now, 'invulnerable') || active(u, now, 'immune')
-    const color = protectedUnit ? gold : shield && tint ? tint : ice
+    const guard = u.buffs.reduction?.source === u.id && active(u, now, 'reduction') ? signature : undefined
+    const color = protectedUnit ? gold : shield && tint ? tint : (guard?.base ?? ice)
     const opacity = shield || active(u, now, 'stasis') || active(u, now, 'invulnerable') ? 0.84 : 0.5
     g.arc(u, r + 0.08, 0.09, color, opacity, 0.18, 0, TAU, 0.05, 1.85)
     for (let j = 0; j < 3; j++) {
       const a = now * 2 + (j * TAU) / 3
       g.arc(u, r + 0.12, 0.12, color, opacity, 0.84, a, 1.7, 1, 0.25, true)
-      g.gem(g.radial(u, a + 0.85, r + 0.1), 1, 0.12, 0.3, white, opacity)
+      g.gem(g.radial(u, a + 0.85, r + 0.1), 1, 0.12, 0.3, guard?.accent ?? white, opacity)
     }
   }
   if (active(u, now, 'fear')) {
     // A broken dizzy halo trails the fleeing unit. Its heading is public,
     // even when the source of the fear is out of sight.
+    const fear = signaturePaint(visible?.get(u.buffs.fear!.source))
     const back = Math.atan2(u.dir.z, u.dir.x) + Math.PI
     const spin = now * 8
     g.arc(u, 0.74, 0.09, opal, 1, h, spin, 5.43)
     for (let i = 0; i < 3; i++) {
       const a = spin + (i * TAU) / 3
-      g.gem(g.radial(u, a, 0.68), h + 0.1 * Math.sin(a), 0.18, 0.24, opal, 1, a)
+      g.gem(g.radial(u, a, 0.68), h + 0.1 * Math.sin(a), 0.18, 0.24, fear?.base ?? opal, 1, a)
     }
     for (let side = -1; side <= 1; side += 2) {
       const p = g.radial(u, back + side * 0.55, 0.69)
-      g.ribbon(p, g.radial(p, back, 0.68), h, h + 0.11, 0.1, 0, white, 1, 0)
+      g.ribbon(p, g.radial(p, back, 0.68), h, h + 0.11, 0.1, 0, fear?.accent ?? white, 1, 0)
     }
   } else if (active(u, now, 'stun') || active(u, now, 'taunt') || active(u, now, 'silence')) {
     const c = active(u, now, 'stun') ? gold : active(u, now, 'taunt') ? red : paints.cat.base
+    const stun = active(u, now, 'stun') ? signaturePaint(visible?.get(u.buffs.stun!.source)) : undefined
     g.arc(u, 0.7, 0.06, c, 0.95, h, now * 6, 5.4)
     for (let j = 0; j < 3; j++)
-      g.gem(g.radial(u, now * 6 + (j * TAU) / 3, 0.65), h, 0.19, 0.22, c, 1, now * 6)
+      g.gem(g.radial(u, now * 6 + (j * TAU) / 3, 0.65), h, 0.19, 0.22, stun?.accent ?? c, 1, now * 6)
   } else if (active(u, now, 'revive') || (active(u, now, 'reveal') && u.buffs.reveal?.source !== u.id)) {
     g.arc(u, 0.5, 0.09, active(u, now, 'revive') ? gold : red, 1, h, now * 3, 5.3)
-    g.gem(u, h, 0.18, 0.27, white, 0.98)
+    const reveal = !active(u, now, 'revive')
+      ? signaturePaint(visible?.get(u.buffs.reveal!.source))
+      : undefined
+    g.gem(u, h, 0.18, 0.27, reveal?.accent ?? white, 0.98)
   }
   if (
     active(u, now, 'airborne') ||
@@ -436,13 +395,19 @@ export function status(g: Ink, u: Unit, now: number) {
     active(u, now, 'slow') ||
     active(u, now, 'untargetable')
   ) {
-    const color = active(u, now, 'root') ? gold : active(u, now, 'untargetable') ? ice : paints.sigma.base
+    const slow = active(u, now, 'slow') ? signaturePaint(visible?.get(u.buffs.slow!.source)) : undefined
+    const color = active(u, now, 'root')
+      ? gold
+      : active(u, now, 'untargetable')
+        ? ice
+        : (slow?.base ?? paints.sigma.base)
     g.arc(u, r, 0.11, color, 0.93, 0.11)
     if (active(u, now, 'root')) {
       for (let j = 0; j < 6; j++) g.gem(g.radial(u, (TAU * j) / 6, r), 0.33, 0.15, 0.45, gold, 0.94)
     } else if (active(u, now, 'airborne')) {
       const t = (now * 3) % 1
-      g.arc(u, r * (1 - t * 0.35), 0.14, white, 1 - t, 0.1 + 1.5 * t)
+      const lift = signaturePaint(visible?.get(u.buffs.airborne!.source))
+      g.arc(u, r * (1 - t * 0.35), 0.14, lift?.accent ?? white, 1 - t, 0.1 + 1.5 * t)
     }
   }
   if (
@@ -452,7 +417,13 @@ export function status(g: Ink, u: Unit, now: number) {
     active(u, now, 'armorShred') ||
     active(u, now, 'weaken')
   ) {
-    const c = active(u, now, 'poison') ? paints.trickster.base : active(u, now, 'burn') ? red : ink
+    const shred = active(u, now, 'shred') ? u.buffs.shred : u.buffs.armorShred
+    const mark = shred && shred.until > now ? signaturePaint(visible?.get(shred.source)) : undefined
+    const c = active(u, now, 'poison')
+      ? paints.trickster.base
+      : active(u, now, 'burn')
+        ? red
+        : (mark?.base ?? ink)
     for (let j = 0; j < 3; j++) {
       const t = (now * 1.8 + j / 3) % 1
       g.gem(g.radial(u, now + j * 2.4, r), 0.12 + t, 0.12, 0.26, c, 1 - t)
@@ -476,9 +447,10 @@ export function status(g: Ink, u: Unit, now: number) {
         ? ice
         : active(u, now, 'tyrant')
           ? paints.cat.base
-          : gold
+          : (signature?.base ?? gold)
     g.arc(u, r + 0.16, 0.14, c, 0.95, 0.33, now * 4, 2.7, 1, 0.1, true)
-    g.gem(g.radial(u, now * 4 + 2.7, r + 0.16), 0.34, 0.16, 0.18, c, 0.97)
+    const glint = c === signature?.base ? signature.accent : c
+    g.gem(g.radial(u, now * 4 + 2.7, r + 0.16), 0.34, 0.16, 0.18, glint, 0.97)
   }
   if (u.hero) {
     // Small orbiting pips show attack cadence, keeping actor poses and
@@ -495,15 +467,19 @@ export function status(g: Ink, u: Unit, now: number) {
               : u.hero === 'bottle'
                 ? state.bottleDrops
                 : 0
+    const hue = (signature ?? paints[u.hero]).accent
     for (let j = 0; j < Math.min(3, charges); j++) {
-      g.gem(g.radial(u, now * 2 + j * 0.62, r + 0.15), 0.69, 0.15, 0.21, paints[u.hero].accent, 0.95, now * 3)
+      g.gem(g.radial(u, now * 2 + j * 0.62, r + 0.15), 0.69, 0.15, 0.21, hue, 0.95, now * 3)
     }
   }
   if (active(u, now, 'stealth')) {
     g.arc(u, r, 0.15, ink, 0.8, 0.16, -now * 3, 4.2, 0.08, 1.3, true)
   }
   if (u.moving && (active(u, now, 'haste') || active(u, now, 'sprint'))) {
-    const c = active(u, now, 'sprint') ? ice : mint
+    const haste = u.buffs.haste?.source
+    const owner =
+      haste === u.id ? signature : haste && visible ? signaturePaint(visible.get(haste)) : undefined
+    const c = active(u, now, 'sprint') ? ice : (owner?.base ?? mint)
     for (let sign = -1; sign <= 1; sign += 2) {
       const p = g.at(u.x + sign * 0.45 * u.dir.z, u.z - sign * 0.45 * u.dir.x)
       g.ribbon(p, g.at(p.x - 1.5 * u.dir.x, p.z - 1.5 * u.dir.z), 0.26, 0.15, 0.1, 0.01, c, 0.87, 0)
