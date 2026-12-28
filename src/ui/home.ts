@@ -2,7 +2,8 @@ import { isPicker, picker, showChoice } from './fields.ts'
 import type { CheckBuild } from '../build.ts'
 import type { InstallOffer } from '../install-offer.ts'
 import type { LobbyEntry, RoomSetup } from '../net/api.ts'
-import { battlefield, duelMark, entries, fieldOptions, startLabel } from './battlefields.ts'
+import type { QueueMode } from '../net/queue-types.ts'
+import { aramActions, battlefield, duelMark, entries, fieldOptions, rankContent, rankInfo, startLabel } from './battlefields.ts'
 import { observeRooms } from './lobby/discovery.ts'
 import { saveSoloAI } from './solo-ai.ts'
 import { tr, tx } from '../i18n.ts'
@@ -38,6 +39,9 @@ type Hooks = {
   spectate: () => void
   meta: (name: 'rank' | 'prep' | 'wardrobe') => void
   draft: () => void
+  queue?: (mode: QueueMode, party?: boolean) => void
+  resume?: () => void
+  onlineStars?: () => { stars: number; protection: number } | undefined
 }
 export class Home {
   lane: Lane = 'clash'
@@ -46,6 +50,7 @@ export class Home {
   private unwatch?: () => void
   private stopAccount?: () => void
   private roomCount = 0
+  private activeRanked = false
   private entry?: LobbyEntry
   constructor(
     private host: HTMLElement,
@@ -143,7 +148,17 @@ export class Home {
             this.entry = undefined
             break
           case 'draft':
-            this.hooks.draft()
+            if (this.hooks.queue) this.hooks.queue('ranked')
+            else this.hooks.draft()
+            break
+          case 'queue-aram':
+            this.hooks.queue?.('aram')
+            break
+          case 'party-aram':
+            this.hooks.queue?.('aram', true)
+            break
+          case 'resume':
+            if (this.activeRanked) this.hooks.resume?.()
             break
         }
       savePrefs()
@@ -222,6 +237,19 @@ export class Home {
     this.roomCount = 0
     this.host.hidden = true
   }
+  reconnect(active: boolean): void {
+    this.activeRanked = active
+    const book = this.host.querySelector('.playbook')
+    if (!book || this.host.hidden || !this.hooks.resume) return
+    const button = book.querySelector('[data-queue-resume]')
+    if (active && !button) {
+      const label = tx(prefs.lang, '重連進行中的排位賽', 'Rejoin ranked match', '重连进行中的排位赛')
+      book.insertAdjacentHTML('afterbegin', `<button data-act="resume" data-queue-resume>${icon('ranked', 22)}${label}</button>`)
+    } else if (!active && button) {
+      if (document.activeElement === button) book.querySelector<HTMLElement>('.entry-rank')?.focus({ preventScroll: true })
+      button.remove()
+    }
+  }
   private roomBadge(count: number) {
     this.roomCount = count
     const badge = this.host.querySelector<HTMLElement>('[data-room-count]')
@@ -242,7 +270,9 @@ export class Home {
     for (const card of this.host.querySelectorAll<HTMLElement>('[data-mode]'))
       card.setAttribute('aria-pressed', String(card.dataset.mode === mode))
     this.host.querySelector('.hub-options')!.innerHTML = fieldOptions(this.lane)
-    this.host.querySelector('.launch b')!.textContent = startLabel()
+    const queue = this.host.querySelector('.aram-actions')
+    if (queue) queue.innerHTML = aramActions()
+    this.host.querySelector('.launch b')!.textContent = startLabel(!!queue)
   }
   hub(entry?: LobbyEntry) {
     if (entry) this.entry = entry
@@ -256,7 +286,7 @@ export class Home {
     // draft action it opened, even if that screen changed a preference.
     const hub = this.host.querySelector('.battlefields')
     if (hub) hub.querySelector('.hub-options')!.innerHTML = fieldOptions(this.lane)
-    else this.host.innerHTML = battlefield(this.lane)
+    else this.host.innerHTML = battlefield(this.lane, !!this.hooks.queue)
     this.host.hidden = false
     this.host.querySelector<HTMLElement>('[data-mode][aria-pressed=true]')!.focus({preventScroll:true})
   }
@@ -326,6 +356,7 @@ export class Home {
       h = heroes[id]
     const t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
     this.profile.lang = l
+    const rank = rankInfo(this.profile, this.hooks.onlineStars?.())
     const shortcuts = [t('排位紀錄', 'Record', '排位记录'), t('備戰', 'Loadout', '备战'), t('造型', 'Looks')]
     const languages = [
       { value: 'tw', label: '繁', lang: 'zh-Hant' },
@@ -384,10 +415,11 @@ export class Home {
         <div class="scrollcast">${portraitList}</div>
         <button data-step="1" aria-label="${t('下一位', 'Next')}">${icon('right')}</button>
       </section>
-      ${entries(this.profile)}
+      ${entries(rank)}
       <div class="release"></div>
     `
-    this.bindAccount(id)
+    this.reconnect(this.activeRanked)
+    this.bindAccount(id, rank)
     installBanner(this.host, this.hooks.install)
     this.speaker()
     this.status()
@@ -430,7 +462,7 @@ export class Home {
     )
       rail.scrollLeft = selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2
   }
-  private bindAccount(id: HeroId) {
+  private bindAccount(id: HeroId, rank: ReturnType<typeof rankInfo>) {
     // The first notification paints the local save. Later cloud updates keep
     // the same controls, keyboard focus and portrait scroll position.
     const { lang, mode } = prefs
@@ -438,8 +470,6 @@ export class Home {
     const funds = this.host.querySelector<HTMLElement>('.funds')
     const build = this.host.querySelector<HTMLElement>('.hero-build')!
     const ranked = this.host.querySelector<HTMLElement>('.entry-rank')!
-    let rank = this.profile.rank()
-    let protection = this.profile.protection
     let plan = ''
     const stopProfile = account.subscribe(() => {
       const { coins } = this.profile
@@ -447,15 +477,12 @@ export class Home {
         funds.classList.toggle('wide-funds', coins >= 10000)
         funds.querySelector('span')!.textContent = String(coins)
       }
-      if (rank !== this.profile.rank() || protection !== this.profile.protection) {
-        rank = this.profile.rank()
-        protection = this.profile.protection
-        const template = document.createElement('template')
-        template.innerHTML = entries(this.profile)
-        const next = template.content.querySelector<HTMLElement>('.entry-rank')!
-        ranked.title = next.title
-        ranked.setAttribute('aria-description', next.title)
-        ranked.replaceChildren(...next.childNodes)
+      const next = rankInfo(this.profile, this.hooks.onlineStars?.())
+      if (rank.level !== next.level || rank.protection !== next.protection || rank.online !== next.online) {
+        rank = next
+        ranked.title = rank.title
+        ranked.setAttribute('aria-description', rank.title)
+        ranked.innerHTML = rankContent(rank)
       }
       const loadout = this.profile.loadout(id, mode, this.lane)
       const nextPlan = loadout.build.join(',')

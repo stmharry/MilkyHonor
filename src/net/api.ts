@@ -1,5 +1,6 @@
 import type {Difficulty,Mode,PickConfig,Session,HeroId,Lang,Look,Rune,Team,Lane} from '../sim/types.ts'
 import type {CheckBuild} from '../build.ts'
+import type {QueueCommand,QueueMode,QueueReply} from './queue-types.ts'
 export type PartyDifficulty = Difficulty
 export interface PartyRules {difficulty: PartyDifficulty; draft:boolean}
 export type RoomSetup = Pick<PickConfig, 'lane' | 'spell'> & {mode: Mode; difficulty: Difficulty}
@@ -8,16 +9,24 @@ export interface DraftState {
   stage:'ban'|'pick'|'locked'; turn:number; team:Team; key?:string; lane?:Lane
   remainingMs:number; slots:DraftSlot[]
 }
-/** Transfer the open room socket through the result screen without persisting a token. */
-export interface PartyReturn {client:RoomClient;url:string;code:string;name:string;mode:Mode}
+/** Transfer an occupied socket from matchmaking or results without persisting a token. */
+export interface PartyReturn {
+  client:RoomClient; url:string; code:string; name:string; mode:Mode
+  matched?:{room:Room;key:string}
+}
 export interface Member extends PickConfig { concealed?:boolean; key:string; connected:boolean; ready:boolean; pending?:boolean }
 // Only the viewer's own team receives these reusable picks. Hands are in LANES order.
 export interface AramView {hands:HeroId[]; bench:HeroId[]; dice:number}
-export interface Room {aram?:AramView; code:string; mode:Mode; host:string; members:Member[]; phase:'lobby'|'match'|'finished'; banned:HeroId[]; round?:number; rules?:PartyRules; draft?:DraftState }
+export interface Room {
+  aram?:AramView; code:string; mode:Mode; host:string; members:Member[]; phase:'lobby'|'match'|'finished'
+  banned:HeroId[]; round?:number; rules?:PartyRules; draft?:DraftState
+  queue?:QueueMode; matchId?:string; draftRemainingMs?:number
+}
 export interface RoomEvents {
   /** Set only when play() mounts an arena and calls session.loaded after painting. */
   waitForScene?: boolean
   status(message:'connecting'|'open'|'retrying'|'closed'):void
+  queue?(message:QueueReply):void
   room(room:Room,key:string):void
   /** Fires once on first authoritative frame. Resume should update that session. */
   play(session:Session):void
@@ -25,6 +34,8 @@ export interface RoomEvents {
 }
 export interface RoomClient {
   connect(url:string):void
+  queue?(command:QueueCommand):void
+  adopt?(events:RoomEvents,room:Room,key:string):void
   create(mode:Mode,pick:PickConfig,difficulty?:Difficulty):void
   battlefield(mode:Mode):void
   join(code:string,pick:PickConfig):void
@@ -51,6 +62,7 @@ export interface LobbyOptions {
   checkBuild?: CheckBuild
   playing?:(active:boolean)=>void
   returning?:PartyReturn
+  matched?:(mode:QueueMode,id:string)=>void
   lang:Lang; hero:HeroId; name:string; portrait:(id:HeroId)=>string
   voice?:(id:HeroId)=>void
   prep:(id:HeroId,mode:Mode,done:()=>void,lane?:Lane)=>void

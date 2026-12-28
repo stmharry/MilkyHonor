@@ -1,0 +1,48 @@
+/* Matched drafts share the room's seat and picker layouts without the
+   private configuration row, invite rail or ready button. */
+.ml-lobby .ml-room.ml-matched {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.ml-lobby .ml-matched .ml-head {
+  justify-content: space-between;
+  min-height: 2.65em;
+}
+.ml-lobby .ml-matched .ml-title {
+  color: var(--ml-brass);
+  flex: none;
+  font-size: 1.16em;
+}
+.ml-lobby .ml-matched .ml-head :is(.ml-note, .ml-error) {
+  text-wrap: balance;
+  text-align: center;
+}
+.ml-lobby .ml-auto-start {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  color: var(--ml-jade);
+  white-space: nowrap;
+  flex: none;
+}
+.ml-lobby .ml-entering {
+  display: grid;
+  place-items: center;
+  font-size: 1.4em;
+}
+@container (max-width: 700px) {
+  .ml-lobby .ml-matched .ml-title {
+    font-size: 1em;
+  }
+  .ml-lobby .ml-matched .ml-head {
+    flex-wrap: wrap;
+  }
+  .ml-lobby .ml-matched .ml-head .ml-note {
+    flex: 1;
+  }
+}
+@container (max-width: 485px) {
+  .ml-lobby .ml-matched .ml-head :is(.ml-note, .ml-error) {
+    order: 1;
+    flex-basis: 100%;
+  }
+}

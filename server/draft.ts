@@ -6,7 +6,6 @@ import { lanePresets } from '../src/sim/items/lane.ts'
 import { HERO_IDS, LANES, type HeroId, type Lane, type PickConfig, type Team } from '../src/sim/types.ts'
 
 const teams = [0, 1] as const
-const turnMs = 18_000
 type Seat = { key: string; pick: PickConfig }
 type Slot = { team: Team; seat?: Seat; lane: Lane; pick?: PickConfig }
 type Turn = Slot | { team: Team; seat?: Seat; lane?: never }
@@ -28,7 +27,7 @@ export class PartyDraft {
   private turn = 0
   private started: number
 
-  constructor(seats: Seat[], now: number) {
+  constructor(seats: Seat[], now: number, private readonly turnMs = 18_000) {
     // Room seats also contain private connection state. Keep only the public key and preference.
     const humans = seats.map(({ key, pick }) => ({ key, pick: structuredClone(pick) }))
     const captains = teams.map((team) => ({ team, seat: humans.find((s) => s.pick.team === team) }))
@@ -55,7 +54,7 @@ export class PartyDraft {
 
   get next() {
     if (this.locked) return Infinity
-    return this.started + (this.current.seat ? turnMs : 0)
+    return this.started + (this.current.seat ? this.turnMs : 0)
   }
 
   get banned() {

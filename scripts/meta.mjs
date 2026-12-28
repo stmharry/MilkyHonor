@@ -1,3 +1,4 @@
+import { openPractice } from './match-hub.mjs'
 import { chooseField, fieldValue } from './fields.mjs'
 import { playTest } from './play-test.mjs'
 import assert from 'node:assert/strict'
@@ -44,7 +45,7 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await page.reload()
   await ready()
   assert.deepEqual(await profile(), saved)
-  await tap('[data-act=draft]')
+  await openPractice(page)
   await tap('.bp [data-card=egg]')
   await shot('ban')
   await tap('[data-confirm=ban]')
@@ -94,7 +95,7 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await tap('[data-lang=en]')
   await resize(568, 320)
   await shot('compact-en')
-  await tap('[data-act=draft]')
+  await openPractice(page)
   await tap('.bp [data-card=fish]')
   await shot('ban-small-en')
   await tap('[data-confirm=ban]')

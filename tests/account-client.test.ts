@@ -4,7 +4,7 @@ import { test, type TestContext } from 'node:test'
 import { accountHost, projectSite, safePicture } from '../src/account-types.ts'
 import { takeAuthReturn } from '../src/auth-return.ts'
 import { AccountAPI, accountOrigin } from '../src/meta/account-api.ts'
-import { bindRoomAccount, roomTicket } from '../src/net/room-auth.ts'
+import { bindRoomAccount, externalRoom, roomTicket } from '../src/net/room-auth.ts'
 import { Profile } from '../src/meta/profile.ts'
 
 const user = { id: 'a'.repeat(24), name: 'Test Player', picture: '' }
@@ -121,7 +121,13 @@ test('a Pages login is bound to the originating tab, pinned HTTPS service and on
   assert.deepEqual(await reloaded.status(user.id), { enabled: true, user })
   const latest = await reloaded.transport(user.id).write(profile, 3)
   assert.deepEqual(latest, { profile, revision: 4, updatedAt: 42, conflict: true })
+  bindRoomAccount(reloaded.origin)
+  assert.equal(externalRoom(publicWS), false)
+  assert.equal(externalRoom('wss://elsewhere.test/ws'), true)
+  assert.equal(roomTicket(publicWS), undefined)
   bindRoomAccount(reloaded.origin, reloaded.roomAccess(user.id))
+  assert.equal(externalRoom(publicWS), false)
+  assert.equal(externalRoom('wss://elsewhere.test/ws'), true)
   for (const other of [
     'ws://localhost:7865/ws',
     publicWS + '?ticket=other',

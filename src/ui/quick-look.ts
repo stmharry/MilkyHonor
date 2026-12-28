@@ -16,6 +16,7 @@ import { copyLook, lookItems, sameLook } from '../sim/looks.ts'
 import { SKINS, SLOT_ITEMS, SLOTS, type HeroId, type Lang, type Look } from '../sim/types.ts'
 import { promptBox } from './dialog.ts'
 import './quick-look.css'
+import '../meta/progression.css'
 
 function outfitIcons(look: Look) {
   return tint(look.skin ?? 'classic') + SLOTS.map((slot) => pin(look[slot] ?? 'none')).join('')
@@ -24,7 +25,6 @@ function outfitIcons(look: Look) {
 // Keep the underlying draft mounted. Only the Apply gesture may persist a change,
 // and it can only equip pieces already unlocked in the full wardrobe.
 export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
-  const owned = profile.save.owned
   let look = copyLook(profile.loadout(hero))
   const title = tr(lang, heroes[hero].name) + ' · ' + tx(lang, '造型', 'Look')
   const tabs = lookTabs
@@ -53,6 +53,8 @@ export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
   }
 
   function show(tab: LookTab) {
+    // A cloud refresh can replace the inventory while the draft stays open.
+    const owned = profile.save.owned
     for (const button of buttons) button.setAttribute('aria-pressed', String(tab === button.dataset.lookSlot))
     shelf.replaceChildren()
     shelf.scrollTop = 0

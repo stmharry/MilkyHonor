@@ -1,6 +1,6 @@
 import { renderSVG } from 'uqr'
 import { discoverLan } from './lobby/discovery.ts'
-import { tr } from '../i18n.ts'
+import { tr, tx } from '../i18n.ts'
 import { lookNames } from '../meta/cosmetics.ts'
 import { pin, tint } from '../meta/graphics.ts'
 import type { LobbyOptions, Member, PartyReturn, Room, RoomClient, RoomEvents } from '../net/api.ts'
@@ -29,6 +29,7 @@ import { canChoose, canStart, chooseHero, partyRules, validParty } from './lobby
 import './lobby.css'
 import './lobby/party.css'
 import './lobby/aram.css'
+import './lobby/matched.css'
 
 type Connection = Parameters<RoomEvents['status']>[0]
 type Request = 'create' | 'join'
@@ -164,7 +165,7 @@ export class Lobby {
     this.qr = undefined
     const client = this.client
     this.client = undefined
-    if (client && this.room?.phase === 'match') this.options.playing?.(false)
+    if (client && (this.room?.phase === 'match' || this.room?.queue)) this.options.playing?.(false)
     if (this.room) client?.leave()
     client?.dispose()
     this.room = undefined
@@ -238,6 +239,13 @@ export class Lobby {
     let hand: HeroId | undefined
     const failed = (issue: Label) => {
       if (this.client !== client) return
+      if (returning?.matched) {
+        // An internal match cannot be rejoined through the room code form.
+        this.dispose()
+        this.options.exit()
+        this.options.toast(this.t(issue))
+        return
+      }
       const retry = this.room ? 'join' : request
       this.disconnect()
       this.status = 'closed'
@@ -285,6 +293,8 @@ export class Lobby {
           !roomCode(room.code) ||
           !Object.hasOwn(sizes, room.mode) ||
           (returning && (room.code !== returning.code || (!this.room && room.mode !== returning.mode))) ||
+          room.queue !== returning?.matched?.room.queue ||
+          (returning?.matched && (!room.queue || !room.matchId || room.matchId !== returning.matched.room.matchId)) ||
           !Array.isArray(room.banned) ||
           !validParty(room) ||
           !Array.isArray(room.members) ||
@@ -299,7 +309,9 @@ export class Lobby {
         window.clearTimeout(this.timer)
         const first = !this.room
         const changed = this.room && this.room.mode !== room.mode
-        if (first) {
+        if (first && room.queue && room.matchId) {
+          this.options.matched?.(room.queue, room.matchId)
+        } else if (first) {
           try {
             localStorage.setItem(nameKey, name)
             if (this.custom) localStorage.setItem(serverKey, url)
@@ -319,12 +331,12 @@ export class Lobby {
         this.room = room
         // The room announces the start before the first authoritative
         // frame. Protect that handoff as well as the running match.
-        this.options.playing?.(room.phase === 'match')
+        this.options.playing?.(room.phase === 'match' || (!!room.queue && room.phase === 'lobby'))
         this.key = key
         this.code = room.code
         this.mode = room.mode
         this.issue = undefined
-        this.deadline = performance.now() + (room.draft?.remainingMs ?? 0)
+        this.deadline = performance.now() + (room.draft?.remainingMs ?? room.draftRemainingMs ?? 0)
         if (changed || room.host !== key || room.draft || partyRules(room).draft) this.banning = false
         if (room.mode === 'aram') {
           // A deal clears saved builds even if it assigns the placeholder hero.
@@ -338,7 +350,7 @@ export class Lobby {
             this.status === 'open'
           ) {
             hand = me.hero
-            if (!me.ready) this.pick(me, {})
+            if (room.queue || !me.ready) this.pick(me, {})
             this.options.voice?.(me.hero)
           }
         } else if (changed || (first && !returning && (me.hero !== hero || me.lane !== requestedLane || room.mode !== requestedMode))) {
@@ -362,8 +374,12 @@ export class Lobby {
     try {
       if (returning) {
         this.status = 'open'
-        this.render()
-        client.rematch(events)
+        if (returning.matched) {
+          client.adopt!(events, returning.matched.room, returning.matched.key)
+        } else {
+          this.render()
+          client.rematch(events)
+        }
       } else client.connect(url)
     } catch {
       failed('offline')
@@ -650,13 +666,17 @@ export class Lobby {
 
   private message(fallback: Label = 'connecting') {
     const status = this.status === 'open' ? fallback : (this.status ?? fallback)
-    const message = el('span', this.issue ? 'ml-error' : 'ml-note', this.t(this.issue ?? status))
+    const text = this.room?.queue && this.issue === 'invalid'
+      ? tx(this.options.lang, '請重新選擇。', 'Please choose again.', '请重新选择。')
+      : this.t(this.issue ?? status)
+    const message = el('span', this.issue ? 'ml-error' : 'ml-note', text)
     message.setAttribute('role', this.issue ? 'alert' : 'status')
     return message
   }
 
   private pick(me: Member, change: Partial<PickConfig>, previousLook?: Look) {
     if (this.room?.phase !== 'lobby' || this.room.draft || this.status !== 'open') return
+    if (this.room.queue && performance.now() >= this.deadline) return
     const { name, lane, team, spell } = me
     const hero = change.hero ?? me.hero
     const loadout = this.options.loadout(hero, this.mode, change.lane ?? lane)
@@ -772,7 +792,8 @@ export class Lobby {
     const panel = el(
       'div',
       'ml-team ml-' + side,
-      el('div', 'ml-banner', glyph('crystal'), t(side), el('span', '', count + ' / ' + lanes.length)),
+      el('div', 'ml-banner', glyph('crystal'), t(side),
+        el('span', '', room.queue ? t('ai') + ' × ' + (lanes.length - count) : count + ' / ' + lanes.length)),
     )
     for (const [index, lane] of lanes.entries()) {
       const member = room.members.find((m) => m.team === team && m.lane === lane)
@@ -802,7 +823,7 @@ export class Lobby {
         if (member.pending || !member.connected) {
           title.push(t(member.pending ? 'pending' : 'closed'))
           body.push(glyph('clock'))
-        } else if (!draft && (isHost || member.ready)) {
+        } else if (!room.queue && !draft && (isHost || member.ready)) {
           title.push(t(isHost ? 'owner' : 'ready'))
           body.push(glyph(isHost ? 'ranked' : 'check'))
         }
@@ -812,7 +833,7 @@ export class Lobby {
         else if (active) body.push(glyph('play'))
       }
       const b = button('ml-seat', title.join(' · '), () => this.pick(me, { team, lane }), ...body)
-      b.disabled = !!member || !!draft || !!room.aram
+      b.disabled = !!room.queue || !!member || !!draft || !!room.aram
       if (hand && member !== me) b.dataset.aramAlly = hand
       b.classList.toggle('ml-mine', member === me)
       b.classList.toggle('ml-away', !!member && !member.connected)
@@ -894,6 +915,7 @@ export class Lobby {
 
     const change = (target?: HeroId) => {
       if (this.room !== room || this.status !== 'open') return
+      if (room.queue && performance.now() >= this.deadline) return
       if (target) this.client?.aram(me.hero, target)
       else this.client?.aram(me.hero)
     }
@@ -1109,7 +1131,36 @@ export class Lobby {
     return partyRules(room).draft ? 'draftHelp' : 'seats'
   }
 
+  private matchedTable(room: Room, me: Member) {
+    const { lang } = this.options
+    const aram = room.queue === 'aram'
+    const label = aram
+      ? tx(lang, '線上單中大亂鬥', 'Online ARAM', '线上单中大乱斗')
+      : tx(lang, '線上排位', 'Online Ranked', '线上排位') + ' · ' + this.t(me.lane)
+    const title = el('strong', 'ml-title', glyph(aram ? 'mid' : 'ranked'), label)
+    const head = el('div', 'ml-head', title)
+    const panel = el('section', 'ml-panel ml-room ml-matched', head)
+    panel.dataset.queueDraft = room.queue
+    // The server clears the draft when it starts play. Never fall back to free picks.
+    if (room.phase !== 'lobby' || (aram ? !room.aram : !room.draft || room.draft.stage === 'locked')) {
+      panel.append(el('div', 'ml-entering', this.message('loading')))
+      return panel
+    }
+    const center = aram ? this.aram(room, me) : this.turns(room, me)
+    const grid = el('div', 'ml-table ml-' + room.mode, this.team(room, me, 0), center, this.team(room, me, 1))
+    if (this.status !== 'open' || me.pending || !me.connected)
+      grid.querySelectorAll('button').forEach((b) => (b.disabled = true))
+    head.append(this.message(aram ? 'aramSwap' : this.hint(room, me)))
+    if (aram) {
+      head.append(el('div', 'ml-auto-start',
+        tx(lang, '自動開戰', 'Match starts in', '自动开战'), this.turnTimer(center)))
+    }
+    panel.append(grid)
+    return panel
+  }
+
   private table(room: Room, me: Member) {
+    if (room.queue) return this.matchedTable(room, me)
     const t = this.t
     const host = room.host === me.key
     const loading = room.phase !== 'lobby'

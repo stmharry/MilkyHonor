@@ -1,7 +1,8 @@
-import {roomTicket} from './room-auth.ts'
+import {externalRoom, roomTicket} from './room-auth.ts'
 import type {HeroId, Mode, PickConfig} from '../sim/types.ts'
 import type {CheckBuild} from '../build.ts'
-import type {PartyRules, RoomClient, RoomEvents} from './api.ts'
+import type {PartyRules, Room, RoomClient, RoomEvents} from './api.ts'
+import type {QueueCommand} from './queue-types.ts'
 import {VERSION, decodeReply, type Command, type Reply} from './protocol.ts'
 import {OnlineSession} from './session.ts'
 
@@ -38,9 +39,13 @@ export class Client implements RoomClient {
   private disposed=false
   private waiting=false
   private resuming=false
-  private warmup?:number
+  private offeredRound?:number
+  private matchId?:string
 
   constructor(events:RoomEvents, private readonly checkBuild?:CheckBuild) { this.events=events }
+
+  // The lobby can adopt the socket during the very room event that offers warmup.
+  private get warmup() { return this.events.waitForScene ? this.offeredRound : undefined }
 
   connect(url:string) {
     if (this.disposed) return
@@ -122,6 +127,9 @@ export class Client implements RoomClient {
     switch (reply.type) {
       case 'hello': this.checkBuild?.('hello'); return
       case 'alive': return
+      case 'queue:party': case 'queue:status': case 'queue:found': case 'queue:error': case 'queue:cancelled':
+        this.events.queue?.(reply)
+        return
       case 'pong': {
         if (!this.session || this.pingAt===undefined || reply.nonce!==this.nonce) return
         const elapsed=performance.now()-this.pingAt
@@ -136,9 +144,12 @@ export class Client implements RoomClient {
         return
       case 'room': {
         if (!this.waiting && !this.seat) return
+        // A group announcement can precede our own seat token. Keep waiting until we can resume.
+        if (reply.room.queue && !this.seat && !reply.token) return
         this.checkBuild?.('room')
         this.waiting=false
-        this.warmup=this.events.waitForScene && reply.warmup===true ? reply.room.round : undefined
+        this.offeredRound=reply.warmup===true ? reply.room.round : undefined
+        this.matchId ??= reply.room.matchId
         if (reply.token) this.seat={code:reply.room.code,token:reply.token}
         const member=Array.isArray(reply.room.members) ? reply.room.members.find(m=>m?.key===reply.key) : undefined
         if (member) this.name=member.name
@@ -171,9 +182,10 @@ export class Client implements RoomClient {
         } else {
           this.session=new OnlineSession(reply.id,reply.frame,(input,seq)=>{
             if (!this.retry) this.send({type:'input',input,seq})
-          },()=>this.dispose(),reply.ack,(enabled)=>{
+          },()=>this.dispose(),reply.ack,this.matchId ? undefined : (enabled)=>{
             if (!this.retry) this.send({type:'boost',enabled})
           })
+          this.session.externalRoom=externalRoom(this.url)
           const round=this.warmup
           if (round && reply.frame.tick===0) this.session.syncOpening(()=>{
             if (!this.retry) this.send({type:'loaded',round})
@@ -204,6 +216,7 @@ export class Client implements RoomClient {
     this.stopPing()
     if (winner!==0 && winner!==1) return
     this.party='settled'
+    if (this.matchId) return
     session.takeParty=()=>{
       if (this.session!==session || !this.seat || this.party!=='settled') return
       session.detach()
@@ -211,6 +224,19 @@ export class Client implements RoomClient {
       this.party='taken'
       return {client:this,url:this.url,code:this.seat.code,name:this.name,mode}
     }
+  }
+
+  queue(command:QueueCommand) {
+    this.waiting=true
+    this.send(command)
+  }
+
+  adopt(events:RoomEvents,room:Room,key:string) {
+    if (!this.seat || this.seat.code!==room.code || !this.matchId || room.matchId!==this.matchId ||
+        this.session || this.party) return
+    this.events=events
+    events.status('open')
+    events.room(room,key)
   }
 
   rematch(events:RoomEvents) {
@@ -272,7 +298,8 @@ export class Client implements RoomClient {
     if (this.seat || this.waiting) this.send({type:'leave'})
     this.stopPing()
     this.waiting=false
-    this.warmup=undefined
+    this.offeredRound=undefined
+    this.matchId=undefined
     this.resuming=false
     this.party=undefined
     this.name=''

@@ -134,6 +134,8 @@ export interface Session {
   setBoost?(enabled:boolean):void
   /** After the first paint, wait for the room's shared opening tick. */
   loaded?:()=>Promise<void>
+  /** A signed-in player on a private host that cannot credit the account. */
+  readonly externalRoom?:boolean
   readonly rttMs?:number
   /** Transport dropped and this seat is waiting for a fresh baseline. */
   readonly reconnecting?:boolean

@@ -7,6 +7,7 @@ import { buildPresets, items, recommended } from '../sim/items.ts'
 import { owns, prices } from './cosmetics.ts'
 import { report, type Report, type Standing } from './report.ts'
 import type { GoldPoint } from '../broadcast/types.ts'
+import type { RankedChange } from '../progression.ts'
 
 export { prices }
 export type Loadout = Look & { build: string[]; runes: Rune[] }
@@ -51,7 +52,12 @@ export interface Match {
   protected: boolean
   reward: number
 }
-export type Receipt = Report & { match: Match; gold?: readonly GoldPoint[] }
+export type Receipt = Report & {
+  match: Match
+  gold?: readonly GoldPoint[]
+  onlineId?: string
+  onlineChange?: RankedChange
+}
 export interface Save {
   version: 1
   coins: number
@@ -212,6 +218,7 @@ export class Profile {
   private store?: Store
   private listeners = new Set<() => void>()
   private receipts = new WeakMap<Frame, Receipt>()
+  managed = false
   status: 'saved' | 'memory' | 'corrupt' = 'saved'
 
   constructor(
@@ -252,6 +259,15 @@ export class Profile {
     }
     if (notify) for (const listener of this.listeners) listener()
   }
+  // A local import can carry preparations and practice progress. Only a cloud
+  // response can change the active account's balance or unlocks.
+  private sameEntitlements(next: Save) {
+    return (
+      next.coins === this.data.coins &&
+      next.owned.length === this.data.owned.length &&
+      next.owned.every((id) => this.data.owned.includes(id))
+    )
+  }
   // Bind only after the destination is readable and any new cache has been seeded.
   switchCache(key: string, fallback?: Save): boolean {
     if (!this.store) return false
@@ -259,6 +275,7 @@ export class Profile {
       const raw = this.store.getItem(key)
       const next = raw !== null ? decode(raw) : fallback === undefined ? initial() : copySave(fallback)
       if (!next) return false
+      if (this.managed && raw === null && fallback && !this.sameEntitlements(next)) return false
       if (raw === null) this.store.setItem(key, JSON.stringify(next))
       if (key === SAVE_KEY) this.guest = undefined
       else if (this.key === SAVE_KEY) this.guest = this.data
@@ -300,7 +317,7 @@ export class Profile {
   }
   restore(raw: string) {
     const next = decode(raw)
-    if (!next) return false
+    if (!next || (this.managed && !this.sameEntitlements(next))) return false
     const changed = this.encode() !== JSON.stringify(next)
     this.data = next
     this.status = 'memory'
@@ -368,6 +385,7 @@ export class Profile {
   equip(hero: HeroId, look: Look) {
     const quote = this.quote(look)
     if (!HERO_IDS.includes(hero) || !quote || quote.cost > this.data.coins) return false
+    if (this.managed && quote.missing.length) return false
     const previous = this.data.heroes[hero]
     if (previous && sameLook(previous, quote.outfit)) return true
     const entry = (this.data.heroes[hero] ??= defaults(hero))
@@ -379,13 +397,14 @@ export class Profile {
     return true
   }
 
-  finish(frame: Frame, id: number, ranked: boolean): Receipt | undefined {
+  finish(frame: Frame, id: number, ranked: boolean, onlineId?: string): Receipt | undefined {
     const recorded = this.receipts.get(frame)
     if (recorded) return recorded
     const result = report(frame, id)
     if (!result) return
     const { mode, me, won, seconds } = result
-    if (mode === 'aram') ranked = false
+    // The v1 history records only practice deltas. Online settlement is receipt-only.
+    if (mode === 'aram' || onlineId !== undefined) ranked = false
     const { kills, deaths, assists } = me.score
     const s = this.data
     const shield = ranked && !won && s.stars > 0 && s.protection === 100
@@ -395,7 +414,7 @@ export class Profile {
       s.protection = shield ? 0 : Math.min(100, s.protection + (won ? 25 : 10))
     }
     const reward = won ? 100 : 50
-    s.coins = Math.min(limit, s.coins + reward)
+    if (!this.managed) s.coins = Math.min(limit, s.coins + reward)
     const match: Match = {
       at: Date.now(),
       hero: me.hero,
@@ -413,7 +432,8 @@ export class Profile {
     }
     s.history.unshift(match)
     if (s.history.length > maxHistory) s.history.pop()
-    const receipt = { ...result, match }
+    const receipt: Receipt = { ...result, match }
+    if (onlineId !== undefined) receipt.onlineId = onlineId
     this.receipts.set(frame, receipt)
     this.write()
     return receipt

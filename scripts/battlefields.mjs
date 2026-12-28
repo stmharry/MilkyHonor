@@ -5,7 +5,7 @@ import { Profile, SAVE_KEY } from '../src/meta/profile.ts'
 import { MODES } from '../src/sim/types.ts'
 import { playTest } from './play-test.mjs'
 import { chooseField, fieldValue, noNative, options } from './fields.mjs'
-import { openHub, closeHub, homeEntry } from './match-hub.mjs'
+import { openPractice, openHub, closeHub, homeEntry } from './match-hub.mjs'
 import { makeHost, mobile, until, watchSeat } from './party-engine.mjs'
 
 const mouse = process.env.MOUSE === '1'
@@ -53,7 +53,7 @@ await playTest(
     await page.keyboard.press('Escape')
     await waitFor(homeEntry + ':focus')
     // Ranked is independent of the last selected map.
-    await tap('[data-act=draft]')
+    await openPractice(page)
     await waitFor('.bp[data-phase=ban]')
     await tap('.bp [data-exit]')
     await waitFor(homeEntry)

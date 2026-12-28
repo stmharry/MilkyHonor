@@ -1,4 +1,6 @@
-import { randomBytes, randomInt } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import type { Completion, FoundMatch } from './matched.ts'
+import { isQueueCommand } from '../src/net/queue-types.ts'
 import { PartyDraft } from './draft.ts'
 import type { PartyRules, Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
@@ -32,6 +34,10 @@ export interface Peer {
 type Seat = {
   pick: PickConfig
   accountId?: string
+  rating?: { stars: number; mmr: number }
+  inactiveSince?: number
+  idle?: boolean
+  afk?: boolean
   key: string
   token: string
   peer?: Peer
@@ -51,6 +57,7 @@ type Table = {
   code: string
   readonly creatorIp?: string
   mode: Mode
+  match?: Pick<FoundMatch, 'mode' | 'matchId'> & { aramUntil?: number }
   seats: Seat[]
   host: string
   banned: HeroId[]
@@ -76,6 +83,27 @@ const lanes = (mode: Mode): readonly Lane[] => (mode === 'duel' ? ['mid'] : LANE
 const id = (bytes: number) => randomBytes(bytes).toString('base64url')
 const lobbyLifetime = 30 * 60_000
 const stepMs = 50
+const afkMs = 60_000
+const aramDraftMs = 20_000
+
+function newSeat(pick: PickConfig): Seat {
+  return {
+    key: id(9),
+    token: id(24),
+    ready: false,
+    until: 0,
+    id: 0,
+    tick: -1,
+    ack: 0,
+    signalBudget: new SignalBudget(),
+    queue: [],
+    pick,
+  }
+}
+
+function inactive(s: Seat, now: number) {
+  return s.inactiveSince !== undefined && now - s.inactiveSince > afkMs
+}
 
 function actionGroup(action: Action) {
   switch (action.type) {
@@ -211,13 +239,17 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
   announce(t, now)
 }
 
-function announce(t: Table, now: number, recipient?: Seat) {
+function announce(t: Table, now: number, recipient?: Seat | 'all') {
   if (!t.seats.some((s) => s.key === t.host && s.peer))
     t.host = (t.seats.find((s) => s.peer) ?? t.seats[0]).key
   const room: Room = {
     code: t.code,
     mode: t.mode,
     host: t.host,
+    ...(t.match && { queue: t.match.mode, matchId: t.match.matchId }),
+    ...(t.match?.aramUntil !== undefined && {
+      draftRemainingMs: Math.min(aramDraftMs, Math.max(0, Math.ceil(t.match.aramUntil - now))),
+    }),
     round: t.round,
     rules: t.rules,
     draft: t.game ? undefined : t.draft?.view(now),
@@ -231,9 +263,9 @@ function announce(t: Table, now: number, recipient?: Seat) {
       connected: !!s.peer,
     })),
   }
-  // During the draw the public seat has a neutral placeholder. Exposing even
-  // the latest live pick would let an observer reconstruct the bench by diff.
-  const concealed = room.mode === 'aram' && room.phase === 'lobby'
+  // Keep ranked intent and ARAM hands on their own team. Revealing even the
+  // latest roll would let an observer reconstruct the bench by diff.
+  const concealed = room.phase === 'lobby' && (room.mode === 'aram' || t.match?.mode === 'ranked')
   const publicSeats = concealed
     ? room.members.map(({ key, team, lane, name, ready, pending, connected }) => ({
         key, team, lane, name, ready, pending, connected,
@@ -262,7 +294,7 @@ function announce(t: Table, now: number, recipient?: Seat) {
         room: { ...room, members, aram },
         warmup: room.phase === 'lobby' || t.preparing?.has(s) ? true : undefined,
         key: s.key,
-        token: s === recipient ? s.token : undefined,
+        token: recipient === 'all' || s === recipient ? s.token : undefined,
       }),
     )
   }
@@ -301,7 +333,8 @@ type Completed = (
   frame: Frame,
   timeline: Timeline,
   seats: ReadonlySet<number>,
-  accounts?: ReadonlyMap<number, string>,
+  accounts: ReadonlyMap<number, string> | undefined,
+  details: Completion,
 ) => void
 
 // Keep the first snapshot available while the players compile their own scenes.
@@ -315,6 +348,16 @@ function loaded(t: Table, s: Seat, now: number) {
 function advance(t: Table, now: number, completed?: Completed) {
   const game = t.game!
   t.preparing = undefined
+  if (t.match) {
+    for (const s of t.seats) {
+      if (!s.peer || s.idle) continue
+      // Waiting for the first paint or a draft turn is not idle play.
+      s.inactiveSince ??= t.next - stepMs
+      if (!inactive(s, now)) continue
+      s.afk = s.idle = true
+      game.setBot(s.id, true)
+    }
+  }
   // Limit catch-up after scheduling stalls. Never let a busy room monopolize
   // the event loop, and never enlarge a physics step.
   for (let n = 0; n < 4 && now >= t.next; n++) {
@@ -352,17 +395,30 @@ function advance(t: Table, now: number, completed?: Completed) {
     if (game.world.winner !== null) {
       t.finishedAt = now
       t.expires = now + (t.seats.some((s) => s.peer) ? 5 * 60_000 : 60_000)
-      t.tailUntil = now + 10_000
+      if (!t.match) t.tailUntil = now + 10_000
       // The tape holds even ticks and a possible odd terminal tick.
       t.next = now + (game.world.tick % 2 ? stepMs : 2 * stepMs)
       announce(t, now)
       broadcast(t, now, true)
       const timeline = t.audience.finalTimeline(t.code)
+      if (t.match) t.audience.remove(t.code)
       if (timeline && completed) {
         try {
           const accounts = new Map<number, string>()
-          for (const s of t.seats) if (s.accountId) accounts.set(s.id, s.accountId)
-          completed(game.world, timeline, new Set(t.seats.map((s) => s.id)), accounts)
+          const afk = new Set<number>()
+          const ratings = new Map<number, { stars: number; mmr: number }>()
+          for (const s of t.seats) {
+            if (s.accountId) accounts.set(s.id, s.accountId)
+            if (s.rating) ratings.set(s.id, s.rating)
+            if (s.afk || inactive(s, now)) afk.add(s.id)
+          }
+          completed(game.world, timeline, new Set(t.seats.map((s) => s.id)), accounts, {
+            id: t.match?.matchId ?? randomUUID(),
+            code: t.code,
+            queue: t.match?.mode,
+            ratings,
+            afk,
+          })
         } catch {
           // Bookkeeping must never invalidate a completed round or rematch.
           console.warn('Could not record a completed match')
@@ -385,6 +441,7 @@ export class Rooms {
     factory: Factory,
     private readonly completed?: Completed,
     private readonly limits: { maxRooms: number; maxPerIp?: number } = { maxRooms: 64 },
+    private readonly closed?: (code: string, accountIds: readonly string[]) => void,
   ) {
     this.factory = factory
   }
@@ -399,7 +456,7 @@ export class Rooms {
     return !!link && link.seat.ack === 0 && now < (link.table.loadingUntil ?? 0) && phase(link.table) === 'match'
   }
   directory(): Channel[] {
-    return [...this.tables.values()].map((t) => ({
+    return [...this.tables.values()].filter((t) => !t.match).map((t) => ({
       code: t.code,
       mode: t.mode,
       phase: phase(t),
@@ -408,13 +465,24 @@ export class Rooms {
     }))
   }
   private drop(code: string) {
+    const t = this.tables.get(code)
+    if (!t) return
     this.tables.delete(code)
-    this.audience.remove(code)
+    t.audience.remove(code)
+    if (t.match?.mode === 'ranked' && this.closed) {
+      // A retained final frame can outlive the start of the next ranked round.
+      const accounts = t.seats.flatMap((s) => s.accountId && !this.activeMatch(s.accountId) ? [s.accountId] : [])
+      try {
+        this.closed(code, accounts)
+      } catch {
+        console.warn('Could not clear a closed ranked match')
+      }
+    }
   }
 
   private create(
     creatorIp: string | undefined,
-    cmd: Extract<Command, { type: 'create' }>,
+    cmd: Pick<Extract<Command, { type: 'create' }>, 'mode' | 'difficulty'>,
     now: number,
   ): Table | Failure {
     const { maxRooms, maxPerIp } = this.limits
@@ -447,6 +515,113 @@ export class Rooms {
     return table
   }
 
+  private full() {
+    // Once the ready check succeeds, reserve capacity through the timed draft.
+    return [...this.tables.values()].filter((t) => phase(t) === 'match' || (t.match && !t.game)).length >= 8
+  }
+
+  launch(match: FoundMatch, now: number): string | undefined {
+    const { mode, players, difficulty, matchId } = match
+    if (!players.length || players.length > 10 || this.full()) return
+    const ranked = mode === 'ranked'
+    const accounts = new Set<string>()
+    const peers = new Set<Peer>()
+    const slots = new Set<string>()
+    for (const { peer, accountId, pick, team, lane, mode: queued } of players) {
+      if (queued !== mode || pick.bot !== undefined || peers.has(peer) || this.linked(peer)) return
+      if (accountId !== peer.accountId || (ranked && !accountId)) return
+      if (accountId !== undefined) {
+        if (!isAccountId(accountId) || accounts.has(accountId) || this.activeMatch(accountId)) return
+        accounts.add(accountId)
+      }
+      const slot = team + lane
+      if ((team !== 0 && team !== 1) || !LANES.includes(lane) || slots.has(slot)) return
+      slots.add(slot)
+      peers.add(peer)
+    }
+    const t = this.create(players[0].peer.ip, { mode: ranked ? 'classic' : 'aram', difficulty }, now)
+    if (typeof t === 'string') return
+    // Record the same terminal timeline without publishing a feed to pinned or auto-follow TVs.
+    t.audience = new Audience()
+    t.match = { mode, matchId }
+    t.rules.draft = ranked
+    for (const { peer, accountId, pick, team, lane, stars, mmr } of players) {
+      const seat = newSeat({ ...structuredClone(pick), name: pick.name.trim(), team, lane })
+      seat.peer = peer
+      seat.accountId = accountId
+      seat.rating = { stars, mmr }
+      seat.warmup = true
+      t.seats.push(seat)
+      this.links.set(peer, { table: t, seat })
+    }
+    if (ranked) {
+      t.draft = new PartyDraft(t.seats, now, 15_000)
+      syncDraft(t)
+    } else {
+      startAramDraft(t)
+      t.match.aramUntil = now + aramDraftMs
+    }
+    announce(t, now, 'all')
+    return t.code
+  }
+
+  activeMatch(id: string): string | undefined {
+    if (!isAccountId(id)) return
+    for (const t of this.tables.values()) {
+      if (t.match?.mode === 'ranked' && phase(t) !== 'finished' && t.seats.some((s) => s.accountId === id))
+        return t.code
+    }
+  }
+
+  reconnectRanked(peer: Peer, now: number): boolean {
+    const accountId = peer.accountId
+    if (this.linked(peer) || !accountId) return false
+    const code = this.activeMatch(accountId)
+    if (!code) return false
+    const table = this.tables.get(code)!
+    if (table.expires <= now) return false
+    const seat = table.seats.find((s) => s.accountId === accountId)!
+    seat.token = id(24)
+    this.attach(peer, table, seat, now)
+    return true
+  }
+
+  private start(t: Table, now: number) {
+    const players = t.draft?.roster() ?? t.seats.map((seat) => structuredClone(seat.pick))
+    const game = this.factory({
+      mode: t.mode,
+      ...(t.match?.mode === 'ranked' && { ranked: true }),
+      players: t.aram ? aramRoster(t.aram, players) : players,
+      difficulty: t.rules.difficulty,
+      banned: [...t.banned],
+      seed: randomInt(1, 2 ** 32),
+    })
+    t.game = game
+    if (t.match) delete t.match.aramUntil
+    // A first WebGL draw can block WebSocket pongs. Use a fixed window
+    // per round, never extended by reconnects or incoming traffic.
+    t.loadingUntil = now + 45_000
+    t.draft = undefined
+    t.aram = undefined
+    t.seats.forEach((seat, i) => {
+      seat.id = game.players[i]
+      // Matchmaking binds credit at acceptance, even when a draft socket drops.
+      if (!t.match) {
+        const accountId = seat.peer?.accountId
+        seat.accountId = isAccountId(accountId) ? accountId : undefined
+      }
+      if (!seat.peer) game.setBot(seat.id, true)
+    })
+    // Unanimous opt-in keeps mixed-version rooms on their normal clock.
+    // The fixed deadline is also the next wake-up if a tab stops answering.
+    const connected = t.seats.filter((seat) => seat.peer)
+    if (connected.length && connected.every((seat) => seat.warmup)) t.preparing = new Set(connected)
+    t.next = now + stepMs + (t.preparing ? 35_000 : 0)
+    t.expires = now + 90 * 60_000
+    announce(t, now)
+    broadcast(t, now)
+  }
+
   private attach(peer: Peer, table: Table, seat: Seat, now: number) {
     const old = seat.peer
     if (old) {
@@ -455,6 +630,11 @@ export class Rooms {
       this.links.delete(old)
       old.close()
       loaded(table, seat, now)
+    }
+    if (table.match) {
+      if (inactive(seat, now)) seat.afk = true
+      seat.inactiveSince = undefined
+      seat.idle = false
     }
     seat.peer = peer
     seat.queue = []
@@ -483,6 +663,19 @@ export class Rooms {
     const { table: t, seat: s } = link
     s.peer = undefined
     loaded(t, s, now)
+    if (t.match) {
+      // A departure cannot cancel a draft, remove a human from settlement or
+      // stop a ranked loss from being played out. Account resume survives leave.
+      if (inactive(s, now)) s.afk = true
+      s.inactiveSince = now
+      s.until = Infinity
+      if (leave) s.token = ''
+      if (phase(t) === 'match') t.game!.setBot(s.id, true)
+      if (t.finishedAt !== undefined && !t.seats.some((other) => other.peer))
+        t.expires = Math.min(t.expires, t.finishedAt + 60_000)
+      announce(t, now)
+      return
+    }
     if (!t.draft) s.ready = false
     s.until = leave ? 0 : now + (t.game ? 90_000 : 20_000)
     if (leave) s.token = ''
@@ -507,7 +700,7 @@ export class Rooms {
   }
 
   private needed(t: Table, now: number) {
-    if (t.seats.some((s) => s.peer || s.token)) return true
+    if (t.match || t.seats.some((s) => s.peer || s.token)) return true
     // A TV can briefly have no active socket during a delay switch or a
     // Wi-Fi handover. Only extend games that actually had a viewer.
     if (this.audience.watching(t.code)) t.viewerUntil = now + 12_000
@@ -536,8 +729,9 @@ export class Rooms {
         }
         if (t.draft?.step(now)) {
           syncDraft(t)
-          announce(t, now)
+          if (!t.match || !t.draft.locked) announce(t, now)
         }
+        if (t.match && (t.draft?.locked || (t.match.aramUntil ?? Infinity) <= now)) this.start(t, now)
         if (phase(t) === 'match' && t.next <= now) {
           if (!this.needed(t, now)) this.drop(t.code)
           else advance(t, now, this.completed)
@@ -550,7 +744,7 @@ export class Rooms {
     this.audience.update(now)
     let next = this.audience.next(now)
     for (const t of this.tables.values()) {
-      next = Math.min(next, t.expires, t.draft?.next ?? Infinity)
+      next = Math.min(next, t.expires, t.draft?.next ?? Infinity, t.match?.aramUntil ?? Infinity)
       for (const s of t.seats) if (!s.peer && s.token) next = Math.min(next, s.until)
       if (!t.game) continue
       if (t.game.world.winner === null) {
@@ -575,6 +769,7 @@ export class Rooms {
   }
 
   handle(peer: Peer, c: Command, now: number): Failure | undefined {
+    if (isQueueCommand(c)) return 'invalid'
     const link = this.links.get(peer)
     if (c.type === 'leave') {
       this.disconnect(peer, now, true)
@@ -585,8 +780,9 @@ export class Rooms {
     if (c.type === 'resume') {
       if (link) return 'invalid'
       const table = this.tables.get(c.code)
-      const seat = table?.seats.find((s) => s.token === c.token && (s.peer || s.until > now))
-      if (!seat || !table) return 'expired'
+      const seat = table?.seats.find((s) => s.token && s.token === c.token && (s.peer || s.until > now))
+      if (!seat || !table || (table.match && (seat.accountId !== peer.accountId || table.expires <= now)))
+        return 'expired'
       this.attach(peer, table, seat, now)
       return
     }
@@ -594,21 +790,10 @@ export class Rooms {
       if (link) return 'invalid'
       const t = c.type === 'create' ? this.create(peer.ip, c, now) : this.tables.get(c.code)
       if (typeof t === 'string') return t
-      if (!t) return 'not-found'
+      if (!t || t.match) return 'not-found'
       if (t.game || t.draft || t.aram) return 'started'
       if (t.seats.length >= lanes(t.mode).length * 2) return 'full'
-      const seat: Seat = {
-        key: id(9),
-        token: id(24),
-        ready: false,
-        until: 0,
-        id: 0,
-        tick: -1,
-        ack: 0,
-        signalBudget: new SignalBudget(),
-        queue: [],
-        pick: free(t, { ...c.pick, name: c.pick.name.trim() }),
-      }
+      const seat = newSeat(free(t, { ...c.pick, name: c.pick.name.trim() }))
       t.seats.push(seat)
       this.attach(peer, t, seat, now)
       return
@@ -625,6 +810,7 @@ export class Rooms {
       return
     }
     if (c.type === 'rematch') {
+      if (t.match) return 'invalid'
       if (phase(t) === 'match' || (!t.game && t.round === 1)) return 'invalid'
       // Duplicate rematch requests (including a lost acknowledgement)
       // never rebuild a lobby or clear anybody else's selections.
@@ -632,7 +818,7 @@ export class Rooms {
       return
     }
     if (c.type === 'boost') {
-      if (phase(t) !== 'match' || !t.game?.setBoost) return 'invalid'
+      if (t.match || phase(t) !== 'match' || !t.game?.setBoost) return 'invalid'
       t.game.setBoost(s.id, c.enabled)
       return
     }
@@ -675,10 +861,20 @@ export class Rooms {
             last.input.go || (prev && Math.hypot(prev.x, prev.z) > 0.02) ? last.input : last.interrupt
         }
       }
+      if (t.match) {
+        if (inactive(s, now)) s.afk = true
+        if (s.idle) t.game!.setBot(s.id, false)
+        s.idle = false
+        if (t.game!.world.tick > 0) s.inactiveSince = now
+      }
       s.queue.push({ seq: c.seq, input: cmd, interrupt })
       return
     }
     if (t.game) return 'started'
+    if (t.match) {
+      if (t.draft && c.type !== 'draft') return 'started'
+      if (t.aram && (now >= t.match.aramUntil! || (c.type !== 'aram' && c.type !== 'pick'))) return 'started'
+    }
     if (s.pending) return 'not-ready'
     if (t.draft && c.type !== 'draft' && c.type !== 'rules' && c.type !== 'start') return 'started'
     switch (c.type) {
@@ -706,6 +902,14 @@ export class Rooms {
         const error = t.draft.choose(s.key, c.turn, c.hero, c.pick, now)
         if (error) return error
         syncDraft(t)
+        if (t.match && t.draft.locked) {
+          try {
+            this.start(t, now)
+          } catch {
+            this.expire(t, 'offline')
+          }
+          return
+        }
         break
       }
       case 'aram': {
@@ -718,6 +922,7 @@ export class Rooms {
       }
       case 'pick': {
         const p = { ...c.pick, name: c.pick.name.trim() }
+        if (t.match && (p.bot !== undefined || p.name !== s.pick.name)) return 'invalid'
         if (t.mode === 'duel') p.lane = 'mid'
         if (t.aram && (p.team !== s.pick.team || p.lane !== s.pick.lane || p.hero !== s.pick.hero))
           return 'invalid'
@@ -764,34 +969,8 @@ export class Rooms {
           startAramDraft(t)
           break
         }
-        if ([...this.tables.values()].filter((other) => phase(other) === 'match').length >= 8) return 'full'
-        const players = t.draft?.roster() ?? t.seats.map((seat) => structuredClone(seat.pick))
-        const game = this.factory({
-          mode: t.mode,
-          players: t.aram ? aramRoster(t.aram, players) : players,
-          difficulty: t.rules.difficulty,
-          banned: [...t.banned],
-          seed: randomInt(1, 2 ** 32),
-        })
-        t.game = game
-        // A first WebGL draw can block WebSocket pongs. Use a fixed window
-        // per round, never extended by reconnects or incoming traffic.
-        t.loadingUntil = now + 45_000
-        t.draft = undefined
-        t.aram = undefined
-        t.seats.forEach((seat, i) => {
-          seat.id = game.players[i]
-          // A resume token restores control, never changes credit for a round in progress.
-          const accountId = seat.peer?.accountId
-          seat.accountId = isAccountId(accountId) ? accountId : undefined
-        })
-        // Unanimous opt-in keeps mixed-version rooms on their normal clock.
-        // The fixed deadline is also the next wake-up if a tab stops answering.
-        if (t.seats.every((seat) => seat.warmup)) t.preparing = new Set(t.seats)
-        t.next = now + stepMs + (t.preparing ? 35_000 : 0)
-        t.expires = now + 90 * 60_000
-        announce(t, now)
-        broadcast(t, now)
+        if (this.full()) return 'full'
+        this.start(t, now)
         return
       }
     }

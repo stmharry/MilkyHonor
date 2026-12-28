@@ -1,3 +1,4 @@
+import { openPractice } from './match-hub.mjs'
 import { fieldValue, options as fieldOptions, fieldOn } from './fields.mjs'
 // Exercise the production browser UI from Gamepad API samples. The only
 // keyboard input here is actual text, after pressing A on its edit box.
@@ -213,7 +214,7 @@ await playTest(
       'Skins, accessory preview, guide over wardrobe, builds, Arcana and ranked history passed',
     )
 
-    await click('[data-act=draft]')
+    await openPractice(page)
     await wait('.bp .pad-badge')
     await press(5)
     await wait('.bp [data-filter]:not([data-filter=all])[aria-pressed=true]')

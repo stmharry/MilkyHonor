@@ -5,6 +5,7 @@ import { extname, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
 import { VERSION, type Failure } from '../src/net/protocol.ts'
+import { isQueueCommand } from '../src/net/queue-types.ts'
 import { readBuild } from '../src/build.ts'
 import { Rooms, type Factory, type Peer } from './rooms.ts'
 import { roomTimer } from './timer.ts'
@@ -17,6 +18,7 @@ import { HistoryFeeds } from './history-http.ts'
 import { readLine, SpeechCache } from './tts.ts'
 import { maxSpeechBytes, readSpeechBody } from './speech-body.ts'
 import { Auth } from './auth.ts'
+import { Online } from './online.ts'
 import { Bucket, RequestLimits } from './limits.ts'
 import { privacyHTML } from './privacy.ts'
 import { acceptsGzip, StaticCache } from './static-cache.ts'
@@ -82,8 +84,8 @@ async function serve(
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Cache-Control', 'no-cache')
   if (!allowedHost(req.headers.host, policy)) return fail(421)
-  if (/^\/(?:auth(?:\/|$)|api\/profile(?:\?|$))/.test(req.url ?? '')) {
-    return access.auth.serve(req, res)
+  if (/^\/(?:auth|api)(?:\/|$)/.test(req.url ?? '')) {
+    return access.auth.serve(req, res, access.online)
   }
   if (req.url?.split('?')[0] === '/privacy') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405)
@@ -278,6 +280,7 @@ async function serve(
 
 interface HostAccess {
   auth: Auth
+  online: Online
   policy: ReturnType<typeof hostPolicy>
   tokens: SpeechTokens
   feeds: RequestLimits
@@ -293,8 +296,24 @@ export function createHost(
   policy = hostPolicy(),
   auth = new Auth(policy),
 ) {
+  const rooms = new Rooms(
+    factory,
+    (frame, timeline, seats, accounts, details) => {
+      online.complete(frame, accounts, details)
+      // Auto-matched seats are private. Their season standings have a
+      // separate public projection, without the party archive's account IDs.
+      if (details.queue) return
+      const match = saveMatch(frame, timeline, seats, Date.now(), accounts)
+      if (match) history.add(match)
+    },
+    { maxRooms: policy.maxRooms, maxPerIp: policy.isPublic ? 3 : undefined },
+    (code, ids) => online.closed(code, ids),
+  )
+  const online = new Online(rooms, auth.accounts, () => ticks.refresh(), auth.clock)
+  const ticks = roomTimer((now) => Math.min(online.queue.update(now), rooms.update(now)))
   const access: HostAccess = {
     auth,
+    online,
     policy,
     tokens: new SpeechTokens(),
     feeds: new RequestLimits(30, 5),
@@ -302,15 +321,6 @@ export function createHost(
   }
   const assets = new StaticCache()
   const reports = new HistoryFeeds(history)
-  const rooms = new Rooms(
-    factory,
-    (frame, timeline, seats, accounts) => {
-      const match = saveMatch(frame, timeline, seats, Date.now(), accounts)
-      if (match) history.add(match)
-    },
-    { maxRooms: policy.maxRooms, maxPerIp: policy.isPublic ? 3 : undefined },
-  )
-  const ticks = roomTimer((now) => rooms.update(now))
   const timeouts = { headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000 }
   const server = createServer(timeouts, (req, res) => {
     serve(req, res, dist, rooms, speech, reports, access, assets).catch(() => {
@@ -402,6 +412,7 @@ export function createHost(
         host.active--
         host.seen = closed
         if (ttsToken) access.tokens.close(ttsToken, closed)
+        online.disconnect(peer, closed)
         rooms.disconnect(peer, closed)
         ticks.refresh()
       })
@@ -431,12 +442,22 @@ export function createHost(
           if (!probes.take(at)) return fail('rate')
         } else if (packet.type !== 'input' && packet.type !== 'leave' && !lobby.take(at)) return fail('rate')
         if (
-          (packet.type === 'create' || packet.type === 'join' || packet.type === 'spectate') &&
+          (packet.type === 'create' || packet.type === 'join' || packet.type === 'spectate' ||
+            packet.type === 'queue:join' || packet.type === 'queue:resume' || packet.type === 'queue:party') &&
           !host.joins.take(at)
         )
           return fail('rate')
         state.active = at
         try {
+          if (isQueueCommand(packet)) {
+            online.handle(peer, packet, at)
+            ticks.refresh()
+            return
+          }
+          if (online.linked(peer)) {
+            if (packet.type !== 'leave') return replyError('started')
+            online.disconnect(peer, at)
+          }
           const error = rooms.handle(peer, packet, at)
           // A legal command can lose a draft or bench race, or arrive at a
           // full action queue. Only wire errors and traffic limits use fail().
@@ -461,7 +482,7 @@ export function createHost(
       if (
         (!state.pong && !rooms.loading(state.peer, now)) ||
         ws.bufferedAmount > 512 * 1024 ||
-        (now - state.active > 120_000 && !rooms.linked(state.peer))
+        (now - state.active > 120_000 && !rooms.linked(state.peer) && !online.linked(state.peer))
       ) {
         ws.terminate()
       } else if (ws.readyState === WebSocket.OPEN) {
@@ -485,7 +506,7 @@ export function createHost(
         server.close(() => done())
         server.closeAllConnections()
       })
-      await history.flush()
+      await Promise.all([history.flush(), online.flush()])
     },
   }
 }

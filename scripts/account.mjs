@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Accounts } from '../server/accounts.ts'
 import { Profile, SAVE_KEY, prices } from '../src/meta/profile.ts'
 import { until } from './party-engine.mjs'
 import { playTest } from './play-test.mjs'
@@ -41,11 +44,18 @@ async function checkTarget(page, selector, neighbors) {
 }
 
 for (const mouse of [false, true]) {
+  const dir = mkdtempSync(join(tmpdir(), 'account-'))
+  const accounts = new Accounts(dir)
   await playTest(
     'account',
     async ({ page, context, site, ready, tap, shot }) => {
       const capture = (label) => shot((mouse ? 'desktop-' : 'mobile-') + label)
-      const guest = { ...new Profile({ getItem: () => null, setItem() {} }).save, coins: 4200, stars: 14 }
+      const guest = {
+        ...new Profile({ getItem: () => null, setItem() {} }).save,
+        coins: 4200,
+        stars: 14,
+        owned: ['classic', 'peach'],
+      }
       let enabled = false
       let user = null
       let cloud = { profile: null, revision: 0, updatedAt: 0 }
@@ -55,7 +65,7 @@ for (const mouse of [false, true]) {
       const origin = new URL(site).origin
       await context.route(
         (url) =>
-          url.origin !== origin || url.pathname.startsWith('/auth/') || url.pathname === '/api/profile',
+          url.origin !== origin || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/api/'),
         async (route, request) => {
           const url = new URL(request.url())
           if (url.href === player.picture)
@@ -89,6 +99,12 @@ for (const mouse of [false, true]) {
             return route.fulfill({ json: { user, token: bearer } })
           }
           if (key === 'GET /auth/status') return route.fulfill({ json: { enabled, user } })
+          if (key === 'GET /api/ranked/status') {
+            const ranked = user && (await accounts.read(user.id)).ranked
+            return route.fulfill({ json: { queues: { ranked: 3, aram: 2 }, ...(ranked && { ranked }) } })
+          }
+          if (key === 'GET /api/ranked/leaderboard')
+            return route.fulfill({ json: await accounts.leaderboard(user?.id) })
           if (!user) return route.abort()
           assert.equal(headers['x-milky-account'], user.id)
           assert.equal(headers.authorization, mouse ? undefined : 'Bearer ' + bearer)
@@ -96,14 +112,17 @@ for (const mouse of [false, true]) {
             user = null
             return route.fulfill({ json: { ok: true } })
           }
-          if (key === 'GET /api/profile') await hold?.promise
-          else if (key === 'PUT /api/profile') {
+          if (key === 'GET /api/profile') {
+            await hold?.promise
+            cloud = await accounts.read(user.id)
+          } else if (key === 'PUT /api/profile' || key === 'POST /api/profile/migrate') {
             const { profile, baseRevision } = request.postDataJSON()
-            if (baseRevision !== cloud.revision)
-              return route.fulfill({ status: 409, json: { user, ...cloud } })
-            cloud = { profile, revision: baseRevision + 1, updatedAt: Date.now() }
+            cloud = await accounts.write(user.id, profile, baseRevision, key.startsWith('POST'))
+          } else if (key === 'POST /api/wardrobe/unlock') {
+            const { hero, look, baseRevision } = request.postDataJSON()
+            cloud = await accounts.unlock(user.id, hero, look, baseRevision)
           } else return route.abort()
-          return route.fulfill({ json: { user, ...cloud } })
+          return route.fulfill({ status: cloud.conflict ? 409 : 200, json: { user, ...cloud } })
         },
       )
       const installed = async () => {
@@ -191,7 +210,9 @@ for (const mouse of [false, true]) {
       await close()
       await installed()
       assert(requests.includes('GET /api/profile'))
-      assert.deepEqual(cloud.profile, guest)
+      assert(requests.includes('POST /api/profile/migrate'))
+      assert.deepEqual(cloud.profile, { ...guest, coins: 480 })
+      assert.equal(cloud.welcomeGranted, true)
       await page.locator(chip + ' .account-status').waitFor()
       await page.locator(chip + ' img').evaluate((img) => img.decode())
       await home('signed-in')
@@ -215,11 +236,18 @@ for (const mouse of [false, true]) {
       )
 
       // Change another device's save and hold the manual pull for a stable capture.
-      cloud = {
-        profile: { ...guest, coins: 6400, stars: 17 },
-        revision: cloud.revision + 1,
-        updatedAt: Date.now(),
-      }
+      await accounts.write(player.id, { ...guest, stars: 17 }, cloud.revision)
+      cloud = await accounts.settle(player.id, {
+        id: 'mock-ranked-round-1',
+        hero: 'frog',
+        name: 'Mint Leaf',
+        won: true,
+        ranked: true,
+        afk: false,
+        underdog: false,
+        opponentMmr: 1000,
+        medal: 'MVP',
+      })
       hold = Promise.withResolvers()
       try {
         const pull = page.waitForRequest(
@@ -231,16 +259,25 @@ for (const mouse of [false, true]) {
       } finally {
         hold.resolve()
       }
-      await page.waitForFunction(() => document.querySelector('#menu .funds')?.textContent.trim() === '6400')
+      await page.waitForFunction(() => document.querySelector('#menu .funds')?.textContent.trim() === '580')
       await close()
       await tap('.preferences header [data-dismiss]')
       await page.locator('[data-install-banner]').waitFor()
-      assert.match(await page.locator('#menu .rank-level').innerText(), /2★/)
+      assert.match(await page.locator('#menu .rank-level').innerText(), /1★/)
+      await tap('#menu [data-act=draft]')
+      await page.locator('[data-queue-find]:enabled').waitFor()
+      await tap('[data-queue-humans]')
+      await capture('ranked')
+      await tap('[data-queue-leaderboard]')
+      await page.getByText('Mint Leaf', { exact: true }).first().waitFor()
+      await capture('ladder')
+      await page.keyboard.press('Escape')
       await tap('#menu .tools [data-meta=wardrobe]')
       await tap('[data-look-item=mint]')
       await tap('[data-look-apply]')
       await until(() => cloud.profile.heroes.frog?.skin === 'mint', 'Wardrobe changes sync automatically')
-      assert.equal(cloud.profile.coins, 6400 - prices.mint)
+      assert(requests.includes('POST /api/wardrobe/unlock'))
+      assert.equal(cloud.profile.coins, 580 - prices.mint)
       assert.equal(cloud.profile.stars, 17)
       await tap('.mh-wardrobe .close')
       await tap(chip)
@@ -275,5 +312,5 @@ for (const mouse of [false, true]) {
     false,
     undefined,
     { mouse },
-  )
+  ).finally(() => rmSync(dir, { recursive: true, force: true }))
 }

@@ -25,6 +25,30 @@ export class Meta {
   startAccount(loginReturn?: string) {
     account.start(this.profile, loginReturn)
   }
+  get season() {
+    return account.ranked
+  }
+  observeSeat(update: (active: boolean) => void) {
+    let generation = 0
+    const refresh = () => {
+      const key = ++generation
+      const user = account.state.user
+      if (!user) return update(false)
+      void account.rankedStatus().then(
+        (status) => {
+          if (key === generation && account.state.user?.id === user.id) update(!!status.activeMatchCode)
+        },
+        () => { /* A transient outage must not erase an existing reconnect offer. */ },
+      )
+    }
+    let previous: string | undefined
+    account.subscribe(({ user }) => {
+      if (user?.id === previous) return
+      previous = user?.id
+      refresh()
+    })
+    return refresh
+  }
   showAccount() {
     openAccount(this.lang)
   }
@@ -116,14 +140,17 @@ export class Meta {
     close: () => void,
     rematch: () => void,
     gold?: readonly GoldPoint[],
+    remote = false,
+    onlineId?: string,
   ) {
     // LAN can deliver the terminal scoreboard again as a fresh object while the modal is open.
     if (this.showingResult) return
-    const receipt = this.profile.finish(frame, id, ranked)
+    const receipt = this.profile.finish(frame, id, ranked, onlineId)
     if (!receipt) {
       close()
       return
     }
+    account.afterMatch(receipt, remote)
     this.show('result', receipt.me.hero, close, { ...receipt, gold }, rematch)
   }
 

@@ -17,16 +17,24 @@ Turn your phone or tablet sideways. If the screen stays upright, turn off Orient
 ### 選擇玩法 · Pick a mode · 选择玩法
 
 - **匹配對戰** → 選擇經典峽谷、單中大亂鬥或單挑訓練場，設定召喚師技能、AI 難度和峽谷分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留這一局的對手。按 **開始單人對戰** 或 **建立多人房間**，單中大亂鬥則先 **擲骰選角**。按返回、Esc 或手把 B 回大廳。
-- **排位賽** 直接進入 5v5 禁選。卡片顯示段位、星數和保星積分，點上方的 **排位紀錄** 可看戰績。
+- **排位賽** 可用 Google 登入，選首選、次選分路或補位，再點 **開始配對**。訪客可玩單機排位練習，也能從單中大亂鬥點 **線上配對**。
 - **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
 
 Choose one of the 18 heroes on Home. Tap the four diamonds to filter by lane, drag the hero to rotate it or tap a skill for details.
 
 - **Battle** opens Classic canyon (5v5), ARAM (5v5) and Duel arena (1v1). Choose a spell, AI level and, in Classic, a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup, including mirrors and random draws. **Play solo** and **Create room** share these choices. ARAM starts with **Roll a hero**. Check **Loadout** here or return with Back, Esc or B.
-- **Ranked** starts the Classic 5v5 draft directly. The card shows tier, stars and protection. Open **Record** for past results.
+- **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Solo practice** or use **Battle → ARAM → Find Match**.
 - **Join room** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
 
-**匹配对战** → 选择战场、召唤师技能、AI 难度和峡谷分路，再点 **开始单人对战** 或 **建立多人房间**。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留这一局的对手。单中大乱斗先 **掷骰选角**。**排位赛** 直接进入 5v5 禁选。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
+**匹配对战** → 选择战场、召唤师技能、AI 难度和峡谷分路，再点 **开始单人对战** 或 **建立多人房间**。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留这一局的对手。单中大乱斗先 **掷骰选角**。**排位赛** 登录 Google 后可选首选与次选分路或补位，点 **开始匹配**。游客可玩单机排位练习，也可以从单中大乱斗进入 **在线匹配**。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
+
+### 線上配對 · Matchmaking · 在线匹配
+
+在「排位賽」或「單中大亂鬥」單排，或用四位組隊碼邀好友組成最多五人的隊伍。跨段位配對，隊友不拆隊。十人立刻配對，兩到九人等 10 秒，單人等 15 秒，空位由 AI 補齊。「僅等待真人」會等到至少兩位真人。排隊中可逛造型間與備戰，配對成功後有 12 秒接受。排位斷線可從大廳重連。
+
+Queue solo or form a party of up to five using a four-digit party code. Players of every tier can meet immediately. Parties stay together. A full lobby starts its ready check immediately. Two to nine humans wait 10 seconds and one waits 15 seconds. **Humans only** waits for at least two people. AI fills the remaining seats at the group's level. Browse Looks or Loadouts while waiting. Accept within 12 seconds by touch, click, Enter, Space or controller A. B declines. Repeated declines trigger a 20-second cooldown. Accepted players keep priority if the check fails. Ranked uses 15-second turns and ARAM gives 20 seconds to roll or swap. Use **Rejoin ranked match** on Home after a disconnect.
+
+可单排或用四位组队码邀请好友，最多五人。跨段位匹配，队伍不会拆散。十人立即匹配，两到九人等 10 秒，单人等 15 秒，空位由 AI 补齐。“仅等待真人”会等到至少两名真人。排队中可逛造型间和备战，匹配成功后有 12 秒接受。排位断线可从大厅重连。
 
 ### 對戰提示 · Match tips · 对战提示
 
@@ -110,20 +118,21 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 **战报与图表**　对局中点比分查看双方击杀与经济。结算后，战报的绿线表示我方经济领先，红线表示落后，断线期间留白。在“图表”选择指标，条形图以全场最高值为准，百分比是个人占全队的比例。“全场”保留完整数字。手柄用 L / R 翻页，方向键选择指标，按 A 确认。排位记录的趋势从左到右，最右边是最近一场。
 
 - **銘文 / Arcana** offers three slots and four presets. Changes apply independently of your equipment plan.
-- In **排位賽**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Changing the AI level keeps the current bans and picks.
-- A ranked win adds one star. Advance every five stars from Bronze to Supreme King. A ranked loss costs a star unless you are at zero or consume 100 protection points. Ranked wins give 25 protection and other losses give 10.
-- Completed wins pay 100 wardrobe coins and losses pay 50. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
+- In **排位賽 → 單機排位練習**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Changing the AI level keeps the current bans and picks.
+- **Season 1** uses the host's results. A win adds one star. A loss costs one star above zero unless 100 protection absorbs it. MVP or SVP earns 20 protection and an underdog win earns 15 more. Inactivity or disconnection longer than 60 seconds forfeits a winning star and disables loss protection. **Leaderboard** shows the top 50 and your own position after a completed game.
+- **Solo practice** has separate stars and protection. A practice win grants 25 protection and a loss without a shield grants 10. Advance every five stars from Bronze to Supreme King.
+- On a sign-in server, accounts earn 100 wardrobe coins for a win and 50 for a loss. Guests can claim the last match from its result screen. Hosts with sign-in disabled use local rewards and purchases. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
 - In **造型 / Looks**, try any of 15 coatings with one head, face and back or neck piece. Drag the hero to turn, tap for a pose, or try one of six presets. The price covers only pieces you still need. **僅看已擁有 / Owned only** also limits random outfits.
 - **造型 / Look** in setup, ranked, ARAM and room lobbies equips unlocked pieces without spending coins. Changing an outfit in a room sends a fresh pick and clears your ready flag.
 - Rank, the last 20 matches, looks, Arcana and builds save automatically in this browser. Older accessories move into their matching slots. Each origin keeps a separate guest save, including Pages, LAN and Tailscale. If the browser blocks storage or the save is unreadable, new progress lasts for this session only.
 
 ### 帳號與雲端同步 · Account and cloud saves · 账号与云端同步
 
-在大廳或設定點選帳號，用 Google 登入即可同步蛙幣、段位、造型、備戰與最近 20 場戰績。首次登入會合併訪客進度。離線時照常儲存，連線後自動同步，也可點「立即同步」。登出會回到本機訪客存檔。暱稱會出現在公開戰報，第一次登入時若尚未設定，會先採用 Google 顯示名稱。可在帳號面板更改。詳見[隱私權政策](https://honor-of-naiwa.stmharry.io/privacy)。
+在大廳或設定點選帳號，用 Google 登入即可同步蛙幣、段位、造型、備戰與最近 20 場戰績。新帳號首次登入加贈 300 金幣，保留原有訪客造型與練習進度。金幣與新造型由伺服器結算。訪客可免費試穿，結算時點「Google 登入領取」可領當場獎勵。離線時照常儲存，連線後自動同步，也可點「立即同步」。登出會回到本機訪客存檔。暱稱會出現在公開戰報，第一次登入時若尚未設定，會先採用 Google 顯示名稱。可在帳號面板更改。詳見[隱私權政策](https://honor-of-naiwa.stmharry.io/privacy)。
 
-Open **Account** on Home or in Settings. The first Google sign-in merges your guest progress with your cloud save. Changes save locally and sync after reconnecting. **Sync now** pulls the latest progress. Signing out restores the original guest save and keeps a separate local copy of the account. Match reports show your nickname. If you have not set one, the game suggests your Google display name. You can edit it before playing.
+Open **Account** on Home or in Settings. A new account receives 300 welcome coins once, on top of its 180 starting coins. First sign-in carries over existing guest looks, loadouts and practice progress. Guest coins stay in the guest save. The host prices unlocks and settles account rewards. Guest previews and all 18 heroes remain free. Changes save locally and sync after reconnecting. **Sync now** pulls the latest progress. Signing out restores the original guest save and keeps a separate local copy of the account. Match reports show your nickname. If you have not set one, the game suggests your Google display name. You can edit it before playing.
 
-在大厅或设置打开账号，用 Google 登录即可同步蛙币、段位、造型、备战和最近 20 场战绩。首次登录会合并游客进度。离线时照常保存，联网后自动同步，也可点“立即同步”。退出登录后回到本机游客存档。昵称会出现在公开战报，若尚未设置会先使用 Google 显示名称。可在账号面板更改。
+在大厅或设置打开账号，用 Google 登录即可同步蛙币、段位、造型、备战和最近 20 场战绩。新账号首次登录加赠 300 金币，保留原有游客造型和练习进度。金币与新造型由服务器结算。游客可免费试穿，结算时点“Google 登录领取”可领当场奖励。离线时照常保存，联网后自动同步，也可点“立即同步”。退出登录后回到本机游客存档。昵称会出现在公开战报，若尚未设置会先使用 Google 显示名称。可在账号面板更改。
 
 ## 奶氏家族點名歌 · Music
 
@@ -254,7 +263,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v12. Rooms require 2.6.0 or newer to sync all three accessory slots. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v13. Rooms require 2.8.0 or newer. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -408,6 +417,7 @@ npm run dev
 - `npm run test:sfx` checks all 45 [credited effects](docs/sound-credits.md), an offline byte range, synthesized sounds during load, and a full-volume ten-hero mix. `npm run test:music` checks all 14 tracks, rotation, lock, offline fallback and cached byte ranges. Set `MOBILE_WEBKIT=1` to repeat either run in mobile WebKit.
 - `npm run test:response` holds incoming packets in Chromium or mobile WebKit, checks first-paint audio and buttons in a real room, then releases the replies to check cooldowns and duplicate sounds. Run it after a build.
 - `npm run measure:deadlines` samples 240 live scheduler deadlines with two local player streams and eight bots. It reports lateness at the start of room processing, excluding simulation, transport and display time. Run `npm run measure:deadlines -- 600` for 30 seconds.
+- `npm run test:queue` checks two Chromium clients from ARAM queue to first combat snapshots. `npm run test:account` and `npm run test:guest-wallet` cover sign-in, practice, ladder, unlocks and one-time rewards with a local Google fixture.
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.
 - `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.

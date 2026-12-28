@@ -1,4 +1,4 @@
-import { hostRoom } from './match-hub.mjs'
+import { openPractice, hostRoom } from './match-hub.mjs'
 import { fieldOn } from './fields.mjs'
 // Instrument Web Audio without replacing it. A note counts only once the decoded
 // MP3 reaches a running AudioBufferSourceNode. No credentials or TTS calls.
@@ -244,7 +244,7 @@ await playTest(
     await page.locator('[data-act=battlefields]').waitFor()
     await context.setOffline(false)
     await resize(844, 390)
-    await tap('[data-act=draft]')
+    await openPractice(page)
     await tap('.bp [data-card=egg]')
     await tap('.bp [data-confirm=ban]')
     await tap('.bp [data-card=frog]')

@@ -1,6 +1,10 @@
 import { accountHost, projectSite, validUser, type AccountUser } from '../account-types.ts'
+import type { Claim, Ladder, LadderRow, RankedStatus } from '../progression.ts'
+import { HERO_IDS, type HeroId, type Look } from '../sim/types.ts'
+import { nickname, roomCode } from '../ui/lobby/address.ts'
+import { isChange, isRanked } from './entitlements.ts'
 import { decode, type Save } from './profile.ts'
-import type { CloudTransport } from './cloud.ts'
+import type { CloudSnapshot, CloudTransport } from './cloud.ts'
 
 const proofKey = 'honor-of-milky.login.v1'
 const sessionKey = 'honor-of-milky.tab.v1'
@@ -37,8 +41,60 @@ function isToken(token: unknown): token is string {
   return typeof token === 'string' && /^[\w-]{43}\.[\w-]{43}$/.test(token)
 }
 
+function count(value: number) {
+  return Number.isSafeInteger(value) && value >= 0
+}
+
+function validRow(row: LadderRow) {
+  return (
+    row &&
+    typeof row === 'object' &&
+    Object.keys(row).length === 7 &&
+    count(row.position) &&
+    row.position > 0 &&
+    count(row.stars) &&
+    count(row.wins) &&
+    count(row.losses) &&
+    count(row.mvps) &&
+    HERO_IDS.includes(row.avatar) &&
+    !!nickname(row.name) &&
+    !/[@\uff20\ufe6b\p{Cf}]|[a-f\d]{24}|\d{16}/iu.test(row.name)
+  )
+}
+
+function validRanked(rank: unknown) {
+  return isRanked(rank) && Object.keys(rank).length === (rank.activeMatchCode === undefined ? 10 : 11)
+}
+
+function snapshot(payload: CloudSnapshot & { user?: unknown }, id: string): CloudSnapshot {
+  const { user, revision, updatedAt, ranked, welcomeGranted, lastRanked } = payload
+  if (!validUser(user) || user.id !== id) throw error(401)
+  if (
+    !count(revision) ||
+    !count(updatedAt) ||
+    updatedAt > 8.64e15 ||
+    (payload.profile === null) !== (revision === 0) ||
+    (ranked !== undefined && !validRanked(ranked)) ||
+    (welcomeGranted !== undefined && typeof welcomeGranted !== 'boolean') ||
+    (lastRanked !== undefined && (!isChange(lastRanked) || Object.keys(lastRanked).length !== 5))
+  )
+    throw error(422)
+  const profile = payload.profile === null ? null : decode(JSON.stringify(payload.profile))
+  if (profile === undefined) throw error(422)
+  return {
+    profile,
+    revision,
+    updatedAt,
+    ...(ranked && { ranked }),
+    ...(welcomeGranted !== undefined && { welcomeGranted }),
+    ...(lastRanked && { lastRanked }),
+  }
+}
+
 export class AccountAPI {
   private bearer?: string
+  private retired = false
+
   readonly origin: string
   private readonly cross: boolean
 
@@ -49,33 +105,46 @@ export class AccountAPI {
     if (isToken(raw)) this.bearer = raw
   }
 
+  // Invalidate late callbacks without clearing a newer login's tab proof.
+  retire() {
+    this.retired = true
+  }
+
   private async request(endpoint: string, method = 'GET', data?: object, expected?: string) {
-    if (!this.origin) throw error(404)
+    const publicRead = endpoint === '/api/ranked/status' || endpoint === '/api/ranked/leaderboard'
+    const origin = this.origin || (publicRead && /^https?:$/.test(this.page.protocol) && this.page.origin)
+    if (!origin || this.retired) throw error(404)
+    const anonymous = publicRead && (!expected || !this.origin)
     const headers = new Headers()
     if (data) headers.set('Content-Type', 'application/json')
-    if (expected) headers.set('X-Milky-Account', expected)
-    if (this.bearer && endpoint !== '/auth/exchange') headers.set('Authorization', 'Bearer ' + this.bearer)
-    const response = await fetch(this.origin + endpoint, {
+    if (expected && !anonymous) headers.set('X-Milky-Account', expected)
+    if (!anonymous && this.bearer && endpoint !== '/auth/exchange')
+      headers.set('Authorization', 'Bearer ' + this.bearer)
+    const response = await fetch(origin + endpoint, {
       method,
       headers,
       body: data ? JSON.stringify(data) : undefined,
-      credentials: 'include',
+      credentials: anonymous ? 'omit' : 'include',
       cache: 'no-store',
       redirect: 'error',
       referrerPolicy: 'strict-origin',
       signal: AbortSignal.timeout(endpoint === '/auth/room' ? 4000 : 10_000),
     })
-    if (!response.ok && !(method === 'PUT' && response.status === 409)) throw error(response.status)
+    const conflict =
+      response.status === 409 &&
+      (method === 'PUT' || endpoint === '/api/wardrobe/unlock' || endpoint === '/api/profile/migrate')
+    if (!response.ok && !conflict) throw error(response.status)
     const payload = await response.json()
     if (!payload || typeof payload !== 'object') throw error(422)
-    return { payload, conflict: response.status === 409 }
+    return { payload, conflict }
   }
 
   async status(prior?: string): Promise<{ enabled: boolean; user: AccountUser | null }> {
     const { payload } = await this.request('/auth/status', 'GET', undefined, prior)
     if (typeof payload.enabled !== 'boolean' || (payload.user !== null && !validUser(payload.user)))
       throw error(422)
-    if (!payload.user) this.forget()
+    // Account.load clears credentials only after checking its generation.
+    // An earlier status response must never erase a new OAuth verifier.
     return { enabled: payload.enabled, user: payload.enabled ? payload.user : null }
   }
 
@@ -89,7 +158,7 @@ export class AccountAPI {
       // sign another tab into the sender's account.
       const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)).buffer)
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-      if (tab(proofKey, verifier) !== verifier) throw error(400)
+      if (this.retired || tab(proofKey, verifier) !== verifier) throw error(400)
       url.searchParams.set('challenge', base64url(digest))
     }
     return url.href
@@ -100,13 +169,14 @@ export class AccountAPI {
     tab(proofKey, null)
     if (!verifier || !/^[\w-]{43}$/.test(code)) throw error(403)
     const { payload } = await this.request('/auth/exchange', 'POST', { code, verifier })
-    if (!isToken(payload.token) || !validUser(payload.user)) throw error(422)
+    if (this.retired || !isToken(payload.token) || !validUser(payload.user)) throw error(422)
     this.bearer = payload.token
     tab(sessionKey, this.bearer)
     return payload.user
   }
 
   forget() {
+    if (this.retired) return
     this.bearer = undefined
     tab(sessionKey, null)
     tab(proofKey, null)
@@ -126,28 +196,65 @@ export class AccountAPI {
     }
   }
 
-  transport(id: string): CloudTransport {
+  async rankedStatus(id?: string): Promise<RankedStatus> {
+    const { payload } = await this.request('/api/ranked/status', 'GET', undefined, id)
+    const { queues, activeMatchCode, ranked } = payload
+    if (
+      !queues ||
+      Object.keys(queues).length !== 2 ||
+      !count(queues.ranked) ||
+      !count(queues.aram) ||
+      (activeMatchCode !== undefined && !roomCode(activeMatchCode)) ||
+      (ranked !== undefined && !validRanked(ranked)) ||
+      Object.keys(payload).some((key) => !['queues', 'activeMatchCode', 'ranked'].includes(key))
+    )
+      throw error(422)
+    return payload
+  }
+
+  async leaderboard(id?: string): Promise<Ladder> {
+    const { payload } = await this.request('/api/ranked/leaderboard', 'GET', undefined, id)
+    const { season, top, me } = payload
+    if (
+      season !== 1 ||
+      !Array.isArray(top) ||
+      top.length > 50 ||
+      !top.every((row, i) => validRow(row) && row.position === i + 1) ||
+      (me !== undefined && !validRow(me)) ||
+      Object.keys(payload).some((key) => !['season', 'top', 'me'].includes(key))
+    )
+      throw error(422)
+    return payload
+  }
+
+  async unlock(id: string, hero: HeroId, look: Look, baseRevision: number) {
+    const { payload, conflict } = await this.request(
+      '/api/wardrobe/unlock',
+      'POST',
+      { hero, look, baseRevision },
+      id,
+    )
+    return { ...snapshot(payload, id), conflict }
+  }
+
+  async claim(id: string, claim: Claim) {
+    const { payload } = await this.request('/api/rewards/claim', 'POST', claim, id)
+    return snapshot(payload, id)
+  }
+
+  transport(id: string, legacy?: (save: Save) => boolean): CloudTransport {
+    let empty = false
     const transfer = async (profile?: Save, baseRevision?: number) => {
+      const migrate = profile && empty && baseRevision === 0 && legacy?.(profile)
       const { payload, conflict } = await this.request(
-        '/api/profile',
-        profile ? 'PUT' : 'GET',
+        migrate ? '/api/profile/migrate' : '/api/profile',
+        migrate ? 'POST' : profile ? 'PUT' : 'GET',
         profile ? { profile, baseRevision } : undefined,
         id,
       )
-      const { user, revision, updatedAt } = payload
-      if (!validUser(user) || user.id !== id) throw error(401)
-      if (
-        !Number.isSafeInteger(revision) ||
-        revision < 0 ||
-        !Number.isSafeInteger(updatedAt) ||
-        updatedAt < 0 ||
-        updatedAt > 8.64e15 ||
-        (payload.profile === null) !== (revision === 0)
-      )
-        throw error(422)
-      const save = payload.profile === null ? null : decode(JSON.stringify(payload.profile))
-      if (save === undefined) throw error(422)
-      return { profile: save, revision, updatedAt, conflict }
+      const result = snapshot(payload, id)
+      empty = !profile && result.profile === null
+      return { ...result, conflict }
     }
     return { read: () => transfer(), write: transfer }
   }

@@ -1,0 +1,337 @@
+[data-queue-pill] {
+  --signal: var(--ui-jade);
+  display: grid;
+  flex: none;
+  grid-template-areas: 'mode count cancel' 'time count cancel';
+  grid-template-columns: auto auto var(--tap);
+  align-items: center;
+  justify-items: center;
+  gap: 0 5px;
+  width: max-content;
+  padding-left: 13px;
+  color: var(--ui-paper);
+  font: 700 12px/1.2 var(--body);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border-radius: 99px;
+  background: linear-gradient(132deg, #155761, #072838 72%);
+  box-shadow:
+    inset 0 0 0 1px var(--signal),
+    inset 0 0 0 3px #031e2b,
+    0 3px 10px #001b2870;
+}
+[data-queue-pill][data-priority] {
+  --signal: var(--ui-gold);
+}
+[data-queue-pill] strong {
+  grid-area: mode;
+  align-self: end;
+  color: var(--signal);
+}
+[data-queue-pill] time {
+  grid-area: time;
+  align-self: start;
+  font-size: 1.17em;
+}
+[data-queue-pill] span {
+  grid-area: count;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ui-gold);
+}
+[data-queue-pill] button[data-queue-cancel] {
+  grid-area: cancel;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  color: var(--ui-paper);
+  border-radius: 50%;
+  border: 0;
+  background: radial-gradient(circle, #d6f7ff20 47%, transparent 50%);
+}
+body > [data-queue-pill] {
+  position: fixed;
+  inset: max(6px, var(--safe-top)) var(--safe-right) auto var(--safe-left);
+  margin: auto;
+  z-index: 10;
+}
+@media (min-width: 1152px) {
+  [data-queue-pill] {
+    grid-template-areas: 'mode time count cancel';
+    grid-template-columns: auto auto auto var(--tap);
+    gap: 10px;
+    padding-left: 18px;
+    font-size: clamp(14px, 1.65dvh, 17px);
+  }
+  [data-queue-pill] :is(strong, time) {
+    align-self: center;
+  }
+  [data-queue-pill] strong::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 8px;
+    vertical-align: 0.12em;
+  }
+}
+
+/* Reuse the install offer's space during a search. Shortcuts stay beside
+   the logo, with duplicate language and sound controls in Settings. */
+#menu .home-head:has([data-queue-pill]) {
+  gap: clamp(14px, 1.7vw, 32px);
+}
+.home-head:has([data-queue-pill]) .install-space,
+.hub-head:has([data-queue-pill]) h1 {
+  display: none;
+}
+.home-head [data-queue-pill] {
+  margin-left: auto;
+  min-height: var(--utility-size);
+}
+@container home-strip (max-width: 1560px) {
+  #menu .home-head:has([data-queue-pill]) .utility {
+    --use-picker: block;
+    --show-locales: none;
+    gap: 3px;
+  }
+  #menu .home-head:has([data-queue-pill]) .utility :is(.locales, .funds) {
+    display: none;
+  }
+  #menu .home-head:has([data-queue-pill]) .utility [name='home-language'] {
+    display: block;
+    width: var(--tap);
+    border-radius: 50%;
+    border: 1px solid var(--ui-rim);
+    background-color: var(--ui-well);
+  }
+}
+@container home-strip (max-width: 760px) {
+  #menu
+    .home-head:has([data-queue-pill])
+    .utility
+    :is([data-act='help'], [data-act='sound'], [name='home-language']) {
+    display: none;
+  }
+  #menu .home-head:has([data-queue-pill]) .brand {
+    font-size: min(7.5vh, 3cqw);
+  }
+}
+@container home-strip (max-width: 570px) {
+  #menu .home-head:has([data-queue-pill]) .tools button {
+    width: var(--tap);
+    overflow: hidden;
+  }
+  #menu .home-head:has([data-queue-pill]) .tools button span,
+  #menu .home-head:has([data-queue-pill]) .tools button::after {
+    display: none;
+  }
+}
+@container home-strip (max-width: 515px) {
+  #menu .home-head:has([data-queue-pill]) .utility,
+  #menu .home-head [data-queue-pill] {
+    margin-left: -7px;
+  }
+  .home-head [data-queue-pill] {
+    font-size: 11px;
+    padding-left: 9px;
+    column-gap: 2px;
+  }
+}
+@media (orientation: portrait) {
+  .home-head [data-queue-pill] {
+    position: absolute;
+    top: calc(var(--top) + var(--tap) + 6px);
+    left: var(--left);
+  }
+}
+
+/* Keep the short Loadouts grid's single title track, even when a controller
+   is attached. Wardrobe has an independent, narrower container. */
+.mh-meta header [data-queue-pill] {
+  margin-right: auto;
+}
+@media (max-height: 480px), (max-width: 910px) {
+  .mh-meta header:has([data-queue-pill]) h2 {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  .mh-prep:has([data-queue-pill]) .prep-tools button {
+    min-width: var(--tap);
+    padding-inline: 0.35em;
+  }
+  .mh-prep:has([data-queue-pill]) :is(header .coin, .prep-tools small, .prep-tools .face) {
+    display: none;
+  }
+}
+@container (max-width: 690px) {
+  .mh-wardrobe header:has([data-queue-pill]) h2 {
+    display: none;
+  }
+}
+@container (max-width: 400px) {
+  .mh-wardrobe header:has([data-queue-pill]) {
+    gap: 4px;
+  }
+  .mh-wardrobe header:has([data-queue-pill]) .owned-filter {
+    max-width: 8em;
+    font-size: 11px;
+    line-height: 1.15;
+  }
+}
+@container (max-width: 370px) {
+  .mh-wardrobe header:has([data-queue-pill]):has(.pad-badge) > .coin {
+    display: none;
+  }
+}
+
+.queue-ready {
+  position: fixed;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  width: min(480px, calc(var(--safe-width) - 16px));
+  margin: auto;
+  padding: clamp(16px, 4dvh, 28px);
+  border: 1px solid var(--ui-rim);
+  border-radius: var(--ui-panel-radius);
+  color: var(--ui-paper);
+  background: radial-gradient(ellipse at 22% 38%, #1c938154, transparent 50%), var(--ui-panel);
+  box-shadow: var(--ui-shadow);
+  font: 650 clamp(14px, 2.6dvh, 18px)/1.25 var(--body);
+  font-variant-numeric: tabular-nums;
+}
+.queue-ready::backdrop {
+  background: radial-gradient(ellipse, #032434a8, #02121cea);
+}
+.queue-check {
+  display: grid;
+  grid-template-columns: clamp(108px, 34dvh, 156px) 1fr;
+  align-items: center;
+  gap: clamp(12px, 3.5dvh, 24px);
+}
+.queue-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--ui-jade);
+  background: radial-gradient(#155462, #032839 56%, transparent 58%);
+  font-size: clamp(38px, 11dvh, 56px);
+}
+.queue-ring svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+}
+.queue-arc {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+.queue-ring b {
+  line-height: 1;
+  margin-bottom: 0.25em;
+}
+.queue-ring small {
+  position: absolute;
+  top: 63%;
+  color: var(--ui-subtle);
+  font-size: 0.27em;
+  letter-spacing: 0.1em;
+}
+.queue-ready[data-urgent] .queue-ring {
+  color: var(--ui-red);
+}
+.queue-copy {
+  display: grid;
+  justify-items: center;
+  gap: clamp(5px, 1.6dvh, 12px);
+}
+.queue-copy strong {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  color: var(--ui-gold);
+}
+.queue-copy h2 {
+  font: 900 clamp(22px, min(5.5vw, 6dvh), 31px)/1.2 var(--display);
+  text-shadow: 0 2px 4px #001722;
+  text-align: center;
+}
+.queue-copy p {
+  color: var(--ui-subtle);
+}
+.queue-copy b {
+  color: var(--ui-paper);
+}
+.queue-seats {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  padding-block: 2px;
+}
+.queue-seats i {
+  width: 0.62em;
+  height: 0.62em;
+  border: 1px solid #bde4e687;
+  background: #031f2d;
+  transform: rotate(45deg);
+}
+.queue-seats [data-ready] {
+  background: var(--ui-jade);
+  border-color: #d0ffeb;
+  box-shadow: 0 0 7px #6eface99;
+}
+.queue-check footer {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 12px;
+  border-top: 1px solid var(--ui-rule);
+  padding-top: clamp(12px, 3dvh, 20px);
+}
+.queue-ready [data-queue-accept] {
+  color: var(--ui-primary-text);
+  background: var(--ui-primary);
+  box-shadow: var(--ui-primary-shadow);
+  min-height: max(var(--tap), 3em);
+}
+.queue-ready[data-locked] button {
+  cursor: default;
+  pointer-events: none;
+}
+.queue-ready[data-locked] [data-queue-decline] {
+  opacity: 0.55;
+}
+@media (max-width: 420px) {
+  .queue-check {
+    grid-template-columns: 1fr;
+  }
+  .queue-ring {
+    width: 108px;
+    justify-self: center;
+    font-size: 38px;
+  }
+  .queue-check .ui-action {
+    padding-inline: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .queue-arc {
+    transition: stroke-dashoffset 100ms linear;
+  }
+  .queue-check {
+    animation: queue-enter 200ms ease-out;
+  }
+  @keyframes queue-enter {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+}

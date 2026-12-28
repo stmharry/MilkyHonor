@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { request, type IncomingHttpHeaders } from 'node:http'
@@ -13,8 +13,8 @@ import { Auth } from '../server/auth.ts'
 import { MatchHistory } from '../server/history.ts'
 import { createHost } from '../server/http.ts'
 import { projectSite, type AccountUser } from '../src/account-types.ts'
-import { MAX_BYTES, Profile } from '../src/meta/profile.ts'
-import { VERSION } from '../src/net/protocol.ts'
+import { MAX_BYTES, prices, Profile } from '../src/meta/profile.ts'
+import { decodeReply, VERSION, type Command, type Reply as Packet } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 
 const hostname = 'game.example.test'
@@ -437,7 +437,11 @@ test('authenticated Profile writes are capped, schema checked, atomic, revisione
   assert.deepEqual(a.json(), latest)
   assert.equal(latest.revision, 1)
   assert(latest.updatedAt > 0)
-  assert.equal(latest.profile.heroes.frog.back, 'chain')
+  assert.equal(latest.profile.heroes.frog.back, undefined)
+  assert.deepEqual(latest.profile.owned, ['classic'])
+  assert.equal(latest.profile.coins, 480)
+  assert.equal(latest.welcomeGranted, true)
+  assert.equal(latest.ranked.stars, 0)
   const file = join(dir, user.id + '.json')
   if (process.platform !== 'win32') {
     assert.equal((await stat(dir)).mode & 0o777, 0o700)
@@ -552,4 +556,154 @@ test('real room sockets attribute cookie and single-use ticket players without e
   const revoked = await issue()
   await call('/auth/logout', 'POST', headers)
   await denied(revoked)
+})
+
+test('cloud wallet accepts one legacy inventory, prices looks and limits offline credits over HTTP', async (t) => {
+  const { call, login, advance } = await fixture(t)
+  const { cookie } = await login()
+  const headers = { origin, cookie }
+  const post = (path: string, data: object) => call(path, 'POST', headers, data)
+  const legacy = { profile: { ...fixtureSave(), coins: 900000 }, baseRevision: 0 }
+  const migrate = '/api/profile/migrate'
+  const unlock = '/api/wardrobe/unlock'
+  const reward = '/api/rewards/claim'
+  for (const route of [migrate, unlock, reward])
+    assert.equal((await call(route, 'POST', { origin }, legacy)).status, 401)
+  assert.equal((await post(migrate, { ...legacy, ranked: { stars: 75 } })).status, 400)
+  const first = await post(migrate, legacy)
+  assert.equal(first.status, 200)
+  const created = first.json()
+  assert.equal(created.profile.coins, 480)
+  assert.equal(created.welcomeGranted, true)
+  assert.deepEqual(created.profile.owned, legacy.profile.owned)
+  assert.equal((await post(migrate, legacy)).status, 409)
+
+  const request = { hero: 'frog', look: { skin: 'mint' }, baseRevision: 1 }
+  assert.equal((await post(unlock, { ...request, cost: 0 })).status, 400)
+  const replies = await Promise.all([post(unlock, request), post(unlock, request)])
+  assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409])
+  const balance = 480 - prices.mint
+  for (const reply of replies) {
+    assert.equal(reply.json().profile.coins, balance)
+    assert.equal(reply.json().profile.heroes.frog.skin, 'mint')
+  }
+  const profile = { ...legacy.profile, owned: ['classic', 'sky'], coins: 1000000 }
+  const saved = await call('/api/profile', 'PUT', headers, { profile, baseRevision: 2 })
+  assert.equal(saved.status, 200)
+  assert.equal(saved.json().profile.coins, balance)
+  assert.deepEqual(saved.json().profile.owned, [...legacy.profile.owned, 'mint'])
+  const claim = { id: randomUUID(), at: Date.now(), seconds: 150, hero: 'frog', mode: 'duel', won: true }
+  assert.equal((await post(reward, { ...claim, amount: 9999 })).status, 400)
+  assert.equal((await post(reward, { ...claim, seconds: 0 })).status, 400)
+  for (const reply of await Promise.all([post(reward, claim), post(reward, claim)])) {
+    assert.equal(reply.status, 200)
+    assert.equal(reply.json().profile.coins, balance + 100)
+    assert.equal(reply.json().revision, 4)
+  }
+  const loss = { ...claim, id: randomUUID(), won: false }
+  assert.equal((await post(reward, loss)).status, 429)
+  advance(46_000)
+  assert.equal((await post(reward, loss)).json().profile.coins, balance + 150)
+  assert.deepEqual((await call('/api/ranked/leaderboard')).json(), { season: 1, top: [] })
+})
+
+test('authenticated ranked socket recovers the draft and settles once on the private season ladder', async (t) => {
+  // Advance only the queue grace period. The host still serves real sockets
+  // and timers, verifies a mock Google grant and persists to isolated storage.
+  let skew = 0
+  const clock = performance.now.bind(performance)
+  t.mock.method(performance, 'now', () => clock() + skew)
+  const { call, login, port, history } = await fixture(t)
+  const { cookie } = await login()
+  const read = async (path: string) => (await call(path, 'GET', { cookie, origin })).json()
+  const profile = '/api/profile'
+  const board = '/api/ranked/leaderboard'
+  const status = '/api/ranked/status'
+  const original = { ...fixtureSave(), stars: 14 }
+  assert.equal(
+    (await call(profile, 'PUT', { cookie, origin }, { profile: original, baseRevision: 0 })).status,
+    200,
+  )
+  async function connect() {
+    const ws = new WebSocket('ws://127.0.0.1:' + port + '/ws', {
+      origin,
+      headers: { host: hostname, cookie },
+    })
+    t.after(() => ws.terminate())
+    const received: Packet[] = []
+    ws.on('message', (bytes) => received.push(decodeReply(bytes.toString())))
+    await once(ws, 'open')
+    async function next<T extends Packet['type']>(type: T): Promise<Extract<Packet, { type: T }>> {
+      for (let i = 0; i < 300; i++) {
+        while (received.length) {
+          const msg = received.shift()!
+          if (msg.type === type) return msg as Extract<Packet, { type: T }>
+          if (msg.type === 'error') assert.fail(msg.code)
+          if (msg.type === 'queue:error') assert.fail(msg.reason)
+        }
+        await new Promise((r) => setTimeout(r, 10))
+      }
+      assert.fail('Expected ' + type)
+    }
+    return { next, send: (message: Command) => ws.send(JSON.stringify({ v: VERSION, ...message })), ws }
+  }
+  const pick = { team: 0, lane: 'clash', name: 'Thyme', spell: 'flash', hero: 'frog' } as const
+  const first = await connect()
+  first.send({
+    type: 'queue:join',
+    mode: 'ranked',
+    primary: 'clash',
+    secondary: 'mid',
+    allowBots: true,
+    pick,
+  })
+  assert.equal((await first.next('queue:status')).count, 1)
+  assert.equal((await read(status)).queues.ranked, 1)
+  skew += 15_050
+  // A stale reply is ignored and wakes the monotonic room timer.
+  first.send({ type: 'queue:ready', accept: false, matchId: randomUUID() })
+  const { matchId, total } = await first.next('queue:found')
+  assert.equal(total, 1)
+  first.send({ type: 'queue:ready', matchId, accept: true })
+  const { room, key } = await first.next('room')
+  assert.equal(room.matchId, matchId)
+  assert.equal(room.queue, 'ranked')
+  assert.equal(room.draft?.stage, 'ban')
+  first.ws.close()
+  await once(first.ws, 'close')
+  assert.equal((await read(status)).activeMatchCode, room.code)
+  assert.deepEqual((await call(status)).json(), { queues: { aram: 0, ranked: 0 } })
+  const second = await connect()
+  second.send({ type: 'queue:resume' })
+  const resumed = await second.next('room')
+  assert.equal(resumed.room.matchId, matchId)
+  assert.equal(resumed.key, key)
+  second.send({ type: 'draft', turn: 0, hero: 'dog' })
+  assert.equal((await second.next('room')).room.draft?.turn, 2)
+  second.send({ type: 'draft', turn: 2, hero: 'frog', pick })
+  assert.equal((await second.next('room')).room.phase, 'match')
+  second.send({ type: 'loaded', round: 1 })
+  await second.next('frame')
+  let snapshot = await read(profile)
+  for (let i = 0; i < 60 && !snapshot.lastRanked; i++) {
+    await new Promise((r) => setTimeout(r, 30))
+    snapshot = await read(profile)
+  }
+  assert.equal(snapshot.lastRanked?.id, matchId)
+  assert.equal(snapshot.profile.stars, 14)
+  assert.equal(snapshot.profile.coins, 580)
+  assert.equal(snapshot.ranked.stars, 1)
+  assert.equal(snapshot.ranked.wins, 1)
+  assert.equal(snapshot.ranked.activeMatchCode, undefined)
+  assert.equal((await read(status)).activeMatchCode, undefined)
+  assert.deepEqual(history.matches, [])
+  const ladder = await read(board)
+  assert.equal(ladder.me.position, 1)
+  assert.equal(ladder.me.name, pick.name)
+  assert.deepEqual(ladder.top, [ladder.me])
+  const visible = await call(board)
+  assert.equal(visible.json().me, undefined)
+  assert.deepEqual(visible.json().top, ladder.top)
+  for (const value of [email, subject, picture, user.id, user.name, cookie, matchId, 'activeMatchCode'])
+    assert(!visible.text.includes(value))
 })

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { fixture } from './fixture.mjs'
-import { openHub } from './match-hub.mjs'
+import { openPractice, openHub } from './match-hub.mjs'
 import { playTest } from './play-test.mjs'
 
 if (process.env.SITE || process.env.ROOM_SERVER) throw Error('Mai captures require a loopback build')
@@ -32,7 +32,7 @@ await playTest(
       const random = crypto.getRandomValues.bind(crypto)
       crypto.getRandomValues = (a) => (a instanceof Uint32Array && a.length === 1 ? a.fill(12) : random(a))
     })
-    await tap('[data-act=draft]')
+    await openPractice(page)
     await tap('.bp [data-card=egg]')
     await tap('.bp [data-confirm=ban]')
     await tap('.bp [data-filter=jungle]')

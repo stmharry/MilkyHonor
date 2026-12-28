@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.7.0",
+  "version": "2.8.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -50,6 +50,8 @@
     "test:meta": "node --import tsx scripts/meta.mjs",
     "test:wardrobe": "node --import tsx scripts/wardrobe.mjs",
     "test:account": "node --import tsx scripts/account.mjs",
+    "test:guest-wallet": "node --import tsx scripts/guest-wallet.mjs",
+    "test:queue": "node --import tsx scripts/matchmaking.mjs",
     "test:webkit": "node --import tsx scripts/webkit.mjs",
     "test:settlement": "node --import tsx scripts/settlement.mjs",
     "lan": "node scripts/host.mjs",

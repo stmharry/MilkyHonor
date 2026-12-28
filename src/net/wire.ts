@@ -5,6 +5,7 @@ import { validLook } from '../sim/looks.ts'
 import { augments, stages } from '../sim/augments.ts'
 import { shutdownBounty } from '../sim/bounty.ts'
 import type { Room } from './api.ts'
+import type { QueueIssue, QueueMode, QueueReply } from './queue-types.ts'
 
 const kinds = new Set<Kind>([
   'hero', 'clone', 'tower', 'crystal', 'melee', 'ranged', 'siege', 'super', 'vanguard',
@@ -16,10 +17,55 @@ export const identifier = (n: number) => Number.isSafeInteger(n) && n > 0
 const team = (n: number) => n === 0 || n === 1
 const pair = (v: number[]) => Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && Number.isFinite(v[1])
 
+export const validCode = (s: unknown) => typeof s === 'string' && /^\d{4}$/.test(s)
+export const validMatchId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(s)
+export const queueMode = (s: unknown): s is QueueMode => s === 'ranked' || s === 'aram'
+export const playerName = (s: unknown) => typeof s === 'string' && !!s.trim() && [...s].length <= 24 &&
+  !/[<>&\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200b\ufeff]/u.test(s) && /[^\p{Cf}\s]/u.test(s)
+
+// The host uses a monotonic clock, so intervals can include fractions of a millisecond.
+const duration = (ms: number, max = Number.MAX_SAFE_INTEGER) => Number.isFinite(ms) && ms >= 0 && ms <= max
+const issues = new Set<QueueIssue>(['login', 'cooldown', 'active', 'party', 'full', 'busy', 'declined', 'expired', 'offline'])
+
+export function checkQueueReply(r: QueueReply) {
+  const only = (...fields: string[]) => Object.keys(r).every(k => k === 'type' || fields.includes(k))
+  switch (r.type) {
+    case 'queue:party':
+      if (only('code', 'mode', 'leader', 'members') && validCode(r.code) && queueMode(r.mode) &&
+        typeof r.leader === 'boolean' && Array.isArray(r.members) && r.members.length >= 1 &&
+        r.members.length <= 5 && r.members.every(playerName)) return
+      break
+    case 'queue:status':
+      if (only('mode', 'count', 'elapsedMs', 'priority') && queueMode(r.mode) && serial(r.count) &&
+        r.count <= 256 && duration(r.elapsedMs) && (r.priority === undefined || r.priority === true)) return
+      break
+    case 'queue:found':
+      if (only('mode', 'matchId', 'deadline', 'remainingMs', 'total', 'accepted', 'ready') &&
+        queueMode(r.mode) && validMatchId(r.matchId) && duration(r.deadline) && r.deadline > 0 &&
+        duration(r.remainingMs, 12_000) && identifier(r.total) && r.total <= 10 &&
+        serial(r.accepted) && r.accepted <= r.total && typeof r.ready === 'boolean' &&
+        (r.ready ? r.accepted > 0 : r.accepted < r.total)) return
+      break
+    case 'queue:error':
+      if (only('reason', 'retryMs') && issues.has(r.reason) &&
+        (r.retryMs === undefined || duration(r.retryMs))) return
+      break
+    case 'queue:cancelled':
+      if (only()) return
+  }
+  throw Error('Invalid queue reply')
+}
+
 export function checkRoom(room: Room) {
-  if (!MODES.includes(room.mode) || typeof room.code !== 'string' || !/^\d{4}$/.test(room.code) ||
+  if (!MODES.includes(room.mode) || !validCode(room.code) ||
     !Array.isArray(room.members) || !Array.isArray(room.banned) || !room.banned.every(h => HERO_IDS.includes(h)) ||
     (room.round !== undefined && !serial(room.round))) throw Error('Invalid room')
+  if (room.queue !== undefined || room.matchId !== undefined || room.draftRemainingMs !== undefined) {
+    if (!queueMode(room.queue) || !validMatchId(room.matchId) ||
+      room.mode !== (room.queue === 'ranked' ? 'classic' : 'aram') ||
+      (room.draftRemainingMs !== undefined && (room.queue !== 'aram' || !duration(room.draftRemainingMs, 20_000))))
+      throw Error('Invalid matched room')
+  }
   for (const m of room.members)
     if (!team(m.team) || !HERO_IDS.includes(m.hero) || !LANES.includes(m.lane) ||
       !SPELLS.includes(m.spell) || typeof m.name !== 'string' || typeof m.key !== 'string' || !validLook(m))

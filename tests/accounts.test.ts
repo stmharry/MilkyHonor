@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { Accounts } from '../server/accounts.ts'
+import { initialRanked } from '../server/season.ts'
 import { defaults, MAX_BYTES, Profile, type Save } from '../src/meta/profile.ts'
 
 const id = '0123456789abcdef01234567'
@@ -43,21 +44,28 @@ test('private snapshots preserve all slots, survive restart and isolate accounts
   const { dir, file, store } = fixture(t)
   assert.deepEqual(await store.read(id), empty)
   const profile = save()
-  const pending = store.write(id, profile, 0)
+  const pending = store.write(id, profile, 0, true)
   profile.owned.pop()
   const first = await pending
-  assert.deepEqual(first, { profile: save(), revision: 1, updatedAt: 100 })
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), first)
+  const expected = {
+    profile: save(480),
+    revision: 1,
+    updatedAt: 100,
+    welcomeGranted: true,
+    ranked: initialRanked(),
+  }
+  assert.deepEqual(first, expected)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).profile, expected.profile)
   if (process.platform !== 'win32') {
     assert.equal(lstatSync(dir).mode & 0o777, 0o700)
     assert.equal(lstatSync(file).mode & 0o777, 0o600)
   }
   first.profile!.coins = 0
   const next = new Accounts(dir, () => 200)
-  assert.deepEqual(await next.read(id), { profile: save(), revision: 1, updatedAt: 100 })
+  assert.deepEqual(await next.read(id), expected)
   assert.deepEqual(await next.read(other), empty)
   const second = await next.write(id, save(80), 1)
-  assert.deepEqual(second, { profile: save(80), revision: 2, updatedAt: 200 })
+  assert.deepEqual(second, { ...expected, revision: 2, updatedAt: 200 })
   assert.deepEqual(await store.read(id), second)
   assert.deepEqual(readdirSync(dir), [id + '.json'])
 })
@@ -66,8 +74,14 @@ test('concurrent writes across instances have one winner and return it on every 
   const { dir, store } = fixture(t)
   const second = new Accounts(dir, () => 101)
   const writes = Array.from({ length: 8 }, (_, n) => (n % 2 ? store : second).write(id, save(n), 0))
-  const [results, separate] = await Promise.all([Promise.all(writes), store.write(other, save(55), 0)])
-  assert.deepEqual(separate, { profile: save(55), revision: 1, updatedAt: 100 })
+  const [results, separate] = await Promise.all([Promise.all(writes), store.write(other, save(55), 0, true)])
+  assert.deepEqual(separate, {
+    profile: save(480),
+    revision: 1,
+    updatedAt: 100,
+    welcomeGranted: true,
+    ranked: initialRanked(),
+  })
   const winner = await store.read(id)
   assert.equal(winner.revision, 1)
   assert.deepEqual(
@@ -103,8 +117,9 @@ test('invalid IDs, revisions and profiles cannot change a valid save', async (t)
 
 test('corruption cannot become a new account or be overwritten, and a repaired record works', async (t) => {
   const { store, file } = fixture(t)
-  const first = await store.write(id, save(), 0)
-  const raw = JSON.stringify(first)
+  await store.write(id, save(), 0)
+  const raw = readFileSync(file, 'utf8')
+  const first = JSON.parse(raw)
   for (const data of [
     '',
     raw.slice(0, -1),
@@ -112,6 +127,12 @@ test('corruption cannot become a new account or be overwritten, and a repaired r
     raw.padEnd(MAX_BYTES + 1),
     ...[
       { extra: true },
+      { welcomeGranted: false },
+      { ranked: { ...first.ranked, mmr: 5001 } },
+      { ranked: { ...first.ranked, private: 'secret' } },
+      { claims: [0] },
+      { received: [-1] },
+      { results: null },
       { profile: null },
       { profile: { ...save(), extra: true } },
       { revision: 0 },

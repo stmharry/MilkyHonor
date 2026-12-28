@@ -1,4 +1,4 @@
-import { homeEntry, legacyHome, openHub, closeHub, hostRoom } from './match-hub.mjs'
+import { openPractice, homeEntry, legacyHome, openHub, closeHub, hostRoom } from './match-hub.mjs'
 import { rotateCheck } from './rotation.mjs'
 import { chooseField, noNative } from './fields.mjs'
 // Rehearse the complete release on a loopback room. The host supplies the
@@ -594,7 +594,7 @@ await playTest(
         }
       }
       if (active('draft')) {
-        await tap('[data-act=draft]')
+        await openPractice(page)
         await tap('.bp [data-card=egg]')
         await measure('draft-ban')
         await tap('.bp [data-confirm=ban]')

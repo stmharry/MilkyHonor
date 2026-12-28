@@ -2,6 +2,7 @@ import { tr, tx } from '../i18n.ts'
 import { prefs } from '../prefs.ts'
 import { pool } from '../release.ts'
 import type { Meta } from '../meta/index.ts'
+import { progress, ranks, tier } from '../meta/profile.ts'
 import { heroes } from '../sim/heroes.ts'
 import { LANES, MODES, SPELLS, type HeroId, type Lane, type Mode } from '../sim/types.ts'
 import { picker } from './fields.ts'
@@ -10,6 +11,7 @@ import { rankCrest } from './rank-crest.ts'
 import { soloAI } from './solo-ai.ts'
 import { lanes, modes, portrait, spells, spellDetails } from './words.ts'
 import './battlefields.css'
+import './queue-entry.css'
 
 const t = (tw: string, en: string, cn = tw) => tx(prefs.lang, tw, en, cn)
 const die = `<svg viewBox="0 0 32 32" aria-hidden="true">
@@ -23,8 +25,24 @@ const die = `<svg viewBox="0 0 32 32" aria-hidden="true">
     </g>
   </g></svg>`
 
-export function entries(profile: Meta) {
-  const protection = t('保星積分', 'Star protection', '保星积分') + ' ' + profile.protection + '/100'
+export function rankInfo(profile: Pick<Meta, 'rank' | 'tier' | 'protection'>, online?: { stars: number; protection: number }) {
+  const index = online ? tier(online.stars) : profile.tier
+  const level = online ? tr(prefs.lang, ranks[index]) + ' ' + progress(online.stars) + '★' : profile.rank()
+  const protection = online?.protection ?? profile.protection
+  const title = t('保星積分', 'Star protection', '保星积分') + ' ' + protection + '/100'
+  return { index, level, protection, title, online: !!online }
+}
+
+export function rankContent(rank: ReturnType<typeof rankInfo>) {
+  return `${rankCrest(rank.index)}
+      <span class="entry-copy">
+        <strong>${t('排位賽', 'Ranked', '排位赛')}<small>${rank.online ? 'S1' : '5v5'}</small></strong>
+        <span class="rank-level">${rank.level}</span>
+        <span class="rank-protection" aria-hidden="true">${icon('shield', 18)}<i><b style="width:${rank.protection}%"></b></i></span>
+      </span>`
+}
+
+export function entries(rank: ReturnType<typeof rankInfo>) {
   return `<section class="playbook" aria-label="${t('對戰', 'Play', '对战')}">
     <button class="entry entry-battle" data-act="battlefields">
       <span class="entry-scene"></span>
@@ -35,13 +53,8 @@ export function entries(profile: Meta) {
       </span>
       <span class="entry-go">${icon('right')}</span>
     </button>
-    <button class="entry entry-rank" data-act="draft" title="${protection}" aria-description="${protection}">
-      ${rankCrest(profile.tier)}
-      <span class="entry-copy">
-        <strong>${t('排位賽', 'Ranked', '排位赛')}<small>5v5</small></strong>
-        <span class="rank-level">${profile.rank()}</span>
-        <span class="rank-protection" aria-hidden="true">${icon('shield', 18)}<i><b style="width:${profile.protection}%"></b></i></span>
-      </span>
+    <button class="entry entry-rank" data-act="draft" title="${rank.title}" aria-description="${rank.title}">
+      ${rankContent(rank)}
     </button>
     <div class="entry entry-party" role="group" aria-label="${t('多人房間與觀戰', 'Rooms and broadcasts', '多人房间与观战')}">
       <button data-act="rooms">${icon('room', 32)}<strong>${t('加入房間', 'Join room', '加入房间')}</strong><b data-room-count hidden></b></button>
@@ -115,11 +128,19 @@ export function fieldOptions(lane: Lane) {
     ${soloAI()}`
 }
 
-export function startLabel() {
-  return prefs.mode === 'aram' ? t('擲骰選角', 'Roll a hero', '掷骰选角') : t('開始單人對戰', 'Play solo', '开始单人对战')
+export function startLabel(queue = false) {
+  if (prefs.mode !== 'aram') return t('開始單人對戰', 'Play solo', '开始单人对战')
+  return queue ? t('單人擲骰', 'Solo roll', '单人掷骰') : t('擲骰選角', 'Roll a hero', '掷骰选角')
 }
 
-export function battlefield(lane: Lane) {
+export function aramActions() {
+  if (prefs.mode !== 'aram') return ''
+  const invite = t('邀請好友組隊', 'Invite friends to a party', '邀请好友组队')
+  return `<button data-act="party-aram" aria-label="${invite}" title="${invite}">${icon('room', 24)}${t('邀好友', 'Invite')}</button>
+    <button data-act="queue-aram">${icon('duel', 24)}${t('線上配對', 'Find Match', '在线匹配')}</button>`
+}
+
+export function battlefield(lane: Lane, queue = false) {
   const title = t('戰場選擇', 'Choose a battlefield', '战场选择')
   return `<section class="battlefields" aria-label="${title}">
     <header class="hub-head">
@@ -134,7 +155,8 @@ export function battlefield(lane: Lane) {
     <footer class="hub-actions">
       <button data-act="rooms">${icon('room', 24)}${t('輸入房號加入', 'Join by code', '输入房号加入')}</button>
       <button data-act="create">${icon('plus', 24)}${t('建立多人房間', 'Create room', '建立多人房间')}</button>
-      <button class="launch" data-act="play"><span>${icon('duel', 30)}<b>${startLabel()}</b></span></button>
+      <button class="launch" data-act="play"><span>${icon('duel', 30)}<b>${startLabel(queue)}</b></span></button>
+      ${queue ? `<div class="aram-actions">${aramActions()}</div>` : ''}
     </footer>
   </section>`
 }

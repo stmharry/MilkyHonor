@@ -1,13 +1,86 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
-import { lstat, mkdir, open, rename, unlink } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { decode, MAX_BYTES, type Save } from '../src/meta/profile.ts'
+import { entitled, isChange } from '../src/meta/entitlements.ts'
+import { decode, defaults, MAX_BYTES, prices, Profile, type Save } from '../src/meta/profile.ts'
+import type { Claim, Ladder, Outcome, Ranked, RankedChange } from '../src/progression.ts'
+import { copyLook, lookItems, sameLook, validLook } from '../src/sim/looks.ts'
+import { HERO_IDS, SLOTS, type HeroId, type Look } from '../src/sim/types.ts'
+import { initialRanked, ladder, settleRanked, validRanked } from './season.ts'
 
 export interface AccountSnapshot {
   profile: Save | null
   revision: number
   updatedAt: number
+  ranked?: Ranked
+  welcomeGranted?: boolean
+  lastRanked?: RankedChange
+}
+
+interface AccountRecord extends AccountSnapshot {
+  profile: Save
+  ranked: Ranked
+  welcomeGranted: true
+  claims: string[]
+  received: number[]
+  results: string[]
+  player?: { name: string; avatar: HeroId }
+}
+
+const hour = 3_600_000
+const hourlyLimit = 12
+// Cover the full seven-day claim window plus skew, even at the hourly cap.
+// Fixed-size digests keep the ledger within the existing 64 KiB file limit.
+const claimLimit = 2048
+const resultLimit = 128
+const digest = (id: string) => createHash('sha256').update(id).digest('base64url').slice(0, 20)
+const matchId = (id: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{16,64}$/.test(id)
+const exact = (data: object, keys: string[]) =>
+  Object.keys(data).length === keys.length && keys.every((key) => Object.hasOwn(data, key))
+
+export function validClaim(value: unknown, now: number): value is Claim {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const c = value as Claim
+  return (
+    exact(c, ['id', 'at', 'seconds', 'mode', 'hero', 'won']) &&
+    matchId(c.id) &&
+    uint(c.at) &&
+    c.at >= now - 7 * 24 * hour &&
+    c.at <= now + 300_000 &&
+    Number.isInteger(c.seconds) &&
+    c.seconds >= 15 &&
+    c.seconds <= 5400 &&
+    (c.mode === 'duel' || c.mode === 'classic' || c.mode === 'aram') &&
+    HERO_IDS.includes(c.hero) &&
+    typeof c.won === 'boolean'
+  )
+}
+
+function fresh(): AccountRecord {
+  // Never use an ambient browser cache to seed a server account.
+  const profile = new Profile({ getItem: () => null, setItem: () => {} }).save
+  return {
+    profile: { ...profile, coins: profile.coins + 300 },
+    revision: 0,
+    updatedAt: 0,
+    ranked: initialRanked(),
+    welcomeGranted: true,
+    claims: [],
+    received: [],
+    results: [],
+  }
+}
+
+// Always project explicitly, including replays, conflicts and refusals.
+function snapshot(record: AccountRecord): AccountSnapshot {
+  const { revision, updatedAt, profile, ranked, welcomeGranted, lastRanked } = record
+  if (!revision) return { profile: null, revision, updatedAt }
+  return { profile, revision, updatedAt, ranked, welcomeGranted, ...(lastRanked && { lastRanked }) }
+}
+
+function credit(profile: Save, won: boolean) {
+  profile.coins = Math.min(1_000_000_000, profile.coins + (won ? 100 : 50))
 }
 
 // One authoritative host. Share the queue across Accounts instances, but
@@ -74,29 +147,64 @@ function validated(profile: Save): Save {
   return save
 }
 
-function parse(bytes: Buffer): AccountSnapshot {
-  let data: AccountSnapshot | null
+function validLedger(ids: string[], limit: number) {
+  return (
+    Array.isArray(ids) &&
+    ids.length <= limit &&
+    ids.every((id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{20}$/.test(id))
+  )
+}
+
+function parse(bytes: Buffer): AccountRecord {
+  let data: AccountRecord
   try {
     data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
   } catch {
     // A JSON parser error can include part of the private record.
     throw Error('Invalid account file')
   }
+  if (!data?.profile || !uint(data.revision) || !data.revision || !uint(data.updatedAt))
+    throw Error('Invalid account snapshot')
+  data.profile = validated(data.profile)
+  const fields = ['profile', 'revision', 'updatedAt']
+  // v2.7 cloud balances and unlocks are already authoritative. No second welcome.
+  if (exact(data, fields)) return { ...fresh(), ...data }
+  const { player, lastRanked, received, ranked } = data
   if (
-    !data?.profile ||
-    Object.keys(data).length !== 3 ||
-    !uint(data.revision) ||
-    data.revision === 0 ||
-    !uint(data.updatedAt)
+    !exact(data, [
+      ...fields,
+      'ranked',
+      'welcomeGranted',
+      'claims',
+      'received',
+      'results',
+      ...(player ? ['player'] : []),
+      ...(lastRanked ? ['lastRanked'] : []),
+    ]) ||
+    data.welcomeGranted !== true ||
+    !validRanked(ranked) ||
+    !validLedger(data.claims, claimLimit) ||
+    !validLedger(data.results, resultLimit) ||
+    !Array.isArray(received) ||
+    received.length > hourlyLimit ||
+    !received.every(uint) ||
+    !!lastRanked !== !!player ||
+    (lastRanked &&
+      (!isChange(lastRanked) || !exact(lastRanked, ['id', 'delta', 'protected', 'afk', 'bonus']))) ||
+    (player &&
+      (!exact(player, ['name', 'avatar']) ||
+        typeof player.name !== 'string' ||
+        [...player.name].length > 24 ||
+        !HERO_IDS.includes(player.avatar)))
   )
     throw Error('Invalid account snapshot')
-  return { profile: validated(data.profile), revision: data.revision, updatedAt: data.updatedAt }
+  return data
 }
 
-async function load(file: string): Promise<{ snapshot: AccountSnapshot; info?: Stats }> {
+async function load(file: string): Promise<{ record: AccountRecord; info?: Stats }> {
   await directory(dirname(file))
   const info = await inspect(file)
-  if (!info) return { snapshot: { profile: null, revision: 0, updatedAt: 0 } }
+  if (!info) return { record: fresh() }
   if (!info.isFile() || info.nlink !== 1 || !privateMode(info, 0o600) || info.size > MAX_BYTES)
     throw Error('Unsafe account file')
   const handle = await open(file, constants.O_RDONLY | noFollow)
@@ -109,14 +217,14 @@ async function load(file: string): Promise<{ snapshot: AccountSnapshot; info?: S
       offset += bytesRead
     }
     if (!unchanged(info, await handle.stat())) throw Error('Account file changed')
-    return { snapshot: parse(bytes), info }
+    return { record: parse(bytes), info }
   } finally {
     await handle.close()
   }
 }
 
-async function commit(file: string, before: Stats | undefined, snapshot: AccountSnapshot) {
-  const bytes = JSON.stringify(snapshot)
+async function commit(file: string, before: Stats | undefined, record: AccountRecord) {
+  const bytes = JSON.stringify(record)
   if (Buffer.byteLength(bytes) > MAX_BYTES) throw Error('Account snapshot too large')
   const dir = dirname(file)
   await directory(dir)
@@ -147,6 +255,7 @@ async function commit(file: string, before: Stats | undefined, snapshot: Account
 
 export class Accounts {
   private readonly dir: string
+  private board?: { until: number; entries: ReturnType<Accounts['readStandings']> }
   constructor(
     dir: string,
     private readonly now: () => number = Date.now,
@@ -161,26 +270,182 @@ export class Accounts {
 
   async read(id: string): Promise<AccountSnapshot> {
     const file = this.file(id)
-    return serialized(file, async () => (await load(file)).snapshot)
+    return serialized(file, async () => snapshot((await load(file)).record))
+  }
+
+  private update(
+    id: string,
+    apply: (
+      record: AccountRecord,
+      now: number,
+    ) => 'commit' | 'conflict' | 'insufficient' | 'limited' | undefined,
+  ) {
+    const file = this.file(id)
+    return serialized(file, async () => {
+      const { record, info } = await load(file)
+      const now = this.now()
+      const previous = record.lastRanked?.id
+      const result = apply(record, now)
+      if (result !== 'commit') return { ...snapshot(record), ...(result && { [result]: true }) }
+      record.revision++
+      record.updatedAt = now
+      if (!uint(record.revision) || !uint(now) || !validRanked(record.ranked))
+        throw Error('Invalid account metadata')
+      await commit(file, info, record)
+      if (record.lastRanked?.id !== previous) this.board = undefined
+      return snapshot(record)
+    })
   }
 
   async write(
     id: string,
     profile: Save,
     baseRevision: number,
+    legacy = false,
   ): Promise<AccountSnapshot & { conflict?: boolean }> {
-    const file = this.file(id)
-    if (!uint(baseRevision)) throw Error('Invalid base revision')
+    if (!uint(baseRevision) || typeof legacy !== 'boolean') throw Error('Invalid write')
     const save = validated(profile) // Detach caller-owned arrays before queueing.
-    return serialized(file, async () => {
-      const { snapshot, info } = await load(file)
-      if (snapshot.revision !== baseRevision) return { ...snapshot, conflict: true }
-      const revision = baseRevision + 1
-      const updatedAt = this.now()
-      if (!uint(revision) || !uint(updatedAt)) throw Error('Invalid account metadata')
-      const next = { profile: save, revision, updatedAt }
-      await commit(file, info, next)
-      return next
+    return this.update(id, (record) => {
+      if (record.revision !== baseRevision) return 'conflict'
+      if (legacy && !record.revision) record.profile.owned = save.owned
+      record.profile = entitled(save, record.profile)
+      return 'commit'
     })
+  }
+
+  async unlock(
+    id: string,
+    hero: HeroId,
+    look: Look,
+    baseRevision: number,
+  ): Promise<AccountSnapshot & { conflict?: boolean; insufficient?: boolean }> {
+    if (
+      !uint(baseRevision) ||
+      !HERO_IDS.includes(hero) ||
+      !validLook(look) ||
+      Object.keys(look).some((key) => !['skin', ...SLOTS].includes(key))
+    )
+      throw Error('Invalid purchase')
+    const outfit = copyLook(look)
+    outfit.skin ??= 'classic'
+    return this.update(id, ({ revision, profile }) => {
+      if (revision !== baseRevision) return 'conflict'
+      const missing = lookItems(outfit).filter((item) => !profile.owned.includes(item))
+      const cost = missing.reduce((sum, item) => sum + prices[item], 0)
+      if (cost > profile.coins) return 'insufficient'
+      const previous = profile.heroes[hero]
+      if (previous && sameLook(previous, outfit)) return
+      const gear = (profile.heroes[hero] ??= defaults(hero))
+      for (const slot of SLOTS) delete gear[slot]
+      Object.assign(gear, outfit)
+      profile.coins -= cost
+      profile.owned.push(...missing)
+      return 'commit'
+    })
+  }
+
+  async claim(id: string, claim: Claim): Promise<AccountSnapshot & { limited?: boolean }> {
+    const request = structuredClone(claim)
+    return this.update(id, (record, now) => {
+      if (!validClaim(request, now)) throw Error('Invalid claim')
+      const key = digest(request.id)
+      if (record.claims.includes(key) || record.results.includes(key)) return
+      const recent = record.received.filter((at) => at > now - hour)
+      if (recent.length >= hourlyLimit || recent.some((at) => at > now - 45_000)) return 'limited'
+      record.received = [...recent, now]
+      record.claims.push(key)
+      if (record.claims.length > claimLimit) record.claims.shift()
+      credit(record.profile, request.won)
+      return 'commit'
+    })
+  }
+
+  async settle(id: string, outcome: Outcome): Promise<AccountSnapshot> {
+    const result = { ...outcome }
+    if (
+      !matchId(result.id) ||
+      !HERO_IDS.includes(result.hero) ||
+      typeof result.name !== 'string' ||
+      [...result.name].length > 24 ||
+      typeof result.won !== 'boolean' ||
+      typeof result.ranked !== 'boolean' ||
+      typeof result.afk !== 'boolean' ||
+      typeof result.underdog !== 'boolean' ||
+      !['', 'MVP', 'SVP'].includes(result.medal) ||
+      !Number.isFinite(result.opponentMmr) ||
+      result.opponentMmr < 0 ||
+      result.opponentMmr > 5000
+    )
+      throw Error('Invalid outcome')
+    return this.update(id, (record) => {
+      const key = digest(result.id)
+      if (record.results.includes(key)) return
+      record.results.push(key)
+      if (record.results.length > resultLimit) record.results.shift()
+      // A claim using a known room ID must never suppress the host's ranked result.
+      if (!record.claims.includes(key)) credit(record.profile, result.won)
+      if (result.ranked) {
+        const { ranked, change } = settleRanked(record.ranked, result)
+        record.ranked = ranked
+        record.lastRanked = change
+        record.player = { name: result.name, avatar: result.hero }
+      }
+      return 'commit'
+    })
+  }
+
+  async setActive(id: string, code?: string): Promise<AccountSnapshot> {
+    if (code !== undefined && (typeof code !== 'string' || !/^\d{4}$/.test(code)))
+      throw Error('Invalid match code')
+    return this.update(id, ({ ranked }) => {
+      if (ranked.activeMatchCode === code) return
+      if (code === undefined) delete ranked.activeMatchCode
+      else ranked.activeMatchCode = code
+      return 'commit'
+    })
+  }
+
+  async penalize(id: string, until: number): Promise<AccountSnapshot> {
+    if (!uint(until)) throw Error('Invalid cooldown')
+    return this.update(id, ({ ranked }) => {
+      if (ranked.cooldownUntil >= until) return
+      ranked.cooldownUntil = until
+      return 'commit'
+    })
+  }
+
+  private async readStandings() {
+    await directory(this.dir)
+    const entries = []
+    for (const name of (await readdir(this.dir)).sort()) {
+      if (!/^[0-9a-f]{24}\.json$/.test(name)) continue
+      const id = name.slice(0, -5)
+      const file = this.file(id)
+      // Isolate corrupt or inaccessible records without rewriting them.
+      const stored = await serialized(file, () => load(file)).catch(() => undefined)
+      if (!stored?.record.player) continue
+      const { player, ranked } = stored.record
+      entries.push({ id, ranked, ...player })
+    }
+    return entries
+  }
+
+  async leaderboard(self?: string): Promise<Ladder> {
+    // A burst of viewers shares one directory read. Only the input rows
+    // are cached. A caller's personal placement is projected per response.
+    const now = this.now()
+    if (!this.board || now >= this.board.until) {
+      const board = { entries: this.readStandings(), until: Infinity }
+      this.board = board
+      void board.entries.then(
+        () => {
+          board.until = this.now() + 5_000
+        },
+        () => {
+          if (this.board === board) this.board = undefined
+        },
+      )
+    }
+    return ladder(await this.board.entries, self)
   }
 }

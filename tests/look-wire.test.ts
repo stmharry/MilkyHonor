@@ -15,8 +15,8 @@ const badLooks = [
   { accessory: 'exam' }, { ...outfit, accessory: 'chain' },
 ]
 
-test('v12 validates every slot for create, join, lobby and draft picks', () => {
-  assert.equal(VERSION, 12)
+test('v13 validates every slot for create, join, lobby and draft picks', () => {
+  assert.equal(VERSION, 13)
   const items = new Set<string>()
   for (const command of [
     { type: 'create', mode: 'classic' }, { type: 'join', code: '1234' },
@@ -30,8 +30,8 @@ test('v12 validates every slot for create, join, lobby and draft picks', () => {
     for (const slot of SLOTS)
       for (const item of SLOT_ITEMS[slot]) assert(accepts({ [slot]: item }))
     for (const bad of [...badLooks, { bot: true }, { extra: 'cape' }]) assert(!accepts(bad))
-    assert(!accepts({}, 11))
-    assert(!accepts({}, 13))
+    assert(!accepts({}, 12))
+    assert(!accepts({}, 14))
   }
 })
 

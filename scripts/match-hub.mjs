@@ -17,6 +17,13 @@ async function press(page, selector) {
   return (await page.evaluate(() => navigator.maxTouchPoints > 0)) ? button.tap() : button.click()
 }
 
+export async function openPractice(page) {
+  await press(page, '#menu [data-act=draft]')
+  // The comparison client may predate online ranked and go straight to ban/pick.
+  await page.locator('[data-queue-practice], .bp[data-phase=ban]').first().waitFor()
+  if (await page.locator('[data-queue-practice]').isVisible()) await press(page, '[data-queue-practice]')
+}
+
 export async function openHub(page, mode) {
   if (!legacyHome && !(await page.locator('.battlefields').isVisible())) await press(page, homeEntry)
   const selector = `#menu [data-mode="${mode}"]`

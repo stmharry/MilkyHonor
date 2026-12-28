@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.8.0 · 2026-12-28
+
+- 第 1 賽季排位與單中大亂鬥開放線上配對。選分路、揪好友同隊，逛造型間也能等開戰。
+- 排位可重連、查天梯。新帳號送 300 金幣，訪客可在結算時登入領當場獎勵，舊造型保留。
+- Season 1 Ranked and guest ARAM matchmaking support parties of up to five. Browse Looks and Loadouts while you wait.
+- Rejoin live ranked games and check the top 50. New accounts keep existing looks and get 300 coins. Guests can claim a match reward at sign-in.
+- 第 1 赛季排位与单中大乱斗开放在线匹配。选分路、邀好友同队，逛造型间也能等开战。
+- 排位可重连、查天梯。新账号送 300 金币，游客可在结算时登录领当场奖励，旧造型保留。
+
 ## 2.7.0 · 2026-12-28
 
 - 在大廳或設定用 Google 登入，跨裝置同步蛙幣、段位、造型、備戰與近期戰績。訪客仍可離線遊玩，登出即回到原有進度。

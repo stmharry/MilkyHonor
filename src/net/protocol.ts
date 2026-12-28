@@ -1,11 +1,13 @@
 import type { Frame, HeroId, Input, Mode, PickConfig, Score, Stats, Unit } from '../sim/types.ts'
 import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
-import { checkEvents, checkHeader, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
+import type { QueueCommand, QueueReply } from './queue-types.ts'
+import { checkEvents, checkHeader, checkQueueReply, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v12 (2.6.0+) replaces the single accessory column with three independent slots.
-export const VERSION = 12
+// v13 adds matchmaking commands, ready checks and matched room metadata.
+export const VERSION = 13
 export type Command =
+  | QueueCommand
   | { type: 'spectate'; code?: string; delay?: Delay }
   | { type: 'create'; mode: Mode; pick: PickConfig; difficulty?: PartyRules['difficulty'] }
   | { type: 'battlefield'; mode: Mode }
@@ -44,6 +46,7 @@ export type BroadcastReply =
   | { type: 'broadcast'; code: string; frame: Frame; timeline: Timeline }
   | { type: 'broadcast-delta'; code: string; delta: Delta; add?: Timeline }
 export type Reply =
+  | QueueReply
   | BroadcastReply
   | { type: 'hello'; ttsToken?: string }
   | { type: 'room'; room: Room; key: string; token?: string; warmup?: true }
@@ -305,6 +308,8 @@ export function encodeReply(reply: Reply): string {
 
 export function decodeReply(data: string): Reply {
   const reply = JSON.parse(data)
+  if (typeof reply?.type !== 'string') throw Error('Invalid reply type')
+  if (reply.type.startsWith('queue:')) checkQueueReply(reply)
   if (reply.type === 'hello') {
     const token = reply.ttsToken
     return typeof token === 'string' && /^[A-Za-z0-9_-]{32}$/.test(token)

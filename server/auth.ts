@@ -3,8 +3,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, resolve, sep } from 'node:path'
 import { accountHost, projectSite } from '../src/account-types.ts'
 import { decode, MAX_BYTES } from '../src/meta/profile.ts'
+import { validLook } from '../src/sim/looks.ts'
+import { HERO_IDS, SLOTS, type HeroId } from '../src/sim/types.ts'
 import { clientIp, type hostPolicy } from './access.ts'
-import { Accounts } from './accounts.ts'
+import { Accounts, validClaim } from './accounts.ts'
+import type { Online } from './online.ts'
 import { challenge, GoogleLogin } from './google.ts'
 import { RequestLimits } from './limits.ts'
 import { Sessions } from './sessions.ts'
@@ -22,6 +25,11 @@ const methods = new Map([
   ['/auth/logout', 'POST'],
   ['/auth/room', 'POST'],
   ['/api/profile', 'GET, PUT'],
+  ['/api/profile/migrate', 'POST'],
+  ['/api/rewards/claim', 'POST'],
+  ['/api/wardrobe/unlock', 'POST'],
+  ['/api/ranked/status', 'GET'],
+  ['/api/ranked/leaderboard', 'GET'],
 ])
 
 function cookie(name: string, value = '', seconds = 0) {
@@ -128,6 +136,7 @@ export class Auth {
   private starts = new RequestLimits(10, 0.1)
   private traffic = new RequestLimits(60, 5)
   private changes = new RequestLimits(24, 2)
+  private standings = new RequestLimits(8, 0.5)
   private origin: string
   private targets = new Set<string>([projectSite])
   private origins = new Set<string>()
@@ -138,7 +147,7 @@ export class Auth {
     private policy: Policy,
     env: NodeJS.ProcessEnv = process.env,
     request = fetch,
-    clock = Date.now,
+    readonly clock = Date.now,
   ) {
     this.attempts = new Grants(clock, 600_000)
     this.handoffs = new Grants(clock, 60_000)
@@ -172,7 +181,7 @@ export class Auth {
   }
 
   prune(now: number) {
-    for (const limit of [this.starts, this.traffic, this.changes]) limit.prune(now)
+    for (const limit of [this.starts, this.traffic, this.changes, this.standings]) limit.prune(now)
     for (const grants of [this.attempts, this.handoffs, this.rooms]) grants.prune()
   }
 
@@ -216,7 +225,11 @@ export class Auth {
     if (token) return () => auth.sessions.lookup(token)?.id
   }
 
-  async serve(req: IncomingMessage, res: ServerResponse) {
+  get accounts() {
+    return this.active?.accounts
+  }
+
+  async serve(req: IncomingMessage, res: ServerResponse, online?: Online) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Vary', 'Origin, Cookie, Authorization')
     const fail = (status: number) => reject(req, res, status)
@@ -227,7 +240,7 @@ export class Auth {
       const { origin } = req.headers
       if (
         req.method !== 'PUT' &&
-        !(req.method === 'POST' && path === '/auth/exchange') &&
+        !(req.method === 'POST' && (path === '/auth/exchange' || path.startsWith('/api/'))) &&
         (req.headers['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0)
       )
         return fail(413)
@@ -253,14 +266,16 @@ export class Auth {
         return fail(405)
       }
       const auth = this.active
-      if (!auth || !this.canonical(req)) {
-        if (path === '/auth/status') return reply(res, { enabled: false, user: null })
-        return fail(404)
-      }
-      if (req.method !== 'GET' && !origin) return fail(403)
       const ip = clientIp(req, this.policy.fly)
       const limited = this.traffic.check(ip)
       if (limited) return fail(limited)
+      if (!auth || !this.canonical(req)) {
+        if (path === '/auth/status') return reply(res, { enabled: false, user: null })
+        if (!auth && req.url === '/api/ranked/status' && online) return reply(res, await online.status())
+        if (!auth && req.url === '/api/ranked/leaderboard') return reply(res, { season: 1, top: [] })
+        return fail(404)
+      }
+      if (req.method !== 'GET' && !origin) return fail(403)
       if (path === '/auth/google' || path === '/auth/google/callback') {
         if (req.url!.length > 8192) return fail(400)
         const query = new URL(req.url!, this.origin).searchParams
@@ -312,6 +327,13 @@ export class Auth {
         })
       }
       if (user && expected !== undefined && expected !== user.id) return fail(401)
+      if (path.startsWith('/api/ranked/')) {
+        if (!user && (expected !== undefined || req.headers.authorization !== undefined)) return fail(401)
+        if (path === '/api/ranked/status') return online ? reply(res, await online.status(user?.id)) : fail(503)
+        const limited = this.standings.check(ip)
+        if (limited) return fail(limited)
+        return reply(res, await auth.accounts.leaderboard(user?.id))
+      }
       if (path === '/auth/logout') {
         if (origin !== this.origin && !token) return fail(401)
         if (token) await auth.sessions.revoke(token)
@@ -329,20 +351,34 @@ export class Auth {
       if (req.method === 'GET') return reply(res, { user, ...(await auth.accounts.read(user.id)) })
       const status = this.changes.check(user.id)
       if (status) return fail(status)
-      const data = await body(req, MAX_BYTES)
+      const migrate = path === '/api/profile/migrate'
+      const data = await body(req, path === '/api/profile' || migrate ? MAX_BYTES : 1024)
       if (typeof data === 'number') return fail(data)
+      if (!auth.sessions.lookup(token)) return fail(401)
+      if (path === '/api/rewards/claim') {
+        if (!validClaim(data, this.clock())) return fail(400)
+        const { limited, ...snapshot } = await auth.accounts.claim(user.id, data)
+        if (limited) return fail(429)
+        return reply(res, { user, ...snapshot })
+      }
       const { baseRevision, profile } = data
-      if (
-        !exact(data, 'baseRevision', 'profile') ||
-        typeof baseRevision !== 'number' ||
-        !Number.isSafeInteger(baseRevision) ||
-        baseRevision < 0
-      )
+      if (typeof baseRevision !== 'number' || !Number.isSafeInteger(baseRevision) || baseRevision < 0)
         return fail(400)
+      if (path === '/api/wardrobe/unlock') {
+        const { hero, look } = data
+        if (!exact(data, 'baseRevision', 'hero', 'look') || !HERO_IDS.includes(hero as HeroId) ||
+            !validLook(look) || Object.keys(look).some((key) => !['skin', ...SLOTS].includes(key))) return fail(400)
+        const { insufficient, conflict, ...snapshot } =
+          await auth.accounts.unlock(user.id, hero as HeroId, look, baseRevision)
+        if (insufficient) return fail(422)
+        return reply(res, { user, ...snapshot }, conflict ? 409 : 200)
+      }
+      // Local v1 saves predate online ownership. This one-time import can only
+      // initialize an empty account. No PUT can ever add an item or grant coins.
+      if (!exact(data, 'baseRevision', 'profile') || (migrate && baseRevision !== 0)) return fail(400)
       const save = decode(JSON.stringify(profile))
       if (!save) return fail(400)
-      if (!auth.sessions.lookup(token)) return fail(401)
-      const { conflict, ...snapshot } = await auth.accounts.write(user.id, save, baseRevision)
+      const { conflict, ...snapshot } = await auth.accounts.write(user.id, save, baseRevision, migrate)
       return reply(res, { user, ...snapshot }, conflict ? 409 : 200)
     } catch {
       if (!res.headersSent) fail(503)

@@ -63,7 +63,7 @@ export const privacyHTML = `<!doctype html>
         <h2>同步與登出</h2>
         <p>登入後，遊戲會合併本機與雲端存檔，並在裝置間同步金幣、段位、造型、備戰配置和近期戰績。遊戲透過 Cookie 或權杖維持登入狀態，最長 30 天。登出後會停止同步，回到訪客模式，並保留本機存檔。</p>
         <h2>其他人能看到什麼？</h2>
-        <p>多人戰報和戰績榜會顯示你的遊戲暱稱與戰績。登入後，戰報和戰績榜也會附上帳號代碼，讓你在不同裝置上的戰績歸入同一帳號。若尚未設定暱稱，遊戲會先填入 Google 顯示名稱，你可以隨時修改。語音播報可能會將暱稱傳給語音服務。</p>
+        <p>賽季天梯會顯示遊戲暱稱、英雄頭像、星數、勝負與最佳玩家次數。多人戰報與聚會戰績榜會顯示遊戲暱稱與戰績，登入後會附上帳號代碼，讓你在不同裝置上的戰績歸入同一帳號。若尚未設定暱稱，遊戲會先填入 Google 顯示名稱，你可以隨時修改。語音播報可能會將暱稱傳給語音服務。</p>
       </article>
       <article id="en" lang="en" aria-label="English">
         <p>You can play as a guest and save progress on this device. Cloud sync starts only when you consent to Google Sign-In.</p>
@@ -72,7 +72,7 @@ export const privacyHTML = `<!doctype html>
         <h2>Sync and sign-out</h2>
         <p>Signing in merges local and cloud saves and syncs coins, rank, skins, loadouts and recent match history across devices. A session cookie or token keeps you signed in for up to 30 days. Signing out stops sync and returns you to guest mode without deleting local saves.</p>
         <h2>What can others see?</h2>
-        <p>Multiplayer reports and leaderboards show your game nickname and results. When you sign in, they include your account ID to link results across devices. If you haven’t set a nickname, the game uses your Google display name by default. You can change it anytime. Voice services may receive your nickname for match commentary.</p>
+        <p>The season ladder shows your nickname, hero portrait, stars, wins, losses and MVP count. Multiplayer reports and party standings show nicknames and results. When you sign in, these reports and party standings include your game account ID to link results across devices. If you haven’t set a nickname, the game uses your Google display name by default. You can change it anytime. Voice services may receive your nickname for match commentary.</p>
       </article>
     </div>
   </main>

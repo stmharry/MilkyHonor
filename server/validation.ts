@@ -5,6 +5,7 @@ import {stages} from '../src/sim/augments.ts'
 import {allowSignal} from '../src/sim/signals.ts'
 import {replacements} from '../src/sim/items.ts'
 import {VERSION, type Command} from '../src/net/protocol.ts'
+import {playerName, queueMode, validCode as code, validMatchId} from '../src/net/wire.ts'
 
 type ObjectValue = Record<string,unknown>
 const record = (v:unknown):v is ObjectValue => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -13,13 +14,11 @@ const member = (list:readonly string[],x:unknown) => typeof x === 'string' && li
 const integer = (x:unknown,max:number) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= max
 const coordinate = (n:unknown) => typeof n === 'number' && Math.abs(n) <= 256
 const point = (p:unknown):p is Vec => record(p) && only(p,'x','z') && coordinate(p.x) && coordinate(p.z)
-const code = (s:unknown) => typeof s === 'string' && /^\d{4}$/.test(s)
+const preference = (v:unknown) => v === 'fill' || member(LANES,v)
 
 function pick(p:unknown,items:ReadonlySet<string>):p is PickConfig {
   return record(p) && only(p,'name','team','lane','hero','spell','bot','build','runes','skin',...SLOTS) &&
-    typeof p.name === 'string' && !!p.name.trim() && [...p.name].length <= 24 &&
-    !/[<>&\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200b\ufeff]/u.test(p.name) &&
-    /[^\p{Cf}\s]/u.test(p.name) &&
+    playerName(p.name) &&
     integer(p.team,1) && member(LANES,p.lane) && member(HERO_IDS,p.hero) && member(SPELLS,p.spell) &&
     (p.bot === undefined || p.bot === false) &&
     (p.build === undefined || (Array.isArray(p.build) && p.build.length <= 6 && p.build.every(x=>items.has(x)))) &&
@@ -61,6 +60,14 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
   if (!record(v) || v.v !== VERSION) return false
   const keys = (...fields:string[]) => only(v,'type','v',...fields)
   switch (v.type) {
+    case 'queue:join': case 'queue:party':
+      return keys('mode','pick','primary','secondary','allowBots','guestKey',...(v.type === 'queue:party' ? ['code'] : [])) &&
+        (v.guestKey === undefined || (v.mode === 'aram' && typeof v.guestKey === 'string' && /^[0-9a-f]{32}$/.test(v.guestKey))) &&
+        (v.code === undefined || code(v.code)) && queueMode(v.mode) && typeof v.allowBots === 'boolean' &&
+        preference(v.primary) && preference(v.secondary) && (v.primary !== v.secondary || v.primary === 'fill') &&
+        pick(v.pick,items) && !('bot' in v.pick)
+    case 'queue:ready': return keys('matchId','accept') && validMatchId(v.matchId) && typeof v.accept === 'boolean'
+    case 'queue:start': case 'queue:cancel': case 'queue:resume': return keys()
     case 'spectate': return keys('code','delay') && (v.code === undefined || code(v.code)) &&
       (v.delay === undefined || v.delay === 10 || v.delay === 0)
     case 'create': return keys('mode','pick','difficulty') && member(MODES,v.mode) && pick(v.pick,items) &&

@@ -1,3 +1,4 @@
+import { openPractice } from './match-hub.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 import { chooseField, fieldOn, fieldValue, noNative, options } from './fields.mjs'
@@ -127,7 +128,7 @@ await playTest(
     await screen('wardrobe')
     await tap('.mh-wardrobe .close')
     assert.equal(await page.locator('input[type=file]').count(), 0)
-    await tap('[data-act=draft]')
+    await openPractice(page)
     await tap('.bp [data-card=egg]')
     const rankedAI = find('.bp [name=difficulty]')
     assert.equal(await fieldValue(rankedAI),'novice')

@@ -5,6 +5,7 @@ import { InstallOffer } from './install-offer.ts'
 import { downloading, loadingProgress, type Loading, type Route } from './loading.ts'
 import type { Meta } from './meta/index.ts'
 import type { LobbyEntry, PartyReturn, RoomSetup } from './net/api.ts'
+import type { QueueMode } from './net/queue-types.ts'
 import { offline, type UpdateNotice } from './offline.ts'
 import { prefs } from './prefs.ts'
 import { milestone } from './release.ts'
@@ -15,6 +16,7 @@ import type { Draft } from './ui/draft.ts'
 import { watchPads } from './ui/gamepad.ts'
 import type { Home } from './ui/home.ts'
 import type { Lobby } from './ui/lobby.ts'
+import type { Matchmaking } from './ui/matchmaking.ts'
 import { portrait } from './ui/words.ts'
 import { Sound } from './view/audio.ts'
 import type { Showcase } from './view/showcase.ts'
@@ -172,6 +174,9 @@ function start() {
   let showcase: Showcase | undefined
   let match: ReturnType<typeof import('./match.ts').mountMatch> | undefined
   let lobby: Lobby | undefined
+  let queue: Matchmaking | undefined
+  let refreshSeat: (() => void) | undefined
+  let queueRequest = 0
   let cast: Broadcast | undefined
   let ranking: Draft | AramDraft | undefined
   let lost = false,
@@ -319,6 +324,9 @@ function start() {
         checkBuild: updates.check,
         spectate: () => spectate(false),
         draft,
+        queue: findMatch,
+        resume: () => findMatch('ranked', false, true),
+        onlineStars: () => meta.season,
         meta: (tab) => {
           const fromHub = home!.inHub
           home!.hide()
@@ -330,6 +338,10 @@ function start() {
       const result = loginReturn
       loginReturn = undefined
       meta.startAccount(result)
+      refreshSeat = meta.observeSeat((active) => home?.reconnect(active))
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && document.body.dataset.page === 'home') refreshSeat?.()
+      })
       home.offline = offlineReady
       if (room) {
         meta.lang = prefs.lang
@@ -356,12 +368,16 @@ function start() {
     sound.play(false)
     if (!home) return players()
     if (hub) home.hub(entry)
-    else home.draw()
+    else {
+      home.draw()
+      refreshSeat?.()
+    }
     loading = false
     splash()
   }
 
   function change(page: string, hideStage = true) {
+    cancelQueue()
     cleanup()
     home?.hide()
     document.body.dataset.page = page
@@ -371,7 +387,46 @@ function start() {
     }
   }
 
+  function cancelQueue() {
+    queueRequest++
+    queue?.stop()
+  }
+
+  async function findMatch(mode: QueueMode, party = false, resume = false) {
+    const key = ++queueRequest
+    try {
+      const { Matchmaking } = await import('./ui/matchmaking.ts')
+      if (key !== queueRequest || !home) return
+      queue ??= new Matchmaking({
+        lane: () => home!.lane,
+        pick: (queue, lane) => ({
+          ...meta.loadout(prefs.hero, queue === 'ranked' ? 'classic' : 'aram', lane),
+          name: prefs.name, hero: prefs.hero, lane, spell: prefs.spell, team: 0,
+        }),
+        practice: draft,
+        refresh: () => refreshSeat?.(),
+        chime: () => sound.effects.play('draw'),
+        toast,
+        check: updates.check,
+        enter: (Lobby, returning) => {
+          // Adopt the occupied connection before the next socket message.
+          transition++
+          loading = false
+          splash()
+          for (const el of document.querySelectorAll<HTMLDialogElement>('dialog[open]:not(.rotate-view)')) el.close()
+          updates.playing(true)
+          mountRoom(Lobby, returning)
+        },
+      })
+      queue.open(mode, party, resume)
+    } catch {
+      cancelQueue()
+      toast(tx(prefs.lang, '配對載入失敗', 'Could not load matchmaking', '匹配加载失败'))
+    }
+  }
+
   function draft() {
+    cancelQueue()
     updates.playing(true)
     void enter('draft', import('./ui/draft.ts'), ({ Draft }) => {
       change('draft', false)
@@ -385,6 +440,7 @@ function start() {
     })
   }
   function spectate(direct: boolean) {
+    cancelQueue()
     menu.hidden = true
     const broadcast = initial.broadcast ?? import('./broadcast/index.ts')
     void enter('broadcast', broadcast, ({ Broadcast }) => {
@@ -405,6 +461,7 @@ function start() {
   }
   function rooms(returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry) {
     if (milestone < 5) return
+    cancelQueue()
     void enter(
       'lobby',
       import('./ui/lobby.ts'),
@@ -413,7 +470,7 @@ function start() {
     )
   }
   function mountRoom(Room: typeof Lobby, returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry) {
-    const fromHub = home?.inHub
+    const fromHub = !returning?.matched && home?.inHub
     change('lobby')
     sound.play(false)
     lobby = new Room(panels, {
@@ -433,11 +490,12 @@ function start() {
       prep: (id, mode, done, lane) => meta.open('prep', id, done, mode, lane),
       quickLook: (id, done) => meta.quickLook(id, done),
       closeLook: () => meta.closeLook(),
-      play: (session) => launch(session),
+      play: (session) => launch(session, undefined, returning?.matched?.room),
       exit: fromHub ? battlefields : back,
     })
   }
   function solo(options: Options) {
+    cancelQueue()
     if (options.mode !== 'aram') return launch(undefined, options)
     updates.playing(true)
     void enter('draft', import('./ui/aram-draft.ts'), ({ AramDraft }) => {
@@ -451,7 +509,7 @@ function start() {
       })
     })
   }
-  function launch(remote: Session | undefined, options?: Options) {
+  function launch(remote: Session | undefined, options?: Options, matched?: { queue?: QueueMode; matchId?: string }) {
     if (loading && !remote) return
     updates.playing(true)
     change('battle')
@@ -465,7 +523,7 @@ function start() {
       remote?.arena.mode ?? options!.mode,
       Promise.all([import('./match.ts'), game]),
       async ([{ mountMatch }, session], loading) => {
-        if (armed()) session.setBoost?.(true)
+        if (!matched && armed()) session.setBoost?.(true)
         match = mountMatch({
           loading,
           host,
@@ -479,14 +537,17 @@ function start() {
           canHear: () => !document.hidden && !lost,
           finish: (frame, gold) => {
             sound.heroes.reset()
-            // Profile.finish commits the reward and history synchronously.
+            // Matched games have no private lobby to return to.
             meta.result(
               frame,
               session.id,
               !!options?.ranked,
               back,
               () => {
-                if (options?.ranked) draft()
+                if (matched?.queue) {
+                  back()
+                  void findMatch(matched.queue)
+                } else if (options?.ranked) draft()
                 else if (options?.mode === 'aram') solo({ ...home!.options(), mode: 'aram' })
                 else if (options) {
                   // Rematch the actual bot even after a random draw. Returning
@@ -497,6 +558,8 @@ function start() {
                 } else rooms(remote?.takeParty?.())
               },
               gold,
+              !!remote && !remote.externalRoom,
+              matched?.queue === 'ranked' ? matched.matchId : undefined,
             )
             updates.playing(false)
           },

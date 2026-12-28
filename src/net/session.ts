@@ -20,6 +20,7 @@ const immobilized = ['stun', 'airborne', 'root', 'stasis', 'taunt', 'fear'] as c
 export class OnlineSession implements Session {
   readonly id: number
   readonly arena: Arena
+  externalRoom = false
   rttMs?: number
   reconnecting = false
   takeParty?: Session['takeParty']

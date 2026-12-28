@@ -1,4 +1,4 @@
-import { HERO_IDS, type HeroId } from '../sim/types.ts'
+import { HERO_IDS, SLOTS, type HeroId } from '../sim/types.ts'
 import { defaults, maxHistory, type Match, type Save, type SavedLoadout } from './profile.ts'
 
 function mergeLoadout(hero: HeroId, local: SavedLoadout, cloud: SavedLoadout) {
@@ -41,13 +41,51 @@ export function mergeSaves(local: Save, cloud: Save | null): Save {
     if (mine) mergeLoadout(hero, mine, theirs)
     else merged.heroes[hero] = theirs
   }
+  merged.history = mergeHistory(merged.history, other.history)
+  return merged
+}
+
+function mergeHistory(local: Match[], cloud: Match[]) {
   const history = new Map<string, Match>()
-  for (const match of [...merged.history, ...other.history]) {
+  for (const match of [...local, ...cloud]) {
     const key = [match.at, match.hero, match.mode].join('/')
     if (!history.has(key)) history.set(key, match)
   }
-  merged.history = [...history.values()]
+  return [...history.values()]
     .sort((a, b) => b.at - a.at || compare(a.hero, b.hero) || compare(a.mode, b.mode))
     .slice(0, maxHistory)
+}
+
+// Replay only changes since the shared save. Choosing a default preset, clearing
+// an accessory and losing practice stars are all intentional edits.
+export function rebaseSave(local: Save, base: Save, cloud: Save): Save {
+  const merged = structuredClone(cloud)
+  if (local.stars !== base.stars || local.protection !== base.protection) {
+    merged.stars = local.stars
+    merged.protection = local.protection
+  }
+  for (const hero of HERO_IDS) {
+    const mine = local.heroes[hero]
+    const before = base.heroes[hero]
+    if (JSON.stringify(mine) === JSON.stringify(before)) continue
+    if (!mine) {
+      delete merged.heroes[hero]
+      continue
+    }
+    const prior: SavedLoadout = before ?? defaults(hero)
+    const next: SavedLoadout = (merged.heroes[hero] ??= defaults(hero))
+    for (const key of ['build', 'runes', 'preset', 'skin', ...SLOTS] as const) {
+      if (JSON.stringify(mine[key]) === JSON.stringify(prior[key])) continue
+      if (mine[key] === undefined) delete next[key]
+      else Object.assign(next, { [key]: structuredClone(mine[key]) })
+    }
+  }
+  if (JSON.stringify(local.history) !== JSON.stringify(base.history)) {
+    const mine = structuredClone(local.history)
+    merged.history =
+      JSON.stringify(cloud.history) === JSON.stringify(base.history)
+        ? mine
+        : mergeHistory(mine, merged.history)
+  }
   return merged
 }

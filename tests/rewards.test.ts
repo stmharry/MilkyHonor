@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { accountHost } from '../src/account-types.ts'
+import { AccountAPI } from '../src/meta/account-api.ts'
+import { Profile, SAVE_KEY, type Receipt } from '../src/meta/profile.ts'
+import { reward, Rewards, takeReward } from '../src/meta/rewards.ts'
+import type { Claim } from '../src/progression.ts'
+
+const user = { id: 'a'.repeat(24), name: 'Test Player', picture: '' }
+const ranked = {
+  season: 1,
+  stars: 2,
+  peakStars: 3,
+  protection: 40,
+  mmr: 990,
+  wins: 3,
+  losses: 2,
+  streak: 0,
+  mvps: 1,
+  cooldownUntil: 0,
+}
+const queues = { ranked: 4, aram: 6 }
+const row = { name: 'Mint', position: 1, avatar: 'frog', stars: 2, wins: 3, losses: 2, mvps: 1 }
+const result = (won = true) =>
+  ({
+    match: { at: Date.now(), seconds: 60, mode: 'duel', hero: 'frog', won, reward: won ? 100 : 50 },
+  }) as Receipt
+
+function browser(t: TestContext, href = accountHost) {
+  const storage = () => {
+    const map = new Map<string, string>()
+    return {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => map.set(k, v),
+      removeItem: (k: string) => map.delete(k),
+    }
+  }
+  const localStorage = storage()
+  const redirects: string[] = []
+  const location = { href, assign: (url: string) => redirects.push(url) }
+  const window = Object.assign(new EventTarget(), { localStorage })
+  const globals = {
+    location,
+    window,
+    localStorage,
+    sessionStorage: storage(),
+    matchMedia: () => ({ matches: false }),
+  }
+  for (const [key, value] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+    t.after(() => {
+      if (prior) Object.defineProperty(globalThis, key, prior)
+      else Reflect.deleteProperty(globalThis, key)
+    })
+  }
+  return { ...globals, redirects }
+}
+
+async function until(done: () => boolean) {
+  for (let i = 0; i < 30 && !done(); i++) await new Promise((resolve) => setImmediate(resolve))
+  assert.ok(done())
+}
+
+test('public queue reads stay anonymous on unsupported hosts and reject malformed or private projections', async (t) => {
+  const { sessionStorage } = browser(t)
+  sessionStorage.setItem('honor-of-milky.tab.v1', 'a'.repeat(43) + '.' + 'b'.repeat(43))
+  const api = new AccountAPI(new URL('https://example.github.io/game/?server=wss://elsewhere.test'))
+  let payload: unknown = { queues }
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(new URL(url).origin, 'https://example.github.io')
+    assert.equal(init.credentials, 'omit')
+    assert.equal(new Headers(init.headers).has('Authorization'), false)
+    return Response.json(payload)
+  })
+  assert.deepEqual(await api.rankedStatus(), { queues })
+  for (payload of [
+    { queues, activeMatchCode: 1234 },
+    { queues: { ...queues, ranked: -1 } },
+    { queues, ranked: { ...ranked, mmr: 6000 } },
+  ])
+    await assert.rejects(api.rankedStatus(), { status: 422 })
+  payload = { season: 1, top: [row], me: { ...row, position: 55 } }
+  assert.deepEqual(await api.leaderboard(), payload)
+  for (const invalid of [
+    { name: 'test@test' },
+    { sub: 'private' },
+    { avatar: 'missing' },
+    { wins: 1.5 },
+    { position: 0 },
+  ]) {
+    payload = { season: 1, top: [{ ...row, ...invalid }] }
+    await assert.rejects(api.leaderboard(), { status: 422 })
+  }
+})
+
+test('signed outboxes are bounded, account-scoped and carry only valid claim fields', (t) => {
+  browser(t)
+  const queue = new Rewards(user.id)
+  const match = result().match
+  assert.equal(reward({ ...match, seconds: 14 }), undefined)
+  assert.equal(reward({ ...match, at: Date.now() - 8 * 86400_000 }), undefined)
+  const claim = reward(match)!
+  queue.add(claim)
+  queue.add(claim)
+  assert.deepEqual(new Rewards(user.id).next(), claim)
+  assert.equal(new Rewards('b'.repeat(24)).next(), undefined)
+  queue.remove(claim.id)
+  assert.equal(queue.next(), undefined)
+  for (let i = 0; i < 33; i++) queue.add({ ...claim, id: String(i).padStart(16, '0') })
+  assert.equal(queue.next()?.id, '0000000000000001')
+})
+
+test('production gates at boot, remembers enabled offline and honors an explicit local opt-out', async (t) => {
+  const { location } = browser(t)
+  const { account } = await import('../src/meta/account.ts')
+  let enabled = true,
+    offline = true
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (offline) throw Error('offline')
+    return Response.json({ enabled, user: null })
+  })
+  const profile = new Profile()
+  account.start(profile)
+  assert.equal(profile.managed, true)
+  location.href = 'http://localhost:7865/'
+  offline = false
+  account.start(profile)
+  await until(() => account.state.enabled)
+  offline = true
+  account.start(profile)
+  assert.equal(profile.managed, true)
+  offline = enabled = false
+  account.start(profile)
+  await until(() => !profile.managed)
+  assert.equal(account.state.enabled, false)
+})
+
+test('only the result CTA carries the latest guest reward through a successful callback, then signed solo retries use the same ID', async (t) => {
+  const { redirects, location, localStorage } = browser(t, 'https://game.example.test/')
+  const { account } = await import('../src/meta/account.ts')
+  const profile = new Profile()
+  let signed = false
+  let revision = 1
+  const save = { ...profile.save, coins: 480 }
+  const claims: Claim[] = []
+  const change = { id: 'match'.repeat(4), delta: 1, bonus: 15, protected: false, afk: false }
+  let settled = false
+  const snapshot = () => ({
+    user,
+    profile: save,
+    revision,
+    updatedAt: 42,
+    ranked,
+    welcomeGranted: true,
+    lastRanked: settled ? change : undefined,
+  })
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/auth/status')) return Response.json({ enabled: true, user: signed ? user : null })
+    assert.equal(new Headers(init.headers).get('X-Milky-Account'), user.id)
+    if (url.endsWith('/api/rewards/claim')) {
+      claims.push(JSON.parse(String(init.body)))
+      if (claims.length === 2) throw Error('offline')
+      save.coins += claims.at(-1)!.won ? 100 : 50
+      revision++
+    }
+    return Response.json(snapshot())
+  })
+  account.start(profile)
+  await new Promise((resolve) => setImmediate(resolve))
+  account.afterMatch(result(), false)
+  account.signIn()
+  await until(() => redirects.length === 1)
+  assert.equal(takeReward(), undefined)
+  account.start(profile)
+  await new Promise((resolve) => setImmediate(resolve))
+  account.afterMatch(result(), false)
+  account.afterMatch(result(false), true)
+  account.claimAndSignIn()
+  account.claimAndSignIn()
+  await until(() => redirects.length === 2)
+  signed = true
+  account.start(profile, 'done')
+  await until(() => profile.save.coins === 530)
+  assert.equal(claims.length, 1)
+  assert.equal(claims[0].won, false)
+  assert.deepEqual(Object.keys(claims[0]).sort(), ['at', 'hero', 'id', 'mode', 'seconds', 'won'])
+  assert.equal(takeReward(), undefined)
+  const solo = result()
+  account.afterMatch(solo, false)
+  account.afterMatch(solo, false)
+  await until(() => claims.length === 2)
+  assert.deepEqual(new Rewards(user.id).next(), claims[1])
+  const reloaded = new Profile(localStorage)
+  account.start(reloaded)
+  await until(() => reloaded.save.coins === 630)
+  assert.equal(claims.length, 3)
+  assert.deepEqual(claims[2], claims[1])
+  assert.equal(new Rewards(user.id).next(), undefined)
+  settled = true
+  revision++
+  account.afterMatch({ ...result(), onlineId: change.id }, true)
+  await account.sync()
+  assert.deepEqual(account.lastRanked, change)
+  assert.equal(claims.length, 3)
+  location.href = 'file:///offline.html'
+  account.start(reloaded)
+})
+
+test('mutations validate the account, ranked metadata and revision, and legacy requires a prior empty GET', async (t) => {
+  browser(t)
+  const api = new AccountAPI(new URL(accountHost))
+  const profile = new Profile().save
+  const initial = { user, profile: null, revision: 0, updatedAt: 0 }
+  const current = { user, profile, revision: 1, updatedAt: 10, ranked, welcomeGranted: true }
+  let payload: object = initial
+  const bodies: object[] = []
+  const writes: string[] = []
+  let status = 200
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(new Headers(init.headers).get('X-Milky-Account'), user.id)
+    if (init.body) {
+      bodies.push(JSON.parse(String(init.body)))
+      writes.push(init.method + ' ' + new URL(url).pathname)
+    }
+    return Response.json(payload, { status })
+  })
+  const cloud = api.transport(user.id, () => true)
+  await cloud.read()
+  payload = current
+  await cloud.write(profile, 0)
+  await cloud.write(profile, 1)
+  assert.deepEqual(writes, ['POST /api/profile/migrate', 'PUT /api/profile'])
+  assert.deepEqual(bodies, [
+    { profile, baseRevision: 0 },
+    { profile, baseRevision: 1 },
+  ])
+  status = 409
+  assert.equal((await api.unlock(user.id, 'frog', { skin: 'mint' }, 0)).conflict, true)
+  assert.deepEqual(bodies.at(-1), { hero: 'frog', look: { skin: 'mint' }, baseRevision: 0 })
+  status = 200
+  payload = { ...current, user: { ...user, id: 'b'.repeat(24) } }
+  await assert.rejects(api.claim(user.id, reward(result().match)!), { status: 401 })
+  for (const invalid of [
+    { ranked: {} },
+    { ranked: { ...ranked, streak: -1 } },
+    { welcomeGranted: 1 },
+    { lastRanked: { delta: 1 } },
+    { revision: -1 },
+  ]) {
+    payload = { ...current, ...invalid }
+    await assert.rejects(api.unlock(user.id, 'frog', { skin: 'mint' }, 1), { status: 422 })
+  }
+})
+
+test('a stale purchase retries on the new balance, serializes taps, and ignores a response after logout', async (t) => {
+  browser(t, 'https://game.example.test/')
+  const { account } = await import('../src/meta/account.ts')
+  const profile = new Profile()
+  let revision = 1
+  let save = { ...profile.save, coins: 480 }
+  const revisions: number[] = []
+  let release!: () => void
+  const hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/auth/status')) return Response.json({ enabled: true, user })
+    if (url.endsWith('/auth/logout')) return Response.json({ ok: true })
+    let status = 200
+    if (url.endsWith('/api/wardrobe/unlock')) {
+      const { baseRevision, look } = JSON.parse(String(init.body))
+      revisions.push(baseRevision)
+      if (revisions.length === 1) {
+        status = 409
+        save.coins += 100
+      } else {
+        if (revisions.length === 3) await hold
+        save.coins -= 200
+        save.owned.push(look.skin)
+      }
+      revision++
+    } else if (init.method === 'PUT') {
+      save = JSON.parse(String(init.body)).profile
+      revision++
+    }
+    return Response.json(
+      { user, profile: save, revision, updatedAt: 42, ranked, welcomeGranted: true },
+      { status },
+    )
+  })
+  account.start(profile)
+  await until(() => account.state.phase === 'synced')
+  assert.deepEqual(account.ranked, ranked)
+  const purchase = account.unlock('frog', { skin: 'mint' })
+  assert.equal(await account.unlock('frog', { skin: 'mint' }), false)
+  assert.equal(await purchase, true)
+  assert.deepEqual(revisions, [1, 2])
+  assert.equal(profile.save.coins, 380)
+  assert.equal(profile.loadout('frog').skin, 'mint')
+  const late = account.unlock('frog', { skin: 'roast' })
+  await until(() => revisions.length === 3)
+  await account.signOut()
+  release()
+  assert.equal(await late, false)
+  assert.equal(account.ranked, undefined)
+  assert.deepEqual(profile.save.owned, ['classic'])
+  assert.equal(profile.save.coins, 180)
+})
+
+test('only the first Google account can seed its empty ledger from the original guest wardrobe', async (t) => {
+  const { localStorage } = browser(t, 'https://game.example.test/')
+  const { account } = await import('../src/meta/account.ts')
+  const guest = { ...new Profile().save, coins: 800, stars: 7, owned: ['classic', 'mint'] }
+  localStorage.setItem(SAVE_KEY, JSON.stringify(guest))
+  const profile = new Profile()
+  let player = user
+  const writes: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/auth/status')) return Response.json({ enabled: true, user: player })
+    if (url.endsWith('/auth/logout')) return Response.json({ ok: true })
+    if (init.method === 'GET')
+      return Response.json({ user: player, profile: null, revision: 0, updatedAt: 0 })
+    writes.push(new URL(url).pathname)
+    const { profile } = JSON.parse(String(init.body))
+    profile.coins = 480
+    return Response.json({ user: player, profile, revision: 1, updatedAt: 42, welcomeGranted: true })
+  })
+  account.start(profile)
+  await until(() => account.state.phase === 'synced')
+  assert.equal(profile.save.stars, 7)
+  assert.deepEqual(profile.save.owned, guest.owned)
+  assert.equal(profile.save.coins, 480)
+  await account.signOut()
+  player = { ...user, id: 'b'.repeat(24) }
+  account.start(profile)
+  await until(() => account.state.phase === 'synced')
+  assert.deepEqual(writes, ['/api/profile/migrate', '/api/profile'])
+  assert.equal(profile.save.stars, 0)
+  assert.deepEqual(profile.save.owned, ['classic'])
+  await account.signOut()
+})

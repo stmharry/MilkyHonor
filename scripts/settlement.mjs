@@ -1,3 +1,4 @@
+import { openPractice } from './match-hub.mjs'
 // Test-only entry point, served inside a single isolated Chromium context.
 // Accelerate just the simulation and give the local seat to the actual AI.
 // The production client ships with no test code or force-win command.
@@ -52,7 +53,7 @@ await playTest(
     await p.goto(site)
     await ready(p)
     const press = (sel) => p.locator(sel).first().tap()
-    await press('[data-act=draft]')
+    await openPractice(p)
     await press('[data-card=tea]')
     await press('[data-confirm=ban]')
     await press('[data-confirm=pick]')
