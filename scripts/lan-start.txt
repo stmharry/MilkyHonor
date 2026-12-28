@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-房間使用通訊協定 v14。請一起更新主機、手機與觀戰頁，2.9.0 以前的版本無法加入。
+房間使用通訊協定 v15。請一起更新主機、手機與觀戰頁，2.10.0 以前的版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 區網 IP、Bonjour 與 Tailscale 主機名稱可直接連線。自訂內網網域可設定 MILKY_HOSTS。
 內含十四首配樂與九位英雄的五十四段語音，離線可用。設定中的「英雄語音」與電視播報分開控制。
@@ -18,7 +18,8 @@ MacBook Pro · 同桌對戰
    房主可調整難度，在禁選或發牌前切換戰場。換圖後房號不變，請重新準備。結算按「再來一局」會回到同一房間。
    單中大亂鬥先選隊伍、座位並準備。房主發牌後可重抽兩次，免費交換候補。再次準備後開戰。
    單挑、峽谷、大亂鬥分別有 3、5、7 秒備戰時間。
-   大亂鬥 3、7、11、15 級點「抽強化」三選一。連線可保留，陣亡展開，重生收起。
+   大亂鬥 3、7、11、15 級點「抽強化」三選一。按「重抽」或 4 換整手牌，每局兩次。
+   陣亡時自動展開，重生時保留展開或收起的狀態。
    每 500 蛙幣可在商店多疊一頂帽子，不佔裝備格。
    備戰可選四套出裝方案。局內點左側金幣進入「出裝」，可切換「高吸血續航」或「斷療」。
    滿六格點選舊裝可補差額換裝。點右上角 ✕ 或商店外可關閉商店。
@@ -53,8 +54,8 @@ MacBook Pro · 同桌對戰
 English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
-folder separately. Room protocol v14 requires updating the host, phones
-and TV together. Reload every device after restart. Clients older than 2.9.0
+folder separately. Room protocol v15 requires updating the host, phones
+and TV together. Reload every device after restart. Clients older than 2.10.0
 cannot join.
 
 IP addresses, Bonjour and Tailscale names work by default. For a private
@@ -82,8 +83,9 @@ two rerolls and free team bench swaps. Pick a spell and ready up again to play.
 Trade before leaving base each life or while dead. Gather at glowing shrines
 to share healing. The fountain does not heal, and recall is disabled.
 Shop for 3 seconds in Duel, 5 in Classic and 7 in ARAM before the gate opens.
-Tap Draw at levels 3, 7, 11 and 15. Unchosen cards open on death and fold
-on respawn. U or D-pad Left opens them. A Cappa Milkshake adds a permanent
+Tap Draw at levels 3, 7, 11 and 15. U or D-pad Left opens a hand.
+Reroll or press 4 to replace all three cards twice per match. Death opens
+the hand. Respawn keeps it open or folded. A Cappa Milkshake adds a permanent
 hat for 500 gold. You can keep stacking hats even with all six slots full.
 
 On the Mac, watch at http://localhost:7865/?spectate=1 or use the printed

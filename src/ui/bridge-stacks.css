@@ -1,0 +1,147 @@
+/* Keep the existing board and TV slot size, even on the two portrait rails. */
+.ma-loadout [data-card] {
+  position: relative;
+  min-width: 0;
+}
+.ma-loadout [data-card]:has(.ma-stack) .ma-sigil {
+  position: absolute;
+  top: 3%;
+  height: 58%;
+  width: 88%;
+}
+.ma-loadout .ma-stack {
+  position: absolute;
+  bottom: 0;
+  line-height: 1;
+  font-size: 0.79em;
+  color: var(--ui-paper);
+  text-shadow:
+    0 1px 1px var(--ui-well),
+    0 -1px 1px var(--ui-well);
+  transform: scaleX(var(--count-scale, 1));
+}
+.bc-hero .ma-loadout .ma-stack {
+  font-size: 0.72em;
+}
+
+/* The sigils keep their visual footprint. The full height of the name and
+   sigil rows accepts a tap, without covering equipment or blocking a swipe. */
+.mh-aram .mh-player button.ma-loadout {
+  position: relative;
+  justify-content: flex-start;
+  height: var(--tap);
+  margin-top: calc(1.65em - var(--tap));
+  padding-top: calc(var(--tap) - 1.65em);
+  font-size: 12px;
+  touch-action: pan-y;
+}
+.mh-aram .mh-player .ma-loadout::after {
+  content: '';
+  flex: none;
+  width: 0.4em;
+  height: 0.4em;
+  margin: 0 0.2em 0.2em;
+  color: var(--ui-jade);
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  rotate: 45deg;
+}
+.mh-aram .mh-player .ma-loadout[aria-expanded='true']::after {
+  rotate: 225deg;
+  margin-bottom: -0.2em;
+}
+.mh-aram .mh-player:has([aria-expanded='true']) {
+  outline: 1px solid var(--ui-jade);
+  outline-offset: -1px;
+}
+.mh-content:has(#ma-bonuses:not([hidden])) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+#ma-bonuses {
+  display: flex;
+  align-items: baseline;
+  gap: 0.65em;
+  padding: 0.45em 0.75em;
+  color: var(--ui-paper);
+  background: var(--ui-well);
+  border-top: 1px solid var(--ui-rule);
+  max-height: 30dvh;
+  overflow: auto;
+  touch-action: pan-y;
+}
+#ma-bonuses bdi {
+  flex: none;
+  max-width: 24%;
+  color: var(--ui-jade);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The combat strip is read-only. Leave aiming and camera touches on the field. */
+.ma-live {
+  position: absolute;
+  top: calc(var(--top) + var(--below-tools));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  display: flex;
+  gap: 3px;
+  font-size: clamp(11px, 1.6dvh, 14px);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.mh-aram:has(.ma-live:not(:empty)) .mh-statuses {
+  top: calc(var(--top) + var(--below-tools) + 1.5rem + 6px);
+}
+.mh-aram:has(.mh-announcement > div, .mh-opening:not([hidden]), .ma-stage[data-down]) .ma-live,
+.ma-live:empty {
+  display: none;
+}
+.ma-live [data-card] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  line-height: 1;
+  color: var(--ui-rarity-common);
+  background: var(--ui-glass-pill);
+  border: 1px solid currentColor;
+  border-radius: var(--ui-badge-radius);
+}
+.ma-live [data-rank='gold'] {
+  color: var(--ui-gold);
+}
+.ma-live [data-rank='prismatic'] {
+  color: var(--ui-jade);
+}
+.ma-live .ma-sigil {
+  width: 1.25em;
+  height: 1.25em;
+}
+.ma-live .ma-stack {
+  color: var(--ui-paper);
+  font-weight: 800;
+}
+/* On shallow phones five portraits occupy one row. Pack a full four-card
+   build into the pocket between that row and the shrine timer. */
+@media (orientation: landscape) and (max-height: 359px) and (min-width: 550px) {
+  .mh-aram:has(.mh-locks [data-lock]:nth-child(4)) .ma-live {
+    left: calc(var(--left) + var(--supply-width) + 2px);
+    right: calc(var(--right) + var(--lock-size) * 5 + 18px);
+    transform: none;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 2px;
+    font-size: 10px;
+  }
+  .ma-live [data-card] {
+    padding: 2px;
+    gap: 1px;
+  }
+  .ma-live .ma-sigil {
+    width: 1em;
+    height: 1em;
+  }
+}

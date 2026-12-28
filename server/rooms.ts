@@ -113,6 +113,7 @@ function actionGroup(action: Action) {
     case 'push':
       return 'basic'
     case 'augment':
+    case 'reroll':
     case 'buy':
     case 'sell':
     case 'swap':

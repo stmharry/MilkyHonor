@@ -1,7 +1,7 @@
 import {DIFFICULTIES, HERO_IDS, LANES, LOOK_SLOTS, MODES, RUNES, SPELLS} from '../src/sim/types.ts'
 import {validLook} from '../src/sim/looks.ts'
 import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
-import {stages} from '../src/sim/augments.ts'
+import {REROLLS, stages} from '../src/sim/augments.ts'
 import {allowSignal} from '../src/sim/signals.ts'
 import {replacements} from '../src/sim/items.ts'
 import {VERSION, type Command} from '../src/net/protocol.ts'
@@ -30,7 +30,9 @@ function action(a:unknown,items:ReadonlySet<string>) {
   if (!record(a) || (a.target !== undefined && !integer(a.target,0x7fffffff)) ||
       (a.aim !== undefined && !point(a.aim))) return false
   switch (a.type) {
-    case 'augment': return only(a,'type','level','slot') && integer(a.slot,2) && stages.some(s=>s.level===a.level)
+    case 'augment': return only(a,'type','level','slot','roll') && integer(a.slot,2) &&
+      (a.roll === undefined || integer(a.roll,REROLLS)) && stages.some(s=>s.level===a.level)
+    case 'reroll': return only(a,'type','level','roll') && integer(a.roll,REROLLS-1) && stages.some(s=>s.level===a.level)
     case 'skill': return only(a,'type','slot','target','aim') && integer(a.slot,2)
     case 'spell': case 'active': case 'attack': case 'last': case 'push':
       return only(a,'type','target','aim')

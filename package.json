@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.9.1",
+  "version": "2.10.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -110,6 +110,7 @@
     "measure:mix": "node --import tsx scripts/measure-mix.mjs",
     "test:halftime": "node --import tsx scripts/halftime.mjs",
     "test:history-restart": "node --import tsx scripts/history-restart.mjs",
+    "test:augments": "node --import tsx scripts/augment-play.mjs",
     "test:bridge": "node --import tsx scripts/bridge.mjs",
     "test:brawl": "node --import tsx scripts/brawl.mjs",
     "test:aram-party": "node --import tsx scripts/aram-party.mjs",

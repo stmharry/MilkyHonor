@@ -174,6 +174,139 @@ test('ARAM choices are public picks only, with actual stacked counts past the re
   }
 })
 
+test('Prismatic calls explain the chosen card briefly without reading the hand or rerolls', () => {
+  for (const l of languages) {
+    for (const [card, detail] of [
+      ['tapDancer', tr(l, ['移速', 'feet', '移速'])],
+      ['symphony', tr(l, ['十二層', 'twelve stacks', '十二层'])],
+      ['curse', tr(l, ['三層', 'Three curse stacks', '三层'])],
+      ['conduit', tr(l, ['每燒', 'burn tick', '每烧'])],
+      ['goliath', '45%'],
+      ['mysticPunch', '18%'],
+      ['gauntlet', '155%'],
+      ['glassCannon', '28%'],
+      ['drawSword', '2.4'],
+      ['dashing', tr(l, ['一秒半', 'second and a half', '一秒半'])],
+    ] as const) {
+      const { a, at } = desk('aram', l)
+      for (const key of ['offer', 'rerolls'])
+        Object.defineProperty(a, key, { get: () => assert.fail('private draft') })
+      at(100)
+      a.augments = [card]
+      const call = at(101, 3, true, 'analyst')!
+      check(call, 'augment', 'Kai', tr(l, augments[card].name), detail)
+      assert.ok(call.spoken!.length > call.body.length && call.spoken!.length <= 130)
+      assert.equal(call.mood, 'analytic')
+    }
+    const { a, at } = desk('aram', l)
+    at(100)
+    a.augments = ['glassCannon']
+    const dry = at(101, 3, true, 'deadpan')
+    check(dry, 'augment', tr(l, ['保險', 'warranty', '保险']))
+    assert.equal(dry?.mood, 'dry')
+  }
+})
+
+test('public milestones use the current total, including jumps, and share the pick cooldown', () => {
+  for (const l of languages) {
+    const { a, b, at, advance } = desk('aram', l)
+    a.augments = ['evil']
+    a.augmentStacks = { evil: 8 }
+    at(100)
+    a.augmentStacks.evil = 9
+    assert.equal(at(101), undefined)
+    a.augmentStacks.evil = 27
+    check(at(102), 'stacks', 'Kai', tr(l, augments.evil.name), '27', '81')
+    advance(8)
+    b.augments = ['symphony']
+    assert.equal(at(111), undefined)
+    b.augmentStacks = { symphony: 11 }
+    assert.equal(at(112), undefined)
+    b.augmentStacks.symphony = 12
+    check(at(114), 'stacks', 'Sam', tr(l, augments.symphony.name), '12%')
+    delete b.augmentStacks
+    advance(13)
+    b.augmentStacks = { symphony: 12 }
+    assert.equal(at(128), undefined)
+    a.augmentStacks.evil = 50
+    check(at(129), 'stacks', 'Kai', '50', '150')
+  }
+})
+
+test('late, busy and dead frames consume stack crossings without replaying expired buffs', () => {
+  const { a, b, at, advance, f } = desk('aram')
+  a.augments = ['deft', 'duality']
+  a.augmentStacks = { deft: 10 }
+  assert.equal(at(100), undefined)
+  a.augmentStacks = {}
+  assert.equal(at(101), undefined)
+  a.augmentStacks.deft = 10
+  assert.equal(at(102), undefined)
+  a.augmentStacks.duality = 10
+  assert.equal(at(103, 0, false), undefined)
+  a.augmentStacks = { duality: 25 }
+  assert.equal(at(120), undefined)
+  a.augmentStacks = {}
+  advance(13)
+  a.augmentStacks.duality = 26
+  assert.equal(at(134), undefined)
+  b.augments = ['evil']
+  b.hp = 0
+  b.augmentStacks = { evil: 10 }
+  assert.equal(at(135), undefined)
+  b.hp = 100
+  b.augmentStacks.evil = 11
+  assert.equal(at(136), undefined)
+  b.augmentStacks = { deft: 10 }
+  assert.equal(at(137), undefined)
+  f.winner = 1
+  b.augmentStacks.evil = 25
+  assert.equal(at(138), undefined)
+})
+
+test('takedown and siege stacks can follow the play once, using the current public loadout', () => {
+  for (const card of ['vitality', 'siege'] as const) {
+    const { a, at, f, effect, advance } = desk('aram')
+    a.augments = [card]
+    at(100)
+    f.events = [{ ...effect('', 1, 101), type: card === 'siege' ? 'tower' : 'kill' }]
+    a.augmentStacks = { [card]: card === 'siege' ? 2 : 5 }
+    assert.equal(at(101, 0, false), undefined)
+    if (card === 'vitality') a.augmentStacks.vitality = 6
+    assert.equal(at(102, 1), undefined)
+    check(at(103), 'stacks', tr('en', augments[card].name), card === 'siege' ? '24' : '540')
+    advance(13)
+  }
+  const { a, at, f, effect } = desk('aram')
+  a.augments = ['scoped']
+  at(100)
+  f.events = [{ ...effect('', 1, 101), type: 'kill' }]
+  a.augmentStacks = { scoped: 5 }
+  assert.equal(at(101, 0, false), undefined)
+  a.hp = 0
+  assert.equal(at(103), undefined)
+})
+
+test('only ARAM announces earned stacks and a fresh pick wins a simultaneous crossing', () => {
+  for (const mode of ['classic', 'duel', 'aram'] as const) {
+    const { a, b, at, advance } = desk(mode)
+    a.augments = ['deft']
+    at(100)
+    a.augmentStacks = { deft: 10 }
+    b.augments = ['goliath']
+    const call = at(101)
+    if (mode === 'aram') check(call, 'augment', 'Sam', tr('en', augments.goliath.name))
+    else assert.equal(call, undefined)
+    advance(8)
+    b.augments.push('evil')
+    b.augmentStacks = { evil: 10 }
+    assert.equal(at(110), undefined)
+    advance(5)
+    b.augmentStacks.evil = 11
+    assert.equal(at(116), undefined)
+  }
+})
+
 test('first completed offensive gear ignores components, boots, resale and another completed item', () => {
   for (const l of languages) {
     const { a, at, advance } = desk('classic', l)

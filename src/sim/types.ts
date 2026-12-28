@@ -104,7 +104,11 @@ export interface Unit extends Circle,Look {
   readonly statScale?: readonly [healthAndPower: number, defenses: number]
   recap?:DeathRecap
   // Only bridge heroes carry a deck. Hats and choices survive every respawn.
-  hats?:number; augments?:Augment[]; offer?:Offer
+  hats?:number; augments?:Augment[]; offer?:Offer; rerolls?:number
+  // Counts and the Duality split are public. Trigger timers stay in state.
+  augmentStacks?:Partial<Record<Augment,number>>
+  dualityAttacks?:number
+  adaptiveStat?:'ad'|'ap'
   hp:number; mp:number; shield:number; shieldUntil:number; deadUntil:number
   level:number; xp:number; gold:number; items:string[]; build:string[]; runes:Rune[]; score:Score
   spell:Spell; cd:[number,number,number]; spellCd:number; healCd:number; activeCd:number; attackCd:number // remaining seconds
@@ -112,8 +116,8 @@ export interface Unit extends Circle,Look {
   target:number; owner:number; expires:number; buffs: Partial<Record<Status,Buff>> // absolute seconds
   state:Record<string,number> // per-unit mechanic counters. Only hero streak is public to rivals.
 }
-export type ActionType='attack'|'last'|'push'|'skill'|'spell'|'heal'|'recall'|'buy'|'sell'|'swap'|'active'|'lock'|'stop'|'augment'
-export interface Action {type:ActionType;slot?:Slot;level?:number;aim?:Vec;target?:number;item?:string;index?:number;from?:string}
+export type ActionType='attack'|'last'|'push'|'skill'|'spell'|'heal'|'recall'|'buy'|'sell'|'swap'|'active'|'lock'|'stop'|'augment'|'reroll'
+export interface Action {type:ActionType;slot?:Slot;level?:number;roll?:number;aim?:Vec;target?:number;item?:string;index?:number;from?:string}
 export type SignalId = 'gather'|'retreat'|'tyrant'|'overlord'|'missing'|'beacon'|'shoes'|'red'|'treat'|'wait'|'nice'|'ult'
 export type Signal = { id:SignalId; at?:Vec }
 export type SignalOrder = { id:'gather'|'retreat'|'tyrant'|'overlord'; at:Vec; until:number; source:number }

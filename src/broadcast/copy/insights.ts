@@ -7,7 +7,7 @@ import type { BoothStyle, Mood } from '../types.ts'
 export type Metric = 'lastHits' | 'damage' | 'earned'
 export type Insight =
   | { topic: 'bounty'; bounty: number }
-  | { topic: 'augment'; card: Augment }
+  | { topic: 'augment'; card: Augment; stacks?: number }
   | { topic: 'hats'; hats: number }
   | { topic: 'gear' | 'wounds'; item: string }
   | { topic: 'save'; effect: 'item-shell' | 'item-preserve' | 'item-stasis' }
@@ -19,6 +19,149 @@ const labels: Record<Metric, Words> = {
   lastHits: ['尾刀', 'last hits', '补刀'],
   damage: ['對英雄傷害', 'hero damage', '对英雄伤害'],
   earned: ['累計收入', 'gold earned', '累计收入'],
+}
+
+// Short enough to call during a fight, even in the analyst booth.
+const pickLines: Partial<Record<Augment, Words>> = {
+  tapDancer: [
+    '普攻加移速，跑得越快，出手越快。',
+    'Attacks speed up those feet. Faster feet mean faster hands.',
+    '普攻加移速，跑得越快，出手越快。',
+  ],
+  symphony: [
+    '疊滿十二層，普攻多打一米，還能吸血。',
+    'At twelve stacks, attacks reach a meter farther and omnivamp kicks in.',
+    '叠满十二层，普攻多打一米，还能吸血。',
+  ],
+  curse: [
+    '擊殺或助攻，一次收三層詛咒。',
+    'Three curse stacks for a kill. Assists pay just as well.',
+    '击杀或助攻，一次收三层诅咒。',
+  ],
+  conduit: [
+    '每燒一下，一、二技能就少等一點。',
+    'Each burn tick trims both basic skill cooldowns.',
+    '每烧一下，一、二技能就少等一点。',
+  ],
+  goliath: [
+    '體型大了 45%，最大生命多了 38%。',
+    '45% bigger, with 38% more max health.',
+    '体型大了 45%，最大生命多了 38%。',
+  ],
+  mysticPunch: [
+    '普攻能削掉 18% 剩餘冷卻，大招也算。',
+    'Attacks can shave 18% off remaining cooldowns. Even the ultimate.',
+    '普攻能削掉 18% 剩余冷却，大招也算。',
+  ],
+  gauntlet: [
+    '技能也能暴擊，打出 155% 傷害。',
+    'Skills can now crit for 155% damage.',
+    '技能也能暴击，打出 155% 伤害。',
+  ],
+  glassCannon: [
+    '拿 28% 最大生命，換 32% 傷害。',
+    'Trading 28% of max health for 32% more damage.',
+    '拿 28% 最大生命，换 32% 伤害。',
+  ],
+  drawSword: [
+    '普攻距離變成 2.4 米，換來三成物攻。',
+    'Attack range goes to 2.4 meters for 30% more attack damage.',
+    '普攻距离变成 2.4 米，换来三成物攻。',
+  ],
+  dashing: [
+    '每次放招，都能加速一秒半。',
+    'Every cast buys a second and a half of extra speed.',
+    '每次放招，都能加速一秒半。',
+  ],
+}
+
+function stackBonus(l: Lang, card: Augment, n: number, dry: boolean) {
+  switch (card) {
+    case 'symphony':
+      return dry
+        ? tx(l, '站遠一米再聽。', 'Enjoy the concert from a meter farther back.', '站远一米再听。')
+        : tx(
+            l,
+            '射程多一米，全能吸血加 12%。',
+            'One extra meter of reach and 12% omnivamp.',
+            '射程多一米，全能吸血加 12%。',
+          )
+    case 'deft':
+      return tx(l, '疊滿了，攻速多六成。', 'Maxed out. That’s 60% more attack speed.', '叠满了，攻速多六成。')
+    case 'evil':
+      return tx(
+        l,
+        `光這張就多了 ${3 * n} 法強。`,
+        `That card alone adds ${3 * n} ability power.`,
+        `光这张就多了 ${3 * n} 法强。`,
+      )
+    case 'tankEngine':
+    case 'vitality': {
+      if (card === 'tankEngine' && dry && n >= 20)
+        return tx(
+          l,
+          '個子不長了，血量還在長。',
+          'Done growing taller. Still growing healthier.',
+          '个子不长了，血量还在长。',
+        )
+      const hp = (card === 'tankEngine' ? 45 : 90) * n
+      return tx(l, `多了 ${hp} 最大生命。`, `That’s ${hp} extra max health.`, `多了 ${hp} 最大生命。`)
+    }
+    case 'mindMatter':
+      return tx(
+        l,
+        `光疊層就多了 ${15 * n} 法力。`,
+        `The stacks alone add ${15 * n} mana.`,
+        `光叠层就多了 ${15 * n} 法力。`,
+      )
+    case 'scoped':
+      return tx(l, `多了 ${4 * n} 物攻。`, `That’s ${4 * n} extra attack damage.`, `多了 ${4 * n} 物攻。`)
+    case 'siphon':
+      return tx(
+        l,
+        `暴擊傷害多了 ${2 * n}%。`,
+        `That’s ${2 * n}% more crit damage.`,
+        `暴击伤害多了 ${2 * n}%。`,
+      )
+    case 'slap':
+    case 'siege':
+      return tx(
+        l,
+        `多了 ${12 * n} 適性之力。`,
+        `That’s ${12 * n} extra adaptive force.`,
+        `多了 ${12 * n} 适应之力。`,
+      )
+    case 'curse':
+      return tx(
+        l,
+        `除了雙攻，還多了 ${18 * n} 最大生命。`,
+        `That’s ${18 * n} extra max health on top of the damage boosts.`,
+        `除了双攻，还多了 ${18 * n} 最大生命。`,
+      )
+    case 'duality':
+      return tx(
+        l,
+        '普攻疊法強，放招疊物攻。',
+        'Attacks stack ability power. Casts stack attack damage.',
+        '普攻叠法强，放招叠物攻。',
+      )
+    case 'tapDancer':
+      return tx(
+        l,
+        `移速多了 ${12 * n} 點，攻速也跟著漲。`,
+        `That’s ${12 * n} extra move speed, and faster attacks too.`,
+        `移速多了 ${12 * n} 点，攻速也跟着涨。`,
+      )
+    case 'conduit':
+      return tx(
+        l,
+        '每燒一下，一、二技能少等 0.12 秒。',
+        'Each burn tick cuts both basic cooldowns by 0.12 seconds.',
+        '每烧一下，一、二技能少等 0.12 秒。',
+      )
+    default:
+      return ''
+  }
 }
 
 const perks: Partial<Record<Augment, Words>> = {
@@ -109,6 +252,26 @@ export function describe(
     case 'augment': {
       const card = augments[fact.card]
       const name = tr(l, card.name)
+      if (fact.stacks !== undefined) {
+        const n = fact.stacks
+        return line(
+          tx(l, '疊層', 'Stacks', '叠层'),
+          story || alt
+            ? tx(
+                l,
+                `看${who}的${name}，已經 ${n} 層了。`,
+                `Look at ${who}. That’s ${n} stacks of ${name}.`,
+                `看${who}的${name}，已经 ${n} 层了。`,
+              )
+            : tx(
+                l,
+                `${who}的${name}疊到 ${n} 層了。`,
+                `${who} hits ${n} stacks of ${name}.`,
+                `${who}的${name}叠到 ${n} 层了。`,
+              ),
+          stackBonus(l, fact.card, n, dry),
+        )
+      }
       const title = tr(l, ranks[card.rank])
       const body =
         story || alt
@@ -119,7 +282,19 @@ export function describe(
               `${who}这一手选了${name}。`,
             )
           : tx(l, `${who}選了${name}。`, `${who} picks ${name}.`, `${who}选了${name}。`)
-      if (dry && fact.card === 'colossus')
+      if (dry && fact.card === 'glassCannon')
+        return line(
+          title,
+          body,
+          tx(l, '傷害加了，保險沒買。', 'Extra damage. No warranty.', '伤害加了，保险没买。'),
+        )
+      if (dry && fact.card === 'drawSword')
+        return line(
+          title,
+          body,
+          tx(l, '現在得當面打招呼了。', 'Introductions are now in person.', '现在得当面打招呼了。'),
+        )
+      if (dry && (fact.card === 'colossus' || fact.card === 'goliath'))
         return line(
           title,
           body,
@@ -151,7 +326,8 @@ export function describe(
             '移速多了 20%，还有 35 点技能急速。',
           ),
         )
-      return line(title, body, tr(l, detail ? card.desc : (perks[fact.card] ?? card.desc)))
+      const perk = pickLines[fact.card] ?? (detail ? card.desc : (perks[fact.card] ?? card.desc))
+      return line(title, body, tr(l, perk))
     }
     case 'hats': {
       const n = fact.hats

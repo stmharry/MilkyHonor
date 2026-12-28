@@ -12,7 +12,7 @@ const gather = { signal: { id: 'gather' } } as const
 const beacon = { signal: { id: 'beacon', at } } as const
 
 test('V14 accepts standalone preset signals and keeps existing action and movement packets', () => {
-  assert.equal(VERSION, 14)
+  assert.equal(VERSION, 15)
   const packet = { v: VERSION, type: 'input', seq: 1, input: gather }
   const valid = (input: unknown) => validate({ ...packet, input }, new Set())
   for (const id of [

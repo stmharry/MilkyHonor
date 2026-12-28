@@ -1,5 +1,6 @@
 import { has } from './augments.ts'
-import { bridgeCooldown, bridgeHit, bridgeHurt } from './bridge-combat.ts'
+import { bridgeCast, bridgeCooldown, bridgeHit, bridgeHurt } from './bridge-combat.ts'
+import { Conduits, hitGrowth, immobilize, type CastWindow } from './bridge-growth.ts'
 import { boosted } from './boost.ts'
 import type { Game } from './game.ts'
 import { CLONE_ATTACK_RATIO, gatePosition } from './rules.ts'
@@ -15,7 +16,7 @@ import { survivalHurt } from './items/survival.ts'
 import { overhealCap, vampHit } from './items/vamp.ts'
 import { TimedEffects } from './timed-effects.ts'
 import { DamageLedger } from './recap.ts'
-import { STEP, alive, attackReach, boss, building, canSiege, champion, refresh, unit, waveUnit } from './units.ts'
+import { STEP, alive, attackReach, boss, building, canSiege, champion, rangedAttack, refresh, unit, waveUnit } from './units.ts'
 
 const control: Status[] = ['slow', 'airborne', 'stun', 'taunt', 'fear', 'root', 'silence']
 export const buff = (u: Unit, k: Status) => u.buffs[k]?.value ?? 0
@@ -44,6 +45,7 @@ type History = { u: Unit; time: number; hero: HeroId; slot: Slot }
 export class Combat {
   readonly effects = new TimedEffects()
   readonly incoming = new DamageLedger()
+  readonly conduits = new Conduits()
   private g: Game
   private contexts = new Map<number, Context>()
   // Buffs are public. Keep the caster's position at impact out of fogged snapshots.
@@ -90,12 +92,15 @@ export class Combat {
     const added = { source: by.id, until: this.now + seconds, value }
     const chosen = this.effects.merge(key, prior, added, this.now)
     u.buffs[key] = chosen
+    if (hostile && chosen === added && seconds > 0 && !u.buffs.invulnerable && targetable(u) &&
+        (key === 'stun' || key === 'root' || key === 'airborne'))
+      immobilize(by, u, this.now)
     if (key === 'fear' && chosen === added) this.fearCenters.set(chosen, pos(by))
     if (prior?.value !== chosen.value && modifiesStats(key)) refresh(u)
   }
   heal(by: Unit, u: Unit, amount: number, overheal?: 'drinker') {
     if (!alive(u) || building(u) || !Number.isFinite(amount) || amount <= 0) return
-    const potential = amount * healingReceived(u, this.now)
+    const potential = amount * healingReceived(u, this.now) * (has(by, 'firstAid') ? 1.25 : 1)
     const received = Math.min(potential, Math.max(0, u.stats.hp - u.hp))
     if (overheal && potential > received) this.shield(by, u, potential - received, 5, overheal)
     if (received <= 0) return
@@ -106,6 +111,8 @@ export class Combat {
   }
   shield(by: Unit, u: Unit, amount: number, duration: number, layer?: 'drinker') {
     if (!alive(u) || building(u) || !Number.isFinite(amount) || amount <= 0) return
+    // Converted overhealing has already received the caster's power bonus.
+    if (!layer && has(by, 'firstAid')) amount *= 1.25
     let granted = Math.min(amount, u.stats.hp * 0.8 - u.shield)
     if (layer) {
       const prior = u.buffs[layer]?.value ?? 0
@@ -233,6 +240,9 @@ export class Combat {
         if (self.hats !== undefined) {
           clone.hats = self.hats
           clone.augments = self.augments
+          clone.augmentStacks = self.augmentStacks
+          clone.adaptiveStat = self.adaptiveStat
+          clone.dualityAttacks = self.dualityAttacks
         }
         clone.stats = { ...self.stats, ad: CLONE_ATTACK_RATIO * self.stats.ad }
         clone.hp = self.hp
@@ -331,7 +341,9 @@ export class Combat {
     const cast: Cast = Object.assign(Object.create(c), { slot, aim, direction, target, echo: !!copy })
     // Delayed effects retain this cast, even after another spell starts.
     // Little's copied attack comes from the second skill on Little's own kit.
-    cast.damage = (v, amount, hit) => this.damage(u, v, amount, { ...hit, skill: true }, copy ? 1 : slot)
+    const window: CastWindow | undefined = u.augments ? {} : undefined
+    cast.damage = (v, amount, hit) => this.damage(u, v, amount, { ...hit, skill: true }, copy ? 1 : slot, window)
+    if (!copy && u.augments?.length && typeof this.g.random === 'function') bridgeCast(c, slot, aim)
     kit.cast(cast)
     return true
   }
@@ -356,7 +368,7 @@ export class Combat {
     u.lastAttackAt = this.now
     delete u.buffs.stealth
     u.attackCd = Math.max(0.26, u.stats.interval / (1 + buff(u, 'frenzy')))
-    const ranged = u.stats.range > 3
+    const ranged = rangedAttack(u)
     const tag = building(u) ? 'tower' : (hero?.id ?? u.kind)
     this.g.event('attack', u, u, { target: v.id, to: pos(v), tag })
     // Only override the impact-time check when the basic itself applied a
@@ -401,7 +413,7 @@ export class Combat {
     if (ranged) this.projectile(u, tag, v, building(u) ? 18 : 21, impact)
     else impact()
   }
-  damage(by: Unit, v: Unit, raw: number, hit: Hit = {}, slot?: Slot): number {
+  damage(by: Unit, v: Unit, raw: number, hit: Hit = {}, slot?: Slot, cast?: CastWindow): number {
     const g = this.g,
       w = g.world
     if (
@@ -420,14 +432,22 @@ export class Combat {
     if (!fort && !hit.secondary && by.augments?.length) {
       if (hit.basic && has(by, 'colossus')) power += .03 * by.stats.hp
       if (hit.skill && slot === 2 && has(by, 'overdrive')) power *= 1.2
-      if (hit.skill && !hit.basic && has(by, 'surge') && g.random() < by.stats.crit) {
-        power *= 1.35
+      if (hit.skill && !hit.basic && (has(by, 'gauntlet') || has(by, 'surge')) && g.random() < by.stats.crit) {
+        power *= (has(by, 'gauntlet') ? 1.55 : 1.35) + 0.02 * (by.augmentStacks?.siphon ?? 0)
         hit = { ...hit, crit: true }
       }
       if (has(by, 'last') && by.hp < .35 * by.stats.hp) power *= 1.3
+      if (v.kind === 'hero' && has(by, 'exec') && v.hp < .45 * v.stats.hp) power *= 1.18
+    }
+    if (by.augments?.length) {
+      if (has(by, 'celestial')) power *= .92
+      if (v.kind === 'hero' && has(by, 'giantSlayer'))
+        power *= 1 + .28 * clamp(v.stats.hp / by.stats.hp - 1, 0, 1)
+      if (has(by, 'glassCannon')) power *= 1.32
     }
     if (fort) {
       if (!canSiege(w, v)) return 0
+      if (v.kind === 'tower' && has(by, 'siege')) power *= 1.25
       const escorted = w.units.some((u) => u.team === by.team && waveUnit(u) && alive(u) && dist(u, v) < 10)
       power *= escorted ? 1 : 0.14
       if (by.kind === 'siege' || by.kind === 'vanguard') power *= 1.8
@@ -435,6 +455,10 @@ export class Combat {
     if (v.team === 2 && jungle(by) && hit.type !== 'true') power *= 1.32
     if (v.kind === 'clone') power *= 1.55
     if (hit.type !== 'true') {
+      // Split before mitigation and recombine before shields, scoring,
+      // takedowns and lifesteal so the conversion never generates a second hit.
+      const converted = has(by, 'glassCannon') ? .15 * power : 0
+      power -= converted
       const defense = magic ? v.stats.mr : v.stats.armor
       const pierce = magic ? by.stats.magicPen : by.stats.penetration
       const ratio = magic ? by.stats.percentMagicPen : by.stats.percentPen
@@ -443,6 +467,7 @@ export class Combat {
       power *= 100 / (100 + result)
       power *=
         (1 - buff(v, 'reduction')) * (1 - buff(by, 'weaken')) * (1 + buff(by, 'empower') + buff(by, 'tyrant'))
+      power += converted
     }
     if (owner.kind === 'hero' && v.kind === 'hero' && owner.team !== 2) {
       owner.state.heroCombatAt = v.state.heroCombatAt = this.now
@@ -450,6 +475,10 @@ export class Combat {
       delete v.buffs.sprint
     }
     if (by.kind === 'hero' && v.kind === 'hero' && by.team !== 2) {
+      if (!hit.secondary) {
+        if (has(by, 'tankEngine')) by.state.engineUntil = this.now + 5
+        if (has(v, 'tankEngine')) v.state.engineUntil = this.now + 5
+      }
       const firstHit = !(v.state['from' + by.id] > this.now)
       if(firstHit && inBrush(g.arena, by) >= 0 && inBrush(g.arena, by) !== inBrush(g.arena, v))
         v.state['ambush' + by.id] = this.now + 5
@@ -516,15 +545,23 @@ export class Combat {
       if (revived) this.incoming.clear(v)
       else this.incoming.record(v, this.now, owner, previousHp - v.hp, hit, slot)
     }
+    const apAtImpact = by.stats.ap
     const primary = by.kind === 'hero' && alive(by) && !fort && !hit.secondary
     if (primary) vampHit(this.context(by), v, total, hit)
-    if (!fort && has(by, 'blood') && (hit.secondary || (!hit.basic && !hit.skill)))
-      this.heal(by, by, total * .25 * (v.kind === 'hero' ? 1 : .4), has(by, 'barrier') ? 'drinker' : undefined)
+    if (!fort && by.augments?.length && (hit.secondary || (!hit.basic && !hit.skill))) {
+      const vamp = has(by, 'blood') ? .25 : has(by, 'symphony') && by.augmentStacks?.symphony === 12 ? .12 : 0
+      if (vamp) this.heal(by, by, total * vamp * (v.kind === 'hero' ? 1 : .4), has(by, 'barrier') ? 'drinker' : undefined)
+    }
+    if (by.augments?.length && by.kind === 'hero' && alive(by) && !fort) {
+      const c = this.context(by)
+      hitGrowth(c, v, hit, cast)
+      if (hit.skill && !hit.secondary && has(by, 'conduit')) this.conduits.ignite(c, v)
+    }
     if (v.hp <= 0) g.down(v, by)
     if (primary) {
       // Frostspear checks the slow already present before this basic hit.
       itemHit(this.context(by), v, total, hit)
-      if (by.augments?.length) bridgeHit(this.context(by), v, total, hit)
+      if (by.augments?.length) bridgeHit(this.context(by), v, total, hit, apAtImpact)
       if (hit.basic && by.buffs.red && alive(v)) {
         this.apply(by, v, 'burn', 2.6, 14 + by.level * 3)
         this.apply(by, v, 'slow', 1.2, 0.19)
@@ -541,6 +578,7 @@ export class Combat {
   advance() {
     const w = this.g.world,
       t = this.now
+    if (w.mode === 'aram') this.conduits.step(t)
     // Snapshot iterables. Callbacks may immediately chain another leap or zone.
     for (const d of Array.from(this.dashes.values())) {
       const u = d.u

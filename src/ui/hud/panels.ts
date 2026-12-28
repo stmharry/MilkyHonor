@@ -76,18 +76,18 @@ export function scoreboard(b: Bridge) {
               : ''
           }</div>
           <div>
-            <div class="mh-identity"><bdi>${displayName(b, u)}</bdi>${bountyBadge}</div>
+            <div class="mh-identity"><bdi id="mh-name-${Number(u.id)}">${displayName(b, u)}</bdi>${bountyBadge}</div>
             <small>${f.mode === 'classic' ? tr(l, lanes[u.lane]) : tr(l, heroes[u.hero!].name)}${u.bot ? ' · AI' : ''}</small>
           </div>
           <div><strong></strong><small>${icon('coin', 14)}<span data-player-gold></span></small></div>
           <aside></aside>
-          ${f.mode === 'aram' ? '<div class="ma-loadout" role="img"></div>' : ''}
+          ${f.mode === 'aram' ? `<button class="ma-loadout" aria-expanded="false" aria-controls="ma-bonuses" aria-describedby="mh-name-${Number(u.id)}"></button>` : ''}
         </div>`,
         )
         .join('')}
     </section>`
       })
-      .join('')}</div>`
+      .join('')}</div>${f.mode === 'aram' ? '<div id="ma-bonuses" hidden><bdi></bdi><span></span></div>' : ''}`
 }
 
 /** Resolve stable slots once when opening a board. A rematch binds a fresh roster. */
@@ -108,6 +108,11 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
   }
   const kills = meter('kills')
   const goldSplit = meter('earned')
+  // A phone has no hover. Keep one public loadout pinned while the ten rows
+  // continue updating and scrolling independently of the caption.
+  const details = b.mode === 'aram' ? panel.querySelector<HTMLElement>('#ma-bonuses') : null
+  const caption = details?.querySelector('span')
+  let selected: HTMLButtonElement | undefined
   const headers = [0, 1].map((team) => ({
     kills: panel.querySelector<HTMLElement>(`[data-kills="${team}"]`)!,
     earned: panel.querySelector<HTMLElement>(`[data-earned="${team}"]`)!,
@@ -115,6 +120,19 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
   const rows = new Map(
     b.frame().roster.map((u) => {
       const row = panel.querySelector<HTMLElement>(`[data-player="${Number(u.id)}"]`)!
+      const growth = row.querySelector<HTMLButtonElement>('.ma-loadout')
+      if (growth && details && caption) {
+        growth.addEventListener('click', () => {
+          selected?.setAttribute('aria-expanded', 'false')
+          selected = selected === growth ? undefined : growth
+          details.hidden = !selected
+          if (selected) {
+            selected.setAttribute('aria-expanded', 'true')
+            details.querySelector('bdi')!.textContent = row.querySelector('bdi')!.textContent
+            label(caption, selected.title)
+          }
+        })
+      }
       return [
         u.id,
         {
@@ -125,7 +143,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
           gold: row.querySelector<HTMLElement>('[data-player-gold]')!,
           bounty: bindBounty(row, b.lang),
           gear: row.querySelector('aside')!,
-          growth: row.querySelector<HTMLElement>('.ma-loadout'),
+          growth,
         },
       ]
     }),
@@ -161,6 +179,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
         }).join('')
       }
     }
+    if (selected && caption) label(caption, selected.title)
     label(headers[0].kills, f.kills[0])
     label(headers[1].kills, f.kills[1])
     label(headers[0].earned, Math.floor(blue))

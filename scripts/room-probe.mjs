@@ -186,7 +186,7 @@ try {
   await until(() => seats.every((p) => p.frame), 'initial frames')
   assert.equal(a.frame.roster.filter((r) => r.bot).length, (mode === 'duel' ? 2 : 10) - seats.length)
   assert.equal(new Set(seats.map((p) => p.id)).size, seats.length)
-  const extra = mode === 'aram' ? 2 : 0
+  const extra = mode === 'aram' ? 3 : 0
   const earned = new Map()
   const checkLoadouts = (client) => {
     for (const hero of client.frame.roster) {
@@ -194,23 +194,36 @@ try {
         assert.equal(hero.hats, undefined)
         assert.equal(hero.augments, undefined)
         assert.equal(hero.offer, undefined)
+        assert.equal(hero.rerolls, undefined)
       } else if (earned.has(hero.id)) {
         assert.equal(hero.hats, 1)
         assert.deepEqual(hero.augments, [earned.get(hero.id)])
         assert.equal(hero.offer, undefined)
+        const self = client.frame.roster.find((u) => u.id === client.id)
+        assert.equal(hero.rerolls, self?.team === hero.team ? 1 : undefined)
       }
     }
   }
   if (mode === 'aram') {
-    for (const [i, seat] of seats.entries()) {
+    const initial = new Map()
+    for (const seat of seats) {
       const me = seat.frame.roster.find((p) => p.id === seat.id)
       assert.equal(me.offer.level, 3)
       assert.equal(me.offer.until, 0)
       assert.equal(me.offer.choices.length, 3)
-      assert(seat.frame.roster.every((p) => p.team === me.team || p.offer === undefined))
+      assert.equal(me.rerolls, 2)
+      assert(seat.frame.roster.every((p) => p.team === me.team || (!p.offer && p.rerolls === undefined)))
+      initial.set(me.id, me.offer.choices)
+      seat.send('input', { input: { action: { type: 'reroll', level: 3, roll: 0 } } })
+    }
+    await until(() => seats.every((p) => p.frame.roster.find((u) => u.id === p.id).offer?.roll === 1), 'new hands')
+    for (const [i, seat] of seats.entries()) {
+      const me = seat.frame.roster.find((p) => p.id === seat.id)
+      assert.equal(me.rerolls, 1)
+      assert.equal(new Set([...initial.get(me.id), ...me.offer.choices]).size, 6)
       const slot = i % 3
       earned.set(seat.id, me.offer.choices[slot])
-      seat.send('input', { input: { action: { type: 'augment', level: 3, slot } } })
+      seat.send('input', { input: { action: { type: 'augment', level: 3, roll: 1, slot } } })
       seat.send('input', { input: { action: { type: 'buy', item: 'cappa' } } })
     }
   }
@@ -257,7 +270,7 @@ try {
   await until(() => tv.frame.tick >= 10 && tv.frame.roster.every((u) =>
     !earned.has(u.id) || u.hats === 1), 'delayed motion and purchases')
   checkLoadouts(tv)
-  if (earned.size) console.log(earned.size, 'augment choices and hats match across both teams, resume and delayed TV')
+  if (earned.size) console.log(earned.size, 'redraws, augment choices and hats match across both teams, resume and delayed TV')
   assert(tv.frame.tick <= a.frame.tick - 196)
   assert.deepEqual(errors, [])
   const middle = (arr) => arr.sort((a, b) => a - b)[Math.floor(arr.length / 2)]

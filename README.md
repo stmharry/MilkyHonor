@@ -57,12 +57,13 @@ Queue solo or form a party of up to five using a four-digit party code. Players 
 
 一座花園長橋，十位英雄。每人能重抽兩次，把換下的英雄留在隊伍候補席。換候補不扣次數。離開泉水後，陣亡或重生時才能再買賣裝備。別走回家等回血，帶隊友去吃發光的治療神壇。
 
-**抽強化**　開局 3 級，之後 7、11、15 級各有一次三選一。提示音響起時，點小牌扇或按 **U** 才會展開牌面。**×2** 表示有兩手牌在等你。按 **1、2、3** 選牌，點標題可收起。只要保持連線，留到下次陣亡再選也行。陣亡自動展開，重生自動收起。斷線由電腦接手時，它會在約一秒後代選。
+**抽強化**　開局 3 級，之後 7、11、15 級各有一次三選一。點小牌扇或按 **U** 展開。**×2** 表示有兩手牌在等你。按 **1、2、3** 選牌，點標題可收起。只要保持連線，留到下次陣亡再選也行。每局可按「重抽」或 **4** 換整手牌兩次，與選英雄的次數分開。點戰績板上的強化圖示，可查看即時加成。陣亡自動展開，重生保留展開或收起的狀態。斷線由電腦接手時，它會在約一秒後代選。
 
-**抽强化**　开局 3 级，之后 7、11、15 级各有一次三选一。听到提示音后，点小牌扇或按 **U** 展开。**×2** 表示有两手牌等你选。按 **1、2、3** 选牌，点标题收起。保持连接时没有倒计时，阵亡自动展开，重生自动收起。断线由电脑接手时，它会在约一秒后代选。
+**抽强化**　开局 3 级，之后 7、11、15 级各有一次三选一。听到提示音后，点小牌扇或按 **U** 展开。**×2** 表示有两手牌等你选。按 **1、2、3** 选牌，点标题收起。保持连接时没有倒计时，每局可按“重抽”或 **4** 换整手牌两次，与选英雄的次数分开。点战绩板上的强化图标，可查看实时加成。阵亡自动展开，重生保留展开或收起的状态。断线由电脑接手时，它会在约一秒后代选。
 
 - **Draw** lights up with a chime at levels 3, 7, 11 and 15. Tap the badge or press **U** to open or fold. Click a card or press **1**, **2** or **3** to pick. Hands wait while you play. **×2** means two draws are ready. Pick the silver hand first, then the two gold hands and finally the prismatic hand. Cards open at the starting gate, on death and for draws within six seconds of respawn or while still in the fountain after a death. Respawning keeps the hand as you left it. Opening Death Recap or the shop folds it. A bot taking over a disconnected seat picks after about one second.
-- **With a controller** use D-pad Left to open, Left/Right to browse, A on Switch to confirm and B to fold. Use ZL or ZR with a fresh horizontal stick tilt to open on one sideways Joy-Con. With a pair, the left stick still moves your hero while choosing. A folded hand leaves attacks, skills and active items available.
+- **Reroll** replaces all three cards with fresh choices of the same tier. You have two rerolls per match across all four hands, separate from the two hero rerolls. Tap **Reroll** or press **4** while a hand is open. Watch the × counter under the score. Tap a player's augment icons on the scoreboard to see their bonuses update. Tap again to close.
+- **With a controller** use D-pad Left to open, Left/Right to browse, A on Switch to confirm and B to fold. Move left from card one to reach Reroll. Use ZL or ZR with a fresh horizontal stick tilt to open on one sideways Joy-Con. With a pair, the left stick still moves your hero while choosing. A folded hand leaves attacks, skills and active items available.
 - **瘋帽奶昔** 每杯 500 蛙幣，裝滿六格也能買。帽子繼續往上疊，名字、血條和實際頂數留在英雄頭頂。
 
 - **Cappa Milkshake** costs 500 gold at the top of the recommended build. Each hat adds 8 attack damage, 12 ability power, 75 HP and 1.2% movement speed. Speed tops out at +36%. Other bonuses keep stacking. Hats survive respawns, use no gear slots and appear in quick buy after six finished items. Mad Hatter doubles the bonuses and gives one hat per hero kill or assist.
@@ -279,7 +280,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v14. Rooms require 2.9.0 or newer. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v15. Rooms require 2.10.0 or newer. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -451,6 +452,7 @@ npm run dev
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
 - `npm run test:bridge` takes a real ARAM seat through four hands with touch, keyboard, Joy-Con and mouse. It checks pending counts, the death recap, respawn, the full inventory, TV and nameplate positions at 0, 10, 25 and 50 hats. Set `BRIDGE_LANG=tw` or `BRIDGE_LANG=cn` to check a Chinese locale. `MODE=aram FULL=1 npm run test:rooms` verifies ten players, reconnect and a delayed observer.
+- `npm run test:augments` checks two hand rerolls, live stack counters, tap-to-read bonuses and spectator updates in a real ARAM room. Set `MOBILE_WEBKIT=1` for mobile WebKit.
 - `npm run test:brawl` checks the ARAM battlefield card, solo draft, shopping restrictions and live HUD. `npm run test:aram-party` checks two touch clients, a shared bench, loadouts, death purchase, history and rematch. Use `MOBILE_WEBKIT=1` for mobile WebKit. `MODE=aram FULL=1 npm run test:rooms` exercises all ten LAN seats. `MODE=aram npm run test:broadcast` follows a full bridge match.
 - `npm run test:tv-voice` checks the live feed, autoplay restrictions, a local MP3 response, voice badges and mute across clock changes. It makes no external speech requests. Use `MOBILE_WEBKIT=1` to check WebKit.
 - `npm run test:tv-continuity` drives a WebSocket duel and immediate rematch with a local recording. It checks full Web Audio playback through a kill and victory, pauses between calls, and explicit mute. Use `MOBILE_WEBKIT=1` for mobile WebKit.

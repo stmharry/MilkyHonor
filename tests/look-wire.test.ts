@@ -15,8 +15,8 @@ const badLooks = [
   { accessory: 'exam' }, { ...outfit, accessory: 'chain' },
 ]
 
-test('v14 validates every slot for create, join, lobby and draft picks', () => {
-  assert.equal(VERSION, 14)
+test('v15 validates every slot for create, join, lobby and draft picks', () => {
+  assert.equal(VERSION, 15)
   const items = new Set<string>()
   for (const command of [
     { type: 'create', mode: 'classic' }, { type: 'join', code: '1234' },

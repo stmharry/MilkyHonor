@@ -1,4 +1,5 @@
 import { heroes as roster } from '../sim/heroes.ts'
+import { rangedAttack } from '../sim/units.ts'
 import { isSignalId } from '../sim/signals.ts'
 import type { Frame, GameEvent, HeroId, Shot, Unit, Vec } from '../sim/types.ts'
 import type { Hybrid, Sample } from './hybrid.ts'
@@ -97,7 +98,7 @@ function action(mix: Mix, e: GameEvent, u: Unit | undefined, at: Position, range
       if (
         ranged === undefined &&
         (u
-          ? u.stats.range > 3
+          ? rangedAttack(u)
           : isHero(tag)
             ? roster[tag].range > 3
             : ['tower', 'ranged', 'siege', 'vanguard', 'wisp'].includes(tag))
@@ -167,7 +168,7 @@ export class ActionAudio {
       e,
       me,
       { gain: 1, priority: 1, pan: e.type === 'buy' ? 0 : hiddenPan(e, pan) },
-      ranged ?? me.stats.range > 3,
+      ranged ?? rangedAttack(me),
     )
   }
   private shot(mix: Mix, f: Frame, s: Shot, me: Unit, pan: Projection) {

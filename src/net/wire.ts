@@ -2,7 +2,7 @@
 // values used in DOM attributes in their native types at the wire boundary.
 import { HERO_IDS, LANES, LOOK_SLOTS, MODES, SPELLS, type Frame, type Kind, type Unit } from '../sim/types.ts'
 import { validLook } from '../sim/looks.ts'
-import { augments, stages } from '../sim/augments.ts'
+import { augments, compatible, REROLLS, stages, type Augment } from '../sim/augments.ts'
 import { shutdownBounty } from '../sim/bounty.ts'
 import type { Room } from './api.ts'
 import type { QueueIssue, QueueMode, QueueReply } from './queue-types.ts'
@@ -80,19 +80,49 @@ export function checkHeader(f: Pick<Frame, 'mode' | 'tick' | 'time' | 'winner' |
     throw Error('Invalid match header')
 }
 
+const stacking = new Set<Augment>([
+  'slap', 'deft', 'tankEngine', 'mindMatter', 'evil', 'duality', 'siphon', 'scoped',
+  'vitality', 'tapDancer', 'symphony', 'curse', 'conduit', 'siege',
+])
+const adaptive = new Set<Augment>(['slap', 'siege', 'symphony', 'goliath'])
+
+function checkBridge(u: Unit) {
+  const { augments: owned, offer: hand, rerolls, augmentStacks: stacks, dualityAttacks, adaptiveStat } = u
+  if ((u.kind !== 'hero' && u.kind !== 'clone') || !serial(u.hats!) || !Array.isArray(owned) ||
+      owned.length > stages.length || owned.some((id, i) =>
+        typeof id !== 'string' || !Object.hasOwn(augments, id) || augments[id].rank !== stages[i].rank ||
+        owned.indexOf(id) !== i || (i > 0 && !compatible(owned.slice(0, i), id))))
+    throw Error('Invalid bridge loadout')
+  if (stacks !== undefined) {
+    if (!stacks || typeof stacks !== 'object' || Array.isArray(stacks)) throw Error('Invalid bridge stacks')
+    for (const id of Object.keys(stacks) as Augment[]) {
+      const count = stacks[id]!
+      if (!stacking.has(id) || !owned.includes(id) || !identifier(count) ||
+          (id === 'deft' && count > 10) || (id === 'symphony' && count > 12))
+        throw Error('Invalid bridge stacks')
+    }
+  }
+  if (dualityAttacks !== undefined && (!serial(dualityAttacks) || !owned.includes('duality') ||
+      dualityAttacks > (stacks?.duality ?? 0))) throw Error('Invalid duality count')
+  if (adaptiveStat !== undefined && ((adaptiveStat !== 'ap' && adaptiveStat !== 'ad') ||
+      !owned.some(id => adaptive.has(id)))) throw Error('Invalid adaptive stat')
+  if (rerolls !== undefined && (u.kind !== 'hero' || !serial(rerolls) || rerolls > REROLLS))
+    throw Error('Invalid bridge rerolls')
+  const next = stages[owned.length]
+  if (hand !== undefined && (!hand || u.kind !== 'hero' || !next || hand.level !== next.level ||
+      (hand.roll !== undefined && (!serial(hand.roll) || hand.roll + (rerolls ?? 0) > REROLLS)) ||
+      !Number.isFinite(hand.until) || hand.until < 0 || !Array.isArray(hand.choices) || hand.choices.length !== 3 ||
+      hand.choices.some((id, i) => typeof id !== 'string' || !Object.hasOwn(augments, id) ||
+        augments[id].rank !== next.rank || hand.choices.indexOf(id) !== i || owned.includes(id) ||
+        !compatible(owned, id))))
+    throw Error('Invalid bridge hand')
+}
+
 export function checkUnit(u: Unit) {
   const player = u.kind === 'hero' || u.kind === 'clone'
-  if (u.hats !== undefined || u.augments !== undefined || u.offer !== undefined) {
-    const a = u.augments, hand = u.offer
-    if (!player || !serial(u.hats!) || !Array.isArray(a) || a.length > stages.length ||
-        a.some((id,i) => typeof id !== 'string' || !Object.hasOwn(augments,id) || augments[id].rank !== stages[i].rank || a.indexOf(id)!==i))
-      throw Error('Invalid bridge loadout')
-    const next = stages[a.length]
-    if (hand !== undefined && (!hand || u.kind !== 'hero' || !next || hand.level !== next.level ||
-        !Number.isFinite(hand.until) || hand.until < 0 || !Array.isArray(hand.choices) || hand.choices.length !== 3 ||
-        hand.choices.some((id,i) => typeof id !== 'string' || !Object.hasOwn(augments,id) || augments[id].rank !== next.rank ||
-          hand.choices.indexOf(id)!==i || a.includes(id)))) throw Error('Invalid bridge hand')
-  }
+  if (u.hats !== undefined || u.augments !== undefined || u.offer !== undefined || u.rerolls !== undefined ||
+      u.augmentStacks !== undefined || u.dualityAttacks !== undefined || u.adaptiveStat !== undefined)
+    checkBridge(u)
   if (!identifier(u.id) || !kinds.has(u.kind) || !(team(u.team) || (!player && u.team === 2)) ||
     (player ? !HERO_IDS.includes(u.hero!) : u.hero !== undefined) ||
     !LANES.includes(u.lane) || !SPELLS.includes(u.spell) || typeof u.name !== 'string' ||

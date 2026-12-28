@@ -1,4 +1,5 @@
-import { bounty, bridgeTurn, choose, detonate, reward } from './bridge.ts'
+import { bounty, bridgeTurn, choose, detonate, reroll, reward } from './bridge.ts'
+import { endCombatStacks, growthTick, turretGrowth } from './bridge-growth.ts'
 import { choiceDeadline, has } from './augments.ts'
 import { boosted, setBoost } from './boost.ts'
 import { shutdownBounty, streakBonus } from './bounty.ts'
@@ -49,7 +50,7 @@ import { Field } from './field.ts'
 export { STEP } from './units.ts'
 const countdown = (n: number) => (n < STEP + 0.00001 ? 0 : n - STEP)
 const persistent = [
-  'bunkerAt', 'chainAt', 'frostAt', 'cometAt', 'phantomHits',
+  'bunkerAt', 'chainAt', 'frostAt', 'cometAt', 'phantomHits', 'engineTicks',
   'shellUses', 'shellAt', 'preserveAt', 'heartAt', 'doubleAt', 'echoAt', 'chinAt',
   'lichAt', 'frostgripAt', 'runebladeAt', 'dawnlightAt', 'fieryAt', 'longnightAt', 'heroCombatAt',
 ]
@@ -72,6 +73,7 @@ function publicState(u: Unit): Unit['state'] {
 // spending power, level progress and skill timers belong to teammates only.
 function rival(copy: Unit): Unit {
   delete copy.offer
+  delete copy.rerolls
   copy.gold = copy.xp = 0
   copy.attackCd = copy.activeCd = copy.healCd = copy.spellCd = 0
   copy.cd = [0, 0, 0]
@@ -193,9 +195,10 @@ export class Game {
       if (at) this.event('signal', u, at, { tag: cmd.signal.id })
       return
     }
-    if (cmd.action?.type === 'augment') {
+    if (cmd.action?.type === 'augment' || cmd.action?.type === 'reroll') {
       if (cmd.move || cmd.go) this.orders.input(u, { move: cmd.move, go: cmd.go })
-      choose(this, u, cmd.action)
+      if (cmd.action.type === 'augment') choose(this, u, cmd.action)
+      else if (this.world.mode === 'aram') reroll(u, this.deckSeed, cmd.action)
       return
     }
     this.orders.input(u, cmd)
@@ -207,9 +210,13 @@ export class Game {
     v.hp = 0
     this.orders.clear(v)
     this.combat.stop(v)
+    if (w.mode === 'aram') this.combat.conduits.clear(v)
     if (building(v)) {
       v.deadUntil = 99999
-      for (const u of w.roster) if (u.team === side) award(u, u === source ? 155 : 90, 75)
+      for (const u of w.roster) if (u.team === side) {
+        award(u, u === source ? 155 : 90, 75)
+        if (v.kind === 'tower' && w.mode === 'aram') turretGrowth(u)
+      }
       this.event('tower', source, v, { tag: v.kind, target: v.id })
       if (v.kind === 'crystal' && w.winner === null) {
         w.winner = side
@@ -272,6 +279,7 @@ export class Game {
       v.buffs = {}
       v.shield = 0
       v.shieldUntil = 0
+      if (v.augmentStacks) endCombatStacks(v)
       for (const slot of [0, 1, 2] as const) closeRecast(v, slot, w.time)
       v.state = Object.fromEntries(persistent.filter((k) => k in v.state).map((k) => [k, v.state[k]]))
       refresh(v)
@@ -384,6 +392,7 @@ export class Game {
     if (!alive(u) || u.kind !== 'hero') return
     const c = this.combat.context(u),
       base = this.arena.bases[u.team as Team]
+    if (u.augments?.length) growthTick(u, w.time)
     const atHome = w.mode !== 'aram' && dist(u, base) < 4.3
     if (u.hp < u.stats.hp) {
       const regen = (w.time - u.lastHitAt > 4 ? u.stats.regen : 0) + (atHome ? u.stats.hp * .28 : 0)

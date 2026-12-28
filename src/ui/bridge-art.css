@@ -57,16 +57,42 @@
     inset 0 0 0 2px #152e46;
   color: var(--tier);
 }
-.mh-root .ma-draft [data-fold-hand] {
-  margin: auto;
+.ma-bar {
+  display: flex;
+  justify-content: center;
+  gap: var(--pad-xs);
+  container: ma-bar / inline-size;
+}
+.mh-root .ma-bar button {
   padding: 0 0.8em;
   gap: 0.55em;
   white-space: nowrap;
-  min-height: 44px;
+  min-width: var(--tap);
+  min-height: var(--tap);
   font-size: 1em;
   font-weight: 700;
-  border-radius: 18px;
+  border-radius: var(--ui-panel-radius);
   overflow: hidden;
+}
+.mh-root .ma-draft [data-reroll] {
+  background: var(--ui-button);
+  color: var(--ui-paper);
+  border-color: var(--ui-rim);
+}
+.ma-draft [data-reroll] svg {
+  width: 1.4em;
+  height: 1.4em;
+  color: var(--tier);
+}
+.mh-root .ma-draft [data-reroll]:disabled {
+  opacity: 1;
+  color: var(--ui-subtle);
+  background: var(--ui-well);
+  border-color: var(--ui-rule);
+  box-shadow: none;
+}
+.ma-draft [data-reroll]:disabled :is(svg, kbd) {
+  color: inherit;
 }
 .ma-draft .ma-chevron {
   width: 1em;
@@ -149,7 +175,8 @@
   height: clamp(24px, 4.4vh, 40px);
   filter: drop-shadow(0 2px 4px #061321b8);
 }
-.mh-root .ma-options button:is([data-pointed], :focus-visible) {
+.mh-root .ma-options button:is([data-pointed], :focus-visible),
+.mh-root .ma-bar [data-reroll]:enabled:is([data-pointed], :focus-visible) {
   border-color: #fff4c4;
   box-shadow:
     inset 0 0 0 2px var(--tier),
@@ -180,10 +207,11 @@
   .mh-aram:has(.ma-draft:not([hidden], [data-dead])) .mh-signals [data-signals-toggle] {
     top: 0;
   }
-  .mh-aram .ma-draft [data-fold-hand] {
+  .mh-aram .ma-draft:not([data-dead]) .ma-bar {
+    margin-right: calc(var(--portrait-tab) + var(--gap));
+  }
+  .mh-aram .ma-bar button {
     min-height: var(--portrait-tab);
-    max-width: calc(100% - var(--portrait-tab) - var(--gap));
-    translate: calc((var(--portrait-tab) + var(--gap)) / -2) 0;
   }
 }
 @media (orientation: landscape) and (max-height: 359px) {
@@ -193,12 +221,30 @@
     bottom: auto;
   }
 }
-@media (orientation: portrait) and (max-width: 420px) {
-  .mh-aram .ma-draft [data-fold-hand] {
-    padding-inline: 0.55em;
-    gap: 0.35em;
+/* The free strip is different during death and above a live skill fan.
+   Keep the count and the actual buttons intact as the strip narrows. */
+@container ma-bar (max-width: 34em) {
+  .mh-root .ma-bar button {
+    padding-inline: 0.5em;
+    gap: 0.32em;
   }
   .ma-draft [data-fold-hand] b span {
+    display: none;
+  }
+}
+@container ma-bar (max-width: 27em) {
+  .ma-draft:not([data-folded]) [data-fold-hand] :is(.ma-fan, kbd),
+  .ma-draft [data-reroll] svg {
+    display: none;
+  }
+}
+@container ma-bar (max-width: 20em) {
+  .ma-draft [data-reroll] kbd {
+    display: none;
+  }
+}
+@container ma-bar (max-width: 17em) {
+  .ma-draft .ma-rank {
     display: none;
   }
 }
@@ -217,15 +263,17 @@
     gap: 0.22em;
   }
 }
-@media (max-width: 735px) and (orientation: landscape), (max-height: 650px) and (orientation: portrait) {
-  .ma-draft {
-    font-size: 11px;
-  }
+@media (max-height: 500px), (max-width: 735px) {
   .ma-options span {
     display: none;
   }
   .ma-options small {
     display: block;
+  }
+}
+@media (max-width: 735px) and (orientation: landscape), (max-height: 650px) and (orientation: portrait) {
+  .ma-draft {
+    font-size: 11px;
   }
   .ma-options .ma-sigil {
     width: 19px;
@@ -238,30 +286,38 @@
     right: calc(var(--right) + var(--wheel-unit) * 4.08);
     bottom: calc(var(--bottom) + max(58px, var(--wheel-unit) * 1.41));
   }
-  .mh-root .ma-draft [data-fold-hand] {
-    margin-right: 0;
-    padding-inline: 6px;
-    gap: 4px;
+  .ma-draft:not([data-folded], [data-dead]) .ma-bar {
+    margin-left: max(0px, var(--supply-width) + 4px - var(--wheel-unit) * 3.22);
   }
-  .ma-draft [data-fold-hand] :is(.ma-rank span, kbd) {
+  .ma-draft[data-folded]:not([data-pad]) [data-fold-hand] kbd {
     display: none;
-  }
-  .ma-draft[data-pad][data-folded] [data-fold-hand] kbd:not(:empty) {
-    display: inline-block;
   }
   .ma-options b {
     font-size: 11px;
   }
 }
+@media (orientation: landscape) and (max-height: 359px) and (max-width: 735px) {
+  /* Leave room below the lock row for three lines each of name and caption. */
+  .mh-aram .ma-options button {
+    line-height: 1.1;
+    padding: 3px 2px;
+    gap: 2px;
+  }
+}
 @media (orientation: landscape) and (max-height: 319px) and (max-width: 735px) {
   /* A manually opened hand shares the short top row with five locks. */
-  .mh-aram .ma-draft:not([data-folded], [data-dead]) [data-fold-hand] {
+  .mh-aram .ma-draft:not([data-folded], [data-dead]) .ma-bar {
     position: fixed;
     top: calc(var(--top) + var(--tool) + 4px);
     right: calc(var(--right) + 5 * var(--lock-size) + 20px);
-    width: 44px;
+    left: calc(var(--left) + var(--map) + 3px);
+    margin: 0;
+    gap: 2px;
+  }
+  .mh-aram .ma-draft:not([data-folded], [data-dead]) .ma-bar button {
     padding-inline: 2px;
     gap: 1px;
+    white-space: normal;
   }
   .ma-draft:not([data-dead], [data-folded]) [data-fold-hand] :is(b, .ma-quantity, .ma-fan) {
     position: absolute;
@@ -270,17 +326,12 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .mh-aram .ma-options button {
-    line-height: 1.07;
-    padding: 2px 1px;
-    gap: 2px;
-  }
-  .ma-options .ma-sigil {
+  .ma-options :is(.ma-sigil, kbd) {
     display: none;
   }
 }
 @media (pointer: coarse) {
-  .ma-draft:not([data-pad]) [data-fold-hand] kbd,
+  .ma-draft:not([data-pad]) .ma-bar kbd,
   .ma-options kbd {
     display: none;
   }
@@ -381,11 +432,6 @@
   width: 100%;
   max-width: none;
   margin: 0;
-}
-.mh-aram .ma-stage .ma-draft[data-dead] [data-fold-hand] {
-  margin-inline: auto;
-  max-width: 100%;
-  translate: none;
 }
 .ma-draft[data-dead] .ma-options {
   gap: clamp(4px, 1.2dvh, 15px);

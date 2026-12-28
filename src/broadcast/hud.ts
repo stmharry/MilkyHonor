@@ -1,5 +1,6 @@
 import { paintLoadout } from '../ui/bridge-art.ts'
 import '../ui/bridge-art.css'
+import '../ui/bridge-stacks.css'
 import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import { items } from '../sim/items.ts'

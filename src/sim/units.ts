@@ -1,3 +1,4 @@
+import { REROLLS } from './augments.ts'
 import { bridgeStats, hatStats } from './bridge-stats.ts'
 import { income } from './boost.ts'
 import {difficultyScaling} from './rules.ts'
@@ -11,6 +12,8 @@ import {HERO_IDS,LANES,type Arena,type Difficulty,type Frame,type HeroId,type Ki
 
 export const STEP=.05
 export const building=(u:Unit)=>u.kind==='tower'||u.kind==='crystal'
+// Reach bonuses never turn a drawn sword back into a projectile.
+export const rangedAttack=(u:Unit)=>u.stats.range>3&&!u.augments?.includes('drawSword')
 export const attackReach=(u:Unit,v:Unit)=>u.stats.range+v.r-(building(v)?(u.buffs.sunbow?.value??0):0)
 export const champion=(u:Unit)=>u.kind==='hero'||u.kind==='clone'
 export const waveUnit=(u:Unit)=>u.team!==2&&!building(u)&&!champion(u)
@@ -139,7 +142,7 @@ export function addPlayer(id:number,p:PickConfig,arena:Arena,difficulty:Difficul
   u.build=p.build?.length?[...p.build]:p.bot?recommended(p.hero,arena.mode):lanePresets(p.hero,arena.mode,p.lane)[0].build
   u.runes=p.runes?.slice(0,3)??[]
   Object.assign(u,copyLook(p))
-  if(arena.mode==='aram'){u.level=3;u.hats=0;u.augments=[]}
+  if(arena.mode==='aram'){u.level=3;u.hats=0;u.augments=[];u.rerolls=REROLLS}
   award(u,arena.mode==='aram'?1050:400)
   refresh(u,true)
   return u

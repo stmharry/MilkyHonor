@@ -16,10 +16,12 @@ import { kda, scoreboard, skills, bindScores } from './hud/panels.ts'
 import { padMenuAction, PadShop } from './control/pad-shop.ts'
 import type { PadFrame } from './control/pad-driver.ts'
 import { Shop } from './hud/shop.ts'
+import { paintStacks } from './bridge-art.ts'
 import { BridgeDraft } from './hud/bridge-draft.ts'
 import './hud.css'
 import './bridge-art.css'
 import './hud/desktop.css'
+import './bridge-stacks.css'
 
 type Panel = 'shop' | 'score' | 'skills'
 type Notice = { team: number; html: string; expires: number }
@@ -89,6 +91,7 @@ export class Hud {
         <b class="mh-side-${b.team}"></b><time title=""></time><b class="mh-side-${1 - b.team}"></b>
         <span>${icon('sword', 16)}<strong></strong></span>
       </button>
+      ${b.mode === 'aram' ? '<div class="ma-live" role="img"></div>' : ''}
       <div class="mh-tools">
         <button hidden class="audio-waiting" data-enable-sound title="${tr(l, enableSound)}" aria-label="${tr(l, enableSound)}">${icon('sound', 23)}</button>
         <button data-open="skills" title="${this.titles.skills}" aria-label="${this.titles.skills}">${icon('info', 23)}</button>
@@ -159,7 +162,9 @@ export class Hud {
       e.stopImmediatePropagation()
       this.close()
     } else if (e.key === 'Tab' && this.active !== 'shop') {
-      const buttons = this.root.querySelectorAll<HTMLButtonElement>('.mh-dialog button:enabled')
+      const buttons = [...this.root.querySelectorAll<HTMLButtonElement>('.mh-dialog button:enabled')].filter(
+        (button) => button.getClientRects().length,
+      )
       const first = buttons[0],
         last = buttons[buttons.length - 1]
       if (
@@ -175,7 +180,7 @@ export class Hud {
   // Use the real secondary contact, even when a browser suppresses its
   // compatibility click during a drag. Leave scrollable lists on click.
   private instant =
-    '[data-augment],[data-fold-hand],.mh-quick button,.mh-wallet,[data-lock],.mh-score,.mh-tools button,.mh-trade,.mh-order,[data-cancel-order],.mh-dialog [data-close]'
+    '[data-augment],[data-reroll],[data-fold-hand],.mh-quick button,.mh-wallet,[data-lock],.mh-score,.mh-tools button,.mh-trade,.mh-order,[data-cancel-order],.mh-dialog [data-close]'
   // A touch may be re-targeted to a newly exposed tab or button at the
   // same coordinates. Consume its compatibility click even after reflow.
   private handledPress = false
@@ -232,7 +237,7 @@ export class Hud {
     const d = button.dataset
     if (d.close || d.open || d.lock || d.group || d.item || d.part || d.slot)
       b.sound(d.close ? 'back' : 'click')
-    if (d.augment !== undefined || d.foldHand !== undefined) {
+    if (d.augment !== undefined || d.reroll !== undefined || d.foldHand !== undefined) {
       this.draft?.activate(d)
       return
     }
@@ -514,6 +519,7 @@ export class Hud {
       }
     }
     const me = b.me()
+    if (this.draft) paintStacks(this.get('.ma-live'), me, b.lang)
     label(this.get('.mh-wallet b'), Math.floor(me.gold))
     label(this.get('.mh-score time'), clock(f.time))
     label(this.get('.mh-score b:first-of-type'), f.kills[b.team])

@@ -322,6 +322,27 @@ function spell(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>) {
   }
 }
 
+function spellwake(g: Ink, e: GameEvent, r: number, age: number, hostile: boolean) {
+  const charging = e.tag === 'augment-wake'
+  const t = age / (charging ? 0.6 : 0.36)
+  if (t >= 1) return
+  const k = 1 - t
+  const edge = hostile ? red : ice
+  const { base, accent } = paints.cat
+  // The rim stays on the hit boundary while three wisps spiral in, then spring out.
+  const alpha = charging ? 1 : k
+  const wave = r * (0.16 + 0.72 * (charging ? k : 1 - k ** 3))
+  const y = charging ? 0.1 : 0.1 + 2.4 * t * k
+  g.arc(e, r, r, charging ? edge : base, charging ? 0.28 : 0.72 * k, 0.06, 0, TAU, 0.28)
+  g.arc(e, r, 0.12, edge, alpha, 0.08)
+  if (!charging) g.arc(e, wave, 0.54, accent, k, 0.1, 0, TAU, 0, 0.72 * k)
+  for (let j = 0; j < 3; j++) {
+    const a = (j * TAU) / 3 + (charging ? -2.4 * k : 3 * t)
+    g.arc(e, wave, 0.26, charging ? base : white, alpha, y, a - 1.55, 1.55, 0.2, 0, true)
+    g.gem(g.radial(e, a - 0.26, wave), y + 0.08, 0.13, charging ? 0.08 : 0.38 * k, accent, alpha, a)
+  }
+}
+
 function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, Unit>, hostile: boolean) {
   if (equipmentBurst(g, e, age, hostile)) return
   const r = e.radius || 1,
@@ -339,6 +360,18 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
     return
   }
   if (tag === 'soy-splash') return splash(g, e, r, age)
+  // Draft picks reuse the card tags with radius 2. Keep their gold flourish below.
+  if (tag === 'augment-wake' || (tag === 'augment-spellwake' && r !== 2))
+    return spellwake(g, e, r, age, hostile)
+  if (tag === 'augment-conduit' && r !== 2) {
+    const t = age / 0.26
+    if (t >= 1) return
+    const a = e.id * 2.4 + 2 * t
+    const y = 0.35 + 0.75 * t
+    g.arc(e, r, 0.16, paints.rooster.base, 1 - t, y, a - 1.9, 1.9, 0.4, 0.17, true)
+    g.gem(g.radial(e, a - 0.36, r), y + 0.1, 0.09, 0.18, gold, 1 - t, a)
+    return
+  }
   if (tag === 'trickster-bloom-tell') {
     if (age < 0.5) tell(g, e, r, s, hostile, age / 0.5)
     return
@@ -511,8 +544,10 @@ export function drawEvent(
       if (t >= 1) break
       const r = e.crit ? 1.65 : (e.amount ?? 0) > 150 ? 1.2 : 0.8
       const h = units.get(e.target)?.hero ? 1.28 : 0.77
+      // Stacked burn ticks already emit their own ember at the victim.
+      if (e.tag === 'augment-conduit') break
       // Area procs can add a secondary hit to every victim in one tick.
-      if (!e.crit && hasEquipmentBurst(e.tag)) {
+      if (!e.crit && (e.tag === 'augment-spellwake' || hasEquipmentBurst(e.tag))) {
         sparks(g, e, h, 0.7, white, t, e.id, 2)
         break
       }

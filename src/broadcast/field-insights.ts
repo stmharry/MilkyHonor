@@ -1,5 +1,5 @@
 import { tr } from '../i18n.ts'
-import { augments } from '../sim/augments.ts'
+import { augments, type Augment } from '../sim/augments.ts'
 import { shutdownBounty } from '../sim/bounty.ts'
 import { items } from '../sim/items/catalog.ts'
 import { dist } from '../sim/math.ts'
@@ -12,7 +12,14 @@ import { Rotation } from './rotation.ts'
 import type { BoothStyle, Callout } from './types.ts'
 
 type Style = Exclude<BoothStyle, 'auto'>
-type Snapshot = { bounty: number; draws: number; hats: number; offense: boolean; wounds: boolean }
+type Snapshot = {
+  bounty: number
+  draws: number
+  hats: number
+  offense: boolean
+  wounds: boolean
+  peaks: Partial<Record<Augment, number>>
+}
 type Topic = Insight['topic']
 type Candidate = { fact: Insight; actor: Unit; weight: number }
 const spacing: Record<Topic, number> = {
@@ -26,6 +33,31 @@ const spacing: Record<Topic, number> = {
   pressure: 35,
 }
 const milestones = [3, 5, 10, 15, 20, 23, 30, 40, 50]
+const stackMarks = [10, 25, 50, 100, 200]
+const earlyMarks = [5, 10, 20, 30]
+const cardMarks: Partial<Record<Augment, number[]>> = {
+  slap: earlyMarks,
+  deft: [10],
+  tankEngine: [10, 20, 40, 60],
+  mindMatter: stackMarks,
+  evil: stackMarks,
+  duality: stackMarks,
+  siphon: earlyMarks,
+  scoped: earlyMarks,
+  vitality: earlyMarks,
+  tapDancer: stackMarks,
+  symphony: [12],
+  curse: stackMarks,
+  conduit: stackMarks,
+  siege: [2],
+}
+// These permanent stacks always arrive under a kill or tower call.
+const afterPlay: Partial<Record<Augment, 'kill' | 'tower'>> = {
+  siphon: 'kill',
+  scoped: 'kill',
+  vitality: 'kill',
+  siege: 'tower',
+}
 const variants = [false, true]
 const metrics: Metric[] = ['lastHits', 'damage', 'earned']
 const progress: Record<Metric, number> = { lastHits: 4, damage: 800, earned: 500 }
@@ -33,9 +65,11 @@ const offensive = (id: string) => items[id]?.group === 'physical' || items[id]?.
 const antiheal = (id: string) => id === 'punish' || id === 'venom'
 const hatWeight = (n: number) => (n >= 23 ? 7 : n >= 10 ? 5 : 3)
 
-// A kill can put a price on the killer and grant hats on the same tick.
+// A kill can grant stacks, bounty and hats on the same tick.
 // Keep one short follow-up and recheck the current roster before speaking.
-type Follow = { id: number; topic: 'bounty' | 'hats'; weight: number; until: number }
+type Follow = { id: number; weight: number; until: number } & (
+  { topic: 'bounty' | 'hats' } | { topic: 'augment'; card: Augment }
+)
 
 export class FieldInsights {
   private readonly rotation: Rotation
@@ -104,6 +138,31 @@ export class FieldInsights {
       const bounty = u.hp > 0 ? shutdownBounty(u.state.streak) : 0
       const hats = f.mode === 'aram' ? (u.hats ?? 0) : 0
       const draws = f.mode === 'aram' ? (u.augments?.length ?? 0) : 0
+      // Keep personal bests even during gaps and other calls. A timed buff
+      // expiring and rebuilding must not replay the same milestone.
+      const peaks = old?.peaks ?? {}
+      if (draws && u.augmentStacks) {
+        for (const card of u.augments!) {
+          const count = u.augmentStacks[card] ?? 0
+          const peak = peaks[card] ?? 0
+          if (count <= peak || !Object.hasOwn(augments, card)) continue
+          peaks[card] = count
+          if (!old || baseline || f.winner !== null || u.hp <= 0) continue
+          if (!cardMarks[card]?.some((n) => peak < n && count >= n)) continue
+          if (open) offer(u, { topic: 'augment', card, stacks: count }, 4)
+          else if (!this.follow && afterPlay[card]) {
+            const play = f.events.some(
+              (e) =>
+                e.type === afterPlay[card] &&
+                e.team === u.team &&
+                e.id > cursor &&
+                e.time >= prior &&
+                e.time <= now,
+            )
+            if (play) this.follow = { id: u.id, topic: 'augment', card, weight: 2, until: now + 4.5 }
+          }
+        }
+      }
       const gear = old?.offense ? undefined : u.items.find(offensive)
       const wounds = old?.wounds ? undefined : u.items.find(antiheal)
       if (old && !gear && !wounds && old.bounty === bounty && old.hats === hats && old.draws === draws)
@@ -112,6 +171,7 @@ export class FieldInsights {
         bounty,
         hats,
         draws,
+        peaks,
         offense: !!gear || !!old?.offense,
         wounds: !!wounds || !!old?.wounds,
       })
@@ -144,10 +204,17 @@ export class FieldInsights {
       }
     }
     if (this.follow) {
-      const { id, topic, weight } = this.follow
+      const follow = this.follow
+      const { id, topic, weight } = follow
       const u = f.roster.find((v) => v.id === id)
       const current = this.previous.get(id)
-      if (!u || u.hp <= 0 || !current?.[topic]) this.follow = undefined
+      if (!u || u.hp <= 0 || !current) this.follow = undefined
+      else if (topic === 'augment') {
+        const card = follow.card
+        const stacks = u.augmentStacks?.[card]
+        if (!stacks || !u.augments?.includes(card)) this.follow = undefined
+        else if (open && quietSeconds >= 2) offer(u, { topic, card, stacks }, weight)
+      } else if (!current[topic]) this.follow = undefined
       else if (open && quietSeconds >= 2) {
         if (topic === 'bounty') offer(u, { topic, bounty: current.bounty }, weight)
         else offer(u, { topic, hats: current.hats }, weight)
@@ -170,7 +237,8 @@ export class FieldInsights {
       id: this.serial--,
       time: now,
       team,
-      topic: fact.topic,
+      // Share the pick cooldown, but skip the booth's fresh-hand replies.
+      topic: 'stacks' in fact ? 'stacks' : fact.topic,
       priority: weight >= 5 ? 1 : 0,
       title: team === 2 ? title : side(l, team) + ' · ' + title,
       body,

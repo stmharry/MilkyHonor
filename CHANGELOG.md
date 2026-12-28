@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.10.0 · 2026-12-28
+
+- 大亂鬥新增 30 張強化，共 53 張。每局可重抽整手牌兩次，按「重抽」或數字 4，與選英雄的次數分開。
+- 比分下方、戰績板與觀戰台同步顯示層數。電腦會搭配出裝選牌，主播也會播報疊層。房主、玩家與觀戰台請一起升級到通訊協定 v15。
+- ARAM adds 30 augments for a pool of 53. Tap **Reroll** or press **4** to redraw all three cards twice per match, separate from hero rerolls.
+- Track live stacks below the score, on the scoreboard and on TV. Bots draft around their builds and casters call out milestones. Update hosts, players and TV together for room protocol v15.
+- 大乱斗新增 30 张强化，共 53 张。每局可重抽整手牌两次，按“重抽”或数字 4，与选英雄的次数分开。
+- 比分下方、战绩板与观战台同步显示层数。电脑会搭配出装选牌，主播也会播报叠层。房主、玩家与观战台请一起升级到通信协议 v15。
+
 ## 2.9.1 · 2026-12-28
 
 - 「設定 → 顯示 → 介面風格」可試用奶蛙臻享。大廳、造型間與選單即時換裝，每台裝置各自記住選擇，預設仍是經典。

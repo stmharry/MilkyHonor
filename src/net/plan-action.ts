@@ -6,7 +6,7 @@ import { dir, dist, pos } from '../sim/math.ts'
 import { Orders } from '../sim/orders.ts'
 import { gatePosition } from '../sim/rules.ts'
 import { HERO_IDS, type Action, type Frame, type GameEvent, type Unit } from '../sim/types.ts'
-import { STEP, attackReach } from '../sim/units.ts'
+import { STEP, attackReach, rangedAttack } from '../sim/units.ts'
 import type { ActionPlan } from './feedback.ts'
 
 const ignore = () => {}
@@ -52,6 +52,7 @@ export function planAction(frame: Frame, me: Unit, action: Action, seq: number):
     seq <= 0 ||
     !action ||
     action.type === 'augment' ||
+    action.type === 'reroll' ||
     action.type === 'stop' ||
     action.type === 'lock'
   )
@@ -154,7 +155,7 @@ export function planAction(frame: Frame, me: Unit, action: Action, seq: number):
   }
   if (victim) {
     plan.facing = dir(me, victim)
-    plan.ranged = me.stats.range > 3
+    plan.ranged = rangedAttack(me)
   } else if (event.type === 'cast') plan.facing = pos(self.dir)
   else if (event.type === 'spell' && event.to && dist(me, event.to) > 0.001) plan.facing = dir(me, event.to)
   return plan

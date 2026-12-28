@@ -1,7 +1,7 @@
 import { heroes } from '../heroes.ts'
 import { add, clamp, dir, dist, dot, nearest, sub, toward } from '../math.ts'
 import type { Arena, Difficulty, Frame, SignalOrder, Team, Unit, Vec } from '../types.ts'
-import { attackReach, building, champion, waveUnit } from '../units.ts'
+import { attackReach, building, champion, rangedAttack, waveUnit } from '../units.ts'
 import { health } from './strategy.ts'
 import { pulse, roll, type BotStyle } from './style.ts'
 
@@ -15,7 +15,7 @@ type Intent = {
   underFire: boolean
 }
 
-const ranged = (v: Unit) => v.stats.range > 4
+const ranged = (v: Unit) => v.stats.range > 4 && rangedAttack(v)
 const role = (v: Unit) => heroes[v.hero!].role
 const inRange = (u: Unit, v: Unit) => dist(u, v) <= attackReach(u, v)
 

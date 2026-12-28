@@ -7,10 +7,12 @@ import type { Words } from '../../sim/types.ts'
 import { sigil } from '../bridge-art.ts'
 import { glyphs, menuKeys, single, type PadLayout } from '../control/pad.ts'
 import type { PadFrame } from '../control/pad-driver.ts'
+import { extraQuick } from './bridge-quick.ts'
 
 // The 320px-high field leaves about two lines below the card name.
 // Keep the full effect on the accessible label even on the smallest phone.
 const quick: Record<Augment, Words> = {
+  ...extraQuick,
   goose: ['+500 金 · 收入 +45%', '+500 gold · +45% income', '+500 金 · 收入 +45%'],
   thorn: ['雙防 +45 · 反傷 18%', '+45 DEF · 18% reflect', '双防 +45 · 反伤 18%'],
   frost: ['受擊緩速 40%', '40% slow when hit', '受击减速 40%'],
@@ -53,6 +55,8 @@ export class BridgeDraft {
   private stage = document.createElement('div')
   private root = document.createElement('section')
   private level = 0
+  private roll = 0
+  private rerolls = 0
   private count = 0
   private focus = 0
   private folded = true
@@ -84,23 +88,33 @@ export class BridgeDraft {
   private show(hand: Offer) {
     const l = this.b.lang
     this.level = hand.level
+    this.roll = hand.roll ?? 0
+    const revision = `${this.level}:${this.roll}`
     this.focus = 0
     this.submitted = -1
     const rank = augments[hand.choices[0]].rank
     this.root.dataset.rank = rank
     this.root.innerHTML = `
-      <button type="button" data-fold-hand aria-controls="ma-options" aria-keyshortcuts="U">
-        ${fan}<b class="ma-draw">${tx(l, '抽強化', 'Draw', '抽强化')}</b>
-        <b class="ma-rank">${tr(l, ranks[rank])}<span> · Lv.${hand.level}</span></b>
-        <span class="ma-quantity" role="status"></span><kbd></kbd>
-        <svg class="ma-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-      </button>
+      <div class="ma-bar">
+        <button type="button" data-fold-hand aria-controls="ma-options" aria-keyshortcuts="U">
+          ${fan}<b class="ma-draw">${tx(l, '抽強化', 'Draw', '抽强化')}</b>
+          <b class="ma-rank">${tr(l, ranks[rank])}<span> · Lv.${hand.level}</span></b>
+          <span class="ma-quantity" role="status"></span><kbd></kbd>
+          <svg class="ma-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <button type="button" data-reroll data-hand="${revision}" aria-controls="ma-options" aria-keyshortcuts="4">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+            <path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/>
+          </svg>
+          <b></b><kbd></kbd>
+        </button>
+      </div>
       <div id="ma-options" class="ma-options">${hand.choices
         .map((id, i) => {
           const card = augments[id]
           const title = tr(l, card.name)
           const text = tr(l, card.desc)
-          return `<button type="button" data-augment="${i}" data-card="${id}" aria-keyshortcuts="${i + 1}" title="${title} · ${text}" aria-label="${title} · ${text}">
+          return `<button type="button" data-augment="${i}" data-hand="${revision}" data-card="${id}" aria-keyshortcuts="${i + 1}" title="${title} · ${text}" aria-label="${title} · ${text}">
             <kbd>${i + 1}</kbd>${sigil(id)}<b>${title}</b><span>${text}</span><small>${tr(l, quick[id])}</small></button>`
         })
         .join('')}</div>`
@@ -123,6 +137,21 @@ export class BridgeDraft {
     head.title = `${command} · ${rank} Lv.${this.level} (${this.folded ? shortcut : (pad?.back ?? 'U')})`
     head.querySelector('.ma-quantity')!.textContent = this.count > 1 ? '×' + this.count : ''
     head.querySelector('kbd')!.textContent = this.folded ? shortcut : pad ? '← → ' + pad.ok : 'U'
+    const reroll = this.root.querySelector<HTMLButtonElement>('[data-reroll]')!
+    const label = `${tx(l, '重抽', 'Reroll', '重抽')} (${this.rerolls})`
+    const hint = tx(
+      l,
+      `重抽全部三張，本局剩餘 ${this.rerolls} 次`,
+      `Replace all three cards · ${this.rerolls} left this match`,
+      `重抽全部三张，本局剩余 ${this.rerolls} 次`,
+    )
+    reroll.querySelector('b')!.textContent = label
+    reroll.querySelector('kbd')!.textContent = !pad ? '4' : this.focus === 3 ? pad.ok : '↔'
+    reroll.setAttribute('aria-label', `${label} · ${hint}`)
+    reroll.title = hint
+    reroll.hidden = this.folded
+    reroll.disabled = this.submitted >= 0 || !this.rerolls
+    reroll.toggleAttribute('data-pointed', !!pad && this.focus === 3)
     this.root.dataset.count = String(this.count)
     this.root.toggleAttribute('data-pad', !!pad)
     this.root.toggleAttribute('data-folded', this.folded)
@@ -157,8 +186,14 @@ export class BridgeDraft {
     }
     const count = pendingHands(me)
     const fresh = this.level !== hand.level
-    let dirty = fresh || lifeChanged || this.count !== count
-    if (fresh) this.show(hand)
+    // A redraw replaces the three choices but never changes the player's
+    // view, dismisses a recap or announces a newly earned hand.
+    const redraw = this.roll !== (hand.roll ?? 0)
+    const rerolls = me.rerolls ?? 0
+    let dirty = fresh || redraw || lifeChanged || this.count !== count || this.rerolls !== rerolls
+    if (fresh || redraw) this.show(hand)
+    this.rerolls = rerolls
+    if (!rerolls && this.focus === 3) this.focus = 0
     if (fresh || (lifeChanged && dead)) {
       const afterRespawn =
         !dead &&
@@ -195,6 +230,7 @@ export class BridgeDraft {
       !this.b.blocked() &&
       !this.recap.expanded &&
       me.offer?.level === this.level &&
+      (me.offer.roll ?? 0) === this.roll &&
       me.hp <= 0 === this.dead &&
       this.b.frame().winner === null
     )
@@ -205,17 +241,23 @@ export class BridgeDraft {
     this.paint()
   }
 
-  private choose(slot: number) {
-    if (!this.available() || this.folded || this.submitted >= 0 || (slot !== 0 && slot !== 1 && slot !== 2))
-      return
+  private submit(slot: number | 'reroll') {
+    if (!this.available() || this.folded || this.submitted >= 0) return
+    if (slot !== 'reroll' && slot !== 0 && slot !== 1 && slot !== 2) return
+    if (slot === 'reroll' && (!this.rerolls || !this.b.me().rerolls)) return
+    const { level, roll } = this
     this.submitted = this.b.frame().time
-    this.b.send({ action: { type: 'augment', level: this.level, slot } })
+    this.b.send({
+      action: slot === 'reroll' ? { type: 'reroll', level, roll } : { type: 'augment', level, roll, slot },
+    })
     this.b.sound('click')
     this.paint()
   }
 
   activate(data: DOMStringMap) {
-    if (data.augment !== undefined) this.choose(Number(data.augment))
+    if (data.hand !== undefined && data.hand !== `${this.level}:${this.roll}`) return
+    if (data.reroll !== undefined) this.submit('reroll')
+    else if (data.augment !== undefined) this.submit(Number(data.augment))
     else if (data.foldHand !== undefined && this.available()) this.toggle()
   }
 
@@ -234,8 +276,8 @@ export class BridgeDraft {
       if (!e.repeat) this.toggle()
       return true
     }
-    if (this.folded || !['1', '2', '3'].includes(e.key)) return false
-    if (!e.repeat) this.choose(Number(e.key) - 1)
+    if (this.folded || !['1', '2', '3', '4'].includes(e.key)) return false
+    if (!e.repeat) this.submit(e.key === '4' ? 'reroll' : Number(e.key) - 1)
     return true
   }
 
@@ -268,10 +310,13 @@ export class BridgeDraft {
       if (!(solo ? tilt : pad.held.has(14))) this.openingPress = false
       const move = pad.direction === 'right' ? 1 : pad.direction === 'left' ? -1 : 0
       if (!this.openingPress && horizontal && move) {
-        this.focus = (this.focus + move + 3) % 3
+        // Left from card one reaches Reroll with the existing draft keys.
+        // Skip it once spent, leaving the combat face buttons untouched.
+        const targets = this.rerolls ? 4 : 3
+        this.focus = (this.focus + move + targets) % targets
         this.paint()
       }
-      if (pad.pressed.has(keys.ok)) this.choose(this.focus)
+      if (pad.pressed.has(keys.ok)) this.submit(this.focus === 3 ? 'reroll' : this.focus)
     }
     return solo || 'draft'
   }

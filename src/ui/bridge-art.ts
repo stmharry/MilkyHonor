@@ -1,9 +1,12 @@
-import { tr } from '../i18n.ts'
+import { tr, tx } from '../i18n.ts'
 import { augments, capName, type Augment } from '../sim/augments.ts'
+import { tapBonus } from '../sim/bridge-stats.ts'
 import type { Lang, Unit } from '../sim/types.ts'
+import { extraSigils } from './bridge-sigils.ts'
 
 // A single path per sigil keeps the same artwork legible on the stat rows.
 const sigils: Record<Augment, string> = {
+  ...extraSigils,
   goose: 'M21 6h-4a3 3 0 1 0-5 2q4 6-4 5L3 10q0 10 9 10 8 0 6-8l-1-6M5 16l5 1M15 5h.1',
   thorn: 'M4 5l8-3 8 3v7q-1 6-8 10-7-4-8-10zM12 17V8l-4 4m4-4 4 4M2 3l3 4m17-4-3 4',
   frost:
@@ -44,22 +47,183 @@ export function capIcon() {
     <path stroke="#caa3fe" stroke-linecap="round" stroke-width="2.2" d="m14 10 1 6"/></svg>`
 }
 
+// These public values can change the bonus without changing the stack count.
+function bonusInput(id: Augment, u: Unit) {
+  switch (id) {
+    case 'slap':
+    case 'siege':
+    case 'symphony':
+      return u.adaptiveStat === 'ad' ? 0.6 : 1
+    case 'mindMatter':
+      return u.stats.mp
+    case 'duality':
+      return u.dualityAttacks ?? 0
+    case 'tapDancer':
+      return tapBonus(u, u.stats) * 100
+    case 'conduit':
+      return 12 + 2 * u.level + 0.07 * u.stats.ap
+    default:
+      return 0
+  }
+}
+
+function bonus(id: Augment, n: number, value: number, l: Lang) {
+  const stat = (amount: number, label: string, suffix = '') => {
+    const gain = '+' + Number(amount.toFixed(2)) + suffix
+    return l === 'en' ? gain + ' ' + label : label + ' ' + gain
+  }
+  const ad = (amount: number) => stat(amount, tx(l, '物攻', 'AD'))
+  const ap = (amount: number) => stat(amount, tx(l, '法強', 'AP', '法强'))
+  const hp = (amount: number) => stat(amount, tx(l, '生命', 'HP'))
+  const speed = (percent: number) => stat(percent, tx(l, '攻速', 'attack speed'), '%')
+  const force = (amount: number) => (value === 1 ? ap(amount) : ad(amount * value))
+  switch (id) {
+    case 'slap':
+    case 'siege':
+      return force(12 * n)
+    case 'deft':
+      return speed(6 * n)
+    case 'tankEngine':
+      return hp(45 * n) + ' · ' + stat(Math.min(30, 1.5 * n), tx(l, '體型', 'size', '体型'), '%')
+    case 'mindMatter':
+      return stat(15 * n, tx(l, '法力', 'MP')) + ' · ' + hp(value * 0.06)
+    case 'evil':
+      return ap(3 * n)
+    case 'duality':
+      return ad(6 * (n - value)) + ' · ' + ap(10 * value)
+    case 'siphon':
+      return stat(2 * n, tx(l, '暴擊傷害', 'crit damage', '暴击伤害'), '%')
+    case 'scoped':
+      return ad(4 * n)
+    case 'vitality':
+      return hp(90 * n)
+    case 'tapDancer':
+      return stat(12 * n, tx(l, '移速', 'move speed')) + ' · ' + speed(value)
+    case 'symphony':
+      return (
+        speed(4 * n) +
+        ' · ' +
+        force(5 * n) +
+        (n === 12 ? tx(l, ' · 全能吸血 +12% · 射程 +1', ' · +12% omnivamp · +1 range') : '')
+      )
+    case 'curse':
+      return ad(2 * n) + ' · ' + ap(3 * n) + ' · ' + hp(18 * n)
+    case 'conduit': {
+      const damage = Number((n * value).toFixed(2))
+      const refund = Number((n * 0.12).toFixed(2))
+      return tx(
+        l,
+        `每秒 ${damage} 魔法傷害 · Q/E 冷卻 −${refund} 秒`,
+        `${damage} magic damage/s · Q/E −${refund}s`,
+        `每秒 ${damage} 魔法伤害 · Q/E 冷却 −${refund} 秒`,
+      )
+    }
+    default:
+      return ''
+  }
+}
+
+function badge(node: HTMLElement, id: Augment) {
+  const icon = node.ownerDocument.createElement('span')
+  icon.setAttribute('role', 'img')
+  icon.dataset.card = id
+  icon.dataset.rank = augments[id].rank
+  icon.innerHTML = sigil(id)
+  const counter = node.ownerDocument.createElement('b')
+  counter.className = 'ma-stack'
+  return { id, icon, counter, count: -1, value: 0, caption: '' }
+}
+
+type Row = {
+  cards: ReturnType<typeof badge>[]
+  caps?: HTMLElement
+  hats?: number
+  lang?: Lang
+}
+const rows = new WeakMap<HTMLElement, Row>()
+
+function describe(node: HTMLElement, text: string) {
+  node.title = text
+  node.setAttribute('aria-label', text)
+}
+
+function paint(node: HTMLElement | null, u: Unit, l: Lang, live: boolean) {
+  if (!node) return
+  const ids = u.augments
+  let row = rows.get(node)
+  if (!ids) {
+    if (row) {
+      rows.delete(node)
+      node.replaceChildren()
+      delete node.dataset.kit
+      describe(node, '')
+    }
+    return
+  }
+  // Only a change of cards rebuilds the row. A temporary stack can expire
+  // and reappear in its original order without replacing a neighbor's sigil.
+  if (!row || row.cards.length !== ids.length || row.cards.some((card, i) => card.id !== ids[i])) {
+    node.replaceChildren()
+    row = { cards: ids.map((id) => badge(node, id)) }
+    rows.set(node, row)
+    if (!live) {
+      const cap = node.ownerDocument.createElement('span')
+      cap.innerHTML = capIcon()
+      row.caps = node.ownerDocument.createElement('b')
+      cap.append(row.caps)
+      node.append(cap, ...row.cards.map((card) => card.icon))
+    }
+  }
+  const translated = row.lang !== l
+  let changed = translated
+  row.lang = l
+  if (row.caps && row.hats !== (u.hats ?? 0)) {
+    row.hats = u.hats ?? 0
+    row.caps.textContent = '×' + row.hats
+    node.dataset.kit = row.hats + '|' + ids.join()
+    changed = true
+  }
+  let visible = 0
+  for (const card of row.cards) {
+    const { id, icon, counter } = card
+    const count = u.augmentStacks?.[id] ?? 0
+    const value = count > 0 ? bonusInput(id, u) : 0
+    if (translated || count !== card.count || value !== card.value) {
+      const gain = count > 0 ? bonus(id, count, value, l) : ''
+      const name = tr(l, augments[id].name)
+      if (gain && count !== card.count) {
+        const text = '×' + count
+        if (!live && counter.textContent?.length !== text.length) {
+          counter.style.setProperty('--count-scale', String(Math.min(1, 2.8 / text.length)))
+        }
+        counter.textContent = text
+        if (card.count <= 0) {
+          icon.append(counter)
+          if (live) node.insertBefore(icon, node.children[visible] ?? null)
+        }
+      } else if (!gain && card.count > 0) {
+        counter.remove()
+        if (live) icon.remove()
+      }
+      card.count = count
+      card.value = value
+      card.caption = gain ? `${name} ×${count} · ${gain}` : live ? '' : name
+      describe(icon, card.caption + ' · ' + tr(l, augments[id].desc))
+      changed = true
+    }
+    if (card.caption) visible++
+  }
+  if (changed) {
+    const captions = row.cards.map((card) => card.caption).filter(Boolean)
+    if (row.caps) captions.unshift(tr(l, capName) + ' ×' + row.hats)
+    describe(node, captions.join(' · '))
+  }
+}
+
 export function paintLoadout(node: HTMLElement | null, u: Unit, l: Lang) {
-  if (!node || !u.augments) return
-  const key = u.hats + '|' + u.augments.join()
-  if (key === node.dataset.kit) return
-  node.dataset.kit = key
-  const caps = tr(l, capName) + ' ×' + u.hats
-  const caption = [caps, ...u.augments.map((id) => tr(l, augments[id].name))].join(' · ')
-  node.setAttribute('aria-label', caption)
-  node.title = caption
-  node.innerHTML =
-    `<span>${capIcon()}×${u.hats}</span>` +
-    u.augments
-      .map((id) => {
-        const card = augments[id]
-        const text = tr(l, card.name) + ' · ' + tr(l, card.desc)
-        return `<span data-rank="${card.rank}" title="${text}" aria-label="${text}">${sigil(id)}</span>`
-      })
-      .join('')
+  paint(node, u, l, false)
+}
+
+export function paintStacks(node: HTMLElement | null, u: Unit, l: Lang) {
+  paint(node, u, l, true)
 }

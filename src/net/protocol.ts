@@ -5,8 +5,8 @@ import type { Delay, Timeline } from '../broadcast/types.ts'
 import type { QueueCommand, QueueReply } from './queue-types.ts'
 import { checkEvents, checkHeader, checkQueueReply, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v14 requires 2.9.0 or newer. Packed units include hero signatures and recall effects.
-export const VERSION = 14
+// v15 requires 2.10.0 or newer. ARAM adds public stacks and revisioned private hands.
+export const VERSION = 15
 export type Command =
   | QueueCommand
   | { type: 'spectate'; code?: string; delay?: Delay }
@@ -92,6 +92,7 @@ export const frequent = [
   'activeCd',
   'xp',
   'end',
+  'augmentStacks',
 ] as const
 export const unitColumns = [
   'x',
@@ -142,6 +143,10 @@ export const unitColumns = [
   'hats',
   'augments',
   'offer',
+  'augmentStacks',
+  'dualityAttacks',
+  'adaptiveStat',
+  'rerolls',
 ] as const satisfies readonly Exclude<keyof Unit, 'id'>[]
 // A new Unit member must be part of a baseline before patches can use it.
 export const unitLayoutComplete: Exclude<keyof Unit, 'id' | (typeof unitColumns)[number]> extends never

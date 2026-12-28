@@ -7,6 +7,7 @@ import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN, openingGate } from '../src/sim
 import type { Frame, Input } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 import { commands, keys, padButtons } from '../src/ui/control/input.ts'
+import type { PadFrame } from '../src/ui/control/pad-driver.ts'
 import { BridgeDraft } from '../src/ui/hud/bridge-draft.ts'
 import { objectives } from '../src/ui/hud/events.ts'
 import { mapPoint } from '../src/ui/hud/minimap.ts'
@@ -93,6 +94,7 @@ function element() {
 
 function draftSeat(t: TestContext) {
   const { b, u, f, sent } = seat()
+  u.rerolls = 2
   f.winner = null
   const sounds: string[] = []
   const menus = { shop: false }
@@ -105,7 +107,16 @@ function draftSeat(t: TestContext) {
     },
   }
   const flags = new Set<string>()
+  const label = element()
+  const reroll = Object.assign(element(), {
+    querySelector: (selector: string) => (selector === 'b' ? label : element()),
+    toggleAttribute(name: string, on: boolean) {
+      if (on) flags.add(name)
+      else flags.delete(name)
+    },
+  })
   const root = Object.assign(element(), {
+    querySelector: (selector: string) => (selector === '[data-reroll]' ? reroll : element()),
     toggleAttribute(name: string, on: boolean) {
       if (on) flags.add(name)
       else flags.delete(name)
@@ -115,9 +126,10 @@ function draftSeat(t: TestContext) {
   const stage = Object.assign(element(), { append() {}, toggleAttribute() {} })
   const host = Object.assign(element(), { insertBefore() {} })
   const document = { createElement: (tag: string) => (tag === 'section' ? root : stage) }
-  Object.assign(globalThis, { document })
+  Object.assign(globalThis, { document, Element: class {} })
   t.after(() => {
     Reflect.deleteProperty(globalThis, 'document')
+    Reflect.deleteProperty(globalThis, 'Element')
   })
   const draft = new BridgeDraft(host, b, recap)
   function update(time: number, signals = false) {
@@ -129,7 +141,15 @@ function draftSeat(t: TestContext) {
     u.offer = deal(42, u.id, round)
     u.level = u.offer.level
   }
-  return { u, update, offer, draft, menus, recap, flags, sounds, sent }
+  function redraw() {
+    const hand = u.offer!
+    u.offer = { ...hand, roll: (hand.roll ?? 0) + 1, choices: [...hand.choices].reverse() }
+    u.rerolls = u.rerolls! - 1
+  }
+  function key(key: string, repeat = false) {
+    return draft.keydown({ key, repeat } as KeyboardEvent)
+  }
+  return { b, u, update, offer, redraw, draft, menus, recap, flags, sounds, sent, reroll, label, key, root }
 }
 
 test('death opens a pending hand and respawn keeps the same cards selectable without another cue', (t) => {
@@ -148,7 +168,7 @@ test('death opens a pending hand and respawn keeps the same cards selectable wit
   assert.equal(update(60), 'open')
   draft.activate({ augment: '1' })
   draft.activate({ augment: '2' })
-  assert.deepEqual(sent, [{ action: { type: 'augment', level: 3, slot: 1 } }])
+  assert.deepEqual(sent, [{ action: { type: 'augment', level: 3, roll: 0, slot: 1 } }])
   assert.deepEqual(sounds, ['draw', 'click'])
 })
 
@@ -229,6 +249,128 @@ test('signals cover the hand temporarily and opening the shop folds it', (t) => 
   assert.equal(update(33), 'open', 'a later death can reopen the hand under the shop')
   assert.deepEqual(sounds, ['draw'])
 })
+
+test('reroll sends one revision, rejects stale taps and keeps a manually opened hand open', (t) => {
+  const { draft, sent, update, offer, redraw, reroll, label, sounds, key, root } = draftSeat(t)
+  offer()
+  assert.equal(update(30), 'folded')
+  assert.ok(reroll.hidden)
+  assert.equal(key('4'), false)
+  draft.activate({ reroll: '' })
+  assert.equal(sent.length, 0)
+  draft.activate({ foldHand: '' })
+  assert.equal(reroll.hidden, false)
+  assert.equal(label.textContent, 'Reroll (2)')
+  assert.match(root.innerHTML, /data-reroll data-hand="3:0".*aria-keyshortcuts="4"/)
+  const first = root.innerHTML
+  draft.activate({ reroll: '', hand: '3:0' })
+  assert.ok(reroll.disabled)
+  draft.activate({ reroll: '' })
+  key('1')
+  assert.deepEqual(sent, [{ action: { type: 'reroll', level: 3, roll: 0 } }])
+  update(32) // Allow a retry after a lost response.
+  redraw()
+  assert.equal(key('4'), false, 'the snapshot advanced ahead of the painted hand')
+  assert.equal(update(33), 'open')
+  assert.notEqual(root.innerHTML, first)
+  assert.equal(label.textContent, 'Reroll (1)')
+  assert.equal(reroll.disabled, false)
+  draft.activate({ reroll: '', hand: '3:0' })
+  draft.activate({ augment: '1', hand: '3:0' })
+  assert.equal(key('4', true), true)
+  assert.equal(sent.length, 1)
+  assert.equal(key('4'), true)
+  assert.deepEqual(sent[1], { action: { type: 'reroll', level: 3, roll: 1 } })
+  redraw()
+  assert.equal(update(34), 'open')
+  assert.equal(label.textContent, 'Reroll (0)')
+  assert.ok(reroll.disabled)
+  key('4')
+  draft.activate({ reroll: '' })
+  key('3')
+  assert.equal(sent.length, 3)
+  assert.deepEqual(sent[2], { action: { type: 'augment', level: 3, roll: 2, slot: 2 } })
+  assert.deepEqual(sounds, ['draw', 'click', 'click', 'click'])
+})
+
+test('a redraw respects folding, recap, shop, signals and the per-match budget', (t) => {
+  const { b, u, offer, update, draft, menus, recap, sent, key, redraw, label } = draftSeat(t)
+  b.lang = 'tw'
+  offer()
+  assert.equal(update(1), 'open')
+  assert.equal(label.textContent, '重抽 (2)')
+  assert.equal(update(2, true), 'hidden')
+  assert.equal(key('4'), false)
+  update(3)
+  menus.shop = true
+  draft.activate({ reroll: '' })
+  menus.shop = false
+  assert.equal(sent.length, 0)
+  key('4')
+  draft.activate({ foldHand: '' })
+  redraw()
+  assert.equal(update(4), 'folded')
+  u.hp = 0
+  assert.equal(update(5), 'open')
+  key('4')
+  recap.expanded = true
+  redraw()
+  assert.equal(update(6), 'hidden')
+  assert.ok(recap.expanded)
+  recap.expanded = false
+  assert.equal(update(7), 'folded')
+  u.augments = [u.offer!.choices[0]]
+  b.lang = 'cn'
+  offer(1)
+  assert.equal(update(8), 'open')
+  assert.equal(label.textContent, '重抽 (0)')
+  key('4')
+  key('2')
+  assert.equal(sent.length, 3)
+  assert.deepEqual(sent[2], { action: { type: 'augment', level: 7, roll: 0, slot: 1 } })
+})
+
+for (const [layout, ok] of [
+  ['pair', 1],
+  ['left', 1],
+  ['right', 0],
+] as const) {
+  test(`${layout} controller can reach reroll with Left and confirm once, skipping it when empty`, (t) => {
+    const { u, offer, update, draft, flags, sent, redraw } = draftSeat(t)
+    function press(button?: number, left = false) {
+      const held = new Set(button === undefined ? [] : [button])
+      return draft.pad({
+        layout,
+        held,
+        pressed: held,
+        left: left && layout !== 'pair' ? { x: -1, y: 0 } : null,
+        direction: left ? 'left' : null,
+      } as PadFrame)
+    }
+    u.rerolls = 1
+    offer()
+    assert.equal(update(30), 'folded')
+    assert.equal(press(ok), false)
+    press(layout === 'pair' ? 14 : 7, true)
+    press()
+    assert.ok(!flags.has('data-pointed'))
+    press(layout === 'pair' ? 14 : undefined, true)
+    assert.ok(flags.has('data-pointed'))
+    press()
+    press(ok)
+    press()
+    redraw()
+    assert.equal(update(31), 'open')
+    press(layout === 'pair' ? 14 : undefined, true)
+    assert.ok(!flags.has('data-pointed'))
+    press()
+    press(ok)
+    assert.deepEqual(sent, [
+      { action: { type: 'reroll', level: 3, roll: 0 } },
+      { action: { type: 'augment', level: 3, roll: 1, slot: 2 } },
+    ])
+  })
+}
 
 test('shop checks the current life on quick buy and sell, and keeps locked preorders', () => {
   const { b, u, f, sent } = seat()

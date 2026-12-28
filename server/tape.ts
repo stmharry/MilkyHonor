@@ -5,11 +5,25 @@ import type { Frame, Team, Unit } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 
 const empty = (): Timeline => ({ gold: [], events: [] })
+// The observer renders bounties and live kit effects. Augment timers and
+// per-target counters must stay out of both the live feed and the replay.
+const visibleState = new Set([
+  'streak', 'veilAmbush', 'veilReady', 'frogReady', 'rabbitReady', 'littleEcho',
+  'roosterCount', 'sigmaAt', 'sigmaBeats', 'dogBites', 'recastUntil2', 'rabbitDashes', 'bottleDrops',
+])
 const publicUnit = (u: Unit): Unit => {
-  if (!u.build.length && !u.runes.length && !u.recap && !u.offer) return u
-  const publicView: Unit = { ...u, build: [], runes: [] }
+  let state = u.state
+  for (const key in u.state) {
+    if (visibleState.has(key)) continue
+    if (state === u.state) state = { ...u.state }
+    delete state[key]
+  }
+  if (state === u.state && !u.build.length && !u.runes.length && !u.recap && !u.offer && u.rerolls === undefined)
+    return u
+  const publicView: Unit = { ...u, state, build: [], runes: [] }
   delete publicView.recap
   delete publicView.offer
+  delete publicView.rerolls
   return publicView
 }
 

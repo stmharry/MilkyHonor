@@ -1,3 +1,4 @@
+import { extraAugments } from './extra-augments.ts'
 import type { ClassId, Unit, Words } from './types.ts'
 
 export type Rarity = 'silver' | 'gold' | 'prismatic'
@@ -13,6 +14,7 @@ export const stages = [
   { level: 15, rank: 'prismatic' },
 ] as const
 export const BOT_CHOICE_SECONDS = 1
+export const REROLLS = 2
 export const CAPPA_COST = 500
 export const capName: Words = ['瘋帽奶昔', 'Cappa Milkshake', '疯帽奶昔']
 export const capStats: Words = [
@@ -247,11 +249,12 @@ export const augments = {
       '双防 +50%。低于 35% 生命时获得 25% 生命护盾。冷却 24 秒。',
     ],
   ),
+  ...extraAugments,
 }
 export type Augment = keyof typeof augments
 export const augmentIds = Object.keys(augments) as Augment[]
 // A zero deadline keeps the hand open for a manual choice.
-export type Offer = { level: number; choices: Augment[]; until: number }
+export type Offer = { level: number; choices: Augment[]; until: number; roll?: number }
 
 export function pendingHands(u: Pick<Unit, 'level' | 'augments' | 'offer'>): number {
   if (!u.offer) return 0
@@ -264,33 +267,61 @@ export function pendingHands(u: Pick<Unit, 'level' | 'augments' | 'offer'>): num
 export const choiceDeadline = (now: number, bot: boolean) => (bot ? now + BOT_CHOICE_SECONDS : 0)
 
 export const has = (u: Unit, id: Augment) => u.kind === 'hero' && !!u.augments?.includes(id)
-export const stature = (u: Unit) =>
-  u.augments?.includes('colossus') ? 1.35 : u.augments?.includes('micro') ? 0.75 : 1
+
+export function stature(u: Pick<Unit, 'augments' | 'augmentStacks'>) {
+  const cards = u.augments
+  if (!cards?.length) return 1
+  let scale = 1
+  if (cards.includes('colossus')) scale += 0.35
+  if (cards.includes('goliath')) scale += 0.45
+  if (cards.includes('micro')) scale -= 0.25
+  if (cards.includes('giantSlayer')) scale -= 0.15
+  if (cards.includes('tankEngine')) scale += Math.min(20, u.augmentStacks?.tankEngine ?? 0) * 0.015
+  return scale
+}
+
+const larger: readonly Augment[] = ['colossus', 'goliath']
+const smaller: readonly Augment[] = ['micro', 'giantSlayer']
+const conflicts: Partial<Record<Augment, readonly Augment[]>> = {
+  colossus: smaller,
+  goliath: smaller,
+  micro: larger,
+  giantSlayer: larger,
+  surge: ['gauntlet'],
+  gauntlet: ['surge'],
+}
+
+export function compatible(owned: readonly Augment[], id: Augment): boolean {
+  return !owned.includes(id) && !conflicts[id]?.some((other) => owned.includes(other))
+}
 
 // Each seat has its own deck, independent of bot decisions and combat RNG.
-// Draw the second gold hand from the rest of the shuffled gold deck.
-export function deal(seed: number, seat: number, round: number, until = 0): Offer {
+export function deal(
+  seed: number,
+  seat: number,
+  round: number,
+  until = 0,
+  owned: readonly Augment[] = [],
+  roll = 0,
+  melee = false,
+): Offer {
   const stage = stages[round]
-  let state =
-    (seed ^ Math.imul(seat + 1, 0x9e3779b1) ^ Math.imul(stage.level === 11 ? 7 : stage.level, 0x85ebca6b)) >>>
-    0
+  const secondGold = stage.level === 11
+  const level = secondGold ? 7 : stage.level
+  let state = (seed ^ Math.imul(seat + 1, 0x9e3779b1) ^ Math.imul(level, 0x85ebca6b)) >>> 0
   const deck = augmentIds.filter((id) => augments[id].rank === stage.rank)
   for (let i = deck.length - 1; i > 0; i--) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0
     const j = Math.floor((state / 4294967296) * (i + 1))
     ;[deck[j], deck[i]] = [deck[i], deck[j]]
   }
-  // Offer both sizes together or leave the other size outside both hands.
-  const giant = deck.indexOf('colossus')
-  const small = deck.indexOf('micro')
-  if (giant >= 0 && Math.floor(giant / 3) !== Math.floor(small / 3)) {
-    if (giant < 6 && small < 6) {
-      const swap = Math.max(giant, small)
-      const other = deck[swap]
-      deck[swap] = deck[6]
-      deck[6] = other
-    }
-  }
-  const at = stage.level === 11 ? 3 : 0
-  return { level: stage.level, choices: deck.slice(at, at + 3), until }
+  // Draw gold from opposite ends. Keep the initial level 11 hand compatible
+  // with every possible pick from the initial level 7 hand.
+  const avoid = secondGold ? [...owned, ...deck.slice(0, 3)] : owned
+  if (secondGold) deck.reverse()
+  const eligible = deck.filter((id) => !(melee && id === 'drawSword') && compatible(avoid, id))
+  // Ownership stays fixed until a pick, so each revision can be reconstructed
+  // without storing a history of private cards on the unit.
+  const at = roll * 3
+  return { level: stage.level, choices: eligible.slice(at, at + 3), until, roll }
 }
