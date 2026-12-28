@@ -1,4 +1,5 @@
 import { accountHost, projectSite, validUser, type AccountUser } from '../account-types.ts'
+import { parseHandle, type HandleAvailability, type HandleClaim } from '../handle.ts'
 import type { Claim, Ladder, LadderRow, RankedStatus } from '../progression.ts'
 import { HERO_IDS, type HeroId, type Look } from '../sim/types.ts'
 import { nickname, roomCode } from '../ui/lobby/address.ts'
@@ -66,8 +67,29 @@ function validRanked(rank: unknown) {
   return isRanked(rank) && Object.keys(rank).length === (rank.activeMatchCode === undefined ? 10 : 11)
 }
 
-function snapshot(payload: CloudSnapshot & { user?: unknown }, id: string): CloudSnapshot {
+type HandleFields = Pick<CloudSnapshot, 'handle' | 'needsHandle'>
+
+function handleFields({ handle, needsHandle }: HandleFields, user: AccountUser | null): HandleFields {
+  if (handle !== undefined && handle !== null) {
+    if (!handle || parseHandle(handle) !== handle || user?.name !== handle) throw error(422)
+  }
+  if (needsHandle !== undefined) {
+    if (typeof needsHandle !== 'boolean' || (needsHandle && !user)) throw error(422)
+    if (handle !== undefined && needsHandle !== (user !== null && handle === null)) throw error(422)
+  }
+  return {
+    ...(handle !== undefined && { handle }),
+    ...(needsHandle !== undefined && { needsHandle }),
+  }
+}
+
+function snapshot(
+  payload: CloudSnapshot & { user?: unknown },
+  id: string,
+  mutation?: 'initialize' | 'claim',
+): CloudSnapshot {
   const { user, revision, updatedAt, ranked, welcomeGranted, lastRanked } = payload
+  const { welcomeCoins, rewardCoins } = payload
   if (!validUser(user) || user.id !== id) throw error(401)
   if (
     !count(revision) ||
@@ -76,6 +98,9 @@ function snapshot(payload: CloudSnapshot & { user?: unknown }, id: string): Clou
     (payload.profile === null) !== (revision === 0) ||
     (ranked !== undefined && !validRanked(ranked)) ||
     (welcomeGranted !== undefined && typeof welcomeGranted !== 'boolean') ||
+    (welcomeCoins !== undefined && (!mutation || revision !== 1 || welcomeCoins !== 300)) ||
+    (rewardCoins !== undefined &&
+      (mutation !== 'claim' || !revision || !count(rewardCoins) || rewardCoins < 1 || rewardCoins > 100)) ||
     (lastRanked !== undefined && (!isChange(lastRanked) || Object.keys(lastRanked).length !== 5))
   )
     throw error(422)
@@ -85,8 +110,11 @@ function snapshot(payload: CloudSnapshot & { user?: unknown }, id: string): Clou
     profile,
     revision,
     updatedAt,
+    ...handleFields(payload, user),
     ...(ranked && { ranked }),
     ...(welcomeGranted !== undefined && { welcomeGranted }),
+    ...(welcomeCoins !== undefined && { welcomeCoins }),
+    ...(rewardCoins !== undefined && { rewardCoins }),
     ...(lastRanked && { lastRanked }),
   }
 }
@@ -110,7 +138,7 @@ export class AccountAPI {
     this.retired = true
   }
 
-  private async request(endpoint: string, method = 'GET', data?: object, expected?: string) {
+  private async send(endpoint: string, method: string, data?: object, expected?: string) {
     const publicRead = endpoint === '/api/ranked/status' || endpoint === '/api/ranked/leaderboard'
     const origin = this.origin || (publicRead && /^https?:$/.test(this.page.protocol) && this.page.origin)
     if (!origin || this.retired) throw error(404)
@@ -120,7 +148,7 @@ export class AccountAPI {
     if (expected && !anonymous) headers.set('X-Milky-Account', expected)
     if (!anonymous && this.bearer && endpoint !== '/auth/exchange')
       headers.set('Authorization', 'Bearer ' + this.bearer)
-    const response = await fetch(origin + endpoint, {
+    return fetch(origin + endpoint, {
       method,
       headers,
       body: data ? JSON.stringify(data) : undefined,
@@ -130,6 +158,10 @@ export class AccountAPI {
       referrerPolicy: 'strict-origin',
       signal: AbortSignal.timeout(endpoint === '/auth/room' ? 4000 : 10_000),
     })
+  }
+
+  private async request(endpoint: string, method = 'GET', data?: object, expected?: string) {
+    const response = await this.send(endpoint, method, data, expected)
     const conflict =
       response.status === 409 &&
       (method === 'PUT' || endpoint === '/api/wardrobe/unlock' || endpoint === '/api/profile/migrate')
@@ -139,13 +171,14 @@ export class AccountAPI {
     return { payload, conflict }
   }
 
-  async status(prior?: string): Promise<{ enabled: boolean; user: AccountUser | null }> {
+  async status(prior?: string): Promise<{ enabled: boolean; user: AccountUser | null } & HandleFields> {
     const { payload } = await this.request('/auth/status', 'GET', undefined, prior)
     if (typeof payload.enabled !== 'boolean' || (payload.user !== null && !validUser(payload.user)))
       throw error(422)
     // Account.load clears credentials only after checking its generation.
     // An earlier status response must never erase a new OAuth verifier.
-    return { enabled: payload.enabled, user: payload.enabled ? payload.user : null }
+    const user = payload.enabled ? payload.user : null
+    return { enabled: payload.enabled, user, ...handleFields(payload, user) }
   }
 
   async authorize(standalone: boolean) {
@@ -165,14 +198,19 @@ export class AccountAPI {
   }
 
   async exchange(code: string): Promise<AccountUser> {
+    return (await this.exchangeAccount(code)).user
+  }
+
+  async exchangeAccount(code: string): Promise<{ user: AccountUser } & HandleFields> {
     const verifier = tab(proofKey)
     tab(proofKey, null)
     if (!verifier || !/^[\w-]{43}$/.test(code)) throw error(403)
     const { payload } = await this.request('/auth/exchange', 'POST', { code, verifier })
     if (this.retired || !isToken(payload.token) || !validUser(payload.user)) throw error(422)
+    const fields = handleFields(payload, payload.user)
     this.bearer = payload.token
     tab(sessionKey, this.bearer)
-    return payload.user
+    return { user: payload.user, ...fields }
   }
 
   forget() {
@@ -185,6 +223,38 @@ export class AccountAPI {
   async logout(id: string) {
     await this.request('/auth/logout', 'POST', undefined, id)
     this.forget()
+  }
+
+  async checkHandle(id: string, value: string): Promise<HandleAvailability> {
+    const endpoint = '/api/account/name?value=' + encodeURIComponent(value)
+    const { payload } = await this.request(endpoint, 'GET', undefined, id)
+    const { available, valid, reason } = payload
+    if (
+      typeof available !== 'boolean' ||
+      typeof valid !== 'boolean' ||
+      (available && !valid) ||
+      (reason !== undefined && (available || reason !== (valid ? 'taken' : 'invalid'))) ||
+      Object.keys(payload).some((key) => !['available', 'valid', 'reason'].includes(key))
+    )
+      throw error(422)
+    return payload
+  }
+
+  async claimHandle(id: string, value: string): Promise<HandleClaim> {
+    const response = await this.send('/api/account/name', 'POST', { name: value }, id)
+    if (!response.ok) {
+      const reason = response.status === 409 ? 'taken' : response.status === 400 ? 'invalid' : undefined
+      if (reason) {
+        const body = await response.json().catch(() => null)
+        if (body?.ok === false && body.error === reason && Object.keys(body).length === 2)
+          return { error: reason }
+      }
+      throw error(response.status)
+    }
+    const body = await response.json()
+    const handle = parseHandle(value)
+    if (!handle || body?.handle !== handle || Object.keys(body).length !== 1) throw error(422)
+    return { handle }
   }
 
   roomAccess(id: string) {
@@ -234,12 +304,12 @@ export class AccountAPI {
       { hero, look, baseRevision },
       id,
     )
-    return { ...snapshot(payload, id), conflict }
+    return { ...snapshot(payload, id, !conflict && baseRevision === 0 ? 'initialize' : undefined), conflict }
   }
 
   async claim(id: string, claim: Claim) {
     const { payload } = await this.request('/api/rewards/claim', 'POST', claim, id)
-    return snapshot(payload, id)
+    return snapshot(payload, id, 'claim')
   }
 
   transport(id: string, legacy?: (save: Save) => boolean): CloudTransport {
@@ -252,7 +322,7 @@ export class AccountAPI {
         profile ? { profile, baseRevision } : undefined,
         id,
       )
-      const result = snapshot(payload, id)
+      const result = snapshot(payload, id, !conflict && baseRevision === 0 ? 'initialize' : undefined)
       empty = !profile && result.profile === null
       return { ...result, conflict }
     }

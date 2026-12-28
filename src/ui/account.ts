@@ -1,14 +1,13 @@
 import type { AccountState, AccountUser } from '../account-types.ts'
 import { tx } from '../i18n.ts'
 import { account } from '../meta/account.ts'
-import { prefs, savePrefs } from '../prefs.ts'
 import type { Lang } from '../sim/types.ts'
 import { promptBox } from './dialog.ts'
 import { icon } from './icons.ts'
-import { nickname } from './lobby/address.ts'
+import { mountHandleEditor, openHandleWelcome } from './handle.ts'
 import './account.css'
 
-const nameKey = 'honor-of-milky.nickname'
+let welcomed: string | undefined
 const portrait = `<span class="account-avatar" aria-hidden="true">
   <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0Z"/></svg>
 </span>`
@@ -69,43 +68,39 @@ export function accountBadge(button: HTMLButtonElement, lang: Lang): () => void 
   button.setAttribute('aria-haspopup', 'dialog')
   const showPortrait = bindPortrait(button)
   const caption = button.querySelector<HTMLElement>('.account-label')!
+  const home = button.hasAttribute('data-account-chip')
+  const welcome = () => {
+    const { user, phase, needsHandle } = account.state
+    if (!user || welcomed === user.id || !needsHandle || phase !== 'synced') return
+    if (
+      !home ||
+      !button.isConnected ||
+      document.body.dataset.page !== 'home' ||
+      document.querySelector('dialog[open]')
+    )
+      return
+    welcomed = user.id
+    openHandleWelcome(lang)
+  }
+  if (home) document.addEventListener('close', welcome, true)
   const stop = account.subscribe((state) => {
     button.hidden = !state.enabled
     button.dataset.phase = state.phase
     showPortrait(state.user)
-    caption.textContent = state.user ? state.user.name || label : guest
+    if (!state.user) welcomed = undefined
+    caption.textContent = state.user ? state.handle || state.user.name || label : guest
     button.title = [state.user ? label : guest, state.user?.name, status(lang, state)]
       .filter(Boolean)
       .join(' · ')
     button.setAttribute('aria-label', button.title)
+    if (home && state.needsHandle) queueMicrotask(welcome)
   })
-  const open = () => {
-    const previous = prefs.name
-    const panel = openAccount(lang)
-    // Settings stays mounted behind the account dialog.
-    const field = button.closest('.preferences')?.querySelector<HTMLInputElement>('input[maxlength]')
-    if (field)
-      panel.addEventListener(
-        'close',
-        () => {
-          if (previous !== prefs.name) field.value = prefs.name
-        },
-        { once: true },
-      )
-  }
+  const open = () => openAccount(lang)
   button.addEventListener('click', open)
   return () => {
     button.removeEventListener('click', open)
+    if (home) document.removeEventListener('close', welcome, true)
     stop()
-  }
-}
-
-function currentName() {
-  if (prefs.name) return prefs.name
-  try {
-    return nickname(localStorage.getItem(nameKey))
-  } catch {
-    return ''
   }
 }
 
@@ -124,10 +119,7 @@ export function openAccount(lang: Lang): HTMLDialogElement {
     </div>
     <p>${t('跨裝置同步金幣、段位、造型與備戰。', 'Sync coins, rank, looks and loadouts across devices.', '跨设备同步金币、段位、造型和备战。')}</p>
     <button type="button" class="ui-google-btn" data-account-login hidden><img src="./google-g.svg" alt="" width="20" height="20">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
-    <div class="account-edit" hidden>
-      <label>${t('遊戲暱稱', 'Game nickname', '游戏昵称')}<input type="text" data-account-name maxlength="14" autocomplete="off" enterkeyhint="done" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>
-      <small role="alert" hidden>${t('暱稱含有無法使用的字元', 'This nickname contains unsupported characters.', '昵称含有不可用的字符')}</small>
-    </div>
+    <div class="account-edit" hidden></div>
     <footer>
       <a href="https://honor-of-naiwa.stmharry.io/privacy" target="_blank" rel="noopener noreferrer">${icon('shield', 16)}${t('隱私權政策', 'Privacy policy', '隐私政策')}</a>
       <button type="button" class="ui-btn ui-btn--secondary" data-account-logout hidden>${icon('exit', 18)}${t('登出', 'Sign out', '退出登录')}</button>
@@ -146,32 +138,7 @@ export function openAccount(lang: Lang): HTMLDialogElement {
   const sync = panel.querySelector<HTMLButtonElement>('[data-account-sync]')!
   const logout = panel.querySelector<HTMLButtonElement>('[data-account-logout]')!
   const edit = panel.querySelector<HTMLElement>('.account-edit')!
-  const field = edit.querySelector('input')!
-  const warning = edit.querySelector('small')!
-
-  function saveName() {
-    const value = nickname(field.value)
-    const invalid = !value && !!field.value.trim()
-    field.setAttribute('aria-invalid', String(invalid))
-    warning.hidden = !invalid
-    if (invalid) return
-    prefs.name = value
-    savePrefs()
-    try {
-      localStorage.setItem(nameKey, value)
-    } catch {
-      // Preferences can still be used in memory.
-    }
-  }
-  field.addEventListener('input', (event) => {
-    if (!(event instanceof InputEvent && event.isComposing)) saveName()
-  })
-  field.addEventListener('compositionend', saveName)
-  field.onkeydown = (event) => {
-    if (event.key === 'Enter' && !event.isComposing) field.blur()
-  }
-
-  let userId: string | undefined
+  let unmount: (() => void) | undefined
   let leaving = false
   function render(state: Readonly<AccountState>) {
     const { user, phase, updatedAt } = state
@@ -190,14 +157,15 @@ export function openAccount(lang: Lang): HTMLDialogElement {
       leaving && user
         ? t('正在登出…', 'Signing out…', '正在退出登录…')
         : [status(lang, state), when].filter(Boolean).join(' · ')
-    if (userId !== user?.id) {
-      userId = user?.id
-      field.value = user ? currentName() : ''
-      field.removeAttribute('aria-invalid')
-      warning.hidden = true
+    edit.hidden = !user || state.needsHandle === undefined
+    if (!edit.hidden && !unmount) unmount = mountHandleEditor(edit, lang)
+    else if (edit.hidden && unmount) {
+      unmount()
+      unmount = undefined
+      edit.replaceChildren()
     }
     login.hidden = !!user || phase === 'signing-in' || !state.enabled
-    edit.hidden = logout.hidden = sync.hidden = !user
+    logout.hidden = sync.hidden = !user
     sync.disabled = leaving || phase === 'syncing'
     logout.disabled = leaving
   }
@@ -214,6 +182,13 @@ export function openAccount(lang: Lang): HTMLDialogElement {
     }
   }
   const stop = account.subscribe(render)
-  panel.addEventListener('close', stop, { once: true })
+  panel.addEventListener(
+    'close',
+    () => {
+      stop()
+      unmount?.()
+    },
+    { once: true },
+  )
   return panel
 }

@@ -103,6 +103,11 @@ async function serve(
     if (allowed && (req.method === 'GET' || req.method === 'HEAD')) {
       const status = access.feeds.check(clientIp(req, policy.fly))
       if (status) return fail(status)
+      try {
+        await access.auth.accounts?.ready()
+      } catch {
+        return fail(503)
+      }
     }
     return reports.serve(req, res, allowed)
   }
@@ -320,7 +325,11 @@ export function createHost(
     speech: policy.isPublic ? new RequestLimits(12, 1.2) : new RequestLimits(24, 3),
   }
   const assets = new StaticCache()
-  const reports = new HistoryFeeds(history)
+  const reports = new HistoryFeeds(history, auth.accounts)
+  const unsubscribe = auth.accounts?.subscribeHandles((id, handle) => {
+    online.queue.rename(id, handle)
+    rooms.rename(id, handle, performance.now())
+  })
   const timeouts = { headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000 }
   const server = createServer(timeouts, (req, res) => {
     serve(req, res, dist, rooms, speech, reports, access, assets).catch(() => {
@@ -343,7 +352,7 @@ export function createHost(
   })
   const clients = new Map<WebSocket, { pong: boolean; active: number; peer: Peer }>()
   const hosts = new Map<string, { seen: number; active: number; open: Bucket; joins: Bucket }>()
-  server.on('upgrade', (req, socket, head) => {
+  server.on('upgrade', async (req, socket, head) => {
     socket.on('error', () => socket.destroy())
     const reject = (status: string) => {
       const lines = ['HTTP/1.1 ' + status, 'Connection: close', 'Content-Length: 0']
@@ -369,6 +378,15 @@ export function createHost(
     }
     const identity = auth.socket(req)
     if (identity === false) return reject('403 Forbidden')
+    if (identity && auth.accounts) {
+      try {
+        await auth.accounts.ready()
+      } catch {
+        return reject('503 Service Unavailable')
+      }
+      if (socket.destroyed) return
+      if (clients.size >= 128 || host.active >= 16) return reject('503 Service Unavailable')
+    }
     req.socket.setNoDelay(true)
     sockets.handleUpgrade(req, socket, head, (ws) => {
       host.active++
@@ -376,6 +394,10 @@ export function createHost(
       const peer: Peer = {
         ip,
         get accountId() { return identity?.() },
+        get handle() {
+          const id = identity?.()
+          return id && auth.accounts?.handleFor(id)
+        },
         buffered() {
           const bytes = ws.bufferedAmount
           if (bytes > 128 * 1024) blocked = true
@@ -494,6 +516,7 @@ export function createHost(
   }, 10_000)
   heartbeat.unref()
   server.on('close', () => {
+    unsubscribe?.()
     ticks.close()
     clearInterval(heartbeat)
     sockets.close()

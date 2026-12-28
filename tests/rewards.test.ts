@@ -340,3 +340,93 @@ test('only the first Google account can seed its empty ledger from the original 
   assert.deepEqual(profile.save.owned, ['classic'])
   await account.signOut()
 })
+
+test('a delayed profile response cannot undo a rename and logout restores both guest aliases', async (t) => {
+  const { localStorage } = browser(t, 'https://game.example.test/')
+  const { account } = await import('../src/meta/account.ts')
+  const { prefs } = await import('../src/prefs.ts')
+  const before = prefs.name
+  t.after(() => {
+    prefs.name = before
+  })
+  prefs.name = 'PondGuest'
+  const key = 'honor-of-milky.nickname'
+  localStorage.setItem(key, 'RoomGuest')
+  const profile = new Profile()
+  let handle: string | null = null
+  let release!: () => void
+  const hold = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const identity = () => ({ user: { ...user, name: handle ?? user.name }, handle, needsHandle: !handle })
+  let reads = 0
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/auth/status')) return Response.json({ enabled: true, ...identity() })
+    if (url.endsWith('/auth/logout')) return Response.json({ ok: true })
+    if (url.endsWith('/api/account/name')) {
+      handle = JSON.parse(String(init.body)).name
+      return Response.json({ handle })
+    }
+    const snapshot = { ...identity(), profile: profile.save, revision: ++reads, updatedAt: reads }
+    if (reads === 3) {
+      await hold
+    }
+    return Response.json(snapshot)
+  })
+  account.start(profile)
+  await until(() => account.state.phase === 'synced')
+  assert.deepEqual(account.state.nameSuggestions, ['PondGuest', 'Test'])
+  assert.equal(account.state.user?.name, '')
+  assert.equal(prefs.name, 'PondGuest')
+  assert.equal(localStorage.getItem(key), 'RoomGuest')
+  await account.claimHandle('Mint')
+  await until(() => reads === 2 && account.state.phase === 'synced')
+  const seen: string[] = []
+  const stop = account.subscribe((s) => {
+    if (s.handle) seen.push(s.handle)
+  })
+  const delayed = account.sync()
+  await until(() => reads === 3)
+  await account.claimHandle('Leaf')
+  seen.length = 0
+  release()
+  await delayed
+  await until(() => reads >= 4 && account.state.phase === 'synced')
+  assert(!seen.includes('Mint'))
+  stop()
+  assert.equal(account.state.user?.name, 'Leaf')
+  assert.equal(prefs.name, 'Leaf')
+  assert.equal(localStorage.getItem(key), 'Leaf')
+  handle = 'AcrossDevices'
+  await account.sync()
+  assert.equal(account.state.handle, 'AcrossDevices')
+  assert.equal(prefs.name, handle)
+  assert.equal(localStorage.getItem(key), handle)
+  await account.signOut()
+  assert.equal(prefs.name, 'PondGuest')
+  assert.equal(localStorage.getItem(key), 'RoomGuest')
+})
+
+test('a previous automatic provider label stays out of offline Home and both public defaults', async (t) => {
+  const { localStorage } = browser(t)
+  const { cachedIdentity, activeKey, identity, forgetIdentity } = await import('../src/meta/account-names.ts')
+  const { prefs } = await import('../src/prefs.ts')
+  const previous = prefs.name
+  t.after(() => {
+    prefs.name = previous
+  })
+  const key = SAVE_KEY + '.' + user.id
+  localStorage.setItem(key, '{}')
+  localStorage.setItem(key + '.named', '1')
+  localStorage.setItem(activeKey, JSON.stringify(user))
+  localStorage.setItem('honor-of-milky.nickname', user.name)
+  prefs.name = user.name
+  assert.equal(cachedIdentity()?.user.name, '')
+  assert.equal(prefs.name, '')
+  assert.equal(localStorage.getItem('honor-of-milky.nickname'), null)
+  assert.deepEqual(identity(user, null).nameSuggestions, ['Test'])
+  identity({ ...user, name: 'GameOnly' }, 'GameOnly')
+  forgetIdentity()
+  assert.equal(prefs.name, '')
+  assert.equal(localStorage.getItem('honor-of-milky.nickname'), null)
+})

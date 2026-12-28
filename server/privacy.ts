@@ -19,7 +19,7 @@ export const privacyHTML = `<!doctype html>
       background: radial-gradient(ellipse at top, #185a61, transparent 38rem);
       overflow-wrap: anywhere;
     }
-    main { max-width: 70rem; margin: auto; padding: clamp(1rem, 4vw, 3rem) }
+    main { max-width: 90rem; margin: auto; padding: clamp(1rem, 4vw, 3rem) }
     header { text-align: center }
     a { display: inline-flex; align-items: center; gap: .75rem; min-height: 44px; color: #fff1cc; text-underline-offset: .25em }
     a:focus-visible { outline: 3px solid #ffda89; outline-offset: 4px }
@@ -28,7 +28,7 @@ export const privacyHTML = `<!doctype html>
     img { border-radius: 24%; box-shadow: 0 0 0 1px #ffdc93, 0 4px 14px #00181f99 }
     h1 { margin: .6em 0 .85em; font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.3; color: #ffde98; text-wrap: balance }
     h1 span { display: inline-block }
-    nav { display: flex; justify-content: center; gap: 2rem; margin-bottom: 1rem }
+    nav { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 1.5rem; margin-bottom: 1rem }
     .languages { display: grid; gap: 1.25rem }
     article {
       scroll-margin-top: 1rem;
@@ -42,9 +42,9 @@ export const privacyHTML = `<!doctype html>
     p { margin: 0 }
     p:first-child { font-size: 1.1rem; font-weight: 600; color: #fff5da }
     h2 { margin: 1.2em 0 .3em; padding-top: .8em; border-top: 1px solid #ffffff26; font-size: 1.15rem; color: #ffde98 }
-    @media (min-width: 56rem) {
+    @media (min-width: 72rem) {
       nav { display: none }
-      .languages { grid-template-columns: 1fr 1fr }
+      .languages { grid-template-columns: repeat(3, 1fr) }
     }
   </style>
 </head>
@@ -53,26 +53,35 @@ export const privacyHTML = `<!doctype html>
     <header>
       <a class="brand" href="/"><img src="/app-192.png" width="52" height="52" alt="">奶蛙榮耀 · Honor of Naiwa</a>
       <h1>隱私權政策 <span lang="en">Privacy Policy</span></h1>
-      <nav><a href="#tw">繁體中文</a><a href="#en" lang="en">English</a></nav>
+      <nav><a href="#tw">繁體中文</a><a href="#en" lang="en">English</a><a href="#cn" lang="zh-Hans">简体中文</a></nav>
     </header>
     <div class="languages">
       <article id="tw" aria-label="繁體中文">
         <p>你可以用訪客身分遊玩，進度會存在這台裝置上。只有在你同意使用 Google 登入後，遊戲才會啟用雲端同步。</p>
         <h2>帳號與雲端存檔</h2>
-        <p>我們在 honor-of-naiwa.stmharry.io 儲存的帳號資料僅包括遊戲專用的帳號代碼、Google 顯示名稱、頭像網址與遊戲進度。名稱和頭像讓你辨認目前的帳號。我們不儲存或公開你的 Google 電子郵件地址，也不出售你的資料。</p>
+        <p>我們在 honor-of-naiwa.stmharry.io 儲存的帳號資料僅包括遊戲專用的帳號代碼、Google 顯示名稱、頭像網址、遊戲暱稱與遊戲進度。Google 名稱與頭像僅用於辨認帳號和建議暱稱。我們不儲存或公開你的 Google 電子郵件地址，也不出售你的資料。</p>
         <h2>同步與登出</h2>
         <p>登入後，遊戲會合併本機與雲端存檔，並在裝置間同步金幣、段位、造型、備戰配置和近期戰績。遊戲透過 Cookie 或權杖維持登入狀態，最長 30 天。登出後會停止同步，回到訪客模式，並保留本機存檔。</p>
         <h2>其他人能看到什麼？</h2>
-        <p>賽季天梯會顯示遊戲暱稱、英雄頭像、星數、勝負與最佳玩家次數。多人戰報與聚會戰績榜會顯示遊戲暱稱與戰績，登入後會附上帳號代碼，讓你在不同裝置上的戰績歸入同一帳號。若尚未設定暱稱，遊戲會先填入 Google 顯示名稱，你可以隨時修改。語音播報可能會將暱稱傳給語音服務。</p>
+        <p>賽季天梯會顯示遊戲暱稱、英雄頭像、星數、勝負與最佳玩家次數。多人戰報與聚會戰績榜會顯示遊戲暱稱與戰績，登入後會附上帳號代碼，讓你在不同裝置上的戰績歸入同一帳號。暱稱由你確認，Google 姓名不會自動公開。你可以在「帳號」更改暱稱，舊戰報也會顯示新暱稱。語音播報可能會將暱稱傳給語音服務。</p>
       </article>
       <article id="en" lang="en" aria-label="English">
         <p>You can play as a guest and save progress on this device. Cloud sync starts only when you consent to Google Sign-In.</p>
         <h2>Account and cloud save</h2>
-        <p>Your profile on honor-of-naiwa.stmharry.io contains only an opaque account ID, your Google display name, your avatar URL and your game progress. Your name and avatar help you recognize your account. We never store or share your Google email address. We never sell your data.</p>
+        <p>Your profile on honor-of-naiwa.stmharry.io contains only an opaque account ID, your Google display name, your avatar URL, your chosen game nickname and your game progress. Your Google name and avatar help you recognize your account. Your first name may appear as a private suggestion. We never store or share your Google email address. We never sell your data.</p>
         <h2>Sync and sign-out</h2>
         <p>Signing in merges local and cloud saves and syncs coins, rank, skins, loadouts and recent match history across devices. A session cookie or token keeps you signed in for up to 30 days. Signing out stops sync and returns you to guest mode without deleting local saves.</p>
         <h2>What can others see?</h2>
-        <p>The season ladder shows your nickname, hero portrait, stars, wins, losses and MVP count. Multiplayer reports and party standings show nicknames and results. When you sign in, these reports and party standings include your game account ID to link results across devices. If you haven’t set a nickname, the game uses your Google display name by default. You can change it anytime. Voice services may receive your nickname for match commentary.</p>
+        <p>The season ladder shows your nickname, hero portrait, stars, wins, losses and MVP count. Multiplayer reports and party standings show nicknames and results. When you sign in, these reports and party standings include your game account ID to link results across devices. You choose your public nickname. Your Google name is never published automatically. Renaming in Account also updates the name shown in past reports. Voice services may receive your nickname for match commentary.</p>
+      </article>
+      <article id="cn" lang="zh-Hans" aria-label="简体中文">
+        <p>你可以用游客身份游玩，进度会保存在这台设备上。只有在你同意使用 Google 登录后，游戏才会启用云端同步。</p>
+        <h2>账号与云端存档</h2>
+        <p>我们在 honor-of-naiwa.stmharry.io 保存的账号资料仅包括游戏专用的账号代码、Google 显示名称、头像网址、游戏昵称与游戏进度。Google 名称与头像仅用于识别账号和建议昵称。我们不保存或公开你的 Google 电子邮箱地址，也不出售你的资料。</p>
+        <h2>同步与退出登录</h2>
+        <p>登录后，游戏会合并本机与云端存档，并在设备间同步金币、段位、造型、备战配置和近期战绩。游戏通过 Cookie 或令牌维持登录状态，最长 30 天。退出登录后会停止同步，回到游客模式，并保留本机存档。</p>
+        <h2>其他人能看到什么？</h2>
+        <p>赛季天梯会显示游戏昵称、英雄头像、星数、胜负与最佳玩家次数。多人战报与聚会战绩榜会显示游戏昵称与战绩，登录后会附上账号代码，让你在不同设备上的战绩归入同一账号。昵称由你确认，Google 姓名不会自动公开。你可以在“账号”更改昵称，旧战报也会显示新昵称。语音播报可能会将昵称传给语音服务。</p>
       </article>
     </div>
   </main>

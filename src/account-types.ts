@@ -8,6 +8,11 @@ export interface AccountUser {
 export interface AccountState {
   enabled: boolean
   user: AccountUser | null
+  handle?: string
+  needsHandle?: boolean
+  nameSuggestions?: readonly string[]
+  welcomeCoins?: number
+  rewardCoins?: number
   phase: 'guest' | 'signing-in' | 'syncing' | 'synced' | 'offline' | 'error'
   updatedAt: number
   reason?: 'login' | 'network' | 'storage' | 'session' | 'conflict'

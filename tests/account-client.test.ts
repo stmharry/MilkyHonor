@@ -8,6 +8,10 @@ import { bindRoomAccount, externalRoom, roomTicket } from '../src/net/room-auth.
 import { Profile } from '../src/meta/profile.ts'
 
 const user = { id: 'a'.repeat(24), name: 'Test Player', picture: '' }
+const claimed = { ...user, name: 'SkyFox' }
+const named = { handle: claimed.name, needsHandle: false }
+const unnamed = { handle: null, needsHandle: true }
+const claim = { id: 'm'.repeat(16), at: 1, seconds: 90, mode: 'duel', hero: 'frog', won: true } as const
 const code = 'x'.repeat(43)
 const ticket = 'w'.repeat(43)
 const token = 'a'.repeat(43) + '.' + 'b'.repeat(43)
@@ -101,6 +105,18 @@ test('a Pages login is bound to the originating tab, pinned HTTPS service and on
     }
     assert.equal(headers.get('Authorization'), 'Bearer ' + token)
     assert.equal(headers.get('X-Milky-Account'), user.id)
+    if (url.includes('/api/account/name?')) {
+      assert.equal(init.method, 'GET')
+      assert.equal(url, accountHost + '/api/account/name?value=A%2BB%20%26%23%3F%3D%C3%A9')
+      assert.equal(init.body, undefined)
+      return Response.json({ valid: false, available: false, reason: 'invalid' })
+    }
+    if (url.endsWith('/api/account/name')) {
+      assert.equal(init.method, 'POST')
+      assert.equal(headers.get('Content-Type'), 'application/json')
+      assert.deepEqual(JSON.parse(String(init.body)), { name: ' SkyFox ' })
+      return Response.json({ handle: claimed.name })
+    }
     if (url.endsWith('/auth/status')) return Response.json({ enabled: true, user })
     if (url.endsWith('/auth/room')) {
       tickets++
@@ -119,6 +135,12 @@ test('a Pages login is bound to the originating tab, pinned HTTPS service and on
   await assert.rejects(after.exchange(code), { status: 403 })
   const reloaded = new AccountAPI(page)
   assert.deepEqual(await reloaded.status(user.id), { enabled: true, user })
+  assert.deepEqual(await reloaded.checkHandle(user.id, 'A+B &#?=é'), {
+    valid: false,
+    available: false,
+    reason: 'invalid',
+  })
+  assert.deepEqual(await reloaded.claimHandle(user.id, ' SkyFox '), { handle: claimed.name })
   const latest = await reloaded.transport(user.id).write(profile, 3)
   assert.deepEqual(latest, { profile, revision: 4, updatedAt: 42, conflict: true })
   bindRoomAccount(reloaded.origin)
@@ -184,4 +206,156 @@ test('browser credential mode and standalone handoff stay separate, invalid prof
     'https://lh3.googleusercontent.com/a#code',
   ])
     assert.equal(safePicture(address), '')
+})
+
+test('handle metadata stays outside the user and save across status, sync and ledger updates', async (t) => {
+  browser(t)
+  const api = new AccountAPI(new URL(accountHost))
+  const cloud = api.transport(user.id)
+  const profile = new Profile().save
+  const empty = { profile: null, revision: 0, updatedAt: 0, ...unnamed }
+  const current = { profile, revision: 1, updatedAt: 20, welcomeGranted: true, ...named }
+  let reply: object = { enabled: true, user, ...unnamed }
+  let status = 200
+  t.mock.method(globalThis, 'fetch', async () => Response.json(reply, { status }))
+  assert.deepEqual(await api.status(), reply)
+  reply = { user, ...empty }
+  assert.deepEqual(await cloud.read(), { ...empty, conflict: false })
+  reply = { enabled: true, user: claimed, ...named }
+  assert.deepEqual(await api.status(), reply)
+  reply = { user: claimed, ...current, welcomeCoins: 300 }
+  assert.deepEqual(await cloud.write(profile, 0), { ...current, welcomeCoins: 300, conflict: false })
+  reply = { user: claimed, ...current }
+  assert.deepEqual(await cloud.read(), { ...current, conflict: false })
+  status = 409
+  assert.deepEqual(await cloud.write(profile, 0), { ...current, conflict: true })
+  assert.deepEqual(await api.unlock(user.id, 'frog', { skin: 'mint' }, 0), { ...current, conflict: true })
+  status = 200
+  assert.deepEqual(await api.unlock(user.id, 'frog', { skin: 'mint' }, 1), { ...current, conflict: false })
+  for (const rewardCoins of [50, 100]) {
+    reply = { user: claimed, ...current, rewardCoins }
+    assert.deepEqual(await api.claim(user.id, { ...claim, won: rewardCoins === 100 }), {
+      ...current,
+      rewardCoins,
+    })
+  }
+  reply = { user: claimed, ...current }
+  assert.deepEqual(await api.claim(user.id, claim), current)
+})
+
+test('exchange validates the claimed name before storing credentials and returns only the user', async (t) => {
+  const cached = browser(t)
+  const api = new AccountAPI(new URL(projectSite))
+  let reply = { user, token, ...named }
+  t.mock.method(globalThis, 'fetch', async () => Response.json(reply))
+  await api.authorize(false)
+  await assert.rejects(api.exchange(code), { status: 422 })
+  assert.equal(cached.size, 0)
+  reply = { user: claimed, token, ...named }
+  await api.authorize(false)
+  assert.deepEqual(await api.exchange(code), claimed)
+  assert.deepEqual([...cached.values()], [token])
+})
+
+test('malformed handle metadata and misplaced grant receipts fail validation', async (t) => {
+  browser(t)
+  const api = new AccountAPI(new URL(accountHost))
+  const cloud = api.transport(user.id)
+  const profile = new Profile().save
+  const current = { user: claimed, profile, revision: 1, updatedAt: 20, ...named }
+  let reply: object
+  t.mock.method(globalThis, 'fetch', async () => Response.json(reply))
+  for (const bad of [
+    { handle: 3 },
+    { handle: '' },
+    { handle: ' SkyFox ', user: { ...user, name: ' SkyFox ' } },
+    { handle: 'x'.repeat(50), user: { ...user, name: 'x'.repeat(50) } },
+    { user },
+    { needsHandle: 1 },
+    { needsHandle: true },
+    { handle: null },
+  ]) {
+    reply = { ...current, enabled: true, ...bad }
+    await assert.rejects(api.status(), { status: 422 })
+    await assert.rejects(cloud.read(), { status: 422 })
+  }
+  reply = { ...current, enabled: true, user: { ...claimed, ...named } }
+  await assert.rejects(api.status(), { status: 422 })
+  await assert.rejects(cloud.read(), { status: 401 })
+  reply = { ...current, profile: { ...profile, ...named } }
+  await assert.rejects(cloud.read(), { status: 422 })
+  for (const bad of [
+    { rewardCoins: '100' },
+    { rewardCoins: 0 },
+    { rewardCoins: 300 },
+    { welcomeCoins: 100 },
+  ]) {
+    reply = { ...current, ...bad }
+    await assert.rejects(api.claim(user.id, claim), { status: 422 })
+  }
+  reply = { ...current, welcomeCoins: 300 }
+  await assert.rejects(cloud.read(), { status: 422 })
+  await assert.rejects(cloud.write(profile, 1), { status: 422 })
+  reply = { ...current, rewardCoins: 100 }
+  await assert.rejects(api.unlock(user.id, 'frog', { skin: 'mint' }, 1), { status: 422 })
+})
+
+test('name checks and claims require exact responses and matching HTTP failures', async (t) => {
+  browser(t)
+  const api = new AccountAPI(new URL(accountHost))
+  const check = () => api.checkHandle(user.id, claimed.name)
+  const submit = () => api.claimHandle(user.id, claimed.name)
+  let reply: unknown
+  let status = 200
+  const mock = t.mock.method(globalThis, 'fetch', async () => Response.json(reply, { status }))
+  const available = { available: true, valid: true }
+  for (reply of [available, { available: false, valid: true, reason: 'taken' }])
+    assert.deepEqual(await check(), reply)
+  for (reply of [
+    { valid: true },
+    { available: 1, valid: true },
+    { available: true, valid: false },
+    { ...available, reason: 'taken' },
+    { available: false, valid: false, reason: 'taken' },
+    { available: false, valid: true, reason: 'unknown' },
+    { ...available, user },
+  ])
+    await assert.rejects(check(), { status: 422 })
+  for (reply of [
+    null,
+    {},
+    { handle: 1 },
+    { handle: '' },
+    { handle: ' SkyFox ' },
+    { handle: 'Other' },
+    named,
+    { error: 'taken' },
+  ])
+    await assert.rejects(submit(), { status: 422 })
+  for (const [code, error] of [
+    [400, 'invalid'],
+    [409, 'taken'],
+  ] as const) {
+    status = code
+    reply = { ok: false, error }
+    assert.deepEqual(await submit(), { error })
+    await assert.rejects(check(), { status })
+    for (reply of [
+      { error },
+      { ok: true, error },
+      { ok: false, error, user },
+      { ok: false, error: code === 400 ? 'taken' : 'invalid' },
+    ])
+      await assert.rejects(submit(), { status })
+  }
+  reply = { ok: false, error: 'taken' }
+  for (status of [401, 403, 429, 503]) {
+    await assert.rejects(check(), { status })
+    await assert.rejects(submit(), { status })
+  }
+  const blocked = new AccountAPI(new URL('https://www.stmharry.io/'))
+  const calls = mock.mock.callCount()
+  await assert.rejects(blocked.checkHandle(user.id, claimed.name), { status: 404 })
+  await assert.rejects(blocked.claimHandle(user.id, claimed.name), { status: 404 })
+  assert.equal(mock.mock.callCount(), calls)
 })

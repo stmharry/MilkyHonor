@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, resolve, sep } from 'node:path'
-import { accountHost, projectSite } from '../src/account-types.ts'
+import { accountHost, projectSite, type AccountUser } from '../src/account-types.ts'
 import { decode, MAX_BYTES } from '../src/meta/profile.ts'
 import { validLook } from '../src/sim/looks.ts'
 import { HERO_IDS, SLOTS, type HeroId } from '../src/sim/types.ts'
 import { clientIp, type hostPolicy } from './access.ts'
-import { Accounts, validClaim } from './accounts.ts'
+import { Accounts, validClaim, type AccountSnapshot } from './accounts.ts'
 import type { Online } from './online.ts'
 import { challenge, GoogleLogin } from './google.ts'
 import { RequestLimits } from './limits.ts'
@@ -24,6 +24,7 @@ const methods = new Map([
   ['/auth/exchange', 'POST'],
   ['/auth/logout', 'POST'],
   ['/auth/room', 'POST'],
+  ['/api/account/name', 'GET, POST'],
   ['/api/profile', 'GET, PUT'],
   ['/api/profile/migrate', 'POST'],
   ['/api/rewards/claim', 'POST'],
@@ -52,6 +53,15 @@ function reject(req: IncomingMessage, res: ServerResponse, status: number) {
 
 function reply(res: ServerResponse, data: object, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data))
+}
+
+function signedIn({ id, name, picture }: AccountUser, accounts: Accounts) {
+  const handle = accounts.handleFor(id) ?? null
+  return { user: { id, name: handle ?? name, picture }, handle, needsHandle: handle === null }
+}
+
+function nameFailure(res: ServerResponse, error: 'invalid' | 'taken') {
+  return reply(res, { ok: false, error }, error === 'taken' ? 409 : 400)
 }
 
 function redirect(res: ServerResponse, location: string, ...cookies: string[]) {
@@ -136,6 +146,8 @@ export class Auth {
   private starts = new RequestLimits(10, 0.1)
   private traffic = new RequestLimits(60, 5)
   private changes = new RequestLimits(24, 2)
+  private nameChecks = new RequestLimits(16, 3)
+  private nameClaims = new RequestLimits(12, 0.5)
   private standings = new RequestLimits(8, 0.5)
   private origin: string
   private targets = new Set<string>([projectSite])
@@ -167,10 +179,15 @@ export class Auth {
     const secret = env.GOOGLE_CLIENT_SECRET?.trim()
     const signing = env.AUTH_SESSION_SECRET?.trim()
     if (!id || !secret || !signing) return
+    const sessions = new Sessions(this.dataDir, signing, clock)
+    const accounts = new Accounts(this.dataDir, clock)
+    // Start hydration now. Requests await the same scan and can retry after a
+    // transient read failure. No signed reply can use a partial index.
+    void accounts.ready().catch(() => {})
     this.active = {
       google: new GoogleLogin(id, secret, this.origin + '/auth/google/callback', request, clock),
-      sessions: new Sessions(this.dataDir, signing, clock),
-      accounts: new Accounts(this.dataDir, clock),
+      sessions,
+      accounts,
     }
   }
 
@@ -181,7 +198,15 @@ export class Auth {
   }
 
   prune(now: number) {
-    for (const limit of [this.starts, this.traffic, this.changes, this.standings]) limit.prune(now)
+    for (const limit of [
+      this.starts,
+      this.traffic,
+      this.changes,
+      this.nameChecks,
+      this.nameClaims,
+      this.standings,
+    ])
+      limit.prune(now)
     for (const grants of [this.attempts, this.handoffs, this.rooms]) grants.prune()
   }
 
@@ -285,7 +310,8 @@ export class Auth {
         }
         return await this.callback(req, res, query, auth.google, auth.sessions)
       }
-      if (req.url !== path) return fail(400)
+      const nameRoute = path === '/api/account/name'
+      if (req.url !== path && !(nameRoute && req.method === 'GET')) return fail(400)
       if (path === '/auth/exchange') {
         const data = await body(req, 1024)
         if (typeof data === 'number') return fail(data)
@@ -308,12 +334,13 @@ export class Auth {
               challenge(verifier) !== grant.proof
         )
           return fail(403)
+        await auth.accounts.ready()
         const user = auth.sessions.lookup(grant.token)
         if (!user) return fail(401)
         // The standalone application can have a different cookie jar from
         // the browser that received Google's callback.
         if (grant.proof) res.setHeader('Set-Cookie', cookie(sessionCookie, grant.token, 30 * 86400))
-        return reply(res, { token: grant.token, user })
+        return reply(res, { token: grant.token, ...signedIn(user, auth.accounts) })
       }
 
       const token = this.token(req)
@@ -321,15 +348,16 @@ export class Auth {
       const expected = req.headers['x-milky-account']
       if (path === '/auth/status') {
         const sameSite = origin === undefined || origin === this.origin
-        return reply(res, {
-          enabled: true,
-          user: sameSite || !expected || user?.id === expected ? (user ?? null) : null,
-        })
+        if (!user || (!sameSite && expected && user.id !== expected))
+          return reply(res, { enabled: true, user: null })
+        await auth.accounts.ready()
+        return reply(res, { enabled: true, ...signedIn(user, auth.accounts) })
       }
       if (user && expected !== undefined && expected !== user.id) return fail(401)
       if (path.startsWith('/api/ranked/')) {
         if (!user && (expected !== undefined || req.headers.authorization !== undefined)) return fail(401)
-        if (path === '/api/ranked/status') return online ? reply(res, await online.status(user?.id)) : fail(503)
+        if (path === '/api/ranked/status')
+          return online ? reply(res, await online.status(user?.id)) : fail(503)
         const limited = this.standings.check(ip)
         if (limited) return fail(limited)
         return reply(res, await auth.accounts.leaderboard(user?.id))
@@ -348,30 +376,56 @@ export class Auth {
         const ticket = this.rooms.issue({ token, origin: origin! })
         return ticket ? reply(res, { ticket }) : fail(503)
       }
-      if (req.method === 'GET') return reply(res, { user, ...(await auth.accounts.read(user.id)) })
-      const status = this.changes.check(user.id)
+      await auth.accounts.ready()
+      if (nameRoute && req.method === 'GET') {
+        const status = this.nameChecks.check(user.id)
+        if (status) return fail(status)
+        if (req.url!.length > 1024) return fail(400)
+        const query = new URL(req.url!, this.origin).searchParams
+        if (query.size !== 1 || !query.has('value')) return fail(400)
+        return reply(res, await auth.accounts.checkHandle(user.id, query.get('value')))
+      }
+      const profileReply = (snapshot: AccountSnapshot & { welcomeCoins?: number }, conflict = false) =>
+        reply(res, { ...snapshot, ...signedIn(user, auth.accounts) }, conflict ? 409 : 200)
+      if (req.method === 'GET') return profileReply(await auth.accounts.read(user.id))
+      const status = (nameRoute ? this.nameClaims : this.changes).check(user.id)
       if (status) return fail(status)
       const migrate = path === '/api/profile/migrate'
       const data = await body(req, path === '/api/profile' || migrate ? MAX_BYTES : 1024)
+      if (nameRoute && data === 400) return nameFailure(res, 'invalid')
       if (typeof data === 'number') return fail(data)
       if (!auth.sessions.lookup(token)) return fail(401)
+      if (nameRoute) {
+        if (!exact(data, 'name') || typeof data.name !== 'string') return nameFailure(res, 'invalid')
+        const result = await auth.accounts.claimHandle(user.id, data.name)
+        return 'error' in result ? nameFailure(res, result.error) : reply(res, { handle: result.handle })
+      }
       if (path === '/api/rewards/claim') {
         if (!validClaim(data, this.clock())) return fail(400)
         const { limited, ...snapshot } = await auth.accounts.claim(user.id, data)
         if (limited) return fail(429)
-        return reply(res, { user, ...snapshot })
+        return profileReply(snapshot)
       }
       const { baseRevision, profile } = data
       if (typeof baseRevision !== 'number' || !Number.isSafeInteger(baseRevision) || baseRevision < 0)
         return fail(400)
       if (path === '/api/wardrobe/unlock') {
         const { hero, look } = data
-        if (!exact(data, 'baseRevision', 'hero', 'look') || !HERO_IDS.includes(hero as HeroId) ||
-            !validLook(look) || Object.keys(look).some((key) => !['skin', ...SLOTS].includes(key))) return fail(400)
-        const { insufficient, conflict, ...snapshot } =
-          await auth.accounts.unlock(user.id, hero as HeroId, look, baseRevision)
+        if (
+          !exact(data, 'baseRevision', 'hero', 'look') ||
+          !HERO_IDS.includes(hero as HeroId) ||
+          !validLook(look) ||
+          Object.keys(look).some((key) => !['skin', ...SLOTS].includes(key))
+        )
+          return fail(400)
+        const { insufficient, conflict, ...snapshot } = await auth.accounts.unlock(
+          user.id,
+          hero as HeroId,
+          look,
+          baseRevision,
+        )
         if (insufficient) return fail(422)
-        return reply(res, { user, ...snapshot }, conflict ? 409 : 200)
+        return profileReply(snapshot, conflict)
       }
       // Local v1 saves predate online ownership. This one-time import can only
       // initialize an empty account. No PUT can ever add an item or grant coins.
@@ -379,7 +433,8 @@ export class Auth {
       const save = decode(JSON.stringify(profile))
       if (!save) return fail(400)
       const { conflict, ...snapshot } = await auth.accounts.write(user.id, save, baseRevision, migrate)
-      return reply(res, { user, ...snapshot }, conflict ? 409 : 200)
+      if (baseRevision === 0 && !conflict) return profileReply({ ...snapshot, welcomeCoins: 300 })
+      return profileReply(snapshot, conflict)
     } catch {
       if (!res.headersSent) fail(503)
       else res.end()

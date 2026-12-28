@@ -15,8 +15,12 @@ export interface CloudSnapshot {
   profile: Save | null
   revision: number
   updatedAt: number
+  handle?: string | null
+  needsHandle?: boolean
   ranked?: Ranked
   welcomeGranted?: boolean
+  welcomeCoins?: 300
+  rewardCoins?: number
   lastRanked?: RankedChange
 }
 

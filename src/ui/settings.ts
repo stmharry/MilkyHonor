@@ -134,7 +134,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
       'controls',
       `
       ${!online ? `<div class="solo-setting"><span>${t('AI 難度', 'AI difficulty', 'AI 难度')}${leave ? `<small>${t('下一局套用', 'Applies next match', '下一局应用')}</small>` : ''}</span>${soloAI()}</div>` : ''}
-      ${!leave ? `<label>${t('暱稱', 'Nickname', '昵称')}<input maxlength="14" autocomplete="off" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>` : ''}
+      ${!leave ? `<label><span>${t('暱稱', 'Nickname', '昵称')}<small hidden>${t('在上方的帳號中修改', 'Edit in Account above', '在上方的账号中修改')}</small></span><input maxlength="14" autocomplete="off" placeholder="${t('使用英雄名稱', 'Use hero name', '使用英雄名称')}"></label>` : ''}
       <label><span>${shake}
         <small>${vibration ? t('靜音時停用', 'Off when muted', '静音时停用') : t('此裝置不支援', 'Unavailable on this device', '此设备不支持')}</small></span>
         ${toggle(shake, 'data-haptics', vibration && prefs.haptics, !vibration)}</label>
@@ -207,20 +207,27 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     button.hidden = true
     panel.querySelector('header [data-dismiss]')!.before(button)
     const stopBadge = accountBadge(button, l)
-    // accountBadge handles edits in the nested dialog. A background login
-    // can also supply a first nickname while Settings is already open.
-    const stopName = account.subscribe(() => {
-      if (document.activeElement !== name && name.value.trim() !== prefs.name) name.value = prefs.name
+    const hint = name.closest('label')!.querySelector('small')!
+    const placeholder = name.placeholder
+    const stopName = account.subscribe(({ user, handle, needsHandle }) => {
+      // A login, rename or logout takes precedence even over a focused field.
+      // Guests and older hosts without handle support still edit locally.
+      const managed = !!user && (handle !== undefined || needsHandle !== undefined)
+      if (managed || name.readOnly || document.activeElement !== name)
+        name.value = managed ? handle ?? '' : prefs.name
+      name.readOnly = managed
+      hint.hidden = !managed
+      name.placeholder = managed ? t('尚未設定', 'Not set', '尚未设置') : placeholder
     })
     panel.addEventListener('close', () => {
       stopBadge()
       stopName()
     }, { once: true })
     name.oninput = () => {
-      prefs.name = name.value.trim()
+      if (!name.readOnly) prefs.name = name.value.trim()
     }
     name.onchange = () => {
-      if (!account.state.enabled) return
+      if (name.readOnly || !account.state.enabled) return
       savePrefs()
       try {
         localStorage.setItem('honor-of-milky.nickname', prefs.name)

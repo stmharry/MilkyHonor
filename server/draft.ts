@@ -132,6 +132,13 @@ export class PartyDraft {
     this.step(now)
   }
 
+  rename(key: string, name: string) {
+    const slot = this.slots.find((slot) => slot.seat?.key === key)
+    if (!slot?.seat) return
+    slot.seat.pick.name = name
+    if (slot.pick) slot.pick.name = name
+  }
+
   roster(): PickConfig[] {
     if (!this.locked) throw new Error('Draft is still in progress')
     return structuredClone(this.players.map((slot) => slot.pick!))

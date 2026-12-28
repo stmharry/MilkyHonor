@@ -50,7 +50,15 @@ export class Meta {
     return refresh
   }
   showAccount() {
-    openAccount(this.lang)
+    // A callback opens either naming or the account panel, never two dialogs.
+    const stop = account.subscribe(({ phase }) => {
+      if (phase === 'signing-in') return
+      queueMicrotask(() => {
+        stop()
+        if (document.body.dataset.page !== 'home' || document.querySelector('dialog[open]')) return
+        if (!account.state.needsHandle || account.state.phase === 'error') openAccount(this.lang)
+      })
+    })
   }
   get lang() {
     return this.language

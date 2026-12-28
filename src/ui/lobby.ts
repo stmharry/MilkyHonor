@@ -1,15 +1,18 @@
 import { renderSVG } from 'uqr'
 import { discoverLan } from './lobby/discovery.ts'
 import { tr, tx } from '../i18n.ts'
+import { account } from '../meta/account.ts'
 import { lookNames } from '../meta/cosmetics.ts'
 import { pin, tint } from '../meta/graphics.ts'
 import type { LobbyOptions, Member, PartyReturn, Room, RoomClient, RoomEvents } from '../net/api.ts'
 import { Client } from '../net/client.ts'
+import { prefs } from '../prefs.ts'
 import { heroes } from '../sim/heroes.ts'
 import { copyLook, lookItems, sameLook, validLook } from '../sim/looks.ts'
 import { DIFFICULTIES, HERO_IDS, LANES, MODES, SLOTS, SPELLS } from '../sim/types.ts'
 import type { HeroId, Lane, Look, Mode, PickConfig, Team } from '../sim/types.ts'
 import { skills } from './dialog.ts'
+import { openHandleWelcome } from './handle.ts'
 import { icon } from './icons.ts'
 import { isPicker, picker } from './fields.ts'
 import { difficultyBonus, difficultyDetails, modes, roles } from './words.ts'
@@ -33,6 +36,8 @@ import './lobby/matched.css'
 
 type Connection = Parameters<RoomEvents['status']>[0]
 type Request = 'create' | 'join'
+type Transition = 'creating' | 'joining' | 'returning'
+let consumedInvite = false
 const serverKey = 'honor-of-milky.server'
 const nameKey = 'honor-of-milky.nickname'
 const sizes = { duel: '1v1', classic: '5v5', aram: '5v5' }
@@ -87,7 +92,10 @@ export class Lobby {
   private code = ''
   private mode: Mode = 'classic'
   private name: string
+  private managedName = false
+  private stopName: () => void
   private status?: Connection
+  private transition?: Transition
   private issue?: Label
   private retry?: Request
   private client?: RoomClient
@@ -117,27 +125,40 @@ export class Lobby {
     this.mode = options.setup?.mode ?? 'classic'
     this.address = options.entry?.address ?? entry.address
     this.custom = this.pages || (options.entry ? options.entry.address !== null : entry.custom)
-    this.name = options.entry?.name ?? (
-      nickname(options.name) ||
-      nickname(saved(nameKey)) ||
-      (this.custom ? '' : tr(options.lang, heroes[options.hero].name)))
+    const returning = options.returning
+    this.name = returning?.name ?? options.entry?.name ?? this.localName(options.name)
+    this.stopName = account.subscribe(({ user, handle, needsHandle }) => {
+      const managed = !!user && (handle !== undefined || needsHandle !== undefined)
+      if (!managed && !this.managedName) return
+      this.managedName = managed
+      this.name = managed ? handle ?? '' : this.localName(prefs.name)
+      // Keep the code, destination, focus and any in-progress composition intact.
+      const player = this.root.querySelector<HTMLInputElement>('.ml-player input')
+      if (player) this.showName(player)
+    })
     this.root.lang = { en: 'en', cn: 'zh-Hans', tw: 'zh-Hant' }[options.lang]
     host.append(this.root)
-    const returning = options.returning
     if (returning) {
       this.code = returning.code
       this.mode = returning.mode
-      this.name = returning.name
       this.address = returning.url
       this.custom = this.pages || !this.page.host || returning.url !== endpoint(this.page, null)
-      this.attach('join', returning.name, returning.url, returning)
+      this.transition = 'returning'
+      this.attach('join', this.name, returning.url, returning)
       return
     }
-    // A same-origin host can open the table in one tap. A URL supplied
-    // in an invite must never receive a saved alias without confirmation.
-    const knownHost = !this.custom || (this.address && this.address === saved(serverKey) && !this.page.searchParams.has('server'))
-    if (options.setup && knownHost && this.name) {
-      this.connect('create')
+    // Never send an alias to a URL-supplied host without confirmation.
+    const trusted = !this.custom || (this.address && this.address === saved(serverKey) && !this.page.searchParams.has('server'))
+    if (options.setup && trusted && this.name) {
+      this.connect('create', true)
+      return
+    }
+    // First-time guests still see the nickname field. A local QR with a saved
+    // name can go straight to the table, once per visit to the invite URL.
+    if (!consumedInvite && entry.code && !this.custom && !options.setup && !options.entry && this.name &&
+        (this.managedName || nickname(options.name) || nickname(saved(nameKey)))) {
+      consumedInvite = true
+      this.connect('join', true)
       return
     }
     this.render()
@@ -147,13 +168,14 @@ export class Lobby {
   dispose() {
     if (this.disposed) return
     this.disposed = true
+    this.stopName()
     this.disconnect()
     this.root.replaceChildren()
     this.root.remove()
   }
 
   back() {
-    this.root.querySelector<HTMLButtonElement>('.ml-head .ml-back')?.click()
+    this.root.querySelector<HTMLButtonElement>('[data-cancel-connection], .ml-head .ml-back')?.click()
   }
 
   private disconnect() {
@@ -172,7 +194,7 @@ export class Lobby {
     if (this.room) client?.leave()
     client?.dispose()
     this.room = undefined
-    this.status = undefined
+    this.status = this.transition = undefined
     this.link = ''
     this.banning = false
   }
@@ -223,9 +245,10 @@ export class Lobby {
     this.render()
   }
 
-  private connect(request: Request) {
+  private connect(request: Request, automatic = false) {
     if (this.client || this.disposed) return
     const name = nickname(this.name)
+    if (!name && this.managedName) return this.chooseName()
     if (!name) return this.report('name')
     if (request === 'join' && !roomCode(this.code)) return this.report('digits')
     let url: string
@@ -234,10 +257,12 @@ export class Lobby {
     } catch (error) {
       return this.report(error instanceof Error && error.message === 'secure' ? 'secure' : 'address')
     }
+    if (automatic) this.transition = request === 'create' ? 'creating' : 'joining'
     this.attach(request, name, url)
   }
 
   private attach(request: Request, name: string, url: string, returning?: PartyReturn) {
+    const managedName = this.managedName
     const hero = this.options.hero
     const requestedMode = this.mode
     const setup = request === 'create' ? this.options.setup : undefined
@@ -275,6 +300,8 @@ export class Lobby {
         this.render()
         // A reopened socket resumes its own membership. Never replay the original command.
         if (status === 'open' && !sent) {
+          // If the identity changed during the handshake, confirm the new alias first.
+          if (managedName !== this.managedName || name !== nickname(this.name)) return this.reset()
           sent = true
           const pick: PickConfig = {
             ...this.options.loadout(hero, requestedMode, requestedLane),
@@ -327,7 +354,9 @@ export class Lobby {
           this.options.matched?.(room.queue, room.matchId)
         } else if (first) {
           try {
-            localStorage.setItem(nameKey, name)
+            // Account owns its cache. A rematch can also carry an old seat name.
+            if (!returning && !managedName && !this.managedName && name === nickname(this.name))
+              localStorage.setItem(nameKey, name)
             if (this.custom) localStorage.setItem(serverKey, url)
             else localStorage.removeItem(serverKey)
           } catch {
@@ -348,6 +377,7 @@ export class Lobby {
           room.phase !== 'lobby' || room.draft || (room.mode === 'aram' && !room.aram) ||
           key !== this.key || this.editing.hero !== me.hero || !me.connected || me.pending
         )) this.closeLook()
+        this.transition = undefined
         this.room = room
         // The room announces the start before the first authoritative
         // frame. Protect that handoff as well as the running match.
@@ -390,6 +420,7 @@ export class Lobby {
     }
     const client: RoomClient = returning?.client ?? new Client(events, this.options.checkBuild)
     this.client = client
+    if (this.transition) this.render()
     this.timer = window.setTimeout(() => failed('offline'), 15000)
     try {
       if (returning) {
@@ -578,7 +609,7 @@ export class Lobby {
         () => {
           this.code = code
           this.mode = mode
-          this.connect('join')
+          this.connect('join', true)
         },
         el('b', '', code),
         this.modeLabel(mode),
@@ -592,10 +623,35 @@ export class Lobby {
     return info
   }
 
+  private localName(value: string) {
+    return nickname(value) || nickname(saved(nameKey)) ||
+      (this.custom ? '' : tr(this.options.lang, heroes[this.options.hero].name))
+  }
+
+  private namePrompt() {
+    return tx(this.options.lang, '請先在帳號設定暱稱', 'Set a name in Account', '请先在账号设置昵称')
+  }
+
+  private chooseName() {
+    if (account.state.needsHandle && account.state.phase === 'synced')
+      openHandleWelcome(this.options.lang)
+    else this.options.toast(this.namePrompt())
+  }
+
+  private showName(player: HTMLInputElement) {
+    player.readOnly = this.managedName
+    player.onclick = this.managedName && !this.name ? () => this.chooseName() : null
+    player.placeholder = this.managedName ? this.namePrompt() : ''
+    if (player.value !== this.name) player.value = this.name
+  }
+
   private setup() {
     const t = this.t
     const busy = !!this.client
-    const player = field(t('player'), this.name, (value) => (this.name = value))
+    const player = field(t('player'), this.name, (value) => {
+      if (!this.managedName) this.name = value
+    })
+    this.showName(player)
     player.maxLength = 24
     const privacy = el('span', 'ml-note', t('voiceNotice'))
     privacy.id = 'ml-voice-notice'
@@ -666,7 +722,10 @@ export class Lobby {
         el('strong', 'ml-key', t('byCode')),
         el('div', 'ml-join', code, button('ml-btn ml-jade', t('join'), () => this.connect('join'), t('join'), glyph('right'))),
         el('span', 'ml-or', t('or')),
-        button('ml-btn ml-to-hub', t('hostMap'), () => this.options.battlefields({ name: this.name, address: this.custom ? this.address : null }), glyph('plus'), t('hostMap')),
+        button('ml-btn ml-to-hub', t('hostMap'), () => this.options.battlefields({
+          name: this.managedName ? undefined : this.name,
+          address: this.custom ? this.address : null,
+        }), glyph('plus'), t('hostMap')),
       )
     }
     const grid = el('div', 'ml-setup', left, right)
@@ -1370,13 +1429,42 @@ export class Lobby {
     return panel
   }
 
+  private connecting(transition: Transition) {
+    const t = this.t
+    const message = transition === 'creating'
+      ? tx(this.options.lang, '建立房間中…', 'Creating room…', '创建房间中…')
+      : transition === 'joining'
+        ? tx(this.options.lang, '加入房間中…', 'Joining room…', '加入房间中…')
+        : tx(this.options.lang, '返回房間中…', 'Returning to room…', '返回房间中…')
+    // The battlefield of a scanned code is unknown until the first packet.
+    const unknown = transition === 'joining' && !this.lan?.rooms.some((r) => r.code === this.code)
+    const badge = unknown
+      ? el('strong', 'ml-mode', glyph('room'), t('code') + ' ' + this.code)
+      : el('strong', 'ml-mode', glyph(this.mode === 'aram' ? 'mid' : this.mode), sizes[this.mode] + ' ' + t(this.mode))
+    const title = el('h2', '', message)
+    title.setAttribute('role', 'status')
+    const cancel = button('ui-btn ui-btn--secondary', t('cancel'), () => {
+      this.dispose()
+      this.options.exit()
+    }, t('cancel'))
+    cancel.dataset.cancelConnection = ''
+    cancel.dataset.back = ''
+    const panel = el('section', 'ml-connecting', badge, title, cancel)
+    panel.dataset.transition = transition
+    return panel
+  }
+
   private render() {
     if (this.disposed) return
     window.clearTimeout(this.countdown)
     const member = this.room?.members.find((m) => m.key === this.key)
     const previous = this.root.contains(document.activeElement) ? document.activeElement : null
     const oldHand = this.root.querySelector<HTMLElement>('[data-aram-hero]')?.dataset.aramHero
-    const panel = this.room && member ? this.table(this.room, member) : this.setup()
+    // Reuse the same cancel target through connecting → open. A held tap
+    // must never be retargeted to the control that replaces it.
+    if (this.transition && this.root.firstElementChild?.classList.contains('ml-connecting')) return
+    const panel = this.room && member ? this.table(this.room, member) :
+      this.transition ? this.connecting(this.transition) : this.setup()
     // Keep an expanded QR in the top layer as other players join and change picks.
     if (this.root.firstElementChild) this.root.firstElementChild.replaceWith(panel)
     else this.root.append(panel)

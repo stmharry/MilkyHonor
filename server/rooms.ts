@@ -27,6 +27,7 @@ export type Factory = (options: Options) => Engine
 export interface Peer {
   readonly ip?: string
   readonly accountId?: string
+  readonly handle?: string
   send(data: string): void
   buffered(): number
   close(): void
@@ -198,6 +199,15 @@ function changeBattlefield(t: Table, mode: Mode): Failure | undefined {
   t.seats.forEach((seat, i) => (seat.pick = next.seats[i].pick))
   t.rules.draft = false
   stopDraft(t)
+}
+
+function renameSeat(t: Table, seat: Seat, name: string) {
+  seat.pick.name = name
+  t.draft?.rename(seat.key, name)
+  if (!t.game || !seat.id) return
+  for (const unit of t.game.world.units) {
+    if (unit.id === seat.id || (unit.kind === 'clone' && unit.owner === seat.id)) unit.name = name
+  }
 }
 
 function syncDraft(t: Table) {
@@ -445,6 +455,21 @@ export class Rooms {
   ) {
     this.factory = factory
   }
+  // The account bound at kickoff owns the seat even through bot takeover.
+  // A private lobby instead follows the currently authenticated connection.
+  rename(id: string, handle: string, now: number) {
+    for (const t of this.tables.values()) {
+      let changed = false
+      for (const seat of t.seats) {
+        const owner = t.match || t.game ? seat.accountId : seat.peer?.accountId
+        if (owner !== id || seat.pick.name === handle) continue
+        renameSeat(t, seat, handle)
+        changed = true
+      }
+      if (changed) announce(t, now)
+    }
+  }
+
   spectating(peer: Peer) {
     return this.audience.has(peer)
   }
@@ -546,7 +571,7 @@ export class Rooms {
     t.match = { mode, matchId }
     t.rules.draft = ranked
     for (const { peer, accountId, pick, team, lane, stars, mmr } of players) {
-      const seat = newSeat({ ...structuredClone(pick), name: pick.name.trim(), team, lane })
+      const seat = newSeat({ ...structuredClone(pick), name: peer.handle ?? pick.name.trim(), team, lane })
       seat.peer = peer
       seat.accountId = accountId
       seat.rating = { stars, mmr }
@@ -637,6 +662,8 @@ export class Rooms {
       seat.idle = false
     }
     seat.peer = peer
+    const handle = peer.handle
+    if (handle && (!table.game || seat.accountId === peer.accountId)) renameSeat(table, seat, handle)
     seat.queue = []
     seat.tick = -1
     this.links.set(peer, { table, seat })
@@ -793,7 +820,7 @@ export class Rooms {
       if (!t || t.match) return 'not-found'
       if (t.game || t.draft || t.aram) return 'started'
       if (t.seats.length >= lanes(t.mode).length * 2) return 'full'
-      const seat = newSeat(free(t, { ...c.pick, name: c.pick.name.trim() }))
+      const seat = newSeat(free(t, { ...c.pick, name: peer.handle ?? c.pick.name.trim() }))
       t.seats.push(seat)
       this.attach(peer, t, seat, now)
       return
@@ -899,7 +926,9 @@ export class Rooms {
         break
       case 'draft': {
         if (!t.draft) return 'invalid'
-        const error = t.draft.choose(s.key, c.turn, c.hero, c.pick, now)
+        const handle = peer.handle
+        const pick = c.pick && handle ? { ...c.pick, name: handle } : c.pick
+        const error = t.draft.choose(s.key, c.turn, c.hero, pick, now)
         if (error) return error
         syncDraft(t)
         if (t.match && t.draft.locked) {
@@ -921,7 +950,7 @@ export class Rooms {
         break
       }
       case 'pick': {
-        const p = { ...c.pick, name: c.pick.name.trim() }
+        const p = { ...c.pick, name: peer.handle ?? c.pick.name.trim() }
         if (t.match && (p.bot !== undefined || p.name !== s.pick.name)) return 'invalid'
         if (t.mode === 'duel') p.lane = 'mid'
         if (t.aram && (p.team !== s.pick.team || p.lane !== s.pick.lane || p.hero !== s.pick.hero))

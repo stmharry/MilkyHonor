@@ -100,11 +100,15 @@ The host credits signed seats once per game. For offline matches and games on in
 
 The Google callback checks the browser cookie, one-use state, PKCE and signed identity token. Only the game ID, display name and avatar URL enter the session. The normal browser session uses an HttpOnly cookie. Pages and standalone clients strip a 60-second grant from the fragment and exchange it with their own verifier. Only the game session token goes into tab storage. The server stores signed session records without raw tokens. A 20-second single-use WebSocket ticket can carry identity to the account host without exposing credentials in a URL. Custom room servers receive no account ticket.
 
+The account host indexes only explicit nickname claims from its account files. It compares trimmed, NFKC-normalized lowercase keys and keeps the chosen display spelling. The authenticated `GET /api/account/name?value=…` checks availability. The origin-checked `POST /api/account/name` serializes claims across accounts and returns 409 if another account claimed the name first. One host process owns each account directory. Existing profiles need no migration. A missing handle prompts for a choice after profile sync.
+
+`/auth/status` and `/api/profile` carry `handle` and `needsHandle`. Home and the room field use the confirmed name. Sign-out restores guest preferences. Other devices refresh on sign-in, sync, return to a visible menu and once per minute while browsing Home, Ranked or a room. The host applies changes to signed seats, the queue, public reports and season standings by account ID. The report view resolves the current name without rewriting the match archive.
+
 ## Home and battlefield selection
 
 `Home` owns the gallery and the battlefield screen. The three Home cards launch the shared battlefield screen, online ranked hub, or Join and Watch. The gold and secondary launch actions read the same persisted mode, AI difficulty, hero, spell and Classic lane. ARAM rolls the team in draft. The battlefield surface survives the loadout editor, lobby and ARAM draft so controllers can restore the last button. The gallery and its same-origin discovery timer stop while hidden.
 
-Only a successful connection saves a server and nickname. Transferring from Join to the battlefield carries the form in memory. A URL-supplied server still needs confirmation. Pages never probes a local host in the background.
+Only a successful connection saves a server and nickname. Transferring from Join to the battlefield carries the form in memory. Automatic creation, same-host invites with a saved name and returning seats keep one cancellable connection panel until the room arrives or manual recovery is needed. A URL-supplied server still needs confirmation. Pages never probes a local host in the background.
 
 ## Room integration
 

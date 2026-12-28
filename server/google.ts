@@ -67,7 +67,10 @@ export class GoogleLogin {
       currentDate: new Date(this.clock()),
       clockTolerance: 10,
     })
-    const { sub, name, picture, azp } = payload
+    const { sub, picture, azp } = payload
+    // A private suggestion should use the given name even with family-name-first display order.
+    const name =
+      typeof payload.given_name === 'string' && payload.given_name.trim() ? payload.given_name : payload.name
     if (
       payload.nonce !== nonce ||
       payload.aud !== this.clientId ||

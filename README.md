@@ -128,11 +128,11 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ### 帳號與雲端同步 · Account and cloud saves · 账号与云端同步
 
-在大廳或設定點選帳號，用 Google 登入即可同步蛙幣、段位、造型、備戰與最近 20 場戰績。新帳號首次登入加贈 300 金幣，保留原有訪客造型與練習進度。金幣與新造型由伺服器結算。訪客可免費試穿，結算時點「Google 登入領取」可領當場獎勵。離線時照常儲存，連線後自動同步，也可點「立即同步」。登出會回到本機訪客存檔。暱稱會出現在公開戰報，第一次登入時若尚未設定，會先採用 Google 顯示名稱。可在帳號面板更改。詳見[隱私權政策](https://honor-of-naiwa.stmharry.io/privacy)。
+在大廳或設定點選帳號，用 Google 登入即可同步蛙幣、段位、造型、備戰與最近 20 場戰績。新帳號首次登入加贈 300 金幣，保留原有訪客造型與練習進度。金幣與新造型由伺服器結算。訪客可免費試穿，結算時點「Google 登入領取」可領當場獎勵。離線時照常儲存，連線後自動同步，也可點「立即同步」。登出會回到本機訪客存檔。登入後請選擇 1 至 14 個字的專屬暱稱，或擲骰子取得建議。確認後才會顯示在房間、公開戰報與賽季排行榜。可在「帳號」改名，舊名隨即開放使用。詳見[隱私權政策](https://honor-of-naiwa.stmharry.io/privacy)。
 
-Open **Account** on Home or in Settings. A new account receives 300 welcome coins once, on top of its 180 starting coins. First sign-in carries over existing guest looks, loadouts and practice progress. Guest coins stay in the guest save. The host prices unlocks and settles account rewards. Guest previews and all 18 heroes remain free. Changes save locally and sync after reconnecting. **Sync now** pulls the latest progress. Signing out restores the original guest save and keeps a separate local copy of the account. Match reports show your nickname. If you have not set one, the game suggests your Google display name. You can edit it before playing.
+Open **Account** on Home or in Settings. A new account receives 300 welcome coins once, on top of its 180 starting coins. First sign-in carries over existing guest looks, loadouts and practice progress. Guest coins stay in the guest save. The host prices unlocks and settles account rewards. Guest previews and all 18 heroes remain free. Changes save locally and sync after reconnecting. **Sync now** pulls the latest progress. Signing out restores the original guest save and keeps a separate local copy of the account. After signing in, choose a unique nickname of 1–14 characters or roll for a suggestion. Only claimed account names are reserved. Capitalization and Unicode compatibility variants count as the same name. Your choice appears in rooms, public reports and season standings. Rename in **Account** to update your devices and release your old name. The game never assigns your Google name automatically.
 
-在大厅或设置打开账号，用 Google 登录即可同步蛙币、段位、造型、备战和最近 20 场战绩。新账号首次登录加赠 300 金币，保留原有游客造型和练习进度。金币与新造型由服务器结算。游客可免费试穿，结算时点“Google 登录领取”可领当场奖励。离线时照常保存，联网后自动同步，也可点“立即同步”。退出登录后回到本机游客存档。昵称会出现在公开战报，若尚未设置会先使用 Google 显示名称。可在账号面板更改。
+在大厅或设置打开账号，用 Google 登录即可同步蛙币、段位、造型、备战和最近 20 场战绩。新账号首次登录加赠 300 金币，保留原有游客造型和练习进度。金币与新造型由服务器结算。游客可免费试穿，结算时点“Google 登录领取”可领当场奖励。离线时照常保存，联网后自动同步，也可点“立即同步”。退出登录后回到本机游客存档。登录后请选择 1 至 14 个字的专属昵称，或掷骰子获取建议。确认后才会显示在房间、公开战报和赛季排行榜。可在“账号”改名，旧名随即开放使用。
 
 ## 奶氏家族點名歌 · Music
 
@@ -276,7 +276,7 @@ npm run lan
 The prebuilt LAN kit can start offline. A first run from the source checkout needs internet for npm packages. In a source checkout the launcher builds the browser app and a portable Node server. Subsequent starts reuse unchanged builds. On macOS it holds an idle sleep assertion with `caffeinate` while running. Leave the lid open and allow incoming connections for Node in the macOS firewall prompt. Stop with Ctrl+C.
 
 1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app requires a secure room connection.
-2. Set a nickname in **Settings → Gameplay** or use your hero’s name on the local host. Open **對戰 / Battle**, choose a map and select **建立多人房間 / Create room**. Guests can scan the room QR or use **加入房間 / Join room** to pick a host listing or enter four digits, including leading zeroes. Confirm your nickname before joining. On a remote server, confirm the server address too.
+2. Set a nickname in **Account** when signed in. Guests can use **Settings → Gameplay** or their hero’s name on a local host. Open **對戰 / Battle**, choose a map and select **建立多人房間 / Create room**. Guests can scan the room QR or use **加入房間 / Join room** to pick a host listing or enter four digits, including leading zeroes. Same-host invites with a saved nickname can connect directly. Confirm any server address supplied by a link before joining.
 3. Pick a team and seat. Classic includes lane selection and optional bans. Duel uses a fixed lane. In ARAM, ready up for a draw, choose a spell and loadout, then ready up again. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
 4. For the big screen, open [觀戰 / Watch on the host](http://localhost:7865/?spectate=1) or the printed **Broadcast** URL on a TV. The operator can pin a room with `?spectate=1&room=0123` or follow successive matches automatically.
 
@@ -376,7 +376,7 @@ Fly deployments are manual. Keep the optional `FISH_AUDIO_API_KEY` in Fly secret
 
 在主機設定下列三個環境變數，並在 Google 登記完整的 HTTPS 回呼網址。缺少任一項時登入入口會隱藏，訪客對戰不受影響。請勿將密鑰放進網頁、建置參數或版本庫。
 
-1. Register a Google web client with the exact redirect URI `https://honor-of-naiwa.stmharry.io/auth/google/callback`. For a private deployment use the first HTTPS hostname in `MILKY_HOSTS`. The host serves the bilingual policy at `/privacy`.
+1. Register a Google web client with the exact redirect URI `https://honor-of-naiwa.stmharry.io/auth/google/callback`. For a private deployment use the first HTTPS hostname in `MILKY_HOSTS`. The host serves the policy in all three game languages at `/privacy`.
 2. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a separate, persistent random `AUTH_SESSION_SECRET` in the server environment only. Omitting any one hides sign-in. The button uses the local [Google branding asset](https://developers.google.com/identity/branding-guidelines). The game loads no provider scripts.
 3. Use a single server process and a private persistent volume. `AUTH_DATA_DIR` defaults to `$HOME/accounts` (`/data/accounts` on Fly). Keep it outside the website. The service creates the directory with mode `0700` and files with `0600`. It issues 30-day sessions that can be revoked by signing out. Guest LAN and Tailscale hosts need no Google configuration.
 
@@ -417,6 +417,7 @@ npm run dev
 - `npm run test:sfx` checks all 45 [credited effects](docs/sound-credits.md), an offline byte range, synthesized sounds during load, and a full-volume ten-hero mix. `npm run test:music` checks all 14 tracks, rotation, lock, offline fallback and cached byte ranges. Set `MOBILE_WEBKIT=1` to repeat either run in mobile WebKit.
 - `npm run test:response` holds incoming packets in Chromium or mobile WebKit, checks first-paint audio and buttons in a real room, then releases the replies to check cooldowns and duplicate sounds. Run it after a build.
 - `npm run measure:deadlines` samples 240 live scheduler deadlines with two local player streams and eight bots. It reports lateness at the start of room processing, excluding simulation, transport and display time. Run `npm run measure:deadlines -- 600` for 30 seconds.
+- `npm run test:handles` checks onboarding, rewards, conflicts and renames on three screen sizes. `npm run test:room-transition` checks cancellation, retry and direct invites without a setup form flash.
 - `npm run test:queue` checks two Chromium clients from ARAM queue to first combat snapshots. `npm run test:account` and `npm run test:guest-wallet` cover sign-in, practice, ladder, unlocks and one-time rewards with a local Google fixture.
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.

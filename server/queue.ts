@@ -69,6 +69,18 @@ export class Queue {
     return this.links.has(peer)
   }
 
+  rename(id: string, handle: string) {
+    // Only a gathering party publishes participant names. Launch resolves
+    // each accepted seat's latest identity again, including a long search.
+    for (const party of this.parties.values()) {
+      const member = party.members.find((m) => m.accountId === id)
+      if (member) {
+        member.pick.name = handle
+        announce(party)
+      }
+    }
+  }
+
   counts() {
     const counts = { ranked: 0, aram: 0 }
     for (const { members } of this.waiting) counts[members[0].mode] += members.length
@@ -136,7 +148,7 @@ export class Queue {
       accountId,
       guestKey: accountId ? undefined : command.guestKey,
       mode,
-      pick,
+      pick: { ...pick, name: peer.handle ?? pick.name },
       primary,
       secondary,
       allowBots,

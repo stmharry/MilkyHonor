@@ -25,13 +25,18 @@ const client = 'test-game'
 const subject = 'provider-private-identifier'
 const email = 'never-in-game@example.test'
 const picture = 'https://lh3.googleusercontent.com/a/mock'
-const user: AccountUser = {
-  id: createHash('sha256')
-    .update('google:' + subject)
+const accountId = (sub: string) =>
+  createHash('sha256')
+    .update('google:' + sub)
     .digest('hex')
-    .slice(0, 24),
-  name: 'Mica Moon',
-  picture,
+    .slice(0, 24)
+const user: AccountUser = { id: accountId(subject), name: 'Mica Moon', picture }
+const otherSubject = 'another-private-identifier'
+const other: AccountUser = { id: accountId(otherSubject), name: 'Iris Hill', picture: picture + '2' }
+const namePath = '/api/account/name'
+const checkName = (value: string) => namePath + '?value=' + encodeURIComponent(value)
+function identity(account: AccountUser, handle: string | null = null) {
+  return { user: { ...account, name: handle ?? account.name }, handle, needsHandle: handle === null }
 }
 const digest = (s: string) => createHash('sha256').update(s).digest('base64url')
 const keys = generateKeyPair('RS256')
@@ -50,6 +55,19 @@ interface Reply {
   cookies: string[]
 }
 type Headers = Record<string, string>
+
+function checkProfile(
+  reply: Reply,
+  handle: string | null,
+  receipt: { welcomeCoins?: 300; rewardCoins?: 100 | 50 } = {},
+) {
+  const data = reply.json()
+  const { profile, revision, updatedAt, ranked, welcomeGranted, lastRanked, ...envelope } = data
+  assert.deepEqual(envelope, { ...identity(user, handle), ...receipt })
+  if (handle) assert(!reply.text.includes(user.name))
+  return data
+}
+
 async function fixture(t: TestContext, envOverrides: NodeJS.ProcessEnv = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'mh-signin-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
@@ -90,11 +108,12 @@ async function fixture(t: TestContext, envOverrides: NodeJS.ProcessEnv = {}) {
     const code = data.get('code')
     if (code === 'reject') return new Response(null, { status: 400 })
     const seconds = Math.floor(now / 1000)
+    const account = code === 'second' ? other : user
     const jwt = await new SignJWT({
-      sub: subject,
-      email,
-      picture,
-      name: user.name,
+      sub: account === other ? otherSubject : subject,
+      email: account === other ? 'other@example.test' : email,
+      picture: account.picture,
+      name: account.name,
       aud: client,
       nonce: provider.nonce,
       iat: seconds,
@@ -199,9 +218,9 @@ async function fixture(t: TestContext, envOverrides: NodeJS.ProcessEnv = {}) {
       path: '/auth/google/callback?state=' + state + '&code=',
     }
   }
-  async function login(extra: Record<string, string> = {}) {
+  async function login(extra: Record<string, string> = {}, code = 'issued') {
     const { cookie, path } = await begin(extra)
-    const reply = await call(path + 'issued', 'GET', { cookie })
+    const reply = await call(path + code, 'GET', { cookie })
     assert.equal(reply.status, 302)
     assert.equal(reply.cookies.length, 2)
     assert.match(reply.cookies[0], /Max-Age=0/)
@@ -236,6 +255,8 @@ test('every missing credential disables login while leaving the public bilingual
     assert.equal(status.headers['access-control-allow-origin'], pages)
     assert.equal((await call('/auth/google')).status, 404)
     assert.equal((await call('/api/profile')).status, 404)
+    assert.equal((await call(checkName('Mint'))).status, 404)
+    assert.equal((await call(namePath, 'POST', { origin }, { name: 'Mint' })).status, 404)
     assert.equal(provider.calls, 0)
     const privacy = await call('/privacy')
     assert.equal(privacy.status, 200)
@@ -252,7 +273,7 @@ test('Google login binds S256 and a secure browser cookie, and only returns an o
   const { cookie, code } = await login()
   assert.equal(code, 'done')
   const status = await call('/auth/status', 'GET', { cookie })
-  assert.deepEqual(status.json(), { enabled: true, user })
+  assert.deepEqual(status.json(), { enabled: true, ...identity(user) })
   assert.equal(provider.calls, 1)
   assert.equal(provider.keys, 1)
   assert.doesNotMatch(status.text, /provider-private|@|mock-.*secret|unused-access|session|token/)
@@ -335,11 +356,15 @@ test('Pages and standalone grants exchange exactly once with the right origin an
     assert.deepEqual([a.status, b.status].sort(), [200, 403])
     const accepted = a.status === 200 ? a : b
     assert.match(accepted.cookies[0], /Max-Age=2592000; HttpOnly; Secure; SameSite=Lax/)
-    assert.deepEqual(accepted.json().user, user)
+    const { token } = accepted.json()
+    assert.deepEqual(accepted.json(), { token, ...identity(user) })
     assert.equal(accepted.headers['access-control-allow-origin'], source)
     assert.equal(accepted.headers['cache-control'], 'no-store')
-    const headers = { authorization: 'Bearer ' + accepted.json().token, origin: source }
-    assert.deepEqual((await call('/auth/status', 'GET', headers)).json().user, user)
+    const headers = { authorization: 'Bearer ' + token, origin: source }
+    assert.deepEqual((await call('/auth/status', 'GET', headers)).json(), {
+      enabled: true,
+      ...identity(user),
+    })
     assert.equal((await call('/auth/logout', 'POST', headers)).status, 200)
     assert.equal((await call('/api/profile', 'GET', headers)).status, 401)
   }
@@ -359,6 +384,8 @@ test('only allowed origins get CORS and cross-site requests cannot read or mutat
       ['/auth/status', 'GET'],
       ['/api/profile', 'GET'],
       ['/api/profile', 'PUT'],
+      [checkName('Mint'), 'GET'],
+      [namePath, 'POST'],
       ['/auth/logout', 'POST'],
       ['/auth/exchange', 'POST'],
       ['/auth/room', 'POST'],
@@ -399,13 +426,147 @@ test('only allowed origins get CORS and cross-site requests cannot read or mutat
   assert.equal((await call('/api/profile', 'GET', { cookie })).status, 401)
 })
 
+test('handle requests enforce origin, account binding, query shape and JSON limits', async (t) => {
+  const { call, login } = await fixture(t)
+  const { cookie } = await login()
+  const headers = { cookie, origin }
+  const data = { name: 'Mint' }
+  const query = checkName(data.name)
+  const post = (headers: Headers) => call(namePath, 'POST', headers, data)
+  const deniedHeaders: Headers[] = [
+    { origin },
+    { cookie, origin: pages },
+    { ...headers, 'x-milky-account': other.id },
+    { ...headers, authorization: 'Bearer invalid' },
+  ]
+  for (const denied of deniedHeaders) {
+    assert.equal((await call(query, 'GET', denied)).status, 401)
+    assert.equal((await post(denied)).status, 401)
+  }
+  assert.equal((await post({ cookie })).status, 403)
+  assert.equal((await call(namePath, 'PUT', headers, data)).status, 405)
+  for (const path of [namePath, namePath + '?name=Mint', query + '&value=Tea', query + '&extra=1'])
+    assert.equal((await call(path, 'GET', headers)).status, 400, path)
+  assert.equal((await call(query, 'POST', headers, data)).status, 400)
+  assert.equal((await call('/api/profile?value=Mint', 'GET', headers)).status, 400)
+  assert.equal((await post({ ...headers, 'content-type': 'text/plain' })).status, 415)
+  assert.equal((await call(namePath, 'POST', headers, { name: 'a'.repeat(1025) })).status, 413)
+  const preflight = await call(namePath, 'OPTIONS', {
+    origin: pages,
+    'access-control-request-method': 'POST',
+  })
+  assert.equal(preflight.status, 204)
+  assert.match(preflight.headers['access-control-allow-headers']!, /X-Milky-Account/)
+  const bound = { cookie, origin: pages, 'x-milky-account': user.id }
+  const available = await call(query, 'GET', bound)
+  assert.equal(available.headers['access-control-allow-origin'], pages)
+  assert.equal(available.headers['cache-control'], 'no-store')
+  assert.deepEqual(available.json(), { valid: true, available: true })
+  assert.deepEqual((await post(bound)).json(), { handle: 'Mint' })
+})
+
+test('handle checks and claims agree on visible length, whitespace and unsafe characters', async (t) => {
+  const { call, login } = await fixture(t)
+  const headers = { cookie: (await login()).cookie, origin }
+  const post = (body: unknown) => call(namePath, 'POST', headers, body)
+  for (const body of [{}, { name: 7 }, { name: 'Mint', id: other.id }])
+    assert.equal((await post(body)).status, 400)
+  const longest = '🐸'.repeat(14)
+  for (const name of ['   ', longest + 'a', 'a@b', 'a\u0000b', 'a\u202eb']) {
+    const check = await call(checkName(name), 'GET', headers)
+    assert.equal(check.status, 200)
+    assert.deepEqual(check.json(), { valid: false, available: false, reason: 'invalid' })
+    const claim = await post({ name })
+    assert.equal(claim.status, 400)
+    assert.deepEqual(claim.json(), { ok: false, error: 'invalid' })
+  }
+  for (const handle of ['A', longest]) {
+    const name = '  ' + handle + '  '
+    assert.deepEqual((await call(checkName(name), 'GET', headers)).json(), { valid: true, available: true })
+    const claim = await post({ name })
+    assert.equal(claim.status, 200)
+    assert.deepEqual(claim.json(), { handle })
+  }
+})
+
+test('two accounts racing for one handle get one owner, who can change case and release it', async (t) => {
+  const { call, login } = await fixture(t)
+  const players = [
+    { cookie: (await login()).cookie, origin },
+    { cookie: (await login({}, 'second')).cookie, origin },
+  ]
+  const claim = (headers: Headers, name: string) => call(namePath, 'POST', headers, { name })
+  const check = async (headers: Headers, name: string) => (await call(checkName(name), 'GET', headers)).json()
+  const status = async (headers: Headers) => (await call('/auth/status', 'GET', headers)).json()
+  assert.deepEqual(await status(players[1]), { enabled: true, ...identity(other) })
+  const replies = await Promise.all([claim(players[0], 'Mint'), claim(players[1], 'mint')])
+  assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409])
+  const winner = replies[0].status === 200 ? 0 : 1
+  const owner = players[winner]
+  const rival = players[1 - winner]
+  assert.deepEqual(replies[winner].json(), { handle: winner === 0 ? 'Mint' : 'mint' })
+  assert.deepEqual(replies[1 - winner].json(), { ok: false, error: 'taken' })
+  const available = { valid: true, available: true }
+  assert.deepEqual(await check(owner, 'MINT'), available)
+  assert.deepEqual(await check(rival, ' ＭＩＮＴ '), { valid: true, available: false, reason: 'taken' })
+  const collision = await claim(rival, 'ＭＩＮＴ')
+  assert.equal(collision.status, 409)
+  assert.deepEqual(collision.json(), { ok: false, error: 'taken' })
+  assert.deepEqual(await status(rival), { enabled: true, ...identity(winner === 0 ? other : user) })
+  assert.deepEqual((await claim(owner, 'MINT')).json(), { handle: 'MINT' })
+  assert.deepEqual(await status(owner), { enabled: true, ...identity(winner === 0 ? user : other, 'MINT') })
+  assert.deepEqual((await claim(owner, 'Basil')).json(), { handle: 'Basil' })
+  assert.deepEqual(await check(rival, 'Mint'), available)
+  assert.deepEqual((await claim(rival, 'Mint')).json(), { handle: 'Mint' })
+})
+
+test('existing cookies and pending exchanges resolve the latest handle without exposing provider names', async (t) => {
+  const { call, login } = await fixture(t)
+  const { cookie } = await login()
+  const { code } = await login({ return: projectSite, challenge })
+  const claim = await call(namePath, 'POST', { cookie, origin }, { name: 'Mint' })
+  assert.deepEqual(claim.json(), { handle: 'Mint' })
+  const exchange = await call('/auth/exchange', 'POST', { origin: pages }, { code, verifier: proof })
+  const { token } = exchange.json()
+  assert.deepEqual(exchange.json(), { token, ...identity(user, 'Mint') })
+  const bearer = { authorization: 'Bearer ' + token, origin: pages }
+  const rename = await call(namePath, 'POST', bearer, { name: 'Basil' })
+  assert.deepEqual(rename.json(), { handle: 'Basil' })
+  const sessions: Headers[] = [{ cookie, origin }, bearer, { cookie: (await login()).cookie, origin }]
+  for (const headers of sessions) {
+    const status = await call('/auth/status', 'GET', headers)
+    assert.deepEqual(status.json(), { enabled: true, ...identity(user, 'Basil') })
+    checkProfile(await call('/api/profile', 'GET', headers), 'Basil')
+  }
+  const stale = { cookie, origin: pages, 'x-milky-account': other.id }
+  assert.deepEqual((await call('/auth/status', 'GET', stale)).json(), { enabled: true, user: null })
+})
+
+test('handle availability and changes throttle bursts and recover', async (t) => {
+  let now = performance.now()
+  t.mock.method(performance, 'now', () => now)
+  const { call, login } = await fixture(t)
+  const headers = { origin, cookie: (await login()).cookie }
+  for (const send of [
+    () => call(checkName('Mint'), 'GET', headers),
+    () => call(namePath, 'POST', headers, { name: 'Mint' }),
+  ]) {
+    assert.equal((await send()).status, 200)
+    let status = 200
+    for (let n = 0; n < 60 && status === 200; n++) status = (await send()).status
+    assert.equal(status, 429)
+    now += 120_000
+    assert.equal((await send()).status, 200)
+  }
+})
+
 test('authenticated Profile writes are capped, schema checked, atomic, revisioned and rate limited', async (t) => {
   const { dir, call, login } = await fixture(t)
   const { cookie } = await login()
   const headers = { cookie, origin }
-  const read = async () => (await call('/api/profile', 'GET', headers)).json()
+  const read = async () => checkProfile(await call('/api/profile', 'GET', headers), null)
   const write = (data: unknown) => call('/api/profile', 'PUT', headers, data)
-  assert.deepEqual(await read(), { user, profile: null, revision: 0, updatedAt: 0 })
+  assert.deepEqual(await read(), { ...identity(user), profile: null, revision: 0, updatedAt: 0 })
   const guest = new Profile({ getItem: () => null, setItem() {} })
   const base = fixtureSave()
   assert(guest.restore(JSON.stringify(base)))
@@ -432,9 +593,9 @@ test('authenticated Profile writes are capped, schema checked, atomic, revisione
   assert.equal((await read()).revision, 0)
   const [a, b] = await Promise.all([write(data), write({ ...data, profile: { ...profile, coins: 555 } })])
   assert.deepEqual([a.status, b.status].sort(), [200, 409])
-  assert.deepEqual(a.json(), b.json())
   const latest = await read()
-  assert.deepEqual(a.json(), latest)
+  for (const reply of [a, b])
+    assert.deepEqual(reply.json(), reply.status === 200 ? { ...latest, welcomeCoins: 300 } : latest)
   assert.equal(latest.revision, 1)
   assert(latest.updatedAt > 0)
   assert.equal(latest.profile.heroes.frog.back, undefined)
@@ -451,7 +612,7 @@ test('authenticated Profile writes are capped, schema checked, atomic, revisione
   for (const asset of ['/' + user.id + '.json', '/sessions/sessions.bin'])
     assert.equal((await call(asset)).status, 404)
   const valid = await write({ profile, baseRevision: 1 })
-  assert.equal(valid.json().revision, 2)
+  assert.equal(checkProfile(valid, null).revision, 2)
   let limited = false
   for (let n = 0; n < 25; n++) {
     if ((await write(data)).status === 429) {
@@ -476,6 +637,8 @@ test('real room sockets attribute cookie and single-use ticket players without e
   const token = exchange.json().token
   const headers = { origin: pages, authorization: 'Bearer ' + token }
   const issue = async () => (await call('/auth/room', 'POST', headers)).json().ticket
+  const claim = (name: string) => call(namePath, 'POST', headers, { name })
+  assert.equal((await claim('Blue Fern')).status, 200)
   const ticket = await issue()
   assert.match(ticket, /^[\w-]{43}$/)
   const dial = (cookie?: string, key?: string) =>
@@ -520,6 +683,30 @@ test('real room sockets attribute cookie and single-use ticket players without e
       }),
     )
     await ready
+    const latest = () =>
+      JSON.parse(
+        packets
+          .slice()
+          .reverse()
+          .find((p) => JSON.parse(p).type === 'room')!,
+      ).room.members[0].name
+    assert.equal(latest(), cookie ? 'Blue Fern' : key ? 'Green Fern' : 'Same')
+    if (cookie) {
+      const changed = next('room')
+      assert.equal((await claim('Green Fern')).status, 200)
+      await changed
+      assert.equal(latest(), 'Green Fern')
+      const picked = next('room')
+      ws.send(
+        JSON.stringify({
+          v: VERSION,
+          type: 'pick',
+          pick: { name: 'stale', hero: 'frog', team: 0, lane: 'mid', spell: 'flash' },
+        }),
+      )
+      await picked
+      assert.equal(latest(), 'Green Fern')
+    }
     const game = next('frame')
     ws.send(JSON.stringify({ v: VERSION, type: 'start' }))
     await game
@@ -533,13 +720,26 @@ test('real room sockets attribute cookie and single-use ticket players without e
     history.matches.map((g) => g.players.find((p) => p.human)?.accountId),
     [undefined, user.id, user.id],
   )
+  assert.deepEqual(
+    history.matches.map((g) => g.players.find((p) => p.human)?.name),
+    ['Same', 'Green Fern', 'Green Fern'],
+  )
+  const previous = await call('/history?id=' + history.matches[1].id)
+  assert(previous.text.includes('Green Fern'))
+  assert.equal((await claim('Frost Fern')).status, 200)
   const board = await call('/leaderboard')
+  assert(board.text.includes('Frost Fern'))
+  assert(!board.text.includes('Green Fern'))
   assert.equal(
     board.json().players.find((p: AccountUser & { accountId: string }) => p.accountId === user.id)?.games,
     2,
   )
   const report = await call('/history?id=' + history.matches[1].id)
   assert.equal(report.json().players.find((p: { human: boolean }) => p.human).accountId, user.id)
+  assert(report.text.includes('Frost Fern'))
+  assert(!report.text.includes('Green Fern'))
+  assert(!packets.join('').includes('New name'))
+  assert(!packets.join('').includes('stale'))
   for (const text of [packets.join(''), board.text, report.text]) {
     for (const secret of [token, ticket, subject, email, picture, 'Mica Moon', 'unused-access'])
       assert(!text.includes(secret))
@@ -563,6 +763,7 @@ test('cloud wallet accepts one legacy inventory, prices looks and limits offline
   const { cookie } = await login()
   const headers = { origin, cookie }
   const post = (path: string, data: object) => call(path, 'POST', headers, data)
+  const handle = 'Willow'
   const legacy = { profile: { ...fixtureSave(), coins: 900000 }, baseRevision: 0 }
   const migrate = '/api/profile/migrate'
   const unlock = '/api/wardrobe/unlock'
@@ -572,38 +773,50 @@ test('cloud wallet accepts one legacy inventory, prices looks and limits offline
   assert.equal((await post(migrate, { ...legacy, ranked: { stars: 75 } })).status, 400)
   const first = await post(migrate, legacy)
   assert.equal(first.status, 200)
-  const created = first.json()
+  const created = checkProfile(first, null, { welcomeCoins: 300 })
   assert.equal(created.profile.coins, 480)
   assert.equal(created.welcomeGranted, true)
   assert.deepEqual(created.profile.owned, legacy.profile.owned)
-  assert.equal((await post(migrate, legacy)).status, 409)
+  // The first profile exchange imports progress before naming opens.
+  assert.deepEqual((await post(namePath, { name: handle })).json(), { handle })
+  const repeated = await post(migrate, legacy)
+  assert.equal(repeated.status, 409)
+  checkProfile(repeated, handle)
 
-  const request = { hero: 'frog', look: { skin: 'mint' }, baseRevision: 1 }
+  const request = { hero: 'frog', look: { skin: 'mint' }, baseRevision: 2 }
   assert.equal((await post(unlock, { ...request, cost: 0 })).status, 400)
   const replies = await Promise.all([post(unlock, request), post(unlock, request)])
   assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409])
   const balance = 480 - prices.mint
   for (const reply of replies) {
-    assert.equal(reply.json().profile.coins, balance)
-    assert.equal(reply.json().profile.heroes.frog.skin, 'mint')
+    const snapshot = checkProfile(reply, handle)
+    assert.equal(snapshot.profile.coins, balance)
+    assert.equal(snapshot.profile.heroes.frog.skin, 'mint')
   }
   const profile = { ...legacy.profile, owned: ['classic', 'sky'], coins: 1000000 }
-  const saved = await call('/api/profile', 'PUT', headers, { profile, baseRevision: 2 })
+  const saved = await call('/api/profile', 'PUT', headers, { profile, baseRevision: 3 })
   assert.equal(saved.status, 200)
-  assert.equal(saved.json().profile.coins, balance)
-  assert.deepEqual(saved.json().profile.owned, [...legacy.profile.owned, 'mint'])
+  const updated = checkProfile(saved, handle)
+  assert.equal(updated.profile.coins, balance)
+  assert.deepEqual(updated.profile.owned, [...legacy.profile.owned, 'mint'])
   const claim = { id: randomUUID(), at: Date.now(), seconds: 150, hero: 'frog', mode: 'duel', won: true }
   assert.equal((await post(reward, { ...claim, amount: 9999 })).status, 400)
   assert.equal((await post(reward, { ...claim, seconds: 0 })).status, 400)
-  for (const reply of await Promise.all([post(reward, claim), post(reward, claim)])) {
+  const wins = await Promise.all([post(reward, claim), post(reward, claim)])
+  assert.equal(wins.filter((reply) => Object.hasOwn(reply.json(), 'rewardCoins')).length, 1)
+  for (const reply of wins) {
     assert.equal(reply.status, 200)
-    assert.equal(reply.json().profile.coins, balance + 100)
-    assert.equal(reply.json().revision, 4)
+    const snapshot = checkProfile(reply, handle, reply.json().rewardCoins ? { rewardCoins: 100 } : {})
+    assert.equal(snapshot.profile.coins, balance + 100)
+    assert.equal(snapshot.revision, 5)
   }
   const loss = { ...claim, id: randomUUID(), won: false }
   assert.equal((await post(reward, loss)).status, 429)
   advance(46_000)
-  assert.equal((await post(reward, loss)).json().profile.coins, balance + 150)
+  const credited = await post(reward, loss)
+  assert.equal(checkProfile(credited, handle, { rewardCoins: 50 }).profile.coins, balance + 150)
+  const latest = checkProfile(await call('/api/profile', 'GET', headers), handle)
+  assert.deepEqual(checkProfile(await post(reward, loss), handle), latest)
   assert.deepEqual((await call('/api/ranked/leaderboard')).json(), { season: 1, top: [] })
 })
 
@@ -648,6 +861,8 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
     return { next, send: (message: Command) => ws.send(JSON.stringify({ v: VERSION, ...message })), ws }
   }
   const pick = { team: 0, lane: 'clash', name: 'Thyme', spell: 'flash', hero: 'frog' } as const
+  const rename = (name: string) => call(namePath, 'POST', { cookie, origin }, { name })
+  assert.equal((await rename('Winter')).status, 200)
   const first = await connect()
   first.send({
     type: 'queue:join',
@@ -668,6 +883,9 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
   const { room, key } = await first.next('room')
   assert.equal(room.matchId, matchId)
   assert.equal(room.queue, 'ranked')
+  assert.equal(room.members[0].name, 'Winter')
+  assert.equal((await rename('Summer')).status, 200)
+  assert.equal((await first.next('room')).room.members[0].name, 'Summer')
   assert.equal(room.draft?.stage, 'ban')
   first.ws.close()
   await once(first.ws, 'close')
@@ -678,6 +896,7 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
   const resumed = await second.next('room')
   assert.equal(resumed.room.matchId, matchId)
   assert.equal(resumed.key, key)
+  assert.equal(resumed.room.members[0].name, 'Summer')
   second.send({ type: 'draft', turn: 0, hero: 'dog' })
   assert.equal((await second.next('room')).room.draft?.turn, 2)
   second.send({ type: 'draft', turn: 2, hero: 'frog', pick })
@@ -699,7 +918,7 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
   assert.deepEqual(history.matches, [])
   const ladder = await read(board)
   assert.equal(ladder.me.position, 1)
-  assert.equal(ladder.me.name, pick.name)
+  assert.equal(ladder.me.name, 'Summer')
   assert.deepEqual(ladder.top, [ladder.me])
   const visible = await call(board)
   assert.equal(visible.json().me, undefined)

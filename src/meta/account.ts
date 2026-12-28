@@ -1,19 +1,16 @@
-import { accountHost, validUser, type AccountState, type AccountUser } from '../account-types.ts'
+import { accountHost, type AccountState } from '../account-types.ts'
 import { bindRoomAccount } from '../net/room-auth.ts'
 import type { Claim, Ladder, RankedStatus } from '../progression.ts'
 import { copyLook, validLook } from '../sim/looks.ts'
 import { HERO_IDS, type HeroId, type Look } from '../sim/types.ts'
-import { prefs, savePrefs } from '../prefs.ts'
-import { nickname } from '../ui/lobby/address.ts'
+import { activeKey, cachedIdentity, forgetIdentity, identity, resumeGuestNames } from './account-names.ts'
 import { AccountAPI } from './account-api.ts'
 import { CloudSync, type CloudSnapshot } from './cloud.ts'
 import { decode, SAVE_KEY, type Profile, type Receipt, type Save } from './profile.ts'
 import { offerReward, reward, Rewards, takeReward } from './rewards.ts'
 
-const activeKey = 'honor-of-milky.active.v1'
 const managedKey = 'honor-of-milky.managed.v1'
 const migrationKey = 'honor-of-milky.migration.v1'
-const nicknameKey = 'honor-of-milky.nickname'
 const guest: AccountState = { enabled: false, user: null, phase: 'guest', updatedAt: 0 }
 const profileKey = (id: string) => SAVE_KEY + '.' + id
 
@@ -48,40 +45,6 @@ function migrate(id: string, seed: Save) {
   }
 }
 
-function cachedUser() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(activeKey) ?? 'null')
-    if (validUser(saved) && localStorage.getItem(profileKey(saved.id)) !== null) return saved
-  } catch {
-    /* A browser can still support cookie sign-in without storage. */
-  }
-}
-
-function remember(user?: AccountUser) {
-  try {
-    if (user) localStorage.setItem(activeKey, JSON.stringify(user))
-    else localStorage.removeItem(activeKey)
-  } catch {
-    /* Keep the session in memory. */
-  }
-}
-
-function suggestName(user: AccountUser) {
-  const marker = profileKey(user.id) + '.named'
-  try {
-    if (localStorage.getItem(marker)) return
-    localStorage.setItem(marker, '1')
-    if (prefs.name || nickname(localStorage.getItem(nicknameKey))) return
-    const value = nickname(user.name.slice(0, 14).replace(/[\ud800-\udbff]$/, ''))
-    if (!value) return
-    prefs.name = value
-    savePrefs()
-    localStorage.setItem(nicknameKey, value)
-  } catch {
-    /* A blocked write cannot prevent local play. */
-  }
-}
-
 type Listener = (state: Readonly<AccountState>) => void
 
 class Account {
@@ -91,6 +54,13 @@ class Account {
   private profile?: Profile
   private syncer?: CloudSync
   private generation = 0
+  private nameVersion = 0
+  private player?: ReturnType<typeof identity>
+  private credits: Pick<AccountState, 'welcomeCoins' | 'rewardCoins'> = {}
+  private guestClaim?: string
+  private checkingIdentity = false
+  private renaming = false
+  private refreshTimer?: ReturnType<typeof setInterval>
   private selected?: string
   private snapshot?: CloudSnapshot
   private incoming?: CloudSnapshot
@@ -138,11 +108,14 @@ class Account {
     this.api?.retire()
     this.api = new AccountAPI(new URL(location.href))
     const claim = takeReward()
-    if (!this.api.origin) return this.show(guest)
-    const last = cachedUser()
-    if (last && profile.switchCache(profileKey(last.id))) {
-      this.selected = last.id
-      this.show({ enabled: true, user: last, phase: 'offline', updatedAt: 0 })
+    if (!this.api.origin) {
+      resumeGuestNames()
+      return this.show(guest)
+    }
+    const last = cachedIdentity()
+    if (last && profile.switchCache(profileKey(last.user.id))) {
+      this.selected = last.user.id
+      this.show({ enabled: true, ...last, phase: 'offline', updatedAt: 0 })
     } else this.show({ ...guest, enabled: managedByDefault(this.api.origin) })
     window.addEventListener('online', this.restore)
     if (result) this.show({ ...guest, enabled: true, phase: 'signing-in' })
@@ -156,6 +129,15 @@ class Account {
 
   private disconnect() {
     this.generation++
+    this.player = undefined
+    this.credits = {}
+    this.guestClaim = undefined
+    this.renaming = this.checkingIdentity = false
+    clearInterval(this.refreshTimer)
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.refreshIdentity)
+      window.removeEventListener('storage', this.storage)
+    }
     this.syncer?.stop()
     this.syncer = undefined
     clearTimeout(this.retry)
@@ -171,7 +153,7 @@ class Account {
     this.api?.forget()
     if (this.selected && !this.profile?.resumeGuest()) reason = 'storage'
     this.selected = undefined
-    remember()
+    forgetIdentity()
     this.show({ ...guest, enabled, phase: reason ? 'error' : 'guest', reason })
   }
 
@@ -184,7 +166,7 @@ class Account {
       if (result === 'done') api.forget()
       const status =
         result && result !== 'done'
-          ? { enabled: true, user: await api.exchange(result) }
+          ? { enabled: true, ...(await api.exchangeAccount(result)) }
           : await api.status(this.selected)
       if (generation !== this.generation) return
       const { user, enabled } = status
@@ -214,41 +196,140 @@ class Account {
       }
       this.pending = undefined
       this.rewards ??= new Rewards(user.id)
-      if (claim) this.rewards.add(claim)
-      remember(user)
-      suggestName(user)
+      if (claim) {
+        this.guestClaim = claim.id
+        this.rewards.add(claim)
+      }
+      this.player = identity(user, status.handle)
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', this.refreshIdentity)
+        window.addEventListener('storage', this.storage)
+        this.refreshTimer = setInterval(this.refreshIdentity, 60_000)
+      }
       bindRoomAccount(api.origin, api.roomAccess(user.id))
       const transport = api.transport(user.id, (save) => migrate(user.id, save))
+      // Ignore stale names from a request that crossed a successful POST.
+      // The rest of the response still belongs to the profile revision queue.
+      const receive = async <T extends CloudSnapshot>(request: Promise<T>) => {
+        const version = this.nameVersion
+        const snapshot = await request
+        if (
+          generation === this.generation &&
+          version === this.nameVersion &&
+          snapshot.handle &&
+          snapshot.handle !== this.player?.handle
+        )
+          this.adopt(snapshot.handle)
+        return snapshot
+      }
       this.syncer = new CloudSync(
         profile,
         {
-          write: transport.write,
+          write: (save, revision) => receive(transport.write(save, revision)),
           read: async () => {
             // A successful purchase or claim already returned a complete GET.
             const incoming = this.incoming
             this.incoming = undefined
-            return incoming ?? transport.read()
+            return incoming ?? receive(transport.read())
           },
         },
         (state) => {
           if (generation !== this.generation) return
           if (state.reason === 'session') return this.asGuest(true, 'session')
-          this.show({ enabled, user, ...state })
+          this.show({ enabled, ...this.player!, ...this.credits, ...state })
           if (state.phase === 'synced' && generation === this.generation) void this.flushRewards()
         },
         { accountId: user.id },
         (snapshot) => {
           if (generation !== this.generation) return
           this.snapshot = snapshot
+          if (snapshot.welcomeCoins) this.credits.welcomeCoins = snapshot.welcomeCoins
           if (this.incoming && this.incoming.revision <= snapshot.revision) this.incoming = undefined
         },
       )
-      this.show({ enabled, user, phase: 'syncing', updatedAt: 0 })
+      this.show({ enabled, ...this.player, phase: 'syncing', updatedAt: 0 })
       if (generation === this.generation) await this.syncer.start()
     } catch {
       if (generation !== this.generation) return
       if (result) this.asGuest(true, 'login')
       else if (this.current.user) this.show({ ...this.current, phase: 'offline', reason: 'network' })
+    }
+  }
+
+  private adopt(handle: string) {
+    if (!this.player?.user || handle === this.player.handle) return
+    this.nameVersion++
+    this.player = identity(this.player.user, handle)
+    this.show({ ...this.current, ...this.player, nameSuggestions: undefined })
+  }
+
+  private storage = (event: StorageEvent) => {
+    if (event.key === activeKey) void this.refreshIdentity()
+  }
+
+  // Check a small, authenticated projection on return or while browsing.
+  // Do not poll in a match, or trust the contents of another tab's write.
+  private refreshIdentity = async () => {
+    const { api, generation, nameVersion, selected } = this
+    if (
+      !selected ||
+      !api ||
+      !this.syncer ||
+      this.checkingIdentity ||
+      this.renaming ||
+      document.hidden ||
+      !['home', 'lobby', 'ranked'].includes(document.body.dataset.page ?? '')
+    )
+      return
+    this.checkingIdentity = true
+    try {
+      const status = await api.status(selected)
+      if (generation !== this.generation || nameVersion !== this.nameVersion) return
+      if (!status.user || status.user.id !== selected) return this.asGuest(status.enabled, 'session')
+      if (status.handle && status.handle !== this.player?.handle) {
+        this.adopt(status.handle)
+        await this.sync()
+      }
+    } catch {
+      // The standard profile sync handles expired sessions and offline retries.
+    } finally {
+      if (generation === this.generation) this.checkingIdentity = false
+    }
+  }
+
+  private async withPlayer<T>(request: (api: AccountAPI, id: string) => Promise<T>): Promise<T> {
+    const { api, selected, generation } = this
+    if (!api || !selected || !this.syncer || this.loggingOut) throw Error('Sign in required')
+    try {
+      const value = await request(api, selected)
+      if (generation !== this.generation) throw Error('Account changed')
+      return value
+    } catch (e) {
+      const status = (e as { status?: number })?.status
+      if (generation === this.generation && (status === 401 || status === 403)) this.asGuest(true, 'session')
+      throw e
+    }
+  }
+
+  checkHandle(value: string) {
+    return this.withPlayer((api, id) => api.checkHandle(id, value))
+  }
+
+  async claimHandle(value: string) {
+    if (this.renaming) throw Error('Rename pending')
+    const generation = this.generation
+    this.renaming = true
+    try {
+      const result = await this.withPlayer((api, id) => api.claimHandle(id, value))
+      if (generation !== this.generation) throw Error('Account changed')
+      if ('handle' in result) {
+        this.adopt(result.handle)
+        this.incoming = undefined
+        void this.sync()
+      }
+      return result
+    } finally {
+      if (generation === this.generation) this.renaming = false
     }
   }
 
@@ -377,6 +458,10 @@ class Account {
     try {
       const result = await api.claim(selected, claim)
       rewards.remove(claim.id)
+      if (syncer === this.syncer && claim.id === this.guestClaim) {
+        if (result.rewardCoins) this.credits.rewardCoins = result.rewardCoins
+        this.guestClaim = undefined
+      }
       await this.apply(syncer, result)
     } catch (e) {
       if (syncer !== this.syncer) return

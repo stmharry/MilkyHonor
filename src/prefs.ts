@@ -74,7 +74,7 @@ function read(): Prefs {
       lane: LANES.find((lane) => lane === v.lane),
       mode: value(['classic', 'aram', 'duel'] as const, v.mode, 'duel'),
       spell: value(SPELLS, v.spell, 'flash'),
-      name: typeof v.name === 'string' ? v.name.trim().slice(0, 14) : '',
+      name: typeof v.name === 'string' ? [...v.name.trim()].slice(0, 14).join('') : '',
       difficulty: value(DIFFICULTIES, v.difficulty, 'normal'),
       quality: value(['auto', 'detail', 'battery'] as const, v.quality, 'auto'),
       showFps: v.showFps === true,

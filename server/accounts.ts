@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import { handleKey, parseHandle, type HandleAvailability, type HandleClaim } from '../src/handle.ts'
 import { entitled, isChange } from '../src/meta/entitlements.ts'
 import { decode, defaults, MAX_BYTES, prices, Profile, type Save } from '../src/meta/profile.ts'
 import type { Claim, Ladder, Outcome, Ranked, RankedChange } from '../src/progression.ts'
@@ -13,6 +14,7 @@ export interface AccountSnapshot {
   profile: Save | null
   revision: number
   updatedAt: number
+  handle?: string
   ranked?: Ranked
   welcomeGranted?: boolean
   lastRanked?: RankedChange
@@ -74,17 +76,27 @@ function fresh(): AccountRecord {
 
 // Always project explicitly, including replays, conflicts and refusals.
 function snapshot(record: AccountRecord): AccountSnapshot {
-  const { revision, updatedAt, profile, ranked, welcomeGranted, lastRanked } = record
+  const { revision, updatedAt, profile, handle, ranked, welcomeGranted, lastRanked } = record
   if (!revision) return { profile: null, revision, updatedAt }
-  return { profile, revision, updatedAt, ranked, welcomeGranted, ...(lastRanked && { lastRanked }) }
+  return {
+    profile,
+    revision,
+    updatedAt,
+    ranked,
+    welcomeGranted,
+    ...(handle && { handle }),
+    ...(lastRanked && { lastRanked }),
+  }
 }
 
 function credit(profile: Save, won: boolean) {
-  profile.coins = Math.min(1_000_000_000, profile.coins + (won ? 100 : 50))
+  const before = profile.coins
+  profile.coins = Math.min(1_000_000_000, before + (won ? 100 : 50))
+  return profile.coins - before
 }
 
-// One authoritative host. Share the queue across Accounts instances, but
-// never make a different player wait for another account's disk sync.
+// One authoritative host. Only name changes need the directory queue.
+// All account reads and writes still use their own file queue.
 const pending = new Map<string, Promise<void>>()
 function serialized<T>(file: string, job: () => Promise<T>) {
   const result = (pending.get(file) ?? Promise.resolve()).then(job)
@@ -169,7 +181,7 @@ function parse(bytes: Buffer): AccountRecord {
   const fields = ['profile', 'revision', 'updatedAt']
   // v2.7 cloud balances and unlocks are already authoritative. No second welcome.
   if (exact(data, fields)) return { ...fresh(), ...data }
-  const { player, lastRanked, received, ranked } = data
+  const { handle, player, lastRanked, received, ranked } = data
   if (
     !exact(data, [
       ...fields,
@@ -178,9 +190,11 @@ function parse(bytes: Buffer): AccountRecord {
       'claims',
       'received',
       'results',
+      ...(handle ? ['handle'] : []),
       ...(player ? ['player'] : []),
       ...(lastRanked ? ['lastRanked'] : []),
     ]) ||
+    (handle !== undefined && (!handle || parseHandle(handle) !== handle)) ||
     data.welcomeGranted !== true ||
     !validRanked(ranked) ||
     !validLedger(data.claims, claimLimit) ||
@@ -223,7 +237,7 @@ async function load(file: string): Promise<{ record: AccountRecord; info?: Stats
   }
 }
 
-async function commit(file: string, before: Stats | undefined, record: AccountRecord) {
+async function replace(file: string, before: Stats | undefined, record: AccountRecord) {
   const bytes = JSON.stringify(record)
   if (Buffer.byteLength(bytes) > MAX_BYTES) throw Error('Account snapshot too large')
   const dir = dirname(file)
@@ -244,6 +258,9 @@ async function commit(file: string, before: Stats | undefined, record: AccountRe
     await unlink(temp).catch(() => {})
     throw error
   }
+}
+
+async function syncDirectory(dir: string) {
   if (process.platform === 'win32') return
   const folder = await open(dir, constants.O_DIRECTORY | noFollow)
   try {
@@ -253,19 +270,135 @@ async function commit(file: string, before: Stats | undefined, record: AccountRe
   }
 }
 
+type HandleListener = (id: string, handle: string) => void
+
+class DirectoryState {
+  ready?: Promise<void>
+  handles = new Map<string, string>()
+  owners = new Map<string, string>()
+  listeners = new Set<HandleListener>()
+  handleVersion = 0
+  boardVersion = 0
+  pendingRename?: { id: string; handle: string }
+
+  async finishRename(dir: string) {
+    if (!this.pendingRename) return
+    const { id, handle } = this.pendingRename
+    // A failed directory sync leaves the new file visible. Keep both names
+    // reserved until a retry confirms durability, then notify observers once.
+    const key = handleKey(handle)
+    this.owners.set(key, id)
+    await syncDirectory(dir)
+    this.pendingRename = undefined
+    const previous = this.handles.get(id)
+    const oldKey = previous && handleKey(previous)
+    if (oldKey && oldKey !== key) this.owners.delete(oldKey)
+    this.handles.set(id, handle)
+    this.handleVersion++
+    this.boardVersion++
+    for (const listener of [...this.listeners]) {
+      try {
+        void Promise.resolve(listener(id, handle)).catch(() => {})
+      } catch {
+        // An observer cannot undo a durable claim or skip the next observer.
+      }
+    }
+  }
+}
+
+const directories = new Map<string, DirectoryState>()
+
 export class Accounts {
   private readonly dir: string
-  private board?: { until: number; entries: ReturnType<Accounts['readStandings']> }
+  private readonly state: DirectoryState
+  private board?: { version: number; until: number; entries: ReturnType<Accounts['readStandings']> }
   constructor(
     dir: string,
     private readonly now: () => number = Date.now,
   ) {
     this.dir = resolve(dir)
+    this.state = directories.get(this.dir) ?? new DirectoryState()
+    directories.set(this.dir, this.state)
   }
 
   private file(id: string) {
     if (typeof id !== 'string' || !/^[0-9a-f]{24}$/.test(id)) throw Error('Invalid account ID')
     return join(this.dir, id + '.json')
+  }
+
+  private async accountIds() {
+    await directory(this.dir)
+    return (await readdir(this.dir))
+      .filter((name) => /^[0-9a-f]{24}\.json$/.test(name))
+      .sort()
+      .map((name) => name.slice(0, -5))
+  }
+
+  private async hydrate() {
+    const handles = new Map<string, string>()
+    const owners = new Map<string, string>()
+    // Never offer a name from an incomplete scan. Only publish a complete index.
+    for (const id of await this.accountIds()) {
+      const file = this.file(id)
+      const { record } = await serialized(file, () => load(file))
+      if (!record.handle) continue
+      const key = handleKey(record.handle)
+      if (owners.has(key)) throw Error('Duplicate account handle')
+      handles.set(id, record.handle)
+      owners.set(key, id)
+    }
+    this.state.handles = handles
+    this.state.owners = owners
+  }
+
+  ready(): Promise<void> {
+    this.state.ready ??= this.hydrate().catch((error) => {
+      this.state.ready = undefined
+      throw error
+    })
+    return this.state.ready
+  }
+
+  handleFor(id: string): string | undefined {
+    return this.state.handles.get(id)
+  }
+
+  get handleVersion(): number {
+    return this.state.handleVersion
+  }
+
+  subscribeHandles(fn: HandleListener): () => void {
+    this.state.listeners.add(fn)
+    return () => this.state.listeners.delete(fn)
+  }
+
+  async checkHandle(id: string, value: unknown): Promise<HandleAvailability> {
+    this.file(id)
+    const handle = parseHandle(value)
+    if (!handle) return { valid: false, available: false, reason: 'invalid' }
+    await this.ready()
+    const owner = this.state.owners.get(handleKey(handle))
+    return owner && owner !== id
+      ? { valid: true, available: false, reason: 'taken' }
+      : { valid: true, available: true }
+  }
+
+  async claimHandle(id: string, value: unknown): Promise<HandleClaim> {
+    this.file(id)
+    const handle = parseHandle(value)
+    if (!handle) return { error: 'invalid' }
+    await this.ready()
+    return serialized<HandleClaim>(this.dir, async () => {
+      if (this.state.pendingRename) await this.state.finishRename(this.dir)
+      const owner = this.state.owners.get(handleKey(handle))
+      if (owner && owner !== id) return { error: 'taken' }
+      await this.update(id, (record) => {
+        if (record.handle === handle) return
+        record.handle = handle
+        return 'commit'
+      })
+      return { handle }
+    })
   }
 
   async read(id: string): Promise<AccountSnapshot> {
@@ -285,14 +418,22 @@ export class Accounts {
       const { record, info } = await load(file)
       const now = this.now()
       const previous = record.lastRanked?.id
+      const previousHandle = record.handle
       const result = apply(record, now)
       if (result !== 'commit') return { ...snapshot(record), ...(result && { [result]: true }) }
       record.revision++
       record.updatedAt = now
+      if (record.handle && record.player) record.player.name = record.handle
       if (!uint(record.revision) || !uint(now) || !validRanked(record.ranked))
         throw Error('Invalid account metadata')
-      await commit(file, info, record)
-      if (record.lastRanked?.id !== previous) this.board = undefined
+      await replace(file, info, record)
+      if (record.handle && record.handle !== previousHandle) {
+        this.state.pendingRename = { id, handle: record.handle }
+        await this.state.finishRename(this.dir)
+      } else {
+        await syncDirectory(this.dir)
+        if (record.lastRanked?.id !== previous) this.state.boardVersion++
+      }
       return snapshot(record)
     })
   }
@@ -344,9 +485,13 @@ export class Accounts {
     })
   }
 
-  async claim(id: string, claim: Claim): Promise<AccountSnapshot & { limited?: boolean }> {
+  async claim(
+    id: string,
+    claim: Claim,
+  ): Promise<AccountSnapshot & { limited?: boolean; rewardCoins?: number }> {
     const request = structuredClone(claim)
-    return this.update(id, (record, now) => {
+    let rewardCoins = 0
+    const result = await this.update(id, (record, now) => {
       if (!validClaim(request, now)) throw Error('Invalid claim')
       const key = digest(request.id)
       if (record.claims.includes(key) || record.results.includes(key)) return
@@ -355,9 +500,10 @@ export class Accounts {
       record.received = [...recent, now]
       record.claims.push(key)
       if (record.claims.length > claimLimit) record.claims.shift()
-      credit(record.profile, request.won)
+      rewardCoins = credit(record.profile, request.won)
       return 'commit'
     })
+    return rewardCoins ? { ...result, rewardCoins } : result
   }
 
   async settle(id: string, outcome: Outcome): Promise<AccountSnapshot> {
@@ -415,17 +561,14 @@ export class Accounts {
   }
 
   private async readStandings() {
-    await directory(this.dir)
     const entries = []
-    for (const name of (await readdir(this.dir)).sort()) {
-      if (!/^[0-9a-f]{24}\.json$/.test(name)) continue
-      const id = name.slice(0, -5)
+    for (const id of await this.accountIds()) {
       const file = this.file(id)
       // Isolate corrupt or inaccessible records without rewriting them.
       const stored = await serialized(file, () => load(file)).catch(() => undefined)
       if (!stored?.record.player) continue
-      const { player, ranked } = stored.record
-      entries.push({ id, ranked, ...player })
+      const { handle, player, ranked } = stored.record
+      entries.push({ id, ranked, avatar: player.avatar, name: handle ?? player.name })
     }
     return entries
   }
@@ -434,8 +577,9 @@ export class Accounts {
     // A burst of viewers shares one directory read. Only the input rows
     // are cached. A caller's personal placement is projected per response.
     const now = this.now()
-    if (!this.board || now >= this.board.until) {
-      const board = { entries: this.readStandings(), until: Infinity }
+    const version = this.state.boardVersion
+    if (!this.board || version !== this.board.version || now >= this.board.until) {
+      const board = { version, entries: this.readStandings(), until: Infinity }
       this.board = board
       void board.entries.then(
         () => {

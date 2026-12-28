@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.8.3 · 2026-12-28
+
+- 登入後選擇專屬暱稱，即時查重，也能擲骰子取名。帳號改名會同步更新房間、戰報與賽季排行榜。
+- 建立房間、透過邀請加入或賽後返回時，可直接查看連線進度或取消。
+- Claim an available game name after sign-in or roll for one. Renaming in Account updates rooms, reports and season standings across devices.
+- Creating, joining by invitation or returning to a room now shows a cancellable connection screen without flashing the setup form.
+- 登录后选择专属昵称，实时查重，也能掷骰子取名。账号改名会同步更新房间、战报和赛季排行榜。
+- 创建房间、通过邀请加入或赛后返回时，可直接查看连接进度或取消。
+
 ## 2.8.2 · 2026-12-28
 
 - 直向也能選戰場。轉向提示可返回大廳或取消配對，安裝提示與排隊狀態共用一列。

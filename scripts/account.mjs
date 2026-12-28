@@ -25,6 +25,7 @@ const bearer = grant + '.' + 'y'.repeat(43)
 async function checkTarget(page, selector, neighbors) {
   const target = page.locator(selector)
   await target.waitFor()
+  await target.scrollIntoViewIfNeeded()
   const issues = await target.evaluate((node, neighbors) => {
     const r = node.getBoundingClientRect()
     const issues = []
@@ -58,6 +59,11 @@ for (const mouse of [false, true]) {
       }
       let enabled = false
       let user = null
+      function signedIn() {
+        if (!user) return { user: null }
+        const handle = accounts.handleFor(user.id) ?? null
+        return { user: { ...user, name: handle ?? user.name }, handle, needsHandle: !handle }
+      }
       let cloud = { profile: null, revision: 0, updatedAt: 0 }
       let hold
       let challenge
@@ -88,7 +94,7 @@ for (const mouse of [false, true]) {
               headers: { location: site + '#auth=' + (mouse ? 'done' : grant) },
             })
           }
-          if (url.origin !== origin || url.search) return route.abort()
+          if (url.origin !== origin || (url.search && key !== 'GET /api/account/name')) return route.abort()
           const headers = await request.allHeaders()
           if (request.method() !== 'GET') assert.equal(headers.origin, origin)
           if (key === 'POST /auth/exchange') {
@@ -96,9 +102,9 @@ for (const mouse of [false, true]) {
             assert.equal(code, grant)
             assert.equal(createHash('sha256').update(verifier).digest('base64url'), challenge)
             user = player
-            return route.fulfill({ json: { user, token: bearer } })
+            return route.fulfill({ json: { ...signedIn(), token: bearer } })
           }
-          if (key === 'GET /auth/status') return route.fulfill({ json: { enabled, user } })
+          if (key === 'GET /auth/status') return route.fulfill({ json: { enabled, ...signedIn() } })
           if (key === 'GET /api/ranked/status') {
             const ranked = user && (await accounts.read(user.id)).ranked
             return route.fulfill({ json: { queues: { ranked: 3, aram: 2 }, ...(ranked && { ranked }) } })
@@ -108,6 +114,15 @@ for (const mouse of [false, true]) {
           if (!user) return route.abort()
           assert.equal(headers['x-milky-account'], user.id)
           assert.equal(headers.authorization, mouse ? undefined : 'Bearer ' + bearer)
+          if (key === 'GET /api/account/name')
+            return route.fulfill({ json: await accounts.checkHandle(user.id, url.searchParams.get('value')) })
+          if (key === 'POST /api/account/name') {
+            const { name } = request.postDataJSON()
+            const result = await accounts.claimHandle(user.id, name)
+            assert.equal(result.handle, name)
+            cloud = await accounts.read(user.id)
+            return route.fulfill({ json: result })
+          }
           if (key === 'POST /auth/logout') {
             user = null
             return route.fulfill({ json: { ok: true } })
@@ -122,7 +137,7 @@ for (const mouse of [false, true]) {
             const { hero, look, baseRevision } = request.postDataJSON()
             cloud = await accounts.unlock(user.id, hero, look, baseRevision)
           } else return route.abort()
-          return route.fulfill({ status: cloud.conflict ? 409 : 200, json: { user, ...cloud } })
+          return route.fulfill({ status: cloud.conflict ? 409 : 200, json: { ...signedIn(), ...cloud } })
         },
       )
       const installed = async () => {
@@ -197,8 +212,8 @@ for (const mouse of [false, true]) {
       try {
         await Promise.all([page.waitForRequest(site + 'api/profile', { timeout: 60000 }), tap(login)])
         await ready()
-        await page.locator(panel + '[data-phase=syncing]').waitFor()
-        await branding()
+        await page.locator(chip + '[data-phase=syncing]').waitFor()
+        assert(await page.locator(panel).isHidden())
         assert.equal(page.url(), site)
         assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('x'.repeat(43))), false)
         await capture('callback')
@@ -206,8 +221,14 @@ for (const mouse of [false, true]) {
         hold.resolve()
       }
       await until(() => cloud.revision > 0, 'First sign-in uploads guest progress')
-      await page.locator(panel + '[data-phase=synced]').waitFor()
-      await close()
+      const welcome = page.locator('dialog[data-handle-welcome]')
+      await welcome.waitFor()
+      await welcome.locator('[data-handle-feedback][data-state=available]').waitFor()
+      assert.equal(await welcome.locator(name).inputValue(), 'Mica')
+      await welcome.locator(name).fill('MoonReed')
+      await tap('dialog[data-handle-welcome] [data-handle-confirm]:enabled')
+      await welcome.waitFor({ state: 'hidden' })
+      await page.locator(chip + '[data-phase=synced]').waitFor()
       await installed()
       assert(requests.includes('GET /api/profile'))
       assert(requests.includes('POST /api/profile/migrate'))
@@ -222,18 +243,22 @@ for (const mouse of [false, true]) {
       await checkTarget(page, settings, '.preferences :is(button, input)')
       await tap(settings)
       await branding()
-      assert((await page.locator(panel).innerText()).includes(player.name))
+      assert((await page.locator(panel).innerText()).includes('MoonReed'))
+      assert(!(await page.locator(panel).innerText()).includes(player.name))
       for (const selector of [name, sync, logout]) await checkTarget(page, selector, actions)
       await capture('account')
       const field = page.locator(name)
-      assert.equal(await field.inputValue(), player.name)
+      assert.equal(await field.inputValue(), 'MoonReed')
       await field.fill('Mint Leaf')
       await field.blur()
+      await tap(panel + ' [data-handle-confirm]:enabled')
       await page.waitForFunction(
         () =>
           JSON.parse(localStorage.getItem('milky-honor.preferences.1'))?.name === 'Mint Leaf' &&
           localStorage.getItem('honor-of-milky.nickname') === 'Mint Leaf',
       )
+
+      await page.locator(chip + '[data-phase=synced]').waitFor()
 
       // Change another device's save and hold the manual pull for a stable capture.
       await accounts.write(player.id, { ...guest, stars: 17 }, cloud.revision)
@@ -269,7 +294,7 @@ for (const mouse of [false, true]) {
       await tap('[data-queue-humans]')
       await capture('ranked')
       await tap('[data-queue-leaderboard]')
-      await page.getByText('Mint Leaf', { exact: true }).first().waitFor()
+      await page.locator('#rq-ladder').getByText('Mint Leaf', { exact: true }).first().waitFor()
       await capture('ladder')
       await page.keyboard.press('Escape')
       await tap('#menu .tools [data-meta=wardrobe]')

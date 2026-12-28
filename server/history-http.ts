@@ -6,20 +6,48 @@ import { leaderboard } from './leaderboard.ts'
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value))
 
-/** Reuse immutable projections across TVs until the set of reports or party day changes. */
+interface AccountHandles {
+  readonly handleVersion: number
+  handleFor(id: string): string | undefined
+}
+
+// Keep the frozen archive and its timelines intact. Only copy seats whose names changed.
+function withHandles(match: SavedMatch, accounts: AccountHandles): SavedMatch {
+  let players: SavedMatch['players'] | undefined
+  for (const [index, player] of match.players.entries()) {
+    if (!player.accountId) continue
+    const name = accounts.handleFor(player.accountId)
+    if (!name || name === player.name) continue
+    players ??= match.players.slice()
+    players[index] = { ...player, name }
+  }
+  return players ? { ...match, players } : match
+}
+
+/** Share one roster projection across the summary, detail and party feeds. */
 export class HistoryFeeds {
-  private matches?: readonly SavedMatch[]
+  private archive?: readonly SavedMatch[]
+  private handleVersion?: number
+  private matches: readonly SavedMatch[] = []
   private summaries?: Buffer
   private board?: { since: number; until: number; data: Buffer }
   private last?: { id: string; data: Buffer }
-  constructor(private history: MatchHistory) {}
+  constructor(
+    private history: MatchHistory,
+    private accounts?: AccountHandles,
+  ) {}
 
   private read(target: string) {
-    const matches = this.history.matches
-    if (this.matches !== matches) {
-      this.matches = matches
+    const archive = this.history.matches
+    const accounts = this.accounts
+    const version = accounts?.handleVersion
+    if (this.archive !== archive || this.handleVersion !== version) {
+      this.matches = accounts ? archive.map((match) => withHandles(match, accounts)) : archive
+      this.archive = archive
+      this.handleVersion = version
       this.board = this.summaries = this.last = undefined
     }
+    const matches = this.matches
     if (target === '/history') return (this.summaries ??= encode({ matches: matches.map(historyRow) }))
     if (target === '/leaderboard') {
       const now = Date.now()
