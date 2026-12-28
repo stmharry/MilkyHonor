@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.9.0",
+  "version": "2.9.1",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -68,6 +68,11 @@
     "test:battlefields": "node --import tsx scripts/battlefields.mjs",
     "test:play-modes": "node --import tsx scripts/play-modes.mjs",
     "test:home-stage": "node --import tsx scripts/home-stage.mjs",
+    "test:prestige-home": "node --import tsx scripts/prestige-home.mjs",
+    "test:prestige-style": "node --import tsx scripts/prestige-style.mjs",
+    "test:prestige-screens": "node --import tsx scripts/prestige-screens.mjs",
+    "test:prestige-rooms": "node --import tsx scripts/prestige-rooms.mjs",
+    "test:aram-fps": "node --import tsx scripts/aram-fps.mjs",
     "test:duel-practice": "node --import tsx scripts/duel-practice.mjs",
     "test:rotation": "node --import tsx scripts/rotation.mjs",
     "test:ui": "node --import tsx scripts/ui-coherence.mjs",

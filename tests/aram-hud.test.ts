@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import type { Bridge } from '../src/bridge.ts'
+import { deal } from '../src/sim/augments.ts'
 import { arenas } from '../src/sim/maps.ts'
 import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN, openingGate } from '../src/sim/rules.ts'
 import type { Frame, Input } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 import { commands, keys, padButtons } from '../src/ui/control/input.ts'
+import { BridgeDraft } from '../src/ui/hud/bridge-draft.ts'
 import { objectives } from '../src/ui/hud/events.ts'
 import { mapPoint } from '../src/ui/hud/minimap.ts'
 import { scoreboard, skills } from '../src/ui/hud/panels.ts'
@@ -88,6 +90,145 @@ function element() {
     querySelectorAll: () => [],
   } as unknown as HTMLButtonElement
 }
+
+function draftSeat(t: TestContext) {
+  const { b, u, f, sent } = seat()
+  f.winner = null
+  const sounds: string[] = []
+  const menus = { shop: false }
+  b.sound = (id) => sounds.push(id)
+  b.blocked = b.shopOpen = () => menus.shop
+  const recap = {
+    expanded: false,
+    release() {
+      this.expanded = false
+    },
+  }
+  const flags = new Set<string>()
+  const root = Object.assign(element(), {
+    toggleAttribute(name: string, on: boolean) {
+      if (on) flags.add(name)
+      else flags.delete(name)
+      return on
+    },
+  })
+  const stage = Object.assign(element(), { append() {}, toggleAttribute() {} })
+  const host = Object.assign(element(), { insertBefore() {} })
+  const document = { createElement: (tag: string) => (tag === 'section' ? root : stage) }
+  Object.assign(globalThis, { document })
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'document')
+  })
+  const draft = new BridgeDraft(host, b, recap)
+  function update(time: number, signals = false) {
+    f.time = time
+    draft.update(signals)
+    return root.hidden ? 'hidden' : flags.has('data-folded') ? 'folded' : 'open'
+  }
+  function offer(round = 0) {
+    u.offer = deal(42, u.id, round)
+    u.level = u.offer.level
+  }
+  return { u, update, offer, draft, menus, recap, flags, sounds, sent }
+}
+
+test('death opens a pending hand and respawn keeps the same cards selectable without another cue', (t) => {
+  const { u, update, offer, draft, flags, sounds, sent } = draftSeat(t)
+  offer()
+  assert.equal(update(30), 'folded')
+  u.hp = 0
+  u.deadUntil = 40
+  assert.equal(update(32), 'open')
+  assert.ok(flags.has('data-dead'))
+  u.hp = 1000
+  u.deadUntil = 0
+  assert.equal(update(40), 'open')
+  assert.ok(!flags.has('data-dead'))
+  u.x += 8
+  assert.equal(update(60), 'open')
+  draft.activate({ augment: '1' })
+  draft.activate({ augment: '2' })
+  assert.deepEqual(sent, [{ action: { type: 'augment', level: 3, slot: 1 } }])
+  assert.deepEqual(sounds, ['draw', 'click'])
+})
+
+test('leveling while dead releases recap once and respects folding until a new death or hand', (t) => {
+  const { u, update, offer, recap, draft } = draftSeat(t)
+  u.hp = 0
+  u.deadUntil = 40
+  assert.equal(update(32), 'hidden')
+  recap.expanded = true
+  offer()
+  assert.equal(update(33), 'open')
+  assert.equal(recap.expanded, false)
+  draft.activate({ foldHand: '' })
+  assert.equal(update(34), 'folded')
+  u.hp = 1000
+  u.deadUntil = 0
+  assert.equal(update(40), 'folded')
+  u.hp = 0
+  u.deadUntil = 60
+  assert.equal(update(50), 'open')
+  recap.expanded = true
+  assert.equal(update(51), 'hidden')
+  recap.expanded = false
+  assert.equal(update(52), 'folded')
+  u.augments = [u.offer!.choices[0]]
+  offer(1)
+  assert.equal(update(53), 'open')
+})
+
+test('offers on the first life auto-open only before the ARAM gate releases', (t) => {
+  const { u, update, offer } = draftSeat(t)
+  offer()
+  assert.equal(update(openingGate('aram') - 0.05), 'open')
+  u.augments = [u.offer!.choices[0]]
+  offer(1)
+  assert.equal(update(openingGate('aram')), 'folded')
+})
+
+for (const [elapsed, offset, leftBase, expected] of [
+  [0.05, 8, true, 'open'],
+  [5.95, 8, true, 'open'],
+  [6, 8, true, 'folded'],
+  [20, 0, false, 'open'],
+  [20, 8, false, 'folded'],
+  [20, 0, true, 'folded'],
+] as const) {
+  test(`hand ${elapsed}s after respawn at +${offset}m, left base=${leftBase} is ${expected}`, (t) => {
+    const { u, update, offer } = draftSeat(t)
+    u.hp = 0
+    u.deadUntil = 40
+    update(32)
+    u.hp = 1000
+    u.deadUntil = 0
+    update(40)
+    u.x += offset
+    if (leftBase) u.state.aramLeftBase = 1
+    offer()
+    assert.equal(update(40 + elapsed), expected)
+  })
+}
+
+test('signals cover the hand temporarily and opening the shop folds it', (t) => {
+  const { u, offer, update, menus, sounds } = draftSeat(t)
+  offer()
+  assert.equal(update(1), 'open')
+  assert.equal(update(2, true), 'hidden')
+  assert.equal(update(3), 'open')
+  menus.shop = true
+  assert.equal(update(4), 'hidden')
+  menus.shop = false
+  assert.equal(update(5), 'folded')
+  menus.shop = true
+  assert.equal(update(30), 'hidden')
+  u.hp = 0
+  u.deadUntil = 40
+  assert.equal(update(32), 'hidden')
+  menus.shop = false
+  assert.equal(update(33), 'open', 'a later death can reopen the hand under the shop')
+  assert.deepEqual(sounds, ['draw'])
+})
 
 test('shop checks the current life on quick buy and sell, and keeps locked preorders', () => {
   const { b, u, f, sent } = seat()

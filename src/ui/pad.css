@@ -109,9 +109,10 @@
     left: calc(var(--map) + 6px);
   }
 }
-/* Leave two rows for the clock between the pad, latency and settings. */
+/* Without telemetry the clock is absolutely positioned. With it the HUD
+   grid reserves the controller, readout and settings columns together. */
 @media (orientation: landscape) and (max-width: 700px) {
-  .mh-root:has(.mh-left .pad-badge) button.mh-score {
+  .mh-root:has(.mh-left .pad-badge):not(:has(> [data-telemetry])) button.mh-score {
     display: grid;
     grid-template-columns: auto auto auto;
     justify-items: center;
@@ -120,7 +121,7 @@
     font-size: 12px;
     left: max(46%, calc(var(--left) + var(--map) + 116px));
   }
-  .mh-root:has(.mh-left .pad-badge) .mh-score time {
+  .mh-root:has(.mh-left .pad-badge):not(:has(> [data-telemetry])) .mh-score time {
     padding-inline: 0.37em;
   }
   .mh-root:has(.mh-left .pad-badge) .mh-score > svg {
@@ -128,12 +129,6 @@
   }
   .mh-root:has(.mh-left .pad-badge) .mh-score span {
     grid-column: 1 / -1;
-  }
-  .mh-root:has([data-reconnecting]:not([hidden])) button.pad-badge {
-    visibility: hidden;
-  }
-  .mh-root:has([data-reconnecting]:not([hidden])) button.mh-score {
-    left: 40%;
   }
 }
 @container (max-width: 365px) {

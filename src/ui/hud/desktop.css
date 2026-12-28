@@ -51,7 +51,7 @@
   .mh-quick:has([hidden]) b {
     font-size: 0.86em;
   }
-  .mh-root :is([data-rtt], [data-reconnecting], [data-fps]) {
+  .mh-root [data-telemetry] {
     font-size: 0.85em;
   }
   .mh-tools button > svg,

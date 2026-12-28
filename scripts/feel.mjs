@@ -145,7 +145,7 @@ await playTest(
     const loading = await page.evaluate(() => window.feedback.loading)
     assert(loading.includes('Opening rooms…') && loading.includes('Loading arena modules…'), JSON.stringify(loading))
     await page.waitForFunction(() =>
-      /\d+ FPS · Battery/.test(document.querySelector('[data-fps]')?.textContent),
+      /^\d+ FPS$/.test(document.querySelector('[data-fps]')?.textContent),
     )
     await page.locator('[data-rtt]:not([data-rtt=unknown])').waitFor()
     const first = seat.id

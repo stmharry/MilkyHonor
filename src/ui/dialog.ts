@@ -124,9 +124,9 @@ export function help() {
         [
           t('抽強化', 'Draw augments', '抽强化'),
           t(
-            '大亂鬥 3、7、11、15 級各抽一次。點「抽強化」、按 U 或方向鍵左展開。左右選牌，A 確認、B 收起，也可按 1、2、3 選牌。沒選的牌會等你，陣亡時自動展開，重生時收起。',
-            'In ARAM, draw at levels 3, 7, 11 and 15. Tap Draw, press U or use D-pad Left. Choose with 1, 2 or 3. On Switch, move left or right, press A to pick or B to fold. Unpicked hands wait for you, opening on death and folding on respawn.',
-            '大乱斗 3、7、11、15 级各抽一次。点「抽强化」、按 U 或方向键左展开。左右选牌，A 确认、B 收起，也可按 1、2、3 选牌。没选的牌会等你，阵亡时自动展开，重生时收起。',
+            '大亂鬥 3、7、11、15 級各抽一次。點「抽強化」、按 U 或方向鍵左展開。左右選牌，A 確認、B 收起，也可按 1、2、3 選牌。開局、陣亡時和剛重生時會自動展開新牌。重生不會打斷選牌，手動收起也會保留。',
+            'In ARAM, draw at levels 3, 7, 11 and 15. Tap Draw, press U or use D-pad Left. Choose with 1, 2 or 3. On Switch, move left or right, press A to pick or B to fold. Cards open at the start, on death and for new draws just after respawn. Respawning keeps your hand open or folded as you left it.',
+            '大乱斗 3、7、11、15 级各抽一次。点「抽强化」、按 U 或方向键左展开。左右选牌，A 确认、B 收起，也可按 1、2、3 选牌。开局、阵亡时和刚重生时会自动展开新牌。重生不会打断选牌，手动收起也会保留。',
           ),
         ],
         [

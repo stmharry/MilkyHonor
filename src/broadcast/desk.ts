@@ -9,6 +9,7 @@ import { escapeText as esc } from '../ui/hud/markup.ts'
 import { lanes } from '../ui/words.ts'
 import type { BoothStyle, Delay, Portrait } from './types.ts'
 import './desk.css'
+import '../ui/prestige/tv.css'
 import { Halftime } from './halftime.ts'
 
 const styleKey = 'milky-honor.booth-style.1'

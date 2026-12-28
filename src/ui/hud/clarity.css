@@ -1,20 +1,28 @@
-.mh-root :is([data-rtt], [data-reconnecting], [data-fps]) {
+.mh-root [data-telemetry] {
   position: absolute;
   top: calc(var(--top) + var(--tool) / 2);
-  right: calc(var(--right) + 2 * (var(--tool) + var(--gap)));
+  right: calc(var(--right) + var(--tool-count, 2) * (var(--tool) + var(--gap)));
   transform: translateY(-50%);
   display: flex;
   align-items: center;
-  gap: 4px;
-  background: #051e2ce6;
+  gap: 3px 0.4em;
+  background: var(--ui-glass-pill);
   color: var(--faint);
   border: var(--fine);
-  border-radius: 8px;
-  padding: 3px 6px;
-  font-size: clamp(11px, 2.3vh, 14px);
+  border-radius: var(--ui-pill-radius);
+  padding: 4px 0.65em;
+  font-size: clamp(12px, 2.3vh, 14px);
   line-height: 1;
   white-space: nowrap;
   pointer-events: none;
+}
+.mh-root:has([data-enable-sound]:not([hidden])) {
+  --tool-count: 3;
+}
+.mh-root :is([data-rtt], [data-reconnecting]) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 .mh-root [data-rtt]::before {
   content: '';
@@ -33,10 +41,11 @@
 .mh-root [data-rtt='red'] {
   color: #ff897e;
 }
-.mh-root [data-reconnecting] {
+.mh-root [data-telemetry]:has([data-reconnecting]:not([hidden])) {
   border-color: #ffce737d;
-  border-radius: 2em;
   background: #362517f5;
+}
+.mh-root [data-reconnecting] {
   color: #ffda8b;
   font-weight: 700;
 }
@@ -48,10 +57,12 @@
   border-radius: 50%;
   border-right-color: transparent;
 }
-.mh-root [data-reconnecting='restored'] {
+.mh-root [data-telemetry]:has([data-reconnecting='restored']:not([hidden])) {
   background: #062b28f5;
-  color: #9dffbc;
   border-color: #7ef3af9c;
+}
+.mh-root [data-reconnecting='restored'] {
+  color: #9dffbc;
 }
 .mh-root [data-reconnecting='restored']::before {
   width: .75em;
@@ -63,71 +74,172 @@
 }
 .mh-root [data-fps] {
   color: #d2f1ea;
-  font-size: clamp(11px, 2vh, 13px);
 }
-/* Stack the two readings inside the height of the settings buttons. */
-@media (orientation: landscape) {
-  .mh-root:has([data-fps]) :is([data-rtt], [data-reconnecting]) {
-    padding-block: 2px;
-    top: var(--top);
-    transform: none;
-  }
-  .mh-root:has([data-rtt]) [data-fps] {
-    padding-block: 2px;
-    top: calc(var(--top) + var(--tool));
-    transform: translateY(-100%);
+.mh-root [data-fps]:not(:only-child)::before {
+  content: var(--telemetry-divider, '·');
+  margin-right: 0.4em;
+  color: var(--faint);
+}
+/* Keep both readings within the tool row when the connection message is long. */
+@media (max-width: 1080px) {
+  .mh-root [data-telemetry]:has([data-reconnecting]:not([hidden])) {
+    --telemetry-divider: none;
+    flex-direction: column;
   }
 }
-@media (orientation: landscape) and (max-width: 700px) {
-  .mh-root:has([data-rtt], [data-fps]) button.mh-score {
-    left: 46%;
-    padding: 0 6px;
-    gap: 4px;
+@media (max-width: 700px), (orientation: portrait) {
+  .mh-root [data-telemetry] {
+    --telemetry-divider: none;
+    flex-direction: column;
+    padding-inline: 8px;
     font-size: 12px;
   }
-  .mh-root:has([data-rtt], [data-fps]) .mh-score > svg {
-    display: none;
+}
+/* Center the score between the map and telemetry. The grid reserves the
+   measured pill width, including reconnect text. Other HUD layers stay absolute. */
+@media (orientation: landscape) and (max-width: 1280px) {
+  .mh-root:has(> [data-telemetry]) {
+    --bar-start: calc(var(--left) + var(--map) + var(--pad-space, 0px) + 8px);
+    --bar-end: calc(var(--right) + var(--tool-count, 2) * (var(--tool) + var(--gap)));
+    display: grid;
+    grid-template-columns: var(--bar-start) minmax(0, 1fr) max-content var(--bar-end);
+    grid-template-rows: var(--top) var(--tool) 1fr;
   }
-  .mh-root :is([data-rtt], [data-reconnecting], [data-fps]) {
-    font-size: 11px;
-    padding-inline: 4px;
+  .mh-root:has(.mh-left .pad-badge) {
+    --pad-space: calc(var(--tap) + 8px);
+  }
+  .mh-root:has(> [data-telemetry]) .mh-left button.pad-badge {
+    left: calc(var(--map) + 6px);
+  }
+  .mh-root > [data-telemetry],
+  .mh-root:has(> [data-telemetry]) > button.mh-score[data-open] {
+    position: relative;
+    inset: auto;
+    transform: none;
+    place-self: center;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .mh-root > [data-telemetry] {
+    grid-area: 2 / 3;
+    margin-left: 6px;
+  }
+  .mh-root:has(> [data-telemetry]) > button.mh-score {
+    grid-area: 2 / 2;
+    align-content: center;
+    gap: 0 4px;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .mh-root:has(> [data-telemetry]) .mh-score span {
+    flex: none;
+    font-size: 12px;
   }
 }
-@media (orientation: landscape) and (max-width: 550px) {
-  /* Make room for the full reconnect message on a 480px wide phone. */
-  .mh-root:has([data-rtt], [data-fps]) button.mh-score {
+@media (orientation: landscape) and (max-width: 900px) {
+  .mh-root:has(> [data-telemetry]) .mh-score svg {
+    display: none;
+  }
+  .mh-root:has(> [data-telemetry]) .mh-score time {
+    padding-inline: 0.35em;
+  }
+}
+@media (orientation: landscape) and (max-width: 780px) {
+  .mh-root:has(> [data-telemetry]) > button.mh-score[data-open] {
     display: grid;
     grid-template-columns: auto auto auto;
     justify-items: center;
-    gap: 0 4px;
-    left: 40%;
+    padding-inline: 3px;
+    gap: 0 2px;
   }
-  .mh-root:has([data-rtt], [data-fps]) .mh-score span {
+  .mh-root:has(> [data-telemetry]) .mh-score span {
     grid-column: 1 / -1;
+  }
+  .mh-root:has(> [data-telemetry]) .mh-score time {
+    padding-inline: 0.15em;
+    letter-spacing: 0;
+  }
+  .mh-root > [data-telemetry] {
+    padding-inline: 4px;
+    margin-left: 5px;
+  }
+}
+@media (orientation: landscape) and (max-width: 650px) {
+  .mh-root:has(> [data-telemetry]):has(.pad-badge) {
+    --bar-end: calc(var(--right) + 2 * (var(--tool) + var(--gap)));
+  }
+  .mh-root:has(> [data-telemetry]):where(:has(.pad-badge)) .mh-tools .audio-waiting {
+    position: absolute;
+    top: calc(var(--tool) + var(--gap));
+    right: 0;
+  }
+}
+@media (orientation: landscape) and (max-width: 550px) {
+  .mh-root:has(> [data-telemetry]) {
+    --bar-start: calc(var(--left) + var(--map) + 8px);
+    --bar-end: calc(var(--right) + 2 * (var(--tool) + var(--gap)));
+  }
+  .mh-root:has(> [data-telemetry]) .mh-left button.pad-badge {
+    top: calc(var(--tap) + var(--gap));
+    left: calc(100vw - var(--left) - var(--right) - var(--tap));
+  }
+  .mh-root:has(> [data-telemetry]) .mh-tools .audio-waiting {
+    position: absolute;
+    top: calc(var(--tool) + var(--gap));
+    right: calc(var(--tap) + var(--gap));
   }
 }
 @media (orientation: portrait) {
-  .mh-root:has([data-rtt], [data-fps]) {
+  .mh-root:has([data-telemetry]) {
     --readout-end: 75px;
   }
   .mh-root:has([data-rtt]):has([data-fps]) {
-    --readout-end: 97px;
+    --readout-end: 92px;
   }
-  .mh-root :is([data-rtt], [data-reconnecting], [data-fps]) {
+  .mh-root [data-telemetry] {
     top: calc(var(--top) + 53px);
     right: var(--right);
     transform: none;
-    font-size: 11px;
+  }
+  /* A narrow mouse window can stay upright. Keep a pending audio unlock
+     beside the readout, clear of both the clock and the ARAM shrines. */
+  .mh-root .mh-tools .audio-waiting {
+    position: absolute;
+    top: 51px;
+    right: 0;
+  }
+  .mh-root:has([data-enable-sound]:not([hidden])) {
+    --readout-end: 98px;
+  }
+  .mh-root:has([data-enable-sound]:not([hidden])) [data-telemetry] {
+    right: calc(var(--right) + var(--tool) + 6px);
     padding-inline: 4px;
   }
-  .mh-root:has([data-rtt]) [data-fps] {
-    top: calc(var(--top) + 75px);
-  }
-  .mh-root:has([data-rtt], [data-fps]) :is(.mh-statuses, .mh-opening, .mh-announcement) {
+  .mh-root:has([data-telemetry]) :is(.mh-statuses, .mh-opening, .mh-announcement) {
     top: calc(var(--top) + var(--readout-end));
   }
 }
 @media (orientation: portrait) and (max-width: 360px) {
+  .mh-root:has([data-enable-sound]:not([hidden])) [data-reconnecting]::before {
+    display: none;
+  }
+  .mh-root button.mh-score[data-open] {
+    grid-template-columns: auto auto auto;
+    gap: 0 2px;
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+  .mh-root .mh-score b {
+    font-size: 1.16em;
+  }
+  .mh-root .mh-score time {
+    letter-spacing: 0;
+    padding-inline: 0.15em;
+  }
+  .mh-root .mh-score span {
+    font-size: 12px;
+    gap: 2px;
+  }
   .mh-root:has([data-fps], [data-reconnecting]:not([hidden])):not(.mh-aram) .mh-timers {
     top: var(--readout-end);
   }

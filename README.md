@@ -22,7 +22,9 @@ Browse Home, try on looks, edit loadouts, check the ladder and pick a battlefiel
 - **排位賽** 可用 Google 登入，選首選、次選分路或補位，再點 **開始配對**。訪客可玩單機排位練習，也能從單中大亂鬥點 **線上配對**。
 - **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
 
-Drag the portrait row below the skills to preview heroes. Release to choose the hero in the gold ring, or tap another portrait to center it. Tap the four diamonds beside the name to browse all 18 by lane. Drag the hero to turn, tap to salute or tap any skill for details. Record, Loadout and Wardrobe sit below the header.
+Drag the portrait row below the skills to preview heroes. Release to choose the hero in the gold ring, or tap another portrait to center it. Tap the four diamonds beside the name to browse all 18 by lane. Drag the hero to turn, tap to salute or tap any skill for details. In Classic, Record, Loadout and Wardrobe sit below the header.
+
+Choose **Settings → Display → Interface Style → Naiwa Prestige (Preview)** for the jade and brass interface. It changes immediately and only on this device. Choose **Classic** to return to the default. In Prestige landscape, Record, Loadout and Looks share the top row with Account or sit immediately above Battle and Ranked on small screens.
 
 - **Battle** opens Classic Canyon (5v5), ARAM (5v5) and Duel (1v1). Select **Solo → Play** or **Custom → Create Room** on any map. Both use your spell and AI level. Classic also lets you choose a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup. ARAM defaults to **Online** with **Party** and **Find Match**. Return with Back, Esc or B.
 - **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Ranked practice** or use **Battle → ARAM → Find Match**.
@@ -59,7 +61,7 @@ Queue solo or form a party of up to five using a four-digit party code. Players 
 
 **抽强化**　开局 3 级，之后 7、11、15 级各有一次三选一。听到提示音后，点小牌扇或按 **U** 展开。**×2** 表示有两手牌等你选。按 **1、2、3** 选牌，点标题收起。保持连接时没有倒计时，阵亡自动展开，重生自动收起。断线由电脑接手时，它会在约一秒后代选。
 
-- **Draw** lights up with a chime at levels 3, 7, 11 and 15. Tap the badge or press **U** to open or fold. Click a card or press **1**, **2** or **3** to pick. Hands wait while you play. **×2** means two draws are ready. Pick the silver hand first, then the two gold hands and finally the prismatic hand. A pending hand opens on death and folds on respawn. A bot taking over a disconnected seat picks after about one second.
+- **Draw** lights up with a chime at levels 3, 7, 11 and 15. Tap the badge or press **U** to open or fold. Click a card or press **1**, **2** or **3** to pick. Hands wait while you play. **×2** means two draws are ready. Pick the silver hand first, then the two gold hands and finally the prismatic hand. Cards open at the starting gate, on death and for draws within six seconds of respawn or while still in the fountain after a death. Respawning keeps the hand as you left it. Opening Death Recap or the shop folds it. A bot taking over a disconnected seat picks after about one second.
 - **With a controller** use D-pad Left to open, Left/Right to browse, A on Switch to confirm and B to fold. Use ZL or ZR with a fresh horizontal stick tilt to open on one sideways Joy-Con. With a pair, the left stick still moves your hero while choosing. A folded hand leaves attacks, skills and active items available.
 - **瘋帽奶昔** 每杯 500 蛙幣，裝滿六格也能買。帽子繼續往上疊，名字、血條和實際頂數留在英雄頭頂。
 
@@ -249,7 +251,7 @@ Leaf shade marks a concealed hero. It clears when you attack or become visible. 
 
 躲入草丛，英雄会染上叶影。出手或被看见时恢复原色。敌塔转向你时，射程圈会转红，光束直指目标。连续击杀三、四、五人以上，名字旁会依次出现 +120、+160、+200 蛙币。战绩表与观战席也看得到赏金。迷雾中只公开连杀数，不公开位置。
 
-在「設定」打開「顯示 FPS 與畫質」可查看幀率和畫質模式。支援震動的裝置可另開「擊殺與施放技能時震動」。兩項預設都關閉。靜音時不震動。技能回復時會亮起一圈，開啟系統的減少動態效果可關閉動畫。
+在「設定 → 顯示」打開「顯示 FPS」可在對戰時查看幀率。支援震動的裝置可另開「擊殺與施放技能時震動」。兩項預設都關閉。靜音時不震動。技能回復時會亮起一圈，開啟系統的減少動態效果可關閉動畫。
 
 在峽谷茶園過河時，淺水裡看得見石階。單挑場的湖心石臺和單中大橋的金色日輪都標出交戰中心。蓮花塔血量越低，裂痕和火花越明顯。
 
@@ -263,7 +265,7 @@ Auto targets 60 FPS. During sustained slowdowns it steps down resolution, water 
 
 自动画质以 60 FPS 为目标。持续掉帧时会逐步调低分辨率，减少水面细节、落叶和阴影。画面稳定后会逐步恢复。想看清远景可以选「精致」，长时间游玩可选「省电」。
 
-In **Settings → Display**, enable **Show FPS & quality** to see the frame rate and Auto, Detail or Battery mode during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. A connected controller with dual rumble can pulse for confirmed ultimates, enemy hero kills, towers and the crystal finale. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
+In **Settings → Display**, enable **Show FPS** to see the frame rate during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. A connected controller with dual rumble can pulse for confirmed ultimates, enemy hero kills, towers and the crystal finale. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
 
 The room badge shows round-trip time. Green means under 40 ms, amber means 40–100 ms and red means over 100 ms. If **重新連線中… / Reconnecting…** appears, leave the match open while the client tries to recover your seat. The badge returns when fresh match data arrives.
 
@@ -302,7 +304,7 @@ The prebuilt LAN kit can start offline. A first run from the source checkout nee
 - In ARAM, pick a team and a numbered seat. When all guests are ready, the host deals five heroes per side. Reroll or swap with your bench, check your skills, edit your build and select a spell. Ready up again to start. A rematch gets a new draw and fresh dice.
 - In Classic 5v5, turn on **Draft** before readying up. The first player on each team bans one hero. The ten seats take turns picking unique heroes. An empty seat chooses immediately and a human turn expires after 18 seconds. When the lineup is locked, the host starts.
 - After the match, tap **Play again** to return to the same code. Wait for everyone to return or leave. Choose the next difficulty, optionally swap sides and ready up again. A delayed TV feed still shows the full ending when players return early.
-- Network latency is green below 45 ms, yellow from 45 through 110 ms and red above 110 ms. Green dots mark allies with ready ultimates on the scoreboard and minimap. During respawn open **死亡回顧 / Death recap** for a breakdown of the last eight seconds of incoming damage.
+- The top-right readout combines network status with optional FPS. Latency is green below 40 ms, yellow from 40 through 100 ms and red above 100 ms. Green dots mark allies with ready ultimates on the scoreboard and minimap. During respawn open **死亡回顧 / Death recap** for a breakdown of the last eight seconds of incoming damage.
 
 If a phone cannot connect, check that the Mac and phone use the same network and that the access point allows devices to communicate. Use `PORT=7870 npm run lan` to change ports. With both builds ready, `npm run lan -- --no-build` skips rebuilding. A private LAN can run entirely offline once built. Ordinary LAN HTTP supports live play. Browser installation and the offline cache require HTTPS or localhost. The text invite remains selectable if browser clipboard permission is unavailable.
 

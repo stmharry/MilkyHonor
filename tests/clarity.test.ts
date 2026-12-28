@@ -5,17 +5,20 @@ import type { Bridge } from '../src/bridge.ts'
 import { heroes } from '../src/sim/heroes.ts'
 import type { Frame, Lang, Team } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
+import { BridgeDraft } from '../src/ui/hud/bridge-draft.ts'
 import { Minimap } from '../src/ui/hud/minimap.ts'
 import { scoreboard, bindScores } from '../src/ui/hud/panels.ts'
 
 const require = createRequire(import.meta.url)
 require.extensions['.css'] = () => {}
 const { Clarity }: typeof import('../src/ui/hud/clarity.ts') = require('../src/ui/hud/clarity.ts')
+const { prefs }: typeof import('../src/prefs.ts') = require('../src/prefs.ts')
 delete require.extensions['.css']
 
 class ElementStub extends EventTarget {
   hidden = true
-  removed = false
+  className = ''
+  parentElement?: ElementStub
   dataset: Record<string, string> = {}
   attributes: Record<string, string> = {}
   children: ElementStub[] = []
@@ -27,24 +30,41 @@ class ElementStub extends EventTarget {
   textContent = ''
   scrollTop = 0
   querySelector(key: string): ElementStub {
+    const child = this.children.find((node) => '.' + node.className === key)
+    if (child) return child
     if (!this.nodes.has(key)) this.nodes.set(key, new ElementStub())
     return this.nodes.get(key)!
   }
-  insertBefore(node: ElementStub) {
-    this.children.push(node)
+  insertBefore(node: ElementStub, reference?: ElementStub) {
+    node.remove()
+    node.parentElement = this
+    const index = reference ? this.children.indexOf(reference) : this.children.length
+    assert.ok(index >= 0)
+    this.children.splice(index, 0, node)
+  }
+  append(...nodes: ElementStub[]) {
+    for (const node of nodes) this.insertBefore(node)
+  }
+  before(node: ElementStub) {
+    this.parentElement?.insertBefore(node, this)
   }
   setAttribute(name: string, value: string) {
     this.attributes[name] = value
   }
   remove() {
-    this.removed = true
+    const siblings = this.parentElement?.children
+    if (siblings) siblings.splice(siblings.indexOf(this), 1)
+    this.parentElement = undefined
   }
 }
 
 function setup(t: TestContext, lang: Lang = 'en', online = false) {
-  Object.assign(globalThis, { document: { createElement: () => new ElementStub() } })
+  const doc = { hidden: false, createElement: () => new ElementStub() }
+  const saved = prefs.showFps
+  Object.assign(globalThis, { document: doc })
   t.after(() => {
     Reflect.deleteProperty(globalThis, 'document')
+    prefs.showFps = saved
   })
   const me = unit(1, 'hero', 1, { x: 10, z: 20 })
   const ally = unit(2, 'hero', 1, { x: 20, z: 30 })
@@ -65,10 +85,16 @@ function setup(t: TestContext, lang: Lang = 'en', online = false) {
     portrait: (id: string) => '/' + id,
   } as unknown as Bridge
   const root = new ElementStub()
+  root.className = 'mh-root'
+  const shade = new ElementStub()
+  shade.className = 'mh-shade'
+  root.append(shade)
   const hud = new Clarity(root as unknown as HTMLElement, b)
   t.after(() => hud.dispose())
-  const shell = root.children.at(-1)!
+  const shell = root.querySelector('.mh-recap')
   return {
+    doc,
+    shade,
     me,
     ally,
     enemy,
@@ -83,8 +109,12 @@ function setup(t: TestContext, lang: Lang = 'en', online = false) {
 }
 
 test('online RTT changes live on one frame, including missing samples and both thresholds', (t) => {
-  const { hud, root, b, f } = setup(t, 'en', true)
-  const badge = root.children[0]
+  const { hud, root, b, f, shade } = setup(t, 'en', true)
+  const [pill] = root.children
+  assert.equal(pill.dataset.telemetry, '')
+  const [badge, reconnect] = pill.children
+  assert.ok(reconnect.hidden)
+  assert.equal(pill.children.length, 2)
   assert.equal(badge.dataset.rtt, 'unknown')
   assert.equal(badge.textContent, '— ms')
   for (const [rttMs, value, status] of [
@@ -102,8 +132,48 @@ test('online RTT changes live on one frame, including missing samples and both t
     assert.equal(badge.dataset.rtt, status)
   }
   hud.dispose()
-  assert.ok(root.children.every((node) => node.removed))
+  assert.deepEqual(root.children, [shade])
 })
+
+for (const online of [false, true]) {
+  test(`ARAM ${online ? 'online' : 'solo'} keeps one telemetry pill outside the death recap stage`, (t) => {
+    const { hud, root, shell, shade, doc, b, f, me, toggle } = setup(t, 'en', online)
+    prefs.showFps = true
+    b.mode = f.mode = 'aram'
+    me.hp = 0
+    me.deadUntil = f.time + 10
+    me.recap = { at: f.time, total: 50, rows: [{ source: 9, kind: 'tower', via: 'tower', amount: 50 }] }
+    new BridgeDraft(root as unknown as HTMLElement, b, hud)
+    const stage = root.querySelector('.ma-stage')
+    assert.equal(shell.parentElement, stage)
+
+    function checkBadge() {
+      hud.update(f)
+      assert.ok(!toggle.hidden)
+      assert.ok(!stage.children.some((node) => 'fps' in node.dataset || 'telemetry' in node.dataset))
+      const pills = root.children.filter((node) => 'telemetry' in node.dataset)
+      assert.equal(pills.length, 1)
+      const [pill] = pills
+      assert.ok(root.children.indexOf(pill) < root.children.indexOf(shade))
+      assert.deepEqual(
+        pill.children.flatMap((node) => Object.keys(node.dataset)),
+        online ? ['rtt', 'reconnecting', 'fps'] : ['fps'],
+      )
+      const fps = pill.children.at(-1)!
+      assert.match(fps.textContent, /^(?:—|\d+) FPS$/)
+      return fps
+    }
+    const first = checkBadge()
+    doc.hidden = true
+    hud.update(f)
+    assert.equal(first.parentElement, undefined)
+    doc.hidden = false
+    assert.notEqual(checkBadge(), first)
+    prefs.showFps = false
+    hud.update(f)
+    assert.equal(root.children.some((node) => 'telemetry' in node.dataset), online)
+  })
+}
 
 for (const [lang, title, basic, skill, tower] of [
   ['en', 'Death recap', 'Basic attack', 'Skill', 'Tower'],
@@ -112,7 +182,7 @@ for (const [lang, title, basic, skill, tower] of [
 ] as const) {
   test(`${lang} recap uses the personal totals, escapes names and closes on respawn`, (t) => {
     const { me, hud, root, shell, f, toggle, panel } = setup(t, lang)
-    assert.equal(root.children.length, 1) // no offline badge
+    assert.ok(!root.children.some((node) => 'telemetry' in node.dataset))
     assert.ok(shell.innerHTML.includes(title) && shell.innerHTML.includes('8s'))
     assert.match(shell.innerHTML, /data-recap-toggle[^>]*hidden/)
     me.recap = {

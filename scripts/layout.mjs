@@ -959,8 +959,10 @@ await playTest(
         await tap(startGame)
         const cards = '.ma-draft:not([hidden]) [data-augment]'
         const folded = '.ma-draft[data-folded]:not([hidden]) [data-fold-hand]'
-        await wait(folded)
+        await wait(cards)
         await ready()
+        await tap('[data-fold-hand]')
+        await wait(folded)
         const room = games.at(-1)
         room.scouting = true
         room.act = (g) => {
@@ -996,10 +998,9 @@ await playTest(
           room.respawning = undefined
           g.world.roster[0].deadUntil = g.world.time
         }
-        await wait('.ma-draft[data-folded]:not([data-dead])')
+        await wait('.ma-draft:not([data-dead],[data-folded],[hidden]) [data-augment]')
         await measure('bridge-return')
         room.scouting = false
-        await tap(folded)
         await tap(cards, 1)
         await page.locator('.ma-draft').waitFor({ state: 'hidden' })
         await tap('.mh-wallet')

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { test } from 'node:test'
-import { watchBrowser } from './browser.mjs'
+import { reloadOffline, watchBrowser } from './browser.mjs'
 
 const site = 'https://www.stmharry.io/MilkyHonor/'
 const beacon = 'https://static.cloudflareinsights.com/beacon.min.js/v1234abcd'
@@ -11,9 +11,38 @@ const webkit =
   ' because it does not appear in the script-src directive of the Content Security Policy.'
 const chromium = `Loading the script '${beacon}' violates the following Content Security Policy directive: "script-src 'self'". The action has been blocked.`
 
-function report(page, message) {
-  page.emit('console', { type: () => 'error', text: () => message })
+function report(page, message, url = '') {
+  page.emit('console', { type: () => 'error', text: () => message, location: () => ({ url }) })
 }
+
+test('only one local account probe may miss during an intentional offline boot', async (t) => {
+  t.mock.method(console, 'log', () => {})
+  t.mock.method(console, 'error', () => {})
+  const page = new EventEmitter()
+  const errors = []
+  const origin = 'http://127.0.0.1:7865'
+  const url = origin + '/auth/status'
+  const message = 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED'
+  watchBrowser(page, origin, errors)
+  report(page, message, url)
+  assert.deepEqual(errors, [message])
+  page.context = () => ({ setOffline: async (offline) => assert.equal(offline, true) })
+  page.reload = async () => {
+    report(page, message, origin + '/assets/main.js')
+    report(page, message, 'https://unrelated.invalid/auth/status')
+    report(page, 'Failed to load resource: net::ERR_FAILED', url)
+    assert.equal(errors.length, 4)
+    report(page, message, url)
+    assert.equal(errors.length, 4)
+    report(page, message, url)
+    assert.equal(errors.length, 5)
+  }
+  await reloadOffline(page, async () => {})
+  page.reload = async () => { throw new Error('Navigation failed') }
+  await assert.rejects(reloadOffline(page, async () => {}), /Navigation failed/)
+  report(page, message, url)
+  assert.equal(errors.length, 6)
+})
 
 test('the two Pages CSP messages identify a blocked CDN beacon', (t) => {
   const page = new EventEmitter()

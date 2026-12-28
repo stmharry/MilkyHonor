@@ -72,6 +72,17 @@
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius);
 }
+.preferences [data-interface-style] {
+  width: max(48%, min(10.5em, 60%));
+}
+.preferences .game-picker[data-interface-style] .field-value {
+  white-space: normal;
+  text-wrap: balance;
+  line-height: 1.2;
+}
+.preferences .game-picker[data-interface-style]:lang(en) .field-value {
+  font-size: max(13px, 0.86em);
+}
 .preferences input::placeholder {
   color: var(--ui-subtle);
 }
@@ -395,4 +406,18 @@
     padding: 1em;
     text-wrap: balance;
   }
+}
+
+html[data-ui-style='prestige'] .preferences .pref-pane > label,
+html[data-ui-style='prestige'] .preferences .pref-volume {
+  border-image: var(--ui-prestige-divider) 1;
+}
+html[data-ui-style='prestige'] .preferences .music-row,
+html[data-ui-style='prestige'] .preferences .pref-tip {
+  background: var(--ui-prestige-glass);
+  clip-path: var(--ui-facet);
+}
+html[data-ui-style='prestige'] .preferences .music-row {
+  border-radius: 0;
+  border-color: var(--ui-rule);
 }

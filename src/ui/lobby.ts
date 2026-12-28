@@ -33,6 +33,7 @@ import './lobby.css'
 import './lobby/party.css'
 import './lobby/aram.css'
 import './lobby/matched.css'
+import './prestige/rooms.css'
 
 type Connection = Parameters<RoomEvents['status']>[0]
 type Request = 'create' | 'join'

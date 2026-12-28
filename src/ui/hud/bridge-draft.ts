@@ -2,6 +2,7 @@ import type { Clarity } from './clarity.ts'
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
 import { augments, pendingHands, ranks, type Augment, type Offer, type Rarity } from '../../sim/augments.ts'
+import { canShop, openingGate } from '../../sim/rules.ts'
 import type { Words } from '../../sim/types.ts'
 import { sigil } from '../bridge-art.ts'
 import { glyphs, menuKeys, single, type PadLayout } from '../control/pad.ts'
@@ -44,8 +45,10 @@ const fan = `<svg class="ma-fan" viewBox="0 0 36 30" aria-hidden="true">
   <path fill="currentColor" d="M18 6.5 20 12 24 14 20 16 18 21.5 16 16 12 14 16 12Z"/>
 </svg>`
 
-/** The hand belongs to the sim. Only a new hand or a life transition
- * changes its presentation automatically. Menus just cover it. */
+const RESPAWN_GRACE = 6
+
+/** A fresh hand or a new death can open the cards. Respawning and
+ * leaving the fountain preserve the player's current choice of view. */
 export class BridgeDraft {
   private stage = document.createElement('div')
   private root = document.createElement('section')
@@ -54,6 +57,8 @@ export class BridgeDraft {
   private focus = 0
   private folded = true
   private dead = false
+  private lifeChangedAt?: number
+  private shopping = false
   private submitted = -1
   private notified = 0
   private layout?: PadLayout
@@ -132,7 +137,17 @@ export class BridgeDraft {
     const f = this.b.frame()
     const me = this.b.me()
     const hand = me.offer
-    const dead = me.hp <= 0 && me.deadUntil > f.time
+    // Track both transitions even when there's no offer. While alive,
+    // lifeChangedAt is the last respawn, undefined on the initial life.
+    const dead = me.hp <= 0
+    const lifeChanged = this.dead !== dead
+    if (lifeChanged) {
+      this.dead = dead
+      this.lifeChangedAt = f.time
+    }
+    const shopping = this.b.shopOpen()
+    const openedShop = shopping && !this.shopping
+    this.shopping = shopping
     const covered = signalsOpen || this.b.blocked()
     this.stage.toggleAttribute('data-down', dead && !covered && f.winner === null)
     if (!hand || f.winner !== null) {
@@ -142,14 +157,18 @@ export class BridgeDraft {
     }
     const count = pendingHands(me)
     const fresh = this.level !== hand.level
-    let dirty = fresh || this.dead !== dead || this.count !== count
+    let dirty = fresh || lifeChanged || this.count !== count
     if (fresh) this.show(hand)
-    if (fresh || this.dead !== dead) {
-      this.dead = dead
-      this.folded = !dead
-      if (dead) this.recap.release()
+    if (fresh || (lifeChanged && dead)) {
+      const afterRespawn =
+        !dead &&
+        this.lifeChangedAt !== undefined &&
+        f.time >= this.lifeChangedAt &&
+        (f.time - this.lifeChangedAt < RESPAWN_GRACE || canShop(this.b.arena, me))
+      this.folded = !(dead || afterRespawn || f.time < openingGate('aram'))
+      if (!this.folded) this.recap.release()
     }
-    if (this.recap.expanded && !this.folded) {
+    if ((this.recap.expanded || openedShop) && !this.folded) {
       this.folded = true
       dirty = true
     }

@@ -1,0 +1,121 @@
+/* Cut the brass and enamel separately, leaving the desk's focus rings and
+   scrolling standings outside both clips. */
+html[data-ui-style='prestige'] .bd-desk {
+  background: var(--ui-prestige-glass);
+  color: var(--ui-paper);
+}
+html[data-ui-style='prestige'] .bd-dial {
+  position: relative;
+  isolation: isolate;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+html[data-ui-style='prestige'] .bd-dial::before,
+html[data-ui-style='prestige'] .bd-dial::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -2;
+  inset: -1px;
+  clip-path: var(--ui-facet);
+  background: var(--ui-prestige-rim);
+}
+html[data-ui-style='prestige'] .bd-dial::after {
+  z-index: -1;
+  inset: 0;
+  background: var(--ui-panel), var(--ui-well);
+  box-shadow: inset 0 0 0 2px var(--ui-well), inset 0 0 0 3px var(--ui-rule);
+}
+html[data-ui-style='prestige'] .bd-dial :is(header, form),
+html[data-ui-style='prestige'] .br-report :is(header, .br-panel h2) {
+  border-image: var(--ui-prestige-divider) 1;
+}
+html[data-ui-style='prestige'] .bd-idle {
+  background: radial-gradient(ellipse closest-side, color-mix(in srgb, var(--ui-jade) 13%, transparent), transparent);
+}
+html[data-ui-style='prestige'] .bd-seat {
+  background: linear-gradient(to right, var(--wash), transparent), var(--ui-prestige-glass);
+}
+html[data-ui-style='prestige'] [data-side='1'] .bd-seat {
+  background: linear-gradient(to left, var(--wash), transparent), var(--ui-prestige-glass);
+}
+html[data-ui-style='prestige'] .bd-dial :is(.bd-delay, [data-cast-voice], .bd-auto),
+html[data-ui-style='prestige'] .bp-controls button,
+html[data-ui-style='prestige'] .bpdm :is(.bpdm-row, .bpdm-past) {
+  background: var(--ui-button);
+  border-radius: var(--ui-badge-radius);
+}
+html[data-ui-style='prestige'] .bd-dial :is([data-cast-voice], .bd-auto, [data-cycle])[aria-pressed='true']:enabled {
+  background: var(--ui-pressed);
+  box-shadow: var(--ui-pressed-shadow);
+  color: var(--ui-jade);
+  border-color: var(--ui-jade);
+}
+html[data-ui-style='prestige'] .bd-dial .bd-pin,
+html[data-ui-style='prestige'] .br-report :is([data-report-back], [data-watch-next]) {
+  background: var(--ui-primary);
+  color: var(--ui-primary-text);
+  box-shadow: var(--ui-primary-shadow);
+  border-color: var(--ui-rim);
+}
+
+/* Reserve the gold fill for Watch. A lit edge marks the active standings tab. */
+html[data-ui-style='prestige'] .bp-controls [data-party][aria-pressed='true'] {
+  background: var(--ui-prestige-glass);
+  color: var(--ui-gold);
+  border-color: var(--ui-rule);
+  box-shadow: inset 0 -2px var(--ui-rim);
+}
+html[data-ui-style='prestige'] .bpdm .bpdm-star {
+  border-radius: var(--ui-radius);
+  border-color: var(--ui-rim);
+  background: var(--ui-header-tint), var(--ui-panel);
+  box-shadow: inset 0 0 0 3px var(--ui-well), inset 0 0 0 4px var(--ui-rule);
+}
+html[data-ui-style='prestige'] .bd-dial :is(.bd-center, .bd-seat) small,
+html[data-ui-style='prestige'] .bd-dial .bp-controls button,
+html[data-ui-style='prestige'] .bd-desk .bd-dial .bd-status,
+html[data-ui-style='prestige'] .bp-show .bp-message,
+html[data-ui-style='prestige'] .bpdm :is(.bpdm-rank[data-long], .bpdm-past time, .bpdm-link),
+html[data-ui-style='prestige'] .bpdm :is(.bpdm-who, .bpdm-mode, .bpdm-head) small,
+html[data-ui-style='prestige'] .br-report :is(small, .br-key, thead),
+html[data-ui-style='prestige'] .br-board [data-report-player] td::before {
+  font-size: max(12px, 0.9em);
+}
+html[data-ui-style='prestige'] .bpdm .bpdm-score small {
+  font-size: max(12px, 0.55em);
+}
+
+/* Live and archived reports share a solid backing beneath the sticky header. */
+html[data-ui-style='prestige'] .br-report {
+  --line: 1px solid var(--ui-line);
+  --muted: var(--ui-subtle);
+  background: var(--ui-prestige-glass), var(--ui-well);
+  color: var(--ui-paper);
+}
+html[data-ui-style='prestige'] .br-report header,
+html[data-ui-style='prestige'] .br-panel {
+  background: var(--ui-panel), var(--ui-well);
+}
+html[data-ui-style='prestige'] .br-panel h2 {
+  background: var(--ui-header-tint);
+}
+html[data-ui-style='prestige'] .br-headline {
+  clip-path: var(--ui-facet);
+  border-color: var(--ui-rim);
+}
+html[data-ui-style='prestige'] .br-plot {
+  font-size: clamp(12px, 0.94vw, 16px);
+}
+
+/* Keep the team colours, roster geometry and camera gesture area intact. */
+html[data-ui-style='prestige'] .bc-board time,
+html[data-ui-style='prestige'] .bc-objectives {
+  background: var(--ui-panel);
+  border-color: var(--ui-rim);
+}
+html[data-ui-style='prestige'] .bc-hud :is(.bc-session, .bc-channel, .bc-bottom) {
+  border-radius: var(--ui-badge-radius);
+  background: var(--ui-prestige-divider) center top / 100% 1px no-repeat, var(--ui-panel);
+}

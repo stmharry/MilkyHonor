@@ -27,6 +27,7 @@ const widths = [
 const cards = '.ma-draft:not([hidden]) [data-augment]'
 const folded = '.ma-draft[data-folded]:not([hidden]) [data-fold-hand]'
 const liveDraw = '.ma-draft[data-folded]:not([hidden],[data-dead]) [data-fold-hand]'
+const liveHand = '.ma-draft:not([hidden],[data-folded],[data-dead]) [data-augment]'
 const down = '.ma-draft[data-dead]:not([hidden],[data-folded]) [data-augment]'
 const selector = '[data-open=shop]'
 // Observe the production overlay at its canvas boundary. Nothing in the
@@ -135,7 +136,7 @@ await playTest(
       me.gold = 11000
     }
     await tap(button)
-    await page.locator(liveDraw).waitFor({ timeout: 55000 })
+    await page.locator(liveHand).first().waitFor({ timeout: 55000 })
     await ready()
     const g = games[0].g
     const me = g.world.roster.find((t) => t.id === seat.id)
@@ -150,18 +151,16 @@ await playTest(
         JSON.stringify(info),
       )
     }
-    const level = async (stage, queued = false) => {
+    const level = async (stage, { queued = false, open = false } = {}) => {
       tick.next = () => {
         me.level = stage
         refresh(me)
       }
       await until(() => current()?.level === stage, 'reached level ' + stage)
-      await page
-        .locator('.ma-draft[data-count="' + (queued ? '2' : '1') + '"]' + (queued ? '' : '[data-folded]'))
-        .waitFor()
-      await page.locator(liveDraw).waitFor()
+      await page.locator('.ma-draft[data-count="' + (queued ? '2' : '1') + '"]').waitFor()
+      await page.locator(open ? liveHand : liveDraw).first().waitFor()
       if (queued) assert.equal(await page.locator('.ma-quantity').innerText(), '×2')
-      await inspect(0, 'Level ' + stage)
+      await inspect(open ? 3 : 0, 'Level ' + stage)
     }
     const die = async () => {
       tick.next = () => {
@@ -184,14 +183,20 @@ await playTest(
       )].every((el) => getComputedStyle(el).filter === 'none'))
       assert(sharp, 'Desaturation must stop at the 3D canvas')
     }
-    const revive = async () => {
+    const revive = async ({ open }) => {
       tick.next = () => {
         me.deadUntil = g.world.time
       }
-      await page.locator(liveDraw).waitFor()
+      await page.locator(open ? liveHand : liveDraw).first().waitFor()
       assert(current().hp > 0)
       assert.equal(await page.locator('#scene').evaluate((el) => getComputedStyle(el).filter), 'none')
-      await inspect(0, 'Respawn')
+      await inspect(open ? 3 : 0, 'Respawn')
+    }
+    const leaveSpawn = async () => {
+      tick.next = () => {
+        me.x += me.team === 0 ? 12 : -12
+      }
+      await page.locator('#mh-shop-window[data-window=locked]').waitFor()
     }
     const draft = async (stage, slot, play) => {
       await until(() => current()?.offer?.level === stage, 'draft level ' + stage, 30)
@@ -212,6 +217,11 @@ await playTest(
       for (const u of rivals) u.buffs.reveal = { until: g.world.time + 600, value: 1, source: me.id }
     }
     await page.waitForFunction(() => document.querySelectorAll('.mh-locks [data-lock]').length === 5)
+    // Lv.3 is dealt behind the opening gate. Fold it before testing that
+    // ordinary combat inputs leave an unchosen hand alone.
+    await inspect(3, 'Opening hand')
+    await tap('[data-fold-hand]')
+    await page.locator(liveDraw).waitFor()
     for (const key of ['1', '2', '3']) await page.keyboard.press(key)
     await page.locator(liveDraw).waitFor()
     assert.equal(me.augments.length, 0)
@@ -321,7 +331,10 @@ await playTest(
     await page.locator(folded).waitFor()
     await tap(folded)
     await page.locator(down).first().waitFor()
-    await revive()
+    await tap('[data-fold-hand]')
+    await page.locator(folded).waitFor()
+    await revive({ open: false })
+    const firstRespawn = seat.frame.time
     assert.deepEqual(me.offer.choices, first)
     tick.next = () => {
       for (const u of rivals) delete u.buffs.reveal
@@ -348,18 +361,29 @@ await playTest(
     await tap('.mh-quick [data-buy=cappa]')
     await until(() => capCount() === 2, 'six slots and a second hat')
     assert.deepEqual(me.items, gear)
+    // Exercise the normal in-lane badge outside both the fountain and
+    // the recent-respawn window, even on a fast browser.
+    await leaveSpawn()
+    await until(() => seat.frame.time >= firstRespawn + 7, 'past the recent-respawn window')
     await level(7)
     const gold = [...me.offer.choices]
-    await level(11, true)
+    await level(11, { queued: true })
     assert.deepEqual(me.offer.choices, gold)
     await shot('two-draws')
     await die()
     await draft(7, 2, () => page.keyboard.press('3'))
     // Selecting the first hand while already down immediately promotes
     // the next one, even though no new death transition occurred.
-    await page.locator('.ma-draft[data-count="1"][data-dead] [data-augment]').first().waitFor()
+    await page.locator('.ma-draft[data-count="1"][data-dead]:not([data-folded]) [data-augment]')
+      .first().waitFor()
+    assert(current().hp <= 0)
     assert.equal(current().offer.level, 11)
-    await revive()
+    const remaining = [...me.offer.choices]
+    await revive({ open: true })
+    assert.deepEqual(me.offer.choices, remaining)
+    await shot('respawn-hand')
+    await tap('[data-fold-hand]')
+    await page.locator(liveDraw).waitFor()
     await page.evaluate(installPads)
     await page.evaluate(() => window.plug(['Nintendo Switch Pro Controller']))
     await draft(11, 1, async () => {
@@ -422,9 +446,9 @@ await playTest(
       me.deadUntil = g.world.time
     }
     await until(() => current().hp > 0, 'revive after choosing')
-    await level(15)
+    // There was no hand during this respawn. A new one still opens here.
+    await level(15, { open: true })
     await draft(15, 0, async () => {
-      await tap(liveDraw)
       await shot('prismatic')
       for (const [w, h] of [
         [568, 320],
@@ -492,10 +516,7 @@ await playTest(
     }
     await tap('.mh-dialog [data-close]')
     await resize(852, 393)
-    tick.next = () => {
-      me.x += 12
-    }
-    await page.locator('#mh-shop-window[data-window=locked]').waitFor()
+    await leaveSpawn()
     assert.equal(await page.locator('.mh-quick [data-buy=cappa]').count(), 0)
     await tap(selector)
     await tap('[data-item=cappa]')

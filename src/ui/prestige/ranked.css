@@ -1,0 +1,129 @@
+/* Let the crest and tier stand out against a wash of the selected map. */
+html[data-ui-style='prestige'] .rq-banner {
+  border-radius: 0;
+  clip-path: var(--ui-facet);
+  padding-block: var(--rq-gap);
+}
+html[data-ui-style='prestige'] .rq-banner img {
+  opacity: 0.24;
+}
+html[data-ui-style='prestige'] .rq-banner::before {
+  background:
+    radial-gradient(ellipse at 40% 35%, color-mix(in srgb, var(--ui-jade) 16%, transparent), transparent 68%),
+    linear-gradient(transparent, var(--ui-well));
+  box-shadow:
+    inset 0 0 0 3px var(--ui-well),
+    inset 0 0 0 4px var(--ui-line);
+}
+html[data-ui-style='prestige'] .rq-medal h2 {
+  color: var(--ui-paper);
+}
+html[data-ui-style='prestige'] .rq-shield {
+  color: var(--ui-subtle);
+  font-variant-numeric: tabular-nums;
+}
+html[data-ui-style='prestige'] .rq-meter {
+  height: 5px;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--ui-rule);
+}
+
+/* Pair a player's crest with the stats. Guest and ARAM art stay centered. */
+@media (orientation: portrait) and (max-width: 660px) {
+  html[data-ui-style='prestige'] .rq-medal:has(.rq-stars) {
+    display: grid;
+    grid-template-columns: 38% minmax(0, 1fr);
+    justify-items: start;
+    text-align: start;
+    padding-inline: var(--pad-sm);
+    column-gap: var(--pad-sm);
+  }
+  html[data-ui-style='prestige'] .rq-medal .rank-crest:not(:only-child) {
+    grid-row: 1 / 5;
+    width: 100%;
+    height: auto;
+  }
+  html[data-ui-style='prestige'] .rq-shield {
+    font-size: max(12px, 0.86em);
+  }
+  html[data-ui-style='prestige'] .rq-meter {
+    width: 100%;
+  }
+}
+
+html[data-ui-style='prestige'] .rq-count {
+  color: var(--ui-jade);
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+}
+html[data-ui-style='prestige'] .rq-lanes > div {
+  border-radius: 0;
+  border-color: var(--ui-rule);
+  background: var(--ui-prestige-glass);
+}
+html[data-ui-style='prestige'] .rq-panel .ui-btn:disabled {
+  opacity: 1;
+}
+html[data-ui-style='prestige'] .rq-share {
+  background: var(--ui-prestige-divider) center bottom / 100% 1px no-repeat;
+}
+html[data-ui-style='prestige'] .rq-roster > div:not(.rq-vacant) {
+  background: var(--ui-prestige-glass);
+  border-color: var(--ui-rule);
+  clip-path: var(--ui-facet);
+}
+html[data-ui-style='prestige'] .rq-roster > div:first-child {
+  background: var(--ui-pressed);
+}
+html[data-ui-style='prestige'] .rq-rewards [data-reward] {
+  border-radius: 0;
+  clip-path: var(--ui-facet);
+}
+html[data-ui-style='prestige'] .rq-rewards [data-earned='false'] {
+  background: transparent;
+}
+
+/* Leave the scrolling table and sticky personal row on solid surfaces. */
+html[data-ui-style='prestige'] .season-ladder {
+  border-radius: 0;
+  border-color: var(--ui-rule);
+}
+html[data-ui-style='prestige'] .ladder-summary {
+  background:
+    var(--ui-prestige-divider) center bottom / 100% 1px no-repeat,
+    var(--ui-prestige-glass);
+  border-color: transparent;
+}
+html[data-ui-style='prestige'] .ladder-scroll thead th {
+  color: var(--ui-jade);
+}
+html[data-ui-style='prestige'] .ladder-scroll [aria-current] .ladder-player img {
+  box-shadow:
+    0 0 0 2px var(--ui-well),
+    0 0 0 3px var(--ui-rim);
+}
+
+/* The live pill moves between headers. Keep the cancel target unclipped. */
+html[data-ui-style='prestige'] [data-queue-pill] {
+  background: var(--ui-prestige-glass), var(--ui-well);
+  box-shadow:
+    inset 0 0 0 1px var(--signal),
+    inset 0 0 0 3px var(--ui-well),
+    inset 0 0 0 4px var(--ui-rule);
+}
+html[data-ui-style='prestige'] [data-queue-pill] button[data-queue-cancel] {
+  color: var(--ui-gold);
+  background: radial-gradient(circle, var(--ui-well) 46%, var(--ui-rule) 47% 50%, transparent 51%);
+}
+html[data-ui-style='prestige'] .queue-check {
+  padding: var(--pad-sm) var(--pad-md);
+}
+html[data-ui-style='prestige'] .queue-ready:not([data-urgent]) .queue-ring {
+  color: var(--ui-gold);
+}
+html[data-ui-style='prestige'] .queue-ring {
+  background: radial-gradient(var(--ui-rule), var(--ui-well) 56%, transparent 58%);
+}
+html[data-ui-style='prestige'] .queue-ready footer {
+  margin-inline: var(--pad-md);
+  padding-bottom: var(--pad-sm);
+}

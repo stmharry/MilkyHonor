@@ -8,6 +8,21 @@ const webkitBlock =
 const chromiumBlock =
   /^Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+' violates the following Content Security Policy directive: "script-src 'self'"/
 
+// Chromium can still report navigator.onLine during a simulated outage.
+// Allow one unavailable account check only while this page boots offline.
+const offlineBoots = new WeakSet()
+export async function reloadOffline(page, ready) {
+  await page.context().setOffline(true)
+  offlineBoots.add(page)
+  try {
+    const response = await page.reload()
+    await ready()
+    return response
+  } finally {
+    offlineBoots.delete(page)
+  }
+}
+
 // The public site's CDN may append its analytics tag to navigations. The
 // game's self-only script policy must block that tag. Treat an actual load,
 // every other CSP violation and every runtime error as failures.
@@ -25,6 +40,14 @@ export function watchBrowser(page, site, errors) {
   page.on('console', (entry) => {
     if (entry.type() !== 'error') return
     const message = entry.text()
+    if (
+      message === 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED' &&
+      entry.location().url === origin + '/auth/status' &&
+      offlineBoots.delete(page)
+    ) {
+      console.log('The offline account check could not reach its host')
+      return
+    }
     if (
       site.startsWith('https://www.stmharry.io/MilkyHonor/') &&
       (webkitBlock.test(message) ||

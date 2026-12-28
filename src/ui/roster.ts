@@ -6,6 +6,7 @@ import { promptBox } from './dialog.ts'
 import { icon } from './icons.ts'
 import { lanes, portrait, roles } from './words.ts'
 import './roster.css'
+import './prestige/heroes.css'
 
 export type Filter = Lane | 'all'
 

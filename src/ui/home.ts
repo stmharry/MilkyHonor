@@ -15,6 +15,8 @@ import {
   type PlayMode,
 } from './battlefields.ts'
 import { bindHeroCarousel, heroCarousel } from './hero-carousel.ts'
+import { interfaceStyle } from './interface-style.ts'
+import { watchRankedQueue } from './prestige/queue.ts'
 import { observeRooms } from './lobby/discovery.ts'
 import { saveSoloAI } from './solo-ai.ts'
 import { tr, tx } from '../i18n.ts'
@@ -44,6 +46,8 @@ import { skills } from './dialog.ts'
 import { settings } from './settings.ts'
 import './home.css'
 import './portrait-home.css'
+import './prestige/home.css'
+import './prestige/dock.css'
 import { installBanner, installSettings, startInstall } from './install.ts'
 
 const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor" aria-hidden="true">
@@ -68,6 +72,7 @@ export class Home {
   private carousel?: ReturnType<typeof bindHeroCarousel>
   private playMode: PlayMode = 'solo'
   private unwatch?: () => void
+  private stopQueueCount?: () => void
   private stopAccount?: () => void
   private roomCount = 0
   private activeRanked = false
@@ -86,6 +91,12 @@ export class Home {
     sound.observeActivation(() => this.speaker())
     const updateOffer = () => installBanner(host, hooks.install)
     hooks.install.addEventListener('change', updateOffer)
+    window.addEventListener('interface-style-change', () => {
+      if (!this.host.hidden && !this.inHub) {
+        this.stage.reframe()
+        this.styleHome()
+      }
+    })
     document.addEventListener('visibilitychange', updateOffer)
     const tapBrand = boostTaps('home')
     host.addEventListener('pointerdown', (e) => {
@@ -261,6 +272,8 @@ export class Home {
     this.stopAccount = undefined
     this.unwatch?.()
     this.unwatch = undefined
+    this.stopQueueCount?.()
+    this.stopQueueCount = undefined
     this.roomCount = 0
     this.host.hidden = true
   }
@@ -497,6 +510,7 @@ export class Home {
     this.paintHero(prefs.hero)
     this.reconnect(this.activeRanked)
     this.bindAccount(rank)
+    this.styleHome()
     installBanner(this.host, this.hooks.install)
     this.speaker()
     this.status()
@@ -507,11 +521,26 @@ export class Home {
       .querySelector('.release')!
       .addEventListener('touchstart', (e) => e.preventDefault(), { passive: false })
   }
+  private styleHome() {
+    const preview = interfaceStyle() === 'prestige'
+    const looks = this.host.querySelector<HTMLButtonElement>('.tools [data-meta=wardrobe]')
+    if (looks && prefs.lang === 'en') {
+      const label = preview ? 'Looks' : 'Wardrobe'
+      looks.title = label
+      looks.setAttribute('aria-label', label)
+      looks.querySelector('span')!.textContent = label
+      this.host.querySelector('.entry-party [data-act=rooms] strong')!.textContent = preview ? 'Join Room' : 'Join'
+    }
+    this.stopQueueCount?.()
+    this.stopQueueCount = preview ? watchRankedQueue(this.host, prefs.lang) : undefined
+  }
   private paintRank(button: HTMLButtonElement, rank: ReturnType<typeof rankInfo>) {
+    const queue = button.querySelector('.rank-queue')
     button.disabled = rank.rejoin
     button.title = rank.title
     button.setAttribute('aria-description', rank.title)
     button.innerHTML = rankContent(rank)
+    if (queue && !rank.rejoin) button.querySelector('.entry-copy')?.append(queue)
   }
   private bindAccount(rank: ReturnType<typeof rankInfo>) {
     const { lang } = prefs

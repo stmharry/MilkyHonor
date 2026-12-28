@@ -1,0 +1,141 @@
+/* Battle and Ranked share the illustrated upper row, even in the right
+   wing. Rejoining a seat inserts a full-width action above both cards. */
+html[data-ui-style='prestige'] #menu .playbook {
+  top: auto;
+  bottom: var(--dock-bottom);
+  height: var(--dock-h);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: var(--dock-row) var(--party-h);
+}
+html[data-ui-style='prestige'] #menu .playbook:has([data-queue-resume]) {
+  grid-template-rows: var(--tap) var(--dock-row) var(--party-h);
+}
+html[data-ui-style='prestige'] .playbook :is(.entry-party, [data-queue-resume]) {
+  grid-column: 1 / -1;
+}
+html[data-ui-style='prestige'] .playbook .entry {
+  --cut: clamp(6px, 2.6cqw, 14px);
+}
+html[data-ui-style='prestige'] .playbook .entry::before {
+  inset: 1px;
+}
+html[data-ui-style='prestige'] .playbook .entry-copy {
+  margin-inline-start: 5.7%;
+  gap: clamp(3px, 1.25cqw, 10px);
+  text-wrap: pretty;
+}
+html[data-ui-style='prestige'] .entry-battle .entry-copy {
+  max-width: 92%;
+}
+html[data-ui-style='prestige'] .playbook .entry-scene {
+  inset: 3px;
+  mask-image: linear-gradient(110deg, transparent 14%, rgb(0 0 0 / 12%) 45%, black 98%);
+}
+html[data-ui-style='prestige'] .entry-battle .battle-seal {
+  top: 5%;
+  right: 2%;
+  width: 24%;
+  height: 55%;
+}
+html[data-ui-style='prestige'] .playbook .entry-copy strong {
+  font-size: clamp(16px, 5.25cqw, 36px);
+  letter-spacing: 0;
+}
+html[data-ui-style='prestige'] .playbook .entry-copy strong:lang(en) {
+  font-size: clamp(14px, 4.95cqw, 34px);
+}
+html[data-ui-style='prestige'] .playbook .entry-rank strong:lang(en) {
+  font-size: clamp(13px, 4.4cqw, 30px);
+}
+html[data-ui-style='prestige'] .playbook .entry-copy small {
+  font-size: max(12px, 0.58em);
+  margin-inline-start: 0.2em;
+}
+html[data-ui-style='prestige'] .playbook .entry-copy > span {
+  font-size: clamp(12px, 3.15cqw, 19px);
+  line-height: 1.12;
+}
+html[data-ui-style='prestige'] .playbook .entry-rank .entry-copy {
+  max-width: 62%;
+}
+html[data-ui-style='prestige'] .playbook .entry-rank .rank-crest {
+  width: 35%;
+  height: 84%;
+  top: 8%;
+  right: 0.6%;
+}
+html[data-ui-style='prestige'] .playbook .entry-rank .rank-protection {
+  height: 6px;
+}
+html[data-ui-style='prestige'] .playbook .entry-rank .rank-protection svg {
+  width: 11px;
+  height: 11px;
+}
+html[data-ui-style='prestige'] .entry-copy:has(.rank-queue) :is(.rank-level, .rank-protection) {
+  display: none;
+}
+html[data-ui-style='prestige'] .entry-rank .rank-queue {
+  display: flex;
+  align-items: center;
+  gap: 0.36em;
+  color: var(--ui-jade);
+  font-variant-numeric: tabular-nums;
+}
+html[data-ui-style='prestige'] .rank-queue::before {
+  content: '';
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+}
+html[data-ui-style='prestige'] .playbook .entry-party {
+  background: linear-gradient(90deg, transparent, var(--ui-prestige-sky) 10% 90%, transparent);
+  box-shadow: inset 0 1px var(--ui-rule), inset 0 -1px var(--ui-rule);
+  clip-path: none;
+}
+html[data-ui-style='prestige'] .playbook .entry-party::before {
+  content: none;
+}
+html[data-ui-style='prestige'] .playbook .entry-party button {
+  flex: 1;
+  gap: 0.45em;
+  font-size: clamp(13px, 3.85cqw, 20px);
+}
+html[data-ui-style='prestige'] .entry-party [data-room-count] {
+  font-size: max(12px, 0.78em);
+}
+@container play-dock (width < 320px) {
+  html[data-ui-style='prestige'] .playbook .entry-rank .rank-crest {
+    width: 26%;
+  }
+  html[data-ui-style='prestige'] .playbook .entry-rank .entry-copy {
+    max-width: 70%;
+  }
+  html[data-ui-style='prestige'] .playbook .entry-battle .entry-copy {
+    max-width: 79%;
+  }
+  html[data-ui-style='prestige'] .entry-battle .battle-seal {
+    width: 22%;
+  }
+}
+@container play-dock (width < 270px) {
+  html[data-ui-style='prestige'] .playbook .entry-battle .entry-copy > span {
+    display: none;
+  }
+  html[data-ui-style='prestige'] .playbook .entry-battle .battle-seal {
+    top: 16%;
+    width: 32%;
+    height: 68%;
+  }
+  html[data-ui-style='prestige'] .playbook .entry-rank .rank-crest {
+    opacity: 0.25;
+    z-index: -1;
+  }
+  html[data-ui-style='prestige'] .playbook .entry-rank .entry-copy {
+    max-width: 91%;
+  }
+  html[data-ui-style='prestige'] .playbook .entry-party:has([data-room-count]:not([hidden])) button:first-child svg {
+    display: none;
+  }
+}

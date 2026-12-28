@@ -2,6 +2,7 @@ import { chooseField, fieldValue } from './fields.mjs'
 import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
+import { reloadOffline } from './browser.mjs'
 const mobile = process.env.MOBILE_WEBKIT === '1'
 const waitFrame = async (p) =>
   p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
@@ -31,7 +32,7 @@ async function accessible(page, selector, label) {
 }
 await playTest(
   'brawl',
-  async ({ page, context, tap, ready, resizeForPlay, resize, shot }) => {
+  async ({ page, tap, ready, resizeForPlay, resize, shot }) => {
     const hand = page.locator('.aram-draft [data-aram-hero]')
     const hero = () => hand.getAttribute('data-aram-hero')
     const roll = page.locator('.aram-draft [data-aram-reroll]')
@@ -106,9 +107,8 @@ await playTest(
       await page.evaluate(async () => {
         if (!navigator.serviceWorker.controller) await navigator.serviceWorker.ready
       })
-      await context.setOffline(true)
-      await page.reload()
-      await ready()
+      const response = await reloadOffline(page, ready)
+      assert(response?.fromServiceWorker(), 'The worker must serve the offline game')
     }
     await tap('[data-act=battlefields]')
     assert.equal(await page.locator('[data-mode="aram"]').getAttribute('aria-pressed'), 'true')
@@ -122,7 +122,6 @@ await playTest(
     await page.locator('#mh-shop-window[data-window=base]').waitFor()
     assert.equal(await page.locator('.mc-recall').count(), 0)
     const choices = page.locator('.ma-draft [data-augment]')
-    await tap('.ma-draft[data-folded] [data-fold-hand]')
     await choices.first().waitFor()
     assert.equal(await choices.count(), 3)
     const picked = await choices.nth(1).getAttribute('data-card')

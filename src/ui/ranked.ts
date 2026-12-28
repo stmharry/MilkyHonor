@@ -16,6 +16,7 @@ import { rankCrest } from './rank-crest.ts'
 import { lanes, modes } from './words.ts'
 import '../meta/season-rewards.css'
 import './ranked.css'
+import './prestige/ranked.css'
 
 function insignia(lang: Lang, record?: Ranked) {
   if (

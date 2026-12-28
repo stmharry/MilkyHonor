@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.9.1 · 2026-12-28
+
+- 「設定 → 顯示 → 介面風格」可試用奶蛙臻享。大廳、造型間與選單即時換裝，每台裝置各自記住選擇，預設仍是經典。
+- 大亂鬥開局、陣亡或剛重生時會自動展開新牌。重生不打斷選牌。延遲和 FPS 合併在右上角，讓出死亡回顧的位置。
+- Try Naiwa Prestige in **Settings → Display → Interface Style**. Home, Wardrobe and menus change instantly. Each device remembers its choice and starts in Classic.
+- ARAM cards open at the gate, on death and for new draws just after respawn. Respawning leaves your choice open or folded. Ping and FPS now share one top-right readout clear of Death Recap.
+- “设置 → 显示 → 界面风格”可试用奶蛙臻享。大厅、造型间与菜单即时换装，每台设备各自记住选择，默认仍是经典。
+- 大乱斗开局、阵亡或刚重生时会自动展开新牌。重生不打断选牌。延迟和帧率合并在右上角，让出死亡回顾的位置。
+
 ## 2.9.0 · 2026-12-28
 
 - 奶蛙、奶狗、西格瑪奶蛙、奶麥、奶貓與奶皮子各有專屬傳說造型和招式特效。到造型間轉一圈，試搭塗裝、配件和四款全英雄通用的回城特效。

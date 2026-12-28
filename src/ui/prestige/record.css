@@ -1,0 +1,117 @@
+/* Loadout. Keep the full button outline and controller halo on focus. */
+html[data-ui-style='prestige'] .mh-prep :is(.slot, .item, .rune),
+html[data-ui-style='prestige'] .mh-rank :is([data-reward], .recent-form) {
+  border-radius: 0;
+  clip-path: var(--ui-facet);
+}
+html[data-ui-style='prestige'] .mh-prep :is(.slot, .item, .rune):is(:focus-visible, [data-pad-focus]) {
+  clip-path: none;
+}
+html[data-ui-style='prestige'] .mh-prep :is(.slot, .item, .rune, .rune-page .tools button):enabled[aria-pressed='true'] {
+  color: var(--ui-gold);
+  border-color: var(--ui-gold);
+  background: var(--ui-pressed);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-rule),
+    inset 0 0 12px color-mix(in srgb, var(--ui-jade) 16%, transparent);
+}
+html[data-ui-style='prestige'] .mh-prep .prep-tools small,
+html[data-ui-style='prestige'] .mh-rank .history h4 small {
+  color: var(--ui-jade);
+}
+html[data-ui-style='prestige'] .mh-prep .prep-tools small span {
+  color: var(--ui-subtle);
+}
+html[data-ui-style='prestige'] .mh-prep :is(.slot, .rune) b {
+  inset: var(--pad-xs) auto auto var(--pad-sm);
+}
+html[data-ui-style='prestige'] .mh-prep .detail .scroll {
+  padding: var(--pad-xs) var(--pad-sm);
+  background: var(--ui-well);
+  border-inline-start: 2px solid var(--ui-rule);
+  border-radius: 0;
+  outline-offset: -3px;
+}
+html[data-ui-style='prestige'] .mh-prep .detail strong {
+  color: var(--ui-gold);
+}
+html[data-ui-style='prestige'] .mh-prep .rune-page .tools {
+  border-color: transparent;
+  background:
+    var(--ui-prestige-divider) top / 100% 1px no-repeat,
+    var(--ui-prestige-divider) bottom / 100% 1px no-repeat;
+}
+html[data-ui-style='prestige'] .mh-prep .rune svg {
+  border-radius: 50%;
+  background: var(--ui-well);
+  box-shadow: 0 0 0 1px var(--ui-rim);
+}
+
+/* Record. The season summary and history scroll independently. */
+html[data-ui-style='prestige'] .mh-rank .record > .ladder {
+  background:
+    var(--ui-prestige-divider) top / 100% 1px no-repeat,
+    var(--ui-prestige-divider) bottom / 100% 1px no-repeat,
+    var(--ui-prestige-glass);
+  border: 0;
+  border-radius: 0;
+}
+html[data-ui-style='prestige'] .mh-rank .record h3 {
+  font-family: var(--display);
+  text-wrap: balance;
+}
+html[data-ui-style='prestige'] .mh-rank .history h4 {
+  background: var(--ui-prestige-divider) bottom / 100% 1px no-repeat;
+  color: var(--ui-paper);
+  text-wrap: balance;
+}
+html[data-ui-style='prestige'] .mh-rank .season-heading::after {
+  border: 0;
+  height: 1px;
+  background: var(--ui-prestige-divider);
+}
+html[data-ui-style='prestige'] .mh-rank .match:nth-child(odd) {
+  background: transparent;
+}
+html[data-ui-style='prestige'] .mh-rank .match .medal {
+  font-size: max(12px, 0.8em);
+}
+html[data-ui-style='prestige'] .mh-rank .match b + small {
+  color: var(--ui-paper);
+  font-weight: 800;
+}
+
+@media (orientation: portrait) and (max-width: 660px) {
+  html[data-ui-style='prestige'] .mh-prep .rune {
+    position: relative;
+  }
+  html[data-ui-style='prestige'] .mh-prep .rune b {
+    position: absolute;
+  }
+  html[data-ui-style='prestige'] .mh-prep .rune svg {
+    width: 2.25em;
+    height: 2.25em;
+    padding: 0.25em;
+  }
+  /* Pair the crest with the tier and stars. Guest sign-in stays stacked. */
+  html[data-ui-style='prestige'] .mh-rank .record > .ladder:has(.rank-crest) {
+    display: grid;
+    grid-template-columns: 41% minmax(0, 1fr);
+    justify-items: center;
+  }
+  html[data-ui-style='prestige'] .mh-rank .ladder > :is(.tabs, small, .shield, .protection) {
+    grid-column: 1 / -1;
+  }
+  html[data-ui-style='prestige'] .mh-rank .ladder .rank-crest {
+    grid-row: 2 / span 2;
+    width: 100%;
+    height: clamp(72px, 11dvh, 112px);
+  }
+  html[data-ui-style='prestige'] .mh-rank .ladder h3 {
+    align-self: end;
+    font-size: clamp(20px, 6vw, 28px);
+  }
+  html[data-ui-style='prestige'] .mh-rank .ladder .stars {
+    align-self: start;
+  }
+}

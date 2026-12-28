@@ -1,7 +1,8 @@
 import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker as field, toggle, volume, showChoice } from './fields.ts'
+import { interfaceStyle, setInterfaceStyle } from './interface-style.ts'
 import { tr, tx } from '../i18n.ts'
-import { prefs, qualityNames, savePrefs, type Prefs } from '../prefs.ts'
+import { prefs, qualityNames, savePrefs, showFpsLabel, type Prefs } from '../prefs.ts'
 import { account } from '../meta/account.ts'
 import type { Sound } from '../view/audio.ts'
 import { endingNames, isEnding, musicMode, trackNames, tracks } from '../view/music.ts'
@@ -63,6 +64,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   const audio = t('背景音樂', 'Soundtrack', '背景音乐')
   const display = t('畫質', 'Quality', '画质')
   const lang = t('語言', 'Language', '语言')
+  const style = t('介面風格', 'Interface Style', '界面风格')
   const shake = t('擊殺與施放技能時震動', 'Vibrate on kills & casts', '击杀与施放技能时震动')
   const setting = (label: string, key: string, on: boolean) =>
     `<label>${label}${toggle(label, key, on)}</label>`
@@ -114,7 +116,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
         quality.map(([value, name]) => ({ value, label: tr(l, name) })),
         prefs.quality,
       )}</label>
-      ${setting(t('顯示 FPS 與畫質', 'Show FPS & quality', '显示帧率与画质'), 'data-show-fps', prefs.showFps)}
+      ${setting(tr(l, showFpsLabel), 'data-show-fps', prefs.showFps)}
       <label><span>${lang}<small>${leave ? t('回到大廳後套用', 'Applies on returning home', '回到大厅后应用') : t('關閉設定後套用', 'Applies when you close settings', '关闭设置后应用')}</small></span>
         ${field(
           lang,
@@ -127,6 +129,15 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
           l,
         )}
       </label>
+      <label>${style}${field(
+        style,
+        'data-interface-style',
+        [
+          { value: 'classic', label: t('經典', 'Classic', '经典') },
+          { value: 'prestige', label: t('奶蛙臻享（預覽）', 'Naiwa Prestige (Preview)', '奶蛙臻享（预览）') },
+        ],
+        interfaceStyle(),
+      )}</label>
       ${document.fullscreenEnabled ? `<button class="ui-btn ui-btn--secondary" data-full>${icon('fullscreen', 19)}${t('全螢幕', 'Fullscreen', '全屏')}</button>` : ''}
     `,
     )}
@@ -157,6 +168,8 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
     prefs.lang = locale.value as Prefs['lang']
     savePrefs()
   }
+  const stylePicker = panel.querySelector<HTMLButtonElement>('[data-interface-style]')!
+  stylePicker.onchange = () => setInterfaceStyle(stylePicker.value === 'prestige' ? 'prestige' : 'classic')
   const row = panel.querySelector<HTMLElement>('.music-row')!
   const track = row.querySelector<HTMLElement>('[data-track]')!
   const picker = row.querySelector<HTMLButtonElement>('[data-track-mode]')!

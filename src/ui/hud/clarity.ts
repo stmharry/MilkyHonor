@@ -1,6 +1,6 @@
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
-import { prefs, qualityNames } from '../../prefs.ts'
+import { prefs, showFpsLabel } from '../../prefs.ts'
 import { heroes } from '../../sim/heroes.ts'
 import type { DamageCause, DamageRow, DeathRecap, Frame, Words } from '../../sim/types.ts'
 import { heroNames } from '../../sim/units.ts'
@@ -47,6 +47,7 @@ function damageRow(b: Bridge, f: Frame, row: DamageRow, total: number) {
 }
 
 export class Clarity {
+  private telemetry?: HTMLElement
   private rtt?: HTMLElement
   private reconnect?: HTMLElement
   private retrying = false
@@ -54,26 +55,23 @@ export class Clarity {
   private fps?: HTMLElement
   private sampleStart = 0
   private draws = 0
-  private rate = '—'
-  private quality?: typeof prefs.quality
   private shell = document.createElement('div')
   private toggle: HTMLButtonElement
   private panel: HTMLElement
   private death?: number
 
   constructor(
-    root: HTMLElement,
+    private root: HTMLElement,
     private b: Bridge,
   ) {
     const l = b.lang
     if (b.online) {
-      this.rtt = document.createElement('div')
+      this.rtt = document.createElement('span')
       this.rtt.title = tx(l, '網路延遲', 'Round-trip latency', '网络延迟')
-      root.insertBefore(this.rtt, root.querySelector('.mh-shade'))
-      this.reconnect = document.createElement('div')
+      this.reconnect = document.createElement('span')
       this.reconnect.dataset.reconnecting = ''
       this.reconnect.setAttribute('role', 'status')
-      root.insertBefore(this.reconnect, root.querySelector('.mh-shade'))
+      this.readout().append(this.rtt, this.reconnect)
       this.latency()
     }
     this.shell.className = 'mh-recap'
@@ -87,6 +85,16 @@ export class Clarity {
     this.panel = this.shell.querySelector<HTMLElement>('[data-recap]')!
     this.toggle.addEventListener('click', this.click)
     root.insertBefore(this.shell, root.querySelector('.mh-shade'))
+  }
+
+  private readout() {
+    if (!this.telemetry) {
+      // ARAM moves the recap into the draft stage. Keep telemetry on the HUD.
+      this.telemetry = document.createElement('div')
+      this.telemetry.dataset.telemetry = ''
+      this.root.insertBefore(this.telemetry, this.root.querySelector('.mh-shade'))
+    }
+    return this.telemetry
   }
 
   private latency() {
@@ -125,6 +133,10 @@ export class Clarity {
       if (this.fps) {
         this.fps.remove()
         this.fps = undefined
+        if (!this.rtt) {
+          this.telemetry?.remove()
+          this.telemetry = undefined
+        }
       }
       return
     }
@@ -132,19 +144,18 @@ export class Clarity {
     const elapsed = now - this.sampleStart
     const reset = !this.fps || elapsed > 1500
     if (!this.fps) {
-      this.fps = document.createElement('div')
+      this.fps = document.createElement('span')
       this.fps.dataset.fps = ''
-      this.fps.title = tx(this.b.lang, '每秒畫格數與畫質', 'Frames per second and quality', '每秒帧数与画质')
-      this.shell.before(this.fps)
+      this.fps.title = tr(this.b.lang, showFpsLabel)
+      this.readout().append(this.fps)
     }
     this.draws++
     if (reset || elapsed >= 500) {
-      this.rate = reset ? '—' : String(Math.round((1000 * this.draws) / elapsed))
+      const rate = reset ? '—' : Math.round((1000 * this.draws) / elapsed)
+      label(this.fps, rate + ' FPS')
       this.sampleStart = now
       this.draws = 0
-    } else if (this.quality === prefs.quality) return
-    this.quality = prefs.quality
-    label(this.fps, this.rate + ' FPS · ' + tr(this.b.lang, qualityNames[this.quality]))
+    }
   }
 
   get expanded() {
@@ -203,8 +214,6 @@ export class Clarity {
   dispose() {
     this.toggle.removeEventListener('click', this.click)
     this.shell.remove()
-    this.rtt?.remove()
-    this.reconnect?.remove()
-    this.fps?.remove()
+    this.telemetry?.remove()
   }
 }

@@ -88,7 +88,7 @@ test('the Ranked card uses the season tier and protection, including zero, and n
 
 test('Home routes Ranked, direct ARAM, party and active reconnect independently', (t) => {
   let banner = ''
-  const ranked = { disabled: false, setAttribute() {} }
+  const ranked = { disabled: false, setAttribute() {}, querySelector: () => null }
   const book = {
     querySelector: (selector: string) =>
       selector === '.entry-rank' ? ranked : banner

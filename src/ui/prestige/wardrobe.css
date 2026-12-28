@@ -1,0 +1,107 @@
+/* Only the rack takes a frame. The fitting area extends outside the dialog
+   in landscape and shares its portrait measurements with the WebGL stage. */
+html[data-ui-style='prestige'] dialog.mh-wardrobe.ui-modal {
+  overflow: visible;
+  clip-path: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+html[data-ui-style='prestige'] dialog.mh-wardrobe.ui-modal::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+html[data-ui-style='prestige'] .mh-wardrobe.ui-modal > .surface {
+  border-radius: 0;
+  border-image: var(--ui-prestige-rim) 1;
+  clip-path: var(--ui-facet);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+html[data-ui-style='prestige'] .mh-wardrobe .surface > footer {
+  border-image: var(--ui-prestige-divider) 1;
+}
+html[data-ui-style='prestige'] .mh-wardrobe .pose-controls button {
+  border-radius: var(--ui-pill-radius);
+  clip-path: none;
+  border-color: var(--ui-rule);
+  background: var(--ui-glass-pill);
+  color: var(--ui-gold);
+}
+html[data-ui-style='prestige'] .mh-wardrobe .pose-controls :is([data-preview-recall], [data-preview-vfx]) {
+  border-color: var(--ui-rim);
+  box-shadow: inset 0 0 12px var(--ui-line);
+}
+
+/* Keep the short labels and the existing four/three wrap on narrow racks. */
+html[data-ui-style='prestige'] .mh-wardrobe .ui-tabs-bar {
+  gap: 4px;
+}
+html[data-ui-style='prestige'] .mh-wardrobe :is([data-look-slot], [data-look-item]) {
+  border-radius: 0;
+  clip-path: var(--ui-facet);
+}
+html[data-ui-style='prestige'] .mh-wardrobe .ui-tabs-bar [data-look-slot] {
+  color: var(--ui-paper);
+  background: var(--ui-button);
+  border-color: var(--ui-line);
+}
+html[data-ui-style='prestige']
+  .mh-wardrobe
+  .surface
+  :is([data-look-slot], [data-look-item])[aria-pressed='true'] {
+  color: var(--ui-gold);
+  background: var(--ui-pressed);
+  border-color: var(--ui-rim);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-gold),
+    inset 0 0 16px var(--ui-line);
+}
+html[data-ui-style='prestige'] .mh-wardrobe .boutique .dye {
+  height: calc(var(--size) * 0.92);
+  border-radius: 50%;
+  border: 1px solid var(--ui-rule);
+}
+html[data-ui-style='prestige']
+  .mh-wardrobe
+  :is([data-catalogue='signature'], [data-catalogue='recall'])
+  .piece-art {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--grade) 24%, transparent), transparent);
+}
+
+@container (width < 500px) {
+  html[data-ui-style='prestige'] .mh-wardrobe .surface > header {
+    padding-block: var(--pad-xs);
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  html[data-ui-style='prestige'] .mh-wardrobe .ui-tabs-bar {
+    gap: 2px;
+  }
+  html[data-ui-style='prestige'] .mh-wardrobe .ui-tabs-bar [data-look-slot='signature'] {
+    flex: 1 0 auto;
+  }
+}
+@media (orientation: portrait) and (min-height: 700px) {
+  /* Give swatches a full row of their own. Keep long reward descriptions
+     and Signature owner details beside the illustration. */
+  html[data-ui-style='prestige']
+    .mh-wardrobe
+    .boutique:not([data-catalogue='signature'])
+    .piece:not(:has(.reward-hint)) {
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+  }
+  html[data-ui-style='prestige'] .mh-wardrobe .piece-art {
+    --size: clamp(36px, 10cqw, 56px);
+  }
+  html[data-ui-style='prestige']
+    .mh-wardrobe
+    .boutique:not([data-catalogue='signature'])
+    .piece:not(:has(.reward-hint))
+    .piece-info {
+    justify-content: center;
+  }
+}

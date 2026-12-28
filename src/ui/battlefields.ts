@@ -11,6 +11,7 @@ import { soloAI } from './solo-ai.ts'
 import { lanes, modes, portrait, spells, spellDetails } from './words.ts'
 import './battlefields.css'
 import './queue-entry.css'
+import './prestige/fields.css'
 
 const t = (tw: string, en: string, cn = tw) => tx(prefs.lang, tw, en, cn)
 const die = `<svg viewBox="0 0 32 32" aria-hidden="true">

@@ -421,3 +421,61 @@ button:disabled {
 :where(.ui-modal, .ui-modal > :is(.surface, .queue-check, section)) > footer > :where(a, small, .ui-footer-aux) {
   margin-inline-end: auto;
 }
+
+/* Prestige is device-only. Keep the battle HUD on its original palette
+   while letting Settings and other top-layer panels follow the selection. */
+html[data-ui-style='prestige'] {
+  --ui-facet: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  --ui-prestige-rim: linear-gradient(110deg, #fff0c2, #a98147 30%, #ffe3a3 64%, #b88947);
+  --ui-prestige-divider: linear-gradient(90deg, transparent, #caab6a 16% 84%, transparent);
+  --ui-prestige-glass: linear-gradient(105deg, #083747ad, #17526185, #072e41ad);
+  --ui-prestige-base: #062330;
+  --ui-prestige-halo: #ffda85d6;
+  --ui-prestige-sky: #082b3d88;
+}
+html[data-ui-style='prestige'] :where(body:not([data-page='battle'], [data-page='result']), .ui-modal) {
+  --ui-line: #c9e6ed44;
+  --ui-rule: #e4c27f88;
+  --ui-glass-pill: linear-gradient(145deg, #164e59dd, #061e2eeb);
+  --ui-header-tint: linear-gradient(115deg, #2a797f40, transparent);
+  --ui-panel: linear-gradient(153deg, #185769f7, #082633fd 40%, #062333);
+  --ui-shadow: inset 0 0 0 2px #082c3cba, inset 0 0 0 3px #edce9529;
+  --ui-button: linear-gradient(156deg, #265a64cc, #123744 80%);
+  --ui-pressed: linear-gradient(134deg, #126b70, #114350);
+  --ui-pressed-shadow: inset 0 0 0 1px #ffe4a499, inset 0 0 14px #85f8ec30;
+  --ui-primary: linear-gradient(178deg, #fff3bb, #ffd57c 53%, #efae54);
+  --ui-primary-shadow: inset 0 0 0 2px #fff2c3, inset 0 0 0 3px #c28436, inset 0 -4px 0 #b3682c61;
+}
+html[data-ui-style='prestige'] .ui-modal:where(:not(.mh-wardrobe)) {
+  clip-path: var(--ui-facet);
+  border-radius: 0;
+  border-image: var(--ui-prestige-rim) 1;
+}
+html[data-ui-style='prestige'] :where(.ui-modal, .ui-modal > .surface) > header {
+  border-image: var(--ui-prestige-divider) 1;
+}
+html[data-ui-style='prestige'] :where(.ui-modal, .ui-modal > .surface) > header::after {
+  content: none;
+}
+html[data-ui-style='prestige'] .ui-modal .ui-close {
+  border-color: var(--ui-rim);
+  background: var(--ui-glass-pill);
+  box-shadow: inset 0 0 0 2px var(--ui-well), inset 0 0 0 3px var(--ui-line);
+}
+html[data-ui-style='prestige'] :where(.ui-modal, .ml-lobby, .battlefields, .bp, .ad-root, .bd-desk)
+  :is(.ui-btn--hero, .ui-btn--primary, .ui-btn--secondary, .ui-btn--danger,
+    .ui-segmented, .ui-segmented > button, .ui-tabs-bar > button, .game-picker) {
+  border-radius: 0;
+  clip-path: var(--ui-facet);
+  outline-offset: -4px;
+}
+html[data-ui-style='prestige'] :is(.ui-segmented, .ui-tabs-bar) > button:is([aria-pressed='true'], [aria-selected='true'], .active) {
+  color: var(--ui-gold);
+  background: var(--ui-pressed);
+  box-shadow: var(--ui-pressed-shadow);
+  border-color: var(--ui-rim);
+}
+html[data-ui-style='prestige'] .ui-modal :is(.ui-btn--primary, .ui-btn--hero):enabled {
+  background: var(--ui-primary);
+  box-shadow: var(--ui-primary-shadow);
+}

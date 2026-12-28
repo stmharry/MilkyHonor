@@ -21,6 +21,8 @@ export const qualityNames: Record<Quality, Words> = {
   battery: ['省電', 'Battery', '省电'],
 }
 
+export const showFpsLabel: Words = ['顯示 FPS', 'Show FPS', '显示帧率']
+
 export type Prefs = {
   lang: Lang
   hero: HeroId

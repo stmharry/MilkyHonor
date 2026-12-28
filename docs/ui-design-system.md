@@ -73,7 +73,7 @@ Size screens by geometry. Use `(orientation: portrait) and (max-width: 660px)` f
 
 ### Home
 
-Put the logo on the left and **Wallet → Account → Sound → Settings** on the right. Show the wallet only after sign-in. Keep language in Settings → Display and Guide in the Settings footer. Place Record, Loadout and Wardrobe in one glass strip under the header in portrait or under the logo in landscape. Put the queue or install prompt on its own portrait row or in the free center of the landscape header. A queue takes priority.
+Put the logo on the left and **Wallet → Account → Sound → Settings** on the right. Show the wallet only after sign-in. Keep language in Settings → Display and Guide in the Settings footer. In Classic, place Record, Loadout and Wardrobe in one glass strip under the header in portrait or under the logo in landscape. Put the queue or install prompt on its own portrait row or in the free center of the landscape header. A queue takes priority.
 
 Use one safe rectangle for the stage and controls. In portrait, stack the **3D hero and pedestal → hero intro → portrait carousel → play dock**. Keep the same stage, intro and carousel order in landscape, with the dock on the right. Center the intro and active portrait on the pedestal. Put the name, role, All Heroes diamond and four ability orbs in the intro directly under the model. Keep builds in Loadout.
 
@@ -81,7 +81,17 @@ Leave the entire stage clear for rotation and tap-to-salute. Fit the full turn, 
 
 Keep the 52–56 px portrait carousel visible just above the portrait dock. The gold ring stays fixed at center. Step down portrait size and opacity toward the faded edges while keeping touch targets at least 44 × 44 px. Drag or scroll horizontally to preview the hero and intro together. Snap to center on release or when scrolling stops. A tap brings any visible neighbor to center. Vertical motion or a second pointer cancels a drag. Respect reduced motion, arrow keys, shoulder buttons and D-pad cycling across both ends of the roster.
 
-In portrait the dock uses two equal cards, Battle and Ranked S1, over a split 44 px Join and Watch bar. Aim for 115–130 px total on tall phones. In landscape stack the cards at the right in 28–30% of the viewport width. Use `rankCrest()` and the player’s tier or sign-in state. Leave a safe space for the version and offline caption.
+In portrait the dock uses two equal cards, Battle and Ranked S1, over a split 44 px Join and Watch bar. Aim for 115–130 px total on tall phones. In Classic landscape stack the cards at the right in 28–30% of the viewport width. Use `rankCrest()` and the player’s tier or sign-in state. Leave a safe space for the version and offline caption.
+
+### Naiwa Prestige (Preview)
+
+Classic is the default. **Settings → Display → Interface Style** switches the current document immediately. `src/ui/interface-style.ts` reads `milky-honor.ui-style.1` before Home mounts. Only the value `prestige` sets `html[data-ui-style="prestige"]`. Switching back removes both the attribute and key. Storage failures leave a working session. The choice stays outside saves, accounts and room messages.
+
+Use the shared jade, glass and brass tokens in `src/ui/system.css`. Scope screen rules under the attribute in `src/ui/prestige/`. Reuse the same controls, focus order, gestures and camera framing. Keep the Wardrobe drawer clear of the rotating model, including Signature and Recall previews.
+
+In Prestige portrait, put the frosted Record, Loadout and Looks strip below the emblem and utility controls. In landscape at 720 px and up, keep the strip on the same line directly before the utility controls. Below 720 px anchor it immediately above the right dock. Leave the upper sky clear. Float the hero name and medals over the vignette and center the gold ring on the pedestal axis. Use two illustrated cards side by side in both orientations, with a 44 px split Join Room and Watch row beneath. A visible Home may show a positive ranked queue count from the host. Fall back to rank or sign-in text when unavailable.
+
+Keep ping, connection state and optional FPS inside one top-right `[data-telemetry]` element under `.mh-root`. Use a compact layout on narrow screens. Moving Death Recap into the ARAM hand must leave the readout in place.
 
 ### Battlefield selection
 
@@ -97,6 +107,9 @@ Home, Battlefields, Account, Settings, Looks, Loadout, Match history, Ranked set
 | --- | --- | --- | --- |
 | Brand | 奶蛙榮耀 · Honor of Naiwa | Honor of Naiwa | 奶蛙荣耀 · Honor of Naiwa |
 | Main entry | 對戰 | Battle | 对战 |
+| Display option | 介面風格 | Interface Style | 界面风格 |
+| Default appearance | 經典 | Classic | 经典 |
+| Optional appearance | 奶蛙臻享（預覽） | Naiwa Prestige (Preview) | 奶蛙臻享（预览） |
 | Entry detail | 經典 · 大亂鬥 · 單挑 | Classic · ARAM · Duel | 经典 · 大乱斗 · 单挑 |
 | Season / practice | 排位賽 / 排位練習 | Ranked / Ranked practice | 排位赛 / 排位练习 |
 | History / short | 對戰紀錄 / 戰績 | Match history / Record | 对战记录 / 战绩 |

@@ -21,6 +21,7 @@ class NodeStub extends EventTarget {
   removed = false
   hidden = false
   pulses = 0
+  title = ''
   textContent = ''
   style = { setProperty() {} }
   classList = {
@@ -34,14 +35,13 @@ class NodeStub extends EventTarget {
     if (!this.nodes.has(key)) this.nodes.set(key, new NodeStub())
     return this.nodes.get(key)!
   }
-  before(node: NodeStub) {
-    this.children.push(node)
-  }
   insertBefore(node: NodeStub) {
     this.children.push(node)
   }
   setAttribute() {}
-  append() {}
+  append(...nodes: NodeStub[]) {
+    this.children.push(...nodes)
+  }
   remove() {
     this.removed = true
   }
@@ -120,14 +120,18 @@ for (const [i, lang] of (['tw', 'en', 'cn'] as const).entries()) {
     let now = 0
     t.mock.method(performance, 'now', () => now)
     const hud = new Clarity(host, b)
-    const [rtt, reconnect, shell] = root.children
+    const [pill, shell] = root.children
+    assert.equal(pill.dataset.telemetry, '')
+    const [rtt, reconnect] = pill.children
     hud.update(f)
-    assert.equal(shell.children.length, 0)
+    assert.equal(pill.children.length, 2)
     assert.equal(reconnect.hidden, true)
     prefs.showFps = true
     hud.update(f)
-    const fps = shell.children[0]
-    assert.equal(fps.textContent, '— FPS · ' + ['自動', 'Auto', '自动'][i])
+    const fps = pill.children[2]
+    assert.equal(fps.dataset.fps, '')
+    assert.equal(fps.title, ['顯示 FPS', 'Show FPS', '显示帧率'][i])
+    assert.equal(fps.textContent, '— FPS')
     for (let n = 0; n < 30; n++) {
       now += 20
       hud.update(f)
@@ -135,7 +139,7 @@ for (const [i, lang] of (['tw', 'en', 'cn'] as const).entries()) {
     prefs.quality = 'battery'
     Object.assign(b, { reconnecting: true, rttMs: 33 })
     hud.update(f)
-    assert.equal(fps.textContent, '50 FPS · ' + ['省電', 'Battery', '省电'][i])
+    assert.equal(fps.textContent, '50 FPS')
     assert.equal(reconnect.textContent, ['重新連線中…', 'Reconnecting…', '正在重连…'][i])
     assert.ok(!reconnect.hidden && rtt.hidden)
     assert.equal(rtt.dataset.rtt, 'unknown')
@@ -156,7 +160,10 @@ for (const [i, lang] of (['tw', 'en', 'cn'] as const).entries()) {
     hud.update(f)
     assert.ok(reconnect.hidden && !rtt.hidden)
     assert.equal(rtt.dataset.rtt, 'green')
-    assert.equal(fps.textContent, '— FPS · ' + ['精緻', 'Detail', '精致'][i])
+    assert.equal(fps.textContent, '— FPS')
+    assert.equal(root.children.length, 2)
+    assert.equal(shell.children.length, 0)
+    assert.equal(pill.children.length, 3)
     prefs.showFps = false
     hud.update(f)
     assert.ok(fps.removed)
@@ -179,7 +186,7 @@ test('RTT bands use the unrounded sample and preserve missing values', (t) => {
   ] as const) {
     Object.assign(b, { rttMs })
     hud.update(f)
-    assert.equal(root.children[0].dataset.rtt, status)
+    assert.equal(root.children[0].children[0].dataset.rtt, status)
   }
   hud.dispose()
 })
