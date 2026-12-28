@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict'
+import { closeHub, homeEntry } from './match-hub.mjs'
+import { playTest } from './play-test.mjs'
+
+assert(!process.env.SITE, 'Install events are for the loopback fixture only')
+const ios = process.env.MOBILE_WEBKIT === '1'
+const dismissed = 'milky-install-dismissed'
+const banner = '[data-install-banner]'
+const action = banner + ' [data-install-action]'
+const dismiss = banner + ' [data-install-dismiss]'
+const settings = '#prefs-controls [data-install-settings]'
+const guide = 'dialog[data-install-guide]:modal'
+const close = guide + ' [data-install-close]'
+
+// Keep userChoice pending until the application actually calls prompt().
+async function offer(page, outcome) {
+  const state = await page.evaluateHandle((outcome) => {
+    const state = { calls: 0 }
+    const { promise, resolve } = Promise.withResolvers()
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      platforms: ['web'],
+      userChoice: promise,
+      prompt() {
+        state.calls++
+        resolve({ platform: 'web', outcome })
+        return promise
+      },
+    })
+    state.cancelled = !window.dispatchEvent(event)
+    return state
+  }, outcome)
+  const check = async (calls) => assert.deepEqual(await state.jsonValue(), { calls, cancelled: true })
+  await check(0)
+  return check
+}
+
+async function box(page, selector) {
+  const el = page.locator(selector)
+  await el.waitFor()
+  const { rect, overflow } = await el.evaluate((node) => ({
+    rect: node.getBoundingClientRect().toJSON(),
+    overflow: Math.max(node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight),
+  }))
+  const { width, height } = page.viewportSize()
+  assert(rect.width >= 44 && rect.height >= 44, selector + ' too small ' + JSON.stringify(rect))
+  assert(rect.left >= 0 && rect.top >= 0 && rect.right <= width && rect.bottom <= height, selector + ' off screen')
+  assert(overflow <= 1, selector + ' overflow by ' + overflow)
+  return rect
+}
+
+async function layout({ page, shot }, label = '', inset = 0) {
+  await page.locator(banner).waitFor()
+  await page.waitForFunction(() => !document.querySelector('button:active'))
+  await shot((ios ? 'ios-' : 'chromium-') + page.viewportSize().width + label)
+  assert(
+    await page.evaluate(() => {
+      const root = document.documentElement
+      return root.scrollWidth <= innerWidth + 1 && root.scrollHeight <= innerHeight + 1
+    }),
+    'Home overflows viewport',
+  )
+  const b = await box(page, banner)
+  assert(b.left >= inset && b.right <= page.viewportSize().width - inset, 'Offer in the camera cutout')
+  assert(b.bottom < 0.24 * page.viewportSize().height, 'Offer obstructs hero stage')
+  await box(page, action)
+  await box(page, dismiss)
+  for (const name of ['.brand', 'nav.tools', 'nav.utility']) {
+    const h = await page.locator('#menu ' + name).boundingBox()
+    assert(h, 'Missing ' + name)
+    const gap = Math.max(h.x - b.right, b.left - h.x - h.width, h.y - b.bottom, b.top - h.y - h.height)
+    assert(gap >= (name === 'nav.utility' ? 0 : 14), name + ' clearance ' + gap)
+  }
+}
+
+async function controls({ page, tap }) {
+  await tap('[data-act=settings]')
+  await tap('[data-settings-tab=controls]')
+  await page.locator('#prefs-controls').waitFor()
+  await page.locator(banner).waitFor({ state: 'hidden' })
+}
+
+async function instructions({ page, tap, shot }, source, name) {
+  await tap(source)
+  await page.locator(guide).waitFor()
+  assert.equal(await page.locator(guide + ' li:visible').count(), 2)
+  await shot(name)
+  await box(page, guide)
+  await box(page, close)
+  await tap(close)
+  await page.locator('[data-install-guide]').waitFor({ state: 'hidden' })
+}
+
+await playTest(
+  'install-offer',
+  async (ui) => {
+    const { page, tap, resize, ready, shot } = ui
+    const hidden = () => page.locator(banner).waitFor({ state: 'hidden' })
+    const reload = async () => {
+      await page.reload({ timeout: 60000 })
+      await ready()
+      await page.locator(homeEntry).waitFor()
+    }
+    const first = ios ? null : await offer(page, 'dismissed')
+    await layout(ui)
+    const insets = (size) =>
+      page.evaluate((size) => {
+        for (const side of ['left', 'right']) document.documentElement.style.setProperty('--safe-' + side, size + 'px')
+      }, size)
+    await insets(50)
+    await layout(ui, '-insets', 50)
+    await insets(0)
+    await resize(393, 852)
+    await page.locator('.rotate-view[open]').waitFor()
+    await hidden()
+    await resize(568, 320)
+    await page.locator('.rotate-view[open]').waitFor({ state: 'detached' })
+    await tap('[name=home-language]')
+    await tap('#field-options [value=cn]')
+    await page.locator('html[lang=zh-Hans]').waitFor()
+    await layout(ui)
+    assert.match(await page.locator(action).innerText(), ios ? /怎么装/ : /安装/)
+    await resize(852, 393)
+    await tap(homeEntry)
+    await page.locator('.battlefields').waitFor()
+    await hidden()
+    await closeHub(page)
+    await resize(844, 390)
+    await tap('[data-lang=en]')
+    await layout(ui)
+    await controls(ui)
+    await tap('.preferences header [data-dismiss]')
+    await page.locator(banner).waitFor()
+
+    if (ios) {
+      await instructions(ui, action, 'ios-guide')
+      await tap(dismiss)
+      await hidden()
+      await reload()
+    } else {
+      await first(0)
+      await tap(action)
+      await hidden()
+      await controls(ui)
+      assert(await page.locator(settings + ':enabled').isHidden(), 'Dismissed prompt is still available')
+      await first(1)
+      // Start a fresh eligibility cycle independent of the native dismissal.
+      await page.evaluate((key) => localStorage.removeItem(key), dismissed)
+      await reload()
+      const unused = await offer(page, 'accepted')
+      await tap(dismiss)
+      await hidden()
+      await unused(0)
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), dismissed), '1')
+      await reload()
+    }
+
+    const again = ios ? null : await offer(page, 'accepted')
+    await hidden()
+    await controls(ui)
+    await page.locator(settings).scrollIntoViewIfNeeded()
+    await shot(ios ? 'ios-settings' : 'chromium-settings')
+    await box(page, settings)
+    if (ios) {
+      await instructions(ui, settings, 'ios-settings-guide')
+      await page.addInitScript((key) => {
+        localStorage.removeItem(key)
+        Object.defineProperty(navigator, 'standalone', { value: true })
+      }, dismissed)
+      await reload()
+      await hidden()
+      await controls(ui)
+      assert(await page.locator(settings).isHidden())
+    } else {
+      await again(0)
+      await tap(settings)
+      if (await page.locator('.preferences[open]').isVisible()) await tap('.preferences header [data-dismiss]')
+      await hidden()
+      await controls(ui)
+      assert(await page.locator(settings).isHidden(), 'Accepted prompt is still available')
+      await again(1)
+    }
+  },
+  [852, 393],
+  ios,
+)
+
+if (!ios)
+  await playTest(
+    'install-offer',
+    async (ui) => {
+      const { page, shot } = ui
+      await page.locator(homeEntry).waitFor()
+      assert(await page.locator(banner).isHidden())
+      await shot('desktop-unsupported')
+      const unused = await offer(page, 'accepted')
+      await layout(ui)
+      await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
+      await page.locator(banner).waitFor({ state: 'hidden' })
+      assert.equal(await page.evaluate((key) => localStorage.getItem(key), dismissed), '1')
+      await controls(ui)
+      assert(await page.locator(settings).isHidden())
+      await unused(0)
+    },
+    [1440, 900],
+    false,
+    undefined,
+    { mouse: true },
+  )

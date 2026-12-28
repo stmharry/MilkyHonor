@@ -1,5 +1,6 @@
 import type { Broadcast } from './broadcast/index.ts'
 import { tr, tx } from './i18n.ts'
+import { InstallOffer } from './install-offer.ts'
 import { downloading, loadingProgress, type Loading, type Route } from './loading.ts'
 import type { Meta } from './meta/index.ts'
 import type { LobbyEntry, PartyReturn, RoomSetup } from './net/api.ts'
@@ -139,6 +140,8 @@ function start() {
   // Three.js and allocate its drawing buffer for a stage or live field.
   const query = new URL(location.href).searchParams
   const tv = milestone >= 5 && query.get('spectate') === '1'
+  // The browser may offer installation while the player chunk is still loading.
+  const install = new InstallOffer()
   installFields()
   orient(tv)
   const initial = tv ? { broadcast: import('./broadcast/index.ts') } : { player: import('./player.ts') }
@@ -304,6 +307,7 @@ function start() {
         },
       )
       home = new Home(menu, display, stage, sound, meta, {
+        install,
         play: solo,
         rooms: (setup, entry) => rooms(undefined, setup, entry),
         checkBuild: updates.check,

@@ -1,0 +1,242 @@
+/* Reserve only the free part of the safe-area header. The offer can arrive
+   after first paint, so it must fit with every locale and the pad badge. */
+.install-space {
+  flex: 1 1 0;
+  min-width: 0;
+  container: offer / inline-size;
+}
+body:not([data-page='home']) .install-space,
+body[data-rotate] .install-space,
+body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .install-space {
+  visibility: hidden;
+}
+[data-install-banner] {
+  width: max-content;
+  display: flex;
+  align-items: center;
+  min-height: var(--utility-size);
+  margin: 0 auto;
+  border-radius: 999px;
+  background: linear-gradient(145deg, #145065f7, #082c3df7 70%);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-rim),
+    inset 0 0 0 3px #062d3a,
+    0 3px 10px #02213050;
+  color: var(--ui-paper);
+  font-size: clamp(13px, 0.95em, 17px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+[data-install-banner] button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  border-radius: 999px;
+}
+[data-install-action] {
+  gap: 0.65em;
+  padding-left: 7px;
+}
+[data-install-action] img {
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--ui-gold);
+}
+[data-install-action] b {
+  color: var(--ui-primary-text);
+  background: var(--ui-primary);
+  box-shadow: var(--ui-primary-shadow);
+  border-radius: 999px;
+  padding: 0.56em 0.92em;
+  line-height: 1.2;
+}
+[data-install-action] b span,
+#menu .utility [name='home-language'] {
+  display: none;
+}
+.install-copy {
+  max-width: 7.8em;
+  font-size: 0.94em;
+  line-height: 1.15;
+  white-space: normal;
+  text-wrap: balance;
+}
+[data-install-dismiss] {
+  color: var(--ui-gold);
+}
+@media (orientation: landscape) {
+  #menu .home-head:has(.install-space:not([hidden])) {
+    gap: clamp(15px, 1.85vw, 32px);
+  }
+}
+@container home-strip (max-width: 1080px) {
+  #menu .home-head:has(.install-space:not([hidden])) .brand {
+    font-size: min(7.6vh, 3.15cqw);
+  }
+  #menu .home-head:has(.install-space:not([hidden])) .tools {
+    padding-inline: 0;
+  }
+  #menu .home-head:has(.install-space:not([hidden])) .utility {
+    gap: 3px;
+  }
+  #menu .home-head:has(.install-space:not([hidden])) .funds {
+    padding-inline: 0.55em;
+  }
+}
+@container home-strip (max-width: 880px) {
+  #menu .home-head:has(.install-space:not([hidden])) .funds {
+    font-size: 12px;
+    padding-inline: 5px;
+  }
+}
+@container home-strip (max-width: 515px) {
+  #menu .home-head:has(.install-space:not([hidden])):has(.pad-badge) .brand {
+    font-size: 2.3cqw;
+  }
+}
+/* The small header cannot fit three separate language keys and the offer.
+   Keep every language reachable through the same picker used in Settings. */
+@container home-strip (516px <= width <= 776px) {
+  #menu .home-head:has(.install-space:not([hidden])) .utility {
+    --use-picker: block;
+    --show-locales: none;
+  }
+}
+@container home-strip (width <= 1550px) {
+  #menu .home-head:has(.install-space:not([hidden])) .utility:has(.wide-funds) {
+    --use-picker: block;
+    --show-locales: none;
+  }
+  #menu .home-head:has(.install-space:not([hidden])) .pad-badge {
+    padding-inline: 0;
+    width: var(--utility-size);
+  }
+  #menu .home-head:has(.install-space:not([hidden])) .pad-badge > span {
+    display: none;
+  }
+}
+@container home-strip (516px <= width <= 1550px) {
+  #menu .home-head:has(.install-space:not([hidden])) .locales {
+    display: var(--show-locales, flex);
+  }
+  #menu .home-head:has(.install-space:not([hidden])) [name='home-language'] {
+    display: var(--use-picker, none);
+    width: var(--tap);
+    border: 1px solid var(--ui-rim);
+    border-radius: 50%;
+    background-color: var(--ui-well);
+    padding-left: 5px;
+    font-weight: 700;
+  }
+}
+@container home-strip (max-width: 540px) {
+  #menu .home-head:has(.install-space:not([hidden])) [data-act='help'],
+  #menu .home-head:has(.install-space:not([hidden])) .utility:has(.pad-badge) [name='home-language'] {
+    display: none;
+  }
+}
+@container offer (width < 295px) {
+  .install-copy {
+    display: none;
+  }
+  [data-install-action] b span {
+    display: inline;
+  }
+}
+@container offer (width < 228px) {
+  [data-install-banner] {
+    font-size: 13px;
+  }
+  [data-install-action] {
+    gap: 6px;
+  }
+  [data-install-action] b {
+    padding-inline: 0.65em;
+    max-width: 5.5em;
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 1.1;
+    padding-block: 0.36em;
+  }
+}
+@container offer (width < 163px) {
+  [data-install-action] img {
+    display: none;
+  }
+}
+@container offer (width < 124px) {
+  [data-install-action] b {
+    padding-inline: 5px;
+    font-size: 12px;
+    min-width: 40px;
+  }
+}
+@container offer (width < 117px) {
+  [data-install-action] b {
+    max-width: 47px;
+    padding-inline: 2px;
+    font-size: 11px;
+  }
+}
+@container offer (width < 98px) {
+  [data-install-action] {
+    padding-left: 3px;
+  }
+  [data-install-action] b {
+    max-width: 41px;
+    font-size: 10px;
+  }
+}
+@container offer (width < 88px) {
+  [data-install-banner] {
+    position: absolute;
+    top: calc(100% + 15px);
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+@media (orientation: portrait) {
+  body[data-page='home']:has(.install-space:not([hidden])):not([data-rotate]) {
+    --head-room: calc(max(100px, min(28vw, 14%)) + 76px);
+  }
+  .install-space {
+    position: absolute;
+    inset: calc(var(--top) + max(100px, min(28vw, 14%)) + 21px) var(--right) auto var(--left);
+  }
+}
+.preferences [data-install-settings] {
+  margin-top: var(--gap);
+  color: var(--ui-gold);
+  border-color: var(--ui-rule);
+}
+.prompt.install-guide {
+  width: min(25em, 92vw);
+}
+.install-guide ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  counter-reset: step;
+}
+.install-guide li {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.9em 0.3em;
+  text-wrap: pretty;
+}
+.install-guide li + li {
+  border-top: 1px solid var(--ui-line);
+}
+.install-guide li::before {
+  counter-increment: step;
+  content: counter(step);
+  color: var(--ui-gold);
+  font: 800 1.15em var(--display);
+}
+.install-guide li svg {
+  width: 1.65em;
+  flex: none;
+  color: var(--ui-jade);
+}

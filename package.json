@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.5.9",
+  "version": "2.5.10",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -38,6 +38,7 @@
     "test:response": "node --import tsx scripts/response.mjs",
     "test:touch": "node --import tsx scripts/touch.mjs",
     "test:gestures": "node --import tsx scripts/gestures.mjs",
+    "test:install-offer": "node --import tsx scripts/install-offer.mjs",
     "test:lane-builds": "node --import tsx scripts/lane-builds.mjs",
     "item:audit": "node --import tsx scripts/item-audit.mjs",
     "item:check": "node --import tsx --test --test-concurrency=2 tests/item-integrity.test.ts tests/expansion-catalog.test.ts tests/expansion-presets.test.ts tests/item-layers.test.ts tests/vamp.test.ts tests/seat-builds.test.ts tests/attributes.test.ts",

@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.10 · 2026-12-28
+
+- 支援安裝的瀏覽器會在大廳頂端顯示提示。iPhone 和 iPad 可查看兩步驟教學。關閉後不再提醒，也可從「設定 → 對戰」安裝。
+- Install from the Home banner in supported browsers. On iPhone and iPad, follow the two steps to add the game to your Home Screen. Dismiss once or return through Settings → Gameplay.
+- 支持安装的浏览器会在大厅顶部显示提示。iPhone 和 iPad 可查看两步操作说明。关闭后不再提醒，也可从“设置 → 对战”安装。
+
 ## 2.5.9 · 2026-12-28
 
 - 會戰時血條和名牌固定在頭頂，自己的名牌永遠在最上層。水晶炸裂後可欣賞勝敗畫面，按「繼續」才查看戰績。

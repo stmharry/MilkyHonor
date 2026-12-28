@@ -1,5 +1,6 @@
-import { isPicker, showChoice } from './fields.ts'
+import { isPicker, picker, showChoice } from './fields.ts'
 import type { CheckBuild } from '../build.ts'
+import type { InstallOffer } from '../install-offer.ts'
 import type { LobbyEntry, RoomSetup } from '../net/api.ts'
 import { battlefield, duelMark, entries, fieldOptions, startLabel } from './battlefields.ts'
 import { observeRooms } from './lobby/discovery.ts'
@@ -21,12 +22,14 @@ import { enableSound, lanes, portrait, roles } from './words.ts'
 import { help, skills } from './dialog.ts'
 import { settings } from './settings.ts'
 import './home.css'
+import { installBanner, installSettings, startInstall } from './install.ts'
 
 const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor" aria-hidden="true">
   <path d="M0-49C-2-18-16-3-47 0-16 3-2 17 0 49 2 17 16 3 47 0 16-3 2-18 0-49Z"/>
   <path d="M0-34 34 0 0 34-34 0Z" fill="none" stroke="currentColor" stroke-width="2"/>
   <circle r="5" fill="#fffce0"/></svg>`
 type Hooks = {
+  install: InstallOffer
   play: (o: Options) => void
   rooms: (setup?: RoomSetup, entry?: LobbyEntry) => void
   checkBuild: CheckBuild
@@ -53,6 +56,9 @@ export class Home {
     if (milestone < 2) prefs.mode = 'duel'
     this.lane = prefs.lane ?? heroes[prefs.hero].lanes[0]
     sound.observeActivation(() => this.speaker())
+    const updateOffer = () => installBanner(host, hooks.install)
+    hooks.install.addEventListener('change', updateOffer)
+    document.addEventListener('visibilitychange', updateOffer)
     const tapBrand = boostTaps('home')
     host.addEventListener('pointerdown', (e) => {
       if (!(e.target instanceof Element) || !e.target.closest('.brand')) return
@@ -104,11 +110,20 @@ export class Home {
             this.stage.salute()
             skills(prefs.hero)
             break
-          case 'settings':
-            settings(this.surface, this.sound).addEventListener('close', () => {
+          case 'install':
+            startInstall(this.hooks.install)
+            break
+          case 'dismiss-install':
+            this.hooks.install.dismiss()
+            break
+          case 'settings': {
+            const panel = settings(this.surface, this.sound)
+            installSettings(panel, this.hooks.install)
+            panel.addEventListener('close', () => {
               if (!this.host.hidden) this.draw()
             })
             break
+          }
           case 'spectate':
             this.hooks.spectate()
             break
@@ -125,6 +140,12 @@ export class Home {
     host.addEventListener('change', (e) => {
       const select = e.target
       if (!isPicker(select)) return
+      if (select.name === 'home-language') {
+        prefs.lang = select.value as typeof prefs.lang
+        this.draw()
+        savePrefs()
+        return
+      }
       if (select.name === 'duel-hero' || select.name === 'opponent') {
         const hero = pool.find((id) => id === select.value)
         if (select.name === 'duel-hero') {
@@ -292,6 +313,11 @@ export class Home {
     const t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
     this.profile.lang = l
     const shortcuts = [t('排位紀錄', 'Record', '排位记录'), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')]
+    const languages = [
+      { value: 'tw', label: '繁', lang: 'zh-Hant' },
+      { value: 'en', label: 'EN', lang: 'en' },
+      { value: 'cn', label: '简', lang: 'zh-Hans' },
+    ]
     document.documentElement.lang = l === 'tw' ? 'zh-Hant' : l === 'cn' ? 'zh-Hans' : 'en'
     document.body.dataset.page = 'home'
     this.host.hidden = false
@@ -320,9 +346,11 @@ export class Home {
         const short = k === 'rank' ? t('紀錄', 'Rank', '记录') : k === 'prep' ? t('備戰', 'Prep', '备战') : label
         return `<button data-meta="${k}" aria-label="${label}" title="${label}" data-short="${short}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${label}</span></button>`
       }).join('')}</nav>` : ''}
+      <div class="install-space" hidden></div>
       <nav class="utility">
-        ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe">${icon('coin', 21)} ${this.profile.coins}</button>` : ''}
-        <div class="locales" aria-label="Language">${(['tw', 'en', 'cn'] as const).map((k, i) => `<button data-lang="${k}" aria-pressed="${l === k}">${['繁', 'EN', '简'][i]}</button>`).join('')}</div>
+        ${milestone >= 4 ? `<button class="funds${this.profile.coins >= 10000 ? ' wide-funds' : ''}" data-meta="wardrobe">${icon('coin', 21)} ${this.profile.coins}</button>` : ''}
+        <div class="locales" aria-label="Language">${languages.map(({ value, label }) => `<button data-lang="${value}" aria-pressed="${l === value}">${label}</button>`).join('')}</div>
+        ${picker(t('語言', 'Language', '语言'), 'name="home-language"', languages, l)}
         <button class="round" data-act="sound"></button>
         ${round('help', 'help', t('戰場指南', 'Field guide', '战场指南'))}
         ${round('settings', 'settings', t('設定', 'Settings', '设置'))}
@@ -352,6 +380,7 @@ export class Home {
       ${entries(this.profile)}
       <div class="release"></div>
     `
+    installBanner(this.host, this.hooks.install)
     this.speaker()
     this.status()
     this.roomBadge(this.roomCount)
