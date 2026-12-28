@@ -1,1 +1,0 @@
-export{t as Panels}from"./panels-C8Z5_bKo.js";
