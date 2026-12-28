@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.8 · 2026-12-28
+
+- 公開房的語音播報會核對觀戰身分、來源網站與 IP。切換網路後，請重新連線。
+- 邀請連結會先顯示要連線的主機。離線修復會驗證檔案，匯入存檔前也會檢查實際大小。
+- Public commentary checks spectator status, site origin and IP address. Reconnect after changing networks.
+- Invites show the destination before connecting. Offline repairs verify downloaded files and save imports check byte size before parsing.
+- 公开房的语音播报会核对观战身份、来源网站与 IP。切换网络后，请重新连接。
+- 邀请链接会先显示要连接的主机。离线修复会验证文件，导入存档前也会检查实际大小。
+
 ## 2.5.7 · 2026-12-28
 
 - 公開房間的邀請改用主機的 HTTPS 網址。連線和開房上限依玩家 IP 分開計算。

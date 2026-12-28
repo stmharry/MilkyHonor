@@ -40,7 +40,9 @@ await playTest(
       if (isSpeech(res)) statuses.push(res.status())
     })
     let token
+    const connections = []
     page.on('websocket', (socket) => {
+      connections.push(socket.url())
       if (socket.url() !== ws) return
       socket.once('framereceived', ({ payload }) => {
         const hello = JSON.parse(payload)
@@ -48,8 +50,15 @@ await playTest(
       })
     })
     await page.addInitScript(() => Object.defineProperty(window, 'speechSynthesis', { value: undefined }))
-    await page.goto(new URL('?spectate=1', site).href)
+    const invite = new URL('?spectate=1', site)
+    invite.searchParams.set('server', origin.replace(/^http/, 'ws'))
+    await page.goto(invite.href)
     await ready()
+    const address = page.locator('[data-cast-server]')
+    await address.waitFor()
+    assert.equal(await address.inputValue(), ws)
+    assert.deepEqual(connections, [], 'TV must wait for confirmation of a supplied address')
+    await page.locator('[data-cast-auto]').click()
     await page.locator('[data-cast-voice][aria-pressed=true]').waitFor()
     await page.keyboard.press('Space')
 

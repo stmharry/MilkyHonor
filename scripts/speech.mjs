@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
+import { VERSION } from '../src/net/protocol.ts'
 import { browser } from './browser.mjs'
 
 const language = process.env.TTS_LANG
@@ -45,6 +46,10 @@ try {
     const [data] = await once(socket, 'message', { signal: AbortSignal.timeout(6500) })
     const hello = JSON.parse(data.toString())
     assert(hello.type === 'hello' && /^[A-Za-z0-9_-]{32}$/.test(hello.ttsToken), 'No TV session')
+    const ready = once(socket, 'message', { signal: AbortSignal.timeout(6500) })
+    socket.send(JSON.stringify({ v: VERSION, type: 'spectate', delay: 0 }))
+    const [reply] = await ready
+    assert.equal(JSON.parse(reply.toString()).type, 'watch')
     headers['x-tts-token'] = hello.ttsToken
   }
   const post = (line) =>

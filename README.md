@@ -345,7 +345,9 @@ Fly enables public mode automatically. For another public host set `MILKY_PUBLIC
 
 Each IP can hold 16 WebSockets and create three public rooms at once. `MILKY_MAX_ROOMS` sets the host limit from 1 to 128, defaulting to 12 public or 64 LAN rooms. Directory, history and standings share a per-IP allowance of 30 reads with five more each second.
 
-Public TV clients receive a fresh `ttsToken` in the WebSocket `hello`. Send it as `X-TTS-Token` with an allowed `Origin` on `POST /tts`. It expires 60 seconds after disconnect. Public speech allows a burst of 12 requests per IP and refills at 1.2 per second. The token identifies a connection and grants no room permissions. LAN hosts still accept ordinary local speech requests.
+Public TV clients receive a fresh `ttsToken` in the WebSocket `hello` when they supply an allowed `Origin`. After the server accepts the spectator, send the token as `X-TTS-Token` on `POST /tts` from the same origin and client IP. Leaving the audience ends access immediately. A TV that disconnects while watching gets up to 60 seconds to finish its report. Reconnect after changing networks. A token grants no room permissions.
+
+Send the UTF-8 JSON body within five seconds and keep it at or below 2 KiB. Public speech allows a burst of 12 requests per IP and refills at 1.2 per second. LAN hosts still accept ordinary local speech requests without a token. The TV accepts up to 512 KiB per voice clip.
 
 Fly deployments are manual. Keep the optional `FISH_AUDIO_API_KEY` in Fly secrets. For an authorized release, use a clean checkout of the selected commit, run `flyctl deploy --ha=false --build-arg GIT_REV="$(git rev-parse HEAD)"`, then verify `/health` and the revision in `/build.json`.
 
@@ -412,6 +414,8 @@ npm run dev
 - `npm run test:halftime` rehearses the rotating standings, archived reports, exports and live handoff in an isolated host. Set `MOBILE_WEBKIT=1` for touch WebKit. After building the client and server, `npm run test:history-restart` plays a full round in a temporary home and checks the bundled host after two restarts.
 - `npm run test:commentary` samples the three broadcast languages in one shared match without calling speech providers. Add `NAMES=1` to the broadcast browser test to follow a human ultimate into the ticker and voice.
 - `npm run measure:voice-cache` times 100 fresh-instance reads from a warm filesystem and 100 memory hits on an 18 KiB synthetic fixture. These timings exclude HTTP, provider latency, decoding and playback.
+- `npm run test:private-host` checks the container entrypoint, restricted runtime user and private data permissions in an offline Docker container. It requires a local copy of the runtime base image.
+- `npm run test:public-tv` checks invite confirmation, spectator authorization and audio playback on loopback using a local recording. It makes no speech provider calls.
 - `npm run test:voice-restart` requests one real call with a fictional nickname, launches a second host process with provider access blocked and compares the MP3 and voice label. This can consume Fish quota.
 - `npm run test:voices` requests three live sample lines from the built host, verifies repeat responses and decodes non-silent MPEG audio in Chromium. This can consume Fish quota when configured. Set `TTS_LANG=tw` for one line and `TTS_PROVIDER=fish` to require Fish. Use `TTS_LANG=tw TTS_MOODS=all npm run test:voices` to check all eight deliveries, or set `TTS_MOODS=hype,calm` for two. To test Edge independently, run `FISH_AUDIO_API_KEY='' TTS_PROVIDER=edge npm run test:voices`.
 - [Engine and module contracts](docs/architecture.md), [art provenance](docs/art.md) and [release notes](CHANGELOG.md).

@@ -31,8 +31,9 @@ const heard = old.assets.find(a=>a.optional && optional.some(f=>f.path===a.path 
 const newMasters = optional.filter((file) =>
   old.assets.some((a) => a.optional && a.path === file.path && a.sha256 !== file.sha256),
 )
-const expected = next.assets.filter(a=>!a.optional ||
-  old.assets.some(o=>o.path===a.path && o.sha256===a.sha256 && (!o.optional || o===heard)))
+// The worker verifies the release marker at install time, but only reads it live.
+const expected = next.assets.filter(a => a.path !== 'version.json' && (!a.optional ||
+  old.assets.some(o=>o.path===a.path && o.sha256===a.sha256 && (!o.optional || o===heard))))
 const prefix = '/MilkyHonor/'
 const types = {
   '.js': 'application/javascript',

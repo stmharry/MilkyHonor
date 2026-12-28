@@ -3,17 +3,30 @@ const inventory = __INVENTORY__
 const scope = self.registration.scope
 const prefix = 'milky-honor/' + scope + '/'
 const name = prefix + inventory.revision + '-' + inventory.fingerprint
-const target = (path) => new URL(path, scope).href
-const accepted = new Set(inventory.assets.map((e) => target(e.path)))
-const songs = new Map(inventory.assets.filter((a) => a.optional).map((a) => [target(a.path), a]))
+// Build paths are literal filenames relative to the registration directory.
+// Append only whole, unescaped segments so a key cannot change origin or scope.
+const safePath = (path) =>
+  typeof path === 'string' && path.split('/').every((part) => /^[\w-][\w.-]*$/.test(part))
+const networkOnly = /^(?:lan|tts|history|leaderboard|ws|health|build\.json|version\.json|sw\.js)(?:\/|$)/
+const accepted = new Map()
+const songs = new Map()
+for (const file of inventory.assets) {
+  if (!safePath(file.path)) throw Error('Invalid offline asset path')
+  if (networkOnly.test(file.path)) continue
+  const address = scope + file.path
+  accepted.set(address, file)
+  if (file.optional) songs.set(address, file)
+}
+// The release marker is verified during installation but always read live.
+const marker = inventory.assets.find((file) => file.path === 'version.json')
 const pending = new Map()
-const index = target('index.html')
-const directory = target('/lan')
+const index = scope + 'index.html'
+const directory = new URL('/lan', scope).href
 // A game may stay open across a deployment and import its results or room
 // bundle for the first time afterwards. Window IDs belong to a single
 // document, so refreshing a tab automatically stops pinning its old files.
 const tabs = 'milky-honor-tabs/' + scope
-const tabKey = (id) => target('.client/' + encodeURIComponent(id))
+const tabKey = (id) => scope + '.client/' + encodeURIComponent(id)
 async function prune(activate) {
   const pins = await caches.open(tabs)
   const records = await pins.keys()
@@ -67,28 +80,28 @@ async function unpackVoices(cache, bytes, clips) {
       'Content-Length': String(clip.bytes),
       'Accept-Ranges': 'bytes',
     }
-    await cache.put(target(clip.path), new Response(slice, { headers }))
+    await cache.put(scope + clip.path, new Response(slice, { headers }))
     offset += clip.bytes
   }
 }
 async function complete(cache) {
   const stored = new Set((await cache.keys()).map((request) => request.url))
-  return [...accepted].every((url) => songs.has(url) || stored.has(url)) &&
+  return [...accepted.keys()].every((url) => songs.has(url) || stored.has(url)) &&
     [...stored].every((url) => accepted.has(url))
 }
 async function reusable(cache) {
   if (!(await complete(cache))) return false
   // A worker-only update or a return to a previous release can have the
   // same inventory. Do not trust the keys alone for an existing cache.
-  for (const file of inventory.assets) {
-    const response = await cache.match(target(file.path))
+  for (const [address, file] of accepted) {
+    const response = await cache.match(address)
     if (!response && file.optional) continue
     if (!response) return false
     try {
       await verify(file, await response.arrayBuffer())
     } catch {
       if (file.optional) {
-        await cache.delete(target(file.path))
+        await cache.delete(address)
         continue
       }
       return false
@@ -117,11 +130,20 @@ async function carrySongs(cache, previous) {
   }
 }
 
+function fetchAsset(address, cache, signal) {
+  return fetch(address + '?release=' + inventory.fingerprint, {
+    mode: 'same-origin',
+    credentials: 'same-origin',
+    redirect: 'error',
+    cache,
+    signal,
+  })
+}
 // A cache is a source of candidate bytes, never proof of their identity.
 // On an update, reuse only complete responses whose decoded body matches
 // this worker's manifest. A miss or a damaged local copy falls back to HTTP.
 async function verifiedAsset(file, address, previous) {
-  if (previous && !file.path.endsWith('.html') && file.path !== 'version.json') {
+  if (previous && !file.path.endsWith('.html') && file !== marker) {
     try {
       const response = await caches.match(address, { cacheName: previous })
       if (response?.status === 200) {
@@ -133,10 +155,7 @@ async function verifiedAsset(file, address, previous) {
       // The previous release may have different bytes at the same path.
     }
   }
-  const response = await fetch(address + '?release=' + inventory.fingerprint, {
-    cache: 'reload',
-    credentials: 'same-origin',
-  })
+  const response = await fetchAsset(address, file === marker ? 'no-store' : 'reload')
   if (response.status !== 200) throw Error('Unavailable ' + file.path)
   const bytes = await response.clone().arrayBuffer()
   await verify(file, bytes)
@@ -154,9 +173,7 @@ async function downloadSong(cache,address) {
   // Range header and verify the recording before serving even that probe.
   const signal = AbortSignal.timeout(12000)
   const request = async () => {
-    const response = await fetch(address + '?release=' + inventory.fingerprint, {
-      credentials: 'same-origin', cache: 'no-cache', signal,
-    })
+    const response = await fetchAsset(address, 'no-cache', signal)
     if (response.status !== 200) throw Error('Song unavailable')
     return response.arrayBuffer()
   }
@@ -173,10 +190,13 @@ async function downloadSong(cache,address) {
   await cache.put(address,recording(bytes)).catch(()=>{})
   return bytes
 }
-async function song(address) {
-  const cache = await caches.open(name)
-  const stored = await cache.match(address)
-  if (stored) return stored
+async function repair(cache, address) {
+  if (!songs.has(address)) {
+    // Fetch and verify the full asset even when the first miss is a range.
+    const { response } = await verifiedAsset(accepted.get(address), address)
+    await cache.put(address, response.clone()).catch(() => {})
+    return response
+  }
   if (!pending.has(address))
     pending.set(address, downloadSong(cache,address).finally(() => pending.delete(address)))
   // Give each overlapping range its own readable body.
@@ -214,11 +234,12 @@ self.addEventListener('install', (event) =>
       if (requested && requested !== inventory.fingerprint) throw Error('Stale service worker')
       const clips = []
       const queue = []
-      for (const file of inventory.assets) {
+      for (const file of accepted.values()) {
         if (file.optional) continue
         if (file.path.startsWith('voices/') && file.path.endsWith('.mp3')) clips.push(file)
         else queue.push(file)
       }
+      if (marker) queue.push(marker)
       if (clips.length && !queue.some((file) => file.path === bank)) throw Error('Missing voice bank')
       // Count the bank once, after all of its clips are verified and stored.
       const total = queue.length
@@ -240,10 +261,10 @@ self.addEventListener('install', (event) =>
       async function preload() {
         while (queue.length) {
           const file = queue.shift()
-          const address = target(file.path)
+          const address = scope + file.path
           const { response, bytes } = await verifiedAsset(file, address, previous[0])
           if (file.path === bank) await unpackVoices(cache, bytes, clips)
-          await cache.put(address, response)
+          if (file !== marker) await cache.put(address, response)
           if (++done < total) progress(done)
         }
       }
@@ -308,13 +329,18 @@ self.addEventListener('message', (e) => {
 async function read(request, address, previous) {
   let saved
   if (previous) saved = await caches.match(address, {cacheName:previous})
-  else if (songs.has(address)) {
-    try {
-      saved = await song(address)
-    } catch {
-      return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}})
+  else {
+    const cache = await caches.open(name)
+    saved = await cache.match(address)
+    // Preserve the browser's navigation URL, query and redirect handling on a miss.
+    if (!saved && request.mode !== 'navigate' && accepted.has(address)) {
+      try {
+        saved = await repair(cache, address)
+      } catch {
+        return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}})
+      }
     }
-  } else saved = await (await caches.open(name)).match(address)
+  }
   if (!saved) return fetch(request)
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') || '')
   if (!range || (!range[1] && !range[2])) return saved
@@ -334,13 +360,16 @@ async function read(request, address, previous) {
 self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET' || !request.url.startsWith(scope)) return
-  const address = request.url.split('?')[0]
+  const address = request.url.split(/[?#]/, 1)[0]
   if (address === scope || address === index) event.respondWith(read(request, index))
-  else if (address === directory || address === target('build.json') || address === target('version.json')) {
+  else if (address === directory || address === scope + 'build.json' || address === scope + 'version.json') {
     // Captive portals and offline browser contexts can still report online.
     // Never serve stale availability or a cached list of private room codes.
     event.respondWith(fetch(request).catch(() => new Response(null, { status: 204 })))
   } else if (accepted.has(address)) event.respondWith(read(request, address))
-  else if (event.clientId && /^(assets|art|audio|portraits|voices|fonts)\//.test(address.slice(scope.length)))
-    event.respondWith(previousAsset(request, event.clientId, address))
+  else if (event.clientId) {
+    const path = address.slice(scope.length)
+    if (/^(assets|art|audio|portraits|voices|fonts)\//.test(path) && safePath(path))
+      event.respondWith(previousAsset(request, event.clientId, address))
+  }
 })

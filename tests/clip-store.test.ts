@@ -199,3 +199,34 @@ test('an active writer honors hits from another store in the same directory', as
   assert.ok(existsSync(path('a')))
   assert.ok(!existsSync(path('b')))
 })
+
+test('exact-limit clips remain private and return independent complete buffers', async (t) => {
+  const { dir, path } = fixture(t)
+  const store = new ClipStore(dir)
+  const full = Buffer.alloc(512 * 1024, 42)
+  full[full.length - 1] = 7
+  await store.write(key, full)
+  await store.write(key, Buffer.alloc(full.length + 1))
+  const first = await store.read(key, (bytes) => bytes.equals(full))
+  assert.deepEqual(first, full)
+  first.fill(0)
+  assert.deepEqual(await store.read(key, () => true), full)
+  if (process.platform !== 'win32') {
+    assert.equal(lstatSync(dir).mode & 0o777, 0o700)
+    assert.equal(lstatSync(path(key)).mode & 0o777, 0o600)
+  }
+})
+
+test('an empty clip reaches validation and is evicted on rejection', async (t) => {
+  const { dir, path } = fixture(t)
+  const store = new ClipStore(dir)
+  await store.write(key, Buffer.alloc(0))
+  const lengths: number[] = []
+  const result = await store.read(key, (bytes) => {
+    lengths.push(bytes.length)
+    return valid(bytes)
+  })
+  assert.equal(result, undefined)
+  assert.deepEqual(lengths, [0])
+  assert.ok(!existsSync(path(key)))
+})

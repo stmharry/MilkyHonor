@@ -12,12 +12,24 @@ export function roomCode(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}$/.test(value)
 }
 
+/** An invalid explicit destination leaves a blank field. Never substitute another host. */
+export function suppliedServer(page: URL): string | undefined {
+  const values = page.searchParams.getAll('server')
+  if (!values.length) return undefined
+  if (values.length !== 1) return ''
+  try {
+    return endpoint(page, values[0])
+  } catch {
+    return ''
+  }
+}
+
 export function lobbyEntry(page: URL, savedServer: string) {
   const query = page.searchParams
   const room = query.get('room')
   const pages = isPages(page)
   // A scanned invite identifies its own server. Only Pages needs a separate host.
-  const address = query.get('server') ?? (room !== null && !pages ? '' : savedServer)
+  const address = suppliedServer(page) ?? (room !== null && !pages ? '' : savedServer)
   return { code: roomCode(room) ? room : '', address, custom: pages || query.has('server') || !!address }
 }
 
@@ -42,6 +54,7 @@ export function endpoint(page: URL, address: string | null): string {
     return scheme + '//' + page.host + '/ws'
   }
 
+  if (address.length > 2048 || /[\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(address)) throw Error('address')
   const value = address.trim()
   // Invite links and saved addresses must never carry credentials or query tokens.
   if (!value || /[\s\\?#@]/.test(value) || /^\//.test(value)) throw Error('address')
@@ -56,6 +69,7 @@ export function endpoint(page: URL, address: string | null): string {
   }
   if (!url.hostname || url.port === '0' || !/^wss?:$/.test(url.protocol)) throw Error('address')
   if (url.pathname === '/') url.pathname = '/ws'
+  if (url.username || url.password || url.href.length > 2048) throw Error('address')
   return url.href
 }
 

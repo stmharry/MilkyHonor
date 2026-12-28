@@ -45,7 +45,14 @@ export function clientIp(
   if (address && !address.includes('%')) {
     const family = isIP(address)
     if (family === 4) return address
-    if (family === 6) return new URL('http://[' + address + ']').hostname.slice(1, -1)
+    if (family === 6) {
+      const canonical = new URL('http://[' + address + ']').hostname.slice(1, -1)
+      const mapped = /^::ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(canonical)
+      if (!mapped) return canonical
+      const hi = parseInt(mapped[1], 16)
+      const lo = parseInt(mapped[2], 16)
+      return [hi >>> 8, hi & 255, lo >>> 8, lo & 255].join('.')
+    }
   }
   return req.socket.remoteAddress ?? ''
 }
@@ -80,28 +87,39 @@ export function allowedOrigin(
   }
 }
 
-// Active tokens are bounded by the socket limit. Keep a separate, bounded
-// grace list for the closing report so reconnect churn cannot evict a live TV.
-export class SpeechTokens {
-  private active = new Set<string>()
-  private ended = new Map<string, number>()
+interface SpeechBinding {
+  ip: string
+  origin: string
+}
 
-  issue() {
+// The existing hello reaches the TV before its first watch packet. Check live
+// membership on use so neither the pending handshake nor a player seat grants
+// speech. A closing TV retains only its binding, never the socket or room.
+export class SpeechTokens {
+  private active = new Map<string, SpeechBinding & { watching: () => boolean }>()
+  private ended = new Map<string, SpeechBinding & { expires: number }>()
+
+  issue(ip: string, origin: string, watching: () => boolean) {
     const token = randomBytes(24).toString('base64url')
-    this.active.add(token)
+    this.active.set(token, { ip, origin, watching })
     return token
   }
   close(token: string, now: number) {
-    if (!this.active.delete(token)) return
+    const grant = this.active.get(token)
+    this.active.delete(token)
+    if (!grant?.watching()) return
     if (this.ended.size >= 2048) this.ended.delete(this.ended.keys().next().value!)
-    this.ended.set(token, now + 60_000)
+    this.ended.set(token, { ip: grant.ip, origin: grant.origin, expires: now + 60_000 })
   }
-  allows(token: string | string[] | undefined, now: number) {
-    return typeof token === 'string' && (this.active.has(token) || (this.ended.get(token) ?? 0) > now)
+  allows(token: string | string[] | undefined, ip: string, origin: string | undefined, now: number) {
+    if (typeof token !== 'string' || token.length !== 32 || !origin) return false
+    const grant = this.active.get(token) ?? this.ended.get(token)
+    if (!grant || grant.ip !== ip || grant.origin !== origin) return false
+    return 'watching' in grant ? grant.watching() : grant.expires > now
   }
   prune(now: number) {
-    for (const [key, expires] of this.ended) {
-      if (expires > now) break
+    for (const [key, grant] of this.ended) {
+      if (grant.expires > now) break
       this.ended.delete(key)
     }
   }

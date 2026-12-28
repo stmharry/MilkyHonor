@@ -512,3 +512,47 @@ test('muting while awaiting an autoplay gesture discards pending audio and remov
   assert.equal(playing.length, 0)
   assert.deepEqual(spoken, [])
 })
+
+for (const length of [undefined, '1']) {
+  test('TV caps streamed audio with ' + (length ? 'an inaccurate' : 'no') + ' length header', async (t) => {
+    const cancelled = t.mock.fn()
+    const headers = new Headers({ 'Content-Type': 'audio/mpeg', 'X-Voice': fishLabel })
+    if (length) headers.set('Content-Length', length)
+    const response = new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(512 * 1024))
+        controller.enqueue(new Uint8Array(1))
+      },
+      cancel: cancelled,
+    }), { headers })
+    const { say, audio, spoken, playing } = client(t, response)
+    const decode = t.mock.method(audio, 'decodeAudioData')
+    say('Tower')
+    await setImmediate()
+    assert.equal(cancelled.mock.callCount(), 1)
+    assert.equal(decode.mock.callCount(), 0)
+    assert.equal(playing.length, 0)
+    assert.deepEqual(spoken, ['Tower. Call'])
+  })
+}
+
+test('TV sends exactly the received bytes to the decoder at the transfer limit', async (t) => {
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(512 * 1024 - 1))
+      controller.enqueue(Uint8Array.of(17))
+      controller.close()
+    },
+  }), { headers: { 'Content-Type': 'audio/mpeg', 'X-Voice': fishLabel } })
+  const { say, audio, playing } = client(t, response)
+  let data: Uint8Array | undefined
+  t.mock.method(audio, 'decodeAudioData', async (buffer: ArrayBuffer) => {
+    data = new Uint8Array(buffer)
+    return { duration: 2 }
+  })
+  say('Tower')
+  await setImmediate()
+  assert.equal(data?.length, 512 * 1024)
+  assert.equal(data?.at(-1), 17)
+  assert.equal(playing.length, 1)
+})

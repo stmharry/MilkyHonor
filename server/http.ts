@@ -15,6 +15,7 @@ import { MatchHistory } from './history.ts'
 import { saveMatch } from './history-match.ts'
 import { HistoryFeeds } from './history-http.ts'
 import { readLine, SpeechCache } from './tts.ts'
+import { maxSpeechBytes, readSpeechBody } from './speech-body.ts'
 import { acceptsGzip, StaticCache } from './static-cache.ts'
 
 export { allowedHost, allowedOrigin, clientIp } from './access.ts'
@@ -67,6 +68,8 @@ async function serve(
 ) {
   const { policy, tokens } = access
   const fail = (status: number) => {
+    // Do not wait for the rest of a rejected or expired upload on keep-alive.
+    if (!req.complete) res.setHeader('Connection', 'close')
     res.writeHead(status).end()
     req.resume()
   }
@@ -111,18 +114,15 @@ async function serve(
       return fail(405)
     }
     const token = req.headers['x-tts-token']
-    if (policy.isPublic && (!origin || !tokens.allows(token, performance.now()))) return fail(403)
+    const ip = clientIp(req, policy.fly)
+    if (policy.isPublic && !tokens.allows(token, ip, origin, performance.now())) return fail(403)
     if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
       return fail(415)
-    if (Number(req.headers['content-length']) > 2048) return fail(413)
-    const status = access.speech.check(clientIp(req, policy.fly))
+    if (Number(req.headers['content-length']) > maxSpeechBytes) return fail(413)
+    const status = access.speech.check(ip)
     if (status) return fail(status)
-    let raw = ''
-    req.setEncoding('utf8')
-    for await (const part of req.iterator({ destroyOnReturn: false })) {
-      raw += part
-      if (Buffer.byteLength(raw) > 2048) return fail(413)
-    }
+    const raw = await readSpeechBody(req)
+    if (typeof raw !== 'string') return fail(raw)
     let line
     try {
       line = readLine(JSON.parse(raw))
@@ -131,7 +131,7 @@ async function serve(
     }
     if (!line) return fail(400)
     // A slow upload can outlive the disconnect grace period.
-    if (policy.isPublic && !tokens.allows(token, performance.now())) return fail(403)
+    if (policy.isPublic && !tokens.allows(token, ip, origin, performance.now())) return fail(403)
     try {
       const { voice, bytes } = await speech.say(line)
       res
@@ -322,12 +322,17 @@ export function createHost(
   }
   const assets = new StaticCache()
   const reports = new HistoryFeeds(history)
-  const rooms = new Rooms(factory, (frame, timeline, seats) => {
-    const match = saveMatch(frame, timeline, seats, Date.now())
-    if (match) history.add(match)
-  }, { maxRooms: policy.maxRooms, maxPerIp: policy.isPublic ? 3 : undefined })
+  const rooms = new Rooms(
+    factory,
+    (frame, timeline, seats) => {
+      const match = saveMatch(frame, timeline, seats, Date.now())
+      if (match) history.add(match)
+    },
+    { maxRooms: policy.maxRooms, maxPerIp: policy.isPublic ? 3 : undefined },
+  )
   const ticks = roomTimer((now) => rooms.update(now))
-  const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000 }, (req, res) => {
+  const timeouts = { headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 1000 }
+  const server = createServer(timeouts, (req, res) => {
     serve(req, res, dist, rooms, speech, reports, access, assets).catch(() => {
       if (!res.headersSent) res.writeHead(404)
       res.end()
@@ -375,7 +380,6 @@ export function createHost(
     req.socket.setNoDelay(true)
     sockets.handleUpgrade(req, socket, head, (ws) => {
       host.active++
-      const ttsToken = policy.isPublic ? access.tokens.issue() : undefined
       let blocked = false
       const peer: Peer = {
         ip,
@@ -390,6 +394,9 @@ export function createHost(
         },
         close: () => ws.close(4001, 'Replaced'),
       }
+      const ttsToken = policy.isPublic && req.headers.origin
+        ? access.tokens.issue(ip, req.headers.origin, () => rooms.spectating(peer))
+        : undefined
       const state = { pong: true, active: now, peer }
       clients.set(ws, state)
       // Leave headroom for action edges during a 120 Hz stick drag.
@@ -415,7 +422,7 @@ export function createHost(
         rooms.disconnect(peer, closed)
         ticks.refresh()
       })
-      if (ttsToken) peer.send(JSON.stringify({ type: 'hello', ttsToken }))
+      if (policy.isPublic) peer.send(JSON.stringify({ type: 'hello', ttsToken }))
       // A blocked spectator can miss the last lobby or post-game packet,
       // when there may be no more physics ticks to trigger a retry.
       socket.on('drain', () => {

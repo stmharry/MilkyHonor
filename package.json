@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.5.7",
+  "version": "2.5.8",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -24,6 +24,7 @@
     "test:map-review": "node --import tsx scripts/map-review.mjs",
     "test:first-contact": "node --import tsx scripts/first-contact.mjs",
     "test:bounties": "node --import tsx scripts/bounties.mjs",
+    "test:private-host": "node scripts/private-host.mjs",
     "test:public-tv": "node --import tsx scripts/public-tv.mjs",
     "test:browser": "node --import tsx scripts/smoke.mjs",
     "test:art": "node scripts/studio.mjs && node scripts/field.mjs",
@@ -63,7 +64,7 @@
     "test:broadcast": "node --import tsx scripts/broadcast.mjs",
     "test:host": "node --test scripts/host.test.mjs",
     "test:rooms": "node --import tsx scripts/room-probe.mjs",
-    "test:voices": "node scripts/speech.mjs",
+    "test:voices": "node --import tsx scripts/speech.mjs",
     "test:finale": "node --import tsx scripts/finale.mjs",
     "package:lan": "node scripts/kit.mjs",
     "measure:deadlines": "node --import tsx scripts/deadlines.mjs",

@@ -41,8 +41,8 @@ async function fixture(t: TestContext, fly = true, max = '') {
   const addr = game.server.address()
   assert(addr && typeof addr !== 'string')
   const base = 'http://127.0.0.1:' + addr.port
-  const connect = async (address = ip) => {
-    const ws = new WebSocket(base.replace('http:', 'ws:') + '/ws', { origin: pages, headers: proxy(address) })
+  const connect = async (address = ip, origin = pages) => {
+    const ws = new WebSocket(base.replace('http:', 'ws:') + '/ws', { origin, headers: proxy(address) })
     const [data] = await once(ws, 'message', { signal: AbortSignal.timeout(3000) })
     const hello = JSON.parse(data.toString())
     assert.equal(hello.type, 'hello')
@@ -61,6 +61,15 @@ async function fixture(t: TestContext, fly = true, max = '') {
       body: JSON.stringify({ text: 'Opening', lang: 'en' }),
     })
   return { base, connect, post, calls: () => calls }
+}
+
+async function watch(ws: WebSocket, delay = 0) {
+  const reply = once(ws, 'message', { signal: AbortSignal.timeout(3000) })
+  ws.send(JSON.stringify({ v: VERSION, type: 'spectate', delay }))
+  const [packet] = await reply
+  const response = JSON.parse(packet.toString())
+  assert.equal(response.type, 'watch')
+  assert.equal(response.delay, delay)
 }
 
 test('public mode trusts only explicit host names and has separate LAN room defaults', () => {
@@ -95,6 +104,7 @@ test('the Fly header is accepted only at a trusted edge and must contain one val
   })
   assert.equal(clientIp(req('  ' + ip + ' '), true), ip)
   assert.equal(clientIp(req('2001:0db8:0:0:0:0:0:3'), true), other)
+  assert.equal(clientIp(req('::ffff:' + ip), true), ip)
   assert.equal(clientIp(req(ip), false), '127.0.0.1')
   for (const value of ['', ip + ', ' + other, 'bad', [ip, other], 'fe80::1%eth0'])
     assert.equal(clientIp(req(value), true), '127.0.0.1')
@@ -102,21 +112,25 @@ test('the Fly header is accepted only at a trusted edge and must contain one val
 
 test('a closed TV has exactly one minute to finish, even before the next heartbeat', () => {
   const tokens = new SpeechTokens()
-  const first = tokens.issue()
-  const live = tokens.issue()
+  const first = tokens.issue(ip, pages, () => true)
+  const live = tokens.issue(other, pages, () => true)
   tokens.close(first, 5)
   tokens.close(first, 6)
-  assert(tokens.allows(first, 60_004))
-  assert(!tokens.allows(first, 60_005))
+  assert(tokens.allows(first, ip, pages, 60_004))
+  assert(!tokens.allows(first, other, pages, 60_004))
+  assert(!tokens.allows(first, ip, 'https://' + primary, 60_004))
+  assert(!tokens.allows(first, ip, pages, 60_005))
   tokens.prune(60_005)
-  assert(!tokens.allows(first, 60_006))
-  assert(tokens.allows(live, 60_006))
+  assert(!tokens.allows(first, ip, pages, 60_006))
+  assert(tokens.allows(live, other, pages, 60_006))
 })
 
 test('public TV needs both the origin and the WebSocket greeting before any synthesis', async (t) => {
   const { base, post, connect, calls } = await fixture(t, false)
   const { ws, token } = await connect()
   assert.notEqual((await connect()).token, token)
+  assert.equal((await post(token, pages)).status, 403)
+  await watch(ws)
   const preflight = await fetch(base + '/tts', { method: 'OPTIONS', headers: { origin: pages } })
   assert.equal(preflight.status, 204)
   assert.match(preflight.headers.get('access-control-allow-headers')!, /X-TTS-Token/i)
@@ -134,7 +148,30 @@ test('public TV needs both the origin and the WebSocket greeting before any synt
   assert.equal(calls(), 1)
   ws.close()
   await once(ws, 'close')
-  assert.equal((await post(token, base)).status, 200)
+  assert.equal((await post(token, pages)).status, 200)
+  assert.equal((await post(token, base)).status, 403)
+})
+
+test('speech stays on the same Fly address and browser origin, and leave ends the grant', async (t) => {
+  const { base, connect, post, calls } = await fixture(t)
+  const { ws, token } = await connect(ip, base)
+  await watch(ws, 10)
+  assert.equal((await post(token, pages)).status, 403)
+  assert.equal((await post(token, base, other)).status, 403)
+  assert.equal(calls(), 0)
+  assert.equal((await post(token, base, '::ffff:' + ip)).status, 200)
+  assert.equal(calls(), 1)
+  ws.send(JSON.stringify({ v: VERSION, type: 'leave' }))
+  const ack = once(ws, 'pong', { signal: AbortSignal.timeout(3000) })
+  ws.ping()
+  await ack
+  assert.equal((await post(token, base)).status, 403)
+  ws.close()
+  await once(ws, 'close')
+  assert.equal((await post(token, base)).status, 403)
+  const replacement = await connect(other, base)
+  await watch(replacement.ws)
+  assert.equal((await post(replacement.token, base, other)).status, 200)
 })
 
 test('public directory and HTML expose only public addresses and expected browser policies', async (t) => {
@@ -174,8 +211,9 @@ test('public directory and HTML expose only public addresses and expected browse
 
 test('Fly visitors have separate speech and directory limits, independent of open connections', async (t) => {
   const { base, post, connect } = await fixture(t)
-  const { token } = await connect()
+  const { ws, token } = await connect()
   const second = await connect(other)
+  await Promise.all([watch(ws), watch(second.ws)])
   const speech = await Promise.all(Array.from({ length: 13 }, () => post(token, pages)))
   assert.equal(speech.filter((r) => r.status === 200).length, 12)
   assert.equal(speech.filter((r) => r.status === 429).length, 1)
@@ -191,7 +229,7 @@ test('Fly visitors have separate speech and directory limits, independent of ope
 })
 
 test('Fly visitors can fill 16 sockets, create only three rooms, then reclaim a closed socket', async (t) => {
-  const { connect, base } = await fixture(t, true, '4')
+  const { connect, post, base } = await fixture(t, true, '4')
   const seats = await Promise.all(Array.from({ length: 16 }, () => connect()))
   await assert.rejects(connect(), /429/)
   const next = await connect(other)
@@ -210,6 +248,7 @@ test('Fly visitors can fill 16 sockets, create only three rooms, then reclaim a 
     return reply.type === 'error' ? reply.code : reply.type
   }
   for (const seat of seats.slice(0, 3)) assert.equal(await create(seat.ws), 'room')
+  assert.equal((await post(seats[0].token, pages)).status, 403)
   assert.equal(await create(seats[3].ws), 'rate')
   assert.equal(await create(next.ws), 'room')
   assert.equal(await create(seats[3].ws), 'full')

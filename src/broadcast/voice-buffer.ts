@@ -1,3 +1,4 @@
+import { responseBytes } from './response.ts'
 import type { Lang } from '../sim/types.ts'
 import type { Mood, Speaker } from './types.ts'
 
@@ -63,18 +64,12 @@ export class VoiceBuffer {
       body,
       signal,
     })
+    const data = await responseBytes(response, 'audio/mpeg', 512 * 1024, signal)
     signal.throwIfAborted()
-    if (
-      !response.ok ||
-      response.headers.get('content-type')?.split(';')[0] !== 'audio/mpeg' ||
-      Number(response.headers.get('content-length')) > 524288
-    )
-      throw Error()
+    if (!data.byteLength) throw Error()
     const voice = response.headers.get('x-voice')?.trim() || undefined
     const fish = !!voice?.startsWith('fish:')
-    const data = await response.arrayBuffer()
-    if (!data.byteLength || data.byteLength > 524288 || signal.aborted) throw Error()
-    const decoded = await audio.decodeAudioData(data)
+    const decoded = await audio.decodeAudioData(data.buffer.slice(0, data.byteLength))
     signal.throwIfAborted()
     if (!(decoded.duration > 0 && decoded.duration <= 75)) throw Error()
     const bytes = decoded.length * decoded.numberOfChannels * Float32Array.BYTES_PER_ELEMENT

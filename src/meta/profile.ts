@@ -180,12 +180,12 @@ function valid(v: unknown): v is Save {
         g,
         ['build', 'runes', 'skin', ...['accessory', 'preset'].filter((k) => Object.hasOwn(g, k))],
       ) ||
-      ('preset' in g && !uint(g.preset, buildPresets(hero as HeroId).length - 1)) ||
+      (Object.hasOwn(g, 'preset') && !uint(g.preset, buildPresets(hero as HeroId).length - 1)) ||
       !validBuild(g.build) ||
       !validRunes(g.runes) ||
       !contains(SKINS, g.skin) ||
       !owned.includes(g.skin) ||
-      ('accessory' in g && (!contains(ACCESSORIES, g.accessory) || !owned.includes(g.accessory)))
+      (Object.hasOwn(g, 'accessory') && (!contains(ACCESSORIES, g.accessory) || !owned.includes(g.accessory)))
     )
       return false
   }
@@ -193,7 +193,7 @@ function valid(v: unknown): v is Save {
 }
 
 export function decode(raw: string): Save | undefined {
-  if (raw.length > MAX_BYTES) return
+  if (raw.length > MAX_BYTES || new TextEncoder().encode(raw).byteLength > MAX_BYTES) return
   try {
     const data: unknown = JSON.parse(raw)
     if (valid(data)) return data

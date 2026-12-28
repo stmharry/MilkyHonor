@@ -37,8 +37,25 @@ test('invalid or private addresses cannot be saved or shared', () => {
     'host#test',
     '//host',
     'a b',
+    'host/\u202epath',
+    'host/path\u0000',
+    'host/\n',
+    'host/' + 'a'.repeat(2049),
+    'host/' + 'é'.repeat(400),
   ]) {
     assert.throws(() => endpoint(lan, input), /address/, input)
+  }
+})
+
+test('explicit server links display one canonical target or require a fresh address', () => {
+  const saved = 'wss://saved.test/ws'
+  for (const page of [lan, pages]) {
+    const link = new URL('?room=0012&server=wss%3A%2F%2FRoom.Test%3A443', page)
+    assert.deepEqual(lobbyEntry(link, saved), { code: '0012', address: 'wss://room.test/ws', custom: true })
+    for (const query of ['server=', 'server=x.test&server=y.test', 'server=wss://name@x.test', 'server=host%0a']) {
+      const entry = lobbyEntry(new URL('?room=0012&' + query, page), saved)
+      assert.deepEqual(entry, { code: '0012', address: '', custom: true })
+    }
   }
 })
 

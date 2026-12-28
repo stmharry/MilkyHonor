@@ -1,3 +1,4 @@
+import { responseBytes } from './response.ts'
 import { endpoint } from '../ui/lobby/address.ts'
 import { isSavedMatch, isHistoryList, isPartyBoard } from './history-valid.ts'
 import type { HistoryList, PartyBoard, SavedMatch } from './history.ts'
@@ -15,41 +16,8 @@ async function readJson(url: string, signal: AbortSignal): Promise<unknown> {
     referrerPolicy: 'no-referrer',
     signal,
   })
-  const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
-  if (
-    signal.aborted ||
-    response.status !== 200 ||
-    response.redirected ||
-    type !== 'application/json' ||
-    !response.body ||
-    Number(response.headers.get('content-length')) > maxBytes
-  ) {
-    void response.body?.cancel().catch(() => {})
-    throw Error('Invalid response')
-  }
-
-  // Content-Length may be absent or describe compressed bytes. Count the
-  // actual stream before decoding, including chunks that split a UTF-8 character.
-  const reader = response.body.getReader()
-  const cancel = () => void reader.cancel().catch(() => {})
-  signal.addEventListener('abort', cancel)
-  try {
-    const bytes = new Uint8Array(maxBytes)
-    let size = 0
-    while (true) {
-      const { value, done } = await reader.read()
-      if (signal.aborted) throw Error('Cancelled')
-      if (done) break
-      if (size + value.byteLength > maxBytes) throw Error('Response too large')
-      bytes.set(value, size)
-      size += value.byteLength
-    }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size)))
-  } finally {
-    signal.removeEventListener('abort', cancel)
-    cancel()
-    reader.releaseLock()
-  }
+  const bytes = await responseBytes(response, 'application/json', maxBytes, signal)
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
 }
 
 export class PartyApi {

@@ -7,7 +7,7 @@ import type { Soundtrack } from '../view/music.ts'
 import type { Surface } from '../view/surface.ts'
 import type { Room } from '../net/api.ts'
 import { Watch } from '../net/watch.ts'
-import { endpoint, isPages, roomCode } from '../ui/lobby/address.ts'
+import { endpoint, isPages, roomCode, suppliedServer } from '../ui/lobby/address.ts'
 import { words } from '../ui/lobby/words.ts'
 import { initialBroadcastState, type BroadcastActions, type Delay, type Portrait, type Timeline } from './types.ts'
 import { Desk, readBoothStyle, type DeskState } from './desk.ts'
@@ -62,9 +62,10 @@ export class Broadcast {
     const p = page()
     const query = p.searchParams
     const pin = direct ? query.get('room') : null
-    const custom = isPages(p) || query.has('server')
-    let address = custom ? (query.get('server') ?? '') : ''
-    if (!address && custom) {
+    const supplied = suppliedServer(p)
+    const custom = isPages(p) || supplied !== undefined
+    let address = supplied ?? ''
+    if (supplied === undefined && custom) {
       try {
         address = localStorage.getItem(key) ?? ''
       } catch {

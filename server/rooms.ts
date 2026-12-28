@@ -367,6 +367,9 @@ export class Rooms {
   ) {
     this.factory = factory
   }
+  spectating(peer: Peer) {
+    return this.audience.has(peer)
+  }
   linked(peer: Peer) {
     return this.links.has(peer) || this.audience.has(peer)
   }

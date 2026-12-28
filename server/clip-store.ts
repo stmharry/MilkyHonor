@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { constants } from 'node:fs'
+import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, readdir, rename, unlink, type FileHandle } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
@@ -20,6 +20,18 @@ async function inspect(path: string) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
+}
+
+function unchanged(before: Stats, after: Stats) {
+  return (
+    after.isFile() &&
+    after.nlink === 1 &&
+    after.dev === before.dev &&
+    after.ino === before.ino &&
+    after.size === before.size &&
+    after.mtimeMs === before.mtimeMs &&
+    after.ctimeMs === before.ctimeMs
+  )
 }
 
 // Check parents before creating anything so even a missing cache below a
@@ -97,12 +109,25 @@ export class ClipStore {
     if (!info?.isFile() || info.nlink !== 1) return
     const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     try {
-      const { size, dev, ino } = await file.stat()
-      if (dev !== info.dev || ino !== info.ino) return
+      const opened = await file.stat()
+      if (!unchanged(info, opened)) return
+      const { size } = opened
       let bytes: Buffer | undefined
       if (valid) {
-        if (size <= Math.min(maxClip, this.capacity)) bytes = await file.readFile()
-        if (!bytes || !valid(bytes)) {
+        if (size <= Math.min(maxClip, this.capacity)) {
+          bytes = Buffer.alloc(size)
+          let offset = 0
+          while (offset < size) {
+            const { bytesRead } = await file.read(bytes, offset, size - offset, offset)
+            if (!bytesRead) return
+            offset += bytesRead
+          }
+          if (!unchanged(opened, await file.stat())) return
+        }
+        const accepted = bytes && valid(bytes)
+        // Validation may outlive the directory entry we opened.
+        if (!unchanged(opened, await lstat(path))) return
+        if (!accepted) {
           await unlink(path)
           this.forget(name)
           return
