@@ -1,1 +1,0 @@
-export{t as Panels}from"./panels-B-Pt2QAU.js";
