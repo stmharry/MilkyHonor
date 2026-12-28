@@ -11,7 +11,7 @@ import { Game } from '../src/sim/game.ts'
 import { heroes } from '../src/sim/heroes.ts'
 import { itemList } from '../src/sim/items.ts'
 import { roles } from '../src/ui/words.ts'
-import { chooseField } from './fields.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 import { mobile, until, watchSeat } from './party-engine.mjs'
 import { playTest } from './play-test.mjs'
 import { rotateCheck } from './rotation.mjs'
@@ -130,9 +130,7 @@ async function draft({ page, shot, tap }, lang, mouse, label) {
   })
 
   await page.locator('[data-account-chip][data-phase=synced]').waitFor()
-  const locale = '[data-lang=' + lang + ']'
-  if (await page.locator(locale).isVisible()) await tap(locale)
-  else await chooseField(page.locator('[name=home-language]'), lang)
+  await setHomeLanguage(page, lang)
   await tap('#menu [data-act=draft]')
   await tap('[data-queue-find]:enabled')
   await page.locator('[data-queue-accept]:enabled').waitFor({ timeout: 25_000 })

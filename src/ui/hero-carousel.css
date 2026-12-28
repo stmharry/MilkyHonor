@@ -1,0 +1,155 @@
+/* Home supplies the same bounds as the showcase. Leave the model exposed
+   to its own spin / salute handlers everywhere except the three targets. */
+.hero-carousel {
+  position: absolute;
+  pointer-events: none;
+  container-type: size;
+}
+.hero-carousel .hero-peek {
+  --peek: clamp(var(--tap), min(17cqw, 36cqh), 104px);
+  position: absolute;
+  top: clamp(0px, 50% - var(--peek) / 2, 100% - var(--tap) - var(--peek));
+  width: var(--peek);
+  height: var(--peek);
+  border-radius: 50%;
+  pointer-events: auto;
+  opacity: 0.68;
+  transition: opacity 150ms ease;
+}
+.hero-peek[data-step='-1'] {
+  left: 0;
+  --inward: to right;
+}
+.hero-peek[data-step='1'] {
+  right: 0;
+  --inward: to left;
+}
+.hero-medallion {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  padding: 2px;
+  background: var(--ui-brass-grad);
+  box-shadow: 0 2px 6px var(--ui-backdrop);
+  pointer-events: none;
+}
+.hero-medallion img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  border: 2px solid var(--ui-well);
+  background: radial-gradient(ellipse at 50% 72%, var(--team), var(--ui-well) 88%);
+  object-fit: cover;
+}
+.hero-peek .hero-medallion {
+  transform: scale(0.89);
+  mask-image: linear-gradient(var(--inward), transparent, black 41%);
+  transition: transform 150ms ease;
+}
+@media (orientation: portrait) {
+  /* Give broad shoulders room next to the edge portraits. */
+  #menu[data-hero='sigma'] .hero-peek {
+    --peek: clamp(var(--tap), 13cqw, 84px);
+    top: 58%;
+  }
+}
+@media (hover: hover) {
+  .hero-carousel .hero-peek:hover {
+    opacity: 1;
+  }
+  .hero-peek:hover .hero-medallion {
+    transform: scale(1);
+  }
+}
+.hero-peek:is(:focus-visible, [data-pad-focus], :active) {
+  opacity: 1;
+}
+.hero-peek:is(:focus-visible, [data-pad-focus], :active) .hero-medallion {
+  mask-image: none;
+  transform: scale(1);
+}
+.hero-carousel.is-scrubbing .hero-peek {
+  opacity: 0.28;
+}
+
+.hero-carousel [data-hero-scrub] {
+  position: absolute;
+  inset: auto 0 0;
+  height: max(var(--tap), 25%);
+  pointer-events: auto;
+  cursor: ew-resize;
+  touch-action: pan-y pinch-zoom;
+}
+#menu .hero-carousel .scrollcast {
+  --pitch: clamp(var(--tap), 16cqw, 84px);
+  position: absolute;
+  inset: auto 0 0;
+  margin-inline: auto;
+  max-width: calc(9 * var(--pitch));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 4px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, black 17%, black 83%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 125ms ease-out;
+}
+#menu .hero-carousel.is-scrubbing .scrollcast {
+  opacity: 1;
+}
+.hero-carousel .scrollcast b {
+  max-width: 88%;
+  background: var(--ui-glass-pill);
+  border: 1px solid var(--ui-rule);
+  border-radius: var(--ui-pill-radius);
+  padding: 3px var(--pad-sm);
+  font: 800 clamp(12px, 3.6cqw, 18px) / 1.25 var(--display);
+  color: var(--ui-gold);
+  text-align: center;
+}
+.hero-reel {
+  width: var(--pitch);
+  height: var(--pitch);
+  position: relative;
+  flex: none;
+}
+.hero-reel > span {
+  position: absolute;
+  inset: 0;
+  transform: translateX(calc(var(--slot) * 100%));
+  padding: 4px;
+}
+.hero-carousel .scrollcast::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--pitch) + 8px);
+  background: var(--ui-glass-pill);
+  border-block: 1px solid var(--ui-rule);
+}
+.hero-carousel .scrollcast::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: calc(50% - var(--pitch) / 2);
+  width: var(--pitch);
+  height: var(--pitch);
+  box-sizing: border-box;
+  border: 2px solid var(--ui-gold);
+  border-radius: 50%;
+  box-shadow:
+    0 0 12px var(--ui-rule),
+    inset 0 0 0 2px var(--ui-well);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-carousel .hero-peek,
+  .hero-peek .hero-medallion,
+  #menu .hero-carousel .scrollcast {
+    transition: none;
+  }
+}

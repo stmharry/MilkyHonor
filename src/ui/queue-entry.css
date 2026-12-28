@@ -1,72 +1,78 @@
-/* Reserve a row inside the cards so a reconnect never covers the gallery or tools. */
-.playbook:has([data-queue-resume]) {
-  grid-template-rows: max(var(--tap), 7dvh) minmax(var(--tap), 1.2fr) minmax(var(--tap), 1fr) minmax(
-      var(--tap),
-      0.55fr
-    );
-  gap: clamp(4px, 1.4dvh, 18px);
-}
-.playbook [data-queue-resume] {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55em;
-  font: 750 clamp(12px, min(6.2cqw, 3.1dvh), 30px)/1.15 var(--body);
-}
-.playbook [data-queue-resume] svg {
-  width: 1.35em;
-  height: 1.35em;
-}
-@media (max-height: 360px), (orientation: portrait) {
-  .playbook:has([data-queue-resume]) {
-    grid-template-rows: var(--tap) minmax(var(--tap), 1fr) minmax(var(--tap), 1.1fr) minmax(
-        var(--tap),
-        0.62fr
-      );
-    gap: 4px;
-  }
-  .playbook:has([data-queue-resume]) .battle-seal {
-    display: none;
-  }
-  .playbook:has([data-queue-resume]) .entry-battle {
-    align-items: center;
-  }
-  .playbook:has([data-queue-resume]) .entry-copy {
-    margin-bottom: 0;
-    gap: 1px;
-  }
-}
-
-/* Leave Solo in the same keyboard and controller path on every map. */
-.aram-actions {
-  display: contents;
-}
-.hub-actions:has([data-act='queue-aram']) {
-  gap: clamp(5px, 1vw, 18px);
-}
+/* The selection is refreshed with the map settings, but shares the last
+   row with the launch controls when the screen has room for both. */
 @media (orientation: landscape) {
-  .hub-actions:has([data-act='queue-aram']) {
-    container: aram-footer / inline-size;
-    grid-template-columns: 1fr 1.08fr 1.18fr 0.8fr 1.21fr;
+  .battlefields {
+    position: relative;
+    --launch-width: 46%;
   }
-  .hub-actions:has([data-act='queue-aram']) button {
-    font-size: clamp(12px, 1.91cqw, 27px);
-    gap: 0.32em;
+  .hub-options .ui-segmented {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: calc(100% - var(--launch-width) - clamp(8px, 1.6vw, 30px));
+    height: var(--action-height);
   }
-  .hub-actions:has([data-act='queue-aram']) .ui-btn--hero {
-    font-size: clamp(13px, 2.04cqw, 30px);
+  .hub-actions {
+    justify-self: end;
+    width: var(--launch-width);
   }
 }
-@container aram-footer (width < 720px) {
-  #menu .hub-actions button svg {
-    display: none;
-  }
+.hub-options .ui-segmented,
+.hub-actions {
+  font-size: clamp(14px, min(1.68vw, 3.85dvh), 26px);
+}
+.hub-actions {
+  display: grid;
+  container: hub-actions / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pad-sm);
+}
+.hub-actions:has([data-act='party-aram']) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.85fr);
+}
+.hub-options .ui-segmented button,
+.hub-actions button {
+  gap: 0.32em;
+  padding: 0 0.2em;
+  white-space: nowrap;
+  border-radius: var(--ui-radius);
+}
+.hub-options .ui-segmented svg {
+  width: 1em;
+  height: 1em;
+  color: var(--ui-jade);
+}
+.hub-actions button svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+.hub-actions .launch {
+  font-size: clamp(16px, min(2.28vw, 4.96dvh), 36px);
+  background: var(--ui-primary);
+  box-shadow: var(--ui-primary-shadow);
 }
 @media (orientation: portrait) {
-  .hub-actions:has([data-act='queue-aram']) .launch {
-    grid-column: auto;
-  }
-  .aram-actions [data-act='queue-aram'] {
+  .hub-options .ui-segmented {
     grid-column: 1 / -1;
+  }
+  .hub-options .ui-segmented,
+  .hub-actions {
+    font-size: clamp(14px, 3.8vw, 20px);
+  }
+  .hub-actions {
+    min-height: clamp(var(--tap), 6.3dvh, 68px);
+  }
+  .hub-actions .launch {
+    font-size: clamp(16px, 4.7vw, 24px);
+  }
+}
+@media (orientation: landscape) and (max-width: 720px), (max-width: 380px) {
+  .hub-options .ui-segmented svg {
+    display: none;
+  }
+}
+@container hub-actions (width < 235px) {
+  .hub-actions button svg {
+    display: none;
   }
 }

@@ -1,4 +1,5 @@
 import { hostRoom } from './match-hub.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 // Exercise the production client and real socket orders. Only the loopback
 // match supplies gold and puts the two test heroes in melee range.
 import assert from 'node:assert/strict'
@@ -24,7 +25,7 @@ await playTest('vamp', async ({ page, out, tap, ready, resize }) => {
     await page.screenshot({ path: join(out, name + '.png'), animations: 'disabled', scale: 'css' })
   }
   const seat = watchSeat(page)
-  await tap('[data-lang=' + language + ']')
+  await setHomeLanguage(page, language)
   await hostRoom(page, 'duel', '小滿')
   await page.locator('.ml-code b').waitFor()
   await tap(button)

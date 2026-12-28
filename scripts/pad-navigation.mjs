@@ -1,4 +1,4 @@
-import { openPractice } from './match-hub.mjs'
+import { HERO_IDS } from '../src/sim/types.ts'
 import { fieldValue, options as fieldOptions, fieldOn } from './fields.mjs'
 // Exercise the production browser UI from Gamepad API samples. The only
 // keyboard input here is actual text, after pressing A on its edit box.
@@ -14,6 +14,25 @@ await playTest(
     const check = async (scope, name) => {
       await checkLegend(page, scope)
       await shot(name)
+    }
+    const cycleHeroes = async (focus, forward, reverse) => {
+      const first = await page.locator('#menu').getAttribute('data-hero')
+      const index = HERO_IDS.indexOf(first)
+      assert.ok(index >= 0)
+      const layout = await page.locator('#menu .pad-badge').getAttribute('data-layout')
+      const shoulders = ['left', 'right'].includes(layout) ? 'SL/SR' : 'L/R'
+      const expectHero = async (hero) => {
+        await wait(`#menu[data-hero="${hero}"] ${focus}[data-pad-focus]:focus`)
+        assert.equal(await page.locator('[data-pad-focus]').count(), 1)
+        assert.equal(
+          await page.locator('.pad-legend kbd').nth(1).textContent(),
+          focus.startsWith('.hero-peek') ? '←→' : shoulders,
+        )
+      }
+      await forward()
+      await expectHero(HERO_IDS[(index + 1) % HERO_IDS.length])
+      await reverse()
+      await expectHero(first)
     }
     const next = async (selector, button = 15) => {
       await move(selector)
@@ -55,9 +74,31 @@ await playTest(
     assert.equal(await page.locator('#menu [data-act=battlefields][data-pad-focus]').count(), 0)
     await move('[data-act=settings]')
     await check('#menu', 'home')
+    await cycleHeroes('[data-act=settings]', () => press(5), () => press(4))
+    for (const step of [-1, 1]) {
+      const peek = `.hero-peek[data-step="${step}"]`
+      await move(peek)
+      await cycleHeroes(peek, () => press(15), () => press(14))
+      await press(step < 0 ? 12 : 13)
+      assert.equal(await page.locator(peek + '[data-pad-focus]').count(), 0)
+    }
+    await move('[data-act=skills]')
+    await press(3)
+    await wait('dialog.prompt[open] .skill-row')
+    await back()
+    await wait('#menu [data-act=skills][data-pad-focus]')
+    for (const selector of ['#menu [data-account-chip]', '#menu .funds']) {
+      if (await page.locator(selector).isVisible()) await move(selector)
+    }
     for (const lang of ['en', 'cn', 'tw']) {
-      await click('[data-lang=' + lang + ']')
-      await wait('[data-lang=' + lang + '][aria-pressed=true][data-pad-focus]')
+      await click('[data-act=settings]')
+      await wait('.preferences [data-settings-tab=audio][data-pad-focus]')
+      await press(5)
+      await move('[data-locale]')
+      await press(15)
+      assert.equal(await fieldValue(page.locator('[data-locale]')), lang)
+      await back()
+      await wait('#menu [data-act=settings][data-pad-focus]')
       assert.match(
         await page.locator('.pad-legend').innerText(),
         new RegExp({ tw: '選擇', cn: '选择', en: 'Select' }[lang]),
@@ -66,13 +107,28 @@ await playTest(
     assert.equal(await page.locator('#menu [data-mode]').count(), 0)
     await click('[data-act=battlefields]')
     await click('[data-mode=classic]')
+    await wait('[data-play-mode=solo][aria-pressed=true]')
+    await wait('.launch[data-act=play]')
     await press(5)
     await wait('[data-mode=aram][aria-pressed=true]')
+    await wait('[data-play-mode=online][aria-pressed=true]')
+    await move('[data-act=party-aram]')
+    await move('.launch[data-act=queue-aram]')
+    assert.match(await page.locator('.pad-legend').innerText(), /開始配對/)
+    assert.equal(await page.locator('.battlefields [name=difficulty]').isVisible(), false)
+    assert.equal(await page.locator('.battlefields [data-act=rooms]').count(), 0)
+    await click('[data-play-mode=custom]')
+    await wait('[data-play-mode=custom][aria-pressed=true][data-pad-focus]')
+    await move('.launch[data-act=create]')
+    assert.match(await page.locator('.pad-legend').innerText(), /建立房間/)
     await press(4)
     await wait('[data-mode=classic][aria-pressed=true]')
+    await wait('[data-play-mode=solo][aria-pressed=true]')
+    await move('.launch[data-act=play]')
+    assert.match(await page.locator('.pad-legend').innerText(), /開始對戰/)
     await next('.hub-options [name=lane]')
     await next('.hub-options [name=spell]', 1)
-    await next('.hub-options [name=difficulty]', 1)
+    await next('.battlefields [name=difficulty]', 1)
     await check('.battlefields', 'battlefields')
     await click('.hub-hero')
     await wait('dialog.mh-prep')
@@ -85,13 +141,10 @@ await playTest(
     await press(5)
     await wait('.family [data-filter]:not([data-filter=all])[aria-pressed=true]')
     await back()
-    await click('[data-act=help]')
-    await wait('dialog.prompt[open]')
-    await hold([0, 0, 0, 1])
-    assert.ok(await page.locator('dialog.prompt section').evaluate((el) => el.scrollTop > 0))
-    await back()
     await click('#menu .pad-badge')
     await wait('dialog.pad-guide')
+    const heroKeys = page.locator('.pad-guide .pad-map div', { hasText: '大廳換英雄' }).locator('kbd')
+    assert.deepEqual(await heroKeys.allTextContents(), ['L', 'R'])
     await click('[data-pad-calibrate]')
     await wait('[data-pad-lab]')
     await wait('[data-pad-prompt]')
@@ -115,7 +168,7 @@ await playTest(
     await press(1)
     assert.equal(await sound(), before)
     console.log(
-      'Home, languages, left stick, mode, spell, selectors, help, roster, mute and guide passed',
+      'Hero cycling, languages, left stick, maps, play modes, spell, roster, mute and pad guide passed',
     )
 
     await click('[data-act=settings]')
@@ -166,6 +219,8 @@ await playTest(
     await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 2)
     await wait('dialog.prompt:not(.preferences) [data-pad-focus]')
     assert.equal(await page.locator('.preferences [data-pad-focus]').count(), 0)
+    await hold([0, 0, 0, 1])
+    assert.ok(await page.locator('dialog.prompt:not(.preferences) section').evaluate((el) => el.scrollTop > 0))
     await back()
     await wait('.preferences [data-guide][data-pad-focus]')
     await press(4)
@@ -214,7 +269,9 @@ await playTest(
       'Skins, accessory preview, guide over wardrobe, builds, Arcana and ranked history passed',
     )
 
-    await openPractice(page)
+    await click('[data-act=draft]')
+    await wait('[data-queue-practice]')
+    await click('[data-queue-practice]')
     await wait('.bp .pad-badge')
     await press(5)
     await wait('.bp [data-filter]:not([data-filter=all])[aria-pressed=true]')
@@ -233,7 +290,9 @@ await playTest(
     await wait('#menu [data-act=battlefields]')
     await click('[data-act=battlefields]')
     await click('[data-mode=aram]')
-    await click('#menu .launch')
+    await click('[data-play-mode=solo]')
+    await wait('[data-play-mode=solo][aria-pressed=true][data-pad-focus]')
+    await click('#menu .launch[data-act=play]')
     await wait('.aram-draft .pad-badge')
     await next('.aram-draft [name=difficulty]', 1)
     await press(3)
@@ -304,6 +363,7 @@ await playTest(
         },
         [index, key],
       )
+    await cycleHeroes('[data-act=settings]', () => half(1, 8), () => half(0, 8))
     await half(1, 0)
     await wait('.preferences [data-settings-tab=audio][data-pad-focus]')
     await half(0, 1)
@@ -324,6 +384,7 @@ await playTest(
     ]) {
       await page.evaluate((id) => window.plug([id]), pad)
       await wait('.pad-badge[data-layout=' + layout + ']')
+      await cycleHeroes('[data-act=settings]', () => rawPress(5), () => rawPress(4))
       await rawPress(confirm)
       await wait('.preferences')
       await rawPress(5)
@@ -346,7 +407,7 @@ await playTest(
     )
 
     await move('#menu [data-act=battlefields]')
-    await tap('[data-act=help]')
+    await tap('[data-act=settings]')
     assert.equal(await page.locator('.pad-nav,.pad-legend,[data-pad-focus]').count(), 0)
     await back()
     await wait('#menu [data-act=battlefields]')

@@ -1,4 +1,5 @@
 import { openPractice } from './match-hub.mjs'
+import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 import { chooseField, fieldOn, fieldValue, noNative, options } from './fields.mjs'
@@ -43,7 +44,7 @@ await playTest(
       assert.deepEqual(issues, [], name + JSON.stringify(issues))
     }
     const popup = '.field-popup[open]'
-    await tap('[data-lang=' + lang + ']')
+    await setHomeLanguage(page, lang)
     await screen('home')
     await tap('[data-act=battlefields]')
     await tap('[data-mode=classic]')
@@ -150,6 +151,7 @@ await playTest(
     await tap('.bp [data-exit]')
     await tap('[data-act=battlefields]')
     await tap('[data-mode=aram]')
+    await setPlayMode(page, 'solo')
     await tap('[data-act=play]')
     const aramAI = find('.aram-draft [name=difficulty]')
     const hand = find('[data-aram-hero]')
@@ -164,12 +166,12 @@ await playTest(
     await press('Escape')
     await chooseField(find('.aram-draft [name=spell]'), 'heal')
     await tap('[data-aram-back]')
+    await tap('[data-act=home]')
     await tap('[data-act=rooms]')
     await find('.ml-join input').fill('0123')
     assert.equal(await find('.ml-join input').inputValue(), '0123')
     await screen('lobby')
     await tap('.ml-back')
-    await tap('[data-act=home]')
     await tap('[data-act=spectate]')
     await find('[data-cast-code]').fill('9876')
     await screen('desk')

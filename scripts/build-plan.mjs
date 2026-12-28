@@ -3,7 +3,11 @@ import assert from 'node:assert/strict'
 import { items as catalog } from '../src/sim/items.ts'
 
 await playTest('build-plan', async ({ page, tap, shot, resize, ready }) => {
-  const home = () => page.locator('[data-plan]').evaluateAll((els) => els.map((s) => s.dataset.plan))
+  const loadout = async () => {
+    await tap('#menu .tools [data-meta=prep]')
+    await page.locator('.mh-prep .six [data-slot-id]').first().waitFor()
+    return page.locator('.mh-prep .six [data-slot-id]').evaluateAll((slots) => slots.map((s) => s.dataset.slotId))
+  }
   const items = () =>
     page.locator('.mh-shelf [data-item]').evaluateAll((els) => els.map((s) => s.dataset.item))
   const planned = ['axe', 'grip', 'edge', 'sky', 'double', 'glaive']
@@ -11,8 +15,7 @@ await playTest('build-plan', async ({ page, tap, shot, resize, ready }) => {
   await tap('[data-mode=duel]')
   await tap('[data-act=home]')
   await shot('home')
-  await tap('.hero-build')
-  await page.locator('.mh-prep').waitFor()
+  await loadout()
   await tap('.slot', 1)
   await tap('[data-shift="-1"]')
   await tap('.slot', 2)
@@ -28,10 +31,12 @@ await playTest('build-plan', async ({ page, tap, shot, resize, ready }) => {
   await shot('loadout-compact')
   await resize(844, 390)
   await tap('.mh-prep .close')
-  assert.deepEqual(await home(), planned)
+  assert.deepEqual(await loadout(), planned)
+  await tap('.mh-prep .close')
   await page.reload()
   await ready()
-  assert.deepEqual(await home(), planned)
+  assert.deepEqual(await loadout(), planned)
+  await tap('.mh-prep .close')
   await tap('[data-act=battlefields]')
   await tap('[data-act=play]')
   await page.locator('.mh-wallet').waitFor()

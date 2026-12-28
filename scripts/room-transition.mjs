@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { openHub } from './match-hub.mjs'
+import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 
 if (process.env.SITE) throw Error('Room transition checks require the loopback test host')
 
 const size = [852, 393]
-const create = '.hub-actions [data-act=create]'
+const create = '.launch[data-act=create]'
 const creating = '.ml-connecting[data-transition=creating]'
 
 // Install before the first create tap, or before the invited page starts up.
@@ -66,8 +67,9 @@ async function enterRoom(page, alias) {
 await playTest(
   'room-transition',
   async ({ page, site, tap, shot, newContext, watch, ready }) => {
-    await tap('[data-lang=en]')
+    await setHomeLanguage(page, 'en')
     await openHub(page, 'duel')
+    await setPlayMode(page, 'custom')
     await page.evaluate(observeTransition, 'TableHost')
     const start = async () => {
       await tap(create)

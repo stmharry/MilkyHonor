@@ -1,4 +1,5 @@
 import { openPractice, hostRoom } from './match-hub.mjs'
+import { selectHomeHero } from './menu-actions.mjs'
 import { fieldOn } from './fields.mjs'
 // Instrument Web Audio without replacing it. A note counts only once the decoded
 // MP3 reaches a running AudioBufferSourceNode. No credentials or TTS calls.
@@ -138,7 +139,7 @@ await playTest(
     const close = 'dialog[open] [data-dismiss]'
     const toggle = '[data-act=sound]'
     assert.deepEqual((await report()).reads, [])
-    await tap('[data-pick=frog]')
+    await selectHomeHero(page, 'frog')
     await hear('frog')
     await tap('[data-act=settings]')
     assert(await fieldOn(page.locator(hero)))
@@ -155,7 +156,7 @@ await playTest(
     }
     await tap(hero)
     await tap(close)
-    await tap('[data-pick=powder]')
+    await selectHomeHero(page, 'powder')
     await silence(1)
     assert.equal((await report()).reads.length, 1)
     await page.reload()
@@ -166,19 +167,19 @@ await playTest(
     await tap(hero)
     await tap(close)
     await tap(toggle)
-    await tap('[data-pick=frog]')
+    await selectHomeHero(page, 'frog')
     await silence(0)
     await tap(toggle)
     await context.setOffline(true)
     const silent=HERO_IDS.filter(id=>!hasHeroVoice(id))
     assert.equal(silent.length,9)
-    for (const id of silent) await tap('[data-pick='+id+']')
+    for (const id of silent) await selectHomeHero(page, id)
     await silence(0)
     assert.deepEqual((await report()).reads,[])
     console.log('All 9 silent picks produced zero voice requests and starts')
     const order=['mai','rabbit','rooster','veil','sigma','little','soy','powder','frog']
     for(const id of order) {
-      await tap('[data-pick='+id+']')
+      await selectHomeHero(page, id)
       await hear(id)
     }
     const calls = await report()

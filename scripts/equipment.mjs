@@ -1,3 +1,4 @@
+import { setHomeLanguage } from './menu-actions.mjs'
 import { hostRoom } from './match-hub.mjs'
 // Exercise the production HUD through the same WebSocket orders as a phone.
 // Only the loopback test host supplies gold for a late-game inventory.
@@ -20,7 +21,11 @@ const previous = {
 await playTest('equipment', async ({ context, page, shot, tap, ready, resizeForPlay: resize }) => {
   const pick = (i) => '[data-preset="' + i + '"]'
   const shelf = () => page.locator('.mh-shelf [data-item]').evaluateAll(els => els.map(b => b.dataset.item))
-  const home = () => page.locator('.hero-build [data-plan]').evaluateAll(els => els.map(b => b.dataset.plan))
+  const loadout = async () => {
+    await tap('#menu .tools [data-meta=prep]')
+    await page.locator('.mh-prep .six [data-slot-id]').first().waitFor()
+    return page.locator('.mh-prep .six [data-slot-id]').evaluateAll((slots) => slots.map((s) => s.dataset.slotId))
+  }
   const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY)
   const assertLayout = async (shop = false) => {
     const layout = await page.evaluate((market) => {
@@ -88,13 +93,11 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resizeForP
   await page.reload()
   await ready()
   const language = process.env.GEAR_LANG || 'tw'
-  await tap('[data-lang=' + language + ']')
+  await setHomeLanguage(page, language)
   await tap('[data-act=battlefields]')
   await tap('[data-mode=duel]')
   await tap('[data-act=home]')
-  assert.deepEqual(await home(), personal)
-  await tap('.hero-build')
-  await page.locator('.mh-prep').waitFor()
+  assert.deepEqual(await loadout(), personal)
   assert.equal(await page.locator('.build-picker button').count(), 5)
   assert.equal(await page.locator(pick(-1)).getAttribute('aria-pressed'), 'true')
   for (const [w, h, i] of [[844, 390, 0], [852, 393, 3], [568, 320, 2], [390, 844, 1], [393, 852, 3], [320, 568, -1]]) {
@@ -109,15 +112,16 @@ await playTest('equipment', async ({ context, page, shot, tap, ready, resizeForP
   await resize(844, 390)
   await tap('.mh-prep ' + pick(3))
   await tap('.mh-prep .close')
-  assert.deepEqual(await home(), plans[3].build)
+  assert.deepEqual(await loadout(), plans[3].build)
+  await tap('.mh-prep .close')
   await page.reload()
   await ready()
-  assert.deepEqual(await home(), plans[3].build)
-  await tap('.hero-build')
+  assert.deepEqual(await loadout(), plans[3].build)
   await tap('.mh-prep ' + pick(-1))
   await tap('.mh-prep .close')
   assert.deepEqual(await saved(), previous)
-  assert.deepEqual(await home(), personal)
+  assert.deepEqual(await loadout(), personal)
+  await tap('.mh-prep .close')
   const seat = watchSeat(page)
   await hostRoom(page, 'duel', '晨風')
   await page.locator('.ml-code b').waitFor()

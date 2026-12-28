@@ -10,6 +10,7 @@ import { devices, webkit } from 'playwright'
 import { accountHost } from './account-host.mjs'
 import { browser as chromium, watchBrowser } from './browser.mjs'
 import { fixture } from './fixture.mjs'
+import { setPlayMode } from './menu-actions.mjs'
 
 assert(!process.env.SITE && !process.env.ROOM_SERVER, 'Use loopback for synthetic player data')
 const mobile = process.env.MOBILE_WEBKIT === '1'
@@ -126,7 +127,7 @@ async function review(lang, sizes, mouse) {
         const heroes = visible('.ui-btn--hero')
         if (heroes.length > 1) issues.push(['multiple launch actions', heroes.map((el) => el.textContent)])
         const bars = visible(
-          '.home-head .utility, [data-install-banner], .home-head [data-queue-pill], .home-head .tools, .home-head .brand',
+          '.utility, [data-install-banner], [data-queue-pill], #menu .tools, .home-head > .brand',
         )
         for (let i = 0; i < bars.length; i++) {
           const r = bars[i].getBoundingClientRect()
@@ -144,7 +145,7 @@ async function review(lang, sizes, mouse) {
           }
         }
         for (const el of visible(
-          '[name=home-language] .field-value, .rank-level, .entry-copy > span:not(.rank-protection), [data-queue-pill] strong, .ui-close, .ui-google-btn, .ui-btn--hero, .ui-btn--secondary, [data-rematch], [data-back]',
+          '[data-locale] .field-value, [data-play-mode], .rank-level, .entry-copy > span:not(.rank-protection), [data-queue-pill] strong, .ui-close, .ui-google-btn, .ui-btn--hero, .ui-btn--secondary, [data-rematch], [data-back]',
         )) {
           const r = el.getBoundingClientRect()
           const tag = el.textContent.trim().slice(0, 35) || el.className
@@ -196,7 +197,7 @@ async function review(lang, sizes, mouse) {
     }, lang)
     await page.goto(site)
     await locate('#loading').waitFor({ state: 'hidden', timeout: 60_000 })
-    await locate('[data-account-chip][data-phase=guest]').waitFor()
+    await locate('.utility [data-account-chip][data-phase=guest]').waitFor()
     assert(await locate('.utility .funds').isHidden())
     assert(await locate('[data-account-chip] .account-status').isHidden())
     await page.evaluate(() =>
@@ -220,17 +221,38 @@ async function review(lang, sizes, mouse) {
     await capture('account', '[data-account-login]')
     assert.equal(await locate('.account-panel h2').first().innerText(), copy[lang][0])
     await hit('.account-panel .ui-close')
-    await dialog('#menu [data-act=settings]', 'settings', '.preferences')
+    await hit('.utility [data-act=settings]')
+    await capture('settings', '.preferences')
+    await hit('[data-settings-tab=display]')
+    await capture('settings-display', '.preferences [data-locale]')
+    await hit('.preferences header .ui-close')
+    await locate('.preferences[open]').waitFor({ state: 'hidden' })
     await dialog('.tools [data-meta=wardrobe]', 'wardrobe', '[data-wardrobe-pose]')
     await dialog('.tools [data-meta=prep]', 'loadout', '.mh-prep')
     await dialog('.tools [data-meta=rank]', 'history', '.mh-rank')
     await dialog('.entry-rank', 'ranked-guest', '[data-queue-login]')
     await hit('.entry-battle')
+    const checkMode = async (mode) => {
+      const action = { solo: 'play', custom: 'create', online: 'queue-aram' }[mode]
+      const selected = locate('.hub-options [data-play-mode][aria-pressed=true]')
+      assert.equal(await selected.getAttribute('data-play-mode'), mode)
+      assert.equal(await locate('.battlefields .launch').count(), 1)
+      assert.equal(await locate('.battlefields .launch.ui-btn--hero').getAttribute('data-act'), action)
+      assert.equal(await locate('.hub-options [name=difficulty]').isVisible(), mode !== 'online')
+      assert.equal(await locate('.hub-actions [data-act=party-aram]').isVisible(), mode === 'online')
+      assert.equal(await locate('.battlefields [data-act=rooms]').count(), 0)
+    }
     for (const mode of ['duel', 'classic', 'aram']) {
       await hit('[data-mode=' + mode + ']')
       await capture('battlefield-' + mode, '[data-mode=' + mode + '][aria-pressed=true]')
-      const key = mode === 'aram' ? 'queue-aram' : 'play'
-      assert.equal(await locate('.battlefields .ui-btn--hero').getAttribute('data-act'), key)
+      // This fixture hosts an enabled ARAM queue, including for guests.
+      await checkMode(mode === 'aram' ? 'online' : 'solo')
+      await setPlayMode(page, 'custom')
+      await checkMode('custom')
+      if (mode === 'aram') {
+        await setPlayMode(page, 'solo')
+        await checkMode('solo')
+      }
     }
     await hit('.hub-head [data-act=home]')
     await page.evaluate(() => window.showReceipt(true))

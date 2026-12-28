@@ -1,10 +1,12 @@
 import { chooseField, fieldValue } from './fields.mjs'
+import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 const mobile = process.env.MOBILE_WEBKIT === '1'
 const waitFrame = async (p) =>
   p.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
 async function accessible(page, selector, label) {
+  await page.locator(selector).first().waitFor()
   await waitFrame(page)
   const issues = await page.locator(selector).evaluateAll((list) =>
     list.flatMap((el) => {
@@ -43,7 +45,7 @@ await playTest(
     ]
     for (const [width, height, lang] of cases) {
       await resizeForPlay(width, height)
-      await tap('[data-lang="' + lang + '"]')
+      await setHomeLanguage(page, lang)
       await tap('[data-act=battlefields]')
       await tap('[data-mode="aram"]')
       const label = lang + '-' + width
@@ -55,9 +57,13 @@ await playTest(
       await shot('battlefields-' + label)
       await accessible(
         page,
-        '.hub-maps [data-mode],.hub-actions button',
+        '.hub-maps [data-mode], .hub-options [data-play-mode], .battlefields [data-act]',
         'Battlefields ' + label,
       )
+      await setPlayMode(page, 'custom')
+      await accessible(page, '.battlefields [data-act=create]', 'Custom ' + label)
+      await setPlayMode(page, 'solo')
+      await accessible(page, '.battlefields [data-act=play]', 'Solo ' + label)
       await tap('[data-act=play]')
       await hand.waitFor()
       assert.equal(await page.locator('.aram-top [name=difficulty]:visible').count(),1)
@@ -106,6 +112,7 @@ await playTest(
     }
     await tap('[data-act=battlefields]')
     assert.equal(await page.locator('[data-mode="aram"]').getAttribute('aria-pressed'), 'true')
+    await setPlayMode(page, 'solo')
     await tap('[data-act=play]')
     await hand.waitFor()
     const mine = await hero()

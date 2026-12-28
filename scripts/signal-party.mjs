@@ -1,4 +1,5 @@
 import { hostRoom } from './match-hub.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 import { decodeReply, expand } from '../src/net/protocol.ts'
@@ -50,8 +51,8 @@ await playTest(
     const b = wire(guest)
     await guest.goto(site)
     await ready(guest)
-    await guest.locator('[data-lang=en]').tap()
-    await guest.locator('[data-lang=en][aria-pressed=true]').waitFor()
+    await setHomeLanguage(guest, 'en')
+    await guest.locator('html[lang=en]').waitFor()
     await guest.goto(url.href)
     await ready(guest)
     await guest.locator('.ml-player input').fill('Maple')

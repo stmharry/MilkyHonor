@@ -1,4 +1,5 @@
 import { hostRoom } from './match-hub.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 import { chooseField, options as fieldOptions } from './fields.mjs'
 import { strict as assert } from 'node:assert'
 import { openingGate } from '../src/sim/rules.ts'
@@ -39,7 +40,7 @@ await playTest(
       ['classic', 'tw', [844, 390]],
     ]) {
       await resizeForPlay(...size)
-      await tap(page, '[data-lang=' + locale + ']')
+      await setHomeLanguage(page, locale)
       await tap(page, '[data-act=battlefields]')
       await tap(page, '[data-mode=' + mode + ']')
       await tap(page, '[data-act=home]')

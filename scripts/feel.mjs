@@ -1,4 +1,5 @@
 import { hostRoom } from './match-hub.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 import { chooseField, fieldOn } from './fields.mjs'
 // A real room on the built client. The host sets cooldowns and resolves one
 // takedown, and the browser holds a resume so the transition is observable.
@@ -100,7 +101,7 @@ await playTest(
       }
     }
     await page.evaluate(instrument)
-    await tap('[data-lang=en]')
+    await setHomeLanguage(page, 'en')
     await tap('[data-act=settings]')
     assert(await page.locator('[data-haptics]').isDisabled())
     assert(!(await fieldOn(page.locator('[data-show-fps]'))))

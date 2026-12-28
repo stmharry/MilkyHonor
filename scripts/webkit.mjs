@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { webkit, devices } from 'playwright'
 import { createGameServer } from '../server/index.ts'
 import { HERO_IDS } from '../src/sim/types.ts'
+import { selectHomeHero } from './menu-actions.mjs'
 
 const out = process.env.SHOTS || 'test-results/webkit'
 mkdirSync(out, { recursive: true })
@@ -32,77 +33,91 @@ try {
       if (e.type() === 'error') console.warn(e.text().slice(0, 300))
     })
     await page.goto(site)
-    await page.locator('.scrollcast').waitFor()
+    await page.locator('#menu[data-hero] .hero-carousel').waitFor()
     await page.locator('#loading').waitFor({ state: 'hidden' })
-    await page.evaluate(async () => {
-      await document.fonts.ready
-      await Promise.all([...document.querySelectorAll('.scrollcast img')].map((img) => img.decode()))
-    })
+    await page.evaluate(() => document.fonts.ready)
+    const gallery = page.locator('.hero-copy .gallery[data-act=roster]')
+    const family = page.locator('dialog.family[open]')
     async function check(stage) {
-      const readings = await page.evaluate(() => {
-        const selectors = [
-          '.scrollcast button',
-          '.scrollcast button span',
-          '.scrollcast img',
-          '.cast > button.gallery',
-        ]
-        return selectors.map((selector) => ({
-          selector,
-          boxes: [...document.querySelectorAll(selector)].map((el) => {
-            const { width, height } = el.getBoundingClientRect()
-            const style = getComputedStyle(el)
+      const hero = await page.locator('#menu').getAttribute('data-hero')
+      const index = HERO_IDS.indexOf(hero)
+      assert(index >= 0)
+      assert.equal(await page.locator('.scrollcast').evaluate((el) => getComputedStyle(el).opacity), '0')
+      const readings = await page.locator('.hero-peek[data-step]').evaluateAll(async (peeks) =>
+        Promise.all(
+          peeks.map(async (peek) => {
+            const img = peek.querySelector('img')
+            await img.decode()
+            const button = peek.getBoundingClientRect()
+            const { width, height } = img.getBoundingClientRect()
             return {
+              step: Number(peek.dataset.step),
+              target: [button.width, button.height],
               width,
               height,
-              clip: style.borderRadius,
-              fit: style.objectFit,
-              isolation: style.isolation,
+              src: img.currentSrc,
+              fit: getComputedStyle(img).objectFit,
+              round: [peek, img.parentElement, img].every((el) => getComputedStyle(el).borderRadius === '50%'),
             }
           }),
-        }))
-      })
-      for (const { selector, boxes } of readings) {
-        assert.equal(boxes.length, selector.includes('gallery') ? 1 : HERO_IDS.length)
-        const bad = boxes.filter(
-          (box) =>
-            box.width <= 0 ||
-            box.height <= 0 ||
-            Math.abs(box.width - box.height) > 1 ||
-            box.clip !== '50%' ||
-            (selector.endsWith(' img') && box.fit !== 'cover') ||
-            (selector.endsWith(' span') && box.isolation !== 'isolate'),
-        )
-        if (bad.length) failures.push([width, height, stage, selector, bad.length, bad[0]])
-      }
-      console.log(
-        width + '×' + height,
-        stage,
-        readings.map(({ boxes: [r] }) => r.width.toFixed(2) + '×' + r.height.toFixed(2)).join(' '),
+        ),
       )
+      assert.deepEqual(readings.map((r) => r.step).sort(), [-1, 1])
+      for (const r of readings) {
+        const neighbor = HERO_IDS[(index + r.step + HERO_IDS.length) % HERO_IDS.length]
+        assert(new URL(r.src).pathname.endsWith('/' + neighbor + '.webp'), r.src)
+        if (
+          Math.min(...r.target) < 44 ||
+          Math.abs(r.target[0] - r.target[1]) > 1 ||
+          r.width <= 0 ||
+          r.height <= 0 ||
+          Math.abs(r.width - r.height) > 1 ||
+          Math.abs(r.width - readings[0].width) > 1 ||
+          !r.round ||
+          r.fit !== 'cover'
+        ) failures.push([width, height, stage, r])
+      }
+      const box = await gallery.boundingBox()
+      assert(box && box.width >= 44 && box.height >= 44)
+      console.log(width + '×' + height, stage, hero, readings)
     }
     const guard = page.locator('.rotate-view[open]')
     assert.equal(await guard.count(), 0)
     await check('initial')
     await page.screenshot({ path: join(out, 'iphone-' + width + '.png'), scale: 'css' })
-    if (width < height) {
-      const rail = page.locator('.scrollcast')
-      const last = rail.locator('[data-pick]').last()
-      await last.scrollIntoViewIfNeeded()
-      assert(
-        await rail.evaluate((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX) && el.scrollLeft > 0),
-        'Portrait hero rail did not scroll',
-      )
-      await last.tap()
-      assert.equal(await last.getAttribute('aria-pressed'), 'true')
-    }
-    await page.locator('.scrollcast [data-pick="mouse"]').tap()
-    await page.locator('.scrollcast [data-pick="mouse"][aria-pressed=true]').waitFor()
-    await check('selected')
-    await page.locator('.cast .gallery').tap()
-    await page.locator('dialog.family[open]').waitFor()
+    await gallery.tap()
+    await family.waitFor()
     assert.equal(await guard.count(), 0)
-    await page.locator('dialog.family [data-dismiss]').first().tap()
-    await page.locator('dialog.family[open]').waitFor({ state: 'hidden' })
+    const cards = family.locator('[data-card]')
+    const ids = await cards.evaluateAll(async (buttons) => {
+      await Promise.all(buttons.map((button) => button.querySelector('img').decode()))
+      return buttons.map((button) => button.dataset.card)
+    })
+    assert.deepEqual(ids, HERO_IDS)
+    if (width < height) {
+      await cards.last().scrollIntoViewIfNeeded()
+      const section = family.locator('section')
+      assert(
+        await section.evaluate((el) =>
+          ['auto', 'scroll'].includes(getComputedStyle(el).overflowY) &&
+          (el.scrollHeight <= el.clientHeight || el.scrollTop > 0),
+        ),
+        'Portrait roster did not scroll to its last hero',
+      )
+      await cards.last().tap()
+      await page.locator('#menu[data-hero="' + HERO_IDS.at(-1) + '"]').waitFor()
+      await page.locator('.hero-peek[data-step="1"]').tap()
+      await page.locator('#menu[data-hero="' + HERO_IDS[0] + '"]').waitFor()
+    } else await family.locator('[data-dismiss]').first().tap()
+    await family.waitFor({ state: 'hidden' })
+    await selectHomeHero(page, 'mouse')
+    await check('selected')
+    await gallery.tap()
+    await family.waitFor()
+    assert.equal(await guard.count(), 0)
+    assert.equal(await family.locator('[data-card][aria-pressed=true]').getAttribute('data-card'), 'mouse')
+    await family.locator('[data-dismiss]').first().tap()
+    await family.waitFor({ state: 'hidden' })
     await page.locator('[data-act=battlefields]').tap()
     if (width < height) {
       await page.locator('.battlefields [data-act=play]').waitFor()

@@ -5,36 +5,33 @@ import { join } from 'node:path'
 import { accountHost } from './account-host.mjs'
 import { playTest } from './play-test.mjs'
 import { chooseField } from './fields.mjs'
+import { openFieldGuide, setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { rotateCheck } from './rotation.mjs'
 
 if (process.env.SITE) throw Error('Local fixtures only')
 const mobileWebKit = process.env.MOBILE_WEBKIT === '1'
-const home = 'body[data-page=home] .scrollcast'
+const home = 'body[data-page=home] #menu[data-hero] .hero-carousel'
 const brand = '奶蛙榮耀 · Honor of Naiwa'
 const account = '[data-account-chip]'
 const offer = '[data-install-banner]'
-const language = '[name=home-language]'
-const utility = [account, '.funds', language, '[data-act=sound]', '[data-act=help]', '[data-act=settings]']
+const utility = ['.funds', account, '[data-act=sound]', '[data-act=settings]']
 const accountTitle = { tw: '帳號', en: 'Account', cn: '账号' }
 const signIn = { tw: /登入/, en: /sign in/i, cn: /登录/ }
 const aram = { tw: /大亂鬥|ARAM/, en: /ARAM/, cn: /大乱斗|ARAM/ }
 const modeControls = {
   classic: ['[data-quick-open]', '.hub-hero', '[name=lane]'],
   duel: ['[data-quick-open]', '.hub-hero', '[name=duel-hero]', '[name=opponent]'],
-  aram: ['[data-act=party-aram]', '[data-act=queue-aram]'],
+  aram: [],
 }
+const entries = ['.entry-battle', '.entry-rank', '[data-act=rooms]', '[data-act=spectate]']
 const selectors = [
-  '.brand',
-  '.moves button',
-  '.hero-build',
-  '.gallery',
-  '[data-step="-1"]',
-  '[data-step="1"]',
+  '.home-head > .brand',
+  '.hero-copy .moves [data-act=skills]',
+  '.hero-copy .gallery[data-act=roster]',
+  '.hero-peek[data-step="-1"]',
+  '.hero-peek[data-step="1"]',
   ...['rank', 'prep', 'wardrobe'].map((key) => '.tools [data-meta=' + key + ']'),
-  '.entry-battle',
-  '.entry-rank',
-  '[data-act=rooms]',
-  '[data-act=spectate]',
+  ...entries,
 ]
 
 async function checkControls(page, list) {
@@ -70,8 +67,10 @@ async function checkControls(page, list) {
 }
 
 async function checkEnglishPicker(page) {
-  const value = page.locator(language + ' .field-value')
-  assert.equal(await value.innerText(), 'EN')
+  await page.locator('#menu [data-act=settings]').tap()
+  await page.locator('[data-settings-tab=display]').tap()
+  const value = page.locator('#prefs-display [data-locale] .field-value')
+  assert.equal(await value.innerText(), 'English')
   assert(
     await value.evaluate((el) => {
       const r = el.getBoundingClientRect()
@@ -83,8 +82,10 @@ async function checkEnglishPicker(page) {
         r.right <= button.right
       )
     }),
-    'Clipped EN picker label',
+    'Clipped English picker label',
   )
+  await page.locator('.preferences header [data-dismiss]').tap()
+  await page.locator('.preferences[open]').waitFor({ state: 'hidden' })
 }
 
 async function checkHome(page, lang, { signedIn = false, install = false } = {}) {
@@ -100,6 +101,20 @@ async function checkHome(page, lang, { signedIn = false, install = false } = {})
       'Utility order ' + JSON.stringify([a, b]),
     )
   }
+  const [battle, ranked, rooms, watch] = entries.map((selector) => boxes.find((box) => box.selector === selector))
+  assert(
+    Math.abs(battle.top - ranked.top) <= 1 &&
+      Math.abs(battle.width - ranked.width) <= 1 &&
+      Math.abs(battle.height - ranked.height) <= 1 &&
+      battle.right <= ranked.left + 0.1,
+    'Battle and Ranked must be equal cards side by side',
+  )
+  assert(
+    Math.max(battle.bottom, ranked.bottom) <= Math.min(rooms.top, watch.top) + 0.1 &&
+      Math.abs(rooms.top - watch.top) <= 1 &&
+      rooms.right <= watch.left + 0.1,
+    'Join and Watch must share a row below the cards',
+  )
   if (signedIn) {
     assert.equal(await page.locator('.funds span').innerText(), '4200')
   } else {
@@ -110,7 +125,6 @@ async function checkHome(page, lang, { signedIn = false, install = false } = {})
     assert.match(rank, signIn[lang])
   }
   assert.match(await page.locator('.entry-battle').innerText(), aram[lang])
-  if (lang === 'en') await checkEnglishPicker(page)
 }
 
 await playTest(
@@ -135,7 +149,7 @@ await playTest(
       const issues = await page.evaluate(() => {
         const issues = []
         if (document.documentElement.scrollWidth > innerWidth) issues.push('document overflow')
-        const root = document.querySelector('dialog[open]') || document.querySelector('#menu')
+        const root = [...document.querySelectorAll('dialog[open]')].at(-1) || document.querySelector('#menu')
         const rect = root.getBoundingClientRect()
         if (root.scrollWidth > root.clientWidth + 1) issues.push('root overflow')
         if (
@@ -189,7 +203,6 @@ await playTest(
         const gapY = Math.max(b.y - box.y - box.height, box.y - b.y - b.height)
         assert(Math.max(gapX, gapY) >= -0.1, selector + ' overlaps ' + neighbor)
       }
-      if (await find(language).isVisible()) await checkEnglishPicker(page)
     }
     await page.addInitScript(() => {
       if (sessionStorage.getItem('installed')) Object.defineProperty(navigator, 'standalone', { value: true })
@@ -211,7 +224,7 @@ await playTest(
     await ready()
     await visible(account)
     assert.equal(await page.title(), brand)
-    assert.equal(await find('.brand').getAttribute('aria-label'), brand)
+    assert.equal(await find('.home-head > .brand').getAttribute('aria-label'), brand)
     if (!mobileWebKit)
       await page.evaluate(() =>
         window.dispatchEvent(
@@ -225,8 +238,9 @@ await playTest(
     await visible(offer)
     await shot('browser-install')
     await checkHome(page, 'tw', { install: true })
-    await chooseField(find(language), 'en')
+    await setHomeLanguage(page, 'en')
     await checkHome(page, 'en', { install: true })
+    await checkEnglishPicker(page)
     await resize(844, 390)
     await shot('browser-install-landscape')
     await checkHeader(offer)
@@ -234,7 +248,8 @@ await playTest(
     // Keep the install invitation available when the queue moves back to Home.
     await tap('.entry-battle')
     await tap('[data-mode=aram]')
-    await tap('[data-act=queue-aram]')
+    await setPlayMode(page, 'online')
+    await tap('.launch[data-act=queue-aram]')
     await visible('[data-queue-pill]')
     if (await find('.battlefields').isVisible()) await tap('.hub-head [data-act=home]')
     await visible(home)
@@ -250,7 +265,7 @@ await playTest(
     await visible(offer)
     await shot('queue-cancelled')
     await checkHome(page, 'en', { install: true })
-    await chooseField(find(language), 'tw')
+    await setHomeLanguage(page, 'tw')
     await tap('[data-install-dismiss]')
     await gone(offer)
     await shot('browser-home')
@@ -293,11 +308,14 @@ await playTest(
       await close('.mh-meta')
     }
     for (const action of ['skills', 'help', 'roster']) {
-      await tap('#menu [data-act=' + action + ']')
-      await visible('.prompt[open]')
+      if (action === 'help') await openFieldGuide(page)
+      else await tap('#menu [data-act=' + action + ']')
+      const dialog = '.prompt[open]:not(.preferences)'
+      await visible(dialog)
       await shot('app-' + action)
-      if (action === 'help') await checkScroll('.prompt > section')
-      await close('.prompt')
+      if (action === 'help') await checkScroll(dialog + ' > section')
+      await close(dialog)
+      if (action === 'help') await close('.preferences')
     }
     for (const tab of ['prep', 'rank']) {
       await tap('#menu .tools [data-meta=' + tab + ']')
@@ -327,7 +345,7 @@ await playTest(
     await shot('app-ladder-last')
     await close('.rq-hub')
     for (const lang of ['en', 'cn', 'tw']) {
-      await chooseField(find(language), lang)
+      await setHomeLanguage(page, lang)
       await visible(home)
       await checkHome(page, lang)
       if (lang !== 'tw') {
@@ -345,17 +363,30 @@ await playTest(
       await tap('[data-mode=' + mode + ']')
       await visible('[data-mode=' + mode + '][aria-pressed=true]')
       await shot('app-battlefields-' + mode)
-      const controls = [
-        '[data-act=home]',
-        ...Object.keys(modeControls).map((key) => '[data-mode=' + key + ']'),
-        '[name=spell]',
-        '[name=difficulty]',
-        '[data-act=rooms]',
-        '[data-act=create]',
-        '[data-act=play]',
-        ...extra,
-      ]
-      await checkControls(page, controls.map((s) => '.battlefields ' + s))
+      const modes = mode === 'aram' ? ['online', 'solo', 'custom'] : ['solo', 'custom']
+      const launch = { online: 'queue-aram', solo: 'play', custom: 'create' }
+      assert.equal(await find('.battlefields [data-act=rooms]').count(), 0)
+      assert.equal(await find('.hub-options [data-play-mode]').count(), modes.length)
+      for (const choice of modes) {
+        // Check the default before switching to the other launch actions.
+        if (choice !== modes[0]) await setPlayMode(page, choice)
+        const active = find('.hub-options [data-play-mode][aria-pressed=true]')
+        assert.equal(await active.getAttribute('data-play-mode'), choice)
+        assert.equal(await find('.battlefields .launch').getAttribute('data-act'), launch[choice])
+        assert.equal(await find('.battlefields [name=difficulty]').isVisible(), choice !== 'online')
+        assert.equal(await find('.battlefields [data-act=party-aram]').isVisible(), choice === 'online')
+        const controls = [
+          '[data-act=home]',
+          ...Object.keys(modeControls).map((key) => '[data-mode=' + key + ']'),
+          ...modes.map((key) => '.hub-options [data-play-mode=' + key + ']'),
+          '[name=spell]',
+          choice === 'online' ? '[data-act=party-aram]' : '[name=difficulty]',
+          '.launch',
+          ...extra,
+        ]
+        await checkControls(page, controls.map((s) => '.battlefields ' + s))
+      }
+      await setPlayMode(page, modes[0])
       if (mode === 'classic') {
         await chooseField(find('.hub-options [name=lane]'), 'jungle')
         await chooseField(find('.hub-options [name=difficulty]'), 'hard')
@@ -371,7 +402,8 @@ await playTest(
     await resize(390, 844)
     await tap('.entry-battle')
     await tap('[data-mode=aram]')
-    await tap('[data-act=queue-aram]')
+    await setPlayMode(page, 'online')
+    await tap('.launch[data-act=queue-aram]')
     await visible('[data-queue-pill]')
     await rotateCheck(page, 'tw')
     await resize(844, 390)
@@ -387,7 +419,7 @@ await playTest(
     await page.reload()
     await ready()
     await visible(account + '[data-phase=synced]')
-    await chooseField(find(language), 'en')
+    await setHomeLanguage(page, 'en')
     await shot('app-signed-in')
     await checkHome(page, 'en', { signedIn: true })
   },

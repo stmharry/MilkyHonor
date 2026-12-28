@@ -75,7 +75,7 @@ export function padGuide(layout: PadLayout) {
         row(t('分頁、分類', 'Tabs / Filters', '分页、分类'), g.prev, g.next) +
         row(t('開始、準備、再戰', 'Play / Ready / Again', '开始、准备、再战'), g.shop) +
         row(t('返回、關閉', 'Back / Close', '返回、关闭'), g.back) +
-        row(t('排位賽、多人房間', 'Ranked / Rooms', '排位赛、多人房间'), g.prev, g.next) +
+        row(t('大廳換英雄', 'Cycle heroes on Home', '大厅换英雄'), g.prev, g.next) +
         row(t('技能、重擲', 'Skills / Reroll', '技能、重掷'), g.order),
     ) +
     '</div><p class="pad-note">' +

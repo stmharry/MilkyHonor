@@ -1,4 +1,5 @@
 import { fieldOn } from './fields.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 // Real client and room. Only Gamepad API samples and the server-side
 // budget/finish are synthetic. No controller or test bridge ships in the app.
 import assert from 'node:assert/strict'
@@ -24,7 +25,7 @@ await playTest(
     const hold = (keys, axes = [0, 0, 0, 0], index = 0) =>
       page.evaluate(([b, a, i]) => window.setKeys(b, a, i), [keys, axes, index])
     const connect = (ids) => page.evaluate((names) => window.plug(names), ids)
-    await tap('[data-lang=' + tw + ']')
+    await setHomeLanguage(page, tw)
     await tap('[data-act=battlefields]')
     await tap('[data-mode=duel]')
     await tap('[data-act=home]')
@@ -107,15 +108,17 @@ await playTest(
     await connect(both)
     await wait('#menu .pad-badge[data-layout=switch]')
     assert.match(await text('#toast'), /Joy-Con/)
-    const current = () => value('#menu [data-pick][aria-pressed=true]', 'pick')
+    const current = () => value('#menu', 'hero')
     const first = await current()
-    await move('#menu [data-pick][aria-pressed=true]')
-    await press(15)
+    assert.ok(first)
+    await move('#menu .hero-peek[data-step="1"]')
     assert.equal(await current(), first, 'moving focus must not activate the next hero')
     await press(A)
+    await wait('#menu .hero-peek[data-step="1"][data-pad-focus]')
     assert.notEqual(await current(), first)
-    await move('#menu [data-pick="' + first + '"]')
+    await move('#menu .hero-peek[data-step="-1"]')
     await press(A)
+    await wait('#menu .hero-peek[data-step="-1"][data-pad-focus]')
     assert.equal(await current(), first)
     await shot('home')
     await checkBadge('home')
@@ -232,7 +235,10 @@ await playTest(
     await press(9)
     await wait('.battlefields .pad-badge')
     await wait('[data-mode=duel][aria-pressed=true]')
-    await move('.hub-actions [data-act=create]')
+    await move('[data-play-mode=custom]')
+    await press(A)
+    await wait('[data-play-mode=custom][aria-pressed=true][data-pad-focus]')
+    await move('.launch[data-act=create]')
     await press(A)
     await wait('.ml-code b')
     await wait('[name=battlefield][value=duel]')
@@ -513,7 +519,7 @@ await playTest(
     await press(B)
     await wait('[data-act=battlefields]')
     await press(9)
-    await wait('#menu .launch')
+    await wait('#menu .launch[data-act=play]')
     await press(9)
     await wait('.mc-controls')
     await ready()

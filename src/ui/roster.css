@@ -1,26 +1,3 @@
-.cast > button.gallery {
-  flex: none;
-  --dot: clamp(var(--tap), 4.6vw, 65px);
-  width: var(--dot);
-  height: var(--dot);
-  min-height: var(--dot);
-  min-width: var(--dot);
-  appearance: none;
-  padding: 0;
-  color: var(--ui-gold);
-  background: var(--ui-button);
-  border: 1px solid var(--ui-rim);
-  border-radius: 50%;
-  box-shadow:
-    inset 0 0 0 3px var(--ui-well),
-    inset 0 0 0 4px var(--ui-rule);
-  display: grid;
-  place-items: center;
-}
-.cast > button.gallery svg {
-  width: 64%;
-  height: auto;
-}
 .prompt.family {
   width: min(95vw, 58em);
   max-height: min(93dvh, calc(var(--safe-height) - 12px));

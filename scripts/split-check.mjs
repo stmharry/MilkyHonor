@@ -1,4 +1,5 @@
 import { openPractice } from './match-hub.mjs'
+import { setPlayMode } from './menu-actions.mjs'
 // Drive the built app, including its real service worker. An inventory alone
 // cannot prove that Vite can import a panel's JavaScript and styles offline.
 import assert from 'node:assert/strict'
@@ -76,12 +77,13 @@ await playTest(
     await exit('.bp [data-exit]')
     await tap('[data-act=battlefields]')
     await tap('[data-mode=aram]')
-    await tap('[data-act=play]')
+    await setPlayMode(page, 'solo')
+    await tap('.launch[data-act=play]')
     await tap('[data-aram-back]')
     await page.locator('.battlefields').waitFor()
     assert.deepEqual(await loaded(), ['engine', 'player', 'lobby', 'draft', 'aram-draft', 'screens'])
     await tap('[data-mode=duel]')
-    await tap('[data-act=play]')
+    await tap('.launch[data-act=play]')
     await page.locator('#match .mc-r').waitFor()
     await ready()
     assert.deepEqual(

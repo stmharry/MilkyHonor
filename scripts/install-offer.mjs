@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { closeHub, homeEntry } from './match-hub.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 
 assert(!process.env.SITE, 'Install events are for the loopback fixture only')
@@ -83,7 +84,8 @@ async function layout({ page, shot }, label = '', { side = 0, top = 0, bottom = 
           issues.push('Covered ' + el.dataset.act)
       }
       const b = offer.getBoundingClientRect()
-      for (const el of document.querySelectorAll('#menu :is(.brand, .tools button, .utility button, .hero-copy)')) {
+      const neighbors = '#menu :is(.home-head > .brand, .tools button, .utility button, .hero-carousel, .hero-copy)'
+      for (const el of document.querySelectorAll(neighbors)) {
         const r = el.getBoundingClientRect()
         if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue
         if (r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top)
@@ -95,11 +97,11 @@ async function layout({ page, shot }, label = '', { side = 0, top = 0, bottom = 
     return
   }
   assert(b.bottom < 0.24 * height, 'Offer obstructs hero stage')
-  for (const name of ['.brand', 'nav.tools', 'nav.utility']) {
+  for (const name of ['.home-head > .brand', '.tools', '.utility']) {
     const h = await page.locator('#menu ' + name).boundingBox()
     assert(h, 'Missing ' + name)
     const gap = Math.max(h.x - b.right, b.left - h.x - h.width, h.y - b.bottom, b.top - h.y - h.height)
-    assert(gap >= (name === 'nav.utility' ? 0 : 14), name + ' clearance ' + gap)
+    assert(gap >= (name === '.utility' ? 0 : 14), name + ' clearance ' + gap)
   }
 }
 
@@ -142,8 +144,7 @@ await playTest(
     else await first(0)
     await layout(ui)
     await resize(568, 320)
-    await tap('[name=home-language]')
-    await tap('#field-options [value=cn]')
+    await setHomeLanguage(page, 'cn')
     await page.locator('html[lang=zh-Hans]').waitFor()
     await layout(ui)
     assert.match(await page.locator(action).innerText(), ios ? /怎么装/ : /安装/)
@@ -153,7 +154,7 @@ await playTest(
     await hidden()
     await closeHub(page)
     await resize(844, 390)
-    await tap('[data-lang=en]')
+    await setHomeLanguage(page, 'en')
     await layout(ui)
     await controls(ui)
     await tap('.preferences header [data-dismiss]')

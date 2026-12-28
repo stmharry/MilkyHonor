@@ -51,20 +51,19 @@ export function rankContent(rank: ReturnType<typeof rankInfo>) {
 
 export function entries(rank: ReturnType<typeof rankInfo>) {
   return `<section class="playbook" aria-label="${t('對戰', 'Battle', '对战')}">
-    <button class="entry entry-battle" data-act="battlefields">
+    <button class="entry entry-battle ui-btn--hero" data-act="battlefields">
       <span class="entry-scene"></span>
       <span class="battle-seal">${icon('duel', 40)}</span>
       <span class="entry-copy">
         <strong>${t('對戰', 'Battle', '对战')}</strong>
-        <span>${t('單人 · 線上大亂鬥 · 好友房', 'Solo · Online ARAM · Rooms', '单人 · 在线大乱斗 · 好友房')}</span>
+        <span>${t('經典 · 大亂鬥 · 單挑', 'Classic · ARAM · Duel', '经典 · 大乱斗 · 单挑')}</span>
       </span>
-      <span class="entry-go">${icon('right')}</span>
     </button>
     <button class="entry entry-rank" data-act="draft"${rank.rejoin ? ' disabled' : ''} title="${rank.title}" aria-description="${rank.title}">
       ${rankContent(rank)}
     </button>
     <div class="entry entry-party" role="group" aria-label="${t('多人房間與觀戰', 'Rooms and broadcasts', '多人房间与观战')}">
-      <button data-act="rooms">${icon('room', 32)}<strong>${t('加入房間', 'Join room', '加入房间')}</strong><b data-room-count hidden></b></button>
+      <button data-act="rooms">${icon('room', 32)}<strong>${t('加入房間', 'Join', '加入房间')}</strong><b data-room-count hidden></b></button>
       <button data-act="spectate" title="${t('觀戰導播台', 'Watch a broadcast', '观战导播台')}">${icon('eye', 32)}<strong>${t('觀戰', 'Watch', '观战')}</strong></button>
     </div>
   </section>`
@@ -89,9 +88,17 @@ export const duelMark = (hero?: HeroId) =>
   hero ? `<img src="${portrait(hero)}" alt="" draggable="false">` : die
 
 function duelFields(prep: string) {
-  const choices = pool.map((id) => ({ value: id, label: tr(prefs.lang, heroes[id].name), mark: duelMark(id) }))
+  const choices = pool.map((id) => ({
+    value: id,
+    label: tr(prefs.lang, heroes[id].name),
+    mark: duelMark(id),
+  }))
   const random = { value: 'random', label: t('隨機', 'Random', '随机'), mark: die }
-  const side = (label: string, name: 'duel-hero' | 'opponent', hero?: HeroId) => `<label class="hub-setting duel-side">
+  const side = (
+    label: string,
+    name: 'duel-hero' | 'opponent',
+    hero?: HeroId,
+  ) => `<label class="hub-setting duel-side">
     <span>${label}</span><i>${duelMark(hero)}</i>
     ${picker(label, `name="${name}" data-hero-grid`, name === 'opponent' ? [random, ...choices] : choices, hero ?? 'random')}
   </label>`
@@ -102,56 +109,81 @@ function duelFields(prep: string) {
     ${side(t('對手英雄', 'Opponent', '对手英雄'), 'opponent', prefs.duelOpponent)}`
 }
 
-export function fieldOptions(lane: Lane) {
+export type PlayMode = 'online' | 'solo' | 'custom'
+
+export function defaultPlayMode(mode: Mode, queue: boolean): PlayMode {
+  return mode === 'aram' && queue ? 'online' : 'solo'
+}
+
+function playModes(queue: boolean, selected: PlayMode) {
+  const choice = (value: PlayMode, label: string) =>
+    `<button data-play-mode="${value}" aria-pressed="${value === selected}">${value === selected ? icon('check', 18) : ''}${label}</button>`
+  return `<div class="ui-segmented" role="group" aria-label="${t('對戰模式', 'Play mode', '对战模式')}">
+    ${defaultPlayMode(prefs.mode, queue) === 'online' ? choice('online', t('線上配對', 'Online', '在线匹配')) : ''}
+    ${choice('solo', t('單人 AI', 'Solo', '单人 AI'))}
+    ${choice('custom', t('自訂房間', 'Custom', '自定义房间'))}
+  </div>`
+}
+
+export function fieldOptions(lane: Lane, queue: boolean, playMode: PlayMode) {
   const { lang: l, mode, hero, spell } = prefs
   const spellLabel = t('召喚師技能', 'Summoner spell', '召唤师技能')
   const laneLabel = t('分路', 'Lane')
   const heroName = tr(l, heroes[hero].name)
   const prep = t('備戰', 'Loadout', '备战')
-  const player = mode === 'duel'
-    ? duelFields(prep)
-    : mode === 'aram'
-      ? `<div class="hub-roll">${die}<strong>${t('隨機擲骰選角', 'Roll a random hero', '随机掷骰选角')}</strong></div>`
-      : `<button data-meta="prep" class="hub-hero" aria-label="${heroName} · ${prep}">
+  const player =
+    mode === 'duel'
+      ? duelFields(prep)
+      : mode === 'aram'
+        ? `<div class="hub-roll">${die}<strong>${t('隨機擲骰選角', 'Roll a random hero', '随机掷骰选角')}</strong></div>`
+        : `<button data-meta="prep" class="hub-hero" aria-label="${heroName} · ${prep}">
           <img src="${portrait(hero)}" alt=""><span><strong>${heroName}</strong><small>${prep}${icon('right', 14)}</small></span>
         </button>`
   const spellControl = picker(
     spellLabel,
     'name="spell"',
-    SPELLS.map((value) => ({ value, label: tr(l, spells[value]), mark: icon(value, 26), detail: tr(l, spellDetails[value]) })),
+    SPELLS.map((value) => ({
+      value,
+      label: tr(l, spells[value]),
+      mark: icon(value, 26),
+      detail: tr(l, spellDetails[value]),
+    })),
     spell,
   )
-  const laneControl = mode === 'classic'
-    ? `<label class="hub-setting">
+  const laneControl =
+    mode === 'classic'
+      ? `<label class="hub-setting">
         <span>${laneLabel}</span><i>${icon(lane, 28)}</i>
-        ${picker(laneLabel, 'name="lane"', LANES.map((value) => ({ value, label: tr(l, lanes[value]), mark: icon(value, 24) })), lane)}
+        ${picker(
+          laneLabel,
+          'name="lane"',
+          LANES.map((value) => ({ value, label: tr(l, lanes[value]), mark: icon(value, 24) })),
+          lane,
+        )}
       </label>`
-    : ''
+      : ''
   return `${player}
     <label class="hub-setting">
       <span>${spellLabel}</span><i>${icon(spell, 30)}</i>${spellControl}
     </label>
     ${laneControl}
-    ${soloAI()}`
+    ${playMode === 'online' ? '' : soloAI()}
+    ${playModes(queue, playMode)}`
 }
 
-export function startLabel(queue = false) {
-  if (prefs.mode !== 'aram') return t('開始單人對戰', 'Play solo', '开始单人对战')
-  return queue ? t('單人練習', 'Solo practice', '单人练习') : t('擲骰選角', 'Roll a hero', '掷骰选角')
+export function fieldActions(playMode: PlayMode) {
+  const launch = (action: string, symbol: string, label: string) =>
+    `<button class="launch ui-btn--hero" data-act="${action}">${icon(symbol, 30)}<b>${label}</b></button>`
+  if (playMode === 'online') {
+    return `<button class="ui-btn--secondary" data-act="party-aram">${icon('room')}${t('組隊', 'Party', '组队')}</button>
+      ${launch('queue-aram', 'duel', t('開始配對', 'Find Match', '开始匹配'))}`
+  }
+  if (playMode === 'custom') return launch('create', 'plus', t('建立房間', 'Create Room', '创建房间'))
+  return launch('play', 'duel', t('開始對戰', 'Play', '开始对战'))
 }
 
-export function launchClass(queue: boolean) {
-  return queue && prefs.mode === 'aram' ? 'launch ui-btn--secondary' : 'launch ui-btn--hero'
-}
-
-export function aramActions() {
-  if (prefs.mode !== 'aram') return ''
-  const invite = t('邀請好友組隊', 'Invite friends to a party', '邀请好友组队')
-  return `<button class="ui-btn--secondary" data-act="party-aram" aria-label="${invite}" title="${invite}">${icon('room', 24)}${t('邀好友', 'Invite')}</button>
-    <button class="ui-btn--hero" data-act="queue-aram">${icon('duel', 24)}${t('線上配對', 'Find Match', '在线匹配')}</button>`
-}
-
-export function battlefield(lane: Lane, queue = false) {
+export function battlefield(lane: Lane, queue = false, playMode = defaultPlayMode(prefs.mode, queue)) {
+  if (playMode === 'online') playMode = defaultPlayMode(prefs.mode, queue)
   const title = t('戰場選擇', 'Choose a battlefield', '战场选择')
   return `<section class="battlefields" aria-label="${title}">
     <header class="hub-head">
@@ -162,12 +194,7 @@ export function battlefield(lane: Lane, queue = false) {
       </div>
     </header>
     <div class="hub-maps" role="group" aria-label="${title}">${MODES.map(card).join('')}</div>
-    <div class="hub-options">${fieldOptions(lane)}</div>
-    <footer class="hub-actions">
-      <button class="ui-btn--ghost" data-act="rooms">${icon('room', 24)}${t('輸入房號加入', 'Join by code', '输入房号加入')}</button>
-      <button class="ui-btn--ghost" data-act="create">${icon('plus', 24)}${t('建立多人房間', 'Create room', '建立多人房间')}</button>
-      <button class="${launchClass(queue)}" data-act="play">${icon('duel', 30)}<b>${startLabel(queue)}</b></button>
-      ${queue ? `<div class="aram-actions">${aramActions()}</div>` : ''}
-    </footer>
+    <div class="hub-options">${fieldOptions(lane, queue, playMode)}</div>
+    <footer class="hub-actions">${fieldActions(playMode)}</footer>
   </section>`
 }

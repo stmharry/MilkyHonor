@@ -3,6 +3,7 @@ import { Profile, SAVE_KEY } from '../src/meta/profile.ts'
 import { outfits, prices } from '../src/meta/cosmetics.ts'
 import { copyLook, sameLook } from '../src/sim/looks.ts'
 import { openHub } from './match-hub.mjs'
+import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { until, watchSeat } from './party-engine.mjs'
 import { playTest } from './play-test.mjs'
 import { chooseField } from './fields.mjs'
@@ -44,7 +45,7 @@ await playTest(
 
     await page.reload()
     await ready()
-    if (mouse) await tap('[data-lang=en]')
+    if (mouse) await setHomeLanguage(page, 'en')
     assert.deepEqual(
       await page.locator('#menu .tools button').evaluateAll((nodes) => nodes.map((b) => b.dataset.meta)),
       ['rank', 'prep', 'wardrobe'],
@@ -177,7 +178,8 @@ await playTest(
     await finish()
     assert.equal((await saved()).heroes.frog.skin, 'mint')
     await tap('[data-mode=aram]')
-    await tap('[data-act=play]')
+    await setPlayMode(page, 'solo')
+    await tap('.launch[data-act=play]')
     const hand = page.locator('[data-aram-hero]')
     const hero = await hand.getAttribute('data-aram-hero')
     await open()
@@ -190,7 +192,8 @@ await playTest(
     await tap('[data-aram-back]')
     await openHub(page, 'duel')
     const host = watchSeat(page)
-    await tap('.hub-actions [data-act=create]')
+    await setPlayMode(page, 'custom')
+    await tap('.launch[data-act=create]')
     await wait('.ml-code b')
     const code = (await page.locator('.ml-code b').innerText()).trim()
     const ctx = await newContext(852, 393, { separateDevice: mouse })

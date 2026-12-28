@@ -7,8 +7,10 @@ import { join } from 'node:path'
 import { build } from 'esbuild'
 import { browser as chromium, watchBrowser } from './browser.mjs'
 import { fixture } from './fixture.mjs'
+import { selectHomeHero } from './menu-actions.mjs'
 import { devices, webkit } from 'playwright'
 import { createGameServer } from '../server/index.ts'
+import { HERO_IDS } from '../src/sim/types.ts'
 
 if (process.env.SITE) throw Error('Portrait instrumentation is for local tests only')
 const out = process.env.SHOTS || 'test-results/portrait'
@@ -78,9 +80,9 @@ function inside(box, outer, label) {
 }
 
 async function checkStage(page, width, height, id) {
-  await page.locator(`.scrollcast [data-pick="${id}"][aria-pressed=true]`).waitFor()
+  await page.locator(`#menu[data-hero="${id}"]`).waitFor()
   await page.waitForFunction((id) => window.stage?.id === id && !window.stage.dirty, id)
-  const { actor, pedestal, spot, header, rails, details, title, moves } = await page.evaluate(async () => {
+  const { actor, pedestal, spot, carousel, header, rails, details, title, moves } = await page.evaluate(async () => {
     await document.fonts.ready
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
     const rect = (el) => {
@@ -93,11 +95,12 @@ async function checkStage(page, width, height, id) {
     return {
       ...window.projectStage(),
       spot: rect(document.querySelector('#spot')),
+      carousel: rect(document.querySelector('.hero-carousel')),
       header: visible(
-        '#menu :is(.brand, .install-space button, [data-account-chip], .funds, [name=home-language], [data-act=sound], [data-act=help], [data-act=settings])',
+        '#menu :is(.home-head > .brand, .tools button, .install-space button, [data-account-chip], .funds, [data-act=sound], [data-act=settings])',
       ),
       rails: visible('#menu .pad-badge'),
-      details: visible('#menu .hero-copy > *, #menu .cast, #menu .playbook'),
+      details: visible('#menu .hero-copy, #menu .playbook'),
       title: visible('#menu .hero-copy h2'),
       moves: visible('#menu .moves .medallion'),
     }
@@ -115,6 +118,8 @@ async function checkStage(page, width, height, id) {
   console.log(label, { available, spot, actor, pedestal })
   inside(available, { left: 0, right: width, top, bottom: height - bottom }, label + ' stage area')
   inside(spot, available, label + ' #spot')
+  for (const edge of ['left', 'right', 'top', 'bottom'])
+    assert.ok(Math.abs(spot[edge] - carousel[edge]) <= 1, label + ' carousel misaligned at ' + edge)
   for (const box of rails) {
     assert.ok(
       box.bottom <= spot.top || box.top >= spot.bottom || box.right <= spot.left || box.left >= spot.right,
@@ -144,17 +149,18 @@ async function checkStage(page, width, height, id) {
   assert.ok(actor.top < pedestal.top && actor.bottom < pedestal.bottom, label + ' hero misplaced')
 }
 
-async function swipe(page, selector, from, to) {
+async function swipe(page, selector, from, to, held) {
   const box = await page.locator(selector).boundingBox()
   const y = box.y + box.height / 2
   const start = box.x + box.width * from
   const end = box.x + box.width * to
   // Playwright exposes native swipes via Chromium CDP. WebKit supports
-  // touchscreen taps on the rail and a captured mouse drag on the stage.
+  // touchscreen taps and a captured mouse drag on the stage.
   if (mobileWebKit) {
     await page.mouse.move(start, y)
     await page.mouse.down()
     await page.mouse.move(end, y, { steps: 6 })
+    await held?.()
     await page.mouse.up()
     return
   }
@@ -164,6 +170,7 @@ async function swipe(page, selector, from, to) {
   try {
     await send('touchStart', start)
     for (let i = 1; i <= 6; i++) await send('touchMove', start + ((end - start) * i) / 6)
+    await held?.()
     await send('touchEnd')
   } finally {
     await touch.detach()
@@ -199,10 +206,10 @@ async function portrait(browser, site, width, height) {
   })
   await page.goto(site)
   await page.locator('#loading').waitFor({ state: 'hidden', timeout: 60000 })
-  await page.locator('body[data-page=home] .scrollcast').waitFor()
+  await page.locator('body[data-page=home] #menu[data-hero=frog] .hero-carousel').waitFor()
   assert.equal(await page.locator('.rotate-view[open]').count(), 0)
-  const { size, insets, buffer, portraits } = await page.evaluate(async () => {
-    await Promise.all([...document.querySelectorAll('.scrollcast img')].map((img) => img.decode()))
+  const { size, insets, buffer, previews } = await page.evaluate(async () => {
+    await Promise.all([...document.querySelectorAll('.hero-peek img')].map((img) => img.decode()))
     const css = getComputedStyle(document.documentElement)
     const canvas = document.querySelector('#scene')
     const rect = canvas.getBoundingClientRect()
@@ -219,40 +226,34 @@ async function portrait(browser, site, width, height) {
       ],
       insets: ['--safe-top', '--safe-bottom'].map((key) => parseFloat(css.getPropertyValue(key))),
       buffer: [canvas.width, canvas.height],
-      portraits: [...document.querySelectorAll('.scrollcast [data-pick]')].map((el) => ({
-        id: el.dataset.pick,
+      previews: [...document.querySelectorAll('.hero-peek')].map((el) => ({
+        step: Number(el.dataset.step),
         width: el.offsetWidth,
         height: el.offsetHeight,
+        image: el.querySelector('img').getBoundingClientRect().toJSON(),
       })),
     }
   })
   assert.deepEqual(size, [width, height, width, height, 0, 0, width, height])
   assert.deepEqual(insets, [top, bottom])
   assert.ok(Math.abs(buffer[0] / buffer[1] - width / height) < 0.001)
-  assert.equal(new Set(portraits.map((p) => p.id)).size, 18)
-  for (const p of portraits) {
-    assert.ok(
-      p.width >= 44 && p.width === p.height && p.width === portraits[0].width,
-      p.id + ' portrait size',
-    )
+  assert.deepEqual(previews.map((p) => p.step).sort(), [-1, 1])
+  for (const { width, height, image } of previews) {
+    assert.ok(width >= 44 && height >= 44, 'Undersize hero preview button')
+    assert.ok(image.width > 0 && Math.abs(image.width - image.height) <= 1, 'Distorted hero preview')
+    assert.ok(Math.abs(image.width - previews[0].image.width) <= 1, 'Unequal hero previews')
   }
   // Veil is the tallest standing rig. Include the short and wide-name cases.
   for (const id of ['frog', 'sigma', 'little', 'veil']) {
-    if (id !== 'frog') {
-      const portrait = page.locator(`.scrollcast [data-pick="${id}"]`)
-      await portrait.evaluate((el) =>
-        el.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' }),
-      )
-      await portrait.tap()
-    }
+    if (id !== 'frog') await selectHomeHero(page, id)
     await checkStage(page, width, height, id)
     const name = `${browser.browserType().name()}-${width}-${id}.png`
     await page.screenshot({ path: join(out, name), scale: 'css' })
     if (id === 'frog') {
+      // The center of the model must still rotate independently of the
+      // scrub target along the bottom of the carousel.
       const yaw = await page.evaluate(() => window.stage.yaw)
       await swipe(page, '#spot', 0.35, 0.65)
-      // Let the fling settle. A second contact during a native swipe can
-      // stop kinetic scrolling and consume the tap before click delivery.
       await page.waitForFunction(
         (yaw) =>
           !window.stage.pointer && window.stage.yaw > yaw + 0.5 && Math.abs(window.stage.throwSpeed) < 0.1,
@@ -261,12 +262,44 @@ async function portrait(browser, site, width, height) {
       await checkStage(page, width, height, id)
     }
   }
-  if (!mobileWebKit) {
-    const left = await page.locator('.scrollcast').evaluate((el) => el.scrollLeft)
-    await swipe(page, '.scrollcast', 0.15, 0.85)
-    await page.waitForFunction((left) => document.querySelector('.scrollcast').scrollLeft < left - 20, left)
-    assert.equal(await page.evaluate(() => window.stage.id), 'veil', 'swiping the rail selected a hero')
-  }
+  // The strip remains mounted at zero opacity to measure the swipe pitch.
+  const strip = page.locator('.scrollcast')
+  const waitForStrip = (opacity) =>
+    page.waitForFunction((value) => getComputedStyle(document.querySelector('.scrollcast')).opacity === value, opacity)
+  await waitForStrip('0')
+  const title = page.locator('.hero-copy h2')
+  let preview
+  await swipe(page, '[data-hero-scrub]', 0.68, 0.32, async () => {
+    await waitForStrip('1')
+    const box = await strip.boundingBox()
+    assert(
+      box && box.x >= -1 && box.y >= top - 1 && box.x + box.width <= width + 1 && box.y + box.height <= height - bottom + 1,
+      'Swipe strip outside insets',
+    )
+    const portraits = await strip.locator('img').evaluateAll(async (images) => {
+      await Promise.all(images.map((image) => image.decode()))
+      return images.map((image) => {
+        const { width, height } = image.getBoundingClientRect()
+        return { src: image.currentSrc, width, height }
+      })
+    })
+    assert.equal(portraits.length, HERO_IDS.length)
+    assert.equal(new Set(portraits.map((p) => p.src)).size, HERO_IDS.length)
+    for (const p of portraits)
+      assert(
+        p.width > 0 && Math.abs(p.width - p.height) <= 1 && Math.abs(p.width - portraits[0].width) <= 1,
+        'Swipe portrait ' + p.src,
+      )
+    preview = await strip.locator('b').innerText()
+    assert.notEqual(preview, await title.innerText(), 'A horizontal swipe should preview another hero')
+    assert.equal(await page.locator('#menu').getAttribute('data-hero'), 'veil', 'Selection changed before release')
+  })
+  await waitForStrip('0')
+  await page.waitForFunction(() => {
+    const id = document.querySelector('#menu').dataset.hero
+    return id && id !== 'veil' && id === window.stage.id && !window.stage.dirty
+  })
+  assert.equal(await title.innerText(), preview, 'Release should select the previewed hero')
   assert.deepEqual(errors, [])
   await context.close()
 }

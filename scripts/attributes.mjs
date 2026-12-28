@@ -1,4 +1,5 @@
 import { hostRoom } from './match-hub.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 // The shop runs in a real room. The fixture supplies only the starting
 // budget, a quiet opponent and device samples.
 import assert from 'node:assert/strict'
@@ -13,7 +14,7 @@ await playTest(
     page.setDefaultTimeout(36000)
     const seat = watchSeat(page)
     const lang = process.env.SHOP_LANG ?? 'en'
-    await tap('[data-lang=' + lang + ']')
+    await setHomeLanguage(page, lang)
     await hostRoom(page, 'duel', '稽核員')
     await page.locator('.ml-code b').waitFor()
     await tap(button)

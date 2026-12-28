@@ -51,10 +51,10 @@ Within the relevant stacking context, use −2/−1 for painted scenery, 0 for c
 
 | Button | When to use it |
 | --- | --- |
-| `.ui-btn--hero` | At most one per active screen. Beveled gold for launch, acceptance or final lock-in. In ARAM only Find Match gets this weight. Classic and Duel give it to Play solo. |
+| `.ui-btn--hero` | At most one per active screen. Beveled gold for launch, acceptance or final lock-in. On Home use Battle. In battlefield selection use Find Match, Play or Create Room according to the active mode. |
 | `.ui-btn--primary` | Flat gold for a modal confirmation or continuing a completed game |
 | `.ui-btn--secondary` | Standard `--ui-button` fill for alternatives, tools, practice and invites |
-| `.ui-btn--ghost` | Transparent, low-priority actions such as Reset, Join by code and Create room |
+| `.ui-btn--ghost` | Transparent, low-priority actions such as Reset or Guide |
 | `.ui-btn--danger` | Red label, tint and edge for a ban, leaving play or another destructive action. Never use gold. |
 | `.ui-google-btn` | White Google pill with a single borderless 20 × 20 [G](../public/google-g.svg). Use it in Account, Ranked, Wardrobe and reward claims. Put reward terms beside the button. |
 
@@ -71,7 +71,19 @@ A disabled action uses a well fill, muted text, a quiet border, no glow and opac
 
 Size screens by geometry. Use `(orientation: portrait) and (max-width: 660px)` for upright phones and narrow desktop windows, `(orientation: landscape) and (max-height: 500px)` for short phones and `(min-width: 1152px) and (min-height: 680px)` for desktop expansion. Pointer type controls interactions and the touch rotation guard. It must not split portrait panel layouts.
 
-Home keeps **Account → Funds → Language → Audio → Help → Settings** in that order. Hide unavailable slots in place. Collapse the account name before removing a language choice. Portrait row 2, `--offer`, belongs to the install invitation or the active queue. The queue takes priority. Never float either over Language. Keep the hero, evenly sized round portraits, shortcuts and entry cards in separate tracks.
+### Home
+
+Put the logo on the left and **Wallet → Account → Sound → Settings** on the right. Show the wallet only after sign-in. Keep language in Settings → Display and Guide in the Settings footer. Place Record, Loadout and Wardrobe in one glass strip under the header in portrait or under the logo in landscape. Put the queue or install prompt on its own portrait row or in the free center of the landscape header. A queue takes priority.
+
+Share the same safe rectangle between the 3D stage and its controls. Aim for a visible hero height of 50–58% of the viewport, leaving room for the entire podium. Keep only the two softly faded neighboring portraits visible at rest. A tap selects that hero. A horizontal drag across the bottom quarter reveals the moving portrait strip. Snap on release and fade the strip away. Cancel on vertical motion or a second pointer. Keep the upper model available for rotation and tap-to-salute. Respect reduced motion and retain shoulder and D-pad navigation.
+
+Use a single nameplate below the pedestal for the hero name, role, All Heroes diamond and four ability orbs. Loadout holds the item build. In portrait the dock uses two equal cards, Battle and Ranked S1, over a split 44 px Join and Watch bar. Aim for 115–130 px total on tall phones. In landscape stack the cards at the right in 28–30% of the viewport width. Use `rankCrest()` and the player’s tier or sign-in state. Leave a safe space for the version and offline caption.
+
+### Battlefield selection
+
+Choose the map, then use `.ui-segmented` in the settings strip to choose how to play. Classic and Duel start on Solo. ARAM starts on Online where available. Show AI difficulty for Solo and Custom and retain the choice across switches. Keep one gold launch button. Online also offers Party as a secondary action. Join by code lives on Home. Left and right arrows move within the focused group. Keep focus on the chosen button after rebuilding the fields.
+
+### Orientation
 
 Home, Battlefields, Account, Settings, Looks, Loadout, Match history, Ranked setup, leaderboard and Results work upright. In a touch queue, room, draft or live match, request landscape and cover portrait with the localized rotation dialog. Offer Back to Home before play and Cancel search when queued. Hide the exit during live play. Release held inputs, preserve the network, audio and WebGL sessions and unlock rotation on return to browsing. Exempt mouse windows and spectator TV.
 
@@ -81,7 +93,7 @@ Home, Battlefields, Account, Settings, Looks, Loadout, Match history, Ranked set
 | --- | --- | --- | --- |
 | Brand | 奶蛙榮耀 · Honor of Naiwa | Honor of Naiwa | 奶蛙荣耀 · Honor of Naiwa |
 | Main entry | 對戰 | Battle | 对战 |
-| Entry detail | 單人 · 線上大亂鬥 · 好友房 | Solo · Online ARAM · Rooms | 单人 · 在线大乱斗 · 好友房 |
+| Entry detail | 經典 · 大亂鬥 · 單挑 | Classic · ARAM · Duel | 经典 · 大乱斗 · 单挑 |
 | Season / practice | 排位賽 / 排位練習 | Ranked / Ranked practice | 排位赛 / 排位练习 |
 | History / short | 對戰紀錄 / 戰績 | Match history / Record | 对战记录 / 战绩 |
 | Season tab | 線上賽季 | Online season | 在线赛季 |
@@ -92,7 +104,9 @@ Home, Battlefields, Account, Settings, Looks, Loadout, Match history, Ranked set
 | Loadout tabs | 出裝 / 銘文 | Build / Arcana | 出装 / 铭文 |
 | Matchmaking | 配對 | Matchmaking | 匹配 |
 | Search / waiting / stop | 開始配對 / 配對中 / 取消配對 | Find Match / Finding Match / Cancel search | 开始匹配 / 匹配中 / 取消匹配 |
-| ARAM search | 線上配對 | Find Match | 在线匹配 |
+| Play mode | 線上配對 / 單人 AI / 自訂房間 | Online / Solo / Custom | 在线匹配 / 单人 AI / 自定义房间 |
+| Launch | 開始配對 / 開始對戰 / 建立房間 | Find Match / Play / Create Room | 开始匹配 / 开始对战 / 创建房间 |
+| Party / Join / Watch | 組隊 / 加入房間 / 觀戰 | Party / Join / Watch | 组队 / 加入房间 / 观战 |
 | Require company | 至少兩位真人 | Wait for another player | 至少两位真人 |
 | Main map | 經典峽谷 | Classic Canyon | 经典峡谷 |
 | Reconnect action | 重連 | Rejoin | 重连 |
@@ -102,5 +116,7 @@ Home, Battlefields, Account, Settings, Looks, Loadout, Match history, Ranked set
 Keep Milky in family and hero names. Preserve existing `honor-of-milky.*` and `milky-honor.*` storage keys. Use 在线 for online service in Simplified Chinese. Keep automatic connection status distinct from a player-initiated Rejoin.
 
 ## Check changes
+
+Run `npm run test:home-stage` for hero framing, gestures, header prompts and controllers. Use `npm run test:play-modes` for all seven map and play-mode combinations. Both accept `VIEWS` and `MOBILE_WEBKIT=1`.
 
 After building, use `npm run test:ui` for the visual fixtures, `npm run test:ranked-draft` for room traffic and confirmation, and `npm run test:portrait` for rotation and touch. Filter visual fixtures with `VIEWS=390x844,430x932,852x393,1440x900` and `LANGS=tw,en,cn`. The live draft test starts at 852×393 or 1440×900 and turns the phone upright during selection. Set `MOBILE_WEBKIT=1` for WebKit. Inspect the screenshots alongside geometry assertions. The visual fixture can display a pending queue row without a live search so the rotation guard does not obscure its layout. The separate rotation test must exercise the real guard.

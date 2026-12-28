@@ -8,6 +8,7 @@ Object.assign(globalThis, { __VERSION__: 'test' })
 const { Home }: typeof import('../src/ui/home.ts') = require('../src/ui/home.ts')
 const {
   battlefield,
+  defaultPlayMode,
   entries,
   rankInfo,
 }: typeof import('../src/ui/battlefields.ts') = require('../src/ui/battlefields.ts')
@@ -15,28 +16,57 @@ const { prefs }: typeof import('../src/prefs.ts') = require('../src/prefs.ts')
 Reflect.deleteProperty(globalThis, '__VERSION__')
 delete require.extensions['.css']
 
-test('ARAM queue and invite are optional and preserve the solo and room setup', () => {
-  for (const [lang, find, invite] of [
-    ['tw', '線上配對', '邀請好友組隊'],
-    ['en', 'Find Match', 'Invite friends to a party'],
-    ['cn', '在线匹配', '邀请好友组队'],
+test('only connected ARAM offers Online and defaults to Find Match', () => {
+  for (const [lang, online, solo, custom, find, party, play, create] of [
+    ['tw', '線上配對', '單人 AI', '自訂房間', '開始配對', '組隊', '開始對戰', '建立房間'],
+    ['en', 'Online', 'Solo', 'Custom', 'Find Match', 'Party', 'Play', 'Create Room'],
+    ['cn', '在线匹配', '单人 AI', '自定义房间', '开始匹配', '组队', '开始对战', '创建房间'],
   ] as const) {
     prefs.lang = lang
     prefs.mode = 'aram'
-    const offline = battlefield('farm')
-    const online = battlefield('farm', true)
-    assert.doesNotMatch(offline, /(?:queue|party)-aram/)
-    assert.ok(online.includes('data-act="queue-aram"') && online.includes(find))
-    assert.ok(online.includes(`data-act="party-aram" aria-label="${invite}"`))
-    assert.equal(online.match(/ui-btn--hero/g)?.length, 1)
-    assert.match(online, /ui-btn--hero" data-act="queue-aram"/)
-    assert.match(online, /ui-btn--secondary" data-act="play"/)
-    assert.equal(online.split('<footer')[0], offline.split('<footer')[0])
-    for (const action of ['play', 'create', 'rooms']) assert.ok(online.includes(`data-act="${action}"`))
-    for (const mode of ['duel', 'classic'] as const) {
-      prefs.mode = mode
-      assert.match(battlefield('farm', true), /ui-btn--hero" data-act="play"/)
-      assert.doesNotMatch(battlefield('farm', true), /(?:queue|party)-aram/)
+    const hub = battlefield('farm', true)
+    assert.match(hub, /class="ui-segmented" role="group"/)
+    assert.match(hub, /data-play-mode="online" aria-pressed="true"/)
+    assert.match(hub, /class="ui-btn--secondary" data-act="party-aram"/)
+    assert.match(hub, /class="launch ui-btn--hero" data-act="queue-aram"/)
+    assert.equal(hub.match(/ui-btn--hero/g)?.length, 1)
+    assert.doesNotMatch(hub, /name="difficulty"|data-act="(play|create|rooms)"/)
+    assert.match(hub, /class="hub-roll"/)
+    assert.match(hub, /name="spell"/)
+    for (const label of [online, solo, custom, find, party]) assert.ok(hub.includes('>' + label + '<'))
+    assert.ok(battlefield('farm', true, 'solo').includes('>' + play + '<'))
+    assert.ok(battlefield('farm', true, 'custom').includes('>' + create + '<'))
+  }
+})
+
+test('Solo and Custom retain setup on every map with and without matchmaking', () => {
+  for (const mode of ['classic', 'duel', 'aram'] as const) {
+    prefs.mode = mode
+    for (const queue of [false, true]) {
+      const online = mode === 'aram' && queue
+      assert.equal(defaultPlayMode(mode, queue), online ? 'online' : 'solo')
+      if (!online) {
+        const hub = battlefield('farm', queue)
+        assert.match(hub, /data-play-mode="solo" aria-pressed="true"/)
+        assert.doesNotMatch(hub, /data-play-mode="online"|(?:queue|party)-aram/)
+        assert.equal(battlefield('farm', queue, 'online'), hub)
+      }
+      for (const [choice, action] of [['solo', 'play'], ['custom', 'create']] as const) {
+        const hub = battlefield('farm', queue, choice)
+        const pressed = [...hub.matchAll(/data-play-mode="(\w+)" aria-pressed="true"/g)]
+        assert.deepEqual(pressed.map((m) => m[1]), [choice])
+        assert.equal(hub.includes('data-play-mode="online"'), online)
+        assert.equal(hub.match(/ui-btn--hero/g)?.length, 1)
+        assert.ok(hub.includes(`class="launch ui-btn--hero" data-act="${action}"`))
+        assert.deepEqual([...hub.matchAll(/data-act="([^"]+)"/g)].map((m) => m[1]), ['home', action])
+        assert.match(hub, /name="difficulty"/)
+        assert.match(hub, /name="spell"/)
+        assert.equal(hub.includes('name="lane"'), mode === 'classic')
+        assert.equal(hub.includes('name="duel-hero"'), mode === 'duel')
+        assert.equal(hub.includes('name="opponent"'), mode === 'duel')
+        assert.equal(hub.includes('data-meta="prep"'), mode !== 'aram')
+        assert.equal(hub.includes('class="hub-roll"'), mode === 'aram')
+      }
     }
   }
 })

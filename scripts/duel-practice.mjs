@@ -50,7 +50,7 @@ await playTest(
     assert.equal(await fieldValue(opponent), 'veil')
     await shot('options')
 
-    await tap('.hub-actions [data-act=play]')
+    await tap('.battlefields [data-act=play]')
     await page.locator('.mh-root').waitFor({ timeout: 60000 })
     await ready()
     await tap('.mh-score b:first-of-type')

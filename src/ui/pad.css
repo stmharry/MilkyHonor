@@ -99,11 +99,6 @@
   }
 }
 @media (orientation: portrait) {
-  #menu .utility .pad-badge {
-    position: absolute;
-    right: 0;
-    top: calc(200% + 2 * var(--pad-xs) + 2px);
-  }
   .mh-root button.pad-badge {
     top: calc(100% + 6px);
     left: 0;

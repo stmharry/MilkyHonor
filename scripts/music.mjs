@@ -1,4 +1,5 @@
 import { chooseField, fieldValue, options as fieldOptions } from './fields.mjs'
+import { selectHomeHero, setHomeLanguage } from './menu-actions.mjs'
 // Measure the real decoded soundtrack down the game's Web Audio gain path.
 // Speed up a source only when a test requires its natural ended event.
 import assert from 'node:assert/strict'
@@ -302,7 +303,7 @@ await playTest(
       ['cn', 2],
       ['tw', 0],
     ]) {
-      await tap('[data-lang=' + locale + ']')
+      await setHomeLanguage(page, locale)
       await open()
       await playing(roll, index)
       assert.deepEqual((await fieldOptions(selector)).map(o=>o.label).slice(1),ids.map(id=>trackNames[id][index]))
@@ -360,7 +361,7 @@ await playTest(
     // recording and recover without a second source or a changed preference.
     await page.waitForFunction(() => Math.abs(tracks.gain.gain.value - 0.35) < 0.005)
     await close()
-    await tap('[data-pick=rabbit]')
+    await selectHomeHero(page, 'rabbit')
     await page.waitForFunction(() => Math.abs(tracks.gain.gain.value - 0.35 * 10 ** (-5/20)) < 0.003)
     const dip = (await summary()).gain
     await page.waitForFunction(() => Math.abs(tracks.gain.gain.value - 0.35) < 0.003)

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { fixture } from './fixture.mjs'
 import { openPractice, openHub } from './match-hub.mjs'
+import { selectHomeHero, setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 
 if (process.env.SITE || process.env.ROOM_SERVER) throw Error('Mai captures require a loopback build')
@@ -11,19 +12,24 @@ const viewport = { width: 1280, height: 800 }
 await playTest(
   'mai-views',
   async ({ page, tap, shot, ready, b, watch, site }) => {
-    await tap('[data-lang=tw]')
-    const rail = page.locator('.scrollcast [data-pick]')
-    assert.equal(await rail.count(), 18)
-    assert.equal(await rail.last().getAttribute('data-pick'), 'mai')
-    await tap('[data-step="-1"]') // Wrap from Frog to the last portrait.
-    const portrait = page.locator('[data-pick=mai][aria-pressed=true] img')
+    await setHomeLanguage(page, 'tw')
+    await selectHomeHero(page, 'frog')
+    const portraits = page.locator('[data-hero-scrub] .scrollcast img')
+    assert.equal(await portraits.count(), 18)
+    assert.match(await portraits.last().getAttribute('src'), /\/mai\.webp$/)
+    const prev = '.hero-peek[data-step="-1"]'
+    const portrait = page.locator(prev + ' img')
+    assert.equal(await portrait.getAttribute('src'), await portraits.last().getAttribute('src'))
     const inView = await portrait.evaluate(async (img) => {
       await img.decode()
-      const rail = img.closest('.scrollcast').getBoundingClientRect()
+      const stage = img.closest('.hero-carousel').getBoundingClientRect()
       const box = img.getBoundingClientRect()
-      return box.width > 0 && box.left >= rail.left - 1 && box.right <= rail.right + 1
+      return box.width > 0 && box.left >= stage.left - 1 && box.right <= stage.right + 1 &&
+        box.top >= stage.top - 1 && box.bottom <= stage.bottom + 1
     })
     assert.ok(inView, 'Mai portrait clipped by carousel')
+    await tap(prev)
+    await page.locator('#menu[data-hero=mai]').waitFor()
     assert.equal(await page.locator('.hero-copy h2').innerText(), '奶麥')
     await shot('home')
 
@@ -42,6 +48,7 @@ await playTest(
     await shot('draft-classic')
     await tap('.bp [data-exit]')
     await openHub(page, 'aram')
+    await setPlayMode(page, 'solo')
     await tap('[data-act=play]')
     await page.locator('[data-aram-start]').waitFor()
     assert.equal(await page.locator('[data-aram-hero]').getAttribute('data-aram-hero'), 'mai')

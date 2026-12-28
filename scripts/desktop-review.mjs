@@ -137,6 +137,9 @@ function verifyLayout(screen, width, report) {
     assert(area('.hub-maps').bottom < area('.hub-options').top, 'Map overlaps configuration')
     assert(area('.hub-options').bottom < area('.hub-actions').top, 'Configuration overlaps launch controls')
     assert(area('.hub-actions').scroll.every((n) => n <= 1), 'Launch controls do not fit')
+    assert(area('.hub-actions .launch').scroll.every((n) => n <= 1), 'Launch label clipped')
+    assert(area('.hub-options .ui-segmented').right <= area('.hub-actions').left + 1, 'Play modes cover launch')
+    assert(area('.hub-options [data-play-mode][aria-pressed=true]').h >= 43.88, 'Play mode target')
   }
   if (screen === 'battle-teams') {
     const table = area('.mh-result .board')
@@ -173,8 +176,15 @@ function verifyLayout(screen, width, report) {
     }
   }
   if (screen === 'home' || screen === 'home-sigma' || screen === 'home-little') {
-    assert(area('.hero-copy').right <= area('#spot').left + 1, 'Hero drag area')
-    assert(area('.cast').right < area('.playbook').left, 'Carousel clearance')
+    const stage = area('#spot')
+    const carousel = area('.hero-carousel')
+    const cards = area('.playbook')
+    const copy = area('.hero-copy')
+    assert(['top', 'bottom', 'left', 'right'].every((k) => Math.abs(stage[k] - carousel[k]) <= 1), 'Carousel alignment')
+    assert(copy.top >= stage.bottom - 1, 'Hero drag area')
+    assert(Math.max(carousel.right, copy.right) <= cards.left + 1, 'Entry cards cover hero controls')
+    assert(cards.w >= width * 0.28 - 1 && cards.w <= width * 0.30 + 1, 'Entry card width')
+    assert(area('#menu .tools').top >= area('.home-head > .brand').bottom + 12, 'Shortcut clearance')
   }
 }
 

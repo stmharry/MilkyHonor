@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { HERO_IDS } from '../src/sim/types.ts'
+import { selectHomeHero } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 
 await playTest(
@@ -135,22 +137,25 @@ await playTest(
     const press = { pointerup: 1, touchend: 1, click: 1 }
     assert.deepEqual(await page.evaluate(() => window.speakerPresses), [press, press])
     if ((await speaker.getAttribute('data-glyph')) === 'mute') await speaker.tap()
-    // Changing the pick rebuilds the rail between the two real taps.
-    const rail = page.locator('.scrollcast [data-pick]')
-    const picks = await rail.evaluateAll((buttons) => buttons.map((button) => button.dataset.pick))
-    const selected = () => page.locator('.scrollcast [aria-pressed=true]').getAttribute('data-pick')
+    // Two taps in the same place should advance exactly two heroes, even
+    // when the carousel replaces the preview between presses.
+    const selected = () => page.locator('#menu').getAttribute('data-hero')
     const original = await selected()
-    const next = await page.locator('[data-step="1"]').boundingBox()
+    assert(HERO_IDS.includes(original))
+    const next = await page.locator('.hero-peek[data-step="1"]').boundingBox()
     assert(next)
     for (let i = 0; i < 2; ++i) await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2)
-    assert.equal(await selected(), picks[(picks.indexOf(original) + 2) % picks.length])
-    await page.locator('.scrollcast [data-pick="' + original + '"]').tap()
+    assert.equal(await selected(), HERO_IDS[(HERO_IDS.indexOf(original) + 2) % HERO_IDS.length])
+    await selectHomeHero(page, original)
     await guards('.brand')
     await rapid('.brand h1', true)
     await guards('#scene')
     await rapid('#scene', true)
-    await rapid('.scrollcast', false)
-    assert.equal(await page.locator('.scrollcast').evaluate((el) => getComputedStyle(el).touchAction), 'pan-x')
+    await tap('.gallery[data-act=roster]')
+    const filters = 'dialog.family[open] .roster-filters'
+    await rapid(filters, false)
+    assert.equal(await page.locator(filters).evaluate((el) => getComputedStyle(el).touchAction), 'pan-x')
+    await tap('dialog.family[open] header [data-dismiss]')
     await tap('[data-act=settings]')
     await scroll('dialog.prompt[open] section')
     await scroll('#prefs-audio')

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { setHomeLanguage } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 import { signalWords } from '../src/sim/signals.ts'
 
@@ -77,10 +78,10 @@ async function controls(page) {
 await playTest(
   mobile ? 'signals-webkit' : 'signals',
   async ({ page, context, tap, shot, resizeForPlay: resize }) => {
-    if (language) await tap('[data-lang=' + locale + ']')
+    if (language) await setHomeLanguage(page, locale)
     await tap('[data-act=battlefields]')
     await tap('[data-mode=classic]')
-    await tap('[data-act=play]')
+    await tap('.launch[data-act=play]')
     await page.locator('.mh-classic').waitFor()
     await page.locator('#loading').waitFor({ state: 'hidden' })
     await page.evaluate((words) => {
@@ -195,7 +196,7 @@ await playTest(
     await tap('[data-leave]')
     await tap('[data-act=battlefields]')
     await tap('[data-mode=duel]')
-    await tap('[data-act=play]')
+    await tap('.launch[data-act=play]')
     await page.locator('.mh-duel').waitFor()
     await page.locator('#loading').waitFor({ state: 'hidden' })
     await tap(toggle)

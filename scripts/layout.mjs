@@ -1,4 +1,5 @@
 import { openPractice, homeEntry, legacyHome, openHub, closeHub, hostRoom } from './match-hub.mjs'
+import { openFieldGuide, selectHomeHero, setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { rotateCheck } from './rotation.mjs'
 import { chooseField, noNative } from './fields.mjs'
 // Rehearse the complete release on a loopback room. The host supplies the
@@ -184,13 +185,14 @@ function layout() {
   const landmarks = {}
   for (const selector of [
     '#spot',
-    '.home-head',
-    '.brand',
+    '.home-head > .brand',
     '#menu .tools',
     '.utility',
     '.hero-copy',
-    '.cast',
-    '.scrollcast',
+    '.hero-carousel',
+    '.hero-peek[data-step="-1"]',
+    '.hero-peek[data-step="1"]',
+    '[data-hero-scrub]',
     '.playbook',
     '.entry-battle',
     '.entry-rank',
@@ -200,6 +202,9 @@ function layout() {
     '.hub-maps',
     '.hub-options',
     '.hub-actions',
+    '.hub-actions .launch',
+    '.hub-options .ui-segmented',
+    '.hub-options [data-play-mode][aria-pressed=true]',
     '.hub-hero',
     '.hub-roll',
     'dialog[open]',
@@ -259,7 +264,7 @@ function layout() {
     '.bd-desk',
     '.bpdm',
   ]) {
-    const el = document.querySelector(selector)
+    const el = selector === 'dialog[open]' ? target.closest(selector) : document.querySelector(selector)
     if (el && show(el)) {
       landmarks[selector] = {
         rect: rect(el),
@@ -269,7 +274,7 @@ function layout() {
   }
   const clearance = {}
   if (document.body.dataset.page === 'home' && innerWidth > innerHeight) {
-    const names = ['.brand', '#menu .tools', '.hero-copy', '.utility']
+    const names = ['.home-head > .brand', '#menu .tools', '.hero-copy', '.utility']
     for (const [i, first] of names.entries()) {
       for (const second of names.slice(i + 1)) {
         if (!landmarks[first] || !landmarks[second]) continue
@@ -386,13 +391,23 @@ await playTest(
         writeFileSync(path + '.json', JSON.stringify(report, null, 2) + '\n')
         await p.screenshot({ path: path + '.png', animations: 'disabled', scale: 'css', timeout: 60000 })
         if (!process.env.PREVIOUS_CLIENT && name === 'home') {
-          // In a narrow mouse window the header is display:contents, its
-          // controls are placed in two rows on the page grid instead.
+          const stage = report.landmarks['#spot'].rect
+          const carousel = report.landmarks['.hero-carousel'].rect
+          assert(stage.every((n, i) => Math.abs(n - carousel[i]) <= 1), 'Carousel misses the stage at ' + path)
+          const copy = p.locator('#menu .hero-copy')
+          assert.equal(await copy.count(), 1, path)
+          for (const control of ['h2', '.gallery[data-act=roster]', '.moves [data-act=skills]'])
+            assert(await copy.locator(control).isVisible(), 'Missing hero control ' + control + ' at ' + path)
+          const [, copyTop] = report.landmarks['.hero-copy'].rect
+          assert(copyTop >= stage[1] + stage[3] - 1, 'Hero controls cover the stage at ' + path)
           if (width > height) {
             assert.equal(Object.keys(report.clearance).length, 6, 'Missing header at ' + path)
-            const [left, , headW] = report.landmarks['.home-head'].rect
+            const [, brandY, , brandH] = report.landmarks['.home-head > .brand'].rect
+            assert(report.landmarks['#menu .tools'].rect[1] >= brandY + brandH, 'Shortcuts above logo at ' + path)
             const [x, , w] = report.landmarks['.utility'].rect
-            assert(x + w <= left + headW + 0.5, 'Header extends into the safe inset at ' + path)
+            assert(x + w <= width - side + 0.5, 'Header extends into the safe inset at ' + path)
+            const [left] = report.landmarks['.playbook'].rect
+            assert(left >= carousel[0] + carousel[2] - 1, 'Cards cover carousel at ' + path)
           }
           const [rankX, , rankW] = report.landmarks['.rank-level'].rect
           const [crestX] = report.landmarks['.rank-crest'].rect
@@ -494,6 +509,13 @@ await playTest(
       await p.goto(url)
       await ready(p)
     }
+    const chooseHero = async (id) => {
+      if (!process.env.PREVIOUS_CLIENT) return selectHomeHero(page, id)
+      // Older builds have the same roster dialog but no hero id on #menu.
+      await tap('#menu [data-act=roster]')
+      await tap('dialog.family[open] [data-card=' + id + ']')
+      await page.locator('dialog.family[open]').waitFor({ state: 'hidden' })
+    }
     let lang
     for (lang of locales) {
       assert(['tw', 'en', 'cn'].includes(lang))
@@ -501,14 +523,14 @@ await playTest(
       if (extended || process.env.LONG_RANK)
         await page.evaluate(([key, data]) => localStorage.setItem(key, data), [SAVE_KEY, returningProfile()])
       await go(page, site)
-      await tap('[data-lang=' + lang + ']')
+      await setHomeLanguage(page, lang)
       await openHub(page, 'classic')
       await closeHub(page)
-      if (extended) await tap('[data-pick=frog]')
+      if (extended) await chooseHero('frog')
       if (active('home')) {
         await measure('home')
         if (!focus || focus.some((n) => /^home-(sigma|classic|duel|aram|spell|lane|ai)$/.test(n))) {
-          await tap('[data-pick=sigma]')
+          await chooseHero('sigma')
           if (extended) await measure('home-sigma')
           for (const mode of ['duel', 'aram', 'classic']) {
             await openHub(page, mode)
@@ -537,12 +559,12 @@ await playTest(
             }
           }
           await closeHub(page)
-          await tap('[data-pick=frog]')
+          await chooseHero('frog')
         }
         if (extended && (!focus || focus.includes('home-little'))) {
-          await tap('[data-pick=little]')
+          await chooseHero('little')
           await measure('home-little')
-          await tap('[data-pick=frog]')
+          await chooseHero('frog')
         }
         if (controller && (!focus || focus.some((name) => name.startsWith('home-pad')))) {
           await connectPad(page)
@@ -556,7 +578,8 @@ await playTest(
         }
         for (const action of ['roster', 'skills', ...(legacyHome ? ['spell'] : []), 'settings', 'help']) {
           if (focus && !focus.some((name) => name.startsWith('home-' + action))) continue
-          await tap('#menu [data-act=' + action + ']')
+          if (action === 'help') await openFieldGuide(page)
+          else await tap('#menu [data-act=' + action + ']')
           await wait(dismiss)
           await measure('home-' + action)
           if (action === 'settings') {
@@ -568,7 +591,10 @@ await playTest(
               }
             }
           }
-          await tap(dismiss)
+          if (action === 'help') {
+            await tap('dialog.prompt[open]:has(.guide) header [data-dismiss]')
+            await tap('.preferences[open] header [data-dismiss]')
+          } else await tap(dismiss)
         }
       }
       if (active('prep')) {
@@ -613,6 +639,8 @@ await playTest(
         await measure('draft-ready')
         await exit('.bp [data-exit]')
         await openHub(page, 'aram')
+        if (!process.env.PREVIOUS_CLIENT || (await page.locator('.hub-options [data-play-mode]').count()))
+          await setPlayMode(page, 'solo')
         await tap('[data-act=play]')
         await wait('[data-aram-start]')
         await tap('[data-aram-reroll]')

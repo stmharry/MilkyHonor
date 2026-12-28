@@ -1,4 +1,5 @@
 import { hostRoom } from './match-hub.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 import { strict as assert } from 'node:assert'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -113,7 +114,7 @@ await playTest(
       await resize(...sizes[0])
     }
     const wait = (q) => page.locator(q).first().waitFor()
-    await tap('[data-lang=' + lang + ']')
+    await setHomeLanguage(page, lang)
     await hostRoom(page, 'classic', '小綠 Nova')
     await wait('.ml-code b')
     if (mouse) await tap('.ml-red .ml-seat')

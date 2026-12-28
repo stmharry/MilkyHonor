@@ -1,0 +1,277 @@
+/* One framed pair of actions and a split room bar. Portrait changes the
+   tracks, while iconography and tap order stay the same on every screen. */
+.playbook {
+  position: absolute;
+  right: var(--edge-r);
+  width: var(--dock-width);
+  top: calc(var(--head-y) + var(--chip) + max(12px, 6.6dvh));
+  bottom: max(var(--safe-bottom) + 24px, 10.6dvh);
+  display: grid;
+  grid-template-rows: minmax(0, 1.12fr) minmax(0, 1fr) clamp(var(--tap), 9dvh, 108px);
+  gap: var(--dock-gap);
+  container: play-dock / inline-size;
+  filter: drop-shadow(0 6px 9px var(--ui-backdrop));
+}
+.playbook:has([data-queue-resume]) {
+  grid-template-rows: max(var(--tap), 7dvh) repeat(2, minmax(0, 1fr)) max(var(--tap), 8dvh);
+}
+.playbook .entry {
+  --cut: clamp(8px, 5cqw, 30px);
+  --frame: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  background: var(--ui-brass-grad);
+  clip-path: var(--frame);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  line-height: 1.2;
+  text-align: left;
+  color: var(--ui-paper);
+}
+.playbook .entry::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: clamp(1px, 0.46cqw, 3px);
+  clip-path: var(--frame);
+  box-shadow: inset 0 0 0 2px var(--ui-rule);
+  background: var(--ui-panel);
+}
+.playbook .entry-battle {
+  color: var(--ui-primary-text);
+}
+.playbook .entry-battle::before {
+  background: var(--ui-primary);
+  box-shadow:
+    inset 0 0 0 2px var(--ui-paper),
+    inset 0 -4px 0 var(--ui-primary-text);
+}
+.entry-scene {
+  position: absolute;
+  z-index: -1;
+  inset: 3px;
+  clip-path: var(--frame);
+  background: url('/art/classic.webp') 69% 50% / cover;
+  mask-image: linear-gradient(95deg, transparent 17%, rgb(0 0 0 / 16%) 45%, black 94%);
+  mix-blend-mode: luminosity;
+  opacity: 0.78;
+}
+.entry-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-inline-start: 7%;
+  gap: clamp(4px, 1.2dvh, 16px);
+  text-wrap: balance;
+}
+.entry-copy strong {
+  font: 900 min(11.75cqw, 6.6dvh)/1.1 var(--display);
+  letter-spacing: 0.055em;
+  white-space: nowrap;
+}
+.entry-copy strong:lang(en) {
+  letter-spacing: 0;
+}
+.entry-copy > span {
+  font: 650 clamp(12px, min(4.65cqw, 2.28dvh), 25px)/1.25 var(--body);
+  color: var(--ui-gold);
+}
+.entry-battle .entry-copy > span {
+  color: inherit;
+}
+.entry-rank .entry-copy {
+  max-width: 56%;
+}
+.playbook .entry-rank::before {
+  background:
+    radial-gradient(
+      ellipse 45% 98% at 78% 45%,
+      color-mix(in srgb, var(--ui-blue) 60%, transparent),
+      transparent 87%
+    ),
+    linear-gradient(
+      108deg,
+      var(--ui-well) 22%,
+      color-mix(in srgb, var(--ui-rarity-epic) 22%, var(--ui-backdrop)) 90%
+    ),
+    url('/art/cloudrise.webp') 26% 57% / cover;
+}
+.entry-rank strong {
+  font-size: min(8.5cqw, 5.25dvh);
+}
+.entry-rank small {
+  font:
+    800 max(11px, 0.57em)/1 Cinzel,
+    serif;
+  letter-spacing: 0;
+  margin-left: 0.43em;
+  color: var(--ui-gold);
+}
+.entry-rank .rank-crest,
+.battle-seal {
+  position: absolute;
+  right: 1.5%;
+  top: 7%;
+  width: 39%;
+  height: 86%;
+  filter: drop-shadow(0 4px 5px var(--ui-backdrop));
+}
+.battle-seal {
+  display: grid;
+  place-items: center;
+  color: var(--ui-primary-text);
+  filter: drop-shadow(0 2px 0 var(--ui-paper));
+}
+.battle-seal svg {
+  width: 67%;
+  height: 70%;
+}
+.entry-copy .rank-protection {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  width: 100%;
+  color: var(--ui-jade);
+}
+.rank-protection svg {
+  width: 1em;
+  height: 1em;
+}
+.rank-protection i,
+.rank-protection b {
+  display: block;
+  height: clamp(4px, 0.32em, 8px);
+  flex: 1;
+  background: var(--ui-well);
+  border-radius: var(--ui-pill-radius);
+}
+.rank-protection b {
+  background: var(--ui-jade);
+}
+.playbook .entry-rank:disabled {
+  background: var(--ui-rule);
+  color: var(--ui-subtle);
+}
+.playbook .entry-rank:disabled::before {
+  background: var(--ui-well);
+}
+.entry-rank:disabled :is(small, .rank-level) {
+  color: inherit;
+}
+.entry-rank:disabled .rank-crest {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.playbook .entry[data-queue-resume] {
+  --cut: 9px;
+  gap: var(--pad-xs);
+  justify-content: center;
+  font: 750 clamp(12px, 5.5cqw, 26px)/1.15 var(--body);
+}
+.playbook .entry[data-queue-resume]::before {
+  background: var(--ui-pressed);
+}
+.playbook .entry-party {
+  --cut: clamp(7px, 2.9cqw, 18px);
+}
+.entry-party button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-height: var(--tap);
+  height: 100%;
+  gap: 0.4em;
+  font: 750 clamp(13px, min(5.25cqw, 2.9dvh), 30px)/1.15 var(--body);
+  white-space: nowrap;
+}
+.entry-party button:not(:lang(en)):first-child {
+  flex: 1.28;
+}
+.entry-party svg {
+  width: 1.38em;
+  height: 1.38em;
+  color: var(--ui-gold);
+}
+.entry-party [data-room-count] {
+  background: var(--ui-jade);
+  color: var(--ui-well);
+  font: 800 max(11px, 0.78em)/1.62 var(--body);
+  border-radius: var(--ui-pill-radius);
+  min-width: 1.62em;
+  padding-inline: 0.25em;
+}
+.entry:focus-visible,
+.entry-party button:focus-visible,
+body.pad-nav .playbook [data-pad-focus] {
+  outline: 3px solid var(--ui-focus);
+  outline-offset: -5px;
+}
+@media (orientation: landscape) and (max-height: 550px) {
+  .playbook {
+    top: calc(var(--head-y) + var(--chip) + 3.6dvh);
+    bottom: max(var(--safe-bottom) + 22px, 6.5dvh);
+  }
+  .playbook:has([data-queue-resume]) {
+    gap: 4px;
+  }
+  .entry-copy {
+    gap: 4px;
+  }
+  .playbook .entry[data-queue-resume] {
+    font-size: 13px;
+  }
+}
+@container play-dock (width < 250px) {
+  .battle-seal,
+  .entry-rank .rank-crest {
+    width: 32%;
+    right: 2%;
+  }
+  .entry-rank .entry-copy {
+    max-width: 61%;
+  }
+  .entry-copy strong:lang(en) {
+    font-size: min(9cqw, 4.96dvh);
+  }
+  .entry-rank strong:lang(en) {
+    font-size: 7.8cqw;
+  }
+  .entry-party button {
+    gap: 3px;
+  }
+  .entry-battle .entry-copy {
+    max-width: 65%;
+  }
+}
+@container play-dock (width < 208px) {
+  .entry-rank strong {
+    font-size: 15px;
+  }
+  .entry-rank .rank-crest {
+    right: 0;
+  }
+  .entry-party:has([data-room-count]:not([hidden])) button:first-child svg {
+    display: none;
+  }
+  .entry-battle .entry-copy > span {
+    font-size: 12px;
+  }
+  .entry-copy {
+    margin-left: 6%;
+    gap: 2px;
+  }
+}

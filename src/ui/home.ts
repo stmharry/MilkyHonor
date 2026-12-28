@@ -1,17 +1,35 @@
-import { isPicker, picker, showChoice } from './fields.ts'
+import { isPicker, showChoice } from './fields.ts'
 import type { CheckBuild } from '../build.ts'
 import type { InstallOffer } from '../install-offer.ts'
 import type { LobbyEntry, RoomSetup } from '../net/api.ts'
 import type { QueueMode } from '../net/queue-types.ts'
-import { aramActions, battlefield, duelMark, entries, fieldOptions, launchClass, rankContent, rankInfo, startLabel } from './battlefields.ts'
+import {
+  battlefield,
+  defaultPlayMode,
+  duelMark,
+  entries,
+  fieldActions,
+  fieldOptions,
+  rankContent,
+  rankInfo,
+  type PlayMode,
+} from './battlefields.ts'
+import { bindHeroCarousel, heroCarousel } from './hero-carousel.ts'
 import { observeRooms } from './lobby/discovery.ts'
 import { saveSoloAI } from './solo-ai.ts'
 import { tr, tx } from '../i18n.ts'
 import { prefs, savePrefs } from '../prefs.ts'
 import { milestone, pool, version } from '../release.ts'
-import { items } from '../sim/items.ts'
 import { heroes } from '../sim/heroes.ts'
-import { MODES, type HeroId, type Lane, type Mode, type Options, type PickConfig, type Spell } from '../sim/types.ts'
+import {
+  MODES,
+  type HeroId,
+  type Lane,
+  type Mode,
+  type Options,
+  type PickConfig,
+  type Spell,
+} from '../sim/types.ts'
 import type { Showcase } from '../view/showcase.ts'
 import type { Sound } from '../view/audio.ts'
 import type { Surface } from '../view/surface.ts'
@@ -21,8 +39,8 @@ import { accountBadge } from './account.ts'
 import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
 import { roster } from './roster.ts'
-import { enableSound, lanes, portrait, roles } from './words.ts'
-import { help, skills } from './dialog.ts'
+import { enableSound, lanes, roles } from './words.ts'
+import { skills } from './dialog.ts'
 import { settings } from './settings.ts'
 import './home.css'
 import './portrait-home.css'
@@ -47,7 +65,8 @@ type Hooks = {
 export class Home {
   lane: Lane = 'clash'
   offline = false
-  private scroll = 0
+  private stopCarousel?: () => void
+  private playMode: PlayMode = 'solo'
   private unwatch?: () => void
   private stopAccount?: () => void
   private roomCount = 0
@@ -81,13 +100,9 @@ export class Home {
       if (!button || button.disabled) return
       const d = button.dataset
       this.sound.effects.play('click')
-      if (d.pick) this.select(d.pick as HeroId)
-      else if (d.mode) {
-        this.choose(d.mode as Mode)
-      } else if (d.lang) {
-        prefs.lang = d.lang as 'tw' | 'cn' | 'en'
-        this.draw()
-      } else if (d.step) this.offset(Number(d.step))
+      if (d.mode) this.choose(d.mode as Mode)
+      else if (d.playMode) this.choosePlayMode(d.playMode as PlayMode)
+      else if (d.step) this.offset(Number(d.step))
       else if ('quickOpen' in d)
         this.profile.quickLook(prefs.hero, () => button.focus({ preventScroll: true }))
       else if (d.meta) this.hooks.meta(d.meta as 'rank' | 'prep' | 'wardrobe')
@@ -98,10 +113,13 @@ export class Home {
             break
           case 'home':
             this.draw()
-            this.host.querySelector<HTMLElement>('[data-act=battlefields]')?.focus({preventScroll:true})
+            this.host.querySelector<HTMLElement>('[data-act=battlefields]')?.focus({ preventScroll: true })
             break
           case 'create':
-            this.hooks.rooms({mode: prefs.mode, lane: this.lane, spell: prefs.spell, difficulty: prefs.difficulty}, this.entry)
+            this.hooks.rooms(
+              { mode: prefs.mode, lane: this.lane, spell: prefs.spell, difficulty: prefs.difficulty },
+              this.entry,
+            )
             this.entry = undefined
             break
           case 'play':
@@ -110,9 +128,6 @@ export class Home {
           case 'sound':
             this.sound.toggle(e)
             this.speaker()
-            break
-          case 'help':
-            help()
             break
           case 'roster':
             roster((id, lane) => this.select(id, lane))
@@ -168,12 +183,6 @@ export class Home {
     host.addEventListener('change', (e) => {
       const select = e.target
       if (!isPicker(select)) return
-      if (select.name === 'home-language') {
-        prefs.lang = select.value as typeof prefs.lang
-        this.draw()
-        savePrefs()
-        return
-      }
       if (select.name === 'duel-hero' || select.name === 'opponent') {
         const hero = pool.find((id) => id === select.value)
         if (select.name === 'duel-hero') {
@@ -205,8 +214,16 @@ export class Home {
       savePrefs()
     })
     window.addEventListener('keydown', (e) => {
-      if (e.defaultPrevented || document.querySelector('dialog[open]') || this.host.hidden ||
-          e.target instanceof HTMLInputElement || e.altKey || e.metaKey || e.ctrlKey) return
+      if (
+        e.defaultPrevented ||
+        document.querySelector('dialog[open]') ||
+        this.host.hidden ||
+        e.target instanceof HTMLInputElement ||
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey
+      )
+        return
       if (this.inHub && e.key === 'Escape') {
         e.preventDefault()
         this.host.querySelector<HTMLElement>('[data-back]')?.click()
@@ -215,16 +232,23 @@ export class Home {
       if (isPicker(e.target)) return
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         const step = e.key === 'ArrowLeft' ? -1 : 1
-        if (this.inHub) {
+        if (e.target instanceof HTMLElement && e.target.dataset.playMode) {
+          const choices = [...this.host.querySelectorAll<HTMLButtonElement>('[data-play-mode]')]
+          choices[
+            (choices.indexOf(e.target as HTMLButtonElement) + step + choices.length) % choices.length
+          ].click()
+        } else if (this.inHub) {
           const next = MODES[(MODES.indexOf(prefs.mode) + step + MODES.length) % MODES.length]
           this.choose(next)
-          this.host.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus({preventScroll:true})
+          this.host.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus({ preventScroll: true })
         } else this.offset(step)
         e.preventDefault()
       }
       if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement) && !e.repeat) {
         e.preventDefault()
-        this.host.querySelector<HTMLElement>(this.inHub ? '[data-act=play]' : '[data-act=battlefields]')?.click()
+        this.host
+          .querySelector<HTMLElement>(this.inHub ? '.hub-actions .launch' : '[data-act=battlefields]')
+          ?.click()
       }
     })
   }
@@ -232,6 +256,8 @@ export class Home {
     return document.body.dataset.page === 'battlefields'
   }
   hide() {
+    this.stopCarousel?.()
+    this.stopCarousel = undefined
     this.stopAccount?.()
     this.stopAccount = undefined
     this.unwatch?.()
@@ -251,9 +277,13 @@ export class Home {
     }
     if (active && !button) {
       const label = tx(prefs.lang, '重連進行中的排位賽', 'Rejoin ranked match', '重连进行中的排位赛')
-      book.insertAdjacentHTML('afterbegin', `<button class="entry" data-act="resume" data-queue-resume>${icon('ranked', 22)}${label}</button>`)
+      book.insertAdjacentHTML(
+        'afterbegin',
+        `<button class="entry" data-act="resume" data-queue-resume>${icon('ranked', 22)}${label}</button>`,
+      )
     } else if (!active && button) {
-      if (document.activeElement === button) book.querySelector<HTMLElement>('.entry-rank')?.focus({ preventScroll: true })
+      if (document.activeElement === button)
+        book.querySelector<HTMLElement>('.entry-rank')?.focus({ preventScroll: true })
       button.remove()
     }
   }
@@ -263,7 +293,10 @@ export class Home {
     if (!badge) return
     badge.hidden = !count
     badge.textContent = String(count)
-    badge.setAttribute('aria-label', tx(prefs.lang, `${count} 間可加入`, `${count} open rooms`, `${count} 间可加入`))
+    badge.setAttribute(
+      'aria-label',
+      tx(prefs.lang, `${count} 間可加入`, `${count} open rooms`, `${count} 间可加入`),
+    )
   }
   private markField(control: HTMLButtonElement) {
     const slot = control.parentElement?.querySelector('i')
@@ -276,27 +309,43 @@ export class Home {
     // Keep the painted cards and focus in place as the configuration changes.
     for (const card of this.host.querySelectorAll<HTMLElement>('[data-mode]'))
       card.setAttribute('aria-pressed', String(card.dataset.mode === mode))
-    this.host.querySelector('.hub-options')!.innerHTML = fieldOptions(this.lane)
-    const queue = this.host.querySelector('.aram-actions')
-    if (queue) queue.innerHTML = aramActions()
-    this.host.querySelector('.launch')!.className = launchClass(!!queue)
-    this.host.querySelector('.launch b')!.textContent = startLabel(!!queue)
+    this.playMode = defaultPlayMode(mode, !!this.hooks.queue)
+    this.refreshFields()
+  }
+  private choosePlayMode(mode: PlayMode) {
+    if (mode !== this.playMode) {
+      this.playMode = mode
+      this.refreshFields()
+    }
+    this.host
+      .querySelector<HTMLElement>('[data-play-mode][aria-pressed=true]')
+      ?.focus({ preventScroll: true })
+  }
+  private refreshFields() {
+    this.host.querySelector('.hub-options')!.innerHTML = fieldOptions(
+      this.lane,
+      !!this.hooks.queue,
+      this.playMode,
+    )
+    this.host.querySelector('.hub-actions')!.innerHTML = fieldActions(this.playMode)
   }
   hub(entry?: LobbyEntry) {
-    if (entry) this.entry = entry
-    const rail = this.host.querySelector('.scrollcast')
-    if (rail) this.scroll = rail.scrollLeft
     this.hide()
     this.stage.hide()
+    delete this.host.dataset.hero
     this.profile.lang = prefs.lang
     document.body.dataset.page = 'battlefields'
     // Retain the surface so a controller returns to the loadout, room or
     // draft action it opened, even if that screen changed a preference.
     const hub = this.host.querySelector('.battlefields')
-    if (hub) hub.querySelector('.hub-options')!.innerHTML = fieldOptions(this.lane)
-    else this.host.innerHTML = battlefield(this.lane, !!this.hooks.queue)
+    if (entry) {
+      this.entry = entry
+      this.playMode = 'custom'
+    } else if (!hub) this.playMode = defaultPlayMode(prefs.mode, !!this.hooks.queue)
+    if (hub) this.refreshFields()
+    else this.host.innerHTML = battlefield(this.lane, !!this.hooks.queue, this.playMode)
     this.host.hidden = false
-    this.host.querySelector<HTMLElement>('[data-mode][aria-pressed=true]')!.focus({preventScroll:true})
+    this.host.querySelector<HTMLElement>('[data-mode][aria-pressed=true]')!.focus({ preventScroll: true })
   }
   options(): Options {
     const player: PickConfig = {
@@ -317,9 +366,9 @@ export class Home {
     }
   }
   private offset(n: number) {
-    this.select(pool[(pool.indexOf(prefs.hero) + pool.length + n) % pool.length])
+    this.select(pool[(pool.indexOf(prefs.hero) + pool.length + n) % pool.length], undefined, n)
   }
-  select(id: HeroId, lane?: Lane) {
+  select(id: HeroId, lane?: Lane, direction = 0) {
     this.sound.heroes.select(id)
     if (prefs.hero === id && (!lane || lane === this.lane)) {
       this.stage.salute()
@@ -332,7 +381,7 @@ export class Home {
       prefs.spell = 'flash'
     if (prefs.mode === 'classic' && this.lane === 'jungle') prefs.spell = 'smite'
     savePrefs()
-    this.draw()
+    this.showHero(direction)
   }
   private speaker() {
     const button = this.host.querySelector<HTMLButtonElement>('[data-act=sound]')
@@ -355,120 +404,107 @@ export class Home {
     el.innerHTML = `<i class="${this.offline ? 'ready' : ''}"></i>${this.offline ? tx(l, '可離線遊玩', 'Offline ready', '可离线游玩') + ' · ' : ''}v${version}`
     el.querySelector('i')?.classList.toggle('is-armed', armed())
   }
+
+  // Keep the queue, any outstanding install offer, and account controls mounted
+  // while cycling. Only the two regions tied to the selected hero are repainted.
+  private showHero(direction = 0) {
+    const { hero: id, lang: l } = prefs
+    const h = heroes[id]
+    const all = tx(l, '全部英雄', 'All heroes')
+    const view = tx(l, '查看技能', 'View abilities', '查看技能')
+    const host = this.host.querySelector<HTMLElement>('.home-stage')!
+    const focus = host.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset
+      : null
+    this.stopCarousel?.()
+    this.host.dataset.hero = id
+    host.innerHTML = `
+      ${heroCarousel(id)}
+      <section class="hero-copy">
+        <div class="hero-label" aria-live="polite" aria-atomic="true">
+          <h2 title="${tr(l, h.title)}">${tr(l, h.name)}</h2>
+          <div class="hero-role">${icon(h.lanes[0], 18)}${tr(l, roles[h.role])}<span> · ${tr(l, lanes[h.lanes[0]])}</span></div>
+        </div>
+        <button class="gallery" data-act="roster" title="${all}" aria-label="${all}" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 1 5 5-5 5-5-5ZM1 12l5-5 5 5-5 5Zm12 0 5-5 5 5-5 5Zm-1 1 5 5-5 5-5-5Z"/></svg>
+        </button>
+        <div class="moves"><button data-act="skills" aria-label="${view}" aria-haspopup="dialog">
+          ${[h.passive, ...h.skills]
+            .map(
+              (skill, i) =>
+                `<span class="medallion" title="${tr(l, skill.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</span>`,
+            )
+            .join('')}
+        </button></div>
+      </section>`
+    this.stopCarousel = bindHeroCarousel(host, id, (hero, step) => this.select(hero, undefined, step))
+    this.showModel(direction)
+    if (focus?.step || focus?.act) {
+      const selector = focus.step ? `[data-step="${focus.step}"]` : `[data-act="${focus.act}"]`
+      host.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
+    }
+  }
+
+  private showModel(direction = 0) {
+    const { hero, mode } = prefs
+    this.stage.show(hero, milestone >= 4 ? this.profile.loadout(hero, mode, this.lane) : {}, direction)
+  }
+
   draw() {
     this.stopAccount?.()
     this.entry = undefined
-    const p = prefs,
-      l = p.lang,
-      id = p.hero,
-      h = heroes[id]
+    const l = prefs.lang
     const t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
     this.profile.lang = l
     const rank = rankInfo(this.hooks.onlineStars?.(), this.activeRanked)
-    const shortcuts = [t('對戰紀錄', 'Match history', '对战记录'), t('備戰', 'Loadout', '备战'), t('造型', 'Looks')]
-    const languages = [
-      { value: 'tw', label: '繁', lang: 'zh-Hant' },
-      { value: 'en', label: 'EN', lang: 'en' },
-      { value: 'cn', label: '简', lang: 'zh-Hans' },
-    ]
+    const shortcuts = [t('戰績', 'Record', '战绩'), t('備戰', 'Loadout', '备战'), t('造型', 'Wardrobe')]
     document.documentElement.lang = l === 'tw' ? 'zh-Hant' : l === 'cn' ? 'zh-Hans' : 'en'
     document.body.dataset.page = 'home'
     this.host.hidden = false
-    const old = this.host.querySelector('.scrollcast')
-    if (old) this.scroll = old.scrollLeft
-    const round = (act: string, svg: string, label: string) =>
-      `<button class="round" data-act="${act}" title="${label}" aria-label="${label}">${icon(svg)}</button>`
-    const portraitList = pool
-      .map(
-        (
-          pid,
-        ) => `<button data-pick="${pid}" aria-label="${tr(l, heroes[pid].name)}" aria-pressed="${id === pid}" title="${tr(l, heroes[pid].name)}">
-      <span style="--team:${heroes[pid].color}"><img draggable="false" src="${portrait(pid)}" alt=""></span></button>`,
-      )
-      .join('')
+    const title = l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'
+    const settingsLabel = t('設定', 'Settings', '设置')
     this.host.innerHTML = `
       <div class="horizon"></div>
       <div class="home-head">
-      <header class="brand" aria-label="奶蛙榮耀 · Honor of Naiwa">
-        <div class="sun">${flower}</div>
-        <h1 data-copy="${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}">${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}</h1>
-        <span>Honor of Naiwa</span>
-      </header>
-      ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe'] as const).map((k, i) => {
-        const label = shortcuts[i]
-        const short = k === 'rank' ? t('戰績', 'Record', '战绩') : label
-        return `<button data-meta="${k}" aria-label="${label}" title="${label}" data-short="${short}">${icon(['ranked', 'bag', 'wardrobe'][i], 23)}<span>${label}</span></button>`
-      }).join('')}</nav>` : ''}
-      <div class="install-space" hidden></div>
-      <nav class="utility">
-        <button type="button" data-account-chip hidden></button>
-        ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe">${icon('coin', 21)} <span></span></button>` : ''}
-        <div class="locales" aria-label="Language">${languages.map(({ value, label }) => `<button data-lang="${value}" aria-pressed="${l === value}">${label}</button>`).join('')}</div>
-        ${picker(t('語言', 'Language', '语言'), 'name="home-language"', languages, l)}
-        <button class="round" data-act="sound"></button>
-        ${round('help', 'help', t('戰場指南', 'Field guide', '战场指南'))}
-        ${round('settings', 'settings', t('設定', 'Settings', '设置'))}
-      </nav>
+        <header class="brand" aria-label="${title} · Honor of Naiwa">
+          <div class="sun">${flower}</div>
+          <h1 data-copy="${title}">${title}</h1>
+          <span>Honor of Naiwa</span>
+        </header>
+        <div class="install-space" hidden></div>
+        <nav class="utility">
+          ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe" hidden>${icon('coin', 21)}<span></span></button>` : ''}
+          <button type="button" data-account-chip hidden></button>
+          <button class="round" data-act="sound"></button>
+          <button class="round" data-act="settings" title="${settingsLabel}" aria-label="${settingsLabel}">${icon('settings')}</button>
+        </nav>
+        ${
+          milestone >= 4
+            ? `<nav class="tools">${(['rank', 'prep', 'wardrobe'] as const)
+                .map((k, i) => {
+                  const label = shortcuts[i]
+                  return `<button data-meta="${k}" aria-label="${label}" title="${label}">${icon(['ranked', 'bag', 'wardrobe'][i], 23)}<span>${label}</span></button>`
+                })
+                .join('')}</nav>`
+            : ''
+        }
       </div>
-      <section class="hero-copy">
-        <div class="epithet">${flower}${tr(l, h.title)}</div>
-        <h2 class="${id === 'sigma' ? 'wide-name' : ''}">${tr(l, h.name)}</h2>
-        <div class="hero-role">${icon(h.lanes[0], 18)} ${h.lanes.map((r) => tr(l, lanes[r])).join(' / ')}<i></i>${tr(l, roles[h.role])}</div>
-        <div class="moves"><button data-act="skills" aria-label="${t('查看技能', 'View abilities', '查看技能')}">${[h.passive, ...h.skills].map((s, i) => `<span class="medallion" title="${tr(l, s.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</span>`).join('')}</button></div>
-        <button data-meta="prep" class="hero-build" aria-label="${t('編輯出裝', 'Edit build', '编辑出装')}"></button>
-      </section>
-      <section class="cast" aria-label="${t('英雄', 'Heroes')}">
-        <button class="gallery" data-act="roster" title="${t('全部英雄', 'All heroes')}" aria-label="${t('全部英雄', 'All heroes')}">${icon('gallery')}</button>
-        <button data-step="-1"  aria-label="${t('上一位', 'Previous')}">${icon('left')}</button>
-        <div class="scrollcast">${portraitList}</div>
-        <button data-step="1" aria-label="${t('下一位', 'Next')}">${icon('right')}</button>
-      </section>
+      <div class="home-stage"></div>
       ${entries(rank)}
       <div class="release"></div>
     `
+    this.showHero()
     this.reconnect(this.activeRanked)
-    this.bindAccount(id, rank)
+    this.bindAccount(rank)
     installBanner(this.host, this.hooks.install)
     this.speaker()
     this.status()
     this.roomBadge(this.roomCount)
     this.unwatch ??= observeRooms((count) => this.roomBadge(count), this.hooks.checkBuild)
-    // Keep a touch on inert text from being retargeted to Play by WebKit.
-    this.host.querySelector('.release')!.addEventListener(
-      'touchstart',
-      (event) => {
-        event.preventDefault()
-      },
-      { passive: false },
-    )
-    const rail = this.host.querySelector<HTMLElement>('.scrollcast')!
-    rail.scrollLeft = this.scroll
-    let snapTimer = 0
-    rail.addEventListener(
-      'wheel',
-      (e) => {
-        if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return
-        // Let fine vertical wheel deltas accumulate between portrait stops.
-        // Horizontal swipes and trackpad scrolls already do this natively.
-        if (snapTimer || getComputedStyle(rail).scrollSnapType !== 'none') {
-          rail.style.scrollSnapType = 'none'
-          clearTimeout(snapTimer)
-          snapTimer = window.setTimeout(() => {
-            rail.style.removeProperty('scroll-snap-type')
-            snapTimer = 0
-          }, 100)
-        }
-        rail.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 25 : 1)
-        e.preventDefault()
-      },
-      { passive: false },
-    )
-    const selected = rail.querySelector<HTMLElement>('[aria-pressed="true"]')!
-    if (
-      selected.offsetLeft < rail.scrollLeft + 2 ||
-      selected.offsetLeft + selected.offsetWidth > rail.scrollLeft + rail.clientWidth - 2
-    )
-      rail.scrollLeft = selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2
+    // WebKit can retarget a tap on inert text to Play.
+    this.host
+      .querySelector('.release')!
+      .addEventListener('touchstart', (e) => e.preventDefault(), { passive: false })
   }
   private paintRank(button: HTMLButtonElement, rank: ReturnType<typeof rankInfo>) {
     button.disabled = rank.rejoin
@@ -476,36 +512,29 @@ export class Home {
     button.setAttribute('aria-description', rank.title)
     button.innerHTML = rankContent(rank)
   }
-  private bindAccount(id: HeroId, rank: ReturnType<typeof rankInfo>) {
-    // The first notification paints the local save. Later cloud updates keep
-    // the same controls, keyboard focus and portrait scroll position.
-    const { lang, mode } = prefs
+  private bindAccount(rank: ReturnType<typeof rankInfo>) {
+    const { lang } = prefs
     const stopBadge = accountBadge(this.host.querySelector<HTMLButtonElement>('[data-account-chip]')!, lang)
     const funds = this.host.querySelector<HTMLElement>('.funds')
-    const build = this.host.querySelector<HTMLElement>('.hero-build')!
     const ranked = this.host.querySelector<HTMLButtonElement>('.entry-rank')!
-    let plan = ''
     const stopProfile = account.subscribe(() => {
       const { coins } = this.profile
       if (funds) {
-        funds.hidden = account.state.enabled && !account.state.user
+        funds.hidden = !account.state.user
         funds.classList.toggle('wide-funds', !funds.hidden && coins >= 10000)
         funds.querySelector('span')!.textContent = String(coins)
       }
       const next = rankInfo(this.hooks.onlineStars?.(), this.activeRanked)
-      if (rank.level !== next.level || rank.protection !== next.protection || rank.online !== next.online || rank.rejoin !== next.rejoin) {
+      if (
+        rank.level !== next.level ||
+        rank.protection !== next.protection ||
+        rank.online !== next.online ||
+        rank.rejoin !== next.rejoin
+      ) {
         rank = next
         this.paintRank(ranked, rank)
       }
-      const loadout = this.profile.loadout(id, mode, this.lane)
-      const nextPlan = loadout.build.join(',')
-      if (plan !== nextPlan) {
-        plan = nextPlan
-        build.innerHTML = loadout.build.map(
-          (k) => `<span data-plan="${k}" title="${tr(lang, items[k].name)}">${icon('item-' + k, 24)}</span>`,
-        ).join('') + icon('right', 17)
-      }
-      this.stage.show(id, milestone >= 4 ? loadout : {})
+      this.showModel()
     })
     this.stopAccount = () => {
       stopBadge()

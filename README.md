@@ -4,7 +4,7 @@
 
 奶氏家族登上雲端茶園。選一位英雄，跟著小兵推塔，摧毀敵方水晶。試試單中大亂鬥，十人一座橋，記得出門前先買鞋。
 
-A mobile-first, original 3D battle arena. A seeded TypeScript match engine runs at 20 Hz, with WebGL 2 rendering and a touch, mouse, keyboard and gamepad interface. Traditional Chinese is the default. Switch to English or Simplified Chinese from the top right.
+A mobile-first, original 3D battle arena. A seeded TypeScript match engine runs at 20 Hz, with WebGL 2 rendering and a touch, mouse, keyboard and gamepad interface. Traditional Chinese is the default. Switch languages in **設定 → 顯示 / Settings → Display**. Open **Guide** from the Settings footer.
 
 ## 快速開始 · Quick start
 
@@ -16,17 +16,21 @@ Browse Home, try on looks, edit loadouts, check the ladder and pick a battlefiel
 
 ### 選擇玩法 · Pick a mode · 选择玩法
 
-- **對戰** → 選擇經典峽谷、單中大亂鬥或單挑訓練場，設定召喚師技能、AI 難度和峽谷分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留這一局的對手。按 **開始單人對戰** 或 **建立多人房間**，單中大亂鬥則先 **擲骰選角**。按返回、Esc 或手把 B 回大廳。
+在大廳點左右兩側的頭像切換英雄，或橫拖底座，放手選定。拖曳英雄可旋轉，輕點會打招呼。點名字旁的四菱形可依分路挑選 18 位英雄。上方可查看戰績、備戰與造型。
+
+- **對戰** → 選擇戰場，再選 **單人 AI** 或 **自訂房間**，設定難度後點 **開始對戰** 或 **建立房間**。經典峽谷可選分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留上一局的對手。單中大亂鬥預設 **線上配對**，點 **組隊** 或 **開始配對**。按返回、Esc 或手把 B 回大廳。
 - **排位賽** 可用 Google 登入，選首選、次選分路或補位，再點 **開始配對**。訪客可玩單機排位練習，也能從單中大亂鬥點 **線上配對**。
 - **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
 
-Choose one of the 18 heroes on Home. Tap the four diamonds to filter by lane, drag the hero to rotate it or tap a skill for details.
+Tap a neighboring portrait or drag across the podium and release to choose a hero. Tap the four diamonds beside the name to browse all 18 by lane. Drag the hero to turn, tap to salute or tap any skill for details. Record, Loadout and Wardrobe sit below the header.
 
-- **Battle** opens Classic Canyon (5v5), ARAM (5v5) and Duel arena (1v1). Choose a spell, AI level and, in Classic, a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup, including mirrors and random draws. **Play solo** and **Create room** share these choices. ARAM starts with **Roll a hero**. Check **Loadout** here or return with Back, Esc or B.
+- **Battle** opens Classic Canyon (5v5), ARAM (5v5) and Duel (1v1). Select **Solo → Play** or **Custom → Create Room** on any map. Both use your spell and AI level. Classic also lets you choose a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup. ARAM defaults to **Online** with **Party** and **Find Match**. Return with Back, Esc or B.
 - **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Ranked practice** or use **Battle → ARAM → Find Match**.
-- **Join room** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
+- **Join** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
 
-**对战** → 选择战场、召唤师技能、AI 难度和峡谷分路，再点 **开始单人对战** 或 **建立多人房间**。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留这一局的对手。单中大乱斗先 **掷骰选角**。**排位赛** 登录 Google 后可选首选与次选分路或补位，点 **开始匹配**。游客可玩单机排位练习，也可以从单中大乱斗进入 **在线匹配**。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
+在大厅点两侧头像切换英雄，或横拖底座，松手选定。拖动英雄可旋转，轻点会打招呼。点名字旁的四菱形可按分路挑选 18 位英雄。上方可查看战绩、备战和造型。
+
+**对战** → 选择战场，再选 **单人 AI** 或 **自定义房间**，设置难度后点 **开始对战** 或 **创建房间**。经典峡谷可选分路。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留上一局的对手。单中大乱斗默认 **在线匹配**，点 **组队** 或 **开始匹配**。**排位赛** 登录 Google 后可选首选与次选分路或补位，游客可玩单机排位练习。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
 
 ### 線上配對 · Matchmaking · 在线匹配
 
@@ -43,7 +47,7 @@ Queue solo or form a party of up to five using a four-digit party code. Players 
 - In 1v1 destroy the outer tower before the crystal. Enter tower range behind your minions. Striking an enemy hero draws tower fire.
 - Step into side brush to hide. In Classic and Duel, collect a rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
 - Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Browsing, pre-orders and trades keep your place in the shelf. Switching categories or build presets takes you back to the top. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
-- If your browser requires input for sound, tap once or press a key. Open **設定 / Settings** for three tabs. **音訊 / Audio** controls music, effects, voices and track selection. **顯示 / Display** changes language, rendering quality and the FPS readout. **對戰 / Gameplay** has solo AI difficulty, vibration and the control guide. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
+- If your browser requires input for sound, tap once or press a key. Open **設定 / Settings** for three tabs. **音訊 / Audio** controls music, effects, voices and track selection. **顯示 / Display** changes language, rendering quality and the FPS readout. **對戰 / Battle** has solo AI difficulty and vibration. Guide is available from every tab. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker checks the entire release before activation. Local bot matches need no room server.
 - Home, rooms, drafts and the spectator view load separately. Offline installation saves them all. When an update arrives during a match, players and spectators stay until the finish or until they leave. The player’s result is saved before the automatic reload.
 
@@ -76,7 +80,7 @@ In Classic, bots respond to threats the team can see. One or two usually cover a
 
 ### 難度 · Difficulty · 难度
 
-Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. Change difficulty on the battlefield screen, in **設定 → 對戰 / Settings → Gameplay** or at the top of the ranked or ARAM draft. The level and stat adjustments follow you between solo modes. Changing it mid-match applies to your next match. A new room inherits the selected difficulty. Further changes by the host apply only to that room. Bonuses use the complete hero build, including equipment and Arcana.
+Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. Change difficulty on the battlefield screen, in **設定 → 對戰 / Settings → Battle** or at the top of the ranked or ARAM draft. The level and stat adjustments follow you between solo modes. Changing it mid-match applies to your next match. A new room inherits the selected difficulty. Further changes by the host apply only to that room. Bonuses use the complete hero build, including equipment and Arcana.
 
 | 難度 · Level | Human HP, attack, magic power | Bot HP, attack, magic power | Bot armor and magic resistance |
 |---|---|---|---|
@@ -176,7 +180,7 @@ The game installs 54 recordings. Music drops to 82% of the lobby level in battle
 
 **Opening gate** · Spend the first 3 seconds in Duel, 5 in Classic or 7 in ARAM at the fountain. Buy gear and move inside the glowing ring. Hold your stick or set a destination to walk through on release. Flash and dashes stop at the boundary and still use their cooldowns. Bots start moving at the signal. The first wave leaves one second later. When all players support the loading check, the host waits up to 35 seconds for players to load before the countdown starts. Spectators can join at any time.
 
-On desktop, roll the mouse wheel over the hero portraits to browse. Press **←** or **→** to select the previous or next hero, including across the ends of the list. Drag the 3D character to turn it.
+On desktop, click a neighboring portrait or drag across the podium to browse. Press **←** or **→** to select the previous or next hero, including across the ends of the list. Drag the 3D character to turn it.
 
 | Action | Touch | Desktop | Standard gamepad |
 | --- | --- | --- | --- |
@@ -193,7 +197,7 @@ On desktop, roll the mouse wheel over the hero portraits to browse. Press **←*
 
 ### Joy-Con 與手把 · Controllers
 
-先在系統配對，開啟遊戲分頁並按一下手把再放開。點手把圖示，選「測試按鍵」即可看兩支搖桿和實際收到的按鍵。雙手把用方向鍵或左搖桿移動游標，**A** 選擇、**B** 返回、**L/R** 切換分頁。左右調整音量或選項，右搖桿捲動內容。按 **A** 編輯暱稱或房號，用鍵盤輸入，按 **B** 結束輸入。**+** 可直接開始、準備、鎖定或再戰。對戰中 **A** 普攻、**B** 取消瞄準。**−** 和 **L3** 快買，**+** 開店，**R3** 看戰績，再向左可選技能或設定。單支請橫握，依圖示上標的實體按鍵操作。
+先在系統配對，開啟遊戲分頁並按一下手把再放開。點手把圖示，選「測試按鍵」即可看兩支搖桿和實際收到的按鍵。雙手把用方向鍵或左搖桿移動游標，**A** 選擇、**B** 返回、**L/R** 切換分頁。在大廳按 **L/R** 換英雄，或選中兩側頭像後按左右。左右調整音量或選項，右搖桿捲動內容。按 **A** 編輯暱稱或房號，用鍵盤輸入，按 **B** 結束輸入。**+** 可直接開始、準備、鎖定或再戰。對戰中 **A** 普攻、**B** 取消瞄準。**−** 和 **L3** 快買，**+** 開店，**R3** 看戰績，再向左可選技能或設定。單支請橫握，依圖示上標的實體按鍵操作。
 
 Pair in the operating system, focus the game tab and press and release a button. Use HTTPS or open the host on `http://127.0.0.1:7865/`. Browsers can withhold gamepads on plain HTTP from another machine. A Mac can present the pair as **Joy-Con (L/R)** or separate halves. The game combines compatible halves automatically. A single half works sideways with SL and SR on top.
 
@@ -212,8 +216,8 @@ If the wrong letter lights up in **Test inputs**, choose **Calibrate ABXY**. Pre
 | Edit nickname or room code | A to edit, type on the keyboard, then B to end editing |
 | Switch tabs or categories / scroll | L or R / right stick |
 | Start, ready, lock in or rematch | + |
-| Battlefield selection | L or R switches maps. A confirms, B returns to Home and + launches solo. |
-| Home shortcuts | L for ranked draft, R for rooms, X for abilities. In ARAM draft X rerolls. |
+| Battlefield selection | L or R switches maps. A selects a play mode. Press + for the gold action or B to return to Home. |
+| Home shortcuts | L or R cycles heroes. With a side portrait selected, left and right do the same. X opens abilities. In the ARAM draft X rerolls. |
 | Move / aim | Left stick / right stick. Release the skill button to cast. A centered right stick uses your movement direction. |
 | Attack / last hit / push | ZR or A / Y / X |
 | Skill 1 / skill 2 / ultimate / cancel | R / L / ZL / B |
@@ -276,7 +280,7 @@ npm run lan
 The prebuilt LAN kit can start offline. A first run from the source checkout needs internet for npm packages. In a source checkout the launcher builds the browser app and a portable Node server. Subsequent starts reuse unchanged builds. On macOS it holds an idle sleep assertion with `caffeinate` while running. Leave the lid open and allow incoming connections for Node in the macOS firewall prompt. Stop with Ctrl+C.
 
 1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app requires a secure room connection.
-2. Set a nickname in **Account** when signed in. Guests can use **Settings → Gameplay** or their hero’s name on a local host. Open **對戰 / Battle**, choose a map and select **建立多人房間 / Create room**. Guests can scan the room QR or use **加入房間 / Join room** to pick a host listing or enter four digits, including leading zeroes. Same-host invites with a saved nickname can connect directly. Confirm any server address supplied by a link before joining.
+2. Set a nickname in **Account** when signed in. Guests can use **Settings → Battle** or their hero’s name on a local host. Open **對戰 / Battle**, choose a map and select **自訂房間 / Custom → 建立房間 / Create Room**. Guests can scan the room QR or use **加入房間 / Join** to pick a host listing or enter four digits, including leading zeroes. Same-host invites with a saved nickname can connect directly. Confirm any server address supplied by a link before joining.
 3. Pick a team and seat. Classic includes lane selection and optional bans. Duel uses a fixed lane. In ARAM, ready up for a draw, choose a spell and loadout, then ready up again. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
 4. For the big screen, open [觀戰 / Watch on the host](http://localhost:7865/?spectate=1) or the printed **Broadcast** URL on a TV. The operator can pin a room with `?spectate=1&room=0123` or follow successive matches automatically.
 
@@ -388,7 +392,7 @@ On a Mac with [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-c
 tailscale serve --bg --https=9445 http://127.0.0.1:7865
 ```
 
-Open the printed HTTPS URL on another device in the same tailnet. In the [Pages game](https://www.stmharry.io/MilkyHonor/), select **Battle → Create room**, **Join room** or **Watch**, enter `wss://<host>.<tailnet>.ts.net:9445/ws` and connect. Approve local network access if the browser requests it. Local bot play stays available when no server is connected. To remove that specific listener, use `tailscale serve --https=9445 off`.
+Open the printed HTTPS URL on another device in the same tailnet. In the [Pages game](https://www.stmharry.io/MilkyHonor/), select **Battle → Custom → Create Room**, **Join** or **Watch**, enter `wss://<host>.<tailnet>.ts.net:9445/ws` and connect. Approve local network access if the browser requests it. Local bot play stays available when no server is connected. To remove that specific listener, use `tailscale serve --https=9445 off`.
 
 For a persistent Linux host with user systemd, `npm run deploy:server` builds, stages and checks a private LAN release. `npm run deploy:tailnet` also sets up a dedicated private Tailscale Serve port. The defaults are `PORT=7865` and `TAILSCALE_PORT=9445`. Adding a new Serve listener needs Tailscale operator access. If the CLI reports access denied, the LAN service stays available. Have the machine administrator add just that private listener, then rerun the deployment to verify it. The installer refuses conflicting listeners, a public Funnel on the target port, unmanaged service files and upgrades during active rooms. Check `systemctl --user status milky-honor.service`. Stop and disable the process with `systemctl --user disable --now milky-honor.service`. Remove the specific Serve listener separately. Keep the host signed in or enable user lingering for operation after logout.
 

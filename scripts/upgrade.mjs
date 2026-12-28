@@ -1,5 +1,6 @@
 // Exercise a Pages-style path with two real distributions and a partial CDN rollout.
 import { browser } from './browser.mjs'
+import { setPlayMode } from './menu-actions.mjs'
 import { createServer } from 'node:http'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
@@ -312,7 +313,8 @@ try {
     // can succeed over the network once this replacement is active.
     await page.locator('[data-act=battlefields]').click()
     await page.locator('[data-mode=aram]').click()
-    await page.locator('[data-act=play]').click()
+    await setPlayMode(page, 'solo')
+    await page.locator('.launch[data-act=play]').click()
     await page.locator('[data-aram-prep]').waitFor()
     const modules = '/assets/(screens|game|match)-'
     const imports = () =>

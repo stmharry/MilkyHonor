@@ -1,6 +1,7 @@
 // Authoritative loopback game, production clients. Drive the rule through
 // combat and a hidden rival's public scoreboard, without debug hooks in build.
 import { strict as assert } from 'node:assert'
+import { setHomeLanguage } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 import { hostRoom } from './match-hub.mjs'
@@ -42,7 +43,7 @@ await playTest(
   async ({ page, tap, ready, site, resize, shot, newContext, watch }) => {
     page.setDefaultTimeout(60000)
     const seat = watchSeat(page)
-    await tap('[data-lang=' + lang + ']')
+    await setHomeLanguage(page, lang)
     await hostRoom(page, mode, '雲上月光 Nova')
     const code = await page.locator('.ml-code b').innerText()
     if (mouse) await tap('.ml-red .ml-seat')

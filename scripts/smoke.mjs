@@ -1,10 +1,12 @@
 import { chooseField, fieldValue, options as fieldOptions } from './fields.mjs'
+import { selectHomeHero, setHomeLanguage } from './menu-actions.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
 import { once } from 'node:events'
 import { resolve, join } from 'node:path'
 import { browser, watchBrowser } from './browser.mjs'
 import { createGameServer } from '../server/index.ts'
+import { HERO_IDS } from '../src/sim/types.ts'
 
 const out = resolve(process.env.SHOTS || 'test-results/client')
 mkdirSync(out, { recursive: true })
@@ -84,48 +86,44 @@ try {
   await shot('phone-portrait')
   await page.setViewportSize({ width: 844, height: 390 })
   await shot('phone')
-  if (await page.locator('[data-act=roster]').count()) {
+  {
+    const cards = () => page.locator('.family [data-card]').evaluateAll((a) => a.map((b) => b.dataset.card))
     await tap('[data-act=roster]')
-    assert.equal(await page.locator('[data-card]').count(), 17)
+    assert.deepEqual(await cards(), HERO_IDS)
     await shot('heroes')
-    await tap('[data-filter=farm]')
-    assert.deepEqual(await page.locator('[data-card]').evaluateAll((a) => a.map((b) => b.dataset.card)), [
-      'mouse',
-      'rabbit',
-      'rooster',
-      'fish',
-    ])
-    await tap('[data-card=rooster]')
+    await tap('.family [data-filter=farm]')
+    assert.deepEqual(await cards(), ['mouse', 'rabbit', 'rooster', 'fish'])
+    await tap('.family [data-card=rooster]')
     await tap('[data-act=battlefields]')
     assert.equal(await fieldValue(page.locator('.game-picker[name=lane]')), 'farm')
     await tap('[data-act=home]')
     await shot('rooster')
     await tap('[data-act=roster]')
-    await tap('[data-filter=jungle]')
-    await tap('[data-card=sigma]')
+    await tap('.family [data-filter=jungle]')
+    await tap('.family [data-card=sigma]')
     await tap('[data-act=battlefields]')
     assert.equal(await fieldValue(page.locator('.game-picker[name=lane]')), 'jungle')
     await tap('[data-act=home]')
     await shot('sigma')
     await tap('[data-step="1"]')
-    assert.equal(await page.locator('[aria-pressed=true][data-pick]').getAttribute('data-pick'), 'dog')
+    assert.equal(await page.locator('#menu').getAttribute('data-hero'), 'dog')
   }
-  await tap('[data-lang=en]')
-  await tap('[data-pick=mouse]')
+  await setHomeLanguage(page, 'en')
+  await selectHomeHero(page, 'mouse')
   await shot('phone-en')
-  await tap('.moves button')
+  await tap('[data-act=skills]')
   await shot('skill-help')
   await tap('[data-dismiss]')
-  await tap('[data-lang=cn]')
-  await tap('[data-pick=fish]')
+  await setHomeLanguage(page, 'cn')
+  await selectHomeHero(page, 'fish')
   await tap('[data-act=battlefields]')
   await chooseField(page.locator('[name=spell]'), 'heal')
   await tap('[data-act=home]')
   await page.setViewportSize({ width: 568, height: 320 })
   await shot('compact')
   await page.setViewportSize({ width: 844, height: 390 })
-  await tap('[data-lang=tw]')
-  await tap('[data-pick=frog]')
+  await setHomeLanguage(page, 'tw')
+  await selectHomeHero(page, 'frog')
   await tap('[data-act=battlefields]')
   await tap('[data-mode=duel]')
   await tap('[data-act=play]')

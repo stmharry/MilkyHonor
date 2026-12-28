@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 import { openingGate } from '../src/sim/rules.ts'
 
@@ -14,9 +15,10 @@ await playTest(
       ['aram', 'en', 320, 568, 'Battle begins!'],
     ]) {
       await resize(x, y)
-      await tap('[data-lang=' + lang + ']')
+      await setHomeLanguage(page, lang)
       await tap('[data-act=battlefields]')
       await tap('[data-mode=' + mode + ']')
+      if (mode === 'aram') await setPlayMode(page, 'solo')
       await page.evaluate(() => {
         window.gate = []
         window.buyAt = null

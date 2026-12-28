@@ -4,6 +4,7 @@ import { MatchHistory } from '../server/history.ts'
 import { join } from 'node:path'
 import { browser } from './browser.mjs'
 import { closeHub, openHub } from './match-hub.mjs'
+import { setHomeLanguage } from './menu-actions.mjs'
 import { watchSeat } from './party-engine.mjs'
 import { playTest } from './play-test.mjs'
 
@@ -28,7 +29,7 @@ async function pillProblems(page, name) {
     const panel = document.querySelector('dialog.mh-meta[open]')
     const targets = panel
       ? panel.querySelectorAll('header button')
-      : document.querySelectorAll('#menu .brand, #menu .home-head button, #menu .playbook button')
+      : document.querySelectorAll('#menu :is(.brand, .home-head button, .hero-peek[data-step], .playbook button)')
     for (const target of targets) {
       if (el.contains(target)) continue
       const r = target.getBoundingClientRect()
@@ -52,7 +53,7 @@ await playTest(
       watch(mouse)
       await mouse.goto(site)
       await ready(mouse)
-      await mouse.locator('[data-lang=en]').click()
+      await setHomeLanguage(mouse, 'en')
       const players = [
         { p: page, tag: 'touch', panel: 'wardrobe', press: (q) => page.locator(q).tap() },
         { p: mouse, tag: 'mouse', panel: 'prep', press: (q) => mouse.locator(q).click() },
@@ -65,9 +66,13 @@ await playTest(
       const capture = (name, p) => p.screenshot({ path: join(out, name + '.png'), animations: 'disabled' })
 
       // Finish loading both battlefield selectors before starting the 10 s grace period.
-      await both(({ p }) => openHub(p, 'aram'))
+      await both(async ({ p }) => {
+        await openHub(p, 'aram')
+        await p.locator('.hub-options [data-play-mode=online][aria-pressed=true]').waitFor()
+        await p.locator('[data-act=party-aram]').waitFor()
+      })
       await both(async ({ p, press }) => {
-        await press('[data-act=queue-aram]')
+        await press('.launch[data-act=queue-aram]')
         await p.locator(pill).waitFor()
         if (await p.locator('.battlefields').isVisible()) await closeHub(p)
       })

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.8.4 · 2026-12-28
+
+- 大廳英雄站上更大的舞台。點兩側頭像或橫拖底座換角，戰績、備戰與造型移到上方。
+- 選好戰場後可選單人 AI 或自訂房間。單中大亂鬥預設線上配對，也可先組隊。
+- Heroes take center stage on Home. Tap a neighboring portrait or drag across the podium to switch. Record, Loadout and Wardrobe sit at the top.
+- Choose Solo or Custom on any map. ARAM opens on Online with Party and Find Match.
+- 大厅英雄站上更大的舞台。点两侧头像或横拖底座换角，战绩、备战和造型移到上方。
+- 选好战场后可选单人 AI 或自定义房间。单中大乱斗默认在线匹配，也可先组队。
+
 ## 2.8.3 · 2026-12-28
 
 - 登入後選擇專屬暱稱，即時查重，也能擲骰子取名。帳號改名會同步更新房間、戰報與賽季排行榜。

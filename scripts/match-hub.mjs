@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setPlayMode } from './menu-actions.mjs'
 
 // The side-by-side runner can also compare newer releases that both use the hub.
 function needsLegacyHome() {
@@ -53,8 +54,12 @@ export async function hostRoom(page, mode, name, server, beforeCreate) {
       await press(page, '.preferences header [data-dismiss]')
     }
     await openHub(page, mode)
+    // Earlier comparison builds offered Create room directly beside Play solo.
+    const directCreate =
+      process.env.PREVIOUS_CLIENT === '1' && !(await page.locator('.hub-options [data-play-mode=custom]').count())
+    if (!directCreate) await setPlayMode(page, 'custom')
     await beforeCreate?.()
-    await press(page, '.hub-actions [data-act=create]')
+    await press(page, directCreate ? '.hub-actions [data-act=create]' : '.launch[data-act=create]')
     if (server) {
       await page.locator('.ml-player input').fill(name)
       if (await page.locator('.ml-switch').count()) await press(page, '.ml-switch button:last-child')

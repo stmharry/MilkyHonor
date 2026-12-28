@@ -1,24 +1,28 @@
 import { tx } from '../i18n.ts'
 import { prefs } from '../prefs.ts'
 import { glyphs, single, type PadLayout } from './control/pad.ts'
-import { adjustable, entry, primary, tabs } from './control/pad-surface.ts'
+import { adjustable, entry, heroPeek, primary, tabs } from './control/pad-surface.ts'
 
-function hints(
-  root: HTMLElement,
-  list: HTMLElement[],
-  focus: HTMLElement | undefined,
-  layout: PadLayout,
-) {
+function hints(root: HTMLElement, list: HTMLElement[], focus: HTMLElement | undefined, layout: PadLayout) {
   const g = glyphs(layout),
     l = prefs.lang
   const select = tx(l, '選擇', 'Select', '选择')
   const change = tx(l, '調整', 'Adjust', '调整')
   const scroll = tx(l, '捲動', 'Scroll', '滚动')
+  if (root.matches('#menu')) {
+    const cycle = focus?.matches(heroPeek) ? '←→' : g.prev + '/' + g.next
+    return [
+      [g.ok, select],
+      [cycle, tx(l, '英雄', 'Heroes', '英雄')],
+      [g.shop, tx(l, '對戰', 'Battle', '对战')],
+    ]
+  }
   const actions = [
     [g.ok, select],
     [g.back, tx(l, '返回', 'Back', '返回')],
   ]
   const ok = list.find((n) => n.matches(primary))
+  if (focus?.matches('.launch')) actions[0][1] = focus.querySelector('b')?.textContent || select
   if (focus?.matches(adjustable)) {
     if (focus.matches('[role=slider]')) actions[0][1] = tx(l, '增加', 'Raise', '增加')
     actions.push(['←→', change])
@@ -26,23 +30,21 @@ function hints(
   else if (tabs(list).length || root.matches('.mh-wardrobe'))
     actions.push([g.prev + '/' + g.next, tx(l, '切換', 'Tabs', '切换')])
   else if (ok) {
-    const name = ok.matches('[data-act=battlefields]')
-      ? tx(l, '對戰', 'Battle', '对战')
-      : ok.matches('.ml-join .ml-jade')
-        ? tx(l, '加入', 'Join', '加入')
-        : ok.matches('[data-confirm]')
-      ? tx(l, '鎖定', 'Lock in', '锁定')
-      : ok.matches('[data-rematch]')
-        ? tx(l, '再戰', 'Again', '再战')
-        : ok.matches('.ml-actions .ml-gold')
-          ? tx(l, '開房', 'Create', '开房')
-          : ok.matches('[data-room-action=ready]')
-            ? tx(l, '準備', 'Ready', '准备')
-            : ok.matches('[data-room-action=unready]')
-              ? tx(l, '取消準備', 'Unready', '取消准备')
-              : ok.matches('[data-cast-join]')
-                ? tx(l, '觀戰', 'Watch', '观战')
-                : tx(l, '開始', 'Start', '开始')
+    const name = ok.matches('.ml-join .ml-jade')
+      ? tx(l, '加入', 'Join', '加入')
+      : ok.matches('[data-confirm]')
+        ? tx(l, '鎖定', 'Lock in', '锁定')
+        : ok.matches('[data-rematch]')
+          ? tx(l, '再戰', 'Again', '再战')
+          : ok.matches('.ml-actions .ml-gold')
+            ? tx(l, '開房', 'Create', '开房')
+            : ok.matches('[data-room-action=ready]')
+              ? tx(l, '準備', 'Ready', '准备')
+              : ok.matches('[data-room-action=unready]')
+                ? tx(l, '取消準備', 'Unready', '取消准备')
+                : ok.matches('[data-cast-join]')
+                  ? tx(l, '觀戰', 'Watch', '观战')
+                  : tx(l, '開始', 'Start', '开始')
     actions.push([g.shop, name])
   } else if (root.matches('.pad-guide,.mh-rank,.prompt:has(section article)')) {
     const panel = root.querySelector(':scope > section')
@@ -97,6 +99,10 @@ export function showLegend(
     edge = innerWidth - inset('right') - 6
   const start = inset('top'),
     end = innerHeight - inset('bottom')
+  const nameplate =
+    innerHeight > innerWidth && root.matches('#menu')
+      ? root.querySelector('.hero-copy')?.getBoundingClientRect()
+      : undefined
   let score = Infinity,
     x = left,
     y = start
@@ -107,14 +113,14 @@ export function showLegend(
     const { width, height } = label.getBoundingClientRect()
     const right = edge - width
     const ys = [end - height - (compact ? 1 : 8), start + (compact ? 1 : 8)]
+    if (nameplate && compact) ys.unshift(nameplate.top - height - 3)
     if (compact) {
       const limit = root.matches('.bc-hud') ? (end - start) / 2 : Math.min(150, (end - start) / 3)
-      for (let offset = 22; offset < limit; offset += 14)
-        ys.push(end - height - offset, start + offset)
+      for (let offset = 22; offset < limit; offset += 14) ys.push(end - height - offset, start + offset)
     }
     score = Infinity
     for (const top of ys) {
-      const xs = [right, left, (left + right) / 2]
+      const xs = nameplate ? [(left + right) / 2, right, left] : [right, left, (left + right) / 2]
       const gap = compact ? 1 : 4
       for (const r of rects)
         if (r.top < top + height && r.bottom > top) xs.push(r.right + gap + 1, r.left - width - gap - 1)

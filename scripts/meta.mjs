@@ -1,3 +1,4 @@
+import { setHomeLanguage } from './menu-actions.mjs'
 import { openPractice } from './match-hub.mjs'
 import { chooseField, fieldValue } from './fields.mjs'
 import { playTest } from './play-test.mjs'
@@ -48,7 +49,7 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await lastSkin.tap()
   assert.equal(await lastSkin.getAttribute('aria-pressed'), 'true')
   await close()
-  await page.locator('body[data-page=home] .scrollcast').waitFor()
+  await page.locator('body[data-page=home] #menu[data-hero=frog] .hero-carousel').waitFor()
   assert.equal(await guard.count(), 0)
   await resize(844, 390)
   await shot('restored')
@@ -113,7 +114,7 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await tap('[data-menu]')
   await tap('[data-abandon]')
   await tap('[data-leave]')
-  await tap('[data-lang=en]')
+  await setHomeLanguage(page, 'en')
   await resize(568, 320)
   await shot('compact-en')
   await openPractice(page)
@@ -123,7 +124,7 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await tap('[data-confirm=pick]')
   await shot('ready-small-en')
   await tap('.bp [data-exit]')
-  await tap('[data-lang=cn]')
+  await setHomeLanguage(page, 'cn')
   await tab('wardrobe')
   await shot('compact-cn')
   await close()

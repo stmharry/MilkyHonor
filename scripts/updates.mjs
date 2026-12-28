@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { devices, webkit } from 'playwright'
 import { browser } from './browser.mjs'
+import { setPlayMode } from './menu-actions.mjs'
 import { createHost } from '../server/http.ts'
 import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
@@ -311,7 +312,7 @@ try {
     await scenario(worker ? 'worker-player-exit' : 'http-player-exit', async () => {
       const p = await open('', worker)
       await p.locator('[data-act=battlefields]').tap()
-      await p.locator('[data-act=play]').tap()
+      await p.locator('.launch[data-act=play]').tap()
       await p.locator('.mh-root').waitFor()
       await p.locator('#loading').waitFor({ state: 'hidden' })
       deploy(true)
@@ -337,7 +338,8 @@ try {
     const player = await open()
     await player.locator('[data-act=battlefields]').tap()
     await player.locator('[data-mode=duel]').tap()
-    await player.locator('[data-act=create]').tap()
+    await setPlayMode(player, 'custom')
+    await player.locator('.launch[data-act=create]').tap()
     const pin = await player.locator('.ml-code b').innerText()
     await player.locator('.ml-foot .ml-gold:enabled').tap()
     await player.locator('.mh-root').waitFor()

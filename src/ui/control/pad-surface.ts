@@ -47,6 +47,7 @@ const ignored = '[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],di
 export const entry =
   'textarea,input:is(:not([type]),[type="text"],[type="number"],[type="tel"],[type="url"],[type="email"],[type="search"],[type="password"])'
 export const adjustable = '[role="combobox"],[role="slider"]'
+export const heroPeek = '.hero-peek[data-step]'
 export const back =
   '[data-dismiss],button.close,.ml-qr-details button,[data-close],[data-back],.ml-head .ml-back,[data-exit],[data-aram-back],[data-report-back],[data-report-exit],[data-bc-exit],[data-cast-exit]'
 export const primary =
@@ -82,6 +83,9 @@ export function initial(list: HTMLElement[]): HTMLElement | undefined {
 // A profile edit, locale change or network update can replace the entire
 // subtree. Use stable action IDs, then the occurrence within an equal group.
 export function identity(node: HTMLElement) {
+  // The previewed hero changes on each redraw. Keep the same side focused.
+  if (node.matches(heroPeek)) return 'peek:' + node.dataset.step
+  if (node.matches('.funds[data-meta]')) return 'funds'
   const action = [...node.attributes].find((a) => a.name.startsWith('data-') && a.name !== 'data-pad-focus')
   const label = action
     ? action.name + '=' + action.value
@@ -96,7 +100,8 @@ function box(node: HTMLElement): FocusBox {
     y: top + height / 2,
     w: width,
     h: height,
-    adjust: node.matches(adjustable),
+    // Reserve horizontal input before building paths to the other controls.
+    adjust: node.matches(adjustable) || node.matches(heroPeek),
   }
 }
 
@@ -151,7 +156,7 @@ export function scrollMenu(root: HTMLElement, current: HTMLElement | undefined, 
   )
     if (scroll(node)) return
   const regions = root.querySelectorAll<HTMLElement>(
-    '.mh-board,.mh-skills,.mh-details,[data-scroll],.scroll,section,main,[role="log"],[tabindex="0"],.bp-content,.roster-grid,.ml-nearby,.scrollcast',
+    '.mh-board,.mh-skills,.mh-details,[data-scroll],.scroll,section,main,[role="log"],[tabindex="0"],.bp-content,.roster-grid,.ml-nearby',
   )
   for (const region of regions) if (!region.contains(current ?? null) && scroll(region)) return
 }

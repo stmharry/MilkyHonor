@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { openingGate } from '../src/sim/rules.ts'
 import { chooseField } from './fields.mjs'
+import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 
@@ -142,9 +143,7 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       assert.deepEqual(await requests(), [])
       for (const lang of ['tw', 'en', 'cn']) {
         await landscape()
-        const language = page.locator('.utility [name=home-language]')
-        if (await language.isVisible()) await chooseField(language, lang)
-        else await tap('[data-lang=' + lang + ']')
+        await setHomeLanguage(page, lang)
         for (const [w, h] of [
           [393, 852],
           [320, 568],
@@ -191,6 +190,7 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       await resize(393, 852)
       await tap(home)
       await tap('[data-mode=aram]')
+      await page.locator('[data-play-mode=online][aria-pressed=true]').waitFor()
       await protectedEntry('[data-act=queue-aram]', 'body[data-queuing] [data-queue-pill]', 'cn')
       const beforeCancel = await page.evaluate(() => window.unlocks)
       await tap(exit)
@@ -200,12 +200,14 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       assert((await page.evaluate(() => window.unlocks)) > beforeCancel, 'Cancelling releases the lock')
       if (await page.locator(home).isVisible()) await tap(home)
       await page.locator('[data-mode=aram][aria-pressed=true]').waitFor()
+      await setPlayMode(page, 'solo')
       await protectedEntry('[data-act=play]', '[data-aram-hero]', 'cn')
       await returnHome(exit)
 
       const beforeBattle = await requests()
       await tap(home)
       await tap('[data-mode=duel]')
+      await setPlayMode(page, 'custom')
       assert.deepEqual(await requests(), beforeBattle)
       const seat = watchSeat(page)
       await protectedEntry('[data-act=create]', '.ml-code b', 'cn')

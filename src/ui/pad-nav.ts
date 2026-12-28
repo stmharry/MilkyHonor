@@ -9,6 +9,7 @@ import {
   back,
   controls,
   entry,
+  heroPeek,
   identity,
   initial,
   neighbour,
@@ -113,6 +114,12 @@ export class PadNavigation {
     this.mark(root, list, node, layout)
   }
 
+  private cycleHero(list: HTMLElement[], step: number) {
+    // Reuse Home's selection path and restore the cursor on its replacement DOM.
+    this.dirty = true
+    list.find((n) => n.matches(heroPeek) && n.dataset.step === String(step))?.click()
+  }
+
   private tab(root: HTMLElement, list: HTMLElement[], layout: PadLayout, step: number) {
     const rail = tabs(list)
     if (rail.length) {
@@ -121,10 +128,6 @@ export class PadNavigation {
         rail[(at < 0 ? (step > 0 ? 0 : rail.length - 1) : at + step + rail.length) % rail.length]
       this.mark(root, list, next, layout)
       next.click()
-      return
-    }
-    if (root.matches('#menu')) {
-      root.querySelector<HTMLElement>(step < 0 ? '[data-act="draft"]' : '[data-act="rooms"]')?.click()
       return
     }
     // Non-tab rails only move focus. A shoulder must never buy an item,
@@ -210,7 +213,9 @@ export class PadNavigation {
       return
     }
     if (pressed.has(4) || pressed.has(5)) {
-      this.tab(root, list, layout, pressed.has(4) ? -1 : 1)
+      const step = pressed.has(4) ? -1 : 1
+      if (root.matches('#menu')) this.cycleHero(list, step)
+      else this.tab(root, list, layout, step)
       return
     }
     if (pressed.has(keys.order) && root.matches('#menu,.aram-draft,.ml-lobby')) {
@@ -224,6 +229,7 @@ export class PadNavigation {
     if (d) {
       const delta = d === 'up' || d === 'left' ? -1 : 1
       const vertical = d === 'up' || d === 'down'
+      if (!vertical && current?.matches(heroPeek)) return this.cycleHero(list, delta)
       if (!vertical && current?.matches(adjustable)) adjust(current, delta)
       else {
         const next = current && neighbour(list, current, d)

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Accounts } from '../server/accounts.ts'
 import { Profile, SAVE_KEY, prices } from '../src/meta/profile.ts'
+import { setHomeLanguage } from './menu-actions.mjs'
 import { until } from './party-engine.mjs'
 import { playTest } from './play-test.mjs'
 
@@ -157,7 +158,7 @@ for (const mouse of [false, true]) {
         await page.locator(chip).waitFor()
         await capture(label)
         const neighbors =
-          '#menu :is(.brand, .tools, .hero-copy, .playbook, .utility button, [data-account-chip], [data-install-banner])'
+          '#menu :is(.brand, .tools, .hero-copy, .hero-peek[data-step], .playbook, .utility button, [data-account-chip], [data-install-banner])'
         await checkTarget(page, chip, neighbors)
         await checkTarget(page, '[data-install-banner]', neighbors)
         await checkTarget(page, '#menu [data-act=settings]', neighbors)
@@ -188,7 +189,7 @@ for (const mouse of [false, true]) {
       assert.deepEqual(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY), guest)
 
       enabled = true
-      if (mouse) await tap('[data-lang=en]')
+      if (mouse) await setHomeLanguage(page, 'en')
       await boot()
       await home('guest')
       await tap(chip)

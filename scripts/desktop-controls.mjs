@@ -1,44 +1,33 @@
-// Use a real mouse for the carousel. Both engines must leave full circles at
-// either end after vertical wheel events, keyboard wrap and viewport changes.
+// Exercise the mouse drag strip and keyboard wrap at desktop sizes.
 import assert from 'node:assert/strict'
+import { selectHomeHero, setHomeLanguage } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 import { installPads } from './pad-fixture.mjs'
 
-const first = '[data-pick=frog]'
-const last = '[data-pick=trickster]'
-const rail = '.scrollcast'
 function measure() {
-  const rect = (el) => el.getBoundingClientRect()
-  const get = (s) => rect(document.querySelector(s))
-  const track = get('.scrollcast')
-  const dots = [...document.querySelectorAll('.scrollcast button')]
-  const shown = dots.filter((el) => {
-    const r = rect(el)
-    return r.left >= track.left && r.right <= track.right
-  })
-  const state = (el) => {
-    const r = rect(el)
-    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-    return Math.abs(r.width - r.height) < 0.1 && r.width >= 44 && el.contains(hit)
-  }
+  const get = (s) => document.querySelector(s).getBoundingClientRect()
+  const stage = get('#spot')
+  const carousel = get('.hero-carousel')
+  const copy = get('.hero-copy')
   const play = get('.playbook')
-  const stage = document.querySelector('#spot')
-  const r = rect(stage)
-  const px = Math.min(r.width / 3.2, r.height / 2.7)
-  const radius = px * 2.13 * Number(getComputedStyle(stage).getPropertyValue('--rim-scale') || 1)
+  const brand = get('.home-head > .brand')
+  const tools = get('#menu .tools')
+  const peeks = [...document.querySelectorAll('.hero-carousel .hero-peek')]
+  const size = peeks[0]?.getBoundingClientRect().width
   return {
-    count: shown.length,
-    first: shown.at(0)?.dataset.pick,
-    last: shown.at(-1)?.dataset.pick,
-    round: shown.every(state),
-    copyGap: r.left - get('.hero-copy').right,
-    rimGap: play.left - (r.left + r.width / 2 + radius),
-    upperGap: get('.hero-copy').top - get('#menu .tools').bottom,
-    brandGap: get('#menu .tools').left - get('.brand').right,
-    bioGap: get('.hero-copy').top - get('.brand').bottom,
-    lowerGap: track.top - get('.hero-copy').bottom,
-    toolbarGap: get('.utility').left - get('#menu .tools').right,
-    railGap: play.left - get('.cast').right,
+    hero: document.querySelector('#menu').dataset.hero,
+    aligned: ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(stage[k] - carousel[k]) <= 1),
+    round: peeks.length === 2 && peeks.every((el) => {
+      const r = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+      return Math.abs(r.width - r.height) < 0.1 && r.width === size && r.width >= 44 && el.contains(hit)
+    }),
+    brandGap: tools.top - brand.bottom,
+    toolbarGap: get('.utility').left - Math.max(tools.right, brand.right),
+    bioGap: Math.max(copy.top - tools.bottom, copy.left - tools.right),
+    copyGap: copy.top - stage.bottom,
+    cardGap: play.left - Math.max(carousel.right, copy.right),
+    cardWidth: play.width / innerWidth,
   }
 }
 
@@ -50,16 +39,14 @@ await playTest(
       const report = await page.evaluate(measure)
       const w = page.viewportSize().width
       const message = label + ' ' + w + ' ' + JSON.stringify(report)
-      assert.equal(report.count, w >= 1680 ? 9 : 7, message)
-      assert.equal(report.round, true, message)
-      assert(Math.min(report.brandGap, report.bioGap, report.upperGap, report.toolbarGap) >= 12, message)
-      for (const [key, value] of Object.entries(report)) {
-        if (key.endsWith('Gap')) assert(value >= 0, message)
-      }
-      return report
+      assert(report.aligned && report.round, message)
+      assert(Math.min(report.brandGap, report.bioGap, report.toolbarGap) >= 12, message)
+      assert(report.copyGap >= -1 && report.cardGap >= -1, message)
+      assert(report.cardWidth >= 0.28 - 1 / w && report.cardWidth <= 0.30 + 1 / w, message)
+      return report.hero
     }
-    await tap('[data-lang=en]')
-    await tap(first)
+    await setHomeLanguage(page, 'en')
+    await selectHomeHero(page, 'frog')
     for (const [w, h] of [
       [1280, 800],
       [1440, 900],
@@ -70,40 +57,59 @@ await playTest(
     ]) {
       await resize(w, h)
       await ready()
-      assert.equal((await check('initial')).first, 'frog')
+      assert.equal(await check('initial'), 'frog')
       await page.keyboard.press('ArrowLeft')
-      await page.locator(last + '[aria-pressed=true]').waitFor()
-      assert.equal((await check('wrap to last')).last, 'trickster')
+      await page.locator('#menu[data-hero=mai]').waitFor()
+      assert.equal(await check('wrap to last'), 'mai')
       await page.keyboard.press('ArrowRight')
-      await page.locator(first + '[aria-pressed=true]').waitFor()
-      assert.equal((await check('return to first')).first, 'frog')
+      await page.locator('#menu[data-hero=frog]').waitFor()
+      assert.equal(await check('return to first'), 'frog')
       console.log(w, h, 'keyboard wrap, target geometry and stage fit')
     }
-    await page.locator(rail).hover()
-    await page.mouse.wheel(0, 155)
-    await page.waitForFunction(() => {
-      const el = document.querySelector('.scrollcast')
-      return el.scrollLeft > 0 && !el.style.scrollSnapType
-    })
-    await page.mouse.move(5, 5)
-    // Wait for the compositor's snap after a trackpad-style fractional stop.
-    await page.waitForFunction(() => {
-      const el = document.querySelector('.scrollcast')
-      const r = el.getBoundingClientRect()
-      return [...el.children].some((b) => {
-        const p = b.getBoundingClientRect()
-        return Math.abs(p.left + p.right - r.left - r.right) < 2
+    // Stop between portraits. Preview while dragging and commit on release.
+    const scrub = page.locator('[data-hero-scrub]')
+    const strip = scrub.locator('.scrollcast')
+    const { x, y, width, height } = await scrub.boundingBox()
+    const pitch = (await strip.locator('.hero-reel').boundingBox()).width
+    const waitForOpacity = (value) => page.waitForFunction((v) => {
+      const strip = document.querySelector('[data-hero-scrub] .scrollcast')
+      return strip && Number(getComputedStyle(strip).opacity) === v
+    }, value)
+    await waitForOpacity(0)
+    await page.mouse.move(x + width / 2, y + height / 2)
+    const next = await page.locator('.hero-peek[data-step="1"] img').getAttribute('src')
+    await page.mouse.down()
+    try {
+      await page.mouse.move(x + width / 2 - pitch * 1.25, y + height / 2, { steps: 6 })
+      await waitForOpacity(1)
+      assert.equal(await page.locator('#menu').getAttribute('data-hero'), 'frog')
+      const preview = await strip.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        const portraits = [...el.querySelectorAll('img')].map((img) => {
+          const box = img.getBoundingClientRect()
+          return { src: img.getAttribute('src'), box }
+        }).filter(({ box }) => box.left >= r.left && box.right <= r.right)
+        const distance = ({ box }) => Math.abs(box.left + box.right - r.left - r.right)
+        return {
+          center: portraits.sort((a, b) => distance(a) - distance(b))[0]?.src,
+          round: portraits.every(({ box }) => box.width > 0 && Math.abs(box.width - box.height) < 0.1),
+        }
       })
-    })
-    assert.notEqual((await check('wheel')).first, 'frog')
+      assert.deepEqual(preview, { center: next, round: true })
+    } finally {
+      await page.mouse.up()
+    }
+    await page.locator('#menu[data-hero=powder]').waitFor()
+    await waitForOpacity(0)
+    assert.equal(await check('swipe'), 'powder')
     for (const l of ['tw', 'cn', 'en']) {
-      await tap('[data-lang=' + l + ']')
+      await setHomeLanguage(page, l)
       for (const id of ['sigma', 'little', 'powder', 'rooster', 'veil']) {
-        await tap('[data-pick=' + id + ']')
-        await check(l + ' ' + id)
+        await selectHomeHero(page, id)
+        assert.equal(await check(l + ' ' + id), id)
       }
     }
-    console.log('Wheel stops and long names passed in all three languages')
+    console.log('Swipe selection and long names passed in all three languages')
     await page.evaluate(installPads)
     for (const [layout, ...ids] of [
       ['switch', 'Joy-Con (L/R)'],
