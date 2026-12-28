@@ -13,13 +13,18 @@ const budget = 4 * 1024 * 1024
 /** Short-lived per-TV cache. The language and server stay fixed for its lifetime.
  * Never persist speech or player names in the browser. */
 export class VoiceBuffer {
+  #ttsToken?: string
   private clips = new Map<string, Entry>()
   private bytes = 0
 
   constructor(
-    private url: string,
+    private readonly url: string,
     private lang: Lang,
   ) {}
+
+  setTtsToken(token: string | undefined) {
+    this.#ttsToken = token
+  }
 
   clear() {
     this.clips.clear()
@@ -46,9 +51,11 @@ export class VoiceBuffer {
     }
     this.remove(body)
     if (window.navigator?.onLine === false) throw Error()
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (this.#ttsToken) headers['X-TTS-Token'] = this.#ttsToken
     const response = await fetch(this.url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       credentials: 'omit',
       cache: 'no-store',
       redirect: 'error',

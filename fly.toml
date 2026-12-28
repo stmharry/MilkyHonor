@@ -9,6 +9,7 @@ primary_region = "iad"
   HOST = "0.0.0.0"
   HOME = "/data"
   TTS_CACHE_DIR = "/data/tts"
+  MILKY_MAX_ROOMS = "12"
   MILKY_HOSTS = "honor-of-naiwa.stmharry.io"
   FISH_AUDIO_MODEL = "s3-pro"
 

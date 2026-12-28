@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.5.6",
+  "version": "2.5.7",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -24,6 +24,7 @@
     "test:map-review": "node --import tsx scripts/map-review.mjs",
     "test:first-contact": "node --import tsx scripts/first-contact.mjs",
     "test:bounties": "node --import tsx scripts/bounties.mjs",
+    "test:public-tv": "node --import tsx scripts/public-tv.mjs",
     "test:browser": "node --import tsx scripts/smoke.mjs",
     "test:art": "node scripts/studio.mjs && node scripts/field.mjs",
     "fonts": "node scripts/fonts.mjs",

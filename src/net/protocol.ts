@@ -45,7 +45,7 @@ export type BroadcastReply =
   | { type: 'broadcast-delta'; code: string; delta: Delta; add?: Timeline }
 export type Reply =
   | BroadcastReply
-  | { type: 'hello' }
+  | { type: 'hello'; ttsToken?: string }
   | { type: 'room'; room: Room; key: string; token?: string; warmup?: true }
   | { type: 'error'; code: Failure }
   | { type: 'frame'; ack: number; frame: Frame; id: number }
@@ -303,6 +303,12 @@ export function encodeReply(reply: Reply): string {
 
 export function decodeReply(data: string): Reply {
   const reply = JSON.parse(data)
+  if (reply.type === 'hello') {
+    const token = reply.ttsToken
+    return typeof token === 'string' && /^[A-Za-z0-9_-]{32}$/.test(token)
+      ? { type: 'hello', ttsToken: token }
+      : { type: 'hello' }
+  }
   if (reply.type === 'room' || (reply.type === 'watch' && reply.room !== undefined)) checkRoom(reply.room)
   if ((reply.type === 'frame' || reply.type === 'delta') && !serial(reply.ack)) throw Error('Invalid acknowledgement')
   if (reply.type === 'frame' && !identifier(reply.id)) throw Error('Invalid seat')

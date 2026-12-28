@@ -1,6 +1,4 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { isIP } from 'node:net'
-import { hostname } from 'node:os'
 import { lstat, readFile, realpath, stat } from 'node:fs/promises'
 import { createReadStream } from 'node:fs'
 import { extname, resolve, sep } from 'node:path'
@@ -11,12 +9,24 @@ import { readBuild } from '../src/build.ts'
 import { Rooms, type Factory, type Peer } from './rooms.ts'
 import { roomTimer } from './timer.ts'
 import { validate } from './validation.ts'
-import { discover } from './lan.ts'
+import { directory } from './lan.ts'
+import { allowedHost, allowedOrigin, clientIp, hostPolicy, pages, SpeechTokens } from './access.ts'
 import { MatchHistory } from './history.ts'
 import { saveMatch } from './history-match.ts'
 import { HistoryFeeds } from './history-http.ts'
 import { readLine, SpeechCache } from './tts.ts'
 import { acceptsGzip, StaticCache } from './static-cache.ts'
+
+export { allowedHost, allowedOrigin, clientIp } from './access.ts'
+
+const csp = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' http: https: ws: wss:"
+const permissions = 'camera=(), microphone=(), geolocation=(), payment=()'
+const hsts = 'max-age=31536000; includeSubDomains'
+
+function securityHeaders(req: IncomingMessage, set: (name: string, value: string) => void) {
+  set('Permissions-Policy', permissions)
+  if (req.headers['x-forwarded-proto'] === 'https') set('Strict-Transport-Security', hsts)
+}
 
 const mime = new Map(
   Object.entries({
@@ -52,34 +62,36 @@ async function serve(
   rooms: Rooms,
   speech: SpeechCache,
   reports: HistoryFeeds,
-  limits: Map<string, { seen: number; bucket: Bucket }>,
+  access: HostAccess,
   assets: StaticCache,
 ) {
+  const { policy, tokens } = access
+  const fail = (status: number) => {
+    res.writeHead(status).end()
+    req.resume()
+  }
+  securityHeaders(req, (name, value) => res.setHeader(name, value))
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Cache-Control', 'no-cache')
-  if (!allowedHost(req.headers.host)) {
-    req.resume()
-    res.writeHead(421).end()
-    return
-  }
+  if (!allowedHost(req.headers.host, policy)) return fail(421)
   if (/^\/(?:history|leaderboard)(?:\?|$)/.test(req.url ?? '')) {
     const { origin, host } = req.headers
     // A different service on the same laptop isn't the game origin.
     const allowed =
-      allowedOrigin(origin, host) && (!origin || pages.has(origin) || new URL(origin).host === host)
+      allowedOrigin(origin, host, policy) && (!origin || pages.has(origin) || new URL(origin).host === host)
+    if (allowed && (req.method === 'GET' || req.method === 'HEAD')) {
+      const status = access.feeds.check(clientIp(req, policy.fly))
+      if (status) return fail(status)
+    }
     return reports.serve(req, res, allowed)
   }
   if (req.url === '/tts') {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Vary', 'Origin')
-    const fail = (status: number) => {
-      res.writeHead(status).end()
-      req.resume()
-    }
     const origin = req.headers.origin
-    if (!allowedOrigin(origin, req.headers.host)) return fail(403)
+    if (!allowedOrigin(origin, req.headers.host, policy)) return fail(403)
     if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin)
       res.setHeader('Access-Control-Expose-Headers', 'X-Voice')
@@ -88,7 +100,7 @@ async function serve(
       res
         .writeHead(204, {
           'Access-Control-Allow-Methods': 'POST',
-          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Allow-Headers': 'Content-Type, X-TTS-Token',
           'Access-Control-Max-Age': '600',
         })
         .end()
@@ -98,16 +110,13 @@ async function serve(
       res.setHeader('Allow', 'POST, OPTIONS')
       return fail(405)
     }
+    const token = req.headers['x-tts-token']
+    if (policy.isPublic && (!origin || !tokens.allows(token, performance.now()))) return fail(403)
     if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
       return fail(415)
     if (Number(req.headers['content-length']) > 2048) return fail(413)
-    const ip = req.socket.remoteAddress || ''
-    const now = performance.now()
-    if (!limits.has(ip) && limits.size >= 2048) return fail(503)
-    const entry = limits.get(ip) ?? { seen: now, bucket: new Bucket(24, 3) }
-    entry.seen = now
-    limits.set(ip, entry)
-    if (!entry.bucket.take(now)) return fail(429)
+    const status = access.speech.check(clientIp(req, policy.fly))
+    if (status) return fail(status)
     let raw = ''
     req.setEncoding('utf8')
     for await (const part of req.iterator({ destroyOnReturn: false })) {
@@ -121,6 +130,8 @@ async function serve(
       /* invalid JSON */
     }
     if (!line) return fail(400)
+    // A slow upload can outlive the disconnect grace period.
+    if (policy.isPublic && !tokens.allows(token, performance.now())) return fail(403)
     try {
       const { voice, bytes } = await speech.say(line)
       res
@@ -144,7 +155,11 @@ async function serve(
     return
   }
   if (path === '/lan' || path === '/health') {
-    const data = path === '/lan' ? discover(req.socket.localPort!, rooms.directory()) : { ok: true }
+    if (path === '/lan') {
+      const status = access.feeds.check(clientIp(req, policy.fly))
+      if (status) return fail(status)
+    }
+    const data = path === '/lan' ? directory(req.socket.localPort!, rooms.directory(), policy) : { ok: true }
     // Hosts may serve a replacement dist without restarting the process.
     // Only report the public identity, never the manifest or its file path.
     try {
@@ -195,6 +210,7 @@ async function serve(
     res.writeHead(404).end()
     return
   }
+  if (extname(path) === '.html') res.setHeader('Content-Security-Policy', csp)
   const immutable = /^\/assets\/[^/]+-[\w-]{8,}\.\w+$/.test(path)
   if (immutable) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
   const compressible = immutable && /\.(js|css)$/.test(path) && info.size >= 1024 && info.size <= 1024 * 1024
@@ -246,39 +262,8 @@ async function serve(
   else pipeline(createReadStream(file, range), res, () => {})
 }
 
-const pages = new Set(['https://www.stmharry.io', 'https://stmharry.github.io'])
-const local = new Set(['localhost', '127.0.0.1', '[::1]'])
-const machine = hostname().toLowerCase()
-
-// The same-origin check alone cannot distinguish a LAN name from an
-// unrelated domain that happens to resolve to the room server.
-function allowedHost(host?: string) {
-  if (!host || !/^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i.test(host)) return false
-  try {
-    const name = new URL('http://' + host).hostname.replace(/\.$/, '')
-    if (isIP(name.startsWith('[') ? name.slice(1, -1) : name) || name === machine) return true
-    if (/^[a-z0-9-]+$/.test(name) || /\.(?:local|lan|home\.arpa|ts\.net)$/.test(name)) return true
-    return !!process.env.MILKY_HOSTS?.split(',').some(value => value.trim().toLowerCase() === name)
-  } catch {
-    return false
-  }
-}
-
-export function allowedOrigin(origin: string | undefined, host: string | undefined): boolean {
-  if (!host || !allowedHost(host)) return false
-  if (origin === undefined || pages.has(origin)) return true
-  try {
-    const from = new URL(origin)
-    if (from.origin !== origin || !['https:', 'http:'].includes(from.protocol)) return false
-    const to = new URL(from.protocol + '//' + host)
-    return from.host === to.host || (local.has(from.hostname) && local.has(to.hostname))
-  } catch {
-    return false
-  }
-}
-
 class Bucket {
-  private last = performance.now()
+  private last = 0
   private tokens: number
   private capacity: number
   private rate: number
@@ -295,23 +280,55 @@ class Bucket {
   }
 }
 
+class RequestLimits {
+  private readonly entries = new Map<string, { seen: number; bucket: Bucket }>()
+  constructor(private burst: number, private rate: number) {}
+  check(ip: string) {
+    const now = performance.now()
+    let entry = this.entries.get(ip)
+    if (!entry) {
+      if (this.entries.size >= 2048) return 503
+      entry = { seen: now, bucket: new Bucket(this.burst, this.rate) }
+      this.entries.set(ip, entry)
+    }
+    entry.seen = now
+    if (!entry.bucket.take(now)) return 429
+  }
+  prune(now: number) {
+    for (const [ip, entry] of this.entries) if (now - entry.seen > 120_000) this.entries.delete(ip)
+  }
+}
+
+interface HostAccess {
+  policy: ReturnType<typeof hostPolicy>
+  tokens: SpeechTokens
+  feeds: RequestLimits
+  speech: RequestLimits
+}
+
 export function createHost(
   dist: string,
   factory: Factory,
   items: ReadonlySet<string>,
   speech = new SpeechCache(),
   history = new MatchHistory(null),
+  policy = hostPolicy(),
 ) {
-  const limits = new Map<string, { seen: number; bucket: Bucket }>()
+  const access: HostAccess = {
+    policy,
+    tokens: new SpeechTokens(),
+    feeds: new RequestLimits(30, 5),
+    speech: policy.isPublic ? new RequestLimits(12, 1.2) : new RequestLimits(24, 3),
+  }
   const assets = new StaticCache()
   const reports = new HistoryFeeds(history)
   const rooms = new Rooms(factory, (frame, timeline, seats) => {
     const match = saveMatch(frame, timeline, seats, Date.now())
     if (match) history.add(match)
-  })
+  }, { maxRooms: policy.maxRooms, maxPerIp: policy.isPublic ? 3 : undefined })
   const ticks = roomTimer((now) => rooms.update(now))
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000 }, (req, res) => {
-    serve(req, res, dist, rooms, speech, reports, limits, assets).catch(() => {
+    serve(req, res, dist, rooms, speech, reports, access, assets).catch(() => {
       if (!res.headersSent) res.writeHead(404)
       res.end()
     })
@@ -326,33 +343,42 @@ export function createHost(
     // Frequent small LAN frames should not wait in a zlib worker queue.
     perMessageDeflate: false,
   })
+  sockets.on('headers', (headers, req) => {
+    securityHeaders(req, (name, value) => headers.push(name + ': ' + value))
+  })
   const clients = new Map<WebSocket, { pong: boolean; active: number; peer: Peer }>()
-  const hosts = new Map<string, { seen: number; open: Bucket; joins: Bucket }>()
+  const hosts = new Map<string, { seen: number; active: number; open: Bucket; joins: Bucket }>()
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => socket.destroy())
-    const reject = (status: string) =>
-      socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
-    if (req.url !== '/ws' || !allowedOrigin(req.headers.origin, req.headers.host)) {
+    const reject = (status: string) => {
+      const lines = ['HTTP/1.1 ' + status, 'Connection: close', 'Content-Length: 0']
+      securityHeaders(req, (name, value) => lines.push(name + ': ' + value))
+      socket.end(lines.join('\r\n') + '\r\n\r\n')
+    }
+    if (req.url !== '/ws' || !allowedOrigin(req.headers.origin, req.headers.host, policy)) {
       reject('403 Forbidden')
       return
     }
-    const ip = req.socket.remoteAddress ?? ''
+    const ip = clientIp(req, policy.fly)
     const now = performance.now()
     if (clients.size >= 128 || (!hosts.has(ip) && hosts.size >= 2048)) {
       reject('503 Service Unavailable')
       return
     }
-    const host = hosts.get(ip) ?? { seen: now, open: new Bucket(40, 4), joins: new Bucket(24, 1) }
+    const host = hosts.get(ip) ?? { seen: now, active: 0, open: new Bucket(40, 4), joins: new Bucket(24, 1) }
     host.seen = now
     hosts.set(ip, host)
-    if (!host.open.take(now)) {
+    if (host.active >= 16 || !host.open.take(now)) {
       reject('429 Too Many Requests')
       return
     }
     req.socket.setNoDelay(true)
     sockets.handleUpgrade(req, socket, head, (ws) => {
+      host.active++
+      const ttsToken = policy.isPublic ? access.tokens.issue() : undefined
       let blocked = false
       const peer: Peer = {
+        ip,
         buffered() {
           const bytes = ws.bufferedAmount
           if (bytes > 128 * 1024) blocked = true
@@ -382,9 +408,14 @@ export function createHost(
       })
       ws.on('close', () => {
         clients.delete(ws)
-        rooms.disconnect(peer, performance.now())
+        const closed = performance.now()
+        host.active--
+        host.seen = closed
+        if (ttsToken) access.tokens.close(ttsToken, closed)
+        rooms.disconnect(peer, closed)
         ticks.refresh()
       })
+      if (ttsToken) peer.send(JSON.stringify({ type: 'hello', ttsToken }))
       // A blocked spectator can miss the last lobby or post-game packet,
       // when there may be no more physics ticks to trigger a retry.
       socket.on('drain', () => {
@@ -431,8 +462,10 @@ export function createHost(
 
   const heartbeat = setInterval(() => {
     const now = performance.now()
-    for (const [ip, h] of limits) if (now - h.seen > 120_000) limits.delete(ip)
-    for (const [ip, h] of hosts) if (now - h.seen > 120_000) hosts.delete(ip)
+    access.tokens.prune(now)
+    access.feeds.prune(now)
+    access.speech.prune(now)
+    for (const [ip, h] of hosts) if (!h.active && now - h.seen > 120_000) hosts.delete(ip)
     for (const [ws, state] of clients) {
       if (
         (!state.pong && !rooms.loading(state.peer, now)) ||

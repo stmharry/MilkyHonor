@@ -22,6 +22,7 @@ export interface Engine {
 export type Factory = (options: Options) => Engine
 
 export interface Peer {
+  readonly ip?: string
   send(data: string): void
   buffered(): number
   close(): void
@@ -45,6 +46,7 @@ type Seat = {
 }
 type Table = {
   code: string
+  readonly creatorIp?: string
   mode: Mode
   seats: Seat[]
   host: string
@@ -361,6 +363,7 @@ export class Rooms {
   constructor(
     factory: Factory,
     private readonly completed?: Completed,
+    private readonly limits: { maxRooms: number; maxPerIp?: number } = { maxRooms: 64 },
   ) {
     this.factory = factory
   }
@@ -385,20 +388,33 @@ export class Rooms {
     this.audience.remove(code)
   }
 
-  private create(mode: Mode, now: number, difficulty: PartyRules['difficulty'] = 'normal') {
+  private create(
+    creatorIp: string | undefined,
+    cmd: Extract<Command, { type: 'create' }>,
+    now: number,
+  ): Table | Failure {
+    const { maxRooms, maxPerIp } = this.limits
+    if (this.tables.size >= maxRooms) return 'full'
+    // The original creator owns the slot until the table drops, even after a host transfer.
+    if (maxPerIp !== undefined) {
+      let count = 0
+      for (const table of this.tables.values()) if (table.creatorIp === creatorIp) count++
+      if (count >= maxPerIp) return 'rate'
+    }
     let code: string
     do {
       code = String(randomInt(10000)).padStart(4, '0')
     } while (this.tables.has(code))
     const table: Table = {
       code,
-      mode,
+      creatorIp,
+      mode: cmd.mode,
       audience: this.audience,
       seats: [],
       host: '',
       banned: [],
       round: 1,
-      rules: { difficulty, draft: false },
+      rules: { difficulty: cmd.difficulty ?? 'normal', draft: false },
       next: 0,
       expires: now + lobbyLifetime,
       history: [new Snapshots(), new Snapshots()],
@@ -552,8 +568,8 @@ export class Rooms {
     }
     if (c.type === 'create' || c.type === 'join') {
       if (link) return 'invalid'
-      if (c.type === 'create' && this.tables.size >= 64) return 'full'
-      const t = c.type === 'create' ? this.create(c.mode, now, c.difficulty) : this.tables.get(c.code)
+      const t = c.type === 'create' ? this.create(peer.ip, c, now) : this.tables.get(c.code)
+      if (typeof t === 'string') return t
       if (!t) return 'not-found'
       if (t.game || t.draft || t.aram) return 'started'
       if (t.seats.length >= lanes(t.mode).length * 2) return 'full'

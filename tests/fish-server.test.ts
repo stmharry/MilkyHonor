@@ -5,7 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createHost } from '../server/http.ts'
 import { CommentarySpeech } from '../src/broadcast/speech.ts'
 import { moods } from '../src/broadcast/voice-line.ts'
-import { FishAudio } from '../server/fish.ts'
+import { FishAudio as Provider } from '../server/fish.ts'
+import { FishBudget } from '../server/fish-budget.ts'
 import { SpeechCache, cohosts, voices, validMp3 } from '../server/tts.ts'
 import {
   defaultFishCohost,
@@ -15,6 +16,14 @@ import {
   voiceLabel,
   type FishConfig,
 } from '../server/env.ts'
+
+// Direction fixtures exercise hundreds of synthetic calls across models.
+// Give each fake transport a fresh quota without changing production defaults.
+class FishAudio extends Provider {
+  constructor(config: FishConfig, send: typeof fetch, timeout?: number) {
+    super(config, send, timeout, new FishBudget({}))
+  }
+}
 
 function gate<T>() {
   let resolve!: (value: T) => void

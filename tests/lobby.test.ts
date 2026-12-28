@@ -60,6 +60,52 @@ const discovery = {
   rooms: [{ code: '0042', mode: 'duel', phase: 'lobby', players: 1 }],
 }
 
+const publicDiscovery = {
+  ...discovery,
+  public: true,
+  primary: 'game-1.example.org',
+  hostname: 'game-1.example.org',
+  port: 443,
+  urls: ['https://game-1.example.org/'],
+}
+
+test('public discovery lists joinable rooms and keeps invites on the serving origin', () => {
+  const [duel] = discovery.rooms
+  const network = parseLan({
+    ...publicDiscovery,
+    urls: ['http://other.test/', 'javascript:bad'],
+    rooms: [duel, { ...duel, locked: true }, { ...duel, players: 2 }],
+  })
+  assert.deepEqual(network?.rooms, [duel])
+  const page = new URL('https://alias.test:8443/play/?lang=en#menu')
+  const link = new URL(inviteLink(page, '0042', null, network))
+  assert.equal(link.href, 'https://alias.test:8443/play/?room=0042')
+  assert.deepEqual(lobbyEntry(link, 'old.test'), { code: '0042', address: '', custom: false })
+  assert.equal(endpoint(link, null), 'wss://alias.test:8443/ws')
+})
+
+test('a public loopback descriptor never supplies an HTTP LAN override', () => {
+  const network = parseLan({
+    ...publicDiscovery,
+    primary: '127.0.0.1',
+    hostname: '127.0.0.1',
+    urls: ['https://127.0.0.1/'],
+  })
+  assert.deepEqual(network?.rooms, discovery.rooms)
+  const page = new URL('http://localhost:7865/')
+  assert.equal(inviteLink(page, '0042', null, network), 'http://localhost:7865/?room=0042')
+})
+
+test('public discovery requires a valid HTTPS descriptor and an explicit public flag', () => {
+  for (const primary of ['bad.test/path', 'user@host', 'bad..test', '-bad.test', '127.1', '1.2.3.256', null]) {
+    assert.equal(parseLan({ ...publicDiscovery, primary, hostname: primary }), undefined)
+  }
+  for (const change of [{ public: undefined }, { hostname: 'other.test' }, { port: 80 }, { rooms: null }]) {
+    assert.equal(parseLan({ ...publicDiscovery, ...change }), undefined)
+  }
+  assert.equal(parseLan({ ...discovery, public: 'true' }), undefined)
+})
+
 test('LAN QR and copy use a phone-reachable address, even when hosted on localhost', () => {
   const network = parseLan(discovery)
   for (const host of [

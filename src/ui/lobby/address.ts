@@ -60,18 +60,33 @@ export function endpoint(page: URL, address: string | null): string {
 }
 
 export interface Lan {
-  host: string
+  /** Only a LAN server can suggest a phone-reachable HTTP address. */
+  host?: string
   rooms: Channel[]
+}
+
+function validPrimary(name: string, isPublic: boolean) {
+  if (isPublic && !/^[\d.]+$/.test(name)) {
+    return (
+      name.length <= 253 &&
+      name.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+    )
+  }
+  return (
+    /^(?:\d{1,3}\.){3}\d{1,3}$/.test(name) &&
+    name.split('.').every((part) => Number(part) <= 255 && String(Number(part)) === part)
+  )
 }
 
 /** Reconstruct the address from validated fields. Never embed server-supplied URLs. */
 export function parseLan(data: unknown): Lan | undefined {
   if (!data || typeof data !== 'object') return
-  const { primary, port, rooms } = data as Record<string, unknown>
+  const { primary, port, rooms, public: isPublic, hostname } = data as Record<string, unknown>
   if (
     typeof primary !== 'string' ||
-    !/^(?:\d{1,3}\.){3}\d{1,3}$/.test(primary) ||
-    primary.split('.').some((part) => Number(part) > 255 || String(Number(part)) !== part) ||
+    (isPublic !== undefined && typeof isPublic !== 'boolean') ||
+    !validPrimary(primary, isPublic === true) ||
+    (isPublic && (hostname !== primary || port !== 443 || !Array.isArray(rooms))) ||
     typeof port !== 'number' ||
     !Number.isInteger(port) ||
     port < 1 ||
@@ -95,7 +110,7 @@ export function parseLan(data: unknown): Lan | undefined {
       available.push({ code: room.code, mode: room.mode, phase: 'lobby', players: room.players })
     }
   }
-  return { host: primary + ':' + port, rooms: available }
+  return isPublic ? { rooms: available } : { host: primary + ':' + port, rooms: available }
 }
 
 export function localMachine(page: URL) {
@@ -108,7 +123,7 @@ export function localMachine(page: URL) {
 }
 
 export function lanHost(page: URL, lan?: Lan) {
-  if (!lan || page.protocol !== 'http:' || isPages(page)) return
+  if (!lan?.host || page.protocol !== 'http:' || isPages(page)) return
   const host = page.hostname
   // Preserve remote routes, including MagicDNS and Tailscale's 100.64.0.0/10.
   if (

@@ -7,6 +7,7 @@ import { roomCode } from '../ui/lobby/address.ts'
 
 export interface WatchEvents {
   checkBuild?: CheckBuild
+  ttsToken?(token: string | undefined): void
   status(state: 'connecting' | 'connected' | 'retrying'): void
   error(code: Failure): void
   watch(room?: Room): void
@@ -42,6 +43,7 @@ export class Watch {
       return
     }
     this.socket = ws
+    let greeted = false
     const lost = () => {
       if (this.socket !== ws) return
       this.dispose()
@@ -65,7 +67,11 @@ export class Watch {
       try {
         const result: Reply = decodeReply(e.data)
         if (result.type === 'alive') return
-        if (result.type === 'hello') return this.events.checkBuild?.('hello')
+        if (result.type === 'hello') {
+          greeted = true
+          this.events.ttsToken?.(result.ttsToken)
+          return this.events.checkBuild?.('hello')
+        }
         if (result.type === 'error') {
           if (result.code === 'version') this.events.checkBuild?.('version')
           this.dispose()
@@ -84,6 +90,9 @@ export class Watch {
                 !Array.isArray(room.banned)))
           )
             throw Error('Invalid broadcast')
+          // Keep finishing calls authorized during a disconnect. Older servers
+          // skip hello entirely, so retire the previous token on subscription.
+          if (!greeted) this.events.ttsToken?.(undefined)
           this.baseline = undefined
           this.timeline = { gold: [], events: [] }
           this.code = room?.code
@@ -111,8 +120,9 @@ export class Watch {
           }
         }
         this.events.play(this.code, this.baseline, this.timeline)
-      } catch (error) {
-        console.warn('Unable to read broadcast', error)
+      } catch {
+        // A JSON parse error can include a fragment of the greeting.
+        console.warn('Unable to read broadcast')
         lost()
       }
     }

@@ -275,7 +275,7 @@ If a phone cannot connect, check that the Mac and phone use the same network and
 
 Rooms are intended for people on a trusted network. The host binds all interfaces by default and exposes room codes and names to local participants. Avoid forwarding the port to the public Internet. Use `HOST=127.0.0.1 npm run lan` for a local-only session.
 
-The server accepts direct IPs, single-label hostnames, its own machine name, Bonjour (`.local`), `.lan`, `.home.arpa` and Tailscale (`.ts.net`). For a private reverse proxy with its own DNS name, pass exact names without schemes or ports, for example `MILKY_HOSTS=arena.example.org,arena2.example.org npm run lan`. Unknown domain names receive HTTP 421. Browser connections still require the game’s own origin, the published Pages origin or a local development origin.
+In LAN mode the server accepts direct IPs, single-label hostnames, its own machine name, Bonjour (`.local`), `.lan`, `.home.arpa` and Tailscale (`.ts.net`). For a private reverse proxy with its own DNS name, pass exact names without schemes or ports, for example `MILKY_HOSTS=arena.example.org,arena2.example.org npm run lan`. Unknown domain names receive HTTP 421. Browser connections still require the game’s own origin, the published Pages origin or a local development origin.
 
 ## 觀戰與播報 · Broadcast
 
@@ -312,6 +312,7 @@ Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.en
 | Variable | Purpose |
 | --- | --- |
 | `TTS_CACHE_DIR` | Local MP3 cache folder. Defaults to `~/.cache/milky-honor/tts/`. Use `off` to disable disk caching. |
+| `FISH_DAILY_CALLS`, `FISH_DAILY_CHARS` | Per-process limits in a rolling 24 hours. Defaults are 600 attempts and 50,000 characters. A zero in either setting stops new Fish calls. |
 | `FISH_AUDIO_API_KEY` | Your private Fish Audio key. Leave it out to use Edge directly. |
 | `FISH_AUDIO_MODEL` | Defaults to `s3-pro`. An explicit `s1` or `s2-pro` selection is respected. |
 | `FISH_AUDIO_LATENCY` | `balanced` by default, or `normal`. |
@@ -319,6 +320,8 @@ Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.en
 | `FISH_AUDIO_VOICE_TW`, `FISH_AUDIO_VOICE_CN`, `FISH_AUDIO_VOICE_EN` | Lead overrides for Taiwanese Mandarin, mainland Mandarin and English. An empty value or `off` skips the automatic lead for that language. An explicitly configured shared voice still applies. |
 | `FISH_AUDIO_COHOST` | Analyst reference for every mood. Accepts a comma-separated list. Set to `off` or an empty value to disable the automatic Fish analyst. |
 | `FISH_AUDIO_COHOST_TW`, `FISH_AUDIO_COHOST_CN`, `FISH_AUDIO_COHOST_EN` | Optional co-host choices for each language. |
+
+Each process also allows up to 60 Fish attempts per rolling 10 minutes. It counts the full text sent for synthesis, including directions. Failed attempts count. Memory and disk hits and requests shared in flight use no additional quota. At a limit, new lines use Edge, then the system voice. Counters reset on restart and are independent on each Machine.
 
 On every host including macOS, the Fish request uses simplified character forms and spaces between Latin letters or digits and CJK text. For example, `Harry擊倒豆奶` becomes `Harry 击倒豆奶` in the speech request. The ticker, names, UI, Taiwanese vocabulary and other voice providers keep their original wording.
 
@@ -338,7 +341,13 @@ Open the [cloud host](https://honor-of-naiwa.stmharry.io/) on every device, or e
 
 在[云端主机](https://honor-of-naiwa.stmharry.io/)开房，朋友用同一网址输入四位数房号。房间和战报公开，请使用昵称。主机只需设置 `FISH_AUDIO_API_KEY` 就能启用男主播和女解说。
 
-The [deploy workflow](.github/workflows/deploy-fly.yml) runs on `v*.*.*` tags or a manual dispatch. A push to `main` alone leaves the host unchanged. Store the app-scoped `FLY_API_TOKEN` in GitHub Actions and the optional `FISH_AUDIO_API_KEY` in Fly secrets. The build records the selected commit in `/build.json`.
+Fly enables public mode automatically. For another public host set `MILKY_PUBLIC=1` and `MILKY_HOSTS=arena.example.org`. Public mode accepts only the configured hostnames and advertises the first one over HTTPS in `/lan`. Only Fly deployments use the validated `Fly-Client-IP` header. Other hosts group clients by socket address.
+
+Each IP can hold 16 WebSockets and create three public rooms at once. `MILKY_MAX_ROOMS` sets the host limit from 1 to 128, defaulting to 12 public or 64 LAN rooms. Directory, history and standings share a per-IP allowance of 30 reads with five more each second.
+
+Public TV clients receive a fresh `ttsToken` in the WebSocket `hello`. Send it as `X-TTS-Token` with an allowed `Origin` on `POST /tts`. It expires 60 seconds after disconnect. Public speech allows a burst of 12 requests per IP and refills at 1.2 per second. The token identifies a connection and grants no room permissions. LAN hosts still accept ordinary local speech requests.
+
+Fly deployments are manual. Keep the optional `FISH_AUDIO_API_KEY` in Fly secrets. For an authorized release, use a clean checkout of the selected commit, run `flyctl deploy --ha=false --build-arg GIT_REV="$(git rev-parse HEAD)"`, then verify `/health` and the revision in `/build.json`.
 
 [fly.toml](fly.toml) keeps rooms together on one Machine in `iad`. The first request wakes an idle host. Finish matches before deploying because a restart closes active rooms. The 1 GB `milky_data` volume retains `/data/.local/share/milky-honor/matches.json` and the speech cache in `/data/tts`. Check [host health](https://honor-of-naiwa.stmharry.io/health) for the current version.
 

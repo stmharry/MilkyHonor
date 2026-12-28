@@ -30,6 +30,13 @@ export function addresses(adapters: Adapters): string[] {
   return [...new Set(list.sort((a, b) => b.rank - a.rank).map((c) => c.ip))]
 }
 
+export function directory(port: number, rooms: Channel[], policy: { isPublic: boolean; primary: string }) {
+  if (!policy.isPublic) return discover(port, rooms)
+  // Do not enumerate the VM's interfaces, even for the host's startup QR.
+  const primary = policy.primary
+  return { public: true, primary, hostname: primary, port: 443, urls: ['https://' + primary + '/'], rooms }
+}
+
 export function discover(
   port: number,
   rooms: Channel[],

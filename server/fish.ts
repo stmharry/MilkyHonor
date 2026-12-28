@@ -1,12 +1,14 @@
 import { withoutDirections, type Mood, type Speaker } from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
-import { fishVoice, loadFishConfig, voiceLabel, type FishConfig } from './env.ts'
+import { fishBudgetSettings, fishVoice, loadFishConfig, voiceLabel, type FishConfig } from './env.ts'
+import { FishBudget } from './fish-budget.ts'
 import { validFishMp3 } from './fish-mp3.ts'
 import { fishText } from './fish-text.ts'
 
 const endpoint = 'https://api.fish.audio/v1/tts'
 const maxBytes = 512 * 1024
 const blockedMs = 5 * 60_000
+const processBudget = new FishBudget(fishBudgetSettings())
 
 function fishIdentity(model: string, ref?: string) {
   return 'fish:' + model + ':' + (ref?.toLowerCase() ?? '')
@@ -112,6 +114,7 @@ export async function readFishAudio(response: Response, signal: AbortSignal) {
 // No network calls are made until a voice-enabled spectator requests a line.
 export class FishAudio {
   readonly #config: FishConfig
+  readonly #budget: FishBudget
   readonly #nextTag: Partial<Record<Mood, number>> = {}
   private failures = 0
   private retryAt = 0
@@ -119,8 +122,10 @@ export class FishAudio {
     config: FishConfig,
     private send: typeof fetch = fetch,
     readonly timeout = 3800,
+    budget = processBudget,
   ) {
     this.#config = config
+    this.#budget = budget
   }
 
   static configured() {
@@ -167,21 +172,24 @@ export class FishAudio {
     // Advance only when dispatching, so cache lookups never consume a direction.
     const index = this.#nextTag[mood] ?? 0
     const direction = sneak ? '[whispering][suspenseful]' : directions[index]
+    const spoken = direction + ' ' + fishText(plain)
+    const body = JSON.stringify({
+      text: spoken,
+      reference_id: ref,
+      format: 'mp3',
+      latency,
+      temperature,
+      top_p,
+      prosody: { speed, volume: 0 },
+    })
+    this.#budget.charge(spoken)
     if (!sneak) this.#nextTag[mood] = (index + 1) % directions.length
     const response = await this.send(endpoint, {
       method: 'POST',
       signal,
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', model },
-      body: JSON.stringify({
-        text: direction + ' ' + fishText(plain),
-        reference_id: ref,
-        format: 'mp3',
-        latency,
-        temperature,
-        top_p,
-        prosody: { speed, volume: 0 },
-      }),
+      body,
     })
     signal.throwIfAborted()
     if ([401, 402, 403].includes(response.status)) this.retryAt = performance.now() + blockedMs

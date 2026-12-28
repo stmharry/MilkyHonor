@@ -1,6 +1,7 @@
 // Live, opt-in network test. Uses the bundled host, never a browser-side key.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { WebSocket } from 'ws'
 import { browser } from './browser.mjs'
 
 const language = process.env.TTS_LANG
@@ -26,7 +27,7 @@ const moods = pick === 'all' ? Object.keys(directions) : (pick?.split(',') ?? [u
 if (moods.some((m) => m !== undefined && !Object.hasOwn(directions, m))) throw Error('Invalid TTS_MOODS')
 const local = !process.env.SITE
 const host = local ? (await import('../dist-server/server.mjs')).createGameServer() : undefined
-let chromium
+let chromium, socket
 try {
   if (host) {
     host.server.listen(0, '127.0.0.1')
@@ -36,8 +37,18 @@ try {
   chromium = await browser()
   const page = await chromium.newPage()
   const headers = { 'content-type': 'application/json', origin: process.env.ORIGIN || url.origin }
+  const discovery = await fetch(new URL('/lan', url), { redirect: 'error', signal: AbortSignal.timeout(6500) })
+  if (discovery.ok && (await discovery.json()).public === true) {
+    const session = new URL('/ws', url)
+    session.protocol = session.protocol === 'https:' ? 'wss:' : 'ws:'
+    socket = new WebSocket(session, { origin: headers.origin })
+    const [data] = await once(socket, 'message', { signal: AbortSignal.timeout(6500) })
+    const hello = JSON.parse(data.toString())
+    assert(hello.type === 'hello' && /^[A-Za-z0-9_-]{32}$/.test(hello.ttsToken), 'No TV session')
+    headers['x-tts-token'] = hello.ttsToken
+  }
   const post = (line) =>
-    fetch(url, { method: 'POST', headers, body: JSON.stringify(line), signal: AbortSignal.timeout(6500) })
+    fetch(url, { method: 'POST', redirect: 'error', headers, body: JSON.stringify(line), signal: AbortSignal.timeout(6500) })
   for (const [lang, sample] of [
     ['tw', '一血！奶蛙率先拿下一分。'],
     ['cn', '双杀！奶豆冲进了野区。'],
@@ -93,6 +104,7 @@ try {
     }
   }
 } finally {
+  socket?.close()
   await chromium?.close()
   await host?.close()
 }

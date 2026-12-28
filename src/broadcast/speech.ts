@@ -335,7 +335,12 @@ export class CommentarySpeech {
     this.provider = this.audio ? 'pending' : 'system'
   }
 
+  setTtsToken(token: string | undefined) {
+    this.clips?.setTtsToken(token)
+  }
+
   dispose() {
+    this.setTtsToken(undefined)
     this.setVoice(false)
   }
 

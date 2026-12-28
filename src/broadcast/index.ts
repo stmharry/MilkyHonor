@@ -165,13 +165,15 @@ export class Broadcast {
     this.state.autoFollow = !pin
     this.s.room = undefined
     if (this.socket !== url) {
-      this.speech?.setVoice(false)
+      this.speech?.dispose()
       this.socket = url
       this.speech = new CommentarySpeech(this.lang, url)
       this.speech.setVoice(this.state.voice)
     }
+    const speech = this.speech
     this.watch = new Watch(url, this.s.pin, this.s.delay, {
       checkBuild: this.updates?.check,
+      ttsToken: (token) => speech?.setTtsToken(token),
       status: (status) => {
         this.state.connected = status === 'connected'
         this.s.status = status
@@ -364,7 +366,7 @@ export class Broadcast {
     this.watch?.dispose()
     this.desk?.dispose()
     this.reset()
-    this.speech?.setVoice(false)
+    this.speech?.dispose()
     this.speech = undefined
   }
 }

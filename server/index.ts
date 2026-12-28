@@ -6,7 +6,8 @@ import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
 import { createHost } from './http.ts'
 import { MatchHistory } from './history.ts'
-import { discover } from './lan.ts'
+import { directory } from './lan.ts'
+import { hostPolicy } from './access.ts'
 
 // Embedded hosts and test clients are isolated. Only the normal CLI host
 // opens the machine's saved games.
@@ -37,19 +38,20 @@ export function startHost() {
   game.server.listen(port, host, () => {
     const address = game.server.address()
     if (!address || typeof address === 'string') return
-    const lan = discover(address.port, [])
+    const policy = hostPolicy()
+    const lan = directory(address.port, [], policy)
     const all = host === '0.0.0.0' || host === '::'
-    const base = all
+    const base = policy.isPublic || all
       ? lan.urls[0]
       : 'http://' + (host.includes(':') ? '[' + host + ']' : host) + ':' + address.port + '/'
     console.log('\n奶蛙榮耀 · Honor of Milky')
     console.log('玩家 · Players       ' + base)
-    if (all) {
+    if (!policy.isPublic && all) {
       console.log('Bonjour              http://' + lan.hostname + ':' + lan.port + '/')
       for (const url of lan.urls.slice(1)) console.log('Other LAN            ' + url)
     }
     console.log('觀戰 · Broadcast     ' + base + '?spectate=1')
-    if (all || host === '127.0.0.1')
+    if (!policy.isPublic && (all || host === '127.0.0.1'))
       console.log('Local screen         http://localhost:' + lan.port + '/?spectate=1')
     if (process.env.QR !== '0') {
       console.log('\n掃碼加入 · Scan to play')

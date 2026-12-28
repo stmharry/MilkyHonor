@@ -1,6 +1,7 @@
 import { MsEdgeTTS, OUTPUT_FORMAT, type ProsodyOptions } from 'msedge-tts'
 import { isMood, isSpeaker, plainLine, type Mood, type Speaker } from '../src/broadcast/voice-line.ts'
 import { FishAudio } from './fish.ts'
+import { FishBudgetExceeded } from './fish-budget.ts'
 import { ClipStore } from './clip-store.ts'
 import { speechDirectory, voiceLabel } from './env.ts'
 import { validFishMp3 } from './fish-mp3.ts'
@@ -203,10 +204,12 @@ export class SpeechCache {
           provider.request(line.lang, line.text, signal, line.mood, line.speaker),
         )
         return this.persist(key, clip)
-      } catch {
+      } catch (error) {
         // Never relay upstream error text or attach the HTTP request to an error.
-        provider.unavailable()
-        remaining = Math.min(remaining, Math.max(1, 5200 - (performance.now() - start)))
+        if (!(error instanceof FishBudgetExceeded)) {
+          provider.unavailable()
+          remaining = Math.min(remaining, Math.max(1, 5200 - (performance.now() - start)))
+        }
       }
     }
     const cached = this.cachedEdge(line)

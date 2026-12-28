@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.7 · 2026-12-28
+
+- 公開房間的邀請改用主機的 HTTPS 網址。連線和開房上限依玩家 IP 分開計算。
+- 觀戰播報會驗證連線。付費語音達到上限後，已快取的語音仍可播放，新台詞改用 Edge。
+- Public invites use the host’s HTTPS address. Connection and room limits apply separately to each client IP.
+- TV commentary checks the live connection. At the paid speech limit, cached clips still play and new lines use Edge.
+- 公开房间的邀请改用主机的 HTTPS 网址。连接和开房上限按玩家 IP 分开计算。
+- 观战播报会验证连接。付费语音达到上限后，已缓存的语音仍可播放，新台词改用 Edge。
+
 ## 2.5.6 · 2026-12-28
 
 - 修正首次開啟 App 時背景音樂無聲的問題。喇叭亮起時，點一下就能開啟聲音。手把按鍵也會嘗試喚醒音訊。

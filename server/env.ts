@@ -36,6 +36,17 @@ export function speechDirectory(env: NodeJS.ProcessEnv = process.env, home = hom
   return dir.startsWith('~/') ? resolve(home, dir.slice(2)) : resolve(cwd, dir)
 }
 
+export function fishBudgetSettings(
+  env: NodeJS.ProcessEnv = process.env,
+  home = homedir(),
+  cwd = process.cwd(),
+) {
+  const local = readEnv(cwd)
+  const user = readEnv(home)
+  const read = (key: string) => env[key] ?? local[key] ?? user[key]
+  return { FISH_DAILY_CALLS: read('FISH_DAILY_CALLS'), FISH_DAILY_CHARS: read('FISH_DAILY_CHARS') }
+}
+
 export function loadFishConfig(
   env: NodeJS.ProcessEnv = process.env,
   home: string = homedir(),

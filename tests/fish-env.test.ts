@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { defaultFishCohost, defaultFishVoice, fishVoice, loadFishConfig } from '../server/env.ts'
+import { defaultFishCohost, defaultFishVoice, fishBudgetSettings, fishVoice, loadFishConfig } from '../server/env.ts'
 import { moods } from '../src/broadcast/voice-line.ts'
 
 const shared = 'a'.repeat(32)
@@ -20,11 +20,20 @@ function fixture(t: TestContext) {
   mkdirSync(home)
   mkdirSync(cwd)
   return {
+    budget: (env: NodeJS.ProcessEnv) => fishBudgetSettings(env, home, cwd),
     homeFile: join(home, '.env'),
     localFile: join(cwd, '.env'),
     load: (env: NodeJS.ProcessEnv) => loadFishConfig(env, home, cwd),
   }
 }
+
+test('spending limits honor the host files, including a zero override in the environment', (t) => {
+  const { homeFile, localFile, budget } = fixture(t)
+  writeFileSync(homeFile, 'FISH_DAILY_CALLS=90\nFISH_DAILY_CHARS=900')
+  writeFileSync(localFile, 'FISH_DAILY_CALLS=30')
+  assert.deepEqual(budget({}), { FISH_DAILY_CALLS: '30', FISH_DAILY_CHARS: '900' })
+  assert.deepEqual(budget({ FISH_DAILY_CHARS: '0' }), { FISH_DAILY_CALLS: '30', FISH_DAILY_CHARS: '0' })
+})
 
 test('Fish settings resolve per key from environment, working directory, then home', (t) => {
   const { homeFile, localFile, load } = fixture(t)
