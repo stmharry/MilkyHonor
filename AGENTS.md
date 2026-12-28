@@ -22,7 +22,6 @@ npm run build && npm run build:server
 ### Optional deep-audit tools
 
 - Only on explicit request or for offline or upgrade pipeline changes, build `PREVIOUS_DIST`, run `test:upgrade` or make full before/after matrices with `review:desktop`. Scope `test:layout` and `test:desktop` with `SCREENS`, `VIEWS`, `LANGS` and `CAPTURE`. Keep reports, screenshots, invites and fixtures local.
-- Reserve LAN archive extraction drills for changes to packaging or host startup. Publishing a requested kit still uses `npm run package:lan`.
 - Use detailed checks for the affected subsystem or by request. Avoid broad Playwright sweeps across unrelated features.
 
 ## Start here
@@ -99,3 +98,4 @@ Use the 1280 × 800 laptop as the starting point. Inspect an actual mouse viewpo
 - Update both ends and bump `VERSION` in `src/net/protocol.ts` for incompatible wire changes. Test disconnects, backfill, resume, redaction and both TV delays. Use relative paths for Pages under `/MilkyHonor/` and for root LAN hosting.
 - The HTTP client checks the release marker directly. HTTPS also uses the scoped worker. Verify asset hashes before reuse. Preserve the previous offline install during a partial rollout. Keep the reload guard, defer reload in a match and leave unrelated caches alone.
 - For authorized releases, update the version, lockfile and changelog. Push tested changes to `main` and build the release from the clean commit. Run `npm run publish:pages` only for `stmharry/MilkyHonor`. It atomically publishes the tag and `gh-pages`. Verify the live version, assets and worker with `SITE=https://www.stmharry.io/MilkyHonor/ npm run verify:pages`. Limit service deployments to authorized hosts.
+- Deploy [production on Fly.io](https://honor-of-naiwa.stmharry.io/) only when Harry explicitly requests it. From a clean checkout of the requested commit, run `flyctl deploy --ha=false --build-arg GIT_REV="$(git rev-parse HEAD)"` locally. Verify `/health` and the revision in `/build.json`.
