@@ -18,7 +18,9 @@ function initial():Frame {
   const enemy=unit(2,'hero',1,{x:5,z:15})
   hero.hero='frog'
   enemy.hero='cat'
-  enemy.accessory='exam'
+  enemy.head='exam'
+  enemy.face='shades'
+  enemy.back='cape'
   return {
     tick:0, time:0, mode:'duel', winner:null, units:[hero,enemy], roster:[hero,enemy],
     zones:[], walls:[], events:[], shots:[], kills:[0,0], tyrant:[0,0], vanguard:[0,0], runes:[0],
@@ -36,7 +38,7 @@ test('delta codec tracks nested mutation and forgets fields and entities behind 
   f.units[0].buffs.root={until:3,value:1,source:2}
   f.units.pop()
   const red=f.roster[1]
-  delete red.accessory
+  delete red.head
   red.x=red.z=-1
   const delta=copy(snapshots.update(f))
   assert(JSON.stringify(delta).length<JSON.stringify(f).length)

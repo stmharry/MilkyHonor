@@ -637,6 +637,61 @@
   margin-left: auto;
   color: var(--ml-jade);
 }
+.ml-lobby .ml-outfit {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.ml-lobby .ml-outfit > * {
+  grid-area: 1 / 1;
+}
+.ml-lobby .ml-inspect {
+  position: relative;
+  border-color: transparent;
+}
+.ml-lobby .ml-avatar {
+  position: relative;
+  --piece-size: clamp(10px, 6.6cqw, 17px);
+}
+.ml-lobby .ml-avatar:has(.ml-pieces > :nth-child(3)) {
+  min-width: calc(4 * var(--piece-size) + 4px);
+}
+.ml-lobby .ml-avatar img {
+  width: var(--ml-face);
+  height: 100%;
+  margin-inline: auto;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.ml-lobby .ml-pieces {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  bottom: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #061927ed;
+  padding: 1px 2px;
+  border-radius: 1em;
+  font-size: var(--piece-size);
+}
+.ml-lobby .ml-pieces svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+.ml-lobby .ml-pieces .dye {
+  flex: none;
+  width: .85em;
+  height: .85em;
+  border-radius: 50%;
+  transform: rotate(225deg);
+  background: var(--paint);
+  box-shadow: inset 0 0 0 1px #fff7;
+}
+.ml-lobby .ml-duel .ml-avatar {
+  --piece-size: clamp(16px, 10cqw, 26px);
+}
 .ml-lobby .ml-seat-info {
   display: grid;
   gap: 0.16em;
@@ -737,14 +792,7 @@
   min-height: 0;
 }
 .ml-lobby .ml-roster {
-  grid-template-columns: repeat(12, minmax(0, 1fr));
   grid-template-rows: repeat(3, minmax(var(--tap), 1fr));
-}
-.ml-lobby .ml-hero {
-  grid-column: span 2;
-}
-.ml-lobby .ml-hero:nth-child(13) {
-  grid-column: 2 / span 2;
 }
 .ml-lobby .ml-hero,
 .ml-lobby .ml-spell {
@@ -938,23 +986,39 @@
     align-self: start;
   }
 }
-.ml-lobby .ml-prep {
+.ml-lobby .ml-prep,
+.ml-lobby .ml-look {
   flex: none;
   min-height: 2.4em;
   font-size: 0.9em;
   padding: 0 0.6em;
+}
+.ml-lobby .ml-prep {
   margin-left: auto;
 }
+.ml-lobby .ml-look {
+  color: var(--ml-jade);
+}
 .ml-lobby .ml-draft-title {
+  container: lobby-picks / inline-size;
   gap: 0.45em;
 }
 @media (max-width: 760px) {
   .ml-lobby .ml-prep .ml-icon,
+  .ml-lobby .ml-look .ml-icon,
   .ml-lobby .ml-ban .ml-icon {
     display: none;
   }
   .ml-lobby .ml-draft-title {
     gap: 0.25em;
+  }
+}
+@container lobby-picks (max-width: 26em) {
+  .ml-lobby .ml-draft-title .ml-icon {
+    display: none;
+  }
+  .ml-lobby .ml-room .ml-draft-title .ml-btn {
+    padding-inline: .38em;
   }
 }
 
@@ -1162,6 +1226,16 @@
 }
 /* Each seat is itself a size container. Pin ready/host to its portrait
    when two team columns leave little room for the lane and player name. */
+@container (max-width: 144px) {
+  .ml-lobby .ml-table:not(.ml-duel) .ml-outfit .ml-seat > .ml-icon:last-child {
+    position: absolute;
+    left: 1px;
+    top: 1px;
+    background: var(--ui-well);
+    border-radius: 50%;
+    font-size: 10px;
+  }
+}
 @container (max-width: 104px) {
   .ml-lobby .ml-table:not(.ml-duel) .ml-seat > .ml-icon:last-child {
     position: absolute;

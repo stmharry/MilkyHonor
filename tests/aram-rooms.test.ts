@@ -5,6 +5,7 @@ import { validate } from '../server/validation.ts'
 import type { Room } from '../src/net/api.ts'
 import { decodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
+import { copyLook } from '../src/sim/looks.ts'
 import { LANES, type Frame, type Mode, type Options, type PickConfig } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 
@@ -106,7 +107,37 @@ function lobby(mode: Mode = 'aram') {
   return { rooms, options, history, send, host, join, code }
 }
 
-test('v11 validates ARAM IDs and rejects client control of the deck or slot', () => {
+test('a replacement pick clears removed slots for the lobby, TV and match', () => {
+  const { host, join, send, code, rooms, options } = lobby('classic')
+  const looks = [
+    { skin: 'gold', head: 'crown', face: 'shades', back: 'chain' },
+    { head: 'sprout' },
+    {},
+  ] as const
+  const mate = join({ lane: 'mid', ...looks[0] })
+  assert.notEqual(mate.me.hero, pick.hero)
+  assert.deepEqual(copyLook(mate.me), {})
+  const tv = new Player()
+  send(tv, { type: 'spectate', code })
+  for (const look of looks) {
+    assert.equal(send(host, { type: 'pick', pick: { ...pick, ...look } }), undefined)
+    rooms.update(0)
+    const watch = tv.packets.at(-1)
+    assert(watch?.type === 'watch' && watch.room)
+    assert.deepEqual(copyLook(host.me), look)
+    for (const room of [mate.room, watch.room]) {
+      const member = room.members[0]
+      assert.deepEqual(copyLook(member), look)
+      assert.equal(member.build, undefined)
+      assert.equal(member.runes, undefined)
+    }
+  }
+  send(mate, ready)
+  assert.equal(send(host, start), undefined)
+  assert.deepEqual(copyLook(options[0].players[0]), {})
+})
+
+test('v12 validates ARAM IDs and rejects client control of the deck or slot', () => {
   const valid = (cmd: object) => validate({ v: VERSION, ...cmd }, new Set(['knife']))
   const roll = { type: 'aram', current: 'frog' }
   assert(valid({ type: 'create', mode: 'aram', pick }))
@@ -237,12 +268,18 @@ test('a roll spends only the owner’s dice and bench swaps are atomic, free and
   send(enemy, ready)
   send(host, start)
   const initial = mate.roll
-  const config = { ...pick, lane: mate.me.lane, hero: initial.current }
+  const look = { skin: 'porcelain', head: 'sprout', face: 'monocle', back: 'frame' } as const
+  const config = { ...pick, lane: mate.me.lane, hero: initial.current, ...look }
   send(mate, ready)
   assert.equal(send(mate, { type: 'pick', pick: config }), undefined)
   assert.equal(mate.me.ready, false)
   assert.deepEqual(mate.me.build, pick.build)
   assert.equal(host.room.members[1].build, undefined)
+  assert.deepEqual(copyLook(host.room.members[1]), look)
+  rooms.update(0)
+  const watch = tv.packets.at(-1)
+  assert(watch?.type === 'watch' && watch.room)
+  assert.deepEqual(copyLook(watch.room.members[1]), {})
   for (const change of [{ hero: host.me.hero }, { team: 1 }, { lane: 'farm' }] as const)
     assert.equal(send(mate, { type: 'pick', pick: { ...config, ...change } }), 'invalid')
   send(mate, ready)
@@ -252,16 +289,15 @@ test('a roll spends only the owner’s dice and bench swaps are atomic, free and
   const publicHand = enemy.room.members[1]
   assert.equal(publicHand.concealed, true)
   assert.equal(publicHand.hero, 'frog')
-  assert.deepEqual(
-    [publicHand.build, publicHand.skin, publicHand.accessory],
-    [undefined, undefined, undefined],
-  )
+  assert.equal(publicHand.build, undefined)
+  assert.deepEqual(copyLook(publicHand), {})
   assert.equal(send(mate, initial), undefined)
   assert.equal(mate.me.ready, false)
   assert.equal(enemy.me.ready, true)
   assert.deepEqual(enemy.room.members[1], { ...publicHand, ready: false })
   assert.equal(mate.me.build, undefined)
   assert.equal(mate.me.runes, undefined)
+  assert.deepEqual(copyLook(mate.me), {})
   assert.deepEqual(host.room.aram!.bench, [initial.current])
   assert.deepEqual(mate.room.aram, { ...host.room.aram, dice: 1 })
   assert.equal(host.room.aram!.dice, 2)

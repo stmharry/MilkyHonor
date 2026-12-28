@@ -1,5 +1,5 @@
 /* Recessed, real text fields preserve the system keyboard, paste and IME. */
-:root body :is(input:not([type='file']), textarea) {
+:root body :is(input, textarea) {
   appearance: none;
   -webkit-appearance: none;
   font-family: var(--body);
@@ -19,7 +19,7 @@
     border-color 0.16s,
     box-shadow 0.16s;
 }
-:root body :is(input:not([type='file']), textarea):focus {
+:root body :is(input, textarea):focus {
   outline: none;
   border-color: var(--ui-gold);
   box-shadow:

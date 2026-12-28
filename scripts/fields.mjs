@@ -33,12 +33,12 @@ export async function noNative(page) {
   const controls = await page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        'select,input[type=checkbox],input[type=range],input:not([type=file]),textarea',
+        'select,input,textarea',
       ),
     ]
       .filter(
         (el) =>
-          el.matches('select,[type=checkbox],[type=range]') || getComputedStyle(el).appearance !== 'none',
+          el.matches('select,[type=checkbox],[type=range],[type=file]') || getComputedStyle(el).appearance !== 'none',
       )
       .map((el) => el.outerHTML.slice(0, 70)),
   )

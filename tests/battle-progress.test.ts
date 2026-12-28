@@ -43,7 +43,7 @@ function fixture(t: TestContext) {
   const a = unit(1, 'hero', 0, { x: 0, z: 0 })
   const b = unit(2, 'hero', 1, { x: 0, z: 0 })
   a.hero = 'tea'
-  a.accessory = 'frame'
+  a.back = 'frame'
   b.hero = 'little'
   const frame = { roster: [a, b] } as Frame
   const events: [number, number, number][] = []

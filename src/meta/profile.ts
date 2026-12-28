@@ -1,11 +1,14 @@
-import { ACCESSORIES, HERO_IDS, RUNES, SKINS } from '../sim/types.ts'
+import { ACCESSORIES, HERO_IDS, RUNES, SKINS, SLOTS } from '../sim/types.ts'
 import type { Accessory, Frame, HeroId, Lane, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
+import { copyLook, lookItems, slotOf, validLook } from '../sim/looks.ts'
 import { heroes } from '../sim/heroes.ts'
 import { lanePresets } from '../sim/items/lane.ts'
 import { buildPresets, items, recommended } from '../sim/items.ts'
+import { owns, prices } from './cosmetics.ts'
 import { report, type Report, type Standing } from './report.ts'
 import type { GoldPoint } from '../broadcast/types.ts'
 
+export { prices }
 export type Loadout = Look & { build: string[]; runes: Rune[] }
 type SavedLoadout = Loadout & { preset?: number }
 export const ranks: Words[] = [
@@ -19,20 +22,6 @@ export const ranks: Words[] = [
 ]
 export const tier = (stars: number) => Math.min(ranks.length - 1, Math.floor(stars / 5))
 export const progress = (stars: number) => stars - tier(stars) * 5
-export const prices: Record<Accessory | Skin, number> = {
-  classic: 0,
-  mint: 200,
-  peach: 240,
-  sky: 280,
-  lilac: 320,
-  frame: 100,
-  exam: 120,
-  shades: 140,
-  boba: 160,
-  chain: 180,
-  sticker: 100,
-  pacifier: 200,
-}
 
 export const presets: Rune[][] = [
   ['force', 'force', 'speed'],
@@ -112,7 +101,8 @@ export function validBuild(v: unknown): v is string[] {
 }
 const validRunes = (v: unknown): v is Rune[] =>
   Array.isArray(v) && v.length === 3 && [...v].every((id) => RUNES.includes(id))
-const contains = (set: readonly string[], value: unknown) => typeof value === 'string' && set.includes(value)
+const contains = <T extends string>(set: readonly T[], value: unknown): value is T =>
+  set.some((item) => item === value)
 function validMatch(m: unknown) {
   return (
     object(m) &&
@@ -149,8 +139,12 @@ function validMatch(m: unknown) {
   )
 }
 
-// Keep JSON as unknown until every field, including hero keys and equipped unlocks, is checked.
-function valid(v: unknown): v is Save {
+// Only these seven items ever occupied the single accessory field in v1.
+const legacyAccessories: readonly Accessory[] = ['frame', 'exam', 'shades', 'boba', 'chain', 'sticker', 'pacifier']
+const optionalFields = [...SLOTS, 'preset']
+
+// Migrate only the freshly parsed JSON. No live data changes until the entire save passes.
+function validateAndMigrate(v: unknown): v is Save {
   if (
     !object(v) ||
     !exact(v, ['version', 'coins', 'stars', 'protection', 'owned', 'heroes', 'history']) ||
@@ -173,19 +167,19 @@ function valid(v: unknown): v is Save {
   )
     return false
   for (const [hero, g] of Object.entries(v.heroes)) {
+    if (!contains(HERO_IDS, hero) || !object(g)) return false
+    if (Object.hasOwn(g, 'accessory')) {
+      if (!contains(legacyAccessories, g.accessory) || SLOTS.some((slot) => Object.hasOwn(g, slot))) return false
+      g[slotOf(g.accessory)] = g.accessory
+      delete g.accessory
+    }
     if (
-      !contains(HERO_IDS, hero) ||
-      !object(g) ||
-      !exact(
-        g,
-        ['build', 'runes', 'skin', ...['accessory', 'preset'].filter((k) => Object.hasOwn(g, k))],
-      ) ||
-      (Object.hasOwn(g, 'preset') && !uint(g.preset, buildPresets(hero as HeroId).length - 1)) ||
+      !exact(g, ['build', 'runes', 'skin', ...optionalFields.filter((k) => Object.hasOwn(g, k))]) ||
+      (Object.hasOwn(g, 'preset') && !uint(g.preset, buildPresets(hero).length - 1)) ||
       !validBuild(g.build) ||
       !validRunes(g.runes) ||
-      !contains(SKINS, g.skin) ||
-      !owned.includes(g.skin) ||
-      (Object.hasOwn(g, 'accessory') && (!contains(ACCESSORIES, g.accessory) || !owned.includes(g.accessory)))
+      !validLook(g) ||
+      !owns(owned, g)
     )
       return false
   }
@@ -193,10 +187,11 @@ function valid(v: unknown): v is Save {
 }
 
 export function decode(raw: string): Save | undefined {
-  if (raw.length > MAX_BYTES || new TextEncoder().encode(raw).byteLength > MAX_BYTES) return
+  if (typeof raw !== 'string' || raw.length > MAX_BYTES || new TextEncoder().encode(raw).byteLength > MAX_BYTES)
+    return
   try {
     const data: unknown = JSON.parse(raw)
-    if (valid(data)) return data
+    if (validateAndMigrate(data)) return data
   } catch {
     /* Invalid JSON never touches live state. */
   }
@@ -274,7 +269,7 @@ export class Profile {
     const index = this.presetIndex(hero)
     const build = index === -1 ? [...g.build] : lanePresets(hero, mode, lane)[index].build
     // Only the chosen items travel to the host. The preset selection is local.
-    return { skin: g.skin, ...(g.accessory ? { accessory: g.accessory } : {}), build, runes: [...g.runes] }
+    return { ...copyLook(g), build, runes: [...g.runes] }
   }
   prepare(hero: HeroId, build: string[], runes: Rune[]) {
     if (!validBuild(build) || !validRunes(runes)) return false
@@ -282,23 +277,24 @@ export class Profile {
     this.write()
     return true
   }
+  private quote(look: Look) {
+    if (!validLook(look)) return
+    const outfit = copyLook(look)
+    outfit.skin ??= 'classic'
+    const missing = lookItems(outfit).filter((id) => !this.data.owned.includes(id))
+    return { outfit, missing, cost: missing.reduce((sum, id) => sum + prices[id], 0) }
+  }
   cost(look: Look) {
-    return [look.skin, look.accessory].reduce<number>(
-      (sum, key) => sum + (key && !this.data.owned.includes(key) ? prices[key] : 0),
-      0,
-    )
+    return this.quote(look)?.cost ?? Infinity
   }
   equip(hero: HeroId, look: Look) {
-    const { skin = 'classic', accessory } = look
-    if (!SKINS.includes(skin) || (accessory !== undefined && !ACCESSORIES.includes(accessory))) return false
-    const cost = this.cost(look)
-    if (cost > this.data.coins) return false
-    this.data.coins -= cost
-    for (const id of [skin, accessory]) if (id && !this.data.owned.includes(id)) this.data.owned.push(id)
+    const quote = this.quote(look)
+    if (!HERO_IDS.includes(hero) || !quote || quote.cost > this.data.coins) return false
     const entry = (this.data.heroes[hero] ??= defaults(hero))
-    entry.skin = skin
-    if (accessory) entry.accessory = accessory
-    else delete entry.accessory
+    this.data.coins -= quote.cost
+    this.data.owned.push(...quote.missing)
+    for (const slot of SLOTS) delete entry[slot]
+    Object.assign(entry, quote.outfit)
     this.write()
     return true
   }

@@ -252,6 +252,9 @@ body[data-page='aram-draft'] #spot {
   max-height: 3.45em;
   padding-inline: 0.8em;
 }
+.aram-bottom > :not([data-aram-start]) {
+  flex: none;
+}
 .aram-bottom button span {
   display: flex;
   margin-left: 0.5em;
@@ -382,9 +385,12 @@ body[data-page='aram-draft'] #spot {
   }
   .aram-bottom [data-aram-start] {
     font-size: 1.12em;
+    width: auto;
+    flex: 1;
   }
 }
-@media (orientation: portrait) and (max-width: 355px) {
+@media (orientation: portrait) and (max-width: 440px) {
+  .aram-bottom [data-quick-open] svg,
   .aram-bottom [data-aram-start] svg {
     display: none;
   }
@@ -401,6 +407,7 @@ body[data-page='aram-draft'] #spot {
   overflow-wrap: anywhere;
 }
 @media (orientation: portrait) and (max-width: 365px) {
+  .aram-bottom [data-aram-prep] > svg,
   .aram-bottom .aram-spell > svg {
     display: none;
   }

@@ -1,5 +1,6 @@
 // This fixture is bundled into the loopback test page only. Battle sees the
 // same team-filtered frames as a player. The world is kept outside its reach.
+import { outfits } from '../src/meta/cosmetics.ts'
 import { Game } from '../src/sim/game.ts'
 import { settle, unit } from '../src/sim/units.ts'
 import { openingGate } from '../src/sim/rules.ts'
@@ -25,7 +26,6 @@ for (const [method, key] of [
   }
 }
 const heroes = ['mouse', 'fish', 'egg', 'dog', 'cat', 'frog', 'powder', 'sigma', 'tea', 'little']
-const gear = ['frame', 'exam', 'shades', 'boba', 'pacifier', 'sticker', 'chain']
 const tick = () => new Promise((resolve) => requestAnimationFrame(resolve))
 const fence = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
 const position = (u, x, z) => Object.assign(u, { x, z, dir: { x: u.team ? -1 : 1, z: 0 } })
@@ -43,8 +43,7 @@ window.contact = async function ({ quality, opening, frames, mode, duringGate, a
     const index = u.team && rivals.length === 1 ? 5 : i
     Object.assign(u, {
       hero: heroes[index],
-      skin: u.team ? 'peach' : 'mint',
-      accessory: gear[index % gear.length],
+      ...outfits[index % outfits.length].look,
     })
   }
   const me = allies[0]

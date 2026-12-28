@@ -2,6 +2,7 @@ import { bridgeStats, hatStats } from './bridge-stats.ts'
 import { income } from './boost.ts'
 import {difficultyScaling} from './rules.ts'
 import {heroes} from './heroes.ts'
+import {copyLook,validLook} from './looks.ts'
 import {lanePresets} from './items/lane.ts'
 import {equip, recommended} from './items.ts'
 import {syncVampGear} from './items/vamp.ts'
@@ -122,6 +123,7 @@ export function unit(id:number,kind:Kind,team:Side,p:Vec,lane:Lane='mid'):Unit{
     lastAttackAt:-100,lastCastAt:-100,lastSlot:0,target:0,owner:0,expires:0,buffs:{},state:{}}
 }
 export function addPlayer(id:number,p:PickConfig,arena:Arena,difficulty:Difficulty='normal') {
+  if(!validLook(p))throw Error('Invalid player look')
   const spawn=pos(arena.bases[p.team])
   if(arena.mode!=='duel'){
     const angle=LANES.indexOf(p.lane)*Math.PI*.4
@@ -136,7 +138,7 @@ export function addPlayer(id:number,p:PickConfig,arena:Arena,difficulty:Difficul
   u.hero=p.hero;u.bot=!!p.bot;u.spell=p.spell;u.name=p.name||heroes[p.hero].name[0]
   u.build=p.build?.length?[...p.build]:p.bot?recommended(p.hero,arena.mode):lanePresets(p.hero,arena.mode,p.lane)[0].build
   u.runes=p.runes?.slice(0,3)??[]
-  u.skin=p.skin;u.accessory=p.accessory
+  Object.assign(u,copyLook(p))
   if(arena.mode==='aram'){u.level=3;u.hats=0;u.augments=[]}
   award(u,arena.mode==='aram'?1050:400)
   refresh(u,true)

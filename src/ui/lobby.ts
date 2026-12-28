@@ -1,11 +1,14 @@
 import { renderSVG } from 'uqr'
 import { discoverLan } from './lobby/discovery.ts'
 import { tr } from '../i18n.ts'
+import { lookNames } from '../meta/cosmetics.ts'
+import { pin, tint } from '../meta/graphics.ts'
 import type { LobbyOptions, Member, PartyReturn, Room, RoomClient, RoomEvents } from '../net/api.ts'
 import { Client } from '../net/client.ts'
 import { heroes } from '../sim/heroes.ts'
-import { DIFFICULTIES, HERO_IDS, LANES, MODES, SPELLS } from '../sim/types.ts'
-import type { HeroId, Lane, Mode, PickConfig, Team } from '../sim/types.ts'
+import { copyLook, lookItems, sameLook, validLook } from '../sim/looks.ts'
+import { DIFFICULTIES, HERO_IDS, LANES, MODES, SLOTS, SPELLS } from '../sim/types.ts'
+import type { HeroId, Lane, Look, Mode, PickConfig, Team } from '../sim/types.ts'
 import { skills } from './dialog.ts'
 import { icon } from './icons.ts'
 import { isPicker, picker } from './fields.ts'
@@ -91,6 +94,7 @@ export class Lobby {
   private countdown?: number
   private deadline = 0
   private room?: Room
+  private editing?: Look & { hero: HeroId }
   private key = ''
   private banning = false
   private link = ''
@@ -150,6 +154,7 @@ export class Lobby {
   }
 
   private disconnect() {
+    this.closeLook()
     window.clearTimeout(this.timer)
     window.clearTimeout(this.countdown)
     window.clearTimeout(this.refresh)
@@ -244,6 +249,7 @@ export class Lobby {
       status: (status) => {
         if (this.client !== client) return
         if (status === 'closed') return failed('offline')
+        if (status !== 'open') this.closeLook()
         this.status = status
         this.render()
         // A reopened socket resumes its own membership. Never replay the original command.
@@ -285,7 +291,8 @@ export class Lobby {
           !room.members.some((m) => m?.key === key) ||
           room.members.some(
             (m) =>
-              !m || !HERO_IDS.includes(m.hero) || !SPELLS.includes(m.spell) || typeof m.name !== 'string',
+              !m || !HERO_IDS.includes(m.hero) || !SPELLS.includes(m.spell) ||
+              typeof m.name !== 'string' || !validLook(m),
           )
         )
           return failed('invalid')
@@ -303,6 +310,12 @@ export class Lobby {
           window.clearTimeout(this.refresh)
           if (!this.discovery && !this.lan) void this.discover()
         }
+        const me = room.members.find((m) => m.key === key)!
+        if (this.editing && (
+          changed || room.code !== this.code || room.round !== this.room?.round ||
+          room.phase !== 'lobby' || room.draft || (room.mode === 'aram' && !room.aram) ||
+          key !== this.key || this.editing.hero !== me.hero || !me.connected || me.pending
+        )) this.closeLook()
         this.room = room
         // The room announces the start before the first authoritative
         // frame. Protect that handoff as well as the running match.
@@ -313,7 +326,6 @@ export class Lobby {
         this.issue = undefined
         this.deadline = performance.now() + (room.draft?.remainingMs ?? 0)
         if (changed || room.host !== key || room.draft || partyRules(room).draft) this.banning = false
-        const me = room.members.find((m) => m.key === key)!
         if (room.mode === 'aram') {
           // A deal clears saved builds even if it assigns the placeholder hero.
           // Remember it before sending, through echoes, team changes and resumes.
@@ -643,11 +655,42 @@ export class Lobby {
     return message
   }
 
-  private pick(me: Member, change: Partial<PickConfig>) {
+  private pick(me: Member, change: Partial<PickConfig>, previousLook?: Look) {
     if (this.room?.phase !== 'lobby' || this.room.draft || this.status !== 'open') return
     const { name, lane, team, spell } = me
     const hero = change.hero ?? me.hero
-    this.client?.pick({ name, hero, lane, team, spell, ...change, ...this.options.loadout(hero, this.mode, change.lane ?? lane) })
+    const loadout = this.options.loadout(hero, this.mode, change.lane ?? lane)
+    // Every pick clears ready. Closing without changing the saved outfit must be a no-op.
+    if (previousLook && sameLook(previousLook, loadout)) return
+    this.client?.pick({ name, hero, lane, team, spell, ...change, ...loadout })
+  }
+
+  private closeLook() {
+    if (!this.editing) return
+    this.editing = undefined
+    this.options.closeLook?.()
+  }
+
+  private addLook(parent: HTMLElement, room: Room, me: Member) {
+    const { quickLook } = this.options
+    if (!quickLook) return
+    const label = this.t('look')
+    const open = button('ml-btn ml-look', label, () => {
+      if (this.editing || this.room !== room || this.status !== 'open') return
+      const before = { hero: me.hero, ...copyLook(this.options.loadout(me.hero, room.mode, me.lane)) }
+      this.editing = before
+      quickLook(me.hero, () => {
+        if (this.editing !== before) return
+        this.editing = undefined
+        // Other players' updates replace the panel. Use the latest seat, spell and trigger.
+        const current = this.room?.members.find((m) => m.key === this.key)
+        if (current) this.pick(current, {}, before)
+        this.root.querySelector<HTMLButtonElement>('[data-quick-open]')?.focus({ preventScroll: true })
+      })
+    }, glyph('wardrobe'), label)
+    open.dataset.quickOpen = ''
+    open.setAttribute('aria-haspopup', 'dialog')
+    parent.append(open)
   }
 
   private settings(room: Room, host: boolean) {
@@ -708,6 +751,18 @@ export class Lobby {
     return el('div', 'ml-party', el('div', 'ml-summary', round, bonus), bar)
   }
 
+  private seatPortrait(member: Member) {
+    const pieces = el('span', 'ml-pieces')
+    pieces.setAttribute('aria-hidden', 'true')
+    let art = tint(member.skin ?? 'classic')
+    for (const slot of SLOTS) {
+      const item = member[slot]
+      if (item) art += pin(item)
+    }
+    pieces.innerHTML = art
+    return el('span', 'ml-avatar', this.portrait(member.hero), pieces)
+  }
+
   private team(room: Room, me: Member, team: Team) {
     const t = this.t
     const side = team === 0 ? 'blue' : 'red'
@@ -737,7 +792,10 @@ export class Lobby {
         el('bdi', '', member?.name ?? t('ai')),
       )
       const placeholder = room.aram ? 'lock' : draft ? lane : aram && member ? 'help' : 'plus'
-      const body = [hero ? this.portrait(hero) : glyph(placeholder), seat]
+      // During a timed draft the member still holds their pre-draft preference until lock.
+      const outfit = member && !member.concealed && hero === member.hero &&
+        (!draft || draft.stage === 'locked') && !sameLook(member, {}) ? member : undefined
+      const body = [outfit ? this.seatPortrait(outfit) : hero ? this.portrait(hero) : glyph(placeholder), seat]
       if (hero) title.push(tr(this.options.lang, heroes[hero].name))
       if (member) {
         if (member === me) title.push(t('you'))
@@ -760,7 +818,15 @@ export class Lobby {
       b.classList.toggle('ml-away', !!member && !member.connected)
       b.classList.toggle('ml-pending', !!member?.pending)
       b.classList.toggle('ml-acting', !!active)
-      panel.append(b)
+      if (outfit) {
+        const pieces = lookItems(outfit).map((item) => tr(this.options.lang, lookNames[item]))
+        const description = [tr(this.options.lang, heroes[outfit.hero].name), ...pieces].join(' · ')
+        // Occupied seats remain disabled for seat selection. Tap anywhere to read the outfit.
+        const preview = button('ml-inspect', [...title, t('look'), ...pieces].join(' · '),
+          () => this.options.toast(description))
+        b.setAttribute('aria-hidden', 'true')
+        panel.append(el('div', 'ml-outfit', b, preview))
+      } else panel.append(b)
     }
     return panel
   }
@@ -823,6 +889,7 @@ export class Lobby {
     const prep = this.prep(room, me)
     prep.dataset.aramPrep = ''
     const card = el('div', 'ml-aram-card', this.portrait(me.hero), identity, skill, prep)
+    this.addLook(card, room, me)
     card.dataset.aramHero = me.hero
 
     const change = (target?: HeroId) => {
@@ -882,7 +949,10 @@ export class Lobby {
       ? t(room.banned.length >= max ? 'removeBan' : 'chooseBan')
       : tr(this.options.lang, heroes[me.hero].name)
     const title = el('div', 'ml-draft-title', el('strong', '', name))
-    if (!this.banning) title.append(this.prep(room, me))
+    if (!this.banning) {
+      title.append(this.prep(room, me))
+      this.addLook(title, room, me)
+    }
     const bans = t('ban') + ' ' + room.banned.length + '/' + max
     if (partyRules(room).draft) title.append(el('span', 'ml-count', t('draft')))
     else if (host) {

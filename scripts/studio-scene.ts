@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { ACCESSORIES, HERO_IDS, SKINS, type HeroId } from '../src/sim/types.ts'
+import { outfits } from '../src/meta/cosmetics.ts'
+import { HERO_IDS, SKINS, type HeroId } from '../src/sim/types.ts'
 import { makeActor, type Pose, type Actor } from '../src/art/index.ts'
 
 const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true })
@@ -190,7 +191,7 @@ function fittings(id: HeroId) {
   backdrop(ctx, size * 4, size * 3)
   const samples: Pose[] = [{speed:5.5}, {slot:0,castAge:0.13,punch:0.8}, {slot:1,castAge:0.17,speed:5,swing:0.8}, {slot:2,castAge:0.32,charge:0.8}]
   for (let i = 0; i < 12; i++) {
-    const actor = makeActor(id, {accessory:ACCESSORIES[i]})
+    const actor = makeActor(id, outfits[i % outfits.length].look)
     scene.add(actor.root)
     for (let j=0;j<40;j++) actor.animate(1/30, samples[i-8] ?? {})
     ctx.drawImage(render(actor, i===7?0:i%3===0?0.32:-0.32, 8, 2, 1, true), i%4*size,Math.floor(i/4)*size,size,size)

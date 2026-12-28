@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { ACCESSORIES, SKINS, type HeroId, type Look } from '../sim/types.ts'
+import { SLOT_ITEMS, SLOTS, SKINS, type Accessory, type HeroId, type Look } from '../sim/types.ts'
 import type { Actor as Rig } from './contracts.ts'
 import { clearOrnaments, dress } from './cosmetics.ts'
 import { clearCompanionCache } from './companions/rig.ts'
@@ -11,9 +11,9 @@ import { companionArt } from './companions.ts'
 export type { Pose, Stance } from './hero.ts'
 
 export interface Actor extends Rig {
-  /** Standing height in metres, including the selected accessory. */
+  /** Standing height in metres, including all worn accessories. */
   readonly height: number
-  readonly accessory?: ReturnType<typeof dress>
+  readonly accessories: readonly ReturnType<typeof dress>[]
   dispose(): void
 }
 
@@ -51,7 +51,12 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
   rig.root.position.y = -box.min.y
   const mesh = rig.root.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh
   // Keep even untrusted looks within the finite cache key space.
-  const accessory = look.accessory && ACCESSORIES.includes(look.accessory) ? dress(mesh,hero,look.accessory) : undefined
+  const accessories:ReturnType<typeof dress>[]=[]
+  for (const slot of SLOTS) {
+    const item=look[slot]
+    if (item && (SLOT_ITEMS[slot] as readonly Accessory[]).includes(item))
+      accessories.push(dress(mesh,hero,item))
+  }
   const skin = look.skin && SKINS.includes(look.skin) ? look.skin : 'classic'
   const leases:ReturnType<typeof acquire>[]=[]
   const materials=new Set<T.Material>()
@@ -81,10 +86,15 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
   }
   setDetail(compact)
   root.updateMatrixWorld(true)
-  const height = Math.max(box.max.y-box.min.y,accessory ? new T.Box3().setFromObject(accessory,true).max.y : 0)
+  let height = box.max.y-box.min.y
+  if (accessories.length) {
+    const worn = new T.Box3()
+    for (const piece of accessories) worn.expandByObject(piece,true)
+    height = Math.max(height,worn.max.y)
+  }
   let disposed = false
   return {
-    root, height, accessory,
+    root, height, accessories,
     animate(dt,pose) { if (!disposed) rig.animate(dt,pose) },
     detail(low) { if (!disposed) setDetail(low) },
     dispose() {

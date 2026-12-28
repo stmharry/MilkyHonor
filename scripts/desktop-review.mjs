@@ -29,8 +29,6 @@ const groups = {
     'prep-runes': 'Arcana',
     'prep-wardrobe': 'Wardrobe',
     'prep-tryon': 'Try on accessories',
-    'prep-backup': 'Save and restore',
-    'prep-replace': 'Replace confirmation',
   },
   Draft: {
     'draft-ban': 'Ban',

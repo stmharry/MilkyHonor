@@ -49,8 +49,10 @@ test('ranked starts from the locked hero, spell, equipment, arcana and cosmetics
     spell: 'execute',
     build: ['void', 'echo', 'mask', 'tome', 'stasis', 'cap'],
     runes: ['magic', 'health', 'haste'],
-    skin: 'sky',
-    accessory: 'chain',
+    skin: 'ink',
+    head: 'exam',
+    face: 'bandage',
+    back: 'sticker',
   }
   const bans = draftBans(43, 'tea', me.hero)
   const players = rankPicks(43, bans, me)
@@ -59,7 +61,7 @@ test('ranked starts from the locked hero, spell, equipment, arcana and cosmetics
   const game = new Game({ mode: 'classic', seed: 43, ranked: true, banned: bans, players })
   assert.equal(game.world.roster.filter((u) => u.bot).length, 9)
   const [u] = game.world.roster
-  for (const key of ['hero', 'lane', 'spell', 'name', 'build', 'runes', 'skin', 'accessory'] as const)
+  for (const key of ['hero', 'lane', 'spell', 'name', 'build', 'runes', 'skin', 'head', 'face', 'back'] as const)
     assert.deepEqual(u[key], me[key])
   assert.ok(!u.bot)
   assert.ok(players.filter((p) => p.lane === 'jungle').every((p) => p.spell === 'smite'))

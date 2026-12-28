@@ -340,10 +340,11 @@ body[data-page='draft'] #spot {
 }
 .bp-ready {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--g);
 }
-.bp-ready label {
+.bp-ready label,
+.bp-ready [data-quick-open] {
   background: var(--ui-button);
   border: 1px solid #c2b58b8c;
   border-radius: 5px;
@@ -354,7 +355,12 @@ body[data-page='draft'] #spot {
   color: var(--edge);
   min-width: 0;
 }
-.bp-ready label svg {
+.bp-ready [data-quick-open] {
+  justify-content: center;
+  padding: 0;
+}
+.bp-ready svg,
+.bp-bottom [data-quick-open] svg {
   width: 1.48em;
   flex: none;
   height: auto;
@@ -399,6 +405,10 @@ body[data-page='draft'] #spot {
   .bp-bans {
     gap: 0.5em;
     margin: 0;
+  }
+  .bp-bottom [data-quick-open] {
+    padding-inline: 0.5em;
+    min-width: var(--tap);
   }
   .bp-bottom [data-confirm] {
     font-size: 1.18em;
@@ -462,6 +472,11 @@ body[data-page='draft'] #spot {
   .bp-bans {
     flex-direction: column;
     align-items: start;
+    gap: 2px;
+    line-height: 1.05;
+  }
+  .bp-bottom [data-quick-open] svg {
+    display: none;
   }
   .bp-bottom {
     gap: 0.36em;

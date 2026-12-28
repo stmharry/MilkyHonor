@@ -125,7 +125,9 @@ export function battlefield(lane: Lane) {
     <header class="hub-head">
       <button data-act="home" data-back>${icon('left', 24)}${t('返回大廳', 'Back', '返回大厅')}</button>
       <h1>${title}</h1>
-      <div class="hub-utility"></div>
+      <div class="hub-utility">
+        <button data-quick-open aria-haspopup="dialog">${icon('wardrobe', 24)}${t('造型', 'Look')}</button>
+      </div>
     </header>
     <div class="hub-maps" role="group" aria-label="${title}">${MODES.map(card).join('')}</div>
     <div class="hub-options">${fieldOptions(lane)}</div>

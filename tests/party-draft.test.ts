@@ -87,7 +87,7 @@ test('bad choices leave the turn intact and a submitted loadout stays private un
     assert.equal(draft.choose(blue.key, 2, 'frog', { ...blue.pick, ...change }, 102), 'invalid')
   assert.equal(draft.next, 18_101)
   const submitted: PickConfig = {
-    ...blue.pick, hero: 'powder', spell: 'execute', skin: 'sky', accessory: 'chain',
+    ...blue.pick, hero: 'powder', spell: 'execute', skin: 'gold', head: 'crown', face: 'shades', back: 'chain',
     build: ['echo', 'mask'], runes: ['magic', 'health', 'haste'],
   }
   const expected = structuredClone(submitted)

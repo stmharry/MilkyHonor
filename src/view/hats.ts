@@ -185,7 +185,7 @@ export class HatTowers {
     let swing = this.motion.get(root)
     if (!swing) {
       swing = {
-        socket: hatSocket(root, u.hero!, u.accessory),
+        socket: hatSocket(root, u.hero!, u.head),
         last: time,
         phase: time * 2.2 + u.id * 1.6,
         run: 0,

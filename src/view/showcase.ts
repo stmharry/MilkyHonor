@@ -175,17 +175,22 @@ export class Showcase {
   salute() {
     this.strike = this.time
   }
+  rotate(radians: number) {
+    this.throwSpeed = 0
+    this.yaw += radians
+  }
   show(id: HeroId, look: Look = {}) {
     this.onScreen = true
     this.dirty = true
-    const stamp = [id, look.skin, look.accessory].join('|')
+    const stamp = [id, look.skin ?? 'classic', look.head, look.face, look.back].join('|')
     if (stamp === this.stamp) return
+    const keepAngle = this.id === id && document.body.dataset.page === 'wardrobe'
     this.stamp = stamp
     this.actor?.dispose()
     this.id = id
     const actor = (this.actor = makeActor(id, look))
     this.heroGroup.add(actor.root)
-    this.yaw = id === 'sigma' ? -0.22 : 0.18
+    if (!keepAngle) this.yaw = id === 'sigma' ? -0.22 : 0.18
     this.throwSpeed = 0
     this.strike = -10
     for (let i = 0; i < 28; i++) actor.animate(1 / 30, this.pose())

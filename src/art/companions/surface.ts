@@ -11,6 +11,36 @@ const response={
 export type Surface=keyof typeof response
 type Panel={start:number;end:number;kind:Surface}
 
+// Both body rigs use the same packed finish. Unpainted rigs have no buffer
+// (WebGL supplies zeros), and the original frog dyes have no scatter or
+// polish. Keep the material's exact roughness in both cases.
+export function finishShader(shader:Parameters<T.Material['onBeforeCompile']>[0],coverage='1.') {
+  shader.vertexShader='attribute vec3 finish; varying vec3 surface;\n'+shader.vertexShader
+    .replace('#include <begin_vertex>','#include <begin_vertex>\nsurface=finish;')
+  shader.fragmentShader='varying vec3 surface;\n'+shader.fragmentShader
+    .replace('#include <roughnessmap_fragment>',`
+      float coverage=${coverage};
+      float roughnessFactor=surface.x;
+      if(surface.y+surface.z==0.) roughnessFactor=roughness;
+      roughnessFactor=mix(roughness,roughnessFactor,coverage);`)
+    // Authored brass tops out at .857. Only the gold coating (.98) crosses
+    // this range. Let Three tint the specular lobe and reduce diffuse light.
+    .replace('#include <metalnessmap_fragment>',`
+      float metalnessFactor=mix(metalness,.92,coverage*smoothstep(.87,.975,surface.z));`)
+    .replace('#include <opaque_fragment>',`
+      // The gallery has no environment map. Reflect a warm horizon and a
+      // narrow bank of light in the metal before contact and face shading.
+      if(metalnessFactor>0.){
+        vec3 reflection=reflect(-geometryViewDir,normal);
+        float height=dot(reflection,viewMatrix[1].xyz);
+        float horizon=smoothstep(-.25,.14,height)*(1.-smoothstep(.19,.72,height));
+        float strip=1.-smoothstep(.012,.115,abs(height-.21));
+        outgoingLight+=metalnessFactor*(diffuseColor.rgb*(.19+.53*horizon)
+          +mix(diffuseColor.rgb,vec3(1.,.89,.56),.56)*strip);
+      }
+      #include <opaque_fragment>`)
+}
+
 export class Finish {
   areas:Panel[]=[]
   paint(mesh:T.SkinnedMesh<T.BufferGeometry,T.MeshStandardMaterial>){
@@ -34,10 +64,8 @@ export class Finish {
     material.customProgramCacheKey=()=>marked?'traveller-mark':'traveller'
     material.onBeforeCompile=(shader,renderer)=>{
       base(shader,renderer)
-      shader.vertexShader='attribute vec3 finish; varying vec3 surface;\n'+shader.vertexShader
-        .replace('#include <begin_vertex>','#include <begin_vertex>\nsurface=finish;')
-      shader.fragmentShader='varying vec3 surface;\n'+shader.fragmentShader
-        .replace('#include <roughnessmap_fragment>','float roughnessFactor=surface.x;')
+      finishShader(shader)
+      shader.fragmentShader=shader.fragmentShader
         .replace('#include <opaque_fragment>',`
           vec3 sight=normalize(vViewPosition);
           float silhouette=1.-saturate(dot(normal,sight));

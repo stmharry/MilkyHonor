@@ -4,6 +4,7 @@ import { difficulty, modes } from '../words.ts'
 export const words = {
   title: ['好友對戰', 'Private match', '好友对战'],
   build: ['出裝','Build','出装'],
+  look: ['造型', 'Look', '造型'],
   back: ['返回', 'Back', '返回'],
   leave: ['離開', 'Leave', '离开'],
   player: ['玩家名稱', 'Player name', '玩家名称'],

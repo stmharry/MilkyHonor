@@ -34,7 +34,7 @@ type Hooks = {
   rooms: (setup?: RoomSetup, entry?: LobbyEntry) => void
   checkBuild: CheckBuild
   spectate: () => void
-  meta: (name: 'rank' | 'prep' | 'wardrobe' | 'backup') => void
+  meta: (name: 'rank' | 'prep' | 'wardrobe') => void
   draft: () => void
 }
 export class Home {
@@ -79,7 +79,9 @@ export class Home {
         prefs.lang = d.lang as 'tw' | 'cn' | 'en'
         this.draw()
       } else if (d.step) this.offset(Number(d.step))
-      else if (d.meta) this.hooks.meta(d.meta as 'rank' | 'prep' | 'wardrobe' | 'backup')
+      else if ('quickOpen' in d)
+        this.profile.quickLook(prefs.hero, () => button.focus({ preventScroll: true }))
+      else if (d.meta) this.hooks.meta(d.meta as 'rank' | 'prep' | 'wardrobe')
       else
         switch (d.act) {
           case 'battlefields':
@@ -312,7 +314,7 @@ export class Home {
       h = heroes[id]
     const t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
     this.profile.lang = l
-    const shortcuts = [t('排位紀錄', 'Record', '排位记录'), t('備戰', 'Loadout', '备战'), t('造型', 'Looks'), t('存檔', 'Save', '存档')]
+    const shortcuts = [t('排位紀錄', 'Record', '排位记录'), t('備戰', 'Loadout', '备战'), t('造型', 'Looks')]
     const languages = [
       { value: 'tw', label: '繁', lang: 'zh-Hant' },
       { value: 'en', label: 'EN', lang: 'en' },
@@ -341,10 +343,10 @@ export class Home {
         <h1 data-copy="${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}">${l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'}</h1>
         <span>Honor of Milky</span>
       </header>
-      ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe', 'backup'] as const).map((k, i) => {
+      ${milestone >= 4 ? `<nav class="tools">${(['rank', 'prep', 'wardrobe'] as const).map((k, i) => {
         const label = shortcuts[i]
         const short = k === 'rank' ? t('紀錄', 'Rank', '记录') : k === 'prep' ? t('備戰', 'Prep', '备战') : label
-        return `<button data-meta="${k}" aria-label="${label}" title="${label}" data-short="${short}">${icon(['ranked', 'bag', 'wardrobe', 'save'][i], 23)}<span>${label}</span></button>`
+        return `<button data-meta="${k}" aria-label="${label}" title="${label}" data-short="${short}">${icon(['ranked', 'bag', 'wardrobe'][i], 23)}<span>${label}</span></button>`
       }).join('')}</nav>` : ''}
       <div class="install-space" hidden></div>
       <nav class="utility">

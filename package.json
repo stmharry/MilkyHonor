@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.5.10",
+  "version": "2.6.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -48,6 +48,7 @@
     "test:shop-scroll": "node --import tsx scripts/shop-scroll.mjs",
     "test:vamp": "node --import tsx scripts/vamp.mjs",
     "test:meta": "node --import tsx scripts/meta.mjs",
+    "test:wardrobe": "node --import tsx scripts/wardrobe.mjs",
     "test:webkit": "node --import tsx scripts/webkit.mjs",
     "test:settlement": "node --import tsx scripts/settlement.mjs",
     "lan": "node scripts/host.mjs",

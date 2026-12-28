@@ -1,5 +1,6 @@
 // A deterministic camera walk over the actual renderer and arena data.
 // Imported only by the local browser harness in map-review.mjs.
+import { outfits } from '../src/meta/cosmetics.ts'
 import { Game } from '../src/sim/game.ts'
 import { settle, unit } from '../src/sim/units.ts'
 import { Battle } from '../src/view/battle.ts'
@@ -189,8 +190,7 @@ function render(name, span = 0) {
         u.hero = ['frog', 'powder', 'tea', 'little', 'fish'][i % 5]
         u.skin = u.team === 1 ? 'peach' : 'mint'
       }
-      if (action === 'siege')
-        u.accessory = ['frame', 'shades', 'exam', 'chain', 'pacifier', 'sticker', 'boba'][i % 7]
+      if (action === 'siege') Object.assign(u, outfits[i % outfits.length].look)
       const side = u.team ? 1 : -1
       const hats =
         action === 'crowns' || (action === 'siege' && mode === 'aram')

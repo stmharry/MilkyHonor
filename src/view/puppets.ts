@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { makeActor, type Actor } from '../art/index.ts'
-import type { Unit, Arena } from '../sim/types.ts'
+import { SLOTS, type Unit, type Arena, type Look } from '../sim/types.ts'
+import { copyLook, sameLook } from '../sim/looks.ts'
 import { enamelBody, type Coat } from './sunlight.ts'
 import type { UploadStage } from './upload.ts'
 import { makePiece } from './pieces.ts'
@@ -9,7 +10,7 @@ import { Waves } from './waves.ts'
 import { Wardrobe } from './wardrobe.ts'
 import { Mirages } from './mirages.ts'
 
-type Model = Pick<Unit, 'id' | 'kind' | 'hero' | 'team' | 'skin' | 'accessory' | 'tier'> & { owner?: number }
+type Model = Pick<Unit, 'id' | 'kind' | 'hero' | 'team' | 'tier'> & Look & { owner?: number }
 type Puppet = Model & {
   cover?: Coat
   group: T.Group
@@ -31,8 +32,7 @@ function matches(p: Puppet, u: Unit) {
     p.kind === u.kind &&
     p.team === u.team &&
     p.hero === u.hero &&
-    p.skin === u.skin &&
-    p.accessory === u.accessory &&
+    sameLook(p, u) &&
     (u.kind !== 'tower' || p.tier === u.tier)
   )
 }
@@ -172,17 +172,16 @@ export class Puppets {
     group.add(model.root)
     let caster: T.Mesh | undefined
     model.root.traverse((node) => {
-      if (!(node instanceof T.Mesh) || node === actor?.accessory) return
+      if (!(node instanceof T.Mesh) || (actor && !(node instanceof T.SkinnedMesh))) return
       if (node.castShadow) caster = node
     })
-    const { kind, hero, team, skin, accessory, tier } = u
+    const { kind, hero, team, tier } = u
     return {
       id: u.id,
       kind,
       hero,
       team,
-      skin,
-      accessory,
+      ...copyLook(u),
       tier,
       group,
       actor,
@@ -227,15 +226,14 @@ export class Puppets {
     progress: { heroesDone: number; heroesTotal: number; batches: number },
   ) {
     const hasTea = roster.some((u) => u.hero === 'tea')
-    const seats = roster.map(({ id, hero, skin, accessory, team }) => ({
-      id,
-      hero,
-      skin,
-      accessory,
-      team,
+    const seats = roster.map((u) => ({
+      id: u.id,
+      hero: u.hero,
+      ...copyLook(u),
+      team: u.team,
       tier: 0,
       kind: 'hero' as const,
-      copies: hero === 'tea' ? 4 : hero === 'little' && hasTea ? 9 : 0,
+      copies: u.hero === 'tea' ? 4 : u.hero === 'little' && hasTea ? 9 : 0,
     }))
     const index = arena.mode === 'classic' ? 1 : arena.mode === 'duel' ? 2 : 3
     const waves = stock.filter((row) => row[index])
@@ -243,7 +241,7 @@ export class Puppets {
     // yield in groups of three and never count as roster heroes.
     progress.batches += progress.heroesTotal + waves.length + arena.camps.length + arena.structures.length
     for (const seat of seats) progress.batches += Math.floor(seat.copies / 3)
-    if (seats.some((seat) => seat.hero && seat.accessory)) progress.batches++
+    if (seats.some((seat) => seat.hero && SLOTS.some((slot) => seat[slot]))) progress.batches++
     const fittings: Puppet[] = []
     for (const look of seats) {
       if (!look.hero) continue
@@ -254,10 +252,10 @@ export class Puppets {
         p.group.visible = false
         this.active.set(look.id, p)
       }
-      if (p.actor?.accessory) fittings.push(p)
+      if (p.actor?.accessories.length) fittings.push(p)
       if (!p.group.parent && p.frame === -1) {
         p.group.visible = true
-        if (p.actor?.accessory) p.actor.accessory.visible = false
+        if (p.actor) for (const piece of p.actor.accessories) piece.visible = false
         try {
           stage.draw(p.group)
         } finally {
@@ -278,7 +276,7 @@ export class Puppets {
         const copy = this.create({ ...look, id: 0, kind: 'clone', owner: look.id }, low)
         copy.group.visible = false
         bin.push(copy)
-        if (copy.actor?.accessory) fittings.push(copy)
+        if (copy.actor?.accessories.length) fittings.push(copy)
         if (j === 0 && copy.caster instanceof T.SkinnedMesh) {
           copy.group.updateMatrixWorld(true)
           ;(this.doubles ??= new Mirages()).warm(stage, look.hero, look.skin, copy.caster)
@@ -289,7 +287,7 @@ export class Puppets {
     if (fittings.length) {
       const gear = (this.wardrobe ??= new Wardrobe())
       gear.begin()
-      for (const fit of fittings) gear.add(fit.hero!, fit.actor!.accessory!)
+      for (const fit of fittings) for (const piece of fit.actor!.accessories) gear.add(fit.hero!, piece)
       gear.warm(stage)
       yield
     }
@@ -380,8 +378,10 @@ export class Puppets {
     this.wardrobe?.begin()
     for (const p of this.active.values()) {
       if (p.frame === this.frame) {
-        if (p.actor?.accessory && p.actor.root.visible)
-          (this.wardrobe ??= new Wardrobe()).add(p.hero!, p.actor.accessory)
+        if (p.actor?.accessories.length && p.actor.root.visible) {
+          const gear = (this.wardrobe ??= new Wardrobe())
+          for (const piece of p.actor.accessories) gear.add(p.hero!, piece)
+        }
         if (p.group.parent === this.waves.rigs) {
           p.group.updateMatrixWorld(true)
           this.waves.add(batchIndex(p), p.piece!.mesh, p.team)

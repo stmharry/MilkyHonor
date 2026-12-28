@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
+import { arenas } from '../src/sim/maps.ts'
+import type { UploadStage } from '../src/view/upload.ts'
 import { unit } from '../src/sim/units.ts'
 import { Puppets } from '../src/view/puppets.ts'
 import { makePiece } from '../src/view/pieces.ts'
@@ -64,9 +66,18 @@ test('fog detaches the roster, forgets clones and permits promotion and cosmetic
   const dressed = pool.take(hero, false)
   assert.notEqual(dressed, first)
   assert.equal(first.group.children.length, 0)
+  let previous = dressed
+  for (const look of [{ head: 'exam' }, { face: 'shades' }, { back: 'chain' }, { head: undefined }]) {
+    Object.assign(hero, look)
+    const current = pool.take(hero, false)
+    assert.notEqual(current, previous)
+    assert.equal(previous.group.children.length, 0)
+    previous = current
+  }
+  assert.deepEqual(previous.actor!.accessories.map((m) => m.name), ['shades', 'chain'])
   hero.hero = 'veil'
   assert.equal(pool.take(hero, false).actor!.root.name, 'veil')
-  assert.equal(dressed.group.children.length, 0)
+  assert.equal(previous.group.children.length, 0)
   pool.dispose()
   assert.equal(scene.children.length, 0)
 })
@@ -198,7 +209,7 @@ test('Tea and Little share colour and depth poses with full skin weights, includ
       const u = unit(id++, 'clone', i % 2 ? 0 : 1, { x: 12 + i, z: 8 - i })
       u.owner = (i % 2) + 103
       u.hero = hero
-      u.accessory = 'exam'
+      u.head = 'exam'
       u.skin = 'mint'
       const actor = pool.take(u, i % 3 > 0).actor!
       actor.animate(0.11, { speed: i, hurt: i * 0.03, punch: i * 0.05 })
@@ -242,7 +253,7 @@ test('Tea and Little share colour and depth poses with full skin weights, includ
       const u = unit((hero === 'tea' ? 19 : 1) + row, 'clone', row % 2 ? 0 : 1, { x: 12 + row, z: 8 - row })
       u.hero = hero
       u.skin = 'mint'
-      u.accessory = 'exam'
+      u.head = 'exam'
       const body = pool.take(u, row % 3 > 0).caster as T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial>
       const rgb = new T.Color().fromBufferAttribute(flash as T.BufferAttribute, row)
       assert.ok(rgb.toArray().every((x, i) => Math.abs(x - body.material.emissive.toArray()[i]) < 1e-6))
@@ -295,64 +306,157 @@ test('all visible casters, bodies and decals survive repeated full frames', () =
   pool.dispose()
 })
 
+type Wearables = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+
+function wornTable(batch: Wearables) {
+  const compile = (material: T.Material, source: typeof T.ShaderLib.standard) => {
+    const shader = { ...source, uniforms: {} } as Parameters<T.Material['onBeforeCompile']>[0]
+    material.onBeforeCompile(shader, {} as T.WebGLRenderer)
+    assert.match(shader.vertexShader, /texelFetch\(worn/)
+    return shader
+  }
+  const color = compile(batch.material, T.ShaderLib.standard)
+  const depth = compile(batch.customDepthMaterial!, T.ShaderLib.depth)
+  assert.match(color.fragmentShader, /roughnessFactor = finishPair.x/)
+  assert.match(color.fragmentShader, /metalnessFactor = finishPair.y/)
+  const table = color.uniforms.worn.value as T.DataTexture
+  assert.equal(depth.uniforms.worn.value, table)
+  assert.equal(table.image.width, 4)
+  return table
+}
+
 test('wearable transforms follow the bone, preserve finishes, hide in fog and reuse duplicate fits', () => {
   const scene = new T.Scene()
   const pool = puppets(scene)
   const tea = unit(1, 'hero', 0, { x: 5, z: 6 })
   tea.hero = 'tea'
-  tea.accessory = 'exam'
+  tea.head = 'crown'
+  tea.face = 'monocle'
+  tea.back = 'chain'
   const clone = { ...tea, id: 3, kind: 'clone' as const, x: 6 }
   const frog = unit(2, 'hero', 1, { x: 2, z: 3 })
   frog.hero = 'frog'
-  frog.accessory = 'chain'
+  frog.back = 'chain'
   pool.begin(false)
-  const worn = [tea, frog, clone].map((u) => pool.take(u, false).actor!.accessory!)
+  const worn = [tea, frog, clone].flatMap((u) => pool.take(u, false).actor!.accessories)
   pool.end(0)
   scene.updateMatrixWorld(true)
-  const batch = scene.getObjectByName('field-accessories') as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
+  const batch = scene.getObjectByName('field-accessories') as Wearables
   assert.ok(batch.receiveShadow && batch.castShadow)
   const geo = batch.geometry
-  assert.equal(
-    geo.drawRange.count,
-    worn.reduce((n, m) => n + m.geometry.index!.count, 0),
-  )
-  const shader = {
-    uniforms: {},
-    vertexShader: T.ShaderLib.standard.vertexShader,
-    fragmentShader: T.ShaderLib.standard.fragmentShader,
-  } as Parameters<T.Material['onBeforeCompile']>[0]
-  batch.material.onBeforeCompile(shader, {} as T.WebGLRenderer)
+  assert.equal(worn.length, 7)
+  assert.equal(geo.drawRange.count, worn.reduce((n, m) => n + m.geometry.index!.count, 0))
+  const table = wornTable(batch)
+  assert.equal(table.image.height, 96)
+  Reflect.apply(batch.onBeforeShadow, batch, [])
+  const version = table.version
+  assert.ok(version > 0)
+  Reflect.apply(batch.onBeforeRender, batch, [])
+  assert.equal(table.version, version)
   const { fitting } = geo.attributes
   let start = 0
   for (const [i, piece] of worn.entries()) {
     assert.equal(piece.visible, false)
-    assert.equal(shader.uniforms.worn.value[i], piece.matrixWorld)
+    assert.deepEqual(
+      table.image.data!.slice(16 * i, 16 * (i + 1)),
+      new Float32Array(piece.matrixWorld.elements),
+    )
     assert.equal(fitting.getX(start), i)
     assert.ok(Math.abs(fitting.getY(start) - piece.material.roughness) < 1e-6)
     assert.ok(Math.abs(fitting.getZ(start) - piece.material.metalness) < 1e-6)
     start += piece.geometry.attributes.position.count
   }
+  const indices = geo.index!.version
+  const before = table.image.data!.slice(0, 16)
+  pool.begin(false)
+  pool.take({ ...tea, skin: 'classic' }, false).group.position.x += 2
+  pool.take(frog, false)
+  pool.take(clone, false)
+  pool.end(0.5)
+  scene.updateMatrixWorld(true)
+  Reflect.apply(batch.onBeforeRender, batch, [])
+  assert.equal(geo.index!.version, indices)
+  assert.notDeepEqual(table.image.data!.slice(0, 16), before)
+  assert.deepEqual(table.image.data!.slice(0, 16), new Float32Array(worn[0].matrixWorld.elements))
   pool.begin(true)
   pool.take(frog, true)
   pool.end(1)
-  assert.equal(geo.drawRange.count, worn[1].geometry.index!.count)
+  assert.equal(geo.drawRange.count, worn[3].geometry.index!.count)
   for (const vertex of geo.index!.array.subarray(0, geo.drawRange.count))
-    assert.equal(fitting.getX(vertex), 1)
+    assert.equal(fitting.getX(vertex), 3)
   pool.begin(true)
   pool.end(2)
   assert.equal(batch.parent, null)
   pool.begin(false)
-  const next = pool.take({ ...clone, id: 4 }, false)
+  const next = pool.take({ ...clone, id: 4, x: 15 }, false)
   pool.end(3)
   assert.equal(batch.parent, scene)
   assert.equal(batch.geometry, geo)
-  assert.equal(shader.uniforms.worn.value[0], next.actor!.accessory!.matrixWorld)
-  assert.equal(geo.drawRange.count, worn[0].geometry.index!.count)
+  Reflect.apply(batch.onBeforeRender, batch, [])
+  assert.equal(table.version, version + 2)
+  const pieces = next.actor!.accessories
+  assert.deepEqual(table.image.data!.slice(0, 16), new Float32Array(pieces[0].matrixWorld.elements))
+  assert.equal(geo.drawRange.count, pieces.reduce((n, m) => n + m.geometry.index!.count, 0))
   let disposed = 0
-  for (const m of [geo, batch.material]) m.addEventListener('dispose', () => disposed++)
+  for (const m of [geo, batch.material, batch.customDepthMaterial!, table])
+    m.addEventListener('dispose', () => disposed++)
   pool.dispose()
-  assert.equal(disposed, 2)
+  assert.equal(disposed, 4)
   assert.equal(scene.children.length, 0)
+})
+
+test('prime packs every slot on both teams and all Tea and Little copies before first sight', () => {
+  const scene = new T.Scene()
+  const pool = puppets(scene)
+  const heroes = ['tea', 'little', 'frog', 'egg', 'soy'] as const
+  const roster = Array.from({ length: 10 }, (_, i) => {
+    const u = unit(i + 1, 'hero', i < 5 ? 0 : 1, { x: i, z: 1 })
+    u.hero = heroes[i % 5]
+    u.skin = u.team ? 'gold' : undefined
+    u.head = u.team ? 'crown' : 'exam'
+    u.face = u.team ? 'pixel' : 'shades'
+    u.back = u.team ? 'cape' : 'sticker'
+    return u
+  })
+  const warmed: Wearables[] = []
+  const mirages: T.Object3D[] = []
+  const stage = {
+    scene: new T.Scene(),
+    draw(model: T.Object3D) {
+      if (model.name === 'field-accessories') warmed.push(model as Wearables)
+      if (model.name.startsWith('mirage-')) mirages.push(model)
+    },
+  } as unknown as UploadStage
+  const progress = { heroesDone: 0, heroesTotal: 10, batches: 0 }
+  const steps = [...pool.prime(stage, arenas.aram, roster, false, progress)]
+  assert.equal(steps.length, progress.batches)
+  assert.equal(warmed.length, 1)
+  const [batch] = warmed
+  const geo = batch.geometry
+  const table = wornTable(batch)
+  assert.equal(batch.parent, null)
+  assert.ok(table.image.height >= 108)
+  const copies = roster.flatMap((u) =>
+    Array.from({ length: u.hero === 'tea' ? 4 : u.hero === 'little' ? 9 : 0 }, (_, i) => ({
+      ...u,
+      owner: u.id,
+      id: u.id * 10 + i + 1,
+      kind: 'clone' as const,
+      skin: u.skin ?? 'classic' as const,
+    })),
+  )
+  pool.begin(false)
+  const pieces = [...roster, ...copies].flatMap((u) => pool.take(u, false).actor!.accessories)
+  pool.end(1)
+  assert.equal(pieces.length, 108)
+  assert.ok(pieces.every((piece) => !piece.visible))
+  assert.equal(mirages.length, 4)
+  assert.ok(mirages.every((mesh) => mesh.parent === scene))
+  assert.deepEqual(scene.children.filter((m) => m.name === batch.name), [batch])
+  assert.equal(batch.geometry, geo)
+  assert.equal(wornTable(batch), table)
+  assert.equal(geo.drawRange.count, pieces.reduce((n, m) => n + m.geometry.index!.count, 0))
+  pool.dispose()
 })
 
 function waveTable(instances: Instance) {

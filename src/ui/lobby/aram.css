@@ -270,3 +270,24 @@
     font-size: 0.8em;
   }
 }
+
+/* Leave the hero name and role room beside all three actions. */
+.ml-lobby .ml-aram-card:has(.ml-look) {
+  gap: .3em;
+  padding-inline: .35em;
+}
+.ml-lobby .ml-aram-card:has(.ml-look) .ml-portrait {
+  width: 17%;
+}
+.ml-lobby .ml-aram-card:has(.ml-look) .ml-btn {
+  min-width: max(var(--tap), 3.8em);
+  padding-inline: .35em;
+}
+@container aram (max-width: 300px) {
+  .ml-lobby .ml-aram-name strong {
+    font-size: 1em;
+  }
+  .ml-lobby .ml-aram-card .ml-icon {
+    display: none;
+  }
+}

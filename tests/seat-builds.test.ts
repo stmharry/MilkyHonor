@@ -8,6 +8,7 @@ import { botBuild } from '../src/sim/bots/equipment.ts'
 import { Game } from '../src/sim/game.ts'
 import { buildPresets, buy, items, quickBuy, quote } from '../src/sim/items.ts'
 import { lanePresets } from '../src/sim/items/lane.ts'
+import { copyLook } from '../src/sim/looks.ts'
 import { HERO_IDS, LANES, MODES, type PickConfig } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 
@@ -183,7 +184,9 @@ const player: PickConfig = {
   spell: 'flash',
   name: 'A',
   skin: 'sky',
-  accessory: 'chain',
+  head: 'shower',
+  face: 'pacifier',
+  back: 'wings',
   runes: ['force', 'health', 'speed'],
   build: ['grip', 'echo', 'mask', 'cap', 'stasis', 'void'],
 }
@@ -196,7 +199,7 @@ function checkDraft(players: PickConfig[], ranked: boolean) {
   const [human] = game.world.roster
   for (const bot of [false, true, false]) {
     game.setBot(human.id, bot)
-    for (const key of ['build', 'runes', 'skin', 'accessory', 'spell'] as const)
+    for (const key of ['build', 'runes', 'skin', 'head', 'face', 'back', 'spell'] as const)
       assert.deepEqual(human[key], player[key])
   }
   for (const [i, pick] of players.entries()) {
@@ -205,8 +208,7 @@ function checkDraft(players: PickConfig[], ranked: boolean) {
     assert.ok(!('build' in pick))
     const base = defaults(pick.hero)
     assert.deepEqual(pick.runes, base.runes)
-    assert.equal(pick.skin, base.skin)
-    assert.equal(pick.accessory, base.accessory)
+    assert.deepEqual(copyLook(pick), copyLook(base))
     const u = game.world.roster[i]
     assert.deepEqual(u.build, botBuild(pick, 'classic', players, styles.style(game.world, u)))
     if (pick.lane === 'jungle') assert.equal(items[u.build[0]].group, 'jungle')

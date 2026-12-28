@@ -1,26 +1,26 @@
 import * as T from 'three'
 import type { Skin } from '../sim/types.ts'
-import { dye } from './cosmetics.ts'
+import { dye } from './coatings.ts'
 
 type Attribute = T.BufferAttribute | T.InterleavedBufferAttribute
 type Lease = { geometry: T.BufferGeometry; owners: number; release(): void }
 
 // Keys are CPU templates, bounded by the roster, detail levels and fittings.
-// Only the five palettes can produce variants. Both companion detail levels
-// read the same paint, even across rematches with no live render geometry.
-const paints = new WeakMap<Attribute, Map<Skin, Attribute>>()
+// Both companion detail levels read the same pair of attributes, even
+// across rematches with no live render geometry.
+const paints = new WeakMap<Attribute, Map<Skin, ReturnType<typeof dye>>>()
 const active = new WeakMap<T.BufferGeometry, Map<Skin, Lease>>()
 
 function paint(mesh: T.SkinnedMesh, skin: Skin) {
   const original = mesh.geometry.attributes.color
   let variants = paints.get(original)
   if (!variants) paints.set(original, (variants = new Map()))
-  let color = variants.get(skin)
-  if (!color) {
-    color = dye(mesh, skin)
-    variants.set(skin, color)
+  let pair = variants.get(skin)
+  if (!pair) {
+    pair = dye(mesh, skin)
+    variants.set(skin, pair)
   }
-  return color
+  return pair
 }
 
 // Three removes every BufferAttribute on geometry disposal. Share the CPU
@@ -40,12 +40,14 @@ export function acquire(mesh: T.Mesh, skin: Skin = 'classic'): Lease {
   }
 
   const geometry = new T.BufferGeometry()
+  const pair = mesh instanceof T.SkinnedMesh ? paint(mesh, skin) : undefined
   for (const name in source.attributes) {
-    const attribute =
-      name === 'color' && skin !== 'classic' && mesh instanceof T.SkinnedMesh
-        ? paint(mesh, skin)
-        : source.attributes[name]
-    geometry.setAttribute(name, view(attribute))
+    if (pair && (name === 'color' || name === 'finish')) continue
+    geometry.setAttribute(name, view(source.attributes[name]))
+  }
+  if (pair) {
+    geometry.setAttribute('color', view(pair.color))
+    geometry.setAttribute('finish', view(pair.finish))
   }
   if (source.index) geometry.setIndex(view(source.index))
   geometry.setDrawRange(source.drawRange.start, source.drawRange.count)

@@ -1,4 +1,5 @@
-import {ACCESSORIES, DIFFICULTIES, HERO_IDS, LANES, MODES, RUNES, SKINS, SPELLS} from '../src/sim/types.ts'
+import {DIFFICULTIES, HERO_IDS, LANES, MODES, RUNES, SLOTS, SPELLS} from '../src/sim/types.ts'
+import {validLook} from '../src/sim/looks.ts'
 import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
 import {stages} from '../src/sim/augments.ts'
 import {allowSignal} from '../src/sim/signals.ts'
@@ -15,7 +16,7 @@ const point = (p:unknown):p is Vec => record(p) && only(p,'x','z') && coordinate
 const code = (s:unknown) => typeof s === 'string' && /^\d{4}$/.test(s)
 
 function pick(p:unknown,items:ReadonlySet<string>):p is PickConfig {
-  return record(p) && only(p,'name','team','lane','hero','spell','bot','build','runes','skin','accessory') &&
+  return record(p) && only(p,'name','team','lane','hero','spell','bot','build','runes','skin',...SLOTS) &&
     typeof p.name === 'string' && !!p.name.trim() && [...p.name].length <= 24 &&
     !/[<>&\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}\u200b\ufeff]/u.test(p.name) &&
     /[^\p{Cf}\s]/u.test(p.name) &&
@@ -23,8 +24,7 @@ function pick(p:unknown,items:ReadonlySet<string>):p is PickConfig {
     (p.bot === undefined || p.bot === false) &&
     (p.build === undefined || (Array.isArray(p.build) && p.build.length <= 6 && p.build.every(x=>items.has(x)))) &&
     (p.runes === undefined || (Array.isArray(p.runes) && p.runes.length <= 3 && p.runes.every(x=>member(RUNES,x)))) &&
-    (p.skin === undefined || member(SKINS,p.skin)) &&
-    (p.accessory === undefined || member(ACCESSORIES,p.accessory))
+    validLook(p)
 }
 
 function action(a:unknown,items:ReadonlySet<string>) {

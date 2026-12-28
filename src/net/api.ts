@@ -54,6 +54,8 @@ export interface LobbyOptions {
   lang:Lang; hero:HeroId; name:string; portrait:(id:HeroId)=>string
   voice?:(id:HeroId)=>void
   prep:(id:HeroId,mode:Mode,done:()=>void,lane?:Lane)=>void
+  quickLook?:(id:HeroId,done:()=>void)=>void
+  closeLook?:()=>void
   loadout:(id:HeroId,mode:Mode,lane?:Lane)=>Look & {build:string[];runes:Rune[]}
   exit:()=>void
   play:(session:Session)=>void

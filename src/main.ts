@@ -305,6 +305,7 @@ function start() {
         (mount) => {
           void enter('panel', import('./meta/screens.ts'), ({ Panels }) => mount(Panels))
         },
+        stage,
       )
       home = new Home(menu, display, stage, sound, meta, {
         install,
@@ -421,6 +422,8 @@ function start() {
       toast,
       loadout: (id, mode, lane) => meta.loadout(id, mode, lane),
       prep: (id, mode, done, lane) => meta.open('prep', id, done, mode, lane),
+      quickLook: (id, done) => meta.quickLook(id, done),
+      closeLook: () => meta.closeLook(),
       play: (session) => launch(session),
       exit: fromHub ? battlefields : back,
     })

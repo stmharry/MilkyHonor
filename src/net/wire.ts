@@ -1,6 +1,7 @@
 // Replies can also come from a custom room host. Keep identifiers and other
 // values used in DOM attributes in their native types at the wire boundary.
-import { ACCESSORIES, HERO_IDS, LANES, MODES, SKINS, SPELLS, type Frame, type Kind, type Unit } from '../sim/types.ts'
+import { HERO_IDS, LANES, MODES, SPELLS, type Frame, type Kind, type Unit } from '../sim/types.ts'
+import { validLook } from '../sim/looks.ts'
 import { augments, stages } from '../sim/augments.ts'
 import { shutdownBounty } from '../sim/bounty.ts'
 import type { Room } from './api.ts'
@@ -21,7 +22,7 @@ export function checkRoom(room: Room) {
     (room.round !== undefined && !serial(room.round))) throw Error('Invalid room')
   for (const m of room.members)
     if (!team(m.team) || !HERO_IDS.includes(m.hero) || !LANES.includes(m.lane) ||
-      !SPELLS.includes(m.spell) || typeof m.name !== 'string' || typeof m.key !== 'string')
+      !SPELLS.includes(m.spell) || typeof m.name !== 'string' || typeof m.key !== 'string' || !validLook(m))
       throw Error('Invalid member')
 }
 
@@ -48,8 +49,7 @@ export function checkUnit(u: Unit) {
   if (!identifier(u.id) || !kinds.has(u.kind) || !(team(u.team) || (!player && u.team === 2)) ||
     (player ? !HERO_IDS.includes(u.hero!) : u.hero !== undefined) ||
     !LANES.includes(u.lane) || !SPELLS.includes(u.spell) || typeof u.name !== 'string' ||
-    (u.skin !== undefined && !SKINS.includes(u.skin)) ||
-    (u.accessory !== undefined && !ACCESSORIES.includes(u.accessory)) ||
+    !validLook(u) ||
     !serial(u.level) || !serial(u.target) || !serial(u.owner) ||
     !u.state || typeof u.state !== 'object' || Array.isArray(u.state) ||
     (u.state.streak !== undefined && !serial(u.state.streak)) ||

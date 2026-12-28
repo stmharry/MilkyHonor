@@ -129,15 +129,6 @@ export class PadNavigation {
     }
     // Non-tab rails only move focus. A shoulder must never buy an item,
     // change a save or activate a report action.
-    const bands = root.matches('.mh-wardrobe') ? ['.dyes', '.pins'] : []
-    if (bands.length) {
-      const at = bands.findIndex((sel) => this.focus?.closest(sel))
-      const band = bands[at < 0 ? (step > 0 ? 0 : 1) : 1 - at]
-      const options = list.filter((n) => n.closest(band))
-      const next = options.find((n) => n.matches(chosen)) ?? options[0]
-      if (next) this.mark(root, list, next, layout)
-      return
-    }
     const nav = list.filter((n) => n.matches('header nav button:not(.pad-badge)'))
     if (nav.length) {
       const i = nav.indexOf(this.focus!)

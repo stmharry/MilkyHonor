@@ -113,7 +113,9 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 - In **排位賽**, ban one hero, call a lane and pick a hero. The other side bans one too. The draft finds nine distinct AI picks that cover both sides’ five roles. Check the final lineup, change a spell, equip owned cosmetics, edit the build or switch heroes before entering. Changing the AI level keeps the current bans and picks.
 - A ranked win adds one star. Advance every five stars from Bronze to Supreme King. A ranked loss costs a star unless you are at zero or consume 100 protection points. Ranked wins give 25 protection and other losses give 10.
 - Completed wins pay 100 wardrobe coins and losses pay 50. This balance is separate from in-match gold. Unlocking a look makes it available across the family. Results compare your six stats with the match leaders. Teamfight participation is the percentage of team kills you joined.
-- Ranks, the last 20 matches, looks, Arcana and builds live in this browser on this origin. Use **存檔** to export JSON or show a save code before switching between Pages, LAN and Tailscale. Import validates the data and asks before replacing progress.
+- In **造型 / Looks**, try any of 15 coatings with one head, face and back or neck piece. Drag the hero to turn, tap for a pose, or try one of six presets. The price covers only pieces you still need. **僅看已擁有 / Owned only** also limits random outfits.
+- **造型 / Look** in setup, ranked, ARAM and room lobbies equips unlocked pieces without spending coins. Changing an outfit in a room sends a fresh pick and clears your ready flag.
+- Rank, the last 20 matches, looks, Arcana and builds save automatically in this browser. Older accessories move into their matching slots. Each origin keeps separate progress, including Pages, LAN and Tailscale. If the browser blocks storage or the save is unreadable, new progress lasts for this session only.
 
 ## 奶氏家族點名歌 · Music
 
@@ -190,7 +192,7 @@ If the wrong letter lights up in **Test inputs**, choose **Calibrate ABXY**. Pre
 | --- | --- |
 | Move menu focus / select / back | D-pad or left stick / A / B |
 | Adjust sliders and selectors | Left or right. A opens a picker. Use up or down to leave the row. |
-| Edit nickname, room code or save text | A to edit, type on the keyboard, then B to end editing |
+| Edit nickname or room code | A to edit, type on the keyboard, then B to end editing |
 | Switch tabs or categories / scroll | L or R / right stick |
 | Start, ready, lock in or rematch | + |
 | Battlefield selection | L or R switches maps. A confirms, B returns to Home and + launches solo. |
@@ -244,7 +246,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v11. Rooms require 2.5.9 or newer so every screen uses the same opening countdown. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v12. Rooms require 2.6.0 or newer to sync all three accessory slots. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 
@@ -399,10 +401,10 @@ npm run dev
 - `npm run test:equipment` opens an existing v1 save, changes plans, scrolls the shelves, buys all six slots and exchanges all four replacements through a test WebSocket host. Use `GEAR_LANG=en` or `GEAR_LANG=cn` to change language. Chromium uses touch swipes. `MOBILE_WEBKIT=1` uses native smooth scrolling and touch taps in iPhone emulation.
 - `npm run test:shop-scroll` checks unchanged native scroll offsets and button identity through selection, pre-order, purchase and sale on a touch client.
 - `npm run test:vamp` measures the shop and quick buys on desktop, compact screens and simulated phone safe areas. It buys all seven new items, then checks healing and an overheal shield from real basic attacks in a loopback match. The same browser and language options apply.
-- `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and backup. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
+- `npm run test:build-plan` checks persisted equipment, component prices and pre-orders. `npm run test:meta` exercises ranked draft, Arcana, wardrobe and automatic saves. `npm run test:wardrobe` checks try-on, purchase, quick switches and two-player sync on touch or with `MOUSE=1`. `npm run test:settlement` accelerates a full match with an AI controlling the player seat in an isolated test entry point.
 - `npm run test:art` renders multi-angle and 50° field captures in `test-results/`. `npm run portraits` generates the roster portraits from the rigs. `npm run fonts` refreshes licensed Han subsets after new translations.
 - `npm run test:portrait` checks the 18 projected models and the rotation screen with shortened WebKit viewport and phone safe areas. `npm run test:rotation` exercises the lock request, its failure paths, trilingual cover, controller safety, live room movement and spectator exemptions. Repeat the latter with `MOBILE_WEBKIT=1`.
-- `npm run test:controls` walks the game pickers, sliders, switches and text fields. Set `MOUSE=1` for a desktop window or `COMPACT=1` for a short landscape phone. Use arrows to change values, Enter or A to choose, Escape or B to dismiss. The save importer opens a file chooser only when requested.
+- `npm run test:controls` walks the game pickers, sliders, switches and text fields. Set `MOUSE=1` for a desktop window or `COMPACT=1` for a short landscape phone. Use arrows to change values, Enter or A to choose, Escape or B to dismiss.
 - After building both client and server, `npm run package:lan` makes a portable LAN ZIP and checksum under `test-results/distribution/`. It includes the game, launcher, bundled host and licenses. Extract it anywhere with Node.js and npm installed.
 - `npm run build:server`, then `npm run test:host` and `npm run test:rooms` check the launcher, listener safety, two connected players, a simulated link loss, bot takeover, rejoin and a spectator. `SITE=http://<host>:7865/ npm run test:rooms` targets an existing server. Add `FULL=1` to exercise ten independent 5v5 players plus a delayed spectator.
 - `npm run test:bridge` takes a real ARAM seat through four hands with touch, keyboard, Joy-Con and mouse. It checks pending counts, the death recap, respawn, the full inventory, TV and nameplate positions at 0, 10, 25 and 50 hats. Set `BRIDGE_LANG=tw` or `BRIDGE_LANG=cn` to check a Chinese locale. `MODE=aram FULL=1 npm run test:rooms` verifies ten players, reconnect and a delayed observer.

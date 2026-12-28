@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { UploadStage } from './upload.ts'
 import type { HeroId } from '../sim/types.ts'
+import { poseTable } from './waves.ts'
 
 type Piece = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>
 type Slot = {
@@ -10,6 +11,7 @@ type Slot = {
   roughness: number
   metalness: number
   indices: Uint32Array
+  pose: T.Matrix4
   used: boolean
   drawn: boolean
 }
@@ -17,10 +19,27 @@ type Slot = {
 // One rigid transform per item. The source stays attached to its animated bone
 // (and to the hat socket). The combined surface receives the same lighting as
 // the originals, without adding a colour and a shadow call per accessory.
-const capacity = 40
+// 96 mat4 uniforms alone exceed WebGL 2's minimum vertex uniform budget.
+// Both passes read the same four texels per fit, as for the wave skeletons.
+const capacity = 96
+const mountVertex = `
+  uniform highp sampler2D worn;
+  attribute vec3 fitting;
+  mat4 wornPose() {
+    int row = int(fitting.x);
+    return mat4(
+      texelFetch(worn, ivec2(0, row), 0),
+      texelFetch(worn, ivec2(1, row), 0),
+      texelFetch(worn, ivec2(2, row), 0),
+      texelFetch(worn, ivec2(3, row), 0)
+    );
+  }
+`
+
 export class Wardrobe {
   private slots: Slot[] = []
-  private poses = Array.from({ length: capacity }, () => new T.Matrix4())
+  private poses = { value: poseTable(1, capacity) }
+  private posesPending = false
   private count = 0
   private dirty = false
   private mesh = new T.Mesh(new T.BufferGeometry(), new T.MeshStandardMaterial({ vertexColors: true }))
@@ -29,27 +48,40 @@ export class Wardrobe {
     const mesh = this.mesh
     mesh.name = 'field-accessories'
     mesh.castShadow = mesh.receiveShadow = true
+    // The scene updates live bones after end(). Sample once before whichever
+    // pass runs first. Battery mode can skip the shadow pass altogether.
+    mesh.onBeforeShadow = mesh.onBeforeRender = () => {
+      if (!this.posesPending) return
+      this.posesPending = false
+      const table = this.poses.value
+      for (let i = 0; i < this.slots.length; i++) {
+        const slot = this.slots[i]
+        if (slot.drawn) slot.pose.toArray(table.image.data!, 16 * i)
+      }
+      table.needsUpdate = true
+    }
     mesh.customDepthMaterial = new T.MeshDepthMaterial()
     mesh.customDepthMaterial.onBeforeCompile = (shader) => {
-      shader.uniforms.worn = { value: this.poses }
+      shader.uniforms.worn = this.poses
       shader.vertexShader =
-        `uniform mat4 worn[${capacity}]; attribute vec3 fitting;\n` +
+        mountVertex +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
-          'vec3 transformed=(worn[int(fitting.x)]*vec4(position,1.)).xyz;',
+          'vec3 transformed=(wornPose()*vec4(position,1.)).xyz;',
         )
     }
     mesh.frustumCulled = false
     mesh.material.onBeforeCompile = (shader) => {
-      shader.uniforms.worn = { value: this.poses }
+      shader.uniforms.worn = this.poses
       shader.vertexShader =
-        `uniform mat4 worn[${capacity}]; attribute vec3 fitting; varying vec2 finishPair;\n` +
+        mountVertex +
+        'varying vec2 finishPair;\n' +
         shader.vertexShader
           .replace(
             '#include <beginnormal_vertex>',
             `
             #include <beginnormal_vertex>
-            mat4 mount = worn[int(fitting.x)];
+            mat4 mount = wornPose();
             finishPair = fitting.yz;
             mat3 axes = mat3(mount);
             objectNormal = axes * (objectNormal / vec3(
@@ -77,11 +109,6 @@ export class Wardrobe {
       if (!slot.used && slot.hero === hero && slot.name === piece.name) break
       i++
     }
-    if (i === capacity) {
-      // Future modes with a larger roster can still draw their original pieces.
-      piece.visible = true
-      return
-    }
     piece.visible = false
     if (i === this.slots.length) {
       const { name, geometry: source, material } = piece
@@ -92,18 +119,24 @@ export class Wardrobe {
         roughness: material.roughness,
         metalness: material.metalness,
         indices: new Uint32Array(source.index!.count),
+        pose: piece.matrixWorld,
         used: false,
         drawn: false,
       })
       this.dirty = true
     }
-    // Three updates these matrices in place before uploading uniforms.
-    this.poses[i] = piece.matrixWorld
+    this.slots[i].pose = piece.matrixWorld
     this.slots[i].used = true
     this.count++
   }
 
   private pack() {
+    // Mirrored Tea and Little seats can reserve 36 bodies including copies.
+    // Grow during priming so even that roster stays in a single draw.
+    if (this.slots.length > this.poses.value.image.height) {
+      this.poses.value.dispose()
+      this.poses.value = poseTable(1, this.slots.length)
+    }
     let vertices = 0,
       elements = 0
     for (const slot of this.slots) {
@@ -132,11 +165,9 @@ export class Wardrobe {
   warm(stage: UploadStage) {
     // Seal the combined vertex layout, including every decoy slot. Battle
     // will rebuild only the index list for the currently visible fittings.
-    if (!this.mesh.parent) {
-      this.end(stage.scene)
-      this.mesh.removeFromParent()
-      stage.draw(this.mesh)
-    }
+    this.end(stage.scene)
+    this.mesh.removeFromParent()
+    stage.draw(this.mesh)
     this.begin()
   }
   end(scene: T.Scene) {
@@ -146,12 +177,13 @@ export class Wardrobe {
     }
     let changed = this.dirty
     if (this.dirty) this.pack()
+    this.posesPending = true
     if (!this.mesh.parent) scene.add(this.mesh)
     for (let i = 0; !changed && i < this.slots.length; i++)
       changed = this.slots[i].used !== this.slots[i].drawn
     if (!changed) return 1
     // Omit hidden costume triangles entirely, even when their old transforms
-    // are still cached. No repacking or uploads for a steady visible set.
+    // are still cached. A steady visible set updates only the pose table.
     const geo = this.mesh.geometry,
       index = geo.index!
     let n = 0
@@ -173,6 +205,6 @@ export class Wardrobe {
     this.mesh.material.dispose()
     this.mesh.customDepthMaterial?.dispose()
     this.slots.length = 0
-    this.poses.length = 0
+    this.poses.value.dispose()
   }
 }

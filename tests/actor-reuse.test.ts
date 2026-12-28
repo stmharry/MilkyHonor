@@ -21,7 +21,7 @@ function pose(actor: Actor) {
 test('warm skeletons reproduce the original pose without tessellating or writing weights again', (t) => {
   clearActorCache()
   for (const hero of HERO_IDS) {
-    const first = makeActor(hero, { skin: 'mint', accessory: 'sticker' })
+    const first = makeActor(hero, { skin: 'mint', head: 'boba', face: 'shades', back: 'sticker' })
     const full = body(first).geometry
     first.detail(true)
     const compact = body(first).geometry
@@ -32,7 +32,7 @@ test('warm skeletons reproduce the original pose without tessellating or writing
     const vertices = t.mock.method(MeshBuilder.prototype, 'vertex', () =>
       assert.fail(hero + ' repeated tessellation'),
     )
-    const repeat = makeActor(hero, { skin: 'mint', accessory: 'sticker' }, true)
+    const repeat = makeActor(hero, { skin: 'mint', head: 'boba', face: 'shades', back: 'sticker' }, true)
     const other = makeActor(hero, { skin: 'sky' })
     vertices.mock.restore()
     assert.equal(repeat.height, height, hero)
@@ -58,7 +58,7 @@ test('warm skeletons reproduce the original pose without tessellating or writing
 })
 
 test('identical costumes share geometry while pose, material, marks and detail remain local', () => {
-  const look = { skin: 'peach', accessory: 'exam' } as const
+  const look = { skin: 'peach', head: 'exam', face: 'pacifier', back: 'frame' } as const
   const a = makeActor('little', look),
     b = makeActor('little', look)
   const left = body(a),
@@ -68,9 +68,12 @@ test('identical costumes share geometry while pose, material, marks and detail r
   assert.equal(full.attributes.finish.normalized, true)
   assert.notEqual(left.skeleton, right.skeleton)
   assert.notEqual(left.material, right.material)
-  assert.equal(a.accessory!.geometry, b.accessory!.geometry)
-  assert.notEqual(a.accessory!.material, b.accessory!.material)
-  assert.notEqual(a.accessory!.parent, b.accessory!.parent)
+  assert.equal(a.accessories.length, 3)
+  for (const [i, piece] of a.accessories.entries()) {
+    assert.equal(piece.geometry, b.accessories[i].geometry)
+    assert.notEqual(piece.material, b.accessories[i].material)
+    assert.notEqual(piece.parent, b.accessories[i].parent)
+  }
   const shader = () =>
     ({ ...T.ShaderLib.standard, uniforms: {} }) as Parameters<T.Material['onBeforeCompile']>[0]
   const x = shader(),
@@ -101,7 +104,8 @@ test('identical costumes share geometry while pose, material, marks and detail r
   assert.equal(right.geometry, low)
 
   let releases = 0
-  for (const g of [full, low, a.accessory!.geometry]) g.addEventListener('dispose', () => releases++)
+  for (const g of [full, low, ...a.accessories.map((piece) => piece.geometry)])
+    g.addEventListener('dispose', () => releases++)
   left.skeleton.computeBoneTexture()
   right.skeleton.computeBoneTexture()
   a.dispose()
@@ -113,7 +117,7 @@ test('identical costumes share geometry while pose, material, marks and detail r
   pose(b)
   b.dispose()
   b.dispose()
-  assert.equal(releases, 3)
+  assert.equal(releases, 5)
   assert.equal(right.skeleton.boneTexture, null)
 })
 

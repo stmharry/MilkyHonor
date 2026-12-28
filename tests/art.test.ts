@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { makeActor } from '../src/art/index.ts'
-import { ACCESSORIES, HERO_IDS, SKINS, type HeroId } from '../src/sim/types.ts'
+import { ACCESSORIES, HERO_IDS, SKINS, SLOT_ITEMS, type HeroId, type Look } from '../src/sim/types.ts'
 
 function triangles(root:T.Object3D) {
   let count=0
@@ -26,6 +26,7 @@ const expected:Record<HeroId,number>={
 
 for (const id of HERO_IDS) test(id+' standing, movement and detail',()=>{
   const actor=makeActor(id)
+  assert.equal(actor.accessories.length,0)
   const {root,height}=actor
   const bounds=new T.Box3().setFromObject(root,true)
   assert.ok(Math.abs(height-expected[id])<.01)
@@ -47,31 +48,50 @@ for (const id of HERO_IDS) test(id+' standing, movement and detail',()=>{
   actor.dispose()
 })
 
-test('accessories remain attached to animated bones, each in one extra draw',()=>{
+test('all 18 accessories fit every hero in three-piece outfits and follow their animated bones',()=>{
+  assert.equal(ACCESSORIES.length,18)
   for (const [i,id] of HERO_IDS.entries()) {
-    for(const accessory of ACCESSORIES) {
-      const actor=makeActor(id,{accessory,skin:SKINS[i%SKINS.length]},true)
-      const piece=actor.root.getObjectByName(accessory)
-      assert.ok(piece instanceof T.Mesh,id+' '+accessory)
-      assert.ok(piece.parent instanceof T.Bone)
+    const seen=new Set<string>()
+    for(const [j,head] of SLOT_ITEMS.head.entries()) {
+      const face=SLOT_ITEMS.face[j], back=SLOT_ITEMS.back[j]
+      const actor=makeActor(id,{head,face,back,skin:SKINS[i%SKINS.length]},true)
+      assert.deepEqual(actor.accessories.map(piece=>piece.name),[head,face,back])
       const draws=actor.root.getObjectsByProperty('isMesh',true)
-      assert.equal(draws.length,id==='frog'||id==='powder'?4:2)
-      assert.equal(piece.geometry.groups.length,0)
-      assert.ok(triangles(piece)>0)
-      const box=new T.Box3().setFromObject(piece,true)
-      assert.ok(box.max.y<=actor.height+.001)
-      assert.ok(box.min.y>=-.001,id+' '+accessory+' '+box.min.y)
+      assert.equal(draws.length,id==='frog'||id==='powder'?6:4)
+      let height=expected[id]
+      for(const piece of actor.accessories){
+        seen.add(piece.name)
+        assert.ok(piece.parent instanceof T.Bone)
+        assert.ok(piece.castShadow && piece.receiveShadow)
+        assert.equal(piece.geometry.groups.length,0)
+        assert.ok(triangles(piece)>0,id+' '+piece.name)
+        const box=new T.Box3().setFromObject(piece,true)
+        height=Math.max(height,box.max.y)
+        assert.ok(box.min.y>=-.001,id+' '+piece.name+' '+box.min.y)
+      }
+      assert.ok(Math.abs(height-actor.height)<.01,id+' '+head)
       actor.animate(.2,{speed:5,stance:'proud',swing:.6})
       actor.root.updateMatrixWorld(true)
-      assert.ok(piece.matrixWorld.elements.every(Number.isFinite))
+      for(const piece of actor.accessories) assert.ok(piece.matrixWorld.elements.every(Number.isFinite))
       actor.dispose()
     }
+    assert.deepEqual(seen,new Set(ACCESSORIES))
   }
+})
+
+test('invalid skin and wrong-slot IDs never reach the renderer caches',()=>{
+  const plain=makeActor('tea')
+  const look={skin:'__proto__',head:'frame',face:'shades',back:'unknown'} as unknown as Look
+  const actor=makeActor('tea',look)
+  assert.deepEqual(actor.accessories.map(piece=>piece.name),['shades'])
+  assert.equal(body(actor.root).geometry,body(plain.root).geometry)
+  actor.dispose()
+  plain.dispose()
 })
 
 test('skins and both frog resolutions are independently owned and released once',()=>{
   const plain=makeActor('frog')
-  const other=makeActor('frog',{skin:'sky',accessory:'exam'})
+  const other=makeActor('frog',{skin:'sky',head:'exam',face:'shades',back:'chain'})
   const mesh=body(other.root)
   const color=mesh.geometry.attributes.color
   const reference=body(plain.root).geometry.attributes.color

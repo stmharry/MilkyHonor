@@ -3,10 +3,12 @@ import { tr } from '../i18n.ts'
 import { Profile, progress, ranks, tier } from './profile.ts'
 import type { Panels, Tab } from './panels.ts'
 import type { GoldPoint } from '../broadcast/types.ts'
+import { quickLook } from '../ui/quick-look.ts'
 
 export class Meta {
   private profile = new Profile()
   private panel?: Panels
+  private drawer?: HTMLDialogElement
   private showingResult = false
   private language: Lang = 'tw'
 
@@ -15,6 +17,7 @@ export class Meta {
     private portrait: (id: HeroId) => string,
     private preview: (id: HeroId, look: Look) => void,
     private load: (mount: (panels: typeof Panels) => void) => void,
+    private stageControls: { rotate(radians: number): void; salute(): void },
   ) {}
 
   get lang() {
@@ -42,6 +45,23 @@ export class Meta {
   }
   get tier() {
     return tier(this.profile.save.stars)
+  }
+
+  quickLook(id: HeroId, done: () => void) {
+    if (this.drawer || this.panel) return
+    const dialog = quickLook(id, this.lang, this.profile)
+    this.drawer = dialog
+    dialog.addEventListener('close', () => {
+      // A draft or room can leave the screen before the browser dispatches close.
+      if (this.drawer !== dialog) return
+      this.drawer = undefined
+      done()
+    }, { once: true })
+  }
+
+  closeLook() {
+    this.drawer?.close()
+    this.drawer = undefined
   }
 
   private show(
@@ -73,6 +93,7 @@ export class Meta {
         rematch && exit(rematch),
         mode,
         lane ? { hero, lane } : undefined,
+        this.stageControls,
       )
       this.panel.mount()
     })
@@ -99,6 +120,7 @@ export class Meta {
   }
 
   dispose() {
+    this.closeLook()
     this.panel?.dispose()
     this.panel = undefined
     this.showingResult = false

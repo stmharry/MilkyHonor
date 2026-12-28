@@ -3,8 +3,8 @@ import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import { checkEvents, checkHeader, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v11 shortens the opening gates shared by host simulation and client prediction.
-export const VERSION = 11
+// v12 (2.6.0+) replaces the single accessory column with three independent slots.
+export const VERSION = 12
 export type Command =
   | { type: 'spectate'; code?: string; delay?: Delay }
   | { type: 'create'; mode: Mode; pick: PickConfig; difficulty?: PartyRules['difficulty'] }
@@ -133,7 +133,9 @@ export const unitColumns = [
   'state',
   'hero',
   'skin',
-  'accessory',
+  'head',
+  'face',
+  'back',
   'recap',
   'statScale',
   'hats',
@@ -211,7 +213,7 @@ export function packUnit(unit: Unit): Patch {
 }
 
 function unpackUnit(row: Patch): Unit {
-  if (!Array.isArray(row) || row[1] !== -1 || row.length > unitColumns.length + 2) throw Error('Invalid packed unit')
+  if (!Array.isArray(row) || row[1] !== -1 || row.length !== unitColumns.length + 2) throw Error('Invalid packed unit')
   const unit: Record<string, unknown> = { id: row[0] }
   for (let i = 0; i < unitColumns.length; i++) {
     const value = row[2 + i]

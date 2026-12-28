@@ -146,7 +146,9 @@ test('existing v1 custom plans, cosmetics, rank and Arcana survive preset switch
     setItem(key: string, value: string) { assert.equal(key, SAVE_KEY); encoded = value },
   }
   const p = new Profile(db)
-  assert.deepEqual(p.save, saved)
+  const { accessory, ...gear } = saved.heroes.frog
+  assert.deepEqual(p.save, { ...saved, heroes: { frog: { ...gear, face: accessory } } })
+  assert.equal(p.loadout('frog').face, 'shades')
   assert.deepEqual(p.loadout('frog', 'duel').build, six)
   assert.equal(p.presetIndex('frog'), -1)
   assert.equal(p.choosePreset('fish', -1), false)
@@ -160,9 +162,12 @@ test('existing v1 custom plans, cosmetics, rank and Arcana survive preset switch
       const pick = copy.loadout('frog', mode)
       assert.deepEqual(pick.build, buildPresets('frog', mode)[i].build)
       assert.ok(!Object.hasOwn(pick, 'preset'))
+      assert.ok(!Object.hasOwn(pick, 'face'))
+      assert.ok(!Object.hasOwn(pick, 'accessory'))
       assert.deepEqual(pick.runes, ['guard', 'magic', 'speed'])
     }
     assert.deepEqual(copy.save.heroes.frog!.build, six)
+    assert.deepEqual(copy.save.owned, saved.owned)
     assert.equal(copy.save.coins, saved.coins)
     assert.equal(copy.save.stars, saved.stars)
     assert.equal(copy.save.protection, saved.protection)

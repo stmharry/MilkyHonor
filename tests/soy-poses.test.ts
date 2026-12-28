@@ -6,7 +6,7 @@ import type { Pose } from '../src/art/hero.ts'
 
 for (const low of [false, true])
   test('Soy grips, tilts and raises a full pot in both detail modes, compact=' + low, (t) => {
-    const actor = makeActor('soy', { accessory: 'sticker' }, low)
+    const actor = makeActor('soy', { back: 'sticker' }, low)
     t.after(() => actor.dispose())
     function joint(name: string) {
       const node = actor.root.getObjectByName(name)

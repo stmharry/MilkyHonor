@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { makeActor } from '../src/art/index.ts'
-import { HERO_IDS, type HeroId } from '../src/sim/types.ts'
+import { HERO_IDS, SLOT_ITEMS, type HeroId } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 import { HatTowers, VISIBLE_HATS } from '../src/view/hats.ts'
 
@@ -17,10 +17,12 @@ test('real rig attachment follows all eighteen heroes, both mesh levels and head
   const scene = new T.Scene(),
     hats = new HatTowers(scene)
   const markers = new T.Vector3()
-  for (const hero of HERO_IDS)
-    for (const accessory of [undefined, 'boba', 'exam'] as const) {
+  for (const hero of HERO_IDS) {
+    for (const head of [undefined, ...SLOT_ITEMS.head]) {
       const u = seat(hero, 1, 4)
-      u.accessory = accessory
+      u.head = head
+      u.face = 'shades'
+      u.back = 'frame'
       const actor = makeActor(hero, u)
       scene.add(actor.root)
       let original = 0
@@ -35,6 +37,18 @@ test('real rig attachment follows all eighteen heroes, both mesh levels and head
         assert(socket.parent instanceof T.Bone, hero)
         socket.getWorldPosition(markers)
         assert(markers.y > 0 && markers.y < actor.height + 1, hero + ' fit ' + markers.y)
+        if (head) {
+          // Compare in the shared bone's local space, independent of its current lean.
+          const piece = actor.accessories[0]
+          assert.equal(piece.name, head)
+          assert.equal(piece.parent, socket.parent)
+          const top = new T.Vector3()
+          const positions = piece.geometry.attributes.position
+          for (let i = 0; i < positions.count; i++) {
+            top.fromBufferAttribute(positions, i).applyMatrix4(piece.matrix)
+            assert(top.y <= socket.position.y + 1e-5, hero + ' tower intersects ' + head)
+          }
+        }
         assert(height > markers.y + 1 && Number.isFinite(height))
         assert(Math.abs(markers.x - 9) < 1.5)
         if (small) assert(Math.abs(height - original) < 0.3)
@@ -42,6 +56,7 @@ test('real rig attachment follows all eighteen heroes, both mesh levels and head
       }
       actor.dispose()
     }
+  }
   hats.dispose()
   assert.equal(scene.children.length, 0)
 })

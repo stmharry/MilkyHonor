@@ -27,6 +27,7 @@ test('identity and enum checks cover visible units, hidden scores and broadcast 
   for (const change of [
     { id: 'one' }, { id: 1.25 }, { id: -1 }, { team: 2 }, { team: '0' }, { hero: 'unknown' },
     { hero: undefined }, { lane: 'lobby' }, { kind: 'unit' }, { level: 'Lv1' }, { name: 3 },
+    { skin: 'missing' }, { head: 'chain' }, { face: 'exam' }, { back: 'shades' },
   ]) {
     const row = { ...u, ...change } as Unit
     assert.throws(() => decode({ ...f, units: [row], roster: [row] }))
@@ -71,7 +72,9 @@ test('delta expansion rejects identity changes and invalid scalars without touch
 test('unit patches detach mutable engine fields and replace rows on optional field deletion', () => {
   const frame = duel()
   const unit = frame.roster[0]
-  unit.accessory = 'exam'
+  unit.head = 'exam'
+  unit.face = 'monocle'
+  unit.back = 'wings'
   unit.buffs.slow = { until: 9, value: 0.25, source: 1 }
   unit.state.chin = 3
   const history = new Snapshots()
@@ -79,6 +82,7 @@ test('unit patches detach mutable engine fields and replace rows on optional fie
   const initial = history.current!
   const saved = structuredClone(initial)
   frame.tick++
+  unit.face = 'pixel'
   unit.stats.speed = 7.1234
   unit.score.damage += 222.9997
   unit.hp = 0.002
@@ -96,14 +100,18 @@ test('unit patches detach mutable engine fields and replace rows on optional fie
   assert(!('chin' in row.state))
   assert.deepEqual(expand(initial, JSON.parse(JSON.stringify(first))), changed)
   frame.tick++
-  delete unit.accessory
+  delete unit.head
+  delete unit.back
   delete unit.buffs.slow
   const next = history.update(frame)
   const current = history.current!
   assert.deepEqual(expand(changed, JSON.parse(JSON.stringify(next))), current)
-  assert.equal(row.accessory, 'exam')
+  assert.equal(row.head, 'exam')
+  assert.equal(row.back, 'wings')
   assert.equal(row.buffs.slow?.value, 0.5)
-  assert(!('accessory' in current.roster[0]))
+  assert(!('head' in current.roster[0]))
+  assert(!('back' in current.roster[0]))
+  assert.equal(current.roster[0].face, 'pixel')
   assert(!('slow' in current.roster[0].buffs))
   assert.strictEqual(current.roster[0].stats, row.stats)
   assert.deepEqual(initial, saved)

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.6.0 · 2026-12-28
+
+- 造型間推出 15 款塗裝、18 件配飾和 6 套穿搭。頭、臉、背頸可分開搭配，拖曳轉身試穿，一次解鎖缺少的單品。
+- 備戰、徵召、大亂鬥和房間可快速換裝。進度自動儲存在本機，舊配飾會自動歸位。連線請一併更新至協定 v12。
+- Mix 15 coatings and 18 accessories across three slots, try six presets or roll a random look. Turn the hero and unlock missing pieces together.
+- Switch looks in setup, draft and rooms. Progress saves automatically in this browser, including older looks. Update every connected screen to protocol v12.
+- 造型间推出 15 款涂装、18 件配饰和 6 套穿搭。头、脸、背颈可分开搭配，拖动转身试穿，一次解锁缺少的单品。
+- 备战、征召、大乱斗和房间可快速换装。进度自动保存在本机，旧配饰会自动归位。联机请一起更新至协议 v12。
+
 ## 2.5.10 · 2026-12-28
 
 - 支援安裝的瀏覽器會在大廳頂端顯示提示。iPhone 和 iPad 可查看兩步驟教學。關閉後不再提醒，也可從「設定 → 對戰」安裝。

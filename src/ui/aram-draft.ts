@@ -132,6 +132,14 @@ export class AramDraft {
       this.help = skills(this.hero)
       return
     }
+    if ('quickOpen' in data) {
+      this.editing = true
+      return this.meta.quickLook(this.hero, () => {
+        this.editing = false
+        this.stage.show(this.hero, this.meta.loadout(this.hero, 'aram'))
+        button.focus({ preventScroll: true })
+      })
+    }
     if ('aramPrep' in data) {
       this.editing = true
       this.meta.open(
@@ -229,6 +237,7 @@ export class AramDraft {
           ${icon('bag')}${prep}
           <span>${look.build.map((key) => `<i title="${tr(l, items[key].name)}">${icon('item-' + key)}</i>`).join('')}</span>
         </button>
+        <button data-quick-open aria-haspopup="dialog">${icon('wardrobe')}${t('造型', 'Look')}</button>
         <label class="aram-spell">${icon(this.spell)}
           ${picker(
             spell,

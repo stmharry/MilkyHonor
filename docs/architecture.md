@@ -17,7 +17,7 @@ Meters with origin NW, +x east, +z south. Blue 0, red 1, camps 2. Duel 64×30, o
 * art/index.ts exports makeActor(hero:HeroId,look?:Look,compact?:boolean):Actor, actor.root:THREE.Group (faces +Z, feet at y=0), actor.height:number (actual metres), actor.animate(dt:number,pose:Pose):void, actor.detail(compact:boolean):void, actor.dispose():void and type Pose. view/terrain.ts exports makeTerrain(arena:Arena):{root:THREE.Group;update(time:number,focus:Vec,low:boolean):void;dispose():void}. Ground y=0 everywhere playable, no lights or fog (renderer owns hemisphere, sun and shadows). view/pieces.ts exports makePiece(kind:Exclude<Kind,'hero'|'clone'>,team:Side,tier:number):{root:THREE.Group;height:number;update(unit:Unit,time:number,dt:number):void;dispose():void}. World yaw controlled by renderer. view/effects.ts exports class Effects, new Effects(scene:THREE.Scene), .update(f:Frame,me:Unit,dt:number,low:boolean):void, .dispose():void. Handles events, shots, buffs, walls, runes, area effects. Renderer owns aiming, actor animation, ground shadows, selection rings and fog.
 * ui/control.ts exports class Control constructed with (host:HTMLElement,bridge:Bridge), .update():void, .dispose():void. Owns joystick, skill wheel, attack, last hit, tower, spell, active item, recall, heal, cancel, desktop, gamepad, and temporal input. ui/hud.ts exports class Hud same API for minimap/peek, top scores, shop, scoreboard, announcements, quick buy, enemy locks. Renderer owns floating labels/health. See src/bridge.ts. All DOM/CSS scoped, safe text, pointer capture and pointer-events on controls only. ui/icons.ts exports icon(name:string,size?:number):string trusted inline SVG with viewBox, no external images. Names match the catalog below. Image portraits use bridge.portrait(id) for an img src generated from real meshes. Prefix CSS selectors to avoid conflicts. CSS globals --ink (#102e3c), --cream (#fff5d6), --gold (#f9ce72), --teal (#36e3c5), --red (#ff7664). Broad daylight art and dark petrol enamel glass panels with fine warm brass edges, curved corners and restrained diamond motif. No emoji or letter-only icons. 844×390, 568×320, tablet, desktop.
 * ui/icons.ts catalog uses heroId + '-' + ('p'|'0'|'1'|'2') for abilities. Spells by id. General names attack,last,push,heal,recall,active,close,settings,sound,mute,exit,shop,coin,score,lock,duel,classic,ranked,room,play,back,left,right,clash,mid,farm,jungle,roam,crystal,tower,skull,shield,sword,star,rune,bag,wardrobe,check,plus,minus,info,save,load,fullscreen,help,eye,clock,pause,heart. Item names 'item-' + id. Unknown keys must have an intentional fallback.
-* meta/profile.ts and meta/panels.ts own versioned progression, rank, stats, report, backup, preparations and cosmetics. net/client.ts and server/ own protocol, rooms and server. See supplemental interfaces in src when introduced.
+* meta/profile.ts and meta/panels.ts own versioned progression, rank, stats, report, preparations and cosmetics. net/client.ts and server/ own protocol, rooms and server. See supplemental interfaces in src when introduced.
 
 ## Bot decisions
 
@@ -82,6 +82,12 @@ An installing worker checks each reusable response against the size and SHA-256 
 
 The LAN host compresses hashed JavaScript and CSS when a client accepts gzip. It bounds the in-memory cache by 3 MiB of input and shares an in-flight job for simultaneous joins. The validator includes the representation and file identity. Byte ranges use the original file. Build markers and room responses remain uncached.
 
+## Wardrobe and automatic saves
+
+The local v1 profile owns unlocks across heroes. The loader checks the UTF-8 size and exact fields, moves an original `accessory` into its matching slot and validates the whole profile before use. Mixed formats, mismatched slots and locked pieces are invalid. The next automatic write stores the new shape. An unreadable profile stays untouched and the session uses memory.
+
+The wardrobe quotes a combination against the current inventory and buys every missing piece in one operation. The in-draft drawer only equips owned items. Both use the same catalog. The render cache pairs vertex colors with surface finishes. A shared pose texture holds 96 fittings and expands during priming for mirrored clone-heavy teams. A single accessory mesh supplies both the color and shadow passes.
+
 ## Home and battlefield selection
 
 `Home` owns the gallery and the battlefield screen. The three Home cards launch the shared battlefield screen, ranked draft, or Join and Watch. The gold and secondary launch actions read the same persisted mode, AI difficulty, hero, spell and Classic lane. ARAM rolls the team in draft. The battlefield surface survives the loadout editor, lobby and ARAM draft so controllers can restore the last button. The gallery and its same-origin discovery timer stop while hidden.
@@ -116,7 +122,9 @@ The local HUD tracks the current level, pending count and life state. A new hand
 
 The standard buy command pays 500 for `cappa`. Check the map and shop window before the quote. It uses neither an inventory slot nor a team discount. Refresh stats from base values, equipment, upgrades and the entire hat count. Limit the speed bonus to 36%. Keep the cap on rendering separate from simulation. The scene shares instanced geometry for all towers, displays at most 22 hats per head and adds a gold halo above that limit. Anchor each nameplate to the animated hero height, including stance and size modifiers. A hat affects the counter and contrast only.
 
-### Room protocol v11
+### Room protocol v12
+
+- A look carries an optional `skin` and optional `head`, `face` and `back` IDs. Picks, visible and hidden roster rows, and full and delta snapshots use the same slot checks. An empty slot removes the old piece. When the host assigns a different hero, it clears the previous look until the client submits the new loadout.
 
 - The host, players and TV must all recognize Mai, fear and armor-only shred. Older clients receive a version error before joining. Fear stores the landing point on the host so the target flees away from the cloud even after Mai moves.
 

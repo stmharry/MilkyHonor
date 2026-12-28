@@ -19,7 +19,7 @@ await playTest(
         const root = panel || [...document.querySelectorAll('dialog[open]')].at(-1) || document
         const rect = (el) => el.getBoundingClientRect()
         for (const el of root.querySelectorAll(
-          '[role=slider],[role=switch],[role=combobox],[role=option],input:not([type=file]),textarea',
+          '[role=slider],[role=switch],[role=combobox],[role=option],input,textarea',
         )) {
           const { x, y, width, height } = rect(el)
           if (
@@ -126,12 +126,7 @@ await playTest(
     await chooseField(find('.mh-wardrobe [name=hero]'), 'veil')
     await screen('wardrobe')
     await tap('.mh-wardrobe .close')
-    await tap('.tools [data-meta=backup]')
-    const boxText = find('.mh-backup textarea')
-    await boxText.fill('{"hero":"奶蛙"}')
-    assert.equal(await boxText.inputValue(), '{"hero":"奶蛙"}')
-    await screen('backup')
-    await tap('.mh-backup .close')
+    assert.equal(await page.locator('input[type=file]').count(), 0)
     await tap('[data-act=draft]')
     await tap('.bp [data-card=egg]')
     const rankedAI = find('.bp [name=difficulty]')
@@ -147,10 +142,10 @@ await playTest(
     await tap('.bp [name=spell]')
     await screen('draft-spells')
     await press('Escape')
-    await tap('.bp [name=skin]')
+    await tap('.bp [data-quick-open]')
     await screen('draft-skins')
     await press('Escape')
-    await chooseField(find('.bp [name=accessory]'), 'none')
+    await page.locator('[data-quick-look]').waitFor({state:'detached'})
     await tap('.bp [data-exit]')
     await tap('[data-act=battlefields]')
     await tap('[data-mode=aram]')

@@ -1,7 +1,6 @@
 import { chooseField, fieldValue } from './fields.mjs'
 import { playTest } from './play-test.mjs'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 
 await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   const profile = () => page.evaluate(() => JSON.parse(localStorage.getItem('honor-of-milky.profile.v1')))
@@ -10,7 +9,6 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
     await page.locator('.mh-meta[open]').waitFor()
   }
   const close = () => tap('.mh-meta .close')
-  const clickText = async (text) => page.getByRole('button', { name: text, exact: true }).tap()
   await shot('home')
   await tab('rank')
   await shot('rank')
@@ -24,43 +22,25 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   await shot('arcana')
   await close()
   await tab('wardrobe')
-  await tap('.pins .sample', 3)
+  await tap('[data-look-slot=face]')
+  await tap('[data-look-item=shades]')
   await shot('shades')
-  await tap('.mh-meta .primary')
+  await tap('[data-look-apply]')
   const saved = await profile()
-  assert.equal(saved.heroes.frog.accessory, 'shades')
+  assert.equal(saved.heroes.frog.face, 'shades')
   assert.equal(saved.coins, 40)
   await resize(568, 320)
   await shot('wardrobe-compact')
   await resize(390, 844)
   await shot('wardrobe-portrait')
-  const fits = await page.evaluate(
-    () =>
-      document.querySelector('#spot').getBoundingClientRect().bottom <
-      document.querySelector('.mh-wardrobe').getBoundingClientRect().top,
-  )
-  assert.ok(fits, 'wardrobe preview must be above the portrait sheet')
   await page.locator('.rotate-view[open]').waitFor()
   await resize(844,390)
   await page.locator('.rotate-view[open]').waitFor({state:'detached'})
   await close()
   await shot('restored')
-  await tab('backup')
-  const downloaded = page.waitForEvent('download')
-  await clickText('匯出檔案')
-  const file = await downloaded
-  const json = readFileSync(await file.path(), 'utf8')
-  assert.deepEqual(JSON.parse(json), saved)
-  await page.locator('.mh-backup textarea').fill('{"version":1,"stars":-1}')
-  await clickText('檢查代碼')
-  assert.match(await page.locator('.transfer [role=status]').innerText(), /無效/)
-  assert.deepEqual(await profile(), saved)
-  await page
-    .locator('.mh-backup input')
-    .setInputFiles({ name: 'reimport.json', mimeType: 'application/json', buffer: Buffer.from(json) })
-  await shot('backup')
-  await clickText('確認取代')
-  await close()
+  assert.deepEqual(await page.locator('#menu .tools [data-meta]').evaluateAll(
+    nodes => nodes.map(node => node.dataset.meta)), ['rank','prep','wardrobe'])
+  assert.equal(await page.locator('input[type=file]').count(), 0)
   await page.reload()
   await ready()
   assert.deepEqual(await profile(), saved)
@@ -81,7 +61,10 @@ await playTest('meta', async ({ page, tap, shot, resize, ready }) => {
   const teams = await page.locator('.bp-seat').evaluateAll((els) => els.map((el) => el.dataset.hero))
   assert.equal(new Set(teams).size, 10)
   assert.ok(!teams.includes('egg') && teams.includes('frog'))
-  assert.equal(await fieldValue(page.locator('.bp [name=accessory]')), 'shades')
+  await tap('.bp [data-quick-open]')
+  await tap('[data-quick-look] [data-look-slot=face]')
+  assert.equal(await page.locator('[data-look-item=shades]').getAttribute('aria-pressed'), 'true')
+  await tap('[data-quick-look] [data-dismiss]')
   await chooseField(page.locator('.bp [name=spell]'),'heal')
   await tap('.bp [data-edit]')
   await tap('.mh-prep [data-shift="1"]')

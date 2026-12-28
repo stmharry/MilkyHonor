@@ -112,20 +112,22 @@ test('catalog builds are legal, custom slots are independent, and unlocks are sh
   g.build.pop()
   assert.equal(p.loadout('frog').build.length, 6)
   assert.equal(p.prepare('frog', g.build, g.runes), false)
-  assert.equal(p.equip('frog', { skin: 'mint', accessory: 'boba' }), false)
+  assert.equal(p.equip('frog', { skin: 'mint', head: 'boba' }), false)
   assert.equal(p.save.coins, 180)
-  assert.ok(p.equip('frog', { accessory: 'boba' }))
-  assert.equal(p.loadout('dog').accessory, undefined)
-  assert.ok(p.equip('dog', { accessory: 'boba' }))
+  assert.ok(p.equip('frog', { head: 'boba' }))
+  assert.equal(p.loadout('dog').head, undefined)
+  assert.ok(p.equip('dog', { head: 'boba' }))
   assert.equal(p.save.coins, 20)
   assert.ok(p.equip('dog', {}))
+  assert.equal(p.loadout('dog').head, undefined)
+  assert.equal(new Profile(store).loadout('frog').head, 'boba')
   assert.deepEqual(new Profile(store).loadout('frog').runes, ['magic', 'magic', 'magic'])
   assert.deepEqual(new Profile(store).save, p.save)
 })
 
 test('strict restore is atomic and rejects injected or inconsistent fields', () => {
   const p = new Profile(memory())
-  p.equip('frog', { accessory: 'shades' })
+  assert.ok(p.equip('frog', { face: 'shades' }))
   p.finish(end(), 1, true)
   const initial = p.encode()
   const v = JSON.parse(initial)
@@ -209,9 +211,12 @@ test('all three languages render every panel, including a safe team report and w
     },
   }
   const host = { append() {}, ownerDocument: { createElement: () => dialog } } as unknown as HTMLElement
-  const click = (label: string) => {
-    const button = dialog.innerHTML.split('</button>').find((html) => html.includes('>' + label))
-    const act = button?.match(/data-act="(\d+)"/)?.[1]
+  const click = (label: string, item?: string) => {
+    const button = dialog.innerHTML.match(/<button\b[\s\S]*?<\/button>/g)?.find((html) =>
+      item ? html.includes(`data-look-item="${item}"`) : html.includes('>' + label),
+    )
+    assert.ok(button && button.includes(label), label)
+    const act = button.match(/data-act="(\d+)"/)?.[1]
     assert.ok(act, label)
     dialog.onclick({ target: { closest: () => ({ dataset: { act } }) } })
   }
@@ -222,7 +227,7 @@ test('all three languages render every panel, including a safe team report and w
   for (const lang of ['tw', 'en', 'cn'] as const) {
     let preview = ''
     const expected = { tw: '勝利', en: 'Victory', cn: '胜利' }[lang]
-    for (const tab of ['prep', 'backup', 'rank', 'wardrobe', 'result'] as const) {
+    for (const tab of ['prep', 'rank', 'wardrobe', 'result'] as const) {
       const panel = new Panels(
         host,
         p,
@@ -242,7 +247,7 @@ test('all three languages render every panel, including a safe team report and w
       assert.doesNotMatch(dialog.innerHTML, /undefined|NaN|<script>/)
       if (tab === 'wardrobe') {
         assert.equal(preview, 'frog classic')
-        click(lang === 'en' ? 'Mint' : '薄荷')
+        click(lang === 'en' ? 'Mint' : '薄荷', 'mint')
         assert.equal(preview, 'frog mint')
         assert.equal(p.loadout('frog').skin, 'classic')
       }
@@ -270,7 +275,7 @@ test('arena-specific plans follow duel defaults until the player explicitly chan
   const original = p.loadout('veil')
   assert.equal(original.build[0], 'juicer')
   assert.equal(p.loadout('veil', 'duel').build[0], 'axe')
-  assert.equal(p.equip('veil', { accessory: 'shades' }), true)
+  assert.equal(p.equip('veil', { face: 'shades' }), true)
   assert.equal(p.loadout('veil', 'duel').build[0], 'axe')
   assert.ok(p.prepare('veil', original.build, ['guard', 'guard', 'force']))
   assert.equal(p.loadout('veil', 'duel').build[0], 'axe')
@@ -278,5 +283,5 @@ test('arena-specific plans follow duel defaults until the player explicitly chan
   assert.ok(p.prepare('veil', build, original.runes))
   assert.deepEqual(p.loadout('veil', 'duel').build, build)
   assert.deepEqual(p.loadout('veil').build, build)
-  assert.deepEqual(p.loadout('veil').accessory, 'shades')
+  assert.equal(p.loadout('veil').face, 'shades')
 })

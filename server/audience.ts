@@ -2,6 +2,7 @@ import type { Room } from '../src/net/api.ts'
 import type { BroadcastReply, Command, Failure } from '../src/net/protocol.ts'
 import type { Delay } from '../src/broadcast/types.ts'
 import type { Frame } from '../src/sim/types.ts'
+import { copyLook } from '../src/sim/looks.ts'
 import type { Peer } from './rooms.ts'
 import { Tape } from './tape.ts'
 
@@ -57,8 +58,7 @@ export class Audience {
           connected: m.connected,
           ready: m.ready,
           pending: m.pending,
-          skin: m.skin,
-          accessory: m.accessory,
+          ...copyLook(m),
         })),
       },
       revision: (old?.revision ?? 0) + 1,

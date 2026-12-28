@@ -112,7 +112,7 @@ The renderer reuses joint transforms, pose tables, particle attributes, effect v
 
 The ordinary tour visited 21 positions, covering both boss pits and both buff camps, the fog boundary, a five-on-five river fight, the bridge gates and shrines, ten hat stacks and the Duel causeway. We inspected 84 matching Auto pairs at 852 × 393 and 1440 × 900 in Chromium 148 and WebKit 27.2. The full three-setting sweep sampled three frames at each of 252 positions to cover shadow refresh and reuse.
 
-Six additional stress scenes include 60 soldiers from five classes, seven accessory designs, overlapping spells and eight copies of Tea. The echo scene adds 18 copies of Little Frog for 36 hero bodies in two palettes. The bridge test gives each real hero 50 hats. The ordinary crown scene checks that all ten ×50 counters actually reach the canvas. The extra runs cover 852 × 393 and 1440 × 900 at ordinary zoom and 852 × 393, 1600 × 900 and 1920 × 810 at the farthest 38-unit camera span. A 32∶9 check at 1280 × 360 repeats that span in Detail and Battery.
+Six additional stress scenes include 60 soldiers from five classes, all 18 accessories across six outfits, overlapping spells and eight copies of Tea. The echo scene adds 18 copies of Little Frog for 36 hero bodies in two palettes. The bridge test gives each real hero 50 hats. The ordinary crown scene checks that all ten ×50 counters actually reach the canvas. The extra runs cover 852 × 393 and 1440 × 900 at ordinary zoom and 852 × 393, 1600 × 900 and 1920 × 810 at the farthest 38-unit camera span. A 32∶9 check at 1280 × 360 repeats that span in Detail and Battery.
 
 | Peak WebGL calls including shadow passes | Classic | ARAM | Duel |
 |---|---:|---:|---:|

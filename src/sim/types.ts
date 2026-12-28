@@ -32,11 +32,26 @@ export interface Arena {
   runes: Vec[]
   river:Vec[]; riverWidth:number
 }
-export const ACCESSORIES = ['frame','exam','shades','boba','chain','sticker','pacifier'] as const
-export const SKINS = ['classic','mint','peach','sky','lilac'] as const
+export const SLOTS = ['head','face','back'] as const
+export const SLOT_ITEMS = {
+  head: ['exam','boba','crown','shower','chef','sprout'],
+  face: ['shades','pacifier','pixel','monocle','bandage','straw'],
+  back: ['frame','chain','sticker','wings','bowtie','cape'],
+} as const
+export const ACCESSORIES = [...SLOT_ITEMS.head, ...SLOT_ITEMS.face, ...SLOT_ITEMS.back] as const
+export const SKINS = [
+  'classic','mint','peach','sky','lilac','roast','sesame','matcha','berry',
+  'gold','porcelain','cow','cyber','starlight','ink',
+] as const
+export type AccessorySlot=typeof SLOTS[number]
 export type Accessory=typeof ACCESSORIES[number]
 export type Skin=typeof SKINS[number]
-export interface Look { accessory?:Accessory; skin?:Skin }
+export interface Look {
+  skin?:Skin
+  head?:typeof SLOT_ITEMS.head[number]
+  face?:typeof SLOT_ITEMS.face[number]
+  back?:typeof SLOT_ITEMS.back[number]
+}
 export const RUNES = ['force','magic','health','speed','haste','guard'] as const
 export type Rune = typeof RUNES[number]
 export interface PickConfig extends Look {

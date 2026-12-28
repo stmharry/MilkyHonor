@@ -179,11 +179,11 @@ await playTest(
     await wait('.mh-wardrobe .pad-badge')
     await next('.mh-wardrobe .game-picker[name=hero]')
     await press(5)
-    await wait('.dyes [data-pad-focus]')
+    await wait('[data-look-slot=head][aria-pressed=true]')
     await press(5)
-    await wait('.pins [data-pad-focus]')
-    await click('.pins button[aria-pressed=false]')
-    await wait('.pins [aria-pressed=true][data-pad-focus]')
+    await wait('[data-look-slot=face][aria-pressed=true]')
+    await click('[data-look-item=shades]')
+    await wait('[data-look-item=shades][aria-pressed=true][data-pad-focus]')
     await check('.mh-wardrobe', 'wardrobe')
     await click('.mh-wardrobe .pad-badge')
     await wait('.pad-guide')
@@ -208,13 +208,9 @@ await playTest(
     await wait('.mh-rank .history')
     await check('.mh-rank', 'profile')
     await back()
-    await click('.tools [data-meta=backup]')
-    await wait('.mh-backup textarea')
-    await type('.mh-backup textarea', 'test')
-    await back()
     await wait('#menu [data-act=battlefields]')
     console.log(
-      'Skins, accessory preview, guide over wardrobe, builds, Arcana, ranked history and backup passed',
+      'Skins, accessory preview, guide over wardrobe, builds, Arcana and ranked history passed',
     )
 
     await click('[data-act=draft]')

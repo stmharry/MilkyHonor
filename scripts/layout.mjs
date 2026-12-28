@@ -570,8 +570,8 @@ await playTest(
         }
       }
       if (active('prep')) {
-        for (const tab of ['rank', 'prep', 'wardrobe', 'backup']) {
-          const extra = { prep: 'runes', wardrobe: 'tryon', backup: 'replace' }[tab]
+        for (const tab of ['rank', 'prep', 'wardrobe']) {
+          const extra = { prep: 'runes', wardrobe: 'tryon' }[tab]
           if (focus && ![tab, extra].some((name) => name && focus.includes('prep-' + name))) continue
           await tap('#menu .tools [data-meta=' + tab + ']')
           await wait('.mh-meta[open]')
@@ -579,8 +579,8 @@ await playTest(
           await measure('prep-' + tab)
           if (extended && tab === 'wardrobe') {
             await chooseField(page.locator('.mh-wardrobe :is(.game-picker,select)[name=hero]'), 'veil')
-            await tap('.mh-wardrobe .dyes button', 2)
-            await tap('.mh-wardrobe .pins button', 2)
+            await tap('.mh-wardrobe [data-look-slot=presets]')
+            await tap('.mh-wardrobe [data-look-item=streamer]')
             await measure('prep-tryon')
           }
           if (tab === 'prep') {
@@ -589,14 +589,6 @@ await playTest(
               await tap(alt, 1)
               await measure('prep-runes')
             }
-          }
-          if (extended && tab === 'backup' && (!focus || focus.includes('prep-replace'))) {
-            // Only inspect the confirmation. The running save remains intact.
-            const actions = '.mh-backup .transfer .tools:last-child button'
-            await tap(actions)
-            await tap(actions, 1)
-            await wait('.mh-backup .transfer:not([data-scroll])')
-            await measure('prep-replace')
           }
           await exit('.mh-meta .close')
         }

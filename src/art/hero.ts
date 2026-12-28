@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { contact } from './contact.ts'
+import { finishShader } from './companions/surface.ts'
 import { clamp, decay, mix, smooth, TAU } from './math.ts'
 import { bodySkin, eyeShape, mouthLine, legWidth, upper as a, lower as b, rest, shoulder as shoulders, shoulderY as armHeight, shoulderZ as armDepth } from './form.ts'
 
@@ -55,6 +56,9 @@ const skinShader = (pink:boolean, contacts:T.Vector3[],gape:{value:number}) => {
   mat.onBeforeCompile = shader => {
     shader.uniforms.contact={value:contacts}
     shader.uniforms.gape=gape
+    // The bib is painted per fragment below, after vertex colours. Keep
+    // its cream edge free of metallic reflection and polished highlights.
+    finishShader(shader,'1.-paper')
     shader.vertexShader='varying vec3 restPoint;\n'+shader.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\nrestPoint=position;')
     shader.fragmentShader=`
@@ -122,6 +126,8 @@ const skinShader = (pink:boolean, contacts:T.Vector3[],gape:{value:number}) => {
         outgoingLight*=mix(${pink?'vec3(.832,.735,.771)':'vec3(.805,.676,.568)'},vec3(1.043,1.044,1.03),sky);
         outgoingLight+=diffuseColor.rgb*(${pink?'.113':'.218'}+.21*sky*sky)*glaze;
         outgoingLight+=edgeLight*((.022+.045*sky)*glaze+lightWrap*(.54+.46*glaze));
+        outgoingLight+=coverage*edgeLight*(surface.y*lightWrap*.48
+          +surface.z*surface.z*.19*mix(vec3(.75,.87,1.),diffuseColor.rgb,metalnessFactor));
         float shade=occlusion(contact[0]+vViewPosition,normal,.177)
           +occlusion(contact[1]+vViewPosition,normal,.153)
           +occlusion(contact[2]+vViewPosition,normal,.16)

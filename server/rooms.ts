@@ -4,7 +4,7 @@ import type { PartyRules, Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
 import { aramRoster, changeAram, dealAram, type AramDeck } from '../src/sim/aram.ts'
 import { SignalBudget, signalFits } from '../src/sim/signals.ts'
-import { HERO_IDS, LANES } from '../src/sim/types.ts'
+import { HERO_IDS, LANES, SLOTS } from '../src/sim/types.ts'
 import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 import { Audience } from './audience.ts'
@@ -93,6 +93,14 @@ function actionGroup(action: Action) {
   }
 }
 
+// A reassigned hero waits for its own saved outfit from the client.
+function assignHero(pick: PickConfig, hero: HeroId) {
+  if (pick.hero === hero) return
+  pick.hero = hero
+  delete pick.skin
+  for (const slot of SLOTS) delete pick[slot]
+}
+
 function free(t: Table, p: PickConfig): PickConfig {
   const hero =
     t.mode === 'aram'
@@ -104,7 +112,9 @@ function free(t: Table, p: PickConfig): PickConfig {
   for (const team of [p.team, (1 - p.team) as Team]) {
     for (const lane of [p.lane, ...choices]) {
       if (choices.includes(lane) && !t.seats.some((s) => s.pick.team === team && s.pick.lane === lane)) {
-        return { ...p, team, lane, hero }
+        const pick = { ...p, team, lane }
+        assignHero(pick, hero)
+        return pick
       }
     }
   }
@@ -116,7 +126,7 @@ function clearReady(t: Table) {
 }
 
 function assignAram(seat: Seat, hero: HeroId) {
-  seat.pick.hero = hero
+  assignHero(seat.pick, hero)
   delete seat.pick.build
   delete seat.pick.runes
   seat.ready = false

@@ -52,7 +52,7 @@ class Mirage {
   readonly mesh: T.Mesh<T.InstancedBufferGeometry, T.MeshStandardMaterial>
   constructor(
     readonly hero: HeroId,
-    readonly palette: Skin | undefined,
+    readonly palette: Skin,
     source: Body,
   ) {
     this.texture = poseTable(source.skeleton.bones.length, rows)
@@ -128,7 +128,7 @@ export class Mirages {
   begin() {
     for (const batch of this.batches) batch.begin()
   }
-  warm(stage: UploadStage, hero: HeroId, palette: Skin | undefined, body: Body) {
+  warm(stage: UploadStage, hero: HeroId, palette: Skin = 'classic', body: Body) {
     if (this.batches.some((batch) => batch.hero === hero && batch.palette === palette)) return
     const batch = new Mirage(hero, palette, body)
     this.batches.push(batch)
@@ -138,7 +138,7 @@ export class Mirages {
     stage.draw(batch.mesh)
     batch.begin()
   }
-  add(hero: HeroId, palette: Skin | undefined, body: Body, cover = 0) {
+  add(hero: HeroId, palette: Skin = 'classic', body: Body, cover = 0) {
     for (const batch of this.batches) {
       if (batch.hero === hero && batch.palette === palette && batch.mesh.geometry.instanceCount < rows) {
         batch.add(body, cover)

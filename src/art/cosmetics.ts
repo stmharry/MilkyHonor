@@ -1,40 +1,10 @@
 import * as T from 'three'
-import type { Accessory, HeroId, Skin } from '../sim/types.ts'
+import type { Accessory, HeroId, Look } from '../sim/types.ts'
 import { MeshBuilder, type Point } from './mesh.ts'
-import { TAU, smooth } from './math.ts'
+import { TAU, clamp } from './math.ts'
+import * as pieces from './ornaments.ts'
 
-const palette = { mint:0x53efb2, peach:0xff8774, sky:0x66baff, lilac:0xc29aff }
-
-// Dye the painted body before lighting. Preserve luminance variation, dark
-// linework, pale bibs, and eyes. The frog's two samplings own separate paint.
-export function dye(mesh:T.SkinnedMesh, skin:Skin) {
-  const {color:original,skinIndex}=mesh.geometry.attributes
-  if (skin==='classic') return original
-  const color=original.clone()
-  const preserve=mesh.skeleton.bones.map(b=>/^(blink|gaze|mouth|lips|beak|comb|wattle|brew|bite)/.test(b.name))
-  const base=new T.Color(palette[skin])
-  const c=new T.Color(), tint=new T.Color(), white=new T.Color(1,1,1)
-  for(let i=0;i<color.count;i++){
-    if(preserve[skinIndex.getX(i)]) continue
-    c.fromBufferAttribute(color,i)
-    const high=Math.max(c.r,c.g,c.b), low=Math.min(c.r,c.g,c.b)
-    // The egg has irises painted directly into the shell.
-    if(mesh.userData.role==='egg' && c.g>c.r)continue
-    // Only lift Mai’s blue-black guard coat. Keep the white undercoat,
-    // speckles, eyes and polished nose in their original paint.
-    if(mesh.userData.role==='mai'){
-      if(mesh.geometry.attributes.finish.getY(i)>.5 && high<.07){
-        color.setXYZ(i,base.r*high*7,base.g*high*7,base.b*high*7)
-      }
-      continue
-    }
-    const amount=.93*smooth(.09,.42,high)*smooth(.09,.36,high-low)
-    tint.copy(base).multiplyScalar(high).lerp(white,.34*low)
-    c.lerp(tint,amount)
-    color.setXYZ(i,c.r,c.g,c.b)
-  }
-  return color
-}
+export { dye } from './coatings.ts'
 
 type Fit = {
   eyes: [halfSpan:number, y:number, front:number]
@@ -56,7 +26,7 @@ const fits:Record<HeroId,Fit>={
   cat:{eyes:[.34,1.364,.862],mouth:[1.178,.885],crown:[1.67,.31],collar:[1.08,.925,1.075,-.014],frame:[1.055,2.16,.27,-.22]},
   mouse:{eyes:[.216,1.29,.453],mouth:[1.127,.483],crown:[1.632,.03],collar:[.998,.52,.493,.046],frame:[1.09,2.33,.19,-.29]},
   rabbit:{eyes:[.251,1.56,.534],mouth:[1.456,.527],crown:[1.895,.2],collar:[1.164,.621,.568,.027],frame:[.81,2.39,.29,-.28]},
-  rooster:{eyes:[.226,1.718,.61],mouth:[1.541,.613],crown:[2.452,.18],collar:[1.328,.561,.6,.1],frame:[.94,2.72,.33,-.17]},
+  rooster:{eyes:[.226,1.718,.61],mouth:[1.541,.613],crown:[2.452,.18],collar:[1.328,.561,.6,.1],frame:[.94,2.72,.33,-1.048]},
   fish:{eyes:[.221,1.565,.65],mouth:[1.361,.654],crown:[1.911,.14],collar:[1.157,.613,.621,.074],frame:[1.04,2.281,.24,-.38]},
   soy:{eyes:[.206,1.39,.561],mouth:[1.196,.48],crown:[1.999,-.032],collar:[.925,.325,.302,.012],frame:[.871,2.34,.3,-.506]},
   tea:{eyes:[.294,1.422,.674],mouth:[1.107,.724],crown:[1.731,.108],collar:[.913,.695,.696,0],frame:[1.052,2.175,.261,-.458]},
@@ -192,24 +162,49 @@ function chain(m:MeshBuilder,x:number,z:number) {
   m.rock([-.037*u,y+.065*u,z+.241*u],[.056*u,.079*u,.03*u],cream)
 }
 
-// Build once per on-screen actor, using exactly the accessory fit and bind
-// pose. The match renderer reads this animated point without reskinning faces.
-export function hatSocket(root: T.Group, hero: HeroId, item?: Accessory) {
-  const mesh = root.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh
-  const { bones, boneInverses } = mesh.skeleton
+function hatBone(bones:T.Bone[],hero:HeroId) {
   const special = hero === 'trickster' ? 'swirl' : hero === 'bottle' ? 'teat' : hero === 'rooster' ? 'comb' : 'head'
-  const bone = bones.find(b => b.name === special) ?? bones.find(b => b.name === 'head') ??
+  return bones.find(b => b.name === special) ?? bones.find(b => b.name === 'head') ??
     bones.find(b => b.name === 'chest' || b.name === 'body')!
-  const { crown: [y,z] } = fits[hero]
-  const point = new T.Object3D()
-  point.name = 'cappa-socket'
-  point.position.set(hero === 'trickster' ? .101 : 0, y, z).applyMatrix4(boneInverses[bones.indexOf(bone)])
-  if (item === 'exam' || item === 'boba') {
-    const worn = bone.getObjectByName(item)
-    if (worn) point.position.y += worn.scale.y * (item === 'exam' ? .63 : 1.35)
+}
+
+// The worn mesh and socket share a pivot, including the animated comb,
+// teat and swirl. Measure the fitted top once, accounting for hat tilt.
+export function hatSocket(root:T.Group,hero:HeroId,item?:Look['head']) {
+  const mesh=root.getObjectByProperty('isSkinnedMesh',true) as T.SkinnedMesh
+  const { bones, boneInverses }=mesh.skeleton
+  const bone=hatBone(bones,hero)
+  const point=new T.Object3D()
+  point.name='cappa-socket'
+  const worn=item && bone.getObjectByName(item)
+  if(worn instanceof T.Mesh){
+    worn.updateMatrix()
+    const vertex=new T.Vector3(), attr=worn.geometry.attributes.position
+    point.position.copy(worn.position)
+    for(let i=0;i<attr.count;i++){
+      vertex.fromBufferAttribute(attr,i).applyMatrix4(worn.matrix)
+      point.position.y=Math.max(point.position.y,vertex.y)
+    }
+  }else{
+    const [y,z]=fits[hero].crown
+    point.position.set(hero==='trickster'?.101:0,y,z).applyMatrix4(boneInverses[bones.indexOf(bone)])
   }
   bone.add(point)
   return point
+}
+
+// Sample the unposed surface once before switching detail. Keep small
+// appliqués tangent even on the bean's strongly curved belly.
+function surface(mesh:T.SkinnedMesh,x:number,y:number){
+  const ray=new T.Raycaster(new T.Vector3(x,y,2),new T.Vector3(0,0,-1))
+  return ray.intersectObject(new T.Mesh(mesh.geometry,mesh.material),false)[0]
+}
+
+function applique(hit:T.Intersection|undefined,pos:T.Vector3,rot:T.Euler,lift:number){
+  if(!hit)return
+  const normal=hit.normal?.normalize()??new T.Vector3(0,0,1)
+  pos.copy(hit.point).addScaledVector(normal,lift)
+  rot.setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),normal))
 }
 
 // Attach rigid ornaments in the same rest space used to sculpt the mesh.
@@ -224,33 +219,80 @@ function ornament(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
   const m=new MeshBuilder()
   const pos=new T.Vector3(), rot=new T.Euler()
   const size=Math.sqrt(x*z)
+  const hat=clamp(span*1.82,.278,.544)
   switch(item){
     case 'frame': {
       bone=torso
       // Leave room for corner flourishes below the lower rail.
       const rail=Math.max(bottom,width*.46)
       frame(m,width,(top-rail)/2)
-      pos.set(0,(top+rail)/2,back)
+      // Reserve clearance behind the brim through a head turn, even if
+      // the wearer changes hats.
+      pos.set(0,(top+rail)/2,Math.min(back,capZ-1.54*hat-.137))
       // Two narrow braces join the inner rails to the shoulder blades.
       for(const side of sides){
         const offset=y-pos.y
-        m.beam([side*width,offset,0],[side*x*.44,offset,center-back-z*.56],.045,bronze)
+        m.beam([side*width,offset,0],[side*x*.44,offset,center-pos.z-z*.56],.045,bronze)
       }
       break
     }
     case 'exam':
-      if(hero==='trickster')bone=bones.find(b=>b.name==='swirl')!
-      if(hero==='rooster')bone=bones.find(b=>b.name==='comb')??head
-      if(hero==='bottle')bone=bones.find(b=>b.name==='teat')??head
-      scale=Math.min(.64,Math.max(.378,span*2.39))
+    case 'boba':
+    case 'crown':
+    case 'shower':
+    case 'chef':
+    case 'sprout': {
+      bone=hatBone(bones,hero)
       pos.set(hero==='trickster'?.101:0,capY,capZ)
-      rot.z=-.073
-      exam(m)
+      if(item==='exam'){
+        scale=clamp(span*2.39,.378,.64)
+        if(hero==='trickster'){
+          // The curl snaps down towards the glasses during a strike.
+          scale=.379
+          pos.set(.049,capY+.064,capZ)
+        }
+        rot.z=-.073
+        exam(m)
+      }else if(item==='boba'){
+        scale=clamp(size*.79,.26,.43)
+        pos.y+=.49*scale
+        boba(m)
+      }else{
+        scale=item==='shower'&&hero!=='trickster'?hat*1.23:item==='sprout'?hat*1.21:hat
+        if(item==='shower')pos.y+=.093*scale
+        pieces[item](m)
+      }
       break
+    }
+    case 'pixel':
     case 'shades':
       pos.set(hero==='trickster'?-.02:0,eyeY,eyeZ)
       scale=span*2
-      shades(m)
+      if(item==='pixel')pieces.pixel(m)
+      else shades(m)
+      break
+    case 'monocle':
+      pos.set(span-(hero==='trickster'?.02:0),eyeY,eyeZ+.009)
+      scale=span*(hero==='cat'?.91:1.16)
+      pieces.monocle(m)
+      break
+    case 'bandage': {
+      // Keep the plaster below protruding eyes and beside broad smiles.
+      const wide=hero==='tea'||hero==='dog'
+      scale=span*(wide||hero==='bean'?.487:.61)
+      const cheek=-span*(wide?1.49:hero==='bean'?1.38:1.17)
+      const height=Math.min(lipY+.18*(eyeY-lipY),eyeY-(hero==='bean'?.697:.976)*span)
+      pos.set(cheek,height,lipZ)
+      applique(surface(mesh,cheek,height),pos,rot,.047*scale)
+      rot.z-=.382
+      pieces.bandage(m)
+      break
+    }
+    case 'straw':
+      pos.set(hero==='trickster'?-.018:0,lipY,lipZ)
+      scale=clamp(span*1.54,.238,.46)
+      rot.set(1.31,0,-.711)
+      pieces.straw(m)
       break
     case 'pacifier':
       pos.set(hero==='trickster'?-.018:0,lipY,lipZ+.022)
@@ -259,22 +301,15 @@ function ornament(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
       break
     case 'sticker': {
       bone=hero==='veil' ? head : torso
-      // The frontmost surface here is the moving steel pot.
-      if(hero==='soy') bone=bones.find(b=>b.name==='bowl')!
-      scale=.324*size
-      // Sample the unposed surface once, before switching detail. This
-      // keeps the badge tangent even on the bean's strongly curved belly.
-      const sample=hero==='soy' ? new T.Vector3(-.105,.67,2) : new T.Vector3(-.29*x,y-.33*size,2)
-      if(hero==='soy')scale=.116
-      const ray=new T.Raycaster(sample,new T.Vector3(0,0,-1))
-      const rest=new T.Mesh(mesh.geometry,mesh.material)
-      const hit=ray.intersectObject(rest,false)[0]
-      if(hit){
-        const normal=hit.normal?.normalize()??new T.Vector3(0,0,1)
-        pos.copy(hit.point).addScaledVector(normal,.028*scale)
-        rot.setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,0,1),normal))
-        rot.z+=.217
-      }else pos.set(-.29*x,y-.33*size,center+z*.968)
+      // On Soy the frontmost surface is the moving steel pot. Short
+      // torsos need room between the badge and the cheek or pacifier.
+      if(hero==='soy')bone=bones.find(b=>b.name==='bowl')!
+      scale=hero==='soy'?.116:hero==='bean'?.156:.324*size
+      const badgeX=hero==='soy'?-.105:-.29*x
+      const badgeY=hero==='soy'?.67:hero==='bean'?.467:Math.min(y-.33*size,eyeY-1.48*span-1.12*scale)
+      pos.set(badgeX,badgeY,center+z*.968)
+      applique(surface(mesh,badgeX,badgeY),pos,rot,.028*scale)
+      rot.z+=.217
       sticker(m)
       break
     }
@@ -283,18 +318,41 @@ function ornament(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
       pos.set(0,y,center)
       chain(m,x,z)
       break
-    case 'boba': {
-      if(hero==='bottle')bone=bones.find(b=>b.name==='teat')??head
-      if(hero==='trickster')bone=bones.find(b=>b.name==='swirl')??head
-      if(hero==='rooster')bone=bones.find(b=>b.name==='comb')??head
-      scale=Math.max(.26,Math.min(.43,size*.79))
-      pos.set(0,capY+.49*scale,capZ)
-      boba(m)
+    case 'bowtie': {
+      bone=hero==='veil'?head:torso
+      scale=clamp(size*.63,.165,.41)
+      const height=hero==='soy'?y+.035:Math.min(y-.14*size,lipY-span*.81-.48*scale)
+      const hit=surface(mesh,0,height)
+      pos.set(0,height,(hit?.point.z??center+z)+.049*scale)
+      pieces.bowtie(m)
+      break
+    }
+    case 'wings':
+    case 'cape': {
+      bone=hero==='veil'?head:torso
+      const long=hero==='mai'||hero==='dog'
+      const shoulder=long?y+(item==='cape'?.29:.13):y
+      const rear=long?back:center-z
+      pos.set(0,shoulder,rear)
+      if(item==='wings'){
+        scale=width*.882
+        pieces.wings(m)
+      }else{
+        const drop=long?.97:Math.min(shoulder*.79,Math.max(shoulder-bottom,.61*width))
+        pieces.cape(m,width,drop,long)
+      }
       break
     }
   }
   const anchor=bones.indexOf(bone)
   return {geometry:m.geometry(),anchor,pos:pos.applyMatrix4(boneInverses[anchor]),scale,rot}
+}
+
+// The field batch forwards this same roughness/metalness pair per piece.
+const finish:Record<Accessory,[roughness:number,metalness:number]>={
+  exam:[.78,.055], boba:[.34,.055], crown:[.225,.68], shower:[.293,.041], chef:[.8,.015], sprout:[.405,.02],
+  shades:[.34,.055], pacifier:[.34,.055], pixel:[.19,.25], monocle:[.2,.52], bandage:[.83,0], straw:[.26,.04],
+  frame:[.34,.41], chain:[.34,.41], sticker:[.34,.055], wings:[.58,.045], bowtie:[.466,.067], cape:[.332,.216],
 }
 
 // Cache bind-space data only. Never retain the first wearer's bone or material.
@@ -305,10 +363,8 @@ export function dress(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
   let fit=ornaments.get(key)
   if(!fit)ornaments.set(key,fit=ornament(mesh,hero,item))
   const {geometry,anchor,pos,scale,rot}=fit
-  const material=new T.MeshStandardMaterial({
-    vertexColors:true,roughness:item==='exam'?.78:.34,
-    metalness:item==='chain'||item==='frame'?.41:.055,
-  })
+  const [roughness,metalness]=finish[item]
+  const material=new T.MeshStandardMaterial({vertexColors:true,roughness,metalness})
   const piece=new T.Mesh(geometry,material)
   piece.castShadow=piece.receiveShadow=true
   piece.name=item

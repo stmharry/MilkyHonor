@@ -6,6 +6,7 @@ import { CLONE_ATTACK_RATIO, gatePosition } from './rules.ts'
 import type { Cast, Context, Hit } from './kit.ts'
 import type { Action, Buff, HeroId, Shot, Slot, Status, Unit, Vec, Zone } from './types.ts'
 import { heroes, kits } from './heroes.ts'
+import { copyLook } from './looks.ts'
 import { constrain, inBrush, visible } from './maps.ts'
 import { add, clamp, dir, dist, len, nearest, pos, toward } from './math.ts'
 import { itemHit, itemHurt, itemSave, jungle } from './items.ts'
@@ -228,8 +229,7 @@ export class Combat {
         clone.name = self.name
         clone.dir = pos(self.dir)
         clone.level = self.level
-        clone.skin = self.skin
-        clone.accessory = self.accessory
+        Object.assign(clone, copyLook(self))
         if (self.hats !== undefined) {
           clone.hats = self.hats
           clone.augments = self.augments

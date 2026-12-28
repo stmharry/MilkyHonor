@@ -1,25 +1,19 @@
 import { soloAI, saveSoloAI } from './solo-ai.ts'
-import { picker, isPicker, type Choice } from './fields.ts'
+import { picker, isPicker } from './fields.ts'
 import { tx, tr } from '../i18n.ts'
 import { draftBans, matchSeats, rankPicks } from '../meta/draft.ts'
 import type { Meta } from '../meta/index.ts'
-import { lookNames } from '../meta/panels.ts'
 import { prefs } from '../prefs.ts'
 import { heroes } from '../sim/heroes.ts'
 import { items } from '../sim/items.ts'
 import {
-  ACCESSORIES,
   HERO_IDS,
   LANES,
-  SKINS,
   SPELLS,
-  type Accessory,
   type HeroId,
   type Lane,
-  type Look,
   type Options,
   type PickConfig,
-  type Skin,
   type Spell,
   type Team,
 } from '../sim/types.ts'
@@ -47,7 +41,6 @@ export class Draft {
   private banned: HeroId[] = []
   private filter: Filter = 'all'
   private spell: Spell
-  private look: Look = {}
   private t = (tw: string, en: string, cn = tw) => tx(prefs.lang, tw, en, cn)
 
   constructor(
@@ -92,10 +85,6 @@ export class Draft {
     if (this.lane === 'jungle' && lane !== 'jungle' && this.spell === 'smite') this.spell = 'flash'
     this.lane = lane
     if (lane === 'jungle') this.spell = 'smite'
-    if (this.selected !== id) {
-      const { skin, accessory } = this.meta.loadout(id)
-      this.look = { skin, accessory }
-    }
     this.selected = id
   }
   private player(): PickConfig {
@@ -107,7 +96,6 @@ export class Draft {
       name: prefs.name,
       spell: this.spell,
       ...this.meta.loadout(id, 'classic', this.lane),
-      ...this.look,
     }
   }
   private get lineup() {
@@ -122,9 +110,6 @@ export class Draft {
       return
     }
     if (target.name === 'spell') this.spell = target.value as Spell
-    if (target.name === 'skin') this.look.skin = target.value as Skin
-    if (target.name === 'accessory')
-      this.look.accessory = target.value === 'none' ? undefined : (target.value as Accessory)
     this.draw()
   }
   private click = (e: MouseEvent) => {
@@ -138,6 +123,14 @@ export class Draft {
       return
     }
     if (d.edit && this.selected) return this.meta.open('prep', this.selected, () => this.draw())
+    if ('quickOpen' in d && this.selected) {
+      const id = this.selected
+      return this.meta.quickLook(id, () => {
+        if (!btn.isConnected) return
+        this.stage.show(id, this.meta.loadout(id, 'classic', this.lane))
+        btn.focus({ preventScroll: true })
+      })
+    }
     if (d.switch) {
       this.phase = 'pick'
       this.filter = 'all'
@@ -185,6 +178,10 @@ export class Draft {
     this.draw()
   }
 
+  private lookButton() {
+    return `<button data-quick-open aria-haspopup="dialog">${icon('wardrobe', 22)}${this.t('造型', 'Look')}</button>`
+  }
+
   private teams() {
     const l = prefs.lang,
       t = this.t,
@@ -200,30 +197,16 @@ export class Draft {
         </div>`
       }).join('')}
     </div>`
-    const owned = this.meta.owned
-    const look = this.look
-    const gear = (label: string, name: string, glyph: string, options: Choice[], value: string) =>
-      `<label title="${label}">${icon(glyph, 22)}${picker(label, `name="${name}"`, options, value)}</label>`
+    const spell = t('召喚師技能', 'Summoner spell', '召唤师技能')
     return `<div class="bp-teams">${side(0)}${side(1)}</div>
       <div class="bp-ready">
-        ${gear(
-          t('召喚師技能', 'Summoner spell', '召唤师技能'),
-          'spell',
-          this.spell,
+        <label title="${spell}">${icon(this.spell, 22)}${picker(
+          spell,
+          'name="spell"',
           SPELLS.map((value) => ({ value, label: tr(l, spells[value]), mark: icon(value, 26) })),
           this.spell,
-        )}
-        ${gear(
-          t('造型', 'Skin'),
-          'skin',
-          'wardrobe',
-          SKINS.filter((id) => owned.includes(id)).map((value) => ({
-            value,
-            label: tr(l, lookNames[value]),
-          })),
-          look.skin ?? 'classic',
-        )}
-        ${gear(t('配件', 'Accessory'), 'accessory', 'star', [{ value: 'none', label: tr(l, lookNames.none) }, ...ACCESSORIES.filter((id) => owned.includes(id)).map((value) => ({ value, label: tr(l, lookNames[value]) }))], look.accessory ?? 'none')}
+        )}</label>
+        ${this.lookButton()}
       </div>`
   }
 
@@ -259,7 +242,7 @@ export class Draft {
       : t('我走', 'My lane', '我走') + ' · ' + tr(l, lanes[this.lane])
     const back = t('返回大廳', 'Back to home', '返回大厅')
     const detail = t('技能', 'Abilities')
-    const plan = this.meta.loadout(id, 'classic', this.lane).build
+    const loadout = this.meta.loadout(id, 'classic', this.lane)
     const history = this.banned
       .map((k, i) => `<span class="bp-ban-${i}">${icon('lock', 15)}${tr(l, heroes[k].name)}</span>`)
       .join('')
@@ -281,14 +264,14 @@ export class Draft {
       <footer class="bp-bottom">
         ${
           ready
-            ? `<button data-edit="1"><b>${t('出裝', 'Build', '出装')}</b>${plan.map((k) => `<span data-plan="${k}" title="${tr(l, items[k].name)}">${icon('item-' + k, 28)}</span>`).join('')}${icon('right', 16)}</button>
+            ? `<button data-edit="1"><b>${t('出裝', 'Build', '出装')}</b>${loadout.build.map((k) => `<span data-plan="${k}" title="${tr(l, items[k].name)}">${icon('item-' + k, 28)}</span>`).join('')}${icon('right', 16)}</button>
           <button data-switch="1">${t('改選', 'Switch', '改选')}</button>`
             : `<div class="bp-call">${icon(ban ? 'lock' : this.lane, 22)}<strong>${note}</strong></div>
-          <div class="bp-bans">${history}</div>`
+          <div class="bp-bans">${history}</div>${ban ? '' : this.lookButton()}`
         }
         <button data-confirm="${phase}" ${this.selected ? '' : 'disabled'}>${action}</button>
       </footer>`
-    this.stage.show(id, ban ? this.meta.loadout(id) : this.look)
+    this.stage.show(id, loadout)
     this.stage.reframe()
   }
 }

@@ -1,9 +1,34 @@
-import { picker, isPicker } from '../ui/fields.ts'
+import { picker, isPicker, toggle } from '../ui/fields.ts'
 import { tr, tx } from '../i18n.ts'
 import { heroes } from '../sim/heroes.ts'
 import { buildPresets, itemList, items, type Item } from '../sim/items.ts'
-import { ACCESSORIES, HERO_IDS, RUNES, SKINS } from '../sim/types.ts'
-import type { Accessory, HeroId, Lane, Lang, Look, Mode, Rune, Skin, Words } from '../sim/types.ts'
+import { HERO_IDS, RUNES, SKINS, SLOT_ITEMS, SLOTS } from '../sim/types.ts'
+import type {
+  Accessory,
+  AccessorySlot,
+  HeroId,
+  Lane,
+  Lang,
+  Look,
+  Mode,
+  Rune,
+  Skin,
+  Words,
+} from '../sim/types.ts'
+import { copyLook, lookItems, sameLook } from '../sim/looks.ts'
+import {
+  lookNames,
+  lookTabs,
+  type LookTab,
+  outfits,
+  owns,
+  prices,
+  randomLook,
+  rarity,
+  rarityNames,
+  setPiece,
+  slotNames,
+} from './cosmetics.ts'
 import { icon } from '../ui/icons.ts'
 import { crest, pin, radar, tint } from './graphics.ts'
 import {
@@ -17,26 +42,14 @@ import {
   type Metric,
 } from './charts.ts'
 import type { Standing } from './report.ts'
-import {
-  decode,
-  defaults,
-  MAX_BYTES,
-  presets,
-  prices,
-  Profile,
-  progress,
-  ranks,
-  tier,
-  validBuild,
-} from './profile.ts'
+import { defaults, presets, Profile, progress, ranks, tier, validBuild } from './profile.ts'
 import type { Match, Receipt } from './profile.ts'
 
-export type Tab = 'rank' | 'prep' | 'wardrobe' | 'backup'
+export type Tab = 'rank' | 'prep' | 'wardrobe'
 const titles: Record<Tab, Words> = {
   rank: ['排位紀錄', 'Ranked record', '排位记录'],
   prep: ['備戰', 'Loadouts', '备战'],
   wardrobe: ['造型間', 'Wardrobe', '造型间'],
-  backup: ['本機存檔', 'Local save', '本机存档'],
 }
 const groups: Record<Item['group'] | 'all', Words> = {
   all: ['全部裝備', 'All items', '全部装备'],
@@ -70,21 +83,6 @@ const presetNames: Words[] = [
   ['坦克', 'Tank', '坦克'],
   ['遊走', 'Roamer', '游走'],
 ]
-export const lookNames: Record<Accessory | Skin | 'none', Words> = {
-  classic: ['原味', 'Original', '原味'],
-  mint: ['薄荷', 'Mint', '薄荷'],
-  peach: ['蜜桃', 'Peach', '蜜桃'],
-  sky: ['晴空', 'Sky', '晴空'],
-  lilac: ['丁香', 'Lilac', '丁香'],
-  none: ['不配戴', 'None', '不佩戴'],
-  frame: ['《蒙娜麗蛙》畫框', 'Mona Froga frame', '《蒙娜丽蛙》画框'],
-  exam: ['奶蛙學 100 分試卷帽', 'Perfect score hat', '奶蛙学 100 分试卷帽'],
-  shades: ['全脂黑墨鏡', 'Full-fat shades', '全脂黑墨镜'],
-  boba: ['頭頂珍奶杯', 'Boba crown', '头顶珍奶杯'],
-  chain: ['西格瑪大金鍊', 'Sigma gold chain', '西格玛大金链'],
-  sticker: ['過期折扣貼紙', 'Expired sticker', '过期折扣贴纸'],
-  pacifier: ['超大奶嘴', 'Giant pacifier', '超大奶嘴'],
-}
 const axes: Words[] = [
   ['輸出', 'Damage', '输出'],
   ['承傷', 'Taken', '承伤'],
@@ -110,9 +108,8 @@ export class Panels {
   private slot = 0
   private group: keyof typeof groups = 'all'
   private look: Look = {}
-  private pending = ''
-  private message?: Words
-  private fileRead = 0
+  private lookSlot: LookTab = 'skin'
+  private ownedOnly = false
 
   constructor(
     host: HTMLElement,
@@ -127,6 +124,7 @@ export class Panels {
     private rematch?: () => void,
     private arena: Mode = 'classic',
     private seat?: { hero: HeroId; lane: Lane },
+    private stageControls?: { rotate(radians: number): void; salute(): void },
   ) {
     this.root = host.ownerDocument.createElement('dialog')
     host.append(this.root)
@@ -139,8 +137,22 @@ export class Panels {
       const button = (e.target as Element).closest<HTMLButtonElement>('button[data-act]')
       if (button && !button.disabled) this.actions[Number(button.dataset.act)]?.()
     }
+    if (tab === 'wardrobe') {
+      this.root.onkeydown = (e) => {
+        if (!(e.target instanceof HTMLButtonElement) || !e.target.hasAttribute('data-look-slot')) return
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        e.preventDefault()
+        const slots = [...this.root.querySelectorAll<HTMLButtonElement>('[data-look-slot]')]
+        const step = e.key === 'ArrowRight' ? 1 : -1
+        const next = slots[(slots.indexOf(e.target) + step + slots.length) % slots.length]
+        next.focus()
+        next.click()
+      }
+    }
     this.root.onchange = (e) => {
       const el = e.target
+      if (el instanceof HTMLButtonElement && el.hasAttribute('data-look-owned'))
+        this.filterOwned(el.getAttribute('aria-checked') === 'true')
       if (isPicker(el)) {
         if (el.name === 'hero') this.choose(el.value as HeroId)
         if (el.name === 'group') {
@@ -148,7 +160,6 @@ export class Panels {
           this.render(true)
         }
       }
-      if (el instanceof HTMLInputElement && el.files?.length) void this.read(el.files[0])
     }
   }
 
@@ -157,7 +168,6 @@ export class Panels {
     this.root.showModal()
   }
   dispose() {
-    this.fileRead++
     this.root.close()
     this.root.remove()
   }
@@ -166,8 +176,7 @@ export class Panels {
     this.slot = 0
     this.group = 'all'
     if (this.tab === 'wardrobe') {
-      const { skin, accessory } = this.profile.loadout(hero)
-      this.look = { skin, accessory }
+      this.look = copyLook(this.profile.loadout(hero))
       this.preview(hero, this.look)
     }
     this.render(true)
@@ -212,7 +221,9 @@ export class Panels {
       ? `[data-act="${focus.dataset.act}"]`
       : isPicker(focus)
         ? `.game-picker[name="${focus.getAttribute('name')}"]`
-        : ''
+        : focus?.matches('[data-look-owned]')
+          ? '[data-look-owned]'
+          : ''
     this.actions = []
     const { tab, t, w, receipt: r } = this
     const title =
@@ -221,28 +232,26 @@ export class Panels {
           ? this.outcome(r!.won)
           : t('結算', 'Results', '结算')
         : w(titles[tab])
-    const symbol = { rank: 'ranked', prep: 'bag', wardrobe: 'wardrobe', backup: 'save', result: 'score' }[
-      tab
-    ]
-    const tools = r ? this.resultTabs() : tab === 'prep' || tab === 'wardrobe' ? this.heroSelect() : ''
+    const symbol = { rank: 'ranked', prep: 'bag', wardrobe: 'wardrobe', result: 'score' }[tab]
+    const owned = t('僅看已擁有', 'Owned only', '仅看已拥有')
+    const tools = r
+      ? this.resultTabs()
+      : tab === 'prep'
+        ? this.heroSelect()
+        : tab === 'wardrobe'
+          ? `<label class="owned-filter">${owned}${toggle(owned, 'data-look-owned', this.ownedOnly)}</label>`
+          : ''
     const warning =
       this.profile.status === 'saved'
         ? ''
         : this.profile.status === 'memory'
-          ? t(
-              '無法儲存，離開前請匯出存檔。',
-              'Storage unavailable. Export before leaving.',
-              '无法保存，离开前请导出存档。',
-            )
-          : t(
-              '存檔損毀，暫存於記憶體。匯入有效備份即可修復。',
-              'Unreadable save. Import a valid backup to resume saving.',
-              '存档损坏，暂存于内存。导入有效备份即可修复。',
-            )
+          ? t('無法儲存，進度僅暫存於記憶體。', 'Storage unavailable. Progress is temporary.', '无法保存，进度仅暂存于内存。')
+          : t('無法讀取存檔，新進度僅暫存於記憶體。', 'Unreadable save. New progress is temporary.', '无法读取存档，新进度仅暂存于内存。')
     const header = `<header><h2 class="${r && !r.won ? 'loss' : ''}">${icon(symbol)}${title}</h2>
       ${tools}${!r ? coins(this.profile.save.coins) : ''}
       ${this.button(icon('close', 21), this.close, 'close', `aria-label="${t('關閉', 'Close', '关闭')}"`)}
     </header>`
+    const stage = tab === 'wardrobe' ? this.wardrobeStage() : ''
     const body =
       tab === 'rank'
         ? this.record()
@@ -250,16 +259,20 @@ export class Panels {
           ? this.prep()
           : tab === 'wardrobe'
             ? this.wardrobe()
-            : tab === 'backup'
-              ? this.backup()
-              : this.result(r!)
+            : this.result(r!)
     this.root.setAttribute('aria-label', title)
     this.root.lang = this.language() === 'en' ? 'en' : this.language() === 'tw' ? 'zh-Hant' : 'zh-Hans'
-    this.root.innerHTML = `<div class="surface">${header}${warning ? `<div class="warning" role="status">${warning}</div>` : ''}${body}</div>`
+    this.root.innerHTML = `${stage}<div class="surface">${header}${warning ? `<div class="warning" role="status">${warning}</div>` : ''}${body}</div>`
+    if (stage) this.bindStage()
     const scroll = this.root.querySelector<HTMLElement>('[data-scroll]')
     if (scroll && !reset) scroll.scrollTop = previous
-    if (control && this.root.open)
-      this.root.querySelector<HTMLElement>(control)?.focus({ preventScroll: true })
+    if (control && this.root.open) {
+      const target = this.root.querySelector<HTMLElement>(control)
+      // Applying an outfit disables the purchase button. Keep keyboard focus inside the wardrobe.
+      if (stage && target?.matches(':disabled'))
+        this.root.querySelector<HTMLElement>('[data-look-slot][aria-pressed=true]')?.focus()
+      else target?.focus({ preventScroll: true })
+    }
   }
 
   private outcome(won: boolean) {
@@ -467,39 +480,136 @@ export class Panels {
     )
   }
 
+  private filterOwned(checked: boolean) {
+    this.ownedOnly = checked
+    // A filtered-out item must never be part of a purchase. Keep any owned pieces being tried on.
+    if (checked) {
+      const current = this.profile.loadout(this.hero)
+      for (const slot of ['skin', ...SLOTS] as const) {
+        const piece = this.look[slot]
+        if (piece && !this.profile.save.owned.includes(piece))
+          this.look = setPiece(this.look, slot, current[slot] ?? (slot === 'skin' ? 'classic' : 'none'))
+      }
+      this.preview(this.hero, this.look)
+    }
+    this.render(true)
+  }
+
+  private wardrobeStage() {
+    const { t, stageControls } = this
+    const turn = (step: number, label: string) =>
+      this.button(
+        icon(step < 0 ? 'left' : 'right', 18),
+        () => stageControls?.rotate((step * Math.PI) / 4),
+        '',
+        `aria-label="${label}"`,
+      )
+    return `<div class="fitting">
+      ${this.heroSelect()}
+      <div data-wardrobe-stage aria-hidden="true" title="${t('拖曳旋轉 360°', 'Drag to rotate 360°', '拖动旋转 360°')}"></div>
+      <div class="pose-controls">
+        ${turn(-1, t('向左轉', 'Rotate left', '向左转'))}
+        ${this.button(t('擺姿勢', 'Pose', '摆姿势'), () => stageControls?.salute(), '', 'data-wardrobe-pose')}
+        ${turn(1, t('向右轉', 'Rotate right', '向右转'))}
+      </div>
+    </div>`
+  }
+
+  private bindStage() {
+    const stage = this.root.querySelector<HTMLElement>('[data-wardrobe-stage]')!
+    const controls = this.stageControls
+    if (!controls) return
+    let drag: { id: number; x: number; y: number; moved: boolean } | undefined
+    stage.onpointerdown = (e) => {
+      if (drag || e.button !== 0) return
+      stage.setPointerCapture(e.pointerId)
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
+    }
+    stage.onpointermove = (e) => {
+      if (!drag || e.pointerId !== drag.id) return
+      const dx = e.clientX - drag.x
+      if (!drag.moved && Math.hypot(dx, e.clientY - drag.y) < 6) return
+      drag.moved = true
+      drag.x = e.clientX
+      controls.rotate((dx * 2 * Math.PI) / stage.clientWidth)
+    }
+    stage.onpointerup = (e) => {
+      if (drag?.id !== e.pointerId) return
+      if (!drag.moved) controls.salute()
+      drag = undefined
+    }
+    stage.onlostpointercapture = (e) => {
+      if (drag?.id === e.pointerId) drag = undefined
+    }
+  }
+
   private wardrobe() {
-    const { t, w, hero, look, profile } = this
-    const current = profile.loadout(hero)
-    const equipped = current.skin === look.skin && current.accessory === look.accessory
-    const cost = profile.cost(look)
-    const enough = profile.save.coins >= cost
-    const price = (id: Skin | Accessory | 'none') =>
-      id === 'none' || profile.save.owned.includes(id)
-        ? `<small class="win">${icon('check', 14)}${t('已擁有', 'Owned', '已拥有')}</small>`
-        : coins(prices[id])
+    const { t, w, hero, look, profile, lookSlot, ownedOnly } = this
+    const { owned } = profile.save
     const tryOn = (next: Look) => {
       this.look = next
       this.preview(hero, next)
       this.render()
     }
-    const skins = SKINS.map((id) =>
-      this.button(
-        tint(id) + w(lookNames[id]) + price(id),
-        () => tryOn({ ...look, skin: id }),
-        'sample',
-        pressed(look.skin === id),
-      ),
-    ).join('')
-    const accessories = (['none', ...ACCESSORIES] as const)
-      .map((id) =>
-        this.button(
-          pin(id) + w(lookNames[id]) + price(id),
-          () => tryOn({ ...look, accessory: id === 'none' ? undefined : id }),
-          'sample',
-          pressed((look.accessory ?? 'none') === id),
-        ),
-      )
+    const slots = lookTabs
+      .map((slot) => {
+        const mark =
+          slot === 'presets'
+            ? icon('star', 18)
+            : slot === 'skin'
+              ? tint(look.skin ?? 'classic')
+              : pin(look[slot] ?? 'none')
+        return this.button(
+          `<span class="slot-art">${mark}</span>${w(slotNames[slot])}`,
+          () => {
+            this.lookSlot = slot
+            this.render(true)
+          },
+          '',
+          `data-look-slot="${slot}" ${pressed(lookSlot === slot)}`,
+        )
+      })
       .join('')
+    const price = (cost: number) =>
+      cost ? coins(cost) : `<small class="win">${icon('check', 14)}${t('已擁有', 'Owned', '已拥有')}</small>`
+    const presetCards = () =>
+      outfits
+        .filter(({ look }) => !ownedOnly || owns(owned, look))
+        .map(({ id, name, look: next }) => {
+          const pieces = lookItems(next)
+            .map((piece) => w(lookNames[piece]))
+            .join(' · ')
+          const art = tint(next.skin ?? 'classic') + SLOTS.map((slot) => pin(next[slot] ?? 'none')).join('')
+          return this.button(
+            `<span class="set-art">${art}</span>${w(name)}${price(profile.cost(next))}`,
+            () => tryOn(next),
+            'outfit',
+            `data-look-item="${id}" ${pressed(sameLook(look, next))} title="${escapeHtml(pieces)}"`,
+          )
+        })
+        .join('')
+    const pieceCards = (slot: 'skin' | AccessorySlot) => {
+      const selected = look[slot] ?? (slot === 'skin' ? 'classic' : 'none')
+      const card = (id: Skin | Accessory | 'none', art: string) => {
+        const cost = id === 'none' || owned.includes(id) ? 0 : prices[id]
+        if (ownedOnly && cost) return ''
+        const grade = id === 'none' ? '' : rarity[id]
+        const badge = grade ? `<span class="grade">${w(rarityNames[grade])}</span>` : ''
+        return this.button(
+          `<span class="piece-art">${art}</span>
+           <span>${w(lookNames[id])}<span class="piece-info">${badge}${price(cost)}</span></span>`,
+          () => tryOn(setPiece(look, slot, id)),
+          'piece',
+          `data-look-item="${id}" data-rarity="${grade}" ${pressed(selected === id)}`,
+        )
+      }
+      if (slot === 'skin') return SKINS.map((id) => card(id, tint(id))).join('')
+      return (['none', ...SLOT_ITEMS[slot]] as const).map((id) => card(id, pin(id))).join('')
+    }
+
+    const equipped = sameLook(profile.loadout(hero), look)
+    const cost = profile.cost(look)
+    const enough = profile.save.coins >= cost
     const label = equipped
       ? t('已裝備', 'Equipped', '已装备')
       : !enough
@@ -510,12 +620,27 @@ export class Panels {
     const apply = () => {
       if (profile.equip(hero, look)) this.render()
     }
-    return `<main class="scroll boutique" data-scroll>
-      <h4>${t('色彩', 'Dyes')}</h4><div class="dyes">${skins}</div>
-      <h4>${t('配件', 'Accessories')}</h4><div class="pins">${accessories}</div>
-      </main>
-      <footer><small>${t('解鎖後全英雄共用', 'Unlocks for all heroes', '解锁后全英雄共用')}</small>
-      ${this.button(label + (cost ? coins(cost) : ''), apply, 'primary', equipped || !enough ? 'disabled' : '')}</footer>`
+    const count = lookItems(look).filter((id) => !owned.includes(id)).length
+    const summary = cost
+      ? `<small>${t(`共 ${count} 件`, count === 1 ? '1 item' : `${count} items`, `共 ${count} 件`)}</small>${coins(cost)}`
+      : `<small>${t('解鎖後全英雄共用', 'Unlocks for all heroes', '解锁后全英雄共用')}</small>`
+    const die = `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+      <g transform="rotate(-12 12 12)">
+        <rect x="3" y="3" width="18" height="18" rx="4" stroke="currentColor" stroke-width="2" fill="none"/>
+        <path stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M8 8h0M16 8h0M12 12h0M8 16h0M16 16h0"/>
+      </g></svg>`
+    // Register the persistent actions before the variable-length catalogue for stable pad focus.
+    const applyAttrs = 'data-look-apply aria-describedby="wardrobe-total"' + (equipped || !enough ? ' disabled' : '')
+    const footer = `<footer>
+      ${this.button(die + t('隨機穿搭', 'Random', '随机穿搭'), () => tryOn(randomLook(ownedOnly ? owned : undefined)), '', 'data-look-random')}
+      <div class="look-total" id="wardrobe-total" role="status">${summary}</div>
+      ${this.button(label, apply, 'primary', applyAttrs)}
+    </footer>`
+    const cards = lookSlot === 'presets' ? presetCards() : pieceCards(lookSlot)
+    return `<div class="tabs" role="group" aria-label="${w(titles.wardrobe)}">${slots}</div>
+      <main class="scroll boutique" data-scroll aria-label="${w(slotNames[lookSlot])}">
+        ${cards || `<p>${t('尚未擁有完整套裝', 'No complete outfits owned yet', '尚未拥有完整套装')}</p>`}
+      </main>${footer}`
   }
 
   private resultTabs() {
@@ -654,85 +779,5 @@ export class Panels {
       </main>` +
       footer
     )
-  }
-
-  private async read(file: File) {
-    const token = ++this.fileRead
-    let source = ''
-    if (file.size <= MAX_BYTES) {
-      try {
-        source = await file.text()
-      } catch {
-        /* Report a failed read like an invalid file. */
-      }
-    }
-    if (this.fileRead === token) this.checkBackup(source)
-  }
-
-  private checkBackup(raw: string) {
-    this.fileRead++
-    this.pending = decode(raw) ? raw : ''
-    this.message = this.pending
-      ? undefined
-      : [
-          '無效或不支援的存檔，原紀錄未變更。',
-          'Invalid or unsupported save. Nothing changed.',
-          '无效或不支持的存档，原记录未更改。',
-        ]
-    this.render()
-  }
-  private download() {
-    const file = new Blob([this.profile.encode()], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(file)
-    a.download = 'honor-of-milky-' + new Date().toISOString().slice(0, 10) + '.json'
-    this.root.append(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000)
-  }
-  private backup() {
-    const { t, w } = this
-    const incoming = this.pending && decode(this.pending)
-    if (incoming) {
-      const confirm = () => {
-        this.profile.restore(this.pending)
-        this.pending = ''
-        this.message = ['已匯入存檔。', 'Save imported.', '已导入存档。']
-        this.render()
-      }
-      const cancel = () => {
-        this.pending = ''
-        this.render()
-      }
-      return `<main class="transfer scroll">
-        <h3>${t('取代目前存檔？', 'Replace current save?', '替换当前存档？')}</h3>
-        <p>${t('匯入會覆蓋本機進度、造型與備戰設定。', 'Importing overwrites your local progress, wardrobe and loadouts.', '导入会覆盖本机进度、造型与备战设置。')}</p>
-        <h4>${w(ranks[tier(incoming.stars)])} · ${progress(incoming.stars)}${icon('star', 18)} ${coins(incoming.coins)}</h4>
-        <div class="tools">${this.button(t('取消', 'Cancel'), cancel)}
-        ${this.button(t('確認取代', 'Replace save', '确认替换'), confirm, 'primary')}</div></main>`
-    }
-    const textarea = () => this.root.querySelector('textarea')!
-    const code = () => {
-      const el = textarea()
-      el.value = this.profile.encode()
-      el.select()
-    }
-    const upload = () => this.root.querySelector('input')!.click()
-    return `<main class="transfer scroll" data-scroll>
-      <h3>${t('進度備份', 'Progress backup', '进度备份')} · v1</h3>
-      <p>${t('進度只存在這個瀏覽器。轉移裝置或清除資料前，請先匯出。', 'Progress lives in this browser. Export it before clearing data or changing devices.', '进度只保存在这个浏览器。切换设备或清除数据前，请先导出。')}</p>
-      <div role="status" class="win">${this.message ? w(this.message) : ''}</div>
-      <div class="tools">
-        ${this.button(icon('save', 19) + t('匯出檔案', 'Export file', '导出文件'), () => this.download(), 'primary')}
-        ${this.button(icon('load', 19) + t('匯入檔案', 'Import file', '导入文件'), upload)}
-        <input hidden type="file" accept=".json,application/json">
-      </div>
-      <textarea aria-label="JSON" placeholder="${t('或在這裡貼上存檔代碼', 'Or paste a save code here', '或在此处粘贴存档代码')}" spellcheck="false" maxlength="${MAX_BYTES}"></textarea>
-      <div class="tools">
-        ${this.button(t('顯示代碼', 'Show code', '显示代码'), code)}
-        ${this.button(t('檢查代碼', 'Check code', '检查代码'), () => this.checkBackup(textarea().value))}
-      </div>
-    </main>`
   }
 }
