@@ -12,6 +12,7 @@ function gate() {
     primes: 0,
     songs: 0,
     contexts: 0,
+    sessions: [],
     media: 0,
     peak: 0,
   })
@@ -43,6 +44,7 @@ function gate() {
     constructor(...args) {
       super(...args)
       state.contexts++
+      state.sessions.push(session.type)
     }
     get state() {
       return this.locked ? 'suspended' : super.state
@@ -103,11 +105,11 @@ function routeFailure() {
     resumes: [],
     sprites: 0,
     effects: [],
-    failure: '',
+    failure: failure === 'cold' ? 'armed' : '',
   })
   Object.defineProperties(navigator, {
     audioSession: { configurable: true, value: { type: 'auto' } },
-    getAutoplayPolicy: { configurable: true, value: () => 'disallowed' },
+    getAutoplayPolicy: { configurable: true, value: () => failure === 'cold' ? 'allowed' : 'disallowed' },
     userActivation: {
       configurable: true,
       value: {
@@ -122,10 +124,11 @@ function routeFailure() {
     number = ++probe.devices
     frozen = null
     get state() {
-      if (this.number === 1 && probe.failure) return failure === 'frozen' ? 'running' : 'interrupted'
+      if (this.number === 1 && probe.failure) return failure === 'interrupted' ? 'interrupted' : 'running'
       return super.state
     }
     get currentTime() {
+      if (this.number === 1 && failure === 'cold') return 0
       return this.frozen ?? super.currentTime
     }
     async suspend() {
@@ -179,7 +182,7 @@ function routeFailure() {
 
 await playTest(
   'audio-start',
-  async ({ page, context, site, ready, tap }) => {
+  async ({ page, context, site, ready, tap, shot }) => {
     await page.locator('.release .ready').waitFor({ timeout: 55000 })
     await page.addInitScript(gate)
     await context.setOffline(true)
@@ -193,7 +196,11 @@ await playTest(
           mediaTags: document.querySelectorAll('video,audio').length,
         }))
       assert.equal((await read()).contexts, 0)
-      await tap('[data-act=settings]')
+      const speaker = page.locator('[data-act=sound]')
+      assert.equal(await speaker.getAttribute('aria-label'), '點擊開啟聲音')
+      assert(await speaker.evaluate((button) => button.classList.contains('audio-waiting')))
+      if (allow === 'touchend') await shot('tap-for-sound')
+      await tap('[data-act=sound]')
       try {
         await page.waitForFunction(() => window.soundProbe.peak > 0.001, null, { timeout: 12000 })
       } catch (error) {
@@ -205,25 +212,45 @@ await playTest(
       assert(result.attempts.includes(allow))
       assert.equal(result.attempts.length, result.primes)
       assert.equal(result.contexts, 1)
+      assert.deepEqual(result.sessions, ['playback'])
       assert.equal(result.songs, 1)
       assert.equal(result.type, 'playback')
+      await page.locator('[data-act=sound]:not(.audio-waiting)').waitFor()
+      assert.equal(await speaker.getAttribute('aria-label'), '音效')
+      assert.equal(await speaker.getAttribute('data-glyph'), 'sound')
       assert.equal(result.media + result.mediaTags, 0)
-      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+      // A resumable page transition keeps the live renderer. A permanent
+      // unload disposes its programs and cannot be followed by more frames.
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })))
       assert.equal((await read()).type, 'auto')
       console.log('Offline first tap', result)
     }
     await page.addInitScript(routeFailure)
+    // The very first graph can report running yet never render. A stopped
+    // device must release the session, then recover on one real speaker tap.
+    await page.goto(site + '?route=cold')
+    await ready()
+    await page.waitForFunction(() => routeProbe.closures === 1 && navigator.audioSession.type === 'auto')
+    await tap('[data-act=sound].audio-waiting')
+    await page.waitForFunction(() => routeProbe.peak > 0.001, null, { timeout: 12000 })
+    await page.locator('[data-act=sound]:not(.audio-waiting)').waitFor()
+    const cold = await page.evaluate(() => window.routeProbe)
+    assert.equal(cold.devices, 2)
+    assert.equal(cold.closures, 1)
+    assert.equal(cold.songs.filter(([device]) => device === 2).length, 1)
+    assert(cold.resumes.every(([, session]) => session === 'playback'))
+    console.log('Offline frozen cold start', cold)
     for (const kind of ['frozen', 'interrupted']) {
       await page.goto(site + '?route=' + kind)
       await ready()
       await tap('[data-act=settings]')
       await page.waitForFunction(() => routeProbe.songs.length === 1 && routeProbe.sprites === 1)
       await page.waitForTimeout(360)
-      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })))
       await page.waitForFunction(() => routeProbe.suspends === 1 && navigator.audioSession.type === 'auto')
       await page.evaluate(() => {
         routeProbe.failure = 'armed'
-        window.dispatchEvent(new Event('pageshow'))
+        window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
       })
       await page.waitForFunction(() => navigator.audioSession.type === 'auto', null, { timeout: 4000 })
       assert.equal(await page.evaluate(() => routeProbe.devices), 1)

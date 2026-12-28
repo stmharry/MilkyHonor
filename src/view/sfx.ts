@@ -125,6 +125,8 @@ export class Sfx {
   private needsVerify = false
   private stale = false
   private probe?: ReturnType<typeof setTimeout>
+  private probingResume = false
+  private allowRepair = true
   private resuming?: Promise<void>
   private attempted = -Infinity
   private primed = false
@@ -141,7 +143,11 @@ export class Sfx {
   private gateSeat?: Feedback | Vec
   private disposed = false
 
-  constructor(private readonly onStateChange?: () => void, private readonly duck?: Duck) {}
+  constructor(
+    private readonly onStateChange?: () => void,
+    private readonly duck?: Duck,
+    private readonly beforeOpen?: () => void,
+  ) {}
   get audible() {
     return this.volume > 0 && !this.stale && this.context?.state === 'running'
   }
@@ -156,7 +162,10 @@ export class Sfx {
     try {
       if (this.context?.state === 'closed') this.detach()
       if (!this.context) {
+        // Closing a stalled device can also reset the OS audio session.
+        this.beforeOpen?.()
         const ctx = (this.context = new AudioContext())
+        this.needsVerify = true
         this.output = ceiling(ctx, ctx.destination, 0.65, 0.94)
         this.master = ctx.createGain()
         this.master.gain.value = this.volume
@@ -193,23 +202,39 @@ export class Sfx {
   private cancelProbe() {
     clearTimeout(this.probe)
     this.probe = undefined
+    this.probingResume = false
   }
 
-  private verify(ctx: AudioContext, auto = true) {
-    if (!this.needsVerify || this.probe !== undefined || this.sleeping || this.stale) return
+  // A first decode can outlast the startup check. Recheck once when the
+  // source actually starts, using the same guard as after an interruption.
+  verifyPlayback(ctx: AudioContext) {
+    if (ctx === this.context && ctx.state === 'running') this.verify(ctx, true)
+  }
+
+  private verify(ctx: AudioContext, started = false) {
+    if ((!this.needsVerify && !started) || this.sleeping || this.stale) return
+    // Give a device which just finished resuming its entire render window.
+    if (this.probingResume && ctx.state === 'running') this.cancelProbe()
+    if (this.probe !== undefined) return
+    this.probingResume = ctx.state !== 'running'
     const start = ctx.currentTime
     this.probe = setTimeout(() => {
       this.probe = undefined
+      this.probingResume = false
       if (this.context !== ctx || this.sleeping || this.disposed || globalThis.document?.hidden) return
       // On iOS the state can be running with no render callbacks.
       if (ctx.state === 'running' && ctx.currentTime - start >= 0.01) {
+        const verified = this.needsVerify
         this.needsVerify = false
+        this.allowRepair = true
+        if (verified) this.onStateChange?.()
         return
       }
+      this.release()
       this.stale = true
       // Allow one immediate replacement while the gesture is still valid.
       // Otherwise the next real gesture will replace it synchronously.
-      if (auto && globalThis.navigator?.userActivation?.isActive) this.unlock(true)
+      if (this.allowRepair && globalThis.navigator?.userActivation?.isActive) this.unlock(true)
       else this.onStateChange?.()
     }, 300)
   }
@@ -219,19 +244,22 @@ export class Sfx {
     const replace = this.stale
     if (replace) {
       if (!gesture) return
-      this.release()
+      this.stale = false
     }
     this.prepare()
     const ctx = this.context
-    if (!ctx || !this.master || this.disposed) return
-    const suspended = ctx.state !== 'running'
-    if (replace) {
-      this.needsVerify = true
-      // Some engines dispatch statechange inside resume(). Arm this
-      // bounded follow-up first so it cannot trigger a replacement loop.
-      this.verify(ctx, false)
+    if (!ctx || !this.master || this.disposed) {
+      if (replace) {
+        this.stale = true
+        this.onStateChange?.()
+      }
+      return
     }
-    const retry = gesture && this.needsVerify
+    const suspended = ctx.state !== 'running'
+    // Never chain repairs, even if resume dispatches statechange inline or
+    // the clock stays at zero after a suspended replacement reports running.
+    if (replace) this.allowRepair = false
+    const retry = gesture && (this.needsVerify || ctx.currentTime === 0)
     if (gesture && (!this.primed || suspended || retry)) {
       try {
         const prime = ctx.createBufferSource()
@@ -254,7 +282,10 @@ export class Sfx {
           .resume()
           .then(() => {
             // Some WebKit builds resolve without a statechange notification.
-            if (this.context === ctx && ctx.state === 'running') this.onStateChange?.()
+            if (this.context === ctx && ctx.state === 'running') {
+              this.verify(ctx)
+              this.onStateChange?.()
+            }
           })
           .catch(() => {})
           .finally(() => {

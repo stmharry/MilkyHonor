@@ -133,7 +133,6 @@ function updateNotice(status: UpdateNotice, percent = 0) {
 }
 
 function start() {
-  const pollPads = watchPads(toast)
   // A TV invitation may sit on the standings all evening. Only pull in
   // Three.js and allocate its drawing buffer for a stage or live field.
   const query = new URL(location.href).searchParams
@@ -157,6 +156,7 @@ function start() {
     return surface
   }
   const sound = new Sound(!tv)
+  const pollPads = watchPads(toast, () => sound.unlock())
   let home: Home | undefined
   let meta: Meta
   let showcase: Showcase | undefined

@@ -22,7 +22,10 @@ export class PadUI {
   private lang = ''
   private next = 0
   game: PadFrame | null = null
-  constructor(private notice: (text: string) => void) {
+  constructor(
+    private notice: (text: string) => void,
+    private onPress?: () => void,
+  ) {
     this.badge.type = 'button'
     this.badge.className = 'pad-badge'
     this.badge.addEventListener('click', (e) => {
@@ -97,6 +100,15 @@ export class PadUI {
       return
     }
     this.next = 0
+    // PadReader filters held buttons and identity changes. A reconnect can
+    // reuse the same slot between polls, so skip that sample too.
+    if (!reconnect && pad.pressed.size) {
+      try {
+        this.onPress?.()
+      } catch {
+        // Audio activation may fail. Still deliver the input.
+      }
+    }
     const page = document.body.dataset.page || ''
     if (old?.identity !== pad.identity) {
       this.notice(

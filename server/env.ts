@@ -8,7 +8,7 @@ import type { Lang } from '../src/sim/types.ts'
 
 export const defaultFishModel = 's3-pro'
 export const defaultFishVoice = '93b2e60807e346c0ab19ead0cdec28f5'
-export const defaultFishCohost = '1593f893ae4943448d0123ed72b28524'
+export const defaultFishCohost = '959b9a533d984b9a92af0c101a92118f'
 
 export interface FishConfig {
   apiKey: string

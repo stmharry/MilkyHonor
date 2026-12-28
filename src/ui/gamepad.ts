@@ -9,7 +9,7 @@ export const currentPad = (): PadFrame | null => ui?.game ?? null
 export const hasMotor = () => ui?.motor ?? false
 export const vibratePad = (strength: number, duration: number) => ui?.pulse(strength, duration)
 
-export function watchPads(notice: (message: string) => void) {
+export function watchPads(notice: (message: string) => void, onPress?: () => void) {
   let loading = false,
     next = 0,
     blurred = false,
@@ -55,7 +55,7 @@ export function watchPads(notice: (message: string) => void) {
     void import('./pad-ui.ts')
       .then(
         ({ PadUI }) => {
-          ui = new PadUI(notice)
+          ui = new PadUI(notice, onPress)
         },
         () => {
           next = time + 5000

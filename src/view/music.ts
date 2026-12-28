@@ -149,6 +149,7 @@ export class Soundtrack {
   private gain?: GainNode
   private source?: AudioBufferSourceNode
   private pending?: AbortController
+  private warmup?: { id: Track; request: AbortController; bytes: Promise<ArrayBuffer | undefined> }
   private decoded?: { id: Recording; buffer: AudioBuffer }
   private ending?: Ending
   private introAt = 0
@@ -166,7 +167,24 @@ export class Soundtrack {
   private fallback?: Track
   private unavailable = new Set<Track>()
 
-  constructor(private choice: MusicMode = 'auto') {}
+  constructor(
+    private choice: MusicMode = 'auto',
+    private readonly onStarted?: (context: AudioContext) => void,
+  ) {}
+
+  // Only the first installed lobby recording can get a head start. Leave
+  // decoding and ownership of the audio session to the real playback path.
+  warm() {
+    const id = this.current.id
+    if (this.warmup || this.pending || this.decoded || this.mode !== 'lobby') return
+    if (isEnding(id) || !coreTracks.includes(id)) return
+    const request = new AbortController()
+    const timer = setTimeout(() => request.abort(), 5000)
+    const bytes = audioWait(recording(id, request.signal), request.signal)
+      .catch(() => undefined)
+      .finally(() => clearTimeout(timer))
+    this.warmup = { id, request, bytes }
+  }
   get selected() {
     return this.choice
   }
@@ -282,6 +300,10 @@ export class Soundtrack {
 
   private pause(transition = false, switching = false) {
     this.stopTail?.()
+    if (switching || this.pending) {
+      this.warmup?.request.abort()
+      this.warmup = undefined
+    }
     this.pending?.abort()
     this.pending = undefined
     if (!switching) this.decoding = undefined
@@ -406,7 +428,15 @@ export class Soundtrack {
     try {
       let buffer = this.decoded?.id === id ? this.decoded.buffer : undefined
       if (!buffer) {
-        const bytes = await audioWait(recording(id, signal), signal)
+        // A failed speculative fetch gets a normal attempt on demand.
+        let bytes: ArrayBuffer | undefined
+        if (this.warmup?.id === id) {
+          bytes = await this.warmup.bytes
+          signal.throwIfAborted()
+          if (ctx.state !== 'running') return
+          this.warmup = undefined
+        }
+        if (!bytes?.byteLength) bytes = await audioWait(recording(id, signal), signal)
         if (!bytes) throw Error('Music unavailable')
         // Keep ordinary skips serialized. Give a superseded native decode
         // a bounded grace period, never a lock on the next song.
@@ -420,6 +450,7 @@ export class Soundtrack {
           }
         }
         signal.throwIfAborted()
+        if (ctx.state !== 'running') return
         const decoding = ctx.decodeAudioData(bytes)
         this.decoding = decoding
         const clear = () => {
@@ -465,10 +496,16 @@ export class Soundtrack {
       this.source = source
       this.sounded = true
       this.failures = 0
-    } catch {
+    } catch (error) {
       if (this.pending !== request) return
       this.decoding = undefined
       this.pending = undefined
+      // The OS can interrupt a native decode before statechange arrives.
+      // Keep the same song eligible for the next running sync. A deadline
+      // on a running device still skips a hung decoder.
+      const interrupted = error instanceof Error &&
+        (error.name === 'InvalidStateError' || error.name === 'AbortError')
+      if (ctx.state !== 'running' || (!signal.aborted && interrupted)) return
       if (isEnding(id)) {
         this.ending = undefined
         this.load(true)
@@ -488,6 +525,7 @@ export class Soundtrack {
       clearTimeout(timeout)
       if (this.pending === request) this.pending = undefined
     }
+    this.onStarted?.(ctx)
     this.notify()
   }
 }

@@ -178,6 +178,28 @@ body[data-page='wardrobe'] #spot {
 .utility .round svg {
   width: 58%;
   height: 58%;
+  pointer-events: none;
+}
+button.audio-waiting {
+  position: relative;
+}
+button.audio-waiting::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border: 2px solid #86ffdc;
+  border-radius: 50%;
+  box-shadow: 0 0 7px #71f1d6a6;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.audio-waiting::after {
+    animation: audio-invite 1.35s ease-in-out infinite alternate;
+  }
+  @keyframes audio-invite {
+    from { opacity: 0.36; }
+    to { opacity: 1; }
+  }
 }
 .utility .locales {
   height: calc(var(--utility-size) + 2px);

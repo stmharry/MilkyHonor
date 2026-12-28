@@ -17,7 +17,7 @@ import type { Meta } from '../meta/index.ts'
 import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
 import { roster } from './roster.ts'
-import { lanes, portrait, roles } from './words.ts'
+import { enableSound, lanes, portrait, roles } from './words.ts'
 import { help, skills } from './dialog.ts'
 import { settings } from './settings.ts'
 import './home.css'
@@ -52,6 +52,7 @@ export class Home {
     if (!pool.includes(prefs.hero)) prefs.hero = 'frog'
     if (milestone < 2) prefs.mode = 'duel'
     this.lane = prefs.lane ?? heroes[prefs.hero].lanes[0]
+    sound.observeActivation(() => this.speaker())
     const tapBrand = boostTaps('home')
     host.addEventListener('pointerdown', (e) => {
       if (!(e.target instanceof Element) || !e.target.closest('.brand')) return
@@ -90,8 +91,8 @@ export class Home {
             this.hooks.play(this.options())
             break
           case 'sound':
-            this.sound.toggle()
-            this.draw()
+            this.sound.toggle(e)
+            this.speaker()
             break
           case 'help':
             help()
@@ -261,6 +262,20 @@ export class Home {
     savePrefs()
     this.draw()
   }
+  private speaker() {
+    const button = this.host.querySelector<HTMLButtonElement>('[data-act=sound]')
+    if (!button) return
+    const waiting = this.sound.waitingForGesture
+    const label = waiting ? tr(prefs.lang, enableSound) : tx(prefs.lang, '音效', 'Sound')
+    button.classList.toggle('audio-waiting', waiting)
+    button.title = label
+    button.setAttribute('aria-label', label)
+    const glyph = prefs.muted ? 'mute' : 'sound'
+    if (button.dataset.glyph !== glyph) {
+      button.dataset.glyph = glyph
+      button.innerHTML = icon(glyph)
+    }
+  }
   status() {
     const el = this.host.querySelector('.release')
     if (!el) return
@@ -308,7 +323,7 @@ export class Home {
       <nav class="utility">
         ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe">${icon('coin', 21)} ${this.profile.coins}</button>` : ''}
         <div class="locales" aria-label="Language">${(['tw', 'en', 'cn'] as const).map((k, i) => `<button data-lang="${k}" aria-pressed="${l === k}">${['繁', 'EN', '简'][i]}</button>`).join('')}</div>
-        ${round('sound', p.muted ? 'mute' : 'sound', t('音效', 'Sound'))}
+        <button class="round" data-act="sound"></button>
         ${round('help', 'help', t('戰場指南', 'Field guide', '战场指南'))}
         ${round('settings', 'settings', t('設定', 'Settings', '设置'))}
       </nav>
@@ -337,6 +352,7 @@ export class Home {
       ${entries(this.profile)}
       <div class="release"></div>
     `
+    this.speaker()
     this.status()
     this.roomBadge(this.roomCount)
     this.unwatch ??= observeRooms((count) => this.roomBadge(count), this.hooks.checkBuild)

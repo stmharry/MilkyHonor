@@ -209,7 +209,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
   }
   const mute = panel.querySelector<HTMLButtonElement>('[data-mute]')!
   mute.onchange = () => {
-    if (prefs.muted !== (mute.ariaChecked === 'true')) sound.toggle()
+    sound.setMuted(mute.ariaChecked === 'true')
   }
   const voices = panel.querySelector<HTMLButtonElement>('[data-hero-voices]')!
   voices.onchange = () => {
@@ -233,7 +233,7 @@ export function settings(surface: Surface, sound: Sound, leave?: () => void, onl
         prefs[input.dataset.level as 'music' | 'effects'] =
           Number(input.getAttribute('aria-valuenow')) / 100
         if (prefs.muted) {
-          sound.toggle()
+          sound.setMuted(false)
           mute.ariaChecked = 'false'
         }
         sound.sync()

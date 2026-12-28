@@ -106,7 +106,7 @@ export function mountMatch({
     toast,
   }
   const control = new Control(host, b, true),
-    hud = new Hud(host, b)
+    hud = new Hud(host, b, sound)
   const haptics = new Haptics()
   const gold = new GoldTrace()
   gold.observe(session.frame)

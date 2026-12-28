@@ -117,11 +117,11 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 奶氏家族點名歌 · Music
 
-**切回遊戲**　切到其他 App 時音樂會暫停。如果回來後仍然安靜，輕點一下畫面。遊戲會檢查音訊時鐘，必要時重新連接喇叭或耳機，接著從原處播放。
+**啟動與切換 App**　喇叭亮起時，點一下開啟聲音。手把按鍵也會嘗試啟動音訊，部分瀏覽器仍需要觸控或點擊。切到其他 App 時音樂會暫停。回來後若仍然安靜，輕點一下畫面即可從原處播放。
 
-**Returning to the game** · Music pauses when you switch apps. If the game stays silent after you return, tap once. The game checks the audio clock, reconnects the sound output if needed and resumes the song from your last position.
+**Starting and returning** · Tap the glowing speaker to enable sound. A controller press also requests playback, though some browsers still require a tap or click. Music pauses when you switch apps. If the game stays silent on return, tap once to resume where you left off.
 
-**切回游戏**　切换到其他应用时音乐会暂停。如果回来后仍然没有声音，轻点一下屏幕。游戏会检查音频时钟，必要时重新连接扬声器或耳机，接着从原处播放。
+**启动与切换应用**　扬声器亮起时，点一下开启声音。手柄按键也会尝试启动音频，部分浏览器仍需要触控或点击。切换到其他应用时音乐会暂停。回来后若仍然没有声音，轻点一下屏幕即可从原处播放。
 
 **結算樂**　水晶破裂時，勝方聽「全員凱旋」，敗方聽「雨中散會」。觀戰台會等到自己的畫面分出勝負。開頭的銅管或長號只響一次，之後循環播放點名歌。結算樂支援靜音與音量調整，再戰或回大廳便恢復原本選曲。
 
@@ -375,7 +375,7 @@ npm run dev
 - `npx playwright install webkit` and `npm run test:webkit` check all hero circles and the gallery in mobile WebKit at 393×852 and 852×393, plus the duel controls. These are browser emulations.
 - `npx playwright install chromium` installs the browser for `npm run test:browser` after a build. Set `CHROMIUM` to an existing executable if preferred.
 - `npm run test:finale` checks the 2.4-second winning sequence in an isolated browser fixture. It captures the overload, impact, aftermath and final panel for both players and spectators.
-- `npm run test:audio-start` blocks the first audio resume until touch release or click. It checks nonzero offline music output with no state-change event, no media element and a single audio context. Set `MOBILE_WEBKIT=1` for mobile WebKit. The hardware mute switch needs an actual device.
+- `npm run test:audio-start` checks offline audio after the first speaker tap, a frozen launch clock and two interrupted returns. It measures nonzero output and checks for duplicate songs. Set `MOBILE_WEBKIT=1` for mobile WebKit. The hardware mute switch needs an actual device.
 - `npm run test:sfx` checks all 45 [credited effects](docs/sound-credits.md), an offline byte range, synthesized sounds during load, and a full-volume ten-hero mix. `npm run test:music` checks all 14 tracks, rotation, lock, offline fallback and cached byte ranges. Set `MOBILE_WEBKIT=1` to repeat either run in mobile WebKit.
 - `npm run test:response` holds incoming packets in Chromium or mobile WebKit, checks first-paint audio and buttons in a real room, then releases the replies to check cooldowns and duplicate sounds. Run it after a build.
 - `npm run measure:deadlines` samples 240 live scheduler deadlines with two local player streams and eight bots. It reports lateness at the start of room processing, excluding simulation, transport and display time. Run `npm run measure:deadlines -- 600` for 30 seconds.

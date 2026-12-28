@@ -1,6 +1,7 @@
 import { tx } from '../i18n.ts'
 import { difficultyScaling } from '../sim/rules.ts'
 import type { ClassId, Difficulty, Lane, Lang, Mode, Spell, Words } from '../sim/types.ts'
+export const enableSound: Words = ['點擊開啟聲音', 'Tap to enable sound', '点击开启声音']
 export const roles: Record<ClassId, Words> = {
   fighter: ['戰士', 'Fighter', '战士'],
   tank: ['坦克', 'Tank', '坦克'],

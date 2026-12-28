@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.5.6 · 2026-12-28
+
+- 修正首次開啟 App 時背景音樂無聲的問題。喇叭亮起時，點一下就能開啟聲音。手把按鍵也會嘗試喚醒音訊。
+- 雙人播報的預設副播改用「新遊戲解說」，主播和自訂音色保持不變。
+- Fixed silent music at app launch. Tap the glowing speaker to enable sound. A fresh controller press also requests playback.
+- Fish Audio now uses the new game commentator as the default analyst. The lead and custom voices stay the same.
+- 修复首次打开应用时背景音乐无声的问题。扬声器亮起时，点一下就能开启声音。手柄按键也会尝试唤醒音频。
+- 双人播报的默认副播改用「新游戏解说」，主播和自定义音色保持不变。
+
 ## 2.5.5 · 2026-12-27
 
 - 進入大廳、選角、觀戰和戰場時，進度條會顯示載入階段與百分比。開戰前能看到英雄預熱數量，連線對戰會標明正在等候其他玩家。

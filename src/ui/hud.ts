@@ -4,7 +4,8 @@ import type { Frame, GameEvent, Signal, Unit } from '../sim/types.ts'
 import { LAUNCH_BANNER_SECONDS, openingGate } from '../sim/rules.ts'
 import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
-import { lanes } from './words.ts'
+import { enableSound, lanes } from './words.ts'
+import type { Sound } from '../view/audio.ts'
 import { announcements, objectives } from './hud/events.ts'
 import { clock, displayName, label, portrait } from './hud/markup.ts'
 import { Clarity } from './hud/clarity.ts'
@@ -56,10 +57,12 @@ export class Hud {
   private titles: Record<Panel, string>
   private previousFocus?: HTMLElement
   private tapClock = boostTaps('clock')
+  private stopObservingAudio: () => void
 
   constructor(
     host: HTMLElement,
     private b: Bridge,
+    sound: Sound,
   ) {
     const l = b.lang
     this.titles = {
@@ -87,6 +90,7 @@ export class Hud {
         <span>${icon('sword', 16)}<strong></strong></span>
       </button>
       <div class="mh-tools">
+        <button hidden class="audio-waiting" data-enable-sound title="${tr(l, enableSound)}" aria-label="${tr(l, enableSound)}">${icon('sound', 23)}</button>
         <button data-open="skills" title="${this.titles.skills}" aria-label="${this.titles.skills}">${icon('info', 23)}</button>
         <button data-menu="1" title="${settings}" aria-label="${settings}">${icon('settings', 23)}</button>
       </div>
@@ -106,6 +110,10 @@ export class Hud {
         </section>
       </div>`
     this.panel = this.get('.mh-content')
+    const speaker = this.get('[data-enable-sound]')
+    this.stopObservingAudio = sound.observeActivation(() => {
+      speaker.hidden = !sound.waitingForGesture
+    })
     this.get('.mh-score time').classList.toggle('is-armed', armed())
     const send = (signal: Signal) => {
       const f = b.frame()
@@ -527,6 +535,7 @@ export class Hud {
   }
 
   dispose() {
+    this.stopObservingAudio()
     this.close()
     this.map.dispose()
     this.signals.dispose()

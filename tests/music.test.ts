@@ -295,6 +295,7 @@ test('iOS pagehide without pageshow, stalled interruption and closed context rec
   dispatch('touchend')
   await flush()
   const ctx = contexts[0]
+  assert.equal(ctx.resumes, 1, 'prime and resume even an initially running clock')
   assert(sound.music.current.playing)
   ctx.currentTime += 7
   dispatch('pagehide')
@@ -313,12 +314,12 @@ test('iOS pagehide without pageshow, stalled interruption and closed context rec
   ctx.change('interrupted')
   ctx.stalled = true
   dispatch('focus')
-  assert.equal(ctx.resumes, 1)
+  assert.equal(ctx.resumes, 2)
   assert(!sound.music.current.playing)
   ctx.stalled = false
   dispatch('click')
   await flush()
-  assert.equal(ctx.resumes, 2)
+  assert.equal(ctx.resumes, 3)
   assert(sound.music.current.playing)
   ctx.change('suspended')
   dispatch('pointerdown')
@@ -529,6 +530,7 @@ function coldStart(t: TestContext, policy = 'disallowed', protectedSession = fal
 
 for (const gesture of ['touchend', 'click', 'pointerup', 'keydown']) {
   test('a stalled pointerdown does not consume ' + gesture + ' activation 50 ms later', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
     const { contexts, session, send } = coldStart(t)
     const sound = new Sound()
     assert.equal(contexts.length, 0)
@@ -545,6 +547,8 @@ for (const gesture of ['touchend', 'click', 'pointerup', 'keydown']) {
     assert.equal(session.type, 'playback')
     assert(sound.music.current.playing)
     assert.equal(ctx.last.buffer?.duration, 35)
+    ctx.currentTime += 0.2
+    t.mock.timers.tick(300)
     send('click', true)
     await flush()
     assert.equal(contexts.length, 1)
@@ -924,7 +928,7 @@ test('hide suspends once, clears a frozen fade and lets a healthy clock keep one
   send('pageshow')
   send('pointerdown')
   await flush()
-  assert.deepEqual(order, ['open playback', 'resume playback', 'resume playback'])
+  assert.deepEqual(order, ['open playback', 'resume playback', 'resume playback', 'resume playback'])
   assert.equal(master.gain.value, prefs.effects)
   assert.equal(master.removed.at(-1), first.currentTime)
   assert(first.sources.at(-1)?.buffer?.duration === 0, 'prime even if already running')
@@ -932,7 +936,7 @@ test('hide suspends once, clears a frozen fade and lets a healthy clock keep one
   t.mock.timers.tick(301)
   send('click')
   assert.equal(contexts.length, 1)
-  assert.equal(first.resumes, 2)
+  assert.equal(first.resumes, 3)
   assert.equal(first.closes, 0)
   assert.equal(sound.music.current.playing, true)
   assert.deepEqual(
@@ -1035,13 +1039,13 @@ test('one automatic repair during activation, with no recycling loop if both clo
   assert.equal(contexts.length, 3)
 })
 
-test('muting cancels the current probe and unmuting replaces a known stale context', async (t) => {
+test('explicit mute in Settings still works when the speaker would unlock a stale context', async (t) => {
   const { contexts, sound, send, session } = interruptedDevice(t)
   await flush()
   send('pagehide')
   send('pageshow')
   t.mock.timers.tick(301)
-  sound.toggle()
+  sound.setMuted(true)
   t.mock.timers.tick(1000)
   assert.equal(session.type, 'ambient')
   assert.equal(contexts.length, 1)
@@ -1082,4 +1086,207 @@ test('a hung native decoder cannot block a skip or the next track after the deco
   await flush()
   assert(player.current.playing)
   assert.equal(ctx.sources.length, 1)
+})
+
+function coldClock(t: TestContext, { fine = false, pending = false } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let elapsed = 0
+  t.mock.method(performance, 'now', () => elapsed)
+  const window = Object.assign(new EventTarget(), {
+    matchMedia: (query: string) => ({ matches: fine && /pointer:\s*fine/.test(query) }),
+  })
+  const session = { type: 'ambient' }
+  const activation = { hasBeenActive: false, isActive: false }
+  const contexts: Device[] = []
+  class Device extends Context {
+    currentTime = 0
+    openedWith = session.type
+    stalled = pending
+    primes = 0
+    constructor() {
+      super()
+      contexts.push(this)
+    }
+    async suspend() {
+      this.change('suspended')
+    }
+    createBufferSource() {
+      const source = super.createBufferSource()
+      const start = source.start.bind(source)
+      source.start = (when, offset) => {
+        if (source.buffer?.duration === 0) this.primes++
+        start(when, offset)
+      }
+      return source
+    }
+    get songs() {
+      return this.sources.filter((s) => s.buffer?.duration === 35 && !s.stopped)
+    }
+  }
+  for (const [key, value] of Object.entries({
+    window,
+    document: Object.assign(new EventTarget(), { hidden: false }),
+    navigator: { audioSession: session, userActivation: activation },
+    AudioContext: Device,
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key)
+    Object.defineProperty(globalThis, key, { configurable: true, value })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, key, original)
+      else Reflect.deleteProperty(globalThis, key)
+    })
+  }
+  const original = { ...prefs }
+  Object.assign(prefs, { muted: false, music: 0.5, effects: 0.7 })
+  t.after(() => Object.assign(prefs, original))
+  t.mock.method(globalThis, 'fetch', async (url: string) =>
+    url.includes('sprite') ? new Response(null, { status: 503 }) : new Response('mp3'))
+  const sound = new Sound()
+  t.after(() => sound.effects.dispose())
+  return {
+    sound, contexts, session, activation,
+    gesture(event: string) {
+      activation.hasBeenActive = activation.isActive = true
+      window.dispatchEvent(new Event(event))
+      activation.isActive = false
+    },
+    tick(ms: number) {
+      elapsed += ms
+      t.mock.timers.tick(ms)
+    },
+  }
+}
+
+test('cold start with a fine pointer and unknown autoplay policy waits for activation', async (t) => {
+  const { sound, contexts, session, gesture } = coldClock(t, { fine: true })
+  sound.play(false)
+  await flush()
+  assert.equal(contexts.length, 0)
+  assert.equal(session.type, 'ambient')
+  assert.equal(sound.music.current.playing, false)
+  assert.equal(sound.waitingForGesture, true)
+  gesture('click')
+  assert.equal(contexts[0].openedWith, 'playback')
+  await flush()
+})
+
+test('cold running clock frozen at zero is replaced on the next gesture after 300 ms', async (t) => {
+  const { sound, contexts, gesture, tick } = coldClock(t)
+  gesture('pointerdown')
+  await flush()
+  const first = contexts[0]
+  assert.equal(first.openedWith, 'playback')
+  assert.equal(first.state, 'running')
+  assert.equal(first.currentTime, 0)
+  tick(299)
+  assert.equal(sound.effects.needsGesture, false)
+  tick(1)
+  assert.equal(sound.effects.needsGesture, true)
+  assert.equal(sound.waitingForGesture, true)
+  assert.equal(contexts.length, 1)
+  gesture('touchend')
+  assert.equal(contexts.length, 2)
+  const fresh = contexts[1]
+  assert.equal(fresh.openedWith, 'playback')
+  assert.equal(first.state, 'closed')
+  fresh.currentTime += 0.2
+  await flush()
+  tick(300)
+  assert.equal(sound.effects.voiceBus()?.context, fresh)
+  assert.equal(sound.effects.needsGesture, false)
+  assert.equal(sound.waitingForGesture, false)
+  assert.equal(first.songs.length, 0)
+  assert.equal(fresh.songs.length, 1)
+  assert.equal(sound.music.current.playing, true)
+})
+
+test('a slow first decode rechecks the clock when playback actually starts', async (t) => {
+  const { sound, contexts, gesture, tick } = coldClock(t)
+  gesture('keydown')
+  const ctx = contexts[0]
+  let finish!: () => void
+  ctx.decodeAudioData = () => new Promise((resolve) => {
+    finish = () => resolve({ duration: 35 })
+  })
+  await flush()
+  ctx.currentTime = 0.2
+  tick(301)
+  assert.equal(ctx.songs.length, 0)
+  finish()
+  await flush()
+  assert.equal(ctx.songs.length, 1)
+  tick(300)
+  assert.equal(sound.waitingForGesture, true)
+  assert.equal(ctx.state, 'closed')
+  assert.equal(ctx.songs.length, 0)
+  gesture('click')
+  await flush()
+  assert.equal(contexts[1].songs.length, 1)
+})
+
+test('automatic cold repair reclaims the session before opening the replacement and stops after one retry', async (t) => {
+  const { contexts, session, activation, gesture, tick } = coldClock(t)
+  gesture('pointerdown')
+  await flush()
+  activation.isActive = true
+  session.type = 'ambient'
+  tick(300)
+  await flush()
+  assert.equal(contexts[1].openedWith, 'playback')
+  tick(1800)
+  assert.equal(contexts.length, 2)
+  assert.equal(contexts[1].state, 'closed')
+  assert.equal(session.type, 'ambient')
+})
+
+for (const gesture of ['touchend', 'click', 'pointerup', 'keydown']) {
+  test('cold ' + gesture + ' retries a silent running pointerdown with resume still pending', async (t) => {
+    const { sound, contexts, gesture: send, tick } = coldClock(t, { pending: true })
+    send('pointerdown')
+    const ctx = contexts[0]
+    assert.equal(ctx.state, 'running')
+    assert.equal(ctx.resumes, 1)
+    assert.equal(ctx.primes, 1)
+    await flush()
+    tick(50)
+    assert.equal(ctx.currentTime, 0)
+    ctx.stalled = false
+    send(gesture)
+    assert.equal(ctx.resumes, 2)
+    assert.equal(ctx.primes, 2)
+    ctx.currentTime += 0.15
+    await flush()
+    tick(300)
+    assert.equal(contexts.length, 1)
+    assert.equal(ctx.songs.length, 1)
+    assert.equal(sound.waitingForGesture, false)
+  })
+}
+
+test('cold speaker toggle unlocks first, then mutes and resumes a live song', async (t) => {
+  const { sound, contexts, session, tick } = coldClock(t)
+  assert.equal(sound.waitingForGesture, true)
+  sound.toggle()
+  assert.equal(prefs.muted, false)
+  const ctx = contexts[0]
+  assert.equal(ctx.openedWith, 'playback')
+  await flush()
+  ctx.currentTime += 0.2
+  tick(300)
+  assert.equal(sound.waitingForGesture, false)
+  assert.equal(ctx.songs.length, 1)
+  sound.toggle()
+  assert.equal(prefs.muted, true)
+  assert.equal(sound.waitingForGesture, false)
+  assert.equal(session.type, 'ambient')
+  assert.equal(ctx.songs.length, 0)
+  sound.toggle()
+  await flush()
+  ctx.currentTime += 0.2
+  tick(300)
+  assert.equal(prefs.muted, false)
+  assert.equal(session.type, 'playback')
+  assert.equal(sound.waitingForGesture, false)
+  assert.equal(ctx.songs.length, 1)
+  assert.equal(ctx.songs[0].offset, 0.2)
 })

@@ -12,36 +12,40 @@ type AudioNavigator = Navigator & {
 function mayAutoplay() {
   try {
     const nav = navigator as AudioNavigator
-    const policy = nav.getAutoplayPolicy?.('audiocontext')
-    if (policy) return policy === 'allowed'
-    return nav.userActivation?.hasBeenActive || window.matchMedia?.('(any-pointer: fine)').matches
+    return nav.userActivation?.hasBeenActive || nav.getAutoplayPolicy?.('audiocontext') === 'allowed'
   } catch {
     return false
   }
 }
 
 export class Sound {
-  readonly music = new Soundtrack(prefs.musicMode)
-  readonly effects = new Sfx(() => this.sync(), this.music.duck)
+  readonly music = new Soundtrack(prefs.musicMode, (ctx) => this.effects.verifyPlayback(ctx))
+  readonly effects = new Sfx(
+    () => this.sync(),
+    this.music.duck,
+    () => this.playback(true),
+  )
   readonly heroes = new HeroVoices(() => this.effects.voiceBus(), this.music.duck)
   private unlocked = false
   private away = false
   private claimed?: { session: PlaybackSession; previous: string }
+  private listeners = new Set<() => void>()
+  private waiting = false
+  private enabling = new WeakSet<Event>()
   constructor(autoplay = true) {
-    // A standalone iOS app can receive pagehide without a matching pageshow.
-    // A visible document or fresh gesture independently ends that absence.
-    const foreground = (gesture: boolean) => {
-      this.away = false
-      if (!prefs.muted && !document.hidden) {
-        if (gesture) this.unlocked = true
-        if (this.unlocked && (gesture || !this.effects.needsGesture)) {
-          this.playback(prefs.music > 0 || prefs.effects > 0)
-          this.effects.unlock(gesture)
-        }
+    // The capture listener can unlock on pointerdown, before the same tap
+    // reaches the speaker's click handler. Preserve the original intent.
+    let firstPress: EventTarget | null = null
+    const unlock = (event: Event) => {
+      if (event.type === 'pointerdown' || (event.type === 'keydown' && !(event as KeyboardEvent).repeat))
+        firstPress = null
+      if (this.waitingForGesture) firstPress = event.target
+      if (event.type === 'click') {
+        if (firstPress && event.target === firstPress) this.enabling.add(event)
+        firstPress = null
       }
-      this.sync()
+      this.unlock()
     }
-    const unlock = () => foreground(true)
     for (const event of ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click'])
       window.addEventListener(event, unlock, { capture: true, passive: true })
     window.addEventListener('online', () => this.music.retry())
@@ -49,11 +53,42 @@ export class Sound {
       this.away = true
       this.sync()
     })
-    for (const event of ['pageshow', 'focus']) window.addEventListener(event, () => foreground(false))
-    document.addEventListener('visibilitychange', () => (document.hidden ? this.sync() : foreground(false)))
-    if (autoplay && !prefs.muted && prefs.music && !document.hidden && mayAutoplay()) {
-      this.playback(true)
-      this.effects.unlock(false)
+    for (const event of ['pageshow', 'focus']) window.addEventListener(event, () => this.unlock(false))
+    document.addEventListener('visibilitychange', () =>
+      document.hidden ? this.sync() : this.unlock(false),
+    )
+    if (autoplay && !prefs.muted && prefs.music && !document.hidden) {
+      this.music.warm()
+      if (mayAutoplay()) {
+        this.playback(true)
+        this.effects.unlock(false)
+      }
+    }
+    this.sync()
+  }
+  get waitingForGesture() {
+    const ctx = this.effects.voiceBus()?.context
+    return (
+      !prefs.muted &&
+      !this.away &&
+      !document.hidden &&
+      (prefs.music > 0 || prefs.effects > 0) &&
+      (!this.unlocked || this.effects.needsGesture || ctx?.state !== 'running' || ctx.currentTime === 0)
+    )
+  }
+  observeActivation(listener: () => void) {
+    this.listeners.add(listener)
+    listener()
+    return () => this.listeners.delete(listener)
+  }
+  unlock(gesture = true) {
+    // Standalone iOS can deliver pagehide without a matching pageshow.
+    this.away = false
+    if (!prefs.muted && !document.hidden && (prefs.music > 0 || prefs.effects > 0)) {
+      if (gesture || (this.unlocked && !this.effects.needsGesture)) {
+        this.playback(true)
+        this.effects.unlock(gesture)
+      }
     }
     this.sync()
   }
@@ -87,19 +122,25 @@ export class Sound {
     this.heroes.setEnabled(prefs.heroVoices && !quiet && prefs.effects > 0 && !!bus)
     this.music.sync(!quiet && this.unlocked ? prefs.music : 0, bus?.context, bus?.output)
     if (quiet) this.effects.suspend()
+    const waiting = this.waitingForGesture
+    if (waiting !== this.waiting) {
+      this.waiting = waiting
+      for (const listener of this.listeners) listener()
+    }
   }
   play(battle: boolean) {
     this.heroes.reset()
     this.music.select(battle)
     this.sync()
   }
-  toggle() {
-    prefs.muted = !prefs.muted
-    if (!prefs.muted && !document.hidden && !this.away) {
-      this.unlocked = true
-      this.playback(prefs.music > 0 || prefs.effects > 0)
-      this.effects.unlock()
-    }
-    this.sync()
+  setMuted(muted: boolean) {
+    prefs.muted = muted
+    if (muted || document.hidden || this.away) this.sync()
+    else this.unlock()
+  }
+  toggle(event?: Event) {
+    if (event && this.enabling.has(event)) return
+    if (this.waitingForGesture) return this.unlock()
+    this.setMuted(!prefs.muted)
   }
 }
