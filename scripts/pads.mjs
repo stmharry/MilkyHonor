@@ -110,16 +110,27 @@ await playTest(
     assert.match(await text('#toast'), /Joy-Con/)
     const current = () => value('#menu', 'hero')
     const first = await current()
-    assert.ok(first)
-    await move('#menu .hero-peek[data-step="1"]')
-    assert.equal(await current(), first, 'moving focus must not activate the next hero')
+    assert.equal(first, 'frog')
+    const center = '#menu .hero-reel [data-step="0"]'
+    await move(center)
+    assert.equal(await current(), first, 'moving focus must not change the hero')
+    const slot = await page.locator(center).elementHandle()
+    await slot.evaluate((node) => {
+      node.addEventListener('click', () => (window.poseClicked = true), { once: true })
+    })
     await press(A)
-    await wait('#menu .hero-peek[data-step="1"][data-pad-focus]')
-    assert.notEqual(await current(), first)
-    await move('#menu .hero-peek[data-step="-1"]')
-    await press(A)
-    await wait('#menu .hero-peek[data-step="-1"][data-pad-focus]')
-    assert.equal(await current(), first)
+    assert.ok(await page.evaluate(() => window.poseClicked), 'A activates the center pose')
+    assert.equal(await current(), first, 'posing keeps the selected hero')
+    for (const [direction, hero] of [
+      [14, 'mai'],
+      [15, 'frog'],
+    ]) {
+      await press(direction)
+      await wait(`${center}[data-reel-hero="${hero}"][data-pad-focus]:focus`)
+      assert.equal(await current(), hero)
+      assert.ok(await slot.evaluate((node) => node === document.activeElement), 'keep the same center button')
+    }
+    await slot.dispose()
     await shot('home')
     await checkBadge('home')
     await tap('.pad-badge')

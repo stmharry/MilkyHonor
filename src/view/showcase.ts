@@ -5,9 +5,14 @@ import { daylight, release, shadowTexture, type Surface } from './surface.ts'
 const tau = Math.PI * 2
 // Keep the hero near the gallery's 2.7 world units for the skin shader.
 const stageHeight = 3.2
+const homeLift = 0.1
+const homeAir = 0.13
 const cameraY = 2.83,
   cameraZ = 13
-const tilt = Math.atan2(cameraY, cameraZ)
+// A slightly lower lens keeps the forward ears and far paws in a shorter
+// depth range on Home. The wardrobe and draft keep their own viewpoint.
+const homeCameraY = 1.44
+const tilt = Math.atan2(homeCameraY, cameraZ)
 const up = Math.cos(tilt),
   depth = Math.sin(tilt)
 // Curved tails extend past the right shoulder in the original gallery.
@@ -37,18 +42,28 @@ for (let i = 0; i < 16; i++) {
     z = Math.sin((i * tau) / 16)
   directions.push(new T.Vector3(x, 0, z))
   if (i % 2 === 0) {
-    directions.push(new T.Vector3(x, 1, z), new T.Vector3(x, -1, z), new T.Vector3(x * depth, up, z * depth))
+    directions.push(
+      new T.Vector3(x, 1, z),
+      new T.Vector3(x, -1, z),
+      new T.Vector3(x * depth, up, z * depth),
+      new T.Vector3(x * depth, -up, z * depth),
+    )
   }
 }
 
 // Keep the outside points of each joint, including the moving ears, paws and
-// tail. Only these vertices need skinning on the CPU while turning the model.
+// tail. Skin just these vertices when sampling the mounted hero and look.
+const outlineIndices = new WeakMap<T.BufferGeometry, number[]>()
 function outline(root: T.Group) {
-  const point = new T.Vector3(),
-    bounds = new T.Box3()
+  const point = new T.Vector3()
   const parts: { mesh: T.Mesh; indices: number[] }[] = []
   root.traverseVisible((mesh) => {
     if (!(mesh instanceof T.Mesh)) return
+    const cached = outlineIndices.get(mesh.geometry)
+    if (cached) {
+      parts.push({ mesh, indices: cached })
+      return
+    }
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes
     const scores: number[] = [],
       tips: number[] = []
@@ -69,20 +84,89 @@ function outline(root: T.Group) {
         }
       }
     }
-    parts.push({ mesh, indices: [...new Set(tips.filter(Number.isFinite))] })
+    const indices = [...new Set(tips.filter(Number.isFinite))]
+    outlineIndices.set(mesh.geometry, indices)
+    parts.push({ mesh, indices })
   })
-  return () => {
-    root.updateMatrixWorld(true)
-    bounds.makeEmpty()
+  return parts
+}
+
+// Sample the rig before its first Home paint. Rotation about Y sweeps each
+// point through ±radius horizontally and ±depth * radius vertically.
+function homeEnvelope(actor: Actor, pose: (punch: number) => Pose) {
+  const parts = outline(actor.root)
+  const point = new T.Vector3()
+  const bounds = new T.Box3()
+  const points: number[] = []
+  function sample(dt: number, punch: number, look: number) {
+    actor.animate(dt, { ...pose(punch), look })
+    actor.root.updateMatrixWorld(true)
     for (const { mesh, indices } of parts) {
       for (const i of indices) {
         mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld)
-        point.y = up * point.y - depth * point.z
         bounds.expandByPoint(point)
+        points.push(point.x, point.y, point.z, punch)
       }
     }
-    return bounds
   }
+  // Cover the long idle cycles, both head turns and the extended limbs
+  // during a salute. Settle back into the gallery stance before rendering.
+  for (let i = 0; i < 16; i++) sample(0.36, 0, i % 2 ? 0.09 : -0.09)
+  for (const look of [-0.09, 0.09]) {
+    for (const punch of [0.5, 0.87, 1, 0.7, 0.3]) sample(0.07, punch, look)
+    sample(0.87, 0, 0)
+  }
+
+  // Balance long tails and reaching paws around a fixed turntable axis.
+  // Limit the offset so the feet stay near the center of the mosaic.
+  const pivot = bounds.getCenter(new T.Vector3())
+  pivot.y = 0
+  // Refine the turntable center to balance the longest diagonal, too.
+  for (let i = 0; i < 10; i++) {
+    let x = 0,
+      z = 0,
+      far = 0
+    for (let k = 0; k < points.length; k += 4) {
+      const dx = points[k] - pivot.x,
+        dz = points[k + 2] - pivot.z
+      const d = dx * dx + dz * dz
+      if (d > far) {
+        far = d
+        x = dx
+        z = dz
+      }
+    }
+    let low = far
+    for (let k = 0; k < points.length; k += 4)
+      low = Math.min(low, (points[k] - pivot.x) * x + (points[k + 2] - pivot.z) * z)
+    const t = (far + low) / (2 * far)
+    if (t < 0.001) break
+    pivot.x += x * t
+    pivot.z += z * t
+  }
+  pivot.clampLength(0, bounds.max.y * 0.22)
+  let radius = 0,
+    idle = 0,
+    salute = 0,
+    below = 0
+  for (let i = 0; i < points.length; i += 4) {
+    const x = points[i] - pivot.x,
+      z = points[i + 2] - pivot.z
+    const r = Math.sqrt(x * x + z * z)
+    const y = points[i + 1] * up
+    radius = Math.max(radius, r)
+    below = Math.max(below, depth * r - y)
+    if (points[i + 3]) salute = Math.max(salute, y + depth * r)
+    else idle = Math.max(idle, y + depth * r)
+  }
+  // Rigid corners on the frame and hats swing farther than soft limbs
+  // between pose samples. Preserve that clearance through a full turn.
+  if (actor.accessories.length) {
+    radius *= actor.accessories.some((piece) => piece.name === 'frame') ? 1.065 : 1.025
+    idle *= 1.016
+    salute *= 1.016
+  }
+  return { pivot, radius, idle, salute, below }
 }
 
 function mosaic() {
@@ -227,11 +311,9 @@ export class Showcase {
   private anchor: HTMLElement
   private observer: ResizeObserver
   private heroGroup = new T.Group()
-  private silhouette?: ReturnType<typeof outline>
-  private idle = new T.Box3()
+  private envelope?: ReturnType<typeof homeEnvelope>
   private homeWidth = 0
-  private topMargin = 0
-  private feet = 0
+  private homeScale = 1
   private reduced = matchMedia('(prefers-reduced-motion: reduce)')
   private entry = 0
   private direction = 0
@@ -348,83 +430,85 @@ export class Showcase {
   show(id: HeroId, look: Look = {}, direction = 0) {
     this.onScreen = true
     this.dirty = true
-    const stamp = [id, look.skin ?? 'classic', look.head, look.face, look.back].join('|')
-    if (stamp === this.stamp) return
     const page = document.body.dataset.page
+    const seatedCape = page === 'home' && look.back === 'cape' && (id === 'dog' || id === 'mai')
+    const stamp = [id, look.skin ?? 'classic', look.head, look.face, look.back, seatedCape].join('|')
+    if (stamp === this.stamp) return
     const keepAngle = this.id === id && page === 'wardrobe'
     this.direction = page === 'home' && this.id !== id && !this.reduced.matches ? Math.sign(direction) : 0
     this.dissolve()
     this.entry = this.time
-    this.silhouette = undefined
+    this.envelope = undefined
     this.stamp = stamp
     this.actor?.dispose()
     this.id = id
     const actor = (this.actor = makeActor(id, look))
+    // The dogs sit upright on Home. Raise the clasp on the broader back
+    // and shorten the drape so the hem clears the podium and hind paws.
+    if (seatedCape) {
+      const cape = actor.accessories.find((piece) => piece.name === 'cape')!
+      if (id === 'dog') cape.position.y += 0.115
+      cape.scale.set(1, 0.6, 0.83)
+    }
     if (!keepAngle) this.yaw = page === 'home' ? (homeYaw[id] ?? 0.18) : id === 'sigma' ? -0.22 : 0.18
     this.throwSpeed = 0
     this.strike = -10
-    for (let i = 0; i < 28; i++) actor.animate(1 / 30, this.pose())
+    for (let i = 0; i < 28; i++) actor.animate(1 / 30, this.pose(0, page === 'home'))
     actor.root.updateMatrixWorld(true)
     const size = new T.Box3().setFromObject(actor.root, true).getSize(new T.Vector3())
     const factor = Math.min(2.7 / actor.height, 3.18 / Math.max(size.x, size.z * 0.94))
     actor.root.scale.setScalar(factor)
     this.heroGroup.add(actor.root)
   }
-  // Use fractions of the Home stage height for the fit. Size the mosaic
-  // from the idle silhouette and keep it fixed throughout a turn.
+  // All dimensions are fractions of the Home stage height. Resizing only
+  // refits the cached envelope, even in the middle of a spin or salute.
   private homeStage(width: number) {
     this.homeWidth = width
-    if (!this.silhouette) {
-      this.heroGroup.rotation.y = this.yaw
-      this.silhouette = outline(this.heroGroup)
-      this.idle.copy(this.silhouette())
+    const actor = this.actor!
+    if (!this.envelope) {
+      this.heroGroup.rotation.y = 0
+      actor.root.position.set(0, 0, 0)
+      this.heroGroup.updateMatrixWorld(true)
+      this.envelope = homeEnvelope(actor, (punch) => this.pose(punch))
     }
-    const aspect = (this.idle.max.x - this.idle.min.x) / this.idle.max.y
+    const { pivot, radius, idle, salute, below } = this.envelope
+    actor.root.position.copy(pivot).negate()
     const paws = this.id === 'cat' ? 1.16 : this.id === 'dog' || this.id === 'mai' ? 1.05 : 0.7
-    const diameter = Math.max(paws, Math.min(aspect * 1.15, 1))
+    const diameter = Math.max(paws, Math.min((2 * radius) / idle, 1))
     const rim = Math.min(width * 0.96, diameter) / 4.26
-    const base = diameter / 4.26
+
     // A shallow plinth keeps the same footprint under a taller figure on phones.
     const upright = this.surface.height > this.surface.width
-    const drop = base * (upright ? 0.18 : 0.24)
-    const run = base * (upright ? 0.84 : 1)
-    this.topMargin = upright ? 0.028 : 0.06
+    const drop = rim * (upright ? 0.15 : 0.32)
+    const run = rim
     this.dais.root.scale.set(rim, drop, run).multiplyScalar(stageHeight)
-    // Project the last gold lip and tapered base below the feet. Raise
-    // width-limited figures just enough to balance the space above them.
-    const floor = (upright ? 0.992 : 0.98) - (1.64 * up * drop + 1.1 * depth * run)
-    this.feet = Math.min(floor, 0.48 + (width * 0.445) / aspect)
-    return this.feet
-  }
-  private fitHome(air: number) {
-    const group = this.heroGroup
-    group.scale.setScalar(1)
-    group.position.set(0, 0, 0)
-    const { min, max } = this.silhouette!()
-    const width = this.homeWidth
-    const lift = air * 0.1
-    // Cat's front paws flare out near the rim. Leave an extra margin
-    // for the frogs' stretching fists at the peak of a salute.
-    const reach = this.id === 'frog' || this.id === 'powder' ? air * 0.1 : 0
-    const edge = width * (this.id === 'cat' ? 0.415 : this.id === 'bean' ? 0.482 : 0.455 - reach)
-    // Keep the idle scale until a turn or salute needs the extra margin.
-    // Limit lateral correction so the feet stay on the mosaic.
+    // The gold lip can project below the tapered base on a shallow plinth.
+    const pedestal = Math.max(1.64 * up * drop + 1.1 * depth * run, 0.53 * up * drop + 2.05 * depth * run)
+    const top = upright ? 0.016 : 0.04
+    const bottom = 0.993
+    const room = bottom - top
+    const lift = homeAir * homeLift
+    // Fit both the tapered base and the lowest possible toe or tail.
     const scale = Math.min(
-      (this.feet - this.topMargin) / this.idle.max.y,
-      (width * (this.id === 'bean' ? 0.954 : 0.89)) / (this.idle.max.x - this.idle.min.x),
-      (this.feet - Math.min(this.topMargin, 0.03) - lift) / max.y,
-      (2 * edge) / (max.x - min.x),
-      (edge + width * 0.14) / Math.max(max.x, -min.x),
+      (width * 0.477) / radius,
+      (room - pedestal) / idle,
+      (room - pedestal - lift) / salute,
+      room / (idle + below),
+      (room - lift) / (salute + below),
     )
-    const center = -(this.idle.min.x + this.idle.max.x) * 0.5 * scale
-    const x = T.MathUtils.clamp(center, -edge - min.x * scale, edge - max.x * scale)
+    this.homeScale = scale * stageHeight
+    this.heroGroup.scale.setScalar(this.homeScale)
+    // Center width-limited figures together with their pedestal.
+    const headroom = Math.max(idle * scale, salute * scale + lift)
+    const footroom = Math.max(pedestal, below * scale)
+    return (top + headroom + bottom - footroom) / 2
+  }
+  private slideHome() {
     const t = (this.time - this.entry) / 0.24
     if (t >= 1 || this.reduced.matches) this.direction = 0
     const slide = this.direction ? (1 - t) ** 3 : 0
-    const zoom = 1 - slide * 0.11
-    group.scale.setScalar(scale * zoom * stageHeight)
-    const offset = this.direction * slide * Math.min(width, 1) * 0.065
-    group.position.set(x * zoom + offset, lift, 0).multiplyScalar(stageHeight)
+    this.heroGroup.scale.setScalar(this.homeScale * (1 - slide * 0.11))
+    this.heroGroup.position.x = this.direction * slide * Math.min(this.homeWidth, 1) * 0.065 * stageHeight
   }
   hide() {
     this.endFade?.()
@@ -435,11 +519,12 @@ export class Showcase {
     this.endFade?.()
     this.dirty = true
   }
-  private pose(): Pose {
-    const elapsed = this.time - this.strike
-    const punch = elapsed > 0.42 ? 0 : Math.sin((elapsed / 0.42) * Math.PI)
+  private pose(punch = 0, home = this.homeWidth > 0): Pose {
     const id = this.id
+    // A short salute keeps paws and wings within the turning radius.
+    const reach = home ? 0.36 : 1
     return {
+      turntable: home,
       stance: punch
         ? 'walk'
         : id === 'frog' || id === 'sigma'
@@ -448,9 +533,9 @@ export class Showcase {
             ? 'proud'
             : 'walk',
       halt: id === 'sigma' ? punch : 0,
-      punch: id === 'sigma' ? 0 : punch,
-      swing: punch * 0.5,
-      air: punch * 0.35,
+      punch: id === 'sigma' ? 0 : punch * reach,
+      swing: punch * (home ? (id === 'sigma' ? 0 : 0.26) : 0.5),
+      air: punch * (home ? homeAir : 0.35),
       look: 0.09 * Math.sin(this.time * 0.84),
       mouth: punch,
     }
@@ -466,12 +551,11 @@ export class Showcase {
       this.heroGroup.position.set(0, 0, 0)
       let px: number, feet: number
       if (page === 'home') {
-        this.actor.root.position.x = 0
         px = r.height / stageHeight
         feet = r.top + r.height * this.homeStage(r.width / r.height)
       } else {
         this.homeWidth = this.direction = 0
-        this.actor.root.position.x = galleryX[this.id] ?? 0
+        this.actor.root.position.set(galleryX[this.id] ?? 0, 0, 0)
         // Portrait Wardrobe includes the entire plinth. Draft and landscape
         // still anchor the feet at the bottom of the drag target.
         const fullStage = h > w && page === 'wardrobe'
@@ -488,7 +572,7 @@ export class Showcase {
       c.right = (w * 0.5 - col) / px
       c.top = (h * 0.5 + row) / px
       c.bottom = (-h * 0.5 + row) / px
-      c.position.set(0, cameraY, cameraZ)
+      c.position.set(0, page === 'home' ? homeCameraY : cameraY, cameraZ)
       c.lookAt(0, 0, 0)
       c.updateProjectionMatrix()
       this.dirty = false
@@ -499,17 +583,18 @@ export class Showcase {
       this.throwSpeed *= Math.exp(-dt * 6)
     }
     this.heroGroup.rotation.y = this.yaw + 0.057 * Math.sin(this.time * 0.62)
-    const pose = this.pose()
+    const elapsed = this.time - this.strike
+    const pose = this.pose(elapsed > 0.42 ? 0 : Math.sin((elapsed / 0.42) * Math.PI))
     this.actor.animate(dt, pose)
-    if (this.homeWidth) this.fitHome(pose.air ?? 0)
-    else this.heroGroup.position.y = (pose.air ?? 0) * 0.33
+    if (this.direction) this.slideHome()
+    this.heroGroup.position.y = (pose.air ?? 0) * (this.homeWidth ? homeLift * stageHeight : 0.33)
     this.surface.gl.render(this.scene, this.camera)
   }
   dispose() {
     this.endFade?.()
     this.listeners.abort()
     this.observer.disconnect()
-    this.silhouette = undefined
+    this.envelope = undefined
     this.actor?.dispose()
     this.dais.dispose()
   }

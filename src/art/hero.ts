@@ -9,6 +9,8 @@ export type Stance = 'walk' | 'ponder' | 'proud' | 'talk' | 'stun' | 'glide'
  * strengths (side × 0..1), roll is progress through a tumble. Omit idle
  * channels. The arena renderer owns world position and heading. */
 export interface Pose {
+  /** Compact gallery posture for a full turn on the Home pedestal. */
+  turntable?: boolean
   /** Lift the gaze for the high battle camera. */
   battle?: boolean
   /** Optional ability channel, timed from the same press as the ground effects. */

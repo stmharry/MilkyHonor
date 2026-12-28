@@ -33,7 +33,8 @@ try {
       if (e.type() === 'error') console.warn(e.text().slice(0, 300))
     })
     await page.goto(site)
-    await page.locator('#menu[data-hero] .hero-carousel').waitFor()
+    const carousel = page.locator('#menu[data-hero] section.hero-carousel[data-hero-scrub]')
+    await carousel.waitFor()
     await page.locator('#loading').waitFor({ state: 'hidden' })
     await page.evaluate(() => document.fonts.ready)
     const gallery = page.locator('.hero-copy .gallery[data-act=roster]')
@@ -42,37 +43,51 @@ try {
       const hero = await page.locator('#menu').getAttribute('data-hero')
       const index = HERO_IDS.indexOf(hero)
       assert(index >= 0)
-      assert.equal(await page.locator('.scrollcast').evaluate((el) => getComputedStyle(el).opacity), '0')
-      const readings = await page.locator('.hero-peek[data-step]').evaluateAll(async (peeks) =>
-        Promise.all(
-          peeks.map(async (peek) => {
-            const img = peek.querySelector('img')
-            await img.decode()
-            const button = peek.getBoundingClientRect()
-            const { width, height } = img.getBoundingClientRect()
-            return {
-              step: Number(peek.dataset.step),
-              target: [button.width, button.height],
-              width,
-              height,
-              src: img.currentSrc,
-              fit: getComputedStyle(img).objectFit,
-              round: [peek, img.parentElement, img].every((el) => getComputedStyle(el).borderRadius === '50%'),
-            }
-          }),
-        ),
-      )
-      assert.deepEqual(readings.map((r) => r.step).sort(), [-1, 1])
+      const readings = await carousel.evaluate(async (root) => {
+        await Promise.allSettled(root.querySelector('.hero-reel').getAnimations().map((a) => a.finished))
+        const buttons = [...root.querySelectorAll(':scope > .hero-reel > button[data-step][data-reel-hero]')]
+        await Promise.all(buttons.map((el) => el.querySelector('img').decode()))
+        const frame = root.getBoundingClientRect()
+        return buttons.map((el) => {
+          const img = el.querySelector(':scope > span.hero-medallion > img')
+          const button = el.getBoundingClientRect()
+          const { width, height } = img.getBoundingClientRect()
+          const x = button.left + button.width / 2
+          const y = button.top + button.height / 2
+          return {
+            step: Number(el.dataset.step),
+            id: el.dataset.reelHero,
+            pressed: el.getAttribute('aria-pressed') === 'true',
+            target: [button.width, button.height],
+            offset: x - (frame.left + frame.right) / 2,
+            hit: el.contains(document.elementFromPoint(x, y)),
+            width,
+            height,
+            src: img.currentSrc,
+            fit: getComputedStyle(img).objectFit,
+            round: [img.parentElement, img].every((node) => getComputedStyle(node).borderRadius === '50%'),
+          }
+        })
+      })
+      const byStep = new Map(readings.map((r) => [r.step, r]))
+      assert.equal(byStep.size, readings.length, 'Duplicate reel slots')
+      const center = byStep.get(0)
+      assert(center && Math.abs(center.offset) <= 1, 'Off-center reel')
+      assert.deepEqual(readings.filter((r) => r.pressed).map((r) => r.id), [hero])
+      for (const step of [-1, 0, 1]) assert(byStep.get(step)?.hit, 'Covered reel slot ' + step)
+      assert(byStep.get(-1).offset < 0 && byStep.get(1).offset > 0)
+      assert(Math.abs(byStep.get(-1).width - byStep.get(1).width) <= 1, 'Asymmetric portraits')
+      assert(center.width > byStep.get(1).width, 'Selected portrait should be larger')
       for (const r of readings) {
-        const neighbor = HERO_IDS[(index + r.step + HERO_IDS.length) % HERO_IDS.length]
-        assert(new URL(r.src).pathname.endsWith('/' + neighbor + '.webp'), r.src)
+        const expected = HERO_IDS[(index + r.step + HERO_IDS.length) % HERO_IDS.length]
+        assert.equal(r.id, expected)
+        assert(new URL(r.src).pathname.endsWith('/' + expected + '.webp'), r.src)
         if (
           Math.min(...r.target) < 44 ||
-          Math.abs(r.target[0] - r.target[1]) > 1 ||
+          r.target.some((value, axis) => Math.abs(value - center.target[axis]) > 1) ||
           r.width <= 0 ||
           r.height <= 0 ||
           Math.abs(r.width - r.height) > 1 ||
-          Math.abs(r.width - readings[0].width) > 1 ||
           !r.round ||
           r.fit !== 'cover'
         ) failures.push([width, height, stage, r])
@@ -106,7 +121,7 @@ try {
       )
       await cards.last().tap()
       await page.locator('#menu[data-hero="' + HERO_IDS.at(-1) + '"]').waitFor()
-      await page.locator('.hero-peek[data-step="1"]').tap()
+      await carousel.locator('.hero-reel > button[data-step="1"][data-reel-hero=frog]').tap()
       await page.locator('#menu[data-hero="' + HERO_IDS[0] + '"]').waitFor()
     } else await family.locator('[data-dismiss]').first().tap()
     await family.waitFor({ state: 'hidden' })

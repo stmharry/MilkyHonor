@@ -47,7 +47,7 @@ const ignored = '[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"],di
 export const entry =
   'textarea,input:is(:not([type]),[type="text"],[type="number"],[type="tel"],[type="url"],[type="email"],[type="search"],[type="password"])'
 export const adjustable = '[role="combobox"],[role="slider"]'
-export const heroPeek = '.hero-peek[data-step]'
+export const heroCenter = '#menu .hero-reel [data-step="0"]'
 export const back =
   '[data-dismiss],button.close,.ml-qr-details button,[data-close],[data-back],.ml-head .ml-back,[data-exit],[data-aram-back],[data-report-back],[data-report-exit],[data-bc-exit],[data-cast-exit]'
 export const primary =
@@ -61,7 +61,9 @@ function visible(node: HTMLElement) {
   return rect.width > 0 && rect.height > 0
 }
 export const controls = (root: HTMLElement) =>
-  [...root.querySelectorAll<HTMLElement>(interactive)].filter(visible)
+  [...root.querySelectorAll<HTMLElement>(interactive)].filter(
+    (node) => !node.matches('.hero-reel [data-step]:not([data-step="0"])') && visible(node),
+  )
 
 export function initial(list: HTMLElement[]): HTMLElement | undefined {
   for (const choice of [
@@ -83,8 +85,7 @@ export function initial(list: HTMLElement[]): HTMLElement | undefined {
 // A profile edit, locale change or network update can replace the entire
 // subtree. Use stable action IDs, then the occurrence within an equal group.
 export function identity(node: HTMLElement) {
-  // The previewed hero changes on each redraw. Keep the same side focused.
-  if (node.matches(heroPeek)) return 'peek:' + node.dataset.step
+  if (node.matches(heroCenter)) return 'hero-center'
   if (node.matches('.funds[data-meta]')) return 'funds'
   const action = [...node.attributes].find((a) => a.name.startsWith('data-') && a.name !== 'data-pad-focus')
   const label = action
@@ -101,7 +102,7 @@ function box(node: HTMLElement): FocusBox {
     w: width,
     h: height,
     // Reserve horizontal input before building paths to the other controls.
-    adjust: node.matches(adjustable) || node.matches(heroPeek),
+    adjust: node.matches(adjustable) || node.matches(heroCenter),
   }
 }
 

@@ -131,7 +131,7 @@ function layout() {
       .replace(/\s+/g, ' ')
       .slice(0, 60)
   const show = (el) =>
-    el.getClientRects().length && !el.closest('[hidden]') && getComputedStyle(el).visibility === 'visible'
+    el.getClientRects().length && !el.closest('[hidden], .hero-reel [aria-hidden=true]') && getComputedStyle(el).visibility === 'visible'
   const rect = (el) => {
     const r = el.getBoundingClientRect()
     return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 10) / 10)
@@ -190,9 +190,9 @@ function layout() {
     '.utility',
     '.hero-copy',
     '.hero-carousel',
-    '.hero-peek[data-step="-1"]',
-    '.hero-peek[data-step="1"]',
-    '[data-hero-scrub]',
+    '.hero-reel > button[data-step="-1"]',
+    '.hero-reel > button[data-step="0"][aria-pressed=true]',
+    '.hero-reel > button[data-step="1"]',
     '.playbook',
     '.entry-battle',
     '.entry-rank',
@@ -390,25 +390,34 @@ await playTest(
         const report = await p.evaluate(layout)
         writeFileSync(path + '.json', JSON.stringify(report, null, 2) + '\n')
         await p.screenshot({ path: path + '.png', animations: 'disabled', scale: 'css', timeout: 60000 })
-        if (!process.env.PREVIOUS_CLIENT && name === 'home') {
+        if (!process.env.PREVIOUS_CLIENT && ['home', 'home-sigma', 'home-little'].includes(name)) {
           const stage = report.landmarks['#spot'].rect
           const carousel = report.landmarks['.hero-carousel'].rect
-          assert(stage.every((n, i) => Math.abs(n - carousel[i]) <= 1), 'Carousel misses the stage at ' + path)
+          const center = ([x, , w]) => x + w / 2
+          const active = report.landmarks['.hero-reel > button[data-step="0"][aria-pressed=true]']?.rect
+          assert(Math.abs(center(stage) - center(carousel)) <= 1, 'Carousel off center at ' + path)
+          assert(active && Math.abs(center(active) - center(carousel)) <= 1, 'Active portrait off center at ' + path)
+          for (const step of [-1, 1]) {
+            const neighbor = report.landmarks[`.hero-reel > button[data-step="${step}"]`]?.rect
+            assert(neighbor && step * (center(neighbor) - center(active)) >= (neighbor[2] + active[2]) / 2 - 0.2,
+              'Missing or overlapping neighbor at ' + path)
+          }
           const copy = p.locator('#menu .hero-copy')
           assert.equal(await copy.count(), 1, path)
           for (const control of ['h2', '.gallery[data-act=roster]', '.moves [data-act=skills]'])
             assert(await copy.locator(control).isVisible(), 'Missing hero control ' + control + ' at ' + path)
-          const [, copyTop] = report.landmarks['.hero-copy'].rect
-          assert(copyTop >= stage[1] + stage[3] - 1, 'Hero controls cover the stage at ' + path)
+          const [, copyTop, , copyHeight] = report.landmarks['.hero-copy'].rect
+          assert(stage[3] > 0 && copyTop >= stage[1] + stage[3] - 1, 'Hero intro covers the stage at ' + path)
+          assert(carousel[1] >= copyTop + copyHeight - 1, 'Hero controls cover the carousel at ' + path)
+          const [left, dockTop] = report.landmarks['.playbook'].rect
           if (width > height) {
             assert.equal(Object.keys(report.clearance).length, 6, 'Missing header at ' + path)
             const [, brandY, , brandH] = report.landmarks['.home-head > .brand'].rect
             assert(report.landmarks['#menu .tools'].rect[1] >= brandY + brandH, 'Shortcuts above logo at ' + path)
             const [x, , w] = report.landmarks['.utility'].rect
             assert(x + w <= width - side + 0.5, 'Header extends into the safe inset at ' + path)
-            const [left] = report.landmarks['.playbook'].rect
             assert(left >= carousel[0] + carousel[2] - 1, 'Cards cover carousel at ' + path)
-          }
+          } else assert(dockTop >= carousel[1] + carousel[3] - 1, 'Cards cover hero controls at ' + path)
           const [rankX, , rankW] = report.landmarks['.rank-level'].rect
           const [crestX] = report.landmarks['.rank-crest'].rect
           assert(rankX + rankW < crestX, 'Rank stars touch the crest at ' + path)

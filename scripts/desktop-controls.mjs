@@ -1,32 +1,85 @@
-// Exercise the mouse drag strip and keyboard wrap at desktop sizes.
+// Exercise the permanent Home carousel with mouse, wheel and keyboard.
 import assert from 'node:assert/strict'
+import { heroes } from '../src/sim/heroes.ts'
 import { selectHomeHero, setHomeLanguage } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 import { installPads } from './pad-fixture.mjs'
 
-function measure() {
+const carousel = '#menu section.hero-carousel[data-hero-scrub]'
+const slot = ':scope > .hero-reel > button[data-step][data-reel-hero]'
+
+async function measure(root, selector) {
+  // Inspect resting boxes after any release snap or change of focus.
+  await Promise.allSettled(
+    root
+      .getAnimations({ subtree: true })
+      .filter((a) => a.effect.getComputedTiming().endTime !== Infinity)
+      .map((a) => a.finished),
+  )
   const get = (s) => document.querySelector(s).getBoundingClientRect()
   const stage = get('#spot')
-  const carousel = get('.hero-carousel')
+  const strip = root.getBoundingClientRect()
   const copy = get('.hero-copy')
   const play = get('.playbook')
   const brand = get('.home-head > .brand')
   const tools = get('#menu .tools')
-  const peeks = [...document.querySelectorAll('.hero-carousel .hero-peek')]
-  const size = peeks[0]?.getBoundingClientRect().width
-  return {
-    hero: document.querySelector('#menu').dataset.hero,
-    aligned: ['left', 'top', 'right', 'bottom'].every((k) => Math.abs(stage[k] - carousel[k]) <= 1),
-    round: peeks.length === 2 && peeks.every((el) => {
+  const center = (r) => r.left + r.width / 2
+  const hit = (r) => document.elementFromPoint(center(r), r.top + r.height / 2)
+  const buttons = [...root.querySelectorAll(selector)]
+  const mask = root.querySelector('.hero-reel').getBoundingClientRect()
+  const visible = buttons.filter((el) => {
+    const r = el.getBoundingClientRect()
+    return (
+      r.width &&
+      r.left >= mask.left - 1 &&
+      r.right <= mask.right + 1 &&
+      getComputedStyle(el).visibility === 'visible'
+    )
+  })
+  const portraits = visible
+    .map((el) => {
       const r = el.getBoundingClientRect()
-      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-      return Math.abs(r.width - r.height) < 0.1 && r.width === size && r.width >= 44 && el.contains(hit)
-    }),
+      const img = el.querySelector(':scope > span.hero-medallion > img')
+      const box = img.getBoundingClientRect()
+      const opacity = [root, el.parentElement, el, img.parentElement, img].reduce(
+        (v, node) => v * Number(getComputedStyle(node).opacity),
+        1,
+      )
+      return {
+        step: Number(el.dataset.step),
+        id: el.dataset.reelHero,
+        x: center(r),
+        size: box.width,
+        opacity,
+        round: box.width > 0 && Math.abs(box.width - box.height) < 0.1,
+        target: !el.disabled && r.width >= 43.88 && r.height >= 43.88 && el.contains(hit(r)),
+      }
+    })
+    .sort((a, b) => a.x - b.x)
+  const hero = document.querySelector('#menu').dataset.hero
+  const active = portraits.find((p) => p.step === 0)
+  const edges = [portraits[0], portraits.at(-1)]
+  const masked = [root, root.querySelector('.hero-reel')].some((el) =>
+    getComputedStyle(el).maskImage.includes('gradient'),
+  )
+  return {
+    hero,
+    portraits,
+    stageFree: hit(stage) === document.querySelector('#spot') && copy.top >= stage.bottom - 1,
+    aligned: Math.abs(center(stage) - center(strip)) <= 1 && Math.abs(active?.x - center(strip)) <= 1,
+    pressed:
+      root.querySelectorAll('[aria-pressed=true]').length === 1 &&
+      root.querySelector('button[data-step="0"][aria-pressed=true]')?.dataset.reelHero === hero,
+    neighbors: [-1, 1].every((step) =>
+      portraits.some((p) => p.step === step && (p.x - active?.x) * step > 0),
+    ),
+    faded: !!active && edges.every((p) => p.size < active.size && (masked || p.opacity < active.opacity)),
+    pitch: portraits.find((p) => p.step === 1)?.x - active?.x,
     brandGap: tools.top - brand.bottom,
     toolbarGap: get('.utility').left - Math.max(tools.right, brand.right),
     bioGap: Math.max(copy.top - tools.bottom, copy.left - tools.right),
-    copyGap: copy.top - stage.bottom,
-    cardGap: play.left - Math.max(carousel.right, copy.right),
+    copyGap: strip.top - copy.bottom,
+    cardGap: play.left - Math.max(strip.right, copy.right),
     cardWidth: play.width / innerWidth,
   }
 }
@@ -35,14 +88,17 @@ await playTest(
   'desktop-controls',
   async ({ page, resize, tap, ready }) => {
     page.setDefaultTimeout(45000)
+    const scrub = page.locator(carousel)
     const check = async (label) => {
-      const report = await page.evaluate(measure)
+      await page.waitForFunction(() => document.querySelector('.hero-reel')?.getAnimations().length === 0)
+      const report = await scrub.evaluate(measure, slot)
       const w = page.viewportSize().width
       const message = label + ' ' + w + ' ' + JSON.stringify(report)
-      assert(report.aligned && report.round, message)
+      assert(report.stageFree && report.aligned && report.pressed && report.neighbors, message)
+      assert(report.faded && report.portraits.every((p) => p.opacity > 0 && p.round && p.target), message)
       assert(Math.min(report.brandGap, report.bioGap, report.toolbarGap) >= 12, message)
       assert(report.copyGap >= -1 && report.cardGap >= -1, message)
-      assert(report.cardWidth >= 0.28 - 1 / w && report.cardWidth <= 0.30 + 1 / w, message)
+      assert(report.cardWidth >= 0.28 - 1 / w && report.cardWidth <= 0.3 + 1 / w, message)
       return report.hero
     }
     await setHomeLanguage(page, 'en')
@@ -66,42 +122,61 @@ await playTest(
       assert.equal(await check('return to first'), 'frog')
       console.log(w, h, 'keyboard wrap, target geometry and stage fit')
     }
-    // Stop between portraits. Preview while dragging and commit on release.
-    const scrub = page.locator('[data-hero-scrub]')
-    const strip = scrub.locator('.scrollcast')
+    // Keep the same buttons throughout a drag and the following wheel gestures.
+    const slots = await scrub.evaluateHandle(
+      (el, selector) => [...el.querySelectorAll(selector)].map((node) => [node.dataset.step, node]),
+      slot,
+    )
+    const stable = () =>
+      slots.evaluate((entries) =>
+        entries.every(([step, node]) => node.isConnected && node.dataset.step === step),
+      )
     const { x, y, width, height } = await scrub.boundingBox()
-    const pitch = (await strip.locator('.hero-reel').boundingBox()).width
-    const waitForOpacity = (value) => page.waitForFunction((v) => {
-      const strip = document.querySelector('[data-hero-scrub] .scrollcast')
-      return strip && Number(getComputedStyle(strip).opacity) === v
-    }, value)
-    await waitForOpacity(0)
+    const { pitch } = await scrub.evaluate(measure, slot)
+    const next = await scrub.locator('button[data-step="1"] img').getAttribute('src')
+    const name = page.locator('#menu .hero-copy h2')
+    const saved = () => JSON.parse(localStorage.getItem('milky-honor.preferences.1')).hero
     await page.mouse.move(x + width / 2, y + height / 2)
-    const next = await page.locator('.hero-peek[data-step="1"] img').getAttribute('src')
     await page.mouse.down()
     try {
       await page.mouse.move(x + width / 2 - pitch * 1.25, y + height / 2, { steps: 6 })
-      await waitForOpacity(1)
-      assert.equal(await page.locator('#menu').getAttribute('data-hero'), 'frog')
-      const preview = await strip.evaluate((el) => {
-        const r = el.getBoundingClientRect()
-        const portraits = [...el.querySelectorAll('img')].map((img) => {
-          const box = img.getBoundingClientRect()
-          return { src: img.getAttribute('src'), box }
-        }).filter(({ box }) => box.left >= r.left && box.right <= r.right)
-        const distance = ({ box }) => Math.abs(box.left + box.right - r.left - r.right)
-        return {
-          center: portraits.sort((a, b) => distance(a) - distance(b))[0]?.src,
-          round: portraits.every(({ box }) => box.width > 0 && Math.abs(box.width - box.height) < 0.1),
-        }
-      })
-      assert.deepEqual(preview, { center: next, round: true })
+      await page.locator('#menu[data-hero=powder]').waitFor()
+      assert.equal(await name.innerText(), heroes.powder.name[1])
+      assert.equal(await scrub.locator('button[data-step="0"] img').getAttribute('src'), next)
+      assert.equal(await page.evaluate(saved), 'frog', 'Drag committed before release')
+      assert(await stable(), 'Preview replaced slot buttons')
     } finally {
       await page.mouse.up()
     }
-    await page.locator('#menu[data-hero=powder]').waitFor()
-    await waitForOpacity(0)
+    await page.mouse.move(0, 0)
+    assert.equal(await page.evaluate(saved), 'powder')
     assert.equal(await check('swipe'), 'powder')
+    assert(await stable(), 'Release replaced slot buttons')
+
+    // Snapshot the preview in the wheel task, before the idle timer can fire
+    // on slow software-rendered frames.
+    for (const [input, before, after] of [
+      [{ deltaY: pitch }, 'powder', 'powder'],
+      [{ deltaX: -pitch }, 'powder', 'frog'],
+      [{ deltaY: pitch, shiftKey: true }, 'frog', 'powder'],
+    ]) {
+      const preview = await scrub.evaluate((el, input) => {
+        el.dispatchEvent(new WheelEvent('wheel', { ...input, bubbles: true, cancelable: true }))
+        return {
+          hero: document.querySelector('#menu').dataset.hero,
+          name: document.querySelector('#menu .hero-copy h2').innerText,
+          saved: JSON.parse(localStorage.getItem('milky-honor.preferences.1')).hero,
+        }
+      }, input)
+      assert.deepEqual(preview, { hero: after, name: heroes[after].name[1], saved: before })
+      await page.waitForFunction(
+        (id) => JSON.parse(localStorage.getItem('milky-honor.preferences.1')).hero === id,
+        after,
+      )
+      assert.equal(await check('wheel'), after)
+      assert(await stable(), 'Selection replaced slot buttons')
+    }
+    await slots.dispose()
     for (const l of ['tw', 'cn', 'en']) {
       await setHomeLanguage(page, l)
       for (const id of ['sigma', 'little', 'powder', 'rooster', 'veil']) {
@@ -109,7 +184,7 @@ await playTest(
         assert.equal(await check(l + ' ' + id), id)
       }
     }
-    console.log('Swipe selection and long names passed in all three languages')
+    console.log('Drag and wheel selection passed, long names checked in all three languages')
     await page.evaluate(installPads)
     for (const [layout, ...ids] of [
       ['switch', 'Joy-Con (L/R)'],

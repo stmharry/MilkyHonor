@@ -64,6 +64,7 @@ function inspect(selector) {
       'button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=tab],[role=switch],[tabindex="0"]',
     ),
   ].filter((el) => {
+    if (el.matches('.hero-reel [data-step]:not([data-step="0"])')) return false
     const r = el.getBoundingClientRect(),
       style = getComputedStyle(el)
     return (
@@ -88,7 +89,7 @@ function inspect(selector) {
       const { left, top, width: w, height: h } = el.getBoundingClientRect()
       return {
         x: left + w / 2, y: top + h / 2, w, h,
-        adjust: el.matches('[role=combobox],[role=slider],.hero-peek[data-step]'),
+        adjust: el.matches('[role=combobox],[role=slider],.hero-reel [data-step="0"]'),
       }
     }),
   }
@@ -190,6 +191,8 @@ export async function checkLegend(page, scope) {
       l.right > r.left + 1 && l.bottom > r.top + 1 && l.left < r.right - 1 && l.top < r.bottom - 1
     if (!inside(l) || legend.scrollWidth > legend.clientWidth + 1 || overlaps(c))
       return 'legend or focus overlap ' + JSON.stringify([l, c])
+    const carousel = cursor.closest('#menu')?.querySelector('.hero-carousel')
+    if (carousel && overlaps(carousel.getBoundingClientRect())) return 'controller hints cover the hero reel'
     const room = cursor.closest('.ml-room')
     for (const rule of room?.querySelectorAll('.ml-rule,.ml-foot .ml-note,.ml-foot .ml-error') ?? []) {
       const r = rule.getBoundingClientRect()

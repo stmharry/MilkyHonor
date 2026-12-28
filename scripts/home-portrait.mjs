@@ -10,7 +10,7 @@ import { rotateCheck } from './rotation.mjs'
 
 if (process.env.SITE) throw Error('Local fixtures only')
 const mobileWebKit = process.env.MOBILE_WEBKIT === '1'
-const home = 'body[data-page=home] #menu[data-hero] .hero-carousel'
+const home = 'body[data-page=home] #menu[data-hero] section.hero-carousel[data-hero-scrub]'
 const brand = '奶蛙榮耀 · Honor of Naiwa'
 const account = '[data-account-chip]'
 const offer = '[data-install-banner]'
@@ -28,8 +28,7 @@ const selectors = [
   '.home-head > .brand',
   '.hero-copy .moves [data-act=skills]',
   '.hero-copy .gallery[data-act=roster]',
-  '.hero-peek[data-step="-1"]',
-  '.hero-peek[data-step="1"]',
+  ...[-1, 0, 1].map((step) => `.hero-reel > button[data-reel-hero][data-step="${step}"]`),
   ...['rank', 'prep', 'wardrobe'].map((key) => '.tools [data-meta=' + key + ']'),
   ...entries,
 ]
@@ -93,6 +92,22 @@ async function checkHome(page, lang, { signedIn = false, install = false } = {})
   const controls = [...buttons.map((s) => '.utility ' + s), ...selectors]
   if (install) controls.push('[data-install-action]', '[data-install-dismiss]')
   const boxes = await checkControls(page, controls)
+  const [spot, reel, copy, dock] = await page.evaluate(
+    (selectors) => selectors.map((s) => document.querySelector(s).getBoundingClientRect().toJSON()),
+    ['#spot', home, '.hero-copy', '.playbook'],
+  )
+  assert(
+    spot.height > 0 && reel.height >= 52 && spot.bottom <= copy.top + 0.5 && copy.bottom <= reel.top + 0.5,
+    'Expected stage, nameplate and reel in order ' + JSON.stringify({ spot, reel, copy }),
+  )
+  const { width, height } = page.viewportSize()
+  const portrait = width < height
+  if (portrait) {
+    assert(reel.bottom <= dock.top + 0.5 && dock.bottom <= height - 34 + 0.5, 'Dock outside portrait track')
+    assert(dock.height <= 130.5, 'Oversized portrait dock ' + dock.height)
+  } else {
+    assert(Math.max(spot.right, reel.right, copy.right) <= dock.left + 0.5, 'Dock overlaps hero controls')
+  }
   for (let i = 1; i < buttons.length; i++) {
     const a = boxes[i - 1]
     const b = boxes[i]
@@ -102,13 +117,20 @@ async function checkHome(page, lang, { signedIn = false, install = false } = {})
     )
   }
   const [battle, ranked, rooms, watch] = entries.map((selector) => boxes.find((box) => box.selector === selector))
-  assert(
-    Math.abs(battle.top - ranked.top) <= 1 &&
-      Math.abs(battle.width - ranked.width) <= 1 &&
-      Math.abs(battle.height - ranked.height) <= 1 &&
-      battle.right <= ranked.left + 0.1,
-    'Battle and Ranked must be equal cards side by side',
-  )
+  if (portrait) {
+    assert(
+      Math.abs(battle.top - ranked.top) <= 1 &&
+        Math.abs(battle.width - ranked.width) <= 1 &&
+        Math.abs(battle.height - ranked.height) <= 1 &&
+        battle.right <= ranked.left + 0.1,
+      'Battle and Ranked must be equal cards side by side',
+    )
+  } else {
+    assert(
+      battle.bottom <= ranked.top + 0.1 && Math.abs(battle.left - ranked.left) <= 1,
+      'Battle and Ranked must stack on the right',
+    )
+  }
   assert(
     Math.max(battle.bottom, ranked.bottom) <= Math.min(rooms.top, watch.top) + 0.1 &&
       Math.abs(rooms.top - watch.top) <= 1 &&
@@ -244,7 +266,7 @@ await playTest(
     await resize(844, 390)
     await shot('browser-install-landscape')
     await checkHeader(offer)
-    await checkControls(page, ['[data-install-action]', '[data-install-dismiss]'])
+    await checkHome(page, 'en', { install: true })
     // Keep the install invitation available when the queue moves back to Home.
     await tap('.entry-battle')
     await tap('[data-mode=aram]')
@@ -398,6 +420,7 @@ await playTest(
     await tap('.hub-head [data-act=home]')
     await visible(home)
     await shot('landscape')
+    await checkHome(page, 'tw')
     // The ordinary landscape Cancel action remains available after rotation.
     await resize(390, 844)
     await tap('.entry-battle')

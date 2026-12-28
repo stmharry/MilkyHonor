@@ -158,7 +158,7 @@ for (const mouse of [false, true]) {
         await page.locator(chip).waitFor()
         await capture(label)
         const neighbors =
-          '#menu :is(.brand, .tools, .hero-copy, .hero-peek[data-step], .playbook, .utility button, [data-account-chip], [data-install-banner])'
+          '#menu :is(.brand, .tools, .hero-copy, .hero-carousel[data-hero-scrub], .playbook, .utility button, [data-account-chip], [data-install-banner])'
         await checkTarget(page, chip, neighbors)
         await checkTarget(page, '[data-install-banner]', neighbors)
         await checkTarget(page, '#menu [data-act=settings]', neighbors)

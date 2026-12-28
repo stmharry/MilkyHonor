@@ -137,15 +137,19 @@ await playTest(
     const press = { pointerup: 1, touchend: 1, click: 1 }
     assert.deepEqual(await page.evaluate(() => window.speakerPresses), [press, press])
     if ((await speaker.getAttribute('data-glyph')) === 'mute') await speaker.tap()
-    // Two taps in the same place should advance exactly two heroes, even
-    // when the carousel replaces the preview between presses.
+    // A rapid second tap at the same coordinates should hit the same slot,
+    // even though the portrait in that slot has changed.
     const selected = () => page.locator('#menu').getAttribute('data-hero')
     const original = await selected()
     assert(HERO_IDS.includes(original))
-    const next = await page.locator('.hero-peek[data-step="1"]').boundingBox()
-    assert(next)
-    for (let i = 0; i < 2; ++i) await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2)
-    assert.equal(await selected(), HERO_IDS[(HERO_IDS.indexOf(original) + 2) % HERO_IDS.length])
+    const next = page.locator('.hero-reel > button[data-step="1"][data-reel-hero]')
+    const slot = await next.boundingBox()
+    assert(slot && slot.width >= 44 && slot.height >= 44)
+    for (let i = 0; i < 2; ++i) await page.touchscreen.tap(slot.x + slot.width / 2, slot.y + slot.height / 2)
+    const expected = HERO_IDS[(HERO_IDS.indexOf(original) + 2) % HERO_IDS.length]
+    assert.equal(await selected(), expected)
+    const center = page.locator('.hero-reel > button[data-step="0"][aria-pressed=true]')
+    assert.equal(await center.getAttribute('data-reel-hero'), expected)
     await selectHomeHero(page, original)
     await guards('.brand')
     await rapid('.brand h1', true)

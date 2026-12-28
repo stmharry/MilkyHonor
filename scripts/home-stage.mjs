@@ -2,6 +2,8 @@
 // VIEWS=390x844,852x393 selects sizes. MOBILE_WEBKIT=1 selects WebKit.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
+import { heroes } from '../src/sim/heroes.ts'
+import { checkHomeTurns } from './home-turns.mjs'
 import { accountHost } from './account-host.mjs'
 import { selectHomeHero } from './menu-actions.mjs'
 import { checkLegend, joyCon } from './pad-fixture.mjs'
@@ -11,9 +13,8 @@ assert(!process.env.SITE && !process.env.ROOM_SERVER, 'Home fixtures require a l
 const webkit = process.env.MOBILE_WEBKIT === '1'
 const views = ['390x844', '430x932', '852x393', '1440x900']
 const scrub = '[data-hero-scrub]'
-const strip = scrub + ' .scrollcast'
-const next = '.hero-carousel .hero-peek[data-step="1"]'
-const previous = '.hero-carousel .hero-peek[data-step="-1"]'
+const slot = (step) => '.hero-reel > button[data-step="' + step + '"]'
+const center = slot(0)
 const offer = '[data-install-banner]'
 const pill = '.home-head [data-queue-pill]'
 
@@ -104,6 +105,46 @@ function checkLayout({ insets, controls, banner, covered }) {
     }
     boxes.push([selector, r])
   }
+  const rect = (selector) => document.querySelector(selector).getBoundingClientRect()
+  const stage = rect('#spot')
+  const intro = rect('.hero-copy')
+  const reel = rect('.hero-reel')
+  const dock = rect('.playbook')
+  const x = (r) => r.left + r.width / 2
+  if (stage.bottom > intro.top + 0.5 || intro.bottom > reel.top + 0.5)
+    issues.push(['stage, intro, reel', stage.bottom, intro.top, intro.bottom, reel.top])
+  if (
+    innerHeight > innerWidth
+      ? reel.bottom > dock.top + 0.5
+      : Math.max(intro.right, reel.right) > dock.left + 0.5
+  )
+    issues.push(['dock overlap', dock.toJSON()])
+  if (
+    reel.height < 52 ||
+    reel.height > 56 ||
+    Math.max(Math.abs(x(stage) - x(intro)), Math.abs(x(stage) - x(reel))) > 1
+  )
+    issues.push(['carousel size or alignment', reel.height, x(stage), x(intro), x(reel)])
+  const center = rect('.hero-reel button[aria-pressed=true]')
+  if (Math.abs(x(center) - x(reel)) > 1) issues.push(['off-center portrait', x(center), x(reel)])
+  const visible = [...document.querySelectorAll('.hero-reel button:not([aria-hidden=true])')]
+  if (visible.length < 5 || document.querySelector('.hero-peek'))
+    issues.push(['unexpected portrait controls', visible.length])
+  const active = rect('.hero-reel [aria-pressed=true] img')
+  for (const item of visible) {
+    const r = item.getBoundingClientRect()
+    const img = item.querySelector('img').getBoundingClientRect()
+    if (
+      r.width < 43.8 ||
+      r.height < 43.8 ||
+      r.left < reel.left - 0.5 ||
+      r.right > reel.right + 0.5 ||
+      (!covered && !item.contains(document.elementFromPoint(x(r), r.top + r.height / 2)))
+    )
+      issues.push(['portrait target', item.dataset.step, r.toJSON()])
+    if (Math.abs(img.width - img.height) > 0.5 || (item.dataset.step !== '0' && img.width >= active.width))
+      issues.push(['portrait emphasis', item.dataset.step, img.width, img.height, active.width])
+  }
   if (banner) {
     const bar = document.querySelector(banner)
     if (bar.scrollWidth > bar.clientWidth + 1 || bar.scrollHeight > bar.clientHeight + 1)
@@ -162,7 +203,26 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
       const find = (s) => page.locator(s)
       const hero = (id) => find(`body[data-page=home] #menu[data-hero="${id}"]`).waitFor()
       const idle = () =>
-        page.waitForFunction((s) => Number(getComputedStyle(document.querySelector(s)).opacity) < 0.05, strip)
+        page.waitForFunction(() => {
+          const reel = document.querySelector('.hero-reel')
+          const slot = reel.querySelector('button[aria-pressed=true]')
+          const box = slot.querySelector('img').getBoundingClientRect()
+          const row = reel.getBoundingClientRect()
+          return (
+            !reel.getAnimations().length &&
+            Math.abs(box.left + box.width / 2 - row.left - row.width / 2) < 0.3
+          )
+        })
+      const checkSelection = async (shown, saved = shown) => {
+        await hero(shown)
+        assert.equal(await find(center).getAttribute('data-reel-hero'), shown)
+        assert.equal(await find('.hero-copy h2').innerText(), heroes[shown].name[0])
+        assert.equal(await find('.hero-copy .medallion').count(), 4)
+        assert.equal(
+          await page.evaluate(() => JSON.parse(localStorage.getItem('milky-honor.preferences.1')).hero),
+          saved,
+        )
+      }
       const shot = async (name, banner) => {
         const covered = portrait && banner === pill
         await page.evaluate(async () => {
@@ -184,8 +244,7 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
           ...['rank', 'prep', 'wardrobe'].map((id) => '.tools [data-meta=' + id + ']'),
           '.utility [data-account-chip]',
           '.utility [data-act=settings]',
-          previous,
-          next,
+          '#spot',
           scrub,
           '.hero-copy .gallery[data-act=roster]',
           '.moves [data-act=skills]',
@@ -244,7 +303,8 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
       await find(offer).waitFor({ state: 'hidden' })
 
       const actors = new Set()
-      for (const id of ['frog', 'dog', 'sigma', 'veil', 'mai']) {
+      const roster = ['frog', 'dog', 'cat', 'fish', 'rooster', 'sigma', 'veil', 'mai']
+      for (const id of roster) {
         if (id !== 'frog') await selectHomeHero(page, id)
         await hero(id)
         await idle()
@@ -255,47 +315,92 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
           fit.margins.every((value) => value >= 0),
           'Hero outside the stage',
         )
-        assert(fit.height >= 47 && fit.height <= 61, 'Unexpected idle height of ' + id + ': ' + fit.height)
+        // Round bodies and long tails can reach the width limit before
+        // filling the height. Keep the standard upright rigs large on phones.
+        if (portrait) {
+          const floor = { frog: 44, veil: 44, dog: 41, mai: 38, cat: 31, fish: 35, rooster: 38, sigma: 35 }
+          assert(fit.height >= floor[id], prefix + ' ' + id + ' too small at ' + fit.height + '%')
+        }
+        await checkSelection(id)
+        await checkHomeTurns(page, id, prefix)
         actors.add(await page.evaluate(() => window.actor().children[0].uuid))
       }
-      assert.equal(actors.size, 5, 'Every selection mounts a new actor')
-      await tap(next)
-      await hero('frog')
-      await page.waitForTimeout(280)
-      await shot('peek-next')
-      await tap(previous)
-      await hero('mai')
+      assert.equal(actors.size, roster.length, 'Every selection mounts a new actor')
+      await tap(slot(1))
+      await checkSelection('frog')
+      await idle()
+      await shot('next')
+      await tap(slot(2))
+      await checkSelection('bean')
+      await idle()
+      await tap(slot(-2))
+      await checkSelection('frog')
+      await idle()
+      await tap(slot(-1))
+      await checkSelection('mai')
+      await idle()
 
       const rail = await find(scrub).boundingBox()
       const x = rail.x + rail.width * 0.65,
         y = rail.y + rail.height / 2
-      const reel = find(scrub + ' .hero-reel')
-      const pitch = (await reel.boundingBox()).width
+      const pitch = (await find(center).boundingBox()).width
       assert(pitch >= 44)
+      const uuid = () => page.evaluate(() => window.actor().children[0].uuid)
+      const mai = await uuid()
       await drag(page, mouse, x, y, -pitch * 1.15, 0, async () => {
-        await page.waitForFunction(
-          (s) => Number(getComputedStyle(document.querySelector(s)).opacity) > 0.9,
-          strip,
-        )
-        await hero('mai')
+        await checkSelection('frog', 'mai')
         await shot('scrub')
+        assert.notEqual(await uuid(), mai)
       })
-      await hero('frog')
+      await checkSelection('frog')
       await idle()
-      assert(
-        await reel.evaluate((el) => {
-          const transform = getComputedStyle(el).transform
-          return transform === 'none' || Math.abs(new DOMMatrix(transform).m41) < 0.5
-        }),
-        'Reel did not snap to the selected hero',
-      )
-      // Drift far enough sideways to advance if the vertical lock is broken.
       await drag(page, mouse, x, y, -pitch * 0.7, -pitch * 1.3, async () => {
-        assert(Number(await find(strip).evaluate((el) => getComputedStyle(el).opacity)) < 0.05)
+        await checkSelection('frog')
       })
-      await hero('frog')
       await idle()
+      await drag(page, mouse, x, y, pitch, 0, async () => {
+        await checkSelection('mai', 'frog')
+        await page.evaluate(() =>
+          window.dispatchEvent(
+            new PointerEvent('pointerdown', {
+              pointerId: 42,
+              isPrimary: false,
+              pointerType: 'touch',
+            }),
+          ),
+        )
+        await checkSelection('frog')
+      })
+      await idle()
+      if (mouse) {
+        await page.mouse.move(x, y)
+        for (const [dx, id] of [
+          [pitch, 'powder'],
+          [-pitch, 'frog'],
+        ]) {
+          await page.mouse.wheel(dx, 0)
+          await hero(id)
+          await page.waitForFunction(
+            (id) => JSON.parse(localStorage.getItem('milky-honor.preferences.1')).hero === id,
+            id,
+          )
+          await checkSelection(id)
+          await idle()
+        }
+      }
 
+      if (!mouse) {
+        // Both presses land at the next slot's resting center, even while
+        // the first portrait is gliding into place.
+        const next = await find(slot(1)).boundingBox()
+        for (let i = 0; i < 2; i++)
+          await page.touchscreen.tap(next.x + next.width / 2, next.y + next.height / 2)
+        await checkSelection('bean')
+        await idle()
+        await tap(slot(-2))
+        await checkSelection('frog')
+        await idle()
+      }
       const spot = await find('#spot').boundingBox()
       const sx = spot.x + spot.width * 0.33,
         sy = spot.y + spot.height * 0.3
@@ -332,12 +437,22 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
       await hero('powder')
       await pad.press(4)
       await hero('frog')
-      await pad.move(next)
+      await pad.press(4)
+      await checkSelection('mai')
+      await pad.press(5)
+      await checkSelection('frog')
+      await idle()
+      await pad.move(center)
       await pad.press(15)
       await hero('powder')
       await pad.press(14)
-      await hero('frog')
+      await checkSelection('frog')
+      await pad.press(14)
+      await checkSelection('mai')
+      await pad.press(15)
+      await checkSelection('frog')
       await page.waitForFunction(() => !document.getElementById('toast').textContent)
+      await idle()
       await checkLegend(page, '#menu')
       await shot('joycon')
     },

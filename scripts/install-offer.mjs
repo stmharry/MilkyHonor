@@ -84,7 +84,8 @@ async function layout({ page, shot }, label = '', { side = 0, top = 0, bottom = 
           issues.push('Covered ' + el.dataset.act)
       }
       const b = offer.getBoundingClientRect()
-      const neighbors = '#menu :is(.home-head > .brand, .tools button, .utility button, .hero-carousel, .hero-copy)'
+      const neighbors =
+        '#spot, #menu :is(.home-head > .brand, .tools button, .utility button, .hero-carousel[data-hero-scrub], .hero-copy)'
       for (const el of document.querySelectorAll(neighbors)) {
         const r = el.getBoundingClientRect()
         if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue

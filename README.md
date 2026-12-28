@@ -16,19 +16,19 @@ Browse Home, try on looks, edit loadouts, check the ladder and pick a battlefiel
 
 ### 選擇玩法 · Pick a mode · 选择玩法
 
-在大廳點左右兩側的頭像切換英雄，或橫拖底座，放手選定。拖曳英雄可旋轉，輕點會打招呼。點名字旁的四菱形可依分路挑選 18 位英雄。上方可查看戰績、備戰與造型。
+在大廳橫滑技能下方的頭像列預覽英雄，放手選定金圈中的英雄，也可直接點選其他頭像。拖曳英雄可旋轉，輕點會打招呼。點名字旁的四菱形可依分路挑選 18 位英雄。上方可查看戰績、備戰與造型。
 
 - **對戰** → 選擇戰場，再選 **單人 AI** 或 **自訂房間**，設定難度後點 **開始對戰** 或 **建立房間**。經典峽谷可選分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留上一局的對手。單中大亂鬥預設 **線上配對**，點 **組隊** 或 **開始配對**。按返回、Esc 或手把 B 回大廳。
 - **排位賽** 可用 Google 登入，選首選、次選分路或補位，再點 **開始配對**。訪客可玩單機排位練習，也能從單中大亂鬥點 **線上配對**。
 - **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
 
-Tap a neighboring portrait or drag across the podium and release to choose a hero. Tap the four diamonds beside the name to browse all 18 by lane. Drag the hero to turn, tap to salute or tap any skill for details. Record, Loadout and Wardrobe sit below the header.
+Drag the portrait row below the skills to preview heroes. Release to choose the hero in the gold ring, or tap another portrait to center it. Tap the four diamonds beside the name to browse all 18 by lane. Drag the hero to turn, tap to salute or tap any skill for details. Record, Loadout and Wardrobe sit below the header.
 
 - **Battle** opens Classic Canyon (5v5), ARAM (5v5) and Duel (1v1). Select **Solo → Play** or **Custom → Create Room** on any map. Both use your spell and AI level. Classic also lets you choose a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup. ARAM defaults to **Online** with **Party** and **Find Match**. Return with Back, Esc or B.
 - **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Ranked practice** or use **Battle → ARAM → Find Match**.
 - **Join** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
 
-在大厅点两侧头像切换英雄，或横拖底座，松手选定。拖动英雄可旋转，轻点会打招呼。点名字旁的四菱形可按分路挑选 18 位英雄。上方可查看战绩、备战和造型。
+在大厅横滑技能下方的头像栏预览英雄，松手选定金圈中的英雄，也可直接点击其他头像。拖动英雄可旋转，轻点会打招呼。点名字旁的四菱形可按分路挑选 18 位英雄。上方可查看战绩、备战和造型。
 
 **对战** → 选择战场，再选 **单人 AI** 或 **自定义房间**，设置难度后点 **开始对战** 或 **创建房间**。经典峡谷可选分路。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留上一局的对手。单中大乱斗默认 **在线匹配**，点 **组队** 或 **开始匹配**。**排位赛** 登录 Google 后可选首选与次选分路或补位，游客可玩单机排位练习。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
 
@@ -180,7 +180,7 @@ The game installs 54 recordings. Music drops to 82% of the lobby level in battle
 
 **Opening gate** · Spend the first 3 seconds in Duel, 5 in Classic or 7 in ARAM at the fountain. Buy gear and move inside the glowing ring. Hold your stick or set a destination to walk through on release. Flash and dashes stop at the boundary and still use their cooldowns. Bots start moving at the signal. The first wave leaves one second later. When all players support the loading check, the host waits up to 35 seconds for players to load before the countdown starts. Spectators can join at any time.
 
-On desktop, click a neighboring portrait or drag across the podium to browse. Press **←** or **→** to select the previous or next hero, including across the ends of the list. Drag the 3D character to turn it.
+On desktop, drag the portrait row, scroll horizontally or use Shift + wheel to browse. Click any visible portrait to select it. Press **←** or **→** to select the previous or next hero, including across the ends of the list. Drag the 3D character to turn it.
 
 | Action | Touch | Desktop | Standard gamepad |
 | --- | --- | --- | --- |
@@ -197,7 +197,7 @@ On desktop, click a neighboring portrait or drag across the podium to browse. Pr
 
 ### Joy-Con 與手把 · Controllers
 
-先在系統配對，開啟遊戲分頁並按一下手把再放開。點手把圖示，選「測試按鍵」即可看兩支搖桿和實際收到的按鍵。雙手把用方向鍵或左搖桿移動游標，**A** 選擇、**B** 返回、**L/R** 切換分頁。在大廳按 **L/R** 換英雄，或選中兩側頭像後按左右。左右調整音量或選項，右搖桿捲動內容。按 **A** 編輯暱稱或房號，用鍵盤輸入，按 **B** 結束輸入。**+** 可直接開始、準備、鎖定或再戰。對戰中 **A** 普攻、**B** 取消瞄準。**−** 和 **L3** 快買，**+** 開店，**R3** 看戰績，再向左可選技能或設定。單支請橫握，依圖示上標的實體按鍵操作。
+先在系統配對，開啟遊戲分頁並按一下手把再放開。點手把圖示，選「測試按鍵」即可看兩支搖桿和實際收到的按鍵。雙手把用方向鍵或左搖桿移動游標，**A** 選擇、**B** 返回、**L/R** 切換分頁。在大廳按 **L/R** 換英雄，或選中中央頭像後按左右。左右調整音量或選項，右搖桿捲動內容。按 **A** 編輯暱稱或房號，用鍵盤輸入，按 **B** 結束輸入。**+** 可直接開始、準備、鎖定或再戰。對戰中 **A** 普攻、**B** 取消瞄準。**−** 和 **L3** 快買，**+** 開店，**R3** 看戰績，再向左可選技能或設定。單支請橫握，依圖示上標的實體按鍵操作。
 
 Pair in the operating system, focus the game tab and press and release a button. Use HTTPS or open the host on `http://127.0.0.1:7865/`. Browsers can withhold gamepads on plain HTTP from another machine. A Mac can present the pair as **Joy-Con (L/R)** or separate halves. The game combines compatible halves automatically. A single half works sideways with SL and SR on top.
 
@@ -217,7 +217,7 @@ If the wrong letter lights up in **Test inputs**, choose **Calibrate ABXY**. Pre
 | Switch tabs or categories / scroll | L or R / right stick |
 | Start, ready, lock in or rematch | + |
 | Battlefield selection | L or R switches maps. A selects a play mode. Press + for the gold action or B to return to Home. |
-| Home shortcuts | L or R cycles heroes. With a side portrait selected, left and right do the same. X opens abilities. In the ARAM draft X rerolls. |
+| Home shortcuts | L or R cycles heroes. With the center portrait selected, left and right do the same. X opens abilities. In the ARAM draft X rerolls. |
 | Move / aim | Left stick / right stick. Release the skill button to cast. A centered right stick uses your movement direction. |
 | Attack / last hit / push | ZR or A / Y / X |
 | Skill 1 / skill 2 / ultimate / cancel | R / L / ZL / B |

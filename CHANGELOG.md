@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.8.5 · 2026-12-28
+
+- 大廳英雄轉一圈也能維持大小與中心位置，長尾巴也能完整入鏡。
+- 英雄名稱與技能緊貼底座下方。橫滑下方的頭像列可即時預覽，放手選定金圈中的英雄，也可直接點選頭像。
+- Home heroes now keep the same scale and center through a full turn, with room for ears and tails.
+- The name and skills sit directly under the hero. Drag or scroll the portrait row below to preview heroes, then release to select. Tap any portrait to bring it into the gold ring.
+- 大厅英雄转一圈也能保持大小和中心位置，长尾巴也能完整入镜。
+- 英雄名称和技能紧贴底座下方。横滑下方的头像栏可实时预览，松手选定金圈中的英雄，也可直接点击头像。
+
 ## 2.8.4 · 2026-12-28
 
 - 大廳英雄站上更大的舞台。點兩側頭像或橫拖底座換角，戰績、備戰與造型移到上方。

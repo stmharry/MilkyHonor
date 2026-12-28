@@ -100,9 +100,9 @@ export function help() {
         [
           'Joy-Con · Nintendo Switch',
           t(
-            '配對後按一下按鍵。選單用左搖桿移動、右搖桿捲動，A 選擇、B 返回、左右調整、L/R 切分頁。在大廳按 L/R 換英雄，或選中兩側頭像後按左右。對戰時 ZR 或 A 普攻，Y 補刀，X 推塔，按住 R、L、ZL 瞄準，放開施放，B 取消。− 和 L3 快買，+ 開商店，R3 查戰績與設定。商店內用 L/R 切分類，A 買賣、X 預購、Y 裝備欄、B 返回。單支請橫握，選手把圖示看按鍵表或校準 ABXY。',
-            'After pairing, press and release a button. In menus, move with the left stick, scroll with the right, select with A and go back with B. Left/right adjusts values. L/R switches tabs. On Home, use L/R to change heroes or press left or right with a side portrait selected. In battle, ZR or A attacks, Y last-hits and X pushes. Hold R, L or ZL to aim, release to cast or cancel with B. Use − and L3 for quick buys, + for the shop and R3 for scores and settings. In the shop, L/R changes categories, A trades, X pre-orders, Y selects inventory and B closes. Hold a single half sideways. Open the controller badge to check the layout or calibrate ABXY.',
-            '配对后按一下按键。菜单用左摇杆移动、右摇杆滚动，A 选择、B 返回、左右调整、L/R 切分页。在大厅按 L/R 换英雄，或选中两侧头像后按左右。对战时 ZR 或 A 普攻，Y 补刀，X 推塔，按住 R、L、ZL 瞄准，松开施放，B 取消。− 和 L3 快买，+ 开商店，R3 查战绩与设置。商店内用 L/R 切分类，A 买卖、X 预购、Y 装备栏、B 返回。单支请横握，选手柄图标看按键表或校准 ABXY。',
+            '配對後按一下按鍵。選單用左搖桿移動、右搖桿捲動，A 選擇、B 返回、左右調整、L/R 切分頁。在大廳按 L/R 換英雄，或選中中央頭像後按左右。對戰時 ZR 或 A 普攻，Y 補刀，X 推塔，按住 R、L、ZL 瞄準，放開施放，B 取消。− 和 L3 快買，+ 開商店，R3 查戰績與設定。商店內用 L/R 切分類，A 買賣、X 預購、Y 裝備欄、B 返回。單支請橫握，選手把圖示看按鍵表或校準 ABXY。',
+            'After pairing, press and release a button. In menus, move with the left stick, scroll with the right, select with A and go back with B. Left/right adjusts values. L/R switches tabs. On Home, use L/R to change heroes or press left or right with the center portrait selected. In battle, ZR or A attacks, Y last-hits and X pushes. Hold R, L or ZL to aim, release to cast or cancel with B. Use − and L3 for quick buys, + for the shop and R3 for scores and settings. In the shop, L/R changes categories, A trades, X pre-orders, Y selects inventory and B closes. Hold a single half sideways. Open the controller badge to check the layout or calibrate ABXY.',
+            '配对后按一下按键。菜单用左摇杆移动、右摇杆滚动，A 选择、B 返回、左右调整、L/R 切分页。在大厅按 L/R 换英雄，或选中中央头像后按左右。对战时 ZR 或 A 普攻，Y 补刀，X 推塔，按住 R、L、ZL 瞄准，松开施放，B 取消。− 和 L3 快买，+ 开商店，R3 查战绩与设置。商店内用 L/R 切分类，A 买卖、X 预购、Y 装备栏、B 返回。单支请横握，选手柄图标看按键表或校准 ABXY。',
           ),
         ],
         [

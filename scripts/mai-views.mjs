@@ -14,12 +14,10 @@ await playTest(
   async ({ page, tap, shot, ready, b, watch, site }) => {
     await setHomeLanguage(page, 'tw')
     await selectHomeHero(page, 'frog')
-    const portraits = page.locator('[data-hero-scrub] .scrollcast img')
-    assert.equal(await portraits.count(), 18)
-    assert.match(await portraits.last().getAttribute('src'), /\/mai\.webp$/)
-    const prev = '.hero-peek[data-step="-1"]'
-    const portrait = page.locator(prev + ' img')
-    assert.equal(await portrait.getAttribute('src'), await portraits.last().getAttribute('src'))
+    const reel = 'section.hero-carousel[data-hero-scrub] > .hero-reel > button'
+    const prev = reel + '[data-step="-1"][data-reel-hero=mai]'
+    const portrait = page.locator(prev + ' > .hero-medallion > img')
+    assert.match(await portrait.getAttribute('src'), /\/mai\.webp$/)
     const inView = await portrait.evaluate(async (img) => {
       await img.decode()
       const stage = img.closest('.hero-carousel').getBoundingClientRect()
@@ -30,6 +28,8 @@ await playTest(
     assert.ok(inView, 'Mai portrait clipped by carousel')
     await tap(prev)
     await page.locator('#menu[data-hero=mai]').waitFor()
+    await page.locator(reel + '[data-step="0"][data-reel-hero=mai][aria-pressed=true]').waitFor()
+    await page.locator(reel + '[data-step="1"][data-reel-hero=frog]').waitFor()
     assert.equal(await page.locator('.hero-copy h2').innerText(), '奶麥')
     await shot('home')
 

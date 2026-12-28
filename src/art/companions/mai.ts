@@ -41,6 +41,12 @@ function movement(r:Rig) {
     // Sparse contact samples miss the outer toes when the wrist is on its side.
     m.groundLift=tuck>0?.056*tuck*smooth(0,.38,abs(sin(TAU*turn))):undefined
     r.head.position.set(0,neck-hip-.188*tuck+.044*smug,pivot+.123*bite+.034*perk)
+    // Sit tall on Home. The planted paws below solve against this tilt.
+    if(m.turntable){
+      r.body.rotation.x-=.63
+      r.body.position.y+=.019
+      r.head.rotation.x+=.48
+    }
     r.head.rotation.x+=.06*bound-.063*perk+.061*bite-.17*smug+.147*tuck
     r.head.rotation.y+=-.316*glance+.449*bite*sin(wave)+.476*shake*sin(wave)+.28*smug*sin(27*age)
     r.head.rotation.z+=.138*glance+.198*smug+.177*bite*cos(wave)+.304*shake*cos(wave)
@@ -265,7 +271,7 @@ function leg(r:Rig,s:number,front:boolean,b:Beat){
   // Solve the planted paw in level space. During a roll it follows the
   // rib cage instead, with the elbow pulled up and the wrist curled in.
   const inverse=new Quaternion(),curl=new Quaternion(),axis=new Vector3(1,0,0)
-  r.motion(({step,air,climb})=>{
+  r.motion(({step,air,climb,turntable})=>{
     const phase=step+s*.423+(front?0:PI)
     const stride=-b.bound*cos(phase),lift=b.bound*max(0,sin(phase))
     const reach=front?b.bite+.47*b.perk:0
@@ -274,7 +280,12 @@ function leg(r:Rig,s:number,front:boolean,b:Beat){
     const travel=.391*stride+.432*reach+(front?.279:-.191)*air+.226*pull
     upper.rotation.x=-.38*stride-.344*reach+(front?.689:-.58)*b.tuck
     inverse.copy(r.body.quaternion).invert()
-    paw.position.set(x+s*.039*air,height,z+travel).sub(r.body.position).applyQuaternion(inverse)
+    paw.position.set(x+s*.039*air,height,z+travel)
+    if(turntable){
+      paw.position.z+=front?-.12:.247
+      if(front)paw.position.y+=.081
+    }
+    paw.position.sub(r.body.position).applyQuaternion(inverse)
     paw.rotation.x=.457*lift-.242*reach-.35*air
     paw.rotation.y=paw.rotation.z=0
     paw.quaternion.premultiply(inverse)
@@ -304,9 +315,10 @@ function tail(r:Rig,b:Beat){
     },wash(soot,coal,1.071,.666))
     r.coat(start,'hair')
   }
-  r.motion(({t,step})=>{
+  r.motion(({t,step,turntable})=>{
     const beat=t*5.59,amp=.33+.258*b.glance+.231*b.perk
     root.rotation.set(-.489*b.bound+.108*cos(beat)+.094*b.bound*cos(step),amp*sin(beat)+.37*b.shake*sin(b.wave-2.3),0)
+    if(turntable)root.rotation.x+=1.3
     curve.rotation.set(.134*sin(beat-.65),.81*amp*sin(beat-.82),.286*b.shake*cos(b.wave-2.99))
     brush.rotation.z=-amp*sin(beat-1.55)+.547*b.shake*sin(b.wave-3.47)
   })

@@ -162,10 +162,14 @@ function train(r:Rig,cue:Strut) {
       feather.rotation.set(wave,-open,-.44*open)
     })
   }
-  r.motion(({t,run,step,air,glide,charge,action})=>{
+  r.motion(({t,run,step,air,glide,charge,action,turntable})=>{
     fan.rotation.set(.044*cos(t*2.68-.96)+.114*run*sin(step*2-1.31)-.27*air-.195*glide+.18*action,
       .047*sin(t*2)+.118*run*cos(step-.78)+.139*glide-.16*charge,
       -.033*cos(t*2)-.101*cue.poise+.158*cue.wobble+.19*action)
+    if(turntable){
+      fan.rotation.x+=.51
+      fan.rotation.z+=.8
+    }
     fan.scale.x=1+.14*glide+.11*action
   })
 }

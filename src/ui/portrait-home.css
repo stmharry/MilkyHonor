@@ -7,20 +7,19 @@
     --edge-r: calc(var(--safe-right) + var(--gutter));
     --head-y: max(var(--safe-top), 8px);
     --chip: clamp(var(--tap), 5dvh, 56px);
-    --mast: clamp(48px, 5.8dvh, 68px);
-    --tool-h: clamp(46px, 5.2dvh, 62px);
+    --mast: clamp(46px, 5.4dvh, 68px);
+    --tool-h: clamp(46px, 5dvh, 62px);
     --banner: 0px;
-    --dock-gap: clamp(5px, 0.85dvh, 10px);
-    --dock-row: clamp(60px, 7.65dvh, 92px);
+    --dock-gap: clamp(4px, 0.52dvh, 10px);
+    --dock-row: clamp(60px, 6.85dvh, 92px);
     --party-h: clamp(var(--tap), 4.85dvh, 64px);
     --dock-bottom: max(var(--safe-bottom), 18px);
     --dock-h: calc(var(--dock-row) + var(--dock-gap) + var(--party-h));
-    --strip-h: clamp(48px, 6.4dvh, 78px);
-    --strip-bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--dock-gap));
+    --strip-h: clamp(48px, 5.45dvh, 78px);
+    --reel-bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--dock-gap));
     --stage-l: var(--safe-left);
     --stage-r: var(--safe-right);
     --stage-top: calc(var(--head-y) + var(--mast) + var(--pad-xs) + var(--tool-h) + var(--banner));
-    --stage-base: calc(var(--strip-bottom) + var(--strip-h));
   }
   body[data-page='home']:has(.install-space:not([hidden]), [data-queue-pill]) {
     --banner: calc(var(--chip) + var(--pad-xs));
@@ -105,13 +104,17 @@
   .home-head [data-queue-pill] :is(strong, time, span) {
     align-self: center;
   }
+  .hero-carousel,
   .hero-copy {
-    inset: auto var(--edge-r) var(--strip-bottom) var(--edge-l);
+    left: var(--edge-l);
+    right: var(--edge-r);
     width: auto;
     min-width: 0;
+    transform: none;
+  }
+  .hero-copy {
     padding-inline: clamp(8px, 2.6vw, 20px);
     gap: 0;
-    transform: none;
     border-radius: var(--ui-radius);
   }
   .hero-label h2 {

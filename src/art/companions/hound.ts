@@ -158,9 +158,10 @@ function tail(r:Rig) {
     return [-w*sin(a),1.362+(.416+w*cos(a))*sin(angle),-.948-(.484+w*cos(a))*cos(angle)]
   },wash(gold,0xffdc49,.99,.61))
   r.coat(start,'fur')
-  r.motion(({t,run,talk,step})=>{
+  r.motion(({t,run,talk,step,turntable})=>{
     const beat=t*5.7, swing=.19+.26*run+.17*talk
     wag.rotation.set(.049*cos(beat*2)+.066*run*cos(step*2)+.052*chuckle(t-.106)*(1-run),.12*sin(beat),swing*sin(beat))
+    if(turntable)wag.rotation.x+=1.04
     tip.rotation.z=.72*swing*sin(beat-.91)
   })
 }
@@ -220,13 +221,14 @@ function leg(r:Rig,s:number,front:boolean,seams:number[]) {
   // Opposing pairs move together. Ease the swing through the air but
   // keep the speed of the loaded paw nearly constant along the ground.
   const diagonal=front?s:-s
-  r.motion(({run,step,air,action,punch,climb})=>{
+  r.motion(({run,step,air,action,punch,climb,turntable})=>{
     const phase=diagonal*sin(step), lift=max(0,phase)**2*run
     const stride=diagonal*cos(step)
     const travel=run*(.252*stride+.076*stride**3)
     const reach=front?action*(s*punch<0?.15:1):0
     paw.position.set(x+s*(.071*air+.095*reach),.087+.184*lift+.583*reach+air*(front?.27:.176),
       z-travel+.49*reach+air*(front?.225:-.19))
+    if(turntable)paw.position.z+=front?-.069:.17
     paw.rotation.x=.248*lift-.81*reach-.24*air
     if(climb!==undefined){
       paw.position.y=(front?.396:.27)+.144*diagonal*cos(climb)
@@ -246,7 +248,7 @@ export function dogArt():Actor {
   const seams=Array.from({length:columns},(_,i)=>i)
   for(const s of sides)for(const front of [false,true])leg(r,s,front,seams)
   let lastLine=-Infinity, lastTime=0, turn=0
-  r.motion(({t,run,step,air,action,talk,charge,climb})=>{
+  r.motion(({t,run,step,air,action,talk,charge,climb,turntable})=>{
     const quiet=climb===undefined?(1-run)*(1-air)*(1-action)*(1-charge):0
     if(talk>.04)lastLine=t
     const phase=t%5.6
@@ -261,6 +263,12 @@ export function dogArt():Actor {
     if(climb!==undefined)r.body.rotation.x=-.602
     else r.body.rotation.x+=.035*laugh-.117*run
     r.body.rotation.z+=.025*run*cos(step)
+    // Sit back on the hind paws, keeping the chin level.
+    if(turntable){
+      r.body.rotation.x-=.67
+      r.body.position.y+=.078
+      r.head.rotation.x+=.52
+    }
   })
   if(!r.cached)blendSeams(r,seams)
   return r.finish(.78)

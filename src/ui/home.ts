@@ -65,7 +65,7 @@ type Hooks = {
 export class Home {
   lane: Lane = 'clash'
   offline = false
-  private stopCarousel?: () => void
+  private carousel?: ReturnType<typeof bindHeroCarousel>
   private playMode: PlayMode = 'solo'
   private unwatch?: () => void
   private stopAccount?: () => void
@@ -102,7 +102,6 @@ export class Home {
       this.sound.effects.play('click')
       if (d.mode) this.choose(d.mode as Mode)
       else if (d.playMode) this.choosePlayMode(d.playMode as PlayMode)
-      else if (d.step) this.offset(Number(d.step))
       else if ('quickOpen' in d)
         this.profile.quickLook(prefs.hero, () => button.focus({ preventScroll: true }))
       else if (d.meta) this.hooks.meta(d.meta as 'rank' | 'prep' | 'wardrobe')
@@ -256,8 +255,8 @@ export class Home {
     return document.body.dataset.page === 'battlefields'
   }
   hide() {
-    this.stopCarousel?.()
-    this.stopCarousel = undefined
+    this.carousel?.dispose()
+    this.carousel = undefined
     this.stopAccount?.()
     this.stopAccount = undefined
     this.unwatch?.()
@@ -370,7 +369,9 @@ export class Home {
   }
   select(id: HeroId, lane?: Lane, direction = 0) {
     this.sound.heroes.select(id)
+    this.carousel?.sync(id)
     if (prefs.hero === id && (!lane || lane === this.lane)) {
+      if (this.host.dataset.hero !== id) this.paintHero(id)
       this.stage.salute()
       return
     }
@@ -381,7 +382,7 @@ export class Home {
       prefs.spell = 'flash'
     if (prefs.mode === 'classic' && this.lane === 'jungle') prefs.spell = 'smite'
     savePrefs()
-    this.showHero(direction)
+    if (this.host.dataset.hero !== id) this.paintHero(id, direction)
   }
   private speaker() {
     const button = this.host.querySelector<HTMLButtonElement>('[data-act=sound]')
@@ -405,22 +406,19 @@ export class Home {
     el.querySelector('i')?.classList.toggle('is-armed', armed())
   }
 
-  // Keep the queue, any outstanding install offer, and account controls mounted
-  // while cycling. Only the two regions tied to the selected hero are repainted.
-  private showHero(direction = 0) {
-    const { hero: id, lang: l } = prefs
+  // Leave the reel, its pointer capture and controller focus intact during
+  // a preview. Selection alone changes the saved loadout, lane and voice.
+  private paintHero(id: HeroId, direction = 0) {
+    const l = prefs.lang
     const h = heroes[id]
     const all = tx(l, '全部英雄', 'All heroes')
     const view = tx(l, '查看技能', 'View abilities', '查看技能')
-    const host = this.host.querySelector<HTMLElement>('.home-stage')!
+    const host = this.host.querySelector<HTMLElement>('.hero-copy')!
     const focus = host.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset
       : null
-    this.stopCarousel?.()
     this.host.dataset.hero = id
     host.innerHTML = `
-      ${heroCarousel(id)}
-      <section class="hero-copy">
         <div class="hero-label" aria-live="polite" aria-atomic="true">
           <h2 title="${tr(l, h.title)}">${tr(l, h.name)}</h2>
           <div class="hero-role">${icon(h.lanes[0], 18)}${tr(l, roles[h.role])}<span> · ${tr(l, lanes[h.lanes[0]])}</span></div>
@@ -435,22 +433,19 @@ export class Home {
                 `<span class="medallion" title="${tr(l, skill.name)}">${icon(id + '-' + (i ? i - 1 : 'p'), 50)}</span>`,
             )
             .join('')}
-        </button></div>
-      </section>`
-    this.stopCarousel = bindHeroCarousel(host, id, (hero, step) => this.select(hero, undefined, step))
-    this.showModel(direction)
-    if (focus?.step || focus?.act) {
-      const selector = focus.step ? `[data-step="${focus.step}"]` : `[data-act="${focus.act}"]`
-      host.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
-    }
+        </button></div>`
+    this.showModel(id, direction)
+    if (focus?.act)
+      host.querySelector<HTMLElement>(`[data-act="${focus.act}"]`)?.focus({ preventScroll: true })
   }
 
-  private showModel(direction = 0) {
-    const { hero, mode } = prefs
-    this.stage.show(hero, milestone >= 4 ? this.profile.loadout(hero, mode, this.lane) : {}, direction)
+  private showModel(hero: HeroId, direction = 0) {
+    const lane = hero === prefs.hero ? this.lane : heroes[hero].lanes[0]
+    this.stage.show(hero, milestone >= 4 ? this.profile.loadout(hero, prefs.mode, lane) : {}, direction)
   }
 
   draw() {
+    this.carousel?.dispose()
     this.stopAccount?.()
     this.entry = undefined
     const l = prefs.lang
@@ -489,11 +484,17 @@ export class Home {
             : ''
         }
       </div>
-      <div class="home-stage"></div>
+      <div class="home-stage"><section class="hero-copy"></section>${heroCarousel()}</div>
       ${entries(rank)}
       <div class="release"></div>
     `
-    this.showHero()
+    this.carousel = bindHeroCarousel(
+      this.host,
+      prefs.hero,
+      (id) => this.paintHero(id),
+      (id, step) => this.select(id, undefined, step),
+    )
+    this.paintHero(prefs.hero)
     this.reconnect(this.activeRanked)
     this.bindAccount(rank)
     installBanner(this.host, this.hooks.install)
@@ -534,7 +535,7 @@ export class Home {
         rank = next
         this.paintRank(ranked, rank)
       }
-      this.showModel()
+      this.showModel((this.host.dataset.hero as HeroId) ?? prefs.hero)
     })
     this.stopAccount = () => {
       stopBadge()

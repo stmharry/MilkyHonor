@@ -1,7 +1,7 @@
 import { tx } from '../i18n.ts'
 import { prefs } from '../prefs.ts'
 import { glyphs, single, type PadLayout } from './control/pad.ts'
-import { adjustable, entry, heroPeek, primary, tabs } from './control/pad-surface.ts'
+import { adjustable, entry, heroCenter, primary, tabs } from './control/pad-surface.ts'
 
 function hints(root: HTMLElement, list: HTMLElement[], focus: HTMLElement | undefined, layout: PadLayout) {
   const g = glyphs(layout),
@@ -10,10 +10,10 @@ function hints(root: HTMLElement, list: HTMLElement[], focus: HTMLElement | unde
   const change = tx(l, '調整', 'Adjust', '调整')
   const scroll = tx(l, '捲動', 'Scroll', '滚动')
   if (root.matches('#menu')) {
-    const cycle = focus?.matches(heroPeek) ? '←→' : g.prev + '/' + g.next
+    const onReel = focus?.matches(heroCenter)
     return [
-      [g.ok, select],
-      [cycle, tx(l, '英雄', 'Heroes', '英雄')],
+      [g.ok, onReel ? tx(l, '擺姿勢', 'Pose', '摆姿势') : select],
+      [onReel ? '←→' : g.prev + '/' + g.next, tx(l, '英雄', 'Heroes', '英雄')],
       [g.shop, tx(l, '對戰', 'Battle', '对战')],
     ]
   }
@@ -76,8 +76,8 @@ export function showLegend(
   if (label.innerHTML !== html) label.innerHTML = html
   const obstacles = [
     ...list,
-    // Keep counts and unclickable labels beside the wardrobe controls legible.
-    ...root.querySelectorAll('.owned-filter, .look-total, .quick-current, header > .coin'),
+    // Protect the entire reel and the labels beside wardrobe controls.
+    ...root.querySelectorAll('.owned-filter, .look-total, .quick-current, header > .coin, .hero-carousel'),
     ...root.querySelectorAll(
       'button:disabled,.brand,.release,.hero-copy,header h1,header h2,footer small,.ml-code,.ml-status,.ml-summary,.ml-rule,.ml-banner,.ml-draft-title strong,.ml-foot .ml-note,.ml-foot .ml-error,.bc-board,.bc-channel,.bc-session,.bc-bottom,.bp-call,.bp-top nav,.bp-top b,.bp-bans,.aram-top h1,.aram-top > b,.aram-title h2,.aram-card,.aram-rules,.aram-board h3',
     ),
@@ -99,7 +99,7 @@ export function showLegend(
     edge = innerWidth - inset('right') - 6
   const start = inset('top'),
     end = innerHeight - inset('bottom')
-  const nameplate =
+  const intro =
     innerHeight > innerWidth && root.matches('#menu')
       ? root.querySelector('.hero-copy')?.getBoundingClientRect()
       : undefined
@@ -113,14 +113,14 @@ export function showLegend(
     const { width, height } = label.getBoundingClientRect()
     const right = edge - width
     const ys = [end - height - (compact ? 1 : 8), start + (compact ? 1 : 8)]
-    if (nameplate && compact) ys.unshift(nameplate.top - height - 3)
+    if (intro && compact) ys.unshift(intro.top - height - 3)
     if (compact) {
       const limit = root.matches('.bc-hud') ? (end - start) / 2 : Math.min(150, (end - start) / 3)
       for (let offset = 22; offset < limit; offset += 14) ys.push(end - height - offset, start + offset)
     }
     score = Infinity
     for (const top of ys) {
-      const xs = nameplate ? [(left + right) / 2, right, left] : [right, left, (left + right) / 2]
+      const xs = intro ? [(left + right) / 2, right, left] : [right, left, (left + right) / 2]
       const gap = compact ? 1 : 4
       for (const r of rects)
         if (r.top < top + height && r.bottom > top) xs.push(r.right + gap + 1, r.left - width - gap - 1)

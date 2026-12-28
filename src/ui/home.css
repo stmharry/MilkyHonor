@@ -1,7 +1,7 @@
 @import './play-dock.css';
 
-/* The WebGL anchor is a sibling of #menu. Keep its bounds and the two
-   gesture surfaces on the same tracks, including when safe insets change. */
+/* #spot is a sibling of #menu. Reserve the reel and caption on the body
+   so the camera and its rotation target stop at the top of the hero intro. */
 body[data-page='home'] {
   --gutter: clamp(10px, 3.25vw, 76px);
   --edge-l: max(var(--gutter), var(--safe-left) + 7px);
@@ -12,17 +12,19 @@ body[data-page='home'] {
   --dock-gap: clamp(6px, 1.75dvh, 22px);
   --stage-l: calc(var(--edge-l) + var(--wing) + 1vw);
   --stage-r: calc(var(--edge-r) + var(--dock-width) + 1vw);
-  --stage-top: max(12dvh, var(--head-y) + var(--tap));
-  --strip-h: clamp(52px, 9.4dvh, 104px);
-  --strip-bottom: max(var(--safe-bottom) + 8px, 5.6dvh);
-  --stage-base: calc(var(--strip-bottom) + var(--strip-h) + var(--pad-xs));
   --chip: clamp(var(--tap), 5.6dvh, 64px);
+  --stage-top: calc(var(--head-y) + var(--chip) + var(--pad-xs));
+  --strip-h: clamp(48px, 9.4dvh, 104px);
+  --reel-h: clamp(52px, 6dvh, 56px);
+  --reel-bottom: max(var(--safe-bottom) + var(--pad-xs), 3.5dvh);
+  --strip-bottom: calc(var(--reel-bottom) + var(--reel-h) + var(--pad-xs));
+  --stage-base: calc(var(--strip-bottom) + var(--strip-h));
 }
 body[data-page='home'] #menu {
   height: 100dvh;
   --utility-size: var(--chip);
 }
-body[data-page='home'] :is(#spot, .hero-carousel) {
+body[data-page='home'] #spot {
   position: fixed;
   inset: var(--stage-top) var(--stage-r) var(--stage-base) var(--stage-l);
   width: auto;
@@ -175,17 +177,24 @@ body[data-page='home'] #toast {
   display: none;
 }
 
-/* The entire nameplate stays below the spinning silhouette. The four
-   medallions are one large button for the shared skill sheet. */
+/* The portrait reel and nameplate share a center even when the nameplate
+   needs extra width below the shortcuts on small landscape screens. */
+.hero-carousel,
 .hero-copy {
   position: absolute;
   left: calc((100% + var(--stage-l) - var(--stage-r)) / 2);
-  bottom: var(--strip-bottom);
   transform: translateX(-50%);
-  height: var(--strip-h);
   width: min(100% - var(--stage-r) - var(--stage-l), 72dvh);
   max-width: 840px;
   min-width: min(344px, var(--safe-width) - var(--dock-width) - var(--gutter) - 26px);
+}
+.hero-carousel {
+  bottom: var(--reel-bottom);
+  height: var(--reel-h);
+}
+.hero-copy {
+  bottom: var(--strip-bottom);
+  height: var(--strip-h);
   container: nameplate / inline-size;
   display: flex;
   align-items: center;
@@ -285,9 +294,11 @@ body[data-page='home'] #toast {
     filter: brightness(1.2);
   }
 }
-@media (orientation: landscape) and (min-height: 550px) {
-  body[data-page='home'] {
-    --stage-top: calc(var(--head-y) + var(--chip) + 6.6dvh);
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Use the open center of the header only when its controls fit above
+     the dock and the install or queue banner is absent. */
+  body[data-page='home']:not(:has(.install-space:not([hidden]), [data-queue-pill], .funds:not([hidden]), .pad-badge)) {
+    --stage-top: max(var(--head-y), 6dvh);
   }
 }
 @media (orientation: landscape) and (max-width: 1080px) {
@@ -300,23 +311,37 @@ body[data-page='home'] #toast {
   #menu .tools button:lang(en) svg {
     width: 24px;
   }
+  .hero-carousel,
   .hero-copy {
+    min-width: 0;
+    width: min(45vw, 100% - var(--stage-r) - var(--stage-l));
+  }
+  .hero-copy {
+    padding-inline: 6px;
+    gap: 0;
+  }
+}
+@media (orientation: landscape) and (max-width: 810px) {
+  /* Keep the reel on the turntable axis. Only the intro needs extra
+     width under the shortcuts when fewer than five portraits fit. */
+  .hero-carousel {
+    min-width: 132px;
+    left: min((100% + var(--stage-l) - var(--stage-r)) / 2, 100% - var(--stage-r) - 66px);
+  }
+  .hero-copy {
+    --room: calc(100% - var(--stage-r) - var(--stage-l));
     left: auto;
     right: var(--stage-r);
     transform: none;
-    width: min(45vw, var(--safe-width) - var(--dock-width) - 46px);
-    padding-inline: 12px;
+    width: max(var(--room), min(246px, var(--safe-width) - var(--dock-width) - var(--gutter) - 26px));
   }
 }
 @media (orientation: landscape) and (max-width: 720px) {
   body[data-page='home'] {
     --gutter: 10px;
     --wing: 138px;
-    --stage-l: calc(var(--edge-l) + var(--wing) - 18px);
+    --stage-l: calc(var(--edge-l) + var(--wing) + 8px);
     --stage-r: calc(var(--edge-r) + var(--dock-width) + 8px);
-    --stage-top: calc(var(--head-y) + var(--tap));
-    --strip-h: 48px;
-    --strip-bottom: max(var(--safe-bottom) + 4px, 4dvh);
   }
   .home-head .utility {
     gap: 3px;
@@ -334,9 +359,12 @@ body[data-page='home'] #toast {
     padding-inline: 6px;
     gap: 3px;
   }
-  .hero-copy {
-    padding-inline: 6px;
-    gap: 0;
+  /* A signed-in queue can fill the remaining header even with icon-only
+     controls. Keep the controller guide reachable below the shortcuts. */
+  #menu .home-head:has([data-queue-pill], .install-space:not([hidden])) .utility:has(.funds:not([hidden])) .pad-badge {
+    position: absolute;
+    left: 0;
+    top: calc(100% + var(--pad-xs));
   }
   .home-head .brand span {
     font-size: 10px;

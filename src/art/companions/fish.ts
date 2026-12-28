@@ -78,7 +78,7 @@ function body(r:Rig) {
   },gold)
   r.motif(0,0xffefbf,(x,y,z)=>max(.071-z,hypot(x/.47,(y-.822)/.452)-1))
 
-  r.motion(({t,run,glide,air,charge,action,punch,talk})=>{
+  r.motion(({t,run,glide,air,charge,action,punch,talk,turntable})=>{
     // The fork follows the hip by a quarter beat, then snaps open
     // behind the striking flipper as the fish surges forwards.
     const beat=4.12*t, speed=max(run,glide,.56*air)
@@ -88,6 +88,11 @@ function body(r:Rig) {
     fork.rotation.set(.096*cos(beat-1.71)+.105*speed,
       (.142+.275*speed)*sin(beat-1.81)+.23*charge-.26*action,
       (.087+.125*speed)*sin(beat-1.81)+.09*talk-.21*charge)
+    // Sweep the fork up behind the shoulder on the turntable.
+    if(turntable){
+      tail.rotation.z+=.88
+      fork.rotation.z+=.87
+    }
     fork.scale.x=1+.116*action-.083*charge
   })
 }

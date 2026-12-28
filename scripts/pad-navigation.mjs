@@ -15,6 +15,7 @@ await playTest(
       await checkLegend(page, scope)
       await shot(name)
     }
+    const center = '.hero-reel [data-step="0"]'
     const cycleHeroes = async (focus, forward, reverse) => {
       const first = await page.locator('#menu').getAttribute('data-hero')
       const index = HERO_IDS.indexOf(first)
@@ -23,15 +24,16 @@ await playTest(
       const shoulders = ['left', 'right'].includes(layout) ? 'SL/SR' : 'L/R'
       const expectHero = async (hero) => {
         await wait(`#menu[data-hero="${hero}"] ${focus}[data-pad-focus]:focus`)
+        await wait(`#menu ${center}[data-reel-hero="${hero}"][aria-pressed=true][tabindex="0"]`)
         assert.equal(await page.locator('[data-pad-focus]').count(), 1)
         assert.equal(
           await page.locator('.pad-legend kbd').nth(1).textContent(),
-          focus.startsWith('.hero-peek') ? '←→' : shoulders,
+          focus === center ? '←→' : shoulders,
         )
       }
-      await forward()
-      await expectHero(HERO_IDS[(index + 1) % HERO_IDS.length])
       await reverse()
+      await expectHero(HERO_IDS[(index + HERO_IDS.length - 1) % HERO_IDS.length])
+      await forward()
       await expectHero(first)
     }
     const next = async (selector, button = 15) => {
@@ -75,12 +77,13 @@ await playTest(
     await move('[data-act=settings]')
     await check('#menu', 'home')
     await cycleHeroes('[data-act=settings]', () => press(5), () => press(4))
-    for (const step of [-1, 1]) {
-      const peek = `.hero-peek[data-step="${step}"]`
-      await move(peek)
-      await cycleHeroes(peek, () => press(15), () => press(14))
-      await press(step < 0 ? 12 : 13)
-      assert.equal(await page.locator(peek + '[data-pad-focus]').count(), 0)
+    await move(center)
+    await cycleHeroes(center, () => press(15), () => press(14))
+    await check('#menu', 'home-reel')
+    for (const direction of [12, 13]) {
+      await move(center)
+      await press(direction)
+      assert.equal(await page.locator('.hero-reel [data-pad-focus]').count(), 0)
     }
     await move('[data-act=skills]')
     await press(3)

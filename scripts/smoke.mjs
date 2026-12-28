@@ -105,8 +105,12 @@ try {
     assert.equal(await fieldValue(page.locator('.game-picker[name=lane]')), 'jungle')
     await tap('[data-act=home]')
     await shot('sigma')
-    await tap('[data-step="1"]')
+    const reel = '#menu section.hero-carousel[data-hero-scrub] > .hero-reel'
+    const active = page.locator(reel + ' > button[data-step="0"][aria-pressed=true]')
+    assert.equal(await active.getAttribute('data-reel-hero'), 'sigma')
+    await tap(reel + ' > button[data-step="1"][data-reel-hero=dog]')
     assert.equal(await page.locator('#menu').getAttribute('data-hero'), 'dog')
+    assert.equal(await active.getAttribute('data-reel-hero'), 'dog')
   }
   await setHomeLanguage(page, 'en')
   await selectHomeHero(page, 'mouse')

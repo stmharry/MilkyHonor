@@ -9,7 +9,7 @@ import {
   back,
   controls,
   entry,
-  heroPeek,
+  heroCenter,
   identity,
   initial,
   neighbour,
@@ -114,10 +114,9 @@ export class PadNavigation {
     this.mark(root, list, node, layout)
   }
 
-  private cycleHero(list: HTMLElement[], step: number) {
-    // Reuse Home's selection path and restore the cursor on its replacement DOM.
-    this.dirty = true
-    list.find((n) => n.matches(heroPeek) && n.dataset.step === String(step))?.click()
+  private cycleHero(root: HTMLElement, step: number) {
+    // Neighbors accept clicks but stay outside the controller's focus list.
+    root.querySelector<HTMLButtonElement>(`.hero-reel [data-step="${step}"]`)?.click()
   }
 
   private tab(root: HTMLElement, list: HTMLElement[], layout: PadLayout, step: number) {
@@ -214,7 +213,7 @@ export class PadNavigation {
     }
     if (pressed.has(4) || pressed.has(5)) {
       const step = pressed.has(4) ? -1 : 1
-      if (root.matches('#menu')) this.cycleHero(list, step)
+      if (root.matches('#menu')) this.cycleHero(root, step)
       else this.tab(root, list, layout, step)
       return
     }
@@ -229,7 +228,7 @@ export class PadNavigation {
     if (d) {
       const delta = d === 'up' || d === 'left' ? -1 : 1
       const vertical = d === 'up' || d === 'down'
-      if (!vertical && current?.matches(heroPeek)) return this.cycleHero(list, delta)
+      if (!vertical && current?.matches(heroCenter)) return this.cycleHero(root, delta)
       if (!vertical && current?.matches(adjustable)) adjust(current, delta)
       else {
         const next = current && neighbour(list, current, d)

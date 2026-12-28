@@ -24,6 +24,7 @@ export function wash(bottom:number, top:number, floor:number, height:number) {
 }
 
 interface Motion {
+  turntable?:boolean
   slot?:0|1|2
   castAge?:number
   finishing:boolean
@@ -242,6 +243,7 @@ export class Rig extends DetailBuilder {
         body.rotation.x=dart?-.93:-.16
         if(split)head.rotation.x=-.18
       }
+      motion.turntable = pose.turntable
       motion.slot = pose.slot
       motion.castAge = pose.castAge
       motion.carry = pose.carry??0

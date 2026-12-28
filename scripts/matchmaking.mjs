@@ -29,7 +29,7 @@ async function pillProblems(page, name) {
     const panel = document.querySelector('dialog.mh-meta[open]')
     const targets = panel
       ? panel.querySelectorAll('header button')
-      : document.querySelectorAll('#menu :is(.brand, .home-head button, .hero-peek[data-step], .playbook button)')
+      : document.querySelectorAll('#menu :is(.brand, .home-head button, .hero-carousel[data-hero-scrub], .hero-copy, .playbook button)')
     for (const target of targets) {
       if (el.contains(target)) continue
       const r = target.getBoundingClientRect()
