@@ -19,9 +19,11 @@ const guest = 'RiverMint'
 const race = 'PondFox'
 const stale = 'OldReed'
 const rename = 'MoonKoi'
-const chip = '[data-account-chip]'
+const trigger = '#menu .utility [data-act=settings][data-phase]'
+const titles = { tw: '帳號與設定', en: 'Account & Settings', cn: '账号与设置' }
 const welcome = 'dialog[data-handle-welcome]'
-const panel = 'dialog[data-account-panel]'
+const preferences = 'dialog.preferences[open]'
+const panel = '#prefs-account[data-account-panel]'
 const field = 'input[data-account-name]'
 const random = 'button[data-handle-random]'
 const confirm = 'button[data-handle-confirm]'
@@ -30,24 +32,27 @@ const endpoint = '/api/account/name'
 
 // Share only the synthetic account across contexts. The guest cache, name
 // preferences and login callback all belong to the real browser client.
-function account(legacy = false) {
+function account(scenario = 'new') {
+  const returning = scenario !== 'new'
   const fresh = new Profile({ getItem: () => null, setItem() {} }).save
   const ranked = initialRanked()
   const checks = []
   const posts = []
   const release = Promise.withResolvers()
-  let signedIn = legacy
+  let signedIn = returning
   let handle = null
-  let profile = legacy ? { ...fresh, coins: 815 } : null
-  let revision = legacy ? 1 : 0
+  let profile = returning ? { ...fresh, coins: 815 } : null
+  let revision = returning ? 1 : 0
   let credited = false
-  const taken = new Set(legacy ? [guest] : [stale])
+  const taken = new Set(returning ? [guest] : [stale])
   async function serve(route, request) {
     const url = new URL(request.url())
     const key = request.method() + ' ' + url.pathname
     const reply = (json, status = 200) => route.fulfill({ json, status })
-    const user = { id: (legacy ? 'b' : 'a').repeat(24), name: handle ?? 'Mica Moon', picture: '' }
-    const identity = { user, handle, needsHandle: !handle }
+    const user = { id: (returning ? 'b' : 'a').repeat(24), name: handle ?? 'Mica Moon', picture: '' }
+    // An older host omits both fields. A returning player on a current
+    // host gets an explicit null handle and still needs the welcome flow.
+    const identity = scenario === 'legacy-host' ? { user } : { user, handle, needsHandle: !handle }
     if (key === 'GET /auth/google') {
       signedIn = true
       return route.fulfill({ status: 302, headers: { location: site + '#auth=done' } })
@@ -164,17 +169,38 @@ async function device(view, cloud, scenario) {
       timeout: 60_000,
     })
   const hit = (el) => (mouse ? el.click() : el.tap())
-  const home = page.locator(chip)
+  const home = page.locator(trigger)
   const dialog = page.locator(welcome)
-  const settings = page.locator(panel)
+  const prefs = page.locator(preferences)
+  const settings = prefs.locator(panel)
+  const local = settings.locator('input[data-local-name][maxlength="14"]')
+  const open = async (phase = 'synced') => {
+    await hit(home)
+    await prefs.getByRole('heading', { name: titles[lang], exact: true }).waitFor()
+    await prefs.locator('[data-settings-tab=account][aria-selected=true]').waitFor()
+    await prefs.locator(panel + '[data-phase=' + phase + ']').waitFor()
+    assert.equal(await page.locator('dialog[open]').count(), 1)
+    assert.equal(await page.locator('dialog.account-panel').count(), 0)
+  }
+  const close = async () => {
+    await hit(prefs.locator('header [data-dismiss]'))
+    await prefs.waitFor({ state: 'hidden' })
+  }
   const ready = async () => {
     await page.locator('#loading').waitFor({ state: 'hidden', timeout: 60_000 })
-    await page.locator(chip + '[data-phase=synced]').waitFor()
+    await page.locator(trigger + '[data-signed-in][data-phase=synced]').waitFor()
     await page.evaluate(() => document.fonts.ready)
   }
   const badge = async (name) => {
-    await home.locator('.account-label').filter({ hasText: name }).waitFor({ state: 'attached' })
-    assert((await home.locator('.account-label').textContent()).includes(name))
+    await page.waitForFunction(
+      (name) =>
+        JSON.parse(localStorage.getItem('milky-honor.preferences.1'))?.name === name &&
+        localStorage.getItem('honor-of-milky.nickname') === name,
+      name,
+    )
+    await page.locator(trigger + '[data-signed-in][data-phase=synced]').waitFor()
+    for (const part of ['.account-avatar', '.account-status', '.account-gear'])
+      await home.locator(part).waitFor()
     assert((await home.getAttribute('aria-label')).includes(name))
     assert.equal(await page.locator('#menu .funds span').innerText(), cloud.credited ? '580' : '480')
     assert(await dialog.isHidden())
@@ -232,22 +258,45 @@ async function device(view, cloud, scenario) {
     await page.goto(site)
     if (scenario === 'new') {
       await page.locator('#loading').waitFor({ state: 'hidden', timeout: 60_000 })
-      await hit(home)
+      await open('guest')
+      assert.equal(await local.inputValue(), guest)
+      assert(await local.isEditable())
+      assert(await settings.locator(field).isHidden())
       await Promise.all([
         page.waitForRequest(site + 'api/profile', { timeout: 60_000 }),
         hit(settings.locator('[data-account-login]')),
       ])
     }
     await ready()
+    if (scenario === 'legacy-host') {
+      assert(await dialog.isHidden())
+      await open()
+      assert(await settings.locator(field).isHidden())
+      assert(await local.isEditable())
+      assert.equal(await local.inputValue(), guest)
+      await target(local)
+      await local.fill(rename)
+      await close()
+      await page.reload()
+      await ready()
+      await open()
+      assert.equal(await local.inputValue(), rename)
+      assert.deepEqual(cloud.checks, [])
+      assert.deepEqual(cloud.posts, [])
+      await shot('legacy-host')
+      return
+    }
     if (scenario === 'second') {
       await badge(rename)
       await target(home)
-      await hit(home)
+      await open()
+      assert(await local.isHidden())
       assert.equal(await settings.locator(field).inputValue(), rename)
       await shot('second-device')
       return
     }
     await dialog.waitFor()
+    assert(await prefs.isHidden())
     if (scenario === 'legacy') {
       await editor(dialog, 'Mica')
       assert(cloud.checks.includes(guest))
@@ -307,20 +356,34 @@ async function device(view, cloud, scenario) {
     await hit(dialog.locator(confirm))
     await dialog.waitFor({ state: 'hidden' })
     await badge(rolled)
-    if (await settings.isVisible()) await page.keyboard.press('Escape')
-    await settings.waitFor({ state: 'hidden' })
+    assert(await prefs.isHidden())
     await target(home)
     await shot('claimed')
-    await hit(home)
+    await open()
+    assert(await local.isHidden())
     const edit = settings.locator(field)
     assert.equal(await edit.inputValue(), rolled)
-    await Promise.all([checked(rename), edit.fill(rename)])
+    // Enter may commit an IME candidate. It must not submit the name.
+    await edit.focus()
+    await edit.evaluate((input, value) => {
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+      input.value = value
+      input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: value }))
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, isComposing: true }))
+    }, rename)
+    assert(await settings.locator(confirm).isDisabled())
+    assert.equal(await edit.inputValue(), rename)
+    await Promise.all([checked(rename), edit.dispatchEvent('compositionend', { data: rename })])
     await edit.blur()
+    await editor(settings, rename)
+    await hit(prefs.locator('[data-settings-tab=audio]'))
+    await settings.waitFor({ state: 'hidden' })
+    await hit(prefs.locator('[data-settings-tab=account]'))
     await editor(settings, rename)
     for (const selector of ['[data-account-sync]', '[data-account-logout]']) {
       const control = settings.locator(selector)
       await target(control)
-      assert(await control.evaluate((el) => el.scrollWidth <= el.clientWidth && el.offsetHeight <= 55))
+      assert(await control.evaluate((el) => el.scrollWidth <= el.clientWidth))
     }
     await target(settings.locator(confirm))
     await shot('rename')
@@ -328,7 +391,7 @@ async function device(view, cloud, scenario) {
     assert.deepEqual(cloud.posts, [{ name: race }, { name: rolled }])
     await hit(settings.locator(confirm))
     await badge(rename)
-    if (await settings.isVisible()) await page.keyboard.press('Escape')
+    await close()
     await page.reload()
     await ready()
     await badge(rename)
@@ -362,7 +425,7 @@ try {
     if (view === views[0]) {
       await device(view, cloud, 'second')
       assert.equal(cloud.posts.length, 3)
-      await device(view, account(true), 'legacy')
+      for (const scenario of ['legacy', 'legacy-host']) await device(view, account(scenario), scenario)
     }
     console.log('Passed handles', view)
   }

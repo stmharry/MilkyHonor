@@ -37,13 +37,14 @@ import type { Sound } from '../view/audio.ts'
 import type { Surface } from '../view/surface.ts'
 import type { Meta } from '../meta/index.ts'
 import { account } from '../meta/account.ts'
-import { accountBadge } from './account.ts'
+import { bindPortrait, portrait, status } from './account.ts'
+import { openHandleWelcome } from './handle.ts'
 import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
 import { roster } from './roster.ts'
 import { enableSound, lanes, roles } from './words.ts'
 import { skills } from './dialog.ts'
-import { settings } from './settings.ts'
+import { settings, type SettingsTab } from './settings.ts'
 import './home.css'
 import './portrait-home.css'
 import './prestige/home.css'
@@ -74,6 +75,7 @@ export class Home {
   private unwatch?: () => void
   private stopQueueCount?: () => void
   private stopAccount?: () => void
+  private welcomed?: string
   private roomCount = 0
   private activeRanked = false
   private entry?: LobbyEntry
@@ -152,20 +154,9 @@ export class Home {
           case 'dismiss-install':
             this.hooks.install.dismiss()
             break
-          case 'settings': {
-            const lang = prefs.lang
-            const panel = settings(this.surface, this.sound)
-            installSettings(panel, this.hooks.install)
-            panel.addEventListener('close', () => {
-              if (this.host.hidden) return
-              if (prefs.lang === lang) this.speaker()
-              else {
-                this.draw()
-                this.host.querySelector<HTMLElement>('[data-act=settings]')?.focus({ preventScroll: true })
-              }
-            })
+          case 'settings':
+            this.openSettings()
             break
-          }
           case 'spectate':
             this.hooks.spectate()
             break
@@ -264,6 +255,20 @@ export class Home {
   }
   get inHub() {
     return document.body.dataset.page === 'battlefields'
+  }
+  openSettings(initialTab: SettingsTab = 'account') {
+    if (document.querySelector('dialog.preferences[open]')) return
+    const lang = prefs.lang
+    const panel = settings(this.surface, this.sound, { initialTab, offlineReady: this.offline })
+    installSettings(panel, this.hooks.install)
+    panel.addEventListener('close', () => {
+      if (this.host.hidden) return
+      if (prefs.lang === lang) this.speaker()
+      else {
+        this.draw()
+        this.host.querySelector<HTMLElement>('[data-act=settings]')?.focus({ preventScroll: true })
+      }
+    })
   }
   hide() {
     this.carousel?.dispose()
@@ -412,6 +417,8 @@ export class Home {
     }
   }
   status() {
+    for (const badge of document.querySelectorAll<HTMLElement>('#prefs-account [data-account-offline]'))
+      badge.hidden = !this.offline
     const el = this.host.querySelector('.release')
     if (!el) return
     const l = prefs.lang
@@ -470,7 +477,6 @@ export class Home {
     document.body.dataset.page = 'home'
     this.host.hidden = false
     const title = l === 'cn' ? '奶蛙荣耀' : '奶蛙榮耀'
-    const settingsLabel = t('設定', 'Settings', '设置')
     this.host.innerHTML = `
       <div class="horizon"></div>
       <div class="home-head">
@@ -482,9 +488,11 @@ export class Home {
         <div class="install-space" hidden></div>
         <nav class="utility">
           ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe" hidden>${icon('coin', 21)}<span></span></button>` : ''}
-          <button type="button" data-account-chip hidden></button>
           <button class="round" data-act="sound"></button>
-          <button class="round" data-act="settings" title="${settingsLabel}" aria-label="${settingsLabel}">${icon('settings')}</button>
+          <button class="round" data-act="settings" aria-haspopup="dialog">
+            ${portrait}<span class="account-status" aria-hidden="true"></span>
+            <span class="account-gear" aria-hidden="true">${icon('settings')}</span>
+          </button>
         </nav>
         ${
           milestone >= 4
@@ -544,13 +552,40 @@ export class Home {
   }
   private bindAccount(rank: ReturnType<typeof rankInfo>) {
     const { lang } = prefs
-    const stopBadge = accountBadge(this.host.querySelector<HTMLButtonElement>('[data-account-chip]')!, lang)
+    const label = tx(lang, '帳號與設定', 'Account & Settings', '账号与设置')
+    const button = this.host.querySelector<HTMLButtonElement>('[data-act=settings]')!
+    const showPortrait = bindPortrait(button)
     const funds = this.host.querySelector<HTMLElement>('.funds')
     const ranked = this.host.querySelector<HTMLButtonElement>('.entry-rank')!
-    const stopProfile = account.subscribe(() => {
+    const welcome = () => {
+      const { user, phase, needsHandle } = account.state
+      if (!user || this.welcomed === user.id || !needsHandle || phase !== 'synced') return
+      if (
+        this.host.hidden ||
+        !button.isConnected ||
+        document.body.dataset.page !== 'home' ||
+        document.querySelector('dialog[open]')
+      )
+        return
+      this.welcomed = user.id
+      openHandleWelcome(prefs.lang)
+    }
+    // A login return opens Settings in the same turn. Wait for it or any other dialog to close.
+    document.addEventListener('close', welcome, true)
+    const stopProfile = account.subscribe((state) => {
+      const { user } = state
+      button.dataset.phase = state.phase
+      button.toggleAttribute('data-signed-in', !!user)
+      showPortrait(user)
+      button.title = user
+        ? [label, state.handle || user.name, status(lang, state)].filter(Boolean).join(' · ')
+        : label
+      button.setAttribute('aria-label', button.title)
+      if (!user) this.welcomed = undefined
+      else if (state.needsHandle) queueMicrotask(welcome)
       const { coins } = this.profile
       if (funds) {
-        funds.hidden = !account.state.user
+        funds.hidden = !user
         funds.classList.toggle('wide-funds', !funds.hidden && coins >= 10000)
         funds.querySelector('span')!.textContent = String(coins)
       }
@@ -567,7 +602,7 @@ export class Home {
       this.showModel((this.host.dataset.hero as HeroId) ?? prefs.hero)
     })
     this.stopAccount = () => {
-      stopBadge()
+      document.removeEventListener('close', welcome, true)
       stopProfile()
     }
   }

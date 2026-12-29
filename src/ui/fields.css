@@ -23,7 +23,6 @@
   outline: none;
   border-color: var(--ui-gold);
   box-shadow:
-    0 0 0 2px #c68f3f40,
     inset 0 0 12px #ffdc7633,
     0 0 12px #faaf4a30;
 }
@@ -191,9 +190,6 @@
 }
 .field-sheet [role='option'][aria-selected='true'] i {
   opacity: 1;
-}
-.field-sheet button:focus-visible {
-  outline-offset: -3px;
 }
 @media (hover: hover) {
   .field-sheet [role='option']:hover {

@@ -31,10 +31,6 @@
   background: linear-gradient(110deg, #174256c9, #0b2437ed 74%);
   text-align: left;
 }
-.bpdm button:focus-visible {
-  outline: 3px solid var(--p-mint);
-  outline-offset: -3px;
-}
 .bpdm button:hover {
   border-color: var(--p-gold);
 }

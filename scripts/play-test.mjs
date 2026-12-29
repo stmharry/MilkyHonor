@@ -23,7 +23,7 @@ export async function playTest(
   size = [844, 390],
   mobileWebKit = false,
   makeHost = createGameServer,
-  { mouse = false } = {},
+  { mouse = false, softwareCompositing = false } = {},
 ) {
   const out = resolve(process.env.SHOTS || 'test-results/' + label)
   mkdirSync(out, { recursive: true })
@@ -35,7 +35,7 @@ export async function playTest(
   const site = process.env.SITE || 'http://127.0.0.1:' + game.server.address().port + '/'
   const launch = () => mobileWebKit
     ? webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
-    : browser()
+    : browser({ softwareCompositing })
   const b = await launch()
   const browsers = [b]
   try {

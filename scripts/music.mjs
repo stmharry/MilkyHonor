@@ -1,5 +1,5 @@
 import { chooseField, fieldValue, options as fieldOptions } from './fields.mjs'
-import { selectHomeHero, setHomeLanguage } from './menu-actions.mjs'
+import { openHomeSettings, selectHomeHero, setHomeLanguage } from './menu-actions.mjs'
 // Measure the real decoded soundtrack down the game's Web Audio gain path.
 // Speed up a source only when a test requires its natural ended event.
 import assert from 'node:assert/strict'
@@ -148,7 +148,7 @@ await playTest(
     const selector=page.locator('[data-track-mode]')
     const choose=async id=>{await chooseField(selector, id);assert.equal(await fieldValue(selector),id)}
     const savedMode=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('milky-honor.preferences.1')).musicMode)
-    const open = () => tap('[data-act=settings]')
+    const open = () => openHomeSettings(page, 'audio')
     const close = () => tap('dialog[open] header [data-dismiss]')
     const next = () => tap('[data-next-track]')
     const time = () => page.evaluate(() => tracks.time())
@@ -314,14 +314,25 @@ await playTest(
           [844, 390],
         ]) {
           await resize(w, h)
+          await page.locator('[data-next-track]').scrollIntoViewIfNeeded()
           await shot('english-' + w)
-          const bounds = await page.locator('.music-row').evaluate((el) => {
-            const rect = el.querySelector('[data-next-track]').getBoundingClientRect()
-            return [el.scrollWidth - el.clientWidth, rect.width, rect.height, rect.left, rect.right]
+          const bounds = await page.locator('#prefs-audio .music-row').evaluate((row) => {
+            const next = row.querySelector('[data-next-track]').getBoundingClientRect()
+            const pane = row.closest('#prefs-audio').getBoundingClientRect()
+            return {
+              overflow: row.scrollWidth - row.clientWidth,
+              width: next.width,
+              height: next.height,
+              left: next.left,
+              right: next.right,
+              topGap: next.top - pane.top,
+              bottomGap: pane.bottom - next.bottom,
+            }
           })
           assert(
-            bounds[0] < 2 && bounds[1] >= 40 && bounds[2] >= 40 && bounds[3] > 0 && bounds[4] <= w,
-            String(bounds),
+            bounds.overflow < 2 && bounds.width >= 40 && bounds.height >= 40 &&
+              bounds.left > 0 && bounds.right <= w && bounds.topGap >= -1 && bounds.bottomGap >= -1,
+            JSON.stringify(bounds),
           )
         }
       }

@@ -28,10 +28,11 @@ function styleHost() {
 await playTest(
   'prestige-style',
   async ({ game, page, context, ready, site, tap, shot }) => {
-    const chip = '[data-account-chip]'
+    const settings = '.utility button[data-act=settings]'
     const queue = page.locator('.entry-rank .rank-queue')
     const picker = page.locator('#prefs-display [data-interface-style]')
     const panel = page.locator('dialog.preferences[open]')
+    const account = panel.locator('#prefs-account[data-account-panel]')
     const paint = () => panel.evaluate((el) => getComputedStyle(el).backgroundImage)
     const documentStart = () => page.evaluate(() => performance.timeOrigin)
     const check = async (style, target = page) => {
@@ -41,7 +42,8 @@ await playTest(
       assert.equal(applied, style === 'classic' ? null : style)
     }
     const display = async (style) => {
-      await tap('#menu [data-act=settings]')
+      await tap(settings)
+      await account.locator('[data-local-name]').waitFor()
       await tap('#tab-display')
       await picker.waitFor()
       assert.equal(await fieldValue(picker), style)
@@ -50,11 +52,11 @@ await playTest(
     const reload = async (phase, style) => {
       await page.reload()
       await ready()
-      await page.locator(chip + '[data-phase=' + phase + ']').waitFor()
+      await page.locator(settings + '[data-phase=' + phase + ']').waitFor()
       await check(style)
     }
 
-    await page.locator(chip + '[data-phase=guest]').waitFor()
+    await page.locator(settings + '[data-phase=guest]').waitFor()
     await check('classic')
     assert.equal(await queue.count(), 0)
     const guest = await display('classic')
@@ -88,6 +90,7 @@ await playTest(
         assert(response.fromServiceWorker())
         await ready(cold)
         await cold.locator('.hero-reel [aria-pressed=true]').waitFor()
+        await cold.locator(settings + '[data-phase] .account-gear').waitFor()
         await check('prestige', cold)
         assert.equal(await cold.locator('.rank-queue').count(), 0)
         await shot(engine + '-prestige-offline', cold)
@@ -101,11 +104,23 @@ await playTest(
     await reload('synced', 'prestige')
     await queue.waitFor()
     await shot(engine + '-prestige-signed-in')
-    await tap(chip)
-    await tap('[data-account-logout]')
-    await page.locator(chip + '[data-phase=guest]').waitFor()
+    await tap(settings + '[data-signed-in]')
+    await account.waitFor()
+    assert.equal(await account.getAttribute('data-phase'), 'synced')
+    assert.equal(await account.locator('.account-name').innerText(), 'Mint Leaf')
+    assert(await account.locator('[data-account-sync]').isVisible())
+    assert(await account.locator('[data-account-state]').isVisible())
+    // This fixture predates server-managed handles.
+    assert(await account.locator('[data-local-name]').isEditable())
+    assert(await account.locator('[data-account-name]').isHidden())
+    await account.locator('[data-account-logout]').tap()
+    await page.locator(settings + '[data-phase=guest]:not([data-signed-in])').waitFor()
+    await account.locator('[data-account-login]').waitFor()
+    assert.equal(await account.getAttribute('data-phase'), 'guest')
+    assert(await page.locator('.utility .funds').isHidden())
     await check('prestige')
-    await page.keyboard.press('Escape')
+    await tap('.preferences header [data-dismiss]')
+    await panel.waitFor({ state: 'hidden' })
 
     const signedOut = await display('prestige')
     await picker.press('ArrowLeft')

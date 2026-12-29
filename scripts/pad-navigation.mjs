@@ -9,13 +9,21 @@ import { checkLegend, joyCon } from './pad-fixture.mjs'
 const mobile = process.env.MOBILE_WEBKIT === '1'
 await playTest(
   'pad-navigation',
-  async ({ page, shot, tap }) => {
+  async ({ page, shot, tap, resize }) => {
     const { click, move, back, wait, press, rawPress, face, hold } = await joyCon(page)
     const check = async (scope, name) => {
+      await wait(scope + ' [data-pad-focus]')
       await checkLegend(page, scope)
       await shot(name)
     }
     const center = '.hero-reel [data-step="0"]'
+    const settingsTab = async (id) => {
+      await wait(
+        `body.pad-nav dialog.preferences[open] [data-settings-tab=${id}][aria-selected=true][data-pad-focus]`,
+      )
+      await wait(`#prefs-${id}.pref-pane:not([hidden])`)
+      assert.equal(await page.locator('[data-pad-focus]').count(), 1)
+    }
     const cycleHeroes = async (focus, forward, reverse) => {
       const first = await page.locator('#menu').getAttribute('data-hero')
       const index = HERO_IDS.indexOf(first)
@@ -90,13 +98,15 @@ await playTest(
     await wait('dialog.prompt[open] .skill-row')
     await back()
     await wait('#menu [data-act=skills][data-pad-focus]')
-    for (const selector of ['#menu [data-account-chip]', '#menu .funds']) {
-      if (await page.locator(selector).isVisible()) await move(selector)
-    }
+    await wait('#menu [data-act=settings][data-phase]')
+    assert.equal(await page.locator('#menu [data-account-chip], #menu .funds:visible').count(), 0)
     for (const lang of ['en', 'cn', 'tw']) {
       await click('[data-act=settings]')
-      await wait('.preferences [data-settings-tab=audio][data-pad-focus]')
+      await settingsTab('account')
       await press(5)
+      await settingsTab('audio')
+      await press(5)
+      await settingsTab('display')
       await move('[data-locale]')
       await press(15)
       assert.equal(await fieldValue(page.locator('[data-locale]')), lang)
@@ -134,7 +144,9 @@ await playTest(
     await next('.battlefields [name=difficulty]', 1)
     await check('.battlefields', 'battlefields')
     await click('.hub-hero')
-    await wait('dialog.mh-prep')
+    // The loadout dialog mounts behind the transition cover. Wait for the
+    // first controller poll on its surface before sending a one-frame B.
+    await wait('dialog.mh-prep [data-pad-focus]')
     await back()
     await wait('.hub-hero[data-pad-focus]')
     await back()
@@ -175,7 +187,23 @@ await playTest(
     )
 
     await click('[data-act=settings]')
-    await wait('dialog.preferences')
+    await settingsTab('account')
+    assert.deepEqual(
+      await page
+        .locator('.preferences [data-settings-tab]')
+        .evaluateAll((tabs) => tabs.map((tab) => tab.dataset.settingsTab)),
+      ['account', 'audio', 'display', 'controls'],
+    )
+    assert.equal(await page.locator('dialog[open]').count(), 1)
+    assert.equal(await page.locator('[data-account-settings], #prefs-controls input[maxlength]').count(), 0)
+    const nickname = '#prefs-account input[data-local-name][maxlength="14"]'
+    await type(nickname, 'Joy')
+    await check('.preferences', 'account')
+    const login = '#prefs-account [data-account-login]'
+    if (await page.locator(login).isVisible()) await move(login)
+    await move('#prefs-account a[href*="/privacy"]')
+    await press(5)
+    await settingsTab('audio')
     await page.evaluate(() => {
       window.events = []
       for (const key of ['input', 'change'])
@@ -209,14 +237,16 @@ await playTest(
     await check('.preferences', 'soundtrack')
     await toggle('[data-hero-voices]')
     await press(5)
-    await wait('[data-settings-tab=display][aria-selected=true]')
+    await settingsTab('display')
     await next('[data-quality]')
     await next('[data-locale]', 1)
     await toggle('[data-show-fps]')
+    const install = '#prefs-display [data-install-settings]'
+    assert.equal(await page.locator(install).count(), 1)
+    if (await page.locator(install).isVisible()) await move(install)
     await press(5)
-    await wait('[data-settings-tab=controls][aria-selected=true]')
+    await settingsTab('controls')
     await next('.preferences [name=difficulty]', 1)
-    await type('.preferences [maxlength]', 'Joy')
     await check('.preferences', 'controls')
     await click('[data-guide]')
     await page.waitForFunction(() => document.querySelectorAll('dialog[open]').length === 2)
@@ -227,7 +257,35 @@ await playTest(
     await back()
     await wait('.preferences [data-guide][data-pad-focus]')
     await press(4)
-    await wait('[data-settings-tab=display][aria-selected=true]')
+    await settingsTab('display')
+    // Scroll from the tab rail on a short screen, then switch panes and back.
+    const original = page.viewportSize()
+    await resize(568, 300)
+    await hold([0, 0, 0, -1])
+    await hold([0, 0, 0, 1])
+    const displayScroll = () => page.locator('#prefs-display').evaluate((pane) => pane.scrollTop)
+    const offset = await displayScroll()
+    assert.ok(offset > 0, 'right stick should scroll Display from the tab rail')
+    await press(5)
+    await settingsTab('controls')
+    await press(4)
+    await settingsTab('display')
+    assert.equal(await displayScroll(), offset)
+    await move('[data-quality]')
+    assert.ok(
+      await page.locator('#prefs-display [data-quality][data-pad-focus]').evaluate((button) => {
+        const pane = button.closest('.pref-pane').getBoundingClientRect()
+        const focus = button.getBoundingClientRect()
+        return focus.top >= pane.top - 1 && focus.bottom <= pane.bottom + 1
+      }),
+      'D-pad should bring the picker back into view',
+    )
+    await check('.preferences', 'display-compact')
+    await resize(original.width, original.height)
+    await press(4)
+    await press(4)
+    await settingsTab('account')
+    assert.equal(await page.locator(nickname).inputValue(), 'Joy')
     await back()
     await wait('#menu [data-act=settings][data-pad-focus]')
     console.log(
@@ -290,9 +348,10 @@ await playTest(
     await press(9)
     await wait('.bp[data-phase=ready]')
     await click('[data-edit]')
-    await wait('dialog.mh-prep')
+    await wait('dialog.mh-prep [data-pad-focus]')
     await back()
     await wait('.bp[data-phase=ready] .pad-badge')
+    await wait('.bp[data-phase=ready] [data-pad-focus]')
     await back()
     await wait('#menu [data-act=battlefields]')
     await click('[data-act=battlefields]')
@@ -308,8 +367,9 @@ await playTest(
     await check('.aram-draft', 'aram')
     await press(1)
     await click('[data-aram-skills]')
-    await wait('dialog.prompt')
+    await wait('dialog.prompt [data-pad-focus]')
     await back()
+    await wait('.aram-draft [data-pad-focus]')
     await back()
     await wait('#menu .launch')
     await back()
@@ -358,7 +418,7 @@ await playTest(
     await back()
     await wait('#menu [data-pad-focus]')
 
-    // A split pair sends up from the left half and confirm from the right.
+    // A split pair sends Down from the left half and confirm from the right.
     await move('[data-act=settings]')
     await page.evaluate(() => window.plug(['Joy-Con (L)', 'Joy-Con (R)']))
     await wait('.pad-badge[data-layout=pair]')
@@ -372,9 +432,13 @@ await playTest(
       )
     await cycleHeroes('[data-act=settings]', () => half(1, 8), () => half(0, 8))
     await half(1, 0)
-    await wait('.preferences [data-settings-tab=audio][data-pad-focus]')
+    await settingsTab('account')
     await half(0, 1)
-    assert.equal(await page.locator('.preferences [data-settings-tab=audio][data-pad-focus]').count(), 0)
+    await wait('.preferences [data-settings-tab=audio][data-pad-focus]')
+    await half(1, 0)
+    await settingsTab('audio')
+    await half(0, 8)
+    await settingsTab('account')
     await half(1, 2)
     await wait('#menu [data-act=settings][data-pad-focus]')
     await half(1, 9)
@@ -393,9 +457,15 @@ await playTest(
       await wait('.pad-badge[data-layout=' + layout + ']')
       await cycleHeroes('[data-act=settings]', () => rawPress(5), () => rawPress(4))
       await rawPress(confirm)
-      await wait('.preferences')
+      await settingsTab('account')
+      await rawPress(4)
+      await settingsTab('controls')
       await rawPress(5)
-      await wait('[data-settings-tab=display][aria-selected=true]')
+      await settingsTab('account')
+      await rawPress(5)
+      await settingsTab('audio')
+      await rawPress(5)
+      await settingsTab('display')
       await rawPress(cancel)
       await wait('#menu [data-act=settings][data-pad-focus]')
       await rawPress(layout === 'left' ? 8 : 9)

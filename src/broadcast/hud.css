@@ -51,11 +51,6 @@ body[data-page='broadcast']:has(.bc-hud) #spot {
   border-radius: 0.2em;
   text-shadow: inherit;
 }
-.bc-hud button:focus-visible,
-.bc-hud [data-bc-calls]:focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: -2px;
-}
 .bc-hud button:disabled {
   opacity: 0.48;
 }

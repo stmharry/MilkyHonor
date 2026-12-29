@@ -173,7 +173,8 @@ await playTest(
       await resize(...views[0])
       await page.reload()
       await ready()
-      await page.locator('[data-account-chip][data-phase=' + (look ? 'synced' : 'guest') + ']').waitFor()
+      const phase = look ? 'synced' : 'guest'
+      await page.locator(`.utility button[data-act=settings][data-phase=${phase}]`).waitFor()
       assert.equal((await page.locator('html').getAttribute('data-ui-style')) ?? 'classic', style)
       await selectHomeHero(page, 'dog')
       await page.locator('.hero-reel [data-reel-hero=dog][aria-pressed=true]').waitFor()

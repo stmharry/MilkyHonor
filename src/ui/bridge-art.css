@@ -175,8 +175,8 @@
   height: clamp(24px, 4.4vh, 40px);
   filter: drop-shadow(0 2px 4px #061321b8);
 }
-.mh-root .ma-options button:is([data-pointed], :focus-visible),
-.mh-root .ma-bar [data-reroll]:enabled:is([data-pointed], :focus-visible) {
+.mh-root .ma-options button[data-pointed],
+.mh-root .ma-bar [data-reroll]:enabled[data-pointed] {
   border-color: #fff4c4;
   box-shadow:
     inset 0 0 0 2px var(--tier),
@@ -449,7 +449,7 @@
     inset 0 0 0 3px #041a33,
     inset 0 0 0 4px #e0faff2b;
 }
-.mh-root .ma-draft[data-dead] .ma-options button:is([data-pointed], :focus-visible) {
+.mh-root .ma-draft[data-dead] .ma-options button[data-pointed] {
   box-shadow:
     inset 0 0 0 3px var(--tier),
     0 0 14px #ffe399bc;

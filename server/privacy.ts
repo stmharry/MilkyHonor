@@ -22,7 +22,9 @@ export const privacyHTML = `<!doctype html>
     main { max-width: 90rem; margin: auto; padding: clamp(1rem, 4vw, 3rem) }
     header { text-align: center }
     a { display: inline-flex; align-items: center; gap: .75rem; min-height: 44px; color: #fff1cc; text-underline-offset: .25em }
-    a:focus-visible { outline: 3px solid #ffda89; outline-offset: 4px }
+    :focus { outline: none }
+    a { -webkit-tap-highlight-color: transparent }
+    a:focus-visible { text-decoration: underline; text-decoration-thickness: 2px }
     .brand { font-weight: 700; text-decoration: none }
     .brand:hover { text-decoration: underline }
     img { border-radius: 24%; box-shadow: 0 0 0 1px #ffdc93, 0 4px 14px #00181f99 }

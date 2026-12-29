@@ -40,7 +40,7 @@ await playTest(
     })
     await page.reload()
     await ready()
-    await find('[data-account-chip][data-phase=guest]').waitFor()
+    await find('.utility button[data-act=settings][data-phase=guest]').waitFor()
     assert.equal(await find('html').getAttribute('data-ui-style'), 'prestige')
     assert.notEqual(await panel(), classic, 'Prestige must change the rendered panel palette')
 

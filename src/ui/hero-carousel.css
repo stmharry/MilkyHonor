@@ -67,7 +67,7 @@
   transition: none;
   filter: none;
 }
-.hero-reel > button:is(:focus-visible, [data-pad-focus]) {
+.hero-reel > button[data-pad-focus] {
   outline-offset: -2px;
   border-radius: var(--ui-radius);
 }

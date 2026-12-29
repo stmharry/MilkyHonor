@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { setPlayMode } from './menu-actions.mjs'
+import { openHomeSettings, setPlayMode } from './menu-actions.mjs'
 
 // The side-by-side runner can also compare newer releases that both use the hub.
 function needsLegacyHome() {
@@ -48,9 +48,13 @@ export async function hostRoom(page, mode, name, server, beforeCreate) {
     await press(page, '.ml-actions .ml-gold')
   } else {
     if (name && !server) {
-      await press(page, '[data-act=settings]')
-      await press(page, '[data-settings-tab=controls]')
-      await page.locator('.preferences input[maxlength]').fill(name)
+      await openHomeSettings(page)
+      if (process.env.PREVIOUS_CLIENT === '1' && !(await page.locator('[data-settings-tab=account]').count())) {
+        await press(page, '[data-settings-tab=controls]')
+        await page.locator('#prefs-controls input[maxlength]').fill(name)
+      } else {
+        await page.locator('#prefs-account [data-local-name]').fill(name)
+      }
       await press(page, '.preferences header [data-dismiss]')
     }
     await openHub(page, mode)

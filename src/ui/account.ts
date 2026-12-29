@@ -1,18 +1,18 @@
 import type { AccountState, AccountUser } from '../account-types.ts'
 import { tx } from '../i18n.ts'
 import { account } from '../meta/account.ts'
+import { prefs, savePrefs } from '../prefs.ts'
+import { version } from '../release.ts'
 import type { Lang } from '../sim/types.ts'
-import { promptBox } from './dialog.ts'
+import { mountHandleEditor } from './handle.ts'
 import { icon } from './icons.ts'
-import { mountHandleEditor, openHandleWelcome } from './handle.ts'
 import './account.css'
 
-let welcomed: string | undefined
-const portrait = `<span class="account-avatar" aria-hidden="true">
+export const portrait = `<span class="account-avatar" aria-hidden="true">
   <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0Z"/></svg>
 </span>`
 
-function bindPortrait(host: HTMLElement) {
+export function bindPortrait(host: HTMLElement) {
   const avatar = host.querySelector<HTMLElement>('.account-avatar')!
   let url = ''
   return (user: AccountUser | null) => {
@@ -30,7 +30,7 @@ function bindPortrait(host: HTMLElement) {
   }
 }
 
-function status(lang: Lang, { phase, reason }: Readonly<AccountState>) {
+export function status(lang: Lang, { phase, reason }: Readonly<AccountState>) {
   const t = (tw: string, en: string, cn: string) => tx(lang, tw, en, cn)
   switch (phase) {
     case 'signing-in':
@@ -59,116 +59,138 @@ function status(lang: Lang, { phase, reason }: Readonly<AccountState>) {
     : t('雲端同步', 'Cloud sync', '云端同步')
 }
 
-export function accountBadge(button: HTMLButtonElement, lang: Lang): () => void {
-  const label = tx(lang, '帳號', 'Account', '账号')
-  const guest = button.hasAttribute('data-account-settings')
-    ? tx(lang, 'Google 帳戶', 'Google Account', 'Google 账号')
-    : label
-  button.innerHTML = `${portrait}<bdi class="account-label"></bdi><span class="account-status" aria-hidden="true"></span>`
-  button.setAttribute('aria-haspopup', 'dialog')
-  const showPortrait = bindPortrait(button)
-  const caption = button.querySelector<HTMLElement>('.account-label')!
-  const home = button.hasAttribute('data-account-chip')
-  const welcome = () => {
-    const { user, phase, needsHandle } = account.state
-    if (!user || welcomed === user.id || !needsHandle || phase !== 'synced') return
-    if (
-      !home ||
-      !button.isConnected ||
-      document.body.dataset.page !== 'home' ||
-      document.querySelector('dialog[open]')
-    )
-      return
-    welcomed = user.id
-    openHandleWelcome(lang)
+function mountLocalName(host: HTMLElement, lang: Lang) {
+  const label = tx(lang, '本機暱稱', 'Local nickname', '本机昵称')
+  const placeholder = tx(lang, '使用英雄名稱', 'Use hero name', '使用英雄名称')
+  host.innerHTML = `<label for="local-name">${label}</label>
+    <input id="local-name" type="text" data-local-name maxlength="14" autocomplete="off"
+      autocapitalize="off" spellcheck="false" enterkeyhint="done" placeholder="${placeholder}">`
+  const input = host.querySelector('input')!
+  input.value = prefs.name
+  let composing = false
+  function save() {
+    if (composing) return
+    prefs.name = input.value.trim()
+    savePrefs()
+    try {
+      localStorage.setItem('honor-of-milky.nickname', prefs.name)
+    } catch {
+      // The active nickname remains available in memory.
+    }
   }
-  if (home) document.addEventListener('close', welcome, true)
-  const stop = account.subscribe((state) => {
-    button.hidden = !state.enabled
-    button.dataset.phase = state.phase
-    showPortrait(state.user)
-    if (!state.user) welcomed = undefined
-    caption.textContent = state.user ? state.handle || state.user.name || label : guest
-    button.title = [state.user ? label : guest, state.user?.name, status(lang, state)]
-      .filter(Boolean)
-      .join(' · ')
-    button.setAttribute('aria-label', button.title)
-    if (home && state.needsHandle) queueMicrotask(welcome)
-  })
-  const open = () => openAccount(lang)
-  button.addEventListener('click', open)
-  return () => {
-    button.removeEventListener('click', open)
-    if (home) document.removeEventListener('close', welcome, true)
-    stop()
-  }
+  const controller = new AbortController()
+  const options = { signal: controller.signal }
+  input.addEventListener('compositionstart', () => (composing = true), options)
+  input.addEventListener(
+    'compositionend',
+    () => {
+      composing = false
+      save()
+    },
+    options,
+  )
+  input.addEventListener(
+    'input',
+    (event) => {
+      if (event instanceof InputEvent && event.isComposing) return
+      save()
+    },
+    options,
+  )
+  return () => controller.abort()
 }
 
-export function openAccount(lang: Lang): HTMLDialogElement {
+export function mountAccount(host: HTMLElement, lang: Lang, offlineReady: boolean): () => void {
   const t = (tw: string, en: string, cn: string) => tx(lang, tw, en, cn)
-  const panel = promptBox(
-    t('帳號', 'Account', '账号'),
-    `<div class="account-identity">
+  host.dataset.accountPanel = ''
+  host.innerHTML = `<div class="pref-card">
+    <div class="account-identity">
       ${portrait}
-      <div>
+      <div class="account-summary">
         <bdi class="account-name"></bdi>
         <div class="account-state" role="status" aria-atomic="true">
           <span class="account-status" aria-hidden="true"></span><span data-account-state></span>
         </div>
       </div>
+      <button type="button" class="ui-btn ui-btn--secondary" data-account-sync>${t('立即同步', 'Sync now', '立即同步')}</button>
     </div>
-    <p>${t('跨裝置同步金幣、段位、造型與備戰。', 'Sync coins, rank, looks and loadouts across devices.', '跨设备同步金币、段位、造型和备战。')}</p>
-    <button type="button" class="ui-google-btn" data-account-login hidden><img src="./google-g.svg" alt="" width="20" height="20">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
-    <div class="account-edit" hidden></div>
-    <footer>
+    <div class="account-edit"></div>
+  </div>
+  <div class="pref-card account-cloud">
+    <h3 class="pref-heading">${icon('coin', 20)}${t('雲端同步', 'Cloud sync', '云端同步')}</h3>
+    <p>${t(
+      '登入後可賺取金幣、設定專屬暱稱、參加 S1 排位賽，並跨裝置同步造型與備戰。',
+      'Earn coins, claim a unique nickname and play S1 Ranked. Sync looks and loadouts across devices.',
+      '登录后可赚取金币、设置专属昵称、参加 S1 排位赛，并跨设备同步造型和备战。',
+    )}</p>
+    <button type="button" class="ui-google-btn" data-account-login><img src="./google-g.svg" alt="" width="20" height="20">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
+  </div>
+  <div class="pref-card account-session">
+    <div class="account-about">
+      <img src="./app-192.png" alt="" width="32" height="32">
+      <div>
+        <strong>${t('奶蛙榮耀 · Honor of Naiwa', 'Honor of Naiwa', '奶蛙荣耀 · Honor of Naiwa')}</strong>
+        <div class="account-version">v${version}<span data-account-offline ${offlineReady ? '' : 'hidden'}>${icon('check', 16)}${t('可離線遊玩', 'Offline ready', '可离线游玩')}</span></div>
+      </div>
+    </div>
+    <div class="account-actions">
       <a href="https://honor-of-naiwa.stmharry.io/privacy" target="_blank" rel="noopener noreferrer">${icon('shield', 16)}${t('隱私權政策', 'Privacy policy', '隐私政策')}</a>
-      <button type="button" class="ui-btn ui-btn--secondary" data-account-logout hidden>${icon('exit', 18)}${t('登出', 'Sign out', '退出登录')}</button>
-      <button type="button" class="ui-btn ui-btn--primary" data-account-sync hidden>${t('立即同步', 'Sync now', '立即同步')}</button>
-    </footer>`,
-    'account-panel',
-  )
-  panel.dataset.accountPanel = ''
-  const title = panel.querySelector('h2')!
-  title.insertAdjacentHTML('beforebegin', '<img src="./app-192.png" alt="">')
-  title.insertAdjacentHTML('afterend', '<small>奶蛙榮耀 · Honor of Naiwa</small>')
-  const showPortrait = bindPortrait(panel)
-  const name = panel.querySelector<HTMLElement>('.account-name')!
-  const message = panel.querySelector<HTMLElement>('[data-account-state]')!
-  const login = panel.querySelector<HTMLButtonElement>('[data-account-login]')!
-  const sync = panel.querySelector<HTMLButtonElement>('[data-account-sync]')!
-  const logout = panel.querySelector<HTMLButtonElement>('[data-account-logout]')!
-  const edit = panel.querySelector<HTMLElement>('.account-edit')!
+      <button type="button" class="ui-btn ui-btn--secondary" data-account-logout>${icon('exit', 18)}${t('登出', 'Sign out', '退出登录')}</button>
+    </div>
+  </div>`
+
+  const showPortrait = bindPortrait(host)
+  const name = host.querySelector<HTMLElement>('.account-name')!
+  const message = host.querySelector<HTMLElement>('[data-account-state]')!
+  const cloud = host.querySelector<HTMLElement>('.account-cloud')!
+  const login = host.querySelector<HTMLButtonElement>('[data-account-login]')!
+  const sync = host.querySelector<HTMLButtonElement>('[data-account-sync]')!
+  const logout = host.querySelector<HTMLButtonElement>('[data-account-logout]')!
+  const edit = host.querySelector<HTMLElement>('.account-edit')!
   let unmount: (() => void) | undefined
+  let editor: string | undefined
   let leaving = false
+  let disposed = false
+
   function render(state: Readonly<AccountState>) {
     const { user, phase, updatedAt } = state
-    panel.dataset.phase = phase
-    panel.classList.toggle('account-guest', !user)
+    host.dataset.phase = phase
     showPortrait(user)
-    name.textContent = user?.name || t('玩家', 'Player', '玩家')
+    name.textContent = user
+      ? state.handle || user.name || t('玩家', 'Player', '玩家')
+      : t('訪客', 'Guest', '游客')
     const when =
       updatedAt && user && phase === 'synced'
-        ? new Date(updatedAt).toLocaleString({ tw: 'zh-TW', en: 'en', cn: 'zh-CN' }[lang], {
-            dateStyle: 'short',
+        ? new Date(updatedAt).toLocaleTimeString({ tw: 'zh-TW', en: 'en', cn: 'zh-CN' }[lang], {
             timeStyle: 'short',
           })
         : ''
+    const detail = phase === 'guest' ? t('此裝置', 'On this device', '此设备') : status(lang, state)
     message.textContent =
       leaving && user
         ? t('正在登出…', 'Signing out…', '正在退出登录…')
-        : [status(lang, state), when].filter(Boolean).join(' · ')
-    edit.hidden = !user || state.needsHandle === undefined
-    if (!edit.hidden && !unmount) unmount = mountHandleEditor(edit, lang)
-    else if (edit.hidden && unmount) {
-      unmount()
-      unmount = undefined
-      edit.replaceChildren()
+        : [detail, when].filter(Boolean).join(' · ')
+
+    // Keep the same field through sync updates and IME composition. A change
+    // of account or handle support retires the old field before replacing it.
+    const managed = !!user && (state.handle !== undefined || state.needsHandle !== undefined)
+    const next = phase === 'signing-in' ? '' : managed ? 'handle-' + user.id : (user?.id ?? 'guest')
+    if (editor !== next) {
+      unmount?.()
+      editor = next
+      edit.hidden = !next
+      if (!next) {
+        edit.replaceChildren()
+        unmount = undefined
+      } else unmount = managed ? mountHandleEditor(edit, lang) : mountLocalName(edit, lang)
     }
-    login.hidden = !!user || phase === 'signing-in' || !state.enabled
+    cloud.hidden = !!user || !state.enabled
+    login.hidden = cloud.hidden || phase === 'signing-in'
     logout.hidden = sync.hidden = !user
     sync.disabled = leaving || phase === 'syncing'
     logout.disabled = leaving
   }
+
   login.onclick = () => account.signIn()
   sync.onclick = () => void account.sync()
   logout.onclick = async () => {
@@ -178,17 +200,14 @@ export function openAccount(lang: Lang): HTMLDialogElement {
       await account.signOut()
     } finally {
       leaving = false
-      if (panel.open) render(account.state)
+      if (!disposed) render(account.state)
     }
   }
   const stop = account.subscribe(render)
-  panel.addEventListener(
-    'close',
-    () => {
-      stop()
-      unmount?.()
-    },
-    { once: true },
-  )
-  return panel
+  return () => {
+    disposed = true
+    stop()
+    unmount?.()
+    login.onclick = sync.onclick = logout.onclick = null
+  }
 }

@@ -24,17 +24,8 @@ html[data-ui-style='prestige'] .home-head .brand span::before,
 html[data-ui-style='prestige'] .home-head .brand span::after {
   display: none;
 }
-html[data-ui-style='prestige'] #menu .utility [data-account-chip]:not([hidden]) {
-  width: var(--chip);
-  padding: 0;
-}
-html[data-ui-style='prestige'] #menu .utility .account-label,
 html[data-ui-style='prestige'] #menu .utility .pad-badge span {
   display: none;
-}
-html[data-ui-style='prestige'] #menu .utility .account-status {
-  position: absolute;
-  outline: 2px solid var(--ui-well);
 }
 html[data-ui-style='prestige'] #menu .utility .pad-badge {
   width: var(--chip);
@@ -223,7 +214,7 @@ html[data-ui-style='prestige'] #menu .release {
     container: prestige-header / inline-size;
   }
   /* Let a live search or an install prompt negotiate its own space. The
-     shortcuts stay beside Account, even if their labels need to shorten. */
+     shortcuts stay beside the utility controls, shortening labels as needed. */
   html[data-ui-style='prestige'] #menu .home-head:has(.install-space:not([hidden])):not(:has([data-queue-pill])) {
     grid-template-columns: var(--wing) minmax(92px, 1fr) minmax(calc(3 * var(--tap)), min(30vw, 440px)) auto;
   }

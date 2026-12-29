@@ -214,8 +214,6 @@
   min-width: 1.62em;
   padding-inline: 0.25em;
 }
-.entry:focus-visible,
-.entry-party button:focus-visible,
 body.pad-nav .playbook [data-pad-focus] {
   outline: 3px solid var(--ui-focus);
   outline-offset: -5px;

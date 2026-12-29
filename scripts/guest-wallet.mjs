@@ -84,7 +84,7 @@ try {
       const tap = (selector) => p.locator(selector).first().tap()
       await p.goto(site)
       await ready(p)
-      await p.locator('[data-account-chip]').waitFor()
+      await p.locator('.utility button[data-act=settings][data-phase=guest]').waitFor()
       await tap('#menu [data-act=draft]')
       await p.locator('[data-queue-login]').waitFor()
       await shot('guest-hub', p)

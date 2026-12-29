@@ -128,9 +128,14 @@ body {
   padding: 0;
   background: none;
 }
-:where(button, .game-slider):focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: 2px;
+/* Keep native focus and dialog navigation without the browser's focus box,
+   including WebKit autofocus on a non-interactive heading. Controllers have
+   a separate explicit cursor, and editable fields retain their border. */
+:focus {
+  outline: none;
+}
+:where(button, a[href], [role='slider']):focus-visible {
+  filter: brightness(1.24);
 }
 :where(input) {
   cursor: text;
@@ -222,10 +227,6 @@ button:disabled {
   background: var(--ui-well);
   flex: none;
 }
-:where(.ui-action, .ui-close, .ui-modal button, .ui-tabs-bar > button, .ui-segmented > button):focus-visible {
-  outline: 2px solid var(--ui-focus);
-  outline-offset: -3px;
-}
 :where(.ui-action)[aria-pressed='true'] {
   background: var(--ui-pressed);
   border-color: var(--ui-jade);
@@ -287,8 +288,7 @@ button:disabled {
   border: 0;
 }
 .ui-google-btn:where(:enabled:hover, :focus-visible):not([aria-disabled='true']) {
-  filter: none;
-  box-shadow: 0 0 0 3px #8ef5db61;
+  filter: brightness(0.94);
 }
 
 /* Both navigation patterns support native toggle buttons and ARIA tabs. */

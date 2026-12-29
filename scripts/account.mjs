@@ -9,14 +9,20 @@ import { setHomeLanguage } from './menu-actions.mjs'
 import { until } from './party-engine.mjs'
 import { playTest } from './play-test.mjs'
 
-assert(!process.env.SITE, 'Account fixtures require the loopback server')
-const chip = '[data-account-chip]'
-const settings = '[data-account-settings]'
-const panel = '[data-account-panel]'
-const login = '[data-account-login]'
-const sync = '[data-account-sync]'
-const logout = '[data-account-logout]'
-const name = '[data-account-name]'
+assert(!process.env.SITE && !process.env.ROOM_SERVER, 'Account fixtures require the loopback server')
+delete process.env.GOOGLE_CLIENT_ID
+delete process.env.GOOGLE_CLIENT_SECRET
+delete process.env.AUTH_SESSION_SECRET
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version
+const settings = '#menu .utility [data-act=settings][data-phase]'
+const preferences = 'dialog.preferences[open]'
+const panel = preferences + ' #prefs-account[data-account-panel]'
+const login = panel + ' [data-account-login]'
+const sync = panel + ' [data-account-sync]'
+const logout = panel + ' [data-account-logout]'
+const name = panel + ' [data-account-name]'
+const local = panel + ' input[data-local-name][maxlength="14"]'
+const guestName = 'RiverMint'
 const player = { id: 'a'.repeat(24), name: 'Mica Moon', picture: 'https://lh3.googleusercontent.com/a/mock' }
 const grant = 'x'.repeat(43)
 const bearer = grant + '.' + 'y'.repeat(43)
@@ -52,6 +58,7 @@ for (const mouse of [false, true]) {
     'account',
     async ({ page, context, site, ready, tap, shot }) => {
       const capture = (label) => shot((mouse ? 'desktop-' : 'mobile-') + label)
+      const localName = page.locator(local)
       const guest = {
         ...new Profile({ getItem: () => null, setItem() {} }).save,
         coins: 4200,
@@ -143,7 +150,7 @@ for (const mouse of [false, true]) {
       )
       const installed = async () => {
         await ready()
-        await page.locator('#menu [data-act=settings]').waitFor()
+        await page.locator(settings).waitFor()
         await page.evaluate(() => {
           const event = new Event('beforeinstallprompt', { cancelable: true })
           window.dispatchEvent(Object.assign(event, { prompt() {} }))
@@ -155,53 +162,87 @@ for (const mouse of [false, true]) {
         await installed()
       }
       const home = async (label) => {
-        await page.locator(chip).waitFor()
+        await page.locator(settings).waitFor()
+        const buttons = await page
+          .locator('#menu .utility button:visible')
+          .evaluateAll((buttons) =>
+            buttons.map((button) => (button.matches('.funds') ? 'funds' : button.dataset.act)),
+          )
+        assert.deepEqual(buttons, user ? ['funds', 'sound', 'settings'] : ['sound', 'settings'])
+        assert.equal(await page.locator('[data-account-chip], [data-account-settings]').count(), 0)
+        assert.equal(await page.locator(settings + '[data-signed-in]').count(), user ? 1 : 0)
+        if (user) {
+          for (const part of ['.account-avatar', '.account-status', '.account-gear'])
+            await page.locator(settings + ' ' + part).waitFor()
+        } else {
+          assert(await page.locator(settings + ' .account-status').isHidden())
+          assert(await page.locator(settings + ' .account-avatar').isHidden())
+        }
         await capture(label)
         const neighbors =
-          '#menu :is(.brand, .tools, .hero-copy, .hero-carousel[data-hero-scrub], .playbook, .utility button, [data-account-chip], [data-install-banner])'
-        await checkTarget(page, chip, neighbors)
+          '#menu :is(.brand, .tools, .hero-copy, .hero-carousel[data-hero-scrub], .playbook, .utility button, [data-install-banner])'
+        await checkTarget(page, '#menu .utility [data-act=sound]', neighbors)
         await checkTarget(page, '[data-install-banner]', neighbors)
-        await checkTarget(page, '#menu [data-act=settings]', neighbors)
+        await checkTarget(page, settings, neighbors)
+      }
+      const accountPane = async (phase) => {
+        await page.locator(panel + '[data-phase=' + phase + ']').waitFor()
+        await page.locator(preferences + ' [data-settings-tab=account][aria-selected=true]').waitFor()
+        assert.equal(await page.locator('dialog[open]').count(), 1)
+        assert.equal(await page.locator('.account-panel, [data-account-settings]').count(), 0)
+        await page.locator(panel + ' a[href$="/privacy"]').waitFor()
+        assert((await page.locator(panel).innerText()).includes(version))
       }
       const openSettings = async () => {
-        await tap('#menu [data-act=settings]')
-        await tap('[data-settings-tab=controls]')
-        await page.locator('[data-install-settings]').waitFor()
+        await tap(settings)
+        await accountPane(user ? 'synced' : 'guest')
+        for (const tab of ['audio', 'display', 'controls'])
+          await page.locator(preferences + ' [data-settings-tab=' + tab + ']').waitFor()
+        assert.equal(await page.locator('#prefs-controls input[maxlength]').count(), 0)
       }
-      const branding = async () => {
-        const emblem = page.locator(panel + ' img[src$="app-192.png"]:visible').first()
-        await emblem.waitFor()
-        await emblem.evaluate((img) => img.decode())
-        assert.match(await page.locator(panel).innerText(), /奶蛙榮耀\s*·\s*Honor of Naiwa/i)
-      }
-      const actions = panel + ' :is(button, input, a, img[src$="app-192.png"])'
-      const close = async () => {
-        await page.keyboard.press('Escape')
-        await page.locator(panel).waitFor({ state: 'hidden' })
+      const actions = panel + ' :is(button, input, a)'
+      const close = async (area = 'header') => {
+        await tap(preferences + ' ' + area + ' [data-dismiss]')
+        await page.locator(preferences).waitFor({ state: 'hidden' })
       }
 
       await page.evaluate(([key, save]) => localStorage.setItem(key, JSON.stringify(save)), [SAVE_KEY, guest])
       await boot()
-      assert(await page.locator(chip).isHidden())
+      await home('auth-disabled')
       await openSettings()
-      assert(await page.locator(settings).isHidden())
-      await tap('.preferences header [data-dismiss]')
+      assert(await page.locator(login + ':enabled').isHidden())
+      await localName.waitFor()
+      assert(await localName.isEditable())
+      assert(await page.locator(name).isHidden())
+      await localName.fill('River')
+      await tap(preferences + ' [data-settings-tab=display]')
+      await page.locator('[data-install-settings]').waitFor()
+      await tap(preferences + ' [data-settings-tab=account]')
+      await localName.waitFor()
+      assert.equal(await localName.inputValue(), 'River')
+      await close('footer')
+      await page.waitForFunction(
+        () => JSON.parse(localStorage.getItem('milky-honor.preferences.1'))?.name === 'River',
+      )
       assert.deepEqual(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY), guest)
 
       enabled = true
       if (mouse) await setHomeLanguage(page, 'en')
       await boot()
       await home('guest')
-      await tap(chip)
-      await branding()
+      await openSettings()
+      await checkTarget(page, local, actions)
+      assert.equal(await localName.inputValue(), 'River')
+      assert(await localName.isEditable())
+      assert(await page.locator(name).isHidden())
+      await localName.focus()
+      await localName.selectText()
+      await page.keyboard.insertText(guestName)
+      await localName.blur()
+      assert.equal(await localName.inputValue(), guestName)
       await checkTarget(page, login, actions)
       assert.match(await page.locator(login).innerText(), /Google/)
       assert(await page.locator(login).isEnabled())
-      await page.locator(panel + ' a[href$="/privacy"]').waitFor()
-      if (mouse) {
-        const summary = await page.locator(panel).innerText()
-        for (const topic of [/coin/i, /rank/i, /skin|look/i, /loadout|build/i]) assert.match(summary, topic)
-      }
       await capture('sign-in')
       assert(
         requests.every((key) => key === 'GET /auth/status'),
@@ -213,8 +254,8 @@ for (const mouse of [false, true]) {
       try {
         await Promise.all([page.waitForRequest(site + 'api/profile', { timeout: 60000 }), tap(login)])
         await ready()
-        await page.locator(chip + '[data-phase=syncing]').waitFor()
-        assert(await page.locator(panel).isHidden())
+        await page.locator(settings + '[data-phase=syncing]').waitFor()
+        assert(await page.locator(preferences).isHidden())
         assert.equal(page.url(), site)
         assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('x'.repeat(43))), false)
         await capture('callback')
@@ -225,26 +266,24 @@ for (const mouse of [false, true]) {
       const welcome = page.locator('dialog[data-handle-welcome]')
       await welcome.waitFor()
       await welcome.locator('[data-handle-feedback][data-state=available]').waitFor()
-      assert.equal(await welcome.locator(name).inputValue(), 'Mica')
-      await welcome.locator(name).fill('MoonReed')
+      const suggestion = welcome.locator('[data-account-name]')
+      assert.equal(await suggestion.inputValue(), guestName)
+      await suggestion.fill('MoonReed')
       await tap('dialog[data-handle-welcome] [data-handle-confirm]:enabled')
       await welcome.waitFor({ state: 'hidden' })
-      await page.locator(chip + '[data-phase=synced]').waitFor()
+      await page.locator(settings + '[data-phase=synced]').waitFor()
       await installed()
       assert(requests.includes('GET /api/profile'))
       assert(requests.includes('POST /api/profile/migrate'))
       assert.deepEqual(cloud.profile, { ...guest, coins: 480 })
       assert.equal(cloud.welcomeGranted, true)
-      await page.locator(chip + ' .account-status').waitFor()
-      await page.locator(chip + ' img').evaluate((img) => img.decode())
+      await page.locator(settings + ' .account-avatar img').evaluate((img) => img.decode())
       await home('signed-in')
       await openSettings()
-      await page.locator(settings).scrollIntoViewIfNeeded()
+      assert(await localName.isHidden())
+      const state = page.locator(panel + ' [data-account-state]')
+      assert((await state.innerText()).trim())
       await capture('settings')
-      await checkTarget(page, settings, '.preferences :is(button, input)')
-      await tap(settings)
-      await branding()
-      assert((await page.locator(panel).innerText()).includes('MoonReed'))
       assert(!(await page.locator(panel).innerText()).includes(player.name))
       for (const selector of [name, sync, logout]) await checkTarget(page, selector, actions)
       await capture('account')
@@ -259,7 +298,7 @@ for (const mouse of [false, true]) {
           localStorage.getItem('honor-of-milky.nickname') === 'Mint Leaf',
       )
 
-      await page.locator(chip + '[data-phase=synced]').waitFor()
+      await page.locator(settings + '[data-phase=synced]').waitFor()
 
       // Change another device's save and hold the manual pull for a stable capture.
       await accounts.write(player.id, { ...guest, stars: 17 }, cloud.revision)
@@ -280,14 +319,16 @@ for (const mouse of [false, true]) {
           (req) => req.url() === site + 'api/profile' && req.method() === 'GET',
         )
         await Promise.all([pull, tap(sync)])
-        await branding()
+        await accountPane('syncing')
+        assert(await page.locator(sync).isDisabled())
+        assert.match(await state.innerText(), /同步中|正在同步|Syncing/i)
         await capture('syncing')
       } finally {
         hold.resolve()
       }
       await page.waitForFunction(() => document.querySelector('#menu .funds')?.textContent.trim() === '580')
+      await accountPane('synced')
       await close()
-      await tap('.preferences header [data-dismiss]')
       await page.locator('[data-install-banner]').waitFor()
       assert.match(await page.locator('#menu .rank-level').innerText(), /1★/)
       await tap('#menu [data-act=draft]')
@@ -306,24 +347,23 @@ for (const mouse of [false, true]) {
       assert.equal(cloud.profile.coins, 580 - prices.mint)
       assert.equal(cloud.profile.stars, 17)
       await tap('.mh-wardrobe .close')
-      await tap(chip)
+      await openSettings()
       assert.equal(await field.inputValue(), 'Mint Leaf')
       await tap(logout)
       await until(() => !user, 'Sign out revokes the session')
-      await page.locator(login + ':visible, body:not(:has([data-account-panel][open])) ' + chip).waitFor()
-      if (await page.locator(panel).isHidden()) await tap(chip)
+      await page.locator(settings + '[data-phase=guest]:not([data-signed-in])').waitFor()
+      if (await page.locator(preferences).isHidden()) await openSettings()
+      await accountPane('guest')
       await page.locator(login).waitFor()
       assert(await page.locator(logout).isHidden())
+      assert(await page.locator(sync).isHidden())
+      assert(await page.locator(name).isHidden())
+      await localName.waitFor()
+      assert.equal(await localName.inputValue(), guestName)
       assert.deepEqual(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY), guest)
       assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('x'.repeat(43))), false)
       await close()
-      assert.equal(
-        await page
-          .locator('#menu .funds')
-          .textContent()
-          .then((s) => s.trim()),
-        '4200',
-      )
+      assert(await page.locator('#menu .funds').isHidden())
       const privacy = await page.goto(site + 'privacy')
       assert.equal(privacy.status(), 200)
       await page.locator('main img').evaluate((img) => img.decode())

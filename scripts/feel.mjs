@@ -1,5 +1,5 @@
 import { hostRoom } from './match-hub.mjs'
-import { setHomeLanguage } from './menu-actions.mjs'
+import { openHomeSettings, setHomeLanguage } from './menu-actions.mjs'
 import { chooseField, fieldOn } from './fields.mjs'
 // A real room on the built client. The host sets cooldowns and resolves one
 // takedown, and the browser holds a resume so the transition is observable.
@@ -61,7 +61,7 @@ await playTest(
   'feel',
   async ({ page, site, tap, ready, shot, resizeForPlay: resize }) => {
     const seat = watchSeat(page)
-    const settings = 'dialog.prompt[open]'
+    const settings = 'dialog.preferences[open]'
     const done = async () => {
       await tap(settings + ' header [data-dismiss]')
       await page.locator(settings).waitFor({ state: 'hidden' })
@@ -71,20 +71,26 @@ await playTest(
         (selectors) =>
           selectors.map((s) => {
             const el = document.querySelector(s)
+            // Compare rows in pane coordinates even when the cards need scrolling.
+            const pane = el.closest('[role=tabpanel]')
+            if (pane) el.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+            const bounds = pane?.getBoundingClientRect()
+            const offset = pane?.scrollTop ?? 0
             const { x, y, width: w, height: h } = el.getBoundingClientRect()
             return {
               s,
               x,
-              y,
+              y: y + offset,
               w,
               h,
               right: x + w,
-              bottom: y + h,
+              bottom: y + h + offset,
               visible:
                 x >= -0.5 &&
                 y >= -0.5 &&
                 x + w <= innerWidth + 0.5 &&
                 y + h <= innerHeight + 0.5 &&
+                (!bounds || (y >= bounds.top - 1 && y + h <= bounds.bottom + 1)) &&
                 w > 0 &&
                 h > 0,
             }
@@ -102,8 +108,9 @@ await playTest(
     }
     await page.evaluate(instrument)
     await setHomeLanguage(page, 'en')
-    await tap('[data-act=settings]')
+    await openHomeSettings(page, 'controls')
     assert(await page.locator('[data-haptics]').isDisabled())
+    await tap('[data-settings-tab=display]')
     assert(!(await fieldOn(page.locator('[data-show-fps]'))))
     await done()
     await page.evaluate(() =>
@@ -114,8 +121,7 @@ await playTest(
         },
       }),
     )
-    await tap('[data-act=settings]')
-    await tap('[data-settings-tab=display]')
+    await openHomeSettings(page, 'display')
     await chooseField(page.locator(settings + ' [data-quality]'), 'battery')
     for (const [w, h] of [
       [320, 568],
@@ -126,7 +132,6 @@ await playTest(
       await fit(['[data-show-fps]', '[data-quality]', '[data-locale]'])
       await shot('settings-display-' + w)
       await tap('[data-settings-tab=controls]')
-      await page.locator('[data-haptics]').scrollIntoViewIfNeeded()
       await fit(['[data-haptics]'])
       await shot('settings-controls-' + w)
       await tap('[data-settings-tab=display]')

@@ -429,7 +429,7 @@ await playTest(
           const loadout = report.landmarks['.hub-hero']
           assert(loadout?.scroll.every(delta => delta <= 1), 'Hero or loadout link clipped at ' + path)
         }
-        if (!process.env.PREVIOUS_CLIENT && name === 'home-settings-controls')
+        if (!process.env.PREVIOUS_CLIENT && name.startsWith('home-settings'))
           assert(!report.overflow.some(item => item.key.startsWith('BUTTON.settingsTab')), 'Clipped tab at ' + path)
         if (!process.env.PREVIOUS_CLIENT && name === 'draft-aram') {
           const [, y, , h] = report.landmarks['[data-aram-bench]'].rect
@@ -592,12 +592,16 @@ await playTest(
           await wait(dismiss)
           await measure('home-' + action)
           if (action === 'settings') {
-            for (const tab of ['display', 'controls']) {
+            const account = await page.locator('#prefs-account').isVisible()
+            if (!process.env.PREVIOUS_CLIENT) assert(account, 'Home settings must open on Account')
+            if (account && focus?.includes('home-settings-account')) await measure('home-settings-account')
+            const tabs = account ? ['audio', 'display', 'controls'] : ['display', 'controls']
+            for (const tab of tabs) {
               const selector = '[data-settings-tab=' + tab + ']'
-              if (await page.locator(selector).count()) {
-                await tap(selector)
-                await measure('home-settings-' + tab)
-              }
+              if (process.env.PREVIOUS_CLIENT && !(await page.locator(selector).count())) continue
+              await tap(selector)
+              await wait('#prefs-' + tab)
+              await measure('home-settings-' + tab)
             }
           }
           if (action === 'help') {

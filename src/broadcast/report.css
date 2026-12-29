@@ -321,8 +321,6 @@
   color: var(--gold);
 }
 .br-timeline :focus {
-  outline: 1px solid var(--team);
-  outline-offset: -1px;
   background: #ffe29a14;
 }
 

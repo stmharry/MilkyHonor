@@ -45,6 +45,7 @@ const speaker = path('M5 23H16L31 10V54L16 41H5Z')
 const arrow = line('M39 11 18 32 39 53', 'currentColor', 7)
 const bag = outline('M13 22H51L56 55H8ZM22 27V18A10 10 0 0 1 42 18V27') + star(32, 39, 10, brass)
 const navigation = {
+  account: head,
   close: line('M14 14 50 50M50 14 14 50', 'currentColor', 7),
   settings:
     path(

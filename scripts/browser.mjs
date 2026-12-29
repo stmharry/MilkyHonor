@@ -61,7 +61,7 @@ export function watchBrowser(page, site, errors) {
   })
 }
 
-export function browser() {
+export function browser({ softwareCompositing = false } = {}) {
   let executablePath = process.env.CHROMIUM
   const cache = join(homedir(), '.cache', 'ms-playwright')
   if (!executablePath && !existsSync(chromium.executablePath()) && existsSync(cache)) {
@@ -78,6 +78,7 @@ export function browser() {
     args: [
       '--enable-unsafe-swiftshader',
       '--use-angle=swiftshader',
+      ...(softwareCompositing ? ['--disable-gpu-compositing'] : []),
       '--disable-dev-shm-usage',
       '--num-raster-threads=2',
       '--disable-background-timer-throttling',

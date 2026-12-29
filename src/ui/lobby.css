@@ -98,9 +98,6 @@
 .ml-lobby button:disabled {
   cursor: default;
 }
-.ml-lobby button:focus-visible {
-  outline: 2px solid var(--ml-jade);
-}
 @media (hover: hover) {
   .ml-lobby button:enabled:hover {
     filter: brightness(1.25);
@@ -290,9 +287,6 @@
   border-radius: 0.5em;
   border: 1px solid #749da381;
 }
-.ml-lobby .ml-input:focus {
-  outline: 1px solid var(--ml-jade);
-}
 .ml-lobby .ml-local {
   line-height: 2.55em;
   font-family: ui-monospace, monospace;
@@ -322,9 +316,6 @@
   font-size: 0.9em;
   background: linear-gradient(108deg, #186665, #143948);
   border-color: #78f5d88c;
-}
-.ml-lobby .ml-shortcut:focus-visible {
-  outline-offset: -2px;
 }
 .ml-lobby .ml-shortcut b {
   color: var(--ml-brass);

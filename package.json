@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.12.1",
+  "version": "2.13.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -54,6 +54,9 @@
     "test:signature-field": "node --import tsx scripts/signature-field.mjs",
     "test:signature-wallet": "node --import tsx scripts/signature-wallet.mjs",
     "test:wardrobe": "node --import tsx scripts/wardrobe.mjs",
+    "test:settings": "node --import tsx scripts/settings.mjs",
+    "test:pause-settings": "node --import tsx scripts/pause-settings.mjs",
+    "test:focus-ui": "node --import tsx scripts/focus-ui.mjs",
     "test:account": "node --import tsx scripts/account.mjs",
     "test:handles": "node --import tsx scripts/handles.mjs",
     "test:room-transition": "node --import tsx scripts/room-transition.mjs",

@@ -184,7 +184,7 @@ await playTest(
     await page.addInitScript(observeStage)
     await page.reload()
     await ready()
-    await find('[data-account-chip][data-phase=guest]').waitFor()
+    await find('.utility button[data-act=settings][data-phase=guest]').waitFor()
     const saved = () => page.evaluate((key) => localStorage.getItem(key), SAVE_KEY)
     const original = await saved()
     for (const view of views) {
@@ -257,7 +257,7 @@ await playTest(
     snapshot.profile.owned.push('firstLight', 'silverMist')
     await page.reload()
     await ready()
-    await find('[data-account-chip][data-phase=synced]').waitFor()
+    await find('.utility button[data-act=settings][data-phase=synced][data-signed-in]').waitFor()
     await open()
     for (const [slot, id, targets] of [
       ['signature', 'pondSovereign', [7, 15, 9, 10]],

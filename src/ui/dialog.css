@@ -78,7 +78,7 @@
 }
 
 @media (orientation: portrait) and (max-width: 660px) {
-  .prompt:is(.account-panel, .preferences, .family, :has(> section > :is(.skill-row, .guide))) {
+  .prompt:is(.preferences, .family, :has(> section > :is(.skill-row, .guide))) {
     --pad-sm: clamp(8px, 2.5vw, 12px);
     --pad-md: clamp(14px, 4vw, 20px);
     max-width: calc(var(--safe-width) - 24px);
@@ -141,9 +141,6 @@
   }
   .prompt .skill-row p {
     text-wrap: balance;
-  }
-  .prompt button.skill-row:focus-visible {
-    outline-offset: -3px;
   }
 
   .prompt:has(> section > .guide) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { openingGate } from '../src/sim/rules.ts'
 import { chooseField } from './fields.mjs'
-import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
+import { openHomeSettings, setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 
@@ -136,8 +136,8 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
       await page.locator(home).waitFor()
       await unguarded()
       assert.deepEqual(await requests(), [], 'Installed Home starts upright without a lock request')
-      await tap('[data-act=settings]')
-      await page.locator('.preferences[open]').waitFor()
+      await openHomeSettings(page)
+      await page.locator('#prefs-account').waitFor()
       await unguarded()
       await tap('.preferences header [data-dismiss]')
       assert.deepEqual(await requests(), [])
@@ -315,7 +315,7 @@ if (import.meta.url === new URL(process.argv[1], 'file:').href) {
         watch(p)
         await p.goto(site)
         await ready(p)
-        await p.locator('[data-act=settings]').click()
+        await openHomeSettings(p, 'audio')
         await unguarded(p)
         const track = await p.locator('.preferences .music-choice').boundingBox()
         const next = await p.locator('.preferences [data-next-track]').boundingBox()

@@ -242,8 +242,8 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
         const controls = [
           '.home-head .brand',
           ...['rank', 'prep', 'wardrobe'].map((id) => '.tools [data-meta=' + id + ']'),
-          '.utility [data-account-chip]',
-          '.utility [data-act=settings]',
+          '.utility [data-act=sound]',
+          '.utility button[data-act=settings][data-phase]',
           '#spot',
           scrub,
           '.hero-copy .gallery[data-act=roster]',
@@ -253,8 +253,6 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
           '.entry-party [data-act=rooms]',
           '.entry-party [data-act=spectate]',
         ]
-        if (!banner || (await find('.utility [data-act=sound]').isVisible()))
-          controls.push('.utility [data-act=sound]')
         if (banner) controls.push(banner)
         assert.deepEqual(
           await page.evaluate(checkLayout, { insets, controls, banner, covered }),
@@ -267,7 +265,7 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
       await page.reload()
       await ready()
       await hero('frog')
-      await find('[data-account-chip][data-phase=guest]').waitFor()
+      await find('.utility button[data-act=settings][data-phase=guest]').waitFor()
       await page.waitForFunction(() => window.renderer?.info.render.calls > 0 && !!window.actor())
       assert.equal(await page.evaluate(() => matchMedia('(pointer: fine)').matches), mouse)
       if (!webkit || mouse)

@@ -73,9 +73,9 @@ const views = (process.env.VIEWS || '390x844,430x932,852x393,1440x900').split(',
 })
 const languages = (process.env.LANGS || 'tw,en,cn').split(',')
 const copy = {
-  tw: ['帳號', '配對中 · 大亂鬥', '排位練習', '再次配對', '請先重連'],
-  en: ['Account', 'Finding · ARAM', 'Ranked practice', 'Queue again', 'Rejoin active match'],
-  cn: ['账号', '匹配中 · 大乱斗', '排位练习', '再次匹配', '请先重连'],
+  tw: ['帳號與設定', '配對中 · 大亂鬥', '排位練習', '再次配對', '請先重連'],
+  en: ['Account & Settings', 'Finding · ARAM', 'Ranked practice', 'Queue again', 'Rejoin active match'],
+  cn: ['账号与设置', '匹配中 · 大乱斗', '排位练习', '再次匹配', '请先重连'],
 }
 const errors = []
 const browser = mobile ? await webkit.launch({ executablePath: process.env.WEBKIT }) : await chromium()
@@ -197,9 +197,13 @@ async function review(lang, sizes, mouse) {
     }, lang)
     await page.goto(site)
     await locate('#loading').waitFor({ state: 'hidden', timeout: 60_000 })
-    await locate('.utility [data-account-chip][data-phase=guest]').waitFor()
+    const settings = '.utility button[data-act=settings]'
+    await locate(settings + '[data-phase=guest]').waitFor()
+    assert.equal(await locate(settings).getAttribute('aria-label'), copy[lang][0])
     assert(await locate('.utility .funds').isHidden())
-    assert(await locate('[data-account-chip] .account-status').isHidden())
+    assert(await locate(settings + ' .account-gear').isVisible())
+    assert(await locate(settings + ' .account-status').isHidden())
+    assert(await locate(settings + ' .account-avatar').isHidden())
     await page.evaluate(() =>
       window.dispatchEvent(
         Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
@@ -217,15 +221,23 @@ async function review(lang, sizes, mouse) {
     await hit('[data-queue-cancel]')
     await hit('[data-install-dismiss]')
     await capture('home', '.entry-rank [data-unranked]')
-    await hit('[data-account-chip]')
-    await capture('account', '[data-account-login]')
-    assert.equal(await locate('.account-panel h2').first().innerText(), copy[lang][0])
-    await hit('.account-panel .ui-close')
-    await hit('.utility [data-act=settings]')
-    await capture('settings', '.preferences')
+    await hit(settings)
+    await capture(
+      'account',
+      '.preferences[open] #prefs-account[data-account-panel][data-phase=guest] [data-account-login]',
+    )
+    assert.equal(await locate('dialog[open]').count(), 1)
+    assert.equal(await locate('.preferences header h2').innerText(), copy[lang][0])
+    const tabs = locate('.preferences nav [data-settings-tab]')
+    assert.deepEqual(await tabs.evaluateAll((list) => list.map((tab) => tab.dataset.settingsTab)), [
+      'account', 'audio', 'display', 'controls',
+    ])
+    assert.equal(await tabs.first().getAttribute('aria-selected'), 'true')
+    await hit('[data-settings-tab=audio]')
+    await capture('settings', '.preferences #prefs-audio')
     await hit('[data-settings-tab=display]')
     await capture('settings-display', '.preferences [data-locale]')
-    await hit('.preferences header .ui-close')
+    await hit('.preferences header [data-dismiss]')
     await locate('.preferences[open]').waitFor({ state: 'hidden' })
     await dialog('.tools [data-meta=wardrobe]', 'wardrobe', '[data-wardrobe-pose]')
     await dialog('.tools [data-meta=prep]', 'loadout', '.mh-prep')
@@ -263,7 +275,9 @@ async function review(lang, sizes, mouse) {
     host.signIn()
     await page.reload()
     await locate('#loading').waitFor({ state: 'hidden', timeout: 60_000 })
-    await capture('signed-in', '[data-account-chip][data-phase=synced]')
+    await capture('signed-in', settings + '[data-phase=synced][data-signed-in]')
+    for (const part of ['.account-gear', '.account-avatar', '.account-status'])
+      assert(await locate(settings + ' ' + part).isVisible(), part)
     assert(await locate('.funds').isVisible())
     assert.equal(await locate('.funds span').innerText(), '4200')
     await page.evaluate(() => window.showSearchRow('ranked'))

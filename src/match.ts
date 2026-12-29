@@ -110,7 +110,7 @@ export function mountMatch({
     },
     shopOpen: () => shopping && !ended() && !popups.open,
     menu: () => {
-      if (!modal && !ended() && !popups.open) settings(surface, sound, back, online)
+      if (!modal && !ended() && !popups.open) settings(surface, sound, { leave: back, online })
     },
     sound: (id) => sound.effects.play(id),
     toast,

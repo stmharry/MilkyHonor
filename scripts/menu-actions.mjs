@@ -14,19 +14,27 @@ export async function selectHomeHero(page, id) {
   await page.locator(`#menu[data-hero="${id}"]`).waitFor()
 }
 
+export async function openHomeSettings(page, tab) {
+  await press(page, '#menu [data-act=settings]')
+  await page.locator('dialog.preferences[open]').waitFor()
+  if (tab) {
+    await press(page, `dialog.preferences[open] [data-settings-tab=${tab}]`)
+    await page.locator(`#prefs-${tab}`).waitFor()
+  }
+}
+
 export async function setHomeLanguage(page, lang) {
   const code = { tw: 'zh-Hant', en: 'en', cn: 'zh-Hans' }[lang]
   await page.locator('body[data-page=home] #menu [data-act=settings]').waitFor()
   if ((await page.locator('html').getAttribute('lang')) === code) return
-  await press(page, '#menu [data-act=settings]')
-  await press(page, 'dialog.preferences [data-settings-tab=display]')
+  await openHomeSettings(page, 'display')
   await chooseField(page.locator('dialog.preferences [data-locale]'), lang)
   await press(page, 'dialog.preferences header [data-dismiss]')
   await page.locator(`html[lang="${code}"] #menu [data-act=settings]`).waitFor()
 }
 
 export async function openFieldGuide(page) {
-  await press(page, '#menu [data-act=settings]')
+  await openHomeSettings(page)
   await press(page, 'dialog.preferences [data-guide]')
   await page.locator('dialog[open] .guide').waitFor()
 }

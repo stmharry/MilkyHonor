@@ -68,7 +68,9 @@ function layout({ insets, prestige }) {
     return bar
   }
   const brand = target('.home-head .brand')
-  const utility = row('.utility', ['[data-account-chip]', '[data-act=sound]', '[data-act=settings]'])
+  const utility = row('.utility', ['[data-act=sound]', 'button[data-act=settings][data-phase=guest]'])
+  if (document.querySelectorAll('.utility button:not(.pad-badge):not([hidden])').length !== 2)
+    issues.push(['unexpected guest utility buttons'])
   const tools = row('.tools', ['[data-meta=rank]', '[data-meta=prep]', '[data-meta=wardrobe]'])
   const battle = target('.playbook .entry-battle')
   const ranked = target('.playbook .entry-rank')
@@ -102,7 +104,7 @@ function layout({ insets, prestige }) {
     } else if (innerWidth >= 720) {
       const gap = utility.left - tools.right
       if (Math.abs(y(tools) - y(utility)) > 2 || gap < -0.5 || gap > 24)
-        issues.push(['shortcuts inline before Account', gap, tools.toJSON(), utility.toJSON()])
+        issues.push(['shortcuts inline before utilities', gap, tools.toJSON(), utility.toJSON()])
     } else {
       const gap = battle.top - tools.bottom
       if (
@@ -230,7 +232,7 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
         }, prestige)
         await page.reload()
         await ready()
-        await page.locator('[data-account-chip][data-phase=guest]').waitFor()
+        await page.locator('.utility button[data-act=settings][data-phase=guest]').waitFor()
         await settled(page, 'frog')
         if (prestige) await page.locator('.entry-rank .rank-queue').waitFor()
         assert.equal(

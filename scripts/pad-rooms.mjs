@@ -112,7 +112,24 @@ await playTest(
       await p.press(1)
       await p.wait('.mh-skills')
       await p.click('[data-pad-panel=settings]')
-      await p.wait('.preferences')
+      const audio = 'body.pad-nav .preferences [data-settings-tab=audio][aria-selected=true][data-pad-focus]'
+      await p.wait(audio)
+      assert.deepEqual(
+        await page
+          .locator('.preferences [data-settings-tab]')
+          .evaluateAll((tabs) => tabs.map((tab) => tab.dataset.settingsTab)),
+        ['audio', 'display', 'controls'],
+      )
+      assert.equal(
+        await page.locator('.preferences :is(#prefs-account, [data-local-name], [data-account-name])').count(),
+        0,
+      )
+      await p.press(4)
+      await p.wait('.preferences [data-settings-tab=controls][aria-selected=true][data-pad-focus]')
+      assert.equal(await page.locator('.preferences [name=difficulty]').count(), 0)
+      await p.wait('.preferences footer [role=status]')
+      await p.press(5)
+      await p.wait(audio)
       await p.click('[data-abandon]')
       await p.wait('[data-leave]')
       await p.move('[data-leave]')
@@ -196,8 +213,12 @@ await playTest(
       await p.press(1)
       await until(() => host.room.round === 2, 'same room rematch')
       assert.equal(host.room.code, code)
+      // The socket can announce round two before the remounted lobby
+      // accepts controller input. Send B once its own cursor appears.
+      await p.wait('.ml-room [data-pad-focus]')
       await p.back()
       await p.wait('.ml-join input')
+      await p.wait('.ml-entry [data-pad-focus]')
       await p.back()
       await p.wait('#menu [data-act=battlefields]')
       console.log(

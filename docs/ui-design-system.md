@@ -20,7 +20,7 @@ Use `var(--…)` in feature CSS. Each name has a single CSS value type. A color 
 | Borders | `--ui-rim`, `--ui-rule`, `--ui-line` | Gold outside edge, section divider and quiet inner rule |
 | Ornament | `--ui-brass-grad`, `--ui-shadow` | Gradient on the frame or header diamond, and shared panel depth |
 | Text | `--ui-paper`, `--ui-subtle`, `--ui-gold` | Main copy, supporting copy, titles and rewards |
-| Status | `--ui-jade`, `--ui-blue`, `--ui-red`, `--ui-focus` | Selected or positive, friendly or informational, opposing or negative, keyboard or controller focus |
+| Status | `--ui-jade`, `--ui-blue`, `--ui-red`, `--ui-focus` | Selected or positive, friendly or informational, opposing or negative, controller cursor |
 | Risk | `--ui-danger-bg`, `--ui-danger-edge` | Red-tinted button and outline for a destructive action |
 | Controls | `--ui-button`, `--ui-pressed`, `--ui-pressed-shadow` | Resting button and selected inset treatment |
 | Launch | `--ui-primary`, `--ui-primary-text`, `--ui-primary-shadow` | Beveled fill, dark text and edge lighting |
@@ -58,7 +58,9 @@ Within the relevant stacking context, use −2/−1 for painted scenery, 0 for c
 | `.ui-btn--danger` | Red label, tint and edge for a ban, leaving play or another destructive action. Never use gold. |
 | `.ui-google-btn` | White Google pill with a single borderless 20 × 20 [G](../public/google-g.svg). Use it in Account, Ranked, Wardrobe and reward claims. Put reward terms beside the button. |
 
-A disabled action uses a well fill, muted text, a quiet border, no glow and opacity 1. Set native `disabled` whenever possible. If an accessible alternative uses `aria-disabled`, also guard its action. Keep an obvious focus ring and an accessible name for icon-only buttons.
+A disabled action uses a well fill, muted text, a quiet border, no glow and opacity 1. Set native `disabled` whenever possible. If an accessible alternative uses `aria-disabled`, also guard its action. Give icon-only buttons a localized accessible name.
+
+Keep keyboard focus, native dialog autofocus, Escape and focus restoration. The shared `:focus` rule suppresses browser outlines throughout the site and installed app, including dialog headings and the rotation notice. Use a brightness change for keyboard navigation and transparent WebKit tap highlights. Text inputs keep their editing border, selection and caret. Only the explicit controller cursor uses a focus outline while `body.pad-nav` is active. Keep persistent selection accents independent of focus.
 
 - **Navigation.** Use `.ui-tabs-bar` for sections with a gold underline and optional diamond. Use `.ui-segmented` inside a section for mutually exclusive choices with a recessed well and jade pressed state. Use selected tabs with matching tab panels, or native buttons with pressed states. Keep Reset outside the tab group.
 - **Dialogs.** Use `dialog.ui-modal` with the shared safe inset, rim, radius, shadow and blurred backdrop. The header has the shared tint, a centered 6 px gold diamond and a gold `h2` in `--display`. The circular `.ui-close` has a well fill, gold × and localized accessible name 關閉 / Close / 关闭. Keep the header and footer reachable while the middle scrolls. Put auxiliary information on the left and secondary then primary actions on the right. Results uses Back to Home as the sole exit. Wardrobe alone may leave the 3D backdrop transparent and frame just the rack.
@@ -73,7 +75,7 @@ Size screens by geometry. Use `(orientation: portrait) and (max-width: 660px)` f
 
 ### Home
 
-Put the logo on the left and **Wallet → Account → Sound → Settings** on the right. Show the wallet only after sign-in. Keep language in Settings → Display and Guide in the Settings footer. In Classic, place Record, Loadout and Wardrobe in one glass strip under the header in portrait or under the logo in landscape. Put the queue or install prompt on its own portrait row or in the free center of the landscape header. A queue takes priority.
+Put the logo on the left and **Wallet → Sound → Account & Settings** on the right. Guests see Sound and a gear. Signing in reveals the wallet and replaces the gear with the player portrait, a live sync dot and a corner gear. Retain the same localized button name and append the current handle and sync status for signed-in players. Keep language in Settings → Display and Guide in the Settings footer. In Classic, place Record, Loadout and Wardrobe in one glass strip under the header in portrait or under the logo in landscape. Put the queue or install prompt on its own portrait row or in the free center of the landscape header. A queue takes priority.
 
 Use one safe rectangle for the stage and controls. In portrait, stack the **3D hero and pedestal → hero intro → portrait carousel → play dock**. Keep the same stage, intro and carousel order in landscape, with the dock on the right. Center the intro and active portrait on the pedestal. Put the name, role, All Heroes diamond and four ability orbs in the intro directly under the model. Keep builds in Loadout.
 
@@ -82,6 +84,21 @@ Leave the entire stage clear for rotation and tap-to-salute. Fit the full turn, 
 Keep the 52–56 px portrait carousel visible just above the portrait dock. The gold ring stays fixed at center. Step down portrait size and opacity toward the faded edges while keeping touch targets at least 44 × 44 px. Drag or scroll horizontally to preview the hero and intro together. Snap to center on release or when scrolling stops. A tap brings any visible neighbor to center. Vertical motion or a second pointer cancels a drag. Respect reduced motion, arrow keys, shoulder buttons and D-pad cycling across both ends of the roster.
 
 In portrait the dock uses two equal cards, Battle and Ranked S1, over a split 44 px Join and Watch bar. Aim for 115–130 px total on tall phones. In Classic landscape stack the cards at the right in 28–30% of the viewport width. Use `rankCrest()` and the player’s tier or sign-in state. Leave a safe space for the version and offline caption.
+
+### Account & Settings
+
+Home opens a single dialog on Account. A returning sign-in uses the same entry. The first sign-in can instead open the welcome prompt to claim a name. Keep that prompt separate and show only one at a time. During play omit the Account tab and its contents, and start on Audio.
+
+| Tab | Card groups |
+| --- | --- |
+| Account | Show the local nickname and eligible Google sign-in for guests. Signed-in players see their portrait, sync status, manual sync and inline unique nickname editor. Keep version, offline readiness, privacy and sign-out together. |
+| Audio | Group the turntable, live track caption, picker and Next Track. Group Music and Effects with tabular percentages, then Mute and Hero voices in two columns. |
+| Display | Group Quality and Show FPS, then interface style and language. A style change applies immediately. Language changes on closing Home settings or returning from a match. Hide the app and screen group when neither fullscreen nor installation is available. |
+| Battle | Show solo difficulty outside online play, device vibration support and a short aim and cancel tip. |
+
+In portrait, use one horizontal row of icon and label tabs. In landscape from 520 px wide, use a left rail with a gold active edge. On short phones, measure the width inside the safe area. When two columns fit, pair the guest and cloud cards, the graphics and appearance cards, and the two volume sliders.
+
+Keep the header, tabs and footer in place as the selected pane scrolls. Keep each pane mounted so a nickname draft, native scroll and soundtrack survive a tab change. Arrow keys, Home, End and controller shoulders select tabs. The right stick scrolls the active pane. Keep Guide on the left and Done on the right. In play, pair Resume with a confirmed Leave action and show the live-match note when online.
 
 ### Naiwa Prestige (Preview)
 
@@ -99,13 +116,15 @@ Choose the map, then use `.ui-segmented` in the settings strip to choose how to 
 
 ### Orientation
 
-Home, Battlefields, Account, Settings, Looks, Loadout, Match history, Ranked setup, leaderboard and Results work upright. In a touch queue, room, draft or live match, request landscape and cover portrait with the localized rotation dialog. Offer Back to Home before play and Cancel search when queued. Hide the exit during live play. Release held inputs, preserve the network, audio and WebGL sessions and unlock rotation on return to browsing. Exempt mouse windows and spectator TV.
+Home, Battlefields, Account & Settings, Looks, Loadout, Match history, Ranked setup, leaderboard and Results work upright. In a touch queue, room, draft or live match, request landscape and cover portrait with the localized rotation dialog. Offer Back to Home before play and Cancel search when queued. Hide the exit during live play. Release held inputs, preserve the network, audio and WebGL sessions and unlock rotation on return to browsing. Exempt mouse windows and spectator TV.
 
 ## Shared vocabulary
 
 | Meaning | 繁體中文 | English | 简体中文 |
 | --- | --- | --- | --- |
 | Brand | 奶蛙榮耀 · Honor of Naiwa | Honor of Naiwa | 奶蛙荣耀 · Honor of Naiwa |
+| Home settings | 帳號與設定 | Account & Settings | 账号与设置 |
+| Settings tabs | 帳號 · 音訊 · 顯示 · 對戰 | Account · Audio · Display · Battle | 账号 · 音频 · 显示 · 对战 |
 | Main entry | 對戰 | Battle | 对战 |
 | Display option | 介面風格 | Interface Style | 界面风格 |
 | Default appearance | 經典 | Classic | 经典 |

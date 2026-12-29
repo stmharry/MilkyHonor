@@ -105,7 +105,7 @@ async function run(actions, fixture) {
   const reload = async () => {
     await page.reload({ timeout: 60000 })
     await ready()
-    await page.locator('[data-account-chip][data-phase=synced]').waitFor()
+    await page.locator('.utility button[data-act=settings][data-phase=synced][data-signed-in]').waitFor()
   }
   const record = async (earned) => {
     await tap('#menu .tools [data-meta=rank]')

@@ -9,7 +9,7 @@ const dismissed = 'milky-install-dismissed'
 const banner = '[data-install-banner]'
 const action = banner + ' [data-install-action]'
 const dismiss = banner + ' [data-install-dismiss]'
-const settings = '#prefs-controls [data-install-settings]'
+const settings = '#prefs-display [data-install-settings]'
 const guide = 'dialog[data-install-guide]:modal'
 const close = guide + ' [data-install-close]'
 
@@ -106,10 +106,10 @@ async function layout({ page, shot }, label = '', { side = 0, top = 0, bottom = 
   }
 }
 
-async function controls({ page, tap }) {
+async function displaySettings({ page, tap }) {
   await tap('[data-act=settings]')
-  await tap('[data-settings-tab=controls]')
-  await page.locator('#prefs-controls').waitFor()
+  await tap('[data-settings-tab=display]')
+  await page.locator('#prefs-display').waitFor()
   await page.locator(banner).waitFor({ state: 'hidden' })
 }
 
@@ -157,7 +157,7 @@ await playTest(
     await resize(844, 390)
     await setHomeLanguage(page, 'en')
     await layout(ui)
-    await controls(ui)
+    await displaySettings(ui)
     await tap('.preferences header [data-dismiss]')
     await page.locator(banner).waitFor()
 
@@ -170,7 +170,7 @@ await playTest(
       await first(0)
       await tap(action)
       await hidden()
-      await controls(ui)
+      await displaySettings(ui)
       assert(await page.locator(settings + ':enabled').isHidden(), 'Dismissed prompt is still available')
       await first(1)
       // Start a fresh eligibility cycle independent of the native dismissal.
@@ -187,7 +187,7 @@ await playTest(
 
     const again = ios ? null : await offer(page, 'accepted')
     await hidden()
-    await controls(ui)
+    await displaySettings(ui)
     await page.locator(settings).scrollIntoViewIfNeeded()
     await shot(ios ? 'ios-settings' : 'chromium-settings')
     await box(page, settings)
@@ -201,14 +201,14 @@ await playTest(
       await reload()
       assert.equal(await page.locator('.rotate-view[open]').count(), 0)
       await hidden()
-      await controls(ui)
+      await displaySettings(ui)
       assert(await page.locator(settings).isHidden())
     } else {
       await again(0)
       await tap(settings)
       if (await page.locator('.preferences[open]').isVisible()) await tap('.preferences header [data-dismiss]')
       await hidden()
-      await controls(ui)
+      await displaySettings(ui)
       assert(await page.locator(settings).isHidden(), 'Accepted prompt is still available')
       await again(1)
     }
@@ -230,7 +230,7 @@ if (!ios)
       await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')))
       await page.locator(banner).waitFor({ state: 'hidden' })
       assert.equal(await page.evaluate((key) => localStorage.getItem(key), dismissed), '1')
-      await controls(ui)
+      await displaySettings(ui)
       assert(await page.locator(settings).isHidden())
       await unused(0)
     },

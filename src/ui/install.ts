@@ -33,7 +33,7 @@ export function installBanner(home: HTMLElement, offer: InstallOffer) {
 // prompt is single-use and may arrive or expire while Settings is open.
 export function installSettings(panel: HTMLDialogElement, offer: InstallOffer) {
   const button = document.createElement('button')
-  button.className = 'ui-action'
+  button.className = 'ui-btn ui-btn--secondary'
   button.type = 'button'
   button.dataset.installSettings = ''
   button.innerHTML = icon('save', 20) + install()
@@ -43,7 +43,7 @@ export function installSettings(panel: HTMLDialogElement, offer: InstallOffer) {
     if (offer.kind === 'ios') button.setAttribute('aria-haspopup', 'dialog')
     else button.removeAttribute('aria-haspopup')
   }
-  panel.querySelector('#prefs-controls .pref-tip')!.before(button)
+  panel.querySelector('#prefs-display [data-screen-actions]')!.append(button)
   offer.addEventListener('change', refresh)
   panel.addEventListener('close', () => offer.removeEventListener('change', refresh), { once: true })
   refresh()

@@ -1,5 +1,4 @@
 import { account } from './account.ts'
-import { openAccount } from '../ui/account.ts'
 import type { Frame, HeroId, Lane, Lang, Look, Mode } from '../sim/types.ts'
 import { tr } from '../i18n.ts'
 import { Profile, progress, ranks, tier } from './profile.ts'
@@ -56,14 +55,14 @@ export class Meta {
     })
     return refresh
   }
-  showAccount() {
+  onLoginReturn(showAccount: () => void) {
     // A callback opens either naming or the account panel, never two dialogs.
     const stop = account.subscribe(({ phase }) => {
       if (phase === 'signing-in') return
       queueMicrotask(() => {
         stop()
         if (document.body.dataset.page !== 'home' || document.querySelector('dialog[open]')) return
-        if (!account.state.needsHandle || account.state.phase === 'error') openAccount(this.lang)
+        if (!account.state.needsHandle || account.state.phase === 'error') showAccount()
       })
     })
   }

@@ -355,7 +355,7 @@ function start() {
         mountRoom(room.Lobby)
       } else {
         home.draw()
-        if (result) meta.showAccount()
+        if (result) meta.onLoginReturn(() => home?.openSettings('account'))
       }
     })
   }

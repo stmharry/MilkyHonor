@@ -129,7 +129,7 @@ async function draft({ page, shot, tap }, lang, mouse, label) {
     })
   })
 
-  await page.locator('[data-account-chip][data-phase=synced]').waitFor()
+  await page.locator('.utility button[data-act=settings][data-phase=synced][data-signed-in]').waitFor()
   await setHomeLanguage(page, lang)
   await tap('#menu [data-act=draft]')
   await tap('[data-queue-find]:enabled')

@@ -150,7 +150,7 @@
   color: var(--gold);
   --accent: currentColor;
 }
-.mh-root .mh-signals button:is([data-lit], :focus-visible) {
+.mh-root .mh-signals button[data-lit] {
   background: linear-gradient(#286b73, #10394b);
   border-color: var(--accent);
   box-shadow:

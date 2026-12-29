@@ -1,5 +1,5 @@
 import { openPractice, hostRoom } from './match-hub.mjs'
-import { selectHomeHero } from './menu-actions.mjs'
+import { openHomeSettings, selectHomeHero } from './menu-actions.mjs'
 import { fieldOn } from './fields.mjs'
 // Instrument Web Audio without replacing it. A note counts only once the decoded
 // MP3 reaches a running AudioBufferSourceNode. No credentials or TTS calls.
@@ -136,21 +136,32 @@ await playTest(
       assert.equal((await report()).starts.length, count)
     }
     const hero = '[data-hero-voices]'
-    const close = 'dialog[open] [data-dismiss]'
+    const close = '.preferences[open] header [data-dismiss]'
     const toggle = '[data-act=sound]'
     assert.deepEqual((await report()).reads, [])
     await selectHomeHero(page, 'frog')
     await hear('frog')
-    await tap('[data-act=settings]')
+    await openHomeSettings(page, 'audio')
     assert(await fieldOn(page.locator(hero)))
     for (const [w, h] of [
       [568, 320],
       [844, 390],
     ]) {
       await resize(w, h)
+      const fits = await page.locator(hero).evaluate((button) => {
+        const label = button.closest('label') ?? button
+        label.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+        const row = label.getBoundingClientRect()
+        const pane = button.closest('#prefs-audio').getBoundingClientRect()
+        return (
+          row.left >= pane.left - 1 && row.right <= pane.right + 1 &&
+          row.top >= pane.top - 1 && row.bottom <= pane.bottom + 1
+        )
+      })
       await shot('settings-' + w)
+      assert(fits, 'Hero voices row clipped at ' + w)
       const overflow = await page
-        .locator('dialog[open] section')
+        .locator('.preferences[open] > section')
         .evaluate((el) => el.scrollHeight - el.clientHeight)
       assert(overflow <= 1, 'settings clipped at ' + w + ' by ' + overflow)
     }
@@ -162,7 +173,7 @@ await playTest(
     await page.reload()
     await ready()
     await page.evaluate(instrument)
-    await tap('[data-act=settings]')
+    await openHomeSettings(page, 'audio')
     assert.equal(await fieldOn(page.locator(hero)), false)
     await tap(hero)
     await tap(close)

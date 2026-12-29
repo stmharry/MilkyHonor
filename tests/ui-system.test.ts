@@ -71,3 +71,23 @@ test('feature CSS uses shared paint and corner sizes for new declarations', () =
   }
   assert.deepEqual(errors, [], 'Use shared tokens in src/ui/system.css.\n' + errors.join('\n'))
 })
+
+test('browser focus has no outline and controller navigation keeps its own cursor', () => {
+  let reset = false
+  let cursor = false
+  for (const { file, sheet } of sheets) {
+    sheet.walkRules((rule) => {
+      rule.walkDecls(/^outline(?:-style|-width)?$/, (decl) => {
+        if (rule.selector.includes('[data-pad-focus]')) {
+          if (rule.selector.includes('body.pad-nav') && decl.value.includes('solid')) cursor = true
+          return
+        }
+        if (!rule.selector.includes(':focus')) return
+        assert.match(decl.value, /^(?:none|0(?:px)?)$/, file + ' ' + rule.selector)
+        if (file === system && rule.selector === ':focus' && decl.prop === 'outline') reset = true
+      })
+    })
+  }
+  assert(reset, 'The shared reset must also cover autofocus on dialog headings')
+  assert(cursor, 'Controller navigation needs a visible cursor independent of browser focus')
+})

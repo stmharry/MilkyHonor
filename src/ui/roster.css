@@ -96,7 +96,7 @@
     0 0 12px var(--ui-rule);
   color: var(--ui-gold);
 }
-.roster-grid button:enabled:is(:hover, :focus-visible) {
+.roster-grid button:enabled:hover {
   background: var(--ui-pressed);
   border-color: var(--ui-gold);
 }
@@ -182,9 +182,6 @@
   :is(.prompt.family, .bp-board) .roster-filters svg {
     width: 1.12em;
     height: 1.12em;
-  }
-  :is(.prompt.family, .bp-board) .roster-filters button:focus-visible {
-    outline-offset: -3px;
   }
 
   /* Keep the tabs fixed while a lane narrows either roster to 3–5 heroes. */

@@ -1,5 +1,5 @@
 import { openPractice } from './match-hub.mjs'
-import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
+import { openHomeSettings, setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
 import { chooseField, fieldOn, fieldValue, noNative, options } from './fields.mjs'
@@ -58,7 +58,14 @@ await playTest(
     assert.equal(await page.locator('#menu [name=difficulty]').count(), 1)
     await chooseField(find('.hub-options [name=spell]'), 'heal')
     await tap('[data-act=home]')
-    await tap('[data-act=settings]')
+    await openHomeSettings(page)
+    assert.equal(await page.locator('[data-settings-tab=account]').getAttribute('aria-selected'), 'true')
+    const nickname = page.locator('#prefs-account [data-local-name]')
+    assert.equal(await nickname.getAttribute('maxlength'), '14')
+    await nickname.fill('奶蛙 雪 A')
+    assert.equal(await nickname.inputValue(), '奶蛙 雪 A')
+    await screen('account')
+    await tap('[data-settings-tab=audio]')
     await screen('audio')
     const soundtrack = find('[data-track-mode]')
     const songs = await options(soundtrack)
@@ -107,13 +114,14 @@ await playTest(
     await find(popup).waitFor({ state: 'detached' })
     await screen('display')
     await tap('[data-settings-tab=controls]')
-    await find('.preferences [maxlength]').fill('奶蛙 雪 A')
-    assert.equal(await find('.preferences [maxlength]').inputValue(), '奶蛙 雪 A')
+    assert.equal(await page.locator('#prefs-controls input[maxlength]').count(), 0)
     const gameAI = find('.preferences [name=difficulty]')
     await chooseField(gameAI,'novice')
     assert.match(await find('.preferences [data-difficulty-bonus]').innerText(), /\+20%/)
-    assert.equal(await find('.preferences [maxlength]').inputValue(), '奶蛙 雪 A')
     await screen('controls')
+    await tap('[data-settings-tab=account]')
+    await nickname.waitFor()
+    assert.equal(await nickname.inputValue(), '奶蛙 雪 A')
     await tap('.preferences header [data-dismiss]')
     await tap('.tools [data-meta=prep]')
     await tap('.mh-prep [name=hero]')

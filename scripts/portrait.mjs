@@ -101,7 +101,7 @@ async function checkStage(page, width, height, id) {
       spot: rect(document.querySelector('#spot')),
       carousel: rect(document.querySelector('.hero-carousel')),
       header: visible(
-        '#menu :is(.home-head > .brand, .tools button, .install-space button, [data-account-chip], .funds, [data-act=sound], [data-act=settings])',
+        '#menu :is(.home-head > .brand, .tools button, .install-space button, .funds, [data-act=sound], .utility button[data-act=settings][data-phase])',
       ),
       rails: visible('#menu .pad-badge'),
       details: visible('#menu .hero-copy, #menu .playbook'),
@@ -237,6 +237,7 @@ async function portrait(browser, site, width, height) {
       JSON.stringify({ hero: 'frog', mode: 'classic', muted: true }),
     )
   })
+  await page.route(site + 'auth/status', (route) => route.fulfill({ json: { enabled: false, user: null } }))
   await page.goto(site)
   await page.locator('#loading').waitFor({ state: 'hidden', timeout: 60000 })
   const carousel = page.locator(carouselSelector)
@@ -391,6 +392,14 @@ async function portrait(browser, site, width, height) {
     }, [id, back, yaw])
     await checkStage(page, width, height, id)
   }
+  // A local-only host still offers nickname editing in Account & Settings.
+  await page.locator('.utility button[data-act=settings][data-phase=guest]').tap()
+  const account = page.locator('.preferences[open] #prefs-account[data-account-panel][data-phase=guest]')
+  await account.locator('[data-local-name]').waitFor()
+  assert(await account.locator('[data-local-name]').isEditable())
+  assert(await account.locator('[data-account-login]').isHidden())
+  await page.locator('.preferences header [data-dismiss]').tap()
+  await page.locator('.preferences[open]').waitFor({ state: 'hidden' })
   assert.deepEqual(errors, [])
   await context.close()
 }

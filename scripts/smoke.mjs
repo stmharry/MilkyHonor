@@ -47,6 +47,7 @@ try {
   const gameplay = async () => {
     assert.equal(await page.locator('#menu [name=difficulty], #menu [data-difficulty-bonus]').count(), 0)
     await tap('[data-act=settings]')
+    await page.locator('.preferences[open] #prefs-account [data-local-name]').waitFor()
     await tap('[data-settings-tab=controls]')
   }
   await gameplay()
@@ -183,6 +184,9 @@ try {
   await page.keyboard.up('d')
   await shot('walk')
   await tap('[data-menu]')
+  await page.locator('.preferences[open] #prefs-audio').waitFor()
+  const identity = '[data-settings-tab=account], #prefs-account, [data-local-name], [data-account-name]'
+  assert.equal(await page.locator('.preferences[open]').locator(identity).count(), 0)
   await shot('settings')
   await tap('[data-abandon]')
   await tap('[data-leave]')

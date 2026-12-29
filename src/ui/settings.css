@@ -1,95 +1,164 @@
+/* The tabs and actions stay put. Only the open tab's cards scroll. */
 .prompt.preferences {
-  --gap: var(--pad-sm);
-  --row: clamp(var(--tap), 7.5dvh, 68px);
-  width: min(48em, 94vw);
-  height: min(27em, calc(var(--safe-height) - 16px));
-  max-height: calc(var(--safe-height) - 12px);
+  --gap: clamp(8px, 1.45dvh, 14px);
+  --row: clamp(var(--tap), 6dvh, 56px);
+  --card-inset: clamp(10px, 1.55dvh, 15px);
+  width: min(94vw, 50em);
+  height: min(37em, calc(var(--safe-height) - 16px));
   font-size: clamp(14px, 2dvh, 18px);
   font-variant-numeric: tabular-nums;
 }
-.preferences > section {
+.prompt.preferences > section {
   flex: 1;
-  min-height: 0;
+  container: settings / inline-size;
   padding: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-columns: minmax(0, 1fr);
-}
-.preferences [data-account-settings] {
-  margin-left: auto;
-  max-width: min(16em, 55%);
-  padding-inline: var(--pad-sm);
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  overflow: hidden;
 }
 .preferences .ui-tabs-bar {
-  display: flex;
-  padding: var(--gap);
+  background: color-mix(in srgb, var(--ui-well) 56%, transparent);
+  border-bottom: 1px solid var(--ui-line);
+  padding: var(--pad-xs);
+  gap: var(--pad-xs);
 }
 .preferences [role='tab'] {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  gap: 0.45em;
-  padding: 0.4em;
+  flex: 1 0 var(--tap);
+  gap: 0.2em;
+  padding: 0.42em 0;
+  white-space: nowrap;
+  flex-direction: column;
+  font-size: max(12px, 0.85em);
+  line-height: 1.2;
 }
-.preferences button:focus-visible {
-  outline-offset: -3px;
+.preferences [role='tab'] svg,
+.preferences .pref-heading svg {
+  flex: none;
 }
-.pref-pane {
+.preferences .pref-pane {
   min-width: 0;
   min-height: 0;
   padding: var(--gap) var(--pad-md);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: var(--gap);
+  overflow: auto;
   scrollbar-width: thin;
-  overflow-y: auto;
-  overscroll-behavior: contain;
   touch-action: pan-y;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--pad-xs);
+  container-type: inline-size;
 }
-.preferences label,
+.pref-card {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pad-xs);
+  padding: var(--card-inset);
+  border-radius: var(--ui-radius);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-glass-pill);
+}
+.preferences .pref-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  color: var(--ui-gold);
+  font: 750 max(13px, 0.9em)/1.3 var(--body);
+  letter-spacing: 0.025em;
+  margin-bottom: var(--pad-xs);
+}
+.pref-heading::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, var(--ui-rule), transparent);
+}
+.preferences .pref-row,
 .preferences .pref-volume {
   min-width: 0;
   min-height: var(--row);
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--ui-line);
-  gap: 0.55em;
+  gap: 0.6em;
+}
+.preferences .pref-row {
   cursor: pointer;
 }
 .preferences small {
   display: block;
   color: var(--ui-subtle);
   font-weight: 550;
+  line-height: 1.3;
   font-size: max(12px, 0.82em);
 }
-.preferences :where(input:not([type]), .game-picker:not(.music-choice)) {
-  font-size: max(1em, 16px);
-  padding-inline: 0.62em;
-  min-height: var(--tap);
-  min-width: 0;
-  width: 48%;
-}
-.preferences .game-picker:not(.music-choice) {
+.preferences .pref-row > .game-picker {
+  flex: none;
+  width: 50%;
+  padding: 0.3em 0.6em;
+  color: var(--ui-paper);
   background-color: var(--ui-well);
   border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius);
 }
-.preferences [data-interface-style] {
-  width: max(48%, min(10.5em, 60%));
-}
-.preferences .game-picker[data-interface-style] .field-value {
+.preferences .pref-row .game-picker .field-value {
   white-space: normal;
   text-wrap: balance;
   line-height: 1.2;
+  font-size: max(13px, 0.95em);
 }
-.preferences .game-picker[data-interface-style]:lang(en) .field-value {
-  font-size: max(13px, 0.86em);
+.preferences .pref-volume {
+  display: grid;
+  grid-template-columns: minmax(4em, 18%) minmax(var(--tap), 1fr) 3.4em;
 }
-.preferences input::placeholder {
-  color: var(--ui-subtle);
+.pref-volume output {
+  color: var(--ui-gold);
+  text-align: right;
+}
+.pref-switches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--pad-sm);
+  border-top: 1px solid var(--ui-line);
+  padding-top: var(--pad-xs);
+}
+.pref-switches .pref-row + .pref-row {
+  border-left: 1px solid var(--ui-line);
+  padding-left: var(--pad-sm);
+}
+.preferences .pref-tip {
+  margin: 0;
+  font-size: max(14px, 0.95em);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.preferences .pref-card:has(.pref-tip) {
+  background: var(--ui-header-tint);
+  border-left: 3px solid var(--ui-jade);
+}
+.preferences .pref-card:has(.pref-tip) h3 {
+  color: var(--ui-jade);
+}
+.pref-card:has([data-screen-actions]):not(:has(button:not([hidden]))) {
+  display: none;
+}
+[data-screen-actions] {
+  display: flex;
+  gap: var(--pad-sm);
+  flex-wrap: wrap;
+}
+[data-screen-actions] > button {
+  flex: 1 1 9em;
+  padding-inline: 0.5em;
+  font-size: max(14px, 0.94em);
 }
 .preferences footer {
-  grid-column: 1/-1;
+  grid-column: 1 / -1;
   padding: var(--gap) var(--pad-md);
   margin: 0;
+  background: color-mix(in srgb, var(--ui-well) 45%, transparent);
 }
 .preferences footer [data-dismiss] {
   min-width: max(6.7em, 20%);
@@ -99,64 +168,22 @@
 }
 .preferences footer small {
   color: var(--ui-jade);
-}
-.pref-switches {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--pad-md);
-}
-.pref-switches label {
-  border: 0;
-}
-.preferences .pref-volume {
-  display: grid;
-  grid-template-columns: minmax(4em, 20%) 1fr 3.5em;
-  gap: 0.5em;
-}
-.pref-volume output {
-  color: var(--ui-gold);
-  text-align: right;
-}
-.preferences [data-full] {
-  margin-top: var(--gap);
-}
-.preferences .pref-tip {
-  display: flex;
-  gap: 0.7em;
-  align-items: start;
-  max-width: 40em;
-  padding: var(--pad-sm);
-  margin-top: var(--pad-md);
-  border-left: 3px solid var(--ui-jade);
-  background: var(--ui-well);
-  color: var(--ui-subtle);
-}
-.pref-tip svg {
-  color: var(--ui-jade);
-  flex: none;
+  margin: 0 auto;
+  text-align: center;
 }
 .music-row {
   display: flex;
   align-items: center;
   gap: var(--gap);
-  padding: var(--pad-sm);
-  margin-block: var(--pad-xs);
-  border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius);
-  background: var(--ui-well);
 }
 .music-choice {
   display: flex;
   align-items: center;
   gap: 0.65em;
-  position: relative;
   flex: 1;
   min-width: 0;
   min-height: var(--tap);
   border-radius: var(--ui-radius);
-}
-.music-choice:focus-within {
-  outline: 2px solid var(--ui-gold);
 }
 .music-choice > svg {
   flex: none;
@@ -202,222 +229,161 @@
 .preferences [data-next-track] {
   white-space: nowrap;
 }
+html[data-ui-style='prestige'] .pref-card {
+  background: var(--ui-prestige-glass);
+  border-radius: 0;
+  border-color: var(--ui-rule);
+  clip-path: var(--ui-facet);
+}
 @media (orientation: landscape) and (min-width: 520px) {
-  .preferences > section {
-    grid-template-rows: minmax(0, 1fr) auto;
-    grid-template-columns: clamp(9.6em, 18vw, 10em) minmax(0, 1fr);
+  .prompt.preferences > section {
+    grid-template: minmax(0, 1fr) auto / clamp(8.5em, 19vw, 10.75em) minmax(0, 1fr);
   }
   .preferences .ui-tabs-bar {
     flex-direction: column;
-    border: 0;
+    padding: var(--gap) var(--pad-sm);
+    border-bottom: 0;
     border-right: 1px solid var(--ui-line);
     overflow-y: auto;
   }
   .preferences [role='tab'] {
-    flex: 0 0 var(--row);
-    justify-content: start;
-    padding-left: 0.85em;
+    flex: 0 1 3.5em;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 0.55em;
+    font-size: 1em;
+    padding-inline: 0.65em;
+  }
+  .preferences .ui-tabs-bar [role='tab'][aria-selected='true'] {
+    background: linear-gradient(90deg, var(--ui-rule), transparent);
+    box-shadow: inset 3px 0 var(--ui-gold);
+  }
+}
+@media (orientation: portrait), (max-width: 519px) {
+  .prompt.preferences {
+    --pad-md: clamp(10px, 3vw, 18px);
+    --gap: clamp(8px, 1.15dvh, 12px);
+    width: min(94vw, 36em);
+    height: min(46em, calc(var(--safe-height) - 24px));
+    font-size: clamp(14px, 4vw, 18px);
+  }
+  .preferences footer:has(small) {
+    flex-wrap: wrap;
+  }
+  .preferences footer small {
+    flex: 1 0 100%;
+    order: -1;
   }
 }
 @media (orientation: landscape) and (max-height: 415px) {
   .prompt.preferences {
     --gap: 6px;
-    --pad-md: 12px;
-    width: min(97vw, 48em);
+    --card-inset: 10px;
+    --pad-md: 10px;
+    width: min(97vw, 54em);
+    height: calc(var(--safe-height) - 12px);
   }
-  .preferences .music-row {
-    padding-block: 4px;
-    margin: 0;
-  }
-  .preferences .pref-pane {
-    padding-block: 6px;
-  }
+  .prompt.preferences > header,
   .preferences footer {
-    padding-block: 5px;
+    padding-block: 4px;
   }
-}
-@media (max-width: 660px) {
-  .preferences [data-next-track] {
-    font-size: 12px;
-    padding: 0.3em 0.5em;
-  }
-  .preferences .music-choice {
-    gap: 0.38em;
+  .preferences .ui-tabs-bar[aria-orientation='vertical'] {
+    padding: 2px var(--pad-xs);
+    gap: 0;
   }
   .preferences [role='tab'] {
-    padding-inline: 5px;
+    padding-inline: 0.5em;
   }
 }
-@media (orientation: portrait), (max-width: 519px) {
-  .prompt.preferences {
-    --row: clamp(var(--tap), 6.4dvh, 60px);
-    --pad-md: clamp(10px, 3.6vw, 18px);
-    --gap: clamp(6px, 1.2dvh, 12px);
-    height: min(37em, calc(var(--safe-height) - 16px));
-    font-size: clamp(14px, 3.95vw, 18px);
+/* Use the space beside each control on a wide, short phone. Measure the
+   dialog after the notch and controller insets, not just the viewport. */
+@media (orientation: landscape) and (max-height: 520px) {
+  @container settings (min-width: 47em) {
+    .preferences .pref-pane {
+      --card-inset: 7px;
+    }
+    .preferences .pref-heading {
+      margin-bottom: 0;
+    }
+    #prefs-audio .pref-card:has(.pref-volume),
+    #prefs-display,
+    #prefs-account:has(.account-cloud:not([hidden])) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: var(--pad-sm);
+    }
+    #prefs-audio :is(.pref-card > h3, .pref-switches),
+    #prefs-display .pref-card:has([data-screen-actions]),
+    #prefs-account .account-session {
+      grid-column: 1 / -1;
+    }
+    #prefs-audio .pref-volume {
+      grid-template-columns: auto minmax(var(--tap), 1fr) 3em;
+      gap: var(--pad-xs);
+    }
+    #prefs-audio .pref-volume + .pref-volume {
+      border-left: 1px solid var(--ui-line);
+      padding-left: var(--pad-sm);
+    }
+    #prefs-display .pref-card:has([data-screen-actions]) {
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: var(--pad-sm);
+    }
+    #prefs-display .pref-row > .game-picker {
+      width: 54%;
+    }
+    #prefs-account .account-edit:has([data-local-name]) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--pad-xs);
+    }
+    #prefs-account .account-cloud {
+      align-items: center;
+    }
   }
+}
+@media (max-width: 639px) {
+  .preferences footer .ui-btn {
+    min-width: var(--tap);
+    padding-inline: 0.62em;
+  }
+  .preferences footer [data-dismiss] {
+    min-width: 5.75em;
+  }
+}
+@container (max-width: 25em) {
   .preferences .music-row {
     flex-direction: column;
     align-items: stretch;
   }
   .preferences button.music-choice {
     width: 100%;
-    gap: 0.7em;
-  }
-  .preferences [data-next-track] {
-    font-size: inherit;
-  }
-  .preferences footer small {
-    flex: 1 0 100%;
-    order: -1;
-    text-align: center;
-  }
-}
-@media (max-width: 419px) {
-  .preferences nav svg {
-    display: none;
-  }
-  .preferences footer .ui-btn {
-    padding-inline: 0.62em;
-    min-width: var(--tap);
-  }
-  .pref-switches {
-    grid-template-columns: 0.8fr 1.2fr;
-    gap: var(--pad-md);
-  }
-  .preferences label:has(input[maxlength]) {
-    flex-wrap: wrap;
-    padding-block: var(--pad-xs);
-  }
-  .preferences input[maxlength] {
-    width: 100%;
-  }
-}
-@media (max-height: 350px) and (orientation: landscape) {
-  .preferences footer small {
-    max-width: 10em;
-    text-align: center;
-    line-height: 1.1;
-  }
-  .preferences [data-next-track] {
-    flex-direction: column;
-    gap: 0;
-  }
-}
-
-@media (orientation: portrait) and (max-width: 660px) {
-  .prompt.preferences {
-    --row: clamp(54px, 7dvh, 64px);
-    width: min(94vw, 35em);
-    height: min(42em, calc(var(--safe-height) - 24px));
-  }
-  .preferences header {
-    gap: var(--pad-xs);
-  }
-  .preferences h2 {
     flex: none;
   }
-  .preferences [data-account-settings] {
-    font-size: max(13px, 0.86em);
-    padding-inline: 6px 9px;
-    gap: 5px;
+  .preferences .pref-switches {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: var(--pad-xs);
   }
-  .preferences [role='tab'] {
-    flex-direction: column;
-    gap: 0.25em;
+  .pref-switches .pref-row {
+    gap: var(--pad-xs);
     font-size: max(13px, 0.9em);
   }
-  .preferences nav svg {
-    display: block;
+  .pref-switches .pref-row + .pref-row {
+    padding-left: var(--pad-xs);
   }
-  .preferences button.music-choice {
-    flex: none;
+}
+@container (max-width: 19em) {
+  .pref-switches .pref-row {
+    flex-direction: column;
+    text-align: center;
   }
-  .preferences .pref-switches {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-  .preferences .pref-switches label + label {
-    border-top: 1px solid var(--ui-line);
-  }
-  .preferences label > .game-picker {
-    flex: none;
-  }
-  .preferences :is(.solo-setting, label:has(input[maxlength])) {
+  .preferences .solo-setting,
+  .preferences .pref-row:has(.game-picker) {
     flex-direction: column;
     align-items: stretch;
     gap: var(--pad-xs);
-    padding-block: var(--gap);
   }
   .preferences .solo-setting .solo-ai,
-  .preferences input[maxlength] {
+  .preferences .pref-row > .game-picker {
     width: 100%;
   }
-}
-
-@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) {
-  .prompt.preferences {
-    --pad-sm: 0.75em;
-    --pad-md: 1.25em;
-    --row: 4.2em;
-    font-size: clamp(16px, 2.1dvh, 20px);
-    width: 50em;
-    height: 28em;
-  }
-  .prompt.preferences > section {
-    padding: 0;
-    grid-template-columns: 11em minmax(0, 1fr);
-  }
-  .preferences .ui-tabs-bar {
-    gap: var(--gap);
-  }
-  .preferences [role='tab'] {
-    flex: 1 0 var(--row);
-    gap: 0.65em;
-  }
-  .preferences [role='tab'] svg {
-    width: 1.25em;
-    height: 1.25em;
-  }
-  .preferences .music-row {
-    margin-block: 0 0.4em;
-  }
-  .preferences .pref-volume {
-    grid-template-columns: 5em minmax(0, 1fr) 3.5em;
-    gap: 1em;
-  }
-  .preferences .pref-switches {
-    gap: 4%;
-    margin-top: var(--gap);
-  }
-  .preferences .pref-switches label {
-    min-height: calc(var(--row) - var(--gap));
-    padding-inline: var(--gap);
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-radius);
-    background: var(--ui-well);
-  }
-  .preferences [data-full] {
-    display: flex;
-    width: 48%;
-    margin: var(--pad-md) 0 0 auto;
-  }
-  .preferences .pref-tip {
-    padding: 1em;
-    text-wrap: balance;
-  }
-}
-
-html[data-ui-style='prestige'] .preferences .pref-pane > label,
-html[data-ui-style='prestige'] .preferences .pref-volume {
-  border-image: var(--ui-prestige-divider) 1;
-}
-html[data-ui-style='prestige'] .preferences .music-row,
-html[data-ui-style='prestige'] .preferences .pref-tip {
-  background: var(--ui-prestige-glass);
-  clip-path: var(--ui-facet);
-}
-html[data-ui-style='prestige'] .preferences .music-row {
-  border-radius: 0;
-  border-color: var(--ui-rule);
 }

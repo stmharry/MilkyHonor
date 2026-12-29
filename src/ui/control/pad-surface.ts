@@ -150,6 +150,15 @@ export function scrollMenu(root: HTMLElement, current: HTMLElement | undefined, 
     node.scrollBy({ left: x ? dx : 0, top: x ? 0 : dy, behavior: 'instant' })
     return (x ? node.scrollLeft : node.scrollTop) !== before
   }
+  // Keep the tab rail and footer in place when reading the selected pane
+  // with the right stick, even while focus is outside the pane.
+  if (!x && root.matches('.preferences')) {
+    const pane = root.querySelector<HTMLElement>('.pref-pane:not([hidden])')
+    if (pane) {
+      scroll(pane)
+      return
+    }
+  }
   for (
     let node: HTMLElement | null = current ?? null;
     node && root.contains(node);

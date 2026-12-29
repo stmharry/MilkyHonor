@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.13.0 · 2026-12-29
+
+- 大廳右上角的頭像與齒輪合併成「帳號與設定」。訪客可改本機暱稱，登入後可在同一頁改名、查看同步狀態。
+- 音訊、顯示和對戰設定分組排列，安裝入口移到「顯示」。對戰中保留三個分頁。開啟視窗不再出現瀏覽器外框，手把游標照常顯示。
+- Tap the gear or your portrait to open Account & Settings. Edit a guest nickname or a signed-in name and check cloud sync in one place.
+- Audio, Display and Battle now group related controls. Find installation under Display. Matches keep these three tabs. Dialogs open without browser outlines and the controller cursor stays visible.
+- 大厅右上角的头像与齿轮合并为“账号与设置”。游客可改本机昵称，登录后可在同一页改名、查看同步状态。
+- 音频、显示和对战设置分组排列，安装入口移到“显示”。对战中保留三个标签页。打开窗口不再出现浏览器外框，手柄光标照常显示。
+
 ## 2.12.1 · 2026-12-29
 
 - 在經典和奶蛙臻享大廳，按住任一英雄頭像拖曳，整排頭像都會保持等距。放開後，選中的英雄會對準金環。

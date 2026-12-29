@@ -135,7 +135,7 @@ body[data-page='battlefields'] #menu {
   background: linear-gradient(0deg, #082e39fd, #062d37bd 17%, transparent 55%);
   box-shadow: inset 0 0 0 var(--line) #8a562864, inset 0 0 2em #ffce614d;
 }
-.hub-maps .mode:focus-visible .vista, .hub-maps .mode[data-pad-focus] .vista {
+.hub-maps .mode[data-pad-focus] .vista {
   outline: 3px solid var(--ui-focus);
   outline-offset: -5px;
 }

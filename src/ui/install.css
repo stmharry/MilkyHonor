@@ -127,7 +127,6 @@ body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .in
   }
 }
 .preferences [data-install-settings] {
-  margin-top: var(--gap);
   color: var(--ui-gold);
   border-color: var(--ui-rule);
 }

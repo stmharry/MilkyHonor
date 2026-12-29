@@ -63,7 +63,6 @@
   color:inherit;
   transition:scale 90ms ease,box-shadow 100ms ease;
 }
-.mc-controls .mc-btn:focus-visible { outline:2px solid var(--ui-focus); outline-offset:2px }
 .mc-controls .mc-fan .mc-btn {
   position:absolute;
   right:var(--mc-right);

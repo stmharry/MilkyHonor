@@ -65,9 +65,6 @@ body[data-page='broadcast'] #spot {
   height: 2.5em;
   min-height: var(--tap);
 }
-.bd-desk :is(input, button):focus-visible {
-  outline: 2px solid var(--aqua);
-}
 .bd-dial header {
   display: grid;
   grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);

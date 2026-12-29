@@ -47,7 +47,7 @@ html[data-ui-style='prestige'] .prompt.family .roster-grid button {
   background: var(--ui-prestige-glass);
   scroll-margin-top: calc(var(--tap) + 2 * var(--pad-sm));
 }
-html[data-ui-style='prestige'] .prompt.family .roster-grid button:not(:focus-visible, [data-pad-focus]) {
+html[data-ui-style='prestige'] .prompt.family .roster-grid button:not([data-pad-focus]) {
   clip-path: var(--ui-facet);
 }
 html[data-ui-style='prestige'] .prompt.family .roster-grid button svg {
@@ -61,7 +61,7 @@ html[data-ui-style='prestige'] .prompt.family .roster-grid button svg {
 html[data-ui-style='prestige'] .prompt.family .roster-grid strong {
   background: var(--ui-prestige-divider) top / 100% 1px no-repeat;
 }
-html[data-ui-style='prestige'] .prompt.family .roster-grid button:is([aria-pressed='true'], :hover, :focus-visible) {
+html[data-ui-style='prestige'] .prompt.family .roster-grid button:is([aria-pressed='true'], :hover) {
   background: var(--ui-pressed);
 }
 html[data-ui-style='prestige'] .prompt.family .roster-grid button[aria-pressed='true']::after {

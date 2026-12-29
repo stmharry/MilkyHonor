@@ -4,7 +4,7 @@ html[data-ui-style='prestige'] .mh-rank :is([data-reward], .recent-form) {
   border-radius: 0;
   clip-path: var(--ui-facet);
 }
-html[data-ui-style='prestige'] .mh-prep :is(.slot, .item, .rune):is(:focus-visible, [data-pad-focus]) {
+html[data-ui-style='prestige'] .mh-prep :is(.slot, .item, .rune)[data-pad-focus] {
   clip-path: none;
 }
 html[data-ui-style='prestige'] .mh-prep :is(.slot, .item, .rune, .rune-page .tools button):enabled[aria-pressed='true'] {

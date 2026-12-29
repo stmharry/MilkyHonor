@@ -12,10 +12,9 @@ if (process.env.SITE) throw Error('Local fixtures only')
 const mobileWebKit = process.env.MOBILE_WEBKIT === '1'
 const home = 'body[data-page=home] #menu[data-hero] section.hero-carousel[data-hero-scrub]'
 const brand = '奶蛙榮耀 · Honor of Naiwa'
-const account = '[data-account-chip]'
+const settings = '.utility button[data-act=settings]'
 const offer = '[data-install-banner]'
-const utility = ['.funds', account, '[data-act=sound]', '[data-act=settings]']
-const accountTitle = { tw: '帳號', en: 'Account', cn: '账号' }
+const accountTitle = { tw: '帳號與設定', en: 'Account & Settings', cn: '账号与设置' }
 const signIn = { tw: /登入/, en: /sign in/i, cn: /登录/ }
 const aram = { tw: /大亂鬥|ARAM/, en: /ARAM/, cn: /大乱斗|ARAM/ }
 const modeControls = {
@@ -66,7 +65,7 @@ async function checkControls(page, list) {
 }
 
 async function checkEnglishPicker(page) {
-  await page.locator('#menu [data-act=settings]').tap()
+  await page.locator(settings).tap()
   await page.locator('[data-settings-tab=display]').tap()
   const value = page.locator('#prefs-display [data-locale] .field-value')
   assert.equal(await value.innerText(), 'English')
@@ -88,8 +87,10 @@ async function checkEnglishPicker(page) {
 }
 
 async function checkHome(page, lang, { signedIn = false, install = false } = {}) {
-  const buttons = utility.filter((s) => signedIn || s !== '.funds')
-  const controls = [...buttons.map((s) => '.utility ' + s), ...selectors]
+  const buttons = ['.utility [data-act=sound]', settings]
+  if (signedIn) buttons.unshift('.utility .funds')
+  assert.equal(await page.locator('.utility button:not(.pad-badge):visible').count(), buttons.length)
+  const controls = [...buttons, ...selectors]
   if (install) controls.push('[data-install-action]', '[data-install-dismiss]')
   const boxes = await checkControls(page, controls)
   const [spot, reel, copy, dock] = await page.evaluate(
@@ -137,11 +138,17 @@ async function checkHome(page, lang, { signedIn = false, install = false } = {})
       rooms.right <= watch.left + 0.1,
     'Join and Watch must share a row below the cards',
   )
+  const button = page.locator(settings)
+  assert.equal(await button.getAttribute('data-phase'), signedIn ? 'synced' : 'guest')
+  assert.equal(await button.evaluate((el) => el.hasAttribute('data-signed-in')), signedIn)
+  assert(await button.locator('.account-gear').isVisible())
+  for (const part of ['.account-avatar', '.account-status'])
+    assert.equal(await button.locator(part).isVisible(), signedIn, part)
   if (signedIn) {
     assert.equal(await page.locator('.funds span').innerText(), '4200')
   } else {
     assert(await page.locator('.utility .funds').isHidden())
-    assert(await page.locator(account + ' .account-status').isHidden())
+    assert.equal(await button.getAttribute('aria-label'), accountTitle[lang])
     const rank = await page.locator('.entry-rank').innerText()
     assert.match(rank, /S1/)
     assert.match(rank, signIn[lang])
@@ -207,12 +214,15 @@ await playTest(
       await gone(root)
       await visible(home)
     }
-    const checkAccount = async (lang, capture) => {
-      await tap(account)
-      await visible('[data-account-login]')
-      assert.equal(await find('.account-panel header h2').innerText(), accountTitle[lang])
-      if (capture) await shot(capture)
-      await close('dialog.account-panel')
+    const openAccount = async (lang) => {
+      await tap(settings)
+      const panel = find('.preferences[open] #prefs-account[data-account-panel][data-phase=guest]')
+      await panel.locator('[data-account-login]').waitFor()
+      assert.equal(await find('dialog[open]').count(), 1)
+      assert.equal(await find('.preferences header h2').innerText(), accountTitle[lang])
+      assert.equal(await find('.preferences nav [data-settings-tab=account]').getAttribute('aria-selected'), 'true')
+      assert(await panel.locator('[data-local-name]').isEditable())
+      assert(await panel.locator('[data-account-name]').isHidden())
     }
     const checkHeader = async (selector) => {
       const { width, height } = page.viewportSize()
@@ -244,7 +254,7 @@ await playTest(
     })
     await page.reload()
     await ready()
-    await visible(account)
+    await visible(settings + '[data-phase=guest]')
     assert.equal(await page.title(), brand)
     assert.equal(await find('.home-head > .brand').getAttribute('aria-label'), brand)
     if (!mobileWebKit)
@@ -301,16 +311,19 @@ await playTest(
         })
         await page.reload()
         await ready()
-        await visible(account)
+        await visible(settings + '[data-phase=guest]')
         assert.equal(await find(offer).count(), 0)
         await shot('app-home')
         await checkHome(page, 'tw')
       }
-      await checkAccount('tw', prefix + 'account')
-      await tap('#menu [data-act=settings]')
-      await visible('.preferences[open]')
+      await openAccount('tw')
+      await shot(prefix + 'account')
+      await tap('[data-settings-tab=audio]')
+      await visible('#prefs-audio')
       await shot(prefix + 'settings')
       await tap('[data-settings-tab=controls]')
+      await visible('#prefs-controls')
+      assert.equal(await find('#prefs-controls input').count(), 0)
       await shot(prefix + 'controls')
       await close('.preferences')
       await tap('.tools [data-meta=wardrobe]')
@@ -372,7 +385,8 @@ await playTest(
       await checkHome(page, lang)
       if (lang !== 'tw') {
         await shot('app-' + lang)
-        await checkAccount(lang)
+        await openAccount(lang)
+        await close('.preferences')
       }
     }
     await resize(430, 932)
@@ -438,13 +452,23 @@ await playTest(
     await resize(390, 844)
     await shot('app-queue-cancelled')
     await checkHome(page, 'tw')
-    game.signIn()
+    const snapshot = game.signIn()
+    snapshot.handle = snapshot.user.name
+    snapshot.needsHandle = false
     await page.reload()
     await ready()
-    await visible(account + '[data-phase=synced]')
+    await visible(settings + '[data-phase=synced]')
     await setHomeLanguage(page, 'en')
     await shot('app-signed-in')
     await checkHome(page, 'en', { signedIn: true })
+    await tap(settings)
+    const managed = find('.preferences[open] #prefs-account[data-account-panel][data-phase=synced]')
+    await managed.locator('[data-account-name]').waitFor()
+    assert.equal(await managed.locator('[data-account-name]').inputValue(), snapshot.handle)
+    assert(await managed.locator('[data-local-name]').isHidden())
+    assert(await managed.locator('[data-account-login]').isHidden())
+    await shot('app-signed-in-account')
+    await close('.preferences')
   },
   [390, 844],
   mobileWebKit,
