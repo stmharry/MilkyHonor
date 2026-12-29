@@ -182,7 +182,7 @@ Once **Offline ready** appears, the original, lo-fi, canyon orchestra, dance mix
 
 Nine heroes have recordings in every UI language, including Mai’s own snores. All 18 retain their combat sounds. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
-The game installs 78 recordings. Soy rotates through six lines each for selection, ultimates and takedowns. Each rotation opens with the original recording. Veil asks for divine recognition in five selection lines, five ultimate calls and six takedowns. Music drops to 82% of the lobby level in battle, then dips by 5 dB for voice lines, takedowns and the crystal finale. Overlapping cues share one dip. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
+The game installs 93 recordings. Rooster has seven selection lines, six ultimates and six takedowns. Her original four recordings lead their respective rotations. Soy rotates through six lines each for selection, ultimates and takedowns. Each rotation opens with the original recording. Veil asks for divine recognition in five selection lines, five ultimate calls and six takedowns. Music drops to 82% of the lobby level in battle, then dips by 5 dB for voice lines, takedowns and the crystal finale. Overlapping cues share one dip. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
 
 ## Controls
 

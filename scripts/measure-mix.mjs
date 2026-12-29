@@ -86,9 +86,9 @@ const naturalEffects = new Map([
   ['voices/mai/kill.mp3', -19.5],
 ])
 for (const take of voices) {
-  const soy = take.id.match(/^voices\/soy\/(select|ultimate|kill)-[2-6]\.mp3$/)
-  if (soy) {
-    const original = voices.find((v) => v.id === 'voices/soy/' + soy[1] + '.mp3')
+  const alternate = take.id.match(/^(voices\/(?:soy|rooster)\/(?:select|ultimate|kill))-\d+\.mp3$/)
+  if (alternate) {
+    const original = voices.find((v) => v.id === alternate[1] + '.mp3')
     assert.equal(take.integrated, original.integrated, take.id + ' must match its original in LUFS')
     assert(take.peak <= -1.5, take.id + ' needs more voice headroom')
   }

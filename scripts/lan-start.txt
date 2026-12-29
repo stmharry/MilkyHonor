@@ -7,7 +7,7 @@ MacBook Pro · 同桌對戰
 房間使用通訊協定 v15。請一起更新主機、手機與觀戰頁，2.10.0 以前的版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 區網 IP、Bonjour 與 Tailscale 主機名稱可直接連線。自訂內網網域可設定 MILKY_HOSTS。
-內含十四首配樂與九位英雄的七十八段語音，離線可用。設定中的「英雄語音」與電視播報分開控制。
+內含十四首配樂與九位英雄的九十三段語音，離線可用。設定中的「英雄語音」與電視播報分開控制。
 
 1. 安裝 Node.js 22.13 或更新版本，解壓縮整個資料夾。
 2. 開啟「終端機」，輸入 cd 加一個空格，將解壓縮後的資料夾拖進視窗，按 Return。
@@ -98,7 +98,7 @@ History to view or export reports. Use distinct player names. The rankings
 reset daily at 04:00 local time. Anyone who can reach the host can read the
 last 200 match reports and names in ~/.local/share/milky-honor/matches.json.
 Start with MILKY_HISTORY=off npm run lan for memory-only results.
-All 14 songs and 78 clips for nine heroes are built in. Choose a song or turn off hero voices in Settings.
+All 14 songs and 93 clips for nine heroes are built in. Choose a song or turn off hero voices in Settings.
 Spectator speech sends commentary including human nicknames to Fish Audio
 when configured, then Microsoft if Fish is unavailable. The browser can use a
 system voice if both fail. That voice may use the network. Mute on the desk or match HUD. Use nicknames you are happy to share.

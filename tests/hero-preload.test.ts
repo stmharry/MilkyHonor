@@ -132,7 +132,7 @@ test('a cast unlocking the device shares the first running decode within the fre
   assert.deepEqual(decoded, clips)
 })
 
-for (const [hero, size] of [['veil', 16], ['soy', 18]] as const) {
+for (const [hero, size] of [['veil', 16], ['soy', 18], ['rooster', 19]] as const) {
   test(hero + ' keeps the full bank through activation, rematch and switching back', async (t) => {
     const { voices, audio, requests, started, decoded } = setup(t)
     const local: Unit = { ...me, hero }
@@ -175,9 +175,19 @@ for (const [hero, size] of [['veil', 16], ['soy', 18]] as const) {
     voices.preload('frog')
     await flush()
     assert.equal(voices['cache'].size, 8)
+    for (const clip of clips) assert(voices['cache'].has(clip), clip)
+    voices.update(frame(0), me)
+    voices.update(frame(1, cast), me)
+    assert.equal(started.at(-1), clips[0])
     voices.reset()
+    const missing = bank.filter((url) => !voices['cache'].has(url)).sort()
+    assert.equal(missing.length, size - 1) // Frog's seven takes leave one resident clip.
+    const fetched = requests.length
+    const warmed = decoded.length
     voices.preload(hero)
     await flush()
+    assert.deepEqual(requests.slice(fetched).sort(), missing)
+    assert.deepEqual(decoded.slice(warmed).sort(), missing)
     assert.deepEqual(new Set(voices['cache'].keys()), new Set(bank))
     voices.update(frame(0), local)
     voices.update(frame(1, cast), local)

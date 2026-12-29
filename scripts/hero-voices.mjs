@@ -93,21 +93,28 @@ function normalize(pcm, target, ceiling) {
   }
   return pcm
 }
-// Preserve the tempo, breath and pauses of the longer spoken rotations.
+// Preserve breaths and pauses in the longer spoken rotations.
 // Match the level before compression so even a very quiet aside gets the
-// same treatment as a shout. Keep 140 ms after the last audible syllable.
-function masterSpeech(bytes, cue, referenceLUFS) {
+// same treatment as a shout. Retain up to 140 ms after the last syllable.
+function masterSpeech(bytes, hero, cue, referenceLUFS) {
   const dry = trim(decode(bytes), 14)
   const { rms, seconds } = level(dry)
   if (rms < 0.002 || seconds < 1.1 || seconds > 5) throw Error('Review speech before mastering')
+  // A long ultimate still needs to release the speaker before a queued
+  // takedown expires. Leave room for MP3 padding without cutting the last word.
+  const tempo = hero === 'rooster' && cue === 'ultimate' && seconds > 4.4 ? seconds / 4.4 : 1
+  if (tempo > 1.05) throw Error('Review the pace of the ultimate')
+  // Reserve a little more headroom for Rooster's emphatic consonants.
+  const limit = hero === 'rooster' ? 0.5 : 0.58
   const shaped = run(dry, [
     ...s16,
     '-i',
     'pipe:0',
     '-af',
-    'highpass=f=82,volume=' + 0.19 / rms +
+    (tempo > 1 ? 'atempo=' + tempo + ',' : '') +
+      'highpass=f=82,volume=' + 0.19 / rms +
       ',acompressor=threshold=0.18:ratio=3:attack=5:release=70' +
-      ',alimiter=limit=0.58:attack=3:release=60:level=0:latency=1',
+      ',alimiter=limit=' + limit + ':attack=3:release=60:level=0:latency=1',
     ...s16,
   ])
   const target = cue === 'ultimate' ? 0.16 : 0.13
@@ -127,7 +134,7 @@ function masterSpeech(bytes, cue, referenceLUFS) {
 }
 
 function master(bytes, hero, cue, { pitch, tail }) {
-  if (hero === 'veil') return masterSpeech(bytes, cue)
+  if (hero === 'veil') return masterSpeech(bytes, hero, cue)
   const dry = trim(decode(bytes), tail ? 1 : 9)
   const time = level(dry).seconds
   const duration = Math.max(1.02, Math.min(hero === 'soy' ? 2.14 : 2.28, time))
@@ -206,9 +213,12 @@ async function record(config, hero, cue, body) {
 }
 function verify(bytes, hero, cue) {
   const fullIntro = hero === 'rabbit' && cue === 'select'
-  const soyAlternate = hero === 'soy' && /-[2-6]\.mp3$/.test(cue)
-  const spoken = hero === 'veil' || soyAlternate
-  const maxSpeech = soyAlternate && !cue.startsWith('ultimate-') ? 5 : 4.5
+  const alternate =
+    (hero === 'soy' || hero === 'rooster') &&
+    /-\d+\.mp3$/.test(cue) &&
+    !(hero === 'rooster' && cue === 'select-2.mp3')
+  const spoken = hero === 'veil' || alternate
+  const maxSpeech = alternate && !cue.startsWith('ultimate-') ? 5 : 4.5
   const maxBytes = spoken ? maxSpeech * 6000 : 18000
   if (!validFishMp3(bytes) || (fullIntro ? bytes.length !== 39600 : bytes.length > maxBytes))
     throw Error('Invalid compact MP3 for ' + hero + '/' + cue)
@@ -263,15 +273,16 @@ async function main() {
   const folder = values['master-from']
   if (folder !== undefined) {
     const hero = values.hero
-    if (!folder || !['veil', 'soy'].includes(hero) || Object.keys(values).length !== 2)
-      throw Error('Use --master-from <private folder> --hero <veil|soy>')
+    if (!folder || !['veil', 'soy', 'rooster'].includes(hero) || Object.keys(values).length !== 2)
+      throw Error('Use --master-from <private folder> --hero <veil|soy|rooster>')
     const takes = VOICE_CUES.flatMap((cue) => {
-      // Soy's original three takes are read-only loudness references.
-      const reference = hero === 'soy' ? measureAudio(where(hero, cue)).integrated : undefined
-      const urls = voiceURLs(hero, cue)
-      return (hero === 'soy' ? urls.slice(1) : urls).map((url) => {
+      // Both of Rooster's original selections and the other supplied masters
+      // are read-only. Match the primary for each cue after encoding.
+      const keep = hero === 'veil' ? 0 : hero === 'rooster' && cue === 'select' ? 2 : 1
+      const reference = keep ? measureAudio(where(hero, cue)).integrated : undefined
+      return voiceURLs(hero, cue).slice(keep).map((url) => {
         const file = url.split('/').pop()
-        const bytes = masterSpeech(readFileSync(resolve(folder, file)), cue, reference)
+        const bytes = masterSpeech(readFileSync(resolve(folder, file)), hero, cue, reference)
         verify(bytes, hero, file)
         return { url, bytes }
       })
@@ -352,7 +363,7 @@ async function main() {
         console.log('Verified', alternate, verified.seconds + 's', bytes.length + 'B', 'peak', round(verified.peak), 'RMS', round(verified.rms))
       }
     }
-  if (total > 1472 * 1024) throw Error('Source library exceeds 1472 KiB')
+  if (total > 1792 * 1024) throw Error('Source library exceeds 1792 KiB')
   const durations = all.map((t) => t.seconds)
   console.log(
     all.length,

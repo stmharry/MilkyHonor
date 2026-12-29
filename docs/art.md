@@ -83,7 +83,7 @@ The World Tour and result masters use FluidSynth and [FluidR3 GM](sound-credits.
 
 ## Character recordings
 
-The source library contains 105 selections, ultimate calls and takedown recordings. The game uses the 78 from 奶蛙, 奶粉, 小奶蛙, 西格瑪奶蛙, 豆奶, 奶兔, 奶雞, 奶皮子 and 奶麥. The bank combines independently mastered Fish Audio readings with supplied character recordings. The delivery is baked into the distributed MP3s, so local matches work offline. The private casting file, audition previews, raw takes and voice references are excluded from the game.
+The source library contains 120 selections, ultimate calls and takedown recordings. The game uses the 93 from 奶蛙, 奶粉, 小奶蛙, 西格瑪奶蛙, 豆奶, 奶兔, 奶雞, 奶皮子 and 奶麥. The bank combines independently mastered Fish Audio readings with supplied character recordings. The delivery is baked into the distributed MP3s, so local matches work offline. The private casting file, audition previews, raw takes and voice references are excluded from the game.
 
 The original Rooster's call ended with a squeak from [Rubber chicken by ideaph](https://freesound.org/people/ideaph/sounds/738610/). The Trickster's takedown ends with a cut from [Evil Laugh by Fabrizio84](https://freesound.org/people/Fabrizio84/sounds/457971/). Both pages mark their recordings CC0. Neither sound plays over the spoken line.
 
@@ -100,6 +100,8 @@ In 1.9.0 the 17 approved 奶兔, 奶雞 and 奶皮子 takes replace the original
 In 2.14.1 奶皮子 asks for divine recognition in 16 new readings. The [voice registry](voice-registry.md) lists the scripts and the retired recordings. To master an approved folder of raw takes named after the final files, set `FFMPEG` if needed and run `node --import tsx scripts/hero-voices.mjs --master-from "$PRIVATE_TAKES" --hero veil`. This local step replaces the 16 MP3s.
 
 In 2.14.2 豆奶 gains five new takes for each cue. Use the same command with `--hero soy` to master only the numbered files. Each uses the unnumbered original as its loudness reference. The meter checks the decoded MP3 to 0.1 LUFS, preserving the original pitch, comic pauses and final syllable. The three reference files stay unchanged. Run `npm run voices:check` and `npm run measure:mix` before release.
+
+In 2.14.3 奶雞 adds five new spoken lines per cue. Use `--hero rooster` to master selections 3–7, ultimates 2–6 and takedowns 2–6. The four supplied recordings stay untouched. Selections match −17.0 LUFS and combat cues match −16.9 LUFS after decoding. Only `ultimate-5.mp3` needs a slight tempo increase to leave the last syllable and its release within 4.5 seconds.
 
 This is a personal game project. The [Fish voice library](https://fish.audio/voice-library/) includes community voices. Neither 1.4.1 replacement speaker carried the provider’s licensed flag at recording time. Commercial clearance for the full cast has not been established. Review permissions for any commercial reuse.
 

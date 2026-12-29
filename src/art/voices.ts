@@ -24,7 +24,7 @@ const variants: Partial<Record<HeroId, Partial<Record<VoiceCue, number>>>> = {
   little: family,
   sigma: family,
   rabbit: pairs,
-  rooster: { select: 2 },
+  rooster: { select: 7, ultimate: 6, kill: 6 },
   veil: { select: 5, ultimate: 5, kill: 6 },
   mai: pairs,
 }

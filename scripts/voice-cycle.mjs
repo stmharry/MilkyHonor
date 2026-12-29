@@ -1,4 +1,4 @@
-// VOICE_HERO=soy [MOBILE_WEBKIT=1] npm run test:voice-play
+// VOICE_HERO=rooster [MOBILE_WEBKIT=1] npm run test:voice-play
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
@@ -43,11 +43,12 @@ function installCycle(hero) {
 
 export async function checkVoiceCycle(page, hero) {
   const cycles = VOICE_CUES.map((cue) => voiceURLs(hero, cue))
-  if (hero === 'veil') assert.deepEqual(cycles.map((urls) => urls.length), [5, 5, 6])
-  if (hero === 'soy') {
-    assert.deepEqual(cycles.map((urls) => urls.length), [6, 6, 6])
+  const counts = { soy: [6, 6, 6], veil: [5, 5, 6], rooster: [7, 6, 6] }[hero]
+  if (counts) {
+    assert.deepEqual(VOICE_CUES, ['select', 'ultimate', 'kill'])
+    const suffixes = ['', '-2', '-3', '-4', '-5', '-6', '-7']
     for (const [index, cue] of VOICE_CUES.entries()) {
-      const takes = ['', '-2', '-3', '-4', '-5', '-6'].map((suffix) => `./voices/soy/${cue}${suffix}.mp3`)
+      const takes = suffixes.slice(0, counts[index]).map((suffix) => `./voices/${hero}/${cue}${suffix}.mp3`)
       assert.deepEqual(cycles[index], takes)
     }
   }
@@ -90,10 +91,9 @@ export async function checkVoiceCycle(page, hero) {
       }
     }
     const played = await report()
-    if (hero === 'soy') {
-      assert.equal(played.starts.length, 21)
-      assert.equal(played.ends.length, 21)
-    }
+    const withWraps = paths.length + VOICE_CUES.length
+    assert.equal(played.starts.length, withWraps)
+    assert.equal(played.ends.length, withWraps)
     assert.deepEqual(played.starts.map((start) => start.path), expected)
     assert.deepEqual(played.ends, expected)
     assert(played.starts.every((start) => start.state === 'running'))

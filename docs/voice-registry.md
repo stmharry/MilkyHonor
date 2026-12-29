@@ -4,7 +4,7 @@ This authoring record tracks the voices in the game and the scripts approved for
 
 ## Champions
 
-Counts show installed takes in v2.14.2. The nine uncurated heroes each retain a single source take per cue from the [earlier cast](#historical-fish-audio-sessions). Their Fish references identify the archived recordings, which stay outside the build and offline cache. The [playback list](../src/art/voices.ts) controls which heroes can speak. In total, 78 of 105 source recordings ship.
+Counts show installed takes in v2.14.3. The nine uncurated heroes each retain a single source take per cue from the [earlier cast](#historical-fish-audio-sessions). Their Fish references identify the archived recordings, which stay outside the build and offline cache. The [playback list](../src/art/voices.ts) controls which heroes can speak. In total, 93 of 120 source recordings ship.
 
 | Hero ID | Name | Source | Fish `reference_id` | Model | Persona | Select | Ultimate | Kill |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Counts show installed takes in v2.14.2. The nine uncurated heroes each retain a 
 | `cat` | 奶貓 | Placeholder/Uncurated | [`5debefd7faa24582b1505c52bbaa5830`](https://fish.audio/m/5debefd7faa24582b1505c52bbaa5830/) | `s2-pro` | Taunting ambusher | 0 | 0 | 0 |
 | `mouse` | 奶鼠 | Placeholder/Uncurated | [`8736912cd32f4a3ca2ab5bf81b3c532c`](https://fish.audio/m/8736912cd32f4a3ca2ab5bf81b3c532c/) | `s2-pro` | Payment reminders | 0 | 0 | 0 |
 | `rabbit` | 奶兔 | Supplied recording | — | — | Express delivery and a long musical selection | 2 | 2 | 2 |
-| `rooster` | 奶雞 | Supplied recording | — | — | Trainee performer | 2 | 1 | 1 |
+| `rooster` | 奶雞 | Supplied recordings and Fish Audio | [`e4642e5edccd4d9ab61a69e82d4f8a14`](https://fish.audio/m/e4642e5edccd4d9ab61a69e82d4f8a14/) | `s3-pro` | 坤學, a trainee taking over the farm lane | 7 | 6 | 6 |
 | `fish` | 奶魚 | Placeholder/Uncurated | [`7ae14f3534c44874b4f64db631ede0d6`](https://fish.audio/m/7ae14f3534c44874b4f64db631ede0d6/) | `s2-pro` | Operatic river elder | 0 | 0 | 0 |
 | `soy` | 豆奶 | Fish Audio | [`33f931ec7a8749c88cda37f1100a4809`](https://fish.audio/m/33f931ec7a8749c88cda37f1100a4809/) | `s3-pro` | 豆包, a sweet and unfailingly polite AI assistant | 6 | 6 | 6 |
 | `tea` | 奶茶 | Placeholder/Uncurated | [`16b146c18d094772af2039ef1a01b8e0`](https://fish.audio/m/16b146c18d094772af2039ef1a01b8e0/) | `s2-pro` | Chatty robot and its doubles | 0 | 0 | 0 |
@@ -82,6 +82,34 @@ The three unnumbered takes from v1.5.0 are unchanged. In v2.14.2 the same polite
 | `kill-4.mp3` | 溫馨提示：本場傷害由 AI 生成，僅供參考，不構成復活建議。 |
 | `kill-5.mp3` | 您還需要我幫您把這波陣亡，總結成三點複盤嗎？ |
 | `kill-6.mp3` | 抱歉，您的血條已超出我的上下文視窗。 |
+
+### 奶雞 · `rooster` · v2.14.3
+
+坤學 · `s3-pro` · [`e4642e5edccd4d9ab61a69e82d4f8a14`](https://fish.audio/m/e4642e5edccd4d9ab61a69e82d4f8a14/)
+
+The two opening introductions, first ultimate and first takedown are the four unchanged recordings from v1.9.0. Their labels below identify the supplied takes. Fish Audio voices the 15 new spoken lines. Each cue cycles independently in the order shown.
+
+| File | Script or supplied cue |
+| --- | --- |
+| `select.mp3` | 全民製作人們大家好，練習兩年半的奶雞報到！ |
+| `select-2.mp3` | 喜歡唱、跳、打野、籃球，Music！ |
+| `select-3.mp3` | 這把走下路，我喜歡補兵、拉扯、推塔、打籃球——Music！ |
+| `select-4.mp3` | 中分頭、背帶褲，這把輸出我全包，記住！ |
+| `select-5.mp3` | 對面小黑子，開局就敢不 Ban 我？ |
+| `select-6.mp3` | 隊友請荔枝一點，等我發育兩年半就能 Carry！ |
+| `select-7.mp3` | 想蹲我草叢？食不食油餅啊！ |
+| `ultimate.mp3` | 哎呦你幹嘛哈哈喲 |
+| `ultimate-2.mp3` | 再多站一秒就會爆炸——跨圖一記鐵山靠！ |
+| `ultimate-3.mp3` | 迎面殘血的你，讓我如此蠢蠢欲動！ |
+| `ultimate-4.mp3` | 這波團戰，給對面全員發律師函警告！ |
+| `ultimate-5.mp3` | 香精煎魚？香翅撈飯？遠程吃我一記坤拳！ |
+| `ultimate-6.mp3` | 躲塔下幹嘛——哎呦，照樣把你穿成串！ |
+| `kill.mp3` | 雞你太美！ |
+| `kill-2.mp3` | 黑子說話！剛剛公頻不是挺會叫的嗎？ |
+| `kill-3.mp3` | 再敢往前點就會融化，回泉水冷靜一下吧！ |
+| `kill-4.mp3` | 樹枝六六六，這個人頭真愛粉先收下了！ |
+| `kill-5.mp3` | 發育兩年半，秒你只要零點五秒！ |
+| `kill-6.mp3` | 律師函已經寄到對面水晶了，順便幫你點投降！ |
 
 ## Supplied recordings
 

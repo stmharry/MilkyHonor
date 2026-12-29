@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.14.3 · 2026-12-29
+
+- 奶雞新增十五段坤學語音。「發育兩年半，秒你只要零點五秒！」
+- 選角七段、大招六段、擊殺六段，各自從原版開始輪播。保留四段原音，十九段都能離線播放。
+- Rooster has 15 new lines. “Two and a half years of farming. Half a second to take you out.”
+- The four original recordings lead three independent rotations. All seven selections, six ultimates and six takedowns play offline.
+- 奶鸡新增十五段坤学语音。“发育两年半，秒你只要零点五秒！”
+- 选角七段、大招六段、击杀六段，各自从原版开始轮播。保留四段原音，十九段都能离线播放。
+
 ## 2.14.2 · 2026-12-29
 
 - 豆奶新增十五段語音。「正在深度思考中……已思考零點三秒，建議直接開送。」

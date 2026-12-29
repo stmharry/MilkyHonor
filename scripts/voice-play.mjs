@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { originalHashes } from './voice-fixture.ts'
 import { checkVoiceCycle } from './voice-cycle.mjs'
 import { playTest } from './play-test.mjs'
 import { createHost } from '../server/http.ts'
@@ -21,12 +22,8 @@ if (focus) {
   assert(!process.env.SITE, 'The voice cycle harness requires the local dist build')
 }
 const clips = CURATED_VOICE_HEROES.flatMap((id) => VOICE_CUES.flatMap((cue) => voiceURLs(id, cue)))
-if (!focus) assert.equal(clips.length, 78)
-const soyPrimaries = new Map([
-  ['./voices/soy/select.mp3', 'd374c31e049eb99cbf8df385a66dfd92e2b31df89f2020299e163159fa7ebe88'],
-  ['./voices/soy/ultimate.mp3', 'fa587040935c6b23006bd03977cc4c4ee815a3beeedb22f3b33cc175c945bc5e'],
-  ['./voices/soy/kill.mp3', '47ee78b3f0f838998a6f74f25a18923f00b3f16463998995f0de925978a54f88'],
-])
+assert.equal(CURATED_VOICE_HEROES.length, 9)
+assert.equal(clips.length, 93)
 let exchanges = 0
 const casts = []
 function gameServer() {
@@ -118,7 +115,7 @@ function instrument(focused = false) {
 function validDuration(path, duration) {
   if (path === voiceURL('rabbit', 'select')) return Math.abs(duration - 6.6) < 0.05
   if (path.startsWith('./voices/veil/')) return duration >= 1.2 && duration <= 4.5
-  if (/^\.\/voices\/soy\/(select|ultimate|kill)-[2-6]\.mp3$/.test(path))
+  if (/^\.\/voices\/(soy|rooster)\//.test(path) && !originalHashes.has(path))
     return duration >= 1.2 && duration <= (path.includes('/ultimate-') ? 4.5 : 5)
   return duration > 0.85 && duration < 2.65
 }
@@ -145,13 +142,16 @@ async function checkClips(page, paths, cached = false) {
       await context.close()
     }
   }, { paths, cached })
-  assert.equal(decoded.length, paths.length)
+  assert.deepEqual(decoded.map((clip) => clip.path), paths)
+  const hashes = new Set()
   for (const { path, hash, channels, duration, peak } of decoded) {
     if (cached) {
       const built = readFileSync(resolve('dist', path))
       const digest = Buffer.from(hash).toString('hex')
       assert.equal(digest, createHash('sha256').update(built).digest('hex'), path)
-      if (soyPrimaries.has(path)) assert.equal(digest, soyPrimaries.get(path), path)
+      if (originalHashes.has(path)) assert.equal(digest, originalHashes.get(path), path)
+      assert(!hashes.has(digest), 'Duplicate offline recording ' + path)
+      hashes.add(digest)
     }
     assert(
       channels === 1 && validDuration(path, duration) && peak > 0.08 && peak < 1.05,

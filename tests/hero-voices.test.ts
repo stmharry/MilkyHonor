@@ -191,6 +191,12 @@ for (const hero of CURATED_VOICE_HEROES) {
     const ultimates = voiceURLs(hero, 'ultimate')
     const kills = voiceURLs(hero, 'kill')
     const cycles = [picks, ultimates, kills]
+    if (hero === 'rooster') {
+      const suffixes = ['', '-2', '-3', '-4', '-5', '-6']
+      assert.deepEqual(picks, [...suffixes, '-7'].map((s) => `./voices/rooster/select${s}.mp3`))
+      assert.deepEqual(ultimates, suffixes.map((s) => `./voices/rooster/ultimate${s}.mp3`))
+      assert.deepEqual(kills, suffixes.map((s) => `./voices/rooster/kill${s}.mp3`))
+    }
     if (hero === 'veil') assert.deepEqual(cycles.map((takes) => takes.length), [5, 5, 6])
     if (hero === 'soy') {
       assert.deepEqual(cycles.map((takes) => takes.length), [6, 6, 6])
@@ -201,6 +207,7 @@ for (const hero of CURATED_VOICE_HEROES) {
     const bank = cycles.flat()
     assert.equal(new Set(bank).size, bank.length)
     // Stagger the first use so even equal-length cycles wrap on different rounds.
+    // Nine rounds replay both original Rooster picks and the first of each combat cue.
     for (let round = 0; round < 9; round++) {
       voices.select(hero)
       voices.select(hero)
@@ -235,7 +242,7 @@ for (const hero of CURATED_VOICE_HEROES) {
   })
 }
 
-for (const hero of ['veil', 'soy'] as const) {
+for (const hero of ['veil', 'soy', 'rooster'] as const) {
   const duration = 4.5
   test(`${hero} speaks one queued takedown after a ${duration}-second ultimate without new requests`, async (t) => {
     const { voices, audio, started, requests } = fixture(t)
@@ -243,17 +250,29 @@ for (const hero of ['veil', 'soy'] as const) {
     voices.preload(hero)
     await flush()
     const preloaded = requests.slice()
-    voices.update(frame(0), local)
-    voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
-    for (let tick = 1; tick <= duration * 20; tick++) {
-      audio.currentTime = tick / 20
-      voices.update(frame(1 + audio.currentTime), local)
+    const expected: string[] = []
+    // Exercise both the original clips and the first numbered pair in a rematch.
+    for (const take of [0, 1]) {
+      if (take) {
+        voices.reset()
+        voices.preload(hero)
+        await flush()
+      }
+      const start = audio.currentTime
+      voices.update(frame(0), local)
+      voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
+      for (let tick = 1; tick <= duration * 20; tick++) {
+        audio.currentTime = start + tick / 20
+        voices.update(frame(1 + tick / 20), local)
+      }
+      expected.push(voiceURLs(hero, 'ultimate')[take])
+      assert.deepEqual(started.map((s) => s.buffer), expected)
+      started.at(-1)!.onended!()
+      await flush()
+      expected.push(voiceURLs(hero, 'kill')[take])
+      assert.deepEqual(started.map((s) => s.buffer), expected)
+      assert.deepEqual(requests, preloaded)
     }
-    assert.deepEqual(started.map((s) => s.buffer), [voiceURL(hero, 'ultimate')])
-    started[0].onended!()
-    await flush()
-    assert.deepEqual(started.map((s) => s.buffer), [voiceURL(hero, 'ultimate'), voiceURL(hero, 'kill')])
-    assert.deepEqual(requests, preloaded)
   })
 }
 

@@ -3,17 +3,12 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { test } from 'node:test'
+import { originalHashes } from '../scripts/voice-fixture.ts'
 import { validFishMp3 } from '../server/fish-mp3.ts'
 import { hasHeroVoice, voiceLines, VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.ts'
 import { HERO_IDS } from '../src/sim/types.ts'
 
-const soyOriginals = {
-  select: 'd374c31e049eb99cbf8df385a66dfd92e2b31df89f2020299e163159fa7ebe88',
-  ultimate: 'fa587040935c6b23006bd03977cc4c4ee815a3beeedb22f3b33cc175c945bc5e',
-  kill: '47ee78b3f0f838998a6f74f25a18923f00b3f16463998995f0de925978a54f88',
-}
-
-test('all 105 primary and alternate clips are distinct 24 kHz mono takes without metadata or trailing data', () => {
+test('all 120 primary and alternate clips are distinct 24 kHz mono takes without metadata or trailing data', () => {
   const scripts = new Set<string>()
   const audio = new Set<string>()
   assert.deepEqual(Object.keys(voiceLines).sort(), [...HERO_IDS].sort())
@@ -37,9 +32,10 @@ test('all 105 primary and alternate clips are distinct 24 kHz mono takes without
       assert.equal(paths[0], './voices/' + hero + '/' + cue + '.mp3')
       let expected = 1
       if (hero === 'soy') expected = 6
+      else if (hero === 'rooster') expected = cue === 'select' ? 7 : 6
       else if (hero === 'veil') expected = cue === 'kill' ? 6 : 5
       else if (['frog', 'powder', 'little', 'sigma'].includes(hero)) expected = cue === 'kill' ? 3 : 2
-      else if (hero === 'rabbit' || hero === 'mai' || (hero === 'rooster' && cue === 'select')) expected = 2
+      else if (hero === 'rabbit' || hero === 'mai') expected = 2
       assert.equal(paths.length, expected)
       for (const path of paths) {
         const data = readFileSync(resolve('public', path))
@@ -55,9 +51,9 @@ test('all 105 primary and alternate clips are distinct 24 kHz mono takes without
         const count = data.length / 144
         assert(Number.isInteger(count))
         const seconds = (count * 576) / 24000
-        if (hero === 'soy' && path === paths[0])
-          assert.equal(createHash('sha256').update(data).digest('hex'), soyOriginals[cue], path)
-        if (hero === 'soy' && path !== paths[0]) {
+        const original = originalHashes.get(path)
+        if (original) assert.equal(createHash('sha256').update(data).digest('hex'), original, path)
+        if ((hero === 'soy' || hero === 'rooster') && !original) {
           assert(seconds >= 1.2 && seconds <= (cue === 'ultimate' ? 4.5 : 5), path + ' ' + seconds)
         } else if (path === './voices/rabbit/select.mp3') {
           assert.equal(seconds, 6.6)
@@ -78,11 +74,11 @@ test('all 105 primary and alternate clips are distinct 24 kHz mono takes without
       }
     }
   }
-  assert.equal(audio.size, 105)
-  assert.equal(playable, 78)
-  assert(shipped <= 1152 * 1024)
+  assert.equal(audio.size, 120)
+  assert.equal(playable, 93)
+  assert(shipped <= 1472 * 1024)
   assert.equal(scripts.size, 45)
-  assert(total <= 1472 * 1024)
+  assert(total <= 1792 * 1024)
 })
 
 test('Veil and Soy keep their approved primary lines', () => {
@@ -98,7 +94,11 @@ test('Veil and Soy keep their approved primary lines', () => {
   })
 })
 
-for (const [hero, label, count] of [['veil', '奶皮子', 16], ['soy', '豆奶', 18]] as const) {
+for (const [hero, label, count] of [
+  ['veil', '奶皮子', 16],
+  ['soy', '豆奶', 18],
+  ['rooster', '奶雞', 19],
+] as const) {
   test(hero + ' recorded scripts match playback order', () => {
     const registry = readFileSync('docs/voice-registry.md', 'utf8')
     const section = registry.split('### ' + label + ' ·')[1].split(/\n#{2,3} /)[0]
