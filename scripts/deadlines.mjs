@@ -1,5 +1,6 @@
 // Observe the real room scheduler with two players and eight bots. The
-// measurement ends at entry to Rooms.update, before simulation and I/O.
+// deadline trace ends at entry to Rooms.update, before simulation and I/O.
+// The host diagnostic windows also measure timer wakes and snapshot work.
 // Unit tests use a virtual clock to avoid machine-specific timing limits.
 import assert from 'node:assert/strict'
 import { Rooms } from '../server/rooms.ts'
@@ -73,5 +74,6 @@ console.log(
     p99Ms: p(0.99),
     maxMs: p(1),
     over2Ms: offsets.filter((n) => n > 2).length,
+    diagnostics: { ...rooms.diagnostics(), ...timer.diagnostics() },
   }),
 )

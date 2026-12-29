@@ -153,6 +153,97 @@ test('a late burst of held attacks is bounded and acknowledged without losing a 
   assert.equal(orders.filter(o => o.action).length, 8)
 })
 
+test('room diagnostics measure each due deadline and count only ticks discarded after catch-up', () => {
+  const { rooms, game } = duel()
+  const start = game.world.tick
+  assert.equal(rooms.update(49.75), 50)
+  assert.equal(rooms.diagnostics().tickLateMs.samples, 0)
+  assert.equal(rooms.update(50), 100)
+  assert.equal(rooms.update(400), 450)
+  assert.equal(game.world.tick, start + 5)
+  // Lateness is 0, 300, 250, 200 and 150 ms. The 300, 350 and 400 ms steps were dropped.
+  const report = rooms.diagnostics()
+  assert.equal(report.tickLateMs.samples, 5)
+  assert.equal(report.tickLateMs.p50, 200)
+  assert.equal(report.tickLateMs.max, 300)
+  assert.equal(report.skippedTicks, 3)
+  assert.equal(rooms.update(649.75), 650)
+  assert.equal(rooms.diagnostics().skippedTicks, 3)
+  assert.equal(rooms.update(900.75), 950.75)
+  assert.equal(rooms.diagnostics().skippedTicks, 5)
+
+  const empty = { samples: 0, p50: 0, p95: 0, max: 0 }
+  assert.deepEqual(new Rooms((opts) => new Game(opts)).diagnostics(), {
+    tickLateMs: empty,
+    snapshotMs: empty,
+    backlogBytes: empty,
+    skippedFrames: 0,
+    skippedTicks: 0,
+  })
+})
+
+test('room diagnostics sample the whole fanout from the first snapshot and bound normal traffic', (t) => {
+  let clock = 0
+  t.mock.method(performance, 'now', () => clock)
+  const { rooms, blue, red } = duel()
+  const first = rooms.diagnostics()
+  assert.equal(first.snapshotMs.samples, 1)
+  assert.equal(first.backlogBytes.samples, 2)
+  for (const { socket } of [blue, red]) {
+    socket.buffered = () => {
+      clock += 1
+      return 123
+    }
+    socket.send = () => {
+      clock += 2
+    }
+  }
+  for (let i = 1; i <= 130; i++) rooms.update(i * 50)
+  const report = rooms.diagnostics()
+  assert.equal(report.tickLateMs.samples, 128)
+  assert(report.snapshotMs.samples > 1 && report.snapshotMs.samples < 65)
+  assert.equal(report.snapshotMs.max, 6)
+  assert.equal(report.backlogBytes.samples, 2 * report.snapshotMs.samples)
+  assert.equal(report.backlogBytes.max, 123)
+  assert.equal(report.skippedFrames, 0)
+})
+
+test('room diagnostics read each backlog once, count every suppressed player frame and bypass finals', () => {
+  const { rooms, game, blue, red } = duel()
+  const limit = 64 * 1024
+  let reads = 0
+  let redBytes = limit - 1
+  blue.socket.buffered = () => {
+    reads++
+    return limit
+  }
+  red.socket.buffered = () => {
+    reads++
+    return redBytes
+  }
+  const before = blue.replies.length
+  rooms.update(50)
+  assert.equal(blue.replies.length, before)
+  assert.equal(red.replies.at(-1)?.type, 'delta')
+  assert.equal(rooms.diagnostics().backlogBytes.max, limit)
+  assert.equal(rooms.diagnostics().skippedFrames, 1)
+  redBytes = limit + 1
+  rooms.update(150)
+  assert.equal(reads, 6)
+  assert.equal(rooms.diagnostics().backlogBytes.max, limit + 1)
+  assert.equal(rooms.diagnostics().skippedFrames, 5)
+  game.step = () => {
+    game.world.tick++
+    game.world.winner = 0
+  }
+  rooms.update(1000)
+  assert.equal(reads, 6)
+  const final = blue.replies.at(-1)
+  assert(final?.type === 'delta' && final.delta.winner === 0)
+  assert.equal(rooms.diagnostics().skippedFrames, 5)
+  assert.equal(rooms.diagnostics().skippedTicks, 0)
+})
+
 test('one deadline timer handles early wakes, replacement, idle and shutdown', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let now = 0.25,
@@ -184,6 +275,36 @@ test('one deadline timer handles early wakes, replacement, idle and shutdown', (
   now = 1000
   t.mock.timers.tick(1000)
   assert.equal(calls.length, 4)
+})
+
+test('event loop delay records actual wake overshoot, bounded across late, early and cancelled timers', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 0,
+    next = 15.5
+  const timer = roomTimer(() => next, () => now)
+  const stats = () => timer.diagnostics().eventLoopDelayMs
+  timer.refresh()
+  // The first wait rounds down to 15 ms and needs a second wake.
+  now = 15.25
+  t.mock.timers.tick(15)
+  assert.deepEqual(stats(), { samples: 1, p50: 0.25, p95: 0.25, max: 0.25 })
+  now = 40
+  next = now + 50
+  t.mock.timers.tick(1)
+  assert.deepEqual(stats(), { samples: 2, p50: 0.25, p95: 23.75, max: 23.75 })
+  for (let i = 0; i < 128; i++) {
+    now = next + 3
+    next = now + 50
+    t.mock.timers.tick(50)
+  }
+  const expected = { samples: 128, p50: 3, p95: 3, max: 3 }
+  assert.deepEqual(stats(), expected)
+  next = Infinity
+  timer.refresh()
+  now += 1000
+  t.mock.timers.tick(1000)
+  assert.deepEqual(stats(), expected)
+  timer.close()
 })
 
 test('room deadlines track lobby reservations, reconnect, staggered matches and capped catch-up', () => {

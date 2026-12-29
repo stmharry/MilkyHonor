@@ -538,6 +538,7 @@ export function createHost(
   })
   return {
     server,
+    diagnostics: () => ({ ...rooms.diagnostics(), ...ticks.diagnostics() }),
     close: async () => {
       await new Promise<void>((done) => {
         for (const ws of clients.keys()) ws.terminate()

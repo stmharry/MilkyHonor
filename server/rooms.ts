@@ -4,6 +4,7 @@ import { isQueueCommand } from '../src/net/queue-types.ts'
 import { PartyDraft } from './draft.ts'
 import type { PartyRules, Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
+import { SampleWindow } from '../src/net/samples.ts'
 import { aramRoster, changeAram, dealAram, type AramDeck } from '../src/sim/aram.ts'
 import { SignalBudget, signalFits } from '../src/sim/signals.ts'
 import { HERO_IDS, LANES, LOOK_SLOTS } from '../src/sim/types.ts'
@@ -310,15 +311,34 @@ function announce(t: Table, now: number, recipient?: Seat | 'all') {
   }
 }
 
+class RoomMetrics {
+  readonly tickLateMs = new SampleWindow()
+  readonly snapshotMs = new SampleWindow()
+  readonly backlogBytes = new SampleWindow()
+  broadcasts = 0
+  skippedFrames = 0
+  skippedTicks = 0
+
+  canSend(bytes: number, sampled: boolean) {
+    const ready = bytes < 64 * 1024
+    if (sampled || !ready) this.backlogBytes.add(bytes)
+    if (!ready) this.skippedFrames++
+    return ready
+  }
+}
+
 // Encode once per team. A slow reader skips updates, then automatically
 // receives a full frame when its baseline is out of date. Reliable WebSocket
 // ordering keeps the common path free of client acknowledgements.
-function broadcast(t: Table, now: number, final = false) {
+function broadcast(t: Table, now: number, metrics: RoomMetrics, final = false) {
+  // Sample the first fanout, then rotate across even/odd ticks and up to eight active rooms.
+  const sampled = metrics.broadcasts++ % 11 === 0
+  const started = sampled ? performance.now() : 0
   const game = t.game!
   if (final || game.world.tick % 2 === 0) t.audience.capture(t.code, game.world, now)
   for (const team of [0, 1] as const) {
     const seats = t.seats.filter(
-      (s) => s.pick.team === team && s.peer && (final || s.peer.buffered() < 64 * 1024),
+      (s) => s.pick.team === team && s.peer && (final || metrics.canSend(s.peer.buffered(), sampled)),
     )
     // A disconnected team still needs the final view if a phone resumes
     // after another player has already reopened this room.
@@ -337,6 +357,7 @@ function broadcast(t: Table, now: number, final = false) {
       s.tick = frame.tick
     }
   }
+  if (sampled) metrics.snapshotMs.add(performance.now() - started)
 }
 
 type Completed = (
@@ -355,7 +376,7 @@ function loaded(t: Table, s: Seat, now: number) {
   t.next = Math.min(t.next, now + stepMs)
 }
 
-function advance(t: Table, now: number, completed?: Completed) {
+function advance(t: Table, now: number, metrics: RoomMetrics, completed?: Completed) {
   const game = t.game!
   t.preparing = undefined
   if (t.match) {
@@ -371,6 +392,7 @@ function advance(t: Table, now: number, completed?: Completed) {
   // Limit catch-up after scheduling stalls. Never let a busy room monopolize
   // the event loop, and never enlarge a physics step.
   for (let n = 0; n < 4 && now >= t.next; n++) {
+    metrics.tickLateMs.add(now - t.next)
     t.next += stepMs
     const views: Partial<Record<Team, Frame>> = {}
     for (const s of t.seats) {
@@ -409,7 +431,7 @@ function advance(t: Table, now: number, completed?: Completed) {
       // The tape holds even ticks and a possible odd terminal tick.
       t.next = now + (game.world.tick % 2 ? stepMs : 2 * stepMs)
       announce(t, now)
-      broadcast(t, now, true)
+      broadcast(t, now, metrics, true)
       const timeline = t.audience.finalTimeline(t.code)
       if (t.match) t.audience.remove(t.code)
       if (timeline && completed) {
@@ -436,12 +458,16 @@ function advance(t: Table, now: number, completed?: Completed) {
       }
       return
     }
-    broadcast(t, now)
+    broadcast(t, now, metrics)
   }
-  if (t.next <= now) t.next = now + stepMs
+  if (t.next <= now) {
+    metrics.skippedTicks += Math.floor((now - t.next) / stepMs) + 1
+    t.next = now + stepMs
+  }
 }
 
 export class Rooms {
+  private readonly metrics = new RoomMetrics()
   private tables = new Map<string, Table>()
   private audience = new Audience()
   private links = new Map<Peer, { table: Table; seat: Seat }>()
@@ -455,6 +481,18 @@ export class Rooms {
   ) {
     this.factory = factory
   }
+
+  diagnostics() {
+    const m = this.metrics
+    return {
+      tickLateMs: m.tickLateMs.snapshot(),
+      snapshotMs: m.snapshotMs.snapshot(),
+      backlogBytes: m.backlogBytes.snapshot(),
+      skippedFrames: m.skippedFrames,
+      skippedTicks: m.skippedTicks,
+    }
+  }
+
   // The account bound at kickoff owns the seat even through bot takeover.
   // A private lobby instead follows the currently authenticated connection.
   rename(id: string, handle: string, now: number) {
@@ -644,7 +682,7 @@ export class Rooms {
     t.next = now + stepMs + (t.preparing ? 35_000 : 0)
     t.expires = now + 90 * 60_000
     announce(t, now)
-    broadcast(t, now)
+    broadcast(t, now, this.metrics)
   }
 
   private attach(peer: Peer, table: Table, seat: Seat, now: number) {
@@ -761,7 +799,7 @@ export class Rooms {
         if (t.match && (t.draft?.locked || (t.match.aramUntil ?? Infinity) <= now)) this.start(t, now)
         if (phase(t) === 'match' && t.next <= now) {
           if (!this.needed(t, now)) this.drop(t.code)
-          else advance(t, now, this.completed)
+          else advance(t, now, this.metrics, this.completed)
         }
       } catch (err) {
         console.error('Match stopped', err)

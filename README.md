@@ -386,7 +386,7 @@ Send the UTF-8 JSON body within five seconds and keep it at or below 2 KiB. Publ
 
 Fly deployments are manual. Keep the optional `FISH_AUDIO_API_KEY` in Fly secrets. For an authorized release, use a clean checkout of the selected commit, run `flyctl deploy --ha=false --build-arg GIT_REV="$(git rev-parse HEAD)"`, then verify `/health` and the revision in `/build.json`.
 
-[fly.toml](fly.toml) keeps rooms together on one Machine in `iad`. The first request wakes an idle host. Finish matches before deploying because a restart closes active rooms. The 1 GB `milky_data` volume retains `/data/.local/share/milky-honor/matches.json` and the speech cache in `/data/tts`. Check [host health](https://honor-of-naiwa.stmharry.io/health) for the current version.
+[fly.toml](fly.toml) targets one Machine in `sjc` so all rooms share a host. It requests suspension when idle and automatic startup on the next request. Finish matches before deploying because a restart closes active rooms. The 1 GB `milky_data` volume retains `/data/.local/share/milky-honor/matches.json` and the speech cache in `/data/tts`. Check [host health](https://honor-of-naiwa.stmharry.io/health) for the current version.
 
 ### Google 登入設定 · Optional Google sign-in
 

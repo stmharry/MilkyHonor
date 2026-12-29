@@ -53,8 +53,8 @@ test('a short Flash snaps once using the cast event even when the enemy timer is
   assert.ok(sample(motion, moving).x < 11.2, 'old Flash did not break the next stride')
 })
 
-for (const hz of [20, 10]) {
-  test(`${hz} Hz motion at 60 fps under mobile jitter and ordered batches`, (t) => {
+for (const [hz, timed] of [[20, false], [10, false], [10, true]] as const) {
+  test(`${hz} Hz ${timed ? 'timestamped TV ' : ''}motion at 60 fps under mobile jitter and ordered batches`, (t) => {
     const motion = new RemoteMotion()
     const localId = hz === 20 ? 1 : 0
     const vx = 4.11,
@@ -81,7 +81,11 @@ for (const hz of [20, 10]) {
     for (let draw = 1; draw <= 1200; draw++) {
       const now = draw / 60
       const start = next
-      while (packets[next].arrival <= now) motion.capture(packets[next++].snapshot, localId)
+      while (packets[next].arrival <= now) {
+        const { snapshot, arrival } = packets[next++]
+        motion.capture(snapshot, localId, timed ? arrival * 1000 : undefined)
+        if (timed) assert.equal(motion.delayMs, 180)
+      }
       if (next - start > 1) batches++
       motion.advance(1 / 60)
       const p = sample(motion, packets[next - 1].snapshot.units[0])
@@ -108,6 +112,131 @@ for (const hz of [20, 10]) {
     assert(delay * hz > 1.5 && delay * hz < 2.3)
   })
 }
+
+test('20 Hz player motion sheds stable lag and rebuilds headroom through ordered bursts', (t) => {
+  const spikes = [105, 130, 155, 175, 115, 140, 160, 180]
+  let arrival = 0
+  const packets: { arrival: number; snapshot: Frame }[] = []
+  for (let tick = 0; tick <= 600; tick++) {
+    const offset = tick - 240 // 12 s warmup, then one delayed callback every 600 ms.
+    if (offset === 102) continue // One missing snapshot after the last batch.
+    const spike = offset >= 0 && offset % 12 === 0 ? spikes[offset / 12] : undefined
+    arrival = Math.max(arrival, tick * 50 + (spike ?? 8 + (tick % 5)))
+    packets.push({ arrival, snapshot: frame(tick / 20, remote(tick / 4)) }) // 5 m/s
+  }
+
+  function run(timed: boolean, fps: number) {
+    const motion = new RemoteMotion()
+    let next = 0,
+      prev = 0,
+      lag = 0,
+      coasts = 0,
+      stalls = 0
+    let gradual = false
+    for (let draw = 1; draw <= 30 * fps; draw++) {
+      const now = (draw * 1000) / fps
+      while (packets[next].arrival <= now) {
+        const { snapshot, arrival } = packets[next++]
+        motion.capture(snapshot, 1, timed ? 50000 + arrival : undefined)
+        const delay = motion.delayMs
+        if (!timed || next === 1) assert.equal(delay, 100)
+        assert(delay >= 75 && delay <= 150, `target ${delay} ms at tick ${snapshot.tick}`)
+        if (timed && snapshot.tick < 160 && delay > 80 && delay < 100) gradual = true
+        if (timed && snapshot.tick === 240) {
+          assert(!motion.stable && delay >= 100, `first burst target ${delay} ms`)
+          t.diagnostic(`first burst target ${delay.toFixed(1)} ms`)
+        }
+      }
+      motion.advance(1 / fps)
+      const latest = packets[next - 1].snapshot.units[0]
+      const x = sample(motion, latest).x
+      const step = x - prev
+      assert(step >= 0 && step <= (1.08 * 5) / fps + 1e-9, `step ${step} at draw ${draw}`)
+      assert(x <= latest.x + 0.4 + 1e-9, 'exceeded 80 ms lookahead')
+      if (draw > fps) {
+        // Only reaching the lookahead cap can shorten an otherwise steady stride.
+        if (x < latest.x + 0.4 - 1e-9) assert(step >= (0.92 * 5) / fps - 1e-9, `slow step at draw ${draw}`)
+        if (step === 0) stalls++
+        else if (x > latest.x) coasts++
+      }
+      if (draw > 8 * fps && draw <= 12 * fps) {
+        if (timed) assert(motion.stable && motion.delayMs <= 80)
+        lag += (now - x * 200) / (4 * fps) // Mean displayed lag over the last 4 s before jitter.
+      }
+      prev = x
+    }
+    t.diagnostic(
+      `${fps} fps ${timed ? 'adaptive' : 'fixed'}: ${lag.toFixed(1)} ms lag, ${coasts} coasting draws, ${stalls} held draws`,
+    )
+    if (timed) {
+      assert(gradual, 'expected an intermediate target during warmup')
+      assert(motion.stable && motion.delayMs <= 80, 'stable delay recovered after bursts and loss')
+    }
+    return { motion, lag, coasts, stalls }
+  }
+
+  for (const fps of [60, 120]) {
+    const fixed = run(false, fps)
+    const { motion, lag, coasts, stalls } = run(true, fps)
+    const saved = fixed.lag - lag
+    assert(saved >= 19 && saved <= 26, `saved ${saved} ms`)
+    assert(fixed.stalls > 0 && coasts > 0 && coasts <= fixed.coasts && stalls <= fixed.stalls)
+
+    const u = remote(150)
+    motion.capture(frame(30), 1, 80010)
+    assert(!motion.sample(u, { x: 0, z: 0 }))
+    motion.capture(frame(30.05, u), 1, 80060)
+    assert.equal(sample(motion, u).x, u.x)
+    motion.reset()
+    assert(!motion.sample(u, { x: 0, z: 0 }))
+    assert(!motion.stable)
+    motion.capture(frame(30.1, u), 1, 80110)
+    assert.equal(motion.delayMs, 100)
+    assert(!motion.stable)
+  }
+})
+
+test('player headroom responds to skipped ticks and coasting even before another packet arrives', () => {
+  function steady() {
+    const motion = new RemoteMotion()
+    for (let tick = 0; tick <= 100; tick++) {
+      motion.capture(frame(tick / 20, remote(tick / 4)), 1, tick * 50)
+      motion.advance(0.05)
+    }
+    assert(motion.stable && motion.delayMs <= 80)
+    return motion
+  }
+  const skipped = steady()
+  skipped.capture(frame(5.1, remote(25.5)), 1, 5100) // Exact cadence over two ticks, one missing.
+  assert(!skipped.stable && skipped.delayMs >= 100)
+  const delayed = steady()
+  for (let i = 0; i < 6; i++) delayed.advance(1 / 60)
+  assert(!delayed.stable && delayed.delayMs >= 100)
+  delayed.advance(0.25)
+  assert.equal(delayed.delayMs, 150)
+  assert(Math.abs(sample(delayed, remote(25)).x - 25.4) < 1e-9)
+  for (const at of [Number.NaN, 4900, 6000]) {
+    const reset = steady()
+    reset.capture(frame(5.05, remote(25.25)), 1, at)
+    assert(!reset.stable)
+    assert.equal(reset.delayMs, 100)
+  }
+})
+
+test('sustained arrival jitter rebuilds the buffer even without a large individual spike', () => {
+  const motion = new RemoteMotion()
+  const deliver = (tick: number, extra = 0) =>
+    motion.capture(frame(tick / 20, remote(tick / 4)), 1, tick * 50 + extra)
+  for (let tick = 0; tick <= 60; tick++) deliver(tick)
+  assert(motion.stable && motion.delayMs === 78)
+  // Alternating 36 and 64 ms gaps. Each deviation is below the single-spike threshold.
+  for (let tick = 61; tick <= 80; tick++) deliver(tick, (tick % 2) * 14)
+  assert(!motion.stable && motion.delayMs >= 100)
+  for (let i = 0; i < 50; i++) deliver(80)
+  assert(!motion.stable, 'repeated baselines do not count toward stability')
+  for (let tick = 81; tick <= 160; tick++) deliver(tick)
+  assert(motion.stable && motion.delayMs === 78)
+})
 
 test('a coalesced turn keeps the intermediate waypoint and leaves inputs untouched', () => {
   const motion = new RemoteMotion()

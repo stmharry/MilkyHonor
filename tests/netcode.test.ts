@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Rooms, type Peer } from '../server/rooms.ts'
 import { Snapshots } from '../server/snapshots.ts'
 import { validate } from '../server/validation.ts'
+import { InputLatency } from '../src/net/input-latency.ts'
 import { decodeReply, encodeReply, expand, VERSION, type Reply } from '../src/net/protocol.ts'
 import { OnlineSession } from '../src/net/session.ts'
 import { Game } from '../src/sim/game.ts'
@@ -28,6 +29,61 @@ test('v15 requires positive safe integer sequences and never accepts a forged ac
     assert(!valid({ seq }))
   assert(!valid({ seq: 2, ack: 1 }))
   assert(!valid({ seq: 3, v: 1 }))
+})
+
+test('input latency samples actual writes across gaps and drains each cumulative ack once', () => {
+  const latency = new InputLatency()
+  // Only writes 1, 5 and 9 are sampled, even though every sequence is divisible by four.
+  for (let i = 1; i <= 9; i++) {
+    latency.sent(i * 4, i * 10)
+    latency.sent(i * 4, i * 10 + 1)
+  }
+  latency.acknowledge(32, 100)
+  assert.deepEqual(latency.snapshot(), { samples: 2, p50: 50, p95: 90, max: 90 })
+  latency.acknowledge(32, 110)
+  latency.acknowledge(20, 120)
+  latency.acknowledge(36, 150)
+  latency.acknowledge(36, 200)
+  assert.deepEqual(latency.snapshot(), { samples: 3, p50: 60, p95: 90, max: 90 })
+})
+
+test('input latency ignores invalid sequences and clocks and resets pending and completed samples', () => {
+  const latency = new InputLatency()
+  const empty = { samples: 0, p50: 0, p95: 0, max: 0 }
+  const invalid = [0, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1]
+  for (const seq of invalid) latency.sent(seq, 1)
+  for (const time of [-1, NaN, Infinity]) latency.sent(1, time)
+  latency.sent(1, 10)
+  for (const ack of invalid) latency.acknowledge(ack, 20)
+  for (const time of [-1, NaN, Infinity, 9]) latency.acknowledge(1, time)
+  assert.deepEqual(latency.snapshot(), empty)
+  latency.acknowledge(1, 25)
+  assert.deepEqual(latency.snapshot(), { samples: 1, p50: 15, p95: 15, max: 15 })
+  for (let seq = 2; seq <= 5; seq++) latency.sent(seq, 30)
+  latency.reset()
+  assert.deepEqual(latency.snapshot(), empty)
+  latency.sent(1, 0)
+  latency.acknowledge(1, 0)
+  latency.acknowledge(5, 60)
+  assert.deepEqual(latency.snapshot(), { samples: 1, p50: 0, p95: 0, max: 0 })
+})
+
+test('input latency bounds stalled writes and reports nearest ranks for the last 128 samples', () => {
+  const latency = new InputLatency()
+  for (let seq = 1; seq <= 300; seq++) latency.sent(seq, seq)
+  latency.acknowledge(44, 300)
+  assert.equal(latency.snapshot().samples, 0)
+  latency.acknowledge(300, 300)
+  assert.equal(latency.snapshot().samples, 64)
+  assert.equal(latency.snapshot().max, 255)
+
+  latency.reset()
+  for (let i = 0; i < 160; i++) {
+    const now = i * 200
+    for (let j = 1; j <= 4; j++) latency.sent(i * 4 + j, now)
+    latency.acknowledge(i * 4 + 4, now + 160 - i)
+  }
+  assert.deepEqual(latency.snapshot(), { samples: 128, p50: 64, p95: 122, max: 128 })
 })
 
 test('per-seat cumulative ack follows the applied command prefix, never the receive queue', () => {

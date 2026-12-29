@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.14.4 · 2026-12-29
+
+- 連線穩定時，其他英雄的移動顯示延遲會從 100 毫秒逐步降至 78 毫秒。網路波動時自動增加緩衝。
+- 小幅轉向的等待時間縮短至 16 毫秒。放招、鬆手與急轉仍立即送出，觀戰節奏不變。
+- On steady connections, the movement buffer for other heroes drops from 100 to 78 ms. It grows again when packets arrive in bursts.
+- Small turns now wait 16 ms on a steady connection. Casts, releases and sharp turns still send immediately. TV timing stays the same.
+- 连接稳定时，其他英雄的移动显示延迟会从 100 毫秒逐步降至 78 毫秒。网络波动时自动增加缓冲。
+- 小幅转向的等待时间缩短至 16 毫秒。放招、松手与急转仍立即发送，观战节奏不变。
+
 ## 2.14.3 · 2026-12-29
 
 - 奶雞新增十五段坤學語音。「發育兩年半，秒你只要零點五秒！」

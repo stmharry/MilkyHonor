@@ -94,11 +94,13 @@ export class Client implements RoomClient {
     }
     ws.onmessage=e=>{
       if (this.socket!==ws) return
+      // Sample delivery before decoding. Batched packets can share a render frame.
+      const receivedAtMs=performance.now()
       watchdog(this.warmup && this.session?.frame.tick===0 ? 45_000 : 25_000)
       let reply:Reply
       try { reply=decodeReply(e.data) }
       catch { ws.close(4002); return }
-      this.receive(reply)
+      this.receive(reply,receivedAtMs)
     }
     ws.onclose=e=>{
       if (this.socket!==ws) return
@@ -118,12 +120,12 @@ export class Client implements RoomClient {
       this.events.status('closed')
       return
     }
-    if (this.session) this.session.reconnecting=true
+    this.session?.beginReconnect()
     this.timer=setTimeout(()=>this.open(),Math.min(4000,300*2**this.retry++)+Math.random()*150)
     this.events.status('retrying')
   }
 
-  private receive(reply:Reply) {
+  private receive(reply:Reply,receivedAtMs:number) {
     switch (reply.type) {
       case 'hello': this.checkBuild?.('hello'); return
       case 'alive': return
@@ -132,7 +134,7 @@ export class Client implements RoomClient {
         return
       case 'pong': {
         if (!this.session || this.pingAt===undefined || reply.nonce!==this.nonce) return
-        const elapsed=performance.now()-this.pingAt
+        const elapsed=receivedAtMs-this.pingAt
         this.pingAt=undefined
         this.session.rttMs=elapsed>=0 && elapsed<pingPeriod ? elapsed : undefined
         return
@@ -176,15 +178,15 @@ export class Client implements RoomClient {
         if (!this.seat || this.party) return
         const first=!this.session
         if (this.session) {
-          this.session.receive(reply.frame,reply.ack)
-          if (this.resuming && reply.frame.winner===null) this.session.resume()
+          this.session.receive(reply.frame,reply.ack,receivedAtMs)
           this.session.reconnecting=false
+          if (this.resuming && reply.frame.winner===null) this.session.resume(receivedAtMs)
         } else {
           this.session=new OnlineSession(reply.id,reply.frame,(input,seq)=>{
-            if (!this.retry) this.send({type:'input',input,seq})
+            if (!this.retry && !this.session?.reconnecting) this.send({type:'input',input,seq})
           },()=>this.dispose(),reply.ack,this.matchId ? undefined : (enabled)=>{
             if (!this.retry) this.send({type:'boost',enabled})
-          })
+          },receivedAtMs)
           this.session.externalRoom=externalRoom(this.url)
           const round=this.warmup
           if (round && reply.frame.tick===0) this.session.syncOpening(()=>{
@@ -199,7 +201,7 @@ export class Client implements RoomClient {
       case 'delta':
         if (!this.session || this.party) return
         try {
-          this.session.patch(reply.delta,reply.ack)
+          this.session.patch(reply.delta,reply.ack,receivedAtMs)
           this.roundState(this.session)
         }
         catch { this.socket?.close(4002) } // reconnect requests a fresh baseline
@@ -277,6 +279,7 @@ export class Client implements RoomClient {
     if (ws?.readyState!==WebSocket.OPEN || this.disposed) return
     if (ws.bufferedAmount>64*1024) { ws.close(4003); return }
     ws.send(JSON.stringify({...command,v:VERSION}))
+    if (command.type==='input') this.session?.inputSent(command.seq,performance.now())
   }
 
   create(mode:Mode,pick:PickConfig,difficulty:PartyRules['difficulty']='normal') {

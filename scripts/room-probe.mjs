@@ -279,6 +279,15 @@ try {
   const interval = middle(updates.slice(1).map((t, i) => t - updates[i]))
   assert(a.ticks.size >= 200)
   assert(median < 2500, `median packet ${median} exceeds target`)
+  if (host) {
+    const report = host.diagnostics()
+    for (const key of ['tickLateMs', 'snapshotMs', 'eventLoopDelayMs', 'backlogBytes']) {
+      const { samples, p50, p95, max } = report[key]
+      assert(samples > 0 && samples <= 128)
+      assert(0 <= p50 && p50 <= p95 && p95 <= max && Number.isFinite(max))
+    }
+    console.log('Room diagnostics', JSON.stringify(report))
+  }
   console.log(
     site.origin,
     mode,

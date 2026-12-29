@@ -8,6 +8,7 @@ import { RemoteMotion } from './interpolation.ts'
 import { Anticipation, type Attempt } from './anticipation.ts'
 import { ArrivalClock } from './arrival.ts'
 import { TurnStream } from './turns.ts'
+import { InputLatency } from './input-latency.ts'
 
 type Motion = { seq: number; at: number; move?: Vec; go?: Vec; interrupt?: Attempt; aim?: number }
 const horizon = 0.24
@@ -35,6 +36,7 @@ export class OnlineSession implements Session {
   private clock = 0
   readonly feedback = new Anticipation()
   private arrival = new ArrivalClock()
+  private readonly inputLatency = new InputLatency()
   private turns: TurnStream
   private drive?: Attempt
   private correctingUntil = 0
@@ -55,13 +57,26 @@ export class OnlineSession implements Session {
     release: () => void,
     ack = 0,
     private sendBoost?: (enabled: boolean) => void,
+    receivedAtMs = performance.now(),
   ) {
     this.id = id
     this.arena = arenas[frame.mode]
     this.frame = this.baseline = frame
     this.turns = new TurnStream(send)
     this.release = release
-    this.receive(frame, ack)
+    this.receive(frame, ack, receivedAtMs)
+  }
+
+  inputSent(seq: number, atMs: number) {
+    this.inputLatency.sent(seq, atMs)
+  }
+
+  diagnostics() {
+    return {
+      inputAckMs: this.inputLatency.snapshot(),
+      interpolationMs: this.remote.delayMs,
+      stable: this.remote.stable,
+    }
   }
 
   syncOpening(send: () => void) {
@@ -103,7 +118,7 @@ export class OnlineSession implements Session {
     return this.pending.at(-1) ?? this.confirmed
   }
 
-  receive(frame: Frame, ack: number) {
+  receive(frame: Frame, ack: number, receivedAtMs = performance.now()) {
     const hero = frame.units.find((u) => u.id === this.id)
     // A disconnected player can receive the final snapshot after another
     // player has reopened the lobby and reset the seat sequence.
@@ -112,7 +127,9 @@ export class OnlineSession implements Session {
       throw new Error('Invalid player snapshot')
     const last = this.me
     const timing = this.arrival.sample(this.clock, frame.time, frame.time - this.baseline.time)
-    this.remote.capture(frame, this.id)
+    this.remote.capture(frame, this.id, receivedAtMs)
+    this.inputLatency.acknowledge(ack, receivedAtMs)
+    this.turns.setStable(this.remote.stable)
     this.ack = ack
     this.seq = Math.max(this.seq, ack)
     const over = hero.hp <= 0 || frame.winner !== null
@@ -236,8 +253,8 @@ export class OnlineSession implements Session {
     this.face()
   }
 
-  patch(delta: Delta, ack: number) {
-    this.receive(expand(this.baseline, delta), ack)
+  patch(delta: Delta, ack: number, receivedAtMs = performance.now()) {
+    this.receive(expand(this.baseline, delta), ack, receivedAtMs)
   }
 
   private walk(order: Motion, from: number, until: number) {
@@ -282,6 +299,7 @@ export class OnlineSession implements Session {
     this.remote.advance(dt)
     const before = this.clock
     this.clock += dt
+    this.turns.setStable(this.remote.stable)
     this.turns.flush(this.clock)
     this.feedback.advance(dt)
     if (this.me.hp <= 0) return
@@ -373,14 +391,22 @@ export class OnlineSession implements Session {
     this.turns.reset()
   }
 
-  resume() {
+  beginReconnect() {
+    this.reconnecting = true
+    this.inputLatency.reset()
+    this.remote.reset()
+    this.turns.reset()
+  }
+
+  resume(receivedAtMs = performance.now()) {
     const move = this.order.move ?? { x: 0, z: 0 }
     this.pending.length = 0
     this.confirmed = noMotion()
     this.clearTransient()
     this.remote.reset()
     this.arrival.reset()
-    this.receive(this.baseline, this.ack)
+    this.inputLatency.reset()
+    this.receive(this.baseline, this.ack, receivedAtMs)
     if (this.boosted !== undefined) this.sendBoost?.(this.boosted)
     // The bot owned the seat during disconnection. Send only the current
     // stick state, never an old click destination, cast or purchase.
@@ -402,6 +428,7 @@ export class OnlineSession implements Session {
     this.clearTransient()
     this.pending.length = 0
     this.remote.reset()
+    this.inputLatency.reset()
   }
 
   dispose() {

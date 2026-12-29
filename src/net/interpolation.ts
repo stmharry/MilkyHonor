@@ -7,6 +7,11 @@ type Track = Pick<Unit, 'kind' | 'team' | 'hero'> & { points: Point[] }
 const HISTORY = 8
 const MAX_GAP = 0.75
 const LOOKAHEAD = 0.08
+const MAX_SLEW = 0.08
+const PLAYER_MS = 100
+const TV_MS = 180
+const STABLE_MS = 78
+const STEADY_TICKS = 20
 
 function matches(track: Track, unit: Unit) {
   return track.kind === unit.kind && track.team === unit.team && track.hero === unit.hero
@@ -20,6 +25,47 @@ export class RemoteMotion {
   private clock = 0
   private rate = 1
   private idle = 0
+  private targetMs = PLAYER_MS
+  private receivedMs?: number
+  private lastTick = -1
+  private jitterMs = 0
+  private steady = 0
+
+  get delayMs() {
+    return this.targetMs
+  }
+
+  get stable() {
+    return this.steady >= STEADY_TICKS
+  }
+
+  private protect(extraMs: number) {
+    this.steady = 0
+    this.targetMs = Math.max(this.targetMs, PLAYER_MS + Math.min(50, extraMs))
+  }
+
+  // Compare intervals, never the origins of the browser and match clocks.
+  // Compare the most recent interval with a smoothed jitter estimate. A
+  // single late packet gets an immediate response, while the 8–10 ms band
+  // prevents toggling on every packet near the stability threshold.
+  private observe(f: Frame, atMs: number) {
+    const previous = this.receivedMs
+    if (previous !== undefined && f.time === this.latest) return
+    if (previous !== undefined) {
+      const stepMs = (f.time - this.latest) * 1000
+      const errorMs = Math.abs(atMs - previous - stepMs)
+      this.jitterMs += (Math.min(errorMs, 100) - this.jitterMs) / 8
+      if (f.tick > this.lastTick + 1 || stepMs > 75) this.protect(25)
+      else if (errorMs > 18 || this.jitterMs > 10) this.protect(Math.max(0, errorMs - 12))
+      else if (this.jitterMs <= 8) {
+        // Wait for a second of regular delivery, then trim 1 ms per update.
+        if (!this.stable) this.steady++
+        if (this.stable) this.targetMs = Math.max(STABLE_MS, this.targetMs - 1)
+      }
+    }
+    this.receivedMs = atMs
+    this.lastTick = f.tick
+  }
 
   reset(): void {
     this.tracks.clear()
@@ -27,18 +73,37 @@ export class RemoteMotion {
     this.latest = -Infinity
     this.clock = this.idle = 0
     this.rate = 1
+    this.receivedMs = undefined
+    this.lastTick = -1
+    this.jitterMs = this.steady = 0
+    this.targetMs = PLAYER_MS
   }
 
-  capture(f: Frame, localId: number): void {
+  capture(f: Frame, localId: number, receivedAtMs?: number): void {
     const time = f.time
-    if (time < this.latest || time - this.latest > MAX_GAP || this.idle > MAX_GAP || f.winner !== null)
+    const at = localId !== 0 && Number.isFinite(receivedAtMs) ? receivedAtMs : undefined
+    const elapsed = at !== undefined && this.receivedMs !== undefined ? at - this.receivedMs : 0
+    if (
+      time < this.latest ||
+      time - this.latest > MAX_GAP ||
+      this.idle > MAX_GAP ||
+      elapsed < 0 ||
+      elapsed > MAX_GAP * 1000 ||
+      f.winner !== null
+    )
       this.reset()
 
-    // About two snapshots of headroom at 20 Hz (10 Hz for broadcasts). Slew toward
-    // the newest packet in a batch, never seek backward on late arrivals.
-    const target = time - (localId === 0 ? 0.18 : 0.1)
+    if (at !== undefined) this.observe(f, at)
+    else {
+      // Spectator feeds are 10 Hz. Untimed sources have no delivery evidence.
+      this.receivedMs = undefined
+      this.steady = this.jitterMs = 0
+      this.targetMs = localId === 0 ? TV_MS : PLAYER_MS
+    }
+    // A larger buffer must never seek backwards. Only change the clock rate.
+    const target = time - this.targetMs / 1000
     if (this.latest === -Infinity || target - this.clock > MAX_GAP) this.clock = target
-    this.rate = 1 + Math.max(-0.08, Math.min(0.08, (target - this.clock) * 2))
+    this.rate = 1 + Math.max(-MAX_SLEW, Math.min(MAX_SLEW, (target - this.clock) * 2))
     this.latest = time
     this.idle = 0
 
@@ -67,9 +132,15 @@ export class RemoteMotion {
   }
 
   advance(dt: number): void {
-    if (this.latest === -Infinity || dt <= 0) return
+    if (this.latest === -Infinity || !Number.isFinite(dt) || dt <= 0) return
     this.idle += dt
     this.clock = Math.min(this.latest + LOOKAHEAD, this.clock + dt * this.rate)
+    // React while waiting for the delayed packet. Count droughts on the
+    // shared playback clock, independently of the number of actors drawn.
+    if (this.receivedMs !== undefined && this.clock > this.latest + 0.004) {
+      this.protect((this.clock - this.latest) * 1000)
+      this.rate = 1 - MAX_SLEW
+    }
   }
 
   sample(unit: Unit, out: Vec): boolean {
