@@ -6,17 +6,16 @@
     --edge-l: calc(var(--safe-left) + var(--gutter));
     --edge-r: calc(var(--safe-right) + var(--gutter));
     --head-y: max(var(--safe-top), 8px);
-    --chip: clamp(var(--tap), 5dvh, 56px);
-    --mast: clamp(46px, 5.4dvh, 68px);
-    --tool-h: clamp(46px, 5dvh, 62px);
+    --mast: clamp(48px, 5.7dvh, 68px);
+    --tool-h: clamp(var(--tap), 5dvh, 58px);
     --banner: 0px;
-    --dock-gap: clamp(4px, 0.52dvh, 10px);
-    --dock-row: clamp(60px, 6.85dvh, 92px);
-    --party-h: clamp(var(--tap), 4.85dvh, 64px);
-    --dock-bottom: max(var(--safe-bottom), 18px);
+    --dock-gap: clamp(4px, 0.65dvh, 12px);
+    --dock-row: clamp(61px, 7.55dvh, 96px);
+    --party-h: clamp(var(--tap), 5dvh, 60px);
+    --dock-bottom: max(var(--safe-bottom), 19px);
     --dock-h: calc(var(--dock-row) + var(--dock-gap) + var(--party-h));
-    --strip-h: clamp(48px, 5.45dvh, 78px);
-    --reel-bottom: calc(var(--dock-bottom) + var(--dock-h) + var(--dock-gap));
+    --strip-h: clamp(46px, 5.5dvh, 70px);
+    --reel-bottom: calc(var(--dock-bottom) + var(--dock-h) + 4px);
     --stage-l: var(--safe-left);
     --stage-r: var(--safe-right);
     --stage-top: calc(var(--head-y) + var(--mast) + var(--pad-xs) + var(--tool-h) + var(--banner));
@@ -37,27 +36,18 @@
     justify-self: start;
     font-size: min(6.7vw, 3.3dvh, 38px);
     max-width: 5em;
-  }
-  .home-head .brand span {
-    margin-top: 0.26em;
-    letter-spacing: 0.055em;
-    gap: 0;
-    font-size: clamp(10px, 2.63vw, 14px);
-  }
-  .home-head .brand span::before,
-  .home-head .brand span::after {
-    display: none;
+    padding-right: 0.18em;
   }
   .home-head .utility {
     grid-area: 1 / 2;
     gap: clamp(3px, 1.28vw, 10px);
   }
-  .home-head .funds {
+  .home-head .utility .funds {
     font-size: clamp(12px, 3vw, 17px);
     padding-inline: 7px;
     gap: 0.24em;
   }
-  .home-head .wide-funds {
+  .home-head .utility .wide-funds {
     padding-inline: 5px;
   }
   #menu .utility .pad-badge {
@@ -74,23 +64,16 @@
   #menu .tools {
     grid-area: 2 / 1 / 3 / -1;
     height: 100%;
-    border-radius: var(--ui-radius);
-    padding: 0;
+    justify-self: start;
   }
   #menu .home-head:has(.pad-badge) .tools {
     width: calc(100% - var(--tool-h) - var(--pad-sm));
   }
   #menu .tools button {
-    padding: 0;
-    gap: 0.48em;
-    flex-direction: row;
     font-size: clamp(12px, 3.5vw, 18px);
   }
-  #menu .tools svg {
-    width: 1.45em;
-  }
   #menu .tools button:lang(en) {
-    font-size: clamp(12px, 3vw, 17px);
+    font-size: clamp(12px, 3.5vw, 17px);
   }
   #menu .home-head :is(.install-space, [data-queue-pill]) {
     grid-area: 3 / 1 / 4 / -1;
@@ -112,19 +95,8 @@
     min-width: 0;
     transform: none;
   }
-  .hero-copy {
-    padding-inline: clamp(8px, 2.6vw, 20px);
-    gap: 0;
-    border-radius: var(--ui-radius);
-  }
   .hero-label h2 {
     font-size: min(6.4cqw, 3dvh);
-  }
-  .hero-label h2:lang(en) {
-    font-size: 4.12cqw;
-  }
-  #menu[data-hero='little'] h2:lang(en) {
-    font-size: 3.42cqw;
   }
   .playbook {
     inset: auto var(--edge-r) var(--dock-bottom) var(--edge-l);
@@ -136,69 +108,16 @@
     grid-template-rows: var(--tap) var(--dock-row) var(--party-h);
   }
   .playbook .entry {
-    --cut: clamp(8px, 2.7cqw, 15px);
+    --cut: clamp(6px, 2.6cqw, 14px);
   }
-  .playbook :is(.entry-party, [data-queue-resume]) {
-    grid-column: 1 / -1;
-  }
-  .playbook .entry::before {
+  .playbook :where(button).entry::before {
     inset: 1px;
   }
-  .entry-copy {
-    margin-left: 6%;
-    gap: 3px;
-  }
-  .entry-copy strong,
-  .entry-rank strong {
-    font-size: clamp(17px, 5.25cqw, 28px);
-    letter-spacing: 0.025em;
-  }
-  .entry-copy strong:lang(en) {
-    font-size: clamp(15px, 4.35cqw, 23px);
-  }
-  .entry-copy > span {
-    font-size: clamp(12px, 3.14cqw, 17px);
-    line-height: 1.12;
-  }
-  .entry-copy small {
-    margin-left: 0.3em;
-  }
-  .entry-rank .entry-copy {
-    max-width: 62%;
-  }
-  .entry-rank .rank-crest {
-    width: 34%;
-    right: 1%;
-  }
-  .entry-rank .rank-protection {
-    gap: 4px;
-    height: 6px;
-  }
-  .entry-rank .rank-protection svg {
-    width: 10px;
-    height: 10px;
-  }
-  .entry-battle .entry-copy {
-    max-width: 76%;
-  }
-  .battle-seal {
-    width: 28%;
-    height: 65%;
-    top: 2%;
-    right: 1%;
-  }
-  .entry-battle .entry-scene {
-    inset: 2px;
-  }
   .entry-party button {
-    font-size: clamp(14px, 3.87cqw, 19px);
+    font-size: clamp(13px, 3.85cqw, 20px);
   }
-  .entry-party button:not(:lang(en)):first-child {
-    flex: 1;
-  }
-  .release {
+  #menu .release {
     bottom: max(2px, var(--dock-bottom) - 16px);
-    right: var(--edge-r);
     line-height: 1.1;
   }
   body[data-page='home'] #update-notice[data-status='downloading'] {
@@ -206,43 +125,30 @@
     right: var(--edge-r);
   }
 }
+@media (orientation: portrait) and (max-width: 375px) {
+  #menu .tools button:lang(en) {
+    font-size: 12px;
+  }
+  .home-head:has(.funds:not([hidden])) .brand span {
+    letter-spacing: -0.035em;
+  }
+}
 @media (orientation: portrait) and (max-width: 365px) {
   .home-head .brand {
     font-size: 6.2vw;
   }
   .home-head .brand span {
-    font-size: 9px;
-    letter-spacing: 0;
+    font-size: 10px;
   }
   .home-head .utility {
     gap: 2px;
   }
-  .home-head .funds {
+  .home-head .utility .funds {
     padding-inline: 4px;
     font-size: 12px;
   }
-  .home-head .wide-funds svg {
-    display: none;
-  }
-  #menu .tools button {
-    gap: 3px;
-  }
+  .home-head .wide-funds svg,
   #menu .tools button:lang(en) svg {
     display: none;
-  }
-  .entry-rank .entry-copy {
-    max-width: 68%;
-  }
-  .entry-rank .rank-crest {
-    width: 29%;
-  }
-  .entry-rank strong:lang(en) {
-    font-size: 14px;
-  }
-  .entry-battle .entry-copy {
-    max-width: 80%;
-  }
-  .battle-seal {
-    height: 46%;
   }
 }

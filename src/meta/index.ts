@@ -40,6 +40,7 @@ export class Meta {
       const key = ++generation
       const user = account.state.user
       if (!user) return update(false)
+      if (!account.canPollRanked) return
       void account.rankedStatus().then(
         (status) => {
           if (key === generation && account.state.user?.id === user.id) update(!!status.activeMatchCode)
@@ -48,9 +49,11 @@ export class Meta {
       )
     }
     let previous: string | undefined
+    let available = false
     account.subscribe(({ user }) => {
-      if (user?.id === previous) return
+      if (user?.id === previous && available === account.canPollRanked) return
       previous = user?.id
+      available = account.canPollRanked
       refresh()
     })
     return refresh

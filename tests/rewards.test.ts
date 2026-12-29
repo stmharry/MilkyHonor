@@ -111,8 +111,8 @@ test('signed outboxes are bounded, account-scoped and carry only valid claim fie
   assert.equal(queue.next()?.id, '0000000000000001')
 })
 
-test('production gates at boot, remembers enabled offline and honors an explicit local opt-out', async (t) => {
-  const { location } = browser(t)
+test('an offline boot preserves managed saves but waits for a live host before polling Ranked', async (t) => {
+  const { location, window } = browser(t)
   const { account } = await import('../src/meta/account.ts')
   let enabled = true,
     offline = true
@@ -123,17 +123,49 @@ test('production gates at boot, remembers enabled offline and honors an explicit
   const profile = new Profile()
   account.start(profile)
   assert.equal(profile.managed, true)
+  assert.equal(account.canPollRanked, false)
   location.href = 'http://localhost:7865/'
   offline = false
   account.start(profile)
   await until(() => account.state.enabled)
+  assert.equal(account.canPollRanked, true)
   offline = true
   account.start(profile)
   assert.equal(profile.managed, true)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(account.canPollRanked, false)
+  offline = false
+  window.dispatchEvent(new Event('online'))
+  await until(() => account.canPollRanked)
   offline = enabled = false
   account.start(profile)
   await until(() => !profile.managed)
   assert.equal(account.state.enabled, false)
+  assert.equal(account.canPollRanked, false)
+})
+
+test('a slow first status read gets one retry, and an old login cannot retry into a new session', async (t) => {
+  browser(t)
+  const { account } = await import('../src/meta/account.ts')
+  const timeout = new DOMException('Timed out', 'TimeoutError')
+  const profile = new Profile()
+  let attempts = 0
+  let succeed = true
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(new URL(url).pathname, '/auth/status')
+    assert.equal(init.method, 'GET')
+    if (++attempts === 1 || !succeed) throw timeout
+    return Response.json({ enabled: true, user: null })
+  })
+  account.start(profile)
+  await until(() => account.canPollRanked)
+  assert.equal(attempts, 2)
+  succeed = false
+  account.start(profile)
+  account.start(profile)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(attempts, 5)
+  assert.equal(account.canPollRanked, false)
 })
 
 test('only the result CTA carries the latest guest reward through a successful callback, then signed solo retries use the same ID', async (t) => {

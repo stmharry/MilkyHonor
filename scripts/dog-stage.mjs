@@ -155,31 +155,28 @@ await playTest(
   'dog-stage',
   async ({ page, game, ready, resize, tap, out, shot }) => {
     await page.addInitScript(observeHome)
-    const check = async (style, views, name = 'original', look) => {
+    const check = async (views, name = 'original', look) => {
       if (look) {
         const snapshot = game.signIn()
         snapshot.profile.owned = [...new Set(['classic', ...lookItems(look)])]
         snapshot.profile.heroes.dog = { ...defaults('dog'), ...look }
       }
-      await page.evaluate((style) => {
+      await page.evaluate(() => {
         localStorage.setItem('milky-install-dismissed', '1')
         localStorage.setItem(
           'milky-honor.preferences.1',
           JSON.stringify({ hero: 'frog', muted: true, lang: 'en' }),
         )
-        if (style === 'prestige') localStorage.setItem('milky-honor.ui-style.1', style)
-        else localStorage.removeItem('milky-honor.ui-style.1')
-      }, style)
+      })
       await resize(...views[0])
       await page.reload()
       await ready()
       const phase = look ? 'synced' : 'guest'
       await page.locator(`.utility button[data-act=settings][data-phase=${phase}]`).waitFor()
-      assert.equal((await page.locator('html').getAttribute('data-ui-style')) ?? 'classic', style)
       await selectHomeHero(page, 'dog')
       await page.locator('.hero-reel [data-reel-hero=dog][aria-pressed=true]').waitFor()
       for (const [width, height] of views) {
-        const label = [webkit ? 'webkit' : 'chromium', style, width + 'x' + height, name].join('-')
+        const label = [webkit ? 'webkit' : 'chromium', width + 'x' + height, name].join('-')
         await resize(width, height)
         await page.waitForFunction(
           ([w, h]) => {
@@ -187,6 +184,7 @@ await playTest(
             return (
               innerWidth === w &&
               innerHeight === h &&
+              window.lastGallery === 'home' &&
               window.homeCamera &&
               actor?.children[0].name === 'dog' &&
               actor.children[0].userData.sculpted &&
@@ -235,17 +233,16 @@ await playTest(
           .toFile(join(out, label + '-poses.webp'))
       }
     }
-    await check('classic', [portrait, landscape])
+    await check([portrait, landscape])
     await openPractice(page)
     await tap('.bp [data-card=dog]')
     await page.waitForFunction(() => window.lastGallery === 'draft')
     await shot('draft-dog')
     await tap('.bp [data-exit]')
-    await check('prestige', [landscape, portrait])
-    await check('prestige', [portrait], 'starCourier', {
+    await check([landscape, portrait], 'starCourier', {
       signature: 'starCourier',
     })
-    await check('classic', [landscape], 'tycoon', outfits.find((o) => o.id === 'tycoon').look)
+    await check([landscape], 'tycoon', outfits.find((o) => o.id === 'tycoon').look)
     await tap('#menu .tools [data-meta=wardrobe]')
     await page.waitForFunction(() => window.lastGallery === 'wardrobe')
     for (const view of [portrait, landscape]) {

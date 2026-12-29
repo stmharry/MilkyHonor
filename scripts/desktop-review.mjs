@@ -188,7 +188,14 @@ function verifyLayout(screen, width, report) {
     assert(carousel.top >= copy.bottom - 1, 'Hero controls cover carousel')
     assert(Math.max(carousel.right, copy.right) <= cards.left + 1, 'Entry cards cover hero controls')
     assert(cards.w >= width * 0.28 - 1 && cards.w <= width * 0.30 + 1, 'Entry card width')
-    assert(area('#menu .tools').top >= area('.home-head > .brand').bottom + 12, 'Shortcut clearance')
+    const tools = area('#menu .tools')
+    const utility = area('.utility')
+    assert(tools.left >= area('.home-head > .brand').right + 12, 'Shortcuts cover logo')
+    assert(tools.right < utility.left && Math.abs(tools.top + tools.h / 2 - utility.top - utility.h / 2) <= 1,
+      'Shortcuts must sit beside the utility controls')
+    assert(cards.top > Math.max(tools.bottom, utility.bottom), 'Cards cover the header')
+    assert(area('.entry-battle').bottom < area('.entry-rank').top, 'Battle must sit above Ranked')
+    assert(area('.entry-rank').bottom < area('.entry-party').top, 'Ranked must sit above Join Room and Watch')
   }
 }
 

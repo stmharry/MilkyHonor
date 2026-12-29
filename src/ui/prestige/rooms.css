@@ -1,5 +1,5 @@
 /* The matched draft shares .ml-panel but has its own frame and controls. */
-html[data-ui-style='prestige'] .ml-lobby :is(.ml-panel:not(.ml-matched), .ml-connecting, .ml-qr-dialog) {
+.ml-lobby :is(.ml-panel:not(.ml-matched), .ml-connecting, .ml-qr-dialog) {
   border: 1px solid var(--ui-rim);
   border-image: var(--ui-prestige-rim) 1;
   border-radius: 0;
@@ -7,132 +7,132 @@ html[data-ui-style='prestige'] .ml-lobby :is(.ml-panel:not(.ml-matched), .ml-con
   background: var(--ui-panel);
   box-shadow: var(--ui-shadow);
 }
-html[data-ui-style='prestige'] .ml-panel:not(.ml-matched)::before,
-html[data-ui-style='prestige'] .ml-panel:not(.ml-matched)::after {
+.ml-panel:not(.ml-matched)::before,
+.ml-panel:not(.ml-matched)::after {
   content: none;
 }
-html[data-ui-style='prestige'] .ml-panel:not(.ml-matched) .ml-head {
+.ml-lobby .ml-panel:not(.ml-matched) .ml-head {
   border-image: var(--ui-prestige-divider) 1;
 }
-html[data-ui-style='prestige'] .ml-entry .ml-title,
-html[data-ui-style='prestige'] .ml-qr-details strong {
+.ml-entry .ml-title,
+.ml-qr-details strong {
   color: var(--ui-gold);
 }
 
 /* Keep the painted map on Create and group the code with its action on Join. */
-html[data-ui-style='prestige'] .ml-entry .ml-side,
-html[data-ui-style='prestige'] .ml-room .ml-invitation {
+.ml-entry .ml-side,
+.ml-room .ml-invitation {
   border-radius: 0;
   border-color: var(--ui-line);
   background: var(--ui-prestige-glass);
 }
-html[data-ui-style='prestige'] .ml-entry .ml-actions {
+.ml-entry .ml-actions {
   justify-content: center;
   gap: 1em;
   border-color: var(--ui-rule);
   background: var(--ui-header-tint), var(--ui-well);
 }
-html[data-ui-style='prestige'] .ml-actions .ml-key {
+.ml-actions .ml-key {
   margin-block: 0;
   text-wrap: balance;
 }
-html[data-ui-style='prestige'] .ml-entry .ml-player .ml-portrait {
+.ml-entry .ml-player .ml-portrait {
   background: var(--ui-pressed);
   box-shadow: 0 0 0 2px var(--ui-well), 0 0 0 3px var(--ui-rim);
 }
-html[data-ui-style='prestige'] .ml-entry .ml-choice,
-html[data-ui-style='prestige'] .ml-room .ml-code b {
+.ml-entry .ml-choice,
+.ml-room .ml-head .ml-code b {
   border-radius: 0;
   clip-path: var(--ui-facet);
 }
-html[data-ui-style='prestige'] .ml-room .ml-code b {
+.ml-room .ml-head .ml-code b {
   border-color: var(--ui-rim);
 }
-html[data-ui-style='prestige'] .ml-share .ml-input {
+.ml-lobby .ml-share .ml-input {
   font-size: max(16px, 1em);
 }
-html[data-ui-style='prestige'] .ml-qr-dialog::backdrop {
+.ml-lobby .ml-qr-dialog::backdrop {
   background: var(--ui-backdrop);
 }
-html[data-ui-style='prestige'] .ml-qr-dialog .ml-qr,
-html[data-ui-style='prestige'] .ml-invitation .ml-qr-zoom {
+.ml-qr-dialog .ml-qr,
+.ml-invitation .ml-qr-zoom {
   border-radius: 0;
   box-shadow: 0 0 0 3px var(--ui-well), 0 0 0 4px var(--ui-rim);
 }
 
 /* Keep the full focus rectangle, including along the scrollable table edges. */
-html[data-ui-style='prestige'] :is(.ml-panel:not(.ml-matched), .ml-qr-dialog) .ml-btn {
+:is(.ml-panel:not(.ml-matched), .ml-qr-dialog) .ml-btn {
   border-radius: 0;
 }
-html[data-ui-style='prestige'] :is(.ml-panel:not(.ml-matched), .ml-qr-dialog) .ml-btn:not([data-pad-focus]) {
+:is(.ml-panel:not(.ml-matched), .ml-qr-dialog) .ml-btn:not([data-pad-focus]) {
   clip-path: var(--ui-facet);
 }
-html[data-ui-style='prestige'] .ml-room .ml-head .ml-back {
+.ml-lobby .ml-room .ml-head .ml-back {
   color: var(--ui-red);
   border-color: var(--ui-danger-edge);
   background: var(--ui-danger-bg);
 }
-html[data-ui-style='prestige'] .ml-panel:not(.ml-matched) :is(.ml-gold, .ml-join .ml-jade) {
+.ml-panel:not(.ml-matched) :is(.ml-gold, .ml-join .ml-jade) {
   background: var(--ui-primary);
   border-color: var(--ui-gold);
   color: var(--ui-primary-text);
   font-weight: 800;
   box-shadow: var(--ui-primary-shadow);
 }
-html[data-ui-style='prestige'] .ml-panel:not(.ml-matched) .ml-btn:disabled {
+.ml-panel:not(.ml-matched) .ml-btn:disabled {
   background: var(--ui-well);
   border-color: var(--ui-line);
   color: var(--ui-subtle);
   box-shadow: none;
   opacity: 1;
 }
-html[data-ui-style='prestige'] .ml-lobby :is(.ml-tiers, .ml-switch) {
+.ml-lobby :is(.ml-tiers, .ml-switch) {
   background: var(--ui-well);
   border-radius: 0;
 }
-html[data-ui-style='prestige'] :is(.ml-party, .ml-switch) .ml-btn[aria-pressed='true']:enabled {
+:is(.ml-party, .ml-switch) .ml-btn[aria-pressed='true']:enabled {
   border-color: var(--ui-rim);
   color: var(--ui-gold);
   box-shadow: var(--ui-pressed-shadow);
 }
-html[data-ui-style='prestige'] .ml-room:not(.ml-matched) :is(.ml-banner, .ml-seat, .ml-hero, .ml-aram-card, .ml-reserve) {
+.ml-room:not(.ml-matched) :is(.ml-banner, .ml-seat, .ml-hero, .ml-aram-card, .ml-reserve) {
   border-radius: var(--ui-badge-radius);
 }
-html[data-ui-style='prestige'] .ml-room:not(.ml-matched) .ml-draft:not(.ml-banning)
+.ml-room:not(.ml-matched) .ml-draft:not(.ml-banning)
   .ml-hero:not(.ml-claimed, [aria-pressed='true']) {
   background: var(--ui-prestige-glass);
   border-color: var(--ui-line);
 }
 
 /* Preserve the compact header's icon-only status and invite variants. */
-html[data-ui-style='prestige'] .ml-panel:where(:not(.ml-matched)) .ml-status {
+.ml-panel:not(.ml-matched) .ml-status {
   font-size: max(12px, .88em);
 }
-html[data-ui-style='prestige'] .ml-panel:not(.ml-matched)
+.ml-panel:not(.ml-matched)
   :is(.ml-note, .ml-or, .ml-shortcut, .ml-code span, .ml-count, .ml-spell-label, .ml-banner span,
       .ml-draft-title .ml-btn, .ml-aram-card .ml-btn, .ml-tally) {
   font-size: max(12px, .9em);
 }
-html[data-ui-style='prestige'] .ml-room:not(.ml-matched)
+.ml-room:not(.ml-matched)
   :is(.ml-seat .ml-lane, .ml-aram-name span, .ml-aram-actions > span, .ml-reserve span) {
   font-size: max(12px, .85em);
 }
-html[data-ui-style='prestige'] .ml-room:not(.ml-matched) .ml-table:not(.ml-duel) .ml-seat-info {
+.ml-room:not(.ml-matched) .ml-table:not(.ml-duel) .ml-seat-info {
   font-size: max(12px, 1em);
 }
-html[data-ui-style='prestige'] .ml-room:not(.ml-matched) :is(.ml-party, .ml-aram-guide div, .ml-aram-actions) {
+.ml-room:not(.ml-matched) :is(.ml-party, .ml-aram-guide div, .ml-aram-actions) {
   font-size: max(12px, .92em);
 }
 @container (max-width: 700px) {
-  html[data-ui-style='prestige'] .ml-room .ml-battlefield .game-picker,
-  html[data-ui-style='prestige'] .ml-room .ml-party .ml-summary,
-  html[data-ui-style='prestige'] .ml-room .ml-party .ml-btn,
-  html[data-ui-style='prestige'] .ml-room .ml-foot .ml-gold {
+  .ml-lobby .ml-room .ml-battlefield .game-picker,
+  .ml-lobby .ml-room .ml-party .ml-summary,
+  .ml-lobby .ml-room .ml-party .ml-btn,
+  .ml-lobby .ml-room .ml-foot .ml-gold {
     font-size: 12px;
   }
 }
 @container (max-width: 600px) and (max-height: 509px) {
-  html[data-ui-style='prestige'] .ml-room .ml-foot .ml-gold {
+  .ml-lobby .ml-room .ml-foot .ml-gold {
     white-space: normal;
     padding-inline: 4px;
   }

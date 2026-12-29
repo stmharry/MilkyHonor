@@ -23,6 +23,7 @@ async function measure(root, selector) {
   const play = get('.playbook')
   const brand = get('.home-head > .brand')
   const tools = get('#menu .tools')
+  const utility = get('.utility')
   const center = (r) => r.left + r.width / 2
   const hit = (r) => document.elementFromPoint(center(r), r.top + r.height / 2)
   const buttons = [...root.querySelectorAll(selector)]
@@ -75,8 +76,10 @@ async function measure(root, selector) {
     ),
     faded: !!active && edges.every((p) => p.size < active.size && (masked || p.opacity < active.opacity)),
     pitch: portraits.find((p) => p.step === 1)?.x - active?.x,
-    brandGap: tools.top - brand.bottom,
-    toolbarGap: get('.utility').left - Math.max(tools.right, brand.right),
+    brandGap: tools.left - brand.right,
+    toolbarGap: utility.left - tools.right,
+    toolbarOffset: Math.abs(tools.top + tools.height / 2 - utility.top - utility.height / 2),
+    dockGap: play.top - Math.max(tools.bottom, utility.bottom),
     bioGap: Math.max(copy.top - tools.bottom, copy.left - tools.right),
     copyGap: strip.top - copy.bottom,
     cardGap: play.left - Math.max(strip.right, copy.right),
@@ -96,7 +99,8 @@ await playTest(
       const message = label + ' ' + w + ' ' + JSON.stringify(report)
       assert(report.stageFree && report.aligned && report.pressed && report.neighbors, message)
       assert(report.faded && report.portraits.every((p) => p.opacity > 0 && p.round && p.target), message)
-      assert(Math.min(report.brandGap, report.bioGap, report.toolbarGap) >= 12, message)
+      assert(Math.min(report.brandGap, report.bioGap, report.dockGap) >= 12, message)
+      assert(report.toolbarGap >= 4 - 0.1 && report.toolbarOffset <= 1, message)
       assert(report.copyGap >= -1 && report.cardGap >= -1, message)
       assert(report.cardWidth >= 0.28 - 1 / w && report.cardWidth <= 0.3 + 1 / w, message)
       return report.hero

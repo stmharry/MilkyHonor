@@ -2,7 +2,7 @@ import { tx } from '../../i18n.ts'
 import { account } from '../../meta/account.ts'
 import type { Lang } from '../../sim/types.ts'
 
-// Only a visible Prestige Home on a matchmaking host needs a headcount.
+// Only a visible Home on a matchmaking host needs a headcount.
 // A reconnect offer, an offline client or a failed request shows the rank.
 export function watchRankedQueue(home: HTMLElement, lang: Lang) {
   const card = home.querySelector<HTMLButtonElement>('.entry-rank')!
@@ -13,7 +13,7 @@ export function watchRankedQueue(home: HTMLElement, lang: Lang) {
   async function refresh() {
     clearTimeout(timer)
     const key = ++revision
-    if (document.hidden || !navigator.onLine || !account.state.enabled) {
+    if (document.hidden || !navigator.onLine || !account.canPollRanked) {
       count.remove()
       return
     }
@@ -27,9 +27,9 @@ export function watchRankedQueue(home: HTMLElement, lang: Lang) {
     timer = window.setTimeout(refresh, 10_000)
   }
   let enabled: boolean | undefined
-  const unsubscribe = account.subscribe((state) => {
-    if (state.enabled === enabled) return
-    enabled = state.enabled
+  const unsubscribe = account.subscribe(() => {
+    if (account.canPollRanked === enabled) return
+    enabled = account.canPollRanked
     void refresh()
   })
   document.addEventListener('visibilitychange', refresh)

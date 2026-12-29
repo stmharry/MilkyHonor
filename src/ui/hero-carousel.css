@@ -15,13 +15,13 @@
 .hero-reel {
   --count: 3;
   --pitch: min(64px, 100cqw / var(--count));
-  --diameter: min(var(--reel-h) - 6px, var(--pitch));
+  --diameter: min((var(--reel-h) - 6px) / 1.11, var(--pitch) * 0.92);
   position: relative;
   height: 100%;
   max-width: calc(var(--count) * 64px);
   margin-inline: auto;
   overflow: clip;
-  mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 7% 93%, transparent);
 }
 @container carousel (min-width: 220px) {
   .hero-reel {
@@ -43,7 +43,8 @@
   position: absolute;
   inset: 10% 0;
   border-block: 1px solid var(--ui-rule);
-  background: var(--ui-glass-pill);
+  background: var(--ui-prestige-glass);
+  mask-image: linear-gradient(90deg, transparent, black 13% 87%, transparent);
   opacity: 0.87;
 }
 .hero-reel > button {
@@ -81,10 +82,10 @@
   height: var(--diameter);
   border-radius: 50%;
   padding: 2px;
-  background: var(--ui-rim);
+  background: var(--ui-brass-grad);
   transform: translateX(calc(var(--reel-offset) * var(--pitch)))
-    scale(calc(1 - min(1, var(--distance)) * 0.11 - min(4, var(--distance)) * 0.045));
-  opacity: max(0.5, 1 - var(--distance) * 0.13);
+    scale(calc(1.11 - min(1, var(--distance)) * 0.08 - min(4, var(--distance)) * 0.07));
+  opacity: max(0.5, 1 - var(--distance) * 0.12 - max(0, var(--distance) - 1) * 0.04);
   pointer-events: none;
 }
 .hero-medallion img {
@@ -102,13 +103,14 @@
   inset: 0;
   margin: auto;
   box-sizing: border-box;
-  width: var(--diameter);
-  height: var(--diameter);
+  width: calc(var(--diameter) * 1.11);
+  height: calc(var(--diameter) * 1.11);
   border: 2px solid var(--ui-gold);
   border-radius: 50%;
   box-shadow:
-    0 0 0 1px var(--ui-well),
-    0 0 12px var(--ui-rim),
+    0 0 0 1px var(--ui-paper),
+    0 0 0 2px var(--ui-prestige-base),
+    0 0 15px var(--ui-prestige-halo),
     inset 0 0 0 2px var(--ui-well);
   pointer-events: none;
 }

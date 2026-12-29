@@ -49,6 +49,7 @@ type Listener = (state: Readonly<AccountState>) => void
 
 class Account {
   private current: AccountState = guest
+  private hostReady = false
   private listeners = new Set<Listener>()
   private api?: AccountAPI
   private profile?: Profile
@@ -92,6 +93,12 @@ class Account {
     return this.current
   }
 
+  // A remembered account host still protects offline progress. Wait for an
+  // actual status reply before Home polls it for a queue or a reserved seat.
+  get canPollRanked() {
+    return this.hostReady && this.current.enabled && this.current.phase !== 'offline'
+  }
+
   subscribe(fn: Listener) {
     this.listeners.add(fn)
     fn(this.current)
@@ -108,6 +115,7 @@ class Account {
 
   start(profile: Profile, result?: string) {
     this.disconnect()
+    this.hostReady = false
     if (this.profile === profile && this.selected) profile.resumeGuest()
     this.profile = profile
     this.loggingOut = false
@@ -166,6 +174,21 @@ class Account {
     this.show({ ...guest, enabled, phase: reason ? 'error' : 'guest', reason })
   }
 
+  private async bootStatus(api: AccountAPI, generation: number) {
+    try {
+      return await api.status(this.selected)
+    } catch (error) {
+      // A slow first frame can outlast the status deadline. Retry this GET
+      // once, leaving an offline launch and one-use login exchanges alone.
+      if (
+        generation !== this.generation ||
+        !(error instanceof DOMException && error.name === 'TimeoutError') ||
+        (typeof navigator !== 'undefined' && navigator.onLine === false)
+      ) throw error
+      return api.status(this.selected)
+    }
+  }
+
   private async load(result?: string, claim?: Claim) {
     const api = this.api!,
       profile = this.profile!
@@ -176,9 +199,10 @@ class Account {
       const status =
         result && result !== 'done'
           ? { enabled: true, ...(await api.exchangeAccount(result)) }
-          : await api.status(this.selected)
+          : await this.bootStatus(api, generation)
       if (generation !== this.generation) return
       const { user, enabled } = status
+      this.hostReady = true
       try {
         if (enabled) localStorage.setItem(managedKey, '1')
         else localStorage.removeItem(managedKey)

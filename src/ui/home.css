@@ -1,24 +1,32 @@
 @import './play-dock.css';
 
-/* #spot is a sibling of #menu. Reserve the reel and caption on the body
-   so the camera and its rotation target stop at the top of the hero intro. */
+/* #spot is a sibling of #menu. One set of tracks fits the camera, the
+   drag target, the floating intro and the fixed center of the reel. */
 body[data-page='home'] {
-  --gutter: clamp(10px, 3.25vw, 76px);
-  --edge-l: max(var(--gutter), var(--safe-left) + 7px);
-  --edge-r: max(var(--gutter), var(--safe-right) + 7px);
+  --gutter: clamp(10px, 2.5vw, 64px);
+  --edge-l: max(var(--gutter), var(--safe-left) + 6px);
+  --edge-r: max(var(--gutter), var(--safe-right) + 6px);
   --head-y: max(var(--safe-top) + 4px, 3.3dvh);
-  --wing: clamp(144px, 19.25vw, 404px);
-  --dock-width: clamp(168px, 29.25vw, 640px);
-  --dock-gap: clamp(6px, 1.75dvh, 22px);
-  --stage-l: calc(var(--edge-l) + var(--wing) + 1vw);
-  --stage-r: calc(var(--edge-r) + var(--dock-width) + 1vw);
-  --chip: clamp(var(--tap), 5.6dvh, 64px);
-  --stage-top: calc(var(--head-y) + var(--chip) + var(--pad-xs));
-  --strip-h: clamp(48px, 9.4dvh, 104px);
-  --reel-h: clamp(52px, 6dvh, 56px);
-  --reel-bottom: max(var(--safe-bottom) + var(--pad-xs), 3.5dvh);
-  --strip-bottom: calc(var(--reel-bottom) + var(--reel-h) + var(--pad-xs));
+  --logo: clamp(22px, min(2.75vw, 6.1dvh), 46px);
+  --wordmark: clamp(12px, 1.2vw, 20px);
+  --tool-h: clamp(var(--tap), 6.4dvh, 68px);
+  --mast: max(var(--tool-h), var(--logo) * 1.16 + var(--wordmark) * 1.43);
+  --wing: clamp(129px, 13vw, 218px);
+  --chip: clamp(var(--tap), 5.1dvh, 56px);
+  --dock-width: clamp(218px, 29.5vw, 540px);
+  --dock-gap: clamp(5px, 1.3dvh, 14px);
+  --dock-top: calc(var(--head-y) + var(--mast) + 5dvh);
+  --dock-bottom: max(var(--safe-bottom) + 19px, 6dvh);
+  --party-h: clamp(var(--tap), 7dvh, 68px);
+  --stage-l: var(--edge-l);
+  --stage-r: calc(var(--edge-r) + var(--dock-width) + clamp(14px, 3.4vw, 72px));
+  --stage-top: calc(var(--head-y) + var(--mast) + 3px);
+  --strip-h: clamp(var(--tap), 10.2dvh, 82px);
+  --reel-h: clamp(52px, 6.8dvh, 56px);
+  --reel-bottom: max(var(--safe-bottom) + 3px, 5dvh);
+  --strip-bottom: calc(var(--reel-bottom) + var(--reel-h) + 2px);
   --stage-base: calc(var(--strip-bottom) + var(--strip-h));
+  --kit-ink: color-mix(in srgb, var(--ui-prestige-base) 87%, transparent);
 }
 body[data-page='home'] #menu {
   height: 100dvh;
@@ -48,43 +56,49 @@ body[data-page='home'] #toast {
   position: absolute;
   inset: var(--head-y) var(--edge-r) auto var(--edge-l);
   display: grid;
-  grid-template-columns: var(--wing) minmax(0, 1fr) auto;
-  gap: clamp(14px, 2.15dvh, 28px) var(--pad-sm);
-  align-items: start;
+  grid-template-columns: var(--wing) minmax(0, 1fr) min(34vw, 485px) auto;
+  grid-template-rows: var(--mast);
+  align-items: center;
+  gap: clamp(6px, 1vw, 17px);
   z-index: 2;
 }
 .home-head .brand {
   position: relative;
-  inset: auto;
   grid-area: 1 / 1;
-  justify-self: center;
   width: 100%;
   min-height: var(--tap);
   display: grid;
   align-content: center;
-  font-size: clamp(23px, min(4.08vw, 8.8dvh), 86px);
+  padding-right: 4px;
+  font-size: var(--logo);
   white-space: nowrap;
 }
 .home-head .brand span {
-  font-size: clamp(10px, 1vw, 18px);
-  letter-spacing: 0.105em;
+  font-size: var(--wordmark);
+  letter-spacing: 0.025em;
+  margin-top: 0.25em;
   line-height: 1.18;
-  margin-top: 0.38em;
-}
-.home-head .brand span::before,
-.home-head .brand span::after {
-  flex: 1 1 0;
-  max-width: 1.9em;
 }
 .home-head .brand .sun {
   right: 0;
 }
 .home-head .utility {
-  grid-area: 1 / 3;
+  grid-area: 1 / 4;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: clamp(4px, 0.75vw, 16px);
+  gap: clamp(4px, 0.72vw, 13px);
+}
+.home-head .utility .funds {
+  padding-inline: 7px;
+  font-size: clamp(12px, 1.18vw, 18px);
+}
+#menu .utility .pad-badge {
+  width: var(--chip);
+  padding: 0;
+}
+#menu .utility .pad-badge span {
+  display: none;
 }
 .utility [data-act='settings'] {
   position: relative;
@@ -124,41 +138,45 @@ body[data-page='home'] #toast {
   box-shadow: 0 0 0 1px var(--ui-rim);
 }
 #menu .tools {
-  grid-area: 2 / 1;
-  width: 100%;
+  container: shortcuts / inline-size;
+  grid-area: 1 / 3;
+  justify-self: end;
   display: grid;
   grid-template-columns: repeat(3, minmax(var(--tap), 1fr));
-  padding: 2px;
-  border: 1px solid var(--ui-rim);
-  border-radius: var(--ui-panel-radius);
-  background: var(--ui-glass-pill);
+  width: 100%;
+  height: var(--tool-h);
+  border-radius: var(--ui-radius);
+  background: var(--ui-prestige-glass);
+  backdrop-filter: blur(15px) saturate(1.3);
+  -webkit-backdrop-filter: blur(15px) saturate(1.3);
   box-shadow:
-    inset 0 0 0 2px var(--ui-well),
-    0 4px 14px var(--ui-backdrop);
+    inset 0 0 0 1px color-mix(in srgb, var(--ui-gold) 64%, transparent),
+    inset 0 0 0 2px var(--ui-line),
+    0 4px 12px color-mix(in srgb, var(--ui-well) 24%, transparent);
+  color: var(--ui-paper);
+  text-shadow: 0 1px 4px var(--ui-well);
 }
 #menu .tools button {
   position: relative;
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding-block: clamp(3px, 0.72dvh, 10px);
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-direction: column;
-  gap: 0.28em;
-  font: 650 clamp(12px, 1.05vw, 22px)/1.1 var(--body);
+  min-height: var(--tap);
+  gap: 0.4em;
+  font: 650 clamp(12px, 1.25vw, 18px)/1.1 var(--body);
   border-radius: var(--ui-radius);
+  white-space: nowrap;
 }
 .tools button + button::before,
 .entry-party button + button::before {
   content: '';
   position: absolute;
-  inset: 12% auto 12% 0;
+  inset: 17% auto 17% 0;
   width: 1px;
   background: linear-gradient(transparent, var(--ui-rim), transparent);
 }
 #menu .tools svg {
-  width: clamp(19px, 1.94vw, 36px);
+  width: 1.4em;
   height: auto;
   color: var(--ui-gold);
 }
@@ -174,16 +192,85 @@ body[data-page='home'] #toast {
   display: none;
 }
 
-/* The portrait reel and nameplate share a center even when the nameplate
-   needs extra width below the shortcuts on small landscape screens. */
+/* Give the banner its own track. A connected controller stays inside the
+   masthead so that it can never displace the dock or cover the hero. */
+@media (orientation: landscape) {
+  #menu .home-head {
+    container: masthead / inline-size;
+  }
+  .home-head .brand {
+    container: wordmark / inline-size;
+  }
+  @container wordmark (width < 124px) {
+    .home-head .brand span {
+      display: none;
+    }
+  }
+}
+@media (orientation: landscape) and (min-width: 720px) {
+  #menu .home-head:has(.install-space:not([hidden])):not(:has([data-queue-pill])) {
+    grid-template-columns: var(--wing) minmax(112px, 1fr) minmax(calc(3 * var(--tap)), min(30vw, 440px)) auto;
+    column-gap: clamp(4px, var(--safe-width) - 650px, min(1vw, 17px));
+  }
+  #menu .home-head:has([data-queue-pill]) {
+    grid-template-columns: minmax(102px, var(--wing)) max-content minmax(calc(3 * var(--tap)), 1fr) auto;
+    column-gap: 4px;
+  }
+  #menu .home-head .tools {
+    max-width: min(34vw, 485px);
+  }
+}
+@container masthead (width < 805px) {
+  .home-head .utility {
+    gap: 4px;
+  }
+  .home-head:has([data-queue-pill], .install-space:not([hidden])) .funds {
+    flex-direction: column;
+    gap: 1px;
+    padding: 0 4px;
+  }
+}
+/* Keep the search title on one line whenever the shortcuts have their own
+   row. With a full inline toolbar, allow the title to wrap above the clock. */
+@media (orientation: landscape) and (max-width: 800px) {
+  body[data-page='home']:has(.home-head [data-queue-pill]) {
+    --mast: max(var(--tool-h), 50px);
+  }
+  .home-head [data-queue-pill] {
+    min-height: var(--mast);
+    column-gap: 2px;
+  }
+}
+@media (min-width: 720px), (width < 530px) {
+  @container masthead (width < 660px) {
+    .home-head:has(.pad-badge) [data-queue-pill] strong {
+      max-width: 6em;
+      white-space: normal;
+      line-height: 1.05;
+      text-align: center;
+    }
+  }
+}
+@container shortcuts (width < 239px) {
+  #menu .tools button:lang(en) svg {
+    display: none;
+  }
+}
+@container shortcuts (width < 181px) {
+  #menu .tools button span {
+    display: none;
+  }
+  #menu .tools button:lang(en) svg {
+    display: block;
+  }
+}
+
 .hero-carousel,
 .hero-copy {
   position: absolute;
   left: calc((100% + var(--stage-l) - var(--stage-r)) / 2);
   transform: translateX(-50%);
-  width: min(100% - var(--stage-r) - var(--stage-l), 72dvh);
-  max-width: 840px;
-  min-width: min(344px, var(--safe-width) - var(--dock-width) - var(--gutter) - 26px);
+  width: min(100% - var(--stage-l) - var(--stage-r), 51vw, 640px);
 }
 .hero-carousel {
   bottom: var(--reel-bottom);
@@ -196,34 +283,27 @@ body[data-page='home'] #toast {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--pad-xs);
-  padding-inline: clamp(6px, 1.55vw, 28px);
-  background: radial-gradient(ellipse at 30% 0%, var(--ui-rule), transparent 64%), var(--ui-glass-pill);
-  border-block: 1px solid var(--ui-rim);
-  border-radius: var(--ui-panel-radius);
-  box-shadow:
-    inset 0 0 0 2px var(--ui-well),
-    inset 0 0 0 3px var(--ui-line),
-    0 4px 14px var(--ui-backdrop);
+  padding-inline: min(1.2vw, 12px);
 }
 .hero-label {
   display: grid;
   align-content: center;
   min-width: 0;
   white-space: nowrap;
+  text-shadow: 0 2px 4px var(--ui-well);
 }
 .hero-label h2 {
-  font: 900 clamp(20px, 6.4cqw, 49px)/1.08 var(--display);
+  font: 900 clamp(20px, min(6.4cqw, 6.1dvh), 44px)/1.08 var(--display);
   color: var(--ui-paper);
-  text-shadow: 0 2px 3px var(--ui-well);
   letter-spacing: 0.03em;
 }
 .hero-label h2:lang(en) {
-  font-size: clamp(14px, 4.1cqw, 32px);
-  letter-spacing: 0;
+  font-size: clamp(12px, 4.35cqw, 26px);
+  letter-spacing: -0.015em;
 }
-#menu[data-hero='little'] h2:lang(en) {
-  font-size: clamp(12px, 3.37cqw, 26px);
+#menu:is([data-hero='little'], [data-hero='sigma']) h2:lang(en) {
+  font-size: clamp(12px, 3.38cqw, 22px);
+  letter-spacing: -0.03em;
 }
 #menu[data-hero='sigma'] h2:not(:lang(en)) {
   font-size: clamp(15px, 5.1cqw, 42px);
@@ -252,7 +332,7 @@ body[data-page='home'] #toast {
   flex: none;
   color: var(--ui-gold);
   border-radius: 50%;
-  background: radial-gradient(circle, var(--ui-well) 45%, var(--ui-rule) 48%, transparent 52%);
+  background: radial-gradient(circle, var(--ui-well) 50%, var(--ui-rim) 52%, transparent 56%);
 }
 .gallery svg {
   width: 43%;
@@ -264,13 +344,17 @@ body[data-page='home'] #toast {
   justify-content: space-evenly;
   min-height: var(--tap);
   padding: 0;
-  gap: clamp(2px, 1cqw, 12px);
+  gap: clamp(3px, 1.25cqw, 8px);
   border-radius: var(--ui-radius);
 }
 .moves .medallion {
-  width: min(11.5cqw, var(--strip-h) - 12px);
+  width: min(11cqw, var(--strip-h) - 6px);
+  box-shadow: 0 0 0 1px var(--ui-well);
   height: auto;
   aspect-ratio: 1;
+}
+.hero-copy .medallion svg {
+  padding: 3%;
 }
 @container nameplate (width < 415px) {
   .hero-role span {
@@ -288,84 +372,33 @@ body[data-page='home'] #toast {
     filter: brightness(1.2);
   }
 }
-@media (orientation: landscape) and (max-height: 500px) {
-  /* Use the open center of the header only when its controls fit above
-     the dock and the install or queue banner is absent. */
-  body[data-page='home']:not(:has(.install-space:not([hidden]), [data-queue-pill], .funds:not([hidden]), .pad-badge)) {
-    --stage-top: max(var(--head-y), 6dvh);
+@media (orientation: landscape) and (width < 720px) {
+  body[data-page='home'] {
+    --gutter: 10px;
+    --head-y: max(var(--safe-top), 6px);
+    --dock-width: min(38vw, (var(--safe-width) - 24px) * 0.46, 254px);
+    --dock-gap: 4px;
+    --dock-top: calc(var(--head-y) + var(--mast) + var(--tap) + 2 * var(--dock-gap));
+    --stage-r: calc(var(--edge-r) + var(--dock-width) + 14px);
   }
-}
-@media (orientation: landscape) and (max-width: 1080px) {
-  #menu .tools button:lang(en) {
-    font-size: 12px;
+  #menu .home-head {
+    grid-template-columns: var(--wing) minmax(0, 1fr) auto;
   }
-  #menu .tools button:lang(en) span {
-    display: none;
+  #menu .home-head:has([data-queue-pill]) {
+    grid-template-columns: minmax(102px, var(--wing)) minmax(max-content, 1fr) auto;
   }
-  #menu .tools button:lang(en) svg {
-    width: 24px;
+  .home-head .utility {
+    grid-area: 1 / 3;
+  }
+  #menu .home-head .tools {
+    grid-area: auto;
+    position: fixed;
+    inset: calc(var(--dock-top) - var(--tap) - var(--dock-gap)) var(--edge-r) auto auto;
+    height: var(--tap);
+    width: var(--dock-width);
   }
   .hero-carousel,
   .hero-copy {
-    min-width: 0;
-    width: min(45vw, 100% - var(--stage-r) - var(--stage-l));
-  }
-  .hero-copy {
-    padding-inline: 6px;
-    gap: 0;
-  }
-}
-@media (orientation: landscape) and (max-width: 810px) {
-  /* Keep the reel on the turntable axis. Only the intro needs extra
-     width under the shortcuts when fewer than five portraits fit. */
-  .hero-carousel {
-    min-width: 132px;
-    left: min((100% + var(--stage-l) - var(--stage-r)) / 2, 100% - var(--stage-r) - 66px);
-  }
-  .hero-copy {
-    --room: calc(100% - var(--stage-r) - var(--stage-l));
-    left: auto;
-    right: var(--stage-r);
-    transform: none;
-    width: max(var(--room), min(246px, var(--safe-width) - var(--dock-width) - var(--gutter) - 26px));
-  }
-}
-@media (orientation: landscape) and (max-width: 720px) {
-  body[data-page='home'] {
-    --gutter: 10px;
-    --wing: 138px;
-    --stage-l: calc(var(--edge-l) + var(--wing) + 8px);
-    --stage-r: calc(var(--edge-r) + var(--dock-width) + 8px);
-  }
-  .home-head .utility {
-    gap: 3px;
-  }
-  #menu .tools button span {
-    display: none;
-  }
-  #menu .tools button svg {
-    width: 24px;
-  }
-  #menu .tools button {
-    padding-block: 0;
-  }
-  #menu .utility .funds {
-    padding-inline: 6px;
-    gap: 3px;
-  }
-  /* A signed-in queue can fill the remaining header even with icon-only
-     controls. Keep the controller guide reachable below the shortcuts. */
-  #menu .home-head:has([data-queue-pill], .install-space:not([hidden])) .utility:has(.funds:not([hidden])) .pad-badge {
-    position: absolute;
-    left: 0;
-    top: calc(100% + var(--pad-xs));
-  }
-  .home-head .brand span {
-    font-size: 10px;
-  }
-}
-@media (orientation: landscape) and (max-height: 350px) {
-  body[data-page='home'] {
-    --head-y: max(5px, var(--safe-top));
+    width: calc(100% - var(--stage-l) - var(--stage-r));
   }
 }

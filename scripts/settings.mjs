@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { initialRanked } from '../server/season.ts'
 import { Profile } from '../src/meta/profile.ts'
 import { accountHost } from './account-host.mjs'
-import { chooseField, options } from './fields.mjs'
+import { chooseField, fieldValue, options } from './fields.mjs'
 import { setHomeLanguage } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 
@@ -19,7 +19,7 @@ const labels = {
   cn: ['账号与设置', '账号', '音频', '显示', '对战'],
 }
 const langs = process.env.LANGS?.split(',') ?? Object.keys(labels)
-const views = ['390x844', '430x932', '844x390', '568x320', '1440x900']
+const views = ['390x844', '430x932', '844x390', '568x320', '1200x720', '1440x900']
 const sizes = process.env.VIEWS?.split(',') ?? views
 for (const size of sizes) assert(views.includes(size), size)
 for (const lang of langs) assert(labels[lang], lang)
@@ -43,7 +43,6 @@ function setup() {
       const next = [
         canvas.width,
         canvas.height,
-        document.documentElement.dataset.uiStyle,
         document.querySelector('#loading')?.hidden,
         document.querySelector('#menu')?.dataset.hero,
       ].join()
@@ -195,16 +194,29 @@ function header(menu, { signed, title }) {
   return issues
 }
 
-function geometry(panel, { tab, copy, style }) {
+function geometry(panel, { tab, copy }) {
   const issues = []
   const nav = panel.querySelector('nav')
   const rail = innerWidth >= 520 && innerWidth > innerHeight
   const selected = nav.querySelector('[aria-selected=true]')
   if (selected?.dataset.settingsTab !== tab) issues.push('Wrong active tab')
   if (nav.getAttribute('aria-orientation') !== (rail ? 'vertical' : 'horizontal')) issues.push('Orientation')
-  if ((document.documentElement.dataset.uiStyle ?? 'classic') !== style) issues.push('Theme')
   const pane = panel.querySelector('.pref-pane:not([hidden])')
   if (pane.id !== 'prefs-' + tab) issues.push(pane.id)
+  if (tab === 'display') {
+    const fields = [
+      '[data-quality][role=combobox]',
+      '[data-show-fps][role=switch]',
+      '[data-locale][role=combobox]',
+      '[data-install-settings]',
+    ]
+    if (document.fullscreenEnabled) fields.push('[data-full]')
+    if (pane.querySelectorAll('button,input,select,[role=slider]').length !== fields.length)
+      issues.push('Unexpected Display controls')
+    for (const selector of fields)
+      if (!pane.querySelector(selector)?.getClientRects().length)
+        issues.push(['Missing control', selector])
+  }
   const buttons = [...nav.children]
   const actual = [panel.querySelector('h2'), ...buttons].map((el) => el.textContent.trim())
   if (actual.join() !== copy.join()) issues.push(actual)
@@ -246,7 +258,7 @@ function geometry(panel, { tab, copy, style }) {
 }
 
 for (const mouse of [false, true]) {
-  const selected = sizes.filter((size) => (size === '1440x900') === mouse)
+  const selected = sizes.filter((size) => ['1200x720', '1440x900'].includes(size) === mouse)
   if (!selected.length) continue
   await playTest(
     'settings',
@@ -282,20 +294,19 @@ for (const mouse of [false, true]) {
           window.dispatchEvent(Object.assign(event, { prompt() {} }))
         })
       let serial = 0
-      const styles = ['classic', 'prestige']
       for (const lang of langs) {
         await setHomeLanguage(page, lang)
         const copy = labels[lang]
         for (const size of selected) {
           await resize(...size.split('x').map(Number))
           await offer()
-          const check = async (style, id, label = id) => {
-            const slug = [engine, style, lang, size, label].join('-')
-            assert.deepEqual(await panel.evaluate(geometry, { tab: id, copy, style }), [], slug)
+          const check = async (id, label = id) => {
+            const slug = [engine, lang, size, label].join('-')
+            assert.deepEqual(await panel.evaluate(geometry, { tab: id, copy }), [], slug)
             await shot(slug)
           }
-          const home = async (style, signed) => {
-            const slug = [engine, style, lang, size, signed ? 'player' : 'guest'].join('-')
+          const home = async (signed) => {
+            const slug = [engine, lang, size, signed ? 'player' : 'guest'].join('-')
             await page.locator(button + (signed ? '[data-phase=synced]' : '[data-phase=guest]')).waitFor()
             if (signed) await page.locator(button + ' img').evaluate((el) => el.decode())
             await shot(slug)
@@ -307,31 +318,35 @@ for (const mouse of [false, true]) {
             await open()
           }
           const guest = 'Local' + ++serial
-          for (const style of styles) {
-            await home(style, false)
-            const local = account.locator('[data-local-name]')
-            await local.fill(guest)
-            await check(style, 'account', 'local')
-            await tab('audio')
-            assert.equal((await options(panel.locator('[data-track-mode]'))).length, 15)
-            assert.equal(await panel.locator('[role=slider]').count(), 2)
-            assert.equal(await panel.locator('#prefs-audio [role=switch]').count(), 2)
-            await check(style, 'audio')
-            await tab('controls')
-            assert.equal(await panel.locator('#prefs-controls input').count(), 0)
-            assert(await panel.locator('[name=difficulty]').isVisible())
-            await check(style, 'controls')
-            await tab('display')
-            assert(await panel.locator('#prefs-display [data-install-settings]').isVisible())
-            await check(style, 'display')
-            if (style === styles[0]) {
-              await chooseField(panel.locator('[data-interface-style]'), styles[1])
-              await close()
-            } else {
-              await tab('account')
-              assert.equal(await local.inputValue(), guest)
-            }
-          }
+          await home(false)
+          const local = account.locator('[data-local-name]')
+          await local.fill(guest)
+          await check('account', 'local')
+          await tab('audio')
+          assert.equal((await options(panel.locator('[data-track-mode]'))).length, 15)
+          assert.equal(await panel.locator('[role=slider]').count(), 2)
+          assert.equal(await panel.locator('#prefs-audio [role=switch]').count(), 2)
+          await check('audio')
+          await tab('controls')
+          assert.equal(await panel.locator('#prefs-controls input').count(), 0)
+          assert(await panel.locator('[name=difficulty]').isVisible())
+          await check('controls')
+          await tab('display')
+          await check('display')
+          const display = panel.locator('#prefs-display')
+          const quality = display.locator('[data-quality]')
+          const locale = display.locator('[data-locale]')
+          const values = async (picker) => (await options(picker)).map((option) => option.value)
+          assert.deepEqual(await values(quality), ['auto', 'detail', 'battery'])
+          assert.deepEqual(await values(locale), ['tw', 'en', 'cn'])
+          assert.equal(await fieldValue(locale), lang)
+          assert.equal(await fieldValue(quality), 'battery')
+          await quality.press('ArrowLeft')
+          assert.equal(await fieldValue(quality), 'detail')
+          await chooseField(quality, 'battery')
+          assert(await quality.evaluate((el) => el === document.activeElement))
+          await tab('account')
+          assert.equal(await local.inputValue(), guest)
           await tap('[data-account-login]')
           // A returning player lands in the single Settings dialog without a second tap.
           await panel
@@ -341,27 +356,19 @@ for (const mouse of [false, true]) {
           assert.equal(await page.locator('dialog[open]').count(), 1)
           await close()
           await offer()
-          for (const style of [...styles].reverse()) {
-            await home(style, true)
-            const handle = account.locator('[data-account-name]')
-            const name = 'Jade' + ++serial
-            await handle.fill(name)
-            await tab('audio')
-            await tab('account')
-            assert.equal(await handle.inputValue(), name)
-            await account.locator('[data-handle-feedback][data-state=available]').waitFor()
-            await tap('#prefs-account [data-handle-confirm]')
-            await page.locator(button + '[data-phase=synced][aria-label*="' + name + '"]').waitFor()
-            assert.equal(await account.locator('.account-name').textContent(), name)
-            await check(style, 'account', 'handle')
-            if (style === styles[1]) {
-              await tab('display')
-              await chooseField(panel.locator('[data-interface-style]'), styles[0])
-              await close()
-            }
-          }
+          await home(true)
+          const handle = account.locator('[data-account-name]')
+          const name = 'Jade' + ++serial
+          await handle.fill(name)
+          await tab('audio')
+          await tab('account')
+          assert.equal(await handle.inputValue(), name)
+          await account.locator('[data-handle-feedback][data-state=available]').waitFor()
+          await tap('#prefs-account [data-handle-confirm]')
+          await page.locator(button + '[data-phase=synced][aria-label*="' + name + '"]').waitFor()
+          assert.equal(await account.locator('.account-name').textContent(), name)
+          await check('account', 'handle')
           await tap('[data-account-logout]')
-          const local = account.locator('[data-local-name]')
           await local.waitFor()
           assert.equal(await local.inputValue(), guest)
           await close()
@@ -371,6 +378,6 @@ for (const mouse of [false, true]) {
     selected[0].split('x').map(Number),
     webkit,
     accountHost,
-    { mouse },
+    { mouse, softwareCompositing: true },
   )
 }

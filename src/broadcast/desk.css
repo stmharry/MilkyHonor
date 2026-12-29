@@ -498,12 +498,18 @@ body[data-page='broadcast'] #spot {
   }
   .bd-teams section { gap: .15em; }
   .bd-seat div {
+    container: desk-seat / inline-size;
     display: flex;
     align-items: center;
     gap: .6em;
   }
   .bd-seat small { flex: none; }
   .bd-seat bdi { margin: 0; }
+  /* The portrait already identifies the hero. Keep the lane and player
+     together when there is only room for one short line. */
+  @container desk-seat (width < 19em) {
+    .bd-seat small span { display: none; }
+  }
   .bd-desk .bd-status { padding-block: .2em .35em; }
   .bd-desk form { padding-top: .32em; }
 }

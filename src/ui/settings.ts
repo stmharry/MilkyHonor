@@ -1,6 +1,5 @@
 import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker as field, toggle, volume, showChoice } from './fields.ts'
-import { interfaceStyle, setInterfaceStyle } from './interface-style.ts'
 import { tr, tx } from '../i18n.ts'
 import { prefs, qualityNames, savePrefs, showFpsLabel, type Prefs } from '../prefs.ts'
 import type { Sound } from '../view/audio.ts'
@@ -88,7 +87,6 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
   const audio = t('背景音樂', 'Soundtrack', '背景音乐')
   const display = t('畫質', 'Quality', '画质')
   const lang = t('語言', 'Language', '语言')
-  const style = t('介面風格', 'Interface Style', '界面风格')
   const shake = t('擊殺與施放技能時震動', 'Vibrate on kills & casts', '击杀与施放技能时震动')
   const setting = (label: string, key: string, on: boolean) =>
     `<label class="pref-row">${label}${toggle(label, key, on)}</label>`
@@ -131,20 +129,12 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
       prefs.quality,
     )}</label>
     ${setting(tr(l, showFpsLabel), 'data-show-fps', prefs.showFps)}`
-  const appearance = `
-    <label class="pref-row">${style}${field(
-      style,
-      'data-interface-style',
-      [
-        { value: 'classic', label: t('經典', 'Classic', '经典') },
-        { value: 'prestige', label: t('奶蛙臻享（預覽）', 'Naiwa Prestige (Preview)', '奶蛙臻享（预览）') },
-      ],
-      interfaceStyle(),
-    )}</label>
-    <label class="pref-row"><span>${lang}<small>${leave ? t('回到大廳後套用', 'Applies on returning home', '回到大厅后应用') : t('關閉設定後套用', 'Applies when you close settings', '关闭设置后应用')}</small></span>
+  const language = `
+    <label class="pref-row">
+      <small id="prefs-locale-hint">${leave ? t('回到大廳後套用', 'Applies on returning home', '回到大厅后应用') : t('關閉設定後套用', 'Applies when you close settings', '关闭设置后应用')}</small>
       ${field(
         lang,
-        'data-locale',
+        'data-locale aria-describedby="prefs-locale-hint"',
         [
           { value: 'tw', lang: 'zh-Hant', label: '繁體中文' },
           { value: 'en', lang: 'en', label: 'English' },
@@ -171,7 +161,7 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
       card(audio, 'play', soundtrack) + card(t('音量與語音', 'Volume & voice', '音量与语音'), 'sound', mix),
     display:
       card(t('畫面與介面', 'Graphics & HUD', '画面与界面'), 'eye', graphics) +
-      card(t('外觀與語言', 'Appearance & language', '外观与语言'), 'settings', appearance) +
+      card(lang, 'settings', language) +
       card(t('應用程式與螢幕', 'App & screen', '应用与屏幕'), 'fullscreen', screen),
     controls:
       card(t('對戰與回饋', 'Gameplay & feedback', '对战与反馈'), 'duel', feedback) +
@@ -207,8 +197,6 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
     prefs.lang = locale.value as Prefs['lang']
     savePrefs()
   }
-  const stylePicker = panel.querySelector<HTMLButtonElement>('[data-interface-style]')!
-  stylePicker.onchange = () => setInterfaceStyle(stylePicker.value === 'prestige' ? 'prestige' : 'classic')
   const row = panel.querySelector<HTMLElement>('.music-row')!
   const track = row.querySelector<HTMLElement>('[data-track]')!
   const picker = row.querySelector<HTMLButtonElement>('[data-track-mode]')!

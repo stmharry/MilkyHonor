@@ -1,22 +1,26 @@
-/* One framed pair of actions and a split room bar. Portrait changes the
-   tracks, while iconography and tap order stay the same on every screen. */
+/* Two equal action tracks fill the right column. Rejoin reserves its
+   own row instead of moving the header or the bottom edge of the dock. */
 .playbook {
   position: absolute;
+  top: var(--dock-top);
+  bottom: var(--dock-bottom);
   right: var(--edge-r);
   width: var(--dock-width);
-  top: calc(var(--head-y) + var(--chip) + max(12px, 6.6dvh));
-  bottom: max(var(--safe-bottom) + 24px, 10.6dvh);
   display: grid;
-  grid-template-rows: minmax(0, 1.12fr) minmax(0, 1fr) clamp(var(--tap), 9dvh, 108px);
+  grid-template-columns: 1fr;
+  grid-template-rows: repeat(2, minmax(var(--tap), 1fr)) var(--party-h);
   gap: var(--dock-gap);
   container: play-dock / inline-size;
   filter: drop-shadow(0 6px 9px var(--ui-backdrop));
 }
 .playbook:has([data-queue-resume]) {
-  grid-template-rows: max(var(--tap), 7dvh) repeat(2, minmax(0, 1fr)) max(var(--tap), 8dvh);
+  grid-template-rows: var(--tap) repeat(2, minmax(var(--tap), 1fr)) var(--party-h);
+}
+.playbook :is(.entry-party, [data-queue-resume]) {
+  grid-column: 1 / -1;
 }
 .playbook .entry {
-  --cut: clamp(8px, 5cqw, 30px);
+  --cut: clamp(7px, 4.5cqw, 22px);
   --frame: polygon(
     var(--cut) 0,
     100% 0,
@@ -40,14 +44,20 @@
   text-align: left;
   color: var(--ui-paper);
 }
-.playbook .entry::before {
+.playbook :where(button).entry::before {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: clamp(1px, 0.46cqw, 3px);
+  inset: clamp(1px, 0.46cqw, 2px);
   clip-path: var(--frame);
   box-shadow: inset 0 0 0 2px var(--ui-rule);
   background: var(--ui-panel);
+}
+/* Size the lettering and emblems to each actual card, including the
+   shorter cards when a match is resumable or the phone is upright. */
+.playbook :is(.entry-battle, .entry-rank) {
+  container: action / size;
+  min-width: 0;
 }
 .playbook .entry-battle {
   color: var(--ui-primary-text);
@@ -64,35 +74,39 @@
   inset: 3px;
   clip-path: var(--frame);
   background: url('/art/classic.webp') 69% 50% / cover;
-  mask-image: linear-gradient(95deg, transparent 17%, rgb(0 0 0 / 16%) 45%, black 94%);
-  mix-blend-mode: luminosity;
-  opacity: 0.78;
+  mask-image: linear-gradient(110deg, transparent 10%, rgb(0 0 0 / 13%) 40%, black 92%);
+  opacity: 0.84;
 }
 .entry-copy {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  margin-inline-start: 7%;
-  gap: clamp(4px, 1.2dvh, 16px);
-  text-wrap: balance;
+  margin-inline-start: 6%;
+  gap: clamp(2px, 5cqh, 14px);
+  text-wrap: pretty;
 }
 .entry-copy strong {
-  font: 900 min(11.75cqw, 6.6dvh)/1.1 var(--display);
-  letter-spacing: 0.055em;
+  font: 900 clamp(16px, min(12cqw, 31cqh), 64px)/1.1 var(--display);
   white-space: nowrap;
 }
 .entry-copy strong:lang(en) {
-  letter-spacing: 0;
+  font-size: clamp(14px, min(10.5cqw, 28cqh), 58px);
 }
 .entry-copy > span {
-  font: 650 clamp(12px, min(4.65cqw, 2.28dvh), 25px)/1.25 var(--body);
+  font: 650 clamp(12px, min(5.25cqw, 18cqh), 25px)/1.12 var(--body);
   color: var(--ui-gold);
+}
+.entry-battle .entry-copy {
+  max-width: 88%;
 }
 .entry-battle .entry-copy > span {
   color: inherit;
 }
 .entry-rank .entry-copy {
-  max-width: 56%;
+  max-width: 55%;
+}
+.entry-rank .entry-copy > span:lang(en) {
+  font-size: clamp(12px, min(4.85cqw, 18cqh), 24px);
 }
 .playbook .entry-rank::before {
   background:
@@ -109,34 +123,38 @@
     url('/art/cloudrise.webp') 26% 57% / cover;
 }
 .entry-rank strong {
-  font-size: min(8.5cqw, 5.25dvh);
+  font-size: clamp(15px, min(10cqw, 29cqh), 52px);
+}
+.entry-rank strong:lang(en) {
+  font-size: clamp(13px, min(8.6cqw, 26cqh), 44px);
 }
 .entry-rank small {
-  font:
-    800 max(11px, 0.57em)/1 Cinzel,
-    serif;
-  letter-spacing: 0;
-  margin-left: 0.43em;
+  font: 800 max(12px, 0.58em)/1 Cinzel, serif;
+  margin-inline-start: 0.28em;
   color: var(--ui-gold);
 }
-.entry-rank .rank-crest,
-.battle-seal {
+.entry-rank .rank-crest {
   position: absolute;
-  right: 1.5%;
-  top: 7%;
-  width: 39%;
-  height: 86%;
+  width: 36%;
+  height: 84%;
+  top: 8%;
+  right: 1%;
   filter: drop-shadow(0 4px 5px var(--ui-backdrop));
 }
 .battle-seal {
+  position: absolute;
   display: grid;
   place-items: center;
+  top: 6%;
+  right: 2%;
+  width: 28%;
+  height: 58%;
   color: var(--ui-primary-text);
   filter: drop-shadow(0 2px 0 var(--ui-paper));
 }
 .battle-seal svg {
-  width: 67%;
-  height: 70%;
+  width: 86%;
+  height: 83%;
 }
 .entry-copy .rank-protection {
   display: flex;
@@ -178,13 +196,33 @@
   --cut: 9px;
   gap: var(--pad-xs);
   justify-content: center;
-  font: 750 clamp(12px, 5.5cqw, 26px)/1.15 var(--body);
+  font: 750 clamp(12px, 5.5cqw, 21px)/1.15 var(--body);
 }
 .playbook .entry[data-queue-resume]::before {
   background: var(--ui-pressed);
 }
+.entry-copy:has(.rank-queue) :is(.rank-level, .rank-protection) {
+  display: none;
+}
+.entry-rank .rank-queue {
+  display: flex;
+  align-items: center;
+  gap: 0.36em;
+  color: var(--ui-jade);
+  font-variant-numeric: tabular-nums;
+}
+.rank-queue::before {
+  content: '';
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+}
 .playbook .entry-party {
-  --cut: clamp(7px, 2.9cqw, 18px);
+  background: linear-gradient(90deg, transparent, var(--ui-prestige-sky) 10% 90%, transparent);
+  box-shadow: inset 0 1px var(--ui-rule), inset 0 -1px var(--ui-rule);
+  clip-path: none;
 }
 .entry-party button {
   position: relative;
@@ -194,12 +232,9 @@
   flex: 1;
   min-height: var(--tap);
   height: 100%;
-  gap: 0.4em;
-  font: 750 clamp(13px, min(5.25cqw, 2.9dvh), 30px)/1.15 var(--body);
+  gap: 0.45em;
+  font: 750 clamp(13px, 4.85cqw, 21px)/1.15 var(--body);
   white-space: nowrap;
-}
-.entry-party button:not(:lang(en)):first-child {
-  flex: 1.28;
 }
 .entry-party svg {
   width: 1.38em;
@@ -209,7 +244,7 @@
 .entry-party [data-room-count] {
   background: var(--ui-jade);
   color: var(--ui-well);
-  font: 800 max(11px, 0.78em)/1.62 var(--body);
+  font: 800 max(12px, 0.78em)/1.62 var(--body);
   border-radius: var(--ui-pill-radius);
   min-width: 1.62em;
   padding-inline: 0.25em;
@@ -218,58 +253,49 @@ body.pad-nav .playbook [data-pad-focus] {
   outline: 3px solid var(--ui-focus);
   outline-offset: -5px;
 }
-@media (orientation: landscape) and (max-height: 550px) {
-  .playbook {
-    top: calc(var(--head-y) + var(--chip) + 3.6dvh);
-    bottom: max(var(--safe-bottom) + 22px, 6.5dvh);
+@container action (height < 108px) {
+  .entry-copy > span {
+    font-size: clamp(12px, 4.8cqw, 15px);
   }
-  .playbook:has([data-queue-resume]) {
+  .entry-copy .rank-protection {
+    height: 6px;
     gap: 4px;
   }
-  .entry-copy {
-    gap: 4px;
-  }
-  .playbook .entry[data-queue-resume] {
-    font-size: 13px;
-  }
-}
-@container play-dock (width < 250px) {
-  .battle-seal,
-  .entry-rank .rank-crest {
-    width: 32%;
-    right: 2%;
+  .rank-protection svg {
+    width: 11px;
+    height: 11px;
   }
   .entry-rank .entry-copy {
-    max-width: 61%;
-  }
-  .entry-copy strong:lang(en) {
-    font-size: min(9cqw, 4.96dvh);
-  }
-  .entry-rank strong:lang(en) {
-    font-size: 7.8cqw;
-  }
-  .entry-party button {
-    gap: 3px;
-  }
-  .entry-battle .entry-copy {
-    max-width: 65%;
-  }
-}
-@container play-dock (width < 208px) {
-  .entry-rank strong {
-    font-size: 15px;
+    max-width: 57%;
   }
   .entry-rank .rank-crest {
-    right: 0;
+    right: 0.6%;
+    width: 35%;
+  }
+  .battle-seal {
+    top: 3%;
+    width: 22%;
+    height: 52%;
+  }
+}
+@container action (width < 164px) {
+  .entry-rank .rank-crest {
+    width: 26%;
+  }
+  .entry-rank .entry-copy {
+    max-width: 66%;
+  }
+}
+@container play-dock (width < 270px) {
+  .entry-party button {
+    gap: 3px;
   }
   .entry-party:has([data-room-count]:not([hidden])) button:first-child svg {
     display: none;
   }
-  .entry-battle .entry-copy > span {
-    font-size: 12px;
-  }
-  .entry-copy {
-    margin-left: 6%;
-    gap: 2px;
+}
+@container play-dock (width < 202px) {
+  .entry-party button svg {
+    display: none;
   }
 }

@@ -16,21 +16,19 @@ Browse Home, try on looks, edit loadouts, check the ladder and pick a battlefiel
 
 ### 選擇玩法 · Pick a mode · 选择玩法
 
-在大廳橫滑技能下方的頭像列預覽英雄，放手選定金圈中的英雄，也可直接點選其他頭像。拖曳英雄可旋轉，輕點會打招呼。點名字旁的四菱形可依分路挑選 18 位英雄。上方可查看戰績、備戰與造型。
+在大廳橫滑技能下方的頭像列預覽英雄，放手選定金圈中的英雄，也可直接點選其他頭像。拖曳英雄可旋轉，輕點會打招呼。點名字旁的四菱形可依分路挑選 18 位英雄。從上方的捷徑查看戰績、備戰與造型。橫向時，右側由上而下是「對戰」、「排位賽 S1」，再來是「加入房間」和「觀戰」。直向時，「對戰」與「排位賽 S1」並排在頭像列下方。
 
 - **對戰** → 選擇戰場，再選 **單人 AI** 或 **自訂房間**，設定難度後點 **開始對戰** 或 **建立房間**。經典峽谷可選分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留上一局的對手。單中大亂鬥預設 **線上配對**，點 **組隊** 或 **開始配對**。按返回、Esc 或手把 B 回大廳。
 - **排位賽** 可用 Google 登入，選首選、次選分路或補位，再點 **開始配對**。訪客可玩單機排位練習，也能從單中大亂鬥點 **線上配對**。
 - **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
 
-Drag the portrait row below the skills to preview heroes. Release to choose the hero in the gold ring, or tap another portrait to center it. Tap the four diamonds beside the name to browse all 18 by lane. Drag the hero to turn, tap to salute or tap any skill for details. In Classic, Record, Loadout and Wardrobe sit below the header.
-
-Choose **Settings → Display → Interface Style → Naiwa Prestige (Preview)** for the jade and brass interface. It changes immediately and only on this device. Choose **Classic** to return to the default. In Prestige landscape, Record, Loadout and Looks share the top row with Sound and Account & Settings or sit immediately above Battle and Ranked on small screens.
+Drag the portrait row below the skills to preview heroes. Release to choose the hero in the gold ring, or tap another portrait to center it. Tap the four diamonds beside the name to browse all 18 by lane. Drag the hero to turn, tap to salute or tap any skill for details. Use the shortcut strip for Record, Loadout and Looks. In landscape and on desktop, find **Battle** above **Ranked S1** on the right. In portrait they sit side by side below the portraits. **Join Room** and **Watch** share the row beneath them.
 
 - **Battle** opens Classic Canyon (5v5), ARAM (5v5) and Duel (1v1). Select **Solo → Play** or **Custom → Create Room** on any map. Both use your spell and AI level. Classic also lets you choose a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup. ARAM defaults to **Online** with **Party** and **Find Match**. Return with Back, Esc or B.
 - **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Ranked practice** or use **Battle → ARAM → Find Match**.
-- **Join** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
+- **Join Room** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
 
-在大厅横滑技能下方的头像栏预览英雄，松手选定金圈中的英雄，也可直接点击其他头像。拖动英雄可旋转，轻点会打招呼。点名字旁的四菱形可按分路挑选 18 位英雄。上方可查看战绩、备战和造型。
+在大厅横滑技能下方的头像栏预览英雄，松手选定金圈中的英雄，也可直接点击其他头像。拖动英雄可旋转，轻点会打招呼。点名字旁的四菱形可按分路挑选 18 位英雄。从上方的快捷栏查看战绩、备战和造型。横屏时，右侧从上到下是“对战”、“排位赛 S1”，然后是“加入房间”和“观战”。竖屏时，“对战”和“排位赛 S1”并排在头像栏下方。
 
 **对战** → 选择战场，再选 **单人 AI** 或 **自定义房间**，设置难度后点 **开始对战** 或 **创建房间**。经典峡谷可选分路。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留上一局的对手。单中大乱斗默认 **在线匹配**，点 **组队** 或 **开始匹配**。**排位赛** 登录 Google 后可选首选与次选分路或补位，游客可玩单机排位练习。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
 
@@ -294,7 +292,7 @@ npm run lan
 The prebuilt LAN kit can start offline. A first run from the source checkout needs internet for npm packages. In a source checkout the launcher builds the browser app and a portable Node server. Subsequent starts reuse unchanged builds. On macOS it holds an idle sleep assertion with `caffeinate` while running. Leave the lid open and allow incoming connections for Node in the macOS firewall prompt. Stop with Ctrl+C.
 
 1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app requires a secure room connection.
-2. Set a nickname in **Account & Settings → Account**. Guests can leave it blank to use their hero’s name on a local host. Open **對戰 / Battle**, choose a map and select **自訂房間 / Custom → 建立房間 / Create Room**. Guests can scan the room QR or use **加入房間 / Join** to pick a host listing or enter four digits, including leading zeroes. Same-host invites with a saved nickname can connect directly. Confirm any server address supplied by a link before joining.
+2. Set a nickname in **Account & Settings → Account**. Guests can leave it blank to use their hero’s name on a local host. Open **對戰 / Battle**, choose a map and select **自訂房間 / Custom → 建立房間 / Create Room**. Guests can scan the room QR or use **加入房間 / Join Room** to pick a host listing or enter four digits, including leading zeroes. Same-host invites with a saved nickname can connect directly. Confirm any server address supplied by a link before joining.
 3. Pick a team and seat. Classic includes lane selection and optional bans. Duel uses a fixed lane. In ARAM, ready up for a draw, choose a spell and loadout, then ready up again. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
 4. For the big screen, open [觀戰 / Watch on the host](http://localhost:7865/?spectate=1) or the printed **Broadcast** URL on a TV. The operator can pin a room with `?spectate=1&room=0123` or follow successive matches automatically.
 
@@ -406,7 +404,7 @@ On a Mac with [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-c
 tailscale serve --bg --https=9445 http://127.0.0.1:7865
 ```
 
-Open the printed HTTPS URL on another device in the same tailnet. In the [Pages game](https://www.stmharry.io/MilkyHonor/), select **Battle → Custom → Create Room**, **Join** or **Watch**, enter `wss://<host>.<tailnet>.ts.net:9445/ws` and connect. Approve local network access if the browser requests it. Local bot play stays available when no server is connected. To remove that specific listener, use `tailscale serve --https=9445 off`.
+Open the printed HTTPS URL on another device in the same tailnet. In the [Pages game](https://www.stmharry.io/MilkyHonor/), select **Battle → Custom → Create Room**, **Join Room** or **Watch**, enter `wss://<host>.<tailnet>.ts.net:9445/ws` and connect. Approve local network access if the browser requests it. Local bot play stays available when no server is connected. To remove that specific listener, use `tailscale serve --https=9445 off`.
 
 For a persistent Linux host with user systemd, `npm run deploy:server` builds, stages and checks a private LAN release. `npm run deploy:tailnet` also sets up a dedicated private Tailscale Serve port. The defaults are `PORT=7865` and `TAILSCALE_PORT=9445`. Adding a new Serve listener needs Tailscale operator access. If the CLI reports access denied, the LAN service stays available. Have the machine administrator add just that private listener, then rerun the deployment to verify it. The installer refuses conflicting listeners, a public Funnel on the target port, unmanaged service files and upgrades during active rooms. Check `systemctl --user status milky-honor.service`. Stop and disable the process with `systemctl --user disable --now milky-honor.service`. Remove the specific Serve listener separately. Keep the host signed in or enable user lingering for operation after logout.
 

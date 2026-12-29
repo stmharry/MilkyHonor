@@ -2,7 +2,7 @@
 // account fixtures. No external login, install prompt or player data required.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { accountHost } from './account-host.mjs'
+import { accountHost, holdGuestSearch } from './account-host.mjs'
 import { playTest } from './play-test.mjs'
 import { chooseField } from './fields.mjs'
 import { openFieldGuide, setHomeLanguage, setPlayMode } from './menu-actions.mjs'
@@ -159,6 +159,9 @@ async function checkHome(page, lang, { signedIn = false, install = false } = {})
 await playTest(
   'home-portrait',
   async ({ page, ready, resize, tap, out, game }) => {
+    // Exercise the guest sign-in label when there's no live queue to display.
+    game.setRankedCount(0)
+    await holdGuestSearch(page)
     const find = (s) => page.locator(s)
     const visible = (s) => find(s).first().waitFor()
     const gone = (s) => find(s).first().waitFor({ state: 'hidden' })

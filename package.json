@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.13.0",
+  "version": "2.14.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -75,7 +75,6 @@
     "test:home-stage": "node --import tsx scripts/home-stage.mjs",
     "test:hero-carousel": "node --import tsx scripts/hero-carousel.mjs",
     "test:prestige-home": "node --import tsx scripts/prestige-home.mjs",
-    "test:prestige-style": "node --import tsx scripts/prestige-style.mjs",
     "test:prestige-screens": "node --import tsx scripts/prestige-screens.mjs",
     "test:prestige-rooms": "node --import tsx scripts/prestige-rooms.mjs",
     "test:aram-fps": "node --import tsx scripts/aram-fps.mjs",

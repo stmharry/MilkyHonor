@@ -57,9 +57,9 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--pad-xs);
   padding: var(--card-inset);
-  border-radius: var(--ui-radius);
-  border: 1px solid var(--ui-line);
-  background: var(--ui-glass-pill);
+  border: 1px solid var(--ui-rule);
+  background: var(--ui-prestige-glass);
+  clip-path: var(--ui-facet);
 }
 .preferences .pref-heading {
   display: flex;
@@ -101,7 +101,6 @@
   color: var(--ui-paper);
   background-color: var(--ui-well);
   border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius);
 }
 .preferences .pref-row .game-picker .field-value {
   white-space: normal;
@@ -229,12 +228,6 @@
 .preferences [data-next-track] {
   white-space: nowrap;
 }
-html[data-ui-style='prestige'] .pref-card {
-  background: var(--ui-prestige-glass);
-  border-radius: 0;
-  border-color: var(--ui-rule);
-  clip-path: var(--ui-facet);
-}
 @media (orientation: landscape) and (min-width: 520px) {
   .prompt.preferences > section {
     grid-template: minmax(0, 1fr) auto / clamp(8.5em, 19vw, 10.75em) minmax(0, 1fr);
@@ -329,8 +322,19 @@ html[data-ui-style='prestige'] .pref-card {
       align-items: center;
       gap: var(--pad-sm);
     }
-    #prefs-display .pref-row > .game-picker {
+    #prefs-display [data-quality] {
       width: 54%;
+    }
+    /* Align both pickers, with the language hint beside Show FPS. */
+    #prefs-display .pref-row:has([data-locale]) {
+      display: grid;
+      grid-template: repeat(2, minmax(var(--row), auto)) / minmax(0, 1fr);
+      gap: var(--pad-xs);
+      text-align: center;
+    }
+    #prefs-display [data-locale] {
+      grid-row: 1;
+      width: 100%;
     }
     #prefs-account .account-edit:has([data-local-name]) {
       grid-template-columns: minmax(0, 1fr);

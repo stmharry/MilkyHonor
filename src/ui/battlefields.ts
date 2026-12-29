@@ -64,7 +64,7 @@ export function entries(rank: ReturnType<typeof rankInfo>) {
       ${rankContent(rank)}
     </button>
     <div class="entry entry-party" role="group" aria-label="${t('多人房間與觀戰', 'Rooms and broadcasts', '多人房间与观战')}">
-      <button data-act="rooms">${icon('room', 32)}<strong>${t('加入房間', 'Join', '加入房间')}</strong><b data-room-count hidden></b></button>
+      <button data-act="rooms">${icon('room', 32)}<strong>${t('加入房間', 'Join Room', '加入房间')}</strong><b data-room-count hidden></b></button>
       <button data-act="spectate" title="${t('觀戰導播台', 'Watch a broadcast', '观战导播台')}">${icon('eye', 32)}<strong>${t('觀戰', 'Watch', '观战')}</strong></button>
     </div>
   </section>`

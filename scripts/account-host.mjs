@@ -71,5 +71,22 @@ export function accountHost() {
     if (active) status.activeMatchCode = '1624'
     else delete status.activeMatchCode
   }
+  game.setRankedCount = (count) => {
+    status.queues.ranked = count
+  }
   return game
+}
+
+// Keep one guest in the real search until Cancel. On software WebGL a
+// screen capture can outlast ARAM's 15-second solo backfill timer.
+export function holdGuestSearch(page) {
+  return page.routeWebSocket('**/ws', (socket) => {
+    const server = socket.connectToServer()
+    socket.onMessage((message) => {
+      const entry = typeof message === 'string' && JSON.parse(message)
+      if (entry.type === 'queue:join' && entry.mode === 'aram') {
+        server.send(JSON.stringify({ ...entry, allowBots: false }))
+      } else server.send(message)
+    })
+  })
 }

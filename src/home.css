@@ -81,16 +81,14 @@ body[data-page='wardrobe'] #spot {
 #menu .horizon {
   position: absolute;
   inset: 0;
-  background: linear-gradient(0deg, #041f2bf8, #0725349c 11%, transparent 27%);
+  background: linear-gradient(
+    0deg, var(--ui-prestige-base), var(--kit-ink) var(--strip-bottom), transparent calc(var(--stage-base) + 7dvh)
+  );
   pointer-events: none;
 }
 .brand {
-  position: absolute;
   pointer-events: auto;
   touch-action: manipulation;
-  left: var(--left);
-  top: var(--top);
-  font-size: min(4.55vw, 8.2vh);
   color: var(--light);
   text-align: center;
   filter: drop-shadow(0 0.055em 0.018em #0d3843) drop-shadow(0 0.05em 0.055em #17353e86);
@@ -115,25 +113,11 @@ body[data-page='wardrobe'] #spot {
   -webkit-background-clip: text;
 }
 .brand span {
-  display: flex;
-  align-items: center;
-  gap: 0.52em;
-  justify-content: center;
-  margin-top: 0.27em;
-  font:
-    800 max(12px, 0.219em)/1.12 Cinzel,
-    serif;
-  letter-spacing: 0.18em;
+  font-family: Cinzel, serif;
+  font-weight: 800;
   text-transform: uppercase;
   color: #fff7cf;
   text-shadow: 0 1px 5px #00303d;
-}
-.brand span:before,
-.brand span:after {
-  content: '';
-  width: 1.9em;
-  height: 1px;
-  background: #ffe6a5;
 }
 .brand .sun {
   position: absolute;
@@ -225,10 +209,10 @@ button.audio-waiting::after {
 .release {
   position: absolute;
   pointer-events: auto;
-  right: var(--right);
-  bottom: max(var(--safe-bottom), 0.9vh);
-  font-size: clamp(11px, 0.69em, 15px);
-  color: #f8efd7;
+  right: var(--edge-r);
+  bottom: calc(var(--dock-bottom) - 17px);
+  font-size: 12px;
+  color: var(--ui-subtle);
   letter-spacing: 0.04em;
   text-shadow: 0 1px 3px #08293a;
 }

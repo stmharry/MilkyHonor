@@ -105,8 +105,8 @@ body:has(dialog[open], #update-notice:not([hidden]), #loading:not([hidden])) .in
     display: none;
   }
   [data-install-action] b {
-    max-width: 47px;
-    padding-inline: 2px;
+    max-width: calc(100cqw - var(--tap) - 7px);
+    padding-inline: clamp(2px, (100cqw - 98px) / 2, 6px);
   }
 }
 @container offer (width < 98px) {

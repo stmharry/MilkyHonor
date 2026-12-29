@@ -197,6 +197,7 @@ function layout() {
     '.entry-battle',
     '.entry-rank',
     '.rank-level',
+    '.rank-queue',
     '.rank-crest',
     '.entry-party',
     '.hub-maps',
@@ -412,13 +413,18 @@ await playTest(
           const [left, dockTop] = report.landmarks['.playbook'].rect
           if (width > height) {
             assert.equal(Object.keys(report.clearance).length, 6, 'Missing header at ' + path)
-            const [, brandY, , brandH] = report.landmarks['.home-head > .brand'].rect
-            assert(report.landmarks['#menu .tools'].rect[1] >= brandY + brandH, 'Shortcuts above logo at ' + path)
-            const [x, , w] = report.landmarks['.utility'].rect
+            const [tx, ty, tw, th] = report.landmarks['#menu .tools'].rect
+            const [x, y, w, h] = report.landmarks['.utility'].rect
+            if (width >= 720) {
+              assert(tx + tw < x && Math.abs(ty + th / 2 - y - h / 2) <= 1, 'Shortcuts off the top row at ' + path)
+            } else {
+              assert(ty > y + h && Math.abs(tx - left) <= 1, 'Shortcuts off the right dock at ' + path)
+            }
+            assert(dockTop > Math.max(ty + th, y + h), 'Header covers dock at ' + path)
             assert(x + w <= width - side + 0.5, 'Header extends into the safe inset at ' + path)
             assert(left >= carousel[0] + carousel[2] - 1, 'Cards cover carousel at ' + path)
           } else assert(dockTop >= carousel[1] + carousel[3] - 1, 'Cards cover hero controls at ' + path)
-          const [rankX, , rankW] = report.landmarks['.rank-level'].rect
+          const [rankX, , rankW] = (report.landmarks['.rank-queue'] ?? report.landmarks['.rank-level']).rect
           const [crestX] = report.landmarks['.rank-crest'].rect
           assert(rankX + rankW < crestX, 'Rank stars touch the crest at ' + path)
           const clipped = await p.locator('#menu .tools button span').evaluateAll((nodes) =>
@@ -448,8 +454,10 @@ await playTest(
           }
         }
         if (!process.env.PREVIOUS_CLIENT) {
-          for (const [pair, gap] of Object.entries(report.clearance))
-            assert(gap >= 12, path + ' ' + pair + ' has only ' + gap + 'px clearance')
+          for (const [pair, gap] of Object.entries(report.clearance)) {
+            const minimum = pair === '#menu .tools to .utility' ? 4 : 12
+            assert(gap >= minimum - 0.1, path + ' ' + pair + ' has only ' + gap + 'px clearance')
+          }
           if (/^(battle|bridge|duel)-(down|recap)$/.test(name)) {
             const [x, y, w, h] = report.landmarks['.mh-respawn'].rect
             const [u, v, a, b] = report.landmarks['[data-recap-toggle]'].rect

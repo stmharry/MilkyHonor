@@ -1,17 +1,22 @@
 // Run against dist with node --import tsx scripts/home-stage.mjs.
-// VIEWS=390x844,852x393 selects sizes. MOBILE_WEBKIT=1 selects WebKit.
+// LANGS=tw,en,cn VIEWS=390x844,844x390 SHOTS=... selects cases and output.
+// Set MOBILE_WEBKIT=1 to run the same cases in WebKit.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
+import { tr } from '../src/i18n.ts'
 import { heroes } from '../src/sim/heroes.ts'
 import { checkHomeTurns } from './home-turns.mjs'
-import { accountHost } from './account-host.mjs'
+import { accountHost, holdGuestSearch } from './account-host.mjs'
 import { selectHomeHero } from './menu-actions.mjs'
 import { checkLegend, joyCon } from './pad-fixture.mjs'
 import { playTest } from './play-test.mjs'
 
 assert(!process.env.SITE && !process.env.ROOM_SERVER, 'Home fixtures require a local build')
 const webkit = process.env.MOBILE_WEBKIT === '1'
-const views = ['390x844', '430x932', '852x393', '1440x900']
+const views = ['390x844', '430x932', '844x390', '568x320', '1200x720', '1440x900']
+const locales = { tw: 'zh-Hant', en: 'en', cn: 'zh-Hans' }
+const langs = process.env.LANGS?.split(',') ?? ['tw']
+for (const lang of langs) assert(Object.hasOwn(locales, lang), 'Unknown locale ' + lang)
 const scrub = '[data-hero-scrub]'
 const slot = (step) => '.hero-reel > button[data-step="' + step + '"]'
 const center = slot(0)
@@ -22,20 +27,20 @@ const pill = '.home-head [data-queue-pill]'
 // entry point or its renderer. The hero and the mosaic are sibling groups.
 function setup(insets) {
   const devtools = (window.__THREE_DEVTOOLS__ = new EventTarget())
+  let actor
+  window.actor = () => actor
   devtools.addEventListener('observe', ({ detail }) => {
-    if (detail.isScene) {
-      window.homeScene = detail
-      detail.onAfterRender = (_gl, _scene, camera) => {
-        window.homeCamera = camera
-      }
+    if (!detail.isScene) return
+    detail.onAfterRender = (renderer, _scene, camera) => {
+      if (document.body.dataset.page !== 'home') return
+      const group = detail.children.find((node) => node.children[0]?.userData.detail === 'showcase')
+      if (!group) return
+      actor = group
+      window.homeCamera = camera
+      window.renderer = renderer
+      window.sampleTurn?.()
     }
-    if (detail.isWebGLRenderer) window.renderer = detail
   })
-  window.actor = () => window.homeScene?.children.find((node) => node.isGroup && node.children.length === 1)
-  localStorage.setItem(
-    'milky-honor.preferences.1',
-    JSON.stringify({ hero: 'frog', mode: 'aram', muted: true, lang: 'tw' }),
-  )
   document.addEventListener('DOMContentLoaded', () => {
     const sync = () => {
       const safe =
@@ -46,6 +51,64 @@ function setup(insets) {
     sync()
     window.addEventListener('resize', sync)
   })
+}
+
+// checkHomeTurns checks group scale and X at each angle. Also guard the
+// mounted rig and the camera that projects that anchor onto the actual canvas.
+function trackTurn() {
+  const actor = window.actor()
+  const root = actor.children[0]
+  const scale = root.scale.clone()
+  const pivot = root.position.clone()
+  const camera = window.homeCamera
+  const projection = camera.projectionMatrix.clone()
+  const view = camera.matrixWorldInverse.clone()
+  const canvas = window.renderer.domElement
+  const bounds = canvas.getBoundingClientRect()
+  const style = getComputedStyle(canvas)
+  const stage = document.getElementById('spot').getBoundingClientRect()
+  const origin = actor.position.clone().project(camera)
+  const axis = bounds.left + ((origin.x + 1) * bounds.width) / 2
+  if (
+    !canvas.isConnected ||
+    style.visibility !== 'visible' ||
+    Number(style.opacity) === 0 ||
+    Math.abs(bounds.left) > 0.5 ||
+    Math.abs(bounds.top) > 0.5 ||
+    Math.abs(bounds.width - innerWidth) > 0.5 ||
+    Math.abs(bounds.height - innerHeight) > 0.5 ||
+    Math.abs(axis - stage.left - stage.width / 2) > 1
+  )
+    throw Error('Hidden or misaligned showcase ' + JSON.stringify({ bounds, stage, axis }))
+  const sample = { frames: 0, stable: true }
+  window.sampleTurn = () => {
+    sample.frames++
+    sample.stable &&=
+      window.actor() === actor &&
+      actor.visible &&
+      actor.children[0] === root &&
+      root.visible &&
+      root.scale.equals(scale) &&
+      root.position.equals(pivot) &&
+      window.homeCamera === camera &&
+      camera.projectionMatrix.equals(projection) &&
+      camera.matrixWorldInverse.equals(view)
+  }
+  return sample
+}
+
+async function checkTurn(page, id, label) {
+  const sample = await page.evaluateHandle(trackTurn)
+  try {
+    const turn = await checkHomeTurns(page, id, label)
+    const { frames, stable } = await sample.jsonValue()
+    assert(stable, label + ' mounted hero or camera changed mid-turn')
+    assert(frames >= 17, label + ' only rendered ' + frames + ' frames during the turn')
+    return turn.minMarginsTopRightBottomLeft
+  } finally {
+    await page.evaluate(() => delete window.sampleTurn)
+    await sample.dispose()
+  }
 }
 
 // Project actual animated vertices, independent of Showcase's fitting code.
@@ -77,9 +140,10 @@ function measureHero() {
   }
 }
 
-function checkLayout({ insets, controls, banner, covered }) {
+function checkLayout({ insets, controls, banner, covered, margins }) {
   const issues = []
   const boxes = []
+  const clearance = (a, b) => Math.max(a.left - b.right, b.left - a.right, a.top - b.bottom, b.top - a.bottom)
   for (const selector of controls) {
     const node = document.querySelector(selector)
     if (!node) throw Error('Missing ' + selector)
@@ -100,7 +164,7 @@ function checkLayout({ insets, controls, banner, covered }) {
     )
       issues.push(['covered', selector])
     for (const [name, box] of boxes) {
-      const gap = Math.max(box.left - r.right, r.left - box.right, box.top - r.bottom, r.top - box.bottom)
+      const gap = clearance(box, r)
       if (gap < -0.5) issues.push(['overlap', name, selector, gap])
     }
     boxes.push([selector, r])
@@ -111,6 +175,62 @@ function checkLayout({ insets, controls, banner, covered }) {
   const reel = rect('.hero-reel')
   const dock = rect('.playbook')
   const x = (r) => r.left + r.width / 2
+  const y = (r) => r.top + r.height / 2
+  const brand = rect('.home-head .brand')
+  const tools = rect('.home-head .tools')
+  const utility = rect('.home-head .utility')
+  const battle = rect('.entry-battle')
+  const ranked = rect('.entry-rank')
+  const join = rect('.entry-party [data-act=rooms]')
+  const watch = rect('.entry-party [data-act=spectate]')
+  const release = rect('#menu .release')
+  if (innerHeight > innerWidth) {
+    if (tools.top < Math.max(brand.bottom, utility.bottom) - 0.5 || tools.bottom > stage.top + 0.5)
+      issues.push(['shortcuts below header', tools.toJSON()])
+    if (battle.right > ranked.left + 0.5 || Math.abs(y(battle) - y(ranked)) > 1)
+      issues.push(['portrait Battle and Ranked', battle.toJSON(), ranked.toJSON()])
+  } else {
+    if (
+      stage.right > dock.left + 0.5 ||
+      battle.bottom > ranked.top + 0.5 ||
+      Math.abs(x(battle) - x(ranked)) > 1
+    )
+      issues.push(['Battle above Ranked at right', battle.toJSON(), ranked.toJSON()])
+    if (innerWidth >= 720) {
+      const gap = utility.left - tools.right
+      if (gap < -0.5 || gap > 24 || Math.abs(y(tools) - y(utility)) > 2)
+        issues.push(['inline shortcuts', tools.toJSON(), utility.toJSON()])
+    } else {
+      const gap = dock.top - tools.bottom
+      if (gap < -0.5 || gap > 12 || Math.abs(x(tools) - x(dock)) > 1)
+        issues.push(['shortcuts above dock', tools.toJSON(), dock.toJSON()])
+    }
+  }
+  if (
+    Math.min(join.top, watch.top) < Math.max(battle.bottom, ranked.bottom) - 0.5 ||
+    join.right > watch.left + 0.5 ||
+    Math.abs(y(join) - y(watch)) > 1
+  )
+    issues.push(['split Join and Watch row', join.toJSON(), watch.toJSON()])
+  if (release.top < dock.bottom - 0.5 || release.bottom > innerHeight + 0.5)
+    issues.push(['footer', release.toJSON(), dock.toJSON()])
+
+  // Use the bounds of the projected skin across the drag. Check each painted
+  // header region separately because tall figures may rise between them.
+  if (margins) {
+    const [top, right, bottom, left] = margins
+    const swept = {
+      left: stage.left + left,
+      right: stage.right - right,
+      top: stage.top + top,
+      bottom: stage.bottom - bottom,
+    }
+    const regions = { brand, tools, utility, intro, reel, dock, release }
+    if (banner) regions.banner = rect(banner)
+    for (const [name, box] of Object.entries(regions)) {
+      if (clearance(box, swept) < -0.5) issues.push(['turned hero overlap', name, swept, box.toJSON()])
+    }
+  }
   if (stage.bottom > intro.top + 0.5 || intro.bottom > reel.top + 0.5)
     issues.push(['stage, intro, reel', stage.bottom, intro.top, intro.bottom, reel.top])
   if (
@@ -189,17 +309,39 @@ async function drag(page, mouse, x, y, dx, dy, held) {
   }
 }
 
+// Share a browser and the local host across translations. Reload to reset
+// the controller fixture, queue, saved selection and install invitation.
+function forLanguages(insets, run) {
+  return async (actions) => {
+    const { page, ready } = actions
+    await page.addInitScript(setup, insets)
+    await holdGuestSearch(page)
+    for (const lang of langs) {
+      await page.evaluate((lang) => {
+        localStorage.removeItem('milky-install-dismissed')
+        localStorage.setItem(
+          'milky-honor.preferences.1',
+          JSON.stringify({ hero: 'frog', mode: 'aram', muted: true, lang }),
+        )
+      }, lang)
+      await page.reload()
+      await ready()
+      await run(actions, lang)
+    }
+  }
+}
+
 for (const view of process.env.VIEWS?.split(',') ?? views) {
-  assert(views.includes(view), 'Unknown viewport ' + view)
+  assert(views.includes(view) || view === '852x393', 'Unknown viewport ' + view)
   const [w, h] = view.split('x').map(Number)
-  const mouse = w === 1440,
+  const mouse = w >= 1200,
     portrait = h > w
-  const side = w === 852 ? 59 : 0
+  const side = w === 844 || w === 852 ? 59 : 0
   const insets = { left: side, right: side, top: portrait ? 59 : 0, bottom: portrait ? 34 : side ? 21 : 0 }
-  const prefix = (webkit ? 'webkit-' : 'chromium-') + view
   await playTest(
     'home-stage',
-    async ({ page, ready, tap, out, resize }) => {
+    forLanguages(insets, async ({ page, tap, out, resize }, lang) => {
+      const prefix = [webkit ? 'webkit' : 'chromium', view, lang].join('-')
       const find = (s) => page.locator(s)
       const hero = (id) => find(`body[data-page=home] #menu[data-hero="${id}"]`).waitFor()
       const idle = () =>
@@ -216,15 +358,24 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
       const checkSelection = async (shown, saved = shown) => {
         await hero(shown)
         assert.equal(await find(center).getAttribute('data-reel-hero'), shown)
-        assert.equal(await find('.hero-copy h2').innerText(), heroes[shown].name[0])
+        assert.equal(await find('.hero-copy h2').innerText(), tr(lang, heroes[shown].name))
         assert.equal(await find('.hero-copy .medallion').count(), 4)
         assert.equal(
           await page.evaluate(() => JSON.parse(localStorage.getItem('milky-honor.preferences.1')).hero),
           saved,
         )
       }
-      const shot = async (name, banner) => {
+      const shot = async (name, banner, turnHero) => {
         const covered = portrait && banner === pill
+        if (turnHero) {
+          await page.waitForFunction((id) => {
+            const actor = window.actor()
+            const root = actor?.children[0]
+            return (
+              root?.name === id && root.userData.sculpted && actor.position.x === 0 && actor.position.y === 0
+            )
+          }, turnHero)
+        }
         await page.evaluate(async () => {
           await document.fonts.ready
           await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
@@ -239,6 +390,7 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
         })
         console.log('Captured', prefix, name)
         if (name === 'scrub') return
+        const margins = turnHero ? await checkTurn(page, turnHero, prefix + '-' + name) : undefined
         const controls = [
           '.home-head .brand',
           ...['rank', 'prep', 'wardrobe'].map((id) => '.tools [data-meta=' + id + ']'),
@@ -254,20 +406,28 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
           '.entry-party [data-act=spectate]',
         ]
         if (banner) controls.push(banner)
+        if (name === 'joycon') controls.push('.utility .pad-badge')
         assert.deepEqual(
-          await page.evaluate(checkLayout, { insets, controls, banner, covered }),
+          await page.evaluate(checkLayout, { insets, controls, banner, covered, margins }),
           [],
           prefix + '-' + name,
         )
+        return margins
       }
 
-      await page.addInitScript(setup, insets)
-      await page.reload()
-      await ready()
       await hero('frog')
       await find('.utility button[data-act=settings][data-phase=guest]').waitFor()
       await page.waitForFunction(() => window.renderer?.info.render.calls > 0 && !!window.actor())
-      assert.equal(await page.evaluate(() => matchMedia('(pointer: fine)').matches), mouse)
+      assert.deepEqual(
+        await page.evaluate(() => [
+          innerWidth,
+          innerHeight,
+          matchMedia('(pointer: fine)').matches,
+          document.documentElement.lang,
+        ]),
+        [w, h, mouse, locales[lang]],
+        prefix,
+      )
       if (!webkit || mouse)
         await page.evaluate(() =>
           window.dispatchEvent(
@@ -279,7 +439,7 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
           ),
         )
       await find(offer).waitFor()
-      await shot('install', offer)
+      await shot('install', offer, 'frog')
 
       // A single guest on the loopback host is enough to get a real ARAM
       // status update. Return to Home while the search is still active.
@@ -300,13 +460,18 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
       await tap('[data-install-dismiss]')
       await find(offer).waitFor({ state: 'hidden' })
 
+      // Check the live header and full turn in every locale. Exercise the
+      // remaining rigs and input paths once per viewport and browser.
+      const full = lang === langs[0]
       const actors = new Set()
-      const roster = ['frog', 'dog', 'cat', 'fish', 'rooster', 'sigma', 'veil', 'mai']
+      const roster = full
+        ? ['frog', 'dog', 'cat', 'fish', 'rooster', 'sigma', 'little', 'veil', 'mai']
+        : ['frog']
       for (const id of roster) {
         if (id !== 'frog') await selectHomeHero(page, id)
         await hero(id)
         await idle()
-        await shot(id)
+        const margins = await shot(id, undefined, id)
         const fit = await page.evaluate(measureHero)
         console.log(prefix, id, fit)
         assert(
@@ -314,14 +479,15 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
           'Hero outside the stage',
         )
         await checkSelection(id)
-        const turn = await checkHomeTurns(page, id, prefix)
         // Dog's tail sets the scale in profile. Check the width swept during
         // the turn as well as the height of the front-facing silhouette.
         if (portrait) {
-          const floor = { frog: 44, veil: 44, dog: 35, mai: 38, cat: 31, fish: 35, rooster: 38, sigma: 35 }
+          const floor = {
+            frog: 44, veil: 44, dog: 35, mai: 38, cat: 31, fish: 35, rooster: 38, sigma: 35, little: 31,
+          }
           assert(fit.height >= floor[id], prefix + ' ' + id + ' too small at ' + fit.height + '%')
           if (id === 'dog') {
-            const [, right, , left] = turn.minMarginsTopRightBottomLeft
+            const [, right, , left] = margins
             const stage = await find('#spot').boundingBox()
             assert(left + right <= stage.width * 0.08, prefix + ' dog should span at least 92% of the stage')
           }
@@ -329,6 +495,7 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
         actors.add(await page.evaluate(() => window.actor().children[0].uuid))
       }
       assert.equal(actors.size, roster.length, 'Every selection mounts a new actor')
+      if (!full) return
       await tap(slot(1))
       await checkSelection('frog')
       await idle()
@@ -458,10 +625,10 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
       await idle()
       await checkLegend(page, '#menu')
       await shot('joycon')
-    },
+    }),
     [w, h],
     webkit,
     accountHost,
-    { mouse },
+    { mouse, softwareCompositing: true },
   )
 }

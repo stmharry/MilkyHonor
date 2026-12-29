@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.14.0 · 2026-12-29
+
+- 全部選單統一採用奶蛙臻享的青玉與黃銅配色。「顯示」移除風格選項，原有存檔與設定保留。
+- 橫向大廳右側由上而下排列「對戰」與「排位賽 S1」，讓英雄有更多轉身空間。直向仍並排，兩種方向都能在下方加入房間或觀戰。
+- All menus now use Naiwa Prestige. The style picker has been removed from Display. Your saves and other settings carry over.
+- Battle sits above Ranked S1 on the right in landscape and on desktop, giving heroes more room to turn. Portrait keeps them side by side. Join Room and Watch sit below both layouts.
+- 全部菜单统一采用奶蛙臻享的青玉和黄铜配色。“显示”移除风格选项，原有存档和设置保留。
+- 横屏大厅右侧从上到下排列“对战”和“排位赛 S1”，让英雄有更多转身空间。竖屏仍并排，两种方向都能在下方加入房间或观战。
+
 ## 2.13.0 · 2026-12-29
 
 - 大廳右上角的頭像與齒輪合併成「帳號與設定」。訪客可改本機暱稱，登入後可在同一頁改名、查看同步狀態。

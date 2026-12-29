@@ -153,7 +153,7 @@ export class Desk {
           : ''
         return `<div class="bd-seat" data-cast-seat>
         ${m && !m.concealed ? this.face(m.hero) : `<i>${icon(room.mode === 'aram' ? 'mid' : lane, 26)}</i>`}
-        <div><small>${seat}${m && !m.concealed ? ' · ' + tr(this.lang, heroes[m.hero].name) : ''}</small>
+        <div><small>${seat}${m && !m.concealed ? `<span> · ${tr(this.lang, heroes[m.hero].name)}</span>` : ''}</small>
         <bdi>${m ? esc(m.name) : t('電腦補位', 'AI fill', '电脑补位')}</bdi></div>${m ? icon(status, 18) : ''}
       </div>`
       })

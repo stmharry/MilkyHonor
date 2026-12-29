@@ -2,7 +2,6 @@
 // MOBILE_WEBKIT=1 selects WebKit. LANGS=en,cn VIEWS=390x844,568x320 SHOTS=... narrows a rerun.
 import assert from 'node:assert/strict'
 import { accountHost } from './account-host.mjs'
-import { chooseField } from './fields.mjs'
 import { openHub } from './match-hub.mjs'
 import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
@@ -10,7 +9,7 @@ import { playTest } from './play-test.mjs'
 assert(!process.env.SITE && !process.env.ROOM_SERVER, 'Pause checks require the local guest fixture')
 const webkit = process.env.MOBILE_WEBKIT === '1'
 const engine = webkit ? 'webkit' : 'chromium'
-const views = ['390x844', '430x932', '844x390', '568x320', '1440x900']
+const views = ['390x844', '430x932', '844x390', '568x320', '1200x720', '1440x900']
 const langs = process.env.LANGS?.split(',') ?? ['tw', 'en', 'cn']
 const sizes = process.env.VIEWS?.split(',') ?? views
 for (const lang of langs) assert(['tw', 'en', 'cn'].includes(lang), 'Unknown language ' + lang)
@@ -39,18 +38,14 @@ function setup(lang) {
   })
 }
 
-function layout(panel, { tab, style, size }) {
+function layout(panel, { tab, lang, size }) {
   const issues = []
   const rail = innerWidth >= 520 && innerWidth > innerHeight
   const nav = panel.querySelector('[role=tablist]')
   const tabs = [...nav.querySelectorAll('[data-settings-tab]')]
   const panes = [...panel.querySelectorAll('[role=tabpanel]')].filter((el) => el.getClientRects().length)
   const active = tabs.filter((el) => el.getAttribute('aria-selected') === 'true')
-  if (
-    innerWidth + 'x' + innerHeight !== size ||
-    (document.documentElement.dataset.uiStyle ?? 'classic') !== style
-  )
-    issues.push('Unexpected viewport or theme')
+  if (innerWidth + 'x' + innerHeight !== size) issues.push('Unexpected viewport')
   if (nav.getAttribute('aria-orientation') !== (rail ? 'vertical' : 'horizontal'))
     issues.push('Wrong tab orientation')
   if (
@@ -61,6 +56,21 @@ function layout(panel, { tab, style, size }) {
   )
     return [...issues, 'Wrong selection or visible panel']
   const pane = panes[0]
+  if (tab === 'display') {
+    const fields = [
+      '[data-quality][role=combobox]',
+      '[data-show-fps][role=switch]',
+      '[data-locale][role=combobox]',
+    ]
+    if (document.fullscreenEnabled) fields.push('[data-full]')
+    if (pane.querySelectorAll('button,input,select,[role=slider]').length !== fields.length)
+      issues.push('Unexpected Display controls')
+    for (const selector of fields)
+      if (!pane.querySelector(selector)?.getClientRects().length)
+        issues.push(['Missing control', selector])
+    if (pane.querySelector('[data-quality]')?.value !== 'battery') issues.push('Wrong quality')
+    if (pane.querySelector('[data-locale]')?.value !== lang) issues.push('Wrong language')
+  }
   const list = nav.getBoundingClientRect()
   const content = pane.getBoundingClientRect()
   if (rail ? list.right > content.left + 1 : list.bottom > content.top + 1)
@@ -108,7 +118,6 @@ for (const mouse of [false, true]) {
       const select = (id) => tap('.preferences [data-settings-tab=' + id + ']')
       const menu = '.mh-duel [data-menu]'
       const clock = page.locator('.mh-score time')
-      const styles = ['classic', 'prestige']
       for (const lang of langs) {
         await resize(844, 390)
         await setHomeLanguage(page, lang)
@@ -123,53 +132,45 @@ for (const mouse of [false, true]) {
         await page.locator(menu).waitFor({ timeout: 60000 })
         await ready()
 
-        // Reuse the Duel across all sizes. The second theme at one size
-        // becomes the first at the next, so each pair needs one live switch.
+        // Reuse the Duel across all sizes.
         for (const size of selected) {
           await resize(...size.split('x').map(Number))
-          for (const style of styles) {
-            const prefix = [engine, style, lang, size].join('-')
-            await tap(menu)
-            await panel.waitFor()
-            const paused = await clock.textContent()
-            assert.deepEqual(await tabs(), sections, prefix)
-            const identity = panel.locator('[data-account-settings], input[maxlength], #prefs-account')
-            assert.equal(await identity.count(), 0, prefix)
-            assert.equal(await page.locator('.rotate-view[open]').count(), 0, prefix)
-            for (const tab of sections) {
-              if (tab !== 'audio') await select(tab)
-              const name = prefix + '-' + tab
-              // On a short phone the menu trigger sits under the new Close
-              // button. Wait out the tap and its 0.965 press scale before
-              // measuring the resting 44 px targets. The record spins forever.
-              await page.waitForFunction(() => {
-                const dialog = document.querySelector('dialog.preferences[open]')
-                return (
-                  dialog &&
-                  !dialog.querySelector('button:active') &&
-                  !dialog.getAnimations({ subtree: true }).some((a) => a.transitionProperty === 'transform')
-                )
-              })
-              await shot(name)
-              assert.deepEqual(await panel.evaluate(layout, { tab, style, size }), [], name)
-            }
-            await tap('.preferences [data-abandon]')
-            await tap('dialog:has([data-leave]) footer [data-dismiss]')
-            await page.locator('[data-leave]').waitFor({ state: 'detached' })
-            assert(
-              await panel.locator('[data-settings-tab=controls][aria-selected=true]').isVisible(),
-              prefix,
-            )
-            assert.equal(await clock.textContent(), paused, prefix)
-            if (style === styles[0]) {
-              await select('display')
-              await chooseField(panel.locator('[data-interface-style]'), styles[1])
-            }
-            await tap('.preferences footer [data-dismiss]')
-            await panel.waitFor({ state: 'detached' })
-            await page.locator(menu).waitFor()
+          const prefix = [engine, lang, size].join('-')
+          await tap(menu)
+          await panel.waitFor()
+          const paused = await clock.textContent()
+          assert.deepEqual(await tabs(), sections, prefix)
+          const identity = panel.locator('[data-account-settings], input[maxlength], #prefs-account')
+          assert.equal(await identity.count(), 0, prefix)
+          assert.equal(await page.locator('.rotate-view[open]').count(), 0, prefix)
+          for (const tab of sections) {
+            if (tab !== 'audio') await select(tab)
+            const name = prefix + '-' + tab
+            // On a short phone the menu trigger sits under the new Close
+            // button. Wait out the tap and its 0.965 press scale before
+            // measuring the resting 44 px targets. The record spins forever.
+            await page.waitForFunction(() => {
+              const dialog = document.querySelector('dialog.preferences[open]')
+              return (
+                dialog &&
+                !dialog.querySelector('button:active') &&
+                !dialog.getAnimations({ subtree: true }).some((a) => a.transitionProperty === 'transform')
+              )
+            })
+            await shot(name)
+            assert.deepEqual(await panel.evaluate(layout, { tab, lang, size }), [], name)
           }
-          styles.reverse()
+          await tap('.preferences [data-abandon]')
+          await tap('dialog:has([data-leave]) footer [data-dismiss]')
+          await page.locator('[data-leave]').waitFor({ state: 'detached' })
+          assert(
+            await panel.locator('[data-settings-tab=controls][aria-selected=true]').isVisible(),
+            prefix,
+          )
+          assert.equal(await clock.textContent(), paused, prefix)
+          await tap('.preferences footer [data-dismiss]')
+          await panel.waitFor({ state: 'detached' })
+          await page.locator(menu).waitFor()
         }
         await resize(844, 390)
         await page.waitForFunction(

@@ -1,15 +1,15 @@
 /* Keep all four descriptions in reading order, with two cards across when
    the safe area allows it. Only the section below the heading scrolls. */
-html[data-ui-style='prestige'] dialog.prompt:has(> section > .skill-row) {
+dialog.prompt:has(> section > .skill-row) {
   width: min(94vw, 54em);
 }
-html[data-ui-style='prestige'] dialog.prompt > section:has(> .skill-row) {
+dialog.prompt > section:has(> .skill-row) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 23em), 1fr));
   gap: var(--pad-sm);
   padding: var(--pad-sm) var(--pad-md) var(--pad-md);
 }
-html[data-ui-style='prestige'] .prompt article.skill-row {
+dialog.prompt.ui-modal article.skill-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-content: start;
@@ -19,21 +19,21 @@ html[data-ui-style='prestige'] .prompt article.skill-row {
   background: var(--ui-header-tint), var(--ui-well);
   clip-path: var(--ui-facet);
 }
-html[data-ui-style='prestige'] .prompt .skill-row > div {
+.prompt .skill-row > div {
   display: contents;
 }
-html[data-ui-style='prestige'] .prompt .skill-row .medallion {
+.prompt .skill-row .medallion {
   background: var(--ui-prestige-rim);
   filter: drop-shadow(0 2px 3px var(--ui-well));
 }
-html[data-ui-style='prestige'] .prompt .skill-row:first-child .medallion {
+.prompt .skill-row:first-child .medallion {
   background: linear-gradient(140deg, var(--ui-paper), var(--ui-jade), var(--ui-well));
 }
-html[data-ui-style='prestige'] .prompt .skill-row .medallion svg {
+.prompt .skill-row .medallion svg {
   background: var(--ui-prestige-glass), var(--ui-well);
   box-shadow: inset 0 0 0 1px var(--ui-well);
 }
-html[data-ui-style='prestige'] .prompt .skill-row p {
+dialog.prompt .skill-row p {
   grid-column: 1 / -1;
   margin: 0;
   padding-top: var(--pad-xs);
@@ -42,15 +42,15 @@ html[data-ui-style='prestige'] .prompt .skill-row p {
 }
 
 /* The same grid is also used in draft. Only frame the family picker. */
-html[data-ui-style='prestige'] .prompt.family .roster-grid button {
+.prompt.family .roster-grid button {
   border-radius: 0;
   background: var(--ui-prestige-glass);
   scroll-margin-top: calc(var(--tap) + 2 * var(--pad-sm));
 }
-html[data-ui-style='prestige'] .prompt.family .roster-grid button:not([data-pad-focus]) {
+.prompt.family .roster-grid button:not([data-pad-focus]) {
   clip-path: var(--ui-facet);
 }
-html[data-ui-style='prestige'] .prompt.family .roster-grid button svg {
+.prompt.family .roster-grid button svg {
   inset: 4px 4px auto auto;
   border-radius: 50%;
   background: var(--ui-well);
@@ -58,13 +58,13 @@ html[data-ui-style='prestige'] .prompt.family .roster-grid button svg {
   color: var(--ui-jade);
   padding: 2px;
 }
-html[data-ui-style='prestige'] .prompt.family .roster-grid strong {
+.prompt.family .roster-grid strong {
   background: var(--ui-prestige-divider) top / 100% 1px no-repeat;
 }
-html[data-ui-style='prestige'] .prompt.family .roster-grid button:is([aria-pressed='true'], :hover) {
+.prompt.family .roster-grid button:is([aria-pressed='true'], :hover) {
   background: var(--ui-pressed);
 }
-html[data-ui-style='prestige'] .prompt.family .roster-grid button[aria-pressed='true']::after {
+.prompt.family .roster-grid button[aria-pressed='true']::after {
   content: '';
   position: absolute;
   inset: 0;

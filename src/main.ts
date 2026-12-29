@@ -25,7 +25,6 @@ import './ui/system.css'
 import './ui/fields.css'
 import './ui/orient.css'
 import { installFields } from './ui/fields.ts'
-import { initInterfaceStyle } from './ui/interface-style.ts'
 import { orient } from './ui/orient.ts'
 import { guardTaps } from './ui/touch.ts'
 import './home.css'
@@ -33,7 +32,6 @@ import './home.css'
 // A login grant is for this navigation only. Consume the hash before
 // background updates, room routing, or any shared links see it.
 let loginReturn = takeAuthReturn(location, history)
-initInterfaceStyle()
 
 // Safari emits dedicated pinch gestures. Leave touch and pointer streams
 // intact so aiming, moving and scrolling can happen at the same time.

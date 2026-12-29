@@ -147,23 +147,31 @@ async function review(lang, sizes, mouse) {
         for (const el of visible(
           '[data-locale] .field-value, [data-play-mode], .rank-level, .entry-copy > span:not(.rank-protection), [data-queue-pill] strong, .ui-close, .ui-google-btn, .ui-btn--hero, .ui-btn--secondary, [data-rematch], [data-back]',
         )) {
-          const r = el.getBoundingClientRect()
           const tag = el.textContent.trim().slice(0, 35) || el.className
           if (
             el.clientWidth &&
             (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
           )
             issues.push(['clipped', tag, el.clientWidth, el.scrollWidth, el.clientHeight, el.scrollHeight])
+          if (el.tagName !== 'BUTTON') continue
+          // On short phones, settings cards scroll under fixed tabs and a footer.
+          const pane = el.closest('.pref-pane')
+          const before = pane?.scrollTop
+          if (pane) el.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+          const r = el.getBoundingClientRect()
+          const area = pane?.getBoundingClientRect()
           if (
-            el.tagName === 'BUTTON' &&
-            (r.width < 43.9 ||
-              r.height < 43.9 ||
-              r.left < -0.2 ||
-              r.right > innerWidth + 0.2 ||
-              r.top < (tall ? 58.8 : -0.2) ||
-              r.bottom > innerHeight - (tall ? 33.8 : -0.2))
+            r.width < 43.9 ||
+            r.height < 43.9 ||
+            r.left < -0.2 ||
+            r.right > innerWidth + 0.2 ||
+            r.top < (tall ? 58.8 : -0.2) ||
+            r.bottom > innerHeight - (tall ? 33.8 : -0.2) ||
+            (area && (r.top < area.top - 1 || r.bottom > area.bottom + 1)) ||
+            (pane && !el.disabled && !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
           )
             issues.push(['target', tag, r.toJSON()])
+          if (pane) pane.scrollTop = before
         }
         return issues
       })
@@ -221,6 +229,8 @@ async function review(lang, sizes, mouse) {
     await hit('[data-queue-cancel]')
     await hit('[data-install-dismiss]')
     await capture('home', '.entry-rank [data-unranked]')
+    await locate('.entry-rank .rank-queue').waitFor()
+    assert(await locate('.rank-level').isHidden())
     await hit(settings)
     await capture(
       'account',
@@ -292,9 +302,12 @@ async function review(lang, sizes, mouse) {
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await capture('rejoin', '.entry-rank:disabled')
     assert((await locate('.entry-rank').innerText()).includes(copy[lang][4]))
+    host.setRankedCount(0)
     host.activeMatch(false)
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await locate('.entry-rank:enabled .rank-protection').waitFor()
+    assert(await locate('.entry-rank .rank-level').isVisible())
+    assert.equal(await locate('.rank-queue').count(), 0)
     assert.equal(await locate('[data-queue-resume]').count(), 0)
   } catch (error) {
     await page.screenshot({ path: join(out, engine + '-' + lang + '-failed.png') }).catch(() => {})
