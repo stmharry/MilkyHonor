@@ -3,6 +3,7 @@ import type { Unit } from './types.ts'
 // Match-owned objects are the identity. A clone, snapshot, or the same id in
 // another match must never inherit the player's switch.
 const active = new WeakSet<Unit>()
+export const BOOST_HASTE = 30
 
 export function setBoost(hero: Unit, enabled: boolean) {
   if (enabled) active.add(hero)

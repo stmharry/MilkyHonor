@@ -134,7 +134,7 @@ Each life has a purchase window. The host latches the first departure, resets th
 
 ### ARAM growth
 
-ARAM heroes spawn at level 3 with a hat count and an empty list of earned augments. The host deals three cards at levels 3, 7, 11 and 15, drawn from 16 silver, 20 gold and 17 prismatic augments. Both gold hands use the same shuffled deck from opposite ends. Skip owned cards, opposite size effects and a second skill-crit effect. Offer Draw Your Sword only to ranged heroes.
+ARAM heroes spawn at level 3 with a hat count and an empty list of earned augments. The host deals three cards at levels 3, 7, 11 and 15, drawn from 16 silver, 22 gold and 19 prismatic augments. Both gold hands use the same shuffled deck from opposite ends. Skip owned cards, opposite size effects and a second skill-crit effect. Offer Draw Your Sword only to ranged heroes.
 
 Each player has two redraws for the match, separate from hero selection. The match seed, seat, round and revision determine the three cards without touching combat RNG. Each redraw advances by three eligible cards. Both redraws and picks carry the level and revision, so delayed actions cannot spend again or choose a new card. The host also validates the pick slot. Only the oldest waiting hand is dealt. `pendingHands` counts it and later unlocked stages. When the player chooses, the following tick deals the next one. Manual hands use the finite sentinel `until = 0` and never expire. A bot receives one second from the deal or takeover. Restoring a human seat cancels the deadline. Repeated takeovers of the same active bot leave the timer alone.
 
@@ -144,6 +144,14 @@ The HUD tracks life transitions every match frame, even without an offer. Death 
 
 The standard buy command pays 500 for `cappa`. Check the map and shop window before the quote. It uses neither an inventory slot nor a team discount. Refresh stats from base values, equipment, upgrades and the entire hat count. Limit the speed bonus to 36%. Keep the cap on rendering separate from simulation. The scene shares instanced geometry for all towers, displays at most 22 hats per head and adds a gold halo above that limit. Anchor each nameplate to the animated hero height, including stance and size modifiers. A hat affects the counter and contrast only.
 
+### Skill Haste and cooldowns
+
+The authoritative cast, prediction and Skills panel use `sim/cooldowns.ts`. Add uncapped common Skill Haste and any points specific to that slot, then divide base seconds by `1 + points / 100`. Only Q and E subtract `stats.flatCdr` after that division. Chalice contributes 0.5 seconds once, Blue 0.4 and Overclock 1. Fresh Q and E casts floor at 0.35 seconds, including Reload. R floors at 10% of its base time, bounded between 1.5 and 2 seconds. A cast keeps its original deadline as buffs change.
+
+Remaining-time refunds can reach zero. Dawn refunds 0.6 seconds on a primary basic hit or 1 second on a critical hit. Mystic Punch refunds 1.25 seconds from all three skills. Axiom Surge refunds 10 seconds from R for each kill or assist. Recast windows keep the full deadline separately, so refunds change both the button and its underlying cooldown once. Secondary damage never retriggers these basic-hit effects.
+
+Common Haste increases passive mana regeneration by 0.5% per point, including Blue and the ARAM Fountain augment. Base replenishment and item procs retain their own amounts. With Haste converts each common point into 0.005 m/s before movement multipliers. Eureka uses the integer part of final AP divided by four. Each primary skill hit on a real enemy hero adds one permanent Windup stack worth two points. Axe grants eight points on direct skill hits against heroes or monsters, refreshing up to 40 for five seconds.
+
 ### Matchmaking and Season 1
 
 Ranked requires an authenticated account. Guests can queue for ARAM and practice offline. `GET /api/ranked/status` publishes queue counts. Only a signed-in player gets their own season state and a rejoin code checked against an active server seat. `GET /api/ranked/leaderboard` returns the first 50 and the caller’s row. Names and hero portraits come from games. Provider information, account IDs and room codes are excluded.
@@ -152,7 +160,9 @@ The host packs parties of one to five into two five-seat teams and minimizes the
 
 After confirmation the same socket enters a private matched room. Ranked turns last 15 seconds. ARAM rolls last 20 seconds. These rooms have no player host controls, boost, spectator, directory or party history entry. The server starts play automatically, retains identities through bot takeover and settles the terminal frame once. An account can reclaim its own ranked seat with `queue:resume`. A retained code alone proves nothing. Season stars, 100-point loss protection, medal and underdog bonuses and the 60-second inactivity rule live on the host.
 
-### Room protocol v15
+### Room protocol v16
+
+- The host, players and TV require 2.15.0 or newer. Both full snapshots and delta patches carry integer `stats.haste`, nonnegative `stats.flatCdr` in seconds and public Windup hit counts. Old peers are rejected before joining. A fogged hero keeps permanent progress and equipment but loses transient bonuses such as Blue, Axe ramp and nearby auras.
 
 - A look carries optional `skin`, `signature`, `recall`, `head`, `face` and `back` IDs. Picks, visible and hidden roster rows, and full and delta snapshots use the same slot checks. An empty slot removes the old piece. When the host assigns a different hero, it clears the previous look until the client submits the new loadout. The socket host drops unverified account-only pieces before routing picks to the queue or room. Only the rendered look travels to other seats and TV. The ledger and online totals remain private.
 

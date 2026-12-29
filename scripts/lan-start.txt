@@ -4,7 +4,7 @@ MacBook Pro · 同桌對戰
 更新至 {{VERSION}}
 請先完成現有對戰，再按 Control+C 關閉舊主機。解壓縮到新資料夾。
 主機重開後，每支手機和觀戰裝置都要重新載入遊戲網頁。
-房間使用通訊協定 v15。請一起更新主機、手機與觀戰頁，2.10.0 以前的版本無法加入。
+房間使用通訊協定 v16。請一起更新主機、手機與觀戰頁，2.15.0 以前的版本無法加入。
 如仍提示版本不符，關閉舊分頁，重新掃描終端機中的 QR 碼。
 區網 IP、Bonjour 與 Tailscale 主機名稱可直接連線。自訂內網網域可設定 MILKY_HOSTS。
 內含十四首配樂與九位英雄的九十三段語音，離線可用。設定中的「英雄語音」與電視播報分開控制。
@@ -54,8 +54,8 @@ MacBook Pro · 同桌對戰
 English quick start
 
 After any active games finish, stop the old host with Control+C. Extract this
-folder separately. Room protocol v15 requires updating the host, phones
-and TV together. Reload every device after restart. Clients older than 2.10.0
+folder separately. Room protocol v16 requires updating the host, phones
+and TV together. Reload every device after restart. Clients older than 2.15.0
 cannot join.
 
 IP addresses, Bonjour and Tailscale names work by default. For a private

@@ -24,6 +24,7 @@ import {
 import { icon } from '../ui/icons.ts'
 import { itemDetails } from '../ui/item-details.ts'
 import { rankCrest } from '../ui/rank-crest.ts'
+import { statText } from '../ui/stat-text.ts'
 import { cosmeticIcon, pin, radar, tint } from './graphics.ts'
 import { rewardHint, seasonRewards } from './season-rewards.ts'
 import {
@@ -64,7 +65,7 @@ const runeNames: Record<Rune, Words> = {
   magic: ['法強 +8', 'AP +8', '法强 +8'],
   health: ['生命 +65', 'HP +65', '生命 +65'],
   speed: ['移速 +0.12 米/秒', 'Speed +0.12 m/s', '移速 +0.12 米/秒'],
-  haste: ['冷卻縮減 +3%', 'Cooldown −3%', '冷却缩减 +3%'],
+  haste: ['技能急速 +8', 'Skill Haste +8', '技能急速 +8'],
   guard: ['物防、魔防 +4', 'Armor & MR +4', '物防、魔防 +4'],
 }
 const runeIcons: Record<Rune, string> = {
@@ -489,7 +490,7 @@ export class Panels {
       this.slot = i
       this.render()
     }
-    const rune = (id: Rune) => icon(runeIcons[id], 22) + w(runeNames[id])
+    const rune = (id: Rune) => icon(runeIcons[id], 22) + `<span>${statText(w(runeNames[id]))}</span>`
     if (this.secondary) {
       const presetList = presets
         .map((p, i) =>

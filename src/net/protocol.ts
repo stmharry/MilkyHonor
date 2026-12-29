@@ -5,8 +5,8 @@ import type { Delay, Timeline } from '../broadcast/types.ts'
 import type { QueueCommand, QueueReply } from './queue-types.ts'
 import { checkEvents, checkHeader, checkQueueReply, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v15 requires 2.10.0 or newer. ARAM adds public stacks and revisioned private hands.
-export const VERSION = 15
+// v16 requires 2.15.0 or newer. Stats carry integer Skill Haste and flat Q/E seconds.
+export const VERSION = 16
 export type Command =
   | QueueCommand
   | { type: 'spectate'; code?: string; delay?: Delay }
@@ -93,6 +93,7 @@ export const frequent = [
   'xp',
   'end',
   'augmentStacks',
+  'stats',
 ] as const
 export const unitColumns = [
   'x',
@@ -176,7 +177,9 @@ const stats = [
   'percentMagicPen',
   'tenacity',
   'regen',
+  'flatCdr',
 ] as const satisfies readonly (keyof Stats)[]
+export const statsLayoutComplete: Exclude<keyof Stats, (typeof stats)[number]> extends never ? true : never = true
 const score = [
   'kills',
   'deaths',

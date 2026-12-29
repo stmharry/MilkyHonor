@@ -152,6 +152,35 @@ function draftSeat(t: TestContext) {
   return { b, u, update, offer, redraw, draft, menus, recap, flags, sounds, sent, reroll, label, key, root }
 }
 
+test('compact haste cards show distinct sigils and localized, colored gains and refunds', (t) => {
+  const { b, u, offer, update, root } = draftSeat(t)
+  for (const lang of ['tw', 'en', 'cn'] as const) {
+    b.lang = lang
+    const paths = new Set<string>()
+    for (const round of [1, 3]) {
+      offer(round)
+      u.offer!.choices =
+        round === 1 ? ['windup', 'axiomSurge', 'micro'] : ['overclock', 'mysticPunch', 'eureka']
+      assert.equal(update(1), 'open')
+      const highlights = [...root.innerHTML.matchAll(/<small>(.*?)<\/small>/g)].map((m) => m[1])
+      const gains = round === 1 ? [['+2'], ['+60', '−10']] : [['+40', '−1'], ['1.25'], ['+1']]
+      for (const [i, values] of gains.entries()) {
+        const tones = [...highlights[i].matchAll(/data-stat="haste">([^<]+)</g)].map((m) => m[1]).join(' ')
+        for (const value of values) assert.ok(tones.includes(value), highlights[i])
+        assert.match(tones, { tw: /急速|冷卻/, en: /haste|CD/, cn: /急速|冷却/ }[lang])
+      }
+      if (round === 3) {
+        assert.match(highlights[2], /data-stat="ap">4 (AP|法強|法强)</)
+        assert.doesNotMatch(highlights[1], /18%/)
+      }
+      for (const [, path] of root.innerHTML.matchAll(/class="ma-sigil"[^>]*><path d="(M[^"]+)"/g)) {
+        paths.add(path)
+      }
+    }
+    assert.equal(paths.size, 6)
+  }
+})
+
 test('death opens a pending hand and respawn keeps the same cards selectable without another cue', (t) => {
   const { u, update, offer, draft, flags, sounds, sent } = draftSeat(t)
   offer()

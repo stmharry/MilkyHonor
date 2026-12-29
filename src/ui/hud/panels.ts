@@ -1,6 +1,7 @@
 import { paintLoadout } from '../bridge-art.ts'
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
+import { skillCooldown } from '../../sim/cooldowns.ts'
 import { heroes } from '../../sim/heroes.ts'
 import { items } from '../../sim/items.ts'
 import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN } from '../../sim/rules.ts'
@@ -8,7 +9,7 @@ import type { Frame, Unit } from '../../sim/types.ts'
 import { icon } from '../icons.ts'
 import { lanes } from '../words.ts'
 import { statText } from '../stat-text.ts'
-import { liveStats } from './live-stats.ts'
+import { bindStats, liveStats } from './live-stats.ts'
 import { bindBounty, bountyBadge } from './events.ts'
 import { displayName, escapeText, label, portrait } from './markup.ts'
 
@@ -39,11 +40,30 @@ export function skills(b: Bridge) {
         const s = h.skills[i - 1]
         return `<section>${icon(h.id + '-' + (i === 0 ? 'p' : i - 1), 46)}
         <div><b>${tr(l, sk.name)}</b>
-          <small>${!s ? tx(l, '被動', 'Passive', '被动') : `${icon('clock', 14)}${s.cd}s · ${statText(`${s.cost} MP`)}`}</small>
+          <small>${!s ? tx(l, '被動', 'Passive', '被动') : `${icon('clock', 14)}<span data-skill-cd="${i - 1}" data-stat="haste" class="ui-stat-text"></span> · ${statText(`${s.cost} MP`)}`}</small>
           <p>${statText(tr(l, sk.desc))}</p>
         </div></section>`
       })
       .join('')}</div>`
+}
+
+// Keep the three fresh-cast times live while the sheet is open. Recasts
+// and random refunds change the active wheel, not these baseline times.
+export function bindSkills(root: HTMLElement) {
+  const stats = bindStats(root)
+  const slots = ([0, 1, 2] as const).map(slot => ({
+    slot, node: root.querySelector<HTMLElement>(`[data-skill-cd="${slot}"]`)!, last: NaN,
+  }))
+  return (u: Unit) => {
+    stats(u.stats)
+    for (const cell of slots) {
+      const { slot } = cell
+      const seconds = skillCooldown(u, slot, heroes[u.hero!].skills[slot].cd)
+      if (seconds === cell.last) continue
+      cell.last = seconds
+      label(cell.node, Number(seconds.toFixed(2)) + 's')
+    }
+  }
 }
 
 export function scoreboard(b: Bridge) {

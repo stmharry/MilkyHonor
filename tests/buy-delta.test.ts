@@ -3,7 +3,8 @@ import test from 'node:test'
 import { Snapshots } from '../server/snapshots.ts'
 import { decodeReply, encodeReply } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
-import { buy } from '../src/sim/items.ts'
+import { buy, items, swap } from '../src/sim/items.ts'
+import { updateAuras } from '../src/sim/items/modifiers.ts'
 import { arenas } from '../src/sim/maps.ts'
 import type { Stats, Unit } from '../src/sim/types.ts'
 import { refresh, unit } from '../src/sim/units.ts'
@@ -17,13 +18,14 @@ function shopper(...items: string[]) {
   return u
 }
 
-function checkPurchase(u: Unit, id: string) {
+function checkPurchase(u: Unit, id: string, replace?: { index: number; from: string }) {
   const original = structuredClone(u)
-  const result = buyDelta(u, id)
+  const result = buyDelta(u, id, replace)
   assert.deepEqual(u, original)
   original.gold = 10000
-  assert.ok(buy(original, id))
+  assert.ok(replace ? swap(original, replace.index, replace.from, id) : buy(original, id))
   refresh(original)
+  updateAuras([original])
   for (const key of Object.keys(u.stats) as (keyof Stats)[]) {
     const value = (s: Stats) => (key === 'interval' ? 1 / s.interval : s[key])
     const expected = value(original.stats) - value(u.stats)
@@ -51,9 +53,67 @@ test('attack rate, crit damage, boots and magic penetration use effective units'
   assert.ok(Math.abs(checkPurchase(shopper('pearl', 'pearl'), 'edge').critDamage! - 0.33) < 1e-9)
 })
 
+test('haste stays uncapped and upgrades deduct components separately from unique flat seconds', () => {
+  const u = shopper('chalice', 'chalice', 'heart')
+  assert.equal(u.stats.haste, 100)
+  assert.equal(u.stats.flatCdr, 0.5)
+  assert.deepEqual(checkPurchase(u, 'timer'), { haste: 8 })
+  assert.equal(checkPurchase(u, 'chalice').flatCdr, undefined)
+  assert.equal(checkPurchase(shopper('timer', 'page'), 'kettle').haste, 2)
+  const upgrade = checkPurchase(shopper('timer', 'notes', 'bun'), 'chalice')
+  assert.equal(upgrade.haste, 27)
+  assert.equal(upgrade.flatCdr, 0.5)
+})
+
+test('Eureka floors each final AP total before comparing haste and movement speed', () => {
+  const u = shopper('notes', 'notes', 'page')
+  u.hats = 0
+  u.augments = ['eureka', 'withHaste']
+  refresh(u)
+  const cap = checkPurchase(u, 'cap')
+  // 115 AP becomes 141.45. Flooring the difference would lose a point.
+  assert.equal(u.stats.haste, 28)
+  assert.equal(cap.haste, 7)
+  assert.ok(Math.abs(cap.speed! - 0.035) < 1e-9)
+})
+
+test('Polar adds its own aura once, net of the whisk, alongside three haste runes', () => {
+  const u = shopper('whisk')
+  u.runes = ['haste', 'haste', 'haste']
+  refresh(u)
+  assert.equal(u.stats.haste, 24)
+  const polar = checkPurchase(u, 'polar')
+  assert.equal(polar.haste, 15)
+  assert.ok(Math.abs(polar.interval! - 0.06 / shopper().stats.interval) < 1e-9)
+
+  const ally = shopper('polar')
+  ally.id = 2
+  updateAuras([ally, u])
+  assert.equal(u.stats.haste, 39)
+  const overlap = buyDelta(u, 'polar')
+  assert.equal(overlap.haste, undefined)
+  assert.ok(Math.abs(overlap.interval! + 0.09 / shopper().stats.interval) < 1e-9)
+  u.hp = 0
+  updateAuras([ally, u])
+  assert.equal(checkPurchase(u, 'polar').haste, undefined)
+})
+
+test('atomic swaps account for consumed parts and remove only the sold item’s live effects', () => {
+  const u = shopper('bun', 'axe', 'chalice', 'grip', 'polar', 'knife')
+  u.buffs.ramp = { source: u.id, value: 40, until: 5 }
+  refresh(u)
+  updateAuras([u])
+  const axe = checkPurchase(u, 'shell', { index: 1, from: 'axe' })
+  assert.equal(axe.haste, -40 - (items.axe.bonus.haste ?? 0))
+  assert.equal(axe.flatCdr, undefined)
+  const chalice = checkPurchase(u, 'shell', { index: 2, from: 'chalice' })
+  assert.equal(chalice.haste, -35)
+  assert.equal(chalice.flatCdr, -0.5)
+  assert.equal(checkPurchase(u, 'shell', { index: 4, from: 'polar' }).haste, -15)
+  assert.deepEqual(buyDelta(u, 'shell', { index: 1, from: 'chalice' }), {})
+})
+
 test('caps limit gains and suppress unchanged stats and duplicate unique bonuses', () => {
-  const haste = checkPurchase(shopper('chalice', 'chalice', 'heart'), 'timer')
-  assert.ok(Math.abs(haste.haste! - 0.02) < 1e-9)
   assert.deepEqual(checkPurchase(shopper('edge', 'edge', 'edge', 'edge', 'edge'), 'edge'), { ad: 56 })
   assert.deepEqual(checkPurchase(shopper('drinker', 'drinker', 'drinker'), 'straw'), {})
   assert.equal(
@@ -109,11 +169,14 @@ test('rounded online player sheets retain runes and locks and introduce no spuri
   const game = new Game({
     mode: 'duel',
     difficulty: 'easy',
-    players: [{ team: 0, lane: 'mid', name: 'P1', hero: 'frog', spell: 'flash', runes: ['magic', 'haste'] }],
+    players: [
+      { team: 0, lane: 'mid', name: 'P1', hero: 'frog', spell: 'flash', runes: ['magic', 'haste', 'haste'] },
+    ],
   })
   const u = game.world.roster[0]
   u.level = 8
-  u.items = ['whisk', 'prophecy']
+  u.items = ['whisk', 'prophecy', 'axe', 'chalice', 'notes', 'notes']
+  u.buffs.ramp = { source: u.id, value: 24, until: 5 }
   u.state.shellUses = 2
   refresh(u)
   const history = new Snapshots()
@@ -123,6 +186,10 @@ test('rounded online player sheets retain runes and locks and introduce no spuri
   const player = reply.frame.roster.find((hero) => hero.id === u.id)!
   assert.notEqual(player.stats.interval, u.stats.interval)
   assert.deepEqual(player.runes, u.runes)
-  assert.deepEqual(buyDelta(player, 'shell'), {})
+  assert.equal(player.stats.haste, u.stats.haste)
+  assert.equal(player.stats.flatCdr, 0.5)
+  const replace = { index: 2, from: 'axe' }
+  assert.deepEqual(buyDelta(player, 'stasis', replace), checkPurchase(u, 'stasis', replace))
+  assert.deepEqual(buyDelta(player, 'shell', replace), {})
   assert.deepEqual(buyDelta(player, 'cap'), checkPurchase(u, 'cap'))
 })

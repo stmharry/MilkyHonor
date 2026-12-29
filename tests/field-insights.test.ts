@@ -182,7 +182,6 @@ test('Prismatic calls explain the chosen card briefly without reading the hand o
       ['curse', tr(l, ['三層', 'Three curse stacks', '三层'])],
       ['conduit', tr(l, ['每燒', 'burn tick', '每烧'])],
       ['goliath', '45%'],
-      ['mysticPunch', '18%'],
       ['gauntlet', '155%'],
       ['glassCannon', '28%'],
       ['drawSword', '2.4'],
@@ -204,6 +203,52 @@ test('Prismatic calls explain the chosen card briefly without reading the hand o
     const dry = at(101, 3, true, 'deadpan')
     check(dry, 'augment', tr(l, ['保險', 'warranty', '保险']))
     assert.equal(dry?.mood, 'dry')
+  }
+})
+
+test('haste picks explain their timing in all three languages and have distinct deadpan calls', () => {
+  for (const l of languages) {
+    for (const [card, ...facts] of [
+      ['overclock', '40', tr(l, ['各少等一秒', 'second off the first two', '各少等一秒'])],
+      ['mysticPunch', '1.25', tr(l, ['三招', 'all three skills', '三招'])],
+      ['eureka', tr(l, ['4 點', '4 points of ability power', '4 点']), '1'],
+      ['windup', '2', tr(l, ['敵方英雄', 'enemy hero', '敌方英雄'])],
+      ['axiomSurge', '60', '10', tr(l, ['助攻', 'assists', '助攻'])],
+    ] as const) {
+      const lines = new Set<string>()
+      for (const style of ['analyst', 'deadpan'] as const) {
+        const { a, at } = desk('aram', l)
+        for (const key of ['offer', 'rerolls'])
+          Object.defineProperty(a, key, { get: () => assert.fail('private draft') })
+        at(100)
+        a.augments = [card]
+        const call = at(101, 3, true, style)!
+        check(call, 'augment', 'Kai', tr(l, augments[card].name))
+        if (style === 'analyst') check(call, 'augment', ...facts)
+        assert.doesNotMatch(call.spoken!, /18%/)
+        assert.ok(call.spoken!.length > call.body.length && call.spoken!.length <= 130)
+        lines.add(call.spoken!)
+      }
+      assert.equal(lines.size, 2)
+    }
+  }
+})
+
+test('Windup announces actual public hits and twice that much permanent Skill Haste', () => {
+  for (const l of languages) {
+    const { a, at, advance } = desk('aram', l)
+    a.augments = ['windup']
+    a.augmentStacks = { windup: 9 }
+    at(100)
+    const name = tr(l, augments.windup.name)
+    const haste = tr(l, ['技能急速', 'Skill Haste', '技能急速'])
+    a.augmentStacks.windup = 10
+    check(at(101), 'stacks', name, '10', '20', haste)
+    advance(11)
+    a.augmentStacks.windup = 27
+    check(at(113), 'stacks', name, '27', '54', haste)
+    a.augmentStacks.windup++
+    advance(13)
   }
 })
 

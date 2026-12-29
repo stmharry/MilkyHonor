@@ -95,6 +95,12 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 
 ## 出裝方案 · Equipment
 
+**技能急速**　技能急速沒有上限。以冷卻 8 秒的 Q 為例，總計 100 點時變 4 秒。若這套裝備包含奶蛙添飯碗，再扣掉固定的 0.5 秒，剩下 3.5 秒。每點急速也讓被動回魔提高 0.5%。點技能資訊看各招冷卻。
+
+**Skill Haste** has no cap. At 100 total points an 8-second Q takes 4 seconds. If that build includes Milky Frog’s Rice Bowl, its flat reduction brings Q down to 3.5 seconds. Each point also adds 0.5% passive mana regeneration. Open Skills to see the current time for each ability.
+
+**技能急速**　技能急速没有上限。以冷却 8 秒的 Q 为例，总计 100 点时变 4 秒。若这套装备包含奶蛙添饭碗，再扣除固定的 0.5 秒，剩下 3.5 秒。每点急速也让被动回蓝提高 0.5%。点技能信息查看各招冷却。
+
 67 件成裝共用原有的 17 件配件。點英雄下方的裝備列，或到 **備戰 → 出裝** 選四套方案之一。想邊打邊回血就選「高吸血續航」。敵人太會回血時，切換到「斷療」。自己排過的六件裝備會保留在「自訂」。
 
 經典模式換路時，推薦方案會配合分路調整打野或遊走裝，自訂的六件照舊。普攻與技能吸血各以 55% 為限，打小兵、野怪或分身只有四成效果。想清兵可選滾燙熱奶烤爐，想在敵人身旁久戰則選吸血防裝。詳見[裝備數值與實測](docs/equipment.md)。
@@ -280,7 +286,7 @@ Allies see markers and hear cues in their own client. The opposing team cannot r
 
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v15. Rooms require 2.10.0 or newer. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v16. Rooms require 2.15.0 or newer. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 

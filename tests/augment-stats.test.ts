@@ -195,17 +195,35 @@ test('Symphony caps speed and force at twelve and grants reach and both vamp rat
   near(u.stats.spellVamp, VAMP_CAP)
 })
 
-test('With Haste converts capped cooldown reduction and global Micro haste, excluding slot haste', () => {
+test('With Haste adds 0.005 m/s per common Haste point including Micro but excluding Bread', () => {
   const u = hero()
   const base = u.stats
   u.augments = ['withHaste', 'micro', 'breadQ', 'breadE']
   u.items = ['timer']
   refresh(u)
-  near(u.stats.speed, (base.speed + (4 / 0.96 + 35) * 0.005) * 1.2)
+  assert.equal(u.stats.haste, 8 + 35)
+  near(u.stats.speed, (base.speed + 43 * 0.005) * 1.2)
   u.items = ['chalice', 'chalice', 'chalice', 'timer']
   refresh(u)
-  near(u.stats.haste, 0.45)
-  near(u.stats.speed, (base.speed + (45 / 0.55 + 35) * 0.005) * 1.2)
+  assert.equal(u.stats.haste, 3 * 35 + 8 + 35)
+  near(u.stats.flatCdr, 0.5)
+  near(u.stats.speed, (base.speed + 148 * 0.005) * 1.2)
+})
+
+test('Eureka floors a quarter of final AP after Cap and Goliath before With Haste converts it', () => {
+  const u = hero('bottle')
+  const base = u.stats
+  u.items = ['cap']
+  u.augments = ['eureka', 'goliath', 'evil', 'withHaste']
+  for (const evil of [1, 10, 0]) {
+    u.augmentStacks = { evil }
+    refresh(u)
+    const ap = (96 + 3 * evil) * 1.23 * 1.2
+    const haste = Math.floor(ap / 4)
+    near(u.stats.ap, ap)
+    assert.equal(u.stats.haste, haste)
+    near(u.stats.speed, base.speed + haste * 0.005)
+  }
 })
 
 test('Tap Dancer converts all final sheet speed above base, even between attack streaks', () => {

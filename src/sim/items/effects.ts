@@ -1,3 +1,4 @@
+import { refund } from '../cooldowns.ts'
 import type { Context, Hit } from '../kit.ts'
 import type { Unit } from '../types.ts'
 import { items } from './catalog.ts'
@@ -77,6 +78,7 @@ export function itemHit(c: Context, target: Unit, amount: number, hit: Hit): voi
   const { ad, ap } = u.stats
 
   if (hit.basic) {
+    if (gear.includes('dawn')) refund(c, 1, hit.crit ? 1 : .6)
     if (gear.includes('volt')) {
       u.state.volt = ((u.state.volt ?? 0) + 1) % 3
       if (!u.state.volt) {
@@ -100,6 +102,11 @@ export function itemHit(c: Context, target: Unit, amount: number, hit: Hit): voi
   }
 
   if (!hit.skill) return
+  if (gear.includes('axe') && (target.kind === 'hero' || target.team === 2)) {
+    const ramp = u.buffs.ramp
+    const current = ramp && ramp.until > now ? ramp.value : 0
+    c.buff(u, 'ramp', 5, Math.min(40, current + 8))
+  }
   if (gear.includes('echo') && ready(u, 'echoAt', now, 5)) {
     c.fx('item-echo', target, 2.8)
     for (const t of c.enemies(target, 2.8)) {

@@ -42,14 +42,87 @@ test('guardians distinguish enemy immobilization from a self-root and value ally
   assert.notEqual(pick(seat('cat'), hand, 'guardian'), 'slap')
 })
 
-test('a skirmisher needs haste to convert, including haste from Micro', () => {
+test('With Haste values global haste and future Windup stacks, but not Q or R haste', () => {
   const u = seat('cat')
   u.level = 11
   u.build = []
-  const hand: Augment[] = ['withHaste', 'bomber', 'overdrive']
+  const hand: Augment[] = ['withHaste', 'bomber', 'chain']
   assert.equal(pick(u, hand, 'skirmisher'), 'bomber')
-  u.augments = ['drift', 'micro']
+  u.augments = ['breadQ', 'overdrive']
+  refresh(u)
+  assert.equal(pick(u, hand, 'skirmisher'), 'bomber')
+  u.stats.haste = 24
+  assert.equal(pick(u, hand, 'skirmisher'), 'bomber')
+  u.stats.haste = 25
   assert.equal(pick(u, hand, 'skirmisher'), 'withHaste')
+  u.stats.haste = 0
+  u.build = ['pedals', 'volt', 'heart']
+  assert.equal(pick(u, hand, 'skirmisher'), 'bomber')
+  u.build = ['volt', 'heart']
+  assert.equal(pick(u, hand, 'skirmisher'), 'withHaste')
+  u.build = []
+  for (const id of ['micro', 'windup'] as const) {
+    u.augments = ['drift', id]
+    refresh(u)
+    assert.equal(pick(u, hand, 'skirmisher'), 'withHaste')
+  }
+})
+
+test('Windup rewards repeated skill hits and an earlier With Haste pick', () => {
+  const soy = seat('soy')
+  soy.level = 7
+  assert.equal(pick(soy, ['spellwake', 'overdrive', 'windup'], 'tactician'), 'windup')
+  const u = seat('cat')
+  u.level = 11
+  u.augments = ['drift', 'withHaste']
+  assert.equal(pick(u, ['bomber', 'windup', 'surge']), 'windup')
+})
+
+test('Axiom Surge rewards long ultimates and takedowns including assists', () => {
+  const hand: Augment[] = ['last', 'axiomSurge', 'chain']
+  const egg = seat('egg')
+  egg.level = 7
+  assert.equal(pick(egg, hand), 'axiomSurge')
+  const u = seat('cat')
+  u.level = 7
+  assert.equal(pick(u, hand), 'last')
+  u.score.assists = 3
+  assert.equal(pick(u, hand), 'axiomSurge')
+  u.score.assists = 0
+  u.augments = ['exec']
+  assert.equal(pick(u, ['chain', 'axiomSurge', 'bomber'], 'skirmisher'), 'axiomSurge')
+})
+
+test('Eureka needs enough AP in reach to beat Overclock on a Bread build', () => {
+  const u = seat('soy')
+  u.level = 15
+  u.augments = ['breadQ', 'spellwake', 'micro']
+  u.build = ['pedals', 'tome', 'cap']
+  refresh(u)
+  const hand: Augment[] = ['reload', 'eureka', 'overclock']
+  assert.equal(pick(u, hand, 'tactician'), 'overclock')
+  u.items = ['pedals']
+  refresh(u)
+  assert.equal(pick(u, hand, 'tactician'), 'eureka')
+  u.items = ['tome', 'cap']
+  u.build = []
+  refresh(u)
+  assert.equal(pick(u, [...hand].reverse(), 'tactician'), 'eureka')
+})
+
+test('Mystic Punch values attack speed and weaving on a caster build', () => {
+  const u = seat('soy')
+  u.level = 15
+  u.build = []
+  const hand: Augment[] = ['comet', 'mysticPunch', 'blood']
+  assert.equal(pick(u, hand), 'comet')
+  u.build = ['goldblade']
+  assert.equal(pick(u, hand), 'mysticPunch')
+  u.build = ['dawn', 'tome']
+  assert.equal(pick(u, ['conduit', 'mysticPunch', 'blood']), 'mysticPunch')
+  u.build = []
+  u.augments = ['fountain', 'duality', 'marksmage']
+  assert.equal(pick(u, hand), 'mysticPunch')
 })
 
 test('Marksmage looks only two purchases ahead and recognizes AP from another card', () => {

@@ -1,5 +1,6 @@
 import { augmentIds, augments, choiceDeadline, compatible, deal, has, stages, type Augment } from './augments.ts'
-import { refund, takedownGrowth } from './bridge-growth.ts'
+import { takedownGrowth } from './bridge-growth.ts'
+import { refund } from './cooldowns.ts'
 import { roll, type BotStyle } from './bots/style.ts'
 import { items, type Item } from './items/catalog.ts'
 import { heroes } from './heroes.ts'
@@ -89,6 +90,7 @@ const favorites: Readonly<Record<Augment, BotStyle['archetype']>> = {
   surge: 'skirmisher',
   giantSlayer: 'skirmisher',
   withHaste: 'skirmisher',
+  axiomSurge: 'skirmisher',
   refill: 'skirmisher',
   glassCannon: 'skirmisher',
   dashing: 'skirmisher',
@@ -97,6 +99,9 @@ const favorites: Readonly<Record<Augment, BotStyle['archetype']>> = {
   mindMatter: 'tactician',
   breadQ: 'tactician',
   overdrive: 'tactician',
+  windup: 'tactician',
+  overclock: 'tactician',
+  eureka: 'tactician',
   evil: 'tactician',
   spellwake: 'tactician',
   reload: 'tactician',
@@ -113,12 +118,15 @@ export function preferred(u: Unit, role: ClassId, style?: BotStyle): Slot {
   // next two purchases in its own build, including during a takeover.
   const next = u.build.filter((item) => !u.items.includes(item)).slice(0, 2)
   const plans = (stat: keyof Item['bonus']) => next.some((item) => items[item]?.bonus[stat])
+  const projected = (stat: 'ap' | 'haste') =>
+    next.reduce((total, item) => total + (items[item]?.bonus[stat] ?? 0), s[stat])
   const is = (...ids: HeroId[]) => ids.includes(hero.id)
   const fast = s.interval < hero.interval * 0.75 || plans('attackSpeed') || has(u, 'deft') || has(u, 'tempo')
   const mobile = hero.skills.some((skill) => skill.aim === 'dash')
   const attacks = role === 'marksman' || role === 'fighter' || fast
   const power = s.ap >= 60 || plans('ap') || has(u, 'evil') || has(u, 'duality')
   const health = has(u, 'tankEngine') || has(u, 'colossus') || has(u, 'celestial') || has(u, 'vitality')
+  const bread = has(u, 'breadQ') || has(u, 'breadE')
   const utility = role === 'tank' || role === 'support'
   // Role fit is worth four, a personality preference three and synergy one.
   // A card that cannot pay off scores below zero even for its biggest fan.
@@ -157,7 +165,7 @@ export function preferred(u: Unit, role: ClassId, style?: BotStyle): Slot {
       case 'goliath':
         return natural + (health || has(u, 'rabble') || has(u, 'firstAid') ? 1 : 0)
       case 'rabble':
-        return natural + (health || has(u, 'breadQ') || has(u, 'breadE') ? 1 : 0)
+        return natural + (health || bread ? 1 : 0)
       case 'celestial':
         return utility ? 5 : 0
       case 'giantSlayer':
@@ -168,9 +176,34 @@ export function preferred(u: Unit, role: ClassId, style?: BotStyle): Slot {
         // Don't throw away a range investment or force a caster into melee.
         if (hero.range < 4 || hero.magic || has(u, 'scoped')) return -2
         return style?.archetype === 'brawler' && (health || mobile) ? 5 : 1
-      case 'withHaste':
-        if (has(u, 'micro') || s.haste >= 0.2) return 6
-        return plans('haste') || s.haste ? natural : -1
+      case 'withHaste': {
+        // 25 global haste gives the former 20% cooldown reduction. Slot
+        // bonuses and flat refunds never contribute to movement speed.
+        const haste = projected('haste')
+        if (haste >= 25 || has(u, 'windup')) return 6
+        return haste ? 2 : -1
+      }
+      case 'micro':
+        return has(u, 'withHaste') ? 6 : natural
+      case 'windup':
+        // Each pulse of a damaging zone or multi-hit cast can earn a stack.
+        if (is('soy', 'bottle', 'mouse', 'mai') || has(u, 'withHaste')) return 6
+        return natural + (bread || has(u, 'evil') || has(u, 'micro') ? 1 : 0)
+      case 'axiomSurge':
+        if (has(u, 'exec') || has(u, 'overdrive') || u.score.kills + u.score.assists >= 3) return 6
+        return hero.skills[2].cd >= 34 ? 5 : natural
+      case 'overclock':
+        // A flat second matters most on already short Q/E timers.
+        if (bread || s.flatCdr || has(u, 'withHaste') || has(u, 'rabble') || has(u, 'spellwake')) return 6
+        return natural + (Math.min(hero.skills[0].cd, hero.skills[1].cd) <= 6 ? 1 : 0)
+      case 'eureka': {
+        const haste = Math.floor(projected('ap') / 4)
+        // Match Overclock's global bonus before betting on AP alone.
+        if (haste >= 60) return 7
+        if (haste >= 40) return has(u, 'evil') || has(u, 'withHaste') ? 6 : 5
+        if (has(u, 'evil') || (fast && has(u, 'duality'))) return natural
+        return haste ? 1 : -1
+      }
       case 'dashing':
         return natural + (mobile ? 1 : 0)
       case 'curse':
@@ -193,8 +226,10 @@ export function preferred(u: Unit, role: ClassId, style?: BotStyle): Slot {
       case 'deft':
       case 'scoped':
       case 'symphony':
-      case 'mysticPunch':
         return natural + (fast ? 1 : 0)
+      case 'mysticPunch':
+        if (u.items.includes('dawn') || next.includes('dawn') || has(u, 'duality') || has(u, 'marksmage')) return 6
+        return fast ? 5 : natural
       default:
         return natural
     }

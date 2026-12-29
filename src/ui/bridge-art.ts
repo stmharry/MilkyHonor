@@ -92,6 +92,8 @@ function stackStat(id: Augment, count: number, value: number) {
       return 'ad'
     case 'tapDancer':
       return 'ms'
+    case 'windup':
+      return 'haste'
   }
 }
 
@@ -117,6 +119,8 @@ function bonus(id: Augment, n: number, value: number, l: Lang) {
       return stat(15 * n, tx(l, '法力', 'MP')) + ' · ' + hp(value * 0.06)
     case 'evil':
       return ap(3 * n)
+    case 'windup':
+      return stat(2 * n, tx(l, '技能急速', 'Skill Haste'))
     case 'duality':
       return ad(6 * (n - value)) + ' · ' + ap(10 * value)
     case 'siphon':

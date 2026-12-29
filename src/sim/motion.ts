@@ -1,4 +1,5 @@
-import { boosted } from './boost.ts'
+import { BOOST_HASTE, boosted } from './boost.ts'
+import { extraHasteSpeed } from './bridge-stats.ts'
 import type { Unit } from './types.ts'
 
 /** A short follow-through gives melee heroes a window to close the gap.
@@ -11,8 +12,9 @@ export function moveSpeed(u: Unit, now: number, enabled = boosted(u)) {
   const gear = (active('sunbow') ? .25 : 0) + (active('shadow') ? .10 : 0) +
     (active('fiery') ? .25 : 0) + (active('fang') ? .10 : 0) +
     (active('sprint') && u.items.includes('sprint') ? .18 : 0)
+  const speed = u.stats.speed + (enabled ? extraHasteSpeed(u, BOOST_HASTE) : 0)
   const normal =
-    u.stats.speed * (1 + gear) *
+    speed * (1 + gear) *
     (1 + (haste && haste.until > now ? haste.value : 0)) *
     Math.max(0.2, 1 - (slow && slow.until > now ? slow.value : 0))
   const firing =

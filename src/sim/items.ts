@@ -228,9 +228,15 @@ export function equip(u: Unit, stats: Stats): void {
   if (u.buffs.twilight) stats.magicPen += 4 * u.buffs.twilight.value
   if (u.buffs.nectar && u.items.includes('nectar')) stats.spellVamp += .02 * u.buffs.nectar.value
   if (u.buffs.shadow) attackSpeed += u.buffs.shadow.value
+  if (u.items.includes('chalice')) stats.flatCdr += .5
+  if (u.buffs.blue) {
+    stats.haste += 25
+    stats.flatCdr += .4
+  }
+  if (u.buffs.ramp && u.items.includes('axe')) stats.haste += u.buffs.ramp.value
   if (u.buffs.polar) {
     attackSpeed += .15
-    stats.haste += .06
+    stats.haste += 15
   }
   if (u.buffs.banner) {
     stats.armor += 18

@@ -5,7 +5,7 @@ import { Snapshots } from '../server/snapshots.ts'
 import { Tape } from '../server/tape.ts'
 import { validate } from '../server/validation.ts'
 import { planAction } from '../src/net/plan-action.ts'
-import { decodeReply, encodeReply, expand, VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeReply, expand, frequent, packField, unitColumns, VERSION } from '../src/net/protocol.ts'
 import { checkUnit } from '../src/net/wire.ts'
 import { Game } from '../src/sim/game.ts'
 import type { Action, Frame, PickConfig, Unit } from '../src/sim/types.ts'
@@ -25,11 +25,20 @@ function loadout(u: Unit) {
   u.rerolls = 0
 }
 
-test('v15 accepts only bounded revisions and requires one to redraw', () => {
-  assert.equal(VERSION, 15)
+function hasteHand(u: Unit) {
+  u.level = 15
+  u.augments = ['goose', 'windup', 'axiomSurge']
+  u.augmentStacks = { windup: 100_000 }
+  u.offer = { level: 15, choices: ['overclock', 'mysticPunch', 'eureka'], until: 0 }
+  u.stats.haste = 200_000
+  u.stats.flatCdr = 0.5
+}
+
+test('v16 accepts only bounded revisions and requires one to redraw', () => {
+  assert.equal(VERSION, 16)
   const valid = (action: object, v = VERSION) =>
     validate({ v, type: 'input', seq: 1, input: { action } }, new Set())
-  assert(!valid(choose, 14))
+  assert(!valid(choose, 15))
   assert(valid(choose) && valid(redraw))
   assert(valid({ ...redraw, roll: 1 }) && valid({ ...choose, roll: 2 }))
   assert(!valid({ ...redraw, roll: 2 }))
@@ -49,6 +58,7 @@ test('wire checks owned stack keys, caps, split counts, incompatible cards and r
     reject({ offer: { ...u.offer, roll: n }, rerolls: 0 })
   }
   reject({ offer: { ...u.offer, roll: 1 }, rerolls: 2 })
+  reject({ augmentStacks: { windup: 1 } })
   reject({ kind: 'clone', offer: undefined, rerolls: 0 })
   reject({ augments: ['goose', 'surge', 'evil', 'gauntlet'], offer: undefined })
   reject({
@@ -64,6 +74,62 @@ test('wire checks owned stack keys, caps, split counts, incompatible cards and r
   reject({ augments: ['goose', 'evil', 'duality', 'symphony'], augmentStacks: { goose: 1, duality: 5 } })
   for (const dualityAttacks of [-1, 1.5, 6]) reject({ dualityAttacks })
   reject({ adaptiveStat: 'hp' })
+})
+
+test('packed stats require integer haste and nonnegative flat seconds on every unit and patch', () => {
+  const frame = match().world
+  const tower = frame.units.find(u => u.kind === 'tower')!
+  const baseline = JSON.parse(encodeReply({ type: 'frame', id: frame.roster[0].id, ack: 0, frame }))
+  const row = baseline.frame.units.find(([id]: number[]) => id === tower.id)
+  row[2 + unitColumns.indexOf('stats')].pop() // v15 omitted flatCdr
+  assert.throws(() => decodeReply(JSON.stringify(baseline)), /Invalid unit/)
+  const feed = new Snapshots()
+  feed.update(frame)
+  const before = feed.current!
+  frame.tick++
+  const delta = feed.update(frame)
+  const mask = 1 << frequent.indexOf('stats')
+  const reject = (fields: object) => {
+    const stats = packField('stats', { ...tower.stats, ...fields })
+    assert.throws(() => expand(before, { ...delta, units: [[tower.id, mask, stats]] }), /Invalid unit/)
+  }
+  for (const haste of [-1, 0.25, '8', null, Number.MAX_SAFE_INTEGER + 1]) reject({ haste })
+  for (const flatCdr of [-0.1, '0.5', undefined, null, Infinity]) reject({ flatCdr })
+})
+
+test('haste cards keep the prismatic hand private and large Windup counts public across stat patches', () => {
+  const g = match()
+  const u = g.world.roster[0]
+  hasteHand(u)
+  assert.throws(() => checkUnit({ ...u, augmentStacks: { axiomSurge: 1 } }), /Invalid bridge stacks/)
+  assert.throws(() => checkUnit({ ...u, augmentStacks: { windup: 1.5 } }), /Invalid bridge stacks/)
+  const feeds = ([0, 1] as const).map(team => {
+    const feed = new Snapshots()
+    feed.update(g.view(team))
+    const reply = decodeReply(encodeReply({ type: 'frame', id: u.id, ack: 0, frame: feed.current! }))
+    assert(reply.type === 'frame')
+    const row = reply.frame.roster[0]
+    assert.equal(row.x === -1, team === 1)
+    assert.deepEqual(row.offer, team === 0 ? u.offer : undefined)
+    assert.deepEqual(row.augments, u.augments)
+    assert.equal(row.augmentStacks?.windup, 100_000)
+    assert.equal(row.stats.haste, 200_000)
+    assert.equal(row.stats.flatCdr, 0.5)
+    return { team, feed, first: reply.frame }
+  })
+  g.world.tick++
+  u.augmentStacks!.windup = 100_001
+  u.stats.haste += 2
+  u.stats.flatCdr = 0
+  for (const { team, feed, first } of feeds) {
+    const next = expand(first, JSON.parse(JSON.stringify(feed.update(g.view(team)))))
+    const row = next.roster[0]
+    assert.deepEqual(row.offer, team === 0 ? u.offer : undefined)
+    assert.equal(row.augmentStacks?.windup, 100_001)
+    assert.equal(row.stats.haste, 200_002)
+    assert.equal(row.stats.flatCdr, 0)
+    assert.equal(first.roster[0].stats.haste, 200_000)
+  }
 })
 
 test('packed units and fogged scores preserve public stacks and drop expired counts across deltas', () => {
@@ -102,6 +168,7 @@ test('packed units and fogged scores preserve public stacks and drop expired cou
 test('live and delayed TV redact rerolls and private timers before caching, even with zero remaining', () => {
   const f = match().world
   const u = f.roster[0]
+  hasteHand(u)
   u.build = []
   u.runes = []
   u.rerolls = 1
@@ -123,6 +190,9 @@ test('live and delayed TV redact rerolls and private timers before caching, even
     assert.equal(frame.roster[0].state.frogReady, 1)
   }
   publicOnly(initial.frame)
+  assert.equal(initial.frame.roster[0].augmentStacks?.windup, 100_000)
+  assert.equal(initial.frame.roster[0].stats.haste, 200_000)
+  assert.equal(initial.frame.roster[0].stats.flatCdr, 0.5)
   assert.equal(u.offer!.roll, 1)
   assert.equal(u.state.slapTarget8, 23)
   loadout(u)

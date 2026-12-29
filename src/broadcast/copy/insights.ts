@@ -48,10 +48,30 @@ const pickLines: Partial<Record<Augment, Words>> = {
     '45% bigger, with 38% more max health.',
     '体型大了 45%，最大生命多了 38%。',
   ],
+  overclock: [
+    '先加 40 點技能急速，一、二技能再各少等一秒。',
+    '40 Skill Haste, then another second off the first two skills.',
+    '先加 40 点技能急速，一、二技能再各少等一秒。',
+  ],
   mysticPunch: [
-    '普攻能削掉 18% 剩餘冷卻，大招也算。',
-    'Attacks can shave 18% off remaining cooldowns. Even the ultimate.',
-    '普攻能削掉 18% 剩余冷却，大招也算。',
+    '普攻打中，三招都少等 1.25 秒。大招也算。',
+    'Land a basic attack and all three skills get 1.25 seconds back. Even the ult.',
+    '普攻打中，三招都少等 1.25 秒。大招也算。',
+  ],
+  eureka: [
+    '法強每湊滿 4 點，就送 1 點技能急速。',
+    'Every 4 points of ability power come with 1 point of Skill Haste.',
+    '法强每凑满 4 点，就送 1 点技能急速。',
+  ],
+  windup: [
+    '技能每打中敵方英雄一次，永久多 2 點技能急速。',
+    'Each skill hit on an enemy hero earns 2 Skill Haste. For keeps.',
+    '技能每打中敌方英雄一次，永久多 2 点技能急速。',
+  ],
+  axiomSurge: [
+    '大招獨享 60 點急速，擊殺或助攻再退 10 秒。',
+    '60 haste for the ult alone. Kills and assists knock another 10 seconds off.',
+    '大招独享 60 点急速，击杀或助攻再退 10 秒。',
   ],
   gauntlet: [
     '技能也能暴擊，打出 155% 傷害。',
@@ -75,8 +95,50 @@ const pickLines: Partial<Record<Augment, Words>> = {
   ],
 }
 
+const bridgeWidth: Words = ['橋沒有跟著變寬。', 'The bridge is still the same width.', '桥没有跟着变宽。']
+const dryPicks: Partial<Record<Augment, Words>> = {
+  glassCannon: ['傷害加了，保險沒買。', 'Extra damage. No warranty.', '伤害加了，保险没买。'],
+  drawSword: ['現在得當面打招呼了。', 'Introductions are now in person.', '现在得当面打招呼了。'],
+  colossus: bridgeWidth,
+  goliath: bridgeWidth,
+  micro: ['鏡頭沒有拉遠。', 'The camera didn’t zoom out.', '镜头没有拉远。'],
+  hatter: ['助攻也算帽子了。', 'Assists now come with hats.', '助攻也算帽子了。'],
+  overclock: [
+    '一、二技能各省一秒。轉播照原速。',
+    'A second off the first two skills. We’re still broadcasting at normal speed.',
+    '一、二技能各省一秒。转播照原速。',
+  ],
+  mysticPunch: [
+    '一拳打掉 1.25 秒。這次受傷的是時鐘。',
+    'One punch, 1.25 seconds gone. The clock took that one.',
+    '一拳打掉 1.25 秒。这次受伤的是时钟。',
+  ],
+  eureka: [
+    '每 4 點法強送 1 點技能急速。零頭先存著。',
+    '1 Skill Haste per 4 ability power. Keep the change.',
+    '每 4 点法强送 1 点技能急速。零头先存着。',
+  ],
+  windup: [
+    '技能打中敵方英雄就上發條。對面負責出力。',
+    'Skill hits wind the spring. Enemy heroes supply the labor.',
+    '技能打中敌方英雄就上发条。对面负责出力。',
+  ],
+  axiomSurge: [
+    '助攻也能讓大招少等 10 秒。客氣有回報。',
+    'Even an assist takes 10 seconds off the ult. Sharing pays.',
+    '助攻也能让大招少等 10 秒。客气有回报。',
+  ],
+}
+
 function stackBonus(l: Lang, card: Augment, n: number, dry: boolean) {
   switch (card) {
+    case 'windup':
+      return tx(
+        l,
+        `這根發條就加了 ${2 * n} 點技能急速。`,
+        `That spring alone adds ${2 * n} Skill Haste.`,
+        `这根发条就加了 ${2 * n} 点技能急速。`,
+      )
     case 'symphony':
       return dry
         ? tx(l, '站遠一米再聽。', 'Enjoy the concert from a meter farther back.', '站远一米再听。')
@@ -282,28 +344,8 @@ export function describe(
               `${who}这一手选了${name}。`,
             )
           : tx(l, `${who}選了${name}。`, `${who} picks ${name}.`, `${who}选了${name}。`)
-      if (dry && fact.card === 'glassCannon')
-        return line(
-          title,
-          body,
-          tx(l, '傷害加了，保險沒買。', 'Extra damage. No warranty.', '伤害加了，保险没买。'),
-        )
-      if (dry && fact.card === 'drawSword')
-        return line(
-          title,
-          body,
-          tx(l, '現在得當面打招呼了。', 'Introductions are now in person.', '现在得当面打招呼了。'),
-        )
-      if (dry && (fact.card === 'colossus' || fact.card === 'goliath'))
-        return line(
-          title,
-          body,
-          tx(l, '橋沒有跟著變寬。', 'The bridge is still the same width.', '桥没有跟着变宽。'),
-        )
-      if (dry && fact.card === 'micro')
-        return line(title, body, tx(l, '鏡頭沒有拉遠。', 'The camera didn’t zoom out.', '镜头没有拉远。'))
-      if (dry && fact.card === 'hatter')
-        return line(title, body, tx(l, '助攻也算帽子了。', 'Assists now come with hats.', '助攻也算帽子了。'))
+      const quip = dry && dryPicks[fact.card]
+      if (quip) return line(title, body, tr(l, quip))
       if (detail && fact.card === 'colossus')
         return line(
           title,

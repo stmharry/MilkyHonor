@@ -1,23 +1,16 @@
 import { has } from './augments.ts'
-import { castGrowth, ready, refund } from './bridge-growth.ts'
+import { castGrowth, ready } from './bridge-growth.ts'
+import { BASIC_FLOOR, refund } from './cooldowns.ts'
 import type { Context, Hit } from './kit.ts'
 import { dist, pos } from './math.ts'
 import type { Slot, Unit, Vec } from './types.ts'
 
-// Haste points scale the remaining cooldown multiplicatively. Work before
-// kits store their recast deadlines. The predictor never rolls a refund.
+// Apply the one seeded Reload roll before kits store recast deadlines.
+// Prediction never rolls and a follow-up cannot earn another refund.
 export function bridgeCooldown(c: Context, slot: Slot, roll?: () => number) {
   const u = c.self
-  let haste = has(u, 'micro') ? 35 : 0
-  if (slot === 2) {
-    if (has(u, 'overdrive')) haste += 50
-  } else {
-    if (has(u, slot === 0 ? 'breadQ' : 'breadE')) haste += 100
-    if (has(u, 'dashing')) haste += 60
-  }
-  u.cd[slot] /= 1 + haste / 100
   if (slot < 2 && has(u, 'reload') && !(u.state['recastUntil' + slot] > c.now) && roll && roll() < 0.3) {
-    u.cd[slot] *= 0.3
+    u.cd[slot] = Math.max(BASIC_FLOOR, u.cd[slot] * 0.3)
     c.fx('augment-reload', u, 1.4)
   }
 }
@@ -66,7 +59,7 @@ export function bridgeHit(c: Context, target: Unit, dealt: number, hit: Hit, apA
     })
   }
   if (!hit.basic) return
-  if (has(u, 'mysticPunch') && ready(u, 'punchAt', now, 0.4)) refund(c, 0.82, 0, true)
+  if (has(u, 'mysticPunch')) refund(c, 1, 1.25, true)
   // Duality gained on this hit starts contributing on the next one.
   if (has(u, 'marksmage') && apAtImpact > 0 && target.hp > 0)
     c.damage(target, 0.55 * apAtImpact, {

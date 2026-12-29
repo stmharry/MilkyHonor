@@ -6,9 +6,10 @@ Choose a trade-off and a comparison item in the same family.
 
 ## Gold per point
 
-`raw % = 100 × Σ(stat × rate) / full price`. Use percentage **points** below.
-For example, `.05` lifesteal costs `5 × 60 = 300`. In code use fractions with
-[unitPrices](../scripts/item-value.ts). Use full price before discounts.
+`raw % = 100 × Σ(stat × rate) / full price`. Use full price before discounts.
+The table prices percentages by **percentage point**. For example, `.05`
+lifesteal costs `5 × 60 = 300`. The [pricing script](../scripts/item-value.ts)
+uses fractions for percentages and whole points for Skill Haste.
 
 | Stat | Exact gold | Approx. | Reference |
 | --- | ---: | ---: | --- |
@@ -19,7 +20,8 @@ For example, `.05` lifesteal costs `5 × 60 = 300`. In code use fractions with
 | Armor or MR | 235/15 | 15.667 | Lid or Mitt |
 | Attack speed, 1 pt | 220/9 | 24.444 | Whisk |
 | Crit chance, 1 pt | 275/8 | 34.375 | Pearl |
-| Haste, 1 pt | 250/4 | 62.5 | Timer |
+| Skill Haste, 1 pt on components | 250/8 | 31.25 | Timer |
+| Skill Haste, 1 pt on finished gear and boots | 625/25 | 25 | Spring |
 | Lifesteal or spell vamp, 1 pt | 300/5 | 60 | Straw |
 | Flat physical or magic pen | 965/108 | 8.935 | Drill remainder |
 | Physical pen, 1 pt | 47/9 | 5.222 | Hammer remainder |
@@ -30,10 +32,20 @@ Remainders allocate the cost left after pricing the other stats on the named
 upgrade. These are fixed planning rates. Review them separately from price changes.
 Crit damage, tenacity, auras, actives and triggered bonuses use the passive budget.
 
+**Skill Haste in v2.15.0.** Timer grants 8 points and Kettle grants 10. Those
+points cost 250 and 312.5 gold respectively, preserving Kettle’s MP rate.
+Spring keeps its former 625 gold allocation for 25 points. This finished rate
+converts each former percentage point of cooldown reduction to 2.5 Skill Haste.
+Round ties to even and use a 12–25 point range. Slippers grant 20, Heart 30
+and Chalice 35. All 29 items keep their prices, recipes and other stats.
+Count only the printed stat in raw value. Polar’s aura, Axe’s temporary stacks,
+Dawn’s refunds and Chalice’s 0.5 s Q/E reduction use the passive budget.
+
 **Caps.** Lifesteal and spell vamp each stop at 55% (`VAMP_CAP`). Minions,
 monsters and clones give 40% recovery. Wounds reduce healing 40% for 2.5 s.
-Crit chance caps at 100%, haste at 45% (50% with blue), tenacity at 70% and
-each percent pen at 45%. Apply percentage before flat pen. Defense floors at zero.
+Crit chance caps at 100%, tenacity at 70% and each percent pen at 45%.
+Skill Haste is uncapped. Divide the base cooldown by `1 + haste / 100` before
+subtracting flat Q/E seconds. Apply percentage before flat pen. Defense floors at zero.
 
 ## Pick a tier
 

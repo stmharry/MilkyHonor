@@ -1,6 +1,7 @@
 // Drive a real room through the shipped pages. Only this fixture controls the
 // budget and loadout. The UI receives the ordinary authoritative snapshots.
 import assert from 'node:assert/strict'
+import { heroes } from '../src/sim/heroes.ts'
 import { refresh } from '../src/sim/units.ts'
 import { hostRoom } from './match-hub.mjs'
 import { selectHomeHero, setHomeLanguage } from './menu-actions.mjs'
@@ -15,6 +16,16 @@ const info = '.mh-info-stats',
 const cell = (root, stat) => root + ' [data-live-stat="' + stat + '"]'
 const value = (root, stat) => cell(root, stat) + ' .mh-stat-value'
 const close = '.mh-dialog [data-close]'
+const hasteTitle = lang === 'en' ? /Skill Haste/i : /技能急速/
+const flatBadge = /[−-]\s*1\.5\s*(?:s|秒)/
+
+async function checkHaste(page, root, points) {
+  const stat = page.locator(cell(root, 'haste'))
+  await stat.waitFor()
+  assert.match(await stat.getAttribute('title'), hasteTitle)
+  assert.equal(await stat.getAttribute('data-stat'), 'haste')
+  assert.equal(await stat.locator('.mh-stat-value').innerText(), String(points))
+}
 
 async function checkGrid(page, selector) {
   const result = await page.locator(selector).evaluate((root) => {
@@ -67,7 +78,7 @@ async function checkScroll(page, selector, vertical = false) {
   if (vertical) assert(result.bottom > 0, selector + ' scrolls to the end')
 }
 
-async function checkStrip(page) {
+async function checkStrip(page, expected = 6) {
   const result = await page.locator(shop).evaluate((strip) => {
     const outer = strip.getBoundingClientRect()
     const issues = []
@@ -86,8 +97,8 @@ async function checkStrip(page) {
     }
     return { changes, issues, overflow: strip.scrollWidth - strip.clientWidth }
   })
-  console.log('Six-bonus preview', result)
-  assert.equal(result.changes, 6)
+  console.log('Shop preview', result)
+  assert.equal(result.changes, expected)
   assert.deepEqual(result.issues, [])
   if (result.overflow > 2) {
     if (mouse) await page.locator(shop).dispatchEvent('wheel', { deltaY: 100 })
@@ -163,10 +174,11 @@ await playTest(
         advance()
       }
       me.gold = 32000
-      me.items = ['cleaver', 'knife', 'knife', 'knife']
+      me.runes = me.runes.filter((r) => r !== 'haste')
+      me.items = ['cleaver', 'knife', 'knife', 'knife', 'timer']
       refresh(me)
     }
-    await until(() => current()?.items.length === 4 && current().gold > 31000, 'funded seat')
+    await until(() => current()?.items.includes('timer') && current().gold > 31000, 'funded seat')
     const base = me.stats.ad
     assert.equal(await sheet.count(), 0)
 
@@ -198,6 +210,7 @@ await playTest(
       assert(!(await sheet.isVisible()))
       await resize(1280, 800)
       await sheet.waitFor()
+      await checkHaste(page, mini, 8)
       await shot('compact')
       await page.keyboard.press('c')
       assert.equal(await sheet.count(), 0)
@@ -237,8 +250,33 @@ await playTest(
     await until(() => current()?.items.includes('glaive'), 'purchase')
     assert.equal(me.stats.ad, base + 18)
     await waitText(value(shop, 'ad'), base + 18)
+
+    // Chalice grants 35 points but consumes the Timer's 8.
+    await tap('[data-attr=haste]')
+    const chalice = '.mh-shelf [data-item=chalice]'
+    await waitText(chalice + ' .mh-stat[data-stat=haste]', '+35')
+    await tap(chalice)
+    const delta = cell(shop, 'haste') + ' .mh-stat-delta'
+    await page.locator(delta).waitFor()
+    await waitText(delta, '+27')
+    const flatDelta = cell(shop, 'flatCdr') + ' .mh-stat-delta'
+    await waitText(flatDelta, '−0.5s')
+    assert.equal(await page.locator(flatDelta + '.mh-loss').count(), 0)
+    await checkHaste(page, shop, 8)
+    await checkStrip(page, 4)
+    await shot('haste-shop')
+    await tap('.mh-trade')
+    await until(() => current()?.items.includes('chalice'), 'Chalice upgrade')
+    assert(!current().items.includes('timer'))
+    await waitText(value(shop, 'haste'), 35)
+    await waitText(value(shop, 'flatCdr'), '−0.5s')
+    assert.equal(await page.locator(flatDelta + ':visible').count(), 0)
     await tap(close)
-    if (mouse) await waitText(value(mini, 'ad'), base + 18)
+    if (mouse) {
+      await waitText(value(mini, 'ad'), base + 18)
+      await waitText(value(mini, 'haste'), 35)
+      await checkHaste(page, mini, 35)
+    }
 
     await tap('[data-open=skills]')
     await page.locator(info).waitFor()
@@ -247,13 +285,43 @@ await playTest(
     await colors(page, '.mh-info-stats .mh-live-cell, .mh-skills .ui-stat-text')
     await checkGrid(page, info)
     const initial = await page.locator(info).elementHandle()
+    // Exercise an ARAM loadout on the quiet fixture seat without a second room.
+    // 35 + 30 + 10 gear, 40 + 35 augments. Q-only and R-only haste stay off the sheet.
     tick.next = () => {
+      me.items = [...me.items, 'heart', 'kettle']
+      me.hats = 0
+      me.augments = ['breadQ', 'micro', 'overdrive', 'overclock']
+      refresh(me)
+    }
+    await until(() => current()?.augments?.includes('overclock'), 'stacked haste')
+    assert.equal(current().stats.haste, 150)
+    assert.equal(current().stats.flatCdr, 1.5)
+    const haste = page.locator(cell(info, 'haste'))
+    await haste.locator('.mh-stat-value').filter({ hasText: '150' }).waitFor()
+    assert.match(await haste.getAttribute('title'), hasteTitle)
+    assert.match(await haste.innerText(), /60(?:\.0)?\s*%/)
+    const stats = await page.locator(info).innerText()
+    // Bread Q and Overdrive change the live skill rows, not global Haste.
+    const expected = heroes[me.hero].skills.map(({ cd }, i) => {
+      const divisor = [3.5, 2.5, 3][i]
+      const floor = i === 2 ? Math.min(2, Math.max(1.5, cd / 10)) : 0.35
+      return Number(Math.max(floor, cd / divisor - (i === 2 ? 0 : 1.5)).toFixed(2)) + 's'
+    })
+    assert.deepEqual(await page.locator('.mh-skills [data-skill-cd]').allTextContents(), expected)
+    assert.match(stats, flatBadge)
+    assert.match(stats, /Q\s*[/／]\s*E/)
+    await checkGrid(page, info)
+    await shot('haste-info')
+    tick.next = () => {
+      delete me.hats
+      delete me.augments
       me.items = ['siphon', 'void', 'hammer', 'grip', 'drinker', 'cauldron']
       refresh(me)
     }
     await until(() => current()?.items.includes('siphon'), 'new loadout')
     await waitText(value(info, 'ad'), me.stats.ad)
     assert(await initial.evaluate((el) => el === document.querySelector('.mh-info-stats')))
+    assert.doesNotMatch(await page.locator(info).innerText(), flatBadge)
     for (const key of ['lifesteal', 'spellVamp']) {
       assert.match(await page.locator(cell(info, key)).textContent(), /%\s*\/\s*55%/)
     }
@@ -273,6 +341,29 @@ await playTest(
     }
     assert.equal(await sheet.count(), 0)
     console.log('Verified', lang, mouse ? 'mouse' : 'touch', 'purchase', base, '+18', 'live', me.stats.ad)
+    if (mouse) {
+      // Hovering a full-slot swap quotes the actual transaction without mutating the seat.
+      tick.next = () => {
+        me.items = ['chalice', 'glaive', 'bun', 'bun', 'bun', 'bun']
+        refresh(me)
+      }
+      await until(() => current()?.items[0] === 'chalice', 'swap loadout')
+      await tap('.mh-wallet')
+      await waitText(value(shop, 'haste'), 35)
+      await tap('.mh-market footer [data-slot="0"]')
+      await page.locator('[data-swap=preserve]').hover()
+      await waitText(delta, '−20')
+      await waitText(flatDelta, '+0.5s')
+      assert.equal(await page.locator(flatDelta + '.mh-loss').count(), 1)
+      await page.locator('[data-swap=shell]').hover()
+      await waitText(delta, '−35')
+      assert.equal(me.items[0], 'chalice')
+      await tap('[data-swap=shell]')
+      await until(() => current()?.items[0] === 'shell', 'confirmed swap')
+      await waitText(value(shop, 'haste'), 0)
+      assert.equal(current().stats.flatCdr, 0)
+      await tap(close)
+    }
   },
   mouse ? [1280, 800] : [390, 844],
   mobile,

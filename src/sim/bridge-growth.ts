@@ -1,4 +1,5 @@
 import { has, type Augment } from './augments.ts'
+import { refund, refundSlot } from './cooldowns.ts'
 import type { Context, Hit } from './kit.ts'
 import type { Unit } from './types.ts'
 import { refresh, STEP } from './units.ts'
@@ -30,19 +31,6 @@ export function ready(u: Unit, key: string, now: number, duration: number) {
   if (u.state[key] > now + epsilon) return false
   u.state[key] = now + duration
   return true
-}
-
-// A recast button can temporarily show a shorter lockout than the real
-// cooldown. Apply each refund once to both clocks.
-export function refund(c: Context, factor: number, flat = 0, ultimate = false) {
-  const u = c.self
-  for (const i of [0, 1, 2] as const) {
-    if (i === 2 && !ultimate) return
-    u.cd[i] = Math.max(0, u.cd[i] * factor - flat)
-    const key = 'readyAt' + i
-    const remaining = u.state[key] - c.now
-    if (remaining > 0) u.state[key] = c.now + Math.max(0, remaining * factor - flat)
-  }
 }
 
 export function growthTick(u: Unit, now: number) {
@@ -85,6 +73,7 @@ export function takedownGrowth(c: Context) {
   if (changed) refresh(u)
   if (has(u, 'vitality')) c.heal(u, u.stats.hp * 0.12)
   if (has(u, 'exec')) refund(c, 0.65)
+  if (has(u, 'axiomSurge')) refundSlot(c, 2, 1, 10)
 }
 
 export function immobilize(by: Unit, target: Unit, now: number) {
@@ -116,6 +105,7 @@ export function hitGrowth(c: Context, target: Unit, hit: Hit, cast?: CastWindow)
       changed = add(u, 'symphony') || changed
     }
     if (!hit.secondary && hit.skill) {
+      if (has(u, 'windup')) changed = add(u, 'windup')
       if (has(u, 'mindMatter') && ready(u, 'matterAt', now, 2)) changed = add(u, 'mindMatter')
       if (has(u, 'evil')) {
         const window = cast ?? u.state

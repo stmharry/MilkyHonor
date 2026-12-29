@@ -17,7 +17,7 @@ const labels = {
     '物防|雙防|双防|護甲|护甲|護盾|护盾|套盾|生盾|轉盾|转盾|盾|防禦|防御|DEF|armor|defense|defenses|shield|shields|shielding',
   mr: '魔防|法防|魔抗|魔法抗性|法術防禦|法术防御|MR|magic resist|magic resistance|magical resistance',
   haste:
-    '冷卻縮減|冷却缩减|冷卻|冷却|技能急速|大招急速|急速|CD|CDR|cooldown reduction|cooldown|cooldowns|skill haste|ability haste|ultimate haste|Q haste|E haste|Q and E haste|haste',
+    '冷卻縮減|冷却缩减|冷卻|冷却|技能急速|一技能急速|二技能急速|一、二技能急速|大招急速|急速|CD|CDR|cooldown reduction|cooldown|cooldowns|skill haste|ability haste|ultimate haste|Q haste|E haste|R haste|Q/E haste|Q and E haste|haste',
   ms: '移速|移動速度|移动速度|加速|緩速|減速|减速|速|MS|move speed|movement speed|speed|faster|slow|slows|slowing',
   tenacity: '韌性|韧性|韌|韧|tenacity',
   true: '真傷|真伤|真實傷害|真实伤害|true damage|true DMG',
@@ -57,17 +57,43 @@ function gap(text: string, left: Part, right: Part) {
   return text.slice(left.end, right.start).trim()
 }
 
+// Skill Haste and cooldowns share a color. Only cooldowns are measured in seconds.
+function cooldown(text: string, part: Part | undefined) {
+  return part?.stat === 'haste' && !part.number && /^(?:冷[卻却]|CD|cooldown)/i.test(text.slice(part.start, part.end))
+}
+
+function seconds(text: string, part: Part | undefined) {
+  return part?.number && /[s秒]$/.test(text.slice(part.start, part.end))
+}
+
 function associate(text: string, parts: Part[], i: number) {
   const part = parts[i]
   const prev = parts[i - 1]
   const next = parts[i + 1]
-  const before = prev && gap(text, prev, part)
+  const before = text.slice(prev?.end ?? 0, part.start).trim()
   const after = next && gap(text, part, next)
-  if (/[s秒]$/.test(text.slice(part.start, part.end))) {
-    if (next?.stat === 'haste' && !after) return 'haste'
-    if (prev?.stat === 'haste' && /^(?:by|縮短|缩短)?$/i.test(before)) return 'haste'
+  if (seconds(text, part)) {
+    // Compact captions can omit "cooldown" after a slot, e.g. "Q/E −1.0s".
+    if (/^[−-]/.test(text[part.start]) && /(?:\bQ\/E|\bR|大招|一、二技能)$/.test(before)) return 'haste'
+    if (cooldown(text, prev) && /^(?:by|各?(?:[減减]少?|[縮缩]短|返[還还]))?$/i.test(before)) return 'haste'
+    if (
+      cooldown(text, next) &&
+      /^(?:(?:off|from|of) )?(?:all skill|skill|Q\/E|Q and E|R|ultimate|剩[餘余])?$/i.test(after)
+    )
+      return 'haste'
+    // Dawn lists an alternative refund on crit, with the crit label first in Chinese.
+    const refund = prev?.stat === 'crit' ? parts[i - 2] : prev
+    if (
+      seconds(text, refund) &&
+      refund.stat === 'haste' &&
+      /^(?:each, or|，暴擊時改為|，暴击时改为)$/i.test(gap(text, refund, part))
+    )
+      return 'haste'
     return
   }
+
+  // Axe states the stack cap after the duration, which should stay uncolored.
+  if (parts[i - 2]?.stat === 'haste' && seconds(text, prev) && /^(?:, up to|，最多)$/i.test(before)) return 'haste'
 
   // "+15% speed +20% tenacity" is prefix-first, "體型 +45% 血量 +38%" suffix-first.
   const following = parts[i + 2]

@@ -24,6 +24,8 @@
   container-type: inline-size;
 }
 .mh-info-stats .mh-stat-grid {
+  /* Leave room for Skill Haste and its effective cooldown percentage. */
+  grid-template-columns: 1fr 1fr 1.5fr 1fr;
   padding: 3px;
   gap: 3px;
   border: var(--fine);
@@ -51,7 +53,7 @@
   border-radius: var(--ui-pill-radius);
   padding: 0.25em 0.65em;
 }
-@container (max-width: 445px) {
+@container (max-width: 50em) {
   .mh-info-stats .mh-stat-grid .mh-live-cell {
     display: grid;
     grid-template-columns: auto auto;
@@ -137,13 +139,6 @@
   background: #412029;
   color: var(--ui-red);
 }
-.mh-mini-stats .mh-stat-name {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 /* Only show the extra mana and crit multiplier fields when they change.
    This also keeps the two crit values distinguishable at a glance. */
 .mh-shop-stats :is([data-live-stat='mp'], [data-live-stat='critDamage']):has(.mh-stat-delta[hidden]) {
@@ -191,11 +186,26 @@
     border-radius: var(--ui-radius);
   }
   .mh-mini-stats .mh-stat-grid {
+    grid-template-columns: 1fr 1fr 1.35fr 1.1fr;
     gap: 3px;
   }
   .mh-mini-stats .mh-live-cell {
-    padding: 0.42em 0;
-    gap: 0.2em;
+    display: grid;
+    grid-template-columns: auto auto;
+    min-width: min-content;
+    padding: 0.25em 0;
+    gap: 1px 0.15em;
+  }
+  .mh-mini-stats .mh-stat-name {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-align: center;
+    font-size: 12px;
+    white-space: normal;
+    letter-spacing: -.02em;
+  }
+  .mh-mini-stats .ui-stat-icon {
+    justify-self: end;
   }
   .mh-mini-stats .mh-live-cell:nth-child(n + 5) {
     border-top: 1px solid var(--ui-line);

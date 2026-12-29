@@ -109,7 +109,7 @@ export const augments = {
     ['光速小不點', 'Micro Turbo', '光速小不点'],
     [
       '體型縮小 25%。移速 +20%，技能急速 +35。',
-      'Shrink 25%. Gain 20% move speed and 35 skill haste.',
+      'Shrink 25%. Gain 20% move speed and 35 Skill Haste.',
       '体型缩小 25%。移速 +20%，技能急速 +35。',
     ],
   ),
@@ -139,7 +139,7 @@ export const augments = {
     ['大招狂潮', 'Ult Overdrive', '大招狂潮'],
     [
       '大招急速 +50，大招傷害 +20%。',
-      '+50 ultimate haste and +20% ultimate damage.',
+      '+50 Ultimate Haste and +20% ultimate damage.',
       '大招急速 +50，大招伤害 +20%。',
     ],
   ),

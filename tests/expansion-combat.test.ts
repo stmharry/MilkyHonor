@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Game } from '../src/sim/game.ts'
+import { heroes } from '../src/sim/heroes.ts'
 import { equip, itemList, items } from '../src/sim/items.ts'
 import { updateAuras } from '../src/sim/items/modifiers.ts'
 import { moveSpeed } from '../src/sim/motion.ts'
@@ -82,6 +83,7 @@ test('every item actually equips each advertised stat, including AP and AD defen
       const bonus = item.bonus as Record<string, number>
       let expected = before[key] + (bonus[key] ?? 0)
       if (key === 'interval') expected /= 1 + (item.bonus.attackSpeed ?? 0)
+      if (key === 'flatCdr' && item.id === 'chalice') expected = before.flatCdr + .5
       if (key === 'ap' && item.id === 'cap') expected *= 1.23
       if ((key === 'mr' || key === 'armor') && item.id === 'prophecy') expected += sheet.ap * .14
       if (key === 'mr' && item.id === 'wardblade') expected += sheet.ad * .35
@@ -286,6 +288,25 @@ test('Frostspear needs a prior slow even while red is armed. Secondary hits neve
   assert.equal(count('item-goldblade'), 2)
 })
 
+test('Blue adds 25 Haste and takes 0.4s off Q and E after Haste alongside one Chalice passive', () => {
+  for (const slot of [0, 1, 2] as const) {
+    const { g, u, ticks } = scene()
+    wear(u, 'chalice', 'chalice')
+    assert.equal(u.stats.haste, 70)
+    close(u.stats.flatCdr, .5)
+    g.combat.apply(u, u, 'blue', 1, 25)
+    assert.equal(u.stats.haste, 95)
+    close(u.stats.flatCdr, .9)
+    assert(g.combat.cast(u, { type: 'skill', slot }))
+    const expected = heroes.frog.skills[slot].cd / 1.95 - (slot === 2 ? 0 : .9)
+    close(u.cd[slot], expected)
+    ticks(20)
+    assert.equal(u.stats.haste, 70)
+    close(u.stats.flatCdr, .5)
+    close(u.cd[slot], expected - 1)
+  }
+})
+
 test('Auras include their wearer, never double, follow owner changes and drop at the 8m edge', () => {
   const { g, u, v } = scene('frog', 'classic')
   const [a, b, c] = g.world.roster.filter(s => s.team === u.team && s !== u)
@@ -299,12 +320,13 @@ test('Auras include their wearer, never double, follow owner changes and drop at
   assert.ok(a.buffs.polar && b.buffs.polar && c.buffs.banner)
   assert.ok(!v.buffs.polar && !v.buffs.banner)
   close(u.stats.interval, base.interval / 1.15)
-  close(u.stats.haste, base.haste + .06)
+  assert.equal(u.stats.haste, base.haste + 15)
   close(u.stats.armor, base.armor + 18)
   close(u.stats.mr, base.mr + 18)
   a.hp = 0
   upkeep()
   assert.equal(u.buffs.polar?.source, b.id)
+  assert.equal(u.stats.haste, base.haste + 15)
   close(u.stats.interval, base.interval / 1.15)
   b.x += .01
   c.items = []

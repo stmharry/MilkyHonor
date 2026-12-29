@@ -82,7 +82,7 @@ export function checkHeader(f: Pick<Frame, 'mode' | 'tick' | 'time' | 'winner' |
 
 const stacking = new Set<Augment>([
   'slap', 'deft', 'tankEngine', 'mindMatter', 'evil', 'duality', 'siphon', 'scoped',
-  'vitality', 'tapDancer', 'symphony', 'curse', 'conduit', 'siege',
+  'vitality', 'tapDancer', 'symphony', 'curse', 'conduit', 'siege', 'windup',
 ])
 const adaptive = new Set<Augment>(['slap', 'siege', 'symphony', 'goliath'])
 
@@ -132,6 +132,7 @@ export function checkUnit(u: Unit) {
     (u.state.streak !== undefined && !serial(u.state.streak)) ||
     !Number.isFinite(u.x) || !Number.isFinite(u.z) || !Number.isFinite(u.hp) || !Number.isFinite(u.mp) ||
     !Number.isFinite(u.gold) || !Number.isFinite(u.xp) || !Number.isFinite(u.stats.hp) ||
+    !serial(u.stats.haste) || !Number.isFinite(u.stats.flatCdr) || u.stats.flatCdr < 0 ||
     !Array.isArray(u.cd) || u.cd.length !== 3 || !u.cd.every(Number.isFinite) ||
     !serial(u.score.kills) || !serial(u.score.deaths) || !serial(u.score.assists) || !serial(u.score.lastHits) ||
     !Number.isFinite(u.score.earned) || !Number.isFinite(u.score.taken) || !Number.isFinite(u.score.damage) ||

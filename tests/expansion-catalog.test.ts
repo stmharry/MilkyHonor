@@ -114,5 +114,40 @@ test('base stats exclude triggered buffs, auras and scaling defenses', () => {
     assert.deepEqual(new Set(Object.keys(bonus)), new Set(stats[id]), id)
     for (const value of Object.values(bonus)) assert.ok(Number.isFinite(value) && value > 0, id)
   }
-  assert.equal(items.chalice.bonus.haste, .15)
+})
+
+test('all 29 Skill Haste bonuses use whole points in every language', () => {
+  const byPoints: Record<number, string[]> = {
+    8: ['timer'],
+    10: ['kettle'],
+    12: ['siphon', 'cauldron', 'nectar', 'lich', 'fiery', 'prophecy', 'vampblade'],
+    15: ['preserve', 'boba', 'echo'],
+    18: ['mask', 'twilight', 'juicer'],
+    20: ['slippers', 'sky', 'frostgrip', 'dawnlight', 'runeblade', 'horn', 'bucket', 'mirror_eye'],
+    22: ['axe', 'stasis', 'venom'],
+    25: ['spring'],
+    30: ['heart'],
+    35: ['chalice'],
+  }
+  const gear = itemList.filter(item => item.bonus.haste !== undefined)
+  assert.equal(gear.length, 29)
+  for (const { id, bonus, desc } of gear) {
+    const points = bonus.haste!
+    assert.ok(byPoints[points]?.includes(id), id)
+    const index = Object.keys(bonus).indexOf('haste')
+    assert.deepEqual(desc.map(text => text.split(' · ')[index]), [
+      `技能急速 +${points}`, `Skill Haste +${points}`, `技能急速 +${points}`,
+    ], id)
+  }
+})
+
+test('localized haste effects keep the unique passives, Chalice recovery and Polar aura', () => {
+  for (const [lang, unique] of ['唯一被動', 'Unique passive', '唯一被动'].entries()) {
+    for (const id of ['axe', 'dawn', 'chalice']) assert.ok(items[id].effect![lang].includes(unique), id)
+    const numbers = (id: string) => (items[id].effect![lang].split(' · ')[0].match(/\d+(?:\.\d+)?/g) ?? []).map(Number)
+    assert.deepEqual(numbers('axe'), [8, 5, 40])
+    assert.deepEqual(numbers('dawn'), [0.6, 1])
+    assert.deepEqual(numbers('chalice'), [0.5, 3, 1.5])
+    assert.deepEqual(numbers('polar').sort((a, b) => a - b), [8, 15, 15])
+  }
 })

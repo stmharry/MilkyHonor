@@ -1,6 +1,7 @@
 import { has } from './augments.ts'
 import { bridgeCast, bridgeCooldown, bridgeHit, bridgeHurt } from './bridge-combat.ts'
 import { Conduits, hitGrowth, immobilize, type CastWindow } from './bridge-growth.ts'
+import { skillCooldown } from './cooldowns.ts'
 import { boosted } from './boost.ts'
 import type { Game } from './game.ts'
 import { CLONE_ATTACK_RATIO, gatePosition } from './rules.ts'
@@ -323,8 +324,7 @@ export class Combat {
       u.recallUntil = 0
       if (len(direction) > 0.2) u.dir = direction
       u.mp -= skill.cost
-      const haste = Math.min(0.45, u.stats.haste + (boosted(u) ? 0.15 : 0))
-      u.cd[slot] = skill.cd * (1 - Math.min(0.5, haste + (u.buffs.blue?.value ?? 0)))
+      u.cd[slot] = skillCooldown(u, slot, skill.cd)
       if (u.augments?.length) bridgeCooldown(c, slot, typeof this.g.random === 'function' ? () => this.g.random() : undefined)
       delete u.buffs.stealth
       this.history.unshift({ u, time: this.now, hero, slot })

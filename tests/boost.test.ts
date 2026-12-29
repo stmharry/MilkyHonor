@@ -75,25 +75,45 @@ test('authority applies outgoing and incoming adjustments exactly once before sh
   }
 })
 
-test('skill haste respects equipment and blue caps, preserving the visible build and unrelated timers', () => {
-  for (const [base, blue, expected] of [
-    [0, 0, 0.15],
-    [0.35, 0, 0.45],
-    [0.4, 0.18, 0.5],
-    [0.07, 0.18, 0.4],
-  ]) {
+test('boost pins 30 private Haste at cast time alongside equipment, runes and Blue', () => {
+  for (const slot of [0, 1, 2] as const) {
     const g = new Game(match)
     const [a] = g.world.roster
-    a.stats.haste = base
-    if (blue) g.combat.apply(a, a, 'blue', 20, blue)
+    a.items = ['heart', 'timer']
+    a.runes = ['haste']
+    refresh(a)
+    assert.equal(a.stats.haste, 30 + 8 + 8)
     g.setBoost(a.id, true)
-    assert(g.combat.cast(a, { type: 'skill', slot: 0 }))
-    near(a.cd[0], heroes.frog.skills[0].cd * (1 - expected))
-    assert.equal(a.stats.haste, base)
+    g.combat.apply(a, a, 'blue', 20, 25)
+    assert.equal(a.stats.haste, 46 + 25)
+    assert(g.combat.cast(a, { type: 'skill', slot }))
+    const expected = heroes.frog.skills[slot].cd / (1 + (71 + 30) / 100) - (slot === 2 ? 0 : 0.4)
+    near(a.cd[slot], expected)
+    assert.equal(a.stats.haste, 71)
     assert.equal(a.spellCd, 0)
     g.setBoost(a.id, false)
-    near(a.cd[0], heroes.frog.skills[0].cd * (1 - expected))
+    near(a.cd[slot], expected)
+    assert.equal(a.stats.haste, 71)
   }
+})
+
+test('With Haste converts private points for movement and prediction without changing either public sheet', () => {
+  const g = new Game({ ...match, mode: 'aram' })
+  const [u] = g.world.roster
+  u.hats = 5
+  u.augments = ['micro', 'withHaste', 'breadQ']
+  refresh(u, true)
+  const before = structuredClone(u.stats)
+  const speed = moveSpeed(u, g.world.time)
+  g.setBoost(u.id, true)
+  const expected = (speed + 0.005 * 30 * (1 + 0.2 + 5 * 0.012)) * 1.08
+  near(moveSpeed(u, g.world.time), expected)
+  const snapshot = g.view(0).roster[0]
+  near(moveSpeed(snapshot, g.world.time, true), expected)
+  near(moveSpeed(snapshot, g.world.time), speed)
+  refresh(u)
+  assert.deepEqual(u.stats, before)
+  assert.deepEqual(g.view(1).roster[0].stats, before)
 })
 
 test('income stays integral and the same awards cross every level at the same time', () => {

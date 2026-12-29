@@ -6,7 +6,7 @@ import {
 } from '../src/sim/items.ts'
 import type { Context, Hit } from '../src/sim/kit.ts'
 import { HERO_IDS, type Unit } from '../src/sim/types.ts'
-import { unit } from '../src/sim/units.ts'
+import { refresh, unit } from '../src/sim/units.ts'
 
 function shopper(...ids: string[]) {
   const u = unit(1, 'hero', 0, { x: 0, z: 0 })
@@ -133,6 +133,17 @@ test('derived stats apply AP multiplication last, sum attack speed, and leave ba
   const again = { ...u.stats, ap: 8 }
   equip(u,again)
   assert.deepEqual(again,s)
+})
+
+test('multiple Chalices stack Skill Haste but grant the Q and E reduction only once', () => {
+  const u = shopper('chalice', 'chalice', 'heart', 'slippers')
+  refresh(u, true)
+  assert.equal(u.stats.haste, 120)
+  assert.equal(u.stats.flatCdr, .5)
+  u.items = ['heart', 'slippers']
+  refresh(u)
+  assert.equal(u.stats.haste, 50)
+  assert.equal(u.stats.flatCdr, 0)
 })
 
 function battle(...ids: string[]) {

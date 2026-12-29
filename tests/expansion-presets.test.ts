@@ -3,7 +3,7 @@ import test from 'node:test'
 import { defaults, validBuild } from '../src/meta/profile.ts'
 import { heroes } from '../src/sim/heroes.ts'
 import {
-  buildPresets, buildSteps, buy, equip, itemList, items, quickBuy, quote, recommended,
+  buildPresets, buildSteps, buy, itemList, items, quickBuy, quote, recommended,
 } from '../src/sim/items.ts'
 import { HERO_IDS, MODES } from '../src/sim/types.ts'
 import { refresh, unit } from '../src/sim/units.ts'
@@ -103,21 +103,22 @@ test('plans use finished gear, respect mode and role limits, and counter healing
   }
 })
 
-test('stock gear fits the haste and crit caps with default Arcana and its own Polar aura', () => {
+test('stock gear respects the crit cap and keeps all Skill Haste from items, default Arcana and Polar', () => {
   for (const hero of HERO_IDS) for (const mode of MODES) {
     const u = unit(1, 'hero', 0, { x: 0, z: 0 })
     u.hero = hero
     u.runes = defaults(hero).runes
     refresh(u, true)
+    const baseCrit = u.stats.crit
+    const runeHaste = u.runes.filter(r => r === 'haste').length * 8
     for (const { build } of buildPresets(hero, mode)) {
       const label = `${hero} ${mode} ${build.join(' ')}`
-      // Equip after computing base stats so refresh cannot hide excess haste.
-      const stats = { ...u.stats }
       u.items = build
       u.buffs = build.includes('polar') ? { polar: { until: 1, value: 1, source: u.id } } : {}
-      equip(u, stats)
-      assert.ok(stats.haste <= .45 + 1e-9, `${label} haste ${stats.haste}`)
-      const crit = build.reduce((sum, id) => sum + (items[id].bonus.crit ?? 0), u.stats.crit)
+      refresh(u, true)
+      const gearHaste = build.reduce((sum, id) => sum + (items[id].bonus.haste ?? 0), 0)
+      assert.equal(u.stats.haste, runeHaste + gearHaste + (build.includes('polar') ? 15 : 0), label)
+      const crit = build.reduce((sum, id) => sum + (items[id].bonus.crit ?? 0), baseCrit)
       assert.ok(crit <= 1 + 1e-9, `${label} crit ${crit}`)
     }
   }

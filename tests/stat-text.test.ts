@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { augments, capStats } from '../src/sim/augments.ts'
 import { heroes } from '../src/sim/heroes.ts'
-import { itemList } from '../src/sim/items/catalog.ts'
+import { itemList, items } from '../src/sim/items/catalog.ts'
 import { extraQuick } from '../src/ui/hud/bridge-quick.ts'
 import { statText } from '../src/ui/stat-text.ts'
 
@@ -21,12 +21,70 @@ test('the longest stat label owns the full bonus in each language', () => {
     ['mp', '法力 +250', '45 MP', '5% 最大法力'],
     ['armor', '護盾', 'Armor +30', '双防 +45'],
     ['mr', '魔防 +25', 'Magic resistance +25', '魔法抗性'],
-    ['haste', '冷卻縮減 +10%', 'Cooldown reduction +10%', '技能急速 +35'],
+    ['haste', '技能急速 +8', 'Skill Haste +8', '技能急速 +35'],
     ['ms', '移速 +0.15', 'Move speed +0.15', '移动速度 +15%'],
     ['tenacity', '韌性 +20%', 'Tenacity +20%', '韧性 +20%'],
     ['true', '真實傷害', 'True DMG', '真伤'],
   ]) {
     for (const value of examples) assert.equal(statText(value), span(stat, value))
+  }
+})
+
+test('augments keep slot-specific haste and AP conversions in their own colors', () => {
+  for (const bonus of [
+    '一技能急速 +100',
+    '二技能急速 +100',
+    '一、二技能急速 +60',
+    '+60 Q/E Haste',
+    '+60 R Haste',
+    '大招急速 +60',
+  ]) {
+    assert.equal(statText(bonus), span('haste', bonus))
+  }
+  assert.equal(
+    statText('Gain 1 Skill Haste per 4 AP.'),
+    'Gain ' + span('haste', '1 Skill Haste') + ' per ' + span('ap', '4 AP') + '.',
+  )
+  assert.equal(
+    statText('每 4 法強獲得 1 點技能急速。'),
+    '每 ' + span('ap', '4 法強') + '獲得 ' + span('haste', '1') + ' 點' + span('haste', '技能急速') + '。',
+  )
+})
+
+test('passives and augments color flat cooldown changes without coloring buff durations', () => {
+  assert.equal(statText('Q/E −1.0s'), 'Q/E ' + span('haste', '−1.0s'))
+  assert.equal(statText('R 10s'), 'R 10s')
+  assert.equal(
+    statText('+40 Skill Haste. Q/E cooldowns −1.0s.'),
+    span('haste', '+40 Skill Haste') + '. Q/E ' + span('haste', 'cooldowns −1.0s') + '.',
+  )
+  assert.equal(
+    statText('Basics refund 1.25s from all skill cooldowns.'),
+    'Basics refund ' + span('haste', '1.25s') + ' from all skill ' + span('haste', 'cooldowns') + '.',
+  )
+  assert.equal(
+    statText('一、二技能冷卻各減 0.5 秒。'),
+    '一、二技能' + span('haste', '冷卻') + '各減 ' + span('haste', '0.5 秒') + '。',
+  )
+  assert.equal(
+    statText('大招冷却减少 10 秒。'),
+    '大招' + span('haste', '冷却') + '减少 ' + span('haste', '10 秒') + '。',
+  )
+  assert.equal(statText('5s Skill Haste buff'), '5s ' + span('haste', 'Skill Haste') + ' buff')
+  assert.equal(statText('技能急速 +8 5秒'), span('haste', '技能急速 +8') + ' 5秒')
+  assert.equal(statText('技能急速 +8，持续 5 秒。'), span('haste', '技能急速 +8') + '，持续 5 秒。')
+})
+
+test('Dawn colors both refunds and Axe colors its stack cap but leaves the timer plain', () => {
+  for (const i of [0, 1, 2]) {
+    const dawn = statText(items.dawn.effect![i])
+    const unit = i === 1 ? 's' : ' 秒'
+    assert(dawn.includes(span('haste', '0.6' + unit)), dawn)
+    assert(dawn.includes(span('haste', '1' + unit)), dawn)
+    assert(dawn.includes(span('crit', ['暴擊', 'crit', '暴击'][i])), dawn)
+    const axe = statText(items.axe.effect![i])
+    assert(axe.includes(span('haste', '40')), axe)
+    assert(!axe.includes(span('haste', '5' + unit)), axe)
   }
 })
 

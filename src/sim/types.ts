@@ -84,14 +84,14 @@ export interface Hero {
 }
 export interface Stats {
   hp:number; mp:number; ad:number; ap:number; armor:number; mr:number; range:number; speed:number
-  interval:number; crit:number; critDamage:number; haste:number; lifesteal:number; spellVamp:number
+  interval:number; crit:number; critDamage:number; haste:number; flatCdr:number; lifesteal:number; spellVamp:number
   penetration:number; magicPen:number; percentPen:number; percentMagicPen:number; tenacity:number; regen:number
 }
 export interface Score {
   kills:number; deaths:number; assists:number; damage:number; taken:number; towers:number; earned:number; healed:number; lastHits:number
 }
 export type Status = 'slow'|'stun'|'root'|'airborne'|'taunt'|'immune'|'invulnerable'|'untargetable'|'stealth'|'reveal'|'haste'|'frenzy'|'reduction'|'shred'|'weaken'|'revive'|'stasis'|'red'|'blue'|'tyrant'|'burn'|'poison'|'empower'|'silence'
-  |'grievous'|'sunbow'|'shadow'|'fiery'|'bloodrage'|'sprint'|'twilight'|'polar'|'banner'
+  |'grievous'|'sunbow'|'shadow'|'fiery'|'bloodrage'|'sprint'|'twilight'|'ramp'|'polar'|'banner'
   |'drinker'|'fang'|'nectar'|'cheer'|'fear'|'armorShred'
 export interface Buff { until:number; value:number; source:number }
 export type DamageCause = 'basic'|'skill'|'tower'|'minion'|'jungle'|'item'|'spell'

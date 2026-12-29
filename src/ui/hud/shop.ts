@@ -288,13 +288,24 @@ export class Shop {
     const paint = bindStats(strip)
     let previous = '', inspected = ''
     this.updateStrip = (me, id, locked) => {
+      // A full inventory can replace the selected slot in a single order.
+      // Include both the sale and any consumed parts in the preview.
+      const slot = this.slot
+      const swap = !id && !locked && slot >= 0 && me.items.length === 6
+        ? (panel.querySelector<HTMLElement>('[data-swap][data-pad-focus], [data-swap]:focus-visible') ??
+           panel.querySelector<HTMLElement>('[data-swap]:hover'))?.dataset.swap
+        : undefined
       // Ignore gold ticks and movement. Temporary stat changes, recipes,
       // capped bonuses and a newly opened ARAM window can change the quote.
-      const key = [id, locked, me.level, me.items, me.hats, me.state.shellUses,
+      const key = [id, locked, slot, swap, me.hp > 0, me.level, me.items, me.hats, me.state.shellUses,
+        me.buffs.polar?.source, me.buffs.banner?.source,
         me.augments, Object.values(me.stats)].join('|')
       if (key === previous) return
       previous = key
-      paint(me.stats, id && !locked ? buyDelta(me, id) : undefined)
+      const delta = swap
+        ? buyDelta(me, swap, { index: slot, from: this.selected })
+        : id && !locked ? buyDelta(me, id) : undefined
+      paint(me.stats, delta)
       if (inspected !== id) strip.scrollLeft = 0
       inspected = id
     }

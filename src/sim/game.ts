@@ -1,6 +1,7 @@
 import { bounty, bridgeTurn, choose, detonate, reroll, reward } from './bridge.ts'
 import { endCombatStacks, growthTick, turretGrowth } from './bridge-growth.ts'
 import { choiceDeadline, has } from './augments.ts'
+import { commonHaste } from './cooldowns.ts'
 import { boosted, setBoost } from './boost.ts'
 import { shutdownBounty, streakBonus } from './bounty.ts'
 import { resetFlashes } from './motion-events.ts'
@@ -84,7 +85,7 @@ function rival(copy: Unit): Unit {
 // and other live bonuses would disclose a hidden action or nearby teammate.
 function hiddenStats(u: Unit) {
   const b = u.buffs
-  if (!(b.polar || b.cheer || b.banner || b.shadow || b.twilight || b.bloodrage || b.sunbow || b.nectar)) return u.stats
+  if (!(b.blue || b.ramp || b.polar || b.cheer || b.banner || b.shadow || b.twilight || b.bloodrage || b.sunbow || b.nectar)) return u.stats
   const base = { ...u, buffs: {} }
   refresh(base)
   return base.stats
@@ -300,7 +301,7 @@ export class Game {
         award(u, (jungle(u) ? 135 : 85) + (epic ? 120 : 0), jungle(u) ? 165 : 105)
         u.score.lastHits++
         if (v.kind === 'red' || v.kind === 'blue')
-          this.combat.apply(u, u, v.kind, 55, v.kind === 'blue' ? 0.18 : 1)
+          this.combat.apply(u, u, v.kind, 55, v.kind === 'blue' ? 25 : 1)
       }
       if (epic) {
         if (v.kind === 'tyrant') w.tyrant[side] = w.time + 65
@@ -398,10 +399,9 @@ export class Game {
       const regen = (w.time - u.lastHitAt > 4 ? u.stats.regen : 0) + (atHome ? u.stats.hp * .28 : 0)
       u.hp = Math.min(u.stats.hp, u.hp + STEP * regen * healingReceived(u, w.time))
     }
-    u.mp = Math.min(
-      u.stats.mp,
-      u.mp + STEP * (5.5 + (has(u, 'fountain') ? .05 * u.stats.mp : 0) + (u.buffs.blue ? 18 : 0) + (atHome ? u.stats.mp * 0.32 : 0)),
-    )
+    const passive = 5.5 + (has(u, 'fountain') ? .05 * u.stats.mp : 0) + (u.buffs.blue ? 18 : 0)
+    const regen = passive * (1 + .005 * commonHaste(u)) + (atHome ? u.stats.mp * .32 : 0)
+    u.mp = Math.min(u.stats.mp, u.mp + STEP * regen)
     if (dist(u, this.arena.bases[enemy(u.team as Team)]) < 3.6 && w.tick % 10 === 0) {
       const fountain = w.units.find((b) => b.kind === 'crystal' && b.team !== u.team)
       if (fountain) this.combat.damage(fountain, u, u.stats.hp * 0.27, { type: 'true', tag: 'fountain' })

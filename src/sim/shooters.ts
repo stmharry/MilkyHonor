@@ -234,7 +234,9 @@ const rabbit: Kit = {
       else openRecast(c, 2.5, .35)
       c.buff(self, 'untargetable', .2)
     } else if (!c.echo) {
-      if (!(s.recastUntil2 > now)) {
+      // Haste or a refund can finish the full cooldown before the window
+      // closes. An exhausted relay then starts a new set of three dashes.
+      if (!(s.recastUntil2 > now) || s.rabbitDashes <= 0) {
         openRecast(c, 5, .6)
         s.rabbitDashes = 3
       }

@@ -10,7 +10,7 @@ const labels = {
   as: ['攻速', 'Attack speed', '攻速'],
   crit: ['暴擊', 'Critical chance', '暴击'],
   ap: ['法強', 'Ability power', '法强'],
-  haste: ['技能急速', 'Skill haste', '技能急速'],
+  haste: ['技能急速', 'Skill Haste', '技能急速'],
   hp: ['生命', 'Max health', '生命'],
   armor: ['護甲', 'Armor', '护甲'],
   mr: ['魔防', 'Magic resist', '魔防'],
@@ -35,7 +35,7 @@ export function matching(active: readonly Attribute[]) {
 }
 export function stat(item: Item, attr: Attribute) {
   const n = value(item, attr)
-  return ['vamp', 'haste', 'crit', 'as'].includes(attr) ? '+' + Math.round(n * 100) + '%' : '+' + n
+  return ['vamp', 'crit', 'as'].includes(attr) ? '+' + Math.round(n * 100) + '%' : '+' + n
 }
 export function attrLabel(lang: Lang, attr: Attribute) {
   return tr(lang, labels[attr])

@@ -36,26 +36,39 @@ export function hatStats(u: Unit, s: Stats) {
   if (has(u, 'scoped')) s.range += s.range < 4 ? 0.6 : 1.2
 }
 
-function speedStats(u: Unit, s: Stats) {
+function movementFactor(u: Unit) {
   let speed = Math.min(0.36, hatCount(u) * 0.012)
-  if (has(u, 'drift')) {
-    speed += 0.15
-    s.tenacity = Math.min(0.8, s.tenacity + 0.2)
-  }
+  if (has(u, 'drift')) speed += 0.15
   if (has(u, 'giantSlayer')) speed += 0.12
   if (has(u, 'micro')) speed += 0.2
-  if (has(u, 'withHaste')) {
-    // refresh caps cooldown reduction after the bridge pass.
-    const h = Math.min(0.45, s.haste)
-    const haste = (100 * h) / (1 - h) + (has(u, 'micro') ? 35 : 0)
-    s.speed += 0.005 * haste
+  if (u.buffs.cheer) speed += 0.08
+  return 1 + speed
+}
+
+const hasteSpeed = (u: Unit, points: number) => has(u, 'withHaste') ? 0.005 * points : 0
+
+// The private portion is applied only to motion, never to a public sheet.
+export function extraHasteSpeed(u: Unit, points: number) {
+  const extra = hasteSpeed(u, points)
+  return extra ? extra * movementFactor(u) : 0
+}
+
+// Resolve Eureka after all AP multipliers, including the bot difficulty.
+// Only common Skill Haste feeds movement and passive mana regeneration.
+export function bridgeHaste(u: Unit, s: Stats) {
+  if (has(u, 'micro')) s.haste += 35
+  if (has(u, 'overclock')) {
+    s.haste += 40
+    s.flatCdr += 1
   }
-  if (u.buffs.cheer) {
-    s.interval /= 1.15
-    speed += 0.08
-  }
+  if (has(u, 'eureka')) s.haste += Math.floor(s.ap / 4)
+  s.haste += 2 * stacks(u, 'windup')
+
+  if (has(u, 'drift')) s.tenacity = Math.min(0.8, s.tenacity + 0.2)
+  if (u.buffs.cheer) s.interval /= 1.15
+  s.speed += hasteSpeed(u, s.haste)
   s.speed += 0.12 * stacks(u, 'tapDancer')
-  s.speed *= 1 + speed
+  s.speed *= movementFactor(u)
   s.interval /= 1 + tapBonus(u, s)
 }
 
@@ -120,5 +133,4 @@ export function bridgeStats(u: Unit, s: Stats) {
   }
   s.lifesteal = Math.min(VAMP_CAP, s.lifesteal)
   s.spellVamp = Math.min(VAMP_CAP, s.spellVamp)
-  speedStats(u, s)
 }

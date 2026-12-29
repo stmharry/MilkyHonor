@@ -41,6 +41,7 @@ const cardMarks: Partial<Record<Augment, number[]>> = {
   tankEngine: [10, 20, 40, 60],
   mindMatter: stackMarks,
   evil: stackMarks,
+  windup: stackMarks,
   duality: stackMarks,
   siphon: earlyMarks,
   scoped: earlyMarks,
@@ -199,7 +200,7 @@ export class FieldInsights {
         const card = u.augments![i]
         if (!Object.hasOwn(augments, card)) continue
         const special = card === 'hatter' || card === 'micro' || card === 'colossus'
-        if (special || augments[card].rank === 'prismatic')
+        if (special || card === 'windup' || card === 'axiomSurge' || augments[card].rank === 'prismatic')
           offer(u, { topic: 'augment', card }, special ? 7 : 5)
       }
     }

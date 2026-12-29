@@ -50,13 +50,13 @@ export const extraAugments = {
     'silver',
     ['mage', 'assassin', 'fighter'],
     ['奶油吐司', 'Bread & Butter', '黄油吐司'],
-    ['一技能急速 +100。', '+100 Q haste.', '一技能急速 +100。'],
+    ['一技能急速 +100。', '+100 Q Haste.', '一技能急速 +100。'],
   ),
   breadE: card(
     'silver',
     ['tank', 'support', 'assassin'],
     ['果醬吐司', 'Bread & Jam', '果酱吐司'],
-    ['二技能急速 +100。', '+100 E haste.', '二技能急速 +100。'],
+    ['二技能急速 +100。', '+100 E Haste.', '二技能急速 +100。'],
   ),
   exec: card(
     'silver',
@@ -190,7 +190,7 @@ export const extraAugments = {
     ['急速趕路', 'With Haste', '急速赶路'],
     [
       '每點技能急速加 0.5 點移速。',
-      'Gain 0.5 move speed per point of skill haste.',
+      'Gain 0.5 move speed per point of Skill Haste.',
       '每点技能急速加 0.5 点移速。',
     ],
   ),
@@ -247,11 +247,11 @@ export const extraAugments = {
   mysticPunch: card(
     'prismatic',
     ['fighter', 'marksman', 'assassin'],
-    ['回時拳', 'Mystic Punch', '回时拳'],
+    ['秘術衝拳', 'Mystic Punch', '秘术冲拳'],
     [
-      '普攻返還一、二技能與大招 18% 剩餘冷卻。冷卻 0.4 秒。',
-      'Attacks refund 18% of remaining Q, E and R cooldowns. 0.4s cooldown.',
-      '普攻返还一、二技能与大招 18% 剩余冷却。冷却 0.4 秒。',
+      '每次普攻命中，所有技能剩餘冷卻縮短 1.25 秒。',
+      'Basic attacks reduce all remaining skill cooldowns by 1.25s on hit.',
+      '每次普攻命中，所有技能剩余冷却缩短 1.25 秒。',
     ],
   ),
   gauntlet: card(
@@ -290,8 +290,48 @@ export const extraAugments = {
     ['施法疾走', 'Dashing', '施法疾走'],
     [
       '一、二技能急速 +60。每次施法加 28% 移速，持續 1.5 秒。',
-      '+60 Q and E haste. Each cast grants +28% move speed for 1.5s.',
+      '+60 Q and E Haste. Each cast grants +28% move speed for 1.5s.',
       '一、二技能急速 +60。每次施法加 28% 移速，持续 1.5 秒。',
+    ],
+  ),
+  overclock: card(
+    'prismatic',
+    ['mage', 'support', 'assassin'],
+    ['超頻時鐘', 'Overclock', '超频时钟'],
+    [
+      '技能急速 +40。計入急速後，一、二技能冷卻縮短 1.0 秒。',
+      '+40 Skill Haste. After Haste, reduce Q and E cooldowns by 1.0s.',
+      '技能急速 +40。计入急速后，一、二技能冷却缩短 1.0 秒。',
+    ],
+  ),
+  eureka: card(
+    'prismatic',
+    ['mage', 'support'],
+    ['靈光乍現', 'Eureka', '灵光乍现'],
+    [
+      '每滿 4 點法強，技能急速 +1。',
+      'Gain 1 Skill Haste for every 4 AP.',
+      '每满 4 点法强，技能急速 +1。',
+    ],
+  ),
+  windup: card(
+    'gold',
+    ['mage', 'fighter', 'tank'],
+    ['永動發條', 'Perpetual Windup', '永动发条'],
+    [
+      '技能每命中一名敵方英雄，永久獲得 2 點技能急速。',
+      'Each skill hit on an enemy hero grants +2 permanent Skill Haste.',
+      '技能每命中一名敌方英雄，永久获得 2 点技能急速。',
+    ],
+  ),
+  axiomSurge: card(
+    'gold',
+    ['assassin', 'mage', 'support'],
+    ['終極狂潮', 'Axiom Surge', '终极狂潮'],
+    [
+      '大招急速 +60。擊殺或助攻時，大招剩餘冷卻縮短 10 秒。',
+      '+60 Ultimate Haste. Takedowns reduce your remaining ultimate cooldown by 10s.',
+      '大招急速 +60。击杀或助攻时，大招剩余冷却缩短 10 秒。',
     ],
   ),
 }

@@ -1,5 +1,5 @@
 import { REROLLS } from './augments.ts'
-import { bridgeStats, hatStats } from './bridge-stats.ts'
+import { bridgeStats, hatStats, bridgeHaste } from './bridge-stats.ts'
 import { income } from './boost.ts'
 import {difficultyScaling} from './rules.ts'
 import {heroes} from './heroes.ts'
@@ -65,7 +65,7 @@ export function lineup(opts:Options,random:()=>number):PickConfig[] {
 
 function baseStats():Stats {
   return {hp:1000,mp:400,ad:75,ap:0,armor:25,mr:25,range:2,speed:5,interval:1,
-    crit:0,critDamage:1.85,haste:0,lifesteal:0,spellVamp:0,penetration:0,magicPen:0,
+    crit:0,critDamage:1.85,haste:0,flatCdr:0,lifesteal:0,spellVamp:0,penetration:0,magicPen:0,
     percentPen:0,percentMagicPen:0,tenacity:0,regen:3}
 }
 
@@ -78,13 +78,14 @@ export function refresh(u:Unit,refill=false) {
     if(r==='guard'){s.armor+=4;s.mr+=4}
     if(r==='force')s.ad+=5
     if(r==='magic')s.ap+=8
-    if(r==='haste')s.haste+=.03
+    if(r==='haste')s.haste+=8
     if(r==='speed')s.speed+=.12
     if(r==='health')s.hp+=65
   }
   for(const key of ['shadow','twilight','sprint'] as const) {
     if(u.buffs[key]&&!u.items.includes(key))delete u.buffs[key]
   }
+  if(u.buffs.ramp&&!u.items.includes('axe'))delete u.buffs.ramp
   if(u.hats!==undefined) hatStats(u,s)
   equip(u,s)
   if(u.hats!==undefined) bridgeStats(u,s)
@@ -96,7 +97,7 @@ export function refresh(u:Unit,refill=false) {
     s.armor*=defense
     s.mr*=defense
   }
-  s.haste=clamp(s.haste,0,.45)
+  if(u.hats!==undefined) bridgeHaste(u,s)
   if(refill){u.hp=s.hp;u.mp=s.mp}
   else if(u.hp>0){
     // Changing equipment must not generate a heal by cycling max-health items.

@@ -6,6 +6,7 @@ import { heroes } from '../src/sim/heroes.ts'
 import type { Lang, Unit } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 import { paintLoadout, paintStacks } from '../src/ui/bridge-art.ts'
+import { statText } from '../src/ui/stat-text.ts'
 
 class ElementStub {
   ownerDocument = { createElement: (): ElementStub => new ElementStub() }
@@ -123,6 +124,31 @@ test('HUD shows positive owned stacks in draft order and removes expired bonuses
   live.update()
   assert.equal(live.node.children.length, 0)
   assert.equal(live.node.title, '')
+})
+
+test('Windup counts hits and reports uncapped Skill Haste on the HUD, scoreboard and TV', () => {
+  const u = player('windup')
+  const live = row(u, paintStacks)
+  const loadout = row(u)
+  assert.equal(live.node.children.length, 0)
+  assert.equal(loadout.node.children[1].children.length, 0)
+  for (const hits of [1, 137]) {
+    u.augmentStacks = { windup: hits }
+    for (const l of ['tw', 'en', 'cn'] as const) {
+      const gain = l === 'en' ? `+${2 * hits} Skill Haste` : `技能急速 +${2 * hits}`
+      const caption = `${tr(l, augments.windup.name)} ×${hits} · ${gain}`
+      for (const { node, update } of [live, loadout]) {
+        update(l)
+        const icon = node.children.at(-1)!
+        const counter = icon.children[0]
+        assert.equal(counter.textContent, '×' + hits)
+        assert.equal(counter.dataset.stat, 'haste')
+        assert.ok(icon.attributes['aria-label'].includes(caption))
+        assert.ok(node.title.includes(caption))
+        assert.ok(statText(node.title).includes(`data-stat="haste">${gain}</span>`))
+      }
+    }
+  }
 })
 
 test('stack captions report per-card totals, capped size and the maximum Symphony effects', () => {

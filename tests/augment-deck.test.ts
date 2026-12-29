@@ -70,6 +70,27 @@ test('each seat can spend both rerolls on any stage and still reach the entire c
   assert.deepEqual(seen, new Set(augmentIds))
 })
 
+test('both gold hands and the prismatic hand offer their haste cards to melee and ranged heroes', () => {
+  assert.deepEqual(augments.windup.name, ['永動發條', 'Perpetual Windup', '永动发条'])
+  const gold = ['windup', 'axiomSurge'] as const
+  const prism = ['overclock', 'mysticPunch', 'eureka'] as const
+  for (const id of gold) assert.equal(augments[id].rank, 'gold')
+  for (const id of prism) assert.equal(augments[id].rank, 'prismatic')
+  for (const [round, owned, expected] of [
+    [1, ['breadQ'], gold],
+    [2, ['breadQ', 'overdrive'], gold],
+    [3, ['breadQ', 'windup', 'axiomSurge'], prism],
+  ] as const) {
+    for (const melee of [true, false]) {
+      const seen = new Set<Augment>()
+      for (let seat = 1; seat <= 10; seat++) {
+        for (const id of revisions(808, seat, round, owned, melee)) seen.add(id)
+      }
+      for (const id of expected) assert(seen.has(id), `${id} at level ${stages[round].level}, melee=${melee}`)
+    }
+  }
+})
+
 test('owned cards are excluded before slicing the deck into revisions', () => {
   const offered = revisions(123, 2, 2, ['drift'])
   for (const pick of offered) revisions(123, 2, 2, ['drift', pick])

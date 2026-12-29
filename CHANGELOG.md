@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.15.0 · 2026-12-29
+
+- 技能急速無上限，回魔也加快。先套用急速，再扣固定秒數。技能面板即時顯示各招冷卻，商店預覽合成後的淨增減。
+- 大亂鬥新增超頻時鐘、靈光乍現、永動發條與終極狂潮。秘術衝拳改為普攻命中時全技能冷卻減少 1.25 秒。連線請全員更新至通訊協定 v16。
+- Skill Haste stacks without a cap and speeds up mana regeneration. Flat seconds come off last. Skills shows live cooldowns and the shop previews net upgrades.
+- ARAM adds Overclock, Eureka, Perpetual Windup and Axiom Surge. Mystic Punch now refunds 1.25s per basic hit on all three skills. Update hosts, players and TV together for protocol v16.
+- 技能急速无上限，回蓝也加快。先应用急速，再扣固定秒数。技能面板实时显示各招冷却，商店预览合成后的净增减。
+- 大乱斗新增超频时钟、灵光乍现、永动发条与终极狂潮。秘术冲拳改为普攻命中时全技能冷却减少 1.25 秒。联机请全员更新至通信协议 v16。
+
 ## 2.14.6 · 2026-12-29
 
 - 每位英雄的選角、大招與擊殺語音各自隨機排序，第一句就有變化。每輪播完才重排，前後不連播同一句。

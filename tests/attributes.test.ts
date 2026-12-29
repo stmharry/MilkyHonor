@@ -47,7 +47,6 @@ test('vamp compares lifesteal and spell vamp, then the last selected stat breaks
   assert.equal(value({ ...items.drinker, bonus: { lifesteal: 0.22, spellVamp: 0.2 } }, 'vamp'), 0.22)
   assert.equal(stat(items.grip, 'speed'), '+0.62')
   assert.equal(stat(items.tome, 'ap'), '+145')
-  assert.equal(stat(items.chalice, 'haste'), '+15%')
   assert.equal(stat(items.sunbow, 'as'), '+38%')
   assert.deepEqual(
     matching(['vamp', 'crit']).map((i) => i.id),
@@ -66,6 +65,20 @@ test('vamp compares lifesteal and spell vamp, then the last selected stat breaks
     matching(['vamp', 'armor', 'mr']).map((i) => i.id),
     ['leechplate'],
   )
+})
+
+test('Shop filters and tags show localized Skill Haste in points', () => {
+  const names = { tw: '技能急速', en: 'Skill Haste', cn: '技能急速' }
+  const item = items.chalice
+  assert.equal(stat(item, 'haste'), '+35')
+  for (const lang of ['tw', 'en', 'cn'] as const) {
+    const name = names[lang]
+    assert.equal(attrLabel(lang, 'haste'), name)
+    assert(attributeBar(lang).includes(`data-attr="haste" title="${name}" aria-label="${name}"`))
+    const tag = attrTag(lang, item, 'haste')
+    assert(tag.includes(`data-stat="haste" title="${name}" aria-label="${name} +35"`))
+    assert(tag.endsWith(`${statIcon('haste')}+35</em>`))
+  }
 })
 
 test('every stat icon carries a localized tooltip, accessible name and self-contained vector art', () => {

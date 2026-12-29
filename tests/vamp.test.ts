@@ -61,16 +61,16 @@ test('sustain and wound items have the promised stats and prices', () => {
   for (const [id, price, stats] of [
     ['refill', 1570, { ad: 49, lifesteal: .17 }],
     ['drinker', 1980, { ad: 48, hp: 320, lifesteal: .20 }],
-    ['siphon', 1960, { ad: 34, hp: 180, armor: 19, haste: .04, lifesteal: .10, spellVamp: .10 }],
+    ['siphon', 1960, { ad: 34, hp: 180, armor: 19, haste: 12, lifesteal: .10, spellVamp: .10 }],
     ['fang', 1950, { ad: 34, attackSpeed: .18, crit: .14, lifesteal: .16 }],
     ['sour', 1670, { ad: 34, attackSpeed: .28, lifesteal: .10, penetration: 6 }],
     ['punish', 1570, { ad: 45, lifesteal: .08, attackSpeed: .18 }],
-    ['boba', 1610, { ap: 54, mp: 110, hp: 150, haste: .06, spellVamp: .15 }],
-    ['cauldron', 1980, { ap: 75, hp: 310, mp: 110, haste: .05, spellVamp: .17 }],
-    ['nectar', 1920, { ap: 73, mp: 120, hp: 140, haste: .05, magicPen: 12, spellVamp: .14 }],
-    ['venom', 1560, { ap: 82, haste: .09, speed: .15 }],
+    ['boba', 1610, { ap: 54, mp: 110, hp: 150, haste: 15, spellVamp: .15 }],
+    ['cauldron', 1980, { ap: 75, hp: 310, mp: 110, haste: 12, spellVamp: .17 }],
+    ['nectar', 1920, { ap: 73, mp: 120, hp: 140, haste: 12, magicPen: 12, spellVamp: .14 }],
+    ['venom', 1560, { ap: 82, haste: 22, speed: .15 }],
     ['leechplate', 1940, { hp: 425, armor: 31, mr: 25, lifesteal: .08, spellVamp: .08 }],
-    ['vampblade', 1680, { ad: 39, attackSpeed: .12, haste: .04, lifesteal: .14 }],
+    ['vampblade', 1680, { ad: 39, attackSpeed: .12, haste: 12, lifesteal: .14 }],
   ] as const) {
     assert.equal(items[id].price, price, id)
     assert.deepEqual(items[id].bonus, stats, id)

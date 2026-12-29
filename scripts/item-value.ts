@@ -18,12 +18,14 @@ export const units = {
   crit: 275 / 0.08,
   lifesteal: 300 / 0.05,
   spellVamp: 300 / 0.05,
-  haste: 250 / 0.04,
+  haste: 250 / 8,
 }
+// Finished gear (including boots) uses Spring's 625 gold budget for 25 points.
+export const finishedHastePrice = 625 / 25
 const flatPen = (635 - 15 * units.ad - 0.11 * units.attackSpeed) / 6
 export const unitPrices = {
   ...units,
-  mp: (640 - 23 * units.ap - 0.05 * units.haste) / 90,
+  mp: (640 - 23 * units.ap - 10 * units.haste) / 90,
   penetration: flatPen,
   magicPen: flatPen,
   percentPen: (1660 - 58 * units.ad - 0.11 * units.attackSpeed) / 0.35,
@@ -51,7 +53,7 @@ export function priceSheet(catalog: Item[]) {
     }
     let raw = 0
     for (const stat of statsOf(item)) {
-      const price = prices[stat]
+      const price = stat === 'haste' && item.group !== 'parts' ? finishedHastePrice : prices[stat]
       if (price === undefined) ignored[stat] = item.bonus[stat]
       else raw += price * item.bonus[stat]!
     }

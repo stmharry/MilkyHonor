@@ -3,7 +3,7 @@ import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { unitPrices, priceSheet } from './item-value.ts'
+import { finishedHastePrice, unitPrices, priceSheet } from './item-value.ts'
 
 const cwd = process.cwd()
 const { version } = JSON.parse(readFileSync('package.json'))
@@ -74,13 +74,13 @@ const groups = Object.groupBy(catalog, (x) => x.tier)
 const git = existsSync('.git')
   ? execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
   : undefined
-const report = { version, git, prices, VAMP_CAP, catalog, presets }
+const report = { version, git, prices, finishedHastePrice, VAMP_CAP, catalog, presets }
 mkdirSync(out, { recursive: true })
 writeFileSync(resolve(out, 'balance.json'), JSON.stringify(report, null, 2) + '\n')
 writeFileSync(
   resolve(out, 'gear.tsv'),
   [
-    'ID\tname\ttier\tfamily\tprice\tfee\traw%\tcombat%\tpresets\tunpriced\tlosses\tparts\tdescription',
+    'ID\tname\ttier\tfamily\tprice\tfee\traw%\tcombat%\thaste\tpresets\tunpriced\tlosses\tparts\tdescription',
     ...catalog.map((i) =>
       [
         i.id,
@@ -91,6 +91,7 @@ writeFileSync(
         i.fee,
         i.eff,
         i.combat,
+        i.bonus.haste ?? 0,
         i.occurrences,
         Object.keys(i.unknown).join(),
         JSON.stringify(i.losses),

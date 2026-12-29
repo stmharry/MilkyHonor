@@ -1,10 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { priceSheet, isSustain } from '../scripts/item-value.ts'
+import { priceSheet, isSustain, unitPrices, finishedHastePrice } from '../scripts/item-value.ts'
 import { buildPresets, buy, itemList, items, type Item } from '../src/sim/items.ts'
 import { HERO_IDS, MODES } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
-import { defaults } from '../src/meta/profile.ts'
 
 const prices = priceSheet(itemList)
 const sustain = new Set([
@@ -37,6 +36,16 @@ test('recipe arithmetic preserves every direct part including repeated component
     if (tier === 'final') assert.ok(fee >= 150 && fee <= 700, id + ' combine costs ' + fee)
   }
   for (const id of Object.keys(conversions)) assert.ok(items[id])
+})
+
+test('Skill Haste preserves component prices and the finished gear budget', () => {
+  assert.equal(unitPrices.haste, 31.25)
+  assert.ok(Math.abs(unitPrices.mp - 281 / 684) < 1e-8)
+  assert.equal(finishedHastePrice, 25)
+  const raw = (id: string) => prices.find((item) => item.id === id)!.raw
+  assert.equal(raw('timer'), 250)
+  assert.equal(raw('kettle'), 640)
+  assert.equal(raw('spring'), 510 * unitPrices.hp + 625)
 })
 
 const roleStarters = new Set(['bottle', 'scoop'])
@@ -138,20 +147,14 @@ test('all completed items have a stock route and no build needs two active butto
   )
 })
 
-test('every arena plan is affordable in its role and leaves its default Arcana usable', () => {
+test('every arena plan is affordable in its role and stays within the crit cap', () => {
   for (const id of HERO_IDS)
     for (const mode of MODES) {
-      const baseHaste = defaults(id).runes.filter((r) => r === 'haste').length * 0.03
       for (const [index, { build }] of buildPresets(id, mode).entries()) {
         const label = [mode, id, index, ...build].join(' ')
         const gear = build.map((key) => items[key])
         const cost = gear.reduce((sum, i) => sum + i.price, 0)
         assert.ok(cost >= 8200 && cost <= 10250, label + ' costs ' + cost)
-        const haste = gear.reduce(
-          (sum, i) => sum + (i.bonus.haste ?? 0) + (i.id === 'polar' ? 0.06 : 0),
-          baseHaste,
-        )
-        assert.ok(haste <= 0.45001, label + ' cooldown reduction above 45%')
         const crit = gear.reduce((sum, i) => sum + (i.bonus.crit ?? 0), 0)
         assert.ok(crit <= 1.00001, label + ' crit chance above 100%')
         if (index === 3)

@@ -12,7 +12,7 @@ import { Clarity } from './hud/clarity.ts'
 import { Signals } from './hud/signals.ts'
 import { SignalBudget, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
-import { kda, scoreboard, skills, bindScores } from './hud/panels.ts'
+import { kda, scoreboard, skills, bindScores, bindSkills } from './hud/panels.ts'
 import { bindStats, liveStats } from './hud/live-stats.ts'
 import { padMenuAction, PadShop } from './control/pad-shop.ts'
 import type { PadFrame } from './control/pad-driver.ts'
@@ -50,7 +50,7 @@ export class Hud {
   private panel: HTMLElement
   private active?: Panel
   private scoreUpdate?: (frame: Frame) => void
-  private infoUpdate?: ReturnType<typeof bindStats>
+  private infoUpdate?: ReturnType<typeof bindSkills>
   private miniUpdate?: ReturnType<typeof bindStats>
   private lastTick = -1
   private feed: Notice[] = []
@@ -332,8 +332,8 @@ export class Hud {
     if (name === 'shop') this.shop.open(this.panel)
     else if (name === 'skills') {
       this.panel.innerHTML = skills(this.b)
-      this.infoUpdate = bindStats(this.panel)
-      this.infoUpdate(this.b.me().stats)
+      this.infoUpdate = bindSkills(this.panel)
+      this.infoUpdate(this.b.me())
     } else {
       this.panel.innerHTML = scoreboard(this.b)
       this.scoreUpdate = bindScores(this.panel, this.b)
@@ -425,7 +425,7 @@ export class Hud {
         key === 'red'
           ? tx(l, '灼燒', 'Burn', '灼烧')
           : key === 'blue'
-            ? tx(l, '冷卻', 'Haste', '冷却')
+            ? tx(l, '技能急速', 'Skill Haste')
             : tx(l, '暴君', 'Tyrant')
       effects.push(`<span class="mh-buff-${key}">${title} ${Math.ceil(buff.until - f.time)}s</span>`)
     }
@@ -549,7 +549,7 @@ export class Hud {
       }
     }
     const me = b.me()
-    this.infoUpdate?.(me.stats)
+    this.infoUpdate?.(me)
     this.miniUpdate?.(me.stats)
     if (this.draft) paintStacks(this.get('.ma-live'), me, b.lang)
     label(this.get('.mh-wallet b'), Math.floor(me.gold))

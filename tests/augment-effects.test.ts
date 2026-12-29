@@ -45,16 +45,19 @@ function give(u: Unit, ...cards: Augment[]) {
 const near = (actual: number, expected: number) =>
   assert.ok(Math.abs(actual - expected) < 1e-6, actual + ' vs ' + expected)
 
-test('each Bread card adds 100 haste only to its own slot, alongside global haste', () => {
+test('Bread and Overdrive add slot Haste to the same pool as Timer and Micro', () => {
   for (const [card, slot] of [
     ['breadQ', 0],
     ['breadE', 1],
   ] as const) {
     for (const i of [0, 1, 2] as const) {
       const { u, cast } = match()
-      give(u, card, 'micro')
+      u.items = ['timer']
+      give(u, card, 'micro', 'overdrive')
+      assert.equal(u.stats.haste, 43)
       cast(i)
-      near(u.cd[i], heroes.frog.skills[i].cd / (i === slot ? 2.35 : 1.35))
+      const slotHaste = i === slot ? 100 : i === 2 ? 50 : 0
+      near(u.cd[i], heroes.frog.skills[i].cd / (1 + (43 + slotHaste) / 100))
     }
   }
 })
@@ -266,6 +269,19 @@ test('Duality supplies AP to the next Marksmage attack, never the one that earne
   near(u.stats.ap, 20)
 })
 
+test('Eureka tracks Duality AP as basics land and the temporary stacks expire', () => {
+  const { g, u, v, step } = match()
+  give(u, 'duality', 'eureka', 'micro')
+  assert.equal(u.stats.haste, 35)
+  g.combat.damage(u, v, 20, { basic: true })
+  assert.equal(u.stats.haste, 37)
+  g.combat.damage(u, v, 20, { basic: true })
+  assert.equal(u.stats.haste, 40)
+  step(120)
+  assert.equal(u.stats.ap, 0)
+  assert.equal(u.stats.haste, 35)
+})
+
 test('Draw Your Sword keeps immediate strikes even with a temporary reach bonus', () => {
   const { g, u, v } = match('rabbit')
   u.items = ['sunbow']
@@ -300,22 +316,21 @@ test('Celestial trades 8% of outgoing damage for 850 HP', () => {
   assert.equal(g.combat.damage(v, u, 100 + u.stats.armor, { basic: true }), 100)
 })
 
-test('Mystic Punch refunds 18% of all three remaining cooldowns at most once in 0.4s', () => {
+test('Mystic Punch refunds 1.25s on all three skills per basic, stopping at zero', () => {
   const { g, u, v, step } = match()
   give(u, 'mysticPunch')
-  u.cd = [5, 10, 20]
+  u.cd = [2, 10, 20]
   Object.assign(v, { x: u.x + 2, z: u.z })
   g.combat.damage(u, v, 20, { skill: true })
-  assert.deepEqual(u.cd, [5, 10, 20])
+  g.combat.damage(u, v, 20, { basic: true, secondary: true })
+  assert.deepEqual(u.cd, [2, 10, 20])
   g.combat.attack(u, v)
-  for (const [i, cd] of [5, 10, 20].entries()) near(u.cd[i], cd * 0.82)
-  step(7)
-  const before = [...u.cd]
+  assert.deepEqual(u.cd, [0.75, 8.75, 18.75])
+  step(8)
   g.combat.damage(u, v, 20, { basic: true })
-  assert.deepEqual(u.cd, before)
-  step(1)
-  g.combat.damage(u, v, 20, { basic: true })
-  for (const [i, cd] of before.entries()) near(u.cd[i], (cd - 0.05) * 0.82)
+  near(u.cd[0], 0)
+  near(u.cd[1], 7.1)
+  near(u.cd[2], 17.1)
 })
 
 test('Mystic Punch also refunds the ultimate behind Rabbit’s relay window', () => {
@@ -325,9 +340,9 @@ test('Mystic Punch also refunds the ultimate behind Rabbit’s relay window', ()
   step(20)
   const remaining = u.state.readyAt2 - w.time
   g.combat.damage(u, v, 40, { basic: true })
-  near(u.state.readyAt2, w.time + remaining * 0.82)
+  near(u.state.readyAt2, w.time + remaining - 1.25)
   step(80)
-  near(u.cd[2], remaining * 0.82 - 4)
+  near(u.cd[2], remaining - 1.25 - 4)
 })
 
 test('Gauntlet scales crit chance with AP and crits primary skills for 155% before MR', () => {
