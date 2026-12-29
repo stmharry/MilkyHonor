@@ -185,7 +185,10 @@ for (const hero of CURATED_VOICE_HEROES) {
     const { voices, started, requests } = fixture(t)
     const expected: string[] = []
     const local = { ...me, hero }
-    const count = voiceURLs(hero,'select').length + voiceURLs(hero,'ultimate').length + voiceURLs(hero,'kill').length
+    const cycles = [voiceURLs(hero, 'select'), voiceURLs(hero, 'ultimate'), voiceURLs(hero, 'kill')]
+    if (hero === 'veil') assert.deepEqual(cycles.map((takes) => takes.length), [5, 5, 6])
+    const bank = cycles.flat()
+    assert.equal(new Set(bank).size, bank.length)
     for (let round = 0; round < 7; round++) {
       voices.select(hero)
       voices.select(hero)
@@ -193,27 +196,43 @@ for (const hero of CURATED_VOICE_HEROES) {
       started.at(-1)!.onended!()
       voices.preload(hero)
       await flush()
-      assert.equal(requests.length, count)
+      assert.equal(requests.length, bank.length)
       voices.update(frame(0), local)
       voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
       await flush()
       started.at(-1)!.onended!()
       await flush()
       started.at(-1)!.onended!()
-      for (const cue of ['select', 'ultimate', 'kill'] as const) {
-        const takes = voiceURLs(hero, cue)
-        expected.push(takes[round % takes.length])
-      }
+      for (const takes of cycles) expected.push(takes[round % takes.length])
       assert.deepEqual(started.map((s) => s.buffer), expected)
       voices.reset()
       voices.setEnabled(false)
       voices.select(hero)
       voices.setEnabled(true)
     }
-    assert.equal(requests.length, count)
+    assert.equal(requests.length, bank.length)
     assert.deepEqual(new Set(requests), new Set(expected))
   })
 }
+
+test('Veil speaks one queued takedown after a 4.5-second ultimate without new requests', async (t) => {
+  const { voices, audio, started, requests } = fixture(t)
+  const local: Unit = { ...me, hero: 'veil' }
+  voices.preload('veil')
+  await flush()
+  const preloaded = requests.slice()
+  voices.update(frame(0), local)
+  voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
+  for (const elapsed of [1, 2, 3, 4, 4.5]) {
+    audio.currentTime = elapsed
+    voices.update(frame(1 + elapsed), local)
+  }
+  assert.deepEqual(started.map((s) => s.buffer), [voiceURL('veil', 'ultimate')])
+  started[0].onended!()
+  await flush()
+  assert.deepEqual(started.map((s) => s.buffer), [voiceURL('veil', 'ultimate'), voiceURL('veil', 'kill')])
+  assert.deepEqual(requests, preloaded)
+})
 
 test('failed and interrupted loads do not consume an alternate', async (t) => {
   const { voices, started, requests, network } = fixture(t)

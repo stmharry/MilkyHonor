@@ -24,7 +24,7 @@ const variants: Partial<Record<HeroId, Partial<Record<VoiceCue, number>>>> = {
   sigma: family,
   rabbit: pairs,
   rooster: { select: 2 },
-  veil: family,
+  veil: { select: 5, ultimate: 5, kill: 6 },
   mai: pairs,
 }
 export function voiceURLs(hero: HeroId, cue: VoiceCue) {
@@ -76,7 +76,7 @@ export const voiceLines = {
   tea: { select: '歡迎歡迎，歡迎我！', ultimate: '三個我！全炸啦！', kill: '謝謝謝謝，炸見！' },
   little: familyLines,
   egg: { select: '選擇你的奶伴！', ultimate: '死掉要先請假。', kill: '嗯，准假。' },
-  veil: { select: 'Nothing personal, kid.', ultimate: 'お前はもう死んでいる。何ぃ？！', kill: 'HASAGI!' },
+  veil: { select: '老鄉，你看我像人，還是像神？', ultimate: '快說！我像不像神？！', kill: '我看你……倒挺像黑屏的。' },
   bottle: { select: '您好，急救請按奶。', ultimate: '您已加奶，加蓋。', kill: '抱歉，餘命不足。' },
   trickster: { select: '嘿嘿，來拔蔥啊！', ultimate: '一棵蔥，連環轟！', kill: '捧腹大笑！' },
   mai: {

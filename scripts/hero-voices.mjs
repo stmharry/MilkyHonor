@@ -1,7 +1,7 @@
 // Offline authoring only. No generation code or provider details are imported
 // by the game. Re-mastering a cached take does not spend another credit.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, mkdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, mkdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -68,7 +68,7 @@ function level(bytes) {
   }
   return { peak, rms: Math.sqrt(sum / Math.max(1, bytes.length / 2)), seconds: bytes.length / (2 * rate) }
 }
-function trim(data, beforeEffect = false) {
+function trim(data, releaseBlocks = 9) {
   // Trim only outer silence. A pause in the middle can be the whole joke.
   const block = (rate / 100) * 2
   const floor = Math.max(0.0015, level(data).rms * 0.032)
@@ -78,7 +78,7 @@ function trim(data, beforeEffect = false) {
   while (j > i && level(data.subarray(j - block, j)).rms < floor) j -= block
   if (j - i < block * 20) throw Error('No speech in take')
   // The 45 ms dry gap replaces the normal release padding for tagged lines.
-  return data.subarray(Math.max(0, i - 5 * block), Math.min(data.length, j + (beforeEffect ? 1 : 9) * block))
+  return data.subarray(Math.max(0, i - 5 * block), Math.min(data.length, j + releaseBlocks * block))
 }
 // Keep tiny edge fades on both speech and effects. Tails are separate sounds
 // after the last syllable, never part of the speech compressor's input.
@@ -93,8 +93,29 @@ function normalize(pcm, target, ceiling) {
   }
   return pcm
 }
+// Preserve the tempo, breath and pauses of the longer spoken rotations.
+// Match the level before compression so even a very quiet aside gets the
+// same treatment as a shout. Keep 140 ms after the last audible syllable.
+function masterSpeech(bytes, cue) {
+  const dry = trim(decode(bytes), 14)
+  const { rms, seconds } = level(dry)
+  if (rms < 0.002 || seconds < 1.1 || seconds > 4.45) throw Error('Review speech before mastering')
+  const shaped = run(dry, [
+    ...s16,
+    '-i',
+    'pipe:0',
+    '-af',
+    'highpass=f=82,volume=' + 0.19 / rms +
+      ',acompressor=threshold=0.18:ratio=3:attack=5:release=70' +
+      ',alimiter=limit=0.58:attack=3:release=60:level=0:latency=1',
+    ...s16,
+  ])
+  return encode(normalize(shaped, cue === 'ultimate' ? 0.16 : 0.13, 0.82))
+}
+
 function master(bytes, hero, cue, { pitch, tail }) {
-  const dry = trim(decode(bytes), !!tail)
+  if (hero === 'veil') return masterSpeech(bytes, cue)
+  const dry = trim(decode(bytes), tail ? 1 : 9)
   const time = level(dry).seconds
   const duration = Math.max(1.02, Math.min(hero === 'soy' ? 2.14 : 2.28, time))
   const tempo = time / duration / pitch
@@ -172,13 +193,17 @@ async function record(config, hero, cue, body) {
 }
 function verify(bytes, hero, cue) {
   const fullIntro = hero === 'rabbit' && cue === 'select'
-  if (!validFishMp3(bytes) || (fullIntro ? bytes.length !== 39600 : bytes.length > 18000)) throw Error('Invalid compact MP3 for ' + hero + '/' + cue)
+  const spoken = hero === 'veil'
+  const maxBytes = spoken ? 27000 : 18000
+  if (!validFishMp3(bytes) || (fullIntro ? bytes.length !== 39600 : bytes.length > maxBytes))
+    throw Error('Invalid compact MP3 for ' + hero + '/' + cue)
   for (let i = 0; i < bytes.length; i += 144) {
     if (bytes[i] !== 255 || (bytes[i + 1] & 254) !== 242 || bytes[i + 2] !== 100 || bytes[i + 3] >> 6 !== 3)
       throw Error('Expected headerless 24 kHz mono 48 kbps CBR for ' + hero + '/' + cue)
   }
   const { seconds, rms, peak } = level(decode(bytes))
-  if (seconds < 0.88 || (fullIntro ? Math.abs(seconds - 6.60) > 0.025 : seconds > 2.62) || rms < 0.025 || peak >= 0.9999)
+  const [min, max] = fullIntro ? [6.6, 6.6] : spoken ? [1.2, 4.5] : [0.88, 2.62]
+  if (seconds < min || seconds > max || rms < 0.025 || peak >= 0.9999)
     throw Error(
       'Review ' +
         hero +
@@ -198,6 +223,7 @@ function commit(path, bytes, mode = 0o644) {
   const pending = path + '.' + process.pid + '.tmp'
   try {
     writeFileSync(pending, bytes, { flag: 'wx', mode })
+    chmodSync(pending, mode)
     renameSync(pending, path)
   } finally {
     if (existsSync(pending)) unlinkSync(pending)
@@ -208,6 +234,7 @@ async function main() {
   const { values } = parseArgs({
     options: {
       blueprint: { type: 'string' },
+      'master-from': { type: 'string' },
       'cache-only': { type: 'boolean' },
       hero: { type: 'string' },
       cue: { type: 'string' },
@@ -216,6 +243,24 @@ async function main() {
       generate: { type: 'boolean' },
     },
   })
+  // Offline batch mode reads only the approved filenames. Validate the
+  // entire set before replacing any file. No credentials or TTS calls.
+  const folder = values['master-from']
+  if (folder !== undefined) {
+    if (!folder || values.hero !== 'veil' || Object.keys(values).length !== 2)
+      throw Error('Use --master-from <private folder> --hero veil')
+    const takes = VOICE_CUES.flatMap((cue) =>
+      voiceURLs(values.hero, cue).map((url) => {
+        const file = url.split('/').pop()
+        const bytes = masterSpeech(readFileSync(resolve(folder, file)), cue)
+        verify(bytes, values.hero, file)
+        return { url, bytes }
+      }),
+    )
+    for (const { url, bytes } of takes) commit(resolve(root, url), bytes)
+    console.log('Mastered', takes.length, 'local recordings without synthesis')
+    return
+  }
   if (
     !!values.check === !!values.generate ||
     (values.check && (values.force || values.blueprint || values['cache-only']))
@@ -272,24 +317,23 @@ async function main() {
         hero,
         cue,
         voiceLines[hero][cue],
-        round(stats.seconds) + 's',
+        stats.seconds + 's',
         data.length + 'B',
         'peak',
         round(stats.peak),
         'RMS',
         round(stats.rms),
       )
-      // Alternates are supplied dry masters. They never go through the
-      // synthesizer or the processing chain for the primary recording.
+      // Numbered takes are mastered separately from the primary recording.
       for (const alternate of voiceURLs(hero, cue).slice(1)) {
         const bytes = readFileSync(resolve(root, alternate))
         const verified = verify(bytes, hero, alternate.split('/').pop())
         all.push(verified)
         total += bytes.length
-        console.log('Verified', alternate, round(verified.seconds) + 's', bytes.length + 'B')
+        console.log('Verified', alternate, verified.seconds + 's', bytes.length + 'B', 'peak', round(verified.peak), 'RMS', round(verified.rms))
       }
     }
-  if (total > 928 * 1024) throw Error('Source library exceeds 928 KiB')
+  if (total > 1120 * 1024) throw Error('Source library exceeds 1120 KiB')
   const durations = all.map((t) => t.seconds)
   console.log(
     all.length,

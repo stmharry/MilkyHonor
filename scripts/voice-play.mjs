@@ -4,7 +4,10 @@ import { fieldOn } from './fields.mjs'
 // Instrument Web Audio without replacing it. A note counts only once the decoded
 // MP3 reaches a running AudioBufferSourceNode. No credentials or TTS calls.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { checkVoiceCycle } from './voice-cycle.mjs'
 import { playTest } from './play-test.mjs'
 import { createHost } from '../server/http.ts'
 import { Game } from '../src/sim/game.ts'
@@ -12,6 +15,11 @@ import { itemList } from '../src/sim/items.ts'
 import { HERO_IDS } from '../src/sim/types.ts'
 import { CURATED_VOICE_HEROES, hasHeroVoice, VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.ts'
 const mobile = process.env.MOBILE_WEBKIT === '1'
+const focus = process.env.VOICE_HERO
+if (focus) {
+  assert(hasHeroVoice(focus), 'Expected a curated VOICE_HERO')
+  assert(!process.env.SITE, 'The voice cycle harness requires the local dist build')
+}
 const clips = CURATED_VOICE_HEROES.flatMap((id) => VOICE_CUES.flatMap((cue) => voiceURLs(id, cue)))
 let exchanges = 0
 const casts = []
@@ -43,10 +51,11 @@ function instrument() {
   const urls = new WeakMap()
   const fetch = window.fetch
   window.fetch = async (...args) => {
-    const r = await fetch.apply(window, args)
     const path = String(args[0])
-    if (path.includes('voices/') && path.endsWith('.mp3')) {
-      p.reads.push(path)
+    const voice = path.includes('voices/') && path.endsWith('.mp3')
+    if (voice) p.reads.push(path)
+    const r = await fetch.apply(window, args)
+    if (voice) {
       const read = r.arrayBuffer.bind(r)
       r.arrayBuffer = async () => {
         const b = await read()
@@ -98,8 +107,49 @@ function instrument() {
     return ret
   }
 }
+
+// Inspect the installed bank directly for a focused run. The full scenario
+// fetches through the worker, as does HeroVoices.preload in the focused run.
+async function checkClips(page, paths, cached = false) {
+  const decoded = await page.evaluate(async ({ paths, cached }) => {
+    const context = new AudioContext()
+    const results = []
+    try {
+      for (const path of paths) {
+        const response = cached ? await caches.match(path) : await fetch(path)
+        if (response?.status !== 200) throw Error('Missing offline clip ' + path)
+        const bytes = await response.arrayBuffer()
+        const hash = cached ? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))) : null
+        const audio = await context.decodeAudioData(bytes)
+        let peak = 0
+        for (const x of audio.getChannelData(0)) peak = Math.max(peak, Math.abs(x))
+        results.push({ path, hash, channels: audio.numberOfChannels, duration: audio.duration, peak })
+      }
+      return results
+    } finally {
+      await context.close()
+    }
+  }, { paths, cached })
+  assert.equal(decoded.length, paths.length)
+  for (const { path, hash, channels, duration, peak } of decoded) {
+    if (cached) {
+      const built = readFileSync(resolve('dist', path))
+      assert.deepEqual(Buffer.from(hash), createHash('sha256').update(built).digest(), path)
+    }
+    const validDuration = path === voiceURL('rabbit', 'select')
+      ? Math.abs(duration - 6.6) < 0.05
+      : path.startsWith('./voices/veil/')
+        ? duration >= 1.2 && duration <= 4.5
+        : duration > 0.85 && duration < 2.65
+    assert(
+      channels === 1 && validDuration && peak > 0.08 && peak < 1.05,
+      path + ' ' + [channels, duration, peak].join(' '),
+    )
+  }
+}
+
 await playTest(
-  'voice-play',
+  focus ? 'voice-cycle-' + focus : 'voice-play',
   async ({ page, context, ready, shot, tap, resizeForPlay: resize }) => {
     await page.waitForFunction(() => !!navigator.serviceWorker?.controller, undefined, { timeout: 42000 })
     const stored = await page.evaluate(async () => {
@@ -114,6 +164,24 @@ await playTest(
       return paths.sort()
     })
     assert.deepEqual(stored, [...clips, './voices/bank.bin'].sort())
+    if (focus) {
+      await context.setOffline(true)
+      await checkClips(page, VOICE_CUES.flatMap((cue) => voiceURLs(focus, cue)), true)
+      await page.evaluate(instrument)
+      await checkVoiceCycle(page, focus)
+      // Exercise the actual built menu too, with the origin still offline.
+      const starts = await page.evaluate(() => window.voiceTest.starts.length)
+      await selectHomeHero(page, focus)
+      await page.waitForFunction((n) => window.voiceTest.ends.length > n, starts)
+      const result = await page.evaluate(() => window.voiceTest)
+      assert.equal(result.starts.length, starts + 1)
+      assert.equal(result.starts.at(-1).path, voiceURL(focus, 'select'))
+      assert.equal(result.starts.at(-1).state, 'running')
+      assert.deepEqual(result.errors, [])
+      assert.deepEqual(result.overlaps, [])
+      console.log('Offline menu selection played to completion', result.ends.at(-1))
+      return
+    }
     await page.evaluate(instrument)
     const report = () => page.evaluate(() => window.voiceTest)
     const hear = async (hero, cue = 'select', n = 1) => {
@@ -198,31 +266,7 @@ await playTest(
       calls.reads,
       order.map((id) => voiceURL(id, 'select')),
     )
-    // Resolve the full asset inventory against the installed worker. Decode into a
-    // real context and check the signal before closing it.
-    const decoded = await page.evaluate(async (paths) => {
-      const context = new AudioContext()
-      const results = []
-      try {
-        for (const path of paths) {
-          const response = await fetch(path)
-          const audio = await context.decodeAudioData(await response.arrayBuffer())
-          let peak = 0
-          for (const x of audio.getChannelData(0)) peak = Math.max(peak, Math.abs(x))
-          results.push([response.status, audio.numberOfChannels, audio.duration, peak])
-        }
-        return results
-      } finally {
-        await context.close()
-      }
-    }, clips)
-    assert.equal(decoded.length, clips.length)
-    for (const [i, [status, channels, duration, peak]] of decoded.entries()) {
-      assert(
-        status === 200 && channels === 1 && (clips[i] === voiceURL('rabbit','select') ? Math.abs(duration - 6.6) < 0.05 : duration > 0.85 && duration < 2.65) && peak > 0.08 && peak < 1.05,
-        clips[i] + ' ' + [status, channels, duration, peak].join(' '),
-      )
-    }
+    await checkClips(page, clips)
     console.log(
       'All', clips.length, 'curated mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
     )

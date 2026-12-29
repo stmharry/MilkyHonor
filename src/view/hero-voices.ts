@@ -21,9 +21,9 @@ type Warm = {
   frame?: number
 }
 
-const cacheLimit = 8
+const pickCacheSize = 8
 const freshness = 0.35 // seconds of snapshot history to consider
-const quipWindow = 4
+const quipWindow = 5 // allow a 4.5 s shout plus the short activation window
 
 /** One speaker on the existing effects bus, including while a line is loading. */
 export class HeroVoices {
@@ -34,6 +34,7 @@ export class HeroVoices {
   private time = 0
   private seen = 0
   private readonly cache = new Map<string, AudioBuffer>()
+  private cacheLimit = pickCacheSize
   private readonly pending = new Map<string, Promise<AudioBuffer>>()
   private context?: AudioContext
   // Preserve each rotation across picks, scenes, rematches and mute toggles.
@@ -87,8 +88,10 @@ export class HeroVoices {
     this.syncContext()
     if (!this.warm) {
       const urls: string[] = []
+      let bankSize = 0
       for (const cue of ['ultimate', 'kill', 'select'] as const) {
         const cycle = voiceURLs(this.hero, cue)
+        bankSize += cycle.length
         const next = this.rotations.get(cycle[0]) ?? 0
         for (let i = 0; i < cycle.length; i++) {
           const url = cycle[(next + i) % cycle.length]
@@ -96,6 +99,10 @@ export class HeroVoices {
           if (!this.cached(url)) urls.push(url)
         }
       }
+      // Combat never downloads on demand. Keep even the earliest decoded
+      // shout through the last pick, then shrink when a smaller hero loads.
+      this.cacheLimit = Math.max(pickCacheSize, bankSize)
+      while (this.cache.size > this.cacheLimit) this.cache.delete(this.cache.keys().next().value!)
       const warm: Warm = { urls, controller: new AbortController(), fetching: new Map(), retried: new Set() }
       this.warm = warm
       const queue = urls.filter((url) => !this.bytes.has(url))
@@ -281,7 +288,7 @@ export class HeroVoices {
     const buffer = await context.decodeAudioData(bytes)
     signal.throwIfAborted()
     this.bytes.delete(url)
-    if (this.cache.size >= cacheLimit) this.cache.delete(this.cache.keys().next().value!)
+    if (this.cache.size >= this.cacheLimit) this.cache.delete(this.cache.keys().next().value!)
     this.cache.set(url, buffer)
     return buffer
   }

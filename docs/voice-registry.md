@@ -4,7 +4,7 @@ This authoring record tracks the voices in the game and the scripts approved for
 
 ## Champions
 
-Counts show installed takes in v2.14.0. The two approved recording plans below list upcoming takes separately. The nine uncurated heroes each retain a single source take per cue from the [earlier cast](#historical-fish-audio-sessions). Their Fish references identify the archived recordings, which stay outside the build and offline cache. The [playback list](../src/art/voices.ts) controls which heroes can speak. In total, 54 of 81 source recordings ship.
+Counts show installed takes in v2.14.1. The approved v2.14.2 recording plan for Soy is listed separately. The nine uncurated heroes each retain a single source take per cue from the [earlier cast](#historical-fish-audio-sessions). Their Fish references identify the archived recordings, which stay outside the build and offline cache. The [playback list](../src/art/voices.ts) controls which heroes can speak. In total, 63 of 90 source recordings ship.
 
 | Hero ID | Name | Source | Fish `reference_id` | Model | Persona | Select | Ultimate | Kill |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ Counts show installed takes in v2.14.0. The two approved recording plans below l
 | `tea` | 奶茶 | Placeholder/Uncurated | [`16b146c18d094772af2039ef1a01b8e0`](https://fish.audio/m/16b146c18d094772af2039ef1a01b8e0/) | `s2-pro` | Chatty robot and its doubles | 0 | 0 | 0 |
 | `little` | 小奶蛙 | Supplied recording | — | — | The family calls in a smaller voice, Seed-VC option A | 2 | 2 | 3 |
 | `egg` | 奶蛋 | Placeholder/Uncurated | [`cee81314a30647ac9a22b402705bfabd`](https://fish.audio/m/cee81314a30647ac9a22b402705bfabd/) | `s2-pro` | Strict leave officer | 0 | 0 | 0 |
-| `veil` | 奶皮子 | Supplied recording, Fish Audio planned for v2.14.1 | [`f85988f885d546299e294e02079c89f4`](https://fish.audio/m/f85988f885d546299e294e02079c89f4/) | `s3-pro` | Assassin quips, then 黃鼠狼討封 | 2 | 2 | 3 |
+| `veil` | 奶皮子 | Fish Audio | [`f85988f885d546299e294e02079c89f4`](https://fish.audio/m/f85988f885d546299e294e02079c89f4/) | `s3-pro` | 黃鼠狼討封, a weasel seeking divine recognition | 5 | 5 | 6 |
 | `bottle` | 奶瓶 | Placeholder/Uncurated | [`b3da22166d054961ad148a9c236e5b4c`](https://fish.audio/m/b3da22166d054961ad148a9c236e5b4c/) | `s2-pro` | Automated emergency desk | 0 | 0 | 0 |
 | `trickster` | 奶屎 | Placeholder/Uncurated | [`f96426a3ea3047db803a7405ba35602c`](https://fish.audio/m/f96426a3ea3047db803a7405ba35602c/) | `s2-pro` | Onion trap in the Baoshan dialect | 0 | 0 | 0 |
 | `mai` | 奶麥 | Supplied recording | — | — | Snoring, bath time and a toy | 2 | 2 | 2 |
@@ -31,9 +31,9 @@ Counts show installed takes in v2.14.0. The two approved recording plans below l
 
 Each filename is relative to `public/voices/<hero>/`. Take one uses the bare cue. Take two adds `-2` before `.mp3`, and higher numbers follow in order. Record the words in Traditional Chinese before any synthesis-only text normalization.
 
-### 奶皮子 · `veil` · v2.14.1 recording plan
+### 奶皮子 · `veil` · v2.14.1
 
-The v2.14.1 plan replaces all seven supplied clips with 16 new takes. Five selections, five ultimates and six takedowns play on the story of a weasel seeking divine recognition.
+These 16 takes replace the seven supplied clips. The readings keep their original pitch and pace, including the pause before the black screen joke.
 
 黃鼠狼討封 · `s3-pro` · [`f85988f885d546299e294e02079c89f4`](https://fish.audio/m/f85988f885d546299e294e02079c89f4/)
 
@@ -97,7 +97,7 @@ These labels identify the supplied takes in filename order. Treat them as cue de
 | `frog`, `powder`, `little`, `sigma` | 1. 嘎嘎滴辣蝦！<br>2. 喔啦甘巴爹！ | 1. 安迪？<br>2. 卡腳塞！ | 1. 齁哈哈哈哈！<br>2. 安迪？ followed by laughter<br>3. Echoing laugh |
 | `rabbit` | 1. Full 6.60 s selection master, 39,600 bytes<br>2. Alternate selection | 1. Primary<br>2. Alternate | 1. Primary<br>2. Alternate |
 | `rooster` | 1. Primary introduction<br>2. Alternate introduction | 1. Primary reaction | 1. Primary call |
-| `veil` | 1. Nothing personal, kid.<br>2. Alternate selection | 1. お前はもう死んでいる。何ぃ？！<br>2. Alternate ultimate | 1. HASAGI!<br>2–3. Alternate takedowns |
+| `veil` (retired after v2.14.0) | 1. Nothing personal, kid.<br>2. Alternate selection | 1. お前はもう死んでいる。何ぃ？！<br>2. Alternate ultimate | 1. HASAGI!<br>2–3. Alternate takedowns |
 | `mai` | 1. 打呼<br>2. 打呼後汪兩聲 | 1. 洗澡時尖叫，水花四濺<br>2. 鼾聲加速，撲通落水 | 1. 玩具吱一聲，繼續打呼<br>2. 狗狗在幹嘛？ |
 
 ## Live broadcast announcers

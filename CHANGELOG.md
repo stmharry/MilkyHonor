@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.14.1 · 2026-12-29
+
+- 奶皮子帶著十六段「黃鼠狼討封」語音上場。選角與大招各五段，擊殺六段。「老鄉，你看我像人，還是像神？」
+- 對戰前會載入英雄的整套語音。即使大招台詞比較長，擊殺台詞也會等他說完再接上。離線也能聽到。
+- Veil has 16 new lines about a weasel seeking divine recognition. Five play on selection, five on ultimate casts and six on takedowns.
+- The game preloads each hero’s full rotation. Takedown lines wait for longer ultimates to finish, even offline.
+- 奶皮子带着十六段“黄鼠狼讨封”语音上场。选角与大招各五段，击杀六段。“老乡，你看我像人，还是像神？”
+- 对战前会载入英雄的整套语音。即使大招台词比较长，击杀台词也会等他说完再接上。离线也能听到。
+
 ## 2.14.0 · 2026-12-29
 
 - 全部選單統一採用奶蛙臻享的青玉與黃銅配色。「顯示」移除風格選項，原有存檔與設定保留。

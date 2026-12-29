@@ -1,4 +1,5 @@
-// Private, offline authoring. Only the three finished MP3s per hero are deployed.
+// Private authoring for the three primary cues. The curated bank includes
+// their separately mastered alternates and excludes unapproved heroes.
 import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'

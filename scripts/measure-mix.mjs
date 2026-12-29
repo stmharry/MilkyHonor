@@ -108,9 +108,20 @@ for (const track of music) {
   assert(Math.abs(track.matched + 16) <= 0.3, track.id + ' needs a loudness check')
   assert(track.peak + db(trackTrim(track.id)) <= -1, track.id + ' needs more peak headroom')
 }
+// Mai's two snores and squeaky toy are quiet effects. The original masters
+// are pinned in mai-audio.test.ts. Check their own measured levels closely.
+const naturalEffects = new Map([
+  ['voices/mai/select.mp3', -21],
+  ['voices/mai/select-2.mp3', -19.2],
+  ['voices/mai/kill.mp3', -19.5],
+])
 for (const take of voices) {
+  const effect = naturalEffects.get(take.id)
+  const levelOK = effect === undefined
+    ? take.integrated >= -19 && take.integrated <= -15
+    : Math.abs(take.integrated - effect) <= 0.2
   assert(
-    take.integrated >= -19 && take.integrated <= -15 && take.peak <= -1,
+    levelOK && take.peak <= -1,
     take.id + ' needs a level check',
   )
 }
