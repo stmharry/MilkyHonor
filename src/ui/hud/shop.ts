@@ -128,10 +128,12 @@ export class Shop {
 
   // A captured stick can cross the base boundary with the shop open.
   // Recheck the current hero on every trade path, even between HUD paints.
-  buy(item: string) {
+  buy(item: string, quick = false) {
     const u = this.b.me()
-    if (canShop(this.b.arena, u) && quote(u, item, discount(this.b.frame(), u.team)).ok)
+    if (canShop(this.b.arena, u) && quote(u, item, discount(this.b.frame(), u.team)).ok) {
+      if (quick) this.b.sound('quickBuy')
       this.b.send({ action: { type: 'buy', item } })
+    }
   }
 
   // The chosen route belongs to this HUD. Never overwrite an authoritative snapshot.

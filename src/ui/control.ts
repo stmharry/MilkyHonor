@@ -6,9 +6,10 @@ import { heroes } from '../sim/heroes.ts'
 import type { Action, Vec } from '../sim/types.ts'
 import { activeItem, cooldown, Deck, unavailable } from './control/deck.ts'
 import {
-  canTarget, commands, keys, padButtons, project, slots, throwVector,
+  attackHero, canTarget, commands, keys, padButtons, project, slots, throwVector,
   type AttackKey, type CastKey, type Key, type Point, type Shape
 } from './control/input.ts'
+import { dragLimit, outsideLimit, stickOrigin } from './control/touch-math.ts'
 import { single, type PadLayout } from './control/pad.ts'
 import { gamepads, PadReader, type PadFrame } from './control/pad-driver.ts'
 import './control.css'
@@ -16,7 +17,7 @@ import './control.css'
 type Source = number | string // pointer id, physical key code or pad button
 type Cast = {
   key:CastKey; source:Source; shape:Shape; start?:Point; point?:Point
-  cancel?:DOMRect; distance:number
+  cancel?:DOMRect; limit?:ReturnType<typeof dragLimit>; distance:number
 }
 type Joystick = { id:number; center:Point; radius:number; offset?:Point }
 const skillKeys = ['q','e','r'] as const
@@ -103,7 +104,7 @@ export class Control {
     if (e.button !== 2 || !this.onField(e.target) || this.blocked()) return
     e.preventDefault()
     this.pad = false
-    if (this.cast) { this.clearCast(); return }
+    if (this.cast) { this.clearCast(true); return }
     const p = this.bridge.world(e.clientX,e.clientY)
     const me = this.bridge.me(), frame = this.bridge.frame()
     let closest = Infinity, target:number | undefined
@@ -128,32 +129,38 @@ export class Control {
     const id = e.pointerId
     if (control === this.deck.field) {
       if (this.joystick) return
-      const rect = control.getBoundingClientRect()
       this.showStick(null)
       const stick = this.deck.stick
-      this.joystick = {id,center:point(e),radius:stick.offsetWidth * .33}
-      stick.style.left = e.clientX - rect.left + 'px'
-      stick.style.top = e.clientY - rect.top + 'px'
+      const {center, visual, radius} = stickOrigin(prefs.joystickMode,point(e),
+        stick.getBoundingClientRect(),this.deck.travel.getBoundingClientRect())
+      this.joystick = {id,center,radius}
+      if (prefs.joystickMode === 'floating') {
+        const rect = control.getBoundingClientRect()
+        stick.style.left = visual.x - rect.left + 'px'
+        stick.style.top = visual.y - rect.top + 'px'
+      }
       stick.classList.add('mc-drag')
-      this.move()
-    } else this.press(id,control.dataset.command as Key,point(e))
+      this.steer(this.joystick,e)
+    } else this.press(id,control.dataset.command as Key,point(e),control)
     control.setPointerCapture(id)
     this.captures.set(id,control)
+  }
+
+  private steer(j:Joystick,e:PointerEvent) {
+    const x = e.clientX-j.center.x, y = e.clientY-j.center.y
+    const length = Math.hypot(x,y)
+    const scale = Math.min(1,j.radius / (length || 1))
+    j.offset = length > 5 ? {x,y} : undefined
+    this.deck.stick.style.setProperty('--mc-x',x*scale+'px')
+    this.deck.stick.style.setProperty('--mc-y',y*scale+'px')
+    this.move()
   }
 
   private drag = (e:PointerEvent) => {
     if (!this.cast && !this.joystick) return
     if (this.blocked()) { this.reset(); return }
     const j = this.joystick
-    if (j && j.id === e.pointerId) {
-      const x = e.clientX-j.center.x, y = e.clientY-j.center.y
-      const length = Math.hypot(x,y)
-      const scale = Math.min(1,j.radius / (length || 1))
-      j.offset = length > 5 ? {x,y} : undefined
-      this.deck.stick.style.setProperty('--mc-x',x*scale+'px')
-      this.deck.stick.style.setProperty('--mc-y',y*scale+'px')
-      this.move()
-    }
+    if (j && j.id === e.pointerId) this.steer(j,e)
     const cast = this.cast
     if (cast && (cast.source === e.pointerId ||
         (e.pointerType === 'mouse' && typeof cast.source === 'string' && cast.source.startsWith('Key')))) {
@@ -199,7 +206,7 @@ export class Control {
     this.destination = false
   }
 
-  private press(source:Source,key:Key,start?:Point) {
+  private press(source:Source,key:Key,start?:Point,button?:HTMLElement) {
     if (!this.actions.includes(key)) return
     const me = this.bridge.me(), now = this.bridge.frame().time
     if (key === 'attack' || key === 'last' || key === 'push') {
@@ -228,17 +235,30 @@ export class Control {
     if (typeof source === 'string' && source.startsWith('pad')) this.deck.cancel.hidden = false
     if (start) {
       this.deck.cancel.hidden = false
-      cast.cancel = this.deck.cancel.getBoundingClientRect()
-      cast.distance = cast.cancel.width * 1.65
+      if (button && prefs.aimCancelMode === 'distance') {
+        const limit = cast.limit = dragLimit(button.getBoundingClientRect())
+        const root = this.deck.root.getBoundingClientRect()
+        cast.distance = limit.reach
+        const ring = this.deck.limit
+        ring.style.left = limit.center.x - root.left + 'px'
+        ring.style.top = limit.center.y - root.top + 'px'
+        ring.style.width = ring.style.height = 2 * limit.radius + 'px'
+        ring.hidden = false
+        this.deck.cancel.classList.add('mc-distance')
+      } else {
+        cast.cancel = this.deck.cancel.getBoundingClientRect()
+        cast.distance = cast.cancel.width * 1.65
+      }
     }
     this.preview(cast)
   }
 
   private attack(type:AttackKey) {
-    const now = this.bridge.frame().time
-    if (!unavailable(type,this.bridge.me(),now)) {
+    const frame = this.bridge.frame(), now = frame.time, me = this.bridge.me()
+    if (!unavailable(type,me,now)) {
       this.attackKey = type // All three targeting buttons produce an attack cue.
-      this.bridge.send({action:{type}})
+      const target = type === 'attack' && attackHero(me,frame,prefs.targetPriority)
+      this.bridge.send({action:target ? {type,target:target.id} : {type}})
     }
     this.nextAttack = now + .15
   }
@@ -246,21 +266,25 @@ export class Control {
   private preview(cast:Cast) {
     const {shape,start,point:p,cancel,source} = cast
     const me = this.bridge.me()
-    const over = !!(cancel && p && Math.hypot(p.x - cancel.left - cancel.width/2,p.y - cancel.top - cancel.height/2) <= cancel.width*.58)
+    const over = !!p && (cast.limit ? outsideLimit(cast.limit,p) :
+      !!cancel && Math.hypot(p.x - cancel.left - cancel.width/2,p.y - cancel.top - cancel.height/2) <= cancel.width*.58)
     this.deck.cancel.classList.toggle('mc-over',over)
     const axis = start && p ? throwVector(start,p,cast.distance,innerWidth,innerHeight) :
       typeof source === 'string' && source.startsWith('pad') ? this.padRight ?? this.padLeft : null
     const manual = axis ? add(me,this.bridge.vector(axis.x,axis.y),shape.range*Math.hypot(axis.x,axis.y)) :
       !start && p ? this.bridge.world(p.x,p.y) : undefined
-    const aim = project(me,this.bridge.frame(),shape,manual,cast.key)
+    const aim = project(me,this.bridge.frame(),shape,manual,cast.key,prefs.targetPriority)
     this.bridge.aim({...aim,cancel:over})
     return over ? null : aim
   }
 
-  private clearCast() {
+  private clearCast(intentional=false) {
     if (!this.cast) return
+    if (intentional) this.bridge.sound('cancelAim')
     this.cast = undefined
     this.deck.cancel.hidden = true
+    this.deck.cancel.classList.remove('mc-distance','mc-over')
+    this.deck.limit.hidden = true
     this.bridge.aim(null)
   }
 
@@ -269,7 +293,7 @@ export class Control {
     const cast = this.cast
     if (cast?.source !== source) return
     const aim = !cancel && !this.blocked() && this.preview(cast)
-    this.clearCast()
+    this.clearCast(aim === null)
     if (!aim || unavailable(cast.key,this.bridge.me(),this.bridge.frame().time)) return
     const action:Action = cast.key === 'spell' ? {type:'spell'} : {type:'skill',slot:slots[cast.key]}
     if (aim.kind !== 'self') action.aim = aim.center
@@ -283,7 +307,7 @@ export class Control {
     if (e.code === 'Escape' && this.cast) {
       e.preventDefault()
       e.stopPropagation()
-      this.clearCast()
+      this.clearCast(true)
       return
     }
     const altW = e.code === 'KeyW' && e.getModifierState(this.host.dataset.skillModifier || 'Shift')
@@ -360,7 +384,7 @@ export class Control {
     this.showStick(left)
     if (left || right || frame.held.size) this.pad = layout
     const cancelling = (menu !== 'draft' && pressed.has(1)) || (single(layout) && !!this.cast && frame.triggered.has(13))
-    if (cancelling) this.clearCast()
+    if (cancelling) this.clearCast(true)
     for (const i of this.padHeld) if (!pressed.has(i)) this.release('pad'+i)
     for (const i of frame.triggered) {
       // A visible ARAM hand owns confirm, fold and the horizontal D-pad.
@@ -388,6 +412,15 @@ export class Control {
   }
 
   update(pad:PadFrame|null=this.localReader?.read(gamepads(),performance.now(),prefs) ?? null, menu:boolean|'draft'=false) {
+    const data = this.host.dataset
+    if (data.controlScale !== prefs.controlScale || data.joystickMode !== prefs.joystickMode ||
+        data.aimCancelMode !== prefs.aimCancelMode) {
+      if (this.captures.size) this.reset()
+      data.controlScale = prefs.controlScale
+      data.joystickMode = prefs.joystickMode
+      data.aimCancelMode = prefs.aimCancelMode
+    }
+    if (data.targetPriority !== prefs.targetPriority) data.targetPriority = prefs.targetPriority
     const now = this.bridge.frame().time
     const blocked = this.blocked()
     if (this.deck.root.inert !== blocked) this.deck.root.inert = blocked
@@ -426,5 +459,10 @@ export class Control {
     this.events.abort()
     this.reset()
     this.deck.root.remove()
+    const data = this.host.dataset
+    delete data.controlScale
+    delete data.joystickMode
+    delete data.aimCancelMode
+    delete data.targetPriority
   }
 }

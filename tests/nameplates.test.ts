@@ -68,19 +68,26 @@ function withOverlay(
       draws.length = 0
     },
     lineTo() {
-      assert.fail('unexpected nameplate tether')
+      assert.ok(inPath, 'unexpected nameplate tether')
     },
+    translate() {},
+    scale() {},
+    rotate() {},
+    moveTo() { inPath = true },
+    closePath() { inPath = false },
     save() {},
     restore() {},
     setTransform() {},
     strokeText() {},
-    beginPath() {},
+    beginPath() { inPath = false },
     roundRect() {},
     arc() {},
     fill() {},
     stroke() {},
   }
+  let inPath = false
   const b = {
+    ppm: 20,
     arena: { width: 80, height: 80, brush: [] },
     team: 0,
     surface: { width: 970, height: 630, gl: { domElement: { after() {} } } },
@@ -106,10 +113,10 @@ function withOverlay(
 }
 
 test('ten overlapping champions keep every part fixed through repeated frames, movement and lost vision', () => {
-  withOverlay((overlay, _, ink) => {
+  withOverlay((overlay, battle, ink) => {
     const labels = Array.from({ length: 10 }, (_, i) => label(i + 1, 'hero', 470 + i, 300 - i, 3 - i * 0.2))
     const me = labels[0].u
-    me.target = 5
+    battle.targetId = 7
     const frame = { events: [], time: 10, roster: labels.map((at) => at.u) } as unknown as Frame
     const draw = (list: Label[], own?: Unit) => overlay.draw(frame, own, list, null, 'full')
     for (let tick = 0; tick < 30; tick++) {
@@ -176,10 +183,11 @@ test('small units, structures and bosses, then champions each paint in projected
 })
 
 test('exact ties keep a stable order with the lock and then the player on top', () => {
-  withOverlay((overlay, _, ink) => {
+  withOverlay((overlay, battle, ink) => {
     const labels = [4, 3, 2, 1].map((id) => label(id, 'hero', 400, 220))
     const me = labels[0].u
-    me.target = 1
+    labels[3].u.team = 1
+    battle.lockedId = battle.targetId = 1
     const f = { events: [], time: 10 } as unknown as Frame
     for (const list of [labels, [...labels].reverse()]) {
       overlay.draw(f, me, list, null, 'full')

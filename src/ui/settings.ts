@@ -80,7 +80,7 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
   const tabs: [SettingsTab, string, string][] = [
     ['audio', 'sound', t('音訊', 'Audio', '音频')],
     ['display', 'eye', t('顯示', 'Display', '显示')],
-    ['controls', 'duel', t('對戰', 'Battle', '对战')],
+    ['controls', 'duel', t('操作', 'Controls', '操作')],
   ]
   if (!leave) tabs.unshift(['account', 'account', t('帳號', 'Account', '账号')])
   const slider = (key: 'music' | 'effects', label: string) => volume(label, key, Math.round(prefs[key] * 100))
@@ -152,8 +152,62 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
     <label class="pref-row"><span>${shake}
       <small>${vibration ? t('靜音時停用', 'Off when muted', '静音时停用') : t('此裝置不支援', 'Unavailable on this device', '此设备不支持')}</small></span>
       ${toggle(shake, 'data-haptics', vibration && prefs.haptics, !vibration)}</label>`
-  const tip = `
-    <p class="pref-tip">${t('拖曳技能瞄準，放手施放。拖至右上角可取消。', 'Drag a skill to aim. Release to cast or drag to the top right to cancel.', '拖动技能瞄准，松手施放。拖至右上角可取消。')}</p>`
+  const aimTip = () =>
+    prefs.aimCancelMode === 'distance'
+      ? t(
+          '拖曳技能瞄準，放手施放。要取消，拉出圓圈再放手。',
+          'Drag a skill to aim and release to cast. To cancel, release outside the ring.',
+          '拖动技能瞄准，松手施放。要取消，拖出圆圈再松手。',
+        )
+      : t(
+          '拖曳技能瞄準，放手施放。要取消，拖到右上角的 × 再放手。',
+          'Drag a skill to aim and release to cast. To cancel, release over the × at the top right.',
+          '拖动技能瞄准，松手施放。要取消，拖到右上角的 × 再松手。',
+        )
+  function control<K extends 'targetPriority' | 'joystickMode' | 'controlScale' | 'aimCancelMode'>(
+    key: K,
+    attr: string,
+    label: string,
+    choices: { value: Prefs[K]; label: string }[],
+  ) {
+    const hint = key === 'aimCancelMode' ? ' aria-describedby="prefs-aim-tip"' : ''
+    return {
+      html: `<label class="pref-row">${label}${field(label, attr + hint, choices, prefs[key])}</label>`,
+      bind(panel: HTMLDialogElement) {
+        const button = panel.querySelector<HTMLButtonElement>(`[${attr}]`)!
+        button.onchange = () => {
+          const choice = choices.find((option) => option.value === button.value)
+          if (!choice) return
+          prefs[key] = choice.value
+          savePrefs()
+          if (key === 'aimCancelMode') panel.querySelector('#prefs-aim-tip')!.textContent = aimTip()
+        }
+      },
+    }
+  }
+  const controls = [
+    control('targetPriority', 'data-target-priority', t('優先目標', 'Target priority', '优先目标'), [
+      { value: 'lowestPct', label: t('血量比例最低', 'Lowest HP %') },
+      { value: 'lowestHp', label: t('血量最低', 'Lowest HP') },
+      { value: 'nearest', label: t('距離最近', 'Nearest', '距离最近') },
+    ]),
+    control('joystickMode', 'data-joystick-mode', t('移動搖桿', 'Joystick', '移动摇杆'), [
+      { value: 'floating', label: t('浮動', 'Floating', '浮动') },
+      { value: 'fixed', label: t('固定', 'Fixed') },
+    ]),
+    control('controlScale', 'data-control-scale', t('按鍵大小', 'Control size', '按键大小'), [
+      { value: 'compact', label: t('小', 'Compact') },
+      { value: 'standard', label: t('標準', 'Standard', '标准') },
+      { value: 'large', label: t('大', 'Large') },
+    ]),
+    control('aimCancelMode', 'data-aim-cancel-mode', t('取消瞄準', 'Cancel aim', '取消瞄准'), [
+      { value: 'button', label: t('取消鍵', 'Cancel button', '取消键') },
+      { value: 'distance', label: t('向外拉遠', 'Drag farther', '向外拉远') },
+    ]),
+  ]
+  const controlRows = `
+    <div class="pref-controls">${controls.map((control) => control.html).join('')}</div>
+    <p class="pref-tip">${icon('info', 18)}<span id="prefs-aim-tip" role="status">${aimTip()}</span></p>`
 
   const panels: Record<SettingsTab, string> = {
     account: '',
@@ -165,7 +219,7 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
       card(t('應用程式與螢幕', 'App & screen', '应用与屏幕'), 'fullscreen', screen),
     controls:
       card(t('對戰與回饋', 'Gameplay & feedback', '对战与反馈'), 'duel', feedback) +
-      card(t('操作提示', 'Controls tip', '操作提示'), 'info', tip),
+      card(t('瞄準與移動', 'Aim & movement', '瞄准与移动'), 'last', controlRows),
   }
   const panel = promptBox(
     title,
@@ -190,6 +244,7 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
     panel.addEventListener('close', stopAccount, { once: true })
   }
   bindTabs(panel, initialTab)
+  for (const control of controls) control.bind(panel)
   const ai = panel.querySelector<HTMLButtonElement>('[name=difficulty]')
   if (ai) ai.onchange = () => saveSoloAI(ai)
   const locale = panel.querySelector<HTMLButtonElement>('[data-locale]')!

@@ -14,9 +14,9 @@ const webkit = process.env.MOBILE_WEBKIT === '1'
 const engine = webkit ? 'webkit' : 'chromium'
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 const labels = {
-  tw: ['帳號與設定', '帳號', '音訊', '顯示', '對戰'],
-  en: ['Account & Settings', 'Account', 'Audio', 'Display', 'Battle'],
-  cn: ['账号与设置', '账号', '音频', '显示', '对战'],
+  tw: ['帳號與設定', '帳號', '音訊', '顯示', '操作'],
+  en: ['Account & Settings', 'Account', 'Audio', 'Display', 'Controls'],
+  cn: ['账号与设置', '账号', '音频', '显示', '操作'],
 }
 const langs = process.env.LANGS?.split(',') ?? Object.keys(labels)
 const views = ['390x844', '430x932', '844x390', '568x320', '1200x720', '1440x900']

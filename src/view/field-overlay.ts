@@ -1,5 +1,6 @@
 import type { Aim } from '../bridge.ts'
 import { tr, tx } from '../i18n.ts'
+import { stature } from '../sim/augments.ts'
 import { shutdownBounty } from '../sim/bounty.ts'
 import { visible } from '../sim/maps.ts'
 import { clamp } from '../sim/math.ts'
@@ -15,6 +16,10 @@ import { inCover } from './sunlight.ts'
 export { combatText } from './combat-labels.ts'
 
 const tau = 2 * Math.PI
+const targetTie = Infinity
+const reticleGap = Math.PI / 9,
+  arcX = Math.cos(reticleGap),
+  arcY = Math.sin(reticleGap)
 const dashed = [6, 5],
   solid: number[] = []
 export interface Label extends Vec {
@@ -157,6 +162,49 @@ export class Overlay {
   mark(p: Vec, time: number) {
     this.marker = { ...p, start: time }
   }
+  private reticle(at: Label) {
+    const { b, c, size } = this
+    const feet = b.screen(at, 0, this.other)
+    const locked = at.u.id === b.lockedId
+    // Clear the ground ring and keep the gaps legible even on a tiny ARAM hero.
+    const r = Math.max(26 * size, 1.52 * b.ppm * stature(at.u))
+    const weight = (locked ? 3.8 : 2.8) * size
+    c.save()
+    c.translate(feet.x, feet.y)
+    c.scale(1, sin)
+    c.lineCap = 'round'
+    c.lineJoin = 'round'
+    c.beginPath()
+    for (let i = 0; i < 4; i++) {
+      c.moveTo(r * arcX, r * arcY)
+      c.arc(0, 0, r, reticleGap, tau / 4 - reticleGap)
+      c.rotate(tau / 4)
+    }
+    c.strokeStyle = '#081626'
+    c.lineWidth = weight + 3.4 * size
+    c.stroke()
+    c.strokeStyle = locked ? '#fff2b1' : '#ffcf61'
+    c.lineWidth = weight
+    c.stroke()
+
+    // A portrait lock extends the four arrowheads into gold diamonds.
+    const wing = (locked ? 5.5 : 4.5) * size
+    c.beginPath()
+    for (let i = 0; i < 4; i++) {
+      c.moveTo(r - wing, 0)
+      c.lineTo(r + 2 * size, -wing)
+      if (locked) c.lineTo(r + 7 * size, 0)
+      c.lineTo(r + 2 * size, wing)
+      c.closePath()
+      c.rotate(tau / 4)
+    }
+    c.strokeStyle = '#081626'
+    c.lineWidth = 3.4 * size
+    c.stroke()
+    c.fillStyle = locked ? '#ffbf3e' : '#fff2b1'
+    c.fill()
+    c.restore()
+  }
   private target(a: Aim, u: Unit) {
     const b = this.b,
       c = this.c,
@@ -233,6 +281,7 @@ export class Overlay {
     // once, including animated heights and camera flip. Reuse scratch slots
     // and retain indices only, so a vanished unit cannot linger in the pool.
     const order = this.projected
+    const targetId = me && me.hp > 0 ? b.targetId : 0
     let count = 0
     for (let index = 0; index < labels.length; index++) {
       const at = labels[index],
@@ -244,9 +293,15 @@ export class Overlay {
       if (champion(u) && (t.x < 0 || t.x > w || t.y > h || (t.y < 0 && b.screen(at, 0, this.other).y < 0)))
         continue
       const layer = u.id === me?.id ? 3 : champion(u) ? 2 : building(u) || boss(u) ? 1 : 0
-      // A lock wins exact ties. Otherwise use a stable order even when
-      // a room snapshot rearranges its units.
-      const tie = u.id === me?.target ? Infinity : u.id
+      // Use the same visible, interpolated label for the feet, bar and depth tie.
+      const targeted =
+        u.id === targetId &&
+        targetId > 0 &&
+        u.kind === 'hero' &&
+        u.team === enemy(b.team) &&
+        !u.buffs.untargetable
+      if (targeted) this.reticle(at)
+      const tie = targeted ? targetTie : u.id
       let j = count++
       const entry = (order[j] ??= { index: 0, layer: 0, tie: 0, x: 0, y: 0 })
       entry.index = index
@@ -335,7 +390,7 @@ export class Overlay {
         : u.team === (me?.team ?? 0)
           ? '#61ccff'
           : '#ff5e58'
-    if (u.id === me?.target) {
+    if (t.tie === targetTie) {
       c.fillStyle = '#ffde92'
       c.fillRect(x - 2.5, y - 2.5, w + 5, h + (hero ? 8 : 5))
     }

@@ -12,6 +12,7 @@ import { RemoteMotion } from '../net/interpolation.ts'
 import { CrystalFinale, DETONATION, FINALE_DURATION } from './finale.ts'
 import type { Sfx } from './sfx.ts'
 import { Effects } from './effects.ts'
+import { HitPulse } from './hit-pulse.ts'
 import { Overlay, pitch, type Label } from './field-overlay.ts'
 import { Puppets } from './puppets.ts'
 import { aimSun, inCover } from './sunlight.ts'
@@ -168,6 +169,11 @@ export class Battle {
   focus: Vec
   peek: Vec | null = null
   aim: Aim | null = null
+  targetId = 0
+  lockedId = 0
+  private readonly impact = new HitPulse()
+  private readonly reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  private readonly kicked = { x: 0, z: 0 }
   ppm = 1
   constructor(
     readonly surface: Surface,
@@ -280,7 +286,7 @@ export class Battle {
   mark(p: Vec, t: number) {
     this.overlay.mark(p, t)
   }
-  private track(u: Unit, dt: number) {
+  private track(u: Unit, dt: number, impact: number) {
     const { width: w, height: h } = this.surface
     // Extra side visibility on landscape phones, more vertical visibility in portrait.
     const span = Math.max(17.5, (16.8 * h) / w)
@@ -298,9 +304,16 @@ export class Battle {
       this.first || this.peek || Math.hypot(this.focus.x - x, this.focus.z - z) > 10
         ? 1
         : 1 - Math.exp(-dt * 11.5)
-    this.tracked.x = T.MathUtils.lerp(this.focus.x, x, d)
-    this.tracked.z = T.MathUtils.lerp(this.focus.z, z, d)
+    this.tracked.x = T.MathUtils.lerp(this.tracked.x, x, d)
+    this.tracked.z = T.MathUtils.lerp(this.tracked.z, z, d)
     this.focus = this.tracked
+    // Offset the shot and projected labels together, leaving the tracking
+    // spring untouched. One takedown moves the field by at most two CSS px.
+    if (impact > 0) {
+      this.kicked.x = this.tracked.x
+      this.kicked.z = this.tracked.z + this.flip * impact * 2 / (this.ppm * sin)
+      this.focus = this.kicked
+    }
     this.first = false
     this.project(halfX, halfY)
   }
@@ -317,7 +330,11 @@ export class Battle {
     c.updateProjectionMatrix()
   }
   draw(f: Frame, me: Unit, dt: number, sample?: Sample, feedback?: Feedback) {
-    if (f.winner === null) this.track(me, dt)
+    if (f.winner === null) {
+      const enabled = !this.surface.low && !this.surface.battery && !this.reduceMotion.matches &&
+        !this.aim && !this.peek && !document.hidden && dt > 0
+      this.track(me, dt, this.impact.update(f, me, dt, enabled))
+    }
     return this.render(f, dt, me, undefined, sample, feedback)
   }
   spectate(f: Frame, dt: number, view: SpectatorView) {
@@ -453,7 +470,7 @@ export class Battle {
       const bottom = u.hats ? this.ppm * Math.min(11, 4.5 + 0.5 * u.hats) : bleed
       if (t.x < -bleed || t.y < -bleed || t.x > w + bleed || t.y > h + bottom) continue
       const own = u.id === me?.id
-      const target = (me?.target ?? view?.lock) === u.id
+      const target = (me ? this.targetId : view?.lock) === u.id
       const p = this.actors.take(u, this.compactModel)
       if (p.cover) p.cover.value = Number(inCover(this.arena, f, u, vision))
       const { group, actor, piece, ring } = p
@@ -488,7 +505,7 @@ export class Battle {
       p.seen = f.time
       ring.visible = champion(u) || target
       ring.color = target ? 4 : own ? 2 : u.team === 2 ? 3 : u.team
-      ring.radius = (actor ? 1.14 * size : u.r * 1.2) * (target ? 1.08 + 0.05 * Math.sin(9 * f.time) : 1)
+      ring.radius = (actor ? 1.14 * size : u.r * 1.2) * (target ? 1.08 : 1)
       if (actor) {
         p.poseSpeed = T.MathUtils.damp(p.poseSpeed, u.moving ? u.stats.speed : 0, 18, dt)
         const pose = battlePose(u, f, p.poseSpeed, own ? ages : undefined, this.pose)

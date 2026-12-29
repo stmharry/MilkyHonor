@@ -1893,6 +1893,38 @@
     display: none;
   }
 }
+/* Keep the original card clearance around the fixed stick in Compact. */
+@media (pointer: coarse) and (orientation: landscape) {
+  #match[data-control-scale='compact'] .ma-draft {
+    --wheel-unit: var(--wheel-base);
+  }
+}
+/* The larger fan reaches the second portrait row on landscape phones.
+   Use the shallow layout and leave the signals tab above the tower key. */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  #match[data-control-scale='large'] .mh-root {
+    --lock-size: var(--tap);
+    --locks-bottom: max(
+      var(--stick-top),
+      calc(4.05 * var(--wheel-unit) + var(--safe-bottom)),
+      calc(2.55 * var(--wheel-unit) + var(--safe-bottom) + 74px)
+    );
+  }
+  #match[data-control-scale='large'] .mh-locks {
+    width: calc(5 * var(--lock-size) + 16px);
+    gap: 4px;
+  }
+  #match[data-control-scale='large'] .mh-root:has([data-signals-toggle][aria-expanded='true']) .mh-locks {
+    display: none;
+  }
+}
+@media (pointer: coarse) and (orientation: landscape) and (min-height: 360px) and (max-height: 500px) and (max-width: 735px) {
+  /* Keep the long row above the central card strip on narrow phones. */
+  #match[data-control-scale='large'] .mh-locks {
+    top: calc(var(--top) + var(--tool) + var(--gap));
+    bottom: auto;
+  }
+}
 /* Share one row on short phones to avoid shrinking the minimap. */
 @media (max-height: 360px) and (orientation: landscape) {
   .mh-root {

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.15.1 · 2026-12-29
+
+- 「設定 → 操作」可選血量比例最低、血量最低或距離最近。金圈標出目標，點頭像鎖定，手動瞄準優先。
+- 搖桿位置、按鍵大小和取消手勢可隨時調整。對戰與觀戰時螢幕保持喚醒。新增按鍵回彈、提示音與輕微命中震感。
+- Settings → Controls adds Lowest HP %, Lowest HP and Nearest. A gold ring marks the target. Tap a portrait to lock on or drag to aim manually.
+- Change stick mode, button size and cancel gesture mid-match. Supported screens stay awake during play and TV. Buttons spring back, actions tick and big hits nudge the camera.
+- “设置 → 操作”可选血量比例最低、血量最低或距离最近。金圈标出目标，点头像锁定，手动瞄准优先。
+- 摇杆位置、按键大小和取消手势可随时调整。对战与观战时屏幕保持唤醒。新增按键回弹、提示音与轻微命中震感。
+
 ## 2.15.0 · 2026-12-29
 
 - 技能急速無上限，回魔也加快。先套用急速，再扣固定秒數。技能面板即時顯示各招冷卻，商店預覽合成後的淨增減。

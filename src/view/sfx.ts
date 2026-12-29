@@ -3,7 +3,7 @@ import { openingGate } from '../sim/rules.ts'
 import type { Feedback } from '../net/feedback.ts'
 import type { Frame, GameEvent, Shot, Unit, Vec } from '../sim/types.ts'
 import { ActionAudio, attenuation, type Projection } from './action-audio.ts'
-import { ceiling, Hybrid, SpriteSource, type Sprite, type Stinger } from './hybrid.ts'
+import { ceiling, Hybrid, isTick, SpriteSource, type Sprite, type Stinger } from './hybrid.ts'
 import { detachedBuffers, finish, warm, type Buffers, type Synthesis } from './sfx/warm.ts'
 import type { Duck } from './music.ts'
 
@@ -412,6 +412,11 @@ export class Sfx {
   }
 
   play(id: string) {
+    if (isTick(id)) {
+      if (this.audible && !this.sleeping && !globalThis.document?.hidden)
+        this.mix?.play(id, { gain: 0.3, jitter: 0, priority: 1 })
+      return
+    }
     // Keep a newly earned hand audible without displacing combat sounds.
     if (id === 'draw') {
       if (this.audible) this.mix?.play('marker', { gain: 0.62, rate: 1.2, priority: 1 })

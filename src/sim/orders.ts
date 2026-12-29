@@ -7,7 +7,7 @@ import { syncSurvivalGear } from './items/survival.ts'
 import { visible, waypoint } from './maps.ts'
 import { add, clamp, dir, dist, len, nearest, norm, pos, toward } from './math.ts'
 import type { Action, Input, Unit, Vec } from './types.ts'
-import { STEP, alive, attackReach, building, canSiege, champion, discount, refresh, waveUnit } from './units.ts'
+import { STEP, acquisitionRange, alive, attackReach, building, canSiege, champion, discount, refresh, waveUnit } from './units.ts'
 
 type Order = { stick?: Vec; go?: Vec; aim?: number; until?: number; next?: Vec; pathAt?: number }
 const valid = (a: Vec | undefined) => a && Number.isFinite(a.x) && Number.isFinite(a.z)
@@ -117,7 +117,8 @@ export class Orders {
       v.team !== team && targetable(v) && canSiege(w, v) && visible(arena, w, team, v)
     const target = this.g.get(a.target ?? (a.type === 'attack' ? u.state.lock : 0))
     if (target && valid(target)) return target
-    const list = w.units.filter((v) => dist(u, v) <= Math.max(9, u.stats.range + 1.8) + v.r && valid(v))
+    const range = acquisitionRange(u)
+    const list = w.units.filter((v) => dist(u, v) <= range + v.r && valid(v))
     if (a.type === 'push') return nearest(u, list.filter(building))
     if (a.type === 'last')
       return list

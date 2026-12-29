@@ -47,7 +47,7 @@ Queue solo or form a party of up to five using a four-digit party code. Players 
 - In 1v1 destroy the outer tower before the crystal. Enter tower range behind your minions. Striking an enemy hero draws tower fire.
 - Step into side brush to hide. In Classic and Duel, collect a rune to restore health and mana. In duels it turns gold at 6m 30s, calling in a vanguard with the next wave. Attacking can reveal you.
 - Spend 蛙幣 anywhere in Classic and Duel. ARAM limits trading to the start of each life and time spent dead. Tap an offer below the minimap on the left while holding the joystick. Use 預購 to reserve two items. Gold badges mark their components. A third selection replaces the second, and each order clears on purchase. Browsing, pre-orders and trades keep your place in the shelf. Switching categories or build presets takes you back to the top. Component purchases reduce the upgrade price, and the six slots support selling and active equipment.
-- If your browser requires input for sound, tap once or press a key. Open **帳號與設定 / Account & Settings** on Home to set your name. The three other tabs also work during a match. **音訊 / Audio** controls music, effects, voices and track selection. **顯示 / Display** changes language, style, rendering quality and the FPS readout. Fullscreen and app installation appear here when available. **對戰 / Battle** has solo AI difficulty and vibration. Guide is available from every tab. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
+- If your browser requires input for sound, tap once or press a key. Open **帳號與設定 / Account & Settings** on Home to set your name. The three other tabs also work during a match. **音訊 / Audio** controls music, effects, voices and track selection. **顯示 / Display** changes language, style, rendering quality and the FPS readout. Fullscreen and app installation appear here when available. **操作 / Controls** has solo AI difficulty, vibration, targeting and touch layout. Guide is available from every tab. Hits follow the action across your screen. A run of hits on the same enemy climbs in pitch and a critical hit adds a short bass thump.
 - On HTTPS, wait for **可離線遊玩** or **Offline ready** before disconnecting. The worker verifies the core install before activation. Local bot matches need no room server.
 - Home, Wardrobe, draft and room previews show a hero immediately. The selected hero's sculpted detail downloads in the background. Up to six verified models stay cached for this version. Heroes you haven't visited still work offline with their usual outfits and animations.
 - Home, rooms, drafts and the spectator view load separately. Offline installation saves them all. When an update arrives during a match, players and spectators stay until the finish or until they leave. The player’s result is saved before the automatic reload.
@@ -82,7 +82,7 @@ In Classic, bots respond to threats the team can see. One or two usually cover a
 
 ### 難度 · Difficulty · 难度
 
-Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. Change difficulty on the battlefield screen, in **設定 → 對戰 / Settings → Battle** or at the top of the ranked or ARAM draft. The level and stat adjustments follow you between solo modes. Changing it mid-match applies to your next match. A new room inherits the selected difficulty. Further changes by the host apply only to that room. Bonuses use the complete hero build, including equipment and Arcana.
+Choose **入門 / Novice** for more time to aim and shop. These bots react late, favor minions, aim without leading, attack less often and avoid clutch spell and item activations. Normal remains the default. Change difficulty on the battlefield screen, in **設定 → 操作 / Settings → Controls** or at the top of the ranked or ARAM draft. The level and stat adjustments follow you between solo modes. Changing it mid-match applies to your next match. A new room inherits the selected difficulty. Further changes by the host apply only to that room. Bonuses use the complete hero build, including equipment and Arcana.
 
 | 難度 · Level | Human HP, attack, magic power | Bot HP, attack, magic power | Bot armor and magic resistance |
 |---|---|---|---|
@@ -192,6 +192,12 @@ The game installs 93 recordings. Rooster has seven selection lines, six ultimate
 
 ## Controls
 
+In **Settings → Controls** on Home or during a match, choose **Lowest HP %** (default), **Lowest HP** or **Nearest**. The gold ring marks the current target. Tap an enemy portrait to lock on and tap it again to unlock. Manual skill aim takes precedence. Basic attacks favor targets already within reach before pursuing a rival.
+
+Choose a floating or fixed stick, Compact, Standard or Large buttons, and a cancel gesture. The default floating stick starts neutral under your thumb. With distance cancellation, drag outside the dashed ring until it turns red. Return inside before releasing to cast. The browser saves these choices immediately.
+
+On supported devices the screen stays awake during matchmaking, room setup, drafts, play and TV. Returning to idle Home or hiding the app releases the lock. Battery mode and reduced motion disable the brief camera response to critical hits, ultimate hits and takedowns.
+
 **泉水開局結界** · 單挑 3 秒，經典峽谷 5 秒，單中大亂鬥 7 秒。可以先買裝，在光圈內移動，也可以按住搖桿等「全軍出擊！」。閃現和位移會停在光圈邊緣，開場後一秒出兵。 房內全員更新後，等大家載入戰場才開始倒數，最多等 35 秒。觀戰者不影響開局。
 
 **泉水开局结界** · 单挑 3 秒，经典峡谷 5 秒，单中大乱斗 7 秒。可以先买装备，在光圈内移动。电脑也会先买装备，开闸后才出发。一秒后出兵。 房内全员更新后，等大家加载战场才开始倒数，最多等 35 秒。观战者不影响开局。
@@ -204,7 +210,7 @@ On desktop, drag the portrait row, scroll horizontally or use Shift + wheel to b
 | --- | --- | --- | --- |
 | Move | Drag on the left | WASD or right-click ground | Left stick |
 | Aim and cast | Drag a skill, release to cast | Hold Q, E or R and move pointer. Shift+W also activates skill 2 | RB, LB or LT and right stick |
-| Cancel | Drag to the cross | Escape | B |
+| Cancel | Release on the cross or outside the ring, depending on Controls | Escape | B |
 | Attack | Hold the big sword | Space or right-click target | A or RT |
 | Last hit / push | Small buttons around attack | X / V | X / Y |
 | Live stats | Tap ⓘ or open the shop | C toggles the compact panel on wide, non-touch displays | Open Skills |
@@ -443,6 +449,7 @@ npm run dev
 - `npm run test:handles` checks onboarding, rewards, conflicts and renames on three screen sizes. `npm run test:room-transition` checks cancellation, retry and direct invites without a setup form flash.
 - `npm run test:queue` checks two Chromium clients from ARAM queue to first combat snapshots. `npm run test:account` and `npm run test:guest-wallet` cover sign-in, practice, ladder, unlocks and one-time rewards with a local Google fixture.
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
+- `npm run test:control-setup` checks saved and paused controls. `npm run test:combat-touch` checks the wheel and simultaneous touches. `npm run test:combat-priority` verifies target priority and portrait locks in a loopback room. Each supports `MOBILE_WEBKIT=1`.
 - `npm run test:signals` checks the right-edge menu, emote wheel, map gestures and simultaneous joystick input. `npm run test:signal-party` checks two teammates in different languages over a real room connection. Both accept `MOBILE_WEBKIT=1` to run in WebKit. The simultaneous two-touch sequence uses Chromium.
 - `npm run test:party` plays through a real LAN draft, death recap, settlement, side swap and second match in two touch browsers. Use `MOBILE_WEBKIT=1` for WebKit. The local test harness triggers a lethal exchange and a crystal fall on the server.
 - `npm run test:pad-navigation` walks the menus, game pickers, volume sliders, switches, nested dialogs, drafts, TV desk and controller hand-off. `npm run test:pad-rooms` drives two players and an observer through a 5v5 room, the scoreboard, live TV, results and rematch. Both accept `MOBILE_WEBKIT=1`.

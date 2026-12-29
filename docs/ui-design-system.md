@@ -99,7 +99,7 @@ Home opens a single dialog on Account. A returning sign-in uses the same entry. 
 | Account | Show the local nickname and eligible Google sign-in for guests. Signed-in players see their portrait, sync status, manual sync and inline unique nickname editor. Keep version, offline readiness, privacy and sign-out together. |
 | Audio | Group the turntable, live track caption, picker and Next Track. Group Music and Effects with tabular percentages, then Mute and Hero voices in two columns. |
 | Display | Group Quality and Show FPS. Give Language its own card. Language changes on closing Home settings or returning from a match. Hide the app and screen group when neither fullscreen nor installation is available. |
-| Battle | Show solo difficulty outside online play, device vibration support and a short aim and cancel tip. |
+| Controls | Show solo difficulty outside online play and device vibration support. Keep target priority, joystick mode, control size and aim cancellation live. The tip follows the selected cancel gesture. |
 
 In portrait, use one horizontal row of icon and label tabs. In landscape from 520 px wide, use a left rail with a gold active edge. On short phones, measure the width inside the safe area. When two columns fit, pair the guest and cloud cards, the graphics and language cards, and the two volume sliders.
 
@@ -125,7 +125,7 @@ Home, Battlefields, Account & Settings, Looks, Loadout, Match history, Ranked se
 | --- | --- | --- | --- |
 | Brand | 奶蛙榮耀 · Honor of Naiwa | Honor of Naiwa | 奶蛙荣耀 · Honor of Naiwa |
 | Home settings | 帳號與設定 | Account & Settings | 账号与设置 |
-| Settings tabs | 帳號 · 音訊 · 顯示 · 對戰 | Account · Audio · Display · Battle | 账号 · 音频 · 显示 · 对战 |
+| Settings tabs | 帳號 · 音訊 · 顯示 · 操作 | Account · Audio · Display · Controls | 账号 · 音频 · 显示 · 操作 |
 | Main entry | 對戰 | Battle | 对战 |
 | Entry detail | 經典 · 大亂鬥 · 單挑 | Classic · ARAM · Duel | 经典 · 大乱斗 · 单挑 |
 | Season / practice | 排位賽 / 排位練習 | Ranked / Ranked practice | 排位赛 / 排位练习 |

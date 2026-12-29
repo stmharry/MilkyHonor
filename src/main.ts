@@ -26,6 +26,7 @@ import './ui/fields.css'
 import './ui/orient.css'
 import { installFields } from './ui/fields.ts'
 import { orient } from './ui/orient.ts'
+import { watchWakeLock } from './ui/wake-lock.ts'
 import { guardTaps } from './ui/touch.ts'
 import './home.css'
 
@@ -150,6 +151,7 @@ function start() {
   // The browser may offer installation while the player chunk is still loading.
   const install = new InstallOffer()
   installFields()
+  watchWakeLock()
   orient(tv, (queued) => {
     cancelQueue()
     if (!queued) back()

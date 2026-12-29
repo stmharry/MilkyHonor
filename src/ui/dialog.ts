@@ -85,10 +85,12 @@ export function help() {
         [
           t('觸控', 'Touch', '触控'),
           t(
-            '左下方拖曳移動，按住普攻連打。拖曳技能瞄準，放手施放；拖到右上角取消。點敵方頭像鎖定。',
-            'Drag on the left to move. Hold attack to repeat. Drag a skill to aim and release to cast, or drag to the upper-right cross to cancel. Tap a portrait to lock on.',
-            '左下方拖动移动，按住普攻连打。拖动技能瞄准，松手施放，拖到右上角取消。点敌方头像锁定。',
-          ),
+            '左下搖桿移動，按住普攻連打。點敵方頭像鎖定，再點解除。拖曳技能瞄準，放手施放。',
+            'Move with the left stick. Hold attack to repeat. Tap a portrait to lock or unlock. Drag a skill to aim and release to cast. ',
+            '左下摇杆移动，按住普攻连打。点敌方头像锁定，再点解除。拖动技能瞄准，松手施放。',
+          ) + (prefs.aimCancelMode === 'distance'
+            ? t('拉出圓圈放手取消。', 'Release outside the ring to cancel.', '拖出圆圈松手取消。')
+            : t('拖到右上角的 × 放手取消。', 'Release over the × to cancel.', '拖到右上角的 × 松手取消。')),
         ],
         [
           t('鍵盤與滑鼠', 'Keys & mouse', '键盘与鼠标'),

@@ -258,7 +258,7 @@ export class Hud {
       }
     }
     const d = button.dataset
-    if (d.close || d.open || d.lock || d.group || d.item || d.part || d.slot)
+    if (d.close || d.open || d.group || d.item || d.part || d.slot)
       b.sound(d.close ? 'back' : 'click')
     if (d.augment !== undefined || d.reroll !== undefined || d.foldHand !== undefined) {
       this.draft?.activate(d)
@@ -274,10 +274,12 @@ export class Hud {
       this.clarity.release()
       b.menu()
     } else if (d.open) this.open(d.open as Panel)
-    else if (d.buy) this.shop.buy(d.buy)
+    else if (d.buy) this.shop.buy(d.buy, !!button.closest('.mh-quick'))
     else if (d.lock) {
       const id = Number(d.lock)
-      b.send({ action: { type: 'lock', target: b.me().target === id ? 0 : id } })
+      const target = b.me().state.lock === id ? 0 : id
+      b.sound(target ? 'lockOn' : 'click')
+      b.send({ action: { type: 'lock', target } })
     } else if (this.active === 'shop') this.shop.handle(this.panel, d)
   }
 
@@ -391,7 +393,7 @@ export class Hud {
       if (!lock.button.parentNode) locks.insertBefore(lock.button, locks.children.item(index))
       index++
       const hp = Math.max(0, Math.min(100, Math.ceil((u.hp / u.stats.hp) * 100)))
-      const pressed = me.target === u.id
+      const pressed = me.state.lock === u.id
       if (lock.hp !== hp) {
         lock.hp = hp
         lock.button.style.setProperty('--hp', hp + '%')

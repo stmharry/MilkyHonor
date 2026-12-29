@@ -1,11 +1,40 @@
 /* One em is the diameter of a skill. Keep offsets proportional on both tablets and phones. */
 #match {
   --battle-height:100vh;
+  --control-scale:1;
   --stick-top:calc(var(--battle-height) * .58);
-  --wheel-unit:min(calc((var(--battle-height) - var(--safe-bottom)) * .14),calc((100vw - var(--safe-right) - var(--safe-left)) * .072),86px);
+  --wheel-base:min(calc((var(--battle-height) - var(--safe-bottom)) * .14),calc((100vw - var(--safe-right) - var(--safe-left)) * .072),86px);
+  --wheel-unit:var(--wheel-base);
 }
 @supports (height:100dvh) {
   #match { --battle-height:100dvh; height:100dvh }
+}
+@media (pointer:coarse) and (orientation:landscape) {
+  #match[data-control-scale=compact] { --control-scale:.88 }
+  #match[data-control-scale=large] { --control-scale:1.14 }
+  #match {
+    /* The full resting stick must fit the travel area at every scale or a
+       press near its center will jump when the bottom inset is nonzero. */
+    --stick-x:calc(1.85 * var(--wheel-base));
+    --stick-y:calc(1.58 * var(--wheel-base));
+    --stick-top:min(calc(var(--battle-height) * .58),calc(var(--battle-height) - var(--safe-bottom) - var(--stick-y) - 1.26 * var(--wheel-unit)));
+  }
+  #match:is([data-control-scale=compact],[data-control-scale=large]) {
+    /* Keep the 44px side actions apart and leave a full four-button belt
+       between the stick and fan on the narrowest phones. */
+    --wheel-unit:clamp(
+      min(36px,var(--wheel-base)),
+      calc(var(--wheel-base) * var(--control-scale)),
+      calc((var(--safe-width) - 200px) / 7.6)
+    );
+  }
+  #match:is([data-control-scale=compact],[data-control-scale=large]) .mc-belt {
+    left:min(50%,calc(100% - var(--mc-side) - max(6.95em,4.6em + 94px)));
+  }
+  #match:is([data-control-scale=compact],[data-control-scale=large]) .mc-cancel {
+    min-width:var(--tap);
+    min-height:var(--tap);
+  }
 }
 .mc-controls {
   --mc-brass: linear-gradient(156deg,#fff6cf 4%,#ffdc88 23%,#965b27 46%,#ffe5a1 66%,#a46730 87%,#ffdf93);
@@ -61,7 +90,7 @@
   box-shadow:0 0 0 1px #422b18e6,0 .045em .03em #10233094,0 .08em .16em #071f3080;
   cursor:pointer;
   color:inherit;
-  transition:scale 90ms ease,box-shadow 100ms ease;
+  transition:box-shadow 100ms ease;
 }
 .mc-controls .mc-fan .mc-btn {
   position:absolute;
@@ -231,7 +260,6 @@
 .mc-controls .mc-btn.mc-held,
 .mc-controls .mc-btn:active {
   transition:none;
-  scale:.94;
   box-shadow:0 0 0 .05em #fff0bb,0 0 .2em .06em var(--mc-light);
 }
 @media (hover:hover) {
@@ -246,6 +274,14 @@
   clip-path:inset(50%);
 }
 @media (prefers-reduced-motion:no-preference) {
+  /* Compress the painted face. The touch target and drag origin stay put. */
+  .mc-face,.mc-cancel:not(.mc-distance) {
+    transition:scale 175ms cubic-bezier(.18,1.72,.35,1);
+  }
+  .mc-btn:is(.mc-held,:active) .mc-face,.mc-cancel.mc-over:not(.mc-distance) {
+    scale:.89;
+    transition:scale 48ms ease-out;
+  }
   .mc-btn.mc-ready .mc-face { animation:mc-ready .38s ease-out }
   /* The cooldown veil is free for one outward ring once its count clears. */
   .mc-fan .mc-ready .mc-clock {
@@ -284,10 +320,15 @@
   width:34%;
   top:var(--stick-top);
 }
+.mc-travel {
+  position:absolute;
+  inset:0 0 var(--mc-safe) var(--safe-left);
+  pointer-events:none;
+}
 .mc-stick {
   position:absolute;
-  left:calc(1.85em + var(--safe-left));
-  top:calc(100% - 1.58em - var(--mc-safe));
+  left:calc(var(--stick-x,1.85em) + var(--safe-left));
+  top:calc(100% - var(--stick-y,1.58em) - var(--mc-safe));
   translate:-50% -50%;
   width:2.52em;
   height:2.52em;
@@ -352,6 +393,39 @@
 .mc-cancel svg { width:46%; height:46% }
 .mc-cancel span { font:700 clamp(10px,.2em,15px)/1.1 system-ui,sans-serif }
 .mc-cancel.mc-over { background:#d4373f; box-shadow:0 0 0 .08em #ffbc8f,0 0 .28em #d4323b }
+.mc-cancel :is(b,strong),.mc-distance :is(svg,span) { display:none }
+.mc-cancel.mc-distance {
+  width:auto;
+  height:auto;
+  min-width:0;
+  min-height:0;
+  border-radius:var(--ui-pill-radius);
+  padding:6px 11px;
+  white-space:nowrap;
+}
+.mc-distance:not(.mc-over) {
+  color:var(--ui-paper);
+  background:var(--ui-glass-pill);
+  border-color:var(--ui-gold);
+  box-shadow:0 2px 6px var(--ui-stat-ink);
+}
+.mc-distance:not(.mc-over) b,.mc-distance.mc-over strong {
+  display:block;
+  font:750 clamp(11px,.24em,16px)/1.25 var(--body);
+}
+.mc-limit {
+  position:absolute;
+  z-index:-1;
+  translate:-50% -50%;
+  box-sizing:border-box;
+  border:2px dashed var(--ui-gold);
+  border-radius:50%;
+  box-shadow:0 0 0 1px var(--ui-stat-ink),inset 0 0 0 1px var(--ui-stat-ink);
+}
+.mc-over + .mc-limit {
+  border:3px solid var(--ui-stat-crit);
+  box-shadow:0 0 0 1px var(--ui-paper),inset 0 0 21px var(--ui-danger-edge);
+}
 
 /* Put utility actions in their own row in portrait so the fan and stick
    remain large enough for both thumbs. */

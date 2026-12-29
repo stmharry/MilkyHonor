@@ -41,6 +41,7 @@ export class OnlineSession implements Session {
   private drive?: Attempt
   private correctingUntil = 0
   private cancelRecall = 0
+  private portrait?: { seq: number; id: number }
   private sampleAt = 0
   private seq = 0
   private ack = 0
@@ -136,6 +137,11 @@ export class OnlineSession implements Session {
     this.baseline = frame
     this.me = { ...hero }
     if (!over) {
+      // Keep a tap followed immediately by an attack on the chosen portrait,
+      // including when an older snapshot arrives between the two inputs.
+      if (this.portrait && this.portrait.seq > ack)
+        this.me.state = { ...hero.state, lock: this.portrait.id }
+      else this.portrait = undefined
       this.feedback.reconcile(frame, this.me, ack)
       // An earlier snapshot must not restart a recall canceled by a newer turn.
       if (this.cancelRecall > ack) this.me.recallUntil = 0
@@ -348,6 +354,11 @@ export class OnlineSession implements Session {
     const seq = ++this.seq
     if (cmd.signal) return this.turns.input(cmd, seq, this.clock)
     const action = cmd.action
+    if (action?.type === 'lock' || action?.type === 'stop') {
+      const id = action.type === 'lock' ? action.target ?? 0 : 0
+      this.portrait = { seq, id }
+      this.me.state = { ...this.me.state, lock: id }
+    }
     const busy = this.drive?.motion?.duration && this.drive.age < this.drive.motion.duration
     const wait = busy && action && ['skill', 'attack', 'last', 'push', 'recall'].includes(action.type)
     const cue = action && !wait ? this.feedback.start(this.frame, this.me, action, seq) : undefined
@@ -383,6 +394,7 @@ export class OnlineSession implements Session {
   }
 
   private clearTransient() {
+    this.portrait = undefined
     this.route = undefined
     this.drive = undefined
     this.correctingUntil = 0

@@ -1,5 +1,7 @@
 import type { Aim } from '../../bridge.ts'
+import type { TargetPriority } from '../../prefs.ts'
 import { add, clamp, dir, dist, pos, toward } from '../../sim/math.ts'
+import { acquisitionRange } from '../../sim/units.ts'
 import type { AimType, Frame, Mode, Slot, Unit, Vec } from '../../sim/types.ts'
 
 export const slots = { q: 0, e: 1, r: 2 } as const satisfies Record<string, Slot>
@@ -45,10 +47,38 @@ export function canTarget(me:Unit, u:Unit, time:number) {
     (u.buffs.untargetable?.until ?? 0) <= time && (u.buffs.stasis?.until ?? 0) <= time
 }
 
-// Manual aim is absolute. For a tap, prefer an existing lock, then the nearest hero.
-export function project(me:Unit, frame:Frame, shape:Shape, manual?:Vec, key?:CastKey): Aim & {target?:number} {
+export function priorityHero(me:Unit, frame:Frame, range:number, priority:TargetPriority, chase=false): Unit | undefined {
+  let best:Unit | undefined, score = Infinity, distance = Infinity, reachable = false
+  const limit = chase ? acquisitionRange(me) : range
+  for (const u of frame.units) {
+    if (u.kind !== 'hero' || u.team === 2 || !canTarget(me,u,frame.time)) continue
+    const d = dist(me,u)
+    // A basic attack also writes me.target. Only the portrait lock overrides priority.
+    const inRange = d <= range + u.r
+    if (u.id === me.state.lock && (chase || inRange)) return u
+    if (d > limit + u.r || (reachable && !inRange)) continue
+    const value = priority === 'nearest' ? d : priority === 'lowestHp' ? u.hp : u.hp / u.stats.hp
+    if (!best || (inRange && !reachable) || value < score ||
+        (value === score && (d < distance || (d === distance && u.id < best.id)))) {
+      best = u
+      reachable = inRange
+      score = value
+      distance = d
+    }
+  }
+  return best
+}
+
+// Prefer an immediate hit over chasing a lower-HP target. An explicit
+// portrait keeps its normal chase behavior even beyond acquisition range.
+export function attackHero(me:Unit, frame:Frame, priority:TargetPriority) {
+  return priorityHero(me,frame,me.stats.range,priority,true)
+}
+
+type Projection = Aim & {target?:number}
+export function project(me:Unit, frame:Frame, shape:Shape, manual?:Vec, key?:CastKey, priority:TargetPriority='lowestPct'): Projection {
   const { aim:kind, range, radius } = shape
-  const result: Aim & {target?:number} = {kind, range, radius, center:pos(me)}
+  const result: Projection = {kind, range, radius, center:pos(me)}
   if (kind === 'self') return result
   if (key === 'spell' && me.spell === 'flash' && !manual)
     return {...result,center:add(me,me.dir,range)}
@@ -58,15 +88,20 @@ export function project(me:Unit, frame:Frame, shape:Shape, manual?:Vec, key?:Cas
     const patient = allies.reduce((a,b) => a.hp/a.stats.hp <= b.hp/b.stats.hp ? a : b,me)
     return {...result,center:pos(patient),target:patient.id}
   }
-  let best:Unit | undefined, score = Infinity
-  if (!manual || kind === 'lock') {
+  const smite = key === 'spell' && me.spell === 'smite'
+  let best = manual || smite ? undefined : priorityHero(me,frame,range,priority)
+  if (!best && (!manual || kind === 'lock')) {
+    let score = Infinity
     for (const u of frame.units) {
-      if (u.kind === 'tower' || u.kind === 'crystal' || !canTarget(me,u,frame.time) || dist(me,u) > range + u.r) continue
-      if (key === 'spell' && me.spell === 'smite' && u.team !== 2) continue
-      const value = manual ? dist(u,manual) : dist(u,me) + (u.id === me.target ? -100 : u.kind === 'hero' ? -50 : 0)
+      if (smite && u.team !== 2) continue
+      if (u.kind === 'tower' || u.kind === 'crystal' || !canTarget(me,u,frame.time)) continue
+      const d = dist(me,u)
+      if (d > range + u.r) continue
+      const value = manual ? dist(u,manual) : d
       if (value < score) { best = u; score = value }
     }
   }
+  if (best?.kind === 'hero' && best.team !== 2) result.focus = best.id
   if (kind === 'lock' && best) result.target = best.id
   const point = (kind === 'lock' && best) || manual || best || add(me,me.dir,range)
   result.center = kind === 'line' || kind === 'cone'

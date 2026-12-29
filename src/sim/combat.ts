@@ -291,7 +291,7 @@ export class Combat {
     )
       return false
     if (skill.aim === 'dash' && u.buffs.root) return false
-    let target = this.g.get(cmd.target ?? u.state.lock)
+    let target = this.g.get(cmd.target ?? (cmd.aim ? undefined : u.state.lock))
     const ally = (hero === 'egg' && slot === 2) || (hero === 'bottle' && slot === 0)
     if (
       target &&
@@ -521,7 +521,10 @@ export class Combat {
       v.score.taken += shown
       owner.score.damage += shown
     }
-    g.event('hit', by, v, { target: v.id, amount: shown, tag: hit.tag, crit: hit.crit })
+    g.event('hit', by, v, {
+      target: v.id, amount: shown, tag: hit.tag, crit: hit.crit,
+      slot: hit.skill && slot === 2 ? 2 : undefined,
+    })
     if (v.kind === 'hero' && v.hp > 0 && v.hp < previousHp && v.items.length)
       survivalHurt(this.context(v), previousHp - v.hp)
     let revived = false

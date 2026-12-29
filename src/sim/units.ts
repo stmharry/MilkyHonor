@@ -15,6 +15,7 @@ export const building=(u:Unit)=>u.kind==='tower'||u.kind==='crystal'
 // Reach bonuses never turn a drawn sword back into a projectile.
 export const rangedAttack=(u:Unit)=>u.stats.range>3&&!u.augments?.includes('drawSword')
 export const attackReach=(u:Unit,v:Unit)=>u.stats.range+v.r-(building(v)?(u.buffs.sunbow?.value??0):0)
+export const acquisitionRange=(u:Unit)=>Math.max(9,u.stats.range+1.8)
 export const champion=(u:Unit)=>u.kind==='hero'||u.kind==='clone'
 export const waveUnit=(u:Unit)=>u.team!==2&&!building(u)&&!champion(u)
 export const boss=(u:Unit)=>u.kind==='tyrant'||u.kind==='overlord'

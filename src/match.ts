@@ -6,6 +6,7 @@ import { prefs } from './prefs.ts'
 import type { Frame, Session, Team, Vec } from './sim/types.ts'
 import { currentPad } from './ui/gamepad.ts'
 import { Control } from './ui/control.ts'
+import { attackHero } from './ui/control/input.ts'
 import { popups } from './ui/dialog.ts'
 import { rotating } from './ui/orient.ts'
 import { showOutcome } from './ui/outcome.ts'
@@ -210,6 +211,9 @@ export function mountMatch({
         for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
         sound.music.finish(frame.winner === team, sound.effects.audible)
       }
+      field.lockedId = player.state.lock ?? 0
+      field.targetId = player.hp <= 0 || frame.winner !== null || field.aim?.cancel ? 0 :
+        field.aim ? (field.aim.focus ?? 0) : (attackHero(player, frame, prefs.targetPriority)?.id ?? 0)
       const finished = field.draw(
         frame,
         player,

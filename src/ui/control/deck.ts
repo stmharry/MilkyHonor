@@ -50,6 +50,8 @@ function makeButton(key:Key) {
 export class Deck {
   root = document.createElement('div')
   stick: HTMLElement
+  travel: HTMLElement
+  limit: HTMLElement
   field: HTMLElement
   cancel: HTMLElement
   buttons:ReturnType<typeof makeButton>[]
@@ -62,7 +64,7 @@ export class Deck {
     this.buttons = actions.map(makeButton)
     this.root.className = 'mc-controls'
     this.root.innerHTML = `
-      <div class="mc-field"><div class="mc-stick">
+      <div class="mc-field"><div class="mc-travel"></div><div class="mc-stick">
         <svg viewBox="0 0 100 100" fill="#fff1bb" aria-hidden="true">
           <path d="M46 9 50 4 54 9 50 13Z M9 46 13 50 9 54 4 50Z M46 91 50 87 54 91 50 96Z M91 46 96 50 91 54 87 50Z"/>
         </svg>
@@ -79,9 +81,12 @@ export class Deck {
       </div>
       <div class="mc-belt"></div>
       <span class="mc-notice" role="status"></span>
-      <div class="mc-cancel" hidden>${icon('close')}<span></span></div>`
+      <div class="mc-cancel" hidden>${icon('close')}<span></span><b></b><strong></strong></div>
+      <div class="mc-limit" aria-hidden="true" hidden></div>`
     this.field = this.root.querySelector('.mc-field')!
     this.stick = this.root.querySelector('.mc-stick')!
+    this.travel = this.root.querySelector('.mc-travel')!
+    this.limit = this.root.querySelector('.mc-limit')!
     this.cancel = this.root.querySelector('.mc-cancel')!
     this.notice = this.root.querySelector('.mc-notice')!
     const belt = this.root.querySelector('.mc-belt')!, fan = this.root.querySelector('.mc-fan')!
@@ -98,6 +103,8 @@ export class Deck {
       active:item ? tr(lang,items[item].name) : tx(lang,'裝備','Item','装备')
     }
     const hints = pad && glyphs(pad)
+    this.cancel.querySelector('b')!.textContent = tx(lang,'拉出圈外取消','Drag out to cancel','拖出圈外取消')
+    this.cancel.querySelector('strong')!.textContent = tx(lang,'鬆手取消','Release to cancel','松开取消')
     this.cancel.querySelector('span')!.textContent = hints
       ? tx(lang,'按 '+hints.cancel+' 取消',hints.cancel+' Cancel','按 '+hints.cancel+' 取消')
       : tx(lang,'取消','Cancel')

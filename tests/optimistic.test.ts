@@ -83,6 +83,27 @@ function duel(hero: HeroId = 'frog', prepare?: (u: Unit) => void) {
   return { session, step, me, actual, other, game, commands, listen, played, baseline: start.frame, original }
 }
 
+test('portrait changes survive pre-ack packets and never overwrite the host baseline', () => {
+  const { session, step, me, other, actual, original, baseline } = duel('mouse')
+  session.input({ action: { type: 'lock', target: other.id } })
+  assert.equal(me().state.lock, other.id)
+  assert.deepEqual(baseline, original)
+  assert.equal(step(false), 0)
+  assert.equal(me().state.lock, other.id)
+  assert.equal(step(), 1)
+  assert.equal(actual.state.lock, other.id)
+  session.input({ action: { type: 'lock', target: 0 } })
+  assert.equal(me().state.lock, 0)
+  assert.equal(step(false), 1)
+  assert.equal(me().state.lock, 0)
+  assert.equal(step(), 2)
+  assert.equal(actual.state.lock, 0)
+  session.input({ action: { type: 'lock', target: other.id } })
+  other.hp = 0 // no longer valid when the command reaches the room
+  assert.equal(step(), 3)
+  assert.equal(me().state.lock, 0)
+})
+
 test('a real ranged attack starts on input, survives an older packet, and its acknowledged shot is never replayed', () => {
   const { session, step, me, actual, other, commands, listen, played, original, baseline } = duel('mouse')
   const prior = actual.lastAttackAt

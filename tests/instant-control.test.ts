@@ -74,6 +74,7 @@ function setup(t: TestContext, online = true) {
   me.items = ['sky']
   me.mp = 400
   const sent: Input[] = [],
+    sounds: string[] = [],
     cues: ActionCue[] = []
   let shop = false,
     aim: Aim | null = null
@@ -84,6 +85,7 @@ function setup(t: TestContext, online = true) {
     frame: () => ({ winner: null, time: 1, units: [me] }),
     feedback: online ? { cues } : undefined,
     send: (input: Input) => sent.push(input),
+    sound: (cue: string) => sounds.push(cue),
     vector: (x: number, z: number) => norm({ x, z }),
     aim: (a: Aim | null) => {
       aim = a
@@ -121,6 +123,7 @@ function setup(t: TestContext, online = true) {
   return {
     control,
     sent,
+    sounds,
     me,
     cues,
     cue,
@@ -278,7 +281,7 @@ test('attack targeting, regen, recall and equipment cues respect held inputs and
 })
 
 test('offline stick takes priority over gamepad, and drag cancellation sends no cast', (t) => {
-  const { control, pad, pointer, field, button, lit, aim, sent } = setup(t, false)
+  const { control, pad, pointer, field, button, lit, aim, sent, sounds } = setup(t, false)
   pad.axes[0] = 1
   control.update()
   pointer('down', 1, 100, 100, field)
@@ -288,7 +291,9 @@ test('offline stick takes priority over gamepad, and drag cancellation sends no 
   assert.deepEqual(lit(), ['e'])
   pointer('move', 2, 20, 20)
   assert.equal(aim()?.cancel, true)
+  assert.deepEqual(sounds, [])
   pointer('up', 2, 20, 20)
+  assert.deepEqual(sounds, ['cancelAim'])
   pointer('up', 1, 100, 200)
   control.update()
   assert.equal(aim(), null)
@@ -299,6 +304,22 @@ test('offline stick takes priority over gamepad, and drag cancellation sends no 
     { move: { x: 0, z: 1 } },
     { move: { x: 1, z: 0 } },
   ])
+})
+
+test('pointer loss and an interrupted aim stay silent, an intentional cancel ticks once', (t) => {
+  const { pointer, key, button, rotate, sounds, sent } = setup(t)
+  pointer('down', 1, 500, 400, button('e'))
+  pointer('cancel', 1, 500, 400)
+  pointer('down', 2, 500, 400, button('e'))
+  rotate(true)
+  rotate(false)
+  pointer('up', 2, 500, 400)
+  assert.deepEqual(sounds, [])
+  pointer('down', 3, 500, 400, button('e'))
+  key('Escape')
+  pointer('up', 3, 500, 400)
+  assert.deepEqual(sounds, ['cancelAim'])
+  assert.deepEqual(sent, [])
 })
 
 test('D alone starts moving immediately while the spell is on cooldown', (t) => {

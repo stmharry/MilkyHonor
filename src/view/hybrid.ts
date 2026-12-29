@@ -51,8 +51,21 @@ const presets = {
   kill: ['metal', 0.39, 372],
   sub: ['body', 0.145, 58],
 } as const
+
+// Tiny, single-attack controls stay procedural even after the combat sprite loads.
+// Duration, start and end frequencies, partial ratio and partial strength.
+const ticks = {
+  lockOn: [0.032, 820, 1390, 2, 0.16],
+  cancelAim: [0.038, 590, 230, 1.5, 0.12],
+  quickBuy: [0.042, 1520, 1620, 2.37, 0.28],
+} as const
+type Tick = keyof typeof ticks
+export function isTick(id: string): id is Tick {
+  return Object.hasOwn(ticks, id)
+}
+
 export type Sample = Exclude<keyof typeof presets, 'sub'>
-type Key = keyof typeof presets
+type Key = keyof typeof presets | Tick
 export type Stinger = 'overload' | 'detonate' | 'win' | 'lose'
 type Entry = { start: number; duration: number; gain: number; jitter: number }
 type Bank = Record<Sample, Entry>
@@ -69,9 +82,25 @@ export type Options = {
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x))
 const pi2 = 2 * Math.PI
 
+function tick(ctx: Buffers, key: Tick) {
+  const [seconds, from, to, ratio, strength] = ticks[key]
+  const rate = 24000,
+    buffer = ctx.createBuffer(1, Math.round(seconds * rate), rate),
+    data = buffer.getChannelData(0)
+  for (let i = 0; i < data.length; i++) {
+    const t = i / rate,
+      x = i / (data.length - 1),
+      phase = pi2 * t * (from + 0.5 * (to - from) * x),
+      envelope = Math.min(1, t / 0.002) * (1 - x) ** 3
+    data[i] = 0.75 * envelope * (Math.sin(phase) + strength * Math.sin(ratio * phase))
+  }
+  return buffer
+}
+
 // One buffer per cue per context. Equal-timbre families use different fundamentals,
 // envelopes and transient patterns. No timer or per-sample work during playback.
 function* synth(ctx: Buffers, key: Key): Synthesis {
+  if (isTick(key)) return tick(ctx, key)
   const [kind, d, f] = presets[key],
     sr = 24000,
     b = ctx.createBuffer(1, Math.round(d * sr), sr)
@@ -321,7 +350,7 @@ export class Hybrid {
     if (signal.aborted || this.ctx.state !== 'running') return false
     const origin = originOf(audio)
     let end = 0
-    for (const key of Object.keys(presets) as Key[]) {
+    for (const key of Object.keys(presets) as (keyof typeof presets)[]) {
       if (key === 'sub') continue
       const e = meta[key]
       if (
@@ -340,7 +369,7 @@ export class Hybrid {
     }
     if (Math.abs(end - 26.641) > 0.0001 || origin + end > audio.duration) throw Error('mismatched bank')
     this.bank = { audio, meta, origin }
-    for (const key of this.cache.keys()) if (key !== 'sub') this.cache.delete(key)
+    for (const key of this.cache.keys()) if (key !== 'sub' && !isTick(key)) this.cache.delete(key)
     return true
   }
   static bass(buffers: Buffers) {
@@ -394,9 +423,11 @@ export class Hybrid {
     )
       return false
     if (this.voices >= (p === 0 ? 10 : p === 1 ? 14 : 16)) return false
+    // The next frame may predict the same purchase. Mouse's pitched till is a separate cast.
     const when = t + clamp(o.delay ?? 0, 0, 2),
-      gate = key === 'sub' ? key : p + '-' + key
-    const gap = o.gap ?? (key === 'sub' ? 0.085 : p === 2 ? 0.026 : p === 1 ? 0.048 : 0.09)
+      purchase = key === 'quickBuy' || (key === 'till' && p === 1 && o.rate === undefined),
+      gate = purchase ? 'purchase' : key === 'sub' ? key : p + '-' + key
+    const gap = o.gap ?? (purchase ? 0.08 : key === 'sub' ? 0.085 : p === 2 ? 0.026 : p === 1 ? 0.048 : 0.09)
     const clock = custom ? t : when
     if (clock - (this.last.get(gate) ?? -Infinity) < gap) return false
     const bank = this.bank,

@@ -23,6 +23,15 @@ export const qualityNames: Record<Quality, Words> = {
 
 export const showFpsLabel: Words = ['顯示 FPS', 'Show FPS', '显示帧率']
 
+const targetPriorities = ['lowestPct', 'lowestHp', 'nearest'] as const
+const joystickModes = ['floating', 'fixed'] as const
+const controlScales = ['compact', 'standard', 'large'] as const
+const aimCancelModes = ['button', 'distance'] as const
+export type TargetPriority = (typeof targetPriorities)[number]
+export type JoystickMode = (typeof joystickModes)[number]
+export type ControlScale = (typeof controlScales)[number]
+export type AimCancelMode = (typeof aimCancelModes)[number]
+
 export type Prefs = {
   lang: Lang
   hero: HeroId
@@ -35,6 +44,10 @@ export type Prefs = {
   quality: Quality
   showFps: boolean
   haptics: boolean
+  targetPriority: TargetPriority
+  joystickMode: JoystickMode
+  controlScale: ControlScale
+  aimCancelMode: AimCancelMode
   padFace?: PadFace
   padFaceProfile?: FaceProfile
   swapXY?: boolean
@@ -55,6 +68,10 @@ const fallback: Prefs = {
   quality: 'auto',
   showFps: false,
   haptics: false,
+  targetPriority: 'lowestPct',
+  joystickMode: 'floating',
+  controlScale: 'standard',
+  aimCancelMode: 'button',
   muted: false,
   heroVoices: true,
   music: 0.21,
@@ -81,6 +98,10 @@ function read(): Prefs {
       quality: value(['auto', 'detail', 'battery'] as const, v.quality, 'auto'),
       showFps: v.showFps === true,
       haptics: v.haptics === true,
+      targetPriority: value(targetPriorities, v.targetPriority, fallback.targetPriority),
+      joystickMode: value(joystickModes, v.joystickMode, fallback.joystickMode),
+      controlScale: value(controlScales, v.controlScale, fallback.controlScale),
+      aimCancelMode: value(aimCancelModes, v.aimCancelMode, fallback.aimCancelMode),
       padFace,
       padFaceProfile: padFace && padFaceProfile,
       swapXY: !padFace && v.swapXY === true ? true : undefined,

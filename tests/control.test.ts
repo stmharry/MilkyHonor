@@ -44,21 +44,38 @@ test('taps respect locks and enemy priority, while manual aim wins over locks', 
   const f = frame(unit(4,30,42,{kind:'melee'}),near,far)
   const lock = {...area,aim:'lock'} as const
   assert.equal(project(me,f,lock).target,near.id)
-  const locked = {...me,target:far.id}
-  assert.equal(project(locked,f,lock).target,far.id)
-  assert.equal(project(locked,f,lock,{x:30,z:43}).target,near.id)
-  assert.deepEqual(project(locked,f,area,{x:29,z:41}).center,{x:29,z:41})
+  assert.equal(project({...me,target:far.id},f,lock).target,near.id)
+  const locked = {...me,state:{lock:far.id},target:near.id}
+  const tap = project(locked,f,lock)
+  assert.equal(tap.target,far.id)
+  assert.equal(tap.focus,far.id)
+  const drag = project(locked,f,lock,{x:30,z:43})
+  assert.equal(drag.target,near.id)
+  assert.equal(drag.focus,near.id)
+  const manual = project(locked,f,area,{x:29,z:41})
+  assert.deepEqual(manual.center,{x:29,z:41})
+  assert.equal(manual.focus,undefined)
+  assert.equal(manual.target,undefined)
   assert.equal(canTarget(me,unit(5,-1,-1),3),false)
   assert.equal(canTarget(me,unit(6,30,42,{hp:0}),3),false)
   assert.equal(canTarget(me,unit(7,30,42,{buffs:{untargetable:{until:4,value:1,source:7}}}),3),false)
 })
 
-test('rescue taps choose the weakest ally and smite selects a neutral camp', () => {
+test('rescue taps and summoner spells bypass the enemy lock', () => {
   const ally = unit(5,28,41,{team:0,hp:15})
-  const f = frame(unit(2,31,41),ally,unit(3,30,45,{kind:'boar',team:2}))
-  assert.equal(project({...me,hero:'egg'},f,area,undefined,'r').target,5)
-  assert.equal(project({...me,hero:'bottle'},f,area,undefined,'q').target,5)
-  assert.equal(project({...me,spell:'smite'},f,{...area,aim:'lock'},undefined,'spell').target,3)
+  const f = frame(unit(2,30,40),ally,unit(3,30,45,{kind:'boar',team:2}))
+  const locked = {...me,state:{lock:2}}
+  for (const [hero,key] of [['egg','r'],['bottle','q']] as const) {
+    const rescue = project({...locked,hero},f,area,undefined,key)
+    assert.equal(rescue.target,ally.id)
+    assert.equal(rescue.focus,undefined)
+  }
+  const smite = project({...locked,spell:'smite'},f,{...area,aim:'lock'},undefined,'spell')
+  assert.equal(smite.target,3)
+  assert.equal(smite.focus,undefined)
+  const flash = project({...locked,spell:'flash'},f,{...area,aim:'dash'},undefined,'spell')
+  assert.deepEqual(flash.center,{x:38,z:41})
+  assert.equal(flash.focus,undefined)
 })
 
 test('cooldown and control states follow simulation time, including cleanse during stuns', async () => {
