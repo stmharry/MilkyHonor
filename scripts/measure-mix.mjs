@@ -1,7 +1,8 @@
 // Local asset audit. The EBU gate needs a 400 ms window, so pad only
 // one-shots shorter than that window. These are pre-bus readings.
 import { strict as assert } from 'node:assert'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
+import { ffmpeg, ff, measureAudio as read } from './measure-audio.mjs'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { CURATED_VOICE_HEROES, VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
@@ -10,18 +11,6 @@ import { prefs } from '../src/prefs.ts'
 import { originOf } from '../src/view/hybrid.ts'
 
 const out = resolve(process.env.SHOTS || 'test-results/mix')
-const ffmpeg = process.env.FFMPEG || 'ffmpeg'
-const ff = [
-  '-nostdin',
-  '-hide_banner',
-  '-nostats',
-  '-threads',
-  '1',
-  '-filter_threads',
-  '1',
-  '-filter_complex_threads',
-  '1',
-]
 const sprite = 'public/audio/sfx-sprite.mp3'
 const cues = JSON.parse(readFileSync('public/audio/sprite-manifest.json', 'utf8'))
 const bytes = execFileSync(
@@ -36,25 +25,6 @@ const origin = originOf({
   sampleRate: 24000,
   getChannelData: () => samples,
 })
-function read(path, effects = '') {
-  const result = spawnSync(
-    ffmpeg,
-    [...ff, '-i', path, '-af', effects + 'ebur128=peak=true', '-f', 'null', '-'],
-    {
-      encoding: 'utf8',
-      maxBuffer: 2 << 20,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    },
-  )
-  if (result.error) throw result.error
-  assert.equal(result.status, 0, path)
-  const log = result.stderr.split('Summary:').at(-1)
-  const integrated = Number(log.match(/\bI:\s*(-?[\d.]+) LUFS/)?.[1])
-  const peak = Number(log.match(/\bPeak:\s*(-?[\d.]+) dB/)?.[1])
-  assert(Number.isFinite(peak + integrated) && integrated > -70, path + ' ' + effects)
-  return { integrated, peak }
-}
-
 const db = (g) => 20 * Math.log10(g)
 const num = (d) => +d.toFixed(2)
 const music = [...tracks, ...endings].map((id) => {
@@ -116,6 +86,12 @@ const naturalEffects = new Map([
   ['voices/mai/kill.mp3', -19.5],
 ])
 for (const take of voices) {
+  const soy = take.id.match(/^voices\/soy\/(select|ultimate|kill)-[2-6]\.mp3$/)
+  if (soy) {
+    const original = voices.find((v) => v.id === 'voices/soy/' + soy[1] + '.mp3')
+    assert.equal(take.integrated, original.integrated, take.id + ' must match its original in LUFS')
+    assert(take.peak <= -1.5, take.id + ' needs more voice headroom')
+  }
   const effect = naturalEffects.get(take.id)
   const levelOK = effect === undefined
     ? take.integrated >= -19 && take.integrated <= -15

@@ -1,4 +1,4 @@
-// VOICE_HERO=veil [MOBILE_WEBKIT=1] npm run test:voice-play
+// VOICE_HERO=soy [MOBILE_WEBKIT=1] npm run test:voice-play
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
@@ -44,6 +44,13 @@ function installCycle(hero) {
 export async function checkVoiceCycle(page, hero) {
   const cycles = VOICE_CUES.map((cue) => voiceURLs(hero, cue))
   if (hero === 'veil') assert.deepEqual(cycles.map((urls) => urls.length), [5, 5, 6])
+  if (hero === 'soy') {
+    assert.deepEqual(cycles.map((urls) => urls.length), [6, 6, 6])
+    for (const [index, cue] of VOICE_CUES.entries()) {
+      const takes = ['', '-2', '-3', '-4', '-5', '-6'].map((suffix) => `./voices/soy/${cue}${suffix}.mp3`)
+      assert.deepEqual(cycles[index], takes)
+    }
+  }
   const paths = cycles.flat().sort()
   assert.equal(new Set(paths).size, paths.length)
   // Inject just the production speaker into the already controlled document.
@@ -83,6 +90,10 @@ export async function checkVoiceCycle(page, hero) {
       }
     }
     const played = await report()
+    if (hero === 'soy') {
+      assert.equal(played.starts.length, 21)
+      assert.equal(played.ends.length, 21)
+    }
     assert.deepEqual(played.starts.map((start) => start.path), expected)
     assert.deepEqual(played.ends, expected)
     assert(played.starts.every((start) => start.state === 'running'))
@@ -90,7 +101,10 @@ export async function checkVoiceCycle(page, hero) {
     assert.deepEqual(played.decoded, warm.decoded)
     assert.deepEqual(played.errors, [])
     assert.deepEqual(played.overlaps, [])
-    console.log(hero, paths.length, 'offline MP3s matched dist and decoded. Cyclic starts including wrap', expected)
+    console.log(
+      hero, paths.length, 'offline MP3s matched dist and decoded.',
+      played.ends.length, 'starts and ends including wrap', expected,
+    )
   } catch (error) {
     console.error('Expected through', expected.at(-1) ?? 'preload', await report())
     throw error

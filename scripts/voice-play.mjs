@@ -21,6 +21,12 @@ if (focus) {
   assert(!process.env.SITE, 'The voice cycle harness requires the local dist build')
 }
 const clips = CURATED_VOICE_HEROES.flatMap((id) => VOICE_CUES.flatMap((cue) => voiceURLs(id, cue)))
+if (!focus) assert.equal(clips.length, 78)
+const soyPrimaries = new Map([
+  ['./voices/soy/select.mp3', 'd374c31e049eb99cbf8df385a66dfd92e2b31df89f2020299e163159fa7ebe88'],
+  ['./voices/soy/ultimate.mp3', 'fa587040935c6b23006bd03977cc4c4ee815a3beeedb22f3b33cc175c945bc5e'],
+  ['./voices/soy/kill.mp3', '47ee78b3f0f838998a6f74f25a18923f00b3f16463998995f0de925978a54f88'],
+])
 let exchanges = 0
 const casts = []
 function gameServer() {
@@ -46,7 +52,7 @@ function gameServer() {
   )
 }
 
-function instrument() {
+function instrument(focused = false) {
   const p = (window.voiceTest = { reads: [], decoded: [], starts: [], errors: [], ends: [], overlaps: [] })
   const urls = new WeakMap()
   const fetch = window.fetch
@@ -99,13 +105,22 @@ function instrument() {
     const path = urls.get(this.buffer)
     const ret = play.apply(this, args)
     if (path) {
-      if (sources.size && !path.includes('/select'))
+      // Rapid menu picks can interrupt each other only in the full scenario.
+      if (sources.size && (focused || !path.includes('/select')))
         p.overlaps.push({ path, active: Array.from(sources, (s) => urls.get(s.buffer)) })
       sources.add(this)
       p.starts.push({ path, state: this.context.state, duration: this.buffer.duration })
     }
     return ret
   }
+}
+
+function validDuration(path, duration) {
+  if (path === voiceURL('rabbit', 'select')) return Math.abs(duration - 6.6) < 0.05
+  if (path.startsWith('./voices/veil/')) return duration >= 1.2 && duration <= 4.5
+  if (/^\.\/voices\/soy\/(select|ultimate|kill)-[2-6]\.mp3$/.test(path))
+    return duration >= 1.2 && duration <= (path.includes('/ultimate-') ? 4.5 : 5)
+  return duration > 0.85 && duration < 2.65
 }
 
 // Inspect the installed bank directly for a focused run. The full scenario
@@ -134,15 +149,12 @@ async function checkClips(page, paths, cached = false) {
   for (const { path, hash, channels, duration, peak } of decoded) {
     if (cached) {
       const built = readFileSync(resolve('dist', path))
-      assert.deepEqual(Buffer.from(hash), createHash('sha256').update(built).digest(), path)
+      const digest = Buffer.from(hash).toString('hex')
+      assert.equal(digest, createHash('sha256').update(built).digest('hex'), path)
+      if (soyPrimaries.has(path)) assert.equal(digest, soyPrimaries.get(path), path)
     }
-    const validDuration = path === voiceURL('rabbit', 'select')
-      ? Math.abs(duration - 6.6) < 0.05
-      : path.startsWith('./voices/veil/')
-        ? duration >= 1.2 && duration <= 4.5
-        : duration > 0.85 && duration < 2.65
     assert(
-      channels === 1 && validDuration && peak > 0.08 && peak < 1.05,
+      channels === 1 && validDuration(path, duration) && peak > 0.08 && peak < 1.05,
       path + ' ' + [channels, duration, peak].join(' '),
     )
   }
@@ -167,7 +179,7 @@ await playTest(
     if (focus) {
       await context.setOffline(true)
       await checkClips(page, VOICE_CUES.flatMap((cue) => voiceURLs(focus, cue)), true)
-      await page.evaluate(instrument)
+      await page.evaluate(instrument, true)
       await checkVoiceCycle(page, focus)
       // Exercise the actual built menu too, with the origin still offline.
       const starts = await page.evaluate(() => window.voiceTest.starts.length)
@@ -175,7 +187,9 @@ await playTest(
       await page.waitForFunction((n) => window.voiceTest.ends.length > n, starts)
       const result = await page.evaluate(() => window.voiceTest)
       assert.equal(result.starts.length, starts + 1)
+      assert.equal(result.ends.length, starts + 1)
       assert.equal(result.starts.at(-1).path, voiceURL(focus, 'select'))
+      assert.equal(result.ends.at(-1), voiceURL(focus, 'select'))
       assert.equal(result.starts.at(-1).state, 'running')
       assert.deepEqual(result.errors, [])
       assert.deepEqual(result.overlaps, [])

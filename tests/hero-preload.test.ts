@@ -132,48 +132,58 @@ test('a cast unlocking the device shares the first running decode within the fre
   assert.deepEqual(decoded, clips)
 })
 
-test('Veil keeps the full bank after earlier picks, device activation and a rematch', async (t) => {
-  const { voices, audio, requests, started, decoded } = setup(t)
-  const local: Unit = { ...me, hero: 'veil' }
-  const ultimates = voiceURLs('veil', 'ultimate')
-  const kills = voiceURLs('veil', 'kill')
-  const picks = voiceURLs('veil', 'select')
-  const bank = [...ultimates, ...kills, ...picks]
-  assert.equal(bank.length, 16)
-  for (const hero of ['veil', 'frog', 'sigma'] as const) {
-    voices.select(hero)
+for (const [hero, size] of [['veil', 16], ['soy', 18]] as const) {
+  test(hero + ' keeps the full bank through activation, rematch and switching back', async (t) => {
+    const { voices, audio, requests, started, decoded } = setup(t)
+    const local: Unit = { ...me, hero }
+    const ultimates = voiceURLs(hero, 'ultimate')
+    const kills = voiceURLs(hero, 'kill')
+    const picks = voiceURLs(hero, 'select')
+    const bank = [...ultimates, ...kills, ...picks]
+    assert.equal(bank.length, size)
+    for (const preview of [hero, 'frog', 'sigma'] as const) {
+      voices.select(preview)
+      await flush()
+      voices.reset()
+    }
+    const prior = [picks[0], voiceURLs('frog', 'select')[0], voiceURLs('sigma', 'select')[0]]
+    assert.deepEqual(started, prior)
+    audio.state = 'suspended'
+    voices.preload(hero)
     await flush()
-    voices.reset()
-  }
-  const prior = [picks[0], voiceURLs('frog', 'select')[0], voiceURLs('sigma', 'select')[0]]
-  assert.deepEqual(started, prior)
-  audio.state = 'suspended'
-  voices.preload('veil')
-  await flush()
-  const expected = [...prior, ...bank.filter((url) => url !== picks[0])].sort()
-  assert.deepEqual([...requests].sort(), expected)
-  assert.deepEqual(decoded, prior)
+    const expected = [...prior, ...bank.filter((url) => url !== picks[0])].sort()
+    assert.deepEqual([...requests].sort(), expected)
+    assert.deepEqual(decoded, prior)
 
-  audio.state = 'running'
-  voices.resumeWarm()
-  await flush()
-  assert.deepEqual([...decoded].sort(), expected)
-  // The first combat takes were decoded earliest and are most exposed to eviction.
-  voices.update(frame(0), local)
-  voices.update(frame(1, { ...cast, type: 'kill', target: rival.id }), local)
-  voices.update(frame(2, { ...cast, id: 2, time: 2 }), local)
-  assert.deepEqual(started, [...prior, kills[0], ultimates[0]])
-  voices.reset()
-  voices.preload('veil')
-  await flush()
-  assert.equal(requests.length, expected.length)
-  assert.equal(decoded.length, expected.length)
-  assert.equal(voices['cache'].size, 16)
-  voices.reset()
-  voices.preload('frog')
-  await flush()
-  assert.equal(voices['cache'].size, 8)
-})
+    audio.state = 'running'
+    voices.resumeWarm()
+    await flush()
+    assert.deepEqual([...decoded].sort(), expected)
+    assert.deepEqual(new Set(voices['cache'].keys()), new Set(bank))
+    // The first combat takes were decoded earliest and are most exposed to eviction.
+    voices.update(frame(0), local)
+    voices.update(frame(1, { ...cast, type: 'kill', target: rival.id }), local)
+    voices.update(frame(2, { ...cast, id: 2, time: 2 }), local)
+    assert.deepEqual(started, [...prior, kills[0], ultimates[0]])
+    voices.reset()
+    voices.preload(hero)
+    await flush()
+    assert.equal(requests.length, expected.length)
+    assert.equal(decoded.length, expected.length)
+    assert.deepEqual(new Set(voices['cache'].keys()), new Set(bank))
+    voices.reset()
+    voices.preload('frog')
+    await flush()
+    assert.equal(voices['cache'].size, 8)
+    voices.reset()
+    voices.preload(hero)
+    await flush()
+    assert.deepEqual(new Set(voices['cache'].keys()), new Set(bank))
+    voices.update(frame(0), local)
+    voices.update(frame(1, cast), local)
+    assert.equal(started.at(-1), ultimates[1])
+  })
+}
 
 test('opt-out suppresses downloads until permission returns, with no queued play', async (t) => {
   const { voices, requests, started, decoded } = setup(t)

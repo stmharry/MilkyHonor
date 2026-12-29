@@ -7,7 +7,13 @@ import { validFishMp3 } from '../server/fish-mp3.ts'
 import { hasHeroVoice, voiceLines, VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.ts'
 import { HERO_IDS } from '../src/sim/types.ts'
 
-test('all 90 primary and alternate clips are distinct 24 kHz mono takes without metadata or trailing data', () => {
+const soyOriginals = {
+  select: 'd374c31e049eb99cbf8df385a66dfd92e2b31df89f2020299e163159fa7ebe88',
+  ultimate: 'fa587040935c6b23006bd03977cc4c4ee815a3beeedb22f3b33cc175c945bc5e',
+  kill: '47ee78b3f0f838998a6f74f25a18923f00b3f16463998995f0de925978a54f88',
+}
+
+test('all 105 primary and alternate clips are distinct 24 kHz mono takes without metadata or trailing data', () => {
   const scripts = new Set<string>()
   const audio = new Set<string>()
   assert.deepEqual(Object.keys(voiceLines).sort(), [...HERO_IDS].sort())
@@ -30,7 +36,8 @@ test('all 90 primary and alternate clips are distinct 24 kHz mono takes without 
       assert.equal(paths[0], voiceURL(hero, cue))
       assert.equal(paths[0], './voices/' + hero + '/' + cue + '.mp3')
       let expected = 1
-      if (hero === 'veil') expected = cue === 'kill' ? 6 : 5
+      if (hero === 'soy') expected = 6
+      else if (hero === 'veil') expected = cue === 'kill' ? 6 : 5
       else if (['frog', 'powder', 'little', 'sigma'].includes(hero)) expected = cue === 'kill' ? 3 : 2
       else if (hero === 'rabbit' || hero === 'mai' || (hero === 'rooster' && cue === 'select')) expected = 2
       assert.equal(paths.length, expected)
@@ -48,7 +55,11 @@ test('all 90 primary and alternate clips are distinct 24 kHz mono takes without 
         const count = data.length / 144
         assert(Number.isInteger(count))
         const seconds = (count * 576) / 24000
-        if (path === './voices/rabbit/select.mp3') {
+        if (hero === 'soy' && path === paths[0])
+          assert.equal(createHash('sha256').update(data).digest('hex'), soyOriginals[cue], path)
+        if (hero === 'soy' && path !== paths[0]) {
+          assert(seconds >= 1.2 && seconds <= (cue === 'ultimate' ? 4.5 : 5), path + ' ' + seconds)
+        } else if (path === './voices/rabbit/select.mp3') {
           assert.equal(seconds, 6.6)
           assert.equal(data.length, 39600)
           assert.equal(
@@ -67,27 +78,37 @@ test('all 90 primary and alternate clips are distinct 24 kHz mono takes without 
       }
     }
   }
-  assert.equal(audio.size, 90)
-  assert.equal(playable, 63)
-  assert(shipped <= 800 * 1024)
+  assert.equal(audio.size, 105)
+  assert.equal(playable, 78)
+  assert(shipped <= 1152 * 1024)
   assert.equal(scripts.size, 45)
-  assert(total <= 1120 * 1024)
+  assert(total <= 1472 * 1024)
 })
 
-test('Veil uses the three approved callouts and the full recorded script matches playback order', () => {
+test('Veil and Soy keep their approved primary lines', () => {
   assert.deepEqual(voiceLines.veil, {
     select: '老鄉，你看我像人，還是像神？',
     ultimate: '快說！我像不像神？！',
     kill: '我看你……倒挺像黑屏的。',
   })
-  const section = readFileSync('docs/voice-registry.md', 'utf8').split('### 奶皮子 ·')[1].split('\n### ')[0]
-  const takes = [...section.matchAll(/^\| `([a-z0-9-]+\.mp3)` \| (.+) \|$/gm)]
-  assert.deepEqual(
-    takes.map(([, file]) => file),
-    VOICE_CUES.flatMap((cue) => voiceURLs('veil', cue).map((url) => url.split('/').at(-1))),
-  )
-  assert.equal(new Set(takes.map(([, , text]) => text)).size, 16)
-  for (const cue of VOICE_CUES) {
-    assert.equal(takes.find(([, file]) => file === cue + '.mp3')?.[2], voiceLines.veil[cue])
-  }
+  assert.deepEqual(voiceLines.soy, {
+    select: '我是豆奶，請問有什麼可以幫您？',
+    ultimate: '最直白、最直接、一針見血！',
+    kill: '對不起，剛才編錯了，下次還敢！',
+  })
 })
+
+for (const [hero, label, count] of [['veil', '奶皮子', 16], ['soy', '豆奶', 18]] as const) {
+  test(hero + ' recorded scripts match playback order', () => {
+    const registry = readFileSync('docs/voice-registry.md', 'utf8')
+    const section = registry.split('### ' + label + ' ·')[1].split(/\n#{2,3} /)[0]
+    const takes = [...section.matchAll(/^\| `([a-z0-9-]+\.mp3)` \| (.+) \|$/gm)]
+    assert.deepEqual(
+      takes.map(([, file]) => file),
+      VOICE_CUES.flatMap((cue) => voiceURLs(hero, cue).map((url) => url.split('/').at(-1))),
+    )
+    assert.equal(new Set(takes.map(([, , text]) => text)).size, count)
+    for (const cue of VOICE_CUES)
+      assert.equal(takes.find(([, file]) => file === cue + '.mp3')?.[2], voiceLines[hero][cue])
+  })
+}

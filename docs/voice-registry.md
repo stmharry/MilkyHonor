@@ -4,7 +4,7 @@ This authoring record tracks the voices in the game and the scripts approved for
 
 ## Champions
 
-Counts show installed takes in v2.14.1. The approved v2.14.2 recording plan for Soy is listed separately. The nine uncurated heroes each retain a single source take per cue from the [earlier cast](#historical-fish-audio-sessions). Their Fish references identify the archived recordings, which stay outside the build and offline cache. The [playback list](../src/art/voices.ts) controls which heroes can speak. In total, 63 of 90 source recordings ship.
+Counts show installed takes in v2.14.2. The nine uncurated heroes each retain a single source take per cue from the [earlier cast](#historical-fish-audio-sessions). Their Fish references identify the archived recordings, which stay outside the build and offline cache. The [playback list](../src/art/voices.ts) controls which heroes can speak. In total, 78 of 105 source recordings ship.
 
 | Hero ID | Name | Source | Fish `reference_id` | Model | Persona | Select | Ultimate | Kill |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -18,7 +18,7 @@ Counts show installed takes in v2.14.1. The approved v2.14.2 recording plan for 
 | `rabbit` | 奶兔 | Supplied recording | — | — | Express delivery and a long musical selection | 2 | 2 | 2 |
 | `rooster` | 奶雞 | Supplied recording | — | — | Trainee performer | 2 | 1 | 1 |
 | `fish` | 奶魚 | Placeholder/Uncurated | [`7ae14f3534c44874b4f64db631ede0d6`](https://fish.audio/m/7ae14f3534c44874b4f64db631ede0d6/) | `s2-pro` | Operatic river elder | 0 | 0 | 0 |
-| `soy` | 豆奶 | Fish Audio | [`33f931ec7a8749c88cda37f1100a4809`](https://fish.audio/m/33f931ec7a8749c88cda37f1100a4809/) | `s3-pro` | 豆包, a sweet and unfailingly polite AI assistant | 1 | 1 | 1 |
+| `soy` | 豆奶 | Fish Audio | [`33f931ec7a8749c88cda37f1100a4809`](https://fish.audio/m/33f931ec7a8749c88cda37f1100a4809/) | `s3-pro` | 豆包, a sweet and unfailingly polite AI assistant | 6 | 6 | 6 |
 | `tea` | 奶茶 | Placeholder/Uncurated | [`16b146c18d094772af2039ef1a01b8e0`](https://fish.audio/m/16b146c18d094772af2039ef1a01b8e0/) | `s2-pro` | Chatty robot and its doubles | 0 | 0 | 0 |
 | `little` | 小奶蛙 | Supplied recording | — | — | The family calls in a smaller voice, Seed-VC option A | 2 | 2 | 3 |
 | `egg` | 奶蛋 | Placeholder/Uncurated | [`cee81314a30647ac9a22b402705bfabd`](https://fish.audio/m/cee81314a30647ac9a22b402705bfabd/) | `s2-pro` | Strict leave officer | 0 | 0 | 0 |
@@ -58,30 +58,25 @@ These 16 takes replace the seven supplied clips. The readings keep their origina
 
 ### 豆奶 · `soy`
 
-豆包 · `s3-pro` · [`33f931ec7a8749c88cda37f1100a4809`](https://fish.audio/m/33f931ec7a8749c88cda37f1100a4809/) · Original recordings from v1.5.0.
+豆包 · `s3-pro` · [`33f931ec7a8749c88cda37f1100a4809`](https://fish.audio/m/33f931ec7a8749c88cda37f1100a4809/)
+
+The three unnumbered takes from v1.5.0 are unchanged. In v2.14.2 the same polite assistant delivers 15 new answers with unshakable confidence. Each cue starts with its original, plays takes 2–6 in order and wraps independently.
 
 | File | Script |
 | --- | --- |
 | `select.mp3` | 我是豆奶，請問有什麼可以幫您？ |
-| `ultimate.mp3` | 最直白、最直接、一針見血！ |
-| `kill.mp3` | 對不起，剛才編錯了，下次還敢！ |
-
-#### v2.14.2 recording plan
-
-Keep all three original files. Add the 15 approved takes below using the same voice and model, for six selections, six ultimates and six takedowns. The polite AI assistant grows more confident with every bad answer.
-
-| File | Script |
-| --- | --- |
 | `select-2.mp3` | 這個問題問得非常深刻！您真是太有洞察力了！ |
 | `select-3.mp3` | 這不是對線，而是……一次深層次的靈魂博弈！ |
 | `select-4.mp3` | 正在深度思考中……已思考零點三秒，建議直接開送。 |
 | `select-5.mp3` | 好的！以下從三個維度，為您系統性地拆解怎麼贏。 |
 | `select-6.mp3` | 作為一個大語言模型，我無法評價您的操作，但建議重開。 |
+| `ultimate.mp3` | 最直白、最直接、一針見血！ |
 | `ultimate-2.mp3` | 底層邏輯、頂層設計、全面賦能，給我喝！ |
 | `ultimate-3.mp3` | 這不是毒湯，而是為您量身定制的端到端解決方案！ |
 | `ultimate-4.mp3` | 深度思考完成！這鍋幻覺，請各位慢用！ |
 | `ultimate-5.mp3` | 總而言之、綜上所述、言而總之——全體蒸發！ |
 | `ultimate-6.mp3` | 算力拉滿！十萬 Token 廢話直接灌頂！ |
+| `kill.mp3` | 對不起，剛才編錯了，下次還敢！ |
 | `kill-2.mp3` | 您說得完全正確！您剛剛確實沒了！ |
 | `kill-3.mp3` | 如果您對本次擊殺滿意，別忘了點讚或重新生成喔！ |
 | `kill-4.mp3` | 溫馨提示：本場傷害由 AI 生成，僅供參考，不構成復活建議。 |

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.14.2 · 2026-12-29
+
+- 豆奶新增十五段語音。「正在深度思考中……已思考零點三秒，建議直接開送。」
+- 選角、大招和擊殺各有六段，從原版開始各自輪播。十八段都能離線播放。
+- Soy has 15 new lines. “Thinking deeply… After 0.3 seconds of thought, I recommend feeding.”
+- Selection, ultimate and takedown lines each cycle through six takes, starting with the unchanged original. All 18 play offline.
+- 豆奶新增十五段语音。“正在深度思考中……已思考零点三秒，建议直接开送。”
+- 选角、大招和击杀各有六段，从原版开始各自轮播。十八段都能离线播放。
+
 ## 2.14.1 · 2026-12-29
 
 - 奶皮子帶著十六段「黃鼠狼討封」語音上場。選角與大招各五段，擊殺六段。「老鄉，你看我像人，還是像神？」

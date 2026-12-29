@@ -131,23 +131,25 @@ test('an activating pick can finish resuming during load and failed requests are
 test('decoded picks use a bounded least-recently-used cache across scenes', async (t) => {
   const { voices, requests } = fixture(t)
 
-  // Refresh Soy just before filling seven of eight slots with Frog.
-  for (const hero of ['soy', 'sigma', 'soy'] as const) {
+  // Wrap Mai back to the first pick, making Sigma the oldest of three clips.
+  for (const hero of ['mai', 'sigma', 'mai', 'mai'] as const) {
     voices.select(hero)
     await flush()
     voices.reset()
   }
-  voices.preload('frog')
+  voices.preload('rabbit')
   await flush()
   assert.equal(voices['cache'].size, 8)
   voices.reset()
-  // Cycle past Sigma’s second pick and ask for the evicted first take again.
-  for (const hero of ['soy', 'sigma', 'sigma'] as const) {
+  // Rabbit leaves room for both Mai picks. Cycle Sigma back to the evicted take.
+  for (const hero of ['mai', 'mai', 'sigma', 'sigma'] as const) {
     voices.select(hero)
     await flush()
     voices.reset()
   }
-  assert.equal(requests.filter((url) => url === voiceURL('soy', 'select')).length, 1)
+  for (const pick of voiceURLs('mai', 'select')) {
+    assert.equal(requests.filter((url) => url === pick).length, 1)
+  }
   assert.equal(requests.filter((url) => url === voiceURL('sigma', 'select')).length, 2)
 })
 
@@ -185,25 +187,43 @@ for (const hero of CURATED_VOICE_HEROES) {
     const { voices, started, requests } = fixture(t)
     const expected: string[] = []
     const local = { ...me, hero }
-    const cycles = [voiceURLs(hero, 'select'), voiceURLs(hero, 'ultimate'), voiceURLs(hero, 'kill')]
+    const picks = voiceURLs(hero, 'select')
+    const ultimates = voiceURLs(hero, 'ultimate')
+    const kills = voiceURLs(hero, 'kill')
+    const cycles = [picks, ultimates, kills]
     if (hero === 'veil') assert.deepEqual(cycles.map((takes) => takes.length), [5, 5, 6])
+    if (hero === 'soy') {
+      assert.deepEqual(cycles.map((takes) => takes.length), [6, 6, 6])
+      assert.deepEqual(cycles.map(([first]) => first), [
+        './voices/soy/select.mp3', './voices/soy/ultimate.mp3', './voices/soy/kill.mp3',
+      ])
+    }
     const bank = cycles.flat()
     assert.equal(new Set(bank).size, bank.length)
-    for (let round = 0; round < 7; round++) {
+    // Stagger the first use so even equal-length cycles wrap on different rounds.
+    for (let round = 0; round < 9; round++) {
       voices.select(hero)
       voices.select(hero)
       await flush()
       started.at(-1)!.onended!()
+      expected.push(picks[round % picks.length])
       voices.preload(hero)
       await flush()
       assert.equal(requests.length, bank.length)
       voices.update(frame(0), local)
-      voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
+      if (round >= 1) {
+        const events = [cast(1, 1)]
+        if (round >= 2) events.push(kill(2, 1))
+        voices.update(frame(1, ...events), local)
+        expected.push(ultimates[(round - 1) % ultimates.length])
+        started.at(-1)!.onended!()
+        if (round >= 2) {
+          expected.push(kills[(round - 2) % kills.length])
+          started.at(-1)!.onended!()
+        }
+      }
       await flush()
-      started.at(-1)!.onended!()
-      await flush()
-      started.at(-1)!.onended!()
-      for (const takes of cycles) expected.push(takes[round % takes.length])
+      assert.equal(requests.length, bank.length)
       assert.deepEqual(started.map((s) => s.buffer), expected)
       voices.reset()
       voices.setEnabled(false)
@@ -215,24 +235,27 @@ for (const hero of CURATED_VOICE_HEROES) {
   })
 }
 
-test('Veil speaks one queued takedown after a 4.5-second ultimate without new requests', async (t) => {
-  const { voices, audio, started, requests } = fixture(t)
-  const local: Unit = { ...me, hero: 'veil' }
-  voices.preload('veil')
-  await flush()
-  const preloaded = requests.slice()
-  voices.update(frame(0), local)
-  voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
-  for (const elapsed of [1, 2, 3, 4, 4.5]) {
-    audio.currentTime = elapsed
-    voices.update(frame(1 + elapsed), local)
-  }
-  assert.deepEqual(started.map((s) => s.buffer), [voiceURL('veil', 'ultimate')])
-  started[0].onended!()
-  await flush()
-  assert.deepEqual(started.map((s) => s.buffer), [voiceURL('veil', 'ultimate'), voiceURL('veil', 'kill')])
-  assert.deepEqual(requests, preloaded)
-})
+for (const hero of ['veil', 'soy'] as const) {
+  const duration = 4.5
+  test(`${hero} speaks one queued takedown after a ${duration}-second ultimate without new requests`, async (t) => {
+    const { voices, audio, started, requests } = fixture(t)
+    const local: Unit = { ...me, hero }
+    voices.preload(hero)
+    await flush()
+    const preloaded = requests.slice()
+    voices.update(frame(0), local)
+    voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
+    for (let tick = 1; tick <= duration * 20; tick++) {
+      audio.currentTime = tick / 20
+      voices.update(frame(1 + audio.currentTime), local)
+    }
+    assert.deepEqual(started.map((s) => s.buffer), [voiceURL(hero, 'ultimate')])
+    started[0].onended!()
+    await flush()
+    assert.deepEqual(started.map((s) => s.buffer), [voiceURL(hero, 'ultimate'), voiceURL(hero, 'kill')])
+    assert.deepEqual(requests, preloaded)
+  })
+}
 
 test('failed and interrupted loads do not consume an alternate', async (t) => {
   const { voices, started, requests, network } = fixture(t)

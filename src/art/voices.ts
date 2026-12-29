@@ -20,6 +20,7 @@ const pairs = { select: 2, ultimate: 2, kill: 2 }
 const variants: Partial<Record<HeroId, Partial<Record<VoiceCue, number>>>> = {
   frog: family,
   powder: family,
+  soy: { select: 6, ultimate: 6, kill: 6 },
   little: family,
   sigma: family,
   rabbit: pairs,

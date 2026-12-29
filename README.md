@@ -178,11 +178,11 @@ Once **Offline ready** appears, the original, lo-fi, canyon orchestra, dance mix
 
 ## 英雄語音 · Hero voices
 
-奶皮子有十六段「黃鼠狼討封」語音，選角與大招各五段，擊殺六段。奶蛙、奶粉、小奶蛙與西格瑪奶蛙各有七段語音。奶兔有六段，包含完整的 6.60 秒選角歌聲。奶雞有四段。奶麥的六段錄音包含本尊的呼嚕聲。豆奶進場先問「我是豆奶，請問有什麼可以幫您？」進入 **設定 → 音訊 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
+奶皮子有十六段「黃鼠狼討封」語音，選角與大招各五段，擊殺六段。奶蛙、奶粉、小奶蛙與西格瑪奶蛙各有七段語音。奶兔有六段，包含完整的 6.60 秒選角歌聲。奶雞有四段。奶麥的六段錄音包含本尊的呼嚕聲。豆奶的選角、大招與擊殺語音各有六段，從原版開始輪播。「正在深度思考中……已思考零點三秒，建議直接開送。」進入 **設定 → 音訊 → 英雄語音** 可單獨關閉。音效音量和靜音也會影響英雄語音。
 
 Nine heroes have recordings in every UI language, including Mai’s own snores. All 18 retain their combat sounds. Tap a portrait on the home screen or pick a hero in a room or ranked draft. Your own ultimate and hero kills trigger short lines. A takedown during a shout waits until it finishes. Switch off **Hero voices** under **Settings** to keep other effects.
 
-The game installs 63 recordings. Veil asks for divine recognition in five selection lines, five ultimate calls and six takedowns. Music drops to 82% of the lobby level in battle, then dips by 5 dB for voice lines, takedowns and the crystal finale. Overlapping cues share one dip. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
+The game installs 78 recordings. Soy rotates through six lines each for selection, ultimates and takedowns. Each rotation opens with the original recording. Veil asks for divine recognition in five selection lines, five ultimate calls and six takedowns. Music drops to 82% of the lobby level in battle, then dips by 5 dB for voice lines, takedowns and the crystal finale. Overlapping cues share one dip. Playback works offline without credentials, microphone access or calls to a speech provider. Live spectator commentary defaults to on and has its own voice controls.
 
 ## Controls
 

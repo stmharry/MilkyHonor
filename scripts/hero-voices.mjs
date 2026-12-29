@@ -11,12 +11,12 @@ import { voiceLines, VOICE_CUES, voiceURL, voiceURLs } from '../src/art/voices.t
 import { loadFishConfig } from '../server/env.ts'
 import { readFishAudio } from '../server/fish.ts'
 import { validFishMp3 } from '../server/fish-mp3.ts'
-
+import { ffmpeg, measureAudio } from './measure-audio.mjs'
 import { readCast, engine } from './voice-cast.ts'
+
 const root = fileURLToPath(new URL('../public/', import.meta.url))
 const rate = 24000
 const s16 = ['-ar', String(rate), '-ac', '1', '-f', 's16le']
-const ffmpeg = process.env.FFMPEG || 'ffmpeg'
 const where = (hero, cue) => resolve(root, voiceURL(hero, cue))
 const round = (n) => Math.round(n * 100) / 100
 
@@ -96,10 +96,10 @@ function normalize(pcm, target, ceiling) {
 // Preserve the tempo, breath and pauses of the longer spoken rotations.
 // Match the level before compression so even a very quiet aside gets the
 // same treatment as a shout. Keep 140 ms after the last audible syllable.
-function masterSpeech(bytes, cue) {
+function masterSpeech(bytes, cue, referenceLUFS) {
   const dry = trim(decode(bytes), 14)
   const { rms, seconds } = level(dry)
-  if (rms < 0.002 || seconds < 1.1 || seconds > 4.45) throw Error('Review speech before mastering')
+  if (rms < 0.002 || seconds < 1.1 || seconds > 5) throw Error('Review speech before mastering')
   const shaped = run(dry, [
     ...s16,
     '-i',
@@ -110,7 +110,20 @@ function masterSpeech(bytes, cue) {
       ',alimiter=limit=0.58:attack=3:release=60:level=0:latency=1',
     ...s16,
   ])
-  return encode(normalize(shaped, cue === 'ultimate' ? 0.16 : 0.13, 0.82))
+  const target = cue === 'ultimate' ? 0.16 : 0.13
+  if (referenceLUFS === undefined) return encode(normalize(shaped, target, 0.82))
+
+  // Match the original recording for this cue after MP3 decoding. Apply
+  // the correction to fresh PCM so the delivered take is encoded only once.
+  let gainDb = 0
+  for (let pass = 0; pass < 5; pass++) {
+    const candidate = encode(normalize(Buffer.from(shaped), target * 10 ** (gainDb / 20), 0.82))
+    const { integrated, peak } = measureAudio(candidate)
+    if (integrated === referenceLUFS && peak <= -1.5) return candidate
+    // The meter rounds to tenths. Halve subsequent steps to avoid oscillation.
+    gainDb += (referenceLUFS - integrated) / 2 ** pass
+  }
+  throw Error('Review ' + cue + ' against its original at ' + referenceLUFS + ' LUFS')
 }
 
 function master(bytes, hero, cue, { pitch, tail }) {
@@ -193,8 +206,10 @@ async function record(config, hero, cue, body) {
 }
 function verify(bytes, hero, cue) {
   const fullIntro = hero === 'rabbit' && cue === 'select'
-  const spoken = hero === 'veil'
-  const maxBytes = spoken ? 27000 : 18000
+  const soyAlternate = hero === 'soy' && /-[2-6]\.mp3$/.test(cue)
+  const spoken = hero === 'veil' || soyAlternate
+  const maxSpeech = soyAlternate && !cue.startsWith('ultimate-') ? 5 : 4.5
+  const maxBytes = spoken ? maxSpeech * 6000 : 18000
   if (!validFishMp3(bytes) || (fullIntro ? bytes.length !== 39600 : bytes.length > maxBytes))
     throw Error('Invalid compact MP3 for ' + hero + '/' + cue)
   for (let i = 0; i < bytes.length; i += 144) {
@@ -202,7 +217,7 @@ function verify(bytes, hero, cue) {
       throw Error('Expected headerless 24 kHz mono 48 kbps CBR for ' + hero + '/' + cue)
   }
   const { seconds, rms, peak } = level(decode(bytes))
-  const [min, max] = fullIntro ? [6.6, 6.6] : spoken ? [1.2, 4.5] : [0.88, 2.62]
+  const [min, max] = fullIntro ? [6.6, 6.6] : spoken ? [1.2, maxSpeech] : [0.88, 2.62]
   if (seconds < min || seconds > max || rms < 0.025 || peak >= 0.9999)
     throw Error(
       'Review ' +
@@ -247,16 +262,20 @@ async function main() {
   // entire set before replacing any file. No credentials or TTS calls.
   const folder = values['master-from']
   if (folder !== undefined) {
-    if (!folder || values.hero !== 'veil' || Object.keys(values).length !== 2)
-      throw Error('Use --master-from <private folder> --hero veil')
-    const takes = VOICE_CUES.flatMap((cue) =>
-      voiceURLs(values.hero, cue).map((url) => {
+    const hero = values.hero
+    if (!folder || !['veil', 'soy'].includes(hero) || Object.keys(values).length !== 2)
+      throw Error('Use --master-from <private folder> --hero <veil|soy>')
+    const takes = VOICE_CUES.flatMap((cue) => {
+      // Soy's original three takes are read-only loudness references.
+      const reference = hero === 'soy' ? measureAudio(where(hero, cue)).integrated : undefined
+      const urls = voiceURLs(hero, cue)
+      return (hero === 'soy' ? urls.slice(1) : urls).map((url) => {
         const file = url.split('/').pop()
-        const bytes = masterSpeech(readFileSync(resolve(folder, file)), cue)
-        verify(bytes, values.hero, file)
+        const bytes = masterSpeech(readFileSync(resolve(folder, file)), cue, reference)
+        verify(bytes, hero, file)
         return { url, bytes }
-      }),
-    )
+      })
+    })
     for (const { url, bytes } of takes) commit(resolve(root, url), bytes)
     console.log('Mastered', takes.length, 'local recordings without synthesis')
     return
@@ -333,7 +352,7 @@ async function main() {
         console.log('Verified', alternate, verified.seconds + 's', bytes.length + 'B', 'peak', round(verified.peak), 'RMS', round(verified.rms))
       }
     }
-  if (total > 1120 * 1024) throw Error('Source library exceeds 1120 KiB')
+  if (total > 1472 * 1024) throw Error('Source library exceeds 1472 KiB')
   const durations = all.map((t) => t.seconds)
   console.log(
     all.length,
