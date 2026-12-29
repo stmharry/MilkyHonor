@@ -36,7 +36,7 @@ export function voiceURLs(hero: HeroId, cue: VoiceCue) {
   )
 }
 
-// Mai's supplied recordings in playback order. Most takes have no spoken words.
+// Mai's supplied recordings in filename order. Most takes have no spoken words.
 export const maiVoiceDescriptions = {
   select: [
     ['打呼', 'Snoring', '打呼'],

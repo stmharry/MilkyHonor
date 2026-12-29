@@ -41,7 +41,10 @@ class Source {
   }
 }
 
-function fixture(t: TestContext) {
+// Identity shuffle for tests about the audio device and the clip catalog.
+const keepOrder = () => 1 - Number.EPSILON
+
+function fixture(t: TestContext, random = keepOrder) {
   const requests: string[] = []
   const signals: AbortSignal[] = []
   const started: Source[] = []
@@ -54,7 +57,7 @@ function fixture(t: TestContext) {
     decodeAudioData: async (data: ArrayBuffer) => new TextDecoder().decode(data),
   }
   const bus = { context: audio as unknown as AudioContext, master }
-  const voices = new HeroVoices(() => (audio.active ? bus : undefined))
+  const voices = new HeroVoices(() => (audio.active ? bus : undefined), undefined, random)
   const network = { get: async (url: string) => new Response(url) }
   const original = globalThis.fetch
   globalThis.fetch = async (input, init) => {
@@ -180,6 +183,117 @@ test('uncurated heroes skip picks, preloads, ultimates and takedowns before fetc
   voices.select('bean')
   assert.equal(started.length,1)
   assert(started[0].stopped)
+})
+
+test('every Soy take can open a fresh session for selection, ultimate and takedown', async (t) => {
+  const local: Unit = { ...me, hero: 'soy' }
+  const cues = ['select', 'ultimate', 'kill'] as const
+  const count = voiceURLs('soy', 'select').length
+  for (let first = 0; first < count; first++) {
+    await t.test('take ' + (first + 1), async (session) => {
+      // Swap just this position with index zero in each descending shuffle.
+      let step = 0
+      const { voices, started } = fixture(session, () => {
+        const index = count - 1 - (step++ % (count - 1))
+        return index === first ? 0 : keepOrder()
+      })
+      voices.select('soy')
+      await flush()
+      started[0].onended!()
+      voices.preload('soy')
+      await flush()
+      voices.update(frame(0), local)
+      voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
+      started[1].onended!()
+      assert.deepEqual(started.map((s) => s.buffer), cues.map((cue) => voiceURLs('soy', cue)[first]))
+    })
+  }
+})
+
+test('selection shuffles before the first pick and swaps a repeated boundary with a random later take', async (t) => {
+  // For five takes, swap indices 4, 3, 2, 1 with 0, 2, 0, 1. The last take
+  // would open the next (canonical) bag, so the final draw swaps it with index 2.
+  const draws = [0, 0.5, 0, keepOrder(), ...Array.from({ length: 4 }, keepOrder), 0.4]
+  const { voices, started } = fixture(t, () => draws.shift() ?? keepOrder())
+  const picks = voiceURLs('veil', 'select')
+  for (let i = 0; i < 2 * picks.length; i++) {
+    voices.select('veil')
+    await flush()
+    started.at(-1)!.onended!()
+  }
+  assert.deepEqual(started.map((s) => s.buffer), [3, 1, 4, 2, 0, 2, 1, 0, 3, 4].map((i) => picks[i]))
+})
+
+test('shuffled picks, ultimates and queued kills keep independent bags across heroes, resets and mute', async (t) => {
+  let draw = 0
+  const { voices, started } = fixture(t, () => draw)
+  const local: Unit = { ...me, hero: 'soy' }
+  const picks = voiceURLs('soy', 'select')
+  const ultimates = voiceURLs('soy', 'ultimate')
+  const kills = voiceURLs('soy', 'kill')
+  const other = voiceURLs('rooster', 'select')
+  const expected: string[] = []
+  // Zero shifts each initial bag left. On refill, canonical order would
+  // repeat index 0, and a high draw swaps it with the last take.
+  const order = [1, 2, 3, 4, 5, 0, 5, 1, 2, 3, 4, 0]
+  for (const [round, take] of order.entries()) {
+    if (round < 2) {
+      voices.select('rooster')
+      await flush()
+      expected.push(other[take])
+    }
+    voices.select('soy')
+    await flush()
+    expected.push(picks[take])
+    voices.preload('soy')
+    await flush()
+    voices.update(frame(0), local)
+    voices.update(frame(1, cast(1, 1), kill(2, 1)), local)
+    expected.push(ultimates[take])
+    started.at(-1)!.onended!()
+    expected.push(kills[take])
+    assert.deepEqual(started.map((s) => s.buffer), expected)
+    draw = keepOrder()
+    voices.reset()
+    voices.setEnabled(false)
+    voices.select('soy')
+    voices.setEnabled(true)
+  }
+  voices.dispose()
+  voices.setEnabled(true)
+  voices.select('soy')
+  await flush()
+  assert.deepEqual(started.map((s) => s.buffer), expected)
+})
+
+test('a rejected source start leaves the same shuffled pick ready for retry', async (t) => {
+  let draw = 0
+  const { voices, audio, started, requests } = fixture(t, () => draw)
+  const create = audio.createBufferSource
+  const attempts: string[] = []
+  audio.createBufferSource = () => {
+    const source = create()
+    source.start = () => {
+      attempts.push(source.buffer)
+      throw Error('device interrupted')
+    }
+    return source
+  }
+  voices.select('soy')
+  await flush()
+  const [, first, second] = voiceURLs('soy', 'select')
+  assert.deepEqual(attempts, [first])
+  assert.equal(started.length, 0)
+
+  draw = keepOrder()
+  audio.createBufferSource = create
+  voices.select('soy')
+  await flush()
+  started[0].onended!()
+  voices.select('soy')
+  await flush()
+  assert.deepEqual(started.map((s) => s.buffer), [first, second])
+  assert.deepEqual(requests, [first, second])
 })
 
 for (const hero of CURATED_VOICE_HEROES) {

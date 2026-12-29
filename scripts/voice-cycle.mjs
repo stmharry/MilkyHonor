@@ -3,6 +3,23 @@ import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { VOICE_CUES, voiceURLs } from '../src/art/voices.ts'
 
+// A menu or match can stop partway through a bag. Every prefix must still
+// consist of distinct legal takes, with no repeat across a refill.
+export function assertVoiceCycle(urls, played) {
+  let remaining = new Set(urls)
+  for (const [i, path] of played.entries()) {
+    if (!remaining.size) remaining = new Set(urls)
+    assert(remaining.delete(path), 'Unexpected or repeated take ' + path + ' in ' + played.join(', '))
+    if (i && urls.length > 1) assert.notEqual(path, played[i - 1], 'Repeated take at shuffle boundary')
+  }
+}
+
+export function assertCached(before, after) {
+  assert.deepEqual(after.reads, before.reads)
+  assert.deepEqual(after.decodeCalls, before.decodeCalls)
+  assert.deepEqual(after.decoded, before.decoded)
+}
+
 function installCycle(hero) {
   const me = { id: 1, kind: 'hero', hero, team: 0 }
   const enemy = { id: 2, kind: 'hero', hero: 'cat', team: 1 }
@@ -17,12 +34,33 @@ function installCycle(hero) {
     await context.resume()
     const master = context.createGain()
     master.connect(context.destination)
-    const voices = new window.TestHeroVoices(() => ({ context, master }))
+    // Opposite ends of the random range exercise different first draws
+    // without pinning either speaker to a particular filename.
+    let sample = 0
+    const speaker = () => new window.TestHeroVoices(() => ({ context, master }), undefined, () => sample)
+    let voices = speaker()
     voices.setEnabled(true)
     voices.preload(hero)
     let time = 0
     const frame = (events = []) => voices.update({ tick: time * 20, time, winner: null, roster, events }, me)
     frame()
+    window.restartCycle = () => {
+      voices.setEnabled(false)
+      voices.reset()
+      voices.setEnabled(true)
+      voices.preload(hero)
+      time = 0
+      frame()
+    }
+    window.nextBags = () => {
+      sample = 1 - Number.EPSILON
+    }
+    window.freshPick = () => {
+      voices.dispose()
+      voices = speaker()
+      voices.setEnabled(true)
+      voices.select(hero)
+    }
     window.playCue = (cue) => {
       if (cue === 'select') return voices.select(hero)
       // Advance beyond both cooldowns without triggering the reconnect guard.
@@ -70,7 +108,11 @@ export async function checkVoiceCycle(page, hero) {
   await page.evaluate(installCycle, hero)
   await page.getByRole('button', { name: 'Start voice test' }).tap()
   const report = () => page.evaluate(() => window.voiceTest)
-  const expected = []
+  let count = 0
+  const waitForEnd = async () => {
+    count++
+    await page.waitForFunction((n) => window.voiceTest.ends.length >= n, count, { timeout: 10000 })
+  }
   try {
     await page.waitForFunction(
       (count) => window.voiceTest.decoded.length >= count || window.voiceTest.errors.length,
@@ -80,33 +122,49 @@ export async function checkVoiceCycle(page, hero) {
     const warm = await report()
     assert.deepEqual(warm.errors, [])
     assert.deepEqual([...warm.reads].sort(), paths)
+    assert.deepEqual([...warm.decodeCalls].sort(), paths)
     assert.deepEqual([...warm.decoded].sort(), paths)
     assert.deepEqual(warm.starts, [])
-    for (const [index, cue] of VOICE_CUES.entries()) {
-      const urls = cycles[index]
-      for (const path of [...urls, urls[0]]) {
-        expected.push(path)
-        await page.evaluate((cue) => window.playCue(cue), cue)
-        await page.waitForFunction((n) => window.voiceTest.ends.length >= n, expected.length, { timeout: 10000 })
+    const sequences = VOICE_CUES.map(() => [])
+    for (let round = 0; round < 2; round++) {
+      if (round) await page.evaluate(() => window.nextBags())
+      for (const [index, cue] of VOICE_CUES.entries()) {
+        const urls = cycles[index]
+        const offset = count
+        for (let i = 0; i < urls.length; i++) {
+          await page.evaluate((cue) => window.playCue(cue), cue)
+          await waitForEnd()
+          if (count === 1) await page.evaluate(() => window.restartCycle())
+        }
+        const result = await report()
+        assert.equal(result.ends.length, count)
+        sequences[index].push(...result.ends.slice(offset))
+        assertVoiceCycle(urls, sequences[index])
       }
     }
     const played = await report()
-    const withWraps = paths.length + VOICE_CUES.length
-    assert.equal(played.starts.length, withWraps)
-    assert.equal(played.ends.length, withWraps)
-    assert.deepEqual(played.starts.map((start) => start.path), expected)
-    assert.deepEqual(played.ends, expected)
-    assert(played.starts.every((start) => start.state === 'running'))
-    assert.deepEqual(played.reads, warm.reads)
-    assert.deepEqual(played.decoded, warm.decoded)
-    assert.deepEqual(played.errors, [])
-    assert.deepEqual(played.overlaps, [])
+    assert.equal(played.starts.length, 2 * paths.length)
+    assertCached(warm, played)
+    await page.evaluate(() => window.freshPick())
+    await waitForEnd()
+    const fresh = await report()
+    const pick = fresh.ends.at(-1)
+    assert(voiceURLs(hero, 'select').includes(pick))
+    assert.notEqual(pick, played.ends[0], 'Fresh first selection ignored the injected random source')
+    assert.deepEqual(fresh.reads.slice(played.reads.length), [pick])
+    assert.deepEqual(fresh.decodeCalls.slice(played.decodeCalls.length), [pick])
+    assert.deepEqual(fresh.decoded.slice(played.decoded.length), [pick])
+    assert.equal(fresh.ends.length, count)
+    assert.deepEqual(fresh.starts.map((start) => start.path), fresh.ends)
+    assert(fresh.starts.every((start) => start.state === 'running'))
+    assert.deepEqual(fresh.errors, [])
+    assert.deepEqual(fresh.overlaps, [])
     console.log(
       hero, paths.length, 'offline MP3s matched dist and decoded.',
-      played.ends.length, 'starts and ends including wrap', expected,
+      played.ends.length, 'cached starts and ends across two bags per cue', sequences, 'fresh pick', pick,
     )
   } catch (error) {
-    console.error('Expected through', expected.at(-1) ?? 'preload', await report())
+    console.error('Expected completed plays', count, await report())
     throw error
   } finally {
     await page.evaluate(() => window.closeCycle?.())

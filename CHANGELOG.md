@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.14.6 · 2026-12-29
+
+- 每位英雄的選角、大招與擊殺語音各自隨機排序，第一句就有變化。每輪播完才重排，前後不連播同一句。
+- 換角、靜音或再戰都保留播放進度。開戰前會優先載入下一句大招語音。
+- Selection, ultimate and takedown lines shuffle independently for each hero from the first play. Every take plays once per cycle, with no repeats at the boundary.
+- Switching heroes, muting and starting a rematch preserve your place. The next ultimate line loads first.
+- 每位英雄的选角、大招与击杀语音各自随机排序，第一句就有变化。每轮播完才重排，前后不连播同一句。
+- 换角、静音或再战都保留播放进度。开战前会优先加载下一句大招语音。
+
 ## 2.14.5 · 2026-12-29
 
 - 備戰、商店、技能與大亂鬥強化統一屬性配色。商店會先扣掉合成材料，預覽實際增減。

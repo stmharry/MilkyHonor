@@ -4,7 +4,7 @@ This authoring record tracks the voices in the game and the scripts approved for
 
 ## Champions
 
-Counts show installed takes in v2.14.3. The nine uncurated heroes each retain a single source take per cue from the [earlier cast](#historical-fish-audio-sessions). Their Fish references identify the archived recordings, which stay outside the build and offline cache. The [playback list](../src/art/voices.ts) controls which heroes can speak. In total, 93 of 120 source recordings ship.
+Counts show the 93 installed takes. Since v2.14.6, each hero’s selection, ultimate and takedown recordings shuffle independently from the first play. The numbers below identify files. The nine uncurated heroes each retain a single source take per cue from the [earlier cast](#historical-fish-audio-sessions). Their Fish references identify the archived recordings, which stay outside the build and offline cache. The [playback list](../src/art/voices.ts) controls which heroes can speak. In total, 93 of 120 source recordings ship.
 
 | Hero ID | Name | Source | Fish `reference_id` | Model | Persona | Select | Ultimate | Kill |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ These 16 takes replace the seven supplied clips. The readings keep their origina
 
 豆包 · `s3-pro` · [`33f931ec7a8749c88cda37f1100a4809`](https://fish.audio/m/33f931ec7a8749c88cda37f1100a4809/)
 
-The three unnumbered takes from v1.5.0 are unchanged. In v2.14.2 the same polite assistant delivers 15 new answers with unshakable confidence. Each cue starts with its original, plays takes 2–6 in order and wraps independently.
+The three unnumbered takes from v1.5.0 are unchanged. In v2.14.2 the same polite assistant delivers 15 new answers with unshakable confidence.
 
 | File | Script |
 | --- | --- |
@@ -87,7 +87,7 @@ The three unnumbered takes from v1.5.0 are unchanged. In v2.14.2 the same polite
 
 坤學 · `s3-pro` · [`e4642e5edccd4d9ab61a69e82d4f8a14`](https://fish.audio/m/e4642e5edccd4d9ab61a69e82d4f8a14/)
 
-The two opening introductions, first ultimate and first takedown are the four unchanged recordings from v1.9.0. Their labels below identify the supplied takes. Fish Audio voices the 15 new spoken lines. Each cue cycles independently in the order shown.
+The two opening introductions, first ultimate and first takedown are the four unchanged recordings from v1.9.0. Their labels below identify the supplied takes. Fish Audio voices the 15 new spoken lines.
 
 | File | Script or supplied cue |
 | --- | --- |

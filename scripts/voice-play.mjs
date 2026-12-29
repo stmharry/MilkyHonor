@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { originalHashes } from './voice-fixture.ts'
-import { checkVoiceCycle } from './voice-cycle.mjs'
+import { assertCached, assertVoiceCycle, checkVoiceCycle } from './voice-cycle.mjs'
 import { playTest } from './play-test.mjs'
 import { createHost } from '../server/http.ts'
 import { Game } from '../src/sim/game.ts'
@@ -50,7 +50,7 @@ function gameServer() {
 }
 
 function instrument(focused = false) {
-  const p = (window.voiceTest = { reads: [], decoded: [], starts: [], errors: [], ends: [], overlaps: [] })
+  const p = (window.voiceTest = { reads: [], decodeCalls: [], decoded: [], starts: [], errors: [], ends: [], overlaps: [] })
   const urls = new WeakMap()
   const fetch = window.fetch
   window.fetch = async (...args) => {
@@ -71,6 +71,7 @@ function instrument(focused = false) {
   const decode = AudioContext.prototype.decodeAudioData
   AudioContext.prototype.decodeAudioData = function (...args) {
     const path = urls.get(args[0])
+    if (path) p.decodeCalls.push(path)
     const d = decode.apply(this, args)
     if (path)
       d.then(
@@ -176,42 +177,50 @@ await playTest(
       return paths.sort()
     })
     assert.deepEqual(stored, [...clips, './voices/bank.bin'].sort())
+    const report = () => page.evaluate(() => window.voiceTest)
     if (focus) {
       await context.setOffline(true)
       await checkClips(page, VOICE_CUES.flatMap((cue) => voiceURLs(focus, cue)), true)
       await page.evaluate(instrument, true)
       await checkVoiceCycle(page, focus)
       // Exercise the actual built menu too, with the origin still offline.
-      const starts = await page.evaluate(() => window.voiceTest.starts.length)
-      await selectHomeHero(page, focus)
-      await page.waitForFunction((n) => window.voiceTest.ends.length > n, starts)
-      const result = await page.evaluate(() => window.voiceTest)
-      assert.equal(result.starts.length, starts + 1)
-      assert.equal(result.ends.length, starts + 1)
-      assert.equal(result.starts.at(-1).path, voiceURL(focus, 'select'))
-      assert.equal(result.ends.at(-1), voiceURL(focus, 'select'))
-      assert.equal(result.starts.at(-1).state, 'running')
+      const before = await report()
+      for (let i = 0; i < 2; i++) {
+        await selectHomeHero(page, focus)
+        await page.waitForFunction((n) => window.voiceTest.ends.length > n, before.ends.length + i)
+      }
+      const result = await report()
+      const picks = result.ends.slice(before.ends.length)
+      assert.equal(picks.length, 2)
+      assertVoiceCycle(voiceURLs(focus, 'select'), picks)
+      assert.deepEqual(result.starts.slice(before.starts.length).map((s) => s.path), picks)
+      assert.deepEqual(result.reads.slice(before.reads.length), picks)
+      assert.deepEqual(result.decodeCalls.slice(before.decodeCalls.length), picks)
+      assert.deepEqual(result.decoded.slice(before.decoded.length), picks)
+      assert(result.starts.every((s) => s.state === 'running'))
       assert.deepEqual(result.errors, [])
       assert.deepEqual(result.overlaps, [])
-      console.log('Offline menu selection played to completion', result.ends.at(-1))
+      console.log('Offline menu selections played to completion', picks)
       return
     }
     await page.evaluate(instrument)
-    const report = () => page.evaluate(() => window.voiceTest)
     const hear = async (hero, cue = 'select', n = 1) => {
       const paths = voiceURLs(hero, cue)
-      const path = paths[(n - 1) % paths.length]
       await page
         .waitForFunction(
-          ([url, n]) => window.voiceTest.starts.filter((s) => s.path === url).length >= n,
-          [path, Math.ceil(n / paths.length)],
+          ([urls, n]) => window.voiceTest.starts.filter((s) => urls.includes(s.path)).length >= n,
+          [paths, n],
           { timeout: 12000 },
         )
         .catch(async (e) => {
           const { starts, errors } = await report()
-          console.error('Missing', path, { casts, exchanges, starts, errors })
+          console.error('Missing', hero, cue, n, { casts, exchanges, starts, errors })
           throw e
         })
+      const played = (await report()).starts.map((s) => s.path).filter((path) => paths.includes(path))
+      assert.equal(played.length, n)
+      assertVoiceCycle(paths, played)
+      return played.at(-1)
     }
     const silence = async (count) => {
       await page.waitForTimeout(400)
@@ -271,15 +280,15 @@ await playTest(
     assert.deepEqual((await report()).reads,[])
     console.log('All 9 silent picks produced zero voice requests and starts')
     const order=['mai','rabbit','rooster','veil','sigma','little','soy','powder','frog']
-    for(const id of order) {
+    const picks = []
+    for (const id of order) {
       await selectHomeHero(page, id)
-      await hear(id)
+      picks.push(await hear(id))
     }
     const calls = await report()
-    assert.deepEqual(
-      calls.reads,
-      order.map((id) => voiceURL(id, 'select')),
-    )
+    assert.deepEqual(calls.reads, picks)
+    assert.deepEqual(calls.decodeCalls, picks)
+    assert.deepEqual(calls.decoded, picks)
     await checkClips(page, clips)
     console.log(
       'All', clips.length, 'curated mono MP3s decoded offline. Pick playback, saved voice preference and global mute passed.',
@@ -290,21 +299,23 @@ await playTest(
     await tap('[data-act=play]')
     await page.locator('.mh-root').waitFor({ timeout: 35000 })
     await ready()
-    // The first selection take is still cached from the final home pick.
-    const warm = [...voiceURLs('frog', 'ultimate'), ...voiceURLs('frog', 'kill'), voiceURLs('frog', 'select')[1]]
+    // The final home pick is still cached, whichever take played.
+    const warm = VOICE_CUES.flatMap((cue) => voiceURLs('frog', cue))
+      .filter((path) => path !== picks.at(-1))
+      .sort()
     await page.waitForFunction((n) => window.voiceTest.decoded.length >= n, beforeMatch.decoded.length + warm.length)
     const primed = await report()
-    assert.deepEqual(primed.reads.slice(beforeMatch.reads.length).sort(), warm.sort())
+    assert.deepEqual(primed.reads.slice(beforeMatch.reads.length).sort(), warm)
+    assert.deepEqual(primed.decodeCalls.slice(beforeMatch.decodeCalls.length).sort(), warm)
     assert.deepEqual(primed.decoded.slice(beforeMatch.decoded.length).sort(), warm)
     await tap('.mc-r')
-    await hear('frog', 'ultimate')
+    const firstCast = await hear('frog', 'ultimate')
     await page.locator('.mc-r.mc-cooling').waitFor()
     await page.keyboard.press('r')
-    await page.waitForFunction(() => window.voiceTest.ends.some((path) => path.endsWith('ultimate.mp3')))
+    await page.waitForFunction((path) => window.voiceTest.ends.includes(path), firstCast)
     const afterCast = await report()
-    assert.equal(afterCast.starts.filter((s) => s.path.endsWith('ultimate.mp3')).length, 1)
-    assert.deepEqual(afterCast.reads, primed.reads)
-    assert.deepEqual(afterCast.decoded, primed.decoded)
+    assert.deepEqual(afterCast.starts.slice(primed.starts.length).map((s) => s.path), [firstCast])
+    assertCached(primed, afterCast)
     await tap('[data-menu]')
     await resize(320, 568)
     await shot('paused-voice')
@@ -319,31 +330,29 @@ await playTest(
     await tap('.bp [data-confirm=ban]')
     await tap('.bp [data-card=frog]')
     await hear('frog', 'select', 2)
+    assertCached(afterCast, await report())
     await tap('.bp [data-exit]')
     if (!process.env.SITE) {
       await hostRoom(page, 'duel', '演練')
       await page.locator('.ml-code b').waitFor()
       await tap('.ml-hero[title="奶粉"]')
       await hear('powder', 'select', 2)
+      const beforeFrogPick = await report()
       await tap('.ml-hero[title="奶蛙"]')
       await hear('frog', 'select', 3)
       await tap('.ml-foot .ml-gold:enabled')
       await page.locator('.mh-root').waitFor({ timeout: 35000 })
       await ready()
+      const beforeCast = await report()
+      assertCached(beforeFrogPick, beforeCast)
       await tap('.mc-r')
-      await hear('frog', 'ultimate', 2)
-      await hear('frog', 'kill')
+      const secondCast = await hear('frog', 'ultimate', 2)
+      const kill = await hear('frog', 'kill')
       assert.equal(exchanges, 1)
       const p = await report()
-      assert.deepEqual(
-        p.starts.slice(-2).map((s) => s.path),
-        [voiceURLs('frog', 'ultimate')[1], voiceURL('frog', 'kill')],
-      )
-      assert.deepEqual(
-        p.starts.filter((s) => s.path.includes('/ultimate')).map((s) => s.path),
-        voiceURLs('frog', 'ultimate'),
-      )
-      assert.equal(p.ends.filter((path) => path.includes('/ultimate')).length, 2)
+      assert.deepEqual(p.starts.slice(beforeCast.starts.length).map((s) => s.path), [secondCast, kill])
+      assert.deepEqual(p.ends.filter((path) => path.includes('/ultimate')), [firstCast, secondCast])
+      assertCached(beforeCast, p)
       console.log(
         'One local and one LAN ultimate, no replay on cooldown or confirmation, and one queued takedown quip.',
       )

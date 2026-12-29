@@ -4,6 +4,7 @@ import type { Duck } from './music.ts'
 import { audioWait } from './audio-wait.ts'
 
 type Bus = { context: AudioContext; master: GainNode }
+type Bag = { urls: string[]; next: number }
 type Line = {
   hero: HeroId
   cue: VoiceCue
@@ -37,8 +38,8 @@ export class HeroVoices {
   private cacheLimit = pickCacheSize
   private readonly pending = new Map<string, Promise<AudioBuffer>>()
   private context?: AudioContext
-  // Preserve each rotation across picks, scenes, rematches and mute toggles.
-  private readonly rotations = new Map<string, number>()
+  // Picks, rematches and audio interruptions keep each hero's place.
+  private readonly bags = new Map<string, Bag>()
   private hero?: HeroId
   private warm?: Warm
   // Only the current hero's undecoded clips survive a device interruption.
@@ -48,7 +49,32 @@ export class HeroVoices {
   private quip?: { time: number; audioTime: number }
   private last = { ultimate: -Infinity, kill: -Infinity }
 
-  constructor(private readonly bus: () => Bus | undefined, private readonly duck?: Duck) {}
+  constructor(
+    private readonly bus: () => Bus | undefined,
+    private readonly duck?: Duck,
+    private readonly random: () => number = Math.random,
+  ) {}
+
+  /** Warming and playback peek at the same order. Only source.start() consumes a take. */
+  private bag(hero: HeroId, cue: VoiceCue): Bag {
+    const key = hero + '/' + cue
+    const previous = this.bags.get(key)
+    if (previous && previous.next < previous.urls.length) return previous
+
+    const urls = voiceURLs(hero, cue)
+    for (let i = urls.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1))
+      ;[urls[i], urls[j]] = [urls[j], urls[i]]
+    }
+    // A random swap keeps every legal opener equally likely, even for pairs.
+    if (urls.length > 1 && urls[0] === previous?.urls.at(-1)) {
+      const j = 1 + Math.floor(this.random() * (urls.length - 1))
+      ;[urls[0], urls[j]] = [urls[j], urls[0]]
+    }
+    const bag = { urls, next: 0 }
+    this.bags.set(key, bag)
+    return bag
+  }
 
   setEnabled(on: boolean): void {
     this.enabled = on && !this.disposed
@@ -90,11 +116,10 @@ export class HeroVoices {
       const urls: string[] = []
       let bankSize = 0
       for (const cue of ['ultimate', 'kill', 'select'] as const) {
-        const cycle = voiceURLs(this.hero, cue)
-        bankSize += cycle.length
-        const next = this.rotations.get(cycle[0]) ?? 0
-        for (let i = 0; i < cycle.length; i++) {
-          const url = cycle[(next + i) % cycle.length]
+        const bag = this.bag(this.hero, cue)
+        bankSize += bag.urls.length
+        for (let i = 0; i < bag.urls.length; i++) {
+          const url = bag.urls[(bag.next + i) % bag.urls.length]
           // Refresh existing takes before new arrivals can evict them.
           if (!this.cached(url)) urls.push(url)
         }
@@ -295,9 +320,8 @@ export class HeroVoices {
 
   private async play(bus: Bus, hero: HeroId, cue: VoiceCue): Promise<void> {
     if (!hasHeroVoice(hero)) return
-    const urls = voiceURLs(hero, cue)
-    const next = this.rotations.get(urls[0]) ?? 0
-    const url = urls[next]
+    const bag = this.bag(hero, cue)
+    const url = bag.urls[bag.next]
     const combat = cue !== 'select' && this.hero === hero
     const ready = this.cached(url)
     // An unlock gesture can itself be a cast. It can join an active decode
@@ -325,8 +349,8 @@ export class HeroVoices {
       source.connect(master)
       source.onended = () => this.finish(line, context)
       source.start()
+      bag.next++
       line.release = this.duck?.(context.currentTime)
-      if (urls.length > 1) this.rotations.set(urls[0], (next + 1) % urls.length)
       if (cue !== 'select') this.last[cue] = this.time
     } catch {
       // A failed clip must leave the speaker free and the next request retryable.
@@ -394,6 +418,6 @@ export class HeroVoices {
     this.setEnabled(false)
     this.bytes.clear()
     this.cache.clear()
-    this.rotations.clear()
+    this.bags.clear()
   }
 }

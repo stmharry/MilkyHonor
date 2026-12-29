@@ -13,7 +13,7 @@ const frame = (time: number, ...events: GameEvent[]) =>
   ({ tick: time * 20, time, winner: null, events, roster: [me, rival] }) as Frame
 const cast: GameEvent = { id: 1, type: 'cast', slot: 2, source: 1, team: 0, target: 0, x: 0, z: 0, time: 1 }
 
-function setup(t: TestContext) {
+function setup(t: TestContext, random = () => 0.9999) {
   const requests: string[] = [], started: string[] = [], signals: AbortSignal[] = []
   const decoded: string[] = []
   const network = { get: async (url: string) => new Response(url) }
@@ -37,7 +37,7 @@ function setup(t: TestContext) {
     }),
   }
   const bus = { context: audio as unknown as AudioContext, master: {} as GainNode }
-  const voices = new HeroVoices(() => audio.active ? bus : undefined)
+  const voices = new HeroVoices(() => audio.active ? bus : undefined, undefined, random)
   const fetch = globalThis.fetch
   globalThis.fetch = async (url, init) => {
     requests.push(String(url))
@@ -194,6 +194,73 @@ for (const [hero, size] of [['veil', 16], ['soy', 18], ['rooster', 19]] as const
     assert.equal(started.at(-1), ultimates[1])
   })
 }
+
+test('after eviction each shuffled cue warms from its next take and wraps through the used takes', async (t) => {
+  let draw = 0.25
+  const { voices, audio, requests, decoded, started, network } = setup(t, () => draw)
+  const local: Unit = { ...me, hero: 'soy' }
+  const kill: GameEvent = { ...cast, type: 'kill', target: rival.id }
+  const ultimate: GameEvent = { ...cast, id: 2, time: 2 }
+  // Fisher–Yates with 0.25 swaps indices 5 through 1 with 1, 1, 1, 0, 0.
+  const shuffled = ([a, b, c, d, e, f]: string[]) => [d, c, a, e, f, b]
+  const ults = shuffled(voiceURLs('soy', 'ultimate'))
+  const kills = shuffled(voiceURLs('soy', 'kill'))
+  const picks = shuffled(voiceURLs('soy', 'select'))
+  const bank = [...ults, ...kills, ...picks]
+  voices.preload('soy')
+  assert.deepEqual(requests, ults.slice(0, 2))
+  await flush()
+  assert.deepEqual(requests, bank)
+  assert.deepEqual(decoded, bank)
+
+  draw = 0.9999 // Rebuilding any bag now would restore canonical order.
+  voices.update(frame(0), local)
+  voices.update(frame(1, kill), local)
+  voices.update(frame(2, ultimate), local)
+  voices.select('soy')
+  voices.reset()
+  voices.select('soy')
+  assert.deepEqual(started, [kills[0], ults[0], picks[0], picks[1]])
+  voices.reset()
+  voices.preload('rooster')
+  await flush()
+  assert.ok(bank.every((url) => !voices['cache'].has(url)))
+  voices.reset()
+  requests.length = decoded.length = started.length = 0
+
+  const next = [
+    ...ults.slice(1), ults[0],
+    ...kills.slice(1), kills[0],
+    ...picks.slice(2), ...picks.slice(0, 2),
+  ]
+  // The next ultimate arrives last, but should decode first on unlock.
+  let release!: () => void
+  const wait = new Promise<void>((resolve) => { release = resolve })
+  const get = network.get
+  network.get = async (url) => {
+    if (url === ults[1]) await wait
+    return get(url)
+  }
+  audio.state = 'suspended'
+  voices.preload('soy')
+  assert.deepEqual(requests, ults.slice(1, 3))
+  await flush()
+  assert.deepEqual(requests, next)
+  release()
+  await flush()
+  assert.deepEqual(decoded, [])
+  audio.state = 'running'
+  voices.resumeWarm()
+  await flush()
+  assert.deepEqual(decoded, next)
+  voices.update(frame(0), local)
+  voices.update(frame(1, kill), local)
+  voices.update(frame(2, ultimate), local)
+  assert.deepEqual(started, [kills[1], ults[1]])
+  await flush()
+  assert.deepEqual(requests, next)
+  assert.deepEqual(decoded, next)
+})
 
 test('opt-out suppresses downloads until permission returns, with no queued play', async (t) => {
   const { voices, requests, started, decoded } = setup(t)
@@ -363,19 +430,36 @@ test('suspending the same device drops an interrupted cast and primes its take a
   assert.deepEqual(started, [clips[0]])
 })
 
-test('one stalled download leaves the other lane free and retries at its deadline', async (t) => {
-  const { voices, requests, network, decoded, signals } = setup(t)
+test('a stalled shuffled take leaves the other lane free and only the deadline triggers a retry', async (t) => {
+  const { voices, requests, network, decoded, signals, started } = setup(t, () => 0)
+  const shifted = (urls: string[]) => [...urls.slice(1), urls[0]]
+  const bank = [
+    ...shifted(ultimates),
+    ...shifted(voiceURLs('frog', 'kill')),
+    ...shifted(voiceURLs('frog', 'select')),
+  ]
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const get = network.get
-  network.get = async (url) => url === clips[0] ? new Promise<Response>(() => {}) : get(url)
+  network.get = async (url) => url === bank[0] ? new Promise<Response>(() => {}) : get(url)
   voices.preload('frog')
+  voices.update(frame(0), me)
   await flush()
-  assert.deepEqual(decoded, clips.slice(1))
-  assert.deepEqual(requests, clips)
+  assert.deepEqual(decoded, bank.slice(1))
+  assert.deepEqual(requests, bank)
+  voices.update(frame(1, cast), me)
+  t.mock.timers.tick(4999)
+  await flush()
+  assert.equal(signals[0].aborted, false)
+  assert.deepEqual(started, [])
+  assert.deepEqual(requests, bank)
+  assert.deepEqual(decoded, bank.slice(1))
   network.get = get
-  t.mock.timers.tick(5001)
+  t.mock.timers.tick(2)
   await flush()
   assert(signals[0].aborted)
-  assert.deepEqual(requests, [...clips, clips[0]])
-  assert.deepEqual(decoded, [...clips.slice(1), clips[0]])
+  assert.deepEqual(requests, [...bank, bank[0]])
+  assert.deepEqual(decoded, [...bank.slice(1), bank[0]])
+  assert.deepEqual(started, [])
+  voices.update(frame(2, { ...cast, id: 2, time: 2 }), me)
+  assert.deepEqual(started, [bank[0]])
 })
