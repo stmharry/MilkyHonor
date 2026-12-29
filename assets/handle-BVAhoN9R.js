@@ -1,4 +1,4 @@
-import{r as e,t}from"./account-DuLP4gYY.js";import{Tn as n}from"./index-CWbE2j7h.js";import{r}from"./dialog-DnK_jqsz.js";import{a as i}from"./catalog-CcCfxZ4T.js";var a=`<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+import{r as e,t}from"./account-UppplLif.js";import{Tn as n}from"./index-Bg_6QnrC.js";import{r}from"./dialog-BoDcjopR.js";import{a as i}from"./catalog-CcCfxZ4T.js";var a=`<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
   <g transform="rotate(-12 12 12)">
     <rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>
     <circle cx="8" cy="8" r="1.4"/><circle cx="16" cy="8" r="1.4"/><circle cx="12" cy="12" r="1.4"/>
