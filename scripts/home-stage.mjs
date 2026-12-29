@@ -315,14 +315,19 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
           fit.margins.every((value) => value >= 0),
           'Hero outside the stage',
         )
-        // Round bodies and long tails can reach the width limit before
-        // filling the height. Keep the standard upright rigs large on phones.
-        if (portrait) {
-          const floor = { frog: 44, veil: 44, dog: 41, mai: 38, cat: 31, fish: 35, rooster: 38, sigma: 35 }
-          assert(fit.height >= floor[id], prefix + ' ' + id + ' too small at ' + fit.height + '%')
-        }
         await checkSelection(id)
-        await checkHomeTurns(page, id, prefix)
+        const turn = await checkHomeTurns(page, id, prefix)
+        // Dog's tail sets the scale in profile. Check the width swept during
+        // the turn as well as the height of the front-facing silhouette.
+        if (portrait) {
+          const floor = { frog: 44, veil: 44, dog: 35, mai: 38, cat: 31, fish: 35, rooster: 38, sigma: 35 }
+          assert(fit.height >= floor[id], prefix + ' ' + id + ' too small at ' + fit.height + '%')
+          if (id === 'dog') {
+            const [, right, , left] = turn.minMarginsTopRightBottomLeft
+            const stage = await find('#spot').boundingBox()
+            assert(left + right <= stage.width * 0.08, prefix + ' dog should span at least 92% of the stage')
+          }
+        }
         actors.add(await page.evaluate(() => window.actor().children[0].uuid))
       }
       assert.equal(actors.size, roster.length, 'Every selection mounts a new actor')

@@ -51,16 +51,21 @@
   --distance: max(var(--pos), -1 * var(--pos));
   position: absolute;
   top: 0;
-  left: 50%;
+  /* Anchor the hit targets in layout. Only the portraits slide. */
+  left: calc(50% + (var(--step) - 0.5) * var(--pitch));
   display: grid;
   place-items: center;
-  width: calc(100% / var(--count));
+  width: var(--pitch);
   height: 100%;
-  /* Keep touch and controller targets in place through a quick second tap. */
-  transform: translateX(calc((var(--step) - 0.5) * 100%));
   overflow: visible;
   cursor: pointer;
   touch-action: inherit;
+}
+.hero-reel > button,
+.hero-reel > button:enabled:active {
+  transform: none;
+  transition: none;
+  filter: none;
 }
 .hero-reel > button:is(:focus-visible, [data-pad-focus]) {
   outline-offset: -2px;

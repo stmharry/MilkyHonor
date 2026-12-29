@@ -67,9 +67,14 @@ export function bindHeroCarousel(
     }
   }
   position(saved, 0)
+  // The live layout width preserves fractional pixels and excludes press transforms.
+  const layout = getComputedStyle(reel)
+  const slotCount = () => Number(layout.getPropertyValue('--count'))
+  const slotPitch = () => parseFloat(layout.width) / slotCount()
+
   // The extra slots only supply artwork while the reel is sliding.
   const visibleSlots = new ResizeObserver(() => {
-    const count = Number(getComputedStyle(reel).getPropertyValue('--count'))
+    const count = slotCount()
     for (const { button, step } of slots)
       if (Math.abs(step) * 2 < count) button.removeAttribute('aria-hidden')
       else button.setAttribute('aria-hidden', 'true')
@@ -142,7 +147,7 @@ export function bindHeroCarousel(
       if (!(e.target instanceof Element) || !root.contains(e.target) || !e.isPrimary || e.button !== 0) return
       suppressClick = false
       snap?.cancel()
-      const pitch = center.getBoundingClientRect().width
+      const pitch = slotPitch()
       if (!pitch) return
       // Keep the native click target on taps, even with explicit capture.
       e.target.setPointerCapture(e.pointerId)
@@ -196,7 +201,7 @@ export function bindHeroCarousel(
       if (!dx) return
       e.preventDefault()
       snap?.cancel()
-      const pitch = center.getBoundingClientRect().width
+      const pitch = slotPitch()
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? reel.clientWidth : 1
       if (!pitch) return
       move(active - offset + (dx * unit) / pitch)

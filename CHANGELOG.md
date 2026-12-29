@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.12.1 · 2026-12-29
+
+- 在經典和奶蛙臻享大廳，按住任一英雄頭像拖曳，整排頭像都會保持等距。放開後，選中的英雄會對準金環。
+- Drag from any Home portrait in Classic or Prestige. The portraits stay evenly spaced, and the selected hero snaps to the gold ring on release.
+- 在经典和奶蛙臻享大厅，按住任一英雄头像拖动，整排头像都会保持等距。松开后，选中的英雄会对准金环。
+
 ## 2.12.0 · 2026-12-29
 
 - 大廳、造型間、選角和房間試穿都能看見 18 位英雄的細雕模型。轉轉奶狗，看看耳朵的摺痕和胸前那撮毛。

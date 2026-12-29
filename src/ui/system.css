@@ -156,11 +156,11 @@ button:disabled {
     transform 0.15s ease;
 }
 @media (hover: hover) {
-  :where(button):enabled:hover {
+  :where(button:enabled:hover) {
     filter: brightness(1.13);
   }
 }
-:where(button):enabled:active {
+:where(button:enabled:active) {
   transform: scale(0.965);
 }
 [hidden] {

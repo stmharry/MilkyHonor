@@ -14,6 +14,7 @@ export async function checkHomeTurns(page, id, prefix) {
     await page.mouse.down()
     const result = await pointer.evaluate(measureTurns, { id, prefix })
     console.log(prefix, id, 'full turn', result)
+    return result
   } finally {
     await page.mouse.up()
     await pointer.dispose()
