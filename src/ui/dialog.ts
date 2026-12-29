@@ -3,6 +3,7 @@ import { prefs } from '../prefs.ts'
 import { heroes } from '../sim/heroes.ts'
 import type { HeroId } from '../sim/types.ts'
 import { icon } from './icons.ts'
+import { statText } from './stat-text.ts'
 import './dialog.css'
 
 export const popups = {
@@ -50,10 +51,18 @@ export function skills(id: HeroId) {
   return promptBox(
     tr(l, h.name) + ' · ' + tx(l, '技能', 'Abilities'),
     [h.passive, ...h.skills]
-      .map(
-        (s, i) =>
-          `<article class="skill-row"><span class="medallion">${icon(id + '-' + (i ? i - 1 : 'p'), 54)}</span><div><h3>${tr(l, s.name)}<small>${i ? ['Q', 'E', 'R'][i - 1] + ' · ' + h.skills[i - 1].cd + 's' : tx(l, '被動', 'Passive', '被动')}</small></h3><p>${tr(l, s.desc)}</p></div></article>`,
-      )
+      .map((s, i) => {
+        const active = h.skills[i - 1]
+        const info = active
+          ? `${['Q', 'E', 'R'][i - 1]} · ${active.cd}s · ${statText(`${active.cost} MP`)}`
+          : tx(l, '被動', 'Passive', '被动')
+        return `<article class="skill-row">
+          <span class="medallion">${icon(id + '-' + (i ? i - 1 : 'p'), 54)}</span>
+          <div><h3>${tr(l, s.name)}<small>${info}</small></h3>
+            <p><span>${statText(tr(l, s.desc))}</span></p>
+          </div>
+        </article>`
+      })
       .join(''),
   )
 }
@@ -84,9 +93,9 @@ export function help() {
         [
           t('鍵盤與滑鼠', 'Keys & mouse', '键盘与鼠标'),
           t(
-            'WASD 或右鍵移動，右鍵指定敵人。空白鍵普攻，X 補刀，C 推塔。Q、E（或 Shift+W）、R 施放技能。輕按 D 或 Shift+D 召喚技，長按 D 向右。F 恢復，B 回城，G 裝備。',
-            'WASD or right-click to move, right-click a target to attack. Space attacks, X last-hits, C pushes. Q, E (or Shift+W), R cast skills. Tap D or use Shift+D to cast your spell. Hold D to move right. F heals, B recalls, G uses an item.',
-            'WASD 或右键移动，右键指定敌人。空格键普攻，X 补刀，C 推塔。Q、E（或 Shift+W）、R 施放技能。轻按 D 或 Shift+D 召唤技，长按 D 向右。F 恢复，B 回城，G 装备。',
+            'WASD 或右鍵移動，右鍵指定敵人。空白鍵普攻，X 補刀，V 推塔。Q、E（或 Shift+W）、R 施放技能。輕按 D 或 Shift+D 召喚技，長按 D 向右。F 恢復，B 回城，G 裝備。電腦寬螢幕按 C 開關屬性面板。',
+            'WASD or right-click to move, right-click a target to attack. Space attacks, X last-hits, V pushes. Q, E (or Shift+W), R cast skills. Tap D or use Shift+D to cast your spell. Hold D to move right. F heals, B recalls, G uses an item. C toggles stats on wide desktop screens.',
+            'WASD 或右键移动，右键指定敌人。空格键普攻，X 补刀，V 推塔。Q、E（或 Shift+W）、R 施放技能。轻按 D 或 Shift+D 召唤技，长按 D 向右。F 恢复，B 回城，G 装备。电脑宽屏按 C 开关属性面板。',
           ),
         ],
         [

@@ -83,13 +83,13 @@ test('scoreboard conceals seat labels and the skills panel explains healing', ()
 
 // Keep the same nodes across snapshots to exercise the shop's render caches.
 function element() {
-  return {
+  return Object.assign(new EventTarget(), {
     dataset: {},
     classList: { toggle() {} },
     setAttribute() {},
     querySelector: element,
     querySelectorAll: () => [],
-  } as unknown as HTMLButtonElement
+  }) as unknown as HTMLButtonElement
 }
 
 function draftSeat(t: TestContext) {
@@ -459,10 +459,12 @@ test('market preserves shelf, category rail and detail offsets until the player 
   const quick = Object.assign(element(), { ownerDocument: { createElement: element }, append() {} })
   const shop = new Shop(b, quick)
   const panel = element()
+  const strip = Object.assign(element(), { scrollLeft: 0, scrollWidth: 740, clientWidth: 350 })
   const shelf = element(),
     details = element(),
     nav = element()
   const nodes = new Map([
+    ['.mh-shop-stats', strip],
     ['.mh-shelf', shelf],
     ['.mh-details', details],
     ['nav', nav],
@@ -497,12 +499,27 @@ test('market preserves shelf, category rail and detail offsets until the player 
   const before = { writes, rebuilds }
   shop.handle(panel, { item: 'glaive' })
   details.scrollTop = 43
+  const wheel = (ctrlKey: boolean) =>
+    Object.assign(new Event('wheel', { cancelable: true }), {
+      ctrlKey,
+      deltaX: 0,
+      deltaY: 32,
+      deltaMode: 0,
+    })
+  assert.equal(strip.dispatchEvent(wheel(true)), true)
+  assert.equal(strip.scrollLeft, 0)
+  assert.equal(strip.dispatchEvent(wheel(false)), false)
+  assert.equal(strip.scrollLeft, 32)
   shop.handle(panel, { orderToggle: '1' })
   assert.equal(details.scrollTop, 43)
   shop.buy('glaive')
   assert.deepEqual(sent.at(-1), { action: { type: 'buy', item: 'glaive' } })
   u.items = ['glaive']
   shop.update(panel)
+  assert.equal(strip.scrollLeft, 32)
+  u.stats.ad += 1
+  shop.update(panel)
+  assert.equal(strip.scrollLeft, 32)
   shop.handle(panel, { slot: '0' })
   assert.equal(details.scrollTop, 43)
   shop.handle(panel, { sell: '1' })
@@ -510,8 +527,10 @@ test('market preserves shelf, category rail and detail offsets until the player 
   u.gold++
   shop.update(panel)
   assert.equal(details.scrollTop, 43)
+  strip.scrollLeft = 26
   shop.handle(panel, { item: 'axe' })
   assert.equal(details.scrollTop, 0)
+  assert.equal(strip.scrollLeft, 0)
   shop.handle(panel, { group: 'physical' })
   assert.equal(shelf.scrollTop, 165)
   assert.deepEqual({ writes, rebuilds }, before, 'same tab never writes scrollTop or replaces buttons')

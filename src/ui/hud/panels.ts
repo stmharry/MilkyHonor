@@ -7,6 +7,8 @@ import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN } from '../../sim/rules.ts'
 import type { Frame, Unit } from '../../sim/types.ts'
 import { icon } from '../icons.ts'
 import { lanes } from '../words.ts'
+import { statText } from '../stat-text.ts'
+import { liveStats } from './live-stats.ts'
 import { bindBounty, bountyBadge } from './events.ts'
 import { displayName, escapeText, label, portrait } from './markup.ts'
 
@@ -30,14 +32,15 @@ export function skills(b: Bridge) {
       : ''
   return `<div class="mh-skills">
     <header>${portrait(b, u)}<div><b>${tr(l, h.name)}</b><br>${tr(l, h.title)}</div></header>
-    ${guide ? `<p class="mh-shrine-guide">${guide}</p>` : ''}
+    ${liveStats(l, 'info')}
+    ${guide ? `<p class="mh-shrine-guide">${statText(guide)}</p>` : ''}
     ${[h.passive, ...h.skills]
       .map((sk, i) => {
         const s = h.skills[i - 1]
         return `<section>${icon(h.id + '-' + (i === 0 ? 'p' : i - 1), 46)}
         <div><b>${tr(l, sk.name)}</b>
-          <small>${!s ? tx(l, '被動', 'Passive', '被动') : `${icon('clock', 14)}${s.cd}s · ${s.cost} MP`}</small>
-          <p>${tr(l, sk.desc)}</p>
+          <small>${!s ? tx(l, '被動', 'Passive', '被动') : `${icon('clock', 14)}${s.cd}s · ${statText(`${s.cost} MP`)}`}</small>
+          <p>${statText(tr(l, sk.desc))}</p>
         </div></section>`
       })
       .join('')}</div>`
@@ -113,6 +116,12 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
   const details = b.mode === 'aram' ? panel.querySelector<HTMLElement>('#ma-bonuses') : null
   const caption = details?.querySelector('span')
   let selected: HTMLButtonElement | undefined
+  let previousCaption: string | undefined
+  const paintCaption = () => {
+    if (!selected || !caption || selected.title === previousCaption) return
+    previousCaption = selected.title
+    caption.innerHTML = statText(previousCaption)
+  }
   const headers = [0, 1].map((team) => ({
     kills: panel.querySelector<HTMLElement>(`[data-kills="${team}"]`)!,
     earned: panel.querySelector<HTMLElement>(`[data-earned="${team}"]`)!,
@@ -129,7 +138,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
           if (selected) {
             selected.setAttribute('aria-expanded', 'true')
             details.querySelector('bdi')!.textContent = row.querySelector('bdi')!.textContent
-            label(caption, selected.title)
+            paintCaption()
           }
         })
       }
@@ -179,7 +188,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
         }).join('')
       }
     }
-    if (selected && caption) label(caption, selected.title)
+    paintCaption()
     label(headers[0].kills, f.kills[0])
     label(headers[1].kills, f.kills[1])
     label(headers[0].earned, Math.floor(blue))

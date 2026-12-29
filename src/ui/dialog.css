@@ -53,7 +53,7 @@
   overflow-wrap: anywhere;
 }
 .skill-row small {
-  font: 700 max(12px, 0.8em)/1.2 var(--body);
+  font: 700 max(12px, 0.8em)/1.4 var(--body);
   font-variant-numeric: tabular-nums;
   margin-inline-start: auto;
   color: var(--ui-jade);
@@ -71,6 +71,9 @@
   height: 3.6em;
 }
 @media (max-height: 510px) and (orientation: landscape) {
+  .prompt:has(> section > .skill-row) {
+    width: min(94vw, 42em);
+  }
   .skill-row,
   .guide article {
     padding: 0.62em 0.35em;
@@ -97,7 +100,7 @@
     border-bottom: 0;
   }
 
-  /* Pair the icon with the name and cooldown, leaving the full line for the description. */
+  /* Pair the icon with the name, cooldown and cost above the full-width description. */
   .prompt article.skill-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);

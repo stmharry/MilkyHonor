@@ -13,6 +13,7 @@ import { Signals } from './hud/signals.ts'
 import { SignalBudget, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
 import { kda, scoreboard, skills, bindScores } from './hud/panels.ts'
+import { bindStats, liveStats } from './hud/live-stats.ts'
 import { padMenuAction, PadShop } from './control/pad-shop.ts'
 import type { PadFrame } from './control/pad-driver.ts'
 import { Shop } from './hud/shop.ts'
@@ -22,6 +23,7 @@ import './hud.css'
 import './bridge-art.css'
 import './hud/desktop.css'
 import './bridge-stacks.css'
+import './hud/live-stats.css'
 
 type Panel = 'shop' | 'score' | 'skills'
 type Notice = { team: number; html: string; expires: number }
@@ -48,6 +50,8 @@ export class Hud {
   private panel: HTMLElement
   private active?: Panel
   private scoreUpdate?: (frame: Frame) => void
+  private infoUpdate?: ReturnType<typeof bindStats>
+  private miniUpdate?: ReturnType<typeof bindStats>
   private lastTick = -1
   private feed: Notice[] = []
   private pending: Notice[] = []
@@ -146,6 +150,25 @@ export class Hud {
   }
 
   private key = (e: KeyboardEvent) => {
+    if (
+      e.code === 'KeyC' && !e.repeat && !e.isComposing && !e.defaultPrevented &&
+      !e.ctrlKey && !e.altKey && !e.metaKey && !this.active &&
+      !(e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable]')) &&
+      !this.b.blocked() && this.b.frame().winner === null && !navigator.maxTouchPoints &&
+      matchMedia('(min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) and (pointer: fine)').matches
+    ) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (this.miniUpdate) {
+        this.root.querySelector('.mh-mini-stats')?.remove()
+        this.miniUpdate = undefined
+      } else {
+        this.get('.mh-shade').insertAdjacentHTML('beforebegin', liveStats(this.b.lang, 'mini'))
+        this.miniUpdate = bindStats(this.root.querySelector('.mh-mini-stats')!)
+        this.miniUpdate(this.b.me().stats)
+      }
+      return
+    }
     if (!this.active && this.draft?.keydown(e)) {
       e.preventDefault()
       e.stopImmediatePropagation()
@@ -297,6 +320,8 @@ export class Hud {
     this.clarity.release()
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     this.scoreUpdate = undefined
+    this.infoUpdate = undefined
+    this.shop.close()
     this.active = name
     this.b.modal(true, name === 'shop')
     this.get('.mh-shade').hidden = false
@@ -305,8 +330,11 @@ export class Hud {
     this.get('.mh-dialog h2').innerHTML = icon(name === 'skills' ? 'info' : name, 24) + this.titles[name]
     this.get('[data-close]').focus({ preventScroll: true })
     if (name === 'shop') this.shop.open(this.panel)
-    else if (name === 'skills') this.panel.innerHTML = skills(this.b)
-    else {
+    else if (name === 'skills') {
+      this.panel.innerHTML = skills(this.b)
+      this.infoUpdate = bindStats(this.panel)
+      this.infoUpdate(this.b.me().stats)
+    } else {
       this.panel.innerHTML = scoreboard(this.b)
       this.scoreUpdate = bindScores(this.panel, this.b)
       this.scoreUpdate(this.b.frame())
@@ -316,6 +344,8 @@ export class Hud {
   private close() {
     if (!this.active) return
     this.scoreUpdate = undefined
+    this.infoUpdate = undefined
+    this.shop.close()
     this.active = undefined
     this.get('.mh-shade').hidden = true
     this.panel.replaceChildren()
@@ -519,6 +549,8 @@ export class Hud {
       }
     }
     const me = b.me()
+    this.infoUpdate?.(me.stats)
+    this.miniUpdate?.(me.stats)
     if (this.draft) paintStacks(this.get('.ma-live'), me, b.lang)
     label(this.get('.mh-wallet b'), Math.floor(me.gold))
     label(this.get('.mh-score time'), clock(f.time))

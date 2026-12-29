@@ -1,0 +1,203 @@
+.mh-live-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  white-space: nowrap;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.mh-live-cell .ui-stat-icon {
+  width: 1.15em;
+  height: 1.15em;
+}
+.mh-stat-value {
+  font-weight: 750;
+}
+.mh-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mh-info-stats {
+  grid-column: 1 / -1;
+  font-size: clamp(12px, 1.85dvh, 17px);
+  container-type: inline-size;
+}
+.mh-info-stats .mh-stat-grid {
+  padding: 3px;
+  gap: 3px;
+  border: var(--fine);
+  border-radius: var(--ui-radius);
+  background: var(--ui-stat-ink);
+}
+.mh-info-stats .mh-stat-grid .mh-live-cell {
+  padding: 0.42em 0.65em;
+  border-radius: var(--ui-badge-radius);
+  background: var(--ui-well);
+}
+.mh-info-stats .mh-stat-grid .mh-stat-value {
+  margin-inline-start: auto;
+  font-size: 1.12em;
+}
+.mh-stat-extra {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+.mh-stat-extra .mh-live-cell {
+  background: var(--ui-stat-ink);
+  border-radius: var(--ui-pill-radius);
+  padding: 0.25em 0.65em;
+}
+@container (max-width: 445px) {
+  .mh-info-stats .mh-stat-grid .mh-live-cell {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 1px 3px;
+    padding: 4px 1px;
+  }
+  .mh-info-stats .mh-stat-grid .mh-stat-value {
+    grid-column: 1 / -1;
+    margin: auto;
+  }
+}
+
+/* The strip has its own pan axis. Upgrade changes lead, so even on the
+   shortest phones the purchase effect is visible before swiping. */
+.mh-market {
+  --strip-height: clamp(34px, 5.5dvh, 46px);
+  padding-top: var(--strip-height);
+}
+.mh-shop-stats {
+  --stat-columns: 4;
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--strip-height);
+  display: flex;
+  align-items: center;
+  background:
+    linear-gradient(var(--ui-stat-ink), var(--ui-stat-ink)) left center / 9px 100% no-repeat local,
+    linear-gradient(var(--ui-stat-ink), var(--ui-stat-ink)) right center / 9px 100% no-repeat local,
+    linear-gradient(90deg, #a6f4d833, transparent) left center / 8px 100% no-repeat scroll,
+    linear-gradient(270deg, #a6f4d833, transparent) right center / 8px 100% no-repeat scroll,
+    var(--ui-stat-ink);
+  border-bottom: var(--fine);
+  font-size: clamp(12px, 1.25cqi, 15px);
+  line-height: 1.1;
+  scrollbar-color: var(--ui-line) transparent;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: pan-x;
+}
+/* Reserve whole columns at rest so a cropped +180 can never read as +18.
+   The name and icon share one line. Current and net values share the next. */
+@container shop (min-width: 420px) { .mh-shop-stats { --stat-columns: 5; } }
+@container shop (min-width: 508px) { .mh-shop-stats { --stat-columns: 6; } }
+@container shop (min-width: 608px) { .mh-shop-stats { --stat-columns: 7; } }
+@container shop (min-width: 704px) { .mh-shop-stats { --stat-columns: 8; } }
+@container shop (min-width: 775px) { .mh-shop-stats { --stat-columns: 9; } }
+@container shop (min-width: 960px) { .mh-shop-stats { --stat-columns: 10; } }
+@container shop (min-width: 1180px) { .mh-shop-stats { --stat-columns: 11; } }
+.mh-shop-stats .mh-live-cell {
+  flex: 1 0 calc(100% / var(--stat-columns));
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 1px .24em;
+  border-right: 1px solid var(--ui-line);
+  scroll-snap-align: start;
+}
+.mh-stat-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .15em;
+  width: 100%;
+  font-weight: 500;
+  letter-spacing: -.02em;
+}
+.mh-stat-heading .ui-stat-icon {
+  width: 1em;
+  height: 1em;
+}
+.mh-shop-stats .mh-live-cell:has(.mh-stat-delta:not([hidden])) {
+  order: -1;
+}
+.mh-stat-delta {
+  border-radius: var(--ui-badge-radius);
+  padding: 1px .22em;
+  background: #103c33;
+  color: #75ffa7;
+  font-weight: 750;
+}
+.mh-stat-delta.mh-loss {
+  background: #412029;
+  color: var(--ui-red);
+}
+.mh-mini-stats .mh-stat-name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Only show the extra mana and crit multiplier fields when they change.
+   This also keeps the two crit values distinguishable at a glance. */
+.mh-shop-stats :is([data-live-stat='mp'], [data-live-stat='critDamage']):has(.mh-stat-delta[hidden]) {
+  display: none;
+}
+@media (pointer: coarse) {
+  .mh-shop-stats {
+    scrollbar-width: none;
+    scroll-snap-type: x mandatory;
+  }
+  .mh-shop-stats::-webkit-scrollbar {
+    display: none;
+  }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  /* An inventory sale has no purchase preview. Leave the four instant
+     swaps accessible above the trade action on the smallest devices. */
+  .mh-market:has(.mh-swaps) {
+    padding-top: 0;
+  }
+  .mh-market:has(.mh-swaps) .mh-shop-stats {
+    display: none;
+  }
+}
+
+/* Reserve the fixed joystick (3.11 wheel units) and the entire utility
+   belt including its optional fourth button (2.1 units on either side). */
+.mh-mini-stats {
+  display: none;
+  pointer-events: none;
+}
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) and (pointer: fine) {
+  .mh-mini-stats:has(+ .mh-shade[hidden]) {
+    position: absolute;
+    display: block;
+    bottom: calc(var(--bottom) + 0.15 * var(--wheel-unit));
+    right: calc(50% + var(--wheel-unit) * 2.32);
+    width: min(312px, 50% - var(--wheel-unit) * 5.58 - var(--safe-left));
+    padding: 4px;
+    font-size: clamp(12px, 1.02vw, 16px);
+    color: var(--ui-paper);
+    background: #04151bf2;
+    box-shadow: var(--shade);
+    border: var(--fine);
+    border-radius: var(--ui-radius);
+  }
+  .mh-mini-stats .mh-stat-grid {
+    gap: 3px;
+  }
+  .mh-mini-stats .mh-live-cell {
+    padding: 0.42em 0;
+    gap: 0.2em;
+  }
+  .mh-mini-stats .mh-live-cell:nth-child(n + 5) {
+    border-top: 1px solid var(--ui-line);
+  }
+}

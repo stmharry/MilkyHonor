@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.14.5 · 2026-12-29
+
+- 備戰、商店、技能與大亂鬥強化統一屬性配色。商店會先扣掉合成材料，預覽實際增減。
+- 點技能資訊即可查看即時屬性。寬螢幕電腦按 C 顯示或收起屬性表，推塔改用 V。
+- Loadouts, Shop, skills and ARAM augments now share stat colors. Shop previews show the net gain or loss after consuming components.
+- Open Skills to see live stats. On wide desktops, press C to toggle the compact panel. V now targets structures.
+- 备战、商店、技能与大乱斗强化统一属性配色。商店会先扣掉合成材料，预览实际增减。
+- 点技能信息即可查看实时属性。宽屏电脑按 C 显示或收起属性表，推塔改用 V。
+
 ## 2.14.4 · 2026-12-29
 
 - 連線穩定時，其他英雄的移動顯示延遲會從 100 毫秒逐步降至 78 毫秒。網路波動時自動增加緩衝。

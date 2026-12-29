@@ -17,7 +17,11 @@ import { canShop } from '../../sim/rules.ts'
 import type { Frame, Lang, Unit, Words } from '../../sim/types.ts'
 import { discount } from '../../sim/units.ts'
 import { icon } from '../icons.ts'
+import { itemDetails } from '../item-details.ts'
+import { statText } from '../stat-text.ts'
 import { escapeText, label } from './markup.ts'
+import { buyDelta } from './buy-delta.ts'
+import { bindStats, liveStats } from './live-stats.ts'
 import { attributes, attributeBar, attrTag, matching, value, type Attribute } from './attributes.ts'
 
 const upgradesByPart = new Map<string, string[]>()
@@ -91,6 +95,7 @@ export class Shop {
   private selected = ''
   private slot = -1
   private inventory = ''
+  private updateStrip?: (u: Unit, id: string, locked: boolean) => void
   private swapAccess = ''
   private offers = ''
   private back: string[] = []
@@ -228,6 +233,10 @@ export class Shop {
     return itemList.filter((it) => it.group === this.group && it.id !== 'empty').map((it) => it.id)
   }
 
+  close() {
+    this.updateStrip = undefined
+  }
+
   open(panel: HTMLElement) {
     const l = this.b.lang
     const u = this.b.me()
@@ -253,6 +262,7 @@ export class Shop {
         <div class="mh-filter-title">${icon('shop', 21)}${tx(l, '商店', 'Shop', '商店')}</div>
         <div class="mh-filter-dock">${attributeBar(l)}</div>
       </div>
+      ${liveStats(l, 'shop')}
       <nav>${Object.entries(groups)
         .map(
           ([group, w]) =>
@@ -268,6 +278,26 @@ export class Shop {
       <div class="mh-shop-actions"><button class="mh-order" data-order-toggle="1"></button><button class="mh-trade"></button></div></section>
       <footer><strong>${icon('coin', 18)}<span></span></strong><div>${'<i></i>'.repeat(6)}</div></footer>
     </div>`
+    const strip = panel.querySelector<HTMLElement>('.mh-shop-stats')!
+    strip.addEventListener('wheel', (event) => {
+      if (event.ctrlKey || event.deltaX || strip.scrollWidth <= strip.clientWidth) return
+      event.preventDefault()
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? strip.clientWidth : 1
+      strip.scrollLeft += event.deltaY * scale
+    }, { passive: false })
+    const paint = bindStats(strip)
+    let previous = '', inspected = ''
+    this.updateStrip = (me, id, locked) => {
+      // Ignore gold ticks and movement. Temporary stat changes, recipes,
+      // capped bonuses and a newly opened ARAM window can change the quote.
+      const key = [id, locked, me.level, me.items, me.hats, me.state.shellUses,
+        me.augments, Object.values(me.stats)].join('|')
+      if (key === previous) return
+      previous = key
+      paint(me.stats, id && !locked ? buyDelta(me, id) : undefined)
+      if (inspected !== id) strip.scrollLeft = 0
+      inspected = id
+    }
     this.update(panel)
   }
 
@@ -518,6 +548,7 @@ export class Shop {
     const btn = panel.querySelector<HTMLButtonElement>('.mh-trade')!
     label(panel.querySelector('footer span')!, Math.floor(u.gold))
     const locked = !canShop(this.b.arena, u)
+    this.updateStrip?.(u, selling ? '' : id, locked)
     btn.disabled = locked || (!selling && !q.ok)
     if (this.b.mode === 'aram') {
       const rule = panel.querySelector<HTMLElement>('.mh-shop-rule')!
@@ -608,7 +639,7 @@ export class Shop {
       <header>${this.back.length ? `<button data-parent="1" aria-label="${tx(l, '返回', 'Back')}">${icon('back', 18)}</button>` : ''}
         ${art(id)}<b>${name(l, id)}</b></header>
       ${swapping ? this.swapButtons(u, sale, locked, refund) : ''}
-      <p>${tr(l, it.desc)}</p>
+      ${id === 'cappa' ? `<p class="ui-item-effect">${statText(tr(l, it.desc))}</p>` : itemDetails(items[id], l)}
       ${it.parts.length ? `<div class="mh-branches">${it.parts.map((k) => this.tree(k, parts)).join('')}</div>` : ''}
       ${
         upgrades.length
@@ -620,7 +651,7 @@ export class Shop {
               .join('')}</div>`
           : ''
       }
-      <em>${tr(l, it.flavor)}</em>`
+      <em>${escapeText(tr(l, it.flavor))}</em>`
       details.scrollTop = top
     }
     delete btn.dataset.buy

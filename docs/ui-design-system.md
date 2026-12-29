@@ -109,6 +109,8 @@ Keep the header, tabs and footer in place as the selected pane scrolls. Keep eac
 
 Keep ping, connection state and optional FPS inside one top-right `[data-telemetry]` element under `.mh-root`. Use a compact layout on narrow screens. Moving Death Recap into the ARAM hand must leave the readout in place.
 
+Use `data-stat` and the shared `--ui-stat-*` colors on dark ink or well surfaces for bonuses, filters, skill text and live values. Pair each value with its icon or label. Treat true damage as neutral. Use `statText` only on plain strings so translated text stays escaped. Keep the eight primary stats in two rows above the passive in Skills. Show attacks per second, percentage points and each vamp cap consistently. Put net changes first in the Shop strip and subtract consumed parts. On wide non-touch displays, C toggles the compact sheet and V targets structures. Keep the touch layout free of extra buttons.
+
 ### Battlefield selection
 
 Choose the map, then use `.ui-segmented` in the settings strip to choose how to play. Classic and Duel start on Solo. ARAM starts on Online where available. Show AI difficulty for Solo and Custom and retain the choice across switches. Keep one gold launch button. Online also offers Party as a secondary action. Join by code lives on Home. Left and right arrows move within the focused group. Keep focus on the chosen button after rebuilding the fields.

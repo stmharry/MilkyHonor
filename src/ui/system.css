@@ -34,6 +34,22 @@
   --ui-focus: #92ffed;
   --ui-blue: #8adbff;
   --ui-red: #ffad98;
+  --ui-stat-ink: #04151b;
+  --ui-stat-ad: #ff9642;
+  --ui-stat-apen: #ff6e54;
+  --ui-stat-as: #ffe156;
+  --ui-stat-crit: #ff5e6c;
+  --ui-stat-vamp: #f24c7c;
+  --ui-stat-ap: #b48cff;
+  --ui-stat-mpen: #e08cff;
+  --ui-stat-hp: #4ee38a;
+  --ui-stat-mp: #4bb8ff;
+  --ui-stat-armor: #e8b84b;
+  --ui-stat-mr: #4ce2e8;
+  --ui-stat-haste: #8fd3ff;
+  --ui-stat-ms: #a6f4d8;
+  --ui-stat-tenacity: #c5c8e8;
+  --ui-stat-true: var(--ui-paper);
   --ui-danger-bg: #842e294d;
   --ui-danger-edge: #fe95797a;
   --ui-rarity-common: #c5dbdd;
@@ -86,6 +102,60 @@
   --t: clamp(12px, min(1.24vw, 2.3vh), 23px);
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
+}
+/* Only stat components opt in to color. Results and TV tables also use
+   data-stat for their sortable columns. */
+[data-stat='ad'] { --stat-color: var(--ui-stat-ad); }
+[data-stat='apen'] { --stat-color: var(--ui-stat-apen); }
+[data-stat='as'] { --stat-color: var(--ui-stat-as); }
+[data-stat='crit'] { --stat-color: var(--ui-stat-crit); }
+[data-stat='vamp'] { --stat-color: var(--ui-stat-vamp); }
+[data-stat='ap'] { --stat-color: var(--ui-stat-ap); }
+[data-stat='mpen'] { --stat-color: var(--ui-stat-mpen); }
+[data-stat='hp'] { --stat-color: var(--ui-stat-hp); }
+[data-stat='mp'] { --stat-color: var(--ui-stat-mp); }
+[data-stat='armor'] { --stat-color: var(--ui-stat-armor); }
+[data-stat='mr'] { --stat-color: var(--ui-stat-mr); }
+[data-stat='haste'] { --stat-color: var(--ui-stat-haste); }
+[data-stat='ms'] { --stat-color: var(--ui-stat-ms); }
+[data-stat='tenacity'] { --stat-color: var(--ui-stat-tenacity); }
+[data-stat='true'] { --stat-color: var(--ui-stat-true); }
+:is(.ui-stat-icon, .ui-stat-text, .ui-stat-chip, .mh-stat, .ma-stack, .mh-live-cell)[data-stat] {
+  color: var(--stat-color);
+}
+.ui-stat-icon {
+  flex: none;
+  vertical-align: middle;
+}
+.ui-stat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block: .55em;
+}
+.ui-stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 1.85em;
+  padding: 2px .45em;
+  border-radius: var(--ui-badge-radius);
+  background: var(--ui-stat-ink);
+  box-shadow: inset 0 0 0 1px var(--ui-line);
+  font-size: max(12px, .91em);
+  line-height: 1.3;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+.ui-stat-text {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-stat-ink);
+  border-radius: 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 /* The battle and results retain the field palette underneath open dialogs. */
 :where(body:not([data-page='battle'], [data-page='result']), .ui-modal) {

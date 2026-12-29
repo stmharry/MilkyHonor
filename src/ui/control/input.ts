@@ -7,7 +7,7 @@ export type CastKey = keyof typeof slots | 'spell'
 export type AttackKey = 'attack' | 'last' | 'push'
 export type Key = CastKey | AttackKey | 'active' | 'recall' | 'heal'
 export const keys: Record<Key, string> = {
-  attack:'Space', last:'KeyX', push:'KeyC', q:'KeyQ', e:'KeyE', r:'KeyR',
+  attack:'Space', last:'KeyX', push:'KeyV', q:'KeyQ', e:'KeyE', r:'KeyR',
   recall:'KeyB', heal:'KeyF', spell:'KeyD', active:'KeyG'
 }
 export function commands(mode:Mode) {

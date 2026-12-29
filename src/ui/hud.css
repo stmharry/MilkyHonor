@@ -2097,7 +2097,7 @@
   padding: 0;
   border-radius: 9px;
   border: 1px solid transparent;
-  background: radial-gradient(ellipse, #073346 0%, #071b2430 68%, transparent 72%);
+  background: radial-gradient(ellipse, var(--ui-well) 38%, transparent 72%);
 }
 .mh-attributes svg {
   filter: drop-shadow(0 2px 2px #010b1a);
@@ -2106,8 +2106,8 @@
   opacity: 0.36;
 }
 .mh-market .mh-attributes button[aria-pressed='true'] {
-  background: linear-gradient(#004250, #086b6c);
-  box-shadow: inset 0 0 9px #82f9ce55;
+  background: var(--ui-stat-ink);
+  box-shadow: inset 0 0 0 1px var(--ui-jade);
   border-color: var(--ui-jade);
 }
 .mh-market .mh-attributes button[data-sort]::after {
@@ -2145,8 +2145,7 @@
   justify-content: center;
   gap: 3px;
   padding: 1px 4px;
-  color: #eefbff;
-  background: #031e30b5;
+  background: var(--ui-stat-ink);
   border-radius: 5px;
   white-space: nowrap;
   font-size: max(12px, 0.94em);

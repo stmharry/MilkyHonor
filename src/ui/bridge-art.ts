@@ -67,6 +67,34 @@ function bonusInput(id: Augment, u: Unit) {
   }
 }
 
+// Use the direct gain for a stack, leaving mixed gains like Curse neutral.
+function stackStat(id: Augment, count: number, value: number) {
+  switch (id) {
+    case 'slap':
+    case 'siege':
+    case 'symphony':
+      return value === 1 ? 'ap' : 'ad'
+    case 'duality':
+      return value === 0 ? 'ad' : value === count ? 'ap' : undefined
+    case 'deft':
+      return 'as'
+    case 'tankEngine':
+    case 'vitality':
+      return 'hp'
+    case 'mindMatter':
+      return 'mp'
+    case 'evil':
+    case 'conduit':
+      return 'ap'
+    case 'siphon':
+      return 'crit'
+    case 'scoped':
+      return 'ad'
+    case 'tapDancer':
+      return 'ms'
+  }
+}
+
 function bonus(id: Augment, n: number, value: number, l: Lang) {
   const stat = (amount: number, label: string, suffix = '') => {
     const gain = '+' + Number(amount.toFixed(2)) + suffix
@@ -191,6 +219,13 @@ function paint(node: HTMLElement | null, u: Unit, l: Lang, live: boolean) {
     if (translated || count !== card.count || value !== card.value) {
       const gain = count > 0 ? bonus(id, count, value, l) : ''
       const name = tr(l, augments[id].name)
+      if (gain) {
+        const stat = stackStat(id, count, value)
+        if (counter.dataset.stat !== stat) {
+          if (stat) counter.dataset.stat = stat
+          else delete counter.dataset.stat
+        }
+      }
       if (gain && count !== card.count) {
         const text = '×' + count
         if (!live && counter.textContent?.length !== text.length) {

@@ -22,6 +22,7 @@ import {
   slotNames,
 } from './cosmetics.ts'
 import { icon } from '../ui/icons.ts'
+import { itemDetails } from '../ui/item-details.ts'
 import { rankCrest } from '../ui/rank-crest.ts'
 import { cosmeticIcon, pin, radar, tint } from './graphics.ts'
 import { rewardHint, seasonRewards } from './season-rewards.ts'
@@ -265,6 +266,8 @@ export class Panels {
   }
   render(reset = false) {
     const previous = this.root.querySelector<HTMLElement>('[data-scroll]')?.scrollTop ?? 0
+    // Short phones may scroll the editor itself to reach the catalog.
+    const editorTop = this.root.querySelector('.catalog')?.closest('.surface')?.scrollTop
     const focus = this.root.querySelector<HTMLElement>(':focus')
     const control = focus?.dataset.act
       ? `[data-act="${focus.dataset.act}"]`
@@ -314,6 +317,7 @@ export class Panels {
     this.root.innerHTML = `${stage}<div class="surface">${header}${warning ? `<div class="warning" role="status">${warning}</div>` : ''}${body}</div>`
     if (stage) this.bindStage()
     const scroll = this.root.querySelector<HTMLElement>('[data-scroll]')
+    if (editorTop && scroll) scroll.closest('.surface')!.scrollTop = editorTop
     if (scroll && !reset) scroll.scrollTop = previous
     if (control && this.root.open) {
       const target = this.root.querySelector<HTMLElement>(control)
@@ -569,7 +573,10 @@ export class Panels {
     const detail = `<div class="detail">
         ${picker(t('分類', 'Category', '分类'), 'name="group"', options, this.group)}
         ${shift(-1)}${shift(1)}
-        <div class="scroll" tabindex="0"><strong>${slot + 1} · ${w(chosen.name)}</strong> ${w(chosen.desc)}</div>
+        <div class="scroll" tabindex="0" role="region" aria-labelledby="prep-item-name">
+          <strong id="prep-item-name">${slot + 1} · ${w(chosen.name)}</strong>
+          ${itemDetails(chosen, this.language())}
+        </div>
       </div>`
     // Register the optional Custom button last so editing keeps the same focus target.
     return (

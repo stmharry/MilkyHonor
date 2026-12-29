@@ -200,7 +200,8 @@ On desktop, drag the portrait row, scroll horizontally or use Shift + wheel to b
 | Aim and cast | Drag a skill, release to cast | Hold Q, E or R and move pointer. Shift+W also activates skill 2 | RB, LB or LT and right stick |
 | Cancel | Drag to the cross | Escape | B |
 | Attack | Hold the big sword | Space or right-click target | A or RT |
-| Last hit / push | Small buttons around attack | X / C | X / Y |
+| Last hit / push | Small buttons around attack | X / V | X / Y |
+| Live stats | Tap ⓘ or open the shop | C toggles the compact panel on wide, non-touch displays | Open Skills |
 | Spell | Spell icon | Tap D, or Shift+D while moving. Hold D for rightward movement | D-pad up |
 | Heal / recall / item | Bottom row | F / B / G | D-pad down / left / right |
 | Team signals | Tap the right speech bubble or drag from it. Tap the minimap to mark a location | P, arrows, Enter. Escape closes | |

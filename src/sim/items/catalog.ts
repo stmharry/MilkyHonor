@@ -13,6 +13,8 @@ export interface Item {
   name: Words
   flavor: Words
   desc: Words
+  /** Item and shared rule notes, without the generated bonus lines. */
+  effect?: Words
   group: Group
   price: number
   parts: string[]
@@ -39,22 +41,31 @@ const labels: Record<keyof Bonus, Words> = {
 }
 const percent = new Set(['attackSpeed','crit','critDamage','tenacity','haste','lifesteal','spellVamp','percentPen','percentMagicPen'])
 
+export function itemBonusLines(bonus: Bonus) {
+  return (Object.keys(bonus) as (keyof Bonus)[]).map(key => {
+    const n = bonus[key]!
+    const value = ' +' + (percent.has(key) ? Math.round(n * 100) + '%' : n)
+    const [tw, en, cn] = labels[key]
+    const text: Words = [tw + value, en + value, cn + value]
+    return { key, text }
+  })
+}
+
+function joinLines(lines: Words[]): Words {
+  const join = (lang: number) => lines.map(line => line[lang]).join(' · ')
+  return [join(0), join(1), join(2)]
+}
+
 function category(group: Group) {
   return (id: string, price: number, parts: string[], bonus: Bonus, name: Words, flavor: Words,
           effect?: Words, active = false): Item => {
-    function describe(lang: number) {
-      const lines = (Object.keys(bonus) as (keyof Bonus)[]).map(key => {
-        const n = bonus[key]!
-        return labels[key][lang] + ' +' + (percent.has(key) ? Math.round(n * 100) + '%' : n)
-      })
-      if (effect) lines.push(effect[lang])
-      if (group === 'jungle') lines.push(hunting[lang])
-      if (group === 'support') lines.push(sharing[lang])
-      if (bonus.lifesteal || bonus.spellVamp) lines.push(vamp[lang])
-      return lines.join(' · ')
-    }
+    const stats = itemBonusLines(bonus).map(line => line.text)
+    const notes = effect ? [effect] : []
+    if (group === 'jungle') notes.push(hunting)
+    if (group === 'support') notes.push(sharing)
+    if (bonus.lifesteal || bonus.spellVamp) notes.push(vamp)
     return { id, price, parts, bonus, name, group, flavor, active, color: colors[group],
-      desc: [describe(0),describe(1),describe(2)] }
+      desc: joinLines([...stats, ...notes]), effect: notes.length ? joinLines(notes) : undefined }
   }
 }
 

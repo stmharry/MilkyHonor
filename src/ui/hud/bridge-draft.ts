@@ -7,7 +7,9 @@ import type { Words } from '../../sim/types.ts'
 import { sigil } from '../bridge-art.ts'
 import { glyphs, menuKeys, single, type PadLayout } from '../control/pad.ts'
 import type { PadFrame } from '../control/pad-driver.ts'
+import { statText } from '../stat-text.ts'
 import { extraQuick } from './bridge-quick.ts'
+import { escapeText } from './markup.ts'
 
 // The 320px-high field leaves about two lines below the card name.
 // Keep the full effect on the accessible label even on the smallest phone.
@@ -112,10 +114,11 @@ export class BridgeDraft {
       <div id="ma-options" class="ma-options">${hand.choices
         .map((id, i) => {
           const card = augments[id]
-          const title = tr(l, card.name)
+          const title = escapeText(tr(l, card.name))
           const text = tr(l, card.desc)
-          return `<button type="button" data-augment="${i}" data-hand="${revision}" data-card="${id}" aria-keyshortcuts="${i + 1}" title="${title} · ${text}" aria-label="${title} · ${text}">
-            <kbd>${i + 1}</kbd>${sigil(id)}<b>${title}</b><span>${text}</span><small>${tr(l, quick[id])}</small></button>`
+          const label = `${title} · ${escapeText(text)}`
+          return `<button type="button" data-augment="${i}" data-hand="${revision}" data-card="${id}" aria-keyshortcuts="${i + 1}" title="${label}" aria-label="${label}">
+            <kbd>${i + 1}</kbd>${sigil(id)}<b>${title}</b><span>${statText(text)}</span><small>${statText(tr(l, quick[id]))}</small></button>`
         })
         .join('')}</div>`
     this.buttons = [...this.root.querySelectorAll<HTMLButtonElement>('[data-augment]')]

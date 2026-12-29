@@ -157,7 +157,7 @@
 .ma-options b {
   font-size: 1.12em;
 }
-.ma-options :is(span, small) {
+.ma-options button > :is(span, small) {
   color: #f6faf5;
   font-weight: 550;
 }
@@ -264,7 +264,7 @@
   }
 }
 @media (max-height: 500px), (max-width: 735px) {
-  .ma-options span {
+  .ma-options button > span {
     display: none;
   }
   .ma-options small {

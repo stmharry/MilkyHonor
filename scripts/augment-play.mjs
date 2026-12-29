@@ -85,7 +85,7 @@ async function checkLayout(page, selector, interactive) {
 async function badge(page, container, count) {
   const card = page.locator(container + ' [data-card="evil"]')
   await card
-    .locator('.ma-stack')
+    .locator('.ma-stack[data-stat="ap"]')
     .filter({ hasText: new RegExp('^×' + count + '$') })
     .waitFor()
   for (const attr of ['title', 'aria-label']) {
@@ -166,6 +166,10 @@ await playTest(
     const last = await hand(7, 1, 0)
     assert.equal(new Set([...gold, ...last]).size, 6)
     assert(last.includes('evil'))
+    for (const part of ['span', 'small']) {
+      const text = page.locator(draft + ' [data-card="evil"] > ' + part + ' .ui-stat-text[data-stat="ap"]')
+      assert.match((await text.allTextContents()).join(' '), /\+3 AP/)
+    }
     await page.keyboard.press('4')
     await shot('spent-852')
     await page.keyboard.press(String(last.indexOf('evil') + 1))
@@ -212,6 +216,7 @@ await playTest(
     await tap(board)
     const caption = page.locator('#ma-bonuses')
     await caption.filter({ hasText: /Phenomenal Evil ×2 · \+6 AP/ }).waitFor()
+    assert((await caption.locator('.ui-stat-text[data-stat=ap]').allTextContents()).includes('+6 AP'))
     assert.equal(await page.locator(board).getAttribute('aria-expanded'), 'true')
 
     const tvContext = await newContext(1600, 900, { separateDevice: true })
@@ -229,6 +234,7 @@ await playTest(
       await hit(3)
       await badge(page, board, 3)
       await caption.filter({ hasText: /Phenomenal Evil ×3 · \+9 AP/ }).waitFor()
+      assert((await caption.locator('.ui-stat-text[data-stat=ap]').allTextContents()).includes('+9 AP'))
       await badge(tv, row, 3)
       await shot('scoreboard-852')
       // A second 3D surface can take longer to drain the software rasterizer.
