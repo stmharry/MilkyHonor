@@ -1,0 +1,106 @@
+import{n as e,t}from"./account-BA_oROjs.js";import{Lobby as n,n as r}from"./lobby-CK7d_LhG.js";import{Dn as i,En as a,Lt as o,Rt as s,an as c,fn as l,on as u,sn as d,yt as f,zt as p}from"./index-BmHjFJsb.js";import{l as m,s as h}from"./address-BT1g0TQT.js";import{i as g,r as _,t as v}from"./markup-DOXBTphC.js";import{a as y}from"./catalog-DoekoReD.js";import{c as b,o as x,s as S}from"./profile-BQl1AgJQ.js";import{n as C}from"./season-rewards-DDZ4xeBs.js";import{h as w,m as T}from"./math-YwqO7sxI.js";import{t as ee}from"./bridge-art-BR39tsPN.js";import{t as E}from"./rank-crest-Bj-LOfS4.js";function D(e){let t=document.getElementById(`menu`),n=document.getElementById(`panels`),r=new MutationObserver(i);function i(){r.disconnect();let i=n?.querySelector(`dialog.mh-meta[open]`),a=i?.querySelector(`.surface > header`),o=document.body.dataset.page===`home`&&t?.querySelector(`.home-head`),s=document.body.dataset.page===`battlefields`&&t?.querySelector(`.hub-head`);e.parentElement!==(a||o||s||document.body)&&(a?a.querySelector(`h2`).after(e):o?o.querySelector(`.utility`).before(e):s?s.querySelector(`h1`).after(e):document.body.append(e)),r.observe(document.body,{attributes:!0,attributeFilter:[`data-page`]});for(let e of[t,n,i])e&&r.observe(e,{childList:!0})}return i(),()=>{r.disconnect(),e.remove()}}function O(e){let t=(t,n,r=t)=>i(e.lang,t,n,r),n=e=>e===`ranked`?t(`排位`,`Ranked`):t(`大亂鬥`,`ARAM`,`大乱斗`),r=t(`取消配對`,`Cancel search`,`取消匹配`),a=document.createElement(`div`);a.setAttribute(`data-queue-pill`,``),a.setAttribute(`role`,`group`),a.innerHTML=`<strong></strong><time role="timer"></time>
+    <span>${y(`room`,18)}<b></b></span>
+    <button type="button" data-queue-cancel title="${r}" aria-label="${r}">${y(`close`,17)}</button>`,a.querySelector(`span`).title=t(`排隊人數`,`Players in queue`,`排队人数`);let o=a.querySelector(`time`),s=a.querySelector(`button`);s.onclick=()=>{s.disabled||c||f||(s.disabled=!0,e.cancel())};let c=!1,l,u=0,d,f;function p(){let e=Math.max(0,performance.now()-u);g(o,v(e/1e3)),d=setTimeout(p,1e3-e%1e3)}return{update(r){if(c)return;if(clearTimeout(d),r.type===`queue:found`){l?.(),l=void 0,f?.id===r.matchId?f.update(r):(f?.dispose(),f=k(e,r,n(r.mode)),e.chime());return}f?.dispose(),f=void 0;let i=n(r.mode),o=`${t(`配對中`,`Finding`,`匹配中`)} · ${i}`;a.title=r.priority?`${t(`優先配對`,`Priority queue`,`优先匹配`)} · ${i}`:o,a.setAttribute(`aria-label`,a.title),a.toggleAttribute(`data-priority`,!!r.priority),g(a.querySelector(`strong`),o),g(a.querySelector(`b`),r.count),u=performance.now()-r.elapsedMs,p(),l??=D(a)},dispose(){c||(c=!0,clearTimeout(d),l?.(),f?.dispose())}}}function k(e,t,n){let r=(t,n,r=t)=>i(e.lang,t,n,r),a=document.createElement(`dialog`);a.className=`ui-modal queue-ready`,a.setAttribute(`aria-labelledby`,`queue-title`),a.setAttribute(`aria-describedby`,`queue-count`),a.innerHTML=`<header>
+    <h2 id="queue-title">${r(`配對成功`,`Match found`,`匹配成功`)}</h2>
+    <button type="button" class="ui-close" aria-label="${r(`關閉`,`Close`,`关闭`)}">${y(`close`,20)}</button>
+  </header>
+  <div class="queue-check">
+    <div class="queue-ring" role="timer">
+      <svg viewBox="0 0 120 120" aria-hidden="true" fill="none">
+        <circle cx="60" cy="60" r="57" stroke="var(--ui-rim)" stroke-dasharray="1 5" pathLength="360"/>
+        <circle cx="60" cy="60" r="49" stroke="var(--ui-well)" stroke-width="8"/>
+        <circle class="queue-arc" cx="60" cy="60" r="49" pathLength="12000" stroke-dasharray="12000"
+          transform="rotate(-90 60 60)" stroke="currentColor" stroke-linecap="round" stroke-width="5"/>
+        <circle cx="60" cy="60" r="41" stroke="var(--ui-rule)"/>
+        <path d="M60 0l4 4-4 4-4-4zM60 112l4 4-4 4-4-4z" fill="var(--ui-gold)"/>
+      </svg>
+      <b></b><small>${r(`秒`,`SEC`)}</small>
+    </div>
+    <div class="queue-copy">
+      <strong>${y(t.mode===`ranked`?`ranked`:`duel`,22)}${n} · 5v5</strong>
+      <div class="queue-seats" aria-hidden="true">${`<i></i>`.repeat(t.total)}</div>
+      <p id="queue-count" role="status">${r(`已接受`,`Accepted`)} <b></b></p>
+    </div>
+  </div>
+  <footer>
+    <button type="button" class="ui-btn ui-btn--ghost" data-queue-decline data-back>${r(`拒絕`,`Decline`,`拒绝`)}</button>
+    <button type="button" class="ui-btn ui-btn--hero" data-queue-accept data-confirm autofocus>${y(`check`,20)}<span>${r(`接受`,`Accept`)}</span></button>
+  </footer>`;let o=a.querySelector(`.ui-close`),s=a.querySelector(`[data-queue-accept]`),c=a.querySelector(`[data-queue-decline]`),l=a.querySelector(`.queue-arc`),u=a.querySelector(`.queue-ring b`),d=a.querySelector(`#queue-count b`),f=a.querySelectorAll(`.queue-seats i`),p=1/0,m,h=!1;function _(){let e=Math.max(0,p-performance.now());g(u,Math.ceil(e/1e3)),l.style.strokeDashoffset=String(12e3-e),a.toggleAttribute(`data-urgent`,e<=3e3),e?m=setTimeout(_,Math.min(100,e)):v()}function v(e=!1){h=!0,o.disabled=!0,a.setAttribute(`data-locked`,``),e&&g(s.querySelector(`span`),r(`等待隊友`,`Waiting…`,`等待队友`))}function b(n){!a.open||h||performance.now()>=p||(v(n),e.ready(t.matchId,n))}s.onclick=()=>b(!0),c.onclick=()=>b(!1),o.onclick=()=>b(!1),a.oncancel=e=>{e.preventDefault(),b(!1)},a.onkeydown=e=>{e.repeat&&[`Enter`,` `,`Escape`].includes(e.key)&&e.preventDefault()};function x(e){g(d,`${e.accepted} / ${e.total}`),f.forEach((t,n)=>t.toggleAttribute(`data-ready`,n<e.accepted)),e.ready&&v(!0),p=Math.min(p,performance.now()+e.remainingMs),clearTimeout(m),_()}return x(t),document.body.append(a),a.showModal(),{id:t.matchId,update:x,dispose(){clearTimeout(m),a.close(),a.remove()}}}var A=new Intl.NumberFormat(`en-US`,{style:`percent`,minimumFractionDigits:1,maximumFractionDigits:1});function j({season:e,top:t,me:n},{lang:r,portrait:o}){let s=(e,t,n=e)=>i(r,e,t,n),c=s(`第 ${e} 賽季 · 前 50 名`,`Season ${e} · Top 50`,`第 ${e} 赛季 · 前 50 名`),l=n?`#`+n.position:s(`尚未上榜`,`Unranked`),u=`<div class="ladder-summary">
+    <strong>${y(`ranked`,20)} ${_(c)}</strong>
+    <span>${s(`我的名次`,`Your rank`)} <b>${_(l)}</b></span>
+  </div>`;if(!t.length)return u+`<p class="ladder-state" role="status">
+    ${s(`本賽季還沒有人上榜`,`No ranked games yet this season`,`本赛季还没有人上榜`)}</p>`;function d({position:e,name:t,avatar:i,stars:c,wins:l,losses:u,mvps:d}){let p=[e,c,l,u,d];if(!T.includes(i)||!p.every(e=>Number.isSafeInteger(e)&&e>=0))throw Error(`Invalid ladder row`);let m=_(a(r,f[i].name)),g=h(t),v=g&&!/[@＠]/u.test(g)?_(g):m,y=e===n?.position,C=l+u?A.format(l/(l+u)):`—`;return`<tr${y?` aria-current="true"`:``}>
+      <td><span class="ladder-place" data-place="${e}">${e}</span></td>
+      <th scope="row"><div class="ladder-player">
+        <img src="${_(o(i))}" alt="${m}" draggable="false">
+        <bdi title="${v}">${v}</bdi>${y?`<small>${s(`我`,`You`)}</small>`:``}
+      </div></th>
+      <td>${a(r,S[b(c)])} <b>${x(c)}★</b></td>
+      <td>${C}</td><td>${d}</td>
+    </tr>`}let p=t.slice(0,50),m=n&&!p.some(e=>e.position===n.position);return u+`<div class="ladder-scroll" tabindex="0" role="region" aria-label="${_(c)}">
+    <table aria-label="${_(c)}">
+      <thead><tr>
+        <th scope="col">${s(`名次`,`Rank`)}</th><th scope="col">${s(`玩家`,`Player`)}</th>
+        <th scope="col">${s(`段位`,`Tier`)}</th><th scope="col">${s(`勝率`,`Win rate`,`胜率`)}</th>
+        <th scope="col">MVP</th>
+      </tr></thead>
+      <tbody>${p.map(d).join(``)}</tbody>
+      ${m?`<tfoot>${d(n)}</tfoot>`:``}
+    </table>
+  </div>`}function te(e,t){let{lang:n}=t,r=e.ownerDocument.createElement(`div`);r.className=`season-ladder`,e.replaceChildren(r);let a=!1;async function o(){r.innerHTML=`<p class="ladder-state" role="status">${i(n,`載入天梯榜中…`,`Loading leaderboard…`,`载入天梯榜中…`)}</p>`;try{let e=await t.load();a||(r.innerHTML=j(e,t))}catch{if(a)return;r.innerHTML=`<div class="ladder-state">
+        <p role="alert">${i(n,`無法載入天梯榜`,`Couldn’t load the leaderboard`,`无法载入天梯榜`)}</p>
+        <button type="button" class="ui-btn ui-btn--secondary">${i(n,`重試`,`Retry`,`重试`)}</button>
+      </div>`,r.querySelector(`button`).onclick=o}}return o(),()=>{a=!0,r.remove()}}function M(e,t){if(t&&(!Number.isSafeInteger(t.stars)||t.stars<0||!Number.isInteger(t.protection)||t.protection<0||t.protection>100))throw Error(`Invalid rank`);let n=t?b(t.stars):-1,r=E(n,`rq`);if(!t)return r;let o=x(t.stars),s=i(e,`保星值`,`Star protection`,`保星值`),c=n===S.length-1?y(`star`)+` `+o:Array.from({length:5},(e,t)=>`<i class="${t<o?`lit`:``}">${y(`star`)}</i>`).join(``);return`${r}<h2>${a(e,S[n])}</h2>
+    <strong class="rq-stars" aria-label="${o} ${i(e,`星`,`stars`)}">${c}</strong>
+    <div class="rq-shield">${y(`shield`,17)} ${s} ${t.protection}/100</div>
+    <div class="rq-meter" role="meter" aria-label="${s}" aria-valuemin="0" aria-valuemax="100"
+      aria-valuenow="${t.protection}"><i style="width:${t.protection}%"></i></div>`}function N(e){return y(e===`fill`?`gallery`:e,22)}function ne(e,t){let n=[...w.map(t=>({value:t,label:a(e,o[t]),mark:N(t)})),{value:`fill`,label:i(e,`補位`,`Fill`,`补位`),mark:N(`fill`)}],r=(e,r)=>`<div>
+    <small>${r}</small><i>${N(t[e])}</i>
+    ${c(r,`name="${e}"`,n,t[e])}</div>`;return`<div class="rq-lanes">
+    ${r(`primary`,i(e,`首選分路`,`Primary lane`,`首选分路`))}
+    ${r(`secondary`,i(e,`次選分路`,`Secondary lane`,`次选分路`))}
+  </div>`}function P(e){let{mode:n,lang:r,signedIn:o,authEnabled:c}=e,l=n===`ranked`,f=l&&!o,p=(e,t,n=e)=>i(r,e,t,n),h=l?p(`排位賽 · 第 1 賽季`,`Ranked · Season 1`,`排位赛 · 第 1 赛季`):a(r,s.aram)+` · `+p(`好友組隊`,`Party`,`好友组队`),g=p(`配對`,`Find Match`,`匹配`),v=p(`賽季天梯榜`,`Leaderboard`,`赛季天梯榜`),b=p(`至少兩位真人`,`Wait for another player`,`至少两位真人`),x=p(`組隊碼`,`Party code`,`组队码`),S=p(`開始配對`,`Find Match`,`开始匹配`),w=p(`複製`,`Copy`,`复制`),T=p(`排位練習`,`Ranked practice`,`排位练习`),E={primary:l?e.lane:`fill`,secondary:`fill`,allowBots:!0},D,O=!1,k=!1,A,j,P=document.createElement(`dialog`);P.className=`rq-hub ui-modal`,P.toggleAttribute(`data-guest`,f),P.setAttribute(`aria-label`,h),P.innerHTML=`<header class="rq-top">
+    <h2>${y(l?`ranked`:`room`)}${h}</h2>
+    ${l?`<nav class="ui-tabs-bar" role="tablist" aria-label="${h}">
+      <button id="rq-main" role="tab" aria-selected="true" aria-controls="rq-play">${g}</button>
+      <button id="rq-board" role="tab" aria-selected="false" aria-controls="rq-ladder" tabindex="-1" data-queue-leaderboard>${v}</button>
+    </nav>`:``}
+    <span class="rq-count" role="status">…</span>
+    <button class="ui-btn ui-btn--secondary" data-queue-retry hidden>${p(`重試`,`Retry`,`重试`)}</button>
+    <button class="ui-close" data-dismiss aria-label="${p(`關閉`,`Close`,`关闭`)}">${y(`close`,20)}</button>
+  </header>
+  <div id="rq-play" data-scroll ${l?`role="tabpanel" aria-labelledby="rq-main"`:``}>
+    <aside class="rq-banner">
+      <img src="./art/${l?`classic`:`aram`}.webp" alt="">
+      <div class="rq-medal">${l?M(r):ee()+`<h2>`+a(r,s.aram)+` · 5v5</h2>`}</div>
+    </aside>
+    <section class="rq-panel scroll">
+      <div class="rq-gate" hidden>
+        <h2></h2><p></p>
+        <button class="ui-google-btn" data-queue-login hidden><img src="./google-g.svg" alt="" width="20" height="20">${p(`使用 Google 帳戶登入`,`Sign in with Google`,`使用 Google 账号登录`)}</button>
+      </div>
+      <fieldset class="rq-setup">
+        ${l?ne(r,E):`<h2>${p(`邀請好友`,`Invite friends`,`邀请好友`)}</h2>`}
+        <div class="rq-ai"><div><strong>${b}</strong><small id="rq-ai-hint"></small></div>
+          <div class="ui-segmented">${d(b,`data-queue-humans aria-describedby="rq-ai-hint"`,!1)}</div>
+        </div>
+        <div class="rq-invite">
+          <button class="ui-btn ui-btn--secondary" data-queue-create>${y(`room`,22)}${p(`建立隊伍`,`Create party`,`创建队伍`)}</button>
+          <input type="text" inputmode="numeric" enterkeyhint="go" maxlength="4" autocomplete="off" data-queue-code aria-label="${x}" placeholder="${x}">
+          <button class="ui-btn ui-btn--primary" data-queue-join disabled>${p(`加入`,`Join`)}</button>
+        </div>
+      </fieldset>
+      <div class="rq-party" hidden>
+        <div class="rq-share">${x}<strong></strong><button class="ui-btn ui-btn--ghost" data-queue-copy>${w}</button></div>
+        <div class="rq-roster" aria-live="polite"></div>
+      </div>
+      <p class="rq-error" role="alert" hidden></p>
+      <footer>
+        <button class="ui-btn ui-btn--secondary" data-queue-practice ${l?``:`hidden`}>${T}</button>
+        <button class="ui-btn ui-btn--danger" data-queue-leave hidden>${p(`離開隊伍`,`Leave party`,`离开队伍`)}</button>
+        <button class="ui-btn ui-btn--hero" data-queue-find data-confirm><span>${S}</span></button>
+      </footer>
+      ${l?`<div class="rq-rewards">${f?C(r,void 0,void 0,[]):``}</div>`:``}
+    </section>
+  </div>
+  <div id="rq-ladder" ${l?`role="tabpanel" aria-labelledby="rq-board"`:``} hidden></div>`;let F=e=>P.querySelector(e),I=e=>F(`[data-queue-${e}]`),L=F(`.rq-setup`),R=F(`[data-queue-code]`),z=F(`.rq-error`),B=F(`.rq-gate`),V=I(`find`),H=F(`.rq-count`),U=I(`copy`),W=I(`retry`),G,K,q=``;function re(e){e&&(!G||e.peakStars>G.peakStars)&&(G=e);let n=C(r,G,t.online,t.owned);n!==q&&(F(`.rq-rewards`).innerHTML=n,q=n)}let ie=l&&o?t.subscribe(({user:e})=>{K!==e?.id&&(G=void 0),K=e?.id,re(t.ranked)}):void 0;function J(e){z.textContent=e,z.hidden=!e,e&&!F(`#rq-play`).hidden&&z.scrollIntoView({block:`nearest`})}function Y(){let e=O&&!D;L.hidden=f||e||!!D,L.disabled=k||L.hidden,B.hidden=!f&&!e,B.hidden||(F(`.rq-gate h2`).textContent=e?p(`排位賽進行中`,`Match in progress`,`排位赛进行中`):p(`經典峽谷 · 5v5`,`Ranked 5v5`,`经典峡谷 · 5v5`),F(`.rq-gate p`).textContent=e?p(`隊友在等你。`,`Your team is waiting.`,`队友在等你。`):c?p(`登入後即可組隊參戰，累積賽季星數。`,`Sign in to play with friends and earn season stars.`,`登录后即可组队参战，累积赛季星数。`):p(`此伺服器未開放登入，可先單機練習。`,`Sign-in is unavailable on this server. You can still practice.`,`此服务器未开放登录，可先单机练习。`)),I(`login`).hidden=!f||!c,I(`practice`).hidden=!l||!!D,I(`practice`).disabled=k,I(`leave`).hidden=!D,I(`leave`).disabled=k,F(`.rq-party`).hidden=!D,V.hidden=f,V.disabled=k||D?.leader===!1,V.toggleAttribute(`data-queue-resume`,e),V.toggleAttribute(`data-queue-start`,!!D?.leader),F(`[data-queue-find] span`).textContent=k?p(`連線中…`,`Connecting…`,`连接中…`):e?p(`重連排位賽`,`Reconnect`,`重连排位赛`):D&&!D.leader?p(`等待隊長`,`Waiting for leader`,`等待队长`):S}function ae(){F(`.rq-ai small`).textContent=E.allowBots?p(`等候 15 秒後可單人開局，由 AI 補位`,`After 15 seconds, you can start solo. AI fills the remaining slots.`,`等候 15 秒后可单人开局，由 AI 补位`):p(`等到另一位玩家，其餘由 AI 補位`,`Wait for another player, then AI fills the remaining slots.`,`等到另一位玩家，其余由 AI 补位`)}if(I(`humans`).onchange=()=>{E.allowBots=I(`humans`).getAttribute(`aria-checked`)!==`true`,ae()},ae(),l){let e=e=>F(`[name="${e}"]`);for(let t of[`primary`,`secondary`])e(t).onchange=()=>{let n=t===`primary`?`secondary`:`primary`,r=e(t).value;r!==`fill`&&r===E[n]&&(E[n]=E[t],u(e(n),E[n])),E[t]=r;for(let r of[t,n])e(r).previousElementSibling.innerHTML=N(E[r])}}async function X(){clearTimeout(j),W.hidden=!0;try{if(document.hidden)return;let t=await e.status();if(!P.open)return;H.textContent=t.queues[n]+p(` 人配對中`,` queued`,` 人匹配中`),l&&o&&(O=!!(t.activeMatchCode||t.ranked?.activeMatchCode),F(`.rq-medal`).innerHTML=M(r,t.ranked),re(t.ranked),Y())}catch{if(!P.open)return;H.textContent=p(`無法更新`,`Unavailable`,`无法更新`),W.hidden=!1}finally{P.open&&(j=setTimeout(X,15e3))}}W.onclick=X;let Z=F(`#rq-play`),Q=F(`#rq-ladder`);function $(t){if(t!==Z.hidden){Z.hidden=t,Q.hidden=!t;for(let e of[`rq-main`,`rq-board`]){let n=e===`rq-board`===t,r=F(`#`+e);r.setAttribute(`aria-selected`,String(n)),r.tabIndex=n?0:-1,n&&r.focus()}t?A=te(Q,{lang:r,portrait:e.portrait,load:e.leaderboard}):(A?.(),A=void 0,Q.replaceChildren())}}l&&(F(`#rq-main`).onclick=()=>$(!1),I(`leaderboard`).onclick=()=>$(!0),F(`nav`).onkeydown=e=>{[`ArrowLeft`,`ArrowRight`,`Home`,`End`].includes(e.key)&&(e.preventDefault(),e.stopPropagation(),$(e.key===`Home`?!1:e.key===`End`||!Z.hidden))}),R.oninput=()=>{I(`join`).disabled=!m(R.value)},R.onkeydown=e=>{e.key!==`Enter`||e.isComposing||(e.preventDefault(),I(`join`).click())};let oe=t=>{L.disabled||(J(``),e.party({...E},t))};I(`create`).onclick=()=>oe(),I(`join`).onclick=()=>{m(R.value)&&oe(R.value)},U.hidden=!globalThis.navigator?.clipboard?.writeText,U.onclick=async()=>{if(D)try{await navigator.clipboard.writeText(D.code),U.textContent=p(`已複製`,`Copied`,`已复制`)}catch{U.hidden=!0}},I(`leave`).onclick=()=>{D=void 0,J(``),Y(),I(`create`).focus(),e.cancel()},I(`practice`).onclick=()=>e.practice(),I(`login`).onclick=()=>e.signIn(),V.onclick=()=>{k||f||D?.leader===!1||(J(``),D?e.start():O?e.resume():e.find({...E}))},F(`[data-dismiss]`).onclick=()=>e.close(),P.oncancel=t=>{t.preventDefault(),e.close()},Y(),document.body.append(P),P.showModal();let se=f?I(c?`login`:`practice`):l?V:I(`create`);return se.focus({preventScroll:!0}),se.scrollIntoView({block:`nearest`}),X(),{party(e){if(!P.open||f||e.mode!==n)return;let t=D?.code!==e.code;t&&(U.textContent=w),D=e,k=!1,J(``),F(`.rq-share strong`).textContent=e.code,F(`.rq-roster`).innerHTML=Array.from({length:5},(t,n)=>{let r=e.members[n];return r===void 0?`<div class="rq-vacant" aria-hidden="true">+</div>`:`<div>${y(n?`check`:`ranked`,18)}<bdi>${_(r)}</bdi></div>`}).join(``),Y(),t&&!Z.hidden&&e.leader&&V.focus({preventScroll:!0})},busy(e){k=e,Y()},error(e){k=!1,Y(),J(e)},dispose(){clearTimeout(j),ie?.(),A?.(),P.close(),P.remove()}}}var F={login:[`請先登入 Google`,`Sign in with Google first`,`请先登录 Google`],cooldown:[`請稍候再配對`,`Wait before queuing again`,`请稍候再匹配`],active:[`請先重連進行中的排位賽`,`Rejoin your ranked game first`,`请先重连进行中的排位赛`],party:[`找不到這個隊伍，請確認代碼與模式`,`Check the party code and mode`,`找不到这个队伍，请确认代码与模式`],full:[`隊伍已滿`,`Party full`,`队伍已满`],busy:[`你已在配對或房間中`,`Already in a queue or room`,`你已在匹配或房间中`],declined:[`已拒絕這場對戰`,`Match declined`,`已拒绝这场对战`],expired:[`這場對戰已過期`,`Match offer expired`,`这场对战已过期`],offline:[`無法連線配對，請稍後再試`,`Unable to connect. Try again.`,`无法连线匹配，请稍后再试`]};function I(){let e=`honor-of-milky.queue-tab`;try{let t=sessionStorage.getItem(e);if(t&&/^[0-9a-f]{32}$/.test(t))return t}catch{}let t=Array.from(crypto.getRandomValues(new Uint8Array(16)),e=>e.toString(16).padStart(2,`0`)).join(``);try{sessionStorage.setItem(e,t)}catch{}return t}var L=class{hooks;client;hub;pill;unwatch;url;anonymous;constructor(t){this.hooks=t;let n=e(new URL(location.href));this.url=n?n.replace(/^http/,`ws`)+`/ws`:``}open(e,n=!1,r=!1){if(this.client||this.hub)return this.hooks.toast(a(l.lang,F.busy));let{lang:i}=l,o=this.hooks.lane(),s=t=>({...t,mode:e,pick:this.hooks.pick(e,t.primary===`fill`?o:t.primary)});if(r)return this.connect({type:`queue:resume`});e===`aram`&&!n?this.connect({type:`queue:join`,...s({primary:`fill`,secondary:`fill`,allowBots:!0})}):this.hub=P({mode:e,lang:i,lane:o,portrait:p,signedIn:!!t.state.user,authEnabled:t.state.enabled,status:()=>t.rankedStatus(),leaderboard:()=>t.leaderboard(),signIn:()=>{this.stop(),t.signIn()},practice:()=>{this.stop(),this.hooks.practice()},resume:()=>this.connect({type:`queue:resume`}),find:e=>this.connect({type:`queue:join`,...s(e)}),party:(e,t)=>this.connect({type:`queue:party`,code:t,...s(e)}),start:()=>{document.body.toggleAttribute(`data-queuing`,!0),this.hub?.busy(!0),this.client?.queue({type:`queue:start`})},cancel:()=>this.disconnect(),close:()=>this.stop()})}connect(e){if(this.client)return;if(!this.url)return this.problem(`offline`);if(`pick`in e){e.mode===`aram`&&!t.state.user&&(e.guestKey=this.anonymous??=I());let n=e.pick;n.name=h(n.name)||a(l.lang,f[n.hero].name)}e.type!==`queue:party`&&document.body.toggleAttribute(`data-queuing`,!0),this.hub?.busy(!0);let i=t.state.user?.id,o=new r({waitForScene:!0,status:t=>{o===this.client&&(t===`open`?o.queue(e):t===`closed`&&this.problem(`offline`))},error:()=>{o===this.client&&this.problem(`offline`)},queue:e=>{o===this.client&&this.receive(e)},room:(t,r)=>{if(o!==this.client)return;let i=t.members.find(e=>e.key===r),a=e.type===`queue:resume`?`ranked`:e.mode;if(!i||!t.matchId||t.queue!==a)return this.problem(`offline`);this.client=void 0,this.stop(),this.hooks.enter(n,{client:o,url:this.url,name:i.name,mode:t.mode,code:t.code,matched:{room:t,key:r}})},play:()=>this.problem(`offline`)},this.hooks.check);this.client=o,this.unwatch=t.subscribe(e=>{(e.user?.id!==i||e.phase===`signing-in`)&&this.stop()}),o.connect(this.url)}receive(e){switch(e.type){case`queue:party`:document.body.removeAttribute(`data-queuing`),this.hub?.party(e);break;case`queue:cancelled`:this.disconnect();break;case`queue:error`:return this.problem(e.reason,e.retryMs);case`queue:found`:case`queue:status`:document.body.toggleAttribute(`data-queuing`,!0),this.hub?.dispose(),this.hub=void 0,this.pill??=O({lang:l.lang,cancel:()=>this.stop(),chime:this.hooks.chime,ready:(e,t)=>this.client?.queue({type:`queue:ready`,matchId:e,accept:t})}),this.pill.update(e)}}problem(e,t){this.disconnect();let n=t?Math.ceil(t/1e3):0,r=a(l.lang,F[e])+(n?` · `+n+i(l.lang,` 秒`,`s`):``);this.hub?this.hub.error(r):this.hooks.toast(r),(e===`active`||e===`expired`)&&this.hooks.refresh()}disconnect(){document.body.removeAttribute(`data-queuing`),this.unwatch?.(),this.unwatch=void 0,this.pill?.dispose(),this.pill=void 0;let e=this.client;this.client=void 0,e?.dispose(),this.hub?.busy(!1)}stop(){this.disconnect(),this.hub?.dispose(),this.hub=void 0}};export{L as Matchmaking};
