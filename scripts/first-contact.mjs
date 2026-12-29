@@ -25,6 +25,7 @@ const { version, revision } = JSON.parse(readFileSync('dist/build.json'))
 const entry = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[^"]+?\.js/)?.[0]
 assert(entry)
 mkdirSync(dir, { recursive: true })
+const missingHooks = new Set()
 const script = await build({
   stdin: {
     contents: readFileSync(new URL('./contact-scene.mjs', import.meta.url), 'utf8'),
@@ -40,33 +41,40 @@ const script = await build({
     {
       name: 'constructors',
       setup(build) {
-        build.onLoad({ filter: /\/src\/(?:art\/index|view\/pieces)\.ts$/ }, ({ path }) => {
-          const actor = path.endsWith('index.ts')
-          const name = actor ? 'makeActor' : 'makePiece'
-          const anchor = 'export function ' + name + '('
-          const text = readFileSync(path, 'utf8')
-          assert.ok(text.includes(anchor), path)
-          const wrapper =
-            '\nexport function ' +
-            name +
-            '(...args){window.contactCounts.' +
-            (actor ? 'actor' : 'piece') +
-            '++; const value=construct(...args);' +
-            (actor
-              ? 'const detail=value.detail.bind(value); value.detail=(...a)=>{window.contactCounts.detail++;return detail(...a)};'
-              : '') +
-            'return value}'
-          return { loader: 'ts', contents: text.replace(anchor, 'function construct(') + wrapper }
-        })
+        function probe(filter, name, counter) {
+          missingHooks.add(name)
+          build.onLoad({ filter }, ({ path }) => {
+            const anchor = 'export function ' + name + '('
+            const text = readFileSync(path, 'utf8')
+            assert.ok(text.includes(anchor), path)
+            missingHooks.delete(name)
+            const wrapper = `
+              export function ${name}(...args) {
+                window.${counter}++
+                const value = construct(...args)
+                ${name === 'makeActor' ? 'window.contactActor(value, args[2])' : ''}
+                return value
+              }`
+            return { loader: 'ts', contents: text.replace(anchor, 'function construct(') + wrapper }
+          })
+        }
+        probe(/\/src\/art\/index\.ts$/, 'makeActor', 'contactCounts.actor')
+        probe(/\/src\/view\/pieces\.ts$/, 'makePiece', 'contactCounts.piece')
+        if (!baseline) {
+          // Cover both cached menu geometry and fresh subdivisions.
+          probe(/\/src\/art\/detail\.ts$/, 'showcaseGeometry', 'contactIsolation.showcaseGeometry')
+          probe(/\/src\/art\/showcase-geometry\.ts$/, 'refineShowcase', 'contactIsolation.refinements')
+        }
       },
     },
   ],
 })
+assert.deepEqual([...missingHooks], [], 'Missing constructor probes in battle bundle')
 function stats(rows) {
   const times = rows.map((r) => r.ms).sort((a, b) => a - b)
   const pct = (n) => times[Math.ceil(times.length * n) - 1]
   const totals = Object.fromEntries(
-    ['actor', 'piece', 'detail', 'program', 'buffer', 'texture'].map((k) => [
+    ['actor', 'piece', 'detail', 'program', 'shader', 'buffer', 'texture'].map((k) => [
       k,
       rows.reduce((sum, r) => sum + r[k], 0),
     ]),
@@ -121,6 +129,7 @@ try {
         adapt,
         frames,
         mode,
+        baseline,
         quality: adapt ? 'auto' : process.env.QUALITY || 'detail',
       })
       if (!baseline && !duringGate) {
@@ -129,17 +138,30 @@ try {
       }
       const active = row.rows.filter((r) => !['gate', 'approach'].includes(r.stage))
       const summary = stats(active)
-      const spikes = active.filter((r) => ['contact', 'cross', 'copies', 'return'].includes(r.stage))
+      const spikes = active.filter((r) => ['contact', 'cast', 'cross', 'copies', 'return'].includes(r.stage))
       results.runs.push({ ...row, summary, spikes })
-      console.log(mode, rep, JSON.stringify({ summary, spikes, released: row.released }))
+      const spikeMs = Object.fromEntries(spikes.map((r) => [r.stage, +r.ms.toFixed(2)]))
+      console.log(
+        mode,
+        rep,
+        JSON.stringify({ summary, isolation: row.isolation, spikeMs, released: row.released }),
+      )
       writeFileSync(join(dir, 'first-contact.json'), JSON.stringify(results, null, 2) + '\n')
       assert.equal(row.released.overlays, 0)
       if (!baseline) {
+        assert.equal(row.isolation.fieldPMREM, 1, 'Expected one shared field atlas per surface')
+        assert.equal(row.isolation.otherPMREM, 0, 'Unexpected PMREM generation in battle')
+        assert.equal(row.isolation.showcaseActors, 0, 'Menu actor in battle')
+        assert.equal(row.isolation.showcaseGeometry, 0, 'Requested showcase geometry in battle')
+        assert.equal(row.isolation.refinements, 0, 'Showcase geometry built in battle')
+        assert(row.isolation.rigs >= (mode === 'duel' ? 2 : 10), 'Missing combat rig probes')
+        assert.equal(spikes.find((r) => r.stage === 'cast')?.vao, 0, 'First cast allocated a vertex array')
         assert.equal(row.released.geometries, 0)
         assert(row.released.textures <= 4, 'A match texture survived disposal')
         assert.equal(summary.actor, 0, 'Avatar constructed in combat')
         assert.equal(summary.detail, 0, 'Resampled rig in combat')
-        assert.equal(summary.program, 0, 'A first-use shader compiled in combat')
+        assert.equal(summary.program, 0, 'A shader program was created in combat')
+        assert.equal(summary.shader, 0, 'A shader compiled in combat')
         assert.equal(summary.piece, 0, 'A first-wave piece was constructed in combat')
         assert.equal(summary.buffer, 0, 'A mesh buffer was allocated in combat')
         assert.equal(summary.texture, 0, 'A texture was allocated in combat')

@@ -21,7 +21,7 @@ const fits:Record<HeroId,Fit>={
   powder:{eyes:[.123,2.111,.458],mouth:[2.009,.428],crown:[2.24,.18],collar:[1.68,.37,.4,.055],frame:[.91,2.55,.48,-.36]},
   bean:{eyes:[.331,1.015,.679],mouth:[.862,.681],crown:[1.45,.01],collar:[.815,.742,.684,0],frame:[1,1.76,.14,-.46]},
   sigma:{eyes:[.154,1.962,.47],mouth:[1.798,.461],crown:[2.195,.114],collar:[1.65,.52,.51,.034],frame:[1.16,2.49,.34,-.37]},
-  dog:{eyes:[.206,1.747,.923],mouth:[1.424,.925],crown:[2.018,.52],collar:[1.231,.414,.406,.552],frame:[.72,2.4,.54,.15]},
+  dog:{eyes:[.206,1.747,.914],mouth:[1.433,.977],crown:[2.018,.52],collar:[1.231,.414,.406,.552],frame:[.72,2.4,.54,.15]},
   mai:{eyes:[.22,1.802,1.156],mouth:[1.464,1.516],crown:[2.153,.773],collar:[1.275,.385,.404,.568],frame:[.861,2.77,.484,.06]},
   cat:{eyes:[.34,1.364,.862],mouth:[1.178,.885],crown:[1.67,.31],collar:[1.08,.925,1.075,-.014],frame:[1.055,2.16,.27,-.22]},
   mouse:{eyes:[.216,1.29,.453],mouth:[1.127,.483],crown:[1.632,.03],collar:[.998,.52,.493,.046],frame:[1.09,2.33,.19,-.29]},
@@ -251,6 +251,12 @@ function ornament(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
           scale=.379
           pos.set(.049,capY+.064,capZ)
         }
+        if(hero==='dog'){
+          // The paper spans both moving ears. Seat its brim on a short band.
+          pos.y+=.119
+          m.pillar([0,-.144,0],.323,.36,.286,bronze,24)
+          m.pillar([0,-.057,0],.349,.349,.053,gold,24)
+        }
         rot.z=-.073
         exam(m)
       }else if(item==='boba'){
@@ -274,6 +280,13 @@ function ornament(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
     case 'monocle':
       pos.set(span-(hero==='trickster'?.02:0),eyeY,eyeZ+.009)
       scale=span*(hero==='cat'?.91:1.16)
+      if(hero==='dog'){
+        // The brow recedes above the lid and rolls out towards the ear.
+        // Seat the bezel at the brow and cheek without cutting the lower arc.
+        scale=span*1.02
+        pos.z-=.062
+        rot.set(-.478,.61,0)
+      }
       pieces.monocle(m)
       break
     case 'bandage': {
@@ -339,7 +352,7 @@ function ornament(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
         pieces.wings(m)
       }else{
         const drop=long?.97:Math.min(shoulder*.79,Math.max(shoulder-bottom,.61*width))
-        pieces.cape(m,width,drop,long)
+        pieces.cape(m,width,drop,long,hero==='dog')
       }
       break
     }

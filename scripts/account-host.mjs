@@ -29,10 +29,27 @@ export function accountHost() {
     ],
   ])
   server.off('request', serve)
-  server.on('request', (req, res) => {
+  server.on('request', async (req, res) => {
     const data = fixtures.get(req.url)
-    if (req.method !== 'GET' || !data) return serve.call(server, req, res)
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+    // A signed-in player can equip a preview. Acknowledge the write with
+    // the same fixture that supplied the account on the preceding read.
+    if (
+      req.method === 'PUT' &&
+      req.url === '/api/profile' &&
+      data &&
+      req.headers['x-milky-account'] === data.user.id
+    ) {
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      const { profile, baseRevision } = JSON.parse(Buffer.concat(chunks).toString())
+      if (baseRevision !== data.revision) res.statusCode = 409
+      else {
+        data.profile = profile
+        data.revision++
+        data.updatedAt++
+      }
+    } else if (req.method !== 'GET' || !data) return serve.call(server, req, res)
+    res.writeHead(res.statusCode, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
     res.end(JSON.stringify(data))
   })
   game.signIn = () => {

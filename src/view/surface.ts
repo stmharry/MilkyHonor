@@ -33,6 +33,11 @@ export class Surface {
   }
   private observer = new ResizeObserver(this.invalidate)
   private listeners = new AbortController()
+  // Clients sharing this WebGL context must release their textures, programs
+  // and event handlers before the renderer is torn down on page exit.
+  get lifetime() {
+    return this.listeners.signal
+  }
   low = false
   width = 0
   height = 0
@@ -48,7 +53,7 @@ export class Surface {
     // A target loses its contents on context loss. Regenerate it the
     // next time a battlefield needs reflections.
     canvas.addEventListener(
-      'webglcontextrestored',
+      'webglcontextlost',
       () => {
         this.sky?.dispose()
         this.sky = undefined

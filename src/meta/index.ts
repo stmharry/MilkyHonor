@@ -24,6 +24,8 @@ export class Meta {
       salute(): void
       previewVFX?(): void
       previewRecall?(): void
+      showLook?(host: HTMLElement, id: HeroId, look: Look): void
+      closeLook?(): void
     },
   ) {}
 
@@ -94,17 +96,20 @@ export class Meta {
 
   quickLook(id: HeroId, done: () => void) {
     if (this.drawer || this.panel) return
-    const dialog = quickLook(id, this.lang, this.profile)
+    const stage = document.body.dataset.page === 'lobby' ? this.stageControls : undefined
+    const dialog = quickLook(id, this.lang, this.profile, stage?.showLook?.bind(stage))
     this.drawer = dialog
     dialog.addEventListener('close', () => {
       // A draft or room can leave the screen before the browser dispatches close.
       if (this.drawer !== dialog) return
+      stage?.closeLook?.()
       this.drawer = undefined
       done()
     }, { once: true })
   }
 
   closeLook() {
+    this.stageControls.closeLook?.()
     this.drawer?.close()
     this.drawer = undefined
   }

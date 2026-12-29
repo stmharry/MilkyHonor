@@ -223,6 +223,9 @@ export function dye(mesh: T.SkinnedMesh, skin: Skin, signature?: Signature) {
     } else {
       finish.setXYZ(i, roughness, scatter, polish)
     }
+    // The hound's bib fades into the fur along curved rows shared by the
+    // forelegs and chest. Follow that painted falloff through the new dye.
+    if (role === 'dog' && low > 0.17) tint.lerp(c, smooth(0.17, 0.45, low))
     color.setXYZ(i, tint.r, tint.g, tint.b)
   }
   return { color, finish }

@@ -1,7 +1,41 @@
 import * as T from 'three'
 import { MeshBuilder } from './mesh.ts'
+import { refineShowcase } from './showcase-geometry.ts'
 
 export type Levels={full:T.BufferGeometry; compact:T.BufferGeometry}
+
+// Keep the most recent rest surfaces for a turn back through the carousel.
+// A dye or costume is never part of this cache. Leased actors hold their own
+// buffer views, so eviction is safe even during a transition or a preview.
+const gallery = new Map<T.BufferGeometry, { shape: T.BufferGeometry; bytes: number }>()
+const galleryBudget = 18 * 1024 * 1024
+let retained = 0
+export function clearShowcaseGeometry() {
+  gallery.clear()
+  retained = 0
+}
+
+export function showcaseGeometry(source: T.BufferGeometry) {
+  let entry = gallery.get(source)
+  if (entry) gallery.delete(source)
+  else {
+    const shape = refineShowcase(source)
+    let bytes = shape.index!.array.byteLength
+    for (const a of Object.values(shape.attributes)) bytes += a.array.byteLength
+    for (const channel of Object.values(shape.morphAttributes)) {
+      for (const a of channel ?? []) bytes += a.array.byteLength
+    }
+    entry = { shape, bytes }
+    retained += bytes
+  }
+  gallery.set(source, entry)
+  while (retained > galleryBudget && gallery.size > 1) {
+    const oldest = gallery.keys().next().value!
+    retained -= gallery.get(oldest)!.bytes
+    gallery.delete(oldest)
+  }
+  return entry.shape
+}
 
 /** A reduced triangle list for the same painted and skinned vertices.
  * Leave custom silhouettes, caps and neck seams intact. Only round surfaces

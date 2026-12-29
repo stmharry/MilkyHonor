@@ -13,6 +13,30 @@
   padding: var(--pad-sm);
   overflow: hidden;
 }
+.prompt.quick-look:has(.quick-stage) {
+  width: min(94vw, 58em);
+}
+.quick-look > section:has(.quick-stage) {
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr);
+}
+.quick-stage {
+  grid-row: 1 / -1;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--ui-radius);
+  background: radial-gradient(ellipse at 50% 36%, color-mix(in srgb, var(--ui-jade) 27%, transparent), var(--ui-well));
+  cursor: grab;
+  touch-action: none;
+}
+.quick-stage:active {
+  cursor: grabbing;
+}
+.quick-stage #scene {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
 .quick-look .tabs {
   flex-wrap: wrap;
   gap: 3px;

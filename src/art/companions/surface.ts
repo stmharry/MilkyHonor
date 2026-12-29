@@ -14,7 +14,7 @@ type Panel={start:number;end:number;kind:Surface}
 // Both body rigs use the same packed finish. Unpainted rigs have no buffer
 // (WebGL supplies zeros), and the original frog dyes have no scatter or
 // polish. Keep the material's exact roughness in both cases.
-export function finishShader(shader:Parameters<T.Material['onBeforeCompile']>[0],coverage='1.') {
+export function finishShader(shader:Parameters<T.Material['onBeforeCompile']>[0],coverage='1.',showcase=false) {
   shader.vertexShader='attribute vec3 finish; varying vec3 surface;\n'+shader.vertexShader
     .replace('#include <begin_vertex>','#include <begin_vertex>\nsurface=finish;')
   shader.fragmentShader='varying vec3 surface;\n'+shader.fragmentShader
@@ -27,9 +27,12 @@ export function finishShader(shader:Parameters<T.Material['onBeforeCompile']>[0]
     // this range. Let Three tint the specular lobe and reduce diffuse light.
     .replace('#include <metalnessmap_fragment>',`
       float metalnessFactor=mix(metalness,.92,coverage*smoothstep(.87,.975,surface.z));`)
+  // The showcase uses a real studio environment for polished surfaces.
+  if(showcase)return
+  shader.fragmentShader=shader.fragmentShader
     .replace('#include <opaque_fragment>',`
-      // The gallery has no environment map. Reflect a warm horizon and a
-      // narrow bank of light in the metal before contact and face shading.
+      // Keep the lightweight sky strip on field metal, even on maps
+      // without an environment texture.
       if(metalnessFactor>0.){
         vec3 reflection=reflect(-geometryViewDir,normal);
         float height=dot(reflection,viewMatrix[1].xyz);
@@ -64,7 +67,9 @@ export class Finish {
     material.customProgramCacheKey=()=>marked?'traveller-mark':'traveller'
     material.onBeforeCompile=(shader,renderer)=>{
       base(shader,renderer)
-      finishShader(shader)
+      const showcase=!!material.defines?.SHOWCASE
+      finishShader(shader,'1.',showcase)
+      if(showcase)return
       shader.fragmentShader=shader.fragmentShader
         .replace('#include <opaque_fragment>',`
           vec3 sight=normalize(vViewPosition);

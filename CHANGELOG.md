@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.11.0 · 2026-12-29
+
+- 奶狗四腳站穩，歪頭搖尾巴。轉到側面可以看到新修的鼻尖、笑嘴和耳朵。頭像也換好了。
+- 全部 18 位英雄在大廳、造型間和選角時都有更圓滑的輪廓與柔和棚光。房間裡打開「造型」，也能拖曳轉身試穿。
+- Milky Dog stands on all four paws, tilts his head and wags his tail. Turn him sideways to see the new muzzle, grin and folded ears. His portrait is new too.
+- All 18 heroes get smoother silhouettes and studio lighting on Home, in the Wardrobe and during draft. Open Looks in a room to turn your hero and try on gear.
+- 奶狗四脚站稳，歪头摇尾巴。转到侧面可以看到新修的鼻尖、笑嘴和耳朵。头像也换好了。
+- 全部 18 位英雄在大厅、造型间和选角时都有更圆滑的轮廓与柔和棚光。房间里打开“造型”，也能拖动转身试穿。
+
 ## 2.10.0 · 2026-12-28
 
 - 大亂鬥新增 30 張強化，共 53 張。每局可重抽整手牌兩次，按「重抽」或數字 4，與選英雄的次數分開。

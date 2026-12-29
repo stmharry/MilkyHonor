@@ -12,15 +12,17 @@ type PaintKey = Skin | `${Signature}/${Skin}`
 const paints = new WeakMap<Attribute, Map<PaintKey, ReturnType<typeof dye>>>()
 const active = new WeakMap<T.BufferGeometry, Map<PaintKey, Lease>>()
 
-function paint(mesh: T.SkinnedMesh, key: PaintKey, skin: Skin, signature?: Signature) {
+function paint(mesh: T.SkinnedMesh, key: PaintKey, skin: Skin, signature?: Signature, recentOnly = false) {
   const original = mesh.geometry.attributes.color
   let variants = paints.get(original)
   if (!variants) paints.set(original, (variants = new Map()))
   let pair = variants.get(key)
-  if (!pair) {
-    pair = dye(mesh, skin, signature)
-    variants.set(key, pair)
-  }
+  if (!pair) pair = dye(mesh, skin, signature)
+  else if (recentOnly) variants.delete(key)
+  variants.set(key, pair)
+  // Gallery shapes have separate color attributes. Retain only the current
+  // and previous dyes there, including when comparing two signature looks.
+  if (recentOnly && variants.size > 2) variants.delete(variants.keys().next().value!)
   return pair
 }
 
@@ -31,7 +33,12 @@ function view(a: Attribute) {
   return new T.BufferAttribute(a.array, a.itemSize, a.normalized)
 }
 
-export function acquire(mesh: T.Mesh, skin: Skin = 'classic', signature?: Signature): Lease {
+export function acquire(
+  mesh: T.Mesh,
+  skin: Skin = 'classic',
+  signature?: Signature,
+  recentOnly = false,
+): Lease {
   const source = mesh.geometry
   const key: PaintKey = signature ? `${signature}/${skin}` : skin
   const variants = active.get(source) ?? new Map<PaintKey, Lease>()
@@ -42,7 +49,9 @@ export function acquire(mesh: T.Mesh, skin: Skin = 'classic', signature?: Signat
   }
 
   const geometry = new T.BufferGeometry()
-  const pair = mesh instanceof T.SkinnedMesh ? paint(mesh, key, skin, signature) : undefined
+  // Active duplicates still share a lease. The gallery can try every dye in
+  // succession without retaining a full set of dense paint buffers per hero.
+  const pair = mesh instanceof T.SkinnedMesh ? paint(mesh, key, skin, signature, recentOnly) : undefined
   for (const name in source.attributes) {
     if (pair && (name === 'color' || name === 'finish')) continue
     geometry.setAttribute(name, view(source.attributes[name]))

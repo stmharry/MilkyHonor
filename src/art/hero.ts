@@ -60,7 +60,8 @@ const skinShader = (pink:boolean, contacts:T.Vector3[],gape:{value:number}) => {
     shader.uniforms.gape=gape
     // The bib is painted per fragment below, after vertex colours. Keep
     // its cream edge free of metallic reflection and polished highlights.
-    finishShader(shader,'1.-paper')
+    const showcase=!!mat.defines?.SHOWCASE
+    finishShader(shader,'1.-paper',showcase)
     shader.vertexShader='varying vec3 restPoint;\n'+shader.vertexShader
       .replace('#include <begin_vertex>','#include <begin_vertex>\nrestPoint=position;')
     shader.fragmentShader=`
@@ -90,6 +91,36 @@ const skinShader = (pink:boolean, contacts:T.Vector3[],gape:{value:number}) => {
         float chin=smoothstep(.15,.325,p.z)*(1.-smoothstep(.015,.144,abs(p.y-1.946)));
         diffuseColor.rgb*=1.-.22*socket-${pink?'.196':'vec3(.115,.284,.342)'}*chin;
       `)
+    const face=`
+        float shade=occlusion(contact[0]+vViewPosition,normal,.177)
+          +occlusion(contact[1]+vViewPosition,normal,.153)
+          +occlusion(contact[2]+vViewPosition,normal,.16)
+          +occlusion(contact[3]+vViewPosition,normal,.153);
+        outgoingLight*=1.-min(.6,.62*shade)*vec3(.87,1.,1.);
+        float depth=1.-smoothstep(.001,.165,abs(p.y-1.904));
+        outgoingLight*=1.-.161*depth*smoothstep(.18,.39,p.z);
+        // The line lies on the deforming muzzle. Resolve it in bind space
+        // even when the compact silhouette has fewer rings at this height.
+        float lipY=p.y-${mouthLine(pink)};
+        float lipAA=clamp(.58*fwidth(lipY),.001,.034);
+        if(p.z>.29&&abs(lipY)<.124&&abs(p.x)<.16){
+          float x=p.x/${pink?'.067':'.089'};
+          float halfHeight=gape*sqrt(max(0.,1.-x*x));
+          float lip=abs(lipY+.0028*x*x+.18*(gape-.0054))-halfHeight;
+          float gap=max(lip,(abs(x)-1.)*.072);
+          float line=1.-smoothstep(-lipAA,lipAA,gap);
+          vec3 ink=${pink?'vec3(.048,.009,.014)':'vec3(.044,.015,.006)'};
+          float tongue=(1.-smoothstep(-.007,.005,lipY+.43*gape+.027*x*x))*smoothstep(.013,.041,gape);
+          vec3 interior=mix(ink,vec3(.45,.077,.078),.81*tongue);
+          outgoingLight*=1.-.15*(1.-smoothstep(.002,.019,gap));
+          outgoingLight=mix(outgoingLight,interior+.032*outgoingLight,line);
+        }`
+    if(showcase){
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`${face}
+        #include <opaque_fragment>`)
+      return
+    }
+    shader.fragmentShader=shader.fragmentShader
       // Read the primary light after Three has applied its depth test.
       // A bent wrist should not glow through the shadow of the torso.
       .replace('#include <lights_fragment_begin>',`
@@ -129,30 +160,7 @@ const skinShader = (pink:boolean, contacts:T.Vector3[],gape:{value:number}) => {
         outgoingLight+=diffuseColor.rgb*(${pink?'.113':'.218'}+.21*sky*sky)*glaze;
         outgoingLight+=edgeLight*((.022+.045*sky)*glaze+lightWrap*(.54+.46*glaze));
         outgoingLight+=coverage*edgeLight*(surface.y*lightWrap*.48
-          +surface.z*surface.z*.19*mix(vec3(.75,.87,1.),diffuseColor.rgb,metalnessFactor));
-        float shade=occlusion(contact[0]+vViewPosition,normal,.177)
-          +occlusion(contact[1]+vViewPosition,normal,.153)
-          +occlusion(contact[2]+vViewPosition,normal,.16)
-          +occlusion(contact[3]+vViewPosition,normal,.153);
-        outgoingLight*=1.-min(.6,.62*shade)*vec3(.87,1.,1.);
-        float depth=1.-smoothstep(.001,.165,abs(p.y-1.904));
-        outgoingLight*=1.-.161*depth*smoothstep(.18,.39,p.z);
-        // The line lies on the deforming muzzle. Resolve it in bind space
-        // even when the compact silhouette has fewer rings at this height.
-        float lipY=p.y-${mouthLine(pink)};
-        float lipAA=clamp(.58*fwidth(lipY),.001,.034);
-        if(p.z>.29&&abs(lipY)<.124&&abs(p.x)<.16){
-          float x=p.x/${pink?'.067':'.089'};
-          float halfHeight=gape*sqrt(max(0.,1.-x*x));
-          float lip=abs(lipY+.0028*x*x+.18*(gape-.0054))-halfHeight;
-          float gap=max(lip,(abs(x)-1.)*.072);
-          float line=1.-smoothstep(-lipAA,lipAA,gap);
-          vec3 ink=${pink?'vec3(.048,.009,.014)':'vec3(.044,.015,.006)'};
-          float tongue=(1.-smoothstep(-.007,.005,lipY+.43*gape+.027*x*x))*smoothstep(.013,.041,gape);
-          vec3 interior=mix(ink,vec3(.45,.077,.078),.81*tongue);
-          outgoingLight*=1.-.15*(1.-smoothstep(.002,.019,gap));
-          outgoingLight=mix(outgoingLight,interior+.032*outgoingLight,line);
-        }
+          +surface.z*surface.z*.19*mix(vec3(.75,.87,1.),diffuseColor.rgb,metalnessFactor));${face}
         // Compress direct sun before the display clips the yellow arms and
         // the pale belly. Share part of the curve across all three channels
         // to keep the hue of the skin when one channel reaches white first.
@@ -187,7 +195,7 @@ function cornea(pink:boolean,pupil:T.Vector2) {
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0011,.0022,.0018),pupil);
       `)
       .replace('#include <opaque_fragment>',`
-        outgoingLight*=1.-.63*pupil;
+        ${mat.defines?.SHOWCASE ? '' : 'outgoingLight*=1.-.63*pupil;'}
         #include <opaque_fragment>`)
   }
   mat.customProgramCacheKey=()=>pink?'rose-eyes':'gold-eyes'

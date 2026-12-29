@@ -7,6 +7,8 @@ import { clearRegalia, regalia } from './signatures.ts'
 import { clearCompanionCache } from './companions/rig.ts'
 import { clearForms } from './form.ts'
 import { acquire } from './cache.ts'
+import { clearShowcaseGeometry, showcaseGeometry } from './detail.ts'
+import { finishShowcase } from './showcase-finish.ts'
 import { Hero } from './hero.ts'
 import { companionArt } from './companions.ts'
 
@@ -32,17 +34,20 @@ const bounds = new Map<HeroId,T.Box3>()
 /** Drop CPU templates at surface shutdown. Live actors keep their leases. */
 export function clearActorCache():void {
   bounds.clear()
+  clearShowcaseGeometry()
   clearCompanionCache()
   clearForms()
   clearOrnaments()
   clearRegalia()
 }
 
-export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
+export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=false):Actor {
+  const gallery = detail === 'showcase'
   const rig = hero==='frog'||hero==='powder' ? new Hero(hero==='powder') : companionArt(hero)
   const root = new T.Group()
   root.name = hero
   root.userData.role = hero
+  if (gallery) root.userData.detail = 'showcase'
   root.add(rig.root)
   rig.root.scale.setScalar(stature[hero])
   let box = bounds.get(hero)
@@ -70,8 +75,17 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
   const materials=new Set<T.Material>()
   rig.root.traverse(node=>{
     if(!(node instanceof T.Mesh))return
+    if(gallery) {
+      // Refine the completed bind pose, including eye domes and every
+      // detachable socket. Keep full-template indices for foot support.
+      node.geometry=showcaseGeometry(node.geometry)
+      const lease=node===mesh?acquire(mesh,skin,signature,true):acquire(node)
+      node.geometry=lease.geometry
+      leases.push(lease)
+      finishShowcase(node)
+    }
     for(const material of [node.material].flat())materials.add(material)
-    if(node===mesh)return
+    if(gallery||node===mesh)return
     const lease=acquire(node)
     node.geometry=lease.geometry
     leases.push(lease)
@@ -92,7 +106,7 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
     }
     mesh.geometry=levels[slot]
   }
-  setDetail(compact)
+  if (!gallery) setDetail(detail)
   root.updateMatrixWorld(true)
   let height = box.max.y-box.min.y
   if (accessories.length) {
@@ -104,7 +118,7 @@ export function makeActor(hero:HeroId, look:Look={}, compact=false):Actor {
   return {
     root, height, accessories,
     animate(dt,pose) { if (!disposed) rig.animate(dt,pose) },
-    detail(low) { if (!disposed) setDetail(low) },
+    detail(low) { if (!disposed && !gallery) setDetail(low) },
     dispose() {
       if (disposed) return
       disposed = true

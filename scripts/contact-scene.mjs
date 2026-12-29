@@ -1,5 +1,6 @@
 // This fixture is bundled into the loopback test page only. Battle sees the
 // same team-filtered frames as a player. The world is kept outside its reach.
+import { PMREMGenerator } from 'three'
 import { outfits } from '../src/meta/cosmetics.ts'
 import { Game } from '../src/sim/game.ts'
 import { settle, unit } from '../src/sim/units.ts'
@@ -9,16 +10,40 @@ import { Surface } from '../src/view/surface.ts'
 
 document.getElementById('loading').hidden = true
 document.body.dataset.page = 'battle'
+// Observe the cold surface, preparation, live draws and disposal together.
+// The field builds one shared sky atlas. A studio bake is never expected.
+const isolation = (window.contactIsolation = {
+  fieldPMREM: 0,
+  otherPMREM: 0,
+  showcaseActors: 0,
+  showcaseGeometry: 0,
+  refinements: 0,
+})
+let fieldAtlas
+for (const method of ['fromEquirectangular', 'fromCubemap', 'fromScene']) {
+  const generate = PMREMGenerator.prototype[method]
+  PMREMGenerator.prototype[method] = function (...args) {
+    const field = method === 'fromEquirectangular' && args[0].name === 'Jade valley skylight'
+    if (field) isolation.fieldPMREM++
+    else isolation.otherPMREM++
+    const target = generate.apply(this, args)
+    if (field) fieldAtlas = target.texture
+    return target
+  }
+}
 const surface = new Surface(document.getElementById('scene'))
 const renderer = surface.gl
 const gl = renderer.getContext()
 const pixel = new Uint8Array(4)
-const probes = (window.contactCounts = { actor: 0, piece: 0, detail: 0, program: 0, buffer: 0, texture: 0 })
+const probes = (window.contactCounts = { actor: 0, piece: 0, detail: 0 })
 for (const [method, key] of [
   ['createProgram', 'program'],
+  ['compileShader', 'shader'],
+  ['createVertexArray', 'vao'],
   ['createBuffer', 'buffer'],
   ['createTexture', 'texture'],
 ]) {
+  probes[key] = 0
   const fn = gl[method].bind(gl)
   gl[method] = (...args) => {
     probes[key]++
@@ -33,7 +58,21 @@ const check = (test, msg) => {
   if (!test) throw Error(msg)
 }
 
-window.contact = async function ({ quality, opening, frames, mode, duringGate, adapt }) {
+window.contact = async function ({ quality, opening, frames, mode, duringGate, adapt, baseline }) {
+  const rigs = []
+  window.contactActor = (actor, requested) => {
+    const { root } = actor
+    if (requested === 'showcase' || root.userData.detail === 'showcase') isolation.showcaseActors++
+    if (!baseline) {
+      const body = root.getObjectByProperty('isSkinnedMesh', true)
+      rigs.push({ root, body, geometry: body.geometry })
+    }
+    const detail = actor.detail.bind(actor)
+    actor.detail = (...args) => {
+      probes.detail++
+      return detail(...args)
+    }
+  }
   surface.quality(quality)
   const game = new Game({ mode, players: [], seed: 186 })
   const world = game.world
@@ -58,7 +97,24 @@ window.contact = async function ({ quality, opening, frames, mode, duringGate, a
   const render = async (stage, time) => {
     world.time = time
     world.tick = Math.floor(time * 20)
+    const casting = stage === 'cast'
+    const frog = rivals[0]
+    if (casting) check(game.combat.cast(frog, { type: 'skill', slot: 2, aim: me }), 'Frog ultimate rejected')
     const f = game.view(0)
+    let posed = false
+    if (casting && !baseline) {
+      check(
+        f.events.some((e) => e.type === 'cast' && e.source === frog.id && e.slot === 2 && e.time === time),
+        'First cast missing from player frame',
+      )
+      const actor = battle.actors.active.get(frog.id).actor
+      const animate = actor.animate
+      actor.animate = (dt, pose) => {
+        actor.animate = animate
+        posed = pose.battle && pose.slot === 2 && pose.castAge === 0
+        return animate.call(actor, dt, pose)
+      }
+    }
     const friendsOnly = ['gate', 'approach', 'hidden'].includes(stage)
     const enemies = f.units.filter((u) => u.team === 1 && u.kind === 'hero')
     check(
@@ -122,6 +178,14 @@ window.contact = async function ({ quality, opening, frames, mode, duringGate, a
     fence()
     const fenced = performance.now()
     for (const key in counts) counts[key] = probes[key] - counts[key]
+    if (!baseline) {
+      if (casting) check(posed, 'First cast did not reach the combat rig')
+      check(fieldAtlas && battle.scene.environment === fieldAtlas, 'Wrong field environment at ' + stage)
+      for (const { root, body, geometry } of rigs) {
+        check(root.userData.detail !== 'showcase', 'Showcase rig at ' + stage)
+        check(body.geometry === geometry, 'Combat geometry changed at ' + stage)
+      }
+    }
     const seen = battle.labels.filter((p) => p.u.team === 1 && p.u.kind === 'hero').length
     check(seen === enemies.length, 'Wrong number of visible enemy bars at ' + stage + ': ' + seen)
     for (const enemy of rivals) {
@@ -164,12 +228,10 @@ window.contact = async function ({ quality, opening, frames, mode, duringGate, a
     game.add(u)
   }
   const at = gate + 5.1
-  world.time = at
-  game.event('cast', rivals[0], rivals[0], { slot: 2, tag: rivals[0].hero })
-  rivals[0].lastCastAt = at
-  rivals[0].lastSlot = 2
   const first = Math.floor(frames * 0.18)
   const mirror = Math.floor(frames * 0.32)
+  // Separate first sight from the first skill without adding a render.
+  const stages = { 0: 'contact', 1: 'cast', [first]: 'cross', [mirror]: 'copies' }
   for (let i = 0; i < frames; i++) {
     if (i === first) for (const u of rivals) u.x = cx + 2.1
     if (i === mirror) {
@@ -189,8 +251,7 @@ window.contact = async function ({ quality, opening, frames, mode, duringGate, a
       const one = world.units.find((u) => u.kind === 'clone')
       world.units = world.units.filter((u) => u.kind !== 'clone' || u === one)
     }
-    const stage = i === 0 ? 'contact' : i === first ? 'cross' : i === mirror ? 'copies' : 'fight'
-    await render(stage, at + i / 60)
+    await render(stages[i] ?? 'fight', at + i / 60)
   }
   world.units = world.units.filter((u) => u.kind !== 'clone' && u.id < 9000)
   for (const u of rivals) {
@@ -211,7 +272,9 @@ window.contact = async function ({ quality, opening, frames, mode, duringGate, a
     overlays: document.querySelectorAll('#field-ink').length,
     programs: renderer.info.programs.length,
   }
-  return { mode, quality, setupMs, loading, before, active, released, rows }
+  delete window.contactActor
+  const report = { ...isolation, rigs: rigs.length }
+  return { mode, quality, setupMs, loading, before, active, released, rows, isolation: report }
 }
 window.contactStop = () => {
   const handles = renderer.info.programs.map((p) => p.program)

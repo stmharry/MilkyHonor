@@ -21,6 +21,10 @@ Use case: stylized-concept. Full-bleed, very wide 2.5:1 landscape painting for a
 
 The original 17 actors use the supplied procedural character code. Mai joins them with a 20-bone rig, a painted blaze and a three-joint tail. The gallery and matches use the same skeletons. The roster portraits are WebGL renders of those models. No photographs, adventure props or external game imagery are included.
 
+Home, Wardrobe, draft and the room Looks panel request `makeActor(id, look, 'showcase')`. The gallery splits each triangle of the full mesh into four before fitting the paint, preserving joints, seams and the original contact points. It keeps a bounded cache of rest geometry and two recent dyes per shape. The studio reflection map, lights and paw shadows belong to the gallery scene. Battle actors and their echoes continue to switch between full and compact meshes under the battlefield sky.
+
+Run `npm run test:showcase` for four-angle plates, outfit coverage and repeated roster changes. `npm run test:dog-stage` checks the actual Home turntable, Wardrobe and room preview against a local build. Set `MOBILE_WEBKIT=1` for WebKit. Keep captures local.
+
 - 奶魚 is an upright flippered swimmer with a cream bib and a forked golden tail. 豆奶 has a chestnut bob and a level stainless bowl. 奶茶 laughs over a belly panel and a rim of moving leaves.
 - 奶豆 is a smooth walking orb. 奶屎 has four golden coils and a curved tip. 奶瓶 has a silicone cap and a milk scale.
 - 奶鼠 has a raised fist and a tapered tail. 小奶蛙 has rounded high-stepping feet. 奶雞 uses paddle wings, a broad tail and a flat frog smile.

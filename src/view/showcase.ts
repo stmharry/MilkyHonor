@@ -2,7 +2,9 @@ import * as T from 'three'
 import { makeActor, type Actor, type Pose } from '../art/index.ts'
 import type { HeroId, Look, Recall, Signature } from '../sim/types.ts'
 import type { Pedestal } from './pedestal.ts'
-import { daylight, release, shadowTexture, type Surface } from './surface.ts'
+import { release, type Surface } from './surface.ts'
+import { lightStudio } from './studio.ts'
+import { StudioContact } from './studio-contact.ts'
 const tau = Math.PI * 2
 // Keep the hero near the gallery's 2.7 world units for the skin shader.
 const stageHeight = 3.2
@@ -16,16 +18,8 @@ const homeCameraY = 1.44
 const tilt = Math.atan2(homeCameraY, cameraZ)
 const up = Math.cos(tilt),
   depth = Math.sin(tilt)
-// Curved tails extend past the right shoulder in the original gallery.
-const galleryX: Partial<Record<HeroId, number>> = {
-  fish: -0.32,
-  veil: -0.24,
-  rooster: -0.12,
-  dog: -0.12,
-  mouse: 0.11,
-}
 const homeYaw: Partial<Record<HeroId, number>> = {
-  dog: 0.39,
+  dog: 0.53,
   mai: 0.28,
   sigma: 0.93,
   bean: 0.62,
@@ -54,13 +48,16 @@ for (let i = 0; i < 16; i++) {
 
 // Keep the outside points of each joint, including the moving ears, paws and
 // tail. Skin just these vertices when sampling the mounted hero and look.
-const outlineIndices = new WeakMap<T.BufferGeometry, number[]>()
+// New paint gets independent GPU handles over the same immutable rest
+// positions. Reuse the outline when a player tries the next coating.
+const outlineIndices = new WeakMap<T.TypedArray, number[]>()
 function outline(root: T.Group) {
   const point = new T.Vector3()
   const parts: { mesh: T.Mesh; indices: number[] }[] = []
   root.traverseVisible((mesh) => {
     if (!(mesh instanceof T.Mesh)) return
-    const cached = outlineIndices.get(mesh.geometry)
+    const key = mesh.geometry.attributes.position.array
+    const cached = outlineIndices.get(key)
     if (cached) {
       parts.push({ mesh, indices: cached })
       return
@@ -86,15 +83,15 @@ function outline(root: T.Group) {
       }
     }
     const indices = [...new Set(tips.filter(Number.isFinite))]
-    outlineIndices.set(mesh.geometry, indices)
+    outlineIndices.set(key, indices)
     parts.push({ mesh, indices })
   })
   return parts
 }
 
-// Sample the rig before its first Home paint. Rotation about Y sweeps each
-// point through ±radius horizontally and ±depth * radius vertically.
-function homeEnvelope(actor: Actor, pose: (punch: number) => Pose) {
+// Sample the rig before its first paint. Rotation about Y sweeps each point
+// through ±radius horizontally and, with the Home lens, ±depth * radius up.
+function turnEnvelope(actor: Actor, pose: (punch: number) => Pose) {
   const parts = outline(actor.root)
   const point = new T.Vector3()
   const bounds = new T.Box3()
@@ -247,11 +244,21 @@ function mosaic() {
 
 function podium() {
   const root = new T.Group()
-  const texture = mosaic(),
-    shade = shadowTexture()
-  const gold = new T.MeshStandardMaterial({ color: 0xf0b954, metalness: 0.42, roughness: 0.37 })
-  const ivory = new T.MeshStandardMaterial({ color: 0xffefd5, roughness: 0.76 })
-  const lake = new T.MeshStandardMaterial({ color: 0x176370, roughness: 0.42, metalness: 0.2 })
+  const texture = mosaic()
+  const gold = new T.MeshStandardMaterial({
+    color: 0xf0b954,
+    metalness: 0.42,
+    roughness: 0.37,
+  })
+  const ivory = new T.MeshStandardMaterial({
+    color: 0xffefd5,
+    roughness: 0.76,
+  })
+  const lake = new T.MeshStandardMaterial({
+    color: 0x176370,
+    roughness: 0.42,
+    metalness: 0.2,
+  })
   function layer(r1: number, r2: number, h: number, y: number, m: T.Material) {
     const mesh = new T.Mesh(new T.CylinderGeometry(r1, r2, h, 96, 1, true), m)
     mesh.position.y = y - h / 2
@@ -276,19 +283,11 @@ function podium() {
     b.rotation.y = a
     root.add(b)
   }
-  const shadow = new T.Mesh(
-    new T.PlaneGeometry(2.85, 1.41),
-    new T.MeshBasicMaterial({ map: shade, transparent: true, opacity: 0.67, depthWrite: false }),
-  )
-  shadow.position.set(0.13, 0.006, 0.03)
-  shadow.rotation.x = -Math.PI / 2
-  root.add(shadow)
   return {
     root,
     dispose() {
       release(root)
       texture.dispose()
-      shade.dispose()
     },
   }
 }
@@ -298,6 +297,8 @@ export class Showcase {
   private scene = new T.Scene()
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 45)
   private dais = podium()
+  private clearLights?: () => void
+  private contact?: StudioContact
   private actor?: Actor
   private id: HeroId = 'frog'
   private stamp = ''
@@ -308,16 +309,28 @@ export class Showcase {
   private recall: Recall = 'classic'
   private yaw = 0.22
   private throwSpeed = 0
-  private pointer?: { id: number; x: number; start: number; y: number; turned: boolean }
+  private pointer?: {
+    owner: HTMLElement
+    id: number
+    x: number
+    start: number
+    y: number
+    turned: boolean
+  }
   private listeners = new AbortController()
   private time = 0
   private strike = -10
   private dirty = true
   private onScreen = false
   private anchor: HTMLElement
+  private drawer?: {
+    host: HTMLElement
+    origin: Comment
+    events: AbortController
+  }
   private observer: ResizeObserver
   private heroGroup = new T.Group()
-  private envelope?: ReturnType<typeof homeEnvelope>
+  private envelope?: ReturnType<typeof turnEnvelope>
   private homeWidth = 0
   private homeScale = 1
   private reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -329,18 +342,46 @@ export class Showcase {
     anchor: HTMLElement,
   ) {
     this.anchor = anchor
-    daylight(this.scene, true)
     this.scene.add(this.dais.root, this.heroGroup)
     this.observer = new ResizeObserver(() => this.reframe())
     this.observer.observe(anchor)
     const { signal } = this.listeners
+    surface.lifetime.addEventListener('abort', () => this.dispose(), {
+      signal,
+    })
+    surface.gl.domElement.addEventListener(
+      'webglcontextlost',
+      () => {
+        // Detach Three's old GPU disposal listeners before the renderer
+        // recreates its context. Keep the rig, pose, leases and CPU arrays
+        // in place so the next draw can upload the same outfit and tile.
+        this.clearLights?.()
+        this.clearLights = undefined
+        this.scene.traverse((node) => {
+          if (!(node instanceof T.Mesh)) return
+          if (node instanceof T.SkinnedMesh) node.skeleton.dispose()
+          if (node instanceof T.InstancedMesh) node.dispose()
+          node.geometry.dispose()
+          for (const material of [node.material].flat()) {
+            if (material instanceof T.MeshBasicMaterial) material.map?.dispose()
+            material.dispose()
+          }
+        })
+        this.reframe()
+      },
+      { signal },
+    )
+    this.bindTurntable(anchor, signal)
+  }
+  private bindTurntable(anchor: HTMLElement, signal: AbortSignal) {
     const cancel = () => {
-      if (!this.pointer) return
+      if (this.pointer?.owner !== anchor) return
       const { id } = this.pointer
       this.pointer = undefined
       this.throwSpeed = 0
       if (anchor.hasPointerCapture(id)) anchor.releasePointerCapture(id)
     }
+    signal.addEventListener('abort', cancel, { once: true })
     window.addEventListener('blur', cancel, { signal })
     window.addEventListener('resize', cancel, { signal })
     window.addEventListener('pointerdown', cancel, { capture: true, signal })
@@ -348,7 +389,14 @@ export class Showcase {
       'pointerdown',
       (e) => {
         if (!e.isPrimary || e.button !== 0) return
-        this.pointer = { id: e.pointerId, x: e.clientX, start: e.clientX, y: e.clientY, turned: false }
+        this.pointer = {
+          owner: anchor,
+          id: e.pointerId,
+          x: e.clientX,
+          start: e.clientX,
+          y: e.clientY,
+          turned: false,
+        }
         this.throwSpeed = 0
         anchor.setPointerCapture(e.pointerId)
       },
@@ -376,10 +424,7 @@ export class Showcase {
       'pointerup',
       (e) => {
         if (e.pointerId !== this.pointer?.id) return
-        if (
-          !this.pointer.turned &&
-          Math.hypot(e.clientX - this.pointer.start, e.clientY - this.pointer.y) < 6
-        )
+        if (!this.pointer.turned && Math.hypot(e.clientX - this.pointer.start, e.clientY - this.pointer.y) < 6)
           this.salute()
         this.pointer = undefined
       },
@@ -393,6 +438,28 @@ export class Showcase {
         },
         { signal },
       )
+  }
+  // The lobby is entirely DOM until the local player opens Looks. Borrow
+  // the existing canvas inside the modal so the live preview is in the top
+  // layer too. No second GL context or per-frame GPU readback.
+  showLook(host: HTMLElement, id: HeroId, look: Look) {
+    if (this.drawer?.host !== host) {
+      this.closeLook()
+      const canvas = this.surface.gl.domElement
+      const origin = document.createComment('gallery')
+      const events = new AbortController()
+      canvas.before(origin)
+      host.append(canvas)
+      this.drawer = { host, origin, events }
+      this.observer.observe(host)
+      this.bindTurntable(host, events.signal)
+    }
+    this.show(id, look)
+  }
+  closeLook() {
+    if (!this.drawer) return
+    this.hide()
+    this.surface.gl.clear()
   }
   salute() {
     this.strike = this.time
@@ -413,12 +480,17 @@ export class Showcase {
       this.loadingEffects = true
       // Load the brushes only when the Wardrobe first opens. Retain a tap
       // made before the module arrives, using the most recent selection.
-      void import('./pedestal.ts').then(({ Pedestal }) => {
-        this.loadingEffects = false
-        if (this.listeners.signal.aborted || document.body.dataset.page !== 'wardrobe') return
-        this.pedestal = new Pedestal(this.scene)
-        this.preview()
-      }, () => { this.loadingEffects = false })
+      void import('./pedestal.ts').then(
+        ({ Pedestal }) => {
+          this.loadingEffects = false
+          if (this.listeners.signal.aborted || document.body.dataset.page !== 'wardrobe') return
+          this.pedestal = new Pedestal(this.scene)
+          this.preview()
+        },
+        () => {
+          this.loadingEffects = false
+        },
+      )
       return
     }
     if (!this.cue) return
@@ -471,15 +543,23 @@ export class Showcase {
     this.onScreen = true
     this.dirty = true
     const page = document.body.dataset.page
-    const seatedCape = page === 'home' && look.back === 'cape' && (id === 'dog' || id === 'mai')
-    const stamp = [id, look.skin ?? 'classic', look.signature, look.head, look.face, look.back, seatedCape].join('|')
+    const seatedCape = page === 'home' && look.back === 'cape' && id === 'mai'
+    const stamp = [
+      id,
+      look.skin ?? 'classic',
+      look.signature,
+      look.head,
+      look.face,
+      look.back,
+      page === 'home',
+    ].join('|')
     const recall = look.recall ?? 'classic'
     if (page !== 'wardrobe' || recall !== this.recall || stamp !== this.stamp) this.stopPreview()
     this.signature = look.signature
     this.recall = recall
     if (page === 'wardrobe') this.preview()
     if (stamp === this.stamp) return
-    const keepAngle = this.id === id && page === 'wardrobe'
+    const keepAngle = this.actor && this.id === id && (page === 'wardrobe' || this.drawer)
     this.direction = page === 'home' && this.id !== id && !this.reduced.matches ? Math.sign(direction) : 0
     this.dissolve()
     this.entry = this.time
@@ -487,37 +567,47 @@ export class Showcase {
     this.stamp = stamp
     this.actor?.dispose()
     this.id = id
-    const actor = (this.actor = makeActor(id, look))
-    // The dogs sit upright on Home. Raise the clasp on the broader back
-    // and shorten the drape so the hem clears the podium and hind paws.
+    const actor = (this.actor = makeActor(id, look, 'showcase'))
+    // Only Mai sits on Home. Milky Dog keeps all four paws on the tile.
     if (seatedCape) {
       const cape = actor.accessories.find((piece) => piece.name === 'cape')!
-      if (id === 'dog') cape.position.y += 0.115
       cape.scale.set(1, 0.6, 0.83)
     }
-    if (!keepAngle) this.yaw = page === 'home' ? (homeYaw[id] ?? 0.18) : id === 'sigma' ? -0.22 : 0.18
+    if (!keepAngle)
+      this.yaw = page === 'home' || id === 'dog' ? (homeYaw[id] ?? 0.18) : id === 'sigma' ? -0.22 : 0.18
     this.throwSpeed = 0
     this.strike = -10
     for (let i = 0; i < 28; i++) actor.animate(1 / 30, this.pose(0, page === 'home'))
     actor.root.updateMatrixWorld(true)
-    const size = new T.Box3().setFromObject(actor.root, true).getSize(new T.Vector3())
+    const box = new T.Box3()
+    const point = new T.Vector3()
+    for (const { mesh, indices } of outline(actor.root)) {
+      for (const i of indices)
+        box.expandByPoint(mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld))
+    }
+    const size = box.getSize(point)
     const factor = Math.min(2.7 / actor.height, 3.18 / Math.max(size.x, size.z * 0.94))
     actor.root.scale.setScalar(factor)
     this.heroGroup.add(actor.root)
+    this.contact ??= new StudioContact(this.scene)
+    this.contact.set(actor)
   }
-  // All dimensions are fractions of the Home stage height. Resizing only
-  // refits the cached envelope, even in the middle of a spin or salute.
-  private homeStage(width: number) {
-    this.homeWidth = width
+  // Fit once in rest space. Resizing reuses the same center and reach,
+  // even in the middle of a spin or salute.
+  private turnBounds() {
     const actor = this.actor!
     if (!this.envelope) {
       this.heroGroup.rotation.y = 0
       actor.root.position.set(0, 0, 0)
       this.heroGroup.updateMatrixWorld(true)
-      this.envelope = homeEnvelope(actor, (punch) => this.pose(punch))
+      this.envelope = turnEnvelope(actor, (punch) => this.pose(punch))
+      actor.root.position.copy(this.envelope.pivot).negate()
     }
-    const { pivot, radius, idle, salute, below } = this.envelope
-    actor.root.position.copy(pivot).negate()
+    return this.envelope
+  }
+  private homeStage(width: number) {
+    this.homeWidth = width
+    const { radius, idle, salute, below } = this.turnBounds()
     const paws = this.id === 'cat' ? 1.16 : this.id === 'dog' || this.id === 'mai' ? 1.05 : 0.7
     const diameter = Math.max(paws, Math.min((2 * radius) / idle, 1))
     const rim = Math.min(width * 0.96, diameter) / 4.26
@@ -556,10 +646,25 @@ export class Showcase {
     this.heroGroup.position.x = this.direction * slide * Math.min(this.homeWidth, 1) * 0.065 * stageHeight
   }
   hide() {
+    if (this.drawer) {
+      this.drawer.events.abort()
+      this.observer.unobserve(this.drawer.host)
+      this.drawer.origin.replaceWith(this.surface.gl.domElement)
+      this.drawer = undefined
+    }
     this.endFade?.()
     this.stopPreview()
     this.onScreen = false
     this.direction = 0
+    this.stamp = ''
+    this.envelope = undefined
+    this.homeWidth = 0
+    this.actor?.dispose()
+    this.actor = undefined
+    this.contact?.dispose()
+    this.contact = undefined
+    this.clearLights?.()
+    this.clearLights = undefined
   }
   reframe() {
     this.endFade?.()
@@ -571,13 +676,7 @@ export class Showcase {
     const reach = home ? 0.36 : 1
     return {
       turntable: home,
-      stance: punch
-        ? 'walk'
-        : id === 'frog' || id === 'sigma'
-          ? 'ponder'
-          : id === 'powder'
-            ? 'proud'
-            : 'walk',
+      stance: punch ? 'walk' : id === 'frog' || id === 'sigma' ? 'ponder' : id === 'powder' ? 'proud' : 'walk',
       halt: id === 'sigma' ? punch : 0,
       punch: id === 'sigma' ? 0 : punch * reach,
       swing: punch * (home ? (id === 'sigma' ? 0 : 0.26) : 0.5),
@@ -590,7 +689,8 @@ export class Showcase {
     if (!this.actor || !this.onScreen) return
     const { width: w, height: h } = this.surface
     if (this.dirty) {
-      const r = this.anchor.getBoundingClientRect()
+      const target = this.drawer?.host ?? this.anchor
+      const r = target.getBoundingClientRect()
       if (!r.width || !r.height) return
       const page = document.body.dataset.page
       this.heroGroup.scale.setScalar(1)
@@ -601,18 +701,20 @@ export class Showcase {
         feet = r.top + r.height * this.homeStage(r.width / r.height)
       } else {
         this.homeWidth = this.direction = 0
-        this.actor.root.position.set(galleryX[this.id] ?? 0, 0, 0)
+        const { radius } = this.turnBounds()
         // Portrait Wardrobe includes the entire plinth. Draft and landscape
         // still anchor the feet at the bottom of the drag target.
-        const fullStage = h > w && page === 'wardrobe'
-        px = fullStage ? Math.min(r.height / 5.1, r.width / 4.4) : Math.min(r.height / 2.7, r.width / 3.2)
-        this.dais.root.scale.setScalar(
-          Number(getComputedStyle(this.anchor).getPropertyValue('--rim-scale')) || 1,
+        const fullStage = this.drawer || (h > w && page === 'wardrobe')
+        px = Math.min(
+          r.height / (fullStage ? 5.1 : 2.7),
+          r.width / (fullStage ? 4.4 : 3.2),
+          (r.width * 0.477) / radius,
         )
+        this.dais.root.scale.setScalar(Number(getComputedStyle(target).getPropertyValue('--rim-scale')) || 1)
         feet = fullStage ? r.top + r.height / 2 + 0.52 * px : r.bottom
       }
-      const row = feet - h * 0.5
-      const col = r.left + r.width * 0.5 - w * 0.5
+      const row = feet - (this.drawer ? r.top + r.height * 0.5 : h * 0.5)
+      const col = this.drawer ? 0 : r.left + r.width * 0.5 - w * 0.5
       const c = this.camera
       c.left = (-w * 0.5 - col) / px
       c.right = (w * 0.5 - col) / px
@@ -623,6 +725,7 @@ export class Showcase {
       c.updateProjectionMatrix()
       this.dirty = false
     }
+    this.clearLights ??= lightStudio(this.scene, this.surface.gl)
     this.time += dt
     if (!this.pointer) {
       this.yaw += dt * this.throwSpeed
@@ -634,15 +737,15 @@ export class Showcase {
     this.actor.animate(dt, pose)
     if (this.direction) this.slideHome()
     this.heroGroup.position.y = (pose.air ?? 0) * (this.homeWidth ? homeLift * stageHeight : 0.33)
+    this.contact?.draw()
     this.pedestal?.draw(this.time, this.reduced.matches)
     this.surface.gl.render(this.scene, this.camera)
   }
   dispose() {
-    this.endFade?.()
+    if (this.listeners.signal.aborted) return
+    this.hide()
     this.listeners.abort()
     this.observer.disconnect()
-    this.envelope = undefined
-    this.actor?.dispose()
     this.pedestal?.dispose()
     this.dais.dispose()
   }

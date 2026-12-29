@@ -31,7 +31,12 @@ function outfitIcons(look: Look) {
 
 // Keep the underlying draft mounted. Only the Apply gesture may persist a change,
 // and it can only equip pieces already unlocked in the full wardrobe.
-export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
+export function quickLook(
+  hero: HeroId,
+  lang: Lang,
+  profile: Profile,
+  preview?: (host: HTMLElement, id: HeroId, look: Look) => void,
+) {
   let look = copyLook(profile.loadout(hero))
   const title = tr(lang, heroes[hero].name) + ' · ' + tx(lang, '造型', 'Looks')
   const signature = signatureOf(hero)
@@ -42,6 +47,7 @@ export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
   const dialog = promptBox(
     title,
     `
+    ${preview ? `<div class="quick-stage" role="img" aria-label="${title}"></div>` : ''}
     <nav class="tabs ui-segmented" aria-label="${title}">${tabs}</nav>
     <div class="quick-pieces" role="group" data-scroll></div>
     <footer>
@@ -51,6 +57,7 @@ export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
     'quick-look',
   )
   dialog.dataset.quickLook = ''
+  const stage = preview && dialog.querySelector<HTMLElement>('.quick-stage')
   const shelf = dialog.querySelector<HTMLElement>('.quick-pieces')!
   const summary = dialog.querySelector<HTMLElement>('.quick-current')!
   const buttons = dialog.querySelectorAll<HTMLButtonElement>('[data-look-slot]')
@@ -72,6 +79,7 @@ export function quickLook(hero: HeroId, lang: Lang, profile: Profile) {
     shelf.classList.toggle('quick-sets', tab === 'presets')
     const choices: { button: HTMLButtonElement; selected: () => boolean }[] = []
     function refresh() {
+      if (stage) preview?.(stage, hero, look)
       for (const { button, selected } of choices) button.setAttribute('aria-pressed', String(selected()))
       apply.disabled = !owns(profile.save.owned, look)
       summary.innerHTML = outfitIcons(look)

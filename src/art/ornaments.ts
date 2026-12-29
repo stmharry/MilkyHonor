@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { mix, TAU } from './math.ts'
+import { mix, smooth, TAU } from './math.ts'
 import type { MeshBuilder, Point } from './mesh.ts'
 
 const { sin, cos, PI } = Math
@@ -174,7 +174,7 @@ export function bowtie(m: MeshBuilder) {
 
 // Two faces of a pleated mantle, joined at the selvedges. The bright piping
 // uses linear vertex colours so it also shines in the shared field material.
-export function cape(m: MeshBuilder, width: number, drop: number, long: boolean) {
+export function cape(m: MeshBuilder, width: number, drop: number, long: boolean, split = false) {
   const cyan=new T.Color(.05,2.8,3.7), pink=new T.Color(3.3,.07,1.3)
   const edge=20
   const cloth=(x:number,t:number,side:number):Point=>{
@@ -184,8 +184,11 @@ export function cape(m: MeshBuilder, width: number, drop: number, long: boolean)
     // On four legs the centre panel follows the spine before falling
     // past the rump. Let the outside folds hang over the flanks.
     if(long){
-      const drape=mix(t**4,1,x**4)
-      return [x*width*flare,-drop*hem*drape-fold,-1.44*t-.11*t*t+fold*.34]
+      // On Dog leave the middle of the saddle open around the waving
+      // tail. The two longer corners fall to either side of the haunches.
+      const trail=split?t*mix(.58,1,smooth(.24,.8,Math.abs(x))):t
+      const drape=mix(trail**4,1,x**4)
+      return [x*width*flare,-drop*hem*drape-fold,-1.44*trail-.11*trail*trail+fold*.34]
     }
     return [x*width*flare,-drop*hem,-width*.634*t+fold]
   }
