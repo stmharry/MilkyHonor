@@ -1,6 +1,7 @@
 // SHOTS sets the local evidence directory. Pass hero ids for a focused check.
+// SCULPT=1 mounts local GLBs. MOBILE_WEBKIT=1 selects WebKit in either mode.
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import sharp from 'sharp'
@@ -8,6 +9,7 @@ import { webkit } from 'playwright'
 import { browser } from './browser.mjs'
 
 const ids = process.argv.slice(2)
+const sculpt = process.env.SCULPT === '1'
 const out = process.env.SHOTS || 'test-results/showcase'
 mkdirSync(out, { recursive: true })
 const bundle = await build({
@@ -26,6 +28,7 @@ const b =
     : await browser()
 try {
   const errors = []
+  const fetched = new Set()
   const page = await b.newPage({ viewport: { width: 400, height: 390 } })
   page.on('pageerror', (err) => errors.push(err.message))
   page.on('console', (entry) => {
@@ -34,8 +37,32 @@ try {
       errors.push(entry.text().slice(-350))
     }
   })
+  if (sculpt) {
+    const site = 'http://localhost/'
+    // Leave the GLB's in-memory blob: images to WebKit. Only network
+    // requests belong to this fixture.
+    await page.route(/^https?:\/\//, (route) => {
+      const url = new URL(route.request().url())
+      if (url.href === site)
+        return route.fulfill({
+          contentType: 'text/html',
+          body: '<!doctype html><link rel="icon" href="data:,"><body>',
+        })
+      const model = /^\/models\/showcase\/([a-z]+)\.glb$/.exec(url.pathname)
+      if (url.origin === 'http://localhost' && model) {
+        const path = ['public', 'dist'].map((dir) => join(dir, url.pathname)).find(existsSync)
+        if (path) {
+          fetched.add(model[1])
+          return route.fulfill({ path, contentType: 'model/gltf-binary' })
+        }
+      }
+      errors.push('Missing model or unexpected request ' + url.href)
+      return route.abort()
+    })
+    await page.goto(site)
+  }
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
-  const series = await page.evaluate((ids) => window.exposures.series(ids, !!ids.length), ids)
+  const series = await page.evaluate((ids) => window.exposures.series(ids), ids)
   const results = []
   for (const row of series) {
     const { name, info, png } = await page.evaluate((options) => window.exposures.sheet(options), row)
@@ -57,8 +84,10 @@ try {
   writeFileSync(join(out, 'showcase.json'), JSON.stringify({ results, readings, recovery, ...end }, null, 2))
   assert.deepEqual(errors, [])
   if (!ids.length) assert.equal(end.seen.length, 18)
+  else assert.deepEqual(new Set(end.seen), new Set(ids))
+  if (sculpt) assert.deepEqual(fetched, new Set(end.seen), 'GLB requests')
   assert.deepEqual(
-    results.flatMap((r) => r.info).filter((r) => r.fit < 0),
+    results.flatMap((r) => r.info).filter((r) => !Number.isFinite(r.fit) || r.fit < 0),
     [],
     'clipped turn',
   )

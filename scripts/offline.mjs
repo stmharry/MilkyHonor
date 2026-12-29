@@ -6,9 +6,11 @@ import coreMusic from '../src/view/core-music.json' with { type: 'json' }
 import {hasHeroVoice} from '../src/art/voices.ts'
 const core = new Set([...coreMusic,...Object.keys(endings), 'sfx-sprite'].map((id) => 'audio/' + id + '.mp3'))
 const hash = (data) => createHash('sha256').update(data).digest('hex')
+const onDemand = (path) =>
+  /^models\/showcase\/[a-z]+\.glb$/.test(path) || (/^audio\/[^/]+\.mp3$/.test(path) && !core.has(path))
 const asset = (path, bytes) => ({
   path, bytes: bytes.length, sha256: hash(bytes),
-  ...(/^audio\/[^/]+\.mp3$/.test(path) && !core.has(path) ? {optional:true} : {}),
+  ...(onDemand(path) ? { optional: true } : {}),
 })
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
 let revision

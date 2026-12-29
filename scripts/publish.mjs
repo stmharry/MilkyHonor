@@ -38,6 +38,13 @@ const expectedIcons = [
   ['maskable-512.png', 512, 'maskable'],
 ]
 const expectedInstall = new Set(['manifest.webmanifest', 'google-g.svg', ...expectedIcons.map(([path]) => path)])
+// Every committed showcase must ship, even though installation skips them.
+const expectedModels = new Set(
+  git('ls-files', '--', 'public/models/showcase/*.glb')
+    .split('\n')
+    .filter(Boolean)
+    .map((path) => path.slice('public/'.length)),
+)
 const allowed = new Set([
   '.nojekyll',
   'index.html',
@@ -47,11 +54,12 @@ const allowed = new Set([
   'sw.js',
   'voices/bank.bin',
 ])
-for (const { path, sha256 } of build.assets) {
+for (const { path, sha256, optional } of build.assets) {
   if (
     !allowed.has(path) &&
     !expectedInstall.delete(path) &&
     !expectedAudio.delete(path) &&
+    !(optional === true && /^models\/showcase\/[a-z]+\.glb$/.test(path) && expectedModels.delete(path)) &&
     !/^(assets\/[\w.-]+\.(?:css|js)|art\/(?:cloudrise|duel|classic|aram)\.webp|portraits\/[a-z]+\.webp|fonts\/[\w-]+\.(?:woff2|txt))$/.test(
       path,
     )
@@ -61,6 +69,7 @@ for (const { path, sha256 } of build.assets) {
   allowed.add(path)
 }
 if (expectedAudio.size) throw Error('Missing audio ' + [...expectedAudio].join(', '))
+if (expectedModels.size) throw Error('Missing showcase models ' + [...expectedModels].join(', '))
 if (expectedInstall.size) throw Error('Missing install assets ' + [...expectedInstall].join(', '))
 for (const path of readdirSync('dist', { recursive: true })) {
   const stat = lstatSync('dist/' + path)

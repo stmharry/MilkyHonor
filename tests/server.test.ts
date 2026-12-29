@@ -73,6 +73,24 @@ test('LAN discovery and health reflect the served build without caching HTML or 
   assert.equal(marker.status,200)
 })
 
+test('LAN serves binary showcase models only at lowercase hero paths',async t=>{
+  const dist=await mkdtemp(join(tmpdir(),'milky-models-'))
+  t.after(()=>rm(dist,{recursive:true,force:true}))
+  await mkdir(join(dist,'models/showcase'),{recursive:true})
+  const bytes=Buffer.from([0x67,0x6c,0x54,0x46,0,0xff])
+  const path='models/showcase/mai.glb'
+  await writeFile(join(dist,path),bytes)
+  const url='http://'+await listen(t,dist)+'/'
+  const res=await fetch(url+path+'?release=fixture')
+  assert.equal(res.status,200)
+  assert.equal(res.headers.get('content-type'),'model/gltf-binary')
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()),bytes)
+  for(const other of ['mai.glb','models/mai.glb','models/showcase/Mai.glb','models/showcase/mai-2.glb']) {
+    await writeFile(join(dist,other),bytes)
+    assert.equal((await fetch(url+other)).status,404,other)
+  }
+})
+
 test('static site, health, allowed methods, malformed paths and symlink escapes',async t=>{
   const scratch=await mkdtemp(join(tmpdir(),'milky-static-'))
   t.after(()=>rm(scratch,{recursive:true,force:true}))

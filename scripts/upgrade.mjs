@@ -24,7 +24,7 @@ const kept = new Set(next.assets.filter(file =>
   old.assets.some(a => a.path === file.path && a.sha256 === file.sha256 && !a.optional)
 ).map(file => file.path))
 const redownloaded = new Set()
-const optional = next.assets.filter(a=>a.optional)
+const optional = next.assets.filter(a=>a.optional && a.path.startsWith('audio/'))
 // Users upgrading from an all-offline release already have some extended
 // tracks. Later releases should carry only tracks that were really heard.
 const heard = old.assets.find(a=>a.optional && optional.some(f=>f.path===a.path && f.sha256===a.sha256))
@@ -46,6 +46,7 @@ const types = {
   '.webp': 'image/webp',
   '.mp3': 'audio/mpeg',
   '.bin': 'application/octet-stream',
+  '.glb': 'model/gltf-binary',
   '.webmanifest': 'application/manifest+json',
 }
 let folder = before

@@ -6,9 +6,9 @@ import { join } from 'node:path'
 const webkitBlock =
   /^Refused to load https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+ because it does not appear in the script-src directive of the Content Security Policy\.$/
 const chromiumBlock =
-  /^Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+' violates the following Content Security Policy directive: "script-src 'self'"/
+  /^Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+' violates the following Content Security Policy directive: "script-src 'self'(?: 'wasm-unsafe-eval')?"/
 
-// Chromium can still report navigator.onLine during a simulated outage.
+// The app may still probe its account API during a simulated outage.
 // Allow one unavailable account check only while this page boots offline.
 const offlineBoots = new WeakSet()
 export async function reloadOffline(page, ready) {
@@ -41,7 +41,8 @@ export function watchBrowser(page, site, errors) {
     if (entry.type() !== 'error') return
     const message = entry.text()
     if (
-      message === 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED' &&
+      (message === 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED' ||
+        message === 'Failed to load resource: WebKit encountered an internal error') &&
       entry.location().url === origin + '/auth/status' &&
       offlineBoots.delete(page)
     ) {

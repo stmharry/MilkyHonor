@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.11.0",
+  "version": "2.12.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -124,10 +124,14 @@
     "test:pads": "node --import tsx scripts/pads.mjs",
     "test:charts": "node --import tsx scripts/charts.mjs",
     "test:mai": "node --import tsx scripts/mai-views.mjs",
-    "test:first-cast": "node --import tsx scripts/first-cast.mjs"
+    "test:first-cast": "node --import tsx scripts/first-cast.mjs",
+    "sculpt": "node --import tsx scripts/sculpt.mjs",
+    "test:sculpt": "SCULPT=1 node --import tsx scripts/showcase.mjs",
+    "test:sculpt-play": "node --import tsx scripts/sculpt-play.mjs"
   },
   "dependencies": {
     "jose": "6.3.1",
+    "meshoptimizer": "1.1.1",
     "msedge-tts": "2.1.1",
     "opencc-js": "1.4.2",
     "three": "0.188.0",

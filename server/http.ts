@@ -26,7 +26,7 @@ import { acceptsGzip, StaticCache } from './static-cache.ts'
 
 export { allowedHost, allowedOrigin, clientIp } from './access.ts'
 
-const csp = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' http: https: ws: wss:"
+const csp = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' http: https: ws: wss:"
 const permissions = 'camera=(), microphone=(), geolocation=(), payment=()'
 const hsts = 'max-age=31536000; includeSubDomains'
 
@@ -54,6 +54,7 @@ const mime = new Map(
     '.ico': 'image/x-icon',
     '.webp': 'image/webp',
     '.avif': 'image/avif',
+    '.glb': 'model/gltf-binary',
     '.mp3': 'audio/mpeg',
     '.bin': 'application/octet-stream',
     '.ogg': 'audio/ogg',
@@ -208,9 +209,11 @@ async function serve(
   }
   if (path === '/') path = '/index.html'
   if (path === '/build.json' || path === '/version.json') res.setHeader('Cache-Control', 'no-store')
-  const type = mime.get(extname(path))
+  const extension = extname(path)
+  const type = mime.get(extension)
   if (
     !type ||
+    (extension === '.glb' && !/^\/models\/showcase\/[a-z]+\.glb$/.test(path)) ||
     !path.startsWith('/') ||
     /[\\\0]/.test(path) ||
     path

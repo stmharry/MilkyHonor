@@ -2,7 +2,11 @@
 const inventory = __INVENTORY__
 const scope = self.registration.scope
 const prefix = 'milky-honor/' + scope + '/'
-const name = prefix + inventory.revision + '-' + inventory.fingerprint
+const release = inventory.revision + '-' + inventory.fingerprint
+const name = prefix + release
+const modelPrefix = 'milky-honor-models/' + scope + '/'
+const modelCache = modelPrefix + release
+const models = new Map()
 // Build paths are literal filenames relative to the registration directory.
 // Append only whole, unescaped segments so a key cannot change origin or scope.
 const safePath = (path) =>
@@ -14,6 +18,13 @@ for (const file of inventory.assets) {
   if (!safePath(file.path)) throw Error('Invalid offline asset path')
   if (networkOnly.test(file.path)) continue
   const address = scope + file.path
+  // Keep large models out of install, reuse checks and optional song carryover.
+  if (file.path.startsWith('models/') || /\.glb$/i.test(file.path)) {
+    if (!/^models\/showcase\/[a-z]+\.glb$/.test(file.path) || file.optional !== true)
+      throw Error('Invalid offline asset path')
+    models.set(address, file)
+    continue
+  }
   accepted.set(address, file)
   if (file.optional) songs.set(address, file)
 }
@@ -44,8 +55,10 @@ async function prune(activate) {
   }
   // Only activation may sweep all owned caches. On ordinary navigation a
   // newer release may still be installing in an unclaimed cache.
-  for (const key of activate ? await caches.keys() : stale)
+  for (const key of activate ? await caches.keys() : stale) {
     if (key.startsWith(prefix) && !held.has(key)) await caches.delete(key)
+    if (activate && key.startsWith(modelPrefix) && key !== modelCache) await caches.delete(key)
+  }
 }
 async function pin(id) {
   const pins = await caches.open(tabs)
@@ -138,6 +151,64 @@ function fetchAsset(address, cache, signal) {
     cache,
     signal,
   })
+}
+function modelResponse(bytes) {
+  return new Response(bytes, { headers: {
+    'Content-Type': 'model/gltf-binary',
+    'Content-Length': String(bytes.byteLength),
+  } })
+}
+let modelWrites = Promise.resolve()
+function storeModel(cache, address, bytes) {
+  // Downloads run in parallel. Only eviction and insertion share a queue.
+  // A blocked write must not prevent the next one or a verified online view.
+  modelWrites = modelWrites.then(async () => {
+    const oldest = await cache.keys()
+    if (!oldest.some((entry) => entry.url === address))
+      while (oldest.length >= 6) await cache.delete(oldest.shift())
+    await cache.put(address, modelResponse(bytes))
+  }).catch(() => {})
+  return modelWrites
+}
+async function loadModel(address) {
+  const file = models.get(address)
+  const cache = await caches.open(modelCache).catch(() => null)
+  const saved = await cache?.match(address).catch(() => null)
+  if (saved) {
+    try {
+      if (saved.status !== 200 || saved.redirected) throw Error('Invalid cached model')
+      const bytes = await saved.arrayBuffer()
+      await verify(file, bytes)
+      return bytes
+    } catch {
+      await cache.delete(address).catch(() => {})
+    }
+  }
+  // A disconnected device may still report online. No cached copy and no
+  // network is an ordinary absence of optional detail. Keep bad responses,
+  // corrupt bytes and retired client requests on the error path.
+  const response = await fetchAsset(address, 'no-store').catch(() => null)
+  if (!response && !saved) return
+  if (response?.status !== 200 || response.redirected) throw Error('Unavailable ' + file.path)
+  const bytes = await response.arrayBuffer()
+  await verify(file, bytes)
+  if (cache) await storeModel(cache, address, bytes)
+  return bytes
+}
+async function readModel(address, id) {
+  try {
+    // A tab pinned to retired code cannot verify a new model at the same URL.
+    const pin = id && await (await caches.match(tabKey(id), { cacheName: tabs }))?.text()
+    if (pin && pin !== name) throw Error('Stale model request')
+    if (!pending.has(address))
+      pending.set(address, loadModel(address).finally(() => pending.delete(address)))
+    const bytes = await pending.get(address)
+    return bytes
+      ? modelResponse(bytes)
+      : new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+  } catch {
+    return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+  }
 }
 // A cache is a source of candidate bytes, never proof of their identity.
 // On an update, reuse only complete responses whose decoded body matches
@@ -301,6 +372,16 @@ self.addEventListener('activate', (event) =>
   ),
 )
 self.addEventListener('message', (e) => {
+  // The first menu can finish its GET before this worker controls it.
+  // Recheck those bytes against our own inventory even on a trusted origin.
+  if (e.data?.type === 'sculpt' && models.has(e.data.url) && e.source?.id) {
+    const { url, bytes } = e.data
+    const file = models.get(url)
+    if (bytes instanceof ArrayBuffer && bytes.byteLength === file.bytes)
+      e.waitUntil(verify(file, bytes)
+        .then(() => caches.open(modelCache))
+        .then((cache) => storeModel(cache, url, bytes)).catch(() => {}))
+  }
   // Playback can precede the first install on a slow connection.
   if (e.data?.type === 'heard' && songs.has(e.data.url) && e.source?.id) {
     const {url,bytes} = e.data
@@ -366,7 +447,8 @@ self.addEventListener('fetch', (event) => {
     // Captive portals and offline browser contexts can still report online.
     // Never serve stale availability or a cached list of private room codes.
     event.respondWith(fetch(request).catch(() => new Response(null, { status: 204 })))
-  } else if (accepted.has(address)) event.respondWith(read(request, address))
+  } else if (models.has(request.url)) event.respondWith(readModel(request.url, event.clientId))
+  else if (accepted.has(address)) event.respondWith(read(request, address))
   else if (event.clientId) {
     const path = address.slice(scope.length)
     if (/^(assets|art|audio|portraits|voices|fonts)\//.test(path) && safePath(path))

@@ -5,6 +5,7 @@ import type { Pedestal } from './pedestal.ts'
 import { release, type Surface } from './surface.ts'
 import { lightStudio } from './studio.ts'
 import { StudioContact } from './studio-contact.ts'
+import type { Sculpture } from './sculpt.ts'
 const tau = Math.PI * 2
 // Keep the hero near the gallery's 2.7 world units for the skin shader.
 const stageHeight = 3.2
@@ -300,6 +301,8 @@ export class Showcase {
   private clearLights?: () => void
   private contact?: StudioContact
   private actor?: Actor
+  private request?: AbortController
+  private sculpture?: Sculpture
   private id: HeroId = 'frog'
   private stamp = ''
   private pedestal?: Pedestal
@@ -357,6 +360,7 @@ export class Showcase {
         // in place so the next draw can upload the same outfit and tile.
         this.clearLights?.()
         this.clearLights = undefined
+        this.sculpture?.resetTextures()
         this.scene.traverse((node) => {
           if (!(node instanceof T.Mesh)) return
           if (node instanceof T.SkinnedMesh) node.skeleton.dispose()
@@ -565,6 +569,8 @@ export class Showcase {
     this.entry = this.time
     this.envelope = undefined
     this.stamp = stamp
+    if (this.id === id) this.sculpture?.undress()
+    else this.leaveSculpt()
     this.actor?.dispose()
     this.id = id
     const actor = (this.actor = makeActor(id, look, 'showcase'))
@@ -591,6 +597,41 @@ export class Showcase {
     this.heroGroup.add(actor.root)
     this.contact ??= new StudioContact(this.scene)
     this.contact.set(actor)
+    // A new outfit on a resident sculpture can reuse its maps immediately.
+    this.sculpture?.dress(actor, true)
+  }
+  private leaveSculpt() {
+    this.request?.abort()
+    this.request = undefined
+    this.sculpture?.dispose()
+    this.sculpture = undefined
+  }
+  private async requestSculpt() {
+    const controller = (this.request = new AbortController())
+    const { signal } = controller
+    const id = this.id
+    const timeout = setTimeout(() => controller.abort(), 15_000)
+    try {
+      const { loadSculpt } = await import('./sculpt.ts')
+      if (signal.aborted) return
+      const sculpture = await loadSculpt(id, signal)
+      if (!sculpture) return
+      if (signal.aborted || !this.actor) {
+        sculpture.dispose()
+        return
+      }
+      this.sculpture = sculpture
+      sculpture.dress(this.actor, this.reduced.matches)
+    } catch {
+      // Optional detail may be unavailable offline or during a release.
+      // Keep the first render intact. Do not retry on every animation tick.
+      if (!signal.aborted) {
+        this.sculpture?.dispose()
+        this.sculpture = undefined
+      }
+    } finally {
+      clearTimeout(timeout)
+    }
   }
   // Fit once in rest space. Resizing reuses the same center and reach,
   // even in the middle of a spin or salute.
@@ -659,6 +700,7 @@ export class Showcase {
     this.stamp = ''
     this.envelope = undefined
     this.homeWidth = 0
+    this.leaveSculpt()
     this.actor?.dispose()
     this.actor = undefined
     this.contact?.dispose()
@@ -735,11 +777,13 @@ export class Showcase {
     const elapsed = this.time - this.strike
     const pose = this.pose(elapsed > 0.42 ? 0 : Math.sin((elapsed / 0.42) * Math.PI))
     this.actor.animate(dt, pose)
+    this.sculpture?.step(dt)
     if (this.direction) this.slideHome()
     this.heroGroup.position.y = (pose.air ?? 0) * (this.homeWidth ? homeLift * stageHeight : 0.33)
     this.contact?.draw()
     this.pedestal?.draw(this.time, this.reduced.matches)
     this.surface.gl.render(this.scene, this.camera)
+    if (!this.request && /^https?:$/.test(location.protocol)) void this.requestSculpt()
   }
   dispose() {
     if (this.listeners.signal.aborted) return

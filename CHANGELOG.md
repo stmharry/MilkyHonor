@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.12.0 · 2026-12-29
+
+- 大廳、造型間、選角和房間試穿都能看見 18 位英雄的細雕模型。轉轉奶狗，看看耳朵的摺痕和胸前那撮毛。
+- 英雄一登場就能轉身、試穿。細節在背景載入，最多離線保留六款。對戰沿用原本的輕量模型。
+- All 18 heroes have sculpted models on Home, in the Wardrobe, during draft and in room previews. Turn Milky Dog to see his folded ears and the curl in his chest fur.
+- Spin and dress a hero immediately while finer details load. Up to six sculptures stay available offline. Matches keep their lightweight models.
+- 大厅、造型间、选角和房间试穿都能看见 18 位英雄的精雕模型。转转奶狗，看看耳朵的褶皱和胸前那撮毛。
+- 英雄一登场就能转身、试穿。细节在后台加载，最多离线保留六款。对战沿用原来的轻量模型。
+
 ## 2.11.0 · 2026-12-29
 
 - 奶狗四腳站穩，歪頭搖尾巴。轉到側面可以看到新修的鼻尖、笑嘴和耳朵。頭像也換好了。

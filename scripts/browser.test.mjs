@@ -38,10 +38,18 @@ test('only one local account probe may miss during an intentional offline boot',
     assert.equal(errors.length, 5)
   }
   await reloadOffline(page, async () => {})
+  const webkitOffline = 'Failed to load resource: WebKit encountered an internal error'
+  page.reload = async () => {
+    report(page, webkitOffline, origin + '/models/showcase/mai.glb')
+    report(page, webkitOffline, url)
+    report(page, webkitOffline, url)
+  }
+  await reloadOffline(page, async () => {})
+  assert.deepEqual(errors.slice(5), [webkitOffline, webkitOffline])
   page.reload = async () => { throw new Error('Navigation failed') }
   await assert.rejects(reloadOffline(page, async () => {}), /Navigation failed/)
   report(page, message, url)
-  assert.equal(errors.length, 6)
+  assert.equal(errors.length, 8)
 })
 
 test('the two Pages CSP messages identify a blocked CDN beacon', (t) => {

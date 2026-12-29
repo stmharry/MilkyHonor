@@ -27,7 +27,7 @@ function observeHome() {
       const page = document.body.dataset.page
       if (detail.environment?.name === 'Showcase reflections') {
         const hero = detail.getObjectByName('dog')
-        if (hero?.userData.detail === 'showcase') {
+        if (hero?.userData.detail === 'showcase' && hero.userData.sculpted) {
           window.lastGallery = page
           if (page === 'lobby') window.lobbyYaw = hero.parent.rotation.y
         }
@@ -57,6 +57,8 @@ function inspectDog(expected) {
   const actor = window.actor()
   const root = actor.children[0]
   const mesh = root.getObjectByProperty('isSkinnedMesh', true)
+  if (!mesh.geometry.userData.sculpted || !mesh.material.normalMap?.image?.width)
+    throw Error('Expected the loaded Milky Dog body and normal map')
   const pieces = []
   root.traverseVisible((node) => {
     if (node.isMesh && node !== mesh) pieces.push(node.name)
@@ -186,6 +188,7 @@ await playTest(
               innerHeight === h &&
               window.homeCamera &&
               actor?.children[0].name === 'dog' &&
+              actor.children[0].userData.sculpted &&
               actor.position.y === 0
             )
           },

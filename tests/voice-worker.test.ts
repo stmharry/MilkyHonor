@@ -69,16 +69,17 @@ function worker(dist: string, source: string, saved = new Map<string, Response>(
         stores.get(name)?.clear()
         return stores.delete(name)
       },
-      open: (name: string) => {
+      open: async (name: string) => {
         const entries = stores.get(name) ?? (name === current ? saved : new Map<string, Response>())
         stores.set(name, entries)
         return {
           keys: () => [...entries.keys()].map((url) => new Request(url)),
           put: async (url: string, response: Response) => {
+            if (url.endsWith('.glb')) await setImmediate() // Let concurrent evictions overlap.
             if (url !== omit) entries.set(url, response)
           },
-          delete: (request: Request | string) => entries.delete(key(request)),
-          match: (request: Request | string) => entries.get(key(request))?.clone(),
+          delete: async (request: Request | string) => entries.delete(key(request)),
+          match: async (request: Request | string) => entries.get(key(request))?.clone(),
         }
       },
     },
@@ -121,17 +122,20 @@ const root = 'https://example.test/'
 const entry = 'assets/index-aB_1-2.js'
 const routes = ['lan', 'tts', 'history', 'history/game.json', 'leaderboard', 'ws', 'health', 'build.json']
 
-function site(t: TestContext) {
+function site(t: TestContext, optional: string[] = []) {
   const dist = mkdtempSync(join(tmpdir(), 'scope-worker-'))
   t.after(() => rmSync(dist, { recursive: true, force: true }))
   const files = [
     'index.html', 'play.html', entry, 'assets/index-cD_3-4.css', 'manifest.webmanifest',
     'app-192.png', 'app-512.png', 'maskable-512.png', 'portraits/frog.webp', 'fonts/Daybreak.woff2',
   ]
-  const assets = [...files, 'version.json'].map((path) => {
+  const assets = [...files, 'version.json', ...optional].map((path) => {
     mkdirSync(dirname(join(dist, path)), { recursive: true })
     writeFileSync(join(dist, path), path)
-    return { path, bytes: path.length, sha256: createHash('sha256').update(path).digest('hex') }
+    return {
+      path, bytes: path.length, sha256: createHash('sha256').update(path).digest('hex'),
+      ...(optional.includes(path) ? { optional: true } : {}),
+    }
   })
   const build = { version: 'test', revision: 'revision', fingerprint: 'fixture', assets }
   writeFileSync(join(dist, 'build.json'), JSON.stringify(build))
@@ -149,6 +153,159 @@ test('inventory keys must be literal relative paths before installation starts',
     './index.html', '../index.html', 'assets//app.js', 'assets\\app.js', 'assets%2Fapp.js',
     'index.html?room=0123', 'index.html#top',
   ]) assert.throws(() => worker(dist, source(path)), /Invalid offline asset path/, path)
+})
+
+const showcase = (hero: string) => 'models/showcase/' + hero + '.glb'
+const frog = showcase('frog')
+const modelPrefix = 'milky-honor-models/' + scope + '/'
+
+test('showcase models require literal optional inventory entries and exact in-scope GETs', async t => {
+  const { dist, source, files } = site(t, [frog])
+  for (const path of [showcase('Frog'), showcase('frog2'), showcase('a/b'), showcase('%66rog'), 'models/frog.glb'])
+    assert.throws(() => worker(dist, source().replace(frog, path)), /Invalid offline asset path/)
+  assert.throws(() => worker(dist, source(showcase('mai'))), /Invalid offline asset path/)
+  const totals: number[] = []
+  const clients = {
+    matchAll: async () => [{ url: scope, postMessage: ({ total }: { total: number }) => totals.push(total) }],
+  }
+  const sw = worker(dist, source(), new Map(), { clients })
+  await sw.installed
+  await setImmediate()
+  assert.deepEqual([...new Set(totals)], [files.length + 1])
+  assert(!sw.downloads.includes(frog))
+  assert(![...sw.stores.keys()].some(key => key.startsWith(modelPrefix)))
+  for (const url of [
+    root + frog, 'https://other.test/MilkyHonor/' + frog, scope + frog + '?v=1',
+    scope + showcase('mai'), scope + showcase('%66rog'), scope + showcase('frog%2fmai'),
+  ]) assert.equal(sw.handle(new Request(url)), undefined)
+  assert.equal(sw.handle(new Request(scope + frog, { method: 'POST' })), undefined)
+  assert.equal(sw.heard(frog, new TextEncoder().encode(frog).buffer), undefined)
+})
+
+test('pre-claim gallery downloads need the exact model URL and digest and share one cache limit', async t => {
+  const paths = ['frog', 'mai', 'sigma', 'veil', 'little', 'powder', 'rabbit'].map(showcase)
+  const { dist, source, build } = site(t, paths)
+  const sw = worker(dist, source())
+  await sw.installed
+  const key = modelPrefix + build.revision + '-' + build.fingerprint
+  const handoff = (url: string, data: string) => sw.dispatch('message', {
+    type: 'sculpt', url, bytes: new TextEncoder().encode(data).buffer,
+  })
+  assert.equal(handoff(root + frog, frog), undefined)
+  assert.equal(handoff(scope + frog + '?v=2', frog), undefined)
+  await handoff(scope + frog, frog.replace('frog', 'fake'))
+  assert(!sw.stores.has(key))
+  await handoff(scope + frog, frog)
+  assert.equal(await (await sw.get(frog)).text(), frog)
+  assert(!sw.downloads.includes(frog))
+  for (const path of paths.slice(1)) await handoff(scope + path, path)
+  await handoff(scope + paths[4], paths[4])
+  assert.deepEqual([...sw.stores.get(key)!.keys()], paths.slice(1).map(path => scope + path))
+})
+
+test('an uncached hero without a network returns no optional detail and retries on reconnect', async t => {
+  const { dist, source } = site(t, [frog])
+  const sw = worker(dist, source())
+  await sw.installed
+  sw.network.onLine = true // A stale browser hint during a real outage.
+  sw.network.failures = 1
+  const empty = await Promise.all([sw.get(frog), sw.get(frog)])
+  for (const result of empty) {
+    assert.equal(result.status, 204)
+    assert.equal(result.headers.get('Cache-Control'), 'no-store')
+    assert.equal(result.body, null)
+  }
+  assert.equal(sw.downloads.filter(path => path === frog).length, 1)
+  assert.equal(await (await sw.get(frog)).text(), frog)
+  assert.equal(sw.downloads.filter(path => path === frog).length, 2)
+})
+
+test('concurrent model readers share verified full bytes and reject damaged or mixed offline copies', async t => {
+  const { dist, source, build } = site(t, [frog])
+  const sw = worker(dist, source())
+  await sw.installed
+  const replies = await Promise.all([sw.get(frog), sw.get(frog, 'bytes=0-1')])
+  for (const reply of replies) {
+    assert.equal(reply.status, 200)
+    assert.equal(reply.headers.get('Content-Type'), 'model/gltf-binary')
+    assert(!reply.headers.has('Accept-Ranges') && !reply.headers.has('Content-Range'))
+    assert.equal(await reply.text(), frog)
+  }
+  assert.equal(sw.downloads.filter(path => path === frog).length, 1)
+  const request = sw.requests.at(-1)!
+  assert.equal(request.url, scope + frog + '?release=' + build.fingerprint)
+  assert.equal(request.redirect, 'error')
+  assert.equal(request.mode, 'same-origin')
+  assert(!request.headers.has('Range'))
+  const models = sw.stores.get(modelPrefix + build.revision + '-' + build.fingerprint)!
+  sw.network.onLine = false
+  sw.network.failures = 1
+  assert.equal(await (await sw.get(frog)).text(), frog)
+  assert.equal(sw.network.failures, 1)
+  const wrong = 'x'.repeat(frog.length)
+  models.set(scope + frog, new Response(wrong))
+  assert.equal((await sw.get(frog)).status, 503)
+  assert(!models.has(scope + frog))
+  sw.network.onLine = true
+  for (const body of [wrong, frog.slice(1)]) {
+    writeFileSync(join(dist, frog), body)
+    const failure = await sw.get(frog)
+    assert.equal(failure.status, 503)
+    assert.equal(failure.headers.get('Cache-Control'), 'no-store')
+    assert(!models.has(scope + frog))
+  }
+  writeFileSync(join(dist, frog), frog)
+  assert.equal(await (await sw.get(frog)).text(), frog)
+})
+
+test('racing showcase writes evict oldest models only and activation retires just the old scope release', async t => {
+  const paths = ['frog', 'mai', 'sigma', 'veil', 'little', 'powder', 'rabbit', 'soy', 'rooster'].map(showcase)
+  const song = 'audio/milky-swing.mp3'
+  const { dist, source, build, files } = site(t, [...paths, song])
+  const saved = new Map<string, Response>()
+  const clients = { matchAll: async () => [{ id: 'old', url: scope }] }
+  const sw = worker(dist, source(), saved, { clients })
+  await sw.installed
+  await sw.get(song)
+  await sw.get(frog)
+  const bodies = await Promise.all(paths.slice(1).map(async path => (await sw.get(path)).text()))
+  assert.deepEqual(bodies, paths.slice(1))
+  const key = modelPrefix + build.revision + '-' + build.fingerprint
+  const models = sw.stores.get(key)!
+  assert.equal(models.size, 6)
+  assert(!models.has(scope + frog))
+  assert.deepEqual([...saved.keys()].sort(), [...files, song].map(path => scope + path).sort())
+  assert.equal(await (await sw.get(song, 'bytes=0-1')).text(), 'au')
+
+  const retained = [...models.keys()][0]
+  const restart = worker(dist, source(), saved, { clients })
+  restart.stores.set(key, models)
+  await restart.installed
+  await restart.dispatch('activate')
+  restart.network.failures = 1
+  assert.equal(await (await restart.handle(new Request(retained))!).text(), retained.slice(scope.length))
+  assert.deepEqual(restart.downloads, [])
+
+  build.fingerprint = 'next'
+  writeFileSync(join(dist, 'build.json'), JSON.stringify(build))
+  const updated = worker(dist, source(), new Map(), { clients, previous: saved })
+  updated.stores.set(key, models)
+  const sibling = 'milky-honor-models/' + root + '/other'
+  updated.stores.set(sibling, new Map())
+  updated.stores.set('milky-honor-tabs/' + scope, new Map([
+    [scope + '.client/old', new Response('milky-honor/' + scope + '/prior')],
+  ]))
+  await updated.installed
+  assert(updated.stores.has(key))
+  assert(!updated.downloads.some(path => paths.includes(path)))
+  await updated.dispatch('activate')
+  assert(!updated.stores.has(key))
+  assert(updated.stores.has(sibling))
+  assert(saved.has(scope + entry))
+  assert.equal((await updated.handle(new Request(retained), 'old')!).status, 503)
+  updated.network.failures = 1
+  assert.equal((await updated.handle(new Request(retained))!).status, 204)
+  assert.equal(await (await updated.get(song)).text(), song)
 })
 
 test('a mixed release marker still prevents activation and leaves the prior install intact', async t => {

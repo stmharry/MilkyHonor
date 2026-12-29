@@ -11,7 +11,7 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: 'engine', test: /node_modules[\\/]three[\\/]/ },
+            { name: 'engine', test: /node_modules[\\/]three[\\/]build[\\/]/ },
             // Keep static illustrations, recipes and build tables cacheable
             // across updates to the simulation, netcode or room controls.
             { name: 'catalog', test: /src[\\/](?:ui[\\/]icons(?:[\\/]|\.ts)|sim[\\/]items[\\/](?:catalog|presets)\.ts)/ },

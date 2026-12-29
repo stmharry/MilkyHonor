@@ -23,7 +23,17 @@ The original 17 actors use the supplied procedural character code. Mai joins the
 
 Home, Wardrobe, draft and the room Looks panel request `makeActor(id, look, 'showcase')`. The gallery splits each triangle of the full mesh into four before fitting the paint, preserving joints, seams and the original contact points. It keeps a bounded cache of rest geometry and two recent dyes per shape. The studio reflection map, lights and paw shadows belong to the gallery scene. Battle actors and their echoes continue to switch between full and compact meshes under the battlefield sky.
 
-Run `npm run test:showcase` for four-angle plates, outfit coverage and repeated roster changes. `npm run test:dog-stage` checks the actual Home turntable, Wardrobe and room preview against a local build. Set `MOBILE_WEBKIT=1` for WebKit. Keep captures local.
+### Sculpted menu models
+
+After the first gallery draw, the stage loads the local glTF reader and Meshopt decoder and requests only the selected hero. The verified GLB supplies the sculpted surface, triangle indices, normals, UVs and maps. The stage interpolates the surface and lighting for 200 ms on the same animated skeleton. It keeps the fitted camera, outfit sockets and facial animation. Reduced motion skips the blend. Leaving the gallery cancels pending work and releases its model and textures.
+
+Run `npm ci` and `npm run sculpt` to rebuild all 18 self-contained models and the SHA-256 inventory. Use `npm run sculpt -- dog mai` to rebake individual heroes, or set `SCULPT_OUT` to a scratch directory for comparison. The bake uses the checked-in bind surfaces and each hero's relief study under `scripts/sculpt/studies`. It welds seam offsets, limits folds, bakes geometric visibility from 64 directions and simplifies with joint and paint constraints. Each file must fit 450,000 bytes.
+
+The custom `_SAMPLE` stream stores a little-endian 24-bit index into the live rig's paint, contacts and morphs. The fourth byte stores visibility. The two lossless WebP tiles hold tangent-space normals and a packed occlusion (R) and roughness (G) response. The gallery derives tangent frames for three projections in the fragment shader so details follow the turning body. Only the first projection is needed by a standard viewer. The worker keeps up to six verified models per release outside the core install. Missing files leave the procedural hero in place.
+
+Run `npm run test:showcase` for the procedural baseline and `npm run test:sculpt` for rotation, outfit coverage, effects and repeated selections. After building, `npm run test:dog-stage` checks the actual Home, draft, Wardrobe and room turntables. `npm run test:sculpt-play` checks a delayed load, an invalid model, offline reuse and entry into combat. Set `MOBILE_WEBKIT=1` for WebKit. Keep captures local.
+
+### Character notes
 
 - 奶魚 is an upright flippered swimmer with a cream bib and a forked golden tail. 豆奶 has a chestnut bob and a level stainless bowl. 奶茶 laughs over a belly panel and a rim of moving leaves.
 - 奶豆 is a smooth walking orb. 奶屎 has four golden coils and a curved tip. 奶瓶 has a silicone cap and a milk scale.
