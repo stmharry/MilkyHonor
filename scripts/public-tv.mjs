@@ -139,6 +139,6 @@ await playTest(
     }
   },
   [844, 390],
-  false,
+  process.env.MOBILE_WEBKIT === '1',
   makeHost,
 )

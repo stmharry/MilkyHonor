@@ -4,10 +4,21 @@ const rate = 48000
 const prebuffer = 2 * packetSamples
 const highWater = 3 * rate
 const lowWater = 2 * rate
-const config: AudioDecoderConfig = { codec: 'opus', sampleRate: rate, numberOfChannels: 1 }
+// Some WebKit builds report support for headerless Opus but reject the
+// first packet. Supply the mono OpusHead out of band. Its pre-skip is zero
+// because output() trims the host's exact lookahead once on every engine.
+const config: AudioDecoderConfig = {
+  codec: 'opus',
+  sampleRate: rate,
+  numberOfChannels: 1,
+  description: new Uint8Array([
+    0x4f, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64, // OpusHead
+    1, 1, 0, 0, 0x80, 0xbb, 0, 0, 0, 0, 0, // v1, mono, 0 trim, 48 kHz, unity, family 0
+  ]),
+}
 const prepared = new WeakMap<AudioContext, Promise<boolean>>()
 
-async function register(audio: AudioContext) {
+async function loadWorklet(audio: AudioContext) {
   try {
     if (
       typeof window.AudioDecoder !== 'function' ||
@@ -38,7 +49,7 @@ export class LiveOutput {
     if (!result) {
       result = new Promise<boolean>((resolve) => {
         const timer = setTimeout(() => resolve(false), 950)
-        void register(audio).then((ok) => {
+        void loadWorklet(audio).then((ok) => {
           clearTimeout(timer)
           resolve(ok)
         })

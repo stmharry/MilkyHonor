@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { createHost } from '../server/http.ts'
+import { SpeechCache } from '../server/tts.ts'
+import { Game } from '../src/sim/game.ts'
+import { itemList } from '../src/sim/items.ts'
 import { decodeReply, encodeCommand } from '../src/net/protocol.ts'
 import { chooseField, fieldValue, options } from './fields.mjs'
 import { playTest } from './play-test.mjs'
@@ -16,26 +21,29 @@ const styles = {
 const tv = [1600, 900]
 const compact = [852, 393]
 const clip = readFileSync('public/voices/frog/select.mp3')
+const turns = []
+
+// Give the actual loopback host the local recording. Browser route interception
+// can miss service-worker requests after the desk reloads in WebKit.
+function makeHost() {
+  const speech = new SpeechCache(async () => clip)
+  const say = speech.say.bind(speech)
+  speech.say = (turn, edgeOnly) => {
+    turns.push(turn)
+    return say(turn, edgeOnly)
+  }
+  return createHost(
+    resolve(process.env.DIST || 'dist'),
+    (options) => new Game(options),
+    new Set(itemList.map((item) => item.id)),
+    speech,
+  )
+}
 
 await playTest(
   'booth',
   async ({ page, site, ready, resize, shot, tap }) => {
-    const turns = []
-    await page.route('**/tts', (route) => {
-      const turn = route.request().postDataJSON()
-      turns.push(turn)
-      const id = turn.speaker === 'lead' ? 'a' : 'b'
-      return route.fulfill({
-        contentType: 'audio/mpeg',
-        headers: { 'X-Voice': 'edge:' + id.repeat(24) },
-        body: clip,
-      })
-    })
-    await page.addInitScript(() => {
-      // Exercise the legacy MP3 route here. measure:tts-live exercises both real transports.
-      Object.defineProperty(window, 'AudioDecoder', { configurable: true, value: undefined })
-      Object.defineProperty(window, 'speechSynthesis', { value: undefined })
-    })
+    await page.addInitScript(() => Object.defineProperty(window, 'speechSynthesis', { value: undefined }))
     await page.goto(new URL('?spectate=1&voice=0', site).href)
     await ready()
     const desk = page.locator('[data-cast-style]')
@@ -139,4 +147,5 @@ await playTest(
   },
   tv,
   process.env.MOBILE_WEBKIT === '1',
+  makeHost,
 )

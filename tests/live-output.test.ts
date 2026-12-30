@@ -5,7 +5,12 @@ import { runInNewContext } from 'node:vm'
 import { LiveOutput } from '../src/broadcast/live-output.ts'
 
 const source = readFileSync(new URL('../public/assets/booth-pcm-v1.js', import.meta.url), 'utf8')
-const config = { codec: 'opus', sampleRate: 48000, numberOfChannels: 1 }
+const config = {
+  codec: 'opus',
+  sampleRate: 48000,
+  numberOfChannels: 1,
+  description: Uint8Array.from(Buffer.from('OpusHead\x01\x01\0\0\x80\xbb\0\0\0\0\0', 'latin1')),
+}
 const packet = new Uint8Array(90)
 const channel = {} as AudioNode
 
