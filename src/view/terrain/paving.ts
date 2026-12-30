@@ -36,12 +36,26 @@ function paint(arena:Arena,islands:Circle[],density:number) {
   c.translate(margin,margin)
   c.lineCap='round'
   c.lineJoin='round'
-  function fill(paint:string,shape?:Path2D) {
-    c.fillStyle=paint
-    if(shape)c.fill(shape)
-    else c.fill()
-  }
-  function pen(scale:number) {
+  function pen(c:CanvasRenderingContext2D,scale:number) {
+    function fill(paint:string,shape?:Path2D) {
+      c.fillStyle=paint
+      if(shape)c.fill(shape)
+      else c.fill()
+    }
+    function disk(x:number,z:number,r:number,paint:string,scale=1) {
+      c.beginPath()
+      c.ellipse(x,z,r,r*scale,0,0,tau)
+      fill(paint)
+    }
+    function path(points:Vec[],close=false) {
+      c.beginPath()
+      points.forEach(({x,z},i)=>i?c.lineTo(x,z):c.moveTo(x,z))
+      if(close)c.closePath()
+    }
+    function diamond(x:number,z:number,r:number,paint:string) {
+      path([{x:x-r,z},{x,z:z-r*1.38},{x:x+r,z},{x,z:z+r*1.38}],true)
+      fill(paint)
+    }
     // Give fine Classic cuts up to 25% more coverage below ¾ texel. The
     // rosettes use local radii, so their large rings keep the drawn width.
     const hairline=duel?0:.75/(density*scale)
@@ -56,14 +70,9 @@ function paint(arena:Arena,islands:Circle[],density:number) {
       c.arc(0,0,r,start,end)
       line(stroke,size)
     }
-    return {line,arc}
+    return {line,arc,fill,disk,path,diamond}
   }
-  const {line,arc}=pen(1)
-  function disk(x:number,z:number,r:number,paint:string,scale=1) {
-    c.beginPath()
-    c.ellipse(x,z,r,r*scale,0,0,tau)
-    fill(paint)
-  }
+  const {line,arc,fill,disk,path,diamond}=pen(c,1)
   // A single soft edge per tint, scaled to the footprint. These small
   // sources are only used during the bake, never retained by the scene.
   const washes=new Map<string,HTMLCanvasElement>()
@@ -83,16 +92,6 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     }
     c.drawImage(sprite,x-r,z-r*scale,2*r,2*r*scale)
   }
-  function path(points:Vec[],close=false) {
-    c.beginPath()
-    points.forEach(({x,z},i)=>i?c.lineTo(x,z):c.moveTo(x,z))
-    if(close)c.closePath()
-  }
-  function diamond(x:number,z:number,r:number,paint:string) {
-    path([{x:x-r,z},{x,z:z-r*1.38},{x:x+r,z},{x,z:z+r*1.38}],true)
-    fill(paint)
-  }
-
   // Broad swathes of warm and cool grass, flecked with strokes in the
   // prevailing wind direction. The small details are deliberately clustered.
   c.fillStyle=duel?'#9dd1be':'#81b870'
@@ -451,9 +450,24 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     return p
   })
   function rosette(p:Vec,r:number,accent:string,plaza=false) {
-    const {line,arc}=pen(r)
+    if(duel) return paintRosette(c,p.x,p.z,r,accent,plaza)
+    // The lawn atlas has finished its job. Reuse one corner to sample
+    // curved gold and enamel at 2× before baking on the final texel grid.
+    const half=Math.ceil(r*1.11*density)
+    const rad=half/density
+    lawn.clearRect(0,0,4*rad,4*rad)
+    lawn.save()
+    lawn.scale(2,2)
+    lawn.lineCap='round'
+    lawn.lineJoin='round'
+    paintRosette(lawn,rad,rad,r,accent,plaza)
+    lawn.restore()
+    c.drawImage(atlas,0,0,4*half,4*half,p.x-rad,p.z-rad,2*rad,2*rad)
+  }
+  function paintRosette(c:CanvasRenderingContext2D,x:number,z:number,r:number,accent:string,plaza:boolean) {
+    const {line,arc,fill,disk,diamond}=pen(c,r)
     c.save()
-    c.translate(p.x,p.z)
+    c.translate(x,z)
     c.scale(r,r)
     disk(.026,-.038,1.06,'#174d527c')
     disk(0,0,1.034,'#254c48')

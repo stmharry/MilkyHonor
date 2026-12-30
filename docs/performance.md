@@ -13,6 +13,8 @@ Optimize the field for iPhone 17/18 and Apple Silicon Macs. The target is 60 FPS
 
 These limits apply during battle. Home and Looks retain transparent rendering and their original Auto budget of 3× and 5.4 MP. The field clears opaquely. Returning to the gallery restores its clear alpha, resolution and exposure.
 
+Classic shares one 2176 × 2176 floor across tiers. The bake reuses the lawn atlas to draw curved inlays at double density. The material uses its four existing bevel samples to sharpen nearby stone. This keeps the upload at 18.06 MiB for RGBA8, or 24.08 MiB with mipmaps.
+
 The camera snaps the directional light to texels. Rigid terrain casts into a depth cache with a one-eighth border on all four sides. A pan inside that border shifts the crop by whole texels and offsets its depth. A larger move, a change in light bounds or resolution, or a lost context invalidates the cache. Wind, moving actors and structures contribute live depth every shadowed frame. The combined map uses the same soft PCF filter throughout. Terrain tiles include offscreen casters that can shade the visible floor.
 
 Auto evaluates sustained frame pacing and ignores isolated pauses over 450 ms. Every tier shares one battle mesh per rig and one lighting signature. The lowest tier skips shadow writes and projects receivers outside the filter region. Resuming Auto reuses the depth target. Detail retains its 2048² shadow map and full resolution budget.
@@ -26,6 +28,7 @@ DPR=2 TRANSITIONS=1 SHOTS="$RESULTS/transitions" npm run profile:browser
 for trial in 1 2 3; do
   DPR=2 ALLOCATIONS=1 SHOTS="$RESULTS/heap-$trial" npm run profile:browser
   DPR=2 ALLOCATIONS=1 ALLOC_WARMUP=3600 SHOTS="$RESULTS/warm-$trial" npm run profile:browser
+  DPR=2 ALLOCATIONS=1 ALLOC_PREPARE=1 ALLOC_WARMUP=3600 SHOTS="$RESULTS/match-$trial" npm run profile:browser
 done
 for map in classic aram; do
   DPR=2 SUSTAINED=1 MAP="$map" SHOTS="$RESULTS/steady-$map" npm run profile:browser

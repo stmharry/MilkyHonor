@@ -156,6 +156,7 @@ export function makeTerrain(arena: Arena, compact = false) {
   const scenery = art.finish(root)
   const { map, companion: ripple, release } = floorMaps(paving(arena, art.islands, compact), reflections)
   const ground = new THREE.MeshStandardMaterial({ map })
+  if (arena.mode === 'classic') ground.defines = { ...ground.defines, CLASSIC_PAVING: 1 }
   const extent = new THREE.Vector2(w + margin * 2, h + margin * 2)
   // Clamp the uniform outermost strip of ocean to extend the painted map
   // into the distance, while keeping the water pattern in world coordinates.

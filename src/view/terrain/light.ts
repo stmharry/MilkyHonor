@@ -14,8 +14,7 @@ const uniforms = /* glsl */ `
   float gilding(vec3 rgb) {
     return smoothstep(.095, .25, rgb.r - rgb.g) * smoothstep(.06, .19, rgb.g - rgb.b);
   }
-  float reliefAt(vec2 uv) {
-    vec3 rgb = textureLod(map, uv, 0.).rgb;
+  float relief(vec3 rgb) {
     return dot(rgb, vec3(.26, .62, .12)) + .16 * gilding(rgb);
   }
 `
@@ -53,8 +52,18 @@ const surface = /* glsl */ `
   if (gardenTier < 1.5 && wet < 1.) {
     vec2 stepUV = vec2(.059, -.059) / extent;
     vec2 u = vec2(stepUV.x, 0.), v = vec2(0., stepUV.y);
-    vec2 bevel = vec2(reliefAt(vMapUv - u) - reliefAt(vMapUv + u),
-                      reliefAt(vMapUv - v) - reliefAt(vMapUv + v));
+    vec3 west = textureLod(map, vMapUv - u, 0.).rgb;
+    vec3 east = textureLod(map, vMapUv + u, 0.).rgb;
+    vec3 north = textureLod(map, vMapUv - v, 0.).rgb;
+    vec3 south = textureLod(map, vMapUv + v, 0.).rgb;
+    vec2 bevel = vec2(relief(west) - relief(east), relief(north) - relief(south));
+    #ifdef CLASSIC_PAVING
+      // Reuse the four bevel taps for the thin gold lines in the smaller
+      // plate. Fade out on distant paving, lawns and the moving waterline.
+      vec3 cut = paint - .25 * (west + east + north + south);
+      float focus = .36 * detail * (1. - grass) * (1. - wet);
+      land = max(vec3(0.), land + focus * clamp(cut, vec3(-.14), vec3(.14)));
+    #endif
     gardenSlope = clamp(bevel, vec2(-.39), vec2(.39)) * detail * mix(.91, .37, grass);
     gardenRoughness += .11 * length(bevel);
     if (gardenTier < .5) {

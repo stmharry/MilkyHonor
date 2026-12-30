@@ -22,6 +22,7 @@ class Context extends Path {
   fills = 0
   gradients = 0
   images = 0
+  stamps = 0
   edge: number[][] = []
   mask: number[][] = []
   riverWidth = 0
@@ -54,8 +55,12 @@ class Context extends Path {
   createLinearGradient() {
     return { addColorStop() {} }
   }
-  drawImage() {
+  drawImage(source: HTMLCanvasElement, ...args: number[]) {
     this.images++
+    if (args.length !== 8) return
+    const [x, y, w, h, , , width, height] = args
+    assert(x >= 0 && x + w <= source.width && y >= 0 && y + h <= source.height)
+    if (w === 2 * width * this.mapScale![0] && h === 2 * height * this.mapScale![1]) this.stamps++
   }
   scale(x: number, y: number) {
     this.mapScale ??= [x, y]
@@ -67,6 +72,7 @@ class Context extends Path {
   save() {}
   restore() {}
   fillRect() {}
+  clearRect() {}
   rect() {}
   clip() {}
   quadraticCurveTo() {}
@@ -107,6 +113,9 @@ for (const mode of ['classic', 'duel'] as const)
     assert.ok(cold.reduce((n, c) => n + c.fills, 0) < (mode === 'classic' ? 10000 : 1900))
     assert.ok(cold.reduce((n, c) => n + c.gradients, 0) < 24)
     assert.ok(cold[0].images > 100)
+    const camps = arena.camps.filter((p) => !['overlord', 'tyrant', 'sprite'].includes(p.kind))
+    const plaques = arena.structures.length + arena.bases.length + camps.length
+    assert.equal(cold[0].stamps, mode === 'classic' ? plaques : 0)
     const rim = cold[0].edge
     if (mode === 'duel') {
       // Reflections wrap both ends of the marble beyond the fountains.
