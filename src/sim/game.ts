@@ -5,6 +5,7 @@ import { commonHaste } from './cooldowns.ts'
 import { boosted, setBoost } from './boost.ts'
 import { shutdownBounty, streakBonus } from './bounty.ts'
 import { resetFlashes } from './motion-events.ts'
+import { SCORE_HIGHLIGHTS } from './types.ts'
 import type {
   ActionType,
   Arena,
@@ -287,6 +288,14 @@ export class Game {
       }
       w.kills[side]++
       const ace = w.mode !== 'duel' && !w.roster.some((u) => u.team === team && alive(u))
+      const run = winner?.state.streak
+      if (winner) {
+        const flags =
+          (first ? SCORE_HIGHLIGHTS.first : 0) |
+          (ace ? SCORE_HIGHLIGHTS.ace : 0) |
+          (run === 7 ? SCORE_HIGHLIGHTS.legendary : 0)
+        if (flags) winner.score.highlights = (winner.score.highlights ?? 0) | flags
+      }
       this.event('kill', winner ?? source, v, {
         target: v.id,
         team: side,
@@ -295,7 +304,7 @@ export class Game {
         solo,
         ambush: !!winner && v.state['ambush'+winner.id] > w.time,
         multi: winner?.state.multi,
-        streak: winner?.state.streak,
+        streak: run,
         ...(claimed ? { shutdown: streak, bounty: claimed } : {}),
         rivalry: !!winner && !winner.bot && !v.bot,
         flawless: winner && winner.state.streak >= 4 && winner.score.deaths === 0 ? true : undefined,

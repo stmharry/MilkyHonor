@@ -7,6 +7,10 @@ test('offline UI font covers both Chinese locales, including glyphs in control l
   const font = create(readFileSync('public/fonts/Cloudrise.woff2'))
   assert('hasGlyphForCodePoint' in font)
   const missing = new Set<string>()
+  // The match-card fixtures exercise player handles on WebKit without system CJK fonts.
+  for (const glyph of '杏仁小满') {
+    if (!font.hasGlyphForCodePoint(glyph.codePointAt(0)!)) missing.add(glyph)
+  }
   const sources = readdirSync('src', { encoding: 'utf8', recursive: true }).map((file) => 'src/' + file)
   for (const name of [...sources, 'server/privacy.ts']) {
     if (!/\.(ts|css)$/.test(name)) continue

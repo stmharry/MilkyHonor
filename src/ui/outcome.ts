@@ -1,4 +1,7 @@
 import { tx } from '../i18n.ts'
+import type { Report } from '../meta/report.ts'
+import { awardBadges } from './awards.ts'
+import { bindCard, cardButton } from './share-card.ts'
 import { mountTeammates } from './friends.ts'
 import type { Lang } from '../sim/types.ts'
 import './outcome.css'
@@ -56,6 +59,7 @@ const crest = (won: boolean) => `<svg viewBox="-320 0 640 128" aria-hidden="true
 
 export function showOutcome(
   host: HTMLElement, lang: Lang, won: boolean, confirm: () => void, again: () => void, resultKey?: string,
+  result?: Report,
 ): () => void {
   const overlay = host.ownerDocument.createElement('section')
   overlay.dataset.outcome = won ? 'win' : 'loss'
@@ -66,8 +70,10 @@ export function showOutcome(
   const title = won ? tx(lang, '勝利', 'VICTORY', '胜利') : tx(lang, '敗北', 'DEFEAT', '败北')
   overlay.innerHTML = `<header>${crest(won)}<h1 id="outcome-title">${title}</h1></header>
     <footer>
+      ${result ? awardBadges(lang, result.me, 'full') : ''}
       <div class="outcome-actions">
         <button type="button" class="ui-btn ui-btn--secondary" data-rematch>${tx(lang, '再來一局', 'Play Again', '再来一局')}</button>
+        ${result ? cardButton(lang) : ''}
         <button type="button" data-continue>${tx(lang, '繼續', 'Continue', '继续')}</button>
       </div>
     </footer>`
@@ -76,6 +82,7 @@ export function showOutcome(
   button.addEventListener('click', confirm)
   rematch.addEventListener('click', again)
   host.append(overlay)
+  if (result) bindCard(overlay, result, lang)
   const stop = resultKey ? mountTeammates(overlay.querySelector('footer')!, lang, resultKey) : undefined
   button.focus({ preventScroll: true })
   return () => {

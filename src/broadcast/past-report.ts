@@ -9,6 +9,14 @@ import type { ReportLog } from './report-data.ts'
 export const side = (lang: Lang, team: Team) =>
   team === 0 ? tx(lang, '藍方', 'Blue', '蓝方') : tx(lang, '紅方', 'Red', '红方')
 
+export const winnerLabel = (lang: Lang) => tx(lang, '勝者', 'Winner', '胜者')
+
+// Old Duel archives keep their original medals. Only the winning seat gets a label on screen.
+export function reportLabel(lang: Lang, log: ReportLog, player: ReportLog['players'][number]) {
+  if (log.mode === 'duel') return player.team === log.winner ? winnerLabel(lang) : ''
+  return player.medal
+}
+
 const combos: Words[] = [
   ['雙殺', 'Double kill', '双杀'],
   ['三殺', 'Triple kill', '三杀'],

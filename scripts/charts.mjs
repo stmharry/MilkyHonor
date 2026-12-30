@@ -193,7 +193,7 @@ await playTest(
       await tap(q)
       await wait(q + '[aria-pressed=true]')
       assert.equal(await page.locator('[data-standing]').count(), 10)
-      assert.deepEqual((await page.locator('.bar-id .medal').allTextContents()).sort(), ['MVP', 'SVP'])
+      assert.deepEqual((await page.locator('.bar-id [data-crown]').allInnerTexts()).sort(), ['MVP', 'SVP'])
       assert.equal(await page.locator('.player-bar.personal').getAttribute('data-standing'), String(me.id))
       const bars = await page.locator('[data-standing]').evaluateAll((rows) =>
         rows.map((row) => ({

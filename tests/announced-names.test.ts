@@ -11,11 +11,11 @@ import { report } from '../src/meta/report.ts'
 import { Game } from '../src/sim/game.ts'
 import { heroes } from '../src/sim/heroes.ts'
 import { items } from '../src/sim/items/catalog.ts'
-import type { Lang } from '../src/sim/types.ts'
+import type { Frame, Lang } from '../src/sim/types.ts'
 
-function match(lang: Lang) {
+function match(lang: Lang, mode: 'classic' | 'aram' = 'classic') {
   const frame = new Game({
-    mode: 'classic',
+    mode,
     seed: 17,
     players: [
       { team: 0, lane: 'mid', hero: 'frog', name: 'Nova', spell: 'flash' },
@@ -27,6 +27,11 @@ function match(lang: Lang) {
   const bot = frame.roster.find((u) => u.bot && u.team === 1)!
   assert.deepEqual([blue.bot, red.bot, support.bot, bot.bot], [false, false, false, true])
   bot.name = 'SecretBot'
+  return { frame, blue, red, support, bot, play: commentary(lang, frame) }
+}
+
+function commentary(lang: Lang, frame: Frame) {
+  const [blue, red] = frame.roster
   const timeline: Timeline = { events: [], gold: [] }
   const speech = new CommentarySpeech(lang)
   const takes: { call: Callout; rank: number }[] = []
@@ -34,7 +39,7 @@ function match(lang: Lang) {
   const reporter = new Reporter(lang, speech)
   reporter.update(frame, timeline)
   let id = 0
-  function play(fields?: Partial<Highlight> & Pick<Highlight, 'type'>) {
+  return function play(fields?: Partial<Highlight> & Pick<Highlight, 'type'>) {
     frame.time += 13
     frame.events = []
     if (fields) {
@@ -60,9 +65,14 @@ function match(lang: Lang) {
     assert.equal(plainLine(call.spoken), call.spoken)
     const written = call.title + ' ' + call.body
     assert.doesNotMatch(written + call.spoken, /SecretBot|undefined/)
-    return { written, topic: call.topic, spoken: call.spoken, rank: takes.at(-1)!.rank }
+    return {
+      written,
+      topic: call.topic,
+      spoken: call.spoken,
+      firstTurn: call.turns?.[0].text,
+      rank: takes.at(-1)!.rank,
+    }
   }
-  return { frame, blue, red, support, bot, play }
 }
 
 function both(call: { written: string; spoken: string }, ...facts: string[]) {
@@ -129,11 +139,35 @@ for (const lang of ['tw', 'cn', 'en'] as const) {
     assert.doesNotMatch(win.written + win.spoken, /SVP|Nova|River/)
   })
 
-  test(lang + ' a bot winning MVP gets the localized hero name', () => {
-    const { frame, play, bot } = match(lang)
-    frame.winner = 1
-    bot.score.towers = 1200
-    both(play({ type: 'end', team: 1, source: bot.id }), 'MVP', tr(lang, heroes[bot.hero!].name))
+  test(lang + ' a bot winning MVP gets the localized hero name in Classic and ARAM', () => {
+    for (const mode of ['classic', 'aram'] as const) {
+      const { frame, play, bot } = match(lang, mode)
+      frame.winner = 1
+      bot.score.towers = 1200
+      const win = play({ type: 'end', team: 1, source: bot.id })
+      both(win, 'MVP', tr(lang, heroes[bot.hero!].name))
+      assert.match(win.firstTurn!, /MVP/)
+    }
+  })
+
+  test(lang + ' Duel credits the winning player even when the last hit is outside the roster', () => {
+    for (const team of [0, 1] as const) {
+      const frame = new Game({
+        mode: 'duel',
+        opponent: 'cat',
+        players: [{ team: 0, lane: 'mid', hero: 'frog', name: '[quiet] Nova', spell: 'flash' }],
+      }).world
+      const play = commentary(lang, frame)
+      frame.roster[1].name = 'SecretBot'
+      frame.winner = team
+      const win = play({ type: 'end', team, source: 999 })
+      const name = team === 0 ? 'Nova' : tr(lang, heroes.cat.name)
+      const credit = tx(lang, `${name}贏得這場單挑`, `${name} wins the Duel`, `${name}赢得这场单挑`)
+      assert.equal(win.rank, 5)
+      both(win, side(lang, team), credit)
+      assert.ok(win.firstTurn?.includes(credit))
+      assert.doesNotMatch(win.written + win.spoken + win.firstTurn, /MVP|SVP|quiet|SecretBot/)
+    }
   })
 }
 

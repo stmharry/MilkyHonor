@@ -7,7 +7,7 @@ import { clock, escapeText as esc } from '../ui/hud/markup.ts'
 import { icon } from '../ui/icons.ts'
 import { roles } from '../ui/words.ts'
 import type { SavedMatch } from './history.ts'
-import { pastReportExport, pastReportLog, side } from './past-report.ts'
+import { pastReportExport, pastReportLog, reportLabel, side } from './past-report.ts'
 import { goldChart, legend } from './report-chart.ts'
 import { reportLog, type ReportLog } from './report-data.ts'
 import type { BroadcastResult, Portrait } from './types.ts'
@@ -29,11 +29,14 @@ function identity(lang: Lang, portrait: Portrait, p: Player, archived: boolean) 
 
 function headline(lang: Lang, showPlayer: Identity, log: ReportLog) {
   const star = (team: Team) => {
-    const p = log.players.find((player) => player.team === team && player.medal)
+    const duel = log.mode === 'duel'
+    const p = log.players.find((player) => player.team === team && (duel || player.medal))
     if (!p) return '<div></div>'
-    return `<div class="br-star" data-team="${team}" data-medal="${esc(p.medal)}">
+    const label = reportLabel(lang, log, p)
+    const medal = duel ? '' : ` data-medal="${esc(p.medal)}"`
+    return `<div class="br-star" data-team="${team}"${medal}>
       ${showPlayer(p)}
-      <strong>${esc(p.medal)}</strong><span>${kda(p)}</span>
+      <strong>${esc(label) || '&nbsp;'}</strong><span>${kda(p)}</span>
     </div>`
   }
   const winner = side(lang, log.winner)
@@ -57,10 +60,11 @@ const labels: Record<(typeof stats)[number], Words> = {
   towers: ['推塔傷害', 'Tower DMG', '推塔伤害'],
 }
 
-function scoreboard(lang: Lang, showPlayer: Identity, players: Player[]) {
+function scoreboard(lang: Lang, showPlayer: Identity, log: ReportLog) {
+  const { players } = log
   const max = stats.map((key) => Math.max(1, ...players.map((p) => p[key])))
   const row = (p: Player) => `<tr data-report-player>
-    <th scope="row"><div class="br-who">${showPlayer(p)}<em>${esc(p.medal)}</em></div></th>
+    <th scope="row"><div class="br-who">${showPlayer(p)}<em>${esc(reportLabel(lang, log, p))}</em></div></th>
     <td data-label="K/D/A">${kda(p)}</td>
     ${stats
       .map(
@@ -187,7 +191,7 @@ export class BroadcastReport {
         ${archived ? '' : `<button class="ui-btn--primary" data-watch-next>${tx(lang, '觀看下一場', 'Watch next', '观看下一场')}${icon('right', 16)}</button>`}
       </nav>
     </div></header>
-    <main class="br-wrap">${headline(lang, showPlayer, log)}${analysis(lang, log)}${scoreboard(lang, showPlayer, log.players)}</main>`
+    <main class="br-wrap">${headline(lang, showPlayer, log)}${analysis(lang, log)}${scoreboard(lang, showPlayer, log)}</main>`
     root.querySelector('[data-report-exit], [data-report-back]')!.addEventListener('click', exit)
     root.querySelector('[data-watch-next]')?.addEventListener('click', watchNext)
     root

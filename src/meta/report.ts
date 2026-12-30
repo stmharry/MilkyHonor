@@ -1,6 +1,8 @@
 import type { Frame, HeroId, Mode, Score, Team } from '../sim/types.ts'
+import type { Augment } from '../sim/augments.ts'
+import { ratings, type Award } from './performance.ts'
 
-export interface Standing {
+export interface Standing extends Award {
   id: number
   hero: HeroId
   name: string
@@ -9,7 +11,9 @@ export interface Standing {
   score: Score
   values: number[]
   axes: number[]
-  medal: '' | 'MVP' | 'SVP'
+  level: number
+  items: string[]
+  augments: Augment[]
 }
 
 export interface Report {
@@ -37,8 +41,10 @@ function metrics(score: Score, kills: number) {
 export function report(frame: Frame, id: number): Report | undefined {
   if (frame.winner === null) return
   const players: Standing[] = []
+  const awards = ratings(frame)
   for (const u of frame.roster) {
-    if (u.kind !== 'hero' || !u.hero || u.team === 2) continue
+    const award = awards.get(u.id)
+    if (!award || !u.hero || u.team === 2) continue
     const score = { ...u.score }
     players.push({
       id: u.id,
@@ -47,7 +53,10 @@ export function report(frame: Frame, id: number): Report | undefined {
       bot: !!u.bot,
       team: u.team,
       score,
-      medal: '',
+      ...award,
+      level: u.level,
+      items: u.items?.slice(0, 6) ?? [],
+      augments: frame.mode === 'aram' ? u.augments?.slice() ?? [] : [],
       values: metrics(score, frame.kills[u.team]),
       axes: [],
     })
@@ -58,13 +67,6 @@ export function report(frame: Frame, id: number): Report | undefined {
   // Participation is already a percentage. Other axes compare with the match leader.
   const max = me.values.map((_, i) => (i === 2 ? 100 : Math.max(1, ...players.map((p) => p.values[i]))))
   for (const p of players) p.axes = p.values.map((v, i) => v / max[i])
-  const rating = (p: Standing) => p.axes.reduce((sum, x) => sum + x, 0)
-  for (const side of [0, 1]) {
-    const best = players
-      .filter((p) => p.team === side)
-      .sort((a, b) => rating(b) - rating(a) || a.score.deaths - b.score.deaths || a.id - b.id)[0]
-    if (best) best.medal = side === frame.winner ? 'MVP' : 'SVP'
-  }
   return {
     mode: frame.mode,
     seconds: Math.floor(frame.time),

@@ -189,7 +189,14 @@ for (const mode of ['duel', 'classic'] as const)
         assert.equal(board.players.length, 1)
         assert.equal(board.players[0].wins, round)
         assert.equal(board.players[0].kills, round)
-        assert.equal(board.players[0].mvps, round)
+        assert.equal(board.players[0].mvps, mode === 'duel' ? 0 : round)
+        if (mode === 'duel') {
+          assert.deepEqual(match.players.map((p) => p.medal), ['', ''])
+          assert.equal(list.matches[0].duelWinner?.name, pick.name)
+        } else {
+          assert.equal(list.matches[0].mvp?.name, pick.name)
+          assert.ok(list.matches[0].svp)
+        }
         const text = JSON.stringify([list, board, match])
         assert(!text.includes(p.initial.token!))
         assert(!text.includes(p.initial.key))

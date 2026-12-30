@@ -22,6 +22,8 @@ import {
   slotNames,
 } from './cosmetics.ts'
 import { icon } from '../ui/icons.ts'
+import { awardBadges, crownBadge } from '../ui/awards.ts'
+import { bindCard, cardButton } from '../ui/share-card.ts'
 import { itemDetails } from '../ui/item-details.ts'
 import { rankCrest } from '../ui/rank-crest.ts'
 import { statText } from '../ui/stat-text.ts'
@@ -94,7 +96,6 @@ const escapeHtml = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 const time = (n: number) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0')
 const kda = (m: Pick<Match, 'kills' | 'deaths' | 'assists'>) => [m.kills, m.deaths, m.assists].join(' / ')
-const medal = (name: string) => (name ? `<b class="medal">${name}</b>` : '')
 const coins = (n: number, plus = false) => `<b class="coin">${icon('coin', 18)}${plus ? '+' : ''}${n}</b>`
 const pressed = (selected: boolean) => `aria-pressed="${selected}"`
 const guest = () => account.state.enabled && !account.state.user
@@ -317,6 +318,7 @@ export class Panels {
     this.root.lang = this.language() === 'en' ? 'en' : this.language() === 'tw' ? 'zh-Hant' : 'zh-Hans'
     this.root.innerHTML = `${stage}<div class="surface">${header}${warning ? `<div class="warning" role="status">${warning}</div>` : ''}${body}</div>`
     if (stage) this.bindStage()
+    if (r) bindCard(this.root, r, this.language())
     const scroll = this.root.querySelector<HTMLElement>('[data-scroll]')
     if (editorTop && scroll) scroll.closest('.surface')!.scrollTop = editorTop
     if (scroll && !reset) scroll.scrollTop = previous
@@ -422,7 +424,7 @@ export class Panels {
         return `<div class="match">
         ${this.img(m.hero)}
         <div><strong>${w(heroes[m.hero].name)}</strong><small>${this.mode(m)}</small></div>
-        <div><b class="${m.won ? 'win' : 'loss'}">${this.outcome(m.won)}</b> ${medal(m.medal)}
+        <div><b class="${m.won ? 'win' : 'loss'}">${this.outcome(m.won)}</b> ${this.crown(m.mode === 'duel' ? m.won ? 'winner' : '' : m.medal)}
         <small>${kda(m)}</small></div>
         <div><span>${m.ranked ? this.change(m) : ''}</span>${guest() ? '' : `<small>${coins(m.reward, true)}</small>`}</div>
         <div><span>${time(m.seconds)}</span><small>${date.getMonth() + 1}/${date.getDate()}</small></div>
@@ -894,6 +896,10 @@ export class Panels {
       .join('')}</div>`
   }
 
+  private crown(key: Standing['medal'] | 'winner') {
+    return key ? crownBadge(this.language(), key) : ''
+  }
+
   private playerName(p: Standing) {
     return p.bot || !p.name ? this.w(heroes[p.hero].name) : escapeHtml(p.name)
   }
@@ -926,7 +932,7 @@ export class Panels {
             const self = r.me.id === p.id
             return `<div class="player-bar${self ? ' personal' : ''}" data-standing="${p.id}">
           ${this.img(p.hero)}
-          <div class="bar-id"><bdi title="${name}">${name}</bdi>${medal(p.medal)}</div>
+          <div class="bar-id"><bdi title="${name}">${name}</bdi>${this.crown(p.winner ? 'winner' : p.medal)}</div>
           <div class="bar-gauge" aria-hidden="true"><i style="width:${percent(n, max)}%"></i></div>
           <strong>${n}</strong><small>${+percent(n, total).toFixed(1)}%</small>
         </div>`
@@ -977,7 +983,8 @@ export class Panels {
     const mode = r.onlineId ? t('排位賽', 'Ranked', '排位赛') : this.mode(m)
     const title = `<div class="summary"><b>${mode}</b>
       <span class="win">${r.kills[me.team]}</span> / <span class="loss">${r.kills[1 - me.team]}</span>
-      ${icon('clock', 16)} ${time(m.seconds)} ${guest() ? '' : coins(m.reward, true)}</div>`
+      ${icon('clock', 16)} ${time(m.seconds)} ${guest() ? '' : coins(m.reward, true)}
+      ${cardButton(this.language())}</div>`
     const again = this.queued
       ? t('再次配對', 'Queue again', '再次匹配')
       : t('再來一局', 'Play again', '再来一局')
@@ -1002,7 +1009,7 @@ export class Panels {
               (p) =>
                 `<tr class="${p.id === me.id ? 'personal' : ''}"><td><div>${this.img(p.hero)}
             <span><bdi>${this.playerName(p)}</bdi><small>${p.bot ? 'AI' : p.name ? w(heroes[p.hero].name) : p.id === me.id ? t('你', 'You') : t('玩家', 'Player')}</small></span>
-            ${medal(p.medal)}</div></td><td>${kda(p.score)}</td>
+            ${awardBadges(this.language(), p)}</div></td><td>${kda(p.score)}</td>
             ${cell(p, 'damage')}${cell(p, 'taken')}<td>${p.values[2]}%</td>
             ${cell(p, 'earned')}${cell(p, 'towers')}${cell(p, 'healed')}<td>${p.score.lastHits}</td></tr>`,
             )
@@ -1028,7 +1035,8 @@ export class Panels {
       <section class="hero-result">
         <b class="verdict${r.won ? '' : ' loss'}">${this.outcome(r.won)}</b>
         ${this.img(me.hero)}
-        <h3>${w(heroes[me.hero].name)} ${medal(me.medal)}</h3>
+        <h3>${w(heroes[me.hero].name)}</h3>
+        ${awardBadges(this.language(), me, 'full')}
         <strong>${kda(m)}</strong>${this.rankResult(r)}
       </section>
       ${radar(axes.map(w), me.values, me.axes)}

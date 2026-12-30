@@ -29,6 +29,8 @@ export interface SavedMatch extends Omit<ReportLog, 'calls' | 'players'> {
   moments: Moment[]
 }
 
+export type HistoryPlayer = Pick<SavedPlayer, 'name' | 'hero' | 'human'>
+
 export interface HistoryRow {
   id: string
   endedAt: number
@@ -36,7 +38,10 @@ export interface HistoryRow {
   seconds: number
   winner: Team
   kills: { blue: number; red: number }
-  mvp: { name: string; hero: HeroId; human: boolean } | null
+  // Older hosts send only mvp, including for Duels.
+  mvp: HistoryPlayer | null
+  svp?: HistoryPlayer | null
+  duelWinner?: HistoryPlayer
 }
 export type HistoryList = { matches: HistoryRow[] }
 

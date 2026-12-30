@@ -25,6 +25,7 @@ import './hud.css'
 import './bridge-art.css'
 import './hud/desktop.css'
 import './bridge-stacks.css'
+import './hud/score-awards.css'
 import './hud/live-stats.css'
 
 type Panel = 'shop' | 'score' | 'skills'

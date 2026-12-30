@@ -1,0 +1,81 @@
+.mh-crown,
+.mh-awards,
+.mh-awards :is(.mh-prize, .mh-medals, [data-medal]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+.mh-crown,
+.mh-awards {
+  font: 800 12px/1.2 var(--body);
+  letter-spacing: normal;
+  color: var(--ui-gold);
+  white-space: nowrap;
+}
+.mh-crown {
+  flex: none;
+  gap: 2px;
+}
+.mh-crown[data-crown='SVP'] {
+  color: var(--ui-paper);
+}
+.mh-crown[data-crown='winner'] {
+  color: var(--ui-jade);
+}
+.mh-awards {
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 1px;
+}
+.mh-awards [data-rating] {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-paper);
+}
+.mh-awards .mh-medals {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1px;
+}
+.mh-awards[data-style='row'] {
+  max-width: 152px;
+}
+.mh-awards[data-style='tiny'] {
+  max-width: 95px;
+  column-gap: 2px;
+  font-size: 11px;
+}
+.mh-awards[data-style='tiny'] .mh-prize {
+  gap: 2px;
+}
+.mh-awards[data-style='tiny'] .mh-medals {
+  gap: 0;
+}
+.mh-awards[data-style='full'] {
+  max-width: 100%;
+  gap: var(--pad-xs) var(--pad-sm);
+}
+.mh-awards[data-style='full'] .mh-prize {
+  gap: var(--pad-sm);
+}
+.mh-awards[data-style='full'] .mh-crown {
+  font: 900 16px/1.2 var(--display);
+  gap: 4px;
+}
+.mh-awards[data-style='full'] [data-rating] {
+  font-size: 20px;
+  color: var(--ui-gold);
+}
+.mh-awards[data-style='full'] .mh-medals {
+  gap: var(--pad-xs);
+}
+.mh-awards[data-style='full'] [data-medal] {
+  padding: 1px 7px 1px 3px;
+  border: 1px solid var(--ui-rule);
+  border-radius: var(--ui-badge-radius);
+  background: var(--ui-glass-pill);
+  color: var(--ui-paper);
+  font-weight: 650;
+}

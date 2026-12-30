@@ -92,16 +92,6 @@ dialog.mh-meta {
   background: var(--ui-well);
   flex: none;
 }
-.mh-meta .medal {
-  display: inline-block;
-  font: italic 800 max(11px, 0.82rem)/1.25 var(--body);
-  background: var(--ui-primary);
-  border-radius: var(--ui-badge-radius);
-  color: var(--ui-primary-text);
-  padding: 0 0.35em;
-  vertical-align: middle;
-  transform: skew(-7deg);
-}
 /* Item and rune cards carry their own art. Leave section tabs, segmented
    switches, actions and the close control to the shared components. */
 .mh-meta :where(.slot, .item, .rune, .piece, .outfit, .game-picker) {
@@ -460,7 +450,7 @@ dialog.mh-meta {
   align-items: center;
   gap: 0.42em;
 }
-.mh-meta .board td span {
+.mh-meta .board td > div > span:first-of-type {
   max-width: 10em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -525,10 +515,6 @@ dialog.mh-meta {
     width: 20px;
     height: 20px;
   }
-  .mh-meta .medal {
-    font-size: 11px;
-    padding-inline: 0.25em;
-  }
   .mh-meta .match {
     padding: 0.36em 0.25em;
   }
@@ -552,7 +538,7 @@ dialog.mh-meta {
   .mh-meta .board td small {
     font-size: max(12px, 0.88em);
   }
-  .mh-meta .board td span {
+  .mh-meta .board td > div > span:first-of-type {
     max-width: 8em;
   }
   .mh-meta .hero-result h3 {
@@ -572,7 +558,7 @@ dialog.mh-meta {
   .mh-meta .board table {
     font-size: 12px;
   }
-  .mh-meta .board td span {
+  .mh-meta .board td > div > span:first-of-type {
     max-width: 7em;
   }
   .mh-meta .board .face {
@@ -858,9 +844,6 @@ dialog.mh-meta {
     grid-template-columns: auto 1.25fr 1fr 0.74fr auto;
     padding: 0.4em 0.68em;
   }
-  .mh-meta .medal {
-    font-size: 0.8em;
-  }
   .mh-meta .ladder {
     gap: 0.66em;
   }
@@ -964,7 +947,7 @@ dialog.mh-meta {
     width: 2.16em;
     height: 2.16em;
   }
-  .mh-result .board td span {
+  .mh-result .board td > div > span:first-of-type {
     max-width: 12em;
   }
   .mh-result .board td small {

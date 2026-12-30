@@ -43,9 +43,9 @@ function snapshot(value: unknown, old: unknown, key: string): unknown {
       else out[k] = v
     }
   }
-  // These four structs have required numeric fields and no optional keys.
-  // Sparse status dictionaries still need their full deletion pass.
-  if (prev && key !== 'stats' && key !== 'score' && key !== 'dir' && key !== 'spawn')
+  // Only highlights can disappear from a score. Skip the deletion pass
+  // for the common nine-field score and other fixed numeric records.
+  if (prev && key !== 'stats' && key !== 'dir' && key !== 'spawn' && (key !== 'score' || prev.highlights !== undefined))
     for (const k in prev)
       if (!Object.hasOwn(source, k)) {
         out ??= { ...prev }

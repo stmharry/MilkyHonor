@@ -155,8 +155,8 @@ export const unitLayoutComplete: Exclude<keyof Unit, 'id' | 'dummy' | (typeof un
   ? true
   : never = true
 
-// These records always have the same keys. A change to earned gold, for
-// example, shouldn't repeat nine field names on all ten heroes.
+// Keep the fixed numeric fields positional. Older v16 readers ignore
+// the optional highlights value after the original nine score fields.
 const stats = [
   'hp',
   'mp',
@@ -205,7 +205,9 @@ export function packField(key: string, value: unknown): unknown {
   const keys = layouts.get(key)
   if (!keys || !value) return value
   const source = value as Record<string, number>
-  return keys.map((k) => source[k])
+  const row = keys.map((k) => source[k])
+  if (keys === score && source.highlights !== undefined) row.push(source.highlights)
+  return row
 }
 
 function unpackField(key: string, value: unknown): unknown {
@@ -213,6 +215,11 @@ function unpackField(key: string, value: unknown): unknown {
   if (!keys || !Array.isArray(value)) return value
   const out: Record<string, number> = {}
   for (let i = 0; i < keys.length; i++) out[keys[i]] = value[i]
+  if (keys === score && value.length > score.length) {
+    const flags = value[score.length]
+    if (!serial(flags) || flags > 7) throw Error('Invalid score highlights')
+    out.highlights = flags
+  }
   return out
 }
 

@@ -36,7 +36,7 @@ function get(feeds: HistoryFeeds, url: string) {
   return body
 }
 
-test('renames refresh cached MVPs, scoreboards, standings and feats without changing archived reports', (t) => {
+test('renames refresh cached Duel winners, scoreboards, standings and feats without changing archived reports', (t) => {
   t.mock.method(Date, 'now', () => now)
   const history = new MatchHistory(null)
   const earlier = duel(now - 1, bob)
@@ -72,9 +72,10 @@ test('renames refresh cached MVPs, scoreboards, standings and feats without chan
     const [list, detail, board] = buffers.map((body) => JSON.parse(body.toString()))
     assert.ok(isHistoryList(list) && isSavedMatch(detail) && isPartyBoard(board))
     assert.deepEqual(
-      list.matches.map((m) => m.mvp?.name),
+      list.matches.map((m) => m.duelWinner?.name),
       [name, name],
     )
+    assert.doesNotMatch(buffers[0].toString(), /accountId/)
     assert.deepEqual(
       detail.players.map((p) => p.name),
       [name, 'Bob'],

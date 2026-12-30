@@ -289,6 +289,34 @@ test('an ace cancels a scheduled response and its taper without stopping the sen
   assert.equal(voice.floor?.id, 9)
 })
 
+for (const queued of [false, true]) {
+  test(`a rematch keeps the ${queued ? 'queued' : 'playing'} winner credit and drops the old response`, async (t) => {
+    const { voice, started, tick, requests } = booth(t, Array.from({ length: 5 }, () => ({ voice: 'A' })))
+    if (queued) {
+      voice.speak(call({ ...lead, text: 'Last fight!' }), 3)
+      await setImmediate()
+    }
+    voice.speak({ ...call({ ...lead, text: 'Mai wins the Duel!' }, reply), id: 22 }, 5)
+    await setImmediate()
+    voice.nextRound()
+    voice.speak({ ...call(analysis), id: 23 }, 0)
+    if (queued) {
+      started[0].onended!()
+      tick(150)
+      await setImmediate()
+    }
+    assert.equal(voice.floor?.id, 22)
+    assert.equal(requests[Number(queued)].line.text, 'Mai wins the Duel!')
+    const credit = started[Number(queued)]
+    assert.deepEqual(credit.stops, [])
+    credit.onended!()
+    tick(150)
+    await setImmediate()
+    if (queued) assert.equal(voice.floor, undefined)
+    else assert.equal(voice.floor?.id, 23)
+  })
+}
+
 test('Web Speech uses local voices sequentially and skips reactions when both providers fail', async (t) => {
   const { voice, spoken, tick, cancel } = booth(t, [{ fail: true }, { fail: true }])
   voice.speak({ ...call(lead, { ...reply, mood: lead.mood }), reaction }, 0)

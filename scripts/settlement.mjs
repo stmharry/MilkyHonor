@@ -81,7 +81,7 @@ await playTest(
     await shot('radar-compact', p)
     await p.locator('.mh-result .tabs button').last().tap()
     assert.equal(await p.locator('.board tr:not(.team-label)').count(), 11)
-    assert.deepEqual((await p.locator('.board .medal').allTextContents()).sort(), ['MVP', 'SVP'])
+    assert.deepEqual((await p.locator('.board [data-crown]').allInnerTexts()).sort(), ['MVP', 'SVP'])
     await shot('score', p)
     await press('.mh-result footer .primary')
     await p.locator('[data-confirm=ban]').waitFor()

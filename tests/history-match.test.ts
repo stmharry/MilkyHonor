@@ -62,9 +62,12 @@ test('classic saves the final report and tape with original seats, assists and o
   assert.equal(saved.players[0].deaths, 1)
   assert.equal(saved.players[2].assists, 1)
   assert.deepEqual(saved.players[1].items, ['axe', null, null, 'edge', null, null])
+  const svp = saved.players.find((p) => p.medal === 'SVP')!
+  assert.equal(svp.team, 1)
   assert.deepEqual(historyRow(saved), {
     id: saved.id, endedAt, mode: 'classic', seconds: 91.05, winner: 0,
     kills: { blue: 5, red: 0 }, mvp: { name: '夜奶 🥛', hero: 'frog', human: true },
+    svp: { name: svp.name, hero: svp.hero, human: svp.human },
   })
   assert.deepEqual(saved.moments.map((m) => m.kind), [
     'kill', 'kill', 'kill', 'kill', 'kill', 'tyrant', 'overlord', 'tower', 'end',
@@ -107,6 +110,11 @@ test('duel preserves team kills by nonplayers, rounds gold and stores only publi
   assert.ok(saved)
   assert.ok(isSavedMatch(saved))
   assert.deepEqual(saved.kills, { blue: 0, red: 1 })
+  const summary = historyRow(saved)
+  assert.deepEqual(summary, {
+    id: saved.id, endedAt, mode: 'duel', seconds: frame.time, winner: 1, kills: saved.kills,
+    mvp: null, duelWinner: { name: red.name, hero: red.hero, human: false },
+  })
   assert.equal(saved.players[1].kills, 0)
   assert.deepEqual(saved.moments.map((m) => m.kind), ['kill', 'end'])
   assert.equal(saved.moments[0].actor, null)

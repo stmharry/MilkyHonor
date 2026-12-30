@@ -4,7 +4,8 @@ import { heroes } from '../sim/heroes.ts'
 import type { HeroId, Lang, Words } from '../sim/types.ts'
 import { clock, escapeText as esc } from '../ui/hud/markup.ts'
 import { icon } from '../ui/icons.ts'
-import type { HistoryList, HistoryRow, PartyBoard, PartyPlayer } from './history.ts'
+import type { HistoryList, HistoryPlayer, HistoryRow, PartyBoard, PartyPlayer } from './history.ts'
+import { winnerLabel } from './past-report.ts'
 import type { Portrait } from './types.ts'
 
 export type Slide = 'mvp' | 'wins' | 'damage' | 'kills' | 'feats' | 'history'
@@ -55,15 +56,20 @@ function score(lang: Lang, match: HistoryRow) {
 }
 
 function past(lang: Lang, portrait: Portrait, match: HistoryRow) {
-  const { mvp } = match
-  const star = mvp
-    ? face(lang, portrait, mvp.hero) + nameTag(mvp.human ? mvp.name : tr(lang, heroes[mvp.hero].name))
-    : '—'
+  const star = (label: string, player: HistoryPlayer | null) => {
+    const who = player
+      ? face(lang, portrait, player.hero) + nameTag(player.human ? player.name : tr(lang, heroes[player.hero].name))
+      : '—'
+    return `<span><strong>${label}</strong>${who}</span>`
+  }
+  const stars = match.mode === 'duel'
+    ? star(winnerLabel(lang), match.duelWinner ?? match.mvp)
+    : star('MVP', match.mvp) + (match.svp ? star('SVP', match.svp) : '')
   return `<button type="button" class="bpdm-past" data-past="${esc(match.id)}">
     ${stamp(match.endedAt)}
     <span class="bpdm-mode">${broadcastMode(lang, match.mode)}<small>${clock(match.seconds)}</small></span>
     ${score(lang, match)}
-    <span class="bpdm-mvp"><strong>MVP</strong>${star}</span>${arrow}
+    <span class="bpdm-stars">${stars}</span>${arrow}
   </button>`
 }
 

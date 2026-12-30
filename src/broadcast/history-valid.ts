@@ -1,7 +1,9 @@
 import { items } from '../sim/items/catalog.ts'
 import { HERO_IDS, MODES } from '../sim/types.ts'
 import { isAccountId } from './history.ts'
-import type { Feat, HistoryList, HistoryRow, Moment, PartyBoard, PartyPlayer, SavedMatch, SavedPlayer } from './history.ts'
+import type {
+  Feat, HistoryList, HistoryPlayer, HistoryRow, Moment, PartyBoard, PartyPlayer, SavedMatch, SavedPlayer,
+} from './history.ts'
 
 type Check = (value: unknown) => boolean
 
@@ -92,9 +94,15 @@ export function isSavedMatch(v: unknown): v is SavedMatch {
     v.moments.every((m) => allowed(m.kind) && m.time <= v.seconds && role(m.actor) && role(m.victim))
 }
 
-const row = shape<HistoryRow>({
-  ...summary, mvp: nullable(shape<NonNullable<HistoryRow['mvp']>>({ ...identity, human: flag })),
+const featured = shape<HistoryPlayer>({ ...identity, human: flag })
+const legacyRow = shape<Omit<HistoryRow, 'svp' | 'duelWinner'>>({ ...summary, mvp: nullable(featured) })
+const teamRow = shape<Omit<HistoryRow, 'duelWinner'>>({
+  ...summary, mode: oneOf(['classic', 'aram']), mvp: nullable(featured), svp: nullable(featured),
 })
+const duelRow = shape<Omit<HistoryRow, 'svp'>>({
+  ...summary, mode: oneOf(['duel']), mvp: (v) => v === null, duelWinner: featured,
+})
+const row: Check = (v) => legacyRow(v) || teamRow(v) || duelRow(v)
 export const isHistoryList = shape<HistoryList>({ matches: list(row, 200) })
 
 const partyPlayer = participant<PartyPlayer>({

@@ -1,11 +1,13 @@
 import { paintLoadout } from '../bridge-art.ts'
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
+import { ratings, type Award } from '../../meta/performance.ts'
 import { skillCooldown } from '../../sim/cooldowns.ts'
 import { heroes } from '../../sim/heroes.ts'
 import { items } from '../../sim/items.ts'
 import { ARAM_FIRST_SHRINE, ARAM_SHRINE_COOLDOWN, PRACTICE_CD } from '../../sim/rules.ts'
-import type { Frame, Unit } from '../../sim/types.ts'
+import type { Frame, Lang, Unit } from '../../sim/types.ts'
+import { awardBadges } from '../awards.ts'
 import { icon } from '../icons.ts'
 import { lanes } from '../words.ts'
 import { statText } from '../stat-text.ts'
@@ -70,6 +72,9 @@ export function scoreboard(b: Bridge) {
   const f = b.frame(),
     l = b.lang
   const ready = tx(l, '大招就緒', 'Ultimate ready', '大招就绪')
+  const kit = b.practice
+    ? '<aside></aside>'
+    : `<div class="mh-score-kit"><aside></aside><span class="mh-score-awards" role="group" aria-label="${tx(l, '即時評分', 'Live rating', '实时评分')}"></span></div>`
   const enemy = 1 - b.team
   const balance = (stat: 'earned' | 'kills', glyph: 'coin' | 'sword', title: string) =>
     `<div class="mh-balance" role="group" aria-label="${title}">
@@ -103,7 +108,7 @@ export function scoreboard(b: Bridge) {
             <small>${u.dummy ? u.stats.hp + ' HP' : f.mode === 'classic' ? tr(l, lanes[u.lane]) : tr(l, heroes[u.hero!].name)}${u.bot ? ' · AI' : ''}</small>
           </div>
           <div><strong></strong><small>${icon('coin', 14)}<span data-player-gold></span></small></div>
-          <aside></aside>
+          ${kit}
           ${f.mode === 'aram' ? `<button class="ma-loadout" aria-expanded="false" aria-controls="ma-bonuses" aria-describedby="mh-name-${Number(u.id)}"></button>` : ''}
         </div>`,
         )
@@ -111,6 +116,24 @@ export function scoreboard(b: Bridge) {
     </section>`
       })
       .join('')}</div>${f.mode === 'aram' ? '<div id="ma-bonuses" hidden><bdi></bdi><span></span></div>' : ''}`
+}
+
+function bindAwards(row: HTMLElement, lang: Lang) {
+  const slot = row.querySelector<HTMLElement>('.mh-score-awards')
+  if (!slot) return
+  let previous: Award | undefined
+  return (award?: Award) => {
+    if (
+      award?.rating === previous?.rating &&
+      award?.medal === previous?.medal &&
+      award?.winner === previous?.winner &&
+      award?.medals[0] === previous?.medals[0] &&
+      award?.medals[1] === previous?.medals[1]
+    )
+      return
+    previous = award && { ...award, medals: award.medals.slice(0, 2) }
+    slot.innerHTML = previous ? awardBadges(lang, previous, 'tiny') : ''
+  }
 }
 
 /** Resolve stable slots once when opening a board. A rematch binds a fresh roster. */
@@ -171,6 +194,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
           kdaText: row.querySelector('strong')!,
           gold: row.querySelector<HTMLElement>('[data-player-gold]')!,
           bounty: bindBounty(row, b.lang),
+          awards: bindAwards(row, b.lang),
           gear: row.querySelector('aside')!,
           growth,
         },
@@ -178,6 +202,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
     }),
   )
   return (f: Frame) => {
+    const awards = b.practice ? undefined : ratings(f)
     let blue = 0,
       red = 0
     for (const u of f.roster) {
@@ -196,6 +221,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
       label(kdaText, kda(u))
       label(gold, Math.floor(u.score.earned))
       nodes.bounty(u)
+      nodes.awards?.(awards?.get(u.id))
       if (nodes.growth) paintLoadout(nodes.growth, u, b.lang)
       const key = u.items.join()
       if (gear.dataset.ids !== key) {

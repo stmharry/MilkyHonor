@@ -23,7 +23,7 @@ export async function playTest(
   size = [844, 390],
   mobileWebKit = false,
   makeHost = createGameServer,
-  { mouse = false, softwareCompositing = false } = {},
+  { mouse = false, softwareCompositing = false, skipBoot = false } = {},
 ) {
   const out = resolve(process.env.SHOTS || 'test-results/' + label)
   mkdirSync(out, { recursive: true })
@@ -36,7 +36,10 @@ export async function playTest(
   const launch = () => mobileWebKit
     ? webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
     : browser({ softwareCompositing })
-  const b = await launch()
+  const b = await launch().catch(async (error) => {
+    await game?.close()
+    throw error
+  })
   const browsers = [b]
   try {
     console.log(
@@ -100,8 +103,12 @@ export async function playTest(
       await guard.waitFor({ state: 'detached' })
     }
     const actions = { resizeForPlay, page, context, newContext, site, tap, watch, shot, resize, ready, b, game, out }
-    await page.goto(site)
-    await ready()
+    // An instrumented test may need to install its entry before the first
+    // navigation, without warming a second app, worker or WebGL context.
+    if (!skipBoot) {
+      await page.goto(site)
+      await ready()
+    }
     try {
       await run(actions)
     } catch (error) {

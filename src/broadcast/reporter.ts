@@ -26,6 +26,7 @@ import {
 import { broadcastMode, shrineName } from './aram.ts'
 import * as aram from './copy/aram.ts'
 import { Headlines } from './headlines.ts'
+import { castName } from './names.ts'
 import { baseAlarm, perfect, revenge, Rivalries, rivalry } from './drama.ts'
 import { Delivery } from './variety.ts'
 import { aceRank, CommentarySpeech, victoryRank } from './speech.ts'
@@ -358,9 +359,16 @@ export class Reporter {
       )
     }
     if (e.type === 'end') {
-      const mvp = report(f, f.roster[0]?.id)?.players.find((p) => p.team === team && p.medal === 'MVP')
-      const name = mvp && player(l, f, mvp.id)
-      const award = name ? tx(l, `本場 MVP 是${name}！`, `MVP goes to ${name}!`, `本场 MVP 是${name}！`) : ''
+      let credit = ''
+      if (f.mode === 'duel') {
+        const winner = f.roster.find((u) => u.team === f.winner)
+        const name = winner && castName(l, winner)
+        if (name) credit = tx(l, `${name}贏得這場單挑！`, `${name} wins the Duel!`, `${name}赢得这场单挑！`)
+      } else {
+        const mvp = report(f, f.roster[0]?.id)?.players.find((p) => p.team === team && p.medal === 'MVP')
+        const name = mvp && player(l, f, mvp.id)
+        if (name) credit = tx(l, `本場 MVP 是${name}！`, `MVP goes to ${name}!`, `本场 MVP 是${name}！`)
+      }
       const victory =
         f.mode === 'aram'
           ? tx(
@@ -370,16 +378,10 @@ export class Reporter {
               '水晶碎了，这座桥是他们的了！',
             )
           : this.live.next(victories)
-      const body = this.headlines.join(award, victory)
-      return cue(
-        'end',
-        3,
-        tx(l, '勝利', 'Victory', '胜利'),
-        body,
-        'calm',
-        this.headlines.win(who, body),
-        victory,
-      )
+      const body = this.headlines.join(credit, victory)
+      const spoken =
+        f.mode === 'duel' && credit ? tx(l, `${who}的${body}`, `${who}’s ${body}`) : this.headlines.win(who, body)
+      return cue('end', 3, tx(l, '勝利', 'Victory', '胜利'), body, 'calm', spoken, victory)
     }
   }
 }

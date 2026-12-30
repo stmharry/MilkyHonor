@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Moment, SavedMatch, SavedPlayer } from '../src/broadcast/history.ts'
-import { pastReportExport, pastReportLog } from '../src/broadcast/past-report.ts'
+import { pastReportExport, pastReportLog, reportLabel } from '../src/broadcast/past-report.ts'
 import { goldChart } from '../src/broadcast/report-chart.ts'
 
 function moment(id: number, kind: Moment['kind'], changes: Partial<Moment> = {}): Moment {
@@ -63,6 +63,16 @@ test('saved report preserves scores, six slots, chart data and simultaneous pin 
   const chart = goldChart('en', log, 320, 194)
   assert.equal(chart.match(/data-pin=/g)?.length, 3)
   assert.doesNotMatch(chart, /NaN|Infinity/)
+})
+
+test('Duel labels follow the winning side with or without historical medals', () => {
+  const saved = match()
+  const log = pastReportLog(saved, 'en')
+  const labels = () => log.players.map((p) => reportLabel('en', log, p))
+  assert.deepEqual(labels(), ['Winner', ''])
+  for (const p of log.players) p.medal = ''
+  log.winner = 1
+  assert.deepEqual(labels(), ['', 'Winner'])
 })
 
 test('localizes bot heroes, awards, objectives and finish while preserving a human hero namesake', () => {

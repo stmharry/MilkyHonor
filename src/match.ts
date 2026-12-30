@@ -1,5 +1,6 @@
 import type { Bridge } from './bridge.ts'
 import { GoldTrace } from './meta/gold.ts'
+import { report } from './meta/report.ts'
 import { tx } from './i18n.ts'
 import type { Loading } from './loading.ts'
 import { prefs } from './prefs.ts'
@@ -247,7 +248,10 @@ export function mountMatch({
       // #panels participates in the normal gamepad menu navigation, so
       // only a fresh press of the configured confirm button can continue.
       if (finished && !dismissOutcome)
-        dismissOutcome = showOutcome(panels, b.lang, frame.winner === team, () => confirm(), () => confirm(true), session.resultKey)
+        dismissOutcome = showOutcome(
+          panels, b.lang, frame.winner === team, () => confirm(), () => confirm(true),
+          session.resultKey, report(frame, session.id),
+        )
     },
     dispose() {
       if (respawning) surface.gl.domElement.removeAttribute('data-respawning')

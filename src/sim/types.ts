@@ -87,8 +87,10 @@ export interface Stats {
   interval:number; crit:number; critDamage:number; haste:number; flatCdr:number; lifesteal:number; spellVamp:number
   penetration:number; magicPen:number; percentPen:number; percentMagicPen:number; tenacity:number; regen:number
 }
+export const SCORE_HIGHLIGHTS = { first: 1, ace: 2, legendary: 4 } as const
 export interface Score {
   kills:number; deaths:number; assists:number; damage:number; taken:number; towers:number; earned:number; healed:number; lastHits:number
+  highlights?:number // Public kill milestones retained through respawn.
 }
 export type Status = 'slow'|'stun'|'root'|'airborne'|'taunt'|'immune'|'invulnerable'|'untargetable'|'stealth'|'reveal'|'haste'|'frenzy'|'reduction'|'shred'|'weaken'|'revive'|'stasis'|'red'|'blue'|'tyrant'|'burn'|'poison'|'empower'|'silence'
   |'grievous'|'sunbow'|'shadow'|'fiery'|'bloodrage'|'sprint'|'twilight'|'ramp'|'polar'|'banner'

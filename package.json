@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.15.3",
+  "version": "2.15.4",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -28,6 +28,8 @@
     "test:public-tv": "node --import tsx scripts/public-tv.mjs",
     "test:browser": "node --import tsx scripts/smoke.mjs",
     "test:share-invites": "node --import tsx scripts/share-invites.mjs",
+    "test:match-awards": "node --import tsx scripts/match-awards.mjs",
+    "test:card-raster": "node --import tsx --test --test-concurrency=1 scripts/card-raster.test.mjs",
     "test:practice": "node --import tsx scripts/practice.mjs",
     "test:practice-isolation": "node --import tsx scripts/practice-isolation.mjs",
     "test:match-tips": "node --import tsx scripts/match-tips.mjs",

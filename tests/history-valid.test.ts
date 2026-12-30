@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { historyRow } from '../server/history-match.ts'
 import { isHistoryList, isPartyBoard, isSavedMatch } from '../src/broadcast/history-valid.ts'
 import type { HistoryRow, PartyBoard, SavedMatch } from '../src/broadcast/history.ts'
 
@@ -48,6 +49,38 @@ test('accepts public duel and classic reports, short games, duplicate names and 
   assert.ok(isHistoryList({ matches: [row, { ...row, mvp: null }] }))
   assert.ok(isPartyBoard(board))
   assert.ok(isPartyBoard({ since: -72_000_000, until: 14_400_000, games: 0, players: [], feats: [] }))
+})
+
+test('summaries project only public identities from both teams and historical Duel winners', () => {
+  const signedIn = match.players.map((p) => ({ ...p, human: true, accountId: 'f'.repeat(24) }))
+  signedIn[0].name = 'Blue'
+  const duel = { ...match, players: signedIn }
+  const winner = { ...identity, human: true }
+  assert.deepEqual(historyRow(duel), { ...summary, mvp: null, duelWinner: winner })
+  const players = [...signedIn, ...Array.from({ length: 8 }, (_, i) => ({
+    ...match.players[i % 2], medal: '' as const,
+  }))]
+  for (const mode of ['classic', 'aram'] as const) {
+    const saved = { ...match, mode, players }
+    assert.ok(isSavedMatch(saved))
+    const projected = historyRow(saved)
+    assert.deepEqual(projected, { ...summary, mode, mvp: winner, svp: { ...winner, name: 'Blue' } })
+    assert.ok(isHistoryList({ matches: [projected] }))
+  }
+})
+
+test('history accepts legacy rows and exact mode-specific summaries without private fields', () => {
+  const duel = { ...row, mvp: null, duelWinner: row.mvp }
+  const team = { ...row, mode: 'classic', svp: row.mvp }
+  assert.ok(isHistoryList({ matches: [row, duel, team, { ...team, mode: 'aram' }, { ...row, mode: 'classic' }] }))
+  for (const invalid of [
+    { ...duel, mvp: row.mvp }, { ...duel, mode: 'classic' }, { ...team, mode: 'duel' },
+    { ...team, duelWinner: row.mvp }, { ...duel, duelWinner: null }, { ...team, svp: undefined },
+    { ...duel, duelWinner: { ...row.mvp, accountId: 'f'.repeat(24) } },
+    { ...team, svp: { ...row.mvp, accountId: 'f'.repeat(24) } },
+    { ...team, svp: { ...row.mvp, name: '<tag>' } },
+    Object.defineProperty({ ...team }, 'svp', { get: () => row.mvp }),
+  ]) assert.equal(isHistoryList({ matches: [invalid] }), false)
 })
 
 test('checks exact fields throughout reports and rejects legacy local storage and downloads', () => {

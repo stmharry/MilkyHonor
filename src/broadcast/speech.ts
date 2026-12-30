@@ -207,12 +207,21 @@ export class CommentarySpeech {
     return !!(this.source || this.active)
   }
 
-  // The live view can move on while the last sentence and its MVP call
-  // finish. Don't bring routine commentary from the old match with them.
+  // Keep a queued or playing winner credit across a quick rematch. The
+  // two-caster script puts the name first, so its aside can stay behind.
   nextRound() {
-    // Scripted turns and their scheduled responses belong to this round.
-    const finale = (this.current?.rank ?? 0) >= aceRank || (this.next?.rank ?? 0) >= aceRank
-    if (!finale || this.current?.speaker || this.reply || this.next?.speaker) return this.silence()
+    const rank = Math.max(this.current?.rank ?? 0, this.next?.rank ?? 0)
+    if (rank < aceRank || (rank < victoryRank && (this.current?.speaker || this.reply || this.next?.speaker)))
+      return this.silence()
+    if (this.next?.rank === victoryRank) {
+      this.next.reply = undefined
+      this.next.reaction = undefined
+    }
+    if (this.reply && (!this.pickup || this.mixer!.cancelPickup(this.source!, this.pickup))) {
+      this.pickup = this.reply = undefined
+      this.dropAhead()
+    }
+    this.reaction?.abort()
     this.last = -Infinity
     if (this.next && this.next.rank < aceRank) {
       this.next = undefined

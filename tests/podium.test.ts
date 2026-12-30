@@ -115,8 +115,33 @@ test('history keeps all 200 reports newest first, highlighting the actual winner
   assert.equal(matches[0].id, '0')
   assert.match(html, /<time datetime="2023-11-14T22:13:20.000Z"/)
   assert.match(html, /5v5[\s\S]*12:03[\s\S]*Blue<\/small>21[\s\S]*Red wins<\/small>17[\s\S]*Winner/)
-  assert.match(html, /Milky Frog[\s\S]*1v1[\s\S]*MVP<\/strong>—/)
+  assert.match(html, /Milky Frog[\s\S]*1v1[\s\S]*Winner<\/strong>—/)
   assert.doesNotMatch(html, /BotName/)
+})
+
+test('team history pairs MVP with SVP, localizes bots and escapes both names', () => {
+  const row = match('team', 1)
+  row.mvp = { name: 'Bot alias', hero: 'frog', human: false }
+  row.svp = { name: 'A <B>', hero: 'cat', human: true }
+  for (const mode of ['classic', 'aram'] as const) {
+    const html = render('history', board(), [{ ...row, mode }])
+    assert.match(html, /<strong>MVP<\/strong>.*Milky Frog.*<strong>SVP<\/strong>.*A &lt;B&gt;/)
+    assert.doesNotMatch(html, /Bot alias|<B>/)
+  }
+})
+
+test('new and legacy Duel summaries show the localized winner without team awards', () => {
+  const row = match('duel', 1)
+  row.mode = 'duel'
+  const victor = { name: 'Red Player', hero: 'cat', human: true } as const
+  for (const [lang, label] of [['tw', '勝者'], ['en', 'Winner'], ['cn', '胜者']] as const) {
+    const legacy = render('history', board(), [{ ...row, mvp: victor }], lang)
+    const current = render('history', board(), [{ ...row, mvp: null, duelWinner: victor }], lang)
+    assert.equal(current, legacy)
+    assert.ok(current.includes(`<strong>${label}</strong>`))
+    assert.match(current, /Red Player/)
+    assert.doesNotMatch(current, /MVP|SVP/)
+  }
 })
 
 test('quoted report IDs, portrait URLs and full multilingual names remain inert', () => {

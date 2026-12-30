@@ -245,6 +245,12 @@ The player consumes the authoritative event log including events whose predicted
 
 ## Completed games and TV standings
 
+The scoreboard and final report use the public roster. The 16-point rating assigns up to four points for KDA, three for kill participation, seven for combined hero damage, damage taken and healing, and two for tower damage. The team comparison reaches full credit at 40% of the team total for each stat, with minimum targets for short games. Duel compares both players together. Scores round to one decimal before ties break on fewer deaths, then lower seat ID. Only a finished Classic or ARAM game crowns its top winner and top opponent. Duel identifies the winning player.
+
+Medals use the first two earned in this order — First Blood, Legendary (seven uninterrupted kills), Ace, damage, tanking, tower damage and assists. Positive stat leads compare both teams. Kill participation breaks tied assists first. A deathless player with at least three takedowns and 75% participation also earns the tanking medal. An optional tenth score value in protocol 16 carries the three event flags across death, delayed viewing and reconnects. Older nine-value scores still work.
+
+Share Match Card paints the local player's data and installed art to a detached canvas. The button enables after PNG encoding so native file sharing starts during the tap. A canceled share leaves the report open. Unsupported file sharing falls back to a local download. The PNG stays in memory with the receipt and never enters the archive or saved profile.
+
 Rooms captures the terminal tick of each round before recycling a lobby. At that point the tape supplies its timeline, even with no viewers, and the original seat list identifies humans through connection changes. The host projects a detached scoreboard, a sampled gold curve and numbered public moments. Room codes, reconnect tokens, private inputs, planned builds, credentials and live frames never enter the record.
 
 The CLI host opens a versioned 200-entry archive in the host account’s private data directory. Embedded hosts default to isolated memory. A finished report is visible immediately, then an asynchronous writer replaces the on-disk snapshot atomically. The writer coalesces bursts and flushes at shutdown. A read-only or conflicting file leaves the live game and in-memory reports available. Run one writer per archive.

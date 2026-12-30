@@ -51,6 +51,8 @@ The first match shows three short tips for movement, aiming and quick buys. Dism
 
 On the victory or defeat screen, **Continue** opens the full report. **Play Again** skips the report and records the same result once. A solo Duel keeps your opponent. A custom game returns to its room. A solo search requeues with the same choices. Party members have ten minutes to regroup on the same server. The first to return leads the new party and starts its search.
 
+**分享戰績卡 · Share Match Card · 分享战绩卡** creates a 1200 × 675 PNG on your device. Tap the share icon on the outcome or report screen to open a supported phone’s share sheet or download the file. The card includes your in-game nickname, hero, stats and build. It works offline.
+
 If you played signed in, **Add Friend** saves a signed-in teammate with a claimed nickname to your private list. The host checks the finished roster for up to 30 minutes. This one-way list holds up to 100 friends. Find or remove them under **Account → My friends**.
 
 - In Classic 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
@@ -346,7 +348,7 @@ In LAN mode the server accepts direct IPs, single-label hostnames, its own machi
 - **語音播報 / Voice is on by default.** When configured, Fish Audio is tried first. If the TV blocks autoplay, choose **點一下開啟聲音 / Tap for sound** or press a key to hear the buffered clip. Use the speaker button on the desk or match HUD to mute commentary, or open [text-only TV](http://localhost:7865/?spectate=1&voice=0) to skip voice requests from the outset. The host receives the callout, language, speaker and mood. Ticker and voice can use human nicknames. Bots use hero names.
 - The voice button identifies the current source. **Fish** means Fish Audio, **Neural** means Microsoft Edge speech, and **System** means the browser's Web Speech API. Text stays available if playback fails.
 - Different decoded voices can pick up the tail of a lively line or add a brief reaction. A decisive play can fade out a tactical explanation over 400 ms. Measured calls, shared voices and Web Speech take turns with a short pause. Ordinary plays expire after 7.5 seconds. Muting, leaving, changing delay or entering another round clears the booth.
-- The report shows a gold curve with event pins, a highlights timeline, MVP and SVP, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
+- The report shows a gold curve with event pins, a highlights timeline, MVP and SVP in Classic and ARAM, the winner in Duel, player statistics and all final item slots. Export JSON to keep a copy before the next match. Reports can contain the participants’ display names.
 
 Each match shuffles new scripts in Traditional Chinese, Simplified Chinese and English. Listen for play-by-play, tactical reads, friendly ribbing, sideline banter and signature reactions for all 18 heroes. A return kill can settle a score. The desk also calls human rivalries, shutdowns, deathless streaks and tight finishes. Voice pace and pitch follow the game across eight moods. During quieter stretches the desk rotates between lane pressure, tower counts, river objectives, current heroes and statistics. The ticker shows exact earnings. Speech rounds to hundreds and skips most wave numbers. Gold updates are at least 38 seconds apart, KDA 43 seconds and waves 55 seconds.
 

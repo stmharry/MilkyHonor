@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { isAccountId } from '../src/broadcast/history.ts'
-import type { HistoryRow, Moment, SavedMatch } from '../src/broadcast/history.ts'
+import type { HistoryPlayer, HistoryRow, Moment, SavedMatch, SavedPlayer } from '../src/broadcast/history.ts'
 import { reportLog } from '../src/broadcast/report-data.ts'
 import type { Highlight, Timeline } from '../src/broadcast/types.ts'
 import type { Frame } from '../src/sim/types.ts'
@@ -112,16 +112,18 @@ export function saveMatch(
   }
 }
 
+function historyPlayer({ name, hero, human }: SavedPlayer): HistoryPlayer {
+  return { name, hero, human }
+}
+
 export function historyRow(match: SavedMatch): HistoryRow {
-  const { id, endedAt, mode, seconds, winner, kills } = match
-  const mvp = match.players.find((player) => player.medal === 'MVP')
-  return {
-    id,
-    endedAt,
-    mode,
-    seconds,
-    winner,
-    kills: { blue: kills.blue, red: kills.red },
-    mvp: mvp ? { name: mvp.name, hero: mvp.hero, human: mvp.human } : null,
+  const { id, endedAt, mode, seconds, winner, kills, players } = match
+  const row = { id, endedAt, mode, seconds, winner, kills: { blue: kills.blue, red: kills.red } }
+  if (mode === 'duel') {
+    const victor = players.find((p) => p.team === winner)!
+    return { ...row, mvp: null, duelWinner: historyPlayer(victor) }
   }
+  const mvp = players.find((p) => p.medal === 'MVP')
+  const svp = players.find((p) => p.medal === 'SVP')
+  return { ...row, mvp: mvp ? historyPlayer(mvp) : null, svp: svp ? historyPlayer(svp) : null }
 }

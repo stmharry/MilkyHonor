@@ -9,6 +9,7 @@ import { playTest } from './play-test.mjs'
 // player creates the room, then yields their seat to the same AI used for a
 // disconnected phone. No test-only messages or production shortcuts.
 const mode = ['duel', 'aram'].includes(process.env.MODE) ? process.env.MODE : 'classic'
+const victoryCredit = mode === 'duel' ? '贏得這場單挑' : 'MVP'
 const quick = process.env.SMOKE === '1'
 const names = process.env.NAMES === '1'
 const custom = process.env.ROOM_SERVER
@@ -49,7 +50,7 @@ await playTest(
     try {
       // Simulate an offline upstream for the first activation, while leaving all
       // game traffic and the subsequent live audio request on the real host.
-      await page.addInitScript(() => {
+      await page.addInitScript((credit) => {
         const get = HTMLCanvasElement.prototype.getContext
         window.fieldRequests = 0
         HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
@@ -94,7 +95,7 @@ await playTest(
                   entry.finished = true
                   line.onend?.()
                 },
-                line.text.includes('水晶') && line.text.includes('MVP') ? 3400 : 1100,
+                line.text.includes(credit) ? 3400 : 1100,
               )
             },
             cancel() {
@@ -104,7 +105,7 @@ await playTest(
           },
           configurable: true,
         })
-      })
+      }, victoryCredit)
       await page.goto(target.href)
       await ready()
       if (custom) await tap('[data-cast-auto]')
@@ -276,16 +277,19 @@ await playTest(
       await page.locator('[data-bc-calls] [data-bc-call]').nth(1).waitFor({ timeout: 120000 })
       await shot('ticker')
       await page.locator('[data-broadcast-report]').waitFor({ timeout: 1500000 })
-      await page.waitForFunction(() =>
-        window.fallbackLines.some(
-          (line) =>
-            line.text.includes('水晶') && line.text.includes('MVP') && line.finished && !line.cancelled,
-        ),
+      // The booth voices the credit first. The crystal aside stays in the written call.
+      const written = await page.locator('[data-report-timeline] [data-callout]').last().innerText()
+      assert(written.includes('水晶') && written.includes(victoryCredit), written)
+      const spoken = await page.waitForFunction(
+        (credit) =>
+          window.fallbackLines.find((line) => line.text.includes(credit) && line.finished && !line.cancelled)?.text,
+        victoryCredit,
       )
+      if (mode === 'duel') assert.doesNotMatch(written + (await spoken.jsonValue()), /MVP|SVP/)
       console.log('The victory call completed after the report opened')
       const count = mode === 'duel' ? 2 : 10
       assert.equal(await page.locator('[data-report-player]').count(), count)
-      assert.equal(await page.locator('[data-medal]').count(), 2)
+      assert.equal(await page.locator('[data-medal]').count(), mode === 'duel' ? 0 : 2)
       await page.locator('[data-gold-chart]').waitFor()
       assert((await page.locator('[data-pin]').count()) > 0)
       await resize(1440, 810)
@@ -295,6 +299,12 @@ await playTest(
       const file = await download
       const log = JSON.parse(readFileSync(await file.path(), 'utf8'))
       assert.equal(log.players.length, count)
+      if (mode === 'duel') {
+        assert.deepEqual(log.players.map((p) => p.medal), ['', ''])
+        assert.equal(await page.locator('.br-star').count(), 2)
+        assert.equal(await page.locator(`.br-star[data-team="${log.winner}"] strong`).textContent(), '勝者')
+        assert.doesNotMatch(await page.locator('.br-headline').innerText(), /MVP|SVP/)
+      }
       assert.equal(log.mode, mode)
       assert.ok(log.players.every((p) => p.items.length === 6 && Number.isInteger(p.earned)))
       assert.ok(log.gold.every((p) => [p.red, p.blue, p.lead].every(Number.isInteger) && p.blue - p.red === p.lead))

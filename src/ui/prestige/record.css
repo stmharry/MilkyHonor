@@ -73,7 +73,7 @@
 .mh-rank .match:nth-child(odd) {
   background: transparent;
 }
-.mh-rank .match .medal {
+.mh-rank .match .mh-crown {
   font-size: max(12px, 0.8em);
 }
 .mh-rank .match b + small {

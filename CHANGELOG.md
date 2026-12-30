@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.15.4 · 2026-12-30
+
+- 經典與大亂鬥依評分頒發金冠 MVP、銀冠 SVP，每人最多兩枚勳章。單挑標出勝者。
+- 勝敗畫面與戰報可一鍵分享 1200 × 675 戰績卡。離線也能用，電腦直接下載 PNG。
+- Classic and ARAM award gold MVP and silver SVP crowns and up to two medals per player. Duel highlights the winner.
+- Tap Share Match Card on the outcome or report. The 1200 × 675 PNG works offline and downloads directly on desktop.
+- 经典与大乱斗按评分颁发金冠 MVP、银冠 SVP，每人最多两枚勋章。单挑标出胜者。
+- 胜负画面与战报可一键分享 1200 × 675 战绩卡。离线也能用，电脑直接下载 PNG。
+
 ## 2.15.3 · 2026-12-30
 
 - 從「對戰 → 單挑 → 單人 AI」進入離線訓練營。帶上常用造型與銘文，練習不計入戰績或排位。
