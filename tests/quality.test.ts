@@ -4,7 +4,7 @@ import { sceneRatio, shadowSize, densePhone, RenderBudget, overlayRatio } from '
 import { DirectionalLight, Vector3 } from 'three'
 import { aimSun } from '../src/view/sunlight.ts'
 
-test('phone galleries stay at native density while Detail limits battle fill', () => {
+test('phone galleries stay at native density within gallery budgets', () => {
   for (const [w, h] of [
     [568, 320],
     [852, 393],
@@ -18,16 +18,46 @@ test('phone galleries stay at native density while Detail limits battle fill', (
     assert.equal(sceneRatio(w, h, 1, 0, false), 1)
     assert.equal(sceneRatio(w, h, 3, 1, false), 2)
     assert.equal(sceneRatio(w, h, 3, 2, false), 1.125)
-    assert.equal(sceneRatio(w, h, 3, 0, false, true), 2)
-    assert.equal(sceneRatio(w, h, 3, 1, false, true), 1.5)
-    assert.equal(sceneRatio(w, h, 3, 2, false, true), 1.125)
-    assert.equal(sceneRatio(w, h, 3, 0, true, true), Math.min(2.25, Math.sqrt(2_250_000 / (w * h))))
   }
   assert.equal(sceneRatio(1440, 900, 2, 0, false), 2)
   assert.equal(sceneRatio(1920, 1080, 2, 0, true), 2)
   assert(sceneRatio(3840, 2160, 2, 0, false) < 1)
-  assert.equal(sceneRatio(1440, 900, 2, 0, false, true), Math.sqrt(3_600_000 / (1440 * 900)))
   assert.deepEqual([shadowSize(0), shadowSize(1), shadowSize(2), shadowSize(0, true)], [1024, 768, 0, 2048])
+})
+
+test('battle scene, ink and shadows scale together across quality settings', () => {
+  for (const [w, h, dpr, phone] of [
+    [874, 402, 3, true],
+    [568, 320, 3, true],
+    [393, 852, 3, true],
+    [1024, 443, 3, true],
+    [852, 393, 3, true],
+    [932, 430, 3, true],
+    [1100, 500, 3, true], // Detail reaches the pixel limit before 2.25×.
+    [1440, 900, 2, false],
+    [1920, 1080, 1, false],
+  ] as const) {
+    const label = `${w}×${h} @${dpr}`
+    assert.equal(densePhone(w, h, dpr), phone, label)
+    const cap = (pixels: number) => Math.sqrt(pixels / (w * h))
+    let previous = [Infinity, Infinity, Infinity]
+    // Low Auto and Battery share tier 2 and the same inputs to all three functions.
+    for (const [tier, detail, expectedScene, inkCap, shadow] of [
+      [0, true, phone ? Math.min(2.25, cap(2_250_000)) : dpr, 2, phone ? 1536 : 2048],
+      [0, false, Math.min(dpr, 2, cap(3_600_000)), 1.75, 1024],
+      [1, false, Math.min(dpr, 1.5, cap(2_100_000)), 1.5, 768],
+      [2, false, Math.min(dpr, 1.125, cap(1_000_000)), 1.125, 0],
+    ] as const) {
+      const scene = sceneRatio(w, h, dpr, tier, detail, true)
+      const ink = overlayRatio(w, h, dpr, tier, detail)
+      const actual = [scene, ink, shadowSize(tier, detail, phone)]
+      // The CSS pixel floor keeps desktop ink readable when the scene drops below 1×.
+      assert.deepEqual(actual, [expectedScene, Math.max(1, Math.min(inkCap, expectedScene)), shadow], label)
+      assert(actual.every((value, i) => value <= previous[i]), label)
+      if (phone && !detail && tier === 0) assert(scene < previous[0], label)
+      previous = actual
+    }
+  }
 })
 
 test('Detail stays above Auto on dense phones and preserves desktop and tablet budgets', () => {
@@ -43,8 +73,6 @@ test('Detail stays above Auto on dense phones and preserves desktop and tablet b
   assert.equal(sceneRatio(1024, 768, 3, 0, true, true), 3)
   assert.equal(sceneRatio(1920, 1080, 2, 0, true, true), 2)
   assert.equal(sceneRatio(1440, 900, 3, 0, true, true), Math.sqrt(8_400_000 / (1440 * 900)))
-  assert.equal(shadowSize(0, true, true), 1536)
-  assert.equal(shadowSize(0, false, true), 1024)
 })
 
 test('light-space snapping keeps fixed points stable and covers the corners of a wide spectator camera', () => {
@@ -148,10 +176,7 @@ test('failed attempts to restore shadows back off instead of flipping every twel
 })
 
 test('field ink follows scene density with a Retina cap and a readable CSS pixel floor', () => {
-  assert.equal(overlayRatio(874, 402, 3, 0, false), 1.75)
-  assert.equal(overlayRatio(874, 402, 3, 1, false), 1.5)
   assert.equal(overlayRatio(402, 874, 3, 2, false), 1.125)
-  assert.equal(overlayRatio(874, 402, 3, 0, true), 2)
   assert.equal(overlayRatio(3840, 2160, 2, 0, false), 1)
   assert.equal(overlayRatio(874, 402, 1.25, 0, false), 1.25)
   for (const tier of [0, 1, 2] as const) {
