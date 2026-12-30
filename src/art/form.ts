@@ -58,6 +58,13 @@ export function bodySkin(pink:boolean,compact:boolean|'battle'=false){
   const m=new MeshBuilder(),skin=new T.Color(pink?0xf994b8:0xffcf39)
   const tips=new T.Color(pink?0x493b41:0x726139)
   const color=skin.clone(),paints=new T.Color()
+  function footPaint(x:number,y:number,z:number) {
+    const shade=.79+.21*smooth(.16,.37,Math.abs(x))
+    const groove=Math.abs(Math.abs(Math.abs(x)-legWidth)-(.0375+.0465*(z-.121)))
+    const line=(1-smooth(.003,.021,groove))*smooth(.142,.226,z)*(1-smooth(.115,.16,y))
+    const contact=1-.18*(1-smooth(.012,.085,y))-.88*line
+    return paints.copy(tips).lerp(skin,smooth(.117,.267,y)).multiplyScalar(shade*contact)
+  }
   let prevY=-3,rx=0,rz=0,cz=0,along=0,sideward=0,arm=0,foot=0
   // Signed distances to the torso and tapered limbs in the bind pose.
   // Broad blending at the shoulder, narrow contact in the armpit.
@@ -87,7 +94,7 @@ export function bodySkin(pink:boolean,compact:boolean|'battle'=false){
         const u=ox-legWidth
         const h=y-.063
         let sole=.073*(Math.sqrt((u/.13)**2+((z-.067)/.22)**2+(h/.077)**2)-1)
-        for(let toe=-1;toe<=1;toe++){
+        if(!battle)for(let toe=-1;toe<=1;toe++){
           const gap=u-toe*(.075+.093*(z-.121))
           const end=z-(.215-.025*Math.abs(toe))
           const pad=.059*(Math.sqrt((gap/.057)**2+(end/.136)**2+((y-.047)/.055)**2)-1)
@@ -153,16 +160,26 @@ export function bodySkin(pink:boolean,compact:boolean|'battle'=false){
       a+=3;b+=3;reach=foot
       v=1-smooth(.287,.557,y)
       if(y<.254){a++;b++;v=1-smooth(.133,.242,y)}
-      const shade=.79+.21*smooth(.16,.37,Math.abs(x))
-      const groove=Math.abs(Math.abs(Math.abs(x)-legWidth)-(.0375+.0465*(z-.121)))
-      const line=(1-smooth(.003,.021,groove))*smooth(.142,.226,z)*(1-smooth(.115,.16,y))
-      const contact=1-.18*(1-smooth(.012,.085,y))-.88*line
-      color.lerp(paints.copy(tips).lerp(skin,smooth(.117,.267,y)).multiplyScalar(shade*contact),foot)
+      color.lerp(footPaint(x,y,z),foot)
     }
     m.vertex(x,y,z,color)
     m.bones.push(first,second,a,b)
     m.weights.push((1-t)*(1-reach),t*(1-reach),(1-v)*reach,v*reach)
   },compact)
+
+  // A 7 cm battle cell covers a whole toe. Keep the web on the surface
+  // net and trace the three pads on each foot with their own short rings.
+  if(battle)for(const s of [-1,1]){
+    m.bind=()=>[s<0?8:14]
+    for(let toe=-1;toe<=1;toe++){
+      m.rings(4,6,(v,_,a)=>{
+        const z=.215-.025*Math.abs(toe)-.136*Math.cos(Math.PI*v)
+        const r=Math.sin(Math.PI*v)
+        return [s*legWidth+toe*(.075+.093*(z-.121))+.057*r*Math.cos(a),
+          Math.max(.002,.047+.055*r*Math.sin(a)),z]
+      },footPaint)
+    }
+  }
 
   // A soft palm flows into the wrist. The fingers share a broad root that
   // tapers towards the little finger. In the palm frame +Z follows the

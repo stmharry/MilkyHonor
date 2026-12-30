@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
+import { bodySkin, legWidth } from '../src/art/form.ts'
 import { clearActorCache, makeActor, type Actor, type Pose } from '../src/art/index.ts'
 import { MeshBuilder } from '../src/art/mesh.ts'
 import { signatureOf } from '../src/sim/looks.ts'
@@ -79,6 +80,32 @@ test('battle keeps one packed, articulated surface per hero at both quality sett
     }
   }
   t.diagnostic('Skinned triangles per hero — ' + counts.join(', '))
+})
+
+test('Frog and Powder keep three distinct toe tips on both battle feet', () => {
+  const ray = new T.Raycaster()
+  ray.ray.direction.set(0, 0, -1)
+  const material = new T.MeshBasicMaterial({ side: T.DoubleSide })
+  try {
+    for (const pink of [false, true]) {
+      const model = new T.Mesh(bodySkin(pink, 'battle'), material)
+      for (const side of [-1, 1]) {
+        // Sample the front edge of the web at pad height in the bind pose.
+        const edge = (x: number) => {
+          ray.ray.origin.set(side * legWidth + x, 0.047, 1)
+          return ray.intersectObject(model, false)[0].point.z
+        }
+        const center = edge(0)
+        for (const direction of [-1, 1]) {
+          const tip = edge(direction * 0.094)
+          const gap = edge(direction * 0.048)
+          assert.ok(center > tip && tip > gap + 0.01, 'each toe must project beyond the web')
+        }
+      }
+    }
+  } finally {
+    material.dispose()
+  }
 })
 
 test('battle copies share paint and outfit geometry, retain separate poses and release on last use', (t) => {
