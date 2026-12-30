@@ -1,0 +1,191 @@
+.social-hub .soc-people {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pad-sm);
+  font: 500 14px/1.4 var(--body);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.social-hub .soc-add-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--pad-xs);
+  container-type: inline-size;
+}
+.social-hub .soc-add-person input {
+  width: 100%;
+  padding-inline: 8px;
+  font-size: max(16px, 1em);
+}
+.social-hub .soc-add-person input::placeholder {
+  color: var(--ui-subtle);
+}
+.social-hub .soc-add-person button {
+  gap: 4px;
+  padding-inline: 8px;
+}
+.social-hub .soc-add-person button:enabled {
+  color: var(--ui-gold);
+  border-color: var(--ui-rule);
+}
+
+.social-hub .soc-people-summary,
+.social-hub .soc-request-heading,
+.social-hub .soc-person {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pad-xs) var(--pad-sm);
+}
+.social-hub .soc-people-summary {
+  justify-content: space-between;
+  color: var(--ui-subtle);
+  font-size: 12px;
+  gap: 2px var(--pad-sm);
+}
+.social-hub .soc-people-summary strong {
+  color: var(--ui-jade);
+}
+.social-hub .soc-request-heading {
+  font: 800 18px/1.3 var(--display);
+}
+.social-hub .soc-person + .soc-request-heading {
+  margin-top: var(--pad-xs);
+}
+.social-hub .soc-request-heading span {
+  color: var(--ui-subtle);
+  font: 650 14px var(--body);
+}
+.social-hub .soc-request-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--ui-prestige-divider);
+}
+
+.social-hub .soc-person {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius);
+  padding: 8px;
+  background: var(--ui-header-tint), var(--ui-well);
+}
+.social-hub .soc-friend[data-presence='online'] {
+  border-color: var(--ui-rule);
+  background: var(--ui-prestige-glass), var(--ui-well);
+}
+.social-hub .soc-person-info {
+  display: flex;
+  align-items: center;
+  flex: 1 1 216px;
+  min-width: 0;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.social-hub .soc-person-info > svg {
+  flex: none;
+  color: var(--ui-gold);
+}
+.social-hub .soc-person-info .rank-crest {
+  width: 44px;
+  height: 36px;
+}
+.social-hub .soc-person-info bdi {
+  display: block;
+  color: var(--ui-paper);
+  font-size: 16px;
+  font-weight: 800;
+}
+.social-hub .soc-person-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  color: var(--ui-subtle);
+  font-size: 12px;
+  font-weight: 650;
+}
+.social-hub .soc-friend-rank {
+  color: var(--ui-gold);
+}
+.social-hub .soc-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.social-hub .soc-presence::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.social-hub .soc-friend:not([data-presence='offline']) .soc-presence::before {
+  background: currentColor;
+}
+.social-hub .soc-friend[data-presence='online'] .soc-presence {
+  color: var(--ui-jade);
+}
+.social-hub .soc-friend:is([data-presence='lobby'], [data-presence='queue']) .soc-presence {
+  color: var(--ui-blue);
+}
+.social-hub .soc-friend[data-presence='match'] .soc-presence {
+  color: var(--ui-rarity-epic);
+}
+
+.social-hub .soc-person-actions {
+  display: flex;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.social-hub .soc-request .soc-person-info {
+  flex-basis: 132px;
+}
+.social-hub .soc-request .soc-person-actions button {
+  min-width: 70px;
+  padding-inline: 10px;
+}
+/* Wrap the entire action row below the crest when the pane gets narrow. */
+.social-hub .soc-friend .soc-person-actions {
+  flex: 1 1 282px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1.05fr 0.9fr 1.15fr var(--tap);
+  container-type: inline-size;
+}
+.social-hub .soc-friend .soc-person-actions button {
+  padding-inline: 2px;
+  gap: 4px;
+}
+.social-hub .soc-friend [data-social-coins]:enabled {
+  color: var(--ui-gold);
+  border-color: var(--ui-rule);
+}
+.social-hub .soc-add-person button svg,
+.social-hub .soc-friend :is([data-social-gift], [data-social-invite], [data-social-coins]:disabled) svg {
+  display: none;
+}
+@container (min-width: 266px) {
+  .social-hub .soc-add-person button svg,
+  .social-hub .soc-friend :is([data-social-gift], [data-social-invite], [data-social-coins]:disabled) svg {
+    display: inline-block;
+  }
+}
+
+.social-hub .soc-people-empty {
+  padding: var(--pad-md) var(--pad-sm);
+  text-align: center;
+  background: var(--ui-prestige-glass);
+  border-block: 1px solid var(--ui-rule);
+  color: var(--ui-gold);
+}
+.social-hub .soc-people-empty h3 {
+  margin-top: var(--pad-xs);
+  font: 800 20px/1.3 var(--display);
+}
+.social-hub .soc-people-empty p {
+  max-width: 36ch;
+  margin: var(--pad-xs) auto 0;
+  color: var(--ui-subtle);
+  font-size: 14px;
+  text-wrap: pretty;
+}

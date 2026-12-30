@@ -1,0 +1,230 @@
+/* The tab rail and each dialog action stay outside the scrolling list. */
+.prompt.social-hub {
+  width: min(804px, var(--safe-width));
+  height: min(720px, calc(var(--safe-height) - 2 * var(--ui-modal-inset)));
+  font-size: clamp(14px, 1.75dvh, 17px);
+  container: friends / inline-size;
+}
+.prompt.social-hub.social-small {
+  width: min(494px, var(--safe-width));
+  height: fit-content;
+}
+.social-hub > header {
+  padding-block: var(--pad-xs);
+}
+.social-hub > header h2 {
+  flex: 1;
+  text-align: start;
+}
+.social-hub > .tabs {
+  margin: var(--pad-sm) var(--pad-md) 0;
+  flex: none;
+}
+.social-hub > .tabs button {
+  min-width: 0;
+  min-height: var(--tap);
+  padding-inline: 4px;
+  gap: var(--pad-xs);
+  font-size: clamp(13px, 2.2cqw, 16px);
+  white-space: nowrap;
+}
+.social-hub > .tabs i {
+  min-width: 1.5em;
+  padding-inline: 4px;
+  font: 800 12px/1.5 var(--body);
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-primary-text);
+  background: var(--ui-gold);
+  border-radius: var(--ui-pill-radius);
+}
+.social-hub > .social-pane {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: var(--pad-md);
+  scrollbar-color: var(--ui-rule) transparent;
+}
+.social-hub .social-pane input {
+  min-height: var(--tap);
+  min-width: 0;
+  font-size: max(16px, 1em);
+  touch-action: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.social-hub .soc-feedback {
+  flex: none;
+  text-align: center;
+  color: var(--ui-jade);
+  background: var(--ui-well);
+  border-top: 1px solid var(--ui-rule);
+  padding: var(--pad-sm) var(--pad-md);
+  font-size: 14px;
+}
+.social-hub .soc-feedback[data-problem] {
+  color: var(--ui-red);
+}
+.social-hub .soc-welcome {
+  display: grid;
+  justify-items: center;
+  gap: var(--pad-sm);
+  padding: var(--pad-md) var(--pad-sm);
+  text-align: center;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.social-hub .soc-welcome h3 {
+  font: 800 clamp(17px, 4.5cqw, 24px)/1.25 var(--display);
+}
+.social-hub .soc-welcome p {
+  margin: 0 auto var(--pad-xs);
+  max-width: 38ch;
+  color: var(--ui-subtle);
+  text-wrap: pretty;
+}
+.social-hub .soc-confirm {
+  display: flex;
+  gap: var(--pad-sm);
+  margin-top: var(--pad-xs);
+}
+.social-hub .soc-confirm button {
+  min-width: 92px;
+}
+.social-hub [data-invite-to] {
+  margin-inline-start: auto;
+}
+@container friends (width < 448px) {
+  .social-hub > .tabs {
+    margin-inline: var(--pad-sm);
+  }
+  .social-hub > .tabs svg {
+    display: none;
+  }
+  .social-hub > .tabs button {
+    padding-inline: 2px;
+    gap: 3px;
+  }
+  .social-hub > .social-pane {
+    padding-inline: var(--pad-sm);
+  }
+}
+@container friends (width < 340px) {
+  .social-hub > .tabs button:lang(en) {
+    font-size: 12px;
+  }
+  .social-hub > .tabs i {
+    padding: 0;
+    font-size: 10px;
+  }
+}
+@media (max-height: 425px) {
+  .social-hub > header {
+    padding-block: 1px;
+  }
+  .social-hub > .tabs {
+    margin-top: var(--pad-xs);
+  }
+  .social-hub > .social-pane {
+    padding-block: var(--pad-sm);
+  }
+  .social-hub .soc-welcome {
+    gap: var(--pad-xs);
+    padding-block: var(--pad-xs);
+  }
+  .social-hub .soc-welcome > svg {
+    width: 38px;
+    height: 38px;
+  }
+  .social-hub .soc-feedback {
+    padding-block: 3px;
+  }
+}
+
+/* In-app invitations temporarily occupy the install space. Never float
+   controls over the model, the carousel or a live matchmaking offer. */
+#menu .home-head [data-invite-banner] {
+  grid-area: 1 / 2;
+  justify-self: center;
+  display: flex;
+  width: min(100%, 370px);
+  min-width: 0;
+  align-items: center;
+  gap: var(--pad-xs);
+  padding-inline: 10px 1px;
+  background: var(--ui-glass-pill);
+  border-radius: var(--ui-radius);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-rim),
+    inset 0 0 0 3px var(--ui-well);
+  pointer-events: auto;
+  font: 700 14px/1.25 var(--body);
+  container: invite / inline-size;
+}
+.home-head [data-invite-banner] > svg {
+  flex: none;
+}
+.home-head [data-invite-banner] div {
+  flex: 1;
+  min-width: 0;
+}
+.home-head [data-invite-banner] :is(bdi, small) {
+  display: block;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-head [data-invite-banner] small {
+  font-size: 12px;
+  color: var(--ui-subtle);
+  font-variant-numeric: tabular-nums;
+}
+#menu .home-head [data-invite-banner] button {
+  flex: none;
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding-inline: 6px;
+  font: inherit;
+}
+#menu .home-head [data-invite-dismiss] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+#menu .home-head:has([data-invite-banner]) .install-space,
+#menu .home-head:has([data-queue-pill]) [data-invite-banner],
+body[data-queuing] #menu .home-head [data-invite-banner] {
+  display: none;
+}
+@container invite (width < 320px) {
+  .home-head [data-invite-banner] > svg,
+  .home-head [data-invite-banner] [data-invite-mode] {
+    display: none;
+  }
+}
+@container invite (width < 179px) {
+  .home-head [data-invite-banner] [data-invite-label] {
+    display: none;
+  }
+}
+@media (orientation: portrait) {
+  body[data-page='home']:has(.home-head [data-invite-banner]) {
+    --banner: calc(var(--chip) + var(--pad-xs));
+  }
+  #menu .home-head [data-invite-banner] {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+}
+@media (orientation: landscape) {
+  body #menu .home-head:has([data-invite-banner]):not(:has([data-queue-pill])) {
+    grid-template-columns: minmax(72px, var(--wing)) minmax(170px, 1fr) minmax(
+        calc(3 * var(--tap)),
+        min(31vw, 430px)
+      ) auto;
+    column-gap: 4px;
+  }
+}
+@media (orientation: landscape) and (max-width: 719px) {
+  body #menu .home-head:has([data-invite-banner]):not(:has([data-queue-pill])) {
+    grid-template-columns: minmax(56px, var(--wing)) minmax(150px, 1fr) auto;
+  }
+}

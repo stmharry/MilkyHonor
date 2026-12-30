@@ -4,8 +4,10 @@ import { careerResult } from './career-result.ts'
 import { GuestCareer, guestCareerKey } from './guest-career.ts'
 import { bindRoomAccount } from '../net/room-auth.ts'
 import type { Claim, Ladder, RankedStatus } from '../progression.ts'
+import { setPiece, type Cosmetic } from './cosmetics.ts'
+import type { SocialAction } from '../social.ts'
 import { copyLook, validLook } from '../sim/looks.ts'
-import { HERO_IDS, type Frame, type HeroId, type Look } from '../sim/types.ts'
+import { HERO_IDS, LOOK_SLOTS, type Frame, type HeroId, type Look } from '../sim/types.ts'
 import { activeKey, cachedIdentity, forgetIdentity, identity, resumeGuestNames } from './account-names.ts'
 import { AccountAPI, type FriendAction } from './account-api.ts'
 import { CloudSync, type CloudSnapshot } from './cloud.ts'
@@ -476,6 +478,30 @@ class Account {
     const result = await request(this.api, id)
     if (generation !== this.generation || this.current.user?.id !== id) throw Error('Account changed')
     return result
+  }
+
+  social(action?: SocialAction) {
+    return this.withAccount(async (api, id) => {
+      const generation = this.generation
+      const reply = await api.social(id, action)
+      // The endpoint returns a revision, never a second wallet. Pull through
+      // CloudSync so simultaneous loadout edits still go through its merger.
+      if (reply.ok && generation === this.generation && this.syncer &&
+          reply.state.revision > (this.syncer.currentRevision ?? 0)) await this.sync()
+      return reply
+    })
+  }
+
+  get balance() {
+    return this.current.user ? this.profile?.save.coins ?? 0 : 0
+  }
+
+  equipGift(hero: HeroId, item: Cosmetic) {
+    const profile = this.profile
+    const slot = LOOK_SLOTS.find(key => validLook({ [key]: item }, hero))
+    if (!profile || !slot || !this.current.user || !this.owned.includes(item) ||
+        !profile.save.owned.includes(item)) return false
+    return profile.equip(hero, setPiece(profile.loadout(hero), slot, item))
   }
 
   friends() {

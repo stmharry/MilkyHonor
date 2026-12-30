@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.16.0 · 2026-12-30
+
+- 大廳新增「好友與禮物」。輸入完整暱稱或在賽後加隊友，互加後就能查看段位、上線狀態，邀請好友加入房間或組隊。
+- 每天可免費送每位好友 20 金幣，最多領取五份。從好友名單或造型間送出造型與留言，收禮人拆開後就能直接裝備。
+- Add friends by nickname or after a match. Mutual friends can see rank and live status, send invitations and join a room or party from Home.
+- Send 20 free coins per friend each day and claim up to five envelopes. Gift a look with a note from Friends or Wardrobe. Open it in Gift Box and equip it in one tap.
+- 大厅新增“好友与礼物”。输入完整昵称或在赛后添加队友，互加后就能查看段位、在线状态，邀请好友加入房间或组队。
+- 每天可免费送每位好友 20 金币，最多领取五份。从好友列表或造型间送出造型与留言，收礼人拆开后就能直接装备。
+
 ## 2.15.8 · 2026-12-30
 
 - 貼圖與對話泡泡跟著英雄頭頂移動，穿過兵線時位置穩定。英雄離開視野時，貼圖也會消失。

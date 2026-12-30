@@ -1,0 +1,168 @@
+.social-hub .soc-pick-banner,
+.social-hub .soc-pick-funds,
+.social-hub .soc-pick-cost,
+.social-hub .soc-pick-price,
+.social-hub .soc-pick-funds span {
+  display: flex;
+  align-items: center;
+  gap: var(--pad-xs);
+  font-variant-numeric: tabular-nums;
+}
+.social-hub .soc-pick-banner {
+  gap: var(--pad-sm);
+  padding: var(--pad-sm);
+  border-block: 1px solid var(--ui-rule);
+  background: var(--ui-prestige-glass);
+  color: var(--ui-gold);
+  overflow-wrap: anywhere;
+}
+.social-hub .soc-pick-banner > svg {
+  flex: none;
+}
+.social-hub .soc-pick-banner .soc-pick-price {
+  margin-inline-start: auto;
+}
+.social-hub .soc-pick-funds {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-block: var(--pad-sm);
+  font-size: max(12px, 0.9em);
+  color: var(--ui-subtle);
+}
+.social-hub .soc-pick-funds b,
+.social-hub .soc-pick-price {
+  color: var(--ui-gold);
+  font-weight: 800;
+}
+.social-hub .soc-pick-grid {
+  display: grid;
+  gap: var(--pad-xs);
+  font-size: 14px;
+  line-height: 1.3;
+}
+.social-hub .soc-pick-items {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 122px), 1fr));
+}
+.social-hub .soc-pick-items button {
+  flex-direction: column;
+  padding: var(--pad-sm) var(--pad-xs);
+  gap: var(--pad-xs);
+}
+.social-hub .soc-pick-title {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.social-hub .soc-pick-items .soc-pick-title {
+  flex: 1;
+  align-content: center;
+  width: 100%;
+}
+.social-hub .soc-pick-cost {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.social-hub .soc-pick-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: var(--ui-rarity-common);
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, currentColor 30%, var(--ui-well)), var(--ui-well));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 60%, transparent);
+}
+.social-hub .soc-pick-art[data-rarity='rare'] {
+  color: var(--ui-rarity-rare);
+}
+.social-hub .soc-pick-art[data-rarity='epic'] {
+  color: var(--ui-rarity-epic);
+}
+.social-hub .soc-pick-art[data-rarity='legendary'] {
+  color: var(--ui-rarity-legendary);
+}
+.social-hub .soc-pick-art svg {
+  width: 36px;
+  height: 36px;
+}
+.social-hub .soc-pick-art .dye {
+  width: 26px;
+  height: 26px;
+  transform: rotate(225deg);
+  border-radius: 50% 50% 10% 50%;
+  background: radial-gradient(circle at 65% 65%, var(--ui-paper) 4%, var(--paint) 24%), var(--paint);
+  box-shadow: inset 0 0 0 1px var(--ui-rule);
+}
+.social-hub .soc-pick-friends {
+  margin-top: var(--pad-xs);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 204px), 1fr));
+}
+.social-hub .soc-pick-friends button {
+  justify-content: space-between;
+  text-align: start;
+  padding: var(--pad-sm);
+}
+.social-hub .soc-pick-grid small,
+.social-hub .soc-pick-banner small,
+.social-hub .soc-pick-note small,
+.social-hub .soc-pick-grid :disabled .soc-pick-price {
+  color: var(--ui-subtle);
+  font-size: 12px;
+  font-weight: 650;
+}
+.social-hub .soc-pick-grid [data-owned='true'] .soc-pick-art {
+  filter: saturate(0.45);
+}
+.social-hub .soc-pick-grid [data-owned='true'] > small,
+.social-hub .soc-pick-cost small {
+  color: var(--ui-jade);
+  flex: none;
+}
+.social-hub .soc-pick-confirm {
+  max-width: 30em;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.social-hub .soc-pick-confirm h3 {
+  margin-bottom: var(--pad-sm);
+  font: 800 20px/1.3 var(--display);
+  text-align: center;
+}
+.social-hub .soc-pick-confirm bdi {
+  font-family: var(--body);
+}
+.social-hub .soc-pick-note {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--pad-xs);
+  font-size: 14px;
+  padding-block: var(--pad-sm);
+  border-top: 1px solid var(--ui-line);
+}
+.social-hub .soc-pick-note input {
+  width: 100%;
+  padding: var(--pad-sm);
+}
+.social-hub .soc-pick-warning {
+  color: var(--ui-red);
+  text-align: center;
+  margin-bottom: var(--pad-xs);
+}
+.social-hub .soc-pick-confirm [data-gift-send] {
+  width: 100%;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .social-hub .soc-pick-confirm {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 198px), 1fr));
+    column-gap: var(--pad-md);
+    align-items: center;
+    max-width: none;
+  }
+  .social-hub .soc-pick-note {
+    border: 0;
+    padding-top: 0;
+  }
+}

@@ -37,6 +37,7 @@ export interface Peer {
 }
 type Seat = {
   pick: PickConfig
+  invitation?: symbol
   accountId?: string
   regroup?: true
   rating?: { stars: number; mmr: number }
@@ -89,6 +90,7 @@ type Table = {
 const phase = (t: Table): Room['phase'] =>
   !t.game ? 'lobby' : t.game.world.winner === null ? 'match' : 'finished'
 const lanes = (mode: Mode): readonly Lane[] => (mode === 'duel' ? ['mid'] : LANES)
+const locked = (t: Table) => !!(t.aram || t.draft || t.seats.length >= lanes(t.mode).length * 2)
 const id = (bytes: number) => randomBytes(bytes).toString('base64url')
 const lobbyLifetime = 30 * 60_000
 const stepMs = 50
@@ -205,7 +207,10 @@ function changeBattlefield(t: Table, mode: Mode): Failure | undefined {
     next.seats.push({ ...seat, pick })
   }
   t.mode = mode
-  t.seats.forEach((seat, i) => (seat.pick = next.seats[i].pick))
+  t.seats.forEach((seat, i) => {
+    seat.pick = next.seats[i].pick
+    seat.invitation = undefined
+  })
   t.rules.draft = false
   stopDraft(t)
 }
@@ -261,6 +266,8 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
 }
 
 function announce(t: Table, now: number, recipient?: Seat | 'all') {
+  // Closing and reopening between social polls must not revive old invites.
+  if (t.game || locked(t)) for (const s of t.seats) s.invitation = undefined
   if (!t.seats.some((s) => s.key === t.host && s.peer))
     t.host = (t.seats.find((s) => s.peer) ?? t.seats[0]).key
   // Derive only the chosen hero's tier. In the draft the public pick
@@ -542,6 +549,20 @@ export class Rooms {
   linked(peer: Peer) {
     return this.links.has(peer) || this.audience.has(peer)
   }
+  presence(peer: Peer) {
+    const link = this.links.get(peer)
+    if (!link || link.seat.pending) return
+    const state = phase(link.table)
+    if (state !== 'finished') return state
+  }
+  invitation(peer: Peer) {
+    const link = this.links.get(peer)
+    if (!link) return
+    const { table: t, seat } = link
+    if (seat.pending || t.match || t.game || locked(t)) return
+    const key = (seat.invitation ??= Symbol())
+    return { key, destination: { kind: 'room' as const, code: t.code, mode: t.mode } }
+  }
   loading(peer: Peer, now: number) {
     const link = this.links.get(peer)
     return !!link && link.seat.ack === 0 && now < (link.table.loadingUntil ?? 0) && phase(link.table) === 'match'
@@ -552,7 +573,7 @@ export class Rooms {
       mode: t.mode,
       phase: phase(t),
       players: t.seats.filter((s) => s.peer).length,
-      ...(t.aram || t.draft || t.seats.length >= lanes(t.mode).length * 2 ? { locked: true } : {}),
+      ...(locked(t) ? { locked: true } : {}),
     }))
   }
   private drop(code: string) {
@@ -732,6 +753,7 @@ export class Rooms {
       seat.idle = false
     }
     seat.peer = peer
+    seat.invitation = undefined
     const handle = peer.handle
     if (handle && (!table.game || seat.accountId === peer.accountId)) renameSeat(table, seat, handle)
     seat.queue = []

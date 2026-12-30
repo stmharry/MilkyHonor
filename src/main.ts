@@ -4,7 +4,7 @@ import { tr, tx } from './i18n.ts'
 import { InstallOffer } from './install-offer.ts'
 import { downloading, loadingProgress, type Loading, type Route } from './loading.ts'
 import type { Meta } from './meta/index.ts'
-import type { LobbyEntry, PartyReturn, RoomSetup } from './net/api.ts'
+import type { LobbyEntry, LobbyOptions, PartyReturn, RoomSetup } from './net/api.ts'
 import type { QueueMode } from './net/queue-types.ts'
 import { offline, type UpdateNotice } from './offline.ts'
 import { prefs } from './prefs.ts'
@@ -324,7 +324,7 @@ function start() {
   function players(thenRoom = false) {
     const player = initial.player ?? import('./player.ts')
     const load = Promise.all([player, thenRoom ? import('./ui/lobby.ts') : undefined])
-    void enter(thenRoom ? 'lobby' : 'home', load, ([{ Home, Meta, Showcase, Surface }, room]) => {
+    void enter(thenRoom ? 'lobby' : 'home', load, ([{ Home, Meta, Showcase, Surface, startSocial, bindInvitations }, room]) => {
       const display = renderer(Surface)
       const stage = (showcase = new Showcase(display, get('spot')))
       meta = new Meta(
@@ -360,6 +360,16 @@ function start() {
       })
       const result = loginReturn
       loginReturn = undefined
+      bindInvitations((offer) => {
+        if (offer.kind === 'party') {
+          void findMatch(offer.mode, true, false, { acceptedInvite: offer.code })
+        } else {
+          cancelQueue()
+          void enter('lobby', import('./ui/lobby.ts'), ({ Lobby }) =>
+            mountRoom(Lobby, undefined, undefined, undefined, undefined, offer))
+        }
+      }, toast)
+      startSocial()
       const accountReady = meta.startAccount(result)
       refreshSeat = meta.observeSeat((active) => home?.reconnect(active))
       document.addEventListener('visibilitychange', () => {
@@ -500,12 +510,13 @@ function start() {
       () => returning?.client.dispose(),
     )
   }
-  function mountRoom(Room: typeof Lobby, returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry, invitePage?: URL) {
+  function mountRoom(Room: typeof Lobby, returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry, invitePage?: URL, friendInvite?: LobbyOptions['friendInvite']) {
     const fromHub = !returning?.matched && home?.inHub
     change('lobby')
     sound.play(false)
     lobby = new Room(panels, {
       invitePage,
+      friendInvite,
       returning,
       setup,
       entry,

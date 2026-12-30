@@ -78,7 +78,7 @@ function layout({ insets, resume }) {
     return bar
   }
   const brand = target('.home-head .brand')
-  const actions = ['[data-act=sound]', 'button[data-act=settings]']
+  const actions = ['button[data-act=sound]', 'button[data-act=social]', 'button[data-act=settings]']
   if (resume) actions.unshift('.funds')
   const utility = row('.utility', actions)
   const pad = resume ? target('.utility .pad-badge') : null
@@ -315,6 +315,8 @@ for (const view of process.env.VIEWS?.split(',') ?? views) {
         await ready()
         await page.locator(`.utility button[data-act=settings][data-phase=${phase}]`).waitFor()
         await settled(page, 'frog')
+        const friends = page.locator('.utility button[data-act=social][aria-haspopup=dialog]')
+        assert.equal(await friends.getAttribute('aria-label'), lang === 'en' ? 'Friends' : '好友', prefix(lang))
         assert.deepEqual(
           await page.evaluate(() => [
             innerWidth, innerHeight, matchMedia('(pointer: fine)').matches, document.documentElement.lang,

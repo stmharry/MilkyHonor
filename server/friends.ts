@@ -1,4 +1,5 @@
 import type { Frame, Team } from '../src/sim/types.ts'
+import type { LivePresence } from './presence.ts'
 import type { Accounts } from './accounts.ts'
 
 type Seat = { seat: number; team: Team; account: string }
@@ -51,12 +52,10 @@ export class RecentTeams {
 }
 
 export async function friendNames(accounts: Accounts, id: string) {
-  const ids = await accounts.friends(id)
-  return ids.flatMap((friend) => accounts.handleFor(friend) ?? []).sort()
+  const reply = await accounts.social(id)
+  return reply.ok ? reply.state.friends.map(card => card.name).sort() : []
 }
 
-export async function removeFriend(accounts: Accounts, id: string, name: string) {
-  const ids = await accounts.friends(id)
-  const friend = ids.find((other) => accounts.handleFor(other) === name)
-  return !!friend && accounts.setFriend(id, friend, false)
+export async function removeFriend(accounts: Accounts, id: string, name: string, live?: LivePresence) {
+  return (await accounts.social(id, { kind: 'remove', name }, live)).ok
 }

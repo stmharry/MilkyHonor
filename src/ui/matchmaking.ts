@@ -53,6 +53,7 @@ function guestKey(): string {
 
 export interface QueueLaunch {
   inviteCode?: string
+  acceptedInvite?: string
   choices?: QueueChoices
   regroup?: string
 }
@@ -131,7 +132,10 @@ export class Matchmaking {
       cancel: () => this.disconnect(),
       close: () => this.stop(),
     })
-    if (replay && launch?.regroup)
+    if (signedIn && launch?.acceptedInvite) {
+      const choice: QueueChoices = { primary: mode === 'ranked' ? lane : 'fill', secondary: 'fill', allowBots: true }
+      this.connect({ type: 'queue:party', code: launch.acceptedInvite, ...entry(choice) })
+    } else if (replay && launch?.regroup)
       this.connect({ type: 'queue:party', regroup: launch.regroup, ...entry(replay) })
   }
 

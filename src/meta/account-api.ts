@@ -4,10 +4,12 @@ import { parseHandle, type HandleAvailability, type HandleClaim } from '../handl
 import type { Claim, Ladder, LadderRow, RankedStatus } from '../progression.ts'
 import { copyLook, validLook } from '../sim/looks.ts'
 import { HERO_IDS, type HeroId, type Look } from '../sim/types.ts'
+import type { SocialAction, SocialReply } from '../social.ts'
 import { nickname, roomCode } from '../ui/lobby/address.ts'
 import { isPremium } from './cosmetics.ts'
 import { entitled, isChange, isOnlineProgress, isRanked } from './entitlements.ts'
 import { decode, type Save } from './profile.ts'
+import { validSocialAction, validSocialReply } from './social-validation.ts'
 import type { CloudSnapshot, CloudTransport } from './cloud.ts'
 
 const proofKey = 'honor-of-milky.login.v1'
@@ -263,6 +265,18 @@ export class AccountAPI {
     const { payload } = await this.request(friendsPath, 'POST', action, id)
     if (typeof payload.ok !== 'boolean') throw error(422)
     return payload.ok
+  }
+
+  async social(id: string, action?: SocialAction): Promise<SocialReply> {
+    if (!id) throw error(401)
+    if (action !== undefined && !validSocialAction(action)) throw error(422)
+    const response = await this.send('/api/account/social', action ? 'POST' : 'GET', action, id)
+    if (response.status === 429) return { ok: false, error: 'rate_limited' }
+    if (!response.ok && response.status !== 400) throw error(response.status)
+    const payload = await response.json().catch(() => null)
+    if (!validSocialReply(payload, action) || (!response.ok && (payload.ok || payload.error !== 'invalid')))
+      throw error(response.ok ? 422 : response.status)
+    return payload
   }
 
   async checkHandle(id: string, value: string): Promise<HandleAvailability> {

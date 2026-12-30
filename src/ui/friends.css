@@ -42,19 +42,33 @@
     grid-area: 2 / 2;
   }
 }
-.friend-list {
-  color: var(--ui-subtle);
-  padding-block: var(--pad-sm);
-}
-.friend-list > div {
-  display: flex;
-  align-items: center;
+.account-friends [data-friends] {
+  width: 100%;
   gap: var(--pad-sm);
-  justify-content: space-between;
-  border-top: 1px solid var(--ui-rim);
+  padding: var(--pad-sm);
+  color: var(--ui-gold);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
 }
-.friend-list bdi {
+.friend-summary {
+  flex: 1;
   min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--ui-paper);
+  display: grid;
+  gap: 2px;
+  line-height: 1.25;
+}
+.friend-summary small,
+.friend-unread {
+  font-size: max(12px, 0.85em);
+  font-weight: 650;
+}
+.friend-summary small {
+  color: var(--ui-subtle);
+}
+.friend-unread {
+  color: var(--ui-jade);
+  background: var(--ui-well);
+  border: 1px solid var(--ui-rule);
+  border-radius: var(--ui-pill-radius);
+  padding: 0.2em 0.65em;
 }

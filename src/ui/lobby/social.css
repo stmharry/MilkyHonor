@@ -1,0 +1,37 @@
+.ml-lobby .ml-head [data-invite-friends],
+.rq-share .ui-btn[data-invite-friends] {
+  flex: none;
+  color: var(--ui-gold);
+  white-space: nowrap;
+}
+
+/* The party panel can sit beside the crest or below it. Measure its own row. */
+.rq-share:has([data-invite-friends]) {
+  container: party-share / inline-size;
+}
+@container party-share (max-width: 29em) {
+  .rq-share .ui-btn[data-invite-friends] {
+    width: var(--tap);
+    padding-inline: 0;
+  }
+  .rq-share [data-invite-friends] span {
+    display: none;
+  }
+}
+
+/* Short rooms also fit the round summary and controller badge in the header. */
+@container (max-width: 1152px) or (max-height: 520px) {
+  .ml-lobby .ml-room .ml-head [data-invite-friends] {
+    width: var(--tap);
+    padding-inline: 0;
+  }
+  .ml-head [data-invite-friends] span {
+    display: none;
+  }
+}
+@container (max-width: 700px) {
+  .ml-lobby .ml-room .ml-head:has([data-invite-friends]) {
+    gap: var(--pad-xs);
+    flex-wrap: wrap;
+  }
+}

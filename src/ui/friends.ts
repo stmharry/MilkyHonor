@@ -1,18 +1,23 @@
 import { tx } from '../i18n.ts'
 import { account } from '../meta/account.ts'
+import { social } from '../meta/social.ts'
 import type { Lang } from '../sim/types.ts'
 import { icon } from './icons.ts'
+import { openSocial } from './social.ts'
+import { socialIcon } from './social-art.ts'
 import './friends.css'
 
-/** Only authenticated seats on the account host get a result key. No lookup by typed nickname. */
+/** Use the result key and seat to identify a teammate even if their nickname changes. */
 export function mountTeammates(footer: HTMLElement, lang: Lang, match: string) {
   const user = account.state.user
   if (!user) return
   const row = document.createElement('div')
   row.className = 'outcome-friends'
   row.setAttribute('data-scroll', '')
-  const add = tx(lang, '加好友', 'Add Friend', '加好友')
-  const done = tx(lang, '已加好友', 'Added', '已加好友')
+  const add = tx(lang, '加好友', 'Add friend', '加好友')
+  const sent = tx(lang, '已送出申請', 'Request sent', '已发送请求')
+  const friends = tx(lang, '已成為好友', 'Friends', '已成为好友')
+  const done = tx(lang, '已完成', 'Done', '已完成')
   const retry = tx(lang, '重試', 'Retry', '重试')
   let active = true
   function clear() {
@@ -29,21 +34,32 @@ export function mountTeammates(footer: HTMLElement, lang: Lang, match: string) {
       button.className = 'ui-btn ui-btn--secondary'
       button.type = 'button'
       button.dataset.addFriend = String(seat)
-      button.innerHTML = `${icon('plus', 16)}<bdi></bdi><span></span>`
+      button.innerHTML = `${icon('plus', 16)}<bdi></bdi><span aria-live="polite"></span>`
       button.querySelector('bdi')!.textContent = name
       const label = button.querySelector('span')!
       label.textContent = add
       button.onclick = async () => {
         if (!active || button.disabled) return
         button.disabled = true
+        label.textContent = tx(lang, '傳送中…', 'Sending…', '发送中…')
         const ok = await account.changeFriend({ match, seat }).catch(() => false)
+        if (!ok) {
+          if (!active) return
+          label.textContent = retry
+          button.disabled = false
+          return
+        }
+        // A crossed request makes the pair friends. Refresh even if the player moved on.
+        const update = await social.refresh()
         if (!active) return
-        label.textContent = ok ? done : retry
-        if (ok) {
-          button.querySelector('svg')!.outerHTML = icon('check', 16)
-          button.removeAttribute('data-add-friend')
-          button.dataset.friendAdded = String(seat)
-        } else button.disabled = false
+        label.textContent = done
+        if (update.ok) {
+          if (update.state.friends.some((friend) => friend.name === name)) label.textContent = friends
+          else if (update.state.outgoing.includes(name)) label.textContent = sent
+        }
+        button.querySelector('svg')!.outerHTML = icon('check', 16)
+        button.removeAttribute('data-add-friend')
+        button.dataset.friendAdded = String(seat)
       }
       row.append(button)
     }
@@ -55,61 +71,34 @@ export function mountTeammates(footer: HTMLElement, lang: Lang, match: string) {
   }
 }
 
-/** Fetch on demand. A server upgrade or a lost connection must not block account settings. */
 export function mountFriends(host: HTMLElement, lang: Lang) {
-  const toggle = document.createElement('button')
-  toggle.type = 'button'
-  toggle.className = 'ui-btn ui-btn--ghost'
-  toggle.dataset.friends = ''
-  toggle.setAttribute('aria-expanded', 'false')
-  toggle.textContent = tx(lang, '我的好友', 'My friends', '我的好友')
-  const list = document.createElement('div')
-  list.className = 'friend-list'
-  list.hidden = true
-  const unavailable = tx(lang, '無法更新，請重試', 'Can’t update. Try again.', '无法更新，请重试')
-  const empty = tx(lang, '可在對戰結束時加入隊友。', 'Add teammates after a match.', '可在对战结束时添加队友。')
-  let revision = 0
-  toggle.onclick = async () => {
-    const key = ++revision
-    list.hidden = !list.hidden
-    toggle.setAttribute('aria-expanded', String(!list.hidden))
-    if (list.hidden) return
-    list.textContent = tx(lang, '載入中…', 'Loading…', '加载中…')
-    const names = await account.friends().catch(() => undefined)
-    if (key !== revision) return
-    if (!names?.length) {
-      list.textContent = names ? empty : unavailable
-      return
-    }
-    list.replaceChildren()
-    for (const name of names) {
-      const row = document.createElement('div')
-      const label = document.createElement('bdi')
-      label.textContent = name
-      const remove = document.createElement('button')
-      remove.type = 'button'
-      remove.className = 'ui-btn ui-btn--ghost'
-      remove.textContent = tx(lang, '移除', 'Remove', '移除')
-      remove.setAttribute('aria-label', remove.textContent + ' ' + name)
-      remove.onclick = async () => {
-        remove.disabled = true
-        const ok = await account.changeFriend({ remove: name }).catch(() => false)
-        if (key !== revision) return
-        if (ok) {
-          row.remove()
-          if (!list.childElementCount) list.textContent = empty
-        } else {
-          remove.disabled = false
-          remove.textContent = tx(lang, '重試', 'Retry', '重试')
-        }
-      }
-      row.append(label, remove)
-      list.append(row)
-    }
-  }
-  host.replaceChildren(toggle, list)
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'ui-btn ui-btn--secondary'
+  button.dataset.friends = ''
+  button.setAttribute('aria-haspopup', 'dialog')
+  button.innerHTML = `${socialIcon('friends', 28)}
+    <span class="friend-summary"><strong></strong><small></small></span>
+    <span class="friend-unread" hidden></span>${icon('right', 16)}`
+  const title = button.querySelector('strong')!
+  const detail = button.querySelector('small')!
+  const badge = button.querySelector<HTMLElement>('.friend-unread')!
+  const heading = tx(lang, '我的好友', 'My friends', '我的好友')
+  button.onclick = () => openSocial()
+  host.replaceChildren(button)
+  const stop = social.subscribe((state) => {
+    title.textContent = state ? heading + ' · ' + state.friends.length : heading
+    const online = state?.friends.filter((friend) => friend.status !== 'offline').length
+    detail.textContent = state?.friends.length
+      ? tx(lang, `${online} 人在線`, `${online} online`, `${online} 人在线`)
+      : tx(lang, '好友申請與禮物', 'Requests & gifts', '好友申请与礼物')
+    const unread = social.unread(state)
+    badge.hidden = !unread
+    badge.textContent = unread ? tx(lang, `${unread} 則未讀`, `${unread} unread`, `${unread} 条未读`) : ''
+  })
+  if (!social.current) void social.refresh()
   return () => {
-    revision++
+    stop()
     host.replaceChildren()
   }
 }

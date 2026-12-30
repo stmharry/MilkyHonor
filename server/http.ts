@@ -419,6 +419,7 @@ export function createHost(
         : undefined
       const state = { pong: true, active: now, peer }
       clients.set(ws, state)
+      online.presence.connect(peer)
       // Leave headroom for action edges during a 120 Hz stick drag.
       const messages = new Bucket(90, 144)
       const lobby = new Bucket(12, 4)
@@ -435,6 +436,7 @@ export function createHost(
       })
       ws.on('close', () => {
         clients.delete(ws)
+        online.presence.disconnect(peer)
         const closed = performance.now()
         host.active--
         host.seen = closed

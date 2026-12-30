@@ -50,6 +50,11 @@
   .home-head .utility .wide-funds {
     padding-inline: 5px;
   }
+  @container wordmark (width < 92px) {
+    .home-head .brand span {
+      display: none;
+    }
+  }
   #menu .utility .pad-badge {
     position: absolute;
     right: 0;
@@ -125,6 +130,13 @@
     right: var(--edge-r);
   }
 }
+@media (orientation: portrait) and (max-width: 389px) {
+  .home-head .utility .funds {
+    flex-direction: column;
+    gap: 1px;
+    padding-inline: 4px;
+  }
+}
 @media (orientation: portrait) and (max-width: 375px) {
   #menu .tools button:lang(en) {
     font-size: 12px;
@@ -143,11 +155,6 @@
   .home-head .utility {
     gap: 2px;
   }
-  .home-head .utility .funds {
-    padding-inline: 4px;
-    font-size: 12px;
-  }
-  .home-head .wide-funds svg,
   #menu .tools button:lang(en) svg {
     display: none;
   }

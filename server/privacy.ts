@@ -61,8 +61,9 @@ export const privacyHTML = `<!doctype html>
       <article id="tw" aria-label="繁體中文">
         <p>你可以用訪客身分遊玩，進度會存在這台裝置上。只有在你同意使用 Google 登入後，遊戲才會啟用雲端同步。</p>
         <h2>帳號與雲端存檔</h2>
-        <p>我們在 honor-of-naiwa.stmharry.io 儲存的帳號資料僅包括遊戲專用的帳號代碼、Google 顯示名稱、頭像網址、遊戲暱稱與遊戲進度。Google 名稱與頭像僅用於辨認帳號和建議暱稱。我們不儲存或公開你的 Google 電子郵件地址，也不出售你的資料。</p>
-        <p>加入好友時，伺服器會在你的私人好友名單儲存隊友的遊戲帳號代碼。你可以在「帳號」移除好友。</p>
+        <p>我們在 honor-of-naiwa.stmharry.io 儲存的帳號資料包括遊戲專用的帳號代碼、Google 顯示名稱、頭像網址、遊戲暱稱與遊戲進度。Google 名稱與頭像僅用於辨認帳號和建議暱稱。我們不儲存或公開你的 Google 電子郵件地址，也不出售你的資料。</p>
+        <p>伺服器以遊戲帳號代碼記錄好友申請及雙方同意的好友關係。搜尋完整暱稱可送出申請。只有互為好友才能在好友名單查看彼此的上線與對戰狀態、段位及可贈送造型的持有情形，或傳送限時組隊邀請。你可以在「好友」取消申請或移除好友。</p>
+        <p>伺服器會保存每日贈送和領取紀錄、未開啟的禮物及近期收送紀錄，包括贈送時的暱稱、品項、時間、領取狀態和選填留言。只有收送雙方可以看到自己的紀錄。移除好友不會收回禮物，也不會清除紀錄。</p>
         <h2>同步與登出</h2>
         <p>登入後，遊戲會合併本機與雲端存檔，並在裝置間同步金幣、段位、造型、備戰配置和近期戰績。遊戲透過 Cookie 或權杖維持登入狀態，最長 30 天。登出後會停止同步，回到訪客模式，並保留本機存檔。</p>
         <h2>其他人能看到什麼？</h2>
@@ -71,8 +72,9 @@ export const privacyHTML = `<!doctype html>
       <article id="en" lang="en" aria-label="English">
         <p>You can play as a guest and save progress on this device. Cloud sync starts only when you consent to Google Sign-In.</p>
         <h2>Account and cloud save</h2>
-        <p>Your profile on honor-of-naiwa.stmharry.io contains only an opaque account ID, your Google display name, your avatar URL, your chosen game nickname and your game progress. Your Google name and avatar help you recognize your account. Your first name may appear as a private suggestion. We never store or share your Google email address. We never sell your data.</p>
-        <p>Adding a friend saves their game account ID in your private list on the server. You can remove friends in Account.</p>
+        <p>Your profile on honor-of-naiwa.stmharry.io contains an opaque account ID, your Google display name, your avatar URL, your chosen game nickname and your game progress. Your Google name and avatar help you recognize your account. Your first name may appear as a private suggestion. We never store or share your Google email address. We never sell your data.</p>
+        <p>The server stores requests and mutual friendships using game account IDs. Players can send a request using an exact nickname. Only mutual friends can see each other’s live status, rank and ownership of giftable items in Friends or exchange short-lived room and party invitations. You can cancel requests or remove friends in Friends.</p>
+        <p>The server keeps daily limits, unopened gifts and recent gift records, including the nickname at the time, item, date, claim status and optional note. Only the sender and recipient can view their respective logs. Removing a friend keeps existing gifts and records intact.</p>
         <h2>Sync and sign-out</h2>
         <p>Signing in merges local and cloud saves and syncs coins, rank, skins, loadouts and recent match history across devices. A session cookie or token keeps you signed in for up to 30 days. Signing out stops sync and returns you to guest mode without deleting local saves.</p>
         <h2>What can others see?</h2>
@@ -81,8 +83,9 @@ export const privacyHTML = `<!doctype html>
       <article id="cn" lang="zh-Hans" aria-label="简体中文">
         <p>你可以用游客身份游玩，进度会保存在这台设备上。只有在你同意使用 Google 登录后，游戏才会启用云端同步。</p>
         <h2>账号与云端存档</h2>
-        <p>我们在 honor-of-naiwa.stmharry.io 保存的账号资料仅包括游戏专用的账号代码、Google 显示名称、头像网址、游戏昵称与游戏进度。Google 名称与头像仅用于识别账号和建议昵称。我们不保存或公开你的 Google 电子邮箱地址，也不出售你的资料。</p>
-        <p>添加好友时，服务器会在你的私人好友列表保存队友的游戏账号代码。你可以在“账号”移除好友。</p>
+        <p>我们在 honor-of-naiwa.stmharry.io 保存的账号资料包括游戏专用的账号代码、Google 显示名称、头像网址、游戏昵称与游戏进度。Google 名称与头像仅用于识别账号和建议昵称。我们不保存或公开你的 Google 电子邮箱地址，也不出售你的资料。</p>
+        <p>服务器以游戏账号代码记录好友申请及双方同意的好友关系。搜索完整昵称可发送申请。只有互为好友才能在好友列表查看彼此的在线与对战状态、段位及可赠送造型的拥有情况，或发送限时组队邀请。你可以在“好友”取消申请或移除好友。</p>
+        <p>服务器会保存每日赠送和领取记录、未开启的礼物及近期收送记录，包括赠送时的昵称、物品、时间、领取状态和选填留言。只有收送双方可以看到自己的记录。移除好友不会收回礼物，也不会清除记录。</p>
         <h2>同步与退出登录</h2>
         <p>登录后，游戏会合并本机与云端存档，并在设备间同步金币、段位、造型、备战配置和近期战绩。游戏通过 Cookie 或令牌维持登录状态，最长 30 天。退出登录后会停止同步，回到游客模式，并保留本机存档。</p>
         <h2>其他人能看到什么？</h2>

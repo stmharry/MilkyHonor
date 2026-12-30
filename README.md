@@ -53,7 +53,9 @@ On the victory or defeat screen, **Continue** opens the full report. **Play Agai
 
 **分享戰績卡 · Share Match Card · 分享战绩卡** creates a 1200 × 675 PNG on your device. Tap the share icon on the outcome or report screen to open a supported phone’s share sheet or download the file. The card includes your in-game nickname, hero, stats and build. It works offline.
 
-If you played signed in, **Add Friend** saves a signed-in teammate with a claimed nickname to your private list. The host checks the finished roster for up to 30 minutes. This one-way list holds up to 100 friends. Find or remove them under **Account → My friends**.
+**Friends & Gifts** sits beside Account on Home. Sign in, choose a unique nickname and enter a friend's exact nickname (case insensitive), or tap **Add Friend** on a signed-in teammate within 30 minutes of a match. Accept a request or send one back to connect. Only mutual friends see each other's live status and rank. Choose **Invite Friends** next to Share in a room or party. Invitations expire after one minute.
+
+Send each friend 20 free coins once a day. Claim up to five envelopes per day in **Gift Box**. Unclaimed coins carry over. To send a cosmetic, open **Gift** on a friend or **Gift to Friend** in the Wardrobe. Confirm the recipient, optional note and price. You can pay for up to five gifts per day. The recipient owns the item immediately, even before opening it. Earned rewards stay exclusive. All daily limits reset at 00:00 UTC.
 
 - In Classic 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
 - While waiting to respawn, the 3D field fades to gray. Tap **死亡回顧 / Death recap** below the countdown for a breakdown of the last eight seconds. The shop, minimap and ARAM hand stay in color.

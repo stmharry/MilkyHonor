@@ -57,6 +57,7 @@ export interface RoomClient {
 export type LobbyEntry = { name?: string; address: string | null }
 
 export interface LobbyOptions {
+  friendInvite?: { code: string; mode: Mode }
   invitePage?: URL
   entry?: LobbyEntry
   setup?: RoomSetup

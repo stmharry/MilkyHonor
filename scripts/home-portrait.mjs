@@ -87,7 +87,7 @@ async function checkEnglishPicker(page) {
 }
 
 async function checkHome(page, lang, { signedIn = false, install = false } = {}) {
-  const buttons = ['.utility [data-act=sound]', settings]
+  const buttons = ['.utility [data-act=sound]', '.utility button[data-act=social]', settings]
   if (signedIn) buttons.unshift('.utility .funds')
   assert.equal(await page.locator('.utility button:not(.pad-badge):visible').count(), buttons.length)
   const controls = [...buttons, ...selectors]
@@ -113,7 +113,7 @@ async function checkHome(page, lang, { signedIn = false, install = false } = {})
     const a = boxes[i - 1]
     const b = boxes[i]
     assert(
-      a.bottom <= b.top || (a.right <= b.left && a.top < b.bottom),
+      a.right <= b.left && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1,
       'Utility order ' + JSON.stringify([a, b]),
     )
   }
@@ -458,6 +458,16 @@ await playTest(
     const snapshot = game.signIn()
     snapshot.handle = snapshot.user.name
     snapshot.needsHandle = false
+    // Intercept at the host so the installed WebKit page gets the same reply.
+    const { server } = game
+    const [serve] = server.listeners('request')
+    server.off('request', serve)
+    server.on('request', (req, res) => {
+      if (req.method !== 'GET' || req.url !== '/api/account/social') return serve.call(server, req, res)
+      assert.equal(req.headers['x-milky-account'], snapshot.user.id)
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify({ ok: false, error: 'unavailable' }))
+    })
     await page.reload()
     await ready()
     await visible(settings + '[data-phase=synced]')

@@ -124,9 +124,27 @@ async function mockLogin(context, site, { server }) {
         queues: { ranked: 1, aram: 2 },
         ...(active && { ranked }),
       })
-    if (!['/api/account/name', '/api/profile', '/auth/logout'].includes(url.pathname))
+    if (!['/api/account/name', '/api/account/social', '/api/profile', '/auth/logout'].includes(url.pathname))
       return serve.call(server, req, res)
     if (!active) return reply({}, 401)
+    if (key === 'GET /api/account/social') {
+      assert.equal(req.headers['x-milky-account'], user.id)
+      return reply({
+        ok: true,
+        state: {
+          revision: 1,
+          friends: [],
+          incoming: ['RiverMint'],
+          outgoing: [],
+          received: [],
+          sent: [],
+          invites: [],
+          destination: null,
+          claimsLeft: 5,
+          giftsLeft: 5,
+        },
+      })
+    }
     if (key === 'GET /api/account/name') return reply({ valid: true, available: true })
     if (key === 'POST /auth/logout') {
       active = false
@@ -158,13 +176,13 @@ function header(menu, { signed, title }) {
   const issues = []
   const seen = (el) => el.getClientRects().length > 0
   const buttons = [...menu.querySelectorAll('.utility button')].filter(seen)
-  const last = buttons.at(-1)
+  const settings = menu.querySelector('.utility [data-act=settings]')
   const acts = buttons.map((el) => el.dataset.act ?? 'coins')
-  if (acts.join() !== (signed ? 'coins,sound,settings' : 'sound,settings')) issues.push(acts)
-  const name = last.getAttribute('aria-label')
+  if (acts.join() !== (signed ? 'coins,sound,social,settings' : 'sound,social,settings')) issues.push(acts)
+  const name = settings.getAttribute('aria-label')
   if (signed ? !name.startsWith(title + ' · ') : name !== title) issues.push(name)
   for (const css of ['.account-avatar', '.account-status', '.account-gear']) {
-    const part = last.querySelector(css)
+    const part = settings.querySelector(css)
     if (seen(part) !== (signed || css === '.account-gear')) issues.push(css)
     const box = part.getBoundingClientRect()
     if (seen(part) && box.width < (css === '.account-status' ? 7 : 14)) issues.push([css, box.width])

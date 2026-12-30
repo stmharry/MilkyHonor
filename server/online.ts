@@ -6,6 +6,7 @@ import type { QueueCommand, QueueIssue } from '../src/net/queue-types.ts'
 import type { Accounts } from './accounts.ts'
 import type { Completion } from './matched.ts'
 import { Queue } from './queue.ts'
+import { LivePresence } from './presence.ts'
 import type { Peer, Rooms } from './rooms.ts'
 import { initialRanked } from './season.ts'
 import { RecentTeams } from './friends.ts'
@@ -47,6 +48,7 @@ function issue(peer: Peer, reason: QueueIssue) {
 /** The simulation stays synchronous. Only account admission and persistence do disk I/O. */
 export class Online {
   readonly queue: Queue
+  readonly presence: LivePresence
   readonly teams: RecentTeams
   private admissions = new Map<Peer, symbol>()
   private writes = new Set<Promise<void>>()
@@ -74,6 +76,7 @@ export class Online {
         if (accounts) this.persist(accounts.penalize(id, until))
       },
     })
+    this.presence = new LivePresence(rooms, this.queue, epoch)
   }
 
   private persist(task: Promise<unknown>) {

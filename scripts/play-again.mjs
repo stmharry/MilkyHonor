@@ -181,24 +181,38 @@ await playTest(
 
     // Use the real account client and outcome with four server suggestions.
     // A separate two-socket test verifies which teammates the host may return.
-    const { user } = game.signIn()
+    const snapshot = game.signIn()
+    const { user } = snapshot
+    snapshot.handle = user.name
+    snapshot.needsHandle = false
     await p.unroute('**/auth/status')
     const names = ['CallMeSnowdrop', 'SeasonedKnight', 'LanternKeeper', 'LongSpringRain']
     const match = 'f'.repeat(32)
-    const additions = []
+    const state = {
+      revision: 1,
+      friends: [], incoming: [], outgoing: [], received: [], sent: [], invites: [],
+      destination: null, claimsLeft: 5, giftsLeft: 5,
+    }
+    await p.route('**/api/account/social', async (route) => {
+      const request = route.request()
+      assert.equal(request.headers()['x-milky-account'], user.id)
+      if (request.method() === 'POST') {
+        assert.deepEqual(request.postDataJSON(), { kind: 'cancel', name: names[3] })
+        assert.deepEqual(state.outgoing, [names[3]])
+        state.outgoing = []
+        state.revision++
+      }
+      return route.fulfill({ json: { ok: true, state } })
+    })
     await p.route('**/api/account/friends', async (route) => {
       const request = route.request()
       assert.equal(request.headers()['x-milky-account'], user.id)
-      if (request.method() === 'GET') return route.fulfill({ json: { names: additions } })
+      assert.equal(request.method(), 'POST')
       const body = request.postDataJSON()
-      if ('remove' in body) {
-        assert.equal(body.remove, additions[0])
-        additions.shift()
-        return route.fulfill({ json: { ok: true } })
-      }
       assert.equal(body.match, match)
       if (body.seat) {
-        additions.push(names[body.seat - 2])
+        state.outgoing.push(names[body.seat - 2])
+        state.revision++
         return route.fulfill({ json: { ok: true } })
       }
       return route.fulfill({ json: { players: names.map((name, i) => ({ seat: i + 2, name })) } })
@@ -215,18 +229,28 @@ await playTest(
     assert.deepEqual(await choices.locator('bdi').allTextContents(), names)
     await checkActions(outcome)
     await press(choices.nth(3))
-    await outcome.locator('[data-friend-added="5"]:disabled').waitFor()
-    assert.deepEqual(additions, [names[3]])
+    const sent = outcome.locator('[data-friend-added="5"]:disabled')
+    await sent.waitFor()
+    assert.equal(await sent.locator('span').textContent(), { tw: '已送出申請', en: 'Request sent', cn: '已发送请求' }[lang])
+    assert.deepEqual(state.outgoing, [names[3]])
     assert.equal(await choices.count(), 3)
     await checkActions(outcome)
     if (capture) await shot(label + '-friends', p)
     await continueToReport()
     await press(report.locator('footer [data-back]'))
     await press(p.locator('#menu [data-act=settings]'))
-    await press(p.locator('[data-friends]'))
-    await press(p.locator('.friend-list button'))
-    await p.locator('.friend-list button').waitFor({ state: 'detached' })
-    assert.deepEqual(additions, [])
+    const card = p.locator('#prefs-account [data-friends]')
+    await press(card)
+    const social = p.locator('dialog[data-social][open]')
+    await press(social.locator('[data-social-tab=requests]'))
+    await social.getByText(names[3], { exact: true }).waitFor()
+    const cancel = social.locator('[data-social-cancel]')
+    await press(cancel)
+    await cancel.waitFor({ state: 'detached' })
+    assert.deepEqual(state.outgoing, [])
+    await press(social.locator('[data-social-dismiss]'))
+    await social.waitFor({ state: 'hidden' })
+    await card.waitFor()
     await context.close()
   },
   [width, height],

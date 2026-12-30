@@ -122,6 +122,10 @@ for (const mouse of [false, true]) {
           if (!user) return route.abort()
           assert.equal(headers['x-milky-account'], user.id)
           assert.equal(headers.authorization, mouse ? undefined : 'Bearer ' + bearer)
+          if (key === 'GET /api/account/social') {
+            assert(accounts.handleFor(user.id), 'Social request before claiming a handle')
+            return route.fulfill({ json: { ok: false, error: 'unavailable' } })
+          }
           if (key === 'GET /api/account/name')
             return route.fulfill({ json: await accounts.checkHandle(user.id, url.searchParams.get('value')) })
           if (key === 'POST /api/account/name') {
@@ -168,7 +172,8 @@ for (const mouse of [false, true]) {
           .evaluateAll((buttons) =>
             buttons.map((button) => (button.matches('.funds') ? 'funds' : button.dataset.act)),
           )
-        assert.deepEqual(buttons, user ? ['funds', 'sound', 'settings'] : ['sound', 'settings'])
+        const actions = ['sound', 'social', 'settings']
+        assert.deepEqual(buttons, user ? ['funds', ...actions] : actions)
         assert.equal(await page.locator('[data-account-chip], [data-account-settings]').count(), 0)
         assert.equal(await page.locator(settings + '[data-signed-in]').count(), user ? 1 : 0)
         if (user) {
@@ -182,6 +187,7 @@ for (const mouse of [false, true]) {
         const neighbors =
           '#menu :is(.brand, .tools, .hero-copy, .hero-carousel[data-hero-scrub], .playbook, .utility button, [data-install-banner])'
         await checkTarget(page, '#menu .utility [data-act=sound]', neighbors)
+        await checkTarget(page, '#menu .utility [data-act=social]', neighbors)
         await checkTarget(page, '[data-install-banner]', neighbors)
         await checkTarget(page, settings, neighbors)
       }

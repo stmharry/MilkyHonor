@@ -17,6 +17,7 @@ import { projectSite, type AccountUser } from '../src/account-types.ts'
 import { MAX_BYTES, prices, Profile } from '../src/meta/profile.ts'
 import { decodeReply, VERSION, type Command, type Reply as Packet } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
+import type { SocialAction, SocialError, SocialReply } from '../src/social.ts'
 
 const hostname = 'game.example.test'
 const origin = 'https://' + hostname
@@ -827,6 +828,38 @@ test('cloud wallet accepts one legacy inventory, prices looks and limits offline
   assert.deepEqual((await call('/api/ranked/leaderboard')).json(), { season: 1, top: [] })
 })
 
+async function connect(t: TestContext, port: number, cookie: string) {
+  const ws = new WebSocket('ws://127.0.0.1:' + port + '/ws', {
+    origin,
+    headers: { host: hostname, cookie },
+  })
+  t.after(() => ws.terminate())
+  const received: Packet[] = []
+  ws.on('message', (bytes) => received.push(decodeReply(bytes.toString())))
+  await once(ws, 'open')
+  async function next<T extends Packet['type']>(
+    type: T,
+    accept?: (packet: Extract<Packet, { type: T }>) => boolean,
+  ): Promise<Extract<Packet, { type: T }>> {
+    for (let i = 0; i < 300; i++) {
+      while (received.length) {
+        const msg = received.shift()!
+        if (msg.type === type) {
+          const packet = msg as Extract<Packet, { type: T }>
+          if (!accept || accept(packet)) return packet
+        }
+        if (msg.type === 'error') assert.fail(msg.code)
+        if (msg.type === 'queue:error') assert.fail(msg.reason)
+      }
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    assert.fail('Expected ' + type)
+  }
+  const room = async (accept: (r: Extract<Packet, { type: 'room' }>['room']) => boolean) =>
+    (await next('room', (packet) => accept(packet.room))).room
+  return { next, room, send: (message: Command) => ws.send(JSON.stringify({ v: VERSION, ...message })), ws }
+}
+
 test('authenticated ranked socket recovers the draft and settles once on the private season ladder', async (t) => {
   // Advance only the queue grace period. The host still serves real sockets
   // and timers, verifies a mock Google grant and persists to isolated storage.
@@ -846,33 +879,10 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
     (await call(profile, 'PUT', { cookie, origin }, { profile: original, baseRevision: 0 })).status,
     200,
   )
-  async function connect() {
-    const ws = new WebSocket('ws://127.0.0.1:' + port + '/ws', {
-      origin,
-      headers: { host: hostname, cookie },
-    })
-    t.after(() => ws.terminate())
-    const received: Packet[] = []
-    ws.on('message', (bytes) => received.push(decodeReply(bytes.toString())))
-    await once(ws, 'open')
-    async function next<T extends Packet['type']>(type: T): Promise<Extract<Packet, { type: T }>> {
-      for (let i = 0; i < 300; i++) {
-        while (received.length) {
-          const msg = received.shift()!
-          if (msg.type === type) return msg as Extract<Packet, { type: T }>
-          if (msg.type === 'error') assert.fail(msg.code)
-          if (msg.type === 'queue:error') assert.fail(msg.reason)
-        }
-        await new Promise((r) => setTimeout(r, 10))
-      }
-      assert.fail('Expected ' + type)
-    }
-    return { next, send: (message: Command) => ws.send(JSON.stringify({ v: VERSION, ...message })), ws }
-  }
   const pick = { team: 0, lane: 'clash', name: 'Thyme', spell: 'flash', hero: 'frog' } as const
   const rename = (name: string) => call(namePath, 'POST', { cookie, origin }, { name })
   assert.equal((await rename('Winter')).status, 200)
-  const first = await connect()
+  const first = await connect(t, port, cookie)
   first.send({
     type: 'queue:join',
     mode: 'ranked',
@@ -900,7 +910,7 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
   await once(first.ws, 'close')
   assert.equal((await read(status)).activeMatchCode, room.code)
   assert.deepEqual((await call(status)).json(), { queues: { aram: 0, ranked: 0 } })
-  const second = await connect()
+  const second = await connect(t, port, cookie)
   second.send({ type: 'queue:resume' })
   const resumed = await second.next('room')
   assert.equal(resumed.room.matchId, matchId)
@@ -969,12 +979,49 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
     assert(!visible.text.includes(value))
 })
 
-test('two signed-in room teammates can save a private friend after settlement and remove a renamed player', async (t) => {
-  const { call, login, port } = await fixture(t)
+const socialPath = '/api/account/social'
+const pick = { team: 0, lane: 'clash', name: 'local', spell: 'flash', hero: 'frog' } as const
+
+async function socialFixture(t: TestContext, named = true) {
+  const host = await fixture(t)
+  const { call, login, port } = host
   const a = { cookie: (await login()).cookie, origin, 'x-milky-account': user.id }
   const b = { cookie: (await login({}, 'second')).cookie, origin, 'x-milky-account': other.id }
-  for (const [headers, name] of [[a, 'Ivy'], [b, 'Snow']] as const)
-    assert.equal((await call(namePath, 'POST', headers, { name })).status, 200)
+  async function namePlayers() {
+    for (const [headers, name] of [[a, 'Ivy'], [b, 'Snow']] as const)
+      assert.equal((await call(namePath, 'POST', headers, { name })).status, 200)
+  }
+  if (named) await namePlayers()
+  async function social(headers: Headers, action?: SocialAction) {
+    const reply = await call(socialPath, action ? 'POST' : 'GET', headers, action)
+    assert.equal(reply.status, 200, reply.text)
+    assert.equal(reply.headers['cache-control'], 'no-store')
+    const secrets = [
+      user.id, other.id, subject, otherSubject, email, 'other@example.test', picture,
+      user.name, other.name, a.cookie, b.cookie,
+    ]
+    for (const secret of secrets) assert(!reply.text.includes(secret))
+    assert.doesNotMatch(reply.text, /accountId|rewardCoins|firstLight|silverMist|seasonGlory|pondSovereign/)
+    const data: SocialReply = reply.json()
+    assert.ok(data.ok, reply.text)
+    return data
+  }
+  async function fails(headers: Headers, action: unknown, error: SocialError, status = 200) {
+    const reply = await call(socialPath, 'POST', headers, action)
+    assert.equal(reply.status, status, reply.text)
+    assert.deepEqual(reply.json(), { ok: false, error })
+  }
+  async function befriend() {
+    await social(a, { kind: 'request', name: 'Snow' })
+    await social(b, { kind: 'accept', name: 'Ivy' })
+  }
+  const state = async (headers: Headers) => (await social(headers)).state
+  const player = (cookie: string) => connect(t, port, cookie)
+  return { ...host, a, b, namePlayers, social, state, fails, befriend, player }
+}
+
+test('settled teammates request once by seat, then accept, rename and remove a mutual friend', async (t) => {
+  const { call, a, b, player, social, state } = await socialFixture(t)
   const path = '/api/account/friends'
   const post = (data: object) => call(path, 'POST', a, data)
   assert.equal((await call(path, 'GET', { cookie: a.cookie })).status, 401)
@@ -983,28 +1030,8 @@ test('two signed-in room teammates can save a private friend after settlement an
   assert.equal((await post({ match: randomUUID(), seat: '1' })).status, 400)
   assert.deepEqual((await post({ match: randomUUID(), seat: 1 })).json(), { ok: false })
 
-  async function player(cookie: string) {
-    const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws', { origin, headers: { host: hostname, cookie } })
-    t.after(() => socket.terminate())
-    const received: Packet[] = []
-    socket.on('message', (bytes) => received.push(decodeReply(bytes.toString())))
-    await once(socket, 'open')
-    async function room(accept: (r: Extract<Packet, { type: 'room' }>['room']) => boolean) {
-      for (let i = 0; i < 300; i++) {
-        while (received.length) {
-          const msg = received.shift()!
-          if (msg.type === 'error') assert.fail(msg.code)
-          if (msg.type === 'room' && accept(msg.room)) return msg.room
-        }
-        await new Promise((r) => setTimeout(r, 10))
-      }
-      assert.fail('Room update timed out')
-    }
-    return { room, send: (command: Command) => socket.send(JSON.stringify({ v: VERSION, ...command })) }
-  }
   const host = await player(a.cookie)
   const ally = await player(b.cookie)
-  const pick = { team: 0, lane: 'clash', name: 'local', spell: 'flash', hero: 'frog' } as const
   host.send({ type: 'create', mode: 'classic', pick })
   const lobby = await host.room(() => true)
   assert.equal(lobby.resultKey, undefined)
@@ -1026,10 +1053,191 @@ test('two signed-in room teammates can save a private friend after settlement an
   assert.deepEqual((await post({ match, seat: 9999 })).json(), { ok: false })
   for (let i = 0; i < 2; i++) assert.deepEqual((await post({ match, seat })).json(), { ok: true })
   assert.deepEqual((await post({ match })).json(), { players: [] })
-  assert.deepEqual((await call(path, 'GET', b)).json(), { names: [] })
+  assert.deepEqual((await state(a)).outgoing, ['Snow'])
+  assert.deepEqual((await state(b)).incoming, ['Ivy'])
+  for (const headers of [a, b]) assert.deepEqual((await call(path, 'GET', headers)).json(), { names: [] })
+  await social(b, { kind: 'accept', name: 'Ivy' })
+  assert.deepEqual((await call(path, 'GET', b)).json(), { names: ['Ivy'] })
   assert.deepEqual((await call(path, 'GET', a)).json(), { names: ['Snow'] })
+  // The first-match reward exists privately but is never offered to a gift sender.
+  assert.ok((await call('/api/profile', 'GET', b)).json().profile.owned.includes('firstLight'))
+  assert.ok(Array.isArray((await social(a, { kind: 'owned', name: 'Snow' })).owned))
   assert.equal((await call(namePath, 'POST', b, { name: 'Snowdrop' })).status, 200)
   assert.deepEqual((await call(path, 'GET', a)).json(), { names: ['Snowdrop'] })
+  assert.equal((await state(a)).friends[0].name, 'Snowdrop')
   assert.deepEqual((await post({ remove: 'Snowdrop' })).json(), { ok: true })
-  assert.deepEqual((await call(path, 'GET', a)).json(), { names: [] })
+  for (const headers of [a, b]) {
+    assert.deepEqual((await call(path, 'GET', headers)).json(), { names: [] })
+    assert.deepEqual((await state(headers)).friends, [])
+  }
+})
+
+test('social requires the current account, origin and handle and keeps pending requests private', async (t) => {
+  const { call, a, b, namePlayers, social, state, fails } = await socialFixture(t, false)
+  const request = { kind: 'request', name: 'Snow' } as const
+  const denied: Headers[] = [{ origin }, { origin, cookie: a.cookie }, { ...a, 'x-milky-account': other.id }]
+  for (const headers of denied) {
+    assert.equal((await call(socialPath, 'GET', headers)).status, 401)
+    assert.equal((await call(socialPath, 'POST', headers, request)).status, 401)
+  }
+  const credentials = { cookie: a.cookie, 'x-milky-account': user.id }
+  assert.equal((await call(socialPath, 'POST', credentials, request)).status, 403)
+  assert.equal((await call(socialPath, 'POST', { ...a, origin: 'https://untrusted.test' }, request)).status, 403)
+  await fails(a, request, 'handle_required')
+  await namePlayers()
+  for (const bad of [{ ...request, id: other.id }, { kind: 'accept', name: 1 }, { kind: 'claimAll', ids: [] }])
+    await fails(a, bad, 'invalid', 400)
+  await fails(a, { ...request, name: 'Ivy' }, 'self')
+  await fails(a, { ...request, name: other.name }, 'not_found')
+  await social(a, request)
+  await fails(a, request, 'already_pending')
+  assert.deepEqual((await state(b)).friends, [])
+  for (const kind of ['owned', 'coins']) {
+    await fails(a, { kind, name: 'Snow' }, 'not_friends')
+    await fails(a, { kind, name: 'Unclaimed' }, 'not_friends')
+  }
+  await fails(a, { kind: 'gift', name: 'Snow', item: 'mint' }, 'not_friends')
+  await social(b, { kind: 'decline', name: 'Ivy' })
+  assert.deepEqual((await state(a)).outgoing, [])
+  await social(a, request)
+  await social(a, { kind: 'cancel', name: 'Snow' })
+  assert.deepEqual((await state(b)).incoming, [])
+  await social(a, request)
+  const crossed = (await social(b, { kind: 'request', name: 'Ivy' })).state
+  assert.deepEqual(crossed.friends.map((friend) => friend.name), ['Ivy'])
+  assert.deepEqual(crossed.incoming, [])
+  assert.deepEqual((await state(a)).outgoing, [])
+  await fails(a, request, 'already_friends')
+  await social(b, { kind: 'remove', name: 'Ivy' })
+  assert.deepEqual((await state(a)).friends, [])
+})
+
+test('each sender gets ten requests and recovers one every five seconds independently of other actions', async (t) => {
+  let now = Math.ceil(performance.now())
+  t.mock.method(performance, 'now', () => now)
+  const { a, b, social, fails } = await socialFixture(t)
+  const missing = { kind: 'request', name: 'Missing' }
+  for (let i = 0; i < 10; i++) await fails(a, missing, 'not_found')
+  await fails(a, missing, 'rate_limited', 429)
+  await social(b, { kind: 'request', name: 'Ivy' })
+  await social(a, { kind: 'decline', name: 'Snow' })
+  now += 4000
+  await fails(a, missing, 'rate_limited', 429)
+  now += 1000
+  await social(a, { kind: 'request', name: 'Snow' })
+  await fails(a, missing, 'rate_limited', 429)
+  await social(a, { kind: 'cancel', name: 'Snow' })
+})
+
+test('friend presence follows the 25-second home lease and authenticated lobby invites', async (t) => {
+  const { a, b, social, state, fails, befriend, player, clock, advance } = await socialFixture(t)
+  await befriend()
+  advance(26_000)
+  await state(b)
+  advance(24_999)
+  assert.deepEqual((await state(a)).friends, [{ name: 'Snow', status: 'online', stars: 0, dailySent: false }])
+  advance(2)
+  assert.equal((await state(a)).friends[0].status, 'offline')
+  const host = await player(a.cookie)
+  host.send({ type: 'create', mode: 'classic', pick })
+  const { code } = (await host.next('room')).room
+  const destination = { kind: 'room', code, mode: 'classic' } as const
+  assert.deepEqual((await state(a)).destination, destination)
+  const action = { kind: 'invite', name: 'Snow', target: 'room', code } as const
+  await fails(a, action, 'offline')
+  const ally = await player(b.cookie)
+  const viewer = await state(b)
+  assert.equal(viewer.friends[0].status, 'lobby')
+  assert.equal(viewer.destination, null)
+  await fails(b, { ...action, name: 'Ivy' }, 'no_room')
+  await fails(a, { ...action, code: code === '1234' ? '4321' : '1234' }, 'no_room')
+  async function invite() {
+    await social(a, action)
+    const { invites } = await state(b)
+    assert.equal(invites.length, 1)
+    const { id, expires } = invites[0]
+    assert.ok(id && expires > clock())
+    assert.deepEqual(invites[0], { ...destination, name: 'Ivy', id, expires })
+    return invites[0]
+  }
+  const first = await invite()
+  await fails(a, { kind: 'join', id: first.id }, 'expired')
+  await social(b, { kind: 'dismiss', id: first.id })
+  assert.deepEqual((await state(b)).invites, [])
+  await fails(b, { kind: 'join', id: first.id }, 'expired')
+  const stale = await invite()
+  advance(stale.expires - clock() + 1)
+  await fails(b, { kind: 'join', id: stale.id }, 'expired')
+  assert.deepEqual((await state(b)).invites, [])
+  const fresh = await invite()
+  const joined = await social(b, { kind: 'join', id: fresh.id })
+  assert.deepEqual(joined.invite, fresh)
+  assert.deepEqual(joined.state.invites, [])
+  ally.send({ type: 'join', code: joined.invite.code, pick: { ...pick, hero: 'fish', lane: 'mid' } })
+  const { room } = await ally.next('room')
+  assert.deepEqual(room.members.map((member) => member.name), ['Ivy', 'Snow'])
+  assert.equal((await state(a)).friends[0].status, 'lobby')
+})
+
+test('a party invitation stops working when its owner starts looking for a match', async (t) => {
+  const { a, b, social, state, fails, befriend, player } = await socialFixture(t)
+  const host = await player(a.cookie)
+  host.send({ type: 'queue:party', mode: 'ranked', primary: 'clash', secondary: 'mid', pick, allowBots: false })
+  const { code } = await host.next('queue:party')
+  const action = { kind: 'invite', target: 'party', code, name: 'Snow' } as const
+  assert.deepEqual((await state(b)).friends, [])
+  await fails(a, action, 'not_friends')
+  await befriend()
+  assert.deepEqual((await state(a)).destination, { kind: 'party', mode: 'ranked', code })
+  await social(a, action)
+  const [invite] = (await state(b)).invites
+  assert.equal(invite.code, code)
+  assert.equal(invite.kind, 'party')
+  host.send({ type: 'queue:start' })
+  await host.next('queue:status')
+  assert.equal((await state(a)).destination, null)
+  await fails(b, { kind: 'join', id: invite.id }, 'expired')
+  const viewer = await state(b)
+  assert.equal(viewer.friends[0].status, 'queue')
+  assert.deepEqual(viewer.invites, [])
+})
+
+test('friends can gift a priced cosmetic and claim free coins exactly once against real wallets', async (t) => {
+  const { call, a, b, social, state, fails, befriend, advance } = await socialFixture(t)
+  await befriend()
+  const wallet = async (headers: Headers) => (await call('/api/profile', 'GET', headers)).json().profile
+  const sender = await wallet(a)
+  const recipient = await wallet(b)
+  const gift = { kind: 'gift', name: 'Snow', item: 'mint', note: 'For the next round.' } as const
+  await fails(a, { ...gift, item: 'firstLight' }, 'invalid', 400)
+  await fails(a, { ...gift, price: 0 }, 'invalid', 400)
+  const { sent, giftsLeft } = (await social(a, gift)).state
+  assert.equal(giftsLeft, 4)
+  assert.equal(sent.length, 1)
+  const [{ id, at }] = sent
+  assert.ok(id && Number.isSafeInteger(at))
+  assert.deepEqual(sent[0], { id, at, kind: 'cosmetic', name: 'Snow', item: 'mint', note: gift.note, opened: false })
+  assert.deepEqual((await state(b)).received, [{ ...sent[0], name: 'Ivy' }])
+  for (let i = 0; i < 2; i++) await social(b, { kind: 'open', id })
+  assert.deepEqual((await wallet(b)).owned, [...recipient.owned, 'mint'])
+  assert.ok((await social(a, { kind: 'owned', name: 'Snow' })).owned?.includes('mint'))
+  assert.deepEqual((await social(a, { kind: 'owners', item: 'mint' })).owners, ['Snow'])
+  await fails(a, gift, 'owned')
+  advance(1)
+  const coins = { kind: 'coins', name: 'Snow' } as const
+  const sentCoins = (await social(a, coins)).state
+  assert.equal(sentCoins.friends[0].dailySent, true)
+  await fails(a, coins, 'already_sent')
+  assert.equal((await wallet(a)).coins, sender.coins - prices.mint)
+  assert.equal((await wallet(b)).coins, recipient.coins)
+  const [credit, opened] = (await state(b)).received
+  assert.equal(opened.opened, true)
+  assert.equal(credit.kind, 'coins')
+  assert.equal(credit.name, 'Ivy')
+  for (let i = 0; i < 2; i++) {
+    const claimed = await social(b, { kind: 'claim', id: credit.id })
+    assert.equal(claimed.state.claimsLeft, 4)
+    assert.equal(claimed.state.received[0].opened, true)
+  }
+  assert.equal((await wallet(b)).coins, recipient.coins + 20)
 })

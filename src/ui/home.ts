@@ -38,7 +38,11 @@ import type { Sound } from '../view/audio.ts'
 import type { Surface } from '../view/surface.ts'
 import type { Meta } from '../meta/index.ts'
 import { account } from '../meta/account.ts'
+import { social } from '../meta/social.ts'
 import { bindPortrait, portrait, status } from './account.ts'
+import { showInvitation } from './social/invites.ts'
+import { openSocial } from './social.ts'
+import { socialIcon } from './social-art.ts'
 import { openHandleWelcome } from './handle.ts'
 import { armed, boostTaps } from './boost.ts'
 import { icon } from './icons.ts'
@@ -151,6 +155,9 @@ export class Home {
             break
           case 'dismiss-install':
             this.hooks.install.dismiss()
+            break
+          case 'social':
+            openSocial()
             break
           case 'settings':
             this.openSettings()
@@ -499,6 +506,9 @@ export class Home {
         <nav class="utility">
           ${milestone >= 4 ? `<button class="funds" data-meta="wardrobe" hidden>${icon('coin', 21)}<span></span></button>` : ''}
           <button class="round" data-act="sound"></button>
+          <button class="round" data-act="social" aria-haspopup="dialog">
+            ${socialIcon('friends')}<span data-social-badge aria-hidden="true" hidden></span>
+          </button>
           <button class="round" data-act="settings" aria-haspopup="dialog">
             ${portrait}<span class="account-status" aria-hidden="true"></span>
             <span class="account-gear" aria-hidden="true">${icon('settings')}</span>
@@ -552,6 +562,18 @@ export class Home {
     const label = tx(lang, '帳號與設定', 'Account & Settings', '账号与设置')
     const button = this.host.querySelector<HTMLButtonElement>('[data-act=settings]')!
     const showPortrait = bindPortrait(button)
+    const friends = this.host.querySelector<HTMLButtonElement>('[data-act=social]')!
+    const badge = friends.querySelector<HTMLElement>('[data-social-badge]')!
+    const stopSocial = social.subscribe((state = social.current) => {
+      showInvitation(this.host, state)
+      const count = social.unread(state)
+      badge.hidden = !count
+      badge.textContent = count ? String(count) : ''
+      friends.title = count
+        ? tx(lang, `好友 · ${count} 則未讀`, `Friends · ${count} unread`, `好友 · ${count} 条未读`)
+        : tx(lang, '好友', 'Friends')
+      friends.setAttribute('aria-label', friends.title)
+    })
     const funds = this.host.querySelector<HTMLElement>('.funds')
     const ranked = this.host.querySelector<HTMLButtonElement>('.entry-rank')!
     const welcome = () => {
@@ -613,6 +635,7 @@ export class Home {
     })
     this.stopAccount = () => {
       document.removeEventListener('close', welcome, true)
+      stopSocial()
       stopProfile()
     }
   }

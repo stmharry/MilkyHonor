@@ -19,6 +19,32 @@ dialog.mh-wardrobe.ui-modal::backdrop {
 .mh-wardrobe .surface > footer {
   border-image: var(--ui-prestige-divider) 1;
 }
+.mh-wardrobe .look-tools {
+  display: flex;
+  flex: none;
+  gap: var(--pad-xs);
+}
+.mh-wardrobe .gift-short {
+  display: none;
+}
+/* Keep both tools in the same cell beside guest sign-in on narrow racks. */
+@container (width < 620px) {
+  .mh-wardrobe .look-tools button {
+    padding-inline: var(--pad-xs);
+  }
+  .mh-wardrobe .look-tools [data-look-random] span,
+  .mh-wardrobe .gift-full {
+    display: none;
+  }
+  .mh-wardrobe .gift-short {
+    display: inline;
+  }
+}
+@container (width < 340px) {
+  .mh-wardrobe .gift-short {
+    display: none;
+  }
+}
 .mh-wardrobe .fitting .pose-controls button {
   border-radius: var(--ui-pill-radius);
   clip-path: none;

@@ -1,7 +1,11 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { constants, type Stats } from 'node:fs'
-import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import type { Stats } from 'node:fs'
+import { readdir } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { COIN_GIFT, DAILY_CLAIMS, DAILY_GIFTS, giftable, type SocialAction, type SocialReply } from '../src/social.ts'
+import { accountId, deliver, mailbox, parseSocial, Relationships, trimHistory } from './social.ts'
+import type { LivePresence } from './presence.ts'
+import { AccountFiles, directory, loadPrivate, replace, syncDirectory, type Change } from './account-files.ts'
 import {
   advanceCareer, claimMission, freshCareer, isCareer, isMasteryReceipt, masteryLevel, rollCareer,
   type Career, type MasteryLevel, type MasteryReceipt, type MissionId,
@@ -40,15 +44,13 @@ interface AccountRecord extends AccountSnapshot {
   player?: { name: string; avatar: HeroId }
 }
 
+const uint = (n: number) => Number.isSafeInteger(n) && n >= 0
 const hour = 3_600_000
 const hourlyLimit = 12
 // Cover the full seven-day claim window plus skew, even at the hourly cap.
 // Fixed-size digests keep the ledger within the existing 64 KiB file limit.
 const claimLimit = 2048
 const resultLimit = 128
-const friendLimit = 100
-const friendBytes = 4096
-const accountId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{24}$/.test(id)
 const digest = (id: string) => createHash('sha256').update(id).digest('base64url').slice(0, 20)
 const matchId = (id: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{16,64}$/.test(id)
 const exact = (data: object, keys: string[]) =>
@@ -126,62 +128,19 @@ function credit(profile: Save, amount: number) {
   return profile.coins - before
 }
 
-// One authoritative host. Only name changes need the directory queue.
-// All account reads and writes still use their own file queue.
+// Reserve every participant before yielding, in canonical account order.
+// A purchase, rename or settlement shares the same queue as the wallet it
+// changes. Disjoint gifts can commit concurrently without nested locks.
 const pending = new Map<string, Promise<void>>()
-function serialized<T>(file: string, job: () => Promise<T>) {
-  const result = (pending.get(file) ?? Promise.resolve()).then(job)
+function serialized<T>(files: string | string[], job: () => Promise<T>) {
+  const keys = [...new Set(typeof files === 'string' ? [files] : files)].sort()
+  const result = Promise.all(keys.map(file => pending.get(file))).then(job)
   const clear = () => {
-    if (pending.get(file) === done) pending.delete(file)
+    for (const file of keys) if (pending.get(file) === done) pending.delete(file)
   }
   const done = result.then(clear, clear)
-  pending.set(file, done)
+  for (const file of keys) pending.set(file, done)
   return result
-}
-
-const noFollow = constants.O_NOFOLLOW | constants.O_NONBLOCK
-const uint = (n: number) => Number.isSafeInteger(n) && n >= 0
-const privateMode = (info: Stats, mode: number) =>
-  process.platform === 'win32' || (info.uid === process.getuid?.() && (info.mode & 0o7777) === mode)
-
-async function inspect(path: string) {
-  try {
-    return await lstat(path)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-  }
-}
-
-// Check each ancestor before creating children. Never chmod a configured
-// shared directory or follow a link into somebody else's storage.
-async function directory(path: string, root = path): Promise<void> {
-  const parent = dirname(path)
-  if (parent !== path) await directory(parent, root)
-  let info = await inspect(path)
-  if (!info) {
-    try {
-      await mkdir(path, { mode: 0o700 })
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
-    }
-    info = await lstat(path)
-  }
-  if (!info.isDirectory() || (path === root && !privateMode(info, 0o700)))
-    throw Error('Unsafe account directory')
-}
-
-function unchanged(before: Stats | undefined, after: Stats | undefined) {
-  if (!before || !after) return before === after
-  return (
-    after.isFile() &&
-    after.nlink === 1 &&
-    privateMode(after, 0o600) &&
-    before.dev === after.dev &&
-    before.ino === after.ino &&
-    before.size === after.size &&
-    before.ctimeMs === after.ctimeMs &&
-    before.mtimeMs === after.mtimeMs
-  )
 }
 
 function validated(profile: Save): Save {
@@ -196,15 +155,6 @@ function validLedger(ids: string[], limit: number) {
     ids.length <= limit &&
     ids.every((id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{20}$/.test(id))
   )
-}
-
-function parseJson(bytes: Buffer): unknown {
-  try {
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-  } catch {
-    // A JSON parser error can include part of the private record.
-    throw Error('Invalid account file')
-  }
 }
 
 function parse(raw: unknown): AccountRecord {
@@ -261,74 +211,21 @@ function parse(raw: unknown): AccountRecord {
   return data
 }
 
-async function loadPrivate(file: string, maxBytes: number) {
-  await directory(dirname(file))
-  const info = await inspect(file)
-  if (!info) return
-  if (!info.isFile() || info.nlink !== 1 || !privateMode(info, 0o600) || info.size > maxBytes)
-    throw Error('Unsafe account file')
-  const handle = await open(file, constants.O_RDONLY | noFollow)
-  try {
-    if (!unchanged(info, await handle.stat())) throw Error('Account file changed')
-    const bytes = Buffer.alloc(info.size)
-    for (let offset = 0; offset < bytes.length;) {
-      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, null)
-      if (!bytesRead) throw Error('Incomplete account file')
-      offset += bytesRead
-    }
-    if (!unchanged(info, await handle.stat())) throw Error('Account file changed')
-    return { data: parseJson(bytes), info }
-  } finally {
-    await handle.close()
-  }
-}
-
 async function load(file: string): Promise<{ record: AccountRecord; info?: Stats }> {
   const stored = await loadPrivate(file, MAX_BYTES)
   return stored ? { record: parse(stored.data), info: stored.info } : { record: fresh() }
 }
 
-async function replace(
-  file: string,
-  before: Stats | undefined,
-  record: AccountRecord | string[],
-  maxBytes = MAX_BYTES,
-) {
-  const bytes = JSON.stringify(record)
-  if (Buffer.byteLength(bytes) > maxBytes) throw Error('Account snapshot too large')
-  const dir = dirname(file)
-  await directory(dir)
-  const temp = join(dir, '.' + randomUUID() + '.tmp')
-  const handle = await open(temp, 'wx', 0o600)
-  try {
-    try {
-      if (!privateMode(await handle.stat(), 0o600)) throw Error('Unsafe account permissions')
-      await handle.writeFile(bytes)
-      await handle.sync()
-    } finally {
-      await handle.close()
-    }
-    if (!unchanged(before, await inspect(file))) throw Error('Account file changed')
-    await rename(temp, file)
-  } catch (error) {
-    await unlink(temp).catch(() => {})
-    throw error
-  }
-}
-
-async function syncDirectory(dir: string) {
-  if (process.platform === 'win32') return
-  const folder = await open(dir, constants.O_DIRECTORY | noFollow)
-  try {
-    await folder.sync()
-  } finally {
-    await folder.close()
-  }
-}
-
 type HandleListener = (id: string, handle: string) => void
 
 class DirectoryState {
+  readonly files: AccountFiles
+  readonly graph: Relationships
+  constructor(dir: string) {
+    this.files = new AccountFiles(dir)
+    this.graph = new Relationships(dir, this.files)
+  }
+  readonly cards = new Map<string, { revision: number; stars: number; items: Cosmetic[] }>()
   ready?: Promise<void>
   handles = new Map<string, string>()
   owners = new Map<string, string>()
@@ -336,7 +233,8 @@ class DirectoryState {
   // subset and update it in the same per-file queue as the wallet.
   wardrobe = new Map<string, readonly Cosmetic[]>()
   tiers = new Map<string, Partial<Record<HeroId, MasteryLevel>>>()
-  indexPublic(id: string, { profile, career }: AccountRecord) {
+  indexPublic(id: string, { profile, career, ranked, revision }: AccountRecord) {
+    this.cards.set(id, { stars: ranked.stars, items: profile.owned.filter(giftable), revision })
     const levels: Partial<Record<HeroId, MasteryLevel>> = {}
     for (const hero of HERO_IDS) {
       const xp = career.mastery[hero]
@@ -389,7 +287,7 @@ export class Accounts {
     private readonly now: () => number = Date.now,
   ) {
     this.dir = resolve(dir)
-    this.state = directories.get(this.dir) ?? new DirectoryState()
+    this.state = directories.get(this.dir) ?? new DirectoryState(this.dir)
     directories.set(this.dir, this.state)
   }
 
@@ -399,6 +297,7 @@ export class Accounts {
   }
 
   private async accountIds() {
+    await this.state.files.ready()
     await directory(this.dir)
     return (await readdir(this.dir))
       .filter((name) => /^[0-9a-f]{24}\.json$/.test(name))
@@ -439,50 +338,164 @@ export class Accounts {
     return this.state.handles.get(id)
   }
 
-  // Only the owner has a file. Stable IDs stay on the server, outside profile
-  // snapshots, and a handle change never requires a reverse lookup or rewrite.
-  private async loadFriends(file: string, id: string) {
-    await directory(this.dir)
-    const stored = await loadPrivate(file, friendBytes)
-    const ids = stored ? stored.data : []
-    if (
-      !Array.isArray(ids) ||
-      ids.length > friendLimit ||
-      !ids.every(accountId) ||
-      ids.includes(id) ||
-      new Set(ids).size !== ids.length
-    )
-      throw Error('Invalid friend list')
-    return { ids, info: stored?.info }
+  private async socialReady() {
+    await this.ready()
+    await this.state.graph.start()
   }
 
+  // Only used on the host for post-match suggestions. A sent request
+  // suppresses a second button, but never makes a public friend card.
   async friends(id: string): Promise<string[]> {
-    const file = this.file(id, 'friends')
-    await this.ready()
-    return serialized(file, async () => (await this.loadFriends(file, id)).ids)
+    const file = this.file(id)
+    await this.socialReady()
+    return serialized(file, async () => {
+      await this.state.files.ready([id])
+      return this.state.graph.consent(id)
+    })
   }
 
-  async setFriend(id: string, otherId: string, add: boolean): Promise<boolean> {
-    if (!accountId(id) || !accountId(otherId) || id === otherId || typeof add !== 'boolean') return false
-    await this.ready()
-    if (add && !this.handleFor(otherId)) return false
-    const file = this.file(id, 'friends')
-    return serialized(file, async () => {
-      const { ids, info } = await this.loadFriends(file, id)
-      const index = ids.indexOf(otherId)
-      if (add) {
-        if (index !== -1) return true
-        if (ids.length >= friendLimit) return false
-        ids.push(otherId)
-      } else {
-        if (index === -1) return true
-        ids.splice(index, 1)
-      }
-      await replace(file, info, ids, friendBytes)
-      await syncDirectory(dirname(file))
-      if (!info) await syncDirectory(this.dir)
-      return true
+  async setFriend(id: string, other: string, add: boolean): Promise<boolean> {
+    if (!accountId(id) || !accountId(other) || id === other || typeof add !== 'boolean') return false
+    await this.socialReady()
+    return serialized([this.file(id), this.file(other)], async () => {
+      await this.state.files.ready([id, other])
+      if (add && (!this.handleFor(id) || !this.handleFor(other))) return false
+      const error = await this.state.graph.change(id, other, add ? 'request' : 'forget')
+      return !error || error === 'already_pending' || error === 'already_friends'
     })
+  }
+
+  async social(id: string, raw?: SocialAction, live?: LivePresence): Promise<SocialReply> {
+    const file = this.file(id)
+    const action = parseSocial(raw)
+    if (raw !== undefined && !action) return { ok: false, error: 'invalid' }
+    await this.socialReady()
+    const { graph, files, owners, cards } = this.state
+    const key = action && 'name' in action && handleKey(action.name)
+    const other = key && owners.get(key)
+    const ids = other ? [id, other] : [id]
+    return serialized<SocialReply>(other ? [file, this.file(other)] : file, async () => {
+      await files.ready(ids)
+      const handle = (key: string) => this.handleFor(key)
+      const me = handle(id)
+      if (!me) return { ok: false, error: 'handle_required' }
+      if (key && (!other || owners.get(key) !== other || handleKey(handle(other) ?? '') !== key)) {
+        // Only the rate-limited friend request flow should distinguish an
+        // unclaimed nickname from a player outside the caller's friend list.
+        const privateAction = action && ['invite', 'owned', 'gift', 'coins', 'remove'].includes(action.kind)
+        return { ok: false, error: privateAction ? 'not_friends' : 'not_found' }
+      }
+      if (other === id) return { ok: false, error: 'self' }
+      live?.pulse(id)
+      const now = this.now()
+      if (!uint(now)) throw Error('Invalid account clock')
+      await directory(this.dir)
+      const inbox = await mailbox(this.dir, id, now)
+      const mail = inbox.value
+      const extra: Omit<Extract<SocialReply, { ok: true }>, 'ok' | 'state'> = {}
+      if (action && other) {
+        switch (action.kind) {
+          case 'request': case 'accept': case 'decline': case 'cancel': case 'remove': {
+            const error = await graph.change(id, other, action.kind)
+            if (error) return { ok: false, error }
+            if (action.kind === 'remove') live?.remove(id, other)
+            break
+          }
+          case 'owned': case 'invite': case 'gift': case 'coins': {
+            if (!graph.mutual(id, other)) return { ok: false, error: 'not_friends' }
+            await graph.check(id, other)
+            if (action.kind === 'owned') extra.owned = [...(cards.get(other)?.items ?? [])]
+            else if (action.kind === 'invite') {
+              const error = live ? live.invite(id, other, action.target, action.code) : 'no_room'
+              if (error) return { ok: false, error }
+            } else {
+              const target = await mailbox(this.dir, other, now)
+              const error = deliver(inbox, target, me, handle(other)!, other, action, now)
+              if (error) return { ok: false, error }
+              if (action.kind === 'coins') await files.commit([inbox, target])
+              else {
+                const payer = await this.wallet(id, now)
+                const receiver = await this.wallet(other, now)
+                const cost = prices[action.item]
+                if (receiver.value.profile.owned.includes(action.item)) return { ok: false, error: 'owned' }
+                if (payer.value.profile.coins < cost) return { ok: false, error: 'insufficient' }
+                payer.value.profile.coins -= cost
+                receiver.value.profile.owned.push(action.item)
+                await files.commit([payer, receiver, inbox, target])
+                this.state.indexPublic(id, payer.value)
+                this.state.indexPublic(other, receiver.value)
+              }
+            }
+            break
+          }
+        }
+      } else if (action?.kind === 'claim' || action?.kind === 'claimAll') {
+        const wanted = new Set(action.kind === 'claim' ? [action.id] : action.ids)
+        const coins = mail.received.filter(g => g.kind === 'coins' && !g.opened && wanted.has(g.id))
+        // Keep any excess envelopes unopened for tomorrow, even on a retry.
+        const count = Math.min(coins.length, DAILY_CLAIMS - mail.claims)
+        if (count) {
+          const wallet = await this.wallet(id, now)
+          const amount = COIN_GIFT * count
+          if (credit(wallet.value.profile, amount) !== amount) return { ok: false, error: 'limit_reached' }
+          for (const gift of coins.slice(0, count)) gift.opened = true
+          mail.claims += count
+          trimHistory(mail)
+          await files.commit([wallet, inbox])
+          this.state.indexPublic(id, wallet.value)
+        }
+        extra.claimed = count
+      } else if (action?.kind === 'open') {
+        const gift = mail.received.find(g => g.id === action.id && g.kind === 'cosmetic')
+        if (!gift) return { ok: false, error: 'not_found' }
+        if (!gift.opened) {
+          gift.opened = true
+          trimHistory(mail)
+          await files.commit([inbox])
+        }
+      } else if (action?.kind === 'dismiss') live?.dismiss(id, action.id)
+
+      const { friends, incoming, outgoing } = graph.list(id)
+      if (action?.kind === 'join') {
+        const invite = live?.resolve(id, action.id, friends, handle)
+        if (!invite) return { ok: false, error: 'expired' }
+        extra.invite = invite
+      }
+      const names = (ids: string[]) => ids.flatMap(friend => handle(friend) ?? []).sort()
+      if (action?.kind === 'owners') extra.owners = names([...friends].filter(friend =>
+        cards.get(friend)?.items.includes(action.item)))
+      const sentTo = new Set(mail.targets)
+      return {
+        ok: true, ...extra,
+        state: {
+          revision: cards.get(id)!.revision,
+          friends: [...friends].flatMap(friend => {
+            const name = handle(friend)
+            return name ? [{
+              name, stars: cards.get(friend)?.stars ?? 0, status: live?.status(friend) ?? 'offline',
+              dailySent: sentTo.has(friend),
+            }] : []
+          }),
+          incoming: names(incoming), outgoing: names(outgoing), received: mail.received, sent: mail.sent,
+          giftsLeft: DAILY_GIFTS - mail.paid, claimsLeft: DAILY_CLAIMS - mail.claims,
+          invites: live?.inbox(id, friends, handle) ?? [], destination: live?.destination(id) ?? null,
+        },
+      }
+    })
+  }
+
+  // Stage a wallet change under the same locks as account.update. Do not
+  // publish an index, advance a live balance or release locks until commit.
+  private async wallet(id: string, now: number): Promise<Change & { value: AccountRecord }> {
+    const file = this.file(id)
+    const { record, info } = await load(file)
+    if (!info || !record.handle || record.handle !== this.handleFor(id) || !uint(record.revision + 1))
+      throw Error('Invalid gift account')
+    grantRewards(record)
+    rollCareer(record.career, now)
+    record.revision++
+    record.updatedAt = now
+    return { file, info, value: record }
   }
 
   masteryFor(id: string, hero: HeroId): MasteryLevel {
@@ -544,6 +557,7 @@ export class Accounts {
   ) {
     const file = this.file(id)
     return serialized(file, async () => {
+      await this.state.files.ready([id])
       const { record, info } = await load(file)
       // Repair old peaks inside the same file queue as purchases. Even a
       // replay or conflict must return a durable, fully granted snapshot.
@@ -732,7 +746,10 @@ export class Accounts {
     for (const id of await this.accountIds()) {
       const file = this.file(id)
       // Isolate corrupt or inaccessible records without rewriting them.
-      const stored = await serialized(file, () => load(file)).catch(() => undefined)
+      const stored = await serialized(file, async () => {
+        await this.state.files.ready([id])
+        return load(file)
+      }).catch(() => undefined)
       if (!stored?.record.player) continue
       const { handle, player, ranked } = stored.record
       entries.push({ id, ranked, avatar: player.avatar, name: handle ?? player.name })

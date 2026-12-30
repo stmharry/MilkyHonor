@@ -14,6 +14,7 @@ import { Sessions } from './sessions.ts'
 import { readTextBody } from './speech-body.ts'
 import { parseHandle } from '../src/handle.ts'
 import { validMatchId } from '../src/net/wire.ts'
+import type { SocialAction } from '../src/social.ts'
 import { friendNames, removeFriend } from './friends.ts'
 
 const loginCookie = '__Host-mh_login'
@@ -29,6 +30,7 @@ const methods = new Map([
   ['/auth/room', 'POST'],
   ['/api/account/name', 'GET, POST'],
   ['/api/account/friends', 'GET, POST'],
+  ['/api/account/social', 'GET, POST'],
   ['/api/profile', 'GET, PUT'],
   ['/api/profile/migrate', 'POST'],
   ['/api/rewards/claim', 'POST'],
@@ -153,6 +155,8 @@ export class Auth {
   private changes = new RequestLimits(24, 2)
   private nameChecks = new RequestLimits(16, 3)
   private nameClaims = new RequestLimits(12, 0.5)
+  private social = new RequestLimits(32, 2)
+  private requests = new RequestLimits(10, 0.2)
   private friends = new RequestLimits(16, 1)
   private standings = new RequestLimits(8, 0.5)
   private origin: string
@@ -211,6 +215,9 @@ export class Auth {
       this.nameChecks,
       this.nameClaims,
       this.standings,
+      this.friends,
+      this.social,
+      this.requests,
     ])
       limit.prune(now)
     for (const grants of [this.attempts, this.handoffs, this.rooms]) grants.prune()
@@ -371,6 +378,7 @@ export class Auth {
       if (path === '/auth/logout') {
         if (origin !== this.origin && !token) return fail(401)
         if (token) await auth.sessions.revoke(token)
+        if (user) online?.presence.forget(user.id)
         if (!req.headers.authorization || getCookie(req, sessionCookie) === token)
           res.setHeader('Set-Cookie', cookie(sessionCookie))
         return reply(res, { ok: true })
@@ -383,6 +391,18 @@ export class Auth {
         return ticket ? reply(res, { ticket }) : fail(503)
       }
       await auth.accounts.ready()
+      if (path === '/api/account/social') {
+        if (expected !== user.id) return fail(401)
+        const throttled = () => reply(res, { ok: false, error: 'rate_limited' }, 429)
+        if (this.social.check(user.id)) return throttled()
+        const data = req.method === 'POST' ? await body(req, 1024) : undefined
+        if (typeof data === 'number') return fail(data)
+        if (!auth.sessions.lookup(token)) return fail(401)
+        if (data?.kind === 'request' && this.requests.check(user.id)) return throttled()
+        const result = await auth.accounts.social(user.id, data as SocialAction | undefined, online?.presence)
+        const status = result.ok ? 200 : result.error === 'invalid' ? 400 : result.error === 'rate_limited' ? 429 : 200
+        return reply(res, result, status)
+      }
       if (path === '/api/account/friends') {
         if (expected !== user.id) return fail(401)
         const limited = this.friends.check(user.id)
@@ -392,7 +412,7 @@ export class Auth {
         if (typeof data === 'number') return fail(data)
         if (!auth.sessions.lookup(token)) return fail(401)
         if (exact(data, 'remove') && typeof data.remove === 'string' && data.remove && parseHandle(data.remove) === data.remove)
-          return reply(res, { ok: await removeFriend(auth.accounts, user.id, data.remove) })
+          return reply(res, { ok: await removeFriend(auth.accounts, user.id, data.remove, online?.presence) })
         if (!online || typeof data.match !== 'string' || !validMatchId(data.match)) return fail(400)
         if (exact(data, 'match'))
           return reply(res, { players: await online.teams.suggestions(auth.accounts, user.id, data.match) })

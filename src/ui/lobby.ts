@@ -2,11 +2,13 @@ import { renderSVG } from 'uqr'
 import { discoverLan } from './lobby/discovery.ts'
 import { masteryLevel } from '../career.ts'
 import { tr, tx } from '../i18n.ts'
+import { accountOrigin } from '../meta/account-api.ts'
 import { account } from '../meta/account.ts'
 import { lookNames } from '../meta/cosmetics.ts'
 import { cosmeticIcon } from '../meta/graphics.ts'
 import type { LobbyOptions, Member, PartyReturn, Room, RoomClient, RoomEvents } from '../net/api.ts'
 import { Client } from '../net/client.ts'
+import { externalRoom } from '../net/room-auth.ts'
 import { prefs } from '../prefs.ts'
 import { heroes } from '../sim/heroes.ts'
 import { copyLook, lookItems, sameLook, validLook } from '../sim/looks.ts'
@@ -17,6 +19,8 @@ import { openHandleWelcome } from './handle.ts'
 import { icon } from './icons.ts'
 import { masteryCrest, masteryTitle } from './mastery.ts'
 import { isPicker, picker } from './fields.ts'
+import { openInviteFriends } from './social.ts'
+import { socialIcon } from './social-art.ts'
 import { difficultyBonus, difficultyDetails, modes, roles } from './words.ts'
 import {
   endpoint,
@@ -38,6 +42,7 @@ import './lobby/aram.css'
 import './lobby/matched.css'
 import './prestige/rooms.css'
 import './draft-mastery.css'
+import './lobby/social.css'
 
 type Connection = Parameters<RoomEvents['status']>[0]
 type Request = 'create' | 'join'
@@ -104,6 +109,7 @@ export class Lobby {
   private issue?: Label
   private retry?: Request
   private client?: RoomClient
+  private inviteUser?: string
   private timer?: number
   private countdown?: number
   private deadline = 0
@@ -136,6 +142,10 @@ export class Lobby {
     const returning = options.returning
     this.name = returning?.name ?? options.entry?.name ?? this.localName(options.name)
     this.stopName = account.subscribe(({ user, handle, needsHandle }) => {
+      if (this.inviteUser && this.inviteUser !== user?.id) {
+        this.inviteUser = undefined
+        this.root.querySelector('[data-invite-friends]')?.remove()
+      }
       const managed = !!user && (handle !== undefined || needsHandle !== undefined)
       if (!managed && !this.managedName) return
       this.managedName = managed
@@ -154,6 +164,19 @@ export class Lobby {
       this.transition = 'returning'
       this.attach('join', this.name, returning.url, returning)
       return
+    }
+    // Authenticated in-app invites always return to the account server.
+    // A saved address or an unrelated URL parameter cannot redirect them.
+    if (options.friendInvite && this.managedName && this.name) {
+      const origin = accountOrigin(new URL(location.href))
+      if (origin) {
+        this.code = options.friendInvite.code
+        this.mode = options.friendInvite.mode
+        this.address = origin.replace(/^http/, 'ws') + '/ws'
+        this.custom = this.pages || origin !== this.page.origin
+        this.connect('join', true)
+        return
+      }
     }
     // Never send an alias to a URL-supplied host without confirmation.
     const trusted = !this.custom || (this.address && this.address === saved(serverKey) && !this.page.searchParams.has('server'))
@@ -270,6 +293,9 @@ export class Lobby {
   }
 
   private attach(request: Request, name: string, url: string, returning?: PartyReturn) {
+    // A cached offline identity or a login after connecting cannot authenticate this socket.
+    const { user, phase } = account.state
+    this.inviteUser = (phase === 'synced' || phase === 'syncing') && !externalRoom(url) ? user?.id : undefined
     const managedName = this.managedName
     const hero = this.options.hero
     const requestedMode = this.mode
@@ -559,6 +585,20 @@ export class Lobby {
         el('span', 'ml-code', el('span', '', t('code')), el('b', '', room.code)),
         share,
       )
+      if (
+        this.inviteUser && this.status === 'open' && room.phase === 'lobby' &&
+        !room.draft && !room.aram && room.members.length < (room.mode === 'duel' ? 2 : 10)
+      ) {
+        const label = tx(this.options.lang, '邀請好友', 'Invite friends', '邀请好友')
+        const invite = button('ml-btn ui-btn--secondary', label, () => {
+          if (this.room === room && this.inviteUser) openInviteFriends('room', room.code)
+        })
+        invite.dataset.inviteFriends = 'room'
+        invite.setAttribute('aria-haspopup', 'dialog')
+        invite.innerHTML = socialIcon('friends', 22)
+        invite.append(el('span', '', label))
+        head.append(invite)
+      }
       if (this.qr) {
         const scan = button('ml-btn ml-qr-open', t('expand'), () => this.expand(room), 'QR')
         scan.setAttribute('aria-haspopup', 'dialog')

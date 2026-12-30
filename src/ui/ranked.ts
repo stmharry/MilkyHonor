@@ -16,10 +16,13 @@ import { partyLink, shareInvite } from './lobby/share.ts'
 import { words as lobbyWords } from './lobby/words.ts'
 import type { HubOptions, HubView, QueueChoices } from './queue-contract.ts'
 import { rankCrest } from './rank-crest.ts'
+import { openInviteFriends } from './social.ts'
+import { socialIcon } from './social-art.ts'
 import { lanes, modes } from './words.ts'
 import '../meta/season-rewards.css'
 import './ranked.css'
 import './prestige/ranked.css'
+import './lobby/social.css'
 
 function insignia(lang: Lang, record?: Ranked) {
   if (
@@ -93,6 +96,7 @@ export function rankedHub(options: HubOptions): HubView {
   const find = t('開始配對', 'Find Match', '开始匹配')
   const copyLabel = t('複製組隊碼', 'Copy Code', '复制组队码')
   const shareLabel = tr(lang, lobbyWords.invite)
+  const inviteLabel = t('邀請好友', 'Invite friends', '邀请好友')
   const inviteCode = roomCode(options.inviteCode) ? options.inviteCode : ''
   const practice = t('排位練習', 'Ranked practice', '排位练习')
   const choices: QueueChoices = {
@@ -138,7 +142,7 @@ export function rankedHub(options: HubOptions): HubView {
         <button class="ui-google-btn" data-queue-login hidden><img src="./google-g.svg" alt="" width="20" height="20">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
       </div>
       <fieldset class="rq-setup">
-        ${ranked ? laneFields(lang, choices) : `<h2>${inviteCode ? t('加入隊伍', 'Join party', '加入队伍') : t('邀請好友', 'Invite friends', '邀请好友')}</h2>`}
+        ${ranked ? laneFields(lang, choices) : `<h2>${inviteCode ? t('加入隊伍', 'Join party', '加入队伍') : inviteLabel}</h2>`}
         <div class="rq-ai"><div><strong>${humans}</strong><small id="rq-ai-hint"></small></div>
           <div class="ui-segmented">${toggle(humans, 'data-queue-humans aria-describedby="rq-ai-hint"', !choices.allowBots)}</div>
         </div>
@@ -153,6 +157,9 @@ export function rankedHub(options: HubOptions): HubView {
           <span>${code}<strong></strong></span>
           <button class="ui-btn ui-btn--ghost" data-queue-copy aria-live="polite">${copyLabel}</button>
           <button class="ui-btn ui-btn--secondary" data-queue-share aria-live="polite">${shareLabel}</button>
+          ${signedIn && authEnabled ? `<button type="button" class="ui-btn ui-btn--secondary" data-invite-friends="party"
+            aria-label="${inviteLabel}" title="${inviteLabel}" aria-haspopup="dialog" hidden>
+            ${socialIcon('friends', 22)}<span>${inviteLabel}</span></button>` : ''}
         </div>
         <label class="rq-manual" hidden><span></span><input type="text" readonly dir="ltr" data-queue-manual></label>
         <div class="rq-roster" aria-live="polite"></div>
@@ -179,6 +186,8 @@ export function rankedHub(options: HubOptions): HubView {
   const join = button('join')
   const copy = button('copy')
   const share = button('share')
+  // Matchmaking connects exclusively to the account host, including for ARAM.
+  const friends = root.querySelector<HTMLButtonElement>('[data-invite-friends]')
   const page = new URL(location.href)
   // Resolve loopback before the share gesture so the phone receives a reachable host.
   let lan: Lan | undefined
@@ -418,6 +427,9 @@ export function rankedHub(options: HubOptions): HubView {
   manual.onclick = () => manual.select()
   copy.onclick = () => sendInvite(copy)
   share.onclick = () => sendInvite(share)
+  if (friends) friends.onclick = () => {
+    if (root.open && group && !friends.hidden) openInviteFriends('party', group.code)
+  }
   button('leave').onclick = () => {
     group = undefined
     resetShare()
@@ -456,6 +468,7 @@ export function rankedHub(options: HubOptions): HubView {
       const entered = group?.code !== info.code
       if (entered) resetShare()
       group = info
+      if (friends) friends.hidden = info.members.length >= 5 || !account.canPollRanked
       busy = false
       notice('')
       get('.rq-share strong').textContent = info.code
@@ -469,6 +482,8 @@ export function rankedHub(options: HubOptions): HubView {
       if (entered && !play.hidden && info.leader) action.focus({ preventScroll: true })
     },
     busy(active) {
+      // Only a fresh party announcement can restore invites after a start or disconnect.
+      if (friends) friends.hidden = true
       busy = active
       controls()
     },

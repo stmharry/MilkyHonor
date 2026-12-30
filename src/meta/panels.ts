@@ -5,6 +5,7 @@ import { buildPresets, itemList, items, type Item } from '../sim/items.ts'
 import { HERO_IDS, LOOK_SLOTS, RECALLS, RUNES, SKINS, SLOT_ITEMS, SLOTS } from '../sim/types.ts'
 import type { HeroId, Lane, Lang, Look, Mode, Rune, Words } from '../sim/types.ts'
 import { copyLook, lookItems, sameLook, signatureOf } from '../sim/looks.ts'
+import { giftable } from '../social.ts'
 import {
   type Cosmetic,
   isPremium,
@@ -26,6 +27,8 @@ import { awardBadges, crownBadge } from '../ui/awards.ts'
 import { bindCard, cardButton } from '../ui/share-card.ts'
 import { itemDetails } from '../ui/item-details.ts'
 import { rankCrest } from '../ui/rank-crest.ts'
+import { socialIcon } from '../ui/social-art.ts'
+import { openGift } from '../ui/social.ts'
 import { statText } from '../ui/stat-text.ts'
 import { cosmeticIcon, pin, radar, tint } from './graphics.ts'
 import { rewardHint, seasonRewards } from './season-rewards.ts'
@@ -690,6 +693,7 @@ export class Panels {
     const missing = lookItems(look).filter((id) => !this.profile.save.owned.includes(id))
     const current = this.lookSlot === 'presets' ? undefined : look[this.lookSlot]
     return {
+      current,
       count: missing.length,
       cost: this.profile.cost(look),
       reward: current && isReward(current) && missing.includes(current) ? current : missing.find(isReward),
@@ -834,7 +838,7 @@ export class Panels {
     }
 
     const equipped = sameLook(profile.loadout(hero), look)
-    const { cost, count, reward, offline, login } = this.offer(look)
+    const { current, cost, count, reward, offline, login } = this.offer(look)
     const enough = profile.save.coins >= cost
     const signingIn = login && account.state.phase === 'signing-in'
     const label = () => {
@@ -865,12 +869,35 @@ export class Panels {
       'data-look-apply aria-describedby="wardrobe-total"' +
       (login ? ' data-look-login' : '') +
       (disabled ? ' disabled' : '')
-    const footer = `<footer>
-      ${this.button(die + t('隨機造型', 'Random', '随机造型'), () => tryOn(randomLook(ownedOnly ? owned : undefined, hero)), 'ui-btn--secondary', 'data-look-random')}
-      <div class="look-total" id="wardrobe-total" role="status">${summary}${sync}</div>
-      ${this.button(label(), () => void this.applyLook(hero, look), login ? 'ui-google-btn' : 'primary ui-btn--primary', applyAttrs)}
-    </footer>`
+    const randomLabel = t('隨機造型', 'Random', '随机造型')
+    const random = this.button(
+      `${die}<span>${randomLabel}</span>`,
+      () => tryOn(randomLook(ownedOnly ? owned : undefined, hero)),
+      'ui-btn--secondary',
+      `data-look-random aria-label="${randomLabel}" title="${randomLabel}"`,
+    )
+    const apply = this.button(
+      label(),
+      () => void this.applyLook(hero, look),
+      login ? 'ui-google-btn' : 'primary ui-btn--primary',
+      applyAttrs,
+    )
     const cards = lookSlot === 'presets' ? presetCards() : pieceCards(lookSlot)
+    // Register the optional action last so trying on a piece preserves its catalogue focus.
+    const giftLabel = t('贈送好友', 'Gift to Friend', '赠送好友')
+    const gift = giftable(current)
+      ? this.button(
+          `${socialIcon('gift')}<span class="gift-full">${giftLabel}</span><span class="gift-short">${t('送禮', 'Gift', '送礼')}</span>`,
+          () => openGift(current),
+          'ui-btn--secondary',
+          `data-look-gift="${current}" aria-label="${giftLabel}" title="${giftLabel}" aria-haspopup="dialog"`,
+        )
+      : ''
+    const footer = `<footer>
+      ${gift ? `<div class="ui-footer-aux look-tools">${random}${gift}</div>` : random}
+      <div class="look-total" id="wardrobe-total" role="status">${summary}${sync}</div>
+      ${apply}
+    </footer>`
     return `<div class="tabs ui-tabs-bar" role="group" aria-label="${w(titles.wardrobe)}">${slots}</div>
       <main class="scroll boutique" data-catalogue="${lookSlot}" data-scroll aria-label="${w(slotNames[lookSlot])}">
         ${cards || `<p>${t('尚未擁有完整套裝', 'No complete outfits owned yet', '尚未拥有完整套装')}</p>`}

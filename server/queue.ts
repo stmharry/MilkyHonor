@@ -14,7 +14,7 @@ interface Ports {
 // A new invite has a distinct identity even if its four digits are reused.
 // Retaining the invite alone cannot keep the party's sockets alive.
 type Invite = { code: string }
-type Party = { invite: Invite; members: Entrant[] }
+type Party = { invite: Invite; members: (Entrant & { invitation?: symbol })[] }
 type FormerParty = { identities: string[]; invite?: Invite }
 type PreviousMatch = { mode: QueueMode; parties: FormerParty[]; complete: boolean; expires: number }
 type Check = { match: FoundMatch; accepted: Set<Peer>; expires: number; deadline: number }
@@ -27,6 +27,7 @@ function identity(accountId?: string, guestKey?: string) {
 }
 
 const readyMs = 12_000
+const partySize = 5
 const cooldownMs = 20_000
 const repeatWindow = 5 * 60_000
 const matchLifetime = 2 * 60 * 60_000
@@ -77,6 +78,19 @@ export class Queue {
 
   linked(peer: Peer): boolean {
     return this.links.has(peer)
+  }
+
+  presence(peer: Peer) {
+    const state = this.links.get(peer)
+    if (state) return 'invite' in state ? 'lobby' : 'queue'
+  }
+
+  invitation(peer: Peer) {
+    const party = this.links.get(peer)
+    if (!party || !('invite' in party) || party.members.length >= partySize) return
+    const member = party.members.find((m) => m.peer === peer)!
+    const key = (member.invitation ??= Symbol())
+    return { key, destination: { kind: 'party' as const, code: party.invite.code, mode: member.mode } }
   }
 
   rename(id: string, handle: string) {
@@ -175,6 +189,7 @@ export class Queue {
       case 'queue:start':
         if (!state || !('invite' in state) || state.members[0].peer !== peer) return error(peer, 'party')
         this.parties.delete(state.invite.code)
+        for (const member of state.members) delete member.invitation
         this.enqueue({ members: state.members, since: now, party: true })
         this.status(state.members[0].mode, now)
         return
@@ -225,7 +240,7 @@ export class Queue {
         const existing = this.parties.get(code)
         if (!existing || existing.members[0].mode !== mode || (former && former.invite !== existing.invite))
           return error(peer, 'party')
-        if (existing.members.length >= 5) return error(peer, 'full')
+        if (existing.members.length >= partySize) return error(peer, 'full')
         party = existing
       } else {
         if (this.parties.size >= 9000) return error(peer, 'full')
@@ -237,6 +252,7 @@ export class Queue {
         this.parties.set(invite.code, party)
       }
       party.members.push(member)
+      if (party.members.length === partySize) for (const m of party.members) delete m.invitation
       this.links.set(peer, party)
       if (id) this.reserved.add(id)
       announce(party)

@@ -110,6 +110,12 @@ The account host indexes only explicit nickname claims from its account files. I
 
 `/auth/status` and `/api/profile` carry `handle` and `needsHandle`. Home and the room field use the confirmed name. Sign-out restores guest preferences. Other devices refresh on sign-in, sync, return to a visible menu and once per minute while browsing Home, Ranked or a room. The host applies changes to signed seats, the queue, public reports and season standings by account ID. The report view resolves the current name without rewriting the match archive.
 
+### Friends and gifts
+
+The authenticated `/api/account/social` endpoint reads the signed-in player's inbox and accepts actions under the same origin, session and account checks as the profile. Each private `friends/` list records up to 100 outgoing consents. A reverse index turns pre-existing one-way entries into pending requests and reciprocal entries into friendships on startup. No list is rewritten on read. Public cards and invitations use current nicknames. Gift receipts keep the nickname at the time of sending. Neither projection includes account IDs. The host refreshes presence from authenticated seats and a 25-second menu lease. One-minute invitations are bound to the active room or party membership.
+
+One process owns the account directory. Social actions share the profile write queue and reserve both account files in sorted order. For a paid gift, the host stages the debit, permanent ownership and both `gifts/` records before publishing a durable transaction marker. Startup finishes marked writes before serving profiles or rebuilding indexes. A changed file blocks recovery instead of overwriting an unexpected wallet. Claiming names specific coin envelopes, so retries cannot claim later arrivals. Unopened envelopes survive the 40-entry history trim. Social responses carry the wallet revision so the normal profile merger can refresh both clients.
+
 ## Home and battlefield selection
 
 `Home` owns the gallery and the battlefield screen. The three Home cards launch the shared battlefield screen, online ranked hub, or Join and Watch. The gold and secondary launch actions read the same persisted mode, AI difficulty, hero, spell and Classic lane. ARAM rolls the team in draft. The battlefield surface survives the loadout editor, lobby and ARAM draft so controllers can restore the last button. The gallery and its same-origin discovery timer stop while hidden.
