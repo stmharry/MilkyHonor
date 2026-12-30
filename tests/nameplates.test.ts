@@ -4,21 +4,29 @@ import type { Frame, Kind, Unit, Vec } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
 import type { Battle } from '../src/view/battle.ts'
 import { Overlay, type Label } from '../src/view/field-overlay.ts'
-import { placeChampion } from '../src/view/nameplates.ts'
+import { placeChampion, placeChampionRect } from '../src/view/nameplates.ts'
 
 test('only viewport edges can shift the projected anchor', () => {
   const screen = { width: 568, height: 320 }
   const plate = { x: 0, y: 0, w: 0, h: 0 }
+  const packed = new Float64Array(8)
   for (const size of [0.81, 1, 1.26]) {
-    for (const gold of [0, 120]) {
-      for (const x of [0, 120, 220.5, 568]) {
-        for (const y of [-20, 90, 160, 318]) {
-          placeChampion(plate, x, y, 76 * size, size, gold, screen)
-          assert.ok(plate.x >= 0 && plate.x + plate.w <= screen.width)
-          if (!x) assert.equal(plate.x, 0)
-          else if (x === screen.width) assert.equal(plate.x + plate.w, screen.width)
-          else assert.equal(plate.x + 62 * size, x)
-          assert.equal(plate.y, y < 0 ? (gold ? 21 : 19) * size : y > 300 ? 320 - 15 * size : y)
+    for (const gold of [0, 120, 200]) {
+      for (const barWidth of [76 * size, 88 * size]) {
+        for (const x of [0, 120, 220.5, 568]) {
+          for (const y of [-20, 90, 160, 318]) {
+            placeChampion(plate, x, y, barWidth, size, gold, screen)
+            placeChampionRect(packed, 4, x, y, barWidth, size, gold, screen)
+            assert.deepEqual(
+              { x: packed[4], y: packed[5], w: packed[6], h: packed[7] },
+              plate,
+            )
+            assert.ok(plate.x >= 0 && plate.x + plate.w <= screen.width)
+            if (!x) assert.equal(plate.x, 0)
+            else if (x === screen.width) assert.equal(plate.x + plate.w, screen.width)
+            else assert.equal(plate.x + 62 * size, x)
+            assert.equal(plate.y, y < 0 ? (gold ? 21 : 19) * size : y > 300 ? 320 - 15 * size : y)
+          }
         }
       }
     }
@@ -213,5 +221,155 @@ test('loading primes combat fonts and reuses the low-health gradient until resiz
     b.surface.width = 800
     draw()
     assert.equal(gradients.length, 2)
+  })
+})
+
+test('status titles, recall rounding, dummy HP, high hats and move marker stay exact across all locales', () => {
+  const expected: Record<
+    'tw' | 'en' | 'cn',
+    { stun: string; stasis: string; root: string; taunt: string; fear: string; recall: string; hidden: string }
+  > = {
+    tw: { stun: '暈眩', stasis: '凝固', root: '定身', taunt: '嘲諷', fear: '恐懼', recall: '回城', hidden: '隱蔽' },
+    en: { stun: 'Stunned', stasis: 'Stasis', root: 'Rooted', taunt: 'Taunted', fear: 'FEARED', recall: 'Recall', hidden: 'Hidden' },
+    cn: { stun: '晕眩', stasis: '凝固', root: '定身', taunt: '嘲讽', fear: '恐惧', recall: '回城', hidden: '隐蔽' },
+  }
+  for (const lang of ['tw', 'en', 'cn'] as const) {
+    const texts: string[] = []
+    const ellipses: { x: number; y: number; rx: number; ry: number; alpha: number; stroke: string }[] = []
+    const c = {
+      fillStyle: '',
+      strokeStyle: '',
+      globalAlpha: 1,
+      set font(_: string) {},
+      fillText(value: string) {
+        texts.push(value)
+      },
+      fillRect() {},
+      clearRect() {
+        texts.length = 0
+        ellipses.length = 0
+      },
+      ellipse(x: number, y: number, rx: number, ry: number) {
+        ellipses.push({ x, y, rx, ry, alpha: this.globalAlpha, stroke: '' })
+      },
+      stroke() {
+        if (ellipses.length && !ellipses.at(-1)!.stroke) ellipses.at(-1)!.stroke = this.strokeStyle
+      },
+      createRadialGradient: () => ({ addColorStop() {} }),
+      lineTo() {},
+      translate() {},
+      scale() {},
+      rotate() {},
+      moveTo() {},
+      closePath() {},
+      save() {},
+      restore() {},
+      setTransform() {},
+      strokeText() {},
+      beginPath() {},
+      roundRect() {},
+      arc() {},
+      fill() {},
+    }
+    const b = {
+      ppm: 20,
+      arena: { width: 80, height: 80, brush: [{ x: 400, z: 220, r: 5 }] },
+      team: 0,
+      surface: { width: 970, height: 630, gl: { domElement: { after() {} } } },
+      screen(p: Vec, height: number, out: { x: number; y: number }) {
+        out.x = p.x
+        out.y = p.z - height * 10
+        return out
+      },
+    } as unknown as Battle
+    Object.defineProperty(globalThis, 'devicePixelRatio', { configurable: true, value: 1 })
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { createElement: () => ({ getContext: () => c, remove() {} }) },
+    })
+    try {
+      const overlay = new Overlay(b, lang)
+      const at = label(1, 'hero', 400, 220)
+      const u = at.u
+      u.level = 35
+      u.hats = 300
+      const f = { events: [], time: 10, units: [u], roster: [u], walls: [] } as unknown as Frame
+      const draw = () => overlay.draw(f, u, [at], null, 'full')
+
+      // Brush hidden + uncapped level/hat fallbacks
+      draw()
+      assert.ok(texts.includes(expected[lang].hidden))
+      assert.ok(texts.includes('35'))
+      assert.ok(texts.includes('×300'))
+
+      // CC priority and exact recall rounding including .x5 half-tenth boundaries and >12s
+      for (const baseTime of [0, 10]) {
+        f.time = baseTime
+        for (const rem of [0.05, 0.15, 0.25, 1.05, 3.99, 6.0, 12.0, 15.35]) {
+          u.buffs = {}
+          u.recallUntil = f.time + rem
+          draw()
+          const exact = (u.recallUntil - f.time).toFixed(1)
+          assert.ok(texts.includes(expected[lang].recall + ' ' + exact), `${lang} base=${baseTime} rem=${rem}`)
+        }
+      }
+      f.time = 10
+      u.recallUntil = 0
+      u.buffs = { fear: { until: 11, source: 2, value: 1 } }
+      draw()
+      assert.ok(texts.includes(expected[lang].fear))
+      u.buffs = { taunt: { until: 11, source: 2, value: 1 } }
+      draw()
+      assert.ok(texts.includes(expected[lang].taunt))
+      u.buffs = { root: { until: 11, source: 2, value: 1 } }
+      draw()
+      assert.ok(texts.includes(expected[lang].root))
+      u.buffs = { stasis: { until: 11, source: 2, value: 1 } }
+      draw()
+      assert.ok(texts.includes(expected[lang].stasis))
+      u.buffs = { stun: { until: 11, source: 2, value: 1 } }
+      draw()
+      assert.ok(texts.includes(expected[lang].stun))
+
+      // Target dummy HP updates dynamically
+      const dummyUnit: Unit = { ...u, buffs: {}, dummy: true, hp: 432.1 }
+      const dummyAt: Label = { ...at, u: dummyUnit }
+      overlay.draw(f, undefined, [dummyAt], null, 'full')
+      assert.ok(texts.includes('433 HP'))
+      dummyUnit.hp = 120
+      overlay.draw(f, undefined, [dummyAt], null, 'full')
+      assert.ok(texts.includes('120 HP'))
+
+      // Move marker fades via globalAlpha, restores globalAlpha=1, and expires past 0.66s
+      u.buffs = {}
+      overlay.mark({ x: 250, z: 180 }, 10)
+      f.time = 10.2
+      draw()
+      assert.equal(ellipses.length, 1)
+      assert.equal(ellipses[0].x, 250)
+      assert.equal(ellipses[0].y, 180)
+      assert.equal(ellipses[0].stroke, '#a2fff3')
+      assert.ok(Math.abs(ellipses[0].alpha - 0.7) < 1e-9)
+      assert.equal(c.globalAlpha, 1)
+      f.time = 10.7
+      draw()
+      assert.equal(ellipses.length, 0)
+
+      overlay.dispose()
+    } finally {
+      Reflect.deleteProperty(globalThis, 'document')
+      Reflect.deleteProperty(globalThis, 'devicePixelRatio')
+    }
+  }
+})
+
+test('overlay handles bursts past initial pool size and trims pools cleanly afterward', () => {
+  withOverlay((overlay, _, ink) => {
+    const crowd = Array.from({ length: 300 }, (_, i) => label(i + 1, i < 10 ? 'hero' : 'melee', 100 + (i % 70) * 10, 120 + Math.floor(i / 70) * 60))
+    const f = { events: [], time: 10 } as unknown as Frame
+    overlay.draw(f, crowd[0].u, crowd, null, 'full')
+    assert.equal(ink.filter((d) => d.value === '#582e32').length, 300)
+    overlay.draw(f, crowd[0].u, crowd.slice(0, 4), null, 'full')
+    assert.equal(ink.filter((d) => d.value === '#582e32').length, 4)
   })
 })

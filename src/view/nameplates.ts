@@ -1,4 +1,3 @@
-import { clamp } from '../sim/math.ts'
 import type { Unit } from '../sim/types.ts'
 
 /** A plate's y is the top of the health bar. The name sits just above it. */
@@ -30,8 +29,29 @@ export function placeChampion(
 ) {
   const half = 62 * size
   const right = gold ? barWidth / 2 + (4 + bountyWidth + 2) * size : half
-  plate.w = half + right
+  const width = half + right
+  plate.w = width
   plate.h = (gold ? 36 : 34) * size
-  plate.x = clamp(center - half, 0, screen.width - plate.w)
-  plate.y = clamp(base, (gold ? 21 : 19) * size, screen.height - 15 * size)
+  plate.x = Math.max(0, Math.min(screen.width - width, center - half))
+  plate.y = Math.max((gold ? 21 : 19) * size, Math.min(screen.height - 15 * size, base))
+}
+
+/** Packed Float64Array variant writing [x, y, w, h] at `offset` with zero HeapNumber boxing. */
+export function placeChampionRect(
+  out: Float64Array,
+  offset: number,
+  center: number,
+  base: number,
+  barWidth: number,
+  size: number,
+  gold: number,
+  screen: { width: number; height: number },
+) {
+  const half = 62 * size
+  const right = gold ? barWidth / 2 + (4 + bountyWidth + 2) * size : half
+  const width = half + right
+  out[offset] = Math.max(0, Math.min(screen.width - width, center - half))
+  out[offset + 1] = Math.max((gold ? 21 : 19) * size, Math.min(screen.height - 15 * size, base))
+  out[offset + 2] = width
+  out[offset + 3] = (gold ? 36 : 34) * size
 }

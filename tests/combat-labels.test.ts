@@ -191,3 +191,77 @@ test('overlay batches fonts across heroes and hits and reuses the low-health gra
     Reflect.deleteProperty(globalThis, 'devicePixelRatio')
   }
 })
+
+test('packed Float64Array obstacle path matches Bar[] placement identically and handles bursts past initial capacity', () => {
+  const make = () => {
+    const labels = new CombatLabels()
+    const drawn: { text: string; x: number; y: number; alpha: number; color: string }[] = []
+    const ctx = {
+      font: '',
+      fillStyle: '',
+      strokeStyle: '',
+      lineWidth: 1,
+      lineJoin: 'round',
+      textAlign: 'center',
+      textBaseline: 'bottom',
+      globalAlpha: 1,
+      strokeText() {},
+      fillText(value: string, x: number, y: number) {
+        drawn.push({ text: value, x, y, alpha: ctx.globalAlpha, color: ctx.fillStyle })
+      },
+    }
+    const c = ctx as unknown as CanvasRenderingContext2D
+    const b = {
+      screen: (_: unknown, __: number, out: { x: number; y: number }) => {
+        out.x = 180
+        out.y = 175
+        return out
+      },
+      surface: { width: 360, height: 740 },
+    } as unknown as Battle
+    return { labels, drawn, c, b }
+  }
+  const bars = [
+    { x: 125, y: 156, w: 110, h: 28 },
+    { x: 75, y: 117, w: 210, h: 28 },
+  ]
+  const rects = new Float64Array([125, 156, 110, 28, 75, 117, 210, 28])
+  const events: GameEvent[] = Array.from({ length: 12 }, (_, i) => ({
+    ...hit(i + 1),
+    type: i % 3 === 0 ? 'heal' : 'hit',
+    crit: i % 4 === 0,
+    amount: i === 11 ? 5120 : 100 + i,
+    time: 2 - i * 0.03,
+  }))
+  const a = make(),
+    p = make()
+  for (const now of [2, 2.25, 2.75]) {
+    a.drawn.length = p.drawn.length = 0
+    a.labels.draw(a.c, a.b, events, now, 1, bars, bars.length)
+    p.labels.drawWithRects(p.c, p.b, events, now, 1, rects, bars.length)
+    assert.deepEqual(p.drawn, a.drawn)
+  }
+
+  // Growth past initial 32 capacity and bounded shrink after draining
+  const burst: GameEvent[] = Array.from({ length: 140 }, (_, i) => ({
+    ...hit(1000 + i),
+    amount: 50 + i,
+    time: 5,
+  }))
+  p.drawn.length = 0
+  p.labels.drawWithRects(p.c, p.b, burst, 5, 1, rects, 0)
+  assert.equal(p.drawn.length, 140)
+  // Mutating an existing id to an invalid amount expires it on that frame
+  const edited = [{ ...burst[0], amount: 0.2 }, burst[1]]
+  p.drawn.length = 0
+  p.labels.drawWithRects(p.c, p.b, edited, 5.1, 1, rects, 0)
+  assert.equal(p.drawn.length, 1)
+  assert.equal(p.drawn[0].text, '51')
+  // Draining to empty works and leaves subsequent draws clean
+  p.drawn.length = 0
+  p.labels.drawWithRects(p.c, p.b, [], 6, 1, rects, 0)
+  assert.equal(p.drawn.length, 0)
+  p.labels.drawWithRects(p.c, p.b, [{ ...hit(9999), time: 6 }], 6, 1, rects, 0)
+  assert.equal(p.drawn.length, 1)
+  assert.equal(p.drawn[0].text, '10099')
+})
