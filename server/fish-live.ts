@@ -1,5 +1,7 @@
 import { decode, encode } from '@msgpack/msgpack'
 import WebSocket from 'ws'
+import type { VoiceClause } from '../src/broadcast/voice-line.ts'
+import { FishBudgetExceeded } from './fish-budget.ts'
 import { createOpus } from './opus.ts'
 
 const endpoint = 'wss://api.fish.audio/v1/tts/live'
@@ -85,6 +87,47 @@ export class FishSessions {
   }
 }
 
+// Only the transport can consume clauses or count upstream text events.
+const input = Symbol('input')
+
+class FishInput {
+  readonly pending: VoiceClause[] = []
+  claimed = false
+  closed = false
+  sent = 0
+  drain?: () => void
+
+  discard() {
+    this.closed = true
+    this.pending.length = 0
+    this.drain = undefined
+  }
+}
+
+export class FishFeed {
+  readonly [input] = new FishInput()
+
+  get sent() {
+    return this[input].sent
+  }
+
+  append(clause: VoiceClause): boolean {
+    const state = this[input]
+    if (state.closed) return false
+    state.pending.push(clause)
+    state.drain?.()
+    // A ready transport can already have refused this clause on budget.
+    return !state.closed
+  }
+
+  close() {
+    const state = this[input]
+    if (state.closed) return
+    state.closed = true
+    state.drain?.()
+  }
+}
+
 export function streamFish(
   connect: ConnectFish,
   headers: Record<string, string>,
@@ -93,14 +136,28 @@ export function streamFish(
   signal: AbortSignal,
   emit: (packet: Buffer, preSkip: number) => void,
   sessions: FishSessions,
+  steering?: { feed: FishFeed; dispatch: (clause: VoiceClause) => string },
 ): Promise<void> {
-  const reused = sessions.take()
-  const socket =
-    reused ?? connect(endpoint, { headers, followRedirects: false, perMessageDeflate: false, maxPayload })
+  const state = steering?.feed[input] ?? new FishInput()
+  // Never let a second context consume the queue or reuse its sent count.
+  if (state.claimed) return Promise.reject(Error('Speech unavailable'))
+  state.claimed = true
   let encoder: Awaited<ReturnType<typeof createOpus>> | undefined
   return new Promise<void>((resolve, reject) => {
+    let reused: WebSocket | undefined
+    let socket: FishSocket
+    try {
+      signal.throwIfAborted()
+      reused = sessions.take()
+      socket =
+        reused ?? connect(endpoint, { headers, followRedirects: false, perMessageDeflate: false, maxPayload })
+    } catch {
+      state.discard()
+      return reject(Error('Speech unavailable'))
+    }
     let open = !!reused
-    let sent = false
+    let draining = false
+    let stopped = false
     let done = false
     let messages = 0
     let received = 0
@@ -110,6 +167,7 @@ export function streamFish(
     function end(error?: Error) {
       if (done) return
       done = true
+      state.discard()
       signal.removeEventListener('abort', fail)
       if (!error && socket instanceof WebSocket) {
         socket.off('open', opened).off('message', receive).off('unexpected-response', refused)
@@ -127,23 +185,48 @@ export function streamFish(
         if (error) fail()
       })
     }
+    function sendText(text: string) {
+      if (done) return
+      send({ event: 'text', text })
+      state.sent++
+      if (steering && !done) send({ event: 'flush' })
+    }
     // Establish the connection while the encoder initializes. A handshake
     // failure or cancellation before text dispatch does not spend a call.
-    function start() {
-      if (!open || !encoder || done || sent) return
+    function drain() {
+      if (!open || !encoder || done || stopped || draining) return
+      if (socket instanceof WebSocket && socket.readyState !== WebSocket.OPEN) return fail()
+      draining = true
       try {
-        send({
-          event: 'start',
-          request: { ...settings, text: '', format: 'pcm', sample_rate: sampleRate, latency: 'low' },
-        })
-        if (done) return
-        send({ event: 'text', text: dispatch() })
-        if (done) return
-        sent = true
-        send({ event: 'stop' })
+        if (!state.sent) {
+          send({
+            event: 'start',
+            request: { ...settings, text: '', format: 'pcm', sample_rate: sampleRate, latency: 'low' },
+          })
+          if (done) return
+          sendText(dispatch())
+        }
+        while (steering && state.pending.length && !done) {
+          let text: string
+          try {
+            text = steering.dispatch(state.pending.shift()!)
+          } catch (error) {
+            // Keep the paid prefix audible and report exactly where it ends.
+            if (!(error instanceof FishBudgetExceeded)) throw error
+            state.discard()
+            break
+          }
+          sendText(text)
+        }
+        if (!done && (!steering || state.closed)) {
+          stopped = true
+          send({ event: 'stop' })
+        }
       } catch (error) {
         if (error instanceof Error) end(error)
         else fail()
+      } finally {
+        draining = false
       }
     }
 
@@ -158,7 +241,7 @@ export function streamFish(
     }
     function opened() {
       open = true
-      start()
+      drain()
     }
     function receive(data: unknown, binary: boolean) {
       if (done) return
@@ -169,7 +252,7 @@ export function streamFish(
         const message = decode(data, limits) as Record<string, unknown>
         if (message.event === 'error' || (message.event === 'finish' && message.reason !== 'stop'))
           return end(rejected(message.status ?? message.status_code ?? message.code))
-        if (!sent || !encoder) return fail()
+        if (!state.sent || !encoder) return fail()
         if (message.event === 'audio') {
           const pcm = message.audio
           if (!(pcm instanceof Uint8Array) || !pcm.length) return fail()
@@ -177,8 +260,8 @@ export function streamFish(
           encoder.write(pcm) // The encoder enforces the shared 75 s cap, including lookahead.
           return
         }
-        // A clean socket close alone can still leave a truncated clip.
-        if (message.event !== 'finish' || !bytes || bytes % 2) return fail()
+        // A flush never completes the context or resets the PCM encoder.
+        if (message.event !== 'finish' || !stopped || !bytes || bytes % 2) return fail()
         encoder.finish()
         if (!packets) return fail()
         end()
@@ -186,6 +269,7 @@ export function streamFish(
         fail()
       }
     }
+    state.drain = drain
     signal.addEventListener('abort', fail, { once: true })
     if (signal.aborted) return fail()
     createOpus((packet) => {
@@ -196,7 +280,7 @@ export function streamFish(
       .then((codec) => {
         if (done) return codec.dispose()
         encoder = codec
-        start()
+        drain()
       })
       .catch(fail)
   }).finally(() => encoder?.dispose())
