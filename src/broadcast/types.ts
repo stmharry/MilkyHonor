@@ -1,12 +1,13 @@
 import type { Frame, GameEvent, HeroId, Mode, Team } from '../sim/types.ts'
-import type { Mood, Speaker } from './voice-line.ts'
+import type { Mood, Speaker, VoiceClause } from './voice-line.ts'
 
-export type { Mood, Speaker } from './voice-line.ts'
+export type { DeliveryCue, Mood, Speaker, VoiceClause } from './voice-line.ts'
 export type BoothStyle = 'auto' | 'balanced' | 'analyst' | 'deadpan' | 'storyteller'
 export interface VoiceTurn {
   speaker: Speaker
   text: string
   mood: Mood
+  clauses?: VoiceClause[]
 }
 
 export type Delay = 0 | 10
@@ -31,6 +32,14 @@ export interface Timeline {
   gold: GoldPoint[]
   events: Highlight[]
 }
+export interface FightCue {
+  kind: 'kill' | 'contest' | 'dive' | 'chase' | 'multi' | 'ace' | 'steal' | 'base' | 'comeback' | 'secure'
+  source?: number
+  target?: number
+  open?: VoiceClause
+  next: VoiceClause
+  reversal?: VoiceClause
+}
 export interface Callout {
   topic?: string // local selection diagnostics, never a player-supplied label
   id: number
@@ -42,6 +51,7 @@ export interface Callout {
   spoken?: string
   mood?: Mood
   turns?: VoiceTurn[]
+  fight?: FightCue
   reaction?: VoiceTurn
   peak?: boolean
   priority: number // 0-3, highest is most important
