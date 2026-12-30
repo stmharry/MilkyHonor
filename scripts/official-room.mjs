@@ -101,6 +101,10 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
       localStorage.setItem('honor-of-milky.server', 'wss://legacy.example/ws')
       localStorage.setItem('honor-of-milky.nickname', 'OldReed')
     }, guest)
+    const profileLoaded = action === 'invite' && handle
+      ? page.waitForEvent('requestfinished', { timeout: 60_000, predicate: (request) => request.method() === 'GET' &&
+          request.url() === 'https://' + host + '/api/profile' })
+      : undefined
     await page.goto(new URL(query ? '?' + query : '', site).href)
     await page.locator('#loading').waitFor({ state: 'hidden', timeout: 60_000 })
     assert(!new URL(page.url()).searchParams.has('server'))
@@ -111,20 +115,34 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
 
     const expected = handle === null ? 'MoonKoi' : handle || guest || 'Milky Frog'
     const entry = page.locator('.ml-entry')
+    async function checkCard() {
+      assert.equal(await entry.locator(
+        '.ml-network, .ml-switch, .ml-local, .ml-player, .ml-identity, [data-room-name], ' +
+        '[data-room-claim], #ml-voice-notice, [contenteditable]',
+      ).count(), 0)
+      const text = await entry.innerText()
+      assert.doesNotMatch(text, /evil\.example|legacy\.example|OldReed|Private Name|Voice services|\bPlayer\b|\bServer\b/i)
+      for (const value of [host, guest, expected]) if (value) assert(!text.includes(value), text)
+    }
     async function claimName(submit) {
-      const claim = entry.locator('[data-room-claim]')
-      await claim.waitFor()
-      wire.idle()
+      const original = await submit.elementHandle()
+      async function unchanged() {
+        assert(await submit.evaluate((node, before) => node === before, original))
+        if (code) assert.equal(await entry.locator('.ml-actions .ml-join input').inputValue(), code)
+        await checkCard()
+        wire.idle()
+      }
+      await unchanged()
       await submit.click()
       await welcome.locator('[data-dismiss]').click()
-      await claim.click()
+      await unchanged()
+      await submit.click()
       await welcome.locator('[data-account-name]').fill(expected)
       await welcome.locator('[data-handle-feedback][data-state=available]').waitFor()
       wire.idle()
       await welcome.locator('[data-handle-confirm]').click()
       await welcome.waitFor({ state: 'hidden' })
-      assert.equal(await entry.locator('[data-room-name]').textContent(), expected)
-      wire.idle()
+      await unchanged()
     }
     if (action === 'create') {
       await openHub(page, 'duel')
@@ -139,13 +157,12 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
       }
     } else {
       if (action !== 'invite') await page.locator('#menu [data-act=rooms]').click()
-      const input = entry.locator('.ml-join input')
-      const join = entry.locator('.ml-join button')
+      const input = entry.locator('.ml-actions .ml-join input')
+      const join = entry.locator('.ml-actions .ml-join button')
       await input.waitFor()
       assert.equal(await entry.locator('input').count(), 1)
-      assert.equal(await entry.locator('.ml-network, .ml-switch, [contenteditable]').count(), 0)
-      assert.equal(await entry.locator('.ml-local').textContent(), host)
-      assert.doesNotMatch(await entry.textContent(), /evil\.example|legacy\.example|OldReed|Private Name/)
+      await checkCard()
+      if (action === 'invite') await entry.locator('.ml-invited').waitFor()
       assert.equal(await input.inputValue(), action === 'invite' ? code : '')
       if (action === 'manual' && handle === undefined) {
         await input.fill(code.slice(0, 3))
@@ -157,23 +174,23 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
         await claimName(join)
         assert.equal(await input.inputValue(), code)
       }
-      const label = entry.locator('[data-room-name]')
       if (login) {
-        assert.equal(await label.textContent(), guest)
         await join.click()
         wire.idle()
         login.resolve()
       }
-      await label.filter({ hasText: expected }).waitFor()
-      assert.equal(await label.textContent(), expected)
+      if (profileLoaded) {
+        await profileLoaded
+        // Let the account update and any pending Join continuation run before confirming.
+        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+        await checkCard()
+      }
       if (action === 'invite') assert.equal(await input.inputValue(), code)
-      // The rendered string cannot influence the command, even if a browser
-      // extension changes what the user sees.
-      await label.evaluate((node) => { node.textContent = 'Edited label' })
       const target = action === 'shortcut' ? entry.locator(`.ml-shortcut[data-room="${code}"]`) : join
       await target.waitFor()
       wire.idle()
-      await target.click()
+      if (action === 'manual' && handle === undefined) await input.press('Enter')
+      else await target.click()
     }
     const message = await wire.command()
     assert.equal(message.type, action === 'create' ? 'create' : 'join')
@@ -199,6 +216,7 @@ try {
   await check({ action: 'shortcut', code: openRoom.code, query: '', guest: '' })
   await check({ action: 'shortcut', code: openRoom.code, handle: 'PondFox' })
   await check({ action: 'create' })
+  await check({ action: 'create', handle: 'PondFox' })
   await check({ action: 'create', query: '', guest: '' })
   await check({ action: 'manual', code: '4567', handle: null })
   await check({ action: 'create', handle: null })
