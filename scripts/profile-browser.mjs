@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { cpus } from 'node:os'
 import { gzipSync } from 'node:zlib'
 import { build } from 'esbuild'
+import { webkit } from 'playwright'
 import assert from 'node:assert/strict'
 import { createGameServer } from '../server/index.ts'
 import { browser } from './browser.mjs'
@@ -80,7 +81,10 @@ const bundle = await build({
   ],
 })
 const game = createGameServer()
-const b = await browser()
+const b =
+  process.env.TRANSITIONS === '1' && process.env.MOBILE_WEBKIT === '1'
+    ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
+    : await browser()
 const report = {
   version,
   revision,
@@ -126,22 +130,37 @@ async function run() {
     // A fresh low-tier match has no previous sunlight draw to warm its
     // casters. Check this separately from an ordinary fall and recovery.
     async function checkSwitches(map, initial) {
-      const page = await pageFor(true)
+      const width = 874,
+        height = 402
+      const page = await pageFor(true, { width, height })
       await page.goto(site + '?map=' + map + '&quality=' + initial)
       await page.waitForFunction(() => !!window.profile)
-      const { rows, disposed } = await page.evaluate(async () => {
+      const { rows, visibility, disposed, gallery } = await page.evaluate(async () => {
         const profile = window.profile
         profile.start()
         profile.fight()
-        const rows = await profile.transitions()
+        const { rows, visibility } = await profile.transitions()
         const disposed = profile.close()
+        const canvas = document.getElementById('scene')
+        const gallery = [canvas.width, canvas.height]
         await profile.stop()
-        return { rows, disposed }
+        return { rows, visibility, disposed, gallery }
       })
-      data.rows.push({ map, initial, rows, disposed })
+      data.rows.push({ map, initial, rows, visibility, disposed, gallery })
       writeFileSync(join(out, 'transitions.json'), JSON.stringify(data, null, 2) + '\n')
       console.log(map, initial, rows)
       assert.equal(disposed.geometries, 0)
+      const heroes = map === 'duel' ? 2 : 10
+      const galleryDpr = Math.min(3, dpr)
+      assert.deepEqual(gallery, [Math.floor(width * galleryDpr), Math.floor(height * galleryDpr)])
+      assert.deepEqual(
+        visibility.map((frame) => frame.labels),
+        [true, false, true, true],
+      )
+      assert.deepEqual(
+        visibility.map((frame) => frame.casters),
+        [heroes, heroes - 1, heroes, 0],
+      )
       for (const row of rows) {
         assert.equal(row.initialTier, initial === 'battery' ? 2 : 0)
         if (version === '2.17.0') continue // Record the reference stall.
@@ -149,14 +168,23 @@ async function run() {
         assert.equal(row.programs, 0, 'A tier switch linked a program')
         assert.equal(row.sameTarget, true)
         assert.equal(row.opaque, 1)
-        assert.equal(row.shadowDraws, row.quality === 'auto' ? (map === 'duel' ? 2 : 10) : 0)
+        const detail = row.quality === 'detail'
+        if (row.tier !== 2) assert.equal(row.shadow, detail ? 2048 : row.tier === 1 ? 768 : 1024)
+        assert.deepEqual(row.shadowDraws, [row.tier === 2 ? 0 : heroes, detail ? heroes : 0])
+        const density = Math.min(dpr, detail ? 3 : [2, 1.5, 1.125][row.tier])
+        assert.equal(row.density, density)
+        assert.deepEqual(row.buffer, [Math.floor(width * density), Math.floor(height * density)])
+        const ink = Math.min(density, detail ? 2 : 1.75)
+        assert.deepEqual(row.ink, [Math.round(width * ink), Math.round(height * ink)])
       }
       await page.close()
     }
     for (const map of ['classic', 'aram', 'duel']) {
+      if (process.env.MAP && process.env.MAP !== map) continue
       await checkSwitches(map, 'auto')
       await checkSwitches(map, 'battery')
     }
+    assert(data.rows.length)
     assert.deepEqual(errors, [])
     return
   }
@@ -178,13 +206,16 @@ async function run() {
       const session = await page.context().newCDPSession(page)
       await page.goto(site + '?map=' + map)
       await page.waitForFunction(() => !!window.profile)
-      await page.evaluate(async ({ warmup, prepared }) => {
-        window.profile.start()
-        if (prepared) await window.profile.prepare()
-        window.profile.fight()
-        window.profile.frames(4)
-        window.profile.updateBatches(warmup / 16, 16)
-      }, { warmup, prepared })
+      await page.evaluate(
+        async ({ warmup, prepared }) => {
+          window.profile.start()
+          if (prepared) await window.profile.prepare()
+          window.profile.fight()
+          window.profile.frames(4)
+          window.profile.updateBatches(warmup / 16, 16)
+        },
+        { warmup, prepared },
+      )
       await session.send('HeapProfiler.collectGarbage')
       await session.send('HeapProfiler.startSampling', {
         samplingInterval: 1024,

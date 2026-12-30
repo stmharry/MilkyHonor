@@ -4,7 +4,7 @@ export type RenderTier = 0 | 1 | 2
 // full tier on larger displays. Auto can shed fill cost before losing shadows.
 const tiers = [
   { dpr: 3, pixels: 5_400_000, shadow: 1024 },
-  { dpr: 2, pixels: 2_750_000, shadow: 1024 },
+  { dpr: 2, pixels: 2_750_000, shadow: 768 },
   { dpr: 1.125, pixels: 1_000_000, shadow: 0 },
 ] as const
 
@@ -83,8 +83,11 @@ export class RenderBudget {
     const capped = cap === 60 && this.paced >= this.count * 0.94 && this.busy < this.count * 12
     this.count = this.elapsed = this.busy = this.paced = 0
     this.sinceUpgrade++
-    this.poor = fps < 48 && (!capped || this.tier === 0) ? this.poor + 1 : 0
-    this.good = fps > 55 ? this.good + 1 : 0
+    // A GPU-bound fight can settle in the low fifties with almost no CPU
+    // work. Shed fill first. Only sustained heavier load should cost shadows.
+    const slow = this.tier === 0 ? fps < 54 : fps < 48 && !capped
+    this.poor = slow ? this.poor + 1 : 0
+    this.good = fps > 57 ? this.good + 1 : 0
     if (this.poor >= 2 && this.tier < 2) {
       this.reduce()
     } else if (this.good >= this.cooldown && this.tier > 0) {
@@ -96,9 +99,10 @@ export class RenderBudget {
   }
 }
 
-// Avoid supersampling text and fog beyond the scene budget on large Retina
-// displays. Preserve at least one backing pixel per CSS pixel for names.
-export function overlayRatio(width: number, height: number, dpr: number, low: boolean, detail: boolean) {
-  const limit = low ? 1_500_000 : detail ? 6_300_000 : 4_200_000
-  return Math.min(dpr || 1, low ? 1.25 : 3, Math.max(1, Math.sqrt(limit / (width * height))))
+// Fog and labels share a full-screen composited layer. Match the field's
+// budget, retaining a CSS pixel per pixel of text on very large displays.
+export function overlayRatio(width: number, height: number, dpr: number, tier: RenderTier, detail: boolean) {
+  const scene = sceneRatio(width, height, dpr, tier, detail, true)
+  const limit = detail ? Math.min(2, Math.sqrt(6_300_000 / (width * height))) : 1.75
+  return Math.min(dpr || 1, Math.max(1, Math.min(limit, scene)))
 }

@@ -21,7 +21,6 @@ import { TurretResponse } from './turret-response.ts'
 import { BattleShadows, daylight, type Surface } from './surface.ts'
 import { makeTerrain } from './terrain.ts'
 import { TerrainShadows } from './terrain/shadows.ts'
-import { shadowSize } from './quality.ts'
 
 const sin = Math.sin(pitch),
   cos = Math.cos(pitch)
@@ -156,6 +155,7 @@ export class Battle {
   private actors = new Puppets(this.scene)
   private hats?: HatTowers
   private shadows = new BattleShadows()
+  private shadowTime = -1
   private landscape?: TerrainShadows
   private point = { x: 0, y: 0 }
   private tracked = { x: 0, z: 0 }
@@ -455,7 +455,12 @@ export class Battle {
       sample = undefined
     }
     const { width: w, height: h, low, tier } = this.surface
-    this.scene.environment = this.surface.environment
+    const environment = this.surface.environment
+    // A seek, resume or rebuilt context cannot use the last depth texture.
+    if (this.scene.environment !== environment || f.time < this.shadowTime || f.time - this.shadowTime > 0.1)
+      this.shadows.invalidate()
+    this.shadowTime = f.time
+    this.scene.environment = environment
     this.effects.setAtmosphere(this.focus, tier)
     if (!view && !this.ready && f.time < openingGate(f.mode)) this.advanceUpload(f.roster)
     aimSun(
@@ -481,7 +486,6 @@ export class Battle {
     const now = reference ? this.effects.update(f, reference, dt, low, feedback, !!view) : f.time
     if (!low && !this.landscape) this.createLandscape()
     this.terrain.update(now, this.camera, low, tier, f.units)
-    if (!low) this.landscape!.update(shadowSize(tier, this.surface.detail))
     this.towers.update(f, me, low)
     const vision = view?.vision ?? this.team
     // Offline actions can also arrive between ticks. Follow the effects clock
@@ -576,6 +580,10 @@ export class Battle {
         )
       }
       piece?.update(u, f.time, dt)
+      if (root.visible && !low) {
+        if (snap) this.shadows.invalidate()
+        this.shadows.caster(u.id)
+      }
       // The friendly crystal sits directly under the opening countdown.
       if (
         u.kind !== 'crystal' ||
@@ -595,7 +603,7 @@ export class Battle {
     this.labels.length = count
     this.hats?.end()
     this.actors.end(f.time)
-    this.shadows.render(this.surface, this.sun, this.scene, this.camera)
+    this.shadows.render(this.surface, this.sun, this.scene, this.camera, false, this.landscape)
     if (this.ending) this.overlay.finale(f, this.labels, FINALE_DURATION - this.ending.age)
     else this.overlay.draw(f, me, this.labels, this.aim, view?.vision, now)
     return this.ending?.age === FINALE_DURATION

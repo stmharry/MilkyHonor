@@ -27,7 +27,7 @@ test('full phone density at flagship quality, independent of CSS layout', () => 
   assert.equal(sceneRatio(1920, 1080, 2, 0, true), 2)
   assert(sceneRatio(3840, 2160, 2, 0, false) < 1)
   assert.equal(sceneRatio(1440, 900, 2, 0, false, true), Math.sqrt(3_600_000 / (1440 * 900)))
-  assert.deepEqual([shadowSize(0), shadowSize(1), shadowSize(2), shadowSize(0, true)], [1024, 1024, 0, 2048])
+  assert.deepEqual([shadowSize(0), shadowSize(1), shadowSize(2), shadowSize(0, true)], [1024, 768, 0, 2048])
 })
 
 test('light-space snapping keeps fixed points stable and covers the corners of a wide spectator camera', () => {
@@ -41,22 +41,23 @@ test('light-space snapping keeps fixed points stable and covers the corners of a
     [64, 19],
     [12, 19],
   ]) {
-    for (const x of [0, 3.719, 75.21]) {
-      aimSun(sun, x, 73.124, w, h, 0)
-      sun.updateMatrixWorld()
-      sun.target.updateMatrixWorld()
-      sun.shadow.updateMatrices(sun)
-      projected
-        .copy(origin)
-        .project(camera)
-        .multiplyScalar(shadowSize(0) / 2)
-      for (const v of [projected.x, projected.y]) assert(Math.abs(v - Math.round(v)) < 1e-7)
-      for (const dx of [-w, w])
-        for (const dz of [-h, h]) {
-          projected.set(x + dx, 0, 73.124 + dz).project(camera)
-          assert(projected.toArray().every((value) => Math.abs(value) < 1))
-        }
-    }
+    for (const tier of [0, 1] as const)
+      for (const x of [0, 3.719, 75.21]) {
+        aimSun(sun, x, 73.124, w, h, tier)
+        sun.updateMatrixWorld()
+        sun.target.updateMatrixWorld()
+        sun.shadow.updateMatrices(sun)
+        projected
+          .copy(origin)
+          .project(camera)
+          .multiplyScalar(shadowSize(tier) / 2)
+        for (const v of [projected.x, projected.y]) assert(Math.abs(v - Math.round(v)) < 1e-7)
+        for (const dx of [-w, w])
+          for (const dz of [-h, h]) {
+            projected.set(x + dx, 0, 73.124 + dz).project(camera)
+            assert(projected.toArray().every((value) => Math.abs(value) < 1))
+          }
+      }
   }
 })
 
@@ -77,6 +78,21 @@ test('auto steps down resolution before shadows and recovers gradually', () => {
   run(q, 60, 11)
   assert.equal(q.tier, 1)
   run(q, 60, 12)
+  assert.equal(q.tier, 0)
+})
+
+test('sustained GPU pressure sheds fill in the low fifties while retaining shadows', () => {
+  const q = new RenderBudget()
+  run(q, 55, 10, 3.5)
+  assert.equal(q.tier, 0)
+  run(q, 51, 1, 3.5)
+  assert.equal(q.tier, 0)
+  run(q, 53, 3, 3.5)
+  assert.equal(q.tier, 1)
+  run(q, 51, 12, 3.5)
+  run(q, 56, 20, 3.5)
+  assert.equal(q.tier, 1)
+  run(q, 60, 12, 3.5)
   assert.equal(q.tier, 0)
 })
 
@@ -114,16 +130,17 @@ test('failed attempts to restore shadows back off instead of flipping every twel
   assert.equal(flips, 4)
 })
 
-test('fog and labels keep phone DPR, constrain Retina backing area and retain CSS pixel legibility', () => {
-  assert.equal(overlayRatio(852, 393, 3, false, false), 3)
-  assert.equal(overlayRatio(393, 852, 3, true, false), 1.25)
-  assert.equal(overlayRatio(3840, 2160, 1, false, false), 1)
-  for (const [width, height] of [
-    [1194, 834],
-    [1512, 982],
-  ]) {
-    const ratio = overlayRatio(width, height, 3, false, false)
-    assert(Math.abs(width * height * ratio ** 2 - 4200000) < 1)
-    assert(overlayRatio(width, height, 3, false, true) > ratio)
+test('field ink follows scene density with a Retina cap and a readable CSS pixel floor', () => {
+  assert.equal(overlayRatio(874, 402, 3, 0, false), 1.75)
+  assert.equal(overlayRatio(874, 402, 3, 1, false), 1.5)
+  assert.equal(overlayRatio(402, 874, 3, 2, false), 1.125)
+  assert.equal(overlayRatio(874, 402, 3, 0, true), 2)
+  assert.equal(overlayRatio(3840, 2160, 2, 0, false), 1)
+  assert.equal(overlayRatio(874, 402, 1.25, 0, false), 1.25)
+  for (const tier of [0, 1, 2] as const) {
+    for (const width of [874, 1512, 1920, 3840]) {
+      const scene = sceneRatio(width, 982, 3, tier, false, true)
+      assert.equal(overlayRatio(width, 982, 3, tier, false), Math.max(1, Math.min(1.75, scene)))
+    }
   }
 })

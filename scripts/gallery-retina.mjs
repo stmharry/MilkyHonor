@@ -15,9 +15,16 @@ mkdirSync(out, { recursive: true })
 
 function install() {
   localStorage.setItem('milky-install-dismissed', '1')
-  localStorage.setItem('milky-honor.preferences.1', JSON.stringify({
-    hero: 'rooster', quality: 'auto', lang: 'tw', muted: true, seenTips: true,
-  }))
+  localStorage.setItem(
+    'milky-honor.preferences.1',
+    JSON.stringify({
+      hero: 'rooster',
+      quality: 'auto',
+      lang: 'tw',
+      muted: true,
+      seenTips: true,
+    }),
+  )
   Date.now = () => Date.UTC(2026, 11, 30, 12)
   let seed = 2180
   Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
@@ -49,16 +56,29 @@ async function measure() {
   const tick = await window.step()
   const { actor, renderer, page, time } = window.gallery
   const body = actor.getObjectByProperty('isSkinnedMesh', true)
-  if (time !== tick || page !== document.body.dataset.page || !actor.userData.sculpted ||
-      !body.geometry.userData.sculpted || !body.material.normalMap?.image?.width)
+  if (
+    time !== tick ||
+    page !== document.body.dataset.page ||
+    !actor.userData.sculpted ||
+    !body.geometry.userData.sculpted ||
+    !body.material.normalMap?.image?.width
+  )
     throw Error('Expected a fresh, fully sculpted gallery frame')
   const canvas = renderer.domElement
   const gl = renderer.getContext()
   const { width, height } = canvas
   if (!width || !height || width !== gl.drawingBufferWidth || height !== gl.drawingBufferHeight)
     throw Error('Invalid scene drawing buffer')
-  return { page, hero: actor.name, time, width, height, dpr: devicePixelRatio,
-    cssWidth: canvas.clientWidth, cssHeight: canvas.clientHeight }
+  return {
+    page,
+    hero: actor.name,
+    time,
+    width,
+    height,
+    dpr: devicePixelRatio,
+    cssWidth: canvas.clientWidth,
+    cssHeight: canvas.clientHeight,
+  }
 }
 
 const b = mobile
@@ -67,21 +87,32 @@ const b = mobile
 try {
   const page = await b.newPage({
     ...(mobile ? devices['iPhone 13'] : {}),
-    viewport, screen: viewport, deviceScaleFactor: 3, isMobile: true, hasTouch: true,
-    serviceWorkers: 'block', reducedMotion: 'reduce',
+    viewport,
+    screen: viewport,
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+    serviceWorkers: 'block',
+    reducedMotion: 'reduce',
   })
   page.setDefaultTimeout(60000)
   const errors = []
   watchBrowser(page, site.href, errors)
   await page.routeWebSocket(/.*/, (socket) => socket.close())
-  await page.route((url) => /^https?:$/.test(url.protocol), (route) => {
-    const url = new URL(route.request().url())
-    if (url.href.startsWith(site.href))
-      return route.fulfill({ path: join(dist, url.pathname.slice(site.pathname.length) || 'index.html') })
-    const headers = { 'access-control-allow-origin': site.origin, 'access-control-allow-credentials': 'true' }
-    const json = url.pathname === '/lan' ? { rooms: [] } : { enabled: false, user: null }
-    return route.fulfill({ headers, json })
-  })
+  await page.route(
+    (url) => /^https?:$/.test(url.protocol),
+    (route) => {
+      const url = new URL(route.request().url())
+      if (url.href.startsWith(site.href))
+        return route.fulfill({ path: join(dist, url.pathname.slice(site.pathname.length) || 'index.html') })
+      const headers = {
+        'access-control-allow-origin': site.origin,
+        'access-control-allow-credentials': 'true',
+      }
+      const json = url.pathname === '/lan' ? { rooms: [] } : { enabled: false, user: null }
+      return route.fulfill({ headers, json })
+    },
+  )
   await page.addInitScript(install)
   await page.goto(site.href)
   await page.locator('#loading').waitFor({ state: 'hidden' })
@@ -104,14 +135,25 @@ try {
     assert.equal(frame.page, name)
     assert.equal(frame.dpr, 3)
     assert.deepEqual([frame.cssWidth, frame.cssHeight], [402, 874])
+    assert.deepEqual([frame.width, frame.height], [1206, 2622])
     const png = await page.screenshot({
-      path: join(out, name + '.png'), scale: 'device', animations: 'disabled',
+      path: join(out, name + '.png'),
+      scale: 'device',
+      animations: 'disabled',
     })
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1206, 2622])
     assert.deepEqual(errors, [])
     frames.push(frame)
   }
-  const report = { version, revision, fingerprint, engine: b.browserType().name(), quality: 'auto', viewport, frames }
+  const report = {
+    version,
+    revision,
+    fingerprint,
+    engine: b.browserType().name(),
+    quality: 'auto',
+    viewport,
+    frames,
+  }
   writeFileSync(join(out, 'gallery.json'), JSON.stringify(report, null, 2) + '\n')
 } finally {
   await b.close()

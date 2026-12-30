@@ -151,7 +151,7 @@ test('overlay batches fonts across heroes and hits and reuses the low-health gra
     stroke() {},
     strokeText() {},
   }
-  const surface = { width: 844, height: 390, gl: { domElement: { after() {} } } }
+  const surface = { width: 844, height: 390, tier: 0, gl: { domElement: { after() {} } } }
   const b = {
     surface,
     arena: { width: 80, height: 80, brush: [] },

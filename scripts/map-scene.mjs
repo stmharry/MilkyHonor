@@ -98,7 +98,8 @@ CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
   if (this.canvas.id === 'field-ink' && /^×\d+$/.test(text)) counter.push(Number(text.slice(1)))
   return fillText.call(this, text, ...args)
 }
-let bins = {}
+let bins = {},
+  trianglesByBatch = {}
 // Count target changes, not just casters. A camera over water can have no
 // solid silhouette, but a reused shadow would still smear after a pan.
 let shadowWrites = 0,
@@ -112,6 +113,7 @@ gl.setRenderTarget = function (texture, ...args) {
 const submit = gl.renderBufferDirect
 gl.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
   const calls = this.info.render.calls
+  const triangles = this.info.render.triangles
   submit.call(this, camera, scene, geometry, material, object, group)
   const count = this.info.render.calls - calls
   if (!count) return
@@ -122,6 +124,7 @@ gl.renderBufferDirect = function (camera, scene, geometry, material, object, gro
   }
   const key = (material.isMeshDepthMaterial ? 'shadow.' : 'scene.') + classify(object)
   bins[key] = (bins[key] || 0) + count
+  trianglesByBatch[key] = (trianglesByBatch[key] || 0) + this.info.render.triangles - triangles
 }
 
 function classify(object) {
@@ -147,7 +150,11 @@ let actions = false
 function begin(mode, quality, stress, live, scenic) {
   actions = live
   if (battle) throw Error('Unreleased arena')
-  surface.quality(quality)
+  surface.quality(quality === 'medium' ? 'auto' : quality)
+  if (quality === 'medium') {
+    for (let i = 0; i < 160; i++) surface.sample(1 / 52, 3.6)
+    if (surface.tier !== 1) throw Error('Auto did not settle on its shadowed middle tier')
+  }
   game = new Game({ mode, players: [], seed: 186 })
   battle = new Battle(surface, game.arena, 0, 'tw')
   return (scenic ? vistas[mode] : live ? moments[mode] : stress ? sieges[mode] : views[mode]).map(
@@ -293,12 +300,14 @@ function capture(name, mode, x, z, span, renderFrame) {
   const draws = []
   for (let i = 0; i < 3; i++) {
     bins = {}
+    trianglesByBatch = {}
     shadowWrites = terrainWrites = 0
     counter.length = 0
     gl.info.reset()
     renderFrame()
     draws.push({
       bins,
+      trianglesByBatch,
       shadowWrites,
       terrainWrites,
       shadow: battle.sun.shadow.map?.width ?? 0,
@@ -308,6 +317,7 @@ function capture(name, mode, x, z, span, renderFrame) {
     })
   }
   check()
+  const ink = document.getElementById('field-ink')
   return {
     name,
     mode,
@@ -317,6 +327,7 @@ function capture(name, mode, x, z, span, renderFrame) {
     draws,
     density: gl.getPixelRatio(),
     buffer: [gpu.drawingBufferWidth, gpu.drawingBufferHeight],
+    ink: [ink.width, ink.height],
     visible: battle.labels.length,
     hats: counter.slice(),
     ...gl.info.memory,
@@ -328,6 +339,8 @@ function compareShadow() {
   const { sun, terrain, landscape, scene, camera, shadows } = battle
   const size = sun.shadow.map.width
   const draw = () => {
+    // Force both sides of the comparison to rasterize the chosen casters.
+    shadows.invalidate?.()
     shadows.render(surface, sun, scene, camera)
     const { drawingBufferWidth: w, drawingBufferHeight: h } = gpu
     const out = new Uint8Array(w * h * 4)

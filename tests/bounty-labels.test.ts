@@ -70,7 +70,7 @@ test('the drawn coin clears level and uncapped hats at each corner and follows o
       text.set(value, { x, y })
     },
   }
-  const surface = { width: 568, height: 320, gl: { domElement: { after() {} } } }
+  const surface = { width: 568, height: 320, tier: 0, gl: { domElement: { after() {} } } }
   const at = { x: 0, y: 0 }
   const b = { surface, team: 0, arena, flip: 1, ppm: 18, screen: () => at } as unknown as Battle
   Object.defineProperty(globalThis, 'devicePixelRatio', { configurable: true, value: 1 })

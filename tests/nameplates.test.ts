@@ -98,7 +98,7 @@ function withOverlay(
     ppm: 20,
     arena: { width: 80, height: 80, brush: [] },
     team: 0,
-    surface: { width: 970, height: 630, gl: { domElement: { after() {} } } },
+    surface: { width: 970, height: 630, tier: 0, gl: { domElement: { after() {} } } },
     screen(p: Vec, height: number, out: { x: number; y: number }) {
       out.x = p.x
       out.y = p.z - height * 10
@@ -275,7 +275,7 @@ test('status titles, recall rounding, dummy HP, high hats and move marker stay e
       ppm: 20,
       arena: { width: 80, height: 80, brush: [{ x: 400, z: 220, r: 5 }] },
       team: 0,
-      surface: { width: 970, height: 630, gl: { domElement: { after() {} } } },
+      surface: { width: 970, height: 630, tier: 0, gl: { domElement: { after() {} } } },
       screen(p: Vec, height: number, out: { x: number; y: number }) {
         out.x = p.x
         out.y = p.z - height * 10

@@ -176,7 +176,7 @@ function frames(n) {
 }
 // Keep the extra inspection frame out of both the timing and the allocation
 // sample. Submitted triangles respect drawRange, groups and instance counts.
-function submissions() {
+function submissions(start = now()) {
   const render = gl.renderBufferDirect
   const passes = {}
   const terrain = scene.battle.terrain.root
@@ -200,8 +200,10 @@ function submissions() {
   }
   try {
     advance()
+    const submitMs = now() - start
     fence()
     return {
+      submitMs,
       passes,
       calls: gl.info.render.calls,
       triangles: gl.info.render.triangles,
@@ -233,26 +235,55 @@ async function transitions() {
   const depth = scene.battle.sun.shadow
   const target = depth.map
   try {
-    for (const quality of ['battery', 'auto', 'battery', 'auto']) {
+    // Drive both directions through the real governor, then exercise the
+    // explicit user settings on the same context. No shader warm-up here.
+    const sequence = [1, 2, 1, 0, 'battery', 'auto', 'detail', 'auto', 1]
+    if (initialTier === 2) sequence.unshift('auto')
+    for (const quality of sequence) {
+      if (typeof quality === 'number') {
+        const fps = quality < surface.tier ? 60 : quality === 1 ? 52 : 38
+        for (let i = 0; i < 1800 && surface.tier !== quality; i++) surface.sample(1 / fps, 3.6)
+        if (surface.tier !== quality) throw Error('Failed to reach Auto tier ' + quality)
+      }
       const start = now()
-      surface.quality(quality)
-      advance()
-      const submitMs = now() - start
-      fence()
+      if (typeof quality === 'number') surface.size()
+      else surface.quality(quality)
+      const first = submissions(start)
+      const fencedMs = now() - start
+      const second = submissions()
+      const ink = document.getElementById('field-ink')
       rows.push({
         initialTier,
         quality,
-        submitMs,
-        fencedMs: now() - start,
+        tier: surface.tier,
+        submitMs: first.submitMs,
+        fencedMs,
         shaders,
         programs,
         density: gl.getPixelRatio(),
+        buffer: first.buffer,
+        ink: [ink.width, ink.height],
         opaque: gl.getClearAlpha(),
         sameTarget: depth.map === target,
-        shadowDraws: submissions().passes['shadow.rig']?.calls ?? 0,
+        shadow: depth.map.width,
+        shadowDraws: [first, second].map(({ passes }) => passes['shadow.rig']?.calls ?? 0),
       })
     }
-    return rows
+    // Drop an enemy on what would have been a reused frame, then restore
+    // it immediately. Neither its shadow nor its label may linger.
+    const { frame, battle } = scene
+    const visible = frame.units
+    const enemy = frame.roster.find((u) => u.team !== scene.me.team)
+    const visibility = []
+    for (const present of [true, false, true, true]) {
+      frame.units = present ? visible : visible.filter((u) => u !== enemy)
+      const draw = submissions()
+      visibility.push({
+        labels: battle.labels.some(({ u }) => u.id === enemy.id),
+        casters: draw.passes['shadow.rig']?.calls ?? 0,
+      })
+    }
+    return { rows, visibility }
   } finally {
     gpu.linkProgram = links
     gpu.compileShader = compiles

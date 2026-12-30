@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clearActorCache } from '../art/index.ts'
 import { highSky } from './sunlight.ts'
 import { RenderBudget, sceneRatio, shadowSize, type RenderTier } from './quality.ts'
+import type { TerrainShadows } from './terrain/shadows.ts'
 
 export type Quality = 'auto' | 'detail' | 'battery'
 
@@ -136,7 +137,11 @@ export class Surface {
       h = Math.max(innerHeight, this.gl.domElement.clientHeight)
       this.measure = false
     }
-    const d = sceneRatio(w, h, devicePixelRatio, this.tier, this.detail, this.fields > 0)
+    const battle = this.fields > 0
+    // Preserve Auto's pacing history for a rematch without applying the
+    // previous fight's downshift to the transparent gallery.
+    const tier = !battle && this.adaptive ? 0 : this.tier
+    const d = sceneRatio(w, h, devicePixelRatio, tier, this.detail, battle)
     if (this.width === w && this.height === h && Math.abs(this.ratio - d) < 0.01) return false
     this.width = w
     this.height = h
@@ -148,17 +153,62 @@ export class Surface {
 
 /** The gallery, broadcast and player share one renderer. Keep lighting state local to this draw. */
 export class BattleShadows {
-  render(surface: Surface, sun: T.DirectionalLight, scene: T.Scene, camera: T.Camera, staging = false) {
+  private reusable = false
+  private readonly center = new T.Vector3()
+  private right = 0
+  private top = 0
+  private readonly casters: number[] = []
+  private count = 0
+
+  invalidate() {
+    this.reusable = false
+  }
+
+  // Compare exactly the bodies submitted this frame. Replacing a hero with
+  // another while leaving the count unchanged must also erase the old shadow.
+  caster(id: number) {
+    if (this.casters[this.count] !== id) {
+      this.invalidate()
+      this.casters[this.count] = id
+    }
+    this.count++
+  }
+
+  render(
+    surface: Surface,
+    sun: T.DirectionalLight,
+    scene: T.Scene,
+    camera: T.Camera,
+    staging = false,
+    landscape?: Pick<TerrainShadows, 'update'>,
+  ) {
     const { gl, tier } = surface
-    const low = !staging && surface.low
     const shadow = sun.shadow
     // Keep one PCF light signature for every tier. A disabled pass keeps the
     // last target, writes nothing and projects every receiver outside the
     // shadow frustum, skipping even the filter samples. Three restores the
     // matrix on the next depth pass and resizes the target if needed.
     const size = staging ? 16 : shadowSize(tier, surface.detail)
-    if (size) shadow.mapSize.set(size, size)
-    else {
+    // Keep the previous sampling matrix paired with its texture for one
+    // frame only. Half a metre in a frame is a fast peek, well inside the
+    // one-metre border around the snapped view. Zoom and cuts draw now.
+    const view = shadow.camera
+    const reuse =
+      this.reusable &&
+      surface.adaptive &&
+      !staging &&
+      this.count === this.casters.length &&
+      shadow.map?.width === size &&
+      this.right === view.right &&
+      this.top === view.top &&
+      this.center.distanceToSquared(sun.target.position) < 0.25
+    this.casters.length = this.count
+    this.count = 0
+    this.reusable = false
+    if (size) {
+      shadow.mapSize.set(size, size)
+      if (!reuse) landscape?.update(size)
+    } else {
       // A Battery start has no previous map. Give the sampler an owned
       // 1px target so Three's global fallback cannot outlive this surface.
       // The first real sun pass will resize it in place.
@@ -179,7 +229,7 @@ export class BattleShadows {
     // r188 implements the soft PCF kernel here, with radius set on the sun.
     map.type = T.PCFShadowMap
     map.autoUpdate = false
-    map.needsUpdate = !low
+    map.needsUpdate = size > 0 && !reuse
     const { toneMapping, toneMappingExposure } = gl
     gl.toneMapping = T.ACESFilmicToneMapping
     gl.toneMappingExposure = 0.91
@@ -188,6 +238,12 @@ export class BattleShadows {
       // textures, VAOs, instanced poses and the custom depth programs.
       if (staging) gl.compile(scene, camera)
       gl.render(scene, camera)
+      if (size && !reuse && !staging && surface.adaptive) {
+        this.center.copy(sun.target.position)
+        this.right = view.right
+        this.top = view.top
+        this.reusable = true
+      }
     } finally {
       gl.toneMapping = toneMapping
       gl.toneMappingExposure = toneMappingExposure

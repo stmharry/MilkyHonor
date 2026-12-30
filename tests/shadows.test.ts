@@ -6,7 +6,7 @@ import { garden } from '../src/view/terrain/garden.ts'
 import { TerrainShadows } from '../src/view/terrain/shadows.ts'
 import { aimSun } from '../src/view/sunlight.ts'
 
-test('battle shadows refresh every frame across auto, battery, warm-up and the shared gallery', () => {
+test('Auto alternates depth, Detail and warm-up refresh every time, Battery skips the pass', () => {
   const shadows = new BattleShadows()
   const scene = new T.Scene(),
     camera = new T.Camera(),
@@ -30,6 +30,11 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
         assert.equal(surface.gl.toneMapping, T.ACESFilmicToneMapping)
         assert.ok(shadowMap.enabled && sun.castShadow)
         frames.push(shadowMap.needsUpdate ? sun.shadow.mapSize.width : 0)
+        if (shadowMap.needsUpdate) {
+          const size = sun.shadow.mapSize.width
+          sun.shadow.map ??= new T.WebGLRenderTarget(size, size)
+          sun.shadow.map.setSize(size, size)
+        }
       },
     },
     setting: 'auto',
@@ -43,6 +48,7 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
     assert.deepEqual(shadowMap, original)
     assert.equal(surface.gl.toneMapping, T.NoToneMapping)
     assert.equal(surface.gl.toneMappingExposure, 1.05)
+    return sun.shadow.map
   }
   draw()
   draw()
@@ -51,11 +57,13 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
   draw()
   surface.width = 390
   surface.height = 844
+  sun.shadow.camera.right = 16
   draw()
   draw()
+  sun.shadow.dispose()
+  sun.shadow.map = null
   surface.quality('battery')
-  draw()
-  assert.equal(sun.shadow.map?.width, 1)
+  assert.equal(draw()?.width, 1)
   assert.ok(sun.castShadow)
   for (const x of [-90, 0, 112]) assert.ok(new T.Vector3(x, 0, -x).applyMatrix4(sun.shadow.matrix).x > 1)
   surface.quality('auto')
@@ -72,14 +80,14 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
   surface.width = 1280
   surface.height = 720
   draw()
-  assert.equal(released, false)
+  assert.equal(released, true) // Three reallocates storage on resize, retaining the target.
   assert.equal(sun.shadow.map, previous)
   draw()
   surface.width = 390
   surface.quality('detail')
   draw()
   draw()
-  assert.deepEqual(frames, [1024, 1024, 1024, 16, 1024, 1024, 1024, 0, 1024, 1024, 1024, 2048, 2048])
+  assert.deepEqual(frames, [1024, 0, 1024, 16, 1024, 1024, 0, 0, 1024, 768, 0, 2048, 2048])
   // All settings stage the same program and retain the target on a drop.
   draw(true)
   surface.quality('battery')
@@ -99,6 +107,61 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
   assert.equal(surface.gl.toneMappingExposure, 1.05)
   sun.shadow.dispose()
   assert.ok(released)
+})
+
+test('Auto never reuses a stale crop across a fast pan, zoom, vision change or failed draw', () => {
+  const pass = new BattleShadows()
+  const sun = new T.DirectionalLight()
+  sun.shadow.map = new T.WebGLRenderTarget(1024, 1024)
+  const scene = new T.Scene(),
+    camera = new T.Camera()
+  const shadowMap = { needsUpdate: false }
+  let crop = 0,
+    writes = 0,
+    interrupt = false
+  const landscape = {
+    update(size: number) {
+      crop++
+      assert.equal(size, 1024)
+    },
+  }
+  const surface = {
+    adaptive: true,
+    tier: 0,
+    detail: false,
+    gl: {
+      shadowMap,
+      render() {
+        if (interrupt) throw Error('interrupted')
+        if (shadowMap.needsUpdate) writes++
+      },
+    },
+  } as unknown as Surface
+  function draw(expected: number, ...ids: number[]) {
+    for (const id of ids) pass.caster(id)
+    pass.render(surface, sun, scene, camera, false, landscape)
+    assert.equal(writes, expected)
+    assert.equal(crop, expected)
+  }
+  draw(1, 7, 8)
+  sun.target.position.x += 0.12
+  draw(1, 7, 8)
+  draw(2, 7, 8)
+  sun.target.position.z += 2
+  draw(3, 7, 8)
+  sun.shadow.camera.top += 1
+  draw(4, 7, 8)
+  draw(5, 7, 9)
+  draw(6, 7)
+  draw(7)
+  draw(8, 7)
+  pass.invalidate()
+  draw(9, 7)
+  interrupt = true
+  assert.throws(() => draw(9, 7), /interrupted/)
+  interrupt = false
+  draw(10, 7)
+  sun.shadow.dispose()
 })
 
 test('garden cells cast and receive shadows, then restore full detail after battery mode', () => {
@@ -178,7 +241,12 @@ test('low-tier loading primes distinct depth programs without writing to the sun
         return
       }
       current.addEventListener('dispose', () => releases++)
-      assert.deepEqual(this.shadowMap, { enabled: true, type: T.PCFShadowMap, autoUpdate: false, needsUpdate: false })
+      assert.deepEqual(this.shadowMap, {
+        enabled: true,
+        type: T.PCFShadowMap,
+        autoUpdate: false,
+        needsUpdate: false,
+      })
       const materials = scene.children.filter((o): o is T.Mesh => o instanceof T.Mesh).map((o) => o.material)
       assert.equal(materials.length, 2) // wind, crop
       assert.equal(new Set(materials).size, materials.length)

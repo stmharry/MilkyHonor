@@ -22,6 +22,7 @@ assert([moments, stress, scenic].filter(Boolean).length <= 1, 'Select a single c
 const span = Number(process.env.SPAN ?? 0)
 assert(span === 0 || (span >= 10 && span <= 38), 'Use a legal TV zoom between 10 and 38')
 const sizes = {
+  retina: [874, 402],
   benchmark: [844, 390],
   mobile: [852, 393],
   desktop: [1440, 900],
@@ -37,6 +38,7 @@ assert(ratio > 0 && ratio <= 4)
 const budget = Number(process.env.MAX_DRAWS || 0)
 const { version, revision } = JSON.parse(readFileSync('dist/build.json', 'utf8'))
 const reference = version === '2.17.0'
+const fullRate = reference || /^2\.(?:1[89]\.\d+|20\.0)$/.test(version)
 const entry = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[^"]+?\.js/)?.[0]
 assert(entry)
 const fixture = await build({
@@ -62,7 +64,7 @@ try {
     const [width, height] = sizes[size]
     const p = await b.newPage({
       viewport: { width, height },
-      hasTouch: size === 'mobile' || size === 'benchmark',
+      hasTouch: size === 'mobile' || size === 'benchmark' || size === 'retina',
       deviceScaleFactor: ratio,
       serviceWorkers: 'block',
     })
@@ -89,27 +91,39 @@ try {
           const peak = Math.max(...row.draws.map((r) => r.calls))
           const triangles = Math.max(...row.draws.map((r) => r.triangles))
           const battery = quality === 'battery'
+          const medium = quality === 'medium'
+          const stagger = !fullRate && (quality === 'auto' || medium)
+          if (stagger) {
+            const writes = row.draws.map((draw) => draw.shadowWrites)
+            assert(writes.includes(0) && writes.includes(1), 'Expected alternating Auto shadows')
+            assert(!writes.join('').includes('00'), 'Skipped two consecutive shadow passes')
+          }
           for (const [i, draw] of row.draws.entries()) {
             const { bins, calls, shadow, height: shadowHeight, shadowWrites, terrainWrites } = draw
+            assert.equal(
+              Object.values(draw.trianglesByBatch).reduce((n, x) => n + x, 0),
+              draw.triangles,
+            )
+            const skipped = battery || (stagger && !shadowWrites)
             assert.equal(
               Object.values(bins).reduce((n, x) => n + x, 0),
               calls,
             )
             if (!reference) {
-              assert.equal(bins['shadow.crop'] ?? 0, battery ? 0 : 1, 'Missing or duplicate terrain crop')
+              assert.equal(bins['shadow.crop'] ?? 0, skipped ? 0 : 1, 'Missing or duplicate terrain crop')
               if (battery || i > 0) assert.equal(terrainWrites, 0, 'Repeated static depth write')
               else if (terrainWrites) assert.equal(terrainWrites, 1)
             }
             assert.equal(
               shadow,
-              battery ? (reference ? 0 : 1) : reference || quality === 'detail' ? 2048 : 1024,
+              battery ? (reference ? 0 : 1) : reference || quality === 'detail' ? 2048 : medium ? 768 : 1024,
               'Unexpected sun resolution',
             )
             assert.equal(shadowHeight, shadow)
-            assert.equal(shadowWrites, battery ? 0 : 1, 'Stale or duplicate directional shadow')
-            if (battery) assert(!Object.keys(bins).some((key) => key.startsWith('shadow.')))
+            assert.equal(shadowWrites, skipped ? 0 : 1, 'Stale or duplicate directional shadow')
+            if (skipped) assert(!Object.keys(bins).some((key) => key.startsWith('shadow.')))
             if (
-              !battery &&
+              !skipped &&
               !moments &&
               !span &&
               ['teamfight', 'hats', 'crowns', 'siege', 'echo'].includes(name)
@@ -118,7 +132,7 @@ try {
               assert(bins['shadow.waves'] >= 1, 'Packed soldiers need animated shadows')
             }
             if (
-              !battery &&
+              !skipped &&
               !moments &&
               !span &&
               ['base', 'sanctuary', 'gate', 'tyrant', 'overlord'].includes(name)
@@ -138,10 +152,14 @@ try {
             )
           }
           rows.push({ size, quality, ...row, peak, triangles })
-          if (ratio === 3 && (size === 'mobile' || size === 'benchmark') && quality !== 'battery') {
-            const density = reference || quality === 'detail' ? 3 : 2
+          if (ratio === 3 && ['mobile', 'benchmark', 'retina'].includes(size) && !battery) {
+            const density = reference || quality === 'detail' ? 3 : medium ? 1.5 : 2
             assert.equal(row.density, density)
-            assert.deepEqual(row.buffer, [width * density, height * density])
+            assert.deepEqual(row.buffer, [Math.floor(width * density), Math.floor(height * density)])
+            if (!fullRate) {
+              const ink = quality === 'detail' ? 2 : medium ? 1.5 : 1.75
+              assert.deepEqual(row.ink, [Math.round(width * ink), Math.round(height * ink)])
+            }
           }
           if (!span && name === 'crowns') assert.deepEqual(row.hats, Array(10).fill(50))
           if (!span && name === 'hats')
@@ -150,7 +168,7 @@ try {
           await p.screenshot({
             path: join(dest, mode + '-' + name + '.png'),
             animations: 'disabled',
-            scale: size === 'benchmark' ? 'device' : 'css',
+            scale: size === 'benchmark' || size === 'retina' ? 'device' : 'css',
             timeout: 60000,
           })
           console.log(size, quality, mode, name, peak, 'calls', triangles, 'triangles', row.visible, 'labels')
