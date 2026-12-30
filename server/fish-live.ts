@@ -72,7 +72,7 @@ export class FishSessions {
       socket.on('error', () => {})
       socket.terminate()
     }
-    const timer = setTimeout(() => socket.close(1000), 15_000)
+    const timer = setTimeout(() => socket.close(1000), 45_000)
     timer.unref()
     this.idle.set(socket, detach)
     socket.on('message', discard).on('error', discard).on('close', detach)

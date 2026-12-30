@@ -18,6 +18,7 @@ const maxPending = 8
 const maxBuffered = 16 * 1024
 const handshakeMs = 1800
 const idleMs = 30_000
+const matchIdleMs = 90_000
 const responseMs = 6000
 const encoder = new TextEncoder()
 
@@ -136,6 +137,9 @@ function rejected(sink: Sink, edgeOnly = false): Steering {
 /** One lazy connection for the TV's foreground, prefetch and reaction lines. */
 export class LiveSocket {
   #token?: string
+  #active = false
+  #follow?: string
+  #attached = false
   #socket?: WebSocket
   #queued: { line: Pending; data: string }[] = []
   private timer?: ReturnType<typeof setTimeout>
@@ -150,7 +154,48 @@ export class LiveSocket {
     this.close()
   }
 
+  preconnect(follow?: { key: string; lang: Lang }): void {
+    if (this.#socket && this.#socket.readyState > WebSocket.OPEN) this.disconnect()
+    const alreadyWarm = this.#active && this.#socket
+    this.#active = true
+    if (alreadyWarm && (this.#follow || !follow)) return
+    if (!this.#follow && follow && fields(follow, ['key', 'lang']) && Object.hasOwn(follow, 'key')) {
+      const { key, lang } = follow
+      if (typeof key === 'string' && /^[A-Za-z0-9_-]{32}$/.test(key) && language(lang))
+        this.#follow = JSON.stringify({ type: 'follow', key, lang })
+    }
+    try {
+      const ws = this.#socket ?? this.connect()
+      if (ws.readyState === WebSocket.OPEN) this.attach(ws)
+    } catch {
+      this.disconnect()
+    }
+  }
+
+  private attach(ws: WebSocket) {
+    if (this.#follow && !this.#attached) {
+      ws.send(this.#follow)
+      this.#attached = true
+    }
+    if (!this.pending.size) this.idle(ws)
+  }
+
+  private idle(ws: WebSocket) {
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => {
+      if (this.#socket === ws && !this.pending.size) this.disconnect()
+    }, this.#active ? matchIdleMs : idleMs)
+  }
+
   close() {
+    this.#active = false
+    this.#follow = undefined
+    this.disconnect()
+  }
+
+  // Transport loss keeps match state for the next request, without scheduling retries.
+  private disconnect() {
+    this.#attached = false
     const ws = this.#socket
     this.#socket = undefined
     clearTimeout(this.timer)
@@ -192,7 +237,7 @@ export class LiveSocket {
   }
 
   private begin(command: (Line & { type: 'speak' }) | (Opening & { type: 'open' }), sink: Sink): Steering {
-    if (this.#socket && this.#socket.readyState > WebSocket.OPEN) this.close()
+    if (this.#socket && this.#socket.readyState > WebSocket.OPEN) this.disconnect()
     if (this.pending.size >= maxPending || (this.#socket && this.#socket.bufferedAmount > maxBuffered))
       return rejected(sink)
     let input: Input | undefined
@@ -220,7 +265,7 @@ export class LiveSocket {
       this.write(ws, line, data)
     } catch {
       this.pending.delete(id)
-      this.close()
+      this.disconnect()
       return rejected(sink, line.sent)
     }
     return {
@@ -253,7 +298,7 @@ export class LiveSocket {
       this.write(ws, line, JSON.stringify(command))
       return true
     } catch {
-      this.close()
+      this.disconnect()
       return false
     }
   }
@@ -272,7 +317,7 @@ export class LiveSocket {
     this.#socket = ws
     ws.binaryType = 'arraybuffer'
     const lost = () => {
-      if (this.#socket === ws) this.close()
+      if (this.#socket === ws) this.disconnect()
     }
     this.timer = setTimeout(lost, handshakeMs)
     ws.onclose = ws.onerror = lost
@@ -281,6 +326,7 @@ export class LiveSocket {
       if (ws.protocol !== protocol) return lost()
       clearTimeout(this.timer)
       try {
+        this.attach(ws)
         while (this.#socket === ws && this.#queued.length) {
           const { line, data } = this.#queued.shift()!
           this.send(ws, line, data)
@@ -344,13 +390,13 @@ export class LiveSocket {
       try {
         ws.send(JSON.stringify({ type: 'cancel', id: line.id }))
       } catch {
-        this.close()
+        this.disconnect()
         return true
       }
     }
     if (!this.pending.size) {
-      if (ws.readyState === WebSocket.OPEN) this.timer = setTimeout(() => this.close(), idleMs)
-      else this.close()
+      if (ws.readyState === WebSocket.OPEN) this.idle(ws)
+      else if (!this.#active || ws.readyState > WebSocket.OPEN) this.disconnect()
     }
     return true
   }
