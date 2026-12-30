@@ -6,6 +6,19 @@ import { Snapshots } from './snapshots.ts'
 import { isCooldownSignal } from '../src/sim/signals.ts'
 
 const empty = (): Timeline => ({ gold: [], events: [] })
+const delayTicks = 200
+const previewTicks = delayTicks - 10
+const stepMs = 50
+
+// Event IDs increase monotonically, but each event lingers for many frames.
+function needsCapture(events: Frame['events'], lastEvent: number) {
+  for (let i = events.length - 1; i >= 0 && events[i].id > lastEvent; i--) {
+    const { type } = events[i]
+    if (type === 'kill' || type === 'tower' || type === 'objective' || type === 'end') return true
+  }
+  return false
+}
+
 // The observer renders bounties and live kit effects. Augment timers and
 // per-target counters must stay out of both the live feed and the replay.
 const visibleState = new Set([
@@ -47,6 +60,7 @@ export class Tape {
   private readonly seed = randomInt(1, 2 ** 32)
   private history = new Snapshots()
   private entries: Entry[] = []
+  private tick = -1
   private timeline = empty()
   private nextGold = 0
   private largest = [0, 0]
@@ -114,8 +128,13 @@ export class Tape {
   }
 
   capture(world: Frame, now: number) {
-    const last = this.last
-    if (last?.frame.tick === world.tick || this.endedAt !== undefined) return
+    if (world.tick <= this.tick || this.endedAt !== undefined) return
+    this.tick = world.tick
+    // Keep the latest baseline at or before the delayed playhead, even
+    // across a gap. Dense fights can fill all 201 ticks including both ends.
+    while (this.entries.length > 1 && this.entries[1].frame.tick <= this.tick - delayTicks)
+      this.entries.shift()
+    if (world.tick % 2 && world.winner === null && !needsCapture(world.events, this.lastEvent)) return
     // Redact before snapshotting so cached baselines and patches agree.
     // All heroes are present on TV, so sanitize each one just once.
     const units = world.units.map(publicUnit)
@@ -131,34 +150,48 @@ export class Tape {
       gold: this.timeline.gold.length,
       events: this.timeline.events.length,
     })
-    // 100 intervals plus both endpoints, an optional odd final tick and
-    // one guard slot. The history stays bounded even without spectators.
-    if (this.entries.length > 103) this.entries.shift()
     if (frame.winner !== null) this.endedAt = now
   }
 
   at(delay: Delay, now: number) {
-    const last = this.last
-    if (!last || !delay) return last
+    return delay ? this.behind(delayTicks, now) : this.last
+  }
+
+  ahead(now: number) {
+    return this.behind(previewTicks, now)
+  }
+
+  private behind(offset: number, now: number) {
     // While playing, only simulation time opens the gate. If the simulation
     // stalls, no elapsed real-world time can release a future position.
     // After a terminal tick only, continue a virtual clock for the last 10s.
-    const limit = last.frame.tick - delay * 20
-    for (let i = this.entries.length - 1; i >= 0; i--) {
-      const ticks = this.entries[i].frame.tick - limit
-      if (ticks <= 0 || (this.endedAt !== undefined && now >= this.endedAt + ticks * 50))
-        return this.entries[i]
+    const limit = this.tick - offset
+    // During play the delayed baseline is always at the start of the ring.
+    let latest: Entry | undefined
+    for (const entry of this.entries) {
+      const ticks = entry.frame.tick - limit
+      if (ticks <= 0 || (this.endedAt !== undefined && now >= this.endedAt + ticks * stepMs)) latest = entry
+      else break
     }
+    return latest
   }
 
-  next(delay: Delay, now: number) {
-    if (this.endedAt === undefined || !this.last) return Infinity
-    const limit = this.last.frame.tick - delay * 20
+  next(delay: Delay, now: number, preview = false) {
+    if (this.endedAt === undefined || !delay) return Infinity
+    let next = Infinity
     for (const entry of this.entries) {
-      const at = this.endedAt + (entry.frame.tick - limit) * 50
-      if (at > now) return at
+      const age = this.tick - entry.frame.tick
+      const at = this.endedAt + (delayTicks - age) * stepMs
+      if (at > now && next === Infinity) {
+        if (!preview) return at
+        next = at
+      }
+      if (preview && entry.add.events.length) {
+        const prepare = this.endedAt + (previewTicks - age) * stepMs
+        if (prepare > now) return Math.min(next, prepare)
+      }
     }
-    return Infinity
+    return next
   }
 
   packet(code: string, entry: Entry, base: number) {

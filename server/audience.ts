@@ -1,10 +1,17 @@
+import { randomBytes } from 'node:crypto'
 import type { Room } from '../src/net/api.ts'
 import type { BroadcastReply, Command, Failure } from '../src/net/protocol.ts'
-import type { Delay } from '../src/broadcast/types.ts'
+import type { Delay, Timeline } from '../src/broadcast/types.ts'
 import type { Frame } from '../src/sim/types.ts'
 import { copyLook } from '../src/sim/looks.ts'
 import type { Peer } from './rooms.ts'
 import { Tape } from './tape.ts'
+
+export interface BoothListener {
+  preview(frame: Frame, add: Timeline): void
+  release(tick: number): void
+  detach(): void
+}
 
 type Feed = { room: Room; sequence: number; revision: number; tape?: Tape }
 type Viewer = {
@@ -16,9 +23,20 @@ type Viewer = {
   finalAt?: number
   expired?: boolean
   lobbyAfter: number
+  booth?: { key: string; seen: number; listener?: BoothListener }
 }
 const reportMs = 5000
 const send = (peer: Peer, msg: BroadcastReply) => peer.send(JSON.stringify(msg))
+
+function detach(v: Viewer) {
+  const listener = v.booth?.listener
+  v.booth = undefined
+  try {
+    listener?.detach()
+  } catch {
+    // A failed speech transport must not stop the room clock.
+  }
+}
 
 // View-only membership is completely independent from the seat and token maps.
 // A socket gets exactly one role. Re-subscribing always requests a new baseline.
@@ -30,7 +48,22 @@ export class Audience {
     return this.viewers.has(peer)
   }
   leave(peer: Peer) {
+    const viewer = this.viewers.get(peer)
     this.viewers.delete(peer)
+    if (viewer) detach(viewer)
+  }
+  followBooth(key: string, ip: string, listener: BoothListener): (() => void) | undefined {
+    for (const [peer, v] of this.viewers) {
+      if (!ip || ip !== peer.ip || !v.booth || v.booth.key !== key || v.finalAt !== undefined) continue
+      // A new speech connection can arrive before the old socket closes.
+      // Retain the preview cursor across handovers to avoid buying a line twice.
+      const booth = { key, seen: v.booth.seen, listener }
+      detach(v)
+      v.booth = booth
+      return () => {
+        if (v.booth === booth) v.booth = { key, seen: booth.seen }
+      }
+    }
   }
   watching(code: string) {
     for (const v of this.viewers.values()) if (!v.expired && v.feed?.room.code === code) return true
@@ -73,22 +106,27 @@ export class Audience {
   finalTimeline(code: string) {
     return this.feeds.get(code)?.tape?.finalTimeline
   }
+  nextFrame(code: string, now: number) {
+    return this.feeds.get(code)?.tape?.next(10, now, true) ?? Infinity
+  }
   remove(code: string) {
     this.feeds.delete(code)
     for (const [peer, viewer] of this.viewers) {
+      if (viewer.feed?.room.code === code) detach(viewer)
       // Players may all leave the new lobby before the old ending airs.
       if (viewer.feed?.room.code === code && viewer.feed.tape?.endedAt !== undefined) {
         viewer.expired = true
         continue
       }
       if (viewer.pin === code) {
-        this.viewers.delete(peer)
+        this.leave(peer)
         if (viewer.finalAt === undefined) peer.send('{"type":"error","code":"expired"}')
       } else if (viewer.feed?.room.code === code) viewer.feed = undefined
     }
   }
   watch(peer: Peer, cmd: Extract<Command, { type: 'spectate' }>, now: number): Failure | undefined {
     if (cmd.code && !this.feeds.has(cmd.code)) return 'not-found'
+    this.leave(peer)
     const viewer: Viewer = { pin: cmd.code, delay: cmd.delay ?? 0, revision: -1, tick: -1, lobbyAfter: 0 }
     this.viewers.set(peer, viewer)
     this.dispatch(peer, viewer, now)
@@ -113,6 +151,7 @@ export class Audience {
     return match ?? lobby
   }
   private dispatch(peer: Peer, v: Viewer, now: number) {
+    if (v.booth && v.finalAt !== undefined && now >= v.finalAt + reportMs) detach(v)
     if (v.expired && v.finalAt !== undefined && now >= v.finalAt + reportMs) {
       v.feed = undefined
       v.expired = false
@@ -125,20 +164,43 @@ export class Audience {
     const feed = this.choose(v, now)
     if (!feed && v.finalAt !== undefined) return // keep the report until the next match
     if (feed !== v.feed || v.revision !== (feed?.revision ?? 0)) {
+      detach(v)
       v.feed = feed
       v.revision = feed?.revision ?? 0
       v.tick = -1
       v.finalAt = undefined
-      send(peer, { type: 'watch', auto: !v.pin, delay: v.delay, room: feed?.room })
+      if (feed?.tape && v.delay === 10 && peer.ip)
+        v.booth = { key: randomBytes(24).toString('base64url'), seen: -1 }
+      send(peer, { type: 'watch', auto: !v.pin, delay: v.delay, room: feed?.room, booth: v.booth?.key })
     }
     if (!feed?.tape || v.finalAt !== undefined) return
     const entry = feed.tape.at(v.delay, now)
-    if (!entry || v.tick === entry.frame.tick) return
-    peer.send(feed.tape.packet(feed.room.code, entry, v.tick))
-    v.tick = entry.frame.tick
-    if (entry.frame.winner !== null) {
-      v.finalAt = now
-      v.lobbyAfter = Math.max(v.lobbyAfter, feed.sequence)
+    if (entry && v.tick !== entry.frame.tick) {
+      peer.send(feed.tape.packet(feed.room.code, entry, v.tick))
+      v.tick = entry.frame.tick
+      if (entry.frame.winner !== null) {
+        v.finalAt = now
+        v.lobbyAfter = Math.max(v.lobbyAfter, feed.sequence)
+      }
+      try {
+        v.booth?.listener?.release(v.tick)
+      } catch {
+        detach(v)
+      }
+    }
+    // The two gates can change independently on an odd tick. Advance even
+    // without a listener so a late opt-in never prepares a backlog.
+    const booth = v.booth
+    if (!booth || v.finalAt !== undefined) return
+    const ahead = feed.tape.ahead(now)
+    if (!ahead || ahead.frame.tick <= booth.seen) return
+    booth.seen = ahead.frame.tick
+    if (booth.seen > v.tick && ahead.add.events.length) {
+      try {
+        booth.listener?.preview(ahead.frame, ahead.add)
+      } catch {
+        detach(v)
+      }
     }
   }
   update(now: number) {
@@ -148,13 +210,13 @@ export class Audience {
       this.dispatch(peer, viewer, now)
     }
   }
-  // Rooms schedules the current round. A replacement lobby may have no
-  // simulation clock at all, so wake separately for its viewers' old tapes.
+  // Rooms schedules its current tape. A replacement lobby has no simulation
+  // clock, and a blocked viewer's report starts only when its final is sent.
   next(now: number) {
     let next = Infinity
-    for (const { feed, finalAt, delay } of this.viewers.values()) {
-      if (!feed?.tape || this.feeds.get(feed.room.code) === feed) continue
-      const at = finalAt === undefined ? feed.tape.next(delay, now) : finalAt + reportMs
+    for (const { feed, finalAt, delay, booth } of this.viewers.values()) {
+      if (!feed?.tape || (finalAt === undefined && this.feeds.get(feed.room.code) === feed)) continue
+      const at = finalAt === undefined ? feed.tape.next(delay, now, !!booth) : finalAt + reportMs
       // A blocked peer is retried by the socket's drain handler.
       if (at > now) next = Math.min(next, at)
     }

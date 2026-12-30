@@ -48,7 +48,7 @@ export type Failure =
   | 'expired'
   | 'offline'
 export type BroadcastReply =
-  | { type: 'watch'; delay: Delay; auto: boolean; room?: Room }
+  | { type: 'watch'; delay: Delay; auto: boolean; room?: Room; booth?: string }
   | { type: 'broadcast'; code: string; frame: Frame; timeline: Timeline }
   | { type: 'broadcast-delta'; code: string; delta: Delta; add?: Timeline }
 export type Reply =

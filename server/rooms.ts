@@ -13,7 +13,7 @@ import { isSocial, STICKER_COOLDOWN } from '../src/sim/stickers.ts'
 import { HERO_IDS, LANES, LOOK_SLOTS } from '../src/sim/types.ts'
 import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team, Unit } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
-import { Audience } from './audience.ts'
+import { Audience, type BoothListener } from './audience.ts'
 import { TeamVote } from './team-vote.ts'
 import { Honors } from './honors.ts'
 import { isAccountId } from '../src/broadcast/history.ts'
@@ -417,7 +417,7 @@ function broadcast(t: Table, now: number, metrics: RoomMetrics, final = false) {
   const sampled = metrics.broadcasts++ % 11 === 0
   const started = sampled ? performance.now() : 0
   const game = t.game!
-  if (final || game.world.tick % 2 === 0) t.audience.capture(t.code, game.world, now)
+  t.audience.capture(t.code, game.world, now)
   for (const team of [0, 1] as const) {
     const seats = t.seats.filter(
       (s) => s.pick.team === team && s.peer && (final || metrics.canSend(s.peer.buffered(), sampled)),
@@ -518,7 +518,8 @@ function advance(t: Table, now: number, metrics: RoomMetrics, completed?: Comple
       t.finishedAt = now
       t.expires = now + (t.seats.some((s) => s.peer) ? 5 * 60_000 : 60_000)
       if (!t.match) t.tailUntil = now + 10_000
-      // The tape holds even ticks and a possible odd terminal tick.
+      // Continue the regular even-tick cadence. The tape also schedules
+      // exact deadlines for highlights and their private previews.
       t.next = now + (game.world.tick % 2 ? stepMs : 2 * stepMs)
       announce(t, now)
       t.honors = new Honors(t.round, t.seats)
@@ -607,6 +608,9 @@ export class Rooms {
 
   spectating(peer: Peer) {
     return this.audience.has(peer)
+  }
+  followBooth(key: string, ip: string, listener: BoothListener): (() => void) | undefined {
+    return this.audience.followBooth(key, ip, listener)
   }
   linked(peer: Peer) {
     return this.links.has(peer) || this.audience.has(peer)
@@ -962,7 +966,7 @@ export class Rooms {
           const interval = 2 * stepMs
           if (t.next <= now) t.next += (Math.floor((now - t.next) / interval) + 1) * interval
           next = Math.min(next, t.tailUntil)
-          if (this.audience.watching(t.code)) next = Math.min(next, t.next)
+          if (this.audience.watching(t.code)) next = Math.min(next, t.next, this.audience.nextFrame(t.code, now))
         } else {
           t.tailUntil = undefined
           // Auto-follow holds the final report for five more seconds.
