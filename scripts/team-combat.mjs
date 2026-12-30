@@ -120,6 +120,7 @@ for (const [size, lang] of [[[568,320],'en'],[[852,393],'tw'],[[852,393],'en'],[
     await page.goto(site)
     await page.waitForFunction(() => window.test)
     await page.evaluate(() => document.fonts.ready.then(() => true))
+    page.on('pageerror', err => console.error('combat runtime',err.message))
     const press = selector => page.locator(selector)[mouse ? 'click' : 'tap']()
     const drain = () => page.evaluate(() => window.test.drain())
     const { ids, rivals } = await page.evaluate(() => ({ ids: test.ids, rivals: test.rivals }))
@@ -137,8 +138,8 @@ for (const [size, lang] of [[[568,320],'en'],[[852,393],'tw'],[[852,393],'en'],[
       assert.equal(await notice.locator('i').count(), 0)
       assert.equal(await page.locator('[data-ally-id][data-ai]').count(), Number(away))
     }
-    await press('[data-open=score]')
-    await page.locator('[data-enemy-spell]').first().waitFor()
+    await press('.mh-score b:first-of-type')
+    await page.locator('[data-enemy-spell]').first().waitFor({ timeout: 3500 })
     await shot(name+'-score')
     const flag = v => ['', 'true', '1'].includes(v)
     for (const [i,id] of ids.entries()) {
@@ -149,6 +150,8 @@ for (const [size, lang] of [[[568,320],'en'],[[852,393],'tw'],[[852,393],'en'],[
     }
     for (const id of rivals)
       assert.equal(await page.locator('[data-enemy-spell="'+id+'"]').count(),1)
+    assert.equal(await page.locator('.mh-board [data-ult-ready]').count(),5)
+    assert.equal(await page.locator('.mh-player:has([data-enemy-spell]) .mh-ult').count(),0)
     const target = rivals[2]
     await press('[data-enemy-spell="'+target+'"]')
     assert.deepEqual((await drain()).map(x => [x.signal?.id,x.signal?.target]),[['enemySpell',target]])
@@ -186,5 +189,5 @@ for (const [size, lang] of [[[568,320],'en'],[[852,393],'tw'],[[852,393],'en'],[
     await page.evaluate(() => test.cooldown(.1))
     assert.equal(await isQueued(),false,'queue cleared')
     await page.evaluate(() => test.dispose())
-  }, size, webkit, undefined, { mouse, skipBoot:true })
+  }, size, webkit, undefined, { mouse, skipBoot:true, softwareCompositing:true })
 }

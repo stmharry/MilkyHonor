@@ -170,5 +170,6 @@ const reduction = {
 console.log(
   JSON.stringify({ mode: 'classic', seed, seconds, inputHz: frequency, reference, current, reduction }, null, 2),
 )
-assert(current.bytesPerPlayerSecond <= 2000 && current.advancingAckBytesPerPlayerSecond <= 2000)
+assert(current.bytesPerPlayerSecond <= 1500 && current.advancingAckBytesPerPlayerSecond <= 1500)
+assert(current.inbound.bytesPerPlayerSecond <= 150)
 assert(reduction.inbound >= 8)

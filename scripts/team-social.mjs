@@ -107,9 +107,13 @@ async function geometry(page, selector) {
         if (other === node || other.contains(node) || node.contains(other)) continue
         if (!other.checkVisibility({ checkOpacity:true, checkVisibilityCSS:true })) continue
         const b = other.getBoundingClientRect()
-        if (Math.min(r.right, b.right) - Math.max(r.left, b.left) > 1 &&
-            Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 1)
-          issues.push(other.outerHTML.slice(0, 120))
+        const l = Math.max(r.left,b.left), t = Math.max(r.top,b.top)
+        const right = Math.min(r.right,b.right), bottom = Math.min(r.bottom,b.bottom)
+        if (right - l <= 1 || bottom - t <= 1) continue
+        // Bounding boxes include content clipped by the scrolling picker and
+        // team rows. Only count a collision if both controls reach that point.
+        const stack = document.elementsFromPoint((l+right)/2,(t+bottom)/2)
+        if (stack.includes(other) && stack.includes(node)) issues.push(other.outerHTML.slice(0,120))
       }
       return issues
     })
@@ -127,6 +131,7 @@ for (const [mouse, lang] of [[false,'en'],[false,'tw'],[false,'cn'],[true,'en']]
       await fixture(page, bundle)
       page.on('dialog', dialog => dialog.accept())
       await page.addInitScript(l => { window.testLocale = l }, lang)
+      page.on('pageerror', err => console.error('social runtime',err.message))
       await page.goto(site)
       await ready()
       const tools = '[data-host-action]'
@@ -159,7 +164,7 @@ for (const [mouse, lang] of [[false,'en'],[false,'tw'],[false,'cn'],[true,'en']]
       await tap('[data-result-tab="teams"]')
       const like = id => `[data-like="${id}"]`
       const friend = id => `[data-friend-seat="${id}"]`
-      await page.locator(friend(other)).waitFor()
+      await page.locator(friend(other)).waitFor({timeout:3500})
       for (const selector of [like(self), friend(self), friend(guest)])
         assert.equal(await page.locator(selector + ':enabled').count(), 0, selector)
       for (const [w, h] of mouse ? sizes : [...sizes, [390, 844]]) {
@@ -179,6 +184,7 @@ for (const [mouse, lang] of [[false,'en'],[false,'tw'],[false,'cn'],[true,'en']]
       assert.deepEqual(reply.request().postDataJSON(), { kind: 'request', name: 'Sprout' })
       assert(reply.ok())
       await page.locator(friend(other) + ':disabled').waitFor()
+      assert.equal(await page.locator(friend(other)).getAttribute('data-friend-state'), 'requested')
       cloud.check()
       assert(cloud.state.outgoing.includes('Sprout'))
     },
