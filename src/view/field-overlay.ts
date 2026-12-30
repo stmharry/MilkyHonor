@@ -691,8 +691,9 @@ export class Overlay {
     const { b, c, canvas } = this
     const { width: w, height: h } = b.surface
     const d = overlayRatio(w, h, devicePixelRatio, b.surface.tier, b.surface.detail)
-    const cw = Math.round(w * d),
-      ch = Math.round(h * d)
+    // Match Three's setDrawingBufferSize rounding, including fractional DPR.
+    const cw = Math.floor(w * d),
+      ch = Math.floor(h * d)
     if (canvas.width !== cw || canvas.height !== ch) {
       canvas.width = cw
       canvas.height = ch

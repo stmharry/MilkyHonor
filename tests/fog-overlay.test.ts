@@ -148,6 +148,18 @@ function covers(box: Box, c: Context, margin: number) {
   assert.ok(box.right >= width + margin && box.bottom >= height + margin * sin, JSON.stringify(box))
 }
 
+test('the field canvas rounds down with the scene on fractional and sub-native scales', () => {
+  for (const [width, height, dpr] of [[874, 402, 3], [1440, 900, 2], [1920, 1080, 1]]) {
+    setup(arenas.classic, dpr, 1, ({ b, field, draw }) => {
+      Object.assign(b.surface, { width, height, tier: 2, low: true })
+      draw()
+      const ratio = Math.min(1.125, Math.sqrt(1_000_000 / (width * height)))
+      assert.equal(field.canvas.width, Math.floor(width * ratio))
+      assert.equal(field.canvas.height, Math.floor(height * ratio))
+    })
+  }
+})
+
 test('fog replaces the last frame in one covering pass at every DPR, flip, size and pan', () => {
   for (const arena of Object.values(arenas))
     for (const dpr of [1, 1.25, 2, 2.2, 3])

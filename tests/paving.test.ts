@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test, { after } from 'node:test'
 import * as T from 'three'
 import { arenas } from '../src/sim/maps.ts'
+import { Surface } from '../src/view/surface.ts'
 import { makeTerrain } from '../src/view/terrain.ts'
 import { gardenSurface } from '../src/view/terrain/light.ts'
 import { paving, margin } from '../src/view/terrain/paving.ts'
@@ -195,8 +196,27 @@ function ground(scene: ReturnType<typeof makeTerrain>) {
   return { floor, map }
 }
 
+test('Classic bakes a compact plate only when starting in Battery, even after an Auto downshift', () => {
+  const surface: Surface = Object.assign(Object.create(Surface.prototype), { size() {} })
+  for (const [quality, tier] of [
+    ['auto', 0], ['auto', 1], ['auto', 2], ['detail', 0], ['battery', 2], ['auto', 0],
+  ] as const) {
+    surface.quality(quality)
+    if (quality === 'auto') for (let i = 0; i < tier * 3; i++) surface.sample(0.6, 5)
+    assert.equal(surface.tier, tier)
+    const terrain = makeTerrain(arenas.classic, surface)
+    try {
+      const { width, height } = ground(terrain).map.image
+      const edge = quality === 'battery' ? 2176 : 3128
+      assert.deepEqual([width, height], [edge, edge], quality)
+    } finally {
+      terrain.dispose()
+    }
+  }
+})
+
 test('rematches keep the upload, release private resources and retire shared maps on mode change', () => {
-  const first = makeTerrain(arenas.duel, true)
+  const first = makeTerrain(arenas.duel, { battery: true })
   const { floor, map } = ground(first)
   assert.equal(map.generateMipmaps, false)
   assert.equal(map.minFilter, T.LinearFilter)
@@ -216,7 +236,7 @@ test('rematches keep the upload, release private resources and retire shared map
   assert.equal(released, 2)
   assert.equal(retired, 0)
   const warm = contexts.length
-  const second = makeTerrain(arenas.duel, true)
+  const second = makeTerrain(arenas.duel, { battery: true })
   assert.equal(ground(second).map, map)
   assert.equal(contexts.length, warm)
   const bridge = makeTerrain(arenas.aram)
@@ -230,7 +250,7 @@ test('rematches keep the upload, release private resources and retire shared map
   const again = makeTerrain(arenas.aram)
   assert.equal(ground(again).map, deck)
   again.dispose()
-  const returned = makeTerrain(arenas.duel, true)
+  const returned = makeTerrain(arenas.duel, { battery: true })
   assert.equal(retired, 3)
   const refreshed = ground(returned).map
   assert.notEqual(refreshed, map)

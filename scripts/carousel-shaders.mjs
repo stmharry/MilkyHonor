@@ -83,6 +83,9 @@ await playTest(
       else assert(delta.compileShader && delta.linkProgram, 'Missing startup WebGL instrumentation')
       previous = current
     }
+    assert.equal(rows.at(-1).hero, HERO_IDS[start], 'Carousel did not return to the starting hero')
+    for (const id of ['frog', 'rooster', 'dog', 'mai', 'sigma'])
+      assert(rows.some(({ hero }) => hero === id), 'Missing carousel draw for ' + id)
     if (process.env.REPORT_ONLY !== '1')
       assert.deepEqual(rows.filter((row) => row.compileShader || row.linkProgram), [])
   },

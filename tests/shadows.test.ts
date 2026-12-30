@@ -168,6 +168,9 @@ test('Auto never reuses a stale crop across a fast pan, zoom, vision change or f
     assert.equal(writes, expected)
     assert.equal(crop, expected)
   }
+  // A steady 60-frame sequence must write moving depth exactly 30 times.
+  for (let i = 0; i < 60; i++) draw(1 + Math.floor(i / 2), 7, 8)
+  writes = crop = 0
   draw(1, 7, 8)
   sun.target.position.x += 0.12
   draw(1, 7, 8)

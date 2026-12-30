@@ -36,6 +36,8 @@ test('battle scene, ink and shadows scale together across quality settings', () 
     [1100, 500, 3, true], // Detail reaches the pixel limit before 2.25×.
     [1440, 900, 2, false],
     [1920, 1080, 1, false],
+    [1920, 1080, 2, false],
+    [3840, 2160, 2, false], // Even Detail can have a sub-native scene or overlay.
   ] as const) {
     const label = `${w}×${h} @${dpr}`
     assert.equal(densePhone(w, h, dpr), phone, label)
@@ -43,7 +45,13 @@ test('battle scene, ink and shadows scale together across quality settings', () 
     let previous = [Infinity, Infinity, Infinity]
     // Low Auto and Battery share tier 2 and the same inputs to all three functions.
     for (const [tier, detail, expectedScene, inkCap, shadow] of [
-      [0, true, phone ? Math.min(2.25, cap(2_250_000)) : dpr, 2, phone ? 1536 : 2048],
+      [
+        0,
+        true,
+        phone ? Math.min(2.25, cap(2_250_000)) : Math.min(dpr, 3, cap(8_400_000)),
+        Math.min(2, cap(6_300_000)),
+        phone ? 1536 : 2048,
+      ],
       [0, false, Math.min(dpr, 2, cap(3_600_000)), 1.75, 1024],
       [1, false, Math.min(dpr, 1.5, cap(2_100_000)), 1.5, 768],
       [2, false, Math.min(dpr, 1.125, cap(1_000_000)), 1.125, 0],
@@ -51,8 +59,8 @@ test('battle scene, ink and shadows scale together across quality settings', () 
       const scene = sceneRatio(w, h, dpr, tier, detail, true)
       const ink = overlayRatio(w, h, dpr, tier, detail)
       const actual = [scene, ink, shadowSize(tier, detail, phone)]
-      // The CSS pixel floor keeps desktop ink readable when the scene drops below 1×.
-      assert.deepEqual(actual, [expectedScene, Math.max(1, Math.min(inkCap, expectedScene)), shadow], label)
+      assert(ink <= scene, label + ' field-ink ' + ink + ' exceeds scene ' + scene + ' at tier ' + tier)
+      assert.deepEqual(actual, [expectedScene, Math.min(inkCap, expectedScene), shadow], label)
       assert(actual.every((value, i) => value <= previous[i]), label)
       if (phone && !detail && tier === 0) assert(scene < previous[0], label)
       previous = actual
@@ -175,14 +183,13 @@ test('failed attempts to restore shadows back off instead of flipping every twel
   assert.equal(flips, 4)
 })
 
-test('field ink follows scene density with a Retina cap and a readable CSS pixel floor', () => {
+test('field ink respects fractional DPR and follows the scene below one CSS pixel', () => {
   assert.equal(overlayRatio(402, 874, 3, 2, false), 1.125)
-  assert.equal(overlayRatio(3840, 2160, 2, 0, false), 1)
   assert.equal(overlayRatio(874, 402, 1.25, 0, false), 1.25)
   for (const tier of [0, 1, 2] as const) {
     for (const width of [874, 1512, 1920, 3840]) {
       const scene = sceneRatio(width, 982, 3, tier, false, true)
-      assert.equal(overlayRatio(width, 982, 3, tier, false), Math.max(1, Math.min(1.75, scene)))
+      assert.equal(overlayRatio(width, 982, 3, tier, false), Math.min(1.75, scene))
     }
   }
 })

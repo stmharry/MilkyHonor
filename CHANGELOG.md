@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.20.3 · 2026-12-30
+
+- 經典模式改在載入時準備戰場著色器。大螢幕降低畫質時，迷霧與血條也會跟著調整解析度。
+- Classic prepares field shaders during loading. On large screens, fog and health bars now scale down with the battlefield.
+- 经典模式改在加载时准备战场着色器。大屏幕降低画质时，迷雾与血条也会跟着调整分辨率。
+
 ## 2.20.2 · 2026-12-30
 
 - 經典戰場的自動與精緻畫質恢復更清晰的地磚。高解析度手機降低精緻模式的繪製負擔，保留每幀更新的陰影。

@@ -89,6 +89,8 @@ await playTest(
     page.on('console', (entry) => {
       if (
         entry.type() === 'warning' &&
+        // Three falls back to synchronous linking on software renderers.
+        entry.text() !== 'THREE.WebGLRenderer: KHR_parallel_shader_compile extension not supported.' &&
         /WebGL|GL_INVALID|shader|GLSL|context lost|Showcase reflections/i.test(entry.text())
       )
         warnings.push(entry.text())
@@ -161,7 +163,7 @@ await playTest(
       console.log(hero, warm, 'after warmup, no additional shader compiles or links')
     }
   },
-  mobile ? [932, 430] : [1680, 1000],
+  mobile || guardrails ? [932, 430] : [1680, 1000],
   mobile,
   undefined,
   { skipBoot: true },

@@ -191,7 +191,7 @@ export class Battle {
     // Lock the rig tessellation for this match. Adaptive quality still
     // adjusts the framebuffer, decorations and shadow pass independently.
     this.compactModel = surface.battery
-    this.terrain = makeTerrain(arena, surface.battery)
+    this.terrain = makeTerrain(arena, surface)
     this.scene.environment = surface.environment
     this.scene.environmentIntensity = 0.27
     this.scene.add(this.terrain.root)
@@ -241,7 +241,7 @@ export class Battle {
       }
       yield* this.effects.prime(stage, progress.kits)
       // Depth materials are selected by a real sun pass. Stage those too
-      // on the bridge, or whenever the match starts with shadows off.
+      // on both 5v5 fields, and on Duel when it starts with shadows off.
       if ((this.surface.low || this.linking) && !this.landscape) this.createLandscape().warm()
     } finally {
       stage.dispose()
@@ -273,7 +273,7 @@ export class Battle {
       p.listeners.add(onProgress)
     }
     try {
-      if (this.arena.mode === 'aram' && !this.ready && !this.warming) {
+      if (this.arena.mode !== 'duel' && !this.ready && !this.warming) {
         this.linking ??= this.shadows.prepare(this.surface.gl, this.sun, this.scene, this.camera)
       }
       while (!this.ready && !this.released) {

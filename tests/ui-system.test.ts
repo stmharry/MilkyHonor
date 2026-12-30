@@ -15,6 +15,21 @@ sheets
     tokens.add(prop)
   })
 
+test('blur and indirect backdrop filters must explicitly exclude the live battle', () => {
+  for (const { file, sheet } of sheets) {
+    sheet.walkDecls(/^(?:-webkit-)?backdrop-filter$/i, (decl) => {
+      if (!/\b(?:blur|var|url)\s*\(/i.test(decl.value)) return
+      const at = file + ':' + decl.source?.start?.line + ' ' + decl.toString()
+      const rule = decl.parent
+      assert(rule?.type === 'rule', at)
+      // Check every selector, including grouped ::backdrops and @supports.
+      // A later cascade override can lose to a more specific battle rule.
+      for (const selector of rule.selectors)
+        assert(selector.startsWith(":where(body:not([data-page='battle'])) "), at + ' on ' + selector)
+    })
+  }
+})
+
 test('UI tokens have a single definition and feature sheets use the correct names', () => {
   for (const { file, sheet } of sheets) {
     sheet.walkDecls((decl) => {

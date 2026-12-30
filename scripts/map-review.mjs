@@ -26,6 +26,7 @@ const sizes = {
   benchmark: [844, 390],
   mobile: [852, 393],
   desktop: [1440, 900],
+  fullhd: [1920, 1080],
   tv: [1600, 900],
   wide: [1920, 810],
   ultrawide: [1280, 360],
@@ -40,6 +41,7 @@ const { version, revision } = JSON.parse(readFileSync('dist/build.json', 'utf8')
 const reference = version === '2.17.0'
 const fullRate = reference || /^2\.(?:1[89]\.\d+|20\.0)$/.test(version)
 const originalDetail = fullRate || version === '2.20.1'
+const originalInk = originalDetail || version === '2.20.2'
 const entry = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[^"]+?\.js/)?.[0]
 assert(entry)
 const fixture = await build({
@@ -158,13 +160,22 @@ try {
             )
           }
           rows.push({ size, quality, ...row, peak, triangles })
+          if (!originalInk) {
+            assert(row.ink.every((n, i) => n > 0 && n <= row.buffer[i]), 'Ink exceeds the field')
+            if (battery) {
+              const scale = Math.min(ratio, 1.125, Math.sqrt(1_000_000 / (width * height)))
+              assert.deepEqual(row.buffer, [Math.floor(width * scale), Math.floor(height * scale)])
+              assert.deepEqual(row.ink, row.buffer)
+            }
+          }
           if (ratio === 3 && ['mobile', 'benchmark', 'retina'].includes(size) && (!battery || !originalDetail)) {
             const density = battery ? 1.125 : reference || quality === 'detail' ? (phone ? 2.25 : 3) : medium ? 1.5 : 2
             assert.equal(row.density, density)
             assert.deepEqual(row.buffer, [Math.floor(width * density), Math.floor(height * density)])
             if (!fullRate) {
               const ink = battery ? 1.125 : quality === 'detail' ? 2 : medium ? 1.5 : 1.75
-              assert.deepEqual(row.ink, [Math.round(width * ink), Math.round(height * ink)])
+              const round = originalInk ? Math.round : Math.floor
+              assert.deepEqual(row.ink, [round(width * ink), round(height * ink)])
             }
           }
           if (!span && name === 'crowns') assert.deepEqual(row.hats, Array(10).fill(50))

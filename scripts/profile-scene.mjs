@@ -50,7 +50,7 @@ function terrain() {
   }
   try {
     // Profile the requested starting quality even after an adaptive tier change.
-    const art = makeTerrain(fresh().arena, mode === 'battery')
+    const art = makeTerrain(fresh().arena, surface)
     art.dispose()
     return result
   } finally {
@@ -178,6 +178,11 @@ function frames(n) {
 function submissions(start = now()) {
   const render = gl.renderBufferDirect
   const passes = {}
+  const byPass = {
+    main: { calls: 0, triangles: 0 },
+    shadow: { calls: 0, triangles: 0 },
+    offscreen: { calls: 0, triangles: 0 },
+  }
   const terrain = scene.battle.terrain.root
   gl.renderBufferDirect = function (camera, stage, geometry, material, object, group) {
     const stats = gl.info.render
@@ -185,7 +190,11 @@ function submissions(start = now()) {
     const triangles = stats.triangles
     render.call(this, camera, stage, geometry, material, object, group)
     if (calls === stats.calls) return
-    const pass = material.isMeshDepthMaterial ? 'shadow' : 'main'
+    // Both the rigid depth cache and the moving sun pass render offscreen.
+    // Keep any other render target separate from the visible color buffer.
+    const target = gl.getRenderTarget()
+    const pass = !target ? 'main'
+      : target === scene.battle.sun.shadow.map || material.isMeshDepthMaterial ? 'shadow' : 'offscreen'
     const kind = object.isSkinnedMesh
       ? 'rig'
       : object.name.startsWith('wave-')
@@ -194,16 +203,21 @@ function submissions(start = now()) {
           ? 'terrain'
           : 'other'
     const bucket = (passes[pass + '.' + kind] ??= { calls: 0, triangles: 0 })
-    bucket.calls += stats.calls - calls
-    bucket.triangles += stats.triangles - triangles
+    for (const row of [bucket, byPass[pass]]) {
+      row.calls += stats.calls - calls
+      row.triangles += stats.triangles - triangles
+    }
   }
   try {
     advance()
     const submitMs = now() - start
     fence()
+    const ink = document.getElementById('field-ink')
     return {
       submitMs,
       passes,
+      byPass,
+      ink: [ink.width, ink.height],
       calls: gl.info.render.calls,
       triangles: gl.info.render.triangles,
       buffer: [gpu.drawingBufferWidth, gpu.drawingBufferHeight],
@@ -236,7 +250,7 @@ async function transitions() {
   try {
     // Drive both directions through the real governor, then exercise the
     // explicit user settings on the same context. No shader warm-up here.
-    const sequence = [1, 2, 1, 0, 'battery', 'auto', 'detail', 'auto', 1]
+    const sequence = [1, 2, 1, 0, 'battery', 'detail', 'battery', 'auto', 'detail', 'auto', 1]
     if (initialTier === 2) sequence.unshift('auto')
     for (const quality of sequence) {
       if (typeof quality === 'number') {
@@ -250,7 +264,6 @@ async function transitions() {
       const first = submissions(start)
       const fencedMs = now() - start
       const second = submissions()
-      const ink = document.getElementById('field-ink')
       rows.push({
         initialTier,
         quality,
@@ -261,7 +274,8 @@ async function transitions() {
         programs,
         density: gl.getPixelRatio(),
         buffer: first.buffer,
-        ink: [ink.width, ink.height],
+        ink: first.ink,
+        samples: [first, second],
         opaque: gl.getClearAlpha(),
         sameTarget: depth.map === target,
         shadow: depth.map.width,

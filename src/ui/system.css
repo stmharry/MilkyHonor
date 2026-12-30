@@ -457,7 +457,7 @@ button:disabled {
   background: var(--ui-panel);
   box-shadow: var(--ui-shadow);
 }
-.ui-modal:where(:not(.mh-wardrobe))::backdrop {
+:where(body:not([data-page='battle'])) .ui-modal:where(:not(.mh-wardrobe))::backdrop {
   background: var(--ui-backdrop);
   backdrop-filter: blur(5px);
 }

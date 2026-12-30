@@ -104,6 +104,29 @@ const report = {
 const viewport = { width: 844, height: 390 }
 const errors = []
 const save = () => writeFileSync(join(out, 'browser.json'), JSON.stringify(report, null, 2) + '\n')
+// Count one refresh and one reuse frame outside the timed sample. Three's
+// counters include every target when info.autoReset is off.
+function diagnostics(label, samples) {
+  console.log(label, 'draw calls / triangles per frame')
+  console.table(samples.map(({ buffer, ink, byPass, passes, calls, triangles }) => {
+    for (const totals of [byPass, passes]) {
+      const sum = (key) => Object.values(totals).reduce((n, row) => n + row[key], 0)
+      assert.equal(sum('calls'), calls, label)
+      assert.equal(sum('triangles'), triangles, label)
+    }
+    assert(byPass.main.calls > 0 && byPass.main.triangles > 0, label + ' no color pass')
+    assert(ink.every((n, i) => n > 0 && n <= buffer[i]), label + ' overlay exceeds scene')
+    const format = (row) => row.calls + ' / ' + row.triangles
+    return {
+      '#scene': buffer.join('×'),
+      '#field-ink': ink.join('×'),
+      'main color': format(byPass.main),
+      shadow: format(byPass.shadow),
+      'other offscreen': format(byPass.offscreen),
+    }
+  }))
+}
+
 async function run() {
   game.server.listen(0, '127.0.0.1')
   await once(game.server, 'listening')
@@ -152,7 +175,8 @@ async function run() {
       }
       data.rows.push({ map, initial, rows, visibility, disposed, gallery, bake })
       writeFileSync(join(out, 'transitions.json'), JSON.stringify(data, null, 2) + '\n')
-      console.log(map, initial, rows)
+      console.log(map, initial, 'compileShader / linkProgram', rows.at(-1).shaders, '/', rows.at(-1).programs)
+      if (version !== '2.17.0') diagnostics(map + ' from ' + initial, rows.flatMap((row) => row.samples))
       assert.equal(disposed.geometries, 0)
       const heroes = map === 'duel' ? 2 : 10
       const galleryDpr = Math.min(3, dpr)
@@ -179,7 +203,12 @@ async function run() {
         assert.equal(row.density, density)
         assert.deepEqual(row.buffer, [Math.floor(width * density), Math.floor(height * density)])
         const ink = Math.min(density, detail ? 2 : 1.75)
-        assert.deepEqual(row.ink, [Math.round(width * ink), Math.round(height * ink)])
+        assert.deepEqual(row.ink, [Math.floor(width * ink), Math.floor(height * ink)])
+        for (const [i, sample] of row.samples.entries()) {
+          assert.deepEqual(sample.buffer, row.buffer)
+          assert.deepEqual(sample.ink, row.ink)
+          assert.equal(sample.byPass.shadow.calls > 0, row.shadowDraws[i] > 0)
+        }
       }
       await page.close()
     }
@@ -278,18 +307,14 @@ async function run() {
         const frames = await page.evaluate(() => window.profile.frames(12))
         if (!i) await page.screenshot({ path: join(out, map + '-crowd.png') })
         const sample = await page.evaluate(() => window.profile.submissions())
-        for (const field of ['triangles', 'calls']) {
-          assert.equal(
-            Object.values(sample.passes).reduce((n, row) => n + row[field], 0),
-            sample[field],
-          )
-        }
+        const second = await page.evaluate(() => window.profile.submissions())
+        diagnostics(map + ' probe', [sample, second])
         const active = await heap()
         const disposed = await page.evaluate(() => window.profile.close())
         assert.equal(disposed.geometries, 0)
         const final = await heap()
         await page.evaluate(() => window.profile.stop())
-        data.rows.push({ map, cold, setup, frames, sample, before, active, final, disposed })
+        data.rows.push({ map, cold, setup, frames, sample, second, before, active, final, disposed })
         await session.detach()
         await page.close()
         console.log(map, i, cold.bake, before, active, final, disposed)
@@ -313,10 +338,12 @@ async function run() {
       const setup = profile.fight()
       profile.frames(12)
       const frames = profile.frames(180)
+      const samples = [profile.submissions(), profile.submissions()]
       const disposed = profile.close()
       await profile.stop()
-      return { setup, frames, disposed }
+      return { setup, frames, samples, disposed }
     })
+    diagnostics(map + ' steady combat', sample.samples)
     assert.equal(sample.setup.visible, 20)
     assert.equal(sample.disposed.geometries, 0)
     assert.deepEqual(errors, [])
@@ -400,6 +427,8 @@ async function run() {
       await invoke('frames', 2)
       if (!i) await page.screenshot({ path: join(out, quality + '-fight.png') })
       row.frames = await invoke('frames', quick ? 4 : 12)
+      row.samples = [await invoke('submissions'), await invoke('submissions')]
+      diagnostics(quality + ' combat', row.samples)
       row.overlay = await invoke('countOverlay')
       await invoke('updateBatches', 2, 12)
       row.update = await invoke('updateBatches', quick ? 3 : 12, 16)

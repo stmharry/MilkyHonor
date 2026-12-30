@@ -106,10 +106,10 @@ export class RenderBudget {
   }
 }
 
-// Fog and labels share a full-screen composited layer. Match the field's
-// budget, retaining a CSS pixel per pixel of text on very large displays.
+// Fog and labels share a full-screen composited layer. A 1× minimum would
+// oversample a downscaled field, particularly in Battery on desktop.
 export function overlayRatio(width: number, height: number, dpr: number, tier: RenderTier, detail: boolean) {
   const scene = sceneRatio(width, height, dpr, tier, detail, true)
   const limit = detail ? Math.min(2, Math.sqrt(6_300_000 / (width * height))) : 1.75
-  return Math.min(dpr || 1, Math.max(1, Math.min(limit, scene)))
+  return Math.min(limit, scene)
 }

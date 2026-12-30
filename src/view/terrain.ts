@@ -61,8 +61,9 @@ function reflections() {
   return texture
 }
 
-export function makeTerrain(arena: Arena, compact = false) {
-  if (arena.mode === 'aram') return sunweave(arena, compact)
+// Pick the plate once at match entry. Adaptive low still uses the full bake.
+export function makeTerrain(arena: Arena, { battery = false } = {}) {
+  if (arena.mode === 'aram') return sunweave(arena, battery)
   const root = new THREE.Group()
   const duel = arena.mode === 'duel'
   root.name = duel ? 'Marble causeway' : 'Terraced tea gardens'
@@ -154,7 +155,7 @@ export function makeTerrain(arena: Arena, compact = false) {
   }
   courts(arena, art)
   const scenery = art.finish(root)
-  const { map, companion: ripple, release } = floorMaps(paving(arena, art.islands, compact), reflections)
+  const { map, companion: ripple, release } = floorMaps(paving(arena, art.islands, battery), reflections)
   const ground = new THREE.MeshStandardMaterial({ map })
   if (arena.mode === 'classic') ground.defines = { ...ground.defines, CLASSIC_PAVING: 1 }
   const extent = new THREE.Vector2(w + margin * 2, h + margin * 2)

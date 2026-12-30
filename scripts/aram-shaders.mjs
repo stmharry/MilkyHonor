@@ -1,6 +1,7 @@
-// node --import tsx scripts/aram-shaders.mjs
+// MAP=aram (default) or MAP=classic node --import tsx scripts/aram-shaders.mjs
 // DIST=... REPORT_ONLY=1 for a baseline. Timings measure submission, not GPU completion.
 import assert from 'node:assert/strict'
+import { openingGate } from '../src/sim/rules.ts'
 import { openHub } from './match-hub.mjs'
 import { setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
@@ -8,7 +9,11 @@ import { playTest } from './play-test.mjs'
 assert(!process.env.SITE, 'Use a local DIST')
 const reportOnly = process.env.REPORT_ONLY === '1'
 
-function instrument() {
+const mode = process.env.MAP || 'aram'
+assert(['aram', 'classic'].includes(mode))
+const bridge = mode === 'aram'
+
+function instrument(gate) {
   const scene = document.querySelector('#scene')
   const cover = document.querySelector('#loading')
   const meter = document.querySelector('#loading-progress')
@@ -51,7 +56,8 @@ function instrument() {
   function frame() {
     if (pending) pending.frames++
     pending = null
-    if (rows.choice && !rows.live && document.querySelector('.mh-score time')?.textContent >= '00:07')
+    const afterStart = gate.bridge ? rows.choice : rows.reveal
+    if (afterStart && !rows.live && document.querySelector('.mh-score time')?.textContent >= gate.time)
       phase('live')
     requestAnimationFrame(frame)
   }
@@ -63,23 +69,27 @@ function instrument() {
 }
 
 await playTest(
-  'aram-shaders',
+  mode + '-shaders',
   async ({ page, tap, ready }) => {
     page.setDefaultTimeout(90000)
-    await openHub(page, 'aram')
+    await openHub(page, mode)
     await setPlayMode(page, 'solo')
-    await tap('[data-act=play]')
-    await page.locator('[data-aram-start]').waitFor()
+    if (bridge) {
+      await tap('[data-act=play]')
+      await page.locator('[data-aram-start]').waitFor()
+      await ready()
+    }
+    await page.evaluate(instrument, { bridge, time: '00:' + String(openingGate(mode)).padStart(2, '0') })
+    await tap(bridge ? '[data-aram-start]' : '[data-act=play]')
     await ready()
-    await page.evaluate(instrument)
-    await tap('[data-aram-start]')
-    const cards = '.ma-draft:not([hidden]):not([data-folded]) [data-augment]'
-    await page.locator(cards).first().waitFor()
-    await ready()
-    assert.equal(await page.locator(cards).count(), 3)
-    await page.waitForFunction(() => window.shaderProbe.rows.reveal?.frames >= 2)
-    await tap(cards)
-    await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+    if (bridge) {
+      const cards = '.ma-draft:not([hidden]):not([data-folded]) [data-augment]'
+      await page.locator(cards).first().waitFor()
+      assert.equal(await page.locator(cards).count(), 3)
+      await page.waitForFunction(() => window.shaderProbe.rows.reveal?.frames >= 2)
+      await tap(cards)
+      await page.locator('.ma-draft').waitFor({ state: 'hidden' })
+    }
     await page.waitForFunction(() =>
       window.shaderProbe.rows.live?.frames >= 3 && document.querySelector('.mh-score time')?.textContent >= '00:10',
     )
@@ -91,7 +101,7 @@ await playTest(
     })
     console.table(rows)
     assert(rows.loading.compileShader > 0 && rows.loading.linkProgram > 0, 'Missing staging shader activity')
-    for (const name of ['firstFrame', 'reveal', 'choice', 'live']) {
+    for (const name of ['firstFrame', 'reveal', ...(bridge ? ['choice'] : []), 'live']) {
       const row = rows[name]
       assert(row.draws > 0 && row.frames > 0, 'No scene frames during ' + name)
       if (!reportOnly) assert.equal(row.compileShader + row.linkProgram, 0, 'Late shader work during ' + name)

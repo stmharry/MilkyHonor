@@ -150,7 +150,7 @@ export class Surface {
     // previous fight's downshift to the transparent gallery.
     const tier = !battle && this.adaptive ? 0 : this.tier
     const d = sceneRatio(w, h, devicePixelRatio, tier, this.detail, battle)
-    if (this.width === w && this.height === h && Math.abs(this.ratio - d) < 0.01) return false
+    if (this.width === w && this.height === h && this.ratio === d) return false
     this.width = w
     this.height = h
     this.ratio = d

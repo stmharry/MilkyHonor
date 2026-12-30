@@ -1,26 +1,47 @@
 # Performance measurements
 
-## 2.20.1 · Field rendering
+## 2.20.x · Pareto rendering guardrails & real-iPhone workflow
 
-Optimize the field for iPhone 17/18 and Apple Silicon Macs. The target is 60 FPS, or 16.67 ms end to end. Keep the sun, sculpted silhouettes, polished stone and readable heroes at the highest tier. Treat draw counts as diagnostics. A fixed draw limit can hide missing trees, clothing or shadows.
+Maximize visible quality per GPU millisecond and per millijoule. Aim for a steady 60 FPS in Auto (16.67 ms end to end), playable 55–60 FPS in phone Detail, and lower power in Battery. Preserve the rich materials and static detail when cutting fill or repeated work.
 
-| Setting | Scene DPR cap | Scene pixel limit | Overlay DPR cap | Shadow map | Normal refresh |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Detail, dense phone | 2.25 | 2.25 MP | 2 | 1536 × 1536 | Every frame |
-| Detail, other displays | 3 | 8.4 MP | 2 | 2048 × 2048 | Every frame |
-| Auto, high | 2 | 3.6 MP | 1.75 | 1024 × 1024 | Alternate frames |
-| Auto, medium | 1.5 | 2.1 MP | 1.5 | 768 × 768 | Alternate frames |
-| Battery and lowest Auto tier | 1.125 | 1 MP | 1.125 | Off | Off |
+### Battle budgets
 
-These limits apply during battle. The dense phone budget applies above DPR 2 when the short edge is at most 500 CSS pixels and the long edge at most 1100. Fog and labels share the field overlay. It follows scene density up to its cap, with a one-pixel floor for text on large displays. The fog image replaces the previous overlay in a single copy. With no fog to show, the overlay only needs a clear. Home and Looks retain transparent rendering and their original Auto budget of 3× and 5.4 MP. The field clears opaquely. Returning to the gallery restores its clear alpha, resolution and exposure.
+| Setting | Scene DPR cap | Scene pixel cap | Ink DPR cap | Moving shadow map | Normal refresh | Classic plate at entry |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| Detail, dense phone | 2.25 | 2.25 MP | 2 | 1536² | Every frame | 3128² |
+| Detail, other displays | 3 | 8.4 MP | 2 | 2048² | Every frame | 3128² |
+| Auto, high | 2 | 3.6 MP | 1.75 | 1024² | Alternate frames | 3128² |
+| Auto, middle | 1.5 | 2.1 MP | 1.5 | 768² | Alternate frames | 3128² |
+| Auto, low | 1.125 | 1 MP | 1.125 | Off | Off | 3128² |
+| Battery | 1.125 | 1 MP | 1.125 | Off | Off | 2176² |
 
-Classic bakes the floor at match entry. Auto and Detail use 23 px/m (3128 × 3128, 37.3 MiB RGBA8) and Battery uses 16 px/m (2176 × 2176, 18.1 MiB). The curved inlays are drawn at twice the plate density. The floor has no mipmaps. Changing quality during play leaves the plate in place and changes the scene and shadow budgets immediately.
+A dense phone has DPR above 2, a short edge up to 500 CSS px and a long edge up to 1100 CSS px in either orientation. Use the least of device DPR, the scene cap and the square root of the pixel budget divided by CSS area. Clamp `#field-ink` to `#scene` even below 1×. Detail also caps ink at 6.3 MP. Floor both backing dimensions. The gallery gets its transparent clear, exposure and Retina Auto budget (3×, 5.4 MP) back on exit.
 
-The gallery prepares both body finishes, eye colours and fittings before first paint. It keeps the program owners until context loss or shutdown. Each visit still releases the actor, sculpture and lighting on exit. ARAM submits the field programs during loading and stages the ground rings, contact shadows and depth passes before the first displayed frame. Solo Settings retains the last field paint until a surface change or resume. Room matches keep rendering beneath the scrim.
+Classic bakes once at match entry. The sharper 23 px/m plate costs 37.3 MiB of RGBA8 storage versus 18.1 MiB at 16 px/m. Both draw the same floor geometry and use 2× inlay stamps without mipmaps. Keep that plate through mid-match quality changes to avoid a rebake and upload.
+
+### Checks before shipping
+
+- `npm test` checks the tier order, phone pixel limits, matching canvas rounding, plate selection and shadow cadence. It scans every stylesheet for blur or indirect backdrop filters. Scope them with `:where(body:not([data-page='battle']))`, including on `::backdrop`.
+- After `npm run build`, run `npm run test:render-guardrails`. Repeat with `MOBILE_WEBKIT=1` for Safari changes. The check counts actual WebGL calls. After staging, require zero compiles and links through the full Home carousel and return, rapid Looks previews, Classic and ARAM entry, the first ARAM hand and all quality changes. The live CSS probe checks Settings, Shop, Scoreboard, Skills and the emote wheel, including each backdrop. It also checks that Home still blurs. A desktop Battery draw catches a return of a 1× ink floor.
+- `DPR=3 TRANSITIONS=1 npm run profile:browser` reports both canvas sizes and draw calls and triangles for main color, shadow depth and other offscreen work on two consecutive frames. Totals must reconcile with the renderer. Inspect refresh and reuse separately. A lower draw count alone can hide a missing caster. Use `npm run test:first-contact` for new rigs, clones and re-entry.
+
+### Physical iPhone checklist
+
+Harry’s iPhone 17 Pro audit of **2.19.0** measured 32.4 FPS in Detail at 874 × 402 CSS px with two 2622 × 1206 buffers. All sampled frames exceeded 20 ms. Opening Settings took battle from 57.7 to 49.3 FPS with 58.1% over 20 ms. Five Home swaps triggered 28 compiles, 14 links and a 465 ms stall. ARAM entry and the first hand triggered 70 compiles and 35 links with a 95 ms spike. These are baseline observations. Linux SwiftShader and WebKit cannot establish Apple GPU fill rate, Metal blur cost, battery draw or physical FPS.
+
+1. Use Safari Web Inspector or `ios-webkit-debug-proxy` on a real phone. Record revision, device, iOS version, Safari or installed app, viewport, DPR, frame cap, power and thermal state. Repeat matched cold and warm paths on both builds.
+2. Switch Home heroes and preview skins. Enter Classic and ARAM, pick a card and cross a crowded fight. Cycle all three settings. Open and close each panel over the same live room scene. Check Solo pause separately.
+3. Record frame intervals and FPS, mean, p95, p99, maximum and the count and percentage over 20 ms. Separate first-paint stalls from sustained drops. Record both buffer dimensions, MSAA samples, shadow size and refresh rate, calls and triangles per pass, `compileShader` and `linkProgram` deltas and computed backdrop filters. Time CPU submission separately from GPU completion. Repeat without instrumentation to check its overhead.
+
+### Renderer details
+
+The field clears opaquely. Fog replaces the previous overlay in a single copy. With no fog, clear the overlay once. Solo Settings holds the last field paint until a surface change or resume. Rooms keep rendering under a translucent scrim.
+
+The gallery prepares both finishes, eye colours and fittings before first paint. It keeps the program owners until context loss or shutdown and releases each actor, sculpture and lighting on exit. Classic and ARAM submit field programs during loading and stage ground rings, contact shadows and depth passes before the first displayed frame.
 
 ARAM groups masonry and cliff faces by which side of the bridge can see them past the opaque deck. Each cloud puff includes its full wind range. Closed tree crowns can omit their hidden undersides in the main pass. Both shadow passes retain the full casters. Cameras outside the two field angles fall back to ordinary frustum culling.
 
-The camera snaps the directional light to texels. Rigid terrain casts into a depth cache with a one-eighth border on all four sides. A pan inside that border shifts the crop by whole texels and offsets its depth. A larger move, a change in light bounds or resolution, or a lost context invalidates the cache. Wind, moving actors and structures contribute live depth every shadowed frame. The combined map uses the same soft PCF filter throughout. Terrain tiles include offscreen casters that can shade the visible floor.
+The camera snaps the directional light to texels. Rigid terrain casts into a depth cache with a one-eighth border on all four sides. A pan inside that border shifts the crop by whole texels and offsets its depth. A larger move, a change in light bounds or resolution, or a lost context invalidates the cache. Wind, moving actors and structures contribute live depth on refresh frames. The combined map uses the same soft PCF filter throughout. Terrain tiles include offscreen casters that can shade the visible floor.
 
 Auto samples windows of at least 1.1 seconds and ignores isolated pauses over 450 ms. Two consecutive windows below 54 FPS at a 60 FPS cap lower scene resolution first. Two below 48 FPS at the middle tier can then disable shadows. A steady 30 Hz display with idle CPU time keeps the middle tier. Recovery takes at least nine windows above 57 FPS. Thresholds scale with the selected frame cap.
 
