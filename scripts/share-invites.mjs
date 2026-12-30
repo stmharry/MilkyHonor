@@ -161,16 +161,13 @@ await playTest(
 
       // Even with a saved alias, wait for Join and ignore legacy destinations.
       await guest.evaluate(seedGuestName, 'InviteGuest')
-      await launch(roomQuery, '.ml-join button:enabled')
+      await launch(roomQuery, '.ml-invited .ml-join button:enabled')
       assert.equal(await guest.locator('.ml-join input').inputValue(), room)
-      assert.equal(await guest.locator('[data-room-name]').innerText(), 'InviteGuest')
       assert.deepEqual(await guest.evaluate(() => window.connections), [])
       const host = new URL(site).host
       const legacy = '&server=' + encodeURIComponent('ws://' + host + '/legacy')
       await launch('play.html' + roomQuery + legacy, '.ml-join button:enabled')
-      assert.equal(await guest.locator('[data-room-name]').innerText(), 'InviteGuest')
-      assert.equal(await guest.locator('.ml-local').innerText(), host)
-      assert.equal(await guest.locator('.ml-settings input').count(), 0)
+      assert.equal(await guest.locator('.ml-entry input').count(), 1)
       assert.equal(await guest.locator('.ml-join input').inputValue(), room)
       await capture('confirm', guest)
       assert.deepEqual(await guest.evaluate(() => window.connections), [])

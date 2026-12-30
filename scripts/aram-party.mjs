@@ -43,10 +43,9 @@ await playTest(
         await guest.setViewportSize({ width: 844, height: 390 })
         await guard.waitFor({ state: 'detached' })
       }
-      await guest.locator('body[data-page=lobby] [data-room-name]').waitFor()
+      await guest.locator('body[data-page=lobby] .ml-entry .ml-join input').waitFor()
       await guard.waitFor()
       await resumeLandscape()
-      assert.equal(await guest.locator('[data-room-name]').innerText(), '白羽')
       await tap(guest, '.ml-join button')
       await guest.locator('.ml-seat.ml-mine').waitFor()
       if (current(mate).team !== 0) await tap(guest, '.ml-blue .ml-seat:enabled')

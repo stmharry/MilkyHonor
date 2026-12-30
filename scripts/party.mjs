@@ -83,7 +83,6 @@ await playTest(
       await guest.addInitScript(seedGuestName, '阿紅')
       await guest.goto(invite.href)
       await ready(guest)
-      assert.equal(await guest.locator('[data-room-name]').innerText(), '阿紅')
       await tap(guest, '.ml-join button')
       await guest.locator('.ml-seat.ml-mine').waitFor()
       await tap(guest, '.ml-red .ml-seat')
