@@ -1,5 +1,6 @@
 import type { GameEvent } from '../sim/types.ts'
 import type { Battle } from './battle.ts'
+import { resizeColumn } from './label-storage.ts'
 
 const MAX_COMBAT_CACHE = 4096
 const INITIAL_CAPACITY = 32
@@ -43,56 +44,20 @@ export class CombatLabels {
   private frame = 0
   private reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)')
 
-  warm() {
-    // Backing typed arrays are preallocated at INITIAL_CAPACITY.
-  }
-
-  private resizeBuffers(nextCap: number) {
-    const keep = Math.min(this.count, nextCap)
-    const id = new Float64Array(nextCap)
-    const frameOf = new Int32Array(nextCap)
-    const side = new Int8Array(nextCap)
-    const crit = new Uint8Array(nextCap)
-    const amount = new Float64Array(nextCap)
-    const dx = new Float64Array(nextCap)
-    const dy = new Float64Array(nextCap)
-    const x = new Float64Array(nextCap)
-    const y = new Float64Array(nextCap)
-    const half = new Float64Array(nextCap)
-    const alpha = new Float64Array(nextCap)
-    const text = new Array<string>(nextCap).fill('')
-    const color = new Array<string>(nextCap).fill('')
-    if (keep > 0) {
-      id.set(this.id.subarray(0, keep))
-      frameOf.set(this.frameOf.subarray(0, keep))
-      side.set(this.side.subarray(0, keep))
-      crit.set(this.crit.subarray(0, keep))
-      amount.set(this.amount.subarray(0, keep))
-      dx.set(this.dx.subarray(0, keep))
-      dy.set(this.dy.subarray(0, keep))
-      x.set(this.x.subarray(0, keep))
-      y.set(this.y.subarray(0, keep))
-      half.set(this.half.subarray(0, keep))
-      alpha.set(this.alpha.subarray(0, keep))
-      for (let i = 0; i < keep; i++) {
-        text[i] = this.text[i]
-        color[i] = this.color[i]
-      }
-    }
-    this.cap = nextCap
-    this.id = id
-    this.frameOf = frameOf
-    this.side = side
-    this.crit = crit
-    this.amount = amount
-    this.dx = dx
-    this.dy = dy
-    this.x = x
-    this.y = y
-    this.half = half
-    this.alpha = alpha
-    this.text = text
-    this.color = color
+  private resizeBuffers(cap: number) {
+    this.cap = cap
+    this.id = resizeColumn(this.id, cap)
+    this.frameOf = resizeColumn(this.frameOf, cap)
+    this.side = resizeColumn(this.side, cap)
+    this.crit = resizeColumn(this.crit, cap)
+    this.amount = resizeColumn(this.amount, cap)
+    this.dx = resizeColumn(this.dx, cap)
+    this.dy = resizeColumn(this.dy, cap)
+    this.x = resizeColumn(this.x, cap)
+    this.y = resizeColumn(this.y, cap)
+    this.half = resizeColumn(this.half, cap)
+    this.alpha = resizeColumn(this.alpha, cap)
+    this.text.length = this.color.length = cap
   }
 
   private clear() {

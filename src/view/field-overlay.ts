@@ -1,6 +1,7 @@
 import type { Aim } from '../bridge.ts'
 import { tr, tx } from '../i18n.ts'
 import { stature } from '../sim/augments.ts'
+import { resizeColumn } from './label-storage.ts'
 import { shutdownBounty } from '../sim/bounty.ts'
 import { visible } from '../sim/maps.ts'
 import { boss, building, champion, enemy, nameOf } from '../sim/units.ts'
@@ -39,10 +40,7 @@ const LEVEL_CACHE_SIZE = 32
 const LEVEL_TEXT = Array.from({ length: LEVEL_CACHE_SIZE }, (_, i) => String(i))
 const HAT_CACHE_SIZE = 256
 const HAT_TEXT = new Array<string>(HAT_CACHE_SIZE).fill('')
-const MAX_BOUNTY_CACHE = 32
-const bountyExtra = new Map<number, string>()
 const MAX_RECALL_TENTHS = 120
-const RECALL_EDGE_SLOTS = 64
 const INITIAL_POOL = 64
 const MAX_RETAINED_POOL = 256
 
@@ -61,13 +59,7 @@ function bountyText(gold: number) {
   if (gold === 120) return '+120'
   if (gold === 160) return '+160'
   if (gold === 200) return '+200'
-  let cached = bountyExtra.get(gold)
-  if (!cached) {
-    cached = '+' + gold
-    if (bountyExtra.size >= MAX_BOUNTY_CACHE) bountyExtra.clear()
-    bountyExtra.set(gold, cached)
-  }
-  return cached
+  return '+' + gold
 }
 
 function hidden(arena: Arena, f: Frame, u: Unit, side: Team) {
@@ -176,9 +168,6 @@ export class Overlay {
   private recallPrefix: string
   private hiddenText: string
   private recallTenths?: string[]
-  private recallEdgeRem?: Float64Array
-  private recallEdgeText?: string[]
-  private recallEdgeCursor = 0
   private dummyHp = NaN
   private dummyText = ''
   constructor(
@@ -206,24 +195,12 @@ export class Overlay {
   private recallText(rem: number) {
     const scaled = rem * 10
     const rounded = Math.round(scaled)
-    if (rounded >= 0 && rounded <= MAX_RECALL_TENTHS && Math.abs(scaled - rounded) < 0.499999) {
-      const table = (this.recallTenths ??= new Array<string>(MAX_RECALL_TENTHS + 1).fill(''))
-      let text = table[rounded]
-      if (!text) {
-        const whole = (rounded / 10) | 0
-        text = table[rounded] = this.recallPrefix + whole + '.' + (rounded - whole * 10)
-      }
-      return text
-    }
-    const rems = (this.recallEdgeRem ??= new Float64Array(RECALL_EDGE_SLOTS).fill(NaN))
-    const texts = (this.recallEdgeText ??= new Array<string>(RECALL_EDGE_SLOTS).fill(''))
-    for (let i = 0; i < RECALL_EDGE_SLOTS; i++) {
-      if (rems[i] === rem) return texts[i]
-    }
-    const slot = this.recallEdgeCursor
-    this.recallEdgeCursor = (slot + 1) & (RECALL_EDGE_SLOTS - 1)
-    rems[slot] = rem
-    return (texts[slot] = this.recallPrefix + rem.toFixed(1))
+    // At an exact half tenth, JS toFixed rounds the binary input, which
+    // can differ from Math.round(rem * 10). Keep those cases out of the table.
+    if (rounded < 0 || rounded > MAX_RECALL_TENTHS || Math.abs(scaled - rounded) >= 0.499999)
+      return this.recallPrefix + rem.toFixed(1)
+    const table = (this.recallTenths ??= [])
+    return (table[rounded] ??= this.recallPrefix + rem.toFixed(1))
   }
   private dummyLabel(hp: number) {
     const shown = Math.ceil(hp)
@@ -333,72 +310,33 @@ export class Overlay {
   private reservedCap = INITIAL_POOL
   private reservedRects = new Float64Array(INITIAL_POOL * 4)
   private trimPools(projectedCount: number) {
-    if (this.projCap > MAX_RETAINED_POOL && projectedCount <= INITIAL_POOL) {
-      this.projCap = INITIAL_POOL
-      this.projIndex = new Int32Array(INITIAL_POOL)
-      this.projLayer = new Uint8Array(INITIAL_POOL)
-      this.projTie = new Float64Array(INITIAL_POOL)
-      this.projX = new Float64Array(INITIAL_POOL)
-      this.projY = new Float64Array(INITIAL_POOL)
-    }
-    if (this.levelCap > MAX_RETAINED_POOL) {
-      this.levelCap = INITIAL_POOL
-      this.levelX = new Float64Array(INITIAL_POOL)
-      this.levelY = new Float64Array(INITIAL_POOL)
-      this.levelNum = new Int32Array(INITIAL_POOL)
-    }
-    if (this.reservedCap > MAX_RETAINED_POOL && this.occupied <= INITIAL_POOL) {
-      this.reservedCap = INITIAL_POOL
-      this.reservedRects = new Float64Array(INITIAL_POOL * 4)
-    }
-    if (this.barPool.length > MAX_RETAINED_POOL && this.bars.length <= INITIAL_POOL) {
+    if (this.projCap > MAX_RETAINED_POOL && projectedCount <= INITIAL_POOL) this.resizeProjected(INITIAL_POOL)
+    if (this.levelCap > MAX_RETAINED_POOL && projectedCount <= INITIAL_POOL) this.resizeLevels(INITIAL_POOL)
+    if (this.reservedCap > MAX_RETAINED_POOL && this.occupied <= INITIAL_POOL) this.resizeReserved(INITIAL_POOL)
+    if (this.barPool.length > MAX_RETAINED_POOL && this.bars.length <= INITIAL_POOL)
       this.barPool.length = INITIAL_POOL
-    }
   }
-  private growProjected() {
-    const next = this.projCap * 2
-    const index = new Int32Array(next)
-    const layer = new Uint8Array(next)
-    const tie = new Float64Array(next)
-    const x = new Float64Array(next)
-    const y = new Float64Array(next)
-    index.set(this.projIndex)
-    layer.set(this.projLayer)
-    tie.set(this.projTie)
-    x.set(this.projX)
-    y.set(this.projY)
-    this.projCap = next
-    this.projIndex = index
-    this.projLayer = layer
-    this.projTie = tie
-    this.projX = x
-    this.projY = y
+  private resizeProjected(cap: number) {
+    this.projCap = cap
+    this.projIndex = resizeColumn(this.projIndex, cap)
+    this.projLayer = resizeColumn(this.projLayer, cap)
+    this.projTie = resizeColumn(this.projTie, cap)
+    this.projX = resizeColumn(this.projX, cap)
+    this.projY = resizeColumn(this.projY, cap)
   }
-  private growLevels() {
-    const next = this.levelCap * 2
-    const x = new Float64Array(next)
-    const y = new Float64Array(next)
-    const num = new Int32Array(next)
-    x.set(this.levelX)
-    y.set(this.levelY)
-    num.set(this.levelNum)
-    this.levelCap = next
-    this.levelX = x
-    this.levelY = y
-    this.levelNum = num
+  private resizeLevels(cap: number) {
+    this.levelCap = cap
+    this.levelX = resizeColumn(this.levelX, cap)
+    this.levelY = resizeColumn(this.levelY, cap)
+    this.levelNum = resizeColumn(this.levelNum, cap)
   }
-  private growReserved() {
-    const next = this.reservedCap * 2
-    const rects = new Float64Array(next * 4)
-    rects.set(this.reservedRects)
-    this.reservedCap = next
-    this.reservedRects = rects
+  private resizeReserved(cap: number) {
+    this.reservedCap = cap
+    this.reservedRects = resizeColumn(this.reservedRects, cap * 4)
   }
-  // New damage numbers can choose another path. The sticker never moves
-  // to accommodate them, including during a burst of simultaneous hits.
   private reserveSticker = (x: number, y: number, d: number) => {
     const idx = this.occupied++
-    if (idx >= this.reservedCap) this.growReserved()
+    if (idx >= this.reservedCap) this.resizeReserved(this.reservedCap * 2)
     const o = idx * 4
     const rects = this.reservedRects
     rects[o] = x
@@ -451,7 +389,7 @@ export class Overlay {
         !u.buffs.untargetable
       if (targeted) this.reticle(at)
       const tie = targeted ? targetTie : u.id
-      if (count >= this.projCap) this.growProjected()
+      if (count >= this.projCap) this.resizeProjected(this.projCap * 2)
       const projIndex = this.projIndex
       const projLayer = this.projLayer
       const projTie = this.projTie
@@ -484,6 +422,58 @@ export class Overlay {
     return count
   }
 
+  private health(
+    u: Unit, me: Unit | undefined, own: boolean, hero: boolean, large: boolean, targeted: boolean,
+    x: number, y: number, w: number, h: number,
+  ) {
+    const c = this.c
+    const size = this.size
+    const outline = '#0b1928'
+    const color = own
+      ? '#73ff9a'
+      : u.team === 2
+        ? '#ffa950'
+        : u.team === (me?.team ?? 0)
+          ? '#61ccff'
+          : '#ff5e58'
+    if (targeted) {
+      c.fillStyle = '#ffde92'
+      c.fillRect(x - 2.5, y - 2.5, w + 5, h + (hero ? 8 : 5))
+    }
+    c.fillStyle = outline
+    c.fillRect(x - 1.5, y - 1.5, w + 3, h + (hero ? 6 : 3))
+    const hp = Math.max(0, Math.min(1, u.hp / u.stats.hp))
+    c.fillStyle = '#582e32'
+    c.fillRect(x, y, w, h)
+    c.fillStyle = color
+    c.fillRect(x, y, w * hp, h)
+    if (u.shield > 0) {
+      c.fillStyle = '#fff8d3'
+      const len = Math.min(1, u.shield / u.stats.hp) * w
+      c.fillRect(x + Math.min(w - len, w * hp), y, len, h)
+    }
+    if (!hero && !large) return
+    c.fillStyle = '#081c254a'
+    for (let i = 1; i < 5; i++) c.fillRect(Math.round(x + (i * w) / 5), y, 1, h)
+    if (hero && !u.dummy) {
+      c.fillStyle = '#47b4ff'
+      c.fillRect(x, y + h + 1, w * Math.max(0, Math.min(1, u.mp / u.stats.mp)), 2.3 * size)
+      const bx = x - 7 * size
+      const by = y + h / 2 + 1
+      c.beginPath()
+      c.arc(bx, by, 9 * size, 0, tau)
+      c.fillStyle = outline
+      c.fill()
+      c.strokeStyle = own ? '#ffde92' : color
+      c.lineWidth = 1.5 * size
+      c.stroke()
+      const idx = this.levelCount++
+      if (idx >= this.levelCap) this.resizeLevels(this.levelCap * 2)
+      this.levelX[idx] = bx
+      this.levelY[idx] = by
+      this.levelNum[idx] = u.level
+    }
+  }
   private label(slot: number, u: Unit, me: Unit | undefined, f: Frame, bars?: FieldBox[]) {
     const tx = this.projX[slot]
     const ty = this.projY[slot]
@@ -508,7 +498,7 @@ export class Overlay {
     const gold = u.kind === 'hero' ? shutdownBounty(u.state.streak) : 0
     let px: number, py: number, pw: number, ph: number
     if (hero) {
-      if (this.occupied >= this.reservedCap) this.growReserved()
+      if (this.occupied >= this.reservedCap) this.resizeReserved(this.reservedCap * 2)
       const o = this.occupied * 4
       const rects = this.reservedRects
       placeChampionRect(rects, o, tx, base, w, size, gold, b.surface)
@@ -545,7 +535,7 @@ export class Overlay {
     if (x < -w || x > b.surface.width || y < 0 || y > b.surface.height + 10) return
     if (hero) this.occupied++
     else if (large) {
-      if (this.occupied >= this.reservedCap) this.growReserved()
+      if (this.occupied >= this.reservedCap) this.resizeReserved(this.reservedCap * 2)
       const o = this.occupied++ * 4
       const rects = this.reservedRects
       rects[o] = px
@@ -577,51 +567,7 @@ export class Overlay {
       } else box.hero = undefined
       bars.push(box)
     }
-    const outline = '#0b1928'
-    const color = own
-      ? '#73ff9a'
-      : u.team === 2
-        ? '#ffa950'
-        : u.team === (me?.team ?? 0)
-          ? '#61ccff'
-          : '#ff5e58'
-    if (tie === targetTie) {
-      c.fillStyle = '#ffde92'
-      c.fillRect(x - 2.5, y - 2.5, w + 5, h + (hero ? 8 : 5))
-    }
-    c.fillStyle = outline
-    c.fillRect(x - 1.5, y - 1.5, w + 3, h + (hero ? 6 : 3))
-    const hp = Math.max(0, Math.min(1, u.hp / u.stats.hp))
-    c.fillStyle = '#582e32'
-    c.fillRect(x, y, w, h)
-    c.fillStyle = color
-    c.fillRect(x, y, w * hp, h)
-    if (u.shield > 0) {
-      c.fillStyle = '#fff8d3'
-      const len = Math.min(1, u.shield / u.stats.hp) * w
-      c.fillRect(x + Math.min(w - len, w * hp), y, len, h)
-    }
-    if (!hero && !large) return
-    c.fillStyle = '#081c254a'
-    for (let i = 1; i < 5; i++) c.fillRect(Math.round(x + (i * w) / 5), y, 1, h)
-    if (hero && !u.dummy) {
-      c.fillStyle = '#47b4ff'
-      c.fillRect(x, y + h + 1, w * Math.max(0, Math.min(1, u.mp / u.stats.mp)), 2.3 * size)
-      const bx = x - 7 * size
-      const by = y + h / 2 + 1
-      c.beginPath()
-      c.arc(bx, by, 9 * size, 0, tau)
-      c.fillStyle = outline
-      c.fill()
-      c.strokeStyle = own ? '#ffde92' : color
-      c.lineWidth = 1.5 * size
-      c.stroke()
-      const idx = this.levelCount++
-      if (idx >= this.levelCap) this.growLevels()
-      this.levelX[idx] = bx
-      this.levelY[idx] = by
-      this.levelNum[idx] = u.level
-    }
+    this.health(u, me, own, hero, large, tie === targetTie, x, y, w, h)
     if (named) {
       const ready = u.buffs
       const title =
@@ -767,7 +713,6 @@ export class Overlay {
     for (let i = 0; i < INITIAL_POOL; i++) {
       this.barPool[i] ??= { x: 0, y: 0, w: 0, h: 0, owner: { id: 0, team: 0, x: 0, y: 0 }, hero: undefined }
     }
-    this.combat.warm()
     const c = this.c
     c.save()
     c.font = this.nameFont

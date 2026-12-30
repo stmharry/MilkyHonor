@@ -94,17 +94,16 @@ const colors = [0x79eaff, 0xff5753, 0x9fff86, 0xffb545, 0xffed87].map((color) =>
 // prefix each frame, so a hidden opponent cannot leave a stale ground mark.
 class GroundLayer {
   private mesh: T.InstancedMesh
-  private matrix = new T.Matrix4()
   constructor(
     private geometry: T.BufferGeometry,
     private material: T.MeshBasicMaterial,
-    private order: number,
+    private layer: 'shade' | 'ring',
   ) {
     this.mesh = this.make(96)
   }
   private make(count: number) {
     const mesh = new T.InstancedMesh(this.geometry, this.material, count)
-    mesh.renderOrder = this.order
+    mesh.renderOrder = this.layer === 'shade' ? 1 : 2
     mesh.frustumCulled = false
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     return mesh
@@ -116,10 +115,22 @@ class GroundLayer {
     }
     this.mesh.count = 0
   }
-  add(x: number, y: number, z: number, w: number, h: number, color?: T.Color) {
-    const i = this.mesh.count++
-    this.mesh.setMatrixAt(i, this.matrix.makeScale(w, 1, h).setPosition(x, y, z))
-    if (color) this.mesh.setColorAt(i, color)
+  add(p: Puppet) {
+    const { x, z } = p.group.position
+    const ring = this.layer === 'ring'
+    const extent = ring ? p.ring.radius : p.shade.extent
+    // InstancedMesh starts each slot as identity. Only these five entries
+    // change for an axis-aligned ground quad. Keep the same slot layout
+    // when a unit disappears and its successor takes over the draw index.
+    const index = this.mesh.count++
+    const matrix = this.mesh.instanceMatrix.array
+    const offset = index * 16
+    matrix[offset] = extent
+    matrix[offset + 5] = ring ? extent : extent * 0.86
+    matrix[offset + 12] = ring ? x : x + 0.08
+    matrix[offset + 13] = ring ? 0.04 : 0.025
+    matrix[offset + 14] = ring ? z : z + 0.02
+    if (ring) this.mesh.setColorAt(index, colors[p.ring.color])
   }
   end(scene: T.Scene) {
     const { mesh } = this
@@ -156,8 +167,8 @@ export class Puppets {
   private shadowGeo = new T.PlaneGeometry(2, 2).rotateX(-Math.PI / 2)
   private ringGeo = new T.RingGeometry(0.918, 1, 54).rotateX(-Math.PI / 2)
   private ringMat = new T.MeshBasicMaterial({ transparent: true, opacity: 0.91, depthWrite: false })
-  private shades = new GroundLayer(this.shadowGeo, this.shadowMat, 1)
-  private rings = new GroundLayer(this.ringGeo, this.ringMat, 2)
+  private shades = new GroundLayer(this.shadowGeo, this.shadowMat, 'shade')
+  private rings = new GroundLayer(this.ringGeo, this.ringMat, 'ring')
 
   constructor(private scene: T.Scene) {
     this.waves = new Waves(scene)
@@ -384,50 +395,54 @@ export class Puppets {
     return p
   }
 
+  // Map.forEach preserves insertion order and supports eviction in place.
+  // Reuse the visitor to avoid one iterator result per visible unit.
+  private time = 0
+  private readonly present = (p: Puppet) => {
+    if (p.frame === this.frame) {
+      // A phased-out body must also lose its fittings, shadow and ring.
+      if (p.actor && !p.actor.root.visible) return
+      if (p.actor?.accessories.length) {
+        const gear = (this.wardrobe ??= new Wardrobe())
+        for (const piece of p.actor.accessories) gear.add(p.hero!, piece)
+      }
+      if (p.group.parent === this.waves.rigs) {
+        p.group.updateMatrixWorld(true)
+        this.waves.add(batchIndex(p), p.piece!.mesh, p.team)
+      } else if (
+        p.kind === 'clone' &&
+        (p.hero === 'tea' || p.hero === 'little') &&
+        p.caster instanceof T.SkinnedMesh
+      ) {
+        const doubles = (this.doubles ??= new Mirages())
+        if (p.group.parent !== doubles.rigs) doubles.rigs.add(p.group)
+        p.group.updateMatrixWorld(true)
+        doubles.add(p.hero, p.caster, p.cover?.value)
+      } else if (p.group.parent !== this.scene) this.scene.add(p.group)
+      if (p.shade.visible) this.shades.add(p)
+      if (p.ring.visible) this.rings.add(p)
+      return
+    }
+    if (p.group.visible) {
+      p.group.visible = false
+      p.group.removeFromParent()
+    }
+    if (p.kind === 'hero') return
+    const bin = p.kind === 'clone' && p.owner ? this.echoes.get(p.owner) : this.reserve[reserveIndex(p)]
+    if (!bin && !p.actor && this.time >= p.seen && this.time - p.seen <= 2) return
+    this.active.delete(p.id)
+    if (bin && bin.length < (p.kind === 'clone' ? 9 : 6)) bin.push(p)
+    else drop(p)
+  }
+
   end(time: number) {
     this.shades.begin(this.active.size)
     this.rings.begin(this.active.size)
     this.waves.begin()
     this.doubles?.begin()
     this.wardrobe?.begin()
-    for (const p of this.active.values()) {
-      if (p.frame === this.frame) {
-        // A phased-out body must also lose its fittings, shadow and ring.
-        if (p.actor && !p.actor.root.visible) continue
-        if (p.actor?.accessories.length) {
-          const gear = (this.wardrobe ??= new Wardrobe())
-          for (const piece of p.actor.accessories) gear.add(p.hero!, piece)
-        }
-        if (p.group.parent === this.waves.rigs) {
-          p.group.updateMatrixWorld(true)
-          this.waves.add(batchIndex(p), p.piece!.mesh, p.team)
-        } else if (
-          p.kind === 'clone' &&
-          (p.hero === 'tea' || p.hero === 'little') &&
-          p.caster instanceof T.SkinnedMesh
-        ) {
-          const doubles = (this.doubles ??= new Mirages())
-          if (p.group.parent !== doubles.rigs) doubles.rigs.add(p.group)
-          p.group.updateMatrixWorld(true)
-          doubles.add(p.hero, p.caster, p.cover?.value)
-        } else if (p.group.parent !== this.scene) this.scene.add(p.group)
-        const { x, z } = p.group.position
-        const { shade, ring } = p
-        if (shade.visible) this.shades.add(x + 0.08, 0.025, z + 0.02, shade.extent, shade.extent * 0.86)
-        if (ring.visible) this.rings.add(x, 0.04, z, ring.radius, ring.radius, colors[ring.color])
-        continue
-      }
-      if (p.group.visible) {
-        p.group.visible = false
-        p.group.removeFromParent()
-      }
-      if (p.kind === 'hero') continue
-      const bin = p.kind === 'clone' && p.owner ? this.echoes.get(p.owner) : this.reserve[reserveIndex(p)]
-      if (!bin && !p.actor && time >= p.seen && time - p.seen <= 2) continue
-      this.active.delete(p.id)
-      if (bin && bin.length < (p.kind === 'clone' ? 9 : 6)) bin.push(p)
-      else drop(p)
-    }
+    this.time = time
+    this.active.forEach(this.present)
     this.shades.end(this.scene)
     this.rings.end(this.scene)
     this.waves.end()

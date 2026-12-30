@@ -58,7 +58,8 @@ export function battlePose(u: Unit, f: Frame, velocity: number, feedback?: Actio
   const sigma = h === 'sigma' && s === 2
   out.glance = 0
   if (h === 'sigma') {
-    for (const v of f.units) {
+    for (let i = 0; i < f.units.length; i++) {
+      const v = f.units[i]
       if (v.kind === 'tower' && v.hp > 0 && dist(v, u) < 4.9) {
         out.glance = 0.9
         break
@@ -462,7 +463,8 @@ export class Battle {
     let followed = me,
       reference = me
     if (!me) {
-      for (const u of f.units) {
+      for (let i = 0; i < f.units.length; i++) {
+        const u = f.units[i]
         if (!reference && u.team === 0) reference = u
         if (view?.lock && u.id === view.lock) followed = u
         if (reference && (!view?.lock || followed)) break
@@ -485,7 +487,14 @@ export class Battle {
     let count = 0
     this.actors.begin(low)
     this.hats?.begin()
-    for (const u of f.units) {
+    // All visible bodies share the same frame step. Evaluate each spring
+    // once, retaining the exact MathUtils.damp interpolation order.
+    const ownerStep = 1 - Math.exp(-33 * dt)
+    const followStep = 1 - Math.exp(-23 * dt)
+    const turnStep = 1 - Math.exp(-24 * dt)
+    const gaitStep = 1 - Math.exp(-18 * dt)
+    for (let i = 0; i < f.units.length; i++) {
+      const u = f.units[i]
       if (u.hp <= 0 || (u.x === -1 && u.z === -1)) continue
       const t = this.screen(u, 0, this.point)
       const bleed = this.ppm * (building(u) ? 6 : 3.7)
@@ -503,9 +512,9 @@ export class Battle {
         group.scale.setScalar(size)
         p.shade.extent = 1.12 * size
       }
-      const smoothing = own ? 33 : 23
       const v = group.position
-      const snap = f.time < p.seen || f.time - p.seen > 0.75 || Math.hypot(u.x - v.x, u.z - v.z) > 4
+      const dx = u.x - v.x, dz = u.z - v.z
+      const snap = f.time < p.seen || f.time - p.seen > 0.75 || dx * dx + dz * dz > 16
       if (sample) {
         // Network actors have already been interpolated or predicted. A
         // second damping pass would restart the surge after every packet.
@@ -514,15 +523,16 @@ export class Battle {
           v.z = u.z
         }
       } else {
-        v.x = snap ? u.x : T.MathUtils.damp(v.x, u.x, smoothing, dt)
-        v.z = snap ? u.z : T.MathUtils.damp(v.z, u.z, smoothing, dt)
+        const step = own ? ownerStep : followStep
+        v.x = snap ? u.x : (1 - step) * v.x + step * u.x
+        v.z = snap ? u.z : (1 - step) * v.z + step * u.z
       }
       if (u.dir.x || u.dir.z) {
         const yaw = Math.atan2(u.dir.x, u.dir.z)
         if (own || snap) root.rotation.y = yaw
         else {
           const diff = yaw - root.rotation.y
-          root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * (1 - Math.exp(-24 * dt))
+          root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * turnStep
         }
       }
       p.seen = f.time
@@ -530,7 +540,7 @@ export class Battle {
       ring.color = target ? 4 : own ? 2 : u.team === 2 ? 3 : u.team
       ring.radius = (actor ? 1.14 * size : u.r * 1.2) * (target ? 1.08 : 1)
       if (actor) {
-        p.poseSpeed = T.MathUtils.damp(p.poseSpeed, u.moving ? u.stats.speed : 0, 18, dt)
+        p.poseSpeed = (1 - gaitStep) * p.poseSpeed + gaitStep * (u.moving ? u.stats.speed : 0)
         const pose = battlePose(u, f, p.poseSpeed, own ? ages : undefined, this.pose)
         // Settle damped poses on re-entry, including short gaps in vision.
         actor.animate(p.resumed ? 2 : dt, pose)

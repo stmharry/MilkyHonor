@@ -21,8 +21,10 @@ function fixture(t: TestContext) {
   const passes: string[] = []
   const inert = { dispose() {} }
   const pass = (name: string) => ({ ...inert, warm: () => passes.push(name) })
+  const leaveBattle = t.mock.fn()
   // Run the actual upload generator and rigs without a WebGL surface or HUD.
   const battle: Battle = Object.assign(Object.create(Battle.prototype), {
+    surface: { leaveBattle },
     scene,
     actors,
     arena: arenas.aram,
@@ -37,7 +39,10 @@ function fixture(t: TestContext) {
     labels: [],
     labelPool: [],
   })
-  t.after(() => battle.dispose())
+  t.after(() => {
+    battle.dispose()
+    assert.equal(leaveBattle.mock.callCount(), 1)
+  })
   const draws = t.mock.method(UploadStage.prototype, 'draw', () => {})
   const releases = t.mock.method(UploadStage.prototype, 'dispose')
   const a = unit(1, 'hero', 0, { x: 0, z: 0 })

@@ -182,7 +182,8 @@ function lamps(clock: { value: number }) {
 // IDs on public buildings can outlast the target's visibility or life.
 // Look up both endpoints anew even on a repeated tick or spectator seek.
 function live(f: Frame, id: number) {
-  for (const u of f.units) {
+  for (let i = 0; i < f.units.length; i++) {
+    const u = f.units[i]
     if (u.id === id && u.hp > 0 && u.x >= 0 && u.z >= 0) return u
   }
 }
@@ -245,7 +246,8 @@ export class TurretResponse {
       rays = 0,
       fallen = 0,
       lights = 0
-    for (const tower of f.units) {
+    for (let i = 0; i < f.units.length; i++) {
+      const tower = f.units[i]
       if (!building(tower) || tower.x < 0 || tower.z < 0) continue
       if (tower.hp <= 0) {
         // Crystal wreckage belongs to the finale.
@@ -261,8 +263,9 @@ export class TurretResponse {
       // On TV only the team-coloured beams remain, even in a hero close-up.
       if (player && player.team !== tower.team) {
         const r = tower.stats.range + player.r
-        const distance = Math.hypot(tower.x - player.x, tower.z - player.z)
-        if (distance < r + 3.6) {
+        const dx = tower.x - player.x
+        const dz = tower.z - player.z
+        if (dx * dx + dz * dz < (r + 3.6) ** 2) {
           const covered = target && target.team === player.team && waveUnit(target)
           this.circle.setXYZW(rings++, tower.x, tower.z, r, locked ? 1 : covered ? -1 : 0)
         }
