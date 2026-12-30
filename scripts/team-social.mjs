@@ -133,18 +133,24 @@ for (const mouse of [false, true]) {
       for (const [w, h] of sizes) {
         await resize(w, h)
         await shot('host-' + w)
-        await geometry(page, tools + ':visible')
+        await geometry(page, tools)
       }
       for (const action of ['nudge', 'shuffle', 'transfer', 'kick']) {
         const seat = ['transfer', 'kick'].includes(action) ? 'seat1' : null
-        const selector = `[data-host-action="${action}"]` + (seat ? `[data-host-seat="${seat}"]` : '')
-        await tap(selector)
+        if (seat) await tap(`[data-host-seat="${seat}"]`)
+        await tap(`[data-host-action="${action}"]`)
+        if (seat) {
+          if (action === 'transfer') await shot('handoff-' + sizes.at(-1)[0])
+          await tap(`[data-host-confirm="${action}"]`)
+          await page.locator('.ml-host-dialog[open]').waitFor({ state: 'detached' })
+        }
         assert.deepEqual(await page.evaluate(() => calls.at(-1)), [action, seat])
       }
       await page.evaluate(() => demote())
       assert.equal(await page.locator(tools).count(), 0)
       await page.evaluate(() => { messages.length = 0; events.nudge() })
       assert(await page.evaluate(() => messages.some(Boolean)))
+      await page.locator('.ml-nudged').waitFor()
       await page.evaluate(() => events.kicked())
       await page.waitForFunction(() => window.exited)
       const [self, other, guest] = await page.evaluate(() => results())
@@ -170,6 +176,7 @@ for (const mouse of [false, true]) {
       const reply = await response
       assert.deepEqual(reply.request().postDataJSON(), { kind: 'request', name: 'Sprout' })
       assert(reply.ok())
+      await page.locator(friend(other) + ':disabled').waitFor()
       cloud.check()
       assert(cloud.state.outgoing.includes('Sprout'))
     },

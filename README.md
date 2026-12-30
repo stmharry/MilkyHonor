@@ -316,6 +316,13 @@ Use **Gather**, **Retreat** or a boss call to direct nearby AI teammates for 13 
 
 Allies see markers and hear cues in their own client. The opposing team cannot read your signals. The full spectator view sees both teams, and each team camera sees its own calls. The host accepts only preset IDs and the coordinates of a minimap tap. Each seat starts with four calls and recovers one every two seconds.
 
+### 隊伍協作 · Team play
+
+- 技能、召喚師技能、裝備主動技與治療可以提前 0.18 秒按，金環表示已排隊。隊友頭像的亮點代表大招已就緒。大招或召喚師技能冷卻超過 1.5 秒時，點按可通報隊友。點計分板上敵方的召喚師技能，是你判斷對方剛用過。經典 6:00、亂鬥 4:00 起，可在設定中發起投降，隊友斷線或由 AI 接管時可提早發起。
+- Tap up to 0.18 seconds early to queue a skill, spell, active item or heal. A gold ring confirms the tap. A lit dot on an ally's portrait means their ultimate is ready. With over 1.5 seconds left, tap R or Spell to tell your team the wait. Alt/Shift-click to call ready. Tap an enemy's spell on Scoreboard to **report** that they used it. The call reflects your judgment.
+- With two or more human seats on your team, open Settings or type `/ff` after 6:00 in Classic or 4:00 in ARAM. You can start early if AI takes over for a teammate. Vote within 20 seconds using the buttons or Y/N. The team can retry 90 seconds after a failed vote. The private room host can select a player to remove them or transfer control, shuffle teams before a deal or draft, and remind unready players every five seconds. On Results → Teams, give each other player one like or tap Add friend on another signed-in player.
+- 技能、召唤师技能、装备主动技与治疗可以提前 0.18 秒按，金环表示已排队。队友头像的亮点代表大招已就绪。大招或召唤师技能冷却超过 1.5 秒时，点按可通报队友。点击计分板上敌方的召唤师技能，是你判断对方刚用过。经典 6:00、乱斗 4:00 起，可在设置中发起投降，队友断线或由 AI 接管时可提早发起。
+
 ### 表情輪盤 · Overhead stickers
 
 在「設定 → 操作」從八張貼圖中選四張。先選位置，再選貼圖。點右側笑臉或按住滑向貼圖。隊友、看得見你的對手和觀眾都能看到。自動表情預設開啟，拿下一血、團滅對手或獲勝時會慶祝。
