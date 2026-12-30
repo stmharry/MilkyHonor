@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.21.0 · 2026-12-30
+
+- 電視主播能一口氣從雙殺喊到五殺，戰況逆轉也能馬上改口。搶龍、終結連殺和大亂鬥高帽都有新鋪陳，冷面笑匠和說書人也學會了在哪裡停頓。
+- TV casters can follow a double kill all the way to a penta in one rising call and react when the fight turns. Deadpan and Storyteller now change delivery mid-line for steals, shutdowns, comebacks and towering ARAM hats.
+- 电视解说能一口气从双杀喊到五杀，战况逆转也能马上改口。抢龙、终结连杀和大乱斗高帽都有新铺垫，冷面笑匠和说书人也学会了在哪儿停顿。
+
 ## 2.20.3 · 2026-12-30
 
 - 經典模式改在載入時準備戰場著色器。大螢幕降低畫質時，迷霧與血條也會跟著調整解析度。

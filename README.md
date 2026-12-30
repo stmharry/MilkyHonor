@@ -413,7 +413,7 @@ Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.en
 | `FISH_AUDIO_COHOST` | Analyst reference for every mood. Accepts a comma-separated list. Set to `off` or an empty value to disable the automatic Fish analyst. |
 | `FISH_AUDIO_COHOST_TW`, `FISH_AUDIO_COHOST_CN`, `FISH_AUDIO_COHOST_EN` | Optional co-host choices for each language. |
 
-Both casters and all rooms share the limits in one host process. Set any limit to `0` to stop new Fish calls. Each attempt counts the full text sent for synthesis, including directions, even if the request fails. Memory and disk hits and requests shared in flight use no additional quota. Counters reset on restart and are independent on each Machine.
+Both casters and all rooms share the limits in one host process. Set any limit to `0` to stop new Fish calls. Each dispatched clause uses one call slot. The byte counter includes the full text, directions and separators, even if synthesis fails. Memory and disk hits and requests shared in flight use no additional quota. Each TV steers its own uncached live fights, with up to five clauses per fight. Counters reset on restart and are independent on each Machine.
 
 When Fish cannot serve a new line, the host tries Edge, then the browser can use a system voice. Look for `[tts] Fish -> Edge` in the host logs. The host warns at most once per reason every 30 seconds. The reason identifies the exhausted limit (`budget-burst`, `budget-daily-calls` or `budget-daily-chars`) or a provider failure (`auth`, `quota`, `timeout`, `upstream` or `invalid-mp3`). Only the reason and applicable HTTP status appear.
 
@@ -523,6 +523,7 @@ npm run dev
 - `npm run measure:voice-cache` times 100 fresh-instance reads from a warm filesystem and 100 memory hits on an 18 KiB synthetic fixture. These timings exclude HTTP, provider latency, decoding and playback.
 - `npm run test:private-host` checks the container entrypoint, restricted runtime user and private data permissions in an offline Docker container. It requires a local copy of the runtime base image.
 - `npm run test:public-tv` checks invite confirmation, spectator authorization and audio playback on loopback using a local recording. It makes no speech provider calls.
+- `npm run test:steering` follows a multi-kill and a reversal through the TV audio worklet with local providers. Set `MOBILE_WEBKIT=1` for WebKit.
 - `npm run test:voice-restart` requests one real call with a fictional nickname, launches a second host process with provider access blocked and compares the MP3 and voice label. This can consume Fish quota.
 - `npm run test:voices` requests three live sample lines from the built host, verifies repeat responses and decodes non-silent MPEG audio in Chromium. This can consume Fish quota when configured. Set `TTS_LANG=tw` for one line and `TTS_PROVIDER=fish` to require Fish. Use `TTS_LANG=tw TTS_MOODS=all npm run test:voices` to check all eight deliveries, or set `TTS_MOODS=hype,calm` for two. To test Edge independently, run `FISH_AUDIO_API_KEY='' TTS_PROVIDER=edge npm run test:voices`.
 - [Engine and module contracts](docs/architecture.md), [art provenance](docs/art.md) and [release notes](CHANGELOG.md).
