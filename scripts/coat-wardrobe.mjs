@@ -1,6 +1,8 @@
 // Run against dist with node --import tsx scripts/coat-wardrobe.mjs.
 // MOBILE_WEBKIT=1 selects WebKit. HERO limits the run. SHOTS sets the PNG directory.
 import assert from 'node:assert/strict'
+import { Color } from 'three'
+import { palette } from '../src/art/coatings.ts'
 import { SIGNATURES, SKINS } from '../src/sim/types.ts'
 import { chooseField, fieldValue } from './fields.mjs'
 import { playTest } from './play-test.mjs'
@@ -15,7 +17,9 @@ const cases = {
   cat: [],
   veil: [],
 }
-const heroes = process.env.HERO ? [process.env.HERO] : Object.keys(cases)
+// Exercise the complete dog sequence without pausing for PNGs between taps.
+const guardrails = process.env.RENDER_GUARDRAILS === '1'
+const heroes = guardrails ? ['dog'] : process.env.HERO ? [process.env.HERO] : Object.keys(cases)
 const prints = SKINS.slice(SKINS.indexOf('roast'))
 assert.deepEqual(Object.values(cases).flat().sort(), [...prints].sort())
 assert(Object.hasOwn(cases, heroes[0]), 'Expected HERO from ' + Object.keys(cases).join(', '))
@@ -56,10 +60,14 @@ function observe(hero) {
     if (!blend) return
     const coat = location('uCoatKind')
     const signature = location('uSigKind')
-    if (!coat || !signature) throw Error('Sculpted body is missing coating uniforms')
+    const low = location('uCoatLow')
+    if (!coat || !signature || !low) throw Error('Sculpted body is missing coating uniforms')
     sculptures.set(program, () => {
-      if (this.getUniform(program, blend) === 1)
-        probe.draw = [this.getUniform(program, coat), this.getUniform(program, signature)]
+      if (this.getUniform(program, blend) !== 1) return
+      probe.draw = {
+        kinds: [this.getUniform(program, coat), this.getUniform(program, signature)],
+        low: Array.from(this.getUniform(program, low)),
+      }
     })
   }
   gl.useProgram = function (program) {
@@ -112,10 +120,16 @@ await playTest(
         })
         await page.waitForFunction(() => window.coats.draw, null, { timeout: 60000 })
         assert(models.has(site + 'models/showcase/' + hero + '.glb'), 'Missing sculpture for ' + hero)
-        await shot(name)
+        if (!guardrails) await shot(name)
         const { draw, ...counts } = await page.evaluate(() => window.coats)
-        assert.deepEqual(draw, [coat, signature], name + ' body uniforms')
+        assert.deepEqual(draw.kinds, [coat, signature], name + ' body uniforms')
+        if (coat === -1) {
+          const mint = new Color(palette.mint).toArray()
+          assert(mint.every((value, i) => Math.abs(draw.low[i] - value) < 0.001), name + ' mint tint')
+        }
         assert(counts.bodies > 0 && counts.compiles > 0, 'No body shader observed')
+        // Freeze the classic draw baseline before the first preview. Slot
+        // changes and returns share the same cumulative scene counters.
         warm ??= counts
         assert.deepEqual(counts, warm, name + ' compiled or linked another shader')
         assert.deepEqual(warnings, [])
@@ -140,6 +154,8 @@ await playTest(
           await capture(signature, -1, kind, signature + '-mint')
           await tap('[data-look-slot=skin]')
           await capture('classic', 0, kind, signature + '-base')
+          await tap('[data-look-slot=signature]')
+          await capture('none', 0, 0, 'return-classic')
         }
       }
       console.log(hero, warm, 'after warmup, no additional shader compiles or links')
