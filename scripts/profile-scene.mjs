@@ -49,9 +49,8 @@ function terrain() {
     if (gpu.getError() !== gpu.NO_ERROR) throw Error('Failed floor upload')
   }
   try {
-    // Use the same setting as Battle. Compact paving is a different plate
-    // on some maps and says nothing about a cold Auto upload.
-    const art = makeTerrain(fresh().arena, surface.low)
+    // Profile the requested starting quality even after an adaptive tier change.
+    const art = makeTerrain(fresh().arena, mode === 'battery')
     art.dispose()
     return result
   } finally {

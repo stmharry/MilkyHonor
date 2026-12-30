@@ -108,7 +108,7 @@ for (const mode of ['classic', 'duel'] as const)
     const arena = arenas[mode]
     const start = contexts.length
     const full = paving(arena, [])
-    const density = mode === 'classic' ? 16 : 32
+    const density = mode === 'classic' ? 23 : 32
     assert.equal(full.width, (arena.width + 2 * margin) * density)
     assert.equal(full.height, (arena.height + 2 * margin) * density)
     const cold = contexts.slice(start)
@@ -133,15 +133,15 @@ for (const mode of ['classic', 'duel'] as const)
     assert.equal(paving(structuredClone(arena), [], false), full)
     assert.equal(contexts.length, warm)
     const compact = paving(arena, [], true)
+    assert.notEqual(compact, full)
+    assert.deepEqual(contexts[warm].mask, cold[0].mask)
     if (mode === 'classic') {
-      assert.deepEqual([full.width, full.height], [2176, 2176])
-      assert.equal(compact, full)
-      assert.equal(contexts.length, warm)
+      assert.deepEqual([full.width, full.height], [3128, 3128])
+      assert.deepEqual([compact.width, compact.height], [2176, 2176])
+      assert.equal(contexts[warm].stamps, plaques)
     } else {
-      assert.notEqual(compact, full)
       assert.equal(compact.width, (arena.width + 2 * margin) * 22)
       assert.equal(compact.height, (arena.height + 2 * margin) * 22)
-      assert.deepEqual(contexts[warm].mask, cold[0].mask)
     }
     assert.equal(paving(arena, [], true), compact)
   })

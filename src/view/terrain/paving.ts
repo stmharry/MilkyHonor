@@ -15,9 +15,7 @@ export const margin=12
 // All coordinates in metres. The alpha channel carries the water mask for
 // the two moving layers of reflected light, so the surface stays at y = 0.
 export function paving(arena:Arena,islands:Circle[],compact=false) {
-  // The 136 m Classic floor bakes directly to 2176². Share it across
-  // quality tiers so switching settings never forces a repaint on rematch.
-  const density=arena.mode==='duel'?(compact?22:32):16
+  const density=arena.mode==='duel'?(compact?22:32):arena.mode==='classic'&&!compact?23:16
   return floorCanvas(arena,islands,density,()=>paint(arena,islands,density))
 }
 
