@@ -43,13 +43,16 @@ export class FogGrid {
   // Field presentation only. Keep every lit sample clear and every hidden
   // sample nonzero, so this two-cell feather can read coverage in place.
   // The minimap and tactical mask continue to use paint() directly.
+  // Report whether any sample inside the guard band holds mist.
   paintMist(f: Frame, team: Team, x: number, z: number, w: number, h: number, pixels: Uint32Array) {
     this.paint(f, team, x, z, w, h, pixels)
+    let misty = false
     // The field image includes a guard band outside the viewport.
     for (let j = 2; j < h - 2; j++) {
       const row = j * w
       for (let i = row + 2; i < row + w - 2; i++) {
         if (!pixels[i]) continue
+        misty = true
         // Eight close neighbours carry four times the weight of the
         // twelve further out. Drift the pigment only along that boundary.
         const near = coverage(pixels, i - w) + coverage(pixels, i) + coverage(pixels, i + w) - 1
@@ -69,6 +72,7 @@ export class FogGrid {
         pixels[i] = this.fringe[shade]
       }
     }
+    return misty
   }
 
   // Same samples and sight rules as lit(), visited source-first. Only cache

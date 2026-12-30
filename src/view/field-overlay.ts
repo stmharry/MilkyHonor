@@ -74,6 +74,8 @@ function hidden(arena: Arena, f: Frame, u: Unit, side: Team) {
 class Mist {
   private buffer = offscreen()
   private next = 0
+  private painted = 0
+  private misty = false
   private team?: Team
   private x = -100
   private z = -100
@@ -87,10 +89,12 @@ class Mist {
     this.grid = new FogGrid(arena)
   }
 
+  /** Replace the last frame with mist in one pass. Returns false, leaving the
+   * canvas untouched, when there is no mist and the caller only has to clear. */
   draw(c: CanvasRenderingContext2D, b: Battle, f: Frame, team: Team | 'full') {
     if (team === 'full') {
       this.team = undefined
-      return
+      return false
     }
     const { width, height } = b.surface
     const center = b.focus
@@ -101,6 +105,8 @@ class Mist {
     if (
       this.team !== team ||
       this.next <= f.time ||
+      // A replay can seek back within the same battle.
+      f.time < this.painted ||
       this.image?.width !== w ||
       this.image.height !== h ||
       Math.abs(center.x - this.x - w / 2) > 1.7 ||
@@ -116,11 +122,16 @@ class Mist {
         this.image = ctx.createImageData(w, h)
         this.pixels = new Uint32Array(this.image.data.buffer)
       }
-      this.grid.paintMist(f, team, this.x, this.z, w, h, this.pixels)
-      ctx.putImageData(this.image, 0, 0)
+      this.misty = this.grid.paintMist(f, team, this.x, this.z, w, h, this.pixels)
+      if (this.misty) ctx.putImageData(this.image, 0, 0)
+      this.painted = f.time
       this.next = f.time + (b.surface.low ? 0.25 : 0.15)
     }
+    if (!this.misty) return false
     c.save()
+    // The guard band keeps every image edge outside the canvas, so copying
+    // also erases the old labels, including where the mist is transparent.
+    c.globalCompositeOperation = 'copy'
     this.origin.x = this.x
     this.origin.z = this.z
     const start = b.screen(this.origin, 0, this.point)
@@ -128,6 +139,7 @@ class Mist {
     c.scale(b.flip, b.flip)
     c.drawImage(this.buffer.canvas, 0, 0, w * px, h * px * sin)
     c.restore()
+    return true
   }
 }
 export class Overlay {
@@ -678,7 +690,7 @@ export class Overlay {
   private resize() {
     const { b, c, canvas } = this
     const { width: w, height: h } = b.surface
-    const d = overlayRatio(w, h, devicePixelRatio, b.surface.low, b.surface.detail)
+    const d = overlayRatio(w, h, devicePixelRatio, b.surface.tier, b.surface.detail)
     const cw = Math.round(w * d),
       ch = Math.round(h * d)
     if (canvas.width !== cw || canvas.height !== ch) {
@@ -742,8 +754,8 @@ export class Overlay {
     const { b, c } = this
     const { width: w, height: h } = b.surface
     this.resize()
-    c.clearRect(0, 0, w, h)
-    this.mist.draw(c, b, f, vision)
+    // Rounding can extend the backing store past the last CSS pixel.
+    if (!this.mist.draw(c, b, f, vision)) c.clearRect(0, 0, w + 1, h + 1)
     if (me && me.hp > 0 && me.hp < me.stats.hp * 0.26) {
       c.fillStyle = this.lowHealth(w, h)
       c.fillRect(0, 0, w, h)
