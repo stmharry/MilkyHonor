@@ -249,44 +249,56 @@ test('a decoded peak ducks only opposite routine analysis and the old end event 
   await setImmediate()
   assert.deepEqual(started[0].gain.events, [
     [1, 1],
-    [0.22, 1.12],
-    [0, 1.4],
+    [10 ** (-9 / 20), 1.07],
+    [0, 1.35],
   ])
-  assert.deepEqual(started[0].stops, [1.4])
+  assert.deepEqual(started[0].stops, [1.35])
   assert.equal(started[1].at, 1)
-  started[0].onended!()
+  tick(350)
+  const stale = started[0].onended!
+  stale()
+  stale()
+  assert(started[0].disconnected && !started[1].disconnected)
+  assert.equal(requests.length, 3)
   assert.deepEqual(voice.floor, { id: 8, speaker: 'lead', index: 0 })
 })
 
 for (const identity of ['A', undefined]) {
-  test(`a peak with collapsed or missing identity (${identity}) cannot duck the first voice`, async (t) => {
-    const { voice, started, tick } = booth(t, [{ voice: 'A' }, { voice: identity }])
+  test(`a peak with collapsed or missing identity (${identity}) follows a 20 ms fade without overlap`, async (t) => {
+    const { voice, started, requests, tick } = booth(t, [{ voice: 'A' }, { voice: identity }])
     voice.speak(call(analysis), 0)
     await setImmediate()
-    voice.speak({ ...call(lead), peak: true }, 4)
+    tick(500)
+    voice.speak({ ...call(lead), id: 8, peak: true }, 4)
     await setImmediate()
-    assert.deepEqual(started[0].gain.events, [])
-    assert.equal(started.length, 1)
-    tick(3000)
+    assert.deepEqual(started[0].gain.events, [
+      [1, 0.5],
+      [0, 0.52],
+    ])
+    assert.deepEqual(started[0].stops, [0.52])
+    assert.equal(started[1].at, started[0].stops[0])
+    tick(20)
     started[0].onended!()
-    tick(150)
-    await setImmediate()
-    assert.equal(started[1].at, 3.15)
+    assert.deepEqual(voice.floor, { id: 8, speaker: 'lead', index: 0 })
+    assert.equal(requests.length, 2)
   })
 }
 
-test('an ace cancels a scheduled response and its taper without stopping the sentence', async (t) => {
-  const { voice, started, tick } = booth(t, [{ voice: 'A' }, { voice: 'B' }, { voice: 'A' }])
+test('an ace immediately cancels the scheduled reply and taper while the replacement prepares', async (t) => {
+  const { voice, started, tick, requests } = booth(t, [{ voice: 'A' }, { voice: 'B' }, { voice: 'A' }])
   voice.speak(call(lead, reply), 1)
   await setImmediate()
   voice.speak({ ...call({ ...lead, text: 'Ace!' }), id: 9 }, 4)
   assert.deepEqual(started[0].stops, [])
   assert.deepEqual(started[0].gain.events, [])
   assert.deepEqual(started[1].stops, [0])
+  assert(started[1].disconnected)
+  assert(requests[1].signal.aborted)
   started[0].onended!()
   tick(150)
   await setImmediate()
   assert.equal(voice.floor?.id, 9)
+  assert.equal(requests.length, 3)
 })
 
 for (const queued of [false, true]) {
