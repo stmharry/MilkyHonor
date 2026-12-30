@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Circle, Unit } from '../../sim/types.ts'
 import { Brush, gardenMaterials } from './grove.ts'
+import { partition, stride, type Source } from './strips.ts'
 
 export const tau = Math.PI * 2
 export function sampler(seed: number) {
@@ -23,7 +24,6 @@ function dye(tint: number) {
 
 // Flat masonry and smooth foliage share one interleaved strip. Motion
 // selects water (<0), still solids (0), wind (0..1) or brush (>=2).
-const stride = 10
 export class Batch {
   // A single growable typed array keeps the build-time heap close to
   // the size of the uploaded vertex data, even in a full classic arena.
@@ -64,74 +64,13 @@ export class Batch {
     this.tri(a, d, c, color, base, top, m, n)
     this.tri(c, b, a, color, top, base, n, m)
   }
-  static strip(material: THREE.Material, cells: Batch[]) {
-    const g = new THREE.BufferGeometry()
-    // A row is contiguous from west to east. At full detail a moving camera
-    // can draw all the intersecting cells with one range and no index buffer.
-    let length = 0
-    for (const cell of cells)
-      length +=
-        cell.count + (cell.cover?.count ?? 0) + (cell.detail?.count ?? 0) + (cell.cover?.detail?.count ?? 0)
-    const data = new Float32Array(length)
-    const spans: { start: number; end: number; bounds: THREE.Box3 }[] = []
-    let offset = 0
-    const point = new THREE.Vector3()
-    for (const cell of cells) {
-      const start = offset / stride
-      const bounds = new THREE.Box3()
-      // Adjacent essential ranges touch in pairs. Battery can draw both in
-      // a single group, and the draw range still trims the outermost cell.
-      const essential = (cell.count + (cell.cover?.count ?? 0)) / stride
-      const extra = ((cell.detail?.count ?? 0) + (cell.cover?.detail?.count ?? 0)) / stride
-      const left = spans.length % 2 === 0
-      if (essential) {
-        const base = start + (left ? extra : 0)
-        const last = g.groups.at(-1)
-        if (last && last.start + last.count === base) last.count += essential
-        else g.addGroup(base, essential, 0)
+  /** Hand over the finished triangles in draw order. */
+  *sources(): Generator<Source> {
+    for (const extra of [false, true])
+      for (const batch of [this, this.cover]) {
+        const part = extra ? batch?.detail : batch
+        if (part) yield { data: part.data, count: part.count, extra }
       }
-      const parts = left
-        ? [cell.detail, cell.cover?.detail, cell, cell.cover]
-        : [cell, cell.cover, cell.detail, cell.cover?.detail]
-      for (const part of parts) {
-        if (!part) continue
-        data.set(part.data.subarray(0, part.count), offset)
-        offset += part.count
-      }
-      if (offset === start * stride) continue
-      for (let i = start * stride; i < offset; i += stride) bounds.expandByPoint(point.fromArray(data, i))
-      // Include wind and parting, then the footprint of elevated casters
-      // projected down the field key (-23, 37, 15) to the playing surface.
-      bounds.expandByScalar(0.9)
-      bounds.min.y = Math.min(0, bounds.min.y)
-      const height = bounds.max.y - bounds.min.y
-      bounds.max.x += 0.63 * height
-      bounds.min.z -= 0.41 * height
-      spans.push({ start, end: offset / stride, bounds })
-    }
-    const buffer = new THREE.InterleavedBuffer(data, stride)
-    g.setAttribute('position', new THREE.InterleavedBufferAttribute(buffer, 3, 0))
-    g.setAttribute('color', new THREE.InterleavedBufferAttribute(buffer, 3, 3))
-    g.setAttribute('motion', new THREE.InterleavedBufferAttribute(buffer, 1, 6))
-    const a = new THREE.Vector3(),
-      b = new THREE.Vector3(),
-      c = new THREE.Vector3()
-    for (let i = 0; i < length; i += 3 * stride) {
-      if (data[i + 7] || data[i + 8] || data[i + 9]) continue
-      THREE.Triangle.getNormal(
-        a.fromArray(data, i),
-        b.fromArray(data, i + stride),
-        c.fromArray(data, i + 2 * stride),
-        point,
-      )
-      for (let j = i; j < i + 3 * stride; j += stride) point.toArray(data, j + 7)
-    }
-    g.setAttribute('normal', new THREE.InterleavedBufferAttribute(buffer, 3, 7))
-    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(g, material)
-    mesh.frustumCulled = false
-    mesh.receiveShadow = true
-    mesh.castShadow = true
-    return { mesh, spans }
   }
 }
 
@@ -922,26 +861,26 @@ export function garden(clock: { value: number }) {
   }
 
   function finish(root: THREE.Group) {
-    const strips: ReturnType<typeof Batch.strip>[] = []
     const { texture, update } = brush.finish()
     const { material, depth } = gardenMaterials(clock, texture)
-    for (const [key, cells] of rows) {
-      const columns = [...cells.keys()].sort((a, b) => a - b)
-      const strip = Batch.strip(
-        material,
-        columns.map((col) => cells.get(col)!),
-      )
-      strip.mesh.customDepthMaterial = depth
-      root.add(strip.mesh)
-      strips.push(strip)
-      rows.delete(key)
+    const sources: Source[] = []
+    for (const cells of rows.values())
+      for (const column of [...cells.keys()].sort((a, b) => a - b))
+        sources.push(...cells.get(column)!.sources())
+    rows.clear()
+    const { strips, floor } = partition(sources, material)
+    for (const { mesh } of strips) {
+      mesh.customDepthMaterial = depth
+      root.add(mesh)
     }
     const groups = [material]
     const frustum = new THREE.Frustum()
     const clip = new THREE.Matrix4()
     return {
       material,
-      detail(low: boolean, camera: THREE.Camera, units?: readonly Unit[]) {
+      // Battery has no shadow pass. Otherwise keep the tiles just outside the
+      // view that shade it, unless the caller draws the shadows separately.
+      detail(low: boolean, camera: THREE.Camera, units?: readonly Unit[], casters = !low) {
         update(units)
         camera.updateMatrixWorld()
         frustum.setFromProjectionMatrix(
@@ -949,20 +888,9 @@ export function garden(clock: { value: number }) {
         )
         let visible = 0
         for (let i = 0; i < strips.length; i++) {
-          const { mesh, spans } = strips[i]
-          let start = Infinity,
-            end = 0
-          for (let j = 0; j < spans.length; j++) {
-            const cell = spans[j]
-            if (!frustum.intersectsBox(cell.bounds)) continue
-            if (start === Infinity) start = cell.start
-            end = cell.end
-          }
-          mesh.visible = end > start
-          if (!mesh.visible) continue
+          if (!strips[i].trim(frustum, low, casters ? floor : undefined)) continue
           visible++
-          mesh.material = low ? groups : material
-          mesh.geometry.setDrawRange(start, end - start)
+          strips[i].mesh.material = low ? groups : material
         }
         return visible
       },
