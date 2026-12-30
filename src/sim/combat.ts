@@ -20,6 +20,8 @@ import { DamageLedger } from './recap.ts'
 import { STEP, alive, attackReach, boss, building, canSiege, champion, rangedAttack, refresh, unit, waveUnit } from './units.ts'
 
 const control: Status[] = ['slow', 'airborne', 'stun', 'taunt', 'fear', 'root', 'silence']
+export const CAST_LOCK = 0.14
+const allySkill = (hero: HeroId, slot: Slot) => (hero === 'egg' && slot === 2) || (hero === 'bottle' && slot === 0)
 export const buff = (u: Unit, k: Status) => u.buffs[k]?.value ?? 0
 const incapacitated = (u: Unit) => !!(u.buffs.stun || u.buffs.airborne || u.buffs.stasis)
 export const disabled = (u: Unit) => incapacitated(u) || !!u.buffs.fear
@@ -278,6 +280,30 @@ export class Combat {
     if (self.kind === 'hero') this.contexts.set(self.id, c)
     return c
   }
+  skillTarget(u: Unit, cmd: Action, hero = u.hero) {
+    if (!hero || cmd.slot === undefined || u.team === 2) return
+    const skill = heroes[hero].skills[cmd.slot]
+    const ally = allySkill(hero, cmd.slot)
+    let target = this.g.get(cmd.target ?? (cmd.aim ? undefined : u.state.lock))
+    if (
+      target &&
+      (!targetable(target) ||
+        building(target) ||
+        !visible(this.g.arena, this.g.world, u.team, target) ||
+        dist(u, target) > skill.range + target.r ||
+        (ally ? target.team !== u.team : target.team === u.team))
+    )
+      target = undefined
+    if (!target && !ally) {
+      const possible = this.context(u)
+        .enemies(u, skill.range)
+        .filter((v) => visible(this.g.arena, this.g.world, u.team as 0 | 1, v))
+      if (cmd.aim && skill.aim === 'lock') target = nearest(cmd.aim, possible)
+      else if (!cmd.aim || skill.aim === 'lock')
+        target = nearest(u, possible.filter(champion)) ?? nearest(u, possible)
+    }
+    return target
+  }
   cast(u: Unit, cmd: Action, copy?: HeroId): boolean {
     if (!u.hero || u.team === 2 || !alive(u) || cmd.slot === undefined) return false
     const hero = copy ?? u.hero,
@@ -295,29 +321,12 @@ export class Combat {
           u.cd[slot] > 0 ||
           (!free && u.mp < skill.cost) ||
           this.dashing(u) ||
-          this.now - u.lastCastAt < 0.14))
+          this.now - u.lastCastAt < CAST_LOCK))
     )
       return false
     if (skill.aim === 'dash' && u.buffs.root) return false
-    let target = this.g.get(cmd.target ?? (cmd.aim ? undefined : u.state.lock))
-    const ally = (hero === 'egg' && slot === 2) || (hero === 'bottle' && slot === 0)
-    if (
-      target &&
-      (!targetable(target) ||
-        building(target) ||
-        !visible(this.g.arena, this.g.world, u.team, target) ||
-        dist(u, target) > skill.range + target.r ||
-        (ally ? target.team !== u.team : target.team === u.team))
-    )
-      target = undefined
-    if (!target && !ally) {
-      const possible = c
-        .enemies(u, skill.range)
-        .filter((v) => visible(this.g.arena, this.g.world, u.team as 0 | 1, v))
-      if (cmd.aim && skill.aim === 'lock') target = nearest(cmd.aim, possible)
-      else if (!cmd.aim || skill.aim === 'lock')
-        target = nearest(u, possible.filter(champion)) ?? nearest(u, possible)
-    }
+    const target = this.skillTarget(u, cmd, hero)
+    const ally = allySkill(hero, slot)
     if (skill.aim === 'lock' && !target && !ally) return false
     const desired = cmd.aim ?? target ?? (ally ? u : add(u, u.dir, skill.range))
     const mark = skill.aim === 'self' ? pos(u) : toward(u, desired, skill.range)
@@ -561,8 +570,11 @@ export class Combat {
       }
     }
     if (v.kind === 'hero' && !v.dummy) {
-      if (revived) this.incoming.clear(v)
-      else this.incoming.record(v, this.now, owner, previousHp - v.hp, hit, slot)
+      if (revived) {
+        // An instant revival skips Game.down. Keep steering, but discard the previous life's edge.
+        g.orders.cancelQueued(v)
+        this.incoming.clear(v)
+      } else this.incoming.record(v, this.now, owner, previousHp - v.hp, hit, slot)
     }
     const apAtImpact = by.stats.ap
     const primary = by.kind === 'hero' && alive(by) && !fort && !hit.secondary

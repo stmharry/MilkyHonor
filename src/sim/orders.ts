@@ -1,7 +1,9 @@
 import { canShop, gatePosition, RECALL_SECONDS } from './rules.ts'
+import { BUFFER_TICKS, bufferable } from './action-buffer.ts'
 import { moveSpeed } from './motion.ts'
 import { actionLocked, disabled, targetable } from './combat.ts'
 import type { Game } from './game.ts'
+import { heroes } from './heroes.ts'
 import { buy, sell, swap, useItem, items } from './items.ts'
 import { syncSurvivalGear } from './items/survival.ts'
 import { visible, waypoint } from './maps.ts'
@@ -9,7 +11,8 @@ import { add, clamp, dir, dist, len, nearest, norm, pos, toward } from './math.t
 import type { Action, Input, Unit, Vec } from './types.ts'
 import { STEP, acquisitionRange, alive, attackReach, building, canSiege, champion, discount, refresh, waveUnit } from './units.ts'
 
-type Order = { stick?: Vec; go?: Vec; aim?: number; until?: number; next?: Vec; pathAt?: number }
+type Pending = { action: Action; through: number; item?: string }
+type Order = { stick?: Vec; go?: Vec; aim?: number; until?: number; next?: Vec; pathAt?: number; pending?: Pending }
 const valid = (a: Vec | undefined) => a && Number.isFinite(a.x) && Number.isFinite(a.z)
 
 export class Orders {
@@ -29,6 +32,42 @@ export class Orders {
     if (!this.control.has(u.id)) this.control.set(u.id, {})
     return this.control.get(u.id)!
   }
+  queued(u: Unit): Action | undefined {
+    return this.control.get(u.id)?.pending?.action
+  }
+  cancelQueued(u: Unit) {
+    const o = this.control.get(u.id)
+    if (o) o.pending = undefined
+  }
+  private waiting(u: Unit, a: Action) {
+    const { combat, practice, world } = this.g
+    return bufferable(u, a, world.time, combat.dashing(u), practice?.zeroCd && practice.hero === u)
+  }
+  // Pin an automatic lock once. An invalidated target must never fall back to
+  // a different enemy or patient while waiting for the input window to open.
+  private trackTarget(u: Unit, a: Action) {
+    let target: Unit | undefined
+    if (a.type === 'skill' && a.slot !== undefined && u.hero) {
+      const skill = heroes[u.hero].skills[a.slot]
+      if (!a.target && skill.aim !== 'lock') return true
+      target = this.g.combat.skillTarget(u, a)
+      if (target?.team === u.team && (target.kind !== 'hero' || dist(u, target) > skill.range)) return false
+    } else if (a.type === 'spell' && u.spell === 'smite') target = this.smiteTarget(u, a)
+    else return true
+    if (!target || (a.target && a.target !== target.id)) return false
+    if (!a.target) a.target = target.id
+    return true
+  }
+  private release(u: Unit, o: Order, pending: Pending) {
+    const { action, through, item } = pending
+    const tick = this.g.world.tick
+    if (tick > through || !alive(u) || u.bot || (item && !u.items.includes(item)) || !this.trackTarget(u, action)) {
+      o.pending = undefined
+    } else if (!this.waiting(u, action)) {
+      o.pending = undefined
+      this.execute(u, o, action)
+    } else if (tick === through) o.pending = undefined
+  }
   input(u: Unit, cmd: Input) {
     const g = this.g,
       o = this.order(u),
@@ -44,6 +83,7 @@ export class Orders {
         ? swap(u, a.index!, a.from!, item, discount(g.world, u.team))
         : buy(u, item, discount(g.world, u.team))
       if (accepted) {
+        if (o.pending?.item && !u.items.includes(o.pending.item)) o.pending = undefined
         syncSurvivalGear(u)
         refresh(u)
         g.event('buy', u, u, { tag: item, amount: sale ? -1 : 1 })
@@ -80,6 +120,22 @@ export class Orders {
         v && v.team !== u.team && targetable(v) && visible(g.arena, g.world, u.team, v) ? v.id : 0
       return
     }
+    if (!u.bot && (a.type === 'skill' || a.type === 'spell' || a.type === 'active' || a.type === 'heal')) {
+      o.pending = undefined
+      if (this.waiting(u, a)) {
+        const action = { ...a }
+        if (a.aim) action.aim = Object.freeze(pos(a.aim))
+        if (this.trackTarget(u, action)) {
+          const item = a.type === 'active' ? u.items.find((id) => items[id]?.active) : undefined
+          o.pending = { action: Object.freeze(action), through: g.world.tick + BUFFER_TICKS, item }
+        }
+        return
+      }
+    }
+    this.execute(u, o, a)
+  }
+  private execute(u: Unit, o: Order, a: Action) {
+    const g = this.g
     if (a.type === 'spell' && u.spell === 'cleanse' && !u.buffs.stasis) {
       this.summon(u, a)
       return
@@ -126,6 +182,19 @@ export class Orders {
         .sort((x, y) => x.hp - y.hp || dist(u, x) - dist(u, y))[0]
     return nearest(u, list.filter(champion)) ?? nearest(u, list)
   }
+  private smiteTarget(u: Unit, a: Action) {
+    const g = this.g,
+      c = g.combat.context(u)
+    const mobs = c
+      .enemies(u, 5)
+      .filter((v) => v.team === 2 && visible(g.arena, g.world, u.team as 0 | 1, v))
+    return mobs.find((v) => v.id === a.target) ??
+      nearest(a.aim ?? u, mobs) ??
+      nearest(
+        u,
+        c.enemies(u, 4).filter((v) => champion(v) && visible(g.arena, g.world, u.team as 0 | 1, v)),
+      )
+  }
   private summon(u: Unit, a: Action) {
     if (u.spellCd > 0 || u.team === 2) return
     const g = this.g,
@@ -140,16 +209,7 @@ export class Orders {
         u.spellCd = 45
         break
       case 'smite': {
-        const mobs = c
-          .enemies(u, 5)
-          .filter((v) => v.team === 2 && visible(g.arena, g.world, u.team as 0 | 1, v))
-        const target =
-          mobs.find((v) => v.id === a.target) ??
-          nearest(a.aim ?? u, mobs) ??
-          nearest(
-            u,
-            c.enemies(u, 4).filter((v) => champion(v) && visible(g.arena, g.world, u.team as 0 | 1, v)),
-          )
+        const target = this.smiteTarget(u, a)
         if (!target) return
         c.damage(target, target.team === 2 ? 620 + u.level * 55 : 80 + u.level * 5, {
           type: 'true',
@@ -218,11 +278,13 @@ export class Orders {
     u.moving = dist(at, u) > 0.001
   }
   tick(u: Unit) {
+    const current = this.control.get(u.id)
+    if (current?.pending) this.release(u, current, current.pending)
     if (u.buffs.fear) return this.flee(u)
     if (!alive(u) || u.team === 2 || disabled(u) || this.g.combat.dashing(u)) return
     const g = this.g,
       w = g.world,
-      o = this.order(u)
+      o = current ?? this.order(u)
     if (u.recallUntil > 0) {
       if (u.recallUntil <= w.time) {
         this.clear(u)
