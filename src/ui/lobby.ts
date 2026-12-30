@@ -33,6 +33,7 @@ import {
 import { joinLink, shareInvite } from './lobby/share.ts'
 import { words, type Label } from './lobby/words.ts'
 import { canChoose, canStart, chooseHero, partyRules, validParty } from './lobby/party.ts'
+import { hostTool, manageSeat, waitingForReady } from './lobby/host.ts'
 import './lobby.css'
 import './lobby/party.css'
 import './lobby/aram.css'
@@ -40,6 +41,7 @@ import './lobby/matched.css'
 import './prestige/rooms.css'
 import './draft-mastery.css'
 import './lobby/social.css'
+import './lobby/host.css'
 
 type Connection = Parameters<RoomEvents['status']>[0]
 type Request = 'create' | 'join'
@@ -94,6 +96,10 @@ export class Lobby {
   private timer?: number
   private countdown?: number
   private deadline = 0
+  private management?: ReturnType<typeof manageSeat>
+  private nudgeUntil = 0
+  private nudgeTimer?: number
+  private pulseTimer?: number
   private room?: Room
   private editing?: Look & { hero: HeroId }
   private key = ''
@@ -160,6 +166,12 @@ export class Lobby {
   private disconnect() {
     this.clearDraftChoice()
     this.closeLook()
+    this.management?.dialog.close()
+    this.management = undefined
+    this.nudgeUntil = 0
+    window.clearTimeout(this.nudgeTimer)
+    window.clearTimeout(this.pulseTimer)
+    this.pulseTimer = undefined
     window.clearTimeout(this.timer)
     window.clearTimeout(this.countdown)
     window.clearTimeout(this.refresh)
@@ -272,6 +284,28 @@ export class Lobby {
     }
     const events: RoomEvents = {
       waitForScene: true,
+      kicked: () => {
+        if (this.client !== client || returning?.matched || this.room?.queue) return
+        // The server already released the seat. Don't send a second leave.
+        this.room = undefined
+        this.dispose()
+        this.options.exit()
+        this.options.toast(tx(this.options.lang, '房主已將你移出房間。', 'The host removed you from the room.', '房主已将你移出房间。'))
+      },
+      nudge: () => {
+        const room = this.room
+        const me = room?.members.find((m) => m.key === this.key)
+        if (this.client !== client || this.status !== 'open' || !room || !me || !waitingForReady(room, me)) return
+        this.options.chime?.()
+        this.options.toast(tx(this.options.lang, '房主提醒你準備。', 'The host asks you to ready up.', '房主提醒你准备。'))
+        const ready = '[data-room-action="ready"]'
+        this.root.querySelector(ready)?.classList.add('ml-nudged')
+        window.clearTimeout(this.pulseTimer)
+        this.pulseTimer = window.setTimeout(() => {
+          this.pulseTimer = undefined
+          this.root.querySelector(ready)?.classList.remove('ml-nudged')
+        }, 2400)
+      },
       status: (status) => {
         if (this.client !== client) return
         if (status === 'closed') return failed('offline')
@@ -342,6 +376,12 @@ export class Lobby {
           if (!this.discovery && !this.lan) void this.discover()
         }
         const me = room.members.find((m) => m.key === key)!
+        if (this.pulseTimer !== undefined && !waitingForReady(room, me)) {
+          window.clearTimeout(this.pulseTimer)
+          this.pulseTimer = undefined
+        }
+        const moved = room.mode === 'classic' && !room.queue && room.phase === 'lobby' && !room.draft &&
+          me.connected && !me.pending && !me.ready && this.room?.members.some((m) => m.key === key && m.lane !== me.lane)
         const previous = this.room?.draft
         if (this.selectedHero && (
           room.round !== this.room?.round || key !== this.key ||
@@ -383,6 +423,10 @@ export class Lobby {
           // Refresh local equipment after a map switch or a reassigned hero or lane.
           hand = undefined
           this.pick(me, {})
+        } else if (moved) {
+          // A shuffle can change the lane. A manual move already sent the correct preset.
+          const { build } = this.options.loadout(me.hero, room.mode, me.lane)
+          if (build.length !== me.build?.length || build.some((id, i) => me.build?.[i] !== id)) this.pick(me, {})
         }
         this.render()
       },
@@ -750,6 +794,62 @@ export class Lobby {
     parent.append(open)
   }
 
+  private canManage(room: Room) {
+    return this.room === room && !room.queue && room.phase === 'lobby' && room.host === this.key &&
+      this.status === 'open' && !!this.client?.host && room.members.some((m) => m.key === this.key && m.connected && !m.pending)
+  }
+
+  private manage(room: Room, seat: Member, position: string) {
+    if (!this.canManage(room) || this.management?.dialog.open || seat.key === this.key) return
+    const panel = manageSeat(this.options.lang, seat, position, (action) => {
+      const current = this.room
+      const target = current?.members.find((m) => m.key === seat.key)
+      if (!current || !this.canManage(current) || !target || target.key === this.key) return
+      if (action === 'transfer' && (!target.connected || target.pending)) return
+      this.client?.host?.(action, target.key)
+    })
+    this.management = panel
+    panel.dialog.addEventListener('close', () => {
+      if (this.management !== panel) return
+      this.management = undefined
+      // The browser can only restore focus if the original opener is still mounted.
+      const seats = this.root.querySelectorAll<HTMLButtonElement>('[data-host-seat]')
+      const back = [...seats].find((b) => b.dataset.hostSeat === seat.key)
+      back?.focus({ preventScroll: true })
+    }, { once: true })
+  }
+
+  private hostTools(room: Room, bar: HTMLElement) {
+    if (!this.canManage(room) || room.draft) return
+    if (!room.aram) {
+      const shuffle = hostTool(this.options.lang, 'shuffle', () => {
+        if (this.canManage(room) && !shuffle.disabled) this.client?.host?.('shuffle')
+      })
+      shuffle.disabled = room.members.length < 2 || room.members.some((m) => !m.connected || m.pending)
+      bar.append(shuffle)
+    }
+    const nudge = hostTool(this.options.lang, 'nudge', () => {
+      if (!this.canManage(room) || nudge.disabled || performance.now() < this.nudgeUntil) return
+      this.nudgeUntil = performance.now() + 5000
+      tick()
+      this.client?.host?.('nudge')
+    })
+    // Keep the deadline through room updates. Only patch this button while it counts down.
+    const tick = () => {
+      const ms = this.nudgeUntil - performance.now()
+      nudge.disabled = ms > 0 || !room.members.some((m) => waitingForReady(room, m))
+      if (ms <= 0) {
+        delete nudge.dataset.cooldown
+        return
+      }
+      const seconds = Math.ceil(ms / 1000)
+      nudge.dataset.cooldown = seconds + 's'
+      this.nudgeTimer = window.setTimeout(tick, Math.ceil(ms - (seconds - 1) * 1000))
+    }
+    tick()
+    bar.append(nudge)
+  }
+
   private settings(room: Room, host: boolean) {
     const t = this.t
     const { lang } = this.options
@@ -805,6 +905,7 @@ export class Lobby {
       swap.dataset.swap = ''
       bar.append(swap)
     }
+    this.hostTools(room, bar)
     return el('div', 'ml-party', el('div', 'ml-summary', round, bonus), bar)
   }
 
@@ -899,15 +1000,31 @@ export class Lobby {
       b.classList.toggle('ml-away', !!member && !member.connected)
       b.classList.toggle('ml-pending', !!member?.pending)
       b.classList.toggle('ml-acting', !!active)
+      const manage = member && member !== me && this.canManage(room)
+      if (!outfit && !manage) {
+        panel.append(b)
+        continue
+      }
+      // Keep occupied seats unavailable for picking. The portrait can still inspect a look.
+      b.setAttribute('aria-hidden', 'true')
+      const wrap = el('div', outfit ? 'ml-outfit' : '', b)
       if (outfit) {
         const pieces = lookItems(outfit).map((item) => tr(this.options.lang, lookNames[item]))
         const description = [tr(this.options.lang, heroes[outfit.hero].name), ...pieces].join(' · ')
-        // Occupied seats remain disabled for seat selection. Tap anywhere to read the outfit.
         const preview = button('ml-inspect', [...title, t('look'), ...pieces].join(' · '),
           () => this.options.toast(description))
-        b.setAttribute('aria-hidden', 'true')
-        panel.append(el('div', 'ml-outfit', b, preview))
-      } else panel.append(b)
+        wrap.append(preview)
+      }
+      if (manage) {
+        const label = tx(this.options.lang, '管理玩家', 'Manage player')
+        const open = button('ml-manage', [label, ...title].join(' · '),
+          () => this.manage(room, member, t(side) + ' · ' + position))
+        open.dataset.hostSeat = member.key
+        open.setAttribute('aria-haspopup', 'dialog')
+        wrap.classList.add('ml-managed')
+        wrap.append(open)
+      }
+      panel.append(wrap)
     }
     return panel
   }
@@ -1382,6 +1499,7 @@ export class Lobby {
       if (host && deal) action.dataset.aramDeal = ''
       action.dataset.roomAction = host ? 'start' : me.ready ? 'unready' : 'ready'
       action.disabled = busy || (host && !canStart(room))
+      if (!busy && !host && !me.ready && this.pulseTimer !== undefined) action.classList.add('ml-nudged')
       footer.append(action)
     }
     if (this.link) {
@@ -1439,6 +1557,12 @@ export class Lobby {
   private render() {
     if (this.disposed) return
     window.clearTimeout(this.countdown)
+    window.clearTimeout(this.nudgeTimer)
+    if (this.management?.dialog.open) {
+      const target = this.room && this.canManage(this.room)
+        ? this.room.members.find((m) => m.key === this.management?.key) : undefined
+      this.management.update(target)
+    }
     const member = this.room?.members.find((m) => m.key === this.key)
     const previous = this.root.contains(document.activeElement) ? document.activeElement : null
     const oldHand = this.root.querySelector<HTMLElement>('[data-aram-hero]')?.dataset.aramHero
@@ -1455,7 +1579,8 @@ export class Lobby {
       this.link.select()
     } else if (previous instanceof HTMLButtonElement) {
       let next = [...panel.querySelectorAll('button')].find((b) =>
-        previous.name ? b.name === previous.name : b.title === previous.title)
+        previous.dataset.hostSeat ? b.dataset.hostSeat === previous.dataset.hostSeat :
+          previous.name ? b.name === previous.name : b.title === previous.title)
       const handAction = 'aramReroll' in previous.dataset || 'aramBench' in previous.dataset
       if (handAction && oldHand && oldHand !== member?.hero) {
         const reroll = 'aramReroll' in previous.dataset && this.room?.aram?.dice
