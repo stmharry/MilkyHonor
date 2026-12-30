@@ -88,6 +88,7 @@ function device(t: TestContext, sampleRate = 48000) {
     target?: AudioNode
     disconnected = false
     closed = false
+    messages: unknown[] = []
     processor!: Processor
     onprocessorerror?: () => void
     port = {
@@ -99,7 +100,10 @@ function device(t: TestContext, sampleRate = 48000) {
     constructor(_: AudioContext, name: string, options: AudioWorkletNodeOptions) {
       assert.equal(options.numberOfInputs, 0)
       assert.deepEqual(options.outputChannelCount, [1])
-      const postMessage = (data: unknown) => this.port.onmessage?.({ data })
+      const postMessage = (data: unknown) => {
+        this.messages.push(data)
+        this.port.onmessage?.({ data })
+      }
       // Execute the shipped processor and transfer real buffers without a browser or hardware.
       runInNewContext(source, {
         Float32Array,
@@ -148,6 +152,11 @@ function device(t: TestContext, sampleRate = 48000) {
   t.after(() => {
     Reflect.deleteProperty(globalThis, 'document')
     Reflect.deleteProperty(globalThis, 'window')
+    assert(decoders.every((decoder) => decoder.closed), 'all decoders closed')
+    assert(
+      nodes.every((node) => node.closed && node.disconnected && !node.port.onmessage),
+      'all worklets released',
+    )
   })
   const take = (skip = 312) => {
     const cancel = t.mock.fn()
@@ -158,7 +167,7 @@ function device(t: TestContext, sampleRate = 48000) {
     }
     return { output, cancel, ended, send, decoder: decoders.at(-1)!, node: nodes.at(-1)! }
   }
-  return { take, window, document, context, modules, audio }
+  return { take, window, document, context, modules, audio, nodes }
 }
 
 test('raw Opus and the static worklet are probed once per context for Pages and LAN', async (t) => {
@@ -182,7 +191,23 @@ test('raw Opus and the static worklet are probed once per context for Pages and 
   assert.equal(await LiveOutput.prepare({ ...context }), false)
 })
 
-test('ready counts decoded PCM after pre-skip, seal waits for flush and end waits for drain', async (t) => {
+test('a stalled worklet probe times out once per context', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { context } = device(t)
+  const load = t.mock.method(context.audioWorklet, 'addModule', () => new Promise<void>(() => {}))
+  const result = LiveOutput.prepare(context)
+  const settled = t.mock.fn()
+  void result.then(settled)
+  t.mock.timers.tick(949)
+  await Promise.resolve()
+  assert.equal(settled.mock.callCount(), 0)
+  t.mock.timers.tick(1)
+  assert.equal(await result, false)
+  assert.equal(await LiveOutput.prepare(context), false)
+  assert.equal(load.mock.callCount(), 1)
+})
+
+test('ready counts one decoded packet after pre-skip, seal waits for flush and end waits for drain', async (t) => {
   const { output, node, decoder, send, ended, cancel } = device(t).take()
   const sealed = (output.onSealed = t.mock.fn(() => {}))
   const ready = t.mock.fn()
@@ -198,32 +223,56 @@ test('ready counts decoded PCM after pre-skip, seal waits for flush and end wait
     ],
   )
   decoder.emit(new Frame(0, 200))
-  decoder.emit(new Frame(200, 1720))
+  decoder.emit(new Frame(200, 759))
   await Promise.resolve()
   assert.equal(ready.mock.callCount(), 0)
-  assert.equal(output.bufferedSamples, 1608)
-  decoder.emit(new Frame(1920))
+  assert.equal(output.bufferedSamples, 647)
+  decoder.emit(new Frame(959, 1))
   await output.ready
   assert.equal(ready.mock.callCount(), 1)
-  assert.equal(output.bufferedSamples, 2568)
+  assert.equal(output.bufferedSamples, 648)
+  assert.equal(output.playLength, Infinity)
   assert.equal(node.target, undefined)
   output.start(channel, 13 / 48000, ended)
   assert.equal(node.target, channel)
+  const first = node.render(14)
+  assert(first.slice(0, 13).every((v) => !v))
+  assert.equal(first[13], 312)
+  decoder.emit(new Frame(960, 1920))
   output.finish()
   assert.equal(output.duration, Infinity)
   await Promise.resolve()
   assert(decoder.closed)
   assert.equal(output.duration, 2568 / 48000)
   assert.equal(sealed.mock.callCount(), 1)
-  const out = node.render(13 + 2567)
-  assert(out.slice(0, 13).every((v) => !v))
-  assert(out.slice(13).every((v, i) => v === 312 + i))
+  assert(node.render(2566).every((v, i) => v === 313 + i))
   assert.equal(ended.mock.callCount(), 0)
   assert.deepEqual(node.render(3), Float32Array.of(2879, 0, 0))
   assert.equal(ended.mock.callCount(), 1)
   assert.equal(cancel.mock.callCount(), 0)
   assert.equal(output.bufferedSamples, 0)
+  assert.equal(output.playedSamples, 2568)
   assert(node.closed && node.disconnected)
+})
+
+test('a scheduled start or empty packet boundary alone does not trigger conservative buffering', async (t) => {
+  const { take, context } = device(t)
+  for (const skip of [0, 312, 959]) {
+    const { output, send, node, ended } = take(skip)
+    send(1)
+    await output.ready
+    output.start(channel, context.currentTime + 256 / 48000, ended)
+    assert(node.render(256).every((v) => !v))
+    assert.equal(output.playedSamples, 0)
+    assert.equal(output.bufferedSamples, 960 - skip)
+    assert(node.render(960 - skip).every((v, i) => v === skip + i))
+    assert.equal(output.playedSamples, 960 - skip)
+    output.finish()
+    await Promise.resolve()
+    node.render(128)
+    assert.equal(ended.mock.callCount(), 1)
+    assert(!node.messages.includes('starved'))
+  }
 })
 
 for (const rate of [44100, 96000]) {
@@ -240,6 +289,7 @@ for (const rate of [44100, 96000]) {
     assert.equal(ended.mock.callCount(), 0)
     assert(node.render(1)[0] > 958)
     assert.equal(ended.mock.callCount(), 1)
+    assert.equal(output.playedSamples, 648)
   })
 }
 
@@ -266,26 +316,94 @@ test('a burst waits compressed at the high watermark and refills safely across r
   assert.equal(ended.mock.callCount(), 1)
 })
 
-test('underrun outputs silence until rebuffer or seal without skipping a sample', async (t) => {
-  const { output, node, send, ended } = device(t).take()
-  send(3)
+test('underrun resumes on the same worklet after two full packets or seal without losing PCM', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { take, nodes } = device(t)
+  const { output, node, send, ended } = take()
+  send(1)
   await output.ready
   output.start(channel, 0, ended)
-  assert.equal(node.render(2568)[2567], 2879)
-  assert.equal(output.bufferedSamples, 0)
+  assert.equal(node.render(648)[647], 959)
   assert(node.render(512).every((v) => !v))
+  assert.equal(output.playedSamples, 648)
   assert.equal(output.bufferedSamples, 0)
   send(1)
+  t.mock.timers.tick(30_000)
   assert(node.render(512).every((v) => !v))
+  assert.equal(node.messages.filter((v) => v === 'starved').length, 1)
+  assert.equal(output.playedSamples, 648)
+  assert.equal(output.bufferedSamples, 960)
   send(1)
-  assert.equal(node.render(1920)[0], 2880)
+  assert(node.render(1920).every((v, i) => v === 960 + i))
+  assert.equal(output.playedSamples, 2568)
   node.render(128)
   assert.equal(ended.mock.callCount(), 0)
   send(1)
   output.finish()
   await Promise.resolve()
-  assert.equal(node.render(960)[0], 4800)
+  assert(node.render(960).every((v, i) => v === 2880 + i))
+  assert.equal(output.playedSamples, 3528)
   assert.equal(ended.mock.callCount(), 1)
+  assert.equal(nodes.length, 1)
+})
+
+test('only a starved context starts later takes at two packets minus their own pre-skip', async (t) => {
+  const { take, context } = device(t)
+  const first = take()
+  first.send(1)
+  await first.output.ready
+  first.output.start(channel, 0, first.ended)
+  first.node.render(768)
+  first.output.stop()
+  first.node.render(128)
+  assert.equal(first.ended.mock.callCount(), 1)
+
+  const next = take(120)
+  next.send(1)
+  await Promise.resolve()
+  assert.throws(() => next.output.start(channel, context.currentTime, next.ended))
+  next.send(1)
+  await next.output.ready
+  assert.equal(next.output.bufferedSamples, 1800)
+  next.output.start(channel, context.currentTime, next.ended)
+  assert.equal(next.node.render(1)[0], 120)
+  next.output.finish()
+  await Promise.resolve()
+  next.node.render(1799)
+  assert.equal(next.ended.mock.callCount(), 1)
+
+  const short = take()
+  short.send(1)
+  assert.throws(() => short.output.start(channel, context.currentTime, short.ended))
+  short.output.finish()
+  await short.output.ready
+  short.output.start(channel, context.currentTime, short.ended)
+  assert.equal(short.node.render(648)[647], 959)
+  assert.equal(short.ended.mock.callCount(), 1)
+
+  const other = device(t).take()
+  other.send(1)
+  await other.output.ready
+  other.output.stop()
+})
+
+test('the v1 worklet sends legacy clients only numeric progress and ended during starvation', (t) => {
+  const { window, context } = device(t)
+  const node = new window.AudioWorkletNode(context, 'booth-pcm-v1', {
+    numberOfInputs: 0,
+    outputChannelCount: [1],
+    processorOptions: { capacity: 144000, prebuffer: 1920 },
+  })
+  node.port.postMessage(new Float32Array(1920).fill(1))
+  node.port.postMessage({ start: 0 })
+  assert.equal(node.render(2048)[1919], 1)
+  assert.equal(node.messages.at(-1), 1920)
+  assert(node.messages.every((v) => typeof v === 'number'))
+  node.port.postMessage('seal')
+  node.render(128)
+  assert.equal(node.messages.at(-1), 'ended')
+  node.port.close()
+  node.disconnect()
 })
 
 test('cancellation during flush rejects even a late await and leaves the next voice alone', async (t) => {
@@ -294,6 +412,7 @@ test('cancellation during flush rejects even a late await and leaves the next vo
   const stale = first.node.port.onmessage!
   const sealed = t.mock.fn(() => {})
   first.output.onSealed = sealed
+  first.decoder.auto = false
   first.send(1)
   first.output.finish()
   first.output.stop()
@@ -324,6 +443,7 @@ test('empty, failed, broken decoder and processor takes release before playback'
     if (cause === 'empty') output.finish()
     if (cause === 'network') output.fail()
     if (cause === 'flush') {
+      decoder.auto = false
       send(1)
       t.mock.method(decoder, 'flush', async () => {
         throw Error()
@@ -385,6 +505,7 @@ test('a decoder error during speech aborts upstream now and ends after 15 ms of 
 })
 
 test('a peak interruption keeps the original voice until the scheduled audio frame', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const { take, context } = device(t, 44100)
   const { output, node, decoder, send, ended, cancel } = take()
   send(40)
@@ -394,11 +515,38 @@ test('a peak interruption keeps the original voice until the scheduled audio fra
   output.stop(context.currentTime + 0.4)
   assert(decoder.closed)
   assert.equal(cancel.mock.callCount(), 1)
+  t.mock.timers.tick(1000)
   assert(node.render(17639).every((v) => v > 0))
   assert.equal(ended.mock.callCount(), 0)
   assert(node.render(1)[0] > 0)
   assert.equal(ended.mock.callCount(), 1)
+  assert.equal(output.playedSamples, Math.floor(((320 + 17640) * 48000) / 44100))
+  assert.equal(output.bufferedSamples, 0)
   assert(node.closed && node.disconnected)
+})
+
+test('an interruption while rebuffering aborts upstream and fades the single packet already queued', async (t) => {
+  const { take, context } = device(t)
+  const { output, node, decoder, send, ended, cancel } = take()
+  send(1)
+  await output.ready
+  output.start(channel, 0, ended)
+  node.render(768)
+  send(1)
+  assert(node.render(128).every((v) => !v))
+  output.stop(context.currentTime + 0.35)
+  assert(decoder.closed)
+  assert.equal(cancel.mock.callCount(), 1)
+  send(2)
+  assert.equal(output.bufferedSamples, 960)
+  const tail = node.render(959)
+  assert.equal(tail[0], 960)
+  assert.equal(tail[600], 780)
+  assert.equal(ended.mock.callCount(), 0)
+  assert(node.render(1)[0] > 0)
+  assert.equal(ended.mock.callCount(), 1)
+  assert.equal(output.playedSamples, 1608)
+  assert.equal(cancel.mock.callCount(), 1)
 })
 
 test('silence shortens a pending peak interruption to one 15 ms fade', async (t) => {
@@ -416,6 +564,7 @@ test('silence shortens a pending peak interruption to one 15 ms fade', async (t)
   assert.equal(ended.mock.callCount(), 0)
   assert(node.render(1)[0] > 0)
   assert.equal(ended.mock.callCount(), 1)
+  assert.equal(output.playedSamples, 256 + 720)
 })
 
 test('a failed take with less than 15 ms left fades within its available samples', async (t) => {

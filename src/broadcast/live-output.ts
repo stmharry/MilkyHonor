@@ -1,7 +1,7 @@
 import { MAX_PACKETS, SAMPLES_PER_PACKET as packetSamples } from './live-packet.ts'
 
 const rate = 48000
-const prebuffer = 2 * packetSamples
+const rebuffer = 2 * packetSamples
 const highWater = 3 * rate
 const lowWater = 2 * rate
 // Some WebKit builds report support for headerless Opus but reject the
@@ -17,6 +17,7 @@ const config: AudioDecoderConfig = {
   ]),
 }
 const prepared = new WeakMap<AudioContext, Promise<boolean>>()
+const starved = new WeakSet<AudioContext>()
 
 async function loadWorklet(audio: AudioContext) {
   try {
@@ -41,7 +42,7 @@ async function loadWorklet(audio: AudioContext) {
   }
 }
 
-/** A single raw Opus take. Only module registration is shared across voices. */
+/** A single raw Opus take. The context remembers whether one packet was too little. */
 export class LiveOutput {
   static prepare(audio: AudioContext): Promise<boolean> {
     if (audio.state === 'closed') return Promise.resolve(false)
@@ -69,6 +70,7 @@ export class LiveOutput {
   })
   onSealed?: () => void
   private sized!: () => void
+  // Legacy sizing signal. Playback only needs ready, even for an open-ended take.
   readonly lengthKnown = new Promise<void>((resolve) => {
     this.sized = resolve
   })
@@ -76,6 +78,7 @@ export class LiveOutput {
   private decoder?: AudioDecoder
   private pending: EncodedAudioChunk[] = []
   private packets = 0
+  private readonly prebuffer: number
   private submitted: number
   private decoded = 0
   private played = 0
@@ -93,6 +96,8 @@ export class LiveOutput {
   ) {
     // Cancellation can race the caller attaching its first await.
     void this.ready.catch(() => {})
+    // Only the opening packet loses codec lookahead. Recovery uses two full packets.
+    this.prebuffer = (starved.has(audio) ? rebuffer : packetSamples) - preSkip
     this.submitted = -preSkip
     try {
       if (
@@ -105,11 +110,15 @@ export class LiveOutput {
       const node = (this.node = new window.AudioWorkletNode(audio, 'booth-pcm-v1', {
         numberOfInputs: 0,
         outputChannelCount: [1],
-        processorOptions: { capacity: highWater, prebuffer },
+        processorOptions: { capacity: highWater, prebuffer: this.prebuffer, rebuffer },
       }))
       node.port.onmessage = ({ data }) => {
         if (this.released) return
         if (data === 'ended') return this.release()
+        if (data === 'starved') {
+          starved.add(audio)
+          return
+        }
         this.played = data
         if (this.pending.length && this.submitted - this.played <= lowWater) this.pump()
       }
@@ -139,6 +148,11 @@ export class LiveOutput {
 
   get remainingSamples() {
     return this.released ? 0 : this.submitted + this.pending.length * packetSamples - this.played
+  }
+
+  // Worklet progress in 48 kHz source samples. Silence during a stall does not count.
+  get playedSamples() {
+    return this.played
   }
 
   get bufferedSamples() {
@@ -210,7 +224,7 @@ export class LiveOutput {
       data.copyTo(pcm, { planeIndex: 0, frameOffset: offset, format: 'f32-planar' })
       this.node!.port.postMessage(pcm, [pcm.buffer])
       this.decoded += count
-      if (this.decoded >= prebuffer) this.settle?.()
+      if (this.decoded >= this.prebuffer) this.settle?.()
     } catch {
       this.fail()
     } finally {
