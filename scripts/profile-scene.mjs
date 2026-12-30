@@ -332,6 +332,7 @@ function churn() {
 window.profile = {
   terrain,
   start,
+  prepare: () => scene.battle.prepare(scene.frame),
   close,
   fight,
   frames,

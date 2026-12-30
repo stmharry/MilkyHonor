@@ -253,7 +253,10 @@ export class Waves {
   private waves: Wave[] = []
   constructor(private scene: T.Scene) {}
   begin() {
-    for (const wave of this.waves) if (wave) wave.mesh.geometry.instanceCount = 0
+    for (let i = 0; i < this.waves.length; i++) {
+      const wave = this.waves[i]
+      if (wave) wave.mesh.geometry.instanceCount = 0
+    }
   }
   warm(stage: UploadStage, slot: number, soldier: Soldier, side: Unit['team']) {
     let wave = this.waves[slot]
@@ -282,11 +285,13 @@ export class Waves {
   }
   end() {
     let visible = 0
-    for (const wave of this.waves)
+    for (let i = 0; i < this.waves.length; i++) {
+      const wave = this.waves[i]
       if (wave) {
         wave.flush()
         if (wave.mesh.visible) visible++
       }
+    }
     return visible
   }
   dispose() {

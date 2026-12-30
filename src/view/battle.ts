@@ -529,10 +529,12 @@ export class Battle {
       }
       if (u.dir.x || u.dir.z) {
         const yaw = Math.atan2(u.dir.x, u.dir.z)
-        if (own || snap) root.rotation.y = yaw
-        else {
-          const diff = yaw - root.rotation.y
-          root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * turnStep
+        // Setting an Euler component also rebuilds the quaternion. Leave
+        // settled poses alone, including stationary towers and soldiers.
+        const rotation = root.rotation
+        if (yaw !== rotation.y) {
+          const diff = yaw - rotation.y
+          rotation.y = own || snap ? yaw : rotation.y + Math.atan2(Math.sin(diff), Math.cos(diff)) * turnStep
         }
       }
       p.seen = f.time

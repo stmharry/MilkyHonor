@@ -158,7 +158,8 @@ async function run() {
     // objects too so short-lived hot-path work is visible after a GC.
     const warmup = Number(process.env.ALLOC_WARMUP ?? 240)
     assert(Number.isSafeInteger(warmup) && warmup >= 0 && warmup % 16 === 0)
-    const data = { version, revision, engine: report.engine, dpr, warmup, rows: [] }
+    const prepared = process.env.ALLOC_PREPARE === '1'
+    const data = { version, revision, engine: report.engine, dpr, warmup, prepared, rows: [] }
     const source = bundle.outputFiles[0].text.split('\n')
     let file = ''
     const owners = source.map((line) => {
@@ -170,12 +171,13 @@ async function run() {
       const session = await page.context().newCDPSession(page)
       await page.goto(site + '?map=' + map)
       await page.waitForFunction(() => !!window.profile)
-      await page.evaluate((warmup) => {
+      await page.evaluate(async ({ warmup, prepared }) => {
         window.profile.start()
+        if (prepared) await window.profile.prepare()
         window.profile.fight()
         window.profile.frames(4)
         window.profile.updateBatches(warmup / 16, 16)
-      }, warmup)
+      }, { warmup, prepared })
       await session.send('HeapProfiler.collectGarbage')
       await session.send('HeapProfiler.startSampling', {
         samplingInterval: 1024,
