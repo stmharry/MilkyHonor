@@ -8,7 +8,7 @@ import { signaturePulse } from './effects/style.ts'
 // Keep the effects separate from the rotating rig. The framing code measures
 // the actor, so neither a rising gem nor the outermost ring can move the lens.
 export class Pedestal {
-  private root = new Group()
+  readonly root = new Group()
   private ink = new Ink(this.root, 2048)
   private start = 0
   private signature?: Signature

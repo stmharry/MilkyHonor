@@ -63,7 +63,13 @@ const skinShader = (pink:boolean, contacts:T.Vector3[],gape:{value:number}) => {
     const showcase=!!mat.defines?.SHOWCASE
     finishShader(shader,'1.-paper',showcase)
     shader.vertexShader='varying vec3 restPoint;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nrestPoint=position;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        #ifdef MH_SCULPTED
+          restPoint=originalPoint;
+        #else
+          restPoint=position;
+        #endif
+      `)
     shader.fragmentShader=`
       varying vec3 restPoint;
       uniform vec3 contact[4];

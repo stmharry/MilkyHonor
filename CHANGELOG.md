@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.16.2 · 2026-12-30
+
+- 修正奶雞穿上「全脂乳牛」時斑點邊緣的鋸齒。大廳、造型間與對戰中的 12 款配色與 6 款專屬造型都改用逐像素繪製。
+- 在造型間切換配色時沿用同一套著色器，保留英雄的眼睛、胸前白毛與臉部花紋。
+- Smoothed the jagged edges on Rooster’s cow spots. Home, Wardrobe and battles now draw all 12 prints and six signature patterns per pixel.
+- Switching colors in Wardrobe reuses the same shader and keeps eyes, bibs and facial markings intact.
+- 修复奶鸡穿上“全脂乳牛”时斑点边缘的锯齿。大厅、造型间与对战中的 12 款配色与 6 款专属造型都改用逐像素绘制。
+- 在造型间切换配色时沿用同一套着色器，保留英雄的眼睛、胸前白毛与面部花纹。
+
 ## 2.16.1 · 2026-12-30
 
 - 「加入房間」只需輸入四位房號或點選開放房間。網頁版會自動連上官方伺服器，邀請連結只會帶入房號。

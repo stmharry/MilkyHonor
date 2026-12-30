@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { makeActor, type Actor, type Pose } from '../art/index.ts'
-import type { HeroId, Look, Recall, Signature } from '../sim/types.ts'
+import { finishShowcase } from '../art/showcase-finish.ts'
+import type { HeroId, Look, Recall, Signature, Skin } from '../sim/types.ts'
 import type { Pedestal } from './pedestal.ts'
 import { release, type Surface } from './surface.ts'
 import { lightStudio } from './studio.ts'
@@ -286,6 +287,7 @@ function podium() {
   }
   return {
     root,
+    tile,
     dispose() {
       release(root)
       texture.dispose()
@@ -301,10 +303,13 @@ export class Showcase {
   private clearLights?: () => void
   private contact?: StudioContact
   private actor?: Actor
+  private outgoing?: Actor
+  private fitting?: T.MeshStandardMaterial
   private request?: AbortController
   private sculpture?: Sculpture
   private id: HeroId = 'frog'
   private stamp = ''
+  private skin: Skin = 'classic'
   private pedestal?: Pedestal
   private loadingEffects = false
   private cue?: 'recall' | 'signature'
@@ -360,6 +365,7 @@ export class Showcase {
         // in place so the next draw can upload the same outfit and tile.
         this.clearLights?.()
         this.clearLights = undefined
+        this.releasePreviewPrograms()
         this.sculpture?.resetTextures()
         this.scene.traverse((node) => {
           if (!(node instanceof T.Mesh)) return
@@ -548,21 +554,19 @@ export class Showcase {
     this.dirty = true
     const page = document.body.dataset.page
     const seatedCape = page === 'home' && look.back === 'cape' && id === 'mai'
-    const stamp = [
-      id,
-      look.skin ?? 'classic',
-      look.signature,
-      look.head,
-      look.face,
-      look.back,
-      page === 'home',
-    ].join('|')
+    const skin = look.skin ?? 'classic'
+    const stamp = [id, look.signature, look.head, look.face, look.back, page === 'home'].join('|')
     const recall = look.recall ?? 'classic'
-    if (page !== 'wardrobe' || recall !== this.recall || stamp !== this.stamp) this.stopPreview()
+    if (page !== 'wardrobe' || recall !== this.recall || stamp !== this.stamp || skin !== this.skin)
+      this.stopPreview()
     this.signature = look.signature
     this.recall = recall
     if (page === 'wardrobe') this.preview()
-    if (stamp === this.stamp) return
+    if (stamp === this.stamp && (skin === this.skin || this.actor?.recoat?.(skin))) {
+      this.skin = skin
+      return
+    }
+    this.skin = skin
     const keepAngle = this.actor && this.id === id && (page === 'wardrobe' || this.drawer)
     this.direction = page === 'home' && this.id !== id && !this.reduced.matches ? Math.sign(direction) : 0
     this.dissolve()
@@ -571,7 +575,12 @@ export class Showcase {
     this.stamp = stamp
     if (this.id === id) this.sculpture?.undress()
     else this.leaveSculpt()
-    this.actor?.dispose()
+    // The last material to release a program evicts it from Three. Across
+    // socket changes hold just the last drawn outfit through the next draw.
+    if (this.actor && this.id === id && !this.outgoing) {
+      this.actor.root.removeFromParent()
+      this.outgoing = this.actor
+    } else this.actor?.dispose()
     this.id = id
     const actor = (this.actor = makeActor(id, look, 'showcase'))
     // Only Mai sits on Home. Milky Dog keeps all four paws on the tile.
@@ -599,6 +608,12 @@ export class Showcase {
     this.contact.set(actor)
     // A new outfit on a resident sculpture can reuse its maps immediately.
     this.sculpture?.dress(actor, true)
+  }
+  private releasePreviewPrograms() {
+    this.outgoing?.dispose()
+    this.outgoing = undefined
+    this.fitting?.dispose()
+    this.fitting = undefined
   }
   private leaveSculpt() {
     this.request?.abort()
@@ -701,6 +716,7 @@ export class Showcase {
     this.envelope = undefined
     this.homeWidth = 0
     this.leaveSculpt()
+    this.releasePreviewPrograms()
     this.actor?.dispose()
     this.actor = undefined
     this.contact?.dispose()
@@ -768,6 +784,15 @@ export class Showcase {
       this.dirty = false
     }
     this.clearLights ??= lightStudio(this.scene, this.surface.gl)
+    // Warm the shared accessory and spell programs on Wardrobe entry. The
+    // tile has the same normal attribute as the fittings and needs no upload.
+    if (!this.fitting && this.pedestal && document.body.dataset.page === 'wardrobe') {
+      this.fitting = new T.MeshStandardMaterial({ vertexColors: true })
+      const fitting = new T.Mesh(this.dais.tile.geometry, this.fitting)
+      finishShowcase(fitting)
+      this.surface.gl.compile(fitting, this.camera, this.scene)
+      this.surface.gl.compile(this.pedestal.root, this.camera, this.scene)
+    }
     this.time += dt
     if (!this.pointer) {
       this.yaw += dt * this.throwSpeed
@@ -783,6 +808,8 @@ export class Showcase {
     this.contact?.draw()
     this.pedestal?.draw(this.time, this.reduced.matches)
     this.surface.gl.render(this.scene, this.camera)
+    this.outgoing?.dispose()
+    this.outgoing = undefined
     if (!this.request && /^https?:$/.test(location.protocol)) void this.requestSculpt()
   }
   dispose() {

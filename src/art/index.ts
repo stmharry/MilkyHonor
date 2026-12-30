@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { SLOT_ITEMS, SLOTS, SKINS, type Accessory, type HeroId, type Look } from '../sim/types.ts'
+import { SLOT_ITEMS, SLOTS, SKINS, type Accessory, type HeroId, type Look, type Skin } from '../sim/types.ts'
 import { signatureOf } from '../sim/looks.ts'
 import type { Actor as Rig } from './contracts.ts'
 import { clearOrnaments, dress } from './cosmetics.ts'
@@ -7,6 +7,8 @@ import { clearRegalia, regalia } from './signatures.ts'
 import { clearCompanionCache } from './companions/rig.ts'
 import { clearForms } from './form.ts'
 import { acquire } from './cache.ts'
+import { dyeKey } from './coatings.ts'
+import { bindCoating } from './coatings-shader.ts'
 import { clearShowcaseGeometry, showcaseGeometry } from './detail.ts'
 import { finishShowcase } from './showcase-finish.ts'
 import { Hero } from './hero.ts'
@@ -18,6 +20,8 @@ export interface Actor extends Rig {
   /** Standing height in metres, including all worn accessories. */
   readonly height: number
   readonly accessories: readonly ReturnType<typeof dress>[]
+  /** Reuse the existing sculpture if only its shader palette changes. */
+  recoat?(skin: Skin): boolean
   dispose(): void
 }
 
@@ -92,6 +96,7 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
   })
   // A rig selects its unpainted template and contact samples first. Keep
   // each visited resolution until disposal so repeated switches are free.
+  const coat=bindCoating(mesh,skin,signature)
   const levels:T.BufferGeometry[]=[]
   let current:boolean|undefined
   function setDetail(low:boolean) {
@@ -105,8 +110,10 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
       leases.push(lease)
     }
     mesh.geometry=levels[slot]
+    coat.bounds.copy(mesh.geometry.userData.coatBounds)
   }
-  if (!gallery) setDetail(detail)
+  if (gallery) coat.bounds.copy(mesh.geometry.userData.coatBounds)
+  else setDetail(detail)
   root.updateMatrixWorld(true)
   let height = box.max.y-box.min.y
   if (accessories.length) {
@@ -117,6 +124,11 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
   let disposed = false
   return {
     root, height, accessories,
+    recoat(next) {
+      if (disposed || !gallery || !SKINS.includes(next) || dyeKey(next,signature)!==dyeKey(skin,signature)) return false
+      coat.select(next)
+      return true
+    },
     animate(dt,pose) { if (!disposed) rig.animate(dt,pose) },
     detail(low) { if (!disposed && !gallery) setDetail(low) },
     dispose() {

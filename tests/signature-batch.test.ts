@@ -70,7 +70,14 @@ test('signature-only upload is private and reuses the right body through TV visi
   const a = pool.take(plain, false)
   const b = pool.take(oracle, false)
   assert.ok(uploads.includes(a.group) && uploads.includes(b.group))
-  assert.notEqual(a.caster!.geometry, b.caster!.geometry)
+  assert.ok(a.caster instanceof T.SkinnedMesh && b.caster instanceof T.SkinnedMesh)
+  assert.ok(
+    a.caster.material instanceof T.MeshStandardMaterial &&
+      b.caster.material instanceof T.MeshStandardMaterial,
+  )
+  assert.equal(a.caster.geometry, b.caster.geometry)
+  assert.notEqual(a.caster.skeleton, b.caster.skeleton)
+  assert.notEqual(a.caster.material.userData.coatKey, b.caster.material.userData.coatKey)
   assert.equal(a.actor!.accessories.length, 0)
   assert.ok(b.actor!.accessories.length)
   b.ring.visible = true
@@ -92,13 +99,16 @@ test('signature-only upload is private and reuses the right body through TV visi
   pool.end(4)
   assert.equal(gear.parent, scene)
   assert.equal(gear.geometry, packed)
-  let releases = 0
-  b.caster!.geometry.addEventListener('dispose', () => releases++)
+  let releases = 0,
+    geometryReleases = 0
+  b.caster!.material.addEventListener('dispose', () => releases++)
+  a.caster!.geometry.addEventListener('dispose', () => geometryReleases++)
   delete oracle.signature
   pool.begin(true)
   const next = pool.take(oracle, false)
   pool.end(5)
   assert.equal(releases, 1)
+  assert.equal(geometryReleases, 0)
   assert.equal(next.caster!.geometry, a.caster!.geometry)
   assert.notEqual(next.caster, a.caster)
   assert.equal(gear.parent, null)
@@ -164,6 +174,33 @@ test('same named fittings use their own geometry and finish after one wearer lea
     m.material.dispose()
   }
   base.dispose()
+})
+
+test('echoes can share a body buffer but only share a draw when their paint also matches', () => {
+  const copies = new Mirages()
+  const scene = new T.Scene()
+  const actors = [makeActor('tea'), makeActor('tea', { skin: 'cow' }), makeActor('tea', { skin: 'cow' })]
+  const bodies = actors.map(
+    (actor) =>
+      actor.root.getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh<
+        T.BufferGeometry,
+        T.MeshStandardMaterial
+      >,
+  )
+  assert.ok(bodies.every((mesh) => mesh.geometry === bodies[0].geometry))
+  copies.begin()
+  for (const mesh of bodies) copies.add('tea', mesh)
+  assert.equal(copies.end(scene), 2)
+  const groups = scene.children as T.Mesh<T.InstancedBufferGeometry, T.MeshStandardMaterial>[]
+  assert.deepEqual(
+    groups.map((m) => [m.material.userData.coatKey, m.geometry.instanceCount]),
+    [
+      [bodies[0].material.userData.coatKey, 1],
+      [bodies[1].material.userData.coatKey, 2],
+    ],
+  )
+  copies.dispose()
+  actors.forEach((actor) => actor.dispose())
 })
 
 test('shared echo surfaces reserve enough rows before first sight and keep independent leases', () => {

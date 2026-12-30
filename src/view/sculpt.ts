@@ -131,6 +131,7 @@ function surface(baked: Body, live: Body) {
     if (targets) result.morphAttributes[key] = targets.map(view)
   }
   result.userData.sculpted = true
+  result.userData.coatBounds = source.userData.coatBounds
   return result
 }
 

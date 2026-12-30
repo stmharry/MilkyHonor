@@ -93,6 +93,7 @@ class Mirage {
     const g = body.geometry
     return (
       this.hero === hero &&
+      this.mesh.material.userData.coatKey === body.material.userData.coatKey &&
       this.geometry.index!.array === g.index!.array &&
       this.geometry.attributes.position.array === g.attributes.position.array &&
       this.geometry.attributes.color.array === g.attributes.color.array &&

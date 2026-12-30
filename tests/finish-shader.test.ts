@@ -3,6 +3,7 @@ import test from 'node:test'
 import * as T from 'three'
 import { Hero } from '../src/art/hero.ts'
 import { makeActor } from '../src/art/index.ts'
+import { finishSculpt } from '../src/view/sculpt-finish.ts'
 import { enamelBody } from '../src/view/sunlight.ts'
 
 function shaderFor(material: T.Material) {
@@ -23,7 +24,8 @@ test('body finishes drive standard lighting before face paint and field concealm
     for (const shader of [gallery, field]) {
       const { vertexShader, fragmentShader } = shader
       assert.equal(vertexShader.match(/attribute vec3 finish;/g)?.length, 1)
-      assert.match(vertexShader, /surface=finish;/)
+      assert.match(vertexShader, /vFinish=finish;/)
+      assert.match(fragmentShader, /vec3 surface=vFinish;[\s\S]+applyCoat\(diffuseColor\.rgb, surface\);/)
       assert.match(fragmentShader, /float roughnessFactor=surface\.x;/)
       const gate = fragmentShader.match(
         /float metalnessFactor=mix\(metalness,([.\d]+),coverage\*smoothstep\(([.\d]+),([.\d]+),surface\.z\)\);/,
@@ -47,6 +49,45 @@ test('body finishes drive standard lighting before face paint and field concealm
   }
 })
 
+test('a sculpted turntable keeps one set of coating uniforms through palette swaps and the clay blend', () => {
+  const texture = new T.Texture()
+  for (const id of ['rooster', 'frog', 'powder', 'little', 'mai'] as const) {
+    const actor = makeActor(id, {}, 'showcase')
+    const mesh = actor.root.getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh
+    assert.ok(mesh.material instanceof T.MeshStandardMaterial)
+    const { geometry, material } = mesh
+    const blend = { value: 0 }
+    finishSculpt(material, texture, texture, 1, blend)
+    const { uniforms, vertexShader, fragmentShader } = shaderFor(material)
+    assert.match(vertexShader, /#ifdef MH_SCULPTED\s+vCoatPoint = vec4\(originalPoint, originalNormal.z\);/)
+    assert.match(vertexShader, /vCoatPoint = vec4\(position, normal.z\);/)
+    assert.match(vertexShader, /vCoatPoint.y -= uCoatBounds.x;\s+vCoatPoint.xyz \*= uCoatBounds.y;/)
+    const applied = fragmentShader.indexOf('applyCoat(diffuseColor.rgb, surface)')
+    assert.ok(applied > fragmentShader.indexOf('#include <color_fragment>'))
+    assert.ok(applied < fragmentShader.indexOf('float roughnessFactor=surface.x;'))
+    if (id === 'frog' || id === 'powder') assert.ok(applied < fragmentShader.indexOf('float paper='))
+    if (id === 'little') assert.ok(applied < fragmentShader.indexOf('mix(inkColor'))
+    const version = material.version
+    for (const [skin, expected, amount] of [
+      ['cow', 7, 0],
+      ['cyber', 8, 0.5],
+      ['classic', 0, 1],
+    ] as const) {
+      blend.value = amount
+      assert.equal(actor.recoat?.(skin), true)
+      assert.equal(uniforms.uCoatKind.value, expected)
+      assert.equal(uniforms.clayMix.value, amount)
+      assert.deepEqual(uniforms.uCoatBounds.value, geometry.userData.coatBounds)
+      assert.equal(material.version, version)
+      assert.equal(mesh.geometry, geometry)
+    }
+    assert.equal(actor.recoat?.('mint'), false)
+    actor.dispose()
+    assert.equal(actor.recoat?.('ink'), false)
+  }
+  texture.dispose()
+})
+
 test('bare frog rigs keep material roughness at either detail and leave both corneas independent', () => {
   for (const pink of [false, true]) {
     const hero = new Hero(pink)
@@ -54,7 +95,10 @@ test('bare frog rigs keep material roughness at either detail and leave both cor
       hero.detail(compact)
       assert.equal(hero.mesh.geometry.hasAttribute('finish'), false)
       assert.equal(hero.material.roughness, 0.718)
-      assert.match(shaderFor(hero.material).fragmentShader, /if\(surface\.y\+surface\.z==0\.\) roughnessFactor=roughness;/)
+      assert.match(
+        shaderFor(hero.material).fragmentShader,
+        /if\(surface\.y\+surface\.z==0\.\) roughnessFactor=roughness;/,
+      )
     }
     for (const eye of hero.eyes) {
       const dome = eye.children[0] as T.Mesh

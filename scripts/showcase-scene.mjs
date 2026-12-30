@@ -77,15 +77,18 @@ function series(ids) {
 let atlas
 const body = () => stage.actor.root.getObjectByProperty('isSkinnedMesh', true)
 
-// Compare the painted channels independently of the GLB's buffer layout.
+// Compare the source paint, masks and active shader across the GLB handoff.
 function coating() {
-  const { color, finish } = body().geometry.attributes
-  return [color, finish].flatMap((attribute) => {
-    const sum = new T.Vector3()
-    const point = new T.Vector3()
+  const { color, finish, coatMask } = body().geometry.attributes
+  const { uniforms } = gl.properties.get(body().material)
+  const channels = [color, finish, coatMask].flatMap((attribute) => {
+    const Vector = attribute.itemSize === 2 ? T.Vector2 : T.Vector3
+    const sum = new Vector()
+    const point = new Vector()
     for (let i = 0; i < attribute.count; i++) sum.add(point.fromBufferAttribute(attribute, i))
     return sum.divideScalar(attribute.count).toArray()
   })
+  return [...channels, uniforms.uCoatKind.value, uniforms.uSigKind.value, ...uniforms.uCoatBounds.value.toArray()]
 }
 
 function checkSculpt(id) {

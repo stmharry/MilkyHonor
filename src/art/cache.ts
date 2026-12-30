@@ -1,27 +1,24 @@
 import * as T from 'three'
 import type { Signature, Skin } from '../sim/types.ts'
-import { dye } from './coatings.ts'
+import { dye, dyeKey } from './coatings.ts'
 
 type Attribute = T.BufferAttribute | T.InterleavedBufferAttribute
 type Lease = { geometry: T.BufferGeometry; owners: number; release(): void }
 
-// Keys are CPU templates, bounded by the roster, detail levels and fittings.
-// Both companion detail levels read the same pair of attributes, even
-// across rematches with no live render geometry.
-type PaintKey = Skin | `${Signature}/${Skin}`
+type PaintKey = ReturnType<typeof dyeKey>
 const paints = new WeakMap<Attribute, Map<PaintKey, ReturnType<typeof dye>>>()
 const active = new WeakMap<T.BufferGeometry, Map<PaintKey, Lease>>()
 
-function paint(mesh: T.SkinnedMesh, key: PaintKey, skin: Skin, signature?: Signature, recentOnly = false) {
+function paint(mesh: T.SkinnedMesh, key: PaintKey, recentOnly: boolean) {
+  if (key === 'classic') return dye(mesh, key)
   const original = mesh.geometry.attributes.color
   let variants = paints.get(original)
   if (!variants) paints.set(original, (variants = new Map()))
   let pair = variants.get(key)
-  if (!pair) pair = dye(mesh, skin, signature)
+  if (!pair) pair = dye(mesh, key)
   else if (recentOnly) variants.delete(key)
   variants.set(key, pair)
-  // Gallery shapes have separate color attributes. Retain only the current
-  // and previous dyes there, including when comparing two signature looks.
+  // Keep at most two dense legacy tints per gallery shape.
   if (recentOnly && variants.size > 2) variants.delete(variants.keys().next().value!)
   return pair
 }
@@ -40,7 +37,7 @@ export function acquire(
   recentOnly = false,
 ): Lease {
   const source = mesh.geometry
-  const key: PaintKey = signature ? `${signature}/${skin}` : skin
+  const key = mesh instanceof T.SkinnedMesh ? dyeKey(skin, signature) : 'classic'
   const variants = active.get(source) ?? new Map<PaintKey, Lease>()
   const known = variants.get(key)
   if (known) {
@@ -49,9 +46,7 @@ export function acquire(
   }
 
   const geometry = new T.BufferGeometry()
-  // Active duplicates still share a lease. The gallery can try every dye in
-  // succession without retaining a full set of dense paint buffers per hero.
-  const pair = mesh instanceof T.SkinnedMesh ? paint(mesh, key, skin, signature, recentOnly) : undefined
+  const pair = mesh instanceof T.SkinnedMesh ? paint(mesh, key, recentOnly) : undefined
   for (const name in source.attributes) {
     if (pair && (name === 'color' || name === 'finish')) continue
     geometry.setAttribute(name, view(source.attributes[name]))
@@ -59,6 +54,8 @@ export function acquire(
   if (pair) {
     geometry.setAttribute('color', view(pair.color))
     geometry.setAttribute('finish', view(pair.finish))
+    geometry.setAttribute('coatMask', view(pair.coatMask))
+    geometry.userData.coatBounds = pair.bounds
   }
   if (source.index) geometry.setIndex(view(source.index))
   geometry.setDrawRange(source.drawRange.start, source.drawRange.count)

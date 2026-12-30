@@ -15,9 +15,10 @@ type Panel={start:number;end:number;kind:Surface}
 // (WebGL supplies zeros), and the original frog dyes have no scatter or
 // polish. Keep the material's exact roughness in both cases.
 export function finishShader(shader:Parameters<T.Material['onBeforeCompile']>[0],coverage='1.',showcase=false) {
-  shader.vertexShader='attribute vec3 finish; varying vec3 surface;\n'+shader.vertexShader
-    .replace('#include <begin_vertex>','#include <begin_vertex>\nsurface=finish;')
-  shader.fragmentShader='varying vec3 surface;\n'+shader.fragmentShader
+  shader.vertexShader='attribute vec3 finish; varying vec3 vFinish;\n'+shader.vertexShader
+    .replace('#include <begin_vertex>','#include <begin_vertex>\nvFinish=finish;')
+  shader.fragmentShader='varying vec3 vFinish;\n'+shader.fragmentShader
+    .replace('#include <color_fragment>', 'vec3 surface=vFinish;\n#include <color_fragment>')
     .replace('#include <roughnessmap_fragment>',`
       float coverage=${coverage};
       float roughnessFactor=surface.x;

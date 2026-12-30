@@ -21,7 +21,11 @@ Use case: stylized-concept. Full-bleed, very wide 2.5:1 landscape painting for a
 
 The original 17 actors use the supplied procedural character code. Mai joins them with a 20-bone rig, a painted blaze and a three-joint tail. The gallery and matches use the same skeletons. The roster portraits are WebGL renders of those models. No photographs, adventure props or external game imagery are included.
 
-Home, Wardrobe, draft and the room Looks panel request `makeActor(id, look, 'showcase')`. The gallery splits each triangle of the full mesh into four before fitting the paint, preserving joints, seams and the original contact points. It keeps a bounded cache of rest geometry and two recent dyes per shape. The studio reflection map, lights and paw shadows belong to the gallery scene. Battle actors and their echoes continue to switch between full and compact meshes under the battlefield sky.
+Home, Wardrobe, draft and the room Looks panel request `makeActor(id, look, 'showcase')`. The gallery splits each triangle of the full mesh into four, preserving joints, seams and the original contact points. The studio reflection map, lights and paw shadows belong to the gallery scene. Battle actors and their echoes switch between full and compact meshes under the battlefield sky.
+
+All 12 prints and six signature inlays share a fragment shader across both rigs. Each bind surface keeps its original color and finish plus a two-byte normalized `coatMask` for coverage and shade. Use the original point and normal through the sculpt blend. Choose the palette with actor uniforms, filter fine details using screen derivatives and apply coverage to color and finish together. Group echoes by look as well as geometry. Only the four standalone legacy tints need separate color arrays, with two recent tints cached per gallery shape.
+
+Run `npm run test:coat-probe` to compare coarse and dense swatches, battle rigs and resource disposal. After building, run `npm run test:coat-wardrobe` to check program reuse and capture the sculpted previews. Set `MOBILE_WEBKIT=1` for WebKit and `SHOTS` to choose a local output directory.
 
 ### Sculpted menu models
 
