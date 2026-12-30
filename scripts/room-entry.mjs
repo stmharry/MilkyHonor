@@ -14,17 +14,17 @@ const view = process.env.VIEW || '852x393'
 const lang = process.env.LANG_ID || 'tw'
 const webkit = process.env.MOBILE_WEBKIT === '1'
 const locales = { tw: 'zh-Hant', en: 'en', cn: 'zh-Hans' }
-assert(['568x320', '852x393', '390x844', '1440x900'].includes(view), view)
+assert(['568x320', '852x393', '390x844', '1280x800', '1440x900'].includes(view), view)
 assert(Object.hasOwn(locales, lang), lang)
 if (process.env.CAPTURE) process.env.SHOTS = process.env.CAPTURE
 const run = `room-entry-${webkit ? 'webkit' : 'chromium'}-${view}-${lang}`
 const [width, height] = view.split('x').map(Number)
 const portrait = height > width
-const mouse = view === '1440x900'
+const mouse = width >= 1280
 const insets = portrait ? { top: 59, bottom: 34 } : view === '852x393' ? { left: 59, right: 59, bottom: 21 } : {}
 const guest = 'TableGuest'
 
-function layout(panel, insets) {
+function layout(panel, { insets, populated, available }) {
   const issues = []
   const safe = {
     top: insets.top || 0,
@@ -48,22 +48,51 @@ function layout(panel, insets) {
         issues.push(['unreachable', name, r.toJSON()])
       for (const [other, box] of targets) {
         if (Math.max(r.left - box.right, box.left - r.right, r.top - box.bottom, box.top - r.bottom) < -1)
-          issues.push(['overlap', name, other])
+          issues.push(['overlap', name, other.className])
       }
-      targets.set(name, r)
+      targets.set(node, r)
     }
     return r
   }
   const frame = check(panel, safe)
-  for (const node of panel.querySelectorAll(
-    '.ml-head, .ml-title, .ml-setup, .ml-side, .ml-player, .ml-portrait, .ml-label, .ml-identity, ' +
-    '.ml-note, .ml-local-info, .ml-local, .ml-nearby, .ml-key, .ml-join, .ml-or, button, input',
-  )) check(node, frame)
-
-  const rect = (selector) => panel.querySelector(selector).getBoundingClientRect()
-  const code = rect('.ml-join input')
-  const join = rect('.ml-join button')
-  const host = rect('.ml-to-hub')
+  const setup = panel.querySelector(':scope > .ml-head + .ml-setup.ml-actions')
+  if (!setup || panel.querySelectorAll('.ml-setup, .ml-actions').length !== 1)
+    return [...issues, 'expected one action column after the header']
+  const head = check(panel.querySelector('.ml-head'), frame)
+  const column = check(setup, frame)
+  if (head.bottom > column.top + 1) issues.push('header overlaps actions')
+  const rect = (selector) => check(setup.querySelector(selector), column)
+  const key = rect(':scope > .ml-key')
+  const row = rect(':scope > .ml-join')
+  for (const node of panel.querySelectorAll('.ml-head .ml-title, .ml-head button')) check(node, head)
+  const code = check(setup.querySelector('.ml-join input'), row)
+  const join = check(setup.querySelector('.ml-join button'), row)
+  const host = rect(':scope > button.ml-to-hub')
+  if (key.bottom > row.top + 1 || row.bottom > host.top + 1) issues.push('action rows overlap')
+  const style = getComputedStyle(setup)
+  const px = (prop) => parseFloat(style[prop]) || 0
+  const left = column.left + px('borderLeftWidth') + px('paddingLeft')
+  const right = column.right - px('borderRightWidth') - px('paddingRight')
+  if (Math.abs(host.left - left) > 1 || Math.abs(host.right - right) > 1)
+    issues.push('host action does not span column')
+  const info = setup.querySelector(':scope > .ml-local-info')
+  if (!info) return [...issues, 'missing discovery container']
+  if (populated) {
+    const list = check(info, column)
+    const nearby = info.querySelector(':scope > .ml-nearby')
+    const chips = check(nearby, list)
+    const label = nearby.previousElementSibling
+    if (!label || label.textContent.trim() !== available) issues.push('missing localized Open rooms label')
+    else if (check(label, list).bottom > chips.top + 1) issues.push('label overlaps rooms')
+    if (list.top < row.bottom - 1 || list.bottom > host.top + 1) issues.push('rooms outside action order')
+    for (const chip of nearby.children) {
+      if (!chip.matches('button.ml-shortcut')) issues.push('unexpected room control')
+      check(chip, chips)
+    }
+  } else {
+    if (info.getClientRects().length) issues.push('empty discovery still occupies space')
+    if (host.top - row.bottom > px('rowGap') + 1) issues.push(['empty list gap', host.top - row.bottom])
+  }
   if (Math.abs(code.top - join.top) > 1 || Math.abs(code.bottom - join.bottom) > 1 || code.right > join.left)
     issues.push(['misaligned code and Join', code.toJSON(), join.toJSON()])
   if (host.top < join.bottom || Math.abs(code.left - host.left) > 1 || Math.abs(join.right - host.right) > 1)
@@ -136,14 +165,17 @@ await playTest(
       assert.equal(await visible.locator('body[data-rotate], .rotate-view[open]').count(), 0)
       assert.equal(await panel.locator('input').count(), 1, 'Only the room code is editable')
       assert.equal(await panel.locator('textarea, select, [contenteditable=true], .ml-switch, .ml-network').count(), 0)
-      const identity = panel.locator('.ml-player bdi.ml-identity[data-room-name]')
-      assert.equal(await identity.textContent(), guest)
-      assert.equal(await identity.evaluate((el) =>
-        el.isContentEditable || !!el.closest('button, a, [role=button], [role=textbox]'),
-      ), false)
-      assert.equal(await panel.locator('.ml-local-info bdi.ml-local').textContent(), host)
+      assert.equal(await panel.locator(
+        '.ml-player, .ml-portrait, .ml-identity, [data-room-name], .ml-note, #ml-voice-notice, .ml-local, .ml-or',
+      ).count(), 0)
+      const rendered = (await panel.innerText()).toLowerCase()
+      const removed = [words.server, words.voiceNotice, words.player].filter(Boolean)
+      for (const text of [guest, host, ...removed.map((label) => tr(lang, label))])
+        assert(!rendered.includes(text.toLowerCase()), 'Unexpected entry text: ' + text)
       assert.equal(await pin.inputValue(), value)
-      const issues = await panel.evaluate(layout, insets)
+      const issues = await panel.evaluate(layout, {
+        insets, populated: state === 'populated', available: tr(lang, words.available),
+      })
       assert.deepEqual(issues, [], state + ' ' + JSON.stringify(issues))
     }
     assert.equal(await pin.getAttribute('aria-label'), tr(lang, words.code))
