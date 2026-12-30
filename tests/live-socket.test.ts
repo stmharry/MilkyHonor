@@ -7,6 +7,9 @@ import { VoiceBuffer } from '../src/broadcast/voice-buffer.ts'
 
 const protocol = 'mh-tts-v1'
 const line = { lang: 'en', text: 'On the way.' } as const
+const opening = { ...line, speaker: 'lead', mood: 'tense', cue: 'urgent' } as const
+const next = { text: 'Two down!', mood: 'hype', cue: 'fast' } as const
+const reversal = { text: 'And back the other way!', mood: 'shock', cue: 'gasp' } as const
 const fish = { voice: 'fish:' + 'a'.repeat(24), provider: 'fish', cached: false, preSkip: 312 }
 const edge = { voice: 'edge:' + '0'.repeat(24), provider: 'neural', cached: true, preSkip: 312 }
 const start = (id: number, info = fish) => ({
@@ -37,8 +40,8 @@ function recorder() {
     packet(data: Uint8Array) {
       events.push(data)
     },
-    end() {
-      events.push('end')
+    end(sent?: number) {
+      events.push(sent === undefined ? 'end' : { sent })
     },
     error(edgeOnly: boolean) {
       events.push(edgeOnly)
@@ -130,6 +133,196 @@ test('one authenticated connection multiplexes speakers and strips the big-endia
   assert.deepEqual(cohost.events, [edge, new Uint8Array(packet(b, 0x08), 4), 'end'])
 })
 
+test('structured speaks validate and snapshot plain beats, with or without matching text', (t) => {
+  const { live, sockets } = fixture(t)
+  const sink = recorder()
+  const setup = { text: '  One   down. ', mood: 'calm' } as const
+  const clauses = [setup, next]
+  live.request({ lang: 'en', clauses, text: ' One down.  Two down!' }, sink)
+  live.request({ lang: 'en', clauses }, sink)
+  clauses.pop()
+  const [ws] = sockets
+  ws.open()
+  const command = {
+    type: 'speak',
+    lang: 'en',
+    speaker: 'lead',
+    mood: 'calm',
+    clauses: [{ text: 'One down.', mood: 'calm' }, next],
+  }
+  const [a, b] = ws.sent.map((m) => m.id)
+  assert.deepEqual(ws.sent, [
+    { ...command, id: a, text: 'One down. Two down!' },
+    { ...command, id: b },
+  ])
+  ws.receive(start(a, edge))
+  ws.receive(packet(a))
+  ws.receive(end(a))
+  ws.receive({ ...end(a), sent: 1 })
+  ws.receive({ type: 'error', id: b, code: 'mp3' })
+  assert.deepEqual(sink.events, [edge, new Uint8Array(packet(a), 4), 'end', false])
+})
+
+test('long structured speaks omit duplicate text to stay under the host frame limit', (t) => {
+  const { live, sockets } = fixture(t)
+  const beat = { ...next, text: '\u{10400}'.repeat(119) }
+  const clauses = [beat, beat]
+  live.request({ lang: 'en', clauses, text: beat.text + ' ' + beat.text }, recorder())
+  const [ws] = sockets
+  ws.open()
+  const [sent] = ws.sent
+  assert.ok(Buffer.byteLength(JSON.stringify(sent)) <= 2048)
+  assert.deepEqual(sent, { type: 'speak', id: sent.id, lang: 'en', speaker: 'lead', mood: 'calm', clauses })
+})
+
+test('cold steering preserves command order through early close and reports only the dispatched prefix', (t) => {
+  const { live, sockets } = fixture(t)
+  const sink = recorder()
+  const sent = t.mock.fn()
+  const steer = live.open(opening, { ...sink, sent })
+  live.request(line, recorder())
+  assert.ok(steer.append(next))
+  assert.ok(steer.append(reversal))
+  steer.close()
+  steer.close()
+  assert.equal(steer.append(next), false)
+  const [ws] = sockets
+  assert.deepEqual(ws.sent, [])
+  assert.equal(sent.mock.callCount(), 0)
+  ws.open()
+  const [{ id }, { id: other }] = ws.sent
+  assert.deepEqual(ws.sent, [
+    { type: 'open', id, ...opening },
+    { type: 'speak', id: other, ...line, mood: 'calm', speaker: 'lead' },
+    { type: 'append', id, ...next },
+    { type: 'append', id, ...reversal },
+    { type: 'close', id },
+  ])
+  assert.equal(sent.mock.callCount(), 1)
+  ws.receive(start(id))
+  ws.receive(packet(id))
+  ws.receive({ ...end(id), sent: 2 })
+  ws.receive(packet(id))
+  ws.receive({ ...end(id), sent: 3 })
+  steer.cancel()
+  assert.equal(ws.sent.length, 5)
+  assert.deepEqual(sink.events, [fish, new Uint8Array(packet(id), 4), { sent: 2 }])
+})
+
+test('steering appends during audio, enforces one active input per speaker and cancels only its own id', async (t) => {
+  const { live, sockets } = fixture(t)
+  const lead = recorder(),
+    cohost = recorder(),
+    duplicate = recorder()
+  const first = live.open(opening, lead)
+  first.append(next)
+  first.close()
+  const other = live.open({ ...opening, speaker: 'cohost' }, cohost)
+  first.cancel()
+  first.cancel()
+  const sent = t.mock.fn()
+  const active = live.open(opening, { ...lead, sent })
+  live.open(opening, duplicate)
+  await Promise.resolve()
+  assert.deepEqual(duplicate.events, [false])
+  const [ws] = sockets
+  ws.open()
+  assert.equal(ws.sent.length, 2)
+  const [{ id: b }, { id }] = ws.sent
+  ws.receive(start(id))
+  ws.receive(packet(id))
+  assert.ok(active.append(next))
+  assert.ok(active.append(reversal))
+  assert.equal(sent.mock.callCount(), 1)
+  active.cancel()
+  active.cancel()
+  active.close()
+  assert.equal(active.append(next), false)
+  ws.receive(packet(id))
+  ws.receive({ ...end(id), sent: 3 })
+  ws.receive({ type: 'error', id, code: 'edge' })
+  assert.deepEqual(ws.sent.slice(2), [
+    { type: 'append', id, ...next },
+    { type: 'append', id, ...reversal },
+    { type: 'cancel', id },
+  ])
+  assert.deepEqual(lead.events, [fish, new Uint8Array(packet(id), 4)])
+  ws.receive(start(b))
+  ws.receive(packet(b))
+  ws.receive({ ...end(b), sent: 1 })
+  assert.equal(other.append(next), false)
+  assert.deepEqual(cohost.events, [fish, new Uint8Array(packet(b), 4), { sent: 1 }])
+})
+
+test('cancelling from the sent callback discards the queued append and close before flushing a sibling', (t) => {
+  const { live, sockets } = fixture(t)
+  const steer = live.open(opening, { ...recorder(), sent: () => steer.cancel() })
+  steer.append(next)
+  steer.close()
+  live.request(line, recorder())
+  const [ws] = sockets
+  ws.open()
+  assert.deepEqual(
+    ws.sent.map((m) => m.type),
+    ['open', 'cancel', 'speak'],
+  )
+})
+
+test('invalid structured copy, openers and appends never reach the wire or consume an input slot', async (t) => {
+  const { live, sockets } = fixture(t)
+  const sink = recorder()
+  const bad = [
+    { text: '[cheer] Stolen!' },
+    { text: '＜gasp＞ Stolen!' },
+    { text: 'Invalid\ud800' },
+    { mood: 'loud' },
+    { cue: 'unknown' },
+    { voice: 'untrusted' },
+    { toJSON: () => null },
+  ]
+  for (const patch of bad) {
+    const handle = live.open({ ...opening, ...patch } as typeof opening, sink)
+    assert.equal(handle.append(next), false)
+    live.request({ lang: 'en', clauses: [next, { ...next, ...patch } as typeof next] }, sink)
+  }
+  live.request({ ...line, clauses: [next, reversal] }, sink)
+  live.request({ lang: 'en', clauses: [next] }, sink)
+  live.open({ ...opening, text: 'x'.repeat(241) }, sink).cancel()
+  await Promise.resolve()
+  assert.deepEqual(sink.events, Array(bad.length * 2 + 2).fill(false))
+  assert.equal(sockets.length, 0)
+  const steer = live.open(opening, recorder())
+  for (const patch of bad) assert.equal(steer.append({ ...next, ...patch } as typeof next), false)
+  for (let i = 0; i < 4; i++) assert.ok(steer.append(next))
+  assert.equal(steer.append(reversal), false)
+  const [ws] = sockets
+  ws.open()
+  assert.deepEqual(
+    ws.sent.map((m) => m.type),
+    ['open', 'append', 'append', 'append', 'append'],
+  )
+})
+
+test('steering accounts for normalized code points and UTF-8 bytes across appends', async (t) => {
+  const { live, sockets } = fixture(t)
+  const sink = recorder()
+  const letter = '\u{10400}'
+  live.open({ ...opening, text: letter.repeat(193) }, sink)
+  await Promise.resolve()
+  assert.deepEqual(sink.events, [false])
+  const chars = live.open({ ...opening, text: 'x'.repeat(239) }, sink)
+  const bytes = live.open({ ...opening, speaker: 'cohost', text: letter.repeat(191) }, sink)
+  assert.ok(chars.append({ ...next, text: ' x ' }))
+  assert.ok(bytes.append({ ...next, text: letter }))
+  for (const handle of [chars, bytes]) assert.equal(handle.append({ ...next, text: 'x' }), false)
+  const [ws] = sockets
+  ws.open()
+  assert.deepEqual(
+    ws.sent.map((m) => m.type),
+    ['open', 'open', 'append', 'append'],
+  )
+})
+
 test('cancel is idempotent before and after open and drops late events for only that id', (t) => {
   const { live, sockets } = fixture(t, 'http://lan.invalid:8080/tts')
   const a = recorder(),
@@ -215,6 +408,116 @@ test('only successful sends risk billing when the handshake or a queued send fai
   sockets[3].open()
   sockets[3].close()
   assert.deepEqual(sink.events.slice(5), [true])
+})
+
+test('steering distinguishes handshake failure from ambiguous open, append, close and connection failures', async (t) => {
+  const { live, sockets, Socket } = fixture(t)
+  const sink = recorder()
+  Socket.blocked = true
+  live.open(opening, sink).cancel()
+  live.open(opening, sink)
+  await Promise.resolve()
+  Socket.blocked = false
+  live.open(opening, sink).append(next)
+  sockets[0].onerror!()
+  assert.deepEqual(sink.events, [false, false])
+  for (const failAt of [0, 1, 2]) {
+    const steer = live.open(opening, sink)
+    steer.append(next)
+    steer.close()
+    const ws = sockets.at(-1)!
+    ws.failAt = failAt
+    ws.open()
+    assert.equal(ws.sent.length, failAt)
+    assert.equal(ws.readyState, 3)
+    assert.equal(steer.append(next), false)
+  }
+  const connected = live.open(opening, sink)
+  const ws = sockets.at(-1)!
+  ws.open()
+  ws.failAt = 1
+  assert.equal(connected.append(next), false)
+  const lost = live.open(opening, sink)
+  const last = sockets.at(-1)!
+  last.open()
+  last.close()
+  lost.close()
+  assert.deepEqual(
+    last.sent.map((m) => m.type),
+    ['open'],
+  )
+  assert.deepEqual(sink.events.slice(2), [true, true, true, true, true])
+  assert.equal(sockets.length, 6)
+})
+
+test('no paid replay after a steering error or a late mp3 error on an ordinary stream', (t) => {
+  const { live, sockets } = fixture(t)
+  const sink = recorder()
+  live.open(opening, sink)
+  const [ws] = sockets
+  ws.open()
+  const { id } = ws.sent[0]
+  ws.receive({ type: 'error', id, code: 'mp3' })
+  live.request(line, sink)
+  const other = ws.sent.at(-1)!.id
+  ws.receive(start(other))
+  ws.receive({ type: 'error', id: other, code: 'mp3' })
+  assert.deepEqual(sink.events, [true, fish, true])
+})
+
+test('a synchronous send failure on a warm socket cannot replay a structured speak or opener', async (t) => {
+  const { live, sockets } = fixture(t)
+  const sink = recorder()
+  for (const type of ['speak', 'open']) {
+    const cancel = live.request(line, recorder())
+    const ws = sockets.at(-1)!
+    ws.open()
+    cancel()
+    ws.failAt = ws.sent.length
+    if (type === 'speak') live.request({ lang: 'en', clauses: [next, reversal] }, sink)
+    else live.open(opening, sink)
+    await Promise.resolve()
+    assert.equal(ws.readyState, 3)
+  }
+  assert.deepEqual(sink.events, [true, true])
+})
+
+test('backpressure refuses an append without charging a slot or disturbing a sibling', (t) => {
+  const { live, sockets } = fixture(t)
+  const sink = recorder()
+  const steer = live.open(opening, sink)
+  live.request(line, recorder())
+  const [ws] = sockets
+  ws.open()
+  ws.bufferedAmount = 64 * 1024
+  assert.equal(steer.append(next), false)
+  assert.equal(ws.sent.length, 2)
+  ws.bufferedAmount = 0
+  for (let i = 0; i < 4; i++) assert.ok(steer.append(next))
+  assert.deepEqual(sink.events, [])
+  assert.equal(ws.readyState, 1)
+})
+
+test('the steering deadline begins at send and still expires with a steady packet flow', (t) => {
+  const { live, sockets, tick } = fixture(t)
+  const sink = recorder()
+  const steer = live.open(opening, sink)
+  const [ws] = sockets
+  tick(1700)
+  ws.open()
+  const { id } = ws.sent[0]
+  ws.receive(start(id))
+  steer.close()
+  for (let i = 0; i < 2; i++) {
+    ws.receive(packet(id))
+    tick(6000)
+  }
+  tick(1999)
+  assert.equal(sink.events.length, 3)
+  tick(1)
+  ws.receive({ ...end(id), sent: 1 })
+  assert.equal(sink.events.at(-1), true)
+  assert.deepEqual(ws.sent.at(-1), { type: 'cancel', id })
 })
 
 test('handshake, response and idle deadlines recover, including after an idle peer close', (t) => {
@@ -370,6 +673,44 @@ test('invalid metadata, control order and raw Opus frames fail only the addresse
   ws.receive(packet(id))
   ws.receive(end(id))
   assert.deepEqual(sibling.events, [fish, new Uint8Array(packet(id), 4), 'end'])
+})
+
+test('steering requires an uncached Fish start and an exact, possible sent count on end', (t) => {
+  const { live, sockets } = fixture(t)
+  const sibling = recorder()
+  live.request(line, sibling)
+  const [ws] = sockets
+  ws.open()
+  for (const info of [edge, { ...fish, cached: true }]) {
+    const sink = recorder()
+    live.open(opening, sink)
+    const { id } = ws.sent.at(-1)!
+    ws.receive(start(id, info))
+    assert.deepEqual(sink.events, [true])
+    assert.deepEqual(ws.sent.at(-1), { type: 'cancel', id })
+  }
+  for (const patch of [
+    {},
+    { sent: 1, extra: 0 },
+    ...[0, -1, 1.5, 2, 6, '1', null].map((sent) => ({ sent })),
+  ]) {
+    const sink = recorder()
+    live.open(opening, sink)
+    const { id } = ws.sent.at(-1)!
+    ws.receive(start(id))
+    ws.receive(packet(id))
+    ws.receive({ ...end(id), ...patch })
+    ws.receive({ ...end(id), sent: 1 })
+    assert.deepEqual(sink.events, [fish, new Uint8Array(packet(id), 4), true])
+    assert.deepEqual(ws.sent.at(-1), { type: 'cancel', id })
+  }
+  assert.deepEqual(sibling.events, [])
+  const { id } = ws.sent[0]
+  ws.receive(start(id))
+  ws.receive(packet(id))
+  ws.receive({ ...end(id), sent: 1 })
+  assert.deepEqual(sibling.events, [fish, new Uint8Array(packet(id), 4), true])
+  assert.equal(ws.readyState, 1)
 })
 
 test('a stream cannot exceed the packet budget or finish twice', (t) => {

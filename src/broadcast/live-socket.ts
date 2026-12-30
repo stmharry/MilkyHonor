@@ -1,30 +1,82 @@
 import type { Lang } from '../sim/types.ts'
 import { MAX_PACKETS, validOpusPacket } from './live-packet.ts'
-import { isMood, isSpeaker, plainLine, type Mood, type Speaker } from './voice-line.ts'
+import {
+  isMood,
+  isSpeaker,
+  plainLine,
+  readClause,
+  readClauses,
+  type Mood,
+  type Speaker,
+  type VoiceClause,
+} from './voice-line.ts'
 
 const protocol = 'mh-tts-v1'
 const maxPending = 8
 const maxBuffered = 16 * 1024
+const maxSpeechBytes = 2048 // Same frame limit as the host's speech-body.ts.
 const handshakeMs = 1800
 const idleMs = 30_000
 const responseMs = 6000
+const steeringMs = 14_000
+const encoder = new TextEncoder()
 
-type Line = { lang: Lang; text: string; mood?: Mood; speaker?: Speaker }
+type Line = { lang: Lang; text?: string; mood?: Mood; speaker?: Speaker; clauses?: readonly VoiceClause[] }
+type Opening = VoiceClause & { lang: Lang; speaker: Speaker }
+export type Steering = {
+  append(clause: VoiceClause): boolean
+  close(): void
+  cancel(): void
+}
 type Start = { voice: string; provider: 'fish' | 'neural'; preSkip: number; cached: boolean }
 type Sink = {
   sent?(): void
   start(info: Start): void
   packet(packet: Uint8Array): void
-  end(): void
+  end(sent?: number): void
   error(edgeOnly: boolean): void
 }
 type Pending = {
   id: number
   sink: Sink
-  speak?: string // Cleared only after send succeeds. Never replay a possibly billed line.
+  flat: boolean
+  sent: boolean
+  input?: Input
   started: boolean
   packets: number
   timer?: ReturnType<typeof setTimeout>
+}
+type Input = {
+  speaker: Speaker
+  closed: boolean
+  count: number
+  chars: number
+  bytes: number
+  deadline?: ReturnType<typeof setTimeout>
+}
+
+function fields(value: object, allowed: string[]) {
+  if (!value || typeof value !== 'object' || !Object.hasOwn(value, 'lang')) return false
+  const proto = Object.getPrototypeOf(value)
+  if (proto !== Object.prototype && proto !== null) return false
+  return Reflect.ownKeys(value).every((key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    return typeof key === 'string' && allowed.includes(key) && descriptor?.enumerable && 'value' in descriptor
+  })
+}
+
+function language(lang: Lang) {
+  return lang === 'tw' || lang === 'en' || lang === 'cn'
+}
+
+function accept(input: Input, text: string) {
+  const chars = input.chars + [...text].length
+  const bytes = input.bytes + encoder.encode(text).length
+  if (input.count >= 5 || chars > 240 || bytes > 768) return false
+  input.count++
+  input.chars = chars
+  input.bytes = bytes
+  return true
 }
 
 function readFrame(data: unknown) {
@@ -65,14 +117,18 @@ function report(sink: Sink, edgeOnly: boolean) {
   }
 }
 
-function rejected(sink: Sink) {
+function rejected(sink: Sink, edgeOnly = false): Steering {
   // Even a synchronous WebSocket constructor failure returns a usable cancel handle first.
   let cancelled = false
   queueMicrotask(() => {
-    if (!cancelled) report(sink, false)
+    if (!cancelled) report(sink, edgeOnly)
   })
-  return () => {
-    cancelled = true
+  return {
+    append: () => false,
+    close() {},
+    cancel() {
+      cancelled = true
+    },
   }
 }
 
@@ -80,6 +136,7 @@ function rejected(sink: Sink) {
 export class LiveSocket {
   #token?: string
   #socket?: WebSocket
+  #queued: { line: Pending; data: string }[] = []
   private timer?: ReturnType<typeof setTimeout>
   private nextId = 0
   private pending = new Map<number, Pending>()
@@ -107,45 +164,102 @@ export class LiveSocket {
     // A fallback can synchronously queue a new line on a fresh connection.
     const old = this.pending
     this.pending = new Map()
+    this.#queued = []
     for (const line of old.values()) {
       clearTimeout(line.timer)
-      report(line.sink, line.speak === undefined)
+      clearTimeout(line.input?.deadline)
+      report(line.sink, line.sent)
     }
   }
 
-  request({ lang, text, mood = 'calm', speaker = 'lead' }: Line, sink: Sink): () => void {
+  request(value: Line, sink: Sink): () => void {
+    if (!fields(value, ['lang', 'text', 'mood', 'speaker', 'clauses'])) return rejected(sink).cancel
+    const { lang, mood = 'calm', speaker = 'lead' } = value
+    if (!language(lang) || !isMood(mood) || !isSpeaker(speaker)) return rejected(sink).cancel
+    const text = typeof value.text === 'string' ? plainLine(value.text) : undefined
+    const clauses = readClauses(lang, value.clauses, value.text)
+    if (value.clauses === undefined ? !text : !clauses) return rejected(sink).cancel
+    return this.begin({ type: 'speak', lang, text, mood, speaker, clauses }, sink).cancel
+  }
+
+  open(value: Opening, sink: Sink): Steering {
+    if (!fields(value, ['lang', 'speaker', 'text', 'mood', 'cue'])) return rejected(sink)
+    const { lang, speaker, ...copy } = value
+    const clause = readClause(copy)
+    if (!language(lang) || !isSpeaker(speaker) || !clause) return rejected(sink)
+    return this.begin({ type: 'open', lang, speaker, ...clause }, sink)
+  }
+
+  private begin(command: (Line & { type: 'speak' }) | (Opening & { type: 'open' }), sink: Sink): Steering {
     if (this.#socket && this.#socket.readyState > WebSocket.OPEN) this.close()
-    if (
-      this.pending.size >= maxPending ||
-      (this.#socket && this.#socket.bufferedAmount > maxBuffered) ||
-      (lang !== 'tw' && lang !== 'en' && lang !== 'cn') ||
-      !isMood(mood) ||
-      !isSpeaker(speaker) ||
-      typeof text !== 'string' ||
-      !plainLine(text)
-    )
+    if (this.pending.size >= maxPending || (this.#socket && this.#socket.bufferedAmount > maxBuffered))
       return rejected(sink)
+    let input: Input | undefined
+    if (command.type === 'open') {
+      for (const line of this.pending.values())
+        if (line.input?.speaker === command.speaker) return rejected(sink)
+      input = { speaker: command.speaker, count: 0, chars: 0, bytes: 0, closed: false }
+      if (!accept(input, command.text)) return rejected(sink)
+    }
 
     do {
       this.nextId = (this.nextId + 1) >>> 0 || 1
     } while (this.pending.has(this.nextId))
     const id = this.nextId
-    const speak = JSON.stringify({ type: 'speak', id, lang, text, mood, speaker })
-    const line: Pending = { id, speak, sink, started: false, packets: 0 }
+    const flat = command.type === 'speak' && !command.clauses
+    const line: Pending = { id, sink, input, flat, sent: false, started: false, packets: 0 }
     try {
+      let data = JSON.stringify({ id, ...command })
+      // The host can reconstruct the validated joined text from the beats.
+      if (command.type === 'speak' && command.clauses && encoder.encode(data).length > maxSpeechBytes)
+        data = JSON.stringify({ id, ...command, text: undefined })
       const ws = this.#socket ?? this.connect()
-      if (ws.readyState === WebSocket.OPEN) {
-        clearTimeout(this.timer)
-        this.send(ws, line)
-      }
+      if (ws.readyState === WebSocket.OPEN) clearTimeout(this.timer)
       this.pending.set(id, line)
+      this.write(ws, line, data)
+    } catch {
+      this.pending.delete(id)
+      this.close()
+      return rejected(sink, line.sent)
+    }
+    return {
+      append: (value) => {
+        if (!input || input.closed || this.pending.get(id) !== line) return false
+        if (this.#socket && this.#socket.bufferedAmount > maxBuffered) return false
+        const clause = readClause(value)
+        if (!clause || !accept(input, clause.text)) return false
+        return this.control(line, { type: 'append', id, ...clause })
+      },
+      close: () => {
+        if (!input || input.closed || this.pending.get(id) !== line) return
+        input.closed = true
+        this.control(line, { type: 'close', id })
+      },
+      cancel: () => {
+        this.remove(line, true)
+      },
+    }
+  }
+
+  private control(line: Pending, command: object) {
+    const ws = this.#socket
+    if (ws && ws.bufferedAmount > maxBuffered) {
+      this.fail(line)
+      return false
+    }
+    try {
+      if (!ws || ws.readyState > WebSocket.OPEN) throw Error()
+      this.write(ws, line, JSON.stringify(command))
+      return true
     } catch {
       this.close()
-      return rejected(sink)
+      return false
     }
-    return () => {
-      this.remove(line, true)
-    }
+  }
+
+  private write(ws: WebSocket, line: Pending, data: string) {
+    if (ws.readyState !== WebSocket.OPEN || this.#queued.length) this.#queued.push({ line, data })
+    else this.send(ws, line, data)
   }
 
   private connect() {
@@ -166,7 +280,10 @@ export class LiveSocket {
       if (ws.protocol !== protocol) return lost()
       clearTimeout(this.timer)
       try {
-        for (const line of this.pending.values()) this.send(ws, line)
+        while (this.#socket === ws && this.#queued.length) {
+          const { line, data } = this.#queued.shift()!
+          this.send(ws, line, data)
+        }
       } catch {
         lost()
       }
@@ -183,11 +300,15 @@ export class LiveSocket {
     return ws
   }
 
-  private send(ws: WebSocket, line: Pending) {
-    if (line.speak === undefined) return
-    ws.send(line.speak)
-    line.speak = undefined
+  private send(ws: WebSocket, line: Pending, data: string) {
+    if (ws.bufferedAmount > maxBuffered) throw Error()
+    if (line.sent) return ws.send(data)
+    // Only legacy flat speak treats a synchronous send exception as definitely unsent.
+    if (!line.flat) line.sent = true
+    ws.send(data)
+    line.sent = true
     line.timer = setTimeout(() => this.fail(line), responseMs)
+    if (line.input) line.input.deadline = setTimeout(() => this.fail(line), steeringMs)
     // Keep a local notification failure from retrying an already sent line.
     if (line.sink.sent) {
       try {
@@ -213,10 +334,12 @@ export class LiveSocket {
   private remove(line: Pending, cancel = false) {
     if (this.pending.get(line.id) !== line) return false
     this.pending.delete(line.id)
+    if (this.#queued.length) this.#queued = this.#queued.filter((entry) => entry.line !== line)
     clearTimeout(line.timer)
+    clearTimeout(line.input?.deadline)
     const ws = this.#socket
     if (!ws) return true
-    if (cancel && line.speak === undefined) {
+    if (cancel && line.sent) {
       try {
         ws.send(JSON.stringify({ type: 'cancel', id: line.id }))
       } catch {
@@ -240,7 +363,7 @@ export class LiveSocket {
     if (typeof id !== 'number' || !Number.isInteger(id) || id < 1 || id > 0xffffffff) throw Error()
     const line = this.pending.get(id)
     if (!line) return // Late frame for a cancelled or completed line.
-    if (line.speak !== undefined) throw Error()
+    if (!line.sent) throw Error()
     try {
       if (packet) {
         if (!line.started || line.packets >= MAX_PACKETS || !validOpusPacket(packet)) return this.fail(line)
@@ -249,20 +372,31 @@ export class LiveSocket {
       }
       if (message.type === 'start' && !line.started) {
         const info = startInfo(message)
-        if (!info) return this.fail(line)
+        if (!info || (line.input && (info.cached || info.provider !== 'fish'))) return this.fail(line)
         line.started = true
         clearTimeout(line.timer)
         this.watch(line)
         return line.sink.start(info)
       }
       if (message.type === 'error') {
+        const { code } = message
+        if (Object.keys(message).length !== 3 || (code !== 'mp3' && code !== 'edge' && code !== 'rate'))
+          return this.fail(line)
         this.remove(line)
-        return report(line.sink, message.code !== 'mp3' || Object.keys(message).length !== 3)
+        return report(line.sink, !!line.input || line.started || code !== 'mp3')
       }
-      if (message.type === 'end' && line.packets && Object.keys(message).length === 2) {
+      if (message.type === 'end' && line.packets) {
+        const { sent } = message
+        if (Object.keys(message).length !== (line.input ? 3 : 2)) return this.fail(line)
+        if (
+          line.input &&
+          (typeof sent !== 'number' || !Number.isInteger(sent) || sent < 1 || sent > line.input.count)
+        )
+          return this.fail(line)
         this.remove(line)
         try {
-          line.sink.end()
+          if (typeof sent === 'number') line.sink.end(sent)
+          else line.sink.end()
         } catch {
           report(line.sink, true)
         }
