@@ -91,7 +91,7 @@ function coat(r:Rig) {
     const belly=smooth(.156,.026,y-.69+.209*z-.025*noise)*smooth(-.797,-.43,z)
     const roan=smooth(1.166,.702,y)*smooth(-.681,-.39,z)*smooth(.416,.063,z)
     return black(x,y).lerp(white,max(bib,belly,roan*(.11+.61*max(0,noise))))
-  })
+  },{rows:18,sides:16})
   r.coat(start,'hair')
 }
 
@@ -105,7 +105,7 @@ function skull(r:Rig) {
     [2.17,.107,.108,.736],[2.18,.002,.002,.736]],(x,y,z)=>{
     const down=smooth(1.66,1.46,y)*smooth(.8,1.14,z)
     return black(x,y).lerp(frost,down*(.23+.14*sin(173*x+76*y+32*z)))
-  },72,4)
+  },72,4,{rows:12,sides:24})
   // Recess the sockets into the skull so a side glance keeps the inner rim.
   for(let i=start;i<r.positions.length;i+=3){
     const x=abs(r.positions[i]),y=r.positions[i+1],z=r.positions[i+2]
@@ -129,7 +129,7 @@ function skull(r:Rig) {
       r.rings(10,12,(v,_,a)=>{
         const h=w*(1-v**1.6)*1.16
         return [s*(x+dx*v)+h*sin(a),y+dy*v+h*cos(a),z+dz*v+s*.42*h*sin(a)]
-      },w>.04?black:0xa5bfd2)
+      },w>.04?black:0xa5bfd2,{rows:2,sides:4})
     }
     r.coat(cheek,'hair')
   }
@@ -145,7 +145,7 @@ function ear(r:Rig,s:number,b:Beat){
     const [size,z]=folds[Math.round(v*(folds.length-1))]
     const h=size*cos(a),w=size*sin(a)
     return [s*(.342+.062*h)+.181*w*(1-.72*h),2.218+.348*h+.046*h*h,z-.102*h-s*.058*w]
-  },(_,__,___,v)=>folds[Math.round(v*(folds.length-1))][2])
+  },(_,__,___,v)=>folds[Math.round(v*(folds.length-1))][2],{rows:[0,1,2,3,5,6,8],sides:12})
   r.coat(start,'hair')
   r.motion(({t})=>{
     const twitch=sin(3.7*t+1.7*s)**17
@@ -177,7 +177,7 @@ function eye(r:Rig,s:number,b:Beat){
     if(i===5||i===6)return 0x22334a
     if(i>=7)return 0xe5f5ff
     return i===2?0x417ab1:ice.clone().lerp(halo,(i===3?.11:.89)+.098*sin(u*TAU*13)).multiplyScalar(1.09)
-  })
+  },{rows:[0,1,2,4,5,7,8,9,10,12],sides:12})
   r.coat(start,'ink')
   r.at(gaze)
   r.oval([x-.017,y+.028,z+.065+s*.004],[.021,.021,.009],0xffffff,undefined,10)
@@ -200,7 +200,7 @@ function muzzle(r:Rig,b:Beat){
   r.rings(28,40,(v,_,a)=>{
     const split=.004*max(0,cos(a))**16*v
     return [width(v)*sin(a),center(v)-bridge(v)*cos(a)+split-.036*max(0,cos(a))**.45,.939+.591*v]
-  },white)
+  },white,{rows:[0,4,8,12,16,20,24,26,28],sides:12})
   r.coat(start,'fur')
   // Freckles continue over the top of the muzzle, visible from the field.
   for(const s of sides){
@@ -214,7 +214,7 @@ function muzzle(r:Rig,b:Beat){
   const nose=r.positions.length
   r.lathe([[1.502,.012,.02,1.519],[1.523,.072,.058,1.517],[1.573,.124,.081,1.505],
     [1.623,.141,.083,1.487],[1.672,.122,.071,1.466],[1.688,.069,.037,1.458],
-    [1.692,.002,.001,1.455]],wash(0x141216,0x292934,1.565,.13),28)
+    [1.692,.002,.001,1.455]],wash(0x141216,0x292934,1.565,.13),28,2,{rows:6,sides:10})
   r.coat(nose,'glass')
   const marks=r.positions.length
   for(const s of sides){
@@ -252,7 +252,7 @@ function leg(r:Rig,s:number,front:boolean,b:Beat){
     [.279,.098,.099,z-(front?.025:.064),x],[.412,.103,.102,z-(front?.04:.089),x],
     [.55,.111,.126,z+bend*.15,x],[.681,.147,.183,z+bend,x],[.835,.166,.227,z+bend*.81,x],
     [1.039,.16,.222,z,x*.875],[1.194,.119,.154,z-.06,x*.685],[1.262,.01,.013,z-.05,x*.84]],
-    (px,y,pz)=>black(px,y).lerp(white,smooth(.256,.195,y+.013*sin(41*px+28*pz)+.014*s)),20)
+    (px,y,pz)=>black(px,y).lerp(white,smooth(.256,.195,y+.013*sin(41*px+28*pz)+.014*s)),20,2,{rows:[0,2,4,6,10,12,14,16,20],sides:8})
   r.coat(start,'hair')
   r.at(paw)
   const sock=r.positions.length
@@ -312,7 +312,7 @@ function tail(r:Rig,b:Beat){
       const i=Math.round(v*rows),w=(.131+.024*sin(PI*v)-.092*v*v)*sqrt(1-v**14)
       p.copy(points[i]).addScaledVector(frames.normals[i],w*cos(a)).addScaledVector(frames.binormals[i],w*sin(a))
       return [p.x,p.y,p.z]
-    },wash(soot,coal,1.071,.666))
+    },wash(soot,coal,1.071,.666),{rows:14})
     r.coat(start,'hair')
   }
   r.motion(({t,step,turntable})=>{

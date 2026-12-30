@@ -81,7 +81,7 @@ function coat(r:Rig) {
     const muzzle=(1-smooth(.12,.29,abs(y-1.449)))*(1-smooth(.158,.294,abs(x)))*smooth(.66,.88,z)
     const fold=(1-smooth(.01,.082,abs(y-1.733)))*(1-smooth(.055,.148,abs(abs(x)-.206)))*smooth(.58,.72,z)
     return fur(x,y).lerp(cream,underside(x,y,z)+.22*muzzle).multiplyScalar(1-.19*fold)
-  })
+  },{rows:[0,2,4,6,8,10,11,12,14,16,19,21,23,25,26,28,30,32,34,36,38,39]})
   r.coat(0,'fur')
 }
 
@@ -97,7 +97,7 @@ function laugh(r:Rig) {
       const z=front-(front-back)*.5*(1-sqrt(1-(x/rx)**2))+relief(x,y)
       const w=sqrt(1-k*k)
       return [x,y-.016*w*sin(a),z+.003+.02*w*cos(a)]
-    },0x200e12)
+    },0x200e12,{rows:10})
   }
   r.coat(eyes,'ink')
 
@@ -115,7 +115,7 @@ function laugh(r:Rig) {
   },(x,y,z,v)=>{
     const shade=1-.43*smooth(.146,.222,abs(x))-.11*(.5+.5*cos(16*PI*v))**3
     return enamel.set(0xfff2d9).multiplyScalar(shade)
-  })
+  },{rows:16})
   r.coat(teeth,'enamel')
 
   // The tongue curls up from the throat, over the lip, then down at the
@@ -125,7 +125,7 @@ function laugh(r:Rig) {
     const w=sqrt(1-(2*v-1)**4), x=-.109*w*sin(a)
     const crease=.01*(1-smooth(.005,.046,abs(x)))*sin(PI*v)
     return [x+.019*v,1.31+.027*sin(PI*v)-.043*v**4+.035*w*cos(a)-crease,.811+.23*v]
-  },wash(0xa13442,0xf37b79,1.267,.096))
+  },wash(0xa13442,0xf37b79,1.267,.096),{rows:8})
   r.coat(tongue,'leather')
 }
 
@@ -155,7 +155,7 @@ function ears(r:Rig) {
       const thick=(.069+.037*smooth(.5,.82,v))*round*cos(a)
       const width=(.109+.081*sin(bend)+.033*v)*round
       return [s*(x-sin(fold)*thick),y-cos(fold)*thick,neckZ+.073*v-s*width*sin(a)]
-    },(x,y,z,v,u)=>shade(x,y).lerp(lining,.75*smooth(-.27,.67,cos(TAU*u))))
+    },(x,y,z,v,u)=>shade(x,y).lerp(lining,.75*smooth(-.27,.67,cos(TAU*u))),{rows:13})
     r.motion(({t,run,step,air,talk})=>{
       ear.rotation.set(.26*run+.16*air+.095*run*cos(2*step-.7*s),0,
         s*(.031*sin(4*t+s)+.085*run+.072*talk+.045*chuckle(t-.064)*(1-run)))
@@ -175,7 +175,7 @@ function tail(r:Rig) {
     const angle=-1.936+2.906*v
     const w=(.094-.044*v*v)*sqrt(1-v**11)
     return [-w*sin(a),1.362+(.416+w*cos(a))*sin(angle),-.948-(.484+w*cos(a))*cos(angle)]
-  },wash(gold,0xffdc49,.99,.61))
+  },wash(gold,0xffdc49,.99,.61),{rows:12})
   r.coat(start,'fur')
   r.motion(({t,run,talk,step})=>{
     const beat=t*6.1+.34*sin(2*t), swing=.34+.19*run+.23*talk
@@ -232,7 +232,7 @@ function leg(r:Rig,s:number,front:boolean,seams:number[]) {
   },(px,y,pz)=>{
     const toe=smooth(.064,.198,pz-z)*(1-smooth(.087,.173,y))
     return fur(px,y).lerp(cream,underside(px,y,pz)).lerp(tip,toe)
-  })
+  },{rows:[0,1,2,4,6,8,10,12,14,16,18]})
   r.coat(start,'fur')
   // Opposing pairs move together. Ease the swing through the air but
   // keep the speed of the loaded paw nearly constant along the ground.

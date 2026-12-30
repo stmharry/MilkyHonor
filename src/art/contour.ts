@@ -4,9 +4,11 @@ import type { MeshBuilder } from './mesh.ts'
 // the zero contour allocate a vertex. Averaging the edge crossings preserves
 // thin cuffs and makes the two sides meet without a row of duplicate normals.
 export function contour(m:MeshBuilder,field:(x:number,y:number,z:number)=>number,
-  vertex:(x:number,y:number,z:number)=>void,compact=false) {
-  const step=compact?.041:.029
-  const width=compact?63:89,height=compact?59:83,depth=compact?31:43
+  vertex:(x:number,y:number,z:number)=>void,compact:boolean|'battle'=false) {
+  // The last interior battle sample falls at 2.275 m, just inside
+  // Powder's crown. The padding keeps the contour inside the grid.
+  const [step,width,height,depth]=compact==='battle'?[.0716,37,34,18]:
+    compact?[.041,63,59,31]:[.029,89,83,43]
   const dx=1,dy=width,dz=width*height
   const row=[dx,dy,dz],corners=[0,dx,dy,dx+dy,dz,dz+dx,dz+dy,dz+dx+dy]
   const values=new Float32Array(width*height*depth)

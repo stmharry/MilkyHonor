@@ -219,6 +219,7 @@ export class Hero {
   head: T.Bone
   material: T.MeshStandardMaterial
   eyes: T.Group[] = []
+  private domes:T.Mesh[]=[]
   private pupils:T.Vector2[]=[]
   private gape={value:.0054}
   limbs: {side:number; arm:T.Bone; fore:T.Bone; hand:T.Bone; thigh:T.Bone; calf:T.Bone; foot:T.Bone}[]=[]
@@ -273,6 +274,7 @@ export class Hero {
       const pupil=new T.Vector2()
       this.pupils.push(pupil)
       const dome=new T.Mesh(eyeShape(),cornea(pink,pupil))
+      this.domes.push(dome)
       if(pink)dome.scale.set(.067,.069,.041)
       else dome.scale.set(.076,.078,.051)
       eye.add(dome)
@@ -308,6 +310,13 @@ export class Hero {
     this.support=[this.settle]
     this.blinkSeed = pink ? .17 : .51
     this.animate(0,{})
+  }
+
+  // Swap only after the full body has supplied stature and outfit fits.
+  useBattleGeometry(){
+    for(const dome of this.domes)dome.geometry=eyeShape(true)
+    this.mesh.geometry=bodySkin(this.pink,'battle')
+    this.settle=contact(this.root,this.model,this.mesh)
   }
 
   /** A second sampling of the same continuous surface for the running

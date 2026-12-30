@@ -123,7 +123,7 @@ function star(r:Rig,cue:Cue) {
       weight=smooth(.42,.712,abs(x))
     }
     return point
-  },(x,y)=>warm(x,y).lerp(sole,smooth(.132,.018,y)))
+  },(x,y)=>warm(x,y).lerp(sole,smooth(.132,.018,y)),{rows:32})
   // The signed outline follows the skin weights through every skip. The
   // fragment shader paints it over the dyed shell, keeping the cream clean.
   r.motif(start,0xfff4d6,(x,y,z)=>max(.20-z,Math.hypot(x/.306,(y-.661)/.231)-1),1.38)

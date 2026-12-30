@@ -200,11 +200,16 @@ export class Rig extends DetailBuilder {
       refine?.(mesh)
       templates.set(this.role,levels)
     }
-    const detail=(low:boolean)=>{mesh.geometry=low?levels.compact:levels.full}
     const {body,head,model,root,motions} = this
+    let settle=contact(root,model,mesh)
+    const detail=(low:boolean)=>{mesh.geometry=low?levels.compact:levels.full}
+    const useBattleGeometry=()=>{
+      mesh.geometry=levels.battle
+      // Packed battle vertices have new indices, including foot contacts.
+      settle=contact(root,model,mesh)
+    }
     const hip = body.position.y, split = body!==head
     let t=this.seed, step=0, runSpeed=0, air=0, lean=0
-    const settle=contact(root,model,mesh)
     const dart=this.role==='dog'||this.role==='cat'||this.role==='fish'||this.role==='veil'
     const raiseGaze=this.role==='mai'?.33:this.role==='sigma'?.446:this.role==='soy'?.11:this.role==='veil'?.08:.086
     // Motion hooks consume a single synchronous sample per character.
@@ -212,7 +217,7 @@ export class Rig extends DetailBuilder {
       finishing:false,halt:0,glance:0,t,punch:0,run:0,step,air,action:0,talk:0,
       glide:0,carry:0,charge:0,
     }
-    const actor:Actor = {root,detail,animate(dt,pose){
+    const actor:Actor = {root,detail,useBattleGeometry,animate(dt,pose){
       t+=dt
       const {speed=0,stance,slam=0,charge=0,hurt=0,punch=0,swing=0,look=0}=pose
       const roll=tumbles?(pose.roll??0):0

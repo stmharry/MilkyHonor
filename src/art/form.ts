@@ -43,11 +43,15 @@ function section(rows:Row[],y:number,n:number) {
 
 // Immutable rest meshes are shared across the actor and the wardrobe.
 const forms=new Map<number,T.BufferGeometry>()
-let dome:T.SphereGeometry|undefined
-export function eyeShape(){return dome??=new T.SphereGeometry(1,28,14)}
-export function clearForms(){forms.clear();dome=undefined}
-export function bodySkin(pink:boolean,compact=false){
-  const key=Number(pink)+2*Number(compact)
+let dome:T.SphereGeometry|undefined, battleDome:T.SphereGeometry|undefined
+export function eyeShape(battle=false){
+  if(battle)return battleDome??=new T.SphereGeometry(1,12,8)
+  return dome??=new T.SphereGeometry(1,28,14)
+}
+export function clearForms(){forms.clear();dome=battleDome=undefined}
+export function bodySkin(pink:boolean,compact:boolean|'battle'=false){
+  const battle=compact==='battle'
+  const key=Number(pink)+(battle?4:2*Number(compact))
   const known=forms.get(key)
   if(known)return known
   const rows=pink?rose:yellow
@@ -115,6 +119,17 @@ export function bodySkin(pink:boolean,compact=false){
     return distance
   }
   contour(m,field,(x,y,z)=>{
+    // Sparse cells pull rounded tips inward. Snap back towards the field
+    // before painting and binding, limiting travel across thin creases.
+    // The hard cutoff above Powder’s crown has no usable gradient.
+    if(battle&&y<2.25){
+      const h=.003
+      const dx=field(x+h,y,z)-field(x-h,y,z)
+      const dy=field(x,y+h,z)-field(x,y-h,z)
+      const dz=field(x,y,z+h)-field(x,y,z-h)
+      const shift=clamp(field(x,y,z),-.017,.017)/(Math.hypot(dx,dy,dz)||1)
+      x-=shift*dx;y-=shift*dy;z-=shift*dz
+    }
     field(x,y,z,true)
     const id=x<0?3:9
     let first=0,second=1,t=smooth(.816,1.238,y)
@@ -157,8 +172,8 @@ export function bodySkin(pink:boolean,compact=false){
     m.bind=()=>[s<0?5:11]
     const cast=(x:number,u:number,z:number):[number,number,number]=>
       [s*(shoulder+u*sine)+x*cosine,shoulderY-u*cosine+s*x*sine,shoulderZ+z]
-    const sides=compact?8:12
-    m.rings(compact?5:8,sides,(v,_,a)=>{
+    const sides=battle?6:compact?8:12
+    m.rings(battle?4:compact?5:8,sides,(v,_,a)=>{
       const run=.863+.072*Math.cos(Math.PI*v)
       const bulge=Math.sin(Math.PI*v)
       return cast(.067*bulge*Math.sin(a),run,.086*bulge*Math.cos(a)-.002)
@@ -172,7 +187,7 @@ export function bodySkin(pink:boolean,compact=false){
       const spread=[-.071,-.03,.013,.055,pink?.116:.119][j]
       const base=thumb?.039:(j-1.7)*.027
       const width=[.023,.025,.026,.026,.032][j]
-      m.rings(compact?6:9,sides,(v,_,a)=>{
+      m.rings(battle?4:compact?6:9,sides,(v,_,a)=>{
         const t=.5+.5*Math.cos(v*Math.PI)
         const radius=width*Math.min(1,(thumb?1.68:1.38)*Math.sin(v*Math.PI))*(1.16-.21*t)
         const run=mix(thumb?.824:.851,end,t)

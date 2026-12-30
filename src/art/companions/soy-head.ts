@@ -22,7 +22,7 @@ function cheeks(r:Rig) {
   },(x,y,z)=>{
     const d=((abs(x)-.326)/.146)**2+((y-1.277)/.091)**2
     return color.copy(skin).lerp(rose,z>0?.76*Math.exp(-1.38*d):0)
-  })
+  },{rows:14})
   for(const s of sides){
     r.oval([s*.588,1.347,.107],[.086,.091,.079],butter,[0,s*.38,s*.1],20)
   }
@@ -68,18 +68,18 @@ function eye(r:Rig,s:number) {
     const d=-s*width*sin(a)
     const dx=s*(.113+d)*k, dy=(.094+d)*w
     return [x+dx,y+dy,lens(dx,dy)+.006+.009*cos(a)]
-  },cocoa)
+  },cocoa,{rows:8})
   r.rings(8,8,(v,_,a)=>{
     const dx=s*(.084+.073*v), dy=.065+.009*v+.015*v*v-.013*s*(1-v)*sin(a)
     return [x+dx,y+dy,front(x+dx,y+dy)+.022+.009*(1-v)*cos(a)]
-  },cocoa)
+  },cocoa,{rows:8})
   r.at(r.head)
   r.rings(16,8,(v,_,a)=>{
     const t=-cos(PI*v), w=sin(PI*v)**.72
     const px=x+s*(.008+.109*t)
     const py=y+.183-.028*t*t-.012*t-s*(.018-.009*t)*w*sin(a)
     return [px,py,front(px,py)+.004+.01*w*cos(a)]
-  },0x63402e)
+  },0x63402e,{rows:8})
   r.coat(ink,'ink')
   r.motion(({t,action})=>{
     const blink=smooth(.11,.021,abs(t%4.67-2.7))*(1-action)
@@ -100,7 +100,7 @@ function smile(r:Rig) {
       const top=tongue?y-.002-.017*t*t:y+.035+.008*t*t
       const py=top-(tongue?.032:.081)*w**1.28*(1+sin(a))*.5
       return [x,py,front(x,py)+(tongue?.017:.006)+.007*w*cos(a)]
-    },tongue?0xff8e82:0x6b2a2b)
+    },tongue?0xff8e82:0x6b2a2b,{rows:10})
   }
   r.coat(lips,'ink')
   r.motion(({talk,action,charge})=>{
@@ -155,7 +155,8 @@ function hair(r:Rig) {
       +.23*crown*(.72+.28*strand)
     c.copy(dark).lerp(light,.12+.76*smooth(1.05,1.88,y)+.12*strand)
     return c.lerp(pearl,gloss).multiplyScalar(1-.52*smooth(0,5,edge))
-  })
+  },{rows:[0,2,4,6,8,10,12,14,16,17,18,19,20,22,23],
+    sides:[0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,50,54,58,62,66,68,70]})
   r.coat(start,'hair')
   r.motion(({run,step,t,action,air})=>{
     bob.rotation.z=.008*sin(t*2)+.021*run*sin(step-.74)+.026*action

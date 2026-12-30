@@ -133,7 +133,7 @@ function rivalArm(r:Rig,s:number) {
     [y-.208,.262,.254,z-.012,x+s*.057],[y-.098,.307,.282,z-.03,x+s*.05],
     [y+.043,.339,.311,z-.046,x+s*.025],[y+.156,.284,.254,z-.03,x-s*.022],
     [y+.242,.173,.157,z-.026,x-s*.081],[y+.281,.003,.003,z-.024,x-s*.129],
-  ],wristShade,sections,2)
+  ],wristShade,sections,2,{rows:17})
   for(let i=muscle;i<r.positions.length;i+=3){
     const d=r.positions[i+1]-hinge
     const joint=clamp(1-abs(d)/.264)**1.3, k=i/3*4
@@ -277,7 +277,7 @@ function plantedLeg(r:Rig,s:number,cue:{commit:number}){
     [.104,.177,.223,.076,x],[.149,.151,.163,.032,x],[.21,.128,.145,0,x+.013*s],
     [.285,.14,.153,-.01,x+.027*s],[.371,.144,.157,.024,x+.046*s],
     [.475,.166,.177,.016,x+.038*s],[.575,.156,.154,0,x],[.689,.01,.01,0,x-.038*s],
-  ],(u,h,z)=>pad(u,h-.101*smooth(.08,.295,z)),20)
+  ],(u,h,z)=>pad(u,h-.101*smooth(.08,.295,z)),20,2,{rows:10})
   for(let i=start;i<r.positions.length;i+=3){
     const spread=smooth(.09,.284,r.positions[i+2])
     const offset=r.positions[i]-x
@@ -421,7 +421,7 @@ function rivalBody(r:Rig){
     [1.798,.299,.317,.14],[1.847,.297,.309,.146],[1.9,.302,.296,.157],
     [1.975,.29,.28,.163],[2.065,.263,.253,.146],[2.151,.193,.197,.12],
     [2.203,.098,.109,.114],[2.217,.003,.004,.11],
-  ],yolk,sections,2)
+  ],yolk,sections,2,{rows:[0,2,4,6,8,9,10,11,12,13,14,15,16,17,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52]})
   const coat=wash(0xffbd29,0xffda39,.39,1.34)
   const cream=new T.Color(0xffefbf)
   let depth=0,width=0

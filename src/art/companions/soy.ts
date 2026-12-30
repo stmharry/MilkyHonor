@@ -16,7 +16,7 @@ function body(r:Rig) {
     [.358,.428,.382,.034],[.475,.448,.401,.034],[.603,.438,.392,.029],
     [.746,.401,.355,.013],[.858,.343,.304],[.936,.267,.246],
     [.996,.178,.17],[1.091,.146,.143],[1.147,.001]],
-    wash(butter,light,.228,.641),24)
+    wash(butter,light,.228,.641),24,2,{rows:11})
 
   return sides.map(s=>{
     const x=s*.193
@@ -59,7 +59,7 @@ function basin(r:Rig) {
     const edge=smooth(.94,1,cos(5*a-.86))
     return color.set(row(v)[2]).lerp(shade,.54*smooth(.68,1,cos(3*a-1.09)))
       .lerp(glint,.69*ray+.26*edge)
-  })
+  },{rows:[0,1,2,4,6,7,8,10,13,14,15,17,18,20,21,22,24]})
 
   for(const s of sides){
     // D-shaped ears are welded into the sides at both ends. Turn each
@@ -124,7 +124,7 @@ function froth(r:Rig,bowl:Rig['body']) {
     const [radius,y]=rings[Math.round(v*(rings.length-1))]
     const ripple=.009*sin(v*PI)*sin(3*a+v*5)+.004*sin(v*PI)*cos(5*a)
     return [radius*sin(a),y+ripple,depth+radius*cos(a)]
-  },wash(0xf2e2c0,0xfffef5,.792,.046))
+  },wash(0xf2e2c0,0xfffef5,.792,.046),{rows:[0,1,2,4,6,8]})
   r.at(milk)
   for(const [x,z,y,radius] of [
     [-.207,.091,.84,.052],[-.139,.117,.846,.031],[-.233,.026,.834,.026],

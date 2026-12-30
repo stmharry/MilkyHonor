@@ -16,7 +16,7 @@ import { companionArt } from './companions.ts'
 
 export type { Pose, Stance } from './hero.ts'
 
-export interface Actor extends Rig {
+export interface Actor extends Omit<Rig,'useBattleGeometry'> {
   /** Standing height in metres, including all worn accessories. */
   readonly height: number
   readonly accessories: readonly ReturnType<typeof dress>[]
@@ -47,13 +47,16 @@ export function clearActorCache():void {
   clearRegalia()
 }
 
-export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=false):Actor {
+/** Battle and showcase actors keep one surface for their entire lifetime.
+ * Boolean detail remains switchable for authoring and model inspection. */
+export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'|'battle'=false):Actor {
   const gallery = detail === 'showcase'
+  const fixed = typeof detail==='string'
   const rig = hero==='frog'||hero==='powder' ? new Hero(hero==='powder') : companionArt(hero)
   const root = new T.Group()
   root.name = hero
   root.userData.role = hero
-  if (gallery) root.userData.detail = 'showcase'
+  if (fixed) root.userData.detail = detail
   root.add(rig.root)
   rig.root.scale.setScalar(stature[hero])
   let box = bounds.get(hero)
@@ -83,6 +86,7 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
     previewBody?.release()
     previewBody=undefined
   }
+  if(detail==='battle')rig.useBattleGeometry()
   const materials=new Set<T.Material>()
   rig.root.traverse(node=>{
     if(!(node instanceof T.Mesh))return
@@ -90,17 +94,15 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
       // Refine the completed bind pose, including eye domes and every
       // detachable socket. Keep full-template indices for foot support.
       node.geometry=showcaseGeometry(node.geometry)
-      const lease=node===mesh?acquire(mesh,skin,signature,true):acquire(node)
-      node.geometry=lease.geometry
-      if(node===mesh) previewBody=lease
-      else leases.push(lease)
-      finishShowcase(node)
     }
+    if(fixed||node!==mesh){
+      const lease=node===mesh?acquire(mesh,skin,signature,gallery):acquire(node)
+      node.geometry=lease.geometry
+      if(gallery&&node===mesh) previewBody=lease
+      else leases.push(lease)
+    }
+    if(gallery)finishShowcase(node)
     for(const material of [node.material].flat())materials.add(material)
-    if(gallery||node===mesh)return
-    const lease=acquire(node)
-    node.geometry=lease.geometry
-    leases.push(lease)
   })
   // A rig selects its unpainted template and contact samples first. Keep
   // each visited resolution until disposal so repeated switches are free.
@@ -120,7 +122,7 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
     mesh.geometry=levels[slot]
     coat.bounds.copy(mesh.geometry.userData.coatBounds)
   }
-  if (gallery) coat.bounds.copy(mesh.geometry.userData.coatBounds)
+  if (fixed) coat.bounds.copy(mesh.geometry.userData.coatBounds)
   else setDetail(detail)
   root.updateMatrixWorld(true)
   let height = box.max.y-box.min.y
@@ -138,7 +140,7 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
       return true
     },
     animate(dt,pose) { if (!disposed) rig.animate(dt,pose) },
-    detail(low) { if (!disposed && !gallery) setDetail(low) },
+    detail(low) { if (!disposed && !fixed) setDetail(low) },
     dispose() {
       if (disposed) return
       disposed = true

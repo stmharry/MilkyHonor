@@ -91,7 +91,7 @@ function laugh(r:Rig) {
       const k=-cos(PI*v), x=s*.294+.156*k
       const d=.042*sin(PI*v)**.66, y=1.482-.101*k*k-.01*k*s-d*sin(a)
       return [x,y,front(x,y)+.009+.74*d*cos(a)]
-    },ink)
+    },ink,{rows:10})
     r.oval([s*.474,1.267,.476],[.104,.049,.019],0xff9271,[0,s*.783,0],12)
   }
   r.coat(eyes,'ink')
@@ -105,7 +105,7 @@ function laugh(r:Rig) {
       const k=-cos(PI*v), x=width*k, w=sin(PI*v)
       const y=top+rise*k*k-(top-bottom)*w**1.42*(1+sin(a))*.5
       return [x,y,front(x,y)+depth+.013*w*cos(a)]
-    },color)
+    },color,{rows:12})
   }
   arc(.371,1.247,.924,.062,.009,ink)
   arc(.328,1.224,.953,.047,.018,0x6d1b32)
