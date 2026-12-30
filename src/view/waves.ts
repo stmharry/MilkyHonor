@@ -12,6 +12,79 @@ export function poseTable(joints: number, rows: number) {
 
 type Soldier = T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial | T.MeshPhongMaterial>
 
+// Three supplies separate corners for each face. Keep just the 42 distinct
+// directions for the support search, shared by all archetypes.
+function shadowShell() {
+  const sphere = new T.IcosahedronGeometry(1, 1)
+  const corners = sphere.getAttribute('position')
+  const directions: T.Vector3[] = []
+  const faces = Array.from({ length: corners.count }, (_, i) => {
+    const v = new T.Vector3().fromBufferAttribute(corners, i)
+    const index = directions.findIndex((d) => d.equals(v))
+    return index < 0 ? directions.push(v) - 1 : index
+  })
+  sphere.dispose()
+  return { directions, faces }
+}
+const shell = shadowShell()
+
+// Sculpt emits each loft (or individual gem facet) as a contiguous island.
+// Group nearby islands on the same hinge, keeping protrusions such as the
+// blade, shield and horns separate from the larger shapes behind them.
+function minionIndices(source: T.BufferGeometry, hinge: Uint8Array) {
+  const positions = source.getAttribute('position')
+  const indices = Array.from(source.index!.array)
+  const count = indices.length
+  const parts: { joint: number; center: T.Vector3; vertices: number[] }[] = []
+  const box = new T.Box3()
+  const point = new T.Vector3()
+  for (let t = 0; t < count;) {
+    const first = indices[t]
+    let last = first
+    do {
+      last = Math.max(last, indices[t + 1], indices[t + 2])
+      t += 3
+    } while (t < count && indices[t] <= last)
+    box.makeEmpty()
+    for (let i = first; i <= last; i++) box.expandByPoint(point.fromBufferAttribute(positions, i))
+    const center = box.getCenter(new T.Vector3())
+    const joint = hinge[first]
+    // About one gauntlet across in bind space, before heavy-unit scaling.
+    let part = parts.find((p) => p.joint === joint && p.center.distanceToSquared(center) < 0.21 ** 2)
+    if (!part) {
+      part = { joint, center, vertices: [] }
+      parts.push(part)
+    }
+    for (let i = first; i <= last; i++) part.vertices.push(i)
+  }
+
+  // Wrap each part once at warm-up. Snap the corners of a coarse sphere
+  // to the outermost source vertex in each direction. A collapsed triangle
+  // casts nothing. Every surviving vertex retains its exact animated pose.
+  const { directions, faces } = shell
+  const support = new Uint32Array(directions.length)
+  for (const { vertices } of parts) {
+    for (let i = 0; i < directions.length; i++) {
+      const corner = directions[i]
+      let farthest = -Infinity
+      for (const v of vertices) {
+        const d = corner.dot(point.fromBufferAttribute(positions, v))
+        if (d > farthest) {
+          farthest = d
+          support[i] = v
+        }
+      }
+    }
+    for (let i = 0; i < faces.length; i += 3) {
+      const a = support[faces[i]],
+        b = support[faces[i + 1]],
+        c = support[faces[i + 2]]
+      if (a !== b && b !== c && c !== a) indices.push(a, b, c)
+    }
+  }
+  return indices
+}
+
 const poseVertex = `
         ivec2 k = ivec2(int(hinge) * 4, gl_InstanceID);
         mat4 joint = mat4(
@@ -91,7 +164,6 @@ class Wave {
   ) {
     const source = first.geometry
     const geo = new T.InstancedBufferGeometry()
-    geo.setIndex(source.index!.clone())
     for (const attr of ['position', 'normal', 'color', 'finish'])
       geo.setAttribute(attr, source.getAttribute(attr).clone())
     geo.setAttribute('otherColor', source.getAttribute('color').clone())
@@ -104,6 +176,19 @@ class Wave {
     geo.setAttribute('soldier', this.state)
     this.mesh = new T.Mesh(geo, waveMaterial(this.table))
     this.mesh.name = 'wave-' + first.parent!.name
+    if (firstSide === 2) {
+      // Jungle camps share this batcher but keep their full depth surface.
+      geo.setIndex(source.index!.clone())
+    } else {
+      const count = source.index!.count
+      geo.setIndex(minionIndices(source, hinge))
+      const depthCount = geo.index!.count - count
+      geo.setDrawRange(0, count)
+      // Three reads drawRange inside renderBufferDirect, between these
+      // hooks. Restore on colour entry too in case a shadow draw threw.
+      this.mesh.onBeforeShadow = () => geo.setDrawRange(count, depthCount)
+      this.mesh.onAfterShadow = this.mesh.onBeforeRender = () => geo.setDrawRange(0, count)
+    }
     this.mesh.customDepthMaterial = waveDepth(this.table)
     this.mesh.castShadow = this.mesh.receiveShadow = true
     // The match already checks camera and team vision. The bind-space sphere
