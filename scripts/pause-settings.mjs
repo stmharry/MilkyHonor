@@ -1,5 +1,6 @@
 // Run against dist with node --import tsx scripts/pause-settings.mjs.
 // MOBILE_WEBKIT=1 selects WebKit. LANGS=en,cn VIEWS=390x844,568x320 SHOTS=... narrows a rerun.
+// LANGS=en VIEWS=844x390 npm run test:pause-settings includes the four touch panel timings.
 import assert from 'node:assert/strict'
 import { accountHost } from './account-host.mjs'
 import { openHub } from './match-hub.mjs'
@@ -36,6 +37,55 @@ function setup(lang) {
       draw(...args)
     }
   })
+}
+
+async function checkBackdrop(layer, expectedPage, name) {
+  const { page, filters, color } = await layer.evaluate((el) => {
+    // Settings and Leave are native dialogs. The other panels share a HUD shade.
+    const style = getComputedStyle(el, el instanceof HTMLDialogElement ? '::backdrop' : null)
+    return {
+      page: document.body.dataset.page,
+      filters: ['backdrop-filter', '-webkit-backdrop-filter']
+        .map((property) => style.getPropertyValue(property))
+        .filter(Boolean),
+      color: style.backgroundColor,
+    }
+  })
+  assert.equal(page, expectedPage, name)
+  assert(filters.length, name + ' missing computed backdrop filter')
+  if (page === 'home') {
+    assert(filters.some((value) => value.includes('blur(')), name + ' missing menu blur')
+  } else {
+    for (const value of filters) assert.equal(value, 'none', name)
+  }
+  const alpha = Number(color.match(/^rgba\(.*?,\s*([\d.]+)\)$/)?.[1])
+  assert(alpha > 0 && alpha < 1, name + ' expected translucent backdrop, got ' + color)
+  return alpha
+}
+
+// Measure the real HUD pointer dispatch and the first box delivered after layout.
+// ResizeObserver avoids forcing a layout read in the input handler.
+function watchOpening(selector) {
+  const sample = (window.panelOpening = {})
+  let start
+  function begin() {
+    start = performance.now()
+  }
+  function dispatched() {
+    sample.dispatchMs = performance.now() - start
+    const observer = new ResizeObserver(() => {
+      sample.firstSizeMs = performance.now() - start
+      observer.disconnect()
+    })
+    observer.observe(document.querySelector(selector))
+  }
+  window.addEventListener('pointerdown', begin, { capture: true, once: true })
+  window.addEventListener('pointerdown', dispatched, { once: true })
+}
+
+async function metrics(cdp) {
+  const { metrics } = await cdp.send('Performance.getMetrics')
+  return Object.fromEntries(metrics.map(({ name, value }) => [name, value]))
 }
 
 function layout(panel, { tab, lang, size }) {
@@ -119,11 +169,31 @@ for (const mouse of [false, true]) {
       const select = (id) => tap('.preferences [data-settings-tab=' + id + ']')
       const menu = '.mh-duel [data-menu]'
       const clock = page.locator('.mh-score time')
+      const cdp = !mouse && !webkit ? await page.context().newCDPSession(page) : null
+      await cdp?.send('Performance.enable')
+      const openPanel = async (name, trigger, content) => {
+        await page.evaluate(watchOpening, content)
+        const before = cdp && (await metrics(cdp))
+        await tap(trigger)
+        await page.waitForFunction(() => window.panelOpening.firstSizeMs !== undefined)
+        const sample = await page.evaluate(() => window.panelOpening)
+        // Chromium counters include the whole page during the tap, including
+        // live HUD updates. Report diagnostics without a host-dependent budget.
+        if (cdp) {
+          const after = await metrics(cdp)
+          sample.layouts = after.LayoutCount - before.LayoutCount
+          sample.styleRecalcs = after.RecalcStyleCount - before.RecalcStyleCount
+          sample.layoutMs = 1000 * (after.LayoutDuration - before.LayoutDuration)
+        }
+        console.log(name, JSON.stringify(sample, (_, v) => typeof v === 'number' ? +v.toFixed(2) : v))
+        await page.locator(content).waitFor()
+      }
       for (const lang of langs) {
         await resize(844, 390)
         await setHomeLanguage(page, lang)
         await tap('#menu [data-act=settings]')
         await panel.waitFor()
+        const homeAlpha = await checkBackdrop(panel, 'home', engine + '-' + lang + '-home')
         assert.deepEqual(await tabs(), ['account', ...sections])
         assert(await panel.locator('[data-settings-tab=account][aria-selected=true]').isVisible())
         await tap('.preferences header [data-dismiss]')
@@ -137,8 +207,26 @@ for (const mouse of [false, true]) {
         for (const size of selected) {
           await resize(...size.split('x').map(Number))
           const prefix = [engine, lang, size].join('-')
-          await tap(menu)
+          if (mouse) await tap(menu)
+          else {
+            const shade = page.locator('.mh-shade:not([hidden])')
+            for (const [id, trigger, content] of [
+              ['shop', '.mh-wallet', '.mh-market'],
+              ['scoreboard', '.mh-score b:first-of-type', '.mh-board'],
+              ['skills', '.mh-tools [data-open=skills]', '.mh-skills'],
+            ]) {
+              const name = prefix + '-' + id
+              await openPanel(name, trigger, content)
+              await checkBackdrop(shade, 'battle', name)
+              await shot(name)
+              await tap('.mh-dialog [data-close]')
+              await shade.waitFor({ state: 'hidden' })
+            }
+            await openPanel(prefix + '-settings', menu, 'dialog.preferences[open]')
+          }
           await panel.waitFor()
+          const battleAlpha = await checkBackdrop(panel, 'battle', prefix + '-settings')
+          assert(battleAlpha > homeAlpha, prefix + ' expected deeper dimming over the field')
           const paused = await clock.textContent()
           assert.deepEqual(await tabs(), sections, prefix)
           const identity = panel.locator('[data-account-settings], input[maxlength], #prefs-account')
@@ -162,6 +250,7 @@ for (const mouse of [false, true]) {
             assert.deepEqual(await panel.evaluate(layout, { tab, lang, size }), [], name)
           }
           await tap('.preferences [data-abandon]')
+          await checkBackdrop(page.locator('dialog[open]:has([data-leave])'), 'battle', prefix + '-leave')
           await tap('dialog:has([data-leave]) footer [data-dismiss]')
           await page.locator('[data-leave]').waitFor({ state: 'detached' })
           assert(
@@ -187,8 +276,8 @@ for (const mouse of [false, true]) {
     [844, 390],
     webkit,
     accountHost,
-    // Repeated full-screen blur readbacks can stall Chromium's SwiftShader
-    // compositor. Keep WebGL2 for the field and composite the HUD on the CPU.
+    // Keep WebGL2 for the field and composite the HUD on the CPU. Home
+    // still uses a blurred backdrop over the gallery on SwiftShader.
     { mouse, softwareCompositing: true },
   )
 }
