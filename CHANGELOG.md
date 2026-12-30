@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.21.1 · 2026-12-30
+
+- 一血打斷戰術分析時，賽評會輕聲收尾，主播立刻接手。三殺、搶龍或逆轉時，偶爾能聽見賽評驚呼。十秒延遲轉播會先備好語音，等畫面追上才播。
+- First Blood now cuts in as the analyst trails off. Listen for a second voice on triple kills, boss steals and reversals. Ten-second TV prepares calls early and holds them until the play appears.
+- 一血打断战术分析时，解说会轻声收尾，主播立即接手。三杀、抢龙或逆转时，偶尔能听见解说惊呼。十秒延迟转播会提前备好语音，等画面跟上才播。
+
 ## 2.21.0 · 2026-12-30
 
 - 電視主播能一口氣從雙殺喊到五殺，戰況逆轉也能馬上改口。搶龍、終結連殺和大亂鬥高帽都有新鋪陳，冷面笑匠和說書人也學會了在哪裡停頓。

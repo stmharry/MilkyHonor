@@ -1,9 +1,10 @@
+import { Interjections } from './copy/interject.ts'
 import { BoothMixer, type Track } from './booth-mixer.ts'
 import { duration, VoiceBuffer, type Copy, type Take } from './voice-buffer.ts'
 import { FightChain, type FightBeat } from './fight-chain.ts'
 import type { Lang } from '../sim/types.ts'
-import type { Callout, Mood, Speaker, VoiceTurn } from './types.ts'
-import { fightLimits, plainLine, readClause, readClauses } from './voice-line.ts'
+import type { Callout, Mood, Speaker, VoiceClause, VoiceTurn } from './types.ts'
+import { fightLimits, joinClauses, plainLine, readClause, readClauses } from './voice-line.ts'
 
 const locale = { tw: 'zh-TW', en: 'en-US', cn: 'zh-CN' }
 const prosody: Record<Mood, { rate: number; pitch: number }> = {
@@ -29,12 +30,15 @@ type Line = Copy & {
   peak: boolean
   reply?: Line
   reaction?: VoiceTurn
+  event?: Callout
+  caption?: string
 }
+type PreparedLead = { open: boolean; clause: VoiceClause }
 type Preparation = { line: Line; controller: AbortController; take: Promise<Take | undefined> }
 export type SpeechMode = 'fish' | 'neural' | 'system' | 'pending'
 
 function fresh(line: Line, now: number) {
-  return line.rank >= aceRank || now - line.at <= maxWait
+  return line.rank >= aceRank || now - line.at <= (line.rank < 2 && !line.index ? 1500 : maxWait)
 }
 
 function clippedLine(text: string) {
@@ -152,8 +156,17 @@ export class CommentarySpeech {
   private mixer?: BoothMixer
   private unlockBuffer?: AudioBufferSourceNode
   private source?: Track
+  // Keep the previous sentence audible while resolving the new voice. Its
+  // drain can no longer advance the queue or tear down the incoming take.
+  private retiring?: { track: Track; line: Line }
+  private interjections: Interjections
+  private pendingBeat?: FightBeat
+  private aside?: Track
+  private match = false
+  private booth?: string
   private pickup?: Track
   private reaction?: AbortController
+  private reactionAt?: ReturnType<typeof setTimeout>
   private reply?: Line
   private buffered?: () => void
   private listening = false
@@ -170,7 +183,6 @@ export class CommentarySpeech {
   private clips?: VoiceBuffer
   private ahead?: Preparation
   private prepareAt?: ReturnType<typeof setTimeout>
-  private warmed = false
   private provider: SpeechMode = 'pending'
 
   get mode(): SpeechMode {
@@ -183,6 +195,7 @@ export class CommentarySpeech {
     private lang: Lang,
     server?: string,
   ) {
+    this.interjections = new Interjections(lang)
     const url = speechEndpoint(server)
     if (typeof window === 'undefined') return
     if (url) {
@@ -202,19 +215,46 @@ export class CommentarySpeech {
   }
 
   get floor(): { id: number; speaker: Speaker; index: number; text?: string } | undefined {
-    if (!this.playing) return
+    if (!this.playing) {
+      const old = this.retiring?.line
+      if (old) return { id: old.id, speaker: old.speaker ?? 'lead', index: old.index }
+      return
+    }
     if (this.fight) {
       const { call, clause } = this.fight.caption
       return { id: call.id, speaker: 'lead', index: 0, text: clause.text }
     }
     const line = this.pickup && this.audio!.currentTime >= this.pickup.start ? this.reply : this.current
-    if (line) return { id: line.id, speaker: line.speaker ?? 'lead', index: line.index }
+    if (line)
+      return {
+        id: line.id,
+        speaker: line.speaker ?? 'lead',
+        index: line.index,
+        ...(line.caption ? { text: line.caption } : {}),
+      }
   }
 
   // Unplayed Opus samples on the 48 kHz stream clock, separately for each
   // on-air or scheduled caster. Playback stays authoritative across stalls.
   get watermark() {
     return this.mixer?.watermark() ?? { lead: { samples: 0, ms: 0 }, cohost: { samples: 0, ms: 0 } }
+  }
+
+  get delayed() {
+    return !!this.booth
+  }
+
+  setMatch(active: boolean, booth?: string) {
+    this.match = active
+    this.booth = active ? booth : undefined
+    if (!active) this.clips?.leaveMatch()
+    else if (this.enabled && this.audio) this.warmSocket(this.audio)
+  }
+
+  private warmSocket(audio: AudioContext) {
+    // Prime the transport while locked. Do not buy speculative calls until
+    // the audio clock runs, even if a TV sits on the unlock prompt for hours.
+    if (this.match) this.clips?.preconnect(audio, audio.state === 'running' ? this.booth : undefined)
   }
 
   get available() {
@@ -238,7 +278,9 @@ export class CommentarySpeech {
   // Keep a queued or playing winner credit across a quick rematch. The
   // two-caster script puts the name first, so its aside can stay behind.
   nextRound() {
-    if (this.fight) return this.silence()
+    this.interjections.reset()
+    if (this.fight || this.retiring || this.source?.take.live || this.pickup?.take.live || this.aside)
+      return this.silence()
     const rank = Math.max(this.current?.rank ?? 0, this.next?.rank ?? 0)
     if (rank < aceRank || (rank < victoryRank && (this.current?.speaker || this.reply || this.next?.speaker)))
       return this.silence()
@@ -250,7 +292,7 @@ export class CommentarySpeech {
       this.pickup = this.reply = undefined
       this.dropAhead()
     }
-    this.reaction?.abort()
+    this.stopReaction()
     this.last = -Infinity
     if (this.next && this.next.rank < aceRank) {
       this.next = undefined
@@ -262,6 +304,8 @@ export class CommentarySpeech {
   // Drop the previous match or timebase without giving up the AudioContext
   // that the operator already unlocked by tapping the voice control.
   silence() {
+    this.interjections.reset()
+    this.retiring = this.pendingBeat = undefined
     this.next = undefined
     this.dropAhead()
     this.last = -Infinity
@@ -270,8 +314,7 @@ export class CommentarySpeech {
     this.cancelPreparation()
     this.provider = this.audio ? 'pending' : 'system'
     this.source = this.pickup = this.reply = undefined
-    this.reaction?.abort()
-    this.reaction = undefined
+    this.stopReaction()
     if (this.unlockBuffer) {
       this.unlockBuffer.onended = null
       try {
@@ -331,7 +374,10 @@ export class CommentarySpeech {
     } catch {
       /* A gesture may be required. */
     }
-    if (this.audio === audio) this.monitor()
+    if (this.audio === audio) {
+      if (audio.state === 'running') this.warmSocket(audio)
+      this.monitor()
+    }
   }
 
   setVoice(enabled: boolean) {
@@ -358,6 +404,7 @@ export class CommentarySpeech {
         const audio = (this.audio = new this.engine())
         this.mixer = new BoothMixer(audio)
         this.clips?.prepare(audio)
+        this.warmSocket(audio)
         audio.addEventListener?.('statechange', this.monitor)
         void this.resume(audio)
         if (typeof audio.createBuffer === 'function') {
@@ -389,6 +436,7 @@ export class CommentarySpeech {
 
   private dropAhead() {
     clearTimeout(this.prepareAt)
+    this.prepareAt = undefined
     this.ahead?.controller.abort()
     this.ahead = undefined
   }
@@ -400,58 +448,29 @@ export class CommentarySpeech {
     return take
   }
 
-  // Scripted responses get the first prefetch slot. Only warm an unrelated
-  // queued call close to the end, when it is less likely to be replaced.
+  // Hold only one warm handoff. A streaming source has no reliable end time
+  // until its last packet, but the worklet knows how much it can still play.
   private prepareNext() {
-    if (this.fight) return
-    const { next, audio, clips, source, current } = this
-    if (!source || !next || !audio || !clips || !current || this.reply || audio.state !== 'running') return
-    const remaining = (source.end - audio.currentTime) * 1000
-    if (
-      next.peak &&
-      next.rank >= 3 &&
-      current.rank < 3 &&
-      (current.mood === 'analytic' || (current.rank <= 1 && current.mood === 'calm')) &&
-      (next.speaker ?? 'lead') !== source.speaker &&
-      remaining >= 400
-    ) {
-      void this.warm(next).then(async (take) => {
-        if (take?.live) await take.live.lengthKnown
-        if (
-          !take ||
-          current.rank >= 3 ||
-          this.source !== source ||
-          this.next !== next ||
-          audio.state !== 'running' ||
-          !fresh(next, performance.now())
-        )
-          return
-        const track = this.mixer!.interrupt(source, next.speaker ?? 'lead', take, this.ended)
-        if (track) {
-          this.next = undefined
-          this.reaction?.abort()
-          this.cancelPreparation()
-          this.promote(next, track)
-        }
-      })
+    const { next, audio, clips, source } = this
+    if (!source || !next || !audio || !clips || this.reply || this.ahead || audio.state !== 'running') return
+    const remaining = source.take.live
+      ? this.watermark[source.speaker].ms
+      : (source.end - audio.currentTime) * 1000
+    if (!fresh(next, performance.now())) return
+    if (!Number.isFinite(remaining)) return
+    if (next.rank >= 2) {
+      this.warm(next)
       return
     }
-    if (
-      !Number.isFinite(remaining) ||
-      this.warmed ||
-      !(remaining > 220 && fresh(next, performance.now() + remaining + breathMs))
-    )
+    if (!fresh(next, performance.now() + remaining + breathMs)) return
+    if (remaining <= 850) {
+      this.warm(next)
       return
+    }
     clearTimeout(this.prepareAt)
-    this.prepareAt = setTimeout(
-      () => {
-        if (this.source !== source || next !== this.next || audio.state !== 'running' || !this.enabled) return
-        if (!fresh(next, performance.now())) return
-        this.warmed = true
-        this.warm(next)
-      },
-      Math.max(180, remaining - 1700),
-    )
+    this.prepareAt = setTimeout(() => {
+      if (source === this.source && next === this.next) this.prepareNext()
+    }, remaining - 800)
   }
 
   private promote(line: Line, track: Track) {
@@ -464,52 +483,101 @@ export class CommentarySpeech {
   private playingTake(source: Track) {
     this.source = source
     this.provider = source.take.fish ? 'fish' : 'neural'
-    this.warmed = false
-    const { reply, current } = this
-    const tail = source.take.live?.lengthKnown
+    const { current, pendingBeat } = this
+    this.pendingBeat = undefined
+    if (pendingBeat && source.take.live) this.exclaim(pendingBeat.call, !!pendingBeat.reversal)
+    else if (current?.event) this.exclaim(current.event, false)
+    const reply = this.reply
     if (reply) {
-      void this.warm(reply).then(async (take) => {
-        if (tail) await tail
-        if (take?.live) await take.live.lengthKnown
+      void this.warm(reply).then((take) => {
         if (!take || this.source !== source || this.reply !== reply) return
         this.pickup = this.mixer!.pickup(source, current?.mood, reply.speaker!, reply.mood, take, this.ended)
       })
     } else this.prepareNext()
-    if (tail && !Number.isFinite(source.end))
-      void tail.then(() => {
-        if (this.source === source && !this.ahead) this.prepareNext()
-      })
     const reaction = current?.reaction
-    if (reaction && reaction.speaker !== source.speaker && source.take.voice) {
+    if (reaction && !this.reaction && reaction.speaker !== source.speaker && source.take.voice) {
       const controller = (this.reaction = new AbortController())
       void this.react(source, reaction, controller.signal)
     }
   }
 
-  private async react(source: Track, reaction: VoiceTurn, signal: AbortSignal) {
+  private escalated = (beat: FightBeat) => {
+    // More than one escalation can arrive while the opener is decoding.
+    // A co-host only accompanies beats accepted by the open live stream.
+    if (!this.source) this.pendingBeat = beat
+    else if (this.source.take.live) this.exclaim(beat.call, !!beat.reversal, true)
+  }
+
+  private exclaim(call: Callout, reversal: boolean, escalation = false) {
+    const { source, audio } = this
+    if (!audio || !source || source.speaker !== 'lead' || !source.take.voice || this.reaction) return
+    const turn = this.interjections.reaction(call, reversal, audio.currentTime * 1000)
+    if (!turn) return
+    // An exclamation replaces the unspoken scripted aside. Never order both.
+    this.dropReply()
+    const controller = (this.reaction = new AbortController())
+    const live = source.take.live
+    const position = live ? live.playedSamples + live.remainingSamples : 0
+    // The already-submitted PCM precedes the appended beat. If the opener is
+    // still arriving, leave room for the lead's first few syllables.
+    const offset = escalation ? Math.max(0.28, position / 48000) : 0.34
+    void this.react(source, turn, controller.signal, offset)
+  }
+
+  private async react(source: Track, reaction: VoiceTurn, signal: AbortSignal, offset?: number) {
+    const audio = this.audio!
+    const live = source.take.live
     try {
-      // Skip optional synthesis if the line is too short or we already
-      // passed the window for a natural interjection.
-      if (source.take.live) await source.take.live.lengthKnown
-      const length = duration(source.take)
-      if (
-        signal.aborted ||
-        this.source !== source ||
-        length < 1.8 ||
-        this.audio!.currentTime > source.start + length * 0.65
-      )
+      if (offset === undefined && duration(source.take) < 1.8) return
+      const take = await this.clips!.get(reaction, signal, audio, undefined, false, undefined, !!live)
+      if (signal.aborted || this.source !== source || audio.state !== 'running') return take.live?.stop()
+      if (offset === undefined) {
+        this.aside = this.mixer!.reaction(source, reaction.speaker, take)
+        if (!this.aside) take.live?.stop()
         return
-      const take = await this.clips!.get(reaction, signal, this.audio!)
-      if (take.live) await take.live.lengthKnown
-      if (this.source === source && !signal.aborted && this.mixer!.reaction(source, reaction.speaker, take))
-        return
-      take.live?.stop()
+      }
+      // Use decoded, actually played samples to schedule across network
+      // stalls. Poll only this short window, never from the real-time worklet.
+      const schedule = () => {
+        if (signal.aborted || source !== this.source || audio.state !== 'running') return take.live?.stop()
+        const elapsed = live ? live.playedSamples / 48000 : audio.currentTime - source.start
+        const wait = offset - elapsed
+        if (wait < -0.55) return take.live?.stop()
+        if (live && (wait > 0.09 || this.watermark.lead.ms < Math.max(0, wait * 1000))) {
+          if (audio.currentTime - source.start > offset + 1) return take.live?.stop()
+          this.reactionAt = setTimeout(schedule, Math.min(80, Math.max(16, wait * 650)))
+          return
+        }
+        this.aside = this.mixer!.peakReaction(source, take, audio.currentTime + Math.max(0, wait))
+        if (!this.aside) take.live?.stop()
+      }
+      schedule()
     } catch {
       // Reactions are optional and never use Web Speech.
     }
   }
 
+  private stopReaction() {
+    clearTimeout(this.reactionAt)
+    this.reactionAt = undefined
+    this.reaction?.abort()
+    this.reaction = undefined
+    if (this.aside) this.mixer?.cancel(this.aside)
+    this.aside = undefined
+  }
+
+  private dropReply() {
+    if (!this.reply) return
+    if (this.pickup && !this.mixer!.cancelPickup(this.source!, this.pickup)) return
+    this.pickup = this.reply = undefined
+    this.dropAhead()
+  }
+
   private ended = (track: Track) => {
+    if (track === this.retiring?.track) {
+      this.retiring = undefined
+      return
+    }
     if (track === this.pickup) {
       // Both end events can be delivered together after a background pause.
       this.pickup = this.reply = undefined
@@ -517,8 +585,7 @@ export class CommentarySpeech {
     }
     if (track !== this.source) return
     this.source = undefined
-    this.reaction?.abort()
-    this.reaction = undefined
+    this.stopReaction()
     clearTimeout(this.prepareAt)
     if (this.pickup && this.reply) {
       const pickup = this.pickup
@@ -529,7 +596,7 @@ export class CommentarySpeech {
 
   private cancelPreparation() {
     this.fight?.cancel()
-    this.fight = undefined
+    this.fight = this.pendingBeat = undefined
     this.buffered = undefined
     this.generation++
     this.controller?.abort()
@@ -545,28 +612,36 @@ export class CommentarySpeech {
     this.active = undefined
     this.controller = undefined
     this.current = undefined
-    // Keep the slot live during the pause. A new headline can still win it,
-    // and even a call arriving just after onended has to leave a breath.
+    if ((this.next && this.next.rank >= 2) || this.fight) return this.handoff()
     this.breath = setTimeout(() => {
       if (this.generation !== generation || !this.enabled) return
-      this.breath = undefined
-      if (this.fight) {
-        const beat = this.fight.next()
-        if (beat) return this.start(fightLine(beat, this.rank))
-        this.fight.cancel()
-        this.fight = undefined
-      }
-      if (this.reply) return this.start(this.reply)
-      const waiting = this.next
-      this.next = undefined
-      if (waiting && fresh(waiting, performance.now())) this.start(waiting)
-      else this.dropAhead()
+      this.handoff()
     }, breathMs)
+  }
+
+  private handoff() {
+    clearTimeout(this.breath)
+    this.breath = undefined
+    if (this.fight) {
+      const beat = this.fight.next()
+      if (beat) return this.start(fightLine(beat, this.rank))
+      this.fight.cancel()
+      this.fight = undefined
+    }
+    if (this.reply) return this.start(this.reply)
+    const waiting = this.next
+    this.next = undefined
+    if (waiting && fresh(waiting, performance.now())) this.start(waiting)
+    else this.dropAhead()
   }
 
   private system(line: Line, generation: number) {
     if (!this.enabled || this.generation !== generation) return
     this.fight?.fallback(true)
+    if (this.retiring) {
+      this.mixer?.cancel(this.retiring.track)
+      this.retiring = undefined
+    }
     this.provider = 'system'
     try {
       if (!this.synth || this.synth.speaking || this.synth.pending) return this.finish(generation)
@@ -626,17 +701,21 @@ export class CommentarySpeech {
       if (controller.signal.aborted || this.generation !== generation) return
       if (!result) throw Error()
       clearTimeout(this.deadline)
-      let blocked = audio.state !== 'running'
       const play = () => {
         if (!this.enabled || this.audio !== audio || this.generation !== generation) return
-        if (blocked && !fresh(line, performance.now())) {
+        if (!fresh(line, performance.now())) {
           result.live?.stop()
           this.fight?.cancel()
           this.fight = undefined
           this.reply = undefined
           return this.finish(generation)
         }
-        const source = this.mixer!.play(line.speaker ?? 'lead', result, this.ended)
+        const previous = this.retiring?.track
+        const role = line.speaker ?? 'lead'
+        const source = previous
+          ? this.mixer!.interrupt(previous, role, result, this.ended)
+          : this.mixer!.play(role, result, this.ended)
+        if (source) this.retiring = undefined
         if (source) this.playingTake(source)
         else if (audio.state === 'running' || audio.state === 'closed') {
           result.live?.stop()
@@ -647,7 +726,6 @@ export class CommentarySpeech {
             void this.neural(line, generation, audio, true)
           } else this.system(line, generation)
         } else {
-          blocked = true
           this.buffered = play
           this.monitor()
         }
@@ -677,84 +755,140 @@ export class CommentarySpeech {
     else this.system(line, this.generation)
   }
 
-  // Let the selected feed extend a fight before headline throttling can
-  // discard the middle of a burst. Never open a mutable take in prefetch.
-  private steer(call: Callout, rank: number, events: readonly Callout[]) {
-    if (rank >= victoryRank) {
-      if (this.fight) this.silence()
-      return false
-    }
-    if (this.fight) {
-      if (this.fight.appendBatch(events, call)) {
-        this.rank = Math.max(rank, this.rank)
-        if (this.current) this.current.rank = this.rank
-        return true
+  // A routine analyst can keep talking until the replacement is decoded.
+  // Cancel only the remote preparation and the still-unspoken partner here.
+  private yieldFloor() {
+    if (this.source && this.current) this.retiring = { track: this.source, line: this.current }
+    this.source = undefined
+    if (this.active) {
+      this.active.onend = this.active.onerror = null
+      this.active = undefined
+      try {
+        this.synth?.cancel()
+      } catch {
+        this.synth = undefined
       }
-      if (rank > this.rank && (rank >= aceRank || call.peak || call.mood === 'shock')) this.silence()
-      else return false
     }
-    if (!call.fight || this.playing || this.breath !== undefined) return false
-    if (this.current && rank <= this.current.rank) return false
+    this.stopReaction()
+    this.dropAhead()
+    this.cancelPreparation()
+    this.reply = this.next = undefined
+    clearTimeout(this.breath)
+    this.breath = undefined
+  }
+
+  private interruption(peak: boolean) {
+    const track = this.source
+    if (!peak || track?.speaker !== 'cohost' || !this.audio) return
+    const now = this.audio.currentTime
+    const elapsed = track.take.live ? track.take.live.playedSamples / 48 : (now - track.start) * 1000
+    return this.interjections.prefix(elapsed, now * 1000)
+  }
+
+  private prefix(line: Line, cue: VoiceClause) {
+    const clauses = line.clauses ?? [{ text: line.text, mood: line.mood ?? 'tense' }]
+    const copy =
+      clauses.length < 3
+        ? [cue, ...clauses]
+        : [
+            { ...clauses[0], text: joinClauses(this.lang, [cue, clauses[0]]), cue: cue.cue },
+            ...clauses.slice(1),
+          ]
+    const clean = readClauses(this.lang, copy)
+    if (clean) {
+      line.clauses = clean
+      line.text = line.caption = joinClauses(this.lang, clean)
+    }
+  }
+
+  // Start steering on the selected feed even if the analyst is still
+  // audible. Only an accepted, decoded replacement takes over the floor.
+  private openFight(call: Callout, rank: number, events: readonly Callout[], cue?: VoiceClause) {
     const start = events.findIndex(
       (event) => event.fight?.open && event.time >= call.time - fightLimits.windowMs / 1000,
     )
     if (start < 0) return false
     const first = events[start]
-    const opening = readClause(first.fight?.open)
+    let opening = readClause(first.fight?.open)
     if (!opening) return false
-    if (this.current) {
-      this.cancelPreparation()
-      this.dropAhead()
-      this.next = undefined
+    if (cue) {
+      const text = joinClauses(this.lang, [cue, opening])
+      opening = readClause({ ...opening, text, cue: cue.cue }) ?? opening
     }
-    const fight = (this.fight = new FightChain(first, opening))
+    const fight = (this.fight = new FightChain(first, opening, this.escalated))
     this.start(fightLine({ call: first, clause: opening }, rank))
     fight.appendBatch(events.slice(start + 1), call)
     return true
   }
 
-  // Only a decoded peak can duck live analysis. Other headlines may drop
-  // an unspoken response, but never truncate the sentence already on air.
-  speak(call: Callout, rank: number, events: readonly Callout[] = [call]) {
+  speak(call: Callout, rank: number, events: readonly Callout[] = [call], prepared?: PreparedLead) {
     if (!this.enabled || rank < 0) return
-    if (this.steer(call, rank, events)) return
+    if (this.fight && rank < victoryRank && this.fight.appendBatch(events, call)) {
+      this.rank = Math.max(rank, this.rank)
+      if (this.current) this.current.rank = this.rank
+      return
+    }
     const line = script(this.lang, call, rank)
     if (!line) return
-    const { text, at } = line
-    if (this.current?.text === text && this.current.speaker === line.speaker) {
+    const urgent = rank >= 2
+    const peak = line.peak || rank >= aceRank
+    const { at } = line
+    const hats = call.topic === 'hats' && call.priority > 0
+    if (prepared) {
+      line.text = line.caption = prepared.clause.text
+      line.mood = prepared.clause.mood
+      line.clauses = undefined
+    }
+    if (peak || hats || prepared || (urgent && line.speaker && this.current && this.current.rank < 2)) {
+      line.speaker = 'lead'
+      if (line.reply) line.reply.speaker = 'cohost'
+      line.event = call
+      line.reaction = undefined
+    }
+    if (this.current?.text === line.text && this.current.speaker === line.speaker) {
       this.rank = this.current.rank = Math.max(rank, this.current.rank)
       return
     }
-    if (this.current && !this.playing && rank > this.current.rank) {
-      this.cancelPreparation()
-      this.dropAhead()
-      this.next = undefined
-    } else if (this.current || this.breath !== undefined) {
-      const pending = this.next
-      if (pending && fresh(pending, at)) {
-        if (
-          rank < pending.rank ||
-          (rank === pending.rank && text === pending.text && pending.speaker === line.speaker)
-        )
-          return
-      }
-      if (
-        this.reply &&
-        rank >= this.reply.rank &&
-        (rank >= aceRank || (rank === 3 && (line.peak || call.topic === 'steal')))
-      ) {
-        if (!this.pickup || this.mixer!.cancelPickup(this.source!, this.pickup)) {
-          this.pickup = this.reply = undefined
-          this.reaction?.abort()
-        }
-      }
+    const pending = this.next
+    if (
+      pending &&
+      fresh(pending, at) &&
+      (rank < pending.rank ||
+        (rank === pending.rank && line.text === pending.text && pending.speaker === line.speaker))
+    )
+      return
+    if (urgent && this.reply && this.current?.rank !== victoryRank) this.dropReply()
+    const previous = this.current
+    const replaceFight =
+      this.fight && (rank >= victoryRank || (rank > this.rank && (peak || call.mood === 'shock')))
+    const interrupt =
+      previous &&
+      urgent &&
+      !this.pickup &&
+      (previous.rank < 2 || (peak && previous.rank < 3 && previous.speaker === 'cohost')) &&
+      (this.source?.gain || (this.active && (call.turns || call.fight)))
+    let prefix
+    if (replaceFight || interrupt || (previous && !this.playing && rank > previous.rank)) {
+      if (!prepared) prefix = this.interruption(peak)
+      this.yieldFloor()
+    } else if (this.breath !== undefined && urgent && !previous) {
+      this.yieldFloor()
+    } else if (previous || this.breath !== undefined) {
       this.next = line
       if (!this.reply) {
         this.dropAhead()
         this.prepareNext()
       }
       return
-    } else if (at - this.last < 950 && rank <= this.rank) return
+    } else if (!urgent && at - this.last < 950 && rank <= this.rank) return
+    if (
+      call.fight &&
+      rank < victoryRank &&
+      (!prepared || prepared.open) &&
+      this.openFight(call, rank, prepared ? [call] : events, prefix)
+    )
+      return
+    if (prefix) this.prefix(line, prefix)
     this.start(line)
   }
 }

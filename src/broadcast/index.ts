@@ -32,7 +32,7 @@ export class Broadcast {
   private reporter?: Reporter
   private report?: BroadcastReport
   private reportAge = 0
-  private pending?: { room?: Room; latest?: Sample }
+  private pending?: { room?: Room; booth?: string; latest?: Sample }
   private coverage?: typeof import('./coverage.ts')
   private loading = false
   private waiting?: Sample
@@ -196,7 +196,7 @@ export class Broadcast {
         if (this.frame?.winner != null) return
         this.fail(tr(this.lang, Object.hasOwn(words, code) ? words[code] : words.invalid))
       },
-      watch: (room) => {
+      watch: (room, booth) => {
         this.s.socket = url
         if (this.s.custom) {
           try {
@@ -205,13 +205,13 @@ export class Broadcast {
             /* storage disabled */
           }
         }
-        this.channel(room)
+        this.channel(room, booth)
       },
       play: (code, frame, timeline) => this.play(code, frame, timeline),
     })
   }
 
-  private channel(room?: Room) {
+  private channel(room?: Room, booth?: string) {
     this.pending = undefined
     if (room?.code !== this.s.room?.code || room?.round !== this.s.room?.round) this.waiting = undefined
     if (
@@ -221,12 +221,13 @@ export class Broadcast {
       // A background tab can receive the rematch before drawing the finale.
       // Keep only the latest decoded frame while the report catches up.
       if (this.frame.winner !== null && this.reportAge < minReportSeconds) {
-        this.pending = { room }
+        this.pending = { room, booth }
         return
       }
       this.reset(this.frame.winner !== null)
     }
     this.s.room = room
+    this.speech?.setMatch(room?.phase === 'match', booth)
     this.state.code = room?.code ?? ''
     this.showDesk()
     if (!this.hud && !this.report) this.updates?.playing(room?.phase === 'match')
@@ -323,8 +324,8 @@ export class Broadcast {
     if (this.report) {
       this.reportAge += dt
       if (this.pending && this.reportAge >= minReportSeconds) {
-        const { room, latest } = this.pending
-        this.channel(room)
+        const { room, booth, latest } = this.pending
+        this.channel(room, booth)
         if (latest) this.play(latest.code, latest.frame, latest.timeline)
       }
       return
@@ -361,6 +362,7 @@ export class Broadcast {
   }
   private reset(keepFinale = false) {
     this.music?.select(false)
+    this.speech?.setMatch(false)
     if (keepFinale) this.speech?.nextRound()
     else this.speech?.silence()
     this.releaseField()

@@ -4,6 +4,9 @@ import { test, type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { decode, encode } from '@msgpack/msgpack'
 import { WebSocket } from 'ws'
+import type { BoothListener } from '../server/audience.ts'
+import { delayedLead } from '../src/broadcast/delayed.ts'
+import { Game } from '../src/sim/game.ts'
 import { ClipStore } from '../server/clip-store.ts'
 import { FishAudio } from '../server/fish.ts'
 import { FishBudget } from '../server/fish-budget.ts'
@@ -30,6 +33,7 @@ const close = { type: 'close', id: 1 }
 const cancel = { type: 'cancel', id: 1 }
 const speak = { ...open, type: 'speak' }
 const ip = '192.0.2.101'
+const follow = { type: 'follow', lang: 'en', key: 'token_x-'.repeat(4) }
 
 class Provider extends EventEmitter {
   events: string[] = []
@@ -80,7 +84,15 @@ function fixture(t: TestContext, enabled = true, burst = 12) {
   const reads = t.mock.method(disk, 'read', async () => undefined)
   const writes = t.mock.method(disk, 'write', async () => {})
   const speech = new SpeechCache(offline, 30000, 240, undefined, fish, disk)
-  const hub = new LiveSockets(speech, new RequestLimits(burst, 0))
+  let viewer: BoothListener | undefined
+  const hub = new LiveSockets(speech, new RequestLimits(burst, 0), (key, address, listener) => {
+    assert.equal(address, ip)
+    if (key !== follow.key) return
+    viewer = listener
+    return () => {
+      viewer = undefined
+    }
+  })
   const replies: Record<string, unknown>[] = []
   const packets: Buffer[] = []
   const peer = Object.assign(new EventEmitter(), {
@@ -115,7 +127,18 @@ function fixture(t: TestContext, enabled = true, burst = 12) {
     if (!socket.events.includes('flush')) await once(socket, 'flush', { signal: AbortSignal.timeout(3000) })
     return socket
   }
-  return { start, send, peer, providers, replies, packets, hub }
+  return {
+    start,
+    send,
+    peer,
+    providers,
+    replies,
+    packets,
+    hub,
+    get viewer() {
+      return viewer
+    },
+  }
 }
 
 test('invalid steering commands and inline directions drop the peer even without Fish', (t) => {
@@ -259,4 +282,135 @@ test('append restarts 1350 ms input idle but the 14 s deadline still aborts a st
   await setImmediate()
   assert(socket.terminated)
   assert.equal(replies.at(-1)?.type, 'error')
+})
+
+function highlight(boss = false) {
+  const game = new Game({ mode: 'duel', seed: 45, players: [] })
+  const f = game.world
+  f.tick = 101
+  f.time = f.tick / 20
+  game.event(
+    boss ? 'objective' : 'kill',
+    f.roster[0],
+    f.roster[1],
+    boss ? { tag: 'tyrant', steal: true } : { first: true, multi: 1 },
+  )
+  const event = f.events.at(-1)!
+  const lead = delayedLead('en', f, event)!
+  return {
+    frame: f,
+    add: { events: [event], gold: [] },
+    command: { ...open, type: lead.open ? 'open' : 'speak', ...lead.clause },
+  }
+}
+
+async function preview(t: TestContext, boss = false, burst = 1) {
+  const tv = fixture(t, true, burst)
+  tv.send(follow)
+  const { viewer, providers } = tv
+  assert(viewer)
+  const play = highlight(boss)
+  viewer.preview(play.frame, play.add)
+  viewer.preview(play.frame, play.add)
+  await setImmediate()
+  const [socket] = providers
+  assert(socket)
+  if (!socket.events.includes('flush')) await once(socket, 'flush', { signal: AbortSignal.timeout(3000) })
+  assert.equal(socket.texts.length, 1)
+  assert(socket.texts[0].includes(play.command.text))
+  assert.equal(providers.length, 1)
+  return { tv, viewer, socket, ...play }
+}
+
+for (const boss of [false, true]) {
+  test(
+    'a finished private ' + (boss ? 'steal' : 'opener') + ' is silent until its frame and uses one slot',
+    async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] })
+      const { tv, viewer, socket, command, frame } = await preview(t, boss)
+      t.mock.timers.tick(1350)
+      await setImmediate()
+      assert.equal(socket.events.at(-1), 'stop')
+      socket.finish()
+      await setImmediate()
+      viewer.release(frame.tick - 1)
+      assert.deepEqual([...tv.replies, ...tv.packets], [])
+      viewer.release(frame.tick)
+      assert.deepEqual([...tv.replies, ...tv.packets], [])
+      tv.send(command)
+      await setImmediate()
+      assert.deepEqual(
+        tv.replies.map((r) => r.type),
+        ['start', 'end'],
+      )
+      assert.equal(tv.replies[1].sent, boss ? undefined : 1)
+      assert(tv.packets.length && tv.packets.every((packet) => packet.readUInt32BE() === 1))
+      tv.send({ ...command, id: 2 })
+      assert.deepEqual(tv.replies.at(-1), { type: 'error', id: 2, code: 'rate' })
+      assert.equal(socket.texts.length, 1)
+    },
+  )
+}
+
+test('a private opener can still steer, charge for the continuation and drain after adoption', async (t) => {
+  const { tv, viewer, socket, command, frame } = await preview(t, false, 2)
+  socket.emit('message', Buffer.from(encode({ event: 'audio', audio: Buffer.alloc(4800) })), true)
+  await setImmediate()
+  assert.deepEqual([...tv.replies, ...tv.packets], [])
+  viewer.release(frame.tick)
+  tv.send(command)
+  assert(tv.packets.length)
+  tv.send(append)
+  tv.send(close)
+  await setImmediate()
+  socket.finish()
+  await setImmediate()
+  assert.equal(socket.texts.length, 2)
+  assert.deepEqual(tv.replies.at(-1), { type: 'end', id: 1, sent: 2 })
+  assert.equal(tv.providers.length, 1)
+})
+
+test('an early guess cannot claim a preview and a failed paid opener is never rebought', async (t) => {
+  const { tv, viewer, socket, command, frame } = await preview(t)
+  tv.send(command)
+  assert.deepEqual(tv.replies, [{ type: 'error', id: 1, code: 'rate' }])
+  socket.emit('close')
+  await setImmediate()
+  viewer.release(frame.tick)
+  tv.send({ ...command, id: 2 })
+  await setImmediate()
+  assert.deepEqual(tv.replies.at(-1), { type: 'error', id: 2, code: 'edge' })
+  assert.equal(tv.providers.length, 1)
+  assert.equal(tv.packets.length, 0)
+})
+
+test('a follow requires a valid grant, a matching viewer and a supported language', (t) => {
+  const tv = fixture(t)
+  tv.send({ ...follow, key: 'x'.repeat(32) })
+  assert(!tv.viewer)
+  tv.peer.authorized = false
+  tv.send(follow)
+  assert(!tv.viewer)
+  assert.equal(tv.hub.size, 0)
+  for (const cmd of [{ lang: 'unknown' }, { key: null }, { key: 'bad' }, { extra: 1 }, { id: 1 }]) {
+    const other = fixture(t)
+    other.send({ ...follow, ...cmd })
+    assert.equal(other.hub.size, 0)
+  }
+})
+
+test('voice disconnect, viewer detach and stale released previews cancel private synthesis', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  for (const action of ['detach', 'expiry', 'close']) {
+    const { tv, viewer, socket, frame } = await preview(t)
+    if (action === 'expiry') {
+      viewer.release(frame.tick)
+      t.mock.timers.tick(8000)
+    } else if (action === 'close') tv.peer.terminate()
+    else viewer.detach()
+    await setImmediate()
+    assert(socket.terminated)
+    socket.finish()
+    assert.deepEqual([...tv.replies, ...tv.packets], [])
+  }
 })

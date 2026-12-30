@@ -108,7 +108,8 @@ export class Booth {
     const fact = separate(plain, tail, !kill)
     call.mood = mood
     call.spoken = excited ? full : plain
-    if (peak) call.peak = true
+    // Speech priority is independent of the 12-second emotional cooldown.
+    if (peak || beat === 'first' || beat === 'multi') call.peak = true
 
     // A fast kill sequence always stays solo. Give the next spacious topic
     // first refusal on a partner, without making the banter alternate by rote.

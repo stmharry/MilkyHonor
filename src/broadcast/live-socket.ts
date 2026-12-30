@@ -158,12 +158,15 @@ export class LiveSocket {
     if (this.#socket && this.#socket.readyState > WebSocket.OPEN) this.disconnect()
     const alreadyWarm = this.#active && this.#socket
     this.#active = true
-    if (alreadyWarm && (this.#follow || !follow)) return
-    if (!this.#follow && follow && fields(follow, ['key', 'lang']) && Object.hasOwn(follow, 'key')) {
+    const previous = this.#follow
+    if (follow && fields(follow, ['key', 'lang']) && Object.hasOwn(follow, 'key')) {
       const { key, lang } = follow
       if (typeof key === 'string' && /^[A-Za-z0-9_-]{32}$/.test(key) && language(lang))
         this.#follow = JSON.stringify({ type: 'follow', key, lang })
     }
+    // A LAN watch can reconnect with a fresh subscription and no token change.
+    if (previous !== this.#follow) this.#attached = false
+    else if (alreadyWarm) return
     try {
       const ws = this.#socket ?? this.connect()
       if (ws.readyState === WebSocket.OPEN) this.attach(ws)
@@ -185,6 +188,15 @@ export class LiveSocket {
     this.timer = setTimeout(() => {
       if (this.#socket === ws && !this.pending.size) this.disconnect()
     }, this.#active ? matchIdleMs : idleMs)
+  }
+
+  leaveMatch() {
+    // A final credit may still be on its way. The game subscription owns
+    // detaching the delayed listener, so leave that one request intact.
+    this.#active = false
+    this.#follow = undefined
+    this.#attached = false
+    if (!this.pending.size) this.disconnect()
   }
 
   close() {

@@ -32,6 +32,7 @@ const budget = 4 * 1024 * 1024
 export class VoiceBuffer {
   #ttsToken?: string
   private socket?: LiveSocket
+  private preflight = 0
   private clips = new Map<string, Entry>()
   private bytes = 0
 
@@ -44,12 +45,31 @@ export class VoiceBuffer {
     if (audio.audioWorklet && typeof window.WebSocket === 'function') void LiveOutput.prepare(audio)
   }
 
+  preconnect(audio: AudioContext, key?: string) {
+    if (!audio.audioWorklet || typeof window.WebSocket !== 'function' || window.navigator?.onLine === false)
+      return
+    const epoch = ++this.preflight
+    void LiveOutput.prepare(audio).then((supported) => {
+      if (!supported || epoch !== this.preflight || audio.state === 'closed') return
+      const socket = (this.socket ??= new LiveSocket(this.url))
+      socket.setToken(this.#ttsToken)
+      socket.preconnect(key ? { key, lang: this.lang } : undefined)
+    })
+  }
+
   setTtsToken(token: string | undefined) {
+    if (token !== this.#ttsToken) this.preflight++
     this.#ttsToken = token
     this.socket?.setToken(token)
   }
 
+  leaveMatch() {
+    this.preflight++
+    this.socket?.leaveMatch()
+  }
+
   clear() {
+    this.preflight++
     this.socket?.close()
     this.clips.clear()
     this.bytes = 0
@@ -61,7 +81,7 @@ export class VoiceBuffer {
     this.clips.delete(key)
   }
 
-  // Resolve as soon as two to three packets have decoded. Before adoption
+  // Resolve on the first playable packet, or two after a real underrun. Before adoption
   // the preparation owns cancellation, afterwards the mixer owns the tail.
   private stream(
     line: Copy,
@@ -148,6 +168,7 @@ export class VoiceBuffer {
     resetDeadline?: () => void,
     edgeOnly = false,
     fight?: FightChain,
+    liveOnly = false,
   ): Promise<Take> {
     const { speaker, mood } = line
     const text = plainLine(line.text)
@@ -187,6 +208,7 @@ export class VoiceBuffer {
       // Give the legacy chain its own network/decoder deadline.
       resetDeadline?.()
     }
+    if (liveOnly) throw Error('Optional live voice unavailable')
     if (opener) fight.fallback(edgeOnly)
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (edgeOnly) headers['X-TTS-Fallback'] = 'edge'

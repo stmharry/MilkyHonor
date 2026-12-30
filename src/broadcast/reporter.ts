@@ -1,5 +1,6 @@
 import { tr, tx } from '../i18n.ts'
 import { shutdownBounty } from '../sim/bounty.ts'
+import { delayedEvent, delayedLead } from './delayed.ts'
 import { Booth } from './booth.ts'
 import type { Beat } from './copy/booth.ts'
 import { baseCue, bossCue, comebackCue, killCue } from './copy/fight.ts'
@@ -176,7 +177,7 @@ export class Reporter {
           this.nextShrine = e.time + 12
           record(cue)
         } else this.calls.push(cue.call)
-      } else if (cue) record(cue, e.ace ? aceRank : cue.call.priority)
+      } else if (cue) record(cue, e.ace ? aceRank : cue.kill ? Math.max(2, cue.call.priority) : cue.call.priority)
     }
     // The final gold sample can flag a lead change on the same tick.
     if (finish) record(finish, victoryRank)
@@ -194,7 +195,12 @@ export class Reporter {
     }
     // A mid-game join restores the written record silently.
     if (best && (this.previous >= 0 || frame.time < 1)) {
-      if (fights.length) this.speech.speak(best, rank, fights)
+      // Only adopt a prepared line for the exact highlight that won this
+      // visible frame. Preserve seeded copy and history on the ticker.
+      const event = this.speech.delayed && delayedEvent(frame, timeline)
+      const prepared = event && event.id === best.id && delayedLead(l, frame, event)
+      if (prepared) this.speech.speak(best, rank, fights, prepared)
+      else if (fights.length) this.speech.speak(best, rank, fights)
       else this.speech.speak(best, rank)
     }
     this.previous = frame.time

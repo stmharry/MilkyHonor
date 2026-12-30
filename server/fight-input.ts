@@ -39,6 +39,12 @@ export class FightInput {
     this.timer = setTimeout(() => this.close(), fightLimits.idleMs)
   }
 
+  // A delayed opener spent part of its idle allowance behind the video
+  // gate. Restore the normal append window only while input is still open.
+  adopt() {
+    if (this.timer) this.arm()
+  }
+
   append(clause: VoiceClause, allowed: () => boolean) {
     if (!this.timer) return
     const characters = this.characters + [...clause.text].length

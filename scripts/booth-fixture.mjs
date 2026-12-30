@@ -25,7 +25,8 @@ const clips = {
 // calibration level on each flush so the meter can locate both escalations.
 function tone(hz, level, ms) {
   const pcm = Buffer.alloc(48 * ms)
-  for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(level * Math.sin((Math.PI * hz * i) / 12000), i * 2)
+  for (let i = 0; i < pcm.length / 2; i++)
+    pcm.writeInt16LE(level * Math.sin((Math.PI * hz * i) / 12000), i * 2)
   return pcm
 }
 
@@ -34,7 +35,7 @@ const firstBlood = tone(750, 3200, 1220)
 const burst = [tone(750, 300, 360), tone(750, 1900, 280), tone(750, 9700, 1260)]
 const reaction = tone(1500, 3500, 980)
 
-export async function fixture(root, log) {
+export async function fixture(root, log, game = () => assert.fail()) {
   const provider = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await once(provider, 'listening')
   const scripts = { cohost: [[analyst], [reaction]], lead: [[firstBlood], burst] }
@@ -58,13 +59,16 @@ export async function fixture(root, log) {
       if (event === 'start') {
         const speaker = request.reference_id === cohost ? 'cohost' : 'lead'
         clauses = scripts[speaker].shift()
-        take = { socket, speaker, text: [], flush: 0 }
+        take = { socket, speaker, text: [], flush: 0, at: Date.now() }
         log.takes.push(take)
       } else if (event === 'text') {
         take.text.push(text)
       } else if (event === 'flush' || event === 'stop') {
         const current = take
-        const send = (audio) => ws.send(encode({ event: 'audio', audio }))
+        const send = (audio) => {
+          current.audioAt ??= Date.now()
+          ws.send(encode({ event: 'audio', audio }))
+        }
         if (event === 'flush' || !current.flush) {
           const audio = clauses?.[current.flush]
           if (event === 'flush') current.flush++
@@ -101,7 +105,7 @@ export async function fixture(root, log) {
   }
   const cache = new SpeechCache(edge, 1000, 20, 1 << 20, fish, false)
   const policy = hostPolicy({})
-  const host = createHost(root, () => assert.fail(), new Set(), cache, undefined, policy, new Auth(policy, {}))
+  const host = createHost(root, game, new Set(), cache, undefined, policy, new Auth(policy, {}))
   host.server.listen(0, '127.0.0.1')
   await once(host.server, 'listening')
   return {
@@ -121,32 +125,35 @@ function registerMeter() {
   const near = Math.cos(Math.PI * 0.2)
   const far = Math.sin(Math.PI * 0.2)
   const scale = 1 / (near * near - far * far)
-  registerProcessor('stereo-meter', class extends AudioWorkletProcessor {
-    process([[left, right]]) {
-      if (!right) return true
-      let lead, cohost, double, triple
-      let peak = 0
-      let level = 0
-      for (let i = 0; i < left.length; i++) {
-        const l = left[i]
-        const r = right[i]
-        const a = Math.abs(near * l - far * r) * scale
-        const b = Math.abs(near * r - far * l) * scale
-        const ms = ((currentFrame + i) * 1000) / sampleRate
-        if (a > 0.002) lead ??= ms
-        if (b > 0.002) cohost ??= ms
-        if (a > 0.026) double ??= ms
-        if (a > 0.15) triple ??= ms
-        level = Math.max(level, b)
-        peak = Math.max(peak, Math.abs(l), Math.abs(r))
+  registerProcessor(
+    'stereo-meter',
+    class extends AudioWorkletProcessor {
+      process([[left, right]]) {
+        if (!right) return true
+        let lead, cohost, double, triple
+        let peak = 0
+        let level = 0
+        for (let i = 0; i < left.length; i++) {
+          const l = left[i]
+          const r = right[i]
+          const a = Math.abs(near * l - far * r) * scale
+          const b = Math.abs(near * r - far * l) * scale
+          const ms = ((currentFrame + i) * 1000) / sampleRate
+          if (a > 0.002) lead ??= ms
+          if (b > 0.002) cohost ??= ms
+          if (a > 0.026) double ??= ms
+          if (a > 0.15) triple ??= ms
+          level = Math.max(level, b)
+          peak = Math.max(peak, Math.abs(l), Math.abs(r))
+        }
+        if (lead || cohost) this.port.postMessage({ lead, cohost, double, triple, level, peak })
+        return true
       }
-      if (lead || cohost) this.port.postMessage({ lead, cohost, double, triple, level, peak })
-      return true
-    }
-  })
+    },
+  )
 }
 
-export async function provision(root) {
+export async function provision(root, delayed = false) {
   await mkdir(join(root, 'assets'))
   await copyFile('public/assets/booth-pcm-v1.js', join(root, 'assets/booth-pcm-v1.js'))
   await writeFile(join(root, 'meter.js'), '(' + registerMeter.toString() + ')()')
@@ -161,11 +168,14 @@ export async function provision(root) {
         import { Reporter } from './src/broadcast/reporter.ts'
         import { CommentarySpeech } from './src/broadcast/speech.ts'
         import { LiveOutput } from './src/broadcast/live-output.ts'
-        window.speech = new CommentarySpeech('en', location.origin.replace('http', 'ws') + '/ws')
+        import { Watch } from './src/net/watch.ts'
+        const url = location.origin.replace('http', 'ws') + '/ws'
+        window.speech = new CommentarySpeech('en', url)
+        window.watch = (events) => new Watch(url, undefined, 10, events)
         window.tv = new Reporter('en', speech, 38, 'balanced')
         document.querySelector('button').onclick = () => {
           tv.setVoice(true)
-          speech.setMatch(true)
+          if (!${delayed}) speech.setMatch(true)
           window.prepared = LiveOutput.prepare(speech.audio)
         }
       `,

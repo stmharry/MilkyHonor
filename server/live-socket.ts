@@ -1,5 +1,7 @@
 import { WebSocket, WebSocketServer } from 'ws'
 import { readClause } from '../src/broadcast/voice-line.ts'
+import type { Rooms } from './rooms.ts'
+import { DelayedSpeech } from './delayed-speech.ts'
 import { FightInput, readOpening } from './fight-input.ts'
 import type { Listener } from './live-take.ts'
 import { Bucket, type RequestLimits } from './limits.ts'
@@ -31,6 +33,7 @@ export class LiveSockets {
   constructor(
     private speech: SpeechCache,
     private limits: RequestLimits,
+    private follow?: Rooms['followBooth'],
   ) {}
 
   get size() {
@@ -42,6 +45,15 @@ export class LiveSockets {
     this.clients.set(ws, state)
     const lines = new Map<number, { controller: AbortController; input?: FightInput }>()
     const commands = new Bucket(32, 8)
+    let delayed: DelayedSpeech | undefined
+    let unbind: (() => void) | undefined
+    const steering = () => [...lines.values()].some(({ input }) => input?.first.speaker === 'lead')
+    const unsubscribe = () => {
+      unbind?.()
+      unbind = undefined
+      delayed?.detach()
+      delayed = undefined
+    }
     const cancel = (id: number) => {
       const line = lines.get(id)
       if (!line) return
@@ -50,6 +62,7 @@ export class LiveSockets {
       line.input?.close()
     }
     const stop = () => {
+      unsubscribe()
       for (const id of lines.keys()) cancel(id)
     }
     const drop = () => {
@@ -84,6 +97,33 @@ export class LiveSockets {
       }
       if (!command || typeof command !== 'object') return drop()
       const { type, id, ...fields } = command
+      if (type === 'follow') {
+        const { key, lang } = fields
+        if (
+          !authorized() ||
+          Object.keys(command).length !== 3 ||
+          typeof key !== 'string' ||
+          !/^[A-Za-z0-9_-]{32}$/.test(key) ||
+          (lang !== 'tw' && lang !== 'cn' && lang !== 'en')
+        )
+          return drop()
+        unsubscribe()
+        // Never expose the presence, contents or timing of a future frame.
+        // Unknown, expired and misbound subscriptions retain ordinary TTS.
+        const listener = new DelayedSpeech(
+          lang,
+          this.speech,
+          () =>
+            authorized() &&
+            ws.readyState === WebSocket.OPEN &&
+            lines.size < 4 &&
+            !steering() &&
+            !this.limits.check(ip),
+        )
+        unbind = this.follow?.(key, ip, listener)
+        if (unbind) delayed = listener
+        return
+      }
       if (!Number.isInteger(id) || id < 1 || id > 0xffffffff) return drop()
       if (type === 'cancel' && !Object.keys(fields).length) return cancel(id)
       if (!authorized()) return drop()
@@ -106,13 +146,14 @@ export class LiveSockets {
       if (!line) return drop()
       const occupied =
         opening && [...lines.values()].some(({ input }) => input?.first.speaker === opening.speaker)
-      if (occupied || lines.size >= 4 || this.limits.check(ip)) {
+      const warm = !occupied && lines.size < 4 ? delayed?.claim(line, opening) : undefined
+      if (occupied || (!warm && (lines.size + Number(!!delayed?.busy) >= 4 || this.limits.check(ip)))) {
         send(JSON.stringify({ type: 'error', id, code: 'rate' }))
         return
       }
       state.last = now
-      const controller = new AbortController()
-      const input = opening && new FightInput(opening)
+      const controller = warm?.controller ?? new AbortController()
+      const input = opening && (warm?.input ?? new FightInput(opening))
       lines.set(id, { controller, input })
       const complete = (code?: string, sent?: number) => {
         // A delayed completion from a cancelled request cannot close a new
@@ -147,9 +188,11 @@ export class LiveSockets {
           send(frame)
         },
       }
-      const result = input
-        ? this.speech.steer(input, controller.signal, sink)
-        : this.speech.live(line, controller.signal, sink)
+      const result = warm
+        ? warm.attach(sink).then((count) => (opening ? count : undefined))
+        : input
+          ? this.speech.steer(input, controller.signal, sink)
+          : this.speech.live(line, controller.signal, sink)
       void result.then(
         (sent) => complete(undefined, sent ?? undefined),
         (err) => complete(err instanceof BufferedSpeech ? err.code : 'edge'),

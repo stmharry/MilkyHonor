@@ -272,8 +272,19 @@ function checkBuffered(name, log, info, clauses) {
 
 function checkLive(name, log, info, clauses) {
   const cancel = name === 'mute' || name === 'rematch' || name === 'disconnect'
-  const { commands, replies, packets, samples } = info
+  const { packets, samples } = info
+  const opener = info.commands[0].id
+  const commands = info.commands.filter((m) => m.id === opener)
+  const replies = info.replies.filter((m) => m.id === opener)
   const [start, end] = replies
+  // This host deliberately has no second voice. A peak may try a single
+  // interjection, but it must never buy an MP3 or duplicate the lead.
+  const other = info.commands.filter((m) => m.id !== opener)
+  const refused = info.replies.filter((m) => m.id !== opener)
+  if (name === 'shutdown' || name === 'penta') {
+    assert.deepEqual(other.map((m) => [m.type, m.speaker]), [['speak', 'cohost']])
+    assert.deepEqual(refused, [{ type: 'error', id: other[0].id, code: 'mp3' }])
+  } else assert.deepEqual([...other, ...refused], [])
   assert.deepEqual([log.connections, info.decoders, info.worklets], [1, 1, 1])
   assert.deepEqual([...info.posts, ...log.mp3, ...log.edge], [])
   assert.deepEqual(types(commands), [

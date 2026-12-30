@@ -847,6 +847,10 @@ test('only a valid delayed key attaches to an already warm socket and close forg
   live.preconnect(follow)
   live.preconnect(follow)
   assert.deepEqual(sockets[0].sent, [{ type: 'follow', ...follow }])
+  const replacement = { ...follow, key: 'K'.repeat(32) }
+  live.preconnect(replacement)
+  live.preconnect(replacement)
+  assert.deepEqual(sockets[0].sent, [{ type: 'follow', ...follow }, { type: 'follow', ...replacement }])
   live.close()
   live.preconnect()
   sockets[1].open()

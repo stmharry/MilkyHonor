@@ -360,7 +360,7 @@ export function createHost(
     // Frequent small LAN frames should not wait in a zlib worker queue.
     perMessageDeflate: false,
   })
-  const live = new LiveSockets(speech, access.speech)
+  const live = new LiveSockets(speech, access.speech, rooms.followBooth.bind(rooms))
   for (const listener of [sockets, live.server]) {
     listener.on('headers', (headers, req) => {
       securityHeaders(req, (name, value) => headers.push(name + ': ' + value))

@@ -15,9 +15,12 @@ function payoff(call: Callout, reversal: boolean): Words | undefined {
     case 'multi':
       if (call.fight.next.cue === 'cheer') return ['又一個！', 'Another one!', '又一个！']
       return
-    case 'ace': return ['全倒了！', 'All down!', '全倒了！']
-    case 'steal': return ['搶到了！', 'Stolen!', '抢到了！']
-    case 'comeback': return ['翻回來了！', 'Back in it!', '翻回来了！']
+    case 'ace':
+      return ['全倒了！', 'All down!', '全倒了！']
+    case 'steal':
+      return ['搶到了！', 'Stolen!', '抢到了！']
+    case 'comeback':
+      return ['翻回來了！', 'Back in it!', '翻回来了！']
   }
   if (call.topic === 'hats' && call.priority >= 1) return ['還能戴？', 'More hats?', '还能戴？']
 }
@@ -53,7 +56,11 @@ export class Interjections {
     const hats = !reversal && call.topic === 'hats'
     const mood = hats ? 'playful' : 'hype'
     const clauses: VoiceClause[] = [
-      { text: hats ? tx(this.lang, '等等？', 'Wait!', '等等？') : tx(this.lang, '哇！', 'Whoa!', '哇！'), mood: 'shock', cue: 'gasp' },
+      {
+        text: hats ? tx(this.lang, '等等？', 'Wait!', '等等？') : tx(this.lang, '哇！', 'Whoa!', '哇！'),
+        mood: 'shock',
+        cue: 'gasp',
+      },
       { text: tr(this.lang, words), mood, cue: hats ? 'amused' : 'cheer' },
     ]
     return { speaker: 'cohost', text: joinClauses(this.lang, clauses), mood, clauses }

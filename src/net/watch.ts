@@ -11,7 +11,7 @@ export interface WatchEvents {
   ttsToken?(token: string | undefined): void
   status(state: 'connecting' | 'connected' | 'retrying'): void
   error(code: Failure): void
-  watch(room?: Room): void
+  watch(room?: Room, booth?: string): void
   play(code: string, frame: Frame, timeline: Timeline): void
 }
 
@@ -109,7 +109,9 @@ export class Watch {
           this.failures = 0
           this.events.checkBuild?.('watch')
           this.events.status('connected')
-          this.events.watch(room)
+          const key = result.booth
+          const booth = this.delay === 10 && typeof key === 'string' && /^[\w-]{32}$/.test(key) ? key : undefined
+          this.events.watch(room, booth)
           return
         }
         if (

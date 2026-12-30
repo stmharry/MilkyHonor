@@ -70,7 +70,8 @@ function observe() {
             data.byteLength !== 94 ||
             !(id in info.packets) ||
             info.replies.some((m) => m.id === id && m.type === 'end')
-          ) info.errors.push('unordered packet')
+          )
+            info.errors.push('unordered packet')
           info.packets[id]++
         }
       })
@@ -178,8 +179,16 @@ async function joinMatch(frame) {
     if (index) {
       const { team, id: source, x, z } = index === 1 ? first : killer
       event = {
-        type: 'kill', time, id, team, source, x, z, target: red[index - 1].id,
-        first: index === 1, multi: Math.max(1, index - 1),
+        type: 'kill',
+        time,
+        id,
+        team,
+        source,
+        x,
+        z,
+        target: red[index - 1].id,
+        first: index === 1,
+        multi: Math.max(1, index - 1),
       }
       timeline.events.push(event)
       frame.kills[team]++
@@ -196,24 +205,39 @@ function checkLive(log, info) {
   const starts = replies.filter((m) => m.type === 'start')
   const lines = commands.filter((m) => m.type === 'speak' || m.type === 'open')
   const [analyst, first, rapid, reaction] = lines
-  assert.deepEqual(lines.map((m) => [m.type, m.speaker]), [
-    ['speak', 'cohost'], ['open', 'lead'], ['open', 'lead'], ['speak', 'cohost'],
-  ])
+  assert.deepEqual(
+    lines.map((m) => [m.type, m.speaker]),
+    [
+      ['speak', 'cohost'],
+      ['open', 'lead'],
+      ['open', 'lead'],
+      ['speak', 'cohost'],
+    ],
+  )
   assert.match(first.text, /^Hold that thought, First blood for .*Nova!$/)
   assert(['gasp', 'urgent'].includes(first.cue))
   assert.match(rapid.text, /Milo drops /)
   assert.equal(reaction.clauses.length, 2)
   assert(reaction.clauses.some(({ cue }) => ['gasp', 'cheer', 'amused'].includes(cue)))
   const appends = commands.filter((m) => m.type === 'append')
-  assert.deepEqual(appends.map((m) => m.id), [rapid.id, rapid.id])
+  assert.deepEqual(
+    appends.map((m) => m.id),
+    [rapid.id, rapid.id],
+  )
   assert.match(appends[0].text, /Double kill/)
   assert.match(appends[1].text, /Triple kill/)
   assert(commands.some((m) => m.type === 'cancel' && m.id === analyst.id))
-  assert.deepEqual(starts.map((m) => m.id), lines.map((m) => m.id))
+  assert.deepEqual(
+    starts.map((m) => m.id),
+    lines.map((m) => m.id),
+  )
   assert(starts.every((m) => m.provider === 'fish' && !m.cached && info.packets[m.id] > 0))
   assert.notEqual(starts[0].voice, starts[1].voice)
   assert.notEqual(starts[2].voice, starts[3].voice)
-  assert.deepEqual(replies.filter((m) => m.type !== 'start'), [{ type: 'end', id: first.id, sent: 1 }])
+  assert.deepEqual(
+    replies.filter((m) => m.type !== 'start'),
+    [{ type: 'end', id: first.id, sent: 1 }],
+  )
   assert.deepEqual([info.nodes, info.released, info.decoders], [4, 4, 4])
   assert.deepEqual([...info.posts, ...log.mp3, ...log.edge], [])
 
@@ -223,8 +247,14 @@ function checkLive(log, info) {
   assert.equal(log.connections, 3)
   assert.equal(solo.socket, chain.socket)
   assert.notEqual(chain.socket, aside.socket)
-  assert.deepEqual(log.takes.map((t) => t.speaker), lines.map((m) => m.speaker))
-  assert.deepEqual(log.takes.map((t) => t.flush), [0, 1, 3, 0])
+  assert.deepEqual(
+    log.takes.map((t) => t.speaker),
+    lines.map((m) => m.speaker),
+  )
+  assert.deepEqual(
+    log.takes.map((t) => t.flush),
+    [0, 1, 3, 0],
+  )
   assert(solo.finished && quiet.cancelled && chain.cancelled && aside.cancelled)
   // Compare every billable dispatch against its plain browser request. Two
   // short reaction clauses travel as one directed static Fish text event.
@@ -254,11 +284,17 @@ function checkBuffered(log, info) {
   assert.deepEqual([...info.commands, ...log.takes, ...log.edge], [])
   assert.deepEqual([info.decoders, info.nodes], [0, 0])
   const { posts } = info
-  assert.deepEqual(posts.slice(0, 3).map((m) => m.speaker), ['cohost', 'lead', 'lead'])
+  assert.deepEqual(
+    posts.slice(0, 3).map((m) => m.speaker),
+    ['cohost', 'lead', 'lead'],
+  )
   assert.match(posts[1].text, /^Hold that thought, First blood for .*Nova!$/)
   assert.match(posts[2].text, /Milo drops /)
   assert.equal(new Set(posts.map((m) => m.text)).size, posts.length)
-  assert.deepEqual(log.mp3.map((m) => m.speaker), posts.map((m) => m.speaker))
+  assert.deepEqual(
+    log.mp3.map((m) => m.speaker),
+    posts.map((m) => m.speaker),
+  )
   for (const [i, post] of posts.entries())
     for (const { text } of post.clauses ?? [post]) assert(log.mp3[i].text.includes(text))
 }
@@ -269,7 +305,9 @@ async function exercise(page, live, mode) {
     live,
   )
   const before = await page.evaluate(() => [
-    window.sockets.length, window.info.commands.length, window.info.posts.length,
+    window.sockets.length,
+    window.info.commands.length,
+    window.info.posts.length,
   ])
   assert.deepEqual(before, [live ? 1 : 0, 0, 0], 'silent match preconnect')
 
@@ -277,7 +315,9 @@ async function exercise(page, live, mode) {
   assert.equal(quiet.turns[0].speaker, 'cohost')
   assert.equal(quiet.priority, 0)
   await page.waitForFunction(
-    () => window.tv.floor?.speaker === 'cohost' && window.audio.currentTime * 1000 > window.info.heard.analyst + 720,
+    () =>
+      window.tv.floor?.speaker === 'cohost' &&
+      window.audio.currentTime * 1000 > window.info.heard.analyst + 720,
   )
   const first = await page.evaluate(() => window.play('first'))
   assert.match(first.title, /First blood/)
@@ -291,7 +331,10 @@ async function exercise(page, live, mode) {
   // Each follow-up gets its own frame, four simulation ticks apart. Wait
   // for the real opener to be on air before attempting the first append.
   await page.evaluate(() => window.play('rapid'))
-  for (const [previous, next] of [['rapid', 'double'], ['double', 'triple']]) {
+  for (const [previous, next] of [
+    ['rapid', 'double'],
+    ['double', 'triple'],
+  ]) {
     await page.waitForFunction(
       (key) => window.info.heard.rapid && window.audio.currentTime * 1000 >= window.info.ticks[key].at + 200,
       previous,
@@ -303,8 +346,12 @@ async function exercise(page, live, mode) {
     await page.waitForFunction(() => {
       const { heard } = window.info
       const { lead, cohost } = window.speech.watermark
-      return heard.both >= Math.max(heard.triple, heard.reaction) + 60 &&
-        lead.samples > 0 && cohost.samples > 0 && window.tv.floor?.speaker === 'lead'
+      return (
+        heard.both >= Math.max(heard.triple, heard.reaction) + 60 &&
+        lead.samples > 0 &&
+        cohost.samples > 0 &&
+        window.tv.floor?.speaker === 'lead'
+      )
     })
   }
   await page.evaluate((mode) => {
@@ -317,8 +364,15 @@ async function exercise(page, live, mode) {
   return page.evaluate(() => {
     const { speech, audio, tv, info, mixer, decoders } = window
     info.pending = !!(
-      tv.floor || speech.current || speech.next || speech.fight || speech.ahead ||
-      speech.reply || speech.retiring || speech.aside || speech.reaction
+      tv.floor ||
+      speech.current ||
+      speech.next ||
+      speech.fight ||
+      speech.ahead ||
+      speech.reply ||
+      speech.retiring ||
+      speech.aside ||
+      speech.reaction
     )
     info.timers = [...window.timers.values()]
     info.tracks = mixer.tracks.size

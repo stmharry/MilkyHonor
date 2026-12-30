@@ -3,7 +3,7 @@ import type { Callout, VoiceClause } from './types.ts'
 import { fightLimits, readClause } from './voice-line.ts'
 
 const { windowMs } = fightLimits
-export type FightBeat = { call: Callout; clause: VoiceClause }
+export type FightBeat = { call: Callout; clause: VoiceClause; reversal?: boolean }
 
 // The window starts on the selected TV feed, even if the decoder is still
 // loading. Buffer at most five facts and flush them in order on attachment.
@@ -22,6 +22,7 @@ export class FightChain {
   constructor(
     call: Callout,
     readonly opening: VoiceClause,
+    private readonly escalated?: (beat: FightBeat) => void,
   ) {
     this.latest = call
     this.beats = [{ call, clause: opening }]
@@ -40,7 +41,8 @@ export class FightChain {
         this.edgeOnly = true
         return this.close()
       }
-      this.through++
+      const beat = this.beats[this.through++]
+      this.escalated?.(beat)
     }
   }
 
@@ -84,7 +86,7 @@ export class FightChain {
     const clause = readClause((turned || flipped) && cue.reversal ? cue.reversal : cue.next)
     if (!clause) return false
     this.latest = call
-    this.beats.push({ call, clause })
+    this.beats.push({ call, clause, reversal: !!((turned || flipped) && cue.reversal) })
     this.renew()
     this.forward()
     if (this.beats.length === fightLimits.clauses) this.close()
