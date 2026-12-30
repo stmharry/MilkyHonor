@@ -1,1 +1,0 @@
-function e(e=0){return Number.isSafeInteger(e)&&e>0?Math.min(e,5)*40:0}function t(t=0){return t>=3?e(t):0}export{e as n,t};
