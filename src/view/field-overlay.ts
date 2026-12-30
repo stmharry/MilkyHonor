@@ -11,12 +11,17 @@ import { activeSignals, drawBeacons, drawRipples, type FieldBox } from './beacon
 import { FogGrid } from './fog-grid.ts'
 import { StickerBubbles } from './stickers.ts'
 import { CombatLabels } from './combat-labels.ts'
-import { bountyWidth, placeChampion, type Plate } from './nameplates.ts'
+import { bountyWidth, canShowEmote, placeChampion, type Plate } from './nameplates.ts'
 import { overlayRatio } from './quality.ts'
 import { inCover } from './sunlight.ts'
 export { combatText } from './combat-labels.ts'
 
 const tau = 2 * Math.PI
+// The bar starts 24 units above the head. Always reserve the tallest name
+// and bounty line, even when the bounty appears or disappears mid-emote.
+const heroBarRise = 24
+const heroNameRise = 21
+const heroPlateRise = heroBarRise + heroNameRise
 const targetTie = Infinity
 const reticleGap = Math.PI / 9,
   arcX = Math.cos(reticleGap),
@@ -142,7 +147,7 @@ export class Overlay {
   private projected: Projection[] = []
   private signals: ReturnType<typeof activeSignals> = []
   private pins: (FieldBox & { below: boolean })[] = []
-  private barPool: (FieldBox & { owner: { id: number; team: Team } })[] = []
+  private barPool: (FieldBox & { owner: NonNullable<FieldBox['hero']> })[] = []
   private bars: FieldBox[] = []
   private levels: { x: number; y: number; level: number }[] = []
   private levelCount = 0
@@ -262,6 +267,14 @@ export class Overlay {
   }
   private occupied = 0
   private reserved: Plate[] = []
+  // New damage numbers can choose another path. The sticker never moves
+  // to accommodate them, including during a burst of simultaneous hits.
+  private reserveSticker = (x: number, y: number, d: number) => {
+    const area = (this.reserved[this.occupied++] ??= { x: 0, y: 0, w: 0, h: 0 })
+    area.x = x
+    area.y = y + d / 2
+    area.w = area.h = d
+  }
   // Keep font changes batched, but finish any badge a nearer plate can
   // cover before painting that plate. Otherwise rear digits float on top.
   private paintLevels() {
@@ -335,7 +348,7 @@ export class Overlay {
     // health below the reticle so the player's name and bars stay readable.
     const base = u.dummy
       ? Math.round(b.screen(u, 0, this.other).y + Math.max(26 * size, 1.52 * b.ppm * stature(u)) * sin + 22 * size)
-      : Math.round(t.y - (hero ? 24 : 14) * size)
+      : Math.round(t.y - (hero ? heroBarRise : 14) * size)
     const named = hero || boss(u)
     const half = named ? 62 * size : w / 2 + 3
     // Clones can copy a hero's counters but carry no shutdown reward.
@@ -348,7 +361,7 @@ export class Overlay {
         if (
           badge.x + 10 * size < plate.x ||
           badge.x - 10 * size > plate.x + plate.w ||
-          badge.y + 10 * size < plate.y - 21 * size ||
+          badge.y + 10 * size < plate.y - heroNameRise * size ||
           badge.y - 10 * size > plate.y + 15 * size
         )
           continue
@@ -369,21 +382,23 @@ export class Overlay {
     if (hero || large) this.occupied++
     if (bars) {
       // Capture the full plate including the name and level badge.
-      const top = y - (gold ? 21 * size : named ? 19 * size : 2)
+      const top = y - (gold ? heroNameRise * size : named ? 19 * size : 2)
       const box = (this.barPool[bars.length] ??= {
         x: 0,
         y: 0,
         w: 0,
         h: 0,
-        owner: { id: 0, team: 0 },
+        owner: { id: 0, team: 0, x: 0, y: 0 },
       })
       box.x = plate.x
       box.y = top
       box.w = plate.w
       box.h = gold ? plate.h : y + h + (hero ? 9 : 3) - top
-      if (u.kind === 'hero' && u.team !== 2) {
+      if (u.team !== 2 && canShowEmote(u)) {
         box.owner.id = u.id
         box.owner.team = u.team
+        box.owner.x = t.x
+        box.owner.y = Math.max(0, t.y - heroPlateRise * size)
         box.hero = box.owner
       } else box.hero = undefined
       bars.push(box)
@@ -499,8 +514,7 @@ export class Overlay {
     c.fillRect(0, 0, w, h)
     if (remaining > 0) {
       this.resize()
-      this.bars.length = 0
-      this.stickers.draw(c, this.b, f, labels, f.time, this.bars, remaining)
+      this.stickers.draw(c, this.b, f, labels, f.time, heroPlateRise * this.size, remaining)
     }
   }
 
@@ -539,7 +553,7 @@ export class Overlay {
     this.lowHealth(width, height)
     for (let i = 0; i < 64; i++) {
       this.projected[i] ??= { index: 0, layer: 0, tie: 0, x: 0, y: 0 }
-      this.barPool[i] ??= { x: 0, y: 0, w: 0, h: 0, owner: { id: 0, team: 0 } }
+      this.barPool[i] ??= { x: 0, y: 0, w: 0, h: 0, owner: { id: 0, team: 0, x: 0, y: 0 } }
       this.reserved[i] ??= { x: 0, y: 0, w: 0, h: 0 }
       this.levels[i] ??= { x: 0, y: 0, level: 0 }
     }
@@ -592,8 +606,7 @@ export class Overlay {
     if (aim && me) this.target(aim, me)
     const audience = me ? b.team : vision
     const signals = activeSignals(f.events, f.time, audience, this.signals)
-    const stickers = f.events.some(e => e.type === 'sticker')
-    const bars = signals.length || stickers ? this.bars : undefined
+    const bars = signals.length ? this.bars : undefined
     if (bars) {
       bars.length = 0
       drawRipples(c, b, signals, f.time, audience === 'full', sin, this.point)
@@ -609,10 +622,8 @@ export class Overlay {
     }
     if (this.levelCount) this.paintLevels()
     if (bars) drawBeacons(c, b, signals, f.time, audience === 'full', this.lang, bars, this.point, this.pins)
-    if (stickers && bars) {
-      if (b.stickerObstacles) for (const area of b.stickerObstacles) bars.push(area)
-      this.stickers.draw(c, b, f, labels, now, bars)
-    }
+    if (f.events.some(e => e.type === 'sticker'))
+      this.stickers.draw(c, b, f, labels, now, heroPlateRise * this.size, Infinity, this.reserveSticker)
     this.combat.draw(c, b, f.events, f.time, me?.id, this.reserved, this.occupied)
   }
   dispose() {

@@ -15,7 +15,6 @@ const face = `<svg viewBox="0 0 32 32" aria-hidden="true" stroke="currentColor"
 </svg>`
 
 export class Stickers {
-  readonly obstacles: { x: number; y: number; w: number; h: number }[] = []
   private shell = document.createElement('div')
   private events = new AbortController()
   private toggle: HTMLButtonElement
@@ -57,22 +56,6 @@ export class Stickers {
     root.insertBefore(el, root.querySelector('.mh-shade'))
 
     const { signal } = this.events
-    // A first-blood banner can fill the space above a phone nameplate.
-    // Measure HUD bounds on layout changes only, outside the battle draw.
-    const blockers = root.querySelectorAll(
-      '.mh-announcement,.mh-score,.mh-opening,.mh-map,.mh-supply,.mh-statuses,.mh-feed,.mh-locks,.mh-timers',
-    )
-    const bounds = new ResizeObserver(() => {
-      this.obstacles.length = 0
-      for (const node of blockers) {
-        const { x, y, width, height } = node.getBoundingClientRect()
-        if (width && height) this.obstacles.push({ x, y, w: width, h: height })
-      }
-    })
-    bounds.observe(root)
-    for (const node of blockers) bounds.observe(node)
-    signal.addEventListener('abort', () => bounds.disconnect(), { once: true })
-
     const reset = () => this.release()
     window.addEventListener('blur', reset, { signal })
     window.addEventListener('resize', reset, { signal })

@@ -1,5 +1,6 @@
 // Against dist: VIEW=852x393 LANG_ID=en node --import tsx scripts/sticker-wheel.mjs
 // Set MOBILE_WEBKIT=1 for WebKit and CAPTURE=/absolute/path to redirect captures.
+// STICKER_GEOMETRY=1 checks the ARAM launcher through a portrait round trip.
 import assert from 'node:assert/strict'
 import { isAbsolute } from 'node:path'
 import { build } from 'esbuild'
@@ -8,6 +9,8 @@ import { playTest } from './play-test.mjs'
 
 const { VIEW: view = '568x320', LANG_ID: lang = 'tw', CAPTURE: capture } = process.env
 const webkit = process.env.MOBILE_WEBKIT === '1'
+const geometry = process.env.STICKER_GEOMETRY === '1'
+const mode = geometry ? 'aram' : 'classic'
 const mouse = view === '1280x800'
 const locales = { tw: 'zh-Hant', en: 'en', cn: 'zh-Hans' }
 assert(!process.env.SITE && !process.env.ROOM_SERVER, 'Local fixture only')
@@ -46,11 +49,18 @@ const bundle = await build({
       const players = HERO_IDS.slice(0, 10).map((hero, i) => ({
         hero, team: i < 5 ? 0 : 1, lane: LANES[i % 5], name: hero, spell: 'flash',
       }))
-      const session = new LocalSession({ mode: 'classic', players, seed: 157 })
+      const session = new LocalSession({ mode: '${mode}', players, seed: 157 })
       const { id, team, arena } = session
-      for (const u of session.game.world.roster) {
-        if (u.team !== team) u.buffs.reveal = { until: 600, value: 1, source: id }
+      const rivals = session.game.world.roster.filter(u => u.team !== team)
+      window.reveal = visible => {
+        for (const u of rivals) {
+          if (visible) u.buffs.reveal = { until: 600, value: 1, source: id }
+          else delete u.buffs.reveal
+        }
       }
+      window.reveal(true)
+      window.banner = () => session.game.event('kill', session.game.get(id), rivals[0],
+        { first: true, target: rivals[0].id })
       const advance = seconds => {
         for (let left = seconds; left > 0; left -= .25) session.advance(Math.min(.25, left))
       }
@@ -66,7 +76,7 @@ const bundle = await build({
         frame: () => session.frame,
         send(input) { inputs.push(input); session.input(input) },
         blocked: () => false, shopOpen: () => false,
-        viewport: { width: innerWidth, height: innerHeight },
+        get viewport() { return { width: innerWidth, height: innerHeight } },
         world: (x, y) => ({ x: me().x + (x - innerWidth / 2) / 24, z: me().z + (y - innerHeight / 2) / 18 }),
         vector: (x, y) => norm({ x, z: y }),
         aim() {}, sound() {}, toast() {}, peek() {},
@@ -76,6 +86,7 @@ const bundle = await build({
       function paint() {
         control.update(null, hud.handlePad(null))
         hud.update()
+        window.trackToggle?.()
       }
       window.sample = (seconds = .05) => {
         advance(seconds)
@@ -192,26 +203,27 @@ async function contacts(page) {
 
 await playTest(
   'sticker-wheel',
-  async ({ page, site, ready, tap, shot }) => {
+  async ({ page, site, ready, tap, shot, resize }) => {
     await fixture(page, bundle)
-    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.emulateMedia({ reducedMotion: geometry ? 'no-preference' : 'reduce' })
     await page.addInitScript((lang) => {
       localStorage.setItem('milky-honor.preferences.1', JSON.stringify({ lang, muted: true }))
     }, lang)
     await page.goto(site)
     await ready()
-    await page.locator('.mh-classic ' + toggle).waitFor()
+    await page.locator('.mh-' + mode + ' ' + toggle).waitFor()
     await page
       .locator('.mh-locks img')
       .evaluateAll((images) => Promise.all(images.map((img) => img.decode())))
-    await page.evaluate(
-      ({ side, bottom }) => {
-        const style = document.documentElement.style
-        for (const edge of ['left', 'right']) style.setProperty('--safe-' + edge, side + 'px')
-        style.setProperty('--safe-bottom', bottom + 'px')
-      },
-      { side, bottom },
-    )
+    const insets = (side, bottom, top = 0) =>
+      page.evaluate(
+        (edges) => {
+          for (const [edge, px] of Object.entries(edges))
+            document.documentElement.style.setProperty('--safe-' + edge, px + 'px')
+        },
+        { left: side, right: side, bottom, top },
+      )
+    await insets(side, bottom)
     assert.deepEqual(await page.evaluate(() => window.slots), slots)
     const center = (selector) =>
       page.locator(selector).evaluate((el) => {
@@ -241,6 +253,89 @@ await playTest(
       )
       assert.deepEqual(stickers, [id])
       assert.deepEqual(signals, [])
+    }
+
+    if (geometry) {
+      const hand = page.locator('[data-fold-hand]')
+      const banner = page.locator('.mh-announcement > div')
+      const clock = page.locator('#mh-sticker-time')
+      const finishMotion = (el) => Promise.allSettled(el.getAnimations().map((a) => a.finished))
+      const measure = () =>
+        page.locator(toggle).evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect()
+          return { x, y, width, height }
+        })
+      const exercise = async (size) => {
+        await hand.waitFor()
+        await shot(run + '-draw-' + size)
+        const start = await measure()
+        // Keep the first displaced frame even if a transition snaps back
+        // before Playwright gets control again.
+        await page.evaluate(
+          ({ toggle, start }) => {
+            window.drift = null
+            window.trackToggle = () => {
+              const r = document.querySelector(toggle).getBoundingClientRect()
+              if (Object.keys(start).some((key) => Math.abs(r[key] - start[key]) > 0.5))
+                window.drift ??= { start, actual: r.toJSON() }
+            }
+          },
+          { toggle, start },
+        )
+        const stable = async (step) => {
+          const drift = await page.evaluate(async () => {
+            await new Promise(requestAnimationFrame)
+            window.trackToggle()
+            return window.drift
+          })
+          assert.equal(drift, null, size + ' ' + step + ': ' + JSON.stringify(drift))
+        }
+        for (const visible of [false, true]) {
+          await page.evaluate((visible) => window.reveal(visible), visible)
+          await sample()
+          assert.equal(await page.locator('.mh-locks [data-lock]:visible').count(), visible ? 5 : 0)
+          await stable(visible ? 'rivals revealed' : 'rivals hidden')
+        }
+        await page.evaluate(() => window.banner())
+        await sample()
+        await banner.waitFor()
+        await banner.evaluate(finishMotion)
+        await stable('first blood')
+        await sample(4.1)
+        await banner.waitFor({ state: 'detached' })
+        await stable('banner cleared')
+        await tap('[data-fold-hand]')
+        await page.locator('[data-augment]').first().waitFor()
+        await shot(run + '-hand-' + size)
+        await stable('hand open')
+        await tap('[data-fold-hand]')
+        await page.locator('.ma-draft[data-folded] [data-fold-hand]').waitFor()
+        await stable('hand folded')
+        await show()
+        await page.locator('.mh-sticker-wheel').evaluate(finishMotion)
+        await shot(run + '-wheel-' + size)
+        await stable('wheel open')
+        await page.keyboard.press('1')
+        await sent('smug')
+        await clock.waitFor()
+        await stable('cooldown')
+        await sample(3)
+        await clock.waitFor({ state: 'hidden' })
+        await hand.waitFor()
+        await stable('ready')
+        await page.evaluate(() => delete window.trackToggle)
+        return start
+      }
+      const landscape = await exercise(view)
+      await resize(393, 852)
+      await insets(0, 34, 59)
+      await exercise('393x852')
+      await resize(...view.split('x').map(Number))
+      await insets(side, bottom)
+      await shot(run + '-returned')
+      assert.deepEqual(await measure(), landscape, 'Launcher moved after returning to landscape')
+      console.log('Sticker launcher stayed fixed through ARAM HUD changes and rotation', run)
+      return
     }
 
     const touch = mouse ? null : await contacts(page)

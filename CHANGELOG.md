@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.15.8 · 2026-12-30
+
+- 貼圖與對話泡泡跟著英雄頭頂移動，穿過兵線時位置穩定。英雄離開視野時，貼圖也會消失。
+- 橫向與直向畫面的笑臉按鈕都固定在原位。小螢幕的一血橫幅也為貼圖留了空間。
+- Stickers and speech bubbles stay above moving heroes as waves pass. Stickers disappear when the hero leaves vision.
+- The emote button stays put in portrait and landscape as targets and ARAM cards change. Short screens leave room for the first-blood sticker.
+- 贴纸和对话气泡跟着英雄头顶移动，穿过兵线时位置稳定。英雄离开视野时，贴纸也会消失。
+- 横屏和竖屏的笑脸按钮都固定在原位。小屏幕的一血横幅也为贴纸留出了空间。
+
 ## 2.15.7 · 2026-12-30
 
 - 雙主播實況的 Fish Audio 預設額度提高至每 10 分鐘 300 次、每 24 小時 3,000 次及 250,000 字元。

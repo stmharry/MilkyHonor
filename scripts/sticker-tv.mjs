@@ -140,25 +140,18 @@ await playTest(
         ]) {
           await page.setViewportSize({ width, height })
           await shot(label + '-first-' + width)
-          const bounds = await page.evaluate(() => {
+          const covered = await page.evaluate(() => {
             const pop = window.pops.at(-1)
-            const { x, y, right, bottom } = document
-              .querySelector('.mh-announcement > div')
-              .getBoundingClientRect()
-            return {
-              left: x,
-              top: y,
-              right,
-              bottom,
-              cx: pop.x * innerWidth,
-              cy: pop.y * innerHeight,
-            }
+            const cx = pop.x * innerWidth, cy = pop.y * innerHeight
+            const hud = document.querySelectorAll(
+              '.mh-announcement > div, .mh-quick button:not([hidden]), .mh-wallet, .mh-feed > div, .mh-timers span',
+            )
+            return Array.from(hud).filter(node => {
+              const r = node.getBoundingClientRect()
+              return cx + 21 > r.left && cx - 21 < r.right && cy + 21 > r.top && cy - 21 < r.bottom
+            }).map(node => node.parentElement.className)
           })
-          const { left, top, right, bottom, cx, cy } = bounds
-          assert(
-            cx + 20 <= left || cx - 20 >= right || cy - 20 >= bottom || cy + 20 <= top,
-            JSON.stringify(bounds),
-          )
+          assert.deepEqual(covered, [], 'First-blood sticker obscured at ' + width)
         }
         capturePop = false
       }

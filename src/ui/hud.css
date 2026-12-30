@@ -554,6 +554,35 @@
     font-size: 1.72em;
   }
 }
+/* Leave the lane above the player clear for the first-blood or ace sticker.
+   A single line also fits above the short phone's row of lock portraits. */
+@media (orientation: landscape) and (max-height: 460px) {
+  .mh-announcement,
+  .mh-duel .mh-feed {
+    left: calc(50% + 32px);
+  }
+  .mh-duel .mh-feed {
+    top: calc(var(--top) + 86px);
+  }
+  .mh-announcement {
+    transform: none;
+    width: max-content;
+  }
+  .mh-announcement > div {
+    padding: 2px 1em;
+    gap: 0.5em;
+  }
+  .mh-announcement img {
+    width: 1.75em;
+    height: 1.75em;
+  }
+  .mh-announcement b {
+    font-size: 1.15em;
+  }
+  .mh-announcement small {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .mh-root .mh-quick button,
   .mh-announcement > div {
@@ -1932,6 +1961,15 @@
     --supply-width: min(38vw, 235px);
     --offer: clamp(48px, 9.6vw, 54px);
     --offer-width: var(--offer);
+  }
+  /* At the Duel fountain the camera stops tracking near the left edge.
+     Keep both full-size offers, trimming only unused wallet space. */
+  .mh-duel {
+    --supply-width: clamp(178px, 31vw, 235px);
+  }
+  .mh-duel .mh-timers {
+    left: calc(var(--map) + 5px);
+    top: 0;
   }
   .mh-supply {
     grid-template-columns: minmax(0, 1fr) calc(2 * var(--offer-width) + 4px);

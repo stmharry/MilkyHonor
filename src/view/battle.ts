@@ -13,7 +13,6 @@ import { CrystalFinale, DETONATION, FINALE_DURATION } from './finale.ts'
 import type { Sfx } from './sfx.ts'
 import { Effects } from './effects.ts'
 import { HitPulse } from './hit-pulse.ts'
-import type { FieldBox } from './beacons.ts'
 import { Overlay, pitch, type Label } from './field-overlay.ts'
 import { Puppets } from './puppets.ts'
 import { aimSun, inCover } from './sunlight.ts'
@@ -170,7 +169,6 @@ export class Battle {
   focus: Vec
   peek: Vec | null = null
   aim: Aim | null = null
-  stickerObstacles?: readonly FieldBox[]
   targetId = 0
   lockedId = 0
   private readonly impact = new HitPulse()

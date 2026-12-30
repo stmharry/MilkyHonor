@@ -135,7 +135,6 @@ export function mountMatch({
   }
   const control = new Control(host, b, true),
     hud = new Hud(host, b, sound)
-  field.stickerObstacles = hud.stickerObstacles
   // A resumed seat can carry an earlier device's choice. The host needs
   // this setting before a terminal tick, when further input is closed.
   let autoEmote: boolean | undefined = online ? undefined : true

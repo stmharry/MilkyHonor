@@ -81,28 +81,86 @@ test('expired, malformed, redacted and unrelated events never become pins', () =
   assert.equal(activeSignals([signal({ time: 0 })], 2.4, 0).length, 0)
 })
 
-test('emotes move with a matching visible hero label and disappear without it', () => {
-  const bar: FieldBox = { x: 150, y: 110, w: 100, h: 25, hero: { id: 1, team: 0 } }
+const phone = { width: 568, height: 320 }
+
+test('emotes follow only the matching visible hero projection, even with reused scratch', () => {
+  const hero = { id: 1, team: 0 as const, x: 200.25, y: 110.75 }
+  const bar: FieldBox = { x: 150, y: 110, w: 100, h: 25, hero }
+  const point = { x: 0, y: 0 }
   const tags: SignalId[] = ['shoes', 'red', 'treat', 'wait', 'nice', 'ult']
   for (const tag of tags) {
     const [e] = activeSignals([signal({ tag })], 10, 'full')
-    assert.equal(emoteAnchor(e, []), undefined)
-    assert.equal(emoteAnchor(e, [{ ...bar, hero: { id: 1, team: 1 } }]), undefined)
-    assert.equal(emoteAnchor(e, [{ ...bar, hero: { id: 2, team: 0 } }]), undefined)
-    assert.deepEqual(emoteAnchor(e, [bar]), { x: 200, y: 110 })
-    assert.deepEqual(emoteAnchor(e, [{ ...bar, x: 180, y: 95 }]), { x: 230, y: 95 })
+    assert.equal(emoteAnchor(e, [bar], point), point)
+    assert.deepEqual(point, { x: hero.x, y: hero.y })
+    assert.equal(emoteAnchor(e, [], point), undefined)
+    assert.equal(emoteAnchor(e, [{ ...bar, hero: { ...hero, team: 1 } }], point), undefined)
+    assert.equal(emoteAnchor(e, [{ ...bar, hero: { ...hero, id: 2 } }], point), undefined)
   }
 })
 
-test('phone layout protects bars and earlier bubbles and drops obstructed or offscreen anchors', () => {
-  const phone = { width: 568, height: 320 }
+test('moving clumps and displaced plates never move speech off its fractional anchor', () => {
+  const [e] = activeSignals([signal({ tag: 'nice' })], 10, 0)
+  const hero = { id: 1, team: 0 as const, x: 240, y: 160 }
+  const owner = { x: 185, y: 160, w: 110, h: 32, hero }
+  const ally = { ...owner, hero: { ...hero, id: 2 } }
+  const minion = { x: 100, y: 130, w: 36, h: 17 }
+  const scratch = placeBeacon(hero, 120, 25, true, phone, [])!
+  for (let i = 0; i < 160; i++) {
+    hero.x += 0.25
+    hero.y -= 0.125
+    minion.x += 2
+    ally.y = 100 + (i % 48)
+    owner.x = i % 2 ? 130 : 190
+    owner.y = i % 3 ? 130 : 165
+    owner.w = i % 5 ? 110 : 160
+    const bars = i % 4 ? [minion, ally, owner] : [owner]
+    const at = emoteAnchor(e, bars)!
+    assert.equal(placeBeacon(at, 120, 25, true, phone, bars, scratch), scratch)
+    assert.equal(scratch.x, hero.x - 60)
+    assert.equal(scratch.y, hero.y - 35)
+  }
+})
+
+test('speech clears active pins and speech continuously at the sides and upper edge', () => {
+  for (const speech of [false, true]) {
+    const first = placeBeacon({ x: 280, y: 200 }, 120, 25, speech, phone, [])!
+    let prev
+    for (let x = 130; x <= 430; x += 0.25) {
+      const box = placeBeacon({ x, y: first.y + 35 }, 120, 25, true, phone, [first])
+      assert.ok(box)
+      assert.ok(box.x + box.w <= first.x || box.x >= first.x + first.w || box.y + box.h <= first.y)
+      if (prev) {
+        assert.ok(Math.abs(box.y - prev.y) <= 0.5)
+        assert.ok(Math.abs(box.x - prev.x) <= 0.5)
+      }
+      prev = box
+    }
+    const at = { x: 280, y: first.y + 0.25 }
+    const before = placeBeacon(at, 120, 25, true, phone, [first])!
+    const after = placeBeacon({ ...at, y: at.y + 1 }, 120, 25, true, phone, [first])!
+    assert.ok(after.y >= before.y && after.y - before.y <= 1)
+  }
+})
+
+test('phone speech stays on screen and stacking stays bounded', () => {
   const at = { x: 560, y: 160 }
-  const bar = { x: 510, y: 160, w: 100, h: 32 }
-  const first = placeBeacon(at, 120, 25, true, phone, [bar])
-  assert.ok(first && first.x + first.w < phone.width && first.y + first.h < bar.y)
-  const next = placeBeacon(at, 120, 25, true, phone, [bar, first])
-  assert.ok(next && next.y + next.h < first.y)
-  assert.equal(placeBeacon(at, 120, 25, true, phone, [{ x: 400, y: 0, w: 168, h: 210 }]), undefined)
+  const first = placeBeacon(at, 120, 25, true, phone, [])!
+  assert.equal(first.x + first.w, phone.width - 6)
+  const next = placeBeacon(at, 120, 25, true, phone, [first])!
+  assert.ok(next.y + next.h < first.y)
+  const third = placeBeacon(at, 120, 25, true, phone, [first, next])!
+  assert.ok(third.y >= 44 && third.y + third.h < next.y)
+  assert.equal(placeBeacon(at, 120, 25, true, phone, [first, next, third]), undefined)
+  const corner = placeBeacon({ x: 0, y: 40 }, 120, 25, true, phone, [])!
+  assert.deepEqual([corner.x, corner.y], [6, 44])
+  assert.equal(placeBeacon({ x: -1, y: 40 }, 120, 25, true, phone, []), undefined)
+})
+
+test('ground pins still avoid bars, reject offscreen anchors and flip near the top', () => {
+  const at = { x: 560, y: 160 }
+  const bar = { x: 400, y: 0, w: 168, h: 210 }
+  const pin = placeBeacon(at, 120, 25, false, phone, [bar])
+  assert.equal(pin, undefined)
   assert.equal(placeBeacon({ ...at, x: -1 }, 120, 25, false, phone, []), undefined)
   const edge = placeBeacon({ x: 1, y: 40 }, 120, 25, false, phone, [])
   assert.ok(edge && edge.below && edge.x > 0 && edge.y > 40)

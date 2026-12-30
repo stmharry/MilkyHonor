@@ -3,11 +3,14 @@ import test from 'node:test'
 import { fieldView } from '../src/broadcast/heat.ts'
 import { Game, LocalSession, STEP } from '../src/sim/game.ts'
 import { openingGate } from '../src/sim/rules.ts'
-import { STICKER_COOLDOWN, stickerIds } from '../src/sim/stickers.ts'
+import { STICKER_COOLDOWN, STICKER_DURATION, stickerIds } from '../src/sim/stickers.ts'
 import type { Frame, PickConfig } from '../src/sim/types.ts'
+import { unit } from '../src/sim/units.ts'
 import { stickerArt } from '../src/ui/sticker-art.ts'
 import { stickerName } from '../src/ui/sticker-words.ts'
-import { placeSticker } from '../src/view/stickers.ts'
+import type { Battle } from '../src/view/battle.ts'
+import type { Label } from '../src/view/field-overlay.ts'
+import { placeSticker, StickerBubbles } from '../src/view/stickers.ts'
 
 const blue: PickConfig = {
   name: 'Blue',
@@ -142,15 +145,137 @@ test('offline stickers are immediate and leave steering, ability cooldown and re
   s.dispose()
 })
 
-test('bubble placement leaves the phone score, hero plate and another sticker clear', () => {
+test('stickers slide into a fixed screen margin without switching sides or rows', () => {
   const screen = { width: 568, height: 320 }
-  const plate = { x: 200, y: 118, w: 100, h: 29 }
-  const out = () => ({ x: 0, y: 0, w: 0, h: 0 })
-  const a = out(),
-    b = out()
-  assert(placeSticker({ x: 250, y: 118 }, 42, screen, [plate], a))
-  assert(a.y >= 51 && a.y + a.h < plate.y)
-  assert(placeSticker({ x: 254, y: 118 }, 42, screen, [plate, a], b))
-  assert(a.x + a.w <= b.x || b.x + b.w <= a.x)
-  assert(!placeSticker({ x: -3, y: 118 }, 42, screen, [], b))
+  const box = { x: 0, y: 0 }
+  const place = (x: number, y: number) => placeSticker({ x, y }, 42, screen, 46, box)
+  for (let i = 0; i <= 1136; i++) {
+    const x = i / 2
+    const y = 86 + i / 8
+    const prevX = box.x,
+      prevY = box.y
+    assert(place(x, y))
+    assert.equal(box.x, Math.min(521, Math.max(5, x - 21)))
+    assert.equal(box.y, Math.max(51, y - 88))
+    if (i) {
+      assert(Math.abs(box.x - prevX) <= 0.5)
+      assert(Math.abs(box.y - prevY) <= 0.125)
+    }
+  }
+  assert(place(0, 0))
+  assert.deepEqual(box, { x: 5, y: 51 })
+  assert(place(568, 320))
+  assert.deepEqual(box, { x: 521, y: 232 })
+  for (const [x, y] of [
+    [-1, 90],
+    [569, 20],
+    [0, -1],
+    [0, 321],
+    [NaN, 10],
+  ])
+    assert(!place(x, y))
+  assert(!placeSticker({ x: 10, y: 10 }, 42, { width: 50, height: 90 }, 46, box))
+})
+
+function bubbleFixture() {
+  const g = match()
+  const hero = g.world.roster[0]
+  g.input(hero.id, { sticker: 'gg' })
+  // The label has its own interpolated pose. Raw simulation and event
+  // coordinates must never be substituted for it.
+  const label: Label = { u: hero, x: 192, z: 240, height: 28 }
+  const battle = {
+    surface: { width: 568, height: 320 },
+    screen(at: Label, height: number, out: { x: number; y: number }) {
+      out.x = at.x
+      out.y = at.z - height
+      return out
+    },
+  } as unknown as Battle
+  const bubbles = new StickerBubbles()
+  bubbles['images'].set('gg', { naturalWidth: 192 } as HTMLImageElement)
+  const drawn: { x: number; y: number; alpha: number; scale: number; tail: number }[] = []
+  let x = 0,
+    y = 0,
+    scale = 0,
+    tail = 0
+  const ctx = {
+    globalAlpha: 1,
+    save() {},
+    restore() {},
+    beginPath() {},
+    arc() {},
+    moveTo() {},
+    stroke() {},
+    fill() {},
+    translate(cx: number, cy: number) {
+      x = cx
+      y = cy
+    },
+    scale(s: number) {
+      scale = s
+    },
+    lineTo(dx: number, dy: number) {
+      if (dy > 21) tail = dx
+    },
+    drawImage() {
+      drawn.push({ x, y, scale, tail, alpha: this.globalAlpha })
+    },
+  }
+  function draw(labels: Label[], time = 1, remaining = Infinity) {
+    drawn.length = 0
+    bubbles.draw(ctx as unknown as CanvasRenderingContext2D, battle, g.world, labels, time, 36, remaining)
+    return drawn.at(0)
+  }
+  return { hero, label, draw }
+}
+
+test('the sticker follows only the moving head through a crowd and never rotates its tail', () => {
+  const { draw, label, hero } = bubbleFixture()
+  const wave = Array.from({ length: 36 }, (_, i) => ({
+    u: unit(100 + i, i % 3 ? 'melee' : 'hero', 1, hero),
+    x: 180 + i,
+    z: 180,
+    height: 30,
+  }))
+  for (let i = 0; i < 120; i++) {
+    label.x += 0.375
+    label.z -= 0.125
+    label.height += 0.0625
+    hero.state.streak = i % 2 ? 0 : 10
+    for (const other of wave) other.x += 0.5
+    const point = draw(i % 3 ? [...wave, label] : [label], 0.3 + i / 64)!
+    assert.equal(point.x, label.x)
+    assert.equal(point.y, label.z - label.height - 36 - 9 - 21)
+    assert.equal(point.tail, 0)
+    assert.equal(point.scale, 1)
+  }
+  label.x = 1
+  assert(draw([label])!.tail < 0)
+  label.x = 567
+  assert(draw([label])!.tail > 0)
+})
+
+test('a live sticker pops and fades, but never outlives sight of the matching actor', () => {
+  const { hero, label, draw } = bubbleFixture()
+  const first = draw([label], 0)!
+  const settled = draw([label], 1)!
+  assert(first.scale > 0 && first.scale < settled.scale)
+  assert.equal(first.y, settled.y)
+  assert.equal(settled.alpha, 1)
+  for (const alpha of [draw([label], STICKER_DURATION - 0.1)!.alpha, draw([label], 1, 0.1)!.alpha]) {
+    assert(alpha > 0 && alpha < 1)
+  }
+  assert.equal(draw([label], STICKER_DURATION), undefined)
+  assert.equal(draw([]), undefined)
+  for (const patch of [{ team: 1 }, { hp: 0 }, { kind: 'clone' }, { x: -1, z: -1 }] as const) {
+    assert.equal(draw([{ ...label, u: { ...hero, ...patch } }]), undefined)
+  }
+  assert.deepEqual(draw([label]), settled)
+  hero.buffs.untargetable = { until: 2, source: hero.id, value: 1 }
+  hero.hero = 'fish'
+  assert.equal(draw([label]), undefined)
+  hero.hero = 'veil'
+  hero.lastSlot = 2
+  assert.equal(draw([label]), undefined)
 })

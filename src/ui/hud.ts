@@ -177,10 +177,6 @@ export class Hud {
     this.update()
   }
 
-  get stickerObstacles() {
-    return this.stickers?.obstacles
-  }
-
   private sendSticker = (sticker: StickerId) => {
     const b = this.b, frame = b.frame()
     if (b.blocked() || b.reconnecting || b.me().hp <= 0 || frame.winner !== null ||

@@ -148,13 +148,13 @@
     top: auto;
     bottom: max(var(--locks-bottom), calc(100% - var(--stick-top) + 8px));
   }
-  .mh-aram:has(.ma-draft:not([hidden], [data-dead])) .mh-stickers {
-    grid-row: 2 / -1;
-  }
-  .mh-aram:has(.ma-draft:not([hidden], [data-dead])) .mh-stickers [data-sticker-toggle] {
-    top: 0;
-  }
-  .mh-aram:has(.mh-stickers) .ma-draft:not([data-dead]) .ma-bar {
+  /* Keep the sticker layer full-screen. The expanded hand needs the same
+     clearance as its header because the toggle stays above the skill fan. */
+  .mh-aram:has(.mh-stickers) .ma-draft:not([data-dead]) :is(.ma-bar, .ma-options) {
     margin-right: calc(2 * (var(--portrait-tab) + var(--gap)));
+  }
+  .mh-aram:has(.mh-stickers) .ma-draft:not([data-dead]) .ma-options b:lang(en) {
+    font-size: clamp(11px, 2.8vw, 1em);
+    letter-spacing: -0.02em;
   }
 }

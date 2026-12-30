@@ -42,22 +42,57 @@ export function activeSignals(
 }
 
 type Point = { x: number; y: number }
-export type FieldBox = Point & { w: number; h: number; hero?: { id: number; team: Team } }
+export type FieldBox = Point & { w: number; h: number; hero?: Point & { id: number; team: Team } }
 
 export function emoteAnchor(e: SignalEvent, bars: FieldBox[], out: Point = { x: 0, y: 0 }) {
   // Only a drawn hero label is an anchor. Never fall back to the roster or a stale event position.
   for (const bar of bars) {
     if (bar.hero?.id !== e.source || bar.hero.team !== e.team) continue
-    out.x = bar.x + bar.w / 2
-    out.y = bar.y
+    out.x = bar.hero.x
+    out.y = bar.hero.y
     return out
   }
 }
 
-const speechOffsets = [0, 1, 2],
-  pinOffsets = [0, 1, -1, 2, -2]
+const pinOffsets = [0, 1, -1, 2, -2]
 type Beacon = FieldBox & { below: boolean }
 const blank = (): Beacon => ({ x: 0, y: 0, w: 0, h: 0, below: false })
+
+function placeSpeech(box: Beacon, width: number, occupied: FieldBox[]) {
+  const { w, h } = box
+  const ceiling = Math.max(44, box.y - 2 * (h + 10))
+  // Only earlier beacons carry a pointer direction. A shoulder slide can
+  // meet another bubble, so recheck it before accepting the placement.
+  for (let pass = 0; pass <= occupied.length; pass++) {
+    let blocked = false
+    for (const r of occupied) {
+      if (!('below' in r)) continue
+      const left = r.x - w - 4
+      const right = r.x + r.w + 4
+      const top = r.y - h - 9
+      if (box.x <= left || box.x >= right || box.y <= top || box.y >= r.y + r.h + 9) continue
+      // Ease around the nearer corner as the horizontal overlap grows.
+      // Once clear vertically, bring the pointer back over its owner.
+      const side = box.x - left < right - box.x ? left : right
+      const depth = Math.abs(side - box.x)
+      const slide = Math.min(h, box.y - top, w / 4)
+      if (pass === 0 && side >= 6 && side + w <= width - 6 && depth < 2 * slide) {
+        if (depth < slide) {
+          box.x = side
+          box.y -= (box.y - top) * (depth / slide)
+        } else {
+          box.x += Math.sign(side - box.x) * (2 * slide - depth)
+          box.y = top
+        }
+      } else box.y = top
+      if (box.y < ceiling) return
+      blocked = true
+      break
+    }
+    if (!blocked) return box
+  }
+}
+
 export function placeBeacon(
   at: Point,
   w: number,
@@ -70,9 +105,18 @@ export function placeBeacon(
   const { width, height } = screen
   if (w + 12 > width || at.x < 0 || at.x > width || at.y < 0 || at.y > height) return
   const x = clamp(at.x - w / 2, 6, width - w - 6)
-  const gap = speech ? 10 : 22
-  // Keep speech above its owner. A ground pin can point up if the top edge is crowded.
-  next: for (const offset of speech ? speechOffsets : pinOffsets) {
+  if (speech) {
+    if (44 + h > height - 8) return
+    out.x = x
+    out.y = Math.max(44, at.y - 10 - h)
+    out.w = w
+    out.h = h
+    out.below = false
+    return placeSpeech(out, width, occupied)
+  }
+  // A ground pin can point up if the top edge is crowded.
+  const gap = 22
+  next: for (const offset of pinOffsets) {
     const below = offset < 0
     const y = below ? at.y + gap + (-offset - 1) * (h + 10) : at.y - gap - h - offset * (h + 10)
     if (y < 44 || y + h > height - 8) continue
@@ -148,6 +192,7 @@ const seals: Record<SignalId, string> = {
   ult: 'M12 2L3 12H9L8 18L17 8H11Z',
 }
 const paths: Partial<Record<SignalId, Path2D>> = {}
+const speechFirst = (a: SignalEvent, b: SignalEvent) => Number(isEmote(b.tag)) - Number(isEmote(a.tag))
 
 export function drawBeacons(
   c: CanvasRenderingContext2D,
@@ -169,6 +214,9 @@ export function drawBeacons(
   c.textAlign = 'left'
   c.lineCap = c.lineJoin = 'round'
   let count = 0
+  // Sort our scratch list stably. A ground pin moving around a health bar
+  // can yield to a speaker, but must never push the speaker around.
+  if (events.length > 1) events.sort(speechFirst)
   for (const e of events) {
     const id = e.tag,
       speech = isEmote(id)

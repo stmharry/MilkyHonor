@@ -1,8 +1,19 @@
 import { clamp } from '../sim/math.ts'
+import type { Unit } from '../sim/types.ts'
 
-/** A plate's y is the top of the health bar. The name sits just above it.
- * Keep this anchor for both damage numbers and team signals. */
+/** A plate's y is the top of the health bar. The name sits just above it. */
 export type Plate = { x: number; y: number; w: number; h: number }
+
+// Both types of emote need a living, visible body. A roster entry, a
+// decoy, a submerged Fish or Veil during her vanish cannot carry one.
+export function canShowEmote(u: Unit) {
+  return (
+    u.kind === 'hero' &&
+    u.hp > 0 &&
+    !(u.x === -1 && u.z === -1) &&
+    !(u.buffs.untargetable && (u.hero === 'fish' || (u.hero === 'veil' && u.lastSlot === 2)))
+  )
+}
 
 export const bountyWidth = 48
 
