@@ -3,10 +3,11 @@ const rate = 48000
 const fadeFrames = Math.round(0.015 * sampleRate)
 
 class BoothPCM extends AudioWorkletProcessor {
-  constructor({ processorOptions: { capacity, prebuffer } }) {
+  constructor({ processorOptions: { capacity, prebuffer, rebuffer } }) {
     super()
     this.ring = new Float32Array(capacity)
     this.prebuffer = prebuffer
+    this.rebuffer = rebuffer
     this.written = this.read = this.reported = this.phase = 0
     this.start = this.stop = Infinity
     this.fade = fadeFrames
@@ -52,6 +53,11 @@ class BoothPCM extends AudioWorkletProcessor {
       const step = Math.floor(next / sampleRate)
       if (!this.sealed && available < Math.max(step, this.phase ? 2 : 1)) {
         this.waiting = true
+        // Older clients at this URL only understand sample counts and 'ended'.
+        if (this.rebuffer) {
+          this.prebuffer = this.rebuffer
+          this.port.postMessage('starved')
+        }
         break
       }
       const a = ring[this.read % ring.length]
@@ -61,19 +67,16 @@ class BoothPCM extends AudioWorkletProcessor {
       this.phase = next - step * sampleRate
     }
 
-    if (end >= this.stop || (this.sealed && this.read === this.written)) {
-      this.done = true
-      this.port.postMessage('ended')
-      return false
-    }
+    this.done = end >= this.stop || (this.sealed && this.read === this.written)
     if (
       this.read !== this.reported &&
-      (this.waiting || this.read === this.written || this.read - this.reported >= rate / 100)
+      (this.done || this.waiting || this.read === this.written || this.read - this.reported >= rate / 100)
     ) {
       this.reported = this.read
       this.port.postMessage(this.read)
     }
-    return true
+    if (this.done) this.port.postMessage('ended')
+    return !this.done
   }
 }
 
