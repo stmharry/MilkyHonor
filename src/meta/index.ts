@@ -5,6 +5,7 @@ import { Profile, progress, ranks, tier } from './profile.ts'
 import type { Panels, Tab } from './panels.ts'
 import type { GoldPoint } from '../broadcast/types.ts'
 import { quickLook } from '../ui/quick-look.ts'
+import { openGift } from '../ui/social.ts'
 
 export class Meta {
   private profile = new Profile()
@@ -148,6 +149,7 @@ export class Meta {
         lane ? { hero, lane } : undefined,
         this.stageControls,
         queued,
+        openGift,
       )
       this.panel.mount()
     })

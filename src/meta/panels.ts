@@ -28,7 +28,6 @@ import { bindCard, cardButton } from '../ui/share-card.ts'
 import { itemDetails } from '../ui/item-details.ts'
 import { rankCrest } from '../ui/rank-crest.ts'
 import { socialIcon } from '../ui/social-art.ts'
-import { openGift } from '../ui/social.ts'
 import { statText } from '../ui/stat-text.ts'
 import { cosmeticIcon, pin, radar, tint } from './graphics.ts'
 import { rewardHint, seasonRewards } from './season-rewards.ts'
@@ -141,6 +140,7 @@ export class Panels {
       previewRecall?(): void
     },
     private queued = !!receipt?.onlineId,
+    private giftToFriend?: (item: Cosmetic) => void,
   ) {
     this.root = host.ownerDocument.createElement('dialog')
     host.append(this.root)
@@ -888,7 +888,7 @@ export class Panels {
     const gift = giftable(current)
       ? this.button(
           `${socialIcon('gift')}<span class="gift-full">${giftLabel}</span><span class="gift-short">${t('送禮', 'Gift', '送礼')}</span>`,
-          () => openGift(current),
+          () => this.giftToFriend?.(current),
           'ui-btn--secondary',
           `data-look-gift="${current}" aria-label="${giftLabel}" title="${giftLabel}" aria-haspopup="dialog"`,
         )

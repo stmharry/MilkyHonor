@@ -74,6 +74,11 @@ export function showLegend(
     .map(([key, text]) => '<span><kbd>' + key + '</kbd>' + text + '</span>')
     .join('')
   if (label.innerHTML !== html) label.innerHTML = html
+  if (root.matches('.social-hub')) {
+    // This dialog reserves an ordinary flex row below its scroll pane.
+    label.toggleAttribute('data-compact', true)
+    return
+  }
   const obstacles = [
     ...list,
     // Protect the entire reel and the labels beside wardrobe controls.

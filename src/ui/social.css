@@ -9,6 +9,14 @@
   width: min(494px, var(--safe-width));
   height: fit-content;
 }
+/* A floating legend can cover a friend's rank or the last line of a note. */
+body.pad-nav .social-hub > .pad-legend {
+  position: static;
+  flex: none;
+  align-self: center;
+  max-width: calc(100% - 2 * var(--pad-sm));
+  margin-block: var(--pad-xs);
+}
 .social-hub > header {
   padding-block: var(--pad-xs);
 }

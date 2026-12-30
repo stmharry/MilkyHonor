@@ -31,7 +31,9 @@ const banner = 'body[data-page=home] #menu [data-invite-banner]'
 const accept = banner + ' [data-invite-join]'
 
 async function run({ page, site, newContext, tap, ready, watch, shot }, fixture) {
-  const other = await newContext(...size)
+  // Each player needs its own GL queue. A cold software renderer on the
+  // second phone must not hold up the host's presence heartbeats.
+  const other = await newContext(...size, { separateDevice: true })
   const guest = await other.newPage()
   watch(guest)
   const endpoint = site + 'api/account/social'
@@ -48,9 +50,19 @@ async function run({ page, site, newContext, tap, ready, watch, shot }, fixture)
     p.setDefaultTimeout(45000)
     await p.context().addCookies([{ ...cookie, url: site, httpOnly: true }])
     await p.addInitScript((lang) => {
-      localStorage.setItem('milky-honor.preferences.1', JSON.stringify({ lang, muted: true }))
+      localStorage.setItem(
+        'milky-honor.preferences.1',
+        JSON.stringify({ lang, muted: true, quality: 'battery', fpsCap: 30 }),
+      )
     }, LANG_ID)
-    const [response] = await Promise.all([p.waitForResponse(refresh), p.goto(site, { timeout: 60000 })])
+    const [response] = await Promise.all([
+      p.waitForResponse(refresh, { timeout: 60000 }),
+      p.waitForResponse((r) => r.url() === site + 'auth/status').then(async (r) => {
+        assert.equal(r.status(), 200, user.name + ' auth status')
+        assert((await r.json()).user?.id === user.id, user.name + ' session must be active')
+      }),
+      p.goto(site, { timeout: 60000 }),
+    ])
     const state = await check(response, user)
     assert.deepEqual(
       state.friends.map((f) => f.name),
@@ -137,12 +149,12 @@ async function run({ page, site, newContext, tap, ready, watch, shot }, fixture)
     await fixture.accounts.social(sender.id, { kind: 'request', name: recipient.name })
     await fixture.accounts.social(recipient.id, { kind: 'accept', name: sender.name })
     await enter(page, sender, recipient, a)
+    await hostRoom(page, 'duel')
     await enter(guest, recipient, sender, b)
     if (portrait)
       await guest.addStyleTag({
         content: '@media (orientation: portrait) { :root { --safe-top: 59px; --safe-bottom: 34px } }',
       })
-    await hostRoom(page, 'duel')
     await invite('room', 'duel')
 
     await tap('.ml-room .ml-back', 0, guest)
@@ -172,6 +184,7 @@ try {
   await playTest('social-invites', (actions) => run(actions, fixture), landscape, webkit, fixture.start, {
     mouse: VIEW === '1440x900',
     skipBoot: true,
+    softwareCompositing: true,
   })
 } finally {
   await rm(dir, { recursive: true, force: true })

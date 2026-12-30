@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import type { AccountState } from '../src/account-types.ts'
 import { account } from '../src/meta/account.ts'
+import { prices, isReward, type Cosmetic } from '../src/meta/cosmetics.ts'
 import { Panels } from '../src/meta/panels.ts'
 import { Profile, type Receipt } from '../src/meta/profile.ts'
 import type { RankedChange } from '../src/progression.ts'
 import type { Frame, HeroId, Lang, Look } from '../src/sim/types.ts'
+import { LOOK_SLOTS, SIGNATURES } from '../src/sim/types.ts'
 
 function profile() {
   return new Profile({ getItem: () => null, setItem() {} })
@@ -43,7 +45,7 @@ function session(t: TestContext, signedIn = false) {
   return { api, listeners, notify: () => listeners.forEach((fn) => fn(state)) }
 }
 
-function panel(p: Profile, tab: 'wardrobe' | 'result' | 'rank', lang: Lang, receipt?: Receipt) {
+function panel(p: Profile, tab: 'wardrobe' | 'result' | 'rank', lang: Lang, receipt?: Receipt, hero: HeroId = 'frog') {
   const dialog = {
     innerHTML: '',
     open: false,
@@ -61,6 +63,7 @@ function panel(p: Profile, tab: 'wardrobe' | 'result' | 'rank', lang: Lang, rece
   }
   const host = { ownerDocument: { createElement: () => dialog }, append() {} } as unknown as HTMLElement
   let preview: Look = {}
+  const gifts: Cosmetic[] = []
   const view = new Panels(
     host,
     p,
@@ -70,13 +73,19 @@ function panel(p: Profile, tab: 'wardrobe' | 'result' | 'rank', lang: Lang, rece
       preview = look
     },
     tab,
-    'frog',
+    hero,
     () => {},
     receipt,
     () => {},
+    'classic',
+    undefined,
+    undefined,
+    false,
+    (item) => gifts.push(item),
   )
   view.mount()
   return {
+    gifts,
     get html() {
       return dialog.innerHTML
     },
@@ -106,6 +115,38 @@ function result(p: Profile, won: boolean) {
   } as unknown as Frame
   return p.finish(frame, 1, false)!
 }
+
+test('Wardrobe offers exactly the previewed giftable pieces, including each hero signature', (t) => {
+  const { api } = session(t, true)
+  const p = profile()
+  const offered: Cosmetic[] = []
+  for (const hero of Object.keys(SIGNATURES) as HeroId[]) {
+    const view = panel(p, 'wardrobe', 'en', undefined, hero)
+    for (const slot of LOOK_SLOTS) {
+      if (hero !== 'frog' && slot !== 'signature') continue
+      view.click(`data-look-slot="${slot}"`)
+      const items = [...view.html.matchAll(/data-look-item="([^"]+)"/g)]
+      for (const [, item] of items) {
+        view.click(`data-look-item="${item}"`)
+        if (item === 'none' || !prices[item as Cosmetic] || isReward(item as Cosmetic)) {
+          assert.doesNotMatch(view.html, /data-look-gift=/)
+          continue
+        }
+        assert.equal(view.preview[slot], item)
+        view.click(`data-look-gift="${item}"`)
+        assert.equal(view.gifts.at(-1), item)
+      }
+    }
+    view.click('data-look-slot="presets"')
+    assert.doesNotMatch(view.html, /data-look-gift=/)
+    offered.push(...view.gifts)
+    view.dispose()
+  }
+  const expected = (Object.keys(prices) as Cosmetic[]).filter((item) => prices[item] > 0 && !isReward(item))
+  assert.deepEqual(offered.sort(), expected.sort())
+  assert.equal(api.unlock.mock.callCount(), 0)
+  assert.equal(p.save.coins, 180)
+})
 
 test('guests can try on unaffordable sets, sign in for locked items and equip owned ones locally', (t) => {
   const { api } = session(t)

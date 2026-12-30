@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { tr } from '../src/i18n.ts'
 import { lookNames, prices } from '../src/meta/cosmetics.ts'
 import { playTest } from './play-test.mjs'
-import { joyCon } from './pad-fixture.mjs'
+import { checkLegend, joyCon } from './pad-fixture.mjs'
 import { socialFixture } from './social-fixture.mjs'
 
 assert(!process.env.SITE && !process.env.ROOM_SERVER, 'Social fixtures require loopback')
@@ -135,7 +135,10 @@ await playTest(
 
     await page.addInitScript(
       ({ lang, insets }) => {
-        localStorage.setItem('milky-honor.preferences.1', JSON.stringify({ lang, hero: 'frog', muted: true }))
+        localStorage.setItem(
+          'milky-honor.preferences.1',
+          JSON.stringify({ lang, hero: 'frog', muted: true, quality: 'battery', fpsCap: 30 }),
+        )
         document.addEventListener('DOMContentLoaded', () => {
           for (const [edge, px] of Object.entries(insets))
             document.documentElement.style.setProperty('--safe-' + edge, px + 'px')
@@ -197,6 +200,15 @@ await playTest(
       await back()
       await wait(friend('RiverMint'))
       await move('[data-social-coins=CloudFox]')
+      await checkLegend(page, 'dialog[data-social][open]')
+      assert(
+        await hub.evaluate((node) => {
+          const pane = node.querySelector('[data-social-pane]').getBoundingClientRect()
+          const legend = node.querySelector('.pad-legend').getBoundingClientRect()
+          return legend.top >= pane.bottom && legend.bottom <= node.getBoundingClientRect().bottom
+        }),
+        'Controller hints must leave the full scroll pane visible',
+      )
       await shot(run + '-pad')
       await back()
       await hub.waitFor({ state: 'hidden' })
