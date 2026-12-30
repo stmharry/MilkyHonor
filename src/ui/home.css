@@ -228,7 +228,7 @@ body[data-page='home'] #toast {
   }
 }
 @media (orientation: landscape) and (min-width: 720px) {
-  #menu .home-head:has(.install-space:not([hidden])):not(:has([data-queue-pill])) {
+  #menu .home-head:has(.install-space:not([hidden])):not(:has([data-queue-pill], [data-invite-banner])) {
     grid-template-columns:
       minmax(84px, var(--wing)) minmax(112px, 1fr) minmax(calc(3 * var(--tap)), min(30vw, 440px))
       auto;
@@ -246,7 +246,7 @@ body[data-page='home'] #toast {
   .home-head .utility {
     gap: 4px;
   }
-  .home-head:has([data-queue-pill], .install-space:not([hidden])) .funds {
+  .home-head:has([data-queue-pill], [data-invite-banner], .install-space:not([hidden])) .funds {
     flex-direction: column;
     gap: 1px;
     padding: 0 4px;
@@ -410,7 +410,7 @@ body[data-page='home'] #toast {
   #menu .home-head {
     grid-template-columns: var(--wing) minmax(0, 1fr) auto;
   }
-  #menu .home-head:has(.install-space:not([hidden])):not(:has([data-queue-pill])) {
+  #menu .home-head:has(.install-space:not([hidden])):not(:has([data-queue-pill], [data-invite-banner])) {
     grid-template-columns: minmax(84px, var(--wing)) minmax(88px, 1fr) auto;
   }
   #menu .home-head:has([data-queue-pill]) {

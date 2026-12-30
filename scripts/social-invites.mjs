@@ -91,6 +91,10 @@ async function run({ page, site, newContext, tap, ready, watch, shot }, fixture)
     assert.match(code, /^\d{4}$/)
     await guest.locator(homeEntry).waitFor()
     assert(await guest.locator(banner).isHidden())
+    // The PWA offer may still be eligible while an invitation owns its
+    // track. Exercise that layout even without a native install event.
+    const install = guest.locator('#menu .install-space')
+    await install.evaluate((el, hidden) => { el.hidden = hidden }, kind !== 'room')
     await tap(`[data-invite-friends="${kind}"]`)
     const send = drawer + ` [data-invite-to="${recipient.name}"]:enabled`
     await page.locator(send).waitFor()
@@ -125,6 +129,7 @@ async function run({ page, site, newContext, tap, ready, watch, shot }, fixture)
     assert.equal(invite.name, sender.name)
     assert.equal(invite.mode, mode)
     await guest.locator(accept).waitFor()
+    assert(await install.isHidden(), 'The invite replaces the install offer')
     assert((await guest.locator(banner).innerText()).includes(sender.name))
     const codeFits = await guest
       .locator(banner + ' small')

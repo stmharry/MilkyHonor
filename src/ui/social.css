@@ -209,7 +209,7 @@ body[data-queuing] #menu .home-head [data-invite-banner] {
     display: none;
   }
 }
-@container invite (width < 179px) {
+@container invite (width < 196px) {
   .home-head [data-invite-banner] [data-invite-label] {
     display: none;
   }
@@ -224,10 +224,9 @@ body[data-queuing] #menu .home-head [data-invite-banner] {
 }
 @media (orientation: landscape) {
   body #menu .home-head:has([data-invite-banner]):not(:has([data-queue-pill])) {
-    grid-template-columns: minmax(72px, var(--wing)) minmax(170px, 1fr) minmax(
-        calc(3 * var(--tap)),
-        min(31vw, 430px)
-      ) auto;
+    grid-template-columns:
+      minmax(64px, var(--wing)) minmax(clamp(150px, var(--safe-width) - 490px, 212px), 1fr)
+      minmax(calc(3 * var(--tap)), min(31vw, 430px)) auto;
     column-gap: 4px;
   }
 }
