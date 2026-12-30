@@ -129,3 +129,41 @@ test('names require complete, valid UTF-8 within 96 encoded bytes', () => {
   assert.throws(() => new Reader(malformed).name())
   assert.throws(() => new Reader(Uint8Array.of(97, ...new Uint8Array(97).fill(65))).name())
 })
+
+test('seeded packet mutations cannot shift an input payload or cross the command/reply boundary', () => {
+  // Construct only provably invalid mutations. A random bit flip in a
+  // coordinate or sequence can also represent a different, legitimate order.
+  let seed = 0x18b17
+  const random = (max: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return Math.floor((seed / 4294967296) * max)
+  }
+  for (let i = 0; i < 512; i++) {
+    const seq = 1 + random(0x7fffffff)
+    const angle = (random(3600) * Math.PI) / 1800
+    const packet = encodeCommand({
+      type: 'input',
+      seq,
+      input: {
+        move: { x: Math.cos(angle), z: Math.sin(angle) },
+        action: { type: 'attack', target: random(1000), aim: { x: random(512) - 256, z: random(512) - 256 } },
+      },
+    })
+    const end = packet.findIndex((b, offset) => offset >= 2 && b < 128)
+    const stretched = new Uint8Array(packet.length + 1)
+    stretched.set(packet.subarray(0, end + 1))
+    stretched[end] |= 128
+    stretched.set(packet.subarray(end + 1), end + 2)
+    assert.throws(() => decodeCommand(stretched), /varint/)
+    assert.throws(() => decodeCommand(packet.subarray(0, random(packet.length))))
+    const wrong = packet.slice()
+    wrong[1] ^= 1 + random(255)
+    assert.throws(() => decodeCommand(wrong))
+    const extra = new Uint8Array(packet.length + 1 + random(12)).fill(random(256))
+    extra.set(packet)
+    assert.throws(() => decodeCommand(extra))
+    assert.throws(() => decodeReply(packet))
+    const valid = decodeCommand(packet)
+    assert(valid.type === 'input' && valid.seq === seq)
+  }
+})

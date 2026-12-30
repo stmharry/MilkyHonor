@@ -214,13 +214,17 @@ test('older shutdown events still decode, malformed counters and inconsistent pa
   history.update(frame)
   const previous = history.current!
   const delta = history.update(frame)
-  assert.throws(() => expand(previous, { ...delta, events: [[kill.id, 0, { bounty: 121 }]] }), /Invalid event/)
+  // v18 appends new events once. A bad payout must fail independently of ID ordering.
+  assert.throws(() => expand(previous, { ...delta, events: [{ ...kill, id: kill.id + 1, bounty: 121 }] }), /Invalid event/)
   for (const [key, id] of [
     ['units', a.id],
     ['roster', b.id],
   ] as const)
     assert.throws(
-      () => expand(previous, { ...delta, [key]: [[id, 0, { state: { streak: -1 } }]] }),
+      () => expand(previous, {
+        ...delta,
+        [key]: { ...delta[key], updated: [{ id, state: { streak: -1 } }] },
+      }),
       /Invalid unit/,
     )
   assert(validate({ type: 'spectate', v: VERSION }, new Set()))

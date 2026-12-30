@@ -46,12 +46,16 @@ test('classic saves the final report and tape with original seats, assists and o
   game.down(frame.units.find((u) => u.kind === 'tower' && u.team === 1)!, blue)
   game.setBot(blue.id, true)
   game.setBot(ally.id, false)
-  blue.items = ['axe', 'empty', '__proto__', 'edge']
+  blue.items = ['axe', 'empty', 'edge']
   game.down(frame.units.find((u) => u.kind === 'crystal' && u.team === 1)!, blue)
   tape.capture(frame, 91_050)
   const packet = decodeReply(tape.packet('1234', tape.last!, -1))
   assert.equal(packet.type, 'broadcast')
   const { timeline } = packet
+  // A corrupt local item can reach the history writer independently of the
+  // closed wire vocabulary. The captured TV view must retain its own copy.
+  blue.items.splice(2, 0, '__proto__')
+  assert.deepEqual(tape.last!.frame.roster[1].items, ['axe', 'empty', 'edge'])
   const saved = saveMatch(frame, timeline, humans, endedAt)
   assert.ok(saved)
   assert.ok(isSavedMatch(saved))

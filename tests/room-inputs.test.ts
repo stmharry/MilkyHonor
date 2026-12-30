@@ -238,8 +238,14 @@ test('room diagnostics read each backlog once, count every suppressed player fra
   }
   rooms.update(1000)
   assert.equal(reads, 6)
-  const final = blue.replies.at(-1)
-  assert(final?.type === 'delta' && final.delta.winner === 0)
+  // Both seats missed a tick. The terminal frame must bypass backpressure
+  // and rebase each reader even when there will be no subsequent update.
+  for (const seat of [blue, red]) {
+    const final = seat.replies.at(-1)
+    assert(final?.type === 'frame')
+    assert.equal(final.frame.winner, 0)
+    assert.equal(final.frame.tick, game.world.tick)
+  }
   assert.equal(rooms.diagnostics().skippedFrames, 5)
   assert.equal(rooms.diagnostics().skippedTicks, 0)
 })
