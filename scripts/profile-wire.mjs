@@ -15,7 +15,7 @@ const { Snapshots } = await moduleAt('server/snapshots.ts')
 const { Tape } = await moduleAt('server/tape.ts')
 const { VERSION } = await moduleAt('src/net/protocol.ts')
 assert([17, 18].includes(VERSION))
-const wire = VERSION === 18 ? await moduleAt('src/net/binary.ts') : null
+const wire = VERSION >= 18 ? await moduleAt('src/net/binary.ts') : null
 const ticks = Number(process.env.TICKS || 2400)
 const reps = Number(process.env.REPS || 3)
 assert(Number.isInteger(ticks) && ticks >= 100 && ticks <= 2400)

@@ -114,7 +114,7 @@ test('orders, shop trades and bridge hands preserve required and optional values
 
 test('signals, stickers and both preference values remain standalone sequenced inputs', () => {
   for (const id of signals) {
-    const signal: Signal = id === 'beacon' ? { id, at: go } : { id }
+    const signal: Signal = id === 'beacon' ? { id, at: go } : id === 'enemySpell' ? { id, target: 6 } : { id }
     assert.deepEqual(roundTrip({ signal }), { signal })
   }
   for (const sticker of stickerIds) assert.deepEqual(roundTrip({ sticker }), { sticker })

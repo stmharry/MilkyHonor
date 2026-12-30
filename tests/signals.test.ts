@@ -10,6 +10,7 @@ import {
   allowSignal,
   isEmote,
   emoteIds,
+  cooldownIds,
   quickIds,
   signalWords,
 } from '../src/sim/signals.ts'
@@ -23,13 +24,13 @@ const match = () => new Game({ ...opts, players: [blue, red] })
 const here = { x: 100, z: 16 }
 
 test('each preset is a complete, localized key with no user-controlled fields', () => {
-  const ids = [...quickIds, ...emoteIds, 'beacon'] as SignalId[]
-  assert.equal(new Set(ids).size, 12)
+  const ids = [...quickIds, ...emoteIds, ...cooldownIds, 'beacon'] as SignalId[]
+  assert.equal(new Set(ids).size, 15)
   assert.deepEqual(Object.keys(signalWords).sort(), ids.sort())
   for (const id of ids) {
     assert.ok(signalWords[id].every((label) => label.trim() && !/[<>]/.test(label)))
     assert.equal(isEmote(id), emoteIds.includes(id))
-    assert.equal(allowSignal({ id }), id !== 'beacon')
+    assert.equal(allowSignal({ id }), id !== 'beacon' && id !== 'enemySpell')
     assert.equal(allowSignal({ id, at: here }), id === 'beacon')
     assert.equal(allowSignal({ id, text: 'hey' }), false)
   }

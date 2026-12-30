@@ -34,8 +34,8 @@ function hasteHand(u: Unit) {
   u.stats.flatCdr = 0.5
 }
 
-test('v18 accepts only bounded revisions and requires one to redraw', () => {
-  assert.equal(VERSION, 18)
+test('v19 accepts only bounded revisions and requires one to redraw', () => {
+  assert.equal(VERSION, 19)
   const valid = (action: object, v = VERSION) =>
     validate({ v, type: 'input', seq: 1, input: { action } }, new Set())
   assert(!valid(choose, 16))

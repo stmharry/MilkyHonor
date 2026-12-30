@@ -7,8 +7,8 @@ import { Game } from '../src/sim/game.ts'
 import { stickerIds } from '../src/sim/stickers.ts'
 import type { Frame, GameEvent } from '../src/sim/types.ts'
 
-test('v18 accepts only standalone sequenced preset stickers and boolean auto-emote preferences', () => {
-  assert.equal(VERSION, 18)
+test('v19 accepts only standalone sequenced preset stickers and boolean auto-emote preferences', () => {
+  assert.equal(VERSION, 19)
   const valid = (input: unknown, extra: object = {}) =>
     validate({ v: VERSION, type: 'input', seq: 1, input, ...extra }, new Set())
   const at = { x: 1, z: 0 }

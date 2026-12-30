@@ -50,6 +50,7 @@ function fixture(count: number, mode: Mode | 'ranked' = 'classic') {
     }, now)!
     assert(code)
     rooms.update((now = 300_000)) // Expire draft turns before the first simulation tick.
+    for (const peer of players) assert.equal(rooms.handle(peer, { type: "loaded", round: 1 }, now), undefined)
   } else {
     assert.equal(rooms.handle(blue[0], { type: 'create', mode, pick }, now), undefined)
     code = rooms.directory()[0].code

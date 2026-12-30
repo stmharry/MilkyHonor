@@ -19,8 +19,8 @@ const malformed = [
   { recall: 'none' }, { recall: null }, { recall: ['seasonGlory'] }, { skin: 'pondSovereign' },
 ]
 
-test('v18 checks the hero and each slot for room, draft and queue commands and refuses v13', () => {
-  assert.equal(VERSION, 18)
+test('v19 checks the hero and each slot for room, draft and queue commands and refuses v13', () => {
+  assert.equal(VERSION, 19)
   const items = new Set<string>()
   const queue = { primary: 'fill', secondary: 'fill', allowBots: true }
   for (const command of [

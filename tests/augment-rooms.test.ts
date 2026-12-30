@@ -17,7 +17,7 @@ const seed = 51
 const redraw = { type: 'reroll', level: 3, roll: 0 } as const
 const choose = { type: 'augment', level: 3, slot: 1 } as const
 
-test('the room socket rejects v16 and v17 before creating an ARAM room and accepts v18', async (t) => {
+test('the room socket rejects v16, v17 and v18 before creating an ARAM room and accepts v19', async (t) => {
   const host = createGameServer()
   t.after(() => host.close())
   host.server.listen(0, '127.0.0.1')
@@ -34,7 +34,8 @@ test('the room socket rejects v16 and v17 before creating an ARAM room and accep
   }
   assert.deepEqual(await create(16), { type: 'error', code: 'version' })
   assert.deepEqual(await create(17), { type: 'error', code: 'version' })
-  assert.equal(VERSION, 18)
+  assert.deepEqual(await create(18), { type: 'error', code: 'version' })
+  assert.equal(VERSION, 19)
   assert.equal((await create(VERSION)).type, 'room')
 })
 
