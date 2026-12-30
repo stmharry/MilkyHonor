@@ -1,19 +1,42 @@
 # Performance measurements
 
-## 2.2.0 · Flagship rendering
+## 2.18.0 · Field rendering
 
 Optimize the field for iPhone 17/18 and Apple Silicon Macs. The target is 60 FPS, or 16.67 ms end to end. Keep the sun, sculpted silhouettes, polished stone and readable heroes at the highest tier. Treat draw counts as diagnostics. A fixed draw limit can hide missing trees, clothing or shadows.
 
 | Setting | Maximum pixel ratio | Framebuffer limit | Shadow map |
 | --- | ---: | ---: | ---: |
 | Detail | 3 | 8.4 MP | 2048 × 2048 |
-| Auto, high | 3 | 5.4 MP | 2048 × 2048 |
-| Auto, medium | 2 | 2.75 MP | 1024 × 1024 |
+| Auto, high | 2 | 3.6 MP | 1024 × 1024 |
+| Auto, medium | 1.5 | 2.1 MP | 1024 × 1024 |
 | Battery and lowest Auto tier | 1.125 | 1 MP | Off |
 
-The camera bounds the light in world space and snaps it to texels. Three r188 supplies its soft filter through `PCFShadowMap`. The sun refreshes once per displayed field frame. The gallery uses its own exposure. The effect of wind on the depth pass and the visible pass must agree. Adaptive resolution changes preserve the selected rig geometry.
+These limits apply during battle. Home and Looks retain transparent rendering and their original Auto budget of 3× and 5.4 MP. The field clears opaquely. Returning to the gallery restores its clear alpha, resolution and exposure.
 
-Auto evaluates sustained frame pacing. An isolated pause over 450 ms has no effect. A sequence of stalls can reduce quality even if submission itself takes only a few milliseconds. Dropping shadows changes the shader signature. Auto prepares both lit variants privately so a change in quality before the first fight will not compile opponents on sight. Fixed settings warm their selected variant alone.
+The camera snaps the directional light to texels. Rigid terrain casts into a depth cache with a one-eighth border on all four sides. A pan inside that border shifts the crop by whole texels and offsets its depth. A larger move, a change in light bounds or resolution, or a lost context invalidates the cache. Wind, moving actors and structures contribute live depth every shadowed frame. The combined map uses the same soft PCF filter throughout. Terrain tiles include offscreen casters that can shade the visible floor.
+
+Auto evaluates sustained frame pacing and ignores isolated pauses over 450 ms. Every tier shares one battle mesh per rig and one lighting signature. The lowest tier skips shadow writes and projects receivers outside the filter region. Resuming Auto reuses the depth target. Detail retains its 2048² shadow map and full resolution budget.
+
+Use separate output directories for each version and browser. Run the following on clean builds at the same device scale. Use the current test harness with the previous renderer for paired measurements. Repeat map checks with `MOBILE_WEBKIT=1`. Run the first-contact checks below with and without `CONTACT_ADAPT=1`.
+
+```sh
+DPR=2 QUICK=1 SHOTS="$RESULTS/quick" npm run profile:browser
+DPR=2 PROBE=1 SHOTS="$RESULTS/probe" npm run profile:browser
+DPR=2 TRANSITIONS=1 SHOTS="$RESULTS/transitions" npm run profile:browser
+for trial in 1 2 3; do
+  DPR=2 ALLOCATIONS=1 SHOTS="$RESULTS/heap-$trial" npm run profile:browser
+done
+for map in classic aram; do
+  DPR=2 SUSTAINED=1 MAP="$map" SHOTS="$RESULTS/steady-$map" npm run profile:browser
+done
+DPR=2 VIEWS=benchmark MAPS=classic,aram SHOTS="$RESULTS/field" npm run test:map-review
+VIEWS=mobile CACHE_CHECK=1 SHOTS="$RESULTS/depth" npm run test:map-review
+OUT="$RESULTS/showcase" node --import tsx scripts/showcase-pair.mjs
+```
+
+`TRANSITIONS` counts actual shader compilations, program links and rig shadow draws. `CACHE_CHECK` compares a shifted static crop against a full depth render of the same poses. Inspect the paired captures as well. Software readbacks include rasterization and driver waits. Physical device frame rates need a separate measurement.
+
+## 2.2.0 · Flagship rendering
 
 ### Stress scenes
 

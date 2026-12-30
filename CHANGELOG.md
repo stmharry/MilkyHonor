@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.18.0 · 2026-12-30
+
+- 對戰只繪製鏡頭附近的地形，重用固定景物的陰影，並減輕團戰時的繪圖負擔。
+- 自動畫質切換時沿用同一組著色器。精細模式、大廳與造型展示保留原有解析度上限。
+- Battles draw nearby terrain, reuse shadows from fixed scenery and use lighter hero models in teamfights.
+- Auto reuses the same shaders when quality changes. Detail, Home and Looks retain their previous resolution limits.
+- 对战只绘制镜头附近的地形，复用固定景物的阴影，并减轻团战时的绘图负担。
+- 自动画质切换时沿用同一组着色器。精细模式、大厅与外观展示保留原有分辨率上限。
+
 ## 2.17.0 · 2026-12-30
 
 - 對戰與觀戰改用二進位傳輸。經典 5 對 5 測試中，每位玩家每秒接收的對戰資料從 33.9 KB 降至約 1.5 KB。
