@@ -1,6 +1,7 @@
 import { decodeCommand } from '../src/net/protocol.ts'
 // Run with node --import tsx scripts/official-room.mjs after building dist.
 import assert from 'node:assert/strict'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { webkit } from 'playwright'
 import { Profile } from '../src/meta/profile.ts'
@@ -87,7 +88,7 @@ async function intercept(context, handle, errors, site, pendingStatus) {
 }
 
 async function check({ action, query = poison, guest = 'RiverMint', handle, code, site = pages, slowLogin }) {
-  const context = await engine.newContext({ serviceWorkers: 'block' })
+  const context = await engine.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 800 } })
   const errors = []
   const login = slowLogin ? Promise.withResolvers() : undefined
   try {
@@ -124,6 +125,12 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
       assert.doesNotMatch(text, /evil\.example|legacy\.example|OldReed|Private Name|Voice services|\bPlayer\b|\bServer\b/i)
       for (const value of [host, guest, expected]) if (value) assert(!text.includes(value), text)
     }
+    async function capture(name) {
+      if (!process.env.CAPTURE) return
+      await mkdir(process.env.CAPTURE, { recursive: true })
+      await page.evaluate(() => document.fonts.ready)
+      await page.screenshot({ path: join(process.env.CAPTURE, name + '.png'), animations: 'disabled' })
+    }
     async function claimName(submit) {
       const original = await submit.elementHandle()
       async function unchanged() {
@@ -151,6 +158,9 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
       await page.locator('.launch[data-act=create]').click()
       if (handle === null) {
         const create = entry.locator('.ml-actions .ml-gold')
+        await create.waitFor()
+        assert.equal(await entry.locator('.ml-choice').getAttribute('data-battlefield'), 'duel')
+        await capture('create')
         await claimName(create)
         assert.equal(await entry.locator('input').count(), 0)
         await create.click()
@@ -175,16 +185,18 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
         assert.equal(await input.inputValue(), code)
       }
       if (login) {
+        const pendingJoin = await join.elementHandle()
         await join.click()
         wire.idle()
         login.resolve()
+        // A changed identity must reset the pending form before a second Join.
+        await pendingJoin.waitForElementState('hidden')
       }
       if (profileLoaded) {
         await profileLoaded
-        // Let the account update and any pending Join continuation run before confirming.
-        await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
         await checkCard()
       }
+      if (action === 'invite' && code === '0234') await capture('invited')
       if (action === 'invite') assert.equal(await input.inputValue(), code)
       const target = action === 'shortcut' ? entry.locator(`.ml-shortcut[data-room="${code}"]`) : join
       await target.waitFor()

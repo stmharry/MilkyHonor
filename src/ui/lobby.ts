@@ -2,7 +2,7 @@ import { renderSVG } from 'uqr'
 import { discoverLan } from './lobby/discovery.ts'
 import { masteryLevel } from '../career.ts'
 import { tr, tx } from '../i18n.ts'
-import { roomOrigin, roomSocket } from './lobby/origin.ts'
+import { roomSocket } from './lobby/origin.ts'
 import { account } from '../meta/account.ts'
 import { lookNames } from '../meta/cosmetics.ts'
 import { cosmeticIcon } from '../meta/graphics.ts'
@@ -86,7 +86,7 @@ export class Lobby {
   private readonly page = new URL(location.href)
   private code = ''
   private mode: Mode = 'classic'
-  private stopName: () => void
+  private stopAccount: () => void
   private status?: Connection
   private transition?: Transition
   private issue?: Label
@@ -122,16 +122,11 @@ export class Lobby {
     const { returning, setup, friendInvite } = options
     this.code = returning?.code ?? friendInvite?.code ?? (setup ? '' : options.inviteCode ?? lobbyEntry(this.page).code)
     this.mode = returning?.mode ?? friendInvite?.mode ?? setup?.mode ?? 'classic'
-    this.stopName = account.subscribe(({ user }) => {
+    this.stopAccount = account.subscribe(({ user }) => {
       if (this.inviteUser && this.inviteUser !== user?.id) {
         this.inviteUser = undefined
         this.root.querySelector('[data-invite-friends]')?.remove()
       }
-      // Never replace the room code field or interrupt typing on an account refresh.
-      const player = this.root.querySelector('.ml-player .ml-label')
-      if (!player) return
-      const current = player.querySelector('[data-room-name]')?.textContent ?? ''
-      if (current !== this.playerName()) player.replaceWith(this.identityLabel())
     })
     this.root.lang = { en: 'en', cn: 'zh-Hans', tw: 'zh-Hant' }[options.lang]
     host.append(this.root)
@@ -153,7 +148,7 @@ export class Lobby {
   dispose() {
     if (this.disposed) return
     this.disposed = true
-    this.stopName()
+    this.stopAccount()
     this.disconnect()
     this.root.replaceChildren()
     this.root.remove()
@@ -220,7 +215,7 @@ export class Lobby {
       const list = next.querySelector('.ml-nearby')
       if (list && scroll) list.scrollLeft = scroll
     }
-    if (this.lan) this.refresh = window.setTimeout(() => this.discover(), 6000)
+    if (info && this.lan) this.refresh = window.setTimeout(() => this.discover(), 6000)
   }
 
   private reset() {
@@ -246,7 +241,7 @@ export class Lobby {
       this.transition = request === 'create' ? 'creating' : 'joining'
       this.render()
     }
-    // Deep links can open before sign-in finishes. If the displayed identity
+    // Deep links can open before sign-in finishes. If the identity
     // changed while waiting for the account, ask the player to confirm again.
     const userId = account.state.user?.id
     await this.options.identityReady
@@ -590,7 +585,7 @@ export class Lobby {
         scan.setAttribute('aria-haspopup', 'dialog')
         head.append(scan)
       }
-    } else head.append(el('strong', 'ml-title', glyph('room'), t(this.options.setup ? 'create' : 'joinRoom')))
+    } else head.append(el('strong', 'ml-title', glyph('room'), t(this.createSetup ? 'create' : 'joinRoom')))
     if (this.status) {
       const status = el('span', 'ml-status', t(this.status))
       status.dataset.status = this.status
@@ -632,21 +627,25 @@ export class Lobby {
 
   private localInfo() {
     const t = this.t
-    const host = new URL(roomOrigin(this.page)).host
-    const info = el('div', 'ml-local-info', el('div', 'ml-label', t('server'), el('bdi', 'ml-local', host)))
-    if (!this.lan?.rooms.length) return info
+    const info = el('div', 'ml-local-info')
+    const available = this.lan?.rooms
+    if (!available?.length) {
+      info.hidden = true
+      return info
+    }
     const rooms = el('div', 'ml-nearby')
     rooms.setAttribute('role', 'group')
     rooms.setAttribute('aria-label', t('available'))
-    for (const { code, mode, players } of this.lan.rooms) {
+    for (const { code, mode, players } of available) {
       const seats = players + '/' + (mode === 'duel' ? 2 : 10)
       const join = button(
         'ml-btn ml-shortcut',
         [t('join'), code, t(mode), seats].join(' · '),
         () => {
+          if (!this.playerName()) return this.chooseName()
           this.code = code
           this.mode = mode
-          this.connect('join', true)
+          void this.connect('join', true)
         },
         el('b', '', code),
         this.modeLabel(mode),
@@ -656,7 +655,7 @@ export class Lobby {
       join.dataset.room = code
       rooms.append(join)
     }
-    info.append(rooms)
+    info.append(el('strong', 'ml-label', t('available')), rooms)
     return info
   }
 
@@ -667,73 +666,50 @@ export class Lobby {
   }
 
   private chooseName() {
-    if (account.state.needsHandle && account.state.phase === 'synced')
-      openHandleWelcome(this.options.lang)
+    if (account.state.user && account.state.needsHandle) openHandleWelcome(this.options.lang)
     else this.options.toast(tx(this.options.lang, '請先在帳號設定暱稱', 'Set a name in Account', '请先在账号设置昵称'))
   }
 
-  private identityLabel() {
-    const name = this.playerName()
-    const label = el('div', 'ml-label', this.t('player'))
-    if (name) {
-      const value = el('bdi', 'ml-identity', name)
-      value.dataset.roomName = ''
-      value.setAttribute('aria-describedby', 'ml-voice-notice')
-      label.append(value)
-    } else {
-      const text = this.t('claimName')
-      const claim = button('ml-btn ml-claim', text, () => this.chooseName(), text)
-      claim.dataset.roomClaim = ''
-      label.append(claim)
-    }
-    return label
+  private get createSetup() {
+    return this.retry === 'join' ? undefined : this.options.setup
   }
 
   private setup() {
     const t = this.t
     const busy = !!this.client
-    const privacy = el('span', 'ml-note', t('voiceNotice'))
-    privacy.id = 'ml-voice-notice'
-    const left = el(
-      'div',
-      'ml-side ml-settings',
-      el('div', 'ml-player', this.portrait(this.options.hero), this.identityLabel()),
-      privacy,
-      this.localInfo(),
-    )
-
-    const code = field(t('code'), this.code, (value) => (this.code = value))
-    code.placeholder = '0000'
-    code.autocomplete = 'off'
-    code.inputMode = 'numeric'
-    code.enterKeyHint = 'go'
-    code.maxLength = 4
-    code.dir = 'ltr'
-    code.onkeydown = (e) => {
-      if (e.key === 'Enter') this.connect('join')
-    }
-    const right = el('div', 'ml-side ml-actions')
-    const setup = this.options.setup
-    if (setup && this.retry !== 'join') {
+    const actions = el('div', 'ml-setup ml-actions')
+    const setup = this.createSetup
+    if (setup) {
       const summary = el('div', 'ml-choice',
         el('strong', '', sizes[setup.mode] + ' ' + tr(this.options.lang, modes[setup.mode])),
         el('span', '', t('ai') + ' · ' + t(setup.difficulty)),
       )
       summary.dataset.battlefield = setup.mode
-      right.append(summary, button('ml-btn ml-gold', t('create'), () => this.connect('create'), glyph('plus'), t('create')))
+      actions.append(summary, button('ml-btn ml-gold', t('create'), () => this.connect('create'), glyph('plus'), t('create')))
     } else {
-      if (roomCode(this.code)) right.classList.add('ml-invited')
-      right.append(
-        el('strong', 'ml-key', t('byCode')),
+      const code = field(t('code'), this.code, (value) => (this.code = value))
+      code.id = 'ml-room-code'
+      code.placeholder = '0000'
+      code.inputMode = 'numeric'
+      code.enterKeyHint = 'go'
+      code.maxLength = 4
+      code.dir = 'ltr'
+      code.onkeydown = (event) => {
+        if (event.key === 'Enter' && !event.repeat && !event.isComposing) void this.connect('join')
+      }
+      const label = el('label', 'ml-key', t('byCode'))
+      label.htmlFor = code.id
+      if (roomCode(this.code)) actions.classList.add('ml-invited')
+      actions.append(
+        label,
         el('div', 'ml-join', code, button('ml-btn ml-jade', t('join'), () => this.connect('join'), t('join'), glyph('right'))),
-        el('span', 'ml-or', t('or')),
+        this.localInfo(),
         button('ml-btn ml-to-hub', t('hostMap'), this.options.battlefields, glyph('plus'), t('hostMap')),
       )
     }
-    const grid = el('div', 'ml-setup', left, right)
     if (busy)
-      grid.querySelectorAll('button, input').forEach((control) => control.setAttribute('disabled', ''))
-    const panel = el('section', 'ml-panel ml-entry', this.header(), grid)
+      actions.querySelectorAll('button, input').forEach((control) => control.setAttribute('disabled', ''))
+    const panel = el('section', 'ml-panel ml-entry', this.header(), actions)
     if (this.issue || busy) {
       const footer = el('div', 'ml-foot', this.message('entering'))
       if (busy) footer.append(button('ml-btn', t('cancel'), () => this.reset(), t('cancel')))

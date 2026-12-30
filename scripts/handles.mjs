@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { webkit } from 'playwright'
 import { createGameServer } from '../server/index.ts'
 import { initialRanked } from '../server/season.ts'
 import { Profile } from '../src/meta/profile.ts'
@@ -146,7 +147,7 @@ async function device(view, cloud, scenario) {
   assert(width && height)
   const mouse = width >= 1152
   const lang = width < height ? 'tw' : mouse ? 'en' : 'cn'
-  const context = await chromium.newContext({
+  const context = await engine.newContext({
     viewport: { width, height },
     hasTouch: !mouse,
     serviceWorkers: 'block',
@@ -408,7 +409,10 @@ async function device(view, cloud, scenario) {
 }
 
 const host = createGameServer()
-const chromium = await browser()
+const engine = process.env.MOBILE_WEBKIT === '1'
+  ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
+  : await browser()
+console.log(engine.browserType().name(), engine.version())
 host.server.listen(0, '127.0.0.1')
 await once(host.server, 'listening')
 const origin = 'http://127.0.0.1:' + host.server.address().port
@@ -425,6 +429,6 @@ try {
     console.log('Passed handles', view)
   }
 } finally {
-  await chromium.close()
+  await engine.close()
   await host.close()
 }

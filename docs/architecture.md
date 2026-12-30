@@ -108,7 +108,7 @@ The Google callback checks the browser cookie, one-use state, PKCE and signed id
 
 The account host indexes only explicit nickname claims from its account files. It compares trimmed, NFKC-normalized lowercase keys and keeps the chosen display spelling. The authenticated `GET /api/account/name?value=…` checks availability. The origin-checked `POST /api/account/name` serializes claims across accounts and returns 409 if another account claimed the name first. One host process owns each account directory. Existing profiles need no migration. A missing handle prompts for a choice after profile sync.
 
-`/auth/status` and `/api/profile` carry `handle` and `needsHandle`. Home and the read-only room identity use the confirmed name. Sign-out restores guest preferences. Other devices refresh on sign-in, sync, return to a visible menu and once per minute while browsing Home, Ranked or a room. The host applies changes to signed seats, the queue, public reports and season standings by account ID. The report view resolves the current name without rewriting the match archive.
+`/auth/status` and `/api/profile` carry `handle` and `needsHandle`. Home and room commands use the confirmed name. Sign-out restores guest preferences. Other devices refresh on sign-in, sync, return to a visible menu and once per minute while browsing Home, Ranked or a room. The host applies changes to signed seats, the queue, public reports and season standings by account ID. The report view resolves the current name without rewriting the match archive.
 
 ### Friends and gifts
 
@@ -126,7 +126,7 @@ The sandbox keeps Duel terrain and starts after the gate with no waves or object
 
 Private rooms use `roomOrigin(page)` for credential-free `/lan` discovery and `roomSocket(page)` for the corresponding `/ws` connection. Pages uses the official account host. LAN and Tailscale clients open the game on their host directly. The public directory allows cross-origin reads only from `https://www.stmharry.io`. Player links discard `server` and carry a four-digit code. Both `?room=` and `?join=` await confirmation. Only Spectator TV accepts an explicit server.
 
-The room form displays the verified account handle or the guest preference with the selected hero’s localized name as fallback. The player must claim a missing account handle before joining or creating. The host also enforces this on authenticated private seats. A changed identity during connection requires confirmation again. Creation, shortcuts, accepted friend invites and returning seats show a cancellable connection panel.
+Join Room offers a four-digit code, available room shortcuts and a link to host a battlefield. It keeps the server and player name off the card. Commands use the verified account handle or the guest preference with the selected hero’s localized name as fallback. If a signed-in player needs a name, Join and Create open the claim dialog and wait for a second confirmation. The host also enforces this on authenticated private seats. A changed identity during connection requires confirmation again. Creation, shortcuts, accepted friend invites and returning seats show a cancellable connection panel.
 
 ## Room integration
 

@@ -169,8 +169,8 @@ await playTest(
         '.ml-player, .ml-portrait, .ml-identity, [data-room-name], .ml-note, #ml-voice-notice, .ml-local, .ml-or',
       ).count(), 0)
       const rendered = (await panel.innerText()).toLowerCase()
-      const removed = [words.server, words.voiceNotice, words.player].filter(Boolean)
-      for (const text of [guest, host, ...removed.map((label) => tr(lang, label))])
+      assert.doesNotMatch(rendered, /伺服器|服务器|server|暱稱|昵称|nickname/)
+      for (const text of [guest, host])
         assert(!rendered.includes(text.toLowerCase()), 'Unexpected entry text: ' + text)
       assert.equal(await pin.inputValue(), value)
       const issues = await panel.evaluate(layout, {

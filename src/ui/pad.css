@@ -65,9 +65,6 @@
   .bp-top:has(.pad-badge) {
     gap: 4px;
   }
-  .ml-lobby .ml-entry .ml-head:has(.pad-badge) .ml-status {
-    display: none;
-  }
 }
 #menu .pad-badge {
   height: var(--utility-size);

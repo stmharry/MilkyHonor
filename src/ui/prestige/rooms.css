@@ -19,22 +19,10 @@
   color: var(--ui-gold);
 }
 
-/* Keep the painted map on Create and group the code with its action on Join. */
-.ml-entry .ml-side {
-  background: var(--ui-prestige-glass);
-}
 .ml-room .ml-invitation {
   border-radius: 0;
   border-color: var(--ui-line);
   background: var(--ui-prestige-glass);
-}
-.ml-entry .ml-actions {
-  border-color: var(--ui-rule);
-  background: var(--ui-header-tint), var(--ui-well);
-}
-.ml-entry .ml-player .ml-portrait {
-  background: var(--ui-pressed);
-  box-shadow: 0 0 0 2px var(--ui-well), 0 0 0 3px var(--ui-rim);
 }
 .ml-entry .ml-choice,
 .ml-room .ml-head .ml-code b {
@@ -105,7 +93,7 @@
   font-size: max(12px, .88em);
 }
 .ml-panel:not(.ml-matched)
-  :is(.ml-note, .ml-or, .ml-shortcut, .ml-code span, .ml-count, .ml-spell-label, .ml-banner span,
+  :is(.ml-note, .ml-shortcut, .ml-code span, .ml-count, .ml-spell-label, .ml-banner span,
       .ml-draft-title .ml-btn, .ml-aram-card .ml-btn, .ml-tally) {
   font-size: max(12px, .9em);
 }
