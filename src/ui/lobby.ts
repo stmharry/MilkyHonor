@@ -825,7 +825,7 @@ export class Lobby {
       const shuffle = hostTool(this.options.lang, 'shuffle', () => {
         if (this.canManage(room) && !shuffle.disabled) this.client?.host?.('shuffle')
       })
-      shuffle.disabled = room.members.length < 2 || room.members.some((m) => !m.connected || m.pending)
+      shuffle.disabled = room.members.filter((m) => m.connected).length < 2 || room.members.some((m) => m.pending)
       bar.append(shuffle)
     }
     const nudge = hostTool(this.options.lang, 'nudge', () => {

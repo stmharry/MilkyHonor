@@ -307,6 +307,7 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
     stopDraft(t)
   }
   returning.pending = undefined
+  if (!t.seats.some(s => s.pending)) t.honors = undefined
   t.expires = now + lobbyLifetime
   announce(t, now)
 }

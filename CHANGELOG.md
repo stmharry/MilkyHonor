@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.19.0 · 2026-12-30
+
+- 技能、召喚師技能、裝備主動技與治療可提前按。隊友頭像顯示大招狀態，點按即可通報冷卻。
+- 新增投降表決、斷線與接管通知。房主可換隊、移交房主、移除玩家或提醒準備，結算時可按讚與加好友。
+- Queue a cast, spell, active item or heal just before it becomes available. Ally portraits show ultimate readiness. Tap to call cooldowns.
+- Vote to surrender and see who AI takes over for. Hosts can shuffle, transfer, kick and remind. Give likes and add friends on Results.
+- 技能、召唤师技能、装备主动技与治疗可提前按。队友头像显示大招状态，点按即可通报冷却。
+- 新增投降表决、断线与接管通知。房主可换队、移交房主、移除玩家或提醒准备，结算时可点赞与加好友。
+
 ## 2.18.0 · 2026-12-30
 
 - 對戰只繪製鏡頭附近的地形，重用固定景物的陰影，並減輕團戰時的繪圖負擔。

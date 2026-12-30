@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.18.0",
+  "version": "2.19.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -155,6 +155,8 @@
     "sculpt": "node --import tsx scripts/sculpt.mjs",
     "test:sculpt": "SCULPT=1 node --import tsx scripts/showcase.mjs",
     "test:sculpt-play": "node --import tsx scripts/sculpt-play.mjs",
+    "test:team-combat": "node --import tsx scripts/team-combat.mjs",
+    "test:team-social": "node --import tsx scripts/team-social.mjs",
     "test:social": "node --import tsx scripts/social.mjs",
     "test:social-invites": "node --import tsx scripts/social-invites.mjs"
   },

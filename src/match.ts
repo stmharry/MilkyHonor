@@ -4,7 +4,8 @@ import { account } from './meta/account.ts'
 import { loadingLineup } from './ui/loading-lineup.ts'
 import { GoldTrace } from './meta/gold.ts'
 import { report } from './meta/report.ts'
-import { tx } from './i18n.ts'
+import { tr, tx } from './i18n.ts'
+import { heroes } from './sim/heroes.ts'
 import type { Loading } from './loading.ts'
 import { prefs } from './prefs.ts'
 import type { Frame, Session, Team, Vec } from './sim/types.ts'
@@ -18,6 +19,7 @@ import { matchTips } from './ui/match-tips.ts'
 import { settings } from './ui/settings.ts'
 import { Haptics } from './ui/haptics.ts'
 import { Hud } from './ui/hud.ts'
+import { VotePill } from './ui/hud/vote.ts'
 import { portrait } from './ui/words.ts'
 import type { Sound } from './view/audio.ts'
 import { Battle } from './view/battle.ts'
@@ -87,6 +89,8 @@ export function mountMatch({
   const b: Bridge = {
     id: session.id,
     practice: session.practice,
+    teamPlay: session.teamPlay,
+    get queued() { return session.queued },
     setBoost: (enabled) => session.setBoost?.(enabled),
     feedback: session.feedback,
     get reconnecting() {
@@ -128,13 +132,52 @@ export function mountMatch({
     shopOpen: () => shopping && !ended() && !popups.open,
     menu: () => {
       if (!modal && !ended() && !popups.open)
-        settings(surface, sound, { leave: back, online, replayTips: tips?.replay })
+        settings(surface, sound, { leave: back, online, teamPlay: b.teamPlay, replayTips: tips?.replay })
     },
     sound: (id) => sound.effects.play(id),
     toast,
   }
+  // Consume only a deliberate /ff sequence, before the ordinary F heal binding.
+  // A new key, a popup or a break in typing restores normal combat immediately.
+  let typed = '', lastKey = 0
+  function surrenderKey(e: KeyboardEvent) {
+    const team = b.teamPlay
+    const key = e.key.toLowerCase()
+    const now = performance.now()
+    if (!team || team.humans.size < 2 || b.blocked() || rotating() || e.defaultPrevented ||
+        e.ctrlKey || e.altKey || e.metaKey || e.isComposing ||
+        (e.target instanceof Element && e.target.closest('input,textarea,[contenteditable]'))) {
+      typed = ''
+      return
+    }
+    if (now - lastKey > 1200) typed = ''
+    if (key !== '/' && (key !== 'f' || !typed)) {
+      typed = ''
+      return
+    }
+    e.preventDefault()
+    if (e.repeat) return
+    typed = key === '/' ? '/' : typed + key
+    lastKey = now
+    if (typed === '/ff') {
+      typed = ''
+      if (!team.vote && team.now < team.availableAt) {
+        const seconds = Math.ceil(team.availableAt - team.now)
+        toast(tx(b.lang, `還有 ${seconds} 秒可發起投降`, `Surrender available in ${seconds}s`, `还有 ${seconds} 秒可发起投降`))
+      } else team.surrender(true)
+    }
+  }
+  if (b.teamPlay && b.mode !== 'duel') window.addEventListener('keydown', surrenderKey, true)
   const control = new Control(host, b, true),
     hud = new Hud(host, b, sound)
+  const poll = online && b.mode !== 'duel' && b.teamPlay ? new VotePill(host, b) : undefined
+  if (session.honors) session.honors.onLike = (from) => {
+    const player = (terminal ?? session.frame).roster.find(u => u.id === from)
+    if (!player?.hero) return
+    const names = heroes[player.hero].name
+    const name = player.name === names[0] ? tr(b.lang, names) : player.name
+    toast(tx(b.lang, name + ' 為你按了讚！', name + ' liked your play!', name + ' 为你点赞了！'))
+  }
   // A resumed seat can carry an earlier device's choice. The host needs
   // this setting before a terminal tick, when further input is closed.
   let autoEmote: boolean | undefined = online ? undefined : true
@@ -245,7 +288,9 @@ export function mountMatch({
       const continuing = !!terminal
       if (frame.winner !== null && !terminal) {
         terminal = frame
+        window.removeEventListener('keydown', surrenderKey, true)
         gold?.observe(frame)
+        poll?.dispose()
         control.dispose()
         hud.dispose()
         tips?.dispose()
@@ -264,6 +309,7 @@ export function mountMatch({
       )
       if (frame.winner === null) {
         hud.update()
+        poll?.update()
         tips?.update(b.blocked() || down || rotating())
       }
       if (!continuing) {
@@ -281,9 +327,12 @@ export function mountMatch({
     dispose() {
       if (respawning) surface.gl.domElement.removeAttribute('data-respawning')
       session.onSnapshot = undefined
+      if (session.honors) session.honors.onLike = undefined
       window.removeEventListener('keydown', keydown)
+      window.removeEventListener('keydown', surrenderKey, true)
       dismissOutcome?.()
       if (!terminal) {
+        poll?.dispose()
         tips?.dispose()
         control.dispose()
         hud.dispose()
