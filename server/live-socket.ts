@@ -1,4 +1,7 @@
 import { WebSocket, WebSocketServer } from 'ws'
+import { readClause } from '../src/broadcast/voice-line.ts'
+import { FightInput, readOpening } from './fight-input.ts'
+import type { Listener } from './live-take.ts'
 import { Bucket, type RequestLimits } from './limits.ts'
 import { BufferedSpeech, readLine, type SpeechCache } from './tts.ts'
 import { maxSpeechBytes } from './speech-body.ts'
@@ -37,11 +40,17 @@ export class LiveSockets {
   attach(ws: WebSocket, ip: string, authorized: () => boolean) {
     const state = { pong: true, last: performance.now() }
     this.clients.set(ws, state)
-    const lines = new Map<number, AbortController>()
+    const lines = new Map<number, { controller: AbortController; input?: FightInput }>()
     const commands = new Bucket(32, 8)
+    const cancel = (id: number) => {
+      const line = lines.get(id)
+      if (!line) return
+      lines.delete(id)
+      line.controller.abort()
+      line.input?.close()
+    }
     const stop = () => {
-      for (const controller of lines.values()) controller.abort()
-      lines.clear()
+      for (const id of lines.keys()) cancel(id)
     }
     const drop = () => {
       stop()
@@ -76,58 +85,75 @@ export class LiveSockets {
       if (!command || typeof command !== 'object') return drop()
       const { type, id, ...fields } = command
       if (!Number.isInteger(id) || id < 1 || id > 0xffffffff) return drop()
-      if (type === 'cancel' && !Object.keys(fields).length) {
-        lines.get(id)?.abort()
-        lines.delete(id)
-        return
+      if (type === 'cancel' && !Object.keys(fields).length) return cancel(id)
+      if (!authorized()) return drop()
+      if (type === 'append' || type === 'close') {
+        const line = lines.get(id)
+        if (line && !line.input) return drop()
+        // A legitimate final packet can cross an idle stop, rejection or
+        // cancel. Validate it, but never reopen the stream or spend again.
+        if (type === 'close') {
+          if (Object.keys(fields).length) return drop()
+          return line?.input?.close()
+        }
+        const clause = readClause(fields)
+        if (!clause) return drop()
+        return line?.input?.append(clause, () => !this.limits.check(ip))
       }
-      if (type !== 'speak' || lines.has(id) || !authorized()) return drop()
-      const line = readLine(fields)
+      if (lines.has(id)) return drop()
+      const opening = type === 'open' ? readOpening(fields) : undefined
+      const line = type === 'speak' ? readLine(fields) : opening
       if (!line) return drop()
-      if (lines.size >= 4 || this.limits.check(ip)) {
+      const occupied =
+        opening && [...lines.values()].some(({ input }) => input?.first.speaker === opening.speaker)
+      if (occupied || lines.size >= 4 || this.limits.check(ip)) {
         send(JSON.stringify({ type: 'error', id, code: 'rate' }))
         return
       }
       state.last = now
       const controller = new AbortController()
-      lines.set(id, controller)
-      const complete = (code?: string) => {
+      const input = opening && new FightInput(opening)
+      lines.set(id, { controller, input })
+      const complete = (code?: string, sent?: number) => {
         // A delayed completion from a cancelled request cannot close a new
         // request reusing that id or append stale audio to its timeline.
-        if (lines.get(id) !== controller) return
+        if (lines.get(id)?.controller !== controller) return
         lines.delete(id)
-        send(JSON.stringify(code ? { type: 'error', id, code } : { type: 'end', id }))
+        input?.close()
+        send(JSON.stringify(code ? { type: 'error', id, code } : { type: 'end', id, sent }))
       }
-      void this.speech
-        .live(line, controller.signal, {
-          start(voice, preSkip, cached) {
-            if (!controller.signal.aborted)
-              send(
-                JSON.stringify({
-                  type: 'start',
-                  id,
-                  voice,
-                  codec: 'opus',
-                  sampleRate: 48_000,
-                  channels: 1,
-                  preSkip,
-                  provider: voice.startsWith('fish:') ? 'fish' : 'neural',
-                  cached,
-                }),
-              )
-          },
-          packet(bytes) {
-            if (controller.signal.aborted) return
-            const frame = Buffer.allocUnsafe(4 + bytes.length)
-            frame.writeUInt32BE(id)
-            bytes.copy(frame, 4)
-            send(frame)
-          },
-        })
-        .then(
-          () => complete(),
-          (err) => complete(err instanceof BufferedSpeech ? err.code : 'edge'),
-        )
+      const sink: Listener = {
+        start(voice, preSkip, cached) {
+          if (!controller.signal.aborted)
+            send(
+              JSON.stringify({
+                type: 'start',
+                id,
+                voice,
+                codec: 'opus',
+                sampleRate: 48_000,
+                channels: 1,
+                preSkip,
+                provider: voice.startsWith('fish:') ? 'fish' : 'neural',
+                cached,
+              }),
+            )
+        },
+        packet(bytes) {
+          if (controller.signal.aborted) return
+          const frame = Buffer.allocUnsafe(4 + bytes.length)
+          frame.writeUInt32BE(id)
+          bytes.copy(frame, 4)
+          send(frame)
+        },
+      }
+      const result = input
+        ? this.speech.steer(input, controller.signal, sink)
+        : this.speech.live(line, controller.signal, sink)
+      void result.then(
+        (sent) => complete(undefined, sent ?? undefined),
+        (err) => complete(err instanceof BufferedSpeech ? err.code : 'edge'),
+      )
     })
   }
 

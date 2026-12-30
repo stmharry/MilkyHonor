@@ -1,5 +1,15 @@
 import { MsEdgeTTS, OUTPUT_FORMAT, type ProsodyOptions } from 'msedge-tts'
-import { isMood, isSpeaker, plainLine, type Mood, type Speaker } from '../src/broadcast/voice-line.ts'
+import {
+  isMood,
+  isSpeaker,
+  joinClauses,
+  plainLine,
+  readClauses,
+  type Mood,
+  type Speaker,
+  type VoiceClause,
+} from '../src/broadcast/voice-line.ts'
+import type { FightInput } from './fight-input.ts'
 import { FishAudio, FishResponseError } from './fish.ts'
 import { FishBudgetExceeded } from './fish-budget.ts'
 import { LiveTake, opusKey, replay, validTake, type Listener } from './live-take.ts'
@@ -20,7 +30,7 @@ export const cohosts = {
 } as const
 const maxClip = 512 * 1024
 const maxBytes = 24 * 1024 * 1024
-type Line = { lang: Lang; text: string; mood?: Mood; speaker?: Speaker }
+type Line = { lang: Lang; text: string; mood?: Mood; speaker?: Speaker; clauses?: VoiceClause[] }
 type Clip = { voice: string; bytes: Buffer }
 type Engine = (voice: string, text: string, signal: AbortSignal, options: ProsodyOptions) => Promise<Buffer>
 const prosody = {
@@ -42,18 +52,30 @@ function alternateVoice({ lang, speaker }: Line) {
   if (lang === 'tw') return speaker === 'cohost' ? voices.tw : cohosts.tw
 }
 
-export function readLine(value: unknown): Required<Line> | undefined {
+export function readLine(value: unknown): (Line & { mood: Mood; speaker: Speaker }) | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return
-  if (!Object.hasOwn(value, 'lang') || !Object.hasOwn(value, 'text')) return
+  if (!Object.hasOwn(value, 'lang')) return
+  const hasText = Object.hasOwn(value, 'text')
+  const structured = Object.hasOwn(value, 'clauses')
   const hasMood = Object.hasOwn(value, 'mood')
   const hasSpeaker = Object.hasOwn(value, 'speaker')
-  if (Object.keys(value).length !== 2 + Number(hasMood) + Number(hasSpeaker)) return
+  if (
+    Object.keys(value).length !==
+    1 + Number(hasText) + Number(structured) + Number(hasMood) + Number(hasSpeaker)
+  )
+    return
   const fields = value as Record<string, unknown>
   const { lang, text } = fields
   const mood = hasMood ? fields.mood : 'calm'
   const speaker = hasSpeaker ? fields.speaker : 'lead'
   if (lang !== 'tw' && lang !== 'cn' && lang !== 'en') return
-  if (!isMood(mood) || !isSpeaker(speaker) || typeof text !== 'string') return
+  if (!isMood(mood) || !isSpeaker(speaker) || (hasText && typeof text !== 'string')) return
+  if (structured) {
+    const clauses = readClauses(lang, fields.clauses, hasText ? text : undefined)
+    if (!clauses) return
+    return { lang, text: joinClauses(lang, clauses), speaker, mood, clauses }
+  }
+  if (!hasText || typeof text !== 'string') return
   const normalized = plainLine(text)
   if (normalized) return { lang, text: normalized, mood, speaker }
 }
@@ -148,6 +170,7 @@ export class SpeechCache {
   private clips = new Map<string, Clip>()
   private pending = new Map<string, Promise<Clip>>()
   private streams = new Map<string, LiveTake>()
+  private steering = 0
   private writes = new Set<Promise<void>>()
   private size = 0
   private retryTaiwan = { lead: 0, cohost: 0 }
@@ -173,7 +196,14 @@ export class SpeechCache {
     if (storage) this.disk = typeof storage === 'string' ? new ClipStore(storage) : storage
   }
 
-  private key({ lang, text, mood = 'calm', speaker = 'lead' }: Line, voice: string) {
+  private get busy() {
+    return this.streams.size + this.pending.size + this.steering >= 6
+  }
+
+  private key({ lang, text, mood = 'calm', speaker = 'lead', clauses }: Line, voice: string) {
+    // Keep the namespace outside the flat key. A literal separator in a
+    // nickname must never turn a single beat into a different performance.
+    if (clauses) return 'clauses:v1:' + JSON.stringify([lang, speaker, voice, mood, clauses])
     // The extra role field also invalidates older clips with different prosody.
     return [lang, speaker, voice, mood, text].join('|')
   }
@@ -245,7 +275,7 @@ export class SpeechCache {
       const provider = fish
       try {
         const clip = await bounded(provider.timeout, (signal) =>
-          provider.request(line.lang, line.text, signal, line.mood, line.speaker),
+          provider.request(line.lang, line.text, signal, line.mood, line.speaker, line.clauses),
         )
         return this.persist(key, clip)
       } catch (error) {
@@ -298,7 +328,7 @@ export class SpeechCache {
     if (current) return current.subscribe(signal, sink)
     // A legacy TV may already have paid for this line. Reuse its MP3 job.
     if (this.pending.has(key) || this.clips.has(key)) throw new BufferedSpeech('mp3')
-    if (this.streams.size + this.pending.size >= 6) throw new BufferedSpeech('edge')
+    if (this.busy) throw new BufferedSpeech('edge')
     const take = new LiveTake(voiceLabel(identity))
     this.streams.set(key, take)
     take.signal.addEventListener('abort', () => this.streams.delete(key), { once: true })
@@ -346,6 +376,7 @@ export class SpeechCache {
           idle.refresh()
           take.append(bytes, skip)
         },
+        line.clauses,
       )
       signal.throwIfAborted()
     } catch (error) {
@@ -366,6 +397,56 @@ export class SpeechCache {
         .catch(() => {})
         .finally(() => this.writes.delete(write))
       this.writes.add(write)
+    }
+  }
+
+  // A fight belongs to one viewer. It has no immutable key, no subscribers
+  // and no reason to retain any Opus after delivery.
+  async steer(input: FightInput, cancel: AbortSignal, sink: Listener): Promise<number> {
+    cancel.throwIfAborted()
+    const { first, feed } = input
+    const { lang, speaker, text, mood, cue } = first
+    const fish = this.provider(first)
+    if (!fish?.supportsLive) throw new BufferedSpeech('mp3')
+    if (this.busy || !fish.ready) throw new BufferedSpeech('edge')
+    const timeout = new AbortController()
+    const signal = AbortSignal.any([cancel, timeout.signal])
+    const expire = () => timeout.abort(new SpeechTimeout())
+    const total = setTimeout(expire, 14_000)
+    const startup = setTimeout(expire, fish.timeout)
+    let started = false
+    this.steering++
+    try {
+      await fish.stream(
+        lang,
+        text,
+        signal,
+        mood,
+        speaker,
+        (bytes, skip) => {
+          signal.throwIfAborted()
+          if (!started) {
+            started = true
+            clearTimeout(startup)
+            sink.start(fish.label(lang, mood, text, speaker), skip, false)
+            signal.throwIfAborted()
+          }
+          sink.packet(bytes)
+        },
+        undefined,
+        { feed, cue },
+      )
+      signal.throwIfAborted()
+      return feed.sent
+    } catch (error) {
+      cancel.throwIfAborted()
+      warnFishFallback(timeout.signal.aborted ? timeout.signal.reason : error)
+      if (!(error instanceof FishBudgetExceeded)) fish.unavailable()
+      throw new BufferedSpeech('edge')
+    } finally {
+      clearTimeout(startup)
+      clearTimeout(total)
+      this.steering--
     }
   }
 
@@ -393,7 +474,7 @@ export class SpeechCache {
     const current = this.pending.get(key)
     if (current) return current
     if (fish && (this.streams.has(key) || this.clips.has(opusKey(key)))) return this.say(line, true)
-    if (this.pending.size + this.streams.size >= 6) return Promise.reject(Error('Busy'))
+    if (this.busy) return Promise.reject(Error('Busy'))
     // One slot covers the full fallback chain, including the gap between
     // providers. Multiple TVs watching the same play share the same request.
     const job = this.synthesize(line, key, identity, fish).finally(() => this.pending.delete(key))
