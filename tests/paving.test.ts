@@ -3,6 +3,7 @@ import test, { after } from 'node:test'
 import * as T from 'three'
 import { arenas } from '../src/sim/maps.ts'
 import { makeTerrain } from '../src/view/terrain.ts'
+import { gardenSurface } from '../src/view/terrain/light.ts'
 import { paving, margin } from '../src/view/terrain/paving.ts'
 
 // Record paint passes without requiring WebGL or allocating full-size bitmaps.
@@ -24,6 +25,8 @@ class Context extends Path {
   edge: number[][] = []
   mask: number[][] = []
   riverWidth = 0
+  mapScale?: number[]
+  mapOrigin?: number[]
   points: number[][] = []
   beginPath() {
     this.points = []
@@ -54,8 +57,12 @@ class Context extends Path {
   drawImage() {
     this.images++
   }
-  scale() {}
-  translate() {}
+  scale(x: number, y: number) {
+    this.mapScale ??= [x, y]
+  }
+  translate(x: number, y: number) {
+    this.mapOrigin ??= [x, y]
+  }
   rotate() {}
   save() {}
   restore() {}
@@ -91,10 +98,12 @@ for (const mode of ['classic', 'duel'] as const)
     const arena = arenas[mode]
     const start = contexts.length
     const full = paving(arena, [])
-    const density = mode === 'classic' ? 23 : 32
+    const density = mode === 'classic' ? 16 : 32
     assert.equal(full.width, (arena.width + 2 * margin) * density)
     assert.equal(full.height, (arena.height + 2 * margin) * density)
     const cold = contexts.slice(start)
+    assert.deepEqual(cold[0].mapScale, [density, density])
+    assert.deepEqual(cold[0].mapOrigin, [margin, margin])
     assert.ok(cold.reduce((n, c) => n + c.fills, 0) < (mode === 'classic' ? 10000 : 1900))
     assert.ok(cold.reduce((n, c) => n + c.gradients, 0) < 24)
     assert.ok(cold[0].images > 100)
@@ -111,11 +120,42 @@ for (const mode of ['classic', 'duel'] as const)
     assert.equal(paving(structuredClone(arena), [], false), full)
     assert.equal(contexts.length, warm)
     const compact = paving(arena, [], true)
-    assert.notEqual(compact, full)
-    assert.ok(compact.width * compact.height <= full.width * full.height * 0.5)
-    assert.deepEqual(contexts[warm].mask, cold[0].mask)
+    if (mode === 'classic') {
+      assert.deepEqual([full.width, full.height], [2176, 2176])
+      assert.equal(compact, full)
+      assert.equal(contexts.length, warm)
+    } else {
+      assert.notEqual(compact, full)
+      assert.equal(compact.width, (arena.width + 2 * margin) * 22)
+      assert.equal(compact.height, (arena.height + 2 * margin) * 22)
+      assert.deepEqual(contexts[warm].mask, cold[0].mask)
+    }
     assert.equal(paving(arena, [], true), compact)
   })
+
+test('garden lighting composes with the existing floor shader and program key', () => {
+  const material = new T.MeshStandardMaterial()
+  const renderer = {} as T.WebGLRenderer
+  const ripple = new T.Texture()
+  const clock = { value: 0 }
+  const extent = new T.Vector2(136, 136)
+  material.customProgramCacheKey = () => 'floor-base'
+  material.onBeforeCompile = function (shader, gl) {
+    assert.equal(this, material)
+    assert.equal(gl, renderer)
+    shader.uniforms.baseTint = { value: 1 }
+  }
+  gardenSurface(material, clock, ripple, extent, { value: 0 })
+  const shader = { ...T.ShaderLib.standard, uniforms: {} } as Parameters<T.Material['onBeforeCompile']>[0]
+  material.onBeforeCompile(shader, renderer)
+  assert.match(material.customProgramCacheKey(), /^floor-base-.+/)
+  assert.equal(shader.uniforms.baseTint.value, 1)
+  assert.equal(shader.uniforms.waterTime, clock)
+  assert.equal(shader.uniforms.extent.value, extent)
+  assert.equal(shader.uniforms.reflections.value, ripple)
+  material.dispose()
+  ripple.dispose()
+})
 
 test('the rematch slot distinguishes layouts, mode and generated cliff shadows', () => {
   const arena = structuredClone(arenas.duel)

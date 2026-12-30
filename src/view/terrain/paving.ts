@@ -15,7 +15,9 @@ export const margin=12
 // All coordinates in metres. The alpha channel carries the water mask for
 // the two moving layers of reflected light, so the surface stays at y = 0.
 export function paving(arena:Arena,islands:Circle[],compact=false) {
-  const density=arena.mode==='duel'?(compact?22:32):(compact?16:23)
+  // The 136 m Classic floor bakes directly to 2176². Share it across
+  // quality tiers so switching settings never forces a repaint on rematch.
+  const density=arena.mode==='duel'?(compact?22:32):16
   return floorCanvas(arena,islands,density,()=>paint(arena,islands,density))
 }
 
@@ -39,12 +41,24 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     if(shape)c.fill(shape)
     else c.fill()
   }
-  function line(paint:string,size:number,shape?:Path2D) {
-    c.strokeStyle=paint
-    c.lineWidth=size
-    if(shape)c.stroke(shape)
-    else c.stroke()
+  function pen(scale:number) {
+    // Give fine Classic cuts up to 25% more coverage below ¾ texel. The
+    // rosettes use local radii, so their large rings keep the drawn width.
+    const hairline=duel?0:.75/(density*scale)
+    function line(paint:string,size:number,shape?:Path2D) {
+      c.strokeStyle=paint
+      c.lineWidth=size<hairline?Math.min(size*1.25,hairline):size
+      if(shape)c.stroke(shape)
+      else c.stroke()
+    }
+    function arc(r:number,stroke:string,size:number,start=0,end=tau) {
+      c.beginPath()
+      c.arc(0,0,r,start,end)
+      line(stroke,size)
+    }
+    return {line,arc}
   }
+  const {line,arc}=pen(1)
   function disk(x:number,z:number,r:number,paint:string,scale=1) {
     c.beginPath()
     c.ellipse(x,z,r,r*scale,0,0,tau)
@@ -73,11 +87,6 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     c.beginPath()
     points.forEach(({x,z},i)=>i?c.lineTo(x,z):c.moveTo(x,z))
     if(close)c.closePath()
-  }
-  function arc(r:number,stroke:string,size:number,start=0,end=tau) {
-    c.beginPath()
-    c.arc(0,0,r,start,end)
-    line(stroke,size)
   }
   function diamond(x:number,z:number,r:number,paint:string) {
     path([{x:x-r,z},{x,z:z-r*1.38},{x:x+r,z},{x,z:z+r*1.38}],true)
@@ -442,6 +451,7 @@ function paint(arena:Arena,islands:Circle[],density:number) {
     return p
   })
   function rosette(p:Vec,r:number,accent:string,plaza=false) {
+    const {line,arc}=pen(r)
     c.save()
     c.translate(p.x,p.z)
     c.scale(r,r)

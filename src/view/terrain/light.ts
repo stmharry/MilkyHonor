@@ -142,8 +142,11 @@ export function gardenSurface(
 ): void {
   const reflectionMap = { value: ripple },
     dimensions = { value: extent }
-  material.customProgramCacheKey = () => 'garden-marble-water-v1'
-  material.onBeforeCompile = (shader) => {
+  const base = material.onBeforeCompile
+  const key = material.customProgramCacheKey()
+  material.customProgramCacheKey = () => key + '-garden-marble-water-v1'
+  material.onBeforeCompile = function (shader, renderer) {
+    base.call(this, shader, renderer)
     shader.uniforms.waterTime = clock
     shader.uniforms.gardenTier = tier
     shader.uniforms.reflections = reflectionMap
