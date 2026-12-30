@@ -3,7 +3,7 @@ import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, readdir, rename, unlink, type FileHandle } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
-const clipName = /^[0-9a-f]{64}\.mp3$/
+const clipName = /^[0-9a-f]{64}\.(?:mp3|opus)$/
 const maxClip = 512 * 1024 // Both speech providers reject larger responses.
 const pending = new Map<string, Promise<void>>()
 // A hit changes the file mtime without changing the directory mtime. Let the
@@ -11,7 +11,8 @@ const pending = new Map<string, Promise<void>>()
 const recent = new Map<string, { time: number }>()
 
 function filename(key: string) {
-  return createHash('sha256').update(key).digest('hex') + '.mp3'
+  const extension = key.startsWith('opus:') ? '.opus' : '.mp3'
+  return createHash('sha256').update(key).digest('hex') + extension
 }
 
 async function inspect(path: string) {
@@ -139,6 +140,17 @@ export class ClipStore {
     } finally {
       await file.close()
     }
+  }
+
+  // Probe metadata only. Leave validation and LRU promotion to read().
+  async has(key: string): Promise<boolean> {
+    const present = await this.run(async () => {
+      await directory(this.root, false)
+      const info = await inspect(join(this.root, filename(key)))
+      if (!info?.isFile() || info.nlink !== 1) return false
+      return info.size > 0 && info.size <= Math.min(maxClip, this.capacity)
+    })
+    return present ?? false
   }
 
   read(key: string, valid: (bytes: Buffer) => boolean): Promise<Buffer | undefined> {
