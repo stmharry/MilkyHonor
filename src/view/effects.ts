@@ -30,11 +30,9 @@ export class Effects {
   private readonly clock = new EffectsClock()
   private readonly heads = new Map<number, Vec & { frame: number }>()
   private readonly spare: (Vec & { frame: number })[] = []
-  private readonly direct = { x: 0, z: 0 }
   private frame = 0
 
   private readonly air?: ReturnType<typeof ambience>
-  private readonly tail = { x: 0, z: 0 }
 
   constructor(scene: Scene, arena?: Arena) {
     this.g = new Ink(scene)
@@ -42,7 +40,7 @@ export class Effects {
   }
 
   *prime(stage: UploadStage, heroes: ReadonlySet<HeroId>) {
-    for (let i = 0; i < 24; i++) this.spare.push({ x: 0, z: 0, frame: 0 })
+    for (let i = 0; i < 24; i++) this.spare.push({ frame: 0, x: 0, z: 0 })
     this.air?.warm(stage)
     yield* primeAbilities(this.g, heroes)
     this.g.warm(stage)
@@ -82,13 +80,14 @@ export class Effects {
       if (!this.air || !u.hero || u.hp <= 0 || f.winner !== null) continue
       if (u.buffs.untargetable || u.buffs.airborne) continue
       const r = 1.01 * stature(u)
-      g.arc(u, r, r, ink, 0.03, 0.035, 0, TAU, 8)
+      g.arc(g.at(u.x, u.z), r, r, ink, 0.03, 0.035, 0, TAU, 8)
     }
 
     if (f.winner === null && f.roster.length) fountainGates(g, f, now)
     for (let i = 0; i < f.runes.length; i++) {
-      const p = arenas[f.mode].runes[i]
-      if (!p) continue
+      const spot = arenas[f.mode].runes[i]
+      if (!spot) continue
+      const p = g.at(spot.x, spot.z)
       if (f.mode === 'aram') shrine(g, p, now, f.runes[i], f.time)
       else if (f.runes[i] <= f.time) rune(g, p, now, rallyRune(f))
     }
@@ -97,7 +96,7 @@ export class Effects {
       // survives over marble and river highlights without enlarging the tell.
       if (now >= z.start && now < z.until && z.tag !== 'trickster-mine' && z.tag !== 'soy-cauldron') {
         const opacity = (z.team === me.team ? 0.46 : 0.72) * Math.min(1, (z.until - now) * 8)
-        g.arc(z, z.r, 0.42, ink, opacity, 0.053, 0, TAU, 0)
+        g.arc(g.at(z.x, z.z), z.r, 0.42, ink, opacity, 0.053, 0, TAU, 0)
       }
       // A broadcast already receives only the mines visible to its chosen
       // vision. Draw both sides in this batch without a second Ink mesh.
@@ -109,14 +108,15 @@ export class Effects {
     this.frame++
     for (const shot of f.shots) {
       const prior = shot.target ? this.heads.get(shot.id) : undefined
-      let head: Vec
+      const head = g.at(0, 0)
       if (shot.target) {
-        const position = prior ?? this.spare.pop() ?? { x: 0, z: 0, frame: 0 }
+        const position = prior ?? this.spare.pop() ?? { frame: 0, x: 0, z: 0 }
         position.frame = this.frame
         if (!prior) this.heads.set(shot.id, position)
-        head = position
-      } else head = this.direct
-      projectileHead(shot, prior, now - f.time, step, head)
+        projectileHead(shot, prior, now - f.time, step, position)
+        head.x = position.x
+        head.z = position.z
+      } else projectileHead(shot, undefined, now - f.time, step, head)
       const source = this.visible.get(shot.source)
       // A narrow keyline under the coloured streak. Keep the same height
       // as projectile(), including the descent of a tower bolt.
@@ -126,9 +126,8 @@ export class Effects {
       const tower = source?.kind === 'tower' || source?.kind === 'crystal'
       const y = tower ? 1 + Math.min(1.7, distance * 0.22) : source?.hero ? 1.1 : 0.72
       const width = tower ? 0.48 : source?.hero || shot.tag === 'rabbit-express' ? 0.33 : 0.22
-      this.tail.x = head.x + (dx * width * 5) / distance
-      this.tail.z = head.z + (dz * width * 5) / distance
-      g.ribbon(this.tail, head, y, y, 0.036, width, ink, 0, 0.83)
+      const tail = g.at(head.x + (dx * width * 5) / distance, head.z + (dz * width * 5) / distance)
+      g.ribbon(tail, head, y, y, 0.036, width, ink, 0, 0.83)
       g.arc(head, width * 1.12, width * 1.12, ink, 0.72, y, 0, TAU, 1)
       projectile(g, shot, source, head, now)
     }

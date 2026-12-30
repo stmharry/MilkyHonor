@@ -37,8 +37,9 @@ function cotton(g: Ink, e: GameEvent, age: number, rip: boolean, hostile: boolea
   const { shade, fleece } = colors
   const t = age / (rip ? 1.12 : 0.64)
   if (t >= 1) return
+  const o = g.at(e.x, e.z)
   const r = e.radius ?? (rip ? 2.3 : 1.3)
-  if (rip && age < 0.32) g.arc(e, r, 0.23, hostile ? red : paints.mai.base, 1 - age / 0.32, 0.1, 0, TAU, 0)
+  if (rip && age < 0.32) g.arc(o, r, 0.23, hostile ? red : paints.mai.base, 1 - age / 0.32, 0.1, 0, TAU, 0)
   const n = rip ? (g.low ? 7 : 12) : g.low ? 3 : 5
   for (let i = 0; i < n; i++) {
     const f = t * (1 + 0.08 * (i % 4))
@@ -46,7 +47,7 @@ function cotton(g: Ink, e: GameEvent, age: number, rip: boolean, hostile: boolea
     const k = 1 - f
     const spin = e.id + 2.4 * i + (i % 2 ? -7 : 8) * f
     const a = e.id + 2.4 * i + 0.17 * Math.sin(spin) * f
-    const p = g.radial(e, a, r * (0.65 + (i % 3) * 0.15) * (1 - 0.76 * k ** 4))
+    const p = g.radial(o, a, r * (0.65 + (i % 3) * 0.15) * (1 - 0.76 * k ** 4))
     const y = 0.12 + k * (0.78 + f * ((rip ? 5.4 : 2.6) + (i % 3) * 0.8))
     const size = (rip ? 0.29 : 0.21) * (0.8 + Math.sin(spin) * 0.2)
     const alpha = Math.min(1, k * 3)
@@ -67,25 +68,27 @@ function cotton(g: Ink, e: GameEvent, age: number, rip: boolean, hostile: boolea
 function bite(g: Ink, e: GameEvent, age: number, hostile: boolean, colors: Swatches) {
   const { blue, fleece, ice } = colors
   const t = age / 0.18
-  const p = e.to
-  if (t >= 1 || !p || (p.x === -1 && p.z === -1)) return
+  const to = e.to
+  if (t >= 1 || !to || (to.x === -1 && to.z === -1)) return
+  const p = g.at(to.x, to.z)
   const cut = Math.floor((e.time + 0.001) / 0.15) % 3
   const heading = Math.atan2(p.z - e.z, p.x - e.x)
   const axis = heading + (cut === 0 ? -0.72 : cut === 1 ? 0.72 : Math.PI / 2)
   const k = 1 - t
+  const o = g.at(e.x, e.z)
   const width = e.radius ?? 1.45
   const r = width * (0.62 + 0.38 * k ** 3)
   const alpha = Math.min(1, k * 2)
   // The teeth snap shut at the tip, but each bite hits the entire capsule.
   const edge = hostile ? red : paints.mai.base
-  g.arc(e, width, 0.1, edge, k, 0.1, heading + TAU / 4, Math.PI)
+  g.arc(o, width, 0.1, edge, k, 0.1, heading + TAU / 4, Math.PI)
   g.arc(p, width, 0.1, edge, k, 0.1, heading - TAU / 4, Math.PI)
   for (let side = 0; side < 2; side++) {
     const across = heading + ((side ? -1 : 1) * TAU) / 4
-    const start = g.radial(e, across, width - 0.05)
+    const start = g.radial(o, across, width - 0.05)
     const end = g.radial(p, across, width - 0.05)
     g.ribbon(start, end, 0.1, 0.1, 0.05, 0.05, edge, k)
-    g.ribbon(g.radial(e, across, 0.42), g.radial(p, across, r * 0.8), 0.42, 1, 0, 0.18, ice, 0, alpha)
+    g.ribbon(g.radial(o, across, 0.42), g.radial(p, across, r * 0.8), 0.42, 1, 0, 0.18, ice, 0, alpha)
     const a = axis + side * Math.PI + (cut === 1 ? -1 : 1) * 0.34 * t
     const y = 1.03 + (side ? -0.34 : 0.34) * k
     g.arc(p, r, 0.36, ink, alpha, y, a - 1.24, 2.48, 1, 0.12, true)
@@ -115,13 +118,14 @@ function odor(g: Ink, p: Vec, phase: number, alpha: number, lemon: Color) {
 function landing(g: Ink, e: GameEvent, age: number, { olive, pickle }: Swatches) {
   const t = age / 0.39
   if (t >= 1) return
+  const o = g.at(e.x, e.z)
   const k = 1 - t
   const reach = (e.radius ?? 3.1) * (1 - 0.8 * k ** 3)
-  g.arc(e, reach, 0.38, pickle, 0.84 * k, 0.1, 0, TAU, 0.2, k * 0.88)
+  g.arc(o, reach, 0.38, pickle, 0.84 * k, 0.1, 0, TAU, 0.2, k * 0.88)
   const n = g.low ? 4 : 7
   for (let i = 0; i < n; i++) {
     const a = (TAU * i) / n + e.id
-    const q = g.radial(e, a, reach * 0.76)
+    const q = g.radial(o, a, reach * 0.76)
     g.puff(q, 0.15 + 3 * k * t, 0.28 + t * 0.48, a + 2 * t, olive, pickle, k, 0.25)
   }
 }
@@ -129,14 +133,15 @@ function landing(g: Ink, e: GameEvent, age: number, { olive, pickle }: Swatches)
 export function stink(g: Ink, z: Zone, age: number, t: number, fade: number, hostile: boolean, s: Paint) {
   const { olive, pickle, lemon } = s === paints.mai ? plush : frost
   const { r } = z
-  g.arc(z, r, r, olive, 0.38 * fade, 0.07, 0, TAU, 0.42)
-  g.arc(z, r, 0.12, hostile ? red : s === paints.mai ? pickle : ice, fade, 0.08)
-  g.arc(z, r - 0.14, 0.06, lemon, fade, 0.09, -TAU / 4, TAU * (1 - t))
+  const o = g.at(z.x, z.z)
+  g.arc(o, r, r, olive, 0.38 * fade, 0.07, 0, TAU, 0.42)
+  g.arc(o, r, 0.12, hostile ? red : s === paints.mai ? pickle : ice, fade, 0.08)
+  g.arc(o, r - 0.14, 0.06, lemon, fade, 0.09, -TAU / 4, TAU * (1 - t))
   const n = g.low ? 4 : 6
   for (let i = 0; i < n; i++) {
     const f = (age * 0.93 + 0.38 * i + z.id * 0.17) % 1
     const a = z.id + (i * TAU) / n + age * 0.32
-    const p = g.radial(z, a, r * (0.36 + f * 0.27))
+    const p = g.radial(o, a, r * (0.36 + f * 0.27))
     const alpha = fade * Math.sin(Math.PI * f)
     g.puff(p, 0.19 + f * 0.6, r * (0.2 + 0.12 * f), a + f, olive, pickle, 0.68 * alpha, 0.16)
     if (i % 2 === 0) odor(g, p, a + age * 5, fade * 0.91, lemon)
@@ -162,27 +167,28 @@ function spray(g: Ink, e: GameEvent, age: number, finale: boolean, hostile: bool
   const r = e.radius ?? 5.2
   const t = age / (finale ? 1 : 0.35)
   if (t >= 1) return
+  const o = g.at(e.x, e.z)
   const k = 1 - t
   const spin = e.id * 2.4 + t * 2.6
   const reach = r * (1 - 0.78 * k ** 3)
   // Keep the hit radius fixed while the water races out to it.
-  g.arc(e, r, 0.11, hostile ? red : paints.mai.base, Math.max(0, 1 - age * 3), 0.08)
-  g.arc(e, reach, 0.56, blue, 0.52 * k, 0.1, 0, TAU, 0)
+  g.arc(o, r, 0.11, hostile ? red : paints.mai.base, Math.max(0, 1 - age * 3), 0.08)
+  g.arc(o, reach, 0.56, blue, 0.52 * k, 0.1, 0, TAU, 0)
   if (finale) {
-    g.arc(e, reach, 0.18, ice, k, 0.13, 0, TAU, 0.25, k * 0.62)
-    g.arc(e, reach * 0.78, 0.12, fleece, k, 0.12)
-    if (!g.low) g.arc(e, reach * 0.56, 0.14, ice, k, 0.11)
+    g.arc(o, reach, 0.18, ice, k, 0.13, 0, TAU, 0.25, k * 0.62)
+    g.arc(o, reach * 0.78, 0.12, fleece, k, 0.12)
+    if (!g.low) g.arc(o, reach * 0.56, 0.14, ice, k, 0.11)
     const n = g.low ? 3 : 5
     for (let i = 0; i < n; i++) {
       const a = e.id + (i * TAU) / n + 0.43 * t
-      const p = g.radial(e, a, reach * (0.46 + 0.2 * (i % 3)))
+      const p = g.radial(o, a, reach * (0.46 + 0.2 * (i % 3)))
       bubble(g, p, 0.44 + t * (1.64 + 0.36 * (i % 3)), 0.29 + 0.21 * t, a + 3 * t, 1 - t * t, film)
     }
   } else {
     for (let i = 0; i < 3; i++) {
       const a = spin + (TAU * i) / 3
-      g.arc(e, reach, 0.45, ice, k, 0.26, a, 1.71, 0.16, k, true)
-      g.arc(e, reach, 0.13, fleece, k, 0.27, a, 1.71, 1, 0.32 * k, true)
+      g.arc(o, reach, 0.45, ice, k, 0.26, a, 1.71, 0.16, k, true)
+      g.arc(o, reach, 0.13, fleece, k, 0.27, a, 1.71, 1, 0.32 * k, true)
     }
   }
   const n = finale ? (g.low ? 12 : 21) : g.low ? 8 : 15
@@ -191,13 +197,13 @@ function spray(g: Ink, e: GameEvent, age: number, finale: boolean, hostile: bool
     if (f >= 1) continue
     const a = e.id * 2.4 + (i * TAU) / n + f * (finale ? 0.34 : 1.1)
     const d = r * (0.7 + (i % 3) * 0.13) * (1 - 0.75 * (1 - f) ** 2)
-    const p = g.radial(e, a, d)
+    const p = g.radial(o, a, d)
     const y = 0.18 + (1 - f) * (0.68 + (finale ? 7 : 3.8) * f * (0.7 + 0.21 * (i % 3)))
     const alpha = 1 - f * f
     const size = (finale ? 0.16 : 0.12) * alpha
     const c = i % 2 ? ice : fleece
     g.ribbon(
-      g.radial(e, a - 0.2 * alpha, d * (1 - 0.48 * alpha)),
+      g.radial(o, a - 0.2 * alpha, d * (1 - 0.48 * alpha)),
       p,
       y - 0.24 * alpha,
       y,

@@ -57,37 +57,38 @@ function swirl(g: Ink, p: Vec, r: number, spin: number, a: number) {
 
 export function cauldron(g: Ink, z: Zone, age: number, t: number, fade: number, hostile: boolean) {
   const { r } = z
+  const o = g.at(z.x, z.z)
   const pulse = (1 + Math.cos(age * TAU * 2)) / 2 // heal and poison on each half second
   const spin = age * 1.7
-  g.arc(z, r, r, broth, (0.61 + 0.12 * pulse) * fade, 0.08, 0, TAU, 0.4)
-  swirl(g, z, r - 0.45, spin, fade * (0.57 + 0.18 * pulse))
+  g.arc(o, r, r, broth, (0.61 + 0.12 * pulse) * fade, 0.08, 0, TAU, 0.4)
+  swirl(g, o, r - 0.45, spin, fade * (0.57 + 0.18 * pulse))
 
   // The outside of the rolled lip stays at the simulation radius. Two bail
   // handles, rivets and travelling glints pick out the bevel from above.
-  g.arc(z, r, 0.49, ink, 0.95 * fade, 0.06, 0, TAU, 1, 0.1)
-  g.arc(z, r, 0.15, hostile ? red : bronze, fade, 0.1, 0, TAU, 1, 0.21)
-  g.arc(z, r - 0.15, 0.25, bronze, fade, 0.31, 0, TAU, 1, -0.15)
-  g.arc(z, r - 0.15, 0.1, gold, fade, 0.32, -TAU / 4, TAU * (1 - t))
+  g.arc(o, r, 0.49, ink, 0.95 * fade, 0.06, 0, TAU, 1, 0.1)
+  g.arc(o, r, 0.15, hostile ? red : bronze, fade, 0.1, 0, TAU, 1, 0.21)
+  g.arc(o, r - 0.15, 0.25, bronze, fade, 0.31, 0, TAU, 1, -0.15)
+  g.arc(o, r - 0.15, 0.1, gold, fade, 0.32, -TAU / 4, TAU * (1 - t))
   for (let j = 0; j < 2; j++) {
     const a = j * Math.PI
-    const hub = g.radial(z, a, r - 0.36)
+    const hub = g.radial(o, a, r - 0.36)
     g.arc(hub, 0.71, 0.24, ink, fade, 0.25, a + TAU / 4, Math.PI, 1, 0.17)
     g.arc(hub, 0.65, 0.12, gold, fade, 0.41, a + TAU / 4, Math.PI)
     for (let side = -1; side <= 1; side += 2)
-      g.gem(g.radial(z, a + side * 0.13, r - 0.28), 0.36, 0.2, 0.15, gold, fade)
-    g.arc(z, r - 0.16, 0.2, white, fade, 0.33, a + spin, 1.24, 1, -0.08, true)
+      g.gem(g.radial(o, a + side * 0.13, r - 0.28), 0.36, 0.2, 0.15, gold, fade)
+    g.arc(o, r - 0.16, 0.2, white, fade, 0.33, a + spin, 1.24, 1, -0.08, true)
   }
 
   const n = g.low ? 5 : 8
   for (let j = 0; j < n; j++) {
     const f = (age * 0.93 + j * 0.382) % 1
     const a = j * 2.4 + age * 0.44
-    const p = g.radial(z, a, r * (0.25 + 0.17 * (j % 4)))
+    const p = g.radial(o, a, r * (0.25 + 0.17 * (j % 4)))
     const opacity = fade * Math.sin(f * Math.PI)
     if (j % 3 === 0) steam(g, p, a + age * 4, 0.18, 2 + Math.sin(TAU * f) * 0.3, fade * 0.63)
     bubble(g, p, 0.22 + 1.56 * f * f, 0.13 + 0.16 * f, opacity)
     // Rising, four-point glints among the bubbles.
-    const q = g.radial(z, a + 0.56, r * (0.79 - 0.12 * (j % 4)))
+    const q = g.radial(o, a + 0.56, r * (0.79 - 0.12 * (j % 4)))
     const y = 0.36 + 1.9 * f
     const size = (0.22 + pulse * 0.14) * opacity
     g.gem(q, y, size * 0.37, size * 1.35, j % 2 ? gold : mint, opacity, a)
@@ -97,16 +98,17 @@ export function cauldron(g: Ink, z: Zone, age: number, t: number, fade: number, 
 
 export function herbalFog(g: Ink, z: Zone, age: number, t: number, fade: number, hostile: boolean) {
   const { r } = z
-  g.arc(z, r, r, jade, 0.35 * fade, 0.065, 0, TAU, 0.45)
-  g.arc(z, r, 0.11, hostile ? red : mint, fade, 0.08)
-  g.arc(z, r - 0.13, 0.06, cream, fade, 0.09, -TAU / 4, TAU * (1 - t))
+  const o = g.at(z.x, z.z)
+  g.arc(o, r, r, jade, 0.35 * fade, 0.065, 0, TAU, 0.45)
+  g.arc(o, r, 0.11, hostile ? red : mint, fade, 0.08)
+  g.arc(o, r - 0.13, 0.06, cream, fade, 0.09, -TAU / 4, TAU * (1 - t))
   // Soft, rising domes dissipate at different heights. Stagger the clouds
   // by zone ID so overlapping doses don't all boil in lockstep.
   const n = g.low ? 3 : 5
   for (let i = 0; i < n; i++) {
     const f = (age * 0.85 + i / n + z.id * 0.17) % 1
     const a = i * 2.4 + z.id + age * 0.78
-    const p = g.radial(z, a, r * (0.23 + 0.27 * f))
+    const p = g.radial(o, a, r * (0.23 + 0.27 * f))
     const alpha = fade * Math.sin(f * Math.PI)
     const size = r * (0.32 + 0.17 * f)
     g.arc(p, size, size, i % 2 ? cream : mint, 0.045 * alpha, 0.12 + f, 0, TAU, 12, 0.54)

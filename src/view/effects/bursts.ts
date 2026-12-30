@@ -52,6 +52,7 @@ function renew(g: Ink, p: Vec, t: number, shield: boolean, signature?: Paint) {
 
 function hit(g: Ink, e: GameEvent, source: Unit | undefined, h: number, r: number, s: Paint, t: number) {
   const k = 1 - t
+  const o = g.at(e.x, e.z)
   const crit = e.crit
   const classicCrit = crit && s !== signaturePaint(source)
   const hue = classicCrit ? gold : s.accent
@@ -66,8 +67,8 @@ function hit(g: Ink, e: GameEvent, source: Unit | undefined, h: number, r: numbe
   for (let j = 0; j < count; j++) {
     const a = angle + spread * ((j + 0.5) / count - 0.5)
     const reach = r * (0.9 + 0.22 * ((j + e.id) % 3)) * (1.48 - k ** 3)
-    const tail = g.radial(e, a, reach * (0.18 + 0.68 * t))
-    const head = g.radial(e, a, reach)
+    const tail = g.radial(o, a, reach * (0.18 + 0.68 * t))
+    const head = g.radial(o, a, reach)
     const y = h + (j % 2 ? 1.6 : -1.1) * t * k
     const size = (crit ? 0.13 : 0.085) * k
     g.ribbon(tail, head, h, y, 0, size, j % 2 ? hue : white, 0.06 * k, k)
@@ -75,24 +76,25 @@ function hit(g: Ink, e: GameEvent, source: Unit | undefined, h: number, r: numbe
   }
   if (crit) {
     // A bright edge inside the amber cut stays readable against the river.
-    const end = g.radial(e, angle, r * (1 + 0.42 * t))
-    const start = g.radial(e, angle, -r * k)
+    const end = g.radial(o, angle, r * (1 + 0.42 * t))
+    const start = g.radial(o, angle, -r * k)
     g.ribbon(start, end, h - 0.49, h + 0.49, 0.29 * k, 0, gold, k)
     g.ribbon(start, end, h - 0.48, h + 0.5, 0.11 * k, 0, white, k)
   }
-  if (t < 0.62) crown(g, e, h, r * k, classicCrit ? paints.mouse : s, k, angle + 0.38)
+  if (t < 0.62) crown(g, o, h, r * k, classicCrit ? paints.mouse : s, k, angle + 0.38)
 }
 
 function coins(g: Ink, e: GameEvent, bonus: number, t: number) {
   // One pair per 40 bonus gold. The rim turns edge-on during flight.
   const count = Math.min(5, Math.round(bonus / 40)) * (g.low ? 1 : 2)
+  const o = g.at(e.x, e.z)
   for (let j = 0; j < count; j++) {
     const a = e.id + j * 2.4
     const f = Math.min(1, t * (1 + (j % 4) * 0.074))
     if (f >= 1) continue
     const fade = Math.min(1, (1 - f) * 4)
     const d = 0.36 + (2 * f - f * f) * (1.43 + 0.37 * (j % 3))
-    const p = g.radial(e, a, d)
+    const p = g.radial(o, a, d)
     const h = 0.2 + 0.78 * (1 - f) + f * (1 - f) * (6 + 1.6 * (j % 3))
     const width = 0.21 * (0.25 + 0.75 * Math.abs(Math.cos(a + 9 * f)))
     const axis = a + f * 2
@@ -155,7 +157,7 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
   const delay = tag === 'rooster-warning' ? 0.75 : tag === 'veil-warning' ? 0.25 : 0
   if (delay) {
     const signature = tag === 'veil-warning' && s !== paints.veil ? s : undefined
-    if (age < delay) warning(g, e, q, r, age / delay, hostile, signature)
+    if (age < delay) warning(g, g.at(e.x, e.z), q, r, age / delay, hostile, signature)
     return
   }
   const duration =
@@ -171,26 +173,27 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
   const t = age / duration,
     k = 1 - t
   if (t >= 1) return
+  const o = g.at(e.x, e.z)
   const a = Math.atan2(q.z - e.z, q.x - e.x)
   const heavy = tag === 'cat-finish' || tag === 'frog-cross' || tag === 'rooster-gust'
-  const head = g.lerp(e, q, Math.min(1, 3 * t + 0.22))
+  const head = g.lerp(o, q, Math.min(1, 3 * t + 0.22))
   if (tag === 'item-volt' || tag === 'augment-chain') {
-    let prev: Vec = e
+    let prev: Vec = o
     for (let j = 1; j <= 7; j++) {
-      const p = g.radial(g.lerp(e, q, j / 7), a + TAU / 4, j === 7 ? 0 : j % 2 ? -0.24 : 0.24)
+      const p = g.radial(g.lerp(o, q, j / 7), a + TAU / 4, j === 7 ? 0 : j % 2 ? -0.24 : 0.24)
       g.ribbon(prev, p, 1, 1, 0.14, 0.14, ice, k)
       g.ribbon(prev, p, 1.01, 1.01, 0.05, 0.05, white, k)
       prev = p
     }
   } else if (tag === 'veil-whip') {
     // A travelling pulse bends the tail into an arc, then snaps it straight.
-    let prev: Vec = e,
+    let prev: Vec = o,
       py = 1
     const n = g.low ? 7 : 14
     for (let j = 1; j <= n; j++) {
       const progress = j / n
       const bend = Math.sin(progress * Math.PI) * Math.sin(5 * progress - 9 * t) * 1.18 * k
-      const end = g.radial(g.lerp(e, q, progress), a + TAU / 4, bend)
+      const end = g.radial(g.lerp(o, q, progress), a + TAU / 4, bend)
       const y = 0.88 + 0.46 * Math.sin(progress * TAU + 5 * t)
       g.ribbon(prev, end, py, y, 0.18 * k, 0.18 * k, s.base, k)
       g.ribbon(prev, end, py + 0.04, y + 0.04, 0.061, 0.061, white, k)
@@ -202,14 +205,14 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
     const cross = tag === 'veil-cross' || tag === 'veil-execute'
     const point =
       tag === 'veil-cross'
-        ? g.lerp(e, q, Math.max(0, 1 - 1.55 / Math.max(0.01, Math.hypot(e.x - q.x, e.z - q.z))))
-        : g.lerp(e, q, 0.5)
+        ? g.lerp(o, q, Math.max(0, 1 - 1.55 / Math.max(0.01, Math.hypot(e.x - q.x, e.z - q.z))))
+        : g.lerp(o, q, 0.5)
     const y = tag === 'veil-execute' ? 1.75 : 0.3
     const end = tag === 'veil-execute' ? 0.22 : 1.8
-    g.ribbon(e, q, y, end, 0.045, (cross ? 0.42 : 0.29) * k, s.base, 0.25 * k, k)
-    g.ribbon(e, q, y + 0.04, end + 0.04, 0.035, 0.083, white, k, 0.98 * k)
+    g.ribbon(o, q, y, end, 0.045, (cross ? 0.42 : 0.29) * k, s.base, 0.25 * k, k)
+    g.ribbon(o, q, y + 0.04, end + 0.04, 0.035, 0.083, white, k, 0.98 * k)
     for (let side = -1; side <= 1; side += 2) {
-      const from = g.radial(e, a + TAU / 4, side * (cross ? 0.42 : 0.25))
+      const from = g.radial(o, a + TAU / 4, side * (cross ? 0.42 : 0.25))
       g.ribbon(from, q, y + 0.14 * side, end, 0.019, 0.035, veilLight, k, 0.26 * k)
     }
     if (cross) {
@@ -217,18 +220,18 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
       sparks(g, point, 1, 2.6, white, t, e.id, 13)
     }
   } else if (tag === 'powder-lasso' || tag === 'powder-grip') {
-    g.ribbon(e, head, 1, 0.81, 0.105, 0.105, gold, k)
+    g.ribbon(o, head, 1, 0.81, 0.105, 0.105, gold, k)
     g.arc(head, 0.75, 0.14, white, k, 0.88, t * 8, 5.6, 1, 0.14)
-    for (let j = 1; j < 6; j++) g.gem(g.lerp(e, head, j / 6), 0.98, 0.14, 0.21, s.base, k)
+    for (let j = 1; j < 6; j++) g.gem(g.lerp(o, head, j / 6), 0.98, 0.14, 0.21, s.base, k)
   } else if (tag === 'bottle-drip' || tag === 'bottle-pulse' || tag === 'egg-dawn') {
-    const friend = tag === 'bottle-drip' ? q : e
-    const source = friend === q ? e : q
+    const friend = tag === 'bottle-drip' ? q : o
+    const source = friend === q ? o : q
     g.ribbon(source, friend, 0.94, 1.2, 0.08, 0.23, s.accent, 0.1 * k, 0.87 * k)
     g.gem(g.lerp(source, friend, 1 - k * k), 1.23, 0.3, 0.48, mint, k)
     renew(g, friend, t, tag === 'egg-dawn')
   } else if (tag.startsWith('cat-') || tag === 'sigma-step') {
     for (let j = -1; j <= 1; j++) {
-      const start = g.radial(e, a + TAU / 4, j * 0.25),
+      const start = g.radial(o, a + TAU / 4, j * 0.25),
         end = g.radial(q, a + TAU / 4, j * 0.48)
       g.ribbon(
         start,
@@ -248,8 +251,8 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
       sparks(g, q, 1, 2.5, s === paints.cat ? gold : s.accent, t, e.id, 10)
     }
   } else if (tag === 'mouse-coin' || tag === 'rooster-feather') {
-    const p = g.lerp(e, q, 1 - k * k * k)
-    g.ribbon(g.lerp(e, p, 0.5), p, 0.81, 1, 0.015, 0.17, s.base, 0, k)
+    const p = g.lerp(o, q, 1 - k * k * k)
+    g.ribbon(g.lerp(o, p, 0.5), p, 0.81, 1, 0.015, 0.17, s.base, 0, k)
     if (tag === 'mouse-coin') {
       g.gem(p, 1, 0.28, 0.13, gold, k, 10 * t)
       g.arc(p, 0.22, 0.07, white, k, 1.07)
@@ -263,19 +266,19 @@ function trail(g: Ink, e: GameEvent, q: Vec, s: Paint, age: number, hostile: boo
       tag !== 'rooster-gust'
     const y = dash ? 0.21 : 0.91
     const w = r * (heavy ? 1 : 0.7)
-    const end = dash ? g.lerp(e, q, Math.min(1, t * 1.5 + 0.16)) : head
-    g.ribbon(e, end, y, y, w * 0.27, w, s.base, 0.12 * k, 0.82 * k)
-    g.ribbon(e, end, y + 0.05, y + 0.05, w * 0.06, w * 0.26, s.accent, 0.42 * k, k)
+    const end = dash ? g.lerp(o, q, Math.min(1, t * 1.5 + 0.16)) : head
+    g.ribbon(o, end, y, y, w * 0.27, w, s.base, 0.12 * k, 0.82 * k)
+    g.ribbon(o, end, y + 0.05, y + 0.05, w * 0.06, w * 0.26, s.accent, 0.42 * k, k)
     g.arc(end, w, 0.22, s.accent, k, y, a - 1.4, 2.8, 1, 0.5, true)
     if (tag.startsWith('frog-') && !dash) {
       g.gem(end, y, w, w * 1.1, s.base, k, t * 5)
       g.arc(end, w + 0.12, 0.14, white, k, y + 0.22, a - 1.65, 3.3)
     } else if (tag.startsWith('rabbit-') || tag === 'tea-swap') {
       for (let j = 0; j < 3; j++)
-        g.arc(g.lerp(e, q, j / 3), 0.7, 0.14, s.accent, k, 0.2, a, 4.8, 1, 0.24, true)
+        g.arc(g.lerp(o, q, j / 3), 0.7, 0.14, s.accent, k, 0.2, a, 4.8, 1, 0.24, true)
     } else if (tag === 'tea-wave' || tag === 'fish-arrow' || heavy) {
       for (let j = 1; j <= 6; j++) {
-        const p = g.radial(g.lerp(e, end, j / 6), a + TAU / 4, (j % 2 ? 1 : -1) * w * 0.67)
+        const p = g.radial(g.lerp(o, end, j / 6), a + TAU / 4, (j % 2 ? 1 : -1) * w * 0.67)
         g.gem(p, y + 0.27 * Math.sin(j + t * 8), 0.17, 0.25, white, k)
       }
     }
@@ -287,12 +290,14 @@ function spell(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>) {
     k = 1 - t
   if (t >= 1) return
   const r = e.radius || 3
+  const o = g.at(e.x, e.z)
   switch (e.tag) {
     case 'flash': {
-      const end = e.to ?? units.get(e.source) ?? e
-      g.ribbon(e, end, 0.75, 0.75, 0.31 * k, 0.15 * k, gold, 0.56 * k, k)
+      const to = e.to ?? units.get(e.source) ?? e
+      const end = g.at(to.x, to.z)
+      g.ribbon(o, end, 0.75, 0.75, 0.31 * k, 0.15 * k, gold, 0.56 * k, k)
       for (let i = 0; i < 2; i++) {
-        const p = i === 0 ? e : end
+        const p = i === 0 ? o : end
         g.arc(p, 1 + 0.5 * t, 0.25, gold, k, 0.09, 0, TAU, 0.04, 2.75 * k)
         crown(g, p, 1, 1.8 * k, paints.mouse, k, 0)
         sparks(g, p, 0.81, 1.6, gold, t, e.id, 9)
@@ -300,7 +305,8 @@ function spell(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>) {
       break
     }
     case 'smite': {
-      const p = units.get(e.target) ?? e.to ?? e
+      const at = units.get(e.target) ?? e.to ?? e
+      const p = g.at(at.x, at.z)
       lightning(g, p, t, gold, e.id)
       blast(g, p, 1.7, paints.egg, t, e.id)
       break
@@ -308,17 +314,17 @@ function spell(g: Ink, e: GameEvent, age: number, units: Map<number, Unit>) {
     case 'execute':
       for (let sign = -1; sign <= 1; sign += 2) {
         const a = sign * 0.7
-        g.ribbon(g.radial(e, a, -r), g.radial(e, a, r), 1.6, 0.1, 0.34 * k, 0.06, red, k)
+        g.ribbon(g.radial(o, a, -r), g.radial(o, a, r), 1.6, 0.1, 0.34 * k, 0.06, red, k)
       }
-      blast(g, e, r, paints.rooster, t, e.id)
+      blast(g, o, r, paints.rooster, t, e.id)
       break
     case 'weaken':
-      g.arc(e, r, 0.28, ink, k, 0.1, 0, TAU, 0.12, 1)
-      g.arc(e, r * k, 0.24, paints.cat.base, k)
+      g.arc(o, r, 0.28, ink, k, 0.1, 0, TAU, 0.12, 1)
+      g.arc(o, r * k, 0.24, paints.cat.base, k)
       break
     default:
-      renew(g, e, t, e.tag === 'cleanse')
-      blast(g, e, r, paints.little, t, e.id)
+      renew(g, o, t, e.tag === 'cleanse')
+      blast(g, o, r, paints.little, t, e.id)
   }
 }
 
@@ -327,24 +333,26 @@ function spellwake(g: Ink, e: GameEvent, r: number, age: number, hostile: boolea
   const t = age / (charging ? 0.6 : 0.36)
   if (t >= 1) return
   const k = 1 - t
+  const o = g.at(e.x, e.z)
   const edge = hostile ? red : ice
   const { base, accent } = paints.cat
   // The rim stays on the hit boundary while three wisps spiral in, then spring out.
   const alpha = charging ? 1 : k
   const wave = r * (0.16 + 0.72 * (charging ? k : 1 - k ** 3))
   const y = charging ? 0.1 : 0.1 + 2.4 * t * k
-  g.arc(e, r, r, charging ? edge : base, charging ? 0.28 : 0.72 * k, 0.06, 0, TAU, 0.28)
-  g.arc(e, r, 0.12, edge, alpha, 0.08)
-  if (!charging) g.arc(e, wave, 0.54, accent, k, 0.1, 0, TAU, 0, 0.72 * k)
+  g.arc(o, r, r, charging ? edge : base, charging ? 0.28 : 0.72 * k, 0.06, 0, TAU, 0.28)
+  g.arc(o, r, 0.12, edge, alpha, 0.08)
+  if (!charging) g.arc(o, wave, 0.54, accent, k, 0.1, 0, TAU, 0, 0.72 * k)
   for (let j = 0; j < 3; j++) {
     const a = (j * TAU) / 3 + (charging ? -2.4 * k : 3 * t)
-    g.arc(e, wave, 0.26, charging ? base : white, alpha, y, a - 1.55, 1.55, 0.2, 0, true)
-    g.gem(g.radial(e, a - 0.26, wave), y + 0.08, 0.13, charging ? 0.08 : 0.38 * k, accent, alpha, a)
+    g.arc(o, wave, 0.26, charging ? base : white, alpha, y, a - 1.55, 1.55, 0.2, 0, true)
+    g.gem(g.radial(o, a - 0.26, wave), y + 0.08, 0.13, charging ? 0.08 : 0.38 * k, accent, alpha, a)
   }
 }
 
 function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, Unit>, hostile: boolean) {
   if (equipmentBurst(g, e, age, hostile)) return
+  const o = g.at(e.x, e.z)
   const r = e.radius || 1,
     tag = e.tag
   // Fog may strip the destination. Never turn a redacted throw or skid
@@ -352,14 +360,15 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
   if (tag === 'soy-vial') {
     if (!e.to || age >= 0.35) return
     const t = age / 0.35
-    tell(g, e.to, heroes.soy.skills[0].radius, s, hostile, t)
-    return vial(g, e, e.to, r, t)
+    const to = g.at(e.to.x, e.to.z)
+    tell(g, to, heroes.soy.skills[0].radius, s, hostile, t)
+    return vial(g, o, to, r, t)
   }
   if (tag === 'soy-slide') {
-    if (e.to) slide(g, e, e.to, r, age, hostile)
+    if (e.to) slide(g, o, g.at(e.to.x, e.to.z), r, age, hostile)
     return
   }
-  if (tag === 'soy-splash') return splash(g, e, r, age)
+  if (tag === 'soy-splash') return splash(g, o, r, age)
   // Draft picks reuse the card tags with radius 2. Keep their gold flourish below.
   if (tag === 'augment-wake' || (tag === 'augment-spellwake' && r !== 2))
     return spellwake(g, e, r, age, hostile)
@@ -368,12 +377,12 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
     if (t >= 1) return
     const a = e.id * 2.4 + 2 * t
     const y = 0.35 + 0.75 * t
-    g.arc(e, r, 0.16, paints.rooster.base, 1 - t, y, a - 1.9, 1.9, 0.4, 0.17, true)
-    g.gem(g.radial(e, a - 0.36, r), y + 0.1, 0.09, 0.18, gold, 1 - t, a)
+    g.arc(o, r, 0.16, paints.rooster.base, 1 - t, y, a - 1.9, 1.9, 0.4, 0.17, true)
+    g.gem(g.radial(o, a - 0.36, r), y + 0.1, 0.09, 0.18, gold, 1 - t, a)
     return
   }
   if (tag === 'trickster-bloom-tell') {
-    if (age < 0.5) tell(g, e, r, s, hostile, age / 0.5)
+    if (age < 0.5) tell(g, o, r, s, hostile, age / 0.5)
     return
   }
   if (tag === 'tea-mirage') {
@@ -384,14 +393,14 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
         u.hp > 0 &&
         Math.abs(u.expires - e.time - 1.3) < 0.06
       ) {
-        tell(g, u, r, s, hostile, age / 1.2)
+        tell(g, g.at(u.x, u.z), r, s, hostile, age / 1.2)
       }
     }
     return
   }
   if (e.to) {
     if (e.to.x === -1 && e.to.z === -1) return
-    trail(g, e, e.to, s, age, hostile)
+    trail(g, e, g.at(e.to.x, e.to.z), s, age, hostile)
     return
   }
   if (tag === 'veil-warning') return
@@ -403,23 +412,23 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
     const hue =
       tag === 'augment-frost' ? ice : tag === 'augment-burst' ? red : tag === 'augment-reload' ? mint : gold
     const span = area ? r * (1 - k * k) : r * (0.38 + 0.45 * t)
-    g.arc(e, span, 0.13 * k + 0.04, hue, k, 0.11 + (area ? 0 : t * 1.6), 0, TAU, 0, 0, true)
-    sparks(g, e, area ? 0.28 : 1.35, span, hue, t, e.id, g.low ? 5 : 10)
+    g.arc(o, span, 0.13 * k + 0.04, hue, k, 0.11 + (area ? 0 : t * 1.6), 0, TAU, 0, 0, true)
+    sparks(g, o, area ? 0.28 : 1.35, span, hue, t, e.id, g.low ? 5 : 10)
     return
   }
   if (tag === 'veil-fade' || tag === 'veil-return') {
     const f = tag === 'veil-fade' ? t : k
     for (let j = 0; j < 5; j++) {
       const h = j * 0.51 + f * 0.4
-      g.arc(e, 0.18 + (1 - f) * 1.06, 0.135, s.accent, k, h, -4 * f + j * 0.9, 3.9, 1, 0.19, true)
-      g.gem(g.radial(e, j * 2.4 + 3 * t, 0.57 + k * 0.7), h, 0.128, 0.52, s.base, k, j - 5 * t)
+      g.arc(o, 0.18 + (1 - f) * 1.06, 0.135, s.accent, k, h, -4 * f + j * 0.9, 3.9, 1, 0.19, true)
+      g.gem(g.radial(o, j * 2.4 + 3 * t, 0.57 + k * 0.7), h, 0.128, 0.52, s.base, k, j - 5 * t)
     }
     return
   }
   if (tag === 'mouse-coins' || tag === 'bottle-lanterns') {
     const fall = tag === 'mouse-coins'
     for (let j = 0; j < (g.low ? 6 : 11); j++) {
-      const p = g.radial(e, j * 2.4 + e.id, r * (0.28 + 0.22 * (j % 4)))
+      const p = g.radial(o, j * 2.4 + e.id, r * (0.28 + 0.22 * (j % 4)))
       const h = fall ? 0.21 + 3 * k * k : 0.2 + 2.6 * t
       g.gem(p, h, 0.24, fall ? 0.11 : 0.34, gold, Math.sin(t * Math.PI), t * 9)
       if (fall) g.arc(p, 0.28, 0.095, gold, k, h)
@@ -428,29 +437,29 @@ function impact(g: Ink, e: GameEvent, age: number, s: Paint, units: Map<number, 
   if (tag === 'rooster-cyclone' || tag === 'sigma-rewind') {
     const spin = t * (tag === 'sigma-rewind' ? -8 : 8)
     for (let j = 0; j < 3; j++) {
-      g.arc(e, r * (1 - 0.16 * j), 0.44, s.base, k, 0.29 + j * 0.4, spin + j * 2, 4.2, 0.18, 0.46, true)
-      g.arc(e, r * (1 - 0.16 * j), 0.13, white, k, 0.35 + j * 0.4, spin + j * 2, 4.1, 1, 0, true)
+      g.arc(o, r * (1 - 0.16 * j), 0.44, s.base, k, 0.29 + j * 0.4, spin + j * 2, 4.2, 0.18, 0.46, true)
+      g.arc(o, r * (1 - 0.16 * j), 0.13, white, k, 0.35 + j * 0.4, spin + j * 2, 4.1, 1, 0, true)
     }
   }
   if (tag === 'fish-freeze' || tag === 'bean-wave' || tag === 'frog-impact' || tag === 'little-stomp') {
     const height = Math.sin(Math.PI * Math.sqrt(t))
     for (let j = 0; j < 8; j++) {
-      const p = g.radial(e, (j * TAU) / 8, r * (0.62 + 0.19 * (j % 2)))
+      const p = g.radial(o, (j * TAU) / 8, r * (0.62 + 0.19 * (j % 2)))
       const h = height * (tag === 'fish-freeze' ? 1.32 : 0.86)
       g.gem(p, h, 0.48 * height, h + 0.02, s.base, Math.sqrt(k), j)
     }
   }
   if (tag === 'dog-address' || tag === 'dog-bite' || tag === 'dog-tear' || tag === 'dog-deliver') {
     for (let j = 0; j < 2; j++) {
-      g.arc(e, r * (0.56 + 0.42 * k), 0.31, s.base, k, 0.79, (TAU * j) / 2 + 0.51, 2.1, 1, 0.26, true)
+      g.arc(o, r * (0.56 + 0.42 * k), 0.31, s.base, k, 0.79, (TAU * j) / 2 + 0.51, 2.1, 1, 0.26, true)
       for (let i = 0; i < 3; i++)
-        g.gem(g.radial(e, (TAU * j) / 2 + 0.96 + i * 0.58, r * 0.61 * k), 0.89, 0.17, 0.42, white, k)
+        g.gem(g.radial(o, (TAU * j) / 2 + 0.96 + i * 0.58, r * 0.61 * k), 0.89, 0.17, 0.42, white, k)
     }
   }
   if (tag === 'powder-slam' || tag === 'egg-sunrise' || tag === 'sigma-beat') {
-    crown(g, e, 0.28, r * (1 - k * k), s, k, t)
+    crown(g, o, 0.28, r * (1 - k * k), s, k, t)
   }
-  blast(g, e, r, s, t, e.id)
+  blast(g, o, r, s, t, e.id)
 }
 
 export function drawEvent(
@@ -468,20 +477,21 @@ export function drawEvent(
   const mai = e.tag?.startsWith('mai-')
   const s = style(e.tag, e.team, source?.hero, source?.signature)
   if (mai && e.type === 'effect') return maiEffect(g, e, age, hostile, s)
+  const o = g.at(e.x, e.z)
   switch (e.type) {
     case 'buy': {
       const t = age / 0.36
       if (t >= 1) break
       const y = 1.7 + (e.amount === -1 ? 1 - t : t)
-      g.arc(e, 0.96 + t * 0.4, 0.11, gold, 1 - t, y)
-      crown(g, e, y, 1.36, paints.mouse, 1 - t, t)
+      g.arc(o, 0.96 + t * 0.4, 0.11, gold, 1 - t, y)
+      crown(g, o, y, 1.36, paints.mouse, 1 - t, t)
       break
     }
     case 'recall': {
       // The press needs immediate feedback even at zero channel opacity.
       // Only status() paints the countdown, so cancelling cuts it off at once.
       const t = age / 0.24
-      if (t < 1) g.arc(e, 1.1 + t * 0.22, 0.11, white, 1 - t, 0.12 + t, 5 * t, 4.8, 1, 0.24, true)
+      if (t < 1) g.arc(o, 1.1 + t * 0.22, 0.11, white, 1 - t, 0.12 + t, 5 * t, 4.8, 1, 0.24, true)
       break
     }
     case 'spell':
@@ -494,29 +504,29 @@ export function drawEvent(
     case 'shield':
       if (e.tag === 'item-chalice' && equipmentBurst(g, e, age, hostile)) break
       if (age < 0.42 && (e.amount ?? 100) > 5)
-        renew(g, e, age / 0.42, e.type === 'shield', signaturePaint(source))
+        renew(g, o, age / 0.42, e.type === 'shield', signaturePaint(source))
       break
     case 'cast': {
       const ult = e.slot === 2,
         t = age / (ult ? 0.42 : 0.21)
       if (t >= 1) break
       const r = (ult ? 1.7 : 1.16) * (0.6 + t * 0.4)
-      g.arc(e, r, 0.19, s.base, 1 - t, 0.15, t * 6, 4.9, 1, 0.26, true)
+      g.arc(o, r, 0.19, s.base, 1 - t, 0.15, t * 6, 4.9, 1, 0.26, true)
       if (!ult && s === signaturePaint(source)) {
-        const tip = g.radial(e, t * 6 + 4.45, r)
+        const tip = g.radial(o, t * 6 + 4.45, r)
         g.gem(tip, 0.34, 0.14, 0.26, s.accent, 1 - t, 5 * t)
       }
       if (ult) {
         const k = 1 - t
-        g.arc(e, r + 0.24, r, s.accent, 0.68 * k, 0.1, 0, TAU, 0.04)
-        g.arc(e, r, 0.26, s.accent, 0.57 * k, 0.12, 0, TAU, 0, 1.9 + t)
-        crown(g, e, 0.19, r + 0.33, s, k, t)
-        if (source?.signature && s === signaturePaint(source)) signaturePulse(g, e, source.signature, t)
+        g.arc(o, r + 0.24, r, s.accent, 0.68 * k, 0.1, 0, TAU, 0.04)
+        g.arc(o, r, 0.26, s.accent, 0.57 * k, 0.12, 0, TAU, 0, 1.9 + t)
+        crown(g, o, 0.19, r + 0.33, s, k, t)
+        if (source?.signature && s === signaturePaint(source)) signaturePulse(g, o, source.signature, t)
         else if (!g.low)
           for (let j = 0; j < 5; j++) {
             const a = (j * TAU) / 5 + t
-            const foot = g.radial(e, a, r)
-            g.ribbon(foot, g.radial(e, a, r + 0.14), 0.16, 1.8 + t + (j % 2), 0.14 * k, 0, white, 0.86 * k, 0)
+            const foot = g.radial(o, a, r)
+            g.ribbon(foot, g.radial(o, a, r + 0.14), 0.16, 1.8 + t + (j % 2), 0.14 * k, 0, white, 0.86 * k, 0)
           }
       }
       break
@@ -528,14 +538,14 @@ export function drawEvent(
       if (!q) break
       const a = Math.atan2(q.z - e.z, q.x - e.x)
       if (ranged ?? (source?.stats.range ?? 0) > 3) {
-        const muzzle = g.radial(e, a, 0.85)
-        g.ribbon(muzzle, g.radial(e, a, 1.52), 1, 1.08, 0.18, 0, s.accent, 1 - t)
+        const muzzle = g.radial(o, a, 0.85)
+        g.ribbon(muzzle, g.radial(o, a, 1.52), 1, 1.08, 0.18, 0, s.accent, 1 - t)
         sparks(g, muzzle, 1, 0.62, s.accent, t, e.id, 4)
       } else {
         const r = Math.min(2.8, Math.hypot(e.x - q.x, e.z - q.z) + 0.25)
         const start = a - 1.6 + t * 1.5
-        g.arc(e, r, 0.38, s.base, 1 - t, 0.52, start, 1.77, 0.2, 0.45, true)
-        g.arc(e, r, 0.12, white, 1 - t, 0.6, start, 1.77, 1, 0.26, true)
+        g.arc(o, r, 0.38, s.base, 1 - t, 0.52, start, 1.77, 0.2, 0.45, true)
+        g.arc(o, r, 0.12, white, 1 - t, 0.6, start, 1.77, 1, 0.26, true)
       }
       break
     }
@@ -548,12 +558,12 @@ export function drawEvent(
       if (e.tag === 'augment-conduit') break
       // Area procs can add a secondary hit to every victim in one tick.
       if (!e.crit && (e.tag === 'augment-spellwake' || hasEquipmentBurst(e.tag))) {
-        sparks(g, e, h, 0.7, white, t, e.id, 2)
+        sparks(g, o, h, 0.7, white, t, e.id, 2)
         break
       }
       // Multiple simultaneous doses already share one splash or zone.
       if (!e.crit && (mai || e.tag?.startsWith('soy-'))) {
-        sparks(g, e, h, 0.74, mai ? s.accent : mint, t, e.id, 2)
+        sparks(g, o, h, 0.74, mai ? s.accent : mint, t, e.id, 2)
         break
       }
       hit(g, e, source, h, r, s, t)
@@ -568,11 +578,11 @@ export function drawEvent(
       if (t >= 1) break
       const r = e.type === 'kill' ? 2.4 : 4.2
       const color = hostile ? red : gold
-      g.arc(e, 0.68 * k, 0.49, color, 0.9 * k, 0.12, 0, TAU, 0, 6)
-      g.gem(e, 1 + t * 4, 0.54 * k, 1.25 * k, color, k, 8 * t)
-      blast(g, e, r, s, t, e.id)
+      g.arc(o, 0.68 * k, 0.49, color, 0.9 * k, 0.12, 0, TAU, 0, 6)
+      g.gem(o, 1 + t * 4, 0.54 * k, 1.25 * k, color, k, 8 * t)
+      blast(g, o, r, s, t, e.id)
       if (e.first || e.ace || e.streak === 7 || (e.multi ?? 0) > 1)
-        crown(g, e, 0.38, r, paints.mouse, k, t * 2)
+        crown(g, o, 0.38, r, paints.mouse, k, t * 2)
       if (e.type === 'kill' && e.shutdown && e.bounty && Number.isInteger(e.bounty)) coins(g, e, e.bounty, t)
       break
     }
@@ -580,23 +590,23 @@ export function drawEvent(
     case 'rune':
       if (e.tag === 'return') {
         // Only a completed recall produces the matching arrival seal.
-        if (age < 0.68) recallBurst(g, e, source?.recall ?? 'classic', age / 0.68)
+        if (age < 0.68) recallBurst(g, o, source?.recall ?? 'classic', age / 0.68)
       } else if (e.tag === 'shrine') {
         const t = age / 0.83
         if (t >= 1) break
         const k = 1 - t
         const r = ARAM_SHRINE_RADIUS * (1 - k ** 3)
-        g.arc(e, r, r * 0.76, mint, k * 0.54, 0.17, 0, TAU, 0.16, k * 0.7)
-        g.arc(e, r, 0.12, white, k, 0.2)
+        g.arc(o, r, r * 0.76, mint, k * 0.54, 0.17, 0, TAU, 0.16, k * 0.7)
+        g.arc(o, r, 0.12, white, k, 0.2)
         const count = g.low ? 6 : 12
         for (let j = 0; j < count; j++) {
           const a = (j * TAU) / count + t * 0.75
-          const p = g.radial(e, a, r * (j % 2 ? 0.84 : 0.63))
+          const p = g.radial(o, a, r * (j % 2 ? 0.84 : 0.63))
           const h = 0.22 + (j % 2 ? 3 : 5) * k * t
           petal(g, p, a + 0.76, h, 0.76, Math.sqrt(k))
           if (!g.low) g.gem(p, h, 0.084, 0.18, gold, k, a)
         }
-      } else if (age < 0.65) blast(g, e, 1.9, paints.little, age / 0.65, e.id)
+      } else if (age < 0.65) blast(g, o, 1.9, paints.little, age / 0.65, e.id)
       break
   }
 }

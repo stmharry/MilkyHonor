@@ -16,20 +16,21 @@ function bounty(g: Ink, u: Unit, now: number, bonus: number) {
   const tier = bonus / 40
   const angle = now * 1.95 + u.id * 2.4
   const r = 1.43 * stature(u)
+  const o = g.at(u.x, u.z)
   // Leave the team and target rings intact inside the broken gold rim.
   for (let j = 0; j < 2; j++) {
     const a = angle + j * Math.PI
     const pulse = 0.5 + 0.5 * Math.sin(a * 3)
-    g.arc(u, r + 0.025, 0.16, bronze, 0.83, 0.08, a, 2.34, 1, 0, true)
-    g.arc(u, r, 0.093, gold, 1, 0.09, a, 2.34, 1, 0, true)
-    if (!g.low) g.arc(u, r, 0.061, white, 0.93, 0.1, a + pulse, 1, 1, 0, true)
-    const p = g.radial(u, a + 1.17, r - 0.04)
+    g.arc(o, r + 0.025, 0.16, bronze, 0.83, 0.08, a, 2.34, 1, 0, true)
+    g.arc(o, r, 0.093, gold, 1, 0.09, a, 2.34, 1, 0, true)
+    if (!g.low) g.arc(o, r, 0.061, white, 0.93, 0.1, a + pulse, 1, 1, 0, true)
+    const p = g.radial(o, a + 1.17, r - 0.04)
     const size = 0.105 + 0.023 * (tier - 3) + 0.046 * pulse
     g.gem(p, 0.18, size, 1.8 * size, gold, 1, a)
     if (g.low) continue
     for (let i = 0; i < tier - 2; i++) {
       const t = (now * 1.46 + 0.39 * i + 0.57 * j) % 1
-      const q = g.radial(u, a + 1.17 - t * 0.82, r + 0.12 * t)
+      const q = g.radial(o, a + 1.17 - t * 0.82, r + 0.12 * t)
       g.gem(q, 0.2 + t * 0.81, 0.071, 0.14, gold, Math.sin(t * Math.PI), a)
     }
   }
@@ -40,6 +41,7 @@ type Mark = Vec & { kind: Kind; at: number; angle: number }
 
 function wake(g: Ink, m: Mark, t: number, low: boolean, s?: Paint) {
   const k = 1 - t
+  const o = g.at(m.x, m.z)
   const splash = m.kind === 'splash'
   const r = (splash ? 1.88 : 1.36) * (1 - 0.6 * k * k)
   // Broken concentric crests open towards the runner. Only a landing
@@ -48,12 +50,12 @@ function wake(g: Ink, m: Mark, t: number, low: boolean, s?: Paint) {
   const a = m.angle + Math.PI - sweep / 2
   // Keep a bright lip above the wet paving and leave air between the crests.
   const gleam = 1 - t * t
-  g.arc(m, r, 0.143, s?.accent ?? foam, 0.94 * gleam, 0.101, a, sweep, 0.38, 0, !splash)
-  if (!low) g.arc(m, r * 0.67, 0.085, s?.base ?? ice, 0.7 * gleam, 0.094, a, sweep, 0.52, 0, !splash)
+  g.arc(o, r, 0.143, s?.accent ?? foam, 0.94 * gleam, 0.101, a, sweep, 0.38, 0, !splash)
+  if (!low) g.arc(o, r * 0.67, 0.085, s?.base ?? ice, 0.7 * gleam, 0.094, a, sweep, 0.52, 0, !splash)
   const count = low ? 2 : splash ? 7 : 4
   for (let j = 0; j < count; j++) {
     const angle = splash ? a + (j * TAU) / count : m.angle + (j % 2 ? 1 : -1) * (1.56 + 0.29 * j)
-    const q = g.radial(m, angle, r * (0.95 + 0.12 * (j % 3)))
+    const q = g.radial(o, angle, r * (0.95 + 0.12 * (j % 3)))
     const h = 0.12 + (splash ? 3.2 : 1.7) * (1 + (j % 2) * 0.43) * t * k
     g.gem(q, h, 0.101 * gleam, 0.16 * gleam, j % 2 ? (s?.base ?? foam) : white, gleam, angle)
   }
@@ -78,15 +80,16 @@ function leaves(g: Ink, m: Mark, t: number, low: boolean, s?: Paint) {
 
 function dust(g: Ink, m: Mark, t: number, low: boolean, s?: Paint) {
   const k = 1 - t
+  const o = g.at(m.x, m.z)
   const land = m.kind === 'land'
   const count = low ? 2 : land ? 6 : 3
   for (let j = 0; j < count; j++) {
     const a = m.angle + (land ? (j * TAU) / count : Math.PI + (j - 0.5 * (count - 1)) * 0.87)
     const r = (land ? 1.48 : 0.84) * (1 - 0.54 * k * k)
-    const p = g.radial(m, a, r)
+    const p = g.radial(o, a, r)
     const h = 0.11 + (1.1 + 0.68 * (j % 2)) * k * t
     const w = (land ? 0.23 : 0.15) * (0.6 + t)
-    g.ribbon(g.radial(m, a, r - 0.31), p, 0.085, h, 0.033, w, s?.base ?? sand, 0.61 * k, 0)
+    g.ribbon(g.radial(o, a, r - 0.31), p, 0.085, h, 0.033, w, s?.base ?? sand, 0.61 * k, 0)
     g.gem(p, h, 0.091 * k, 0.082 * k, j % 2 ? (s?.accent ?? sand) : white, 0.79 * k, a)
   }
 }
@@ -107,10 +110,10 @@ class Trail {
   private stepAt = 0
   private cursor = 0
   private readonly marks = Array.from({ length: 4 }, (): Mark => ({
-    x: 0,
-    z: 0,
     at: -Infinity,
     angle: 0,
+    x: 0,
+    z: 0,
     kind: 'dust',
   }))
 
