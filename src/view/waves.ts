@@ -251,6 +251,7 @@ export class Waves {
   // after smoothing, immediately before committing this frame's visible rows.
   readonly rigs = new T.Group()
   private waves: Wave[] = []
+  private depthPrimed = false
   constructor(private scene: T.Scene) {}
   begin() {
     for (let i = 0; i < this.waves.length; i++) {
@@ -262,15 +263,32 @@ export class Waves {
     let wave = this.waves[slot]
     if (wave) {
       // Prime opponent colours while retaining any visible rows.
-      const count = wave.mesh.geometry.instanceCount
-      wave.add(soldier, side)
-      wave.mesh.geometry.instanceCount = count
+      const { mesh } = wave
+      const count = mesh.geometry.instanceCount
+      try {
+        wave.add(soldier, side)
+        // Joining mid-wave in Battery can populate every slot before
+        // staging ever sees a new batch. All waves share the depth program.
+        // Bind it once with zero instances so no live rows are drawn.
+        if (!this.depthPrimed) {
+          const proxy = new T.Mesh(mesh.geometry, mesh.material)
+          proxy.customDepthMaterial = mesh.customDepthMaterial
+          proxy.castShadow = true
+          proxy.frustumCulled = false
+          mesh.geometry.instanceCount = 0
+          stage.draw(proxy)
+          this.depthPrimed = true
+        }
+      } finally {
+        mesh.geometry.instanceCount = count
+      }
       return
     }
     this.waves[slot] = wave = new Wave(soldier, side)
     wave.add(soldier, side)
     wave.flush()
     stage.draw(wave.mesh)
+    this.depthPrimed = true
     wave.mesh.geometry.instanceCount = 0
     wave.mesh.visible = false
     this.scene.add(wave.mesh)
@@ -296,6 +314,7 @@ export class Waves {
   }
   dispose() {
     for (const wave of this.waves) wave?.dispose()
+    this.depthPrimed = false
     this.waves.length = 0
     this.rigs.clear()
   }

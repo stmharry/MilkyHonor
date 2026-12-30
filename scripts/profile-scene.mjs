@@ -107,11 +107,12 @@ function fight() {
   frame.time = 20
   frame.units = frame.roster.slice()
   const me = frame.roster[0]
+  const perTeam = frame.roster.length / 2
   frame.roster.forEach((u, i) => {
-    u.x = x + ((i % 5) - 2) * 3
-    u.z = z + (i < 5 ? 2 : -2)
+    u.x = x + ((i % perTeam) - Math.floor(perTeam / 2)) * 3
+    u.z = z + (i < perTeam ? 2 : -2)
     u.hp = Math.round(u.stats.hp * (u === me ? 0.14 : 0.82))
-    u.dir = { x: 0, z: i < 5 ? -1 : 1 }
+    u.dir = { x: 0, z: i < perTeam ? -1 : 1 }
     u.buffs = {}
   })
   const minions = []
@@ -132,7 +133,7 @@ function fight() {
 }
 function pulse() {
   const { frame, me } = scene
-  const near = frame.roster[5]
+  const near = frame.roster[frame.roster.length / 2]
   frame.events = Array.from({ length: 8 }, (_, i) => {
     const heal = !!(i % 2)
     const target = heal ? me : near

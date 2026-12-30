@@ -149,11 +149,11 @@ async function run() {
         assert.equal(row.programs, 0, 'A tier switch linked a program')
         assert.equal(row.sameTarget, true)
         assert.equal(row.opaque, 1)
-        assert.equal(row.shadowDraws, row.quality === 'auto' ? 10 : 0)
+        assert.equal(row.shadowDraws, row.quality === 'auto' ? (map === 'duel' ? 2 : 10) : 0)
       }
       await page.close()
     }
-    for (const map of ['classic', 'aram']) {
+    for (const map of ['classic', 'aram', 'duel']) {
       await checkSwitches(map, 'auto')
       await checkSwitches(map, 'battery')
     }

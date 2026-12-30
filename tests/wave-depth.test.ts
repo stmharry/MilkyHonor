@@ -58,6 +58,41 @@ test('each minion casts a reduced articulated shadow and restores the exact colo
   }
 })
 
+test('warm-up after a live Battery wave primes depth without drawing or losing existing rows', () => {
+  const scene = new T.Scene()
+  const waves = new Waves(scene)
+  const piece = makePiece('melee', 0, 0)
+  for (let i = 0; i < 3; i++) waves.add(0, piece.mesh, 0)
+  assert.equal(waves.end(), 1)
+  const batch = scene.children[0] as Batch
+  const rows = batch.geometry.getAttribute('soldier').array
+  const original = rows.slice(0, 12)
+  let calls = 0
+  const stage = {
+    draw(model: Batch) {
+      assert.notEqual(model, batch)
+      assert.equal(model.parent, null)
+      assert.equal(batch.parent, scene)
+      assert.equal(model.geometry, batch.geometry)
+      assert.equal(model.geometry.instanceCount, 0)
+      assert.equal(model.customDepthMaterial, batch.customDepthMaterial)
+      assert.equal(model.castShadow, true)
+      assert.equal(model.frustumCulled, false)
+      if (!calls++) throw new Error('interrupted warm-up')
+    },
+  } as unknown as UploadStage
+  assert.throws(() => waves.warm(stage, 0, piece.mesh, 0), /interrupted warm-up/)
+  assert.equal(batch.geometry.instanceCount, 3)
+  waves.warm(stage, 0, piece.mesh, 0)
+  waves.warm(stage, 0, piece.mesh, 0)
+  assert.equal(calls, 2)
+  assert.equal(batch.geometry.instanceCount, 3)
+  assert.deepEqual(rows.slice(0, 12), original)
+  assert.equal(batch.visible, true)
+  waves.dispose()
+  piece.dispose()
+})
+
 test('warm-up, growth and fog use one mesh, index buffer and shared pose table for both passes', () => {
   const scene = new T.Scene()
   const waves = new Waves(scene)
