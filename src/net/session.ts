@@ -3,7 +3,7 @@ import { arenas, constrain, waypoint } from '../sim/maps.ts'
 import { add, clamp, dir, dist, len, norm, pos } from '../sim/math.ts'
 import { gatePosition } from '../sim/rules.ts'
 import { isSocial } from '../sim/stickers.ts'
-import type { Arena, Frame, Input, Session, Unit, Vec } from '../sim/types.ts'
+import type { Action, Arena, Frame, Input, Session, Unit, Vec } from '../sim/types.ts'
 import { expand, type Delta } from './protocol.ts'
 import { RemoteMotion } from './interpolation.ts'
 import { Anticipation, type Attempt } from './anticipation.ts'
@@ -140,6 +140,10 @@ export class OnlineSession implements Session {
 
   private get order() {
     return this.pending.at(-1) ?? this.confirmed
+  }
+
+  get queued(): Action | undefined {
+    return this.reconnecting ? undefined : this.feedback.queued
   }
 
   receive(frame: Frame, ack: number, receivedAtMs = performance.now()) {
@@ -386,9 +390,7 @@ export class OnlineSession implements Session {
       this.portrait = { seq, id }
       this.me.state = { ...this.me.state, lock: id }
     }
-    const busy = this.drive?.motion?.duration && this.drive.age < this.drive.motion.duration
-    const wait = busy && action && ['skill', 'attack', 'last', 'push', 'recall'].includes(action.type)
-    const cue = action && !wait ? this.feedback.start(this.frame, this.me, action, seq) : undefined
+    const cue = action ? this.feedback.start(this.frame, this.me, action, seq) : undefined
     const recall = action?.type === 'recall' ? cue : undefined
     const aim = this.order.go && action?.type === 'attack' ? action.target : undefined
     const interrupt = recall ?? (this.order.go && cue?.event.type === 'attack' ? cue : undefined)
@@ -431,6 +433,7 @@ export class OnlineSession implements Session {
 
   beginReconnect() {
     this.reconnecting = true
+    this.feedback.cancelBuffer()
     this.inputLatency.reset()
     this.remote.reset()
     this.turns.reset()

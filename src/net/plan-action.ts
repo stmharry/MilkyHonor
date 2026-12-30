@@ -40,8 +40,19 @@ const effects = {
   },
 } satisfies Partial<Context>
 
-/** Run one order against the displayed seat. No Game, ticks, damage or delayed callbacks. */
 export function planAction(frame: Frame, me: Unit, action: Action, seq: number): ActionPlan | undefined {
+  const plan = planOrder(frame, me, action, seq)
+  return plan && 'event' in plan ? plan : undefined
+}
+
+/** Run one order against the displayed seat. No Game, ticks, damage or delayed callbacks. */
+export function planOrder(
+  frame: Frame,
+  me: Unit,
+  action: Action,
+  seq: number,
+  dashing = false,
+): ActionPlan | { queued: Action } | undefined {
   if (
     frame.winner !== null ||
     me.kind !== 'hero' ||
@@ -109,6 +120,7 @@ export function planAction(frame: Frame, me: Unit, action: Action, seq: number):
   // needed once gameplay effects are disconnected from the caster's context.
   const game = host as Game
   const combat: Combat = new Combat(game)
+  if (dashing) combat.dashing = (u) => u === self
   const orders = new Orders(game)
   combat.heal = ignore // Restore calls Combat directly.
   combat.damage = effects.damage // A cast can tag deferred damage with its source slot.
@@ -138,11 +150,13 @@ export function planAction(frame: Frame, me: Unit, action: Action, seq: number):
   }
 
   orders.input(self, { action })
+  const queued = orders.queued(self)
+  if (queued) return { queued }
   // Attack orders can instead initiate a chase. Apply the tick's stricter
   // reach check before giving feedback, without resolving an actual hit.
   const victim = host.get(orders.order(self).aim)
   if (victim) {
-    if (me.attackCd > 0 || me.stats.ad <= 0 || dist(me, victim) > attackReach(me, victim)) return
+    if (dashing || me.attackCd > 0 || me.stats.ad <= 0 || dist(me, victim) > attackReach(me, victim)) return
     host.event('attack', self, self, { tag: me.hero, target: victim.id, to: pos(victim) })
   }
   if (!event) return
