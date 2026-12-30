@@ -2,6 +2,7 @@ import { MsEdgeTTS, OUTPUT_FORMAT, type ProsodyOptions } from 'msedge-tts'
 import { isMood, isSpeaker, plainLine, type Mood, type Speaker } from '../src/broadcast/voice-line.ts'
 import { FishAudio, FishResponseError } from './fish.ts'
 import { FishBudgetExceeded } from './fish-budget.ts'
+import { LiveTake, opusKey, replay, validTake, type Listener } from './live-take.ts'
 import { ClipStore } from './clip-store.ts'
 import { speechDirectory, voiceLabel } from './env.ts'
 import { validFishMp3 } from './fish-mp3.ts'
@@ -94,6 +95,14 @@ const edge: Engine = async (voice, text, signal, options) => {
 
 class SpeechTimeout extends Error {}
 
+// Only use the ordinary HTTP Fish path if no live request was dispatched.
+// An ambiguous failure after dispatch must never buy the same text again.
+export class BufferedSpeech extends Error {
+  constructor(readonly code: 'mp3' | 'edge') {
+    super(code)
+  }
+}
+
 type FishFallback = FishBudgetExceeded['reason'] | 'auth' | 'quota' | 'timeout' | 'upstream' | 'invalid-mp3'
 const nextWarning = new Map<FishFallback, number>()
 
@@ -138,6 +147,8 @@ async function bounded<T>(ms: number, run: (signal: AbortSignal) => Promise<T>):
 export class SpeechCache {
   private clips = new Map<string, Clip>()
   private pending = new Map<string, Promise<Clip>>()
+  private streams = new Map<string, LiveTake>()
+  private writes = new Set<Promise<void>>()
   private size = 0
   private retryTaiwan = { lead: 0, cohost: 0 }
   private nextPitch: Partial<Record<Mood, number>> = {}
@@ -190,6 +201,7 @@ export class SpeechCache {
   }
 
   private save(key: string, clip: Clip) {
+    this.size -= this.clips.get(key)?.bytes.length ?? 0
     this.size += clip.bytes.length
     this.clips.set(key, clip)
     while (this.clips.size > this.limit || this.size > this.capacity) {
@@ -214,7 +226,9 @@ export class SpeechCache {
 
   private cachedEdge(line: Line) {
     const alternate = alternateVoice(line)
-    return this.cached(this.key(line, edgeVoice(line))) ?? (alternate && this.cached(this.key(line, alternate)))
+    return (
+      this.cached(this.key(line, edgeVoice(line))) ?? (alternate && this.cached(this.key(line, alternate)))
+    )
   }
 
   private async synthesize(line: Line, key: string, identity: string, fish?: FishAudio) {
@@ -222,6 +236,9 @@ export class SpeechCache {
       const clip = await this.restore(key, identity)
       if (clip) return clip
     }
+    // An Opus-only cache from a previous host cannot be sent as audio/mpeg.
+    // A legacy viewer can use Edge without a second paid synthesis.
+    if (fish?.supportsLive && (await this.disk?.has(opusKey(key)))) fish = undefined
     const start = performance.now()
     let remaining = this.deadline
     if (fish?.ready) {
@@ -264,11 +281,108 @@ export class SpeechCache {
     return this.requestEdge(line, alternate, Math.max(1, remaining - (performance.now() - started)))
   }
 
-  say(line: Line): Promise<Clip> {
+  private provider(line: Line) {
+    return line.speaker === 'cohost' && !this.fish?.hasCohost(line.lang) ? undefined : this.fish
+  }
+
+  async live(line: Line, signal: AbortSignal, sink: Listener): Promise<void> {
+    signal.throwIfAborted()
+    const fish = this.provider(line)
+    if (!fish?.supportsLive) throw new BufferedSpeech('mp3')
+    const identity = fish.identity(line.lang, line.mood, line.text, line.speaker)
+    const key = this.key(line, identity)
+    const recordKey = opusKey(key)
+    const hit = this.cached(recordKey)
+    if (hit) return replay(hit.bytes, hit.voice, sink, signal)
+    const current = this.streams.get(key)
+    if (current) return current.subscribe(signal, sink)
+    // A legacy TV may already have paid for this line. Reuse its MP3 job.
+    if (this.pending.has(key) || this.clips.has(key)) throw new BufferedSpeech('mp3')
+    if (this.streams.size + this.pending.size >= 6) throw new BufferedSpeech('edge')
+    const take = new LiveTake(voiceLabel(identity))
+    this.streams.set(key, take)
+    take.signal.addEventListener('abort', () => this.streams.delete(key), { once: true })
+    const subscribed = take.subscribe(signal, sink)
+    void this.produce(line, key, take, fish).catch((error) => {
+      if (take.signal.aborted) return
+      if (!(error instanceof BufferedSpeech)) {
+        warnFishFallback(error)
+        if (!(error instanceof FishBudgetExceeded)) fish.unavailable()
+      }
+      take.finish(error instanceof BufferedSpeech ? error : new BufferedSpeech('edge'))
+    })
+    return subscribed
+  }
+
+  private async produce(line: Line, key: string, take: LiveTake, fish: FishAudio) {
+    const recordKey = opusKey(key)
+    if (this.disk) {
+      const bytes = await this.disk.snapshot(recordKey, (bytes) => validTake(recordKey, bytes))
+      take.signal.throwIfAborted()
+      if (bytes) {
+        this.save(recordKey, { voice: take.voice, bytes })
+        return take.cached(bytes)
+      }
+      if (await this.disk.has(key)) throw new BufferedSpeech('mp3')
+    }
+    take.signal.throwIfAborted()
+    if (!fish.ready) throw new BufferedSpeech('edge')
+    // Bound both time to first packet and gaps. Synthesis may outlast the
+    // startup deadline as long as audio is arriving for the listening TVs.
+    const timeout = new AbortController()
+    const signal = AbortSignal.any([timeout.signal, take.signal])
+    const expire = () => timeout.abort(new SpeechTimeout())
+    const idle = setTimeout(expire, fish.timeout)
+    const total = setTimeout(expire, 75_000)
+    try {
+      await fish.stream(
+        line.lang,
+        line.text,
+        signal,
+        line.mood ?? 'calm',
+        line.speaker ?? 'lead',
+        (bytes, skip) => {
+          signal.throwIfAborted()
+          idle.refresh()
+          take.append(bytes, skip)
+        },
+      )
+      signal.throwIfAborted()
+    } catch (error) {
+      throw timeout.signal.aborted ? timeout.signal.reason : error
+    } finally {
+      clearTimeout(idle)
+      clearTimeout(total)
+    }
+    const bytes = take.record(recordKey)
+    take.finish()
+    this.save(recordKey, { voice: take.voice, bytes })
+    // Resolve all subscribers before touching disk. A slow or unavailable
+    // volume may lose a persistence opportunity, never a spoken line.
+    const disk = this.disk
+    if (disk && this.writes.size < 24) {
+      const write = new Promise<void>((resolve) => setImmediate(resolve))
+        .then(() => disk.write(recordKey, bytes))
+        .catch(() => {})
+        .finally(() => this.writes.delete(write))
+      this.writes.add(write)
+    }
+  }
+
+  closeIdle() {
+    this.fish?.closeIdle()
+  }
+
+  async flush() {
+    this.closeIdle()
+    await Promise.all(this.writes)
+  }
+
+  say(line: Line, edgeOnly = false): Promise<Clip> {
     // An existing host may only have a Fish anchor. Give its new analyst
     // a distinct voice. Explicitly assigning the same ID still opts into
     // sequential single-voice delivery, even across a cache restart.
-    const fish = line.speaker === 'cohost' && !this.fish?.hasCohost(line.lang) ? undefined : this.fish
+    const fish = edgeOnly ? undefined : this.provider(line)
     const identity = fish?.identity(line.lang, line.mood, line.text, line.speaker) ?? edgeVoice(line)
     const key = this.key(line, identity)
     // Cache hits remain usable during provider backoff. Only read an Edge
@@ -278,7 +392,8 @@ export class SpeechCache {
     if (cached) return Promise.resolve(cached)
     const current = this.pending.get(key)
     if (current) return current
-    if (this.pending.size >= 6) return Promise.reject(Error('Busy'))
+    if (fish && (this.streams.has(key) || this.clips.has(opusKey(key)))) return this.say(line, true)
+    if (this.pending.size + this.streams.size >= 6) return Promise.reject(Error('Busy'))
     // One slot covers the full fallback chain, including the gap between
     // providers. Multiple TVs watching the same play share the same request.
     const job = this.synthesize(line, key, identity, fish).finally(() => this.pending.delete(key))

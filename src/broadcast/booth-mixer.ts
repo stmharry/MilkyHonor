@@ -1,5 +1,5 @@
 import type { Mood, Speaker } from './types.ts'
-import type { Take } from './voice-buffer.ts'
+import { duration, type Take } from './voice-buffer.ts'
 
 function disconnect(node?: AudioNode) {
   try {
@@ -10,7 +10,7 @@ function disconnect(node?: AudioNode) {
 }
 
 export interface Track {
-  source: AudioBufferSourceNode
+  source?: AudioBufferSourceNode
   gain?: GainNode
   speaker: Speaker
   take: Take
@@ -24,15 +24,15 @@ const quiet = (mood?: Mood) => mood === 'analytic' || mood === 'calm' || mood ==
 // With no clear decay (or no PCM access), use a short, fixed pickup.
 function pickupTime(first: Track) {
   const buffer = first.take.decoded
-  const earliest = Math.max(first.start + buffer.duration * 0.7, first.end - 0.34)
+  const earliest = Math.max(first.start + duration(first.take) * 0.7, first.end - 0.34)
   if (earliest > first.end - 0.16) return
   let samples
   try {
-    samples = buffer.getChannelData?.(0)
+    samples = buffer?.getChannelData?.(0)
   } catch {
     /* The decoder may expose duration alone. */
   }
-  if (samples && buffer.sampleRate) {
+  if (samples && buffer?.sampleRate) {
     const size = Math.round(buffer.sampleRate * 0.02)
     let peak = 0
     for (let left = 26; left >= 8; left--) {
@@ -52,6 +52,7 @@ function pickupTime(first: Track) {
 export class BoothMixer {
   private tracks = new Set<Track>()
   private nodes: AudioNode[] = []
+  private fadingUntil = 0
   private channels: Record<Speaker, AudioNode>
 
   constructor(private audio: AudioContext) {
@@ -88,15 +89,24 @@ export class BoothMixer {
 
   private release(track: Track, stop: boolean) {
     if (!this.tracks.delete(track)) return
-    track.source.onended = null
-    if (stop) {
-      try {
-        track.source.stop()
-      } catch {
-        /* Already ended. */
-      }
+    if (track.take.live && stop) {
+      // Keep the output path connected until the worklet completes its 15 ms
+      // envelope. Its drain callback can no longer advance a replacement turn.
+      this.fadingUntil = performance.now() + 40
+      track.take.live.stop()
+      return
     }
-    disconnect(track.source)
+    if (track.source) {
+      track.source.onended = null
+      if (stop) {
+        try {
+          track.source.stop()
+        } catch {
+          /* Already ended. */
+        }
+      }
+      disconnect(track.source)
+    }
     disconnect(track.gain)
   }
 
@@ -104,9 +114,24 @@ export class BoothMixer {
     for (const track of this.tracks) this.release(track, true)
   }
 
-  dispose() {
+  dispose(done: () => void) {
     this.clear()
-    for (const node of this.nodes) disconnect(node)
+    const release = () => {
+      for (const node of this.nodes) disconnect(node)
+      done()
+    }
+    const remaining = this.fadingUntil - performance.now()
+    if (remaining > 0 && this.audio.state === 'running') setTimeout(release, remaining)
+    else release()
+  }
+
+  watermark() {
+    const samples = { lead: 0, cohost: 0 }
+    for (const track of this.tracks) {
+      if (track.take.live) samples[track.speaker] += track.take.live.bufferedSamples
+    }
+    const reading = (samples: number) => ({ samples, ms: samples / 48 })
+    return { lead: reading(samples.lead), cohost: reading(samples.cohost) }
   }
 
   // All three kinds of overlap pass through this check, including a reaction
@@ -118,19 +143,13 @@ export class BoothMixer {
     start = this.audio.currentTime,
     volume = 1,
   ) {
-    const end = start + take.decoded.duration
+    const end = start + duration(take)
     for (const other of this.tracks) {
       if (start >= other.end || end <= other.start) continue
       if (!take.voice || !other.take.voice || take.voice === other.take.voice || speaker === other.speaker)
         return
     }
-    let source: AudioBufferSourceNode
-    try {
-      source = this.audio.createBufferSource()
-    } catch {
-      return
-    }
-    const track: Track = { source, speaker, take, start, end }
+    const track: Track = { speaker, take, start, end }
     this.tracks.add(track)
     try {
       const gain = this.audio.createGain?.()
@@ -139,17 +158,33 @@ export class BoothMixer {
         gain.gain.value = volume
         gain.connect(this.channels[speaker])
       }
-      source.buffer = take.decoded
-      source.connect(gain ?? this.channels[speaker])
-      source.onended = () => {
-        if (!this.tracks.has(track)) return
+      const drain = () => {
+        if (!this.tracks.has(track)) return disconnect(track.gain)
         this.release(track, false)
         ended(track)
       }
-      source.start(start)
+      const output = gain ?? this.channels[speaker]
+      if (take.live) {
+        take.claim()
+        take.live.start(output, start, drain)
+        if (!Number.isFinite(end))
+          void take.live.lengthKnown.then(() => {
+            // Underruns postpone the actual tail. Count unplayed PCM from the
+            // audio clock, never from a wall-clock estimate of sentence length.
+            if (this.tracks.has(track) && !Number.isFinite(track.end)) {
+              track.end = Math.max(start, this.audio.currentTime) + take.live.remainingSamples / 48_000
+            }
+          })
+      } else {
+        const source = (track.source = this.audio.createBufferSource())
+        source.buffer = take.decoded
+        source.connect(output)
+        source.onended = drain
+        source.start(start)
+      }
       return track
     } catch {
-      this.release(track, false)
+      this.release(track, true)
       return
     }
   }
@@ -169,7 +204,7 @@ export class BoothMixer {
     if (at === undefined) return
     const start = Math.max(at, this.audio.currentTime)
     // Never create an overlap too short to read, or a reply ending first.
-    if (first.end - start < 0.1599 || start + take.decoded.duration <= first.end) return
+    if (first.end - start < 0.1599 || start + duration(take) <= first.end) return
     const second = this.play(speaker, take, ended, start)
     if (second) {
       param.setValueAtTime(1, Math.max(this.audio.currentTime, first.end - 0.22))
@@ -179,10 +214,10 @@ export class BoothMixer {
   }
 
   reaction(first: Track, speaker: Speaker, take: Take) {
-    const duration = first.take.decoded.duration
-    if (!Number.isFinite(first.end) || !first.gain || duration < 1.8 || take.decoded.duration > 1.1) return
-    const start = Math.max(this.audio.currentTime, first.start + duration * 0.4)
-    if (start > first.start + duration * 0.65 || start + take.decoded.duration > first.end - 0.34) return
+    const length = duration(first.take)
+    if (!Number.isFinite(first.end) || !first.gain || length < 1.8 || duration(take) > 1.1) return
+    const start = Math.max(this.audio.currentTime, first.start + length * 0.4)
+    if (start > first.start + length * 0.65 || start + duration(take) > first.end - 0.34) return
     return this.play(speaker, take, () => {}, start, 0.72)
   }
 
@@ -199,12 +234,13 @@ export class BoothMixer {
     const now = this.audio.currentTime
     const param = first.gain?.gain
     if (
-      !first.source.stop ||
+      (!first.source?.stop && !first.take.live) ||
       !param?.linearRampToValueAtTime ||
       !param.setValueAtTime ||
       this.tracks.size !== 1 ||
       first.end - now < 0.4 ||
-      take.decoded.duration < 0.4
+      (first.take.live && first.take.live.bufferedSamples < 19_200) ||
+      duration(take) < 0.4
     )
       return
     const peak = this.play(speaker, take, ended, now)
@@ -213,7 +249,8 @@ export class BoothMixer {
     param.linearRampToValueAtTime(0.22, now + 0.12)
     param.linearRampToValueAtTime(0, now + 0.4)
     first.end = now + 0.4
-    first.source.stop(first.end)
+    if (first.take.live) first.take.live.stop(first.end)
+    else first.source!.stop(first.end)
     return peak
   }
 }

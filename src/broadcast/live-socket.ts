@@ -39,13 +39,20 @@ function startInfo(message: Record<string, unknown>): Start | undefined {
   const { provider, voice, preSkip, cached } = message
   if (
     Object.keys(message).length !== 9 ||
-    message.codec !== 'opus' || message.sampleRate !== 48000 || message.channels !== 1 ||
+    message.codec !== 'opus' ||
+    message.sampleRate !== 48000 ||
+    message.channels !== 1 ||
     (provider !== 'fish' && provider !== 'neural') ||
-    typeof voice !== 'string' || !/^(fish|edge):[a-f0-9]{24}$/.test(voice) ||
+    typeof voice !== 'string' ||
+    !/^(fish|edge):[a-f0-9]{24}$/.test(voice) ||
     voice.startsWith('fish:') !== (provider === 'fish') ||
-    typeof preSkip !== 'number' || !Number.isInteger(preSkip) || preSkip < 0 || preSkip >= 960 ||
+    typeof preSkip !== 'number' ||
+    !Number.isInteger(preSkip) ||
+    preSkip < 0 ||
+    preSkip >= 960 ||
     typeof cached !== 'boolean'
-  ) return
+  )
+    return
   return { voice, provider, preSkip, cached }
 }
 
@@ -60,8 +67,12 @@ function report(sink: Sink, edgeOnly: boolean) {
 function rejected(sink: Sink) {
   // Even a synchronous WebSocket constructor failure returns a usable cancel handle first.
   let cancelled = false
-  queueMicrotask(() => { if (!cancelled) report(sink, false) })
-  return () => { cancelled = true }
+  queueMicrotask(() => {
+    if (!cancelled) report(sink, false)
+  })
+  return () => {
+    cancelled = true
+  }
 }
 
 /** One lazy connection for the TV's foreground, prefetch and reaction lines. */
@@ -86,7 +97,11 @@ export class LiveSocket {
     clearTimeout(this.timer)
     if (ws) {
       ws.onopen = ws.onclose = ws.onerror = ws.onmessage = null
-      try { ws.close() } catch { /* Already detached. */ }
+      try {
+        ws.close()
+      } catch {
+        /* Already detached. */
+      }
     }
     // A fallback can synchronously queue a new line on a fresh connection.
     const old = this.pending
@@ -103,10 +118,16 @@ export class LiveSocket {
       this.pending.size >= maxPending ||
       (this.#socket && this.#socket.bufferedAmount > maxBuffered) ||
       (lang !== 'tw' && lang !== 'en' && lang !== 'cn') ||
-      !isMood(mood) || !isSpeaker(speaker) || typeof text !== 'string' || !plainLine(text)
-    ) return rejected(sink)
+      !isMood(mood) ||
+      !isSpeaker(speaker) ||
+      typeof text !== 'string' ||
+      !plainLine(text)
+    )
+      return rejected(sink)
 
-    do { this.nextId = (this.nextId + 1) >>> 0 || 1 } while (this.pending.has(this.nextId))
+    do {
+      this.nextId = (this.nextId + 1) >>> 0 || 1
+    } while (this.pending.has(this.nextId))
     const id = this.nextId
     const speak = JSON.stringify({ type: 'speak', id, lang, text, mood, speaker })
     const line: Pending = { id, speak, sink, started: false, packets: 0 }
@@ -121,7 +142,9 @@ export class LiveSocket {
       this.close()
       return rejected(sink)
     }
-    return () => { this.remove(line, true) }
+    return () => {
+      this.remove(line, true)
+    }
   }
 
   private connect() {
@@ -169,10 +192,13 @@ export class LiveSocket {
   // Check progress in batches instead of allocating a new timer for every packet.
   private watch(line: Pending, remaining = MAX_PACKETS * 20 + responseMs) {
     const count = line.packets
-    line.timer = setTimeout(() => {
-      if (line.packets === count || remaining <= responseMs) this.fail(line)
-      else this.watch(line, remaining - responseMs)
-    }, Math.min(responseMs, remaining))
+    line.timer = setTimeout(
+      () => {
+        if (line.packets === count || remaining <= responseMs) this.fail(line)
+        else this.watch(line, remaining - responseMs)
+      },
+      Math.min(responseMs, remaining),
+    )
   }
 
   private remove(line: Pending, cancel = false) {
@@ -226,7 +252,11 @@ export class LiveSocket {
       }
       if (message.type === 'end' && line.packets && Object.keys(message).length === 2) {
         this.remove(line)
-        try { line.sink.end() } catch { report(line.sink, true) }
+        try {
+          line.sink.end()
+        } catch {
+          report(line.sink, true)
+        }
         return
       }
     } catch {

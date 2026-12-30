@@ -12,6 +12,7 @@
 !public/**
 !server/
 !server/**/*.ts
+!server/LICENSE.opus
 !tests/
 !tests/**/*.ts
 !scripts/

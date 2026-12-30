@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.20.0 · 2026-12-30
+
+- 觀戰台支援即時語音串流，主播不用等整句生成就能開口。多台觀戰裝置共用同一次合成。
+- 靜音或換場時，語音會快速淡出。不支援串流的瀏覽器仍可播放 MP3。
+- TV casters can start speaking before the sentence finishes generating. TVs watching the same play share one synthesis.
+- Muting or changing feeds fades out the voice. Browsers without streaming support still play MP3.
+- 观战台支持实时语音流，主播不用等整句生成就能开口。多台观战设备共用同一次合成。
+- 静音或切换画面时，语音会快速淡出。不支持流式播放的浏览器仍可播放 MP3。
+
 ## 2.19.0 · 2026-12-30
 
 - 技能、召喚師技能、裝備主動技與治療可提前按。隊友頭像顯示大招狀態，點按即可通報冷卻。

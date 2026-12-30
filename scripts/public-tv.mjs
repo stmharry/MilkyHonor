@@ -11,6 +11,9 @@ import { itemList } from '../src/sim/items.ts'
 if (process.env.SITE || process.env.ROOM_SERVER) throw Error('Public TV test requires loopback')
 Object.assign(process.env, { MILKY_PUBLIC: '1', MILKY_HOSTS: '127.0.0.1', MILKY_HISTORY: 'off' })
 const { createHost } = await import('../server/http.ts')
+const { BufferedSpeech } = await import('../server/tts.ts')
+const { createOpus } = await import('../server/opus.ts')
+const stream = process.env.STREAM_TV === '1'
 const { playTest } = await import('./play-test.mjs')
 const bytes = readFileSync('public/voices/frog/select.mp3')
 let calls = 0
@@ -20,6 +23,23 @@ function makeHost() {
     (options) => new Game(options),
     new Set(itemList.map((item) => item.id)),
     {
+      async live(_, signal, sink) {
+        if (!stream) throw new BufferedSpeech('mp3')
+        calls++
+        const encoder = await createOpus((packet) => {
+          signal.throwIfAborted()
+          sink.packet(packet)
+        })
+        try {
+          sink.start('fish:' + 'b'.repeat(24), encoder.preSkip, false)
+          const pcm = Buffer.alloc(48000)
+          for (let i = 0; i < pcm.length; i += 2) pcm.writeInt16LE(Math.round(8000 * Math.sin(i / 17)), i)
+          encoder.write(pcm)
+          encoder.finish()
+        } finally {
+          encoder.dispose()
+        }
+      },
       async say() {
         calls++
         return { voice: 'fish:s3-pro', bytes }
@@ -41,9 +61,21 @@ await playTest(
     })
     let token
     const connections = []
+    let packets = 0
     page.on('websocket', (socket) => {
       connections.push(socket.url())
-      if (socket.url() !== ws) return
+      if (socket.url() !== ws) {
+        assert.equal(socket.url(), new URL('/tts/live', ws).href)
+        socket.on('framereceived', ({ payload }) => {
+          if (Buffer.isBuffer(payload)) {
+            assert.equal(payload.length, 94)
+            packets++
+          } else {
+            assert(!payload.includes(token))
+          }
+        })
+        return
+      }
       socket.once('framereceived', ({ payload }) => {
         const hello = decodeReply(payload)
         if (hello.type === 'hello') token = hello.ttsToken
@@ -82,16 +114,22 @@ await playTest(
       assert.equal(denied.status, 403)
       assert.equal(calls, 0)
 
-      const opening = page.waitForResponse(isSpeech, { timeout: 35000 })
+      const opening = stream ? undefined : page.waitForResponse(isSpeech, { timeout: 35000 })
       send('start')
-      const response = await opening
-      assert.equal(response.status(), 200)
-      const request = response.request()
-      assert.equal(await request.headerValue('origin'), origin)
-      assert.ok((await request.headerValue('x-tts-token')) === token, 'Missing TV token')
-      assert.ok(calls > 0)
+      if (opening) {
+        const response = await opening
+        assert.equal(response.status(), 200)
+        const request = response.request()
+        assert.equal(await request.headerValue('origin'), origin)
+        assert.ok((await request.headerValue('x-tts-token')) === token, 'Missing TV token')
+      }
       // The badge changes only after Web Audio decodes and starts the take.
-      await page.locator('[data-bc-voice][data-mode=fish]').waitFor()
+      await page.locator('[data-bc-voice][data-mode=fish]').waitFor({ timeout: 35000 })
+      assert.ok(calls > 0)
+      if (stream) {
+        assert(packets > 2)
+        assert.deepEqual(statuses, [])
+      }
       assert.ok(
         statuses.every((status) => status === 200),
         'Unexpected TV speech statuses ' + statuses,

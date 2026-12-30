@@ -18,6 +18,7 @@ import { allowedHost, allowedOrigin, clientIp, hostPolicy, pages, SpeechTokens }
 import { MatchHistory } from './history.ts'
 import { saveMatch } from './history-match.ts'
 import { HistoryFeeds } from './history-http.ts'
+import { LiveSockets, liveGrant } from './live-socket.ts'
 import { readLine, SpeechCache } from './tts.ts'
 import { maxSpeechBytes, readSpeechBody } from './speech-body.ts'
 import { Auth } from './auth.ts'
@@ -129,7 +130,7 @@ async function serve(
       res
         .writeHead(204, {
           'Access-Control-Allow-Methods': 'POST',
-          'Access-Control-Allow-Headers': 'Content-Type, X-TTS-Token',
+          'Access-Control-Allow-Headers': 'Content-Type, X-TTS-Token, X-TTS-Fallback',
           'Access-Control-Max-Age': '600',
         })
         .end()
@@ -159,7 +160,7 @@ async function serve(
     // A slow upload can outlive the disconnect grace period.
     if (policy.isPublic && !tokens.allows(token, ip, origin, performance.now())) return fail(403)
     try {
-      const { voice, bytes } = await speech.say(line)
+      const { voice, bytes } = await speech.say(line, req.headers['x-tts-fallback'] === 'edge')
       res
         .writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': bytes.length, 'X-Voice': voice })
         .end(bytes)
@@ -359,11 +360,14 @@ export function createHost(
     // Frequent small LAN frames should not wait in a zlib worker queue.
     perMessageDeflate: false,
   })
-  sockets.on('headers', (headers, req) => {
-    securityHeaders(req, (name, value) => headers.push(name + ': ' + value))
-  })
+  const live = new LiveSockets(speech, access.speech)
+  for (const listener of [sockets, live.server]) {
+    listener.on('headers', (headers, req) => {
+      securityHeaders(req, (name, value) => headers.push(name + ': ' + value))
+    })
+  }
   const clients = new Map<WebSocket, { pong: boolean; active: number; peer: Peer }>()
-  const hosts = new Map<string, { seen: number; active: number; open: Bucket; joins: Bucket }>()
+  const hosts = new Map<string, { seen: number; active: number; speech: number; open: Bucket; joins: Bucket }>()
   server.on('upgrade', async (req, socket, head) => {
     socket.on('error', () => socket.destroy())
     const reject = (status: string) => {
@@ -371,21 +375,42 @@ export function createHost(
       securityHeaders(req, (name, value) => lines.push(name + ': ' + value))
       socket.end(lines.join('\r\n') + '\r\n\r\n')
     }
-    if (req.url !== '/ws' || !allowedOrigin(req.headers.origin, req.headers.host, policy)) {
+    const streaming = req.url === '/tts/live'
+    if ((!streaming && req.url !== '/ws') || !allowedOrigin(req.headers.origin, req.headers.host, policy)) {
       reject('403 Forbidden')
       return
     }
     const ip = clientIp(req, policy.fly)
     const now = performance.now()
-    if (clients.size >= 128 || (!hosts.has(ip) && hosts.size >= 2048)) {
+    if (clients.size + live.size >= 128 || (!hosts.has(ip) && hosts.size >= 2048)) {
       reject('503 Service Unavailable')
       return
     }
-    const host = hosts.get(ip) ?? { seen: now, active: 0, open: new Bucket(40, 4), joins: new Bucket(24, 1) }
+    const host = hosts.get(ip) ?? { seen: now, active: 0, speech: 0, open: new Bucket(40, 4), joins: new Bucket(24, 1) }
     host.seen = now
     hosts.set(ip, host)
     if (host.active >= 16 || !host.open.take(now)) {
       reject('429 Too Many Requests')
+      return
+    }
+    if (streaming) {
+      const grant = liveGrant(req.headers['sec-websocket-protocol'])
+      const origin = req.headers.origin
+      if (grant === false) return reject('403 Forbidden')
+      const authorized = () => !policy.isPublic || access.tokens.allows(grant, ip, origin, performance.now())
+      if (!authorized()) return reject('403 Forbidden')
+      if (host.speech >= 4 || live.size >= 32) return reject('429 Too Many Requests')
+      req.socket.setNoDelay(true)
+      live.server.handleUpgrade(req, socket, head, (ws) => {
+        host.active++
+        host.speech++
+        ws.on('close', () => {
+          host.speech--
+          host.active--
+          host.seen = performance.now()
+        })
+        live.attach(ws, ip, authorized)
+      })
       return
     }
     const identity = auth.socket(req)
@@ -397,7 +422,7 @@ export function createHost(
         return reject('503 Service Unavailable')
       }
       if (socket.destroyed) return
-      if (clients.size >= 128 || host.active >= 16) return reject('503 Service Unavailable')
+      if (clients.size + live.size >= 128 || host.active >= 16) return reject('503 Service Unavailable')
     }
     req.socket.setNoDelay(true)
     sockets.handleUpgrade(req, socket, head, (ws) => {
@@ -523,6 +548,7 @@ export function createHost(
 
   const heartbeat = setInterval(() => {
     const now = performance.now()
+    live.heartbeat(now)
     access.tokens.prune(now)
     access.auth.prune(now)
     access.feeds.prune(now)
@@ -554,11 +580,12 @@ export function createHost(
     diagnostics: () => ({ ...rooms.diagnostics(), ...ticks.diagnostics() }),
     close: async () => {
       await new Promise<void>((done) => {
+        live.close()
         for (const ws of clients.keys()) ws.terminate()
         server.close(() => done())
         server.closeAllConnections()
       })
-      await Promise.all([history.flush(), online.flush()])
+      await Promise.all([history.flush(), online.flush(), speech.flush?.()])
     },
   }
 }

@@ -1,6 +1,6 @@
+import { MAX_PACKETS, SAMPLES_PER_PACKET as packetSamples } from './live-packet.ts'
+
 const rate = 48000
-const packetSamples = 960
-const packetLimit = 3750
 const prebuffer = 2 * packetSamples
 const highWater = 3 * rate
 const lowWater = 2 * rate
@@ -35,7 +35,16 @@ export class LiveOutput {
   static prepare(audio: AudioContext): Promise<boolean> {
     if (audio.state === 'closed') return Promise.resolve(false)
     let result = prepared.get(audio)
-    if (!result) prepared.set(audio, (result = register(audio)))
+    if (!result) {
+      result = new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), 950)
+        void register(audio).then((ok) => {
+          clearTimeout(timer)
+          resolve(ok)
+        })
+      })
+      prepared.set(audio, result)
+    }
     return result
   }
 
@@ -48,6 +57,10 @@ export class LiveOutput {
     }
   })
   onSealed?: () => void
+  private sized!: () => void
+  readonly lengthKnown = new Promise<void>((resolve) => {
+    this.sized = resolve
+  })
   private node?: AudioWorkletNode
   private decoder?: AudioDecoder
   private pending: EncodedAudioChunk[] = []
@@ -71,7 +84,13 @@ export class LiveOutput {
     void this.ready.catch(() => {})
     this.submitted = -preSkip
     try {
-      if (!Number.isSafeInteger(preSkip) || preSkip < 0 || audio.state === 'closed') throw Error()
+      if (
+        !Number.isSafeInteger(preSkip) ||
+        preSkip < 0 ||
+        preSkip >= packetSamples ||
+        audio.state === 'closed'
+      )
+        throw Error()
       const node = (this.node = new window.AudioWorkletNode(audio, 'booth-pcm-v1', {
         numberOfInputs: 0,
         outputChannelCount: [1],
@@ -101,13 +120,23 @@ export class LiveOutput {
     return this.sealed ? this.decoded / rate : Infinity
   }
 
+  // The server's final packet count also sizes a long, prefetched reply
+  // whose decoder is waiting for ring space until playback begins.
+  get playLength() {
+    return this.eof ? (this.submitted + this.pending.length * packetSamples) / rate : Infinity
+  }
+
+  get remainingSamples() {
+    return this.released ? 0 : this.submitted + this.pending.length * packetSamples - this.played
+  }
+
   get bufferedSamples() {
     return this.released ? 0 : this.decoded - this.played
   }
 
   packet(bytes: Uint8Array) {
     if (!this.decoder || this.eof) return
-    if (this.packets === packetLimit) return this.fail()
+    if (this.packets === MAX_PACKETS) return this.fail()
     try {
       const chunk = new window.EncodedAudioChunk({
         type: 'key',
@@ -125,6 +154,7 @@ export class LiveOutput {
   finish() {
     if (!this.decoder || this.eof) return
     this.eof = true
+    this.sized()
     this.pump()
   }
 
@@ -196,9 +226,11 @@ export class LiveOutput {
   }
 
   stop(at?: number) {
-    if (this.released || this.stopping) return
-    this.stopping = true
-    this.cancel()
+    if (this.released || (this.stopping && at !== undefined)) return
+    if (!this.stopping) {
+      this.stopping = true
+      this.cancel()
+    }
     if (this.audio.state !== 'running' || this.startTime > this.audio.currentTime) return this.release()
     try {
       this.node!.port.postMessage({ stop: at !== undefined && at > this.audio.currentTime ? at : undefined })
@@ -234,6 +266,7 @@ export class LiveOutput {
   private release() {
     if (this.released) return
     this.released = true
+    this.sized()
     this.settle?.(Error('Live take unavailable'))
     if (!this.stopping && !this.sealed) this.cancel()
     this.audio.removeEventListener?.('statechange', this.stateChanged)

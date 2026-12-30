@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import { RequestLimits } from '../server/limits.ts'
+import { LiveSockets } from '../server/live-socket.ts'
 import { test, type TestContext } from 'node:test'
 import { WebSocket } from 'ws'
 import { hostPolicy } from '../server/access.ts'
@@ -110,6 +112,42 @@ test('live speech binds the public greeting to a watching TV, origin and IP and 
   })
   await response.arrayBuffer()
   assert.equal(response.status, 429)
+  tv.send(encodeCommand({ type: 'leave' }))
+  const ack = wait(tv, 'pong')
+  tv.ping()
+  await ack
+  // A previously authorized, still-open socket cannot speak after leaving.
+  const closed = wait(ws, 'close')
+  ws.send(JSON.stringify({ ...speak, id: 13 }))
+  await closed
+})
+
+test('an overflowing viewer releases its provider instead of growing a backlog', async () => {
+  const speech = new SpeechCache(async () => assert.fail('no HTTP'))
+  const peer = Object.assign(new EventEmitter(), {
+    readyState: WebSocket.OPEN,
+    bufferedAmount: 0,
+    send(value: unknown) {
+      assert.equal(typeof value, 'string')
+      this.bufferedAmount = 128 * 1024 - 93
+    },
+    terminate() {
+      peer.emit('close')
+    },
+  })
+  let subscriber: AbortSignal | undefined
+  speech.live = async (_, signal, sink) => {
+    subscriber = signal
+    sink.start('fish:' + 'd'.repeat(24), 312, false)
+    sink.packet(Buffer.alloc(90))
+  }
+  const hub = new LiveSockets(speech, new RequestLimits(2, 1))
+  hub.attach(peer as unknown as WebSocket, ip, () => true)
+  peer.emit('message', Buffer.from(JSON.stringify(speak)), false)
+  await Promise.resolve()
+  assert(subscriber?.aborted)
+  assert.equal(hub.size, 0)
+  hub.close()
 })
 
 test('LAN live speech requires exact path, allowed origin and protocol but no token', async (t) => {

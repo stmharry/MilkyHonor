@@ -257,7 +257,17 @@ The automatic playlists have independent session cursors. A saved track ID locks
 
 Fish Audio uses `s3-pro` by default. Only the outgoing Fish text passes through the OpenCC `tw2s` character-form converter and spacing pass, before the host prepends a delivery tag. The original line selects the voice, identifies the call and stays intact on screen and for Edge fallback. The Fish cache namespace includes the model and a revision for the changed preprocessing and sampling settings. The bundled host includes the converter and dictionary notices, so the same path works on a Mac without installing dictionaries.
 
-TV speech may prepare one stable next call near the end of the current recording. It only uses events already delivered on the selected feed, including in delayed mode. The active line keeps the speaker until it finishes. Each TV keeps at most 12 decoded lines and 4 MiB for its current server and language. A Fish line expires after three minutes, a fallback after 15 seconds. Muting clears this memory. The host has a separate private disk cache.
+### Live TV speech
+
+A capable TV offers `mh-tts-v1` on `/tts/live` and the public spectator grant in a second `tts.<grant>` subprotocol. The host checks the origin, IP and audience grant on upgrade and verifies the grant and shared speech quota on every line. Match protocol v19 is unchanged.
+
+1. Send JSON `{type: "speak", id, lang, text, mood, speaker}` with a positive uint32 ID unique among pending lines. `{type: "cancel", id}` detaches that TV. The last listener cancels the provider immediately.
+2. The host requests 24 kHz mono signed little-endian PCM from [Fish live synthesis](https://docs.fish.audio/api-reference/endpoint/websocket/tts-live) and encodes it incrementally with bundled libopus WASM. It reuses up to two connections for 15 seconds after a clean finish. Only text dispatch consumes a call and its actual UTF-8 byte count.
+3. A JSON `start` returns the ID, opaque voice, provider, cache flag, `codec: "opus"`, `sampleRate: 48000`, `channels: 1` and `preSkip` in samples. Each binary frame contains a four-byte big-endian ID and one 90-byte mono Opus packet covering 960 samples. At 50 packets per second this costs 4,800 bytes/s with WebSocket framing, plus JSON controls and network overhead. The host terminates a line with JSON `end` or `error` for its ID.
+4. The server shares an in-flight prefix and all subsequent packets. It stores only complete streams under a separate cache key, returns the result before disk writes and checks the record digest, packet framing and length on restore. An existing Fish MP3 or an unsupported live provider routes back to HTTP. After a possibly billed dispatch the TV requests Edge via `X-TTS-Fallback: edge` if playback has yet to start. An interrupted audible line fades and never replays its prefix.
+5. WebCodecs decodes raw packets. The same-origin worklet tracks playback in 48 kHz samples across device rates. Each ring starts after 40–60 ms of decoded audio, holds at most three seconds and fades for 15 ms on cancel. Longer clips wait in compressed form. `CommentarySpeech.watermark` reports unplayed decoded samples and milliseconds per caster. A turn ends when the audio drains. Network completion alone cannot advance the floor.
+
+TV speech may prepare one stable next call near the end of the current recording. It only uses events already delivered on the selected feed, including in delayed mode. The active line keeps the speaker until it finishes. For MP3, each TV keeps at most 12 decoded lines and 4 MiB for its current server and language. A Fish line expires after three minutes, a fallback after 15 seconds. Muting clears this memory. The host has a separate private disk cache.
 
 ### Hero recordings
 

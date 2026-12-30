@@ -1,5 +1,5 @@
 import { BoothMixer, type Track } from './booth-mixer.ts'
-import { VoiceBuffer, type Take } from './voice-buffer.ts'
+import { duration, VoiceBuffer, type Take } from './voice-buffer.ts'
 import type { Lang } from '../sim/types.ts'
 import type { Callout, Mood, Speaker, VoiceTurn } from './types.ts'
 import { plainLine } from './voice-line.ts'
@@ -189,6 +189,12 @@ export class CommentarySpeech {
     if (line) return { id: line.id, speaker: line.speaker ?? 'lead', index: line.index }
   }
 
+  // Unplayed Opus samples on the 48 kHz stream clock, separately for each
+  // on-air or scheduled caster. Playback stays authoritative across stalls.
+  get watermark() {
+    return this.mixer?.watermark() ?? { lead: { samples: 0, ms: 0 }, cohost: { samples: 0, ms: 0 } }
+  }
+
   get available() {
     return !!(this.engine || this.synth)
   }
@@ -310,13 +316,17 @@ export class CommentarySpeech {
     this.enabled = enabled && this.available
     if (!this.enabled) {
       this.silence()
-      this.mixer?.dispose()
+      const mixer = this.mixer
       this.mixer = undefined
       const audio = this.audio
       this.removeUnlock()
       if (audio) audio.removeEventListener?.('statechange', this.monitor)
       this.audio = undefined
-      if (audio) void audio.close?.()?.catch(() => {})
+      const close = () => {
+        void audio?.close?.()?.catch(() => {})
+      }
+      if (mixer) mixer.dispose(close)
+      else close()
       return
     }
     // Unlock Web Audio in the button's activation handler (especially iOS).
@@ -324,6 +334,7 @@ export class CommentarySpeech {
       try {
         const audio = (this.audio = new this.engine())
         this.mixer = new BoothMixer(audio)
+        this.clips?.prepare(audio)
         audio.addEventListener?.('statechange', this.monitor)
         void this.resume(audio)
         if (typeof audio.createBuffer === 'function') {
@@ -380,7 +391,8 @@ export class CommentarySpeech {
       (next.speaker ?? 'lead') !== source.speaker &&
       remaining >= 400
     ) {
-      void this.warm(next).then((take) => {
+      void this.warm(next).then(async (take) => {
+        if (take?.live) await take.live.lengthKnown
         if (
           !take ||
           current.rank >= 3 ||
@@ -400,7 +412,12 @@ export class CommentarySpeech {
       })
       return
     }
-    if (this.warmed || !(remaining > 220 && fresh(next, performance.now() + remaining + breathMs))) return
+    if (
+      !Number.isFinite(remaining) ||
+      this.warmed ||
+      !(remaining > 220 && fresh(next, performance.now() + remaining + breathMs))
+    )
+      return
     clearTimeout(this.prepareAt)
     this.prepareAt = setTimeout(
       () => {
@@ -425,26 +442,46 @@ export class CommentarySpeech {
     this.provider = source.take.fish ? 'fish' : 'neural'
     this.warmed = false
     const { reply, current } = this
+    const tail = source.take.live?.lengthKnown
     if (reply) {
-      void this.warm(reply).then((take) => {
+      void this.warm(reply).then(async (take) => {
+        if (tail) await tail
+        if (take?.live) await take.live.lengthKnown
         if (!take || this.source !== source || this.reply !== reply) return
         this.pickup = this.mixer!.pickup(source, current?.mood, reply.speaker!, reply.mood, take, this.ended)
       })
     } else this.prepareNext()
+    if (tail && !Number.isFinite(source.end))
+      void tail.then(() => {
+        if (this.source === source && !this.ahead) this.prepareNext()
+      })
     const reaction = current?.reaction
-    if (
-      reaction &&
-      reaction.speaker !== source.speaker &&
-      source.take.decoded.duration >= 1.8 &&
-      source.take.voice
-    ) {
+    if (reaction && reaction.speaker !== source.speaker && source.take.voice) {
       const controller = (this.reaction = new AbortController())
-      void this.clips!.get(reaction, controller.signal, this.audio!)
-        .then((take) => {
-          if (this.source === source && !controller.signal.aborted)
-            this.mixer!.reaction(source, reaction.speaker, take)
-        })
-        .catch(() => {}) // Reactions are optional and never use Web Speech.
+      void this.react(source, reaction, controller.signal)
+    }
+  }
+
+  private async react(source: Track, reaction: VoiceTurn, signal: AbortSignal) {
+    try {
+      // Skip optional synthesis if the line is too short or we already
+      // passed the window for a natural interjection.
+      if (source.take.live) await source.take.live.lengthKnown
+      const length = duration(source.take)
+      if (
+        signal.aborted ||
+        this.source !== source ||
+        length < 1.8 ||
+        this.audio!.currentTime > source.start + length * 0.65
+      )
+        return
+      const take = await this.clips!.get(reaction, signal, this.audio!)
+      if (take.live) await take.live.lengthKnown
+      if (this.source === source && !signal.aborted && this.mixer!.reaction(source, reaction.speaker, take))
+        return
+      take.live?.stop()
+    } catch {
+      // Reactions are optional and never use Web Speech.
     }
   }
 
@@ -533,19 +570,26 @@ export class CommentarySpeech {
     }
   }
 
-  private async neural(line: Line, generation: number, audio: AudioContext) {
+  private async neural(line: Line, generation: number, audio: AudioContext, edgeOnly = false) {
     const warm = this.ahead?.line === line ? this.ahead : undefined
     if (warm) this.ahead = undefined
     else this.dropAhead()
     const controller = (this.controller = warm?.controller ?? new AbortController())
     // This deadline covers both a stalled fetch and a stalled audio decoder.
-    this.deadline = setTimeout(() => {
-      if (generation !== this.generation) return
-      controller.abort()
-      this.system(line, generation)
-    }, audioDeadline)
+    const resetDeadline = () => {
+      if (generation !== this.generation || controller.signal.aborted) return
+      clearTimeout(this.deadline)
+      this.deadline = setTimeout(() => {
+        if (generation !== this.generation) return
+        controller.abort()
+        this.system(line, generation)
+      }, audioDeadline)
+    }
+    resetDeadline()
     try {
-      const result = warm ? await warm.take : await this.clips!.get(line, controller.signal, audio)
+      const result = warm
+        ? await warm.take
+        : await this.clips!.get(line, controller.signal, audio, resetDeadline, edgeOnly)
       if (controller.signal.aborted || this.generation !== generation) return
       if (!result) throw Error()
       clearTimeout(this.deadline)
@@ -553,13 +597,21 @@ export class CommentarySpeech {
       const play = () => {
         if (!this.enabled || this.audio !== audio || this.generation !== generation) return
         if (blocked && !fresh(line, performance.now())) {
+          result.live?.stop()
           this.reply = undefined
           return this.finish(generation)
         }
         const source = this.mixer!.play(line.speaker ?? 'lead', result, this.ended)
         if (source) this.playingTake(source)
-        else if (audio.state === 'running' || audio.state === 'closed') this.system(line, generation)
-        else {
+        else if (audio.state === 'running' || audio.state === 'closed') {
+          result.live?.stop()
+          // A ready reply can lose its worklet while waiting for the floor
+          // or an unlock gesture. Recover only if it never started.
+          if (result.live && !edgeOnly && audio.state === 'running') {
+            controller.abort()
+            void this.neural(line, generation, audio, true)
+          } else this.system(line, generation)
+        } else {
           blocked = true
           this.buffered = play
           this.monitor()

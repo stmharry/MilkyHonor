@@ -32,6 +32,8 @@ await playTest(
       })
     })
     await page.addInitScript(() => {
+      // Exercise the legacy MP3 route here. measure:tts-live exercises both real transports.
+      Object.defineProperty(window, 'AudioDecoder', { configurable: true, value: undefined })
       Object.defineProperty(window, 'speechSynthesis', { value: undefined })
     })
     await page.goto(new URL('?spectate=1&voice=0', site).href)

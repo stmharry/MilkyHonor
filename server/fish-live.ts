@@ -4,7 +4,6 @@ import { createOpus } from './opus.ts'
 
 const endpoint = 'wss://api.fish.audio/v1/tts/live'
 const sampleRate = 24_000
-const maxPcm = sampleRate * 2 * 60 // One minute of mono signed 16-bit audio.
 const maxPayload = 256 * 1024
 const maxWire = 4 * 1024 * 1024 // Includes MessagePack fields outside the audio.
 const limits = {
@@ -42,6 +41,50 @@ function rejected(status: unknown) {
     : Error('Speech unavailable')
 }
 
+// Fish permits a fresh StartEvent after a successful FinishEvent. Reuse at
+// most two clean connections per account (lead and analyst), never open one
+// speculatively and never let an idle connection own a synthesis listener.
+export class FishSessions {
+  private idle = new Map<WebSocket, () => void>()
+
+  take() {
+    for (const [socket, detach] of this.idle) {
+      detach()
+      if (socket.readyState === WebSocket.OPEN) return socket
+      socket.on('error', () => {})
+    }
+  }
+
+  keep(socket: WebSocket) {
+    if (this.idle.size === 2 || socket.readyState !== WebSocket.OPEN) {
+      socket.on('error', () => {})
+      return socket.close(1000)
+    }
+    const detach = () => {
+      this.idle.delete(socket)
+      clearTimeout(timer)
+      socket.off('message', discard).off('error', discard).off('close', detach)
+    }
+    const discard = () => {
+      detach()
+      socket.on('error', () => {})
+      socket.terminate()
+    }
+    const timer = setTimeout(() => socket.close(1000), 15_000)
+    timer.unref()
+    this.idle.set(socket, detach)
+    socket.on('message', discard).on('error', discard).on('close', detach)
+  }
+
+  close() {
+    for (const [socket, detach] of this.idle) {
+      detach()
+      socket.on('error', () => {})
+      socket.close(1000)
+    }
+  }
+}
+
 export function streamFish(
   connect: ConnectFish,
   headers: Record<string, string>,
@@ -49,11 +92,14 @@ export function streamFish(
   dispatch: () => string,
   signal: AbortSignal,
   emit: (packet: Buffer, preSkip: number) => void,
+  sessions: FishSessions,
 ): Promise<void> {
-  const socket = connect(endpoint, { headers, followRedirects: false, perMessageDeflate: false, maxPayload })
+  const reused = sessions.take()
+  const socket =
+    reused ?? connect(endpoint, { headers, followRedirects: false, perMessageDeflate: false, maxPayload })
   let encoder: Awaited<ReturnType<typeof createOpus>> | undefined
   return new Promise<void>((resolve, reject) => {
-    let open = false
+    let open = !!reused
     let sent = false
     let done = false
     let messages = 0
@@ -65,7 +111,11 @@ export function streamFish(
       if (done) return
       done = true
       signal.removeEventListener('abort', fail)
-      socket.terminate()
+      if (!error && socket instanceof WebSocket) {
+        socket.off('open', opened).off('message', receive).off('unexpected-response', refused)
+        socket.off('error', fail).off('close', fail)
+        sessions.keep(socket)
+      } else socket.terminate()
       if (error) reject(error)
       else resolve()
     }
@@ -100,12 +150,17 @@ export function streamFish(
     // Terminating during CONNECTING also emits an asynchronous error.
     socket.on('error', fail)
     socket.on('close', fail)
-    socket.on('unexpected-response', (_, response) => end(rejected(response.statusCode)))
-    socket.on('open', () => {
+    socket.on('unexpected-response', refused)
+    socket.on('open', opened)
+    socket.on('message', receive)
+    function refused(_: unknown, response: { statusCode?: number }) {
+      end(rejected(response.statusCode))
+    }
+    function opened() {
       open = true
       start()
-    })
-    socket.on('message', (data, binary) => {
+    }
+    function receive(data: unknown, binary: boolean) {
       if (done) return
       if (!binary || !(data instanceof Uint8Array) || data.length > maxPayload) return fail()
       received += data.length
@@ -119,8 +174,7 @@ export function streamFish(
           const pcm = message.audio
           if (!(pcm instanceof Uint8Array) || !pcm.length) return fail()
           bytes += pcm.length
-          if (bytes > maxPcm) return fail()
-          encoder.write(pcm)
+          encoder.write(pcm) // The encoder enforces the shared 75 s cap, including lookahead.
           return
         }
         // A clean socket close alone can still leave a truncated clip.
@@ -131,7 +185,7 @@ export function streamFish(
       } catch {
         fail()
       }
-    })
+    }
     signal.addEventListener('abort', fail, { once: true })
     if (signal.aborted) return fail()
     createOpus((packet) => {

@@ -1,20 +1,35 @@
+import { LiveOutput } from './live-output.ts'
+import { LiveSocket } from './live-socket.ts'
 import { responseBytes } from './response.ts'
 import type { Lang } from '../sim/types.ts'
 import type { Mood, Speaker } from './types.ts'
 
-export interface Take {
+interface Buffered {
   decoded: AudioBuffer
+  live?: never
   fish: boolean
   voice?: string
 }
 
-type Entry = Take & { bytes: number; expires: number }
+interface Streaming {
+  live: LiveOutput
+  decoded?: never
+  fish: boolean
+  voice: string
+  claim(): void
+}
+
+export type Take = Buffered | Streaming
+export const duration = (take: Take) => (take.live ? take.live.playLength : take.decoded.duration)
+type Copy = { text: string; mood?: Mood; speaker?: Speaker }
+type Entry = Buffered & { bytes: number; expires: number }
 const budget = 4 * 1024 * 1024
 
 /** Short-lived per-TV cache. The language and server stay fixed for its lifetime.
  * Never persist speech or player names in the browser. */
 export class VoiceBuffer {
   #ttsToken?: string
+  private socket?: LiveSocket
   private clips = new Map<string, Entry>()
   private bytes = 0
 
@@ -23,11 +38,17 @@ export class VoiceBuffer {
     private lang: Lang,
   ) {}
 
+  prepare(audio: AudioContext) {
+    if (audio.audioWorklet && typeof window.WebSocket === 'function') void LiveOutput.prepare(audio)
+  }
+
   setTtsToken(token: string | undefined) {
     this.#ttsToken = token
+    this.socket?.setToken(token)
   }
 
   clear() {
+    this.socket?.close()
     this.clips.clear()
     this.bytes = 0
   }
@@ -38,10 +59,76 @@ export class VoiceBuffer {
     this.clips.delete(key)
   }
 
+  // Resolve as soon as two to three packets have decoded. Before adoption
+  // the preparation owns cancellation, afterwards the mixer owns the tail.
+  private stream(line: Copy, signal: AbortSignal, audio: AudioContext) {
+    const socket = (this.socket ??= new LiveSocket(this.url))
+    socket.setToken(this.#ttsToken)
+    return new Promise<Streaming | boolean>((resolve, reject) => {
+      let output: LiveOutput | undefined
+      let done = false
+      let cancel = () => {}
+      const detach = () => signal.removeEventListener('abort', abort)
+      const abort = () => {
+        done = true
+        clearTimeout(timer)
+        cancel()
+        output?.stop()
+        detach()
+        reject(signal.reason)
+      }
+      const fallback = (edgeOnly: boolean) => {
+        if (done) {
+          output?.fail()
+          return
+        }
+        done = true
+        clearTimeout(timer)
+        detach()
+        cancel()
+        output?.stop()
+        resolve(edgeOnly)
+      }
+      const timer = setTimeout(() => fallback(true), 4450)
+      signal.addEventListener('abort', abort, { once: true })
+      try {
+        cancel = socket.request(
+          { ...line, lang: this.lang },
+          {
+            start({ voice, provider, preSkip }) {
+              if (done) return
+              const live = (output = new LiveOutput(audio, preSkip, () => cancel()))
+              void live.ready.then(
+                () => {
+                  if (done) return
+                  done = true
+                  clearTimeout(timer)
+                  resolve({ live, fish: provider === 'fish', voice, claim: detach })
+                },
+                () => fallback(true),
+              )
+            },
+            packet(bytes) {
+              output?.packet(bytes)
+            },
+            end() {
+              output?.finish()
+            },
+            error: fallback,
+          },
+        )
+      } catch {
+        fallback(false)
+      }
+    })
+  }
+
   async get(
-    line: { text: string; mood?: Mood; speaker?: Speaker },
+    line: Copy,
     signal: AbortSignal,
     audio: AudioContext,
+    resetDeadline?: () => void,
+    edgeOnly = false,
   ): Promise<Take> {
     const body = JSON.stringify({ lang: this.lang, text: line.text, mood: line.mood, speaker: line.speaker })
     const hit = this.clips.get(body)
@@ -52,7 +139,27 @@ export class VoiceBuffer {
     }
     this.remove(body)
     if (window.navigator?.onLine === false) throw Error()
+    if (
+      !edgeOnly &&
+      audio.state !== 'closed' &&
+      audio.audioWorklet &&
+      typeof window.WebSocket === 'function' &&
+      (await LiveOutput.prepare(audio))
+    ) {
+      signal.throwIfAborted()
+      const result = await this.stream(
+        { text: line.text, mood: line.mood, speaker: line.speaker },
+        signal,
+        audio,
+      )
+      signal.throwIfAborted()
+      if (typeof result !== 'boolean') return result
+      edgeOnly = result
+      // Give the legacy chain its own network/decoder deadline.
+      resetDeadline?.()
+    }
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (edgeOnly) headers['X-TTS-Fallback'] = 'edge'
     if (this.#ttsToken) headers['X-TTS-Token'] = this.#ttsToken
     const response = await fetch(this.url, {
       method: 'POST',

@@ -35,12 +35,13 @@ await playTest(
         send('input', { seq: 1, input: { action: { type: 'skill', slot: 2 } } })
       }
     }
-    page.on('websocket', (socket) =>
+    page.on('websocket', (socket) => {
+      if (new URL(socket.url()).pathname !== '/ws') return
       socket.on('framereceived', ({ payload }) => {
         const m = decodeReply(payload)
         if (m.type === 'broadcast' && !firstFrame) firstFrame = Date.now()
-      }),
-    )
+      })
+    })
     const target = new URL(site)
     target.searchParams.set('spectate', '1')
     if (custom) {
@@ -52,6 +53,8 @@ await playTest(
       // Simulate an offline upstream for the first activation, while leaving all
       // game traffic and the subsequent live audio request on the real host.
       await page.addInitScript((credit) => {
+        // Exercise the legacy MP3 route here. measure:tts-live exercises both real transports.
+        Object.defineProperty(window, 'AudioDecoder', { configurable: true, value: undefined })
         const get = HTMLCanvasElement.prototype.getContext
         window.fieldRequests = 0
         HTMLCanvasElement.prototype.getContext = function (kind, ...args) {

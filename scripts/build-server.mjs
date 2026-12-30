@@ -41,6 +41,10 @@ for (const root of [...packages].sort()) {
       readFileSync(root + '/' + readme, 'utf8').match(/copyright[^]*? DEALINGS IN THE SOFTWARE\./i)?.[0]
   if (!grant) throw Error('No license found for ' + meta.name)
   notices.push(meta.name + ' ' + meta.version + '\n' + grant)
+  if (meta.name === 'libopus-wasm') {
+    notices.push(readFileSync(root + '/THIRD_PARTY_NOTICES.md', 'utf8'))
+    notices.push('libopus 1.6.1\n' + readFileSync('server/LICENSE.opus', 'utf8'))
+  }
   if (meta.name === 'opencc-js')
     notices.push(readFileSync(root + '/THIRD_PARTY_LICENSES.md', 'utf8'))
 }

@@ -26,6 +26,7 @@ class BoothPCM extends AudioWorkletProcessor {
         // If the last packet is almost spent, fit the fade to its remaining PCM.
         const tail = Math.ceil(((this.written - this.read) * sampleRate - this.phase) / rate)
         const at = Number.isFinite(data.stop) ? Math.round(data.stop * sampleRate) : currentFrame + fadeFrames
+        if (this.stop <= at) return
         this.stop = Math.min(currentFrame + tail, at)
         this.fade = Math.min(fadeFrames, this.stop - currentFrame)
         this.sealed = true

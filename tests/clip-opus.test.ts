@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, linkSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  linkSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -30,7 +39,10 @@ test('Opus uses the full key and validates independently of legacy MP3', async (
   assert.equal(await store.has('line'), true)
 })
 
-for (const [limit, capacity] of [[2, 100], [10, 10]]) {
+for (const [limit, capacity] of [
+  [2, 100],
+  [10, 10],
+]) {
   test(`mixed clips share LRU after restart at ${limit} entries and ${capacity} bytes`, async (t) => {
     const { root } = fixture(t)
     const store = new ClipStore(root, limit, capacity)

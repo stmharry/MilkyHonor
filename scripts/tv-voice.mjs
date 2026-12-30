@@ -15,6 +15,8 @@ await playTest(
     try {
       await once(socket, 'open')
       await page.addInitScript(() => {
+        // Exercise the legacy MP3 route here. measure:tts-live exercises both real transports.
+        Object.defineProperty(window, 'AudioDecoder', { configurable: true, value: undefined })
         const probe = (window.probe = { requests: 0, decoded: 0, played: 0, ended: 0, fallback: 0 })
         const pending = new Promise(() => {})
         let blocked = true

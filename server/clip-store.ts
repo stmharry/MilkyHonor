@@ -103,7 +103,7 @@ export class ClipStore {
     await file.utimes(this.clock.time / 1000, this.clock.time / 1000)
   }
 
-  private async access(name: string, valid?: (bytes: Buffer) => boolean) {
+  private async access(name: string, valid?: (bytes: Buffer) => boolean, snapshot = false) {
     await directory(this.root, false)
     const path = join(this.root, name)
     const info = await inspect(path)
@@ -128,6 +128,7 @@ export class ClipStore {
         const accepted = bytes && valid(bytes)
         // Validation may outlive the directory entry we opened.
         if (!unchanged(opened, await lstat(path))) return
+        if (snapshot) return accepted ? bytes : undefined
         if (!accepted) {
           await unlink(path)
           this.forget(name)
@@ -144,13 +145,22 @@ export class ClipStore {
 
   // Probe metadata only. Leave validation and LRU promotion to read().
   async has(key: string): Promise<boolean> {
-    const present = await this.run(async () => {
+    try {
       await directory(this.root, false)
       const info = await inspect(join(this.root, filename(key)))
       if (!info?.isFile() || info.nlink !== 1) return false
       return info.size > 0 && info.size <= Math.min(maxClip, this.capacity)
-    })
-    return present ?? false
+    } catch {
+      return false
+    }
+  }
+
+  // Immutable snapshots can race an atomic replacement safely. Never put
+  // a latency-sensitive read behind a directory scan, write or LRU update.
+  async snapshot(key: string, valid: (bytes: Buffer) => boolean) {
+    const bytes = await this.access(filename(key), valid, true).catch(() => undefined)
+    if (bytes) this.touch(key)
+    return bytes
   }
 
   read(key: string, valid: (bytes: Buffer) => boolean): Promise<Buffer | undefined> {

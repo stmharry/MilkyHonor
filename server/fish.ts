@@ -2,7 +2,7 @@ import { withoutDirections, type Mood, type Speaker } from '../src/broadcast/voi
 import type { Lang } from '../src/sim/types.ts'
 import { fishBudgetSettings, fishVoice, loadFishConfig, voiceLabel, type FishConfig } from './env.ts'
 import { FishBudget, FishBudgetExceeded } from './fish-budget.ts'
-import { connectFish, FishResponseError, streamFish, type ConnectFish } from './fish-live.ts'
+import { connectFish, FishResponseError, FishSessions, streamFish, type ConnectFish } from './fish-live.ts'
 import { validFishMp3 } from './fish-mp3.ts'
 import { fishText } from './fish-text.ts'
 
@@ -119,6 +119,7 @@ export class FishAudio {
   readonly #config: FishConfig
   readonly #budget: FishBudget
   readonly #connect?: ConnectFish
+  readonly #sessions = new FishSessions()
   readonly #nextTag: Partial<Record<Mood, number>> = {}
   private failures = 0
   private retryAt = 0
@@ -146,6 +147,10 @@ export class FishAudio {
 
   get supportsLive() {
     return this.#config.model === 's3-pro' && !!this.#connect
+  }
+
+  closeIdle() {
+    this.#sessions.close()
   }
 
   hasCohost(lang: Lang) {
@@ -197,7 +202,10 @@ export class FishAudio {
   // Timed-out requests and transport failures are handled by the caller.
   // Authentication and quota failures put the entire account on cooldown.
   #checkStatus(status: number) {
-    if ([401, 402, 403].includes(status)) this.retryAt = performance.now() + blockedMs
+    if ([401, 402, 403].includes(status)) {
+      this.retryAt = performance.now() + blockedMs
+      this.closeIdle()
+    }
   }
 
   async request(
@@ -246,6 +254,7 @@ export class FishAudio {
         () => this.#dispatch(text, mood),
         signal,
         emit,
+        this.#sessions,
       )
       this.failures = 0
     } catch (error) {

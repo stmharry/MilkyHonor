@@ -396,16 +396,18 @@ Leave the TV on **Auto-follow**. After a finished game, an unattended report giv
 
 The host tries **Fish Audio → Edge-TTS → Web Speech**. Without a Fish key it goes directly to [Edge-TTS](https://github.com/Migushthe2nd/MsEdgeTTS). If neither online service can synthesize the line, the browser tries a matching system voice. Install a local voice for offline commentary.
 
+On a secure page with WebCodecs Opus and AudioWorklet support, a TV can start speaking while the host is still receiving a sentence. The host streams 20 ms mono packets from `/tts/live` for `s3-pro`. Other models, older hosts and browsers without those APIs use the existing MP3 route. Plain HTTP on another LAN device generally uses MP3. A TV that joins a line in progress hears it from the beginning.
+
 Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.env` in the folder where you run `npm run lan`. Restart the host to apply changes. Existing environment variables take priority, followed by the working directory file, then the home file. An explicitly empty key disables Fish. For the installed Linux service, use the service user's home file.
 
 | Variable | Purpose |
 | --- | --- |
-| `TTS_CACHE_DIR` | Local MP3 cache folder. Defaults to `~/.cache/milky-honor/tts/`. Use `off` to disable disk caching. |
+| `TTS_CACHE_DIR` | Private MP3 and Opus cache folder. Defaults to `~/.cache/milky-honor/tts/`. Use `off` to disable disk caching. |
 | `FISH_BURST_CALLS` | Maximum Fish attempts per rolling 10 minutes. Defaults to 300. |
-| `FISH_DAILY_CALLS`, `FISH_DAILY_CHARS` | Maximum Fish attempts and characters per rolling 24 hours. Defaults are 3,000 attempts and 250,000 characters. |
+| `FISH_DAILY_CALLS`, `FISH_DAILY_CHARS` | Maximum Fish attempts and UTF-8 input bytes per rolling 24 hours. Defaults are 3,000 attempts and 250,000 bytes. The existing `CHARS` setting now counts bytes, including delivery directions. |
 | `FISH_AUDIO_API_KEY` | Your private Fish Audio key. Leave it out to use Edge directly. |
 | `FISH_AUDIO_MODEL` | Defaults to `s3-pro`. An explicit `s1` or `s2-pro` selection is respected. |
-| `FISH_AUDIO_LATENCY` | `balanced` by default, or `normal`. |
+| `FISH_AUDIO_LATENCY` | MP3 uses `balanced` by default, or `normal`. Live PCM uses `low`. |
 | `FISH_AUDIO_VOICE` | One 32-digit hexadecimal reference ID or a comma-separated list. The first voice leads. Omit for the built-in male lead, or set to `off` or empty to use the model’s own voice. |
 | `FISH_AUDIO_VOICE_TW`, `FISH_AUDIO_VOICE_CN`, `FISH_AUDIO_VOICE_EN` | Lead overrides for Taiwanese Mandarin, mainland Mandarin and English. An empty value or `off` skips the automatic lead for that language. An explicitly configured shared voice still applies. |
 | `FISH_AUDIO_COHOST` | Analyst reference for every mood. Accepts a comma-separated list. Set to `off` or an empty value to disable the automatic Fish analyst. |
@@ -423,7 +425,7 @@ The optional `speaker` on `POST /tts` defaults to `lead`. Send `cohost` for the 
 
 **Privacy.** Local rooms stay on your LAN or tailnet. The public cloud host shares rooms and match reports online. With spectator speech enabled, Fish Audio can receive the callout text including nicknames and use your account’s quota. Edge sends the line to Microsoft. The fallback system voice may use online services depending on your device. Use `?spectate=1&voice=0` for text-only commentary. Use a trusted network and keep the key out of client files, shared archives and source control. Each host keeps up to 240 clips or 24 MiB in memory, shares simultaneous requests and skips Fish for five minutes after an authentication or quota error. Edge pairs YunJhe with HsiaoChen for Taiwan, Yunjian with Xiaoxiao for mainland Mandarin and Guy with Jenny for US English. No Python installation is needed.
 
-For faster replays between rounds and after restarting the host, a private disk cache stores up to 2,000 MP3s or 128 MiB. Clips have hashed filenames and **may contain spoken nicknames**. Only matching language, role, voice, mood and text reuse a clip. If the folder is unavailable, the game uses memory alone. To clear saved commentary, stop the host and remove its cached MP3s. Changing `TTS_CACHE_DIR` leaves earlier clips in place.
+For faster replays between rounds and after restarting the host, a private disk cache stores up to 2,000 recordings or 128 MiB across both formats. Clips have hashed filenames and **may contain spoken nicknames**. Only matching language, role, voice, mood and text reuse a clip. If the folder is unavailable, the game uses memory alone. To clear saved commentary, stop the host and remove its cached `.mp3` and `.opus` files. Changing `TTS_CACHE_DIR` leaves earlier clips in place.
 
 ## 雲端對戰 · Fly.io rooms · 云端对战
 
@@ -437,9 +439,9 @@ Fly enables public mode automatically. For another public host set `MILKY_PUBLIC
 
 Each IP can hold 16 WebSockets and create three public rooms at once. `MILKY_MAX_ROOMS` sets the host limit from 1 to 128, defaulting to 12 public or 64 LAN rooms. Directory, history and standings share a per-IP allowance of 30 reads with five more each second.
 
-Public TV clients receive a fresh `ttsToken` in the WebSocket `hello` when they supply an allowed `Origin`. After the server accepts the spectator, send the token as `X-TTS-Token` on `POST /tts` from the same origin and client IP. Leaving the audience ends access immediately. A TV that disconnects while watching gets up to 60 seconds to finish its report. Reconnect after changing networks. A token grants no room permissions.
+Public TV clients receive a fresh `ttsToken` in the WebSocket `hello` when they supply an allowed `Origin`. After the server accepts the spectator, send the token as `X-TTS-Token` on `POST /tts` or offer `mh-tts-v1` followed by `tts.<token>` as WebSocket subprotocols on `/tts/live` from the same origin and IP. Only the first protocol is echoed. Keep credentials out of URLs. Leaving the audience ends access immediately. A TV that disconnects while watching gets up to 60 seconds to finish its report. Reconnect after changing networks. A token grants no room permissions.
 
-Send the UTF-8 JSON body within five seconds and keep it at or below 2 KiB. Public speech allows a burst of 12 requests per IP and refills at 1.2 per second. LAN hosts still accept ordinary local speech requests without a token. The TV accepts up to 512 KiB per voice clip.
+Send the UTF-8 JSON body within five seconds and keep it at or below 2 KiB. Public speech allows a burst of 12 requests per IP and refills at 1.2 per second across both routes. The host accepts up to four live speech connections per IP and 32 in total. Each connection can carry four active lines. Keep each command at or below 2 KiB. LAN hosts still accept ordinary local speech requests without a token. The TV accepts up to 512 KiB per voice clip.
 
 Fly deployments are manual. Keep the optional `FISH_AUDIO_API_KEY` in Fly secrets. For an authorized release, use a clean checkout of the selected commit, run `flyctl deploy --ha=false --build-arg GIT_REV="$(git rev-parse HEAD)"`, then verify `/health` and the revision in `/build.json`.
 
@@ -511,6 +513,7 @@ npm run dev
 - `npm run test:bridge` takes a real ARAM seat through four hands with touch, keyboard, Joy-Con and mouse. It checks pending counts, the death recap, respawn, the full inventory, TV and nameplate positions at 0, 10, 25 and 50 hats. Set `BRIDGE_LANG=tw` or `BRIDGE_LANG=cn` to check a Chinese locale. `MODE=aram FULL=1 npm run test:rooms` verifies ten players, reconnect and a delayed observer.
 - `npm run test:augments` checks two hand rerolls, live stack counters, tap-to-read bonuses and spectator updates in a real ARAM room. Set `MOBILE_WEBKIT=1` for mobile WebKit.
 - `npm run test:brawl` checks the ARAM battlefield card, solo draft, shopping restrictions and live HUD. `npm run test:aram-party` checks two touch clients, a shared bench, loadouts, death purchase, history and rematch. Use `MOBILE_WEBKIT=1` for mobile WebKit. `MODE=aram FULL=1 npm run test:rooms` exercises all ten LAN seats. `MODE=aram npm run test:broadcast` follows a full bridge match.
+- `npm run measure:tts-live` compares the first non-silent mixer output from a local MP3 and a stream of the same recording. It checks wire bytes, cache replay, caster handoff, cancellation and Edge fallback. Use `MOBILE_WEBKIT=1` for WebKit. The default run is offline. `LIVE_FISH=1` spends two provider calls. Adding `WARM_FISH=1` spends one more to measure an established connection.
 - `npm run test:tv-voice` checks the live feed, autoplay restrictions, a local MP3 response, voice badges and mute across clock changes. It makes no external speech requests. Use `MOBILE_WEBKIT=1` to check WebKit.
 - `npm run test:tv-continuity` drives a WebSocket duel and immediate rematch with a local recording. It checks full Web Audio playback through a kill and victory, pauses between calls, and explicit mute. Use `MOBILE_WEBKIT=1` for mobile WebKit.
 - `npm run test:multiplayer` drives two browser clients in Classic and Duel, including a QR decode, saved builds and purchases. Set `MOBILE_WEBKIT=1` to run both clients in WebKit with iPhone emulation. `SLOW_START=1 MODE=classic npm run test:multiplayer` pauses the first draw for 27 seconds on one loopback client and checks that both players retain their original sockets and seats.

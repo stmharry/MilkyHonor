@@ -7,8 +7,14 @@ const protocol = 'mh-tts-v1'
 const line = { lang: 'en', text: 'On the way.' } as const
 const fish = { voice: 'fish:' + 'a'.repeat(24), provider: 'fish', cached: false, preSkip: 312 }
 const edge = { voice: 'edge:' + '0'.repeat(24), provider: 'neural', cached: true, preSkip: 312 }
-const start = (id: number, info = fish) =>
-  ({ type: 'start', id, codec: 'opus', sampleRate: 48000, channels: 1, ...info })
+const start = (id: number, info = fish) => ({
+  type: 'start',
+  id,
+  codec: 'opus',
+  sampleRate: 48000,
+  channels: 1,
+  ...info,
+})
 const end = (id: number) => ({ type: 'end', id })
 
 function packet(id: number, toc = 0xf8, bytes = 90) {
@@ -23,10 +29,18 @@ function recorder() {
   const events: unknown[] = []
   return {
     events,
-    start(info: unknown) { events.push(info) },
-    packet(data: Uint8Array) { events.push(data) },
-    end() { events.push('end') },
-    error(edgeOnly: boolean) { events.push(edgeOnly) },
+    start(info: unknown) {
+      events.push(info)
+    },
+    packet(data: Uint8Array) {
+      events.push(data)
+    },
+    end() {
+      events.push('end')
+    },
+    error(edgeOnly: boolean) {
+      events.push(edgeOnly)
+    },
   }
 }
 
@@ -46,7 +60,10 @@ function fixture(t: TestContext, url = 'https://tv.invalid:8443/tts') {
     onerror?: () => void
     onclose?: () => void
     onmessage?: (e: { data: unknown }) => void
-    constructor(readonly url: string, readonly protocols: string[]) {
+    constructor(
+      readonly url: string,
+      readonly protocols: string[],
+    ) {
       if (Socket.blocked) throw Error('WebSocket unavailable')
       sockets.push(this)
     }
@@ -78,11 +95,12 @@ function fixture(t: TestContext, url = 'https://tv.invalid:8443/tts') {
   return { live, sockets, Socket, tick: (ms: number) => t.mock.timers.tick(ms) }
 }
 
-test('one authenticated connection multiplexes speakers and strips the big-endian packet id', t => {
+test('one authenticated connection multiplexes speakers and strips the big-endian packet id', (t) => {
   const { live, sockets } = fixture(t, 'https://tv.invalid:8443/tts?unused=1#ignored')
   const token = 'abc_'.repeat(8)
   live.setToken(token)
-  const lead = recorder(), cohost = recorder()
+  const lead = recorder(),
+    cohost = recorder()
   live.request(line, lead)
   const reply = { ...line, lang: 'tw', speaker: 'cohost', mood: 'dry' } as const
   live.request(reply, cohost)
@@ -94,7 +112,7 @@ test('one authenticated connection multiplexes speakers and strips the big-endia
   assert.equal(ws.binaryType, 'arraybuffer')
   assert.equal(ws.sent.length, 0)
   ws.open()
-  const [a, b] = ws.sent.map(m => m.id)
+  const [a, b] = ws.sent.map((m) => m.id)
   assert.ok(a > 0 && b > 0 && a !== b)
   assert.deepEqual(ws.sent, [
     { type: 'speak', id: a, ...line, speaker: 'lead', mood: 'calm' },
@@ -110,9 +128,11 @@ test('one authenticated connection multiplexes speakers and strips the big-endia
   assert.deepEqual(cohost.events, [edge, new Uint8Array(packet(b, 0x08), 4), 'end'])
 })
 
-test('cancel is idempotent before and after open and drops late events for only that id', t => {
+test('cancel is idempotent before and after open and drops late events for only that id', (t) => {
   const { live, sockets } = fixture(t, 'http://lan.invalid:8080/tts')
-  const a = recorder(), b = recorder(), c = recorder()
+  const a = recorder(),
+    b = recorder(),
+    c = recorder()
   const before = live.request(line, a)
   const during = live.request(line, b)
   before()
@@ -138,13 +158,16 @@ test('cancel is idempotent before and after open and drops late events for only 
   assert.deepEqual(c.events, [fish, new Uint8Array(packet(other), 4), 'end'])
 })
 
-test('token rotation retires the old connection and stale callbacks cannot reach a new request', t => {
+test('token rotation retires the old connection and stale callbacks cannot reach a new request', (t) => {
   const { live, sockets } = fixture(t)
-  const a = recorder(), b = recorder()
+  const a = recorder(),
+    b = recorder()
   const token = 'x'.repeat(32)
   live.request(line, a)
   const [old] = sockets
-  const lateOpen = old.onopen!, lateMessage = old.onmessage!, lateClose = old.onclose!
+  const lateOpen = old.onopen!,
+    lateMessage = old.onmessage!,
+    lateClose = old.onclose!
   old.open()
   live.setToken(token)
   assert.equal(old.readyState, 3)
@@ -166,7 +189,7 @@ test('token rotation retires the old connection and stale callbacks cannot reach
   assert.deepEqual(sockets[2].protocols, [protocol])
 })
 
-test('only successful sends risk billing when the handshake or a queued send fails', async t => {
+test('only successful sends risk billing when the handshake or a queued send fails', async (t) => {
   const { live, sockets, Socket } = fixture(t)
   const sink = recorder()
   Socket.blocked = true
@@ -192,7 +215,7 @@ test('only successful sends risk billing when the handshake or a queued send fai
   assert.deepEqual(sink.events.slice(5), [true])
 })
 
-test('handshake, response and idle deadlines recover, including after an idle peer close', t => {
+test('handshake, response and idle deadlines recover, including after an idle peer close', (t) => {
   const { live, sockets, tick } = fixture(t)
   const sink = recorder()
   live.request(line, sink)
@@ -217,7 +240,7 @@ test('handshake, response and idle deadlines recover, including after an idle pe
   assert.deepEqual(sink.events, [false, true, true, fish, true])
 })
 
-test('invalid copy and bounded queues reject unsent lines without disturbing active speakers', async t => {
+test('invalid copy and bounded queues reject unsent lines without disturbing active speakers', async (t) => {
   const { live, sockets } = fixture(t)
   const overflow = recorder()
   live.request({ ...line, text: 'x'.repeat(241) }, overflow)
@@ -234,14 +257,19 @@ test('invalid copy and bounded queues reject unsent lines without disturbing act
   assert.deepEqual(overflow.events, [false, false, false])
   ws.bufferedAmount = 0
   live.request(line, recorder())
-  assert.equal(ws.sent.filter(m => m.type === 'speak').length, 9)
+  assert.equal(ws.sent.filter((m) => m.type === 'speak').length, 9)
   assert.equal(sockets.length, 1)
 })
 
-test('a fallback may open a fresh stream during close and only stalled streams expire', t => {
+test('a fallback may open a fresh stream during close and only stalled streams expire', (t) => {
   const { live, sockets, tick } = fixture(t)
   const next = recorder()
-  live.request(line, { ...recorder(), error() { live.request(line, next) } })
+  live.request(line, {
+    ...recorder(),
+    error() {
+      live.request(line, next)
+    },
+  })
   sockets[0].open()
   sockets[0].close()
   const ws = sockets[1]
@@ -258,7 +286,7 @@ test('a fallback may open a fresh stream during close and only stalled streams e
   assert.deepEqual(ws.sent[1], { type: 'cancel', id })
 })
 
-test('invalid metadata, control order and raw Opus frames fail only the addressed line', t => {
+test('invalid metadata, control order and raw Opus frames fail only the addressed line', (t) => {
   const { live, sockets } = fixture(t)
   const sibling = recorder()
   live.request(line, sibling)
@@ -273,19 +301,28 @@ test('invalid metadata, control order and raw Opus frames fail only the addresse
     assert.deepEqual(sink.events, started ? [fish, true] : [true])
   }
   for (const patch of [
-    { codec: 'mp3' }, { sampleRate: 24000 }, { channels: 2 }, { cached: 1 },
-    { provider: 'edge' }, { voice: edge.voice }, { voice: fish.voice + '0' },
-    { voice: 'fish:' + 'g'.repeat(24) }, { preSkip: -1 }, { preSkip: 0.5 }, { preSkip: 960 },
-  ]) invalid(id => [{ ...start(id), ...patch }])
-  invalid(id => [packet(id)])
-  invalid(id => [end(id)])
-  invalid(id => [start(id)], true)
-  invalid(id => [end(id)], true)
-  invalid(id => [packet(id, 0xfc)], true)
-  invalid(id => [packet(id, 0xf8, 89)], true)
-  invalid(id => [packet(id, 0xf8, 91)], true)
-  invalid(id => [{ type: 'error', id, code: 'other' }])
-  invalid(id => [{ type: 'error', id, code: 'mp3', extra: 1 }])
+    { codec: 'mp3' },
+    { sampleRate: 24000 },
+    { channels: 2 },
+    { cached: 1 },
+    { provider: 'edge' },
+    { voice: edge.voice },
+    { voice: fish.voice + '0' },
+    { voice: 'fish:' + 'g'.repeat(24) },
+    { preSkip: -1 },
+    { preSkip: 0.5 },
+    { preSkip: 960 },
+  ])
+    invalid((id) => [{ ...start(id), ...patch }])
+  invalid((id) => [packet(id)])
+  invalid((id) => [end(id)])
+  invalid((id) => [start(id)], true)
+  invalid((id) => [end(id)], true)
+  invalid((id) => [packet(id, 0xfc)], true)
+  invalid((id) => [packet(id, 0xf8, 89)], true)
+  invalid((id) => [packet(id, 0xf8, 91)], true)
+  invalid((id) => [{ type: 'error', id, code: 'other' }])
+  invalid((id) => [{ type: 'error', id, code: 'mp3', extra: 1 }])
   const { id } = ws.sent[0]
   ws.receive(start(id))
   ws.receive(packet(id))
@@ -293,11 +330,16 @@ test('invalid metadata, control order and raw Opus frames fail only the addresse
   assert.deepEqual(sibling.events, [fish, new Uint8Array(packet(id), 4), 'end'])
 })
 
-test('a stream cannot exceed the packet budget or finish twice', t => {
+test('a stream cannot exceed the packet budget or finish twice', (t) => {
   const { live, sockets } = fixture(t)
   const sink = recorder()
   let count = 0
-  live.request(line, { ...sink, packet() { count++ } })
+  live.request(line, {
+    ...sink,
+    packet() {
+      count++
+    },
+  })
   const [ws] = sockets
   ws.open()
   const { id } = ws.sent[0]
@@ -309,11 +351,18 @@ test('a stream cannot exceed the packet budget or finish twice', t => {
   assert.deepEqual(sink.events, [fish, true])
 })
 
-test('unaddressable frames fail closed and leave a new connection usable', t => {
+test('unaddressable frames fail closed and leave a new connection usable', (t) => {
   const { live, sockets } = fixture(t)
   for (const frame of [
-    '{', 'null', ' '.repeat(513), new ArrayBuffer(3), packet(0),
-    end(-1), end(1.5), end(2 ** 32), { type: 'end', id: '1' },
+    '{',
+    'null',
+    ' '.repeat(513),
+    new ArrayBuffer(3),
+    packet(0),
+    end(-1),
+    end(1.5),
+    end(2 ** 32),
+    { type: 'end', id: '1' },
   ]) {
     const sink = recorder()
     live.request(line, sink)
@@ -325,9 +374,11 @@ test('unaddressable frames fail closed and leave a new connection usable', t => 
   }
 })
 
-test('a throwing decoder or fallback cannot strand another listener', t => {
+test('a throwing decoder or fallback cannot strand another listener', (t) => {
   const { live, sockets } = fixture(t)
-  const fail = () => { throw Error('decoder disposed') }
+  const fail = () => {
+    throw Error('decoder disposed')
+  }
   live.request(line, { ...recorder(), error: fail })
   const [ws] = sockets
   ws.open()

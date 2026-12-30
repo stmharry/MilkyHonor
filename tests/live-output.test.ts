@@ -245,6 +245,9 @@ test('a burst waits compressed at the high watermark and refills safely across r
   await output.ready
   assert.equal(decoder.chunks.length, 150)
   assert.equal(output.bufferedSamples, 3 * 48000)
+  await output.lengthKnown
+  assert.equal(output.playLength, 7.2)
+  assert.equal(output.remainingSamples, 360 * 960)
   assert.equal(output.duration, Infinity)
   output.start(channel, 0, ended)
   const first = node.render(229320)
@@ -391,6 +394,23 @@ test('a peak interruption keeps the original voice until the scheduled audio fra
   assert(node.render(1)[0] > 0)
   assert.equal(ended.mock.callCount(), 1)
   assert(node.closed && node.disconnected)
+})
+
+test('silence shortens a pending peak interruption to one 15 ms fade', async (t) => {
+  const { take, context } = device(t)
+  const { output, node, send, ended, cancel } = take()
+  send(35)
+  await output.ready
+  output.start(channel, 0, ended)
+  node.render(128)
+  output.stop(context.currentTime + 0.4)
+  node.render(128)
+  output.stop()
+  assert.equal(cancel.mock.callCount(), 1)
+  assert(node.render(719).every((value) => value > 0))
+  assert.equal(ended.mock.callCount(), 0)
+  assert(node.render(1)[0] > 0)
+  assert.equal(ended.mock.callCount(), 1)
 })
 
 test('a failed take with less than 15 ms left fades within its available samples', async (t) => {

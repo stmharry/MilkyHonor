@@ -119,7 +119,7 @@ test('live sends directed cohost text separately, emits Opus before finish and s
 
 test('only a dispatched text consumes the exact spoken budget, even on a later abort', async () => {
   const spoken = '[warm][conversational] 蓝 A 🐸'
-  const budget = new FishBudget({ FISH_DAILY_CHARS: String([...spoken].length) })
+  const budget = new FishBudget({ FISH_DAILY_CHARS: String(Buffer.byteLength(spoken, 'utf8')) })
   let socket = new Socket()
   let calls = 0
   const fish = new FishAudio(config, offline, 500, budget, () => {
