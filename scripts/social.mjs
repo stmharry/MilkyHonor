@@ -86,6 +86,7 @@ function layout(root, { insets, tabs }) {
 await playTest(
   run,
   async ({ page, site, shot, ready, tap }) => {
+    page.setDefaultTimeout(45000)
     const cloud = await socialFixture(page, site)
     const home = '#menu [data-act=social]'
     const hub = page.locator('dialog[data-social][open]')

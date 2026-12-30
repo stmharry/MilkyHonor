@@ -57,10 +57,12 @@ async function run({ page, site, newContext, tap, ready, watch, shot }, fixture)
     }, LANG_ID)
     const [response] = await Promise.all([
       p.waitForResponse(refresh, { timeout: 60000 }),
-      p.waitForResponse((r) => r.url() === site + 'auth/status').then(async (r) => {
-        assert.equal(r.status(), 200, user.name + ' auth status')
-        assert((await r.json()).user?.id === user.id, user.name + ' session must be active')
-      }),
+      p
+        .waitForResponse((r) => r.url() === site + 'auth/status')
+        .then(async (r) => {
+          assert.equal(r.status(), 200, user.name + ' auth status')
+          assert((await r.json()).user?.id === user.id, user.name + ' session must be active')
+        }),
       p.goto(site, { timeout: 60000 }),
     ])
     const state = await check(response, user)
@@ -91,7 +93,18 @@ async function run({ page, site, newContext, tap, ready, watch, shot }, fixture)
     assert(await guest.locator(banner).isHidden())
     await tap(`[data-invite-friends="${kind}"]`)
     const send = drawer + ` [data-invite-to="${recipient.name}"]:enabled`
-    await page.locator(send).scrollIntoViewIfNeeded()
+    await page.locator(send).waitFor()
+    assert(
+      await page.locator(send).evaluate((button) => {
+        const r = button.getBoundingClientRect()
+        return (
+          r.width >= 43.9 &&
+          r.height >= 43.9 &&
+          button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        )
+      }),
+      'Invite must be directly reachable for a single available friend',
+    )
     await capture('drawer', page)
 
     // Observe the real Home refresh, including a pulse racing the sender's POST.

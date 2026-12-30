@@ -368,7 +368,9 @@ function hub(entry: Entry) {
       if (!reply.ok) message(tr(lang, messages[reply.error]), true)
     }
     first = false
-    if (!cached || social.current !== cached || initialItem || page.kind === 'invite') paint()
+    // Preserve a visible Invite button through the initial presence refresh.
+    // A new destination or friend status already changes the cached snapshot.
+    if (!cached || social.current !== cached || initialItem) paint()
   }
 
   const stop = social.subscribe(() => {
