@@ -90,9 +90,12 @@ await playTest(
     await address.waitFor()
     assert.equal(await address.inputValue(), ws)
     assert.deepEqual(connections, [], 'TV must wait for confirmation of a supplied address')
-    await page.locator('[data-cast-auto]').click()
+    const follow = page.locator('[data-cast-auto]')
+    await follow.click()
     await page.locator('[data-cast-voice][aria-pressed=true]').waitFor()
-    await page.keyboard.press('Space')
+    // Unlock with a real keyboard activation on the same control. This
+    // must not restart /ws or replace the first public audience grant.
+    await follow.press('Space')
 
     const player = new WebSocket(ws, { origin })
     const send = (type, fields = {}) => player.send(encodeCommand({ type, ...fields }))
@@ -104,6 +107,7 @@ await playTest(
       })
       await page.locator('[data-cast-room]').waitFor()
       assert.ok(/^[A-Za-z0-9_-]{32}$/.test(token), 'Expected a public TV hello')
+      assert.deepEqual(connections.filter((url) => url === ws), [ws], 'Follow must reuse the room socket')
 
       // A live socket on the same IP and a valid Origin alone must not authorize speech.
       const denied = await fetch(endpoint, {

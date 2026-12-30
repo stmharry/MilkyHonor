@@ -129,7 +129,18 @@ export class Broadcast {
         voice: this.actions.voice,
         style: this.actions.style,
         delay: (value) => this.switchClock(value),
-        watch: (code, address) => this.connect(code, address),
+        watch: (code, address) => {
+          // A second tap or Space on the focused Follow button should keep
+          // the existing handshake, its audience token and any pending speech.
+          if (
+            this.watch &&
+            (this.s.status === 'connecting' || this.s.status === 'connected') &&
+            code === (this.s.pin ?? '') &&
+            address === this.s.address
+          )
+            return
+          this.connect(code, address)
+        },
       }, this.unlock)
   }
 
