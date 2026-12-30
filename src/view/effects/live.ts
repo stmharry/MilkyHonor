@@ -19,6 +19,7 @@ const teams = [0, 1] as const
 const jade = new Color(0x00b38b)
 const deepJade = new Color(0x053e42)
 const opal = new Color(0xb9a0ff)
+const leaf = { base: jade, accent: mint }
 
 export function fountainGates(g: Ink, f: Frame, now: number) {
   const open = openingGate(f.mode)
@@ -61,14 +62,8 @@ export function fountainGates(g: Ink, f: Frame, now: number) {
   }
 }
 
-// A curled blade with a pale lip. The bend stays visible from overhead.
 export function petal(g: Ink, p: Vec, angle: number, y: number, size: number, alpha: number, s?: Paint) {
-  const fold = g.radial(p, angle + 0.17, size * 0.56)
-  const tip = g.radial(p, angle, size)
-  const h = y + size * 0.19
-  g.ribbon(p, fold, y, h, 0, size * 0.29, s?.base ?? jade, alpha)
-  g.ribbon(fold, tip, h, y + size * 0.6, size * 0.29, 0, s?.accent ?? mint, alpha)
-  if (!g.low) g.ribbon(p, tip, y, y + size * 0.6, size * 0.075, 0, white, 0.12 * alpha, alpha)
+  g.blade(p, angle, y, size, alpha, s ?? leaf)
 }
 
 export function shrine(g: Ink, p: Vec, now: number, readyAt: number, time: number) {
@@ -103,11 +98,14 @@ export function shrine(g: Ink, p: Vec, now: number, readyAt: number, time: numbe
   } else {
     g.arc(p, 1.03, 0.06, mint, 0.54 + 0.14 * beat, 0.16, 0, TAU, 0, 1.13)
     const count = g.low ? 4 : 8
+    const sway = 0.1 * Math.sin(now * 1.6),
+      size = 0.69 + beat * 0.13,
+      drift = now * 0.72
     for (let j = 0; j < count; j++) {
-      const a = (j * TAU) / count + Math.PI / 4 + 0.1 * Math.sin(now * 1.6)
-      petal(g, g.radial(p, a, 0.62), a, 0.17, 0.69 + beat * 0.13, 0.93)
+      const a = (j * TAU) / count + Math.PI / 4 + sway
+      petal(g, g.radial(p, a, 0.62), a, 0.17, size, 0.93)
       if (g.low || j % 2) continue
-      const lift = (now * 0.72 + j * 0.37) % 1
+      const lift = (drift + j * 0.37) % 1
       g.gem(
         g.radial(p, a + lift * 0.6, 1.12 - lift * 0.31),
         0.54 + lift,
@@ -120,7 +118,8 @@ export function shrine(g: Ink, p: Vec, now: number, readyAt: number, time: numbe
     }
   }
   // An inset plus sign stays readable at both camera angles and low resolution.
-  for (const a of crossAxes) {
+  for (let j = 0; j < crossAxes.length; j++) {
+    const a = crossAxes[j]
     const p1 = g.radial(p, a, 0.52)
     const p2 = g.radial(p, a, -0.52)
     g.ribbon(p1, p2, h, h, 0.21, 0.21, charging ? ink : jade, 0.97)
@@ -328,9 +327,16 @@ function pit(g: Ink, u: Unit, now: number) {
   }
 }
 
+// Most of a wave carries no buff, shield or recall, so it has nothing to draw.
+function marked(u: Unit) {
+  for (const _ in u.buffs) return true
+  return false
+}
+
 export function status(g: Ink, u: Unit, now: number, visible?: ReadonlyMap<number, Unit>) {
   if (u.hp <= 0 || (u.x === -1 && u.z === -1)) return
   if (u.kind === 'tyrant' || u.kind === 'overlord') pit(g, u, now)
+  if (!u.hero && !(u.shield > 0) && !(u.recallUntil > now) && !marked(u)) return
   const o = g.at(u.x, u.z)
   const signature = signaturePaint(u)
   const r = u.r + 0.32,

@@ -37,6 +37,7 @@ function bounty(g: Ink, u: Unit, now: number, bonus: number) {
 }
 
 type Kind = 'wake' | 'splash' | 'brush' | 'dust' | 'land'
+const seconds: Record<Kind, number> = { wake: 0.46, splash: 0.46, brush: 0.61, dust: 0.31, land: 0.46 }
 type Mark = Vec & { kind: Kind; at: number; angle: number }
 
 function wake(g: Ink, m: Mark, t: number, low: boolean, s?: Paint) {
@@ -108,6 +109,7 @@ class Trail {
   private airborne = false
   private dashUntil = 0
   private stepAt = 0
+  private until = -Infinity
   private cursor = 0
   private readonly marks = Array.from({ length: 4 }, (): Mark => ({
     at: -Infinity,
@@ -125,6 +127,7 @@ class Trail {
     this.brush = inBrush(arena, u)
     this.airborne = offGround(u, now)
     this.dashUntil = this.cursor = 0
+    this.until = -Infinity
     for (const m of this.marks) m.at = -Infinity
   }
 
@@ -136,6 +139,8 @@ class Trail {
     m.at = now
     m.angle = this.angle
     m.kind = kind
+    // Safely past the longest mark in draw().
+    this.until = now + 0.65
   }
 
   sample(u: Unit, arena: Arena, now: number, low: boolean) {
@@ -175,8 +180,10 @@ class Trail {
   }
 
   draw(g: Ink, now: number, low: boolean, s?: Paint) {
-    for (const m of this.marks) {
-      const t = (now - m.at) / (m.kind === 'brush' ? 0.61 : m.kind === 'dust' ? 0.31 : 0.46)
+    if (now >= this.until) return
+    for (let i = 0; i < this.marks.length; i++) {
+      const m = this.marks[i]
+      const t = (now - m.at) / seconds[m.kind]
       if (t < 0 || t >= 1) continue
       if (m.kind === 'brush') leaves(g, m, t, low, s)
       else if (m.kind === 'wake' || m.kind === 'splash') wake(g, m, t, low, s)
@@ -206,9 +213,11 @@ export class Flourishes {
     this.tick = f.tick
     this.time = now
     this.frame++
+    let drawn = 0
     const arena = arenas[f.mode]
     if (f.winner === null) {
-      for (const u of f.units) {
+      for (let i = 0; i < f.units.length; i++) {
+        const u = f.units[i]
         if (!u.hero || u.hp <= 0 || (u.x === -1 && u.z === -1)) continue
         if (low && u.kind === 'clone') continue
         // Rabbit is still visible during the untargetable hop. Veil
@@ -223,12 +232,14 @@ export class Flourishes {
           trail.start(u, arena, now)
         } else if (reset) trail.start(u, arena, now)
         else trail.sample(u, arena, now, low)
+        if (trail.seen !== this.frame) drawn++
         trail.seen = this.frame
         trail.draw(g, now, low, signaturePaint(u))
       }
     }
     // Even a single missing paint breaks continuity. Never draw from the
     // pool or retain a Unit reference across changes in team vision.
+    if (this.trails.size === drawn) return
     for (const id of this.trails.keys()) {
       const trail = this.trails.get(id)!
       if (trail.seen === this.frame) continue

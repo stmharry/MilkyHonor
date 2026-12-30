@@ -41,12 +41,14 @@ function renew(g: Ink, p: Vec, t: number, shield: boolean, signature?: Paint) {
   const c = shield ? ice : mint,
     k = 1 - t
   g.arc(p, 1.18 - 0.34 * t, 0.15, c, k, 0.07, 0, TAU, 0.05, 1.1 + t)
+  const spin = 2 * t,
+    h = 0.46 + t * 1.65,
+    fade = Math.sqrt(k)
   for (let j = 0; j < 3; j++) {
-    const a = (j * TAU) / 3 + 2 * t
+    const a = (j * TAU) / 3 + spin
     const q = g.radial(p, a, 0.83)
-    const h = 0.46 + t * 1.65
     if (shield) g.gem(q, h, 0.18, 0.44, signature?.accent ?? c, k)
-    else petal(g, q, a + 0.65 + t, h, 0.53, Math.sqrt(k), signature)
+    else petal(g, q, a + 0.65 + t, h, 0.53, fade, signature)
   }
 }
 
@@ -64,15 +66,20 @@ function hit(g: Ink, e: GameEvent, source: Unit | undefined, h: number, r: numbe
   const angle = directed ? Math.atan2(dz, dx) : e.id * 2.4
   const count = (crit ? 8 : 4) - (g.low ? 2 : 0)
   const spread = directed ? 2.1 : TAU
+  const thrust = 1.48 - k ** 3,
+    trail = 0.18 + 0.68 * t,
+    size = (crit ? 0.13 : 0.085) * k,
+    length = size * 1.48,
+    faint = 0.06 * k,
+    spin = t * 5
   for (let j = 0; j < count; j++) {
     const a = angle + spread * ((j + 0.5) / count - 0.5)
-    const reach = r * (0.9 + 0.22 * ((j + e.id) % 3)) * (1.48 - k ** 3)
-    const tail = g.radial(o, a, reach * (0.18 + 0.68 * t))
+    const reach = r * (0.9 + 0.22 * ((j + e.id) % 3)) * thrust
+    const tail = g.radial(o, a, reach * trail)
     const head = g.radial(o, a, reach)
     const y = h + (j % 2 ? 1.6 : -1.1) * t * k
-    const size = (crit ? 0.13 : 0.085) * k
-    g.ribbon(tail, head, h, y, 0, size, j % 2 ? hue : white, 0.06 * k, k)
-    if (!g.low || crit) g.gem(head, y, size, size * 1.48, hue, k, a + t * 5)
+    g.ribbon(tail, head, h, y, 0, size, j % 2 ? hue : white, faint, k)
+    if (!g.low || crit) g.gem(head, y, size, length, hue, k, a + spin)
   }
   if (crit) {
     // A bright edge inside the amber cut stays readable against the river.

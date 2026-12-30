@@ -91,7 +91,8 @@ export class Effects {
       if (f.mode === 'aram') shrine(g, p, now, f.runes[i], f.time)
       else if (f.runes[i] <= f.time) rune(g, p, now, rallyRune(f))
     }
-    for (const z of f.zones) {
+    for (let i = 0; i < f.zones.length; i++) {
+      const z = f.zones[i]
       // Ink fades inward from the actual radius so the bright timing edge
       // survives over marble and river highlights without enlarging the tell.
       if (now >= z.start && now < z.until && z.tag !== 'trickster-mine' && z.tag !== 'soy-cauldron') {
@@ -102,15 +103,18 @@ export class Effects {
       // vision. Draw both sides in this batch without a second Ink mesh.
       zone(g, z, broadcast && z.tag === 'trickster-mine' ? z.team : me.team, now, this.visible.get(z.source))
     }
-    for (const w of f.walls) wall(g, w, me.team, now)
-    for (const u of f.units) status(g, u, now, this.visible)
+    for (let i = 0; i < f.walls.length; i++) wall(g, f.walls[i], me.team, now)
+    for (let i = 0; i < f.units.length; i++) status(g, f.units[i], now, this.visible)
     // Retain only consecutive, visible shots. Fog can redact a target mid-flight.
     this.frame++
-    for (const shot of f.shots) {
+    let homing = 0
+    for (let i = 0; i < f.shots.length; i++) {
+      const shot = f.shots[i]
       const prior = shot.target ? this.heads.get(shot.id) : undefined
       const head = g.at(0, 0)
       if (shot.target) {
         const position = prior ?? this.spare.pop() ?? { frame: 0, x: 0, z: 0 }
+        if (position.frame !== this.frame) homing++
         position.frame = this.frame
         if (!prior) this.heads.set(shot.id, position)
         projectileHead(shot, prior, now - f.time, step, position)
@@ -131,11 +135,13 @@ export class Effects {
       g.arc(head, width * 1.12, width * 1.12, ink, 0.72, y, 0, TAU, 1)
       projectile(g, shot, source, head, now)
     }
-    for (const id of this.heads.keys()) {
-      const head = this.heads.get(id)!
-      if (head.frame === this.frame) continue
-      this.heads.delete(id)
-      this.spare.push(head)
+    if (this.heads.size !== homing) {
+      for (const id of this.heads.keys()) {
+        const head = this.heads.get(id)!
+        if (head.frame === this.frame) continue
+        this.heads.delete(id)
+        this.spare.push(head)
+      }
     }
 
     // Reconstruct transient geometry from each event's age, so replaying a
@@ -145,7 +151,8 @@ export class Effects {
         drawEvent(g, event, age, this.visible, me.team, ranged)
       }
     }
-    for (const e of f.events) {
+    for (let i = 0; i < f.events.length; i++) {
+      const e = f.events[i]
       if (feedback?.hiddenEvents.has(e.id)) continue
       if ((e.type === 'buy' || e.type === 'recall') && e.source !== me.id) continue
       const age = now - e.time
