@@ -50,17 +50,17 @@ test('the 3,000 daily calls expire exactly 24 hours after each attempt', () => {
   calls.charge('x')
 })
 
-test('the 250,000 daily Unicode code points expire 24 hours after each attempt', () => {
+test('the 250,000 daily UTF-8 bytes expire 24 hours after each attempt', () => {
   let now = 0
   const chars = new FishBudget({}, () => now)
   chars.charge('🐸')
   now++
-  chars.charge('x'.repeat(249_999))
+  chars.charge('x'.repeat(249_996))
   now = day - 1
   assert.throws(() => chars.charge('a'), exceeded('budget-daily-chars'))
   now++
-  assert.throws(() => chars.charge('ab'), exceeded('budget-daily-chars'))
-  chars.charge('a')
+  assert.throws(() => chars.charge('abcde'), exceeded('budget-daily-chars'))
+  chars.charge('🐸')
   now++
   chars.charge('b')
 })
@@ -111,9 +111,9 @@ test('malformed or unsafe overrides keep all three default limits', () => {
   }
 })
 
-test('charge the exact normalized, directed payload in code points and skip cancelled or refused calls', async () => {
+test('charge the exact normalized, directed payload in UTF-8 bytes, excluding output audio and skipped calls', async () => {
   const spoken = '[warm][conversational] 蓝 A 🐸'
-  const budget = new FishBudget({ FISH_DAILY_CHARS: String([...spoken].length) })
+  const budget = new FishBudget({ FISH_DAILY_CHARS: String(Buffer.byteLength(spoken) + 1) })
   const texts: string[] = []
   const send: typeof fetch = async (_, init) => {
     texts.push(JSON.parse(String(init?.body)).text)
@@ -122,9 +122,10 @@ test('charge the exact normalized, directed payload in code points and skip canc
   const fish = new FishAudio(config, send, 500, budget)
   const { signal } = new AbortController()
   await assert.rejects(fish.request('en', 'a', AbortSignal.abort()), { name: 'AbortError' })
-  await assert.rejects(fish.request('en', '藍A 🐸!', signal), FishBudgetExceeded)
+  await assert.rejects(fish.request('en', '藍A 🐸!!', signal), FishBudgetExceeded)
   await fish.request('en', '藍A 🐸', signal)
-  await assert.rejects(fish.request('en', 'a', signal), FishBudgetExceeded)
+  budget.charge('a') // The returned audio leaves the last input byte available.
+  assert.throws(() => budget.charge('a'), exceeded('budget-daily-chars'))
   assert.deepEqual(texts, [spoken])
 })
 

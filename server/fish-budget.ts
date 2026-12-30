@@ -17,10 +17,10 @@ export class FishBudgetExceeded extends Error {
 export class FishBudget {
   private readonly burstCalls: number
   private readonly dailyCalls: number
-  private readonly dailyChars: number
-  private readonly attempts: { at: number; chars: number }[] = []
+  private readonly dailyBytes: number
+  private readonly attempts: { at: number; bytes: number }[] = []
   private head = 0
-  private usedChars = 0
+  private usedBytes = 0
 
   constructor(
     env: NodeJS.ProcessEnv,
@@ -28,7 +28,7 @@ export class FishBudget {
   ) {
     this.burstCalls = limit(env.FISH_BURST_CALLS, 300)
     this.dailyCalls = limit(env.FISH_DAILY_CALLS, 3_000)
-    this.dailyChars = limit(env.FISH_DAILY_CHARS, 250_000)
+    this.dailyBytes = limit(env.FISH_DAILY_CHARS, 250_000)
   }
 
   // Check and reserve synchronously. Only dispatched attempts consume budget.
@@ -36,7 +36,7 @@ export class FishBudget {
     const at = this.now()
     const attempts = this.attempts
     while (this.head < attempts.length && attempts[this.head].at <= at - day) {
-      this.usedChars -= attempts[this.head++].chars
+      this.usedBytes -= attempts[this.head++].bytes
     }
     const calls = attempts.length - this.head
     // Compact in place when at least half the queue has expired.
@@ -53,13 +53,11 @@ export class FishBudget {
       throw new FishBudgetExceeded('budget-burst')
     }
     if (calls >= this.dailyCalls) throw new FishBudgetExceeded('budget-daily-calls')
-    if (this.dailyChars === 0) throw new FishBudgetExceeded('budget-daily-chars')
-    const remaining = this.dailyChars - this.usedChars
-    let chars = 0
-    for (const _ of text) {
-      if (++chars > remaining) throw new FishBudgetExceeded('budget-daily-chars')
-    }
-    attempts.push({ at, chars })
-    this.usedChars += chars
+    if (this.dailyBytes === 0) throw new FishBudgetExceeded('budget-daily-chars')
+    const remaining = this.dailyBytes - this.usedBytes
+    const bytes = Buffer.byteLength(text, 'utf8')
+    if (bytes > remaining) throw new FishBudgetExceeded('budget-daily-chars')
+    attempts.push({ at, bytes })
+    this.usedBytes += bytes
   }
 }
