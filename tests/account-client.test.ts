@@ -359,3 +359,28 @@ test('name checks and claims require exact responses and matching HTTP failures'
   await assert.rejects(blocked.claimHandle(user.id, claimed.name), { status: 404 })
   assert.equal(mock.mock.callCount(), calls)
 })
+
+test('private friend requests bind to the current account and accept only game handles and valid seats', async (t) => {
+  browser(t)
+  const api = new AccountAPI(new URL(projectSite))
+  const match = 'r'.repeat(32)
+  let data: object = { players: [{ seat: 4, name: 'Snow' }] }
+  t.mock.method(globalThis, 'fetch', async (url: string, options: RequestInit) => {
+    assert.equal(url, accountHost + '/api/account/friends')
+    assert.equal(new Headers(options.headers).get('X-Milky-Account'), user.id)
+    assert.equal(options.cache, 'no-store')
+    assert.equal(options.credentials, 'include')
+    return Response.json(data)
+  })
+  assert.deepEqual(await api.teammates(user.id, match), [{ seat: 4, name: 'Snow' }])
+  for (const players of [[{ seat: 0, name: 'F' }], [{ seat: 1, name: '<img>' }], Array(2).fill({ seat: 8, name: 'Fox' })]) {
+    data = { players }
+    await assert.rejects(api.teammates(user.id, match))
+  }
+  data = { ok: true }
+  assert.ok(await api.changeFriend(user.id, { match, seat: 4 }))
+  data = { names: ['Cloud', 'Snow'] }
+  assert.deepEqual(await api.friends(user.id), ['Cloud', 'Snow'])
+  data = { names: ['Cloud', 'Cloud'] }
+  await assert.rejects(api.friends(user.id))
+})

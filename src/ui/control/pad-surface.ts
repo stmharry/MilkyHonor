@@ -67,6 +67,7 @@ export const controls = (root: HTMLElement) =>
 
 export function initial(list: HTMLElement[]): HTMLElement | undefined {
   for (const choice of [
+    '[data-continue]',
     '.hub-maps [aria-pressed=true]',
     '.ml-join .ml-input',
     '[data-act=battlefields],.launch,[data-rematch],.ml-foot .ml-gold,[data-aram-start],[data-confirm]',

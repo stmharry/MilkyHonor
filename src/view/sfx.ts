@@ -246,7 +246,14 @@ export class Sfx {
     this.primed = false
     this.resuming = undefined
     try {
-      if (ctx.state !== 'closed' && ctx.state !== 'suspended') void ctx.suspend?.().catch(() => {})
+      if (ctx.state !== 'closed' && ctx.state !== 'suspended') {
+        void ctx.suspend?.().then(() => {
+          // A quick return may have seen a still-running clock before this
+          // suspension landed. Only wake the same, already reactivated bus.
+          if (this.context !== ctx || this.sleeping || this.resuming || globalThis.document?.hidden) return
+          if (ctx.state !== 'running' && ctx.state !== 'closed') this.unlock(false)
+        }).catch(() => {})
+      }
     } catch {
       // Interrupted devices can also reject suspend synchronously.
     }
@@ -292,7 +299,19 @@ export class Sfx {
     }, 300)
   }
 
-  unlock(gesture = true): void {
+  private async resume(ctx: AudioContext) {
+    // Keep the device call inside the gesture, including on web views
+    // that throw synchronously instead of returning a rejected promise.
+    await ctx.resume()
+    // Some WebKit builds resolve without a statechange notification.
+    if (this.context === ctx && ctx.state === 'running') {
+      this.verify(ctx)
+      this.preload()
+      this.onStateChange?.()
+    }
+  }
+
+  unlock(gesture = true, foreground = false): void {
     this.sleeping = false
     const replace = this.stale
     if (replace) {
@@ -309,6 +328,8 @@ export class Sfx {
       return
     }
     const suspended = ctx.state !== 'running'
+    // WebKit can interrupt the clock without sending statechange.
+    if (suspended) this.needsVerify = true
     // Never chain repairs, even if resume dispatches statechange inline or
     // the clock stays at zero after a suspended replacement reports running.
     if (replace) this.allowRepair = false
@@ -325,30 +346,23 @@ export class Sfx {
         // A failed prime must never consume the opportunity to resume.
       }
     }
-    try {
-      // Touch release and click can grant activation even when the initial
-      // pointerdown left its promise pending. Throttle background events only.
-      const now = performance.now()
-      if (retry || (suspended && (gesture || !this.resuming || now - this.attempted >= 400))) {
-        this.attempted = now
-        const request = ctx
-          .resume()
-          .then(() => {
-            // Some WebKit builds resolve without a statechange notification.
-            if (this.context === ctx && ctx.state === 'running') {
-              this.verify(ctx)
-              this.preload()
-              this.onStateChange?.()
-            }
-          })
-          .catch(() => {})
-          .finally(() => {
-            if (this.resuming === request) this.resuming = undefined
-          })
-        this.resuming = request
-      }
-    } catch {
-      // Some embedded web views deny audio, even during a gesture.
+    // Touch release and click can grant activation even when the initial
+    // pointerdown left its promise pending. A real page return can also
+    // supersede a pending focus request, without priming as a gesture.
+    const now = performance.now()
+    if (retry || (suspended && (gesture || foreground || !this.resuming || now - this.attempted >= 400))) {
+      this.attempted = now
+      const request = this.resume(ctx)
+        .catch((error) => {
+          // A policy-blocked clock must wait for activation. Keep the
+          // watchdog for stuck promises, running clocks and newer attempts.
+          if (error?.name === 'NotAllowedError' && this.resuming === request && ctx.state !== 'running')
+            this.cancelProbe()
+        })
+        .finally(() => {
+          if (this.resuming === request) this.resuming = undefined
+        })
+      this.resuming = request
     }
     this.verify(ctx)
     this.preload()

@@ -27,6 +27,7 @@ Drag the portrait row below the skills to preview heroes. Release to choose the 
 - **Battle** opens Classic Canyon (5v5), ARAM (5v5) and Duel (1v1). Select **Solo → Play** or **Custom → Create Room** on any map. Both use your spell and AI level. Classic also lets you choose a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup. ARAM defaults to **Online** with **Party** and **Find Match**. Return with Back, Esc or B.
 - **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Ranked practice** or use **Battle → ARAM → Find Match**.
 - **Join Room** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
+- **Share Invite** in a custom room or party opens the system share sheet, copies the link or lets you select it manually. A `?join=0042` link on `/` or `/play.html` opens Join with all four digits filled in. Party links also include `party=aram` or `party=ranked`. The game clears the invite from the URL as it opens. Confirm the destination before joining.
 
 在大厅横滑技能下方的头像栏预览英雄，松手选定金圈中的英雄，也可直接点击其他头像。拖动英雄可旋转，轻点会打招呼。点名字旁的四菱形可按分路挑选 18 位英雄。从上方的快捷栏查看战绩、备战和造型。横屏时，右侧从上到下是“对战”、“排位赛 S1”，然后是“加入房间”和“观战”。竖屏时，“对战”和“排位赛 S1”并排在头像栏下方。
 
@@ -41,6 +42,12 @@ Queue solo or form a party of up to five using a four-digit party code. Players 
 可单排或用四位组队码邀请好友，最多五人。跨段位匹配，队伍不会拆散。十人立即匹配，两到九人等 10 秒，单人等 15 秒，空位由 AI 补齐。开启“至少两位真人”会等到另一位玩家，空位仍由 AI 补齐。排队中可逛造型间和备战，匹配成功后有 12 秒接受。排位每回合有 15 秒，先选英雄再确认禁用或锁定。断线可从大厅重连。
 
 ### 對戰提示 · Match tips · 对战提示
+
+The first match shows three short tips for movement, aiming and quick buys. Dismiss them with × or choose **Settings → Controls → Replay Tips**. During play this restarts the tips immediately. On Home it enables them for your next game.
+
+On the victory or defeat screen, **Continue** opens the full report. **Play Again** skips the report and records the same result once. A solo Duel keeps your opponent. A custom game returns to its room. A solo search requeues with the same choices. Party members have ten minutes to regroup on the same server. The first to return leads the new party and starts its search.
+
+If you played signed in, **Add Friend** saves a signed-in teammate with a claimed nickname to your private list. The host checks the finished roster for up to 30 minutes. This one-way list holds up to 100 friends. Find or remove them under **Account → My friends**.
 
 - In Classic 5v5 choose a lane and follow the dashed minimap route. Push your lane’s towers in order. Take red for a burning slow, blue for mana and shorter cooldowns, Tyrant for a team buff or Overlord for three lanes of vanguards.
 - While waiting to respawn, the 3D field fades to gray. Tap **死亡回顧 / Death recap** below the countdown for a breakdown of the last eight seconds. The shop, minimap and ARAM hand stay in color.
@@ -268,15 +275,15 @@ Leaf shade marks a concealed hero. It clears when you attack or become visible. 
 
 在峽谷茶園過河時，淺水裡看得見石階。單挑場的湖心石臺和單中大橋的金色日輪都標出交戰中心。蓮花塔血量越低，裂痕和火花越明顯。
 
-自動畫質以 60 FPS 為目標。持續掉幀時會逐步調低解析度，減少水面細節、落葉和陰影。畫面穩定後會逐步恢復。想看清遠景可以選「精緻」，長時間遊玩可選「省電」。
+在「設定 → 顯示」可將幀率上限從預設的 60 FPS 改為 30 FPS，操作和對戰計時不變。自動畫質會在持續掉幀時逐步調低解析度，減少水面細節、落葉和陰影。畫面穩定後會逐步恢復。想看清遠景可以選「精緻」，長時間遊玩可選「省電」。
 
 Look for the submerged steps in the tea gardens, the stone platform in the lagoon and the golden sun at the center of the bridge. Cracks and sparks show how close a lotus tower is to falling.
 
-Auto targets 60 FPS. During sustained slowdowns it steps down resolution, water detail, leaf density and shadows, then restores them as performance recovers. Choose Detail for distant scenery or Battery for longer sessions.
+In **Settings → Display**, choose a **30 FPS** or **60 FPS** cap (default 60). Input still updates on every browser frame and the simulation runs at 20 Hz. Auto steps down resolution, water detail, leaf density and shadows during sustained slowdowns, then restores them as performance recovers. Choose Detail for distant scenery or Battery for longer sessions.
 
 在峡谷茶园过河时，浅水里看得见石阶。单挑场的湖心石台和单中大桥的金色日轮都标出交战中心。莲花塔血量越低，裂痕和火花越明显。
 
-自动画质以 60 FPS 为目标。持续掉帧时会逐步调低分辨率，减少水面细节、落叶和阴影。画面稳定后会逐步恢复。想看清远景可以选「精致」，长时间游玩可选「省电」。
+在“设置 → 显示”可将帧率上限从默认的 60 FPS 改为 30 FPS，操作和对战计时不变。自动画质会在持续掉帧时逐步调低分辨率，减少水面细节、落叶和阴影。画面稳定后会逐步恢复。想看清远景可以选「精致」，长时间游玩可选「省电」。
 
 In **Settings → Display**, enable **Show FPS** to see the frame rate during a match. On supported devices **Vibrate on kills & casts** requests a 10 ms tap when the game confirms your skill cast or hero kill. A connected controller with dual rumble can pulse for confirmed ultimates, enemy hero kills, towers and the crystal finale. Both switches start off. Mute also silences vibrations. The ready ring follows the device's reduced motion preference, and screen readers announce which skills are ready.
 
@@ -305,7 +312,7 @@ npm run lan
 The prebuilt LAN kit can start offline. A first run from the source checkout needs internet for npm packages. In a source checkout the launcher builds the browser app and a portable Node server. Subsequent starts reuse unchanged builds. On macOS it holds an idle sleep assertion with `caffeinate` while running. Leave the lid open and allow incoming connections for Node in the macOS firewall prompt. Stop with Ctrl+C.
 
 1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app requires a secure room connection.
-2. Set a nickname in **Account & Settings → Account**. Guests can leave it blank to use their hero’s name on a local host. Open **對戰 / Battle**, choose a map and select **自訂房間 / Custom → 建立房間 / Create Room**. Guests can scan the room QR or use **加入房間 / Join Room** to pick a host listing or enter four digits, including leading zeroes. Same-host invites with a saved nickname can connect directly. Confirm any server address supplied by a link before joining.
+2. Set a nickname in **Account & Settings → Account**. Guests can leave it blank to use their hero’s name on a local host. Open **對戰 / Battle**, choose a map and select **自訂房間 / Custom → 建立房間 / Create Room**. Guests can scan the room QR or use **加入房間 / Join Room** to pick a host listing or enter four digits, including leading zeroes. Same-host QR invites with a saved nickname can connect directly. Confirm any server address supplied by a link before joining.
 3. Pick a team and seat. Classic includes lane selection and optional bans. Duel uses a fixed lane. In ARAM, ready up for a draw, choose a spell and loadout, then ready up again. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
 4. For the big screen, open [觀戰 / Watch on the host](http://localhost:7865/?spectate=1) or the printed **Broadcast** URL on a TV. The operator can pin a room with `?spectate=1&room=0123` or follow successive matches automatically.
 

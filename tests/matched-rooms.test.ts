@@ -100,6 +100,32 @@ function fixture() {
   }
 }
 
+test('only a former party can regroup and only authenticated seats receive the result key', () => {
+  const { rooms, end, results } = fixture()
+  const a = new Player(alice), guest = new Player(), solo = new Player(bob)
+  const game = match('aram', a, guest, solo)
+  game.players[1].team = 0
+  game.players[1].lane = 'mid'
+  game.tickets = [
+    { since: 0, members: game.players.slice(0, 2), party: true },
+    { since: 0, members: game.players.slice(2) },
+  ]
+  assert.ok(rooms.launch(game, 0))
+  assert.ok(a.room.regroup && guest.room.regroup)
+  assert.equal(solo.room.regroup, undefined)
+  assert.equal(a.room.resultKey, undefined)
+  rooms.update(20_001)
+  for (const player of [a, guest, solo]) rooms.handle(player, loaded, 20_002)
+  assert.equal(a.room.resultKey, game.matchId)
+  assert.equal(guest.room.resultKey, undefined)
+  assert.equal(solo.room.resultKey, game.matchId)
+  end()
+  rooms.update(20_102)
+  assert.equal(results[0].details.id, game.matchId)
+  assert.equal(solo.room.regroup, undefined)
+  assert.equal(guest.room.resultKey, undefined)
+})
+
 test('ranked launches privately, uses assigned seats and starts immediately on the last lock', () => {
   const { rooms, starts } = fixture()
   const a = new Player(alice),

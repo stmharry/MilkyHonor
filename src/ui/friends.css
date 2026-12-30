@@ -1,0 +1,60 @@
+.outcome-friends {
+  display: flex;
+  max-width: calc(var(--safe-width) - 2 * var(--pad-md));
+  gap: var(--pad-sm);
+  overflow-x: auto;
+  touch-action: pan-x;
+  padding: var(--pad-xs);
+  overscroll-behavior: contain;
+}
+.outcome-friends button {
+  flex: none;
+  touch-action: pan-x;
+  gap: var(--pad-xs);
+  font: 650 clamp(12px, 2.6dvh, 16px)/1.2 var(--body);
+  border-radius: var(--ui-pill-radius);
+}
+.outcome-friends bdi {
+  color: var(--ui-paper);
+}
+.outcome-friends span {
+  color: var(--ui-gold);
+}
+.outcome-friends [data-friend-added] {
+  opacity: 1;
+}
+@media (max-width: 1060px) {
+  .outcome-friends button {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    row-gap: 1px;
+    padding: var(--pad-xs) var(--pad-sm);
+  }
+  .outcome-friends bdi {
+    grid-area: 1 / 1 / 2 / -1;
+    text-align: center;
+  }
+  .outcome-friends svg {
+    grid-area: 2 / 1;
+    justify-self: end;
+  }
+  .outcome-friends span {
+    grid-area: 2 / 2;
+  }
+}
+.friend-list {
+  color: var(--ui-subtle);
+  padding-block: var(--pad-sm);
+}
+.friend-list > div {
+  display: flex;
+  align-items: center;
+  gap: var(--pad-sm);
+  justify-content: space-between;
+  border-top: 1px solid var(--ui-rim);
+}
+.friend-list bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-paper);
+}

@@ -89,7 +89,6 @@ export class Signals {
     )
     window.addEventListener('blur', reset, { signal })
     window.addEventListener('resize', reset, { signal })
-    document.addEventListener('visibilitychange', reset, { signal })
     el.addEventListener('contextmenu', (e) => e.preventDefault(), { signal })
     el.addEventListener('pointerdown', this.down, { signal })
     el.addEventListener('pointermove', this.move, { signal })

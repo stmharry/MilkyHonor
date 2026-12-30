@@ -27,6 +27,7 @@ import {
   roomCode,
   type Lan,
 } from './lobby/address.ts'
+import { joinLink, shareInvite } from './lobby/share.ts'
 import { words, type Label } from './lobby/words.ts'
 import { canChoose, canStart, chooseHero, partyRules, validParty } from './lobby/party.ts'
 import './lobby.css'
@@ -86,8 +87,8 @@ function field(title: string, value: string, update: (value: string) => void) {
 
 export class Lobby {
   private root = el('div', 'ml-lobby')
-  private page = new URL(location.href)
-  private pages = isPages(this.page)
+  private readonly page: URL
+  private readonly pages: boolean
   private address = ''
   private custom = false
   private code = ''
@@ -109,7 +110,8 @@ export class Lobby {
   private banning = false
   private selectedHero?: HeroId
   private draftPending = false
-  private link = ''
+  private sharing?: ReturnType<typeof shareInvite>
+  private link?: HTMLInputElement
   private lan?: Lan
   private discovery?: AbortController
   private refresh?: number
@@ -121,6 +123,8 @@ export class Lobby {
     host: HTMLElement,
     private options: LobbyOptions,
   ) {
+    this.page = options.invitePage ?? new URL(location.href)
+    this.pages = isPages(this.page)
     const entry = lobbyEntry(this.page, saved(serverKey))
     this.code = options.setup ? '' : entry.code
     this.mode = options.setup?.mode ?? 'classic'
@@ -156,7 +160,7 @@ export class Lobby {
     }
     // First-time guests still see the nickname field. A local QR with a saved
     // name can go straight to the table, once per visit to the invite URL.
-    if (!consumedInvite && entry.code && !this.custom && !options.setup && !options.entry && this.name &&
+    if (!consumedInvite && !options.invitePage && entry.code && !this.custom && !options.setup && !options.entry && this.name &&
         (this.managedName || nickname(options.name) || nickname(saved(nameKey)))) {
       consumedInvite = true
       this.connect('join', true)
@@ -196,7 +200,7 @@ export class Lobby {
     client?.dispose()
     this.room = undefined
     this.status = this.transition = undefined
-    this.link = ''
+    this.sharing = this.link = undefined
     this.banning = false
   }
 
@@ -452,7 +456,7 @@ export class Lobby {
 
   private invitation(room: Room) {
     const url = this.invite(room)
-    // Very long custom routes can exceed QR capacity. Copy remains available.
+    // Very long custom routes can exceed QR capacity. Sharing remains available.
     if (url.length > 1024 || localMachine(new URL(url))) return
     if (this.qr?.url !== url) {
       const image = el('span', 'ml-qr')
@@ -497,28 +501,31 @@ export class Lobby {
     dialog.showModal()
   }
 
-  private async copy(room: Room) {
-    const link = this.invite(room)
-    // Unencrypted LAN pages often lack Clipboard API access.
-    try {
-      if (!navigator.clipboard?.writeText) throw Error('clipboard')
-      await navigator.clipboard.writeText(link)
-    } catch {
-      if (this.disposed || this.room?.code !== room.code) return
+  private async share(room: Room) {
+    if (this.sharing || this.room?.code !== room.code) return
+    const url = joinLink(this.page, room.code, this.custom ? this.address : null, this.lan)
+    const request = shareInvite(this.options.lang, room.code, url)
+    this.sharing = request
+    const result = await request
+    // Room updates rebuild the header. Disconnect invalidates even a same-code rejoin.
+    if (this.sharing !== request) return
+    this.sharing = undefined
+    if (this.room?.code !== room.code || result === 'cancelled') return
+    if (result === 'manual') {
+      const link = field(this.t('copy'), url, () => {})
+      link.readOnly = true
+      link.onclick = () => link.select()
       this.link = link
       this.render()
-      const input = this.root.querySelector<HTMLInputElement>('.ml-share input')!
-      input.focus()
-      input.select()
-      try {
-        if (!document.execCommand('copy')) return
-      } catch {
-        return
-      }
-      this.link = ''
+      link.focus()
+      link.select()
+      return
+    }
+    if (this.link) {
+      this.link = undefined
       this.render()
     }
-    if (!this.disposed && this.room?.code === room.code) this.options.toast(this.t('copied'))
+    if (result === 'copied') this.options.toast(this.t('copied'))
   }
 
   private header(room?: Room) {
@@ -540,13 +547,14 @@ export class Lobby {
       ),
     )
     if (room) {
-      const copy = button('ml-btn ml-invite', t('invite'), () => this.copy(room), glyph('room'), t('invite'))
-      // Avoid copying localhost while discovery is still resolving the LAN address.
-      copy.disabled = !this.custom && !this.lan && !!this.discovery && localMachine(this.page)
+      const share = button('ml-btn ml-invite', t('invite'), () => this.share(room), glyph('share'), t('invite'))
+      share.dataset.shareInvite = ''
+      // Avoid sharing localhost while discovery is still resolving the LAN address.
+      share.disabled = !this.custom && !this.lan && !!this.discovery && localMachine(this.page)
       head.append(
         this.battlefield(room),
         el('span', 'ml-code', el('span', '', t('code')), el('b', '', room.code)),
-        copy,
+        share,
       )
       if (this.qr) {
         const scan = button('ml-btn ml-qr-open', t('expand'), () => this.expand(room), 'QR')
@@ -1397,19 +1405,17 @@ export class Lobby {
       footer.append(action)
     }
     if (this.link) {
-      const link = field(t('copy'), this.link, () => {})
-      link.readOnly = true
-      link.onclick = () => link.select()
       footer.classList.add('ml-share')
       footer.replaceChildren(
         t('copy'),
-        link,
+        this.link,
         button(
           'ml-btn',
           t('back'),
           () => {
-            this.link = ''
+            this.link = undefined
             this.render()
+            this.root.querySelector<HTMLButtonElement>('[data-share-invite]')?.focus({ preventScroll: true })
           },
           glyph('close'),
         ),
@@ -1464,7 +1470,10 @@ export class Lobby {
     // Keep an expanded QR in the top layer as other players join and change picks.
     if (this.root.firstElementChild) this.root.firstElementChild.replaceWith(panel)
     else this.root.append(panel)
-    if (previous instanceof HTMLButtonElement) {
+    if (this.link && previous === this.link) {
+      this.link.focus({ preventScroll: true })
+      this.link.select()
+    } else if (previous instanceof HTMLButtonElement) {
       let next = [...panel.querySelectorAll('button')].find((b) =>
         previous.name ? b.name === previous.name : b.title === previous.title)
       const handAction = 'aramReroll' in previous.dataset || 'aramBench' in previous.dataset

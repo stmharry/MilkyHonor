@@ -52,7 +52,7 @@ export const words = {
   byCode: ['輸入四位房號', 'Enter a 4-digit code', '输入四位房号'],
   or: ['或', 'or', '或'],
   duelFull: ['單挑最多兩人，無法切換。', 'Duel can only seat two players.', '单挑最多两人，无法切换。'],
-  invite: ['複製邀請', 'Copy invite', '复制邀请'],
+  invite: ['分享邀請', 'Share Invite', '分享邀请'],
   available: ['可加入的房間', 'Open rooms', '可加入的房间'],
   scan: ['掃碼加入', 'Scan to join', '扫码加入'],
   expand: ['放大 QR 碼', 'Enlarge QR code', '放大二维码'],

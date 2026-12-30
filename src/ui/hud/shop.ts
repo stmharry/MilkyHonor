@@ -131,7 +131,10 @@ export class Shop {
   buy(item: string, quick = false) {
     const u = this.b.me()
     if (canShop(this.b.arena, u) && quote(u, item, discount(this.b.frame(), u.team)).ok) {
-      if (quick) this.b.sound('quickBuy')
+      if (quick) {
+        this.b.sound('quickBuy')
+        this.b.tip?.('buy')
+      }
       this.b.send({ action: { type: 'buy', item } })
     }
   }

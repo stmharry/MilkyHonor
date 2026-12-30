@@ -59,6 +59,7 @@ function layout(panel, { tab, lang, size }) {
   if (tab === 'display') {
     const fields = [
       '[data-quality][role=combobox]',
+      '[data-fps-cap][role=combobox]',
       '[data-show-fps][role=switch]',
       '[data-locale][role=combobox]',
     ]

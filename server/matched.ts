@@ -12,6 +12,7 @@ export interface Ticket {
   members: Entrant[]
   since: number
   priority?: boolean
+  party?: true
 }
 export interface Assignment extends Entrant {
   team: Team

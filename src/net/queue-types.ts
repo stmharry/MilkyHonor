@@ -8,13 +8,13 @@ export interface QueueEntry {
   primary: Preference
   secondary: Preference
   allowBots: boolean
-  /** Anonymous tab continuity for repeated ARAM refusals. Never a sign-in credential. */
+  /** Anonymous tab continuity for ARAM refusals and party regrouping. Never a sign-in credential. */
   guestKey?: string
 }
 
 export type QueueCommand =
   | ({ type: 'queue:join' } & QueueEntry)
-  | ({ type: 'queue:party'; code?: string } & QueueEntry)
+  | ({ type: 'queue:party'; code?: string; regroup?: string } & QueueEntry)
   | { type: 'queue:start' }
   | { type: 'queue:cancel' }
   | { type: 'queue:ready'; matchId: string; accept: boolean }

@@ -15,6 +15,7 @@ import { Minimap } from './hud/minimap.ts'
 import { kda, scoreboard, skills, bindScores, bindSkills } from './hud/panels.ts'
 import { bindStats, liveStats } from './hud/live-stats.ts'
 import { padMenuAction, PadShop } from './control/pad-shop.ts'
+import { watchPage } from './control/foreground.ts'
 import type { PadFrame } from './control/pad-driver.ts'
 import { Shop } from './hud/shop.ts'
 import { paintStacks } from './bridge-art.ts'
@@ -29,6 +30,7 @@ type Panel = 'shop' | 'score' | 'skills'
 type Notice = { team: number; html: string; expires: number }
 export class Hud {
   private root = document.createElement('div')
+  private eventsController = new AbortController()
   // These selectors address the permanent HUD shell, never panel or list contents.
   private nodes = new Map<string, HTMLElement>()
   private get(selector: string) {
@@ -141,10 +143,16 @@ export class Hud {
       b.mode === 'aram' ? this.get('#mh-shop-window') : undefined,
     )
     if (b.mode === 'aram') this.draft = new BridgeDraft(this.root, b, this.clarity)
-    this.root.addEventListener('pointerdown', this.down)
-    this.root.addEventListener('click', this.consumePress, true)
-    this.root.addEventListener('click', this.click)
-    window.addEventListener('keydown', this.key, true)
+    const { signal } = this.eventsController
+    this.root.addEventListener('pointerdown', this.down, { signal })
+    this.root.addEventListener('click', this.consumePress, { capture: true, signal })
+    this.root.addEventListener('click', this.click, { signal })
+    window.addEventListener('keydown', this.key, { capture: true, signal })
+    watchPage(() => {
+      this.map.release()
+      this.signals.release()
+      this.handlePad(null)
+    }, signal)
     host.append(this.root)
     this.update()
   }
@@ -580,10 +588,7 @@ export class Hud {
     this.map.dispose()
     this.signals.dispose()
     this.clarity.dispose()
-    this.root.removeEventListener('pointerdown', this.down)
-    this.root.removeEventListener('click', this.consumePress, true)
-    this.root.removeEventListener('click', this.click)
-    window.removeEventListener('keydown', this.key, true)
+    this.eventsController.abort()
     this.root.remove()
   }
 }

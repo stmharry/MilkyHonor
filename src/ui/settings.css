@@ -127,6 +127,19 @@
   border-left: 1px solid var(--ui-line);
   padding-left: var(--pad-sm);
 }
+.pref-replay {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pad-sm);
+  border-top: 1px solid var(--ui-line);
+  padding-top: var(--pad-xs);
+}
+.pref-replay button {
+  flex: none;
+  border-color: var(--ui-line);
+  font-size: max(14px, 0.94em);
+}
 .pref-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -339,10 +352,13 @@
       align-items: center;
       gap: var(--pad-sm);
     }
-    #prefs-display [data-quality] {
+    #prefs-display :is([data-quality], [data-fps-cap]) {
       width: 54%;
     }
-    /* Align both pickers, with the language hint beside Show FPS. */
+    /* Keep Language aligned with Quality as the graphics card grows. */
+    #prefs-display .pref-card:has([data-locale]) {
+      align-content: start;
+    }
     #prefs-display .pref-row:has([data-locale]) {
       display: grid;
       grid-template: repeat(2, minmax(var(--row), auto)) / minmax(0, 1fr);

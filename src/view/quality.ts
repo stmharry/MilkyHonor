@@ -24,6 +24,7 @@ export function shadowSize(tier: RenderTier) {
  * Use whole windows to avoid reacting to a single slow upload or a tab switch. */
 export class RenderBudget {
   tier: RenderTier = 0
+  private cap: 30 | 60 = 60
   private count = 0
   private elapsed = 0
   private busy = 0
@@ -34,16 +35,24 @@ export class RenderBudget {
   private sinceUpgrade = Infinity
   private stalls = 0
 
-  private reduce() {
-    if (this.sinceUpgrade <= 4) this.cooldown = Math.min(90, this.cooldown * 2)
-    this.sinceUpgrade = Infinity
-    this.tier = this.tier === 0 ? 1 : 2
+  private resetSamples() {
     this.stalls = this.poor = this.good = 0
     this.count = this.elapsed = this.busy = this.paced = 0
   }
 
-  sample(dt: number, workMs: number) {
+  private reduce() {
+    if (this.sinceUpgrade <= 4) this.cooldown = Math.min(90, this.cooldown * 2)
+    this.sinceUpgrade = Infinity
+    this.tier = this.tier === 0 ? 1 : 2
+    this.resetSamples()
+  }
+
+  sample(dt: number, workMs: number, cap: 30 | 60 = 60) {
     if (!(dt > 0) || !Number.isFinite(dt)) return
+    if (this.cap !== cap) {
+      this.cap = cap
+      this.resetSamples()
+    }
     // Ignore an isolated long pause. Several slow presentations in a row
     // mean the GPU is backed up, even if submitting each frame was cheap.
     // Discarding every one of them would leave Auto at full size forever.
@@ -57,10 +66,12 @@ export class RenderBudget {
     this.busy += workMs
     if (dt >= 0.03 && dt <= 0.037) this.paced++
     if (this.elapsed < 1.1) return
-    const fps = this.count / this.elapsed
+    // Compare both caps against the same 60 FPS thresholds, keeping the
+    // measurement window and stall detection in real seconds.
+    const fps = (this.count / this.elapsed) * (60 / cap)
     // A steady 30 Hz cadence with idle CPU time can be an OS refresh cap.
     // Keep the intermediate resolution, avoiding a permanent shadow loss.
-    const capped = this.paced >= this.count * 0.94 && this.busy < this.count * 12
+    const capped = cap === 60 && this.paced >= this.count * 0.94 && this.busy < this.count * 12
     this.count = this.elapsed = this.busy = this.paced = 0
     this.sinceUpgrade++
     this.poor = fps < 48 && (!capped || this.tier === 0) ? this.poor + 1 : 0

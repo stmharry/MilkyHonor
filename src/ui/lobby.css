@@ -175,6 +175,9 @@
 .ml-lobby .ml-head .ml-btn {
   min-height: max(var(--tap), 2.35em);
 }
+.ml-lobby .ml-room .ml-head :is(.ml-invite, .ml-qr-open) {
+  flex: none;
+}
 .ml-lobby .ml-title {
   font-size: 1.32em;
   gap: 0.5em;
@@ -231,7 +234,7 @@
 }
 .ml-lobby .ml-share .ml-input {
   flex: 1;
-  font-size: 1em;
+  min-width: var(--tap);
 }
 
 /* Entrance */
@@ -1146,7 +1149,14 @@
     grid-template-rows: minmax(253px, 1fr);
     grid-template-columns: minmax(0, 1fr) minmax(280px, 1.62fr) minmax(0, 1fr);
   }
+  /* A Duel has just one seat per side. Keep both names visible while
+     the taller hero and spell picker scrolls between them. */
+  .ml-lobby .ml-room .ml-table.ml-duel {
+    grid-template-rows: minmax(180px, 1fr);
+  }
   .ml-lobby .ml-duel .ml-team {
+    position: sticky;
+    top: 0;
     grid-template-rows: 2em 1fr;
   }
   .ml-lobby .ml-table .ml-team {

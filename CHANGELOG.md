@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.15.2 · 2026-12-30
+
+- 房間和組隊都能分享邀請連結。勝敗畫面可直接再來一局，登入後還能加隊友為好友。
+- 顯示設定可選 30 或 60 FPS。切回遊戲時會放開搖桿、恢復音效並檢查連線。首場提示可在「操作」重播。
+- Share room and party links. Choose Play Again on the victory or defeat screen, or sign in before a match to save teammates as friends.
+- Choose 30 or 60 FPS in Display. Returning to the game releases held controls, resumes audio and checks the connection. Replay first-match tips in Controls.
+- 房间和组队都能分享邀请链接。胜负画面可直接再来一局，登录后还能加队友为好友。
+- 显示设置可选 30 或 60 FPS。切回游戏时会松开摇杆、恢复音效并检查连接。首场提示可在“操作”重播。
+
 ## 2.15.1 · 2026-12-29
 
 - 「設定 → 操作」可選血量比例最低、血量最低或距離最近。金圈標出目標，點頭像鎖定，手動瞄準優先。

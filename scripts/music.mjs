@@ -1,4 +1,5 @@
 import { chooseField, fieldValue, options as fieldOptions } from './fields.mjs'
+import { reloadOffline } from './browser.mjs'
 import { openHomeSettings, selectHomeHero, setHomeLanguage } from './menu-actions.mjs'
 // Measure the real decoded soundtrack down the game's Web Audio gain path.
 // Speed up a source only when a test requires its natural ended event.
@@ -126,9 +127,7 @@ await playTest(
       if (req.url.includes('/audio/') && req.url.includes('.mp3')) downloads.push(req.url.split('?')[0])
     })
     const offlineReload=async()=>{
-      await context.setOffline(true)
-      await page.reload()
-      await ready()
+      await reloadOffline(page, ready)
       if (await page.evaluate(()=>navigator.onLine)) {
         await context.setOffline(false)
         await context.setOffline(true)

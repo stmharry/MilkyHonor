@@ -1,6 +1,6 @@
 import type {Difficulty,Mode,PickConfig,Session,HeroId,Lang,Look,Rune,Team,Lane} from '../sim/types.ts'
 import type {CheckBuild} from '../build.ts'
-import type {QueueCommand,QueueMode,QueueReply} from './queue-types.ts'
+import type {QueueCommand,QueueMode,QueueReply,QueueEntry} from './queue-types.ts'
 export type PartyDifficulty = Difficulty
 export interface PartyRules {difficulty: PartyDifficulty; draft:boolean}
 export type RoomSetup = Pick<PickConfig, 'lane' | 'spell'> & {mode: Mode; difficulty: Difficulty}
@@ -12,7 +12,7 @@ export interface DraftState {
 /** Transfer an occupied socket from matchmaking or results without persisting a token. */
 export interface PartyReturn {
   client:RoomClient; url:string; code:string; name:string; mode:Mode
-  matched?:{room:Room;key:string}
+  matched?:{room:Room;key:string;choices?:Pick<QueueEntry,'primary'|'secondary'|'allowBots'>}
 }
 export interface Member extends PickConfig { concealed?:boolean; key:string; connected:boolean; ready:boolean; pending?:boolean }
 // Only the viewer's own team receives these reusable picks. Hands are in LANES order.
@@ -20,7 +20,7 @@ export interface AramView {hands:HeroId[]; bench:HeroId[]; dice:number}
 export interface Room {
   aram?:AramView; code:string; mode:Mode; host:string; members:Member[]; phase:'lobby'|'match'|'finished'
   banned:HeroId[]; round?:number; rules?:PartyRules; draft?:DraftState
-  queue?:QueueMode; matchId?:string; draftRemainingMs?:number
+  queue?:QueueMode; matchId?:string; draftRemainingMs?:number; regroup?:true; resultKey?:string
 }
 export interface RoomEvents {
   /** Set only when play() mounts an arena and calls session.loaded after painting. */
@@ -56,6 +56,7 @@ export interface RoomClient {
 export type LobbyEntry = { name?: string; address: string | null }
 
 export interface LobbyOptions {
+  invitePage?: URL
   entry?: LobbyEntry
   setup?: RoomSetup
   battlefields: (entry: LobbyEntry) => void

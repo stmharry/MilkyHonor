@@ -65,7 +65,10 @@ function openHub(t: TestContext, config: Partial<HubOptions> = {}) {
   const entries: [QueueChoices, string?][] = []
   const query = (selector: string) => dialog.querySelector(selector)
   const button = (id: string) => query(`[data-queue-${id}]`)
-  Object.assign(globalThis, { document: { createElement: () => dialog, body: { append() {} } } })
+  Object.assign(globalThis, {
+    location: new URL('https://game.example/MilkyHonor/play.html'),
+    document: { createElement: () => dialog, body: { append() {} } },
+  })
   const hub = rankedHub({
     mode: 'ranked',
     lang: 'en',
@@ -91,6 +94,7 @@ function openHub(t: TestContext, config: Partial<HubOptions> = {}) {
   t.after(() => {
     if (dialog.open) hub.dispose()
     Reflect.deleteProperty(globalThis, 'document')
+    Reflect.deleteProperty(globalThis, 'location')
   })
   return { dialog, query, button, events, entries, hub }
 }
@@ -125,6 +129,21 @@ test('ranked preferences survive tab changes, failed admission and duplicate lan
     [{ primary: 'farm', secondary: 'mid', allowBots: false }],
     [{ primary: 'fill', secondary: 'fill', allowBots: false }],
   ])
+})
+
+test('a party link preselects Join without queueing and retains the chosen lanes and bot policy', (t) => {
+  const choices: QueueChoices = { primary: 'farm', secondary: 'mid', allowBots: false }
+  const { button, entries } = openHub(t, { inviteCode: '0042', choices })
+  assert.equal(button('code').value, '0042')
+  assert.equal(button('join').getAttribute('data-confirm'), '')
+  assert.equal(button('find').getAttribute('data-confirm'), undefined)
+  assert.deepEqual(entries, [])
+  button('join').click()
+  assert.deepEqual(entries, [[choices, '0042']])
+  button('code').value = ''
+  button('code').oninput!()
+  assert.equal(button('join').disabled, true)
+  assert.equal(button('find').getAttribute('data-confirm'), '')
 })
 
 test('ranked party creation waits for acknowledgment before start is enabled', (t) => {

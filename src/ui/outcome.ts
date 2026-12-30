@@ -1,4 +1,5 @@
 import { tx } from '../i18n.ts'
+import { mountTeammates } from './friends.ts'
 import type { Lang } from '../sim/types.ts'
 import './outcome.css'
 
@@ -53,7 +54,9 @@ const crest = (won: boolean) => `<svg viewBox="-320 0 640 128" aria-hidden="true
   <use href="#outcome-star" transform="translate(-9 55) scale(1.25)"/>
 </svg>`
 
-export function showOutcome(host: HTMLElement, lang: Lang, won: boolean, confirm: () => void): () => void {
+export function showOutcome(
+  host: HTMLElement, lang: Lang, won: boolean, confirm: () => void, again: () => void, resultKey?: string,
+): () => void {
   const overlay = host.ownerDocument.createElement('section')
   overlay.dataset.outcome = won ? 'win' : 'loss'
   overlay.lang = tx(lang, 'zh-Hant', 'en', 'zh-Hans')
@@ -62,13 +65,23 @@ export function showOutcome(host: HTMLElement, lang: Lang, won: boolean, confirm
   overlay.setAttribute('aria-labelledby', 'outcome-title')
   const title = won ? tx(lang, '勝利', 'VICTORY', '胜利') : tx(lang, '敗北', 'DEFEAT', '败北')
   overlay.innerHTML = `<header>${crest(won)}<h1 id="outcome-title">${title}</h1></header>
-    <button type="button" data-continue>${tx(lang, '繼續', 'Continue', '继续')}</button>`
-  const button = overlay.querySelector('button')!
+    <footer>
+      <div class="outcome-actions">
+        <button type="button" class="ui-btn ui-btn--secondary" data-rematch>${tx(lang, '再來一局', 'Play Again', '再来一局')}</button>
+        <button type="button" data-continue>${tx(lang, '繼續', 'Continue', '继续')}</button>
+      </div>
+    </footer>`
+  const button = overlay.querySelector<HTMLButtonElement>('[data-continue]')!
+  const rematch = overlay.querySelector<HTMLButtonElement>('[data-rematch]')!
   button.addEventListener('click', confirm)
+  rematch.addEventListener('click', again)
   host.append(overlay)
+  const stop = resultKey ? mountTeammates(overlay.querySelector('footer')!, lang, resultKey) : undefined
   button.focus({ preventScroll: true })
   return () => {
     button.removeEventListener('click', confirm)
+    rematch.removeEventListener('click', again)
+    stop?.()
     overlay.remove()
   }
 }

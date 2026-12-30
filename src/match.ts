@@ -10,6 +10,7 @@ import { attackHero } from './ui/control/input.ts'
 import { popups } from './ui/dialog.ts'
 import { rotating } from './ui/orient.ts'
 import { showOutcome } from './ui/outcome.ts'
+import { matchTips } from './ui/match-tips.ts'
 import { settings } from './ui/settings.ts'
 import { Haptics } from './ui/haptics.ts'
 import { Hud } from './ui/hud.ts'
@@ -29,7 +30,7 @@ type MatchOptions = {
   back(): void
   toast(message: string): void
   canHear(): boolean
-  finish(frame: Frame, gold: GoldTrace['points']): void
+  finish(frame: Frame, gold: GoldTrace['points'], playAgain: boolean): void
 }
 
 export function mountMatch({
@@ -87,6 +88,7 @@ export function mountMatch({
     viewport: surface,
     lang: prefs.lang,
     portrait,
+    tip: (step) => tips.action(step),
     me,
     frame: () => session.frame,
     send(input) {
@@ -111,13 +113,15 @@ export function mountMatch({
     },
     shopOpen: () => shopping && !ended() && !popups.open,
     menu: () => {
-      if (!modal && !ended() && !popups.open) settings(surface, sound, { leave: back, online })
+      if (!modal && !ended() && !popups.open)
+        settings(surface, sound, { leave: back, online, replayTips: tips.replay })
     },
     sound: (id) => sound.effects.play(id),
     toast,
   }
   const control = new Control(host, b, true),
     hud = new Hud(host, b, sound)
+  const tips = matchTips(host, b.lang)
   const haptics = new Haptics()
   const gold = new GoldTrace()
   gold.observe(session.frame)
@@ -132,15 +136,19 @@ export function mountMatch({
       if (canHear()) sound.heroes.update(frame, self)
     }
   }
-  function confirm() {
+  function confirm(playAgain = false) {
     if (!terminal || !dismissOutcome || over || rotating()) return
     over = true
     dismissOutcome()
     dismissOutcome = undefined
-    finish(terminal, gold.points)
+    finish(terminal, gold.points, playAgain)
   }
   const keydown = (e: KeyboardEvent) => {
     if (ended() && !over && (e.key === 'Enter' || e.key === ' ')) {
+      if (e.target instanceof Element && e.target.closest('[data-outcome] button')) {
+        if (e.repeat) e.preventDefault()
+        return
+      }
       e.preventDefault()
       if (!e.repeat && !e.isComposing) confirm()
       return
@@ -153,7 +161,7 @@ export function mountMatch({
   window.addEventListener('keydown', keydown)
   return {
     prepare: () => field.prepare(session.frame, loading.warm),
-    draw(dt: number) {
+    advance(dt: number) {
       if (over) return
       const paused = !online && popups.open
       if (!ended()) {
@@ -166,6 +174,11 @@ export function mountMatch({
         gold.observe(frame)
         haptics.update(frame, b)
       }
+    },
+    draw(dt: number) {
+      if (over) return
+      const paused = !online && popups.open
+      const frame = terminal ?? session.frame
       if (online && frame.winner === null) {
         if (session.disconnected) {
           back()
@@ -208,6 +221,7 @@ export function mountMatch({
         gold.observe(frame)
         control.dispose()
         hud.dispose()
+        tips.dispose()
         for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
         sound.music.finish(frame.winner === team, sound.effects.audible)
       }
@@ -221,7 +235,10 @@ export function mountMatch({
         session.sampleRemote,
         session.feedback,
       )
-      if (frame.winner === null) hud.update()
+      if (frame.winner === null) {
+        hud.update()
+        tips.update(b.blocked() || down || rotating())
+      }
       if (!continuing) {
         sound.effects.update(frame, player, session.feedback, panFor, sound.music.scoringResult)
         sound.heroes.update(frame, player)
@@ -229,7 +246,7 @@ export function mountMatch({
       // #panels participates in the normal gamepad menu navigation, so
       // only a fresh press of the configured confirm button can continue.
       if (finished && !dismissOutcome)
-        dismissOutcome = showOutcome(panels, b.lang, frame.winner === team, confirm)
+        dismissOutcome = showOutcome(panels, b.lang, frame.winner === team, () => confirm(), () => confirm(true), session.resultKey)
     },
     dispose() {
       if (respawning) surface.gl.domElement.removeAttribute('data-respawning')
@@ -237,6 +254,7 @@ export function mountMatch({
       window.removeEventListener('keydown', keydown)
       dismissOutcome?.()
       if (!terminal) {
+        tips.dispose()
         control.dispose()
         hud.dispose()
       }

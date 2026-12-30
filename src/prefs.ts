@@ -22,6 +22,7 @@ export const qualityNames: Record<Quality, Words> = {
 }
 
 export const showFpsLabel: Words = ['顯示 FPS', 'Show FPS', '显示帧率']
+export const fpsCaps = [60, 30] as const
 
 const targetPriorities = ['lowestPct', 'lowestHp', 'nearest'] as const
 const joystickModes = ['floating', 'fixed'] as const
@@ -42,7 +43,9 @@ export type Prefs = {
   name: string
   difficulty: Difficulty
   quality: Quality
+  fpsCap: (typeof fpsCaps)[number]
   showFps: boolean
+  seenTips: boolean
   haptics: boolean
   targetPriority: TargetPriority
   joystickMode: JoystickMode
@@ -66,7 +69,9 @@ const fallback: Prefs = {
   name: '',
   difficulty: 'normal',
   quality: 'auto',
+  fpsCap: 60,
   showFps: false,
+  seenTips: false,
   haptics: false,
   targetPriority: 'lowestPct',
   joystickMode: 'floating',
@@ -96,7 +101,9 @@ function read(): Prefs {
       name: typeof v.name === 'string' ? [...v.name.trim()].slice(0, 14).join('') : '',
       difficulty: value(DIFFICULTIES, v.difficulty, 'normal'),
       quality: value(['auto', 'detail', 'battery'] as const, v.quality, 'auto'),
+      fpsCap: value(fpsCaps, v.fpsCap, fallback.fpsCap),
       showFps: v.showFps === true,
+      seenTips: v.seenTips === true,
       haptics: v.haptics === true,
       targetPriority: value(targetPriorities, v.targetPriority, fallback.targetPriority),
       joystickMode: value(joystickModes, v.joystickMode, fallback.joystickMode),

@@ -36,6 +36,7 @@ export interface Peer {
 type Seat = {
   pick: PickConfig
   accountId?: string
+  regroup?: true
   rating?: { stars: number; mmr: number }
   inactiveSince?: number
   idle?: boolean
@@ -57,6 +58,7 @@ type Seat = {
 }
 type Table = {
   code: string
+  resultKey?: string
   readonly creatorIp?: string
   mode: Mode
   match?: Pick<FoundMatch, 'mode' | 'matchId'> & { aramUntil?: number }
@@ -238,6 +240,7 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
     }
     t.round++
     t.game = undefined
+    t.resultKey = undefined
     t.loadingUntil = undefined
     t.preparing = undefined
     t.history = [new Snapshots(), new Snapshots()]
@@ -302,7 +305,11 @@ function announce(t: Table, now: number, recipient?: Seat | 'all') {
     s.peer.send(
       encode({
         type: 'room',
-        room: { ...room, members, aram },
+        room: {
+          ...room, members, aram,
+          regroup: s.regroup,
+          resultKey: s.accountId && s.peer.accountId === s.accountId ? t.resultKey : undefined,
+        },
         warmup: room.phase === 'lobby' || t.preparing?.has(s) ? true : undefined,
         key: s.key,
         token: recipient === 'all' || s === recipient ? s.token : undefined,
@@ -445,7 +452,7 @@ function advance(t: Table, now: number, metrics: RoomMetrics, completed?: Comple
             if (s.afk || inactive(s, now)) afk.add(s.id)
           }
           completed(game.world, timeline, new Set(t.seats.map((s) => s.id)), accounts, {
-            id: t.match?.matchId ?? randomUUID(),
+            id: t.resultKey!,
             code: t.code,
             queue: t.match?.mode,
             ratings,
@@ -612,6 +619,8 @@ export class Rooms {
       const seat = newSeat({ ...structuredClone(pick), name: peer.handle ?? pick.name.trim(), team, lane })
       seat.peer = peer
       seat.accountId = accountId
+      if (match.tickets.some((ticket) => ticket.party && ticket.members.some((m) => m.peer === peer)))
+        seat.regroup = true
       seat.rating = { stars, mmr }
       seat.warmup = true
       t.seats.push(seat)
@@ -660,6 +669,7 @@ export class Rooms {
       seed: randomInt(1, 2 ** 32),
     })
     t.game = game
+    t.resultKey = t.match?.matchId ?? randomUUID()
     if (t.match) delete t.match.aramUntil
     // A first WebGL draw can block WebSocket pongs. Use a fixed window
     // per round, never extended by reconnects or incoming traffic.

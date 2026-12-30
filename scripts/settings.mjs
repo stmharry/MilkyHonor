@@ -206,6 +206,7 @@ function geometry(panel, { tab, copy }) {
   if (tab === 'display') {
     const fields = [
       '[data-quality][role=combobox]',
+      '[data-fps-cap][role=combobox]',
       '[data-show-fps][role=switch]',
       '[data-locale][role=combobox]',
       '[data-install-settings]',

@@ -4,6 +4,7 @@ import type {CheckBuild} from '../build.ts'
 import type {PartyRules, Room, RoomClient, RoomEvents} from './api.ts'
 import type {QueueCommand} from './queue-types.ts'
 import {VERSION, decodeReply, type Command, type Reply} from './protocol.ts'
+import {watchForeground} from './foreground.ts'
 import {OnlineSession} from './session.ts'
 
 const pingPeriod=2000
@@ -32,7 +33,9 @@ export class Client implements RoomClient {
   private session?:OnlineSession
   private party?:'settled'|'taken'|'rematching'
   private pingTimer?:ReturnType<typeof setTimeout>
+  private foreground?:ReturnType<typeof watchForeground>
   private nonce=0
+  private pingNonce=0
   private pingAt?:number
   private retry=0
   private retryUntil=0
@@ -41,6 +44,7 @@ export class Client implements RoomClient {
   private resuming=false
   private offeredRound?:number
   private matchId?:string
+  private resultKey?:string
 
   constructor(events:RoomEvents, private readonly checkBuild?:CheckBuild) { this.events=events }
 
@@ -72,15 +76,30 @@ export class Client implements RoomClient {
     try { ws=protocols ? new WebSocket(this.url,protocols) : new WebSocket(this.url) }
     catch { this.lost(); return }
     this.socket=ws
+    const stalled=()=>{
+      if (this.socket!==ws) return
+      this.stopSocket()
+      this.lost()
+    }
     const watchdog=(ms:number)=>{
       clearTimeout(this.timer)
-      this.timer=setTimeout(()=>{
-        if (this.socket===ws) {
-          this.stopSocket()
-          this.lost()
-        }
-      },ms)
+      this.timer=setTimeout(stalled,ms)
     }
+    let lastProbe=-Infinity
+    this.foreground=watchForeground(ws,()=>{
+      // A queue has no seat to ping or resume. Never replay its ready/join.
+      if (this.retry || (!this.seat && !this.waiting)) return
+      watchdog(this.warmup && this.session?.frame.tick===0 ? 45_000 : 25_000)
+      if (!this.seat) return 'heartbeat'
+      // Reserve half the host's one probe per second for regular RTT samples.
+      const now=performance.now()
+      if (ws.bufferedAmount || now-lastProbe<pingPeriod)
+        return this.session?.frame.tick && !this.party ? 'stream' : 'heartbeat'
+      lastProbe=now
+      const nonce=++this.nonce
+      this.send({type:'ping',nonce})
+      return nonce
+    },stalled)
     watchdog(8000)
     ws.onopen=()=>{
       if (this.socket!==ws) return
@@ -100,10 +119,13 @@ export class Client implements RoomClient {
       let reply:Reply
       try { reply=decodeReply(e.data) }
       catch { ws.close(4002); return }
+      this.foreground?.received(reply)
       this.receive(reply,receivedAtMs)
     }
     ws.onclose=e=>{
       if (this.socket!==ws) return
+      this.foreground?.dispose()
+      this.foreground=undefined
       this.socket=undefined
       clearTimeout(this.timer)
       if (e.code===4001) this.seat=undefined
@@ -133,7 +155,7 @@ export class Client implements RoomClient {
         this.events.queue?.(reply)
         return
       case 'pong': {
-        if (!this.session || this.pingAt===undefined || reply.nonce!==this.nonce) return
+        if (!this.session || this.pingAt===undefined || reply.nonce!==this.pingNonce) return
         const elapsed=receivedAtMs-this.pingAt
         this.pingAt=undefined
         this.session.rttMs=elapsed>=0 && elapsed<pingPeriod ? elapsed : undefined
@@ -152,6 +174,7 @@ export class Client implements RoomClient {
         this.waiting=false
         this.offeredRound=reply.warmup===true ? reply.room.round : undefined
         this.matchId ??= reply.room.matchId
+        this.resultKey=reply.room.resultKey
         if (reply.token) this.seat={code:reply.room.code,token:reply.token}
         const member=Array.isArray(reply.room.members) ? reply.room.members.find(m=>m?.key===reply.key) : undefined
         if (member) this.name=member.name
@@ -188,6 +211,7 @@ export class Client implements RoomClient {
             if (!this.retry) this.send({type:'boost',enabled})
           },receivedAtMs)
           this.session.externalRoom=externalRoom(this.url)
+          if (!this.session.externalRoom) this.session.resultKey=this.resultKey
           const round=this.warmup
           if (round && reply.frame.tick===0) this.session.syncOpening(()=>{
             if (!this.retry) this.send({type:'loaded',round})
@@ -264,7 +288,8 @@ export class Client implements RoomClient {
       return
     }
     this.pingAt=performance.now()
-    this.send({type:'ping',nonce:++this.nonce})
+    this.pingNonce=++this.nonce
+    this.send({type:'ping',nonce:this.pingNonce})
   }
 
   private stopPing() {
@@ -298,6 +323,7 @@ export class Client implements RoomClient {
   start() { this.send({type:'start',warmup:this.warmup ? true : undefined}) }
 
   leave() {
+    this.foreground?.cancel()
     if (this.seat || this.waiting) this.send({type:'leave'})
     this.stopPing()
     this.waiting=false
@@ -314,6 +340,8 @@ export class Client implements RoomClient {
   }
 
   private stopSocket() {
+    this.foreground?.dispose()
+    this.foreground=undefined
     this.connection++
     clearTimeout(this.timer)
     const old=this.socket

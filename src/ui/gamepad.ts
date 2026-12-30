@@ -1,4 +1,5 @@
 import { rotating } from './orient.ts'
+import { watchPage } from './control/foreground.ts'
 import type { PadFrame } from './control/pad-driver.ts'
 import type { PadUI } from './pad-ui.ts'
 
@@ -31,7 +32,11 @@ export function watchPads(notice: (message: string) => void, onPress?: () => voi
   window.addEventListener('blur', blur)
   window.addEventListener('milky-rotate', () => ui?.reset())
   window.addEventListener('focus', focus)
-  document.addEventListener('visibilitychange', () => (document.hidden ? blur() : focus()))
+  watchPage((hidden) => {
+    ui?.reset()
+    blurred = hidden
+    if (!hidden) probe()
+  })
   return (time: number) => {
     if (blurred || document.hidden || rotating()) {
       if (ui?.game) ui.reset()

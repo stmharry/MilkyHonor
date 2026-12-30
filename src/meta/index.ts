@@ -29,7 +29,7 @@ export class Meta {
   ) {}
 
   startAccount(loginReturn?: string) {
-    account.start(this.profile, loginReturn)
+    return account.start(this.profile, loginReturn)
   }
   get season() {
     return account.ranked
@@ -165,6 +165,7 @@ export class Meta {
     remote = false,
     onlineId?: string,
     queued?: boolean,
+    playAgain = false,
   ) {
     // LAN can deliver the terminal scoreboard again as a fresh object while the modal is open.
     if (this.showingResult) return
@@ -174,6 +175,7 @@ export class Meta {
       return
     }
     account.afterMatch(receipt, remote)
+    if (playAgain) return rematch()
     this.show('result', receipt.me.hero, close, { ...receipt, gold }, rematch, frame.mode, undefined, queued)
   }
 

@@ -9,6 +9,7 @@ import type { Lane, PickConfig, Words } from '../sim/types.ts'
 import { heroes } from '../sim/heroes.ts'
 import { tr, tx } from '../i18n.ts'
 import { nickname } from './lobby/address.ts'
+import { rememberParty } from './lobby/share.ts'
 import { Lobby } from './lobby.ts'
 import { queuePill } from './queue-pill.ts'
 import type { HubView, PillView, QueueChoices } from './queue-contract.ts'
@@ -50,6 +51,12 @@ function guestKey(): string {
   return value
 }
 
+export interface QueueLaunch {
+  inviteCode?: string
+  choices?: QueueChoices
+  regroup?: string
+}
+
 interface Hooks {
   lane: () => Lane
   pick: (mode: QueueMode, lane: Lane) => PickConfig
@@ -76,7 +83,7 @@ export class Matchmaking {
     this.url = origin ? origin.replace(/^http/, 'ws') + '/ws' : ''
   }
 
-  open(mode: QueueMode, party = false, resume = false) {
+  open(mode: QueueMode, party = false, resume = false, launch?: QueueLaunch) {
     if (this.client || this.hub) return this.hooks.toast(tr(prefs.lang, problems.busy))
     const { lang } = prefs
     const lane = this.hooks.lane()
@@ -86,6 +93,9 @@ export class Matchmaking {
       pick: this.hooks.pick(mode, choice.primary === 'fill' ? lane : choice.primary),
     })
     if (resume) return this.connect({ type: 'queue:resume' })
+    const signedIn = !!account.state.user
+    const replay = mode === 'aram' || signedIn ? launch?.choices : undefined
+    if (replay && !party) return this.connect({ type: 'queue:join', ...entry(replay) })
     if (mode === 'aram' && !party) {
       this.connect({ type: 'queue:join', ...entry({ primary: 'fill', secondary: 'fill', allowBots: true }) })
       return
@@ -95,11 +105,14 @@ export class Matchmaking {
       lang,
       lane,
       portrait,
-      signedIn: !!account.state.user,
+      signedIn,
+      inviteCode: launch?.inviteCode,
+      choices: replay,
       authEnabled: account.state.enabled,
       status: () => account.rankedStatus(),
       leaderboard: () => account.leaderboard(),
       signIn: () => {
+        if (launch?.inviteCode) rememberParty(launch.inviteCode)
         this.stop()
         account.signIn()
       },
@@ -118,6 +131,8 @@ export class Matchmaking {
       cancel: () => this.disconnect(),
       close: () => this.stop(),
     })
+    if (replay && launch?.regroup)
+      this.connect({ type: 'queue:party', regroup: launch.regroup, ...entry(replay) })
   }
 
   private connect(command: Extract<QueueCommand, { type: 'queue:party' | 'queue:resume' | 'queue:join' }>) {
@@ -158,7 +173,12 @@ export class Matchmaking {
             name: me.name,
             mode: room.mode,
             code: room.code,
-            matched: { room, key },
+            matched: {
+              room, key,
+              choices: command.type === 'queue:resume'
+                ? { primary: me.lane, secondary: 'fill', allowBots: true }
+                : { primary: command.primary, secondary: command.secondary, allowBots: command.allowBots },
+            },
           })
         },
         play: () => this.problem('offline'),

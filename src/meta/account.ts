@@ -4,7 +4,7 @@ import type { Claim, Ladder, RankedStatus } from '../progression.ts'
 import { copyLook, validLook } from '../sim/looks.ts'
 import { HERO_IDS, type HeroId, type Look } from '../sim/types.ts'
 import { activeKey, cachedIdentity, forgetIdentity, identity, resumeGuestNames } from './account-names.ts'
-import { AccountAPI } from './account-api.ts'
+import { AccountAPI, type FriendAction } from './account-api.ts'
 import { CloudSync, type CloudSnapshot } from './cloud.ts'
 import { decode, SAVE_KEY, type Profile, type Receipt, type Save } from './profile.ts'
 import { offerReward, reward, Rewards, takeReward } from './rewards.ts'
@@ -136,7 +136,7 @@ class Account {
       this.show({ enabled: true, ...last, phase: 'offline', updatedAt: 0 })
     } else this.show({ ...guest, enabled: managedByDefault(this.api.origin) })
     window.addEventListener('online', this.restore)
-    void this.load(result, result ? claim : undefined)
+    return this.load(result, result ? claim : undefined)
   }
 
   private restore = () => {
@@ -420,6 +420,27 @@ class Account {
     } finally {
       if (this.api === api) this.loggingOut = false
     }
+  }
+
+  private async withAccount<T>(request: (api: AccountAPI, id: string) => Promise<T>) {
+    const generation = this.generation
+    const id = this.current.user?.id
+    if (!id || !this.api || this.loggingOut) throw Error('Sign in first')
+    const result = await request(this.api, id)
+    if (generation !== this.generation || this.current.user?.id !== id) throw Error('Account changed')
+    return result
+  }
+
+  friends() {
+    return this.withAccount((api, id) => api.friends(id))
+  }
+
+  teammates(match: string) {
+    return this.withAccount((api, id) => api.teammates(id, match))
+  }
+
+  changeFriend(action: FriendAction) {
+    return this.withAccount((api, id) => api.changeFriend(id, action))
   }
 
   async rankedStatus(): Promise<RankedStatus> {

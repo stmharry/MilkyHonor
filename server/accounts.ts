@@ -39,6 +39,9 @@ const hourlyLimit = 12
 // Fixed-size digests keep the ledger within the existing 64 KiB file limit.
 const claimLimit = 2048
 const resultLimit = 128
+const friendLimit = 100
+const friendBytes = 4096
+const accountId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{24}$/.test(id)
 const digest = (id: string) => createHash('sha256').update(id).digest('base64url').slice(0, 20)
 const matchId = (id: string) => typeof id === 'string' && /^[a-zA-Z0-9_-]{16,64}$/.test(id)
 const exact = (data: object, keys: string[]) =>
@@ -185,14 +188,17 @@ function validLedger(ids: string[], limit: number) {
   )
 }
 
-function parse(bytes: Buffer): AccountRecord {
-  let data: AccountRecord
+function parseJson(bytes: Buffer): unknown {
   try {
-    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
   } catch {
     // A JSON parser error can include part of the private record.
     throw Error('Invalid account file')
   }
+}
+
+function parse(raw: unknown): AccountRecord {
+  const data = raw as AccountRecord
   if (!data?.profile || !uint(data.revision) || !data.revision || !uint(data.updatedAt))
     throw Error('Invalid account snapshot')
   data.profile = validated(data.profile)
@@ -240,11 +246,11 @@ function parse(bytes: Buffer): AccountRecord {
   return data
 }
 
-async function load(file: string): Promise<{ record: AccountRecord; info?: Stats }> {
+async function loadPrivate(file: string, maxBytes: number) {
   await directory(dirname(file))
   const info = await inspect(file)
-  if (!info) return { record: fresh() }
-  if (!info.isFile() || info.nlink !== 1 || !privateMode(info, 0o600) || info.size > MAX_BYTES)
+  if (!info) return
+  if (!info.isFile() || info.nlink !== 1 || !privateMode(info, 0o600) || info.size > maxBytes)
     throw Error('Unsafe account file')
   const handle = await open(file, constants.O_RDONLY | noFollow)
   try {
@@ -256,15 +262,25 @@ async function load(file: string): Promise<{ record: AccountRecord; info?: Stats
       offset += bytesRead
     }
     if (!unchanged(info, await handle.stat())) throw Error('Account file changed')
-    return { record: parse(bytes), info }
+    return { data: parseJson(bytes), info }
   } finally {
     await handle.close()
   }
 }
 
-async function replace(file: string, before: Stats | undefined, record: AccountRecord) {
+async function load(file: string): Promise<{ record: AccountRecord; info?: Stats }> {
+  const stored = await loadPrivate(file, MAX_BYTES)
+  return stored ? { record: parse(stored.data), info: stored.info } : { record: fresh() }
+}
+
+async function replace(
+  file: string,
+  before: Stats | undefined,
+  record: AccountRecord | string[],
+  maxBytes = MAX_BYTES,
+) {
   const bytes = JSON.stringify(record)
-  if (Buffer.byteLength(bytes) > MAX_BYTES) throw Error('Account snapshot too large')
+  if (Buffer.byteLength(bytes) > maxBytes) throw Error('Account snapshot too large')
   const dir = dirname(file)
   await directory(dir)
   const temp = join(dir, '.' + randomUUID() + '.tmp')
@@ -354,9 +370,9 @@ export class Accounts {
     directories.set(this.dir, this.state)
   }
 
-  private file(id: string) {
-    if (typeof id !== 'string' || !/^[0-9a-f]{24}$/.test(id)) throw Error('Invalid account ID')
-    return join(this.dir, id + '.json')
+  private file(id: string, subdir = '') {
+    if (!accountId(id)) throw Error('Invalid account ID')
+    return join(this.dir, subdir, id + '.json')
   }
 
   private async accountIds() {
@@ -398,6 +414,52 @@ export class Accounts {
 
   handleFor(id: string): string | undefined {
     return this.state.handles.get(id)
+  }
+
+  // Only the owner has a file. Stable IDs stay on the server, outside profile
+  // snapshots, and a handle change never requires a reverse lookup or rewrite.
+  private async loadFriends(file: string, id: string) {
+    await directory(this.dir)
+    const stored = await loadPrivate(file, friendBytes)
+    const ids = stored ? stored.data : []
+    if (
+      !Array.isArray(ids) ||
+      ids.length > friendLimit ||
+      !ids.every(accountId) ||
+      ids.includes(id) ||
+      new Set(ids).size !== ids.length
+    )
+      throw Error('Invalid friend list')
+    return { ids, info: stored?.info }
+  }
+
+  async friends(id: string): Promise<string[]> {
+    const file = this.file(id, 'friends')
+    await this.ready()
+    return serialized(file, async () => (await this.loadFriends(file, id)).ids)
+  }
+
+  async setFriend(id: string, otherId: string, add: boolean): Promise<boolean> {
+    if (!accountId(id) || !accountId(otherId) || id === otherId || typeof add !== 'boolean') return false
+    await this.ready()
+    if (add && !this.handleFor(otherId)) return false
+    const file = this.file(id, 'friends')
+    return serialized(file, async () => {
+      const { ids, info } = await this.loadFriends(file, id)
+      const index = ids.indexOf(otherId)
+      if (add) {
+        if (index !== -1) return true
+        if (ids.length >= friendLimit) return false
+        ids.push(otherId)
+      } else {
+        if (index === -1) return true
+        ids.splice(index, 1)
+      }
+      await replace(file, info, ids, friendBytes)
+      await syncDirectory(dirname(file))
+      if (!info) await syncDirectory(this.dir)
+      return true
+    })
   }
 
   wardrobeFor(id: string) {

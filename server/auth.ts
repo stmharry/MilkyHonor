@@ -11,6 +11,9 @@ import { challenge, GoogleLogin } from './google.ts'
 import { RequestLimits } from './limits.ts'
 import { Sessions } from './sessions.ts'
 import { readTextBody } from './speech-body.ts'
+import { parseHandle } from '../src/handle.ts'
+import { validMatchId } from '../src/net/wire.ts'
+import { friendNames, removeFriend } from './friends.ts'
 
 const loginCookie = '__Host-mh_login'
 const sessionCookie = '__Host-mh_session'
@@ -24,6 +27,7 @@ const methods = new Map([
   ['/auth/logout', 'POST'],
   ['/auth/room', 'POST'],
   ['/api/account/name', 'GET, POST'],
+  ['/api/account/friends', 'GET, POST'],
   ['/api/profile', 'GET, PUT'],
   ['/api/profile/migrate', 'POST'],
   ['/api/rewards/claim', 'POST'],
@@ -147,6 +151,7 @@ export class Auth {
   private changes = new RequestLimits(24, 2)
   private nameChecks = new RequestLimits(16, 3)
   private nameClaims = new RequestLimits(12, 0.5)
+  private friends = new RequestLimits(16, 1)
   private standings = new RequestLimits(8, 0.5)
   private origin: string
   private targets = new Set<string>([projectSite])
@@ -376,6 +381,23 @@ export class Auth {
         return ticket ? reply(res, { ticket }) : fail(503)
       }
       await auth.accounts.ready()
+      if (path === '/api/account/friends') {
+        if (expected !== user.id) return fail(401)
+        const limited = this.friends.check(user.id)
+        if (limited) return fail(limited)
+        if (req.method === 'GET') return reply(res, { names: await friendNames(auth.accounts, user.id) })
+        const data = await body(req, 512)
+        if (typeof data === 'number') return fail(data)
+        if (!auth.sessions.lookup(token)) return fail(401)
+        if (exact(data, 'remove') && typeof data.remove === 'string' && data.remove && parseHandle(data.remove) === data.remove)
+          return reply(res, { ok: await removeFriend(auth.accounts, user.id, data.remove) })
+        if (!online || typeof data.match !== 'string' || !validMatchId(data.match)) return fail(400)
+        if (exact(data, 'match'))
+          return reply(res, { players: await online.teams.suggestions(auth.accounts, user.id, data.match) })
+        if (!exact(data, 'match', 'seat') || typeof data.seat !== 'number' || !Number.isSafeInteger(data.seat) || data.seat <= 0)
+          return fail(400)
+        return reply(res, { ok: await online.teams.add(auth.accounts, user.id, data.match, data.seat) })
+      }
       if (nameRoute && req.method === 'GET') {
         const status = this.nameChecks.check(user.id)
         if (status) return fail(status)

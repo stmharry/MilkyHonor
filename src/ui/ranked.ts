@@ -10,7 +10,10 @@ import { picker, showChoice, toggle } from './fields.ts'
 import { escapeText } from './hud/markup.ts'
 import { icon } from './icons.ts'
 import { mountLadder } from './ladder.ts'
-import { roomCode } from './lobby/address.ts'
+import { localMachine, roomCode, type Lan } from './lobby/address.ts'
+import { discoverLan } from './lobby/discovery.ts'
+import { partyLink, shareInvite } from './lobby/share.ts'
+import { words as lobbyWords } from './lobby/words.ts'
 import type { HubOptions, HubView, QueueChoices } from './queue-contract.ts'
 import { rankCrest } from './rank-crest.ts'
 import { lanes, modes } from './words.ts'
@@ -65,6 +68,15 @@ function laneFields(lang: Lang, choices: QueueChoices) {
   </div>`
 }
 
+async function copyCode(code: string): Promise<'copied' | 'manual'> {
+  try {
+    await navigator.clipboard.writeText(code)
+    return 'copied'
+  } catch {
+    return 'manual'
+  }
+}
+
 /** The caller owns the socket. Keep the form intact across status refreshes and failed joins. */
 export function rankedHub(options: HubOptions): HubView {
   const { mode, lang, signedIn, authEnabled } = options
@@ -79,14 +91,19 @@ export function rankedHub(options: HubOptions): HubView {
   const humans = t('至少兩位真人', 'Wait for another player', '至少两位真人')
   const code = t('組隊碼', 'Party code', '组队码')
   const find = t('開始配對', 'Find Match', '开始匹配')
-  const copyLabel = t('複製', 'Copy', '复制')
+  const copyLabel = t('複製組隊碼', 'Copy Code', '复制组队码')
+  const shareLabel = tr(lang, lobbyWords.invite)
+  const inviteCode = roomCode(options.inviteCode) ? options.inviteCode : ''
   const practice = t('排位練習', 'Ranked practice', '排位练习')
   const choices: QueueChoices = {
     primary: ranked ? options.lane : 'fill',
     secondary: 'fill',
     allowBots: true,
+    ...options.choices,
   }
   let group: QueueParty | undefined
+  let sharing: ReturnType<typeof shareInvite> | undefined
+  let feedback: ReturnType<typeof setTimeout> | undefined
   let reconnect = false
   let busy = false
   let unmount: (() => void) | undefined
@@ -121,9 +138,9 @@ export function rankedHub(options: HubOptions): HubView {
         <button class="ui-google-btn" data-queue-login hidden><img src="./google-g.svg" alt="" width="20" height="20">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
       </div>
       <fieldset class="rq-setup">
-        ${ranked ? laneFields(lang, choices) : `<h2>${t('邀請好友', 'Invite friends', '邀请好友')}</h2>`}
+        ${ranked ? laneFields(lang, choices) : `<h2>${inviteCode ? t('加入隊伍', 'Join party', '加入队伍') : t('邀請好友', 'Invite friends', '邀请好友')}</h2>`}
         <div class="rq-ai"><div><strong>${humans}</strong><small id="rq-ai-hint"></small></div>
-          <div class="ui-segmented">${toggle(humans, 'data-queue-humans aria-describedby="rq-ai-hint"', false)}</div>
+          <div class="ui-segmented">${toggle(humans, 'data-queue-humans aria-describedby="rq-ai-hint"', !choices.allowBots)}</div>
         </div>
         <div class="rq-invite">
           <button class="ui-btn ui-btn--secondary" data-queue-create>${icon('room', 22)}${t('建立隊伍', 'Create party', '创建队伍')}</button>
@@ -132,7 +149,12 @@ export function rankedHub(options: HubOptions): HubView {
         </div>
       </fieldset>
       <div class="rq-party" hidden>
-        <div class="rq-share">${code}<strong></strong><button class="ui-btn ui-btn--ghost" data-queue-copy>${copyLabel}</button></div>
+        <div class="rq-share">
+          <span>${code}<strong></strong></span>
+          <button class="ui-btn ui-btn--ghost" data-queue-copy aria-live="polite">${copyLabel}</button>
+          <button class="ui-btn ui-btn--secondary" data-queue-share aria-live="polite">${shareLabel}</button>
+        </div>
+        <label class="rq-manual" hidden><span></span><input type="text" readonly dir="ltr" data-queue-manual></label>
         <div class="rq-roster" aria-live="polite"></div>
       </div>
       <p class="rq-error" role="alert" hidden></p>
@@ -154,7 +176,21 @@ export function rankedHub(options: HubOptions): HubView {
   const gate = get('.rq-gate')
   const action = button('find')
   const count = get('.rq-count')
+  const join = button('join')
   const copy = button('copy')
+  const share = button('share')
+  const page = new URL(location.href)
+  // Resolve loopback before the share gesture so the phone receives a reachable host.
+  let lan: Lan | undefined
+  const discovery = page.protocol === 'http:' && localMachine(page) ? new AbortController() : undefined
+  if (discovery) {
+    share.disabled = true
+    void discoverLan(discovery).then((address) => {
+      lan = address ?? undefined
+      share.disabled = false
+    })
+  }
+  const manual = get<HTMLInputElement>('[data-queue-manual]')
   const retry = button('retry')
 
   // Status and settlement can arrive in either order. Peak stars never decrease in S1.
@@ -187,6 +223,7 @@ export function rankedHub(options: HubOptions): HubView {
     const resume = reconnect && !group
     setup.hidden = guest || resume || !!group
     setup.disabled = busy || setup.hidden
+    updateJoin()
     gate.hidden = !guest && !resume
     if (!gate.hidden) {
       get('.rq-gate h2').textContent = resume
@@ -318,13 +355,18 @@ export function rankedHub(options: HubOptions): HubView {
     }
   }
 
-  input.oninput = () => {
-    button('join').disabled = !roomCode(input.value)
+  input.value = inviteCode
+  function updateJoin() {
+    join.disabled = !roomCode(input.value)
+    const confirmJoin = !!inviteCode && !setup.hidden && !join.disabled
+    join.toggleAttribute('data-confirm', confirmJoin)
+    action.toggleAttribute('data-confirm', !confirmJoin)
   }
+  input.oninput = updateJoin
   input.onkeydown = (event) => {
     if (event.key !== 'Enter' || event.isComposing) return
     event.preventDefault()
-    button('join').click()
+    join.click()
   }
   const invite = (code?: string) => {
     if (setup.disabled) return
@@ -332,21 +374,53 @@ export function rankedHub(options: HubOptions): HubView {
     options.party({ ...choices }, code)
   }
   button('create').onclick = () => invite()
-  button('join').onclick = () => {
+  join.onclick = () => {
     if (roomCode(input.value)) invite(input.value)
   }
-  copy.hidden = !globalThis.navigator?.clipboard?.writeText
-  copy.onclick = async () => {
-    if (!group) return
-    try {
-      await navigator.clipboard.writeText(group.code)
-      copy.textContent = t('已複製', 'Copied', '已复制')
-    } catch {
-      copy.hidden = true
+
+  function resetShare() {
+    clearTimeout(feedback)
+    sharing = undefined
+    copy.textContent = copyLabel
+    share.textContent = shareLabel
+    get('.rq-manual').hidden = true
+    manual.value = ''
+  }
+  async function sendInvite(target: HTMLButtonElement) {
+    if (!group || sharing || !root.open) return
+    const value = target === share ? partyLink(page, group.code, mode, lan) : group.code
+    const request = target === share ? shareInvite(lang, group.code, value) : copyCode(value)
+    sharing = request
+    const result = await request
+    if (!root.open || sharing !== request) return
+    if (result === 'cancelled') {
+      sharing = undefined
+      return
+    }
+    resetShare()
+    if (result === 'copied') {
+      target.textContent = t('已複製', 'Copied', '已复制')
+      feedback = setTimeout(() => {
+        target.textContent = target === share ? shareLabel : copyLabel
+      }, 2000)
+    } else if (result === 'manual') {
+      get('.rq-manual span').textContent = target === share
+        ? tr(lang, lobbyWords.copy)
+        : t('選取並複製組隊碼', 'Select and copy the code', '选择并复制组队码')
+      manual.value = value
+      get('.rq-manual').hidden = false
+      if (!play.hidden) {
+        manual.focus()
+        manual.select()
+      }
     }
   }
+  manual.onclick = () => manual.select()
+  copy.onclick = () => sendInvite(copy)
+  share.onclick = () => sendInvite(share)
   button('leave').onclick = () => {
     group = undefined
+    resetShare()
     notice('')
     controls()
     button('create').focus()
@@ -369,7 +443,9 @@ export function rankedHub(options: HubOptions): HubView {
   controls()
   document.body.append(root)
   root.showModal()
-  const initial = guest ? button(authEnabled ? 'login' : 'practice') : ranked ? action : button('create')
+  const initial = guest
+    ? button(authEnabled ? 'login' : 'practice')
+    : inviteCode ? join : ranked ? action : button('create')
   initial.focus({ preventScroll: true })
   initial.scrollIntoView({ block: 'nearest' })
   void status()
@@ -378,7 +454,7 @@ export function rankedHub(options: HubOptions): HubView {
     party(info) {
       if (!root.open || guest || info.mode !== mode) return
       const entered = group?.code !== info.code
-      if (entered) copy.textContent = copyLabel
+      if (entered) resetShare()
       group = info
       busy = false
       notice('')
@@ -402,7 +478,9 @@ export function rankedHub(options: HubOptions): HubView {
       notice(text)
     },
     dispose() {
+      discovery?.abort()
       clearTimeout(refresh)
+      clearTimeout(feedback)
       stopRewards?.()
       unmount?.()
       root.close()

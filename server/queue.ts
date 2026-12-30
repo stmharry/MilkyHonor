@@ -11,19 +11,27 @@ interface Ports {
   epoch?(): number
 }
 
-type Party = { code: string; members: Entrant[] }
+// A new invite has a distinct identity even if its four digits are reused.
+// Retaining the invite alone cannot keep the party's sockets alive.
+type Invite = { code: string }
+type Party = { invite: Invite; members: Entrant[] }
+type FormerParty = { identities: string[]; invite?: Invite }
+type PreviousMatch = { mode: QueueMode; parties: FormerParty[]; complete: boolean; expires: number }
 type Check = { match: FoundMatch; accepted: Set<Peer>; expires: number; deadline: number }
 type Strike = { expires: number; until: number }
 
 // A guest normally opens a new socket after a refusal. Never penalize a
 // whole LAN or let a guest-supplied value collide with an account ID.
-function strikeKey(peer: Peer, accountId?: string, guestKey?: string) {
-  return accountId ?? (guestKey ? 'guest:' + guestKey : peer)
+function identity(accountId?: string, guestKey?: string) {
+  return accountId ?? (guestKey ? 'guest:' + guestKey : undefined)
 }
 
 const readyMs = 12_000
 const cooldownMs = 20_000
 const repeatWindow = 5 * 60_000
+const matchLifetime = 2 * 60 * 60_000
+const regroupWindow = 10 * 60_000
+const maxPreviousMatches = 256
 const send = (peer: Peer, reply: QueueReply) => peer.send(JSON.stringify(reply))
 const error = (peer: Peer, reason: QueueIssue, retryMs?: number) =>
   send(peer, { type: 'queue:error', reason, retryMs })
@@ -31,7 +39,7 @@ const error = (peer: Peer, reason: QueueIssue, retryMs?: number) =>
 function announce(party: Party) {
   const members = party.members.map((m) => m.pick.name)
   party.members.forEach(({ peer, mode }, i) =>
-    send(peer, { type: 'queue:party', mode, code: party.code, leader: i === 0, members }),
+    send(peer, { type: 'queue:party', mode, code: party.invite.code, leader: i === 0, members }),
   )
 }
 
@@ -57,7 +65,9 @@ export class Queue {
   private checks = new Set<Check>()
   // Keep the same identity reservation through party, search and ready check.
   private links = new Map<Peer, Party | Ticket | Check>()
-  private accounts = new Set<string>()
+  private reserved = new Set<string>()
+  private previous = new Map<string, PreviousMatch>()
+  private nextExpiry = Infinity
   private strikes = new Map<string | Peer, Strike>()
   private epoch: () => number
 
@@ -102,9 +112,55 @@ export class Queue {
     for (const { peer } of ticket.members) this.links.set(peer, ticket)
   }
 
-  private release({ peer, accountId }: Entrant) {
+  private release({ peer, accountId, guestKey }: Entrant) {
     this.links.delete(peer)
-    if (accountId) this.accounts.delete(accountId)
+    const id = identity(accountId, guestKey)
+    if (id) this.reserved.delete(id)
+  }
+
+  private remember(match: FoundMatch) {
+    const parties: FormerParty[] = []
+    for (const ticket of match.tickets) {
+      if (!ticket.party) continue
+      const identities = ticket.members
+        .map((m) => identity(m.accountId, m.guestKey))
+        .filter((id) => id !== undefined)
+      if (identities.length) parties.push({ identities })
+    }
+    if (!parties.length) return
+    if (this.previous.size >= maxPreviousMatches) this.previous.delete(this.previous.keys().next().value!)
+    const expires = this.epoch() + matchLifetime
+    this.previous.set(match.matchId, { mode: match.mode, parties, complete: false, expires })
+    this.nextExpiry = Math.min(this.nextExpiry, expires)
+  }
+
+  // Only a terminal result opens the window. Repeated settlement must not extend it.
+  complete(matchId: string) {
+    const match = this.previous.get(matchId)
+    const now = this.epoch()
+    if (!match || match.complete || now >= match.expires) return
+    match.complete = true
+    match.expires = now + regroupWindow
+    this.nextExpiry = Math.min(this.nextExpiry, match.expires)
+  }
+
+  private formerParty(matchId: string, mode: QueueMode, id: string) {
+    const match = this.previous.get(matchId)
+    if (!match?.complete || match.mode !== mode || this.epoch() >= match.expires) return
+    return match.parties.find((p) => p.identities.includes(id))
+  }
+
+  private expireMatches(now: number) {
+    if (!this.previous.size) return Infinity
+    const epoch = this.epoch()
+    if (epoch >= this.nextExpiry) {
+      this.nextExpiry = Infinity
+      for (const [id, match] of this.previous) {
+        if (epoch >= match.expires) this.previous.delete(id)
+        else this.nextExpiry = Math.min(this.nextExpiry, match.expires)
+      }
+    }
+    return now + (this.nextExpiry - epoch)
   }
 
   handle(peer: Peer, command: QueueCommand, now: number, ranked?: Ranked): void {
@@ -117,9 +173,9 @@ export class Queue {
         this.leave(peer, now, false)
         return
       case 'queue:start':
-        if (!state || !('code' in state) || state.members[0].peer !== peer) return error(peer, 'party')
-        this.parties.delete(state.code)
-        this.enqueue({ members: state.members, since: now })
+        if (!state || !('invite' in state) || state.members[0].peer !== peer) return error(peer, 'party')
+        this.parties.delete(state.invite.code)
+        this.enqueue({ members: state.members, since: now, party: true })
         this.status(state.members[0].mode, now)
         return
       case 'queue:ready':
@@ -135,10 +191,11 @@ export class Queue {
     }
 
     const accountId = peer.accountId
-    if (state || (accountId && this.accounts.has(accountId))) return error(peer, 'busy')
+    const id = identity(accountId, command.guestKey)
+    if (state || (id && this.reserved.has(id))) return error(peer, 'busy')
     if (command.mode === 'ranked' && (!accountId || !ranked)) return error(peer, 'login')
     if (ranked?.activeMatchCode) return error(peer, 'active')
-    const local = this.strikes.get(strikeKey(peer, accountId, command.guestKey))
+    const local = this.strikes.get(id ?? peer)
     const retry = Math.max((local?.until ?? 0) - now, (ranked?.cooldownUntil ?? 0) - this.epoch())
     if (retry > 0) return error(peer, 'cooldown', Math.ceil(retry))
 
@@ -156,25 +213,35 @@ export class Queue {
       stars: ranked?.stars ?? 0,
     }
     if (command.type === 'queue:party') {
+      let former: FormerParty | undefined
+      if (command.regroup !== undefined) {
+        if (command.code !== undefined || !id) return error(peer, 'party')
+        former = this.formerParty(command.regroup, mode, id)
+        if (!former) return error(peer, 'party')
+      }
       let party: Party
-      if (command.code !== undefined) {
-        const invite = this.parties.get(command.code)
-        if (!invite || invite.members[0].mode !== mode) return error(peer, 'party')
-        if (invite.members.length >= 5) return error(peer, 'full')
-        party = invite
+      const code = former?.invite?.code ?? command.code
+      if (code !== undefined) {
+        const existing = this.parties.get(code)
+        if (!existing || existing.members[0].mode !== mode || (former && former.invite !== existing.invite))
+          return error(peer, 'party')
+        if (existing.members.length >= 5) return error(peer, 'full')
+        party = existing
       } else {
         if (this.parties.size >= 9000) return error(peer, 'full')
         let code = randomInt(1000, 10_000)
         while (this.parties.has(String(code))) code = code === 9999 ? 1000 : code + 1
-        party = { code: String(code), members: [] }
-        this.parties.set(party.code, party)
+        const invite = { code: String(code) }
+        if (former) former.invite = invite
+        party = { invite, members: [] }
+        this.parties.set(invite.code, party)
       }
       party.members.push(member)
       this.links.set(peer, party)
-      if (accountId) this.accounts.add(accountId)
+      if (id) this.reserved.add(id)
       announce(party)
     } else {
-      if (accountId) this.accounts.add(accountId)
+      if (id) this.reserved.add(id)
       this.enqueue({ members: [member], since: now })
       this.status(mode, now)
     }
@@ -197,9 +264,9 @@ export class Queue {
       const index = state.members.findIndex((m) => m.peer === peer)
       const [member] = state.members.splice(index, 1)
       this.release(member)
-      if ('code' in state) {
+      if ('invite' in state) {
         if (state.members.length) announce(state)
-        else this.parties.delete(state.code)
+        else this.parties.delete(state.invite.code)
       } else {
         if (!state.members.length) this.waiting.splice(this.waiting.indexOf(state), 1)
         this.status(member.mode, now)
@@ -210,7 +277,7 @@ export class Queue {
 
   private decline(member: Entrant, now: number, reason: 'declined' | 'expired') {
     const { accountId, peer } = member
-    const key = strikeKey(peer, accountId, member.guestKey)
+    const key = identity(accountId, member.guestKey) ?? peer
     for (const [id, strike] of this.strikes) if (strike.expires <= now) this.strikes.delete(id)
     const repeat = this.strikes.has(key)
     this.strikes.set(key, { expires: now + repeatWindow, until: repeat ? now + cooldownMs : 0 })
@@ -233,7 +300,7 @@ export class Queue {
       })
       if (members.length) {
         const priority = ticket.priority || members.some((m) => check.accepted.has(m.peer))
-        this.enqueue({ members, since: ticket.since, priority })
+        this.enqueue({ ...ticket, members, priority })
       }
     }
     this.status(check.match.mode, now)
@@ -246,11 +313,11 @@ export class Queue {
     for (const player of match.players) this.release(player)
     if (!valid || !this.ports.launch(match, now)) {
       for (const { peer } of match.players) error(peer, valid ? 'offline' : 'login')
-    }
+    } else this.remember(match)
   }
 
   update(now: number): number {
-    let next = Infinity
+    let next = this.expireMatches(now)
     for (const check of this.checks) {
       if (now >= check.expires) this.requeue(check, now)
       else next = Math.min(next, check.expires)

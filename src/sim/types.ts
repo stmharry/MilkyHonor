@@ -151,6 +151,8 @@ export interface Session {
   loaded?:()=>Promise<void>
   /** A signed-in player on a private host that cannot credit the account. */
   readonly externalRoom?:boolean
+  /** Only an authenticated host can resolve teammate actions for this match. */
+  readonly resultKey?:string
   readonly rttMs?:number
   /** Transport dropped and this seat is waiting for a fresh baseline. */
   readonly reconnecting?:boolean

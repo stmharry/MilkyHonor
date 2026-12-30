@@ -59,7 +59,9 @@ export function checkQueueReply(r: QueueReply) {
 export function checkRoom(room: Room) {
   if (!MODES.includes(room.mode) || !validCode(room.code) ||
     !Array.isArray(room.members) || !Array.isArray(room.banned) || !room.banned.every(h => HERO_IDS.includes(h)) ||
-    (room.round !== undefined && !serial(room.round))) throw Error('Invalid room')
+    (room.round !== undefined && !serial(room.round)) ||
+    (room.regroup !== undefined && (room.regroup !== true || !room.queue)) ||
+    (room.resultKey !== undefined && (!validMatchId(room.resultKey) || room.phase === 'lobby'))) throw Error('Invalid room')
   if (room.queue !== undefined || room.matchId !== undefined || room.draftRemainingMs !== undefined) {
     if (!queueMode(room.queue) || !validMatchId(room.matchId) ||
       room.mode !== (room.queue === 'ranked' ? 'classic' : 'aram') ||

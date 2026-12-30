@@ -16,9 +16,11 @@ import type { Draft } from './ui/draft.ts'
 import { watchPads } from './ui/gamepad.ts'
 import type { Home } from './ui/home.ts'
 import type { Lobby } from './ui/lobby.ts'
-import type { Matchmaking } from './ui/matchmaking.ts'
+import { returningParty, takeJoin } from './ui/lobby/share.ts'
+import type { Matchmaking, QueueLaunch } from './ui/matchmaking.ts'
 import { portrait } from './ui/words.ts'
 import { Sound } from './view/audio.ts'
+import { FramePacer } from './view/frame-pacer.ts'
 import type { Showcase } from './view/showcase.ts'
 import type { Surface } from './view/surface.ts'
 import './ui/system.css'
@@ -33,6 +35,8 @@ import './home.css'
 // A login grant is for this navigation only. Consume the hash before
 // background updates, room routing, or any shared links see it.
 let loginReturn = takeAuthReturn(location, history)
+const invite = takeJoin(new URL(location.href), history)
+const rankedCode = returningParty(loginReturn)
 
 // Safari emits dedicated pinch gestures. Leave touch and pointer streams
 // intact so aiming, moving and scrolling can happen at the same time.
@@ -198,6 +202,12 @@ function start() {
   get('update-reload').onclick = updates.retry
   let transition = 0
   let previous = 0
+  let presented = 0
+  const pacer = new FramePacer()
+  function resetClock() {
+    previous = presented = 0
+    pacer.reset()
+  }
   let subtitle = ''
   const fonts = Promise.allSettled([
     document.fonts.load('15px Cloudrise', '繁對抗閃現'),
@@ -288,7 +298,7 @@ function start() {
       if (!installed) cancel?.()
       if (key === transition) {
         loading = false
-        previous = performance.now()
+        resetClock()
         splash()
       }
     }
@@ -344,7 +354,7 @@ function start() {
       })
       const result = loginReturn
       loginReturn = undefined
-      meta.startAccount(result)
+      const accountReady = meta.startAccount(result)
       refreshSeat = meta.observeSeat((active) => home?.reconnect(active))
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && document.body.dataset.page === 'home') refreshSeat?.()
@@ -352,10 +362,18 @@ function start() {
       home.offline = offlineReady
       if (room) {
         meta.lang = prefs.lang
-        mountRoom(room.Lobby)
+        mountRoom(room.Lobby, undefined, undefined, undefined, invite?.page)
       } else {
         home.draw()
-        if (result) meta.onLoginReturn(() => home?.openSettings('account'))
+        const party = invite?.party ?? (rankedCode ? 'ranked' : undefined)
+        if (party) {
+          // Wait for the session check before offering an existing player guest controls.
+          const request = queueRequest
+          void Promise.resolve(accountReady).then(() => {
+            if (request !== queueRequest || document.body.dataset.page !== 'home') return
+            void findMatch(party, true, false, { inviteCode: invite?.code ?? rankedCode })
+          })
+        } else if (result) meta.onLoginReturn(() => home?.openSettings('account'))
       }
     })
   }
@@ -399,7 +417,7 @@ function start() {
     queue?.stop()
   }
 
-  async function findMatch(mode: QueueMode, party = false, resume = false) {
+  async function findMatch(mode: QueueMode, party = false, resume = false, launch?: QueueLaunch) {
     const key = ++queueRequest
     try {
       const { Matchmaking } = await import('./ui/matchmaking.ts')
@@ -425,7 +443,7 @@ function start() {
           mountRoom(Lobby, returning)
         },
       })
-      queue.open(mode, party, resume)
+      queue.open(mode, party, resume, launch)
     } catch {
       cancelQueue()
       toast(tx(prefs.lang, '配對載入失敗', 'Could not load matchmaking', '匹配加载失败'))
@@ -476,11 +494,12 @@ function start() {
       () => returning?.client.dispose(),
     )
   }
-  function mountRoom(Room: typeof Lobby, returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry) {
+  function mountRoom(Room: typeof Lobby, returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry, invitePage?: URL) {
     const fromHub = !returning?.matched && home?.inHub
     change('lobby')
     sound.play(false)
     lobby = new Room(panels, {
+      invitePage,
       returning,
       setup,
       entry,
@@ -497,7 +516,7 @@ function start() {
       prep: (id, mode, done, lane) => meta.open('prep', id, done, mode, lane),
       quickLook: (id, done) => meta.quickLook(id, done),
       closeLook: () => meta.closeLook(),
-      play: (session) => launch(session, undefined, returning?.matched?.room),
+      play: (session) => launch(session, undefined, returning?.matched),
       exit: fromHub ? battlefields : back,
     })
   }
@@ -516,7 +535,7 @@ function start() {
       })
     })
   }
-  function launch(remote: Session | undefined, options?: Options, matched?: { queue?: QueueMode; matchId?: string }) {
+  function launch(remote: Session | undefined, options?: Options, matched?: PartyReturn['matched']) {
     if (loading && !remote) return
     updates.playing(true)
     change('battle')
@@ -542,10 +561,11 @@ function start() {
           back,
           toast,
           canHear: () => !document.hidden && !lost,
-          finish: (frame, gold) => {
+          finish: (frame, gold, playAgain) => {
             sound.heroes.reset()
             // The report is safe to browse upright once live controls are released.
             document.body.dataset.page = 'result'
+            updates.playing(false)
             // Matched games have no private lobby to return to.
             meta.result(
               frame,
@@ -553,9 +573,13 @@ function start() {
               !!options?.ranked,
               back,
               () => {
-                if (matched?.queue) {
+                if (matched?.room.queue) {
                   back()
-                  void findMatch(matched.queue)
+                  const { queue, matchId, regroup } = matched.room
+                  void findMatch(queue, !!regroup, false, {
+                    choices: matched.choices,
+                    regroup: regroup ? matchId : undefined,
+                  })
                 } else if (options?.ranked) draft()
                 else if (options?.mode === 'aram') solo({ ...home!.options(), mode: 'aram' })
                 else if (options) {
@@ -568,10 +592,10 @@ function start() {
               },
               gold,
               !!remote && !remote.externalRoom,
-              matched?.queue === 'ranked' ? matched.matchId : undefined,
-              !!matched?.queue,
+              matched?.room.queue === 'ranked' ? matched.room.matchId : undefined,
+              !!matched?.room.queue,
+              playAgain,
             )
-            updates.playing(false)
           },
         })
         const active = match
@@ -607,20 +631,24 @@ function start() {
   const frame = (time: number) => {
     requestAnimationFrame(frame)
     if (document.hidden || lost || loading) {
-      previous = 0
+      resetClock()
       return
     }
     if (time <= previous) return
     const raw = previous ? (time - previous) / 1000 : 1 / 60
     previous = time
-    const dt = Math.min(0.2, Math.max(0, raw))
     const started = performance.now()
-    if (surface?.size()) showcase?.reframe()
     pollPads(time)
+    match?.advance(Math.min(0.2, raw))
+    if (loading || !pacer.present(time, prefs.fpsCap)) return
+    const interval = presented ? (time - presented) / 1000 : raw
+    presented = time
+    const dt = Math.min(0.2, interval)
+    if (surface?.size()) showcase?.reframe()
     if (match) match.draw(dt)
     else if (cast) cast.draw(dt)
     else showcase?.draw(Math.min(dt, 0.075))
-    if (match || cast) surface?.sample(raw, performance.now() - started)
+    if (match || cast) surface?.sample(interval, performance.now() - started, prefs.fpsCap)
   }
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault()
@@ -632,13 +660,13 @@ function start() {
     splash()
     showcase?.reframe()
   })
-  document.addEventListener('visibilitychange', () => {
-    previous = 0
-  })
+  document.addEventListener('visibilitychange', resetClock)
+  window.addEventListener('pageshow', resetClock)
+  window.addEventListener('pagehide', resetClock)
   document.documentElement.lang = prefs.lang === 'tw' ? 'zh-Hant' : prefs.lang === 'cn' ? 'zh-Hans' : 'en'
   sound.play(false)
   if (tv) spectate(true)
-  else players(milestone >= 5 && query.has('room'))
+  else players(milestone >= 5 && (query.has('room') || (!!invite && !invite.party)))
   requestAnimationFrame(frame)
 }
 

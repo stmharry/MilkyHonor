@@ -9,6 +9,8 @@ export interface QueueChoices {
 }
 
 export interface HubOptions {
+  inviteCode?: string
+  choices?: QueueChoices
   mode: QueueMode
   lang: Lang
   lane: Lane

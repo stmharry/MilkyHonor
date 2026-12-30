@@ -1,7 +1,7 @@
 import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker as field, toggle, volume, showChoice } from './fields.ts'
 import { tr, tx } from '../i18n.ts'
-import { prefs, qualityNames, savePrefs, showFpsLabel, type Prefs } from '../prefs.ts'
+import { fpsCaps, prefs, qualityNames, savePrefs, showFpsLabel, type Prefs } from '../prefs.ts'
 import type { Sound } from '../view/audio.ts'
 import { endingNames, isEnding, musicMode, trackNames, tracks } from '../view/music.ts'
 import type { Surface } from '../view/surface.ts'
@@ -17,6 +17,7 @@ type SettingsOptions = {
   offlineReady?: boolean
   leave?: () => void
   online?: boolean
+  replayTips?: () => void
 }
 
 // All panes stay mounted. Changing a tab must never start a song,
@@ -86,6 +87,7 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
   const slider = (key: 'music' | 'effects', label: string) => volume(label, key, Math.round(prefs[key] * 100))
   const audio = t('背景音樂', 'Soundtrack', '背景音乐')
   const display = t('畫質', 'Quality', '画质')
+  const frameRate = t('FPS 上限', 'FPS cap', '帧率上限')
   const lang = t('語言', 'Language', '语言')
   const shake = t('擊殺與施放技能時震動', 'Vibrate on kills & casts', '击杀与施放技能时震动')
   const setting = (label: string, key: string, on: boolean) =>
@@ -128,6 +130,12 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
       quality.map(([value, name]) => ({ value, label: tr(l, name) })),
       prefs.quality,
     )}</label>
+    <label class="pref-row">${frameRate}${field(
+      frameRate,
+      'data-fps-cap',
+      fpsCaps.map((cap) => ({ value: String(cap), label: cap + ' FPS' })),
+      String(prefs.fpsCap),
+    )}</label>
     ${setting(tr(l, showFpsLabel), 'data-show-fps', prefs.showFps)}`
   const language = `
     <label class="pref-row">
@@ -151,7 +159,11 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
     ${!online ? `<div class="solo-setting"><span>${t('AI 難度', 'AI difficulty', 'AI 难度')}${leave ? `<small>${t('下一局套用', 'Applies next match', '下一局应用')}</small>` : ''}</span>${soloAI()}</div>` : ''}
     <label class="pref-row"><span>${shake}
       <small>${vibration ? t('靜音時停用', 'Off when muted', '静音时停用') : t('此裝置不支援', 'Unavailable on this device', '此设备不支持')}</small></span>
-      ${toggle(shake, 'data-haptics', vibration && prefs.haptics, !vibration)}</label>`
+      ${toggle(shake, 'data-haptics', vibration && prefs.haptics, !vibration)}</label>
+    <div class="pref-replay">
+      <small id="prefs-tips-status" role="status">${t('首局操作提示', 'First-match tips', '首局操作提示')}</small>
+      <button type="button" class="ui-btn ui-btn--ghost" data-replay-tips aria-describedby="prefs-tips-status">${t('重播提示', 'Replay Tips', '重播提示')}</button>
+    </div>`
   const aimTip = () =>
     prefs.aimCancelMode === 'distance'
       ? t(
@@ -247,6 +259,15 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
   for (const control of controls) control.bind(panel)
   const ai = panel.querySelector<HTMLButtonElement>('[name=difficulty]')
   if (ai) ai.onchange = () => saveSoloAI(ai)
+  panel.querySelector<HTMLButtonElement>('[data-replay-tips]')!.onclick = () => {
+    // A replay during a match consumes the request on this very field.
+    prefs.seenTips = !!options.replayTips
+    savePrefs()
+    options.replayTips?.()
+    panel.querySelector('#prefs-tips-status')!.textContent = options.replayTips
+      ? t('繼續對戰後顯示提示', 'Resume to see tips.', '继续对战后显示提示')
+      : t('下一局將顯示提示', 'Tips will appear next match.', '下一局将显示提示')
+  }
   const locale = panel.querySelector<HTMLButtonElement>('[data-locale]')!
   locale.onchange = () => {
     prefs.lang = locale.value as Prefs['lang']
@@ -301,6 +322,13 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
   voices.onchange = () => {
     prefs.heroVoices = voices.ariaChecked === 'true'
     sound.sync()
+    savePrefs()
+  }
+  const cap = panel.querySelector<HTMLButtonElement>('[data-fps-cap]')!
+  cap.onchange = () => {
+    const choice = fpsCaps.find((value) => String(value) === cap.value)
+    if (!choice) return
+    prefs.fpsCap = choice
     savePrefs()
   }
   const fps = panel.querySelector<HTMLButtonElement>('[data-show-fps]')!

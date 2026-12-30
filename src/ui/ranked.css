@@ -325,8 +325,20 @@
   white-space: normal;
 }
 .rq-share {
-  justify-content: center;
+  gap: var(--pad-xs);
   color: var(--ui-subtle);
+}
+.rq-share > span {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 var(--pad-sm);
+}
+.rq-share .ui-btn {
+  /* Keep the next tap in place while either button shows copy feedback. */
+  flex: 0 1 7.6em;
 }
 .rq-share strong {
   color: var(--ui-gold);
@@ -334,6 +346,17 @@
   letter-spacing: 0.1em;
   user-select: text;
   -webkit-user-select: text;
+}
+.rq-manual {
+  display: flex;
+  align-items: center;
+  gap: var(--pad-sm);
+  color: var(--ui-subtle);
+}
+.rq-manual input {
+  flex: 1;
+  min-width: var(--tap);
+  padding-inline: var(--pad-sm);
 }
 .rq-roster {
   display: grid;
@@ -493,8 +516,5 @@
   }
   .rq-invite svg {
     display: block;
-  }
-  .rq-share {
-    flex-wrap: wrap;
   }
 }

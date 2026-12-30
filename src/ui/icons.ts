@@ -71,6 +71,7 @@ const navigation = {
   gallery: path('M32 1 45 14 32 27 19 14ZM1 32 14 19 27 32 14 45ZM37 32 50 19 63 32 50 45ZM32 37 45 50 32 63 19 50Z'),
   ranked: crown,
   room: mirror(place(head, 14, 35, 0.62)) + line('M18 52Q18 35 32 35T46 52', ink, 11) + head,
+  share: outline('M48 12 14 32 48 52') + dot(48, 12, 9, brass) + dot(14, 32, 10) + dot(48, 52, 9, brass),
   play: path('M17 7 57 32 17 57Z'),
   back: arrow + line('M21 32H56', 'currentColor', 7),
   left: arrow,

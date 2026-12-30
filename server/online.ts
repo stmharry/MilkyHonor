@@ -7,6 +7,7 @@ import type { Completion } from './matched.ts'
 import { Queue } from './queue.ts'
 import type { Peer, Rooms } from './rooms.ts'
 import { initialRanked } from './season.ts'
+import { RecentTeams } from './friends.ts'
 
 /** Credit the person who took the seat at kickoff, even after bot takeover.
  * Multiple local clients can share a cookie in a private room. One grant per account. */
@@ -47,6 +48,7 @@ function issue(peer: Peer, reason: QueueIssue) {
 /** The simulation stays synchronous. Only account admission and persistence do disk I/O. */
 export class Online {
   readonly queue: Queue
+  readonly teams: RecentTeams
   private admissions = new Map<Peer, symbol>()
   private writes = new Set<Promise<void>>()
 
@@ -56,6 +58,7 @@ export class Online {
     private refresh: () => void,
     epoch = Date.now,
   ) {
+    this.teams = new RecentTeams(epoch)
     this.queue = new Queue({
       epoch,
       launch: (match, now) => {
@@ -90,7 +93,10 @@ export class Online {
   }
 
   complete(frame: Frame, seats: ReadonlyMap<number, string> | undefined, match: Completion) {
-    if (!this.accounts || !seats?.size || frame.winner === null) return
+    if (frame.winner === null) return
+    this.queue.complete(match.id)
+    if (!this.accounts || !seats?.size) return
+    this.teams.record(match.id, frame, seats)
     for (const [id, result] of outcomes(frame, seats, match)) this.persist(this.accounts.settle(id, result))
   }
 

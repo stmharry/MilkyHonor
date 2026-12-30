@@ -1,0 +1,69 @@
+/* Reserve the resting stick, skill fan and the belt's tallest button. */
+[data-tip-step] {
+  position: absolute;
+  z-index: 4;
+  left: max(34%, var(--safe-left) + 3.2 * max(var(--wheel-base), var(--wheel-unit)));
+  right: max(34%, var(--safe-right) + 4.6 * var(--wheel-unit));
+  bottom: calc(var(--safe-bottom) + max(64px, 1.5 * var(--wheel-unit)));
+  width: fit-content;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  padding-left: var(--pad-md);
+  border-radius: var(--ui-pill-radius);
+  background: var(--ui-glass-pill);
+  box-shadow: inset 0 0 0 1px var(--ui-rim), inset 0 0 0 3px var(--ui-well);
+  color: var(--ui-paper);
+  font: 650 clamp(12px, 2.7dvh, 16px)/1.2 var(--body);
+  pointer-events: none;
+  user-select: none;
+}
+[data-tip-step] [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: var(--pad-sm);
+  padding-block: var(--pad-xs);
+}
+[data-tip-step] b {
+  color: var(--ui-gold);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+[data-tip-step] span {
+  text-wrap: balance;
+}
+[data-tip-step] small {
+  display: block;
+  color: var(--ui-subtle);
+  font-size: max(12px, 0.9em);
+  font-weight: 500;
+}
+[data-tip-step] button[data-tip-dismiss] {
+  pointer-events: auto;
+  touch-action: manipulation;
+  color: var(--ui-gold);
+  background: transparent;
+  border: 0;
+}
+
+/* On short phones the non-interactive text can extend over the floating
+   stick's travel area. The dismiss button stays next to the skill fan. */
+@media (orientation: landscape) and (max-width: 735px) {
+  [data-tip-step] {
+    left: calc(var(--safe-left) + 3.2 * max(var(--wheel-base), var(--wheel-unit)));
+    right: calc(var(--safe-right) + 4.6 * var(--wheel-unit));
+  }
+}
+@media (orientation: portrait) {
+  [data-tip-step] {
+    left: calc(var(--safe-left) + var(--pad-sm));
+    right: calc(var(--safe-right) + var(--pad-sm));
+    bottom: calc(var(--safe-bottom) + 5.7 * var(--wheel-unit));
+  }
+}
+
+/* The Draw badge and expanded cards share this slot. Yield it for the
+   whole hand, including the time between a fold and the final choice. */
+#match:has(.ma-draft:not([hidden]), .mc-cancel:not([hidden])) [data-tip-step] {
+  display: none;
+}

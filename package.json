@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.15.1",
+  "version": "2.15.2",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -27,6 +27,9 @@
     "test:private-host": "node scripts/private-host.mjs",
     "test:public-tv": "node --import tsx scripts/public-tv.mjs",
     "test:browser": "node --import tsx scripts/smoke.mjs",
+    "test:share-invites": "node --import tsx scripts/share-invites.mjs",
+    "test:match-tips": "node --import tsx scripts/match-tips.mjs",
+    "test:play-again": "node --import tsx scripts/play-again.mjs",
     "test:control-setup": "node --import tsx scripts/control-setup.mjs",
     "test:combat-priority": "node --import tsx scripts/combat-priority.mjs",
     "test:combat-touch": "node --import tsx scripts/combat-touch.mjs",

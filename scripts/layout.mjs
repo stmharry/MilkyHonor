@@ -511,7 +511,7 @@ await playTest(
       // Older comparison builds open the report directly.
       if (process.env.PREVIOUS_CLIENT === '1') {
         await wait('[data-continue]:visible,[data-rematch]:visible')
-        if (await page.locator('[data-rematch]').isVisible()) return
+        if (await page.locator('.mh-result [data-rematch]').isVisible()) return
       }
       await tap('[data-outcome=win] [data-continue]')
       await wait('[data-rematch]')

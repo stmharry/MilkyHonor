@@ -53,9 +53,11 @@ export class Sound {
       this.away = true
       this.sync()
     })
-    for (const event of ['pageshow', 'focus']) window.addEventListener(event, () => this.unlock(false))
+    const foreground = () => this.unlock(false, true)
+    window.addEventListener('pageshow', foreground)
+    window.addEventListener('focus', () => this.unlock(false))
     document.addEventListener('visibilitychange', () =>
-      document.hidden ? this.sync() : this.unlock(false),
+      document.hidden ? this.sync() : foreground(),
     )
     if (autoplay && !prefs.muted && prefs.music && !document.hidden) {
       this.music.warm()
@@ -81,13 +83,13 @@ export class Sound {
     listener()
     return () => this.listeners.delete(listener)
   }
-  unlock(gesture = true) {
+  unlock(gesture = true, foreground = false) {
     // Standalone iOS can deliver pagehide without a matching pageshow.
     this.away = false
     if (!prefs.muted && !document.hidden && (prefs.music > 0 || prefs.effects > 0)) {
       if (gesture || (this.unlocked && !this.effects.needsGesture)) {
         this.playback(true)
-        this.effects.unlock(gesture)
+        this.effects.unlock(gesture, foreground)
       }
     }
     this.sync()

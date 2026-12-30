@@ -63,7 +63,8 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
   const keys = (...fields:string[]) => only(v,'type','v',...fields)
   switch (v.type) {
     case 'queue:join': case 'queue:party':
-      return keys('mode','pick','primary','secondary','allowBots','guestKey',...(v.type === 'queue:party' ? ['code'] : [])) &&
+      return keys('mode','pick','primary','secondary','allowBots','guestKey',...(v.type === 'queue:party' ? ['code','regroup'] : [])) &&
+        (v.regroup === undefined || (v.code === undefined && validMatchId(v.regroup))) &&
         (v.guestKey === undefined || (v.mode === 'aram' && typeof v.guestKey === 'string' && /^[0-9a-f]{32}$/.test(v.guestKey))) &&
         (v.code === undefined || code(v.code)) && queueMode(v.mode) && typeof v.allowBots === 'boolean' &&
         preference(v.primary) && preference(v.secondary) && (v.primary !== v.secondary || v.primary === 'fill') &&

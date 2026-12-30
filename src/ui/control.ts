@@ -5,6 +5,7 @@ import { add, dist } from '../sim/math.ts'
 import { heroes } from '../sim/heroes.ts'
 import type { Action, Vec } from '../sim/types.ts'
 import { activeItem, cooldown, Deck, unavailable } from './control/deck.ts'
+import { watchPage } from './control/foreground.ts'
 import {
   attackHero, canTarget, commands, keys, padButtons, project, slots, throwVector,
   type AttackKey, type CastKey, type Key, type Point, type Shape
@@ -76,7 +77,12 @@ export class Control {
     window.addEventListener('focus',() => {this.blurred = false},{signal})
     window.addEventListener('resize',() => this.reset(),{signal})
     window.addEventListener('milky-rotate',() => this.reset(),{signal})
-    document.addEventListener('visibilitychange',() => {if (document.hidden) this.reset()},{signal})
+    watchPage(hidden => {
+      this.blurred = hidden
+      this.localReader?.reset()
+      this.reset()
+      root.inert = this.blocked()
+    },signal)
     for (const {btn,key} of this.deck.buttons) {
       btn.addEventListener('click',e => {
         if (e.detail === 0 && !this.blocked()) {
@@ -115,6 +121,7 @@ export class Control {
       if (d <= 1 && d < closest) { closest = d; target = unit.id }
     }
     if (target) this.attackKey = 'attack'
+    else if (p.x !== me.x || p.z !== me.z) this.bridge.tip?.('move')
     this.bridge.send(target ? {action:{type:'attack',target}} : {go:p})
     this.destination = true
     this.movement = zero
@@ -201,6 +208,7 @@ export class Control {
     const move = axis ? this.bridge.vector(axis.x,axis.y) : zero
     // Local prediction needs every turn. OnlineSession handles wire pacing.
     if (move.x === this.movement.x && move.z === this.movement.z) return
+    if (!this.movement.x && !this.movement.z) this.bridge.tip?.('move')
     this.bridge.send({move})
     this.movement = move
     this.destination = false
@@ -229,6 +237,7 @@ export class Control {
       const skill = heroes[me.hero!].skills[slots[key]]
       if (me.mp < skill.cost) return
       shape = skill
+      this.bridge.tip?.('aim')
     }
     const cast:Cast = {key,source,shape,start,distance:0}
     this.cast = cast

@@ -108,9 +108,9 @@ export class Surface {
     this.budget = q === 'auto' ? new RenderBudget() : undefined
     this.size()
   }
-  sample(dt: number, workMs: number) {
+  sample(dt: number, workMs: number, cap: 30 | 60 = 60) {
     if (!this.budget) return
-    this.budget.sample(dt, workMs)
+    this.budget.sample(dt, workMs, cap)
     this.low = this.budget.tier === 2
   }
   size() {

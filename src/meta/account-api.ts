@@ -11,6 +11,12 @@ import type { CloudSnapshot, CloudTransport } from './cloud.ts'
 
 const proofKey = 'honor-of-milky.login.v1'
 const sessionKey = 'honor-of-milky.tab.v1'
+const friendsPath = '/api/account/friends'
+const publicName = (value: unknown): value is string =>
+  typeof value === 'string' && !!value && parseHandle(value) === value
+
+export interface Teammate { seat: number; name: string }
+export type FriendAction = { match: string; seat: number } | { remove: string }
 
 function tab(key: string, value?: string | null) {
   try {
@@ -227,6 +233,31 @@ export class AccountAPI {
   async logout(id: string) {
     await this.request('/auth/logout', 'POST', undefined, id)
     this.forget()
+  }
+
+  async friends(id: string): Promise<string[]> {
+    const { payload: { names } } = await this.request(friendsPath, 'GET', undefined, id)
+    if (!Array.isArray(names) || names.length > 100 || !names.every(publicName) || new Set(names).size !== names.length)
+      throw error(422)
+    return names
+  }
+
+  async teammates(id: string, match: string): Promise<Teammate[]> {
+    const { payload: { players } } = await this.request(friendsPath, 'POST', { match }, id)
+    if (!Array.isArray(players) || players.length > 4) throw error(422)
+    const seats = new Set<number>()
+    return players.map((player) => {
+      const { seat, name } = player ?? {}
+      if (!Number.isSafeInteger(seat) || seat < 1 || !publicName(name) || seats.has(seat)) throw error(422)
+      seats.add(seat)
+      return { seat, name }
+    })
+  }
+
+  async changeFriend(id: string, action: FriendAction): Promise<boolean> {
+    const { payload } = await this.request(friendsPath, 'POST', action, id)
+    if (typeof payload.ok !== 'boolean') throw error(422)
+    return payload.ok
   }
 
   async checkHandle(id: string, value: string): Promise<HandleAvailability> {

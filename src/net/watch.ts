@@ -1,3 +1,4 @@
+import { watchForeground } from './foreground.ts'
 import { decodeReply, expand, VERSION, type Failure, type Reply } from './protocol.ts'
 import type { CheckBuild } from '../build.ts'
 import type { Room } from './api.ts'
@@ -19,6 +20,7 @@ export interface WatchEvents {
 // append a live packet to a delayed stream after the operator switches clocks.
 export class Watch {
   private socket?: WebSocket
+  private foreground?: ReturnType<typeof watchForeground>
   private timer?: number
   private failures = 0
   private baseline?: Frame
@@ -54,6 +56,12 @@ export class Watch {
       window.clearTimeout(this.timer)
       this.timer = window.setTimeout(lost, interval)
     }
+    // Spectators cannot ping. Expect frames only after tick zero, including
+    // on delayed TV where an initial watch can precede the first frame by 10 s.
+    this.foreground = watchForeground(ws, () => {
+      watchdog(24000)
+      return this.baseline?.tick && this.baseline.winner === null ? 'stream' : 'heartbeat'
+    }, lost)
     watchdog(8500)
     ws.onopen = () => {
       if (this.socket !== ws) return
@@ -66,6 +74,7 @@ export class Watch {
       watchdog(24000)
       try {
         const result: Reply = decodeReply(e.data)
+        this.foreground?.received(result)
         if (result.type === 'alive') return
         if (result.type === 'hello') {
           greeted = true
@@ -129,6 +138,8 @@ export class Watch {
   }
 
   dispose() {
+    this.foreground?.dispose()
+    this.foreground = undefined
     window.clearTimeout(this.timer)
     const old = this.socket
     this.socket = undefined

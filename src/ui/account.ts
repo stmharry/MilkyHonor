@@ -5,6 +5,7 @@ import { prefs, savePrefs } from '../prefs.ts'
 import { version } from '../release.ts'
 import type { Lang } from '../sim/types.ts'
 import { mountHandleEditor } from './handle.ts'
+import { mountFriends } from './friends.ts'
 import { icon } from './icons.ts'
 import './account.css'
 
@@ -115,6 +116,7 @@ export function mountAccount(host: HTMLElement, lang: Lang, offlineReady: boolea
       <button type="button" class="ui-btn ui-btn--secondary" data-account-sync>${t('立即同步', 'Sync now', '立即同步')}</button>
     </div>
     <div class="account-edit"></div>
+    <div class="account-friends" hidden></div>
   </div>
   <div class="pref-card account-cloud">
     <h3 class="pref-heading">${icon('coin', 20)}${t('雲端同步', 'Cloud sync', '云端同步')}</h3>
@@ -147,6 +149,8 @@ export function mountAccount(host: HTMLElement, lang: Lang, offlineReady: boolea
   const sync = host.querySelector<HTMLButtonElement>('[data-account-sync]')!
   const logout = host.querySelector<HTMLButtonElement>('[data-account-logout]')!
   const edit = host.querySelector<HTMLElement>('.account-edit')!
+  const friends = host.querySelector<HTMLElement>('.account-friends')!
+  let closeFriends: (() => void) | undefined
   let unmount: (() => void) | undefined
   let editor: string | undefined
   let leaving = false
@@ -177,6 +181,9 @@ export function mountAccount(host: HTMLElement, lang: Lang, offlineReady: boolea
     const next = phase === 'signing-in' ? '' : managed ? 'handle-' + user.id : (user?.id ?? 'guest')
     if (editor !== next) {
       unmount?.()
+      closeFriends?.()
+      friends.hidden = !user || !next
+      closeFriends = friends.hidden ? undefined : mountFriends(friends, lang)
       editor = next
       edit.hidden = !next
       if (!next) {
@@ -207,6 +214,7 @@ export function mountAccount(host: HTMLElement, lang: Lang, offlineReady: boolea
   return () => {
     disposed = true
     stop()
+    closeFriends?.()
     unmount?.()
     login.onclick = sync.onclick = logout.onclick = null
   }

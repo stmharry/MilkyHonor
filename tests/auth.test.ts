@@ -927,3 +927,68 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
   for (const value of [email, subject, picture, user.id, user.name, cookie, matchId, 'activeMatchCode'])
     assert(!visible.text.includes(value))
 })
+
+test('two signed-in room teammates can save a private friend after settlement and remove a renamed player', async (t) => {
+  const { call, login, port } = await fixture(t)
+  const a = { cookie: (await login()).cookie, origin, 'x-milky-account': user.id }
+  const b = { cookie: (await login({}, 'second')).cookie, origin, 'x-milky-account': other.id }
+  for (const [headers, name] of [[a, 'Ivy'], [b, 'Snow']] as const)
+    assert.equal((await call(namePath, 'POST', headers, { name })).status, 200)
+  const path = '/api/account/friends'
+  const post = (data: object) => call(path, 'POST', a, data)
+  assert.equal((await call(path, 'GET', { cookie: a.cookie })).status, 401)
+  assert.equal((await call(path, 'GET', { ...a, 'x-milky-account': other.id })).status, 401)
+  assert.equal((await post({ add: other.id })).status, 400)
+  assert.equal((await post({ match: randomUUID(), seat: '1' })).status, 400)
+  assert.deepEqual((await post({ match: randomUUID(), seat: 1 })).json(), { ok: false })
+
+  async function player(cookie: string) {
+    const socket = new WebSocket('ws://127.0.0.1:' + port + '/ws', { origin, headers: { host: hostname, cookie } })
+    t.after(() => socket.terminate())
+    const received: Packet[] = []
+    socket.on('message', (bytes) => received.push(decodeReply(bytes.toString())))
+    await once(socket, 'open')
+    async function room(accept: (r: Extract<Packet, { type: 'room' }>['room']) => boolean) {
+      for (let i = 0; i < 300; i++) {
+        while (received.length) {
+          const msg = received.shift()!
+          if (msg.type === 'error') assert.fail(msg.code)
+          if (msg.type === 'room' && accept(msg.room)) return msg.room
+        }
+        await new Promise((r) => setTimeout(r, 10))
+      }
+      assert.fail('Room update timed out')
+    }
+    return { room, send: (command: Command) => socket.send(JSON.stringify({ v: VERSION, ...command })) }
+  }
+  const host = await player(a.cookie)
+  const ally = await player(b.cookie)
+  const pick = { team: 0, lane: 'clash', name: 'local', spell: 'flash', hero: 'frog' } as const
+  host.send({ type: 'create', mode: 'classic', pick })
+  const lobby = await host.room(() => true)
+  assert.equal(lobby.resultKey, undefined)
+  ally.send({ type: 'join', code: lobby.code, pick: { ...pick, hero: 'fish', lane: 'mid' } })
+  await ally.room((r) => r.members.length === 2)
+  ally.send({ type: 'ready', ready: true })
+  await host.room((r) => r.members[1]?.ready)
+  host.send({ type: 'start' })
+  const { resultKey: match } = await host.room((r) => r.phase === 'match')
+  assert.ok(match)
+  const end = await ally.room((r) => r.phase === 'finished')
+  assert.equal(end.resultKey, match)
+  assert.equal(JSON.stringify(end).includes(user.id), false)
+  const list = await post({ match })
+  assert.equal(list.status, 200)
+  const [{ seat, name }] = list.json().players
+  assert.equal(name, 'Snow')
+  assert.deepEqual(list.json(), { players: [{ seat, name }] })
+  assert.deepEqual((await post({ match, seat: 9999 })).json(), { ok: false })
+  for (let i = 0; i < 2; i++) assert.deepEqual((await post({ match, seat })).json(), { ok: true })
+  assert.deepEqual((await post({ match })).json(), { players: [] })
+  assert.deepEqual((await call(path, 'GET', b)).json(), { names: [] })
+  assert.deepEqual((await call(path, 'GET', a)).json(), { names: ['Snow'] })
+  assert.equal((await call(namePath, 'POST', b, { name: 'Snowdrop' })).status, 200)
+  assert.deepEqual((await call(path, 'GET', a)).json(), { names: ['Snowdrop'] })
+  assert.deepEqual((await post({ remove: 'Snowdrop' })).json(), { ok: true })
+  assert.deepEqual((await call(path, 'GET', a)).json(), { names: [] })
+})
