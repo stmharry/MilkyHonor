@@ -2,7 +2,9 @@ import { tr, tx } from '../i18n.ts'
 import { shutdownBounty } from '../sim/bounty.ts'
 import { Booth } from './booth.ts'
 import type { Beat } from './copy/booth.ts'
+import { baseCue, bossCue, comebackCue, killCue } from './copy/fight.ts'
 import { FieldInsights } from './field-insights.ts'
+import { FightHits } from './fight-cues.ts'
 import { report } from '../meta/report.ts'
 import type { Frame, Lang, Words } from '../sim/types.ts'
 import { laneName, LiveCommentary, player, side } from './analysis.ts'
@@ -42,6 +44,7 @@ type Cue = { call: Callout; beat?: Beat; aside?: string; kill?: boolean }
 export class Reporter {
   private booth: Booth
   private field: FieldInsights
+  private hits: FightHits
   private fallen = new Map<number, number>()
   private lead = 0
   private sample = 0
@@ -63,6 +66,7 @@ export class Reporter {
   ) {
     this.booth = new Booth(lang, seed, style)
     this.field = new FieldInsights(lang, seed)
+    this.hits = new FightHits(lang)
     this.live = new LiveCommentary(lang, seed)
     this.headlines = new Headlines(lang, seed)
     this.delivery = new Delivery(lang, seed)
@@ -95,10 +99,13 @@ export class Reporter {
     const l = this.lang
     let best: Callout | undefined
     let rank = -1
+    const fights: Callout[] = []
     const record = ({ call, beat, aside, kill }: Cue, weight = call.priority) => {
       this.booth.arrange(call, beat, aside, kill)
       this.calls.push(call)
-      if (call.time >= this.previous && frame.time - call.time < 1 && weight >= rank) {
+      if (call.time < this.previous || frame.time - call.time >= 1) return
+      if (call.fight) fights.push(call)
+      if (weight >= rank) {
         best = call
         rank = weight
       }
@@ -125,6 +132,28 @@ export class Reporter {
     // Consume only the new suffix of the cumulative delayed timeline. Preserve
     // the original event IDs so report chart pins can link to these lines.
     const before = this.calls.length
+    const hits = frame.winner === null ? this.hits.read(frame, this.previous) : []
+    // The simulator orders hits and highlights by ID within a tick. Tape
+    // appends its own negative-ID gold sample after all of those events.
+    const recordHits = (until?: Highlight, live?: Callout) => {
+      while (hits.length) {
+        const hit = hits[0]
+        if (
+          until &&
+          (hit.time > until.time || (hit.time === until.time && until.id > 0 && hit.id > until.id))
+        )
+          break
+        hits.shift()
+        if (this.seen.has(hit.id)) continue
+        this.seen.add(hit.id)
+        // Preserve the desk's original chase and boss scripts, including
+        // their partner's aside, when the same hit already won that slot.
+        if (live?.id === hit.id && (live.topic === 'epic' || live.topic === 'chase')) {
+          live.fight = hit.fight
+          record({ call: live, aside: this.live.aside })
+        } else record({ call: hit })
+      }
+    }
     let finish: Cue | undefined
     while (this.cursor < timeline.events.length) {
       const e = timeline.events[this.cursor]
@@ -138,6 +167,7 @@ export class Reporter {
         this.lead = blue - red
       }
       const cue = this.highlight(frame, e)
+      if (cue) recordHits(e)
       if (e.type === 'end') finish = cue
       else if (cue?.call.topic === 'shrine') {
         // Preserve every pickup for the report, but give simultaneous heals
@@ -153,16 +183,20 @@ export class Reporter {
     const last = this.calls.at(-1)!
     if (frame.winner === null && !finish) {
       const open = before === this.calls.length
-      const insight = this.field.update(frame, this.booth.style, open, frame.time - last.time)
+      const insight = this.field.update(frame, this.booth.style, open && !hits.length, frame.time - last.time)
       const live = this.live.update(frame, last.time, open && !insight, this.seen, last.priority === 0)
       const aside = insight ?? live
-      if (aside) {
+      if (hits.length) recordHits(undefined, live)
+      else if (aside) {
         this.seen.add(aside.id)
         record({ call: aside, aside: insight ? undefined : this.live.aside })
       }
     }
     // A mid-game join restores the written record silently.
-    if (best && (this.previous >= 0 || frame.time < 1)) this.speech.speak(best, rank)
+    if (best && (this.previous >= 0 || frame.time < 1)) {
+      if (fights.length) this.speech.speak(best, rank, fights)
+      else this.speech.speak(best, rank)
+    }
     this.previous = frame.time
     return this.calls
   }
@@ -205,8 +239,9 @@ export class Reporter {
       const { payback, together, count } = this.duels.note(f, e)
       const labels: string[] = []
       if (e.first) labels.push(tx(l, '一血', 'First blood'))
-      if (Number.isInteger(e.multi) && e.multi && e.multi >= 2)
-        labels.push(tr(l, combos[Math.min(e.multi, 5) - 2]))
+      const multi =
+        Number.isInteger(e.multi) && e.multi && e.multi >= 2 ? tr(l, combos[Math.min(e.multi, 5) - 2]) : ''
+      if (multi) labels.push(multi)
       if (e.ace) labels.push(tx(l, '團滅', 'Ace', '团灭'))
       const shutdown = e.shutdown && Number.isInteger(e.shutdown) && e.shutdown >= 3
       if (shutdown)
@@ -289,14 +324,15 @@ export class Reporter {
         tail,
       )
       if ((e.multi ?? 0) >= 3 || (e.shutdown ?? 0) >= 4) play.call.peak = true
+      play.call.fight = killCue(l, e, attacker, victim, multi, !!shutdown)
       play.kill = true
       return play
     }
     if (e.type === 'tower' && e.tag !== 'crystal') {
       const tower = f.units.find((u) => u.id === e.target)
+      const actor = player(l, f, e.source) ?? who
       if (f.mode === 'aram' && tower?.kind === 'tower') {
         const inner = tower.tier === 2
-        const actor = player(l, f, e.source) ?? who
         const title = inner
           ? tx(l, '水晶暴露', 'Base exposed', '水晶暴露')
           : tx(l, '中路外塔告破', 'Mid outer tower down', '中路外塔告破')
@@ -313,14 +349,23 @@ export class Reporter {
               `${actor} takes the outer tower. Just one tower guards the crystal now.`,
               `${actor}推掉外塔，只剩一座塔守着水晶。`,
             )
-        return cue(inner ? 'base' : 'tower', inner ? 3 : 2, title, line, trailing ? 'somber' : 'calm', line)
+        const play = cue(
+          inner ? 'base' : 'tower',
+          inner ? 3 : 2,
+          title,
+          line,
+          trailing ? 'somber' : 'calm',
+          line,
+        )
+        if (inner) play.call.fight = baseCue(l, e, actor)
+        return play
       }
       const lane = tower?.lane
       const road = laneName(l, lane)
       const base = tower?.kind === 'tower' && (tower.tier === 3 || f.mode === 'duel')
       const tail = this.live.next(base ? baseAlarm : towers)
-      const line = this.headlines.tower(player(l, f, e.source) ?? who, road, tail)
-      return cue(
+      const line = this.headlines.tower(actor, road, tail)
+      const play = cue(
         base ? 'base' : 'tower',
         base ? 3 : 2,
         base
@@ -331,6 +376,8 @@ export class Reporter {
         line,
         tail,
       )
+      if (base) play.call.fight = baseCue(l, e, actor)
+      return play
     }
     if (f.mode !== 'aram' && e.type === 'objective' && (e.tag === 'tyrant' || e.tag === 'overlord')) {
       const tyrant = e.tag === 'tyrant'
@@ -339,13 +386,16 @@ export class Reporter {
         ? tx(l, '搶下' + boss, boss + ' steal', '抢下' + boss)
         : tx(l, '拿下' + boss, boss + ' secured')
       const tail = this.live.next(e.steal ? bossSteals : tyrant ? tyrants : overlords)
-      const line = this.headlines.objective(player(l, f, e.source) ?? who, boss, !!e.steal, tail)
-      return cue(e.steal ? 'steal' : 'boss', e.steal ? 3 : 2, title, line, 'calm', line, tail)
+      const actor = player(l, f, e.source) ?? who
+      const line = this.headlines.objective(actor, boss, !!e.steal, tail)
+      const play = cue(e.steal ? 'steal' : 'boss', e.steal ? 3 : 2, title, line, 'calm', line, tail)
+      play.call.fight = bossCue(l, e, actor, boss)
+      return play
     }
     if (e.type === 'effect' && e.tag === 'lead') {
       const gold = Math.abs(e.swing ?? 0)
       const tail = this.live.next(f.mode === 'aram' ? aram.lead : e.comeback ? comebacks : leadChanges)
-      return cue(
+      const play = cue(
         e.comeback ? 'comeback' : 'lead',
         e.comeback ? 3 : 2,
         e.comeback ? tx(l, '逆轉', 'Comeback', '逆转') : tx(l, '經濟反超', 'Lead change', '经济反超'),
@@ -357,6 +407,8 @@ export class Reporter {
         this.headlines.lead(who, gold, !!e.comeback, tail),
         tail,
       )
+      if (e.comeback) play.call.fight = comebackCue(l, who)
+      return play
     }
     if (e.type === 'end') {
       let credit = ''
