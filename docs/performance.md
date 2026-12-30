@@ -40,7 +40,7 @@ OUT="$RESULTS/showcase" node --import tsx scripts/showcase-pair.mjs
 
 The allocation probe measures 512 updates after four rendered frames and 240 update steps by default. Repeat after 3,600 steps (a minute of match time) to distinguish early JIT work from sustained allocation. Add `ALLOC_PREPARE=1` to finish the normal roster and effects upload before the fight. The historical fixture jumps directly from the opening frame into combat. Compare medians at matching warmups and preparation settings. Both probes count the fixture that advances the fight.
 
-`TRANSITIONS` counts actual shader compilations, program links and rig shadow draws. `CACHE_CHECK` compares a shifted static crop against a full depth render of the same poses. Inspect the paired captures as well. Software readbacks include rasterization and driver waits. Physical device frame rates need a separate measurement.
+`TRANSITIONS` counts actual shader compilations, program links and rig shadow draws. It starts fresh matches in Auto and Battery to check both a recovery and the first use of shadows. A low-tier start primes the terrain depth programs on two one-pixel targets during loading. `CACHE_CHECK` compares a shifted static crop against a full depth render of the same poses. Inspect the paired captures as well. Software readbacks include rasterization and driver waits. Physical device frame rates need a separate measurement.
 
 ## 2.2.0 · Flagship rendering
 

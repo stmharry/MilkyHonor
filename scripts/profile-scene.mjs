@@ -215,6 +215,7 @@ function submissions() {
 async function transitions() {
   await scene.battle.prepare(scene.frame)
   frames(3)
+  const initialTier = surface.tier
   const links = gpu.linkProgram,
     compiles = gpu.compileShader
   let shaders = 0,
@@ -238,6 +239,7 @@ async function transitions() {
       const submitMs = now() - start
       fence()
       rows.push({
+        initialTier,
         quality,
         submitMs,
         fencedMs: now() - start,

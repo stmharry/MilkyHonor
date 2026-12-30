@@ -123,9 +123,11 @@ async function run() {
   }
   if (process.env.TRANSITIONS === '1') {
     const data = { version, revision, engine: report.engine, dpr, rows: [] }
-    for (const map of ['classic', 'aram']) {
+    // A fresh low-tier match has no previous sunlight draw to warm its
+    // casters. Check this separately from an ordinary fall and recovery.
+    async function checkSwitches(map, initial) {
       const page = await pageFor(true)
-      await page.goto(site + '?map=' + map)
+      await page.goto(site + '?map=' + map + '&quality=' + initial)
       await page.waitForFunction(() => !!window.profile)
       const { rows, disposed } = await page.evaluate(async () => {
         const profile = window.profile
@@ -136,11 +138,12 @@ async function run() {
         await profile.stop()
         return { rows, disposed }
       })
-      data.rows.push({ map, rows, disposed })
+      data.rows.push({ map, initial, rows, disposed })
       writeFileSync(join(out, 'transitions.json'), JSON.stringify(data, null, 2) + '\n')
-      console.log(map, rows)
+      console.log(map, initial, rows)
       assert.equal(disposed.geometries, 0)
       for (const row of rows) {
+        assert.equal(row.initialTier, initial === 'battery' ? 2 : 0)
         if (version === '2.17.0') continue // Record the reference stall.
         assert.equal(row.shaders, 0, 'A tier switch compiled a shader')
         assert.equal(row.programs, 0, 'A tier switch linked a program')
@@ -149,6 +152,10 @@ async function run() {
         assert.equal(row.shadowDraws, row.quality === 'auto' ? 10 : 0)
       }
       await page.close()
+    }
+    for (const map of ['classic', 'aram']) {
+      await checkSwitches(map, 'auto')
+      await checkSwitches(map, 'battery')
     }
     assert.deepEqual(errors, [])
     return

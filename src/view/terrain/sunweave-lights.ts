@@ -78,7 +78,9 @@ function lanternShell(lamps: number[], clock: { value: number }) {
   silk.setAttribute('anchor', anchor)
   silk.instanceCount = lamps.length / 4
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.32 })
-  const depth = new THREE.MeshDepthMaterial()
+  // Match the back faces Three selects for the paper during a PCF pass,
+  // including when the first depth draw happens on the loading stage.
+  const depth = new THREE.MeshDepthMaterial({ side: THREE.BackSide })
   material.customProgramCacheKey = () => 'sunweave-silk-v1'
   depth.customProgramCacheKey = () => 'sunweave-silk-depth-v1'
   const pose = 'vec3 transformed = hanging(position, lanternTilt);'

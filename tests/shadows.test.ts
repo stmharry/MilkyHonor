@@ -150,6 +150,59 @@ test('garden cells cast and receive shadows, then restore full detail after batt
   scenery.material.dispose()
 })
 
+test('low-tier loading primes distinct depth programs without writing to the sun or leaving renderer state', () => {
+  const art = garden({ value: 0 })
+  art.banner(17, 7, 1, 1)
+  art.banner(33, 42, 0, 1)
+  const root = new T.Group()
+  const scenery = art.finish(root)
+  const sun = new T.DirectionalLight()
+  const original = new T.WebGLRenderTarget(13, 8)
+  const state = { enabled: false, type: T.BasicShadowMap, autoUpdate: true, needsUpdate: true }
+  let current = original
+  const draws: T.WebGLRenderTarget[] = []
+  let releases = 0
+  const renderer = {
+    domElement: new EventTarget(),
+    shadowMap: { ...state },
+    getRenderTarget: () => current,
+    setRenderTarget(target: T.WebGLRenderTarget) {
+      current = target
+    },
+    render(scene: T.Scene) {
+      assert.equal(current.width, 1)
+      assert.equal(current.height, 1)
+      draws.push(current)
+      if (draws.length === 1) {
+        assert.equal(current.depthTexture?.name, 'Terrain sun depth')
+        return
+      }
+      current.addEventListener('dispose', () => releases++)
+      assert.deepEqual(this.shadowMap, { enabled: true, type: T.PCFShadowMap, autoUpdate: false, needsUpdate: false })
+      const materials = scene.children.filter((o): o is T.Mesh => o instanceof T.Mesh).map((o) => o.material)
+      assert.equal(materials.length, 2) // wind, crop
+      assert.equal(new Set(materials).size, materials.length)
+      assert.ok(materials.every((m) => m instanceof T.MeshDepthMaterial))
+      throw new Error('interrupted warm-up')
+    },
+  }
+  const shadows = new TerrainShadows(renderer as unknown as T.WebGLRenderer, scenery, root, sun)
+  const children = [...root.children]
+  assert.throws(() => shadows.warm(), /interrupted warm-up/)
+  assert.equal(draws.length, 2)
+  assert.notEqual(draws[0], draws[1])
+  assert.equal(releases, 1)
+  assert.equal(current, original)
+  assert.deepEqual(renderer.shadowMap, state)
+  assert.deepEqual(root.children, children)
+  assert.equal(sun.shadow.map, null)
+  shadows.dispose()
+  for (const strip of scenery.strips) strip.mesh.geometry.dispose()
+  scenery.material.dispose()
+  original.dispose()
+  sun.shadow.dispose()
+})
+
 test('a moving sun crops exactly the same texels and depths until a new view is needed', () => {
   const art = garden({ value: 0 })
   art.banner(17, 7, 1, 1)

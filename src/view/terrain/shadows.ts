@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { daylight } from '../surface.ts'
 import { Strip } from './strips.ts'
 
 const shadowLayer = 1
@@ -38,7 +39,7 @@ export class TerrainShadows {
   constructor(
     private gl: T.WebGLRenderer,
     private scenery: Scenery,
-    root: T.Group,
+    private root: T.Group,
     private sun: T.DirectionalLight,
   ) {
     const map = this.target.depthTexture!
@@ -96,6 +97,48 @@ export class TerrainShadows {
     sun.shadow.camera.layers.enable(shadowLayer)
     root.add(this.live)
     gl.domElement.addEventListener('webglcontextlost', this.invalidate)
+  }
+
+  // A cold Battery match has no sun pass to compile these programs. Draw
+  // depth into two 1px targets during loading. The crop reads the first
+  // target, so it must never be bound for writing during the second draw.
+  warm() {
+    const { gl, camera } = this
+    const staged = new T.Scene()
+    const seen = new Set<T.Material>()
+    this.root.traverse((mesh) => {
+      if (!(mesh instanceof T.Mesh) || !mesh.castShadow) return
+      const depth = mesh.customDepthMaterial
+      if (!depth || seen.has(depth)) return
+      seen.add(depth)
+      const proxy = new T.Mesh(mesh.geometry, depth)
+      proxy.frustumCulled = false
+      staged.add(proxy)
+    })
+    // Three keys even custom depth programs by the active lights. Static
+    // strips use an unlit scene, while moving casters use the field lights
+    // without fog. Keep the actual field and its sun target untouched.
+    daylight(staged).castShadow = true
+    const scratch = new T.WebGLRenderTarget(1, 1)
+    const previous = gl.getRenderTarget()
+    const map = gl.shadowMap
+    const { enabled, type, autoUpdate, needsUpdate } = map
+    try {
+      gl.setRenderTarget(this.target)
+      gl.render(this.still, camera)
+      gl.setRenderTarget(scratch)
+      map.enabled = true
+      map.type = T.PCFShadowMap
+      map.autoUpdate = map.needsUpdate = false
+      gl.render(staged, camera)
+    } finally {
+      map.enabled = enabled
+      map.type = type
+      map.autoUpdate = autoUpdate
+      map.needsUpdate = needsUpdate
+      gl.setRenderTarget(previous)
+      scratch.dispose()
+    }
   }
 
   update(size: number) {

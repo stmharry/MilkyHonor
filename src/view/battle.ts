@@ -213,6 +213,11 @@ export class Battle {
   private ready = false
   private released = false
 
+  private createLandscape() {
+    const { root, scenery } = this.terrain
+    return (this.landscape = new TerrainShadows(this.surface.gl, scenery, root, this.sun))
+  }
+
   private *upload(roster: readonly Unit[], progress: UploadProgress) {
     const stage = new UploadStage(this.surface, this.scene)
     try {
@@ -233,6 +238,9 @@ export class Battle {
         yield
       }
       yield* this.effects.prime(stage, progress.kits)
+      // A rematch can inherit Auto's lowest tier. In that case the first
+      // paint won't exercise any of the terrain depth materials.
+      if (this.surface.low && !this.landscape) this.createLandscape().warm()
     } finally {
       stage.dispose()
     }
@@ -471,8 +479,7 @@ export class Battle {
       }
     }
     const now = reference ? this.effects.update(f, reference, dt, low, feedback, !!view) : f.time
-    if (!low && !this.landscape)
-      this.landscape = new TerrainShadows(this.surface.gl, this.terrain.scenery, this.terrain.root, this.sun)
+    if (!low && !this.landscape) this.createLandscape()
     this.terrain.update(now, this.camera, low, tier, f.units)
     if (!low) this.landscape!.update(shadowSize(tier, this.surface.detail))
     this.towers.update(f, me, low)
