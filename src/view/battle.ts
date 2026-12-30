@@ -20,6 +20,8 @@ import { UploadStage } from './upload.ts'
 import { TurretResponse } from './turret-response.ts'
 import { BattleShadows, daylight, type Surface } from './surface.ts'
 import { makeTerrain } from './terrain.ts'
+import { TerrainShadows } from './terrain/shadows.ts'
+import { shadowSize } from './quality.ts'
 
 const sin = Math.sin(pitch),
   cos = Math.cos(pitch)
@@ -153,6 +155,7 @@ export class Battle {
   private actors = new Puppets(this.scene)
   private hats?: HatTowers
   private shadows = new BattleShadows()
+  private landscape?: TerrainShadows
   private point = { x: 0, y: 0 }
   private tracked = { x: 0, z: 0 }
   private ages: ActionAges = {}
@@ -198,11 +201,11 @@ export class Battle {
     this.scene.add(this.sun.target)
     const shadow = this.sun.shadow
     shadow.intensity = 0.83
-    shadow.radius = 2.05
     this.towers = new TurretResponse(this.scene, arena)
     if (arena.mode === 'aram') this.hats = new HatTowers(this.scene)
     this.effects = new Effects(this.scene, arena)
     this.overlay = new Overlay(this, lang)
+    surface.enterBattle()
   }
   private warming?: Generator<void>
   private progress?: UploadProgress
@@ -314,7 +317,7 @@ export class Battle {
     // spring untouched. One takedown moves the field by at most two CSS px.
     if (impact > 0) {
       this.kicked.x = this.tracked.x
-      this.kicked.z = this.tracked.z + this.flip * impact * 2 / (this.ppm * sin)
+      this.kicked.z = this.tracked.z + (this.flip * impact * 2) / (this.ppm * sin)
       this.focus = this.kicked
     }
     this.first = false
@@ -334,8 +337,14 @@ export class Battle {
   }
   draw(f: Frame, me: Unit, dt: number, sample?: Sample, feedback?: Feedback) {
     if (f.winner === null) {
-      const enabled = !this.surface.low && !this.surface.battery && !this.reduceMotion.matches &&
-        !this.aim && !this.peek && !document.hidden && dt > 0
+      const enabled =
+        !this.surface.low &&
+        !this.surface.battery &&
+        !this.reduceMotion.matches &&
+        !this.aim &&
+        !this.peek &&
+        !document.hidden &&
+        dt > 0
       this.track(me, dt, this.impact.update(f, me, dt, enabled), !!f.roster[1]?.dummy)
     }
     return this.render(f, dt, me, undefined, sample, feedback)
@@ -440,7 +449,15 @@ export class Battle {
     this.scene.environment = this.surface.environment
     this.effects.setAtmosphere(this.focus, tier)
     if (!view && !this.ready && f.time < openingGate(f.mode)) this.advanceUpload(f.roster)
-    aimSun(this.sun, this.focus.x, this.focus.z, this.camera.right, this.camera.top / sin, tier)
+    aimSun(
+      this.sun,
+      this.focus.x,
+      this.focus.z,
+      this.camera.right,
+      this.camera.top / sin,
+      tier,
+      this.surface.detail,
+    )
     // Keep blue as the friendly palette throughout a broadcast, even under hero lock.
     let followed = me,
       reference = me
@@ -452,7 +469,10 @@ export class Battle {
       }
     }
     const now = reference ? this.effects.update(f, reference, dt, low, feedback, !!view) : f.time
+    if (!low && !this.landscape)
+      this.landscape = new TerrainShadows(this.surface.gl, this.terrain.scenery, this.terrain.root, this.sun)
     this.terrain.update(now, this.camera, low, tier, f.units)
+    if (!low) this.landscape!.update(shadowSize(tier, this.surface.detail))
     this.towers.update(f, me, low)
     const vision = view?.vision ?? this.team
     // Offline actions can also arrive between ticks. Follow the effects clock
@@ -571,6 +591,7 @@ export class Battle {
     this.finales.clear()
     if (this.ending) delete document.body.dataset.finale
     this.overlay.dispose()
+    this.landscape?.dispose()
     this.terrain.dispose()
     this.effects.dispose()
     this.actors.dispose()
@@ -579,5 +600,6 @@ export class Battle {
     this.finaleFrame = this.lastSpectated = undefined
     this.sun.shadow.dispose()
     this.scene.clear()
+    this.surface.leaveBattle()
   }
 }

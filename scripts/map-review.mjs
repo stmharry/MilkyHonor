@@ -16,6 +16,7 @@ const maps = (process.env.MAPS || 'classic,aram,duel').split(',')
 const chosen = (process.env.TOUR || '').split(',').filter(Boolean)
 const moments = process.env.MOMENTS === '1'
 const stress = process.env.STRESS === '1'
+const compare = process.env.CACHE_CHECK === '1'
 const scenic = process.env.VISTAS === '1'
 assert([moments, stress, scenic].filter(Boolean).length <= 1, 'Select a single camera tour')
 const span = Number(process.env.SPAN ?? 0)
@@ -35,7 +36,7 @@ const ratio = Number(process.env.DPR || 1)
 assert(ratio > 0 && ratio <= 4)
 const budget = Number(process.env.MAX_DRAWS || 0)
 const { version, revision } = JSON.parse(readFileSync('dist/build.json', 'utf8'))
-const reference = revision === 'e335029c250c31dcaeb883ac5f92489319e9f14a'
+const reference = version === '2.17.0'
 const entry = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[^"]+?\.js/)?.[0]
 assert(entry)
 const fixture = await build({
@@ -87,13 +88,18 @@ try {
           const row = await p.evaluate(([n, s]) => window.tour.render(n, s), [name, span])
           const peak = Math.max(...row.draws.map((r) => r.calls))
           const triangles = Math.max(...row.draws.map((r) => r.triangles))
-          rows.push({ size, quality, ...row, peak, triangles })
-          for (const { bins, calls, shadow, height: shadowHeight, shadowWrites } of row.draws) {
+          const battery = quality === 'battery'
+          for (const [i, draw] of row.draws.entries()) {
+            const { bins, calls, shadow, height: shadowHeight, shadowWrites, terrainWrites } = draw
             assert.equal(
               Object.values(bins).reduce((n, x) => n + x, 0),
               calls,
             )
-            const battery = quality === 'battery'
+            if (!reference) {
+              assert.equal(bins['shadow.crop'] ?? 0, battery ? 0 : 1, 'Missing or duplicate terrain crop')
+              if (battery || i > 0) assert.equal(terrainWrites, 0, 'Repeated static depth write')
+              else if (terrainWrites) assert.equal(terrainWrites, 1)
+            }
             assert.equal(
               shadow,
               battery ? 0 : reference || quality === 'detail' ? 2048 : 1024,
@@ -117,12 +123,21 @@ try {
               !span &&
               ['base', 'sanctuary', 'gate', 'tyrant', 'overlord'].includes(name)
             )
-              assert(bins['shadow.garden'] >= 1, 'Landmarks must cast')
+              assert(bins[reference ? 'shadow.garden' : 'shadow.crop'] >= 1, 'Landmarks must cast')
 
             if (stress) assert.equal(bins['scene.wardrobe'], 1, 'Outfits must share one draw')
             if (stress && name === 'echo')
               assert.equal(bins['scene.mirage'], 4, 'Each copied body and palette must share a draw')
           }
+          if (compare && !reference && !battery) {
+            row.cache = await p.evaluate(() => window.tour.compareShadow())
+            console.log('Cache vs direct', mode, name, row.cache)
+            assert(
+              row.cache.mean < 0.15 && row.cache.fraction < 0.002,
+              'Static shadows differ from the full scene',
+            )
+          }
+          rows.push({ size, quality, ...row, peak, triangles })
           if (ratio === 3 && (size === 'mobile' || size === 'benchmark') && quality !== 'battery') {
             const density = reference || quality === 'detail' ? 3 : 2
             assert.equal(row.density, density)

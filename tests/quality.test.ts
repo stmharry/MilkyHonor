@@ -18,11 +18,16 @@ test('full phone density at flagship quality, independent of CSS layout', () => 
     assert.equal(sceneRatio(w, h, 1, 0, false), 1)
     assert.equal(sceneRatio(w, h, 3, 1, false), 2)
     assert.equal(sceneRatio(w, h, 3, 2, false), 1.125)
+    assert.equal(sceneRatio(w, h, 3, 0, false, true), 2)
+    assert.equal(sceneRatio(w, h, 3, 1, false, true), 1.5)
+    assert.equal(sceneRatio(w, h, 3, 2, false, true), 1.125)
+    assert.equal(sceneRatio(w, h, 3, 0, true, true), 3)
   }
   assert.equal(sceneRatio(1440, 900, 2, 0, false), 2)
   assert.equal(sceneRatio(1920, 1080, 2, 0, true), 2)
   assert(sceneRatio(3840, 2160, 2, 0, false) < 1)
-  assert.deepEqual([shadowSize(0), shadowSize(1), shadowSize(2)], [2048, 1024, 0])
+  assert.equal(sceneRatio(1440, 900, 2, 0, false, true), Math.sqrt(3_600_000 / (1440 * 900)))
+  assert.deepEqual([shadowSize(0), shadowSize(1), shadowSize(2), shadowSize(0, true)], [1024, 1024, 0, 2048])
 })
 
 test('light-space snapping keeps fixed points stable and covers the corners of a wide spectator camera', () => {
@@ -41,7 +46,10 @@ test('light-space snapping keeps fixed points stable and covers the corners of a
       sun.updateMatrixWorld()
       sun.target.updateMatrixWorld()
       sun.shadow.updateMatrices(sun)
-      projected.copy(origin).project(camera).multiplyScalar(1024)
+      projected
+        .copy(origin)
+        .project(camera)
+        .multiplyScalar(shadowSize(0) / 2)
       for (const v of [projected.x, projected.y]) assert(Math.abs(v - Math.round(v)) < 1e-7)
       for (const dx of [-w, w])
         for (const dz of [-h, h]) {
@@ -77,9 +85,9 @@ test('sustained slow presentation lowers Auto even when the CPU only spends 6 ms
   for (const pause of [5, 1, Infinity, NaN]) q.sample(pause, 6)
   assert.equal(q.tier, 0)
   run(q, 60, 2)
-  for (const t of [.967, 1.15, .85]) q.sample(t, 6)
+  for (const t of [0.967, 1.15, 0.85]) q.sample(t, 6)
   assert.equal(q.tier, 1)
-  for (const t of [.9, 1 / 60, .9, 1 / 60, .9, .9]) q.sample(t, 6)
+  for (const t of [0.9, 1 / 60, 0.9, 1 / 60, 0.9, 0.9]) q.sample(t, 6)
   assert.equal(q.tier, 2)
   run(q, 60, 24)
   assert.equal(q.tier, 0)

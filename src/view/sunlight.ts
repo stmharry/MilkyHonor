@@ -18,12 +18,15 @@ export function aimSun(
   halfX: number,
   halfZ: number,
   tier: RenderTier,
+  detail = false,
 ) {
-  const size = shadowSize(tier)
+  const size = shadowSize(tier, detail)
   const target = sun.target.position.set(x, 0, z)
   if (size) {
-    const w = Math.ceil(Math.abs(east.x) * halfX + Math.abs(east.z) * halfZ + 3.5)
-    const h = Math.ceil(Math.abs(north.x) * halfX + Math.abs(north.z) * halfZ + 5)
+    // The visible floor fixes the footprint. Leave room for the elevated
+    // shoulders of nearby trees and for the filter at the receiver edges.
+    const w = Math.ceil(Math.abs(east.x) * halfX + Math.abs(east.z) * halfZ + 1)
+    const h = Math.ceil(Math.abs(north.x) * halfX + Math.abs(north.z) * halfZ + 2.5)
     const u = target.dot(east),
       v = target.dot(north)
     target.addScaledVector(east, snap(u, 2 * w, size) - u)
@@ -43,6 +46,7 @@ export function aimSun(
     // Bias is in world metres for normalBias and normalized depth for bias.
     // Tie it to the texel size, including a distant spectator camera.
     const texel = (2 * Math.max(w, h)) / size
+    sun.shadow.radius = detail ? 2.05 : 1.14
     sun.shadow.normalBias = Math.min(0.055, 0.73 * texel)
     sun.shadow.bias = (-0.25 * texel) / c.far
   } else sun.position.copy(target).addScaledVector(key, 52)

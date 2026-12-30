@@ -3,21 +3,30 @@ export type RenderTier = 0 | 1 | 2
 // Framebuffer limits are independent of HUD text resolution. Detail keeps the
 // full tier on larger displays. Auto can shed fill cost before losing shadows.
 const tiers = [
-  { dpr: 3, pixels: 5_400_000, shadow: 2048 },
+  { dpr: 3, pixels: 5_400_000, shadow: 1024 },
   { dpr: 2, pixels: 2_750_000, shadow: 1024 },
   { dpr: 1.125, pixels: 1_000_000, shadow: 0 },
 ] as const
 
-export function sceneRatio(width: number, height: number, dpr: number, tier: RenderTier, detail: boolean) {
-  const limits = tiers[tier]
+const field = [{ dpr: 2, pixels: 3_600_000 }, { dpr: 1.5, pixels: 2_100_000 }, tiers[2]] as const
+
+export function sceneRatio(
+  width: number,
+  height: number,
+  dpr: number,
+  tier: RenderTier,
+  detail: boolean,
+  battle = false,
+) {
+  const limits = battle && !detail ? field[tier] : tiers[tier]
   const pixels = detail && !tier ? 8_400_000 : limits.pixels
   return Math.min(dpr || 1, limits.dpr, Math.sqrt(pixels / (width * height)))
 }
 
 // A narrow CSS viewport can still be a 3x Retina screen. Never reduce
 // geometry or shadows just because the browser reports a phone layout.
-export function shadowSize(tier: RenderTier) {
-  return tiers[tier].shadow
+export function shadowSize(tier: RenderTier, detail = false) {
+  return detail && tier === 0 ? 2048 : tiers[tier].shadow
 }
 
 /** Auto changes resolution first, preserving the shadow shaders for moderate load.

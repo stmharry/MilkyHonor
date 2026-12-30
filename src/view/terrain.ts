@@ -172,6 +172,7 @@ export function makeTerrain(arena: Arena, compact = false) {
   let disposed = false
   return {
     root,
+    scenery,
     update(time: number, camera: THREE.Camera, low: boolean, level = low ? 2 : 0, units?: readonly Unit[]) {
       tier.value = level
       clock.value = time

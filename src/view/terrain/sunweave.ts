@@ -619,6 +619,7 @@ export function sunweave(arena: Arena, compact = false) {
   let disposed = false
   return {
     root,
+    scenery,
     update(time: number, camera: THREE.Camera, low: boolean, quality = low ? 2 : 0, units?: readonly Unit[]) {
       tier.value = quality
       clock.value = time

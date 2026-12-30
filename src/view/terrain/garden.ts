@@ -878,9 +878,14 @@ export function garden(clock: { value: number }) {
     const clip = new THREE.Matrix4()
     return {
       material,
+      strips,
+      floor,
+      frustum,
+      separateDepth: false,
       // Battery has no shadow pass. Otherwise keep the tiles just outside the
       // view that shade it, unless the caller draws the shadows separately.
-      detail(low: boolean, camera: THREE.Camera, units?: readonly Unit[], casters = !low) {
+      detail(low: boolean, camera: THREE.Camera, units?: readonly Unit[], casters?: boolean) {
+        const retain = casters ?? (!low && !this.separateDepth)
         update(units)
         camera.updateMatrixWorld()
         frustum.setFromProjectionMatrix(
@@ -888,7 +893,7 @@ export function garden(clock: { value: number }) {
         )
         let visible = 0
         for (let i = 0; i < strips.length; i++) {
-          if (!strips[i].trim(frustum, low, casters ? floor : undefined)) continue
+          if (!strips[i].trim(frustum, low, retain ? floor : undefined)) continue
           visible++
           strips[i].mesh.material = low ? groups : material
         }

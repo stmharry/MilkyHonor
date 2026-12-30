@@ -27,6 +27,7 @@ export class Surface {
   private setting: Quality = 'auto'
   private budget?: RenderBudget = new RenderBudget()
   private ratio = 0
+  private fields = 0
   private measure = true
   private invalidate = () => {
     this.measure = true
@@ -102,6 +103,18 @@ export class Surface {
   get tier(): RenderTier {
     return this.low ? 2 : (this.budget?.tier ?? 0)
   }
+  // A replay may acquire the field before its predecessor is disposed. Only
+  // the final release hands the transparent Retina canvas back to the studio.
+  enterBattle() {
+    if (++this.fields !== 1) return
+    this.gl.setClearColor(0x0c3741, 1)
+    this.size()
+  }
+  leaveBattle() {
+    if (--this.fields !== 0) return
+    this.gl.setClearColor(0, 0)
+    this.size()
+  }
   quality(q: Quality) {
     this.setting = q
     this.low = q === 'battery'
@@ -123,7 +136,7 @@ export class Surface {
       h = Math.max(innerHeight, this.gl.domElement.clientHeight)
       this.measure = false
     }
-    const d = sceneRatio(w, h, devicePixelRatio, this.tier, this.detail)
+    const d = sceneRatio(w, h, devicePixelRatio, this.tier, this.detail, this.fields > 0)
     if (this.width === w && this.height === h && Math.abs(this.ratio - d) < 0.01) return false
     this.width = w
     this.height = h
@@ -137,19 +150,19 @@ export class Surface {
 export class BattleShadows {
   render(surface: Surface, sun: T.DirectionalLight, scene: T.Scene, camera: T.Camera, staging = false) {
     const { gl, tier } = surface
-    const both = staging && surface.adaptive
-    const low = !both && surface.low
+    const low = !staging && surface.low
     const shadow = sun.shadow
-    const size = staging && !low ? 16 : shadowSize(tier)
-    if (low ? shadow.map !== null : shadow.mapSize.width !== size) {
-      shadow.dispose()
-      shadow.map = null
-      if (size) shadow.mapSize.set(size, size)
-    }
-    sun.castShadow = !low
+    // Keep one PCF light signature for every tier. A disabled pass keeps the
+    // last target, writes nothing and projects every receiver outside the
+    // shadow frustum, skipping even the filter samples. Three restores the
+    // matrix on the next depth pass and resizes the target if needed.
+    const size = staging ? 16 : shadowSize(tier, surface.detail)
+    if (size) shadow.mapSize.set(size, size)
+    else shadow.matrix.set(0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1)
+    sun.castShadow = true
     const map = gl.shadowMap
     const { enabled, type, autoUpdate, needsUpdate } = map
-    map.enabled = !low
+    map.enabled = true
     // r188 implements the soft PCF kernel here, with radius set on the sun.
     map.type = T.PCFShadowMap
     map.autoUpdate = false
@@ -160,15 +173,6 @@ export class BattleShadows {
     try {
       // Compile includes off-axis meshes. Rendering also binds skinning
       // textures, VAOs, instanced poses and the custom depth programs.
-      if (both) {
-        // A quality drop changes Three's light signature. Include the plain
-        // variant while each unseen outfit is here on the private stage.
-        // Keep its tiny depth target for the next batch.
-        sun.castShadow = map.enabled = map.needsUpdate = false
-        gl.compile(scene, camera)
-        gl.render(scene, camera)
-        sun.castShadow = map.enabled = map.needsUpdate = true
-      }
       if (staging) gl.compile(scene, camera)
       gl.render(scene, camera)
     } finally {

@@ -101,10 +101,12 @@ CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
 let bins = {}
 // Count target changes, not just casters. A camera over water can have no
 // solid silhouette, but a reused shadow would still smear after a pan.
-let shadowWrites = 0
+let shadowWrites = 0,
+  terrainWrites = 0
 const target = gl.setRenderTarget
 gl.setRenderTarget = function (texture, ...args) {
   if (texture && texture === battle?.sun.shadow.map) shadowWrites++
+  if (texture?.depthTexture?.name === 'Terrain sun depth') terrainWrites++
   return target.call(this, texture, ...args)
 }
 const submit = gl.renderBufferDirect
@@ -123,6 +125,7 @@ gl.renderBufferDirect = function (camera, scene, geometry, material, object, gro
 }
 
 function classify(object) {
+  if (object.name === 'Terrain shadow crop') return 'crop'
   if (object.name?.startsWith('mirage-')) return 'mirage'
   if (object.name === 'field-accessories') return 'wardrobe'
   if (object.name?.startsWith('wave-')) return 'waves'
@@ -290,13 +293,14 @@ function capture(name, mode, x, z, span, renderFrame) {
   const draws = []
   for (let i = 0; i < 3; i++) {
     bins = {}
-    shadowWrites = 0
+    shadowWrites = terrainWrites = 0
     counter.length = 0
     gl.info.reset()
     renderFrame()
     draws.push({
       bins,
       shadowWrites,
+      terrainWrites,
       shadow: battle.sun.shadow.map?.width ?? 0,
       height: battle.sun.shadow.map?.height ?? 0,
       calls: gl.info.render.calls,
@@ -318,6 +322,71 @@ function capture(name, mode, x, z, span, renderFrame) {
     ...gl.info.memory,
   }
 }
+// Compare a reused crop, after panning in light space, with all of the
+// original terrain casting directly. Freeze the poses, wind and effects.
+function compareShadow() {
+  const { sun, terrain, landscape, scene, camera, shadows } = battle
+  const size = sun.shadow.map.width
+  const draw = () => {
+    shadows.render(surface, sun, scene, camera)
+    const { drawingBufferWidth: w, drawingBufferHeight: h } = gpu
+    const out = new Uint8Array(w * h * 4)
+    gpu.readPixels(0, 0, w, h, gpu.RGBA, gpu.UNSIGNED_BYTE, out)
+    check()
+    return out
+  }
+  const { position, target } = sun
+  const centre = position.clone()
+  const focus = target.position.clone()
+  const view = sun.shadow.camera
+  const offset = centre
+    .clone()
+    .set(0, 0, 0)
+    .addScaledVector(centre.clone().setFromMatrixColumn(view.matrixWorld, 0), view.right / 8)
+    .addScaledVector(centre.clone().setFromMatrixColumn(view.matrixWorld, 1), -view.top / 16)
+    .addScaledVector(centre.clone().setFromMatrixColumn(view.matrixWorld, 2), 1.25)
+  position.add(offset)
+  target.position.add(offset)
+  landscape.invalidate()
+  landscape.update(size)
+  position.copy(centre)
+  target.position.copy(focus)
+  terrainWrites = 0
+  landscape.update(size)
+  if (terrainWrites) throw Error('A small pan invalidated the static shadow')
+  const cached = draw()
+  const ridges = terrain.root.getObjectByName('Karst ridges')
+  const saved = terrain.scenery.strips.map(({ mesh }) => [mesh, mesh.visible, { ...mesh.geometry.drawRange }])
+  landscape.live.visible = false
+  if (ridges) ridges.castShadow = true
+  for (const [mesh] of saved) {
+    mesh.visible = mesh.castShadow = true
+    mesh.geometry.setDrawRange(0, Infinity)
+  }
+  const direct = draw()
+  for (const [mesh, visible, range] of saved) {
+    mesh.castShadow = false
+    mesh.visible = visible
+    mesh.geometry.setDrawRange(range.start, range.count)
+  }
+  if (ridges) ridges.castShadow = false
+  landscape.live.visible = true
+  draw()
+  let sum = 0,
+    changed = 0,
+    peak = 0
+  for (let i = 0; i < direct.length; i += 4) {
+    let worst = 0
+    for (let c = 0; c < 3; c++) {
+      const d = Math.abs(cached[i + c] - direct[i + c])
+      sum += d
+      worst = Math.max(worst, d)
+    }
+    if (worst > 8) changed++
+    peak = Math.max(peak, worst)
+  }
+  return { mean: sum / (direct.length * 0.75), fraction: changed / (direct.length / 4), peak }
+}
 function close() {
   battle.dispose()
   check()
@@ -331,6 +400,7 @@ function close() {
 window.tour = {
   begin,
   render,
+  compareShadow,
   close,
   stop: () => {
     window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }))

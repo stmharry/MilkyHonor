@@ -65,6 +65,46 @@ export class Strip {
     this.mesh.receiveShadow = true
     this.mesh.castShadow = true
   }
+  // Share the original interleaved vertices. The two shadow passes only
+  // need complementary indices with their own independently trimmed ranges.
+  shadows(staticDepth: THREE.MeshDepthMaterial) {
+    const source = this.mesh.geometry
+    const { motion, position } = source.attributes
+    const indices = position.count > 65535 ? new Uint32Array(position.count) : new Uint16Array(position.count)
+    const live: Block[] = [],
+      fixed: Block[] = []
+    let start = 0,
+      end = position.count
+    for (const block of this.blocks) {
+      const from = start,
+        to = end
+      for (let i = block.start; i < block.end; i += 3) {
+        // A single free corner makes the whole face dynamic. Negative
+        // weights animate waterfall paint, never its surface position.
+        const moving = motion.getX(i) > 0 || motion.getX(i + 1) > 0 || motion.getX(i + 2) > 0
+        const j = moving ? start : (end -= 3)
+        indices[j] = i
+        indices[j + 1] = i + 1
+        indices[j + 2] = i + 2
+        if (moving) start += 3
+      }
+      if (start !== from) live.push({ ...block, start: from, end: start })
+      if (end !== to) fixed.push({ ...block, start: end, end: to })
+    }
+    const index = new THREE.BufferAttribute(indices, 1)
+    const make = (blocks: Block[], material: THREE.Material) => {
+      if (!blocks.length) return
+      const geometry = new THREE.BufferGeometry()
+      geometry.setIndex(index)
+      geometry.setAttribute('position', position)
+      if (blocks === live) geometry.setAttribute('motion', motion)
+      return new Strip(geometry, blocks, material)
+    }
+    const moving = make(live, this.mesh.customDepthMaterial!)
+    if (moving) moving.mesh.customDepthMaterial = this.mesh.customDepthMaterial
+    this.mesh.castShadow = false
+    return { moving, rigid: make(fixed, staticDepth) }
+  }
   /** Trim the draw to the tiles in view. `floor` keeps offscreen casters whose shadows fall into it. */
   trim(frustum: THREE.Frustum, low: boolean, floor?: number) {
     let start = Infinity,

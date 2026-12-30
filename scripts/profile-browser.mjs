@@ -141,7 +141,7 @@ async function run() {
       console.log(map, rows)
       assert.equal(disposed.geometries, 0)
       for (const row of rows) {
-        if (revision === 'e335029c250c31dcaeb883ac5f92489319e9f14a') continue // Record the reference stall.
+        if (version === '2.17.0') continue // Record the reference stall.
         assert.equal(row.shaders, 0, 'A tier switch compiled a shader')
         assert.equal(row.programs, 0, 'A tier switch linked a program')
         assert.equal(row.sameTarget, true)

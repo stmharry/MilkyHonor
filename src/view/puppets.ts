@@ -170,7 +170,7 @@ export class Puppets {
 
   private create(u: Model, low: boolean): Puppet {
     const group = new T.Group()
-    const actor = u.dummy ? makePracticeDummy(u.team) : u.hero ? makeActor(u.hero, u, low) : undefined
+    const actor = u.dummy ? makePracticeDummy(u.team) : u.hero ? makeActor(u.hero, u, 'battle') : undefined
     const piece = u.kind === 'hero' || u.kind === 'clone' ? undefined : makePiece(u.kind, u.team, u.tier)
     const model = actor ?? piece!
     const scale =

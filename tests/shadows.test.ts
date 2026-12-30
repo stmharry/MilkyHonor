@@ -3,6 +3,8 @@ import test from 'node:test'
 import * as T from 'three'
 import { BattleShadows, Surface } from '../src/view/surface.ts'
 import { garden } from '../src/view/terrain/garden.ts'
+import { TerrainShadows } from '../src/view/terrain/shadows.ts'
+import { aimSun } from '../src/view/sunlight.ts'
 
 test('battle shadows refresh every frame across auto, battery, warm-up and the shared gallery', () => {
   const shadows = new BattleShadows()
@@ -22,7 +24,7 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
         assert.equal(shadowMap.autoUpdate, false)
         assert.equal(shadowMap.type, T.PCFShadowMap)
         assert.equal(surface.gl.toneMapping, T.ACESFilmicToneMapping)
-        assert.equal(shadowMap.enabled, sun.castShadow)
+        assert.ok(shadowMap.enabled && sun.castShadow)
         frames.push(shadowMap.needsUpdate ? sun.shadow.mapSize.width : 0)
       },
     },
@@ -49,11 +51,13 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
   draw()
   surface.quality('battery')
   draw()
-  assert.equal(sun.castShadow, false)
+  assert.ok(sun.castShadow)
+  for (const x of [-90, 0, 112]) assert.ok(new T.Vector3(x, 0, -x).applyMatrix4(sun.shadow.matrix).x > 1)
   surface.quality('auto')
   draw()
   let released = false
-  sun.shadow.map = new T.WebGLRenderTarget(2048, 2048)
+  sun.shadow.map = new T.WebGLRenderTarget(1024, 1024)
+  const previous = sun.shadow.map
   sun.shadow.map.addEventListener('dispose', () => {
     released = true
   })
@@ -62,16 +66,15 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
   surface.width = 1280
   surface.height = 720
   draw()
-  assert.ok(released)
-  assert.equal(sun.shadow.map, null)
+  assert.equal(released, false)
+  assert.equal(sun.shadow.map, previous)
   draw()
   surface.width = 390
   surface.quality('detail')
   draw()
   draw()
-  assert.deepEqual(frames, [2048, 2048, 2048, 0, 16, 2048, 2048, 2048, 0, 2048, 1024, 1024, 2048, 2048])
-  // Fixed tiers warm just one program variant. Every auto batch must warm
-  // both variants even if the player joins while the GPU is already busy.
+  assert.deepEqual(frames, [1024, 1024, 1024, 16, 1024, 1024, 1024, 0, 1024, 1024, 1024, 2048, 2048])
+  // All settings stage the same program and retain the target on a drop.
   draw(true)
   surface.quality('battery')
   draw(true)
@@ -80,7 +83,7 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
   assert.equal(surface.tier, 2)
   draw(true)
   draw()
-  assert.deepEqual(frames.slice(-5), [16, 0, 0, 16, 0])
+  assert.deepEqual(frames.slice(-4), [16, 16, 16, 0])
   surface.gl.render = () => {
     throw new Error('interrupted render')
   }
@@ -89,14 +92,15 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
   assert.equal(surface.gl.toneMapping, T.NoToneMapping)
   assert.equal(surface.gl.toneMappingExposure, 1.05)
   sun.shadow.dispose()
+  assert.ok(released)
 })
 
 test('garden cells cast and receive shadows, then restore full detail after battery mode', () => {
   const art = garden({ value: 0 })
-  art.banner(4, 4, 1, 1)
-  art.grass({ x: 5, z: 5, r: 1 })
-  art.tuft(5, 0, 5, 1, true)
-  art.lily(25, 5, 1, true)
+  art.banner(4, 6, 1, 1)
+  art.grass({ x: 5, z: 7, r: 1 })
+  art.tuft(5, 0, 7, 1, true)
+  art.lily(25, 7, 1, true)
   art.banner(4, 34, 1, 1)
   const root = new T.Group()
   const scenery = art.finish(root)
@@ -115,8 +119,8 @@ test('garden cells cast and receive shadows, then restore full detail after batt
   pan(5, 5, true)
   assert.equal(south.visible, false)
   assert.ok(mixed.visible)
-  assert.equal(g.drawRange.start, 0)
-  const west = g.drawRange.count
+  assert.equal(g.drawRange.start, g.groups[0].start)
+  const west = g.drawRange.start + g.drawRange.count
   assert.ok(west > 0 && west < g.attributes.position.count)
   assert.deepEqual(mixed.material, [scenery.material])
   assert.ok(g.groups[0].count > 0 && g.groups[0].count < west)
@@ -137,5 +141,130 @@ test('garden cells cast and receive shadows, then restore full detail after batt
   assert.equal(g.drawRange.count, g.attributes.position.count)
   g.dispose()
   south.geometry.dispose()
+  scenery.material.dispose()
+})
+
+test('a moving sun crops exactly the same texels and depths until a new view is needed', () => {
+  const art = garden({ value: 0 })
+  art.banner(17, 7, 1, 1)
+  art.grass({ x: 18, z: 9, r: 1 })
+  const root = new T.Group()
+  const scenery = art.finish(root)
+  const board = { target: new T.WebGLRenderTarget(), size: 0 }
+  const original = board.target
+  const canvas = new EventTarget()
+  let passes = 0
+  const old = new T.OrthographicCamera()
+  const renderer = {
+    domElement: canvas,
+    getRenderTarget: () => board.target,
+    setRenderTarget: (target: T.WebGLRenderTarget) => {
+      board.target = target
+    },
+    render(land: T.Scene, camera: T.OrthographicCamera) {
+      assert.notEqual(board.target, original)
+      board.size = board.target.width
+      assert(land.children.some((mesh) => mesh.visible))
+      old.copy(camera)
+      passes++
+    },
+  }
+  const sun = new T.DirectionalLight()
+  const shadows = new TerrainShadows(renderer as unknown as T.WebGLRenderer, scenery, root, sun)
+  const fill = root.getObjectByName('Terrain shadow crop') as T.Mesh
+  assert(fill.layers.test(sun.shadow.camera.layers))
+  assert(!fill.layers.test(new T.Camera().layers))
+  const uniforms: Record<string, T.IUniform> = {}
+  fill.customDepthMaterial!.onBeforeCompile(
+    { uniforms } as T.WebGLProgramParametersWithUniforms,
+    renderer as unknown as T.WebGLRenderer,
+  )
+  const camera = new T.OrthographicCamera(-19, 19, 11, -11, 0.1, 120)
+  const sample = (x: number, z: number, detail = false, half = 19) => {
+    const size = detail ? 2048 : 1024
+    aimSun(sun, x, z, half, 11, 0, detail)
+    camera.position.set(x, 55, z + 28)
+    camera.lookAt(x, 0, z)
+    scenery.detail(false, camera)
+    sun.updateMatrixWorld()
+    sun.target.updateMatrixWorld()
+    sun.shadow.updateMatrices(sun)
+    shadows.update(size)
+    assert.equal(board.target, original)
+    assert.equal(board.size, size * 1.25)
+    const shift = uniforms.crop.value as T.Vector3
+    // Verify the crop in metres and normalized depth, including the sign
+    // of the depth correction for eastward and westward camera travel.
+    const p = new T.Vector3(16, 1.9, 8)
+    const cached = p.clone().project(old).addScalar(1).multiplyScalar(0.5)
+    const current = p.clone().project(sun.shadow.camera).addScalar(1).multiplyScalar(0.5)
+    assert.ok(Math.abs(cached.x * board.size - current.x * size - shift.x) < 1e-8)
+    assert.ok(Math.abs(cached.y * board.size - current.y * size - shift.y) < 1e-8)
+    assert.ok(Math.abs(cached.z - current.z + shift.z) < 1e-8)
+  }
+  sample(17, 7)
+  sample(17, 7)
+  sample(18.3, 8)
+  sample(15.2, 6.34)
+  assert.equal(passes, 1)
+  sample(27, 10)
+  assert.equal(passes, 2)
+  sample(27, 10, true)
+  sample(27.3, 10.25, true)
+  assert.equal(passes, 3)
+  sample(27, 10, true, 36)
+  assert.equal(passes, 4)
+  canvas.dispatchEvent(new Event('webglcontextlost'))
+  sample(27, 10, true, 36)
+  assert.equal(passes, 5)
+  shadows.dispose()
+  assert.equal(root.getObjectByName('Terrain shadow crop'), undefined)
+  for (const strip of scenery.strips) strip.mesh.geometry.dispose()
+  scenery.material.dispose()
+  original.dispose()
+  sun.shadow.dispose()
+})
+
+test('a whole terrain triangle is drawn in exactly one of the moving and rigid shadow passes', () => {
+  const art = garden({ value: 0 })
+  art.banner(4, 6, 0, 1)
+  art.tuft(8, 0, 6, 1, true)
+  art.falls(3, 7, 5.6, 5)
+  const root = new T.Group()
+  const scenery = art.finish(root)
+  const depth = new T.MeshDepthMaterial()
+  let totalFixed = 0,
+    totalLive = 0
+  for (const strip of scenery.strips) {
+    const { rigid, moving } = strip.shadows(depth)
+    const { position, motion } = strip.mesh.geometry.attributes
+    const visited = new Uint8Array(position.count)
+    for (const row of [rigid, moving]) {
+      if (!row) continue
+      const geo = row.mesh.geometry
+      assert.equal(geo.attributes.position, position)
+      const index = geo.index!
+      for (const block of row.blocks) {
+        for (let i = block.start; i < block.end; i += 3) {
+          const first = index.getX(i)
+          assert.equal(first % 3, 0)
+          assert.equal(index.getX(i + 1), first + 1)
+          assert.equal(index.getX(i + 2), first + 2)
+          assert.equal(
+            row === moving,
+            Math.max(motion.getX(first), motion.getX(first + 1), motion.getX(first + 2)) > 0,
+          )
+          for (let j = 0; j < 3; j++) visited[first + j]++
+          if (row === moving) totalLive++
+          else totalFixed++
+        }
+      }
+      geo.dispose()
+    }
+    assert.ok(visited.every((n) => n === 1))
+    strip.mesh.geometry.dispose()
+  }
+  assert.ok(totalFixed && totalLive)
+  depth.dispose()
   scenery.material.dispose()
 })
