@@ -597,7 +597,7 @@ export function sunweave(arena: Arena, compact = false) {
 
   const scenery = art.finish(root)
   const strips = root.children.length
-  lights.finish(root)
+  const trimLanterns = lights.finish(root)
   const density = Math.min(compact ? 24 : 28, Math.floor(2688 / Math.max(w, h)))
   const canvas = floorCanvas(arena, [], density, () => inlay(arena, density))
   const { map: deck, companion: sky, release: releaseMaps } = floorMaps(canvas, gorge)
@@ -614,16 +614,28 @@ export function sunweave(arena: Arena, compact = false) {
   )
   mist.position.set(w / 2, -10.4, h / 2)
   root.add(floor, mist)
-  cloudSeaScenery(root, arena, clock, tier)
+  const sea = cloudSeaScenery(root, arena, clock, tier)
+  const { ridges } = sea
+  function trimInstances(frustum?: THREE.Frustum, low = false) {
+    // Include every receiver down to the base of the gorge.
+    trimLanterns(frustum, low ? undefined : Math.min(-11.5, scenery.floor))
+    sea.trim(frustum)
+  }
   const fixedMeshes = root.children.length - strips
   let disposed = false
   return {
     root,
-    scenery,
+    scenery: Object.assign(scenery, { ridges, trimInstances }),
     update(time: number, camera: THREE.Camera, low: boolean, quality = low ? 2 : 0, units?: readonly Unit[]) {
       tier.value = quality
       clock.value = time
-      return fixedMeshes + scenery.detail(low, camera, units)
+      let visible = fixedMeshes + scenery.detail(low, camera, units)
+      trimInstances(scenery.frustum, low)
+      for (let i = 0; i < ridges.length; i++) {
+        if (!ridges[i].trim(scenery.frustum, false, low || scenery.separateDepth ? undefined : -11.5))
+          visible--
+      }
+      return visible
     },
     dispose() {
       if (disposed) return

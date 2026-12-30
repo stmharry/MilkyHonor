@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Arena } from '../../sim/types.ts'
+import { instanceWindow } from './strips.ts'
 
 // The attachment point stays fixed at the top collar. Rotate the silk,
 // tassel, depth silhouette and light source about it in the same gust.
@@ -73,7 +74,8 @@ function lanternShell(lamps: number[], clock: { value: number }) {
   }
   silk.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   silk.setAttribute('transmissionGain', new THREE.Float32BufferAttribute(emission, 1))
-  silk.setAttribute('anchor', new THREE.InstancedBufferAttribute(new Float32Array(lamps), 4))
+  const anchor = new THREE.InstancedBufferAttribute(new Float32Array(lamps), 4)
+  silk.setAttribute('anchor', anchor)
   silk.instanceCount = lamps.length / 4
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.46, metalness: 0.32 })
   const depth = new THREE.MeshDepthMaterial()
@@ -117,7 +119,22 @@ function lanternShell(lamps: number[], clock: { value: number }) {
   paper.customDepthMaterial = depth
   material.addEventListener('dispose', () => depth.dispose())
   paper.frustumCulled = false
-  return paper
+  // The lowest tassel swings through at most 0.124 radians about the
+  // collar. Keep the full arc and the bridge-facing shadow in this pass.
+  const bounds: THREE.Box3[] = []
+  for (let i = 0; i < lamps.length; i += 4) {
+    const x = lamps[i],
+      y = lamps[i + 1],
+      z = lamps[i + 2],
+      s = lamps[i + 3]
+    bounds.push(
+      new THREE.Box3(
+        new THREE.Vector3(x - 0.56 * s, y - 0.82 * s, z - 0.56 * s),
+        new THREE.Vector3(x + 0.56 * s, y + 0.56 * s, z + 0.56 * s),
+      ),
+    )
+  }
+  return { paper, trim: instanceWindow(silk, anchor, bounds) }
 }
 
 export function festivalLights(arena: Arena, clock: { value: number }, tier: { value: number }) {
@@ -234,7 +251,10 @@ export function festivalLights(arena: Arena, clock: { value: number }, tier: { v
       }),
     )
     halos.frustumCulled = false
-    root.add(lanternShell(lamps, clock), halos)
+    const { paper, trim } = lanternShell(lamps, clock)
+    // The tiny additive quads extend well past the shells. Keep all of them.
+    root.add(paper, halos)
+    return trim
   }
   return { lantern, finish }
 }

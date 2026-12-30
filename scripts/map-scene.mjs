@@ -355,10 +355,10 @@ function compareShadow() {
   landscape.update(size)
   if (terrainWrites) throw Error('A small pan invalidated the static shadow')
   const cached = draw()
-  const ridges = terrain.root.getObjectByName('Karst ridges')
-  const saved = terrain.scenery.strips.map(({ mesh }) => [mesh, mesh.visible, { ...mesh.geometry.drawRange }])
+  const { strips, ridges = [], trimInstances, frustum } = terrain.scenery
+  const saved = [...strips, ...ridges].map(({ mesh }) => [mesh, mesh.visible, { ...mesh.geometry.drawRange }])
   landscape.live.visible = false
-  if (ridges) ridges.castShadow = true
+  trimInstances?.()
   for (const [mesh] of saved) {
     mesh.visible = mesh.castShadow = true
     mesh.geometry.setDrawRange(0, Infinity)
@@ -369,7 +369,7 @@ function compareShadow() {
     mesh.visible = visible
     mesh.geometry.setDrawRange(range.start, range.count)
   }
-  if (ridges) ridges.castShadow = false
+  trimInstances?.(frustum)
   landscape.live.visible = true
   draw()
   let sum = 0,

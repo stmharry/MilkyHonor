@@ -1,8 +1,14 @@
 import * as T from 'three'
-import type { Strip } from './strips.ts'
+import { Strip } from './strips.ts'
 
 const shadowLayer = 1
-type Scenery = { strips: Strip[]; floor: number; frustum: T.Frustum; separateDepth: boolean }
+type Scenery = {
+  strips: Strip[]
+  ridges?: Strip[]
+  floor: number
+  frustum: T.Frustum
+  separateDepth: boolean
+}
 
 // The cached sun view has a border of 1/8 of the live view on each edge.
 // As aimSun snaps in light space, panning is an integer crop with a single
@@ -78,11 +84,14 @@ export class TerrainShadows {
     }
     // ARAM's rigid cliffs use the normal front-side surface, hence a
     // back-side depth pass. Animated silk stays with the live casters.
-    for (const mesh of root.children) {
-      if (mesh instanceof T.Mesh && mesh.name === 'Karst ridges') {
-        this.still.add(new T.Mesh(mesh.geometry, this.peaks))
-        mesh.castShadow = false
-      }
+    for (const { mesh, blocks } of scenery.ridges ?? []) {
+      const rock = new T.BufferGeometry()
+      rock.setIndex(mesh.geometry.index)
+      rock.setAttribute('position', mesh.geometry.attributes.position)
+      const cliff = new Strip(rock, blocks, this.peaks)
+      this.rigid.push(cliff)
+      this.still.add(cliff.mesh)
+      mesh.castShadow = false
     }
     sun.shadow.camera.layers.enable(shadowLayer)
     root.add(this.live)

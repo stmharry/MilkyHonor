@@ -15,7 +15,12 @@ const run = 6
 
 /** One authored batch, split by the detail it carries. */
 export type Source = { data: Float32Array; count: number; extra: boolean }
-type Block = { start: number; end: number; extra: boolean; bounds: THREE.Box3 }
+export type Block = {
+  start: number
+  end: number
+  extra: boolean
+  bounds: THREE.Box3
+}
 
 // Metres travelled per metre of drop along the field key (-23, 37, 15).
 const east = 0.63,
@@ -35,6 +40,41 @@ export function reaches(frustum: THREE.Frustum, { min, max }: THREE.Box3, floor?
     if (near + Math.max(0, cast) + spread + constant < 0) return false
   }
   return true
+}
+
+// WebGL has no base-instance offset. Keep a visible prefix in the same
+// buffer, in author order (important for translucent curls). A camera move
+// within the same set of bounds costs no upload. A group can own multiple
+// instances scattered through that order.
+export function instanceWindow(
+  geometry: THREE.InstancedBufferGeometry,
+  stream: THREE.InstancedBufferAttribute | THREE.InstancedInterleavedBuffer,
+  bounds: THREE.Box3[],
+  groups?: Uint16Array,
+) {
+  const size = stream instanceof THREE.InstancedInterleavedBuffer ? stream.stride : stream.itemSize
+  const data = stream.array
+  const original = data.slice()
+  const visible = new Uint8Array(bounds.length).fill(1)
+  stream.setUsage(THREE.DynamicDrawUsage)
+  return (frustum?: THREE.Frustum, floor?: number) => {
+    let dirty = false
+    for (let i = 0; i < bounds.length; i++) {
+      const keep = !frustum || reaches(frustum, bounds[i], floor) ? 1 : 0
+      if (keep !== visible[i]) {
+        visible[i] = keep
+        dirty = true
+      }
+    }
+    if (!dirty) return
+    let target = 0
+    for (let i = 0; i < stream.count; i++) {
+      if (!visible[groups ? groups[i] : i]) continue
+      for (let p = i * size, end = p + size; p < end; p++) data[target++] = original[p]
+    }
+    geometry.instanceCount = target / size
+    if (target) stream.needsUpdate = true
+  }
 }
 
 function include({ min, max }: THREE.Box3, data: Float32Array, i: number) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Arena } from '../../sim/types.ts'
 import { sampler, tau } from './garden.ts'
+import { instanceWindow, Strip, type Block } from './strips.ts'
 
 type Scalar = { value: number }
 const { sin, cos } = Math
@@ -98,25 +99,33 @@ function jadeCliffs() {
   return stone
 }
 
-export function cloudSeaScenery(root: THREE.Group, arena: Arena, clock: Scalar, tier: Scalar): void {
+export function cloudSeaScenery(root: THREE.Group, arena: Arena, clock: Scalar, tier: Scalar) {
   const { width: w, height: h } = arena
   const random = sampler(90163)
   const shell = new THREE.SphereGeometry(1, 12, 4, 0, tau, 0, Math.PI / 2)
   const mist = vapour(clock, tier)
   const stone = jadeCliffs()
   const tint = new THREE.Color()
+  const ridges: Strip[] = []
+  const clouds: ReturnType<typeof instanceWindow>[] = []
+  const point = new THREE.Vector3()
 
   // Keep the two long sides and the gate approaches independently cullable.
   function section() {
-    const banks: number[][] = []
+    const banks: { bank: number[]; group: number }[] = []
+    const bounds: THREE.Box3[] = []
+    const cliffs: Block[] = []
     const vertices: number[] = [],
       colors: number[] = [],
       triangles: number[] = []
 
     function cloud(x: number, y: number, z: number, s: number) {
       const seed = random() * tau
+      const group = bounds.length
+      const box = new THREE.Box3()
+      bounds.push(box)
       function curl(u: number, rise: number, d: number, a: number, b: number, c: number, opacity: number) {
-        banks.push([
+        const bank = [
           x + u * s,
           y + rise * s,
           z + (d - 0.24 * u) * s,
@@ -125,7 +134,18 @@ export function cloudSeaScenery(root: THREE.Group, arena: Arena, clock: Scalar, 
           b * s,
           c * s,
           opacity,
-        ])
+        ]
+        banks.push({ bank, group })
+        // Include the shear, full gust, roll, and vertical drift in vapour().
+        for (const dir of [-1, 1]) {
+          box.expandByPoint(
+            point.set(
+              bank[0] + dir * (bank[4] + 2),
+              bank[1] + dir * (bank[5] + 0.4),
+              bank[2] + dir * (bank[6] + 0.24 * bank[4] + 1.1),
+            ),
+          )
+        }
       }
       // A low sail behind the rounded billows, trailing into two long
       // fingers. Vary the spacing along an S to leave air between crests.
@@ -185,11 +205,21 @@ export function cloudSeaScenery(root: THREE.Group, arena: Arena, clock: Scalar, 
     }
 
     function ridge(x: number, z: number, top: number, r: number) {
+      const from = vertices.length
+      const start = triangles.length
       const hand = random() < 0.5 ? -1 : 1
       crag(x, z, top, r, hand * r * 0.39)
       crag(x - hand * r * 0.88, z + 0.34 * r, top - 1.48, r * 0.71, hand * r * 0.14)
       crag(x + hand * r * 1.07, z - 0.16 * r, top - 2.31, r * 0.55, hand * r * 0.27)
       crag(x - hand * r * 0.02, z - 0.51 * r, top - 1.26, r * 0.52, -hand * r * 0.19)
+      const box = new THREE.Box3()
+      for (let i = from; i < vertices.length; i += 3) box.expandByPoint(point.fromArray(vertices, i))
+      cliffs.push({
+        start,
+        end: triangles.length,
+        extra: false,
+        bounds: box.expandByScalar(0.001),
+      })
     }
 
     function finish() {
@@ -198,33 +228,36 @@ export function cloudSeaScenery(root: THREE.Group, arena: Arena, clock: Scalar, 
       rock.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
       rock.setIndex(triangles)
       rock.computeVertexNormals()
-      const peaks = new THREE.Mesh(rock, stone)
-      peaks.name = 'Karst ridges'
-      peaks.castShadow = peaks.receiveShadow = true
-      root.add(peaks)
+      const peaks = new Strip(rock, cliffs, stone)
+      peaks.mesh.name = 'Karst ridges'
+      root.add(peaks.mesh)
+      ridges.push(peaks)
 
       // Paint the deepest curls first. Stable order keeps neighbouring
       // lobes from swapping as the camera pans across the viaduct.
-      banks.sort((a, b) => a[1] - b[1])
+      banks.sort((a, b) => a.bank[1] - b.bank[1])
       const hull = new THREE.InstancedBufferGeometry()
       hull.setIndex(shell.index)
       hull.setAttribute('position', shell.attributes.position)
-      const data = new THREE.InstancedInterleavedBuffer(new Float32Array(banks.flat()), 8)
+      const data = new THREE.InstancedInterleavedBuffer(new Float32Array(banks.flatMap((b) => b.bank)), 8)
       hull.setAttribute('bank', new THREE.InterleavedBufferAttribute(data, 4, 0))
       hull.setAttribute('radii', new THREE.InterleavedBufferAttribute(data, 4, 4))
       hull.instanceCount = banks.length
       const box = new THREE.Box3()
-      const point = new THREE.Vector3()
-      for (const [x, y, z, , a, b, c] of banks) {
-        for (const dir of [-1, 1]) {
-          box.expandByPoint(point.set(x + dir * (a + 2), y + dir * (b + 0.4), z + dir * (c + 0.24 * a + 1.1)))
-        }
-      }
+      for (const group of bounds) box.union(group)
       hull.boundingSphere = box.getBoundingSphere(new THREE.Sphere())
-      const clouds = new THREE.Mesh(hull, mist)
-      clouds.name = 'Wind-swept cloud banks'
-      clouds.renderOrder = -1
-      root.add(clouds)
+      const wisps = new THREE.Mesh(hull, mist)
+      wisps.name = 'Wind-swept cloud banks'
+      wisps.renderOrder = -1
+      root.add(wisps)
+      clouds.push(
+        instanceWindow(
+          hull,
+          data,
+          bounds,
+          Uint16Array.from(banks, (b) => b.group),
+        ),
+      )
     }
     return { cloud, ridge, finish }
   }
@@ -268,4 +301,10 @@ export function cloudSeaScenery(root: THREE.Group, arena: Arena, clock: Scalar, 
     finish()
   }
   shell.dispose()
+  return {
+    ridges,
+    trim(frustum?: THREE.Frustum) {
+      for (let i = 0; i < clouds.length; i++) clouds[i](frustum)
+    },
+  }
 }

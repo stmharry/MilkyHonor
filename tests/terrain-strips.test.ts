@@ -3,7 +3,7 @@ import test from 'node:test'
 import * as T from 'three'
 import { arenas } from '../src/sim/maps.ts'
 import { garden } from '../src/view/terrain/garden.ts'
-import { partition, reaches, stride, type Source } from '../src/view/terrain/strips.ts'
+import { instanceWindow, partition, reaches, stride, type Source } from '../src/view/terrain/strips.ts'
 
 const pitch = (50 * Math.PI) / 180
 const array = (g: T.BufferGeometry) =>
@@ -19,6 +19,32 @@ function look(x: number, z: number, halfX: number, halfY: number, flip = 1) {
   )
   return { camera, frustum }
 }
+
+test('bridge batches retain blend order, cast from offscreen and upload only on a change', () => {
+  const geometry = new T.InstancedBufferGeometry()
+  const stream = new T.InstancedInterleavedBuffer(new Float32Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), 2)
+  geometry.instanceCount = 5
+  const boxes = [-8, 0, 8].map((x) =>
+    new T.Box3().setFromCenterAndSize(new T.Vector3(x, 0, 0), new T.Vector3(1, 1, 1)),
+  )
+  const trim = instanceWindow(geometry, stream, boxes, new Uint16Array([1, 0, 2, 0, 1]))
+  const shown = () => [...stream.array.slice(0, geometry.instanceCount * 2)]
+  const { frustum } = look(0, 0, 4, 6)
+  trim(frustum)
+  assert.deepEqual(shown(), [0, 1, 8, 9])
+  const version = stream.version
+  trim(look(0.1, 0, 4, 6).frustum)
+  assert.equal(stream.version, version)
+  trim(frustum, -9)
+  assert.deepEqual(shown(), [0, 1, 2, 3, 6, 7, 8, 9])
+  trim(look(28, 0, 4, 6).frustum)
+  assert.equal(geometry.instanceCount, 0)
+  trim(look(8, 0, 4, 6).frustum)
+  assert.deepEqual(shown(), [4, 5])
+  trim()
+  assert.deepEqual(shown(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  geometry.dispose()
+})
 
 test('tiles keep every triangle, its winding, motion and authored normals exactly once', () => {
   // Three large triangles straddle tiles and rows, including negative cells.
