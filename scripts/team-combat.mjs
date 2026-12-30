@@ -9,6 +9,9 @@ const bundle = await build({
   stdin: {
     resolveDir: process.cwd(),
     contents: `
+      import { Sound } from './src/view/audio.ts'
+      import { installFields } from './src/ui/fields.ts'
+      import { settings } from './src/ui/settings.ts'
       import { LocalSession } from './src/sim/game.ts'
       import { HERO_IDS, LANES } from './src/sim/types.ts'
       import { norm } from './src/sim/math.ts'
@@ -17,11 +20,13 @@ const bundle = await build({
       import { guardTaps } from './src/ui/touch.ts'
       import { portrait } from './src/ui/words.ts'
       import { prefs } from './src/prefs.ts'
-      prefs.lang = document.documentElement.lang = window.testLocale
+      prefs.lang = window.testLocale
+      document.documentElement.lang = {tw:'zh-Hant',en:'en',cn:'zh-Hans'}[prefs.lang]
+      installFields()
       const players = HERO_IDS.slice(0, 10).map((hero, i) => ({
         hero, team: i < 5 ? 0 : 1, lane: LANES[i % 5], name: hero, spell: 'flash',
       }))
-      const session = new LocalSession({ mode: 'classic', players, seed: 157 })
+      const session = new LocalSession({ mode: window.testMode, players, seed: 157 })
       const { id, team, arena } = session
       const rivals = session.game.world.roster.filter(u => u.team !== team)
       for (const u of rivals) u.buffs.reveal = { until: 600, value: 1, source: id }
@@ -65,6 +70,15 @@ const bundle = await build({
           bridge.queued = queued
           paint()
         },
+        menu() {
+          blocked = true
+          bridge.teamPlay.vote = undefined
+          bridge.teamPlay.availableAt = 360
+          settings(undefined, new Sound(false), { leave() {}, online:true, teamPlay:bridge.teamPlay })
+          paint()
+        },
+        unlock() { bridge.teamPlay.availableAt = 0 },
+        ballot() { bridge.teamPlay.vote = {...vote, until:frame.time+20}; paint() },
         advance(seconds) { frame.time += seconds; frame.tick += 20*seconds; paint() },
         changed(away) {
           const play = bridge.teamPlay
@@ -82,7 +96,7 @@ const bundle = await build({
   },
   bundle: true,
   format: 'esm',
-  define: { __VERSION__: '"fixture"' },
+  define: { __VERSION__: '"fixture"', 'import.meta.env.PROD': 'false' },
   write: false,
   loader: { '.css': 'empty' },
 })
@@ -110,13 +124,16 @@ function geometry() {
   return issues
 }
 
-for (const [size, lang] of [[[568,320],'en'],[[852,393],'tw'],[[852,393],'en'],[[568,320],'cn'],[[1280,800],'en']]) {
+for (const [size, lang, mode = 'classic'] of [
+  [[568,320],'en'], [[852,393],'tw'], [[852,393],'en'], [[568,320],'cn'], [[1280,800],'en'],
+  [[568,320],'en','aram'], [[852,393],'cn','aram'],
+]) {
   const mouse = size[0] >= 1000
-  const name = (webkit ? 'webkit-' : 'chromium-') + size.join('x')+'-'+lang
+  const name = (webkit ? 'webkit-' : 'chromium-') + size.join('x')+'-'+lang+'-'+mode
   await playTest('team-combat', async ({ page, site, shot }) => {
     await fixture(page,bundle)
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.addInitScript(l => { window.testLocale = l }, lang)
+    await page.addInitScript(([l, m]) => { window.testLocale = l; window.testMode = m }, [lang,mode])
     await page.goto(site)
     await page.waitForFunction(() => window.test)
     await page.evaluate(() => document.fonts.ready.then(() => true))
@@ -140,6 +157,7 @@ for (const [size, lang] of [[[568,320],'en'],[[852,393],'tw'],[[852,393],'en'],[
     }
     await press('.mh-score b:first-of-type')
     await page.locator('[data-enemy-spell]').first().waitFor({ timeout: 3500 })
+    assert.equal(await page.locator('[data-vote-pill]').isVisible(),false)
     await shot(name+'-score')
     const flag = v => ['', 'true', '1'].includes(v)
     for (const [i,id] of ids.entries()) {
@@ -188,6 +206,22 @@ for (const [size, lang] of [[[568,320],'en'],[[852,393],'tw'],[[852,393],'en'],[
     await shot(name+'-queued')
     await page.evaluate(() => test.cooldown(.1))
     assert.equal(await isQueued(),false,'queue cleared')
+    await page.evaluate(() => test.menu())
+    const start = page.locator('dialog.preferences[open] [data-surrender]')
+    await start.waitFor({timeout:4000})
+    assert.equal(await start.isDisabled(),true)
+    await page.evaluate(() => test.unlock())
+    await page.locator('[data-surrender]:enabled').waitFor({ timeout: 1600 })
+    if (mode === 'aram') {
+      await press('[data-surrender]')
+      assert.deepEqual(await page.evaluate(() => test.votes),[yes,true])
+    } else {
+      await page.evaluate(() => test.ballot())
+      assert.equal(await start.isVisible(),false)
+      await shot(name+'-settings-vote')
+      await press('dialog.preferences[open] [data-vote=no]')
+      assert.deepEqual(await page.evaluate(() => test.votes),[yes,false])
+    }
     await page.evaluate(() => test.dispose())
   }, size, webkit, undefined, { mouse, skipBoot:true, softwareCompositing:true })
 }

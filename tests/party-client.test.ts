@@ -111,18 +111,26 @@ function fixture(t: TestContext) {
   return { client, ws, sockets, first, tick, resume }
 }
 
-test('party controls send V3 commands with the selected turn and optional loadout', t => {
+test('party controls send commands with the selected turn and optional loadout', t => {
   const { client, ws } = fixture(t)
   const rules = { difficulty: 'hard', draft: true } as const
   client.configure(rules)
   client.choose(0, 'powder')
   client.choose(3, pick.hero, pick)
   client.swap()
+  client.host('kick','other')
+  client.host('transfer','other')
+  client.host('shuffle')
+  client.host('nudge')
   assert.deepEqual(ws.sent, [
     { type: 'rules', rules },
     { type: 'draft', turn: 0, hero: 'powder' },
     { type: 'draft', turn: 3, hero: pick.hero, pick },
     { type: 'swap' },
+    { type: 'kick', key: 'other' },
+    { type: 'transfer', key: 'other' },
+    { type: 'shuffle' },
+    { type: 'nudge' },
   ])
 })
 
@@ -234,6 +242,32 @@ test('a retry in settlement keeps the final frame and never volunteers for anoth
   assert.equal(retry.sent.length, 1)
   old.takeParty!()!.client.rematch(observer().events)
   assert.deepEqual(retry.sent.at(-1), { type: 'rematch' })
+})
+
+test('seat confirmation restores likes on Results and never resends the last like', t => {
+  const { ws, first, resume } = fixture(t)
+  const other = addPlayer(2, { ...pick, team: 1, hero: 'soy', name: 'Bob' }, arenas.duel)
+  const result = frame(0)
+  result.units.push(other)
+  const players = [{ id: 1, likes: 0, liked: false }, { id: 2, likes: 0, liked: false }]
+  ws.receive({ type: 'honors', round: 1, players })
+  ws.receive({ type: 'frame', frame: result, id: 1, ack: 0 })
+  const session = first.sessions[0]
+  assert.ok(session.honors)
+  assert.equal(session.honors.players.length, 2)
+  ws.close()
+  const next = resume()
+  session.honors.like(2)
+  assert.equal(next.sent.length, 1)
+  next.room('lobby', true)
+  next.receive({ type: 'honors', round: 1, players })
+  session.honors.like(2)
+  assert.deepEqual(next.sent.at(-1), { type: 'like', round: 1, target: 2 })
+  players[1] = { ...players[1], likes: 1, liked: true }
+  next.receive({ type: 'honors', round: 1, players, from: 1, to: 2 })
+  session.honors.like(2)
+  assert.equal(next.sent.length, 2)
+  assert.equal(session.frame.winner, 0)
 })
 
 test('ping measures only the outstanding probe, refreshes under input, and stops when detached', t => {

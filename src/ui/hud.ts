@@ -410,6 +410,7 @@ export class Hud {
     this.shop.close()
     this.active = name
     this.b.modal(true, name === 'shop')
+    this.poll?.update()
     this.get('.mh-shade').hidden = false
     this.get('.mh-dialog').setAttribute('aria-modal', String(name !== 'shop'))
     this.get('.mh-dialog').setAttribute('aria-label', this.titles[name])
@@ -436,6 +437,7 @@ export class Hud {
     this.get('.mh-shade').hidden = true
     this.panel.replaceChildren()
     this.b.modal(false)
+    this.poll?.update()
     this.previousFocus?.focus({ preventScroll: true })
   }
 
@@ -666,9 +668,9 @@ export class Hud {
 
   dispose() {
     if (this.b.teamPlay) this.b.teamPlay.onChange = undefined
-    this.poll?.dispose()
     this.stopObservingAudio()
     this.close()
+    this.poll?.dispose()
     this.map.dispose()
     this.signals?.dispose()
     this.stickers?.dispose()

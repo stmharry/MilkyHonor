@@ -165,10 +165,13 @@ for (const [mouse, lang] of [[false,'en'],[false,'tw'],[false,'cn'],[true,'en']]
       const like = id => `[data-like="${id}"]`
       const friend = id => `[data-friend-seat="${id}"]`
       await page.locator(friend(other)).waitFor({timeout:3500})
+      const buddy = await page.evaluate(() => window.ids[3])
+      await page.locator(friend(buddy) + ':disabled[data-friend-state="friends"]').waitFor({timeout:4000})
       for (const selector of [like(self), friend(self), friend(guest)])
         assert.equal(await page.locator(selector + ':enabled').count(), 0, selector)
       for (const [w, h] of mouse ? sizes : [...sizes, [390, 844]]) {
         await resize(w, h)
+        await page.locator('.board').evaluate(board => board.scrollTo(0,0))
         await shot('teams-' + w + '-' + lang)
         await geometry(page, '[data-like]:enabled, [data-friend-seat]:enabled')
       }
@@ -183,8 +186,8 @@ for (const [mouse, lang] of [[false,'en'],[false,'tw'],[false,'cn'],[true,'en']]
       const reply = await response
       assert.deepEqual(reply.request().postDataJSON(), { kind: 'request', name: 'Sprout' })
       assert(reply.ok())
-      await page.locator(friend(other) + ':disabled').waitFor()
-      assert.equal(await page.locator(friend(other)).getAttribute('data-friend-state'), 'requested')
+      await page.locator(friend(other) + ':disabled[data-friend-state="requested"]').waitFor({ timeout: 4000 })
+      assert.equal((await page.locator(friend(other)).textContent()).trim(), { tw:'已申請', cn:'已申请', en:'Requested' }[lang])
       cloud.check()
       assert(cloud.state.outgoing.includes('Sprout'))
     },

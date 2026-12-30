@@ -208,6 +208,9 @@ export class Client implements RoomClient {
           this.events.status('open')
         }
         if (this.party) {
+          // Results keep their terminal snapshot, so no new baseline will
+          // clear the reconnect flag. Re-enable honors on seat confirmation.
+          if (resumed && this.party==='settled' && this.session) this.session.reconnecting=false
           if (this.party!=='rematching') return
           // A resume can report either side of a lost rematch acknowledgement.
           // Wait for our own seat to return before accepting another baseline.
