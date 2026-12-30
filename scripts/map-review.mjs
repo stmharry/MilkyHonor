@@ -21,6 +21,7 @@ assert([moments, stress, scenic].filter(Boolean).length <= 1, 'Select a single c
 const span = Number(process.env.SPAN ?? 0)
 assert(span === 0 || (span >= 10 && span <= 38), 'Use a legal TV zoom between 10 and 38')
 const sizes = {
+  benchmark: [844, 390],
   mobile: [852, 393],
   desktop: [1440, 900],
   tv: [1600, 900],
@@ -34,6 +35,7 @@ const ratio = Number(process.env.DPR || 1)
 assert(ratio > 0 && ratio <= 4)
 const budget = Number(process.env.MAX_DRAWS || 0)
 const { version, revision } = JSON.parse(readFileSync('dist/build.json', 'utf8'))
+const reference = revision === 'e335029c250c31dcaeb883ac5f92489319e9f14a'
 const entry = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[^"]+?\.js/)?.[0]
 assert(entry)
 const fixture = await build({
@@ -59,7 +61,7 @@ try {
     const [width, height] = sizes[size]
     const p = await b.newPage({
       viewport: { width, height },
-      hasTouch: size === 'mobile',
+      hasTouch: size === 'mobile' || size === 'benchmark',
       deviceScaleFactor: ratio,
       serviceWorkers: 'block',
     })
@@ -92,7 +94,11 @@ try {
               calls,
             )
             const battery = quality === 'battery'
-            assert.equal(shadow, battery ? 0 : 2048, 'Unexpected sun resolution')
+            assert.equal(
+              shadow,
+              battery ? 0 : reference || quality === 'detail' ? 2048 : 1024,
+              'Unexpected sun resolution',
+            )
             assert.equal(shadowHeight, shadow)
             assert.equal(shadowWrites, battery ? 0 : 1, 'Stale or duplicate directional shadow')
             if (battery) assert(!Object.keys(bins).some((key) => key.startsWith('shadow.')))
@@ -117,9 +123,10 @@ try {
             if (stress && name === 'echo')
               assert.equal(bins['scene.mirage'], 4, 'Each copied body and palette must share a draw')
           }
-          if (ratio === 3 && size === 'mobile' && quality !== 'battery') {
-            assert.equal(row.density, 3)
-            assert.deepEqual(row.buffer, [width * ratio, height * ratio])
+          if (ratio === 3 && (size === 'mobile' || size === 'benchmark') && quality !== 'battery') {
+            const density = reference || quality === 'detail' ? 3 : 2
+            assert.equal(row.density, density)
+            assert.deepEqual(row.buffer, [width * density, height * density])
           }
           if (!span && name === 'crowns') assert.deepEqual(row.hats, Array(10).fill(50))
           if (!span && name === 'hats')
@@ -128,7 +135,7 @@ try {
           await p.screenshot({
             path: join(dest, mode + '-' + name + '.png'),
             animations: 'disabled',
-            scale: 'css',
+            scale: size === 'benchmark' ? 'device' : 'css',
             timeout: 60000,
           })
           console.log(size, quality, mode, name, peak, 'calls', triangles, 'triangles', row.visible, 'labels')

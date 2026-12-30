@@ -12,6 +12,8 @@ import { browser } from './browser.mjs'
 
 const out = process.env.SHOTS || 'test-results/profile'
 const quick = !!process.env.QUICK
+const dpr = Number(process.env.DPR || 1)
+assert(dpr > 0 && dpr <= 4)
 const iterations = quick ? 1 : Number(process.env.REPS || 3)
 if (process.env.SITE || process.env.DIST) throw Error('Use a local production build')
 mkdirSync(out, { recursive: true })
@@ -83,6 +85,7 @@ const report = {
   version,
   revision,
   engine: b.version(),
+  dpr,
   cpu: cpus()[0].model,
   iterations,
   entry: size([entry]),
@@ -104,7 +107,7 @@ async function run() {
   async function pageFor(fixture, dimensions = viewport) {
     const page = await b.newPage({
       viewport: dimensions,
-      deviceScaleFactor: 1,
+      deviceScaleFactor: dpr,
       hasTouch: true,
       serviceWorkers: 'block',
     })
@@ -118,10 +121,42 @@ async function run() {
       )
     return page
   }
+  if (process.env.TRANSITIONS === '1') {
+    const data = { version, revision, engine: report.engine, dpr, rows: [] }
+    for (const map of ['classic', 'aram']) {
+      const page = await pageFor(true)
+      await page.goto(site + '?map=' + map)
+      await page.waitForFunction(() => !!window.profile)
+      const { rows, disposed } = await page.evaluate(async () => {
+        const profile = window.profile
+        profile.start()
+        profile.fight()
+        const rows = await profile.transitions()
+        const disposed = profile.close()
+        await profile.stop()
+        return { rows, disposed }
+      })
+      data.rows.push({ map, rows, disposed })
+      writeFileSync(join(out, 'transitions.json'), JSON.stringify(data, null, 2) + '\n')
+      console.log(map, rows)
+      assert.equal(disposed.geometries, 0)
+      for (const row of rows) {
+        if (revision === 'e335029c250c31dcaeb883ac5f92489319e9f14a') continue // Record the reference stall.
+        assert.equal(row.shaders, 0, 'A tier switch compiled a shader')
+        assert.equal(row.programs, 0, 'A tier switch linked a program')
+        assert.equal(row.sameTarget, true)
+        assert.equal(row.opaque, 1)
+        assert.equal(row.shadowDraws, row.quality === 'auto' ? 10 : 0)
+      }
+      await page.close()
+    }
+    assert.deepEqual(errors, [])
+    return
+  }
   if (process.env.ALLOCATIONS === '1') {
     // Avoid changing the renderer for an allocation probe. Sample collected
     // objects too so short-lived hot-path work is visible after a GC.
-    const data = { version, revision, engine: report.engine, rows: [] }
+    const data = { version, revision, engine: report.engine, dpr, rows: [] }
     const source = bundle.outputFiles[0].text.split('\n')
     let file = ''
     const owners = source.map((line) => {
@@ -178,7 +213,7 @@ async function run() {
     return
   }
   if (process.env.PROBE === '1') {
-    const data = { version, revision, engine: report.engine, rows: [] }
+    const data = { version, revision, engine: report.engine, dpr, rows: [] }
     for (const map of ['classic', 'aram']) {
       for (let i = 0; i < iterations; i++) {
         const page = await pageFor(true)
@@ -196,12 +231,19 @@ async function run() {
         assert.equal(setup.visible, 20)
         const frames = await page.evaluate(() => window.profile.frames(12))
         if (!i) await page.screenshot({ path: join(out, map + '-crowd.png') })
+        const sample = await page.evaluate(() => window.profile.submissions())
+        for (const field of ['triangles', 'calls']) {
+          assert.equal(
+            Object.values(sample.passes).reduce((n, row) => n + row[field], 0),
+            sample[field],
+          )
+        }
         const active = await heap()
         const disposed = await page.evaluate(() => window.profile.close())
         assert.equal(disposed.geometries, 0)
         const final = await heap()
         await page.evaluate(() => window.profile.stop())
-        data.rows.push({ map, cold, setup, frames, before, active, final, disposed })
+        data.rows.push({ map, cold, setup, frames, sample, before, active, final, disposed })
         await session.detach()
         await page.close()
         console.log(map, i, cold.bake, before, active, final, disposed)
@@ -214,8 +256,10 @@ async function run() {
   // The short trials capture the first frames of a fight. Take a longer
   // sample in a separate context to distinguish steady cost from cold spikes.
   if (process.env.SUSTAINED === '1') {
+    const map = process.env.MAP || 'classic'
+    assert(['classic', 'aram'].includes(map))
     const page = await pageFor(true)
-    await page.goto(site)
+    await page.goto(site + '?map=' + map)
     await page.waitForFunction(() => !!window.profile)
     const sample = await page.evaluate(async () => {
       const profile = window.profile
@@ -230,8 +274,9 @@ async function run() {
     assert.equal(sample.setup.visible, 20)
     assert.equal(sample.disposed.geometries, 0)
     assert.deepEqual(errors, [])
-    const data = { version, revision, engine: report.engine, cpu: report.cpu, ...sample }
-    writeFileSync(join(out, 'sustained.json'), JSON.stringify(data, null, 2) + '\n')
+    const data = { version, revision, engine: report.engine, dpr, map, cpu: report.cpu, ...sample }
+    const file = map === 'classic' ? 'sustained.json' : 'sustained-aram.json'
+    writeFileSync(join(out, file), JSON.stringify(data, null, 2) + '\n')
     console.log('Saved', sample.frames.length, 'steady combat frames in', out)
     await page.close()
     return
@@ -292,7 +337,10 @@ async function run() {
       const invoke = (key, ...args) =>
         page.evaluate(([key, args]) => window.profile[key](...args), [key, args])
       const row = { quality, trial: i, cold: await invoke('start') }
-      if (quality === 'auto') assert.equal(row.cold.bake.w, report.terrain[i].width)
+      if (quality === 'auto') {
+        assert.equal(row.cold.bake.w, report.terrain[i].width)
+        assert.equal(row.cold.bake.h, report.terrain[i].height)
+      }
       report.arena.push(row)
       console.log(quality, i, 'cold', row.cold)
       if (!i) await page.screenshot({ path: join(out, quality + '-base.png') })

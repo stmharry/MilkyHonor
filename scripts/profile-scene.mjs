@@ -22,6 +22,7 @@ const pixel = new Uint8Array(4)
 function fence() {
   gpu.readPixels(0, 0, 1, 1, gpu.RGBA, gpu.UNSIGNED_BYTE, pixel)
   if (gpu.isContextLost()) throw Error('Context lost')
+  if (gpu.getError() !== gpu.NO_ERROR) throw Error('WebGL error while profiling')
 }
 document.getElementById('loading').hidden = true
 const mode = new URL(location.href).searchParams.get('quality') || 'auto'
@@ -48,7 +49,9 @@ function terrain() {
     if (gpu.getError() !== gpu.NO_ERROR) throw Error('Failed floor upload')
   }
   try {
-    const art = makeTerrain(fresh().arena, true)
+    // Use the same setting as Battle. Compact paving is a different plate
+    // on some maps and says nothing about a cold Auto upload.
+    const art = makeTerrain(fresh().arena, surface.low)
     art.dispose()
     return result
   } finally {
@@ -170,6 +173,88 @@ function frames(n) {
   }
   return rows
 }
+// Keep the extra inspection frame out of both the timing and the allocation
+// sample. Submitted triangles respect drawRange, groups and instance counts.
+function submissions() {
+  const render = gl.renderBufferDirect
+  const passes = {}
+  const terrain = scene.battle.terrain.root
+  gl.renderBufferDirect = function (camera, stage, geometry, material, object, group) {
+    const stats = gl.info.render
+    const calls = stats.calls
+    const triangles = stats.triangles
+    render.call(this, camera, stage, geometry, material, object, group)
+    if (calls === stats.calls) return
+    const pass = material.isMeshDepthMaterial ? 'shadow' : 'main'
+    const kind = object.isSkinnedMesh
+      ? 'rig'
+      : object.name.startsWith('wave-')
+        ? 'waves'
+        : object.parent === terrain || geometry.attributes.motion
+          ? 'terrain'
+          : 'other'
+    const bucket = (passes[pass + '.' + kind] ??= { calls: 0, triangles: 0 })
+    bucket.calls += stats.calls - calls
+    bucket.triangles += stats.triangles - triangles
+  }
+  try {
+    advance()
+    fence()
+    return {
+      passes,
+      calls: gl.info.render.calls,
+      triangles: gl.info.render.triangles,
+      buffer: [gpu.drawingBufferWidth, gpu.drawingBufferHeight],
+    }
+  } finally {
+    gl.renderBufferDirect = render
+  }
+}
+// Inspect the very first tier change in a fully populated scene. Checking
+// gl.info.programs.length alone misses a program released and built again.
+async function transitions() {
+  await scene.battle.prepare(scene.frame)
+  frames(3)
+  const links = gpu.linkProgram,
+    compiles = gpu.compileShader
+  let shaders = 0,
+    programs = 0
+  gpu.compileShader = function (shader) {
+    shaders++
+    compiles.call(this, shader)
+  }
+  gpu.linkProgram = function (program) {
+    programs++
+    links.call(this, program)
+  }
+  const rows = []
+  const depth = scene.battle.sun.shadow
+  const target = depth.map
+  try {
+    for (const quality of ['battery', 'auto', 'battery', 'auto']) {
+      const start = now()
+      surface.quality(quality)
+      advance()
+      const submitMs = now() - start
+      fence()
+      rows.push({
+        quality,
+        submitMs,
+        fencedMs: now() - start,
+        shaders,
+        programs,
+        density: gl.getPixelRatio(),
+        opaque: gl.getClearAlpha(),
+        sameTarget: depth.map === target,
+        shadowDraws: submissions().passes['shadow.rig']?.calls ?? 0,
+      })
+    }
+    return rows
+  } finally {
+    gpu.linkProgram = links
+    gpu.compileShader = compiles
+  }
+}
 // Use separate runs for instrumentation, rendering and JS-only timing.
 function withoutGPU(action) {
   const drawWebGL = gl.render
@@ -250,6 +335,8 @@ window.profile = {
   close,
   fight,
   frames,
+  submissions,
+  transitions,
   churn,
   updateBatches,
   countBake: () => {

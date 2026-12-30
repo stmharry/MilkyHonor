@@ -241,6 +241,11 @@ function render(name, span = 0) {
             )
           }
         }
+      }
+    }
+    if (action === 'fight' || action === 'siege') {
+      for (const team of [0, 1]) {
+        const side = team ? 1 : -1
         frame.zones.push({
           id: 800 + team,
           team,
