@@ -13,6 +13,7 @@ export interface Bridge {
   lang:Lang; arena:Arena; mode:Mode; team:Team; id:number; online:boolean
   viewport:Readonly<{width:number;height:number}>
   frame():Frame; me():Unit; send(input:Input):void
+  ping?(signal: import('./sim/types.ts').Signal):void
   world(clientX:number,clientY:number):Vec // viewport pixel -> world metres
   screen(p:Vec,y?:number):{x:number;y:number}
   vector(dx:number,dy:number):Vec // screen stick delta to world unit vector

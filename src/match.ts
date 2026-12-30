@@ -19,7 +19,6 @@ import { matchTips } from './ui/match-tips.ts'
 import { settings } from './ui/settings.ts'
 import { Haptics } from './ui/haptics.ts'
 import { Hud } from './ui/hud.ts'
-import { VotePill } from './ui/hud/vote.ts'
 import { portrait } from './ui/words.ts'
 import type { Sound } from './view/audio.ts'
 import { Battle } from './view/battle.ts'
@@ -109,6 +108,7 @@ export function mountMatch({
     tip: (step) => tips?.action(step),
     me,
     frame: () => session.frame,
+    ping: signal => hud.sendSignal(signal),
     send(input) {
       if (ended()) return
       if (input.go) field.mark(input.go, session.frame.time)
@@ -170,7 +170,6 @@ export function mountMatch({
   if (b.teamPlay && b.mode !== 'duel') window.addEventListener('keydown', surrenderKey, true)
   const control = new Control(host, b, true),
     hud = new Hud(host, b, sound)
-  const poll = online && b.mode !== 'duel' && b.teamPlay ? new VotePill(host, b) : undefined
   if (session.honors) session.honors.onLike = (from) => {
     const player = (terminal ?? session.frame).roster.find(u => u.id === from)
     if (!player?.hero) return
@@ -290,7 +289,6 @@ export function mountMatch({
         terminal = frame
         window.removeEventListener('keydown', surrenderKey, true)
         gold?.observe(frame)
-        poll?.dispose()
         control.dispose()
         hud.dispose()
         tips?.dispose()
@@ -309,7 +307,6 @@ export function mountMatch({
       )
       if (frame.winner === null) {
         hud.update()
-        poll?.update()
         tips?.update(b.blocked() || down || rotating())
       }
       if (!continuing) {
@@ -332,7 +329,6 @@ export function mountMatch({
       window.removeEventListener('keydown', surrenderKey, true)
       dismissOutcome?.()
       if (!terminal) {
-        poll?.dispose()
         tips?.dispose()
         control.dispose()
         hud.dispose()

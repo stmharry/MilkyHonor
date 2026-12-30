@@ -9,7 +9,6 @@ const bundle = await build({
   stdin: {
     resolveDir: process.cwd(),
     contents: `
-      import { VotePill } from './src/ui/hud/vote.ts'
       import { LocalSession } from './src/sim/game.ts'
       import { HERO_IDS, LANES } from './src/sim/types.ts'
       import { norm } from './src/sim/math.ts'
@@ -18,6 +17,7 @@ const bundle = await build({
       import { guardTaps } from './src/ui/touch.ts'
       import { portrait } from './src/ui/words.ts'
       import { prefs } from './src/prefs.ts'
+      prefs.lang = document.documentElement.lang = window.testLocale
       const players = HERO_IDS.slice(0, 10).map((hero, i) => ({
         hero, team: i < 5 ? 0 : 1, lane: LANES[i % 5], name: hero, spell: 'flash',
       }))
@@ -29,6 +29,7 @@ const bundle = await build({
       const frame = session.frame
       const allies = frame.roster.filter(u => u.team === team)
       allies.forEach((u,i) => { u.level = 10; u.cd[2] = i % 2 ? 8 : 0 })
+      allies[4].name = '<i>Alice</i>'
       const me = () => allies.find(u => u.id === id)
       const inputs = [], votes = []
       const ids = allies.map(u => u.id)
@@ -36,7 +37,7 @@ const bundle = await build({
       let blocked = false
       const bridge = {
         id, team, arena, mode: arena.mode, lang: prefs.lang, online: true, portrait, me,
-        frame: () => frame, send(input) { if (input.action || input.signal) inputs.push(input) },
+        frame: () => frame, ping: signal => hud.sendSignal(signal), send(input) { if (input.action || input.signal) inputs.push(input) },
         blocked: () => blocked, modal(open) { blocked = open }, shopOpen: () => false,
         teamPlay: {
           humans: new Set(ids), takeovers: new Set([ids[4]]), vote,
@@ -52,11 +53,9 @@ const bundle = await build({
       guardTaps(document.querySelector('#scene'))
       const control = new Control(host, bridge, true)
       const hud = new Hud(host, bridge, { observeActivation: () => () => {} })
-      const pill = new VotePill(host, bridge)
       function paint() {
         control.update(null, hud.handlePad(null))
         hud.update()
-        pill.update()
       }
       window.test = {
         ids, rivals: rivals.map(u => u.id), votes,
@@ -66,7 +65,15 @@ const bundle = await build({
           bridge.queued = queued
           paint()
         },
-        dispose() { pill.dispose(); hud.dispose(); control.dispose(); session.dispose() },
+        advance(seconds) { frame.time += seconds; frame.tick += 20*seconds; paint() },
+        changed(away) {
+          const play = bridge.teamPlay
+          if (away) play.takeovers.add(ids[4])
+          else play.takeovers.delete(ids[4])
+          play.onChange(ids[4],away ? 'away' : 'back')
+          paint()
+        },
+        dispose() { hud.dispose(); control.dispose(); session.dispose() },
       }
       document.querySelector('#loading').hidden = true
       paint()
@@ -75,6 +82,7 @@ const bundle = await build({
   },
   bundle: true,
   format: 'esm',
+  define: { __VERSION__: '"fixture"' },
   write: false,
   loader: { '.css': 'empty' },
 })
@@ -102,12 +110,13 @@ function geometry() {
   return issues
 }
 
-for (const size of [[568,320],[852,393],[1280,800]]) {
+for (const [size, lang] of [[[568,320],'en'],[[852,393],'tw'],[[852,393],'en'],[[568,320],'cn'],[[1280,800],'en']]) {
   const mouse = size[0] >= 1000
-  const name = (webkit ? 'webkit-' : 'chromium-') + size.join('x')
+  const name = (webkit ? 'webkit-' : 'chromium-') + size.join('x')+'-'+lang
   await playTest('team-combat', async ({ page, site, shot }) => {
     await fixture(page,bundle)
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(l => { window.testLocale = l }, lang)
     await page.goto(site)
     await page.waitForFunction(() => window.test)
     await page.evaluate(() => document.fonts.ready.then(() => true))
@@ -121,6 +130,13 @@ for (const size of [[568,320],[852,393],[1280,800]]) {
     const yes = size[0] !== 852
     await press(yes ? '[data-vote=yes]' : '[data-vote=no]')
     assert.deepEqual(await page.evaluate(() => test.votes),[yes])
+    for (const away of [false, true]) {
+      await page.evaluate(v => test.changed(v), away)
+      const notice = page.locator('[data-team-change="'+(away ? 'away' : 'back')+'"]')
+      assert.equal(await notice.locator('bdi').textContent(), '<i>Alice</i>')
+      assert.equal(await notice.locator('i').count(), 0)
+      assert.equal(await page.locator('[data-ally-id][data-ai]').count(), Number(away))
+    }
     await press('[data-open=score]')
     await page.locator('[data-enemy-spell]').first().waitFor()
     await shot(name+'-score')
@@ -151,18 +167,24 @@ for (const size of [[568,320],[852,393],[1280,800]]) {
       if (key === 'r') assert.equal(actions[0].slot,2)
       if (mouse) {
         await page.evaluate(() => test.cooldown(0))
+        if (key === 'spell') {
+          await page.locator(selector).click({ modifiers:['Shift'] })
+          assert.deepEqual(await drain(), [], 'fifth ping shares the team budget')
+          await page.evaluate(() => test.advance(2))
+        }
         await page.locator(selector).click({ modifiers:['Alt'] })
         assert.deepEqual((await drain()).map(x => x.signal?.id),[signal])
       }
     }
     const ultimate = page.locator('[data-command=r]')
     await page.evaluate(() => test.cooldown(.1))
-    const idle = await ultimate.evaluate(el => el.outerHTML)
+    const isQueued = () => ultimate.evaluate(el => el.classList.contains('mc-queued'))
+    assert.equal(await isQueued(), false)
     await page.evaluate(() => test.cooldown(.1,{ type:'skill',slot:2 }))
-    assert.notEqual(await ultimate.evaluate(el => el.outerHTML),idle,'queued ultimate indicator')
+    assert.equal(await isQueued(),true,'queued ultimate indicator')
     await shot(name+'-queued')
     await page.evaluate(() => test.cooldown(.1))
-    assert.equal(await ultimate.evaluate(el => el.outerHTML),idle,'queue cleared')
+    assert.equal(await isQueued(),false,'queue cleared')
     await page.evaluate(() => test.dispose())
   }, size, webkit, undefined, { mouse, skipBoot:true })
 }

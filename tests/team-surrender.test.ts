@@ -79,8 +79,20 @@ function fixture(count: number, mode: Mode | 'ranked' = 'classic') {
     assert.equal(rooms.handle(back, { type: 'resume', code, token: peer.token }, now), undefined)
     return back
   }
-  return { blue, red, tv, world, results, clock, tick, vote, drop, reclaim }
+  return { rooms, blue, red, tv, world, results, clock, tick, vote, drop, reclaim }
 }
+
+test('two casts in the same network burst replace a blocked order before the release tick', () => {
+  const { rooms, blue: [peer], world, clock, tick } = fixture(2)
+  clock(10)
+  const u = world.roster.find(hero => hero.name === pick.name)!
+  u.cd[0] = u.healCd = .05
+  assert.equal(rooms.handle(peer, { type: 'input', seq: 1, input: { action: { type: 'skill', slot: 0 } } }, 0), undefined)
+  assert.equal(rooms.handle(peer, { type: 'input', seq: 2, input: { action: { type: 'heal' } } }, 0), undefined)
+  tick()
+  assert.equal(u.cd[0], 0)
+  assert.ok(u.healCd > 1)
+})
 
 for (const [mode, gate] of [['classic', 360], ['aram', 240]] as const) {
   test(mode + ' opens at the match-clock boundary and keeps ballots private', () => {

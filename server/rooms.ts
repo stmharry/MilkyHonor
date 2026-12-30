@@ -11,7 +11,7 @@ import { aramRoster, changeAram, dealAram, type AramDeck } from '../src/sim/aram
 import { SignalBudget, signalFits } from '../src/sim/signals.ts'
 import { isSocial, STICKER_COOLDOWN } from '../src/sim/stickers.ts'
 import { HERO_IDS, LANES, LOOK_SLOTS } from '../src/sim/types.ts'
-import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
+import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team, Unit } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 import { Audience } from './audience.ts'
 import { TeamVote } from './team-vote.ts'
@@ -21,6 +21,7 @@ import type { Channel, Timeline } from '../src/broadcast/types.ts'
 
 export interface Engine {
   world: Frame
+  readonly orders?: { queued(u: Unit): Action | undefined }
   players: number[]
   view(team: Team): Frame
   input(id: number, cmd: Input): void
@@ -479,14 +480,17 @@ function advance(t: Table, now: number, metrics: RoomMetrics, completed?: Comple
     const views: Partial<Record<Team, Frame>> = {}
     for (const s of t.seats) {
       if (!s.peer) continue
-      // Orders.tick resolves basic targeting once, after these inputs. Only
-      // casts and recall compete for a slot. Stop at the second such edge
-      // so neither a later order nor its acknowledgement can jump the queue.
+      // Serialize casts that actually fired, keeping recall and acknowledgements
+      // ordered. A blocked cast consumes no slot: a later tap in this same
+      // packet burst must replace it before this tick can release the buffer.
       let cast: Action['type'] | undefined
       while (s.queue.length) {
         const action = s.queue[0].input.action
         const group = action && actionGroup(action)
-        if (cast && group === 'cast') break
+        if (cast && group === 'cast') {
+          const u = game.world.roster.find(unit => unit.id === s.id)
+          if (!u || cast === 'recall' || action?.type === 'recall' || !game.orders?.queued(u)) break
+        }
         const { seq, input, interrupt } = s.queue.shift()!
         if (interrupt) game.input(s.id, interrupt)
         const cmd = { ...input }

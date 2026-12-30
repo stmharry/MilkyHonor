@@ -18,6 +18,7 @@ import { SignalBudget } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
 import { kda, scoreboard, skills, bindScores, bindSkills } from './hud/panels.ts'
 import { bindAllies, teamSignal } from './hud/team-cues.ts'
+import { VotePill } from './hud/vote.ts'
 import { bindStats, liveStats } from './hud/live-stats.ts'
 import { padMenuAction, PadShop } from './control/pad-shop.ts'
 import { watchPage } from './control/foreground.ts'
@@ -55,6 +56,8 @@ export class Hud {
   private stickerReady = 0
   private clarity: Clarity
   private signalBudget = new SignalBudget()
+  private poll?: VotePill
+  private changedSeat = false
   private lastSignal?: { html: string; expires: number }
   private draft?: BridgeDraft
   private shop: Shop
@@ -147,6 +150,27 @@ export class Hud {
       )
     }
     this.clarity = new Clarity(this.root, b)
+    if (b.online && b.mode !== 'duel' && b.teamPlay) {
+      this.poll = new VotePill(this.root, b)
+      b.teamPlay.onChange = (id, change) => {
+        const f = b.frame()
+        const ally = f.roster.find(u => u.id === id && u.team === b.team)
+        if (!ally || id === b.id || f.winner !== null) return
+        const name = `<bdi>${displayName(b, ally)}</bdi>`
+        const text = change === 'away'
+          ? tx(l, name + ' 斷線，AI 已接管', name + ' disconnected — AI took over', name + ' 断线，AI 已接管')
+          : change === 'idle'
+            ? tx(l, name + ' 暫離，AI 已接管', name + ' is idle — AI took over', name + ' 暂离，AI 已接管')
+            : change === 'active'
+              ? tx(l, name + ' 已回到對戰', name + ' is back in control', name + ' 已回到对战')
+              : tx(l, name + ' 已重新連線！', name + ' reconnected!', name + ' 已重新连接！')
+        this.lastSignal = {
+          html: `<div role="status" data-team-signal="seat" data-team-change="${change}">${portrait(b, ally)}<strong>${text}</strong></div>`,
+          expires: f.time + 3,
+        }
+        this.changedSeat = true
+      }
+    }
     this.shop = new Shop(
       b,
       this.get('.mh-quick'),
@@ -172,10 +196,10 @@ export class Hud {
     this.update()
   }
 
-  private sendSignal = (signal: Signal) => {
+  readonly sendSignal = (signal: Signal) => {
     const b = this.b,
       f = b.frame()
-    if (f.winner !== null) return
+    if (f.winner !== null || b.reconnecting) return
     // The scoreboard itself blocks field controls. Only its own spell
     // report can use the shared ping budget while the panel stays open.
     if (signal.id === 'enemySpell') {
@@ -539,7 +563,8 @@ export class Hud {
   }
 
   private events(f: Frame) {
-    let dirty = false
+    let dirty = this.changedSeat
+    this.changedSeat = false
     for (const e of f.events) {
       if (e.id <= this.lastEvent) continue
       this.lastEvent = e.id
@@ -591,13 +616,14 @@ export class Hud {
     // Drags, modal changes and seat takeovers can happen between ticks.
     this.map.update(f)
     this.allyUpdate?.(f)
+    this.poll?.update()
     this.signals?.update(f)
     this.stickers?.update(f)
     this.clarity.update(f)
     this.draft?.update(!!(this.signals?.expanded || this.stickers?.expanded))
     this.practice?.update(b.blocked())
     if (this.lastTick === f.tick) {
-      if ((f.events.at(-1)?.id ?? 0) > this.lastEvent) this.events(f)
+      if (this.changedSeat || (f.events.at(-1)?.id ?? 0) > this.lastEvent) this.events(f)
       return
     }
     this.lastTick = f.tick
@@ -639,6 +665,8 @@ export class Hud {
   }
 
   dispose() {
+    if (this.b.teamPlay) this.b.teamPlay.onChange = undefined
+    this.poll?.dispose()
     this.stopObservingAudio()
     this.close()
     this.map.dispose()

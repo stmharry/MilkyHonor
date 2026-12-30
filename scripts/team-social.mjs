@@ -22,7 +22,7 @@ const bundle = await build({
       const host = document.querySelector('#panels')
       const noop = () => {}
       const meta = new Meta(host, portrait, noop, mount => mount(Panels), {})
-      meta.lang = document.documentElement.lang = 'en'
+      meta.lang = document.documentElement.lang = window.testLocale
       startSocial()
       await meta.startAccount()
       const names = ['MoonReed','Sprout','Guest','RiverMint','Rain','Lake','Cloud','Mist','Pond','Fern']
@@ -47,7 +47,7 @@ const bundle = await build({
       }
       document.body.dataset.page = 'lobby'
       const lobby = new Lobby(host, {
-        lang: 'en', portrait, hero: 'frog', prep: noop, quickLook: noop,
+        lang: meta.lang, portrait, hero: 'frog', prep: noop, quickLook: noop,
         loadout: meta.loadout.bind(meta), toast: text => messages.push(text),
         exit: () => window.exited = true,
         returning: { client, name: names[0], url: 'ws://' + location.host, mode: room.mode, code: room.code },
@@ -105,6 +105,7 @@ async function geometry(page, selector) {
         issues.push('covered')
       for (const other of document.querySelectorAll('button')) {
         if (other === node || other.contains(node) || node.contains(other)) continue
+        if (!other.checkVisibility({ checkOpacity:true, checkVisibilityCSS:true })) continue
         const b = other.getBoundingClientRect()
         if (Math.min(r.right, b.right) - Math.max(r.left, b.left) > 1 &&
             Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 1)
@@ -116,7 +117,7 @@ async function geometry(page, selector) {
   }
 }
 
-for (const mouse of [false, true]) {
+for (const [mouse, lang] of [[false,'en'],[false,'tw'],[false,'cn'],[true,'en']]) {
   const cloud = socialFixture()
   cloud.signIn()
   const sizes = mouse ? [[1280, 800]] : [[568, 320], [852, 393]]
@@ -125,6 +126,7 @@ for (const mouse of [false, true]) {
     async ({ page, site, shot, resize, tap, ready }) => {
       await fixture(page, bundle)
       page.on('dialog', dialog => dialog.accept())
+      await page.addInitScript(l => { window.testLocale = l }, lang)
       await page.goto(site)
       await ready()
       const tools = '[data-host-action]'
@@ -132,7 +134,7 @@ for (const mouse of [false, true]) {
       assert.equal(await page.locator('.ml-team .ml-seat').count(), 10)
       for (const [w, h] of sizes) {
         await resize(w, h)
-        await shot('host-' + w)
+        await shot('host-' + w + '-' + lang)
         await geometry(page, tools)
       }
       for (const action of ['nudge', 'shuffle', 'transfer', 'kick']) {
@@ -140,7 +142,7 @@ for (const mouse of [false, true]) {
         if (seat) await tap(`[data-host-seat="${seat}"]`)
         await tap(`[data-host-action="${action}"]`)
         if (seat) {
-          if (action === 'transfer') await shot('handoff-' + sizes.at(-1)[0])
+          if (action === 'transfer') await shot('handoff-' + sizes.at(-1)[0] + '-' + lang)
           await tap(`[data-host-confirm="${action}"]`)
           await page.locator('.ml-host-dialog[open]').waitFor({ state: 'detached' })
         }
@@ -162,7 +164,7 @@ for (const mouse of [false, true]) {
         assert.equal(await page.locator(selector + ':enabled').count(), 0, selector)
       for (const [w, h] of mouse ? sizes : [...sizes, [390, 844]]) {
         await resize(w, h)
-        await shot('teams-' + w)
+        await shot('teams-' + w + '-' + lang)
         await geometry(page, '[data-like]:enabled, [data-friend-seat]:enabled')
       }
       for (const id of [other, guest]) {

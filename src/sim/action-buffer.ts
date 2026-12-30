@@ -4,7 +4,7 @@ import { items } from './items/catalog.ts'
 import type { Action, Unit } from './types.ts'
 
 export const BUFFER_TICKS = 4
-const COOLDOWN_WINDOW = 0.18
+export const COOLDOWN_WINDOW = 0.18
 
 /** Shared with prediction. Dash progress and practice overrides are local to the simulation. */
 export function bufferable(u: Unit, a: Action, time: number, dashing = false, free = false): boolean {

@@ -21,7 +21,8 @@ export type Command =
   | { type: 'draft'; turn:number; hero:HeroId; pick?: PickConfig }
   | { type: 'rematch' | 'swap' | 'leave' }
   | { type: 'kick' | 'transfer'; key: string }
-  | { type: 'shuffle' | 'nudge' }
+  | { type: 'shuffle' }
+  | { type: 'nudge' }
   | { type: 'surrender'; round: number; yes: boolean; vote?: number }
   | { type: 'like'; round: number; target: number }
   | { type: 'boost'; enabled: boolean }

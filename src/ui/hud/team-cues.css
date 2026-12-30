@@ -227,7 +227,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.mh-feed :is([data-team-signal='ultimate'], [data-team-signal='summoner'], [data-team-signal='enemySpell']) {
+.mh-feed :is([data-team-change], [data-team-signal='ultimate'], [data-team-signal='summoner'], [data-team-signal='enemySpell']) {
+  --side: var(--ui-jade);
   max-width: min(100%, 33em, 30vw);
   font-size: max(12px, 0.98em);
 }

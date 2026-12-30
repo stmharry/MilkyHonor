@@ -1,3 +1,4 @@
+import { COOLDOWN_WINDOW } from '../sim/action-buffer.ts'
 import { rotating } from './orient.ts'
 import { prefs } from '../prefs.ts'
 import type { Bridge } from '../bridge.ts'
@@ -172,7 +173,7 @@ export class Control {
     // Match minimap taps. Returning to the button after a drag never re-arms it.
     if (Math.hypot(e.clientX-tap.start.x,e.clientY-tap.start.y) > 7) this.signalTap = undefined
     else if (e.type === 'pointerup' && e.timeStamp - tap.time <= 250 && !this.blocked())
-      this.bridge.send({signal:{id:tap.id}})
+      this.callCooldown(tap.id)
   }
 
   private drag = (e:PointerEvent) => {
@@ -229,6 +230,11 @@ export class Control {
     this.destination = false
   }
 
+  private callCooldown(id:CooldownSignal) {
+    if (this.bridge.ping) this.bridge.ping({id})
+    else this.bridge.send({signal:{id}})
+  }
+
   private press(source:Source,key:Key,event?:MouseEvent,button?:HTMLElement) {
     if (!this.actions.includes(key)) return
     const me = this.bridge.me(), now = this.bridge.frame().time
@@ -250,7 +256,7 @@ export class Control {
     if (intent !== 'cast') {
       if (typeof source === 'number' && event)
         this.signalTap ??= {source,start:point(event),time:event.timeStamp,id:intent}
-      else this.bridge.send({signal:{id:intent}})
+      else this.callCooldown(intent)
       return
     }
     if (key === 'heal' || key === 'active') {
@@ -369,7 +375,7 @@ export class Control {
     this.pad = false
     // D doubles as strafe and summon. Defer a solitary tap briefly, chords move immediately.
     if (e.code === 'KeyD' && e.shiftKey) this.press(e.code,'spell')
-    else if (e.code === 'KeyD' && !this.held.size && this.bridge.me().spellCd <= strafeDelay / 1000) {
+    else if (e.code === 'KeyD' && !this.held.size && this.bridge.me().spellCd <= COOLDOWN_WINDOW) {
       this.dPressedAt = performance.now()
     } else if (key && e.code !== 'KeyD') this.press(e.code,key)
     else {
