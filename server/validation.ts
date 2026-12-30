@@ -13,6 +13,7 @@ const record = (v:unknown):v is ObjectValue => !!v && typeof v === 'object' && !
 const only = (v:ObjectValue,...keys:string[]) => Object.keys(v).every(k=>keys.includes(k))
 const member = (list:readonly string[],x:unknown) => typeof x === 'string' && list.includes(x)
 const integer = (x:unknown,max:number) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= max
+const positive = (x:unknown) => typeof x === 'number' && Number.isSafeInteger(x) && x > 0
 const coordinate = (n:unknown) => typeof n === 'number' && Math.abs(n) <= 256
 const point = (p:unknown):p is Vec => record(p) && only(p,'x','z') && coordinate(p.x) && coordinate(p.z)
 const preference = (v:unknown) => v === 'fill' || member(LANES,v)
@@ -94,7 +95,12 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
     case 'ready': return keys('ready','warmup') && typeof v.ready === 'boolean' &&
       (v.warmup === undefined || v.warmup === true)
     case 'start': return keys('warmup') && (v.warmup === undefined || v.warmup === true)
-    case 'loaded': return keys('round') && integer(v.round, Number.MAX_SAFE_INTEGER) && (v.round as number) > 0
+    case 'loaded': return keys('round') && positive(v.round)
+    case 'kick': case 'transfer': return keys('key') && typeof v.key === 'string' && /^[\w-]{12}$/.test(v.key)
+    case 'surrender': return keys('round','yes','vote') && positive(v.round) && typeof v.yes === 'boolean' &&
+      (v.vote === undefined ? v.yes : positive(v.vote))
+    case 'like': return keys('round','target') && positive(v.round) && positive(v.target)
+    case 'shuffle': case 'nudge':
     case 'swap': case 'rematch': case 'leave': return keys()
     case 'input': return keys('seq','input') && Number.isSafeInteger(v.seq) && (v.seq as number)>0 && input(v.input,items)
     default: return false

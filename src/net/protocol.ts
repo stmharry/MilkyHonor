@@ -3,9 +3,10 @@ import type { Delta } from './delta.ts'
 import type { Room, PartyRules } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import type { QueueCommand, QueueReply } from './queue-types.ts'
+import type { TeamUpdate, HonorsUpdate } from './team-play.ts'
 
-// Protocol v18 requires 2.17.0 on both ends. Only low-rate control traffic is JSON.
-export const VERSION = 18
+// Protocol v19 requires 2.19.0 on both ends. Only low-rate control traffic is JSON.
+export const VERSION = 19
 export type Command =
   | QueueCommand
   | { type: 'spectate'; code?: string; delay?: Delay }
@@ -19,6 +20,10 @@ export type Command =
   | { type: 'rules'; rules: PartyRules }
   | { type: 'draft'; turn:number; hero:HeroId; pick?: PickConfig }
   | { type: 'rematch' | 'swap' | 'leave' }
+  | { type: 'kick' | 'transfer'; key: string }
+  | { type: 'shuffle' | 'nudge' }
+  | { type: 'surrender'; round: number; yes: boolean; vote?: number }
+  | { type: 'like'; round: number; target: number }
   | { type: 'boost'; enabled: boolean }
   | { type: 'ping'; nonce:number }
   // Only opt in after an advertised offer.
@@ -48,6 +53,9 @@ export type BroadcastReply =
 export type Reply =
   | QueueReply
   | BroadcastReply
+  | TeamUpdate
+  | HonorsUpdate
+  | { type: 'nudge' | 'kicked' }
   | { type: 'hello'; ttsToken?: string }
   | { type: 'room'; room: Room; key: string; token?: string; warmup?: true }
   | { type: 'error'; code: Failure }

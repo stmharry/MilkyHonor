@@ -2,6 +2,8 @@ import type {Arena,Frame,HeroId,Input,Lang,Mode,Team,Unit,Vec,AimType} from './s
 import type { Feedback } from './net/feedback.ts'
 export type Aim={kind:AimType; center:Vec; range:number; radius:number; cancel?:boolean; focus?:number}
 export interface Bridge {
+  readonly queued?:import('./sim/types.ts').Action
+  readonly teamPlay?:import('./net/team-play.ts').TeamPlay
   readonly practice?: import('./sim/practice.ts').PracticeControl
   tip?(step:'move'|'aim'|'buy'):void
   setBoost?(enabled:boolean):void

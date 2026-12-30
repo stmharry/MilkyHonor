@@ -3,6 +3,7 @@ import { encodeReply as encode, type Delta } from '../src/net/protocol.ts'
 import type { Delay, Timeline } from '../src/broadcast/types.ts'
 import type { Frame, Team, Unit } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
+import { isCooldownSignal } from '../src/sim/signals.ts'
 
 const empty = (): Timeline => ({ gold: [], events: [] })
 // The observer renders bounties and live kit effects. Augment timers and
@@ -119,7 +120,8 @@ export class Tape {
     // All heroes are present on TV, so sanitize each one just once.
     const units = world.units.map(publicUnit)
     const roster = world.roster.map(hero => units.find(u => u.id === hero.id) ?? publicUnit(hero))
-    const delta = this.history.update({ ...world, units, roster })
+    const events = world.events.filter(e => e.type !== 'signal' || !isCooldownSignal(e.tag))
+    const delta = this.history.update({ ...world, units, roster, events })
     const frame = this.history.current!
     const add = this.record(frame)
     this.entries.push({

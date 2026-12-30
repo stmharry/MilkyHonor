@@ -32,6 +32,8 @@ export class OnlineSession implements Session {
   readonly arena: Arena
   externalRoom = false
   resultKey?: string
+  teamPlay?: Session['teamPlay']
+  honors?: Session['honors']
   mastery?: Session['mastery']
   rttMs?: number
   reconnecting = false

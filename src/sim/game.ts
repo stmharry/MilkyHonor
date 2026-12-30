@@ -248,6 +248,11 @@ export class Game {
     this.orders.input(u, cmd)
     if (this.practice?.zeroCd) this.practice.refreshSpells()
   }
+  private finish(winner: Team, source: Unit, crystal: Unit) {
+    this.world.winner = winner
+    for (const u of this.world.roster) if (u.team === winner) this.sticker(u, 'cheers', true)
+    this.event('end', source, crystal, { target: crystal.id })
+  }
   down(v: Unit, by: Unit) {
     const w = this.world,
       source = this.get(by.owner) ?? by
@@ -263,11 +268,7 @@ export class Game {
         if (v.kind === 'tower' && w.mode === 'aram') turretGrowth(u)
       }
       this.event('tower', source, v, { tag: v.kind, target: v.id })
-      if (v.kind === 'crystal' && w.winner === null) {
-        w.winner = side
-        for (const u of w.roster) if (u.team === side) this.sticker(u, 'cheers', true)
-        this.event('end', source, v, { target: v.id })
-      }
+      if (v.kind === 'crystal' && w.winner === null) this.finish(side, source, v)
       return
     }
     if (v.kind === 'hero') {
@@ -466,11 +467,22 @@ export class Game {
       itemTick(c)
     }
   }
-  step() {
+  step(surrender?: Team) {
     const w = this.world
     if (w.winner !== null) return
     w.tick++
     w.time = w.tick / 20
+    // Give a concession its own terminal tick for the tape, delta stream
+    // and settlement. No player earned a kill or structure bounty.
+    if (surrender !== undefined && w.mode !== 'duel') {
+      const core = w.units.find(u => u.kind === 'crystal' && u.team === surrender)!
+      const winner = enemy(surrender)
+      const source = w.units.find(u => u.kind === 'crystal' && u.team === winner)!
+      core.hp = 0
+      core.deadUntil = 99999
+      this.finish(winner, source, core)
+      return
+    }
     // Only the world owns these lists. Compact in order so initiative and
     // event delivery stay unchanged, even with multiple simultaneous expiries.
     let kept = 0
@@ -665,6 +677,10 @@ export class Game {
 }
 
 export class LocalSession implements Session {
+  get queued() {
+    const hero = this.game.get(this.id)
+    return !this.disposed && hero ? this.game.orders.queued(hero) : undefined
+  }
   readonly practice?: PracticeControl
   readonly id: number
   readonly arena: Arena

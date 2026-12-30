@@ -4,7 +4,7 @@ import { MAX_PACKET, Reader, Writer } from './binary-io.ts'
 import { readInput, writeInput } from './binary-input.ts'
 import { readTimeline, writeTimeline } from './binary-events.ts'
 import { readDelta, readFrame, writeDelta, writeFrame } from './binary-frame.ts'
-import { checkQueueReply, checkRoom, identifier, validCode } from './wire.ts'
+import { checkMatchUpdate, checkQueueReply, checkRoom, identifier, validCode } from './wire.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
 export type Packet = string | Bytes
@@ -163,6 +163,10 @@ export function decodeReply(data: Received): Reply {
   }
   const reply = control(data, MAX_PACKET)
   if (reply.type.startsWith('queue:')) checkQueueReply(reply)
+  else if (reply.type === 'team' || reply.type === 'honors') checkMatchUpdate(reply)
+  else if (reply.type === 'kicked' || reply.type === 'nudge') {
+    if (Object.keys(reply).length !== 1) throw Error('Invalid lobby notice')
+  }
   else if (reply.type === 'hello') {
     const token = reply.ttsToken
     return typeof token === 'string' && /^[A-Za-z0-9_-]{32}$/.test(token)

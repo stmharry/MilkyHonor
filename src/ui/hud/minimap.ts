@@ -1,7 +1,7 @@
 import type { Bridge } from '../../bridge.ts'
 import { FogGrid } from '../../view/fog-grid.ts'
 import { clamp } from '../../sim/math.ts'
-import { isEmote, isSignalId, signalColor } from '../../sim/signals.ts'
+import { isCooldownSignal, isEmote, isSignalId, signalColor } from '../../sim/signals.ts'
 import type { Arena, Frame, HeroId, Signal, Team, Unit, Vec } from '../../sim/types.ts'
 
 type Pen = CanvasRenderingContext2D
@@ -342,7 +342,7 @@ export class Minimap {
     path(c, corners, '#fff9de', 0.8)
     // Team markers stay visible over fog without consulting the sender's position.
     for (const e of f.events) {
-      if (e.type !== 'signal' || e.team !== b.team || !isSignalId(e.tag) || isEmote(e.tag)) continue
+      if (e.type !== 'signal' || e.team !== b.team || !isSignalId(e.tag) || isEmote(e.tag) || isCooldownSignal(e.tag)) continue
       const age = f.time - e.time
       if (age >= 0 && age < rippleSeconds) ripple(c, e, signalColor[e.tag], age, f.mode === 'duel' ? 0.63 : 1)
     }

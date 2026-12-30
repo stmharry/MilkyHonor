@@ -14,6 +14,8 @@ import { HERO_IDS, LANES, LOOK_SLOTS } from '../src/sim/types.ts'
 import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
 import { Audience } from './audience.ts'
+import { TeamVote } from './team-vote.ts'
+import { Honors } from './honors.ts'
 import { isAccountId } from '../src/broadcast/history.ts'
 import type { Channel, Timeline } from '../src/broadcast/types.ts'
 
@@ -24,7 +26,7 @@ export interface Engine {
   input(id: number, cmd: Input): void
   setBoost?(id: number, enabled: boolean): void
   setBot(id: number, enabled: boolean): void
-  step(): void
+  step(surrender?: Team): void
 }
 export type Factory = (options: Options) => Engine
 
@@ -74,6 +76,10 @@ type Table = {
   banned: HeroId[]
   round: number
   rules: PartyRules
+  nudgeAt?: number
+  votes?: [TeamVote, TeamVote]
+  surrendered?: Team
+  honors?: Honors
   draft?: PartyDraft
   aram?: [AramDeck, AramDeck]
   loadingUntil?: number
@@ -169,6 +175,42 @@ function clearReady(t: Table) {
   for (const seat of t.seats) seat.ready = false
 }
 
+function shuffle<T>(values: T[]) {
+  for (let i = values.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1)
+    const value = values[i]
+    values[i] = values[j]
+    values[j] = value
+  }
+  return values
+}
+
+// Leave absent seats in place. The extra player on an odd roster and
+// the lanes on each side are drawn independently of join order.
+function shuffleTeams(t: Table): Failure | undefined {
+  if (t.draft || t.aram) return 'started'
+  if (t.seats.some(s => s.pending)) return 'not-ready'
+  const players = shuffle(t.seats.filter(s => s.peer))
+  if (players.length < 2) return 'not-ready'
+  const open = ([0, 1] as const).map(team => shuffle(lanes(t.mode).filter(lane =>
+    !t.seats.some(s => !s.peer && s.pick.team === team && s.pick.lane === lane))))
+  let team = randomInt(2) as Team
+  for (const seat of players) {
+    if (!open[team].length) team = team === 0 ? 1 : 0
+    seat.pick.team = team
+    seat.pick.lane = open[team].pop()!
+    team = team === 0 ? 1 : 0
+  }
+  clearReady(t)
+}
+
+function teamChanged(t: Table, team: Team) {
+  const vote = t.votes?.[team]
+  if (!vote || t.surrendered !== undefined) return
+  vote.refresh(t.game!.world.time)
+  if (vote.passed) t.surrendered = team
+}
+
 function assignAram(seat: Seat, hero: HeroId) {
   assignHero(seat.pick, hero)
   delete seat.pick.build
@@ -252,6 +294,9 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
       seat.stickerReadyAt = 0
     }
     t.round++
+    t.nudgeAt = undefined
+    t.votes = undefined
+    t.surrendered = undefined
     t.game = undefined
     t.resultKey = undefined
     t.loadingUntil = undefined
@@ -422,6 +467,7 @@ function advance(t: Table, now: number, metrics: RoomMetrics, completed?: Comple
       if (!inactive(s, now)) continue
       s.afk = s.idle = true
       game.setBot(s.id, true)
+      teamChanged(t, s.pick.team)
     }
   }
   // Limit catch-up after scheduling stalls. Never let a busy room monopolize
@@ -458,7 +504,11 @@ function advance(t: Table, now: number, metrics: RoomMetrics, completed?: Comple
         s.ack = seq
       }
     }
-    game.step()
+    game.step(t.surrendered)
+    if (t.votes && game.world.winner === null) {
+      t.votes[0].tick(game.world.time)
+      t.votes[1].tick(game.world.time)
+    }
     if (game.world.winner !== null) {
       t.finishedAt = now
       t.expires = now + (t.seats.some((s) => s.peer) ? 5 * 60_000 : 60_000)
@@ -466,6 +516,8 @@ function advance(t: Table, now: number, metrics: RoomMetrics, completed?: Comple
       // The tape holds even ticks and a possible odd terminal tick.
       t.next = now + (game.world.tick % 2 ? stepMs : 2 * stepMs)
       announce(t, now)
+      t.honors = new Honors(t.round, t.seats)
+      for (const s of t.seats) t.honors.send(s)
       broadcast(t, now, metrics, true)
       const timeline = t.audience.finalTimeline(t.code)
       if (t.match) t.audience.remove(t.code)
@@ -533,6 +585,7 @@ export class Rooms {
   // A private lobby instead follows the currently authenticated connection.
   rename(id: string, handle: string, now: number) {
     for (const t of this.tables.values()) {
+      t.honors?.rename(id, handle)
       let changed = false
       for (const seat of t.seats) {
         const owner = t.match || t.game ? seat.accountId : seat.peer?.accountId
@@ -540,7 +593,10 @@ export class Rooms {
         renameSeat(t, seat, handle)
         changed = true
       }
-      if (changed) announce(t, now)
+      if (changed) {
+        announce(t, now)
+        if (t.honors) for (const s of t.seats) if (t.game || s.pending) t.honors.send(s)
+      }
     }
   }
 
@@ -713,6 +769,7 @@ export class Rooms {
       seed: randomInt(1, 2 ** 32),
     })
     t.game = game
+    t.honors = undefined
     t.resultKey = t.match?.matchId ?? randomUUID()
     if (t.match) delete t.match.aramUntil
     // A first WebGL draw can block WebSocket pongs. Use a fixed window
@@ -736,6 +793,10 @@ export class Rooms {
     t.next = now + stepMs + (t.preparing ? 35_000 : 0)
     t.expires = now + 90 * 60_000
     announce(t, now)
+    const ballot = (team: Team) => new TeamVote(t.mode, t.round, t.seats.filter(s => s.pick.team === team))
+    t.votes = [ballot(0), ballot(1)]
+    teamChanged(t, 0)
+    teamChanged(t, 1)
     broadcast(t, now, this.metrics)
   }
 
@@ -761,10 +822,14 @@ export class Rooms {
     seat.tick = -1
     this.links.set(peer, { table, seat })
     announce(table, now, seat)
+    if (seat.pending || phase(table) === 'finished') table.honors?.send(seat)
     if (seat.pending) peer.send(seat.pending)
     if (table.game) {
       const game = table.game
-      if (phase(table) === 'match') game.setBot(seat.id, false)
+      if (phase(table) === 'match') {
+        game.setBot(seat.id, false)
+        teamChanged(table, seat.pick.team)
+      }
       const team = seat.pick.team
       const history = table.history[team]
       // An absent team may have no snapshot for this tick. Otherwise rejoin
@@ -797,6 +862,10 @@ export class Rooms {
     const { table: t, seat: s } = link
     s.peer = undefined
     loaded(t, s, now)
+    if (phase(t) === 'match') {
+      t.game!.setBot(s.id, true)
+      teamChanged(t, s.pick.team)
+    }
     if (t.match) {
       // A departure cannot cancel a draft, remove a human from settlement or
       // stop a ranked loss from being played out. Account resume survives leave.
@@ -804,7 +873,6 @@ export class Rooms {
       s.inactiveSince = now
       s.until = Infinity
       if (leave) s.token = ''
-      if (phase(t) === 'match') t.game!.setBot(s.id, true)
       if (t.finishedAt !== undefined && !t.seats.some((other) => other.peer))
         t.expires = Math.min(t.expires, t.finishedAt + 60_000)
       announce(t, now)
@@ -813,7 +881,6 @@ export class Rooms {
     if (!t.draft) s.ready = false
     s.until = leave ? 0 : now + (t.game ? 90_000 : 20_000)
     if (leave) s.token = ''
-    if (phase(t) === 'match') t.game!.setBot(s.id, true)
     this.prune(t, now)
   }
 
@@ -943,6 +1010,17 @@ export class Rooms {
       peer.send(encode({ type: 'pong', nonce: c.nonce }))
       return
     }
+    if (c.type === 'like') {
+      if (!t.honors || c.round !== t.honors.round || (!s.pending && phase(t) !== 'finished')) return 'invalid'
+      return t.honors.like(s, c.target, t.game ? t.seats : t.seats.filter(other => other.pending))
+    }
+    if (c.type === 'surrender') {
+      if (!t.votes || t.surrendered !== undefined || c.round !== t.round || phase(t) !== 'match') return 'invalid'
+      const poll = t.votes[s.pick.team]
+      const failure = poll.vote(s, t.game!.world.time, c.yes, c.vote)
+      if (poll.passed) t.surrendered = s.pick.team
+      return failure
+    }
     if (c.type === 'rematch') {
       if (t.match) return 'invalid'
       if (phase(t) === 'match' || (!t.game && t.round === 1)) return 'invalid'
@@ -1001,14 +1079,54 @@ export class Rooms {
       }
       if (t.match && c.input.autoEmote === undefined && !c.input.sticker) {
         if (inactive(s, now)) s.afk = true
-        if (s.idle) t.game!.setBot(s.id, false)
-        s.idle = false
+        if (s.idle) {
+          t.game!.setBot(s.id, false)
+          s.idle = false
+          teamChanged(t, s.pick.team)
+        }
         if (t.game!.world.tick > 0) s.inactiveSince = now
       }
       s.queue.push({ seq: c.seq, input: cmd, interrupt })
       return
     }
     if (t.game) return 'started'
+    if (c.type === 'kick' || c.type === 'transfer' || c.type === 'nudge' || c.type === 'shuffle') {
+      if (t.match) return 'started'
+      if (t.host !== s.key) return 'host'
+      if (s.pending) return 'not-ready'
+      if (c.type === 'nudge') {
+        if (t.draft || now < (t.nudgeAt ?? 0)) return t.draft ? 'started' : 'rate'
+        const waiting = t.seats.filter(other => other !== s && other.peer && !other.pending && !other.ready)
+        if (!waiting.length) return 'not-ready'
+        t.nudgeAt = now + 5000
+        for (const other of waiting) other.peer!.send(encode({ type: 'nudge' }))
+        return
+      }
+      if (c.type === 'shuffle') {
+        const failure = shuffleTeams(t)
+        if (failure) return failure
+      } else {
+        const other = t.seats.find(seat => seat.key === c.key)
+        if (!other || other === s) return 'invalid'
+        if (c.type === 'transfer') {
+          if (!other.peer || other.pending) return 'not-ready'
+          t.host = other.key
+          s.ready = false
+        } else {
+          // Revoke the link and token first. A late close or resume must
+          // never remove the new occupant of the same lane.
+          if (other.peer) this.links.delete(other.peer)
+          other.token = ''
+          other.invitation = undefined
+          t.seats.splice(t.seats.indexOf(other), 1)
+          if (t.draft) stopDraft(t)
+          other.peer?.send(encode({ type: 'kicked' }))
+        }
+      }
+      t.expires = now + lobbyLifetime
+      announce(t, now)
+      return
+    }
     if (t.match) {
       if (t.draft && c.type !== 'draft') return 'started'
       if (t.aram && (now >= t.match.aramUntil! || (c.type !== 'aram' && c.type !== 'pick'))) return 'started'

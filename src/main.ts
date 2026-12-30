@@ -521,6 +521,7 @@ function start() {
     sound.play(false)
     lobby = new Room(panels, {
       ...launchRoom,
+      chime: () => sound.effects.play('draw'),
       identityReady: accountReady,
       battlefields: () => showMenu(true, true),
       checkBuild: updates.check,
@@ -623,6 +624,7 @@ function start() {
               !!matched?.room.queue,
               playAgain,
               remote?.resultKey,
+              remote?.honors,
             )
           },
         })

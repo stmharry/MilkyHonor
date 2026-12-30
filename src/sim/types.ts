@@ -153,6 +153,9 @@ export interface Frame {
   roster:Unit[] // full scoreboards, hidden opponents have x,z=-1 and no private state
 }
 export interface Session {
+  readonly queued?:Action
+  readonly teamPlay?: import('../net/team-play.ts').TeamPlay
+  readonly honors?: import('../net/team-play.ts').MatchHonors
   readonly practice?: import('./practice.ts').PracticeControl
   setBoost?(enabled:boolean):void
   /** After the first paint, wait for the room's shared opening tick. */

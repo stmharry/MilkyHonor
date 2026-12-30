@@ -24,6 +24,8 @@ export interface Room {
   queue?:QueueMode; matchId?:string; draftRemainingMs?:number; regroup?:true; resultKey?:string
 }
 export interface RoomEvents {
+  nudge?():void
+  kicked?():void
   /** Set only when play() mounts an arena and calls session.loaded after painting. */
   waitForScene?: boolean
   status(message:'connecting'|'open'|'retrying'|'closed'):void
@@ -46,6 +48,7 @@ export interface RoomClient {
   configure(rules:PartyRules):void
   choose(turn:number,hero:HeroId,pick?:PickConfig):void
   swap():void
+  host?(action:'kick'|'transfer'|'shuffle'|'nudge',key?:string):void
   rematch(events:RoomEvents):void
   ready(ready:boolean):void
   start():void
@@ -54,6 +57,7 @@ export interface RoomClient {
 }
 
 export interface LobbyOptions {
+  chime?():void
   friendInvite?: { code: string; mode: Mode }
   inviteCode?: string
   identityReady?: Promise<void>

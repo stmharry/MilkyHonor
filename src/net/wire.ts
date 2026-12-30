@@ -6,6 +6,7 @@ import { augments, compatible, REROLLS, stages, type Augment } from '../sim/augm
 import { shutdownBounty } from '../sim/bounty.ts'
 import { isStickerId } from '../sim/stickers.ts'
 import type { Room } from './api.ts'
+import type { HonorsUpdate, TeamUpdate } from './team-play.ts'
 import type { QueueIssue, QueueMode, QueueReply } from './queue-types.ts'
 
 const kinds = new Set<Kind>([
@@ -26,6 +27,31 @@ export const playerName = (s: unknown) => typeof s === 'string' && !!s.trim() &&
 
 // The host uses a monotonic clock, so intervals can include fractions of a millisecond.
 const duration = (ms: number, max = Number.MAX_SAFE_INTEGER) => Number.isFinite(ms) && ms >= 0 && ms <= max
+
+export function checkMatchUpdate(m: TeamUpdate | HonorsUpdate) {
+  if (!identifier(m.round)) throw Error('Invalid round')
+  if (m.type === 'honors') {
+    const players = m.players
+    if (!Array.isArray(players) || !players.length || players.length > 10 ||
+        !players.every(p => p && identifier(p.id) && serial(p.likes) && p.likes < players.length &&
+          typeof p.liked === 'boolean' && (p.handle === undefined || playerName(p.handle))))
+      throw Error('Invalid honors')
+    const ids = new Set(players.map(p => p.id))
+    if (ids.size !== players.length || ((m.from !== undefined || m.to !== undefined) &&
+        (!ids.has(m.from!) || !ids.has(m.to!) || m.from === m.to))) throw Error('Invalid honor seats')
+    return
+  }
+  const subset = (ids: number[], superset?: number[]) => Array.isArray(ids) && ids.length <= 5 &&
+    new Set(ids).size === ids.length && ids.every(id => identifier(id) && (!superset || superset.includes(id)))
+  if (!subset(m.humans) || !m.humans.length || !subset(m.takeovers, m.humans) ||
+      (m.idle !== undefined && !subset(m.idle, m.takeovers)) ||
+      (m.availableAt !== undefined && !duration(m.availableAt)))
+    throw Error('Invalid team')
+  const v = m.vote
+  if (v !== undefined && (!v || !identifier(v.id) || !duration(v.until) || !serial(v.yes) || !serial(v.no) ||
+      !identifier(v.total) || v.total > m.humans.length || v.yes + v.no > v.total ||
+      (v.mine !== undefined && typeof v.mine !== 'boolean'))) throw Error('Invalid surrender vote')
+}
 const issues = new Set<QueueIssue>(['login', 'cooldown', 'active', 'party', 'full', 'busy', 'declined', 'expired', 'offline'])
 
 export function checkQueueReply(r: QueueReply) {

@@ -164,12 +164,12 @@ test('finished players give one like, with live personalized counts and signed-i
   assert.equal(other.result(bob).liked, false)
   assert.equal(guest.result(bob).likes, 1)
   assert.deepEqual([other.honors.at(-1)?.from, other.honors.at(-1)?.to], [alice, bob])
-  rooms.handle(host, like(bob), 104)
-  rooms.handle(host, like(anon), 105)
+  assert.equal(rooms.handle(host, like(bob), 104), 'invalid')
+  send(host, like(anon), 105)
   send(guest, like(bob), 106)
   for (const peer of [host, other, guest]) {
     assert.equal(peer.result(bob).likes, 2)
-    assert.equal(peer.result(anon).likes, 0)
+    assert.equal(peer.result(anon).likes, 1)
   }
 })
 

@@ -6,6 +6,7 @@ import type {QueueCommand} from './queue-types.ts'
 import {encodeCommand, decodeReply, type Command, type Reply} from './protocol.ts'
 import {watchForeground} from './foreground.ts'
 import {OnlineSession} from './session.ts'
+import {RoundChannel, type TeamUpdate, type HonorsUpdate} from './team-play.ts'
 
 const pingPeriod=2000
 
@@ -31,6 +32,9 @@ export class Client implements RoomClient {
   private seat?:{code:string; token:string}
   private name=''
   private session?:OnlineSession
+  private channel?:RoundChannel
+  private round = 1
+  private initial?:TeamUpdate | HonorsUpdate
   private party?:'settled'|'taken'|'rematching'
   private pingTimer?:ReturnType<typeof setTimeout>
   private foreground?:ReturnType<typeof watchForeground>
@@ -151,6 +155,21 @@ export class Client implements RoomClient {
 
   private receive(reply:Reply,receivedAtMs:number) {
     switch (reply.type) {
+      case 'kicked':
+        if (this.seat && !this.session) {
+          this.seat=undefined
+          this.shutdown()
+          this.events.kicked?.()
+        }
+        return
+      case 'nudge':
+        if (this.seat && !this.session) this.events.nudge?.()
+        return
+      case 'team': case 'honors':
+        if (!this.seat || this.party==='taken' || this.party==='rematching') return
+        if (this.channel) this.channel.update(reply)
+        else if (this.round===reply.round) this.initial=reply
+        return
       case 'hello': this.checkBuild?.('hello'); return
       case 'alive': return
       case 'queue:party': case 'queue:status': case 'queue:found': case 'queue:error': case 'queue:cancelled':
@@ -180,6 +199,7 @@ export class Client implements RoomClient {
         this.lineup=!this.session && reply.room.phase==='match' ? reply.room.members : undefined
         if (reply.token) this.seat={code:reply.room.code,token:reply.token}
         const member=Array.isArray(reply.room.members) ? reply.room.members.find(m=>m?.key===reply.key) : undefined
+        if (!this.session) this.round=(reply.room.round ?? 1)-(member?.pending ? 1 : 0)
         if (member) this.name=member.name
         const resumed=!!this.retry
         if (resumed) {
@@ -230,6 +250,14 @@ export class Client implements RoomClient {
             this.lineup=undefined
           }
           if (!this.session.externalRoom) this.session.resultKey=this.resultKey
+          const current=this.session
+          this.channel=new RoundChannel(current,this.round,cmd=>{
+            if (this.session===current && !this.retry) this.send(cmd)
+          })
+          current.teamPlay=this.channel
+          current.honors=this.channel
+          if (this.initial) this.channel.update(this.initial)
+          this.initial=undefined
           const round=this.warmup
           if (round && reply.frame.tick===0) this.session.syncOpening(()=>{
             if (!this.retry) this.send({type:'loaded',round})
@@ -265,6 +293,7 @@ export class Client implements RoomClient {
       if (this.session!==session || !this.seat || this.party!=='settled') return
       session.detach()
       this.session=undefined
+      this.channel=undefined
       this.party='taken'
       return {client:this,url:this.url,code:this.seat.code,name:this.name,mode}
     }
@@ -337,6 +366,11 @@ export class Client implements RoomClient {
   configure(rules:PartyRules) { this.send({type:'rules',rules}) }
   choose(turn:number,hero:HeroId,pick?:PickConfig) { this.send({type:'draft',turn,hero,pick}) }
   swap() { this.send({type:'swap'}) }
+  host(type:'kick'|'transfer'|'shuffle'|'nudge',key?:string) {
+    if (type==='kick' || type==='transfer') {
+      if (key) this.send({type,key})
+    } else this.send({type})
+  }
   ready(ready:boolean) { this.send({type:'ready',ready,warmup:this.warmup ? true : undefined}) }
   start() { this.send({type:'start',warmup:this.warmup ? true : undefined}) }
 
@@ -349,6 +383,8 @@ export class Client implements RoomClient {
     this.matchId=undefined
     this.lineup=undefined
     this.resultKey=undefined
+    this.channel=undefined
+    this.initial=undefined
     this.resuming=false
     this.party=undefined
     this.name=''
