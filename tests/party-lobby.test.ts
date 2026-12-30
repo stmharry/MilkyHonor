@@ -133,6 +133,7 @@ function returning(t: TestContext) {
     for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key)
   })
   t.mock.method(Lobby.prototype as unknown as { render(): void }, 'render', () => {})
+  t.mock.method(Lobby.prototype as unknown as { discover(): Promise<void> }, 'discover', async () => {})
   let events!: RoomEvents
   const calls: string[] = []
   const client: RoomClient = {
@@ -167,7 +168,6 @@ function returning(t: TestContext) {
   const lobby = new Lobby(stub as unknown as HTMLElement, {
     returning: { client, code: '0123', mode: 'classic', name: '春', url: 'wss://room.invalid/ws' },
     lang: 'tw',
-    name: 'old',
     hero: 'frog',
     portrait: () => '',
     toast() {},
@@ -191,13 +191,13 @@ test('rematch retains the existing socket and seat through resume and the next m
   assert.deepEqual(calls, ['play'])
 })
 
-test('a failed return restores the join screen with the correct destination and name', (t) => {
+test('a failed return retains the code but discards the previous socket destination and seat name', (t) => {
   const { lobby, events, calls } = returning(t)
   events.error('expired')
   assert.equal(lobby['room'], undefined)
   assert.equal(lobby['retry'], 'join')
-  assert.equal(lobby['address'], 'wss://room.invalid/ws')
+  assert.equal(lobby['page'].origin, 'https://game.invalid')
   assert.equal(lobby['code'], '0123')
-  assert.equal(lobby['name'], '春')
+  assert.equal(lobby['playerName'](), '奶蛙')
   assert.deepEqual(calls, ['dispose'])
 })

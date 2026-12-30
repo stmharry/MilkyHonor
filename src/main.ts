@@ -4,7 +4,7 @@ import { tr, tx } from './i18n.ts'
 import { InstallOffer } from './install-offer.ts'
 import { downloading, loadingProgress, type Loading, type Route } from './loading.ts'
 import type { Meta } from './meta/index.ts'
-import type { LobbyEntry, LobbyOptions, PartyReturn, RoomSetup } from './net/api.ts'
+import type { LobbyOptions, PartyReturn, RoomSetup } from './net/api.ts'
 import type { QueueMode } from './net/queue-types.ts'
 import { offline, type UpdateNotice } from './offline.ts'
 import { prefs } from './prefs.ts'
@@ -186,6 +186,7 @@ function start() {
   let match: ReturnType<typeof import('./match.ts').mountMatch> | undefined
   let lobby: Lobby | undefined
   let queue: Matchmaking | undefined
+  let accountReady: Promise<void> | undefined
   let refreshSeat: (() => void) | undefined
   let queueRequest = 0
   let cast: Broadcast | undefined
@@ -343,7 +344,7 @@ function start() {
           cancelQueue()
           launch(undefined, options, undefined, 'practice')
         },
-        rooms: (setup, entry) => rooms(undefined, setup, entry),
+        rooms: (setup) => rooms(undefined, setup),
         checkBuild: updates.check,
         spectate: () => spectate(false),
         draft,
@@ -366,11 +367,11 @@ function start() {
         } else {
           cancelQueue()
           void enter('lobby', import('./ui/lobby.ts'), ({ Lobby }) =>
-            mountRoom(Lobby, undefined, undefined, undefined, undefined, offer))
+            mountRoom(Lobby, { friendInvite: offer }))
         }
       }, toast)
       startSocial()
-      const accountReady = meta.startAccount(result)
+      accountReady = Promise.resolve(meta.startAccount(result))
       refreshSeat = meta.observeSeat((active) => home?.reconnect(active))
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden && document.body.dataset.page === 'home') refreshSeat?.()
@@ -378,14 +379,14 @@ function start() {
       home.offline = offlineReady
       if (room) {
         meta.lang = prefs.lang
-        mountRoom(room.Lobby, undefined, undefined, undefined, invite?.page)
+        mountRoom(room.Lobby, { inviteCode: invite?.code })
       } else {
         home.draw()
         const party = invite?.party ?? (rankedCode ? 'ranked' : undefined)
         if (party) {
           // Wait for the session check before offering an existing player guest controls.
           const request = queueRequest
-          void Promise.resolve(accountReady).then(() => {
+          void accountReady.then(() => {
             if (request !== queueRequest || document.body.dataset.page !== 'home') return
             void findMatch(party, true, false, { inviteCode: invite?.code ?? rankedCode })
           })
@@ -402,13 +403,13 @@ function start() {
     showMenu(true)
   }
 
-  function showMenu(hub: boolean, entry?: LobbyEntry) {
+  function showMenu(hub: boolean, create = false) {
     transition++
     cleanup()
     updates.playing(false)
     sound.play(false)
     if (!home) return players()
-    if (hub) home.hub(entry)
+    if (hub) home.hub(create)
     else {
       home.draw()
       refreshSeat?.()
@@ -456,7 +457,7 @@ function start() {
           splash()
           for (const el of document.querySelectorAll<HTMLDialogElement>('dialog[open]:not(.rotate-view)')) el.close()
           updates.playing(true)
-          mountRoom(Lobby, returning)
+          mountRoom(Lobby, { returning })
         },
       })
       queue.open(mode, party, resume, launch)
@@ -500,32 +501,32 @@ function start() {
       )
     })
   }
-  function rooms(returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry) {
+  function rooms(returning?: PartyReturn, setup?: RoomSetup) {
     if (milestone < 5) return
     cancelQueue()
     void enter(
       'lobby',
       import('./ui/lobby.ts'),
-      ({ Lobby }) => mountRoom(Lobby, returning, setup, entry),
+      ({ Lobby }) => mountRoom(Lobby, { returning, setup }),
       () => returning?.client.dispose(),
     )
   }
-  function mountRoom(Room: typeof Lobby, returning?: PartyReturn, setup?: RoomSetup, entry?: LobbyEntry, invitePage?: URL, friendInvite?: LobbyOptions['friendInvite']) {
+  function mountRoom(
+    Room: typeof Lobby,
+    launchRoom: Pick<LobbyOptions, 'returning' | 'setup' | 'inviteCode' | 'friendInvite'>,
+  ) {
+    const { returning } = launchRoom
     const fromHub = !returning?.matched && home?.inHub
     change('lobby')
     sound.play(false)
     lobby = new Room(panels, {
-      invitePage,
-      friendInvite,
-      returning,
-      setup,
-      entry,
-      battlefields: (form) => showMenu(true, form),
+      ...launchRoom,
+      identityReady: accountReady,
+      battlefields: () => showMenu(true, true),
       checkBuild: updates.check,
       playing: updates.playing,
       voice: (hero) => sound.heroes.select(hero),
       lang: prefs.lang,
-      name: prefs.name,
       hero: prefs.hero,
       portrait,
       toast,

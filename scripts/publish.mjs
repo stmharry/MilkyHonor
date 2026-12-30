@@ -87,16 +87,27 @@ for (const [path, size, purpose] of expectedIcons) {
     throw Error('Expected a full-bleed opaque PNG for ' + path)
 }
 const tag = 'v' + version
+const withMain = process.argv.includes('--with-main')
 const remote = git('ls-remote', 'origin', 'refs/heads/main', 'refs/heads/gh-pages', 'refs/tags/' + tag)
-if (!remote.includes(main + '\trefs/heads/main')) throw Error('Push main first')
+const publishedMain = remote.split('\n').find((line) => line.endsWith('\trefs/heads/main'))?.split('\t')[0]
+if (!publishedMain) throw Error('Missing origin/main')
+if (publishedMain !== main) {
+  if (!withMain) throw Error('Push main first or publish with --with-main')
+  // An unpublished release must extend the checked remote tip. The push
+  // below is also fast-forward only, so a concurrent release fails as a unit.
+  git('merge-base', '--is-ancestor', publishedMain, main)
+}
 if (remote.includes('refs/tags/' + tag)) throw Error('Already released ' + version)
 const pages = remote
   .split('\n')
   .find((l) => l.endsWith('refs/heads/gh-pages'))
   ?.split('\t')[0]
 if (pages) git('fetch', '--quiet', 'origin', 'gh-pages')
-if (git('tag', '-l', tag) && git('rev-list', '-n', '1', tag) !== main)
-  throw Error('Existing local tag for another commit')
+if (
+  git('tag', '-l', tag) &&
+  (git('cat-file', '-t', 'refs/tags/' + tag) !== 'tag' || git('rev-list', '-n', '1', tag) !== main)
+)
+  throw Error('Existing tag must be an annotated tag for the release commit')
 const scratch = mkdtempSync(join(tmpdir(), 'milky-honor-release-'))
 try {
   const env = {
@@ -116,7 +127,9 @@ try {
     'Publish 奶蛙榮耀 ' + tag + ' · ' + main.slice(0, 10),
   )
   if (!git('tag', '-l', tag)) git('tag', '-a', tag, main, '-m', '奶蛙榮耀 ' + tag)
-  git('push', '--atomic', 'origin', commit + ':refs/heads/gh-pages', 'refs/tags/' + tag)
+  const refs = [commit + ':refs/heads/gh-pages', 'refs/tags/' + tag]
+  if (withMain) refs.unshift(main + ':refs/heads/main')
+  git('push', '--atomic', 'origin', ...refs)
   console.log('Published', tag, 'on gh-pages', commit, 'from main', main)
 } finally {
   rmSync(scratch, { recursive: true, force: true })

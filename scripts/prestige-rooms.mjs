@@ -124,7 +124,10 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang) {
 
   await resize(...landscape)
   await page.evaluate((lang) => {
-    localStorage.setItem('milky-honor.preferences.1', JSON.stringify({ lang, muted: true, mode: 'classic' }))
+    localStorage.setItem(
+      'milky-honor.preferences.1',
+      JSON.stringify({ lang, muted: true, mode: 'classic', name: 'TableGuest' }),
+    )
   }, lang)
   await page.goto(site)
   await ready()
@@ -134,15 +137,21 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang) {
   assert.match(code, /^\d{4}$/)
   assert.equal(await find('.ml-lobby').getAttribute('lang'), locales[lang])
   assert.equal((await find('.ml-title').textContent()).trim(), tr(lang, words.joinRoom))
-  const player = find('.ml-player input')
+  const player = find('.ml-player bdi[data-room-name]')
   const pin = find('.ml-join input')
+  assert.equal(await find('.ml-entry :is(.ml-network, .ml-switch, [contenteditable], textarea, select)').count(), 0)
+  assert.equal(await find('.ml-entry input').count(), 1)
+  assert.equal(await player.innerText(), 'TableGuest')
+  assert.equal(await find('.ml-local-info bdi.ml-local').innerText(), new URL(site).host)
+  assert.equal(await find('#ml-voice-notice').innerText(), tr(lang, words.voiceNotice))
+  assert(await pin.isEditable())
   assert.equal(await pin.getAttribute('aria-label'), tr(lang, words.code))
   assert.equal(await pin.getAttribute('inputmode'), 'numeric')
-  await player.fill('TableGuest')
+  assert.equal(await pin.getAttribute('maxlength'), '4')
   await pin.fill(code)
   await pin.blur()
-  await capture('join', '.ml-join button', '.ml-entry .ml-back', '.ml-player input', '.ml-join input')
-  assert.equal(await player.inputValue(), 'TableGuest')
+  await capture('join', '.ml-join button', '.ml-entry .ml-back', '.ml-to-hub', '.ml-join input')
+  assert.equal(await player.innerText(), 'TableGuest')
   assert.equal(await pin.inputValue(), code)
   await tap('.ml-join button')
 

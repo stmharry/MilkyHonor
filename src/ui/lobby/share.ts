@@ -1,6 +1,6 @@
 import { tx } from '../../i18n.ts'
 import type { Lang } from '../../sim/types.ts'
-import { inviteLink, roomCode, suppliedServer, type Lan } from './address.ts'
+import { inviteLink, roomCode, type Lan } from './address.ts'
 
 type Party = 'ranked' | 'aram'
 
@@ -28,42 +28,38 @@ export function returningParty(login?: string): string | undefined {
 export function takeJoin(
   page: URL,
   history: Pick<History, 'state' | 'replaceState'>,
-): { code: string; party?: Party; page: URL } | undefined {
+): { code: string; party?: Party } | undefined {
   const query = page.searchParams
   const codes = query.getAll('join')
-  if (!codes.length) return
+  const tv = query.get('spectate') === '1'
+  if (!codes.length && (tv || !query.has('server'))) return
 
   const clean = new URL(page.href)
-  for (const key of ['join', 'party', 'room', 'server']) clean.searchParams.delete(key)
+  // Direct QR and TV links use the room parameter on the page itself.
+  if (!tv) clean.searchParams.delete('server')
+  if (codes.length) {
+    clean.searchParams.delete('join')
+    clean.searchParams.delete('party')
+    if (!tv) clean.searchParams.delete('room')
+  }
   history.replaceState(history.state, '', clean.href)
 
   const [code] = codes
   if (codes.length !== 1 || !roomCode(code) || query.has('room') || query.getAll('spectate').includes('1')) return
   const party = query.get('party')
   if (query.getAll('party').length > 1 || (party !== null && party !== 'ranked' && party !== 'aram')) return
-  const server = query.get('server')
-  if (server !== null && (party || !suppliedServer(page))) return
-
-  // The lobby uses the presence of an explicit server to require host confirmation.
-  const entry = new URL(clean.href)
-  entry.username = entry.password = ''
-  entry.searchParams.set('room', code)
-  if (server !== null) entry.searchParams.set('server', server)
-  return party ? { code, party, page: entry } : { code, page: entry }
+  return party ? { code, party } : { code }
 }
 
-export function joinLink(page: URL, code: string, server: string | null, lan?: Lan): string {
-  if (!roomCode(code)) throw Error('code')
-  if (!['http:', 'https:'].includes(page.protocol)) throw Error('address')
-  const url = new URL(inviteLink(page, code, server, lan))
-  url.username = url.password = ''
-  url.search = url.search.replace(/^\?room=/, '?join=')
+export function joinLink(page: URL, code: string, lan?: Lan): string {
+  const url = new URL(inviteLink(page, code, lan))
+  url.search = '?join=' + code
   return url.href
 }
 
 export function partyLink(page: URL, code: string, mode: Party, lan?: Lan): string {
   if (mode !== 'ranked' && mode !== 'aram') throw Error('party')
-  const url = new URL(joinLink(page, code, null, lan))
+  const url = new URL(joinLink(page, code, lan))
   url.searchParams.set('party', mode)
   return url.href
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { isAbsolute } from 'node:path'
 import { createGameServer } from '../server/index.ts'
 import { MatchHistory } from '../server/history.ts'
-import { hostRoom, openHub } from './match-hub.mjs'
+import { hostRoom, openHub, seedGuestName } from './match-hub.mjs'
 import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 
@@ -133,7 +133,8 @@ await playTest(
       watch(guest)
       await guest.addInitScript(interceptSharing)
       await guest.addInitScript((lang) => {
-        localStorage.setItem('milky-honor.preferences.1', JSON.stringify({ lang, muted: true }))
+        const key = 'milky-honor.preferences.1'
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ lang, muted: true }))
         window.connections = []
         window.WebSocket = class extends WebSocket {
           constructor(...args) {
@@ -158,21 +159,24 @@ await playTest(
       await guest.locator('body[data-page=home] #menu [data-act=rooms]').waitFor()
       assert.equal(await guest.locator('.ml-lobby, .rq-hub[open]').count(), 0)
 
-      // A saved alias must never go to an explicit server until the guest confirms.
-      await guest.evaluate(() => localStorage.setItem('honor-of-milky.nickname', 'InviteGuest'))
+      // Even with a saved alias, wait for Join and ignore legacy destinations.
+      await guest.evaluate(seedGuestName, 'InviteGuest')
       await launch(roomQuery, '.ml-join button:enabled')
       assert.equal(await guest.locator('.ml-join input').inputValue(), room)
+      assert.equal(await guest.locator('[data-room-name]').innerText(), 'InviteGuest')
       assert.deepEqual(await guest.evaluate(() => window.connections), [])
-      const server = 'ws://' + new URL(site).host + '/ws'
-      await launch('play.html' + roomQuery + '&server=' + encodeURIComponent(server), '.ml-join button:enabled')
-      assert.equal(await guest.locator('.ml-player input').inputValue(), 'InviteGuest')
-      assert.equal(await guest.locator('input[inputmode=url]').inputValue(), server)
+      const host = new URL(site).host
+      const legacy = '&server=' + encodeURIComponent('ws://' + host + '/legacy')
+      await launch('play.html' + roomQuery + legacy, '.ml-join button:enabled')
+      assert.equal(await guest.locator('[data-room-name]').innerText(), 'InviteGuest')
+      assert.equal(await guest.locator('.ml-local').innerText(), host)
+      assert.equal(await guest.locator('.ml-settings input').count(), 0)
       assert.equal(await guest.locator('.ml-join input').inputValue(), room)
       await capture('confirm', guest)
       assert.deepEqual(await guest.evaluate(() => window.connections), [])
       await press('.ml-join button')
       assert.equal(await guest.locator('.ml-code b').innerText(), room)
-      assert.deepEqual(await guest.evaluate(() => window.connections), [server])
+      assert.deepEqual(await guest.evaluate(() => window.connections), ['ws://' + host + '/ws'])
       await page.locator('.ml-seat-info bdi', { hasText: 'InviteGuest' }).waitFor()
       await checkDuelNames(page)
       await press('.ml-head .ml-back')
@@ -203,7 +207,7 @@ await playTest(
       await page.locator('.rq-roster bdi').nth(1).waitFor()
       await press('[data-queue-leave]')
 
-      await launch('?join=0042&party=ranked', '.rq-hub[data-guest] [data-queue-practice]')
+      await launch('?join=0042&party=ranked' + legacy + '&server=invalid', '.rq-hub[data-guest] [data-queue-practice]')
       await capture('ranked-guest', guest)
     } finally {
       await context.close()

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { openHub } from './match-hub.mjs'
+import { openHub, seedGuestName, setGuestName } from './match-hub.mjs'
 import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
 
@@ -9,9 +9,8 @@ const size = [852, 393]
 const create = '.launch[data-act=create]'
 const creating = '.ml-connecting[data-transition=creating]'
 
-// Install before the first create tap, or before the invited page starts up.
-function observeTransition(alias) {
-  localStorage.setItem('honor-of-milky.nickname', alias)
+// Install immediately before creating or tapping a discovered room.
+function observeTransition() {
   const manual = '.ml-setup, .ml-join, input[inputmode=numeric][placeholder="0000"]'
   window.manualForm = null
   new MutationObserver((records) => {
@@ -68,9 +67,10 @@ await playTest(
   'room-transition',
   async ({ page, site, tap, shot, newContext, watch, ready }) => {
     await setHomeLanguage(page, 'en')
+    await setGuestName(page, 'TableHost')
     await openHub(page, 'duel')
     await setPlayMode(page, 'custom')
-    await page.evaluate(observeTransition, 'TableHost')
+    await page.evaluate(observeTransition)
     const start = async () => {
       await tap(create)
       await checkTransition(page, creating)
@@ -94,9 +94,18 @@ await playTest(
       const guest = await context.newPage()
       guest.setDefaultTimeout(18000)
       watch(guest)
-      await guest.addInitScript(observeTransition, 'TableGuest')
+      await guest.addInitScript(seedGuestName, 'TableGuest')
+      const sockets = []
+      guest.on('websocket', (socket) => sockets.push(socket.url()))
       await guest.goto(site + '?room=' + code)
       await ready(guest)
+      assert.equal(await guest.locator('.ml-join input').inputValue(), code)
+      assert.equal(await guest.locator('[data-room-name]').innerText(), 'TableGuest')
+      const shortcut = guest.locator(`.ml-shortcut[data-room="${code}"]`)
+      await shortcut.waitFor()
+      assert.deepEqual(sockets, [])
+      await guest.evaluate(observeTransition)
+      await shortcut.tap()
       await checkTransition(guest, '.ml-connecting')
       assert.equal(await enterRoom(guest, 'TableGuest'), code)
       await page.locator('.ml-seat-info bdi', { hasText: 'TableGuest' }).waitFor()
@@ -105,4 +114,5 @@ await playTest(
     }
   },
   size,
+  process.env.MOBILE_WEBKIT === '1',
 )

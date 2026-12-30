@@ -12,7 +12,7 @@ export function roomCode(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}$/.test(value)
 }
 
-/** An invalid explicit destination leaves a blank field. Never substitute another host. */
+/** TV only. An invalid explicit destination leaves the confirmation field blank. */
 export function suppliedServer(page: URL): string | undefined {
   const values = page.searchParams.getAll('server')
   if (!values.length) return undefined
@@ -24,13 +24,9 @@ export function suppliedServer(page: URL): string | undefined {
   }
 }
 
-export function lobbyEntry(page: URL, savedServer: string) {
-  const query = page.searchParams
-  const room = query.get('room')
-  const pages = isPages(page)
-  // A scanned invite identifies its own server. Only Pages needs a separate host.
-  const address = suppliedServer(page) ?? (room !== null && !pages ? '' : savedServer)
-  return { code: roomCode(room) ? room : '', address, custom: pages || query.has('server') || !!address }
+export function lobbyEntry(page: URL) {
+  const rooms = page.searchParams.getAll('room')
+  return { code: rooms.length === 1 && roomCode(rooms[0]) ? rooms[0] : '' }
 }
 
 export function nickname(value: unknown) {
@@ -45,7 +41,7 @@ export function nickname(value: unknown) {
   return name
 }
 
-/** null means the game server that served this page. Custom hosts may omit the scheme. */
+/** TV only. null selects the serving host. Custom hosts may omit the scheme. */
 export function endpoint(page: URL, address: string | null): string {
   const secure = page.protocol === 'https:' || isPages(page)
   const scheme = secure ? 'wss:' : 'ws:'
@@ -149,13 +145,13 @@ export function lanHost(page: URL, lan?: Lan) {
     return lan.host
 }
 
-export function inviteLink(page: URL, code: string, server: string | null, lan?: Lan) {
-  const host = server === null ? lanHost(page, lan) : undefined
-  if (host && roomCode(code)) return `http://${host}/?room=${code}`
-  const url = new URL(page.href)
+export function inviteLink(page: URL, code: string, lan?: Lan) {
+  if (!roomCode(code)) throw Error('code')
+  if (!['http:', 'https:'].includes(page.protocol)) throw Error('address')
+  const host = lanHost(page, lan)
+  const url = new URL(host ? `http://${host}/` : page.href)
+  url.username = url.password = ''
   url.hash = ''
-  url.search = ''
-  url.searchParams.set('room', code)
-  if (server !== null) url.searchParams.set('server', endpoint(page, server))
+  url.search = '?room=' + code
   return url.href
 }

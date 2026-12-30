@@ -52,21 +52,18 @@ export interface RoomClient {
   leave():void
   dispose():void
 }
-// A hand-off from the join form is transient. Only a successful connection
-// may save a player name and server, and new remote addresses need confirmation.
-export type LobbyEntry = { name?: string; address: string | null }
 
 export interface LobbyOptions {
   friendInvite?: { code: string; mode: Mode }
-  invitePage?: URL
-  entry?: LobbyEntry
+  inviteCode?: string
+  identityReady?: Promise<void>
   setup?: RoomSetup
-  battlefields: (entry: LobbyEntry) => void
+  battlefields: () => void
   checkBuild?: CheckBuild
   playing?:(active:boolean)=>void
   returning?:PartyReturn
   matched?:(mode:QueueMode,id:string)=>void
-  lang:Lang; hero:HeroId; name:string; portrait:(id:HeroId)=>string
+  lang:Lang; hero:HeroId; portrait:(id:HeroId)=>string
   voice?:(id:HeroId)=>void
   prep:(id:HeroId,mode:Mode,done:()=>void,lane?:Lane)=>void
   quickLook?:(id:HeroId,done:()=>void)=>void

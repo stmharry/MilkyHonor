@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.16.1 · 2026-12-30
+
+- 「加入房間」只需輸入四位房號或點選開放房間。網頁版會自動連上官方伺服器，邀請連結只會帶入房號。
+- 建房與加入共用帳號暱稱。訪客使用設定中的暱稱，留白時顯示英雄名。
+- Enter four digits or tap an open room. Pages connects to the official server automatically. An invitation fills in the code and waits for you to join.
+- Creating and joining use your account nickname. Guests use the name in Settings or their hero’s name if blank.
+- “加入房间”只需输入四位房号或点选开放房间。网页版会自动连接官方服务器，邀请链接只会填入房号。
+- 创建和加入房间共用账号昵称。游客使用设置中的昵称，留空时显示英雄名。
+
 ## 2.16.0 · 2026-12-30
 
 - 大廳新增「好友與禮物」。輸入完整暱稱或在賽後加隊友，互加後就能查看段位、上線狀態，邀請好友加入房間或組隊。

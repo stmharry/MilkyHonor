@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { lobbyEntry } from '../src/ui/lobby/address.ts'
+import { lobbyEntry, suppliedServer } from '../src/ui/lobby/address.ts'
 import { joinLink, partyLink, rememberParty, returningParty, shareInvite, takeJoin } from '../src/ui/lobby/share.ts'
 
 const pages = 'https://www.stmharry.io/MilkyHonor/'
@@ -20,7 +20,7 @@ function consume(href: string) {
   }
   const invite = takeJoin(page, history)
   assert.equal(page.href, original)
-  assert.equal(changes.length, page.searchParams.has('join') ? 1 : 0)
+  assert.ok(changes.length <= 1)
   const [visible] = changes
   if (visible) {
     assert.equal(takeJoin(visible, history), undefined)
@@ -29,26 +29,41 @@ function consume(href: string) {
   return { invite, visible }
 }
 
-test('room invites consume just the launch parameters and retain explicit host confirmation', () => {
-  const { invite, visible } = consume(pages + '?v=2&join=0042&server=Host.Test&tag=a&tag=b#menu')
-  assert.equal(visible.href, pages + '?v=2&tag=a&tag=b#menu')
-  assert.ok(invite)
-  assert.equal(invite.code, '0042')
-  assert.equal(invite.party, undefined)
-  assert.equal(invite.page.searchParams.has('join'), false)
-  assert.equal(invite.page.searchParams.get('server'), 'Host.Test')
-  assert.deepEqual(lobbyEntry(invite.page, 'wss://host.test/ws'), {
-    code: '0042', address: 'wss://host.test/ws', custom: true,
-  })
-  const local = consume(game + '?join=0000').invite
-  assert.ok(local)
-  assert.deepEqual(lobbyEntry(local.page, 'wss://old.test/ws'), { code: '0000', address: '', custom: false })
+test('player links discard every server parameter while retaining unrelated page data', () => {
+  for (const server of [
+    'server=Host.Test', 'server=', 'server=one.test&server=two.test',
+    'server=ws://bad.test', 'server=wss://user:pass@host.test',
+  ]) {
+    const plain = consume(game + '?party=aram&' + server + '&lang=en#menu')
+    assert.equal(plain.invite, undefined)
+    assert.equal(plain.visible.href, game + '?party=aram&lang=en#menu')
+
+    const direct = consume(game + '?room=0000&' + server + '&lang=en#menu')
+    assert.equal(direct.invite, undefined)
+    assert.equal(direct.visible.href, game + '?room=0000&lang=en#menu')
+    assert.deepEqual(lobbyEntry(direct.visible), { code: '0000' })
+
+    for (const party of [undefined, 'aram', 'ranked']) {
+      const mode = party ? '&party=' + party : ''
+      const { invite, visible } = consume(pages + '?v=2&join=0042' + mode + '&' + server + '&tag=a&tag=b#menu')
+      assert.equal(visible.href, pages + '?v=2&tag=a&tag=b#menu')
+      assert.ok(invite)
+      assert.equal(invite.code, '0042')
+      assert.equal(invite.party, party)
+      assert.deepEqual(invite, party ? { code: '0042', party } : { code: '0042' })
+    }
+  }
 })
 
-test('legacy room links, spectator links and unrelated parameters alone leave history intact', () => {
-  for (const query of ['', '?room=0042&server=room.test', '?room=1234&spectate=1', '?party=aram']) {
+test('plain pages, direct QR codes and spectator links retain their own routing parameters', () => {
+  for (const query of ['', '?room=0042', '?room=1234&spectate=1', '?party=aram', '?spectate=1&server=tv.test']) {
     assert.deepEqual(consume(game + query), { invite: undefined, visible: undefined })
   }
+  const tv = game + '?spectate=1&room=1234&server=tv.test'
+  const { invite, visible } = consume(tv + '&join=0042&party=aram')
+  assert.equal(invite, undefined)
+  assert.equal(visible.href, tv)
+  assert.equal(suppliedServer(visible), 'wss://tv.test/ws')
 })
 
 test('malformed, repeated or conflicting invitations never launch, even on refresh', () => {
@@ -56,9 +71,7 @@ test('malformed, repeated or conflicting invitations never launch, even on refre
     'join=', 'join=123', 'join=12345', 'join=12e3', 'join=%201234', 'join=1234%0A',
     'join=１２３４', 'join=1234&join=1234', 'join=1234&room=0042', 'join=1234&room=',
     'join=1234&party=', 'join=1234&party=Ranked', 'join=1234&party=ranked&party=ranked',
-    'join=1234&party=aram&server=host.test', 'join=1234&party=ranked&server=',
-    'join=1234&server=one.test&server=two.test', 'join=1234&server=ws://bad.test',
-    'join=1234&server=wss://user:pass@host.test', 'join=1234&server=',
+    'join=123&server=one.test&server=two.test', 'join=1234&room=0042&server=host.test',
   ]) {
     const { invite, visible } = consume(game + '?lang=en&' + params + '#menu')
     assert.equal(invite, undefined, params)
@@ -71,19 +84,19 @@ test('malformed, repeated or conflicting invitations never launch, even on refre
   assert.equal(consume(game + '?spectate=0&join=0042').invite?.code, '0042')
 })
 
-test('room links use the LAN address or original launch path and include only the chosen server', () => {
+test('room links use the LAN address or original launch path without server overrides', () => {
   const lan = { host: '192.168.0.4:7865', rooms: [] }
   const page = new URL('http://localhost:7865/?server=old.test#menu')
-  assert.equal(joinLink(page, '0042', null, lan), 'http://192.168.0.4:7865/?join=0042')
-  assert.equal(joinLink(new URL(game), '0042', null, lan), game + '?join=0042')
+  assert.equal(joinLink(page, '0042', lan), 'http://192.168.0.4:7865/?join=0042')
+  assert.equal(joinLink(new URL(game), '0042', lan), game + '?join=0042')
   const secure = new URL(pages + '?room=9999&auth=secret#menu')
   secure.username = 'user'
   secure.password = 'pass'
   const original = secure.href
-  const link = joinLink(secure, '0042', 'host.test/group/ws', lan)
-  assert.equal(link, pages + '?join=0042&server=wss%3A%2F%2Fhost.test%2Fgroup%2Fws')
+  const link = joinLink(secure, '0042', lan)
+  assert.equal(link, pages + '?join=0042')
   assert.equal(secure.href, original)
-  assert.equal(consume(link).invite?.page.searchParams.get('server'), 'wss://host.test/group/ws')
+  assert.deepEqual(consume(link).invite, { code: '0042' })
 })
 
 test('ranked and ARAM party links round trip at the same launch path without private page data', () => {
@@ -102,7 +115,6 @@ test('ranked and ARAM party links round trip at the same launch path without pri
       assert.equal(visible.href, base)
       assert.equal(invite?.code, '0012')
       assert.equal(invite?.party, party)
-      assert.equal(invite?.page.href, base + '?room=0012')
     }
   }
 })
@@ -110,12 +122,11 @@ test('ranked and ARAM party links round trip at the same launch path without pri
 test('link builders reject invalid codes, destinations and party modes', () => {
   const page = new URL(game)
   for (const code of ['123', '12345', '４２１０', ' 0123', '0123\n', '0000&server=x']) {
-    assert.throws(() => joinLink(page, code, null))
+    assert.throws(() => joinLink(page, code))
     assert.throws(() => partyLink(page, code, 'aram'))
   }
   assert.throws(() => partyLink(page, '0123', 'classic' as 'aram'))
-  assert.throws(() => joinLink(page, '1234', 'wss://user:secret@host.test'))
-  assert.throws(() => joinLink(page, '1234', 'host.test?token=secret'))
+  assert.throws(() => joinLink(new URL('file:///play.html'), '1234'))
   assert.throws(() => partyLink(new URL('file:///play.html'), '1234', 'ranked'))
 })
 

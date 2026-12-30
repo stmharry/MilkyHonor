@@ -211,6 +211,13 @@ for (const mouse of [false, true]) {
         await tap(preferences + ' ' + area + ' [data-dismiss]')
         await page.locator(preferences).waitFor({ state: 'hidden' })
       }
+      const roomName = async (expected) => {
+        await tap('#menu [data-act=rooms]')
+        assert.equal(await page.locator('.ml-player bdi[data-room-name]').innerText(), expected)
+        assert.equal(await page.locator('.ml-player :is(input, [data-room-claim])').count(), 0)
+        await tap('.ml-entry .ml-back')
+        await page.locator(settings).waitFor()
+      }
 
       await page.evaluate(([key, save]) => localStorage.setItem(key, JSON.stringify(save)), [SAVE_KEY, guest])
       await boot()
@@ -299,9 +306,7 @@ for (const mouse of [false, true]) {
       await field.blur()
       await tap(panel + ' [data-handle-confirm]:enabled')
       await page.waitForFunction(
-        () =>
-          JSON.parse(localStorage.getItem('milky-honor.preferences.1'))?.name === 'Mint Leaf' &&
-          localStorage.getItem('honor-of-milky.nickname') === 'Mint Leaf',
+        () => JSON.parse(localStorage.getItem('milky-honor.preferences.1'))?.name === 'Mint Leaf',
       )
 
       await page.locator(settings + '[data-phase=synced]').waitFor()
@@ -335,6 +340,7 @@ for (const mouse of [false, true]) {
       await page.waitForFunction(() => document.querySelector('#menu .funds')?.textContent.trim() === '580')
       await accountPane('synced')
       await close()
+      await roomName('Mint Leaf')
       await page.locator('[data-install-banner]').waitFor()
       assert.match(await page.locator('#menu .rank-level').innerText(), /1★/)
       await tap('#menu [data-act=draft]')
@@ -369,6 +375,7 @@ for (const mouse of [false, true]) {
       assert.deepEqual(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY), guest)
       assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('x'.repeat(43))), false)
       await close()
+      await roomName(guestName)
       assert(await page.locator('#menu .funds').isHidden())
       const privacy = await page.goto(site + 'privacy')
       assert.equal(privacy.status(), 200)

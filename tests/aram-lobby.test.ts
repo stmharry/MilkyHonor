@@ -140,9 +140,9 @@ function returning(t: TestContext) {
   }
   // Render the room panel in isolation to inspect its button handlers.
   t.mock.method(Lobby.prototype as unknown as { render(): void }, 'render', () => {})
+  t.mock.method(Lobby.prototype as unknown as { discover(): Promise<void> }, 'discover', async () => {})
   const lobby = new Lobby(new Control() as unknown as HTMLElement, {
     returning: { client, code: '0012', mode: 'aram', name: '夏', url: 'wss://room.invalid/ws' },
-    name: '夏',
     hero: 'dog',
     lang: 'tw',
     loadout(hero, mode) {

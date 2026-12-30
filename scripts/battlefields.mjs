@@ -5,7 +5,7 @@ import { Profile, SAVE_KEY } from '../src/meta/profile.ts'
 import { MODES } from '../src/sim/types.ts'
 import { playTest } from './play-test.mjs'
 import { chooseField, fieldValue, noNative, options } from './fields.mjs'
-import { openPractice, openHub, closeHub, homeEntry } from './match-hub.mjs'
+import { openPractice, openHub, closeHub, homeEntry, seedGuestName, setGuestName } from './match-hub.mjs'
 import { selectHomeHero, setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { makeHost, mobile, until, watchSeat } from './party-engine.mjs'
 
@@ -109,6 +109,7 @@ await playTest(
     assert.equal(host.room.mode, 'classic')
     assert.equal(host.room.rules.difficulty, 'hard')
     const first = host.room.members[0]
+    assert.equal(first.name, 'Milky Mouse')
     assert.deepEqual([first.hero, first.lane, first.spell], ['mouse', 'farm', 'heal'])
     assert.equal(await page.locator('.ml-arena').count(), 0)
     await noNative(page)
@@ -127,6 +128,7 @@ await playTest(
           await route.abort().catch(() => {})
         }, { times: 1 })
       }
+      await guest.addInitScript(seedGuestName, '小綠')
       await guest.goto(site)
       await ready(guest)
       const badge = guest.locator('[data-room-count]')
@@ -135,7 +137,7 @@ await playTest(
       await shot('open-room', guest)
       await tap('[data-act=rooms]', 0, guest)
       await guest.locator('.ml-shortcut').waitFor()
-      await guest.locator('.ml-player input').fill('小綠')
+      assert.equal(await guest.locator('[data-room-name]').innerText(), '小綠')
       await guest.locator('.ml-join input').fill(code)
       await guest.keyboard.press('Enter')
       await guest.locator('.ml-code b').waitFor()
@@ -175,8 +177,9 @@ await playTest(
     await waitFor('[data-play-mode=solo][aria-pressed=true]')
     assert.equal(await page.locator('.battlefields [data-act=rooms]').count(), 0)
     await closeHub(page)
+    await setGuestName(page, '試玩')
     await tap('#menu [data-act=rooms]')
-    await page.locator('.ml-player input').fill('試玩')
+    assert.equal(await page.locator('[data-room-name]').innerText(), '試玩')
     await tap('.ml-to-hub')
     await waitFor('[data-play-mode=custom][aria-pressed=true]')
     await openHub(page, 'duel')
@@ -187,25 +190,27 @@ await playTest(
     assert.equal(host.room.mode, 'duel')
     await tap('.ml-back')
     await closeHub(page)
-    // URL parameters are untrusted. An invitation must never auto-send the
-    // previous player's name, even if its endpoint matches this server.
+    // A saved name still requires Join. A legacy destination must not follow
+    // the player through Battlefields into a new room.
     const invite = new URL(site)
     invite.searchParams.set('room', '0123')
-    invite.searchParams.set('server', site.replace('http:', 'ws:') + 'ws')
+    invite.searchParams.set('server', 'ws://' + invite.host + '/legacy')
     const sockets = host.sockets
     await page.goto(invite.href)
     await ready()
     assert.equal(await page.locator('.ml-join input').inputValue(), '0123')
+    assert.equal(await page.locator('[data-room-name]').innerText(), '試玩')
+    assert.equal(new URL(page.url()).searchParams.has('server'), false)
+    assert.equal(host.sockets, sockets)
     await tap('.ml-to-hub')
     await waitFor('[data-play-mode=custom][aria-pressed=true]')
     await openHub(page, 'aram')
     await setPlayMode(page, 'custom')
-    await tap('.hub-actions [data-act=create]')
-    await waitFor('.ml-choice[data-battlefield=aram]')
     assert.equal(host.sockets, sockets)
-    assert.equal(await page.locator('input[inputmode=url]').inputValue(), invite.searchParams.get('server'))
-    await tap('.ml-actions .ml-gold')
+    await tap('.hub-actions [data-act=create]')
     await waitFor('.ml-code b')
+    assert.equal(host.room.members[0].name, '試玩')
+    assert.equal((await prefs()).name, '試玩')
     assert.equal(host.room.mode, 'aram')
     await tap('.ml-back')
     await page.goto(site + '?spectate=1&voice=0')

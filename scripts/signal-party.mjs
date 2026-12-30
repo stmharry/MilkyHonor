@@ -1,4 +1,4 @@
-import { hostRoom } from './match-hub.mjs'
+import { hostRoom, seedGuestName } from './match-hub.mjs'
 import { setHomeLanguage } from './menu-actions.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
@@ -6,7 +6,6 @@ import { decodeReply, expand } from '../src/net/protocol.ts'
 import { arenas } from '../src/sim/maps.ts'
 import { signalWords } from '../src/sim/signals.ts'
 
-const server = process.env.ROOM_SERVER
 const mobile = process.env.MOBILE_WEBKIT === '1'
 const wire = (p) => {
   const feed = { errors: [], commands: [], events: new Map() }
@@ -30,21 +29,14 @@ const wire = (p) => {
 
 await playTest(
   'signal-party',
-  async ({ page, context, site, newContext, watch, tap, ready, shot }) => {
-    const grant = async (c) => {
-      if (server && !mobile)
-        await c.grantPermissions(['local-network-access'], { origin: new URL(site).origin })
-    }
-    await grant(context)
+  async ({ page, site, newContext, watch, tap, ready, shot }) => {
     const a = wire(page)
-    await hostRoom(page, 'classic', '起司隊長', server)
+    await hostRoom(page, 'classic', '起司隊長')
     const code = await page.locator('.ml-code b').innerText()
     assert.match(code, /^\d{4}$/)
     const url = new URL(site)
     url.searchParams.set('room', code)
-    if (server) url.searchParams.set('server', server)
     const other = await newContext(844, 390, { separateDevice: true })
-    await grant(other)
     const guest = await other.newPage()
     watch(guest)
     guest.setDefaultTimeout(22000)
@@ -53,9 +45,10 @@ await playTest(
     await ready(guest)
     await setHomeLanguage(guest, 'en')
     await guest.locator('html[lang=en]').waitFor()
+    await guest.evaluate(seedGuestName, 'Maple')
     await guest.goto(url.href)
     await ready(guest)
-    await guest.locator('.ml-player input').fill('Maple')
+    assert.equal(await guest.locator('[data-room-name]').innerText(), 'Maple')
     await guest.locator('.ml-join button').tap()
     await guest.locator('.ml-seat.ml-mine').waitFor()
     await guest.locator('.ml-blue .ml-seat:not(.ml-mine):enabled').last().tap()

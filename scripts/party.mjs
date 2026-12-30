@@ -1,4 +1,4 @@
-import { hostRoom } from './match-hub.mjs'
+import { hostRoom, seedGuestName } from './match-hub.mjs'
 import { setHomeLanguage } from './menu-actions.mjs'
 import { chooseField, options as fieldOptions } from './fields.mjs'
 import { strict as assert } from 'node:assert'
@@ -80,9 +80,10 @@ await playTest(
       const players = [host, red]
       const invite = new URL(site)
       invite.searchParams.set('room', code)
+      await guest.addInitScript(seedGuestName, '阿紅')
       await guest.goto(invite.href)
       await ready(guest)
-      await guest.locator('.ml-player input').fill('阿紅')
+      assert.equal(await guest.locator('[data-room-name]').innerText(), '阿紅')
       await tap(guest, '.ml-join button')
       await guest.locator('.ml-seat.ml-mine').waitFor()
       await tap(guest, '.ml-red .ml-seat')

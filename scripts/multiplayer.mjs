@@ -1,17 +1,17 @@
-import { hostRoom } from './match-hub.mjs'
+import { hostRoom, seedGuestName } from './match-hub.mjs'
 import assert from 'node:assert/strict'
 import { Resvg } from '@resvg/resvg-js'
 import jsQR from 'jsqr'
 import { setTimeout as pause } from 'node:timers/promises'
 import { playTest } from './play-test.mjs'
 import { decodeReply, expand } from '../src/net/protocol.ts'
+import { roomOrigin } from '../src/ui/lobby/origin.ts'
 
-const server = process.env.ROOM_SERVER
 const modes = process.env.MODE ? [process.env.MODE] : ['classic', 'duel']
 const mobile = process.env.MOBILE_WEBKIT === '1'
 const label = mobile ? 'multiplayer-webkit' : 'multiplayer'
 const slow = process.env.SLOW_START === '1'
-if (slow && (server || process.env.SITE)) throw Error('Slow startup checks run only on the loopback test host')
+if (slow && process.env.SITE) throw Error('Slow startup checks run only on the loopback test host')
 
 // Pause one browser's main thread after the first authoritative frame,
 // before it can finish drawing the map. Playwright answers the synchronous
@@ -94,21 +94,21 @@ async function until(check, label, timeout = 12000) {
 for (const mode of modes)
   await playTest(
     label,
-    async ({ page, context, site, newContext, tap, watch, shot, ready, resize }) => {
+    async ({ page, site, newContext, tap, watch, shot, ready, resize }) => {
       const classic = mode === 'classic'
       const checkStall = slow && (await stallFirstDraw(page))
       const host = frames(page)
-      if (server && !mobile)
-        await context.grantPermissions(['local-network-access'], { origin: new URL(site).origin })
-      await hostRoom(page, mode, 'A · 磨豆', server, () => shot(mode + '-create'))
+      await hostRoom(page, mode, 'A · 磨豆', undefined, () => shot(mode + '-create'))
       const code = await page.locator('.ml-code b').innerText()
       assert.match(code, /^\d{4}$/)
       const url = new URL(site)
       url.searchParams.set('room', code)
-      if (server) url.searchParams.set('server', server)
       console.log('Created', mode, 'at', site)
-      if (!server && new URL(site).hostname !== '127.0.0.1') {
-        const d = await page.evaluate(async () => await (await fetch('/lan')).json())
+      if (url.hostname !== '127.0.0.1') {
+        const d = await page.evaluate(async (origin) => {
+          const response = await fetch(origin + '/lan', { credentials: 'omit', redirect: 'error' })
+          return response.json()
+        }, roomOrigin(url))
         assert.ok(d.rooms.some((r) => r.code === code && r.players === 1 && r.phase === 'lobby'))
       }
       if (mobile) await tap('.ml-qr-open')
@@ -122,7 +122,7 @@ for (const mode of modes)
       const link = await invite.locator('.ml-url').innerText()
       if (mobile) await tap('.ml-qr-dialog button')
       assert.equal(scan?.data, link)
-      assert.equal(new URL(link).searchParams.get('room'), code)
+      assert.equal(new URL(link).search, '?room=' + code)
       if (!['127.0.0.1', 'localhost'].includes(new URL(site).hostname)) assert.equal(link, url.href)
       console.log('Decoded room invite directly from its SVG')
       await tap('.ml-ban')
@@ -157,21 +157,22 @@ for (const mode of modes)
       }
       await resize(844, 390)
       const other = await newContext(844, 390, { separateDevice: true })
-      if (server && !mobile) await other.grantPermissions(['local-network-access'], { origin: url.origin })
       const guest = await other.newPage()
       guest.setDefaultTimeout(20000)
       watch(guest)
       const red = frames(guest)
+      await guest.addInitScript(seedGuestName, 'B · 熱奶')
       await guest.goto(url.href)
       await ready(guest)
       assert.equal(await guest.locator('.ml-join input').inputValue(), code)
-      await guest.locator('.ml-player input').fill('B · 熱奶')
+      assert.equal(await guest.locator('[data-room-name]').innerText(), 'B · 熱奶')
       await guest.locator('.ml-join button').tap()
       await guest.locator('.ml-seat.ml-mine').waitFor()
       if (classic) await guest.locator('.ml-red .ml-seat').nth(2).tap()
       await guest.locator('.ml-red .ml-seat.ml-mine').waitFor()
       await guest.locator('.ml-hero').nth(6).tap()
       await until(() => host.room.members[1]?.hero === 'mouse', 'guest pick visible to host')
+      assert.deepEqual(host.room.members.map((m) => m.name), ['A · 磨豆', 'B · 熱奶'])
       assert.equal(await page.locator('.ml-foot .ml-gold').isDisabled(), true)
       await guest.locator('.ml-foot .ml-gold').tap()
       await page.locator('.ml-foot .ml-gold:enabled').waitFor()
@@ -187,7 +188,7 @@ for (const mode of modes)
         }),
       )
       await until(() => host.delta >= 2 && red.delta >= 2, 'two authoritative streams')
-      if (!server && !process.env.SITE) {
+      if (!process.env.SITE) {
         for (const peer of [host, red]) {
           const held = peer.openedAt - peer.initialAt
           if (slow) assert(held >= 26_500, 'Clock started while one player was stalled')

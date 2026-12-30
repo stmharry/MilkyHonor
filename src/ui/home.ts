@@ -1,7 +1,7 @@
 import { isPicker, showChoice } from './fields.ts'
 import type { CheckBuild } from '../build.ts'
 import type { InstallOffer } from '../install-offer.ts'
-import type { LobbyEntry, RoomSetup } from '../net/api.ts'
+import type { RoomSetup } from '../net/api.ts'
 import type { QueueMode } from '../net/queue-types.ts'
 import {
   battlefield,
@@ -63,7 +63,7 @@ type Hooks = {
   install: InstallOffer
   play: (o: Options) => void
   practice: (o: Options) => void
-  rooms: (setup?: RoomSetup, entry?: LobbyEntry) => void
+  rooms: (setup?: RoomSetup) => void
   checkBuild: CheckBuild
   spectate: () => void
   meta: (name: 'rank' | 'prep' | 'wardrobe') => void
@@ -83,7 +83,6 @@ export class Home {
   private welcomed?: string
   private roomCount = 0
   private activeRanked = false
-  private entry?: LobbyEntry
   constructor(
     private host: HTMLElement,
     private surface: Surface,
@@ -127,11 +126,7 @@ export class Home {
             this.host.querySelector<HTMLElement>('[data-act=battlefields]')?.focus({ preventScroll: true })
             break
           case 'create':
-            this.hooks.rooms(
-              { mode: prefs.mode, lane: this.lane, spell: prefs.spell, difficulty: prefs.difficulty },
-              this.entry,
-            )
-            this.entry = undefined
+            this.hooks.rooms({ mode: prefs.mode, lane: this.lane, spell: prefs.spell, difficulty: prefs.difficulty })
             break
           case 'play':
             this.hooks.play(this.options())
@@ -166,8 +161,7 @@ export class Home {
             this.hooks.spectate()
             break
           case 'rooms':
-            this.hooks.rooms(undefined, this.entry ?? (this.roomCount ? { address: null } : undefined))
-            this.entry = undefined
+            this.hooks.rooms()
             break
           case 'draft':
             if (this.activeRanked) break
@@ -351,7 +345,7 @@ export class Home {
     )
     this.host.querySelector('.hub-actions')!.innerHTML = fieldActions(this.playMode)
   }
-  hub(entry?: LobbyEntry) {
+  hub(create = false) {
     this.hide()
     this.stage.hide()
     delete this.host.dataset.hero
@@ -360,10 +354,8 @@ export class Home {
     // Retain the surface so a controller returns to the loadout, room or
     // draft action it opened, even if that screen changed a preference.
     const hub = this.host.querySelector('.battlefields')
-    if (entry) {
-      this.entry = entry
-      this.playMode = 'custom'
-    } else if (!hub) this.playMode = defaultPlayMode(prefs.mode, !!this.hooks.queue)
+    if (create) this.playMode = 'custom'
+    else if (!hub) this.playMode = defaultPlayMode(prefs.mode, !!this.hooks.queue)
     if (hub) this.refreshFields()
     else this.host.innerHTML = battlefield(this.lane, !!this.hooks.queue, this.playMode)
     this.host.hidden = false
@@ -484,7 +476,6 @@ export class Home {
     this.carousel?.dispose()
     this.stopAccount?.()
     this.stopQueueCount?.()
-    this.entry = undefined
     const l = prefs.lang
     const t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
     this.profile.lang = l

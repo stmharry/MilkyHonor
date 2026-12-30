@@ -1,13 +1,18 @@
 import { readBuild, type CheckBuild } from '../../build.ts'
-import { isPages, parseLan } from './address.ts'
+import { parseLan } from './address.ts'
+import { roomOrigin } from './origin.ts'
 
-/** One bounded request for both entry screens. A remote address never receives a probe. */
+/** Discover rooms only on the page's room service, without forwarding login or invite details. */
 export async function discoverLan(controller: AbortController, check?: CheckBuild) {
+  const page = new URL(location.href)
+  const origin = roomOrigin(page)
   const timeout = window.setTimeout(() => controller.abort(), 4000)
   try {
-    const response = await fetch('/lan', {
+    const response = await fetch(origin + '/lan', {
       cache: 'no-store',
-      mode: 'same-origin',
+      mode: origin === page.origin ? 'same-origin' : 'cors',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
       redirect: 'error',
       signal: controller.signal,
     })
@@ -26,16 +31,13 @@ export async function discoverLan(controller: AbortController, check?: CheckBuil
   }
 }
 
-/** Poll a known local room server only while the Home card is visible. */
+/** Home owns the subscription. Pause while hidden or offline. */
 export function observeRooms(update: (count: number) => void, check: CheckBuild) {
-  const page = new URL(location.href)
-  if (isPages(page) || page.pathname !== '/' || page.searchParams.has('server')) return
   let current: AbortController | undefined
   let timer = 0
-  let known = false
   let retry = true
   const stop = () => {
-    clearTimeout(timer)
+    window.clearTimeout(timer)
     current?.abort()
     current = undefined
   }
@@ -46,11 +48,11 @@ export function observeRooms(update: (count: number) => void, check: CheckBuild)
     const lan = await discoverLan(request, check)
     if (request !== current) return
     update(lan?.rooms.length ?? 0)
-    if (lan) known = true
-    if (known) timer = window.setTimeout(refresh, 6000)
-    else if (lan === null && retry) {
-      // Bound retries until we know this origin is a room server. A 404 or
-      // an unrelated JSON response on a static origin must not start polling.
+    if (lan) {
+      retry = true
+      timer = window.setTimeout(refresh, 6000)
+    } else if (lan === null && retry) {
+      // One retry for a transient failure. Stop polling on a permanent miss.
       retry = false
       timer = window.setTimeout(refresh, 1200)
     }

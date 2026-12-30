@@ -20,21 +20,17 @@
 }
 
 /* Keep the painted map on Create and group the code with its action on Join. */
-.ml-entry .ml-side,
+.ml-entry .ml-side {
+  background: var(--ui-prestige-glass);
+}
 .ml-room .ml-invitation {
   border-radius: 0;
   border-color: var(--ui-line);
   background: var(--ui-prestige-glass);
 }
 .ml-entry .ml-actions {
-  justify-content: center;
-  gap: 1em;
   border-color: var(--ui-rule);
   background: var(--ui-header-tint), var(--ui-well);
-}
-.ml-actions .ml-key {
-  margin-block: 0;
-  text-wrap: balance;
 }
 .ml-entry .ml-player .ml-portrait {
   background: var(--ui-pressed);
@@ -86,11 +82,11 @@
   box-shadow: none;
   opacity: 1;
 }
-.ml-lobby :is(.ml-tiers, .ml-switch) {
+.ml-lobby .ml-tiers {
   background: var(--ui-well);
   border-radius: 0;
 }
-:is(.ml-party, .ml-switch) .ml-btn[aria-pressed='true']:enabled {
+.ml-party .ml-btn[aria-pressed='true']:enabled {
   border-color: var(--ui-rim);
   color: var(--ui-gold);
   box-shadow: var(--ui-pressed-shadow);

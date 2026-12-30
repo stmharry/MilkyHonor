@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs'
 import { extname, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
+import { projectSite } from '../src/account-types.ts'
 import { VERSION, type Failure } from '../src/net/protocol.ts'
 import { isPremium } from '../src/meta/cosmetics.ts'
 import { isQueueCommand } from '../src/net/queue-types.ts'
@@ -29,6 +30,7 @@ export { allowedHost, allowedOrigin, clientIp } from './access.ts'
 const csp = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' http: https: ws: wss:"
 const permissions = 'camera=(), microphone=(), geolocation=(), payment=()'
 const hsts = 'max-age=31536000; includeSubDomains'
+const discoveryOrigin = new URL(projectSite).origin
 
 function securityHeaders(req: IncomingMessage, set: (name: string, value: string) => void) {
   set('Permissions-Policy', permissions)
@@ -179,6 +181,10 @@ async function serve(
   }
   if (path === '/lan' || path === '/health') {
     if (path === '/lan') {
+      if (policy.isPublic) {
+        res.setHeader('Vary', 'Origin')
+        if (req.headers.origin === discoveryOrigin) res.setHeader('Access-Control-Allow-Origin', discoveryOrigin)
+      }
       const status = access.feeds.check(clientIp(req, policy.fly))
       if (status) return fail(status)
     }
@@ -478,6 +484,10 @@ export function createHost(
           return fail('rate')
         state.active = at
         try {
+          // Older clients can still propose a room alias. An authenticated
+          // player must claim a handle before occupying a private seat.
+          if ((packet.type === 'create' || packet.type === 'join') && peer.accountId && !peer.handle)
+            return replyError('invalid')
           // Picks can come from a different hosting origin or a stale cache.
           // Keep the seat and its ordinary fittings, and show only premium
           // pieces the session's host can confirm. Never forward the ledger.

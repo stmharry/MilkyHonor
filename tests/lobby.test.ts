@@ -1,12 +1,53 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { endpoint, inviteLink, lobbyEntry, nickname, parseLan, roomCode } from '../src/ui/lobby/address.ts'
+import { endpoint, inviteLink, lobbyEntry, nickname, parseLan, roomCode, suppliedServer } from '../src/ui/lobby/address.ts'
+import { roomOrigin, roomSocket } from '../src/ui/lobby/origin.ts'
+import { joinLink, partyLink } from '../src/ui/lobby/share.ts'
 
 const lan = new URL('http://game.test:7865/?old=discard#menu')
 const pages = new URL('https://example.github.io/game/')
 const secure = new URL('https://game.test/')
+const official = 'https://honor-of-naiwa.stmharry.io'
+const officialSocket = 'wss://honor-of-naiwa.stmharry.io/ws'
 
-test('local rooms use the serving host and port, with a root WebSocket path', () => {
+test('room origins and sockets follow the page independent of legacy server settings', (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const reads: string[] = []
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem(key: string) {
+        reads.push(key)
+        return 'wss://saved.test/ws'
+      },
+    },
+  })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else Reflect.deleteProperty(globalThis, 'localStorage')
+  })
+  for (const [base, origin, socket] of [
+    ['https://www.stmharry.io/MilkyHonor/', official, officialSocket],
+    ['https://example.github.io/game/', official, officialSocket],
+    [official + '/play.html', official, officialSocket],
+    ['http://localhost:7865/', 'http://localhost:7865', 'ws://localhost:7865/ws'],
+    ['http://[::1]:8080/', 'http://[::1]:8080', 'ws://[::1]:8080/ws'],
+    ['https://game.test:8443/play/', 'https://game.test:8443', 'wss://game.test:8443/ws'],
+  ]) {
+    for (const extra of ['', '&server=host.test', '&server=&server=other.test', '&server=wss://user@host.test']) {
+      const page = new URL(base + '?room=0012' + extra + '#menu')
+      assert.deepEqual(lobbyEntry(page), { code: '0012' })
+      assert.equal(roomOrigin(page), origin)
+      assert.equal(roomSocket(page), socket)
+      assert.equal(inviteLink(page, '0042'), base + '?room=0042')
+      assert.equal(joinLink(page, '0042'), base + '?join=0042')
+      assert.equal(partyLink(page, '0042', 'aram'), base + '?join=0042&party=aram')
+    }
+  }
+  assert.deepEqual(reads, [])
+})
+
+test('TV can use the serving host or a custom WebSocket path', () => {
   assert.equal(endpoint(lan, null), 'ws://game.test:7865/ws')
   assert.equal(endpoint(secure, null), 'wss://game.test/ws')
   assert.equal(endpoint(lan, ' host.test:9876 '), 'ws://host.test:9876/ws')
@@ -14,7 +55,7 @@ test('local rooms use the serving host and port, with a root WebSocket path', ()
   assert.equal(endpoint(lan, 'wss://room.test/play/ws'), 'wss://room.test/play/ws')
 })
 
-test('Pages needs an explicit server and all HTTPS pages require WSS', () => {
+test('TV on Pages needs an explicit server and all HTTPS pages require WSS', () => {
   assert.throws(() => endpoint(pages, null), /address/)
   for (const page of [pages, secure]) {
     assert.throws(() => endpoint(page, 'WS://room.test'), /secure/)
@@ -22,7 +63,7 @@ test('Pages needs an explicit server and all HTTPS pages require WSS', () => {
   }
 })
 
-test('invalid or private addresses cannot be saved or shared', () => {
+test('TV rejects invalid addresses and embedded credentials', () => {
   for (const input of [
     '',
     'ws://',
@@ -47,26 +88,27 @@ test('invalid or private addresses cannot be saved or shared', () => {
   }
 })
 
-test('explicit server links display one canonical target or require a fresh address', () => {
-  const saved = 'wss://saved.test/ws'
+test('TV server links display one canonical target or require a fresh address', () => {
   for (const page of [lan, pages]) {
-    const link = new URL('?room=0012&server=wss%3A%2F%2FRoom.Test%3A443', page)
-    assert.deepEqual(lobbyEntry(link, saved), { code: '0012', address: 'wss://room.test/ws', custom: true })
+    assert.equal(suppliedServer(page), undefined)
+    const link = new URL('?spectate=1&room=0012&server=wss%3A%2F%2FRoom.Test%3A443', page)
+    assert.equal(suppliedServer(link), 'wss://room.test/ws')
     for (const query of ['server=', 'server=x.test&server=y.test', 'server=wss://name@x.test', 'server=host%0a']) {
-      const entry = lobbyEntry(new URL('?room=0012&' + query, page), saved)
-      assert.deepEqual(entry, { code: '0012', address: '', custom: true })
+      assert.equal(suppliedServer(new URL('?spectate=1&room=0012&' + query, page)), '')
     }
   }
 })
 
-test('invites keep the game path and four digits, removing unrelated page data', () => {
-  assert.equal(inviteLink(lan, '0042', null), 'http://game.test:7865/?room=0042')
-  const url = new URL(inviteLink(pages, '0042', 'room.test/group/ws'))
-  assert.equal(url.pathname, '/game/')
-  assert.equal(url.searchParams.get('server'), 'wss://room.test/group/ws')
-  assert.equal(url.searchParams.get('room'), '0042')
+test('QR links keep the game path and four digits, removing credentials and unrelated page data', () => {
+  assert.equal(inviteLink(lan, '0042'), 'http://game.test:7865/?room=0042')
+  const page = new URL('https://user:pass@game.test/play/?server=old.test&auth=secret#menu')
+  assert.equal(inviteLink(page, '0042'), 'https://game.test/play/?room=0042')
   assert.ok(roomCode('0042'))
-  for (const code of ['123', '12345', '1234\n', ' 1234', '12e3']) assert.ok(!roomCode(code))
+  for (const code of ['123', '12345', '1234\n', ' 1234', '12e3', '1234&server=x']) {
+    assert.ok(!roomCode(code))
+    assert.throws(() => inviteLink(page, code), /code/)
+  }
+  assert.throws(() => inviteLink(new URL('file:///play.html'), '0042'), /address/)
 })
 
 const discovery = {
@@ -95,10 +137,10 @@ test('public discovery lists joinable rooms and keeps invites on the serving ori
   })
   assert.deepEqual(network?.rooms, [duel])
   const page = new URL('https://alias.test:8443/play/?lang=en#menu')
-  const link = new URL(inviteLink(page, '0042', null, network))
+  const link = new URL(inviteLink(page, '0042', network))
   assert.equal(link.href, 'https://alias.test:8443/play/?room=0042')
-  assert.deepEqual(lobbyEntry(link, 'old.test'), { code: '0042', address: '', custom: false })
-  assert.equal(endpoint(link, null), 'wss://alias.test:8443/ws')
+  assert.deepEqual(lobbyEntry(link), { code: '0042' })
+  assert.equal(roomSocket(link), 'wss://alias.test:8443/ws')
 })
 
 test('a public loopback descriptor never supplies an HTTP LAN override', () => {
@@ -110,7 +152,7 @@ test('a public loopback descriptor never supplies an HTTP LAN override', () => {
   })
   assert.deepEqual(network?.rooms, discovery.rooms)
   const page = new URL('http://localhost:7865/')
-  assert.equal(inviteLink(page, '0042', null, network), 'http://localhost:7865/?room=0042')
+  assert.equal(inviteLink(page, '0042', network), 'http://localhost:7865/?room=0042')
 })
 
 test('public discovery requires a valid HTTPS descriptor and an explicit public flag', () => {
@@ -134,35 +176,27 @@ test('LAN QR and copy use a phone-reachable address, even when hosted on localho
     '10.1.2.3',
     '172.18.7.2',
   ]) {
-    const page = new URL(`http://${host}:7865/play.html?lang=en#menu`)
-    const url = inviteLink(page, '0042', null, network)
+    const page = new URL(`http://${host}:7865/play.html?lang=en&server=elsewhere.test#menu`)
+    const url = inviteLink(page, '0042', network)
     assert.equal(url, 'http://192.168.0.4:7865/?room=0042')
+    assert.equal(roomSocket(page), `ws://${host}:7865/ws`)
     const phone = new URL(url)
-    const entry = lobbyEntry(phone, 'wss://old.test/ws')
-    assert.deepEqual(entry, { code: '0042', address: '', custom: false })
-    assert.equal(endpoint(phone, null), 'ws://192.168.0.4:7865/ws')
+    const entry = lobbyEntry(phone)
+    assert.deepEqual(entry, { code: '0042' })
+    assert.equal(roomSocket(phone), 'ws://192.168.0.4:7865/ws')
   }
 })
 
-test('discovery never downgrades secure invites or replaces custom and Tailscale routes', () => {
+test('discovery preserves secure, Pages and Tailscale routes', () => {
   const network = parseLan(discovery)
-  for (const origin of ['https://mac.ts.net', 'https://192.168.1.8', 'http://100.100.1.2:7865']) {
-    assert.equal(inviteLink(new URL(origin + '/play/'), '0102', null, network), origin + '/play/?room=0102')
+  for (const origin of ['https://mac.ts.net', 'https://192.168.1.8', 'http://100.100.1.2:7865', pages.origin]) {
+    assert.equal(inviteLink(new URL(origin + '/play/'), '0102', network), origin + '/play/?room=0102')
   }
-  const address = 'wss://mac.ts.net/group/ws'
-  for (const page of [pages, new URL('http://localhost:7865/')]) {
-    const link = new URL(inviteLink(page, '0102', address, network))
-    assert.equal(link.pathname, page.pathname)
-    assert.equal(link.origin, page.origin)
-    assert.deepEqual(lobbyEntry(link, 'old.test'), { code: '0102', address, custom: true })
-  }
-  assert.equal(lobbyEntry(new URL('?room=0102', pages), address).address, address)
-  assert.equal(lobbyEntry(lan, address).address, address)
 })
 
 test('only valid room codes and nicknames may be reused', () => {
-  for (const code of ['123', '12345', '1234%0A', '%201234', '%3Cimg%3E']) {
-    assert.equal(lobbyEntry(new URL('?room=' + code, lan), '').code, '')
+  for (const code of ['123', '12345', '1234%0A', '%201234', '%3Cimg%3E', '1234&room=4321']) {
+    assert.equal(lobbyEntry(new URL('?room=' + code, lan)).code, '')
   }
   assert.equal(roomCode(1234), false)
   assert.equal(nickname('  奶蛙 🐸  '), '奶蛙 🐸')

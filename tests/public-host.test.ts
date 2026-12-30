@@ -15,7 +15,7 @@ const other = '2001:db8::3'
 const proxy = (address: string) => ({ 'fly-client-ip': address })
 const voice = readFileSync('public/voices/frog/select.mp3')
 
-async function fixture(t: TestContext, fly = true, max = '') {
+async function fixture(t: TestContext, mode: 'fly' | 'public' | 'lan' = 'fly', max = '') {
   let calls = 0
   const speech = new SpeechCache(async () => {
     calls++
@@ -24,8 +24,8 @@ async function fixture(t: TestContext, fly = true, max = '') {
   const policy = hostPolicy({
     MILKY_HOSTS: primary + ',127.0.0.1',
     MILKY_MAX_ROOMS: max,
-    FLY_APP_NAME: fly ? 'arena' : '',
-    MILKY_PUBLIC: fly ? '0' : '1',
+    FLY_APP_NAME: mode === 'fly' ? 'arena' : '',
+    MILKY_PUBLIC: mode === 'public' ? '1' : '0',
   })
   const game = createHost(
     '.',
@@ -126,7 +126,7 @@ test('a closed TV has exactly one minute to finish, even before the next heartbe
 })
 
 test('public TV needs both the origin and the WebSocket greeting before any synthesis', async (t) => {
-  const { base, post, connect, calls } = await fixture(t, false)
+  const { base, post, connect, calls } = await fixture(t, 'public')
   const { ws, token } = await connect()
   assert.notEqual((await connect()).token, token)
   assert.equal((await post(token, pages)).status, 403)
@@ -172,6 +172,24 @@ test('speech stays on the same Fly address and browser origin, and leave ends th
   const replacement = await connect(other, base)
   await watch(replacement.ws)
   assert.equal((await post(replacement.token, base, other)).status, 200)
+})
+
+test('only production Pages can read a public directory across origins, without credentials', async (t) => {
+  for (const mode of ['fly', 'public', 'lan'] as const) {
+    const { base } = await fixture(t, mode)
+    const directory = await fetch(base + '/lan', { headers: { origin: pages } })
+    assert.equal(directory.status, 200)
+    assert.equal(directory.headers.get('access-control-allow-origin'), mode === 'lan' ? null : pages)
+    assert.equal(directory.headers.get('access-control-allow-credentials'), null)
+    assert.equal(directory.headers.get('cache-control'), 'no-store')
+    if (mode !== 'lan') assert.equal(directory.headers.get('vary'), 'Origin')
+    const health = await fetch(base + '/health', { headers: { origin: pages } })
+    assert.equal(health.headers.get('access-control-allow-origin'), null)
+    for (const origin of ['https://stmharry.github.io', 'http://www.stmharry.io', pages + '.invalid', 'null']) {
+      const denied = await fetch(base + '/lan', { headers: { origin } })
+      assert.equal(denied.headers.get('access-control-allow-origin'), null)
+    }
+  }
 })
 
 test('public directory and HTML expose only public addresses and expected browser policies', async (t) => {
@@ -229,7 +247,7 @@ test('Fly visitors have separate speech and directory limits, independent of ope
 })
 
 test('Fly visitors can fill 16 sockets, create only three rooms, then reclaim a closed socket', async (t) => {
-  const { connect, post, base } = await fixture(t, true, '4')
+  const { connect, post, base } = await fixture(t, 'fly', '4')
   const seats = await Promise.all(Array.from({ length: 16 }, () => connect()))
   await assert.rejects(connect(), /429/)
   const next = await connect(other)

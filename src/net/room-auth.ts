@@ -1,5 +1,4 @@
-// The room socket can point at an arbitrary host supplied by another
-// player. Only request a single-use WS ticket for the account server.
+// Only request a single-use WS ticket for the exact account server socket.
 let binding: { socket: string; issue?: () => Promise<string> } | undefined
 
 export function bindRoomAccount(origin?: string, issue?: () => Promise<string>) {

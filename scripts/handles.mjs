@@ -193,9 +193,7 @@ async function device(view, cloud, scenario) {
   }
   const badge = async (name) => {
     await page.waitForFunction(
-      (name) =>
-        JSON.parse(localStorage.getItem('milky-honor.preferences.1'))?.name === name &&
-        localStorage.getItem('honor-of-milky.nickname') === name,
+      (name) => JSON.parse(localStorage.getItem('milky-honor.preferences.1'))?.name === name,
       name,
     )
     await page.locator(trigger + '[data-signed-in][data-phase=synced]').waitFor()
@@ -243,10 +241,7 @@ async function device(view, cloud, scenario) {
           )
         }
         const key = 'milky-honor.preferences.1'
-        if (!localStorage.getItem(key)) {
-          localStorage.setItem(key, JSON.stringify({ lang, muted: true, name: guest }))
-          localStorage.setItem('honor-of-milky.nickname', guest)
-        }
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ lang, muted: true, name: guest }))
         document.addEventListener('DOMContentLoaded', () => {
           if (innerHeight <= innerWidth) return
           document.documentElement.style.setProperty('--safe-top', '59px')

@@ -1,5 +1,5 @@
 import { openPractice, homeEntry, legacyHome, openHub, closeHub, hostRoom } from './match-hub.mjs'
-import { openFieldGuide, selectHomeHero, setHomeLanguage, setPlayMode } from './menu-actions.mjs'
+import { openFieldGuide, openHomeSettings, selectHomeHero, setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { rotateCheck } from './rotation.mjs'
 import { chooseField, noNative } from './fields.mjs'
 // Rehearse the complete release on a loopback room. The host supplies the
@@ -218,6 +218,9 @@ function layout() {
     '[data-aram-bench]',
     '.aram-rules',
     '.ml-head',
+    '[data-room-name]',
+    '.ml-local',
+    '.ml-join input',
     '.ml-battlefield',
     '.ml-code b',
     '.ml-invite',
@@ -331,8 +334,7 @@ await playTest(
           const battle =
             document.body.dataset.page === 'battle' && !document.querySelector('.mh-result[open]')
           const modal = document.querySelector('dialog[open],.mh-shade:not([hidden]) [aria-modal=true]')
-          // The alias editor owns the keyboard until the player presses B.
-          if (document.activeElement?.matches('.ml-player input')) await window.stroke(B)
+          if (document.activeElement?.matches('.ml-entry input')) await window.stroke(B)
           if (!battle || modal) await window.stroke(Y)
           if (battle || document.querySelector('[data-pad-lab]:not([hidden])')) return null
           return document.querySelector('dialog[open]') ? 'dialog[open]' : 'body'
@@ -701,12 +703,26 @@ await playTest(
             await measure('tv-archive', first)
             await first.goto('about:blank')
           }
+          const guest = '小綠 Milky'
+          if (!process.env.PREVIOUS_CLIENT) {
+            await openHomeSettings(page)
+            await page.locator('#prefs-account [data-local-name]').fill(guest)
+            await tap('.preferences header [data-dismiss]')
+          }
           await tap('[data-act=rooms]')
-          await wait('.ml-player input')
-          await page.locator('.ml-player input').fill('小綠 Milky')
+          if (process.env.PREVIOUS_CLIENT) {
+            // Comparison clients may still offer a separate room nickname.
+            await wait('.ml-player')
+            const alias = page.locator('.ml-player input')
+            if (await alias.count()) await alias.fill(guest)
+          } else {
+            await wait('.ml-join input')
+            assert.equal(await page.locator('[data-room-name]').innerText(), guest)
+            assert.equal(await page.locator('.ml-local').innerText(), new URL(site).host)
+          }
           await measure('lobby-enter')
           await tap('.ml-back')
-          await hostRoom(page, 'classic', '小綠 Milky')
+          await hostRoom(page, 'classic', process.env.PREVIOUS_CLIENT ? guest : undefined)
           const code = await page.locator('.ml-code b').innerText()
           assert.match(code, /^[0-9]{4}$/)
           await wait(foot)

@@ -91,7 +91,7 @@ const bundle = await build({
       }
       document.body.dataset.page = 'lobby'
       const lobby = new Lobby(document.querySelector('#panels'), {
-        lang, portrait, hero: room.members.find(m => m.key === key).hero, name: key,
+        lang, portrait, hero: room.members.find(m => m.key === key).hero,
         quickLook() {}, prep() {}, toast: console.error, exit() {},
         returning: {
           client, name: key, url: 'ws://' + location.host, mode: room.mode, code: room.code,

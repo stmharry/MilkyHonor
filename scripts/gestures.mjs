@@ -87,14 +87,14 @@ await playTest(
         assert.equal(starts[3], true, selector + ' tap then hold')
       } else assert.deepEqual(starts, [false, false, false, false], selector + ' native touch')
     }
-    const edit = async (selector) => {
+    const edit = async (selector, prefix) => {
       const field = page.locator(selector).first()
       await guards(selector, true)
       await rapid(selector, false)
-      await field.fill('奶蛙123')
-      await field.evaluate((f) => f.setSelectionRange(2, 5))
+      await field.fill(prefix + '123')
+      await field.evaluate((f, start) => f.setSelectionRange(start, f.value.length), prefix.length)
       await page.keyboard.insertText('456')
-      assert.equal(await field.inputValue(), '奶蛙456')
+      assert.equal(await field.inputValue(), prefix + '456')
       await field.blur()
     }
     const scroll = async (selector) => {
@@ -162,13 +162,15 @@ await playTest(
     await tap('dialog.family[open] header [data-dismiss]')
     await tap('[data-act=settings]')
     await scroll('#prefs-account')
-    await edit('#prefs-account [data-local-name]')
+    await edit('#prefs-account [data-local-name]', '奶蛙')
     await tap('[data-settings-tab=audio]')
     await scroll('#prefs-audio')
     await rapid('#prefs-audio [data-hero-voices]', false)
     await tap('dialog[open] header [data-dismiss]')
     await tap('[data-act=rooms]')
-    await edit('.ml-player input')
+    assert.equal(await page.locator('[data-room-name]').innerText(), '奶蛙456')
+    await guards('[data-room-name]')
+    await edit('.ml-join input', '0')
     await tap('.ml-back')
     await tap('[data-act=battlefields]')
     await tap('[data-mode=duel]')

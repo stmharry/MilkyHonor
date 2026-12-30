@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { Profile, SAVE_KEY } from '../src/meta/profile.ts'
 import { outfits, prices } from '../src/meta/cosmetics.ts'
 import { copyLook, sameLook } from '../src/sim/looks.ts'
-import { openHub } from './match-hub.mjs'
+import { openHub, seedGuestName } from './match-hub.mjs'
 import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { until, watchSeat } from './party-engine.mjs'
 import { playTest } from './play-test.mjs'
@@ -208,10 +208,11 @@ await playTest(
     try {
       watch(guest)
       const peer = watchSeat(guest)
+      await guest.addInitScript(seedGuestName, '小綠')
       await guest.goto(site)
       await ready(guest)
       await tap('[data-act=rooms]', 0, guest)
-      await guest.locator('.ml-player input').fill('小綠')
+      assert.equal(await guest.locator('[data-room-name]').innerText(), '小綠')
       await guest.locator('.ml-join input').fill(code)
       await guest.keyboard.press('Enter')
       await guest.locator('.ml-code b').waitFor()

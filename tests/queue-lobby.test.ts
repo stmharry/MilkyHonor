@@ -139,7 +139,6 @@ function adopt(t: TestContext, room: Room, lang: Lang = 'en') {
       matched: { room, key: 'a' },
     },
     hero: 'dog',
-    name: '春',
     lang,
     portrait: (hero) => hero,
     loadout: () => ({ build: [], runes: [] }),

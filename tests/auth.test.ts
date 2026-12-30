@@ -1020,6 +1020,26 @@ async function socialFixture(t: TestContext, named = true) {
   return { ...host, a, b, namePlayers, social, state, fails, befriend, player }
 }
 
+test('private creation and joining require a claimed account handle even on an older client', async (t) => {
+  const { a, b, call, player } = await socialFixture(t, false)
+  const host = await player(a.cookie)
+  const ally = await player(b.cookie)
+  const create = { type: 'create', mode: 'duel', pick } as const
+  host.send(create)
+  assert.equal((await host.next('error')).code, 'invalid')
+  assert.equal((await call(namePath, 'POST', a, { name: 'Ivy' })).status, 200)
+  host.send(create)
+  const room = await host.room(() => true)
+  assert.equal(room.members[0].name, 'Ivy')
+  const join = { type: 'join', code: room.code, pick: { ...pick, hero: 'fish' } } as const
+  ally.send(join)
+  assert.equal((await ally.next('error')).code, 'invalid')
+  assert.equal((await call(namePath, 'POST', b, { name: 'Snow' })).status, 200)
+  ally.send(join)
+  const joined = await ally.room((r) => r.members.length === 2)
+  assert.deepEqual(joined.members.map((m) => m.name).sort(), ['Ivy', 'Snow'])
+})
+
 test('settled teammates request once by seat, then accept, rename and remove a mutual friend', async (t) => {
   const { call, a, b, player, social, state } = await socialFixture(t)
   const path = '/api/account/friends'

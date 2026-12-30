@@ -2,7 +2,7 @@ import { renderSVG } from 'uqr'
 import { discoverLan } from './lobby/discovery.ts'
 import { masteryLevel } from '../career.ts'
 import { tr, tx } from '../i18n.ts'
-import { accountOrigin } from '../meta/account-api.ts'
+import { roomOrigin, roomSocket } from './lobby/origin.ts'
 import { account } from '../meta/account.ts'
 import { lookNames } from '../meta/cosmetics.ts'
 import { cosmeticIcon } from '../meta/graphics.ts'
@@ -23,10 +23,7 @@ import { openInviteFriends } from './social.ts'
 import { socialIcon } from './social-art.ts'
 import { difficultyBonus, difficultyDetails, modes, roles } from './words.ts'
 import {
-  endpoint,
   inviteLink,
-  isPages,
-  lanHost,
   lobbyEntry,
   localMachine,
   nickname,
@@ -47,18 +44,7 @@ import './lobby/social.css'
 type Connection = Parameters<RoomEvents['status']>[0]
 type Request = 'create' | 'join'
 type Transition = 'creating' | 'joining' | 'returning'
-let consumedInvite = false
-const serverKey = 'honor-of-milky.server'
-const nameKey = 'honor-of-milky.nickname'
 const sizes = { duel: '1v1', classic: '5v5', aram: '5v5' }
-
-function saved(key: string) {
-  try {
-    return localStorage.getItem(key) ?? ''
-  } catch {
-    return ''
-  }
-}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, classes: string, ...children: (Node | string)[]) {
   const node = document.createElement(tag)
@@ -95,14 +81,9 @@ function field(title: string, value: string, update: (value: string) => void) {
 
 export class Lobby {
   private root = el('div', 'ml-lobby')
-  private readonly page: URL
-  private readonly pages: boolean
-  private address = ''
-  private custom = false
+  private readonly page = new URL(location.href)
   private code = ''
   private mode: Mode = 'classic'
-  private name: string
-  private managedName = false
   private stopName: () => void
   private status?: Connection
   private transition?: Transition
@@ -132,68 +113,35 @@ export class Lobby {
     host: HTMLElement,
     private options: LobbyOptions,
   ) {
-    this.page = options.invitePage ?? new URL(location.href)
-    this.pages = isPages(this.page)
-    const entry = lobbyEntry(this.page, saved(serverKey))
-    this.code = options.setup ? '' : entry.code
-    this.mode = options.setup?.mode ?? 'classic'
-    this.address = options.entry?.address ?? entry.address
-    this.custom = this.pages || (options.entry ? options.entry.address !== null : entry.custom)
-    const returning = options.returning
-    this.name = returning?.name ?? options.entry?.name ?? this.localName(options.name)
-    this.stopName = account.subscribe(({ user, handle, needsHandle }) => {
+    const { returning, setup, friendInvite } = options
+    this.code = returning?.code ?? friendInvite?.code ?? (setup ? '' : options.inviteCode ?? lobbyEntry(this.page).code)
+    this.mode = returning?.mode ?? friendInvite?.mode ?? setup?.mode ?? 'classic'
+    this.stopName = account.subscribe(({ user }) => {
       if (this.inviteUser && this.inviteUser !== user?.id) {
         this.inviteUser = undefined
         this.root.querySelector('[data-invite-friends]')?.remove()
       }
-      const managed = !!user && (handle !== undefined || needsHandle !== undefined)
-      if (!managed && !this.managedName) return
-      this.managedName = managed
-      this.name = managed ? handle ?? '' : this.localName(prefs.name)
-      // Keep the code, destination, focus and any in-progress composition intact.
-      const player = this.root.querySelector<HTMLInputElement>('.ml-player input')
-      if (player) this.showName(player)
+      // Never replace the room code field or interrupt typing on an account refresh.
+      const player = this.root.querySelector('.ml-player .ml-label')
+      if (!player) return
+      const current = player.querySelector('[data-room-name]')?.textContent ?? ''
+      if (current !== this.playerName()) player.replaceWith(this.identityLabel())
     })
     this.root.lang = { en: 'en', cn: 'zh-Hans', tw: 'zh-Hant' }[options.lang]
     host.append(this.root)
     if (returning) {
-      this.code = returning.code
-      this.mode = returning.mode
-      this.address = returning.url
-      this.custom = this.pages || !this.page.host || returning.url !== endpoint(this.page, null)
       this.transition = 'returning'
-      this.attach('join', this.name, returning.url, returning)
+      this.attach('join', returning.name, returning)
       return
     }
-    // Authenticated in-app invites always return to the account server.
-    // A saved address or an unrelated URL parameter cannot redirect them.
-    if (options.friendInvite && this.managedName && this.name) {
-      const origin = accountOrigin(new URL(location.href))
-      if (origin) {
-        this.code = options.friendInvite.code
-        this.mode = options.friendInvite.mode
-        this.address = origin.replace(/^http/, 'ws') + '/ws'
-        this.custom = this.pages || origin !== this.page.origin
-        this.connect('join', true)
-        return
-      }
+    // A confirmed friend invitation or battlefield choice already expresses intent.
+    // URL invitations only prefill the code, including on a returning guest's device.
+    if (friendInvite && account.state.user && this.playerName()) void this.connect('join', true)
+    else if (setup && this.playerName()) void this.connect('create', true)
+    else {
+      this.render()
+      void this.discover()
     }
-    // Never send an alias to a URL-supplied host without confirmation.
-    const trusted = !this.custom || (this.address && this.address === saved(serverKey) && !this.page.searchParams.has('server'))
-    if (options.setup && trusted && this.name) {
-      this.connect('create', true)
-      return
-    }
-    // First-time guests still see the nickname field. A local QR with a saved
-    // name can go straight to the table, once per visit to the invite URL.
-    if (!consumedInvite && !options.invitePage && entry.code && !this.custom && !options.setup && !options.entry && this.name &&
-        (this.managedName || nickname(options.name) || nickname(saved(nameKey)))) {
-      consumedInvite = true
-      this.connect('join', true)
-      return
-    }
-    this.render()
-    void this.discover()
   }
 
   dispose() {
@@ -239,11 +187,11 @@ export class Lobby {
   private async discover() {
     window.clearTimeout(this.refresh)
     this.discovery?.abort()
-    if (this.custom || this.disposed) return
+    if (this.disposed) return
     const controller = new AbortController()
     this.discovery = controller
     const lan = await discoverLan(controller, this.options.checkBuild)
-    if (this.discovery !== controller || this.custom || this.disposed) return
+    if (this.discovery !== controller || this.disposed) return
     this.discovery = undefined
     if (lan) this.lan = lan
     else if (this.lan) this.lan.rooms = []
@@ -276,27 +224,30 @@ export class Lobby {
     this.render()
   }
 
-  private connect(request: Request, automatic = false) {
-    if (this.client || this.disposed) return
-    const name = nickname(this.name)
-    if (!name && this.managedName) return this.chooseName()
-    if (!name) return this.report('name')
-    if (request === 'join' && !roomCode(this.code)) return this.report('digits')
-    let url: string
-    try {
-      url = endpoint(this.page, this.custom ? this.address : null)
-    } catch (error) {
-      return this.report(error instanceof Error && error.message === 'secure' ? 'secure' : 'address')
+  private async connect(request: Request, automatic = false) {
+    if (this.client || this.disposed || this.transition) return
+    const name = this.playerName()
+    if (!name) return this.chooseName()
+    const code = this.code
+    if (request === 'join' && !roomCode(code)) return this.report('digits')
+    if (automatic) {
+      this.transition = request === 'create' ? 'creating' : 'joining'
+      this.render()
     }
-    if (automatic) this.transition = request === 'create' ? 'creating' : 'joining'
-    this.attach(request, name, url)
+    // Deep links can open before sign-in finishes. If the displayed identity
+    // changed while waiting for the account, ask the player to confirm again.
+    const userId = account.state.user?.id
+    await this.options.identityReady
+    if (this.client || this.disposed || (request === 'join' && code !== this.code)) return
+    if (userId !== account.state.user?.id || name !== this.playerName()) return this.reset()
+    this.attach(request, name)
   }
 
-  private attach(request: Request, name: string, url: string, returning?: PartyReturn) {
+  private attach(request: Request, name: string, returning?: PartyReturn) {
+    const url = roomSocket(this.page)
     // A cached offline identity or a login after connecting cannot authenticate this socket.
     const { user, phase } = account.state
     this.inviteUser = (phase === 'synced' || phase === 'syncing') && !externalRoom(url) ? user?.id : undefined
-    const managedName = this.managedName
     const hero = this.options.hero
     const requestedMode = this.mode
     const setup = request === 'create' ? this.options.setup : undefined
@@ -334,8 +285,8 @@ export class Lobby {
         this.render()
         // A reopened socket resumes its own membership. Never replay the original command.
         if (status === 'open' && !sent) {
-          // If the identity changed during the handshake, confirm the new alias first.
-          if (managedName !== this.managedName || name !== nickname(this.name)) return this.reset()
+          // An account change during the handshake needs a fresh confirmation.
+          if (user?.id !== account.state.user?.id || name !== this.playerName()) return this.reset()
           sent = true
           const pick: PickConfig = {
             ...this.options.loadout(hero, requestedMode, requestedLane),
@@ -387,15 +338,6 @@ export class Lobby {
         if (first && room.queue && room.matchId) {
           this.options.matched?.(room.queue, room.matchId)
         } else if (first) {
-          try {
-            // Account owns its cache. A rematch can also carry an old seat name.
-            if (!returning && !managedName && !this.managedName && name === nickname(this.name))
-              localStorage.setItem(nameKey, name)
-            if (this.custom) localStorage.setItem(serverKey, url)
-            else localStorage.removeItem(serverKey)
-          } catch {
-            /* storage disabled */
-          }
           window.clearTimeout(this.refresh)
           if (!this.discovery && !this.lan) void this.discover()
         }
@@ -480,7 +422,7 @@ export class Lobby {
   }
 
   private invite(room: Room) {
-    return inviteLink(this.page, room.code, this.custom ? this.address : null, this.lan)
+    return inviteLink(this.page, room.code, this.lan)
   }
 
   private invitation(room: Room) {
@@ -532,7 +474,7 @@ export class Lobby {
 
   private async share(room: Room) {
     if (this.sharing || this.room?.code !== room.code) return
-    const url = joinLink(this.page, room.code, this.custom ? this.address : null, this.lan)
+    const url = joinLink(this.page, room.code, this.lan)
     const request = shareInvite(this.options.lang, room.code, url)
     this.sharing = request
     const result = await request
@@ -579,7 +521,7 @@ export class Lobby {
       const share = button('ml-btn ml-invite', t('invite'), () => this.share(room), glyph('share'), t('invite'))
       share.dataset.shareInvite = ''
       // Avoid sharing localhost while discovery is still resolving the LAN address.
-      share.disabled = !this.custom && !this.lan && !!this.discovery && localMachine(this.page)
+      share.disabled = !this.lan && !!this.discovery && localMachine(this.page)
       head.append(
         this.battlefield(room),
         el('span', 'ml-code', el('span', '', t('code')), el('b', '', room.code)),
@@ -605,10 +547,12 @@ export class Lobby {
         head.append(scan)
       }
     } else head.append(el('strong', 'ml-title', glyph('room'), t(this.options.setup ? 'create' : 'joinRoom')))
-    const status = el('span', 'ml-status', this.status ? t(this.status) : 'LAN  /  Tailscale')
-    status.dataset.status = this.status ?? ''
-    status.setAttribute('role', 'status')
-    head.append(status)
+    if (this.status) {
+      const status = el('span', 'ml-status', t(this.status))
+      status.dataset.status = this.status
+      status.setAttribute('role', 'status')
+      head.append(status)
+    }
     return head
   }
 
@@ -644,12 +588,9 @@ export class Lobby {
 
   private localInfo() {
     const t = this.t
-    const host = lanHost(this.page, this.lan) ?? this.page.host
+    const host = new URL(roomOrigin(this.page)).host
     const info = el('div', 'ml-local-info', el('div', 'ml-label', t('server'), el('bdi', 'ml-local', host)))
-    if (!this.lan?.rooms.length) {
-      info.append(el('span', 'ml-note', t('localHelp')))
-      return info
-    }
+    if (!this.lan?.rooms.length) return info
     const rooms = el('div', 'ml-nearby')
     rooms.setAttribute('role', 'group')
     rooms.setAttribute('aria-label', t('available'))
@@ -675,79 +616,47 @@ export class Lobby {
     return info
   }
 
-  private localName(value: string) {
-    return nickname(value) || nickname(saved(nameKey)) ||
-      (this.custom ? '' : tr(this.options.lang, heroes[this.options.hero].name))
-  }
-
-  private namePrompt() {
-    return tx(this.options.lang, '請先在帳號設定暱稱', 'Set a name in Account', '请先在账号设置昵称')
+  private playerName() {
+    const { user, handle, needsHandle } = account.state
+    if (user) return needsHandle ? '' : handle ?? ''
+    return nickname(prefs.name) || tr(this.options.lang, heroes[this.options.hero].name)
   }
 
   private chooseName() {
     if (account.state.needsHandle && account.state.phase === 'synced')
       openHandleWelcome(this.options.lang)
-    else this.options.toast(this.namePrompt())
+    else this.options.toast(tx(this.options.lang, '請先在帳號設定暱稱', 'Set a name in Account', '请先在账号设置昵称'))
   }
 
-  private showName(player: HTMLInputElement) {
-    player.readOnly = this.managedName
-    player.onclick = this.managedName && !this.name ? () => this.chooseName() : null
-    player.placeholder = this.managedName ? this.namePrompt() : ''
-    if (player.value !== this.name) player.value = this.name
+  private identityLabel() {
+    const name = this.playerName()
+    const label = el('div', 'ml-label', this.t('player'))
+    if (name) {
+      const value = el('bdi', 'ml-identity', name)
+      value.dataset.roomName = ''
+      value.setAttribute('aria-describedby', 'ml-voice-notice')
+      label.append(value)
+    } else {
+      const text = this.t('claimName')
+      const claim = button('ml-btn ml-claim', text, () => this.chooseName(), text)
+      claim.dataset.roomClaim = ''
+      label.append(claim)
+    }
+    return label
   }
 
   private setup() {
     const t = this.t
     const busy = !!this.client
-    const player = field(t('player'), this.name, (value) => {
-      if (!this.managedName) this.name = value
-    })
-    this.showName(player)
-    player.maxLength = 24
     const privacy = el('span', 'ml-note', t('voiceNotice'))
     privacy.id = 'ml-voice-notice'
-    player.setAttribute('aria-describedby', privacy.id)
     const left = el(
       'div',
       'ml-side ml-settings',
-      el('div', 'ml-player', this.portrait(this.options.hero), el('label', 'ml-label', t('player'), player)),
+      el('div', 'ml-player', this.portrait(this.options.hero), this.identityLabel()),
       privacy,
+      this.localInfo(),
     )
-    if (this.pages) {
-      left.append(el('span', 'ml-network', glyph('lock'), t('pages')))
-    } else {
-      const toggle = el('div', 'ml-switch')
-      for (const type of ['local', 'custom'] as const) {
-        const choice = button(
-          'ml-btn',
-          t(type),
-          () => {
-            this.custom = type === 'custom'
-            this.issue = this.retry = undefined
-            this.render()
-            void this.discover()
-          },
-          t(type),
-        )
-        choice.setAttribute('aria-pressed', String(this.custom === (type === 'custom')))
-        toggle.append(choice)
-      }
-      left.append(toggle)
-    }
-    if (this.custom) {
-      const address = field(t('server'), this.address, (value) => (this.address = value))
-      address.inputMode = 'url'
-      address.autocapitalize = 'off'
-      address.dir = 'ltr'
-      const scheme = this.page.protocol === 'https:' || this.pages ? 'WSS' : 'WS / WSS'
-      left.append(
-        el('label', 'ml-label', t('server') + ' · ' + scheme, address),
-        el('span', 'ml-note', t('hostHelp')),
-      )
-    } else {
-      left.append(this.localInfo())
-    }
 
     const code = field(t('code'), this.code, (value) => (this.code = value))
     code.placeholder = '0000'
@@ -774,10 +683,7 @@ export class Lobby {
         el('strong', 'ml-key', t('byCode')),
         el('div', 'ml-join', code, button('ml-btn ml-jade', t('join'), () => this.connect('join'), t('join'), glyph('right'))),
         el('span', 'ml-or', t('or')),
-        button('ml-btn ml-to-hub', t('hostMap'), () => this.options.battlefields({
-          name: this.managedName ? undefined : this.name,
-          address: this.custom ? this.address : null,
-        }), glyph('plus'), t('hostMap')),
+        button('ml-btn ml-to-hub', t('hostMap'), this.options.battlefields, glyph('plus'), t('hostMap')),
       )
     }
     const grid = el('div', 'ml-setup', left, right)

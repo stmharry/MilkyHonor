@@ -1,4 +1,4 @@
-import { hostRoom } from './match-hub.mjs'
+import { hostRoom, seedGuestName } from './match-hub.mjs'
 import { strict as assert } from 'node:assert'
 import { openingGate } from '../src/sim/rules.ts'
 import { refresh } from '../src/sim/units.ts'
@@ -34,6 +34,7 @@ await playTest(
       const mate = watchSeat(guest)
       const invite = new URL(site)
       invite.searchParams.set('room', code)
+      await guest.addInitScript(seedGuestName, '白羽')
       await guest.goto(invite.href)
       await ready(guest)
       // An invitation lands directly in the lobby, including before joining.
@@ -42,10 +43,10 @@ await playTest(
         await guest.setViewportSize({ width: 844, height: 390 })
         await guard.waitFor({ state: 'detached' })
       }
-      await guest.locator('body[data-page=lobby] .ml-player input').waitFor()
+      await guest.locator('body[data-page=lobby] [data-room-name]').waitFor()
       await guard.waitFor()
       await resumeLandscape()
-      await guest.locator('.ml-player input').fill('白羽')
+      assert.equal(await guest.locator('[data-room-name]').innerText(), '白羽')
       await tap(guest, '.ml-join button')
       await guest.locator('.ml-seat.ml-mine').waitFor()
       if (current(mate).team !== 0) await tap(guest, '.ml-blue .ml-seat:enabled')

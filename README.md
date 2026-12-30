@@ -21,19 +21,19 @@ Browse Home, try on looks, edit loadouts, check the ladder and pick a battlefiel
 - **對戰** → 選擇戰場，再選 **單人 AI** 或 **自訂房間**，設定難度後點 **開始對戰** 或 **建立房間**。經典峽谷可選分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留上一局的對手。單中大亂鬥預設 **線上配對**，點 **組隊** 或 **開始配對**。按返回、Esc 或手把 B 回大廳。
 - **對戰 → 單挑 → 單人 AI → 訓練營** 可離線試招。點 DPS 旁的靶心，領取 5,000 蛙幣、升級或把木樁的護甲與魔防調成 0、100 或 200。開啟零冷卻可無限使用法力，技能最快每 0.25 秒施放一次。關閉後可測試實際出裝。停手 3 秒，木樁回滿血並清空連招。練習不計入排位或戰績，也不發獎勵。
 - **排位賽** 可用 Google 登入，選首選、次選分路或補位，再點 **開始配對**。訪客可玩單機排位練習，也能從單中大亂鬥點 **線上配對**。
-- **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
+- **加入房間** 可輸入四位房號或點選開放房間。網頁版會自動連到官方伺服器。已登入的玩家使用帳號暱稱，訪客使用設定中的暱稱，留白則顯示英雄名。點 **觀戰** 開啟導播台。
 
 Drag the portrait row below the skills to preview heroes. Release to choose the hero in the gold ring, or tap another portrait to center it. Tap the four diamonds beside the name to browse all 18 by lane. Drag the hero to turn, tap to salute or tap any skill for details. Use the shortcut strip for Record, Loadout and Looks. In landscape and on desktop, find **Battle** above **Ranked S1** on the right. In portrait they sit side by side below the portraits. **Join Room** and **Watch** share the row beneath them.
 
 - **Battle** opens Classic Canyon (5v5), ARAM (5v5) and Duel (1v1). Select **Solo → Play** or **Custom → Create Room** on any map. Both use your spell and AI level. Classic also lets you choose a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup. ARAM defaults to **Online** with **Party** and **Find Match**. Return with Back, Esc or B.
 - **Battle → Duel → Solo → Practice Sandbox** works offline. Tap the target beside DPS to add 5,000 gold, level up or set both defenses to 0, 100 or 200. Turn on 0 CD for unlimited mana and a 0.25-second skill cooldown. Turn it off to test your build’s actual cooldowns. After three seconds without a hit, the dummy refills its HP and the meter clears. Practice leaves rank, history and rewards unchanged.
 - **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Ranked practice** or use **Battle → ARAM → Find Match**.
-- **Join Room** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
-- **Share Invite** in a custom room or party opens the system share sheet, copies the link or lets you select it manually. A `?join=0042` link on `/` or `/play.html` opens Join with all four digits filled in. Party links also include `party=aram` or `party=ranked`. The game clears the invite from the URL as it opens. Confirm the destination before joining.
+- **Join Room** accepts four digits or a tap on an open room. The badge counts available rooms. The official game and Pages use the same server. Signed-in players use their claimed nickname. Guests use their name from Settings or their hero’s name if blank. **Watch** opens the broadcast desk.
+- **Share Invite** in a custom room or party opens the system share sheet, copies the link or lets you select it manually. A `?join=0042` link on `/` or `/play.html` opens Join with all four digits filled in. Party links also include `party=aram` or `party=ranked`. The game removes the shared code from the URL as it opens. A room QR also fills in the code. Tap **Join** to confirm. Neither link can override the server or your name.
 
 在大厅横滑技能下方的头像栏预览英雄，松手选定金圈中的英雄，也可直接点击其他头像。拖动英雄可旋转，轻点会打招呼。点名字旁的四菱形可按分路挑选 18 位英雄。从上方的快捷栏查看战绩、备战和造型。横屏时，右侧从上到下是“对战”、“排位赛 S1”，然后是“加入房间”和“观战”。竖屏时，“对战”和“排位赛 S1”并排在头像栏下方。
 
-**对战** → 选择战场，再选 **单人 AI** 或 **自定义房间**，设置难度后点 **开始对战** 或 **创建房间**。经典峡谷可选分路。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留上一局的对手。单中大乱斗默认 **在线匹配**，点 **组队** 或 **开始匹配**。**排位赛** 登录 Google 后可选首选与次选分路或补位，游客可玩单机排位练习。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
+**对战** → 选择战场，再选 **单人 AI** 或 **自定义房间**，设置难度后点 **开始对战** 或 **创建房间**。经典峡谷可选分路。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留上一局的对手。单中大乱斗默认 **在线匹配**，点 **组队** 或 **开始匹配**。**排位赛** 登录 Google 后可选首选与次选分路或补位，游客可玩单机排位练习。**加入房间** 可输入四位房号或点选开放房间。网页版会自动连接官方服务器。已登录的玩家使用账号昵称，游客使用设置中的昵称，留空则显示英雄名。**观战** 打开导播台。
 
 **对战 → 单挑 → 单人 AI → 训练营** 可离线试招。点 DPS 旁的靶心，领取 5,000 蛙币、升级或把木桩的护甲与魔防调成 0、100 或 200。开启零冷却可无限使用法力，技能最快每 0.25 秒施放一次。关闭后可测试实际出装。停手 3 秒，木桩回满血并清空连招。练习不计入排位或战绩，也不发奖励。
 
@@ -338,8 +338,8 @@ npm run lan
 
 The prebuilt LAN kit can start offline. A first run from the source checkout needs internet for npm packages. In a source checkout the launcher builds the browser app and a portable Node server. Subsequent starts reuse unchanged builds. On macOS it holds an idle sleep assertion with `caffeinate` while running. Leave the lid open and allow incoming connections for Node in the macOS firewall prompt. Stop with Ctrl+C.
 
-1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app requires a secure room connection.
-2. Set a nickname in **Account & Settings → Account**. Guests can leave it blank to use their hero’s name on a local host. Open **對戰 / Battle**, choose a map and select **自訂房間 / Custom → 建立房間 / Create Room**. Guests can scan the room QR or use **加入房間 / Join Room** to pick a host listing or enter four digits, including leading zeroes. Same-host QR invites with a saved nickname can connect directly. Confirm any server address supplied by a link before joining.
+1. Connect all phones to the same trusted Wi-Fi as the Mac. Scan the terminal QR or open the printed **Players** link, typically `http://<Mac-IP>:7865/`. Use the numeric address if Bonjour is unavailable. Open this link directly on each device. The Pages app connects to the official service, so open the printed LAN link to play on your Mac.
+2. Set a nickname in **Account & Settings → Account**. Guests can leave it blank to use their hero’s name instead. Open **對戰 / Battle**, choose a map and select **自訂房間 / Custom → 建立房間 / Create Room**. Guests can scan the room QR or use **加入房間 / Join Room** to pick a host listing or enter four digits, including leading zeroes. After scanning, tap **Join** to enter. Change your nickname in Account before opening the room.
 3. Pick a team and seat. Classic includes lane selection and optional bans. Duel uses a fixed lane. In ARAM, ready up for a draw, choose a spell and loadout, then ready up again. Once every guest is ready, the host starts the game. AI fills empty seats. A disconnected phone hands control to a bot and can reclaim its seat from the same tab for up to 90 seconds in a match or 20 seconds in the lobby. Leaving deliberately releases the seat.
 4. For the big screen, open [觀戰 / Watch on the host](http://localhost:7865/?spectate=1) or the printed **Broadcast** URL on a TV. The operator can pin a room with `?spectate=1&room=0123` or follow successive matches automatically.
 
@@ -422,7 +422,7 @@ For faster replays between rounds and after restarting the host, a private disk 
 
 在[雲端主機](https://honor-of-naiwa.stmharry.io/)開房，朋友用同一網址輸入四位數房號。房間和戰報公開，請用暱稱。僅需在主機設定 `FISH_AUDIO_API_KEY`，即可啟用男主播和女解說。
 
-Open the [cloud host](https://honor-of-naiwa.stmharry.io/) on every device, or enter `wss://honor-of-naiwa.stmharry.io/ws` on Pages. Rooms and reports on this host are public. Choose a nickname. For a private match, use a local host or Tailscale.
+Open the [cloud host](https://honor-of-naiwa.stmharry.io/) or the [Pages game](https://www.stmharry.io/MilkyHonor/) on each device. Both connect to the official room service automatically. Rooms and reports on this host are public. Choose a nickname. For a private match, use a local host or Tailscale.
 
 在[云端主机](https://honor-of-naiwa.stmharry.io/)开房，朋友用同一网址输入四位数房号。房间和战报公开，请使用昵称。主机只需设置 `FISH_AUDIO_API_KEY` 就能启用男主播和女解说。
 
@@ -454,7 +454,7 @@ On a Mac with [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-c
 tailscale serve --bg --https=9445 http://127.0.0.1:7865
 ```
 
-Open the printed HTTPS URL on another device in the same tailnet. In the [Pages game](https://www.stmharry.io/MilkyHonor/), select **Battle → Custom → Create Room**, **Join Room** or **Watch**, enter `wss://<host>.<tailnet>.ts.net:9445/ws` and connect. Approve local network access if the browser requests it. Local bot play stays available when no server is connected. To remove that specific listener, use `tailscale serve --https=9445 off`.
+Open the printed HTTPS URL on each device in the same tailnet. There, select **Battle → Custom → Create Room**, **Join Room** or **Watch**. Only Spectator TV offers a separate server address. Approve local network access if the browser requests it. Local bot play stays available when no server is connected. To remove that specific listener, use `tailscale serve --https=9445 off`.
 
 For a persistent Linux host with user systemd, `npm run deploy:server` builds, stages and checks a private LAN release. `npm run deploy:tailnet` also sets up a dedicated private Tailscale Serve port. The defaults are `PORT=7865` and `TAILSCALE_PORT=9445`. Adding a new Serve listener needs Tailscale operator access. If the CLI reports access denied, the LAN service stays available. Have the machine administrator add just that private listener, then rerun the deployment to verify it. The installer refuses conflicting listeners, a public Funnel on the target port, unmanaged service files and upgrades during active rooms. Check `systemctl --user status milky-honor.service`. Stop and disable the process with `systemctl --user disable --now milky-honor.service`. Remove the specific Serve listener separately. Keep the host signed in or enable user lingering for operation after logout.
 
@@ -483,7 +483,7 @@ npm run dev
 - `npm run test:sfx` checks all 45 [credited effects](docs/sound-credits.md), an offline byte range, synthesized sounds during load, and a full-volume ten-hero mix. `npm run test:music` checks all 14 tracks, rotation, lock, offline fallback and cached byte ranges. Set `MOBILE_WEBKIT=1` to repeat either run in mobile WebKit.
 - `npm run test:response` holds incoming packets in Chromium or mobile WebKit, checks first-paint audio and buttons in a real room, then releases the replies to check cooldowns and duplicate sounds. Run it after a build.
 - `npm run measure:deadlines` samples 240 live scheduler deadlines with two local player streams and eight bots. It reports lateness at the start of room processing, excluding simulation, transport and display time. Run `npm run measure:deadlines -- 600` for 30 seconds.
-- `npm run test:handles` checks onboarding, rewards, conflicts and renames on three screen sizes. `npm run test:room-transition` checks cancellation, retry and direct invites without a setup form flash.
+- `npm run test:handles` checks onboarding, rewards, conflicts and renames on three screen sizes. `npm run test:room-transition` checks cancellation, retry and entry from a room shortcut. `npm run test:official-room` intercepts Pages connections to verify room routing and nicknames. `npm run test:room-entry` checks the layout with empty and populated lists.
 - `npm run test:queue` checks two Chromium clients from ARAM queue to first combat snapshots. `npm run test:account` and `npm run test:guest-wallet` cover sign-in, practice, ladder, unlocks and one-time rewards with a local Google fixture.
 - `npm run measure:traffic` samples two minutes of seeded 5v5 player snapshots. It measures application JSON, excluding WebSocket framing and transport compression.
 - `npm run test:control-setup` checks saved and paused controls. `npm run test:combat-touch` checks the wheel and simultaneous touches. `npm run test:combat-priority` verifies target priority and portrait locks in a loopback room. Each supports `MOBILE_WEBKIT=1`.
@@ -530,4 +530,4 @@ The game ships with finished clips. Building and playing never invoke the genera
 
 ## Pages release
 
-The project site uses relative URLs at `/MilkyHonor/`. Enable GitHub Pages on the root of this repository's `gh-pages` branch. From committed, pushed `main`, build the version in package.json and run `npm run publish:pages` for an atomic branch and annotated tag push. Run `npm run verify:pages` after propagation. It compares the entry points and asset digests with the local release. No personal-site files or DNS settings are changed.
+The project site uses relative URLs at `/MilkyHonor/`. Enable GitHub Pages on the root of this repository's `gh-pages` branch. Build the release from a clean commit on `main`. Run `npm run publish:pages -- --with-main` to push `main`, the annotated version tag and `gh-pages` atomically. Plain `npm run publish:pages` requires `main` to be pushed already. Run `npm run verify:pages` after propagation. It compares the entry points and asset digests with the local release. No personal-site files or DNS settings are changed.

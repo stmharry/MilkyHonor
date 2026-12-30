@@ -37,9 +37,27 @@ export async function closeHub(page) {
   await page.locator(homeEntry).waitFor()
 }
 
-// Exercise the same profile and lobby inputs a player would use. On the
-// local server the host moves straight into the room on the first tap.
-export async function hostRoom(page, mode, name, server, beforeCreate) {
+// Pass directly to addInitScript for a fresh guest, or evaluate before navigation.
+// Merge into the save so language, controls and build preferences survive.
+export function seedGuestName(name) {
+  const key = 'milky-honor.preferences.1'
+  const prefs = JSON.parse(localStorage.getItem(key) ?? '{}')
+  localStorage.setItem(key, JSON.stringify({ ...prefs, name }))
+}
+
+export async function setGuestName(page, name) {
+  await openHomeSettings(page)
+  if (process.env.PREVIOUS_CLIENT === '1' && !(await page.locator('[data-settings-tab=account]').count())) {
+    await press(page, '[data-settings-tab=controls]')
+    await page.locator('#prefs-controls input[maxlength]').fill(name)
+  } else {
+    await page.locator('#prefs-account [data-local-name]').fill(name)
+  }
+  await press(page, '.preferences header [data-dismiss]')
+}
+
+// Keep the fifth argument for existing before-create callbacks.
+export async function hostRoom(page, mode, name, _unused, beforeCreate) {
   if (legacyHome) {
     await press(page, '[data-act=rooms]')
     if (name) await page.locator('.ml-player input').fill(name)
@@ -47,16 +65,7 @@ export async function hostRoom(page, mode, name, server, beforeCreate) {
     await beforeCreate?.()
     await press(page, '.ml-actions .ml-gold')
   } else {
-    if (name && !server) {
-      await openHomeSettings(page)
-      if (process.env.PREVIOUS_CLIENT === '1' && !(await page.locator('[data-settings-tab=account]').count())) {
-        await press(page, '[data-settings-tab=controls]')
-        await page.locator('#prefs-controls input[maxlength]').fill(name)
-      } else {
-        await page.locator('#prefs-account [data-local-name]').fill(name)
-      }
-      await press(page, '.preferences header [data-dismiss]')
-    }
+    if (name) await setGuestName(page, name)
     await openHub(page, mode)
     // Earlier comparison builds offered Create room directly beside Play solo.
     const directCreate =
@@ -64,13 +73,6 @@ export async function hostRoom(page, mode, name, server, beforeCreate) {
     if (!directCreate) await setPlayMode(page, 'custom')
     await beforeCreate?.()
     await press(page, directCreate ? '.hub-actions [data-act=create]' : '.launch[data-act=create]')
-    if (server) {
-      await page.locator('.ml-player input').fill(name)
-      if (await page.locator('.ml-switch').count()) await press(page, '.ml-switch button:last-child')
-      await page.locator('input[inputmode=url]').fill(server)
-      assert.equal(await page.locator('[data-battlefield]').getAttribute('data-battlefield'), mode)
-      await press(page, '.ml-actions .ml-gold')
-    }
   }
   await page.locator('.ml-code b').waitFor()
   if (!legacyHome) {

@@ -158,7 +158,6 @@
 .ml-lobby .ml-mode,
 .ml-lobby .ml-code,
 .ml-lobby .ml-status,
-.ml-lobby .ml-network,
 .ml-lobby .ml-player,
 .ml-lobby .ml-lane,
 .ml-lobby .ml-banner,
@@ -184,8 +183,7 @@
   font-family: var(--display);
 }
 .ml-lobby .ml-title .ml-icon,
-.ml-lobby .ml-mode,
-.ml-lobby .ml-network {
+.ml-lobby .ml-mode {
   color: var(--ml-brass);
 }
 .ml-lobby .ml-status {
@@ -239,45 +237,67 @@
 
 /* Entrance */
 .ml-lobby .ml-entry {
-  width: min(100%, 47em);
+  width: min(100%, 46em);
+  max-height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
 }
 .ml-lobby .ml-setup,
-.ml-lobby .ml-switch,
 .ml-lobby .ml-join {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ml-gap);
 }
+.ml-lobby .ml-setup {
+  /* Leave Back and any retry action in place when the keyboard opens. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
 .ml-lobby .ml-side {
-  background: linear-gradient(135deg, #000f1f52, #12384744);
-  border: 1px solid #88c5c52e;
-  border-radius: 0.85em;
+  border: 1px solid var(--ui-line);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
   gap: var(--ml-gap);
   padding: 1.05em;
 }
 .ml-lobby .ml-label {
   display: grid;
-  gap: 0.36em;
+  gap: 0.2em;
   flex: 1;
   color: var(--ml-mist);
-  align-content: center;
+  font-size: max(12px, 0.9em);
+}
+.ml-lobby .ml-player {
+  gap: 0.9em;
 }
 .ml-lobby .ml-player .ml-portrait {
+  flex: none;
   width: 4.5em;
   height: 4.5em;
   border-radius: 50%;
-  background: radial-gradient(ellipse at bottom, #449586, #14394a);
-  box-shadow:
-    0 0 0 2px #142b38,
-    0 0 0 3px #f5d089,
-    0 0 14px #61edd42b;
-  margin: 0.2em;
+  margin: 3px;
 }
-.ml-lobby .ml-input,
-.ml-lobby .ml-local {
+.ml-lobby .ml-identity {
+  color: var(--ml-ivory);
+  font-size: max(16px, 1.4em);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.ml-lobby .ml-claim,
+.ml-lobby .ml-to-hub {
+  white-space: normal;
+  text-wrap: balance;
+}
+.ml-lobby .ml-claim {
+  justify-self: start;
+  color: var(--ml-brass);
+}
+.ml-lobby .ml-settings .ml-note {
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.ml-lobby .ml-input {
   display: block;
   width: 100%;
   height: 2.55em;
@@ -291,17 +311,15 @@
   border: 1px solid #749da381;
 }
 .ml-lobby .ml-local {
-  line-height: 2.55em;
-  font-family: ui-monospace, monospace;
   color: var(--ml-jade);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 1.08em;
+  overflow-wrap: anywhere;
 }
 .ml-lobby .ml-local-info {
   display: grid;
   gap: var(--ml-gap);
-  flex: 1;
+  padding-top: var(--ml-gap);
+  border-top: 1px solid var(--ui-line);
 }
 .ml-lobby .ml-nearby {
   display: flex;
@@ -315,10 +333,9 @@
 .ml-lobby .ml-shortcut {
   flex: none;
   gap: 0.6em;
-  min-height: 2.5em;
-  font-size: 0.9em;
-  background: linear-gradient(108deg, #186665, #143948);
-  border-color: #78f5d88c;
+  font-variant-numeric: tabular-nums;
+  background: var(--ui-pressed);
+  border-color: var(--ui-rule);
 }
 .ml-lobby .ml-shortcut b {
   color: var(--ml-brass);
@@ -328,17 +345,11 @@
 .ml-lobby .ml-shortcut span {
   color: var(--ml-jade);
 }
-.ml-lobby .ml-switch {
-  gap: 0.25em;
-}
-.ml-lobby .ml-switch .ml-btn {
-  padding: 0 0.2em;
-}
 .ml-lobby .ml-key {
   color: var(--ui-gold);
   font: 780 1.2em var(--display);
   text-align: center;
-  margin-block: auto;
+  text-wrap: balance;
 }
 .ml-lobby .ml-battlefield {
   flex: none;
@@ -422,7 +433,8 @@
   text-align: center;
   font-weight: 800;
   font-size: max(16px, 1.24em);
-  height: 2.2em;
+  height: auto;
+  align-self: stretch;
   letter-spacing: 0.18em;
   padding: 0 0.25em;
   font-variant-numeric: tabular-nums;
@@ -898,9 +910,6 @@
   .ml-lobby .ml-btn {
     padding-inline: 0.65em;
   }
-  .ml-lobby .ml-switch .ml-btn {
-    padding-inline: 0.15em;
-  }
   .ml-lobby .ml-roster,
   .ml-lobby .ml-spells {
     gap: 0.25em;
@@ -914,10 +923,11 @@
   .ml-lobby .ml-side {
     padding: 0.55em;
   }
-  .ml-lobby .ml-entry .ml-input,
-  .ml-lobby .ml-local {
-    height: 2em;
-    line-height: 2em;
+  .ml-lobby .ml-local-info .ml-label {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.15em 0.6em;
   }
   .ml-lobby .ml-player .ml-portrait {
     width: 4em;
@@ -949,16 +959,28 @@
     gap: 0.4em;
   }
 }
+@container (max-width: 439px) or ((max-width: 485px) and (min-height: 510px)) {
+  .ml-lobby .ml-setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ml-lobby .ml-entry .ml-choice {
+    min-height: 8em;
+  }
+}
 @container (max-width: 485px) and (min-height: 510px) {
   .ml-lobby .ml-panel {
     font-size: clamp(12px, min(3.6cqw, 1.8cqh), 16px);
   }
+  .ml-lobby .ml-entry {
+    font-size: clamp(14px, 4cqw, 16px);
+    --ml-gap: 0.75em;
+  }
+  .ml-lobby .ml-entry .ml-head .ml-status {
+    margin-left: auto;
+  }
   .ml-lobby .ml-head .ml-btn {
     min-height: max(var(--tap), 2.8em);
     min-width: 2.8em;
-  }
-  .ml-lobby .ml-setup {
-    grid-template-columns: 1fr;
   }
   .ml-lobby .ml-table {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1069,12 +1091,6 @@
   overflow-wrap: anywhere;
   white-space: normal;
   text-wrap: balance;
-}
-.ml-lobby .ml-entry {
-  max-height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 @container ((min-width: 486px) and (max-height: 520px)) or ((min-width: 440px) and (max-height: 509px)) {
   .ml-lobby .ml-room {
@@ -1316,16 +1332,10 @@
     --ml-gap: 0.85em;
     font-size: clamp(16px, min(1.4cqw, 2.3cqh), 22px);
   }
-  .ml-lobby .ml-entry {
-    width: min(94cqw, 50em);
-  }
   .ml-lobby .ml-side {
     padding: 1.25em;
   }
-  .ml-lobby .ml-switch {
-    gap: 0.55em;
-  }
-  .ml-lobby .ml-actions .ml-gold,
+  .ml-lobby .ml-actions .ml-btn,
   .ml-lobby .ml-foot .ml-gold {
     min-height: max(var(--tap), 2.8em);
   }

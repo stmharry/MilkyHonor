@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.16.0",
+  "version": "2.16.1",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -73,6 +73,8 @@
     "test:focus-ui": "node --import tsx scripts/focus-ui.mjs",
     "test:account": "node --import tsx scripts/account.mjs",
     "test:handles": "node --import tsx scripts/handles.mjs",
+    "test:official-room": "node --import tsx scripts/official-room.mjs",
+    "test:room-entry": "node --import tsx scripts/room-entry.mjs",
     "test:room-transition": "node --import tsx scripts/room-transition.mjs",
     "test:guest-wallet": "node --import tsx scripts/guest-wallet.mjs",
     "test:queue": "node --import tsx scripts/matchmaking.mjs",
