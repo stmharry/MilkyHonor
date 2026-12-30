@@ -60,7 +60,11 @@ class Context extends Path {
     if (args.length !== 8) return
     const [x, y, w, h, , , width, height] = args
     assert(x >= 0 && x + w <= source.width && y >= 0 && y + h <= source.height)
-    if (w === 2 * width * this.mapScale![0] && h === 2 * height * this.mapScale![1]) this.stamps++
+    if (w === 2 * width * this.mapScale![0] && h === 2 * height * this.mapScale![1]) {
+      assert.equal(source.width, w, 'Snapshot only the current stamp')
+      assert.equal(source.height, h)
+      this.stamps++
+    }
   }
   scale(x: number, y: number) {
     this.mapScale ??= [x, y]

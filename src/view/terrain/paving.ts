@@ -451,18 +451,20 @@ function paint(arena:Arena,islands:Circle[],density:number) {
   })
   function rosette(p:Vec,r:number,accent:string,plaza=false) {
     if(duel) return paintRosette(c,p.x,p.z,r,accent,plaza)
-    // The lawn atlas has finished its job. Reuse one corner to sample
-    // curved gold and enamel at 2× before baking on the final texel grid.
+    // Reuse the finished lawn atlas for 2× curved gold and enamel. Size
+    // its backing store to the stamp so drawImage never snapshots a
+    // full grass atlas for each small inlay. A resize clears the context.
     const half=Math.ceil(r*1.11*density)
     const rad=half/density
-    lawn.clearRect(0,0,4*rad,4*rad)
-    lawn.save()
-    lawn.scale(2,2)
-    lawn.lineCap='round'
-    lawn.lineJoin='round'
+    const pixels=4*half
+    if(atlas.width!==pixels) {
+      atlas.width=atlas.height=pixels
+      lawn.scale(2*density,2*density)
+      lawn.lineCap='round'
+      lawn.lineJoin='round'
+    } else lawn.clearRect(0,0,2*rad,2*rad)
     paintRosette(lawn,rad,rad,r,accent,plaza)
-    lawn.restore()
-    c.drawImage(atlas,0,0,4*half,4*half,p.x-rad,p.z-rad,2*rad,2*rad)
+    c.drawImage(atlas,0,0,pixels,pixels,p.x-rad,p.z-rad,2*rad,2*rad)
   }
   function paintRosette(c:CanvasRenderingContext2D,x:number,z:number,r:number,accent:string,plaza:boolean) {
     const {line,arc,fill,disk,diamond}=pen(c,r)
