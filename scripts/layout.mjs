@@ -218,8 +218,9 @@ function layout() {
     '[data-aram-bench]',
     '.aram-rules',
     '.ml-head',
-    '[data-room-name]',
-    '.ml-local',
+    '.ml-key',
+    '.ml-to-hub',
+    '.ml-join button',
     '.ml-join input',
     '.ml-battlefield',
     '.ml-code b',
@@ -710,15 +711,13 @@ await playTest(
             await tap('.preferences header [data-dismiss]')
           }
           await tap('[data-act=rooms]')
-          if (process.env.PREVIOUS_CLIENT) {
-            // Comparison clients may still offer a separate room nickname.
-            await wait('.ml-player')
-            const alias = page.locator('.ml-player input')
-            if (await alias.count()) await alias.fill(guest)
-          } else {
-            await wait('.ml-join input')
-            assert.equal(await page.locator('[data-room-name]').innerText(), guest)
-            assert.equal(await page.locator('.ml-local').innerText(), new URL(site).host)
+          await wait('.ml-join input')
+          if (!process.env.PREVIOUS_CLIENT) {
+            await wait('.ml-entry .ml-setup.ml-actions')
+            assert.equal(await page.locator('.ml-entry :is(.ml-player, .ml-local, #ml-voice-notice)').count(), 0)
+            const info = page.locator('.ml-entry .ml-local-info')
+            assert.equal(await info.count(), 1)
+            assert.equal(await info.isVisible(), await info.locator('.ml-nearby > .ml-shortcut[data-room]').count() > 0)
           }
           await measure('lobby-enter')
           await tap('.ml-back')
@@ -726,6 +725,7 @@ await playTest(
           const code = await page.locator('.ml-code b').innerText()
           assert.match(code, /^[0-9]{4}$/)
           await wait(foot)
+          if (!process.env.PREVIOUS_CLIENT) assert.equal(await page.locator('.ml-mine bdi').innerText(), guest)
           await tap('[data-tier=easy]')
           await measure('lobby-teams')
           if (extended && active('lobby') && (!focus || focus.includes('lobby-ban'))) {

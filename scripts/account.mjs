@@ -219,10 +219,14 @@ for (const mouse of [false, true]) {
       }
       const roomName = async (expected) => {
         await tap('#menu [data-act=rooms]')
-        assert.equal(await page.locator('.ml-player bdi[data-room-name]').innerText(), expected)
-        assert.equal(await page.locator('.ml-player :is(input, [data-room-claim])').count(), 0)
+        await page.locator('.ml-entry .ml-join input').waitFor()
+        assert.equal(await page.locator('.ml-entry :is(.ml-player, [data-room-name], [data-room-claim])').count(), 0)
+        assert.equal(await page.locator('.ml-entry input').count(), 1)
         await tap('.ml-entry .ml-back')
         await page.locator(settings).waitFor()
+        await openSettings()
+        assert.equal(await (user ? page.locator(name) : localName).inputValue(), expected)
+        await close()
       }
 
       await page.evaluate(([key, save]) => localStorage.setItem(key, JSON.stringify(save)), [SAVE_KEY, guest])
