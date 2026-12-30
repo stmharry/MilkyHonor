@@ -356,6 +356,13 @@ body[data-page='battlefields'] #menu {
   .hub-maps .mode i { right: 9%; top: 14%; }
 }
 /* Both sides of a Duel stay beside the map and launch buttons. */
+.hub-actions:has([data-act='practice']) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.hub-actions [data-act='practice'] {
+  white-space: normal;
+  line-height: 1.15;
+}
 .hub-options:has([name=opponent]) {
   grid-template-columns: 1.17fr max(48px, 6.5%) 1.17fr 1fr 1.07fr;
 }

@@ -148,9 +148,10 @@ export const unitColumns = [
   'dualityAttacks',
   'adaptiveStat',
   'rerolls',
-] as const satisfies readonly Exclude<keyof Unit, 'id'>[]
-// A new Unit member must be part of a baseline before patches can use it.
-export const unitLayoutComplete: Exclude<keyof Unit, 'id' | (typeof unitColumns)[number]> extends never
+] as const satisfies readonly Exclude<keyof Unit, 'id' | 'dummy'>[]
+// The practice marker is local-only. All networked fields must be present
+// in the baseline before patches can use them.
+export const unitLayoutComplete: Exclude<keyof Unit, 'id' | 'dummy' | (typeof unitColumns)[number]> extends never
   ? true
   : never = true
 

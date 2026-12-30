@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.15.3 · 2026-12-30
+
+- 從「對戰 → 單挑 → 單人 AI」進入離線訓練營。帶上常用造型與銘文，練習不計入戰績或排位。
+- 木樁會顯示每秒傷害、連招總傷害和上次命中。可調整雙防、加錢買裝、升級，或開啟零冷卻與無限法力。
+- Open Practice Sandbox from Battle → Duel → Solo. Take your hero and loadout offline without affecting match history, rank or rewards.
+- Track DPS, combo total and the last hit. Change the dummy’s defenses, buy gear, level up and compare free casts with your build’s real cooldowns.
+- 从“对战 → 单挑 → 单人 AI”进入离线训练营。带上常用造型与铭文，练习不计入战绩或排位。
+- 木桩会显示每秒伤害、连招总伤害和上次命中。可调整双防、加钱买装、升级，或开启零冷却与无限法力。
+
 ## 2.15.2 · 2026-12-30
 
 - 房間和組隊都能分享邀請連結。勝敗畫面可直接再來一局，登入後還能加隊友為好友。

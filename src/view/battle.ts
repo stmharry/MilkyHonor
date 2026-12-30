@@ -286,7 +286,7 @@ export class Battle {
   mark(p: Vec, t: number) {
     this.overlay.mark(p, t)
   }
-  private track(u: Unit, dt: number, impact: number) {
+  private track(u: Unit, dt: number, impact: number, training: boolean) {
     const { width: w, height: h } = this.surface
     // Extra side visibility on landscape phones, more vertical visibility in portrait.
     const span = Math.max(17.5, (16.8 * h) / w)
@@ -299,7 +299,10 @@ export class Battle {
     const x =
       this.peek?.x ??
       clamp(u.x + this.flip * (a.mode !== 'classic' ? 1.85 : 0.55), xMargin, a.width - xMargin)
-    const z = this.peek?.z ?? clamp(u.z - this.flip * 1.18, zMargin, a.height - zMargin)
+    // Reserve the short phone's top strip for the open training drawer.
+    // Keep framing stable when it folds and while the player aims.
+    const extra = training ? clamp((465 - h) / 53, 0, 2.7) : 0
+    const z = this.peek?.z ?? clamp(u.z - this.flip * (1.18 + extra), zMargin, a.height - zMargin)
     const d =
       this.first || this.peek || Math.hypot(this.focus.x - x, this.focus.z - z) > 10
         ? 1
@@ -333,7 +336,7 @@ export class Battle {
     if (f.winner === null) {
       const enabled = !this.surface.low && !this.surface.battery && !this.reduceMotion.matches &&
         !this.aim && !this.peek && !document.hidden && dt > 0
-      this.track(me, dt, this.impact.update(f, me, dt, enabled))
+      this.track(me, dt, this.impact.update(f, me, dt, enabled), !!f.roster[1]?.dummy)
     }
     return this.render(f, dt, me, undefined, sample, feedback)
   }

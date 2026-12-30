@@ -47,8 +47,12 @@ import { Combat } from './combat.ts'
 import { Orders } from './orders.ts'
 import { ARAM_FIRST_SHRINE, canShop, openingGate } from './rules.ts'
 import { Field } from './field.ts'
+import { Practice, practiceOptions, type PracticeControl } from './practice.ts'
 
 export { STEP } from './units.ts'
+// Only LocalSession can opt in. Neither a serialized Options object nor an
+// input action can turn a room or a normal solo match into a sandbox.
+const localPractice = Symbol('practice')
 const countdown = (n: number) => (n < STEP + 0.00001 ? 0 : n - STEP)
 const persistent = [
   'bunkerAt', 'chainAt', 'frostAt', 'cometAt', 'phantomHits', 'engineTicks',
@@ -98,6 +102,7 @@ export class Game {
   readonly players: number[] = []
   readonly combat: Combat
   readonly orders: Orders
+  readonly practice?: Practice
   private field: Field
   private seed: number
   private readonly deckSeed: number
@@ -109,11 +114,11 @@ export class Game {
   private signals = new TeamSignals()
   private difficulty: NonNullable<Options['difficulty']>
 
-  constructor(opts: Options) {
+  constructor(opts: Options, variant?: typeof localPractice) {
     this.deckSeed = this.seed = opts.seed ?? 157
     this.bots = new Bots(this.deckSeed)
     this.difficulty = opts.difficulty ?? 'normal'
-    this.arena = arenas[opts.mode]
+    this.arena = variant === localPractice ? { ...arenas.duel, structures: [], runes: [] } : arenas[opts.mode]
     this.world = {
       mode: opts.mode,
       winner: null,
@@ -147,6 +152,22 @@ export class Game {
     this.combat = new Combat(this)
     this.orders = new Orders(this)
     this.field = new Field(this)
+    if (variant === localPractice) this.practice = new Practice(this)
+  }
+  clearTrial() {
+    if (!this.practice) return
+    const w = this.world
+    this.combat.clearTrial()
+    for (const u of w.units) {
+      // The thumbstick sends changes only. A second finger may reset the
+      // target while a stationary thumb is still steering the hero.
+      const stick = u === this.practice.hero ? this.orders.order(u).stick : undefined
+      this.orders.clear(u)
+      if (stick) this.orders.order(u).stick = stick
+      if (u.kind === 'clone') this.byId.delete(u.id)
+    }
+    w.units = w.roster.slice()
+    w.shots.length = w.zones.length = w.walls.length = w.events.length = 0
   }
   random() {
     this.seed = (Math.imul(1664525, this.seed) + 1013904223) >>> 0
@@ -176,6 +197,7 @@ export class Game {
     })
   }
   setBoost(id: number, enabled: boolean) {
+    if (this.practice) return
     const u = this.get(id)
     if (!u || u.bot || !this.humans.has(id) || this.world.winner !== null) return
     setBoost(u, enabled)
@@ -189,7 +211,7 @@ export class Game {
   }
   input(id: number, cmd: Input) {
     const u = this.get(id)
-    if (u?.kind !== 'hero' || u.bot || this.world.winner !== null) return
+    if (u?.kind !== 'hero' || u.bot || u.dummy || this.world.winner !== null) return
     if (cmd.signal !== undefined) {
       if (Object.keys(cmd).length !== 1) return
       const at = this.signals.send(u, cmd.signal, this.arena.mode, this.world.time)
@@ -203,6 +225,7 @@ export class Game {
       return
     }
     this.orders.input(u, cmd)
+    if (this.practice?.zeroCd) this.practice.refreshSpells()
   }
   down(v: Unit, by: Unit) {
     const w = this.world,
@@ -342,7 +365,7 @@ export class Game {
       u.healCd = countdown(u.healCd)
       u.activeCd = countdown(u.activeCd)
       for (let i = 0; i < 3; i++) u.cd[i] = countdown(u.cd[i])
-      if (w.tick % 20 === 0) {
+      if (!this.practice && w.tick % 20 === 0) {
         const helping = u === designatedSupport(w, u.team) &&
           w.roster.some((v) => v !== u && v.team === u.team && alive(v) && dist(u, v) <= 13)
         if (w.mode === 'aram') award(u, bounty(u, helping ? 19 : 16), 13)
@@ -390,7 +413,7 @@ export class Game {
       const by = this.get(burn.source)
       if (by) this.combat.damage(by, u, burn.value, { tag: 'red', type: 'true', secondary: true })
     }
-    if (!alive(u) || u.kind !== 'hero') return
+    if (!alive(u) || u.kind !== 'hero' || u.dummy) return
     const c = this.combat.context(u),
       base = this.arena.bases[u.team as Team]
     if (u.augments?.length) growthTick(u, w.time)
@@ -432,7 +455,8 @@ export class Game {
       }
     }
     w.units.length = kept
-    this.field.opening()
+    if (this.practice) this.practice.advance()
+    else this.field.opening()
     updateAuras(w.roster)
     for (const u of w.units) {
       // Passives read the previous step before navigation writes this one.
@@ -443,7 +467,7 @@ export class Game {
     this.combat.advance()
     if (w.winner !== null) return
     // Let bots make their first move on exactly the same step as held player inputs.
-    if (w.tick % 4 === 1 || w.time === openingGate(w.mode)) {
+    if (!this.practice && (w.tick % 4 === 1 || w.time === openingGate(w.mode))) {
       const views: Partial<Record<Team, Frame>> = {}
       const observed = new Map<number, Unit>()
       for (const u of w.roster)
@@ -467,10 +491,12 @@ export class Game {
     const n = w.units.length
     for (let i = 0; i < n && w.winner === null; i++) {
       const u = w.units[w.tick % 2 ? i : n - 1 - i]
+      if (u.dummy) continue
       if (u.kind === 'hero') this.orders.tick(u)
       else this.field.tick(u)
     }
     this.field.separate()
+    if (this.practice?.zeroCd) this.practice.refreshSpells()
     if (w.mode === 'aram')
       for (const u of w.roster) {
         if (w.winner === null) {
@@ -594,6 +620,7 @@ export class Game {
 }
 
 export class LocalSession implements Session {
+  readonly practice?: PracticeControl
   readonly id: number
   readonly arena: Arena
   readonly game: Game
@@ -604,12 +631,26 @@ export class LocalSession implements Session {
   private lastMotionEvent = 0
   private disposed = false
   private tracks = new Map<number, { unit: Unit; x: number; z: number; dx: number; dz: number }>()
-  constructor(options: Options) {
-    this.game = new Game(options)
+  constructor(options: Options, variant?: 'practice') {
+    const training = variant === 'practice' && options.mode === 'duel' && !options.ranked &&
+      options.players.length === 1 && !options.players[0].bot
+    this.game = training ? new Game(practiceOptions(options), localPractice) : new Game(options)
     this.team = options.players[0]?.team ?? 0
     this.id = this.game.players[0]
     this.arena = this.game.arena
     this.frame = this.capture(false)
+    const practice = this.game.practice
+    if (practice) this.practice = {
+      meter: practice.meter,
+      get zeroCd() { return practice.zeroCd },
+      get defense() { return practice.defense },
+      command: (action) => {
+        if (this.disposed) return
+        practice.command(action)
+        this.frame = this.capture(false)
+        this.render()
+      },
+    }
   }
   // Battle reads the player directly for both the camera and the actor. Other
   // actors use this callback, so all consumers see the same render positions.

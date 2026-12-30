@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
+import type { Options } from '../src/sim/types.ts'
 
 const require = createRequire(import.meta.url)
 require.extensions['.css'] = () => {}
@@ -30,7 +31,7 @@ test('only connected ARAM offers Online and defaults to Find Match', () => {
     assert.match(hub, /class="ui-btn--secondary" data-act="party-aram"/)
     assert.match(hub, /class="launch ui-btn--hero" data-act="queue-aram"/)
     assert.equal(hub.match(/ui-btn--hero/g)?.length, 1)
-    assert.doesNotMatch(hub, /name="difficulty"|data-act="(play|create|rooms)"/)
+    assert.doesNotMatch(hub, /name="difficulty"|data-act="(play|practice|create|rooms)"/)
     assert.match(hub, /class="hub-roll"/)
     assert.match(hub, /name="spell"/)
     for (const label of [online, solo, custom, find, party]) assert.ok(hub.includes('>' + label + '<'))
@@ -58,7 +59,11 @@ test('Solo and Custom retain setup on every map with and without matchmaking', (
         assert.equal(hub.includes('data-play-mode="online"'), online)
         assert.equal(hub.match(/ui-btn--hero/g)?.length, 1)
         assert.ok(hub.includes(`class="launch ui-btn--hero" data-act="${action}"`))
-        assert.deepEqual([...hub.matchAll(/data-act="([^"]+)"/g)].map((m) => m[1]), ['home', action])
+        const actions = [...hub.matchAll(/data-act="([^"]+)"/g)].map((m) => m[1])
+        assert.deepEqual(
+          actions,
+          mode === 'duel' && choice === 'solo' ? ['home', 'practice', 'play'] : ['home', action],
+        )
         assert.match(hub, /name="difficulty"/)
         assert.match(hub, /name="spell"/)
         assert.equal(hub.includes('name="lane"'), mode === 'classic')
@@ -68,6 +73,17 @@ test('Solo and Custom retain setup on every map with and without matchmaking', (
         assert.equal(hub.includes('class="hub-roll"'), mode === 'aram')
       }
     }
+  }
+})
+
+test('Practice Sandbox is a localized secondary action beside Play, off the Home screen', () => {
+  prefs.mode = 'duel'
+  for (const [lang, label] of [['tw', '訓練營'], ['en', 'Practice Sandbox'], ['cn', '训练营']] as const) {
+    prefs.lang = lang
+    assert.doesNotMatch(entries(rankInfo()), /data-act="practice"/)
+    const hub = battlefield('mid')
+    assert.match(hub, /class="ui-btn--secondary" data-act="practice"/)
+    assert.ok(hub.includes('>' + label + '</button>'))
   }
 })
 
@@ -86,7 +102,7 @@ test('the Ranked card uses the season tier and protection, including zero, and n
   assert.match(active, /Rejoin active match/)
 })
 
-test('Home routes Ranked, direct ARAM, party and active reconnect independently', (t) => {
+test('Home routes Duel practice, Ranked, direct ARAM, party and active reconnect independently', (t) => {
   let banner = ''
   const ranked = { disabled: false, setAttribute() {}, querySelector: () => null }
   const book = {
@@ -122,16 +138,24 @@ test('Home routes Ranked, direct ARAM, party and active reconnect independently'
   })
   const calls: unknown[] = []
   const menu = new Menu()
+  const profile = { loadout: () => ({ build: ['boots'] }) }
   const hooks = {
     install: new EventTarget(),
+    practice: (o: Options) => calls.push([o.mode, o.players[0].build, o.opponent]),
     draft: () => calls.push('draft'),
     queue: (...args: unknown[]) => calls.push(args),
     resume: () => calls.push('resume'),
   }
   const sound = { observeActivation() {}, effects: { play() {} } }
   const home = new Home(
-    ...([menu, {}, {}, sound, {}, hooks] as unknown as ConstructorParameters<typeof Home>),
+    ...([menu, {}, {}, sound, profile, hooks] as unknown as ConstructorParameters<typeof Home>),
   )
+  prefs.mode = 'duel'
+  prefs.duelOpponent = 'cat'
+  menu.click('practice')
+  assert.deepEqual(calls.pop(), ['duel', ['boots'], 'cat'])
+  prefs.mode = 'classic'
+  menu.click('practice')
   menu.click('draft')
   menu.click('queue-aram')
   menu.click('party-aram')

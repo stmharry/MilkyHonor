@@ -30,7 +30,8 @@ export const heroNames:Record<Exclude<Kind,'hero'|'clone'>,Words>={
   sprite:['摸魚河蟹','Slacker Crab','摸鱼河蟹'],tyrant:['起床氣暴君','Cranky Tyrant','起床气暴君'],
   overlord:['加班主宰','Overtime Overlord','加班主宰'],boar:['野生奶豬','Milk Boar','野生奶猪'],wisp:['雲中奶精','Cream Wisp','云中奶精']
 }
-export const nameOf=(u:Unit):Words=>u.hero?heroes[u.hero].name:heroNames[u.kind as keyof typeof heroNames]
+export const dummyName:Words=['訓練木樁','Target Dummy','训练木桩']
+export const nameOf=(u:Unit):Words=>u.dummy?dummyName:u.hero?heroes[u.hero].name:heroNames[u.kind as keyof typeof heroNames]
 
 export function lineup(opts:Options,random:()=>number):PickConfig[] {
   const picks=opts.players.map(p=>({...p}))
@@ -71,7 +72,7 @@ function baseStats():Stats {
 }
 
 export function refresh(u:Unit,refill=false) {
-  if(!u.hero)return
+  if(!u.hero || u.dummy)return
   const h=heroes[u.hero],n=u.level-1
   const s:Stats={...baseStats(),hp:Math.round(h.hp*(1+.07*n)),ad:Math.round(h.ad*(1+.05*n)),mp:400+n*20,armor:h.armor+3*n,mr:h.mr+2*n,
     speed:h.speed,range:h.range,interval:h.interval/(1+n*.016),regen:4+n*.6}

@@ -4,7 +4,7 @@ import { Conduits, hitGrowth, immobilize, type CastWindow } from './bridge-growt
 import { skillCooldown } from './cooldowns.ts'
 import { boosted } from './boost.ts'
 import type { Game } from './game.ts'
-import { CLONE_ATTACK_RATIO, gatePosition } from './rules.ts'
+import { CLONE_ATTACK_RATIO, gatePosition, PRACTICE_CD } from './rules.ts'
 import type { Cast, Context, Hit } from './kit.ts'
 import type { Action, Buff, HeroId, Shot, Slot, Status, Unit, Vec, Zone } from './types.ts'
 import { heroes, kits } from './heroes.ts'
@@ -67,6 +67,13 @@ export class Combat {
   }
   stop(u: Unit) {
     this.dashes.delete(u.id)
+  }
+  clearTrial() {
+    this.dashes.clear()
+    this.queue.length = this.history.length = 0
+    this.projectiles.clear()
+    this.fields.clear()
+    this.contexts.clear()
   }
   fearCenter(u: Unit) {
     const fear = u.buffs.fear
@@ -276,6 +283,7 @@ export class Combat {
     const hero = copy ?? u.hero,
       slot = cmd.slot,
       kit = kits[hero]
+    const free = this.g.practice?.zeroCd && this.g.practice.hero === u
     const skill = kit.hero.skills[slot],
       c = this.context(u)
     if (
@@ -285,7 +293,7 @@ export class Combat {
           u.buffs.silence ||
           u.buffs.taunt ||
           u.cd[slot] > 0 ||
-          u.mp < skill.cost ||
+          (!free && u.mp < skill.cost) ||
           this.dashing(u) ||
           this.now - u.lastCastAt < 0.14))
     )
@@ -323,8 +331,8 @@ export class Combat {
       u.lastSlot = slot
       u.recallUntil = 0
       if (len(direction) > 0.2) u.dir = direction
-      u.mp -= skill.cost
-      u.cd[slot] = skillCooldown(u, slot, skill.cd)
+      u.mp = free ? u.stats.mp : u.mp - skill.cost
+      u.cd[slot] = free ? PRACTICE_CD : skillCooldown(u, slot, skill.cd)
       if (u.augments?.length) bridgeCooldown(c, slot, typeof this.g.random === 'function' ? () => this.g.random() : undefined)
       delete u.buffs.stealth
       this.history.unshift({ u, time: this.now, hero, slot })
@@ -345,6 +353,8 @@ export class Combat {
     cast.damage = (v, amount, hit) => this.damage(u, v, amount, { ...hit, skill: true }, copy ? 1 : slot, window)
     if (!copy && u.augments?.length && typeof this.g.random === 'function') bridgeCast(c, slot, aim)
     kit.cast(cast)
+    // Recast kits can substitute a delay or consume a refund during cast.
+    if (free && !copy) this.g.practice!.cast(slot)
     return true
   }
   attack(u: Unit, v: Unit) {
@@ -495,12 +505,18 @@ export class Combat {
     // damage once for both the numbers above the target and the scoreboard.
     const previousHp = v.hp
     const available = previousHp + v.shield
-    const total = Math.min(available, Math.max(1, Math.round(power)))
+    const rounded = Math.max(1, Math.round(power))
+    const total = v.dummy ? rounded : Math.min(available, rounded)
     const shown = Math.max(1, Math.round(total))
     const absorbed = Math.min(v.shield, total)
     if (absorbed) this.effects.absorb(v, absorbed)
     // A lethal subtraction through a fractional shield can leave a tiny residue.
-    v.hp = total >= available ? 0 : Math.max(0, v.hp - (total - absorbed))
+    if (v.dummy) {
+      // Keep accepting full-strength hits even after a lethal combo. Report
+      // each resolved hit once, before equipment can generate a secondary hit.
+      v.hp = Math.max(1, v.hp - (total - absorbed))
+      g.practice?.meter.hit(w.tick, shown, hit.type ?? 'physical')
+    } else v.hp = total >= available ? 0 : Math.max(0, v.hp - (total - absorbed))
     v.lastHitAt = this.now
     v.recallUntil = 0
     if (v.team === 2) {
@@ -544,7 +560,7 @@ export class Combat {
         if (v.items.includes('empty')) refresh(v)
       }
     }
-    if (v.kind === 'hero') {
+    if (v.kind === 'hero' && !v.dummy) {
       if (revived) this.incoming.clear(v)
       else this.incoming.record(v, this.now, owner, previousHp - v.hp, hit, slot)
     }
@@ -570,7 +586,7 @@ export class Combat {
         this.apply(by, v, 'slow', 1.2, 0.19)
       }
     }
-    if (v.kind === 'hero' && v.hero && alive(v) && !hit.secondary) {
+    if (v.kind === 'hero' && v.hero && !v.dummy && alive(v) && !hit.secondary) {
       const c = this.context(v)
       itemHurt(c, by, total, hit)
       if (v.augments?.length) bridgeHurt(c, by, total)

@@ -9,6 +9,7 @@ import type { Sound } from '../view/audio.ts'
 import { announcements, objectives } from './hud/events.ts'
 import { clock, displayName, label, portrait } from './hud/markup.ts'
 import { Clarity } from './hud/clarity.ts'
+import { PracticeHud } from './hud/practice.ts'
 import { Signals } from './hud/signals.ts'
 import { SignalBudget, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
@@ -42,7 +43,8 @@ export class Hud {
     return node
   }
   private map: Minimap
-  private signals: Signals
+  private practice?: PracticeHud
+  private signals?: Signals
   private clarity: Clarity
   private signalBudget = new SignalBudget()
   private lastSignal?: { html: string; expires: number }
@@ -92,11 +94,11 @@ export class Hud {
           <div class="mh-quick"></div>
         </div>
       </div>
-      <button class="mh-score" data-open="score" aria-label="${this.titles.score}" title="${this.titles.score}">
+      ${b.practice ? '' : `<button class="mh-score" data-open="score" aria-label="${this.titles.score}" title="${this.titles.score}">
         ${icon('score', 21)}
         <b class="mh-side-${b.team}"></b><time title=""></time><b class="mh-side-${1 - b.team}"></b>
         <span>${icon('sword', 16)}<strong></strong></span>
-      </button>
+      </button>`}
       ${b.mode === 'aram' ? '<div class="ma-live" role="img"></div>' : ''}
       <div class="mh-tools">
         <button hidden class="audio-waiting" data-enable-sound title="${tr(l, enableSound)}" aria-label="${tr(l, enableSound)}">${icon('sound', 23)}</button>
@@ -123,7 +125,7 @@ export class Hud {
     this.stopObservingAudio = sound.observeActivation(() => {
       speaker.hidden = !sound.waitingForGesture
     })
-    this.get('.mh-score time').classList.toggle('is-armed', armed())
+    if (!b.practice) this.get('.mh-score time').classList.toggle('is-armed', armed())
     const send = (signal: Signal) => {
       const f = b.frame()
       if (b.blocked() || f.winner !== null) return
@@ -135,13 +137,17 @@ export class Hud {
       b.send({ signal })
     }
     this.map = new Minimap(this.root.querySelector('canvas')!, b, send)
-    this.signals = new Signals(this.root, b, send)
+    if (!b.practice) this.signals = new Signals(this.root, b, send)
     this.clarity = new Clarity(this.root, b)
     this.shop = new Shop(
       b,
       this.get('.mh-quick'),
       b.mode === 'aram' ? this.get('#mh-shop-window') : undefined,
     )
+    if (b.practice) {
+      this.root.classList.add('mh-practice')
+      this.practice = new PracticeHud(this.root, b)
+    }
     if (b.mode === 'aram') this.draft = new BridgeDraft(this.root, b, this.clarity)
     const { signal } = this.eventsController
     this.root.addEventListener('pointerdown', this.down, { signal })
@@ -150,7 +156,7 @@ export class Hud {
     window.addEventListener('keydown', this.key, { capture: true, signal })
     watchPage(() => {
       this.map.release()
-      this.signals.release()
+      this.signals?.release()
       this.handlePad(null)
     }, signal)
     host.append(this.root)
@@ -249,7 +255,7 @@ export class Hud {
         if (button.dataset.open === 'shop') return
       }
     } else if (!this.active && b.blocked()) return
-    if (e.target === this.get('.mh-score time')) {
+    if (!b.practice && e.target === this.get('.mh-score time')) {
       const enabled = this.tapClock(e)
       if (enabled !== undefined) {
         e.target.classList.toggle('is-armed', enabled)
@@ -278,7 +284,7 @@ export class Hud {
     } else if (d.close) this.close()
     else if (d.menu) {
       this.map.release()
-      this.signals.release()
+      this.signals?.release()
       this.clarity.release()
       b.menu()
     } else if (d.open) this.open(d.open as Panel)
@@ -313,7 +319,7 @@ export class Hud {
     }
     if (this.b.blocked() || this.b.frame().winner !== null) return true
     if (command === 'shop' || command === 'board') {
-      this.get(command === 'shop' ? '.mh-wallet' : '.mh-score').click()
+      this.get(command === 'shop' ? '.mh-wallet' : '[data-open=score]').click()
       controls.paint()
       return true
     }
@@ -326,7 +332,7 @@ export class Hud {
 
   private open(name: Panel) {
     this.map.release()
-    this.signals.release()
+    this.signals?.release()
     this.clarity.release()
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     this.scoreUpdate = undefined
@@ -342,7 +348,7 @@ export class Hud {
     if (name === 'shop') this.shop.open(this.panel)
     else if (name === 'skills') {
       this.panel.innerHTML = skills(this.b)
-      this.infoUpdate = bindSkills(this.panel)
+      this.infoUpdate = bindSkills(this.panel, this.b.practice?.zeroCd)
       this.infoUpdate(this.b.me())
     } else {
       this.panel.innerHTML = scoreboard(this.b)
@@ -539,9 +545,10 @@ export class Hud {
       f = b.frame()
     // Drags and modal changes can happen between simulation ticks.
     this.map.update(f)
-    this.signals.update(f)
+    this.signals?.update(f)
     this.clarity.update(f)
-    this.draft?.update(this.signals.expanded)
+    this.draft?.update(!!this.signals?.expanded)
+    this.practice?.update(b.blocked())
     if (this.lastTick === f.tick) {
       if ((f.events.at(-1)?.id ?? 0) > this.lastEvent) this.events(f)
       return
@@ -563,18 +570,20 @@ export class Hud {
     this.miniUpdate?.(me.stats)
     if (this.draft) paintStacks(this.get('.ma-live'), me, b.lang)
     label(this.get('.mh-wallet b'), Math.floor(me.gold))
-    label(this.get('.mh-score time'), clock(f.time))
-    label(this.get('.mh-score b:first-of-type'), f.kills[b.team])
-    label(this.get('.mh-score b:last-of-type'), f.kills[1 - b.team])
-    label(this.get('.mh-score strong'), kda(me))
+    if (!this.practice) {
+      label(this.get('.mh-score time'), clock(f.time))
+      label(this.get('.mh-score b:first-of-type'), f.kills[b.team])
+      label(this.get('.mh-score b:last-of-type'), f.kills[1 - b.team])
+      label(this.get('.mh-score strong'), kda(me))
+      this.timers(f)
+      this.locks(f, me)
+    }
     const respawn = this.get('.mh-respawn')
     const hidden = me.hp > 0 || me.deadUntil <= f.time
     if (respawn.hidden !== hidden) respawn.hidden = hidden
     if (!hidden)
       label(respawn, tx(b.lang, '復活', 'Respawn', '复活') + ' · ' + Math.ceil(me.deadUntil - f.time) + 's')
-    this.timers(f)
     this.statuses(f, me)
-    this.locks(f, me)
     this.events(f)
     this.shop.updateQuick(f, me)
     if (this.active === 'shop') this.shop.update(this.panel)
@@ -586,7 +595,8 @@ export class Hud {
     this.stopObservingAudio()
     this.close()
     this.map.dispose()
-    this.signals.dispose()
+    this.signals?.dispose()
+    this.practice?.dispose()
     this.clarity.dispose()
     this.eventsController.abort()
     this.root.remove()

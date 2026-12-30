@@ -201,7 +201,7 @@ export class Minimap {
     // The scoreboard publishes both lineups, even while enemies are in fog.
     // Only use the hero ID here. Positions always come from visible units.
     if (!roster) return
-    for (const u of roster) if (u.kind === 'hero' && u.hero) this.photo(u.hero)
+    for (const u of roster) if (u.kind === 'hero' && u.hero && !u.dummy) this.photo(u.hero)
   }
 
   private photo(id: HeroId) {
@@ -225,7 +225,10 @@ export class Minimap {
     const r = (self ? 4.8 : 4) * (b.mode === 'duel' ? 0.63 : b.mode === 'aram' ? 0.81 : 1)
     dot(c, u, r + 0.6, ink, ink)
     dot(c, u, r, colors[u.team], self ? '#fff7bd' : colors[u.team], self ? 1.25 : 0.8)
-    if (u.hero) {
+    if (u.dummy) {
+      dot(c, u, r * .64, '#fff7dd', '#fff7dd')
+      dot(c, u, r * .32, colors[u.team], colors[u.team])
+    } else if (u.hero) {
       const img = this.photo(u.hero)
       if (img?.complete && img.naturalWidth) {
         c.save()

@@ -357,7 +357,7 @@ export function lit(a:Arena,frame:View,team:Team,p:Vec):boolean {
 }
 
 export function visible(a:Arena,frame:View,team:Team,u:Unit):boolean {
-  if (u.team===team || u.kind==='tower' || u.kind==='crystal') return true
+  if (u.team===team || u.dummy || u.kind==='tower' || u.kind==='crystal') return true
   // Scouts mark an enemy through fog. A basic attack only breaks cover
   // inside local allied vision and still respects intervening rock walls.
   if ((u.buffs.reveal?.until??0)>frame.time) return true

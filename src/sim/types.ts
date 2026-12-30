@@ -98,6 +98,8 @@ export type DamageCause = 'basic'|'skill'|'tower'|'minion'|'jungle'|'item'|'spel
 export interface DamageRow {source:number; hero?:HeroId; kind:Kind; via:DamageCause; amount:number; slot?:Slot}
 export interface DeathRecap {at:number;total:number;rows:DamageRow[]}
 export interface Unit extends Circle,Look {
+  /** Local training target. Never assigned to a room seat. */
+  readonly dummy?:true
   id:number; kind:Kind; team:Side; hero?:HeroId; lane:Lane; name:string; bot:boolean
   dir:Vec; moving:boolean; spawn:Vec; tier:number; stats:Stats
   // Fixed at seat creation. Temporary bot control never changes these factors.
@@ -146,6 +148,7 @@ export interface Frame {
   roster:Unit[] // full scoreboards, hidden opponents have x,z=-1 and no private state
 }
 export interface Session {
+  readonly practice?: import('./practice.ts').PracticeControl
   setBoost?(enabled:boolean):void
   /** After the first paint, wait for the room's shared opening tick. */
   loaded?:()=>Promise<void>

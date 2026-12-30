@@ -329,7 +329,11 @@ export class Overlay {
     const size = this.size
     const w = (hero || large ? (own ? 88 : 76) : u.team === 2 ? 46 : 30) * size
     const h = (hero || large ? 6 : 3.4) * size
-    const base = Math.round(t.y - (hero ? 24 : 14) * size)
+    // Melee training keeps both heads almost level. Anchor the target's
+    // health below the reticle so the player's name and bars stay readable.
+    const base = u.dummy
+      ? Math.round(b.screen(u, 0, this.other).y + Math.max(26 * size, 1.52 * b.ppm * stature(u)) * sin + 22 * size)
+      : Math.round(t.y - (hero ? 24 : 14) * size)
     const named = hero || boss(u)
     const half = named ? 62 * size : w / 2 + 3
     // Clones can copy a hero's counters but carry no shutdown reward.
@@ -409,7 +413,7 @@ export class Overlay {
     if (!hero && !large) return
     c.fillStyle = '#081c254a'
     for (let i = 1; i < 5; i++) c.fillRect(Math.round(x + (i * w) / 5), y, 1, h)
-    if (hero) {
+    if (hero && !u.dummy) {
       c.fillStyle = '#47b4ff'
       c.fillRect(x, y + h + 1, w * clamp(u.mp / u.stats.mp, 0, 1), 2.3 * size)
       c.beginPath()
@@ -442,7 +446,9 @@ export class Overlay {
                     ? tx(this.lang, '隱蔽', 'Hidden', '隐蔽')
                     : ''
     if (hero || boss(u)) {
-      const value = title || (hero && !u.bot && u.name !== nameOf(u)[0] ? u.name : tr(this.lang, nameOf(u)))
+      const value = title || (u.dummy
+        ? Math.ceil(u.hp) + ' HP'
+        : hero && !u.bot && u.name !== nameOf(u)[0] ? u.name : tr(this.lang, nameOf(u)))
       c.lineJoin = 'round'
       c.lineWidth = (u.hats ? 4 : 3) * size
       c.strokeStyle = u.hats ? '#051221' : '#081426d9'

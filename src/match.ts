@@ -73,6 +73,7 @@ export function mountMatch({
     warned = false
   const b: Bridge = {
     id: session.id,
+    practice: session.practice,
     setBoost: (enabled) => session.setBoost?.(enabled),
     feedback: session.feedback,
     get reconnecting() {
@@ -88,7 +89,7 @@ export function mountMatch({
     viewport: surface,
     lang: prefs.lang,
     portrait,
-    tip: (step) => tips.action(step),
+    tip: (step) => tips?.action(step),
     me,
     frame: () => session.frame,
     send(input) {
@@ -114,24 +115,24 @@ export function mountMatch({
     shopOpen: () => shopping && !ended() && !popups.open,
     menu: () => {
       if (!modal && !ended() && !popups.open)
-        settings(surface, sound, { leave: back, online, replayTips: tips.replay })
+        settings(surface, sound, { leave: back, online, replayTips: tips?.replay })
     },
     sound: (id) => sound.effects.play(id),
     toast,
   }
   const control = new Control(host, b, true),
     hud = new Hud(host, b, sound)
-  const tips = matchTips(host, b.lang)
+  const tips = session.practice ? undefined : matchTips(host, b.lang)
   const haptics = new Haptics()
-  const gold = new GoldTrace()
-  gold.observe(session.frame)
+  const gold = session.practice ? undefined : new GoldTrace()
+  gold?.observe(session.frame)
   haptics.update(session.frame, b)
   if (online) {
     // A slow render can span several host updates. Consume confirmed casts
     // on receipt, including while muted, so a later draw never replays one.
     session.onSnapshot = (frame, self) => {
       if (terminal) return
-      gold.observe(frame)
+      gold?.observe(frame)
       haptics.update(frame, b)
       if (canHear()) sound.heroes.update(frame, self)
     }
@@ -141,7 +142,7 @@ export function mountMatch({
     over = true
     dismissOutcome()
     dismissOutcome = undefined
-    finish(terminal, gold.points, playAgain)
+    finish(terminal, gold?.points ?? [], playAgain)
   }
   const keydown = (e: KeyboardEvent) => {
     if (ended() && !over && (e.key === 'Enter' || e.key === ' ')) {
@@ -171,7 +172,7 @@ export function mountMatch({
       }
       const frame = terminal ?? session.frame
       if (!online && !terminal) {
-        gold.observe(frame)
+        gold?.observe(frame)
         haptics.update(frame, b)
       }
     },
@@ -218,10 +219,10 @@ export function mountMatch({
       const continuing = !!terminal
       if (frame.winner !== null && !terminal) {
         terminal = frame
-        gold.observe(frame)
+        gold?.observe(frame)
         control.dispose()
         hud.dispose()
-        tips.dispose()
+        tips?.dispose()
         for (const el of document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')) el.close()
         sound.music.finish(frame.winner === team, sound.effects.audible)
       }
@@ -237,7 +238,7 @@ export function mountMatch({
       )
       if (frame.winner === null) {
         hud.update()
-        tips.update(b.blocked() || down || rotating())
+        tips?.update(b.blocked() || down || rotating())
       }
       if (!continuing) {
         sound.effects.update(frame, player, session.feedback, panFor, sound.music.scoringResult)
@@ -254,7 +255,7 @@ export function mountMatch({
       window.removeEventListener('keydown', keydown)
       dismissOutcome?.()
       if (!terminal) {
-        tips.dispose()
+        tips?.dispose()
         control.dispose()
         hud.dispose()
       }

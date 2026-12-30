@@ -337,6 +337,10 @@ function start() {
       home = new Home(menu, display, stage, sound, meta, {
         install,
         play: solo,
+        practice: (options) => {
+          cancelQueue()
+          launch(undefined, options, undefined, 'practice')
+        },
         rooms: (setup, entry) => rooms(undefined, setup, entry),
         checkBuild: updates.check,
         spectate: () => spectate(false),
@@ -535,7 +539,12 @@ function start() {
       })
     })
   }
-  function launch(remote: Session | undefined, options?: Options, matched?: PartyReturn['matched']) {
+  function launch(
+    remote: Session | undefined,
+    options?: Options,
+    matched?: PartyReturn['matched'],
+    variant?: 'practice',
+  ) {
     if (loading && !remote) return
     updates.playing(true)
     change('battle')
@@ -544,12 +553,12 @@ function start() {
     if (hero) sound.heroes.preload(hero)
     const game = remote
       ? Promise.resolve(remote)
-      : import('./sim/game.ts').then(({ LocalSession }) => new LocalSession(options!))
+      : import('./sim/game.ts').then(({ LocalSession }) => new LocalSession(options!, variant))
     void enter(
       remote?.arena.mode ?? options!.mode,
       Promise.all([import('./match.ts'), game]),
       async ([{ mountMatch }, session], loading) => {
-        if (!matched && armed()) session.setBoost?.(true)
+        if (!matched && !session.practice && armed()) session.setBoost?.(true)
         match = mountMatch({
           loading,
           host,
@@ -562,6 +571,8 @@ function start() {
           toast,
           canHear: () => !document.hidden && !lost,
           finish: (frame, gold, playAgain) => {
+            // Training has no victory condition and is never a settlement source.
+            if (session.practice) return back()
             sound.heroes.reset()
             // The report is safe to browse upright once live controls are released.
             document.body.dataset.page = 'result'

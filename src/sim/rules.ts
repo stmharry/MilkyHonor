@@ -22,6 +22,7 @@ export const rallyRune = (f: Pick<Frame, 'mode' | 'time'>) => f.mode === 'duel' 
 
 export const FOUNTAIN_RADIUS = 4.2
 export const RECALL_SECONDS = 3.5
+export const PRACTICE_CD = 0.25
 export const CLONE_ATTACK_RATIO = 0.35
 export const LAUNCH_BANNER_SECONDS = 1.15
 export const openingGate = (mode: Mode) => (mode === 'duel' ? 3 : mode === 'aram' ? 7 : 5)

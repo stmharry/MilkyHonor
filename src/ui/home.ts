@@ -55,6 +55,7 @@ const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor
 type Hooks = {
   install: InstallOffer
   play: (o: Options) => void
+  practice: (o: Options) => void
   rooms: (setup?: RoomSetup, entry?: LobbyEntry) => void
   checkBuild: CheckBuild
   spectate: () => void
@@ -127,6 +128,9 @@ export class Home {
             break
           case 'play':
             this.hooks.play(this.options())
+            break
+          case 'practice':
+            if (prefs.mode === 'duel' && this.playMode === 'solo') this.hooks.practice(this.options())
             break
           case 'sound':
             this.sound.toggle(e)

@@ -180,7 +180,10 @@ export function fieldActions(playMode: PlayMode) {
       ${launch('queue-aram', 'duel', t('開始配對', 'Find Match', '开始匹配'))}`
   }
   if (playMode === 'custom') return launch('create', 'plus', t('建立房間', 'Create Room', '创建房间'))
-  return launch('play', 'duel', t('開始對戰', 'Play', '开始对战'))
+  const play = launch('play', 'duel', t('開始對戰', 'Play', '开始对战'))
+  if (prefs.mode !== 'duel') return play
+  return `<button class="ui-btn--secondary" data-act="practice">${icon('last')}${t('訓練營', 'Practice Sandbox', '训练营')}</button>
+    ${play}`
 }
 
 export function battlefield(lane: Lane, queue = false, playMode = defaultPlayMode(prefs.mode, queue)) {

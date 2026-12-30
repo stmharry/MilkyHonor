@@ -19,12 +19,14 @@ Browse Home, try on looks, edit loadouts, check the ladder and pick a battlefiel
 在大廳橫滑技能下方的頭像列預覽英雄，放手選定金圈中的英雄，也可直接點選其他頭像。拖曳英雄可旋轉，輕點會打招呼。點名字旁的四菱形可依分路挑選 18 位英雄。從上方的捷徑查看戰績、備戰與造型。橫向時，右側由上而下是「對戰」、「排位賽 S1」，再來是「加入房間」和「觀戰」。直向時，「對戰」與「排位賽 S1」並排在頭像列下方。
 
 - **對戰** → 選擇戰場，再選 **單人 AI** 或 **自訂房間**，設定難度後點 **開始對戰** 或 **建立房間**。經典峽谷可選分路。單挑可自選雙方英雄，對手預設為隨機。按 **再來一局** 會保留上一局的對手。單中大亂鬥預設 **線上配對**，點 **組隊** 或 **開始配對**。按返回、Esc 或手把 B 回大廳。
+- **對戰 → 單挑 → 單人 AI → 訓練營** 可離線試招。點 DPS 旁的靶心，領取 5,000 蛙幣、升級或把木樁的護甲與魔防調成 0、100 或 200。開啟零冷卻可無限使用法力，技能最快每 0.25 秒施放一次。關閉後可測試實際出裝。停手 3 秒，木樁回滿血並清空連招。練習不計入排位或戰績，也不發獎勵。
 - **排位賽** 可用 Google 登入，選首選、次選分路或補位，再點 **開始配對**。訪客可玩單機排位練習，也能從單中大亂鬥點 **線上配對**。
 - **加入房間** 可輸入四位數房號，數字徽章代表這台主機目前可加入的房間數。點 **觀戰** 開啟導播台。
 
 Drag the portrait row below the skills to preview heroes. Release to choose the hero in the gold ring, or tap another portrait to center it. Tap the four diamonds beside the name to browse all 18 by lane. Drag the hero to turn, tap to salute or tap any skill for details. Use the shortcut strip for Record, Loadout and Looks. In landscape and on desktop, find **Battle** above **Ranked S1** on the right. In portrait they sit side by side below the portraits. **Join Room** and **Watch** share the row beneath them.
 
 - **Battle** opens Classic Canyon (5v5), ARAM (5v5) and Duel (1v1). Select **Solo → Play** or **Custom → Create Room** on any map. Both use your spell and AI level. Classic also lets you choose a lane. In solo Duel, pick both heroes or leave the opponent on Random. **Play Again** keeps the same matchup. ARAM defaults to **Online** with **Party** and **Find Match**. Return with Back, Esc or B.
+- **Battle → Duel → Solo → Practice Sandbox** works offline. Tap the target beside DPS to add 5,000 gold, level up or set both defenses to 0, 100 or 200. Turn on 0 CD for unlimited mana and a 0.25-second skill cooldown. Turn it off to test your build’s actual cooldowns. After three seconds without a hit, the dummy refills its HP and the meter clears. Practice leaves rank, history and rewards unchanged.
 - **Ranked** opens Season 1. Sign in with Google, choose primary and secondary lanes or Fill and tap **Find Match**. Guests can select **Ranked practice** or use **Battle → ARAM → Find Match**.
 - **Join Room** accepts four digits or a room from the local list. The badge counts open rooms on this host. **Watch** opens the broadcast desk.
 - **Share Invite** in a custom room or party opens the system share sheet, copies the link or lets you select it manually. A `?join=0042` link on `/` or `/play.html` opens Join with all four digits filled in. Party links also include `party=aram` or `party=ranked`. The game clears the invite from the URL as it opens. Confirm the destination before joining.
@@ -32,6 +34,8 @@ Drag the portrait row below the skills to preview heroes. Release to choose the 
 在大厅横滑技能下方的头像栏预览英雄，松手选定金圈中的英雄，也可直接点击其他头像。拖动英雄可旋转，轻点会打招呼。点名字旁的四菱形可按分路挑选 18 位英雄。从上方的快捷栏查看战绩、备战和造型。横屏时，右侧从上到下是“对战”、“排位赛 S1”，然后是“加入房间”和“观战”。竖屏时，“对战”和“排位赛 S1”并排在头像栏下方。
 
 **对战** → 选择战场，再选 **单人 AI** 或 **自定义房间**，设置难度后点 **开始对战** 或 **创建房间**。经典峡谷可选分路。单挑可自选双方英雄，对手默认为随机。按 **再来一局** 会保留上一局的对手。单中大乱斗默认 **在线匹配**，点 **组队** 或 **开始匹配**。**排位赛** 登录 Google 后可选首选与次选分路或补位，游客可玩单机排位练习。**加入房间** 可输入四位数房号，数字徽章显示本机可加入的房间数。**观战** 打开导播台。
+
+**对战 → 单挑 → 单人 AI → 训练营** 可离线试招。点 DPS 旁的靶心，领取 5,000 蛙币、升级或把木桩的护甲与魔防调成 0、100 或 200。开启零冷却可无限使用法力，技能最快每 0.25 秒施放一次。关闭后可测试实际出装。停手 3 秒，木桩回满血并清空连招。练习不计入排位或战绩，也不发奖励。
 
 ### 線上配對 · Matchmaking · 在线匹配
 

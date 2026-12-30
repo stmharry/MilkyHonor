@@ -5,12 +5,13 @@ import { copyLook } from '../sim/looks.ts'
 import { enamelBody, type Coat } from './sunlight.ts'
 import type { UploadStage } from './upload.ts'
 import { makePiece } from './pieces.ts'
+import { makePracticeDummy } from './practice-dummy.ts'
 import { shadowTexture } from './surface.ts'
 import { Waves } from './waves.ts'
 import { Wardrobe } from './wardrobe.ts'
 import { Mirages } from './mirages.ts'
 
-type Model = Pick<Unit, 'id' | 'kind' | 'hero' | 'team' | 'tier'> & Look & { owner?: number }
+type Model = Pick<Unit, 'id' | 'kind' | 'hero' | 'dummy' | 'team' | 'tier'> & Look & { owner?: number }
 type Puppet = Model & {
   cover?: Coat
   group: T.Group
@@ -32,6 +33,7 @@ function matches(p: Puppet, u: Unit) {
     p.kind === u.kind &&
     p.team === u.team &&
     p.hero === u.hero &&
+    p.dummy === u.dummy &&
     // Recall belongs to the effects pass and never changes a rig lease.
     (p.skin ?? 'classic') === (u.skin ?? 'classic') &&
     p.signature === u.signature &&
@@ -168,10 +170,11 @@ export class Puppets {
 
   private create(u: Model, low: boolean): Puppet {
     const group = new T.Group()
-    const actor = u.hero ? makeActor(u.hero, u, low) : undefined
+    const actor = u.dummy ? makePracticeDummy(u.team) : u.hero ? makeActor(u.hero, u, low) : undefined
     const piece = u.kind === 'hero' || u.kind === 'clone' ? undefined : makePiece(u.kind, u.team, u.tier)
     const model = actor ?? piece!
-    const scale = actor ? Math.max(0.94, Math.pow(2.33 / Math.max(0.7, actor.height), 0.6)) * 1.12 : 1
+    const scale =
+      actor && !u.dummy ? Math.max(0.94, Math.pow(2.33 / Math.max(0.7, actor.height), 0.6)) * 1.12 : 1
     model.root.scale.multiplyScalar(scale)
     const height = model.height * scale
     group.add(model.root)
@@ -185,6 +188,7 @@ export class Puppets {
       id: u.id,
       kind,
       hero,
+      dummy: u.dummy,
       team,
       ...copyLook(u),
       tier,
@@ -234,6 +238,7 @@ export class Puppets {
     const seats = roster.map((u) => ({
       id: u.id,
       hero: u.hero,
+      dummy: u.dummy,
       ...copyLook(u),
       team: u.team,
       tier: 0,

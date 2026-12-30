@@ -110,6 +110,10 @@ The account host indexes only explicit nickname claims from its account files. I
 
 `Home` owns the gallery and the battlefield screen. The three Home cards launch the shared battlefield screen, online ranked hub, or Join and Watch. The gold and secondary launch actions read the same persisted mode, AI difficulty, hero, spell and Classic lane. ARAM rolls the team in draft. The battlefield surface survives the loadout editor, lobby and ARAM draft so controllers can restore the last button. The gallery and its same-origin discovery timer stop while hidden.
 
+Solo Duel also offers Practice Sandbox. Only a single human, unranked local session can opt in. The session passes a private marker to the simulation and exposes a local practice controller to the HUD. Neither the marker nor the controls are part of room options, inputs or snapshots. Practice skips matchmaking, first-match tips, match history and settlement.
+
+The sandbox keeps Duel terrain and starts after the gate with no waves or objectives. A stationary target accepts champion effects and stays at 1 HP even on overkill. Its meter records each full post-mitigation hit, sums the last 20 ticks for DPS and resets with the dummy after 60 idle ticks. A defense change or manual reset clears scheduled hits, projectiles and fields. Free casts use a five-tick skill floor and replenish mana. Ordinary casts use the shared cooldown formula.
+
 Only a successful connection saves a server and nickname. Transferring from Join to the battlefield carries the form in memory. Automatic creation, same-host invites with a saved name and returning seats keep one cancellable connection panel until the room arrives or manual recovery is needed. A URL-supplied server still needs confirmation. Pages never probes a local host in the background.
 
 ## Room integration
