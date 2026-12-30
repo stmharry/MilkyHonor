@@ -147,6 +147,9 @@ export class Sculpture {
     const geometry = surface(this.body, live)
     finishSculpt(live.material, normalMap!, roughnessMap!, this.body.userData.height, this.blend)
     live.geometry = this.geometry = geometry
+    // The sculpture owns fresh buffer keys. Retire the first-draw lease
+    // now, while its buffers still belong to the current WebGL context.
+    actor.releasePreviewBody?.()
     this.target = actor
     this.step(instant ? 0.2 : 0)
   }

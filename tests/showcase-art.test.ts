@@ -190,6 +190,8 @@ test('a signed showcase outfit shares leases, isolates poses and survives reentr
   const shared = [fine, ...first.accessories.map((piece) => piece.geometry)]
   const releases = shared.map(() => 0)
   shared.forEach((geometry, i) => geometry.addEventListener('dispose', () => releases[i]++))
+  first.releasePreviewBody!()
+  first.releasePreviewBody!()
   first.dispose()
   first.dispose()
   assert.deepEqual(
@@ -203,6 +205,8 @@ test('a signed showcase outfit shares leases, isolates poses and survives reentr
   )
   assert.equal(body(printed).geometry, fine)
   assert.equal(print.uniforms.uCoatKind.value, 6)
+  printed.releasePreviewBody!()
+  assert.equal(releases[0], 1)
   printed.dispose()
   assert.deepEqual(
     releases,

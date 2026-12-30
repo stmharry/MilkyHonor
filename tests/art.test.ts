@@ -170,8 +170,8 @@ test('surface, marking and face hooks match the installed Three shader chunks',(
           assert.ok(shader.uniforms.gaze)
         }
       }else{
-        assert.match(shader.vertexShader,/surface=finish/)
-        assert.match(shader.fragmentShader,/roughnessFactor=surface.x/)
+        assert.match(shader.vertexShader,/vFinish=finish;/)
+        assert.match(shader.fragmentShader,/vec3 surface=vFinish;[\s\S]+applyCoat\(diffuseColor\.rgb, surface\);[\s\S]+roughnessFactor=surface\.x/)
         if(id==='soy')assert.doesNotMatch(shader.fragmentShader,/mix\(inkColor/)
       }
     })

@@ -22,6 +22,8 @@ export interface Actor extends Rig {
   readonly accessories: readonly ReturnType<typeof dress>[]
   /** Reuse the existing sculpture if only its shader palette changes. */
   recoat?(skin: Skin): boolean
+  /** Release the first-draw body after a sculpture takes its place. */
+  releasePreviewBody?(): void
   dispose(): void
 }
 
@@ -76,6 +78,11 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
   }
   if (signature) accessories.push(...regalia(mesh,hero,signature,outfit))
   const leases:ReturnType<typeof acquire>[]=[]
+  let previewBody:ReturnType<typeof acquire>|undefined
+  function releasePreviewBody() {
+    previewBody?.release()
+    previewBody=undefined
+  }
   const materials=new Set<T.Material>()
   rig.root.traverse(node=>{
     if(!(node instanceof T.Mesh))return
@@ -85,7 +92,8 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
       node.geometry=showcaseGeometry(node.geometry)
       const lease=node===mesh?acquire(mesh,skin,signature,true):acquire(node)
       node.geometry=lease.geometry
-      leases.push(lease)
+      if(node===mesh) previewBody=lease
+      else leases.push(lease)
       finishShowcase(node)
     }
     for(const material of [node.material].flat())materials.add(material)
@@ -123,7 +131,7 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
   }
   let disposed = false
   return {
-    root, height, accessories,
+    root, height, accessories, releasePreviewBody,
     recoat(next) {
       if (disposed || !gallery || !SKINS.includes(next) || dyeKey(next,signature)!==dyeKey(skin,signature)) return false
       coat.select(next)
@@ -136,6 +144,7 @@ export function makeActor(hero:HeroId, look:Look={}, detail:boolean|'showcase'=f
       disposed = true
       root.removeFromParent()
       mesh.skeleton.dispose()
+      releasePreviewBody()
       for (const lease of leases) lease.release()
       for (const material of materials) material.dispose()
       root.clear()

@@ -11,11 +11,15 @@ const cases = {
   dog: ['roast', 'sesame', 'gold'],
   mai: ['berry', 'silverMist'],
   frog: ['matcha', 'firstLight'],
+  sigma: [],
+  cat: [],
+  veil: [],
 }
 const heroes = process.env.HERO ? [process.env.HERO] : Object.keys(cases)
 const prints = SKINS.slice(SKINS.indexOf('roast'))
 assert.deepEqual(Object.values(cases).flat().sort(), [...prints].sort())
-assert(Object.hasOwn(cases, heroes[0]), 'Expected HERO=rooster, dog, mai or frog')
+assert(Object.hasOwn(cases, heroes[0]), 'Expected HERO from ' + Object.keys(cases).join(', '))
+for (const hero in SIGNATURES) assert(Object.hasOwn(cases, hero), 'Missing signature on ' + hero)
 assert(!process.env.SITE && !process.env.ROOM_SERVER, 'Wardrobe check requires a local build')
 
 function observe(hero) {
@@ -118,7 +122,7 @@ await playTest(
       }
       await capture('classic', 0)
       if (hero === 'rooster') await capture('mint', 0)
-      let coat
+      let coat = 0
       for (const skin of cases[hero]) {
         coat = prints.indexOf(skin) + 1
         await capture(skin, coat)

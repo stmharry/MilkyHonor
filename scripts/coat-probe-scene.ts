@@ -17,6 +17,7 @@ const size = 144
 const width = 12 * size
 const height = 6 * size
 const atlasHeight = height + 3 * size
+const background = 0x132237
 const body = (actor: Actor) => actor.root.getObjectByProperty('isSkinnedMesh', true) as T.SkinnedMesh
 
 function swatch(mesh: T.SkinnedMesh, divisions: number) {
@@ -43,6 +44,17 @@ function swatch(mesh: T.SkinnedMesh, divisions: number) {
 }
 
 function compare([classic, equipped, coarse, dense]: ImageData[]) {
+  // A stale skeleton matrix can crop ears or tails out of the evidence.
+  for (const tile of [classic, equipped]) {
+    const rgb = tile.data
+    for (let i = 0; i < size; i++) {
+      for (const offset of [i, i * size, i * size + size - 1, (size - 1) * size + i]) {
+        const k = offset * 4
+        if (((rgb[k] << 16) | (rgb[k + 1] << 8) | rgb[k + 2]) !== background)
+          throw Error('Battle body touches the edge of its frame')
+      }
+    }
+  }
   let changed = 0,
     sum = 0,
     outliers = 0
@@ -95,7 +107,7 @@ export async function render() {
   const before = memory()
   const atlas = new T.WebGLRenderTarget(width, atlasHeight, { colorSpace: T.SRGBColorSpace })
   renderer.setRenderTarget(atlas)
-  renderer.setClearColor(0x132237)
+  renderer.setClearColor(background)
   renderer.clear()
   renderer.autoClear = false
   const program = (mesh: T.SkinnedMesh) =>
@@ -118,6 +130,8 @@ export async function render() {
       rig.animate(1 / 60, { battle: true })
       rig.root.rotation.set(0.55, 0.48, 0)
       for (const piece of rig.accessories) piece.visible = false
+      // The bounds query samples skinned positions before the first draw.
+      rig.root.updateMatrixWorld(true)
     }
     const box = new T.Box3().setFromObject(actor.root, true)
     const extent = box.getSize(new T.Vector3())
