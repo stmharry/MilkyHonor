@@ -3,7 +3,7 @@ import { heroes } from '../../sim/heroes.ts'
 import { items } from '../../sim/items.ts'
 import type { Lang, Unit } from '../../sim/types.ts'
 import { icon } from '../icons.ts'
-import { keys, slots, type Key } from './input.ts'
+import { castIntent, keys, slots, type Key } from './input.ts'
 
 import {spells} from '../words.ts'
 import { glyphs, type PadLayout } from './pad.ts'
@@ -60,7 +60,7 @@ export class Deck {
   private notice: HTMLElement
   private clearNotice = 0
 
-  constructor(host:HTMLElement, actions:Key[]) {
+  constructor(host:HTMLElement, actions:Key[], private online=false) {
     this.buttons = actions.map(makeButton)
     this.root.className = 'mc-controls'
     this.root.innerHTML = `
@@ -125,7 +125,7 @@ export class Deck {
     }
   }
 
-  draw(me:Unit, now:number, lang:Lang, pad:PadLayout | false, pressed:Set<Key>) {
+  draw(me:Unit, now:number, lang:Lang, pad:PadLayout | false, pressed:Set<Key>, queued?:Key) {
     const item = activeItem(me)
     // A snapshot may skip the entire death and respawn interval.
     const sameLife = me.hp > 0 && this.aliveAtDeaths === me.score.deaths
@@ -142,17 +142,22 @@ export class Deck {
       const basic = key === 'attack' || key === 'last' || key === 'push'
       const dry = key in slots && me.mp < heroes[me.hero!].skills[slots[key as keyof typeof slots]].cost
       const muted = unavailable(key,me,now)
-      const disabled = muted || dry || (!basic && cd > 0)
-      if (btn.ariaDisabled !== String(disabled)) btn.ariaDisabled = String(disabled)
+      const readyNow = !muted && !dry && (basic || !cd)
+      // Buffering and status taps are accessible before the real ready edge.
+      const intent = basic || key === 'recall' ? undefined : castIntent(key,cd,this.online)
+      const canTap = readyNow || (me.hp > 0 && (intent === 'cast' ? !dry : !!intent))
+      if (btn.ariaDisabled !== String(!canTap)) btn.ariaDisabled = String(!canTap)
       btn.classList.toggle('mc-dry',dry)
       btn.classList.toggle('mc-muted',muted)
       btn.classList.toggle('mc-held',pressed.has(key))
-      if (b.pulseUntil && (disabled || !sameLife || now >= b.pulseUntil)) {
+      // Prediction can change the queue between snapshots with the same cooldown.
+      btn.classList.toggle('mc-queued',key === queued)
+      if (b.pulseUntil && (!readyNow || !sameLife || now >= b.pulseUntil)) {
         b.pulseUntil = 0
         btn.classList.remove('mc-ready')
       }
       if (cd === b.remaining) continue
-      if (sameLife && b.remaining > 0 && cd === 0 && !disabled && !basic && key !== 'recall' && !btn.hidden) {
+      if (sameLife && b.remaining > 0 && cd === 0 && readyNow && !basic && key !== 'recall' && !btn.hidden) {
         b.pulseUntil = now + .6
         btn.classList.add('mc-ready')
         if (key in slots) {

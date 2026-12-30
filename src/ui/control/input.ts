@@ -16,6 +16,19 @@ export function commands(mode:Mode) {
   return (Object.keys(keys) as Key[]).filter(key => mode !== 'aram' || key !== 'recall')
 }
 
+export type CooldownSignal = 'ultimate'|'summoner'
+
+// Send short cooldowns through to the simulation, which owns the buffer window.
+// Only a tap on the player's own button can become a team signal.
+export function castIntent(key:Key, cd:number, onlineTap:boolean, modified=false):'cast'|CooldownSignal|undefined {
+  const longCooldown = cd > 1.5
+  if (onlineTap && (longCooldown || (modified && cd <= 0))) {
+    if (key === 'r') return 'ultimate'
+    if (key === 'spell') return 'summoner'
+  }
+  if (!longCooldown) return 'cast'
+}
+
 export const padButtons: Partial<Record<number, Key | 'cancel'>> = {
   0:'attack', 1:'cancel', 2:'last', 3:'push', 4:'e', 5:'q', 6:'r', 7:'attack',
   12:'spell', 13:'heal', 14:'recall', 15:'active'

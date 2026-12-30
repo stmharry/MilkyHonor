@@ -7,8 +7,8 @@ import type { Action, Vec } from '../sim/types.ts'
 import { activeItem, cooldown, Deck, unavailable } from './control/deck.ts'
 import { watchPage } from './control/foreground.ts'
 import {
-  attackHero, canTarget, commands, keys, padButtons, project, slots, throwVector,
-  type AttackKey, type CastKey, type Key, type Point, type Shape
+  attackHero, canTarget, castIntent, commands, keys, padButtons, project, slots, throwVector,
+  type AttackKey, type CastKey, type CooldownSignal, type Key, type Point, type Shape
 } from './control/input.ts'
 import { dragLimit, outsideLimit, stickOrigin } from './control/touch-math.ts'
 import { single, type PadLayout } from './control/pad.ts'
@@ -21,10 +21,12 @@ type Cast = {
   cancel?:DOMRect; limit?:ReturnType<typeof dragLimit>; distance:number
 }
 type Joystick = { id:number; center:Point; radius:number; offset?:Point }
+type SignalTap = { source:number; start:Point; time:number; id:CooldownSignal }
 const skillKeys = ['q','e','r'] as const
+const strafeDelay = 125
 const directions = ['KeyW','KeyA','KeyS','KeyD']
 const zero = {x:0,z:0}
-const point = (e:PointerEvent) => ({ x:e.clientX, y:e.clientY })
+const point = (e:MouseEvent) => ({ x:e.clientX, y:e.clientY })
 const combatTarget = (target:EventTarget|null) =>
   target instanceof Element ? target.closest<HTMLElement>('.mc-btn,.mc-field') : null
 
@@ -39,6 +41,7 @@ export class Control {
   private captures = new Map<number,HTMLElement>()
   private joystick?:Joystick
   private cast?:Cast
+  private signalTap?:SignalTap
   private movement = zero
   private destination = false
   private blurred = false
@@ -55,7 +58,7 @@ export class Control {
   constructor(private host:HTMLElement, private bridge:Bridge, externalPad = false) {
     if (!externalPad) this.localReader = new PadReader()
     this.actions = commands(bridge.mode)
-    this.deck = new Deck(host,this.actions)
+    this.deck = new Deck(host,this.actions,bridge.online)
     const {signal} = this.events
     const {root} = this.deck
     // Pointer events drive combat. Cancel each native touch before iOS starts the loupe.
@@ -86,7 +89,7 @@ export class Control {
     for (const {btn,key} of this.deck.buttons) {
       btn.addEventListener('click',e => {
         if (e.detail === 0 && !this.blocked()) {
-          this.press('click',key)
+          this.press('click',key,e)
           this.release('click')
         }
       },{signal})
@@ -110,7 +113,7 @@ export class Control {
     if (e.button !== 2 || !this.onField(e.target) || this.blocked()) return
     e.preventDefault()
     this.pad = false
-    if (this.cast) { this.clearCast(true); return }
+    if (this.cast || this.signalTap) { this.clearCast(true); return }
     const p = this.bridge.world(e.clientX,e.clientY)
     const me = this.bridge.me(), frame = this.bridge.frame()
     let closest = Infinity, target:number | undefined
@@ -148,7 +151,7 @@ export class Control {
       }
       stick.classList.add('mc-drag')
       this.steer(this.joystick,e)
-    } else this.press(id,control.dataset.command as Key,point(e),control)
+    } else this.press(id,control.dataset.command as Key,e,control)
     control.setPointerCapture(id)
     this.captures.set(id,control)
   }
@@ -163,9 +166,19 @@ export class Control {
     this.move()
   }
 
+  private trackSignal(e:PointerEvent) {
+    const tap = this.signalTap
+    if (!tap || tap.source !== e.pointerId) return
+    // Match minimap taps. Returning to the button after a drag never re-arms it.
+    if (Math.hypot(e.clientX-tap.start.x,e.clientY-tap.start.y) > 7) this.signalTap = undefined
+    else if (e.type === 'pointerup' && e.timeStamp - tap.time <= 250 && !this.blocked())
+      this.bridge.send({signal:{id:tap.id}})
+  }
+
   private drag = (e:PointerEvent) => {
-    if (!this.cast && !this.joystick) return
+    if (!this.cast && !this.joystick && !this.signalTap) return
     if (this.blocked()) { this.reset(); return }
+    this.trackSignal(e)
     const j = this.joystick
     if (j && j.id === e.pointerId) this.steer(j,e)
     const cast = this.cast
@@ -178,6 +191,7 @@ export class Control {
 
   private up = (e:PointerEvent) => {
     if (!this.captures.has(e.pointerId)) return
+    this.trackSignal(e)
     if (this.cast?.source === e.pointerId) this.cast.point = point(e)
     this.endPointer(e.pointerId,false)
   }
@@ -187,6 +201,7 @@ export class Control {
     const el = this.captures.get(id)
     if (!el) return
     this.captures.delete(id)
+    if (this.signalTap?.source === id) this.signalTap = undefined
     if (el.hasPointerCapture(id)) el.releasePointerCapture(id)
     if (this.joystick?.id === id) {
       this.joystick = undefined
@@ -214,7 +229,7 @@ export class Control {
     this.destination = false
   }
 
-  private press(source:Source,key:Key,start?:Point,button?:HTMLElement) {
+  private press(source:Source,key:Key,event?:MouseEvent,button?:HTMLElement) {
     if (!this.actions.includes(key)) return
     const me = this.bridge.me(), now = this.bridge.frame().time
     if (key === 'attack' || key === 'last' || key === 'push') {
@@ -223,8 +238,22 @@ export class Control {
       this.attack(key)
       return
     }
-    if (unavailable(key,me,now) || cooldown(key,me,now) > 0) return
-    if (key === 'heal' || key === 'active' || key === 'recall') {
+    const cd = cooldown(key,me,now)
+    if (key === 'recall') {
+      if (cd <= 0 && !unavailable(key,me,now)) this.bridge.send({action:{type:key}})
+      return
+    }
+    // Decide the gesture at press time. A changing cooldown must never turn
+    // a status tap into a cast, or a released aim into a team signal.
+    const intent = castIntent(key,cd,!!event && this.bridge.online,event?.altKey || event?.shiftKey)
+    if (!intent) return
+    if (intent !== 'cast') {
+      if (typeof source === 'number' && event)
+        this.signalTap ??= {source,start:point(event),time:event.timeStamp,id:intent}
+      else this.bridge.send({signal:{id:intent}})
+      return
+    }
+    if (key === 'heal' || key === 'active') {
       if (key !== 'active' || activeItem(me)) this.bridge.send({action:{type:key}})
       return
     }
@@ -239,6 +268,7 @@ export class Control {
       shape = skill
       this.bridge.tip?.('aim')
     }
+    const start = button && event ? point(event) : undefined
     const cast:Cast = {key,source,shape,start,distance:0}
     this.cast = cast
     if (typeof source === 'string' && source.startsWith('pad')) this.deck.cancel.hidden = false
@@ -288,8 +318,18 @@ export class Control {
   }
 
   private clearCast(intentional=false) {
+    if (intentional) {
+      this.signalTap = undefined
+      const queued = this.bridge.queued
+      if (this.cast || queued) this.bridge.sound('cancelAim')
+      if (queued) {
+        this.bridge.send({action:{type:'stop'}})
+        this.destination = false
+        // Stop also clears steering. Restore a thumb or key still held down.
+        if (this.movement.x || this.movement.z) this.bridge.send({move:this.movement})
+      }
+    }
     if (!this.cast) return
-    if (intentional) this.bridge.sound('cancelAim')
     this.cast = undefined
     this.deck.cancel.hidden = true
     this.deck.cancel.classList.remove('mc-distance','mc-over')
@@ -303,7 +343,7 @@ export class Control {
     if (cast?.source !== source) return
     const aim = !cancel && !this.blocked() && this.preview(cast)
     this.clearCast(aim === null)
-    if (!aim || unavailable(cast.key,this.bridge.me(),this.bridge.frame().time)) return
+    if (!aim) return
     const action:Action = cast.key === 'spell' ? {type:'spell'} : {type:'skill',slot:slots[cast.key]}
     if (aim.kind !== 'self') action.aim = aim.center
     if (aim.target) action.target = aim.target
@@ -313,10 +353,10 @@ export class Control {
   private keyDown = (e:KeyboardEvent) => {
     if (e.defaultPrevented || this.blocked() || e.isComposing ||
       (e.target instanceof Element && e.target.closest('input,textarea,[role=combobox],[role=slider],[role=switch],[contenteditable]'))) return
-    if (e.code === 'Escape' && this.cast) {
+    if (e.code === 'Escape' && (this.cast || this.signalTap || (this.bridge.queued && !this.bridge.blocked()))) {
       e.preventDefault()
       e.stopPropagation()
-      this.clearCast(true)
+      if (!e.repeat) this.clearCast(true)
       return
     }
     const altW = e.code === 'KeyW' && e.getModifierState(this.host.dataset.skillModifier || 'Shift')
@@ -329,7 +369,7 @@ export class Control {
     this.pad = false
     // D doubles as strafe and summon. Defer a solitary tap briefly, chords move immediately.
     if (e.code === 'KeyD' && e.shiftKey) this.press(e.code,'spell')
-    else if (e.code === 'KeyD' && !this.held.size && !this.bridge.me().spellCd) {
+    else if (e.code === 'KeyD' && !this.held.size && this.bridge.me().spellCd <= strafeDelay / 1000) {
       this.dPressedAt = performance.now()
     } else if (key && e.code !== 'KeyD') this.press(e.code,key)
     else {
@@ -348,7 +388,7 @@ export class Control {
   private keyUp = (e:KeyboardEvent) => {
     if (this.blocked()) { this.reset(); return }
     if (e.code === 'KeyD' && this.dPressedAt !== undefined) {
-      if (performance.now() - this.dPressedAt < 125) this.press('KeyD','spell')
+      if (performance.now() - this.dPressedAt < strafeDelay) this.press('KeyD','spell')
       this.dPressedAt = undefined
     }
     if (this.held.delete(e.code)) this.move()
@@ -393,7 +433,7 @@ export class Control {
     this.showStick(left)
     if (left || right || frame.held.size) this.pad = layout
     const cancelling = (menu !== 'draft' && pressed.has(1)) || (single(layout) && !!this.cast && frame.triggered.has(13))
-    if (cancelling) this.clearCast(true)
+    if (cancelling && (this.cast || frame.triggered.has(1))) this.clearCast(true)
     for (const i of this.padHeld) if (!pressed.has(i)) this.release('pad'+i)
     for (const i of frame.triggered) {
       // A visible ARAM hand owns confirm, fold and the horizontal D-pad.
@@ -443,7 +483,7 @@ export class Control {
     }
     else {
       this.pollPad(pad,menu)
-      if (this.dPressedAt !== undefined && performance.now() - this.dPressedAt >= 125) this.flushD()
+      if (this.dPressedAt !== undefined && performance.now() - this.dPressedAt >= strafeDelay) this.flushD()
       this.move()
       if (this.cast) this.preview(this.cast)
       if (this.attacks.size && now >= this.nextAttack) this.attack([...this.attacks.values()].at(-1)!)
@@ -461,7 +501,10 @@ export class Control {
       else if (event.type === 'recall') pressed.add('recall')
       else if (event.type === 'effect' && event.tag?.startsWith('item-')) pressed.add('active')
     }
-    this.deck.draw(this.bridge.me(),now,this.bridge.lang,this.pad,pressed)
+    const queued = this.bridge.queued
+    const waiting = queued?.type === 'skill' && queued.slot !== undefined ? skillKeys[queued.slot] :
+      queued?.type === 'spell' || queued?.type === 'active' || queued?.type === 'heal' ? queued.type : undefined
+    this.deck.draw(this.bridge.me(),now,this.bridge.lang,this.pad,pressed,waiting)
   }
 
   dispose() {

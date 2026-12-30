@@ -262,6 +262,15 @@
   transition:none;
   box-shadow:0 0 0 .05em #fff0bb,0 0 .2em .06em var(--mc-light);
 }
+.mc-btn.mc-queued::before {
+  content:"";
+  position:absolute;
+  inset:clamp(-4px,-.065em,-3px);
+  border:2px solid var(--ui-jade);
+  border-radius:50%;
+  box-shadow:0 0 0 1px var(--ui-stat-ink),0 0 .11em var(--ui-jade),inset 0 0 0 1px var(--ui-gold);
+  pointer-events:none;
+}
 @media (hover:hover) {
   .mc-controls .mc-btn:hover:not([aria-disabled=true]) { filter:brightness(1.16) }
 }

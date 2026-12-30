@@ -101,13 +101,17 @@ function setup(t: TestContext, online = true) {
     win.dispatchEvent(
       Object.assign(new Event(down ? 'keydown' : 'keyup'), { code, getModifierState: () => false }),
     )
-  const pointer = (type: string, id: number, x: number, y: number, target?: HTMLElement) => {
+  const pointer = (
+    type: string, id: number, x: number, y: number, target?: HTMLElement, mods?: Partial<MouseEvent>,
+  ) => {
     const event = Object.assign(new Event('pointer' + type), {
       pointerId: id,
       clientX: x,
       clientY: y,
       button: 0,
+      ...mods,
     })
+    Object.defineProperty(event, 'timeStamp', { value: now })
     if (target) Object.defineProperty(event, 'target', { value: target })
     const receiver = target ? deck.root : win
     receiver.dispatchEvent(event)
@@ -121,6 +125,7 @@ function setup(t: TestContext, online = true) {
     })
   }
   return {
+    bridge,
     control,
     sent,
     sounds,
@@ -329,6 +334,72 @@ test('D alone starts moving immediately while the spell is on cooldown', (t) => 
   assert.deepEqual(sent, [{ move: { x: 1, z: 0 } }])
   key('KeyD', false)
   assert.deepEqual(sent.at(-1), { move: { x: 0, z: 0 } })
+})
+
+test('only online R and spell taps signal, never a hold, drag, cancel or keyboard shortcut', (t) => {
+  const { control, pointer, key, button, me, sent, bridge, elapse, aim } = setup(t)
+  me.cd[2] = me.spellCd = 1.51
+  control.update()
+  assert.equal(button('r').ariaDisabled, 'false')
+  assert.ok(button('r').classList.contains('mc-cooling'))
+  const down = (name: string, mods?: Partial<MouseEvent>) => pointer('down', 2, 500, 400, button(name), mods)
+  const up = () => pointer('up', 2, 502, 400)
+  down('r')
+  assert.equal(aim(), null)
+  pointer('move', 2, 520, 400)
+  up()
+  down('spell')
+  pointer('cancel', 2, 500, 400)
+  down('r')
+  elapse(300)
+  up()
+  key('KeyR')
+  key('KeyR', false)
+  bridge.online = false
+  down('spell')
+  up()
+  assert.equal(sent.length, 0)
+  bridge.online = true
+  down('r')
+  me.cd[2] = 0
+  up()
+  down('spell')
+  up()
+  me.spellCd = 0
+  down('r', { altKey: true })
+  up()
+  down('spell', { shiftKey: true })
+  up()
+  assert.deepEqual(sent.map((input) => input.signal?.id), ['ultimate', 'summoner', 'ultimate', 'summoner'])
+  me.spellCd = 1.5
+  down('spell')
+  up()
+  assert.equal(sent.at(-1)?.action?.type, 'spell')
+})
+
+test('stunned casts reach the buffer once, prediction changes the ring between ticks and Escape keeps steering', (t) => {
+  const { control, key, me, sent, bridge, pointer, field } = setup(t)
+  me.buffs.stun = { until: 1.1, source: 2, value: 1 }
+  me.cd[2] = me.spellCd = me.activeCd = me.healCd = 0.1
+  const queued = () =>
+    control['deck'].buttons.filter((b) => b.btn.classList.contains('mc-queued')).map((b) => b.key)
+  for (const [code, name] of [['KeyR', 'r'], ['KeyD', 'spell'], ['KeyG', 'active'], ['KeyF', 'heal']]) {
+    key(code)
+    control.update()
+    control.update()
+    key(code, false)
+    Object.assign(bridge, { queued: sent.at(-1)?.action })
+    control.update()
+    assert.deepEqual(queued(), [name])
+  }
+  assert.deepEqual(sent.map((i) => i.action?.type), ['skill', 'spell', 'active', 'heal'])
+  pointer('down', 1, 100, 100, field)
+  pointer('move', 1, 200, 100)
+  key('Escape')
+  assert.deepEqual(sent.slice(-2), [{ action: { type: 'stop' } }, { move: { x: 1, z: 0 } }])
+  Object.assign(bridge, { queued: undefined })
+  control.update()
+  assert.deepEqual(queued(), [])
 })
 
 test('Switch stick deflection, aim fallback, cancel and hot unplug agree with the live controls', (t) => {
