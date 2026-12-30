@@ -1,6 +1,7 @@
 import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker as field, toggle, volume, showChoice } from './fields.ts'
 import { tr, tx } from '../i18n.ts'
+import type { TeamPlay } from '../net/team-play.ts'
 import { fpsCaps, prefs, qualityNames, savePrefs, showFpsLabel, type Prefs } from '../prefs.ts'
 import type { Sound } from '../view/audio.ts'
 import { endingNames, isEnding, musicMode, trackNames, tracks } from '../view/music.ts'
@@ -10,6 +11,7 @@ import { mountAccount } from './account.ts'
 import { stickerSettings } from './sticker-settings.ts'
 import { canVibrate } from './haptics.ts'
 import { icon } from './icons.ts'
+import { clock, label } from './hud/markup.ts'
 import './settings.css'
 
 export type SettingsTab = 'account' | 'audio' | 'display' | 'controls'
@@ -18,6 +20,7 @@ type SettingsOptions = {
   offlineReady?: boolean
   leave?: () => void
   online?: boolean
+  teamPlay?: TeamPlay
   replayTips?: () => void
 }
 
@@ -68,11 +71,37 @@ function card(title: string, glyph: string, content: string) {
   return `<div class="pref-card"><h3 class="pref-heading">${icon(glyph, 19)}${title}</h3>${content}</div>`
 }
 
+function bindSurrender(panel: HTMLDialogElement, play: TeamPlay) {
+  const start = panel.querySelector<HTMLButtonElement>('[data-surrender]')!
+  const wait = start.querySelector('time')!
+  const refresh = () => {
+    const left = Math.ceil(play.availableAt - play.now)
+    const hidden = !Number.isFinite(left)
+    const disabled = hidden || left > 0 || !!play.vote
+    if (start.hidden !== hidden) start.hidden = hidden
+    if (start.disabled !== disabled) start.disabled = disabled
+    label(wait, hidden || left <= 0 ? '' : clock(left))
+  }
+  refresh()
+  // Online play continues under Settings. The host can also waive the gate
+  // early, or apply a fresh cooldown while the player is in another tab.
+  const timer = setInterval(refresh, 250)
+  panel.addEventListener('close', () => clearInterval(timer), { once: true })
+  start.onclick = () => {
+    refresh()
+    if (!panel.open || start.disabled) return
+    start.disabled = true
+    play.surrender(true)
+    panel.close()
+  }
+}
+
 export function settings(surface: Surface, sound: Sound, options: SettingsOptions = {}) {
   const { leave, online = false, offlineReady = false, initialTab = leave ? 'audio' : 'account' } = options
   const l = prefs.lang,
     t = (tw: string, en: string, cn = tw) => tx(l, tw, en, cn)
   const quality = Object.entries(qualityNames)
+  const play = online && leave && Number.isFinite(options.teamPlay?.availableAt) ? options.teamPlay : undefined
   const vibration = canVibrate()
   const title = !leave
     ? t('帳號與設定', 'Account & Settings', '账号与设置')
@@ -248,12 +277,18 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
       .join('')}
     <footer>
       <button class="ui-btn ui-btn--ghost" data-guide>${icon('help', 19)}${t('指南', 'Guide')}</button>
+      ${play ? `<div class="pref-surrender">
+        <button type="button" class="ui-btn ui-btn--danger" data-surrender disabled>
+          ${t('發起投降', 'Vote to surrender', '发起投降')}<time></time>
+        </button>
+      </div>` : ''}
       ${online ? `<small role="status">${t('線上對戰仍在進行', 'Match in progress', '在线对战仍在进行')}</small>` : ''}
       ${leave ? `<button class="ui-btn ui-btn--danger" data-abandon>${t('離開', 'Leave', '离开')}</button>` : ''}
       <button class="ui-btn ui-btn--primary" data-dismiss>${leave ? t('繼續', 'Resume', '继续') : t('完成', 'Done')}</button>
     </footer>`,
     'preferences',
   )
+  if (play) bindSurrender(panel, play)
   if (!leave) {
     const stopAccount = mountAccount(panel.querySelector<HTMLElement>('#prefs-account')!, l, offlineReady)
     panel.addEventListener('close', stopAccount, { once: true })

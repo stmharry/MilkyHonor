@@ -424,3 +424,44 @@
     width: 100%;
   }
 }
+
+/* The same spot hosts a live ballot for the Pause controller cursor. */
+.pref-surrender:has([data-vote-pill]:not([hidden])) [data-surrender],
+.pref-surrender:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.preferences [data-surrender] {
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+}
+.preferences [data-surrender] time {
+  font-size: 12px;
+}
+.preferences [data-surrender] time:empty,
+.preferences [data-vote-pill] kbd {
+  display: none;
+}
+@container settings (max-width: 42em) {
+  .preferences footer:has(.pref-surrender) {
+    gap: var(--pad-xs);
+  }
+  .preferences footer:has(.pref-surrender) .ui-btn {
+    min-width: var(--tap);
+    padding-inline: 0.5em;
+  }
+  .preferences footer:has(.pref-surrender) small {
+    text-wrap: balance;
+  }
+}
+@container settings (max-width: 27em) {
+  .preferences footer:has(.pref-surrender) {
+    flex-wrap: wrap;
+  }
+  .preferences footer:has(.pref-surrender) small {
+    order: -1;
+    flex: 1 0 100%;
+  }
+}
