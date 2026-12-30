@@ -3,6 +3,7 @@ import { clamp, mix, smooth } from '../math.ts'
 import type { Actor } from '../contracts.ts'
 import type { Point } from '../mesh.ts'
 import { ink, Rig, sides, wash } from './rig.ts'
+import { applyTurns, Turn } from './turns.ts'
 
 const { abs, sin, cos, PI } = Math
 const yolk = 0xffd537, olive = 0x555746
@@ -176,7 +177,9 @@ function rivalArm(r:Rig,s:number) {
   // continue to move independently of the two points of contact.
   const upper=new T.Quaternion().setFromUnitVectors(down,bend.clone().sub(pivot).normalize())
   const folded=bend.distanceTo(pivot)
-  const direction=new T.Vector3(), target=new T.Quaternion(), angles=new T.Euler()
+  const direction=new T.Vector3(), target=new T.Quaternion()
+  const shoulderAim=new Turn(new T.Object3D()), foreAim=new Turn(new T.Object3D()), palmAim=new Turn(new T.Object3D())
+  const aims=[shoulderAim,foreAim,palmAim]
   const lower=new T.Quaternion(), grip=new T.Quaternion(), axis=new T.Vector3()
   const open=new T.Quaternion().setFromEuler(new T.Euler(-1,0,-s*1.14))
   // At short range bend the elbow. Beyond the ordinary span both
@@ -191,8 +194,15 @@ function rivalArm(r:Rig,s:number) {
     const reach=action*(s*punch<0?punchAt?.09:.38:1)
     const release=clamp(run+air+action+charge)*(1-halt)
     const swing=run*s*.49*cos(step), lift=s*(.28+.55*air+.52*glide+.23*charge)
-    target.setFromEuler(angles.set(swing-.24-1.31*reach-.31*charge,0,lift))
-    arm.quaternion.copy(upper).slerp(target,release)
+    // Sweep forward on release. The guard points nearly straight up,
+    // so a shortest-arc blend from it can flip sides during a small nod.
+    // Tuck the longer arm clear of the ground on a low charging stride.
+    const tuck=run*(.677-.263*charge)+.48*charge*(1-charge)
+    shoulderAim.set(swing-.24-1.31*reach-.31*charge,0,lift)
+    foreAim.set(swing-1.13-.74*reach-.86*charge-tuck,-s*.32,lift)
+    palmAim.set(.16-.42*reach,s*.39,-s*.15)
+    applyTurns(aims)
+    arm.quaternion.copy(upper).slerp(shoulderAim.node.quaternion,release)
 
     fore.position.y=-mix(folded,span,release)
     if(chin){
@@ -211,12 +221,7 @@ function rivalArm(r:Rig,s:number) {
     direction.z+=liftOut
     direction.sub(bend)
     slide.position.y=hand.position.y=-mix(direction.length(),hinge-wrist,release)
-    // Sweep forward on release. The guard points nearly straight up,
-    // so a shortest-arc blend from it can flip sides during a small nod.
-    // Tuck the longer arm clear of the ground on a low charging stride.
-    const tuck=run*(.677-.263*charge)+.48*charge*(1-charge)
-    target.setFromEuler(angles.set(swing-1.13-.74*reach-.86*charge-tuck,-s*.32,lift))
-    axis.copy(down).applyQuaternion(target)
+    axis.copy(down).applyQuaternion(foreAim.node.quaternion)
     direction.normalize().lerp(axis,release).addScaledVector(forward,2*release*(1-release))
     if(halt&&!chin){
       arm.quaternion.slerp(waitUpper,halt)
@@ -225,7 +230,7 @@ function rivalArm(r:Rig,s:number) {
       direction.lerp(waitFore,halt).addScaledVector(forward,2.4*halt*(1-halt))
     }
     lower.setFromUnitVectors(forward,direction.normalize()).multiply(extend)
-    target.multiply(hand.quaternion.setFromEuler(angles.set(.16-.42*reach,s*.39,-s*.15)))
+    target.multiplyQuaternions(foreAim.node.quaternion,palmAim.node.quaternion)
     grip.slerp(open,clamp(2*release)).slerp(target,clamp(2*release-1))
     if(halt&&!chin)grip.slerp(waitPalm,halt)
     if(punchAt&&punch*s>0){
@@ -262,7 +267,7 @@ function rivalArm(r:Rig,s:number) {
 
 /** Splay the knees and flatten the web against the ground. Equal leg
  * segments let the hips sink into the verdict without sliding either pad. */
-function plantedLeg(r:Rig,s:number,cue:{commit:number}){
+function plantedLeg(r:Rig,s:number,cue:{commit:number;travel:number}){
   const x=s*.235,start=r.positions.length
   const leg=r.joint('leg.'+s,[x,.648,0],r.body.parent!)
   const thigh=r.bind!(0,0)[0]
@@ -285,20 +290,15 @@ function plantedLeg(r:Rig,s:number,cue:{commit:number}){
     r.positions[i+2]+=.024*spread*cos(46*offset)
   }
   r.coat(start,'shell')
-  // The rig caps its gait at 5.8 m/s. Keep the same beat as the arms,
-  // and measure travel at a sprint. Average across fixed physics ticks.
+  // Keep the same beat as the arms.
   const root=r.body.parent!.parent!
-  let prevX=0,prevZ=0,prevT=0,travel=0
-  r.motion(({t,step,run,air,charge})=>{
-    const {x,z}=root.position,dt=t-prevT
-    const speed=dt>0?Math.hypot(x-prevX,z-prevZ)/dt:0
-    prevX=x;prevZ=z;prevT=t
-    travel=mix(travel,Math.min(speed,16),1-Math.exp(-10*dt))
+  const legTurn=r.turn(leg), footTurn=r.turn(foot), kneeTurn=r.turn(knee)
+  r.motion(({step,run,air,charge})=>{
     // At mid-stance the opposite arm comes through. Shorten contact
     // at speed so the web can clear the floor before the leg runs out.
     const phase=Math.atan2(-s*cos(step),s*sin(step))
     const cadence=(5+9*run)*clamp(run*6,.25,1)
-    const pace=run*clamp(travel,5.8,7.08)/(cadence*root.scale.x)
+    const pace=run*clamp(cue.travel,5.8,7.08)/(cadence*root.scale.x)
     const half=Math.min(1.71,(.303-.071*charge)/Math.max(.001,pace))
     const swing=Math.max(0,abs(phase)-half)
     const u=swing/(PI-half)
@@ -308,9 +308,9 @@ function plantedLeg(r:Rig,s:number,cue:{commit:number}){
     const arc=half*cos(u*PI/2)+swing*clamp(1-swing/.51)**2
     const padZ=-Math.sign(phase)*pace*(swing?arc:abs(phase))
     const stride=-Math.asin(clamp(padZ/(.52*cos(bend)),-.88,.88))-air*(.21+s*.62)
-    leg.rotation.set(stride-bend,0,s*.093*air)
-    knee.rotation.x=2*bend
-    foot.rotation.set(-stride-bend+.19*lift+.26*air,s*.31,0)
+    legTurn.set(stride-bend,0,s*.093*air)
+    kneeTurn.x=2*bend
+    footTurn.set(-stride-bend+.19*lift+.26*air,s*.31,0)
     leg.position.y=.128+.52*cos(bend)*cos(stride)+.169*lift+.148*air
   })
 }
@@ -318,14 +318,17 @@ function plantedLeg(r:Rig,s:number,cue:{commit:number}){
 /** The eyes find the mark, the chin follows, then nothing moves until the
  * shoulders have reached a decision. The summit cue drives the same beats. */
 function deliberate(r:Rig) {
-  const cue={glance:0,lift:0,commit:0}
+  const cue={glance:0,lift:0,commit:0,travel:0}
+  const root=r.body.parent!.parent!, last={x:0,z:0,t:0}
+  const headTurn=r.turn(r.head), bodyTurn=r.turn(r.body)
+  const frame=[r.turn(r.body.parent!),bodyTurn,headTurn]
   r.motion(({t,run,air,climb,action,charge,glance,halt})=>{
     const still=climb===undefined?1-clamp(run+air+action+charge):0
     const phase=(t+2.65)%4.8
     // A directed look already has a target. Settle before the summit
     // cue even if the free idle was halfway through a turn.
     const sway=.07*sin(.86*t)
-    const look=r.head.rotation.y-sway
+    const look=headTurn.y-sway
     const idle=still*(1-smooth(.03,.18,abs(look)+abs(glance)))*(1-halt)
     const release=smooth(2.45,3.1,phase)
     const dart=(smooth(.12,.21,phase)-smooth(2.13,2.26,phase))*idle+smooth(0,.16,glance)
@@ -336,19 +339,27 @@ function deliberate(r:Rig) {
     cue.lift=-.008*dart+.003*action+.008*halt
     // Cancel the free sway on the hold while retaining look, stance and speech.
     r.body.position.y-=.016*sin(2.68*t)*still+.065*commit
-    r.body.rotation.z-=.029*sin(1.7*t)*still
+    bodyTurn.z-=.029*sin(1.7*t)*still
     // On a sideways pass slip one shoulder forward while keeping
     // the gaze on the tower. Leave the planted hold and strike alone.
     const slip=.176*clamp(glance,-1,1)*run*(1-halt)*(1-action)
-    r.body.rotation.y-=.254*commit+slip
-    r.head.rotation.y+=.58*slip
-    r.body.rotation.x+=.156*commit
-    r.head.rotation.x+=.168*tip-.09*commit+.043*charge-.04*sin(2.68*t)*still
-    r.head.rotation.y-=.182*tip-.122*commit+sway*still
+    bodyTurn.y-=.254*commit+slip
+    headTurn.y+=.58*slip
+    bodyTurn.x+=.156*commit
+    headTurn.x+=.168*tip-.09*commit+.043*charge-.04*sin(2.68*t)*still
+    headTurn.y-=.182*tip-.122*commit+sway*still
     // Lean on one hand. Let both eyes tilt together until the turn.
-    r.head.rotation.z+=(.164-.045*sin(2*t))*still-.061*commit
-    r.head.rotation.x+=.057*still-.036*commit
+    headTurn.z+=(.164-.045*sin(2*t))*still-.061*commit
+    headTurn.x+=.057*still-.036*commit
     r.head.position.z=.075*still
+    // The guard and a finishing punch read these joints straight away.
+    applyTurns(frame)
+    // The rig caps its gait at 5.8 m/s. Measure travel at a sprint for the
+    // planted pads. Average across fixed physics ticks.
+    const {x,z}=root.position,dt=t-last.t
+    const speed=dt>0?Math.hypot(x-last.x,z-last.z)/dt:0
+    last.x=x;last.z=z;last.t=t
+    cue.travel=mix(cue.travel,Math.min(speed,16),1-Math.exp(-10*dt))
   })
   return cue
 }
@@ -368,11 +379,12 @@ function stare(r:Rig,cue:ReturnType<typeof deliberate>) {
       const p=PI*v,d=radius*sin(p)
       return [x+d*cos(a),y+d*sin(a),z-radius*cos(p)]
     },wash(0x78ec83,0xc1ff6c,y-radius,radius*2))
+    const lidTurn=r.turn(lid,'YXZ'), globeTurn=r.turn(globe,'YXZ')
     r.motion(({t,action,charge})=>{
       const blink=smooth(.091,.013,abs(t%4.8-1.05))
-      lid.rotation.set(-.235,s*.365,0,'YXZ')
+      lidTurn.set(-.235,s*.365,0)
       lid.scale.set(1,(1-.938*blink)*(1-.054*action-.034*charge),.758-.391*blink)
-      globe.rotation.set(-cue.lift*13+.058,cue.glance*10-s*.264,0,'YXZ')
+      globeTurn.set(-cue.lift*13+.058,cue.glance*10-s*.264,0)
     })
   }
   r.motif(eyes,0x060e0a,(_x,_y,d)=>(z-d)/radius+.704)

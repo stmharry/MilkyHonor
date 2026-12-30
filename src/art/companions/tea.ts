@@ -68,15 +68,16 @@ function infusion(r:Rig) {
     [2.058,.023,.02,-.376,-.284],[2.157,.001,.001,-.364,-.246]],
     wash(0xffce72,0xfff8d8,1.7,.29),12,3)
 
+  const brewTurn=r.turn(brew,'XZY'), steamTurn=r.turn(steam), bodyTurn=r.turn(r.body)
   r.motion(({t,talk,run,step,action,charge,climb})=>{
     const beat=3.8*t, sway=(1-run)*(1-action)
-    r.body.rotation.z+=.076*sin(beat)*sway-.12*charge+.215*action
-    r.body.rotation.y=.55*r.body.rotation.y+.135*cos(beat)*sway+.206*action
-    if(climb===undefined)r.body.rotation.x+=-.014-.16*run+.068*talk+.092*action
-    brew.rotation.set(-.039*Math.tanh(4*r.body.rotation.x),.46*sin(.89*t)+PI*action,
-      -.034*Math.tanh(4*r.body.rotation.z),'XZY')
-    steam.rotation.set(-r.body.rotation.x-.42*run,.45*sin(3*t),
-      .22*sin(t*4)+.18*run*cos(step)-r.body.rotation.z)
+    bodyTurn.z+=.076*sin(beat)*sway-.12*charge+.215*action
+    bodyTurn.y=.55*bodyTurn.y+.135*cos(beat)*sway+.206*action
+    if(climb===undefined)bodyTurn.x+=-.014-.16*run+.068*talk+.092*action
+    brewTurn.set(-.039*Math.tanh(4*bodyTurn.x),.46*sin(.89*t)+PI*action,
+      -.034*Math.tanh(4*bodyTurn.z))
+    steamTurn.set(-bodyTurn.x-.42*run,.45*sin(3*t),
+      .22*sin(t*4)+.18*run*cos(step)-bodyTurn.z)
     steam.scale.y=.94+.084*sin(3*t)+.22*action-.39*charge
   })
 }
@@ -135,15 +136,16 @@ function arm(r:Rig,s:number){
       olive,[-.318,0,s*.213*d],10)
   }
   r.oval([s*.642,.569,.56],[.064,.099,.061],olive,[-.39,0,-s*.76],10)
+  const armTurn=r.turn(arm,'ZYX'), handTurn=r.turn(hand)
   r.motion(({t,talk,run,step,charge,action,air})=>{
     const reach=s*sin(t*3.8)*(1-run)*(1-charge)
     const lead=s<0?1:.53
     // Gather both palms against the belly, then throw the leading hand high.
     const gather=charge*(1-action)
     const swing=.41*s*run*cos(step)-.21*talk-.104*reach
-    arm.rotation.set(swing*(1-action)*(1-charge)-lead*action-.68*gather,
-      s*(.1*run-.924*gather),s*(.064*reach+.69*air+.85*lead*action),'ZYX')
-    hand.rotation.set(-.12*reach-.26*action,0,s*(.1*reach+.38*action))
+    armTurn.set(swing*(1-action)*(1-charge)-lead*action-.68*gather,
+      s*(.1*run-.924*gather),s*(.064*reach+.69*air+.85*lead*action))
+    handTurn.set(-.12*reach-.26*action,0,s*(.1*reach+.38*action))
   })
 }
 
@@ -162,12 +164,13 @@ function foot(r:Rig,s:number){
     r.oval([x+s*(.048+d*.124),.069,.297-.032*d*d],[.076,.069,.165],
       olive,[.018,s*(.144+d*.298),0],16)
   }
+  const footTurn=r.turn(foot)
   r.motion(({run,step,air,charge})=>{
     const lift=max(0,-s*sin(step))*run, reach=s*cos(step)*run
     foot.position.set(0,-.339+.132*lift+air*(.116-.032*s),
       .045+.192*reach+air*(s*.218+.035))
-    foot.rotation.x=.23*lift*(-reach+.26)+.19*air
-    foot.rotation.y=s*(.128*charge+.137*lift)
+    footTurn.x=.23*lift*(-reach+.26)+.19*air
+    footTurn.y=s*(.128*charge+.137*lift)
   })
 }
 

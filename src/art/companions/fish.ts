@@ -78,20 +78,21 @@ function body(r:Rig) {
   },gold)
   r.motif(0,0xffefbf,(x,y,z)=>max(.071-z,hypot(x/.47,(y-.822)/.452)-1))
 
+  const tailTurn=r.turn(tail), forkTurn=r.turn(fork)
   r.motion(({t,run,glide,air,charge,action,punch,talk,turntable})=>{
     // The fork follows the hip by a quarter beat, then snaps open
     // behind the striking flipper as the fish surges forwards.
     const beat=4.12*t, speed=max(run,glide,.56*air)
-    tail.rotation.set(.031*cos(beat-.51)+.13*charge+.17*action,
+    tailTurn.set(.031*cos(beat-.51)+.13*charge+.17*action,
       (.079+.294*speed)*sin(beat-.88)+.44*speed-.19*punch,
       .055*sin(beat-.51)+.16*action)
-    fork.rotation.set(.096*cos(beat-1.71)+.105*speed,
+    forkTurn.set(.096*cos(beat-1.71)+.105*speed,
       (.142+.275*speed)*sin(beat-1.81)+.23*charge-.26*action,
       (.087+.125*speed)*sin(beat-1.81)+.09*talk-.21*charge)
     // Sweep the fork up behind the shoulder on the turntable.
     if(turntable){
-      tail.rotation.z+=.88
-      fork.rotation.z+=.87
+      tailTurn.z+=.88
+      forkTurn.z+=.87
     }
     fork.scale.x=1+.116*action-.083*charge
   })
@@ -128,14 +129,15 @@ function paddle(r:Rig,s:number) {
     const blend=.87*smooth(.88,1.11,height)*smooth(.16,0,abs(gap))
     return [s*(side-blend*gap),height,depth]
   },gold)
+  const armTurn=r.turn(arm), fringeTurn=r.turn(fringe)
   r.motion(({t,run,air,action,talk,charge,glide,punch})=>{
     const swim=max(glide,run,.56*air), beat=4.12*t
     const stroke=sin(beat+.85*s), reach=action*(s*punch<0?.27:1)
-    arm.rotation.set(.067*stroke+swim*(.26+.32*cos(beat+.85*s))-.97*reach,
+    armTurn.set(.067*stroke+swim*(.26+.32*cos(beat+.85*s))-.97*reach,
       -s*(.47*reach+.16*swim*cos(beat)),
       s*(.066*stroke+swim*(.295+.16*stroke)+.244*talk+.38*charge+.29*reach))
-    fringe.rotation.z=s*(.077+.162*swim)*sin(beat+.85*s-1.18)
-    fringe.rotation.x=.143*swim*cos(beat+s-.99)-.275*reach
+    fringeTurn.z=s*(.077+.162*swim)*sin(beat+.85*s-1.18)
+    fringeTurn.x=.143*swim*cos(beat+s-.99)-.275*reach
   })
 }
 
@@ -187,22 +189,23 @@ function smile(r:Rig) {
 
 export function fishArt():Actor {
   const r=new Rig('fish',hip,neck)
-  let last=0, blend=0
+  const ease={last:0,blend:0}
+  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head)
   r.motion(m=>{
-    blend+=(m.glide-blend)*decay(15,m.t-last)
-    last=m.t
-    m.glide=blend
+    ease.blend+=(m.glide-ease.blend)*decay(15,m.t-ease.last)
+    ease.last=m.t
+    m.glide=ease.blend
     const {t,run,glide,air,action,charge,climb}=m
     const beat=4.12*t, swim=max(run,glide,.56*air)
     // Replace the common walk cycle with a buoyant scull. The head
     // counter-rotates to keep the patient gaze level on each stroke.
-    r.body.position.y=hip+.034*sin(beat+.54)+.106*swim+.066*action+.032*charge+.34*max(0,-r.body.rotation.x)
+    r.body.position.y=hip+.034*sin(beat+.54)+.106*swim+.066*action+.032*charge+.34*max(0,-bodyTurn.x)
     r.body.position.z=.158*action-.068*charge
-    if(climb===undefined)r.body.rotation.x+=.13*glide-.043*run+.047*swim*cos(beat)
-    r.body.rotation.y+=.18*run*cos(m.step)+.106*swim*sin(beat)
-    r.body.rotation.z=(.028+.081*swim)*sin(beat)-.095*m.punch
-    r.head.rotation.x-=.07+.109*glide
-    r.head.rotation.z-=.64*r.body.rotation.z
+    if(climb===undefined)bodyTurn.x+=.13*glide-.043*run+.047*swim*cos(beat)
+    bodyTurn.y+=.18*run*cos(m.step)+.106*swim*sin(beat)
+    bodyTurn.z=(.028+.081*swim)*sin(beat)-.095*m.punch
+    headTurn.x-=.07+.109*glide
+    headTurn.z-=.64*bodyTurn.z
   })
   body(r)
   for(const s of sides)paddle(r,s)

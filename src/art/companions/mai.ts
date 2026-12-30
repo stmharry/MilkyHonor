@@ -2,6 +2,7 @@ import { CatmullRomCurve3, Color, Quaternion, Vector3 } from 'three'
 import type { Actor } from '../contracts.ts'
 import { mix, smooth, TAU } from '../math.ts'
 import { Rig, sides, wash } from './rig.ts'
+import { applyTurns, Turn } from './turns.ts'
 
 const {sin,cos,abs,max,sqrt,PI}=Math
 const soot=0x1a1d24, coal=0x282c34, snow=0xf3efe6, ink=0x0b0e16
@@ -11,6 +12,7 @@ const hip=1.01, neck=1.453, pivot=.657
 // the opposite direction, from the muzzle down the spine to the brush.
 function movement(r:Rig) {
   const beat={glance:0,perk:0,bite:0,tuck:0,shake:0,wave:0,smug:0,bound:0}
+  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head), spine=[bodyTurn]
   r.motion(m=>{
     const {t,step,action,run,air,castAge:age=1,slot,climb}=m
     const phase=t%5.4
@@ -34,22 +36,24 @@ function movement(r:Rig) {
     const breath=sin(t*2.68)
     r.body.position.set(.036*shake*sin(wave-1),hip+.014*breath+.086*bound*cos(step)
       -.121*bite-.224*tuck-.063*shake+.056*perk,.265*bite+.118*perk)
-    r.body.rotation.y=.071*bound*sin(step)+.122*bite*sin(wave-1)+.242*shake*sin(wave-1.31)
-    r.body.rotation.x=climb===undefined?.24*r.body.rotation.x-.111*bound*sin(step)+.119*bite-.093*perk:-.56
-    r.body.rotation.z=.014*sin(t*1.7)+.209*shake*cos(wave-1.44)+TAU*turn
+    bodyTurn.y=.071*bound*sin(step)+.122*bite*sin(wave-1)+.242*shake*sin(wave-1.31)
+    bodyTurn.x=climb===undefined?.24*bodyTurn.x-.111*bound*sin(step)+.119*bite-.093*perk:-.56
+    bodyTurn.z=.014*sin(t*1.7)+.209*shake*cos(wave-1.44)+TAU*turn
     // Keep the paws tucked under the chest through the lateral roll.
     // Sparse contact samples miss the outer toes when the wrist is on its side.
     m.groundLift=tuck>0?.056*tuck*smooth(0,.38,abs(sin(TAU*turn))):undefined
     r.head.position.set(0,neck-hip-.188*tuck+.044*smug,pivot+.123*bite+.034*perk)
     // Sit tall on Home. The planted paws below solve against this tilt.
     if(m.turntable){
-      r.body.rotation.x-=.63
+      bodyTurn.x-=.63
       r.body.position.y+=.019
-      r.head.rotation.x+=.48
+      headTurn.x+=.48
     }
-    r.head.rotation.x+=.06*bound-.063*perk+.061*bite-.17*smug+.147*tuck
-    r.head.rotation.y+=-.316*glance+.449*bite*sin(wave)+.476*shake*sin(wave)+.28*smug*sin(27*age)
-    r.head.rotation.z+=.138*glance+.198*smug+.177*bite*cos(wave)+.304*shake*cos(wave)
+    headTurn.x+=.06*bound-.063*perk+.061*bite-.17*smug+.147*tuck
+    headTurn.y+=-.316*glance+.449*bite*sin(wave)+.476*shake*sin(wave)+.28*smug*sin(27*age)
+    headTurn.z+=.138*glance+.198*smug+.177*bite*cos(wave)+.304*shake*cos(wave)
+    // The legs solve against the finished tilt of the body.
+    applyTurns(spine)
   })
   return beat
 }
@@ -147,10 +151,11 @@ function ear(r:Rig,s:number,b:Beat){
     return [s*(.342+.062*h)+.181*w*(1-.72*h),2.218+.348*h+.046*h*h,z-.102*h-s*.058*w]
   },(_,__,___,v)=>folds[Math.round(v*(folds.length-1))][2],{rows:[0,1,2,3,5,6,8],sides:12})
   r.coat(start,'hair')
+  const jointTurn=r.turn(joint)
   r.motion(({t})=>{
     const twitch=sin(3.7*t+1.7*s)**17
     const flop=b.glance**2*(s===1?1.04:.26)
-    joint.rotation.set(-.3*b.bound-.28*flop-.8*b.tuck+.206*b.shake*sin(b.wave-1+s),
+    jointTurn.set(-.3*b.bound-.28*flop-.8*b.tuck+.206*b.shake*sin(b.wave-1+s),
       s*(.14+.35*flop),-s*((s===1?.268:.091)+flop+.116*twitch-.146*b.perk+
         .28*b.tuck)+.283*b.shake*cos(b.wave-1)+.137*b.bite*sin(b.wave-.8))
   })
@@ -231,8 +236,9 @@ function muzzle(r:Rig,b:Beat){
   r.oval([0,1.469,1.307],[.12,.036,.181],0xc35562,[.051,0,0],18)
   for(const s of sides)r.pillar([s*.132,1.469,1.355],.032,.004,.106,snow,10)
   r.coat(chin,'leather')
+  const jawTurn=r.turn(jaw)
   r.motion(({talk})=>{
-    jaw.rotation.x=.211*talk+.215*b.perk+b.bite*(.385+.323*sin(b.wave-1.7))+.134*b.shake
+    jawTurn.x=.211*talk+.215*b.perk+b.bite*(.385+.323*sin(b.wave-1.7))+.134*b.shake
   })
 }
 
@@ -271,6 +277,8 @@ function leg(r:Rig,s:number,front:boolean,b:Beat){
   // Solve the planted paw in level space. During a roll it follows the
   // rib cage instead, with the elbow pulled up and the wrist curled in.
   const inverse=new Quaternion(),curl=new Quaternion(),axis=new Vector3(1,0,0)
+  // Finish the paw as a quaternion, outside the rig's own list of angles.
+  const upperTurn=r.turn(upper), pawTurn=new Turn(paw), wrist=[pawTurn]
   r.motion(({step,air,climb,turntable})=>{
     const phase=step+s*.423+(front?0:PI)
     const stride=-b.bound*cos(phase),lift=b.bound*max(0,sin(phase))
@@ -278,7 +286,7 @@ function leg(r:Rig,s:number,front:boolean,b:Beat){
     const pull=climb===undefined?0:s*sin(climb)
     const height=climb===undefined?.104+.245*lift+.115*reach+air*.22:(front?.794:.368)+.16*pull
     const travel=.391*stride+.432*reach+(front?.279:-.191)*air+.226*pull
-    upper.rotation.x=-.38*stride-.344*reach+(front?.689:-.58)*b.tuck
+    upperTurn.x=-.38*stride-.344*reach+(front?.689:-.58)*b.tuck
     inverse.copy(r.body.quaternion).invert()
     paw.position.set(x+s*.039*air,height,z+travel)
     if(turntable){
@@ -286,8 +294,8 @@ function leg(r:Rig,s:number,front:boolean,b:Beat){
       if(front)paw.position.y+=.081
     }
     paw.position.sub(r.body.position).applyQuaternion(inverse)
-    paw.rotation.x=.457*lift-.242*reach-.35*air
-    paw.rotation.y=paw.rotation.z=0
+    pawTurn.x=.457*lift-.242*reach-.35*air
+    applyTurns(wrist)
     paw.quaternion.premultiply(inverse)
     if(b.tuck){
       paw.position.set(mix(paw.position.x,x*.61,b.tuck),mix(paw.position.y,.52-hip,b.tuck),
@@ -315,12 +323,13 @@ function tail(r:Rig,b:Beat){
     },wash(soot,coal,1.071,.666),{rows:14})
     r.coat(start,'hair')
   }
+  const rootTurn=r.turn(root), curveTurn=r.turn(curve), brushTurn=r.turn(brush)
   r.motion(({t,step,turntable})=>{
     const beat=t*5.59,amp=.33+.258*b.glance+.231*b.perk
-    root.rotation.set(-.489*b.bound+.108*cos(beat)+.094*b.bound*cos(step),amp*sin(beat)+.37*b.shake*sin(b.wave-2.3),0)
-    if(turntable)root.rotation.x+=1.3
-    curve.rotation.set(.134*sin(beat-.65),.81*amp*sin(beat-.82),.286*b.shake*cos(b.wave-2.99))
-    brush.rotation.z=-amp*sin(beat-1.55)+.547*b.shake*sin(b.wave-3.47)
+    rootTurn.set(-.489*b.bound+.108*cos(beat)+.094*b.bound*cos(step),amp*sin(beat)+.37*b.shake*sin(b.wave-2.3),0)
+    if(turntable)rootTurn.x+=1.3
+    curveTurn.set(.134*sin(beat-.65),.81*amp*sin(beat-.82),.286*b.shake*cos(b.wave-2.99))
+    brushTurn.z=-amp*sin(beat-1.55)+.547*b.shake*sin(b.wave-3.47)
   })
 }
 

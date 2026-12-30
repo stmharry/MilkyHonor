@@ -48,8 +48,9 @@ function face(r:Rig) {
       return [x+.145*radius*sin(a),y+.151*radius*cos(a),z+depth]
     },(px,py,_,v)=>row(v)<3?0x070912:row(v)>5?0x33894c:green(px,py))
     r.coat(start,'ink')
+    const lidTurn=r.turn(lid,'YXZ')
     r.motion(({t,glance})=>{
-      lid.rotation.set(-.364,s*.28,0,'YXZ')
+      lidTurn.set(-.364,s*.28,0)
       lid.scale.y=.07+.93*smooth(.019,.091,abs(t%4.67-3.19))
       gaze.position.set(.009*glance-.007*s,-.009,0)
     })
@@ -106,6 +107,7 @@ export function tricksterArt():Actor {
   r.coat(start,'shell')
   face(r)
 
+  const curlTurn=r.turn(curl), bodyTurn=r.turn(r.body), baseTurn=r.turn(base)
   r.motion(({t,step,run,action,charge,air,climb})=>{
     const snap=smooth(.08,.89,action)*(1-.36*charge)
     const push=run*sin(step)
@@ -115,11 +117,11 @@ export function tricksterArt():Actor {
     r.body.position.x=.068*push-.072*snap
     r.body.position.y+=.075*charge-.13*push*push+.048*snap
     if(climb===undefined){
-      r.body.rotation.x=.72*r.body.rotation.x-.082*run-.104*charge-.064*action
-      r.body.rotation.z=.018*sin(t*1.8)+.057*push-.077*charge+.144*snap
+      bodyTurn.x=.72*bodyTurn.x-.082*run-.104*charge-.064*action
+      bodyTurn.z=.018*sin(t*1.8)+.057*push-.077*charge+.144*snap
     }
-    base.rotation.y=.53*r.body.rotation.y+.142*run*cos(step-.62)
-    curl.rotation.set(.16*run*sin(step-.84)+.31*charge+.21*snap,
+    baseTurn.y=.53*bodyTurn.y+.142*run*cos(step-.62)
+    curlTurn.set(.16*run*sin(step-.84)+.31*charge+.21*snap,
       -.25*run*sin(step-.6)-.32*charge-.39*snap,
       .079*sin(t*2.1)+.23*run*cos(step-.8)-.73*snap+.38*charge+.16*air)
   })

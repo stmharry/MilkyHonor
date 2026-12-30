@@ -25,27 +25,28 @@ export function rabbitArt():Actor {
   r.oval([0,.531,-.584],[.194,.19,.179],0xffdf55,[-.33,0,0],16)
   r.coat(0,'fur')
 
-  let launch=0,flight=0,gather=0,takeoff=0,trail=0,last=0
+  const jump={launch:0,flight:0,gather:0,takeoff:0,trail:0,last:0}
+  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head), puffTurn=r.turn(puff)
   r.motion(({t,step,run,air,charge,carry,action})=>{
-    gather=run*max(0,-cos(step))**2
-    launch=run*smooth(.04,.934,-sin(step))
-    if(air<.15)takeoff=t
+    jump.gather=run*max(0,-cos(step))**2
+    jump.launch=run*smooth(.04,.934,-sin(step))
+    if(air<.15)jump.takeoff=t
     // A second push when the jump lasts longer than an ordinary dash.
-    const recoil=1-smooth(.018,.149,abs(t-takeoff-.303))
-    flight=air*(.97-.566*recoil)*(1-carry)
-    const drive=launch+flight
-    const load=.36*run+.64*launch+flight+.42*action
-    trail+=(load-trail)*decay(10,t-last)
-    last=t
-    const lean=.19*run+.241*launch+.47*flight+.14*charge
-    r.body.position.y+=.118*drive+.04*charge-.096*gather-.036*run*sin(step)**2
-    r.body.rotation.x+=lean
-    r.body.rotation.y+=.165*run*cos(step)
-    r.head.rotation.x-=.87*lean+.19*air+.27*charge+.04*run+.046
-    r.head.rotation.z*=.33
+    const recoil=1-smooth(.018,.149,abs(t-jump.takeoff-.303))
+    jump.flight=air*(.97-.566*recoil)*(1-carry)
+    const drive=jump.launch+jump.flight
+    const load=.36*run+.64*jump.launch+jump.flight+.42*action
+    jump.trail+=(load-jump.trail)*decay(10,t-jump.last)
+    jump.last=t
+    const lean=.19*run+.241*jump.launch+.47*jump.flight+.14*charge
+    r.body.position.y+=.118*drive+.04*charge-.096*jump.gather-.036*run*sin(step)**2
+    bodyTurn.x+=lean
+    bodyTurn.y+=.165*run*cos(step)
+    headTurn.x-=.87*lean+.19*air+.27*charge+.04*run+.046
+    headTurn.z*=.33
     r.head.position.z=.038*drive+.011*run
-    r.head.position.y=.581+.136*drive-.055*gather
-    puff.rotation.x=.56*drive-.31*gather
+    r.head.position.y=.581+.136*drive-.055*jump.gather
+    puffTurn.x=.56*drive-.31*jump.gather
   })
 
   for(const s of sides) {
@@ -87,13 +88,14 @@ export function rabbitArt():Actor {
       [.556,.175,.18,-.037,x],[.643,.001,.001,-.038,x*.93]],
       (px,y)=>y<.014 ? 0xff9c90 : honey(px,y),24,1)
     r.coat(leg,'fur')
+    const footTurn=r.turn(foot)
     r.motion(({step,run,air,charge})=>{
-      const kick=launch+flight
+      const kick=jump.launch+jump.flight
       const reach=run*max(0,sin(step))
-      foot.position.set(x+s*(.052*charge+.086*air+.04*gather),
-        .092+.468*launch+.516*flight+.092*air+.123*reach,
-        -.023+.328*reach-.701*launch-.791*flight+.041*charge)
-      foot.rotation.set(1.49*kick+.29*(air-flight)-.276*reach,s*(.213-.14*kick),s*.125*kick)
+      foot.position.set(x+s*(.052*charge+.086*air+.04*jump.gather),
+        .092+.468*jump.launch+.516*jump.flight+.092*air+.123*reach,
+        -.023+.328*reach-.701*jump.launch-.791*jump.flight+.041*charge)
+      footTurn.set(1.49*kick+.29*(air-jump.flight)-.276*reach,s*(.213-.14*kick),s*.125*kick)
     })
   }
 
@@ -110,12 +112,13 @@ export function rabbitArt():Actor {
       [1.079,.145,.145,.213,s*.526],[1.167,.098,.103,.165,s*.45],
       [1.235,.001,.001,.139,s*.379]],honey,20)
     r.coat(start,'fur')
+    const armTurn=r.turn(arm), handTurn=r.turn(hand)
     r.motion(({t,talk,run,air,action,punch,charge})=>{
       const reach=action*(s*punch<0 ? .19 : 1)
-      const stream=(.57*run+.34*launch+.96*air)*(1-action)
-      arm.rotation.set(stream-1.31*reach-.23*talk+.21*charge,
+      const stream=(.57*run+.34*jump.launch+.96*air)*(1-action)
+      armTurn.set(stream-1.31*reach-.23*talk+.21*charge,
         -s*.172*reach,s*(.022*sin(t*2+s)+.39*stream+.16*talk))
-      hand.rotation.set(-.32*stream+.26*reach-.16*talk,0,-s*(.065+.15*talk))
+      handTurn.set(-.32*stream+.26*reach-.16*talk,0,-s*(.065+.15*talk))
     })
   }
 
@@ -145,15 +148,16 @@ export function rabbitArt():Actor {
       return [s*(.274+.111*dy)+dx,2.347+dy-.075*smooth(-.414,-.56,dy),z+depth+.14*dy*dy-.11*s*dx]
     },(_,__,___,v)=>bowl[Math.round(v*(bowl.length-1))][3])
     r.coat(start,'fur')
+    const earTurn=r.turn(ear), foldTurn=r.turn(fold)
     r.motion(({t,run,air,charge,carry,action})=>{
-      const sweep=.23*run+.23*launch+.48*flight+.17*charge+.21*action
-      ear.rotation.set(s*.084-sweep+.024*sin(2*t+s),s*.082,
+      const sweep=.23*run+.23*jump.launch+.48*jump.flight+.17*charge+.21*action
+      earTurn.set(s*.084-sweep+.024*sin(2*t+s),s*.082,
         -s*(.118-.033*s+.094*(run+air)+.075*charge))
-      fold.rotation.x=-.34*trail+.107*gather
-      fold.rotation.z=-s*(.091*trail+.071*sin(4*t+s)**11)
-      ear.rotation.x+=(-.114-ear.rotation.x)*carry
-      ear.rotation.z+=(s*.065-ear.rotation.z)*carry
-      fold.rotation.x*=1-carry
+      foldTurn.x=-.34*jump.trail+.107*jump.gather
+      foldTurn.z=-s*(.091*jump.trail+.071*sin(4*t+s)**11)
+      earTurn.x+=(-.114-earTurn.x)*carry
+      earTurn.z+=(s*.065-earTurn.z)*carry
+      foldTurn.x*=1-carry
     })
   }
 

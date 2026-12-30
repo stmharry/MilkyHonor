@@ -9,11 +9,11 @@ const yellow=wash(0xffcf2f,0xffdf41,.08,1.65)
 // Blend the stance once per frame before the individual joints read it.
 // A glide can start in mid-flap or end before the feet land.
 function easeGlide(r:Rig) {
-  let last=0, blend=0
+  const ease={last:0,blend:0}
   r.motion(m=>{
-    blend+=(m.glide-blend)*decay(15,m.t-last)
-    last=m.t
-    m.glide=blend
+    ease.blend+=(m.glide-ease.blend)*decay(15,m.t-ease.last)
+    ease.last=m.t
+    m.glide=ease.blend
   })
 }
 
@@ -50,15 +50,19 @@ function leg(r:Rig,s:number,cue:Strut,hip:number,body:number,seams:Map<number,nu
   for(let i=0;i<=16;i++)seams.set(top+i,hip+(s===1?i:(16+i)%32))
   // The inner edges run in opposite directions on the two legs.
   if(s===1)for(let i=17;i<24;i++)seams.set(top+i,top-11*24+40-i)
+  const footTurn=r.turn(foot)
   r.motion(({step,run,air,glide,climb,carry})=>{
     const tuck=climb===undefined?max(glide,air*.58)*(1-carry):0
     const lift=s===1?cue.lift:0, walk=run*(1-tuck)
     const swing=-s*.48*walk*cos(step)-.59*lift+.74*tuck-.16*carry
-    foot.rotation.set(swing,s*.09,s*(.29*lift+.13*air))
+    footTurn.set(swing,s*.09,s*(.29*lift+.13*air))
     // Let the broad sole rock from its heel to the leading edge.
     const dx=sin(swing),dy=cos(swing)
     let pivot=0
-    for(const row of sole)pivot=max(pivot,(.38-row[0])*dy+(row[3]-.045)*dx+row[2]*abs(dx))
+    for(let i=0;i<sole.length;i++){
+      const row=sole[i]
+      pivot=max(pivot,(.38-row[0])*dy+(row[3]-.045)*dx+row[2]*abs(dx))
+    }
     foot.position.y=pivot+.089*walk*max(0,s*sin(step))+.064*lift+.092*tuck
     foot.position.z=.045+.175*lift-.12*tuck
   })
@@ -83,17 +87,18 @@ function breast(r:Rig,cue:Strut,seams:Map<number,number>) {
     [2.043,.002,.002,.105],
   ],yellow,32)
   for(const s of sides)leg(r,s,cue,hip,body,seams)
+  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head), hacklesTurn=r.turn(hackles)
   r.motion(({t,step,run,air,glide,talk})=>{
     // Hold the head still over each foot, then jab it forward in one beat.
     const jab=run*(1-glide)*(smooth(-.35,.4,-cos(step*2-.35))-.5)
     const breath=sin(2.68*t-.47)
     r.body.position.y+=glide*(.085+.037*sin(t*3.6)-.11*run*sin(step)**2)
     r.body.position.z=.037*jab
-    r.body.rotation.x+=.054*jab+.058*glide
+    bodyTurn.x+=.054*jab+.058*glide
     r.head.position.z=.117*jab+.008*breath+.043*talk
-    r.head.rotation.x-=.032+.112*jab+.2*glide+.061*talk
-    hackles.rotation.x=-.027*breath-.052*run*sin(2*step-1.17)-.043*air-.041*talk
-    hackles.rotation.z=.051*run*sin(step)
+    headTurn.x-=.032+.112*jab+.2*glide+.061*talk
+    hacklesTurn.x=-.027*breath-.052*run*sin(2*step-1.17)-.043*air-.041*talk
+    hacklesTurn.z=.051*run*sin(step)
   })
 }
 
@@ -112,15 +117,16 @@ function wing(r:Rig,s:number,cue:Strut) {
     [1.117,.14,.266,.087,s*.561],[1.197,.085,.162,.091,s*.494],
     [1.234,.002,.002,.088,s*.445],
   ],wash(0xffbe27,0xffdd42,.33,.77),20)
+  const armTurn=r.turn(arm), wristTurn=r.turn(wrist)
   r.motion(({t,step,air,run,action,glide,talk,charge,punch})=>{
     const lift=air*(1-glide), beat=t*11, soar=t*3.6+s*.28
     const reach=action*(s*punch<0?.31:1)
     const spread=max(glide,.71*air,reach)
     const balance=(.19+.09*s)*cue.wobble
-    arm.rotation.set(.3*run*s*cos(step)*(1-glide)-1.28*reach+.14*lift*sin(beat)-.13*glide,
+    armTurn.set(.3*run*s*cos(step)*(1-glide)-1.28*reach+.14*lift*sin(beat)-.13*glide,
       -s*(.39*reach+.12*glide+.077*run),s*(.028*sin(t*3)+balance+.13*run+.23*talk+.46*charge+
       max(glide*(1.08+.12*sin(soar)),lift*(.86+.51*sin(beat)),.59*reach)))
-    wrist.rotation.set(-.16*run*s*cos(step)*(1-glide)+.16*glide,.14*s*glide,
+    wristTurn.set(-.16*run*s*cos(step)*(1-glide)+.16*glide,.14*s*glide,
       s*(.22*spread+.34*lift*sin(beat-.98)+.149*glide*sin(soar-1.08)))
     wrist.scale.y=1+.42*spread
   })
@@ -156,19 +162,21 @@ function train(r:Rig,cue:Strut) {
       const w=(.254-.042*f)*size*sin(a), d=(.155-.019*f)*size*cos(a)
       return [p.x+w*across.x+d*out.x,p.y+w*across.y+d*out.y,p.z+w*across.z+d*out.z]
     },(_x,_y,_z,v,u)=>paint.copy(root).lerp(light,.14+.78*smooth(.14,.83,v)+.08*cos(2*TAU*u)))
+    const featherTurn=r.turn(feather)
     r.motion(({t,step,run,charge,action,glide})=>{
       const wave=.042*sin(t*2.68-.57*i)+.062*run*cos(step-.42*i)
       const open=(f-.5)*(.396*action+.188*glide-.26*charge)
-      feather.rotation.set(wave,-open,-.44*open)
+      featherTurn.set(wave,-open,-.44*open)
     })
   }
+  const fanTurn=r.turn(fan)
   r.motion(({t,run,step,air,glide,charge,action,turntable})=>{
-    fan.rotation.set(.044*cos(t*2.68-.96)+.114*run*sin(step*2-1.31)-.27*air-.195*glide+.18*action,
+    fanTurn.set(.044*cos(t*2.68-.96)+.114*run*sin(step*2-1.31)-.27*air-.195*glide+.18*action,
       .047*sin(t*2)+.118*run*cos(step-.78)+.139*glide-.16*charge,
       -.033*cos(t*2)-.101*cue.poise+.158*cue.wobble+.19*action)
     if(turntable){
-      fan.rotation.x+=.51
-      fan.rotation.z+=.8
+      fanTurn.x+=.51
+      fanTurn.z+=.8
     }
     fan.scale.x=1+.14*glide+.11*action
   })
@@ -196,9 +204,10 @@ function stare(r:Rig,s:number,cue:Strut) {
     return [x+.149*radius*sin(a),y+.145*radius*cos(a),z+h]
   },(x,y,_,v)=>v<=.25?0x030909:v<.75?mint(x,y):0x40994e)
   r.coat(start,'ink')
+  const lidTurn=r.turn(lid,'YXZ')
   r.motion(({t,talk,glide,glance})=>{
     const blink=1-smooth(.035,.144,abs(t%5.18-2.81))
-    lid.rotation.set(-.221,s*.438,0,'YXZ')
+    lidTurn.set(-.221,s*.438,0)
     lid.scale.y=1-.94*blink
     gaze.position.set(-s*.008-.019*cue.aside+.011*glance,.004*talk-.007*glide,0)
   })
@@ -235,9 +244,10 @@ function roosterFace(r:Rig,cue:Strut) {
     return [.145*u,1.541+.009*u**4+.012*radius*cos(a),.614-.024*u*u+.015*radius*sin(a)]
   },ink)
   r.coat(seam,'ink')
+  const capTurn=r.turn(cap)
   r.motion(({step,run,t,air,talk,action})=>{
-    cap.rotation.x=.053*sin(t*2.68-.56)+run*.21*sin(step*2-.88)-.21*air+.17*cue.plant-.13*cue.wobble-.17*action
-    cap.rotation.z=.116*run*sin(step)+.124*talk+.124*cue.poise+.19*cue.wobble
+    capTurn.x=.053*sin(t*2.68-.56)+run*.21*sin(step*2-.88)-.21*air+.17*cue.plant-.13*cue.wobble-.17*action
+    capTurn.z=.116*run*sin(step)+.124*talk+.124*cue.poise+.19*cue.wobble
     mouth.scale.y=1+2.1*talk
   })
 }
@@ -245,14 +255,15 @@ function roosterFace(r:Rig,cue:Strut) {
 /** A long inspection, one suspended foot, then a very short step. */
 function ceremony(r:Rig) {
   const cue:Strut={aside:0,poise:0,lift:0,plant:0,wobble:0}
-  let start=0,last=0
+  const clock={start:0,last:0}
+  const headTurn=r.turn(r.head), bodyTurn=r.turn(r.body)
   r.motion(({t,run,air,action,talk,charge,glide,climb})=>{
     // Ease out of an interrupted step. Start the inspection from scratch
     // once both feet are back on the ground.
-    if(climb!==undefined||max(run,air,action,talk,charge,glide)>.04)start=t
-    const phase=(t-start)%5.18
-    if(t-start<.5){
-      const release=1-decay(24,t-last)
+    if(climb!==undefined||max(run,air,action,talk,charge,glide)>.04)clock.start=t
+    const phase=(t-clock.start)%5.18
+    if(t-clock.start<.5){
+      const release=1-decay(24,t-clock.last)
       cue.aside*=release
       cue.poise*=release
       cue.lift*=release
@@ -266,14 +277,14 @@ function ceremony(r:Rig) {
       cue.wobble=smooth(1.71,1.86,phase)-1.46*smooth(1.86,2.03,phase)+.46*smooth(2.03,2.2,phase)
       cue.plant=smooth(1.69,1.77,phase)-smooth(1.77,1.93,phase)
     }
-    last=t
+    clock.last=t
     const {poise,plant,wobble}=cue
     r.body.position.x=-.113*poise+.073*wobble
     r.body.position.y-=.042*plant
-    r.head.rotation.x+=.121*plant
-    r.body.rotation.z+=.082*poise-.098*wobble
-    r.head.rotation.z-=.176*poise-.134*wobble
-    r.head.rotation.y-=.172*poise
+    headTurn.x+=.121*plant
+    bodyTurn.z+=.082*poise-.098*wobble
+    headTurn.z-=.176*poise-.134*wobble
+    headTurn.y-=.172*poise
   })
   return cue
 }

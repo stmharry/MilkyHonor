@@ -103,10 +103,11 @@ function smile(r:Rig) {
     },tongue?0xff8e82:0x6b2a2b,{rows:10})
   }
   r.coat(lips,'ink')
+  const jawTurn=r.turn(jaw)
   r.motion(({talk,action,charge})=>{
     const open=.24*talk+.09*action-.13*charge
     jaw.scale.y=1+open
-    jaw.rotation.x=.53*open
+    jawTurn.x=.53*open
   })
 }
 
@@ -158,9 +159,10 @@ function hair(r:Rig) {
   },{rows:[0,2,4,6,8,10,12,14,16,17,18,19,20,22,23],
     sides:[0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,50,54,58,62,66,68,70]})
   r.coat(start,'hair')
+  const bobTurn=r.turn(bob)
   r.motion(({run,step,t,action,air})=>{
-    bob.rotation.z=.008*sin(t*2)+.021*run*sin(step-.74)+.026*action
-    bob.rotation.x=.016*run*cos(2*step)+.022*air
+    bobTurn.z=.008*sin(t*2)+.021*run*sin(step-.74)+.026*action
+    bobTurn.x=.016*run*cos(2*step)+.022*air
   })
 }
 

@@ -10,6 +10,7 @@ const { abs, sin, cos, sqrt, min, max, PI } = Math
 function skip(r:Rig) {
   const cue={glance:0,lift:0,grin:0,step:0,reach:0,balance:0,answer:0}
   const beat=(phase:number,a:number,b:number,c:number,d:number)=>smooth(a,b,phase)-smooth(c,d,phase)
+  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head)
   r.motion(({t,run,step,action,air,charge,climb})=>{
     const idle=climb===undefined?1-clamp(run+action+air+charge):0
     const phase=(t+2.11)%4.6
@@ -26,10 +27,10 @@ function skip(r:Rig) {
     cue.grin=.08+.89*idle*beat(phase,1.22,1.62,2.71,3.47)
     r.body.position.x=-.142*shift-.06*run*sin(step)
     r.body.position.y+=.083*cue.step-.054*shift-.022*dip
-    r.body.rotation.z+=.036*shift+.08*run*sin(step)
-    r.head.rotation.z+=.214*shift-.196*cue.answer-.092*run*sin(step-.69)
-    r.head.rotation.y+=.91*cue.glance
-    r.head.rotation.x+=.16*dip-.07*cue.step
+    bodyTurn.z+=.036*shift+.08*run*sin(step)
+    headTurn.z+=.214*shift-.196*cue.answer-.092*run*sin(step-.69)
+    headTurn.y+=.91*cue.glance
+    headTurn.x+=.16*dip-.07*cue.step
   })
   return cue
 }
@@ -44,13 +45,14 @@ function limbs(r:Rig,s:number,cue:Cue) {
   // upbeat, roll the entire plump leg forward to present the yellow sole.
   const leg=r.joint('leg.'+s,[s*.272,.187,.069],r.body.parent!)
   const foot=r.bind!(0,0)[0]
+  const armTurn=r.turn(arm,'YXZ'), legTurn=r.turn(leg,'YXZ'), bodyTurn=r.turn(r.body)
   r.motion(({t,step,run,talk,charge,air,action,punch,glide})=>{
     const wave=s<0?cue.reach:cue.answer
     const brace=s<0?.22*cue.step:.42*cue.step+.13*cue.balance
     const reach=action*(s*punch<0?.26:1)
     const lift=.06*sin(4.6*t-s*.89)+.21*talk+.35*air+.21*glide
-    arm.rotation.set(0,-s*(.23+.56*s*cos(step-.5)*run*(1-reach)+.77*reach),
-      s*(-.22+lift+.97*wave+.15*wave*sin(t*10)+brace+.27*reach),'YXZ')
+    armTurn.set(0,-s*(.23+.56*s*cos(step-.5)*run*(1-reach)+.77*reach),
+      s*(-.22+lift+.97*wave+.15*wave*sin(t*10)+brace+.27*reach))
     arm.scale.x=1+.29*reach
 
     const stride=run*(1-action)
@@ -58,13 +60,13 @@ function limbs(r:Rig,s:number,cue:Cue) {
     const leading=punch<0?-1:1
     const kick=max(s>0?cue.step:0,s===leading?action:0)
     const high=max(kick,up)
-    const yaw=r.body.rotation.y
+    const yaw=bodyTurn.y
     const x=s*(.272+.133*kick+.085*up+.058*air+.032*charge)
     const z=.069+mix(-.171*swing+.211*up,.388,kick)+.116*s*air
     leg.position.set(x*cos(yaw)+z*sin(yaw),.187+.222*high+.056*kick+.083*air,
       z*cos(yaw)-x*sin(yaw))
-    leg.rotation.set(-1.34*kick-(.97-.44*s*cos(step))*up*(1-kick)-.52*s*air,
-      yaw+s*(.19*high+.09*air),s*(.24*high+.17*air),'YXZ')
+    legTurn.set(-1.34*kick-(.97-.44*s*cos(step))*up*(1-kick)-.52*s*air,
+      yaw+s*(.19*high+.09*air),s*(.24*high+.17*air))
   })
   return {shoulder,foot}
 }
@@ -164,9 +166,10 @@ function eyes(r:Rig,cue:Cue) {
     r.oval([x-.033,y+.046,z+.081],[.021,.021,.008],0xffffef)
     r.oval([x+.037,y-.032,z+.083],[.009,.009,.005],0xc3ffec,undefined,8)
     r.coat(start,'enamel')
+    const lidTurn=r.turn(lid,'YXZ')
     r.motion(({t,action,charge,glance})=>{
       const blink=(1-action)*smooth(.094,.018,abs(t%3.98-2.65))
-      lid.rotation.set(-.286,s*.345,0,'YXZ')
+      lidTurn.set(-.286,s*.345,0)
       lid.scale.set(1,(1-.93*blink)*(1-.06*action-.1*charge),1-.6*blink)
       gaze.position.set(.073*cue.glance+.01*glance,.079*cue.lift,0)
     })

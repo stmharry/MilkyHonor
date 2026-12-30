@@ -19,12 +19,13 @@ export function mouseArt():Actor {
     [.807,.568,.498,.041],[.998,.499,.45,.045],[1.127,.474,.433,.047],
     [1.29,.453,.391,.045],[1.452,.392,.328,.034],[1.58,.259,.211,.02],
     [1.638,.126,.102,.014],[1.655,.001,.001,.012]],coat,32)
+  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head)
   r.motion(({t,step,run,action,charge})=>{
     r.body.position.x=.056*run*sin(step)
     r.body.position.y=max(.364,r.body.position.y)
-    r.body.rotation.z-=.095*run*sin(step)
-    r.head.rotation.x-=.085+.095*run+.17*charge
-    r.head.rotation.z+=.05*action+.043*sin(3*t)
+    bodyTurn.z-=.095*run*sin(step)
+    headTurn.x-=.085+.095*run+.17*charge
+    headTurn.z+=.05*action+.043*sin(3*t)
   })
   const seams=Array.from({length:32},(_,i)=>[i])
   for(const s of sides) {
@@ -52,11 +53,12 @@ export function mouseArt():Actor {
     const top=r.positions.length/3-24
     for(let i=0;i<=16;i++)seams[(32+s*i)%32].push(top+(24+s*i)%24)
     if(s>0)for(let i=17;i<24;i++)seams.push([top+i,top-24*sole.length+24-i])
+    const footTurn=r.turn(foot)
     r.motion(({step,run,air,charge})=>{
       const lift=run*max(0,s*sin(step))
       foot.position.set(x+s*(.05*air+.038*charge),.095+.127*lift+.094*air,
         -s*(.176*run*cos(step)+.116*air))
-      foot.rotation.x=.29*lift+.224*air
+      footTurn.x=.29*lift+.224*air
     })
   }
   fist(r)
@@ -134,18 +136,19 @@ function fist(r:Rig) {
     [-.729,1.25,.355],[-.718,1.297,.36],[-.711,1.316,.362]],
     [.082,.151,.152,.142,.137,.131,.134,.161,.145,.09,.001])
   r.oval([-.629,1.173,.413],[.072,.087,.074],butter,[.37,0,.4],12)
+  const shoulderTurn=r.turn(shoulder), elbowTurn=r.turn(elbow), handTurn=r.turn(hand), headTurn=r.turn(r.head)
   r.motion(({t,step,run,air,action,charge,talk})=>{
     const still=(1-run)*(1-air)*(1-action)*(1-charge)
     const beat=t%3.72
     // Two little sweeps of the raised paw, then a beat of stillness.
     const hello=still*smooth(.08,.47,beat)*(1-smooth(1.37,1.8,beat))
     const wave=hello*sin(4*PI*smooth(.42,1.32,beat))
-    shoulder.rotation.set(.19*run*cos(step)+.23*action,.72*action-.3*charge,
+    shoulderTurn.set(.19*run*cos(step)+.23*action,.72*action-.3*charge,
       -.18*hello+.28*charge-.15*air-.07*talk)
-    elbow.rotation.set(.98*action-.29*charge-.28*run*cos(step),.13*hello,.35*wave-.1*charge)
-    hand.rotation.z=-.14*wave
+    elbowTurn.set(.98*action-.29*charge-.28*run*cos(step),.13*hello,.35*wave-.1*charge)
+    handTurn.z=-.14*wave
     hand.scale.setScalar(1+.19*action)
-    r.head.rotation.x+=.077*still*smooth(1.41,1.65,beat)*(1-smooth(1.7,2.02,beat))
+    headTurn.x+=.077*still*smooth(1.41,1.65,beat)*(1-smooth(1.7,2.02,beat))
   })
 }
 
@@ -156,10 +159,11 @@ function hip(r:Rig) {
     [.456,.632,.441],[.409,.633,.462],[.38,.635,.474]],
     [.085,.144,.139,.132,.124,.119,.12,.134,.119,.083,.001])
   r.oval([.508,.716,.478],[.068,.061,.059],butter,[0,.4,.32],12)
+  const shoulderTurn=r.turn(shoulder), elbowTurn=r.turn(elbow), handTurn=r.turn(hand)
   r.motion(({run,step,action,charge,air})=>{
-    shoulder.rotation.set(-.36*run*cos(step)-.22*action,.21*charge,.08*run+.27*air)
-    elbow.rotation.y=.31*run+.13*air+.21*action
-    hand.rotation.x=-shoulder.rotation.x*.65
+    shoulderTurn.set(-.36*run*cos(step)-.22*action,.21*charge,.08*run+.27*air)
+    elbowTurn.y=.31*run+.13*air+.21*action
+    handTurn.x=-shoulderTurn.x*.65
   })
 }
 
@@ -176,8 +180,9 @@ function ear(r:Rig,s:number) {
     const root=smooth(.113,.292,-s*.805*dx-.593*dy)*smooth(.48,.78,v)
     return [s*(.599-.153*root)+dx,1.729+dy-.148*root,.014+z+.055*root]
   },(_,__,___,v)=>bowl[Math.round(v*(bowl.length-1))][2])
+  const fanTurn=r.turn(fan)
   r.motion(({t,step,run,air,charge,action})=>{
-    fan.rotation.set(-.18-.27*run-.33*air-.18*action,
+    fanTurn.set(-.18-.27*run-.33*air-.18*action,
       s*(.21+.17*run+.21*charge),
       s*(-.16*action-.13*air+.103*s*sin(step)*run+.052*sin(3*t+s)))
   })
@@ -197,9 +202,10 @@ function eye(r:Rig,s:number) {
     return [x+w*sin(a),y+1.035*w*cos(a),z+d]
   },(_,py,__,v)=>v<.41 ? 0x090910 : v>.84 ? 0x69aa40 : py>y ? 0x91e768 : 0xb8f77c)
   r.coat(eye,'enamel')
+  const lidTurn=r.turn(lid,'YXZ')
   r.motion(({t,run,air,climb,action})=>{
     const blink=1-smooth(.025,.113,Math.abs(t%3.72-2.68))
-    lid.rotation.set(-.32,s*.455,0,'YXZ')
+    lidTurn.set(-.32,s*.455,0)
     lid.scale.y=1-.93*blink
     gaze.position.set(-s*.005,climb!==undefined ? .012 : -.007*run+.009*air,-.016*blink)
     gaze.scale.setScalar(1+.046*action)
@@ -227,8 +233,9 @@ function tail(r:Rig) {
       .addScaledVector(binormals[i],radius*sin(a))
     return [p.x,p.y,p.z]
   },wash(0xffcf2f,0xffdf41,.28,.48))
+  const curlTurn=r.turn(curl), flickTurn=r.turn(flick)
   r.motion(({t,step,run,air,action})=>{
-    curl.rotation.set(.086+.21*air,.14*sin(3*t)+run*.12*cos(step),-.2*action)
-    flick.rotation.set(.12*sin(3*t-.77),.21*cos(3*t-.62),-.24*run-.42*action)
+    curlTurn.set(.086+.21*air,.14*sin(3*t)+run*.12*cos(step),-.2*action)
+    flickTurn.set(.12*sin(3*t-.77),.21*cos(3*t-.62),-.24*run-.42*action)
   })
 }

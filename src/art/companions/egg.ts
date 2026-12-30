@@ -95,16 +95,18 @@ function face(r:Rig) {
 }
 
 function performance(r:Rig):Actor {
-  let pose:Pose={}, last=-Infinity, onset=-Infinity
+  let pose:Pose={}
+  const speech={last:-Infinity,onset:-Infinity}
   const body=r.body
+  const bodyTurn=r.turn(body,'YXZ')
   r.motion(({glance,t,talk,run,step,air,action,punch,charge,climb})=>{
     const {roll=0,look=0,hurt=0,swing=0,slam=0}=pose
     if(talk>.04){
-      if(t-last>.46)onset=t
-      last=t
+      if(t-speech.last>.46)speech.onset=t
+      speech.last=t
     }
     // Wait through the first syllables, give one tiny wobble, then stop.
-    const age=t-onset-.34
+    const age=t-speech.onset-.34
     const reply=age>0&&age<.78?.016*sin(9*age)*(1-smooth(.1,.78,age)):0
     const dodge=sin(PI*roll), listen=clamp(glance)
     const slide=run*(1-action)*(1-dodge)
@@ -117,14 +119,14 @@ function performance(r:Rig):Actor {
     const pitch=.035*slide+.21*action-.39*cast-.112*charge+.17*dodge-.09*hurt
       +(climb===undefined?-.04*air:-.12)+.019*listen
     const tip=.095*slide*cos(step)-.105*punch+.235*swing-.14*charge+.19*sin(2*PI*roll)+.028*listen+reply
-    body.rotation.set(pitch,look+.11*punch-.23*swing,tip,'YXZ')
+    bodyTurn.set(pitch,look+.11*punch-.23*swing,tip)
 
     // Find the low edge of the tilted base in the plane of the lean.
     // The motor already faces local +Z along each dodge.
     const up=cos(pitch)*cos(tip), slope=sqrt(max(0,1-up*up))
     let seat=hip
-    for(const [y,radius] of profile){
-      if(y>.16)break
+    for(let i=0;profile[i][0]<=.16;i++){
+      const y=profile[i][0], radius=profile[i][1]
       seat=max(seat,(hip-y)*up+radius*slope)
     }
     body.position.set(.054*punch,seat+.14*skip+.23*dodge+.044*action+.205*cast,

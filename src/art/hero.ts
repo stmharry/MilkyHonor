@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { contact } from './contact.ts'
 import { finishShader } from './companions/surface.ts'
+import { applyTurns, Turn } from './companions/turns.ts'
 import { clamp, decay, mix, smooth, TAU } from './math.ts'
 import { bodySkin, eyeShape, mouthLine, legWidth, upper as a, lower as b, rest, shoulder as shoulders, shoulderY as armHeight, shoulderZ as armDepth } from './form.ts'
 
@@ -246,6 +247,16 @@ export class Hero {
   private palmX = V()
   private palmZ = V()
   private palmBasis = new T.Matrix4()
+  // Fractions travel through fields between the helpers. Passed as arguments
+  // they would each need a boxed number. The fourth component is the amount.
+  private aim = new T.Vector4()
+  private grip = {fist:0,hold:0,crouch:0,strike:0}
+  // Angles stay plain numbers until every beat has contributed.
+  private posture:Record<'hip'|'spine'|'head'|'model',Turn>
+  private legs:Record<'thigh'|'calf'|'foot',Turn>[]
+  private wrists:[Turn][]
+  private torsoTurns:Turn[]
+  private legTurns:Turn[]
   private turn = new T.Quaternion()
   private inverse = new T.Quaternion()
   readonly pink: boolean
@@ -309,6 +320,11 @@ export class Hero {
     this.settle=contact(this.root,this.model,this.mesh)
     this.support=[this.settle]
     this.blinkSeed = pink ? .17 : .51
+    this.posture={hip:new Turn(this.hip),spine:new Turn(this.spine),head:new Turn(this.head),model:new Turn(this.model)}
+    this.legs=this.limbs.map(({thigh,calf,foot})=>({thigh:new Turn(thigh),calf:new Turn(calf),foot:new Turn(foot)}))
+    this.wrists=this.limbs.map(({hand})=>[new Turn(hand)])
+    this.torsoTurns=Object.values(this.posture)
+    this.legTurns=this.legs.flatMap(joints=>Object.values(joints))
     this.animate(0,{})
   }
 
@@ -329,10 +345,11 @@ export class Hero {
     this.settle=this.support[slot]??=contact(this.root,this.model,this.mesh)
   }
 
-  private direct(index:number, amount:number, x:number, y:number, z:number, free=false) {
+  private direct(index:number, aim:T.Vector4, free=false) {
+    const amount=aim.w
     if(amount<.001)return
     const {arm,fore,hand}=this.limbs[index]
-    const direction=this.direction.set(x,y,z).normalize()
+    const direction=this.direction.set(aim.x,aim.y,aim.z).normalize()
     const toLocal=this.inverse.copy(arm.quaternion).multiply(fore.quaternion).invert()
     if(free){
       // Follow the shortest arc as the hand comes to rest behind the hip.
@@ -341,13 +358,17 @@ export class Hero {
       direction.negate()
       this.palmX.crossVectors(direction,up).normalize()
       this.palmZ.crossVectors(this.palmX,direction)
-      this.palmBasis.makeBasis(this.palmX,direction,this.palmZ)
+      const {palmX,palmZ}=this, basis=this.palmBasis.elements
+      basis[0]=palmX.x; basis[1]=palmX.y; basis[2]=palmX.z
+      basis[4]=direction.x; basis[5]=direction.y; basis[6]=direction.z
+      basis[8]=palmZ.x; basis[9]=palmZ.y; basis[10]=palmZ.z
       this.turn.setFromRotationMatrix(this.palmBasis).premultiply(toLocal)
     }
     hand.quaternion.slerp(this.turn,amount)
   }
 
-  private reach(index:number, target:T.Vector3, pole:T.Vector3, fist:number, hold:number,crouch:number, strike:number) {
+  private reach(index:number, target:T.Vector3, pole:T.Vector3) {
+    const {fist,hold,crouch,strike}=this.grip, aim=this.aim
     const {arm,fore,hand,side} = this.limbs[index]
     // Protract the shoulder under a long punch while keeping the target fixed.
     const bind=shoulderBind[index]
@@ -375,17 +396,19 @@ export class Hero {
     const local = lower.applyQuaternion(this.inverse.copy(arm.quaternion).invert())
     fore.quaternion.setFromUnitVectors(down,local)
     this.bones[15+index].quaternion.identity().slerp(fore.quaternion,.5)
-    hand.rotation.set(-.115,side*.12,.103*side)
-    this.direct(index,hold,-side,-.107,.332)
-    if(side===1)this.direct(index,crouch,-.291,.498,1)
+    const wrist=this.wrists[index]
+    wrist[0].set(-.115,side*.12,.103*side)
+    applyTurns(wrist)
+    this.direct(index,aim.set(-side,-.107,.332,hold))
+    if(side===1)this.direct(index,aim.set(-.291,.498,1,crouch))
     if(this.pink){
-      if(side===-1)this.direct(index,this.think,.739,.449,-.163)
-      else this.direct(index,this.think,-.881,.161,-.389)
-      this.direct(index,this.proud,-side*.235,-1.12,-1,true)
+      if(side===-1)this.direct(index,aim.set(.739,.449,-.163,this.think))
+      else this.direct(index,aim.set(-.881,.161,-.389,this.think))
+      this.direct(index,aim.set(-side*.235,-1.12,-1,this.proud),true)
     }else{
-      if(side===-1)this.direct(index,this.think,.817,.316,-.208)
-      else this.direct(index,this.think,-.881,.161,-.501)
-      this.direct(index,this.proud,side*.446,-.485,-1,true)
+      if(side===-1)this.direct(index,aim.set(.817,.316,-.208,this.think))
+      else this.direct(index,aim.set(-.881,.161,-.501,this.think))
+      this.direct(index,aim.set(side*.446,-.485,-1,this.proud),true)
     }
     if(!this.pink&&this.think>.001){
       // Share pronation with the forearm without moving the palm target.
@@ -417,45 +440,48 @@ export class Hero {
     const breath=Math.sin(t*2.45), leap=this.airborne, dodge=Math.sin(roll*Math.PI)
     const crouch=pose.crouch??0
     const stunned = stance==='stun' ? 1 : 0
+    const {hip,spine,head,model}=this.posture
     this.hip.position.y=.755+.012*breath+run*(.045-.066*Math.cos(phase*2))-.155*charge-.16*slam-.21*stunned
-    this.hip.rotation.set(.1*run+.18*leap+.32*charge+.18*stunned,run*.18*Math.cos(phase)-swing*.34,
+    hip.set(.1*run+.18*leap+.32*charge+.18*stunned,run*.18*Math.cos(phase)-swing*.34,
       (this.pink?-.028:.071)*run*Math.sin(phase)+.035*this.think)
-    this.spine.rotation.set(.085*run+.023*breath+.3*slam-.14*stunned,-.29*run*Math.cos(phase)+.33*punch-swing*.6,
+    spine.set(.085*run+.023*breath+.3*slam-.14*stunned,-.29*run*Math.cos(phase)+.33*punch-swing*.6,
       -.052*run*Math.sin(phase)+.013*Math.cos(t*1.4))
-    this.head.rotation.set(-.12*run-.045*breath+.091*this.think+.117*this.glance+.109*this.proud+.31*stunned, (pose.look??0)+Math.sin(t*.82)*.06,
+    head.set(-.12*run-.045*breath+.091*this.think+.117*this.glance+.109*this.proud+.31*stunned, (pose.look??0)+Math.sin(t*.82)*.06,
       +.184*this.think+Math.sin(t*1.18)*.025-(this.pink?.042*this.proud:0))
     if(!this.pink){
       // Let the hand arrive first. The head settles into it, then holds.
       const dip=4*this.think*(1-this.think)
-      this.head.rotation.x+=.036*(1-this.think)+.065*dip
-      this.head.rotation.z-=.122*dip
-      this.head.rotation.y-=.045*this.think*Math.sin(t*.82)
+      head.x+=.036*(1-this.think)+.065*dip
+      head.z-=.122*dip
+      head.y-=.045*this.think*Math.sin(t*.82)
     }
     if(crouch){
-      this.hip.rotation.x+=.177*crouch
-      this.spine.rotation.x+=.113*crouch
-      this.head.rotation.x-=.176*crouch
+      hip.x+=.177*crouch
+      spine.x+=.113*crouch
+      head.x-=.176*crouch
     }
     if(pose.contact){
       // Load the rear shoulder, drive the hip first and keep looking at
       // the jewel. Pink plants in a wider, straighter martial stance.
-      this.hip.rotation.y+=.21*charge-.24*punch
-      this.hip.rotation.x+=(this.pink?.123:.209)*punch-.22*charge
-      this.spine.rotation.y+=.46*charge-.54*punch
-      this.spine.rotation.z+=.14*charge-.153*punch
-      this.head.rotation.y-=.5*charge-.327*punch
-      this.head.rotation.x-=.109*punch
+      hip.y+=.21*charge-.24*punch
+      hip.x+=(this.pink?.123:.209)*punch-.22*charge
+      spine.y+=.46*charge-.54*punch
+      spine.z+=.14*charge-.153*punch
+      head.y-=.5*charge-.327*punch
+      head.x-=.109*punch
     }
     if(pose.climb!==undefined){
-      this.hip.rotation.x=-.08
-      this.hip.rotation.z=Math.sin(pose.climb)*.117
-      this.spine.rotation.y=Math.sin(pose.climb)*.188
-      this.head.rotation.x=-.41
+      hip.x=-.08
+      hip.z=Math.sin(pose.climb)*.117
+      spine.y=Math.sin(pose.climb)*.188
+      head.x=-.41
     }
-    if(pose.battle)this.head.rotation.x-=this.pink?.35:.335
-    this.model.rotation.x = roll*TAU
+    if(pose.battle)head.x-=this.pink?.35:.335
+    model.x = roll*TAU
     this.model.scale.set(1+.19*dodge,1-.36*dodge,1+.12*dodge)
     this.model.position.y = 1.07*(1-Math.cos(roll*TAU))*this.model.scale.y+.07*dodge
+    // The arms are solved against the finished torso and chin.
+    applyTurns(this.torsoTurns)
     const blink = (t+this.blinkSeed)%4.22
     const closed=Math.max(0,1-Math.abs(blink-1.78)/.095)
     const wander=Math.sin(t*1.6)
@@ -463,7 +489,8 @@ export class Hero {
       ?.166*wander+clamp(pose.look??0,-.6,.6)*.395-.129*this.think
       :mix(.035*wander,.081,this.think)+clamp(pose.look??0,-.6,.6)*.395
     for(let k=0;k<2;k++) {
-      const {side,thigh,calf,foot} = this.limbs[k]
+      const {side,calf,foot} = this.limbs[k]
+      const {thigh:thighTurn,calf:calfTurn,foot:footTurn}=this.legs[k]
       // Targets are relative to the resting socket, even on successive hits.
       const socket=shoulderBind[k].socket
       this.eyes[k].scale.setScalar(pose.battle?1.15:1)
@@ -472,15 +499,15 @@ export class Hero {
         (pose.battle?.19:-.03)+(this.pink?.083:.003)*this.think-(this.pink?.298:.239)*this.proud-.208*this.glance)
         .clampLength(0,.74)
       calf.position.y=foot.position.y=-leg
-      foot.rotation.z=0
+      footTurn.z=0
       // Pink takes the weight on the straighter leg. Flex the opposite
       // knee and tip its toes up as the foot comes through.
       const walk = side*Math.cos(phase), lift = Math.max(0,(this.pink?-side:side)*Math.sin(phase))
-      thigh.rotation.set(-.101-run*((this.pink?.745:.824)*walk+(this.pink?.559:.441)*lift)-(.51+side*.38)*leap-.6*charge-.5*slam-.98*dodge,
+      thighTurn.set(-.101-run*((this.pink?.745:.824)*walk+(this.pink?.559:.441)*lift)-(.51+side*.38)*leap-.6*charge-.5*slam-.98*dodge,
         side*.08,side*(.143-.065*run+.24*charge+(this.pink?.05-.034*run:0)))
-      calf.rotation.x=.133+run*(.15+.96*lift)+.65*leap+.93*charge+.9*slam+.93*dodge
-      foot.rotation.x=-.09+run*(.28*walk-.2-(this.pink?.41*lift:0))+.19*leap
-      foot.rotation.y=side*(.397-.301*run)
+      calfTurn.x=.133+run*(.15+.96*lift)+.65*leap+.93*charge+.9*slam+.93*dodge
+      footTurn.x=-.09+run*(.28*walk-.2-(this.pink?.41*lift:0))+.19*leap
+      footTurn.y=side*(.397-.301*run)
       const strike = side*punch>0 ? Math.abs(punch) : 0
       const target=this.target.set(side*(.175+.058*run),-.766+.009*breath+run*(.23+.251*Math.abs(walk)),.112+run*(.111-.514*walk))
       const hold=this.pink?0:clamp(1-crouch-run*2.3-leap-charge-slam-dodge-Math.abs(punch)-Math.abs(swing)-this.proud-stunned)
@@ -491,9 +518,9 @@ export class Hero {
       if(pose.climb!==undefined){
         const reach=side*Math.sin(pose.climb)
         target.set(side*.152,.324+.35*reach,.463+side*.11*Math.cos(pose.climb))
-        thigh.rotation.x=-1.04+.41*reach
-        calf.rotation.x=.73-.23*reach
-        foot.rotation.x=.18
+        thighTurn.x=-1.04+.41*reach
+        calfTurn.x=.73-.23*reach
+        footTurn.x=.18
       }
       if(this.pink)target.lerp(side===-1?this.waypoint.set(.272,.303,.508):this.waypoint.set(-.573,-.218,.543),this.think)
       else if(this.think>.001){
@@ -516,10 +543,10 @@ export class Hero {
       target.lerp(this.waypoint.set(side*.15,-.26,.564),dodge)
       if(pose.contact){
         const brace=side===1?charge:punch
-        thigh.rotation.x-=.29*brace-.164*side*punch
-        thigh.rotation.z+=side*(this.pink?.241:.169)*punch
-        calf.rotation.x+=.35*brace
-        foot.rotation.x-=.093*brace
+        thighTurn.x-=.29*brace-.164*side*punch
+        thighTurn.z+=side*(this.pink?.241:.169)*punch
+        calfTurn.x+=.35*brace
+        footTurn.x-=.093*brace
         if(side===1){
           target.lerp(this.waypoint.set(.29,this.pink?.368:.577,-.43),charge)
           if(strike>0){
@@ -545,15 +572,19 @@ export class Hero {
       if(crouch){
         // Heel down. Fold the thigh and shin around the knee before
         // leaning in to offer a hand, with the other resting on one knee.
-        thigh.rotation.x-=1.037*crouch
-        thigh.rotation.z+=side*.285*crouch
-        calf.rotation.x+=1.694*crouch
-        foot.rotation.x-=.834*crouch
+        thighTurn.x-=1.037*crouch
+        thighTurn.z+=side*.285*crouch
+        calfTurn.x+=1.694*crouch
+        footTurn.x-=.834*crouch
         target.lerp(side===1?this.waypoint.set(-.294,.013,.68):this.waypoint.set(-.069,-.625,.373),crouch)
         pole.lerp(this.waypoint.set(.761*side,-.56,.093),crouch)
       }
-      this.reach(k,target,pole,Math.max(strike,charge,slam),hold,crouch,strike)
+      const grip=this.grip
+      grip.fist=Math.max(strike,charge,slam)
+      grip.hold=hold; grip.crouch=crouch; grip.strike=strike
+      this.reach(k,target,pole)
     }
+    applyTurns(this.legTurns)
     this.gape.value=(this.pink?.0054:.0043)+.042*(pose.mouth??0)+.02*Math.abs(punch)+.018*stunned
     // Contacts alternate with a short flight at speed. The motor owns
     // takeoff, gravity and landing, so never pin an airborne skeleton.

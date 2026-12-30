@@ -10,15 +10,16 @@ const stance=.28, toe=.028
 function stepper(r:Rig,s:number) {
   const x=s*stance
   const leg=r.joint('leg.'+s,[x,.095,toe],r.body.parent!)
+  const legTurn=r.turn(leg,'YXZ'), modelTurn=r.turn(r.body.parent!), bodyTurn=r.turn(r.body)
   r.motion(({step,run,air,charge,climb})=>{
-    const beat=step*1.73, tuck=sin(r.body.parent!.rotation.x*.5)
+    const beat=step*1.73, tuck=sin(modelTurn.x*.5)
     const stride=run*(1-tuck), lift=max(0,s*sin(beat))*stride
     const spread=x+s*(.047*lift+.032*charge-.025*tuck+.067*air)
     const reach=toe-s*.132*stride*cos(beat)+.125*s*air
-    const yaw=r.body.rotation.y
+    const yaw=bodyTurn.y
     leg.position.set(spread*cos(yaw)+reach*sin(yaw),
       .095+.097*lift+.085*air+.116*tuck,reach*cos(yaw)-spread*sin(yaw))
-    leg.rotation.set(-.37*lift*cos(beat)-.42*s*air,yaw+s*.21*lift,-s*.12*lift,'YXZ')
+    legTurn.set(-.37*lift*cos(beat)-.42*s*air,yaw+s*.21*lift,-s*.12*lift)
     if(climb!==undefined){
       leg.position.y+=.051*(1+s*cos(climb))
       leg.position.z+=.103*s*sin(climb)
@@ -58,7 +59,7 @@ function front(x:number,y:number) {
   return depth*sqrt(1-(x/width)**2-((y-seat)/height)**2)
 }
 
-function face(r:Rig,lookUp:()=>number) {
+function face(r:Rig,look:{up:number}) {
   // The black centre and mint ring share one convex lens. Fade the
   // pupil's motion to zero before the rim disappears into the cheek.
   const lens=[
@@ -80,11 +81,12 @@ function face(r:Rig,lookUp:()=>number) {
       return [x+radius*sin(a),y+radius*cos(a),z+relief]
     },(px,py,_,v)=>row(v)<=2?0x030709:row(v)>=7?0x33663c:green(px,py))
     r.coat(start,'ink')
+    const lidTurn=r.turn(lid,'YXZ')
     r.motion(({t,glance})=>{
       const blink=smooth(.099,.021,abs(t%3.68-2.15))
-      lid.rotation.set(-.324,s*.463,0,'YXZ')
+      lidTurn.set(-.324,s*.463,0)
       lid.scale.set(1,1-.948*blink,1-.36*blink)
-      gaze.position.set(-s*.019+.012*glance+.009*lookUp(),.002+.015*lookUp(),0)
+      gaze.position.set(-s*.019+.012*glance+.009*look.up,.002+.015*look.up,0)
     })
   }
 
@@ -105,15 +107,16 @@ function face(r:Rig,lookUp:()=>number) {
 export function beanArt():Actor {
   const r=new Rig('bean',hip)
   const model=r.body.parent!
-  let glanceUp=0
+  const gaze={up:0}
+  const modelTurn=r.turn(model), bodyTurn=r.turn(r.body)
   r.motion(({t,step,run,air,action,charge,climb})=>{
-    const phase=model.rotation.x
-    model.rotation.x=phase-.61*sin(phase)
+    const phase=modelTurn.x
+    modelTurn.x=phase-.61*sin(phase)
     const tuck=sin(phase*.5)
     const idle=(1-run)*(1-air)*(1-charge)*(1-action)*(1-tuck)
     // Eyes move first, then the whole bean tips towards the noise.
     const beat=t%3.68
-    glanceUp=idle*smooth(.77,.85,beat)*(1-smooth(1.62,1.71,beat))
+    gaze.up=idle*smooth(.77,.85,beat)*(1-smooth(1.62,1.71,beat))
     const listen=idle*smooth(.94,1.21,beat)*(1-smooth(1.72,1.93,beat))
 
     // Hold the stare nearly still over the scurrying feet. Compress on
@@ -124,11 +127,11 @@ export function beanArt():Actor {
     r.body.position.x=-.026*run*sin(step)
     r.body.position.y=max(.34,r.body.position.y+.073*charge-.104*run*sin(step)**2+.036*tuck)
     r.body.position.z=.108*strike-.065*charge
-    if(climb===undefined)r.body.rotation.x-=.17*listen+.187*run+.188*charge+.11*sin(phase)
-    r.body.rotation.y+=.158*run*cos(step)+.18*listen
-    r.body.rotation.z+=.094*listen-.036*run*sin(step)+.17*tuck
+    if(climb===undefined)bodyTurn.x-=.17*listen+.187*run+.188*charge+.11*sin(phase)
+    bodyTurn.y+=.158*run*cos(step)+.18*listen
+    bodyTurn.z+=.094*listen-.036*run*sin(step)+.17*tuck
   })
   mochi(r)
-  face(r,()=>glanceUp)
+  face(r,gaze)
   return r.finish(.55)
 }

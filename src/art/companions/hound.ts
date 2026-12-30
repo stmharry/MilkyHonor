@@ -156,8 +156,9 @@ function ears(r:Rig) {
       const width=(.109+.081*sin(bend)+.033*v)*round
       return [s*(x-sin(fold)*thick),y-cos(fold)*thick,neckZ+.073*v-s*width*sin(a)]
     },(x,y,z,v,u)=>shade(x,y).lerp(lining,.75*smooth(-.27,.67,cos(TAU*u))),{rows:13})
+    const earTurn=r.turn(ear)
     r.motion(({t,run,step,air,talk})=>{
-      ear.rotation.set(.26*run+.16*air+.095*run*cos(2*step-.7*s),0,
+      earTurn.set(.26*run+.16*air+.095*run*cos(2*step-.7*s),0,
         s*(.031*sin(4*t+s)+.085*run+.072*talk+.045*chuckle(t-.064)*(1-run)))
     })
   }
@@ -177,10 +178,11 @@ function tail(r:Rig) {
     return [-w*sin(a),1.362+(.416+w*cos(a))*sin(angle),-.948-(.484+w*cos(a))*cos(angle)]
   },wash(gold,0xffdc49,.99,.61),{rows:12})
   r.coat(start,'fur')
+  const wagTurn=r.turn(wag), tipTurn=r.turn(tip)
   r.motion(({t,run,talk,step})=>{
     const beat=t*6.1+.34*sin(2*t), swing=.34+.19*run+.23*talk
-    wag.rotation.set(.049*cos(beat*2)+.066*run*cos(step*2)+.052*chuckle(t-.106)*(1-run),.47*swing*sin(beat),swing*sin(beat))
-    tip.rotation.z=.72*swing*sin(beat-.91)
+    wagTurn.set(.049*cos(beat*2)+.066*run*cos(step*2)+.052*chuckle(t-.106)*(1-run),.47*swing*sin(beat),swing*sin(beat))
+    tipTurn.z=.72*swing*sin(beat-.91)
   })
 }
 
@@ -237,6 +239,7 @@ function leg(r:Rig,s:number,front:boolean,seams:number[]) {
   // Opposing pairs move together. Ease the swing through the air but
   // keep the speed of the loaded paw nearly constant along the ground.
   const diagonal=front?s:-s
+  const pawTurn=r.turn(paw)
   r.motion(({run,step,air,action,punch,climb})=>{
     const phase=diagonal*sin(step), lift=max(0,phase)**2*run
     const stride=diagonal*cos(step)
@@ -244,11 +247,11 @@ function leg(r:Rig,s:number,front:boolean,seams:number[]) {
     const reach=front&&s*punch>=0?action*(1-.26*action):0
     paw.position.set(x+s*(.071*air+.095*reach),.087+.179*lift+.464*reach+air*(front?.27:.176),
       z-travel+.422*reach+air*(front?.225:-.19))
-    paw.rotation.x=.23*lift-.94*reach-.24*air
+    pawTurn.x=.23*lift-.94*reach-.24*air
     if(climb!==undefined){
       paw.position.y=(front?.56:.17)+(front?.145:.074)*diagonal*cos(climb)
       paw.position.z=z+.29+diagonal*.18*sin(climb)
-      paw.rotation.x=front?-.58:-.3
+      pawTurn.x=front?-.58:-.3
     }
   })
 }
@@ -262,25 +265,26 @@ export function dogArt():Actor {
   tail(r)
   const seams=Array.from({length:columns},(_,i)=>i)
   for(const s of sides)for(const front of [false,true])leg(r,s,front,seams)
-  let lastLine=-Infinity, lastTime=0, turn=0
+  const mood={line:-Infinity,time:0,turn:0}
+  const headTurn=r.turn(r.head), bodyTurn=r.turn(r.body)
   r.motion(({t,run,step,air,action,talk,charge,climb})=>{
     const quiet=climb===undefined?(1-run)*(1-air)*(1-action)*(1-charge):0
-    if(talk>.04)lastLine=t
+    if(talk>.04)mood.line=t
     const phase=t%5.6
     const glance=smooth(3.249,3.708,phase)-smooth(4.84,5.56,phase)
     const laugh=quiet*chuckle(t)
-    turn=mix(turn,quiet*.31*glance*smooth(.36,.95,t-lastLine),decay(16,t-lastTime))
-    lastTime=t
-    r.head.rotation.y+=turn
-    r.head.rotation.z+=.43*turn+.078*talk
-    r.head.rotation.x+=.046*laugh-.092*talk+.062*run-.042
+    const turn=mood.turn=mix(mood.turn,quiet*.31*glance*smooth(.36,.95,t-mood.line),decay(16,t-mood.time))
+    mood.time=t
+    headTurn.y+=turn
+    headTurn.z+=.43*turn+.078*talk
+    headTurn.x+=.046*laugh-.092*talk+.062*run-.042
     r.body.position.y+=.018*laugh-.043*run*sin(step)**2
     // The long rump would pass below the hind paws on a steep climb.
     if(climb!==undefined){
-      r.body.rotation.x=-.52
+      bodyTurn.x=-.52
       r.body.position.y+=.23
-    }else r.body.rotation.x+=.035*laugh-.117*run-.225*action
-    r.body.rotation.z+=.025*run*cos(step)
+    }else bodyTurn.x+=.035*laugh-.117*run-.225*action
+    bodyTurn.z+=.025*run*cos(step)
   })
   const weld=blendSeams(r,seams)
   return r.finish(.78,true,mesh=>{

@@ -32,22 +32,23 @@ function spine(r:Rig){
     return p.copy(lower).lerp(upper,smooth(.165,3.21,y)).lerp(cream,stripe)
   },28)
   r.coat(0,'fur')
+  const modelTurn=r.turn(r.body.parent!), bodyTurn=r.turn(r.body), headTurn=r.turn(r.head)
   r.motion(({t,step,run,talk,air,charge,action,climb,finishing})=>{
     const {body,head}=r
     // Pivot in place, then unwind after the tail strike.
-    body.parent!.rotation.y=finishing?.491*charge-2.856*action:0
+    modelTurn.y=finishing?.491*charge-2.856*action:0
     // The legs are short and busy. The eyes arrive with almost no bob.
     body.position.y=hip+.006*sin(t*1.66)+.027*run*sin(step)**2-.072*charge-.037*action+.004*talk
-    body.rotation.x=climb!==undefined?-.104:.099*run+.065*air+.202*charge+.119*action
-    body.rotation.y*=.66
-    body.rotation.z=.006*sin(1.83*t)+.025*run*cos(step)+.014*charge
+    bodyTurn.x=climb!==undefined?-.104:.099*run+.065*air+.202*charge+.119*action
+    bodyTurn.y*=.66
+    bodyTurn.z=.006*sin(1.83*t)+.025*run*cos(step)+.014*charge
     // Lead with the long neck, lifting the chin just enough to keep both
     // eyes visible from the arena camera even on a forward stride.
     head.position.z=.084+.026*run+.06*action
-    head.rotation.x=.44*head.rotation.x-.81*body.rotation.x-.067+.058*action
-    head.rotation.z=.178*head.rotation.z-.7*body.rotation.z
-    head.rotation.y-=.42*body.rotation.y
-    if(finishing)head.rotation.y+=.917*action
+    headTurn.x=.44*headTurn.x-.81*bodyTurn.x-.067+.058*action
+    headTurn.z=.178*headTurn.z-.7*bodyTurn.z
+    headTurn.y-=.42*bodyTurn.y
+    if(finishing)headTurn.y+=.917*action
   })
 }
 
@@ -81,8 +82,9 @@ function face(r:Rig,s:number){
     return [point[0]+w*sin(a),point[1]+w*cos(a),point[2]+d]
   },(_,__,___,v)=>lens[Math.round(v*(lens.length-1))][2])
   r.coat(start,'ink')
+  const lidTurn=r.turn(lid,'YXZ')
   r.motion(({t,glance})=>{
-    lid.rotation.set(-.315,.738*s,0,'YXZ')
+    lidTurn.set(-.315,.738*s,0)
     const shut=smooth(.093,.012,abs(t%5.63-3.16))
     lid.scale.set(1,1-.965*shut,1-.48*shut)
     gaze.position.set(.009*s+.006*glance,-.004,.001)
@@ -127,12 +129,13 @@ function arm(r:Rig,s:number){
   }
   r.coat(start,'fur')
   r.coat(pads,'leather')
+  const shoulderTurn=r.turn(shoulder), elbowTurn=r.turn(elbow), handTurn=r.turn(hand)
   r.motion(({t,step,punch,run,air,charge,action,glide,finishing})=>{
     const push=finishing?0:action*(punch*s<0?.047:1)
-    shoulder.rotation.set(.015*sin(t*1.71+s)+.33*s*run*cos(step)-.31*air+.296*charge-1.216*push,
+    shoulderTurn.set(.015*sin(t*1.71+s)+.33*s*run*cos(step)-.31*air+.296*charge-1.216*push,
       .045*s*charge,s*(.093*run+.23*air+glide*.99+.281*charge+.175*push))
-    elbow.rotation.x=-.048*run*(1-s*sin(step))-.198*charge-.255*push
-    hand.rotation.x=.069*run*sin(step-.39)+.279*charge-.05*push
+    elbowTurn.x=-.048*run*(1-s*sin(step))-.198*charge-.255*push
+    handTurn.x=.069*run*sin(step-.39)+.279*charge-.05*push
   })
 }
 
@@ -157,12 +160,13 @@ function foot(r:Rig,s:number){
     r.oval([s*(.134+i*.054),.043,.118-abs(i)*.013],[.04,.045,.128-.014*abs(i)],peat,[.047,s*(.136+.131*i),0],10)
   }
   r.coat(start,'fur')
+  const legTurn=r.turn(leg), footTurn=r.turn(foot)
   r.motion(({run,step,air,charge,action})=>{
     const kick=s*sin(step),lift=max(0,-s*cos(step))
     leg.position.z=-.004+.088*run*kick-.087*air+.048*s*charge-.061*s*action
     leg.position.y=.454+.073*run*lift+.019*air
-    leg.rotation.x=-.248*run*kick+.43*air
-    foot.rotation.x=.213*run*kick+.052*run*lift-.164*air
+    legTurn.x=-.248*run*kick+.43*air
+    footTurn.x=.213*run*kick+.052*run*lift-.164*air
   })
 }
 
@@ -204,17 +208,19 @@ function tail(r:Rig){
   },amber)
   r.coat(start,'fur')
   const angles=[0,0,0,0,0]
-  let last=0
+  const turns=joints.map(joint=>r.turn(joint,'YXZ'))
+  const clock={last:0}
+  const bodyTurn=r.turn(r.body)
   r.motion(({t,step,run,air,charge,action,finishing})=>{
-    const dt=last?t-last:0
-    last=t
-    for(let i=0;i<joints.length;i++){
+    const dt=clock.last?t-clock.last:0
+    clock.last=t
+    for(let i=0;i<turns.length;i++){
       const wag=.017*sin(1.83*t-i*.58)+.044*run*sin(step-.57*i)
-      angles[i]=mix(angles[i],i?angles[i-1]:-.48*r.body.rotation.y,decay(11,dt))
+      angles[i]=mix(angles[i],i?angles[i-1]:-.48*bodyTurn.y,decay(11,dt))
       const flick=max(0,action-1)*sin(2.5-.77*i)
       const free=finishing?1-action:1
-      joints[i].rotation.set((i===0?.146:.026)*air+.027*run+.019*action*free+.033*charge,
-        (wag+.47*angles[i])*free+.51*flick,.012*sin(t*2.41-.48*i)*free-.21*flick,'YXZ')
+      turns[i].set((i===0?.146:.026)*air+.027*run+.019*action*free+.033*charge,
+        (wag+.47*angles[i])*free+.51*flick,.012*sin(t*2.41-.48*i)*free-.21*flick)
     }
   })
 }

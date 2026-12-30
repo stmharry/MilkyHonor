@@ -2,6 +2,7 @@ import { CatmullRomCurve3, Vector3 } from 'three'
 import type { Actor } from '../contracts.ts'
 import { smooth } from '../math.ts'
 import { ink, Rig, sides, wash } from './rig.ts'
+import { applyTurns } from './turns.ts'
 
 const { sin, cos, max, abs } = Math
 const honey=0xffcf2f, sun=0xffdf41
@@ -51,6 +52,7 @@ function catPaw(r:Rig,s:number,front:boolean,beat:Beat) {
   const diagonal=front ? s : -s
   const shoulder=new Vector3(x,.601,z-.251)
   const offset=new Vector3(),up=new Vector3(0,1,0)
+  const pawTurn=r.turn(paw,'YXZ'), bodyTurn=r.turn(r.body), swipe=[pawTurn]
   r.motion(({run,step,action,punch,air,climb,talk,turntable})=>{
     const lift=max(0,diagonal*sin(step))*run
     const strike=front && s*punch>=0 ? action : 0
@@ -59,7 +61,8 @@ function catPaw(r:Rig,s:number,front:boolean,beat:Beat) {
     const sweep=1.13*strike+.46*creep+(front ? .45*air : 0)
     // Swing the entire paw around the shoulder, keeping its length fixed.
     // The combat ribbons carry the slash past the end of the toes.
-    paw.rotation.set(-sweep+.17*lift+curl,-s*(.31*strike+.24*creep),0,'YXZ')
+    pawTurn.set(-sweep+.17*lift+curl,-s*(.31*strike+.24*creep),0)
+    applyTurns(swipe)
     offset.set(0,-.441,.251).applyQuaternion(paw.quaternion)
     paw.position.copy(shoulder).add(offset)
     paw.position.y+=.133*lift+curl+.098*air
@@ -67,14 +70,14 @@ function catPaw(r:Rig,s:number,front:boolean,beat:Beat) {
     paw.position.z+=air*(front ? .121 : -.105)
     if(front && turntable)paw.position.z-=.30
     if(action) {
-      const yaw=r.body.rotation.y*action
+      const yaw=bodyTurn.y*action
       paw.position.applyAxisAngle(up,yaw)
-      paw.rotation.y+=yaw
+      pawTurn.y+=yaw
     }
     if(climb!==undefined) {
       const grip=diagonal*sin(climb)
       paw.position.set(x,(front ? .805 : .31)+.148*grip,front ? .91 : -.239)
-      paw.rotation.x=front ? -.99 : -.31
+      pawTurn.x=front ? -.99 : -.31
     }
   })
 }
@@ -132,9 +135,10 @@ function catEar(r:Rig,s:number,beat:Beat) {
       1.605+.212*up+.015*up*up,d-.052*up-s*.046*side]
   },(_,__,___,v)=>folds[Math.round(v*(folds.length-1))][2])
   r.coat(start,'fur')
+  const earTurn=r.turn(ear)
   r.motion(({t,action,run})=>{
-    ear.rotation.z=s*(.083*sin(t*4+s)**11-.15*action-.102*beat.lean+.148*beat.startle)
-    ear.rotation.x=-.21*run-.18*action-.132*beat.lean
+    earTurn.z=s*(.083*sin(t*4+s)**11-.15*action-.102*beat.lean+.148*beat.startle)
+    earTurn.x=-.21*run-.18*action-.132*beat.lean
   })
 }
 
@@ -161,13 +165,14 @@ function catTail(r:Rig,beat:Beat) {
     return [p.x,p.y,p.z]
   },wash(honey,sun,.48,.62))
   r.coat(start,'fur')
+  const tailTurn=r.turn(tail), brushTurn=r.turn(brush)
   r.motion(({t,run,air,action,turntable})=>{
-    tail.rotation.set(.084*air,.072*sin(t*2)+.08*action,.038*cos(t*2.3)-.174*beat.startle)
+    tailTurn.set(.084*air,.072*sin(t*2)+.08*action,.038*cos(t*2.3)-.174*beat.startle)
     if(turntable){
-      tail.rotation.z-=1.33
-      tail.rotation.y-=.38
+      tailTurn.z-=1.33
+      tailTurn.y-=.38
     }
-    brush.rotation.set(.096*sin(t*2-.85),.132*sin(t*2-.68),
+    brushTurn.set(.096*sin(t*2-.85),.132*sin(t*2-.68),
       -.088*cos(t*2.3-.61)+.16*run+.39*beat.startle)
   })
 }
@@ -188,19 +193,20 @@ export function catArt():Actor {
     [1.691,.001,.001,.3]],wash(honey,sun,.11,1.23),40)
   r.coat(0,'fur')
   catTail(r,beat)
+  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head)
   r.motion(({run,action,step,climb})=>{
     r.body.position.y=max(.641,r.body.position.y-.073*run*sin(step)**2-.025*beat.lean)
     const pitch=.053*beat.lean-.045*run
-    r.body.rotation.x=Math.min(.129,.58*r.body.rotation.x+pitch)
+    bodyTurn.x=Math.min(.129,.58*bodyTurn.x+pitch)
     r.head.position.set(-.057*beat.lean,.359-.075*beat.lean+.044*beat.startle,.086*beat.lean+.044*action)
-    r.head.rotation.x-=pitch+.105+.054*beat.startle
-    r.head.rotation.z+=.036-.192*beat.lean+.137*beat.startle
-    r.head.rotation.y+=.077*beat.lean
+    headTurn.x-=pitch+.105+.054*beat.startle
+    headTurn.z+=.036-.192*beat.lean+.137*beat.startle
+    headTurn.y+=.077*beat.lean
     if(climb!==undefined){
-      r.body.rotation.x=-.291
-      r.body.rotation.y=.14*cos(climb)
-      r.head.rotation.x=-.16
-      r.head.rotation.z=.102*sin(climb+.56)
+      bodyTurn.x=-.291
+      bodyTurn.y=.14*cos(climb)
+      headTurn.x=-.16
+      headTurn.z=.102*sin(climb+.56)
     }
   })
   for(const s of sides) {

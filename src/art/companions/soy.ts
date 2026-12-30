@@ -1,8 +1,9 @@
-import { Color, Euler, Quaternion } from 'three'
+import { Color, Object3D, Quaternion } from 'three'
 import type { Actor } from '../contracts.ts'
 import { smooth } from '../math.ts'
 import { Rig, sides, wash } from './rig.ts'
 import { soyHead } from './soy-head.ts'
+import { applyTurns, Turn } from './turns.ts'
 
 const { PI, cos, max, sin } = Math
 const butter=0xf4e48e, light=0xf9eeaa
@@ -141,7 +142,9 @@ export function soyArt():Actor {
   const bowl=basin(r)
   hug(r,bowl)
   const milk=froth(r,bowl)
-  const inverse=new Quaternion(), tilt=new Euler()
+  const inverse=new Quaternion(), tilt=new Turn(new Object3D(),'YXZ')
+  const legTurns=feet.map(leg=>r.turn(leg)), milkTurn=r.turn(milk)
+  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head), carry=[bodyTurn,tilt]
 
   r.motion(({t,step,run,air,action,charge,talk,climb,castAge,slot})=>{
     const age=castAge??1
@@ -158,12 +161,12 @@ export function soyArt():Actor {
     r.body.position.x=.046*sway+.052*reach-.061*flick+.084*skid
     r.body.position.y=max(.424,r.body.position.y-.11*run*sin(step)**2+
       .072*bounce-.068*skid-.096*dip+(.092+.13*charge)*heave)
-    r.body.rotation.z=.48*r.body.rotation.z-bank
-    r.body.rotation.y=.35*r.body.rotation.y+.146*flick-.256*skid
-    if(climb===undefined)r.body.rotation.x=.53*r.body.rotation.x-.31*skid+.157*dip-.14*heave
-    r.head.rotation.x+=-.112+.044*run-.088*reach+.18*skid-.083*dip
-    r.head.rotation.y+=.119*reach-.094*flick+.159*skid
-    r.head.rotation.z=.55*r.head.rotation.z+.63*bank-.063*heave
+    bodyTurn.z=.48*bodyTurn.z-bank
+    bodyTurn.y=.35*bodyTurn.y+.146*flick-.256*skid
+    if(climb===undefined)bodyTurn.x=.53*bodyTurn.x-.31*skid+.157*dip-.14*heave
+    headTurn.x+=-.112+.044*run-.088*reach+.18*skid-.083*dip
+    headTurn.y+=.119*reach-.094*flick+.159*skid
+    headTurn.z=.55*headTurn.z+.63*bank-.063*heave
 
     for(let i=0;i<feet.length;i++){
       const leg=feet[i], s=sides[i]
@@ -173,7 +176,7 @@ export function soyArt():Actor {
       leg.position.set(s*(.193+.034*lift+.046*air+.061*skid+.041*dip),
         .12+.142*lift+.106*air+plant,
         (.307-.075*kick*kick)*stride*kick+air*(s*.166+.031)+.271*slide+.083*skid)
-      leg.rotation.set(-.73*lift*kick-.47*s*air-.269*slide,
+      legTurns[i].set(-.73*lift*kick-.47*s*air-.269*slide,
         s*(.118+.137*lift+.23*skid),-s*(.134*air+.085*lift))
     }
 
@@ -182,17 +185,18 @@ export function soyArt():Actor {
     // exactly the same transform as the steel, including during a skid.
     const pitch=.088+.027*stride*cos(2*beat)+.17*flick-.119*skid+.109*heave
     const roll=.025*sway-.303*flick+.175*skid+.055*reach
+    tilt.set(pitch,.38*bodyTurn.y+.133*flick,roll)
+    applyTurns(carry)
     inverse.copy(r.body.quaternion).invert()
     bowl.position.set(.04*sway+.178*flick-.186*skid-.072*reach,
       gripY-hip-.039*bounce+.028*air+.019*talk+.081*reach+.039*flick-.086*dip+.183*heave,
       depth+.044*run+.069*charge+.114*flick+.057*skid+.108*reach+.192*heave+.048*dip)
       .applyQuaternion(inverse)
-    tilt.set(pitch,.38*r.body.rotation.y+.133*flick,roll,'YXZ')
-    bowl.quaternion.setFromEuler(tilt).premultiply(inverse)
+    bowl.quaternion.multiplyQuaternions(inverse,tilt.node.quaternion)
 
     // The wave trails each footfall, then rocks back as the pot settles.
     const echo=sin(19*age)*smooth(.87,.24,age)*smooth(0,.12,age)
-    milk.rotation.set(-.51*pitch+.048*stride*sin(2*beat-.52)+.048*echo,
+    milkTurn.set(-.51*pitch+.048*stride*sin(2*beat-.52)+.048*echo,
       0,-.58*roll+.054*stride*sin(beat-.93)+.022*echo)
     milk.position.y=milkY-gripY+.003*sin(3.2*t)+.009*stride*cos(2*beat-.84)+.013*echo
   })

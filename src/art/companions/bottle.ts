@@ -122,15 +122,16 @@ function foot(r:Rig,s:number) {
   const x=s*.214
   const foot=r.joint('foot.'+s,[x,.117,0],r.body.parent!)
   const sole=r.bind!(0,0)[0]
+  const footTurn=r.turn(foot,'YXZ'), bodyTurn=r.turn(r.body)
   r.motion(({run,step,air,charge})=>{
     const lift=max(0,-s*sin(step))*run, reach=s*cos(step)*run
     // Let the feet pivot with the bottle so a twisting cast cannot
     // pull the inner soles through the belly.
-    const yaw=.85*r.body.rotation.y
+    const yaw=.85*bodyTurn.y
     const side=x+s*.042*charge, forward=.138*reach+air*(s*.13+.035)
     foot.position.set(side*cos(yaw)+forward*sin(yaw),.117+.084*lift+.073*air,
       forward*cos(yaw)-side*sin(yaw))
-    foot.rotation.set(.28*lift*(.26-reach)+.29*air,yaw+s*(.13*charge+.17*lift),0,'YXZ')
+    footTurn.set(.28*lift*(.26-reach)+.29*air,yaw+s*(.13*charge+.17*lift),0)
   })
   return sole
 }
@@ -184,24 +185,25 @@ export function bottleArt():Actor {
 
   // A quick look and then the long listening bend. The cap nods twice
   // while the hands pat the sides of the bottle in sequence.
-  let phase=0, check=0, listen=0, beat=0, lookDown=0
+  const cue={phase:0,check:0,listen:0,beat:0,lookDown:0}
   const hold=(start:number,inTime:number,end:number,outTime:number)=>
-    smooth(start,start+inTime,phase)*smooth(end+outTime,end,phase)
+    smooth(start,start+inTime,cue.phase)*smooth(end+outTime,end,cue.phase)
+  const tipTurn=r.turn(tip), bodyTurn=r.turn(r.body)
   r.motion(({t,run,step,air,charge,action,talk,climb})=>{
-    phase=t%5
+    cue.phase=t%5
     const idle=climb===undefined?1-max(run,air,charge,action,smooth(0,.11,talk)):0
-    lookDown=idle*hold(.42,.09,2.48,.12)
-    check=idle*hold(.61,.49,2.21,.43)
-    listen=idle*hold(.84,.52,2.05,.38)
-    beat=idle*(hold(1.34,.09,1.43,.16)+hold(1.87,.09,1.96,.16))
+    cue.lookDown=idle*hold(.42,.09,2.48,.12)
+    cue.check=idle*hold(.61,.49,2.21,.43)
+    cue.listen=idle*hold(.84,.52,2.05,.38)
+    cue.beat=idle*(hold(1.34,.09,1.43,.16)+hold(1.87,.09,1.96,.16))
     const transfer=2*smooth(-.82,.82,sin(step))-1
-    r.body.position.x=.048*run*transfer-.027*listen
-    r.body.position.y+=.058*max(charge,action)-.095*run*sin(step)**2-.018*listen
+    r.body.position.x=.048*run*transfer-.027*cue.listen
+    r.body.position.y+=.058*max(charge,action)-.095*run*sin(step)**2-.018*cue.listen
     r.body.position.y=max(hip-.083,r.body.position.y)
-    r.body.rotation.z+=-.108*run*transfer+.107*listen
-    r.body.rotation.y+=.13*run*cos(step)-.134*listen
-    if(climb===undefined)r.body.rotation.x+=-.068+.189*listen-.138*run-.14*charge-.194*action
-    tip.rotation.set(.19*listen-.24*air+.34*action,0,.15*run*sin(step-.86)+.19*beat)
+    bodyTurn.z+=-.108*run*transfer+.107*cue.listen
+    bodyTurn.y+=.13*run*cos(step)-.134*cue.listen
+    if(climb===undefined)bodyTurn.x+=-.068+.189*cue.listen-.138*run-.14*charge-.194*action
+    tipTurn.set(.19*cue.listen-.24*air+.34*action,0,.15*run*sin(step-.86)+.19*cue.beat)
     tip.scale.y=1-.29*charge+.18*action
     jaw.scale.set(1-.23*talk,1+2.5*talk+.37*action,1)
   })
@@ -210,16 +212,17 @@ export function bottleArt():Actor {
     const {lid,gaze}=face(r,s)
     r.at(r.body)
     const limb=arm(r,s)
+    const armTurn=r.turn(limb.arm), handTurn=r.turn(limb.hand)
     r.motion(({t,run,step,air,glide,action,talk,charge,glance})=>{
       lid.scale.y=1-.91*smooth(.09,.022,abs(t%5-2.32))
-      gaze.position.set(-s*.009*lookDown+.019*glance,-.02*lookDown,-s*.009*glance)
-      const touch=s<0?smooth(0,.74,check):smooth(.26,1,check)
+      gaze.position.set(-s*.009*cue.lookDown+.019*glance,-.02*cue.lookDown,-s*.009*glance)
+      const touch=s<0?smooth(0,.74,cue.check):smooth(.26,1,cue.check)
       const reach=max(action,glide,.44*air)
       const feel=max(touch,charge)*(1-reach)
       const swing=smooth(s<0?.04:.19,.84,reach)
-      limb.arm.rotation.set(-.35*feel-.108*talk+.21*run*s*cos(step)-.48*swing-.058*beat,
+      armTurn.set(-.35*feel-.108*talk+.21*run*s*cos(step)-.48*swing-.058*cue.beat,
         s*(.99*swing-.11*feel),s*(.095*talk+.42*reach+.129*run))
-      limb.hand.rotation.set(-.14*feel,-s*.27*swing,s*(.15*feel-.15*reach))
+      handTurn.set(-.14*feel,-s*.27*swing,s*(.15*feel-.15*reach))
     })
   }
   return r.finish(.58)
