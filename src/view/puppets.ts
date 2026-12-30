@@ -287,6 +287,15 @@ export class Puppets {
         } finally {
           p.group.visible = false
         }
+      } else if (p.caster instanceof T.SkinnedMesh) {
+        // A first paint in Battery can attach the entire roster without
+        // drawing any skinned depth. Exercise that program in the private
+        // sun pass without moving the live rig or copying its world pose.
+        const skin = new T.SkinnedMesh(p.caster.geometry, p.caster.material)
+        skin.bind(p.caster.skeleton, p.caster.bindMatrix)
+        skin.frustumCulled = false
+        skin.castShadow = true
+        stage.draw(skin)
       }
       progress.heroesDone++
       yield

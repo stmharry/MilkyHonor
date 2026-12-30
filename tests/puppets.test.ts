@@ -405,6 +405,52 @@ test('wearable transforms follow the bone, preserve finishes, hide in fog and re
   assert.equal(scene.children.length, 0)
 })
 
+test('priming after a low-tier first paint stages skinned shadows without moving the live roster', () => {
+  const scene = new T.Scene()
+  const pool = puppets(scene)
+  const roster = (['frog', 'sigma'] as const).map((hero, i) => {
+    const u = unit(i + 1, 'hero', i ? 1 : 0, { x: 80 + i, z: 42 })
+    u.hero = hero
+    return u
+  })
+  pool.begin(true)
+  const live = roster.map((u) => pool.take(u, true))
+  pool.end(0)
+  const staged: T.SkinnedMesh[] = []
+  const stage = {
+    scene: new T.Scene(),
+    draw(model: T.Object3D) {
+      if (!(model instanceof T.SkinnedMesh)) return
+      const p = live[staged.length]
+      const skin = p.caster
+      assert.ok(skin instanceof T.SkinnedMesh)
+      assert.equal(p.group.parent, scene)
+      assert.equal(p.group.visible, true)
+      assert.equal(model.parent, null)
+      assert.notEqual(model, skin)
+      assert.equal(model.position.lengthSq(), 0)
+      assert.equal(model.geometry, skin.geometry)
+      assert.equal(model.skeleton, skin.skeleton)
+      assert.equal(model.material, skin.material)
+      assert.equal(model.castShadow, true)
+      assert.equal(model.frustumCulled, false)
+      staged.push(model)
+    },
+  } as unknown as UploadStage
+  const progress = { heroesDone: 0, heroesTotal: roster.length, batches: 0 }
+  const steps = [...pool.prime(stage, arenas.aram, roster, true, progress)]
+  assert.equal(steps.length, progress.batches)
+  assert.equal(staged.length, roster.length)
+  assert.equal(progress.heroesDone, roster.length)
+  live.forEach((p, i) => {
+    assert.equal(p.group.parent, scene)
+    assert.equal(p.group.position.x, roster[i].x)
+    assert.equal(p.group.position.z, roster[i].z)
+    assert.equal(pool.take(roster[i], false), p)
+  })
+  pool.dispose()
+})
+
 test('prime packs every slot on both teams and all Tea and Little copies before first sight', () => {
   const scene = new T.Scene()
   const pool = puppets(scene)
