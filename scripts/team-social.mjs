@@ -140,6 +140,8 @@ for (const [mouse, lang] of [[false,'en'],[false,'tw'],[false,'cn'],[true,'en']]
       for (const [w, h] of sizes) {
         await resize(w, h)
         await shot('host-' + w + '-' + lang)
+        const overflow = await page.locator('.ml-configure').evaluate(el => el.scrollWidth - el.clientWidth)
+        assert(overflow <= 1, 'host buttons need ' + overflow + 'px scrolling at ' + w + '/' + lang)
         await geometry(page, tools)
       }
       for (const action of ['nudge', 'shuffle', 'transfer', 'kick']) {

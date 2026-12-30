@@ -54,6 +54,21 @@
   }
 }
 
+/* Leave the complete nudge button on the shortest English Classic row. */
+@container (max-width: 610px) and (max-height: 520px) {
+  .ml-lobby .ml-room .ml-configure:has(.ml-host-tool) {
+    gap: 2px;
+  }
+  .ml-lobby .ml-room .ml-configure:has(.ml-host-tool) .ml-tiers {
+    gap: 1px;
+    padding-inline: 0;
+  }
+  .ml-lobby .ml-room .ml-configure:has(.ml-host-tool) .ml-btn:not(.ml-host-tool) {
+    padding-inline: 2px;
+    min-width: var(--tap);
+  }
+}
+
 /* Overlay the occupied seat, leaving a separate target over an equipped portrait.
    The duel stacks its portrait above the name instead of beside it. */
 .ml-lobby .ml-managed {

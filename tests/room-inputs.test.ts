@@ -85,8 +85,8 @@ test('held attacks never defer a spell, heal, item or recall, or undo recall in 
   }
 })
 
-test('shop, lock, attack, skill and movement share a step, but the next cast blocks its entire suffix', () => {
-  const { rooms, blue, red, me, enemy, send } = duel()
+test('a second cast defers its suffix one tick, then buffers without delaying movement', () => {
+  const { rooms, game, blue, red, me, enemy, send } = duel()
   const price = items.knife.price
   me.gold = price
   send(1, { action: knife })
@@ -109,6 +109,12 @@ test('shop, lock, attack, skill and movement share a step, but the next cast blo
   rooms.update(100)
   assert.equal(blue.ack(), 10)
   assert.equal(me.state.lock, 0)
+  assert.equal(game.orders.queued(me)?.type, 'heal')
+  assert(!me.healCd && me.moving)
+  rooms.update(150)
+  assert(!me.healCd, 'the attack at 50 ms is still winding up')
+  rooms.update(200)
+  assert.equal(game.orders.queued(me), undefined)
   assert(me.healCd > 0 && me.moving)
 })
 

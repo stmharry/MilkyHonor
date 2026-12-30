@@ -39,6 +39,24 @@ test('takeover edges are deduplicated, ignore self and reject stale or cross-tea
   assert.deepEqual(changes, [[friend, 'away'], [friend, 'back'], [friend, 'idle'], [friend, 'active']])
 })
 
+test('a takeover never changes the opposing scoreboard in or out of sight', () => {
+  const { game, friend } = setup()
+  const player = game.get(friend)!
+  game.setBot(friend, true)
+  assert(game.view(0).roster.find(u => u.id === friend)!.bot)
+  const hidden = game.view(1)
+  assert(!hidden.units.some(u => u.id === friend))
+  assert(!hidden.roster.find(u => u.id === friend)!.bot)
+  const opposing = game.world.roster.find(u => u.team === 1)!
+  player.x = opposing.x
+  player.z = opposing.z
+  const visible = game.view(1)
+  assert.equal(visible.units.find(u => u.id === friend)!.bot, false)
+  assert.equal(visible.roster.find(u => u.id === friend)!.bot, false)
+  assert(player.bot, 'redaction must not interrupt the authoritative bot')
+  assert(visible.roster.some(u => u.team === 0 && u.bot), 'permanent bots remain identifiable')
+})
+
 test('the initiator and each ballot are tied to the live round and use only the match clock', () => {
   const { channel, update, sent, frame } = setup()
   channel.update(update)

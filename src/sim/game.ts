@@ -78,9 +78,12 @@ function publicState(u: Unit): Unit['state'] {
 
 // The scoreboard shows earned gold, equipped items and level. Current
 // spending power, level progress and skill timers belong to teammates only.
-function rival(copy: Unit): Unit {
+function rival(copy: Unit, humans: ReadonlySet<number>): Unit {
   delete copy.offer
   delete copy.rerolls
+  // Keep original bot identities public without exposing an opponent's
+  // temporary takeover through either the live or hidden scoreboard row.
+  if (copy.bot && humans.has(copy.id)) copy.bot = false
   copy.gold = copy.xp = 0
   copy.attackCd = copy.activeCd = copy.healCd = copy.spellCd = 0
   copy.cd = [0, 0, 0]
@@ -614,7 +617,7 @@ export class Game {
         continue
       }
       const copy = { ...u, target: ids.has(u.target) ? u.target : 0, state: publicState(u), build: [], runes: [] }
-      units[i] = u.kind === 'hero' || u.kind === 'clone' ? rival(copy) : withoutRecap(copy)
+      units[i] = u.kind === 'hero' || u.kind === 'clone' ? rival(copy, this.humans) : withoutRecap(copy)
     }
     const roster = w.roster.map((u) => {
       const slot = ids.get(u.id)
@@ -641,7 +644,7 @@ export class Game {
         recallUntil: 0,
         target: 0,
         moving: false,
-      })
+      }, this.humans)
     })
     const events: GameEvent[] = []
     for (const e of w.events) {

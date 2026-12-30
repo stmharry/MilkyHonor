@@ -244,6 +244,31 @@ test('a retry in settlement keeps the final frame and never volunteers for anoth
   assert.deepEqual(retry.sent.at(-1), { type: 'rematch' })
 })
 
+test('a team update before the baseline enables the gate and later reclaim edges reach the HUD', t => {
+  const { first, ws } = fixture(t)
+  const units = [
+    addPlayer(1, pick, arenas.classic),
+    addPlayer(2, { ...pick, name: 'B', hero: 'soy', lane: 'farm' }, arenas.classic),
+  ]
+  const team: Extract<Reply, {type: 'team'}> = { type: 'team', round: 1, humans: [1, 2], takeovers: [], availableAt: 360 }
+  ws.receive(team)
+  ws.receive({ type: 'frame', id: 1, ack: 0, frame: { ...frame(), mode: 'classic', units, roster: units } })
+  const play = first.sessions[0].teamPlay!
+  assert.equal(play.availableAt, 360)
+  assert.equal(ws.sent[0]?.type, 'ping')
+  ws.sent.length = 0
+  play.surrender(true)
+  assert.equal(ws.sent.length, 0)
+  const notices: unknown[] = []
+  play.onChange = (...args) => notices.push(args)
+  ws.receive({ ...team, takeovers: [2], availableAt: 0 })
+  play.surrender(true)
+  assert.deepEqual(ws.sent, [{ type: 'surrender', round: 1, yes: true }])
+  ws.receive(team)
+  assert.deepEqual(notices, [[2, 'away'], [2, 'back']])
+  assert.equal(play.availableAt, 360)
+})
+
 test('seat confirmation restores likes on Results and never resends the last like', t => {
   const { ws, first, resume } = fixture(t)
   const other = addPlayer(2, { ...pick, team: 1, hero: 'soy', name: 'Bob' }, arenas.duel)
