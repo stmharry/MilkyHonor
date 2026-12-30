@@ -40,25 +40,40 @@ function setup(lang) {
   })
 }
 
-async function checkBackdrop(layer, expectedPage, name) {
-  const { page, filters, color } = await layer.evaluate((el) => {
-    // Settings and Leave are native dialogs. The other panels share a HUD shade.
-    const style = getComputedStyle(el, el instanceof HTMLDialogElement ? '::backdrop' : null)
+async function checkLayer(layer, expectedPage, name) {
+  assert(await layer.isVisible(), name + ' missing visible layer')
+  const { page, styles, color } = await layer.evaluate((el, home) => {
+    const properties = ['backdrop-filter', '-webkit-backdrop-filter'].filter((property) =>
+      CSS.supports(property, 'none'),
+    )
+    const styles = (home ? ['::backdrop'] : ['', '::backdrop']).map((pseudo) => {
+      const style = getComputedStyle(el, pseudo || null)
+      return {
+        pseudo,
+        filters: properties.map((property) => [property, style.getPropertyValue(property)]),
+        color: style.backgroundColor,
+      }
+    })
     return {
       page: document.body.dataset.page,
-      filters: ['backdrop-filter', '-webkit-backdrop-filter']
-        .map((property) => style.getPropertyValue(property))
-        .filter(Boolean),
-      color: style.backgroundColor,
+      styles,
+      color: el instanceof HTMLDialogElement ? styles.at(-1).color : styles[0].color,
     }
-  })
+  }, expectedPage === 'home')
   assert.equal(page, expectedPage, name)
-  assert(filters.length, name + ' missing computed backdrop filter')
-  if (page === 'home') {
-    assert(filters.some((value) => value.includes('blur(')), name + ' missing menu blur')
-  } else {
-    for (const value of filters) assert.equal(value, 'none', name)
+  for (const { pseudo, filters } of styles) {
+    assert(filters.length, name + pseudo + ' missing supported backdrop filter')
+    if (page === 'home') {
+      assert(filters.some(([, value]) => value.includes('blur(')), name + ' missing menu blur')
+    } else {
+      for (const [property, value] of filters) assert.equal(value, 'none', name + pseudo + ' ' + property)
+    }
   }
+  return color
+}
+
+async function checkBackdrop(layer, expectedPage, name) {
+  const color = await checkLayer(layer, expectedPage, name)
   const alpha = Number(color.match(/^rgba\(.*?,\s*([\d.]+)\)$/)?.[1])
   assert(alpha > 0 && alpha < 1, name + ' expected translucent backdrop, got ' + color)
   return alpha
@@ -242,10 +257,27 @@ for (const mouse of [false, true]) {
               const name = prefix + '-' + id
               await openPanel(name, trigger, content)
               await checkBackdrop(shade, 'battle', name)
+              const dialog = shade.locator('.mh-dialog')
+              await checkLayer(dialog, 'battle', name + '-dialog')
+              await checkLayer(dialog.locator(content), 'battle', name + '-content')
               await shot(name)
               await tap('.mh-dialog [data-close]')
               await shade.waitFor({ state: 'hidden' })
             }
+            const signals = page.locator('.mh-signals')
+            const wheel = signals.locator('.mh-emote-wheel')
+            await tap('[data-signals-toggle]')
+            try {
+              await tap('.mh-pings [data-emotes]')
+              await wheel.locator('[data-signal]').first().waitFor()
+              assert(await wheel.isVisible(), prefix + ' emote wheel did not open')
+              await checkLayer(signals, 'battle', prefix + '-signals')
+              await checkLayer(wheel, 'battle', prefix + '-emotes')
+              await shot(prefix + '-emotes')
+            } finally {
+              await tap('[data-signals-toggle][aria-expanded=true]')
+            }
+            await wheel.waitFor({ state: 'hidden' })
             await openPanel(prefix + '-settings', menu, 'dialog.preferences[open]')
           }
           await panel.waitFor()
