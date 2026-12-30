@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
-import { VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand } from '../src/net/protocol.ts'
 import { chooseField, fieldValue, options } from './fields.mjs'
 import { playTest } from './play-test.mjs'
 
@@ -59,7 +59,7 @@ await playTest(
     await page.routeWebSocket('**/ws', (socket) => {
       let opened = false
       socket.connectToServer().onMessage((data) => {
-        const { type } = JSON.parse(data)
+        const { type } = decodeReply(data)
         if (type === 'broadcast-delta' || (opened && type === 'broadcast')) return
         if (type === 'broadcast') opened = true
         socket.send(data)
@@ -96,7 +96,7 @@ await playTest(
       return text
     }
     const host = new WebSocket(new URL('/ws', site).href.replace(/^http/, 'ws'))
-    const send = (type, fields = {}) => host.send(JSON.stringify({ v: VERSION, type, ...fields }))
+    const send = (type, fields = {}) => host.send(encodeCommand({ type, ...fields }))
     try {
       await once(host, 'open')
       send('create', {

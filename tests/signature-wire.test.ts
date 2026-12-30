@@ -4,7 +4,7 @@ import { Rooms, type Peer } from '../server/rooms.ts'
 import { Snapshots } from '../server/snapshots.ts'
 import { Tape } from '../server/tape.ts'
 import { validate } from '../server/validation.ts'
-import { decodeReply, encodeReply, expand, packUnit, unitColumns, VERSION, type Reply } from '../src/net/protocol.ts'
+import { decodeReply, encodeReply, expand, VERSION, type Reply } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import { copyLook } from '../src/sim/looks.ts'
 import { RECALLS, SIGNATURES, type PickConfig } from '../src/sim/types.ts'
@@ -19,8 +19,8 @@ const malformed = [
   { recall: 'none' }, { recall: null }, { recall: ['seasonGlory'] }, { skin: 'pondSovereign' },
 ]
 
-test('v17 checks the hero and each slot for room, draft and queue commands and refuses v13', () => {
-  assert.equal(VERSION, 17)
+test('v18 checks the hero and each slot for room, draft and queue commands and refuses v13', () => {
+  assert.equal(VERSION, 18)
   const items = new Set<string>()
   const queue = { primary: 'fill', secondary: 'fill', allowBots: true }
   for (const command of [
@@ -58,19 +58,28 @@ test('custom hosts cannot put invalid looks on members, hidden scores or visible
     assert.equal(read(outfit).type, type)
     for (const bad of [...malformed, { ...outfit, concealed: true }]) assert.throws(() => read(bad), /Invalid member/)
   }
-  const baseline = (row: ReturnType<typeof packUnit>) => decodeReply(JSON.stringify({
-    type: 'frame', id: hero.id, ack: 0, frame: { ...frame, units: [row], roster: [hero.id] },
+  const baseline = (row: typeof hero) => decodeReply(encodeReply({
+    type: 'frame', id: hero.id, ack: 0, frame: { ...frame, units: [row], roster: [] },
   }))
-  const old = packUnit(hero)
-  old.splice(2 + unitColumns.indexOf('signature'), 2)
-  assert.throws(() => baseline(old), /Invalid packed unit/)
+  const old = encodeReply({type:'frame',id:hero.id,ack:0,frame})
+  old[1] = 13
+  assert.throws(() => decodeReply(old))
   for (const bad of malformed) {
-    assert.throws(() => expand(before, { ...delta, units: [[hero.id, 0, bad]] }), /Invalid unit/)
-    assert.throws(() => expand(before, { ...delta, units: [], roster: [[hero.id, 0, bad]] }), /Invalid unit/)
+    const changed = { ...hero, ...bad } as typeof hero
+    const updated = [{ id: changed.id, ...bad }] as typeof delta.units.updated
+    const patch = { ...delta, units: { ...delta.units, updated } }
+    // A null value is the explicit deletion marker only inside an update.
+    if (Object.values(bad).includes(null)) {
+      const result = expand(before, patch).roster[0]
+      assert(!(Object.keys(bad)[0] in result))
+    } else assert.throws(() => expand(before, patch))
+    assert.throws(() => expand(before, { ...delta,
+      units: { ...delta.units, removed: [changed.id] }, roster: { ...delta.roster, added: [changed] },
+    }), /Invalid unit/)
   }
-  assert.throws(() => baseline(packUnit({ ...hero, signature: 'moonPhantom' })), /Invalid unit/)
+  assert.throws(() => baseline({ ...hero, signature: 'moonPhantom' }), /Invalid unit/)
   const tower = frame.units.find(u => u.kind === 'tower')!
-  assert.throws(() => baseline(packUnit({ ...tower, recall: 'starGate' })), /Invalid unit/)
+  assert.throws(() => baseline({ ...tower, recall: 'starGate' }), /Invalid unit/)
 })
 
 test('reveal and fog transitions preserve public looks while hiding the clone and recall timer', () => {
@@ -148,7 +157,7 @@ class Socket implements Peer {
   messages: Reply[] = []
   buffered() { return 0 }
   close() {}
-  send(data: string) { this.messages.push(decodeReply(data)) }
+  send(data: string | Uint8Array) { this.messages.push(decodeReply(data)) }
   get room() {
     const reply = this.messages.at(-1)
     assert((reply?.type === 'room' || reply?.type === 'watch') && reply.room)

@@ -162,8 +162,8 @@ await playTest(
         v: VERSION, type: 'create', mode: 'classic',
         pick: { hero: 'rabbit', lane: 'mid', team: 0, spell: 'flash', name: 'TableHost' },
       }))
-      const [data] = await once(peer, 'message', { signal: AbortSignal.timeout(10000) })
-      const reply = decodeReply(data.toString())
+      const [data, isBinary] = await once(peer, 'message', { signal: AbortSignal.timeout(10000) })
+      const reply = decodeReply(isBinary ? data : data.toString())
       assert.equal(reply.type, 'room')
       const shortcut = panel.locator(`.ml-nearby > .ml-shortcut[data-room="${reply.room.code}"]`)
       await shortcut.waitFor()

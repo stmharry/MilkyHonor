@@ -23,7 +23,7 @@ class Player implements Peer {
   close() {
     this.closed = true
   }
-  send(data: string) {
+  send(data: string | Uint8Array) {
     const msg = decodeReply(data)
     this.messages.push(msg)
     if (msg.type === 'room') {

@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import { FishAudio } from '../server/fish.ts'
 import { createHost } from '../server/http.ts'
 import { SpeechCache } from '../server/tts.ts'
-import { VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
 import { playTest } from './play-test.mjs'
@@ -71,7 +71,8 @@ await playTest(
   'tv-continuity',
   async ({ page, site, ready, tap, shot }) => {
     const socket = new WebSocket(new URL('/ws', site).href.replace(/^http/, 'ws'))
-    const send = (type, fields = {}) => socket.send(JSON.stringify({ v: VERSION, type, ...fields }))
+    socket.binaryType = 'arraybuffer'
+    const send = (type, fields = {}) => socket.send(encodeCommand({ type, ...fields }))
     try {
       await once(socket, 'open')
       await page.addInitScript(() => {
@@ -135,7 +136,7 @@ await playTest(
         mode: 'duel',
         pick: { hero: 'frog', lane: 'mid', team: 0, spell: 'flash', name: '杏仁' },
       })
-      assert.equal(JSON.parse((await welcome)[0].data).type, 'room')
+      assert.equal(decodeReply((await welcome)[0].data).type, 'room')
       send('start')
       const hud = page.locator('[data-bc-hud]')
       await hud.waitFor()
@@ -151,7 +152,7 @@ await playTest(
       takeDown = 'crystal'
       for (;;) {
         const [message] = await once(socket, 'message', { signal: timeout })
-        const msg = JSON.parse(message.data)
+        const msg = decodeReply(message.data)
         if (msg.type === 'room' && msg.room.phase === 'finished') break
       }
       send('rematch')

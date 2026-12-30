@@ -15,7 +15,7 @@ import { MatchHistory } from '../server/history.ts'
 import { createHost } from '../server/http.ts'
 import { projectSite, type AccountUser } from '../src/account-types.ts'
 import { MAX_BYTES, prices, Profile } from '../src/meta/profile.ts'
-import { decodeReply, VERSION, type Command, type Reply as Packet } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand, type Command, type Reply as Packet } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import type { SocialAction, SocialError, SocialReply } from '../src/social.ts'
 
@@ -660,15 +660,23 @@ test('real room sockets attribute cookie and single-use ticket players without e
     [undefined, ticket],
     [undefined, undefined],
   ]) {
+    let latestName: string | undefined
+    let lastType: Packet['type']
     const ws = dial(cookie, key)
-    ws.on('message', (bytes) => packets.push(bytes.toString()))
+    ws.on('message', (bytes: Buffer, isBinary) => {
+      packets.push(bytes.toString())
+      const reply = decodeReply(isBinary ? bytes : bytes.toString())
+      lastType = reply.type
+      if (isBinary) packets.push(JSON.stringify(reply))
+      if (reply.type === 'room') latestName = reply.room.members[0].name
+    })
     await once(ws, 'open')
     if (key) assert.equal(ws.protocol, 'milky')
     const next = (type: string) =>
       new Promise<void>((resolve, reject) => {
         const timer = setTimeout(() => reject(Error('no ' + type)), 3000)
-        const onMessage = (data: Buffer) => {
-          if (JSON.parse(data.toString()).type !== type) return
+        const onMessage = () => {
+          if (lastType !== type) return
           clearTimeout(timer)
           ws.off('message', onMessage)
           resolve()
@@ -677,8 +685,7 @@ test('real room sockets attribute cookie and single-use ticket players without e
       })
     const ready = next('room')
     ws.send(
-      JSON.stringify({
-        v: VERSION,
+      encodeCommand({
         type: 'create',
         mode: 'duel',
         pick: {
@@ -691,32 +698,24 @@ test('real room sockets attribute cookie and single-use ticket players without e
       }),
     )
     await ready
-    const latest = () =>
-      JSON.parse(
-        packets
-          .slice()
-          .reverse()
-          .find((p) => JSON.parse(p).type === 'room')!,
-      ).room.members[0].name
-    assert.equal(latest(), cookie ? 'Blue Fern' : key ? 'Green Fern' : 'Same')
+    assert.equal(latestName, cookie ? 'Blue Fern' : key ? 'Green Fern' : 'Same')
     if (cookie) {
       const changed = next('room')
       assert.equal((await claim('Green Fern')).status, 200)
       await changed
-      assert.equal(latest(), 'Green Fern')
+      assert.equal(latestName, 'Green Fern')
       const picked = next('room')
       ws.send(
-        JSON.stringify({
-          v: VERSION,
+        encodeCommand({
           type: 'pick',
           pick: { name: 'stale', hero: 'frog', team: 0, lane: 'mid', spell: 'flash' },
         }),
       )
       await picked
-      assert.equal(latest(), 'Green Fern')
+      assert.equal(latestName, 'Green Fern')
     }
     const game = next('frame')
-    ws.send(JSON.stringify({ v: VERSION, type: 'start' }))
+    ws.send(encodeCommand({ type: 'start' }))
     await game
     const count = history.matches.length
     for (let n = 0; n < 100 && history.matches.length === count; n++)
@@ -835,7 +834,7 @@ async function connect(t: TestContext, port: number, cookie: string) {
   })
   t.after(() => ws.terminate())
   const received: Packet[] = []
-  ws.on('message', (bytes) => received.push(decodeReply(bytes.toString())))
+  ws.on('message', (bytes: Buffer, isBinary) => received.push(decodeReply(isBinary ? bytes : bytes.toString())))
   await once(ws, 'open')
   async function next<T extends Packet['type']>(
     type: T,
@@ -857,7 +856,7 @@ async function connect(t: TestContext, port: number, cookie: string) {
   }
   const room = async (accept: (r: Extract<Packet, { type: 'room' }>['room']) => boolean) =>
     (await next('room', (packet) => accept(packet.room))).room
-  return { next, room, send: (message: Command) => ws.send(JSON.stringify({ v: VERSION, ...message })), ws }
+  return { next, room, send: (message: Command) => ws.send(encodeCommand(message)), ws }
 }
 
 test('authenticated ranked socket recovers the draft and settles once on the private season ladder', async (t) => {

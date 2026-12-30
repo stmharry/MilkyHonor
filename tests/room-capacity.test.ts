@@ -11,9 +11,9 @@ const ip = '192.0.2.13'
 const other = '2001:db8::7'
 
 class Client implements Peer {
-  packets: string[] = []
+  packets: (string | Uint8Array)[] = []
   constructor(readonly ip: string) {}
-  send(data: string) {
+  send(data: string | Uint8Array) {
     this.packets.push(data)
   }
   close() {}
@@ -82,6 +82,8 @@ test('joins and TV work at capacity without exposing addresses or moving the cre
   assert.equal(rooms.handle(new Client(ip), create, 6), 'rate')
   assert.equal(rooms.handle(new Client(other), create, 7), undefined)
   assert(tv.packets.some((data) => decodeReply(data).type === 'broadcast'))
-  const data = [JSON.stringify(rooms.directory()), ...host.packets, ...guest.packets, ...tv.packets].join('\n')
+  const data = [JSON.stringify(rooms.directory()), ...host.packets, ...guest.packets, ...tv.packets]
+    .map((packet) => typeof packet === 'string' ? packet : JSON.stringify(decodeReply(packet)) + Buffer.from(packet).toString())
+    .join('\n')
   for (const address of [ip, other]) assert(!data.includes(address))
 })

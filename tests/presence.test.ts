@@ -1,3 +1,4 @@
+import { decodeReply } from '../src/net/protocol.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Online } from '../server/online.ts'
@@ -25,8 +26,8 @@ class Player implements Peer {
   code = ''
   matchId = ''
   constructor(public accountId?: string) {}
-  send(data: string) {
-    const packet = JSON.parse(data)
+  send(data: string | Uint8Array) {
+    const packet = decodeReply(data)
     if (packet.type === 'room') this.code = packet.room.code
     if (packet.type === 'queue:party') this.code = packet.code
     if (packet.type === 'queue:found') this.matchId = packet.matchId

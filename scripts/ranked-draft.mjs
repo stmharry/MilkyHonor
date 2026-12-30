@@ -1,3 +1,4 @@
+import { decodeCommand } from '../src/net/protocol.ts'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -122,10 +123,12 @@ async function checkPreview(page, lang, id, stage) {
 async function draft({ page, shot, tap }, lang, mouse, label) {
   const seat = watchSeat(page)
   const sent = []
+  let input = 0
   page.on('websocket', (socket) => {
     socket.on('framesent', ({ payload }) => {
-      const command = JSON.parse(payload.toString())
+      const command = decodeCommand(payload)
       if (command.type === 'draft') sent.push(command)
+      if (command.type === 'input') input = command.seq
     })
   })
 
@@ -188,6 +191,17 @@ async function draft({ page, shot, tap }, lang, mouse, label) {
     assert.equal(command.pick?.hero, ban ? undefined : id)
     assert.deepEqual(seat.issues, [])
   }
+  await until(() => seat.frame?.time > 5, 'ranked match released', 50)
+  assert.equal(seat.frame.mode, 'classic')
+  assert.equal(seat.frame.roster.length, 10)
+  const prior = input
+  await page.keyboard.down('a')
+  await until(() => input > prior && seat.ack >= input, 'ranked stick acknowledged')
+  const held = input
+  await page.keyboard.up('a')
+  await until(() => input > held && seat.ack >= input && seat.pongs, 'ranked release and ping')
+  assert.equal(seat.sockets, 1)
+  assert.deepEqual(seat.issues, [])
 }
 
 for (const view of (process.env.VIEWS || '852x393,1440x900').split(',')) {

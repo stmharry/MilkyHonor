@@ -1,3 +1,4 @@
+import { Opcode, VERSION } from '../src/net/protocol.ts'
 import { hostRoom } from './match-hub.mjs'
 import { openHomeSettings, setHomeLanguage } from './menu-actions.mjs'
 import { chooseField, fieldOn } from './fields.mjs'
@@ -7,7 +8,7 @@ import assert from 'node:assert/strict'
 import { button, games, makeHost, mobile, tick, until, watchSeat } from './party-engine.mjs'
 import { playTest } from './play-test.mjs'
 
-function instrument() {
+function instrument({ ping, version }) {
   const probe = (window.feedback = { taps: [], loading: [], rings: [], delay: 0, connections: 0 })
   Object.defineProperty(navigator, 'vibrate', { configurable: true, value: undefined })
   const Socket = window.WebSocket
@@ -18,12 +19,12 @@ function instrument() {
       probe.connections++
     }
     send(data) {
-      const cmd = JSON.parse(data)
-      if (cmd.type === 'resume') {
+      if (typeof data === 'string' && JSON.parse(data).type === 'resume') {
         probe.release = () => super.send(data)
         return
       }
-      if (cmd.type === 'ping' && probe.delay) {
+      const bytes = typeof data === 'string' ? null : new Uint8Array(data)
+      if (bytes?.[0] === ping && bytes[1] === version && probe.delay) {
         setTimeout(() => {
           if (this.readyState === Socket.OPEN) super.send(data)
         }, probe.delay)
@@ -106,7 +107,7 @@ await playTest(
           )
       }
     }
-    await page.evaluate(instrument)
+    await page.evaluate(instrument, { ping: Opcode.ping, version: VERSION })
     await setHomeLanguage(page, 'en')
     await openHomeSettings(page, 'controls')
     assert(await page.locator('[data-haptics]').isDisabled())

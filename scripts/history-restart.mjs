@@ -7,7 +7,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
-import { VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand } from '../src/net/protocol.ts'
 
 const home = await mkdtemp(join(tmpdir(), 'milky-private-host-'))
 const timeout = AbortSignal.timeout(25 * 60_000)
@@ -63,11 +63,12 @@ async function round() {
   const url = new URL('/ws', origin).href.replace(/^http/, 'ws')
   const seat = new WebSocket(url),
     tv = new WebSocket(url)
-  const send = (s, type, args = {}) => s.send(JSON.stringify({ v: VERSION, type, ...args }))
+  seat.binaryType = tv.binaryType = 'arraybuffer'
+  const send = (s, type, args = {}) => s.send(encodeCommand({ type, ...args }))
   const first = async (socket, type, args) => {
     const response = once(socket, 'message', { signal: timeout })
     send(socket, type, args)
-    return JSON.parse((await response)[0].data)
+    return decodeReply((await response)[0].data)
   }
   try {
     await Promise.all([once(seat, 'open', { signal: timeout }), once(tv, 'open', { signal: timeout })])
@@ -83,7 +84,7 @@ async function round() {
       timeout.addEventListener('abort', () => reject(timeout.reason), { once: true })
       tv.onclose = () => reject(Error('TV disconnected early'))
       tv.onmessage = ({ data }) => {
-        const m = JSON.parse(data)
+        const m = decodeReply(data)
         if (m.type === 'error') return reject(Error(m.code))
         const frame = m.frame || m.delta
         if (!frame) return

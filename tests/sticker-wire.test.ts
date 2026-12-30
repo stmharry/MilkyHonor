@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Snapshots } from '../server/snapshots.ts'
 import { validate } from '../server/validation.ts'
-import { decodeReply, encodeReply, expand, frequent, VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeReply, expand, VERSION } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import { stickerIds } from '../src/sim/stickers.ts'
 import type { Frame, GameEvent } from '../src/sim/types.ts'
 
-test('v17 accepts only standalone sequenced preset stickers and boolean auto-emote preferences', () => {
-  assert.equal(VERSION, 17)
+test('v18 accepts only standalone sequenced preset stickers and boolean auto-emote preferences', () => {
+  assert.equal(VERSION, 18)
   const valid = (input: unknown, extra: object = {}) =>
     validate({ v: VERSION, type: 'input', seq: 1, input, ...extra }, new Set())
   const at = { x: 1, z: 0 }
@@ -104,10 +104,10 @@ test('full frames and deltas accept only location-free stickers from a hero on t
     tick: frame.tick + 1,
     events: [event],
   })
-  assert.deepEqual(delta.events, [event.id])
+  assert.deepEqual(delta.events, [])
   assert.deepEqual(expand(before, delta).events, [event])
-  assert.deepEqual(expand(before, { ...delta, events }).events, events)
-  assert.throws(() => expand(before, { ...delta, roster: [] }), /Invalid sticker event/)
+  assert.deepEqual(expand({ ...before, events: [] }, { ...delta, events }).events, events)
+  assert.throws(() => expand({ ...before, roster: [] }, delta), /Invalid sticker event/)
   for (const fields of [
     { tag: 'hello' },
     { tag: 'constructor' },
@@ -131,10 +131,8 @@ test('full frames and deltas accept only location-free stickers from a hero on t
   ]) {
     const bad = { ...event, ...fields } as GameEvent
     assert.throws(() => baseline({ ...frame, events: [bad] }))
-    assert.throws(() => expand(before, { ...delta, events: [bad] }))
-    assert.throws(() => expand(before, { ...delta, events: [[event.id, 0, fields]] }))
+    assert.throws(() => expand({ ...before, events: [] }, { ...delta, events: [bad] }))
   }
-  const x = 1 << frequent.indexOf('x')
-  assert.throws(() => expand(before, { ...delta, events: [[event.id, x, 0]] }), /Invalid sticker event/)
+  assert.throws(() => expand(before, { ...delta, events: [event] }), /Invalid event order/)
   assert.deepEqual(before.events, [event])
 })

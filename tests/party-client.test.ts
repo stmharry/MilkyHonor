@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import type { Room, RoomEvents } from '../src/net/api.ts'
+import { Snapshots } from '../server/snapshots.ts'
 import { Client } from '../src/net/client.ts'
-import { encodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
+import { decodeCommand, encodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
 import { arenas } from '../src/sim/maps.ts'
 import type { Frame, PickConfig, Session } from '../src/sim/types.ts'
 import { addPlayer } from '../src/sim/units.ts'
@@ -45,7 +46,7 @@ function fixture(t: TestContext) {
     bufferedAmount = 0
     sent: Command[] = []
     onopen?: () => void
-    onmessage?: (e: { data: string }) => void
+    onmessage?: (e: { data: string | Uint8Array }) => void
     onclose?: (e: { code: number }) => void
     constructor(address: string) {
       assert.equal(address, url)
@@ -55,8 +56,8 @@ function fixture(t: TestContext) {
       this.readyState = Socket.OPEN
       this.onopen?.()
     }
-    send(data: string) {
-      const { v, ...command } = JSON.parse(data)
+    send(data: string | Uint8Array) {
+      const { v, ...command } = decodeCommand(data)
       assert.equal(v, VERSION)
       this.sent.push(command)
     }
@@ -133,7 +134,10 @@ test('only the terminal snapshot permits one handoff, with fresh feedback and se
   assert.equal(old.feedback?.cues.length, 1)
   ws.room('finished')
   assert(!old.takeParty)
-  ws.receive({ type: 'delta', delta: { ...frame(0), base: 0, tick: 1 }, ack: 72 })
+  const snapshots = new Snapshots()
+  snapshots.update(frame())
+  const delta = snapshots.update({ ...frame(0), tick: 1, time: 0.05 })
+  ws.receive({ type: 'delta', delta, ack: 72 })
   assert.equal(old.feedback?.cues.length, 0)
   const take = first.sessions[0].takeParty
   assert(take)

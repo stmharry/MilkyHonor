@@ -49,7 +49,7 @@ test('classic saves the final report and tape with original seats, assists and o
   blue.items = ['axe', 'empty', '__proto__', 'edge']
   game.down(frame.units.find((u) => u.kind === 'crystal' && u.team === 1)!, blue)
   tape.capture(frame, 91_050)
-  const packet = decodeReply(tape.packet('HIDE', tape.last!, -1))
+  const packet = decodeReply(tape.packet('1234', tape.last!, -1))
   assert.equal(packet.type, 'broadcast')
   const { timeline } = packet
   const saved = saveMatch(frame, timeline, humans, endedAt)

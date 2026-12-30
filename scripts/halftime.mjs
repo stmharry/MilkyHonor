@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createHost } from '../server/http.ts'
 import { exampleHistory } from './example-history.mjs'
-import { VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
 import { playTest } from './play-test.mjs'
@@ -139,15 +139,16 @@ await playTest(
     await page.locator('[data-archived]').waitFor()
     assert.equal(await page.locator('[data-report-player]').count(), 2)
     const ws = new WebSocket(url)
+    ws.binaryType = 'arraybuffer'
     try {
       await once(ws, 'open')
-      const send = (type, extra = {}) => ws.send(JSON.stringify({ v: VERSION, type, ...extra }))
+      const send = (type, extra = {}) => ws.send(encodeCommand({ type, ...extra }))
       const welcome = once(ws, 'message')
       send('create', {
         mode: 'duel',
         pick: { hero: 'cat', name: 'Night Cat', lane: 'mid', spell: 'flash', team: 0 },
       })
-      assert.equal(JSON.parse((await welcome)[0].data).type, 'room')
+      assert.equal(decodeReply((await welcome)[0].data).type, 'room')
       await wait(200)
       send('start')
       await page.locator('[data-archived]').waitFor({ state: 'detached' })

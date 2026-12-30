@@ -7,7 +7,7 @@ import { Tape } from '../server/tape.ts'
 import { addresses, discover, type Adapters } from '../server/lan.ts'
 import { validate } from '../server/validation.ts'
 import { createGameServer } from '../server/index.ts'
-import { VERSION, decodeReply, expand, type Reply } from '../src/net/protocol.ts'
+import { VERSION, encodeCommand, decodeReply, expand, type Reply } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import type { Frame, PickConfig } from '../src/sim/types.ts'
 
@@ -59,10 +59,13 @@ test('HTTP discovery reports only public summaries of open rooms and the actual 
   assert(addr && typeof addr !== 'string')
   const url = '127.0.0.1:' + addr.port
   const client = new WebSocket('ws://' + url + '/ws')
+  client.binaryType = 'arraybuffer'
   await once(client, 'open')
   const answer = once(client, 'message')
-  client.send(JSON.stringify({ type: 'create', mode: 'duel', pick, v: VERSION }))
-  const room = JSON.parse((await answer)[0].data)
+  client.send(encodeCommand({ type: 'create', mode: 'duel', pick }))
+  const room = decodeReply((await answer)[0].data)
+  assert.equal(room.type, 'room')
+  assert(room.token)
   const res = await fetch('http://' + url + '/lan')
   assert.equal(res.headers.get('cache-control'), 'no-store')
   const info = await res.json()

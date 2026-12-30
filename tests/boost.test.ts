@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { decodeReply } from '../src/net/protocol.ts'
 import { Tape } from '../server/tape.ts'
 import { boosted, income } from '../src/sim/boost.ts'
 import { Game, LocalSession } from '../src/sim/game.ts'
@@ -204,7 +205,7 @@ test('visible, fogged and full TV frames contain no marker in the hero, side dat
       const entry = tape.at(0, 100)!
       assert(!entry.frame.roster.some(boosted))
       const packet = tape.packet('1245', entry, tick ? entry.delta.base : -1)
-      assert.doesNotMatch(packet, /boost|is-armed/i)
+      assert.doesNotMatch(JSON.stringify(decodeReply(packet)), /boost|is-armed/i)
     }
     g.setBoost(a.id, false)
   }

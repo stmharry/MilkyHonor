@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Snapshots } from '../server/snapshots.ts'
 import { Tape } from '../server/tape.ts'
-import { decodeReply, encodeReply, expand, packField, VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeReply, expand, VERSION } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import type { Frame, Unit } from '../src/sim/types.ts'
 
@@ -75,20 +75,20 @@ test('legendary requires seven consecutive kills and persists after death, respa
   assert.equal(hero.score.highlights, 5)
 })
 
-test('v17 keeps the original score row and omits absent highlights on full frames and deltas', () => {
-  assert.equal(VERSION, 17)
+test('v18 sends only changed scores and omits absent highlights on full frames and deltas', () => {
+  assert.equal(VERSION, 18)
   const g = new Game({ mode: 'duel', players: [] })
   const hero = g.world.roster[0]
-  const original = [0, 0, 0, 0, 0, 0, hero.score.earned, 0, 0]
-  assert.deepEqual(packField('score', hero.score), original)
   const history = new Snapshots()
   history.update(g.view(0))
   const before = baseline(history.current!)
   assert(!('highlights' in before.roster[0].score))
   g.world.tick++
   hero.score.highlights = 7
-  assert.deepEqual(packField('score', hero.score), [...original, 7])
-  const after = expand(before, history.update(g.view(0)))
+  const changed = decodeReply(encodeReply({type:'delta',ack:0,delta:history.update(g.view(0))}))
+  assert(changed.type === 'delta')
+  assert.deepEqual(changed.delta.units.updated, [{id:hero.id, score:{highlights:7}}])
+  const after = expand(before, changed.delta)
   assert.equal(after.roster[0].score.highlights, 7)
   assert(!('highlights' in before.roster[0].score))
   g.world.tick++

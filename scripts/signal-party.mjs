@@ -2,7 +2,7 @@ import { hostRoom, seedGuestName } from './match-hub.mjs'
 import { setHomeLanguage } from './menu-actions.mjs'
 import assert from 'node:assert/strict'
 import { playTest } from './play-test.mjs'
-import { decodeReply, expand } from '../src/net/protocol.ts'
+import { decodeCommand, decodeReply, expand } from '../src/net/protocol.ts'
 import { arenas } from '../src/sim/maps.ts'
 import { signalWords } from '../src/sim/signals.ts'
 
@@ -11,11 +11,11 @@ const wire = (p) => {
   const feed = { errors: [], commands: [], events: new Map() }
   p.on('websocket', (socket) => {
     socket.on('framesent', ({ payload }) => {
-      const command = JSON.parse(payload.toString())
+      const command = decodeCommand(payload)
       if (command.type === 'input' && command.input.signal) feed.commands.push(command.input)
     })
     socket.on('framereceived', ({ payload }) => {
-      const r = decodeReply(payload.toString())
+      const r = decodeReply(payload)
       if (r.type === 'error') feed.errors.push(r.code)
       if (r.type === 'frame') {
         feed.id = r.id

@@ -5,7 +5,7 @@ import { Snapshots } from '../server/snapshots.ts'
 import { Tape } from '../server/tape.ts'
 import { validate } from '../server/validation.ts'
 import { planAction } from '../src/net/plan-action.ts'
-import { decodeReply, encodeReply, expand, frequent, packField, unitColumns, VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeReply, expand, VERSION } from '../src/net/protocol.ts'
 import { checkUnit } from '../src/net/wire.ts'
 import { Game } from '../src/sim/game.ts'
 import type { Action, Frame, PickConfig, Unit } from '../src/sim/types.ts'
@@ -34,8 +34,8 @@ function hasteHand(u: Unit) {
   u.stats.flatCdr = 0.5
 }
 
-test('v17 accepts only bounded revisions and requires one to redraw', () => {
-  assert.equal(VERSION, 17)
+test('v18 accepts only bounded revisions and requires one to redraw', () => {
+  assert.equal(VERSION, 18)
   const valid = (action: object, v = VERSION) =>
     validate({ v, type: 'input', seq: 1, input: { action } }, new Set())
   assert(!valid(choose, 16))
@@ -79,19 +79,19 @@ test('wire checks owned stack keys, caps, split counts, incompatible cards and r
 test('packed stats require integer haste and nonnegative flat seconds on every unit and patch', () => {
   const frame = match().world
   const tower = frame.units.find(u => u.kind === 'tower')!
-  const baseline = JSON.parse(encodeReply({ type: 'frame', id: frame.roster[0].id, ack: 0, frame }))
-  const row = baseline.frame.units.find(([id]: number[]) => id === tower.id)
-  row[2 + unitColumns.indexOf('stats')].pop() // v15 omitted flatCdr
-  assert.throws(() => decodeReply(JSON.stringify(baseline)), /Invalid unit/)
+  const old = encodeReply({ type:'frame', id:frame.roster[0].id, ack:0, frame })
+  old[1] = 15
+  assert.throws(() => decodeReply(old))
   const feed = new Snapshots()
   feed.update(frame)
   const before = feed.current!
   frame.tick++
   const delta = feed.update(frame)
-  const mask = 1 << frequent.indexOf('stats')
   const reject = (fields: object) => {
-    const stats = packField('stats', { ...tower.stats, ...fields })
-    assert.throws(() => expand(before, { ...delta, units: [[tower.id, mask, stats]] }), /Invalid unit/)
+    const stats = { ...tower.stats, ...fields }
+    const units = { ...delta.units, updated:[{id:tower.id, stats}] }
+    assert.throws(() => expand(before, { ...delta, units }), /Invalid unit/)
+    assert.throws(() => encodeReply({type:'delta',ack:0,delta:{...delta,units}}))
   }
   for (const haste of [-1, 0.25, '8', null, Number.MAX_SAFE_INTEGER + 1]) reject({ haste })
   for (const flatCdr of [-0.1, '0.5', undefined, null, Infinity]) reject({ flatCdr })
@@ -161,7 +161,9 @@ test('packed units and fogged scores preserve public stacks and drop expired cou
     assert.equal(next.roster[0].dualityAttacks, 4)
     assert.equal(next.roster[0].adaptiveStat, 'ad')
     assert.equal(first.roster[0].augmentStacks?.evil, 24)
-    assert.throws(() => expand(first, { ...delta, roster: [[u.id, 0, { augmentStacks: { evil: -1 } }]] }))
+    const field = first.units.some(v => v.id === u.id) ? 'units' : 'roster'
+    const updated = [{id:u.id, augmentStacks:{evil:-1}}]
+    assert.throws(() => expand(first, { ...delta, [field]: { ...delta[field], updated } }), /Invalid bridge stacks/)
   }
 })
 

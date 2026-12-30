@@ -2,7 +2,7 @@
 // and a local, previously recorded MP3. Never call a provider from this test.
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand } from '../src/net/protocol.ts'
 import { playTest } from './play-test.mjs'
 if (process.env.SITE || process.env.ROOM_SERVER) throw Error('Use a local host for the TV rehearsal')
 
@@ -10,7 +10,8 @@ await playTest(
   'tv-voice',
   async ({ page, site, ready, shot, tap }) => {
     const socket = new WebSocket(new URL('/ws', site).href.replace(/^http/, 'ws'))
-    const send = (type, fields = {}) => socket.send(JSON.stringify({ v: VERSION, type, ...fields }))
+    socket.binaryType = 'arraybuffer'
+    const send = (type, fields = {}) => socket.send(encodeCommand({ type, ...fields }))
     try {
       await once(socket, 'open')
       await page.addInitScript(() => {
@@ -77,7 +78,7 @@ await playTest(
         pick: { hero: 'frog', lane: 'mid', team: 0, spell: 'flash', name: '藍羽' },
       })
       const [message] = await received
-      assert.equal(JSON.parse(message.data).type, 'room')
+      assert.equal(decodeReply(message.data).type, 'room')
       send('start')
       await page.locator('[data-bc-delay="0"]').waitFor()
       await page.waitForFunction(() => window.probe.decoded > 0)

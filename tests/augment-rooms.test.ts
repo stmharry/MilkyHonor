@@ -5,7 +5,7 @@ import { WebSocket } from 'ws'
 import { createGameServer } from '../server/index.ts'
 import { Rooms, type Peer } from '../server/rooms.ts'
 import { validate } from '../server/validation.ts'
-import { decodeReply, expand, VERSION, type Command } from '../src/net/protocol.ts'
+import { decodeCommand, encodeCommand, decodeReply, expand, VERSION, type Command } from '../src/net/protocol.ts'
 import { deal } from '../src/sim/augments.ts'
 import { Game } from '../src/sim/game.ts'
 import { heroes } from '../src/sim/heroes.ts'
@@ -17,7 +17,7 @@ const seed = 51
 const redraw = { type: 'reroll', level: 3, roll: 0 } as const
 const choose = { type: 'augment', level: 3, slot: 1 } as const
 
-test('the room socket rejects v16 before creating an ARAM room and accepts v17', async (t) => {
+test('the room socket rejects v16 and v17 before creating an ARAM room and accepts v18', async (t) => {
   const host = createGameServer()
   t.after(() => host.close())
   host.server.listen(0, '127.0.0.1')
@@ -29,10 +29,12 @@ test('the room socket rejects v16 before creating an ARAM room and accepts v17',
   async function create(v: number) {
     const reply = once(ws, 'message', { signal: AbortSignal.timeout(4000) })
     ws.send(JSON.stringify({ type: 'create', mode: 'aram', pick, v }))
-    return decodeReply((await reply)[0].toString())
+    const [data, isBinary] = await reply
+    return decodeReply(isBinary ? data : data.toString())
   }
   assert.deepEqual(await create(16), { type: 'error', code: 'version' })
-  assert.equal(VERSION, 17)
+  assert.deepEqual(await create(17), { type: 'error', code: 'version' })
+  assert.equal(VERSION, 18)
   assert.equal((await create(VERSION)).type, 'room')
 })
 
@@ -64,7 +66,7 @@ class Client implements Peer {
     return 0
   }
   close() {}
-  send(data: string) {
+  send(data: string | Uint8Array) {
     const msg = decodeReply(data)
     if (msg.type === 'error') assert.fail(msg.code)
     if (msg.type === 'room' && msg.token) this.token = msg.token
@@ -82,7 +84,7 @@ function match() {
   let now = 0
   const rooms = new Rooms((options) => (game = new Game({ ...options, seed })))
   const send = (peer: Client, cmd: Command) => {
-    const packet = JSON.parse(JSON.stringify({ ...cmd, v: VERSION }))
+    const packet = decodeCommand(encodeCommand(cmd))
     assert(validate(packet, new Set()), JSON.stringify(cmd))
     assert.equal(rooms.handle(peer, packet, now), undefined)
   }

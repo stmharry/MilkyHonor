@@ -4,7 +4,7 @@ import { Resvg } from '@resvg/resvg-js'
 import jsQR from 'jsqr'
 import { setTimeout as pause } from 'node:timers/promises'
 import { playTest } from './play-test.mjs'
-import { decodeReply, expand } from '../src/net/protocol.ts'
+import { decodeCommand, decodeReply, expand, Opcode, VERSION } from '../src/net/protocol.ts'
 import { roomOrigin } from '../src/ui/lobby/origin.ts'
 
 const modes = process.env.MODE ? [process.env.MODE] : ['classic', 'duel']
@@ -23,13 +23,15 @@ async function stallFirstDraw(page) {
     await pause(27_000)
     await route.fulfill({ body: 'ready' })
   })
-  await page.evaluate(() => {
+  await page.evaluate(({ frame, version }) => {
     let armed = true
     window.WebSocket = class extends WebSocket {
       constructor(...args) {
         super(...args)
         this.addEventListener('message', e => {
-          if (!armed || JSON.parse(e.data).type !== 'frame') return
+          if (!armed || typeof e.data === 'string') return
+          const bytes = new Uint8Array(e.data)
+          if (bytes[0] !== frame || bytes[1] !== version) return
           armed = false
           setTimeout(() => {
             const request = new XMLHttpRequest()
@@ -39,7 +41,7 @@ async function stallFirstDraw(page) {
         })
       }
     }
-  })
+  }, { frame: Opcode.frame, version: VERSION })
   return () => assert.equal(stalls, 1)
 }
 function frames(page) {
@@ -47,11 +49,11 @@ function frames(page) {
   page.on('websocket', (ws) => {
     info.connections++
     ws.on('framesent', ({ payload }) => {
-      const message = JSON.parse(payload.toString())
+      const message = decodeCommand(payload)
       if (message.type === 'loaded') info.loadedAt = performance.now()
     })
     ws.on('framereceived', ({ payload }) => {
-      const r = decodeReply(payload.toString())
+      const r = decodeReply(payload)
       if (r.type === 'frame') {
         info.id = r.id
         info.world = r.frame

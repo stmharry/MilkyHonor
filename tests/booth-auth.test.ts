@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { CommentarySpeech } from '../src/broadcast/speech.ts'
-import { VERSION } from '../src/net/protocol.ts'
+import { decodeCommand, encodeReply, VERSION, type Reply } from '../src/net/protocol.ts'
 import { Watch } from '../src/net/watch.ts'
 
 const first = 'Az_-'.repeat(8)
 const second = '0bZ9'.repeat(8)
-const subscription = { type: 'watch', delay: 0, auto: true }
+const subscription = { type: 'watch', delay: 0, auto: true } as const
 
 function booth(t: TestContext) {
   t.mock.timers.enable({ apis: ['setTimeout'] })
@@ -15,15 +15,15 @@ function booth(t: TestContext) {
     constructor() {
       socket = this
     }
-    onmessage!: (event: { data: string }) => void
+    onmessage!: (event: { data: string | Uint8Array }) => void
     onclose!: () => void
     onopen!: () => void
-    send(data: string) {
-      assert.deepEqual(JSON.parse(data), { v: VERSION, type: 'spectate', delay: 0 })
+    send(data: string | Uint8Array) {
+      assert.deepEqual(decodeCommand(data), { v: VERSION, type: 'spectate', delay: 0 })
     }
     close() {}
-    receive(reply: unknown) {
-      this.onmessage({ data: JSON.stringify(reply) })
+    receive(reply: Reply) {
+      this.onmessage({ data: encodeReply(reply) })
     }
   }
   const original = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket')
@@ -90,7 +90,7 @@ test('TV keeps finishing calls authorized until reconnect and ignores stale sock
   t.mock.timers.tick(500)
   socket().onopen()
   socket().receive({ type: 'hello', ttsToken: second })
-  stale({ data: JSON.stringify({ type: 'hello', ttsToken: first }) })
+  stale({ data: encodeReply({ type: 'hello', ttsToken: first }) })
   check(second)
   socket().onclose()
   t.mock.timers.tick(1000)
@@ -109,7 +109,8 @@ test('a new host, a legacy hello or an invalid token sends no authorization head
   check(null)
   for (const ttsToken of [undefined, [first], first.slice(1), first + 'a', first.slice(1) + '+']) {
     socket().receive({ type: 'hello', ttsToken: second })
-    socket().receive({ type: 'hello', ttsToken })
+    // Deliberately bypass the typed encoder for malformed greetings.
+    socket().onmessage({ data: JSON.stringify({ type: 'hello', ttsToken }) })
     check(null)
   }
   dispose()

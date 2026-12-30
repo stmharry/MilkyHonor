@@ -35,7 +35,7 @@ class Player implements Peer {
     return 0
   }
   close() {}
-  send(data: string) {
+  send(data: string | Uint8Array) {
     const msg = decodeReply(data)
     this.packets.push(msg)
     if (msg.type === 'room') {
@@ -139,7 +139,7 @@ test('a replacement pick clears removed slots for the lobby, TV and match', () =
   assert.deepEqual(copyLook(options[0].players[0]), {})
 })
 
-test('v17 validates ARAM IDs and rejects client control of the deck or slot', () => {
+test('v18 validates ARAM IDs and rejects client control of the deck or slot', () => {
   const valid = (cmd: object) => validate({ v: VERSION, ...cmd }, new Set(['knife']))
   const roll = { type: 'aram', current: 'frog' }
   assert(valid({ type: 'create', mode: 'aram', pick }))

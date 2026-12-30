@@ -59,7 +59,7 @@ function input(i:unknown,items:ReadonlySet<string>):i is Input {
   return i.action === undefined || action(i.action,items)
 }
 
-// Only JSON.parse results enter here. Reject unknown fields at every depth
+// Both JSON controls and decoded binary commands enter here. Reject unknown fields at every depth
 // so adding a future engine option cannot grant it to network callers.
 export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v:number} {
   if (!record(v) || v.v !== VERSION) return false

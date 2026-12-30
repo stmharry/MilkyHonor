@@ -1,8 +1,17 @@
-import type { Frame, Unit } from '../src/sim/types.ts'
-import { unitColumns, frequent, packField, packUnit, type Change, type Delta } from '../src/net/protocol.ts'
+import type { Frame, GameEvent, Score, Shot, Unit } from '../src/sim/types.ts'
+import { unit } from '../src/sim/units.ts'
+import { fields } from '../src/net/binary-units.ts'
+import {
+  scoreFields,
+  type Changes,
+  type Delta,
+  type Spawn,
+  type UnitChanges,
+  type UnitPatch,
+} from '../src/net/delta.ts'
+import { activeEvent, advanceShot, advanceUnit, angle, facing, millis, type Clock } from '../src/net/projection.ts'
 
 type Fields = Record<string, unknown>
-const bits = new Map<string, number>(frequent.map((key, i) => [key, 1 << i]))
 
 // Game.view retains mutable engine references. Copy each changed branch into
 // detached storage once, then share it across the player baseline and tape.
@@ -11,17 +20,13 @@ function snapshot(value: unknown, old: unknown, key: string): unknown {
   if (value === old) return old
   if (typeof value === 'number') {
     if (Number.isInteger(value)) return value || 0
-    const scale =
-      key === 'x' || key === 'z' || key.endsWith('Cd') || key === 'cd'
-        ? 100
-        : key === 'hp' || key === 'mp' || key === 'shield' || key === 'gold'
-          ? 10
-          : 1000
+    const scale = key === 'x' || key === 'z' ? 100 : key === 'max' ? 10 : 1000
     const n = Math.round(value * scale) / scale || 0
     // A sliver of actual health cannot look like a death to the renderer.
-    return key === 'hp' && value > 0 && n === 0 ? 0.1 : n
+    return key === 'hp' && value > 0 && n < 0.1 ? 0.1 : n
   }
   if (value === null || typeof value !== 'object') return value
+  if (key === 'dir') return facing(angle(value as Unit['dir']))
   if (Array.isArray(value)) {
     const prev = Array.isArray(old) ? old : undefined
     let out: unknown[] | undefined
@@ -36,7 +41,7 @@ function snapshot(value: unknown, old: unknown, key: string): unknown {
   const prev = old as Fields | undefined
   let out: Fields | undefined
   for (const k in source) {
-    const v = snapshot(source[k], prev?.[k], k)
+    const v = snapshot(source[k], prev?.[k], key === 'stats' && (k === 'hp' || k === 'mp') ? 'max' : k)
     if (v !== prev?.[k]) {
       out ??= { ...prev }
       if (v === undefined) delete out[k]
@@ -54,122 +59,223 @@ function snapshot(value: unknown, old: unknown, key: string): unknown {
   return out ?? prev ?? {}
 }
 
-function patch<T extends { id: number }>(row: T, mask: number, extra?: Fields): Change<T> {
-  const values: [number, number, ...unknown[]] = [row.id, mask]
-  for (let m = mask; m; m &= m - 1) {
-    const key = frequent[31 - Math.clz32(m & -m)]
-    values.push(packField(key, (row as Fields)[key]))
-  }
-  if (extra) values.push(extra)
-  return values
+function counters(before: Unit['state'], next: Unit['state']) {
+  const edits: Record<string, number | null> = {}
+  for (const key in next) if (before[key] !== next[key]) edits[key] = next[key]
+  for (const key in before) if (!Object.hasOwn(next, key)) edits[key] = null
+  return edits
 }
 
-// The wire layout covers every Unit member. Compare each column once instead
-// of walking the entire record four times to discover changes and deletions.
-// No live object enters history, even when a nested branch changed in place.
-function updateUnit<T extends { id: number }>(live: T, before: T, changes: Change<T>[]): T {
-  const source = live as Fields
-  const previous = before as Fields
+function scores(before: Score, next: Score) {
+  const changed: Partial<Score> = {}
+  for (const k of scoreFields) if (before[k] !== next[k]) changed[k] = next[k] ?? 0
+  return changed
+}
+
+// Compare against the exact value the receiver will have at this tick.
+// Including the projections in history makes any full snapshot a valid base.
+function updateUnit(live: Unit, before: Unit, from: Clock, to: Clock, changes: UnitPatch[], hidden = false): Unit {
+  const predicted = advanceUnit(before, from, to, hidden)
+  const wave =
+    live.kind === 'melee' ||
+    live.kind === 'ranged' ||
+    live.kind === 'siege' ||
+    live.kind === 'super' ||
+    live.kind === 'vanguard'
+  const tolerance = wave || live.team === 2 ? 0.14 : 0.027
+  const coast =
+    (live.moving || wave || live.team === 2) &&
+    live.moving === before.moving &&
+    live.target === before.target &&
+    live.state.node === before.state.node &&
+    (live.x - predicted.x) ** 2 + (live.z - predicted.z) ** 2 <= tolerance * tolerance
+  const passive =
+    to.tick % 20 &&
+    live.lastHitAt === before.lastHitAt &&
+    live.lastCastAt === before.lastCastAt &&
+    millis(live.score.taken) === before.score.taken &&
+    millis(live.score.healed) === before.score.healed
+  let patch: UnitPatch | undefined
   let next: Fields | undefined
-  let mask = 0
-  let extra: Fields | undefined
-  let replace = false
-  for (const key of unitColumns) {
-    const old = previous[key]
-    const current = source[key]
+  for (const key of fields) {
+    const current = live[key],
+      old = predicted[key]
     if (current === old) continue
+    if ((key === 'x' || key === 'z') && coast) continue
+    if (
+      passive &&
+      (key === 'hp' || key === 'mp') &&
+      live[key] > 0 &&
+      live[key] < live.stats[key] &&
+      Math.abs(live[key] - predicted[key]) < 0.02
+    )
+      continue
+    if (key === 'dir' && wave && coast && live.dir.x * before.dir.x + live.dir.z * before.dir.z > 0.999) continue
     const value = snapshot(current, old, key)
     if (value === old) continue
-    next ??= { ...previous }
-    if (value === undefined) {
-      delete next[key]
-      replace = true
-    } else {
-      next[key] = value
-      const bit = bits.get(key)
-      if (bit) mask |= bit
-      else (extra ??= {})[key] = value
-    }
+    next ??= predicted === before ? { ...predicted } : (predicted as unknown as Fields)
+    patch ??= { id: live.id }
+    if (value === undefined) delete next[key]
+    else next[key] = value
+    if (key === 'score') patch.score = scores(old as Score, value as Score)
+    else if (key === 'state') patch.state = counters(old as Unit['state'], value as Unit['state'])
+    else (patch as Fields)[key] = value ?? null
   }
-  const row = (next ?? before) as T
-  changes.push(!next ? row.id : replace ? packUnit(row as unknown as Unit) : patch(row, mask, extra))
-  return row
+  if (patch) changes.push(patch)
+  return next ? (next as unknown as Unit) : predicted
 }
 
-function delta<T extends { id: number }>(row: T, before: T | undefined, unit: boolean): Change<T> {
-  if (row === before) return row.id
-  if (!before) return unit ? packUnit(row as unknown as Unit) : row
-  for (const key in before) if (!Object.hasOwn(row, key)) return row
-  let mask = 0
-  let extra: Fields | undefined
-  for (const key in row)
-    if (row[key] !== before[key]) {
-      const bit = bits.get(key)
-      if (bit) mask |= bit
-      else (extra ??= {})[key] = row[key]
-    }
-  return patch(row, mask, extra)
+// Build detached rows with the same property layout as the decoder. This
+// avoids dictionary-mode objects when projecting a large wave on each tick.
+function initial(live: Unit): Unit {
+  return snapshot(live, unit(live.id, live.kind, live.team, { x: 0, z: 0 }), '') as Unit
 }
 
-class Rows<T extends { id: number }> {
-  latest = new Map<number, T>()
-  rows: T[] = []
-  update(source: T[], unit = false, visible?: Map<number, T>): Change<T>[] {
-    const changes: Change<T>[] = []
-    const next = new Map<number, T>()
-    this.rows = []
-    for (const live of source) {
-      const shared = visible?.get(live.id)
-      if (shared) {
-        // Store only hidden heroes as roster history. Re-entering fog must
-        // replace the row, even if nothing else in the scoreboard changed.
-        this.rows.push(shared)
-        changes.push(live.id)
-        continue
-      }
-      const before = this.latest.get(live.id)
-      const row = unit && before ? updateUnit(live, before, changes) : (snapshot(live, before, '') as T)
-      next.set(row.id, row)
-      this.rows.push(row)
-      if (!unit || !before) changes.push(delta(row, before, unit))
-    }
-    this.latest = next
-    return changes
+function unitChanges(): UnitChanges {
+  return { added: [], removed: [], updated: [] }
+}
+function changes<T>(): Changes<T> {
+  return { added: [], removed: [] }
+}
+
+// Game arrays keep insertion order for surviving rows. Revealed actors may
+// need to regain a former slot, even when several neighbors disappeared.
+function order<T extends { id: number }>(rows: T[], diff: Changes<{ id: number }>) {
+  const additions = diff.added
+  if (!additions.length) return
+  const first = rows.length - additions.length
+  if (rows[first].id === additions[0].id) return
+  const slots: number[] = []
+  for (let i = 0; i < rows.length && slots.length < additions.length; i++) {
+    if (rows[i].id === additions[slots.length].id) slots.push(i)
   }
+  diff.at = slots
+}
+
+function scenery<T extends { id: number }>(source: T[], previous: T[] | undefined, diff: Changes<T>): T[] {
+  if (!source.length && !previous?.length) return previous ?? []
+  const rows = source.map((live) => {
+    const old = previous?.find((row) => row.id === live.id)
+    const row = snapshot(live, old, '') as T
+    if (row !== old) {
+      if (old) diff.removed.push(old.id)
+      diff.added.push(row)
+    }
+    return row
+  })
+  if (previous) for (const old of previous) if (!source.some((v) => v.id === old.id)) diff.removed.push(old.id)
+  order(rows, diff)
+  return rows
+}
+
+function projectiles(
+  frame: Frame,
+  previous: Frame | undefined,
+  visible: Map<number, Unit>,
+  diff: Changes<Spawn>,
+): Shot[] {
+  const before = previous?.shots
+  if (!frame.shots.length && !before?.length) return before ?? []
+  const rows = frame.shots.map((live) => {
+    const old = before?.find((row) => row.id === live.id)
+    // On conceal/reveal replace the entire targeting record, including end.
+    if (old?.target === live.target) return advanceShot(old, visible.get(old.target), frame.time - previous!.time)
+    if (old) diff.removed.push(old.id)
+    const shot = snapshot(live, undefined, '') as Shot
+    diff.added.push({ ...shot, spawnTime: frame.time })
+    return shot
+  })
+  if (before) for (const s of before) if (!frame.shots.some((v) => v.id === s.id)) diff.removed.push(s.id)
+  order(rows, diff)
+  return rows
+}
+
+// Event IDs are monotonic. Normal expiry costs no bytes. A loss of sight
+// retires a cue early, including a previously visible endpoint. A sticker
+// has no coordinates and can appear again when its anchor is revealed.
+function cues(frame: Frame, previous: Frame | undefined, d: Delta) {
+  const old = previous?.events ?? []
+  const next: GameEvent[] = []
+  let i = 0
+  function retire(e: GameEvent) {
+    if (activeEvent(e, d.time)) d.forget.push(e.id)
+  }
+  for (const e of frame.events) {
+    while (i < old.length && old[i].id < e.id) retire(old[i++])
+    if (old[i]?.id === e.id) {
+      const row = old[i++]
+      if (row.target !== e.target || (row.to && !e.to) || (e.x === -1 && row.x !== -1)) retire(row)
+      else if (activeEvent(row, d.time)) next.push(row)
+    } else if (!previous || e.type === 'sticker' || e.time >= previous.time) {
+      const row = snapshot(e, undefined, '') as GameEvent
+      d.events.push(row)
+      next.push(row)
+    }
+  }
+  while (i < old.length) retire(old[i++])
+  return next
 }
 
 export class Snapshots {
   current?: Frame
-  private units = new Rows<Unit>()
-  private roster = new Rows<Unit>()
-  private walls = new Rows<Frame['walls'][number]>()
-  private zones = new Rows<Frame['zones'][number]>()
-  private shots = new Rows<Frame['shots'][number]>()
-  private events = new Rows<Frame['events'][number]>()
+  private visible = new Map<number, Unit>()
+  private hidden = new Map<number, Unit>()
 
   update(frame: Frame): Delta {
-    const base = this.current?.tick ?? -1
-    const { units, roster, walls, zones, shots, events, ...meta } = frame
-    const common = snapshot(meta, undefined, '') as typeof meta
-    const patch = {
-      ...common,
-      base,
-      units: this.units.update(units, true),
-      roster: this.roster.update(roster, true, this.units.latest),
-      walls: this.walls.update(walls),
-      zones: this.zones.update(zones),
-      shots: this.shots.update(shots),
-      events: this.events.update(events),
+    const previous = this.current
+    const clock = { tick: frame.tick, time: millis(frame.time), mode: frame.mode, winner: frame.winner }
+    const d: Delta = {
+      ...clock,
+      base: previous?.tick ?? -1,
+      units: unitChanges(),
+      roster: unitChanges(),
+      shots: changes(),
+      walls: changes(),
+      zones: changes(),
+      events: [],
+      forget: [],
+    }
+    const visible = new Map<number, Unit>(),
+      hidden = new Map<number, Unit>()
+    const units = frame.units.map((live) => {
+      const old = this.visible.get(live.id)
+      const row = old ? updateUnit(live, old, previous!, clock, d.units.updated) : initial(live)
+      if (!old) d.units.added.push(row)
+      visible.set(row.id, row)
+      return row
+    })
+    for (const id of this.visible.keys()) if (!visible.has(id)) d.units.removed.push(id)
+    order(units, d.units)
+    const roster = frame.roster.map((live) => {
+      const actor = visible.get(live.id)
+      if (actor) return actor
+      const old = this.hidden.get(live.id)
+      const row = old ? updateUnit(live, old, previous!, clock, d.roster.updated, true) : initial(live)
+      if (!old) d.roster.added.push(row)
+      hidden.set(live.id, row)
+      return row
+    })
+    const changed: Partial<Pick<Frame, 'kills' | 'runes' | 'tyrant' | 'vanguard'>> = d
+    const meta = <K extends keyof typeof changed>(key: K): Frame[K] => {
+      const value = snapshot(frame[key], previous?.[key], key) as Frame[K]
+      if (value !== previous?.[key]) changed[key] = value
+      return value
     }
     this.current = {
-      ...common,
-      units: this.units.rows,
-      roster: this.roster.rows,
-      walls: this.walls.rows,
-      zones: this.zones.rows,
-      shots: this.shots.rows,
-      events: this.events.rows,
+      ...clock,
+      units,
+      roster,
+      kills: meta('kills'),
+      runes: meta('runes'),
+      vanguard: meta('vanguard'),
+      tyrant: meta('tyrant'),
+      events: cues(frame, previous, d),
+      shots: projectiles(frame, previous, this.visible, d.shots),
+      walls: scenery(frame.walls, previous?.walls, d.walls),
+      zones: scenery(frame.zones, previous?.zones, d.zones),
     }
-    return patch
+    this.visible = visible
+    this.hidden = hidden
+    return d
   }
 }

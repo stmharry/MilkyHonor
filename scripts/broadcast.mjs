@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
-import { VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand } from '../src/net/protocol.ts'
 import { playTest } from './play-test.mjs'
 
 // Run the actual WebSocket host and production app through a full game. A real
@@ -18,14 +18,15 @@ await playTest(
   async ({ page, site, context, tap, shot, ready, resize }) => {
     const url = custom || new URL('/ws', site).href.replace(/^http/, 'ws')
     const host = new WebSocket(url)
+    host.binaryType = 'arraybuffer'
     const messages = []
     let cast = false
     let elapsed = 0,
       firstFrame = 0,
       start = 0
-    const send = (type, args = {}) => host.send(JSON.stringify({ v: VERSION, type, ...args }))
+    const send = (type, args = {}) => host.send(encodeCommand({ type, ...args }))
     host.onmessage = (e) => {
-      const m = JSON.parse(e.data)
+      const m = decodeReply(e.data)
       if (m.type === 'frame') elapsed = m.frame.time
       else if (m.type === 'delta') elapsed = m.delta.time
       else messages.push(m)
@@ -36,7 +37,7 @@ await playTest(
     }
     page.on('websocket', (socket) =>
       socket.on('framereceived', ({ payload }) => {
-        const m = JSON.parse(payload.toString())
+        const m = decodeReply(payload)
         if (m.type === 'broadcast' && !firstFrame) firstFrame = Date.now()
       }),
     )

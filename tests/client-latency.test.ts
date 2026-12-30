@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
+import { Snapshots } from '../server/snapshots.ts'
 import { Client } from '../src/net/client.ts'
-import { encodeReply, type Command, type Reply } from '../src/net/protocol.ts'
+import { decodeCommand, encodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
 import { OnlineSession } from '../src/net/session.ts'
 import { arenas } from '../src/sim/maps.ts'
 import type { Frame, PickConfig } from '../src/sim/types.ts'
@@ -33,7 +34,7 @@ function fixture(t: TestContext, ack = 0) {
     bufferedAmount = 0
     sent: Command[] = []
     onopen?: () => void
-    onmessage?: (event: { data: string }) => void
+    onmessage?: (event: { data: string | Uint8Array }) => void
     onclose?: (event: { code: number }) => void
     constructor() { sockets.push(this) }
     open() {
@@ -44,9 +45,11 @@ function fixture(t: TestContext, ack = 0) {
       this.readyState = 3
       this.onclose?.({ code })
     }
-    send(data: string) {
+    send(data: string | Uint8Array) {
       assert.equal(this.readyState, Socket.OPEN)
-      this.sent.push(JSON.parse(data))
+      const { v, ...command } = decodeCommand(data)
+      assert.equal(v, VERSION)
+      this.sent.push(command)
     }
     receive(reply: Reply, readMs = 0) {
       const data = encodeReply(reply)
@@ -68,7 +71,9 @@ function fixture(t: TestContext, ack = 0) {
       this.receive({ type: 'frame', id: 1, frame: frame(tick), ack })
     }
     delta(tick: number, ack: number, readMs = 0) {
-      this.receive({ type: 'delta', ack, delta: { ...frame(tick), base: tick - 1, units: [1], roster: [1] } }, readMs)
+      const snapshots = new Snapshots()
+      snapshots.update(frame(tick - 1))
+      this.receive({ type: 'delta', ack, delta: snapshots.update(frame(tick)) }, readMs)
     }
   }
   const original = globalThis.WebSocket
@@ -122,7 +127,10 @@ test('sampling follows socket writes and excludes time waiting for coalesced sti
   session.input(move)
   for (let tick = 1; tick <= 40; tick++) {
     if (tick > 1) {
-      for (let i = 0; i < 4; i++) session.input(move)
+      for (let i = 1; i <= 4; i++) {
+        const angle = (tick % 2 ? 4 - i : i) * .03
+        session.input({ move: { x: Math.cos(angle), z: Math.sin(angle) } })
+      }
       elapse(20)
       session.advance(0.05)
     }
@@ -162,12 +170,12 @@ test('the live session switches between 16 and 22 ms holds without reordering a 
   const { ws, session, elapse, frame } = steadyStream(t)
   const sent = () => ws.sent.filter(c => c.type === 'input').map(c => c.seq)
   session.input(move)
-  session.input({ move: { x: 1, z: 0.05 } })
+  session.input({ move: { x: Math.cos(.05), z: Math.sin(.05) } })
   session.advance(0.015)
   assert.deepEqual(sent(), [1])
   session.advance(0.001)
   assert.deepEqual(sent(), [1, 2])
-  session.input({ move: { x: 1, z: 0.1 } })
+  session.input({ move: { x: Math.cos(.1), z: Math.sin(.1) } })
   elapse(100)
   ws.receive({ type: 'frame', id: 1, frame: frame(202), ack: 2 })
   session.advance(0.017)

@@ -7,7 +7,7 @@ import { WebSocket } from 'ws'
 import { arenas } from '../src/sim/maps.ts'
 import { dist } from '../src/sim/math.ts'
 import { FOUNTAIN_RADIUS, openingGate } from '../src/sim/rules.ts'
-import { VERSION, decodeReply, expand } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand, expand } from '../src/net/protocol.ts'
 
 const host = process.env.SITE ? undefined : (await import('../dist-server/server.mjs')).createGameServer()
 const sockets = []
@@ -38,12 +38,12 @@ try {
       ws,
       ticks,
       send: (type, payload = {}) =>
-        ws.send(JSON.stringify({ type, v: VERSION, seq: type === 'input' ? ++seq : undefined, ...payload })),
+        ws.send(encodeCommand({ type, seq: type === 'input' ? ++seq : undefined, ...payload })),
     }
     ws.on('error', (e) => errors.push(e))
-    ws.on('message', (bytes) => {
+    ws.on('message', (bytes, isBinary) => {
       try {
-        const msg = decodeReply(bytes.toString())
+        const msg = decodeReply(isBinary ? bytes : bytes.toString())
         if (msg.type === 'error') throw Error('Server replied ' + msg.code)
         if (msg.type === 'room') {
           assert(!viewer)
@@ -303,7 +303,7 @@ try {
 } finally {
   for (const ws of [...sockets].reverse())
     if (ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'leave', v: VERSION }))
+      ws.send(encodeCommand({ type: 'leave' }))
       ws.close()
     }
   await host?.close()

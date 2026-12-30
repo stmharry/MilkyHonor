@@ -5,7 +5,8 @@ import { extname, resolve, sep } from 'node:path'
 import { pipeline } from 'node:stream'
 import { WebSocket, WebSocketServer } from 'ws'
 import { projectSite } from '../src/account-types.ts'
-import { VERSION, type Failure } from '../src/net/protocol.ts'
+import { VersionMismatch } from '../src/net/binary.ts'
+import { decodeCommand, type Failure } from '../src/net/protocol.ts'
 import { isPremium } from '../src/meta/cosmetics.ts'
 import { isQueueCommand } from '../src/net/queue-types.ts'
 import { readBuild } from '../src/build.ts'
@@ -464,14 +465,13 @@ export function createHost(
         if (ws.readyState !== WebSocket.OPEN) return
         const at = performance.now()
         if (!messages.take(at)) return fail('rate')
-        if (binary) return fail('invalid')
+        if (binary && !(data instanceof Uint8Array)) return fail('invalid')
         let packet
         try {
-          packet = JSON.parse(data.toString())
-        } catch {
-          return fail('invalid')
+          packet = decodeCommand(binary ? data as Uint8Array : data.toString())
+        } catch (error) {
+          return fail(error instanceof VersionMismatch ? 'version' : 'invalid')
         }
-        if (packet?.v !== VERSION) return fail('version')
         if (!validate(packet, items)) return fail('invalid')
         if (packet.type === 'ping') {
           if (!probes.take(at)) return fail('rate')

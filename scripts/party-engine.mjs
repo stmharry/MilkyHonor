@@ -56,7 +56,7 @@ function watchSeat(page) {
   page.on('websocket', (socket) => {
     s.sockets++
     socket.on('framereceived', ({ payload }) => {
-      const msg = decodeReply(payload.toString())
+      const msg = decodeReply(payload)
       switch (msg.type) {
         case 'room':
           s.room = msg.room
@@ -69,11 +69,13 @@ function watchSeat(page) {
           s.issues.push(msg.code)
           break
         case 'frame':
+          s.ack = msg.ack
           s.id = msg.id
           s.frame = msg.frame
           s.rounds.push([msg.ack, msg.frame.tick])
           break
         case 'delta':
+          s.ack = msg.ack
           s.frame = expand(s.frame, msg.delta)
           break
       }

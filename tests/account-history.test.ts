@@ -10,7 +10,7 @@ import { Rooms, type Peer } from '../server/rooms.ts'
 import { validate } from '../server/validation.ts'
 import type { SavedMatch } from '../src/broadcast/history.ts'
 import { isPartyBoard, isSavedMatch } from '../src/broadcast/history-valid.ts'
-import { VERSION } from '../src/net/protocol.ts'
+import { VERSION, decodeReply } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 
 const alice = 'a'.repeat(24)
@@ -40,7 +40,7 @@ test('a round credits the verified starting peer even after a resume or disconne
   const packets: string[] = []
   const peer = (accountId?: string): Peer => ({
     accountId,
-    send: (data) => packets.push(data),
+    send: (data) => packets.push(typeof data === 'string' ? data : JSON.stringify(decodeReply(data)) + Buffer.from(data).toString()),
     close() {},
     buffered: () => 0,
   })

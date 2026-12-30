@@ -9,8 +9,9 @@ import type { Ranked } from '../src/progression.ts'
 class Player implements Peer {
   messages: QueueReply[] = []
   constructor(public accountId?: string) {}
-  send(data: string) {
-    this.messages.push(JSON.parse(data))
+  send(data: string | Uint8Array) {
+    assert.equal(typeof data, 'string')
+    this.messages.push(JSON.parse(data as string))
   }
   buffered() {
     return 0

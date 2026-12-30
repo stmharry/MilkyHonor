@@ -16,8 +16,9 @@ class Player implements Peer {
     public accountId?: string,
     public guestKey?: string,
   ) {}
-  send(data: string) {
-    this.messages.push(JSON.parse(data))
+  send(data: string | Uint8Array) {
+    assert.equal(typeof data, 'string')
+    this.messages.push(JSON.parse(data as string))
   }
   buffered() {
     return 0

@@ -151,7 +151,7 @@ test('a signal flushes a held turn before it and can never replace the release',
   const seqs: number[] = []
   const turns = new TurnStream((_, n) => seqs.push(n))
   turns.input({ move: { x: 1, z: 0 } }, 1, 1)
-  turns.input({ move: { x: 1, z: 0.01 } }, 2, 1.001)
+  turns.input({ move: { x: Math.cos(.01), z: Math.sin(.01) } }, 2, 1.001)
   assert.deepEqual(seqs, [1])
   turns.input({ signal: { id: 'gather' } }, 3, 1.002)
   turns.input({ move: { x: 0, z: 0 } }, 4, 1.003)

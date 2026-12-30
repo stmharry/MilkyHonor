@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import {WebSocket} from 'ws'
 import {createHost,allowedOrigin} from '../server/http.ts'
 import {Rooms, type Peer} from '../server/rooms.ts'
-import {VERSION, type Reply} from '../src/net/protocol.ts'
+import {VERSION, decodeReply, encodeCommand, type Reply} from '../src/net/protocol.ts'
 import type {PickConfig} from '../src/sim/types.ts'
 
 const pick:PickConfig={name:'豆花',team:0,hero:'frog',lane:'mid',spell:'flash',runes:['force','force','guard'],build:['cup']}
@@ -26,7 +26,7 @@ async function listen(t:TestContext,dist='.') {
 async function connect(host:string,origin?:string) {
   const ws=new WebSocket('ws://'+host+'/ws',{origin})
   const queue:Reply[]=[]
-  ws.on('message',data=>queue.push(JSON.parse(data.toString())))
+  ws.on('message',(data:Buffer,isBinary)=>queue.push(decodeReply(isBinary ? data : data.toString())))
   await once(ws,'open')
   async function next<T extends Reply['type']>(type:T) {
     if (!queue.length) await once(ws,'message',{signal:AbortSignal.timeout(2500)})
@@ -178,6 +178,9 @@ test('JSON validation denies client authority, malformed loadouts and flood traf
     await a.error('invalid')
   }
   const b=await connect(host)
+  const text=await connect(host)
+  text.send('input',{seq:1,input:{move:{x:1,z:0}}})
+  await text.error('invalid')
   for (const input of [{move:{x:2,z:0}},{go:{x:0,z:'0'}},{winner:1},{action:{type:'skill',slot:3}},
     {action:{type:'buy',item:'__proto__'}},{action:{type:'attack',damage:9999}},{action:{type:'sell',index:-1}}]) {
     b.send('input',{seq:1,input})
@@ -207,7 +210,7 @@ test('well-formed stale ARAM swaps are rejected without disconnecting the player
     a.send('aram', { current: stale })
     await a.error('invalid')
   }
-  a.send('ping', { nonce: 42 })
+  a.ws.send(encodeCommand({ type: 'ping', nonce: 42 }))
   assert.equal((await a.next('pong')).nonce, 42)
 })
 
@@ -276,7 +279,7 @@ test('lobby seats, bans, private credentials, host migration, resume and explici
 test('disconnected lobby reservations expire and free the room',()=>{
   const rooms=new Rooms(noMatch)
   let response!:Extract<Reply,{type:'room'}>
-  const peer:Peer={send:data=>response=JSON.parse(data),buffered:()=>0,close:()=>{}}
+  const peer:Peer={send:data=>response=decodeReply(data) as typeof response,buffered:()=>0,close:()=>{}}
   rooms.handle(peer,{type:'create',mode:'classic',pick},0)
   const code=response.room.code, token=response.token!
   rooms.disconnect(peer,1000)
@@ -345,4 +348,47 @@ test('LAN compresses immutable JS and CSS, preserving Range, HEAD and explicit e
     await writeFile(join(dir,path),file+'changed')
     assert.equal(await (await fetch(url,{headers:{'If-None-Match':tag}})).text(),file+'changed')
   }
+})
+
+test('binary gameplay obeys the same version, schema and violation budgets on real WebSockets',async t=>{
+  const endpoint=await listen(t)
+  const a=await connect(endpoint)
+  a.send('create',{mode:'duel',pick})
+  await a.next('room')
+  const ping=encodeCommand({type:'ping',nonce:32})
+  const stale=ping.slice()
+  stale[1]=VERSION-1
+  a.ws.send(stale)
+  await a.error('version')
+  for(const malformed of [
+    Uint8Array.of(255,VERSION),
+    Uint8Array.of(2,VERSION,128,0),
+    Uint8Array.of(1,VERSION,1,4,255),
+    Uint8Array.of(1,VERSION,1,1,128,0),
+    Uint8Array.of(1,VERSION,1,2,0xff,0x7f,0,0),
+    ping.subarray(0,2),
+    encodeCommand({type:'input',seq:1,input:{action:{type:'buy',item:'knife'}}}),
+  ]) {
+    a.ws.send(malformed)
+    await a.error('invalid')
+  }
+  a.ws.send(ping)
+  assert.equal((await a.next('pong')).nonce,32)
+  const b=await connect(endpoint)
+  const closed=once(b.ws,'close',{signal:AbortSignal.timeout(2500)})
+  for(let i=0;i<10;i++) b.ws.send(Uint8Array.of(1,VERSION,128))
+  await closed
+  const c=await connect(endpoint)
+  const oversized=once(c.ws,'close',{signal:AbortSignal.timeout(2500)})
+  c.ws.send(new Uint8Array(4097))
+  assert.equal((await oversized)[0],1009)
+  const d=await connect(endpoint)
+  d.send('create',{mode:'duel',pick})
+  await d.next('room')
+  for(let i=0;i<3;i++) {
+    d.ws.send(ping)
+    assert.equal((await d.next('pong')).nonce,32)
+  }
+  d.ws.send(ping)
+  await d.error('rate')
 })

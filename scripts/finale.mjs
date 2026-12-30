@@ -9,7 +9,7 @@ import { checkLoops } from './result-loop.mjs'
 import { joyCon } from './pad-fixture.mjs'
 import { openingGate } from '../src/sim/rules.ts'
 import { Game } from '../src/sim/game.ts'
-import { encodeReply } from '../src/net/protocol.ts'
+import { decodeCommand, encodeReply } from '../src/net/protocol.ts'
 
 if (process.env.SITE) throw Error('Local browser fixture only')
 const bundle = await build({
@@ -161,11 +161,11 @@ async function onlineWin(p, site, ready, shot) {
   const room = { code, mode, phase: 'match', banned: [], host: key, members: [member] }
   const game = new Game({ mode, players: [member], seed: 42 })
   while (game.world.time < openingGate(mode)) game.step()
-  const packet = () => encodeReply({ type: 'frame', id: game.players[0], ack: 0, frame: game.view(member.team) })
+  const packet = () => Buffer.from(encodeReply({ type: 'frame', id: game.players[0], ack: 0, frame: game.view(member.team) }))
   let connection
   await p.routeWebSocket('**/ws', (ws) => {
     ws.onMessage((payload) => {
-      const request = JSON.parse(payload)
+      const request = decodeCommand(payload)
       if (request.type !== 'join') return
       assert.equal(request.code, code)
       connection = ws
@@ -238,10 +238,10 @@ await playTest('finale', async ({ page, site, b, watch, ready, shot }) => {
       const world = g.world
       const timeline = { gold: [{ time: 0, blue: 2000, red: 2000 }], events: [] }
       while (world.time < openingGate(world.mode) + 1.5) g.step()
-      const packet = () => encodeReply({ type: 'broadcast', code, frame: world, timeline })
+      const packet = () => Buffer.from(encodeReply({ type: 'broadcast', code, frame: world, timeline }))
       await p.routeWebSocket('**/ws', (ws) => {
         ws.onMessage((payload) => {
-          const request = JSON.parse(payload)
+          const request = decodeCommand(payload)
           assert.equal(request.type, 'spectate')
           assert.equal(request.delay, 0, 'the default TV feed is live')
           connection = ws

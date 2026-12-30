@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test, { type TestContext } from 'node:test'
-import { WebSocket, type RawData } from 'ws'
+import { WebSocket } from 'ws'
 import { createGameServer } from '../server/index.ts'
-import { VERSION, decodeReply, type Command, type Reply } from '../src/net/protocol.ts'
+import { encodeCommand, decodeReply, type Command, type Reply } from '../src/net/protocol.ts'
 
 // Exercise the real HTTP upgrade, round start and heartbeat without waiting
 // on the wall clock. A paused WebGL tab can miss control frames during load.
@@ -20,7 +20,7 @@ async function stalled(t: TestContext) {
   assert(address && typeof address !== 'string')
   const ws = new WebSocket('ws://127.0.0.1:' + address.port + '/ws', { autoPong: false })
   await once(ws, 'open')
-  const send = (msg: Command) => ws.send(JSON.stringify({ v: VERSION, ...msg }))
+  const send = (msg: Command) => ws.send(encodeCommand(msg))
   const wait = (match: (r: Reply) => boolean) => new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => done('Expected a room reply'), 4000)
     function done(error?: string) {
@@ -29,8 +29,8 @@ async function stalled(t: TestContext) {
       if (error) reject(Error(error))
       else resolve()
     }
-    function check(data: RawData) {
-      const r = decodeReply(data.toString())
+    function check(data: Buffer, isBinary: boolean) {
+      const r = decodeReply(isBinary ? data : data.toString())
       if (r.type === 'error') done(r.code)
       else if (match(r)) done()
     }

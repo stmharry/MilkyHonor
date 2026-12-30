@@ -32,7 +32,7 @@ function observeTransition() {
       super(...args)
       const queue = []
       const hold = (event) => {
-        if (!queue.length && JSON.parse(event.data).type !== 'room') return
+        if (!queue.length && (typeof event.data !== 'string' || JSON.parse(event.data).type !== 'room')) return
         event.stopImmediatePropagation()
         queue.push(event.data)
         window.pendingRoom = this

@@ -14,6 +14,58 @@ function stream() {
   return { turns, sent }
 }
 
+test('a held stick, quantization noise and repeated releases stay silent across deadlines', () => {
+  const { turns, sent } = stream()
+  turns.input(heading(0), 1, 0)
+  turns.input(heading(0.01), 2, 0.001)
+  turns.input(heading(-0.01), 3, 1)
+  turns.input({ move: { x: 0, z: 0 } }, 4, 1.001)
+  turns.input({ move: { x: 0.02, z: 0 } }, 5, 5)
+  turns.input({ move: { x: 0.0201, z: 0 } }, 6, 5.001)
+  turns.input({ move: { x: 0, z: 0 } }, 7, 5.002)
+  turns.flush(10)
+  assert.deepEqual(sent, [1, 4, 6, 7])
+  turns.reset()
+  turns.input({ move: { x: 0, z: 0 } }, 8, 10)
+  assert.deepEqual(sent, [1, 4, 6, 7, 8])
+})
+
+test('a duplicate drains a due nudge once, but a return before flush cancels it', () => {
+  const { turns, sent } = stream()
+  turns.input(heading(0), 1, 0)
+  turns.input(heading(3), 2, 0.002)
+  turns.input(heading(3), 3, 0.01)
+  assert.deepEqual(sent, [1])
+  turns.input(heading(3), 4, 0.022)
+  assert.deepEqual(sent, [1, 2])
+  turns.input(heading(5), 5, 0.023)
+  turns.input(heading(3), 6, 0.024)
+  turns.input({ sticker: 'gg' }, 7, 0.025)
+  turns.input(heading(3), 8, 0.026)
+  turns.flush(1)
+  assert.deepEqual(sent, [1, 2, 7])
+})
+
+test('actions, mixed commands and click destinations leave the next flick intact', () => {
+  const edges: Input[] = [
+    { action: { type: 'attack' } },
+    { action: { type: 'recall' } },
+    { action: { type: 'stop' } },
+    { ...heading(0), action: { type: 'push' } },
+    { go: { x: 10, z: 15 } },
+  ]
+  for (const edge of edges) {
+    const { turns, sent } = stream()
+    turns.input(heading(0), 1, 0)
+    turns.input(edge, 2, 0.001)
+    turns.input(edge, 3, 0.002)
+    turns.input(heading(0), 4, 0.003)
+    turns.input({ move: { x: 0, z: 0 } }, 5, 0.004)
+    turns.flush(1)
+    assert.deepEqual(sent, [1, 2, 3, 4, 5])
+  }
+})
+
 test('only stable turns drain within one 60 Hz frame, keeping just the latest sample', () => {
   for (const stable of [false, true]) {
     const { turns, sent } = stream()
@@ -76,7 +128,7 @@ test('reset discards pending movement and restores the 22 ms window', () => {
 
 test('the angle is measured from the last sent heading, including exact 12° and wraparound', () => {
   for (const [from, small, sharp] of [
-    [0, 11.999, 12],
+    [0, 11.5, 12],
     [12, 17, 24],
     [179, -179, -169],
     [-179, 179, 169],
@@ -92,6 +144,17 @@ test('the angle is measured from the last sent heading, including exact 12° and
     turns.flush(1)
     assert.deepEqual(sent, [1, 3])
   }
+})
+
+test('crossing 12° within one quantized heading immediately drains the original sequence', () => {
+  const { turns, sent } = stream()
+  turns.input(heading(0), 1, 0)
+  turns.input(heading(11.999), 2, 0.001)
+  assert.deepEqual(sent, [1])
+  turns.input(heading(12), 3, 0.002)
+  assert.deepEqual(sent, [1, 2])
+  turns.flush(1)
+  assert.deepEqual(sent, [1, 2])
 })
 
 test('signals and casts drain the latest heading before their own sequence', () => {

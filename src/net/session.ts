@@ -11,7 +11,15 @@ import { ArrivalClock } from './arrival.ts'
 import { TurnStream } from './turns.ts'
 import { InputLatency } from './input-latency.ts'
 
-type Motion = { seq: number; at: number; move?: Vec; go?: Vec; interrupt?: Attempt; aim?: number }
+type Motion = {
+  seq: number
+  at: number
+  move?: Vec
+  stick?: Vec // Original axes for a resume. Prediction uses the normalized direction.
+  go?: Vec
+  interrupt?: Attempt
+  aim?: number
+}
 const horizon = 0.24
 const historyLimit = 96
 const noMotion = (): Motion => ({ seq: 0, at: 0 })
@@ -66,7 +74,17 @@ export class OnlineSession implements Session {
     this.id = id
     this.arena = arenas[frame.mode]
     this.frame = this.baseline = frame
-    this.turns = new TurnStream(send)
+    this.turns = new TurnStream(send, {
+      apply: (cmd, seq) => this.predict(cmd, seq),
+      discard: (seq) => {
+        // Only a trailing stick can be withdrawn. The previous heading may
+        // already have moved from pending to confirmed during the hold.
+        if (this.pending.at(-1)?.seq !== seq) return
+        this.pending.pop()
+        this.cancelRecall = this.order.seq
+        this.face()
+      },
+    })
     this.release = release
     this.receive(frame, ack, receivedAtMs)
   }
@@ -354,8 +372,12 @@ export class OnlineSession implements Session {
 
   input(cmd: Input) {
     if (!this.release || this.frame.winner !== null) return
-    const seq = ++this.seq
-    if (isSocial(cmd)) return this.turns.input(cmd, seq, this.clock)
+    this.turns.input(cmd, this.seq + 1, this.clock)
+  }
+
+  private predict(cmd: Input, seq: number) {
+    this.seq = seq
+    if (isSocial(cmd)) return
     const action = cmd.action
     if (action?.type === 'lock' || action?.type === 'stop') {
       const id = action.type === 'lock' ? action.target ?? 0 : 0
@@ -372,7 +394,7 @@ export class OnlineSession implements Session {
     if (cmd.move || cmd.go || stop) {
       const move = !stop && cmd.move && len(cmd.move) > 0.02 ? norm(cmd.move) : undefined
       const go = !stop && cmd.go ? pos(cmd.go) : undefined
-      this.pending.push({ seq, at: this.clock, move, go, interrupt, aim })
+      this.pending.push({ seq, at: this.clock, move, stick: move && cmd.move, go, interrupt, aim })
       if (this.pending.length > historyLimit) this.pending.shift()
       if (!move && !go) this.me.moving = false
       if (recall) this.cancelRecall = 0
@@ -393,7 +415,6 @@ export class OnlineSession implements Session {
       }
     }
     this.face()
-    this.turns.input(cmd, seq, this.clock)
   }
 
   private clearTransient() {
@@ -414,7 +435,7 @@ export class OnlineSession implements Session {
   }
 
   resume(receivedAtMs = performance.now()) {
-    const move = this.order.move ?? { x: 0, z: 0 }
+    const move = this.order.stick ?? { x: 0, z: 0 }
     this.pending.length = 0
     this.confirmed = noMotion()
     this.clearTransient()

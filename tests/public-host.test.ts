@@ -6,7 +6,7 @@ import { WebSocket } from 'ws'
 import { allowedHost, allowedOrigin, clientIp, hostPolicy, SpeechTokens } from '../server/access.ts'
 import { createHost } from '../server/http.ts'
 import { SpeechCache } from '../server/tts.ts'
-import { VERSION } from '../src/net/protocol.ts'
+import { encodeCommand, decodeReply } from '../src/net/protocol.ts'
 
 const pages = 'https://www.stmharry.io'
 const primary = 'arena.example.org'
@@ -43,10 +43,10 @@ async function fixture(t: TestContext, mode: 'fly' | 'public' | 'lan' = 'fly', m
   const base = 'http://127.0.0.1:' + addr.port
   const connect = async (address = ip, origin = pages) => {
     const ws = new WebSocket(base.replace('http:', 'ws:') + '/ws', { origin, headers: proxy(address) })
-    const [data] = await once(ws, 'message', { signal: AbortSignal.timeout(3000) })
-    const hello = JSON.parse(data.toString())
+    const [data, isBinary] = await once(ws, 'message', { signal: AbortSignal.timeout(3000) })
+    const hello = decodeReply(isBinary ? data : data.toString())
     assert.equal(hello.type, 'hello')
-    assert.match(hello.ttsToken, /^[A-Za-z0-9_-]{32}$/)
+    assert.match(hello.ttsToken ?? '', /^[A-Za-z0-9_-]{32}$/)
     return { ws, token: hello.ttsToken as string }
   }
   const post = (token?: string, origin?: string, address = ip) =>
@@ -63,11 +63,11 @@ async function fixture(t: TestContext, mode: 'fly' | 'public' | 'lan' = 'fly', m
   return { base, connect, post, calls: () => calls }
 }
 
-async function watch(ws: WebSocket, delay = 0) {
+async function watch(ws: WebSocket, delay: 0 | 10 = 0) {
   const reply = once(ws, 'message', { signal: AbortSignal.timeout(3000) })
-  ws.send(JSON.stringify({ v: VERSION, type: 'spectate', delay }))
-  const [packet] = await reply
-  const response = JSON.parse(packet.toString())
+  ws.send(encodeCommand({ type: 'spectate', delay }))
+  const [packet, isBinary] = await reply
+  const response = decodeReply(isBinary ? packet : packet.toString())
   assert.equal(response.type, 'watch')
   assert.equal(response.delay, delay)
 }
@@ -161,7 +161,7 @@ test('speech stays on the same Fly address and browser origin, and leave ends th
   assert.equal(calls(), 0)
   assert.equal((await post(token, base, '::ffff:' + ip)).status, 200)
   assert.equal(calls(), 1)
-  ws.send(JSON.stringify({ v: VERSION, type: 'leave' }))
+  ws.send(encodeCommand({ type: 'leave' }))
   const ack = once(ws, 'pong', { signal: AbortSignal.timeout(3000) })
   ws.ping()
   await ack
@@ -254,15 +254,14 @@ test('Fly visitors can fill 16 sockets, create only three rooms, then reclaim a 
   const create = async (ws: WebSocket) => {
     const message = once(ws, 'message', { signal: AbortSignal.timeout(3000) })
     ws.send(
-      JSON.stringify({
-        v: VERSION,
+      encodeCommand({
         type: 'create',
         mode: 'duel',
         pick: { name: 'Host', team: 0, hero: 'frog', lane: 'mid', spell: 'flash' },
       }),
     )
-    const [data] = await message
-    const reply = JSON.parse(data.toString())
+    const [data, isBinary] = await message
+    const reply = decodeReply(isBinary ? data : data.toString())
     return reply.type === 'error' ? reply.code : reply.type
   }
   for (const seat of seats.slice(0, 3)) assert.equal(await create(seat.ws), 'room')

@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { WebSocket } from 'ws'
-import { VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
 
@@ -45,7 +45,7 @@ await playTest(
       connections.push(socket.url())
       if (socket.url() !== ws) return
       socket.once('framereceived', ({ payload }) => {
-        const hello = JSON.parse(payload)
+        const hello = decodeReply(payload)
         if (hello.type === 'hello') token = hello.ttsToken
       })
     })
@@ -63,7 +63,7 @@ await playTest(
     await page.keyboard.press('Space')
 
     const player = new WebSocket(ws, { origin })
-    const send = (type, fields = {}) => player.send(JSON.stringify({ v: VERSION, type, ...fields }))
+    const send = (type, fields = {}) => player.send(encodeCommand({ type, ...fields }))
     try {
       await once(player, 'open')
       send('create', {

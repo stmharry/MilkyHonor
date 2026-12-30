@@ -15,8 +15,9 @@ const publicUnit = (u: Unit): Unit => {
   let state = u.state
   for (const key in u.state) {
     if (visibleState.has(key)) continue
-    if (state === u.state) state = { ...u.state }
-    delete state[key]
+    state = {}
+    for (const k in u.state) if (visibleState.has(k)) state[k] = u.state[k]
+    break
   }
   if (state === u.state && !u.build.length && !u.runes.length && !u.recap && !u.offer && u.rerolls === undefined)
     return u
@@ -33,8 +34,8 @@ type Entry = {
   add: Timeline
   gold: number
   events: number
-  patch?: string
-  initial?: string
+  patch?: Uint8Array
+  initial?: Uint8Array
 }
 
 // An immutable delta and a structurally shared frame per broadcast tick.
@@ -115,11 +116,10 @@ export class Tape {
     const last = this.last
     if (last?.frame.tick === world.tick || this.endedAt !== undefined) return
     // Redact before snapshotting so cached baselines and patches agree.
-    const delta = this.history.update({
-      ...world,
-      units: world.units.map(publicUnit),
-      roster: world.roster.map(publicUnit),
-    })
+    // All heroes are present on TV, so sanitize each one just once.
+    const units = world.units.map(publicUnit)
+    const roster = world.roster.map(hero => units.find(u => u.id === hero.id) ?? publicUnit(hero))
+    const delta = this.history.update({ ...world, units, roster })
     const frame = this.history.current!
     const add = this.record(frame)
     this.entries.push({

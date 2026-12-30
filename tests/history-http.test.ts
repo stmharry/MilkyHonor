@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
 import { MatchHistory } from '../server/history.ts'
 import { createHost } from '../server/http.ts'
-import { VERSION, decodeReply, type Command, type Reply } from '../src/net/protocol.ts'
+import { encodeCommand, decodeReply, type Command, type Reply } from '../src/net/protocol.ts'
 import { isHistoryList, isPartyBoard, isSavedMatch } from '../src/broadcast/history-valid.ts'
 import { Game } from '../src/sim/game.ts'
 import { Rooms } from '../server/rooms.ts'
@@ -74,12 +74,13 @@ async function run(t: TestContext, file: string | null = null) {
     fetch(base + path, { headers: origin ? { origin } : {}, method })
   const player = async (mode: Mode) => {
     const socket = new WebSocket(base.replace('http:', 'ws:') + '/ws')
+    socket.binaryType = 'arraybuffer'
     const replies: Reply[] = []
     socket.onmessage = (e) => {
       replies.push(decodeReply(e.data))
     }
     await once(socket, 'open')
-    const send = (cmd: Command) => socket.send(JSON.stringify({ ...cmd, v: VERSION }))
+    const send = (cmd: Command) => socket.send(encodeCommand(cmd))
     send({ type: 'create', mode, pick })
     await waitFor(() => replies.some((m) => m.type === 'room'))
     const initial = replies.find((m) => m.type === 'room')!
@@ -252,7 +253,7 @@ test('a bot covering an original human seat is included without giving the other
   const peer = () => ({
     buffered: () => 0,
     close: () => {},
-    send: (raw: string) => {
+    send: (raw: string | Uint8Array) => {
       const msg = decodeReply(raw)
       if (msg.type === 'room') code = msg.room.code
     },

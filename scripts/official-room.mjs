@@ -1,3 +1,4 @@
+import { decodeCommand } from '../src/net/protocol.ts'
 // Run with node --import tsx scripts/official-room.mjs after building dist.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
@@ -74,7 +75,7 @@ async function intercept(context, handle, errors, site, pendingStatus) {
     async command() {
       const timer = setTimeout(() => first.reject(Error('Missing initial room command')), 10_000)
       try {
-        const message = JSON.parse(await first.promise)
+        const message = decodeCommand(await first.promise)
         assert.deepEqual(sockets, ['wss://' + host + '/ws'])
         assert.equal(tickets, handle ? 1 : 0)
         return message

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { WebSocket } from 'ws'
-import { VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand } from '../src/net/protocol.ts'
 import { browser } from './browser.mjs'
 
 const language = process.env.TTS_LANG
@@ -43,13 +43,13 @@ try {
     const session = new URL('/ws', url)
     session.protocol = session.protocol === 'https:' ? 'wss:' : 'ws:'
     socket = new WebSocket(session, { origin: headers.origin })
-    const [data] = await once(socket, 'message', { signal: AbortSignal.timeout(6500) })
-    const hello = JSON.parse(data.toString())
+    const [data, dataBinary] = await once(socket, 'message', { signal: AbortSignal.timeout(6500) })
+    const hello = decodeReply(dataBinary ? data : data.toString())
     assert(hello.type === 'hello' && /^[A-Za-z0-9_-]{32}$/.test(hello.ttsToken), 'No TV session')
     const ready = once(socket, 'message', { signal: AbortSignal.timeout(6500) })
-    socket.send(JSON.stringify({ v: VERSION, type: 'spectate', delay: 0 }))
-    const [reply] = await ready
-    assert.equal(JSON.parse(reply.toString()).type, 'watch')
+    socket.send(encodeCommand({ type: 'spectate', delay: 0 }))
+    const [reply, replyBinary] = await ready
+    assert.equal(decodeReply(replyBinary ? reply : reply.toString()).type, 'watch')
     headers['x-tts-token'] = hello.ttsToken
   }
   const post = (line) =>

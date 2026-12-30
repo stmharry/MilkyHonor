@@ -588,7 +588,14 @@ export class Game {
     for (let i = 0; i < units.length; i++) {
       const u = units[i]
       if (u.team === team) {
-        if (u.recap || boosted(u)) units[i] = { ...u }
+        const lost = u.target && !ids.has(u.target)
+        const unlocked = u.state.lock && !ids.has(u.state.lock)
+        if (lost || unlocked || u.recap || boosted(u)) {
+          const copy = { ...u }
+          if (lost) copy.target = 0
+          if (unlocked) copy.state = { ...u.state, lock: 0 }
+          units[i] = copy
+        }
         continue
       }
       const copy = { ...u, target: ids.has(u.target) ? u.target : 0, state: publicState(u), build: [], runes: [] }
@@ -597,14 +604,16 @@ export class Game {
     const roster = w.roster.map((u) => {
       const slot = ids.get(u.id)
       if (slot !== undefined) return units[slot]
+      const stats = hiddenStats(u)
       return rival({
         ...u,
         x: -1,
         z: -1,
         dir: { x: 0, z: 0 },
         mp: 0,
-        hp: u.hp > 0 ? u.stats.hp : 0,
-        stats: hiddenStats(u),
+        hp: u.hp > 0 ? stats.hp : 0,
+        stats,
+        lastSlot: 0,
         state: publicState(u),
         build: [],
         runes: [],

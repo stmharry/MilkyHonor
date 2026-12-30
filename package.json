@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.16.2",
+  "version": "2.17.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -110,6 +110,8 @@
     "test:finale": "node --import tsx scripts/finale.mjs",
     "package:lan": "node scripts/kit.mjs",
     "measure:deadlines": "node --import tsx scripts/deadlines.mjs",
+    "test:binary-match": "node --import tsx scripts/binary-match.mjs",
+    "profile:wire": "node --expose-gc --import tsx scripts/profile-wire.mjs",
     "measure:traffic": "node --import tsx scripts/traffic.mjs",
     "test:voice-restart": "node scripts/voice-restart.mjs",
     "test:commentary": "node --import tsx scripts/commentary.mjs",

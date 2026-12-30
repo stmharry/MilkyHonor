@@ -5,6 +5,7 @@ import { isQueueCommand } from '../src/net/queue-types.ts'
 import { PartyDraft } from './draft.ts'
 import type { PartyRules, Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
+import { deltaBody, withAck } from '../src/net/binary.ts'
 import { SampleWindow } from '../src/net/samples.ts'
 import { aramRoster, changeAram, dealAram, type AramDeck } from '../src/sim/aram.ts'
 import { SignalBudget, signalFits } from '../src/sim/signals.ts'
@@ -31,7 +32,7 @@ export interface Peer {
   readonly ip?: string
   readonly accountId?: string
   readonly handle?: string
-  send(data: string): void
+  send(data: string | Uint8Array): void
   buffered(): number
   close(): void
 }
@@ -51,7 +52,7 @@ type Seat = {
   warmup?: true
   // A reconnect may have missed the old final packet while someone else
   // returned to the lobby. Retain that seat's private terminal view only.
-  pending?: string
+  pending?: Uint8Array
   until: number
   id: number
   tick: number
@@ -379,12 +380,12 @@ function broadcast(t: Table, now: number, metrics: RoomMetrics, final = false) {
     if (!seats.length && !final) continue
     const delta = t.history[team].update(game.view(team))
     const frame = t.history[team].current!
-    let message: string | undefined
+    let message: Uint8Array | undefined
     for (const s of seats) {
-      if (s.tick !== -1 && s.tick === delta.base) {
+      if (s.tick !== -1 && s.tick === delta.base && frame.tick === s.tick + 1) {
         // Share the large payload, with only the consumed input sequence per seat.
-        message ??= JSON.stringify(delta)
-        s.peer!.send(`{"type":"delta","ack":${s.ack},"delta":${message}}`)
+        message ??= deltaBody(delta)
+        s.peer!.send(withAck(message, s.ack))
       } else {
         s.peer!.send(encode({ type: 'frame', frame, id: s.id, ack: s.ack }))
       }
@@ -764,12 +765,26 @@ export class Rooms {
     if (table.game) {
       const game = table.game
       if (phase(table) === 'match') game.setBot(seat.id, false)
-      // A rejoining seat needs the just-restored hero, without advancing the
-      // other same-team players' shared history a second time this tick.
-      const history = new Snapshots()
-      history.update(game.view(seat.pick.team))
+      const team = seat.pick.team
+      const history = table.history[team]
+      // An absent team may have no snapshot for this tick. Otherwise rejoin
+      // the exact capture the other seats already have. In particular, never
+      // initialize the predictor from a separately rounded live position.
+      if (history.current?.tick !== game.world.tick) history.update(game.view(team))
       const frame = history.current!
-      peer.send(encode({ type: 'frame', frame, id: seat.id, ack: seat.ack }))
+      const restored = game.world.roster.find(hero => hero.id === seat.id)!
+      // Ownership, name and the private draw clock can change between ticks.
+      // None drives prediction. The next broadcast includes these changes for
+      // the other seats along with the authoritative results of orders.clear.
+      const units = frame.units.map(row => {
+        if (row.id === restored.id) {
+          const hero = { ...row, bot:restored.bot, name:restored.name }
+          if (row.offer && restored.offer) hero.offer = { ...row.offer, until:restored.offer.until }
+          return hero
+        }
+        return row.kind === 'clone' && row.owner === seat.id ? { ...row, name:restored.name } : row
+      })
+      peer.send(encode({ type:'frame', frame:{ ...frame, units }, id:seat.id, ack:seat.ack }))
       seat.tick = frame.tick
     }
   }

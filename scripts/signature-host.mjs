@@ -10,7 +10,7 @@ import { Auth } from '../server/auth.ts'
 import { createHost } from '../server/http.ts'
 import { Sessions } from '../server/sessions.ts'
 import { SpeechCache } from '../server/tts.ts'
-import { VERSION, decodeReply, expand } from '../src/net/protocol.ts'
+import { decodeReply, encodeCommand, expand } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import { itemList } from '../src/sim/items.ts'
 
@@ -79,12 +79,12 @@ export async function connect(site, cookie) {
   const client = {
     issues: [],
     close: () => ws.terminate(),
-    send: (type, data) => ws.send(JSON.stringify({ v: VERSION, type, ...data })),
+    send: (type, data) => ws.send(encodeCommand({ type, ...data })),
   }
   ws.on('error', (error) => client.issues.push(error.message))
-  ws.on('message', (bytes) => {
+  ws.on('message', (bytes, isBinary) => {
     try {
-      const msg = decodeReply(bytes.toString())
+      const msg = decodeReply(isBinary ? bytes : bytes.toString())
       if (msg.type === 'error') client.issues.push(msg.code)
       if (msg.type === 'room' || msg.type === 'watch') client.room = msg.room
       if (msg.type === 'frame' || msg.type === 'broadcast') client.frame = msg.frame

@@ -11,8 +11,8 @@ const at = { x: 32, z: 15 }
 const gather = { signal: { id: 'gather' } } as const
 const beacon = { signal: { id: 'beacon', at } } as const
 
-test('v17 accepts standalone preset signals and keeps existing action and movement packets', () => {
-  assert.equal(VERSION, 17)
+test('v18 accepts standalone preset signals and keeps existing action and movement packets', () => {
+  assert.equal(VERSION, 18)
   const packet = { v: VERSION, type: 'input', seq: 1, input: gather }
   const valid = (input: unknown) => validate({ ...packet, input }, new Set())
   for (const id of [
@@ -66,7 +66,7 @@ class Client implements Peer {
     return 0
   }
   close() {}
-  send(data: string) {
+  send(data: string | Uint8Array) {
     const reply = decodeReply(data)
     if (reply.type === 'room' && reply.token) this.token = reply.token
     if (reply.type === 'frame' || reply.type === 'delta') this.ack = reply.ack

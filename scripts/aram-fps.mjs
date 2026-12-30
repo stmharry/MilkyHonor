@@ -9,7 +9,7 @@ function holdResume() {
   window.WebSocket = class extends WebSocket {
     send(data) {
       window.disconnectRoom = () => this.close(4002)
-      if (JSON.parse(data).type === 'resume') window.resumeRoom = () => super.send(data)
+      if (typeof data === 'string' && JSON.parse(data).type === 'resume') window.resumeRoom = () => super.send(data)
       else super.send(data)
     }
   }

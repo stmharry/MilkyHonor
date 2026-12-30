@@ -22,7 +22,7 @@ class Client implements Peer {
     return 0
   }
   close() {}
-  send(data: string) {
+  send(data: string | Uint8Array) {
     const reply = decodeReply(data)
     if (reply.type === 'room' && reply.token) this.token = reply.token
     if (reply.type === 'frame' || reply.type === 'delta') this.ack = reply.ack

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { validate } from '../server/validation.ts'
 import type { Room, RoomEvents } from '../src/net/api.ts'
 import { Client } from '../src/net/client.ts'
-import { decodeReply, encodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
+import { decodeCommand, decodeReply, encodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
 import type { QueueCommand, QueueReply } from '../src/net/queue-types.ts'
 import { Game } from '../src/sim/game.ts'
 import type { PickConfig, Session } from '../src/sim/types.ts'
@@ -22,8 +22,8 @@ const join = {
 const ready = { type: 'queue:ready', matchId, accept: true } as const
 const badIds = [null, 1234, 'a'.repeat(15), 'a'.repeat(65), 'x/'.repeat(10)]
 
-test('v17 admits queue commands with human picks and rejects extra authority or stale versions', () => {
-  assert.equal(VERSION, 17)
+test('v18 admits queue commands with human picks and rejects extra authority or stale versions', () => {
+  assert.equal(VERSION, 18)
   const valid = (command: object) => validate({ v: VERSION, ...command }, new Set<string>())
   const party = { ...join, type: 'queue:party' } as const
   const commands: QueueCommand[] = [
@@ -39,7 +39,7 @@ test('v17 admits queue commands with human picks and rejects extra authority or 
   ]
   for (const cmd of commands) {
     assert(valid(cmd))
-    for (const extra of [{ v: VERSION - 1 }, { bot: false }, { accountId: 'other' }, { mmr: 3000 }])
+    for (const extra of [{ v: 17 }, { bot: false }, { accountId: 'other' }, { mmr: 3000 }])
       assert(!valid({ ...cmd, ...extra }))
   }
   for (const entry of [join, party]) {
@@ -170,12 +170,12 @@ test('a matched seat transfers synchronously, preserves the opening frame and re
     bufferedAmount = 0
     onopen?: () => void
     onclose?: (event: { code: number }) => void
-    onmessage?: (event: { data: string }) => void
+    onmessage?: (event: { data: string | Uint8Array }) => void
     constructor() {
       sockets.push(this)
     }
-    send(data: string) {
-      const { v, ...command } = JSON.parse(data)
+    send(data: string | Uint8Array) {
+      const { v, ...command } = decodeCommand(data)
       assert.equal(v, VERSION)
       sent.push(command)
     }

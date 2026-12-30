@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Snapshots } from '../server/snapshots.ts'
 import { validate } from '../server/validation.ts'
-import { decodeReply, encodeReply, expand, packUnit, unitColumns, VERSION } from '../src/net/protocol.ts'
+import { decodeReply, encodeReply, expand, VERSION } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import { copyLook } from '../src/sim/looks.ts'
 import { SKINS, SLOTS, SLOT_ITEMS, type PickConfig } from '../src/sim/types.ts'
@@ -15,8 +15,8 @@ const badLooks = [
   { accessory: 'exam' }, { ...outfit, accessory: 'chain' },
 ]
 
-test('v17 validates every slot for create, join, lobby and draft picks', () => {
-  assert.equal(VERSION, 17)
+test('v18 validates every slot for create, join, lobby and draft picks', () => {
+  assert.equal(VERSION, 18)
   const items = new Set<string>()
   for (const command of [
     { type: 'create', mode: 'classic' }, { type: 'join', code: '1234' },
@@ -73,18 +73,25 @@ test('bot outfits reach visible clones and hidden scoreboard entries without rev
 test('baselines reject v11 rows and deltas reject invalid looks in visible and hidden units', () => {
   const frame = new Game({ mode: 'duel', players: [{ ...pick, head: 'exam' }] }).world
   const unit = frame.roster[0]
-  const old = packUnit(unit)
-  old.splice(2 + unitColumns.indexOf('face'), 2)
-  assert.throws(() => decodeReply(JSON.stringify({
-    type: 'frame', id: unit.id, ack: 0, frame: { ...frame, units: [old], roster: [unit.id] },
-  })), /Invalid packed unit/)
+  const old = encodeReply({type:'frame',id:unit.id,ack:0,frame})
+  old[1] = 11
+  assert.throws(() => decodeReply(old))
   const history = new Snapshots()
   history.update(frame)
   const before = history.current!
   frame.tick++
   const delta = history.update(frame)
   for (const bad of badLooks) {
-    assert.throws(() => expand(before, { ...delta, units: [[unit.id, 0, bad]] }), /Invalid unit/)
-    assert.throws(() => expand(before, { ...delta, units: [], roster: [[unit.id, 0, bad]] }), /Invalid unit/)
+    const changed = { ...unit, ...bad } as typeof unit
+    const updated = [{ id: changed.id, ...bad }] as typeof delta.units.updated
+    const patch = { ...delta, units: { ...delta.units, updated } }
+    // A null value is the explicit deletion marker only inside an update.
+    if (Object.values(bad).includes(null)) {
+      const result = expand(before, patch).roster[0]
+      assert(!(Object.keys(bad)[0] in result))
+    } else assert.throws(() => expand(before, patch))
+    assert.throws(() => expand(before, { ...delta,
+      units: { ...delta.units, removed: [changed.id] }, roster: { ...delta.roster, added: [changed] },
+    }), /Invalid unit/)
   }
 })

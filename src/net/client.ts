@@ -3,7 +3,7 @@ import type {HeroId, Mode, PickConfig} from '../sim/types.ts'
 import type {CheckBuild} from '../build.ts'
 import type {PartyRules, Room, RoomClient, RoomEvents} from './api.ts'
 import type {QueueCommand} from './queue-types.ts'
-import {VERSION, decodeReply, type Command, type Reply} from './protocol.ts'
+import {encodeCommand, decodeReply, type Command, type Reply} from './protocol.ts'
 import {watchForeground} from './foreground.ts'
 import {OnlineSession} from './session.ts'
 
@@ -77,6 +77,7 @@ export class Client implements RoomClient {
     try { ws=protocols ? new WebSocket(this.url,protocols) : new WebSocket(this.url) }
     catch { this.lost(); return }
     this.socket=ws
+    ws.binaryType='arraybuffer'
     const stalled=()=>{
       if (this.socket!==ws) return
       this.stopSocket()
@@ -201,9 +202,15 @@ export class Client implements RoomClient {
       }
       case 'frame': {
         if (!this.seat || this.party) return
+        if ((this.session && this.session.id!==reply.id) ||
+          !reply.frame.units.some(u=>u.kind==='hero' && u.id===reply.id)) {
+          this.socket?.close(4002)
+          return
+        }
         const first=!this.session
         if (this.session) {
-          this.session.receive(reply.frame,reply.ack,receivedAtMs)
+          try { this.session.receive(reply.frame,reply.ack,receivedAtMs) }
+          catch { this.socket?.close(4002); return }
           this.session.reconnecting=false
           if (this.resuming && reply.frame.winner===null) this.session.resume(receivedAtMs)
         } else {
@@ -314,7 +321,7 @@ export class Client implements RoomClient {
     const ws=this.socket
     if (ws?.readyState!==WebSocket.OPEN || this.disposed) return
     if (ws.bufferedAmount>64*1024) { ws.close(4003); return }
-    ws.send(JSON.stringify({...command,v:VERSION}))
+    ws.send(encodeCommand(command))
     if (command.type==='input') this.session?.inputSent(command.seq,performance.now())
   }
 

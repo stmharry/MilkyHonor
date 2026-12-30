@@ -1,5 +1,5 @@
 import { watchForeground } from './foreground.ts'
-import { decodeReply, expand, VERSION, type Failure, type Reply } from './protocol.ts'
+import { decodeReply, expand, encodeCommand, type Failure, type Reply } from './protocol.ts'
 import type { CheckBuild } from '../build.ts'
 import type { Room } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
@@ -44,6 +44,7 @@ export class Watch {
       this.events.error('offline')
       return
     }
+    ws.binaryType = 'arraybuffer'
     this.socket = ws
     let greeted = false
     const lost = () => {
@@ -66,7 +67,7 @@ export class Watch {
     ws.onopen = () => {
       if (this.socket !== ws) return
       this.events.checkBuild?.('open')
-      ws.send(JSON.stringify({ v: VERSION, type: 'spectate', code: this.pin, delay: this.delay }))
+      ws.send(encodeCommand({ type: 'spectate', code: this.pin, delay: this.delay }))
     }
     ws.onclose = lost
     ws.onmessage = (e) => {
@@ -124,6 +125,8 @@ export class Watch {
           if (!this.baseline) throw Error('No baseline')
           this.baseline = expand(this.baseline, result.delta)
           if (result.add) {
+            if (this.timeline.gold.length + result.add.gold.length > 16384 ||
+              this.timeline.events.length + result.add.events.length > 4096) throw Error('Long timeline')
             this.timeline.gold.push(...result.add.gold)
             this.timeline.events.push(...result.add.events)
           }

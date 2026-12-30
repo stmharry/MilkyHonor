@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test'
 import { Client } from '../src/net/client.ts'
 import { Watch } from '../src/net/watch.ts'
 import type { Room } from '../src/net/api.ts'
-import { encodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
+import { decodeCommand, encodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
 import { arenas } from '../src/sim/maps.ts'
 import { addPlayer } from '../src/sim/units.ts'
 import type { Frame, PickConfig, Session } from '../src/sim/types.ts'
@@ -44,7 +44,7 @@ function fixture(t: TestContext) {
     sent: Command[] = []
     onopen?: () => void
     onclose?: (e: { code: number }) => void
-    onmessage?: (e: { data: string }) => void
+    onmessage?: (e: { data: string | Uint8Array }) => void
     constructor() { sockets.push(this) }
     open() {
       this.readyState = Socket.OPEN
@@ -54,9 +54,9 @@ function fixture(t: TestContext) {
       this.readyState = 3
       this.onclose?.({ code: 1006 })
     }
-    send(data: string) {
+    send(data: string | Uint8Array) {
       assert.equal(this.readyState, Socket.OPEN)
-      const { v, ...command } = JSON.parse(data)
+      const { v, ...command } = decodeCommand(data)
       assert.equal(v, VERSION)
       this.sent.push(command)
     }

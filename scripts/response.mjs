@@ -2,6 +2,7 @@ import { hostRoom } from './match-hub.mjs'
 // Exercise the production client without replacing its modules. Hold actual
 // downstream WebSocket messages until the first paint and a confirming packet
 // have both arrived. No test flag or delayed transport in the game bundle.
+import { build } from 'esbuild'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { playTest } from './play-test.mjs'
@@ -10,8 +11,22 @@ import { games, makeHost, mobile } from './party-engine.mjs'
 await playTest(
   'response',
   async ({ page, tap, ready, shot }) => {
+    // Keep synchronous interception on the send path so the first paint
+    // cannot race a round trip to Playwright for action or ack decoding.
+    const { outputFiles } = await build({
+      stdin: {
+        contents: "export { decodeCommand, decodeReply, Opcode, VERSION } from './src/net/protocol.ts'",
+        resolveDir: process.cwd(),
+      },
+      bundle: true,
+      write: false,
+      format: 'iife',
+      globalName: 'responseWire',
+    })
+    await page.evaluate(`(() => { ${outputFiles[0].text}\nwindow.responseWire = responseWire })()`)
     await page.evaluate(
       (bank) => {
+        const { decodeCommand, decodeReply, Opcode, VERSION } = window.responseWire
         const queue = []
         const audio = AudioBufferSourceNode.prototype.start
         let held = false,
@@ -42,19 +57,25 @@ await playTest(
               'message',
               (e) => {
                 if (!probe || !probe.seq) return
-                const msg = JSON.parse(e.data)
+                const bytes = typeof e.data === 'string' ? null : new Uint8Array(e.data)
+                const ack = bytes?.[1] === VERSION && (bytes[0] === Opcode.frame || bytes[0] === Opcode.delta)
+                  ? decodeReply(bytes).ack
+                  : 0
                 if (held) {
                   e.stopImmediatePropagation()
                   queue.push([this, e])
-                  probe.ack = Math.max(probe.ack, msg.ack || 0)
-                } else probe.delivered = Math.max(probe.delivered, msg.ack || 0)
+                  probe.ack = Math.max(probe.ack, ack || 0)
+                } else probe.delivered = Math.max(probe.delivered, ack || 0)
               },
               true,
             )
           }
           send(data) {
-            const cmd = JSON.parse(data)
-            if (probe && !probe.seq && cmd.type === 'input' && cmd.input.action) {
+            if (!probe || probe.seq || typeof data === 'string') return super.send(data)
+            const bytes = new Uint8Array(data)
+            if (bytes[0] !== Opcode.input || bytes[1] !== VERSION) return super.send(data)
+            const cmd = decodeCommand(bytes)
+            if (cmd.input.action) {
               held = true
               probe.seq = cmd.seq
               probe.action = cmd.input.action.type

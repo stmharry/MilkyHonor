@@ -1,3 +1,4 @@
+import { decodeCommand } from '../src/net/protocol.ts'
 // Run against dist with node --import tsx scripts/augment-play.mjs.
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
@@ -116,7 +117,7 @@ await playTest(
     const actions = []
     page.on('websocket', (socket) => {
       socket.on('framesent', ({ payload }) => {
-        const action = JSON.parse(payload.toString()).input?.action
+        const action = decodeCommand(payload).input?.action
         if (action?.type === 'reroll') actions.push(action)
       })
     })

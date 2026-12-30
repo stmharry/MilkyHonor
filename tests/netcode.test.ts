@@ -21,7 +21,7 @@ function afterOpening(game: Game) {
   return game
 }
 
-test('v17 requires positive safe integer sequences and never accepts a forged acknowledgement', () => {
+test('v18 requires positive safe integer sequences and never accepts a forged acknowledgement', () => {
   const valid = (extra: Record<string, unknown>) =>
     validate({ type: 'input', v: VERSION, input: forward, ...extra }, new Set())
   assert(valid({ seq: 1 }))
@@ -252,33 +252,33 @@ test('immediate edges, click replay, command bounds, death, immobilization, blin
   assert(a['pending'].length <= 96)
   a.resume()
   assert.deepEqual(sent.at(-1)!.cmd, forward)
-  assert.equal(sent.at(-1)!.seq, 505)
+  assert.equal(sent.at(-1)!.seq, 6)
   assert.equal(a['pending'].length, 1)
   const hero = game.world.roster[0]
   hero.buffs.stun = { source: 2, value: 1, until: game.world.time + 8 }
   for (let i = 0; i < 12; i++) {
-    a.receive(fresh(), 505)
+    a.receive(fresh(), 6)
     a.advance(0.05)
   }
   assert(dist(me(), hero) < 0.001)
   delete hero.buffs.stun
   hero.x += 5
-  a.receive(fresh(), 505)
+  a.receive(fresh(), 6)
   assert.equal(me().x, hero.x)
   hero.hp = 0
-  a.receive(fresh(), 505)
+  a.receive(fresh(), 6)
   a.advance(0.1)
   hero.hp = 100
-  a.receive(fresh(), 505)
+  a.receive(fresh(), 6)
   a.advance(0.1)
   assert.equal(me().x, hero.x)
   a.dispose()
   a.input(forward)
-  // The 500 repeated samples all affect prediction but only the leading one
-  // and a fresh resume edge cross the wire. Dispose drops the trailing send.
+  // Identical samples consume neither prediction slots nor sequence numbers.
+  // Resuming still restores the held direction exactly once.
   assert.deepEqual(
     sent.map((m) => m.seq),
-    [1, 2, 3, 4, 5, 505],
+    [1, 2, 3, 4, 5, 6],
   )
 })
 
@@ -295,10 +295,7 @@ test('compact immutable snapshots round-trip spawn, fog, nested changes, packed 
   const initial = snapshots.current!
   const prior = JSON.stringify(initial)
   const raw = encodeReply({ type: 'frame', id: 1, ack: 0, frame: initial })
-  assert.deepEqual(
-    JSON.parse(raw).frame.roster,
-    w.roster.map((u) => u.id),
-  )
+  assert(raw instanceof Uint8Array)
   const msg = decodeReply(raw)
   assert(msg.type === 'frame')
   assert.deepEqual(msg.frame, initial)
@@ -311,8 +308,9 @@ test('compact immutable snapshots round-trip spawn, fog, nested changes, packed 
   for (let i = 0; i < 145; i++) {
     match.step()
     const d = snapshots.update(w)
-    const patch = JSON.parse(JSON.stringify(d))
-    previous = expand(previous, patch)
+    const patch = decodeReply(encodeReply({ type: 'delta', ack: 0, delta: d }))
+    assert(patch.type === 'delta')
+    previous = expand(previous, patch.delta)
     assert(previous.roster.every((row) => row === previous.units.find((u) => u.id === row.id)))
     if (i % 17 === 0) assert.deepEqual(previous, snapshots.current)
   }

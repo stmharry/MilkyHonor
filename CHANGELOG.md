@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.17.0 · 2026-12-30
+
+- 對戰與觀戰改用二進位傳輸。經典 5 對 5 測試中，每位玩家每秒接收的對戰資料從 33.9 KB 降至約 1.5 KB。
+- 房間通訊協定升至 v18。主機、玩家與觀戰裝置請一起更新至 2.17.0，原有進度會保留。
+- Matches and spectator TV now use binary messages. In the Classic 5v5 trace, each player received about 1.5 KB/s of match data, down from 33.9 KB/s.
+- Room protocol v18 requires hosts, players and spectators to update together to 2.17.0. Existing profiles carry over.
+- 对战与观战改用二进制传输。经典 5 对 5 测试中，每位玩家每秒接收的对战数据从 33.9 KB 降至约 1.5 KB。
+- 房间通信协议升至 v18。主机、玩家与观战设备请一起更新至 2.17.0，原有进度会保留。
+
 ## 2.16.2 · 2026-12-30
 
 - 修正奶雞穿上「全脂乳牛」時斑點邊緣的鋸齒。大廳、造型間與對戰中的 12 款配色與 6 款專屬造型都改用逐像素繪製。

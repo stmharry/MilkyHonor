@@ -49,7 +49,7 @@ class Player implements Peer {
     return 0
   }
   close() {}
-  send(data: string) {
+  send(data: string | Uint8Array) {
     const msg = decodeReply(data)
     this.packets.push(msg)
     if (msg.type === 'room') {
@@ -96,7 +96,7 @@ function party(mode: Mode = 'classic') {
   return { a, b, code, rooms, games, options, send, finish }
 }
 
-test('v17 admits only bounded party commands, legal picks and exact pings', () => {
+test('v18 admits only bounded party commands, legal picks and exact pings', () => {
   const valid = (packet: object) => validate({ v: VERSION, ...packet }, new Set(['knife', 'axe']))
   const choose = { type: 'draft', turn: 11, hero: 'frog', pick: blue }
   for (const cmd of [
