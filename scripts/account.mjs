@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Accounts } from '../server/accounts.ts'
+import { FIRST_WIN_COINS } from '../src/career.ts'
 import { Profile, SAVE_KEY, prices } from '../src/meta/profile.ts'
 import { setHomeLanguage } from './menu-actions.mjs'
 import { until } from './party-engine.mjs'
@@ -114,6 +115,11 @@ for (const mouse of [false, true]) {
           }
           if (key === 'GET /auth/status') return route.fulfill({ json: { enabled, ...signedIn() } })
           if (key === 'GET /api/ranked/status') {
+            if (!user) {
+              assert.equal(headers['x-milky-account'], undefined)
+              assert.equal(headers.authorization, undefined)
+              assert.equal(headers.cookie, undefined)
+            }
             const ranked = user && (await accounts.read(user.id)).ranked
             return route.fulfill({ json: { queues: { ranked: 3, aram: 2 }, ...(ranked && { ranked }) } })
           }
@@ -258,8 +264,8 @@ for (const mouse of [false, true]) {
       assert(await page.locator(login).isEnabled())
       await capture('sign-in')
       assert(
-        requests.every((key) => key === 'GET /auth/status'),
-        'Guest requested account data',
+        requests.every((key) => key === 'GET /auth/status' || key === 'GET /api/ranked/status'),
+        'Guest requested private account data',
       )
 
       if (!mouse) await page.evaluate(() => Object.defineProperty(navigator, 'standalone', { value: true }))
@@ -337,7 +343,12 @@ for (const mouse of [false, true]) {
       } finally {
         hold.resolve()
       }
-      await page.waitForFunction(() => document.querySelector('#menu .funds')?.textContent.trim() === '580')
+      const balance = 480 + 100 + FIRST_WIN_COINS
+      assert.equal(cloud.profile.coins, balance)
+      await page.waitForFunction(
+        (coins) => document.querySelector('#menu .funds')?.textContent.trim() === String(coins),
+        balance,
+      )
       await accountPane('synced')
       await close()
       await roomName('Mint Leaf')
@@ -356,7 +367,7 @@ for (const mouse of [false, true]) {
       await tap('[data-look-apply]')
       await until(() => cloud.profile.heroes.frog?.skin === 'mint', 'Wardrobe changes sync automatically')
       assert(requests.includes('POST /api/wardrobe/unlock'))
-      assert.equal(cloud.profile.coins, 580 - prices.mint)
+      assert.equal(cloud.profile.coins, balance - prices.mint)
       assert.equal(cloud.profile.stars, 17)
       await tap('.mh-wardrobe .close')
       await openSettings()
