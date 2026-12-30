@@ -64,23 +64,7 @@ function hit(g: Ink, e: GameEvent, source: Unit | undefined, h: number, r: numbe
   const dz = source ? e.z - source.z : 0
   const directed = source && !(source.x === -1 && source.z === -1) && dx * dx + dz * dz > 0.09
   const angle = directed ? Math.atan2(dz, dx) : e.id * 2.4
-  const count = (crit ? 8 : 4) - (g.low ? 2 : 0)
-  const spread = directed ? 2.1 : TAU
-  const thrust = 1.48 - k ** 3,
-    trail = 0.18 + 0.68 * t,
-    size = (crit ? 0.13 : 0.085) * k,
-    length = size * 1.48,
-    faint = 0.06 * k,
-    spin = t * 5
-  for (let j = 0; j < count; j++) {
-    const a = angle + spread * ((j + 0.5) / count - 0.5)
-    const reach = r * (0.9 + 0.22 * ((j + e.id) % 3)) * thrust
-    const tail = g.radial(o, a, reach * trail)
-    const head = g.radial(o, a, reach)
-    const y = h + (j % 2 ? 1.6 : -1.1) * t * k
-    g.ribbon(tail, head, h, y, 0, size, j % 2 ? hue : white, faint, k)
-    if (!g.low || crit) g.gem(head, y, size, length, hue, k, a + spin)
-  }
+  spray(g, o, e.id, !!crit, h, r, hue, t, angle, directed ? 2.1 : TAU)
   if (crit) {
     // A bright edge inside the amber cut stays readable against the river.
     const end = g.radial(o, angle, r * (1 + 0.42 * t))
@@ -89,6 +73,39 @@ function hit(g: Ink, e: GameEvent, source: Unit | undefined, h: number, r: numbe
     g.ribbon(start, end, h - 0.48, h + 0.5, 0.11 * k, 0, white, k)
   }
   if (t < 0.62) crown(g, o, h, r * k, classicCrit ? paints.mouse : s, k, angle + 0.38)
+}
+
+// Keep the inner loop independent of optional event fields. Critical hits
+// and plain hits can share one numerical path from staging through combat.
+function spray(
+  g: Ink,
+  o: Vec,
+  id: number,
+  crit: boolean,
+  h: number,
+  r: number,
+  hue: Color,
+  t: number,
+  angle: number,
+  spread: number,
+) {
+  const count = (crit ? 8 : 4) - (g.low ? 2 : 0)
+  const k = 1 - t
+  const thrust = 1.48 - k ** 3,
+    trail = 0.18 + 0.68 * t,
+    size = (crit ? 0.13 : 0.085) * k,
+    length = size * 1.48,
+    faint = 0.06 * k,
+    spin = t * 5
+  for (let j = 0; j < count; j++) {
+    const a = angle + spread * ((j + 0.5) / count - 0.5)
+    const reach = r * (0.9 + 0.22 * ((j + id) % 3)) * thrust
+    const tail = g.radial(o, a, reach * trail)
+    const head = g.radial(o, a, reach)
+    const y = h + (j % 2 ? 1.6 : -1.1) * t * k
+    g.ribbon(tail, head, h, y, 0, size, j % 2 ? hue : white, faint, k)
+    if (!g.low || crit) g.gem(head, y, size, length, hue, k, a + spin)
+  }
 }
 
 function coins(g: Ink, e: GameEvent, bonus: number, t: number) {

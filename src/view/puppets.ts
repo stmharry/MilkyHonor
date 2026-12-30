@@ -116,21 +116,25 @@ class GroundLayer {
     this.mesh.count = 0
   }
   add(p: Puppet) {
-    const { x, z } = p.group.position
-    const ring = this.layer === 'ring'
-    const extent = ring ? p.ring.radius : p.shade.extent
-    // InstancedMesh starts each slot as identity. Only these five entries
-    // change for an axis-aligned ground quad. Keep the same slot layout
-    // when a unit disappears and its successor takes over the draw index.
+    // InstancedMesh initializes each slot to identity. Pack the current
+    // visible prefix in place, including when a unit changes slots.
+    const v = p.group.position
     const index = this.mesh.count++
     const matrix = this.mesh.instanceMatrix.array
     const offset = index * 16
-    matrix[offset] = extent
-    matrix[offset + 5] = ring ? extent : extent * 0.86
-    matrix[offset + 12] = ring ? x : x + 0.08
-    matrix[offset + 13] = ring ? 0.04 : 0.025
-    matrix[offset + 14] = ring ? z : z + 0.02
-    if (ring) this.mesh.setColorAt(index, colors[p.ring.color])
+    if (this.layer === 'ring') {
+      matrix[offset] = matrix[offset + 5] = p.ring.radius
+      matrix[offset + 12] = v.x
+      matrix[offset + 13] = 0.04
+      matrix[offset + 14] = v.z
+      this.mesh.setColorAt(index, colors[p.ring.color])
+    } else {
+      matrix[offset] = p.shade.extent
+      matrix[offset + 5] = p.shade.extent * 0.86
+      matrix[offset + 12] = v.x + 0.08
+      matrix[offset + 13] = 0.025
+      matrix[offset + 14] = v.z + 0.02
+    }
   }
   end(scene: T.Scene) {
     const { mesh } = this

@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Mesh, Scene } from 'three'
 import { Ink, gold } from '../src/view/effects/ink.ts'
-import { projectileHead } from '../src/view/effects/live.ts'
+import { projectileHead, status } from '../src/view/effects/live.ts'
+import { unit } from '../src/sim/units.ts'
 import { HERO_IDS, type Shot } from '../src/sim/types.ts'
 import { primeAbilities } from '../src/view/effects/prepare.ts'
 
@@ -64,6 +65,53 @@ test('one upload span per attribute covers the current draw after a large burst'
   g.end()
   assert.equal(mesh.visible, false)
   assert.equal(geometry.drawRange.count, 0)
+  g.dispose()
+})
+
+test('skipping bare actors preserves kit cues, channels, barriers and buff expiry', () => {
+  const scene = new Scene()
+  const g = new Ink(scene)
+  const mesh = scene.getObjectByName('Spellwork')!
+  const u = unit(1, 'hero', 0, { x: 8, z: 12 })
+  const visible = (now = 10) => {
+    g.begin(false)
+    status(g, u, now)
+    g.end()
+    return mesh.visible
+  }
+  u.hero = 'frog'
+  assert.equal(visible(), false)
+  u.state.frogReady = 1
+  assert.equal(visible(), true)
+  u.state = { littleEcho: 11 }
+  u.hero = 'little'
+  assert.equal(visible(), true)
+  assert.equal(visible(11), false)
+  u.hero = 'veil'
+  u.state = { veilAmbush: 1 }
+  assert.equal(visible(), true)
+  u.hero = 'sigma'
+  u.state = { sigmaAt: 9, sigmaBeats: 2 }
+  assert.equal(visible(), true)
+  assert.equal(visible(11), false)
+  u.state = {}
+  u.recallUntil = 11
+  assert.equal(visible(), true)
+  assert.equal(visible(11), false)
+  u.recallUntil = 0
+  u.shield = 100
+  u.shieldUntil = 11
+  assert.equal(visible(), true)
+  assert.equal(visible(11), false)
+  u.shield = 0
+  u.buffs.nectar = { until: 11, value: 2, source: u.id }
+  assert.equal(visible(), true)
+  assert.equal(visible(11), false)
+  u.hp = 0
+  assert.equal(visible(), false)
+  u.hp = 500
+  u.x = u.z = -1
+  assert.equal(visible(), false)
   g.dispose()
 })
 

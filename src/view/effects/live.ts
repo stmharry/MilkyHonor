@@ -336,12 +336,29 @@ function marked(u: Unit) {
 export function status(g: Ink, u: Unit, now: number, visible?: ReadonlyMap<number, Unit>) {
   if (u.hp <= 0 || (u.x === -1 && u.z === -1)) return
   if (u.kind === 'tyrant' || u.kind === 'overlord') pit(g, u, now)
-  if (!u.hero && !(u.shield > 0) && !(u.recallUntil > now) && !marked(u)) return
+  // Skip the buff and equipment painters on bare actors. These kit cues,
+  // shields and recall channels can be visible even with an empty buff map.
+  const state = u.state
+  const ambush = u.hero === 'veil' && (state.veilAmbush || state.veilReady > now)
+  const ready = u.hero && (state.frogReady || state.rabbitReady > now || state.littleEcho > now)
+  const charges =
+    u.hero === 'rooster'
+      ? state.roosterCount
+      : u.hero === 'sigma' && state.sigmaAt + 1.6 > now
+        ? state.sigmaBeats
+        : u.hero === 'dog'
+          ? state.dogBites
+          : u.hero === 'rabbit' && state.recastUntil2 > now
+            ? state.rabbitDashes
+            : u.hero === 'bottle'
+              ? state.bottleDrops
+              : 0
+  if (!ambush && !ready && !charges && !(u.shield > 0) && !(u.recallUntil > now) && !marked(u)) return
   const o = g.at(u.x, u.z)
   const signature = signaturePaint(u)
   const r = u.r + 0.32,
     h = u.hero ? 2.32 : 1.6
-  if (u.hero === 'veil' && (u.state.veilAmbush || u.state.veilReady > now)) {
+  if (ambush) {
     for (let k = 0; k < 2; k++) {
       const c = signature ? (k ? signature.base : signature.accent) : ice
       g.arc(o, r + 0.32, 0.085, c, 0.88, 0.32, now * 5 + k * Math.PI, 1.7, 0.58, 0.24, true)
@@ -440,7 +457,6 @@ export function status(g: Ink, u: Unit, now: number, visible?: ReadonlyMap<numbe
       g.gem(g.radial(o, now + j * 2.4, r), 0.12 + t, 0.12, 0.26, c, 1 - t)
     }
   }
-  const state = u.state
   if (
     u.hero &&
     (active(u, now, 'red') ||
@@ -448,9 +464,7 @@ export function status(g: Ink, u: Unit, now: number, visible?: ReadonlyMap<numbe
       active(u, now, 'tyrant') ||
       active(u, now, 'empower') ||
       active(u, now, 'frenzy') ||
-      state.frogReady ||
-      state.rabbitReady > now ||
-      state.littleEcho > now)
+      ready)
   ) {
     const c = active(u, now, 'red')
       ? red
@@ -463,21 +477,9 @@ export function status(g: Ink, u: Unit, now: number, visible?: ReadonlyMap<numbe
     const glint = c === signature?.base ? signature.accent : c
     g.gem(g.radial(o, now * 4 + 2.7, r + 0.16), 0.34, 0.16, 0.18, glint, 0.97)
   }
-  if (u.hero) {
+  if (u.hero && charges > 0) {
     // Small orbiting pips show attack cadence, keeping actor poses and
     // screen-space labels independent from the combo state.
-    const charges =
-      u.hero === 'rooster'
-        ? state.roosterCount
-        : u.hero === 'sigma' && state.sigmaAt + 1.6 > now
-          ? state.sigmaBeats
-          : u.hero === 'dog'
-            ? state.dogBites
-            : u.hero === 'rabbit' && state.recastUntil2 > now
-              ? state.rabbitDashes
-              : u.hero === 'bottle'
-                ? state.bottleDrops
-                : 0
     const hue = (signature ?? paints[u.hero]).accent
     for (let j = 0; j < Math.min(3, charges); j++) {
       g.gem(g.radial(o, now * 2 + j * 0.62, r + 0.15), 0.69, 0.15, 0.21, hue, 0.95, now * 3)
