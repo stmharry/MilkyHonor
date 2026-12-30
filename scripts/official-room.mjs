@@ -22,7 +22,8 @@ async function intercept(context, handle, errors, site, pendingStatus) {
     sockets.push(socket.url())
     socket.onMessage(first.resolve)
   })
-  await context.route(/.*/, (route, request) => {
+  // WebKit also routes in-memory blob URLs. Only intercept network requests.
+  await context.route((url) => /^https?:$/.test(url.protocol), (route, request) => {
     const url = new URL(request.url())
     if (url.href.startsWith(site.href)) {
       const file = url.pathname.slice(site.pathname.length) || 'index.html'
