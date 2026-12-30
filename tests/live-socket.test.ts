@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { MAX_PACKETS } from '../src/broadcast/live-packet.ts'
 import { LiveSocket } from '../src/broadcast/live-socket.ts'
+import { LiveOutput } from '../src/broadcast/live-output.ts'
+import { VoiceBuffer } from '../src/broadcast/voice-buffer.ts'
 
 const protocol = 'mh-tts-v1'
 const line = { lang: 'en', text: 'On the way.' } as const
@@ -238,6 +240,46 @@ test('handshake, response and idle deadlines recover, including after an idle pe
   sockets[3].receive(start(sockets[3].sent[0].id))
   tick(90_000)
   assert.deepEqual(sink.events, [false, true, true, fish, true])
+})
+
+test('opening a TV socket does not spend the line’s synthesis deadline', async (t) => {
+  const { Socket, sockets, tick } = fixture(t)
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { value: { WebSocket: Socket }, configurable: true })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'window', original)
+    else Reflect.deleteProperty(globalThis, 'window')
+  })
+  t.mock.method(LiveOutput, 'prepare', async () => true)
+  const fallback = t.mock.method(globalThis, 'fetch', async () => {
+    throw Error('fixture fallback')
+  })
+  const buffer = new VoiceBuffer('https://tv.invalid/tts', 'en')
+  const audio = { state: 'running', audioWorklet: {} } as AudioContext
+  const reset = t.mock.fn()
+  const result = buffer.get(line, new AbortController().signal, audio, reset)
+  await Promise.resolve()
+  tick(1700)
+  const [ws] = sockets
+  ws.open()
+  tick(3400)
+  await Promise.resolve()
+  assert.deepEqual(
+    ws.sent.map((p) => p.type),
+    ['speak'],
+  )
+  assert.equal(fallback.mock.callCount(), 0)
+  assert.equal(reset.mock.callCount(), 1)
+  tick(1050)
+  await assert.rejects(result, /fixture fallback/)
+  assert.deepEqual(
+    ws.sent.map((p) => p.type),
+    ['speak', 'cancel'],
+  )
+  assert.equal(fallback.mock.callCount(), 1)
+  assert.equal(new Headers(fallback.mock.calls[0].arguments[1]?.headers).get('X-TTS-Fallback'), 'edge')
+  assert.equal(reset.mock.callCount(), 2)
+  buffer.clear()
 })
 
 test('invalid copy and bounded queues reject unsent lines without disturbing active speakers', async (t) => {

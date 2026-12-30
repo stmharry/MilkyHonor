@@ -61,7 +61,7 @@ export class VoiceBuffer {
 
   // Resolve as soon as two to three packets have decoded. Before adoption
   // the preparation owns cancellation, afterwards the mixer owns the tail.
-  private stream(line: Copy, signal: AbortSignal, audio: AudioContext) {
+  private stream(line: Copy, signal: AbortSignal, audio: AudioContext, resetDeadline?: () => void) {
     const socket = (this.socket ??= new LiveSocket(this.url))
     socket.setToken(this.#ttsToken)
     return new Promise<Streaming | boolean>((resolve, reject) => {
@@ -89,12 +89,18 @@ export class VoiceBuffer {
         output?.stop()
         resolve(edgeOnly)
       }
-      const timer = setTimeout(() => fallback(true), 4450)
+      let timer: ReturnType<typeof setTimeout> | undefined
       signal.addEventListener('abort', abort, { once: true })
       try {
         cancel = socket.request(
           { ...line, lang: this.lang },
           {
+            // The opening WebGL draw can block delivery of the socket's open event.
+            // Give Fish its response window only once speak has actually left the TV.
+            sent() {
+              timer = setTimeout(() => fallback(true), 4450)
+              resetDeadline?.()
+            },
             start({ voice, provider, preSkip }) {
               if (done) return
               const live = (output = new LiveOutput(audio, preSkip, () => cancel()))
@@ -151,6 +157,7 @@ export class VoiceBuffer {
         { text: line.text, mood: line.mood, speaker: line.speaker },
         signal,
         audio,
+        resetDeadline,
       )
       signal.throwIfAborted()
       if (typeof result !== 'boolean') return result

@@ -12,6 +12,7 @@ const responseMs = 6000
 type Line = { lang: Lang; text: string; mood?: Mood; speaker?: Speaker }
 type Start = { voice: string; provider: 'fish' | 'neural'; preSkip: number; cached: boolean }
 type Sink = {
+  sent?(): void
   start(info: Start): void
   packet(packet: Uint8Array): void
   end(): void
@@ -187,6 +188,14 @@ export class LiveSocket {
     ws.send(line.speak)
     line.speak = undefined
     line.timer = setTimeout(() => this.fail(line), responseMs)
+    // Keep a local notification failure from retrying an already sent line.
+    if (line.sink.sent) {
+      try {
+        line.sink.sent()
+      } catch {
+        // The transport still has its own response deadline.
+      }
+    }
   }
 
   // Check progress in batches instead of allocating a new timer for every packet.
