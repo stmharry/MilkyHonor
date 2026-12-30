@@ -1,8 +1,24 @@
-import { withoutDirections, type Mood, type Speaker } from '../src/broadcast/voice-line.ts'
+import {
+  joinClauses,
+  readClause,
+  readClauses,
+  withoutDirections,
+  type DeliveryCue,
+  type Mood,
+  type Speaker,
+  type VoiceClause,
+} from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
 import { fishBudgetSettings, fishVoice, loadFishConfig, voiceLabel, type FishConfig } from './env.ts'
 import { FishBudget, FishBudgetExceeded } from './fish-budget.ts'
-import { connectFish, FishResponseError, FishSessions, streamFish, type ConnectFish } from './fish-live.ts'
+import {
+  connectFish,
+  FishResponseError,
+  FishSessions,
+  streamFish,
+  type ConnectFish,
+  type FishFeed,
+} from './fish-live.ts'
 import { validFishMp3 } from './fish-mp3.ts'
 import { fishText } from './fish-text.ts'
 
@@ -19,6 +35,7 @@ function fishIdentity(model: string, ref?: string) {
 
 const delivery = {
   hype: {
+    inline: '[excited]',
     s1: ['(excited)', '(cheering)'],
     tags: ['[excited][cheering]', '[cheering]', '[excited]'],
     temperature: 0.82,
@@ -26,6 +43,7 @@ const delivery = {
     speed: 1.12,
   },
   shock: {
+    inline: '[surprised]',
     s1: ['(surprised)', '(excited)'],
     tags: ['[surprised][excited]', '[excited]', '[surprised][cheering]'],
     temperature: 0.82,
@@ -33,6 +51,7 @@ const delivery = {
     speed: 1.08,
   },
   tense: {
+    inline: '[focused]',
     s1: ['(focused)', '(suspenseful)'],
     tags: ['[focused][suspenseful]', '[focused][urgent]', '[focused]'],
     temperature: 0.78,
@@ -40,6 +59,7 @@ const delivery = {
     speed: 1.04,
   },
   playful: {
+    inline: '[playful]',
     s1: ['(amused)', '(playful)'],
     tags: ['[amused][warm]', '[playful][amused]', '[playful]'],
     temperature: 0.83,
@@ -47,6 +67,7 @@ const delivery = {
     speed: 1,
   },
   calm: {
+    inline: '[warm]',
     s1: ['(relaxed)', '(warm)'],
     tags: ['[warm][conversational]', '[warm][relaxed]', '[conversational]'],
     temperature: 0.74,
@@ -54,6 +75,7 @@ const delivery = {
     speed: 0.95,
   },
   analytic: {
+    inline: '[measured]',
     s1: ['(thoughtful)', '(measured)'],
     tags: ['[measured][thoughtful]', '[calm][thoughtful]', '[measured][conversational]'],
     temperature: 0.72,
@@ -61,6 +83,7 @@ const delivery = {
     speed: 0.96,
   },
   dry: {
+    inline: '[deadpan]',
     s1: ['(deadpan)', '(amused)'],
     tags: ['[deadpan][amused]', '[deadpan][relaxed]', '[dry][amused]'],
     temperature: 0.76,
@@ -68,12 +91,32 @@ const delivery = {
     speed: 0.96,
   },
   somber: {
+    inline: '[soft]',
     s1: ['(soft)', '(reflective)'],
     tags: ['[soft][reflective]', '[sighing][reflective]', '[soft][empathetic]'],
     temperature: 0.7,
     top_p: 0.84,
     speed: 0.92,
   },
+}
+
+const cues = {
+  whisper: '[whispering]',
+  deadpan: '[deadpan]',
+  amused: '[amused]',
+  urgent: '[urgent]',
+  gasp: '[gasp]',
+  cheer: '[cheering]',
+  sigh: '[sighing]',
+  fast: '[fast]',
+} satisfies Record<DeliveryCue, string>
+
+// Keep authored beats stable across HTTP, live and replay. Normalize the copy
+// separately so the converter never processes a direction or crosses a beat.
+function directedClause({ mood, cue, text }: VoiceClause) {
+  const { inline } = delivery[mood]
+  const accent = cue && cues[cue]
+  return inline + (accent && accent !== inline ? accent : '') + ' ' + fishText(text)
 }
 
 // Read in chunks even when Content-Length is absent or refers to a compressed
@@ -177,7 +220,26 @@ export class FishAudio {
     }
   }
 
-  #dispatch(text: string, mood: Mood) {
+  #dispatchClause(clause: VoiceClause) {
+    const checked = readClause(clause)
+    if (!checked) throw Error('Invalid speech clause')
+    const spoken = directedClause(checked)
+    this.#budget.charge(spoken)
+    return spoken
+  }
+
+  #dispatch(lang: Lang, text: string, mood: Mood, clauses?: readonly VoiceClause[]) {
+    if (clauses !== undefined) {
+      const checked = readClauses(lang, clauses, text)
+      if (!checked) throw Error('Invalid speech clauses')
+      // On older models use the validated plain join, without any directions.
+      const spoken =
+        this.#config.model === 's3-pro'
+          ? checked.map(directedClause).join(' ')
+          : fishText(joinClauses(lang, checked))
+      this.#budget.charge(spoken, checked.length)
+      return spoken
+    }
     const { s1, tags } = delivery[mood]
     const legacy = /^s1\b/i.test(this.#config.model)
     const plain = withoutDirections(text)
@@ -214,11 +276,17 @@ export class FishAudio {
     signal: AbortSignal,
     mood: Mood = 'calm',
     speaker: Speaker = 'lead',
+    clauses?: readonly VoiceClause[],
   ) {
     signal.throwIfAborted()
     const { apiKey, model, latency } = this.#config
     const settings = this.#settings(lang, text, mood, speaker)
-    const body = JSON.stringify({ ...settings, text: this.#dispatch(text, mood), format: 'mp3', latency })
+    const body = JSON.stringify({
+      ...settings,
+      text: this.#dispatch(lang, text, mood, clauses),
+      format: 'mp3',
+      latency,
+    })
     const response = await this.send(endpoint, {
       method: 'POST',
       signal,
@@ -242,19 +310,25 @@ export class FishAudio {
     mood: Mood,
     speaker: Speaker,
     emit: (packet: Buffer, preSkip: number) => void,
+    clauses?: readonly VoiceClause[],
+    steering?: { feed: FishFeed; cue?: DeliveryCue },
   ): Promise<void> {
     try {
       signal.throwIfAborted()
       if (!this.supportsLive || !this.#connect) throw Error()
+      if (steering && clauses !== undefined) throw Error()
       const { apiKey, model } = this.#config
+      const opening: VoiceClause = { text, mood }
+      if (steering?.cue !== undefined) opening.cue = steering.cue
       await streamFish(
         this.#connect,
         { Authorization: 'Bearer ' + apiKey, model },
         this.#settings(lang, text, mood, speaker),
-        () => this.#dispatch(text, mood),
+        () => (steering ? this.#dispatchClause(opening) : this.#dispatch(lang, text, mood, clauses)),
         signal,
         emit,
         this.#sessions,
+        steering && { feed: steering.feed, dispatch: (clause) => this.#dispatchClause(clause) },
       )
       this.failures = 0
     } catch (error) {

@@ -31,8 +31,10 @@ export class FishBudget {
     this.dailyBytes = limit(env.FISH_DAILY_CHARS, 250_000)
   }
 
-  // Check and reserve synchronously. Only dispatched attempts consume budget.
-  charge(text: string) {
+  // An inline request spends one slot per clause, but sends a single string.
+  // Check the whole reservation before recording any part of it.
+  charge(text: string, slots = 1) {
+    if (!Number.isSafeInteger(slots) || slots < 1) throw RangeError('Invalid Fish call count')
     const at = this.now()
     const attempts = this.attempts
     while (this.head < attempts.length && attempts[this.head].at <= at - day) {
@@ -46,18 +48,21 @@ export class FishBudget {
       this.head = 0
     }
 
+    const allowedPrior = this.burstCalls - slots
     if (
-      this.burstCalls === 0 ||
-      (calls >= this.burstCalls && attempts[attempts.length - this.burstCalls].at > at - tenMinutes)
+      allowedPrior < 0 ||
+      (calls > allowedPrior && attempts[attempts.length - allowedPrior - 1].at > at - tenMinutes)
     ) {
       throw new FishBudgetExceeded('budget-burst')
     }
-    if (calls >= this.dailyCalls) throw new FishBudgetExceeded('budget-daily-calls')
+    if (slots > this.dailyCalls - calls) throw new FishBudgetExceeded('budget-daily-calls')
     if (this.dailyBytes === 0) throw new FishBudgetExceeded('budget-daily-chars')
     const remaining = this.dailyBytes - this.usedBytes
     const bytes = Buffer.byteLength(text, 'utf8')
     if (bytes > remaining) throw new FishBudgetExceeded('budget-daily-chars')
+    // All slots expire together, including the bytes for any separators.
     attempts.push({ at, bytes })
+    for (let i = 1; i < slots; i++) attempts.push({ at, bytes: 0 })
     this.usedBytes += bytes
   }
 }
