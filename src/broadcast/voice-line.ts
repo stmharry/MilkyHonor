@@ -1,5 +1,15 @@
 import type { Lang } from '../sim/types.ts'
 
+export const maxSpeechBytes = 2048
+export const fightLimits = {
+  clauses: 5,
+  characters: 240,
+  bytes: 768,
+  windowMs: 850,
+  idleMs: 1350,
+  deadlineMs: 14_000,
+} as const
+
 export const moods = ['hype', 'shock', 'tense', 'playful', 'calm', 'analytic', 'dry', 'somber'] as const
 export type Mood = (typeof moods)[number]
 

@@ -98,7 +98,7 @@ function loopback(upstream, name, log) {
       return new Response(mp3, { headers: { 'Content-Type': 'audio/mpeg' } })
     },
     3800,
-    new FishBudget({}),
+    new FishBudget(name === 'budget' ? { FISH_BURST_CALLS: '1' } : {}),
     (_, options) => new WebSocket('ws://127.0.0.1:' + upstream.address().port, options),
   )
   const edge = async (_, text) => {
@@ -271,7 +271,7 @@ function checkBuffered(name, log, info, clauses) {
 }
 
 function checkLive(name, log, info, clauses) {
-  const cancel = name === 'mute' || name === 'rematch'
+  const cancel = name === 'mute' || name === 'rematch' || name === 'disconnect'
   const { commands, replies, packets, samples } = info
   const [start, end] = replies
   assert.deepEqual([log.connections, info.decoders, info.worklets], [1, 1, 1])
@@ -279,7 +279,7 @@ function checkLive(name, log, info, clauses) {
   assert.deepEqual(types(commands), [
     'open',
     ...clauses.slice(1).map(() => 'append'),
-    cancel ? 'cancel' : 'close',
+    ...(name === 'disconnect' ? [] : [cancel ? 'cancel' : 'close']),
   ])
   assert.deepEqual(types(replies), cancel ? ['start'] : ['start', 'end'])
   assert([...commands, ...replies].every(({ id }) => id === start.id))
@@ -311,6 +311,17 @@ function checkLive(name, log, info, clauses) {
 }
 
 async function steer(name, page, upstream, clauses) {
+  if (name === 'disconnect') {
+    // A line already on air may fade. It may never be requested again.
+    await page.evaluate(() => window.socket.close())
+    await page.waitForFunction(() => !window.tv.floor && !window.speech.breath)
+    return
+  }
+  if (name === 'budget') {
+    clauses.push(await page.evaluate(() => window.play(2).fight.next))
+    await page.waitForFunction(() => window.info.clips === 1 && !window.tv.floor)
+    return
+  }
   if (name === 'mute' || name === 'rematch') {
     const [ws] = upstream.clients
     const closed = once(ws, 'close', { signal: AbortSignal.timeout(5000) })
@@ -402,7 +413,16 @@ async function run(driver, name) {
     })
     assert.deepEqual([...errors, ...info.errors], [])
     assert.deepEqual([info.contexts, info.remaining, info.playing], [1, 0, false])
-    if (fallback) checkBuffered(name, log, info, clauses)
+    if (name === 'budget') {
+      assert.deepEqual(types(info.commands), ['open', 'append'])
+      assert.deepEqual(types(info.replies), ['start', 'end'])
+      assert.equal(info.replies[1].sent, 1)
+      assert.deepEqual(log.events, [...firstFlush, 'stop'])
+      assert.equal(info.posts.length, 1)
+      assert.equal(info.posts[0].fallback, 'edge')
+      assert.deepEqual(log.edge, [clauses[1].text])
+      assert.deepEqual(log.mp3, [])
+    } else if (fallback) checkBuffered(name, log, info, clauses)
     else checkLive(name, log, info, clauses)
     console.log(name, types(info.commands).join(' '), info.packets, 'packets,', info.clips, 'buffered takes')
     return live
@@ -425,7 +445,7 @@ try {
     : await browser()
   console.log(driver.browserType().name(), driver.version(), 'loopback TV')
   if (await run(driver, 'penta'))
-    for (const name of ['shutdown', 'mute', 'rematch', 'lost']) await run(driver, name)
+    for (const name of ['shutdown', 'mute', 'rematch', 'lost', 'disconnect', 'budget']) await run(driver, name)
   await run(driver, 'mp3')
   await run(driver, 'edge')
 } finally {

@@ -71,7 +71,7 @@ export interface BroadcastState {
   camera: CameraMode
   voice: boolean
   style?: BoothStyle
-  floor?: { id: number; speaker: Speaker; index: number }
+  floor?: { id: number; speaker: Speaker; index: number; text?: string }
   voiceMode?: import('./speech.ts').SpeechMode
   speechAvailable: boolean
   connected: boolean

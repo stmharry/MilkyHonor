@@ -1,8 +1,10 @@
 import { LiveOutput } from './live-output.ts'
 import { LiveSocket } from './live-socket.ts'
+import type { FightChain } from './fight-chain.ts'
+import { isMood, isSpeaker, maxSpeechBytes, plainLine, readClauses } from './voice-line.ts'
 import { responseBytes } from './response.ts'
 import type { Lang } from '../sim/types.ts'
-import type { Mood, Speaker } from './types.ts'
+import type { Mood, Speaker, VoiceClause } from './types.ts'
 
 interface Buffered {
   decoded: AudioBuffer
@@ -21,7 +23,7 @@ interface Streaming {
 
 export type Take = Buffered | Streaming
 export const duration = (take: Take) => (take.live ? take.live.playLength : take.decoded.duration)
-type Copy = { text: string; mood?: Mood; speaker?: Speaker }
+export type Copy = { text: string; mood?: Mood; speaker?: Speaker; clauses?: VoiceClause[] }
 type Entry = Buffered & { bytes: number; expires: number }
 const budget = 4 * 1024 * 1024
 
@@ -61,7 +63,13 @@ export class VoiceBuffer {
 
   // Resolve as soon as two to three packets have decoded. Before adoption
   // the preparation owns cancellation, afterwards the mixer owns the tail.
-  private stream(line: Copy, signal: AbortSignal, audio: AudioContext, resetDeadline?: () => void) {
+  private stream(
+    line: Copy,
+    signal: AbortSignal,
+    audio: AudioContext,
+    resetDeadline?: () => void,
+    fight?: FightChain,
+  ) {
     const socket = (this.socket ??= new LiveSocket(this.url))
     socket.setToken(this.#ttsToken)
     return new Promise<Streaming | boolean>((resolve, reject) => {
@@ -79,6 +87,7 @@ export class VoiceBuffer {
       }
       const fallback = (edgeOnly: boolean) => {
         if (done) {
+          fight?.cancel()
           output?.fail()
           return
         }
@@ -92,39 +101,42 @@ export class VoiceBuffer {
       let timer: ReturnType<typeof setTimeout> | undefined
       signal.addEventListener('abort', abort, { once: true })
       try {
-        cancel = socket.request(
-          { ...line, lang: this.lang },
-          {
-            // The opening WebGL draw can block delivery of the socket's open event.
-            // Give Fish its response window only once speak has actually left the TV.
-            sent() {
-              timer = setTimeout(() => fallback(true), 4450)
-              resetDeadline?.()
-            },
-            start({ voice, provider, preSkip }) {
-              if (done) return
-              const live = (output = new LiveOutput(audio, preSkip, () => cancel()))
-              void live.ready.then(
-                () => {
-                  if (done) return
-                  done = true
-                  clearTimeout(timer)
-                  resolve({ live, fish: provider === 'fish', voice, claim: detach })
-                },
-                () => fallback(true),
-              )
-            },
-            packet(bytes) {
-              output?.packet(bytes)
-            },
-            end() {
-              output?.finish()
-            },
-            error: fallback,
+        const sink: Parameters<LiveSocket['request']>[1] = {
+          // The opening WebGL draw can block delivery of the socket's open event.
+          // Give Fish its response window only once speak has actually left the TV.
+          sent() {
+            timer = setTimeout(() => fallback(true), 4450)
+            resetDeadline?.()
           },
-        )
+          start({ voice, provider, preSkip }) {
+            if (done) return
+            const live = (output = new LiveOutput(audio, preSkip, () => cancel()))
+            void live.ready.then(
+              () => {
+                if (done) return
+                done = true
+                clearTimeout(timer)
+                resolve({ live, fish: provider === 'fish', voice, claim: detach })
+              },
+              () => fallback(true),
+            )
+          },
+          packet(bytes) {
+            output?.packet(bytes)
+          },
+          end(sent) {
+            if (sent !== undefined) fight?.drained(sent)
+            output?.finish()
+          },
+          error: fallback,
+        }
+        if (fight) {
+          const steering = socket.open({ ...fight.opening, lang: this.lang, speaker: 'lead' }, sink)
+          cancel = () => steering.cancel()
+          fight.attach(steering)
+        } else cancel = socket.request({ ...line, lang: this.lang }, sink)
       } catch {
-        fallback(false)
+        fallback(true)
       }
     })
   }
@@ -135,39 +147,54 @@ export class VoiceBuffer {
     audio: AudioContext,
     resetDeadline?: () => void,
     edgeOnly = false,
+    fight?: FightChain,
   ): Promise<Take> {
-    const body = JSON.stringify({ lang: this.lang, text: line.text, mood: line.mood, speaker: line.speaker })
-    const hit = this.clips.get(body)
+    const { speaker, mood } = line
+    const text = plainLine(line.text)
+    const clauses = line.clauses === undefined ? undefined : readClauses(this.lang, line.clauses, text)
+    if (
+      !text ||
+      (line.clauses !== undefined && !clauses) ||
+      (speaker !== undefined && !isSpeaker(speaker)) ||
+      (mood !== undefined && !isMood(mood))
+    )
+      throw Error('Invalid speech')
+    const copy = { text, mood, speaker, clauses }
+    const body = JSON.stringify({ lang: this.lang, ...copy })
+    const opener = fight && !fight.separate
+    const hit = !opener && this.clips.get(body)
     if (hit && hit.expires > performance.now()) {
       this.clips.delete(body)
       this.clips.set(body, hit)
       return hit
     }
-    this.remove(body)
+    if (!opener) this.remove(body)
     if (window.navigator?.onLine === false) throw Error()
+    edgeOnly ||= !!fight?.edgeOnly
     if (
       !edgeOnly &&
+      !fight?.separate &&
       audio.state !== 'closed' &&
       audio.audioWorklet &&
       typeof window.WebSocket === 'function' &&
       (await LiveOutput.prepare(audio))
     ) {
       signal.throwIfAborted()
-      const result = await this.stream(
-        { text: line.text, mood: line.mood, speaker: line.speaker },
-        signal,
-        audio,
-        resetDeadline,
-      )
+      const result = await this.stream(copy, signal, audio, resetDeadline, fight)
       signal.throwIfAborted()
       if (typeof result !== 'boolean') return result
       edgeOnly = result
       // Give the legacy chain its own network/decoder deadline.
       resetDeadline?.()
     }
+    if (opener) fight.fallback(edgeOnly)
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (edgeOnly) headers['X-TTS-Fallback'] = 'edge'
     if (this.#ttsToken) headers['X-TTS-Token'] = this.#ttsToken
+    let payload = body
+    if (edgeOnly && clauses) payload = JSON.stringify({ lang: this.lang, text, mood, speaker })
+    else if (clauses && new TextEncoder().encode(body).length > maxSpeechBytes)
+      payload = JSON.stringify({ lang: this.lang, clauses, mood, speaker })
     const response = await fetch(this.url, {
       method: 'POST',
       headers,
@@ -175,7 +202,7 @@ export class VoiceBuffer {
       cache: 'no-store',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
-      body,
+      body: payload,
       signal,
     })
     const data = await responseBytes(response, 'audio/mpeg', 512 * 1024, signal)

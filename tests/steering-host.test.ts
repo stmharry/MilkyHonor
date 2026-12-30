@@ -91,7 +91,7 @@ function fixture(t: TestContext, enabled = true, burst = 12) {
       if (typeof value === 'string') replies.push(JSON.parse(value))
       else packets.push(value)
     },
-    terminate() {
+    terminate(this: EventEmitter & { readyState: number }) {
       this.readyState = WebSocket.CLOSED
       this.emit('close')
     },

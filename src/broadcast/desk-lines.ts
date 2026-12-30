@@ -18,10 +18,11 @@ export function onAir(
   if (!latest) return
   const call = floor && floor.id !== latest.id ? calls.find((item) => item.id === floor.id) ?? latest : latest
   const active = floor?.id === call.id ? call.turns?.[floor.index] : undefined
-  if (previous?.call === call && (!active || active.speaker !== floor?.speaker)) return previous
+  const live = floor?.id === call.id ? floor.text : undefined
+  if (previous?.call === call && !live && (!active || active.speaker !== floor?.speaker)) return previous
   const turn = active && active.speaker === floor?.speaker ? active : call.turns?.[0]
-  const speaker = turn?.speaker ?? 'lead'
-  const text = turn?.text ?? call.spoken ?? call.body
+  const speaker = live ? 'lead' : turn?.speaker ?? 'lead'
+  const text = live ?? turn?.text ?? call.spoken ?? call.body
   const badge = speaker === 'lead'
     ? tx(lang, '主播', 'Play-by-Play', '解说')
     : tx(lang, '賽評', 'Analyst', '评述')

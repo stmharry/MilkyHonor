@@ -1,11 +1,15 @@
-import { isSpeaker, readClause, type Speaker, type VoiceClause } from '../src/broadcast/voice-line.ts'
+import {
+  fightLimits,
+  isSpeaker,
+  readClause,
+  type Speaker,
+  type VoiceClause,
+} from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
 import { FishFeed } from './fish-live.ts'
 
 type Opening = VoiceClause & { lang: Lang; speaker: Speaker }
-const maxCharacters = 240
-const maxBytes = 768
-const maxClauses = 5
+const { characters: maxCharacters, bytes: maxBytes, clauses: maxClauses } = fightLimits
 
 export function readOpening({ lang, speaker, ...copy }: Record<string, unknown>): Opening | undefined {
   if ((lang !== 'tw' && lang !== 'en' && lang !== 'cn') || !isSpeaker(speaker)) return
@@ -31,8 +35,8 @@ export class FightInput {
   private arm() {
     if (this.count >= maxClauses || this.characters >= maxCharacters || this.bytes >= maxBytes)
       return this.close()
-    if (this.timer) this.timer.refresh()
-    else this.timer = setTimeout(() => this.close(), 1350)
+    clearTimeout(this.timer)
+    this.timer = setTimeout(() => this.close(), fightLimits.idleMs)
   }
 
   append(clause: VoiceClause, allowed: () => boolean) {

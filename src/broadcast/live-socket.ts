@@ -1,8 +1,10 @@
 import type { Lang } from '../sim/types.ts'
 import { MAX_PACKETS, validOpusPacket } from './live-packet.ts'
 import {
+  fightLimits,
   isMood,
   isSpeaker,
+  maxSpeechBytes,
   plainLine,
   readClause,
   readClauses,
@@ -14,11 +16,9 @@ import {
 const protocol = 'mh-tts-v1'
 const maxPending = 8
 const maxBuffered = 16 * 1024
-const maxSpeechBytes = 2048 // Same frame limit as the host's speech-body.ts.
 const handshakeMs = 1800
 const idleMs = 30_000
 const responseMs = 6000
-const steeringMs = 14_000
 const encoder = new TextEncoder()
 
 type Line = { lang: Lang; text?: string; mood?: Mood; speaker?: Speaker; clauses?: readonly VoiceClause[] }
@@ -72,7 +72,8 @@ function language(lang: Lang) {
 function accept(input: Input, text: string) {
   const chars = input.chars + [...text].length
   const bytes = input.bytes + encoder.encode(text).length
-  if (input.count >= 5 || chars > 240 || bytes > 768) return false
+  if (input.count >= fightLimits.clauses || chars > fightLimits.characters || bytes > fightLimits.bytes)
+    return false
   input.count++
   input.chars = chars
   input.bytes = bytes
@@ -308,7 +309,7 @@ export class LiveSocket {
     ws.send(data)
     line.sent = true
     line.timer = setTimeout(() => this.fail(line), responseMs)
-    if (line.input) line.input.deadline = setTimeout(() => this.fail(line), steeringMs)
+    if (line.input) line.input.deadline = setTimeout(() => this.fail(line), fightLimits.deadlineMs)
     // Keep a local notification failure from retrying an already sent line.
     if (line.sink.sent) {
       try {

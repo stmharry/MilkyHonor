@@ -1,8 +1,9 @@
 import { BoothMixer, type Track } from './booth-mixer.ts'
-import { duration, VoiceBuffer, type Take } from './voice-buffer.ts'
+import { duration, VoiceBuffer, type Copy, type Take } from './voice-buffer.ts'
+import { FightChain, type FightBeat } from './fight-chain.ts'
 import type { Lang } from '../sim/types.ts'
 import type { Callout, Mood, Speaker, VoiceTurn } from './types.ts'
-import { plainLine } from './voice-line.ts'
+import { fightLimits, plainLine, readClause, readClauses } from './voice-line.ts'
 
 const locale = { tw: 'zh-TW', en: 'en-US', cn: 'zh-CN' }
 const prosody: Record<Mood, { rate: number; pitch: number }> = {
@@ -20,7 +21,6 @@ export const victoryRank = 5
 const maxWait = 7500
 const breathMs = 150
 const audioDeadline = 5600 // Server allows 5.2s for Fish and Edge, plus client transfer and decode.
-type Copy = { text: string; mood?: Mood; speaker?: Speaker }
 type Line = Copy & {
   id: number
   index: number
@@ -73,7 +73,7 @@ function validMood(value: unknown): value is Mood {
   return typeof value === 'string' && Object.hasOwn(prosody, value)
 }
 
-function cleanTurn(turn?: VoiceTurn): VoiceTurn | undefined {
+function cleanTurn(lang: Lang, turn?: VoiceTurn): VoiceTurn | undefined {
   if (
     !turn ||
     (turn.speaker !== 'lead' && turn.speaker !== 'cohost') ||
@@ -82,23 +82,40 @@ function cleanTurn(turn?: VoiceTurn): VoiceTurn | undefined {
   )
     return
   const text = clippedLine(turn.text)
-  if (text) return { speaker: turn.speaker, mood: turn.mood, text }
+  if (!text) return
+  const copy = { speaker: turn.speaker, mood: turn.mood, text }
+  if (turn.clauses === undefined) return copy
+  const clauses = readClauses(lang, turn.clauses, text)
+  if (clauses) return { ...copy, clauses }
 }
 
 function script(lang: Lang, call: Callout, rank: number): Line | undefined {
   const info = { id: call.id, rank, at: performance.now(), peak: call.peak === true }
-  const turns = Array.isArray(call.turns) ? Array.from(call.turns, cleanTurn) : []
+  const turns = Array.isArray(call.turns) ? Array.from(call.turns, (turn) => cleanTurn(lang, turn)) : []
   if (turns.length && turns.every((turn) => !!turn)) {
     let reply: Line | undefined
     for (let index = turns.length - 1; index >= 0; index--) {
       reply = { ...info, ...turns[index]!, index, reply }
     }
-    reply!.reaction = cleanTurn(call.reaction)
+    reply!.reaction = cleanTurn(lang, call.reaction)
     return reply
   }
   const text = spokenText(lang, call, rank)
   const mood = validMood(call.mood) ? call.mood : undefined
-  if (text) return { ...info, index: 0, text, mood, reaction: cleanTurn(call.reaction) }
+  if (text) return { ...info, index: 0, text, mood, reaction: cleanTurn(lang, call.reaction) }
+}
+
+function fightLine({ call, clause }: FightBeat, rank: number): Line {
+  return {
+    id: call.id,
+    rank,
+    at: performance.now(),
+    peak: !!call.peak,
+    index: 0,
+    speaker: 'lead',
+    text: clause.text,
+    mood: clause.mood,
+  }
 }
 
 function systemVoice(synth: SpeechSynthesis, language: string, speaker: Speaker) {
@@ -145,6 +162,7 @@ export class CommentarySpeech {
   private breath?: ReturnType<typeof setTimeout>
   private generation = 0
   private current?: Line
+  private fight?: FightChain
   private next?: Line
   private last = -Infinity
   private rank = -1
@@ -183,8 +201,12 @@ export class CommentarySpeech {
     }
   }
 
-  get floor(): { id: number; speaker: Speaker; index: number } | undefined {
+  get floor(): { id: number; speaker: Speaker; index: number; text?: string } | undefined {
     if (!this.playing) return
+    if (this.fight) {
+      const { call, clause } = this.fight.caption
+      return { id: call.id, speaker: 'lead', index: 0, text: clause.text }
+    }
     const line = this.pickup && this.audio!.currentTime >= this.pickup.start ? this.reply : this.current
     if (line) return { id: line.id, speaker: line.speaker ?? 'lead', index: line.index }
   }
@@ -216,6 +238,7 @@ export class CommentarySpeech {
   // Keep a queued or playing winner credit across a quick rematch. The
   // two-caster script puts the name first, so its aside can stay behind.
   nextRound() {
+    if (this.fight) return this.silence()
     const rank = Math.max(this.current?.rank ?? 0, this.next?.rank ?? 0)
     if (rank < aceRank || (rank < victoryRank && (this.current?.speaker || this.reply || this.next?.speaker)))
       return this.silence()
@@ -380,6 +403,7 @@ export class CommentarySpeech {
   // Scripted responses get the first prefetch slot. Only warm an unrelated
   // queued call close to the end, when it is less likely to be replaced.
   private prepareNext() {
+    if (this.fight) return
     const { next, audio, clips, source, current } = this
     if (!source || !next || !audio || !clips || !current || this.reply || audio.state !== 'running') return
     const remaining = (source.end - audio.currentTime) * 1000
@@ -504,6 +528,8 @@ export class CommentarySpeech {
   }
 
   private cancelPreparation() {
+    this.fight?.cancel()
+    this.fight = undefined
     this.buffered = undefined
     this.generation++
     this.controller?.abort()
@@ -524,6 +550,12 @@ export class CommentarySpeech {
     this.breath = setTimeout(() => {
       if (this.generation !== generation || !this.enabled) return
       this.breath = undefined
+      if (this.fight) {
+        const beat = this.fight.next()
+        if (beat) return this.start(fightLine(beat, this.rank))
+        this.fight.cancel()
+        this.fight = undefined
+      }
       if (this.reply) return this.start(this.reply)
       const waiting = this.next
       this.next = undefined
@@ -534,6 +566,7 @@ export class CommentarySpeech {
 
   private system(line: Line, generation: number) {
     if (!this.enabled || this.generation !== generation) return
+    this.fight?.fallback(true)
     this.provider = 'system'
     try {
       if (!this.synth || this.synth.speaking || this.synth.pending) return this.finish(generation)
@@ -589,7 +622,7 @@ export class CommentarySpeech {
     try {
       const result = warm
         ? await warm.take
-        : await this.clips!.get(line, controller.signal, audio, resetDeadline, edgeOnly)
+        : await this.clips!.get(line, controller.signal, audio, resetDeadline, edgeOnly, this.fight)
       if (controller.signal.aborted || this.generation !== generation) return
       if (!result) throw Error()
       clearTimeout(this.deadline)
@@ -598,6 +631,8 @@ export class CommentarySpeech {
         if (!this.enabled || this.audio !== audio || this.generation !== generation) return
         if (blocked && !fresh(line, performance.now())) {
           result.live?.stop()
+          this.fight?.cancel()
+          this.fight = undefined
           this.reply = undefined
           return this.finish(generation)
         }
@@ -642,10 +677,47 @@ export class CommentarySpeech {
     else this.system(line, this.generation)
   }
 
+  // Let the selected feed extend a fight before headline throttling can
+  // discard the middle of a burst. Never open a mutable take in prefetch.
+  private steer(call: Callout, rank: number, events: readonly Callout[]) {
+    if (rank >= victoryRank) {
+      if (this.fight) this.silence()
+      return false
+    }
+    if (this.fight) {
+      if (this.fight.appendBatch(events, call)) {
+        this.rank = Math.max(rank, this.rank)
+        if (this.current) this.current.rank = this.rank
+        return true
+      }
+      if (rank > this.rank && (rank >= aceRank || call.peak || call.mood === 'shock')) this.silence()
+      else return false
+    }
+    if (!call.fight || this.playing || this.breath !== undefined) return false
+    if (this.current && rank <= this.current.rank) return false
+    const start = events.findIndex(
+      (event) => event.fight?.open && event.time >= call.time - fightLimits.windowMs / 1000,
+    )
+    if (start < 0) return false
+    const first = events[start]
+    const opening = readClause(first.fight?.open)
+    if (!opening) return false
+    if (this.current) {
+      this.cancelPreparation()
+      this.dropAhead()
+      this.next = undefined
+    }
+    const fight = (this.fight = new FightChain(first, opening))
+    this.start(fightLine({ call: first, clause: opening }, rank))
+    fight.appendBatch(events.slice(start + 1), call)
+    return true
+  }
+
   // Only a decoded peak can duck live analysis. Other headlines may drop
   // an unspoken response, but never truncate the sentence already on air.
-  speak(call: Callout, rank: number) {
+  speak(call: Callout, rank: number, events: readonly Callout[] = [call]) {
     if (!this.enabled || rank < 0) return
+    if (this.steer(call, rank, events)) return
     const line = script(this.lang, call, rank)
     if (!line) return
     const { text, at } = line

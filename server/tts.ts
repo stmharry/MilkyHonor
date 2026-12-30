@@ -1,5 +1,6 @@
 import { MsEdgeTTS, OUTPUT_FORMAT, type ProsodyOptions } from 'msedge-tts'
 import {
+  fightLimits,
   isMood,
   isSpeaker,
   joinClauses,
@@ -52,6 +53,7 @@ function alternateVoice({ lang, speaker }: Line) {
   if (lang === 'tw') return speaker === 'cohost' ? voices.tw : cohosts.tw
 }
 
+const lineFields = new Set(['lang', 'text', 'mood', 'speaker', 'clauses'])
 export function readLine(value: unknown): (Line & { mood: Mood; speaker: Speaker }) | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return
   if (!Object.hasOwn(value, 'lang')) return
@@ -59,11 +61,7 @@ export function readLine(value: unknown): (Line & { mood: Mood; speaker: Speaker
   const structured = Object.hasOwn(value, 'clauses')
   const hasMood = Object.hasOwn(value, 'mood')
   const hasSpeaker = Object.hasOwn(value, 'speaker')
-  if (
-    Object.keys(value).length !==
-    1 + Number(hasText) + Number(structured) + Number(hasMood) + Number(hasSpeaker)
-  )
-    return
+  if (Object.keys(value).some((key) => !lineFields.has(key))) return
   const fields = value as Record<string, unknown>
   const { lang, text } = fields
   const mood = hasMood ? fields.mood : 'calm'
@@ -412,7 +410,7 @@ export class SpeechCache {
     const timeout = new AbortController()
     const signal = AbortSignal.any([cancel, timeout.signal])
     const expire = () => timeout.abort(new SpeechTimeout())
-    const total = setTimeout(expire, 14_000)
+    const total = setTimeout(expire, fightLimits.deadlineMs)
     const startup = setTimeout(expire, fish.timeout)
     let started = false
     this.steering++
