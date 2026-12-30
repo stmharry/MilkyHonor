@@ -156,7 +156,9 @@ async function run() {
   if (process.env.ALLOCATIONS === '1') {
     // Avoid changing the renderer for an allocation probe. Sample collected
     // objects too so short-lived hot-path work is visible after a GC.
-    const data = { version, revision, engine: report.engine, dpr, rows: [] }
+    const warmup = Number(process.env.ALLOC_WARMUP ?? 240)
+    assert(Number.isSafeInteger(warmup) && warmup >= 0 && warmup % 16 === 0)
+    const data = { version, revision, engine: report.engine, dpr, warmup, rows: [] }
     const source = bundle.outputFiles[0].text.split('\n')
     let file = ''
     const owners = source.map((line) => {
@@ -168,12 +170,12 @@ async function run() {
       const session = await page.context().newCDPSession(page)
       await page.goto(site + '?map=' + map)
       await page.waitForFunction(() => !!window.profile)
-      await page.evaluate(() => {
+      await page.evaluate((warmup) => {
         window.profile.start()
         window.profile.fight()
         window.profile.frames(4)
-        window.profile.updateBatches(15, 16)
-      })
+        window.profile.updateBatches(warmup / 16, 16)
+      }, warmup)
       await session.send('HeapProfiler.collectGarbage')
       await session.send('HeapProfiler.startSampling', {
         samplingInterval: 1024,

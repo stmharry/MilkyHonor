@@ -25,6 +25,7 @@ DPR=2 PROBE=1 SHOTS="$RESULTS/probe" npm run profile:browser
 DPR=2 TRANSITIONS=1 SHOTS="$RESULTS/transitions" npm run profile:browser
 for trial in 1 2 3; do
   DPR=2 ALLOCATIONS=1 SHOTS="$RESULTS/heap-$trial" npm run profile:browser
+  DPR=2 ALLOCATIONS=1 ALLOC_WARMUP=3600 SHOTS="$RESULTS/warm-$trial" npm run profile:browser
 done
 for map in classic aram; do
   DPR=2 SUSTAINED=1 MAP="$map" SHOTS="$RESULTS/steady-$map" npm run profile:browser
@@ -33,6 +34,8 @@ DPR=2 VIEWS=benchmark MAPS=classic,aram SHOTS="$RESULTS/field" npm run test:map-
 VIEWS=mobile CACHE_CHECK=1 SHOTS="$RESULTS/depth" npm run test:map-review
 OUT="$RESULTS/showcase" node --import tsx scripts/showcase-pair.mjs
 ```
+
+The allocation probe measures 512 updates after four rendered frames and 240 update steps by default. Repeat after 3,600 steps (a minute of match time) to distinguish early JIT work from sustained allocation. Compare medians at matching warmups. Both probes count the fixture that advances the fight.
 
 `TRANSITIONS` counts actual shader compilations, program links and rig shadow draws. `CACHE_CHECK` compares a shifted static crop against a full depth render of the same poses. Inspect the paired captures as well. Software readbacks include rasterization and driver waits. Physical device frame rates need a separate measurement.
 
