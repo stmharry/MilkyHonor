@@ -44,7 +44,11 @@ export function fishBudgetSettings(
   const local = readEnv(cwd)
   const user = readEnv(home)
   const read = (key: string) => env[key] ?? local[key] ?? user[key]
-  return { FISH_DAILY_CALLS: read('FISH_DAILY_CALLS'), FISH_DAILY_CHARS: read('FISH_DAILY_CHARS') }
+  return {
+    FISH_BURST_CALLS: read('FISH_BURST_CALLS'),
+    FISH_DAILY_CALLS: read('FISH_DAILY_CALLS'),
+    FISH_DAILY_CHARS: read('FISH_DAILY_CHARS'),
+  }
 }
 
 export function loadFishConfig(

@@ -1,6 +1,6 @@
 import { MsEdgeTTS, OUTPUT_FORMAT, type ProsodyOptions } from 'msedge-tts'
 import { isMood, isSpeaker, plainLine, type Mood, type Speaker } from '../src/broadcast/voice-line.ts'
-import { FishAudio } from './fish.ts'
+import { FishAudio, FishResponseError } from './fish.ts'
 import { FishBudgetExceeded } from './fish-budget.ts'
 import { ClipStore } from './clip-store.ts'
 import { speechDirectory, voiceLabel } from './env.ts'
@@ -92,13 +92,40 @@ const edge: Engine = async (voice, text, signal, options) => {
   }
 }
 
+class SpeechTimeout extends Error {}
+
+type FishFallback = FishBudgetExceeded['reason'] | 'auth' | 'quota' | 'timeout' | 'upstream' | 'invalid-mp3'
+const nextWarning = new Map<FishFallback, number>()
+
+// Share the throttle across TVs and speakers. Never log a raw exception,
+// request, response body, voice identity or line of commentary.
+function warnFishFallback(error: unknown) {
+  let category: FishFallback = 'upstream'
+  let code = ''
+  if (error instanceof FishBudgetExceeded) category = error.reason
+  else if (error instanceof SpeechTimeout) category = 'timeout'
+  else if (error instanceof FishResponseError) {
+    const { status } = error
+    if (status === 200) category = 'invalid-mp3'
+    else if (Number.isInteger(status) && status >= 100 && status <= 599) {
+      if (status === 401 || status === 403) category = 'auth'
+      if (status === 402) category = 'quota'
+      code = ' HTTP ' + status
+    }
+  }
+  const now = performance.now()
+  if (now < (nextWarning.get(category) ?? 0)) return
+  nextWarning.set(category, now + 30_000)
+  console.warn('[tts] Fish -> Edge: ' + category + code)
+}
+
 async function bounded<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const abort = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(Error('Speech timed out'))
+        reject(new SpeechTimeout('Speech timed out'))
         abort.abort()
       }, ms)
     })
@@ -205,7 +232,7 @@ export class SpeechCache {
         )
         return this.persist(key, clip)
       } catch (error) {
-        // Never relay upstream error text or attach the HTTP request to an error.
+        warnFishFallback(error)
         if (!(error instanceof FishBudgetExceeded)) {
           provider.unavailable()
           remaining = Math.min(remaining, Math.max(1, 5200 - (performance.now() - start)))

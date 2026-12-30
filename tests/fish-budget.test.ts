@@ -15,56 +15,99 @@ const audio = Buffer.alloc(3 * 144)
 for (let i = 0; i < audio.length; i += 144) audio.set([0xff, 0xf3, 0x64, 0xc4], i)
 const response = () => new Response(Uint8Array.from(audio))
 
-test('the last 60 calls roll off individually, even across a ten-minute boundary', () => {
+function exceeded(reason: FishBudgetExceeded['reason']) {
+  return (error: unknown) => error instanceof FishBudgetExceeded && error.reason === reason
+}
+
+test('the last 300 calls roll off individually, even across a ten-minute boundary', () => {
   let now = 10
   const budget = new FishBudget({}, () => now)
   budget.charge('a')
   now += 100
-  for (let i = 1; i < 60; i++) budget.charge('b')
+  for (let i = 1; i < 300; i++) budget.charge('b')
   now = tenMinutes + 9
-  assert.throws(() => budget.charge('c'), FishBudgetExceeded)
+  assert.throws(() => budget.charge('c'), exceeded('budget-burst'))
   now++
   budget.charge('c')
-  assert.throws(() => budget.charge('d'), FishBudgetExceeded)
+  assert.throws(() => budget.charge('d'), exceeded('budget-burst'))
   now += 100
   budget.charge('d')
 })
 
-test('daily calls and characters expire exactly 24 hours after each attempt', () => {
+test('the 3,000 daily calls expire exactly 24 hours after each attempt', () => {
   let now = 0
   const calls = new FishBudget({}, () => now)
-  for (let i = 0; i < 600; i++) {
+  for (let i = 0; i < 3_000; i++) {
     calls.charge('x')
     now += 12_000
   }
   now = day - 1
-  assert.throws(() => calls.charge('x'), FishBudgetExceeded)
+  assert.throws(() => calls.charge('x'), exceeded('budget-daily-calls'))
   now++
   calls.charge('x')
-  assert.throws(() => calls.charge('x'), FishBudgetExceeded)
+  assert.throws(() => calls.charge('x'), exceeded('budget-daily-calls'))
+  now += 12_000
+  calls.charge('x')
+})
 
+test('the 250,000 daily Unicode code points expire 24 hours after each attempt', () => {
+  let now = 0
   const chars = new FishBudget({}, () => now)
   chars.charge('🐸')
   now++
-  chars.charge('x'.repeat(49_999))
-  now = day * 2 - 1
-  assert.throws(() => chars.charge('a'), FishBudgetExceeded)
+  chars.charge('x'.repeat(249_999))
+  now = day - 1
+  assert.throws(() => chars.charge('a'), exceeded('budget-daily-chars'))
   now++
-  assert.throws(() => chars.charge('ab'), FishBudgetExceeded)
+  assert.throws(() => chars.charge('ab'), exceeded('budget-daily-chars'))
   chars.charge('a')
   now++
   chars.charge('b')
 })
 
-test('zero disables new calls and malformed or unsafe overrides keep the defaults', () => {
-  for (const key of ['FISH_DAILY_CALLS', 'FISH_DAILY_CHARS']) {
-    const disabled = new FishBudget({ [key]: ' 0 ' })
-    assert.throws(() => disabled.charge('a'), FishBudgetExceeded)
+test('a zero limit prevents even the first Fish dispatch', async () => {
+  let sends = 0
+  const send: typeof fetch = async () => {
+    sends++
+    return response()
   }
+  for (const [key, reason] of [
+    ['FISH_BURST_CALLS', 'budget-burst'],
+    ['FISH_DAILY_CALLS', 'budget-daily-calls'],
+    ['FISH_DAILY_CHARS', 'budget-daily-chars'],
+  ] as const) {
+    const fish = new FishAudio(config, send, 500, new FishBudget({ [key]: ' 0 ' }))
+    await assert.rejects(fish.request('en', 'a', new AbortController().signal), exceeded(reason))
+  }
+  assert.equal(sends, 0)
+})
+
+test('the burst override can lower or raise the ten-minute limit', () => {
+  for (const limit of [2, 301]) {
+    let now = 0
+    const budget = new FishBudget({ FISH_BURST_CALLS: String(limit) }, () => now)
+    for (let i = 0; i < limit; i++) budget.charge('x')
+    now = tenMinutes - 1
+    assert.throws(() => budget.charge('x'), exceeded('budget-burst'))
+    now++
+    budget.charge('x')
+  }
+})
+
+test('malformed or unsafe overrides keep all three default limits', () => {
   for (const value of ['', ' ', '-1', '1.5', '1e6', '0x10', '50001x', '9007199254740992']) {
-    const budget = new FishBudget({ FISH_DAILY_CALLS: value, FISH_DAILY_CHARS: value })
-    budget.charge('x'.repeat(50_000))
-    assert.throws(() => budget.charge('x'), FishBudgetExceeded)
+    let now = 0
+    const env = { FISH_BURST_CALLS: value, FISH_DAILY_CALLS: value, FISH_DAILY_CHARS: value }
+    const calls = new FishBudget(env, () => now)
+    for (let window = 0; window < 10; window++) {
+      for (let i = 0; i < 300; i++) calls.charge('x')
+      if (window === 0) assert.throws(() => calls.charge('x'), exceeded('budget-burst'))
+      now += tenMinutes
+    }
+    assert.throws(() => calls.charge('x'), exceeded('budget-daily-calls'))
+    const chars = new FishBudget(env, () => now)
+    chars.charge('x'.repeat(250_000))
+    assert.throws(() => chars.charge('x'), exceeded('budget-daily-chars'))
   }
 })
 

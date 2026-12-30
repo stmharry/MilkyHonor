@@ -27,12 +27,15 @@ function fixture(t: TestContext) {
   }
 }
 
-test('spending limits honor the host files, including a zero override in the environment', (t) => {
+test('spending limits resolve per key from environment, working directory, then home', (t) => {
   const { homeFile, localFile, budget } = fixture(t)
-  writeFileSync(homeFile, 'FISH_DAILY_CALLS=90\nFISH_DAILY_CHARS=900')
-  writeFileSync(localFile, 'FISH_DAILY_CALLS=30')
-  assert.deepEqual(budget({}), { FISH_DAILY_CALLS: '30', FISH_DAILY_CHARS: '900' })
-  assert.deepEqual(budget({ FISH_DAILY_CHARS: '0' }), { FISH_DAILY_CALLS: '30', FISH_DAILY_CHARS: '0' })
+  writeFileSync(homeFile, 'FISH_BURST_CALLS=9\nFISH_DAILY_CALLS=90\nFISH_DAILY_CHARS=900')
+  assert.deepEqual(budget({}), { FISH_BURST_CALLS: '9', FISH_DAILY_CALLS: '90', FISH_DAILY_CHARS: '900' })
+  writeFileSync(localFile, 'FISH_BURST_CALLS=3\nFISH_DAILY_CALLS=30')
+  const local = { FISH_BURST_CALLS: '3', FISH_DAILY_CALLS: '30', FISH_DAILY_CHARS: '900' }
+  assert.deepEqual(budget({}), local)
+  assert.deepEqual(budget({ FISH_BURST_CALLS: '0' }), { ...local, FISH_BURST_CALLS: '0' })
+  assert.deepEqual(budget({ FISH_DAILY_CHARS: '0' }), { ...local, FISH_DAILY_CHARS: '0' })
 })
 
 test('Fish settings resolve per key from environment, working directory, then home', (t) => {

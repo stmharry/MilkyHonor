@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.15.7 · 2026-12-30
+
+- 雙主播實況的 Fish Audio 預設額度提高至每 10 分鐘 300 次、每 24 小時 3,000 次及 250,000 字元。
+- 主機可用 `FISH_BURST_CALLS` 調整短期限額。轉用 Edge 時只記錄原因與適用的 HTTP 狀態碼。Fly 設定改為 `performance-1x`、2 GB 記憶體。
+- Live commentary now allows 300 Fish Audio calls per rolling 10 minutes and 3,000 calls or 250,000 characters per rolling 24 hours, whichever daily limit comes first.
+- Hosts can tune `FISH_BURST_CALLS`. Rate-limited Edge fallback warnings show only the reason and applicable HTTP status. The Fly configuration requests `performance-1x` with 2 GB of RAM.
+- 双主播实况的 Fish Audio 默认额度提高至每 10 分钟 300 次、每 24 小时 3,000 次及 250,000 个字符。
+- 主机可用 `FISH_BURST_CALLS` 调整短期限额。转用 Edge 时只记录原因与适用的 HTTP 状态码。Fly 配置改为 `performance-1x`、2 GB 内存。
+
 ## 2.15.6 · 2026-12-30
 
 - 伺服器對戰每日首勝自動加送 80 金幣。每日三項任務於 UTC 零時更新，點大廳亮起的設定標記即可領取。

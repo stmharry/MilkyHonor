@@ -10,6 +10,13 @@ const maxBytes = 512 * 1024
 const blockedMs = 5 * 60_000
 const processBudget = new FishBudget(fishBudgetSettings())
 
+// Keep the status for host diagnostics without retaining the response or its body.
+export class FishResponseError extends Error {
+  constructor(readonly status: number) {
+    super('Speech unavailable')
+  }
+}
+
 function fishIdentity(model: string, ref?: string) {
   return 'fish:' + model + ':' + (ref?.toLowerCase() ?? '')
 }
@@ -194,7 +201,7 @@ export class FishAudio {
     signal.throwIfAborted()
     if ([401, 402, 403].includes(response.status)) this.retryAt = performance.now() + blockedMs
     const bytes = await readFishAudio(response, signal)
-    if (!bytes) throw Error('Speech unavailable')
+    if (!bytes) throw new FishResponseError(response.status)
     // A successful in-flight call must not clear another request's auth cooldown.
     this.failures = 0
     return { voice: voiceLabel(fishIdentity(model, ref)), bytes }

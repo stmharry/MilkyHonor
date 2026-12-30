@@ -392,7 +392,8 @@ Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.en
 | Variable | Purpose |
 | --- | --- |
 | `TTS_CACHE_DIR` | Local MP3 cache folder. Defaults to `~/.cache/milky-honor/tts/`. Use `off` to disable disk caching. |
-| `FISH_DAILY_CALLS`, `FISH_DAILY_CHARS` | Per-process limits in a rolling 24 hours. Defaults are 600 attempts and 50,000 characters. A zero in either setting stops new Fish calls. |
+| `FISH_BURST_CALLS` | Maximum Fish attempts per rolling 10 minutes. Defaults to 300. |
+| `FISH_DAILY_CALLS`, `FISH_DAILY_CHARS` | Maximum Fish attempts and characters per rolling 24 hours. Defaults are 3,000 attempts and 250,000 characters. |
 | `FISH_AUDIO_API_KEY` | Your private Fish Audio key. Leave it out to use Edge directly. |
 | `FISH_AUDIO_MODEL` | Defaults to `s3-pro`. An explicit `s1` or `s2-pro` selection is respected. |
 | `FISH_AUDIO_LATENCY` | `balanced` by default, or `normal`. |
@@ -401,7 +402,9 @@ Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.en
 | `FISH_AUDIO_COHOST` | Analyst reference for every mood. Accepts a comma-separated list. Set to `off` or an empty value to disable the automatic Fish analyst. |
 | `FISH_AUDIO_COHOST_TW`, `FISH_AUDIO_COHOST_CN`, `FISH_AUDIO_COHOST_EN` | Optional co-host choices for each language. |
 
-Each process also allows up to 60 Fish attempts per rolling 10 minutes. It counts the full text sent for synthesis, including directions. Failed attempts count. Memory and disk hits and requests shared in flight use no additional quota. At a limit, new lines use Edge, then the system voice. Counters reset on restart and are independent on each Machine.
+Both casters and all rooms share the limits in one host process. Set any limit to `0` to stop new Fish calls. Each attempt counts the full text sent for synthesis, including directions, even if the request fails. Memory and disk hits and requests shared in flight use no additional quota. Counters reset on restart and are independent on each Machine.
+
+When Fish cannot serve a new line, the host tries Edge, then the browser can use a system voice. Look for `[tts] Fish -> Edge` in the host logs. The host warns at most once per reason every 30 seconds. The reason identifies the exhausted limit (`budget-burst`, `budget-daily-calls` or `budget-daily-chars`) or a provider failure (`auth`, `quota`, `timeout`, `upstream` or `invalid-mp3`). Only the reason and applicable HTTP status appear.
 
 On every host including macOS, the Fish request uses simplified character forms and spaces between Latin letters or digits and CJK text. For example, `Harry擊倒豆奶` becomes `Harry 击倒豆奶` in the speech request. The ticker, names, UI, Taiwanese vocabulary and other voice providers keep their original wording.
 
