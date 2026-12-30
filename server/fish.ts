@@ -1,7 +1,8 @@
 import { withoutDirections, type Mood, type Speaker } from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
 import { fishBudgetSettings, fishVoice, loadFishConfig, voiceLabel, type FishConfig } from './env.ts'
-import { FishBudget } from './fish-budget.ts'
+import { FishBudget, FishBudgetExceeded } from './fish-budget.ts'
+import { connectFish, FishResponseError, streamFish, type ConnectFish } from './fish-live.ts'
 import { validFishMp3 } from './fish-mp3.ts'
 import { fishText } from './fish-text.ts'
 
@@ -10,12 +11,7 @@ const maxBytes = 512 * 1024
 const blockedMs = 5 * 60_000
 const processBudget = new FishBudget(fishBudgetSettings())
 
-// Keep the status for host diagnostics without retaining the response or its body.
-export class FishResponseError extends Error {
-  constructor(readonly status: number) {
-    super('Speech unavailable')
-  }
-}
+export { FishResponseError }
 
 function fishIdentity(model: string, ref?: string) {
   return 'fish:' + model + ':' + (ref?.toLowerCase() ?? '')
@@ -122,6 +118,7 @@ export async function readFishAudio(response: Response, signal: AbortSignal) {
 export class FishAudio {
   readonly #config: FishConfig
   readonly #budget: FishBudget
+  readonly #connect?: ConnectFish
   readonly #nextTag: Partial<Record<Mood, number>> = {}
   private failures = 0
   private retryAt = 0
@@ -130,9 +127,12 @@ export class FishAudio {
     private send: typeof fetch = fetch,
     readonly timeout = 3800,
     budget = processBudget,
+    connect?: ConnectFish,
   ) {
     this.#config = config
     this.#budget = budget
+    // A test that injects only HTTP must never dial the live service.
+    this.#connect = connect ?? (send === fetch ? connectFish : undefined)
   }
 
   static configured() {
@@ -142,6 +142,10 @@ export class FishAudio {
 
   get ready() {
     return performance.now() >= this.retryAt
+  }
+
+  get supportsLive() {
+    return this.#config.model === 's3-pro' && !!this.#connect
   }
 
   hasCohost(lang: Lang) {
@@ -158,14 +162,19 @@ export class FishAudio {
     return voiceLabel(this.identity(lang, mood, text, speaker))
   }
 
-  // Timed-out requests and transport failures are handled by the caller.
-  // Authentication and quota failures put the entire account on cooldown.
-  async request(lang: Lang, text: string, signal: AbortSignal, mood: Mood = 'calm', speaker: Speaker = 'lead') {
-    signal.throwIfAborted()
-    const { apiKey, model, latency } = this.#config
-    const ref = fishVoice(this.#config, lang, speaker, text)
-    const { s1, tags, temperature, top_p, speed } = delivery[mood]
-    const legacy = /^s1\b/i.test(model)
+  #settings(lang: Lang, text: string, mood: Mood, speaker: Speaker) {
+    const { temperature, top_p, speed } = delivery[mood]
+    return {
+      reference_id: fishVoice(this.#config, lang, speaker, text),
+      temperature,
+      top_p,
+      prosody: { speed, volume: 0 },
+    }
+  }
+
+  #dispatch(text: string, mood: Mood) {
+    const { s1, tags } = delivery[mood]
+    const legacy = /^s1\b/i.test(this.#config.model)
     const plain = withoutDirections(text)
     // Keep quiet setups distinct from a contested objective. Directions
     // come only from the host, never from markup in a player nickname.
@@ -180,17 +189,28 @@ export class FishAudio {
     const index = this.#nextTag[mood] ?? 0
     const direction = sneak ? '[whispering][suspenseful]' : directions[index]
     const spoken = direction + ' ' + fishText(plain)
-    const body = JSON.stringify({
-      text: spoken,
-      reference_id: ref,
-      format: 'mp3',
-      latency,
-      temperature,
-      top_p,
-      prosody: { speed, volume: 0 },
-    })
     this.#budget.charge(spoken)
     if (!sneak) this.#nextTag[mood] = (index + 1) % directions.length
+    return spoken
+  }
+
+  // Timed-out requests and transport failures are handled by the caller.
+  // Authentication and quota failures put the entire account on cooldown.
+  #checkStatus(status: number) {
+    if ([401, 402, 403].includes(status)) this.retryAt = performance.now() + blockedMs
+  }
+
+  async request(
+    lang: Lang,
+    text: string,
+    signal: AbortSignal,
+    mood: Mood = 'calm',
+    speaker: Speaker = 'lead',
+  ) {
+    signal.throwIfAborted()
+    const { apiKey, model, latency } = this.#config
+    const settings = this.#settings(lang, text, mood, speaker)
+    const body = JSON.stringify({ ...settings, text: this.#dispatch(text, mood), format: 'mp3', latency })
     const response = await this.send(endpoint, {
       method: 'POST',
       signal,
@@ -199,12 +219,44 @@ export class FishAudio {
       body,
     })
     signal.throwIfAborted()
-    if ([401, 402, 403].includes(response.status)) this.retryAt = performance.now() + blockedMs
+    this.#checkStatus(response.status)
     const bytes = await readFishAudio(response, signal)
     if (!bytes) throw new FishResponseError(response.status)
     // A successful in-flight call must not clear another request's auth cooldown.
     this.failures = 0
-    return { voice: voiceLabel(fishIdentity(model, ref)), bytes }
+    return { voice: voiceLabel(fishIdentity(model, settings.reference_id)), bytes }
+  }
+
+  async stream(
+    lang: Lang,
+    text: string,
+    signal: AbortSignal,
+    mood: Mood,
+    speaker: Speaker,
+    emit: (packet: Buffer, preSkip: number) => void,
+  ): Promise<void> {
+    try {
+      signal.throwIfAborted()
+      if (!this.supportsLive || !this.#connect) throw Error()
+      const { apiKey, model } = this.#config
+      await streamFish(
+        this.#connect,
+        { Authorization: 'Bearer ' + apiKey, model },
+        this.#settings(lang, text, mood, speaker),
+        () => this.#dispatch(text, mood),
+        signal,
+        emit,
+      )
+      this.failures = 0
+    } catch (error) {
+      if (signal.aborted) throw new DOMException('Speech cancelled', 'AbortError')
+      if (error instanceof FishResponseError) {
+        this.#checkStatus(error.status)
+        throw error
+      }
+      if (error instanceof FishBudgetExceeded) throw error
+      throw Error('Speech unavailable')
+    }
   }
 
   unavailable() {
