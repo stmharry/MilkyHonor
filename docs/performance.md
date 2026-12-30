@@ -1,30 +1,37 @@
 # Performance measurements
 
-## 2.18.0 · Field rendering
+## 2.20.1 · Field rendering
 
 Optimize the field for iPhone 17/18 and Apple Silicon Macs. The target is 60 FPS, or 16.67 ms end to end. Keep the sun, sculpted silhouettes, polished stone and readable heroes at the highest tier. Treat draw counts as diagnostics. A fixed draw limit can hide missing trees, clothing or shadows.
 
-| Setting | Maximum pixel ratio | Framebuffer limit | Shadow map |
-| --- | ---: | ---: | ---: |
-| Detail | 3 | 8.4 MP | 2048 × 2048 |
-| Auto, high | 2 | 3.6 MP | 1024 × 1024 |
-| Auto, medium | 1.5 | 2.1 MP | 1024 × 1024 |
-| Battery and lowest Auto tier | 1.125 | 1 MP | Off |
+| Setting | Scene DPR cap | Scene pixel limit | Overlay DPR cap | Shadow map | Normal refresh |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Detail | 3 | 8.4 MP | 2 | 2048 × 2048 | Every frame |
+| Auto, high | 2 | 3.6 MP | 1.75 | 1024 × 1024 | Alternate frames |
+| Auto, medium | 1.5 | 2.1 MP | 1.5 | 768 × 768 | Alternate frames |
+| Battery and lowest Auto tier | 1.125 | 1 MP | 1.125 | Off | Off |
 
-These limits apply during battle. Home and Looks retain transparent rendering and their original Auto budget of 3× and 5.4 MP. The field clears opaquely. Returning to the gallery restores its clear alpha, resolution and exposure.
+These limits apply during battle. Fog and labels share the field overlay. It follows scene density up to its cap, with a one-pixel floor for text on large displays. The fog image replaces the previous overlay in a single copy. With no fog to show, the overlay only needs a clear. Home and Looks retain transparent rendering and their original Auto budget of 3× and 5.4 MP. The field clears opaquely. Returning to the gallery restores its clear alpha, resolution and exposure.
 
 Classic shares one 2176 × 2176 floor across tiers. The bake reuses the lawn atlas to draw curved inlays at double density. The material uses its four existing bevel samples to sharpen nearby stone. This keeps the upload at 18.06 MiB for RGBA8, or 24.08 MiB with mipmaps.
 
+ARAM groups masonry and cliff faces by which side of the bridge can see them past the opaque deck. Each cloud puff includes its full wind range. Closed tree crowns can omit their hidden undersides in the main pass. Both shadow passes retain the full casters. Cameras outside the two field angles fall back to ordinary frustum culling.
+
 The camera snaps the directional light to texels. Rigid terrain casts into a depth cache with a one-eighth border on all four sides. A pan inside that border shifts the crop by whole texels and offsets its depth. A larger move, a change in light bounds or resolution, or a lost context invalidates the cache. Wind, moving actors and structures contribute live depth every shadowed frame. The combined map uses the same soft PCF filter throughout. Terrain tiles include offscreen casters that can shade the visible floor.
 
-Auto evaluates sustained frame pacing and ignores isolated pauses over 450 ms. Every tier shares one battle mesh per rig and one lighting signature. The lowest tier skips shadow writes and projects receivers outside the filter region. Resuming Auto reuses the depth target. Detail retains its 2048² shadow map and full resolution budget.
+Auto samples windows of at least 1.1 seconds and ignores isolated pauses over 450 ms. Two consecutive windows below 54 FPS at a 60 FPS cap lower scene resolution first. Two below 48 FPS at the middle tier can then disable shadows. A steady 30 Hz display with idle CPU time keeps the middle tier. Recovery takes at least nine windows above 57 FPS. Thresholds scale with the selected frame cap.
+
+Each shadow map stays paired with its projection for at most one extra frame. A fast pan, zoom, cut, change in visible casters or resolution change forces fresh depth. Every tier shares one battle mesh per rig and one lighting signature. The lowest tier skips shadow writes and projects receivers outside the filter region. Resuming Auto reuses the depth target.
 
 Use separate output directories for each version and browser. Run the following on clean builds at the same device scale. Use the current test harness with the previous renderer for paired measurements. Repeat map checks with `MOBILE_WEBKIT=1`. Run the first-contact checks below with and without `CONTACT_ADAPT=1`.
 
 ```sh
 DPR=2 QUICK=1 SHOTS="$RESULTS/quick" npm run profile:browser
 DPR=2 PROBE=1 SHOTS="$RESULTS/probe" npm run profile:browser
-DPR=2 TRANSITIONS=1 SHOTS="$RESULTS/transitions" npm run profile:browser
+DPR=3 TRANSITIONS=1 SHOTS="$RESULTS/transitions" npm run profile:browser
+DPR=3 VIEWS=retina MAPS=classic,aram TOUR=passage,teamfight,sun,hats SHOTS="$RESULTS/retina" npm run test:map-review
+DPR=3 VIEWS=retina MAPS=classic,aram MOMENTS=1 TOUR=bounty,stacked SHOTS="$RESULTS/player" npm run test:map-review
+CAPTURE="$RESULTS/gallery" node scripts/gallery-retina.mjs
 for trial in 1 2 3; do
   DPR=2 ALLOCATIONS=1 SHOTS="$RESULTS/heap-$trial" npm run profile:browser
   DPR=2 ALLOCATIONS=1 ALLOC_WARMUP=3600 SHOTS="$RESULTS/warm-$trial" npm run profile:browser
@@ -115,7 +122,7 @@ In a fixed Classic team fight the new battlefield used **28 draws per frame on a
 - The upgrade rows start with the same 1.16.0 install and a 25 ms request delay. The 2.0.0 update replaced more code and style bundles, including chunks with changed dependency references. It transferred 854,730 more bytes in that workload. The separate direct 1.17.1 upgrade check in both engines reused unchanged music and hero clips and tested partial rolls, worker recovery and offline play.
 - The offline simulation took the median of seven 2,400-tick Classic runs with seed 186 and alternating team views. The room workload used five 1,200-tick runs with seed 157. The world and view digest matched. A separate every-tick run also matched across Classic, ARAM and Duel, including both team streams and the observer feed. No collision, steering or combat changes were required.
 
-### Adaptive quality
+### Adaptive quality in 2.0.0
 
 | Mode or step | DPR cap | Scene pixel cap | Shadow map | Detail |
 |---|---:|---:|---|---|

@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.20.1 · 2026-12-30
+
+- 自動畫質在團戰掉幀時會先降低解析度，保留動態陰影。快速移動鏡頭或英雄消失時，陰影立即更新。
+- 減少戰場迷霧、血條與大亂鬥橋面景物的繪製負擔。回到首頁或造型間會恢復完整解析度。
+- When fights slow down, Auto lowers resolution first and keeps moving shadows. A quick pan or a hero leaving sight refreshes shadows immediately.
+- Fog, health bars and ARAM scenery take less work to draw. Home and Looks return to full resolution after battle.
+- 自动画质在团战掉帧时会先降低分辨率，保留动态阴影。快速移动镜头或英雄消失时，阴影立即更新。
+- 减少战场迷雾、血条与大乱斗桥面景物的绘制负担。回到首页或造型间会恢复完整分辨率。
+
 ## 2.20.0 · 2026-12-30
 
 - 觀戰台支援即時語音串流，主播不用等整句生成就能開口。多台觀戰裝置共用同一次合成。
