@@ -525,4 +525,7 @@ export const signals: Record<SignalId, Sample> = {
   wait: 'emote',
   nice: 'emote',
   ult: 'emote',
+  ultimate: 'marker',
+  summoner: 'marker',
+  enemySpell: 'marker',
 }

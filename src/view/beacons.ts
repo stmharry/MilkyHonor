@@ -1,11 +1,19 @@
 import { tr, tx } from '../i18n.ts'
 import { clamp } from '../sim/math.ts'
-import { isEmote, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
+import {
+  type CooldownSignalId,
+  isCooldownSignal,
+  isEmote,
+  isSignalId,
+  signalColor,
+  signalWords,
+} from '../sim/signals.ts'
 import type { GameEvent, Lang, SignalId, Team } from '../sim/types.ts'
 import type { Battle } from './battle.ts'
 
 const lifetime = 2.4
-type SignalEvent = GameEvent & { tag: SignalId; team: Team }
+type BeaconId = Exclude<SignalId, CooldownSignalId>
+type SignalEvent = GameEvent & { tag: BeaconId; team: Team }
 
 // At most ten heroes can signal. Insert the newest event per speaker in
 // priority order, even across out-of-order room snapshots. The renderer
@@ -23,6 +31,7 @@ export function activeSignals(
     const age = now - e.time
     if (!(age >= 0 && age < lifetime) || !isSignalId(e.tag) || !Number.isInteger(e.source) || e.source <= 0)
       continue
+    if (isCooldownSignal(e.tag)) continue
     if (!(e.x >= 0 && e.z >= 0 && Number.isFinite(e.x) && Number.isFinite(e.z))) continue
     let slot = 0
     let end = latest.length
@@ -177,7 +186,7 @@ export function drawRipples(
 }
 
 // Small monoline seals, independent of emoji fonts. Paths use a 20 by 20 grid.
-const seals: Record<SignalId, string> = {
+const seals: Record<BeaconId, string> = {
   gather: 'M2 5L7 10L2 15M18 5L13 10L18 15M10 2V5M10 15V18',
   retreat: 'M2 12L10 5L18 12M4 17L10 12L16 17',
   missing: 'M5 7C5 1 15 1 15 7C15 10 10 10 10 13M10 17V17.3',
@@ -191,7 +200,7 @@ const seals: Record<SignalId, string> = {
   nice: 'M10 2L12.5 7L18 8L14 12L15 18L10 15L5 18L6 12L2 8L7.5 7Z',
   ult: 'M12 2L3 12H9L8 18L17 8H11Z',
 }
-const paths: Partial<Record<SignalId, Path2D>> = {}
+const paths: Partial<Record<BeaconId, Path2D>> = {}
 const speechFirst = (a: SignalEvent, b: SignalEvent) => Number(isEmote(b.tag)) - Number(isEmote(a.tag))
 
 export function drawBeacons(

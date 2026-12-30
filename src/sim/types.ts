@@ -124,7 +124,8 @@ export interface Unit extends Circle,Look {
 export type ActionType='attack'|'last'|'push'|'skill'|'spell'|'heal'|'recall'|'buy'|'sell'|'swap'|'active'|'lock'|'stop'|'augment'|'reroll'
 export interface Action {type:ActionType;slot?:Slot;level?:number;roll?:number;aim?:Vec;target?:number;item?:string;index?:number;from?:string}
 export type SignalId = 'gather'|'retreat'|'tyrant'|'overlord'|'missing'|'beacon'|'shoes'|'red'|'treat'|'wait'|'nice'|'ult'
-export type Signal = { id:SignalId; at?:Vec }
+  |'ultimate'|'summoner'|'enemySpell'
+export type Signal = { id:SignalId; at?:Vec; target?:number }
 export type SignalOrder = { id:'gather'|'retreat'|'tyrant'|'overlord'; at:Vec; until:number; source:number }
 export interface Input {
   signal?:Signal // standalone, never cancels an ongoing action

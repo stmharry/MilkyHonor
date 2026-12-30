@@ -132,7 +132,7 @@ const families: readonly Family[] = [
   { type: 'objective', tags: base, shapes: [TAG | no('steal'), TAG | yes('steal')] },
   { type: 'end', tags: base, shapes: [0] },
   { type: 'rune', tags: base, shapes: [TAG] },
-  { type: 'signal', tags: table(signals), shapes: [TAG] },
+  { type: 'signal', tags: table(signals), shapes: [TAG, TAG | AMOUNT] },
   { type: 'sticker', tags: table(stickerIds), shapes: [TAG] },
 ]
 const byType = new Map<string, number[]>()

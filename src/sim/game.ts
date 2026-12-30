@@ -235,8 +235,11 @@ export class Game {
     }
     if (cmd.signal !== undefined) {
       if (Object.keys(cmd).length !== 1) return
-      const at = this.signals.send(u, cmd.signal, this.arena.mode, this.world.time)
-      if (at) this.event('signal', u, at, { tag: cmd.signal.id })
+      const mark = this.signals.send(u, cmd.signal, this.arena.mode, this.world.time, this.world.roster)
+      if (!mark) return
+      const tag = cmd.signal.id
+      if ('x' in mark) this.event('signal', u, mark, { tag })
+      else this.event('signal', u, { x: -1, z: -1 }, { tag, ...mark })
       return
     }
     if (cmd.action?.type === 'augment' || cmd.action?.type === 'reroll') {
@@ -646,7 +649,12 @@ export class Game {
         if (ids.has(e.source)) events.push(e)
         continue
       }
-      if ((e.type === 'buy' || e.type === 'signal') && e.team !== team) continue
+      if (e.type === 'signal') {
+        // The only signal target is a public roster ID supplied by a teammate.
+        if (e.team === team) events.push(e)
+        continue
+      }
+      if (e.type === 'buy' && e.team !== team) continue
       if (e.type === 'cast' && e.tag === 'trickster' && e.slot === 0 && e.team !== team) continue
       const publicEvent =
         bulletin.has(e.type) && (e.type !== 'objective' || e.tag === 'tyrant' || e.tag === 'overlord')

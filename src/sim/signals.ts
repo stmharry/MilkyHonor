@@ -3,8 +3,11 @@ import type { Mode, Signal, SignalId, SignalOrder, Team, Unit, Vec, Words } from
 
 export const quickIds: readonly SignalId[] = ['gather', 'retreat', 'tyrant', 'overlord', 'missing']
 export const emoteIds: readonly SignalId[] = ['shoes', 'red', 'treat', 'wait', 'nice', 'ult']
+export const cooldownIds = ['ultimate', 'summoner', 'enemySpell'] as const satisfies readonly SignalId[]
+export type CooldownSignalId = (typeof cooldownIds)[number]
+export const isCooldownSignal = (id: unknown): id is CooldownSignalId => cooldownIds.some((key) => key === id)
 
-// The packet contains only the key. Participants see it in their own language.
+// Participants localize each key. The feed adds remaining seconds or a roster name.
 export const signalWords: Record<SignalId, Words> = {
   gather: ['集合', 'Gather', '集合'],
   retreat: ['撤退', 'Retreat', '撤退'],
@@ -18,6 +21,9 @@ export const signalWords: Record<SignalId, Words> = {
   wait: ['錯了蛙，別上！', 'Oops, hold up!', '错了蛙，别上！'],
   nice: ['妙哇！', 'Frog yeah!', '妙哇！'],
   ult: ['等我大招！', 'Wait for my ult!', '等我大招！'],
+  ultimate: ['大招', 'Ultimate', '大招'],
+  summoner: ['召喚師技能', 'Summoner spell', '召唤师技能'],
+  enemySpell: ['敵方召喚師技能', 'Enemy summoner spell', '敌方召唤师技能'],
 }
 export const signalColor: Record<SignalId, string> = {
   gather: '#5ff2d0',
@@ -32,6 +38,9 @@ export const signalColor: Record<SignalId, string> = {
   wait: '#ffa687',
   nice: '#78f9cc',
   ult: '#e3baff',
+  ultimate: '#ffe582',
+  summoner: '#5ff2d0',
+  enemySpell: '#ff9078',
 }
 
 export const isSignalId = (value: unknown): value is SignalId =>
@@ -47,6 +56,15 @@ function coordinate(n: unknown): n is number {
 
 export function allowSignal(value: unknown): value is Signal {
   if (!record(value) || !Object.hasOwn(value, 'id') || !isSignalId(value.id)) return false
+  if (value.id === 'enemySpell')
+    return (
+      Object.keys(value).length === 2 &&
+      Object.hasOwn(value, 'target') &&
+      typeof value.target === 'number' &&
+      Number.isInteger(value.target) &&
+      value.target > 0 &&
+      value.target <= 0x7fffffff
+    )
   if (value.id !== 'beacon') return Object.keys(value).length === 1
   const at = value.at
   return (
@@ -84,6 +102,37 @@ export class SignalBudget {
   }
 }
 
+type Roster = readonly Pick<Unit, 'id' | 'team'>[]
+type SignalMark = Vec | { amount: number } | { target: number }
+
+function resolve(sender: Unit, signal: Signal, mode: Mode, roster: Roster): SignalMark | undefined {
+  const { id } = signal
+  if (id === 'enemySpell') {
+    // A player's claim about a public scoreboard slot, even through fog.
+    const target = roster.find((u) => u.id === signal.target && u.team === 1 - sender.team)
+    if (target) return { target: target.id }
+    return
+  }
+  if (id === 'ultimate' || id === 'summoner') {
+    const cd = id === 'ultimate' ? sender.cd[2] : sender.spellCd
+    if (cd === 0) return { amount: 0 }
+    // Ignore floating-point drift from repeated 50 ms decrements at both boundaries.
+    const remaining = cd - 1e-9
+    if (Number.isFinite(remaining) && remaining > 1.5) return { amount: Math.ceil(remaining) }
+    return
+  }
+  if (isEmote(id) && sender.hp <= 0) return
+  // Only a beacon can specify arbitrary map coordinates. A boss ping points
+  // to the public pit, never to a hidden opponent or the monster's live state.
+  const point =
+    id === 'beacon'
+      ? signal.at
+      : id === 'tyrant' || id === 'overlord'
+        ? arenas[mode].camps.find((c) => c.kind === id)
+        : sender
+  if (point) return { x: point.x, z: point.z }
+}
+
 export class TeamSignals {
   private budgets = new Map<number, SignalBudget>()
   private orders: Partial<Record<Team, SignalOrder>> = {}
@@ -93,26 +142,17 @@ export class TeamSignals {
     return order && order.until > time ? order : undefined
   }
 
-  send(sender: Unit, signal: Signal, mode: Mode, now: number): Vec | undefined {
+  send(sender: Unit, signal: Signal, mode: Mode, now: number, roster: Roster = []) {
     if (sender.team === 2 || sender.bot || !allowSignal(signal) || !signalFits(signal, mode)) return
-    const { id } = signal
-    if (isEmote(id) && sender.hp <= 0) return
-    // Only a beacon can specify arbitrary map coordinates. A boss ping points
-    // to the public pit, never to a hidden opponent or the monster's live state.
-    const point =
-      id === 'beacon'
-        ? signal.at
-        : id === 'tyrant' || id === 'overlord'
-          ? arenas[mode].camps.find((c) => c.kind === id)
-          : sender
-    if (!point) return
+    const mark = resolve(sender, signal, mode, roster)
+    if (!mark) return
     const budget = this.budgets.get(sender.id) ?? new SignalBudget()
     if (!budget.spend(now)) return
     this.budgets.set(sender.id, budget)
-    const at = { x: point.x, z: point.z }
-    if (id === 'gather' || id === 'retreat' || id === 'tyrant' || id === 'overlord') {
-      this.orders[sender.team] = { id, source: sender.id, at, until: now + 13 }
+    const { id } = signal
+    if ('x' in mark && (id === 'gather' || id === 'retreat' || id === 'tyrant' || id === 'overlord')) {
+      this.orders[sender.team] = { id, source: sender.id, at: mark, until: now + 13 }
     }
-    return at
+    return mark
   }
 }

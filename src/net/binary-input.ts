@@ -1,4 +1,5 @@
 import { REROLLS, stages } from '../sim/augments.ts'
+import { allowSignal } from '../sim/signals.ts'
 import { stickerIds } from '../sim/stickers.ts'
 import type { Action, ActionType, Input, Slot, Vec } from '../sim/types.ts'
 import type { Reader, Writer } from './binary-io.ts'
@@ -107,9 +108,10 @@ export function writeInput(w: Writer, input: Input): void {
   checkFlags(flags)
   w.byte(flags)
   if (signal !== undefined) {
-    if ((signal.id === 'beacon') !== (signal.at !== undefined)) throw Error('Invalid signal location')
+    if (!allowSignal(signal)) throw Error('Invalid signal')
     w.enum(signals, signal.id)
-    if (signal.at !== undefined) w.point(signal.at)
+    if (signal.id === 'beacon') w.point(signal.at!)
+    if (signal.id === 'enemySpell') w.uint(signal.target!)
     return
   }
   if (sticker !== undefined) return w.enum(stickerIds, sticker)
@@ -141,6 +143,11 @@ export function readInput(r: Reader): Input {
   checkFlags(flags)
   if (flags === SIGNAL) {
     const id = r.enum(signals)
+    if (id === 'enemySpell') {
+      const target = r.uint(maxTarget)
+      if (!target) throw Error('Invalid signal target')
+      return { signal: { id, target } }
+    }
     return { signal: id === 'beacon' ? { id, at: r.point() } : { id } }
   }
   if (flags === STICKER) return { sticker: r.enum(stickerIds) }

@@ -93,6 +93,9 @@ export const signals = [
   'wait',
   'nice',
   'ult',
+  'ultimate',
+  'summoner',
+  'enemySpell',
 ] as const satisfies readonly SignalId[]
 export const itemIds: readonly string[] = [
   'knife',
