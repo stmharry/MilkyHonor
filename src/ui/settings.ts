@@ -7,6 +7,7 @@ import { endingNames, isEnding, musicMode, trackNames, tracks } from '../view/mu
 import type { Surface } from '../view/surface.ts'
 import { help, promptBox } from './dialog.ts'
 import { mountAccount } from './account.ts'
+import { stickerSettings } from './sticker-settings.ts'
 import { canVibrate } from './haptics.ts'
 import { icon } from './icons.ts'
 import './settings.css'
@@ -221,6 +222,7 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
     <div class="pref-controls">${controls.map((control) => control.html).join('')}</div>
     <p class="pref-tip">${icon('info', 18)}<span id="prefs-aim-tip" role="status">${aimTip()}</span></p>`
 
+  const stickers = stickerSettings(l)
   const panels: Record<SettingsTab, string> = {
     account: '',
     audio:
@@ -231,7 +233,8 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
       card(t('應用程式與螢幕', 'App & screen', '应用与屏幕'), 'fullscreen', screen),
     controls:
       card(t('對戰與回饋', 'Gameplay & feedback', '对战与反馈'), 'duel', feedback) +
-      card(t('瞄準與移動', 'Aim & movement', '瞄准与移动'), 'last', controlRows),
+      card(t('瞄準與移動', 'Aim & movement', '瞄准与移动'), 'last', controlRows) +
+      card(t('表情輪盤', 'Emote Wheel', '表情轮盘'), 'heart', stickers.html),
   }
   const panel = promptBox(
     title,
@@ -257,6 +260,7 @@ export function settings(surface: Surface, sound: Sound, options: SettingsOption
   }
   bindTabs(panel, initialTab)
   for (const control of controls) control.bind(panel)
+  stickers.bind(panel)
   const ai = panel.querySelector<HTMLButtonElement>('[name=difficulty]')
   if (ai) ai.onchange = () => saveSoloAI(ai)
   panel.querySelector<HTMLButtonElement>('[data-replay-tips]')!.onclick = () => {

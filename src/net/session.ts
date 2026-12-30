@@ -2,6 +2,7 @@ import { moveSpeed } from '../sim/motion.ts'
 import { arenas, constrain, waypoint } from '../sim/maps.ts'
 import { add, clamp, dir, dist, len, norm, pos } from '../sim/math.ts'
 import { gatePosition } from '../sim/rules.ts'
+import { isSocial } from '../sim/stickers.ts'
 import type { Arena, Frame, Input, Session, Unit, Vec } from '../sim/types.ts'
 import { expand, type Delta } from './protocol.ts'
 import { RemoteMotion } from './interpolation.ts'
@@ -353,7 +354,7 @@ export class OnlineSession implements Session {
   input(cmd: Input) {
     if (!this.release || this.frame.winner !== null) return
     const seq = ++this.seq
-    if (cmd.signal) return this.turns.input(cmd, seq, this.clock)
+    if (isSocial(cmd)) return this.turns.input(cmd, seq, this.clock)
     const action = cmd.action
     if (action?.type === 'lock' || action?.type === 'stop') {
       const id = action.type === 'lock' ? action.target ?? 0 : 0

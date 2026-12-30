@@ -4,6 +4,7 @@ import { HERO_IDS, LANES, LOOK_SLOTS, MODES, SPELLS, type Frame, type Kind, type
 import { validLook } from '../sim/looks.ts'
 import { augments, compatible, REROLLS, stages, type Augment } from '../sim/augments.ts'
 import { shutdownBounty } from '../sim/bounty.ts'
+import { isStickerId } from '../sim/stickers.ts'
 import type { Room } from './api.ts'
 import type { QueueIssue, QueueMode, QueueReply } from './queue-types.ts'
 
@@ -152,7 +153,12 @@ export function checkRoster(rows: Unit[]) {
   }
 }
 
-export function checkEvents(events: Frame['events']) {
+const stickerFields = new Set(['id', 'time', 'type', 'tag', 'source', 'target', 'team', 'x', 'z'])
+
+export function checkEvents(
+  events: Frame['events'], roster: Unit[], time: number, visible: ReadonlyMap<number, Unit>,
+) {
+  if (!Array.isArray(events)) throw Error('Invalid events')
   for (const event of events) {
     const claim = shutdownBounty(event.shutdown)
     if (!identifier(event.id) || !(team(event.team) || event.team === 2) ||
@@ -162,6 +168,13 @@ export function checkEvents(events: Frame['events']) {
       (event.shutdown !== undefined && (event.type !== 'kill' || !claim)) ||
       (event.bounty !== undefined && (!claim || event.bounty !== claim)) ||
       (event.amount !== undefined && !Number.isFinite(event.amount))) throw Error('Invalid event')
+    // A scoreboard entry alone cannot anchor a sticker through fog.
+    if (event.type === 'sticker' && (!isStickerId(event.tag) || !identifier(event.source) ||
+      !team(event.team) || event.target !== 0 || event.x !== -1 || event.z !== -1 ||
+      event.time < 0 || event.time > time || Object.keys(event).some(key => !stickerFields.has(key)) ||
+      visible.get(event.source)?.kind !== 'hero' || visible.get(event.source)?.team !== event.team ||
+      !roster.some(u => u.id === event.source && u.team === event.team)))
+      throw Error('Invalid sticker event')
   }
   return events
 }

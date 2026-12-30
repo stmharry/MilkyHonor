@@ -1,0 +1,160 @@
+/* On a phone the ultimate reaches into the space just left of Team Signals.
+   Use the pocket above E, then unfold away from the entire combat fan. */
+.mh-stickers {
+  --tab: clamp(var(--tap), 11vh, 52px);
+  --slot: clamp(var(--tap), 12dvh, 64px);
+  /* Match the 4.08-unit card boundary even with both landscape insets. */
+  --ultimate-edge: calc(2.14 * var(--wheel-unit) + max(0.61 * var(--wheel-unit), var(--tap) / 2));
+  --anchor: calc(
+    var(--safe-right) +
+      clamp(var(--ultimate-edge), 4.08 * var(--wheel-unit) - var(--tab) - 2px, var(--ultimate-edge) + 5px)
+  );
+  --tray: calc(max(var(--anchor) + var(--tab), var(--safe-right) + 4 * var(--wheel-unit)) + 8px);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-touch-callout: none;
+}
+.mh-root .mh-stickers button {
+  position: relative;
+  width: var(--slot);
+  height: var(--slot);
+  border-radius: var(--ui-panel-radius);
+  border: 1px solid var(--ui-rule);
+  background: var(--ui-button);
+  touch-action: none;
+  transform: none;
+}
+.mh-root .mh-stickers [data-sticker-toggle] {
+  position: absolute;
+  top: calc(100% - var(--locks-bottom) + var(--gap));
+  right: var(--anchor);
+  width: var(--tab);
+  height: var(--tab);
+  border: var(--hud-edge);
+  border-radius: 50%;
+  color: var(--ui-gold);
+  background: var(--ui-panel);
+  box-shadow: var(--shade);
+}
+.mh-stickers button > svg {
+  width: 94%;
+  height: 94%;
+}
+.mh-stickers [data-sticker-toggle] svg {
+  width: 71%;
+  height: 71%;
+  rotate: -10deg;
+}
+.mh-root .mh-stickers button:is([aria-expanded='true'], [data-lit], :focus-visible) {
+  color: var(--ui-jade);
+  border-color: var(--ui-jade);
+  background: var(--ui-pressed);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-jade),
+    var(--shade);
+}
+.mh-root .mh-stickers button:disabled {
+  opacity: 1;
+  background: var(--ui-well);
+  color: var(--ui-subtle);
+  border-color: var(--ui-line);
+  box-shadow: none;
+}
+.mh-stickers [data-sticker-toggle] span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  border-radius: inherit;
+  color: var(--ui-paper);
+  background:
+    radial-gradient(closest-side, var(--ui-well) 86%, transparent 90%),
+    conic-gradient(var(--ui-jade) var(--time), var(--ui-line) 0deg);
+  font: 800 16px/1 var(--body);
+  font-variant-numeric: tabular-nums;
+}
+.mh-sticker-wheel {
+  position: absolute;
+  right: var(--tray);
+  top: calc(100% - var(--locks-bottom) + var(--gap));
+  display: grid;
+  grid-template-columns: repeat(2, var(--slot));
+  gap: 4px;
+}
+.mh-sticker-wheel::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  background: var(--ui-panel);
+  border: var(--hud-edge);
+  border-radius: var(--ui-panel-radius);
+  box-shadow: var(--shade);
+}
+.mh-stickers kbd {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  padding: 0 4px;
+  font: 750 12px/1.3 var(--body);
+  color: var(--ui-gold);
+  background: var(--ui-well);
+  border: var(--hud-edge);
+  border-radius: var(--ui-badge-radius);
+  pointer-events: none;
+}
+.mh-stickers :disabled kbd,
+.mh-root:has([data-signals-toggle][aria-expanded='true'], .ma-stage[data-down]) .mh-stickers,
+#match:has([data-sticker-toggle][aria-expanded='true']) [data-tip-step] {
+  display: none;
+}
+@media (pointer: coarse), (max-height: 450px) {
+  .mh-stickers kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mh-sticker-wheel {
+    animation: mh-offer 120ms ease-out;
+  }
+  .mh-sticker-wheel svg {
+    transition: scale 100ms ease-out;
+  }
+  .mh-sticker-wheel [data-lit] svg {
+    scale: 1.1;
+  }
+}
+
+/* The desktop and tablet fans leave a full strip under the portraits. */
+@media (min-width: 1152px) and (min-height: 680px) and (min-aspect-ratio: 4/3) and (pointer: fine),
+  (orientation: landscape) and (min-height: 680px) and (max-aspect-ratio: 4/3) {
+  .mh-stickers {
+    --anchor: calc(var(--right) + var(--tab) + var(--gap));
+    --tray: calc(var(--anchor) + var(--tab) + var(--gap));
+  }
+  .mh-sticker-wheel {
+    grid-template-columns: repeat(4, var(--slot));
+  }
+}
+@media (orientation: portrait) {
+  .mh-stickers {
+    --tab: var(--portrait-tab);
+    --slot: clamp(var(--tap), 12vw, 56px);
+    --anchor: calc(var(--right) + var(--tab) + var(--gap));
+    --tray: calc(var(--right) + 3 * var(--lock-size) + 20px);
+  }
+  .mh-sticker-wheel {
+    top: auto;
+    bottom: max(var(--locks-bottom), calc(100% - var(--stick-top) + 8px));
+  }
+  .mh-aram:has(.ma-draft:not([hidden], [data-dead])) .mh-stickers {
+    grid-row: 2 / -1;
+  }
+  .mh-aram:has(.ma-draft:not([hidden], [data-dead])) .mh-stickers [data-sticker-toggle] {
+    top: 0;
+  }
+  .mh-aram:has(.mh-stickers) .ma-draft:not([data-dead]) .ma-bar {
+    margin-right: calc(2 * (var(--portrait-tab) + var(--gap)));
+  }
+}

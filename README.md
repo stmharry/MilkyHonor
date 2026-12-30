@@ -230,6 +230,7 @@ On desktop, drag the portrait row, scroll horizontally or use Shift + wheel to b
 | Spell | Spell icon | Tap D, or Shift+D while moving. Hold D for rightward movement | D-pad up |
 | Heal / recall / item | Bottom row | F / B / G | D-pad down / left / right |
 | Team signals | Tap the right speech bubble or drag from it. Tap the minimap to mark a location | P, arrows, Enter. Escape closes | |
+| Overhead sticker | Tap the smile and choose, or hold and flick | T then 1–4. Escape cancels | |
 | Peek, lock, shop | Drag map, tap enemy portrait or shop | Same with mouse | Menu opens shop |
 | Score, pause | Tap score or settings | Tab, Escape | R3 shows scores |
 
@@ -297,15 +298,23 @@ The room badge shows round-trip time. Green means under 40 ms, amber means 40–
 
 ### 隊伍訊號 · Talk to your team
 
-點右邊的對話泡泡，選擇集合、撤退、敵人消失或進攻野區首領。按住拖到圖示上再放開也行。輕點小地圖可標記位置，按住或拖動則移動鏡頭。點 **表情** 後試試「卡腳塞！沒鞋！」。
+點右邊的對話泡泡，選擇集合、撤退、敵人消失或進攻野區首領。按住拖到圖示上再放開也行。輕點小地圖可標記位置，按住或拖動則移動鏡頭。點 **快訊** 後試試「卡腳塞！沒鞋！」。
 
-Use **Gather**, **Retreat** or a boss call to direct nearby AI teammates for 13 seconds. Bots still protect their base and avoid unsafe fights. A minimap marker, **Enemy missing** and the six emotes leave the latest order in place. Living heroes can use emotes. Tactical calls remain available during respawn.
+Use **Gather**, **Retreat** or a boss call to direct nearby AI teammates for 13 seconds. Bots still protect their base and avoid unsafe fights. A minimap marker, **Enemy missing** and the six chat phrases leave the latest order in place. Living heroes can use chat. Tactical calls remain available during respawn.
 
 Allies see markers and hear cues in their own client. The opposing team cannot read your signals. The full spectator view sees both teams, and each team camera sees its own calls. The host accepts only preset IDs and the coordinates of a minimap tap. Each seat starts with four calls and recovers one every two seconds.
 
+### 表情輪盤 · Overhead stickers
+
+在「設定 → 操作」從八張貼圖中選四張。先選位置，再選貼圖。點右側笑臉或按住滑向貼圖。隊友、看得見你的對手和觀眾都能看到。自動表情預設開啟，拿下一血、團滅對手或獲勝時會慶祝。
+
+In **Settings → Controls**, choose a slot and one of eight stickers. Choosing one already equipped swaps the two slots. Your four choices and **Auto-emote** stay on this device. In a match, tap or flick from the smile beside Team Signals, or press **T** then **1–4**. A sticker follows the visible hero for 2.6 seconds on player and TV screens. Rivals lose sight of it when you hide. First blood, an ace and victory trigger automatic celebrations by default. All stickers share a 2.5-second cooldown.
+
+在“设置 → 操作”中从八张贴纸里选四张。先选位置，再选贴纸。点右侧笑脸或按住滑向贴纸。队友、看得见你的对手和观众都能看到。自动表情默认开启，拿下一血、团灭对手或获胜时会庆祝。
+
 ## 同桌對戰 · MacBook Pro host
 
-**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v16. Rooms require 2.15.0 or newer. Existing profiles carry over.
+**Updating the host** · Finish active games, stop the old host with Control+C and run `git pull --ff-only` followed by `npm ci` in your source checkout. Start the host again. **Reload any pre-1.4.1 HTTP tab once** on each phone or TV to install the update checker. Update all players and spectator screens together for room protocol v17. Rooms require 2.15.5 or newer. Existing profiles carry over.
 
 Version 1.8 reuses verified files from the previous offline installation. Let the update finish while online before going offline. From 1.4.1 onward the home screen, lobby and idle spectator desk check for releases on reconnect, when the tab comes back into view and every 30 seconds while visible. A release on the website you opened refreshes the page automatically. HTTPS waits for its verified offline cache first. A room hosted elsewhere can request a check. If that website has no matching update yet, wait for it to catch up or tap **重新整理更新 / Reload to update**. If the host is older, update the host too.
 

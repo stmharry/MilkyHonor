@@ -26,6 +26,7 @@ export function fieldView(arena: Arena, frame: Frame, vision: Vision): Frame {
       .filter((e) => {
         if (e.type === 'end') return true
         if (e.type === 'signal') return e.team === vision
+        if (e.type === 'sticker') return ids.has(e.source)
         if (e.team !== vision && e.type === 'cast' && e.tag === 'trickster' && e.slot === 0) return false
         return seen(e) && (!e.source || ids.has(e.source)) && (!e.target || ids.has(e.target))
       })

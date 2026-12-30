@@ -46,10 +46,11 @@ export class Signals {
     root: HTMLElement,
     private b: Bridge,
     private send: (s: Signal) => void,
+    private beforeOpen?: () => void,
   ) {
     const l = b.lang
     const title = tx(l, '隊伍訊號', 'Team signals', '队伍信号')
-    const phrases = tx(l, '表情', 'Emotes')
+    const phrases = tx(l, '快訊', 'Chat', '快讯')
     const back = tx(l, '返回訊號', 'Back to signals', '返回信号')
     const choice = (id: SignalId) => {
       if (id === 'beacon' || !signalFits({ id }, b.mode)) return ''
@@ -124,6 +125,7 @@ export class Signals {
   }
 
   private show(page: Page, keyboard = false) {
+    if (page !== 'closed' && this.page === 'closed') this.beforeOpen?.()
     this.page = page
     this.quick.hidden = page !== 'quick'
     this.wheel.hidden = page !== 'wheel'

@@ -1,4 +1,5 @@
 import type { Augment, Offer } from './augments.ts'
+import type { StickerId } from './stickers.ts'
 
 /** Wire-safe match vocabulary. Metres on the XZ plane, +Z south, seconds. */
 export const HERO_IDS = ['frog','powder','bean','sigma','dog','cat','mouse','rabbit','rooster','fish','soy','tea','little','egg','veil','bottle','trickster','mai'] as const
@@ -127,6 +128,8 @@ export type Signal = { id:SignalId; at?:Vec }
 export type SignalOrder = { id:'gather'|'retreat'|'tyrant'|'overlord'; at:Vec; until:number; source:number }
 export interface Input {
   signal?:Signal // standalone, never cancels an ongoing action
+  sticker?:StickerId
+  autoEmote?:boolean
   move?:Vec // normalized continuous stick until superseded, 0,0 stops
   go?:Vec // click destination
   action?:Action // single edge
@@ -135,7 +138,7 @@ export interface Zone extends Circle {
   id:number; team:Side; source:number; tag:string; start:number; until:number; hidden?:boolean
 }
 export interface Shot extends Vec { id:number; source:number; target:number; team:Side; tag:string; end:Vec; speed:number }
-export type EventType='cast'|'attack'|'hit'|'heal'|'shield'|'kill'|'tower'|'objective'|'respawn'|'buy'|'recall'|'spell'|'effect'|'end'|'wave'|'rune'|'signal'
+export type EventType='cast'|'attack'|'hit'|'heal'|'shield'|'kill'|'tower'|'objective'|'respawn'|'buy'|'recall'|'spell'|'effect'|'end'|'wave'|'rune'|'signal'|'sticker'
 export interface GameEvent extends Vec {
   id:number; time:number; type:EventType; source:number; target:number; team:Side
   solo?:boolean; ambush?:boolean; steal?:boolean; shutdown?:number; rivalry?:boolean; flawless?:boolean

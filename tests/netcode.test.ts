@@ -21,7 +21,7 @@ function afterOpening(game: Game) {
   return game
 }
 
-test('v16 requires positive safe integer sequences and never accepts a forged acknowledgement', () => {
+test('v17 requires positive safe integer sequences and never accepts a forged acknowledgement', () => {
   const valid = (extra: Record<string, unknown>) =>
     validate({ type: 'input', v: VERSION, input: forward, ...extra }, new Set())
   assert(valid({ seq: 1 }))

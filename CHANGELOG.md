@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.15.5 · 2026-12-30
+
+- 「設定 → 操作」可從八張家族貼圖中裝備四張。點笑臉或按住滑選，鍵盤按 T 再按 1–4。
+- 一血、團滅與勝利會自動慶祝。貼圖跟著英雄，躲進草叢也會一起隱藏。房主、玩家與觀戰端請一起更新。
+- Choose four of eight stickers in Settings → Controls. Tap the smile, flick to a sticker or press T then 1–4.
+- Auto-emotes celebrate first blood, an ace and victory. Stickers follow visible heroes on the field and TV. Update all devices for room protocol v17.
+- “设置 → 操作”中可从八张家族贴纸里装备四张。点笑脸或按住滑选，键盘按 T 再按 1–4。
+- 一血、团灭与胜利会自动庆祝。贴纸跟着英雄，躲进草丛也会一起隐藏。房主、玩家与观战端请一起更新。
+
 ## 2.15.4 · 2026-12-30
 
 - 經典與大亂鬥依評分頒發金冠 MVP、銀冠 SVP，每人最多兩枚勳章。單挑標出勝者。

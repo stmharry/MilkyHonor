@@ -1,4 +1,5 @@
 import { dot, len, norm } from '../sim/math.ts'
+import { isSocial } from '../sim/stickers.ts'
 import type { Input, Vec } from '../sim/types.ts'
 
 // Allow for normalization and dot product rounding at exactly 12 degrees.
@@ -29,7 +30,7 @@ export class TurnStream {
 
   input(cmd: Input, seq: number, now: number) {
     const move = cmd.move && len(cmd.move) > 0.02 ? norm(cmd.move) : undefined
-    const pureMove = move && !cmd.action && !cmd.go && !cmd.signal
+    const pureMove = move && !cmd.action && !cmd.go && !isSocial(cmd)
     if (pureMove && this.last && now < this.next && dot(this.last, move) > threshold) {
       this.waiting = { cmd, seq }
       return

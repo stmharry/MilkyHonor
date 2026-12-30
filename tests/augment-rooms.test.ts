@@ -17,7 +17,7 @@ const seed = 51
 const redraw = { type: 'reroll', level: 3, roll: 0 } as const
 const choose = { type: 'augment', level: 3, slot: 1 } as const
 
-test('the room socket rejects v15 before creating an ARAM room and accepts v16', async (t) => {
+test('the room socket rejects v16 before creating an ARAM room and accepts v17', async (t) => {
   const host = createGameServer()
   t.after(() => host.close())
   host.server.listen(0, '127.0.0.1')
@@ -31,8 +31,8 @@ test('the room socket rejects v15 before creating an ARAM room and accepts v16',
     ws.send(JSON.stringify({ type: 'create', mode: 'aram', pick, v }))
     return decodeReply((await reply)[0].toString())
   }
-  assert.deepEqual(await create(15), { type: 'error', code: 'version' })
-  assert.equal(VERSION, 16)
+  assert.deepEqual(await create(16), { type: 'error', code: 'version' })
+  assert.equal(VERSION, 17)
   assert.equal((await create(VERSION)).type, 'room')
 })
 

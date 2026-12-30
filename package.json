@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.15.4",
+  "version": "2.15.5",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -109,6 +109,9 @@
     "measure:voice-cache": "node --import tsx scripts/measure-voice-cache.mjs",
     "test:signals": "node --import tsx scripts/signals.mjs",
     "test:signal-party": "node --import tsx scripts/signal-party.mjs",
+    "test:sticker-wheel": "node --import tsx scripts/sticker-wheel.mjs",
+    "test:sticker-settings": "node --import tsx scripts/sticker-settings.mjs",
+    "test:sticker-tv": "node --import tsx scripts/sticker-tv.mjs",
     "test:opening": "node --import tsx scripts/opening.mjs",
     "test:party": "node --import tsx scripts/party.mjs",
     "voices:generate": "node --import tsx scripts/hero-voices.mjs --generate",

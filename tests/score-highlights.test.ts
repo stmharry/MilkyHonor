@@ -75,8 +75,8 @@ test('legendary requires seven consecutive kills and persists after death, respa
   assert.equal(hero.score.highlights, 5)
 })
 
-test('v16 keeps the original score row and omits absent highlights on full frames and deltas', () => {
-  assert.equal(VERSION, 16)
+test('v17 keeps the original score row and omits absent highlights on full frames and deltas', () => {
+  assert.equal(VERSION, 17)
   const g = new Game({ mode: 'duel', players: [] })
   const hero = g.world.roster[0]
   const original = [0, 0, 0, 0, 0, 0, hero.score.earned, 0, 0]

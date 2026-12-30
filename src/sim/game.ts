@@ -42,6 +42,7 @@ import { designatedSupport, itemTick, jungle } from './items.ts'
 import { healingReceived, modifiesStats, updateAuras } from './items/modifiers.ts'
 import { itemTakedown } from './items/vamp.ts'
 import { TeamSignals } from './signals.ts'
+import { isStickerId, STICKER_COOLDOWN, STICKER_DURATION, type StickerId } from './stickers.ts'
 import { Bots } from './bots.ts'
 import { botBuild, botPurchase } from './bots/equipment.ts'
 import { Combat } from './combat.ts'
@@ -113,6 +114,9 @@ export class Game {
   private humans = new Set<number>()
   private readonly bots: Bots
   private signals = new TeamSignals()
+  // Seat preferences and cooldowns must not enter unit data, clones or scoreboards.
+  private readonly silent = new Set<number>()
+  private readonly stickerReadyTick = new Map<number, number>()
   private difficulty: NonNullable<Options['difficulty']>
 
   constructor(opts: Options, variant?: typeof localPractice) {
@@ -210,9 +214,25 @@ export class Game {
     u.bot = enabled
     this.orders.clear(u)
   }
+  private sticker(u: Unit, id: StickerId, automatic = false) {
+    if (!alive(u) || u.bot || u.dummy || !this.humans.has(u.id) || (automatic && this.silent.has(u.id))) return
+    const tick = this.world.tick
+    if (tick < (this.stickerReadyTick.get(u.id) ?? 0)) return
+    this.stickerReadyTick.set(u.id, tick + STICKER_COOLDOWN / STEP)
+    // Only the currently visible body can place this sticker. Even a later
+    // reveal during its lifetime must never disclose where it was sent.
+    this.event('sticker', u, { x: -1, z: -1 }, { tag: id })
+  }
   input(id: number, cmd: Input) {
     const u = this.get(id)
     if (u?.kind !== 'hero' || u.bot || u.dummy || this.world.winner !== null) return
+    if (cmd.sticker !== undefined || cmd.autoEmote !== undefined) {
+      if (Object.keys(cmd).length !== 1) return
+      if (isStickerId(cmd.sticker)) this.sticker(u, cmd.sticker)
+      else if (cmd.autoEmote === false) this.silent.add(id)
+      else if (cmd.autoEmote === true) this.silent.delete(id)
+      return
+    }
     if (cmd.signal !== undefined) {
       if (Object.keys(cmd).length !== 1) return
       const at = this.signals.send(u, cmd.signal, this.arena.mode, this.world.time)
@@ -245,6 +265,7 @@ export class Game {
       this.event('tower', source, v, { tag: v.kind, target: v.id })
       if (v.kind === 'crystal' && w.winner === null) {
         w.winner = side
+        for (const u of w.roster) if (u.team === side) this.sticker(u, 'cheers', true)
         this.event('end', source, v, { target: v.id })
       }
       return
@@ -295,6 +316,7 @@ export class Game {
           (ace ? SCORE_HIGHLIGHTS.ace : 0) |
           (run === 7 ? SCORE_HIGHLIGHTS.legendary : 0)
         if (flags) winner.score.highlights = (winner.score.highlights ?? 0) | flags
+        if (first || ace) this.sticker(winner, ace ? 'cheers' : 'gg', true)
       }
       this.event('kill', winner ?? source, v, {
         target: v.id,
@@ -452,7 +474,8 @@ export class Game {
     // Only the world owns these lists. Compact in order so initiative and
     // event delivery stay unchanged, even with multiple simultaneous expiries.
     let kept = 0
-    for (const e of w.events) if (e.time > w.time - 2.4) w.events[kept++] = e
+    for (const e of w.events)
+      if (e.time > w.time - (e.type === 'sticker' ? STICKER_DURATION : 2.4)) w.events[kept++] = e
     w.events.length = kept
     kept = 0
     for (const u of w.units) {
@@ -598,6 +621,10 @@ export class Game {
     })
     const events: GameEvent[] = []
     for (const e of w.events) {
+      if (e.type === 'sticker') {
+        if (ids.has(e.source)) events.push(e)
+        continue
+      }
       if ((e.type === 'buy' || e.type === 'signal') && e.team !== team) continue
       if (e.type === 'cast' && e.tag === 'trickster' && e.slot === 0 && e.team !== team) continue
       const publicEvent =
@@ -717,7 +744,7 @@ export class LocalSession implements Session {
   input(cmd: Input) {
     if (this.disposed || this.frame.winner !== null) return
     this.game.input(this.id, cmd)
-    if (cmd.action || cmd.signal) {
+    if (cmd.action || cmd.signal || cmd.sticker) {
       this.frame = this.capture(false)
       this.render()
     } else {

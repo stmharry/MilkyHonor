@@ -1,5 +1,6 @@
 import type { Bridge } from '../bridge.ts'
 import { tr, tx } from '../i18n.ts'
+import { prefs } from '../prefs.ts'
 import type { Frame, GameEvent, Signal, Unit } from '../sim/types.ts'
 import { LAUNCH_BANNER_SECONDS, openingGate } from '../sim/rules.ts'
 import { armed, boostTaps } from './boost.ts'
@@ -11,6 +12,8 @@ import { clock, displayName, label, portrait } from './hud/markup.ts'
 import { Clarity } from './hud/clarity.ts'
 import { PracticeHud } from './hud/practice.ts'
 import { Signals } from './hud/signals.ts'
+import { Stickers } from './hud/stickers.ts'
+import { STICKER_COOLDOWN, type StickerId } from '../sim/stickers.ts'
 import { SignalBudget, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
 import { kda, scoreboard, skills, bindScores, bindSkills } from './hud/panels.ts'
@@ -46,6 +49,8 @@ export class Hud {
   private map: Minimap
   private practice?: PracticeHud
   private signals?: Signals
+  private stickers?: Stickers
+  private stickerReady = 0
   private clarity: Clarity
   private signalBudget = new SignalBudget()
   private lastSignal?: { html: string; expires: number }
@@ -138,7 +143,14 @@ export class Hud {
       b.send({ signal })
     }
     this.map = new Minimap(this.root.querySelector('canvas')!, b, send)
-    if (!b.practice) this.signals = new Signals(this.root, b, send)
+    if (!b.practice) {
+      this.signals = new Signals(this.root, b, send, () => this.stickers?.release())
+      this.stickers = new Stickers(
+        this.root, b, this.sendSticker,
+        () => Math.max(0, this.stickerReady - b.frame().time),
+        () => this.signals?.release(),
+      )
+    }
     this.clarity = new Clarity(this.root, b)
     this.shop = new Shop(
       b,
@@ -158,10 +170,26 @@ export class Hud {
     watchPage(() => {
       this.map.release()
       this.signals?.release()
+      this.stickers?.release()
       this.handlePad(null)
     }, signal)
     host.append(this.root)
     this.update()
+  }
+
+  get stickerObstacles() {
+    return this.stickers?.obstacles
+  }
+
+  private sendSticker = (sticker: StickerId) => {
+    const b = this.b, frame = b.frame()
+    if (b.blocked() || b.reconnecting || b.me().hp <= 0 || frame.winner !== null ||
+        frame.time < this.stickerReady || !prefs.stickerWheel.includes(sticker)) return false
+    // Reserve immediately while the acknowledgement is in flight. A later
+    // authoritative send time can extend the deadline, including auto-emotes.
+    this.stickerReady = frame.time + STICKER_COOLDOWN
+    b.send({ sticker })
+    return true
   }
 
   private key = (e: KeyboardEvent) => {
@@ -286,6 +314,7 @@ export class Hud {
     else if (d.menu) {
       this.map.release()
       this.signals?.release()
+      this.stickers?.release()
       this.clarity.release()
       b.menu()
     } else if (d.open) this.open(d.open as Panel)
@@ -334,6 +363,7 @@ export class Hud {
   private open(name: Panel) {
     this.map.release()
     this.signals?.release()
+    this.stickers?.release()
     this.clarity.release()
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
     this.scoreUpdate = undefined
@@ -498,6 +528,8 @@ export class Hud {
     for (const e of f.events) {
       if (e.id <= this.lastEvent) continue
       this.lastEvent = e.id
+      if (e.type === 'sticker' && e.source === this.b.id)
+        this.stickerReady = Math.max(this.stickerReady, e.time + STICKER_COOLDOWN)
       if (e.type === 'signal' && e.team === this.b.team && isSignalId(e.tag)) {
         const sender = f.roster.find((u) => u.id === e.source)
         if (sender) {
@@ -547,8 +579,9 @@ export class Hud {
     // Drags and modal changes can happen between simulation ticks.
     this.map.update(f)
     this.signals?.update(f)
+    this.stickers?.update(f)
     this.clarity.update(f)
-    this.draft?.update(!!this.signals?.expanded)
+    this.draft?.update(!!(this.signals?.expanded || this.stickers?.expanded))
     this.practice?.update(b.blocked())
     if (this.lastTick === f.tick) {
       if ((f.events.at(-1)?.id ?? 0) > this.lastEvent) this.events(f)
@@ -597,6 +630,7 @@ export class Hud {
     this.close()
     this.map.dispose()
     this.signals?.dispose()
+    this.stickers?.dispose()
     this.practice?.dispose()
     this.clarity.dispose()
     this.eventsController.abort()

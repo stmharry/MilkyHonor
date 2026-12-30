@@ -13,6 +13,7 @@ import { CrystalFinale, DETONATION, FINALE_DURATION } from './finale.ts'
 import type { Sfx } from './sfx.ts'
 import { Effects } from './effects.ts'
 import { HitPulse } from './hit-pulse.ts'
+import type { FieldBox } from './beacons.ts'
 import { Overlay, pitch, type Label } from './field-overlay.ts'
 import { Puppets } from './puppets.ts'
 import { aimSun, inCover } from './sunlight.ts'
@@ -169,6 +170,7 @@ export class Battle {
   focus: Vec
   peek: Vec | null = null
   aim: Aim | null = null
+  stickerObstacles?: readonly FieldBox[]
   targetId = 0
   lockedId = 0
   private readonly impact = new HitPulse()
@@ -557,8 +559,8 @@ export class Battle {
     this.hats?.end()
     this.actors.end(f.time)
     this.shadows.render(this.surface, this.sun, this.scene, this.camera)
-    if (this.ending) this.overlay.finale()
-    else this.overlay.draw(f, me, this.labels, this.aim, view?.vision)
+    if (this.ending) this.overlay.finale(f, this.labels, FINALE_DURATION - this.ending.age)
+    else this.overlay.draw(f, me, this.labels, this.aim, view?.vision, now)
     return this.ending?.age === FINALE_DURATION
   }
   dispose() {

@@ -123,6 +123,19 @@ export function mountMatch({
   }
   const control = new Control(host, b, true),
     hud = new Hud(host, b, sound)
+  field.stickerObstacles = hud.stickerObstacles
+  // A resumed seat can carry an earlier device's choice. The host needs
+  // this setting before a terminal tick, when further input is closed.
+  let autoEmote: boolean | undefined = online ? undefined : true
+  function syncEmotes() {
+    if (session.reconnecting) {
+      autoEmote = undefined
+    } else if (!ended() && autoEmote !== prefs.autoEmote) {
+      autoEmote = prefs.autoEmote
+      session.input({ autoEmote })
+    }
+  }
+  syncEmotes()
   const tips = session.practice ? undefined : matchTips(host, b.lang)
   const haptics = new Haptics()
   const gold = session.practice ? undefined : new GoldTrace()
@@ -167,6 +180,7 @@ export function mountMatch({
       if (over) return
       const paused = !online && popups.open
       if (!ended()) {
+        syncEmotes()
         const pad = currentPad()
         control.update(pad, hud.handlePad(pad))
         if (!paused) session.advance(dt)

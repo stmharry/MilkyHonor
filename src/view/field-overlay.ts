@@ -9,6 +9,7 @@ import type { Arena, Frame, Lang, Team, Unit, Vec } from '../sim/types.ts'
 import type { Battle } from './battle.ts'
 import { activeSignals, drawBeacons, drawRipples, type FieldBox } from './beacons.ts'
 import { FogGrid } from './fog-grid.ts'
+import { StickerBubbles } from './stickers.ts'
 import { CombatLabels } from './combat-labels.ts'
 import { bountyWidth, placeChampion, type Plate } from './nameplates.ts'
 import { overlayRatio } from './quality.ts'
@@ -135,6 +136,7 @@ export class Overlay {
   private c = this.canvas.getContext('2d')!
   private mist: Mist
   private combat = new CombatLabels()
+  private stickers = new StickerBubbles()
   private point = { x: 0, y: 0 }
   private other = { x: 0, y: 0 }
   private projected: Projection[] = []
@@ -480,7 +482,8 @@ export class Overlay {
       }
     }
   }
-  finale() {
+  finale(f: Frame, labels: Label[], remaining: number) {
+    this.resize()
     const { c, canvas } = this
     const w = canvas.width,
       h = canvas.height
@@ -494,6 +497,11 @@ export class Overlay {
     }
     c.fillStyle = this.shade
     c.fillRect(0, 0, w, h)
+    if (remaining > 0) {
+      this.resize()
+      this.bars.length = 0
+      this.stickers.draw(c, this.b, f, labels, f.time, this.bars, remaining)
+    }
   }
 
   private resize() {
@@ -558,6 +566,7 @@ export class Overlay {
     labels: Label[],
     aim: Aim | null,
     vision: Team | 'full' = this.b.team,
+    now = f.time,
   ) {
     const { b, c } = this
     const { width: w, height: h } = b.surface
@@ -583,7 +592,8 @@ export class Overlay {
     if (aim && me) this.target(aim, me)
     const audience = me ? b.team : vision
     const signals = activeSignals(f.events, f.time, audience, this.signals)
-    const bars = signals.length ? this.bars : undefined
+    const stickers = f.events.some(e => e.type === 'sticker')
+    const bars = signals.length || stickers ? this.bars : undefined
     if (bars) {
       bars.length = 0
       drawRipples(c, b, signals, f.time, audience === 'full', sin, this.point)
@@ -599,6 +609,10 @@ export class Overlay {
     }
     if (this.levelCount) this.paintLevels()
     if (bars) drawBeacons(c, b, signals, f.time, audience === 'full', this.lang, bars, this.point, this.pins)
+    if (stickers && bars) {
+      if (b.stickerObstacles) for (const area of b.stickerObstacles) bars.push(area)
+      this.stickers.draw(c, b, f, labels, now, bars)
+    }
     this.combat.draw(c, b, f.events, f.time, me?.id, this.reserved, this.occupied)
   }
   dispose() {

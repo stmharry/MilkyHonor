@@ -164,9 +164,12 @@ The host packs parties of one to five into two five-seat teams and minimizes the
 
 After confirmation the same socket enters a private matched room. Ranked turns last 15 seconds. ARAM rolls last 20 seconds. These rooms have no player host controls, boost, spectator, directory or party history entry. The server starts play automatically, retains identities through bot takeover and settles the terminal frame once. An account can reclaim its own ranked seat with `queue:resume`. A retained code alone proves nothing. Season stars, 100-point loss protection, medal and underdog bonuses and the 60-second inactivity rule live on the host.
 
-### Room protocol v16
+### Room protocol v17
 
-- The host, players and TV require 2.15.0 or newer. Both full snapshots and delta patches carry integer `stats.haste`, nonnegative `stats.flatCdr` in seconds and public Windup hit counts. Old peers are rejected before joining. A fogged hero keeps permanent progress and equipment but loses transient bonuses such as Blue, Axe ramp and nearby auras.
+- The host, players and TV require 2.15.5 or newer. Both full snapshots and delta patches carry integer `stats.haste`, nonnegative `stats.flatCdr` in seconds and public Windup hit counts. Old peers are rejected before joining. A fogged hero keeps permanent progress and equipment but loses transient bonuses such as Blue, Axe ramp and nearby auras.
+
+- A living player can send one preset sticker every 2.5 seconds. Standalone sticker and auto-emote inputs use normal sequence numbers and leave movement, queued actions and recall alone. The device stores four distinct IDs and the opt-out. Only the boolean preference travels to the host. First blood and an ace credit the killer. Victory celebrates living human winners. Automatic and manual sends share the match cooldown.
+- Sticker events carry a source ID, preset ID and team with no location. Player frames and team cameras require current sight of that source. Both live and delayed TV project from the visible actor on their own clock. A sticker expires after 2.6 seconds. Tactical calls and preset chat keep their separate team visibility and budget.
 
 - A look carries optional `skin`, `signature`, `recall`, `head`, `face` and `back` IDs. Picks, visible and hidden roster rows, and full and delta snapshots use the same slot checks. An empty slot removes the old piece. When the host assigns a different hero, it clears the previous look until the client submits the new loadout. The socket host drops unverified account-only pieces before routing picks to the queue or room. Only the rendered look travels to other seats and TV. The ledger and online totals remain private.
 

@@ -1,0 +1,61 @@
+.preferences .pref-emote-hint {
+  border-top: 1px solid var(--ui-line);
+  margin-top: var(--pad-xs);
+  padding-top: var(--pad-sm);
+  text-wrap: pretty;
+}
+.pref-emotes,
+.pref-stickers,
+.pref-emotes .ui-segmented {
+  display: grid;
+  gap: var(--pad-xs);
+}
+.pref-stickers,
+.pref-emotes .ui-segmented {
+  grid-template-columns: repeat(4, minmax(var(--tap), 1fr));
+}
+.pref-emotes button {
+  position: relative;
+  gap: 2px;
+  padding: 2px;
+  font-size: max(12px, 0.85em);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.pref-emotes svg {
+  display: block;
+  width: clamp(32px, 10cqi, 48px);
+  height: auto;
+  aspect-ratio: 1;
+}
+.pref-emotes b {
+  display: grid;
+  place-items: center;
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: 50%;
+  font-weight: 800;
+  background: var(--ui-well);
+  color: var(--ui-jade);
+}
+.pref-emotes [aria-pressed='true'] b {
+  background: var(--ui-gold);
+  color: var(--ui-primary-text);
+}
+.pref-stickers button {
+  flex-direction: column;
+  padding-block: var(--pad-xs);
+}
+.pref-stickers b {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+}
+.pref-stickers b:empty {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 415px) {
+  .pref-emotes svg {
+    width: 32px;
+  }
+}

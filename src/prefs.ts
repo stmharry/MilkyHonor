@@ -11,6 +11,7 @@ import {
   type Spell,
   type Words,
 } from './sim/types.ts'
+import { stickerLoadout, type StickerWheel } from './sim/stickers.ts'
 import type { Quality } from './view/surface.ts'
 import { musicMode, type MusicMode } from './view/music.ts'
 import { faceProfiles, validFace, type FaceProfile, type PadFace } from './ui/control/pad-face.ts'
@@ -47,6 +48,8 @@ export type Prefs = {
   showFps: boolean
   seenTips: boolean
   haptics: boolean
+  stickerWheel: StickerWheel
+  autoEmote: boolean
   targetPriority: TargetPriority
   joystickMode: JoystickMode
   controlScale: ControlScale
@@ -73,6 +76,8 @@ const fallback: Prefs = {
   showFps: false,
   seenTips: false,
   haptics: false,
+  stickerWheel: stickerLoadout(),
+  autoEmote: true,
   targetPriority: 'lowestPct',
   joystickMode: 'floating',
   controlScale: 'standard',
@@ -105,6 +110,8 @@ function read(): Prefs {
       showFps: v.showFps === true,
       seenTips: v.seenTips === true,
       haptics: v.haptics === true,
+      stickerWheel: stickerLoadout(v.stickerWheel),
+      autoEmote: v.autoEmote !== false,
       targetPriority: value(targetPriorities, v.targetPriority, fallback.targetPriority),
       joystickMode: value(joystickModes, v.joystickMode, fallback.joystickMode),
       controlScale: value(controlScales, v.controlScale, fallback.controlScale),
@@ -124,6 +131,8 @@ function read(): Prefs {
 }
 export const prefs = read()
 export function savePrefs() {
+  prefs.stickerWheel = stickerLoadout(prefs.stickerWheel)
+  prefs.autoEmote = prefs.autoEmote !== false
   try {
     localStorage.setItem(key, JSON.stringify(prefs))
   } catch {

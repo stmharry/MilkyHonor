@@ -7,6 +7,7 @@ import { encodeReply as encode, type Command, type Failure } from '../src/net/pr
 import { SampleWindow } from '../src/net/samples.ts'
 import { aramRoster, changeAram, dealAram, type AramDeck } from '../src/sim/aram.ts'
 import { SignalBudget, signalFits } from '../src/sim/signals.ts'
+import { isSocial, STICKER_COOLDOWN } from '../src/sim/stickers.ts'
 import { HERO_IDS, LANES, LOOK_SLOTS } from '../src/sim/types.ts'
 import type { Action, Frame, HeroId, Input, Lane, Mode, Options, PickConfig, Team } from '../src/sim/types.ts'
 import { Snapshots } from './snapshots.ts'
@@ -54,6 +55,7 @@ type Seat = {
   tick: number
   ack: number
   signalBudget: SignalBudget
+  stickerReadyAt: number
   queue: Array<{ seq: number; input: Input; interrupt?: Input }>
 }
 type Table = {
@@ -100,6 +102,7 @@ function newSeat(pick: PickConfig): Seat {
     tick: -1,
     ack: 0,
     signalBudget: new SignalBudget(),
+    stickerReadyAt: 0,
     queue: [],
     pick,
   }
@@ -237,6 +240,7 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
       seat.warmup = undefined
       seat.queue.length = 0
       seat.signalBudget = new SignalBudget()
+      seat.stickerReadyAt = 0
     }
     t.round++
     t.game = undefined
@@ -426,7 +430,7 @@ function advance(t: Table, now: number, metrics: RoomMetrics, completed?: Comple
             if (!view.units.some((u) => u.id === target)) delete cmd.action
           }
         }
-        if (cmd.action || cmd.move || cmd.go || cmd.signal) game.input(s.id, cmd)
+        if (cmd.action || cmd.move || cmd.go || isSocial(cmd)) game.input(s.id, cmd)
         s.ack = seq
       }
     }
@@ -905,6 +909,10 @@ export class Rooms {
         if (!signalFits(c.input.signal, t.mode)) return 'invalid'
         if (!s.signalBudget.spend(now / 1000)) return 'rate'
       }
+      if (c.input.sticker) {
+        if (now < s.stickerReadyAt) return 'rate'
+        s.stickerReadyAt = now + STICKER_COOLDOWN * 1000
+      }
       let cmd = c.input
       if (cmd.action) {
         const group = actionGroup(cmd.action)
@@ -923,9 +931,9 @@ export class Rooms {
         }
       }
       // Consecutive stick samples before one 50ms step describe a single
-      // desired heading. Actions and signals each keep their own sequence.
+      // desired heading. Actions and social inputs each keep their own sequence.
       let interrupt: Input | undefined
-      if (last && !last.input.action && !last.input.signal && !cmd.action && !cmd.signal) {
+      if (last && !last.input.action && !isSocial(last.input) && !cmd.action && !isSocial(cmd)) {
         s.queue.pop()
         // A flick released inside one tick still cancels recall and chase.
         // Apply it immediately before its release, with no extra physics step.
@@ -936,7 +944,7 @@ export class Rooms {
             last.input.go || (prev && Math.hypot(prev.x, prev.z) > 0.02) ? last.input : last.interrupt
         }
       }
-      if (t.match) {
+      if (t.match && c.input.autoEmote === undefined && !c.input.sticker) {
         if (inactive(s, now)) s.afk = true
         if (s.idle) t.game!.setBot(s.id, false)
         s.idle = false

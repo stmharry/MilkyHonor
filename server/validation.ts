@@ -3,6 +3,7 @@ import {validLook} from '../src/sim/looks.ts'
 import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
 import {REROLLS, stages} from '../src/sim/augments.ts'
 import {allowSignal} from '../src/sim/signals.ts'
+import {isStickerId} from '../src/sim/stickers.ts'
 import {replacements} from '../src/sim/items.ts'
 import {VERSION, type Command} from '../src/net/protocol.ts'
 import {playerName, queueMode, validCode as code, validMatchId} from '../src/net/wire.ts'
@@ -50,6 +51,8 @@ function action(a:unknown,items:ReadonlySet<string>) {
 function input(i:unknown,items:ReadonlySet<string>):i is Input {
   if (!record(i)) return false
   if ('signal' in i) return only(i,'signal') && allowSignal(i.signal)
+  if ('sticker' in i) return only(i,'sticker') && isStickerId(i.sticker)
+  if ('autoEmote' in i) return only(i,'autoEmote') && typeof i.autoEmote === 'boolean'
   if (!only(i,'move','go','action') || !Object.keys(i).length) return false
   if (i.move !== undefined && (!point(i.move) || Math.hypot(i.move.x,i.move.z)>1.00001 || i.go !== undefined)) return false
   if (i.go !== undefined && !point(i.go)) return false

@@ -5,8 +5,8 @@ import type { Delay, Timeline } from '../broadcast/types.ts'
 import type { QueueCommand, QueueReply } from './queue-types.ts'
 import { checkEvents, checkHeader, checkQueueReply, checkRoom, checkRoster, checkUnit, identifier, serial } from './wire.ts'
 
-// v16 requires 2.15.0 or newer. Stats carry integer Skill Haste and flat Q/E seconds.
-export const VERSION = 16
+// v17 requires 2.15.5 or newer. Stickers and auto-emote preferences share the input sequence.
+export const VERSION = 17
 export type Command =
   | QueueCommand
   | { type: 'spectate'; code?: string; delay?: Delay }
@@ -26,7 +26,7 @@ export type Command =
   | { type: 'ready'; ready: boolean; warmup?: true }
   | { type: 'start'; warmup?: true }
   | { type: 'loaded'; round: number }
-  // A standalone signal shares the input sequence and acknowledgement.
+  // Standalone signals, stickers and auto-emote preferences use the same acknowledgement.
   | { type: 'input'; seq: number; input: Input }
 
 export type Failure =
@@ -155,8 +155,7 @@ export const unitLayoutComplete: Exclude<keyof Unit, 'id' | 'dummy' | (typeof un
   ? true
   : never = true
 
-// Keep the fixed numeric fields positional. Older v16 readers ignore
-// the optional highlights value after the original nine score fields.
+// Keep the fixed numeric fields positional. Optional highlights follow the nine score fields.
 const stats = [
   'hp',
   'mp',
@@ -300,7 +299,7 @@ export function expand(previous: Frame, delta: Delta): Frame {
     walls: apply(previous.walls, walls),
     zones: apply(previous.zones, zones),
     shots: apply(previous.shots, shots),
-    events: checkEvents(apply(previous.events, events)),
+    events: checkEvents(apply(previous.events, events), scores, rest.time, visible),
   }
 }
 
@@ -336,7 +335,6 @@ export function decodeReply(data: string): Reply {
   if (reply.type === 'frame' || reply.type === 'broadcast') {
     const f = reply.frame
     checkHeader(f)
-    checkEvents(f.events)
     const unitById = new Map<number, Unit>()
     f.units = f.units.map((row: Patch) => {
       const u = unpackUnit(row)
@@ -351,6 +349,7 @@ export function decodeReply(data: string): Reply {
       return u
     })
     checkRoster(f.roster)
+    checkEvents(f.events, f.roster, f.time, unitById)
   }
   return reply
 }

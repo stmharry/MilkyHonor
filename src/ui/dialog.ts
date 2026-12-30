@@ -119,9 +119,17 @@ export function help() {
         [
           t('隊伍訊號', 'Team signals', '队伍信号'),
           t(
-            '輕點小地圖標記位置。點右側訊號或按 P 可呼叫隊友或傳送表情。集合、撤退和進攻野區首領會引導附近的電腦隊友。',
-            'Tap the minimap to mark a spot. Open the right-side signal menu or press P to call your team or send an emote. Nearby bots can gather, retreat or help take a boss.',
-            '轻点小地图标记位置。点右侧信号或按 P 可呼叫队友或发送表情。集合、撤退和进攻野区首领会引导附近的电脑队友。',
+            '輕點小地圖標記位置。點右側訊號或按 P 傳送快訊，指揮附近的電腦隊友集合、撤退或進攻野區首領。',
+            'Tap the minimap to mark a spot. Tap the signal bubble or press P to chat or direct nearby bots to gather, retreat or take a boss.',
+            '轻点小地图标记位置。点右侧信号或按 P 发送快讯，指挥附近的电脑队友集合、撤退或进攻野区首领。',
+          ),
+        ],
+        [
+          t('表情輪盤', 'Emote Wheel', '表情轮盘'),
+          t(
+            '點選表情鍵後挑一張貼圖，或按住滑向貼圖再放開。鍵盤按 T 再按 1–4。在設定的「操作」分頁更換貼圖或關閉自動表情。看得見你的對手也看得見貼圖。',
+            'Tap the emote button and choose a sticker, or hold and flick to it. Press T then 1–4 on a keyboard. Edit slots and auto-emotes in Settings → Controls. Rivals can see stickers while they can see you.',
+            '点选表情键后挑一张贴图，或按住滑向贴图再松开。键盘按 T 再按 1–4。在设置的“操作”分页更换贴图或关闭自动表情。看得见你的对手也看得见贴图。',
           ),
         ],
         [
