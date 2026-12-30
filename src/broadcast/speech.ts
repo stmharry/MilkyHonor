@@ -279,7 +279,14 @@ export class CommentarySpeech {
   // two-caster script puts the name first, so its aside can stay behind.
   nextRound() {
     this.interjections.reset()
-    if (this.fight || this.retiring || this.source?.take.live || this.pickup?.take.live || this.aside)
+    if (
+      this.fight ||
+      this.retiring ||
+      this.source?.take.live ||
+      this.pickup?.take.live ||
+      this.aside ||
+      this.current?.index
+    )
       return this.silence()
     const rank = Math.max(this.current?.rank ?? 0, this.next?.rank ?? 0)
     if (rank < aceRank || (rank < victoryRank && (this.current?.speaker || this.reply || this.next?.speaker)))
@@ -288,7 +295,9 @@ export class CommentarySpeech {
       this.next.reply = undefined
       this.next.reaction = undefined
     }
-    if (this.reply && (!this.pickup || this.mixer!.cancelPickup(this.source!, this.pickup))) {
+    if (this.reply) {
+      // Once the partner is audible, end both parts of the previous round.
+      if (this.pickup && !this.mixer!.cancelPickup(this.source!, this.pickup)) return this.silence()
       this.pickup = this.reply = undefined
       this.dropAhead()
     }
@@ -458,19 +467,20 @@ export class CommentarySpeech {
       : (source.end - audio.currentTime) * 1000
     if (!fresh(next, performance.now())) return
     if (!Number.isFinite(remaining)) return
-    if (next.rank >= 2) {
-      this.warm(next)
-      return
-    }
-    if (!fresh(next, performance.now() + remaining + breathMs)) return
-    if (remaining <= 850) {
+    // An open stream may have just one packet left, so prepare urgent
+    // speech immediately. A decoded clip has a known tail and can coalesce
+    // several queued updates before spending a request.
+    const urgent = next.rank >= 2
+    const leadMs = urgent ? 1700 : 800
+    if (!fresh(next, performance.now() + remaining + (urgent ? 0 : breathMs))) return
+    if ((urgent && source.take.live) || remaining <= leadMs + 50) {
       this.warm(next)
       return
     }
     clearTimeout(this.prepareAt)
     this.prepareAt = setTimeout(() => {
       if (source === this.source && next === this.next) this.prepareNext()
-    }, remaining - 800)
+    }, remaining - leadMs)
   }
 
   private promote(line: Line, track: Track) {
@@ -840,7 +850,9 @@ export class CommentarySpeech {
       line.clauses = undefined
     }
     if (peak || hats || prepared || (urgent && line.speaker && this.current && this.current.rank < 2)) {
-      line.speaker = 'lead'
+      // Legacy plain calls already resolve to the lead. Keep their wire
+      // shape and deduplication identity when a rank is upgraded.
+      if (line.speaker || prepared) line.speaker = 'lead'
       if (line.reply) line.reply.speaker = 'cohost'
       line.event = call
       line.reaction = undefined

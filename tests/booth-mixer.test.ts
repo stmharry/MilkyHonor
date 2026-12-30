@@ -301,6 +301,26 @@ test('an ace immediately cancels the scheduled reply and taper while the replace
   assert.equal(requests.length, 3)
 })
 
+test('a rematch fades both voices during a decoded victory overlap', async (t) => {
+  const { voice, started, tick, requests } = booth(t, [{ voice: 'A' }, { voice: 'B' }])
+  voice.speak({ ...call(lead, reply), id: 22 }, 5)
+  await setImmediate()
+  assert.equal(started.length, 2)
+  tick(2900)
+  assert.equal(voice.floor?.speaker, 'cohost')
+  voice.nextRound()
+  assert.equal(voice.floor, undefined)
+  for (const take of started) {
+    assert.equal(take.stops.length, 1)
+    assert(take.stops[0] <= 2.916)
+    take.onended?.()
+  }
+  tick(1000)
+  await setImmediate()
+  assert.equal(requests.length, 2)
+  assert.equal(voice.floor, undefined)
+})
+
 for (const queued of [false, true]) {
   test(`a rematch keeps the ${queued ? 'queued' : 'playing'} winner credit and drops the old response`, async (t) => {
     const { voice, started, tick, requests } = booth(t, Array.from({ length: 5 }, () => ({ voice: 'A' })))

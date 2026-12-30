@@ -39,6 +39,9 @@ function client(t: TestContext, ...responses: (Response | Promise<Response>)[]) 
       audio = this
     }
     state = 'running'
+    get currentTime() {
+      return now / 1000
+    }
     resume = async () => {}
     close = async () => {}
     createBuffer = () => ({})
@@ -84,7 +87,7 @@ function client(t: TestContext, ...responses: (Response | Promise<Response>)[]) 
 
 for (const from of [0, 1]) {
   for (const to of [1, 3, 5]) {
-    test(`audible rank ${from} finishes before rank ${to} with a breath between clips`, async (t) => {
+    test(`gainless rank ${from} hands off to rank ${to} with ${to < 2 ? 150 : 0} ms of silence`, async (t) => {
       const { say, playing, requests, payloads, advance } = client(t, clip(), clip())
       say('Current', from)
       await setImmediate()
@@ -94,12 +97,15 @@ for (const from of [0, 1]) {
       assert.equal(first.stop.mock.callCount(), 0)
       assert.equal(requests[0].aborted, false)
       assert.equal(requests.length, 1)
-      advance(to === 5 ? 12000 : 6000)
+      advance(to === 5 ? 12000 : to === 3 ? 6000 : 900)
+      assert.equal(playing.length, 1)
       first.onended!()
-      advance(149)
-      say('Another aside', 0)
-      assert.equal(requests.length, 1)
-      advance(1)
+      if (to < 2) {
+        advance(149)
+        say('Another aside', 0)
+        assert.equal(requests.length, 1)
+        advance(1)
+      }
       await setImmediate()
       assert.equal(playing.length, 2)
       assert.equal(first.stop.mock.callCount(), 0)
@@ -160,7 +166,20 @@ test('matching copy can gain priority in the queue and during preparation withou
   assert.equal(playing.length, 2)
 })
 
-test('an ace survives a long sentence and only a victory can outrank it during the gap', async (t) => {
+test('quiet commentary older than 1.5 seconds expires without buying a take', async (t) => {
+  const { say, playing, requests, advance } = client(t, clip())
+  say('Opening', 0)
+  await setImmediate()
+  say('Old analysis', 1)
+  advance(1501)
+  playing[0].onended!()
+  advance(150)
+  await setImmediate()
+  assert.equal(requests.length, 1)
+  assert.equal(playing.length, 1)
+})
+
+test('an ace survives a long sentence and only a victory can outrank it in the queue', async (t) => {
   const { say, playing, advance, payloads } = client(t, clip(), clip(), clip())
   say('Analysis', 0)
   await setImmediate()
@@ -172,32 +191,35 @@ test('an ace survives a long sentence and only a victory can outrank it during t
   await setImmediate()
   assert.deepEqual(payloads[1], { lang: 'en', text: 'Ace! Call' })
   say('Another ace', 4)
-  playing[1].onended!()
   advance(50)
   say('Victory', 5)
   say('Late kill', 3)
   assert.equal(payloads.length, 2)
-  advance(100)
+  playing[1].onended!()
   await setImmediate()
   assert.deepEqual(payloads[2], { lang: 'en', text: 'Victory! Call' })
 })
 
 for (const reset of ['silence', 'mute']) {
-  test(`${reset} cancels the gap and its queued victory even after voice is re-enabled`, async (t) => {
-    const { voice, say, playing, advance, requests } = client(t, clip(), clip())
+  test(`${reset} cancels an immediate victory handoff even after voice is re-enabled`, async (t) => {
+    const { voice, say, playing, advance, requests } = client(t, clip(), clip(), clip())
     say('Opening', 0)
     await setImmediate()
     say('Victory', 5)
     playing[0].onended!()
-    advance(100)
+    assert.equal(requests.length, 2)
     if (reset === 'silence') voice.silence()
     else voice.setVoice(false)
     voice.setVoice(true)
+    if (reset === 'mute') playing.pop() // New context's silent unlock buffer.
     advance(500)
-    assert.equal(requests.length, 1)
+    await setImmediate()
+    assert.equal(requests[1].aborted, true)
+    assert.equal(playing.length, 1)
     say('Next room', 0)
     await setImmediate()
-    assert.equal(requests.length, 2)
+    assert.equal(requests.length, 3)
+    assert.equal(playing.length, 2)
   })
 }
 
@@ -479,7 +501,7 @@ for (const event of ['pointerdown', 'keydown']) {
       }
       audio.state = 'running'
     }
-    say('Tribune')
+    say('Tribune', 2)
     await setImmediate()
     advance(6000)
     assert.equal(requests[0].aborted, false)

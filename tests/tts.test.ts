@@ -308,6 +308,7 @@ test('neural playback waits for audio to end and ignores a cancelled source endi
   }
   class Context {
     state = 'running'
+    currentTime = 0
     resume = async () => {}
     close = async () => {}
     createBuffer = () => ({})
@@ -580,8 +581,8 @@ test('the TV can cover a 1.5 s provider delay with one queued take and still wai
   assert.equal(started.length,1)
   assert.equal(started[0].source.stop.mock.callCount(),0)
   started[0].source.onended!()
-  await advance(150)
-  assert.equal(started[1].at,5650)
+  await advance(0)
+  assert.equal(started[1].at,5500)
   assert.match(started[1].source.buffer!.id,/Steal/)
   assert.equal(voice.mode,'fish')
   voice.speak(call('Replace me'),1)
