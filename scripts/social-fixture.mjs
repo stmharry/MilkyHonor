@@ -2,13 +2,20 @@
 // A social mutation never returns a wallet. The client has to pull /api/profile.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { resolve } from 'node:path'
+import { hostPolicy } from '../server/access.ts'
+import { Auth } from '../server/auth.ts'
+import { createHost } from '../server/http.ts'
+import { readTextBody } from '../server/speech-body.ts'
+import { Game } from '../src/sim/game.ts'
+import { itemList } from '../src/sim/items.ts'
 import { initialRanked } from '../server/season.ts'
 import { giftable } from '../src/social.ts'
 import { prices } from '../src/meta/cosmetics.ts'
 import { entitled } from '../src/meta/entitlements.ts'
 import { Profile, SAVE_KEY } from '../src/meta/profile.ts'
 
-export async function socialFixture(page, site) {
+export function socialFixture() {
   const user = { id: 'a'.repeat(24), name: 'MoonReed', picture: '' }
   const identity = { user, handle: user.name, needsHandle: false }
   const ranked = initialRanked()
@@ -94,27 +101,41 @@ export async function socialFixture(page, site) {
     return ok(result)
   }
 
-  const origin = new URL(site).origin
-  await page.route(
-    (url) => url.origin !== origin || /^\/(auth|api)\//.test(url.pathname),
-    (route, request) => {
-      const url = new URL(request.url())
-      if (url.origin !== origin) return route.abort()
-      const key = request.method() + ' ' + url.pathname
+  // When a worker takes control on reload, WebKit may bypass Playwright
+  // routing. Serve the fixture from the same loopback host as the bundle.
+  const policy = hostPolicy({})
+  const auth = new Auth(policy, {})
+  let failure
+  auth.serve = async (req, res) => {
+    try {
+      const host = '127.0.0.1:' + req.socket.localPort
+      assert.equal(req.headers.host, host)
+      if (req.headers.origin) assert.equal(req.headers.origin, 'http://' + host)
+      const key = req.method + ' ' + new URL(req.url, 'http://' + host).pathname
+      const body = async () => {
+        const raw = await readTextBody(req, 512 * 1024)
+        assert.equal(typeof raw, 'string')
+        return JSON.parse(raw)
+      }
       const reply = (json, status = 200) =>
-        route.fulfill({ json, status, headers: { 'Cache-Control': 'no-store' } })
+        res
+          .writeHead(status, {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+          })
+          .end(JSON.stringify(json))
       if (key === 'GET /auth/status')
         return reply({ enabled: true, ...(signedIn ? identity : { user: null }) })
       if (key === 'GET /api/ranked/status')
         return reply({ queues: { ranked: 0, aram: 0 }, ...(signedIn && { ranked }) })
       assert(signedIn, 'Guest requested ' + key)
-      assert.equal(request.headers()['x-milky-account'], user.id, key)
+      assert.equal(req.headers['x-milky-account'], user.id, key)
       if (key === 'GET /api/account/social') return reply(ok())
-      if (key === 'POST /api/account/social') return reply(act(request.postDataJSON()))
+      if (key === 'POST /api/account/social') return reply(act(await body()))
       if (key === 'GET /api/profile' || key === 'PUT /api/profile') {
         let status = 200
-        if (request.method() === 'PUT') {
-          const data = request.postDataJSON()
+        if (req.method === 'PUT') {
+          const data = await body()
           if (data.baseRevision !== state.revision) status = 409
           else {
             profile = entitled(data.profile, profile)
@@ -127,9 +148,25 @@ export async function socialFixture(page, site) {
         )
       }
       assert.fail('Unexpected account request ' + key)
-    },
-  )
+    } catch (error) {
+      failure ??= error
+      res.writeHead(500).end()
+    }
+  }
   return {
+    start: () =>
+      createHost(
+        resolve(process.env.DIST || 'dist'),
+        (options) => new Game(options),
+        new Set(itemList.map((i) => i.id)),
+        undefined,
+        undefined,
+        policy,
+        auth,
+      ),
+    check() {
+      if (failure) throw failure
+    },
     signIn() {
       signedIn = true
     },

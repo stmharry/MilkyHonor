@@ -83,11 +83,11 @@ function layout(root, { insets, tabs }) {
   return issues
 }
 
+const cloud = socialFixture()
 await playTest(
   run,
   async ({ page, site, shot, ready, tap }) => {
     page.setDefaultTimeout(45000)
-    const cloud = await socialFixture(page, site)
     const home = '#menu [data-act=social]'
     const hub = page.locator('dialog[data-social][open]')
     const pane = hub.locator('[data-social-pane]')
@@ -157,7 +157,9 @@ await playTest(
     await close()
 
     cloud.signIn()
-    await page.reload()
+    const [auth] = await Promise.all([page.waitForResponse(site + 'auth/status'), page.reload()])
+    cloud.check()
+    assert.equal((await auth.json()).user?.name, 'MoonReed', 'Reload must enter the signed-in fixture')
     await ready()
     await wait(`html[lang="${locales[lang]}"] #menu [data-signed-in][data-phase=synced]`)
     await wait(home + ' [data-social-badge]')
@@ -280,10 +282,11 @@ await playTest(
     await tap('[data-gift-to=Maple][data-owned=false]')
     await send('Maple', 'peach', 'Thanks for the rescue.', 'wardrobe')
     assert.equal(cloud.profile.heroes.frog.skin, cloud.present.item)
+    cloud.check()
     assert.equal(cloud.state.giftsLeft, 3)
   },
   view.split('x').map(Number),
   webkit,
-  undefined,
+  cloud.start,
   { mouse, skipBoot: true, softwareCompositing: true },
 )
