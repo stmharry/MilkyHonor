@@ -20,6 +20,10 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
       toneMapping: T.NoToneMapping,
       toneMappingExposure: 1.05,
       compile() {},
+      initRenderTarget(target: T.WebGLRenderTarget) {
+        assert.equal(target.width, 1)
+        assert.equal(target.depthTexture?.compareFunction, T.LessEqualCompare)
+      },
       render() {
         assert.equal(shadowMap.autoUpdate, false)
         assert.equal(shadowMap.type, T.PCFShadowMap)
@@ -51,11 +55,13 @@ test('battle shadows refresh every frame across auto, battery, warm-up and the s
   draw()
   surface.quality('battery')
   draw()
+  assert.equal(sun.shadow.map?.width, 1)
   assert.ok(sun.castShadow)
   for (const x of [-90, 0, 112]) assert.ok(new T.Vector3(x, 0, -x).applyMatrix4(sun.shadow.matrix).x > 1)
   surface.quality('auto')
   draw()
   let released = false
+  sun.shadow.dispose()
   sun.shadow.map = new T.WebGLRenderTarget(1024, 1024)
   const previous = sun.shadow.map
   sun.shadow.map.addEventListener('dispose', () => {

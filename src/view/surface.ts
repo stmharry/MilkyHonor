@@ -158,7 +158,20 @@ export class BattleShadows {
     // matrix on the next depth pass and resizes the target if needed.
     const size = staging ? 16 : shadowSize(tier, surface.detail)
     if (size) shadow.mapSize.set(size, size)
-    else shadow.matrix.set(0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1)
+    else {
+      // A Battery start has no previous map. Give the sampler an owned
+      // 1px target so Three's global fallback cannot outlive this surface.
+      // The first real sun pass will resize it in place.
+      if (!shadow.map) {
+        const depthTexture = new T.DepthTexture(1, 1, T.UnsignedIntType)
+        depthTexture.compareFunction = T.LessEqualCompare
+        depthTexture.minFilter = depthTexture.magFilter = T.LinearFilter
+        const target = new T.WebGLRenderTarget(1, 1, { depthTexture })
+        gl.initRenderTarget(target)
+        shadow.map = target
+      }
+      shadow.matrix.set(0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1)
+    }
     sun.castShadow = true
     const map = gl.shadowMap
     const { enabled, type, autoUpdate, needsUpdate } = map

@@ -102,7 +102,7 @@ try {
             }
             assert.equal(
               shadow,
-              battery ? 0 : reference || quality === 'detail' ? 2048 : 1024,
+              battery ? (reference ? 0 : 1) : reference || quality === 'detail' ? 2048 : 1024,
               'Unexpected sun resolution',
             )
             assert.equal(shadowHeight, shadow)
