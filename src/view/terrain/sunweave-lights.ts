@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Arena } from '../../sim/types.ts'
-import { instanceWindow } from './strips.ts'
+import { instanceWindow, lands, type Deck } from './strips.ts'
 
 // The attachment point stays fixed at the top collar. Rotate the silk,
 // tassel, depth silhouette and light source about it in the same gust.
@@ -34,7 +34,7 @@ const swing = /* glsl */ `
   }
 `
 
-function lanternShell(lamps: number[], clock: { value: number }) {
+function lanternShell(lamps: number[], clock: { value: number }, deck: Deck) {
   // Radius, height, pigment, backlit silk. Closely spaced rings turn the
   // brass lips under and over the pleated body.
   const profile = [
@@ -136,7 +136,10 @@ function lanternShell(lamps: number[], clock: { value: number }) {
       ),
     )
   }
-  return { paper, trim: instanceWindow(silk, anchor, bounds) }
+  return {
+    paper,
+    trim: instanceWindow(silk, anchor, bounds, undefined, { grounded: bounds.map((b) => lands(deck, b)) }),
+  }
 }
 
 export function festivalLights(arena: Arena, clock: { value: number }, tier: { value: number }) {
@@ -145,7 +148,7 @@ export function festivalLights(arena: Arena, clock: { value: number }, tier: { v
     lamps.push(x, y + 0.48 * height, z, height)
   }
 
-  function finish(root: THREE.Group) {
+  function finish(root: THREE.Group, deck: Deck) {
     const glow = new THREE.InstancedBufferGeometry()
     const plane = new THREE.PlaneGeometry(2, 2)
     glow.setAttribute('position', plane.attributes.position)
@@ -253,7 +256,7 @@ export function festivalLights(arena: Arena, clock: { value: number }, tier: { v
       }),
     )
     halos.frustumCulled = false
-    const { paper, trim } = lanternShell(lamps, clock)
+    const { paper, trim } = lanternShell(lamps, clock, deck)
     // The tiny additive quads extend well past the shells. Keep all of them.
     root.add(paper, halos)
     return trim

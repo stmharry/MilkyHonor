@@ -7,6 +7,7 @@ import { cloudSeaScenery } from './cloud-sea.ts'
 import { pavilions } from './pavilions.ts'
 import { festivalLights } from './sunweave-lights.ts'
 import { inlay, enamel } from './inlay.ts'
+import type { Deck } from './strips.ts'
 
 const { cos, sin, PI } = Math
 const ivory = 0xf0debb,
@@ -595,9 +596,12 @@ export function sunweave(arena: Arena, compact = false) {
     gardenLedge(end + side * 12.14, -1.12, h / 2, 6.11, side < 0 ? 1 : 6, false)
   }
 
-  const scenery = art.finish(root)
+  // The painted floor, both paved gate aprons and the solid foot of each
+  // parapet close the top of the gorge. Stay 2 cm inside their outer faces.
+  const slab: Deck = { minX: -7.1, maxX: w + 7.1, minZ: -1.1, maxZ: h + 1.1 }
+  const scenery = art.finish(root, slab)
   const strips = root.children.length
-  const trimLanterns = lights.finish(root)
+  const trimLanterns = lights.finish(root, slab)
   const density = Math.min(compact ? 24 : 28, Math.floor(2688 / Math.max(w, h)))
   const canvas = floorCanvas(arena, [], density, () => inlay(arena, density))
   const { map: deck, companion: sky, release: releaseMaps } = floorMaps(canvas, gorge)
@@ -614,12 +618,12 @@ export function sunweave(arena: Arena, compact = false) {
   )
   mist.position.set(w / 2, -10.4, h / 2)
   root.add(floor, mist)
-  const sea = cloudSeaScenery(root, arena, clock, tier)
+  const sea = cloudSeaScenery(root, arena, clock, tier, slab)
   const { ridges } = sea
   function trimInstances(frustum?: THREE.Frustum, low = false) {
     // Include every receiver down to the base of the gorge.
     trimLanterns(frustum, low ? undefined : Math.min(-11.5, scenery.floor))
-    sea.trim(frustum)
+    sea.trim(frustum, frustum && scenery.view)
   }
   const fixedMeshes = root.children.length - strips
   let disposed = false
@@ -632,7 +636,8 @@ export function sunweave(arena: Arena, compact = false) {
       let visible = fixedMeshes + scenery.detail(low, camera, units)
       trimInstances(scenery.frustum, low)
       for (let i = 0; i < ridges.length; i++) {
-        if (!ridges[i].trim(scenery.frustum, false, low || scenery.separateDepth ? undefined : -11.5))
+        const casts = !low && !scenery.separateDepth
+        if (!ridges[i].trim(scenery.frustum, false, casts ? -11.5 : undefined, casts ? 0 : scenery.view))
           visible--
       }
       return visible

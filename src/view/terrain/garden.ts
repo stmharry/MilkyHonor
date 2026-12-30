@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Circle, Unit } from '../../sim/types.ts'
 import { Brush, gardenMaterials } from './grove.ts'
-import { partition, stride, type Source } from './strips.ts'
+import { partition, stride, viewpoint, type Deck, type Source } from './strips.ts'
 
 export const tau = Math.PI * 2
 export function sampler(seed: number) {
@@ -860,7 +860,7 @@ export function garden(clock: { value: number }) {
     }
   }
 
-  function finish(root: THREE.Group) {
+  function finish(root: THREE.Group, deck?: Deck) {
     const { texture, update } = brush.finish()
     const { material, depth } = gardenMaterials(clock, texture)
     const sources: Source[] = []
@@ -868,7 +868,7 @@ export function garden(clock: { value: number }) {
       for (const column of [...cells.keys()].sort((a, b) => a - b))
         sources.push(...cells.get(column)!.sources())
     rows.clear()
-    const { strips, floor } = partition(sources, material)
+    const { strips, floor } = partition(sources, material, deck)
     for (const { mesh } of strips) {
       mesh.customDepthMaterial = depth
       root.add(mesh)
@@ -882,6 +882,8 @@ export function garden(clock: { value: number }) {
       floor,
       frustum,
       separateDepth: false,
+      // The side of an opaque deck this camera is on, or 0.
+      view: 0,
       // Battery has no shadow pass. Otherwise keep the tiles just outside the
       // view that shade it, unless the caller draws the shadows separately.
       detail(low: boolean, camera: THREE.Camera, units?: readonly Unit[], casters?: boolean) {
@@ -891,9 +893,12 @@ export function garden(clock: { value: number }) {
         frustum.setFromProjectionMatrix(
           clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
         )
+        this.view = deck ? viewpoint(camera) : 0
+        // A hidden vault can still shade the gorge beside it.
+        const view = retain ? 0 : this.view
         let visible = 0
         for (let i = 0; i < strips.length; i++) {
-          if (!strips[i].trim(frustum, low, retain ? floor : undefined)) continue
+          if (!strips[i].trim(frustum, low, retain ? floor : undefined, view)) continue
           visible++
           strips[i].mesh.material = low ? groups : material
         }
