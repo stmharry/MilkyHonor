@@ -14,9 +14,10 @@ import { PracticeHud } from './hud/practice.ts'
 import { Signals } from './hud/signals.ts'
 import { Stickers } from './hud/stickers.ts'
 import { STICKER_COOLDOWN, type StickerId } from '../sim/stickers.ts'
-import { SignalBudget, isSignalId, signalColor, signalWords } from '../sim/signals.ts'
+import { SignalBudget } from '../sim/signals.ts'
 import { Minimap } from './hud/minimap.ts'
 import { kda, scoreboard, skills, bindScores, bindSkills } from './hud/panels.ts'
+import { bindAllies, teamSignal } from './hud/team-cues.ts'
 import { bindStats, liveStats } from './hud/live-stats.ts'
 import { padMenuAction, PadShop } from './control/pad-shop.ts'
 import { watchPage } from './control/foreground.ts'
@@ -30,6 +31,7 @@ import './hud/desktop.css'
 import './bridge-stacks.css'
 import './hud/score-awards.css'
 import './hud/live-stats.css'
+import './hud/team-cues.css'
 
 type Panel = 'shop' | 'score' | 'skills'
 type Notice = { team: number; html: string; expires: number }
@@ -59,6 +61,7 @@ export class Hud {
   private padShop?: PadShop
   private panel: HTMLElement
   private active?: Panel
+  private allyUpdate?: ReturnType<typeof bindAllies>
   private scoreUpdate?: (frame: Frame) => void
   private infoUpdate?: ReturnType<typeof bindSkills>
   private miniUpdate?: ReturnType<typeof bindStats>
@@ -92,6 +95,7 @@ export class Hud {
       <div class="mh-left">
         <div class="mh-map"><canvas aria-label="${tx(l, '小地圖，輕點標記，拖曳查看', 'Minimap, tap to ping or drag to look around', '小地图，轻点标记，拖动查看')}"></canvas></div>
         <div class="mh-timers"></div>
+        ${b.mode === 'duel' ? '' : `<div class="mh-allies" role="group" aria-label="${tx(l, '我方', 'Allies')}"></div>`}
         <div class="mh-supply">
           <button class="mh-wallet" data-open="shop" title="${this.titles.shop}" aria-label="${this.titles.shop}"${b.mode === 'aram' ? ' aria-describedby="mh-shop-window"' : ''}>
             ${icon('shop', 22)}<b></b>${icon('coin', 16)}
@@ -132,19 +136,10 @@ export class Hud {
       speaker.hidden = !sound.waitingForGesture
     })
     if (!b.practice) this.get('.mh-score time').classList.toggle('is-armed', armed())
-    const send = (signal: Signal) => {
-      const f = b.frame()
-      if (b.blocked() || f.winner !== null) return
-      if (!this.signalBudget.spend(f.time)) {
-        const n = Math.ceil(this.signalBudget.wait(f.time))
-        b.toast(tx(b.lang, `訊號冷卻 · ${n} 秒`, `Ping ready in ${n}s`, `信号冷却 · ${n} 秒`))
-        return
-      }
-      b.send({ signal })
-    }
-    this.map = new Minimap(this.root.querySelector('canvas')!, b, send)
+    if (b.mode !== 'duel') this.allyUpdate = bindAllies(this.get('.mh-allies'), b)
+    this.map = new Minimap(this.root.querySelector('canvas')!, b, this.sendSignal)
     if (!b.practice) {
-      this.signals = new Signals(this.root, b, send, () => this.stickers?.release())
+      this.signals = new Signals(this.root, b, this.sendSignal, () => this.stickers?.release())
       this.stickers = new Stickers(
         this.root, b, this.sendSticker,
         () => Math.max(0, this.stickerReady - b.frame().time),
@@ -175,6 +170,24 @@ export class Hud {
     }, signal)
     host.append(this.root)
     this.update()
+  }
+
+  private sendSignal = (signal: Signal) => {
+    const b = this.b,
+      f = b.frame()
+    if (f.winner !== null) return
+    // The scoreboard itself blocks field controls. Only its own spell
+    // report can use the shared ping budget while the panel stays open.
+    if (signal.id === 'enemySpell') {
+      if (this.active !== 'score' || !b.online || b.reconnecting) return
+      if (!f.roster.some((u) => u.id === signal.target && u.team === 1 - b.team && u.hero)) return
+    } else if (b.blocked()) return
+    if (!this.signalBudget.spend(f.time)) {
+      const n = Math.ceil(this.signalBudget.wait(f.time))
+      b.toast(tx(b.lang, `訊號冷卻 · ${n} 秒`, `Ping ready in ${n}s`, `信号冷却 · ${n} 秒`))
+      return
+    }
+    b.send({ signal })
   }
 
   private sendSticker = (sticker: StickerId) => {
@@ -219,6 +232,10 @@ export class Hud {
       return
     }
     if (!this.active) return
+    if (e.repeat && e.key === 'Enter' && e.target instanceof Element && e.target.closest('[data-enemy-spell]')) {
+      e.preventDefault()
+      return
+    }
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopImmediatePropagation()
@@ -303,7 +320,9 @@ export class Hud {
       this.draft?.activate(d)
       return
     }
-    if (d.padPanel && this.active && this.active !== 'shop') {
+    if (d.enemySpell !== undefined) {
+      this.sendSignal({ id: 'enemySpell', target: Number(d.enemySpell) })
+    } else if (d.padPanel && this.active && this.active !== 'shop') {
       this.close()
       this.get(d.padPanel === 'skills' ? '[data-open="skills"]' : '[data-menu]').click()
     } else if (d.close) this.close()
@@ -526,13 +545,10 @@ export class Hud {
       this.lastEvent = e.id
       if (e.type === 'sticker' && e.source === this.b.id)
         this.stickerReady = Math.max(this.stickerReady, e.time + STICKER_COOLDOWN)
-      if (e.type === 'signal' && e.team === this.b.team && isSignalId(e.tag)) {
-        const sender = f.roster.find((u) => u.id === e.source)
-        if (sender) {
-          this.lastSignal = {
-            html: `<div role="status" data-team-signal="${e.tag}" style="--side:${signalColor[e.tag]}">${portrait(this.b, sender)}<strong>${tr(this.b.lang, signalWords[e.tag])}</strong></div>`,
-            expires: e.time + 2.4,
-          }
+      if (e.type === 'signal') {
+        const html = teamSignal(this.b, f, e)
+        if (html) {
+          this.lastSignal = { html, expires: e.time + 2.4 }
           dirty = true
         }
       }
@@ -572,8 +588,9 @@ export class Hud {
   update() {
     const b = this.b,
       f = b.frame()
-    // Drags and modal changes can happen between simulation ticks.
+    // Drags, modal changes and seat takeovers can happen between ticks.
     this.map.update(f)
+    this.allyUpdate?.(f)
     this.signals?.update(f)
     this.stickers?.update(f)
     this.clarity.update(f)

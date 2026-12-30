@@ -14,6 +14,7 @@ import { statText } from '../stat-text.ts'
 import { bindStats, liveStats } from './live-stats.ts'
 import { bindBounty, bountyBadge } from './events.ts'
 import { displayName, escapeText, label, portrait } from './markup.ts'
+import { allyCues, bindAllyCues, enemySpellButton } from './team-cues.ts'
 
 export function kda(u: Unit) {
   const s = u.score
@@ -71,7 +72,6 @@ export function bindSkills(root: HTMLElement, free = false) {
 export function scoreboard(b: Bridge) {
   const f = b.frame(),
     l = b.lang
-  const ready = tx(l, '大招就緒', 'Ultimate ready', '大招就绪')
   const kit = b.practice
     ? '<aside></aside>'
     : `<div class="mh-score-kit"><aside></aside><span class="mh-score-awards" role="group" aria-label="${tx(l, '即時評分', 'Live rating', '实时评分')}"></span></div>`
@@ -98,14 +98,10 @@ export function scoreboard(b: Bridge) {
         .map(
           (u) => `
         <div class="mh-player ${u.id === b.id ? 'mh-self' : ''}" data-player="${Number(u.id)}">
-          <div>${portrait(b, u)}<small></small>${
-            team === b.team
-              ? `<em data-ult-ready role="img" aria-label="${ready}" title="${ready}"${u.cd[2] <= 0 ? '' : ' hidden'}></em>`
-              : ''
-          }</div>
+          <div>${portrait(b, u)}<small></small>${team === b.team ? allyCues(b, u) : enemySpellButton(b, u)}</div>
           <div>
             <div class="mh-identity"><bdi id="mh-name-${Number(u.id)}">${displayName(b, u)}</bdi>${bountyBadge}</div>
-            <small>${u.dummy ? u.stats.hp + ' HP' : f.mode === 'classic' ? tr(l, lanes[u.lane]) : tr(l, heroes[u.hero!].name)}${u.bot ? ' · AI' : ''}</small>
+            <small>${u.dummy ? u.stats.hp + ' HP' : f.mode === 'classic' ? tr(l, lanes[u.lane]) : tr(l, heroes[u.hero!].name)}${u.bot && !b.teamPlay?.humans.has(u.id) ? ' · AI' : ''}</small>
           </div>
           <div><strong></strong><small>${icon('coin', 14)}<span data-player-gold></span></small></div>
           ${kit}
@@ -189,7 +185,7 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
         u.id,
         {
           row,
-          ready: row.querySelector<HTMLElement>('[data-ult-ready]'),
+          cues: u.team === b.team ? bindAllyCues(row, b) : undefined,
           level: row.querySelector('small')!,
           kdaText: row.querySelector('strong')!,
           gold: row.querySelector<HTMLElement>('[data-player-gold]')!,
@@ -210,13 +206,10 @@ export function bindScores(panel: HTMLElement, b: Bridge) {
       else if (u.team === 1) red += u.score.earned
       const nodes = rows.get(u.id)
       if (!nodes) continue
-      const { row, ready, level, kdaText, gold, gear } = nodes
+      const { row, level, kdaText, gold, gear } = nodes
       const dead = u.hp <= 0 && u.deadUntil > f.time
       row.classList.toggle('mh-dead', dead)
-      if (ready) {
-        const hidden = !(u.team === b.team && u.cd[2] <= 0)
-        if (ready.hidden !== hidden) ready.hidden = hidden
-      }
+      nodes.cues?.(u)
       label(level, dead ? Math.ceil(u.deadUntil - f.time) + 's' : u.level)
       label(kdaText, kda(u))
       label(gold, Math.floor(u.score.earned))

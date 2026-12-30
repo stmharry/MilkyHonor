@@ -1,0 +1,238 @@
+/* The ally strip is read-only. Keep it within the left rail above the shop
+   on tall screens, and reserve the full joystick clearance below the offers. */
+.mh-root:has(.mh-allies) {
+  --ally-size: min(38px, (var(--supply-width) - 16px) / 5);
+}
+.mh-allies {
+  display: flex;
+  gap: 4px;
+  width: var(--supply-width);
+  justify-content: center;
+  pointer-events: none;
+}
+.mh-allies [data-ally-id] {
+  position: relative;
+  flex: none;
+  width: var(--ally-size);
+  height: var(--ally-size);
+}
+.mh-allies img {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--ui-jade);
+  box-shadow: 0 0 0 1px var(--ui-well);
+}
+.mh-allies [aria-current] img {
+  border-color: var(--ui-gold);
+}
+.mh-allies .mh-dead img {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+@media (min-height: 580px), (orientation: portrait) {
+  .mh-root:has(.mh-allies) {
+    /* The offer width can depend on the map. Budget the largest portrait
+       plus the three 4px gaps without creating a circular dependency. */
+    --map-space: calc(
+      var(--stick-top) - var(--top) - var(--wallet) - var(--offer) - 38px - 12px - var(--gap)
+    );
+  }
+}
+@media (orientation: portrait) {
+  .mh-aram .ma-stage[data-down] {
+    margin-top: calc(var(--ally-size) + 4px);
+  }
+}
+
+/* With wallet and offers side by side, five portraits fit beneath them.
+   Leave the rest of this row to the ARAM hand and the top bar to voting. */
+@media (orientation: landscape) and (max-height: 360px) {
+  .mh-root:has(.mh-allies) {
+    --ally-size: min(20px, 4vw);
+    --map-space: calc(var(--stick-top) - var(--top) - var(--offer) - 8px - var(--ally-size) - var(--gap));
+  }
+  .mh-allies {
+    order: 1;
+    width: max-content;
+  }
+  .mh-root.mh-classic:has(.mh-respawn:not([hidden])) .mh-feed {
+    top: calc(var(--top) + var(--map) + var(--offer) + var(--ally-size) + 13px);
+  }
+}
+
+/* On short phones the shop already reaches the stick. Share the top bar
+   with the pad badge, and let the score grid reserve the telemetry width. */
+@media (orientation: landscape) and (min-height: 361px) and (max-height: 579px) {
+  .mh-root:has(.mh-allies) {
+    --ally-size: clamp(24px, 7dvh, 36px);
+    --ally-width: calc(5 * var(--ally-size) + 17px);
+    --ally-end: calc(var(--map) + 6px + var(--ally-width));
+    --bar-start: calc(var(--left) + var(--ally-end) + var(--pad-space, 0px) + 8px);
+  }
+  .mh-allies {
+    position: absolute;
+    left: calc(var(--map) + 6px);
+    top: 0;
+    height: var(--tool);
+    width: var(--ally-width);
+    flex-wrap: wrap;
+    align-content: center;
+  }
+}
+@media (orientation: landscape) and (min-height: 361px) and (max-height: 579px) and (min-width: 551px) {
+  .mh-root:has(.mh-allies) .mh-left button.pad-badge {
+    left: calc(var(--ally-end) + 6px);
+    width: var(--tap);
+    padding: 0;
+  }
+  .mh-left:has(.mh-allies) .pad-badge > span {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (min-height: 361px) and (max-height: 579px) and (max-width: 1024px) {
+  .mh-aram:has(.mh-allies),
+  .mh-classic:has(> [data-vote-pill]:not([hidden])),
+  .mh-classic:not(:has(> [data-telemetry])) {
+    --ally-size: calc((var(--tool) - 4px) / 2);
+    --ally-width: calc(3 * var(--ally-size) + 8px);
+  }
+}
+@media (orientation: landscape) and (min-height: 361px) and (max-height: 579px) and (max-width: 800px) {
+  .mh-classic:has(.mh-allies) {
+    --ally-size: calc((var(--tool) - 4px) / 2);
+    --ally-width: calc(3 * var(--ally-size) + 8px);
+  }
+  .mh-root:has(.mh-allies):not(:has(> [data-telemetry])) button.mh-score {
+    display: grid;
+    grid-template-columns: auto auto auto;
+    justify-items: center;
+    padding-inline: 3px;
+    gap: 0 2px;
+    left: max(50%, calc(var(--left) + var(--ally-end) + var(--pad-space, 0px) + 64px));
+  }
+  .mh-root:has(.mh-allies) .mh-score span {
+    grid-column: 1 / -1;
+  }
+  .mh-root:has(.mh-allies) .mh-score > svg {
+    display: none;
+  }
+  .mh-root:has(.mh-allies):not(:has(> [data-telemetry])):has(.mh-left .pad-badge) {
+    --pad-space: calc(var(--tap) + 8px);
+  }
+}
+
+.mh-root .mh-ult {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: clamp(10px, 2.5vh, 14px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid var(--ui-gold);
+  background: radial-gradient(circle at 38% 30%, var(--ui-paper), var(--ui-jade) 55%);
+  box-shadow:
+    0 0 0 1px var(--ui-well),
+    0 0 5px var(--ui-jade);
+}
+.mh-allies .mh-ult {
+  width: clamp(8px, 2vh, 11px);
+}
+.mh-root .mh-ult-dim {
+  border: 1px solid var(--ui-line);
+  background: var(--ui-well);
+  box-shadow: 0 0 0 1px var(--ui-stat-ink);
+}
+.mh-ult:not([hidden]) + .mh-ult-dim {
+  display: none;
+}
+.mh-ai {
+  position: absolute;
+  bottom: -2px;
+  left: -2px;
+  padding-inline: 2px;
+  color: var(--ui-gold);
+  background: var(--ui-well);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.mh-player .mh-ai {
+  top: -1px;
+  bottom: auto;
+}
+
+/* The spell is a separate control beside the portrait on wide rows. On a
+   phone it sits at the lower left, away from the level and the ARAM hand. */
+.mh-player > div:has([data-enemy-spell]) {
+  padding-left: var(--tap);
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+}
+.mh-player > div:has([data-enemy-spell]) small {
+  bottom: 0;
+  right: 0;
+}
+.mh-player button[data-enemy-spell] {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--tap);
+  height: var(--tap);
+  touch-action: pan-y;
+}
+.mh-player [data-enemy-spell] svg {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ui-radius);
+  border: var(--hud-edge);
+  background: var(--ui-button);
+}
+@container mh-team (max-width: 340px) {
+  .mh-player > div:has([data-enemy-spell]) {
+    padding-left: 22px;
+    align-items: flex-start;
+  }
+  .mh-player button[data-enemy-spell] {
+    top: auto;
+    bottom: 0;
+    transform: none;
+    align-items: flex-end;
+    justify-content: flex-start;
+  }
+  .mh-player [data-enemy-spell] svg {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--ui-badge-radius);
+  }
+}
+@media (orientation: landscape) and (max-height: 375px) {
+  .mh-classic .mh-board:has([data-enemy-spell]) section {
+    grid-auto-rows: minmax(calc(var(--tap) + 1px), 1fr);
+  }
+  .mh-classic .mh-board:has([data-enemy-spell]) .mh-player {
+    padding-block: 0;
+  }
+}
+
+.mh-feed [data-team-signal] bdi {
+  display: inline-block;
+  vertical-align: bottom;
+  max-width: min(100%, 12ch, 22vw);
+  color: var(--ui-paper);
+}
+.mh-feed [data-team-signal] strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mh-feed :is([data-team-signal='ultimate'], [data-team-signal='summoner'], [data-team-signal='enemySpell']) {
+  max-width: min(100%, 33em, 30vw);
+  font-size: max(12px, 0.98em);
+}
+@media (orientation: landscape) and (max-height: 359px) {
+  .mh-root:has(.mh-locks > :nth-child(4)) .mh-feed:has([data-team-signal]) {
+    top: calc(100% - var(--locks-bottom) + var(--gap));
+  }
+}

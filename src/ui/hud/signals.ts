@@ -1,6 +1,6 @@
 import type { Bridge } from '../../bridge.ts'
 import { tr, tx } from '../../i18n.ts'
-import { emoteIds, quickIds, signalColor, signalFits, signalWords } from '../../sim/signals.ts'
+import { emoteIds, isCooldownSignal, quickIds, signalColor, signalFits, signalWords } from '../../sim/signals.ts'
 import type { Frame, Signal, SignalId } from '../../sim/types.ts'
 import { escapeText } from './markup.ts'
 import './signals.css'
@@ -53,7 +53,7 @@ export class Signals {
     const phrases = tx(l, '快訊', 'Chat', '快讯')
     const back = tx(l, '返回訊號', 'Back to signals', '返回信号')
     const choice = (id: SignalId) => {
-      if (id === 'beacon' || !signalFits({ id }, b.mode)) return ''
+      if (id === 'beacon' || isCooldownSignal(id) || !signalFits({ id }, b.mode)) return ''
       const text = escapeText(tr(l, signalWords[id]))
       return `<button data-signal="${id}" style="--accent:${signalColor[id]}">${glyph(id)}<span>${text}</span></button>`
     }
