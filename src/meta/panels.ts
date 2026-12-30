@@ -6,6 +6,7 @@ import { HERO_IDS, LOOK_SLOTS, RECALLS, RUNES, SKINS, SLOT_ITEMS, SLOTS } from '
 import type { HeroId, Lane, Lang, Look, Mode, Rune, Words } from '../sim/types.ts'
 import { copyLook, lookItems, sameLook, signatureOf } from '../sim/looks.ts'
 import { giftable } from '../social.ts'
+import type { MatchHonors } from '../net/team-play.ts'
 import {
   type Cosmetic,
   isPremium,
@@ -27,6 +28,7 @@ import { awardBadges, crownBadge } from '../ui/awards.ts'
 import { bindCard, cardButton } from '../ui/share-card.ts'
 import { itemDetails } from '../ui/item-details.ts'
 import { rankCrest } from '../ui/rank-crest.ts'
+import { resultSocial } from '../ui/result-social.ts'
 import { socialIcon } from '../ui/social-art.ts'
 import { statText } from '../ui/stat-text.ts'
 import { cosmeticIcon, pin, radar, tint } from './graphics.ts'
@@ -119,6 +121,7 @@ export class Panels {
   private unlocking = false
   private unlockFailed = false
   private stopAccount?: () => void
+  private social?: ReturnType<typeof resultSocial>
 
   constructor(
     host: HTMLElement,
@@ -141,9 +144,11 @@ export class Panels {
     },
     private queued = !!receipt?.onlineId,
     private giftToFriend?: (item: Cosmetic) => void,
+    honors?: MatchHonors,
   ) {
     this.root = host.ownerDocument.createElement('dialog')
     host.append(this.root)
+    if (receipt && honors) this.social = resultSocial(this.root, receipt, honors, this.language)
     this.root.className = 'ui-modal mh-meta mh-' + tab
     this.root.addEventListener('cancel', (e) => {
       e.preventDefault()
@@ -218,6 +223,7 @@ export class Panels {
   }
   dispose() {
     this.stopAccount?.()
+    this.social?.dispose()
     this.root.close()
     this.root.remove()
   }
@@ -273,12 +279,15 @@ export class Panels {
       .join('')}</div>`
   }
   render(reset = false) {
-    const previous = this.root.querySelector<HTMLElement>('[data-scroll]')?.scrollTop ?? 0
+    const previous = this.root.querySelector<HTMLElement>('[data-scroll]')
+    const top = previous?.scrollTop ?? 0
+    const left = previous?.scrollLeft ?? 0
     // Short phones may scroll the editor itself to reach the catalog.
     const editorTop = this.root.querySelector('.catalog')?.closest('.surface')?.scrollTop
     const focus = this.root.querySelector<HTMLElement>(':focus')
-    const control = focus?.dataset.act
-      ? `[data-act="${focus.dataset.act}"]`
+    const action = ['data-act', 'data-like', 'data-friend-seat'].find((name) => focus?.hasAttribute(name))
+    const control = action && focus
+      ? `[${action}="${focus.getAttribute(action)}"]`
       : isPicker(focus)
         ? `.game-picker[name="${focus.getAttribute('name')}"]`
         : focus?.matches('[data-look-owned]')
@@ -325,9 +334,13 @@ export class Panels {
     this.root.innerHTML = `${stage}<div class="surface">${header}${warning ? `<div class="warning" role="status">${warning}</div>` : ''}${body}</div>`
     if (stage) this.bindStage()
     if (r) bindCard(this.root, r, this.language())
+    if (this.resultTab === 'teams') this.social?.refresh()
     const scroll = this.root.querySelector<HTMLElement>('[data-scroll]')
     if (editorTop && scroll) scroll.closest('.surface')!.scrollTop = editorTop
-    if (scroll && !reset) scroll.scrollTop = previous
+    if (scroll && previous && !reset) {
+      scroll.scrollTop = top
+      scroll.scrollLeft = left
+    }
     if (control && this.root.open) {
       const target = this.root.querySelector<HTMLElement>(control)
       // Applying an outfit disables the purchase button. Keep keyboard focus inside the wardrobe.
@@ -930,8 +943,13 @@ export class Panels {
     return key ? crownBadge(this.language(), key) : ''
   }
 
+  private isBot(p: Standing) {
+    // The terminal frame also marks humans under temporary AI control as bots.
+    return p.bot && !this.social?.isHuman(p.id)
+  }
+
   private playerName(p: Standing) {
-    return p.bot || !p.name ? this.w(heroes[p.hero].name) : escapeHtml(p.name)
+    return this.isBot(p) || !p.name ? this.w(heroes[p.hero].name) : escapeHtml(p.name)
   }
 
   private playerChart(r: Receipt) {
@@ -1031,17 +1049,19 @@ export class Panels {
         const n = Math.round(p.score[key])
         return `<td data-stat="${key}" style="--share:${percent(n, scales.get(key)!)}%">${n}</td>`
       }
+      const social = this.social
       const rows = [me.team, 1 - me.team]
         .map((side, i) => {
           const team = r.players.filter((p) => p.team === side)
           const label = i ? t('敵方', 'Enemies', '敌方') : t('我方', 'Allies')
           return `<tbody class="${i ? 'foes' : 'allies'}">
-          <tr class="team-label"><td colspan="9">${label} · ${r.kills[side]}</td></tr>${team
+          <tr class="team-label"><td colspan="${social ? 10 : 9}">${label} · ${r.kills[side]}</td></tr>${team
             .map(
               (p) =>
                 `<tr class="${p.id === me.id ? 'personal' : ''}"><td><div>${this.img(p.hero)}
-            <span><bdi>${this.playerName(p)}</bdi><small>${p.bot ? 'AI' : p.name ? w(heroes[p.hero].name) : p.id === me.id ? t('你', 'You') : t('玩家', 'Player')}</small></span>
-            ${awardBadges(this.language(), p)}</div></td><td>${kda(p.score)}</td>
+            <span><bdi>${this.playerName(p)}</bdi><small>${this.isBot(p) ? 'AI' : p.name ? w(heroes[p.hero].name) : p.id === me.id ? t('你', 'You') : t('玩家', 'Player')}</small></span>
+            ${awardBadges(this.language(), p)}</div></td>
+            ${social ? `<td class="result-social" data-result-seat="${p.id}"></td>` : ''}<td>${kda(p.score)}</td>
             ${cell(p, 'damage')}${cell(p, 'taken')}<td>${p.values[2]}%</td>
             ${cell(p, 'earned')}${cell(p, 'towers')}${cell(p, 'healed')}<td>${p.score.lastHits}</td></tr>`,
             )
@@ -1050,8 +1070,9 @@ export class Panels {
         .join('')
       return (
         title +
+        (social ? '<div class="warning" role="status" data-social-error hidden></div>' : '') +
         `<main class="scroll board" data-scroll><table>
-        <thead><tr><th>${t('玩家', 'Player')}</th><th>K / D / A</th>
+        <thead><tr><th>${t('玩家', 'Player')}</th>${social ? `<th class="result-social">${t('互動', 'Social', '互动')}</th>` : ''}<th>K / D / A</th>
         ${axes
           .slice(0, 5)
           .map((label) => `<th>${w(label)}</th>`)

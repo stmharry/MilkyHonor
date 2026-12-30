@@ -1,0 +1,91 @@
+/* Keep actions beside the player when stats extend past the scrollport. */
+.mh-result .board:has(.result-social) {
+  scroll-padding-top: 2em;
+}
+.mh-result .board .result-social {
+  width: 1%;
+  text-align: center;
+}
+.mh-result .board td.result-social {
+  padding-block: 0;
+  text-align: left;
+}
+.mh-result .result-social :is(button, .own-likes) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  gap: 2px;
+  height: var(--tap);
+  width: calc(var(--tap) + 6px);
+  padding: 0;
+  font-size: clamp(13px, 1em, 16px);
+  line-height: 1.2;
+}
+.mh-result .result-social button:enabled {
+  border-color: var(--ui-rule);
+  background:
+    var(--ui-prestige-divider) top / 100% 1px no-repeat,
+    var(--ui-button);
+}
+.mh-result .result-social [data-lit='true'] b {
+  color: var(--ui-gold);
+}
+.mh-result .result-social button[data-friend-seat] {
+  margin-left: 4px;
+  width: 9em;
+  gap: 4px;
+  font-size: clamp(12px, 0.9em, 14px);
+}
+.mh-result .result-social button[data-friend-state='incoming']:enabled {
+  color: var(--ui-jade);
+  border-color: var(--ui-jade);
+}
+
+@media (min-width: 881px) {
+  .mh-result .board:has(.result-social) td > div > span:first-of-type {
+    max-width: 9em;
+  }
+  .mh-result .board:has(.result-social) :is(th, td) {
+    padding-inline: 0.3em;
+  }
+}
+@media (max-width: 880px) {
+  .mh-result .result-social button[data-friend-seat] {
+    flex-direction: column;
+    width: 80px;
+    gap: 1px;
+    font-size: 12px;
+  }
+  .mh-result .result-social :is(button[data-like], .own-likes) {
+    width: var(--tap);
+  }
+}
+
+/* Awards get a full line so both actions fit on an upright phone. */
+@media (max-width: 500px) {
+  .mh-result .board:has(.result-social) td:first-child > div {
+    width: min(38vw, 144px);
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .mh-result .board:has(.result-social) td .mh-awards {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    margin-left: 0;
+    padding-left: 0;
+  }
+}
+
+/* Leave room for ten 44px rows at laptop height. */
+@media (min-width: 1152px) and (min-height: 680px) and (max-height: 840px) {
+  .mh-result .surface:has(.result-social) {
+    --gap: var(--pad-xs);
+  }
+  .mh-result .surface:has(.result-social) > header {
+    padding-block: var(--pad-xs);
+  }
+  .mh-result .surface:has(.result-social) > footer {
+    padding-top: var(--pad-xs);
+  }
+}

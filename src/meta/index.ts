@@ -4,8 +4,10 @@ import { tr } from '../i18n.ts'
 import { Profile, progress, ranks, tier } from './profile.ts'
 import type { Panels, Tab } from './panels.ts'
 import type { GoldPoint } from '../broadcast/types.ts'
+import type { MatchHonors } from '../net/team-play.ts'
 import { quickLook } from '../ui/quick-look.ts'
 import { openGift } from '../ui/social.ts'
+import '../ui/result-social.css'
 
 export class Meta {
   private profile = new Profile()
@@ -126,6 +128,7 @@ export class Meta {
     mode: Mode = 'classic',
     lane?: Lane,
     queued?: boolean,
+    honors?: MatchHonors,
   ) {
     this.dispose()
     const exit = (next: () => void) => () => {
@@ -150,6 +153,7 @@ export class Meta {
         this.stageControls,
         queued,
         openGift,
+        honors,
       )
       this.panel.mount()
     })
@@ -169,6 +173,7 @@ export class Meta {
     queued?: boolean,
     playAgain = false,
     resultKey?: string,
+    honors?: MatchHonors,
   ) {
     // LAN can deliver the terminal scoreboard again as a fresh object while the modal is open.
     if (this.showingResult) return
@@ -180,7 +185,7 @@ export class Meta {
     if (resultKey) receipt.resultKey = resultKey
     account.afterMatch(receipt, remote, frame)
     if (playAgain) return rematch()
-    this.show('result', receipt.me.hero, close, { ...receipt, gold }, rematch, frame.mode, undefined, queued)
+    this.show('result', receipt.me.hero, close, { ...receipt, gold }, rematch, frame.mode, undefined, queued, honors)
   }
 
   dispose() {
