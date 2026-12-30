@@ -191,7 +191,7 @@ export class Battle {
     // Lock the rig tessellation for this match. Adaptive quality still
     // adjusts the framebuffer, decorations and shadow pass independently.
     this.compactModel = surface.battery
-    this.terrain = makeTerrain(arena, surface.low)
+    this.terrain = makeTerrain(arena, surface.battery)
     this.scene.environment = surface.environment
     this.scene.environmentIntensity = 0.27
     this.scene.add(this.terrain.root)
@@ -209,6 +209,7 @@ export class Battle {
     surface.enterBattle()
   }
   private warming?: Generator<void>
+  private linking?: Promise<T.Object3D>
   private progress?: UploadProgress
   private ready = false
   private released = false
@@ -226,6 +227,7 @@ export class Battle {
         this.hats.warm(stage)
         yield
       }
+      if (this.linking) this.actors.warmGround(stage)
       this.towers.warm(stage)
       yield
       this.overlay.warm()
@@ -238,9 +240,9 @@ export class Battle {
         yield
       }
       yield* this.effects.prime(stage, progress.kits)
-      // A rematch can inherit Auto's lowest tier. In that case the first
-      // paint won't exercise any of the terrain depth materials.
-      if (this.surface.low && !this.landscape) this.createLandscape().warm()
+      // Depth materials are selected by a real sun pass. Stage those too
+      // on the bridge, or whenever the match starts with shadows off.
+      if ((this.surface.low || this.linking) && !this.landscape) this.createLandscape().warm()
     } finally {
       stage.dispose()
     }
@@ -271,11 +273,15 @@ export class Battle {
       p.listeners.add(onProgress)
     }
     try {
+      if (this.arena.mode === 'aram' && !this.ready && !this.warming) {
+        this.linking ??= this.shadows.prepare(this.surface.gl, this.sun, this.scene, this.camera)
+      }
       while (!this.ready && !this.released) {
         this.advanceUpload(f.roster)
         if (!this.ready && !this.released)
           await new Promise<void>((done) => requestAnimationFrame(() => done()))
       }
+      if (this.linking) await this.linking
     } finally {
       if (onProgress) p.listeners.delete(onProgress)
     }
@@ -471,6 +477,7 @@ export class Battle {
       this.camera.top / sin,
       tier,
       this.surface.detail,
+      this.surface.phone,
     )
     // Keep blue as the friendly palette throughout a broadcast, even under hero lock.
     let followed = me,

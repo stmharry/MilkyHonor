@@ -415,7 +415,6 @@ export class Hud {
     this.get('.mh-dialog').setAttribute('aria-modal', String(name !== 'shop'))
     this.get('.mh-dialog').setAttribute('aria-label', this.titles[name])
     this.get('.mh-dialog h2').innerHTML = icon(name === 'skills' ? 'info' : name, 24) + this.titles[name]
-    this.get('[data-close]').focus({ preventScroll: true })
     if (name === 'shop') this.shop.open(this.panel)
     else if (name === 'skills') {
       this.panel.innerHTML = skills(this.b)
@@ -426,6 +425,8 @@ export class Hud {
       this.scoreUpdate = bindScores(this.panel, this.b)
       this.scoreUpdate(this.b.frame())
     }
+    // Move focus once the full panel is in place so it needs only one layout.
+    this.get('[data-close]').focus({ preventScroll: true })
   }
 
   private close() {

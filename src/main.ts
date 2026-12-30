@@ -263,8 +263,11 @@ function start() {
         progress.mounted()
         // Wardrobe moves the hero from Home to a side stage while the frame loop is paused.
         const wardrobe = next === 'panel' && document.body.dataset.page === 'wardrobe'
-        if (next === 'home' || next === 'draft' || wardrobe) showcase?.draw(1 / 60)
-        else if (next === 'broadcast') cast?.draw(0)
+        if (next === 'home' || next === 'draft' || wardrobe) {
+          await showcase?.prepare()
+          if (key !== transition) return
+          showcase?.draw(1 / 60)
+        } else if (next === 'broadcast') cast?.draw(0)
         // DOM-only routes must also get a frame before reporting success.
         await painted()
       }
@@ -675,8 +678,9 @@ function start() {
     presented = time
     const dt = Math.min(0.2, interval)
     if (surface?.size()) showcase?.reframe()
-    if (match) match.draw(dt)
-    else if (cast) cast.draw(dt)
+    if (match) {
+      if (!match.draw(dt)) return // Do not train Auto on a frozen frame.
+    } else if (cast) cast.draw(dt)
     else showcase?.draw(Math.min(dt, 0.075))
     if (match || cast) surface?.sample(interval, performance.now() - started, prefs.fpsCap)
   }

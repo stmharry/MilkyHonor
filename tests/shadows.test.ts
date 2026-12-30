@@ -6,6 +6,31 @@ import { garden } from '../src/view/terrain/garden.ts'
 import { TerrainShadows } from '../src/view/terrain/shadows.ts'
 import { aimSun } from '../src/view/sunlight.ts'
 
+test('warm-up links with the battle sun and restores the shared renderer before the promise resolves', async () => {
+  const scene = new T.Scene()
+  const camera = new T.Camera()
+  const sun = new T.DirectionalLight()
+  const shadows = new BattleShadows()
+  const shadowMap = { enabled: false, type: T.BasicShadowMap }
+  const gl = {
+    shadowMap,
+    toneMapping: T.NoToneMapping,
+    compileAsync(target: T.Scene, view: T.Camera) {
+      assert.equal(target, scene)
+      assert.equal(view, camera)
+      assert.equal(sun.castShadow, true)
+      assert.equal(gl.toneMapping, T.ACESFilmicToneMapping)
+      assert.deepEqual(shadowMap, { enabled: true, type: T.PCFShadowMap })
+      return Promise.resolve(scene)
+    },
+  }
+  const ready = shadows.prepare(gl as unknown as T.WebGLRenderer, sun, scene, camera)
+  assert.equal(sun.castShadow, false)
+  assert.equal(gl.toneMapping, T.NoToneMapping)
+  assert.deepEqual(shadowMap, { enabled: false, type: T.BasicShadowMap })
+  assert.equal(await ready, scene)
+})
+
 test('Auto alternates depth, Detail and warm-up refresh every time, Battery skips the pass', () => {
   const shadows = new BattleShadows()
   const scene = new T.Scene(),

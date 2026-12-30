@@ -21,6 +21,24 @@ function puppets(scene: T.Scene) {
   }
 }
 
+test('ground program warm-up stages a textured shadow and coloured ring without adding units', () => {
+  const scene = new T.Scene()
+  const pool = puppets(scene)
+  const models: T.InstancedMesh[] = []
+  pool.warmGround({
+    draw(mesh: T.InstancedMesh) {
+      assert(!mesh.parent)
+      assert.equal(mesh.count, 1)
+      models.push(mesh)
+    },
+  } as unknown as UploadStage)
+  assert.equal(models.length, 2)
+  assert.ok((models[0].material as T.MeshBasicMaterial).map)
+  assert.ok(models[1].instanceColor)
+  assert(models.every((mesh) => !mesh.count && !mesh.parent))
+  pool.dispose()
+})
+
 test('fog detaches the roster, forgets clones and permits promotion and cosmetic changes', () => {
   const scene = new T.Scene()
   const pool = puppets(scene)

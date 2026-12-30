@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as T from 'three'
 import { clearActorCache, makeActor, type Actor } from '../src/art/index.ts'
+import { studioPrograms } from '../src/view/studio-programs.ts'
 import { HERO_IDS, SIGNATURES } from '../src/sim/types.ts'
 
 function body(actor: Actor) {
@@ -16,6 +17,39 @@ function compile(material: T.Material) {
   material.onBeforeCompile(shader, {} as T.WebGLRenderer)
   return shader
 }
+
+test('studio preloads eleven distinct shader variants with empty meshes and releases every owner', async () => {
+  const keys = new Set<string>()
+  let disposed = 0
+  const scene = new T.Scene()
+  const camera = new T.Camera()
+  const gl = {
+    async compileAsync(group: T.Group, view: T.Camera, target: T.Scene) {
+      assert.equal(view, camera)
+      assert.equal(target, scene)
+      assert.equal(group.children.length, 11)
+      for (const obj of group.children) {
+        assert(obj instanceof T.Mesh)
+        assert.equal(obj.geometry.getAttribute('position').count, 0)
+        assert.equal(obj.geometry.getAttribute('normal').count, 0)
+        const material = obj.material as T.MeshStandardMaterial
+        const key = material.customProgramCacheKey()
+        if (key.endsWith('-skin-coat')) assert.equal(obj.geometry.morphAttributes.position.length, 2)
+        keys.add(key + (material.defines?.MH_SCULPTED ? '-glb' : ''))
+        compile(material)
+        material.addEventListener('dispose', () => disposed++)
+      }
+      return group
+    },
+  }
+  const programs = studioPrograms(gl as unknown as T.WebGLRenderer, camera, scene)
+  await programs.ready
+  assert.equal(keys.size, 11)
+  assert.equal(scene.children.length, 0)
+  assert.equal(disposed, 0)
+  programs.dispose()
+  assert.equal(disposed, 11)
+})
 
 // Companions keep both battle levels in one index buffer. Only the active
 // triangles should feed the gallery, even when the full range ends early.

@@ -6,14 +6,17 @@ Optimize the field for iPhone 17/18 and Apple Silicon Macs. The target is 60 FPS
 
 | Setting | Scene DPR cap | Scene pixel limit | Overlay DPR cap | Shadow map | Normal refresh |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Detail | 3 | 8.4 MP | 2 | 2048 × 2048 | Every frame |
+| Detail, dense phone | 2.25 | 2.25 MP | 2 | 1536 × 1536 | Every frame |
+| Detail, other displays | 3 | 8.4 MP | 2 | 2048 × 2048 | Every frame |
 | Auto, high | 2 | 3.6 MP | 1.75 | 1024 × 1024 | Alternate frames |
 | Auto, medium | 1.5 | 2.1 MP | 1.5 | 768 × 768 | Alternate frames |
 | Battery and lowest Auto tier | 1.125 | 1 MP | 1.125 | Off | Off |
 
-These limits apply during battle. Fog and labels share the field overlay. It follows scene density up to its cap, with a one-pixel floor for text on large displays. The fog image replaces the previous overlay in a single copy. With no fog to show, the overlay only needs a clear. Home and Looks retain transparent rendering and their original Auto budget of 3× and 5.4 MP. The field clears opaquely. Returning to the gallery restores its clear alpha, resolution and exposure.
+These limits apply during battle. The dense phone budget applies above DPR 2 when the short edge is at most 500 CSS pixels and the long edge at most 1100. Fog and labels share the field overlay. It follows scene density up to its cap, with a one-pixel floor for text on large displays. The fog image replaces the previous overlay in a single copy. With no fog to show, the overlay only needs a clear. Home and Looks retain transparent rendering and their original Auto budget of 3× and 5.4 MP. The field clears opaquely. Returning to the gallery restores its clear alpha, resolution and exposure.
 
-Classic shares one 2176 × 2176 floor across tiers. The bake reuses the lawn atlas to draw curved inlays at double density. The material uses its four existing bevel samples to sharpen nearby stone. This keeps the upload at 18.06 MiB for RGBA8, or 24.08 MiB with mipmaps.
+Classic bakes the floor at match entry. Auto and Detail use 23 px/m (3128 × 3128, 37.3 MiB RGBA8) and Battery uses 16 px/m (2176 × 2176, 18.1 MiB). The curved inlays are drawn at twice the plate density. The floor has no mipmaps. Changing quality during play leaves the plate in place and changes the scene and shadow budgets immediately.
+
+The gallery prepares both body finishes, eye colours and fittings before first paint. It keeps the program owners until context loss or shutdown. Each visit still releases the actor, sculpture and lighting on exit. ARAM submits the field programs during loading and stages the ground rings, contact shadows and depth passes before the first displayed frame. Solo Settings retains the last field paint until a surface change or resume. Room matches keep rendering beneath the scrim.
 
 ARAM groups masonry and cliff faces by which side of the bridge can see them past the opaque deck. Each cloud puff includes its full wind range. Closed tree crowns can omit their hidden undersides in the main pass. Both shadow passes retain the full casters. Cameras outside the two field angles fall back to ordinary frustum culling.
 
@@ -29,6 +32,10 @@ Use separate output directories for each version and browser. Run the following 
 DPR=2 QUICK=1 SHOTS="$RESULTS/quick" npm run profile:browser
 DPR=2 PROBE=1 SHOTS="$RESULTS/probe" npm run profile:browser
 DPR=3 TRANSITIONS=1 SHOTS="$RESULTS/transitions" npm run profile:browser
+DPR=3 VIEWS=retina MAPS=classic TOUR=base QUALITY=auto,detail,battery SHOTS="$RESULTS/plaza" npm run test:map-review
+npm run test:carousel-shaders
+npm run test:aram-shaders
+LANGS=en VIEWS=844x390,568x320 SHOTS="$RESULTS/panels" npm run test:pause-settings
 DPR=3 VIEWS=retina MAPS=classic,aram TOUR=passage,teamfight,sun,hats SHOTS="$RESULTS/retina" npm run test:map-review
 DPR=3 VIEWS=retina MAPS=classic,aram MOMENTS=1 TOUR=bounty,stacked SHOTS="$RESULTS/player" npm run test:map-review
 CAPTURE="$RESULTS/gallery" node scripts/gallery-retina.mjs

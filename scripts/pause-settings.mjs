@@ -32,6 +32,7 @@ function setup(lang) {
       if (renderer.getRenderTarget()) return draw(...args)
       const live = document.body.dataset.page === 'battle' && document.querySelector('#loading').hidden
       const size = live && canvas.width + 'x' + canvas.height
+      if (live) window.fieldDraws = (window.fieldDraws ?? 0) + 1
       if (size && size === previous) return
       previous = size
       draw(...args)
@@ -81,6 +82,26 @@ function watchOpening(selector) {
   }
   window.addEventListener('pointerdown', begin, { capture: true, once: true })
   window.addEventListener('pointerdown', dispatched, { once: true })
+}
+
+// A focus move can require one layout after all DOM writes. Count only
+// layouts nested inside pointerdown, excluding later animation frames.
+async function traceOpen(cdp) {
+  const events = []
+  const append = ({ value }) => events.push(...value)
+  cdp.on('Tracing.dataCollected', append)
+  await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' })
+  return async () => {
+    const complete = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve))
+    await cdp.send('Tracing.end')
+    await complete
+    cdp.off('Tracing.dataCollected', append)
+    const downs = events.filter((e) => e.name === 'EventDispatch' && e.args.data?.type === 'pointerdown')
+    assert(downs.length, 'Missing pointerdown in panel trace')
+    return events.filter((e) => e.name === 'Layout' && downs.some((d) =>
+      e.pid === d.pid && e.tid === d.tid && e.ts >= d.ts && e.ts < d.ts + d.dur,
+    )).length
+  }
 }
 
 async function metrics(cdp) {
@@ -173,6 +194,7 @@ for (const mouse of [false, true]) {
       await cdp?.send('Performance.enable')
       const openPanel = async (name, trigger, content) => {
         await page.evaluate(watchOpening, content)
+        const finishTrace = cdp && !name.endsWith('-settings') && (await traceOpen(cdp))
         const before = cdp && (await metrics(cdp))
         await tap(trigger)
         await page.waitForFunction(() => window.panelOpening.firstSizeMs !== undefined)
@@ -181,11 +203,13 @@ for (const mouse of [false, true]) {
         // live HUD updates. Report diagnostics without a host-dependent budget.
         if (cdp) {
           const after = await metrics(cdp)
+          if (finishTrace) sample.dispatchLayouts = await finishTrace()
           sample.layouts = after.LayoutCount - before.LayoutCount
           sample.styleRecalcs = after.RecalcStyleCount - before.RecalcStyleCount
           sample.layoutMs = 1000 * (after.LayoutDuration - before.LayoutDuration)
         }
         console.log(name, JSON.stringify(sample, (_, v) => typeof v === 'number' ? +v.toFixed(2) : v))
+        if (finishTrace) assert(sample.dispatchLayouts <= 1, name + ' repeated layout during opening')
         await page.locator(content).waitFor()
       }
       for (const lang of langs) {
@@ -228,6 +252,14 @@ for (const mouse of [false, true]) {
           const battleAlpha = await checkBackdrop(panel, 'battle', prefix + '-settings')
           assert(battleAlpha > homeAlpha, prefix + ' expected deeper dimming over the field')
           const paused = await clock.textContent()
+          const settled = await page.evaluate(async () => {
+            const paint = () => new Promise((done) => requestAnimationFrame(done))
+            for (let i = 0; i < 4; ++i) await paint()
+            const at = window.fieldDraws
+            for (let i = 0; i < 8; ++i) await paint()
+            return [at, window.fieldDraws]
+          })
+          assert(settled[0] > 0 && settled[0] === settled[1], prefix + ' redrew paused Solo ' + settled)
           assert.deepEqual(await tabs(), sections, prefix)
           const identity = panel.locator('[data-account-settings], input[maxlength], #prefs-account')
           assert.equal(await identity.count(), 0, prefix)

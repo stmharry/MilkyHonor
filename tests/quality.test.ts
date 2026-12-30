@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { sceneRatio, shadowSize, RenderBudget, overlayRatio } from '../src/view/quality.ts'
+import { sceneRatio, shadowSize, densePhone, RenderBudget, overlayRatio } from '../src/view/quality.ts'
 import { DirectionalLight, Vector3 } from 'three'
 import { aimSun } from '../src/view/sunlight.ts'
 
-test('full phone density at flagship quality, independent of CSS layout', () => {
+test('phone galleries stay at native density while Detail limits battle fill', () => {
   for (const [w, h] of [
     [568, 320],
     [852, 393],
@@ -21,13 +21,30 @@ test('full phone density at flagship quality, independent of CSS layout', () => 
     assert.equal(sceneRatio(w, h, 3, 0, false, true), 2)
     assert.equal(sceneRatio(w, h, 3, 1, false, true), 1.5)
     assert.equal(sceneRatio(w, h, 3, 2, false, true), 1.125)
-    assert.equal(sceneRatio(w, h, 3, 0, true, true), 3)
+    assert.equal(sceneRatio(w, h, 3, 0, true, true), Math.min(2.25, Math.sqrt(2_250_000 / (w * h))))
   }
   assert.equal(sceneRatio(1440, 900, 2, 0, false), 2)
   assert.equal(sceneRatio(1920, 1080, 2, 0, true), 2)
   assert(sceneRatio(3840, 2160, 2, 0, false) < 1)
   assert.equal(sceneRatio(1440, 900, 2, 0, false, true), Math.sqrt(3_600_000 / (1440 * 900)))
   assert.deepEqual([shadowSize(0), shadowSize(1), shadowSize(2), shadowSize(0, true)], [1024, 768, 0, 2048])
+})
+
+test('Detail stays above Auto on dense phones and preserves desktop and tablet budgets', () => {
+  for (const [w, h] of [[874, 402], [402, 874], [1100, 500]]) {
+    assert(densePhone(w, h, 3))
+    assert(!densePhone(w, h, 2))
+    const d = sceneRatio(w, h, 3, 0, true, true)
+    assert(d > 2 && d <= 2.25)
+    assert(Math.floor(d * w) * Math.floor(d * h) <= 2_250_000)
+    assert.equal(sceneRatio(w, h, 2.1, 0, true, true), Math.min(d, 2.1))
+    assert.equal(sceneRatio(w, h, 2, 0, true, true), 2)
+  }
+  assert.equal(sceneRatio(1024, 768, 3, 0, true, true), 3)
+  assert.equal(sceneRatio(1920, 1080, 2, 0, true, true), 2)
+  assert.equal(sceneRatio(1440, 900, 3, 0, true, true), Math.sqrt(8_400_000 / (1440 * 900)))
+  assert.equal(shadowSize(0, true, true), 1536)
+  assert.equal(shadowSize(0, false, true), 1024)
 })
 
 test('light-space snapping keeps fixed points stable and covers the corners of a wide spectator camera', () => {

@@ -39,6 +39,7 @@ const budget = Number(process.env.MAX_DRAWS || 0)
 const { version, revision } = JSON.parse(readFileSync('dist/build.json', 'utf8'))
 const reference = version === '2.17.0'
 const fullRate = reference || /^2\.(?:1[89]\.\d+|20\.0)$/.test(version)
+const originalDetail = fullRate || version === '2.20.1'
 const entry = readFileSync('dist/index.html', 'utf8').match(/assets\/index-[^"]+?\.js/)?.[0]
 assert(entry)
 const fixture = await build({
@@ -62,6 +63,7 @@ try {
   const site = 'http://127.0.0.1:' + host.server.address().port + '/'
   for (const size of views) {
     const [width, height] = sizes[size]
+    const phone = !originalDetail && ratio > 2 && Math.min(width, height) <= 500 && Math.max(width, height) <= 1100
     const p = await b.newPage({
       viewport: { width, height },
       hasTouch: size === 'mobile' || size === 'benchmark' || size === 'retina',
@@ -92,6 +94,10 @@ try {
           const triangles = Math.max(...row.draws.map((r) => r.triangles))
           const battery = quality === 'battery'
           const medium = quality === 'medium'
+          if (mode === 'classic' && !fullRate) {
+            const edge = battery || originalDetail ? 2176 : 3128
+            assert.deepEqual(row.paving, [edge, edge])
+          }
           const stagger = !fullRate && (quality === 'auto' || medium)
           if (stagger) {
             const writes = row.draws.map((draw) => draw.shadowWrites)
@@ -116,7 +122,7 @@ try {
             }
             assert.equal(
               shadow,
-              battery ? (reference ? 0 : 1) : reference || quality === 'detail' ? 2048 : medium ? 768 : 1024,
+              battery ? (reference ? 0 : 1) : reference || quality === 'detail' ? (phone ? 1536 : 2048) : medium ? 768 : 1024,
               'Unexpected sun resolution',
             )
             assert.equal(shadowHeight, shadow)
@@ -152,12 +158,12 @@ try {
             )
           }
           rows.push({ size, quality, ...row, peak, triangles })
-          if (ratio === 3 && ['mobile', 'benchmark', 'retina'].includes(size) && !battery) {
-            const density = reference || quality === 'detail' ? 3 : medium ? 1.5 : 2
+          if (ratio === 3 && ['mobile', 'benchmark', 'retina'].includes(size) && (!battery || !originalDetail)) {
+            const density = battery ? 1.125 : reference || quality === 'detail' ? (phone ? 2.25 : 3) : medium ? 1.5 : 2
             assert.equal(row.density, density)
             assert.deepEqual(row.buffer, [Math.floor(width * density), Math.floor(height * density)])
             if (!fullRate) {
-              const ink = quality === 'detail' ? 2 : medium ? 1.5 : 1.75
+              const ink = battery ? 1.125 : quality === 'detail' ? 2 : medium ? 1.5 : 1.75
               assert.deepEqual(row.ink, [Math.round(width * ink), Math.round(height * ink)])
             }
           }

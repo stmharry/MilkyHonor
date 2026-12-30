@@ -108,6 +108,19 @@ class GroundLayer {
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
     return mesh
   }
+  warm(stage: UploadStage) {
+    const { mesh } = this
+    if (mesh.parent) return
+    // Instancing and per-instance colour select distinct programs. Submit
+    // one identity transform to the private stage, never a world position.
+    if (this.layer === 'ring') mesh.setColorAt(0, colors[0])
+    mesh.count = 1
+    try {
+      stage.draw(mesh)
+    } finally {
+      mesh.count = 0
+    }
+  }
   begin(max: number) {
     if (max > this.mesh.instanceMatrix.count) {
       this.dispose()
@@ -176,6 +189,11 @@ export class Puppets {
 
   constructor(private scene: T.Scene) {
     this.waves = new Waves(scene)
+  }
+
+  warmGround(stage: UploadStage) {
+    this.shades.warm(stage)
+    this.rings.warm(stage)
   }
 
   begin(low: boolean) {

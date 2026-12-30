@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { makeActor, type Actor, type Pose } from '../art/index.ts'
-import { finishShowcase } from '../art/showcase-finish.ts'
+import { studioPrograms } from './studio-programs.ts'
 import type { HeroId, Look, Recall, Signature, Skin } from '../sim/types.ts'
 import type { Pedestal } from './pedestal.ts'
 import { release, type Surface } from './surface.ts'
@@ -304,7 +304,8 @@ export class Showcase {
   private contact?: StudioContact
   private actor?: Actor
   private outgoing?: Actor
-  private fitting?: T.MeshStandardMaterial
+  private programs?: ReturnType<typeof studioPrograms>
+  private spellsReady = false
   private request?: AbortController
   private sculpture?: Sculpture
   private id: HeroId = 'frog'
@@ -517,8 +518,8 @@ export class Showcase {
     this.throwSpeed = 0
     this.yaw += radians
   }
-  // Keep only the outgoing frame for the dissolve. The previous rig can be
-  // released immediately, even while a player rapidly cycles the roster.
+  // The dissolve retains only a frame, so the previous rig can be released
+  // as soon as its replacement paints, even on a rapid swipe.
   private dissolve() {
     this.endFade?.()
     if (!this.direction || !this.actor || !this.homeWidth) return
@@ -575,9 +576,9 @@ export class Showcase {
     this.stamp = stamp
     if (this.id === id) this.sculpture?.undress()
     else this.leaveSculpt()
-    // The last material to release a program evicts it from Three. Across
-    // socket changes hold just the last drawn outfit through the next draw.
-    if (this.actor && this.id === id && !this.outgoing) {
+    // Keep the last drawn outfit through the next paint. In a fast swipe
+    // intermediate actors can still release their geometry immediately.
+    if (this.actor && !this.outgoing) {
       this.actor.root.removeFromParent()
       this.outgoing = this.actor
     } else this.actor?.dispose()
@@ -612,8 +613,9 @@ export class Showcase {
   private releasePreviewPrograms() {
     this.outgoing?.dispose()
     this.outgoing = undefined
-    this.fitting?.dispose()
-    this.fitting = undefined
+    this.programs?.dispose()
+    this.programs = undefined
+    this.spellsReady = false
   }
   private leaveSculpt() {
     this.request?.abort()
@@ -716,7 +718,10 @@ export class Showcase {
     this.envelope = undefined
     this.homeWidth = 0
     this.leaveSculpt()
-    this.releasePreviewPrograms()
+    // Only the shader owners survive a route change. The next gallery
+    // still creates fresh lighting, contact geometry and actor resources.
+    this.outgoing?.dispose()
+    this.outgoing = undefined
     this.actor?.dispose()
     this.actor = undefined
     this.contact?.dispose()
@@ -742,6 +747,12 @@ export class Showcase {
       look: 0.09 * Math.sin(this.time * 0.84),
       mouth: punch,
     }
+  }
+  prepare() {
+    if (!this.actor || !this.onScreen) return
+    this.clearLights ??= lightStudio(this.scene, this.surface.gl)
+    this.programs ??= studioPrograms(this.surface.gl, this.camera, this.scene)
+    return this.programs.ready
   }
   draw(dt: number) {
     if (!this.actor || !this.onScreen) return
@@ -783,15 +794,10 @@ export class Showcase {
       c.updateProjectionMatrix()
       this.dirty = false
     }
-    this.clearLights ??= lightStudio(this.scene, this.surface.gl)
-    // Warm the shared accessory and spell programs on Wardrobe entry. The
-    // tile has the same normal attribute as the fittings and needs no upload.
-    if (!this.fitting && this.pedestal && document.body.dataset.page === 'wardrobe') {
-      this.fitting = new T.MeshStandardMaterial({ vertexColors: true })
-      const fitting = new T.Mesh(this.dais.tile.geometry, this.fitting)
-      finishShowcase(fitting)
-      this.surface.gl.compile(fitting, this.camera, this.scene)
+    if (!this.clearLights) void this.prepare()
+    if (!this.spellsReady && this.pedestal && document.body.dataset.page === 'wardrobe') {
       this.surface.gl.compile(this.pedestal.root, this.camera, this.scene)
+      this.spellsReady = true
     }
     this.time += dt
     if (!this.pointer) {
@@ -815,6 +821,7 @@ export class Showcase {
   dispose() {
     if (this.listeners.signal.aborted) return
     this.hide()
+    this.releasePreviewPrograms()
     this.listeners.abort()
     this.observer.disconnect()
     this.pedestal?.dispose()

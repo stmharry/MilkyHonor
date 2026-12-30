@@ -175,29 +175,14 @@ export class Rig extends DetailBuilder {
   }
 
   finish(roughness=.62,tumbles=true,refine?:(mesh:T.SkinnedMesh)=>void):Actor {
-    const mat = new T.MeshStandardMaterial({vertexColors:true,roughness})
+    const mat = Finish.material(roughness,this.inkColor)
     const mesh = new T.SkinnedMesh(this.cached?.full??this.geometry(),mat)
     if(this.marks){
       const values=new Float32Array(this.positions.length/3).fill(1)
       values.set(this.marks)
       mesh.geometry.setAttribute('mark',new T.BufferAttribute(values,1))
     }
-    const inkColor=this.inkColor
-    if(inkColor){
-      mat.onBeforeCompile=shader=>{
-        shader.uniforms.inkColor={value:inkColor}
-        shader.vertexShader='attribute float mark; varying float markDistance;\n'+shader.vertexShader
-          .replace('#include <begin_vertex>','#include <begin_vertex>\nmarkDistance=mark;')
-        shader.fragmentShader='uniform vec3 inkColor;varying float markDistance;\n'+shader.fragmentShader
-          .replace('#include <color_fragment>',`
-            #include <color_fragment>
-            float width=max(fwidth(markDistance)*.56,.016);
-            diffuseColor.rgb=mix(inkColor,diffuseColor.rgb,smoothstep(-width,width,markDistance));`)
-      }
-      mat.customProgramCacheKey=()=>'companion-mark'
-    }
     if(!this.cached)this.finishMap.paint(mesh)
-    this.finishMap.apply(mesh)
     mesh.name = this.root.name
     mesh.userData.role=this.role
     // A conservative local bound covers leaps, rolls and extended limbs.

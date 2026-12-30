@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.20.2 · 2026-12-30
+
+- 經典戰場的自動與精緻畫質恢復更清晰的地磚。高解析度手機降低精緻模式的繪製負擔，保留每幀更新的陰影。
+- 首頁切換英雄與大亂鬥開場會先準備著色器。戰鬥設定改用深色背景，單人暫停時停止重繪戰場。
+- Auto and Detail restore sharper Classic paving. On high-density phones, Detail draws fewer pixels and still updates shadows every frame.
+- Home prepares shaders before hero swaps, and ARAM prepares them before the opening hand. Battle Settings dims the field and pauses redraws in Solo.
+- 经典战场的自动与精致画质恢复更清晰的地砖。高分辨率手机降低精致模式的绘制负担，保留每帧更新的阴影。
+- 首页切换英雄与大乱斗开场会先准备着色器。战斗设置改用深色背景，单人暂停时停止重绘战场。
+
 ## 2.20.1 · 2026-12-30
 
 - 自動畫質在團戰掉幀時會先降低解析度，保留動態陰影。快速移動鏡頭或英雄消失時，陰影立即更新。

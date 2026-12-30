@@ -19,8 +19,9 @@ export function aimSun(
   halfZ: number,
   tier: RenderTier,
   detail = false,
+  phone = false,
 ) {
-  const size = shadowSize(tier, detail)
+  const size = shadowSize(tier, detail, phone)
   const target = sun.target.position.set(x, 0, z)
   if (size) {
     // The visible floor fixes the footprint. Leave room for the elevated
@@ -46,7 +47,7 @@ export function aimSun(
     // Bias is in world metres for normalBias and normalized depth for bias.
     // Tie it to the texel size, including a distant spectator camera.
     const texel = (2 * Math.max(w, h)) / size
-    sun.shadow.radius = detail ? 2.05 : 1.14
+    sun.shadow.radius = detail ? 2.05 * (size / 2048) : 1.14
     sun.shadow.normalBias = Math.min(0.055, 0.73 * texel)
     sun.shadow.bias = (-0.25 * texel) / c.far
   } else sun.position.copy(target).addScaledVector(key, 52)

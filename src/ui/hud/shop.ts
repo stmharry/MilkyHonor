@@ -291,7 +291,8 @@ export class Shop {
       strip.scrollLeft += event.deltaY * scale
     }, { passive: false })
     const paint = bindStats(strip)
-    let previous = '', inspected = ''
+    let previous = ''
+    let inspected: string | undefined
     this.updateStrip = (me, id, locked) => {
       // A full inventory can replace the selected slot in a single order.
       // Include both the sale and any consumed parts in the preview.
@@ -311,7 +312,7 @@ export class Shop {
         ? buyDelta(me, swap, { index: slot, from: this.selected })
         : id && !locked ? buyDelta(me, id) : undefined
       paint(me.stats, delta)
-      if (inspected !== id) strip.scrollLeft = 0
+      if (inspected !== undefined && inspected !== id) strip.scrollLeft = 0
       inspected = id
     }
     this.update(panel)
@@ -450,7 +451,10 @@ export class Shop {
     const tab = [this.group, this.preset, ...this.filters].join('|')
     const key = tab + '|' + list.join()
     const rebuild = shelf.dataset.list !== key
-    const top = rebuild && shelf.dataset.tab === tab ? shelf.scrollTop : 0
+    // A fresh scroller starts at zero. Even a redundant assignment can
+    // force a synchronous layout mid-build on a phone.
+    const restore = rebuild && shelf.dataset.tab !== undefined
+    const top = restore && shelf.dataset.tab === tab ? shelf.scrollTop : 0
     return () => {
       if (rebuild) {
         shelf.dataset.list = key
@@ -491,7 +495,7 @@ export class Shop {
         badge.hidden = n === -1
         label(badge, n === -1 ? '' : this.badge + ' ' + (n + 1))
       })
-      if (rebuild) shelf.scrollTop = top
+      if (restore) shelf.scrollTop = top
     }
   }
 
@@ -604,6 +608,7 @@ export class Shop {
       )
     const strip = panel.querySelector<HTMLElement>('.mh-attributes')
     if (strip && strip.dataset.filters !== this.filters.join()) {
+      const hadFilters = !!strip.dataset.filters
       strip.dataset.filters = this.filters.join()
       const available = matching(this.filters)
       for (const button of strip.querySelectorAll<HTMLButtonElement>('[data-attr]')) {
@@ -617,7 +622,7 @@ export class Shop {
       }
       // A pad user may be toggling the last icon on a narrow screen.
       // Keep the focused button in view even when it was the last filter.
-      if (!this.filters.length && !strip.querySelector('[data-pad-focus]:enabled')) strip.scrollLeft = 0
+      if (hadFilters && !this.filters.length && !strip.querySelector('[data-pad-focus]:enabled')) strip.scrollLeft = 0
     }
     panel.querySelector<HTMLElement>('.mh-presets')!.hidden = !this.plan || !this.presets.length
     for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-preset]'))
@@ -648,6 +653,7 @@ export class Shop {
     const refund = Math.floor(it.price * 0.6)
     const { details, parts, detailKey, top } = content
     if (details.dataset.view !== detailKey) {
+      const restore = details.dataset.view !== undefined
       details.dataset.itemId = id
       details.dataset.view = detailKey
       const upgrades = upgradesByPart.get(id) ?? []
@@ -668,7 +674,7 @@ export class Shop {
           : ''
       }
       <em>${escapeText(tr(l, it.flavor))}</em>`
-      details.scrollTop = top
+      if (restore) details.scrollTop = top
     }
     delete btn.dataset.buy
     delete btn.dataset.sell

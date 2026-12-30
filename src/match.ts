@@ -80,6 +80,7 @@ export function mountMatch({
     shopping = false,
     respawning = false,
     over = false
+  let pausedRevision = -1
   let lastTick = -1,
     lastPacket = 0,
     lastDraw = 0,
@@ -298,10 +299,16 @@ export function mountMatch({
       field.lockedId = player.state.lock ?? 0
       field.targetId = player.hp <= 0 || frame.winner !== null || field.aim?.cancel ? 0 :
         field.aim ? (field.aim.focus ?? 0) : (attackHero(player, frame, prefs.targetPriority)?.id ?? 0)
-      const finished = field.draw(
+      // Keep one paint after releasing aim, then reuse the composited Solo
+      // frame until a resize, settings change or surface restoration. Room
+      // play and the end sequence always run behind their overlays.
+      const freeze = paused && frame.winner === null
+      const reuse = freeze && pausedRevision === surface.revision
+      pausedRevision = freeze ? surface.revision : -1
+      const finished = !reuse && field.draw(
         frame,
         player,
-        paused && frame.winner === null ? 0 : dt,
+        freeze ? 0 : dt,
         session.sampleRemote,
         session.feedback,
       )
@@ -320,6 +327,7 @@ export function mountMatch({
           panels, b.lang, frame.winner === team, () => confirm(), () => confirm(true),
           session.resultKey, report(frame, session.id),
         )
+      return !reuse
     },
     dispose() {
       if (respawning) surface.gl.domElement.removeAttribute('data-respawning')

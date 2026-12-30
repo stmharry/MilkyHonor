@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clearActorCache } from '../art/index.ts'
 import { highSky } from './sunlight.ts'
-import { RenderBudget, sceneRatio, shadowSize, type RenderTier } from './quality.ts'
+import { densePhone, RenderBudget, sceneRatio, shadowSize, type RenderTier } from './quality.ts'
 import type { TerrainShadows } from './terrain/shadows.ts'
 
 export type Quality = 'auto' | 'detail' | 'battery'
@@ -41,6 +41,8 @@ export class Surface {
     return this.listeners.signal
   }
   low = false
+  phone = false
+  revision = 0
   width = 0
   height = 0
   constructor(canvas: HTMLCanvasElement) {
@@ -62,6 +64,10 @@ export class Surface {
       },
       { signal },
     )
+    const refresh = () => { this.revision++ }
+    canvas.addEventListener('webglcontextrestored', refresh, { signal })
+    window.addEventListener('pageshow', refresh, { signal })
+    document.addEventListener('visibilitychange', refresh, { signal })
     this.observer.observe(canvas)
     window.addEventListener('resize', this.invalidate, { signal })
     window.addEventListener('orientationchange', this.invalidate, { signal })
@@ -117,6 +123,7 @@ export class Surface {
     this.size()
   }
   quality(q: Quality) {
+    this.revision++
     this.setting = q
     this.low = q === 'battery'
     this.budget = q === 'auto' ? new RenderBudget() : undefined
@@ -137,6 +144,7 @@ export class Surface {
       h = Math.max(innerHeight, this.gl.domElement.clientHeight)
       this.measure = false
     }
+    this.phone = densePhone(w, h, devicePixelRatio)
     const battle = this.fields > 0
     // Preserve Auto's pacing history for a rematch without applying the
     // previous fight's downshift to the transparent gallery.
@@ -146,6 +154,7 @@ export class Surface {
     this.width = w
     this.height = h
     this.ratio = d
+    this.revision++
     this.gl.setDrawingBufferSize(w, h, d)
     return true
   }
@@ -174,6 +183,26 @@ export class BattleShadows {
     this.count++
   }
 
+  // Submit all field variants together so WebGL can link them in parallel
+  // while the private upload stage builds the first roster. compileAsync
+  // captures the lighting state synchronously, then polls readiness.
+  prepare(gl: T.WebGLRenderer, sun: T.DirectionalLight, scene: T.Scene, camera: T.Camera) {
+    const { enabled, type } = gl.shadowMap
+    const { toneMapping } = gl
+    const { castShadow } = sun
+    gl.shadowMap.enabled = sun.castShadow = true
+    gl.shadowMap.type = T.PCFShadowMap
+    gl.toneMapping = T.ACESFilmicToneMapping
+    try {
+      return gl.compileAsync(scene, camera)
+    } finally {
+      sun.castShadow = castShadow
+      gl.shadowMap.enabled = enabled
+      gl.shadowMap.type = type
+      gl.toneMapping = toneMapping
+    }
+  }
+
   render(
     surface: Surface,
     sun: T.DirectionalLight,
@@ -188,7 +217,7 @@ export class BattleShadows {
     // last target, writes nothing and projects every receiver outside the
     // shadow frustum, skipping even the filter samples. Three restores the
     // matrix on the next depth pass and resizes the target if needed.
-    const size = staging ? 16 : shadowSize(tier, surface.detail)
+    const size = staging ? 16 : shadowSize(tier, surface.detail, surface.phone)
     // Keep the previous sampling matrix paired with its texture for one
     // frame only. Half a metre in a frame is a fast peek, well inside the
     // one-metre border around the snapped view. Zoom and cuts draw now.

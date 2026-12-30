@@ -10,6 +10,12 @@ const tiers = [
 
 const field = [{ dpr: 2, pixels: 3_600_000 }, { dpr: 1.5, pixels: 2_100_000 }, tiers[2]] as const
 
+// Use the same budget in both orientations. Leave tablets, desktop windows
+// and the transparent gallery at their original resolution.
+export function densePhone(width: number, height: number, dpr: number) {
+  return dpr > 2 && Math.min(width, height) <= 500 && Math.max(width, height) <= 1100
+}
+
 export function sceneRatio(
   width: number,
   height: number,
@@ -18,15 +24,16 @@ export function sceneRatio(
   detail: boolean,
   battle = false,
 ) {
+  if (battle && detail && tier === 0 && densePhone(width, height, dpr))
+    return Math.min(dpr, 2.25, Math.sqrt(2_250_000 / (width * height)))
   const limits = battle && !detail ? field[tier] : tiers[tier]
   const pixels = detail && !tier ? 8_400_000 : limits.pixels
   return Math.min(dpr || 1, limits.dpr, Math.sqrt(pixels / (width * height)))
 }
 
-// A narrow CSS viewport can still be a 3x Retina screen. Never reduce
-// geometry or shadows just because the browser reports a phone layout.
-export function shadowSize(tier: RenderTier, detail = false) {
-  return detail && tier === 0 ? 2048 : tiers[tier].shadow
+// Retain full-rate Detail shadows on dense phones, one step above Auto.
+export function shadowSize(tier: RenderTier, detail = false, phone = false) {
+  return detail && tier === 0 ? (phone ? 1536 : 2048) : tiers[tier].shadow
 }
 
 /** Auto changes resolution first, preserving the shadow shaders for moderate load.

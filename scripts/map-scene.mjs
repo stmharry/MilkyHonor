@@ -318,6 +318,7 @@ function capture(name, mode, x, z, span, renderFrame) {
   }
   check()
   const ink = document.getElementById('field-ink')
+  const paving = battle.terrain.root.children.find((node) => node.material?.defines?.CLASSIC_PAVING)?.material.map.image
   return {
     name,
     mode,
@@ -326,6 +327,7 @@ function capture(name, mode, x, z, span, renderFrame) {
     span,
     draws,
     density: gl.getPixelRatio(),
+    paving: paving && [paving.width, paving.height],
     buffer: [gpu.drawingBufferWidth, gpu.drawingBufferHeight],
     ink: [ink.width, ink.height],
     visible: battle.labels.length,

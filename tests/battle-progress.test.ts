@@ -34,6 +34,8 @@ function fixture(t: TestContext) {
     effects: new Effects(scene),
     finales: new Map(),
     terrain: inert,
+    shadows: { prepare: () => Promise.resolve(scene) },
+    createLandscape: () => ({ warm() {} }),
     overlay: pass('overlay'),
     sun: { shadow: inert },
     labels: [],

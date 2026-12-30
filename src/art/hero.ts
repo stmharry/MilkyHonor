@@ -54,7 +54,7 @@ const shoulderBind=[-1,1].map(side=>{
   return {side,socket,rotation,axis:down.clone().applyQuaternion(rotation),advance:V(.14*side,0,.19)}
 })
 const leg=.305
-const skinShader = (pink:boolean, contacts:T.Vector3[],gape:{value:number}) => {
+export const skinShader = (pink:boolean, contacts:T.Vector3[],gape:{value:number}) => {
   const mat = new T.MeshStandardMaterial({vertexColors:true, roughness:.718})
   mat.onBeforeCompile = shader => {
     shader.uniforms.contact={value:contacts}
@@ -185,7 +185,7 @@ const skinShader = (pink:boolean, contacts:T.Vector3[],gape:{value:number}) => {
 // One continuous cornea per eye. Project the moving pupil onto the outward
 // hemisphere, so the black disc curls around the rim in profile and blinks
 // with it. No white sclera and no separate highlight or floating iris.
-function cornea(pink:boolean,pupil:T.Vector2) {
+export function cornea(pink:boolean,pupil:T.Vector2) {
   const mat=new T.MeshStandardMaterial({color:pink?0x8bdbab:0x8dda79,roughness:.58})
   mat.onBeforeCompile=shader=>{
     shader.uniforms.gaze={value:pupil}

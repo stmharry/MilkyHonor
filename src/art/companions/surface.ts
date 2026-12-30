@@ -62,9 +62,22 @@ export class Finish {
     geometry.setAttribute('finish',new T.BufferAttribute(data,3,true))
   }
 
-  apply({geometry,material}:T.SkinnedMesh<T.BufferGeometry,T.MeshStandardMaterial>){
+  static material(roughness:number, inkColor?:T.Color) {
+    const material=new T.MeshStandardMaterial({vertexColors:true,roughness})
+    if(inkColor){
+      material.onBeforeCompile=shader=>{
+        shader.uniforms.inkColor={value:inkColor}
+        shader.vertexShader='attribute float mark; varying float markDistance;\n'+shader.vertexShader
+          .replace('#include <begin_vertex>','#include <begin_vertex>\nmarkDistance=mark;')
+        shader.fragmentShader='uniform vec3 inkColor;varying float markDistance;\n'+shader.fragmentShader
+          .replace('#include <color_fragment>',`
+            #include <color_fragment>
+            float width=max(fwidth(markDistance)*.56,.016);
+            diffuseColor.rgb=mix(inkColor,diffuseColor.rgb,smoothstep(-width,width,markDistance));`)
+      }
+    }
     const base=material.onBeforeCompile.bind(material)
-    const marked=geometry.hasAttribute('mark')
+    const marked=!!inkColor
     material.customProgramCacheKey=()=>marked?'traveller-mark':'traveller'
     material.onBeforeCompile=(shader,renderer)=>{
       base(shader,renderer)
@@ -102,5 +115,6 @@ export class Finish {
           outgoingLight+=shoulder/(1.+shoulder*2.04)-shoulder;
           #include <opaque_fragment>`)
     }
+    return material
   }
 }

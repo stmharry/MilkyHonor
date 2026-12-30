@@ -135,18 +135,22 @@ async function run() {
       const page = await pageFor(true, { width, height })
       await page.goto(site + '?map=' + map + '&quality=' + initial)
       await page.waitForFunction(() => !!window.profile)
-      const { rows, visibility, disposed, gallery } = await page.evaluate(async () => {
+      const { rows, visibility, disposed, gallery, bake } = await page.evaluate(async () => {
         const profile = window.profile
-        profile.start()
+        const { bake } = profile.start()
         profile.fight()
         const { rows, visibility } = await profile.transitions()
         const disposed = profile.close()
         const canvas = document.getElementById('scene')
         const gallery = [canvas.width, canvas.height]
         await profile.stop()
-        return { rows, visibility, disposed, gallery }
+        return { rows, visibility, disposed, gallery, bake }
       })
-      data.rows.push({ map, initial, rows, visibility, disposed, gallery })
+      if (map === 'classic' && version !== '2.17.0') {
+        const edge = initial === 'battery' ? 2176 : 3128
+        assert.deepEqual([bake.w, bake.h], [edge, edge])
+      }
+      data.rows.push({ map, initial, rows, visibility, disposed, gallery, bake })
       writeFileSync(join(out, 'transitions.json'), JSON.stringify(data, null, 2) + '\n')
       console.log(map, initial, rows)
       assert.equal(disposed.geometries, 0)
@@ -169,9 +173,9 @@ async function run() {
         assert.equal(row.sameTarget, true)
         assert.equal(row.opaque, 1)
         const detail = row.quality === 'detail'
-        if (row.tier !== 2) assert.equal(row.shadow, detail ? 2048 : row.tier === 1 ? 768 : 1024)
+        if (row.tier !== 2) assert.equal(row.shadow, detail ? (dpr > 2 ? 1536 : 2048) : row.tier === 1 ? 768 : 1024)
         assert.deepEqual(row.shadowDraws, [row.tier === 2 ? 0 : heroes, detail ? heroes : 0])
-        const density = Math.min(dpr, detail ? 3 : [2, 1.5, 1.125][row.tier])
+        const density = Math.min(dpr, detail ? 2.25 : [2, 1.5, 1.125][row.tier])
         assert.equal(row.density, density)
         assert.deepEqual(row.buffer, [Math.floor(width * density), Math.floor(height * density)])
         const ink = Math.min(density, detail ? 2 : 1.75)
@@ -364,6 +368,7 @@ async function run() {
     await page.waitForFunction(() => !!window.profile)
     const floor = await page.evaluate(() => window.profile.terrain())
     assert(floor && floor.readyMs >= floor.ms)
+    assert.deepEqual([floor.width, floor.height], [3128, 3128])
     report.terrain.push(floor)
     console.log('terrain', i, floor)
     await page.evaluate(() => window.profile.stop())
@@ -379,6 +384,8 @@ async function run() {
       const invoke = (key, ...args) =>
         page.evaluate(([key, args]) => window.profile[key](...args), [key, args])
       const row = { quality, trial: i, cold: await invoke('start') }
+      const edge = quality === 'battery' ? 2176 : 3128
+      assert.deepEqual([row.cold.bake.w, row.cold.bake.h], [edge, edge])
       if (quality === 'auto') {
         assert.equal(row.cold.bake.w, report.terrain[i].width)
         assert.equal(row.cold.bake.h, report.terrain[i].height)
