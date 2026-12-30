@@ -213,21 +213,34 @@ export function wildlife(scene: T.Scene, arena: Arena) {
   mesh.frustumCulled = false
   mesh.castShadow = mesh.receiveShadow = true
   scene.add(mesh)
+  const xyz = positions.array,
+    rgb = colors.array
   const span = { start: 0, count: 0 }
   let cursor = 0
-  function pose(model: Pattern, x: number, y: number, z: number, angle: number, beat: number, scale: number) {
+  // Decimal arguments are boxed on every call V8 leaves out of line. Hand the
+  // pose over in one reused row: x, y, z, heading, wing beat and scale.
+  const stance = new Float64Array(6)
+  function pose(model: Pattern) {
+    const x = stance[0],
+      y = stance[1],
+      z = stance[2],
+      angle = stance[3],
+      beat = stance[4],
+      scale = stance[5]
     const dx = cos(angle) * scale,
       dz = sin(angle) * scale,
       lift = sin(beat),
       spread = cos(beat)
-    colors.array.set(model.colors, cursor)
+    rgb.set(model.colors, cursor)
     const v = model.vertices
     for (let i = 0; i < v.length; i += 3) {
       const across = i < model.torso ? v[i + 2] : v[i + 2] * spread
       const h = i < model.torso ? v[i + 1] : v[i + 1] + Math.abs(v[i + 2]) * lift
-      positions.setXYZ(cursor / 3, x + v[i] * dx - across * dz, y + h * scale, z + v[i] * dz + across * dx)
-      cursor += 3
+      xyz[cursor + i] = x + v[i] * dx - across * dz
+      xyz[cursor + i + 1] = y + h * scale
+      xyz[cursor + i + 2] = z + v[i] * dz + across * dx
     }
+    cursor += v.length
   }
   return {
     warm(stage: UploadStage) {
@@ -244,10 +257,11 @@ export function wildlife(scene: T.Scene, arena: Arena) {
       }
     },
     update(time: number, frame: Frame | undefined, focus: Vec, tier: number, reset: boolean) {
-      if (reset) for (const flight of flights) flight.time = -Infinity
+      if (reset) for (let i = 0; i < flights.length; i++) flights[i].time = -Infinity
       if (frame)
-        for (const e of frame.events) {
-          const age = time - e.time
+        for (let i = 0; i < frame.events.length; i++) {
+          const e = frame.events[i],
+            age = time - e.time
           if (age >= 0 && age < 0.45 && major(e, frame)) launch(e)
         }
       cursor = 0
@@ -260,18 +274,17 @@ export function wildlife(scene: T.Scene, arena: Arena) {
         const t = phase + time * (fast ? 1.27 : 0.93)
         const a = fast ? t + 0.44 * sin(t * 2) : t
         const beat = fast ? 0.16 + 0.28 * sin(47 * time + phase) : 0.54 + 0.65 * sin(22 * time + phase)
-        pose(
-          fast ? dragon : butterfly,
-          x + 0.81 * sin(a) + 0.25 * gust,
-          y + 0.17 * cos(t * 2.5) + 0.09 * sin(phase + 4 * time),
-          z + 0.49 * sin(2 * a) - 0.13 * gust,
-          Math.atan2(0.98 * cos(2 * a), 0.81 * cos(a)),
-          beat,
-          0.83 + 0.18 * sin(phase),
-        )
+        stance[0] = x + 0.81 * sin(a) + 0.25 * gust
+        stance[1] = y + 0.17 * cos(t * 2.5) + 0.09 * sin(phase + 4 * time)
+        stance[2] = z + 0.49 * sin(2 * a) - 0.13 * gust
+        stance[3] = Math.atan2(0.98 * cos(2 * a), 0.81 * cos(a))
+        stance[4] = beat
+        stance[5] = 0.83 + 0.18 * sin(phase)
+        pose(fast ? dragon : butterfly)
       }
-      for (const flight of flights) {
-        const age = time - flight.time
+      for (let n = 0; n < flights.length; n++) {
+        const flight = flights[n],
+          age = time - flight.time
         if (age < 0 || age >= 5) continue
         for (let i = 0; i < (tier === 2 ? 2 : 3); i++) {
           const t = age - i * 0.19
@@ -285,25 +298,23 @@ export function wildlife(scene: T.Scene, arena: Arena) {
             (i === 0 ? 0.82 : 0.69) *
             T.MathUtils.smoothstep(t, 0, 0.29) *
             (1 - T.MathUtils.smoothstep(t, 3.25, 4.5))
-          pose(
-            crane,
-            flight.x + dx * t * 3.6,
-            2.35 + 1.26 * t + 0.4 * sin(1.7 * t) + 0.07 * cos(11 * t + i),
-            flight.z + dz * t * 3.6,
-            a + arc + Math.atan(arc),
-            wing,
-            scale,
-          )
+          stance[0] = flight.x + dx * t * 3.6
+          stance[1] = 2.35 + 1.26 * t + 0.4 * sin(1.7 * t) + 0.07 * cos(11 * t + i)
+          stance[2] = flight.z + dz * t * 3.6
+          stance[3] = a + arc + Math.atan(arc)
+          stance[4] = wing
+          stance[5] = scale
+          pose(crane)
         }
       }
       geometry.setDrawRange(0, cursor / 3)
       mesh.visible = cursor > 0
       if (cursor) {
         span.count = cursor
-        positions.clearUpdateRanges()
-        colors.clearUpdateRanges()
-        positions.updateRanges.push(span)
-        colors.updateRanges.push(span)
+        // Three empties these lists after an upload. Pushing onto an empty
+        // list reserves 17 slots each frame, a literal holds just the one.
+        positions.updateRanges = [span]
+        colors.updateRanges = [span]
         positions.needsUpdate = colors.needsUpdate = true
       }
     },
