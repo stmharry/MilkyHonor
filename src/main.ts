@@ -25,6 +25,7 @@ import type { Showcase } from './view/showcase.ts'
 import type { Surface } from './view/surface.ts'
 import './ui/system.css'
 import './ui/awards.css'
+import './ui/mastery.css'
 import './ui/fields.css'
 import './ui/orient.css'
 import { installFields } from './ui/fields.ts'
@@ -555,10 +556,12 @@ function start() {
     const game = remote
       ? Promise.resolve(remote)
       : import('./sim/game.ts').then(({ LocalSession }) => new LocalSession(options!, variant))
+    let clearLineup: (() => void) | undefined
     void enter(
       remote?.arena.mode ?? options!.mode,
       Promise.all([import('./match.ts'), game]),
-      async ([{ mountMatch }, session], loading) => {
+      async ([{ mountMatch, showLineup }, session], loading) => {
+        clearLineup = showLineup(cover, session)
         if (!matched && !session.practice && armed()) session.setBoost?.(true)
         match = mountMatch({
           loading,
@@ -607,6 +610,7 @@ function start() {
               matched?.room.queue === 'ranked' ? matched.room.matchId : undefined,
               !!matched?.room.queue,
               playAgain,
+              remote?.resultKey,
             )
           },
         })
@@ -623,7 +627,7 @@ function start() {
         }
       },
       () => remote?.dispose(),
-    )
+    ).finally(() => clearLineup?.())
   }
 
   window.addEventListener('keydown', (event) => {

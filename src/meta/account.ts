@@ -1,8 +1,11 @@
 import { accountHost, type AccountState } from '../account-types.ts'
+import { freshCareer, utcDay, type MissionId } from '../career.ts'
+import { careerResult } from './career-result.ts'
+import { GuestCareer, guestCareerKey } from './guest-career.ts'
 import { bindRoomAccount } from '../net/room-auth.ts'
 import type { Claim, Ladder, RankedStatus } from '../progression.ts'
 import { copyLook, validLook } from '../sim/looks.ts'
-import { HERO_IDS, type HeroId, type Look } from '../sim/types.ts'
+import { HERO_IDS, type Frame, type HeroId, type Look } from '../sim/types.ts'
 import { activeKey, cachedIdentity, forgetIdentity, identity, resumeGuestNames } from './account-names.ts'
 import { AccountAPI, type FriendAction } from './account-api.ts'
 import { CloudSync, type CloudSnapshot } from './cloud.ts'
@@ -69,6 +72,9 @@ class Account {
   private rewards?: Rewards
   private handled = new WeakSet<Receipt['match']>()
   private claiming = false
+  private local?: GuestCareer
+  private readonly emptyCareer = freshCareer(Date.now())
+  private midnight?: ReturnType<typeof setTimeout>
   private purchasing = false
   private loggingOut = false
   private retry?: ReturnType<typeof setTimeout>
@@ -83,6 +89,39 @@ class Account {
 
   get online() {
     return this.snapshot?.online
+  }
+
+  get career() {
+    if (this.current.user) return this.snapshot?.career ?? this.emptyCareer
+    return this.local?.current ?? this.emptyCareer
+  }
+
+  get lastMastery() {
+    return this.current.user ? this.snapshot?.lastMastery : undefined
+  }
+
+  // A sleeping phone can miss midnight. Re-read on return and on cross-tab
+  // guest writes. Only the account host may advance a signed player's day.
+  private scheduleRollover(now: number) {
+    clearTimeout(this.midnight)
+    this.midnight = setTimeout(this.rollover, (utcDay(now) + 1) * 86_400_000 - now + 100)
+    this.midnight.unref?.()
+  }
+
+  private rollover = () => {
+    if (typeof document !== 'undefined' && document.hidden) return
+    const now = Date.now()
+    this.scheduleRollover(now)
+    if (this.current.user) {
+      if (this.syncer && this.snapshot?.career && this.snapshot.career.daily.day < utcDay(now)) void this.sync()
+    } else if (this.local) {
+      this.local.refresh(now)
+      this.show(this.current)
+    }
+  }
+
+  private guestStorage = (event: StorageEvent) => {
+    if (event.key === guestCareerKey && !this.current.user) this.rollover()
   }
 
   get lastRanked() {
@@ -118,6 +157,13 @@ class Account {
     this.hostReady = false
     if (this.profile === profile && this.selected) profile.resumeGuest()
     this.profile = profile
+    const now = Date.now()
+    this.local = new GuestCareer(now)
+    this.scheduleRollover(now)
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.rollover)
+      window.addEventListener('storage', this.guestStorage)
+    }
     this.loggingOut = false
     this.pending = undefined
     this.selected = undefined
@@ -171,6 +217,7 @@ class Account {
     if (this.selected && !this.profile?.resumeGuest()) reason = 'storage'
     this.selected = undefined
     forgetIdentity()
+    this.local?.refresh(Date.now())
     this.show({ ...guest, enabled, phase: reason ? 'error' : 'guest', reason })
   }
 
@@ -457,15 +504,48 @@ class Account {
     return ladder
   }
 
-  afterMatch(receipt: Receipt, remote: boolean) {
-    if (!this.current.enabled || this.loggingOut || this.handled.has(receipt.match)) return
+  async claimDaily(day: number, id: MissionId): Promise<boolean> {
+    const { current, profile, api, syncer, selected } = this
+    if (!profile || this.loggingOut) return false
+    if (!current.user) {
+      if (selected || current.phase !== 'guest' || !this.local) return false
+      const coins = this.local.claim(day, id, Date.now())
+      if (coins) profile.creditGuest(coins)
+      this.show(current)
+      return !!coins
+    }
+    if (!api || !syncer || current.phase !== 'synced' || current.user.id !== selected) return false
+    try {
+      const result = await api.claimDaily(selected, day, id)
+      if (!(await this.apply(syncer, result))) return false
+      return this.career.daily.day === day && this.career.daily.claimed.includes(id)
+    } catch (e) {
+      if (this.syncer === syncer) {
+        const status = (e as { status?: number }).status
+        if (status === 401 || status === 403) this.asGuest(true, 'session')
+        else await this.sync()
+      }
+      return false
+    }
+  }
+
+  afterMatch(receipt: Receipt, remote: boolean, frame?: Frame) {
+    if (this.loggingOut || this.handled.has(receipt.match)) return
     this.handled.add(receipt.match)
     const user = this.current.user
     if (!user) {
-      this.pending = reward(receipt.match)
+      if (frame && frame.winner !== null && !frame.roster.some((u) => u.dummy) && this.local && !this.selected) {
+        const gain = this.local.finish(careerResult(frame, receipt), Date.now())
+        gain.firstWin = this.profile?.creditGuest(gain.firstWin) ?? 0
+        receipt.gain = gain
+        this.show(this.current)
+      }
+      // The existing opt-in sign-in offer covers the base match reward
+      // alone. Never enqueue any part of the guest career or its bonuses.
+      if (this.current.enabled) this.pending = reward(receipt.match)
     } else if (remote) {
       // The room settles signed seats on the host. Never submit a second solo claim.
-      void this.settlement(user.id, receipt.onlineId)
+      void this.settlement(user.id, receipt.onlineId, receipt.resultKey)
     } else if (this.selected === user.id) {
       const claim = reward(receipt.match)
       if (!claim) return
@@ -475,7 +555,7 @@ class Account {
     }
   }
 
-  private async settlement(id: string, onlineId?: string) {
+  private async settlement(id: string, onlineId?: string, resultKey?: string) {
     const generation = this.generation
     const before = this.online?.matches
     for (const delay of [0, 500, 1500]) {
@@ -486,8 +566,8 @@ class Account {
         })
       if (generation !== this.generation || this.current.user?.id !== id) return
       await this.sync()
-      // Only Ranked receipts carry a match ID. Other rooms settle against the
-      // host's completed-match count, never the local practice history.
+      if (resultKey && this.lastMastery?.id === resultKey) return
+      // Older hosts omit per-match mastery receipts.
       if (onlineId) {
         if (this.lastRanked?.id === onlineId) return
       } else if (before !== undefined && (this.online?.matches ?? 0) > before) return

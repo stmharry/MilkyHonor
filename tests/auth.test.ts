@@ -1,3 +1,4 @@
+import { FIRST_WIN_COINS, isCareer, dailyMissions } from '../src/career.ts'
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -62,8 +63,12 @@ function checkProfile(
   receipt: { welcomeCoins?: 300; rewardCoins?: 100 | 50 } = {},
 ) {
   const data = reply.json()
-  const { profile, revision, updatedAt, ranked, online, welcomeGranted, lastRanked, ...envelope } = data
-  if (revision) assert.deepEqual(online, { matches: 0, wins: 0 })
+  const { profile, revision, updatedAt, ranked, online, welcomeGranted, lastRanked, career, ...envelope } = data
+  if (revision) {
+    assert.deepEqual(online, { matches: 0, wins: 0 })
+    assert.ok(isCareer(career))
+    assert.deepEqual(career.mastery, {})
+  } else assert.equal(career, undefined)
   assert.deepEqual(envelope, { ...identity(user, handle), ...receipt })
   if (handle) assert(!reply.text.includes(user.name))
   return data
@@ -242,6 +247,7 @@ async function fixture(t: TestContext, envOverrides: NodeJS.ProcessEnv = {}) {
     history,
     dir,
     port,
+    clock: () => now,
     advance: (n: number) => {
       now += n
     },
@@ -827,7 +833,9 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
   let skew = 0
   const clock = performance.now.bind(performance)
   t.mock.method(performance, 'now', () => clock() + skew)
-  const { call, login, port, history } = await fixture(t)
+  const { call, login, port, history, clock: now, advance } = await fixture(t)
+  // Start on a UTC day with a one-game mission. Keep this independent of CI's date.
+  while (!dailyMissions(Math.floor(now() / 86_400_000)).some((g) => g.id === 'play')) advance(86_400_000)
   const { cookie } = await login()
   const read = async (path: string) => (await call(path, 'GET', { cookie, origin })).json()
   const profile = '/api/profile'
@@ -901,7 +909,11 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
   second.send({ type: 'draft', turn: 0, hero: 'dog' })
   assert.equal((await second.next('room')).room.draft?.turn, 2)
   second.send({ type: 'draft', turn: 2, hero: 'frog', pick })
-  assert.equal((await second.next('room')).room.phase, 'match')
+  const kickoff = (await second.next('room')).room
+  assert.equal(kickoff.phase, 'match')
+  assert.equal(kickoff.resultKey, matchId)
+  assert.equal(kickoff.members[0].mastery, 1)
+  assert.doesNotMatch(JSON.stringify(kickoff), /lastMastery|career|firstWin|claimed/)
   second.send({ type: 'loaded', round: 1 })
   await second.next('frame')
   let snapshot = await read(profile)
@@ -911,9 +923,38 @@ test('authenticated ranked socket recovers the draft and settles once on the pri
   }
   assert.equal(snapshot.lastRanked?.id, matchId)
   assert.equal(snapshot.profile.stars, 14)
-  assert.equal(snapshot.profile.coins, 580)
+  assert.equal(snapshot.profile.coins, 580 + FIRST_WIN_COINS)
+  assert.equal(snapshot.career.daily.firstWin, true)
+  assert.equal(snapshot.lastMastery.id, matchId)
+  assert.equal(snapshot.lastMastery.hero, 'frog')
+  assert.equal(snapshot.lastMastery.firstWin, FIRST_WIN_COINS)
+  assert.ok([60, 80].includes(snapshot.career.mastery.frog))
+  assert.equal(snapshot.career.mastery.frog, snapshot.lastMastery.after)
   assert.equal(snapshot.ranked.stars, 1)
   assert.equal(snapshot.ranked.wins, 1)
+  const day = snapshot.career.daily.day
+  const play = dailyMissions(day).find((m) => m.id === 'play')!
+  const daily = '/api/rewards/daily'
+  const request = { day, id: play.id }
+  const claim = (body: unknown) => call(daily, 'POST', { origin, cookie }, body)
+  assert.equal((await call(daily, 'POST', { origin }, request)).status, 401)
+  assert.equal((await call(daily, 'POST', { origin: 'https://untrusted.test', cookie }, request)).status, 403)
+  for (const bad of [{ ...request, coins: 5000 }, { ...request, now: 0 }, { day, id: 'bogus' }, { day: 1.5, id: 'play' }])
+    assert.equal((await claim(bad)).status, 400)
+  assert.equal((await claim({ ...request, day: day - 1 })).json().revision, snapshot.revision)
+  const replies = await Promise.all([claim(request), claim(request)])
+  assert.equal(replies.filter((r) => r.json().rewardCoins === play.coins).length, 1)
+  const saved = await read(profile)
+  assert.equal(saved.revision, snapshot.revision + 1)
+  assert.equal(saved.profile.coins, snapshot.profile.coins + play.coins)
+  assert.deepEqual(saved.career.daily.claimed, [play.id])
+  assert.deepEqual(saved.ranked, snapshot.ranked)
+  assert.deepEqual((await claim(request)).json(), saved)
+  advance(86_400_000)
+  const tomorrow = (await claim(request)).json()
+  assert.equal(tomorrow.profile.coins, saved.profile.coins)
+  assert.deepEqual(tomorrow.career.daily, { day: day + 1, firstWin: false, progress: {}, claimed: [] })
+  assert.deepEqual(tomorrow.career.mastery, saved.career.mastery)
   assert.equal(snapshot.ranked.activeMatchCode, undefined)
   assert.equal((await read(status)).activeMatchCode, undefined)
   assert.deepEqual(history.matches, [])

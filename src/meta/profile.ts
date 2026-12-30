@@ -8,6 +8,7 @@ import { isPremium, isReward, owns, prices, type Cosmetic } from './cosmetics.ts
 import { entitled } from './entitlements.ts'
 import { report, type Report, type Standing } from './report.ts'
 import type { GoldPoint } from '../broadcast/types.ts'
+import type { MasteryGain } from '../career.ts'
 import type { RankedChange } from '../progression.ts'
 
 export { prices }
@@ -57,6 +58,8 @@ export type Receipt = Report & {
   match: Match
   gold?: readonly GoldPoint[]
   onlineId?: string
+  resultKey?: string
+  gain?: MasteryGain
   onlineChange?: RankedChange
 }
 export interface Save {
@@ -408,6 +411,15 @@ export class Profile {
     Object.assign(entry, quote.outfit)
     this.write()
     return true
+  }
+
+  /** Device-only daily awards never enter a managed player's cache. */
+  creditGuest(amount: number) {
+    if (this.key !== SAVE_KEY || !Number.isSafeInteger(amount) || amount <= 0) return 0
+    const before = this.data.coins
+    this.data.coins = Math.min(limit, before + amount)
+    this.write()
+    return this.data.coins - before
   }
 
   finish(frame: Frame, id: number, ranked: boolean, onlineId?: string): Receipt | undefined {

@@ -1,0 +1,42 @@
+.home-hero-title {
+  display: flex;
+  align-items: center;
+  gap: clamp(3px, 1cqw, 6px);
+}
+.home-hero-title [data-home-mastery] {
+  display: flex;
+}
+.home-hero-title .mastery-crest {
+  --mastery-size: clamp(16px, min(4.8cqw, var(--strip-h) * 0.5), 28px);
+}
+
+/* Let long names borrow space from the four medallions together. */
+.hero-copy .hero-label {
+  flex: none;
+}
+.hero-copy .moves {
+  min-width: var(--tap);
+}
+.hero-copy .moves button {
+  width: 100%;
+}
+.hero-copy .moves .medallion {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+/* The sync light and the portrait's gear occupy the two right corners. */
+.utility [data-daily-ready]::after {
+  content: '';
+  position: absolute;
+  top: 5%;
+  left: 5%;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: var(--ui-primary);
+  box-shadow:
+    0 0 0 2px var(--ui-well),
+    0 0 6px var(--ui-prestige-halo);
+  pointer-events: none;
+}

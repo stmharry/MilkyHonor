@@ -5,6 +5,7 @@ import { validate } from '../server/validation.ts'
 import type { Room } from '../src/net/api.ts'
 import { decodeReply, VERSION, type Command, type Reply } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
+import { checkRoom } from '../src/net/wire.ts'
 import { copyLook } from '../src/sim/looks.ts'
 import { LANES, type Frame, type Mode, type Options, type PickConfig } from '../src/sim/types.ts'
 import { unit } from '../src/sim/units.ts'
@@ -25,6 +26,7 @@ const rematch = { type: 'rematch' } as const
 const privateFields = /"(aram|hands|bench|dice|reserve)":/
 
 class Player implements Peer {
+  accountId?: string
   key = ''
   token = ''
   room!: Room
@@ -408,4 +410,43 @@ test('match, history and rematch discard the private draft and the next deal res
   assert.deepEqual(host.room.aram!.bench, [])
   assert.equal(host.me.runes, undefined)
   assert.equal(guest.me.ready, false)
+})
+
+test('ARAM only shows host-confirmed mastery for public heroes, including rerolls', () => {
+  const host = new Player()
+  const red = new Player()
+  host.accountId = 'a'.repeat(24)
+  red.accountId = 'b'.repeat(24)
+  const rooms = new Rooms((opts) => new Game(opts), undefined, undefined, undefined,
+    (account) => account === host.accountId ? 4 : 2)
+  const send = (p: Player, cmd: Command) => assert.equal(rooms.handle(p, cmd, 0), undefined)
+  send(host, { type: 'create', mode: 'aram', pick })
+  send(red, { type: 'join', code: host.room.code, pick: { ...pick, team: 1 } })
+  const publicOnly = () => {
+    for (const p of [host, red]) {
+      const rival = p.room.members.find((m) => m.team !== p.me.team)!
+      assert.ok(rival.concealed)
+      assert.equal(rival.mastery, undefined)
+      assert.equal(p.me.mastery, p === host ? 4 : 2)
+      assert.throws(() => checkRoom({ ...p.room, members: [{ ...rival, mastery: 2 }] }), /Invalid member/)
+    }
+  }
+  publicOnly()
+  send(red, ready)
+  send(host, start)
+  send(host, host.roll)
+  publicOnly()
+  send(red, ready)
+  send(host, start)
+  for (const p of [host, red]) {
+    assert.equal(p.room.phase, 'match')
+    checkRoom(p.room)
+    assert.deepEqual(p.room.members.map((m) => m.mastery), [4, 2])
+    assert.doesNotMatch(JSON.stringify(p.room), /accountId|daily|lastMastery|career/)
+    const invalid = JSON.parse(JSON.stringify(p.room))
+    invalid.members[0].mastery = 5
+    assert.throws(() => checkRoom(invalid), /Invalid member/)
+  }
+  const untrusted = validate({ v: VERSION, type: 'pick', pick: { ...pick, mastery: 4 } }, new Set(['knife']))
+  assert.equal(untrusted, false)
 })

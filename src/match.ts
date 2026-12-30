@@ -1,4 +1,7 @@
 import type { Bridge } from './bridge.ts'
+import { masteryLevel } from './career.ts'
+import { account } from './meta/account.ts'
+import { loadingLineup } from './ui/loading-lineup.ts'
 import { GoldTrace } from './meta/gold.ts'
 import { report } from './meta/report.ts'
 import { tx } from './i18n.ts'
@@ -32,6 +35,15 @@ type MatchOptions = {
   toast(message: string): void
   canHear(): boolean
   finish(frame: Frame, gold: GoldTrace['points'], playAgain: boolean): void
+}
+
+export function showLineup(cover: HTMLElement, session: Session) {
+  if (session.practice || session.frame.winner !== null) return
+  const { frame, id } = session
+  const levels = new Map(session.mastery)
+  const hero = frame.roster.find((u) => u.id === id)?.hero
+  if (hero && !levels.has(id)) levels.set(id, masteryLevel(account.career.mastery[hero] ?? 0))
+  return loadingLineup(cover, prefs.lang, frame, id, levels)
 }
 
 export function mountMatch({

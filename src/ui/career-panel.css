@@ -1,0 +1,116 @@
+[data-career-panel] {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container (min-width: 34em) {
+  [data-career-panel] {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+[data-career-panel] .pref-card {
+  align-content: start;
+  line-height: 1.3;
+}
+[data-career-panel] strong {
+  font-size: max(14px, 0.93em);
+}
+.career-first,
+.career-coins,
+.career-numbers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pad-xs);
+}
+.career-first {
+  margin-block: var(--pad-xs);
+  background: var(--ui-header-tint);
+  padding: var(--pad-sm);
+  border-left: 2px solid var(--ui-rim);
+}
+.career-first small {
+  margin-inline-start: auto;
+}
+.career-coins {
+  color: var(--ui-gold);
+  font-size: max(12px, 0.88em);
+  font-weight: 800;
+  gap: 0.2em;
+  flex-wrap: nowrap;
+}
+.career-mission,
+[data-mastered-hero] {
+  display: grid;
+  align-items: center;
+  gap: var(--pad-sm);
+  padding-block: var(--pad-xs);
+}
+.career-mission {
+  grid-template-columns: minmax(0, 1fr) 5.7em;
+}
+.career-mission + .career-mission,
+[data-mastered-hero] + [data-mastered-hero] {
+  border-top: 1px solid var(--ui-line);
+}
+.career-numbers {
+  justify-content: space-between;
+  margin-top: 0.15em;
+}
+.career-bar {
+  margin-top: var(--pad-xs);
+  height: 4px;
+  background: var(--ui-well);
+  border-radius: var(--ui-pill-radius);
+}
+.career-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ui-jade);
+  border-radius: inherit;
+}
+[data-mission] {
+  padding-inline: var(--pad-xs);
+  font-size: max(14px, 0.9em);
+}
+[data-mission][aria-disabled='false'] {
+  color: var(--ui-gold);
+  border-color: var(--ui-rim);
+  background: var(--ui-pressed);
+  box-shadow: var(--ui-pressed-shadow);
+}
+.career-notice:empty {
+  display: none;
+}
+.preferences .career-notice {
+  color: var(--ui-gold);
+}
+.career-first small.earned {
+  color: var(--ui-jade);
+}
+[data-mastered-hero] {
+  --mastery-size: 2.3em;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding-block: var(--pad-sm);
+}
+[data-mastered-hero] img {
+  border-radius: 50%;
+  border: 1px solid var(--ui-rim);
+  background: var(--ui-well);
+}
+[data-mastered-hero] strong {
+  font-family: var(--display);
+}
+[data-mastered-hero] .career-bar i {
+  background: var(--ui-brass-grad);
+}
+.career-empty {
+  padding: var(--pad-md);
+  text-align: center;
+  text-wrap: balance;
+  background: var(--ui-well);
+  border-radius: var(--ui-radius);
+}

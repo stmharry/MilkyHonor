@@ -1,3 +1,4 @@
+import { careerResult } from '../src/meta/career-result.ts'
 import { report } from '../src/meta/report.ts'
 import type { Frame } from '../src/sim/types.ts'
 import type { Outcome, Ranked, RankedStatus } from '../src/progression.ts'
@@ -29,9 +30,7 @@ export function outcomes(frame: Frame, accounts: ReadonlyMap<number, string>, ma
     results.set(account, {
       id: match.id,
       name: me.name,
-      hero: me.hero,
-      medal: me.medal,
-      won,
+      ...careerResult(frame, result),
       ranked,
       afk: match.afk.has(id),
       underdog: ranked && won && average('stars', own.stars) > own.stars,

@@ -166,6 +166,7 @@ export class Meta {
     onlineId?: string,
     queued?: boolean,
     playAgain = false,
+    resultKey?: string,
   ) {
     // LAN can deliver the terminal scoreboard again as a fresh object while the modal is open.
     if (this.showingResult) return
@@ -174,7 +175,8 @@ export class Meta {
       close()
       return
     }
-    account.afterMatch(receipt, remote)
+    if (resultKey) receipt.resultKey = resultKey
+    account.afterMatch(receipt, remote, frame)
     if (playAgain) return rematch()
     this.show('result', receipt.me.hero, close, { ...receipt, gold }, rematch, frame.mode, undefined, queued)
   }

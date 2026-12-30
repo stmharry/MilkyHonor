@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join, resolve, sep } from 'node:path'
 import { accountHost, projectSite, type AccountUser } from '../src/account-types.ts'
+import { isMissionId } from '../src/career.ts'
 import { decode, MAX_BYTES } from '../src/meta/profile.ts'
 import { HERO_IDS, type HeroId } from '../src/sim/types.ts'
 import { clientIp, type hostPolicy } from './access.ts'
@@ -31,6 +32,7 @@ const methods = new Map([
   ['/api/profile', 'GET, PUT'],
   ['/api/profile/migrate', 'POST'],
   ['/api/rewards/claim', 'POST'],
+  ['/api/rewards/daily', 'POST'],
   ['/api/wardrobe/unlock', 'POST'],
   ['/api/ranked/status', 'GET'],
   ['/api/ranked/leaderboard', 'GET'],
@@ -420,6 +422,12 @@ export class Auth {
         if (!exact(data, 'name') || typeof data.name !== 'string') return nameFailure(res, 'invalid')
         const result = await auth.accounts.claimHandle(user.id, data.name)
         return 'error' in result ? nameFailure(res, result.error) : reply(res, { handle: result.handle })
+      }
+      if (path === '/api/rewards/daily') {
+        const { day, id } = data
+        if (!exact(data, 'day', 'id') || !isMissionId(id) || typeof day !== 'number' ||
+          !Number.isInteger(day) || day < 0 || day > 100_000_000) return fail(400)
+        return profileReply(await auth.accounts.claimDaily(user.id, day, id))
       }
       if (path === '/api/rewards/claim') {
         if (!validClaim(data, this.clock())) return fail(400)

@@ -181,7 +181,7 @@ test('cached standings reflect claims and renames immediately despite stale save
   assert.equal(saved.handle, 'Mint')
   const settled = await store.settle(id, win('Green'))
   assert.equal(settled.handle, 'Mint')
-  assert.equal(settled.profile?.coins, 680)
+  assert.equal(settled.profile?.coins, 480 + 2 * 100 + 80)
   assert.equal((await store.read(id)).handle, 'Mint')
   await board('Mint')
 })

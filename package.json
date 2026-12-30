@@ -1,13 +1,16 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.15.5",
+  "version": "2.15.6",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
   },
   "scripts": {
     "dev": "vite",
+    "test:career-home": "node --import tsx scripts/career-home.mjs",
+    "test:career-draft": "node --import tsx scripts/career-draft.mjs",
+    "test:career-report": "node --import tsx scripts/career-report.mjs",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build && node scripts/offline.mjs",
     "preview": "vite preview",

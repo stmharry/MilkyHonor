@@ -1,3 +1,4 @@
+import { freshCareer } from '../src/career.ts'
 import assert from 'node:assert/strict'
 import {
   chmodSync,
@@ -54,6 +55,7 @@ test('private snapshots preserve all slots, survive restart and isolate accounts
     welcomeGranted: true,
     ranked: initialRanked(),
     online: { matches: 0, wins: 0 },
+    career: freshCareer(100),
   }
   assert.deepEqual(first, expected)
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).profile, expected.profile)
@@ -83,6 +85,7 @@ test('concurrent writes across instances have one winner and return it on every 
     welcomeGranted: true,
     ranked: initialRanked(),
     online: { matches: 0, wins: 0 },
+    career: freshCareer(100),
   })
   const winner = await store.read(id)
   assert.equal(winner.revision, 1)

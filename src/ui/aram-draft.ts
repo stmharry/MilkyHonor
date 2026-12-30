@@ -1,6 +1,8 @@
 import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker, isPicker } from './fields.ts'
+import { masteryLevel } from '../career.ts'
 import { tr, tx } from '../i18n.ts'
+import { account } from '../meta/account.ts'
 import type { Meta } from '../meta/index.ts'
 import { prefs } from '../prefs.ts'
 import { aramRoster, changeAram, dealAram, type AramDeck } from '../sim/aram.ts'
@@ -18,8 +20,10 @@ import {
 import type { Showcase } from '../view/showcase.ts'
 import { skills } from './dialog.ts'
 import { icon } from './icons.ts'
+import { masteryCrest } from './mastery.ts'
 import { modes, portrait, roles, spells } from './words.ts'
 import './aram-draft.css'
+import './draft-mastery.css'
 
 interface Actions {
   exit: () => void
@@ -187,6 +191,7 @@ export class AramDraft {
     const { hands, bench, dice } = this.decks[0]
     const id = this.hero
     const hero = heroes[id]
+    const level = masteryLevel(account.career.mastery[id] ?? 0)
     const look = this.meta.loadout(id, 'aram')
     const rolls = dice[seat]
     const spell = t('召喚師技能', 'Summoner spell', '召唤师技能')
@@ -202,7 +207,7 @@ export class AramDraft {
         <div class="aram-title">
           <div aria-live="polite">
             <h2>${tr(l, hero.name)}</h2>
-            <span>${tr(l, roles[hero.role])}</span>
+            <span>${tr(l, roles[hero.role])}<span data-draft-mastery="${id}">${masteryCrest(l, level)}</span></span>
           </div>
         </div>
         <button class="ui-btn ui-btn--secondary" data-aram-reroll ${rolls ? '' : 'disabled'}>

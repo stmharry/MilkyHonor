@@ -1,0 +1,13 @@
+.mastery-crest {
+  display: inline-block;
+  flex: none;
+  width: var(--mastery-size, 24px);
+  height: var(--mastery-size, 24px);
+  vertical-align: middle;
+}
+
+.mastery-crest > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

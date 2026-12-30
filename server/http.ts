@@ -317,6 +317,7 @@ export function createHost(
     },
     { maxRooms: policy.maxRooms, maxPerIp: policy.isPublic ? 3 : undefined },
     (code, ids) => online.closed(code, ids),
+    (id, hero) => auth.accounts?.masteryFor(id, hero) ?? 1,
   )
   const online = new Online(rooms, auth.accounts, () => ticks.refresh(), auth.clock)
   const ticks = roomTimer((now) => Math.min(online.queue.update(now), rooms.update(now)))

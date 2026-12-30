@@ -151,6 +151,16 @@ All permanent bot seats on both teams use the bot column. A bot covering a disco
 - **造型 / Looks** in setup, ranked, ARAM and room lobbies equips unlocked pieces without spending coins. Changing an outfit in a room sends a fresh pick and clears your ready flag.
 - Rank, the last 20 matches, looks, Arcana and builds save automatically in this browser. Older accessories move into their matching slots. Each origin keeps a separate guest save, including Pages, LAN and Tailscale. If the browser blocks storage or the save is unreadable, new progress lasts for this session only.
 
+### 每日任務與英雄熟練度 · Daily missions and hero mastery · 每日任务与英雄熟练度
+
+伺服器對戰每日首勝自動加送 80 金幣。每天 UTC 零時更新三項任務，當日到「設定 → 帳號」領取。每場英雄熟練度加 40 XP，勝利及 MVP 或 SVP 各加 20 XP。訪客獎勵與熟練度只保存在此裝置，訓練場不計入。
+
+In **Settings → Account**, claim each completed mission before 00:00 UTC. Three fresh goals appear at reset. Your first win of the day automatically pays 80 extra coins. A completed match grants 40 XP for the hero you played, plus 20 for a win and 20 for MVP or SVP. Emerald Novice starts at 0 XP, Sapphire Adept at 100, Amethyst Expert at 350 and Gold Master at 900.
+
+Signed-in progress comes from completed matches on the account host. Practice Sandbox and AFK results earn no daily or mastery credit. Guest progress stays on this device. Signing in from Results can still claim the base match reward alone.
+
+服务器对战每日首胜自动加送 80 金币。每天 UTC 零时更新三项任务，当日到“设置 → 账号”领取。每场英雄熟练度加 40 XP，胜利及 MVP 或 SVP 各加 20 XP。游客奖励与熟练度只保存在此设备，训练场不计入。
+
 ### 專屬造型與回城 · Signatures and recalls · 专属造型与回城
 
 在「造型 → 專屬」選英雄並預覽招式特效。「回城」的四款新特效全英雄通用。訪客可試穿，登入後可用金幣解鎖。首次線上完賽送「破曉初光」。S1 最高達 5、10、15 星分別送「銀霧流光」、「S1 榮耀」回城、奶蛙「蓮池蛙皇」。線上十勝也能領蛙皇。在排位賽或戰績查看進度。

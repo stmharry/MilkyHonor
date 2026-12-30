@@ -69,9 +69,17 @@ export function checkRoom(room: Room) {
       (room.draftRemainingMs !== undefined && (room.queue !== 'aram' || !duration(room.draftRemainingMs, 20_000))))
       throw Error('Invalid matched room')
   }
+  const tier = (n: unknown) => n === 1 || n === 2 || n === 3 || n === 4
+  if (room.draft) {
+    if (!Array.isArray(room.draft.slots)) throw Error('Invalid draft')
+    for (const slot of room.draft.slots)
+      if (slot.mastery !== undefined && (!slot.key || !slot.hero || !HERO_IDS.includes(slot.hero) || !tier(slot.mastery)))
+        throw Error('Invalid draft tier')
+  }
   for (const m of room.members)
     if (!team(m.team) || !HERO_IDS.includes(m.hero) || !LANES.includes(m.lane) ||
       !SPELLS.includes(m.spell) || typeof m.name !== 'string' || typeof m.key !== 'string' ||
+      (m.mastery !== undefined && (m.concealed || !tier(m.mastery))) ||
       !validLook(m) || (m.concealed && LOOK_SLOTS.some(slot => slot in m)))
       throw Error('Invalid member')
 }

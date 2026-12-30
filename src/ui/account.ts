@@ -4,6 +4,7 @@ import { account } from '../meta/account.ts'
 import { prefs, savePrefs } from '../prefs.ts'
 import { version } from '../release.ts'
 import type { Lang } from '../sim/types.ts'
+import { mountCareerPanel } from './career-panel.ts'
 import { mountHandleEditor } from './handle.ts'
 import { mountFriends } from './friends.ts'
 import { icon } from './icons.ts'
@@ -127,6 +128,7 @@ export function mountAccount(host: HTMLElement, lang: Lang, offlineReady: boolea
     )}</p>
     <button type="button" class="ui-google-btn" data-account-login><img src="./google-g.svg" alt="" width="20" height="20">${t('使用 Google 帳戶登入', 'Sign in with Google', '使用 Google 账号登录')}</button>
   </div>
+  <div data-career-panel></div>
   <div class="pref-card account-session">
     <div class="account-about">
       <img src="./app-192.png" alt="" width="32" height="32">
@@ -141,6 +143,7 @@ export function mountAccount(host: HTMLElement, lang: Lang, offlineReady: boolea
     </div>
   </div>`
 
+  const career = mountCareerPanel(host.querySelector<HTMLElement>('[data-career-panel]')!, lang)
   const showPortrait = bindPortrait(host)
   const name = host.querySelector<HTMLElement>('.account-name')!
   const message = host.querySelector<HTMLElement>('[data-account-state]')!
@@ -196,6 +199,7 @@ export function mountAccount(host: HTMLElement, lang: Lang, offlineReady: boolea
     logout.hidden = sync.hidden = !user
     sync.disabled = leaving || phase === 'syncing'
     logout.disabled = leaving
+    career.render(leaving)
   }
 
   login.onclick = () => account.signIn()
@@ -214,6 +218,7 @@ export function mountAccount(host: HTMLElement, lang: Lang, offlineReady: boolea
   return () => {
     disposed = true
     stop()
+    career.dispose()
     closeFriends?.()
     unmount?.()
     login.onclick = sync.onclick = logout.onclick = null

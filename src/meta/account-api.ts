@@ -1,3 +1,4 @@
+import { isCareer, isMasteryReceipt, type MissionId } from '../career.ts'
 import { accountHost, projectSite, validUser, type AccountUser } from '../account-types.ts'
 import { parseHandle, type HandleAvailability, type HandleClaim } from '../handle.ts'
 import type { Claim, Ladder, LadderRow, RankedStatus } from '../progression.ts'
@@ -97,9 +98,11 @@ function snapshot(
   mutation?: 'initialize' | 'claim',
 ): CloudSnapshot {
   const { user, revision, updatedAt, ranked, online, welcomeGranted, lastRanked } = payload
-  const { welcomeCoins, rewardCoins } = payload
+  const { welcomeCoins, rewardCoins, career, lastMastery } = payload
   if (!validUser(user) || user.id !== id) throw error(401)
   if (
+    (career !== undefined && (!revision || !isCareer(career))) ||
+    (lastMastery !== undefined && !isMasteryReceipt(lastMastery, career)) ||
     !count(revision) ||
     !count(updatedAt) ||
     updatedAt > 8.64e15 ||
@@ -122,6 +125,8 @@ function snapshot(
     ...handleFields(payload, user),
     ...(ranked && { ranked }),
     ...(online && { online }),
+    ...(career && { career }),
+    ...(lastMastery && { lastMastery }),
     ...(welcomeGranted !== undefined && { welcomeGranted }),
     ...(welcomeCoins !== undefined && { welcomeCoins }),
     ...(rewardCoins !== undefined && { rewardCoins }),
@@ -341,6 +346,11 @@ export class AccountAPI {
       id,
     )
     return { ...snapshot(payload, id, !conflict && baseRevision === 0 ? 'initialize' : undefined), conflict }
+  }
+
+  async claimDaily(user: string, day: number, id: MissionId) {
+    const { payload } = await this.request('/api/rewards/daily', 'POST', { day, id }, user)
+    return snapshot(payload, user, 'claim')
   }
 
   async claim(id: string, claim: Claim) {

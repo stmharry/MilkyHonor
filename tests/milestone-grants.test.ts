@@ -69,6 +69,8 @@ test('only trusted non-AFK results progress once, even after a matching claim or
   const latest = await restart().read(id)
   assert.deepEqual(latest.profile?.owned, ['classic', 'firstLight', 'pondSovereign'])
   assert.deepEqual(Object.keys(latest).sort(), [
+    'career',
+    'lastMastery',
     'lastRanked',
     'online',
     'profile',
@@ -87,7 +89,7 @@ test('Silver and Gold grant on the settlement that crosses the peak and survive 
     assert.equal(result.ranked?.peakStars, stars)
     assert.equal(result.profile?.owned.includes('silverMist'), stars >= 5)
     assert.equal(result.profile?.owned.includes('seasonGlory'), stars >= 10)
-    assert.equal(result.profile?.coins, 480 + stars * 100)
+    assert.equal(result.profile?.coins, 480 + 80 + stars * 100)
   }
   const loss = await store.settle(id, game({ ranked: true, won: false }))
   assert.equal(loss.ranked?.stars, 9)
@@ -265,8 +267,8 @@ test('authenticated unlock rejects forged rewards and charges for an entire lega
     MILKY_HOSTS: host,
   }
   const user = { id, name: 'River', picture: '' }
-  const token = await new Sessions(dir, secret).issue(user)
-  const auth = new Auth(hostPolicy(env), env)
+  const token = await new Sessions(dir, secret, () => now).issue(user)
+  const auth = new Auth(hostPolicy(env), env, fetch, () => now)
   const server = createServer((req, res) => void auth.serve(req, res))
   t.after(() => {
     server.close()
@@ -325,7 +327,7 @@ test('authenticated unlock rejects forged rewards and charges for an entire lega
   const replies = await Promise.all([purchase(), purchase()])
   assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409])
   const paid = await restart().read(id)
-  assert.equal(paid.profile?.coins, 0)
+  assert.equal(paid.profile?.coins, 80) // Only the daily bonus remains.
   assert.deepEqual(paid.profile?.heroes.dog, { ...defaults('dog'), ...outfit })
   for (const reply of replies)
     assert.deepEqual(reply.body, { ...paid, user, handle: null, needsHandle: true })

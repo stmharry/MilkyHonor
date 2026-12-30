@@ -1,6 +1,8 @@
 import { soloAI, saveSoloAI } from './solo-ai.ts'
 import { picker, isPicker } from './fields.ts'
+import { masteryLevel } from '../career.ts'
 import { tx, tr } from '../i18n.ts'
+import { account } from '../meta/account.ts'
 import { draftBans, matchSeats, rankPicks } from '../meta/draft.ts'
 import type { Meta } from '../meta/index.ts'
 import { prefs } from '../prefs.ts'
@@ -20,9 +22,11 @@ import {
 import type { Showcase } from '../view/showcase.ts'
 import { popups, skills } from './dialog.ts'
 import { icon } from './icons.ts'
+import { masteryCrest } from './mastery.ts'
 import { heroGrid, laneFilters, type Filter } from './roster.ts'
 import { lanes, modes, portrait, roles, spells } from './words.ts'
 import './draft.css'
+import './draft-mastery.css'
 
 type Phase = 'ban' | 'pick' | 'ready'
 interface Actions {
@@ -178,6 +182,11 @@ export class Draft {
     this.draw()
   }
 
+  private mastery(hero: HeroId) {
+    const level = masteryLevel(account.career.mastery[hero] ?? 0)
+    return `<span data-draft-mastery="${hero}">${masteryCrest(prefs.lang, level)}</span>`
+  }
+
   private teams() {
     const l = prefs.lang,
       t = this.t,
@@ -188,6 +197,7 @@ export class Draft {
         const p = players.find((p) => p.lane === lane && p.team === team)!
         return `<div class="bp-seat" data-hero="${p.hero}" ${!p.bot ? 'aria-current="true"' : ''}>
           <img alt="" src="${portrait(p.hero)}">
+          ${p.bot ? '' : this.mastery(p.hero)}
           <div><strong>${tr(l, heroes[p.hero].name)}</strong><small>${icon(lane, 16)} ${tr(l, lanes[lane])} · ${p.bot ? 'AI' : t('你', 'You')}</small></div>
           ${icon(p.spell, 24)}
         </div>`
@@ -256,7 +266,7 @@ export class Draft {
       </header>
       <div class="bp-board">${this.board()}</div>
       <aside class="bp-caption" aria-live="polite">
-        <strong>${!this.selected ? t('選擇禁用英雄', 'Choose a ban', '选择禁用英雄') : tr(l, h.name)}</strong>
+        <strong>${phase === 'pick' && this.selected ? this.mastery(id) : ''}${!this.selected ? t('選擇禁用英雄', 'Choose a ban', '选择禁用英雄') : tr(l, h.name)}</strong>
         <small>${this.selected ? tr(l, h.title) + ' · ' + tr(l, roles[h.role]) : tr(l, modes.classic) + ' · ' + t('本機對戰 · 5v5', 'Offline · 5v5', '本机对战 · 5v5')}</small>
       </aside>
       <footer class="bp-bottom">

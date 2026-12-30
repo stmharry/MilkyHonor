@@ -2,6 +2,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, readdir, rename, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import {
+  advanceCareer, claimMission, freshCareer, isCareer, isMasteryReceipt, masteryLevel, rollCareer,
+  type Career, type MasteryLevel, type MasteryReceipt, type MissionId,
+} from '../src/career.ts'
 import { handleKey, parseHandle, type HandleAvailability, type HandleClaim } from '../src/handle.ts'
 import { isPremium, isReward, type Cosmetic } from '../src/meta/cosmetics.ts'
 import { eligibleRewards, entitled, isChange, isOnlineProgress } from '../src/meta/entitlements.ts'
@@ -20,12 +24,15 @@ export interface AccountSnapshot {
   online?: OnlineProgress
   welcomeGranted?: boolean
   lastRanked?: RankedChange
+  career?: Career
+  lastMastery?: MasteryReceipt
 }
 
 interface AccountRecord extends AccountSnapshot {
   profile: Save
   ranked: Ranked
   online: OnlineProgress
+  career: Career
   welcomeGranted: true
   claims: string[]
   received: number[]
@@ -80,6 +87,7 @@ function fresh(): AccountRecord {
     ranked: initialRanked(),
     online: { matches: 0, wins: 0 },
     welcomeGranted: true,
+    career: freshCareer(0),
     claims: [],
     received: [],
     results: [],
@@ -99,6 +107,8 @@ function snapshot(record: AccountRecord): AccountSnapshot {
     welcomeGranted,
     ...(handle && { handle }),
     ...(lastRanked && { lastRanked }),
+    career: record.career,
+    ...(record.lastMastery && { lastMastery: record.lastMastery }),
   }
 }
 
@@ -110,9 +120,9 @@ function grantRewards({ profile, ranked, online }: AccountRecord) {
   return profile.owned.length !== before
 }
 
-function credit(profile: Save, won: boolean) {
+function credit(profile: Save, amount: number) {
   const before = profile.coins
-  profile.coins = Math.min(1_000_000_000, before + (won ? 100 : 50))
+  profile.coins = Math.min(1_000_000_000, before + amount)
   return profile.coins - before
 }
 
@@ -215,12 +225,16 @@ function parse(raw: unknown): AccountRecord {
       'received',
       'results',
       ...(data.online !== undefined ? ['online'] : []),
+      ...(data.career !== undefined ? ['career'] : []),
+      ...(data.lastMastery !== undefined ? ['lastMastery'] : []),
       ...(handle ? ['handle'] : []),
       ...(player ? ['player'] : []),
       ...(lastRanked ? ['lastRanked'] : []),
     ]) ||
     (handle !== undefined && (!handle || parseHandle(handle) !== handle)) ||
     data.welcomeGranted !== true ||
+    (data.career !== undefined && !isCareer(data.career)) ||
+    (data.lastMastery !== undefined && !isMasteryReceipt(data.lastMastery, data.career)) ||
     !validRanked(ranked) ||
     !validLedger(data.claims, claimLimit) ||
     !validLedger(data.results, resultLimit) ||
@@ -237,6 +251,7 @@ function parse(raw: unknown): AccountRecord {
         !HERO_IDS.includes(player.avatar)))
   )
     throw Error('Invalid account snapshot')
+  data.career ??= freshCareer(0)
   if (data.online === undefined) {
     const results = new Set(data.results)
     if (lastRanked?.afk) results.delete(digest(lastRanked.id))
@@ -320,7 +335,15 @@ class DirectoryState {
   // The socket loop never reads files. Keep only the permanent, account-only
   // subset and update it in the same per-file queue as the wallet.
   wardrobe = new Map<string, readonly Cosmetic[]>()
-  indexWardrobe(id: string, profile: Save) {
+  tiers = new Map<string, Partial<Record<HeroId, MasteryLevel>>>()
+  indexPublic(id: string, { profile, career }: AccountRecord) {
+    const levels: Partial<Record<HeroId, MasteryLevel>> = {}
+    for (const hero of HERO_IDS) {
+      const xp = career.mastery[hero]
+      if (xp !== undefined) levels[hero] = masteryLevel(xp)
+    }
+    if (Object.keys(levels).length) this.tiers.set(id, levels)
+    else this.tiers.delete(id)
     const unlocked = profile.owned.filter(isPremium)
     if (unlocked.length) this.wardrobe.set(id, unlocked)
     else this.wardrobe.delete(id)
@@ -391,7 +414,7 @@ export class Accounts {
       const file = this.file(id)
       const record = await serialized(file, async () => {
         const { record } = await load(file)
-        this.state.indexWardrobe(id, record.profile)
+        this.state.indexPublic(id, record)
         return record
       })
       if (!record.handle) continue
@@ -462,6 +485,10 @@ export class Accounts {
     })
   }
 
+  masteryFor(id: string, hero: HeroId): MasteryLevel {
+    return this.state.tiers.get(id)?.[hero] ?? 1
+  }
+
   wardrobeFor(id: string) {
     return this.state.wardrobe.get(id)
   }
@@ -521,8 +548,11 @@ export class Accounts {
       // Repair old peaks inside the same file queue as purchases. Even a
       // replay or conflict must return a durable, fully granted snapshot.
       const granted = grantRewards(record)
-      if (!apply && !granted) return snapshot(record)
+      // Reads project today's empty goals without forcing a profile write
+      // or invalidating an in-flight loadout edit. Earnings persist the day.
       const now = this.now()
+      rollCareer(record.career, now)
+      if (!apply && !granted) return snapshot(record)
       const previous = record.lastRanked?.id
       const previousHandle = record.handle
       const result = apply?.(record, now)
@@ -535,11 +565,13 @@ export class Accounts {
         !uint(record.revision) ||
         !uint(now) ||
         !validRanked(record.ranked) ||
-        !isOnlineProgress(record.online)
+        !isOnlineProgress(record.online) ||
+        !isCareer(record.career) ||
+        (record.lastMastery !== undefined && !isMasteryReceipt(record.lastMastery, record.career))
       )
         throw Error('Invalid account metadata')
       await replace(file, info, record)
-      this.state.indexWardrobe(id, record.profile)
+      this.state.indexPublic(id, record)
       if (record.handle && record.handle !== previousHandle) {
         this.state.pendingRename = { id, handle: record.handle }
         await this.state.finishRename(this.dir)
@@ -609,16 +641,31 @@ export class Accounts {
       record.received = [...recent, now]
       record.claims.push(key)
       if (record.claims.length > claimLimit) record.claims.shift()
-      rewardCoins = credit(record.profile, request.won)
+      rewardCoins = credit(record.profile, request.won ? 100 : 50)
       return 'commit'
     })
     return rewardCoins ? { ...result, rewardCoins } : result
+  }
+
+  async claimDaily(
+    id: string, day: number, mission: MissionId,
+  ): Promise<AccountSnapshot & { rewardCoins?: number }> {
+    let rewardCoins = 0
+    const snapshot = await this.update(id, (record, now) => {
+      const coins = claimMission(record.career, day, mission, now)
+      if (!coins) return
+      rewardCoins = credit(record.profile, coins)
+      return 'commit'
+    })
+    return rewardCoins ? { ...snapshot, rewardCoins } : snapshot
   }
 
   async settle(id: string, outcome: Outcome): Promise<AccountSnapshot> {
     const result = { ...outcome }
     if (
       !matchId(result.id) ||
+      (result.mode !== undefined && !['duel', 'classic', 'aram'].includes(result.mode)) ||
+      [result.takedowns, result.damage, result.towers].some((n) => n !== undefined && !uint(n)) ||
       !HERO_IDS.includes(result.hero) ||
       typeof result.name !== 'string' ||
       [...result.name].length > 24 ||
@@ -632,13 +679,13 @@ export class Accounts {
       result.opponentMmr > 5000
     )
       throw Error('Invalid outcome')
-    return this.update(id, (record) => {
+    return this.update(id, (record, now) => {
       const key = digest(result.id)
       if (record.results.includes(key)) return
       record.results.push(key)
       if (record.results.length > resultLimit) record.results.shift()
       // A claim using a known room ID must never suppress the host's ranked result.
-      if (!record.claims.includes(key)) credit(record.profile, result.won)
+      if (!record.claims.includes(key)) credit(record.profile, result.won ? 100 : 50)
       if (result.ranked) {
         const { ranked, change } = settleRanked(record.ranked, result)
         record.ranked = ranked
@@ -646,6 +693,12 @@ export class Accounts {
         record.player = { name: result.name, avatar: result.hero }
       }
       if (!result.afk) {
+        const gain = advanceCareer(record.career, {
+          ...result, mode: result.mode ?? 'classic', takedowns: result.takedowns ?? 0,
+          damage: result.damage ?? 0, towers: result.towers ?? 0,
+        }, now)
+        gain.firstWin = credit(record.profile, gain.firstWin)
+        record.lastMastery = { id: result.id, ...gain }
         record.online.matches++
         if (result.won) record.online.wins++
         grantRewards(record)

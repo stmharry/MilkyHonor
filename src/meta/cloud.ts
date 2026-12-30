@@ -1,3 +1,4 @@
+import type { Career, MasteryReceipt } from '../career.ts'
 import type { OnlineProgress, Ranked, RankedChange } from '../progression.ts'
 import { entitled } from './entitlements.ts'
 import { mergeSaves, rebaseSave } from './merge.ts'
@@ -19,6 +20,8 @@ export interface CloudSnapshot {
   needsHandle?: boolean
   ranked?: Ranked
   online?: OnlineProgress
+  career?: Career
+  lastMastery?: MasteryReceipt
   welcomeGranted?: boolean
   welcomeCoins?: 300
   rewardCoins?: number

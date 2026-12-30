@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { accountHost } from '../src/account-types.ts'
+import { freshCareer, utcDay } from '../src/career.ts'
+import { guestCareerKey } from '../src/meta/guest-career.ts'
+import { LocalSession } from '../src/sim/game.ts'
 import { AccountAPI } from '../src/meta/account-api.ts'
 import { Profile, SAVE_KEY, type Receipt } from '../src/meta/profile.ts'
 import { reward, Rewards, takeReward } from '../src/meta/rewards.ts'
@@ -461,4 +464,75 @@ test('a previous automatic provider label stays out of offline Home and both pub
   forgetIdentity()
   assert.equal(prefs.name, '')
   assert.equal(localStorage.getItem('honor-of-milky.nickname'), null)
+})
+
+test('guest preview persists through login without seeding account money, stars, missions or XP', async (t) => {
+  const { location, localStorage } = browser(t, 'file:///local/index.html')
+  const now = 21_000 * 86_400_000 + 600_000
+  t.mock.method(Date, 'now', () => now)
+  const day = utcDay(now)
+  const { account } = await import('../src/meta/account.ts')
+  const profile = new Profile()
+  const cloud = { ...structuredClone(profile.save), coins: 480 }
+  account.start(profile)
+  const round = new LocalSession({
+    mode: 'duel', players: [{ hero: 'frog', team: 0, lane: 'mid', spell: 'heal', name: 'Guest' }],
+  })
+  const frame = round.game.world
+  frame.winner = 0
+  frame.time = 100
+  const receipt = profile.finish(frame, round.id, false)!
+  account.afterMatch(receipt, false, frame)
+  account.afterMatch(profile.finish(frame, round.id, false)!, false, frame)
+  assert.equal(receipt.gain?.firstWin, 80)
+  assert.equal(account.career.mastery.frog, 60)
+  assert.equal(profile.save.coins, 360)
+  assert.deepEqual(await Promise.all([account.claimDaily(day, 'play'), account.claimDaily(day, 'play')]), [true, false])
+  assert.equal(profile.save.coins, 380)
+  const stored = localStorage.getItem(guestCareerKey)!
+  assert.deepEqual(JSON.parse(stored), account.career)
+  const host = freshCareer(now)
+  host.mastery.cat = 950
+  host.daily.firstWin = true
+  host.daily.progress.win = 1
+  let revision = 1
+  const requests: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.endsWith('/auth/status')) return Response.json({ enabled: true, user })
+    if (url.endsWith('/auth/logout')) return Response.json({ ok: true })
+    if (init.body && url.endsWith('/api/profile')) {
+      // Existing merge may add local match history but carries no career or wallet bonus.
+      const body = JSON.parse(String(init.body))
+      assert.equal(body.profile.coins, 480)
+      assert.equal(body.profile.stars, 0)
+      assert.equal(body.profile.history[0].reward, 100)
+      assert.doesNotMatch(String(init.body), /career|mastery|firstWin|claimed/)
+      Object.assign(cloud, body.profile)
+      revision++
+    } else if (init.body) requests.push(String(init.body))
+    if (url.endsWith('/api/rewards/daily')) {
+      assert.equal(new Headers(init.headers).get('X-Milky-Account'), user.id)
+      assert.deepEqual(JSON.parse(String(init.body)), { day, id: 'win' })
+      host.daily.claimed.push('win')
+      cloud.coins += 40
+      revision++
+    }
+    return Response.json({ user, profile: cloud, revision, updatedAt: now, ranked, career: host })
+  })
+  location.href = accountHost
+  account.start(profile)
+  await until(() => account.state.phase === 'synced')
+  assert.equal(profile.save.coins, 480)
+  assert.deepEqual(account.career, host)
+  assert.equal(account.ranked?.stars, ranked.stars)
+  assert.deepEqual(requests, [])
+  assert.equal(await account.claimDaily(day, 'win'), true)
+  assert.equal(profile.save.coins, 520)
+  assert.equal(requests.length, 1)
+  assert.deepEqual(account.career.daily.claimed, ['win'])
+  assert.equal(localStorage.getItem(guestCareerKey), stored)
+  await account.signOut()
+  assert.equal(profile.save.coins, 380)
+  assert.deepEqual(account.career, JSON.parse(stored))
+  assert.equal(await account.claimDaily(day, 'play'), false)
 })

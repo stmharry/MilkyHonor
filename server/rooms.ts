@@ -1,3 +1,4 @@
+import type { MasteryLevel } from '../src/career.ts'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { Completion, FoundMatch } from './matched.ts'
 import { isQueueCommand } from '../src/net/queue-types.ts'
@@ -58,7 +59,9 @@ type Seat = {
   stickerReadyAt: number
   queue: Array<{ seq: number; input: Input; interrupt?: Input }>
 }
+type ReadTier = (accountId: string, hero: HeroId) => MasteryLevel
 type Table = {
+  readTier?: ReadTier
   code: string
   resultKey?: string
   readonly creatorIp?: string
@@ -260,6 +263,18 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
 function announce(t: Table, now: number, recipient?: Seat | 'all') {
   if (!t.seats.some((s) => s.key === t.host && s.peer))
     t.host = (t.seats.find((s) => s.peer) ?? t.seats[0]).key
+  // Derive only the chosen hero's tier. In the draft the public pick
+  // can differ from the seat owner's private, pre-draft preference.
+  const tier = (s: Seat, hero: HeroId) => {
+    const owner = t.match || t.game ? s.accountId : s.peer?.accountId
+    return owner ? t.readTier?.(owner, hero) : undefined
+  }
+  const draft = t.game ? undefined : t.draft?.view(now)
+  for (const slot of draft?.slots ?? []) {
+    if (!slot.key || !slot.hero) continue
+    const seat = t.seats.find((s) => s.key === slot.key)
+    if (seat) slot.mastery = tier(seat, slot.hero)
+  }
   const room: Room = {
     code: t.code,
     mode: t.mode,
@@ -270,11 +285,12 @@ function announce(t: Table, now: number, recipient?: Seat | 'all') {
     }),
     round: t.round,
     rules: t.rules,
-    draft: t.game ? undefined : t.draft?.view(now),
+    draft,
     phase: phase(t),
     banned: t.banned,
     members: t.seats.map((s) => ({
       ...s.pick,
+      mastery: tier(s, s.pick.hero),
       key: s.key,
       ready: s.ready,
       pending: !!s.pending || undefined,
@@ -489,6 +505,7 @@ export class Rooms {
     private readonly completed?: Completed,
     private readonly limits: { maxRooms: number; maxPerIp?: number } = { maxRooms: 64 },
     private readonly closed?: (code: string, accountIds: readonly string[]) => void,
+    private readonly readTier?: ReadTier,
   ) {
     this.factory = factory
   }
@@ -574,6 +591,7 @@ export class Rooms {
     const table: Table = {
       code,
       creatorIp,
+      readTier: this.readTier,
       mode: cmd.mode,
       audience: this.audience,
       seats: [],

@@ -39,7 +39,7 @@ function metrics(score: Score, kills: number) {
 
 // Always use the end-of-match scoreboard. The visible world may omit even living opponents.
 export function report(frame: Frame, id: number): Report | undefined {
-  if (frame.winner === null) return
+  if (frame.winner === null || frame.roster.some((u) => u.dummy)) return
   const players: Standing[] = []
   const awards = ratings(frame)
   for (const u of frame.roster) {

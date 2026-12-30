@@ -1,3 +1,4 @@
+import { FIRST_WIN_COINS, freshCareer } from '../src/career.ts'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
@@ -79,7 +80,7 @@ test('a v2.7 cloud account retains its balance and inventory across migration an
   const old = { profile: { ...save(), coins: 140 }, revision: 7, updatedAt: epoch - 5000 }
   writeFileSync(file, JSON.stringify(old), { mode: 0o600 })
   assert.deepEqual(await store.read(id), {
-    ...old, ranked: initialRanked(), online: { matches: 0, wins: 0 }, welcomeGranted: true,
+    ...old, career: freshCareer(epoch), ranked: initialRanked(), online: { matches: 0, wins: 0 }, welcomeGranted: true,
   })
   const paid = await store.unlock(id, 'frog', { skin: 'mint', face: 'shades' }, 7)
   assert.equal(paid.profile?.coins, 0)
@@ -171,6 +172,7 @@ test('claim IDs and rate limits survive restarts and use server receipt time per
   advance(3_600_000 - 12 * 45_000)
   assert.equal((await restart().claim(id, next)).profile?.coins, 1230)
   assert.deepEqual(Object.keys(latest).sort(), [
+    'career',
     'online',
     'profile',
     'ranked',
@@ -203,13 +205,15 @@ test('host results alone update online stats, reconnect state and ladder, with o
   assert.equal(otherAccount.me, undefined)
   assert.deepEqual(await restart().settle(id, result), win)
   assert.deepEqual(await restart().claim(id, { ...claim(), id: result.id }), win)
-  assert.equal(win.profile?.coins, 630)
+  assert.equal(win.profile?.coins, 630 + FIRST_WIN_COINS)
   assert.equal(win.ranked?.stars, 1)
   assert.equal(win.ranked?.protection, 70)
   assert.equal(win.ranked?.activeMatchCode, undefined)
   assert.equal(win.ranked?.cooldownUntil, epoch + 20_000)
   assert.equal(win.lastRanked?.id, result.id)
   assert.deepEqual(Object.keys(win).sort(), [
+    'career',
+    'lastMastery',
     'lastRanked',
     'online',
     'profile',
@@ -222,7 +226,7 @@ test('host results alone update online stats, reconnect state and ladder, with o
   assert.deepEqual(edited.ranked, win.ranked)
   assert.deepEqual(edited.lastRanked, win.lastRanked)
   assert.equal(edited.profile?.stars, 80)
-  assert.equal(edited.profile?.coins, 630)
+  assert.equal(edited.profile?.coins, 630 + FIRST_WIN_COINS)
   const board = await restart().leaderboard(id)
   assert.equal(board.me?.name, 'Green')
   assert.equal(board.me?.avatar, 'frog')
@@ -240,10 +244,10 @@ test('an earlier claim cannot suppress ranked settlement or earn a duplicate roo
   const result = outcome()
   const reward = await store.claim(id, { ...claim(), id: result.id })
   const settled = await store.settle(id, result)
-  assert.equal(settled.profile?.coins, reward.profile?.coins)
+  assert.equal(settled.profile?.coins, reward.profile!.coins + FIRST_WIN_COINS)
   assert.equal(settled.ranked?.wins, 1)
   const direct = await store.settle(other, result)
-  assert.equal(direct.profile?.coins, 580)
+  assert.equal(direct.profile?.coins, 580 + FIRST_WIN_COINS)
   assert.deepEqual(direct.ranked, settled.ranked)
 })
 
@@ -258,7 +262,7 @@ test('full private ledgers roll over under the account file cap and retain the n
   const result = outcome()
   await store.claim(id, request)
   const latest = await store.settle(id, result)
-  assert.equal(latest.profile?.coins, 680)
+  assert.equal(latest.profile?.coins, 680 + FIRST_WIN_COINS)
   assert.deepEqual(await restart().claim(id, request), latest)
   assert.deepEqual(await restart().settle(id, result), latest)
   const bytes = readFileSync(file)

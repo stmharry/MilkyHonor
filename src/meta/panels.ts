@@ -42,6 +42,7 @@ import {
 import type { Standing } from './report.ts'
 import { defaults, presets, Profile, progress, ranks, tier, validBuild } from './profile.ts'
 import type { Match, Receipt } from './profile.ts'
+import { masteryGain } from './mastery-gain.ts'
 import { account } from './account.ts'
 
 export type Tab = 'rank' | 'prep' | 'wardrobe'
@@ -184,7 +185,9 @@ export class Panels {
       const season = () => (this.tab !== 'result' && account.state.user ? account.ranked : undefined)
       const online = () => (this.tab !== 'result' && account.state.user ? account.online : undefined)
       const data = () =>
-        this.tab === 'result' ? this.receipt?.onlineId && account.lastRanked?.id : this.profile.save
+        this.tab === 'result'
+          ? [this.receipt?.onlineId && account.lastRanked?.id, this.receipt?.resultKey && account.lastMastery?.id].join('/')
+          : this.profile.save
       let previousAccess = access()
       let previousData = data()
       let previousSeason = season()
@@ -980,6 +983,8 @@ export class Panels {
   private result(r: Receipt) {
     const { match: m, me } = r
     const { t, w } = this
+    const confirmed = account.lastMastery
+    const gain = r.gain ?? (confirmed && confirmed.id === r.resultKey && confirmed.hero === me.hero ? confirmed : undefined)
     const mode = r.onlineId ? t('排位賽', 'Ranked', '排位赛') : this.mode(m)
     const title = `<div class="summary"><b>${mode}</b>
       <span class="win">${r.kills[me.team]}</span> / <span class="loss">${r.kills[1 - me.team]}</span>
@@ -1032,6 +1037,7 @@ export class Panels {
     return (
       title +
       `<main class="overview scroll" data-scroll>
+      ${gain ? masteryGain(this.language(), gain) : ''}
       <section class="hero-result">
         <b class="verdict${r.won ? '' : ' loss'}">${this.outcome(r.won)}</b>
         ${this.img(me.hero)}

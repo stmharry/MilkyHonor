@@ -161,6 +161,8 @@ export interface Session {
   readonly externalRoom?:boolean
   /** Only an authenticated host can resolve teammate actions for this match. */
   readonly resultKey?:string
+  /** Public crests for the pre-match lineup, indexed by unit ID. */
+  readonly mastery?:ReadonlyMap<number,import('../career.ts').MasteryLevel>
   readonly rttMs?:number
   /** Transport dropped and this seat is waiting for a fresh baseline. */
   readonly reconnecting?:boolean

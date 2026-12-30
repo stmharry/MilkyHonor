@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.15.6 · 2026-12-30
+
+- 伺服器對戰每日首勝自動加送 80 金幣。每日三項任務於 UTC 零時更新，點大廳亮起的設定標記即可領取。
+- 英雄熟練度徽章登上大廳、選角和載入畫面。結算可看升級進度，帳號頁列出最熟練的三位英雄。
+- The first win of each UTC day earns 80 extra coins. Claim three rotating missions in Account. Signed-in awards come from the match host and guest progress stays on this device.
+- Four mastery crests appear on Home, in draft and during loading. Results show XP and promotions. Account lists your top three heroes.
+- 服务器对战每日首胜自动加送 80 金币。每日三项任务于 UTC 零时更新，点大厅亮起的设置标记即可领取。
+- 英雄熟练度徽章登上大厅、选角和加载画面。结算可看升级进度，账号页列出最熟练的三位英雄。
+
 ## 2.15.5 · 2026-12-30
 
 - 「設定 → 操作」可從八張家族貼圖中裝備四張。點笑臉或按住滑選，鍵盤按 T 再按 1–4。

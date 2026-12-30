@@ -1,10 +1,11 @@
+import type {MasteryLevel} from '../career.ts'
 import type {Difficulty,Mode,PickConfig,Session,HeroId,Lang,Look,Rune,Team,Lane} from '../sim/types.ts'
 import type {CheckBuild} from '../build.ts'
 import type {QueueCommand,QueueMode,QueueReply,QueueEntry} from './queue-types.ts'
 export type PartyDifficulty = Difficulty
 export interface PartyRules {difficulty: PartyDifficulty; draft:boolean}
 export type RoomSetup = Pick<PickConfig, 'lane' | 'spell'> & {mode: Mode; difficulty: Difficulty}
-export interface DraftSlot {team:Team; lane:Lane; key?:string; hero?:HeroId}
+export interface DraftSlot {team:Team; lane:Lane; key?:string; hero?:HeroId; mastery?:MasteryLevel}
 export interface DraftState {
   stage:'ban'|'pick'|'locked'; turn:number; team:Team; key?:string; lane?:Lane
   remainingMs:number; slots:DraftSlot[]
@@ -14,7 +15,7 @@ export interface PartyReturn {
   client:RoomClient; url:string; code:string; name:string; mode:Mode
   matched?:{room:Room;key:string;choices?:Pick<QueueEntry,'primary'|'secondary'|'allowBots'>}
 }
-export interface Member extends PickConfig { concealed?:boolean; key:string; connected:boolean; ready:boolean; pending?:boolean }
+export interface Member extends PickConfig { mastery?:MasteryLevel; concealed?:boolean; key:string; connected:boolean; ready:boolean; pending?:boolean }
 // Only the viewer's own team receives these reusable picks. Hands are in LANES order.
 export interface AramView {hands:HeroId[]; bench:HeroId[]; dice:number}
 export interface Room {

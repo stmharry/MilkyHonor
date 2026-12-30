@@ -24,6 +24,7 @@ export class OnlineSession implements Session {
   readonly arena: Arena
   externalRoom = false
   resultKey?: string
+  mastery?: Session['mastery']
   rttMs?: number
   reconnecting = false
   takeParty?: Session['takeParty']

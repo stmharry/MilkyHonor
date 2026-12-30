@@ -45,6 +45,7 @@ export class Client implements RoomClient {
   private offeredRound?:number
   private matchId?:string
   private resultKey?:string
+  private lineup?:Room['members']
 
   constructor(events:RoomEvents, private readonly checkBuild?:CheckBuild) { this.events=events }
 
@@ -175,6 +176,7 @@ export class Client implements RoomClient {
         this.offeredRound=reply.warmup===true ? reply.room.round : undefined
         this.matchId ??= reply.room.matchId
         this.resultKey=reply.room.resultKey
+        this.lineup=!this.session && reply.room.phase==='match' ? reply.room.members : undefined
         if (reply.token) this.seat={code:reply.room.code,token:reply.token}
         const member=Array.isArray(reply.room.members) ? reply.room.members.find(m=>m?.key===reply.key) : undefined
         if (member) this.name=member.name
@@ -211,6 +213,15 @@ export class Client implements RoomClient {
             if (!this.retry) this.send({type:'boost',enabled})
           },receivedAtMs)
           this.session.externalRoom=externalRoom(this.url)
+          if (this.lineup) {
+            const levels=new Map<number,import('../career.ts').MasteryLevel>()
+            for (const u of reply.frame.roster) {
+              const seat=this.lineup.find(m=>m.team===u.team && m.lane===u.lane && m.hero===u.hero)
+              if (seat?.mastery) levels.set(u.id,seat.mastery)
+            }
+            this.session.mastery=levels
+            this.lineup=undefined
+          }
           if (!this.session.externalRoom) this.session.resultKey=this.resultKey
           const round=this.warmup
           if (round && reply.frame.tick===0) this.session.syncOpening(()=>{
@@ -329,6 +340,8 @@ export class Client implements RoomClient {
     this.waiting=false
     this.offeredRound=undefined
     this.matchId=undefined
+    this.lineup=undefined
+    this.resultKey=undefined
     this.resuming=false
     this.party=undefined
     this.name=''

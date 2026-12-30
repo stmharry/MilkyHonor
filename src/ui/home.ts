@@ -15,6 +15,8 @@ import {
   type PlayMode,
 } from './battlefields.ts'
 import { bindHeroCarousel, heroCarousel } from './hero-carousel.ts'
+import { dailyMissions, masteryLevel } from '../career.ts'
+import { masteryCrest } from './mastery.ts'
 import { watchRankedQueue } from './prestige/queue.ts'
 import { observeRooms } from './lobby/discovery.ts'
 import { saveSoloAI } from './solo-ai.ts'
@@ -46,6 +48,7 @@ import { skills } from './dialog.ts'
 import { settings, type SettingsTab } from './settings.ts'
 import './home.css'
 import './portrait-home.css'
+import './home-mastery.css'
 import { installBanner, installSettings, startInstall } from './install.ts'
 
 const flower = `<svg class="flower" viewBox="-50 -50 100 100" fill="currentColor" aria-hidden="true">
@@ -435,7 +438,10 @@ export class Home {
     this.host.dataset.hero = id
     host.innerHTML = `
         <div class="hero-label" aria-live="polite" aria-atomic="true">
-          <h2 title="${tr(l, h.title)}">${tr(l, h.name)}</h2>
+          <div class="home-hero-title">
+            <h2 title="${tr(l, h.title)}">${tr(l, h.name)}</h2>
+            <span data-home-mastery></span>
+          </div>
           <div class="hero-role">${icon(h.lanes[0], 18)}${tr(l, roles[h.role])}<span> · ${tr(l, lanes[h.lanes[0]])}</span></div>
         </div>
         <button class="gallery" data-act="roster" title="${all}" aria-label="${all}" aria-haspopup="dialog">
@@ -449,9 +455,17 @@ export class Home {
             )
             .join('')}
         </button></div>`
+    this.paintMastery(id)
     this.showModel(id, direction)
     if (focus?.act)
       host.querySelector<HTMLElement>(`[data-act="${focus.act}"]`)?.focus({ preventScroll: true })
+  }
+
+  private paintMastery(id: HeroId) {
+    const slot = this.host.querySelector<HTMLElement>('[data-home-mastery]')!
+    const level = masteryLevel(account.career.mastery[id] ?? 0)
+    if (slot.firstElementChild?.getAttribute('data-mastery-level') !== String(level))
+      slot.innerHTML = masteryCrest(prefs.lang, level)
   }
 
   private showModel(hero: HeroId, direction = 0) {
@@ -564,6 +578,17 @@ export class Home {
         ? [label, state.handle || user.name, status(lang, state)].filter(Boolean).join(' · ')
         : label
       button.setAttribute('aria-label', button.title)
+      const { daily } = account.career
+      const ready = dailyMissions(daily.day).some(
+        ({ id, target }) => !daily.claimed.includes(id) && (daily.progress[id] ?? 0) >= target,
+      )
+      button.toggleAttribute('data-daily-ready', ready)
+      if (ready)
+        button.setAttribute(
+          'aria-description',
+          tx(lang, '每日任務獎勵可領取', 'Daily mission reward available', '每日任务奖励可领取'),
+        )
+      else button.removeAttribute('aria-description')
       if (!user) this.welcomed = undefined
       else if (state.needsHandle) queueMicrotask(welcome)
       const { coins } = this.profile
@@ -582,7 +607,9 @@ export class Home {
         rank = next
         this.paintRank(ranked, rank)
       }
-      this.showModel((this.host.dataset.hero as HeroId) ?? prefs.hero)
+      const hero = (this.host.dataset.hero as HeroId) ?? prefs.hero
+      this.paintMastery(hero)
+      this.showModel(hero)
     })
     this.stopAccount = () => {
       document.removeEventListener('close', welcome, true)

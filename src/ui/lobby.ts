@@ -1,5 +1,6 @@
 import { renderSVG } from 'uqr'
 import { discoverLan } from './lobby/discovery.ts'
+import { masteryLevel } from '../career.ts'
 import { tr, tx } from '../i18n.ts'
 import { account } from '../meta/account.ts'
 import { lookNames } from '../meta/cosmetics.ts'
@@ -14,6 +15,7 @@ import type { HeroId, Lane, Look, Mode, PickConfig, Team } from '../sim/types.ts
 import { skills } from './dialog.ts'
 import { openHandleWelcome } from './handle.ts'
 import { icon } from './icons.ts'
+import { masteryCrest, masteryTitle } from './mastery.ts'
 import { isPicker, picker } from './fields.ts'
 import { difficultyBonus, difficultyDetails, modes, roles } from './words.ts'
 import {
@@ -35,6 +37,7 @@ import './lobby/party.css'
 import './lobby/aram.css'
 import './lobby/matched.css'
 import './prestige/rooms.css'
+import './draft-mastery.css'
 
 type Connection = Parameters<RoomEvents['status']>[0]
 type Request = 'create' | 'join'
@@ -859,11 +862,31 @@ export class Lobby {
     return el('div', 'ml-party', el('div', 'ml-summary', round, bonus), bar)
   }
 
-  private seatPortrait(member: Member) {
-    const pieces = el('span', 'ml-pieces')
-    pieces.setAttribute('aria-hidden', 'true')
-    pieces.innerHTML = lookItems(member).map(cosmeticIcon).join('')
-    return el('span', 'ml-avatar', this.portrait(member.hero), pieces)
+  private mastery(hero: HeroId, mine: boolean, verified?: Member['mastery']) {
+    // Custom hosts can send invalid values. Only index artwork with a known tier.
+    const tier = verified === 1 || verified === 2 || verified === 3 || verified === 4 ? verified : undefined
+    const level = mine && (!account.state.user || !tier)
+      ? masteryLevel(account.career.mastery[hero] ?? 0)
+      : tier ?? 1
+    const badge = el('span', '')
+    badge.dataset.draftMastery = hero
+    badge.title = masteryTitle(this.options.lang, level)
+    badge.innerHTML = masteryCrest(this.options.lang, level)
+    return badge
+  }
+
+  private seatPortrait(hero: HeroId, badge?: HTMLElement, outfit?: Member) {
+    const portrait = this.portrait(hero)
+    if (!badge && !outfit) return portrait
+    const avatar = el('span', 'ml-avatar', portrait)
+    if (badge) avatar.append(badge)
+    if (outfit) {
+      const pieces = el('span', 'ml-pieces')
+      pieces.setAttribute('aria-hidden', 'true')
+      pieces.innerHTML = lookItems(outfit).map(cosmeticIcon).join('')
+      avatar.append(pieces)
+    }
+    return avatar
   }
 
   private team(room: Room, me: Member, team: Team) {
@@ -883,7 +906,10 @@ export class Lobby {
       const draft = room.draft
       const slot = draft?.slots.find((s) => s.team === team && s.lane === lane)
       const hand = team === me.team ? room.aram?.hands[index] : undefined
-      const hero = aram ? hand : draft ? slot?.hero : member?.hero
+      // The public slot replaces the pre-draft preference, even when its owner
+      // remains concealed. An empty slot must never fall back to the member.
+      const pick = draft ? slot : member?.concealed ? undefined : member
+      const hero = aram ? hand : pick?.hero
       const active = draft && draft.stage !== 'locked' && !!member && draft.key === member.key
       const isHost = member?.key === room.host
       const position = aram ? t('seat') + ' ' + (index + 1) : t(lane)
@@ -899,8 +925,13 @@ export class Lobby {
       // During a timed draft the member still holds their pre-draft preference until lock.
       const outfit = member && !member.concealed && hero === member.hero &&
         (!draft || draft.stage === 'locked') && !sameLook(member, {}) ? member : undefined
-      const body = [outfit ? this.seatPortrait(outfit) : hero ? this.portrait(hero) : glyph(placeholder), seat]
+      const badge = hero && member && !member.bot && pick?.hero === hero && pick.key === member.key && (member === me || pick.mastery)
+        ? this.mastery(hero, member === me, pick.mastery)
+        : undefined
+      const face = hero ? this.seatPortrait(hero, badge, outfit) : glyph(placeholder)
+      const body = [face, seat]
       if (hero) title.push(tr(this.options.lang, heroes[hero].name))
+      if (badge) title.push(badge.title)
       if (member) {
         if (member === me) title.push(t('you'))
         if (member.pending || !member.connected) {
@@ -993,6 +1024,7 @@ export class Lobby {
     const prep = this.prep(room, me)
     prep.dataset.aramPrep = ''
     const card = el('div', 'ml-aram-card', this.portrait(me.hero), identity, skill, prep)
+    card.append(this.mastery(me.hero, true, me.mastery))
     this.addLook(card, room, me)
     card.dataset.aramHero = me.hero
 
@@ -1103,6 +1135,7 @@ export class Lobby {
         ? taken || (!banned && room.banned.length >= max)
         : banned || (taken && !selected)
       if (banned || taken) b.append(glyph(banned ? 'lock' : selected ? 'check' : 'room'))
+      if (selected && !this.banning) b.append(this.mastery(id, true, me.mastery))
       roster.append(b)
     }
 
@@ -1186,6 +1219,7 @@ export class Lobby {
       const label = id ? tr(lang, heroes[id].name) : ''
       name.textContent = label || this.t(draft.key !== me.key ? 'draft' : ban ? 'chooseBan' : 'choosePick')
       role.textContent = id ? tr(lang, roles[heroes[id].role]) : ''
+      if (id && !ban) role.append(this.mastery(id, true, id === me.hero ? me.mastery : undefined))
       confirm.textContent = confirm.title = id ? action + ' · ' + label : action
       confirm.setAttribute('aria-label', confirm.title)
       confirm.disabled = !enabled

@@ -123,7 +123,7 @@ try {
         )
       }
       const guest = await p.evaluate((key) => JSON.parse(localStorage.getItem(key)), SAVE_KEY)
-      assert.equal(guest.coins, 180)
+      assert.equal(guest.coins, 260) // First win stays in the guest wallet.
       assert.equal(guest.history.length, 1)
       await Promise.all([p.waitForResponse(site + 'api/rewards/claim'), button.tap()])
       await ready(p)
@@ -133,7 +133,7 @@ try {
       await p.waitForFunction(() => document.querySelector('#menu .funds')?.textContent.trim() === '580')
       assert.equal(claimed, 1)
       assert.equal((await accounts.read(user.id)).profile.coins, 580)
-      assert.equal(await p.evaluate((key) => JSON.parse(localStorage.getItem(key)).coins, SAVE_KEY), 180)
+      assert.equal(await p.evaluate((key) => JSON.parse(localStorage.getItem(key)).coins, SAVE_KEY), 260)
       await context.close()
     },
     [852, 393],

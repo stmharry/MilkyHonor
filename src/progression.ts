@@ -54,6 +54,10 @@ export interface Claim {
 
 /** Internal host result. No route accepts these fields from a player. */
 export interface Outcome {
+  mode?: Mode
+  takedowns?: number
+  damage?: number
+  towers?: number
   id: string
   won: boolean
   hero: HeroId
