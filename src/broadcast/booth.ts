@@ -1,5 +1,6 @@
 import type { Lang } from '../sim/types.ts'
 import { reaction, reply, type Beat } from './copy/booth.ts'
+import { featureTake, soloTake, styleReply } from './copy/choreography.ts'
 import { Rotation } from './rotation.ts'
 import type { BoothStyle, Callout, Mood, Speaker } from './types.ts'
 
@@ -34,10 +35,10 @@ const peaks = new Set<Beat>(['ace', 'base', 'steal', 'comeback', 'end'])
 const other = (role: Speaker) => (role === 'lead' ? 'cohost' : 'lead')
 
 // Only shorten a take at an authored boundary. A name can contain punctuation.
-function separate(text: string, aside: string) {
+function separate(text: string, aside: string, allowPrefix = true) {
   if (aside && text.length > aside.length) {
     if (text.endsWith(aside)) return text.slice(0, -aside.length).trimEnd()
-    if (text.startsWith(aside)) return text.slice(aside.length).trimStart()
+    if (allowPrefix && text.startsWith(aside)) return text.slice(aside.length).trimStart()
   }
 }
 
@@ -97,11 +98,14 @@ export class Booth {
       this.cooling = false
     }
     const excited = mood === 'hype' || mood === 'shock'
-    const measured = (text: string) => text.replace(/[!！]+/g, this.lang === 'en' ? '.' : '。')
+    const stop = this.lang === 'en' ? '.' : '。'
+    const measured = (text: string) => text.replace(/[!！]+/g, stop)
     const full = call.spoken ?? call.body
-    const plain = measured(full)
+    // Headlines measures its own asides. Preserve punctuation in the names,
+    // even if a short kill omitted an aside that resembles the player’s name.
+    const plain = kill || beat === 'hats' || beat === 'steal' ? full : measured(full)
     const tail = measured(aside)
-    const fact = separate(plain, tail)
+    const fact = separate(plain, tail, !kill)
     call.mood = mood
     call.spoken = excited ? full : plain
     if (peak) call.peak = true
@@ -119,12 +123,24 @@ export class Booth {
     if (pair) this.host = partner
     else this.solo = partner
     this.balance = Math.min(6, this.balance + (pair ? -1 : 1))
-    call.turns = [{ speaker, mood, text: (pair || rapid) && fact ? fact : call.spoken }]
+    // A feature replaces the aside, never the credit. FieldInsights promotes
+    // double-digit hat stacks to priority one, including the visible cap note.
+    let take
+    if (!rapid && beat && (beat !== 'hats' || call.priority > 0)) {
+      let credit = fact ?? call.spoken
+      if (beat === 'steal' && !excited) credit = credit.replace(/[!！]+$/, stop)
+      take = featureTake(this.lang, this.rotation, beat, { text: credit, mood })
+    }
+    if (!take && !pair && !rapid && !cooling && !excited && fact)
+      take = soloTake(this.lang, style, { text: fact, mood }, tail, !plain.endsWith(tail))
+    if (take) call.spoken = take.text
+    const text = (pair || rapid) && fact ? fact : call.spoken
+    call.turns = [{ speaker, mood, ...(take ?? { text }) }]
     if (!pair) return
     const index = beat ? (this.counters.get(beat) ?? (this.seed ^ call.id) >>> 0) : 0
     if (beat) this.counters.set(beat, index + 1)
     const next = beat
-      ? reply(this.lang, style, beat, index)
+      ? (styleReply(this.lang, style, beat, index) ?? reply(this.lang, style, beat, index))
       : { text: tail, mood: this.rotation.pick(delivery[style]) }
     call.turns.push({ speaker: partner, ...next })
     if (beat && !cooling && time - this.reactionAt >= 16 && (excited || beat === 'hats')) {
