@@ -463,7 +463,7 @@ export class Lobby {
           this.render()
           client.rematch(events)
         }
-      } else client.connect(url)
+      } else client.connect(url, request === 'create' ? 'create' : { room: this.code })
     } catch {
       failed('offline')
     }

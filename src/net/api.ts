@@ -35,8 +35,9 @@ export interface RoomEvents {
   play(session:Session):void
   error(code:string):void
 }
+export type RoomRoute = 'create' | 'queue' | {room:string}
 export interface RoomClient {
-  connect(url:string):void
+  connect(url:string,route?:RoomRoute):void
   queue?(command:QueueCommand):void
   adopt?(events:RoomEvents,room:Room,key:string):void
   create(mode:Mode,pick:PickConfig,difficulty?:Difficulty):void

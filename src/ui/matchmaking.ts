@@ -193,7 +193,7 @@ export class Matchmaking {
     this.unwatch = account.subscribe((state) => {
       if (state.user?.id !== user || state.phase === 'signing-in') this.stop()
     })
-    client.connect(this.url)
+    client.connect(this.url, 'queue')
   }
 
   private receive(message: QueueReply) {

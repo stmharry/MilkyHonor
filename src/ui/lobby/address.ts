@@ -1,4 +1,6 @@
+import { stagingHost } from '../../account-types.ts'
 import type { Channel } from '../../broadcast/types.ts'
+import type { RoomRoute } from '../../net/api.ts'
 
 export function isPages(page: URL) {
   return (
@@ -10,6 +12,16 @@ export function isPages(page: URL) {
 
 export function roomCode(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}$/.test(value)
+}
+
+const stagingSocket = stagingHost.replace(/^https:/, 'wss:') + '/ws'
+
+/** Add only public routing hints at upgrade time. Account and speech use the base address. */
+export function routedSocket(socket: string, route?: RoomRoute) {
+  if (socket !== stagingSocket || !route) return socket
+  if (route === 'create' || route === 'queue') return socket + '?' + route + '=1'
+  if (!roomCode(route.room)) throw Error('Invalid room')
+  return socket + '?room=' + route.room
 }
 
 /** TV only. An invalid explicit destination leaves the confirmation field blank. */

@@ -4,7 +4,7 @@ import type { CheckBuild } from '../build.ts'
 import type { Room } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
 import type { Frame } from '../sim/types.ts'
-import { roomCode } from '../ui/lobby/address.ts'
+import { roomCode, routedSocket } from '../ui/lobby/address.ts'
 
 export interface WatchEvents {
   checkBuild?: CheckBuild
@@ -39,7 +39,7 @@ export class Watch {
     this.events.status(this.failures ? 'retrying' : 'connecting')
     let ws: WebSocket
     try {
-      ws = new WebSocket(this.url)
+      ws = new WebSocket(routedSocket(this.url, this.pin ? { room: this.pin } : undefined))
     } catch {
       this.events.error('offline')
       return

@@ -1,7 +1,8 @@
 import {externalRoom, roomTicket} from './room-auth.ts'
+import {routedSocket} from '../ui/lobby/address.ts'
 import type {HeroId, Mode, PickConfig} from '../sim/types.ts'
 import type {CheckBuild} from '../build.ts'
-import type {PartyRules, Room, RoomClient, RoomEvents} from './api.ts'
+import type {PartyRules, Room, RoomClient, RoomEvents, RoomRoute} from './api.ts'
 import type {QueueCommand} from './queue-types.ts'
 import {encodeCommand, decodeReply, type Command, type Reply} from './protocol.ts'
 import {watchForeground} from './foreground.ts'
@@ -56,30 +57,35 @@ export class Client implements RoomClient {
   // The lobby can adopt the socket during the very room event that offers warmup.
   private get warmup() { return this.events.waitForScene ? this.offeredRound : undefined }
 
-  connect(url:string) {
+  connect(url:string,route?:RoomRoute) {
     if (this.disposed) return
     this.shutdown()
     this.url=address(url)
     this.events.status('connecting')
-    this.open()
+    this.open(route)
   }
 
-  private open() {
+  private open(route?:RoomRoute) {
     if (this.disposed) return
     const generation=++this.connection
     const ticket=roomTicket(this.url)
-    if (!ticket) return this.connectSocket()
+    if (!ticket) return this.connectSocket(route)
     void ticket.then(protocols=>{
-      if (this.connection===generation && !this.disposed) this.connectSocket(protocols)
+      if (this.connection===generation && !this.disposed) this.connectSocket(route,protocols)
     },()=>{
       if (this.connection===generation) this.lost()
     })
   }
 
-  private connectSocket(protocols?:string[]) {
+  private connectSocket(route?:RoomRoute,protocols?:string[]) {
     let ws:WebSocket
-    try { ws=protocols ? new WebSocket(this.url,protocols) : new WebSocket(this.url) }
+    let target:string
+    try {
+      target=routedSocket(this.url,this.seat ? {room:this.seat.code} : route)
+      ws=protocols ? new WebSocket(target,protocols) : new WebSocket(target)
+    }
     catch { this.lost(); return }
+    const queueSocket=route==='queue' && target!==this.url
     this.socket=ws
     ws.binaryType='arraybuffer'
     const stalled=()=>{
@@ -126,6 +132,19 @@ export class Client implements RoomClient {
       try { reply=decodeReply(e.data) }
       catch { ws.close(4002); return }
       this.foreground?.received(reply)
+      if (queueSocket && reply.type==='room') {
+        // The queue peer only delivers a seat. Adopt the fresh room and its
+        // opening frame together on the direct socket, without leaving the seat.
+        if (!this.waiting || reply.token===undefined) return
+        if (!reply.room.queue || typeof reply.token!=='string' || !/^[\w-]{32}$/.test(reply.token)) {
+          ws.close(4002)
+          return
+        }
+        this.seat={code:reply.room.code,token:reply.token}
+        this.stopSocket()
+        this.open()
+        return
+      }
       this.receive(reply,receivedAtMs)
     }
     ws.onclose=e=>{
@@ -303,6 +322,8 @@ export class Client implements RoomClient {
   }
 
   queue(command:QueueCommand) {
+    // A retry can reopen the direct socket before matchmaking hands it to the lobby.
+    if (this.seat) return
     this.waiting=true
     this.send(command)
   }
@@ -381,6 +402,7 @@ export class Client implements RoomClient {
     this.foreground?.cancel()
     if (this.seat || this.waiting) this.send({type:'leave'})
     this.stopPing()
+    if (this.retry || (this.seat && this.waiting)) this.stopSocket()
     this.waiting=false
     this.offeredRound=undefined
     this.matchId=undefined
@@ -394,7 +416,6 @@ export class Client implements RoomClient {
     this.seat=undefined
     this.session?.detach()
     this.session=undefined
-    if (this.retry) this.stopSocket()
     this.retry=0
   }
 
