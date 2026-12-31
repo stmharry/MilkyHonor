@@ -1,5 +1,5 @@
-// Cat has one continuous skin from the chin to the hindquarters. Lay each
-// lock along a curved section of that skin, with a small tuck below its lip.
+// Keep the coat close to the loaf. Longer strokes curl around the back,
+// with shorter ones just under the cheeks and along the tail.
 const { abs, exp, hypot, sign } = Math
 const bell = (t) => exp(-t * t)
 function fade(a, b, x) {
@@ -11,17 +11,17 @@ function lock(t) {
 }
 
 function point({ x, y, z, nx, ny, nz }) {
-  // Undo the ear's lean and taper so the roll follows the peach inlay.
-  const up = (y - 1.605) / (0.212 + 0.066 * (y - 1.605))
-  const side = (abs(x) - 0.538 - 0.091 * up) / (0.221 * (1 - 0.61 * up))
-  const depth = z + 0.052 * up + 0.046 * side
+  // Invert the tapered ear so the rolled edge follows the honey cup.
+  const up = (y - 1.568) / 0.214
+  const side = (abs(x) - 0.344 - 0.061 * up) / (0.152 * (1 - 0.78 * up))
+  const depth = z + 0.058 * up + 0.035 * side
   const radius = hypot(up, side)
-  const roll = 0.009 * bell((radius - 0.83) / 0.19) - 0.012 * bell(radius / 0.55)
-  const tuck = 0.009 * bell((side + 0.4 - 0.24 * up) / 0.29) * bell((up + 0.28) / 0.51)
+  const roll = 0.007 * bell((radius - 0.81) / 0.17) - 0.009 * bell(radius / 0.47)
+  const tuck = 0.006 * bell((side + 0.4 - 0.23 * up) / 0.25) * bell((up + 0.22) / 0.46)
   const d =
-    fade(0.33, 0.45, depth) * (roll + tuck) + 0.011 * fade(0.35, 0.21, depth) * bell((side - 0.33 * up) / 0.41)
-  const tip = fade(0.28, 1, up)
-  return [nx * d + sign(x) * 0.012 * tip, ny * d + 0.022 * tip, nz * d - 0.017 * tip]
+    fade(0.41, 0.5, depth) * (roll + tuck) + 0.008 * fade(0.4, 0.31, depth) * bell((side - 0.3 * up) / 0.43)
+  const tip = fade(0.38, 1, up)
+  return [nx * d + sign(x) * 0.003 * tip, ny * d + 0.006 * tip, nz * d - 0.006 * tip]
 }
 
 function brush({ x, y, z, nx, ny, nz }) {
@@ -39,16 +39,15 @@ function brush({ x, y, z, nx, ny, nz }) {
 }
 
 function paw(x, y, z, front) {
-  // Reinforce the two original scallops. Stop before the body takes the
-  // weight of the shoulder so the same field crosses the joint transition.
-  const u = x - (front ? 0.488 : 0.539)
+  // The dips between the pads run back across the top of the foot,
+  // disappearing before the rolled wrist. Leave the sole level.
+  const u = x - (front ? 0.444 : 0.516)
   const toe =
-    fade(0.012, 0.087, y) * fade(0.32, 0.18, y) * (front ? fade(0.99, 1.11, z) : fade(-0.46, -0.355, z))
+    fade(0.01, 0.06, y) * fade(0.192, 0.139, y) * (front ? fade(0.85, 0.959, z) : fade(-0.48, -0.4, z))
   const pad =
-    0.011 * bell(u / 0.063) + 0.008 * bell((abs(u) - 0.148) / 0.058) - 0.006 * bell((abs(u) - 0.078) / 0.031)
-  const wrist = 0.012 * lock((y - 0.333 + 0.14 * u) / 0.089) * fade(-0.07, 0.17, u)
-  const cushion = 0.007 * fade(0.012, 0.108, y) * bell((y - 0.157) / 0.117) * fade(0.044, 0.212, abs(u))
-  return toe * pad + cushion + wrist * fade(0.51, 0.405, y)
+    0.01 * bell(u / 0.053) + 0.009 * bell((abs(u) - 0.127) / 0.046) - 0.008 * bell((abs(u) - 0.067) / 0.027)
+  const cushion = 0.006 * fade(0.01, 0.078, y) * bell((y - 0.115) / 0.087) * fade(0.045, 0.179, abs(u))
+  return toe * pad + cushion
 }
 
 export function relief(p) {
@@ -59,36 +58,33 @@ export function relief(p) {
   if (bone === 'balance' || bone === 'plume') return brush(p)
   if (bone.startsWith('hand.') || bone.startsWith('boot.')) return paw(x, y, z, z > 0)
 
-  // Three swept cheek tufts, longest at eye level. Leave a broad clear
-  // island around the gaze and the straight mouth, even at full blink.
-  const sweep = y - 0.19 * z + 0.14 * z * z
+  // Sweep two soft ridges around the cheek. Stop before the bead and
+  // keep the tiny mouth clear as the head rolls onto either shoulder.
+  const sweep = y - 0.18 * z + 0.14 * z * z
   const cheek =
-    fade(0.53, 0.79, x) *
-    bell((z - 0.235) / 0.448) *
-    (0.022 * lock((sweep - 1.216) / 0.092) +
-      0.031 * lock((sweep - 1.021) / 0.105) +
-      0.02 * lock((sweep - 0.817) / 0.101))
+    fade(0.371, 0.508, x) *
+    bell((z - 0.386) / 0.309) *
+    (0.014 * lock((sweep - 1.231) / 0.086) + 0.012 * lock((sweep - 1.107) / 0.075))
   const bib =
-    fade(0.714, 0.925, z) *
-    fade(1.106, 0.984, y) *
-    (0.019 * lock((y - 0.77 - 0.56 * x * x) / 0.112) + 0.013 * lock((y - 0.565 - 0.73 * x * x) / 0.105)) *
-    bell(x / 0.52)
+    fade(0.683, 0.853, z) *
+    fade(0.984, 0.863, y) *
+    (0.011 * lock((y - 0.681 - 0.48 * x * x) / 0.133) + 0.008 * lock((y - 0.499 - 0.51 * x * x) / 0.118)) *
+    bell(x / 0.504)
   const crown =
-    fade(1.495, 1.68, y) *
-    bell((z - 0.272) / 0.233) *
-    (0.017 * lock((p.x + 0.085 - 0.38 * (z - 0.3)) / 0.125) +
-      0.011 * bell((p.x - 0.157 - 0.31 * (z - 0.3)) / 0.103))
+    fade(1.473, 1.614, y) *
+    bell((z - 0.418) / 0.215) *
+    (0.009 * lock((p.x + 0.072 - 0.38 * (z - 0.44)) / 0.105) +
+      0.006 * bell((p.x - 0.121 - 0.31 * (z - 0.44)) / 0.087))
 
-  // A high scapula behind each front paw, then the lower round haunch.
   const shoulder =
-    fade(0.67, 0.871, x) *
-    bell((y - 0.637) / 0.317) *
-    (0.023 * lock((z - 0.429 + 0.45 * (y - 0.6)) / 0.205) + 0.018 * bell((z + 0.562) / 0.327))
+    fade(0.523, 0.776, x) *
+    bell((y - 0.502) / 0.278) *
+    (0.014 * lock((z - 0.334 + 0.36 * (y - 0.5)) / 0.211) + 0.012 * bell((z + 0.495) / 0.321))
   const mantle =
-    fade(0.02, -0.62, z) *
-    fade(0.32, 0.69, y) *
-    (0.018 * lock((y - 0.906 - 0.47 * x * x) / 0.144) +
-      0.014 * lock((y - 0.674 - 0.41 * x * x) / 0.128) +
-      0.011 * bell((x - 0.21) / 0.167) * bell((y - 1.15) / 0.356))
+    fade(0.02, -0.58, z) *
+    fade(0.26, 0.58, y) *
+    (0.012 * lock((y - 0.829 - 0.43 * x * x) / 0.158) +
+      0.009 * lock((y - 0.58 - 0.39 * x * x) / 0.149) +
+      0.008 * bell((x - 0.19) / 0.161) * bell((y - 1.06) / 0.301))
   return cheek + bib + crown + shoulder + mantle
 }
