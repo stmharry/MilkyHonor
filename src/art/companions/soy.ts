@@ -1,83 +1,161 @@
+import { Color, Object3D, Quaternion } from 'three'
 import type { Actor } from '../contracts.ts'
 import { smooth } from '../math.ts'
 import { Rig, sides, wash } from './rig.ts'
 import { soyHead } from './soy-head.ts'
+import { applyTurns, Turn } from './turns.ts'
 
-const { cos, max, sin } = Math
-const honey=0xeda51e, gold=0xffd342, light=0xffdc61
-const hip=.531, stance=.176
+const { PI, cos, max, sin } = Math
+const butter=0xf4e48e, light=0xf9eeaa
+const hip=.531, depth=.855, gripY=.631, milkY=.804
 
 function body(r:Rig) {
-  // Run the topology from the middle of the belly to the middle of the
-  // back. Two close rings paint the bib directly onto the pear, even in
-  // the packed battle mesh. The neck disappears into the underside of the jaw.
-  const yellow=wash(honey,light,.17,.786), cream=wash(0xffebba,0xfff8dd,.246,.611)
-  const angles=[0,.173,.337,.506,.657,.765,.81,.848,.89,1.01,1.16,1.34,
-    1.52,1.68,1.85,2.02,2.19,2.36,2.53,2.7,2.86,3.01,Math.PI]
-  r.rings(angles.length-1,36,(v,_,a)=>{
-    const t=angles[Math.round(v*(angles.length-1))]
-    const h=-sin(t)*sin(a), shoulder=1+.12*smooth(.57,.86,h)
-    return [.377*sin(t)*cos(a)*(1-.21*h)*shoulder, .562+.417*h, .016+.349*cos(t)*(1-.16*h)*shoulder]
-  },(x,y,_z,v)=>yellow(x,y).lerp(cream(x,y),smooth(8,6,v*(angles.length-1))),
-  {rows:[0,2,4,6,8,10,12,14,16,18,20,22]})
-  r.lathe([[.87,.224,.211,.016],[.924,.172,.163,.014],[.98,.13,.127,.012],
-    [1.029,.122,.122,.012],[1.125,.155,.15,.012]],yellow,20,2,{rows:4})
+  // Carry the weight low and a little forward, with a short neck tucked
+  // inside the chin. The legs share the hip above the instep.
+  const torso=r.bind!(0,0)[0]
+  r.lathe([[.17,.001],[.195,.226,.204,.019],[.258,.363,.322,.028],
+    [.358,.428,.382,.034],[.475,.448,.401,.034],[.603,.438,.392,.029],
+    [.746,.401,.355,.013],[.858,.343,.304],[.936,.267,.246],
+    [.996,.178,.17],[1.091,.146,.143],[1.147,.001]],
+    wash(butter,light,.228,.641),24,2,{rows:11})
+
+  return sides.map(s=>{
+    const x=s*.193
+    const leg=r.joint('leg.'+s,[x,.12,0],r.body.parent!)
+    const foot=r.bind!(0,0)[0]
+    r.bind=y=>[foot,torso,smooth(.132,.43,y)]
+    r.lathe([[0,.002,.002,.06,x],[.008,.098,.129,.066,x],
+      [.026,.13,.173,.07,x],[.06,.149,.199,.074,x],[.111,.157,.21,.071,x],
+      [.162,.154,.19,.053,x],[.242,.156,.163,.008,x],
+      [.339,.169,.166,-.005,x],[.447,.109,.094,0,x],[.478,.002,.002,0,x]],
+      wash(butter,light,.028,.464),16,1)
+    return leg
+  })
 }
 
-function foot(r:Rig,s:number) {
-  r.at(r.body)
-  const torso=r.bind!(0,0)[0], x=s*stance
-  const leg=r.joint('leg.'+s,[x,.12,0],r.body.parent!)
-  const sole=r.bind!(0,0)[0]
-  // Keep the little flat soles planted while the hips rock above them.
-  r.bind=y=>[sole,torso,smooth(.133,.412,y)]
-  r.lathe([[0,.001,.001,.066,x],[.005,.1,.142,.066,x],
-    [.018,.127,.186,.068,x],[.047,.136,.202,.071,x],
-    [.083,.134,.194,.065,x],[.124,.128,.159,.041,x],
-    [.169,.13,.137,.01,x],[.246,.143,.148,0,x],
-    [.327,.152,.151,-.005,x],[.397,.113,.098,0,x],[.426,.002,.002,0,x]],
-    wash(0xe9a122,gold,.01,.33),16,2,{rows:[0,2,4,6,9,12,15,18,20]})
-  return r.turn(leg)
+function basin(r:Rig) {
+  const bowl=r.joint('bowl',[0,gripY,depth],r.body)
+  // Spin the raised foot, convex wall, rolled lip and inner return as a
+  // single shell. Narrow lathe lines cross the long reflected highlights.
+  const steel=r.positions.length
+  const wall=[
+    [.001,.391,0x708092],[.213,.391,0x77869a],[.226,.4,0xdce6ee],
+    [.228,.417,0x5d6576],[.221,.425,0x464e61],[.265,.432,0x8b98a6],
+    [.322,.453,0xd3d9dc],[.371,.486,0xf5f7f6],[.404,.534,0xaebac7],
+    [.42,.593,0x768398],[.425,.653,0x8592a4],[.426,.662,0x9fabb9],
+    [.427,.67,0x8d9aab],[.432,.769,0xd4e0e9],[.433,.79,0xf3f8ff],
+    [.435,.798,0x697586],[.457,.803,0x4b5364],[.466,.816,0xa6b5c3],
+    [.463,.834,0xf4faff],[.451,.843,0xffffff],[.432,.843,0xd4dce6],
+    [.419,.834,0x687588],[.415,.816,0x505769],[.405,.696,0xc6c9cb],
+    [.001,.586,0x778099],
+  ]
+  const row=(v:number)=>wall[Math.round(v*(wall.length-1))]
+  const color=new Color(), glint=new Color(0xfffefa), shade=new Color(0x393e52)
+  r.rings(wall.length-1,36,(v,_,a)=>{
+    const [radius,y]=row(v)
+    return [radius*sin(a),y,depth+radius*cos(a)]
+  },(_x,y,_z,v,u)=>{
+    const a=2*PI*u+.36*(y-.62)
+    const ray=smooth(.72,1,cos(3*a+1.47))
+    const edge=smooth(.94,1,cos(5*a-.86))
+    return color.set(row(v)[2]).lerp(shade,.54*smooth(.68,1,cos(3*a-1.09)))
+      .lerp(glint,.69*ray+.26*edge)
+  },{rows:[0,1,2,4,6,7,8,10,13,14,15,17,18,20,21,22,24]})
+
+  for(const s of sides){
+    // D-shaped ears are welded into the sides at both ends. Turn each
+    // section with the bend so the tube stays round at the corners.
+    const lug=[
+      [.365,-.178,0],[.509,-.178,0],[.552,-.167,.45],[.581,-.136,1.12],
+      [.588,-.09,PI/2],[.588,.09,PI/2],[.581,.136,PI-1.12],
+      [.552,.167,PI-.45],[.509,.178,PI],[.365,.178,PI],
+    ]
+    r.rings(lug.length-1,12,(v,_,a)=>{
+      const [x,z,bend]=lug[Math.round(v*(lug.length-1))]
+      return [s*x+.027*sin(bend)*cos(a),.697+.03*sin(a),depth+z-s*.027*cos(bend)*cos(a)]
+    },wash(0x535c72,0xf2f6fc,.674,.047))
+  }
+  r.coat(steel,'brass')
+  return bowl
 }
 
-function arm(r:Rig,s:number) {
+function hug(r:Rig,bowl:Rig['body']) {
   r.at(r.body)
   const torso=r.bind!(0,0)[0]
-  const shoulder=r.joint('arm.'+s,[s*.238,.817,.011],r.body)
-  const upper=r.bind!(0,0)[0]
-  const hand=r.joint('hand.'+s,[s*.388,.401,.191],shoulder)
-  const palm=r.bind!(0,0)[0]
-  // One uninterrupted curve out from the shoulder, around the soft elbow
-  // and back beside the cream patch. Let the thumb lead on the downswing.
-  r.bind=y=>y>.837?[upper,torso,smooth(.837,.918,y)]:[upper,palm,smooth(.568,.423,y)]
-  r.lathe([[.307,.001,.001,.22,s*.373],[.322,.055,.058,.217,s*.377],
-    [.366,.085,.091,.203,s*.382],[.409,.09,.099,.187,s*.389],
-    [.467,.088,.095,.153,s*.404],[.536,.095,.105,.111,s*.417],
-    [.604,.108,.113,.074,s*.415],[.676,.118,.118,.047,s*.387],
-    [.773,.119,.116,.025,s*.329],[.838,.109,.111,.012,s*.263],
-    [.887,.08,.084,.005,s*.208],[.912,.001,.001,0,s*.152]],
-    wash(0xf1ab25,light,.31,.53),16,2,{rows:11})
-  r.at(hand)
-  r.oval([s*.341,.416,.261],[.044,.058,.041],0xffc33e,[-.44,0,-s*.28],10)
-  return {swing:r.turn(shoulder,'ZXY'),wrist:r.turn(hand)}
+  r.at(bowl)
+  const grip=r.bind!(0,0)[0]
+  for(const s of sides){
+    // Sweep a soft elbow into the palm below the handle, then curl
+    // three fingers up its outside and hook the thumb over the grip.
+    const path=[
+      [.236,.819,.005,.041],[.291,.819,.04,.114],[.353,.788,.109,.144],
+      [.407,.731,.193,.151],[.455,.671,.282,.147],[.487,.625,.377,.135],
+      [.51,.598,.481,.121],[.526,.59,.582,.113],[.537,.589,.693,.111],
+      [.55,.586,.792,.116],[.553,.586,.874,.113],[.545,.589,.946,.082],
+      [.535,.595,.982,.002],
+    ]
+    r.bind=(_,v)=>[torso,grip,smooth(.075,.68,v)]
+    r.rings(path.length-1,12,(v,_,a)=>{
+      const [x,y,z,radius]=path[Math.round(v*(path.length-1))]
+      return [s*x+radius*cos(a),y+.92*radius*sin(a),z]
+    },wash(butter,light,.49,.334))
+    r.joint('hand.'+s,[s*.588,.697,depth],bowl)
+    for(const i of [-1,0,1]){
+      r.oval([s*(.624-.007*i*i),.644-.012*i*i,depth+.069*i],
+        [.051,.085,.046],light,[.12*i,0,s*.21],10)
+    }
+    r.oval([s*.55,.709,depth-.074],[.069,.056,.079],light,[.22,0,s*.16],10)
+  }
+}
+
+function froth(r:Rig,bowl:Rig['body']) {
+  r.at(bowl)
+  const rim=r.bind!(0,0)[0]
+  const milk=r.joint('milk',[0,milkY,depth],bowl)
+  const liquid=r.bind!(0,0)[0]
+  const start=r.positions.length
+  // Pin the meniscus to the metal. Only the interior follows the wave,
+  // so even a sharp flick can't push a disc through the side of the pot.
+  const rings=[
+    [.417,.789],[.416,.811],[.403,.806],[.372,.808],[.318,.82],
+    [.239,.838],[.167,.849],[.084,.855],[.001,.858],
+  ]
+  r.bind=(_,v)=>[rim,liquid,smooth(.25,.5,v)]
+  r.rings(rings.length-1,36,(v,_,a)=>{
+    const [radius,y]=rings[Math.round(v*(rings.length-1))]
+    const ripple=.009*sin(v*PI)*sin(3*a+v*5)+.004*sin(v*PI)*cos(5*a)
+    return [radius*sin(a),y+ripple,depth+radius*cos(a)]
+  },wash(0xf2e2c0,0xfffef5,.792,.046),{rows:[0,1,2,4,6,8]})
+  r.at(milk)
+  for(const [x,z,y,radius] of [
+    [-.207,.091,.84,.052],[-.139,.117,.846,.031],[-.233,.026,.834,.026],
+    [.149,-.131,.842,.064],[.224,-.097,.836,.037],[.094,-.181,.84,.026],
+    [.076,.219,.833,.035],[.021,.247,.83,.021],
+  ])r.oval([x,y,depth+z],[radius,.82*radius,radius],0xfffef8,undefined,10)
+  r.coat(start,'enamel')
+  return milk
 }
 
 export function soyArt():Actor {
   const r=new Rig('soy',hip,1.061)
-  body(r)
-  const feet=sides.map(s=>foot(r,s)), arms=sides.map(s=>arm(r,s))
-  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head)
-  r.motion(({t,step,run,air,action,punch,charge,talk,climb,castAge,slot})=>{
+  const feet=body(r)
+  const bowl=basin(r)
+  hug(r,bowl)
+  const milk=froth(r,bowl)
+  const inverse=new Quaternion(), tilt=new Turn(new Object3D(),'YXZ')
+  const legTurns=feet.map(leg=>r.turn(leg)), milkTurn=r.turn(milk)
+  const bodyTurn=r.turn(r.body), headTurn=r.turn(r.head), carry=[bodyTurn,tilt]
+
+  r.motion(({t,step,run,air,action,charge,talk,climb,castAge,slot})=>{
     const age=castAge??1
     const flick=slot===0?smooth(0,.137,age)*smooth(.482,.158,age):0
     const skid=slot===1?smooth(0,.073,age)*smooth(.508,.233,age):0
     const dip=slot===2?smooth(0,.121,age)*smooth(.27,.125,age):0
     const heave=slot===2?smooth(.108,.302,age)*smooth(.787,.341,age):0
-    const skill=max(flick,skid,dip,heave), reach=action*(1-skill)
-    const free=1-max(reach,skill)
+    const reach=action*(1-max(flick,skid,dip,heave))
     const beat=step*1.29, stride=run*(1-skid)
     const sway=stride*sin(beat), bounce=stride*sin(beat)**2
-    const bank=.012+.084*sway+.147*reach-.231*flick+.268*skid-.096*charge
+    const bank=.032+.084*sway+.147*reach-.231*flick+.268*skid-.096*charge
 
     // Replace the common walk bounce with two quick pushes per cycle.
     r.body.position.x=.046*sway+.052*reach-.061*flick+.084*skid
@@ -86,7 +164,7 @@ export function soyArt():Actor {
     bodyTurn.z=.48*bodyTurn.z-bank
     bodyTurn.y=.35*bodyTurn.y+.146*flick-.256*skid
     if(climb===undefined)bodyTurn.x=.53*bodyTurn.x-.31*skid+.157*dip-.14*heave
-    headTurn.x+=-.101+.044*run-.088*reach+.18*skid-.083*dip
+    headTurn.x+=-.112+.044*run-.088*reach+.18*skid-.083*dip
     headTurn.y+=.119*reach-.094*flick+.159*skid
     headTurn.z=.55*headTurn.z+.63*bank-.063*heave
 
@@ -95,24 +173,32 @@ export function soyArt():Actor {
       const lift=stride*max(0,-s*sin(beat))
       const kick=s*cos(beat), slide=s*skid
       const plant=(s<0?.04:.007)*skid
-      leg.node.position.set(s*(stance+.034*lift+.046*air+.061*skid+.041*dip),
+      leg.position.set(s*(.193+.034*lift+.046*air+.061*skid+.041*dip),
         .12+.142*lift+.106*air+plant,
         (.307-.075*kick*kick)*stride*kick+air*(s*.166+.031)+.271*slide+.083*skid)
-      leg.set(-.73*lift*kick-.47*s*air-.269*slide,
+      legTurns[i].set(-.73*lift*kick-.47*s*air-.269*slide,
         s*(.118+.137*lift+.23*skid),-s*(.134*air+.085*lift))
-
-      // Alternate hands against the running feet. Flick one wrist up for
-      // the vial, skim with both arms swept back, then scoop and throw wide.
-      const strike=s===(punch<0?-1:1)?reach:0, toss=s<0?flick:0
-      const swing=free*(.73*stride*s*cos(beat-.29)-.19*talk+.035*sin(t*2.68))
-      const spread=.082*run+.22*air+.22*(reach-strike)+.66*(flick-toss)
-      const {swing:armTurn,wrist}=arms[i]
-      armTurn.set(swing-1.26*strike-1.72*toss+1.02*skid-.47*dip-2.32*heave,
-        s*(-.37*strike-.22*toss+.36*skid-.56*dip+.56*heave),
-        s*(spread+(.93+.31*s)*skid-.19*heave+.023*sin(t*2.68+s)))
-      wrist.set(-.24*run*free-.36*strike-.51*toss+.27*skid+.36*heave,0,
-        s*(.14*talk+.28*toss-.23*dip+.2*heave))
     }
+
+    // Describe the carry in upright space, then undo the parent's bank
+    // for both the grip centre and its orientation. The hands inherit
+    // exactly the same transform as the steel, including during a skid.
+    const pitch=.088+.027*stride*cos(2*beat)+.17*flick-.119*skid+.109*heave
+    const roll=.025*sway-.303*flick+.175*skid+.055*reach
+    tilt.set(pitch,.38*bodyTurn.y+.133*flick,roll)
+    applyTurns(carry)
+    inverse.copy(r.body.quaternion).invert()
+    bowl.position.set(.04*sway+.178*flick-.186*skid-.072*reach,
+      gripY-hip-.039*bounce+.028*air+.019*talk+.081*reach+.039*flick-.086*dip+.183*heave,
+      depth+.044*run+.069*charge+.114*flick+.057*skid+.108*reach+.192*heave+.048*dip)
+      .applyQuaternion(inverse)
+    bowl.quaternion.multiplyQuaternions(inverse,tilt.node.quaternion)
+
+    // The wave trails each footfall, then rocks back as the pot settles.
+    const echo=sin(19*age)*smooth(.87,.24,age)*smooth(0,.12,age)
+    milkTurn.set(-.51*pitch+.048*stride*sin(2*beat-.52)+.048*echo,
+      0,-.58*roll+.054*stride*sin(beat-.93)+.022*echo)
+    milk.position.y=milkY-gripY+.003*sin(3.2*t)+.009*stride*cos(2*beat-.84)+.013*echo
   })
   soyHead(r)
   return r.finish(.616)

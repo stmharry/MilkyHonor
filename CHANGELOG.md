@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.22.2 · 2026-12-31
+
+- 撤回 2.22.1 的造型更新，西格瑪奶蛙、奶貓和豆奶恢復原本的模型、動作和頭像。
+- Reverted the 2.22.1 redesigns of Sigma, Cat and Soy, restoring their original models, animations and portraits.
+- 撤回 2.22.1 的造型更新，西格玛奶蛙、奶猫和豆奶恢复原本的模型、动作和头像。
+
 ## 2.22.1 · 2026-12-31
 
 - 西格瑪奶蛙抱臂亮相，奶貓收起前爪歪頭看你，豆奶換上俐落短髮，露出奶油色小肚肚。三位英雄的模型、頭像和飾品都同步更新。

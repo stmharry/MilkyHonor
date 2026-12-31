@@ -122,7 +122,8 @@ test('signature masks follow both rig resolutions and spare facial paint and mar
             : high <= 0.09 ||
               low >= 0.45 ||
               high - low <= 0.09 ||
-              (hero === 'dog' && soft < 0.9))
+              (hero === 'dog' && soft < 0.9) ||
+              (hero === 'sigma' && b > 0.25))
         const weight = protectedArea ? 0 : hero === 'dog' ? 1 - smooth(0.17, 0.45, low) : 1
         const shade = Math.min(1, 0.68 + high * (hero === 'mai' ? 7 : 0.32))
         if (coatMask.array[2 * i] !== Math.round(255 * weight)) assert.fail(label + ' wrong mask at ' + i)

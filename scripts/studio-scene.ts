@@ -26,7 +26,7 @@ const pose = (id: HeroId, active: boolean): Pose => {
     if (id === 'egg') return { slam: 0.69, swing: 0.5 }
     return { punch: 0.85, speed: 2 }
   }
-  return { stance: id === 'frog' ? 'ponder' : id === 'powder' ? 'proud' : 'walk' }
+  return { stance: id === 'frog' || id === 'sigma' ? 'ponder' : id === 'powder' ? 'proud' : 'walk' }
 }
 function render(actor: Actor, yaw: number, elevation: number, scale: number, cy: number, fit = false) {
   actor.root.rotation.y = yaw
@@ -71,8 +71,7 @@ function plate(id: HeroId) {
     ctx = bitmap(size * 6, size + 52)
   const actor = makeActor(id)
   scene.add(actor.root)
-  const still = id === 'frog' ? 28 : id === 'cat' ? 12 : id === 'sigma' ? 6 : 40
-  for (let i = 0; i < still; i++) actor.animate(1 / 30, pose(id, false))
+  for (let i = 0; i < (id === 'frog' ? 28 : 40); i++) actor.animate(1 / 30, pose(id, false))
   renderer.setSize(420, 420, false)
   const box = new T.Box3().setFromObject(actor.root, true),
     dims = box.getSize(new T.Vector3())
@@ -82,10 +81,10 @@ function plate(id: HeroId) {
     (
       {
         veil: 0.42,
-        sigma: 0.877,
+        sigma: 0.68,
         frog: 0.64,
         powder: 0.72,
-        cat: 1.147,
+        cat: 0.79,
         dog: 0.77,
         mai: 0.733,
         bean: 1.06,
@@ -93,7 +92,7 @@ function plate(id: HeroId) {
         rabbit: 0.72,
         bottle: 0.81,
         mouse: 0.79,
-        soy: 1.092,
+        soy: 1.035,
         little: 1.06,
       } as Partial<Record<HeroId, number>>
     )[id] ?? 0.94
@@ -101,8 +100,7 @@ function plate(id: HeroId) {
     (
       {
         veil: 0.89,
-        sigma: 0.663,
-        cat: 0.49,
+        cat: 0.58,
         bean: 0.53,
         dog: 0.65,
         mai: 0.694,
@@ -112,14 +110,13 @@ function plate(id: HeroId) {
         mouse: 0.58,
         tea: 0.58,
         fish: 0.61,
-        soy: 0.501,
+        soy: 0.557,
         little: 0.57,
       } as Partial<Record<HeroId, number>>
     )[id] ?? 0.71
   const faceCtx = bitmap(192, 192)
-  const angle: Partial<Record<HeroId, number>> = { soy: 0.06, little: 0.14, cat: 0.3, sigma: -0.19 }
-  const portrait = render(actor, angle[id] ?? -0.16, id === 'sigma' ? -1 : 7, actor.height * zoom, actor.height * cy)
-  faceCtx.drawImage(portrait, 0, 0, 192, 192)
+  const faceAngle = id === 'soy' ? 0.23 : id === 'little' ? 0.14 : -0.16
+  faceCtx.drawImage(render(actor, faceAngle, 7, actor.height * zoom, actor.height * cy), 0, 0, 192, 192)
   const face = faceCtx.canvas.toDataURL('image/webp', 0.96)
   ctx.fillStyle = '#112e39'
   ctx.fillRect(0, 0, size * 6, size + 52)

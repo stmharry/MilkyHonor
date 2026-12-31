@@ -49,7 +49,7 @@ const recalls = RECALLS.slice(1).map((recall) => ({
   look: { signature: SIGNATURES.dog, recall },
 }))
 const lines = (ids) => ids.map((id) => ({ id, look: {} }))
-function series(ids, fittings) {
+function series(ids) {
   for (const id of ids) check(HERO_IDS.includes(id), 'Unknown hero ' + id)
   const rows = []
   function add(name, page, list, effects = false) {
@@ -63,18 +63,6 @@ function series(ids, fittings) {
       })
   }
   for (const page of ['home', 'wardrobe']) add(page, page, lines(ids.length ? ids : HERO_IDS))
-  if (fittings) {
-    // Pair the same three slots as the fit test, then inspect each print
-    // without regalia obscuring the boundaries of the paint mask.
-    for (const id of ids) {
-      const signature = SIGNATURES[id]
-      add(id + '-outfits', 'wardrobe', SLOT_ITEMS.head.map((head, i) => ({
-        id, look: { head, face: SLOT_ITEMS.face[i], back: SLOT_ITEMS.back[i], ...(signature && { signature }) },
-      })))
-      add(id + '-coats', 'wardrobe', SKINS.slice(SKINS.indexOf('roast')).map((skin) => ({ id, look: { skin } })))
-    }
-    add('signature', 'wardrobe', signatures.filter(({ id }) => ids.includes(id)))
-  }
   if (!ids.length) {
     add(
       'dog',

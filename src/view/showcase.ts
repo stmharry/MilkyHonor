@@ -23,9 +23,9 @@ const up = Math.cos(tilt),
 const homeYaw: Partial<Record<HeroId, number>> = {
   dog: 0.53,
   mai: 0.28,
-  sigma: -0.22,
+  sigma: 0.93,
   bean: 0.62,
-  cat: 0.3,
+  cat: -0.24,
   mouse: -0.42,
   fish: 0.63,
   rooster: 0.44,
@@ -739,7 +739,7 @@ export class Showcase {
     const reach = home ? 0.36 : 1
     return {
       turntable: home,
-      stance: punch ? 'walk' : id === 'frog' ? 'ponder' : id === 'powder' ? 'proud' : 'walk',
+      stance: punch ? 'walk' : id === 'frog' || id === 'sigma' ? 'ponder' : id === 'powder' ? 'proud' : 'walk',
       halt: id === 'sigma' ? punch : 0,
       punch: id === 'sigma' ? 0 : punch * reach,
       swing: punch * (home ? (id === 'sigma' ? 0 : 0.26) : 0.5),

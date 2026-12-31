@@ -78,8 +78,7 @@ test('all prints share a protected mask and geometry lease while standalone tint
       assert.ok(attribute.normalized && attribute.array instanceof Uint8Array, id)
     }
     const expressions = mesh.skeleton.bones.map((bone) =>
-      /^(blink|gaze|mouth|lips|beak|comb|wattle|brew|bite)/.test(bone.name) ||
-      (id === 'soy' && ['head', 'bob'].includes(bone.name)),
+      /^(blink|gaze|mouth|lips|beak|comb|wattle|brew|bite)/.test(bone.name),
     )
     const variants = tints.map((skin) => {
       const lease = acquire(mesh, skin)
@@ -127,6 +126,7 @@ test('all prints share a protected mask and geometry lease while standalone tint
             !iris &&
             !(id === 'egg' && soft < 0.1) &&
             !(id === 'dog' && soft < 0.9) &&
+            !(id === 'sigma' && b > 0.25) &&
             !(id === 'bottle' && soft < 0.7)
       const eligible = paintable && !expression && !(mark?.getX(i) < 0)
       const weight = !eligible ? 0 : id === 'dog' ? 1 - smooth(0.17, 0.45, low) : 1

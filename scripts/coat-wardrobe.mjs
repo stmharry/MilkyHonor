@@ -15,7 +15,6 @@ const cases = {
   frog: ['matcha', 'firstLight'],
   sigma: [],
   cat: [],
-  soy: [],
   veil: [],
 }
 // Exercise the complete dog sequence without pausing for PNGs between taps.
@@ -139,7 +138,6 @@ await playTest(
       }
       await capture('classic', 0)
       if (hero === 'rooster') await capture('mint', 0)
-      if (hero === 'soy') await capture('ink', prints.indexOf('ink') + 1)
       let coat = 0
       for (const skin of cases[hero]) {
         coat = prints.indexOf(skin) + 1

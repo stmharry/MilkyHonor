@@ -65,12 +65,10 @@ const templates = new WeakMap<Attribute, ReturnType<typeof template>>()
 function template(mesh: T.SkinnedMesh) {
   const { color, skinIndex, position, mark } = mesh.geometry.attributes
   const finish = mesh.geometry.attributes.finish ?? plainFinish(color)
-  const role = mesh.userData.role
-  // Soy's doll face and bob keep their own paint above the frog body.
   const preserve = mesh.skeleton.bones.map((b) =>
-    /^(blink|gaze|mouth|lips|beak|comb|wattle|brew|bite)/.test(b.name) ||
-    (role === 'soy' && (b.name === 'head' || b.name === 'bob')),
+    /^(blink|gaze|mouth|lips|beak|comb|wattle|brew|bite)/.test(b.name),
   )
+  const role = mesh.userData.role
   const data = new Uint8Array(2 * color.count)
   let bottom = Infinity,
     top = -Infinity
@@ -99,6 +97,8 @@ function template(mesh: T.SkinnedMesh) {
       if (high <= 0.09 || high - low <= 0.09 || low >= 0.45) continue
       if (role === 'egg' && (g > r || soft < 0.1)) continue
       if (role === 'dog' && soft < 0.9) continue
+      // The cream field on Sigma is shaded through the abdominal grooves.
+      if (role === 'sigma' && b > 0.25) continue
       // Keep Bottle's painted graduations legible over the milk patch.
       if (role === 'bottle' && soft < 0.7) continue
     }

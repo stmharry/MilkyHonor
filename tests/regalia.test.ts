@@ -11,9 +11,9 @@ import { Wardrobe } from '../src/view/wardrobe.ts'
 const fixtures:Record<Signature,[HeroId,string[],[number,number,number]]> = {
   pondSovereign:['frog',['head'],[.155,2.131,.409]],
   starCourier:['dog',['body'],[.212,1.76,.821]],
-  gildedTitan:['sigma',['arm.-1','arm.1'],[.15,2.006,.393]],
+  gildedTitan:['sigma',['arm.-1','arm.1'],[.154,1.962,.397]],
   frostByte:['mai',['head'],[.22,1.802,1.099]],
-  moonPhantom:['cat',['head','plume'],[.274,1.32,.83]],
+  moonPhantom:['cat',['head','plume'],[.34,1.364,.773]],
   celestialOracle:['veil',['head'],[.155,3.059,.201]],
 }
 const ids = Object.keys(fixtures) as Signature[]

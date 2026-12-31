@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.22.1",
+  "version": "2.22.2",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"

@@ -35,17 +35,14 @@ Run `npm ci` and `npm run sculpt` to rebuild all 18 self-contained models and th
 
 The custom `_SAMPLE` stream stores a little-endian 24-bit index into the live rig's paint, contacts and morphs. The fourth byte stores visibility. The two lossless WebP tiles hold tangent-space normals and a packed occlusion (R) and roughness (G) response. The gallery derives tangent frames for three projections in the fragment shader so details follow the turning body. Only the first projection is needed by a standard viewer. The worker keeps up to six verified models per release outside the core install. Missing files leave the procedural hero in place.
 
-Run `npm run test:showcase` for the procedural baseline and `npm run test:sculpt` for rotation, outfit coverage, effects and repeated selections. Use `FITTINGS=1 npm run test:sculpt -- sigma cat soy` for four views of each print, all eighteen accessories in six outfits and each available signature. After building, `npm run test:dog-stage` checks the actual Home, draft, Wardrobe and room turntables. `npm run test:sculpt-play` checks a delayed load, an invalid model, offline reuse and entry into combat. Set `MOBILE_WEBKIT=1` for WebKit. Keep captures local.
+Run `npm run test:showcase` for the procedural baseline and `npm run test:sculpt` for rotation, outfit coverage, effects and repeated selections. After building, `npm run test:dog-stage` checks the actual Home, draft, Wardrobe and room turntables. `npm run test:sculpt-play` checks a delayed load, an invalid model, offline reuse and entry into combat. Set `MOBILE_WEBKIT=1` for WebKit. Keep captures local.
 
 ### Character notes
 
-- 西格瑪奶蛙 folds both amber forearms high across the chest. Keep the eyes tucked under the brow and the jaw clear of the wrists. Each Gilded Titan shoulder plate turns with its own upper arm as the guard opens.
-- 奶貓 rests both front paws on the ground. The short ears, bead eyes and Moonlit Phantom ornaments share a 14° head tilt. The smaller crescent follows the curled tail.
-- 豆奶 has a calm doll face framed by a chin-length espresso bob. Her small arms swing independently beside a cream oval belly. The sticker follows the torso through all three casts.
-- 奶魚 is an upright flippered swimmer with a cream bib and a forked golden tail. 奶茶 laughs over a belly panel and a rim of moving leaves.
+- 奶魚 is an upright flippered swimmer with a cream bib and a forked golden tail. 豆奶 has a chestnut bob and a level stainless bowl. 奶茶 laughs over a belly panel and a rim of moving leaves.
 - 奶豆 is a smooth walking orb. 奶屎 has four golden coils and a curved tip. 奶瓶 has a silicone cap and a milk scale.
 - 奶鼠 has a raised fist and a tapered tail. 小奶蛙 has rounded high-stepping feet. 奶雞 uses paddle wings, a broad tail and a flat frog smile.
-- 奶兔 has scooped ears and a continuous pear torso.
+- 西格瑪奶蛙 has sculpted muscle planes, a chiseled jaw, a pointing hand and a shoulder turn. 奶兔 has scooped ears and a continuous pear torso. 奶貓 has thick rounded paws.
 - 奶蛙, 奶粉, 奶蛋, 奶狗 and 奶皮子 retain their distinctive stances, smiles and height differences. The high camera uses a separate gaze bias for face readability.
 
 ## The three battlefields
