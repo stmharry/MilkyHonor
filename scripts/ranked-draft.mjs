@@ -1,4 +1,6 @@
-import { decodeCommand } from '../src/net/protocol.ts'
+import { PartyDraft } from '../server/draft.ts'
+import { LANES } from '../src/sim/types.ts'
+import { decodeCommand, encodeReply } from '../src/net/protocol.ts'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -120,6 +122,126 @@ async function checkPreview(page, lang, id, stage) {
   return background
 }
 
+// Keep the production client and its wire validation. Ten human seats let us
+// advance the server's draft explicitly, independent of screenshot latency.
+async function skillsDraft({ page, tap, shot }, lang, mouse, label) {
+  const matchId = 'ranked-skills-01'
+  const key = '1-clash'
+  const sent = []
+  let send, members, draft
+  const publish = () => send({
+    type: 'room', key, token: matchId,
+    room: {
+      code: '1234', host: '0-clash', mode: 'classic', phase: 'lobby', queue: 'ranked',
+      matchId, members, banned: draft.banned, draft: draft.view(0),
+    },
+  })
+  const advance = (hero) => {
+    const turn = draft.view(0)
+    const member = members.find((m) => m.key === turn.key)
+    const pick = turn.lane ? { ...member, hero } : undefined
+    assert.equal(draft.choose(turn.key, turn.turn, hero, pick, 0), undefined)
+    if (pick) member.hero = hero
+    publish()
+  }
+  await page.routeWebSocket('**/ws', (socket) => {
+    const reply = (message) => socket.send(encodeReply(message))
+    socket.onMessage((data) => {
+      const command = decodeCommand(data)
+      if (command.type === 'draft') sent.push(command)
+      if (command.type === 'queue:join') {
+        send = reply
+        members = LANES.flatMap((lane) => [0, 1].map((team) => ({
+          ...command.pick, key: team + '-' + lane, team, lane, hero: 'frog',
+          name: team + ' ' + lane, connected: true, ready: true,
+        })))
+        draft = new PartyDraft(members.map((pick) => ({ key: pick.key, pick })), 0, 120_000)
+        reply({ type: 'queue:found', mode: 'ranked', matchId, deadline: Date.now() + 12000,
+          remainingMs: 12000, total: 10, accepted: 9, ready: false })
+      }
+      if (command.type === 'queue:ready' && command.accept) publish()
+    })
+  })
+  await page.locator('.utility button[data-act=settings][data-phase=synced][data-signed-in]').waitFor()
+  await setHomeLanguage(page, lang)
+  await tap('#menu [data-act=draft]')
+  await tap('[data-queue-find]:enabled')
+  await tap('[data-queue-accept]:enabled')
+  const skills = panel + ' [data-draft-tool=skills]'
+  const dialog = 'dialog.prompt:has(.skill-row)'
+  const checkBox = async (selector, min = 44) => {
+    const box = await page.locator(selector).boundingBox()
+    const { width, height } = page.viewportSize()
+    assert(box && box.width >= min && box.height >= min && box.x >= -1 && box.y >= -1 &&
+      box.x + box.width <= width + 1 && box.y + box.height <= height + 1, selector + JSON.stringify(box))
+  }
+  const inspect = async (state, id, editable = false, fresh = false) => {
+    const target = page.locator(tile(id))
+    await target.waitFor()
+    if (!fresh) {
+      assert(await target.isEnabled())
+      if (!editable) {
+        await page.locator(tile(id) + '[data-unavailable]').waitFor()
+        if (mouse) await target.dblclick()
+        else {
+          await target.tap()
+          await target.tap()
+        }
+        await target.press('Enter')
+      } else await tap(tile(id))
+      assert.equal(await page.locator(selected).getAttribute('data-draft-hero'), id)
+      const detail = (await page.locator(panel + ' .ml-draft-selection').innerText()).toLowerCase()
+      for (const value of [heroes[id].name, roles[heroes[id].role]])
+        assert(detail.includes(tr(lang, value).toLowerCase()), detail)
+    } else assert.equal(await page.locator(selected).count(), 0)
+    for (const selector of [confirm, ...['loadout', 'looks'].map((tool) => panel + ' [data-draft-tool=' + tool + ']')]) {
+      assert.equal(await page.locator(selector).isEnabled(), editable, state + selector)
+      await checkBox(selector)
+    }
+    await checkBox(skills)
+    await shot(label + '-' + state)
+    await tap(skills + ':enabled')
+    await page.locator(dialog).waitFor()
+    await checkBox(dialog)
+    await checkBox(dialog + ' [data-dismiss]')
+    const hero = heroes[id]
+    assert((await page.locator(dialog + ' h2').textContent()).includes(tr(lang, hero.name)))
+    const names = await page.locator(dialog + ' .skill-row h3').evaluateAll((nodes) =>
+      nodes.map((node) => node.firstChild.textContent.trim()),
+    )
+    assert.deepEqual(names, [hero.passive, ...hero.skills].map((skill) => tr(lang, skill.name)))
+    await shot(label + '-' + state + '-abilities')
+    await tap(dialog + ' [data-dismiss]')
+    await page.locator(dialog).waitFor({ state: 'detached' })
+    await page.locator(skills + ':focus').waitFor()
+    assert.deepEqual(sent, [], state)
+  }
+  await page.locator(tile('frog')).waitFor()
+  const heartbeat = setInterval(() => send({ type: 'alive' }), 5000)
+  try {
+    await inspect('fresh', 'frog', false, true)
+    await inspect('waiting-ban', 'cat')
+    advance('dog')
+    await page.locator(tile('dog') + '.ml-banned').waitFor()
+    await inspect('fresh-turn', 'frog', false, true)
+    await inspect('ban', 'soy', true)
+    await inspect('banned', 'dog')
+    advance('soy')
+    await page.locator(tile('soy') + '.ml-banned').waitFor()
+    await inspect('waiting-pick', 'rabbit')
+    advance('cat')
+    await page.locator(tile('cat') + '.ml-claimed').waitFor()
+    await inspect('pick', 'frog', true)
+    await inspect('picked', 'cat')
+    advance('frog')
+    await page.locator(tile('frog') + '.ml-claimed').waitFor()
+    await inspect('own-locked', 'frog')
+    await inspect('waiting-after-lock', 'bean')
+  } finally {
+    clearInterval(heartbeat)
+  }
+}
+
 async function draft({ page, shot, tap }, lang, mouse, label) {
   const seat = watchSeat(page)
   const sent = []
@@ -178,7 +300,7 @@ async function draft({ page, shot, tap }, lang, mouse, label) {
     else if (ban) await page.locator(tile(id)).dblclick()
     else await page.locator(confirm).press('Enter')
     if (ban) {
-      await page.locator(tile(id) + '.ml-banned:disabled').waitFor()
+      await page.locator(tile(id) + '.ml-banned[data-unavailable]:enabled').waitFor()
       assert(seat.room.banned.includes(id))
     } else {
       await until(() => seat.room.phase === 'match', 'ranked lock accepted')
@@ -204,7 +326,9 @@ async function draft({ page, shot, tap }, lang, mouse, label) {
   assert.deepEqual(seat.issues, [])
 }
 
-for (const view of (process.env.VIEWS || '852x393,1440x900').split(',')) {
+const scenario = process.env.SKILLS === '1' ? skillsDraft : draft
+const views = scenario === skillsDraft ? '852x393,1280x800' : '852x393,1440x900'
+for (const view of (process.env.VIEWS || views).split(',')) {
   assert(/^\d+x\d+$/.test(view), view)
   const size = view.split('x').map(Number)
   const mouse = size[0] >= 1152
@@ -215,7 +339,7 @@ for (const view of (process.env.VIEWS || '852x393,1440x900').split(',')) {
     try {
       await playTest(
         label,
-        (actions) => draft(actions, lang, mouse, label),
+        (actions) => scenario(actions, lang, mouse, label),
         size,
         mobile,
         () => rankedHost(dir),
