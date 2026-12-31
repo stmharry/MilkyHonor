@@ -11,9 +11,14 @@ import {
 } from 'node:fs'
 import { open, rename, unlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { validUser, type AccountUser } from '../src/account-types.ts'
+import type { AccountUser } from '../src/account-types.ts'
+import {
+  sessionIdentity as identity,
+  sessionLifetime as lifetime,
+  sessionMacPrefix,
+  sessionToken,
+} from './session-store.ts'
 
-const lifetime = 30 * 24 * 60 * 60_000
 const maxSessions = 4096
 const maxBytes = 8 * 1024 * 1024
 const noFollow = constants.O_NOFOLLOW | constants.O_NONBLOCK
@@ -22,11 +27,6 @@ const pending = new Map<string, Promise<void>>()
 interface Session {
   expires: number
   user: AccountUser
-}
-
-function identity({ id, name, picture }: AccountUser): AccountUser {
-  if (!validUser({ id, name, picture })) throw Error('Invalid session identity')
-  return { id, name, picture }
 }
 
 function privateEntry(info: Stats, mode: number) {
@@ -134,13 +134,13 @@ export class Sessions {
 
   private mac(domain: 'token' | 'store', value: string | Buffer) {
     return createHmac('sha256', this.secret)
-      .update('session-v1:' + domain + ':')
+      .update(domain === 'token' ? sessionMacPrefix : 'session-v1:store:')
       .update(value)
       .digest()
   }
 
   private verify(token: string | undefined) {
-    if (!token || token.length !== 87 || !/^[\w-]{43}\.[\w-]{43}$/.test(token)) return
+    if (!token || token.length !== 87 || !sessionToken.test(token)) return
     const expected = this.mac('token', token.slice(0, 43)).toString('base64url')
     if (timingSafeEqual(Buffer.from(token.slice(44)), Buffer.from(expected))) return digest(token)
   }

@@ -6,6 +6,12 @@ export function challenge(value: string) {
   return createHash('sha256').update(value).digest('base64url')
 }
 
+function identityToken(data: unknown): string {
+  const token = data && typeof data === 'object' && 'id_token' in data && data.id_token
+  if (typeof token !== 'string' || token.length > 16_384) throw Error('Missing identity')
+  return token
+}
+
 export class GoogleLogin {
   private keys: ReturnType<typeof createRemoteJWKSet>
 
@@ -54,8 +60,7 @@ export class GoogleLogin {
       signal: AbortSignal.timeout(8_000),
     })
     if (!response.ok) throw Error('Sign-in declined')
-    const { id_token: token } = await response.json()
-    if (typeof token !== 'string' || token.length > 16_384) throw Error('Missing identity')
+    const token = identityToken(await response.json())
     // The signed identity already covers the requested profile. Never persist
     // the Google tokens, email, subject or the callback parameters.
     const { payload } = await jwtVerify(token, this.keys, {
