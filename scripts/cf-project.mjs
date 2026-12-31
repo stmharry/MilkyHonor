@@ -18,6 +18,21 @@ export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export const requireValue = (ok, message) => {
   if (!ok) throw Error(message)
 }
+// cf 1.4 scripts search returns script_name and an opaque id. A schema
+// change or a truncated page must never turn a rolling deploy into bootstrap.
+export function stagingInventory(workers) {
+  requireValue(
+    Array.isArray(workers) &&
+      workers.length < 100 &&
+      workers.every((w) => typeof w?.script_name === 'string' && w.script_name.length > 0),
+    'Unknown or incomplete Worker inventory',
+  )
+  const names = new Set(workers.map((w) => w.script_name))
+  const exists = (unit) => names.has(prefix + unit)
+  const bootstrap = !exists('edge')
+  if (!bootstrap) requireValue(['rooms-a', 'rooms-b', 'lobby'].every(exists), 'Incomplete existing Worker deployment')
+  return { bootstrap, hasLobby: exists('lobby') }
+}
 const run = promisify(execFile)
 const cli = join(root, 'node_modules/.bin/cf')
 const env = { ...process.env, CLOUDFLARE_ACCOUNT_ID: account, CI: 'true' }
@@ -81,9 +96,11 @@ export async function request(path, options = {}) {
 }
 export async function health(ready = () => true, timeout = 0) {
   const until = Date.now() + timeout
+  let reason = 'no response'
   do {
     try {
       const res = await request('/health')
+      reason = 'HTTP ' + res.status
       const status = await res.json()
       const { lobby, rooms } = status
       if (
@@ -95,11 +112,14 @@ export async function health(ready = () => true, timeout = 0) {
         ready(status)
       )
         return status
-    } catch {
-      /* DNS, TLS and service binding propagation can finish separately. */
+      if (res.ok) reason = 'service versions or slot state did not match'
+    } catch (error) {
+      // DNS, TLS and service bindings can finish propagating separately.
+      const code = error.cause?.code
+      if (typeof code === 'string' && /^[A-Z0-9_/]+$/.test(code)) reason = code
     }
     if (Date.now() >= until) break
-    await delay(1500)
+    await delay(timeout > 180000 ? 5000 : 1500)
   } while (true)
-  throw Error('Staging health did not confirm the requested release')
+  throw Error('Staging health did not confirm the requested release (' + reason + ')')
 }

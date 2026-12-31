@@ -21,6 +21,8 @@ Build the client again after editing it. The local server applies migrations to 
 
 Use a clean checkout and the authenticated staging account. The deployment script checks the target, release inventory and hashes, applies pending migrations, and uses a time-limited D1 deployment lock. Keep migrations additive while both generations serve clients.
 
+Cloudflare requires an account Workers namespace before the first upload. Keep the individual workers.dev and preview URLs disabled. Initial DNS and TLS provisioning can take several minutes. If the upload succeeds and the first health check times out, use `npm run verify:cf -- --assets` once the staging certificate is active. Repeating `--all` on an existing deployment rotates the room slot.
+
 | Command | Effect |
 | --- | --- |
 | `npm run deploy:cf -- --all --dry-run` | Build and validate the private bootstrap, both slots, full coordinator and edge without publishing. |

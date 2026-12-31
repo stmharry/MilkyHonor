@@ -14,6 +14,7 @@ import {
   read,
   requireValue,
   root,
+  stagingInventory,
   verifyAssets,
   version,
 } from './cf-project.mjs'
@@ -127,23 +128,20 @@ async function rolling(active) {
 
 async function rollout() {
   const workers = await json('workers', 'scripts', 'search', '--name', prefix, '--per-page', '100')
-  requireValue(Array.isArray(workers), 'Unknown Worker inventory')
-  const exists = (unit) => workers.some((w) => w.name === prefix + unit)
-  const bootstrap = !exists('edge')
+  const { bootstrap, hasLobby } = stagingInventory(workers)
   const active = await activeSlot()
   if (bootstrap) {
     requireValue(all, 'Use --all for the first deployment')
     const [row] = await query('SELECT count(*) AS n FROM room_leases WHERE expires > unixepoch()*1000')
     requireValue(!row.n, 'Cannot bootstrap with live rooms')
     // Establish the private binding graph before creating the sole HTTP route.
-    if (!exists('lobby')) {
+    if (!hasLobby) {
       await bundle('bootstrap')
       await deploy('lobby')
     }
     await bundle('staging')
     for (const slot of ['a', 'b']) await deploy('rooms-' + slot)
   } else {
-    requireValue(['rooms-a', 'rooms-b', 'lobby'].every(exists), 'Incomplete existing Worker deployment')
     await bundle(target === '--edge' ? 'edge' : 'staging')
   }
   if (all || target === '--lobby') await deploy('lobby')
@@ -154,7 +152,8 @@ async function rollout() {
         (!frontend || (isNew(h.edge) && h.buildFingerprint === build.fingerprint)) &&
         (target === '--edge' || isNew(h.lobby)) &&
         (!bootstrap || [h.rooms.a, h.rooms.b].every(isNew)),
-      180000,
+      // The first custom domain may still be validating its TLS certificate.
+      bootstrap ? 900000 : 180000,
     )
   }
   if (rotating && !bootstrap) await rolling(active)
