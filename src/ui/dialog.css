@@ -13,7 +13,8 @@
 }
 .skill-choices {
   display: flex;
-  gap: var(--pad-xs);
+  justify-content: safe center;
+  gap: min(4px, var(--pad-xs));
   flex: none;
   padding: var(--pad-xs) var(--pad-md);
   overflow-x: auto;

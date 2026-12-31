@@ -26,7 +26,7 @@ function geometry(root) {
     if (el.matches('button') && (r.width < 44 || r.height < 44)) errors.push(['small target', el.className, r.toJSON()])
     if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 ||
         el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
-      errors.push(['clipped', el.outerHTML.slice(0, 100), r.toJSON()])
+      errors.push(['clipped', el.outerHTML.slice(0, 100), r.toJSON(), el.scrollWidth, el.scrollHeight])
     if (el.matches('button') && !el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))
       errors.push(['covered', el.className])
     for (const prev of seen)
@@ -51,6 +51,7 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
   ])
   async function inspect(trigger, id, name, alternate) {
     const button = find(trigger)
+    await button.waitFor()
     const before = await state()
     await tap(trigger)
     const panel = find(dialog)
@@ -69,6 +70,9 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
     }
     assert(await panel.locator('section').evaluate(el => el.scrollWidth <= el.clientWidth + 1))
     if (alternate) {
+      const strip = panel.locator('.skill-choices')
+      if (page.viewportSize().width >= 1280)
+        assert(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1), 'All previews fit across the desktop')
       const tab = dialog + ' [data-skill-hero="' + alternate + '"]'
       await tap(tab)
       assert.equal(await find(tab).getAttribute('aria-pressed'), 'true')
@@ -85,13 +89,14 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
     assert.deepEqual(await state(), before, trigger)
   }
   async function hand(trigger) {
+    await find('[data-aram-hero]').waitFor()
     if (!await find('[data-aram-bench]').count()) {
       await tap('[data-aram-reroll]')
       await find('[data-aram-bench]').first().waitFor()
     }
     const id = await find('[data-aram-hero]').getAttribute('data-aram-hero')
     const bench = await find('[data-aram-bench]').first().getAttribute('data-aram-bench')
-    await inspect(trigger, id, 'bench', bench)
+    await inspect(trigger, id, trigger === '[data-aram-skills]' ? 'solo-bench' : 'room-bench', bench)
     assert.equal(await find('[data-aram-hero]').getAttribute('data-aram-hero'), id)
   }
 
@@ -119,6 +124,14 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
   assert.deepEqual(await find('.family [data-card]').evaluateAll(cards => cards.map(c => c.dataset.card)),
     HERO_IDS.filter(id => heroes[id].lanes.includes(lane)))
   await inspect('.family [data-roster-skills=powder]', 'powder', 'family')
+  if (lang === 'en' && size[0] === 852) {
+    const pad = await joyCon(page)
+    await pad.click('.family [data-roster-skills=powder]')
+    await pad.wait(dialog + ' [data-pad-focus]')
+    await pad.back()
+    await pad.wait('.family [data-roster-skills=powder][data-pad-focus]')
+    await page.evaluate(() => window.plug([]))
+  }
   await tap('.family [data-card=powder]')
   await find('#menu[data-hero=powder]').waitFor()
   await find('.family').waitFor({ state: 'hidden' })
@@ -166,7 +179,7 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
   if (lang === 'en' && size[0] === 852) {
     const pad = await joyCon(page)
     await pad.click('[data-lobby-skills]')
-    await pad.wait(dialog)
+    await pad.wait(dialog + ' [data-pad-focus]')
     await pad.back()
     await pad.wait('[data-lobby-skills][data-pad-focus]')
     await page.evaluate(() => window.plug([]))
@@ -178,8 +191,9 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
 
 for (const lang of (process.env.LANGS || 'en').split(',')) {
   assert(['en', 'tw', 'cn'].includes(lang))
-  for (const [size, extra] of [[[852, 393], [568, 320]], [[1280, 800], [1440, 900]]])
-    if (!process.env.VIEWS || process.env.VIEWS.split(',').includes(size.join('x')))
+  for (const [size, extra] of [[[852, 393], [568, 320]], [[1280, 800], [1440, 900]]]) {
+    if (process.env.VIEWS && !process.env.VIEWS.split(',').includes(size.join('x'))) continue
     await playTest('select-skills', actions => exercise(actions, lang, size, extra), size, webkit,
       undefined, { mouse: size[0] >= 1280, skipBoot: true })
+  }
 }

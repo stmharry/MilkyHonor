@@ -108,7 +108,9 @@
   font-size: max(12px, .92em);
 }
 .ml-lobby .ml-draft-title:has([data-lobby-skills]) strong {
-  font: 800 clamp(12px, 4cqw, 1.05em)/1.1 var(--display);
+  align-self: stretch;
+  align-content: center;
+  font: 800 clamp(12px, 4cqw, 1.05em)/1.2 var(--display);
 }
 .ml-lobby .ml-draft-title:has([data-lobby-skills]) :is(.ml-btn, .ml-count) {
   font-size: clamp(12px, 3.5cqw, .9em);

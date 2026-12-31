@@ -266,7 +266,7 @@ async function draft({ page, shot, tap }, lang, mouse, label) {
   await tap('[data-queue-find]:enabled')
   await page.locator('[data-queue-accept]:enabled').waitFor({ timeout: 25_000 })
   await tap('[data-queue-accept]')
-  await page.locator(tile('dog') + ':enabled').waitFor()
+  await page.locator(tile('dog') + ':not([data-unavailable])').waitFor()
   assert.equal(seat.room.queue, 'ranked')
 
   let banStyle

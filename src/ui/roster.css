@@ -134,6 +134,10 @@
     aspect-ratio: auto;
     height: clamp(39px, calc(31dvh - 66px), 80px);
   }
+  /* Leave two complete rows of Skills targets visible on a 393px phone. */
+  .prompt.family .roster-grid button span {
+    height: clamp(36px, calc(29dvh - 69px), 76px);
+  }
   .roster-grid strong {
     min-height: 2em;
   }
