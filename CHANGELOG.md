@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.21.3 · 2026-12-31
+
+- 高速跑動時，延遲的更新不再把英雄往回拉。貼牆滑行、點地轉彎更順，觀戰也能跟上。
+- Late updates no longer pull fast heroes backwards. Wall slides, click-to-move turns and spectator playback are smoother.
+- 高速跑动时，延迟的更新不再把英雄往回拉。贴墙滑行、点地转弯更顺，观战也能跟上。
+
 ## 2.21.2 · 2026-12-31
 
 - 加入房間時，輸入四位房號或點選開放房間即可。需要設定暱稱時才會提示。
