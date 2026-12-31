@@ -4,7 +4,7 @@ import { choiceDeadline, has } from './augments.ts'
 import { commonHaste } from './cooldowns.ts'
 import { boosted, setBoost } from './boost.ts'
 import { shutdownBounty, streakBonus } from './bounty.ts'
-import { resetFlashes } from './motion-events.ts'
+import { resetTeleports } from './motion-events.ts'
 import { SCORE_HIGHLIGHTS } from './types.ts'
 import type {
   ActionType,
@@ -734,7 +734,7 @@ export class LocalSession implements Session {
   }
   private capture(stepped: boolean) {
     const f = this.game.view(this.team)
-    this.lastMotionEvent = resetFlashes(this.tracks, f.events, this.lastMotionEvent)
+    this.lastMotionEvent = resetTeleports(this.tracks, f.events, this.lastMotionEvent).through
     const next: typeof this.tracks = new Map()
     // Only carry motion across consecutive visible, live samples. Game.view
     // shares allies with the simulation, so detach before writing coordinates.

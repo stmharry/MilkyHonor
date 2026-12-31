@@ -6,13 +6,14 @@ import type { Game } from './game.ts'
 import { heroes } from './heroes.ts'
 import { buy, sell, swap, useItem, items } from './items.ts'
 import { syncSurvivalGear } from './items/survival.ts'
-import { visible, waypoint } from './maps.ts'
-import { add, clamp, dir, dist, len, nearest, norm, pos, toward } from './math.ts'
+import { visible } from './maps.ts'
+import { walkGoal, walkStride, type Path } from './walking.ts'
+import { add, dir, dist, len, nearest, norm, pos, toward } from './math.ts'
 import type { Action, Input, Unit, Vec } from './types.ts'
 import { STEP, acquisitionRange, alive, attackReach, building, canSiege, champion, discount, refresh, waveUnit } from './units.ts'
 
 type Pending = { action: Action; through: number; item?: string }
-type Order = { stick?: Vec; go?: Vec; aim?: number; until?: number; next?: Vec; pathAt?: number; pending?: Pending }
+type Order = Path & { stick?: Vec; go?: Vec; aim?: number; until?: number; pending?: Pending }
 const valid = (a: Vec | undefined) => a && Number.isFinite(a.x) && Number.isFinite(a.z)
 
 export class Orders {
@@ -102,10 +103,7 @@ export class Orders {
       o.stick = undefined
       o.aim = undefined
       u.recallUntil = 0
-      const goal = {
-        x: clamp(cmd.go.x, u.r, g.arena.width - u.r),
-        z: clamp(cmd.go.z, u.r, g.arena.height - u.r),
-      }
+      const goal = walkGoal(g.arena, cmd.go, u.r)
       if (!o.go || dist(goal, o.go) > 1.4) o.next = undefined
       o.go = goal
     }
@@ -245,28 +243,19 @@ export class Orders {
     u.recallUntil = 0
     if (u.spell !== 'flash') g.event('spell', u, u, { tag: u.spell, to, radius: u.spell === 'heal' ? 6 : 4 })
   }
-  walk(u: Unit, destination: Vec, navigate = true, pace = moveSpeed(u, this.g.world.time)) {
-    if (u.buffs.root || disabled(u) || this.g.combat.dashing(u) || !alive(u)) return
-    const o = this.order(u),
-      g = this.g,
-      t = g.world.time
-    let goal = destination
-    if (navigate) {
-      if (!o.next || dist(u, o.next) < 0.23 || (o.pathAt ?? 0) <= t) {
-        o.next = waypoint(g.arena, u, destination, u.r, g.world.walls)
-        o.pathAt = t + 0.33
-      }
-      goal = o.next
-    }
-    const at = pos(u),
-      stride = toward(u, goal, pace * STEP)
-    // Project each stride in Combat.move. Keep the actual destination so
-    // held sticks and go orders resume as soon as the gate opens.
-    g.combat.move(u, stride)
-    if (dist(at, u) > 0.001) {
+  walk(u: Unit, destination: Vec, navigate = true, pace?: number) {
+    this.stride(u, { go: destination }, navigate ? this.order(u) : undefined, pace)
+  }
+  private stride(u: Unit, intent: Pick<Input, 'move' | 'go'>, path?: Path, pace = moveSpeed(u, this.g.world.time)) {
+    const g = this.g
+    if (u.buffs.root || disabled(u) || g.combat.dashing(u) || !alive(u) || building(u)) return
+    const to = walkStride(g.arena, g.world, u, u, intent, path, pace)
+    if (dist(u, to) > 0.001) {
       u.moving = true
-      if (t - Math.max(u.lastCastAt, u.lastAttackAt) > 0.17) u.dir = dir(at, u)
-    } else o.next = undefined
+      if (g.world.time - Math.max(u.lastCastAt, u.lastAttackAt) > 0.17) u.dir = dir(u, to)
+    }
+    u.x = to.x
+    u.z = to.z
   }
   flee(u: Unit) {
     const g = this.g,
@@ -299,7 +288,7 @@ export class Orders {
       else g.combat.attack(u, taunt)
       return
     }
-    if (o.stick) this.walk(u, add(u, o.stick), false)
+    if (o.stick) this.stride(u, { move: o.stick })
     else if (o.go) {
       if (dist(u, o.go) < 0.16) o.go = undefined
       else this.walk(u, o.go)

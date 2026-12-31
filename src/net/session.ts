@@ -1,6 +1,8 @@
 import { moveSpeed } from '../sim/motion.ts'
-import { arenas, constrain, waypoint } from '../sim/maps.ts'
-import { add, clamp, dir, dist, len, norm, pos } from '../sim/math.ts'
+import { walkGoal, walkStride, type Path } from '../sim/walking.ts'
+import { STEP } from '../sim/units.ts'
+import { arenas, constrain } from '../sim/maps.ts'
+import { clamp, dir, dist, len, norm, pos } from '../sim/math.ts'
 import { gatePosition } from '../sim/rules.ts'
 import { isSocial } from '../sim/stickers.ts'
 import type { Action, Arena, Frame, Input, Session, Unit, Vec } from '../sim/types.ts'
@@ -20,8 +22,10 @@ type Motion = {
   interrupt?: Attempt
   aim?: number
 }
-const horizon = 0.24
+const horizon = 0.32
 const historyLimit = 96
+const routeLimit = Math.ceil(horizon / STEP) + 1
+const ticksPerSecond = 1 / STEP
 const noMotion = (): Motion => ({ seq: 0, at: 0 })
 const immobilized = ['stun', 'airborne', 'root', 'stasis', 'taunt', 'fear'] as const
 
@@ -60,7 +64,10 @@ export class OnlineSession implements Session {
   private ack = 0
   private confirmed = noMotion()
   private pending: Motion[] = []
-  private route?: { go: Vec; next: Vec; until: number }
+  // Save only the handful of speculative click waypoints that can still
+  // be rewound. Reusing a later corner on an earlier tick cuts through rock.
+  private routes: (Path & { go: Vec; time: number })[] = []
+  private partial?: { order: Motion; from: number; origin: Vec }
   private boosted?: boolean
   private release?: () => void
 
@@ -155,9 +162,9 @@ export class OnlineSession implements Session {
       throw new Error('Invalid player snapshot')
     const last = this.me
     const timing = this.arrival.sample(this.clock, frame.time, frame.time - this.baseline.time)
-    this.remote.capture(frame, this.id, receivedAtMs)
+    const jump = this.remote.capture(frame, this.id, receivedAtMs)
     this.inputLatency.acknowledge(ack, receivedAtMs)
-    this.turns.setStable(this.remote.stable)
+    const speed = moveSpeed(hero, frame.time, this.boosted)
     this.ack = ack
     this.seq = Math.max(this.seq, ack)
     const over = hero.hp <= 0 || frame.winner !== null
@@ -166,8 +173,7 @@ export class OnlineSession implements Session {
     if (!over) {
       // Keep a tap followed immediately by an attack on the chosen portrait,
       // including when an older snapshot arrives between the two inputs.
-      if (this.portrait && this.portrait.seq > ack)
-        this.me.state = { ...hero.state, lock: this.portrait.id }
+      if (this.portrait && this.portrait.seq > ack) this.me.state = { ...hero.state, lock: this.portrait.id }
       else this.portrait = undefined
       this.feedback.reconcile(frame, this.me, ack)
       // An earlier snapshot must not restart a recall canceled by a newer turn.
@@ -185,9 +191,17 @@ export class OnlineSession implements Session {
       this.pending.length = 0
       this.confirmed = noMotion()
       this.clearTransient()
+    } else if (jump?.type === 'respawn' && jump.tag !== 'egg-revive' && !hero.moving) {
+      // We can miss the entire death or recall during a network stall.
+      // The host cleared its order. A fresh press in the same direction
+      // must reach it, but keep any inputs still awaiting acknowledgement.
+      this.confirmed = noMotion()
+      if (!this.pending.length) this.turns.reset()
     } else if (this.confirmed.go && dist(hero, this.confirmed.go) < 0.16) {
       this.confirmed = noMotion()
     }
+    this.turns.setStable(this.remote.stable)
+    this.turns.setSpeed(speed)
     const show = (u: Unit) => (u.id === this.id ? this.me : u)
     this.frame = {
       ...frame,
@@ -198,33 +212,30 @@ export class OnlineSession implements Session {
     this.onSnapshot?.(frame, hero)
     this.sampleAt = Math.max(this.clock - horizon, timing.at)
 
-    // The displayed blink or dash already owns this part of the path. A
-    // pre-ack packet still describes the *near* side. Never apply the dash
-    // a second time on top of the first packet from the far side.
+    this.partial = undefined
     const d = this.drive
-    if (d && last && !over) {
-      const confirmed = d.accepted
-      const running = confirmed && frame.time - confirmed.time + 1e-6 < d.motion!.duration
+    // An acknowledged blink was already displayed at input time. A different
+    // jump (including a revive during a dash) takes priority over that cue.
+    const shown =
+      d?.accepted &&
+      !d.motion!.duration &&
+      (d.accepted.id === jump?.id ||
+        (d.accepted.type === 'cast' && jump?.type === 'effect' && d.accepted.time === jump.time))
+    const discontinuity = !last || last.hp <= 0 || over || timing.reset || (jump && !shown)
+    if (d && !discontinuity) {
+      const running = d.accepted && frame.time - d.accepted.time + 1e-6 < d.motion!.duration
       if ((d.seq > ack || running) && d.age < 1.2) {
         this.display(last)
         this.me.moving = last.moving
         this.face()
         return
       }
-      this.drive = undefined
-      this.route = undefined
-      // If a stun won the race, blend back even from a full five-unit blink.
-      // Genuine server teleports unrelated to a prediction still snap.
-      if (!confirmed || dist(last, hero) > 2.25) this.correctingUntil = this.clock + 0.28
     }
-    const reset =
-      !last ||
-      last.hp <= 0 ||
-      over ||
-      timing.reset ||
-      (this.clock >= this.correctingUntil && dist(last, hero) >= 2.25)
-    if (reset) this.sampleAt = this.clock
-    this.predicted = gatePosition(this.arena, frame.time, hero, pos(hero))
+    this.drive = undefined
+    if (d || discontinuity) this.routes.length = 0
+    while (this.routes.length && this.routes.at(-1)!.time > frame.time + 1e-7) this.routes.pop()
+    const start = gatePosition(this.arena, frame.time, hero, pos(hero))
+    this.predicted = start
 
     // The snapshot includes all time up to sampleAt. Earlier unacknowledged
     // orders select the heading at this boundary, never extra walking time.
@@ -236,8 +247,20 @@ export class OnlineSession implements Session {
       order = input
     }
     this.walk(order, cursor, this.clock)
+
+    // Compare positions at the same instant. The unapplied part of a fast
+    // stride can be several metres even when replay is exactly correct.
+    const mismatch = last && dist(last, this.predicted) >= Math.max(2.75, speed * 0.45 + 1.5)
+    if (d && (!d.accepted || mismatch)) this.correctingUntil = this.clock + 0.28
+    if (discontinuity || (mismatch && this.clock >= this.correctingUntil)) {
+      this.sampleAt = this.clock
+      this.partial = undefined
+      this.routes.length = 0
+      this.correctingUntil = 0
+      this.predicted = start
+      this.display(start)
+    } else this.display(last)
     this.face()
-    this.display(reset ? this.predicted : last)
   }
 
   private blocked() {
@@ -292,38 +315,46 @@ export class OnlineSession implements Session {
 
   private walk(order: Motion, from: number, until: number) {
     const me = this.me
-    if ((!order.move && !order.go) || me.hp <= 0 || this.frame.winner !== null || from >= until) return
-    if (this.blocked()) return
-    // Follow the server's 50ms maximum stride even after several missed frames.
-    while (from < until) {
-      const dt = Math.min(0.05, until - from)
-      from += dt
-      const now = this.frame.time + Math.max(0, from - this.sampleAt)
+    if ((!order.move && !order.go) || this.frame.winner !== null || from >= until || this.blocked()) return
+
+    // Paint fractions of a host tick from its original pose. Chaining
+    // 16 ms sweeps would pick different wall contacts than a 50 ms sweep.
+    if (this.partial?.order === order) {
+      from = this.partial.from
+      this.predicted = this.partial.origin
+    }
+    this.partial = undefined
+    while (until - from > 1e-9) {
       const origin = this.predicted
-      let goal: Vec | undefined
+      // Derive each deadline the same way as Game.step. Adding 0.05 to
+      // floating-point seconds can keep haste active for an extra tick.
+      const elapsed = from - this.sampleAt
+      const tick = Math.floor((elapsed + 1e-9) / STEP)
+      const phase = elapsed - tick * STEP
+      const remaining = phase > 1e-9 ? STEP - phase : STEP
+      const full = until - from >= remaining - 1e-9
+      const dt = full ? remaining : until - from
+      const now = (this.frame.tick + tick + 1) / ticksPerSecond
+      let path: Path | undefined
       if (order.go) {
         if (dist(origin, order.go) < 0.16) break
-        if (
-          !this.route ||
-          this.route.go !== order.go ||
-          this.route.until < now ||
-          dist(origin, this.route.next) < 0.23
-        ) {
-          this.route = {
-            go: order.go,
-            next: waypoint(this.arena, origin, order.go, me.r, this.frame.walls),
-            until: now + 0.33,
-          }
+        const previous = this.routes.at(-1)
+        const route = { ...(previous?.go === order.go ? previous : undefined), go: order.go, time: now }
+        // A partial preview must not consume a corner ahead of the tick.
+        if (full) {
+          this.routes.push(route)
+          if (this.routes.length > routeLimit) this.routes.shift()
         }
-        goal = this.route.next
+        path = route
       }
-      const heading = order.move ?? dir(origin, goal!)
-      const stride = Math.min(moveSpeed(me, now, this.boosted) * dt, goal ? dist(origin, goal) : Infinity)
-      const landing = constrain(this.arena, origin, add(origin, heading, stride), me.r, this.frame.walls)
-      this.predicted = gatePosition(this.arena, this.frame.time, me, landing)
+      if (!full) this.partial = { order, from, origin }
+      const pace = moveSpeed(me, now, this.boosted)
+      this.predicted = walkStride(this.arena, this.frame, me, origin, order, path, pace, now, dt)
       if (dist(origin, this.predicted) < 0.00001) break
       me.moving = true
-      if (now - Math.max(me.lastAttackAt, me.lastCastAt) > 0.17) me.dir = heading
+      if (now - Math.max(me.lastAttackAt, me.lastCastAt) > 0.17)
+        me.dir = order.move ?? dir(origin, this.predicted)
+      from += dt
     }
   }
 
@@ -333,6 +364,9 @@ export class OnlineSession implements Session {
     const before = this.clock
     this.clock += dt
     this.turns.setStable(this.remote.stable)
+    this.turns.setSpeed(
+      moveSpeed(this.me, this.frame.time + Math.min(horizon, this.clock - this.sampleAt), this.boosted),
+    )
     this.turns.flush(this.clock)
     this.feedback.advance(dt)
     if (this.me.hp <= 0) return
@@ -344,7 +378,26 @@ export class OnlineSession implements Session {
     const origin = this.predicted
     const until = Math.min(this.clock, this.sampleAt + horizon)
     this.walk(this.order, before, until)
+    // Hold the last pose during an outage. Easing toward an old snapshot
+    // here would pull a held stick backwards just as prediction runs out.
+    if (
+      until <= before &&
+      (this.order.move || this.order.go) &&
+      !this.blocked() &&
+      this.clock >= this.correctingUntil
+    ) {
+      this.face()
+      if (this.clock - this.sampleAt > horizon + STEP) me.moving = false
+      return
+    }
+    this.display(this.blend(origin, dt))
+    this.face()
     if (until <= before) me.moving = false
+  }
+
+  private blend(origin: Vec, dt: number) {
+    const me = this.me
+    if (me.x === origin.x && me.z === origin.z) return this.predicted
     const dx = this.predicted.x - origin.x,
       dz = this.predicted.z - origin.z
     const stride = Math.hypot(dx, dz)
@@ -355,24 +408,22 @@ export class OnlineSession implements Session {
     const gain = rejecting
       ? 1 - Math.exp(-24 * dt)
       : stride > 0
-        ? Math.min(1 - Math.exp(-9 * dt), (0.35 * stride) / (error || 1e-9))
+        ? Math.min(1 - Math.exp(-9 * dt), (0.35 * stride) / error)
         : 1 - Math.exp(-18 * dt)
     const next = {
       x: me.x + dx + (origin.x - me.x) * gain,
       z: me.z + dz + (origin.z - me.z) * gain,
     }
-    const display =
-      !rejecting && error > 0.001 && stride > 0
-        ? constrain(this.arena, me, next, me.r, this.frame.walls)
-        : next
-    this.display(display)
-    this.face()
-    if (until <= before) me.moving = false
+    return !rejecting && error > 0.001 && stride > 0
+      ? constrain(this.arena, me, next, me.r, this.frame.walls)
+      : next
   }
 
   setBoost(enabled: boolean) {
     if (!this.release || this.frame.winner !== null || !this.sendBoost) return
     this.boosted = enabled
+    this.partial = undefined
+    this.turns.setSpeed(moveSpeed(this.me, this.frame.time, enabled))
     this.sendBoost(enabled)
   }
 
@@ -386,7 +437,7 @@ export class OnlineSession implements Session {
     if (isSocial(cmd)) return
     const action = cmd.action
     if (action?.type === 'lock' || action?.type === 'stop') {
-      const id = action.type === 'lock' ? action.target ?? 0 : 0
+      const id = action.type === 'lock' ? (action.target ?? 0) : 0
       this.portrait = { seq, id }
       this.me.state = { ...this.me.state, lock: id }
     }
@@ -397,7 +448,7 @@ export class OnlineSession implements Session {
     const stop = action?.type === 'stop' || !!interrupt || !!aim
     if (cmd.move || cmd.go || stop) {
       const move = !stop && cmd.move && len(cmd.move) > 0.02 ? norm(cmd.move) : undefined
-      const go = !stop && cmd.go ? pos(cmd.go) : undefined
+      const go = !stop && cmd.go ? walkGoal(this.arena, cmd.go, this.me.r) : undefined
       this.pending.push({ seq, at: this.clock, move, stick: move && cmd.move, go, interrupt, aim })
       if (this.pending.length > historyLimit) this.pending.shift()
       if (!move && !go) this.me.moving = false
@@ -408,7 +459,8 @@ export class OnlineSession implements Session {
       }
     }
     if (cue?.motion) {
-      this.route = undefined
+      this.partial = undefined
+      this.routes.length = 0
       this.drive = cue
       this.correctingUntil = 0
       if (!cue.motion.duration) {
@@ -423,7 +475,8 @@ export class OnlineSession implements Session {
 
   private clearTransient() {
     this.portrait = undefined
-    this.route = undefined
+    this.partial = undefined
+    this.routes.length = 0
     this.drive = undefined
     this.correctingUntil = 0
     this.cancelRecall = 0

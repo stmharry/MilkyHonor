@@ -1,6 +1,6 @@
 import type { Frame, Unit, Vec } from '../sim/types.ts'
 import { moveSpeed } from '../sim/motion.ts'
-import { resetFlashes } from '../sim/motion-events.ts'
+import { resetTeleports } from '../sim/motion-events.ts'
 
 type Point = Vec & { time: number }
 type Track = Pick<Unit, 'kind' | 'team' | 'hero'> & { points: Point[] }
@@ -80,7 +80,7 @@ export class RemoteMotion {
     this.targetMs = PLAYER_MS
   }
 
-  capture(f: Frame, localId: number, receivedAtMs?: number): void {
+  capture(f: Frame, localId: number, receivedAtMs?: number) {
     const time = f.time
     const at = localId !== 0 && Number.isFinite(receivedAtMs) ? receivedAtMs : undefined
     const elapsed = at !== undefined && this.receivedMs !== undefined ? at - this.receivedMs : 0
@@ -110,7 +110,8 @@ export class RemoteMotion {
 
     // Rebuild membership on every snapshot, including fog changes between draws.
     const visible = new Map<number, Track>()
-    this.lastMotionEvent = resetFlashes(this.tracks, f.events, this.lastMotionEvent)
+    const resets = resetTeleports(this.tracks, f.events, this.lastMotionEvent, localId)
+    this.lastMotionEvent = resets.through
     for (const u of f.units) {
       if (u.id === localId || u.hp <= 0) continue
       let track = this.tracks.get(u.id)
@@ -121,8 +122,10 @@ export class RemoteMotion {
       const last = points.at(-1)
       if (last) {
         const dt = time - last.time
-        const limit = Math.max(4, moveSpeed(u, time) * dt * 2.5 + 1.5)
-        if (Math.hypot(last.x - u.x, last.z - u.z) > limit) points.length = 0
+        // Ordinary steps cannot reach the 4 m floor. Only look up buffs
+        // and equipment when a long segment needs the speed allowance.
+        const gap = Math.hypot(last.x - u.x, last.z - u.z)
+        if (gap > 4 && gap > moveSpeed(u, time) * dt * 2.5 + 1.5) points.length = 0
         else if (dt === 0) points.pop()
       }
       // Reuse the oldest point once the history fills.
@@ -134,6 +137,7 @@ export class RemoteMotion {
       visible.set(u.id, track)
     }
     this.tracks = visible
+    return resets.local
   }
 
   advance(dt: number): void {

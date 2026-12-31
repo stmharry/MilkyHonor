@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Snapshots } from '../server/snapshots.ts'
+import { decodeReply, encodeReply, type Packet } from '../src/net/protocol.ts'
 import { OnlineSession } from '../src/net/session.ts'
 import { Game, STEP } from '../src/sim/game.ts'
 import { dist, dot, pos, sub } from '../src/sim/math.ts'
 import { openingGate } from '../src/sim/rules.ts'
-import type { Frame, Input } from '../src/sim/types.ts'
+import type { Input } from '../src/sim/types.ts'
 
 const east = { x: 1, z: 0 }
 const south = { x: 0, z: 1 }
@@ -23,9 +25,12 @@ function checkRun(speed: number, rtt: number, juke: boolean) {
   const queuedTick = game.world.tick + 10
   Object.assign(hero, { x: 8, z: 12 })
   hero.stats.speed = speed
-  const snapshot = () => structuredClone(game.view(0))
+  const snapshots = new Snapshots()
+  snapshots.update(game.view(0))
+  const initial = decodeReply(encodeReply({ type: 'frame', id: hero.id, ack: 0, frame: snapshots.current! }))
+  assert(initial.type === 'frame')
   const up: { at: number; seq: number; input: Input }[] = []
-  const down: { at: number; ack: number; frame: Frame }[] = []
+  const down: { at: number; packet: Packet }[] = []
   const delay = rtt / 2
   // The initial frame was sent at zero. The host keeps ticking on both legs.
   let now = delay,
@@ -33,10 +38,10 @@ function checkRun(speed: number, rtt: number, juke: boolean) {
     ack = 0
   const seat = new OnlineSession(
     hero.id,
-    snapshot(),
+    initial.frame,
     (input, seq) => {
       seat.inputSent(seq, now)
-      up.push({ at: now + delay + (seq * 7) % 16, seq, input })
+      up.push({ at: now + delay + ((seq * 7) % 16), seq, input })
     },
     () => {},
     0,
@@ -46,6 +51,7 @@ function checkRun(speed: number, rtt: number, juke: boolean) {
   seat.rttMs = rtt
   const me = () => seat.frame.roster[0]
   let move = east,
+    delayedX = 0,
     lead = 0,
     snap = 0,
     smallest = Infinity,
@@ -63,14 +69,18 @@ function checkRun(speed: number, rtt: number, juke: boolean) {
       // Queue one snapshot long enough to bunch five in a single paint.
       const jitter = game.world.tick === queuedTick ? 220 : ((next / 50) * 11) % 17
       const at = Math.max(next + delay + jitter, down.at(-1)?.at ?? 0)
-      down.push({ at, ack, frame: snapshot() })
+      if (game.world.tick === queuedTick) delayedX = hero.x
+      const delta = snapshots.update(game.view(0))
+      down.push({ at, packet: encodeReply({ type: 'delta', ack, delta }) })
       next += 50
     }
     while (down.length && down[0].at <= now) {
-      const { at, ack, frame } = down.shift()!
+      const { at, packet } = down.shift()!
+      const reply = decodeReply(packet)
+      assert(reply.type === 'delta')
       const before = pos(me())
-      if (frame.tick === queuedTick) lead = before.x - frame.roster[0].x
-      seat.receive(frame, ack, at)
+      seat.patch(reply.delta, reply.ack, at)
+      if (seat.frame.tick === queuedTick) lead = before.x - delayedX
       // A later packet in the batch can hide a backwards snap.
       snap = Math.max(snap, dist(me(), before))
     }
@@ -99,11 +109,11 @@ function checkRun(speed: number, rtt: number, juke: boolean) {
   assert(error < budget + (juke ? 2 * STEP * speed : 0), `peak error ${error} m`)
   assert(dist(me(), hero) < budget, `final error ${dist(me(), hero)} m`)
   seat.dispose()
+  return { speed, rtt, juke, lead, snap, smallest, largest, error }
 }
 
 for (const speed of [12, 18, 25])
   for (const rtt of [80, 150, 220])
     for (const juke of [false, true])
-      test(`${speed} m/s, ${rtt} ms RTT with jitter, ${juke ? '90° jukes' : 'straight'}`, () =>
-        checkRun(speed, rtt, juke),
-      )
+      test(`${speed} m/s, ${rtt} ms RTT with jitter, ${juke ? '90° jukes' : 'straight'}`, (t) =>
+        t.diagnostic(JSON.stringify(checkRun(speed, rtt, juke))))

@@ -244,7 +244,7 @@ test('immediate edges, click replay, command bounds, death, immobilization, blin
   a.advance(0.05)
   assert(me().x > clicked)
   a.advance(0.3)
-  assert(me().x - x <= me().stats.speed * 0.24 + 0.01)
+  assert(me().x - x <= me().stats.speed * 0.32 + 0.01)
   const stopped = me().x
   a.advance(1)
   assert.equal(me().x, stopped)
