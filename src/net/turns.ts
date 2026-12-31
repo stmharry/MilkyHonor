@@ -18,6 +18,7 @@ export class TurnStream {
   private lastKey?: number
   private sentAt = 0
   private stable = false
+  private fast = false
   private waiting?: { cmd: Input; seq: number; key: number; move: Vec }
   private send: (cmd: Input, seq: number) => void
   private prediction?: Prediction
@@ -31,9 +32,13 @@ export class TurnStream {
     this.stable = stable
   }
 
+  setSpeed(speed: number): void {
+    this.fast = speed > 9
+  }
+
   private get next() {
     // Changing the window keeps the time already spent waiting.
-    return this.sentAt + (this.stable ? 0.016 : 0.022)
+    return this.sentAt + (this.fast ? 0.008 : this.stable ? 0.016 : 0.022)
   }
 
   private discard() {
@@ -91,5 +96,6 @@ export class TurnStream {
     this.lastKey = undefined
     this.sentAt = 0
     this.stable = false
+    this.fast = false
   }
 }

@@ -66,7 +66,7 @@ test('actions, mixed commands and click destinations leave the next flick intact
   }
 })
 
-test('only stable turns drain within one 60 Hz frame, keeping just the latest sample', () => {
+test('at normal speed only stable turns drain within one 60 Hz frame, keeping just the latest sample', () => {
   for (const stable of [false, true]) {
     const { turns, sent } = stream()
     if (stable) turns.setStable(true)
@@ -114,6 +114,7 @@ test('an input at the new deadline supersedes a pending turn without a second se
 test('reset discards pending movement and restores the 22 ms window', () => {
   const { turns, sent } = stream()
   turns.setStable(true)
+  turns.setSpeed(10)
   turns.input(heading(0), 1, 1)
   turns.input(heading(1), 2, 1.005)
   turns.reset()
@@ -191,4 +192,57 @@ test('releases, replacement orders and mixed commands immediately supersede held
     turns.flush(1)
     assert.deepEqual(sent, [1, 3])
   }
+})
+
+test('above 9 m/s either link coalesces small turns for 8 ms and drains within a 120 Hz frame', () => {
+  for (const stable of [false, true]) {
+    const { turns, sent } = stream()
+    turns.setSpeed(9.001)
+    turns.setStable(stable)
+    turns.input(heading(0), 1, 0)
+    turns.input(heading(2), 2, 0.002)
+    turns.input(heading(4), 3, 0.0079)
+    assert.deepEqual(sent, [1])
+    turns.flush(0.008)
+    assert.deepEqual(sent, [1, 3])
+    turns.input(heading(6), 4, 0.009)
+    turns.flush(0.008 + 1 / 120)
+    assert.deepEqual(sent, [1, 3, 4])
+  }
+})
+
+test('crossing 9 m/s keeps the pending sequence and measures either window from the last send', () => {
+  for (const stable of [false, true]) {
+    const { turns, sent } = stream()
+    turns.setStable(stable)
+    turns.setSpeed(9)
+    turns.input(heading(0), 1, 0)
+    turns.input(heading(2), 2, 0.001)
+    turns.flush(0.01)
+    assert.deepEqual(sent, [1])
+    turns.setSpeed(10)
+    turns.flush(0.01)
+    assert.deepEqual(sent, [1, 2])
+    turns.input(heading(4), 3, 0.012)
+    turns.setSpeed(9)
+    const deadline = 0.01 + (stable ? 0.016 : 0.022)
+    turns.flush(deadline - 0.0001)
+    assert.deepEqual(sent, [1, 2])
+    turns.flush(deadline)
+    assert.deepEqual(sent, [1, 2, 3])
+  }
+})
+
+test('fast turns preserve wire deduplication, cast order, immediate right angles and release', () => {
+  const { turns, sent } = stream()
+  turns.setSpeed(12)
+  turns.input(heading(0), 1, 0)
+  turns.input(heading(0.01), 2, 0.001)
+  turns.input(heading(2), 3, 0.002)
+  turns.input({ action: { type: 'skill', slot: 0 } }, 4, 0.003)
+  assert.deepEqual(sent, [1, 3, 4])
+  turns.input(heading(0), 5, 0.004)
+  turns.input(heading(90), 6, 0.005)
+  turns.input({ move: { x: 0, z: 0 } }, 7, 0.006)
+  assert.deepEqual(sent, [1, 3, 4, 5, 6, 7])
 })
