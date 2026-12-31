@@ -105,6 +105,7 @@ export class Lobby {
   private key = ''
   private banning = false
   private selectedHero?: HeroId
+  private skillDialog?: HTMLDialogElement
   private draftPending = false
   private sharing?: ReturnType<typeof shareInvite>
   private link?: HTMLInputElement
@@ -160,6 +161,7 @@ export class Lobby {
 
   private disconnect() {
     this.clearDraftChoice()
+    this.skillDialog?.close()
     this.closeLook()
     this.management?.dialog.close()
     this.management = undefined
@@ -308,7 +310,7 @@ export class Lobby {
           this.closeLook()
           this.clearDraftChoice()
           // Wait for the resumed room before accepting input on the old turn.
-          if (this.room?.queue === 'ranked') this.deadline = 0
+          if (this.room?.draft) this.deadline = 0
         }
         this.status = status
         this.render()
@@ -378,10 +380,18 @@ export class Lobby {
         const moved = room.mode === 'classic' && !room.queue && room.phase === 'lobby' && !room.draft &&
           me.connected && !me.pending && !me.ready && this.room?.members.some((m) => m.key === key && m.lane !== me.lane)
         const previous = this.room?.draft
+        if (this.skillDialog && (changed || room.phase !== 'lobby')) this.skillDialog.close()
+        // A read-only preview may survive a same-turn room update. Never carry
+        // that choice into another player's turn or a newly actionable seat.
         if (this.selectedHero && (
           room.round !== this.room?.round || key !== this.key ||
+          room.draft?.key !== previous?.key || !me.connected || me.pending ||
           room.draft?.turn !== previous?.turn || room.draft?.stage !== previous?.stage ||
-          room.draft?.lane !== previous?.lane || !canChoose(room, me, this.selectedHero)
+          room.draft?.lane !== previous?.lane || room.phase !== 'lobby' ||
+          (canChoose(room, me, this.selectedHero) && (
+            this.deadline <= performance.now() || !this.room ||
+            !canChoose(this.room, this.room.members.find((m) => m.key === key)!, this.selectedHero)
+          ))
         )) this.clearDraftChoice()
         if (this.editing && (
           changed || room.code !== this.code || room.round !== this.room?.round ||
@@ -1032,6 +1042,22 @@ export class Lobby {
     return [el('span', 'ml-spell-label', t('spell') + ' · ' + t(me.spell)), spells]
   }
 
+  private skillButton(hero: () => HeroId, alternatives?: readonly HeroId[]) {
+    const label = this.t('skills')
+    const open = button('ml-btn ml-skills', label, () => {
+      const dialog = this.skillDialog = skills(hero(), open, alternatives)
+      // Room broadcasts can replace the opener while the player is reading.
+      dialog.addEventListener('close', () => {
+        if (this.skillDialog !== dialog) return
+        this.skillDialog = undefined
+        if (!open.isConnected && !this.disposed && document.activeElement === document.body)
+          this.root.querySelector<HTMLButtonElement>('.ml-skills')?.focus({ preventScroll: true })
+      }, { once: true })
+    }, glyph('info'), label)
+    open.setAttribute('aria-haspopup', 'dialog')
+    return open
+  }
+
   private aram(room: Room, me: Member) {
     const t = this.t
     const { lang } = this.options
@@ -1057,9 +1083,9 @@ export class Lobby {
       el('span', '', tr(lang, roles[hero.role])),
     )
     identity.setAttribute('role', 'status')
-    const skill = button('ml-btn ml-skills', t('skills'), () => skills(me.hero), glyph('info'), t('skills'))
-    skill.setAttribute('aria-haspopup', 'dialog')
+    const skill = this.skillButton(() => me.hero, deal.bench)
     skill.dataset.aramSkills = ''
+    skill.dataset.lobbySkills = ''
     const prep = this.prep(room, me)
     prep.dataset.aramPrep = ''
     const card = el('div', 'ml-aram-card', this.portrait(me.hero), identity, skill, prep)
@@ -1125,6 +1151,9 @@ export class Lobby {
       ? t(room.banned.length >= max ? 'removeBan' : 'chooseBan')
       : tr(this.options.lang, heroes[me.hero].name)
     const title = el('div', 'ml-draft-title', el('strong', '', name))
+    const skill = this.skillButton(() => me.hero, HERO_IDS.filter((id) => id !== me.hero))
+    skill.dataset.lobbySkills = ''
+    title.append(skill)
     if (!this.banning) {
       title.append(this.prep(room, me))
       this.addLook(title, room, me)
@@ -1197,15 +1226,17 @@ export class Lobby {
       clock.classList.toggle('ml-urgent', seconds <= 5)
       if (ms > 0) this.countdown = window.setTimeout(tick, ms - (seconds - 1) * 1000 + 1)
       else {
-        roster.querySelectorAll('button').forEach((b) => (b.disabled = true))
-        expire?.()
+        if (expire) expire()
+        else roster.querySelectorAll('button').forEach((b) => {
+          if (!('aramSkills' in b.dataset)) b.disabled = true
+        })
       }
     }
     tick()
     return clock
   }
 
-  private rankedActions(room: Room, me: Member, roster: HTMLElement, footer: HTMLElement) {
+  private draftActions(room: Room, me: Member, roster: HTMLElement, footer: HTMLElement) {
     const { lang, quickLook } = this.options
     const draft = room.draft!
     const ban = draft.stage === 'ban'
@@ -1218,7 +1249,10 @@ export class Lobby {
       this.room === room && this.status === 'open' && !this.draftPending &&
       performance.now() < this.deadline && canChoose(room, me, id)
 
-    const tool = (key: 'skills' | 'loadout' | 'looks', mark: string, open: (id: HeroId) => void) => {
+    const skill = this.skillButton(() => this.selectedHero ?? me.hero)
+    skill.className = 'ui-btn--secondary ml-skills'
+    skill.dataset.draftTool = 'skills'
+    const tool = (key: 'loadout' | 'looks', mark: string, open: (id: HeroId) => void) => {
       const label = this.t(key)
       const b = button('ui-btn--secondary', label, () => {
         const id = this.selectedHero
@@ -1231,11 +1265,11 @@ export class Lobby {
     const restore = (key: string) => () =>
       this.root.querySelector<HTMLButtonElement>(`[data-draft-tool="${key}"]`)?.focus({ preventScroll: true })
     // These editors only change local preferences. Confirmation reads the latest loadout.
-    const tools = [
-      tool('skills', 'info', skills),
-      tool('loadout', 'bag', (id) => this.options.prep(id, room.mode, restore('loadout'), me.lane)),
-    ]
-    if (quickLook) {
+    const tools: HTMLButtonElement[] = []
+    if (room.queue === 'ranked') {
+      tools.push(tool('loadout', 'bag', (id) => this.options.prep(id, room.mode, restore('loadout'), me.lane)))
+    }
+    if (room.queue === 'ranked' && quickLook) {
       const looks = tool('looks', 'wardrobe', (id) => quickLook(id, restore('looks')))
       looks.dataset.quickOpen = ''
       tools.push(looks)
@@ -1249,38 +1283,40 @@ export class Lobby {
     })
     confirm.dataset.draftConfirm = ''
     confirm.dataset.confirm = draft.stage // Shared controller primary action.
-    footer.append(identity, ...tools, confirm)
+    footer.append(identity, skill, ...tools)
+    if (draft.stage !== 'locked') footer.append(confirm)
 
     // Patch in place so focus and the browser's double-click target survive selection.
     const refresh = () => {
-      const id = this.selectedHero
-      const enabled = !!id && available(id)
-      const label = id ? tr(lang, heroes[id].name) : ''
-      name.textContent = label || this.t(draft.key !== me.key ? 'draft' : ban ? 'chooseBan' : 'choosePick')
-      role.textContent = id ? tr(lang, roles[heroes[id].role]) : ''
-      if (id && !ban) role.append(this.mastery(id, true, id === me.hero ? me.mastery : undefined))
-      confirm.textContent = confirm.title = id ? action + ' · ' + label : action
+      const id = this.selectedHero ?? me.hero
+      const enabled = !!this.selectedHero && available(id)
+      const label = tr(lang, heroes[id].name)
+      name.textContent = label
+      role.textContent = tr(lang, roles[heroes[id].role])
+      if (!ban) role.append(this.mastery(id, true, id === me.hero ? me.mastery : undefined))
+      confirm.textContent = confirm.title = enabled ? action + ' · ' + label : action
       confirm.setAttribute('aria-label', confirm.title)
       confirm.disabled = !enabled
       for (const b of tools) b.disabled = !enabled
       for (const b of roster.querySelectorAll('button')) {
         const hero = b.dataset.draftHero as HeroId
-        b.setAttribute('aria-pressed', String(hero === id))
-        b.disabled = !available(hero)
+        b.setAttribute('aria-pressed', String(hero === this.selectedHero))
+        if (available(hero)) delete b.dataset.unavailable
+        else b.dataset.unavailable = ''
       }
     }
     const select = (id: HeroId) => {
-      if (!available(id) || this.selectedHero === id) return
+      if (this.room !== room || this.selectedHero === id) return
       this.selectedHero = id
       refresh()
-      if (!ban) this.options.voice?.(id)
+      if (!ban && available(id)) this.options.voice?.(id)
     }
     const shortcuts = (b: HTMLButtonElement, id: HeroId) => {
       b.onkeydown = (event) => {
         if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return
         event.preventDefault()
         if (event.repeat) return
-        if (this.selectedHero === id) confirm.click()
+        if (this.selectedHero === id && available(id)) confirm.click()
         else b.click()
       }
       // Touch can synthesize dblclick too, including on laptops with a mouse.
@@ -1290,7 +1326,7 @@ export class Lobby {
         if (mouse) b.focus({ preventScroll: true })
       }
       b.ondblclick = () => {
-        if (mouse && this.selectedHero === id) confirm.click()
+        if (mouse && this.selectedHero === id && available(id)) confirm.click()
       }
     }
     const expire = () => {
@@ -1300,7 +1336,7 @@ export class Lobby {
     return { select, shortcuts, refresh, expire }
   }
 
-  private turns(room: Room, me: Member, ranked?: { head: HTMLElement; footer: HTMLElement }) {
+  private turns(room: Room, me: Member, footer: HTMLElement, rankedHead?: HTMLElement) {
     const draft = room.draft!
     const t = this.t
     const roster = el('div', 'ml-roster')
@@ -1319,7 +1355,7 @@ export class Lobby {
       prompt.append(t(ban ? 'ban' : 'pick'), el('bdi', '', actor?.name ?? t('ai')))
     }
     title.append(prompt)
-    const actions = ranked && this.rankedActions(room, me, roster, ranked.footer)
+    const actions = this.draftActions(room, me, roster, footer)
     for (const id of HERO_IDS) {
       const slot = draft.slots.find((s) => s.hero === id)
       const banned = room.banned.includes(id)
@@ -1329,24 +1365,12 @@ export class Lobby {
       const choice = button(
         'ml-hero',
         label.join(' · '),
-        () => {
-          if (actions) return actions.select(id)
-          if (
-            !this.client ||
-            this.status !== 'open' ||
-            room !== this.room ||
-            performance.now() >= this.deadline
-          )
-            return
-          roster.querySelectorAll('button').forEach((b) => (b.disabled = true))
-          chooseHero(this.client, room, me, id, this.options.loadout)
-          if (draft.stage === 'pick') this.options.voice?.(id)
-        },
+        () => actions.select(id),
         this.portrait(id),
       )
       choice.dataset.draftHero = id
-      if (actions) {
-        actions.shortcuts(choice, id)
+      actions.shortcuts(choice, id)
+      if (rankedHead) {
         const name = label[0]
         // Keep the three-word English label to two lines in compact cards.
         // The button's accessible name and selection summary remain complete.
@@ -1355,7 +1379,6 @@ export class Lobby {
         strip.dataset.short = this.options.lang === 'en' ? name.replace(/^Milky? /, '').split(' ')[0] : name.slice(0, 3)
         choice.append(strip)
       }
-      choice.disabled = !canChoose(room, me, id)
       if (banned) {
         choice.classList.add('ml-banned')
         choice.append(glyph('lock'))
@@ -1365,8 +1388,8 @@ export class Lobby {
       }
       roster.append(choice)
     }
-    actions?.refresh()
-    if (!locked) title.append(this.turnTimer(roster, actions?.expire))
+    actions.refresh()
+    if (!locked) title.append(this.turnTimer(roster, actions.expire))
     const picks = draft.slots.filter((s) => s.hero).length
     const bans = el('b', '', t('ban') + ' ' + room.banned.length + '/2')
     const tally = el('div', 'ml-tally', bans)
@@ -1378,10 +1401,10 @@ export class Lobby {
     const picked = el('span', '', t('pick') + ' ' + picks + '/' + draft.slots.length)
     tally.append(picked)
     const center = el('div', 'ml-draft ml-turns' + (ban ? ' ml-banning' : ''), title, roster)
-    if (ranked) {
+    if (rankedHead) {
       const phase = ban ? bans : picked
       phase.setAttribute('aria-current', 'step')
-      ranked.head.append(tally)
+      rankedHead.append(tally)
     } else center.append(tally)
     return center
   }
@@ -1391,8 +1414,7 @@ export class Lobby {
     const draft = room.draft
     if (draft && draft.stage !== 'locked') {
       if (draft.key !== me.key) return 'draftWait'
-      if (room.queue === 'ranked') return draft.stage === 'ban' ? 'selectBan' : 'selectPick'
-      return draft.stage === 'ban' ? 'tapBan' : 'tapPick'
+      return draft.stage === 'ban' ? 'selectBan' : 'selectPick'
     }
     if (room.members.some((m) => m.pending)) return 'settling'
     if (room.members.some((m) => !m.connected)) return 'disconnected'
@@ -1417,16 +1439,16 @@ export class Lobby {
     const panel = el('section', 'ml-panel ml-room ml-matched', head)
     panel.dataset.queueDraft = room.queue
     // The server clears the draft when it starts play. Never fall back to free picks.
-    if (room.phase !== 'lobby' || (aram ? !room.aram : !room.draft || room.draft.stage === 'locked')) {
+    if (room.phase !== 'lobby' || (aram ? !room.aram : !room.draft)) {
       panel.append(el('div', 'ml-entering', this.message('loading')))
       return panel
     }
     head.append(this.message(aram ? 'aramSwap' : this.hint(room, me)))
     const footer = el('footer', 'ml-draft-actions')
-    const center = aram ? this.aram(room, me) : this.turns(room, me, { head, footer })
+    const center = aram ? this.aram(room, me) : this.turns(room, me, footer, head)
     const grid = el('div', 'ml-table ml-' + room.mode, this.team(room, me, 0), center, this.team(room, me, 1))
     if (this.status !== 'open' || me.pending || !me.connected)
-      grid.querySelectorAll('button').forEach((b) => (b.disabled = true))
+      grid.querySelectorAll('button:not(.ml-skills, [data-draft-hero])').forEach((b) => (b.disabled = true))
     if (aram) {
       head.append(el('div', 'ml-auto-start',
         tx(lang, '自動開戰', 'Match starts in', '自动开战'), this.turnTimer(center)))
@@ -1442,19 +1464,20 @@ export class Lobby {
     const host = room.host === me.key
     const loading = room.phase !== 'lobby'
     const settings = this.settings(room, host)
+    const footer = el('div', 'ml-foot', this.message(this.hint(room, me)))
+    if (room.draft) footer.classList.add('ml-draft-actions')
     const grid = el(
       'div',
       'ml-table ml-' + room.mode,
       this.team(room, me, 0),
-      room.mode === 'aram' ? this.aram(room, me) : room.draft ? this.turns(room, me) : this.draft(room, me),
+      room.mode === 'aram' ? this.aram(room, me) : room.draft ? this.turns(room, me, footer) : this.draft(room, me),
       this.team(room, me, 1),
     )
     const busy = this.status !== 'open' || loading || !!me.pending || !me.connected
     if (busy) {
       settings.querySelectorAll('button').forEach((b) => (b.disabled = true))
-      grid.querySelectorAll('button').forEach((b) => (b.disabled = true))
+      grid.querySelectorAll(loading ? 'button' : 'button:not(.ml-skills, [data-draft-hero])').forEach((b) => (b.disabled = true))
     }
-    const footer = el('div', 'ml-foot', this.message(this.hint(room, me)))
     grid.setAttribute('aria-description', t(this.hint(room, me)))
     if (!room.draft || (host && room.draft.stage === 'locked')) {
       const deal = room.mode === 'aram' && !room.aram && !loading

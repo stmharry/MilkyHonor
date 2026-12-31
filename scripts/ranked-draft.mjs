@@ -199,7 +199,7 @@ async function skillsDraft({ page, tap, shot }, lang, mouse, label) {
       await checkBox(selector)
     }
     await checkBox(skills)
-    await shot(label + '-' + state)
+    if (['waiting-ban', 'pick', 'picked'].includes(state)) await shot(label + '-' + state)
     await tap(skills + ':enabled')
     await page.locator(dialog).waitFor()
     await checkBox(dialog)
@@ -210,7 +210,13 @@ async function skillsDraft({ page, tap, shot }, lang, mouse, label) {
       nodes.map((node) => node.firstChild.textContent.trim()),
     )
     assert.deepEqual(names, [hero.passive, ...hero.skills].map((skill) => tr(lang, skill.name)))
-    await shot(label + '-' + state + '-abilities')
+    if (state === 'waiting-ban' || state === 'pick') await shot(label + '-' + state + '-abilities')
+    if (state === 'waiting-ban') {
+      const previous = await page.locator(skills).elementHandle()
+      publish()
+      await page.waitForFunction((old) => !old.isConnected, previous)
+      assert.equal(await page.locator(selected).getAttribute('data-draft-hero'), id)
+    }
     await tap(dialog + ' [data-dismiss]')
     await page.locator(dialog).waitFor({ state: 'detached' })
     await page.locator(skills + ':focus').waitFor()

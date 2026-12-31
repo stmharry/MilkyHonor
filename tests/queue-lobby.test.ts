@@ -146,7 +146,12 @@ function adopt(t: TestContext, room: Room, lang: Lang = 'en') {
     play: () => calls.push('play'),
     exit: () => calls.push('exit'),
     toast: (text) => calls.push(text),
-    prep() {},
+    prep(hero) {
+      calls.push(['loadout', hero])
+    },
+    quickLook(hero) {
+      calls.push(['looks', hero])
+    },
     battlefields() {},
   })
   const all = (name: string) => nodes.filter((n) => n.className.split(' ').includes(name))
@@ -167,7 +172,11 @@ function adopt(t: TestContext, room: Room, lang: Lang = 'en') {
   assert(all('ml-seat').every((seat) => seat.disabled && !seat.title.includes('Host')))
   for (const name of ['ml-entry', 'ml-back', 'ml-code', 'ml-invite', 'ml-invitation', 'ml-party', 'ml-gold'])
     assert.equal(all(name).length, 0, name)
-  return { events, all, calls, advance, update }
+  const status = (value: Parameters<RoomEvents['status']>[0]) => {
+    nodes.length = 0
+    events.status(value)
+  }
+  return { events, all, calls, advance, update, status }
 }
 
 test('matched ARAM adopts once, keeps the hand playable and follows the server deadline on resume', (t) => {
@@ -192,6 +201,7 @@ test('matched ARAM adopts once, keeps the hand playable and follows the server d
   advance(1000)
   assert.equal(all('ml-clock')[0].textContent, '0s')
   assert(all('ml-reserve')[0].disabled)
+  assert.equal(all('ml-skills')[0].disabled, false)
   all('ml-jade')[0].onclick()
   all('ml-spell')[0].onclick()
   assert.deepEqual(calls, [])
@@ -246,6 +256,76 @@ test('matched ranked uses the assigned lane, turn clock and draft actions throug
   assert.equal(all('ml-hero').length, 0)
   events.play({} as Session)
   assert.deepEqual(calls, ['play'])
+})
+
+test('ranked inspection survives broadcasts without granting permission to choose or edit', (t) => {
+  const room = match('ranked')
+  room.banned = ['cat']
+  room.draft = {
+    ...room.draft!, stage: 'pick', turn: 3, key: 'b', lane: 'mid',
+    slots: [{ team: 1, lane: 'clash', hero: 'rabbit' }],
+  }
+  const { all, calls, update, advance, status } = adopt(t, room)
+  const tile = (id: string) => all('ml-hero').find((b) => b.dataset.draftHero === id)!
+  const name = () => all('ml-draft-selection')[0].children[0].textContent
+  const editors = () => all('ui-btn--secondary').filter((b) => ['loadout', 'looks'].includes(b.dataset.draftTool))
+  const gated = () => {
+    assert.equal(all('ml-skills')[0].disabled, false)
+    const actions = [...all('ui-btn--hero'), ...editors()]
+    assert.equal(actions.length, 3)
+    for (const b of actions) {
+      assert(b.disabled)
+      b.onclick() // Even a stale or programmatic activation must be harmless.
+    }
+    assert.deepEqual(calls, [])
+  }
+  const preview = (id: string) => {
+    const button = tile(id)
+    assert(!button.disabled && 'unavailable' in button.dataset)
+    button.onclick()
+    gated()
+  }
+  const initial = name()
+  gated()
+  preview('frog')
+  const frog = name()
+  assert.notEqual(initial, frog)
+  update({ ...room })
+  assert.equal(name(), frog)
+  gated()
+  const turn = { ...room, draft: { ...room.draft, turn: 4, key: 'a', lane: 'jungle' as const } }
+  update(turn)
+  assert.equal(name(), initial)
+  gated()
+  preview('cat')
+  preview('rabbit')
+  tile('frog').onclick()
+  assert(!all('ui-btn--hero')[0].disabled)
+  for (const b of editors()) {
+    assert(!b.disabled)
+    b.onclick()
+  }
+  assert.deepEqual(calls.splice(0), [['loadout', 'frog'], ['looks', 'frog']])
+  all('ui-btn--hero')[0].onclick()
+  assert.equal(calls.splice(0).length, 1)
+  preview('dog')
+  update({ ...turn })
+  gated()
+  status('retrying')
+  status('open')
+  preview('frog')
+  update(turn)
+  gated()
+  tile('frog').onclick()
+  advance(15_001)
+  preview('frog')
+  update(turn)
+  gated()
+  update({ ...turn, draft: { ...turn.draft, stage: 'locked', remainingMs: 0 } })
+  tile('frog').onclick()
+  assert.equal(name(), frog)
+  assert.equal(all('ml-skills')[0].disabled, false)
+  assert.deepEqual(calls, [])
 })
 
 test('a lost match exits without offering its internal code for private re-entry', (t) => {

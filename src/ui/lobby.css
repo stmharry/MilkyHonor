@@ -838,7 +838,7 @@
 .ml-lobby .ml-banned .ml-icon {
   background: #ff8a7a;
 }
-.ml-lobby .ml-banning .ml-hero:enabled {
+.ml-lobby .ml-banning .ml-hero:enabled:where(:not([data-unavailable])) {
   border-color: #ff8a7a;
 }
 .ml-lobby .ml-spell {
@@ -1127,6 +1127,15 @@
   .ml-lobby .ml-room .ml-foot .ml-gold {
     min-width: 9em;
     width: 100%;
+  }
+  /* Share the bottom row with Cancel draft without widening the AI summary. */
+  .ml-lobby .ml-room .ml-foot.ml-draft-actions:not(.ml-share) {
+    grid-column: 1 / -1;
+    justify-self: end;
+    width: calc(100% - 17em);
+  }
+  .ml-lobby .ml-room .ml-foot.ml-draft-actions .ml-gold {
+    width: auto;
   }
   .ml-lobby .ml-room .ml-foot :is(.ml-note, .ml-error) {
     position: absolute;

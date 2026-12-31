@@ -134,13 +134,16 @@
   bottom: auto;
   border-radius: 0 0 0 var(--ui-badge-radius);
 }
-.ml-lobby [data-queue-draft='ranked'] .ml-hero[aria-pressed='true'] {
+.ml-lobby .ml-turns .ml-hero[aria-pressed='true'] {
   --accent: var(--ml-brass);
   border-color: var(--accent);
   box-shadow: inset 0 0 0 2px var(--accent);
 }
-.ml-lobby [data-queue-draft='ranked'] .ml-banning .ml-hero[aria-pressed='true'] {
+.ml-lobby .ml-turns.ml-banning .ml-hero[aria-pressed='true']:not([data-unavailable]) {
   --accent: var(--ui-red);
+}
+.ml-lobby .ml-turns .ml-hero[aria-pressed='true'][data-unavailable] {
+  --accent: var(--ml-jade);
 }
 .ml-lobby .ml-hero[aria-pressed='true'] strong {
   color: var(--ui-well);

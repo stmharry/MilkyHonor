@@ -4,6 +4,7 @@ import { heroes } from '../sim/heroes.ts'
 import type { HeroId } from '../sim/types.ts'
 import { icon } from './icons.ts'
 import { statText } from './stat-text.ts'
+import { portrait } from './words.ts'
 import './dialog.css'
 
 export const popups = {
@@ -11,7 +12,8 @@ export const popups = {
     return !!document.querySelector('dialog.prompt[open]')
   },
   close() {
-    document.querySelector<HTMLDialogElement>('dialog.prompt[open]')?.close()
+    const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog.prompt[open]')
+    dialogs[dialogs.length - 1]?.close()
   },
 }
 
@@ -45,26 +47,56 @@ export function promptBox(title: string, html: string, variant = '') {
   return el
 }
 
-export function skills(id: HeroId) {
-  const h = heroes[id],
-    l = prefs.lang
-  return promptBox(
-    tr(l, h.name) + ' · ' + tx(l, '技能', 'Abilities'),
-    [h.passive, ...h.skills]
+export function skills(id: HeroId, opener?: HTMLElement, alternatives: readonly HeroId[] = []) {
+  const l = prefs.lang
+  const title = (hero: HeroId) => tr(l, heroes[hero].name) + ' · ' + tx(l, '技能', 'Abilities')
+  const rows = (hero: HeroId) => {
+    const h = heroes[hero]
+    return [h.passive, ...h.skills]
       .map((s, i) => {
         const active = h.skills[i - 1]
         const info = active
           ? `${['Q', 'E', 'R'][i - 1]} · ${active.cd}s · ${statText(`${active.cost} MP`)}`
           : tx(l, '被動', 'Passive', '被动')
         return `<article class="skill-row">
-          <span class="medallion">${icon(id + '-' + (i ? i - 1 : 'p'), 54)}</span>
+          <span class="medallion">${icon(hero + '-' + (i ? i - 1 : 'p'), 54)}</span>
           <div><h3>${tr(l, s.name)}<small>${info}</small></h3>
             <p><span>${statText(tr(l, s.desc))}</span></p>
           </div>
         </article>`
       })
-      .join(''),
-  )
+      .join('')
+  }
+  // A tap in WebKit doesn't focus the button. Give showModal a return target
+  // even when it opens above the already-modal family picker.
+  opener?.focus({ preventScroll: true })
+  const dialog = promptBox(title(id), rows(id))
+  if (alternatives.length) {
+    // Only render a snapshot here. Browsing never invokes a pick, swap or reroll.
+    const strip = document.createElement('div')
+    strip.className = 'skill-choices'
+    const section = dialog.querySelector('section')!
+    for (const hero of [id, ...alternatives]) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.skillHero = hero
+      button.title = tr(l, heroes[hero].name)
+      button.setAttribute('aria-label', title(hero))
+      button.setAttribute('aria-pressed', String(hero === id))
+      button.innerHTML = `<img alt="" src="${portrait(hero)}" draggable="false">`
+      button.onclick = () => {
+        strip.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false')
+        button.setAttribute('aria-pressed', 'true')
+        dialog.setAttribute('aria-label', title(hero))
+        dialog.querySelector('h2')!.textContent = title(hero)
+        section.innerHTML = rows(hero)
+        section.scrollTop = 0
+      }
+      strip.append(button)
+    }
+    section.before(strip)
+  }
+  return dialog
 }
 
 export function help() {

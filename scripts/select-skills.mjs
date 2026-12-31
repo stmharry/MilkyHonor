@@ -6,6 +6,7 @@ import { HERO_IDS } from '../src/sim/types.ts'
 import { chooseField } from './fields.mjs'
 import { hostRoom, openHub, openPractice } from './match-hub.mjs'
 import { setPlayMode } from './menu-actions.mjs'
+import { joyCon } from './pad-fixture.mjs'
 import { playTest } from './play-test.mjs'
 
 assert(!process.env.SITE && !process.env.ROOM_SERVER, 'Loopback only')
@@ -22,6 +23,7 @@ function geometry(root) {
   for (const el of controls) {
     const r = el.getBoundingClientRect()
     if (!r.width || !r.height) continue
+    if (el.matches('button') && (r.width < 44 || r.height < 44)) errors.push(['small target', el.className, r.toJSON()])
     if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1 ||
         el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
       errors.push(['clipped', el.outerHTML.slice(0, 100), r.toJSON()])
@@ -47,9 +49,8 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
       '[data-aram-hero], [data-aram-reroll], [data-aram-bench], .bp-seat[aria-current=true]',
     ), el => [{ ...el.dataset }, el.getAttribute('aria-label'), el.disabled, el.innerText]),
   ])
-  async function inspect(trigger, id, name) {
+  async function inspect(trigger, id, name, alternate) {
     const button = find(trigger)
-    await button.focus()
     const before = await state()
     await tap(trigger)
     const panel = find(dialog)
@@ -67,26 +68,51 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
       assert((await heading.locator('small').textContent()).startsWith(labels[i]))
     }
     assert(await panel.locator('section').evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    if (alternate) {
+      const tab = dialog + ' [data-skill-hero="' + alternate + '"]'
+      await tap(tab)
+      assert.equal(await find(tab).getAttribute('aria-pressed'), 'true')
+      assert((await panel.locator('h2').textContent()).startsWith(tr(lang, heroes[alternate].name) + ' ·'))
+      assert.equal(await rows.first().locator('h3').evaluate(el => el.firstChild.textContent.trim()),
+        tr(lang, heroes[alternate].passive.name))
+    }
     if (name) await capture(name + '-skills')
     await rows.last().scrollIntoViewIfNeeded()
-    await tap(dialog + ' [data-dismiss]')
+    if (name === 'family') await page.keyboard.press('Escape')
+    else await tap(dialog + ' [data-dismiss]')
     await panel.waitFor({ state: 'hidden' })
     await find(trigger + ':focus').waitFor()
     assert.deepEqual(await state(), before, trigger)
   }
   async function hand(trigger) {
+    if (!await find('[data-aram-bench]').count()) {
+      await tap('[data-aram-reroll]')
+      await find('[data-aram-bench]').first().waitFor()
+    }
     const id = await find('[data-aram-hero]').getAttribute('data-aram-hero')
-    await inspect(trigger, id)
+    const bench = await find('[data-aram-bench]').first().getAttribute('data-aram-bench')
+    await inspect(trigger, id, 'bench', bench)
     assert.equal(await find('[data-aram-hero]').getAttribute('data-aram-hero'), id)
   }
 
   await page.addInitScript(language => {
-    localStorage.setItem('milky-honor.preferences.1', JSON.stringify({ lang: language, hero: 'frog', name: 'Scout' }))
+    localStorage.setItem('milky-honor.preferences.1', JSON.stringify({ lang: language, hero: 'frog', name: 'Scout', muted: true }))
   }, lang)
   await page.goto(site)
   await ready()
   await tap('[data-act=roster]')
   await check('.family')
+  const cards = find('.family .roster-entry')
+  assert.equal(await cards.count(), HERO_IDS.length)
+  assert.deepEqual(await cards.evaluateAll(entries => entries.flatMap(entry => {
+    const pick = entry.querySelector('[data-card]')
+    const skills = entry.querySelector('[data-roster-skills]')
+    const a = pick.getBoundingClientRect()
+    const b = skills.getBoundingClientRect()
+    return pick.dataset.card === skills.dataset.rosterSkills && Math.min(a.width, a.height, b.width, b.height) >= 44 &&
+      a.bottom <= b.top + .5 && skills.scrollWidth <= skills.clientWidth + 1 && pick.scrollHeight <= pick.clientHeight + 1
+      ? [] : [[pick.dataset.card, a.toJSON(), b.toJSON()]]
+  })), [])
   await capture('family')
   const lane = heroes.powder.lanes[0]
   await tap(`.family [data-filter="${lane}"]`)
@@ -134,9 +160,17 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
     await capture('room')
     await check(title)
     assert.equal(await find(title + ' strong').first().textContent(), label)
-    await inspect(title + ' [data-lobby-skills]', id, 'room')
+    await inspect(title + ' [data-lobby-skills]', id, 'room', 'powder')
   }
   await resize(...size)
+  if (lang === 'en' && size[0] === 852) {
+    const pad = await joyCon(page)
+    await pad.click('[data-lobby-skills]')
+    await pad.wait(dialog)
+    await pad.back()
+    await pad.wait('[data-lobby-skills][data-pad-focus]')
+    await page.evaluate(() => window.plug([]))
+  }
   await chooseField(find('[name=battlefield]'), 'aram')
   await tap('[data-aram-deal]')
   await hand('[data-lobby-skills]')
@@ -145,6 +179,7 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
 for (const lang of (process.env.LANGS || 'en').split(',')) {
   assert(['en', 'tw', 'cn'].includes(lang))
   for (const [size, extra] of [[[852, 393], [568, 320]], [[1280, 800], [1440, 900]]])
+    if (!process.env.VIEWS || process.env.VIEWS.split(',').includes(size.join('x')))
     await playTest('select-skills', actions => exercise(actions, lang, size, extra), size, webkit,
       undefined, { mouse: size[0] >= 1280, skipBoot: true })
 }

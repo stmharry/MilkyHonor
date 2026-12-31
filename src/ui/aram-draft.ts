@@ -133,7 +133,7 @@ export class AramDraft {
     if ('aramBack' in data) return this.actions.exit()
     if ('aramStart' in data) return this.start()
     if ('aramSkills' in data) {
-      this.help = skills(this.hero)
+      this.help = skills(this.hero, button, this.decks[0].bench)
       return
     }
     if ('quickOpen' in data) {

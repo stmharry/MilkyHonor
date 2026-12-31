@@ -123,7 +123,7 @@ export class Draft {
     this.actions.click()
     if (d.exit) return this.actions.exit()
     if (d.help) {
-      skills(this.selected ?? prefs.hero)
+      skills(this.selected ?? prefs.hero, btn)
       return
     }
     if (d.edit && this.selected) return this.meta.open('prep', this.selected, () => this.draw())

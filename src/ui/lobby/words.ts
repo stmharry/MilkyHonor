@@ -101,8 +101,6 @@ export const words = {
   pick: ['選角', 'Pick', '选角'],
   yourBan: ['輪到你禁用', 'Your ban', '轮到你禁用'],
   yourPick: ['輪到你選角', 'Your pick', '轮到你选角'],
-  tapBan: ['點選英雄立即禁用。', 'Tap a hero to ban now.', '点选英雄立即禁用。'],
-  tapPick: ['點選英雄立即鎖定。', 'Tap a hero to lock in.', '点选英雄立即锁定。'],
   selectBan: ['選擇英雄後，確認禁用。', 'Select a hero, then confirm the ban.', '选择英雄后，确认禁用。'],
   selectPick: ['選擇英雄後，確認鎖定。', 'Select a hero, then lock in.', '选择英雄后，确认锁定。'],
   choosePick: ['選擇英雄', 'Choose a hero', '选择英雄'],

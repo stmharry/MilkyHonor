@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.22.0 · 2026-12-31
+
+- 選角時隨時能看技能，已選或禁用的英雄也能查看。輪流選角要確認才會鎖定，大亂鬥也能先看候補再交換。
+- Check Skills from any hero picker, even for picked or banned heroes between turns. Confirm a turn-based pick to lock it in, or browse the ARAM bench before swapping.
+- 选角时随时能看技能，已选或禁用的英雄也能查看。轮流选角要确认才会锁定，大乱斗也能先看候补再交换。
+
 ## 2.21.3 · 2026-12-31
 
 - 高速跑動時，延遲的更新不再把英雄往回拉。貼牆滑行、點地轉彎更順，觀戰也能跟上。

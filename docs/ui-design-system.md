@@ -90,6 +90,12 @@ In landscape and on desktop, stack **Battle** above **Ranked S1** in one right c
 
 Keep the painted map on the gold Battle card. Pair the season crest on Ranked with the player's tier or sign-in prompt. While Home is visible on a matchmaking host, show a positive ranked queue count in place of the tier. Restore the tier or prompt when the count is zero, unavailable or offline. A resumable match takes precedence.
 
+### Champion selection
+
+Keep Skills available on every picker. All Heroes has separate portrait and Skills buttons so one tap still selects. Closing Skills returns focus to its opener and preserves the lane filter. In ARAM the portraits inside Skills only preview the hand and bench.
+
+In ranked and custom turn-based drafts, any portrait previews the hero, including banned and picked heroes. Skills defaults to the player's hero. Require a fresh legal choice on the current turn before enabling confirmation or ranked editors. Preserve mouse double-click and keyboard Enter as confirmation shortcuts.
+
 ### Account & Settings
 
 Home opens a single dialog on Account. A returning sign-in uses the same entry. The first sign-in can instead open the welcome prompt to claim a name. Keep that prompt separate and show only one at a time. During play omit the Account tab and its contents, and start on Audio.
@@ -150,6 +156,8 @@ Home, Battlefields, Account & Settings, Looks, Loadout, Match history, Ranked se
 Keep Milky in family and hero names. Preserve existing `honor-of-milky.*` and `milky-honor.*` storage keys. Use 在线 for online service in Simplified Chinese. Keep automatic connection status distinct from a player-initiated Rejoin.
 
 ## Check changes
+
+Use `npm run test:select-skills` for the family picker, solo drafts and custom rooms. Use `SKILLS=1 npm run test:ranked-draft` for on-turn and off-turn inspection, including a room refresh while reading.
 
 Run `npm run test:home-stage` for hero framing, gestures, header prompts and controllers. Use `npm run test:play-modes` for all seven map and play-mode combinations. Both accept `VIEWS` and `MOBILE_WEBKIT=1`.
 

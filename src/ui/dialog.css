@@ -11,6 +11,36 @@
 .prompt > header {
   z-index: 2;
 }
+.skill-choices {
+  display: flex;
+  gap: var(--pad-xs);
+  flex: none;
+  padding: var(--pad-xs) var(--pad-md);
+  overflow-x: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: pan-x;
+  border-bottom: 1px solid var(--ui-line);
+}
+.skill-choices button {
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-badge-radius);
+  background: var(--ui-well);
+  padding: 2px;
+}
+.skill-choices button[aria-pressed='true'] {
+  background: var(--ui-pressed);
+  border-color: var(--ui-gold);
+  box-shadow: var(--ui-pressed-shadow);
+}
+.skill-choices img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
 .prompt > section {
   isolation: isolate;
   min-height: 0;

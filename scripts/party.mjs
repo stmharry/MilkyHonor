@@ -114,14 +114,16 @@ await playTest(
         const active = players.find((s) => s.key === key)
         assert(active)
         const p = active.page
-        await p.locator('[data-draft-hero]:enabled').first().waitFor()
+        await p.locator('[data-draft-hero]:not([data-unavailable])').first().waitFor()
         const id = stage === 'ban' ? (active === host ? 'tea' : 'fish') : active === host ? 'frog' : 'mouse'
         if (!turn) {
           await tierSummary(p, 'novice')
           await shot('ban', p)
         }
         if (stage === 'pick' && !turns.includes('pick')) await shot('pick', p)
-        await tap(p, '[data-draft-hero=' + id + ']:enabled')
+        await tap(p, '[data-draft-hero=' + id + ']:not([data-unavailable])')
+        assert.equal(host.room.draft.turn, turn)
+        await tap(p, '[data-draft-confirm]:enabled')
         turns.push(stage)
         await until(() => host.room.draft.turn > turn, 'advance ' + stage)
       }
