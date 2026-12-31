@@ -71,6 +71,13 @@ function button(classes: string, label: string, click: () => void, ...children: 
   return b
 }
 
+// During reconnect the last room is still useful for reading abilities.
+function disableRoomActions(grid: HTMLElement, loading = false) {
+  for (const b of grid.querySelectorAll('button')) {
+    if (loading || (!('lobbySkills' in b.dataset) && !('draftHero' in b.dataset))) b.disabled = true
+  }
+}
+
 function field(title: string, value: string, update: (value: string) => void) {
   const input = el('input', 'ml-input')
   input.setAttribute('aria-label', title)
@@ -1447,8 +1454,7 @@ export class Lobby {
     const footer = el('footer', 'ml-draft-actions')
     const center = aram ? this.aram(room, me) : this.turns(room, me, footer, head)
     const grid = el('div', 'ml-table ml-' + room.mode, this.team(room, me, 0), center, this.team(room, me, 1))
-    if (this.status !== 'open' || me.pending || !me.connected)
-      grid.querySelectorAll('button:not(.ml-skills, [data-draft-hero])').forEach((b) => (b.disabled = true))
+    if (this.status !== 'open' || me.pending || !me.connected) disableRoomActions(grid)
     if (aram) {
       head.append(el('div', 'ml-auto-start',
         tx(lang, '自動開戰', 'Match starts in', '自动开战'), this.turnTimer(center)))
@@ -1476,7 +1482,7 @@ export class Lobby {
     const busy = this.status !== 'open' || loading || !!me.pending || !me.connected
     if (busy) {
       settings.querySelectorAll('button').forEach((b) => (b.disabled = true))
-      grid.querySelectorAll(loading ? 'button' : 'button:not(.ml-skills, [data-draft-hero])').forEach((b) => (b.disabled = true))
+      disableRoomActions(grid, loading)
     }
     grid.setAttribute('aria-description', t(this.hint(room, me)))
     if (!room.draft || (host && room.draft.stage === 'locked')) {
