@@ -4,10 +4,10 @@ import type { Frame } from '../src/sim/types.ts'
 import type { Outcome, Ranked, RankedStatus } from '../src/progression.ts'
 import type { QueueCommand, QueueIssue } from '../src/net/queue-types.ts'
 import type { Accounts } from './accounts.ts'
-import type { Completion } from './matched.ts'
+import type { Completion, FoundMatch } from './matched.ts'
 import { Queue } from './queue.ts'
-import { LivePresence } from './presence.ts'
-import type { Peer, Rooms } from './rooms.ts'
+import { LivePresence, type PresenceRooms } from './presence.ts'
+import type { Peer } from './rooms.ts'
 import { initialRanked } from './season.ts'
 import { RecentTeams } from './friends.ts'
 
@@ -45,6 +45,13 @@ function issue(peer: Peer, reason: QueueIssue) {
   peer.send(JSON.stringify({ type: 'queue:error', reason }))
 }
 
+export interface OnlineRooms extends PresenceRooms {
+  activeMatch(id: string): string | undefined
+  launch(match: FoundMatch, now: number): string | undefined
+  reconnectRanked(peer: Peer, now: number): boolean
+  linked(peer: Peer): boolean
+}
+
 /** The simulation stays synchronous. Only account admission and persistence do disk I/O. */
 export class Online {
   readonly queue: Queue
@@ -54,10 +61,11 @@ export class Online {
   private writes = new Set<Promise<void>>()
 
   constructor(
-    private rooms: Rooms,
-    private accounts: Accounts | undefined,
+    private rooms: OnlineRooms,
+    private accounts: Pick<Accounts, 'read' | 'setActive' | 'settle' | 'penalize'> | undefined,
     private refresh: () => void,
     epoch = Date.now,
+    private clock: () => number = () => performance.now(),
   ) {
     this.teams = new RecentTeams(epoch)
     this.queue = new Queue({
@@ -157,7 +165,7 @@ export class Online {
         if (this.admissions.get(peer) !== ticket) return
         this.admissions.delete(peer)
         if (peer.accountId !== id) return issue(peer, 'login')
-        this.queue.handle(peer, command, performance.now(), ranked)
+        this.queue.handle(peer, command, this.clock(), ranked)
         this.refresh()
       },
       () => {

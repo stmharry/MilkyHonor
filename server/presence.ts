@@ -7,14 +7,25 @@ import {
   type SocialError,
 } from '../src/social.ts'
 import type { Queue } from './queue.ts'
-import type { Peer, Rooms } from './rooms.ts'
+import type { Peer } from './rooms.ts'
 
 const leaseMs = 25_000
 const maxLeases = 4096
 const maxInvites = 4096
 
-type Pending = { from: string; to: string; key: symbol; expires: number }
+type Pending<K = string | symbol> = { from: string; to: string; key: K; expires: number }
 type Name = (id: string) => string | undefined
+
+export interface PresenceRooms {
+  presence(peer: Peer): Presence | undefined
+  invitation(peer: Peer): { key: string | symbol; destination: Destination } | undefined
+}
+
+export interface PresenceState {
+  version: 1
+  leases: [string, number][]
+  pending: [string, Pending<string>][]
+}
 
 /** Host-local only. The account layer checks mutual friendship under its locks.
  * A pending invite retains neither a socket nor a room, just the membership key. */
@@ -24,10 +35,26 @@ export class LivePresence {
   private pending = new Map<string, Pending>()
 
   constructor(
-    private rooms: Rooms,
+    private rooms: PresenceRooms,
     private queue: Queue,
     private now = Date.now,
   ) {}
+
+  // Live connections are registered separately with connect(). LAN room
+  // symbols are valid only for the lifetime of the owning Rooms instance.
+  exportState(_peerKey?: (peer: Peer) => string): PresenceState {
+    const pending: PresenceState['pending'] = []
+    for (const [id, invite] of this.pending) {
+      if (typeof invite.key === 'string') pending.push([id, { ...invite, key: invite.key }])
+    }
+    return { version: 1, leases: [...this.leases], pending }
+  }
+
+  importState(state: PresenceState, _resolve?: (id: string) => Peer | undefined) {
+    if (state.version !== 1) throw Error('Unsupported presence state')
+    this.leases = new Map(state.leases)
+    this.pending = new Map(structuredClone(state.pending))
+  }
 
   connect(peer: Peer) {
     this.peers.set(peer, peer.accountId)
@@ -76,7 +103,12 @@ export class LivePresence {
   private *open(id: string) {
     for (const peer of this.connections(id)) {
       const seat = this.rooms.invitation(peer) ?? this.queue.invitation(peer)
-      if (seat) yield seat
+      if (!seat) continue
+      // A structural room adapter may hold additional private routing data.
+      const { kind, code, mode } = seat.destination
+      const destination: Destination =
+        kind === 'room' ? { kind: 'room', code, mode } : { kind: 'party', code, mode }
+      yield { key: seat.key, destination }
     }
   }
 

@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import type { QueueCommand, QueueIssue, QueueMode, QueueReply } from '../src/net/queue-types.ts'
 import type { Ranked } from '../src/progression.ts'
-import type { Entrant, FoundMatch, Ticket } from './matched.ts'
+import type { Assignment, Entrant, FoundMatch, Ticket } from './matched.ts'
 import { matchmake, nextPop } from './matchmaker.ts'
 import type { Peer } from './rooms.ts'
 
@@ -13,12 +13,31 @@ interface Ports {
 
 // A new invite has a distinct identity even if its four digits are reused.
 // Retaining the invite alone cannot keep the party's sockets alive.
-type Invite = { code: string }
-type Party = { invite: Invite; members: (Entrant & { invitation?: symbol })[] }
+type Invite = { code: string; id: string }
+type Member = Entrant & { invitation?: string }
+type Party = { invite: Invite; members: Member[] }
 type FormerParty = { identities: string[]; invite?: Invite }
 type PreviousMatch = { mode: QueueMode; parties: FormerParty[]; complete: boolean; expires: number }
 type Check = { match: FoundMatch; accepted: Set<Peer>; expires: number; deadline: number }
 type Strike = { expires: number; until: number }
+
+type StoredMember = Omit<Member, 'peer'> & { peer: string }
+type StoredTicket = Omit<Ticket, 'members'> & { members: StoredMember[] }
+type StoredCheck = Pick<Check, 'expires' | 'deadline'> &
+  Pick<FoundMatch, 'matchId' | 'mode' | 'difficulty'> & {
+    tickets: StoredTicket[]
+    players: (Pick<Assignment, 'team' | 'lane'> & { peer: string; ready: boolean })[]
+  }
+
+/** Private host snapshot. Peer keys identify connections, never room seat tokens. */
+export interface QueueState {
+  version: 1
+  parties: { invite: Invite; members: StoredMember[] }[]
+  waiting: StoredTicket[]
+  checks: StoredCheck[]
+  previous: [string, PreviousMatch][]
+  strikes: [string | { peer: string }, Strike][]
+}
 
 // A guest normally opens a new socket after a refusal. Never penalize a
 // whole LAN or let a guest-supplied value collide with an account ID.
@@ -76,6 +95,110 @@ export class Queue {
     this.epoch = ports.epoch ?? Date.now
   }
 
+  exportState(peerKey: (peer: Peer) => string): QueueState {
+    const member = (m: Member): StoredMember => ({ ...m, peer: peerKey(m.peer) })
+    const ticket = (t: Ticket): StoredTicket => ({ ...t, members: t.members.map(member) })
+    const strikes: QueueState['strikes'] = []
+    for (const [key, strike] of this.strikes)
+      strikes.push([typeof key === 'string' ? key : { peer: peerKey(key) }, strike])
+    return structuredClone<QueueState>({
+      version: 1,
+      parties: [...this.parties.values()].map(({ invite, members }) => ({
+        invite,
+        members: members.map(member),
+      })),
+      waiting: this.waiting.map(ticket),
+      checks: [...this.checks].map(({ match, accepted, expires, deadline }) => ({
+        ...match,
+        expires,
+        deadline,
+        tickets: match.tickets.map(ticket),
+        players: match.players.map(({ peer, team, lane }) => ({
+          peer: peerKey(peer),
+          team,
+          lane,
+          ready: accepted.has(peer),
+        })),
+      })),
+      previous: [...this.previous],
+      strikes,
+    })
+  }
+
+  importState(state: QueueState, resolve: (id: string) => Peer | undefined) {
+    if (state.version !== 1) throw Error('Unsupported queue state')
+    const { parties, waiting, checks, previous, strikes } = structuredClone(state)
+    this.parties.clear()
+    this.waiting = []
+    this.checks.clear()
+    this.links.clear()
+    this.reserved.clear()
+    this.previous = new Map(previous)
+    this.nextExpiry = Infinity
+    for (const match of this.previous.values()) this.nextExpiry = Math.min(this.nextExpiry, match.expires)
+    this.strikes.clear()
+    for (const [key, strike] of strikes) {
+      const owner = typeof key === 'string' ? key : resolve(key.peer)
+      if (owner !== undefined) this.strikes.set(owner, strike)
+    }
+
+    // Rebuild indexes from surviving members. A missing or revoked peer must
+    // neither hold a reservation nor pass its accepted seat to another user.
+    const restored = new Map<string, Member>()
+    const changed = new Set<QueueMode>()
+    const member = (stored: StoredMember) => {
+      const peer = resolve(stored.peer)
+      if (!peer || peer.accountId !== stored.accountId) return []
+      const id = identity(stored.accountId, stored.guestKey)
+      if (id) this.reserved.add(id)
+      const entrant = { ...stored, peer }
+      restored.set(stored.peer, entrant)
+      return [entrant]
+    }
+    const ticket = (stored: StoredTicket) => {
+      const members = stored.members.flatMap(member)
+      if (members.length !== stored.members.length) changed.add(stored.members[0].mode)
+      return members.length ? [{ ...stored, members }] : []
+    }
+    for (const { invite, members } of parties) {
+      const party = { invite, members: members.flatMap(member) }
+      if (!party.members.length) continue
+      this.parties.set(invite.code, party)
+      for (const { peer } of party.members) this.links.set(peer, party)
+      if (party.members.length !== members.length) announce(party)
+    }
+    for (const t of waiting.flatMap(ticket)) this.enqueue(t)
+    for (const { expires, deadline, matchId, mode, difficulty, ...saved } of checks) {
+      const tickets = saved.tickets.flatMap(ticket)
+      const players: Assignment[] = []
+      const accepted = new Set<Peer>()
+      for (const { peer, team, lane, ready } of saved.players) {
+        const player = restored.get(peer)
+        if (!player) continue
+        players.push({ ...player, team, lane })
+        if (ready) accepted.add(player.peer)
+      }
+      if (!players.length) continue
+      const match = { matchId, mode, difficulty, tickets, players }
+      const check = { match, accepted, expires, deadline }
+      if (players.length !== saved.players.length) {
+        // An incomplete check needs fresh consent. A deadline that already
+        // passed still counts silence as a refusal.
+        const now = this.epoch()
+        if (now >= deadline) {
+          this.requeue(check, now)
+          changed.delete(mode) // requeue already published the new count
+        } else {
+          for (const t of tickets) this.returnTicket(t, accepted)
+        }
+        continue
+      }
+      this.checks.add(check)
+      for (const { peer } of players) this.links.set(peer, check)
+    }
+    for (const mode of changed) this.status(mode, this.epoch())
+  }
+
   linked(peer: Peer): boolean {
     return this.links.has(peer)
   }
@@ -89,7 +212,7 @@ export class Queue {
     const party = this.links.get(peer)
     if (!party || !('invite' in party) || party.members.length >= partySize) return
     const member = party.members.find((m) => m.peer === peer)!
-    const key = (member.invitation ??= Symbol())
+    const key = (member.invitation ??= randomUUID())
     return { key, destination: { kind: 'party' as const, code: party.invite.code, mode: member.mode } }
   }
 
@@ -238,7 +361,11 @@ export class Queue {
       const code = former?.invite?.code ?? command.code
       if (code !== undefined) {
         const existing = this.parties.get(code)
-        if (!existing || existing.members[0].mode !== mode || (former && former.invite !== existing.invite))
+        if (
+          !existing ||
+          existing.members[0].mode !== mode ||
+          (former && former.invite?.id !== existing.invite.id)
+        )
           return error(peer, 'party')
         if (existing.members.length >= partySize) return error(peer, 'full')
         party = existing
@@ -246,7 +373,7 @@ export class Queue {
         if (this.parties.size >= 9000) return error(peer, 'full')
         let code = randomInt(1000, 10_000)
         while (this.parties.has(String(code))) code = code === 9999 ? 1000 : code + 1
-        const invite = { code: String(code) }
+        const invite = { code: String(code), id: randomUUID() }
         if (former) former.invite = invite
         party = { invite, members: [] }
         this.parties.set(invite.code, party)
@@ -302,6 +429,11 @@ export class Queue {
     error(peer, 'cooldown', cooldownMs)
   }
 
+  private returnTicket(ticket: Ticket, accepted: Set<Peer>) {
+    const priority = ticket.priority || ticket.members.some((m) => accepted.has(m.peer))
+    this.enqueue({ ...ticket, priority })
+  }
+
   // An explicit refusal ends the check immediately. Others who have not yet
   // answered keep their place. Only a deadline counts silence as a refusal.
   private requeue(check: Check, now: number, declined?: Peer) {
@@ -314,10 +446,7 @@ export class Queue {
         this.decline(member, now, declined ? 'declined' : 'expired')
         return false
       })
-      if (members.length) {
-        const priority = ticket.priority || members.some((m) => check.accepted.has(m.peer))
-        this.enqueue({ ...ticket, members, priority })
-      }
+      if (members.length) this.returnTicket({ ...ticket, members }, check.accepted)
     }
     this.status(check.match.mode, now)
   }
