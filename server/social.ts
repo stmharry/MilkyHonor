@@ -1,33 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { utcDay } from '../src/career.ts'
-import {
-  cleanNote,
-  DAILY_CLAIMS,
-  DAILY_GIFTS,
-  SOCIAL_LIMIT,
-  type Gift,
-  type SocialAction,
-  type SocialError,
-} from '../src/social.ts'
-import { validGift, validSocialAction } from '../src/meta/social-validation.ts'
+import type { SocialAction, SocialError } from '../src/social.ts'
 import { AccountFiles, directory, friendBytes, loadPrivate, mailBytes } from './account-files.ts'
+import { decideConsent, deliver as deliverMail, parseConsent, parseMailbox, type Relation } from './social-rules.ts'
 
-export const accountId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{24}$/.test(id)
-
-export function parseSocial(raw: unknown): SocialAction | undefined {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return
-  const action = structuredClone(raw) as SocialAction
-  if (action.kind === 'gift' && typeof action.note === 'string') {
-    const text = cleanNote(action.note).trim()
-    if (text) action.note = text
-    else delete action.note
-  }
-  if (validSocialAction(action)) return action
-}
-
-type Relation = 'request' | 'accept' | 'decline' | 'cancel' | 'remove'
+export { accountId, parseSocial, trimHistory } from './social-rules.ts'
 
 // Every version stores a player's explicit consent as a private list of IDs.
 // Reconstruct the reverse edges once, without rewriting the originals. Two
@@ -44,16 +22,7 @@ export class Relationships {
   private async load(id: string) {
     const file = join(this.dir, 'friends', id + '.json')
     const stored = await loadPrivate(file, friendBytes)
-    const ids = stored ? stored.data : []
-    if (
-      !Array.isArray(ids) ||
-      ids.length > SOCIAL_LIMIT ||
-      !ids.every(accountId) ||
-      ids.includes(id) ||
-      new Set(ids).size !== ids.length
-    )
-      throw Error('Invalid friend list')
-    return { file, ids: ids as string[], info: stored?.info }
+    return { file, ids: parseConsent(stored ? stored.data : [], id), info: stored?.info }
   }
 
   private index(id: string, ids: string[]) {
@@ -126,25 +95,18 @@ export class Relationships {
     return { a, b }
   }
 
-  async change(id: string, other: string, kind: Relation | 'forget'): Promise<SocialError | undefined> {
+  async change(id: string, other: string, kind: Relation): Promise<SocialError | undefined> {
     const { a, b } = await this.check(id, other)
     const sent = a.ids.includes(other)
     const received = b.ids.includes(id)
-    const both = sent && received
+    const decision = decideConsent(kind, sent, received, a.ids.length, this.reverse.get(other)?.size ?? 0)
+    if ('error' in decision) return decision.error
+    if (decision.change === 'none') return
     const writes = []
-    if (kind === 'request' || kind === 'accept') {
-      if (both) return 'already_friends'
-      if (kind === 'accept' && !received) return 'not_found'
-      if (sent) return 'already_pending'
-      if (a.ids.length >= SOCIAL_LIMIT || (!received && (this.reverse.get(other)?.size ?? 0) >= SOCIAL_LIMIT))
-        return 'limit_reached'
+    if (decision.change === 'request' || decision.change === 'befriend') {
       a.ids.push(other)
       writes.push({ file: a.file, info: a.info, value: a.ids })
     } else {
-      if (kind === 'remove' && !both) return 'not_friends'
-      if ((kind === 'cancel' && (!sent || both)) || (kind === 'decline' && (!received || both)))
-        return 'not_found'
-      if (kind === 'forget' && !sent) return
       if (sent) {
         a.ids.splice(a.ids.indexOf(other), 1)
         writes.push({ file: a.file, info: a.info, value: a.ids })
@@ -160,48 +122,12 @@ export class Relationships {
   }
 }
 
-interface Mail {
-  day: number
-  paid: number
-  claims: number
-  targets: string[]
-  sent: Gift[]
-  received: Gift[]
-}
-
-const limit = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max
-const history = 40
-const coinLimit = 4096
 type Inbox = Awaited<ReturnType<typeof mailbox>>
 
 export async function mailbox(dir: string, id: string, now: number) {
   const file = join(dir, 'gifts', id + '.json')
   const stored = await loadPrivate(file, mailBytes)
-  const day = utcDay(now)
-  const value: Mail = stored
-    ? (stored.data as Mail)
-    : { day, paid: 0, claims: 0, targets: [], sent: [], received: [] }
-  if (
-    !value ||
-    Object.keys(value).length !== 6 ||
-    !limit(value.day, Number.MAX_SAFE_INTEGER) ||
-    !limit(value.paid, DAILY_GIFTS) ||
-    !limit(value.claims, DAILY_CLAIMS) ||
-    !Array.isArray(value.targets) ||
-    !value.targets.every(accountId) ||
-    new Set(value.targets).size !== value.targets.length ||
-    value.targets.includes(id) ||
-    !Array.isArray(value.sent) ||
-    value.sent.length > history ||
-    !value.sent.every(validGift) ||
-    !Array.isArray(value.received) ||
-    !value.received.every(validGift) ||
-    new Set([...value.received, ...value.sent].map((g) => g.id)).size !==
-      value.received.length + value.sent.length
-  )
-    throw Error('Invalid gift record')
-  if (day > value.day) Object.assign(value, { day, paid: 0, claims: 0, targets: [] })
-  return { file, info: stored?.info, value }
+  return { file, info: stored?.info, value: parseMailbox(stored?.data, id, now) }
 }
 
 export function deliver(
@@ -213,30 +139,5 @@ export function deliver(
   action: SocialAction,
   at: number,
 ): SocialError | undefined {
-  const out = sender.value
-  const box = receiver.value
-  const base = { id: randomUUID(), at, opened: false, name: from }
-  let gift: Gift
-  if (action.kind === 'gift') {
-    if (out.paid >= DAILY_GIFTS) return 'daily_limit'
-    out.paid++
-    gift = { ...base, kind: 'cosmetic', item: action.item, ...(action.note && { note: action.note }) }
-  } else {
-    if (out.targets.includes(other)) return 'already_sent'
-    if (
-      out.targets.length >= coinLimit ||
-      box.received.filter((g) => !g.opened && g.kind === 'coins').length >= coinLimit
-    )
-      return 'limit_reached'
-    out.targets.push(other)
-    gift = { ...base, kind: 'coins' }
-  }
-  box.received.unshift(gift)
-  out.sent.unshift({ ...gift, name: to })
-  out.sent.splice(history)
-}
-
-export function trimHistory(mail: Mail) {
-  let seen = 0
-  mail.received = mail.received.filter((gift) => !gift.opened || ++seen <= history)
+  return deliverMail(sender.value, receiver.value, from, to, other, action, at, randomUUID())
 }
