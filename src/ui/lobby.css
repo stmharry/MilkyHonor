@@ -1029,7 +1029,7 @@
   .ml-draft-title:has([data-lobby-skills]):lang(en) .ml-icon {
     font-size: 16px;
   }
-  .ml-draft-title:has([data-lobby-skills]):lang(en) :is(.ml-ban, .ml-count) {
+  .ml-draft-title:has([data-lobby-skills]):lang(en) :is(.ml-ban[aria-pressed=false], .ml-count) {
     width: var(--tap);
     white-space: normal;
     text-align: center;

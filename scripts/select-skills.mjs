@@ -174,6 +174,16 @@ async function exercise({ page, site, ready, shot, tap, resize }, lang, size, ex
     await check(title)
     assert.equal(await find(title + ' strong').first().textContent(), label)
     await inspect(title + ' [data-lobby-skills]', id, 'room', 'powder')
+    if (view[0] === 568) {
+      await tap(title + ' .ml-ban')
+      const cancel = title + ' .ml-ban[aria-pressed=true]'
+      await find(cancel).waitFor()
+      await check(title)
+      assert(await find(cancel).evaluate(el => el.scrollWidth <= el.clientWidth), 'Cancel fits in ban mode')
+      await inspect(title + ' [data-lobby-skills]', id, 'room-ban', 'mai')
+      await tap(cancel)
+      await find(title + ' .ml-ban[aria-pressed=false]').waitFor()
+    }
   }
   await resize(...size)
   if (lang === 'en' && size[0] === 852) {
