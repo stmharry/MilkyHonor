@@ -6,7 +6,7 @@ import {
   type VoiceClause,
 } from '../src/broadcast/voice-line.ts'
 import type { Lang } from '../src/sim/types.ts'
-import { FishFeed } from './fish-live.ts'
+import { FishFeed } from './fish-stream.ts'
 
 type Opening = VoiceClause & { lang: Lang; speaker: Speaker }
 const { characters: maxCharacters, bytes: maxBytes, clauses: maxClauses } = fightLimits

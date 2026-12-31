@@ -26,7 +26,7 @@ import { Online } from './online.ts'
 import { Bucket, RequestLimits } from './limits.ts'
 import { privacyHTML } from './privacy.ts'
 import { acceptsGzip, StaticCache } from './static-cache.ts'
-import { csp, hsts, permissions, privacyCsp, responseHeaders, staticCache, staticType } from './static-headers.ts'
+import { byteRange, csp, hsts, permissions, privacyCsp, responseHeaders, staticCache, staticType } from './static-headers.ts'
 
 export { allowedHost, allowedOrigin, clientIp } from './access.ts'
 
@@ -234,16 +234,14 @@ async function serve(
   let range: { start: number; end: number } | undefined
   res.setHeader('Accept-Ranges', 'bytes')
   if (req.method === 'GET' && req.headers.range && !req.headers['if-range']) {
-    const parts = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range)
-    if (parts && (parts[1] || parts[2])) {
-      const start = parts[1] ? Number(parts[1]) : Math.max(0, info.size - Number(parts[2]))
-      const end = parts[1] && parts[2] ? Math.min(info.size - 1, Number(parts[2])) : info.size - 1
-      if (start > end) {
-        res.writeHead(416, { 'Content-Range': 'bytes */' + info.size }).end()
-        return
-      }
-      range = { start, end }
-      res.setHeader('Content-Range', `bytes ${start}-${end}/${info.size}`)
+    const slice = byteRange(req.headers.range, info.size)
+    if (slice === null) {
+      res.writeHead(416, { 'Content-Range': 'bytes */' + info.size }).end()
+      return
+    }
+    if (slice) {
+      range = slice
+      res.setHeader('Content-Range', `bytes ${slice.start}-${slice.end}/${info.size}`)
     }
   }
   res.writeHead(range ? 206 : 200, {

@@ -1,0 +1,133 @@
+import { encode } from '@msgpack/msgpack'
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import test from 'node:test'
+import { validOpusPacket } from '../../src/broadcast/live-packet.ts'
+import { runtime } from './runtime.mjs'
+import { booth, eventually, socket } from './support.mjs'
+
+const pack = (value) => Buffer.from(encode(value)).toString('base64')
+// Only the upstream services are fakes. Bindings, authorization, native
+// upgrades, encoding, sequencing, cache, quotas and playback bytes are real.
+const provider = `
+  function bytes(s) { return Uint8Array.from(atob(s), (x) => x.charCodeAt(0)) }
+  export default {
+    fetch(req) {
+      const url = new URL(req.url)
+      const fish = url.origin === 'https://api.fish.audio' && url.pathname === '/v1/tts/live'
+      const edge = url.origin === 'https://speech.platform.bing.com'
+      if (!(fish || edge) || !req.headers.has('Upgrade') || fish !== req.headers.has('Authorization'))
+        return new Response(null, { status: 403 })
+      const [client, ws] = Object.values(new WebSocketPair())
+      ws.binaryType = 'arraybuffer'
+      ws.accept()
+      let received = 0
+      ws.addEventListener('message', ({data}) => {
+        if (fish) {
+          const message = new TextDecoder().decode(data)
+          if (message.includes('text')) received++
+          if (message.includes('stop') && received) {
+            ws.send(bytes('${pack({ event: 'audio', audio: new Uint8Array(1920) })}'))
+            ws.send(bytes('${pack({ event: 'finish', reason: 'stop' })}'))
+          }
+        } else if (typeof data === 'string' && data.includes('Path:ssml')) {
+          const id = /^X-RequestId:([a-f0-9]{32})/.exec(data)[1]
+          const header = 'X-RequestId:' + id + '\\r\\n'
+          const fields = new TextEncoder().encode(header + 'Content-Type:audio/mpeg\\r\\nPath:audio\\r\\n')
+          const frame = new Uint8Array(2 + fields.length + 288)
+          new DataView(frame.buffer).setUint16(0, fields.length)
+          frame.set(fields, 2)
+          for (const offset of [0, 144]) frame.set([255,243,100,196], 2 + fields.length + offset)
+          ws.send(header + 'Path:turn.start\\r\\n\\r\\n{}')
+          ws.send(frame)
+          ws.send(header + 'Path:turn.end\\r\\n\\r\\n{}')
+        }
+      })
+      return new Response(null, { status: 101, webSocket: client })
+    }
+  }
+`
+
+test('live Opus and overlapping speakers, ordered continuations, R2 replay and revocation', async (t) => {
+  const { mf, origin, bucket } = await runtime({
+    provider,
+    secrets: { FISH_AUDIO_API_KEY: randomBytes(32).toString('hex') },
+  })
+  t.after(() => mf.dispose())
+  const { tv, live, ttsToken } = await booth(t, origin)
+  const opening = { type: 'open', id: 1, speaker: 'lead', text: 'First hit', lang: 'en', mood: 'tense', cue: 'urgent' }
+  live.send(opening)
+  live.send({ ...opening, id: 2, speaker: 'cohost', mood: 'dry', text: 'A narrow escape' })
+  live.send({ type: 'append', id: 1, text: 'And another', mood: 'shock', cue: 'gasp' })
+  live.send({ type: 'close', id: 1 })
+  live.send({ type: 'close', id: 2 })
+  const [a, b] = await Promise.all([1, 2].map((id) => live.wait('end', (r) => r.id === id)))
+  assert.equal(a.sent, 2)
+  assert.equal(b.sent, 1)
+  const headers = live.replies.filter((r) => r.type === 'start')
+  assert.equal(new Set(headers.map((r) => r.voice)).size, 2)
+  assert.ok(headers.every((r) => r.provider === 'fish' && r.codec === 'opus' && r.sampleRate === 48000))
+  assert.deepEqual(new Set(live.packets.map((p) => p.readUInt32BE(0))), new Set([1, 2]))
+  assert.ok(live.packets.every((p) => validOpusPacket(p.subarray(4))))
+  assert.equal((await bucket.list()).objects.length, 0)
+  const line = { type: 'speak', id: 3, text: 'The gate is open', lang: 'en', mood: 'calm' }
+  live.send(line)
+  await live.wait('end', (r) => r.id === 3)
+  await eventually(
+    async () => (await bucket.list({ prefix: 'tts/' })).objects.some((o) => /\.opus$/.test(o.key)),
+    'Opus archive',
+  )
+  const other = await socket(t, origin, '/tts/live', { protocols: ['mh-tts-v1', 'tts.' + ttsToken], speech: true })
+  other.send(line)
+  assert.equal((await other.wait('start')).cached, true)
+  await other.wait('end')
+  assert.deepEqual(
+    other.packets,
+    live.packets.filter((p) => p.readUInt32BE(0) === 3),
+  )
+  tv.send({ type: 'leave' })
+  await eventually(
+    async () =>
+      (
+        await fetch(origin + '/tts', {
+          method: 'POST',
+          headers: {
+            origin,
+            'X-TTS-Token': ttsToken,
+          },
+        })
+      ).status === 403,
+    'voice grant revocation',
+  )
+  live.send({ ...line, id: 4 })
+  await eventually(() => live.ws.readyState === 3, 'stream closed on revoke')
+})
+
+test('without secrets, only an active TV gets the Edge fallback and private R2 MP3 cache', async (t) => {
+  const { mf, origin, bucket } = await runtime({ provider })
+  t.after(() => mf.dispose())
+  const { live, ttsToken } = await booth(t, origin)
+  const line = { lang: 'en', text: 'A clean finish' }
+  live.send({ type: 'speak', id: 1, ...line })
+  assert.equal((await live.wait('error')).code, 'mp3')
+  const send = (token) =>
+    fetch(origin + '/tts', {
+      method: 'POST',
+      headers: {
+        origin,
+        'Content-Type': 'application/json',
+        'X-TTS-Token': token,
+      },
+      body: JSON.stringify(line),
+    })
+  assert.equal((await send(ttsToken.slice(0, 4) + 'X'.repeat(28))).status, 403)
+  const res = await send(ttsToken)
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('Content-Type'), 'audio/mpeg')
+  const clip = await res.arrayBuffer()
+  assert.equal(clip.byteLength, 288)
+  const entries = (await bucket.list({ prefix: 'tts/' })).objects
+  assert.equal(entries.length, 1)
+  assert.match(entries[0].key, /^tts\/[a-f0-9]{64}\.mp3$/)
+  assert.deepEqual(await (await send(ttsToken)).arrayBuffer(), clip)
+})

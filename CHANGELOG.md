@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.23.0 · 2026-12-31
+
+- Cloudflare 測試站開放單挑、經典與大亂鬥，支援斷線重連及延遲觀戰。房間更新時，進行中的對戰留在原伺服器。
+- Cloudflare staging supports Duel, Classic and ARAM with reconnection and delayed TV. Room updates send new games to the new version while existing matches finish on their original server.
+- Cloudflare 测试站开放单挑、经典与大乱斗，支持断线重连和延迟观战。房间更新时，进行中的对战留在原服务器。
+
 ## 2.22.2 · 2026-12-31
 
 - 撤回 2.22.1 的造型更新，西格瑪奶蛙、奶貓和豆奶恢復原本的模型、動作和頭像。

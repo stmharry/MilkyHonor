@@ -1,0 +1,368 @@
+import { DurableObject } from 'cloudflare:workers'
+import { randomBytes } from 'node:crypto'
+import type { FoundMatch } from '../server/matched.ts'
+import { Rooms, type Peer, type RoomLobbyState } from '../server/rooms.ts'
+import { delayedEvent, delayedLead } from '../src/broadcast/delayed.ts'
+import { validCode } from '../src/net/wire.ts'
+import { Game } from '../src/sim/game.ts'
+import type { Lang } from '../src/sim/types.ts'
+import { checkSessions, restoreSockets, SocketPeer } from './peer.ts'
+import { release } from './release.ts'
+import { Settlement } from './settlement.ts'
+import {
+  attachment,
+  call,
+  close,
+  deny,
+  fault,
+  heartbeat,
+  noContent,
+  upgrade,
+  type Attachment,
+  type Client,
+  type Handoff,
+  type Launch,
+  type RoomNotice,
+  type Route,
+  type SpeechGrant,
+} from './transport.ts'
+
+interface Env {
+  SLOT: Route['slot']
+  LOBBY: Fetcher
+  DB: D1Database
+  BUCKET: R2Bucket
+}
+
+const uuid = /^[a-f0-9-]{36}$/
+export default {
+  fetch(request, env, ctx) {
+    const code = request.headers.get('X-Room-Code')
+    const generation = request.headers.get('X-Room-Generation')
+    const classes = ctx.exports as unknown as { RoomDO: DurableObjectNamespace<RoomDO> }
+    // The probe exercises an actual object in this namespace, without
+    // registering a room, opening the directory, or creating a player.
+    if (new URL(request.url).pathname === '/health') return classes.RoomDO.getByName('probe').fetch(request)
+    if (!validCode(code) || !generation || !uuid.test(generation)) return deny()
+    return classes.RoomDO.getByName(code + '.' + generation).fetch(request)
+  },
+} satisfies ExportedHandler<Env>
+
+export class RoomDO extends DurableObject<Env> {
+  private readonly route: Route
+  private readonly peers: Map<WebSocket, SocketPeer>
+  private readonly rooms: Rooms
+  private readonly settlement: Settlement
+  private readonly mastery = new Map<string, Client['tiers']>()
+  private readonly ended = new Map<string, SpeechGrant & { until: number }>()
+  private timer?: ReturnType<typeof setTimeout>
+  private alarmAt = Infinity
+  private firstUntil = 0
+  private reporting = false
+  private previous?: string
+  private live = false
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    const identity = ctx.id.name ?? ctx.storage.kv.get<string>('identity')!
+    const [code, generation] = identity.split('.')
+    this.route = { code, generation, slot: env.SLOT }
+    this.peers = restoreSockets(ctx)
+    this.settlement = new Settlement(ctx, env)
+    this.rooms = new Rooms(
+      (options) => new Game(options),
+      this.settlement.capture,
+      { maxRooms: 1, code },
+      undefined,
+      (id, hero) => this.mastery.get(id)?.[hero] ?? 1,
+    )
+    if (code === 'probe') return
+    const kv = ctx.storage.kv
+    if (!kv.get('identity')) kv.put('identity', identity)
+    for (const item of kv.get<(SpeechGrant & { until: number })[]>('ended') ?? [])
+      if (item.until > Date.now()) this.ended.set(item.token, item)
+    const saved = kv.get<RoomLobbyState>('idle')
+    this.live = !!kv.get('created')
+    this.firstUntil = kv.get<number>('admit') ?? 0
+    const byId = new Map<string, Peer>()
+    for (const peer of this.peers.values()) {
+      byId.set(peer.id, peer)
+      this.remember(peer.state.client)
+    }
+    if (saved) {
+      this.rooms.restoreLobby(saved, (id) => byId.get(id), Date.now())
+      this.previous = JSON.stringify(kv.get('published') ?? null)
+      for (const peer of this.peers.values())
+        if (peer.state.watch) this.rooms.handle(peer, peer.state.watch, Date.now())
+    } else if (this.live) {
+      // An unexpected runtime reset cannot be mistaken for a fresh game.
+      // Keep terminal work, retire the generation, and detach stale clients.
+      for (const peer of this.peers.values()) peer.close()
+    }
+    if (this.live || this.firstUntil || this.settlement.pending || kv.get('notice')) this.refresh(true)
+  }
+
+  private remember(client: Client) {
+    if (client.accountId && client.tiers) this.mastery.set(client.accountId, client.tiers)
+  }
+
+  private notify() {
+    if (this.reporting) return
+    const kv = this.ctx.storage.kv
+    const first = kv.get<RoomNotice>('notice')
+    if (!first) return
+    this.reporting = true
+    const send = async () => {
+      let notice: RoomNotice | undefined = first
+      while (notice) {
+        await call(this.env.LOBBY, '/notice', notice)
+        const next = kv.get<RoomNotice>('notice')
+        if (next?.serial === notice.serial) {
+          kv.delete('notice')
+          break
+        }
+        notice = next
+      }
+    }
+    this.ctx.waitUntil(
+      send()
+        .catch(() => fault('directory.retry'))
+        .finally(() => {
+          this.reporting = false
+        }),
+    )
+  }
+
+  private schedule(at: number) {
+    if (at >= this.alarmAt) return
+    this.alarmAt = at
+    this.ctx.waitUntil(this.ctx.storage.setAlarm(at))
+  }
+
+  // The engine supplies its absolute deadline. The tick path is synchronous
+  // and does no storage or cross-Worker I/O until a phase actually changes.
+  private refresh(changed = false) {
+    const now = Date.now()
+    const next = this.rooms.update(now)
+    const summary = this.rooms.summary(this.route.code)
+    if (this.timer) clearTimeout(this.timer)
+    this.timer = undefined
+    if (summary && !summary.hibernatable) {
+      const wait = Math.max(1, Math.min(5000, next - now))
+      this.timer = setTimeout(() => this.refresh(), wait)
+      if (!changed && this.previous === JSON.stringify(summary)) return
+    }
+    const kv = this.ctx.storage.kv
+    if (summary && !this.live) {
+      this.live = true
+      kv.put('created', true)
+      kv.delete('admit')
+      this.firstUntil = 0
+    }
+    if (summary?.hibernatable) {
+      const idle = this.rooms.saveLobby(this.route.code, (peer) => (peer as SocketPeer).id)
+      if (idle) kv.put('idle', idle)
+    } else if (kv.get('idle')) kv.delete('idle')
+    if (this.live || (this.firstUntil && now >= this.firstUntil)) {
+      const current = JSON.stringify(summary ?? null)
+      if (this.previous !== current) {
+        const serial = (kv.get<number>('serial') ?? 0) + 1
+        kv.put('serial', serial)
+        kv.put('notice', { ...this.route, serial, summary })
+        if (summary?.hibernatable) kv.put('published', summary)
+        else kv.delete('published')
+        this.previous = current
+      }
+      if (!summary) {
+        for (const peer of this.peers.values()) close(peer.ws)
+        kv.delete('admit')
+        this.firstUntil = 0
+      }
+    }
+    this.notify()
+    this.settlement.drain()
+    if (this.peers.size || this.settlement.pending || kv.get('notice') || this.ended.size)
+      this.schedule(now + heartbeat)
+    if (summary?.hibernatable) this.schedule(next)
+    if (this.firstUntil > now) this.schedule(this.firstUntil)
+  }
+
+  async alarm() {
+    this.alarmAt = Infinity
+    const now = Date.now()
+    for (const [token, grant] of this.ended) if (grant.until <= now) this.ended.delete(token)
+    if (!this.ended.size) this.ctx.storage.kv.delete('ended')
+    for (const peer of this.peers.values()) {
+      if (!this.rooms.linked(peer) && now >= (peer.state.admitUntil ?? 0)) peer.close()
+      else peer.send('{"type":"alive"}')
+    }
+    this.refresh(true)
+    await checkSessions(this.env.DB, [...this.peers.values()])
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const path = new URL(req.url).pathname
+    if (path === '/health' && this.route.code === 'probe')
+      return Response.json({ ...release, ok: true, slot: this.env.SLOT })
+    if (path === '/speech') return this.permitted(await req.json<SpeechGrant>()) ? noContent() : deny()
+    if (path === '/booth') return this.booth(req)
+    if (path === '/launch') return this.handoff(await req.json<Launch>())
+    if (path === '/rejoin') return this.handoff(await req.json<Client>())
+    if (path === '/sessions') {
+      await checkSessions(this.env.DB, [...this.peers.values()])
+      return noContent()
+    }
+    if (path === '/rename') {
+      const { id, handle } = await req.json<{ id: string; handle: string }>()
+      this.rooms.rename(id, handle, Date.now())
+      this.refresh(true)
+      return noContent()
+    }
+    if (path !== '/ws' || req.headers.get('Upgrade') !== 'websocket') return deny(404)
+    const state = attachment<Attachment>(req)
+    state.admitUntil = Date.now() + 20_000
+    if (state.create && (this.live || this.firstUntil)) return deny(409)
+    if (this.peers.size >= 128) return deny(429)
+    if (state.create) {
+      this.firstUntil = Date.now() + 20_000
+      this.ctx.storage.kv.put('admit', this.firstUntil)
+    }
+    const [client, socket] = Object.values(new WebSocketPair())
+    this.ctx.acceptWebSocket(socket, ['peer'])
+    const peer = new SocketPeer(socket, state)
+    this.remember(state.client)
+    this.peers.set(socket, peer)
+    this.schedule(Date.now() + heartbeat)
+    return upgrade(client, state.client.protocol)
+  }
+
+  private handoff(data: Launch | Client): Response {
+    const now = Date.now()
+    const replies: Record<string, string> = {}
+    const staged = new Map<string, Peer>()
+    const temporary = (client: Client) => {
+      this.remember(client)
+      const peer: Peer = {
+        ip: client.ip,
+        accountId: client.accountId,
+        handle: client.handle,
+        buffered: () => 0,
+        close() {},
+        send(packet) {
+          if (typeof packet === 'string' && JSON.parse(packet).token) replies[client.id] = packet
+        },
+      }
+      staged.set(client.id, peer)
+      return peer
+    }
+    if ('players' in data) {
+      if (this.live) return deny(409)
+      const players = data.players.map(({ client, ...p }) => ({ ...p, peer: temporary(client) }))
+      const tickets: FoundMatch['tickets'] = data.parties.map((ids) => ({
+        party: true,
+        since: now,
+        members: players.filter((p) => ids.some((id) => staged.get(id) === p.peer)),
+      }))
+      if (!this.rooms.launch({ ...data, players, tickets }, now)) return deny(409)
+    } else if (!this.rooms.reconnectRanked(temporary(data), now)) return deny(404)
+    for (const peer of staged.values()) this.rooms.disconnect(peer, now)
+    this.refresh(true)
+    const summary = this.rooms.summary(this.route.code)!
+    const serial = this.ctx.storage.kv.get<number>('serial')!
+    return Response.json({ replies, notice: { ...this.route, serial, summary } } satisfies Handoff)
+  }
+
+  webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    const peer = this.peers.get(ws)
+    const cmd = peer?.read(message)
+    if (!peer || !cmd) return
+    if (cmd.type === 'create' && (!peer.state.create || this.live || Date.now() >= this.firstUntil))
+      return peer.error('invalid')
+    if (cmd.type === 'spectate') {
+      const summary = this.rooms.summary(this.route.code)
+      if (!summary || summary.queue || this.rooms.linked(peer) || (cmd.code && cmd.code !== this.route.code))
+        return peer.error('not-found')
+      peer.state.token = this.route.code + randomBytes(21).toString('base64url')
+      peer.state.watch = cmd
+      peer.save()
+      peer.send(JSON.stringify({ type: 'hello', ttsToken: peer.state.token }))
+    }
+    const error = this.rooms.handle(peer, cmd, Date.now())
+    if (error) return peer.error(error)
+    if (cmd.type === 'input' || cmd.type === 'ping') return
+    if (cmd.type === 'leave' && peer.state.watch) {
+      delete peer.state.token
+      delete peer.state.watch
+      peer.save()
+    }
+    this.refresh(true)
+  }
+
+  webSocketClose(ws: WebSocket) {
+    const peer = this.peers.get(ws)
+    if (!peer) return
+    this.peers.delete(ws)
+    const now = Date.now()
+    const {
+      token,
+      client: { origin, ip },
+    } = peer.state
+    if (token && this.rooms.spectating(peer)) {
+      if (this.ended.size >= 128) this.ended.delete(this.ended.keys().next().value!)
+      this.ended.set(token, { token, ip, origin, until: now + 60_000 })
+      this.ctx.storage.kv.put('ended', [...this.ended.values()])
+    }
+    this.rooms.disconnect(peer, now)
+    close(ws)
+    this.refresh(true)
+  }
+  webSocketError(ws: WebSocket) {
+    this.webSocketClose(ws)
+  }
+
+  private permitted({ token, ip, origin }: SpeechGrant) {
+    const ended = this.ended.get(token)
+    if (ended && ended.until > Date.now() && ended.ip === ip && ended.origin === origin) return true
+    for (const peer of this.peers.values()) {
+      if (
+        peer.state.token === token &&
+        peer.ip === ip &&
+        peer.state.client.origin === origin &&
+        this.rooms.spectating(peer)
+      )
+        return true
+    }
+    return false
+  }
+
+  private booth(request: Request) {
+    const grant = attachment<SpeechGrant & { key: string; lang: Lang }>(request)
+    if (!this.permitted(grant)) return deny()
+    const [client, socket] = Object.values(new WebSocketPair())
+    const pending: number[] = []
+    const stop = this.rooms.followBooth(grant.key, grant.ip, {
+      preview(frame, add) {
+        const event = delayedEvent(frame, add)
+        const lead = event && delayedLead(grant.lang, frame, event)
+        if (lead) {
+          if (pending.at(-1) !== frame.tick) pending.push(frame.tick)
+          socket.send(JSON.stringify({ tick: frame.tick, lead }))
+        }
+      },
+      release(tick) {
+        if (pending.length && tick >= pending[0]) {
+          socket.send(JSON.stringify({ tick }))
+          while (pending.length && tick >= pending[0]) pending.shift()
+        }
+      },
+      detach() {
+        close(socket)
+      },
+    })
+    if (!stop) return deny()
+    socket.accept()
+    socket.addEventListener('close', stop)
+    socket.addEventListener('error', stop)
+    return upgrade(client)
+  }
+}

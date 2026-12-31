@@ -13,3 +13,6 @@ test-results/
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+.cloudflare/
+.dev.vars*
+.wrangler/

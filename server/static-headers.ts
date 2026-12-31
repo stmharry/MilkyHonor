@@ -60,3 +60,12 @@ export function staticCache(path: string) {
   const immutable = /^\/assets\/[^/]+-[\w-]{8,}\.\w+$/.test(path)
   return immutable ? 'public, max-age=31536000, immutable' : 'no-cache'
 }
+
+// One range, including the suffix and open-ended forms used by phone media clients.
+export function byteRange(header: string, size: number) {
+  const parts = /^bytes=(\d*)-(\d*)$/.exec(header)
+  if (!parts || !(parts[1] || parts[2])) return
+  const start = parts[1] ? Number(parts[1]) : Math.max(0, size - Number(parts[2]))
+  const end = parts[1] && parts[2] ? Math.min(size - 1, Number(parts[2])) : size - 1
+  return start > end ? null : { start, end }
+}

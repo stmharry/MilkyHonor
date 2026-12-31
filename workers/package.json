@@ -1,0 +1,19 @@
+{
+  "name": "milky-honor-workers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && cf build --mode staging",
+    "test": "node --import tsx --test --test-concurrency=1 tests/*.test.mjs tests/*.test.ts",
+    "predev": "cf d1 migrations apply 1be9bde9-a247-4553-90e0-07934d72035f --local --dir migrations"
+  },
+  "devDependencies": {
+    "cf": "1.4.0",
+    "@cloudflare/vite-plugin": "2.2.3",
+    "@cloudflare/workers-types": "5.20261229.1",
+    "miniflare": "5.20261217.1",
+    "vite": "8.4.5"
+  }
+}

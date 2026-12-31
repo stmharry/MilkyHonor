@@ -5,7 +5,7 @@ import type { Frame, Lang } from '../src/sim/types.ts'
 import type { BoothListener } from './audience.ts'
 import { FightInput } from './fight-input.ts'
 import type { Listener } from './live-take.ts'
-import type { SpeechCache } from './tts.ts'
+import type { SpeechCache } from './speech-core.ts'
 
 type Script = Parameters<SpeechCache['live']>[0]
 type Head = Parameters<Listener['start']>
@@ -94,16 +94,20 @@ export class DelayedSpeech implements BoothListener {
   }
 
   preview(frame: Frame, add: Timeline) {
-    if (this.detached || frame.tick <= this.previous) return
-    this.previous = frame.tick
-    // The first attack can still be taking continuations. Never order a
-    // second independent call for each kill in a multi-kill sequence.
-    if (this.held) return
+    if (this.held || this.detached || frame.tick <= this.previous) return
     const event = delayedEvent(frame, add)
-    const lead = event && delayedLead(this.lang, frame, event)
+    this.offer(frame.tick, event && delayedLead(this.lang, frame, event))
+  }
+
+  // Room owners can send the same private lead over a service binding.
+  // It stays unclaimable until the tape releases the corresponding tick.
+  offer(tick: number, lead: ReturnType<typeof delayedLead>) {
+    if (this.detached || tick <= this.previous) return
+    this.previous = tick
+    if (this.held) return
     if (!lead || !this.permitted()) return
     this.held = new Preview(
-      frame.tick,
+      tick,
       lead.open,
       { ...lead.clause, lang: this.lang, speaker: 'lead' },
       this.speech,

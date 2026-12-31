@@ -1,7 +1,7 @@
 {
   "name": "milky-honor",
   "private": true,
-  "version": "2.22.2",
+  "version": "2.23.0",
   "type": "module",
   "engines": {
     "node": ">=22.13.0"
@@ -166,7 +166,12 @@
     "test:team-combat": "node --import tsx scripts/team-combat.mjs",
     "test:team-social": "node --import tsx scripts/team-social.mjs",
     "test:social": "node --import tsx scripts/social.mjs",
-    "test:social-invites": "node --import tsx scripts/social-invites.mjs"
+    "test:social-invites": "node --import tsx scripts/social-invites.mjs",
+    "build:cf": "npm run build && npm run build --workspace workers",
+    "dev:cf": "npm run dev --workspace workers",
+    "test:cf": "npm run build --workspace workers && npm run test --workspace workers",
+    "deploy:cf": "node scripts/deploy-cf.mjs",
+    "verify:cf": "node --import tsx scripts/verify-cf.mjs"
   },
   "dependencies": {
     "@msgpack/msgpack": "3.1.3",
@@ -202,5 +207,8 @@
     "typescript": "7.1.2",
     "vite": "8.4.5",
     "wawoff2": "^2.0.1"
-  }
+  },
+  "workspaces": [
+    "workers"
+  ]
 }
