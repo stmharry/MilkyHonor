@@ -290,6 +290,25 @@ function ridgeSlide(a:Arena,c:Circle,p:Vec,n:Vec,wish:Vec):Vec|undefined {
 
 export function constrain(a:Arena,from:Vec,to:Vec,radius:number,walls:Wall[]=[],through=false):Vec {
   if (through) return landing(a,to,radius,walls)
+  const limit=radius*.75
+  if (limit<=0 || distance2(from,to)<=limit*limit) return sweep(a,from,to,radius,walls)
+  // Only an unclipped segment represents every substep. Clamping first
+  // can hide an obstacle on the approach to the arena edge.
+  if (clear(a,from,to,radius,walls)) return point(to.x,to.z)
+  const steps=Math.ceil(dist(from,to)/limit)
+  const dx=(to.x-from.x)/steps, dz=(to.z-from.z)/steps
+  let p=from
+  for (let i=0;i<steps;i++) {
+    // Resume the original heading from each contact without making up
+    // distance lost to a slide or a head-on stop.
+    const next=sweep(a,p,point(p.x+dx,p.z+dz),radius,walls)
+    if (next.x===p.x && next.z===p.z) return next
+    p=next
+  }
+  return p
+}
+
+function sweep(a:Arena,from:Vec,to:Vec,radius:number,walls:Wall[]):Vec {
   let end=bounded(a,to,radius)
   if (clear(a,from,end,radius,walls)) return end
   let start=landing(a,from,radius,walls)
