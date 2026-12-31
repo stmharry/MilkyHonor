@@ -44,6 +44,7 @@ export class Audience {
   private viewers = new Map<Peer, Viewer>()
   private feeds = new Map<string, Feed>()
   private sequence = 0
+  private updated = -Infinity
   has(peer: Peer) {
     return this.viewers.has(peer)
   }
@@ -67,6 +68,15 @@ export class Audience {
   }
   watching(code: string) {
     for (const v of this.viewers.values()) if (!v.expired && v.feed?.room.code === code) return true
+    return false
+  }
+  // A rematch can replace the room feed before an existing viewer has
+  // received the old final packet and held its report for five seconds.
+  hasTail(code: string) {
+    for (const v of this.viewers.values()) {
+      if (v.feed?.room.code !== code || v.feed.tape?.endedAt === undefined) continue
+      if (v.finalAt === undefined || this.updated < v.finalAt + reportMs) return true
+    }
     return false
   }
   publish(room: Room) {
@@ -204,6 +214,7 @@ export class Audience {
     }
   }
   update(now: number) {
+    this.updated = now
     for (const feed of this.feeds.values()) feed.tape?.trim(now)
     for (const [peer, viewer] of this.viewers) {
       viewer.feed?.tape?.trim(now)

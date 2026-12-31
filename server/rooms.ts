@@ -1,10 +1,11 @@
 import type { MasteryLevel } from '../src/career.ts'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import type { Completion, FoundMatch } from './matched.ts'
-import { isQueueCommand } from '../src/net/queue-types.ts'
+import { isQueueCommand, type QueueMode } from '../src/net/queue-types.ts'
 import { PartyDraft } from './draft.ts'
 import type { PartyRules, Room } from '../src/net/api.ts'
 import { encodeReply as encode, type Command, type Failure } from '../src/net/protocol.ts'
+import { validCode } from '../src/net/wire.ts'
 import { deltaBody, withAck } from '../src/net/binary.ts'
 import { SampleWindow } from '../src/net/samples.ts'
 import { aramRoster, changeAram, dealAram, type AramDeck } from '../src/sim/aram.ts'
@@ -41,7 +42,7 @@ export interface Peer {
 }
 type Seat = {
   pick: PickConfig
-  invitation?: symbol
+  invitation?: { key: symbol; generation?: string; owner?: string }
   accountId?: string
   regroup?: true
   rating?: { stars: number; mmr: number }
@@ -95,20 +96,83 @@ type Table = {
   audience: Audience
 }
 
+// Private storage only. The socket ID is supplied by the transport. Resume
+// tokens and unrevealed hands must never enter directory or presence records.
+type LobbySeat = Pick<Seat, 'pick' | 'key' | 'token' | 'ready' | 'warmup' | 'until'> & {
+  peer?: string
+  accountId?: string
+  invite?: string
+}
+export type RoomLobbyState = Pick<
+  Table,
+  'code' | 'creatorIp' | 'mode' | 'host' | 'banned' | 'round' | 'rules' | 'nudgeAt' | 'aram' | 'expires'
+> & {
+  version: 1
+  seats: LobbySeat[]
+}
+
+type RoomSummary = {
+  channel: Channel
+  expires: number
+  queue?: QueueMode
+  matchId?: string
+  active: boolean
+  accounts: string[]
+  members: Array<{ id: string; key: string; invite?: string }>
+  hibernatable: boolean
+}
+
 const phase = (t: Table): Room['phase'] =>
   !t.game ? 'lobby' : t.game.world.winner === null ? 'match' : 'finished'
 const lanes = (mode: Mode): readonly Lane[] => (mode === 'duel' ? ['mid'] : LANES)
 const locked = (t: Table) => !!(t.aram || t.draft || t.seats.length >= lanes(t.mode).length * 2)
 const id = (bytes: number) => randomBytes(bytes).toString('base64url')
 const lobbyLifetime = 30 * 60_000
+const lobbyGrace = 20_000
 const stepMs = 50
 const afkMs = 60_000
 const aramDraftMs = 20_000
 
-function newSeat(pick: PickConfig): Seat {
+function channel(t: Table): Channel {
   return {
-    key: id(9),
-    token: id(24),
+    code: t.code,
+    mode: t.mode,
+    phase: phase(t),
+    players: t.seats.filter((s) => s.peer).length,
+    ...(locked(t) ? { locked: true } : {}),
+  }
+}
+
+function openInvitation(t: Table, s: Seat): Seat['invitation'] {
+  if (!s.peer || s.pending || t.match || t.game || locked(t)) return
+  return (s.invitation ??= { key: Symbol() })
+}
+
+// Keep the in-process symbol for LivePresence. Allocate its serializable
+// counterpart only for runtimes that export membership across instances.
+function inviteGeneration(t: Table, s: Seat, owner: string | undefined) {
+  // A session may be revoked while its transport is still connected.
+  if (s.invitation?.generation && s.invitation.owner !== owner) s.invitation = undefined
+  if (!owner) return
+  const invite = openInvitation(t, s)
+  if (!invite) return
+  invite.owner = owner
+  return (invite.generation ??= randomUUID())
+}
+
+function active(t: Table) {
+  return !!t.draft || phase(t) === 'match' || (!!t.match && !t.game) ||
+    t.tailUntil !== undefined || t.audience.hasTail(t.code)
+}
+
+function hibernatable(t: Table, running = active(t)) {
+  return !t.game && !running && !t.seats.some((s) => s.pending)
+}
+
+function newSeat(pick: PickConfig, key = id(9), token = id(24)): Seat {
+  return {
+    key,
+    token,
     ready: false,
     until: 0,
     id: 0,
@@ -313,7 +377,7 @@ function returnToLobby(t: Table, returning: Seat, now: number) {
   announce(t, now)
 }
 
-function announce(t: Table, now: number, recipient?: Seat | 'all') {
+function announce(t: Table, now: number, recipient?: Seat | 'all' | 'audience') {
   // Closing and reopening between social polls must not revive old invites.
   if (t.game || locked(t)) for (const s of t.seats) s.invitation = undefined
   if (!t.seats.some((s) => s.key === t.host && s.peer))
@@ -362,6 +426,7 @@ function announce(t: Table, now: number, recipient?: Seat | 'all') {
       }))
     : room.members
   t.audience.publish({ ...room, members: publicSeats })
+  if (recipient === 'audience') return
   for (const s of t.seats) {
     if (!s.peer) continue
     // The owner may inspect their saved build. Opponents and the audience
@@ -569,7 +634,7 @@ export class Rooms {
   constructor(
     factory: Factory,
     private readonly completed?: Completed,
-    private readonly limits: { maxRooms: number; maxPerIp?: number } = { maxRooms: 64 },
+    private readonly limits: { maxRooms: number; maxPerIp?: number; code?: string } = { maxRooms: 64 },
     private readonly closed?: (code: string, accountIds: readonly string[]) => void,
     private readonly readTier?: ReadTier,
   ) {
@@ -625,23 +690,118 @@ export class Rooms {
     const link = this.links.get(peer)
     if (!link) return
     const { table: t, seat } = link
-    if (seat.pending || t.match || t.game || locked(t)) return
-    const key = (seat.invitation ??= Symbol())
-    return { key, destination: { kind: 'room' as const, code: t.code, mode: t.mode } }
+    const invite = openInvitation(t, seat)
+    if (invite) return { key: invite.key, destination: { kind: 'room' as const, code: t.code, mode: t.mode } }
   }
   loading(peer: Peer, now: number) {
     const link = this.links.get(peer)
     return !!link && link.seat.ack === 0 && now < (link.table.loadingUntil ?? 0) && phase(link.table) === 'match'
   }
   directory(): Channel[] {
-    return [...this.tables.values()].filter((t) => !t.match).map((t) => ({
-      code: t.code,
-      mode: t.mode,
-      phase: phase(t),
-      players: t.seats.filter((s) => s.peer).length,
-      ...(locked(t) ? { locked: true } : {}),
-    }))
+    return [...this.tables.values()].filter((t) => !t.match).map(channel)
   }
+
+  // Internal only. Settlement follows the owners bound at acceptance or
+  // kickoff, whereas presence follows the current authenticated sockets.
+  summary(code: string): RoomSummary | undefined {
+    const t = this.tables.get(code)
+    if (!t) return
+    const running = active(t)
+    const accounts = new Set<string>()
+    const members: RoomSummary['members'] = []
+    for (const seat of t.seats) {
+      if (seat.accountId) accounts.add(seat.accountId)
+      if (!seat.peer || !this.presence(seat.peer)) continue
+      const id = seat.peer.accountId
+      const invite = inviteGeneration(t, seat, id)
+      if (!isAccountId(id)) continue
+      members.push({ id, key: seat.key, ...(invite && { invite }) })
+    }
+    const matchId = t.match?.matchId ?? t.resultKey
+    return {
+      channel: channel(t),
+      expires: t.expires,
+      ...(t.match && { queue: t.match.mode }),
+      ...(matchId && { matchId }),
+      active: running,
+      accounts: [...accounts],
+      members,
+      hibernatable: hibernatable(t, running),
+    }
+  }
+
+  saveLobby(code: string, peerKey: (peer: Peer) => string): RoomLobbyState | undefined {
+    const t = this.tables.get(code)
+    if (!t || !hibernatable(t)) return
+    const seats: LobbySeat[] = []
+    const ids = new Set<string>()
+    for (const s of t.seats) {
+      const { pick, key, token, ready, warmup } = s
+      const saved: LobbySeat = { pick, key, token, ready, until: s.peer ? 0 : s.until }
+      if (warmup) saved.warmup = warmup
+      if (s.peer) {
+        const peer = peerKey(s.peer)
+        if (!peer || ids.has(peer)) return
+        ids.add(peer)
+        saved.peer = peer
+        const accountId = s.peer.accountId
+        const invite = inviteGeneration(t, s, accountId)
+        if (accountId) saved.accountId = accountId
+        if (invite) saved.invite = invite
+      }
+      seats.push(saved)
+    }
+    const { mode, host, banned, round, rules, expires, creatorIp, nudgeAt, aram } = t
+    return structuredClone({
+      version: 1, code, mode, host, banned, round, rules, expires, seats,
+      ...(creatorIp !== undefined && { creatorIp }),
+      ...(nudgeAt !== undefined && { nudgeAt }),
+      ...(aram && { aram }),
+    })
+  }
+
+  restoreLobby(state: RoomLobbyState, resolve: (id: string) => Peer | undefined, now: number): void {
+    if (state.version !== 1 || !Number.isFinite(state.expires) || state.expires <= now) return
+    if (!validCode(state.code) || this.tables.has(state.code)) return
+    if (this.limits.code !== undefined && this.limits.code !== state.code) return
+    const saved = structuredClone(state)
+    const seats: Seat[] = []
+    const peers = new Set<Peer>()
+    for (const s of saved.seats) {
+      const peer = s.peer ? resolve(s.peer) : undefined
+      const seat = newSeat(s.pick, s.key, s.token)
+      seat.warmup = s.warmup
+      if (peer && peer.accountId === s.accountId && !this.linked(peer)) {
+        if (peers.has(peer)) return
+        peers.add(peer)
+        seat.peer = peer
+        seat.ready = s.ready
+        if (s.invite) seat.invitation = { key: Symbol(), generation: s.invite, owner: s.accountId }
+      } else {
+        // A socket missing on wake has just disconnected. An existing
+        // reservation keeps its original deadline across every later wake.
+        seat.until = s.peer ? now + lobbyGrace : s.until
+        if (seat.until <= now) continue
+      }
+      seats.push(seat)
+    }
+    if (!seats.length) return
+    const t = this.create(saved.creatorIp, saved, now, saved.code)
+    if (typeof t === 'string') return
+    t.seats = seats
+    t.host = saved.host
+    t.round = saved.round
+    t.banned = saved.banned
+    t.rules = saved.rules
+    t.aram = saved.aram
+    t.nudgeAt = saved.nudgeAt
+    t.expires = saved.expires
+    for (const seat of seats) if (seat.peer) this.links.set(seat.peer, { table: t, seat })
+    // The sockets already have their private baselines. Only recreate the
+    // public feed for spectators that the transport will re-subscribe.
+    announce(t, now, 'audience')
+  }
+
   private drop(code: string) {
     const t = this.tables.get(code)
     if (!t) return
@@ -662,6 +822,7 @@ export class Rooms {
     creatorIp: string | undefined,
     cmd: Pick<Extract<Command, { type: 'create' }>, 'mode' | 'difficulty'>,
     now: number,
+    code = this.limits.code,
   ): Table | Failure {
     const { maxRooms, maxPerIp } = this.limits
     if (this.tables.size >= maxRooms) return 'full'
@@ -671,10 +832,14 @@ export class Rooms {
       for (const table of this.tables.values()) if (table.creatorIp === creatorIp) count++
       if (count >= maxPerIp) return 'rate'
     }
-    let code: string
-    do {
-      code = String(randomInt(10000)).padStart(4, '0')
-    } while (this.tables.has(code))
+    if (code !== undefined) {
+      if (!validCode(code)) return 'invalid'
+      if (this.tables.has(code)) return 'full'
+    } else {
+      do {
+        code = String(randomInt(10000)).padStart(4, '0')
+      } while (this.tables.has(code))
+    }
     const table: Table = {
       code,
       creatorIp,
@@ -870,6 +1035,7 @@ export class Rooms {
     this.links.delete(peer)
     const { table: t, seat: s } = link
     s.peer = undefined
+    s.invitation = undefined
     loaded(t, s, now)
     if (phase(t) === 'match') {
       t.game!.setBot(s.id, true)
@@ -888,7 +1054,7 @@ export class Rooms {
       return
     }
     if (!t.draft) s.ready = false
-    s.until = leave ? 0 : now + (t.game ? 90_000 : 20_000)
+    s.until = leave ? 0 : now + (t.game ? 90_000 : lobbyGrace)
     if (leave) s.token = ''
     this.prune(t, now)
   }
