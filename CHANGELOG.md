@@ -1,6 +1,6 @@
 # 奶蛙榮耀 · Releases
 
-## 2.21.2 · 2026-12-30
+## 2.21.2 · 2026-12-31
 
 - 加入房間時，輸入四位房號或點選開放房間即可。需要設定暱稱時才會提示。
 - Join by entering four digits or tapping an open room. The game asks for a nickname only when your account needs one.

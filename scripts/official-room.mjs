@@ -57,6 +57,7 @@ async function intercept(context, handle, errors, site, pendingStatus) {
       return Promise.resolve(pendingStatus).then(() => reply({ enabled: true, ...identity }))
     if (key === 'GET /api/ranked/status') return reply({ queues: { ranked: 0, aram: 0 } })
     if (key === 'GET /api/profile') return reply({ ...identity, profile, revision: 1, updatedAt: 1 })
+    if (key === 'GET /api/account/social') return reply({ ok: false, error: 'unavailable' })
     if (key === 'GET /api/account/name') return reply({ valid: true, available: true })
     if (key === 'POST /api/account/name') {
       handle = request.postDataJSON().name
@@ -112,7 +113,11 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
     const welcome = page.locator('dialog[data-handle-welcome][open]')
     if (action !== 'invite' && handle !== undefined)
       await page.locator('#menu [data-signed-in][data-phase=synced]').waitFor()
-    if (handle === null) await welcome.locator('[data-dismiss]').click()
+    async function dismissWelcome() {
+      await welcome.locator('[data-dismiss]').click()
+      await welcome.waitFor({ state: 'hidden' })
+    }
+    if (handle === null) await dismissWelcome()
 
     const expected = handle === null ? 'MoonKoi' : handle || guest || 'Milky Frog'
     const entry = page.locator('.ml-entry')
@@ -127,6 +132,7 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
     }
     async function capture(name) {
       if (!process.env.CAPTURE) return
+      await page.locator('#loading').waitFor({ state: 'hidden', timeout: 60_000 })
       await mkdir(process.env.CAPTURE, { recursive: true })
       await page.evaluate(() => document.fonts.ready)
       await page.screenshot({ path: join(process.env.CAPTURE, name + '.png'), animations: 'disabled' })
@@ -141,7 +147,7 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
       }
       await unchanged()
       await submit.click()
-      await welcome.locator('[data-dismiss]').click()
+      await dismissWelcome()
       await unchanged()
       await submit.click()
       await welcome.locator('[data-account-name]').fill(expected)
@@ -181,6 +187,10 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
       }
       if (action === 'manual') await input.fill(code)
       if (handle === null) {
+        // Dismissing a shortcut's name prompt must preserve the code typed by hand.
+        await entry.locator(`.ml-shortcut[data-room="${openRoom.code}"]`).click()
+        await dismissWelcome()
+        assert.equal(await input.inputValue(), code)
         await claimName(join)
         assert.equal(await input.inputValue(), code)
       }
@@ -219,7 +229,7 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
 
 const engine = process.env.MOBILE_WEBKIT === '1'
   ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
-  : await browser()
+  : await browser({ softwareCompositing: true })
 console.log(engine.browserType().name(), engine.version())
 try {
   await check({ action: 'manual', code: '0123' })

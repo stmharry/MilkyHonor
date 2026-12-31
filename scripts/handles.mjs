@@ -56,11 +56,16 @@ function account(scenario = 'new') {
     const identity = scenario === 'legacy-host' ? { user } : { user, handle, needsHandle: !handle }
     if (key === 'GET /auth/google') {
       signedIn = true
-      return route.fulfill({ status: 302, headers: { location: site + '#auth=done' } })
+      assert.equal(url.searchParams.get('return'), site)
+      return route.continue()
     }
     if (key === 'GET /auth/status') return reply({ enabled: true, ...(signedIn ? identity : { user: null }) })
     if (key === 'GET /api/ranked/status') return reply({ queues: { ranked: 0, aram: 0 }, ranked })
     if (!signedIn) return reply({}, 401)
+    if (key === 'GET /api/account/social') {
+      assert(handle, 'Social request before claiming a handle')
+      return reply({ ok: false, error: 'unavailable' })
+    }
     if (key === 'GET /api/profile' || key === 'PUT /api/profile') {
       const first = !profile && request.method() === 'PUT'
       if (request.method() === 'PUT') {
@@ -158,10 +163,10 @@ async function device(view, cloud, scenario) {
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (entry) => {
     if (entry.type() !== 'error') return
-    // Chromium reports a failed resource even when the UI handles the race.
+    // The browser reports a failed resource even when the UI handles the race.
     if (entry.location().url === origin + endpoint && /Failed to load resource: .*409/.test(entry.text()))
       return
-    errors.push(entry.text())
+    errors.push(entry.location().url + ' ' + entry.text())
   })
   const shot = (name) =>
     page.screenshot({
@@ -411,12 +416,21 @@ async function device(view, cloud, scenario) {
 const host = createGameServer()
 const engine = process.env.MOBILE_WEBKIT === '1'
   ? await webkit.launch({ executablePath: process.env.WEBKIT || webkit.executablePath() })
-  : await browser()
+  : await browser({ softwareCompositing: true })
 console.log(engine.browserType().name(), engine.version())
 host.server.listen(0, '127.0.0.1')
 await once(host.server, 'listening')
 const origin = 'http://127.0.0.1:' + host.server.address().port
 const site = origin + '/'
+// WebKit cannot fulfill an intercepted request with a redirect. Let the
+// loopback host send the actual sign-in callback in both engines.
+const [serve] = host.server.listeners('request')
+host.server.off('request', serve)
+host.server.on('request', (req, res) => {
+  if (req.method === 'GET' && new URL(req.url, site).pathname === '/auth/google')
+    return res.writeHead(302, { location: site + '#auth=done', 'cache-control': 'no-store' }).end()
+  return serve(req, res)
+})
 try {
   for (const view of views) {
     const cloud = account()
