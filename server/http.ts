@@ -26,46 +26,16 @@ import { Online } from './online.ts'
 import { Bucket, RequestLimits } from './limits.ts'
 import { privacyHTML } from './privacy.ts'
 import { acceptsGzip, StaticCache } from './static-cache.ts'
+import { csp, hsts, permissions, privacyCsp, responseHeaders, staticCache, staticType } from './static-headers.ts'
 
 export { allowedHost, allowedOrigin, clientIp } from './access.ts'
 
-const csp = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' http: https: ws: wss:"
-const permissions = 'camera=(), microphone=(), geolocation=(), payment=()'
-const hsts = 'max-age=31536000; includeSubDomains'
 const discoveryOrigin = new URL(projectSite).origin
 
 function securityHeaders(req: IncomingMessage, set: (name: string, value: string) => void) {
   set('Permissions-Policy', permissions)
   if (req.headers['x-forwarded-proto'] === 'https') set('Strict-Transport-Security', hsts)
 }
-
-const mime = new Map(
-  Object.entries({
-    '.txt': 'text/plain; charset=utf-8',
-    '.html': 'text/html; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8',
-    '.mjs': 'text/javascript; charset=utf-8',
-    '.json': 'application/json',
-    '.webmanifest': 'application/manifest+json',
-    '.woff': 'font/woff',
-    '.woff2': 'font/woff2',
-    '.ttf': 'font/ttf',
-    '.svg': 'image/svg+xml',
-    '.png': 'image/png',
-    '.jpg': 'image/jpeg',
-    '.jpeg': 'image/jpeg',
-    '.ico': 'image/x-icon',
-    '.webp': 'image/webp',
-    '.avif': 'image/avif',
-    '.glb': 'model/gltf-binary',
-    '.mp3': 'audio/mpeg',
-    '.bin': 'application/octet-stream',
-    '.ogg': 'audio/ogg',
-    '.wav': 'audio/wav',
-    '.wasm': 'application/wasm',
-  }),
-)
 
 async function serve(
   req: IncomingMessage,
@@ -85,9 +55,7 @@ async function serve(
     req.resume()
   }
   securityHeaders(req, (name, value) => res.setHeader(name, value))
-  res.setHeader('X-Content-Type-Options', 'nosniff')
-  res.setHeader('Referrer-Policy', 'no-referrer')
-  res.setHeader('X-Frame-Options', 'DENY')
+  responseHeaders((name, value) => res.setHeader(name, value))
   res.setHeader('Cache-Control', 'no-cache')
   if (!allowedHost(req.headers.host, policy)) return fail(421)
   if (/^\/(?:auth|api)(?:\/|$)/.test(req.url ?? '')) {
@@ -97,7 +65,7 @@ async function serve(
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail(405)
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'",
+      'Content-Security-Policy': privacyCsp,
     }).end(req.method === 'GET' ? privacyHTML : undefined)
     return
   }
@@ -216,19 +184,10 @@ async function serve(
     return
   }
   if (path === '/') path = '/index.html'
-  if (path === '/build.json' || path === '/version.json') res.setHeader('Cache-Control', 'no-store')
-  const extension = extname(path)
-  const type = mime.get(extension)
-  if (
-    !type ||
-    (extension === '.glb' && !/^\/models\/showcase\/[a-z]+\.glb$/.test(path)) ||
-    !path.startsWith('/') ||
-    /[\\\0]/.test(path) ||
-    path
-      .slice(1)
-      .split('/')
-      .some((part) => !part || part.startsWith('.'))
-  ) {
+  const cache = staticCache(path)
+  if (cache === 'no-store') res.setHeader('Cache-Control', cache)
+  const type = staticType(path)
+  if (!type) {
     res.writeHead(404).end()
     return
   }
@@ -244,8 +203,8 @@ async function serve(
     return
   }
   if (extname(path) === '.html') res.setHeader('Content-Security-Policy', csp)
-  const immutable = /^\/assets\/[^/]+-[\w-]{8,}\.\w+$/.test(path)
-  if (immutable) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  const immutable = cache.startsWith('public,')
+  if (immutable) res.setHeader('Cache-Control', cache)
   const compressible = immutable && /\.(js|css)$/.test(path) && info.size >= 1024 && info.size <= 1024 * 1024
   if (compressible) res.setHeader('Vary', 'Accept-Encoding')
   const gzip = compressible && !req.headers.range && acceptsGzip(req.headers['accept-encoding'])
