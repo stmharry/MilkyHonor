@@ -1,19 +1,14 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { constants, type Stats } from 'node:fs'
 import { lstat, mkdir, open, readdir, rename, unlink, type FileHandle } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import { clipFilename, maxClipBytes, type ClipStorage } from './clip-storage.ts'
 
 const clipName = /^[0-9a-f]{64}\.(?:mp3|opus)$/
-const maxClip = 512 * 1024 // Both speech providers reject larger responses.
 const pending = new Map<string, Promise<void>>()
 // A hit changes the file mtime without changing the directory mtime. Let the
 // most recent store reuse its index and clock, even for back-to-back hits.
 const recent = new Map<string, { time: number }>()
-
-function filename(key: string) {
-  const extension = key.startsWith('opus:') ? '.opus' : '.mp3'
-  return createHash('sha256').update(key).digest('hex') + extension
-}
 
 async function inspect(path: string) {
   try {
@@ -49,7 +44,7 @@ async function directory(path: string, create: boolean) {
   return info
 }
 
-export class ClipStore {
+export class ClipStore implements ClipStorage {
   private entries = new Map<string, number>()
   private size = 0
   private indexed?: number
@@ -115,15 +110,16 @@ export class ClipStore {
       const { size } = opened
       let bytes: Buffer | undefined
       if (valid) {
-        if (size <= Math.min(maxClip, this.capacity)) {
-          bytes = Buffer.alloc(size)
+        if (size <= Math.min(maxClipBytes, this.capacity)) {
+          const buffer: Buffer = Buffer.alloc(size)
           let offset = 0
           while (offset < size) {
-            const { bytesRead } = await file.read(bytes, offset, size - offset, offset)
+            const { bytesRead } = await file.read(buffer, offset, size - offset, offset)
             if (!bytesRead) return
             offset += bytesRead
           }
           if (!unchanged(opened, await file.stat())) return
+          bytes = buffer
         }
         const accepted = bytes && valid(bytes)
         // Validation may outlive the directory entry we opened.
@@ -147,9 +143,9 @@ export class ClipStore {
   async has(key: string): Promise<boolean> {
     try {
       await directory(this.root, false)
-      const info = await inspect(join(this.root, filename(key)))
+      const info = await inspect(join(this.root, clipFilename(key)))
       if (!info?.isFile() || info.nlink !== 1) return false
-      return info.size > 0 && info.size <= Math.min(maxClip, this.capacity)
+      return info.size > 0 && info.size <= Math.min(maxClipBytes, this.capacity)
     } catch {
       return false
     }
@@ -158,17 +154,17 @@ export class ClipStore {
   // Immutable snapshots can race an atomic replacement safely. Never put
   // a latency-sensitive read behind a directory scan, write or LRU update.
   async snapshot(key: string, valid: (bytes: Buffer) => boolean) {
-    const bytes = await this.access(filename(key), valid, true).catch(() => undefined)
+    const bytes = await this.access(clipFilename(key), valid, true).catch(() => undefined)
     if (bytes) this.touch(key)
     return bytes
   }
 
   read(key: string, valid: (bytes: Buffer) => boolean): Promise<Buffer | undefined> {
-    return this.run(() => this.access(filename(key), valid))
+    return this.run(() => this.access(clipFilename(key), valid))
   }
 
   touch(key: string): void {
-    const name = filename(key)
+    const name = clipFilename(key)
     if (this.touching.has(name) || this.touching.size >= 64) return
     this.touching.add(name)
     void this.run(() => this.access(name)).finally(() => this.touching.delete(name))
@@ -190,11 +186,11 @@ export class ClipStore {
   }
 
   async write(key: string, bytes: Buffer): Promise<void> {
-    if (this.limit < 1 || bytes.length > Math.min(maxClip, this.capacity)) return
+    if (this.limit < 1 || bytes.length > Math.min(maxClipBytes, this.capacity)) return
     await this.run(async () => {
       const dir = await directory(this.root, true)
       if (dir.mtimeMs !== this.indexed) await this.scan()
-      const name = filename(key)
+      const name = clipFilename(key)
       const path = join(this.root, name)
       const existing = await inspect(path)
       if (existing && (!existing.isFile() || existing.nlink !== 1)) return
