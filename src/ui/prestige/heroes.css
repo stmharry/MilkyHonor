@@ -44,19 +44,29 @@ dialog.prompt .skill-row p {
 /* The same grid is also used in draft. Only frame the family picker. */
 .prompt.family .roster-grid button {
   border-radius: 0;
-  background: var(--ui-prestige-glass);
   scroll-margin-top: calc(var(--tap) + 2 * var(--pad-sm));
 }
-.prompt.family .roster-grid button:not([data-pad-focus]) {
+.prompt.family .roster-entry:not(:has([data-pad-focus])) {
   clip-path: var(--ui-facet);
 }
-.prompt.family .roster-grid button svg {
+.prompt.family .roster-grid [data-card] {
+  background: var(--ui-prestige-glass);
+}
+.prompt.family .roster-grid [data-card] svg {
   inset: 4px 4px auto auto;
   border-radius: 50%;
   background: var(--ui-well);
   box-shadow: 0 0 0 1px var(--ui-rim);
   color: var(--ui-jade);
   padding: 2px;
+}
+.prompt.family [data-roster-skills] {
+  background: var(--ui-well);
+  border: 1px solid var(--ui-line);
+  border-top: 0;
+}
+.prompt.family [data-roster-skills] svg {
+  color: var(--ui-jade);
 }
 .prompt.family .roster-grid strong {
   background: var(--ui-prestige-divider) top / 100% 1px no-repeat;
