@@ -1,9 +1,13 @@
 import { hostRoom, seedGuestName } from './match-hub.mjs'
 import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import jsQR from 'jsqr'
 import { setTimeout as pause } from 'node:timers/promises'
 import { playTest } from './play-test.mjs'
+import { createHost } from '../server/http.ts'
+import { Game } from '../src/sim/game.ts'
+import { itemList } from '../src/sim/items.ts'
 import { decodeCommand, decodeReply, expand, Opcode, VERSION } from '../src/net/protocol.ts'
 import { roomOrigin } from '../src/ui/lobby/origin.ts'
 
@@ -44,6 +48,27 @@ async function stallFirstDraw(page) {
   }, { frame: Opcode.frame, version: VERSION })
   return () => assert.equal(stalls, 1)
 }
+
+// Temporary bot control is private to the player's team. Observe it on the
+// loopback host without adding a debug command or changing either client.
+function localHost() {
+  let match
+  const host = createHost(
+    resolve(process.env.DIST || 'dist'),
+    (options) => {
+      match = new Game(options)
+      return match
+    },
+    new Set(itemList.map((item) => item.id)),
+  )
+  return {
+    ...host,
+    get world() {
+      return match.world
+    },
+  }
+}
+
 function frames(page) {
   const info = { connections: 0, frames: 0, delta: 0, issues: [], checks: new Map(), bots: new Set() }
   page.on('websocket', (ws) => {
@@ -51,6 +76,7 @@ function frames(page) {
     ws.on('framesent', ({ payload }) => {
       const message = decodeCommand(payload)
       if (message.type === 'loaded') info.loadedAt = performance.now()
+      if (message.type === 'leave') info.left = true
     })
     ws.on('framereceived', ({ payload }) => {
       const r = decodeReply(payload)
@@ -96,7 +122,7 @@ async function until(check, label, timeout = 12000) {
 for (const mode of modes)
   await playTest(
     label,
-    async ({ page, site, newContext, tap, watch, shot, ready, resize }) => {
+    async ({ page, site, game, newContext, tap, watch, shot, ready, resize }) => {
       const classic = mode === 'classic'
       const checkStall = slow && (await stallFirstDraw(page))
       const host = frames(page)
@@ -251,16 +277,23 @@ for (const mode of modes)
         Math.max(...skew),
         skew.at(-1),
       )
+      const seat = game?.world.roster.find((u) => u.id === red.id)
+      if (game) assert.equal(seat?.bot, false, 'guest still controls the red seat')
+      red.left = false
       await guest.locator('[data-menu]').tap()
       await guest.locator('[data-abandon]').tap()
       await guest.locator('[data-leave]').tap()
-      await until(
-        () => host.world.roster.find((u) => u.id === red.id)?.bot === true,
-        'departed player handed to bot',
-      )
+      await until(() => red.left, 'guest sent voluntary leave')
+      if (game) await until(() => seat.bot, 'departed player handed to bot')
+      const departed = game?.world.tick ?? host.world.tick
+      await until(() => host.world.tick > departed, 'opponent received a post-leave frame')
+      assert.equal(host.world.roster.find((u) => u.id === red.id)?.bot, false, 'takeover hidden from opponent')
       assert.deepEqual(host.issues, [])
       assert.deepEqual(red.issues, [])
-      console.log(mode, 'received delta counts', host.delta, red.delta, 'and a voluntary leave became a bot')
+      console.log(
+        mode, 'received delta counts', host.delta, red.delta,
+        game ? 'and a voluntary leave became a bot, hidden from the opponent' : 'and a voluntary leave stayed private',
+      )
       await other.close()
       await tap('[data-menu]')
       await tap('[data-abandon]')
@@ -269,4 +302,5 @@ for (const mode of modes)
     },
     mobile ? [844, 390] : [1280, 720],
     mobile,
+    localHost,
   )
