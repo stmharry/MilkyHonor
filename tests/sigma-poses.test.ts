@@ -12,7 +12,7 @@ for (const detail of ['showcase', 'battle'] as const) {
     const { skinIndex, color, coatMask } = mesh.geometry.attributes
     const hands = new Set<string>()
     for (let i = 0; i < skinIndex.count; i++) {
-      const name = mesh.skeleton.bones[skinIndex.getX(i)].name
+      const name: string = mesh.skeleton.bones[skinIndex.getX(i)].name
       if (!/^(body|arm|triceps|elbow|bend|wrist|hand|index|fingertip)\b/.test(name)) continue
       assert.equal(coatMask.getX(i), 1, name)
       assert.ok(color.getX(i) > color.getY(i) && color.getY(i) > color.getZ(i), name)
