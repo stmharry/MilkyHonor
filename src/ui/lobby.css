@@ -997,6 +997,48 @@
   }
 }
 
+/* The QR rail and safe insets can leave very different widths for this
+   strip. Stack each glyph above its label without growing the row. */
+.ml-lobby .ml-draft-title:has([data-lobby-skills]) {
+  gap: .3em;
+}
+.ml-draft-title:has([data-lobby-skills]) strong {
+  flex: 1;
+}
+.ml-lobby .ml-draft-title:has([data-lobby-skills]) .ml-btn {
+  flex: none;
+  flex-direction: column;
+  min-width: max(var(--tap), 13cqw);
+  gap: .1em;
+  padding-inline: .35em;
+  line-height: 1.1;
+}
+.ml-lobby .ml-draft-title:has([data-lobby-skills]) .ml-icon {
+  display: block;
+}
+.ml-lobby .ml-draft-title:has([data-lobby-skills]) .ml-count {
+  flex: none;
+  white-space: nowrap;
+}
+/* Keep the ban count and two lines for the longest hero name. Only
+   English needs the icon-only tools, which retain their aria-labels. */
+@container lobby-picks (max-width: 330px) {
+  .ml-draft-title:has([data-lobby-skills]):lang(en) .ml-btn:not(.ml-ban) {
+    font-size: 0;
+  }
+  .ml-draft-title:has([data-lobby-skills]):lang(en) .ml-icon {
+    font-size: 16px;
+  }
+  .ml-draft-title:has([data-lobby-skills]):lang(en) :is(.ml-ban, .ml-count) {
+    width: var(--tap);
+    white-space: normal;
+    text-align: center;
+  }
+  .ml-draft-title:has([data-lobby-skills]):lang(en) .ml-ban .ml-icon {
+    display: none;
+  }
+}
+
 /* A short room has two persistent utility rows. Seats and hero selection
    share the space between them even when another guest changes teams. */
 .ml-lobby .ml-input {

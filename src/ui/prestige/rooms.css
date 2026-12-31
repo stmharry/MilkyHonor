@@ -107,6 +107,18 @@
 .ml-room:not(.ml-matched) :is(.ml-party, .ml-aram-guide div, .ml-aram-actions) {
   font-size: max(12px, .92em);
 }
+.ml-lobby .ml-draft-title:has([data-lobby-skills]) strong {
+  font: 800 clamp(12px, 4cqw, 1.05em)/1.1 var(--display);
+}
+.ml-lobby .ml-draft-title:has([data-lobby-skills]) :is(.ml-btn, .ml-count) {
+  font-size: clamp(12px, 3.5cqw, .9em);
+  font-variant-numeric: tabular-nums;
+}
+.ml-draft-title:has([data-lobby-skills]) .ml-ban:enabled {
+  background: var(--ui-danger-bg);
+  border-color: var(--ui-danger-edge);
+  color: var(--ui-red);
+}
 @container (max-width: 700px) {
   .ml-lobby .ml-room .ml-battlefield .game-picker,
   .ml-lobby .ml-room .ml-party .ml-summary,
