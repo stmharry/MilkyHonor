@@ -3,25 +3,13 @@ import type { SavedMatch } from '../src/broadcast/history.ts'
 import type { MatchHistory } from './history.ts'
 import { historyRow } from './history-match.ts'
 import { leaderboard } from './leaderboard.ts'
+import { historyId, serveHistory, withHandles, type History } from './history-store.ts'
 
 const encode = (value: unknown) => Buffer.from(JSON.stringify(value))
 
 interface AccountHandles {
   readonly handleVersion: number
   handleFor(id: string): string | undefined
-}
-
-// Keep the frozen archive and its timelines intact. Only copy seats whose names changed.
-function withHandles(match: SavedMatch, accounts: AccountHandles): SavedMatch {
-  let players: SavedMatch['players'] | undefined
-  for (const [index, player] of match.players.entries()) {
-    if (!player.accountId) continue
-    const name = accounts.handleFor(player.accountId)
-    if (!name || name === player.name) continue
-    players ??= match.players.slice()
-    players[index] = { ...player, name }
-  }
-  return players ? { ...match, players } : match
 }
 
 /** Share one roster projection across the summary, detail and party feeds. */
@@ -57,7 +45,7 @@ export class HistoryFeeds {
       }
       return this.board.data
     }
-    const id = /^\/history\?id=([0-9a-f]{32})$/.exec(target)?.[1]
+    const id = historyId(target)
     if (!id) return 400
     if (id === this.last?.id) return this.last.data
     const match = matches.find((row) => row.id === id)
@@ -89,5 +77,22 @@ export class HistoryFeeds {
       'Content-Length': result.byteLength,
     })
     res.end(req.method === 'HEAD' ? undefined : result)
+  }
+}
+
+/** Fetch adapter for LAN callers. Existing synchronous HistoryFeeds stays cached. */
+export class LanHistory implements History {
+  constructor(private history: MatchHistory, private accounts?: AccountHandles) {}
+
+  async add(match: SavedMatch) {
+    this.history.add(match)
+    await this.history.flush()
+  }
+
+  serve(request: Request) {
+    return serveHistory(request, async () => {
+      const accounts = this.accounts
+      return accounts ? this.history.matches.map((m) => withHandles(m, accounts)) : this.history.matches
+    })
   }
 }
