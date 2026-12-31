@@ -1,4 +1,5 @@
 import type { Frame, Unit, Vec } from '../sim/types.ts'
+import { moveSpeed } from '../sim/motion.ts'
 import { resetFlashes } from '../sim/motion-events.ts'
 
 type Point = Vec & { time: number }
@@ -118,8 +119,12 @@ export class RemoteMotion {
       }
       const points = track.points
       const last = points.at(-1)
-      if (last && Math.hypot(last.x - u.x, last.z - u.z) > 4) points.length = 0
-      else if (last?.time === time) points.pop()
+      if (last) {
+        const dt = time - last.time
+        const limit = Math.max(4, moveSpeed(u, time) * dt * 2.5 + 1.5)
+        if (Math.hypot(last.x - u.x, last.z - u.z) > limit) points.length = 0
+        else if (dt === 0) points.pop()
+      }
       // Reuse the oldest point once the history fills.
       const point = points.length === HISTORY ? points.shift()! : { time, x: 0, z: 0 }
       point.time = time
@@ -159,7 +164,10 @@ export class RemoteMotion {
     const dx = b.x - a.x
     const dz = b.z - a.z
     // During a brief underrun only extend ordinary movement, never a dash.
-    if (this.clock > b.time && (!unit.moving || dx * dx + dz * dz > (10 * dt) ** 2)) return true
+    if (this.clock > b.time) {
+      const ceiling = Math.max(10, moveSpeed(unit, b.time) * 1.35)
+      if (!unit.moving || dx * dx + dz * dz > (ceiling * dt) ** 2) return true
+    }
     // Average two consistent strides when coasting through a packet gap.
     // Otherwise a 1 cm quantization step can become a visible speed change
     // on the first paint after the next batch.

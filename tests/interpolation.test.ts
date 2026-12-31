@@ -359,3 +359,37 @@ test('duplicate timestamps replace their point and the terminal snapshot stays a
   motion.advance(10)
   assert.equal(sample(motion, end).x, end.x)
 })
+
+for (const hz of [20, 10]) {
+  const localId = hz === 20 ? 1 : 0
+  for (const speed of [12, 18, 25, 30]) {
+    test(`${hz} Hz at ${speed} m/s interpolates a packet gap and coasts for at most 80 ms`, () => {
+      const motion = new RemoteMotion()
+      const u = remote(0)
+      u.stats.speed = speed
+      // Reuse the wire unit across a gap longer than four metres at every speed.
+      for (const time of [0, 1 / hz, 1 / hz + 0.4]) {
+        u.x = speed * time
+        motion.capture(frame(time, u), localId, time * 1000)
+      }
+      motion.advance(0.4)
+      const x = sample(motion, u).x
+      assert(x > speed / hz && x < u.x)
+      motion.advance(0.5)
+      assert(Math.abs(sample(motion, u).x - (u.x + speed * 0.08)) < 1e-9)
+      motion.advance(1)
+      assert(Math.abs(sample(motion, u).x - (u.x + speed * 0.08)) < 1e-9)
+    })
+  }
+
+  test(`${hz} Hz holds a dash even for a fast runner`, () => {
+    const motion = new RemoteMotion()
+    const u = remote(0)
+    u.stats.speed = 25
+    motion.capture(frame(0, u), localId, 0)
+    u.x = 40 / hz
+    motion.capture(frame(1 / hz, u), localId, 1000 / hz)
+    motion.advance(0.5)
+    assert.equal(sample(motion, u).x, u.x)
+  })
+}
