@@ -108,3 +108,26 @@ test('unhinted clients and auto-follow TV retain the original v19 protocol', asy
   assert.ok(!host.replies.find((r) => r.ttsToken))
   host.send({ type: 'leave' })
 })
+
+test('hibernating the coordinator and an idle room preserves the host socket and releases the lease on leave', async (t) => {
+  const { mf, origin, db } = await runtime()
+  t.after(() => mf.dispose())
+  const host = await socket(t, origin, '/ws?create=1')
+  host.send({ type: 'create', mode: 'classic', pick })
+  const { room } = await host.wait('room')
+  const lease = () => db.prepare('SELECT generation,slot FROM room_leases WHERE code=?').bind(room.code).first()
+  const { slot, generation } = await lease()
+  const info = async () => (await (await fetch(origin + '/lan')).json()).rooms.find((r) => r.code === room.code)
+  await eventually(async () => (await info())?.mode === 'classic', 'admit classic')
+  const service = 'honor-of-naiwa-rooms-' + slot
+  const instance = { name: room.code + '.' + generation, webSockets: 'hibernate' }
+  await mf.unsafeEvictDurableObject(service, 'RoomDO', instance)
+  await mf.unsafeEvictDurableObject('honor-of-naiwa-lobby', 'LobbyDO', { name: 'main', webSockets: 'hibernate' })
+  assert.equal((await info()).mode, 'classic')
+  host.send({ type: 'battlefield', mode: 'duel' })
+  await host.wait('room', (reply) => reply.room.mode === 'duel')
+  await eventually(async () => (await info())?.mode === 'duel', 'restored host')
+  host.send({ type: 'leave' })
+  await eventually(async () => !(await lease()), 'retirement')
+  assert.equal(await info(), undefined)
+})

@@ -144,8 +144,9 @@ export default {
         if (origin === url.origin) result.headers.set('Access-Control-Allow-Credentials', 'true')
         if (!result.headers.get('Vary')?.includes('Origin')) result.headers.append('Vary', 'Origin')
       }
-      if (/^\/(?:ws|auth|api|lan|health|tts|history|leaderboard)(?:\/|$)/.test(url.pathname))
+      if (/^\/(?:ws|auth|api|lan|health|tts|history|leaderboard)(?:\/|$)/.test(url.pathname)) {
         if (!result.headers.get('Cache-Control')?.includes('no-store')) result.headers.set('Cache-Control', 'no-store')
+      }
       return result
     } catch {
       fault('edge.unavailable')

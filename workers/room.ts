@@ -174,6 +174,10 @@ export class RoomDO extends DurableObject<Env> {
         this.previous = current
       }
       if (!summary) {
+        // The durable retirement notice is now the only outstanding directory
+        // work. A final alarm after hibernation must not invent another close
+        // notice (and another alarm) for a generation that already drained.
+        kv.delete('created')
         for (const peer of this.peers.values()) close(peer.ws)
         kv.delete('admit')
         this.firstUntil = 0
