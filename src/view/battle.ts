@@ -72,7 +72,7 @@ export function battlePose(u: Unit, f: Frame, velocity: number, feedback?: Actio
   out.speed = velocity
   out.stance = stunned
     ? 'stun'
-    : idle && (h === 'frog' || h === 'sigma')
+    : idle && h === 'frog'
       ? 'ponder'
       : idle && h === 'powder'
         ? 'proud'

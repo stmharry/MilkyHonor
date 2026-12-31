@@ -105,15 +105,15 @@ function courier(m:MeshBuilder) {
   }
 }
 
-// Articulated armour. Each socket rotates with its own upper arm, including
-// when the forearm shortens to prop up Sigma's chin.
+// The flared lower rim clears the biceps as each shoulder rolls forward
+// into the folded guard. The gem and studs sit on the outer band.
 function pauldron(m:MeshBuilder,s:number) {
-  const x=s*.755
+  const x=s*.75
   m.lathe([
-    [1.202,.211,.216,.1,x],[1.226,.34,.335,.1,x],[1.266,.355,.352,.1,x],
-    [1.324,.321,.33,.1,x],[1.355,.411,.38,.1,x],[1.397,.411,.38,.1,x],
-    [1.445,.372,.369,.1,x],[1.472,.414,.411,.1,x],[1.522,.414,.411,.1,x],
-    [1.658,.337,.331,.1,x],[1.752,.208,.207,.1,x],[1.785,.003,.003,.1,x],
+    [1.211,.253,.242,.1,x],[1.234,.356,.337,.1,x],[1.274,.369,.349,.1,x],
+    [1.324,.351,.34,.1,x],[1.355,.415,.387,.1,x],[1.397,.415,.387,.1,x],
+    [1.445,.38,.364,.1,x],[1.472,.414,.405,.1,x],[1.522,.414,.405,.1,x],
+    [1.66,.343,.331,.1,x],[1.756,.208,.207,.1,x],[1.79,.003,.003,.1,x],
   ],(_x,_y,_z,v,u)=>{
     const i=Math.round(v*11)
     if (i===3||i===6) return navy
@@ -180,21 +180,21 @@ function moon(m:MeshBuilder,[x,y,z]:Point,s:number,r:number) {
 
 function phantom(m:MeshBuilder) {
   for (const s of sides) {
-    const x=s*.796
-    m.oval([x,1.193,.215],[.177,.187,.153],navy)
-    m.oval([s*.868,1.213,.294],[.142,.147,.125],violet)
-    moon(m,[s*.885,1.298,.369],s,.252)
-    star(m,[s*.921,1.312,.411],.127,0x5beaff)
-    m.beam([s*1.029,1.083,.37],[s*1.029,.808,.37],.014,gold)
-    for (const y of [.898,1.004]) m.rock([s*1.029,y,.37],[.042,.053,.042],lemon)
-    m.rock([s*1.029,.755,.37],[.071,.129,.074],rose)
-    m.pillar([s*1.029,.838,.37],.065,.038,.063,gold,8)
+    // Seat the stud below the ear hinge. Both pendants share the head tilt.
+    m.oval([s*.505,1.235,.44],[.121,.123,.112],navy)
+    m.oval([s*.552,1.252,.505],[.1,.101,.088],violet)
+    moon(m,[s*.585,1.292,.57],s,.168)
+    star(m,[s*.602,1.302,.606],.086,0x5beaff)
+    m.beam([s*.689,1.148,.57],[s*.689,.965,.57],.011,gold)
+    for (const y of [1.024,1.096]) m.rock([s*.689,y,.57],[.031,.038,.031],lemon)
+    m.rock([s*.689,.921,.57],[.052,.091,.053],rose)
+    m.pillar([s*.689,.98,.57],.046,.029,.046,gold,8)
     // Layered indigo scarf ends swept along the cheeks.
     for (let i=0;i<2;i++) {
       m.rings(9,8,(v,_,a)=>{
         const w=sin(PI*v)**.73
-        return [s*(.78+.33*w)+.061*w*sin(a),1.206-.209*i*v+.106*w*cos(a)+.256*v**3,
-          .243-(.923-.121*i)*v]
+        return [s*(.506+.257*w)+.045*w*sin(a),1.236-.141*i*v+.074*w*cos(a)+.168*v**3,
+          .44-(.675-.102*i)*v]
       },(_x,_y,_z,v,u)=>v>.846 ? lemon : u===.25||u===.75 ? rose : i ? violet : navy)
     }
   }
@@ -275,7 +275,6 @@ export function regalia(mesh:T.SkinnedMesh,hero:HeroId,id:Signature,look:Look):R
     piece.castShadow = piece.receiveShadow = true
     if (look.back==='frame'||look.back==='cape'||look.back==='wings') {
       if (id==='pondSovereign') piece.scale.z=.87
-      if (id==='moonPhantom'&&bone==='head') piece.scale.z=.72
       if (id==='starCourier') piece.position.z=look.back==='frame' ? -.215 : -.115
       if (id==='celestialOracle'&&look.back!=='frame') {
         // Nest the rear dial inside the robe clasp, keeping the front

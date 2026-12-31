@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.22.1 · 2026-12-31
+
+- 西格瑪奶蛙抱臂亮相，奶貓收起前爪歪頭看你，豆奶換上俐落短髮，露出奶油色小肚肚。三位英雄的模型、頭像和飾品都同步更新。
+- Sigma folds his arms, Cat tilts her head over tucked paws, and Soy shows off a short bob and a cream belly. All three have new models, portraits and refitted accessories.
+- 西格玛奶蛙抱臂亮相，奶猫收起前爪歪头看你，豆奶换上利落短发，露出奶油色小肚肚。三位英雄的模型、头像和饰品都同步更新。
+
 ## 2.22.0 · 2026-12-31
 
 - 選角時隨時能看技能，已選或禁用的英雄也能查看。輪流選角要確認才會鎖定，大亂鬥也能先看候補再交換。

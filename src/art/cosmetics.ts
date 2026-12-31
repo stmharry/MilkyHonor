@@ -20,15 +20,15 @@ const fits:Record<HeroId,Fit>={
   frog: {eyes:[.155,2.131,.485],mouth:[2.01,.466],crown:[2.25,.23],collar:[1.69,.39,.423,.065],frame:[.77,2.54,.48,-.36]},
   powder:{eyes:[.123,2.111,.458],mouth:[2.009,.428],crown:[2.24,.18],collar:[1.68,.37,.4,.055],frame:[.91,2.55,.48,-.36]},
   bean:{eyes:[.331,1.015,.679],mouth:[.862,.681],crown:[1.45,.01],collar:[.815,.742,.684,0],frame:[1,1.76,.14,-.46]},
-  sigma:{eyes:[.154,1.962,.47],mouth:[1.798,.461],crown:[2.195,.114],collar:[1.65,.52,.51,.034],frame:[1.16,2.49,.34,-.37]},
+  sigma:{eyes:[.15,2.006,.457],mouth:[1.825,.466],crown:[2.185,.114],collar:[1.65,.52,.51,.034],frame:[1.16,2.49,.34,-.37]},
   dog:{eyes:[.206,1.747,.914],mouth:[1.433,.977],crown:[2.018,.52],collar:[1.231,.414,.406,.552],frame:[.72,2.4,.54,.15]},
   mai:{eyes:[.22,1.802,1.156],mouth:[1.464,1.516],crown:[2.153,.773],collar:[1.275,.385,.404,.568],frame:[.861,2.77,.484,.06]},
-  cat:{eyes:[.34,1.364,.862],mouth:[1.178,.885],crown:[1.67,.31],collar:[1.08,.925,1.075,-.014],frame:[1.055,2.16,.27,-.22]},
+  cat:{eyes:[.274,1.32,.905],mouth:[1.124,.904],crown:[1.598,.44],collar:[.91,.717,.939,-.022],frame:[.926,2.07,.25,-.25]},
   mouse:{eyes:[.216,1.29,.453],mouth:[1.127,.483],crown:[1.632,.03],collar:[.998,.52,.493,.046],frame:[1.09,2.33,.19,-.29]},
   rabbit:{eyes:[.251,1.56,.534],mouth:[1.456,.527],crown:[1.895,.2],collar:[1.164,.621,.568,.027],frame:[.81,2.39,.29,-.28]},
   rooster:{eyes:[.226,1.718,.61],mouth:[1.541,.613],crown:[2.452,.18],collar:[1.328,.561,.6,.1],frame:[.94,2.72,.33,-1.048]},
   fish:{eyes:[.221,1.565,.65],mouth:[1.361,.654],crown:[1.911,.14],collar:[1.157,.613,.621,.074],frame:[1.04,2.281,.24,-.38]},
-  soy:{eyes:[.206,1.39,.561],mouth:[1.196,.48],crown:[1.999,-.032],collar:[.925,.325,.302,.012],frame:[.871,2.34,.3,-.506]},
+  soy:{eyes:[.162,1.412,.436],mouth:[1.216,.362],crown:[1.999,-.024],collar:[.92,.253,.274,.016],frame:[.659,2.277,.251,-.492]},
   tea:{eyes:[.294,1.422,.674],mouth:[1.107,.724],crown:[1.731,.108],collar:[.913,.695,.696,0],frame:[1.052,2.175,.261,-.458]},
   little:{eyes:[.225,1.203,.469],mouth:[1.024,.442],crown:[1.555,.015],collar:[.905,.475,.457,.039],frame:[.856,1.849,.17,-.3]},
   egg:{eyes:[.222,1.309,.557],mouth:[1.157,.618],crown:[1.605,0],collar:[.933,.703,.74,0],frame:[.881,1.929,.157,-.46]},
@@ -144,10 +144,14 @@ function boba(m:MeshBuilder) {
   m.beam([-.264,.27,.448],[-.269,.382,.467],.029,cream)
 }
 
-function chain(m:MeshBuilder,x:number,z:number) {
-  const u=Math.sqrt(x*z), drop=.42*u
+function chain(m:MeshBuilder,x:number,z:number,cat:boolean) {
+  const u=Math.sqrt(x*z), drop=(cat?.36:.42)*u
   const axis=new T.Vector3(1,0,0), q=new T.Quaternion()
-  const pos=(a:number)=>new T.Vector3(x*Math.sin(a),-drop*Math.max(0,Math.cos(a))**2,z*Math.cos(a))
+  const pos=(a:number)=>{
+    const c=Math.cos(a), drape=Math.max(0,c)**2
+    // The front links flare over Cat's rounded bib as they descend.
+    return new T.Vector3((x+(cat?.16*drape:0))*Math.sin(a),-drop*drape,z*c)
+  }
   for(let i=0;i<28;i++){
     const a=TAU*i/28
     const tangent=pos(a+.01).sub(pos(a-.01)).normalize()
@@ -314,9 +318,7 @@ function ornament(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
       break
     case 'sticker': {
       bone=hero==='veil' ? head : torso
-      // On Soy the frontmost surface is the moving steel pot. Short
-      // torsos need room between the badge and the cheek or pacifier.
-      if(hero==='soy')bone=bones.find(b=>b.name==='bowl')!
+      // Short torsos need room between the badge and the cheek or pacifier.
       scale=hero==='soy'?.116:hero==='bean'?.156:.324*size
       const badgeX=hero==='soy'?-.105:-.29*x
       const badgeY=hero==='soy'?.67:hero==='bean'?.467:Math.min(y-.33*size,eyeY-1.48*span-1.12*scale)
@@ -329,7 +331,7 @@ function ornament(mesh:T.SkinnedMesh,hero:HeroId,item:Accessory) {
     case 'chain':
       bone=torso
       pos.set(0,y,center)
-      chain(m,x,z)
+      chain(m,x,z,hero==='cat')
       break
     case 'bowtie': {
       bone=hero==='veil'?head:torso

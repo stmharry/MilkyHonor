@@ -52,7 +52,7 @@ for (const detail of [false, true, 'battle'] as const)
     assert.ok(rest.left.distanceTo(idle.left) < 0.05 && rest.right.distanceTo(idle.right) < 0.05)
   })
 
-test('Soy keeps the cream belly on the front of the torso and the bob clear of prints', (t) => {
+test('Soy keeps the cream belly on the front of the torso and protects the doll face and bob from prints', (t) => {
   for (const detail of ['battle', 'showcase'] as const) {
     const actor = makeActor('soy', { skin: 'porcelain' }, detail)
     t.after(() => actor.dispose())
@@ -63,7 +63,7 @@ test('Soy keeps the cream belly on the front of the torso and the bob clear of p
     const point = new Vector3()
     for (let i = 0; i < position.count; i++) {
       const bone = mesh.skeleton.bones[skinIndex.getX(i)].name
-      if (bone === 'bob') assert.equal(coatMask.getX(i), 0)
+      if (bone === 'bob' || bone === 'head') assert.equal(coatMask.getX(i), 0)
       if (bone === 'body' && coatMask.getX(i) === 0)
         belly.expandByPoint(point.fromBufferAttribute(position, i))
     }

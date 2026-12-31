@@ -62,7 +62,10 @@ try {
     await page.goto(site)
   }
   await page.addScriptTag({ content: bundle.outputFiles[0].text })
-  const series = await page.evaluate((ids) => window.exposures.series(ids), ids)
+  const series = await page.evaluate(
+    ([ids, fittings]) => window.exposures.series(ids, fittings),
+    [ids, process.env.FITTINGS === '1'],
+  )
   const results = []
   for (const row of series) {
     const { name, info, png } = await page.evaluate((options) => window.exposures.sheet(options), row)

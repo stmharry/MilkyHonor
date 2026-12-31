@@ -311,11 +311,11 @@ function deliberate(r:Rig) {
     bodyTurn.y-=.254*commit+slip
     headTurn.y+=.58*slip
     bodyTurn.x+=.156*commit
-    headTurn.x+=.168*tip-.09*commit+.043*charge-.04*sin(2.68*t)*still
+    headTurn.x+=.082*tip-.12*commit+.043*charge-.04*sin(2.68*t)*still
     headTurn.y-=.182*tip-.122*commit+sway*still
     // Hold the brow level against the idle sway until the deliberate turn.
     headTurn.z-=.045*sin(2*t)*still+.061*commit
-    headTurn.x-=.011*still+.036*commit
+    headTurn.x-=.061*still+.036*commit
     r.head.position.z=.026*still
     // The strike needs the new torso transform before solving for reach.
     applyTurns(frame)
@@ -392,8 +392,8 @@ function rivalBody(r:Rig){
     [.699,.367,.337,.011],[.792,.375,.348,.018],[.88,.403,.354,.024],
     [.974,.461,.36,.023],[1.062,.54,.374,.017],[1.15,.64,.386,.014],
     [1.218,.739,.418,.012],[1.312,.806,.436,-.003],[1.41,.824,.42,-.009],
-    [1.508,.754,.383,-.003],[1.591,.616,.369,-.022],[1.654,.511,.349,-.036],
-    [1.697,.443,.362,-.022],[1.734,.402,.405,.036],[1.775,.37,.4,.063],
+    [1.508,.768,.383,-.003],[1.591,.682,.369,-.022],[1.654,.586,.349,-.036],
+    [1.697,.504,.362,-.022],[1.734,.433,.405,.036],[1.775,.375,.4,.063],
     [1.825,.327,.372,.089],[1.878,.308,.356,.103],[1.948,.302,.325,.125],
     [2.006,.293,.302,.134],[2.049,.28,.281,.133],[2.114,.241,.235,.118],
     [2.179,.147,.15,.114],[2.202,.003,.004,.11],
@@ -435,7 +435,7 @@ function rivalBody(r:Rig){
     const bib=smooth(.34,.229,x)*smooth(.45,.62,y)*smooth(1.22,1.134,y)
     const panel=smooth(1.152,.673,pec)*smooth(1.602,1.318,y)
 
-    const trap=ridge(x-.241-(1.801-y)*1.37,.156)*ridge(y-1.652,.202)
+    const trap=ridge(x-.258-(1.801-y)*1.57,.152)*ridge(y-1.652,.202)
     const tendon=ridge(x-.076-(y-1.547)*.831,.083)*ridge(y-1.671,.207)
     const under=ridge(y-1.693-.285*x,.054)*smooth(.241,.124,x)
     const wing=smooth(1.076,.21,Math.hypot((x-.347)/.44,(y-1.329+.27*x)/.421))
@@ -457,9 +457,9 @@ function rivalBody(r:Rig){
     r.positions[i]=width*sin(a)
     r.positions[i+2]+=depth*(cos(a)-cos(angle))+
       front*(.141*crest-.03*breast-.049*sternum-.043*socket-.021*collar+
-        .053*muscle-.012*groove-.014*oblique+.039*trap+.075*tendon-.021*under+
+        .053*muscle-.012*groove-.014*oblique+.074*trap+.075*tendon-.021*under+
         .039*cheek-.031*hollow+.046*jaw+.019*chin-.02*socketEye+.072*brow)
-      -back*(.08*wing+.082*trap-.047*spine)
+      -back*(.08*wing+.103*trap-.047*spine)
     const color=coat(0,y).lerp(gold,front*Math.max(.56*bib,.47*panel))
     const shade=front*(.248*breast+.327*sternum+.197*socket+.223*collar+
       .241*groove+.107*oblique+.331*under+.254*hollow+.259*socketEye+.293*lid)+.18*back*spine

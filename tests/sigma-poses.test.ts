@@ -4,6 +4,23 @@ import * as T from 'three'
 import { makeActor, type Pose } from '../src/art/index.ts'
 
 for (const detail of ['showcase', 'battle'] as const) {
+  test('Sigma’s amber arms and fingers share the torso print in ' + detail, (t) => {
+    const actor = makeActor('sigma', { skin: 'cyber' }, detail)
+    t.after(() => actor.dispose())
+    const mesh = actor.root.getObjectByProperty('isSkinnedMesh', true)
+    assert.ok(mesh instanceof T.SkinnedMesh)
+    const { skinIndex, color, coatMask } = mesh.geometry.attributes
+    const hands = new Set<string>()
+    for (let i = 0; i < skinIndex.count; i++) {
+      const name = mesh.skeleton.bones[skinIndex.getX(i)].name
+      if (!/^(body|arm|triceps|elbow|bend|wrist|hand|index|fingertip)\b/.test(name)) continue
+      assert.equal(coatMask.getX(i), 1, name)
+      assert.ok(color.getX(i) > color.getY(i) && color.getY(i) > color.getZ(i), name)
+      if (name.startsWith('hand.')) hands.add(name)
+    }
+    assert.deepEqual(hands, new Set(['hand.-1', 'hand.1']))
+  })
+
   test('Sigma crosses his forearms, unfolds to point and refolds in ' + detail, (t) => {
     const actor = makeActor('sigma', {}, detail)
     t.after(() => actor.dispose())

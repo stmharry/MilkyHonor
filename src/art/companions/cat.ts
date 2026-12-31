@@ -57,17 +57,18 @@ function catPaw(r:Rig,s:number,front:boolean,beat:Beat) {
     const lift=max(0,diagonal*sin(step))*run
     const strike=front && s*punch>=0 ? action : 0
     const creep=front && s>0 ? beat.reach : 0
-    const curl=front && s>0 ? .107*beat.lean+.135*talk : 0
-    const sweep=1.13*strike+.46*creep+(front ? .45*air : 0)
+    const curl=front && s>0 ? .135*talk : 0
+    const sweep=1.13*strike+(front ? .45*air : 0)
     // Swing the entire paw around the shoulder, keeping its length fixed.
     // The combat ribbons carry the slash past the end of the toes.
-    pawTurn.set(-sweep+.17*lift+curl,-s*(.31*strike+.24*creep),0)
+    pawTurn.set(-sweep+.17*lift+curl,-s*(.31*strike+.08*creep),0)
     applyTurns(swipe)
     offset.set(0,-.441,.251).applyQuaternion(paw.quaternion)
     paw.position.copy(shoulder).add(offset)
     paw.position.y+=.133*lift+curl+.098*air
     paw.position.z-=diagonal*cos(step)*run*(front ? .162 : .116)
-    paw.position.z+=air*(front ? .121 : -.105)
+    // Stalk with a sliding step. Only lift the pads for a swipe or a leap.
+    paw.position.z+=air*(front ? .121 : -.105)+.083*creep
     if(action) {
       const yaw=bodyTurn.y*action
       paw.position.applyAxisAngle(up,yaw)
@@ -145,14 +146,14 @@ function catEar(r:Rig,s:number,beat:Beat) {
 }
 
 function catTail(r:Rig,beat:Beat) {
-  const tail=r.joint('balance',[0,.557,-.895],r.body)
+  const tail=r.joint('balance',[0,.557,-.795],r.body)
   const base=r.bind!(0,0)[0]
   const brush=r.joint('plume',[-.958,.572,-1.267],tail)
   const tip=r.bind!(0,0)[0]
   r.bind=(_,v)=>[base,tip,smooth(.33,.83,v)]
   const start=r.positions.length
   const spline=new CatmullRomCurve3([
-    new Vector3(0,.557,-.895),new Vector3(-.254,.466,-1.173),new Vector3(-.681,.444,-1.312),
+    new Vector3(0,.557,-.795),new Vector3(-.254,.466,-1.173),new Vector3(-.681,.444,-1.312),
     new Vector3(-.958,.572,-1.267),new Vector3(-1.101,.864,-1.186),
     new Vector3(-1.036,1.098,-1.096),new Vector3(-.834,1.183,-1.044),
   ])
@@ -170,11 +171,11 @@ function catTail(r:Rig,beat:Beat) {
   const tailTurn=r.turn(tail), brushTurn=r.turn(brush)
   r.motion(({t,run,air,action})=>{
     // Curl against the haunch when resting, then unfurl for balance.
-    const curl=(1-run-air)*(1-action)*(1-.22*beat.startle)
-    tailTurn.set(.8*curl+.084*air,1.09*curl+(.072-.054*curl)*sin(t*2)+.08*action,
-      -.29*curl+.03*cos(t*2.3)-.174*beat.startle)
-    brushTurn.set(-.26*curl+.05*sin(t*2-.85),.066*sin(t*2-.68),
-      1.031*curl-.048*cos(t*2.3-.61)+.16*run+.39*beat.startle)
+    const curl=(1-run-air)*(1-.52*action)*(1-.17*beat.startle)
+    tailTurn.set(.835*curl+.084*air,1.098*curl+(.072-.054*curl)*sin(t*2)+.08*action,
+      -.315*curl+.025*cos(t*2.3)-.174*beat.startle)
+    brushTurn.set(-.139*curl+.05*sin(t*2-.85),.045*curl+.066*sin(t*2-.68),
+      .92*curl-.048*cos(t*2.3-.61)+.16*run+.39*beat.startle)
   })
 }
 

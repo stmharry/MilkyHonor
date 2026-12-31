@@ -14,14 +14,15 @@ test('Cat keeps the tilted eye line through a full stalk and blink on Home and i
   for (const turntable of [true, false]) {
     let blink = false
     let reach = false
-    const rest = paw.position.y
+    const rest = paw.position.z
     for (let i = 0; i <= 80; i++) {
       actor.animate(i ? 0.05 : 0, { turntable, look: 0.09 * Math.sin(i * 0.05 * 0.84) })
       const line = right.getWorldPosition(new Vector3()).sub(left.getWorldPosition(new Vector3()))
       const degrees = (Math.atan2(line.y, line.x) * 180) / Math.PI
       assert.ok(degrees >= 12 && degrees <= 16, 'eye line ' + degrees)
       blink ||= left.scale.y < 0.1 && right.scale.y < 0.1
-      reach ||= paw.position.y > rest + 0.12
+      assert.ok(Math.abs(paw.position.y - 0.16) < 1e-5)
+      reach ||= paw.position.z > rest + 0.07
     }
     assert.ok(blink && reach)
   }
