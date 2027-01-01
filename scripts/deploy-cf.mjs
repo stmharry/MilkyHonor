@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
   account,
@@ -8,16 +7,20 @@ import {
   git,
   health,
   json,
+  localProtocol,
   prefix,
   project,
   query,
   read,
   requireValue,
+  rollForward,
   root,
   stagingDomain,
   stagingInventory,
+  updateMode,
   verifyAssets,
   version,
+  withDeploymentLock,
 } from './cf-project.mjs'
 
 const usage = 'node scripts/deploy-cf.mjs (--all|--edge|--lobby|--rooms) [--dry-run]'
@@ -29,7 +32,6 @@ const all = target === '--all'
 const frontend = all || target === '--edge'
 const rotating = all || target === '--rooms'
 const output = join(project, '.cloudflare/output/v1')
-const owner = randomUUID()
 let revision
 let mode
 let build
@@ -43,7 +45,7 @@ async function bundle(next) {
   mode = next
 }
 
-async function deploy(unit) {
+async function deploy(unit, fence) {
   const name = prefix + unit
   const base = join(output, 'workers', unit === 'edge' ? 'default' : name)
   const config = read(join(base, 'worker.config.json'))
@@ -64,6 +66,7 @@ async function deploy(unit) {
     const staged = verifyAssets(join(base, 'assets'), revision)
     requireValue(staged.fingerprint === build.fingerprint, 'Wrong staged assets')
   }
+  if (!dry) await fence.renew()
   const start = performance.now()
   await cf(
     [
@@ -74,6 +77,7 @@ async function deploy(unit) {
       '--worker',
       name,
       '--no-provision',
+      ...updateMode(unit),
       '--message',
       'v' + version + ' ' + revision.slice(0, 12),
       ...(dry ? ['--dry-run'] : []),
@@ -90,72 +94,57 @@ async function migrate() {
 }
 
 const isNew = (status) => status.version === version && status.revision === revision
-const lock = "key='WORKER_DEPLOY' AND value LIKE '" + owner + ":%'"
 async function activeSlot() {
   const [row] = await query("SELECT value FROM runtime_state WHERE key='ACTIVE_ROOM_SLOT'")
   requireValue(['a', 'b'].includes(row?.value), 'Unknown active room slot')
   return row.value
 }
 
-async function rolling(active) {
-  const spare = active === 'a' ? 'b' : 'a'
-  const status = await health()
-  const [leases] = await query(`SELECT count(*) AS n FROM room_leases
-    WHERE slot='${spare}' AND expires > unixepoch()*1000`)
-  requireValue(
-    status.lobby.active === active && status.lobby.allocations?.[spare] === 0 && leases.n === 0,
-    'Standby has not drained or allocation state changed. No Room Worker replaced.',
-  )
-  await deploy('rooms-' + spare)
-  await health(
-    (h) =>
-      isNew(h.rooms[spare]) &&
-      h.lobby.active === active &&
-      h.rooms[spare].protocol === h.edge.protocol &&
-      h.rooms[spare].protocol === h.lobby.protocol,
-    90000,
-  )
+async function leases(slot) {
+  const [row] = await query(`SELECT count(*) AS n FROM room_leases
+    WHERE slot='${slot}' AND expires > unixepoch()*1000`)
+  return row.n
+}
+
+async function flip(active, spare, lock) {
   const flipped = await query(`UPDATE runtime_state SET value='${spare}'
     WHERE key='ACTIVE_ROOM_SLOT' AND value='${active}'
     AND EXISTS (SELECT 1 FROM runtime_state WHERE ${lock})
     AND NOT EXISTS (SELECT 1 FROM room_leases WHERE slot='${spare}' AND expires > unixepoch()*1000)
     RETURNING value`)
   requireValue(flipped[0]?.value === spare, 'Lost deployment lock or standby is busy')
-  await health((h) => h.lobby.active === spare && isNew(h.rooms[spare]), 30000)
   console.log('New rooms now use slot ' + spare.toUpperCase() + '. Existing allocations are unchanged.')
 }
 
-async function rollout() {
-  const workers = await json('workers', 'scripts', 'search', '--name', prefix, '--per-page', '100')
-  const { bootstrap, hasLobby } = stagingInventory(workers)
+async function rollout({ bootstrap, hasLobby }, protocol, fence) {
+  const upload = (unit) => deploy(unit, fence)
   const active = await activeSlot()
-  if (bootstrap) {
-    requireValue(all, 'Use --all for the first deployment')
-    const [row] = await query('SELECT count(*) AS n FROM room_leases WHERE expires > unixepoch()*1000')
-    requireValue(!row.n, 'Cannot bootstrap with live rooms')
-    // Establish the private binding graph before creating the sole HTTP route.
-    if (!hasLobby) {
-      await bundle('bootstrap')
-      await deploy('lobby')
-    }
-    await bundle('production')
-    for (const slot of ['a', 'b']) await deploy('rooms-' + slot)
-  } else {
+  if (!bootstrap) {
     await bundle(target === '--edge' ? 'edge' : 'production')
-  }
-  if (all || target === '--lobby') await deploy('lobby')
-  if (frontend) await deploy('edge')
-  if (frontend || target === '--lobby') {
-    await health(
-      (h) =>
-        (!frontend || (isNew(h.edge) && h.buildFingerprint === build.fingerprint)) &&
-        (target === '--edge' || isNew(h.lobby)) &&
-        (!bootstrap || [h.rooms.a, h.rooms.b].every(isNew)),
-      // The first custom domain may still be validating its TLS certificate.
-      bootstrap ? 900000 : 180000,
+    return rollForward(
+      { target, active, revision, protocol, fingerprint: build?.fingerprint },
+      { probe: health, leases, upload, flip: (from, to) => flip(from, to, fence.lock) },
     )
   }
-  if (rotating && !bootstrap) await rolling(active)
+  const [row] = await query('SELECT count(*) AS n FROM room_leases WHERE expires > unixepoch()*1000')
+  requireValue(row.n === 0, 'Cannot bootstrap with live rooms')
+  // Only a brand-new site lacks the public edge needed to verify private
+  // services separately. Establish the binding graph before exposing HTTP.
+  if (!hasLobby) {
+    await bundle('bootstrap')
+    await upload('lobby')
+  }
+  await bundle('production')
+  for (const slot of ['a', 'b']) await upload('rooms-' + slot)
+  await upload('lobby')
+  await upload('edge')
+  await health(
+    (h) =>
+      [h.edge, h.lobby, h.rooms.a, h.rooms.b].every((unit) => isNew(unit) && unit.protocol === protocol) &&
+      h.buildFingerprint === build.fingerprint &&
+      h.lobby.active === active,
+    900_000,
+  )
 }
 
 async function main() {
@@ -167,6 +156,7 @@ async function main() {
     usage,
   )
   requireValue((await cf(['--version'])) === '1.4.0', 'Run npm ci for cf 1.4.0')
+  const protocol = localProtocol()
   revision = await git('rev-parse', 'HEAD')
   if (dry) {
     await migrate()
@@ -184,19 +174,19 @@ async function main() {
   if (frontend) build = verifyAssets(join(root, 'dist'), revision)
   const info = await json('d1', 'get', database)
   requireValue(info.uuid === database && info.name === 'milky-db', 'Wrong Cloudflare database')
-  await migrate()
-  // An interrupted operator cannot strand the project permanently. Each
-  // operation is bounded, and the switch also requires the original owner.
-  const locked = await query(`INSERT INTO runtime_state(key,value)
-    VALUES ('WORKER_DEPLOY','${owner}:' || (unixepoch()+3600))
-    ON CONFLICT(key) DO UPDATE SET value=excluded.value
-    WHERE cast(substr(value,38) AS integer) < unixepoch() RETURNING key`)
-  requireValue(locked.length === 1, 'Another Cloudflare rollout holds the lock')
-  try {
-    await rollout()
-  } finally {
-    await query('DELETE FROM runtime_state WHERE ' + lock)
+  const inspect = async () =>
+    stagingInventory(await json('workers', 'scripts', 'search', '--name', prefix, '--per-page', '100'))
+  const inventory = await inspect()
+  if (inventory.bootstrap) {
+    requireValue(all, 'Use --all for the first deployment')
+    // The mutex must exist even on an empty database. This idempotent DDL
+    // creates no application data. Migration 0001 seeds the active slot.
+    await query('CREATE TABLE IF NOT EXISTS runtime_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)')
   }
+  await withDeploymentLock(query, migrate, async (fence) => {
+    // A concurrent bootstrap may have completed between inspection and lock.
+    await rollout(inventory.bootstrap ? await inspect() : inventory, protocol, fence)
+  })
   console.log('Verified ' + domain + ' v' + version + ' ' + revision.slice(0, 12))
 }
 

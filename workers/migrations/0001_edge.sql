@@ -43,7 +43,7 @@ CREATE TABLE matches (
   id TEXT PRIMARY KEY NOT NULL, ended_at INTEGER NOT NULL, data TEXT NOT NULL CHECK (json_valid(data))
 );
 CREATE INDEX recent_matches ON matches(ended_at DESC, id);
-CREATE TABLE runtime_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS runtime_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
 INSERT INTO runtime_state(key, value) VALUES ('ACTIVE_ROOM_SLOT', 'a');
 -- A generation protects reused codes from a late release. No payloads or
 -- player identities are needed to enforce the deployment interlock.

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -19,6 +19,95 @@ export const version = read(join(root, 'package.json')).version
 export const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export const requireValue = (ok, message) => {
   if (!ok) throw Error(message)
+}
+
+// Read the same constant bundled into the services without requiring Node
+// to execute client TypeScript on older supported releases.
+export function localProtocol(source = readFileSync(join(root, 'src/net/protocol.ts'), 'utf8')) {
+  const match = /^export const VERSION = (\d+)\s*;?$/m.exec(source)
+  const protocol = Number(match?.[1])
+  requireValue(Number.isSafeInteger(protocol) && protocol > 0, 'Unknown local protocol')
+  return protocol
+}
+
+// Use the same D1 mutex as earlier releases, including on the first
+// migration. Owner tokens are generated internally, never from CLI input.
+export async function withDeploymentLock(sql, migrate, deploy) {
+  const owner = randomUUID()
+  const owned = "key='WORKER_DEPLOY' AND value LIKE '" + owner + ":%'"
+  const lock = owned + ' AND cast(substr(value,38) AS integer) > unixepoch()'
+  const locked = await sql(`INSERT INTO runtime_state(key,value)
+    VALUES ('WORKER_DEPLOY','${owner}:' || (unixepoch()+3600))
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value
+    WHERE cast(substr(value,38) AS integer) <= unixepoch() RETURNING key`)
+  requireValue(locked.length === 1, 'Another Cloudflare rollout holds the lock')
+  const renew = async () => {
+    const renewed = await sql(`UPDATE runtime_state SET value='${owner}:' || (unixepoch()+3600)
+      WHERE ${lock} RETURNING key`)
+    requireValue(renewed.length === 1, 'Lost deployment lock')
+  }
+  try {
+    await migrate()
+    await deploy({ lock, renew })
+  } finally {
+    await sql('DELETE FROM runtime_state WHERE ' + owned)
+  }
+}
+
+export const deferSeconds = 300
+export function updateMode(unit) {
+  const flag = '--durable-objects-code-update-mode'
+  if (unit === 'lobby') return [flag, 'deferred', '--durable-objects-code-update-max-delay', String(deferSeconds)]
+  return unit === 'rooms-a' || unit === 'rooms-b' ? [flag, 'immediate'] : []
+}
+
+// The old edge reports each private service's independent version, so it
+// can confirm a protocol bump BEFORE clients are sent the new bundle.
+export async function rollForward(
+  { target, active, revision, fingerprint, protocol },
+  { probe, leases, upload, flip },
+) {
+  const all = target === '--all'
+  const rotating = all || target === '--rooms'
+  const spare = active === 'a' ? 'b' : 'a'
+  const current = (unit) => unit.version === version && unit.revision === revision && unit.protocol === protocol
+  const inactive = (h) => h.lobby.active === active && h.lobby.allocations?.[spare] === 0
+  const [status, count] = await Promise.all([probe(), rotating ? leases(spare) : 0])
+  requireValue(status.lobby.active === active, 'Allocation state changed')
+  if (!all) {
+    const others =
+      target === '--rooms'
+        ? [status.edge, status.lobby]
+        : [status.rooms[active], target === '--edge' ? status.lobby : status.edge]
+    requireValue(
+      others.every((unit) => unit.protocol === protocol),
+      'Protocol mismatch. Use --all for a protocol change.',
+    )
+  }
+  if (rotating) {
+    requireValue(inactive(status) && count === 0, 'Standby has not drained. No Worker replaced.')
+    await upload('rooms-' + spare)
+    await probe((h) => inactive(h) && current(h.rooms[spare]), 90_000)
+  }
+  if (all || target === '--lobby') {
+    await upload('lobby')
+    await probe((h) => h.lobby.active === active && current(h.lobby), (deferSeconds + 120) * 1000)
+  }
+  if (all || target === '--edge') {
+    await upload('edge')
+    await probe((h) => current(h.edge) && h.buildFingerprint === fingerprint && h.lobby.active === active, 180_000)
+  }
+  if (!rotating) return
+  // Recheck the whole graph together. D1 also fences the switch against a
+  // lost lock, a competing flip or a new lease after this final read.
+  const ready = (h) =>
+    current(h.rooms[spare]) &&
+    h.edge.protocol === protocol &&
+    h.lobby.protocol === protocol &&
+    (!all || (current(h.lobby) && current(h.edge) && h.buildFingerprint === fingerprint))
+  await probe((h) => inactive(h) && ready(h), 30_000)
+  await flip(active, spare)
+  await probe((h) => h.lobby.active === spare && ready(h), 30_000)
 }
 // cf 1.4 scripts search returns script_name and an opaque id. A schema
 // change or a truncated page must never turn a rolling deploy into bootstrap.
