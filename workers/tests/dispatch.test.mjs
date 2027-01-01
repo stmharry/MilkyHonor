@@ -23,6 +23,7 @@ function fixture() {
   const replies = { '/budget': null, '/budget/available': true, '/budget/permit': false }
   const env = {
     AUTH_SESSION_SECRET: randomBytes(32).toString('hex'),
+    FISH_AUDIO_ALLOWED_EMAILS: 'allowed@example.test',
     FISH_AUDIO_API_KEY: randomBytes(32).toString('hex'),
     BUCKET: { get: () => null, head: () => null, put: (key) => writes.push(key) },
     SPEECH: {
@@ -33,8 +34,10 @@ function fixture() {
     },
     ROOMS_A: {
       async fetch(req) {
-        grants.push(await req.json())
-        return new Response(null, { status: 204 })
+        const { policy, ...grant } = await req.json()
+        if (policy) assert.match(policy, /^[\w-]{43}$/)
+        grants.push(grant)
+        return new Response(null, { status: 204, headers: { 'X-Fish-Allowed': '1' } })
       },
     },
     LOBBY: {
@@ -202,4 +205,22 @@ test('a lost live permit closes the socket before expiry and releases exactly on
     calls,
     ['acquire', 'renew', 'release'].map((op) => ['/budget/permit', { client, id, op }]),
   )
+})
+
+test('only an explicit, current room grant enables Fish, including after reading an HTTP body', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }))
+  for (const header of [undefined, '0', 'yes', '1']) {
+    const { env, http, jobs, calls, writes } = fixture()
+    if (header === '1') delete env.FISH_AUDIO_ALLOWED_EMAILS
+    let checks = 0
+    env.ROOMS_A.fetch = async () => {
+      const headers = new Headers()
+      if (++checks === 1 || header) headers.set('X-Fish-Allowed', checks === 1 ? '1' : header)
+      return new Response(null, { status: 204, headers })
+    }
+    assert.equal((await http()).status, 503)
+    assert.equal(checks, 2)
+    assert.deepEqual([jobs, calls, writes], [[], [], []])
+  }
+  assert.ok(globalThis.fetch.mock.calls.every(({ arguments: [url] }) => !String(url).includes('fish.audio')))
 })

@@ -1,6 +1,18 @@
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose'
-import { safePicture, type AccountUser } from '../src/account-types.ts'
+import { safePicture } from '../src/account-types.ts'
+import type { SessionIdentity } from './session-store.ts'
+
+export function emailDigest(secret: string, email: string): string {
+  return createHmac('sha256', secret).update('milky-honor:email:v1\0' + email.trim().toLowerCase()).digest('hex')
+}
+
+function validEmail(email: string) {
+  const [local, domain, ...extra] = email.split('@')
+  return email.length <= 254 && local.length <= 64 && !extra.length &&
+    /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/i.test(local) &&
+    domain?.includes('.') && domain.split('.').every(part => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))
+}
 
 export function challenge(value: string) {
   return createHash('sha256').update(value).digest('base64url')
@@ -45,7 +57,7 @@ export class GoogleLogin {
     return url.href
   }
 
-  async exchange(code: string, nonce: string, verifier: string): Promise<AccountUser> {
+  async exchange(code: string, nonce: string, verifier: string, signing?: string): Promise<SessionIdentity> {
     const response = await this.request('https://oauth2.googleapis.com/token', {
       method: 'POST',
       body: new URLSearchParams({
@@ -84,8 +96,10 @@ export class GoogleLogin {
       !/^[\x21-\x7e]{1,255}$/.test(sub)
     )
       throw Error('Unverified identity')
+    const email = typeof payload.email === 'string' ? payload.email.trim() : ''
+    const avatar = safePicture(picture)
     const label =
-      typeof name === 'string' && !name.includes('@') && name !== sub && name !== payload.email
+      typeof name === 'string' && !/@|%(?:25)*40/.test(name) && name !== sub && name !== payload.email
         ? [...name.replace(/[\p{Cc}\p{Cs}\p{Bidi_Control}]/gu, '').trim()].slice(0, 80).join('')
         : ''
     return {
@@ -94,7 +108,10 @@ export class GoogleLogin {
         .digest('hex')
         .slice(0, 24),
       name: label || 'Player',
-      picture: safePicture(picture),
+      picture: /@|%(?:25)*40/.test(avatar) ? '' : avatar,
+      ...(signing && payload.email_verified === true && validEmail(email)
+        ? { emailDigest: emailDigest(signing, email) }
+        : {}),
     }
   }
 }

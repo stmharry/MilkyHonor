@@ -6,6 +6,8 @@ import type { Sfx } from '../view/sfx.ts'
 import type { Soundtrack } from '../view/music.ts'
 import type { Surface } from '../view/surface.ts'
 import type { Room } from '../net/api.ts'
+import { AccountAPI } from '../meta/account-api.ts'
+import { bindRoomAccount } from '../net/room-auth.ts'
 import { Watch } from '../net/watch.ts'
 import { endpoint, isPages, roomCode, suppliedServer } from '../ui/lobby/address.ts'
 import { words } from '../ui/lobby/words.ts'
@@ -60,6 +62,10 @@ export class Broadcast {
     this.unlock.innerHTML = icon('sound', 20) + tx(lang, '點一下開啟聲音', 'Tap for sound', '点一下开启声音')
     this.unlock.onclick = () => this.speech?.resumeFromGesture()
     const p = page()
+    if (direct && isPages(p)) {
+      const api = new AccountAPI(p)
+      bindRoomAccount(api.origin, api.roomAccess())
+    }
     const query = p.searchParams
     const pin = direct ? query.get('room') : null
     const supplied = suppliedServer(p)

@@ -311,7 +311,10 @@ export class AccountAPI {
     return { handle }
   }
 
-  roomAccess(id: string) {
+  roomAccess(id?: string) {
+    // A direct Pages TV opens without loading the player profile. Its
+    // tab can still exchange a saved proof for a single-use ticket.
+    if (!id && !(this.cross && this.origin === accountHost && this.bearer)) return
     // Each routed upgrade needs its own ticket, including the hop from queue to room.
     if (!this.cross && !this.bearer && !accountOrigins.includes(this.origin)) return
     return async () => {

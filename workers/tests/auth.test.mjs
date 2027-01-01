@@ -8,6 +8,7 @@ import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { Miniflare, Response } from 'miniflare'
 import { freshAccount } from '../../server/account-rules.ts'
 import { accountHost, projectSite, stagingHost } from '../../src/account-types.ts'
+import { fishPolicy, refreshFish } from '../fish-access.ts'
 import { WorkerAuth } from '../auth.ts'
 
 const pages = new URL(projectSite).origin
@@ -54,7 +55,8 @@ async function fixture(t, origin) {
     if (data.get('code') === 'redirect')
       return new Response(null, { status: 307, headers: { Location: 'https://invalid.test/' } })
     const token = await new SignJWT({
-      sub: 'fixture', name: account.name, email: 'private@example.test',
+      sub: 'fixture', name: account.name, email: ' Private@Example.test ',
+      email_verified: { verified: true, false: false, string: 'true' }[data.get('code')],
       nonce: data.get('code') === 'wrong-nonce' ? random() : nonce,
     }).setProtectedHeader({ alg: 'RS256', kid: 'test' }).setIssuer('https://accounts.google.com')
       .setAudience(client).setIssuedAt().setExpirationTime('5m').sign(privateKey)
@@ -101,9 +103,9 @@ async function fixture(t, origin) {
     assert(row.expires > Date.now() + 590_000 && row.expires <= Date.now() + 600_000)
     return { cookie, path: '/auth/google/callback?state=' + state + '&code=' }
   }
-  async function login(params) {
+  async function login(params, code = 'ok') {
     const { cookie, path } = await begin(params)
-    const response = await call(path + 'ok', { cookie })
+    const response = await call(path + code, { cookie })
     assert.equal(response.status, 302)
     const result = new URL(response.headers.get('location'))
     assert.equal(result.origin + result.pathname, params?.return ?? origin + '/')
@@ -373,4 +375,48 @@ test('socket joins one live session to its account and repairs historical reward
   assert.deepEqual(await auth.user(req), account)
   await db.prepare('DELETE FROM sessions WHERE key = ?').bind(key).run()
   assert.equal(await auth.user(req), undefined)
+})
+
+test('verified email stays private and a rotated policy reuses only a live session', async (t) => {
+  const origin = accountHost
+  const { call, db, login, signing } = await fixture(t, origin)
+  const env = {
+    GOOGLE_CLIENT_ID: 'fixture', GOOGLE_CLIENT_SECRET: 'fixture',
+    AUTH_SESSION_SECRET: signing, DB: db, FISH_AUDIO_ALLOWED_EMAILS: 'other@example.test, PRIVATE@example.test ',
+  }
+  const auth = new WorkerAuth(env, origin)
+  const socket = (cookie) => auth.socket(new Request(origin + '/ws', { headers: { cookie, origin } }))
+  const emailDigest = createHmac('sha256', signing).update('milky-honor:email:v1\0private@example.test').digest('hex')
+  for (const code of ['ok', 'false', 'string', 'verified']) {
+    const { cookie, token } = await login({}, code)
+    const key = digest(token)
+    const { data } = await db.prepare('SELECT data FROM sessions WHERE key = ?').bind(key).first()
+    const verified = code === 'verified'
+    assert.deepEqual(JSON.parse(data), { ...account, ...(verified && { emailDigest }) })
+    const client = await socket(cookie)
+    assert.equal(client.fishAllowed, verified)
+    assert.equal(Object.hasOwn(client, 'emailDigest'), false)
+    const status = await (await call('/auth/status', { cookie })).json()
+    assert.deepEqual(status, { enabled: true, user: account, handle: null, needsHandle: true })
+    assert.deepEqual(await (await call('/api', { cookie })).json(), account)
+    const ticket = await (await call('/auth/room', { cookie, origin }, 'POST')).json()
+    assert.deepEqual(Object.keys(ticket), ['ticket'])
+    for (const table of ['sessions', 'accounts', 'grants', 'handles']) {
+      const rows = (await db.prepare('SELECT * FROM ' + table).all()).results
+      assert.doesNotMatch(JSON.stringify(rows), /private@example/i)
+      if (table !== 'sessions') assert.ok(!JSON.stringify(rows).includes(emailDigest))
+    }
+    if (!verified) continue
+    env.FISH_AUDIO_ALLOWED_EMAILS = 'other@example.test'
+    const denied = await socket(cookie)
+    assert.equal(denied.fishAllowed, false)
+    assert.notEqual(client.fishPolicy, denied.fishPolicy)
+    assert.deepEqual(await refreshFish(db, fishPolicy(env), key), [{ key, id: account.id, allowed: false }])
+    env.FISH_AUDIO_ALLOWED_ACCOUNTS = 'malformed, ' + account.id.toUpperCase() + ', '
+    assert.equal((await socket(cookie)).fishAllowed, true)
+    assert.deepEqual(await refreshFish(db, fishPolicy(env), key), [{ key, id: account.id, allowed: true }])
+    await call('/auth/logout', { cookie, origin }, 'POST')
+    assert.deepEqual(await refreshFish(db, fishPolicy(env), key), [])
+    assert.deepEqual(await socket(cookie), {})
+  }
 })

@@ -1,8 +1,10 @@
 import { validUser, type AccountUser } from '../src/account-types.ts'
 
+export type SessionIdentity = AccountUser & { emailDigest?: string }
+
 /** Persistent sessions expose only the public account projection to callers. */
 export interface SessionStore {
-  issue(user: AccountUser): Promise<string>
+  issue(user: SessionIdentity): Promise<string>
   lookup(token: string | undefined): Promise<AccountUser | undefined>
   revoke(token: string): Promise<void>
 }

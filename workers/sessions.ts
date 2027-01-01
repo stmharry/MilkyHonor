@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { validUser, type AccountUser } from '../src/account-types.ts'
 import {
-  sessionIdentity,
+  type SessionIdentity,
   sessionLifetime,
   sessionMacPrefix,
   sessionToken,
@@ -40,6 +40,22 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
 export async function equalSecrets(a: string, b: string) {
   const [left, right] = await Promise.all([sha256(a), sha256(b)])
   return equalBytes(new Uint8Array(left), new Uint8Array(right))
+}
+
+function splitIdentity(value: unknown): { user: AccountUser; emailDigest?: string } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return
+  const { emailDigest, ...user } = value as SessionIdentity
+  if (!validUser(user) || /@|%(?:25)*40/.test(user.picture) || /%(?:25)*40/.test(user.name)) return
+  if (!Object.hasOwn(value, 'emailDigest')) return { user }
+  if (typeof emailDigest === 'string' && /^[a-f0-9]{64}$/.test(emailDigest)) return { user, emailDigest }
+}
+
+export function readSessionIdentity(data: string) {
+  try {
+    return splitIdentity(JSON.parse(data))
+  } catch {
+    return
+  }
 }
 
 interface SessionRow {
@@ -84,8 +100,10 @@ export class D1Sessions implements SessionStore {
       return digest(token)
   }
 
-  async issue(user: AccountUser): Promise<string> {
-    const data = JSON.stringify(sessionIdentity(user))
+  async issue(user: SessionIdentity): Promise<string> {
+    const identity = splitIdentity(user)
+    if (!identity) throw Error('Invalid session identity')
+    const data = JSON.stringify({ ...identity.user, emailDigest: identity.emailDigest })
     const nonce = randomKey()
     const token = nonce + '.' + await this.mac(nonce)
     const key = await digest(token)
@@ -104,12 +122,8 @@ export class D1Sessions implements SessionStore {
     if (!key) return
     const row = await this.db.prepare(query).bind(key).first<T>()
     if (!live(row, this.now(), sessionLifetime)) return
-    try {
-      const user: unknown = JSON.parse(row.identity)
-      if (validUser(user)) return { user, key, row }
-    } catch {
-      // A corrupt record cannot supply an identity.
-    }
+    const identity = readSessionIdentity(row.identity)
+    if (identity) return { ...identity, key, row }
   }
 
   async inspectSocket(token: string | undefined) {

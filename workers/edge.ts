@@ -3,13 +3,14 @@ import { readBuild } from '../src/build.ts'
 import { apiMethods, serveApi } from './api.ts'
 import { secure, serveAsset } from './assets.ts'
 import { WorkerAuth } from './auth.ts'
+import type { FishSettings } from './fish-access.ts'
 import { D1History } from './history.ts'
 import { release } from './release.ts'
 import { serveSpeech } from './tts.ts'
 import { ipKey, locationHint } from './visitors.ts'
 import { call, deny, fault, privateRequest, service, type Client, type RoomServices, type Route } from './transport.ts'
 
-interface Env extends RoomServices {
+interface Env extends RoomServices, FishSettings {
   ASSETS: Fetcher
   LOBBY: Fetcher
   DB: D1Database
@@ -20,7 +21,6 @@ interface Env extends RoomServices {
   ADMISSION: RateLimit
   SPEECH: RateLimit
   FISH_AUDIO_API_KEY?: string
-  AUTH_SESSION_SECRET?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
 }
@@ -37,7 +37,7 @@ async function openSocket(req: Incoming, url: URL, env: Env, ip: string, network
   const identity = await auth.socket(req)
   if (!identity) return deny(401)
   // Keep the exact address for the room's spectator grant. Only quotas group addresses.
-  const client: Client = { id: crypto.randomUUID(), ip, origin, locationHint: locationHint(req.cf), ...identity }
+  const client: Client = { id: crypto.randomUUID(), ip, origin, locationHint: locationHint(req.cf), fishAllowed: false, ...identity }
   const create = url.search === '?create=1'
   const code = url.searchParams.get('room')
   if (create || code) {

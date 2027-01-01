@@ -1,5 +1,7 @@
 import { watchForeground } from './foreground.ts'
 import { decodeReply, expand, encodeCommand, type Failure, type Reply } from './protocol.ts'
+import { roomTicket } from './room-auth.ts'
+import { projectSite } from '../account-types.ts'
 import type { CheckBuild } from '../build.ts'
 import type { Room } from './api.ts'
 import type { Delay, Timeline } from '../broadcast/types.ts'
@@ -20,6 +22,7 @@ export interface WatchEvents {
 // append a live packet to a delayed stream after the operator switches clocks.
 export class Watch {
   private socket?: WebSocket
+  private connection = 0
   private foreground?: ReturnType<typeof watchForeground>
   private timer?: number
   private failures = 0
@@ -35,11 +38,29 @@ export class Watch {
     this.connect()
   }
 
-  private connect = () => {
+  private connect = async () => {
+    const generation = ++this.connection
     this.events.status(this.failures ? 'retrying' : 'connecting')
+    if (this.connection !== generation) return
+    let protocols: string[] | undefined
+    if (globalThis.location?.href?.startsWith(projectSite)) {
+      try {
+        // Bind each Pages upgrade to the original socket before adding a public room hint.
+        const ticket = roomTicket(this.url)
+        if (ticket) protocols = await ticket
+      } catch {
+        // TV is public. Continue as a guest if the optional ticket fails.
+      }
+      if (this.connection !== generation) return
+    }
+    this.connectSocket(protocols)
+  }
+
+  private connectSocket(protocols?: string[]) {
     let ws: WebSocket
     try {
-      ws = new WebSocket(routedSocket(this.url, this.pin ? { room: this.pin } : undefined))
+      const target = routedSocket(this.url, this.pin ? { room: this.pin } : undefined)
+      ws = protocols ? new WebSocket(target, protocols) : new WebSocket(target)
     } catch {
       this.events.error('offline')
       return
@@ -50,8 +71,8 @@ export class Watch {
     const lost = () => {
       if (this.socket !== ws) return
       this.dispose()
-      this.events.status('retrying')
       this.timer = window.setTimeout(this.connect, Math.min(8000, 500 * 2 ** Math.min(4, this.failures++)))
+      this.events.status('retrying')
     }
     const watchdog = (interval: number) => {
       window.clearTimeout(this.timer)
@@ -143,6 +164,7 @@ export class Watch {
   }
 
   dispose() {
+    this.connection++
     this.foreground?.dispose()
     this.foreground = undefined
     window.clearTimeout(this.timer)
