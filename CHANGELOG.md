@@ -1,5 +1,14 @@
 # 奶蛙榮耀 · Releases
 
+## 2.25.0 · 2027-01-01
+
+- 電視觀眾或目前的房主只要有一人登入獲授權的帳號，電視就能使用 Fish Audio 旁白。其他觀眾仍可收聽 Edge 旁白。用電子郵件驗證資格的玩家，更新後請重新登入一次。
+- TV commentary uses Fish Audio when the viewer or current host signs in with an eligible account. Other viewers get Edge commentary. Sign in again once after updating if your access is based on your verified email.
+- 电视观众或当前房主只要有一人登录获授权的账号，电视就能使用 Fish Audio 解说。其他观众仍可收听 Edge 解说。用电子邮箱验证资格的玩家，更新后请重新登录一次。
+- 遊戲素材改由 CDN 直接提供，房間列表可在同一地區共用兩秒，排行榜改用索引查詢。配對仍共用一個全球佇列，房號仍是四位數字。
+- The CDN now serves game assets directly. Nearby players share room listings for two seconds, and the leaderboard uses an index. Matchmaking keeps one global pool and room codes stay at four digits.
+- 游戏资源改由 CDN 直接提供，房间列表可在同一地区共享两秒，排行榜改用索引查询。匹配仍共用一个全球队列，房号仍是四位数字。
+
 ## 2.24.1 · 2027-01-01
 
 - 自訂房與配對房共用每個網路三間房的上限。同一網路的隊友參加同一場配對只算一間。房間查驗登入狀態時若遇到暫時性錯誤，會在下次例行檢查時再試。
