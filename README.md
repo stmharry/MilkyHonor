@@ -413,7 +413,7 @@ Configure the **host only**. On a Mac, add `KEY=VALUE` lines to `~/.env` or `.en
 | `FISH_AUDIO_COHOST` | Analyst reference for every mood. Accepts a comma-separated list. Set to `off` or an empty value to disable the automatic Fish analyst. |
 | `FISH_AUDIO_COHOST_TW`, `FISH_AUDIO_COHOST_CN`, `FISH_AUDIO_COHOST_EN` | Optional co-host choices for each language. |
 
-Both casters and all rooms share the limits in one host process. Set any limit to `0` to stop new Fish calls. Each dispatched clause uses one call slot. The byte counter includes the full text, directions and separators, even if synthesis fails. Memory and disk hits and requests shared in flight use no additional quota. Each TV steers its own uncached live fights, with up to five clauses per fight. Counters reset on restart and are independent on each Machine.
+Both casters and all rooms share the limits in one host process. Set any limit to `0` to stop new Fish calls. Each dispatched clause uses one call slot. The byte counter includes the full text, directions and separators, even if synthesis fails. Memory and disk hits and requests shared in flight use no additional quota. Each TV steers its own uncached live fights, with up to five clauses per fight. On a Node host, counters reset on restart and are independent per machine.
 
 When Fish cannot serve a new line, the host tries Edge, then the browser can use a system voice. Look for `[tts] Fish -> Edge` in the host logs. The host warns at most once per reason every 30 seconds. The reason identifies the exhausted limit (`budget-burst`, `budget-daily-calls` or `budget-daily-chars`) or a provider failure (`auth`, `quota`, `timeout`, `upstream` or `invalid-mp3`). Only the reason and applicable HTTP status appear.
 
@@ -427,11 +427,7 @@ The optional `speaker` on `POST /tts` defaults to `lead`. Send `cohost` for the 
 
 For faster replays between rounds and after restarting the host, a private disk cache stores up to 2,000 recordings or 128 MiB across both formats. Clips have hashed filenames and **may contain spoken nicknames**. Only matching language, role, voice, mood and text reuse a clip. If the folder is unavailable, the game uses memory alone. To clear saved commentary, stop the host and remove its cached `.mp3` and `.opus` files. Changing `TTS_CACHE_DIR` leaves earlier clips in place.
 
-## Cloudflare hosting
-
-The [Cloudflare guide](docs/cloudflare.md) covers local Workers, tests, rolling deployments, account setup and data transfer. The edge configuration serves [production](https://honor-of-naiwa.stmharry.io/) and [staging](https://cf.honor-of-naiwa.stmharry.io/) from the same Workers and data stores. Pages uses the production room service.
-
-## 雲端對戰 · Fly.io rooms · 云端对战
+## 雲端對戰 · Cloud hosting · 云端对战
 
 在[雲端主機](https://honor-of-naiwa.stmharry.io/)開房，朋友用同一網址輸入四位數房號。房間和戰報公開，請用暱稱。僅需在主機設定 `FISH_AUDIO_API_KEY`，即可啟用男主播和女解說。
 
@@ -439,25 +435,23 @@ Open the [cloud host](https://honor-of-naiwa.stmharry.io/) or the [Pages game](h
 
 在[云端主机](https://honor-of-naiwa.stmharry.io/)开房，朋友用同一网址输入四位数房号。房间和战报公开，请使用昵称。主机只需设置 `FISH_AUDIO_API_KEY` 就能启用男主播和女解说。
 
-Fly enables public mode automatically. For another public host set `MILKY_PUBLIC=1` and `MILKY_HOSTS=arena.example.org`. Public mode accepts only the configured hostnames and advertises the first one over HTTPS in `/lan`. Only Fly deployments use the validated `Fly-Client-IP` header. Other hosts group clients by socket address.
+Production runs on Cloudflare Workers serving both [honor-of-naiwa.stmharry.io](https://honor-of-naiwa.stmharry.io/) and its [cf.honor-of-naiwa.stmharry.io](https://cf.honor-of-naiwa.stmharry.io/) alias from the same four Workers, `milky-db` D1 database and private `milky-assets` R2 bucket. Pages uses the production room service. Check [host health](https://honor-of-naiwa.stmharry.io/health) for the current version. Deployments are manual and require explicit authorization: from a clean, built checkout of the target commit, run `npm run deploy:cf -- --all --dry-run` and `npm run deploy:cf -- --all`, then verify with `npm run verify:cf -- --assets --rooms`. See the [Cloudflare guide](docs/cloudflare.md) for local Workers, tests, rolling slot updates, per-network IPv6 `/64` quotas, `dead-letters/` settlement recovery and secrets.
 
-Each IP can hold 16 WebSockets and create three public rooms at once. `MILKY_MAX_ROOMS` sets the host limit from 1 to 128, defaulting to 12 public or 64 LAN rooms. Directory, history and standings share a per-IP allowance of 30 reads with five more each second.
+For a self-hosted public Node or [Docker](Dockerfile) server, set `MILKY_PUBLIC=1` and `MILKY_HOSTS=arena.example.org`. Public mode accepts only the configured hostnames, advertises the first one over HTTPS in `/lan`, and groups clients by socket peer address. The container mounts `/data` as a private persistent volume (`HOME=/data`, `TTS_CACHE_DIR=/data/tts`, accounts in `/data/accounts`) and drops privileges before starting Node.
 
-Public TV clients receive a fresh `ttsToken` in the WebSocket `hello` when they supply an allowed `Origin`. After the server accepts the spectator, send the token as `X-TTS-Token` on `POST /tts` or offer `mh-tts-v1` followed by `tts.<token>` as WebSocket subprotocols on `/tts/live` from the same origin and IP. Only the first protocol is echoed. Keep credentials out of URLs. Leaving the audience ends access immediately. A TV that disconnects while watching gets up to 60 seconds to finish its report. Reconnect after changing networks. A token grants no room permissions.
+On a public host, each client network (IPv4 address or IPv6 `/64` on Cloudflare; socket peer address on Node) can hold 16 lobby WebSockets and create three hosted public rooms at once. On Cloudflare, idle guest lobby sockets close after 5 minutes, per-client Fish Audio usage is capped at 25% of the daily call and byte budgets, and provider auth or quota errors apply a shared cooldown across isolates. On Node, `MILKY_MAX_ROOMS` sets the host limit from 1 to 128, defaulting to 12 public or 64 LAN rooms, and directory, history and standings share a per-IP allowance of 30 reads with five more each second.
 
-Send the UTF-8 JSON body within five seconds and keep it at or below 2 KiB. Public speech allows a burst of 12 requests per IP and refills at 1.2 per second across both routes. The host accepts up to four live speech connections per IP and 32 in total. Each connection can carry four active lines. Keep each command at or below 2 KiB. LAN hosts still accept ordinary local speech requests without a token. The TV accepts up to 512 KiB per voice clip.
+Public TV clients receive a fresh `ttsToken` in the WebSocket `hello` when they supply an allowed `Origin`. After the server accepts the spectator, send the token as `X-TTS-Token` on `POST /tts` or offer `mh-tts-v1` followed by `tts.<token>` as WebSocket subprotocols on `/tts/live` from the same origin and client network. Only the first protocol is echoed. Keep credentials out of URLs. Leaving the audience ends access immediately. A TV that disconnects while watching gets up to 60 seconds to finish its report. Reconnect after changing networks. A token grants no room permissions.
 
-Fly deployments are manual. Keep the optional `FISH_AUDIO_API_KEY` in Fly secrets. For an authorized release, use a clean checkout of the selected commit, run `flyctl deploy --ha=false --build-arg GIT_REV="$(git rev-parse HEAD)"`, then verify `/health` and the revision in `/build.json`.
-
-[fly.toml](fly.toml) targets one Machine in `sjc` so all rooms share a host. It requests suspension when idle and automatic startup on the next request. Finish matches before deploying because a restart closes active rooms. The 1 GB `milky_data` volume retains `/data/.local/share/milky-honor/matches.json` and the speech cache in `/data/tts`. Check [host health](https://honor-of-naiwa.stmharry.io/health) for the current version.
+Send the UTF-8 JSON body within five seconds and keep it at or below 2 KiB. Public speech allows a burst of 12 requests per client and refills at 1.2 per second across both routes. The host accepts up to four live speech connections per client network and 32 in total. Each connection can carry four active lines. Keep each command at or below 2 KiB. LAN hosts still accept ordinary local speech requests without a token. The TV accepts up to 512 KiB per voice clip.
 
 ### Google 登入設定 · Optional Google sign-in
 
 在主機設定下列三個環境變數，並在 Google 登記完整的 HTTPS 回呼網址。缺少任一項時登入入口會隱藏，訪客對戰不受影響。請勿將密鑰放進網頁、建置參數或版本庫。
 
-1. Register a Google web client with the exact redirect URI `https://honor-of-naiwa.stmharry.io/auth/google/callback`. For a private deployment use the first HTTPS hostname in `MILKY_HOSTS`. The host serves the policy in all three game languages at `/privacy`.
+1. Register a Google web client with the exact redirect URI `https://honor-of-naiwa.stmharry.io/auth/google/callback` (and `https://cf.honor-of-naiwa.stmharry.io/auth/google/callback` for the Cloudflare alias). For a private self-hosted deployment use the first HTTPS hostname in `MILKY_HOSTS`. The host serves the policy in all three game languages at `/privacy`.
 2. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a separate, persistent random `AUTH_SESSION_SECRET` in the server environment only. Omitting any one hides sign-in. The button uses the local [Google branding asset](https://developers.google.com/identity/branding-guidelines). The game loads no provider scripts.
-3. Use a single server process and a private persistent volume. `AUTH_DATA_DIR` defaults to `$HOME/accounts` (`/data/accounts` on Fly). Keep it outside the website. The service creates the directory with mode `0700` and files with `0600`. It issues 30-day sessions that can be revoked by signing out. Guest LAN and Tailscale hosts need no Google configuration.
+3. On Cloudflare Workers, set those secrets on `honor-of-naiwa-edge` only; accounts and sessions live in `milky-db`. For a self-hosted Node or Docker server, use a single process and a private persistent volume. `AUTH_DATA_DIR` defaults to `$HOME/accounts` (`/data/accounts` in Docker). Keep it outside the website. The service creates the directory with mode `0700` and files with `0600`. It issues 30-day sessions that can be revoked by signing out. Guest LAN and Tailscale hosts need no Google configuration.
 
 ## Private Tailscale hosting and Pages
 
