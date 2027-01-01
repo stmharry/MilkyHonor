@@ -4,24 +4,25 @@ import { parseHandle } from '../src/handle.ts'
 import { isPremium } from '../src/meta/cosmetics.ts'
 import { challenge, GoogleLogin } from '../server/google.ts'
 import { sessionLifetime } from '../server/session-store.ts'
+import { fishPolicy, type FishSettings } from './fish-access.ts'
 import { D1Accounts } from './accounts.ts'
 import { D1Grants, D1Sessions, equalSecrets, keyPattern, randomKey } from './sessions.ts'
 import type { Client } from './transport.ts'
 
-interface AuthEnv {
+interface AuthEnv extends FishSettings {
   DB: D1Database
-  AUTH_SESSION_SECRET?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
 }
 
 interface Active {
+  signing: string
   google: GoogleLogin
   sessions: D1Sessions
   grants: D1Grants
 }
 
-type SocketIdentity = Pick<Client, 'accountId' | 'handle' | 'sessionKey' | 'expires' | 'protocol' | 'owned' | 'tiers'>
+type SocketIdentity = Pick<Client, 'accountId' | 'handle' | 'sessionKey' | 'expires' | 'protocol' | 'owned' | 'tiers' | 'fishAllowed' | 'fishPolicy'>
 
 const pages = new URL(projectSite).origin
 const loginCookie = '__Host-mh_login'
@@ -121,7 +122,7 @@ export class WorkerAuth {
   private active?: Active
   private db: D1Database
 
-  constructor(env: AuthEnv, private origin: string) {
+  constructor(private env: AuthEnv, private origin: string) {
     this.db = env.DB
     const id = env.GOOGLE_CLIENT_ID?.trim()
     const secret = env.GOOGLE_CLIENT_SECRET?.trim()
@@ -129,6 +130,7 @@ export class WorkerAuth {
     const local = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(origin)
     if ((accountOrigins.includes(origin) || local) && id && secret && signing) {
       this.active = {
+        signing,
         google: new GoogleLogin(id, secret, origin + '/auth/google/callback', providerFetch),
         sessions: new D1Sessions(env.DB, signing),
         grants: new D1Grants(env.DB, signing, origin),
@@ -195,9 +197,11 @@ export class WorkerAuth {
     const session = await auth.sessions.inspectSocket(token)
     if (!session) return protocol === null ? {} : false
     const accountId = session.user.id
+    const policy = fishPolicy(this.env)
     const { handle, profile, career } = await new D1Accounts(this.db).readJoined(accountId, session.row)
     return {
       accountId, sessionKey: session.key, expires: session.row.expires,
+      ...(policy && { fishAllowed: policy.allows(accountId, session.emailDigest), fishPolicy: policy.version }),
       ...(handle && { handle }),
       owned: profile?.owned.filter(isPremium),
       tiers: Object.fromEntries(Object.entries(career?.mastery ?? {}).map(([hero, xp]) => [hero, masteryLevel(xp)])),
@@ -313,7 +317,7 @@ export class WorkerAuth {
     if (query.has('error') || codes.length !== 1 || !codes[0] || codes[0].length > 4096) return failed()
     let token: string | undefined
     try {
-      token = await auth.sessions.issue(await auth.google.exchange(codes[0], nonce, verifier))
+      token = await auth.sessions.issue(await auth.google.exchange(codes[0], nonce, verifier, auth.signing))
       const result = handoff
         ? await auth.grants.issue('handoff', { token, proof, origin: new URL(target).origin })
         : 'done'

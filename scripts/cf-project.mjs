@@ -129,7 +129,10 @@ const run = promisify(execFile)
 const cli = join(root, 'node_modules/.bin/cf')
 const env = { ...process.env, CLOUDFLARE_ACCOUNT_ID: account, CI: 'true' }
 // Provider keys belong on the edge. Never inherit them into a Vite build.
-for (const key of ['AUTH_SESSION_SECRET', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'FISH_AUDIO_API_KEY'])
+for (const key of [
+  'AUTH_SESSION_SECRET', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET',
+  'FISH_AUDIO_API_KEY', 'FISH_AUDIO_ALLOWED_EMAILS', 'FISH_AUDIO_ALLOWED_ACCOUNTS',
+])
   delete env[key]
 export async function cf(args, { print = false } = {}) {
   try {

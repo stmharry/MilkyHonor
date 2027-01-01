@@ -1,20 +1,24 @@
 import { encode } from '@msgpack/msgpack'
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import test from 'node:test'
 import { validOpusPacket } from '../../src/broadcast/live-packet.ts'
+import { fishBudgetLimits } from '../../server/fish-budget.ts'
+import { D1Sessions } from '../sessions.ts'
 import { runtime } from './runtime.mjs'
-import { booth, eventually, socket } from './support.mjs'
+import { booth, eventually, pick, socket } from './support.mjs'
 
 const pack = (value) => Buffer.from(encode(value)).toString('base64')
 // Only the upstream services are fakes. Bindings, authorization, native
 // upgrades, encoding, sequencing, cache, quotas and playback bytes are real.
 const provider = `
   function bytes(s) { return Uint8Array.from(atob(s), (x) => x.charCodeAt(0)) }
-  let fishPosts = 0
+  let fishPosts = 0, requests = 0, clauses = 0
   export default {
     fetch(req) {
       const url = new URL(req.url)
+      if (url.href === 'https://fixture.test/counts') return Response.json({ requests, clauses })
+      if (url.origin === 'https://api.fish.audio') requests++
       if (url.href === 'https://fixture.test/fish-posts') return Response.json(fishPosts)
       if (url.href === 'https://api.fish.audio/v1/tts' && req.method === 'POST' && req.headers.has('Authorization')) {
         fishPosts++
@@ -31,7 +35,7 @@ const provider = `
       ws.addEventListener('message', ({data}) => {
         if (fish) {
           const message = new TextDecoder().decode(data)
-          if (message.includes('text')) received++
+          if (/event.text/.test(message)) { received++; clauses++ }
           if (message.includes('stop') && received) {
             ws.send(bytes('${pack({ event: 'audio', audio: new Uint8Array(1920) })}'))
             ws.send(bytes('${pack({ event: 'finish', reason: 'stop' })}'))
@@ -54,13 +58,45 @@ const provider = `
   }
 `
 
-test('live Opus and overlapping speakers, ordered continuations, R2 replay and revocation', async (t) => {
-  const { mf, origin, bucket } = await runtime({
-    provider,
-    secrets: { FISH_AUDIO_API_KEY: randomBytes(32).toString('hex') },
-  })
+const id = 'a'.repeat(24)
+const email = 'viewer@example.test'
+const random = () => randomBytes(32).toString('base64url')
+
+async function paidBooth(t, allowed, role = 'viewer') {
+  const secrets = {
+    FISH_AUDIO_API_KEY: random(),
+    AUTH_SESSION_SECRET: random(),
+    GOOGLE_CLIENT_ID: random(),
+    GOOGLE_CLIENT_SECRET: random(),
+    ...allowed,
+  }
+  const { mf, db, origin, bucket } = await runtime({ provider, secrets })
   t.after(() => mf.dispose())
-  const { tv, live, ttsToken } = await booth(t, origin)
+  const options = {}
+  for (const member of role === 'both' ? ['host', 'viewer'] : role === 'guest' ? [] : [role]) {
+    const id = (member === 'viewer' && role === 'both' ? 'c' : 'a').repeat(24)
+    const emailDigest = createHmac('sha256', secrets.AUTH_SESSION_SECRET)
+      .update('milky-honor:email:v1\0' + email)
+      .digest('hex')
+    const name = member === 'host' ? 'Cloud' : 'Mist'
+    const token = await new D1Sessions(db, secrets.AUTH_SESSION_SECRET).issue({ id, name, picture: '', emailDigest })
+    const cookie = '__Host-mh_session=' + token
+    const res = await fetch(origin + '/api/account/name', {
+      method: 'POST',
+      headers: { cookie, origin, 'X-Milky-Account': id, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    })
+    assert.equal(res.status, 200)
+    assert.equal((await res.json()).handle, name)
+    options[member + 'Headers'] = { cookie }
+  }
+  const peers = await booth(t, origin, options)
+  if (role === 'host') assert.equal(peers.room.members[0].name, 'Cloud')
+  return { mf, origin, bucket, ...peers }
+}
+
+test('live Opus and overlapping speakers, ordered continuations, R2 replay and revocation', async (t) => {
+  const { origin, bucket, tv, live, ttsToken } = await paidBooth(t, { FISH_AUDIO_ALLOWED_ACCOUNTS: id })
   const opening = { type: 'open', id: 1, speaker: 'lead', text: 'First hit', lang: 'en', mood: 'tense', cue: 'urgent' }
   live.send(opening)
   live.send({ ...opening, id: 2, speaker: 'cohost', mood: 'dry', text: 'A narrow escape' })
@@ -94,15 +130,7 @@ test('live Opus and overlapping speakers, ordered continuations, R2 replay and r
   tv.send({ type: 'leave' })
   await eventually(
     async () =>
-      (
-        await fetch(origin + '/tts', {
-          method: 'POST',
-          headers: {
-            origin,
-            'X-TTS-Token': ttsToken,
-          },
-        })
-      ).status === 403,
+      (await fetch(origin + '/tts', { method: 'POST', headers: { origin, 'X-TTS-Token': ttsToken } })).status === 403,
     'voice grant revocation',
   )
   live.send({ ...line, id: 4 })
@@ -119,11 +147,7 @@ test('without secrets, only an active TV gets the Edge fallback and private R2 M
   const send = (token) =>
     fetch(origin + '/tts', {
       method: 'POST',
-      headers: {
-        origin,
-        'Content-Type': 'application/json',
-        'X-TTS-Token': token,
-      },
+      headers: { origin, 'Content-Type': 'application/json', 'X-TTS-Token': token },
       body: JSON.stringify(line),
     })
   assert.equal((await send(ttsToken.slice(0, 4) + 'X'.repeat(28))).status, 403)
@@ -152,12 +176,7 @@ test('one client can hold four live speech sockets and reuse a released slot', a
 })
 
 test('Fish 403 suppresses another upstream POST across distinct HTTP speech requests', async (t) => {
-  const { mf, origin } = await runtime({
-    provider,
-    secrets: { FISH_AUDIO_API_KEY: randomBytes(32).toString('hex') },
-  })
-  t.after(() => mf.dispose())
-  const { ttsToken } = await booth(t, origin)
+  const { mf, origin, ttsToken } = await paidBooth(t, { FISH_AUDIO_ALLOWED_EMAILS: email })
   const fixture = await mf.getWorker('provider-fixture')
   for (const text of ['First hit', 'A narrow escape']) {
     const response = await fetch(origin + '/tts', {
@@ -170,4 +189,76 @@ test('Fish 403 suppresses another upstream POST across distinct HTTP speech requ
     assert.equal((await response.arrayBuffer()).byteLength, 288)
     assert.equal(await (await fixture.fetch('https://fixture.test/fish-posts')).json(), 1)
   }
+})
+
+async function counts(mf) {
+  const fixture = await mf.getWorker('provider-fixture')
+  return (await fixture.fetch('https://fixture.test/counts')).json()
+}
+
+async function edgeOnly({ mf, origin, live, ttsToken }, previous = { requests: 0, clauses: 0 }) {
+  live.send({ type: 'speak', id: 1, lang: 'en', text: 'The tower falls' })
+  assert.equal((await live.wait('error')).code, 'mp3')
+  assert.equal(live.packets.length, 0)
+  const response = await fetch(origin + '/tts', {
+    method: 'POST',
+    headers: { origin, 'Content-Type': 'application/json', 'X-TTS-Token': ttsToken },
+    body: JSON.stringify({ lang: 'en', text: 'The river is clear' }),
+  })
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('X-Voice'), /^edge:/)
+  assert.equal(response.headers.get('Content-Type'), 'audio/mpeg')
+  assert.equal((await response.arrayBuffer()).byteLength, 288)
+  assert.deepEqual(await counts(mf), previous)
+
+  // Reserve every remaining slot in this isolated runtime. A stray charge
+  // fails this probe even if the request never reached the fake provider.
+  const lobby = await mf.getWorker('honor-of-naiwa-lobby')
+  const slots = fishBudgetLimits({}).burstCalls - previous.clauses
+  const probe = await lobby.fetch('https://internal/budget', {
+    method: 'POST',
+    body: JSON.stringify({ bytes: 1, slots }),
+  })
+  assert.equal(probe.status, 200)
+  assert.equal(await probe.json(), null)
+}
+
+for (const [label, role, allowed] of [
+  ['anonymous host and viewer', 'guest', { FISH_AUDIO_ALLOWED_ACCOUNTS: id }],
+  [
+    'unlisted viewer and host',
+    'both',
+    { FISH_AUDIO_ALLOWED_ACCOUNTS: 'b'.repeat(24), FISH_AUDIO_ALLOWED_EMAILS: 'other@example.test' },
+  ],
+  ['empty allowlist', 'viewer', {}],
+]) {
+  test('Fish key stays unused with ' + label, async (t) => {
+    await edgeOnly(await paidBooth(t, allowed, role))
+  })
+}
+
+test('a disconnected viewer retains Fish access during the 60 second TV grace period', async (t) => {
+  const { origin, tv, ttsToken } = await paidBooth(t, { FISH_AUDIO_ALLOWED_EMAILS: email })
+  tv.ws.close()
+  await eventually(() => tv.ws.readyState === 3, 'TV disconnected')
+  const fresh = await socket(t, origin, '/tts/live', { protocols: ['mh-tts-v1', 'tts.' + ttsToken], speech: true })
+  fresh.send({ type: 'speak', id: 1, lang: 'en', text: 'The final shot' })
+  assert.equal((await fresh.wait('start')).provider, 'fish')
+  await fresh.wait('end')
+})
+
+test('guest TV loses the current host’s Fish access on transfer during a live turn', async (t) => {
+  const peers = await paidBooth(t, { FISH_AUDIO_ALLOWED_ACCOUNTS: id }, 'host')
+  const { mf, origin, host, live, room, ttsToken } = peers
+  const guest = await socket(t, origin, '/ws?room=' + room.code)
+  guest.send({ type: 'join', code: room.code, pick: { ...pick, team: 1 } })
+  const { key } = await guest.wait('room')
+  live.send({ type: 'open', id: 1, speaker: 'lead', lang: 'en', text: 'First hit', mood: 'tense', cue: 'urgent' })
+  await eventually(async () => (await counts(mf)).clauses === 1, 'first Fish clause')
+  host.send({ type: 'transfer', key })
+  await guest.wait('room', (r) => r.room.host === key)
+  if (live.ws.readyState === 1) live.send({ type: 'append', id: 1, text: 'One more hit', mood: 'shock', cue: 'gasp' })
+  await eventually(() => live.ws.readyState === 3, 'old Fish stream dropped')
+  const fresh = await socket(t, origin, '/tts/live', { protocols: ['mh-tts-v1', 'tts.' + ttsToken], speech: true })
+  await edgeOnly({ ...peers, live: fresh }, { requests: 1, clauses: 1 })
 })

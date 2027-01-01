@@ -57,6 +57,12 @@ Set the following secrets on **honor-of-naiwa-edge only** using the Cloudflare s
 | --- | --- |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Register both exact redirects, `https://honor-of-naiwa.stmharry.io/auth/google/callback` and `https://cf.honor-of-naiwa.stmharry.io/auth/google/callback`. |
 | `AUTH_SESSION_SECRET` | Sign sessions and protect one-time grants. Keep this value stable across deployments to preserve signed-in sessions. |
-| `FISH_AUDIO_API_KEY` | Enable the paid HTTP and live streams. Only validated TV grants can use them. |
+| `FISH_AUDIO_API_KEY` | Provide Fish Audio for authorized HTTP, live and delayed TV commentary. |
+| `FISH_AUDIO_ALLOWED_EMAILS` | Comma-separated verified Google addresses. Entries are trimmed and lowercased. Example value is `allowed@example.test,other@example.test`. |
+| `FISH_AUDIO_ALLOWED_ACCOUNTS` | Optional comma-separated 24-hex game account IDs, including accounts with older sessions. |
+
+Paid speech requires a valid audience grant and either a listed TV viewer or the current signed-in, listed room host. Everyone else gets Edge, then browser speech. Leaving both lists empty disables Fish, including delayed pre-warming. Transferring the host seat changes eligibility. When a viewer disconnects, the final grant retains its decision for up to 60 seconds under the same policy.
+
+Only the edge sees the lists. A fresh Google login stores a keyed SHA-256 digest of a verified email on the private session record. It never stores the address. Older sessions still work and need one fresh sign-in to qualify by email. Change either list in the edge secrets to update eligibility without a new login. The next authorization under a changed policy refreshes stale decisions from live sessions. Signed-in Pages TVs use a single-use ticket for the account server. Custom TV destinations receive no account proof.
 
 Check `/auth/status` for `enabled`, sign in with a test account after setup, and check paid speech from an authorized TV. Reports omit credentials, private keys, commentary and room codes. Keep the bucket private.

@@ -46,11 +46,11 @@ export async function socket(t, origin, path, { headers = {}, protocols = [], sp
   }
 }
 
-export async function booth(t, origin) {
-  const host = await socket(t, origin, '/ws?create=1')
+export async function booth(t, origin, { hostHeaders, viewerHeaders } = {}) {
+  const host = await socket(t, origin, '/ws?create=1', { headers: hostHeaders })
   host.send({ type: 'create', mode: 'duel', pick })
   const { room } = await host.wait('room')
-  const tv = await socket(t, origin, '/ws?room=' + room.code)
+  const tv = await socket(t, origin, '/ws?room=' + room.code, { headers: viewerHeaders })
   tv.send({ type: 'spectate', code: room.code, delay: 10 })
   const { ttsToken } = await tv.wait('hello')
   const live = await socket(t, origin, '/tts/live', { protocols: ['mh-tts-v1', 'tts.' + ttsToken], speech: true })

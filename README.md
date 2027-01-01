@@ -394,6 +394,8 @@ Leave the TV on **Auto-follow**. After a finished game, an unattended report giv
 
 ### Optional Fish Audio commentary
 
+On Cloudflare, Fish Audio requires a listed TV viewer or room host. See the [edge speech settings](docs/cloudflare.md). LAN hosts keep their local provider settings.
+
 The host tries **Fish Audio → Edge-TTS → Web Speech**. Without a Fish key it goes directly to [Edge-TTS](https://github.com/Migushthe2nd/MsEdgeTTS). If neither online service can synthesize the line, the browser tries a matching system voice. Install a local voice for offline commentary.
 
 On a secure page with WebCodecs Opus and AudioWorklet support, a TV can start speaking while the host is still receiving a sentence. The host streams 20 ms mono packets from `/tts/live` for `s3-pro`. Other models, older hosts and browsers without those APIs use the existing MP3 route. Plain HTTP on another LAN device generally uses MP3. A TV that joins a line in progress hears it from the beginning.

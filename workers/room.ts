@@ -35,6 +35,8 @@ interface Env {
   BUCKET: R2Bucket
 }
 
+type EndedGrant = Pick<SpeechGrant, 'ip' | 'token' | 'origin' | 'policy'> & { until: number; fishAllowed: boolean }
+
 const uuid = /^[a-f0-9-]{36}$/
 export default {
   fetch(request, env, ctx) {
@@ -57,7 +59,7 @@ export class RoomDO extends DurableObject<Env> {
   private readonly rooms: Rooms
   private readonly settlement: Settlement
   private readonly mastery = new Map<string, Client['tiers']>()
-  private readonly ended = new Map<string, SpeechGrant & { until: number }>()
+  private readonly ended = new Map<string, EndedGrant>()
   private timer?: ReturnType<typeof setTimeout>
   private alarmAt = Infinity
   private firstUntil = 0
@@ -83,7 +85,7 @@ export class RoomDO extends DurableObject<Env> {
     )
     if (!code || code === 'probe') return
     const kv = ctx.storage.kv
-    for (const item of kv.get<(SpeechGrant & { until: number })[]>('ended') ?? [])
+    for (const item of kv.get<(EndedGrant)[]>('ended') ?? [])
       if (item.until > Date.now()) this.ended.set(item.token, item)
     const saved = kv.get<RoomLobbyState>('idle')
     this.live = !!kv.get('created')
@@ -240,7 +242,13 @@ export class RoomDO extends DurableObject<Env> {
     const path = new URL(req.url).pathname
     if (path === '/health' && this.route.code === 'probe')
       return Response.json({ ...release, ok: true, slot: this.env.SLOT })
-    if (path === '/speech') return this.permitted(await req.json<SpeechGrant>()) ? noContent() : deny()
+    if (path === '/speech') {
+      const access = this.permitted(await req.json<SpeechGrant>())
+      if (!access) return deny()
+      const headers = new Headers({ 'X-Fish-Allowed': access.fishAllowed ? '1' : '0' })
+      if (access.refresh?.length) headers.set('X-Fish-Refresh', access.refresh.join(','))
+      return new Response(null, { status: 204, headers })
+    }
     if (path === '/booth') return this.booth(req)
     if (path === '/launch') return this.handoff(await req.json<Launch>())
     if (path === '/rejoin') return this.handoff(await req.json<Client>())
@@ -345,7 +353,10 @@ export class RoomDO extends DurableObject<Env> {
     } = peer.state
     if (token && this.rooms.spectating(peer)) {
       if (this.ended.size >= 128) this.ended.delete(this.ended.keys().next().value!)
-      this.ended.set(token, { token, ip, origin, until: now + 60_000 })
+      const allowed = this.sponsors(peer).find((p) => p.state.client.fishAllowed)
+      this.ended.set(token, {
+        token, ip, origin, until: now + 60_000, fishAllowed: !!allowed, policy: allowed?.state.client.fishPolicy,
+      })
       this.ctx.storage.kv.put('ended', [...this.ended.values()])
     }
     this.rooms.disconnect(peer, now)
@@ -356,24 +367,46 @@ export class RoomDO extends DurableObject<Env> {
     this.webSocketClose(ws)
   }
 
-  private permitted({ token, ip, origin }: SpeechGrant) {
+  private sponsors(viewer: SocketPeer) {
+    const host = this.rooms.hostPeer(this.route.code)
+    return [viewer, host].filter((p): p is SocketPeer => p instanceof SocketPeer && !!p.accountId)
+  }
+
+  private permitted({ token, ip, origin, policy, refresh }: SpeechGrant):
+    { fishAllowed: boolean; refresh?: string[] } | undefined {
     const ended = this.ended.get(token)
-    if (ended && ended.until > Date.now() && ended.ip === ip && ended.origin === origin) return true
+    if (ended && ended.until > Date.now() && ended.ip === ip && ended.origin === origin)
+      return { fishAllowed: !!policy && ended.policy === policy && ended.fishAllowed === true }
     for (const peer of this.peers.values()) {
-      if (
-        peer.state.token === token &&
-        peer.ip === ip &&
-        peer.state.client.origin === origin &&
-        this.rooms.spectating(peer)
-      )
-        return true
+      if (peer.state.token !== token || peer.ip !== ip || peer.state.client.origin !== origin ||
+        !this.rooms.spectating(peer)) continue
+      if (!policy) return { fishAllowed: false }
+      const stale: string[] = []
+      for (const sponsor of this.sponsors(peer)) {
+        const client = sponsor.state.client
+        if (!client.sessionKey) continue
+        if (client.fishPolicy !== policy) {
+          // A secret changed after upgrade. Only the edge may update
+          // the decision, and only for this exact, still-connected seat.
+          const next = refresh?.find((item) => item.key === client.sessionKey && item.id === sponsor.accountId)
+          if (!next) {
+            stale.push(client.sessionKey)
+            continue
+          }
+          client.fishAllowed = next.allowed
+          client.fishPolicy = policy
+          sponsor.save()
+        }
+        if (client.fishAllowed === true) return { fishAllowed: true }
+      }
+      return { fishAllowed: false, refresh: stale }
     }
-    return false
   }
 
   private booth(request: Request) {
     const grant = attachment<SpeechGrant & { key: string; lang: Lang }>(request)
-    if (!this.permitted(grant)) return deny()
+    const allowed = () => this.permitted(grant)?.fishAllowed === true
+    if (!allowed()) return deny()
     const [client, socket] = Object.values(new WebSocketPair())
     const pending: number[] = []
     const stop = this.rooms.followBooth(grant.key, grant.ip, {
@@ -381,6 +414,7 @@ export class RoomDO extends DurableObject<Env> {
         const event = delayedEvent(frame, add)
         const lead = event && delayedLead(grant.lang, frame, event)
         if (lead) {
+          if (!allowed()) return close(socket)
           if (pending.at(-1) !== frame.tick) pending.push(frame.tick)
           socket.send(JSON.stringify({ tick: frame.tick, lead }))
         }

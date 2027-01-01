@@ -2,6 +2,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { liveGrant, liveSession, protocol } from '../server/live-session.ts'
 import { RequestLimits } from '../server/limits.ts'
 import { maxSpeechBytes } from '../src/broadcast/voice-line.ts'
+import { fishPolicy, refreshFish, type FishSettings } from './fish-access.ts'
 import { postBudget, readLine, workerSpeech } from './speech.ts'
 import {
   call,
@@ -15,11 +16,11 @@ import {
 } from './transport.ts'
 import type { Route } from './transport.ts'
 
-interface Env extends RoomServices {
+interface Env extends RoomServices, FishSettings {
+  DB: D1Database
   LOBBY: Fetcher
   BUCKET: R2Bucket
   FISH_AUDIO_API_KEY?: string
-  AUTH_SESSION_SECRET?: string
   SPEECH: RateLimit
 }
 
@@ -84,24 +85,40 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
   if (!token || !/^\d{4}[\w-]{28}$/.test(token)) return deny()
   const route = await call<Route | null>(env.LOBBY, '/route', { code: token.slice(0, 4) })
   if (!route) return deny()
-  const grant: SpeechGrant = { ip, token, origin }
+  const policy = env.FISH_AUDIO_API_KEY?.trim() ? fishPolicy(env) : undefined
+  const grant: SpeechGrant = { ip, token, origin, policy: policy?.version }
   const owner = service(env, route)
-  const authorized = async () => {
-    const response = await owner.fetch(privateRequest('/speech', grant, route))
+  // A valid audience ticket always permits free commentary. A missing
+  // entitlement header (including from an older draining slot) never pays.
+  const authorized = async (): Promise<boolean | undefined> => {
+    let response = await owner.fetch(privateRequest('/speech', grant, route))
     await response.body?.cancel()
-    return response.status === 204
+    if (response.status !== 204) return
+    const keys = response.headers.get('X-Fish-Refresh')
+    if (keys && policy) {
+      const refresh = await refreshFish(env.DB, policy, keys).catch(() => undefined)
+      if (!refresh?.length) return false
+      response = await owner.fetch(privateRequest('/speech', { ...grant, refresh }, route))
+      await response.body?.cancel()
+      if (response.status !== 204) return
+    }
+    return !!policy && response.headers.get('X-Fish-Allowed') === '1'
   }
-  if (!(await authorized())) return deny()
+  const initial = await authorized()
+  if (initial === undefined) return deny()
   if (!(await env.SPEECH.limit({ key: network })).success) return deny(429)
   const client = speechClient(env, network)
-  const speech = workerSpeech(env, ctx, client)
+  const provider = (paid: boolean) =>
+    workerSpeech(paid ? env : { BUCKET: env.BUCKET, LOBBY: env.LOBBY }, ctx, client)
   if (!streaming) {
     if (req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return deny(415)
     const line = await lineFrom(req)
     if (typeof line === 'number') return deny(line)
-    if (!(await authorized())) return deny()
+    const paid = await authorized()
+    if (paid === undefined) return deny()
     try {
-      const edgeOnly = req.headers.get('X-TTS-Fallback') === 'edge'
+      const edgeOnly = !paid || req.headers.get('X-TTS-Fallback') === 'edge'
+      const speech = provider(!edgeOnly)
       const job = speech.say(line, edgeOnly)
       // Keep a paid request and its cache write alive if the viewer leaves.
       if (!edgeOnly && env.FISH_AUDIO_API_KEY) ctx.waitUntil(job.catch(() => {}))
@@ -153,6 +170,7 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
   }
   let refresh = setTimeout(refreshPermit, 60_000)
   resetIdle()
+  const speech = provider(initial)
   const session = liveSession(
     {
       get readyState() {
@@ -170,6 +188,7 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
     () => !!requests.check(network),
     resetIdle,
     (key, _, listener, lang) => {
+      if (!initial) return
       let disposed = false
       let upstream: WebSocket | undefined
       const attach = async () => {
@@ -210,7 +229,9 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
       return session.drop()
     chain = chain
       .then(async () => {
-        if (!active || !(await authorized())) return session.drop()
+        // Close the old provider and cancel retained fight clauses on a
+        // host change. A fresh socket or HTTP fallback checks the new host.
+        if (!active || (await authorized()) !== initial) return session.drop()
         if (active) session.receive(data)
       })
       .catch(session.drop)

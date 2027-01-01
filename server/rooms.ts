@@ -671,6 +671,13 @@ export class Rooms {
     }
   }
 
+  // A TV can share the current host's speech access. Seat keys stay
+  // private and a replacement host takes effect on the next request.
+  hostPeer(code: string) {
+    const table = this.tables.get(code)
+    return table?.seats.find((seat) => seat.key === table.host)?.peer
+  }
+
   spectating(peer: Peer) {
     return this.audience.has(peer)
   }

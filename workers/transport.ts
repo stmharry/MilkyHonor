@@ -11,6 +11,8 @@ export interface RoomServices {
   ROOMS_B: Fetcher
 }
 export interface SpeechGrant {
+  policy?: string
+  refresh?: { key: string; id: string; allowed: boolean }[]
   token: string
   origin: string
   ip: string
@@ -23,6 +25,8 @@ export interface Client {
   protocol?: 'milky'
   accountId?: string
   sessionKey?: string
+  fishAllowed?: boolean
+  fishPolicy?: string
   expires?: number
   handle?: string
   owned?: Cosmetic[]
