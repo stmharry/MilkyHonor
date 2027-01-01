@@ -80,6 +80,7 @@ function fixture(target = '--all', stale) {
       steps.push(unit)
       if (unit === stale) return
       Object.assign(unit === 'rooms-a' ? h.rooms.a : h[unit], next)
+      if (unit === 'lobby' && stale !== 'budget') h.lobby.budgetRevision = config.revision
       if (unit === 'edge') h.buildFingerprint = config.fingerprint
     },
     flip(active, spare) {
@@ -133,10 +134,10 @@ test('either standby occupancy signal stops the entire rollout before any upload
 })
 
 test('failed verification never proceeds to the next service or flips the allocation fence', async () => {
-  for (const unit of ['rooms-a', 'lobby', 'edge']) {
+  for (const unit of ['rooms-a', 'lobby', 'budget', 'edge']) {
     const { h, steps, run } = fixture('--all', unit)
     await assert.rejects(run(), /health/)
-    assert.equal(steps.at(-1), unit)
+    assert.equal(steps.at(-1), unit === 'budget' ? 'lobby' : unit)
     assert.equal(h.lobby.active, 'b')
   }
 })

@@ -4,6 +4,7 @@ import type { MasteryLevel } from '../src/career.ts'
 import type { Cosmetic } from '../src/meta/cosmetics.ts'
 import type { Command } from '../src/net/protocol.ts'
 import type { HeroId, Team } from '../src/sim/types.ts'
+import type { LocationHint } from './visitors.ts'
 
 export interface RoomServices {
   ROOMS_A: Fetcher
@@ -18,6 +19,7 @@ export interface Client {
   id: string
   ip: string
   origin: string
+  locationHint?: LocationHint
   protocol?: 'milky'
   accountId?: string
   sessionKey?: string
@@ -30,6 +32,7 @@ export interface Route {
   code: string
   slot: 'a' | 'b'
   generation: string
+  locationHint?: LocationHint
 }
 export type Summary = NonNullable<ReturnType<Rooms['summary']>>
 export interface RoomNotice extends Route {
@@ -50,6 +53,7 @@ export interface Handoff {
 }
 export interface Attachment {
   client: Client
+  lastActivity?: number
   create?: boolean
   admitUntil?: number
   watch?: Extract<Command, { type: 'spectate' }>
@@ -70,6 +74,7 @@ export function privateRequest(path: string, data: unknown, route?: Route, socke
   if (route) {
     headers.set('X-Room-Code', route.code)
     headers.set('X-Room-Generation', route.generation)
+    if (route.locationHint) headers.set('X-Room-Location', route.locationHint)
   }
   if (socket) {
     headers.set('Upgrade', 'websocket')

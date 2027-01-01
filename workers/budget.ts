@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import { release } from './release.ts'
 import {
   fishBudgetLimits,
   fishBudgetRefusal,
@@ -107,6 +108,10 @@ export class BudgetDO extends DurableObject<FishBudgetEnv> {
       )
       return null
     })
+  }
+
+  revision(): string {
+    return release.revision
   }
 
   available(): boolean {

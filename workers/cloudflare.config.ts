@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => ({
       TRAFFIC: bindings.rateLimit({ namespace: '22301', simple: { limit: 240, period: 60 } }),
       ADMISSION: bindings.rateLimit({ namespace: '22302', simple: { limit: 60, period: 60 } }),
       SPEECH: bindings.rateLimit({ namespace: '22303', simple: { limit: 72, period: 60 } }),
+      // Bound authentication work before D1, with room for a full party on one Wi-Fi.
+      API_TRAFFIC: bindings.rateLimit({ namespace: '22401', simple: { limit: 960, period: 60 } }),
       // These secrets are optional. Declaring required bindings would prevent
       // first-time deployment and the unauthenticated local development flow.
     },

@@ -16,6 +16,7 @@ const hooks = registerHooks({
     return { url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true }
   },
 })
+globalThis.__REVISION__ = globalThis.__RELEASE__ = 'fixture'
 const { BudgetDO } = await import('../budget.ts')
 hooks.deregister()
 

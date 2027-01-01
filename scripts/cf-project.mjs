@@ -71,6 +71,7 @@ export async function rollForward(
   const rotating = all || target === '--rooms'
   const spare = active === 'a' ? 'b' : 'a'
   const current = (unit) => unit.version === version && unit.revision === revision && unit.protocol === protocol
+  const coordinatorReady = (h) => current(h.lobby) && h.lobby.budgetRevision === revision
   const inactive = (h) => h.lobby.active === active && h.lobby.allocations?.[spare] === 0
   const [status, count] = await Promise.all([probe(), rotating ? leases(spare) : 0])
   requireValue(status.lobby.active === active, 'Allocation state changed')
@@ -91,7 +92,7 @@ export async function rollForward(
   }
   if (all || target === '--lobby') {
     await upload('lobby')
-    await probe((h) => h.lobby.active === active && current(h.lobby), (deferSeconds + 120) * 1000)
+    await probe((h) => h.lobby.active === active && coordinatorReady(h), (deferSeconds + 120) * 1000)
   }
   if (all || target === '--edge') {
     await upload('edge')
@@ -104,7 +105,7 @@ export async function rollForward(
     current(h.rooms[spare]) &&
     h.edge.protocol === protocol &&
     h.lobby.protocol === protocol &&
-    (!all || (current(h.lobby) && current(h.edge) && h.buildFingerprint === fingerprint))
+    (!all || (coordinatorReady(h) && current(h.edge) && h.buildFingerprint === fingerprint))
   await probe((h) => inactive(h) && ready(h), 30_000)
   await flip(active, spare)
   await probe((h) => h.lobby.active === spare && ready(h), 30_000)

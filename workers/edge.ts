@@ -1,14 +1,12 @@
 import { accountOrigins, projectSite } from '../src/account-types.ts'
 import { readBuild } from '../src/build.ts'
-import { masteryLevel } from '../src/career.ts'
-import { isPremium } from '../src/meta/cosmetics.ts'
-import { D1Accounts } from './accounts.ts'
 import { apiMethods, serveApi } from './api.ts'
 import { secure, serveAsset } from './assets.ts'
 import { WorkerAuth } from './auth.ts'
 import { D1History } from './history.ts'
 import { release } from './release.ts'
 import { serveSpeech } from './tts.ts'
+import { ipKey, locationHint } from './visitors.ts'
 import { call, deny, fault, privateRequest, service, type Client, type RoomServices, type Route } from './transport.ts'
 
 interface Env extends RoomServices {
@@ -18,6 +16,7 @@ interface Env extends RoomServices {
   BUCKET: R2Bucket
   STAGE: string
   TRAFFIC: RateLimit
+  API_TRAFFIC: RateLimit
   ADMISSION: RateLimit
   SPEECH: RateLimit
   FISH_AUDIO_API_KEY?: string
@@ -26,27 +25,23 @@ interface Env extends RoomServices {
   GOOGLE_CLIENT_SECRET?: string
 }
 
+type Incoming = Request<unknown, IncomingRequestCfProperties>
+
 const pages = new URL(projectSite).origin
 const local = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/
 
-async function openSocket(req: Request, url: URL, env: Env, ip: string, auth: WorkerAuth) {
+async function openSocket(req: Incoming, url: URL, env: Env, ip: string, network: string, auth: WorkerAuth) {
   const origin = req.headers.get('Origin')
   if (req.method !== 'GET' || req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return deny(426)
   if (!origin || (url.search && !/^\?(?:room=\d{4}|create=1|queue=1)$/.test(url.search))) return deny(403)
   const identity = await auth.socket(req)
   if (!identity) return deny(401)
-  const client: Client = { id: crypto.randomUUID(), ip, origin, ...identity }
-  if (client.accountId) {
-    const snapshot = await new D1Accounts(env.DB).read(client.accountId)
-    client.owned = snapshot.profile?.owned.filter(isPremium)
-    client.tiers = Object.fromEntries(
-      Object.entries(snapshot.career?.mastery ?? {}).map(([hero, xp]) => [hero, masteryLevel(xp)]),
-    )
-  }
+  // Keep the exact address for the room's spectator grant. Only quotas group addresses.
+  const client: Client = { id: crypto.randomUUID(), ip, origin, locationHint: locationHint(req.cf), ...identity }
   const create = url.search === '?create=1'
   const code = url.searchParams.get('room')
   if (create || code) {
-    const route = await call<Route | null>(env.LOBBY, '/route', create ? { ip } : { code })
+    const route = await call<Route | null>(env.LOBBY, '/route', create ? { ip: network } : { code })
     if (route) return service(env, route).fetch(privateRequest('/ws', { client, create }, route, true))
     if (create) return deny(429)
     // Preserve a protocol-level error for an expired join or resume.
@@ -54,12 +49,15 @@ async function openSocket(req: Request, url: URL, env: Env, ip: string, auth: Wo
   return env.LOBBY.fetch(privateRequest('/ws', { client }, undefined, true))
 }
 
-async function discovery(url: URL, env: Env) {
+async function markerInfo(url: URL, env: Env) {
   const marker = await env.ASSETS.fetch(new URL('/version.json', url))
   const build = marker.ok ? readBuild(await marker.json()) : undefined
-  const info = build && { buildVersion: build.version, buildFingerprint: build.fingerprint }
+  return build && { buildVersion: build.version, buildFingerprint: build.fingerprint }
+}
+
+async function discovery(url: URL, env: Env) {
   if (url.pathname === '/lan') {
-    const rooms = await call(env.LOBBY, '/directory', {})
+    const [info, rooms] = await Promise.all([markerInfo(url, env), call(env.LOBBY, '/directory', {})])
     return Response.json({
       ...info,
       public: true,
@@ -70,34 +68,37 @@ async function discovery(url: URL, env: Env) {
       rooms,
     })
   }
-  const [lobby, a, b] = await Promise.all([
+  const [info, lobby, a, b] = await Promise.all([
+    markerInfo(url, env),
     call<{ active: string }>(env.LOBBY, '/health', {}),
     call<{ slot: string }>(env.ROOMS_A, '/health', {}),
     call<{ slot: string }>(env.ROOMS_B, '/health', {}),
   ])
-  const ok = !!build && (lobby.active === 'a' || lobby.active === 'b') && a.slot === 'a' && b.slot === 'b'
+  const ok = !!info && (lobby.active === 'a' || lobby.active === 'b') && a.slot === 'a' && b.slot === 'b'
   return Response.json({ ok, ...info, edge: release, lobby, rooms: { a, b } }, { status: ok ? 200 : 503 })
 }
 
-async function route(req: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
+async function route(req: Incoming, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const { pathname: path, origin } = url
   const remote = req.headers.get('Origin')
   const ip = req.headers.get('CF-Connecting-IP') ?? 'local'
   if (remote !== null && remote !== origin && remote !== pages) return deny()
   if (path !== '/ws' && path !== '/tts/live' && req.headers.has('Upgrade')) return deny(400)
+  const network = ipKey(ip)
   if (path === '/ws' || path === '/tts/live' || path.startsWith('/auth/')) {
-    if (!(await env.ADMISSION.limit({ key: ip })).success) return deny(429)
+    if (!(await env.ADMISSION.limit({ key: network })).success) return deny(429)
+  } else if (path.startsWith('/api/')) {
+    if (!(await env.API_TRAFFIC.limit({ key: network })).success) return deny(429)
   } else if (
-    path.startsWith('/api/') ||
     path === '/history' ||
     path === '/leaderboard' ||
     path === '/lan' ||
     path === '/health' ||
     path === '/tts'
   ) {
-    if (!(await env.TRAFFIC.limit({ key: ip })).success) return deny(429)
+    if (!(await env.TRAFFIC.limit({ key: network })).success) return deny(429)
   }
-  if (path === '/ws') return openSocket(req, url, env, ip, new WorkerAuth(env, origin))
+  if (path === '/ws') return openSocket(req, url, env, ip, network, new WorkerAuth(env, origin))
   if (path.startsWith('/auth/')) {
     const auth = new WorkerAuth(env, origin)
     const user = path === '/auth/logout' ? await auth.user(req) : undefined
@@ -119,10 +120,17 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
         },
       })
     }
-    return serveApi(req, env, new WorkerAuth(env, origin))
+    // The API supplies only a verified account. Never derive this key from a claimed header.
+    return serveApi(
+      req,
+      env,
+      new WorkerAuth(env, origin),
+      ctx,
+      async (id) => (await env.TRAFFIC.limit({ key: id ? 'account:' + id : network })).success,
+    )
   }
-  if (path === '/tts' || path === '/tts/live') return url.search ? deny(400) : serveSpeech(req, env, ctx, ip)
-  if (path === '/history' || path === '/leaderboard') return new D1History(env.DB, env.BUCKET).serve(req)
+  if (path === '/tts' || path === '/tts/live') return url.search ? deny(400) : serveSpeech(req, env, ctx, ip, network)
+  if (path === '/history' || path === '/leaderboard') return new D1History(env.DB, env.BUCKET).serve(req, ctx)
   if (path === '/lan' || path === '/health') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return deny(405)
     const response = await discovery(url, env)
@@ -135,7 +143,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url)
-    if (!accountOrigins.includes(url.origin) && !(env.STAGE === 'local' && local.test(url.origin))) return secure(deny())
+    if (!accountOrigins.includes(url.origin) && !(env.STAGE === 'local' && local.test(url.origin)))
+      return secure(deny())
     try {
       const result = secure(await route(req, env, ctx, url))
       const origin = req.headers.get('Origin')

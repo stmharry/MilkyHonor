@@ -6,6 +6,7 @@ import { VersionMismatch } from '../src/net/binary.ts'
 import { decodeCommand, type Command, type Failure } from '../src/net/protocol.ts'
 import { itemList } from '../src/sim/items.ts'
 import { close, type Attachment } from './transport.ts'
+import { ipKey } from './visitors.ts'
 
 const items = new Set<string>(itemList.map((i) => i.id))
 
@@ -17,12 +18,14 @@ export class SocketPeer implements Peer {
   private probes = new Bucket(3, 1)
   private violations = new Bucket(8, 1)
   readonly state: Attachment
+  readonly network: string
 
   constructor(
     readonly ws: WebSocket,
     state?: Attachment,
   ) {
     this.state = state ?? ws.deserializeAttachment()
+    this.network = ipKey(this.state.client.ip)
     if (state) this.save()
   }
 

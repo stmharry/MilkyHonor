@@ -9,6 +9,7 @@ import type { Lang } from '../src/sim/types.ts'
 import { checkSessions, restoreSockets, SocketPeer } from './peer.ts'
 import { release } from './release.ts'
 import { Settlement } from './settlement.ts'
+import { isLocationHint } from './visitors.ts'
 import {
   attachment,
   call,
@@ -44,7 +45,9 @@ export default {
     // registering a room, opening the directory, or creating a player.
     if (new URL(request.url).pathname === '/health') return classes.RoomDO.getByName('probe').fetch(request)
     if (!validCode(code) || !generation || !uuid.test(generation)) return deny()
-    return classes.RoomDO.getByName(code + '.' + generation).fetch(request)
+    const hint = request.headers.get('X-Room-Location')
+    const placement = isLocationHint(hint) ? { locationHint: hint } : undefined
+    return classes.RoomDO.getByName(code + '.' + generation, placement).fetch(request)
   },
 } satisfies ExportedHandler<Env>
 
@@ -64,7 +67,9 @@ export class RoomDO extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    const identity = ctx.id.name ?? ctx.storage.kv.get<string>('identity')!
+    // A final alarm can be delivered after an already drained generation has
+    // cleared its identity. It must not allocate storage or recreate the room.
+    const identity = ctx.id.name ?? ctx.storage.kv.get<string>('identity') ?? ''
     const [code, generation] = identity.split('.')
     this.route = { code, generation, slot: env.SLOT }
     this.peers = restoreSockets(ctx)
@@ -76,9 +81,8 @@ export class RoomDO extends DurableObject<Env> {
       undefined,
       (id, hero) => this.mastery.get(id)?.[hero] ?? 1,
     )
-    if (code === 'probe') return
+    if (!code || code === 'probe') return
     const kv = ctx.storage.kv
-    if (!kv.get('identity')) kv.put('identity', identity)
     for (const item of kv.get<(SpeechGrant & { until: number })[]>('ended') ?? [])
       if (item.until > Date.now()) this.ended.set(item.token, item)
     const saved = kv.get<RoomLobbyState>('idle')
@@ -135,6 +139,9 @@ export class RoomDO extends DurableObject<Env> {
 
   private schedule(at: number) {
     if (at >= this.alarmAt) return
+    if (!this.ctx.storage.kv.get('identity')) {
+      this.ctx.storage.kv.put('identity', this.route.code + '.' + this.route.generation)
+    }
     this.alarmAt = at
     this.ctx.waitUntil(this.ctx.storage.setAlarm(at))
   }
@@ -148,6 +155,8 @@ export class RoomDO extends DurableObject<Env> {
     if (this.timer) clearTimeout(this.timer)
     this.timer = undefined
     if (summary && !summary.hibernatable) {
+      // An in-memory timer cannot recover a disconnected match after a reset.
+      this.schedule(now + heartbeat)
       const wait = Math.max(1, Math.min(5000, next - now))
       this.timer = setTimeout(() => this.refresh(), wait)
       if (!changed && this.previous === JSON.stringify(summary)) return
@@ -178,6 +187,7 @@ export class RoomDO extends DurableObject<Env> {
         // work. A final alarm after hibernation must not invent another close
         // notice (and another alarm) for a generation that already drained.
         kv.delete('created')
+        this.live = false
         for (const peer of this.peers.values()) close(peer.ws)
         kv.delete('admit')
         this.firstUntil = 0
@@ -185,14 +195,18 @@ export class RoomDO extends DurableObject<Env> {
     }
     this.notify()
     this.settlement.drain()
-    if (this.peers.size || this.settlement.pending || kv.get('notice') || this.ended.size)
-      this.schedule(now + heartbeat)
+    if (this.peers.size || kv.get('notice') || this.ended.size) this.schedule(now + heartbeat)
+    if (this.settlement.pending) {
+      const retry = this.settlement.next()
+      this.schedule(Number.isFinite(retry) && retry > now ? retry : now + heartbeat)
+    }
     if (summary?.hibernatable) this.schedule(next)
     if (this.firstUntil > now) this.schedule(this.firstUntil)
   }
 
   async alarm() {
     this.alarmAt = Infinity
+    if (!this.route.code || this.route.code === 'probe') return
     const now = Date.now()
     for (const [token, grant] of this.ended) if (grant.until <= now) this.ended.delete(token)
     if (!this.ended.size) this.ctx.storage.kv.delete('ended')
@@ -201,6 +215,20 @@ export class RoomDO extends DurableObject<Env> {
       else peer.send('{"type":"alive"}')
     }
     this.refresh(true)
+    // Acknowledged notices, expired grants and persisted dead letters no
+    // longer need a room database. Never erase an outstanding delivery.
+    if (
+      !this.live &&
+      !this.firstUntil &&
+      !this.peers.size &&
+      !this.settlement.pending &&
+      !this.ctx.storage.kv.get('notice') &&
+      !this.ended.size
+    ) {
+      await this.ctx.storage.deleteAll()
+      this.alarmAt = Infinity
+      return
+    }
     await checkSessions(this.env.DB, [...this.peers.values()])
   }
 

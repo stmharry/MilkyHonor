@@ -42,12 +42,16 @@ export class LivePresence {
 
   // Live connections are registered separately with connect(). LAN room
   // symbols are valid only for the lifetime of the owning Rooms instance.
-  exportState(_peerKey?: (peer: Peer) => string): PresenceState {
+  exportInvitations(): PresenceState['pending'] {
     const pending: PresenceState['pending'] = []
     for (const [id, invite] of this.pending) {
       if (typeof invite.key === 'string') pending.push([id, { ...invite, key: invite.key }])
     }
-    return { version: 1, leases: [...this.leases], pending }
+    return pending
+  }
+
+  exportState(_peerKey?: (peer: Peer) => string): PresenceState {
+    return { version: 1, leases: [...this.leases], pending: this.exportInvitations() }
   }
 
   importState(state: PresenceState, _resolve?: (id: string) => Peer | undefined) {

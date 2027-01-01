@@ -169,6 +169,7 @@
     "test:social-invites": "node --import tsx scripts/social-invites.mjs",
     "build:cf": "npm run build && npm run build --workspace workers",
     "dev:cf": "npm run dev --workspace workers",
+    "test:cf:beacon": "node --import tsx workers/tests/beacon.mjs",
     "test:cf": "npm run build --workspace workers && npm run test --workspace workers",
     "deploy:cf": "node scripts/deploy-cf.mjs",
     "verify:cf": "node --import tsx scripts/verify-cf.mjs"

@@ -15,6 +15,7 @@ import { Relay } from './relay.ts'
 import { release } from './release.ts'
 import { D1Social } from './social.ts'
 import { putState, readState } from './state.ts'
+import { ipKey, majorityHint } from './visitors.ts'
 import {
   attachment,
   call,
@@ -44,15 +45,51 @@ interface Classes {
 export default {
   async fetch(request, _env, ctx) {
     const classes = ctx.exports as unknown as Classes
-    if (new URL(request.url).pathname === '/budget') {
-      const { bytes, slots } = await request.json<{ bytes: number; slots: number }>()
-      return Response.json(await classes.BudgetDO.getByName('fish').charge(bytes, slots))
+    const path = new URL(request.url).pathname
+    if (path === '/budget' || path.startsWith('/budget/')) {
+      if (request.method !== 'POST') return deny(405)
+      const budget = classes.BudgetDO.getByName('fish')
+      if (path === '/budget/available') return Response.json(await budget.available())
+      if (path === '/budget/outcome') {
+        const { kind, startedAt } = await request.json<{
+          kind: 'blocked' | 'transient' | 'success'
+          startedAt: number
+        }>()
+        await budget.outcome(kind, startedAt)
+        return noContent()
+      }
+      if (path === '/budget/permit') {
+        const { client, id, op } = await request.json<{
+          client: string
+          id: string
+          op: 'acquire' | 'renew' | 'release'
+        }>()
+        return Response.json(await budget.permit(client, id, op))
+      }
+      if (path !== '/budget') return deny(404)
+      // The preceding edge version sends only the global reservation during rollout.
+      const { bytes, slots, client } = await request.json<{ bytes: number; slots: number; client?: string }>()
+      return Response.json(await budget.charge(bytes, slots, client))
     }
-    return classes.LobbyDO.getByName('main').fetch(request)
+    const lobby = classes.LobbyDO.getByName('main')
+    if (path === '/health') {
+      // Deferred updates can leave the two objects on different code. Do
+      // not cut over the edge until the quota RPCs have caught up too.
+      const [response, budgetRevision] = await Promise.all([
+        lobby.fetch(request),
+        classes.BudgetDO.getByName('fish')
+          .revision()
+          .catch(() => null),
+      ])
+      if (!response.ok) return response
+      return Response.json({ ...(await response.json<object>()), budgetRevision })
+    }
+    return lobby.fetch(request)
   },
 } satisfies ExportedHandler<Env>
 
 type FriendAction = { remove: string } | { match: string; seat?: number }
+const guestIdleMs = 5 * 60_000
 export class LobbyDO extends DurableObject<Env> {
   private readonly online: Online
   private readonly directory: Directory
@@ -62,6 +99,8 @@ export class LobbyDO extends DurableObject<Env> {
   private readonly transferring = new Set<Peer>()
   private readonly reservations = new Map<string, string>()
   private alarmAt = Infinity
+  private savedQueue?: string
+  private savedPresence = ''
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
@@ -86,13 +125,24 @@ export class LobbyDO extends DurableObject<Env> {
     directory.connect(this.online)
     const connected = new Map<string, SocketPeer>()
     for (const p of this.peers.values()) {
+      // Give sockets restored from pre-timeout attachments one grace period.
+      if (p.state.lastActivity === undefined && !p.accountId) {
+        p.state.lastActivity = Date.now()
+        p.save()
+      }
       this.online.presence.connect(p)
       connected.set(p.id, p)
     }
     const queue = readState<QueueState>(ctx.storage, 'queue')
-    if (queue) this.online.queue.importState(queue, (id) => connected.get(id))
+    if (queue) {
+      this.online.queue.importState(queue, (id) => connected.get(id))
+      this.savedQueue = JSON.stringify(queue)
+    }
     const presence = readState<PresenceState>(ctx.storage, 'presence')
-    if (presence) this.online.presence.importState(presence)
+    if (presence) {
+      this.online.presence.importState(presence)
+      this.savedPresence = JSON.stringify(presence)
+    }
     const teams = readState<RecentTeamsState>(ctx.storage, 'teams')
     if (teams) this.online.teams.importState(teams)
     for (const peer of this.peers.values()) this.follow(peer)
@@ -114,7 +164,7 @@ export class LobbyDO extends DurableObject<Env> {
   private updateQueue() {
     const next = this.online.queue.update(Date.now())
     const state = this.online.queue.exportState((peer) => (peer as SocketPeer).id)
-    putState(this.ctx.storage, 'queue', state)
+    this.savedQueue = putState(this.ctx.storage, 'queue', state, this.savedQueue)
     this.schedule(next)
     this.ctx.waitUntil(this.online.flush())
   }
@@ -122,8 +172,24 @@ export class LobbyDO extends DurableObject<Env> {
   async alarm() {
     this.alarmAt = Infinity
     this.directory.prune()
-    for (const peer of this.peers.values()) peer.send('{"type":"alive"}')
-    await checkSessions(this.env.DB, [...this.peers.values()])
+    const now = Date.now()
+    for (const peer of this.peers.values()) {
+      if (
+        !peer.accountId &&
+        now - (peer.state.lastActivity ?? now) >= guestIdleMs &&
+        !this.online.linked(peer) &&
+        !this.transferring.has(peer) &&
+        !this.relay.linked(peer)
+      ) {
+        peer.close()
+      } else peer.send('{"type":"alive"}')
+    }
+    try {
+      await checkSessions(this.env.DB, [...this.peers.values()])
+    } catch {
+      // A transient D1 failure must not exhaust the queue's alarm retries.
+      fault('lobby.sessions')
+    }
     this.updateQueue()
   }
 
@@ -145,7 +211,8 @@ export class LobbyDO extends DurableObject<Env> {
       parties: match.tickets.filter((t) => t.party).map((t) => t.members.map((m) => (m.peer as SocketPeer).id)),
     }
     const launch = async () => {
-      const route = await this.directory.allocate(code)
+      const hint = majorityHint(data.players.map(({ client }) => client.locationHint))
+      const route = await this.directory.allocate(code, hint)
       this.schedule()
       const handoff = await call<Handoff>(service(this.env, route), '/launch', data, route)
       await this.directory.notice(handoff.notice)
@@ -222,6 +289,10 @@ export class LobbyDO extends DurableObject<Env> {
     if (path === '/ws' && request.headers.get('Upgrade') === 'websocket') {
       if (this.peers.size >= 256) return deny(429)
       const state = attachment<Attachment>(request)
+      const network = ipKey(state.client.ip)
+      let connected = 0
+      for (const peer of this.peers.values()) if (peer.network === network && ++connected >= 16) return deny(429)
+      state.lastActivity = Date.now()
       const [client, socket] = Object.values(new WebSocketPair())
       this.ctx.acceptWebSocket(socket, ['peer'])
       const peer = new SocketPeer(socket, state)
@@ -301,7 +372,11 @@ export class LobbyDO extends DurableObject<Env> {
         const status = reply.ok ? 200 : reply.error === 'invalid' ? 400 : reply.error === 'rate_limited' ? 429 : 200
         response = Response.json(reply, { status })
       }
-      putState(this.ctx.storage, 'presence', this.online.presence.exportState())
+      // Poll leases last only 25 seconds. Only changed, recoverable invitations
+      // belong in a checkpoint, including removals caused by an inbox read.
+      const pending = this.online.presence.exportInvitations()
+      const state: PresenceState | undefined = pending.length ? { version: 1, leases: [], pending } : undefined
+      this.savedPresence = putState(this.ctx.storage, 'presence', state, this.savedPresence)
       return response
     }
     return deny(404)
@@ -312,6 +387,10 @@ export class LobbyDO extends DurableObject<Env> {
     const command = peer?.read(data)
     if (!peer || !command) return
     if (this.transferring.has(peer)) return peer.error('invalid')
+    if (!peer.accountId && command.type !== 'ping' && command.type !== 'input') {
+      peer.state.lastActivity = Date.now()
+      peer.save()
+    }
     if (isQueueCommand(command)) {
       this.online.handle(peer, command, Date.now())
       this.updateQueue()

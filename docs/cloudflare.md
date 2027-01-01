@@ -12,6 +12,7 @@ npm run build
 npm run build:server
 npm test
 npm run test:cf
+npm run test:cf:beacon  # Chromium with a local Web Analytics fixture
 npm run dev:cf
 ```
 
@@ -35,7 +36,7 @@ Cloudflare requires an account Workers namespace before the first upload. Keep t
 | `npm run verify:cf -- --assets --rooms` | Run full asset verification plus a short session in all three modes with seat recovery, fog and delayed TV. |
 | `npm run verify:cf -- --flip` | **Deploy the standby and change the shared active slot for both domains** during Classic. Check old and new leases and the frame stream, then exercise ARAM and Duel. |
 
-The stable LobbyDO allocates a four-digit code and a private generation. Selecting `ACTIVE_ROOM_SLOT` and inserting the D1 lease is one statement. A room retains its original slot until release, including its replay tail. On an existing deployment, `--all` and `--rooms` first preflight that the standby slot has zero live LobbyDO allocations and zero active D1 `room_leases`; a busy standby blocks replacement until its rooms drain. The script uploads the standby Room Worker and verifies its health immediately. In `--all`, `lobby` and then `edge` uploads are deferred until the standby check passes. Only after health checks succeed does the script conditionally flip `ACTIVE_ROOM_SLOT` while still holding `WORKER_DEPLOY` and confirming zero standby leases. A failed check before the flip leaves the previous slot active. `--edge` refuses to deploy unless the active room slot already matches the edge protocol. To return to older compatible code, run the room deployment from that revision after the standby drains. Never replace a busy slot directly. The guarantee covers planned room updates; an unexpected runtime reset cannot reconstruct an in-memory simulation.
+The stable LobbyDO allocates a four-digit code and a private generation. Selecting `ACTIVE_ROOM_SLOT` and inserting the D1 lease is one statement. A room retains its original slot until release, including its replay tail. On an existing deployment, `--all` and `--rooms` first preflight that the standby slot has zero live LobbyDO allocations and zero active D1 `room_leases`; a busy standby blocks replacement until its rooms drain. The script applies the standby Room Worker code immediately and verifies its health. In `--all`, it then uploads the lobby with a 300-second deferred update window. It allows 420 seconds for both LobbyDO and BudgetDO to report the new revision before it uploads the edge and verifies the asset fingerprint. Only after health checks succeed does the script conditionally flip `ACTIVE_ROOM_SLOT` while still holding `WORKER_DEPLOY` and confirming zero standby leases. A failed check before the flip leaves the previous slot active. `--edge` refuses to deploy unless the active room slot already matches the edge protocol. To return to older compatible code, run the room deployment from that revision after the standby drains. Never replace a busy slot directly. The guarantee covers planned room updates; an unexpected runtime reset cannot reconstruct an in-memory simulation.
 
 ## Limits and settlement recovery
 

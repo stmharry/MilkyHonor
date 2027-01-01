@@ -4,6 +4,7 @@ import type { Peer } from '../server/rooms.ts'
 import type { Destination, Presence } from '../src/social.ts'
 import { D1Accounts } from './accounts.ts'
 import { fault, type RoomNotice, type Route, type Summary } from './transport.ts'
+import { ipKey, type LocationHint } from './visitors.ts'
 
 interface Entry extends RoomNotice {
   owner?: string
@@ -24,7 +25,8 @@ const fence = 130 * 60_000
 const admit = 30_000
 const margin = 30_000
 const name = (code: string) => 'room:' + code
-export const routeOf = ({ code, generation, slot }: Route): Route => ({ code, generation, slot })
+export const routeOf = ({ code, generation, slot, locationHint }: Route): Route =>
+  ({ code, generation, slot, ...(locationHint && { locationHint }) })
 
 export class Directory {
   private readonly rooms = new Map<string, Entry>()
@@ -40,7 +42,11 @@ export class Directory {
     private db: D1Database,
   ) {
     this.accounts = new D1Accounts(db)
-    for (const [, item] of ctx.storage.kv.list<Entry>({ prefix: 'room:' })) this.rooms.set(item.code, item)
+    for (const [, item] of ctx.storage.kv.list<Entry>({ prefix: 'room:' })) {
+      // A generation allocated by the preceding version can still have a full IPv6 owner.
+      if (item.owner) item.owner = ipKey(item.owner)
+      this.rooms.set(item.code, item)
+    }
   }
 
   connect(online: Online) {
@@ -127,6 +133,7 @@ export class Directory {
     const { rooms, creating } = this
     if (rooms.size + creating.size >= 64) return
     if (ip) {
+      ip = ipKey(ip)
       let count = 0
       for (const entry of rooms.values()) if (entry.owner === ip) count++
       for (const owner of creating.values()) if (owner === ip) count++
@@ -140,7 +147,7 @@ export class Directory {
     return code
   }
 
-  async allocate(code: string): Promise<Route> {
+  async allocate(code: string, locationHint?: LocationHint): Promise<Route> {
     const generation = crypto.randomUUID()
     const owner = this.creating.get(code)
     try {
@@ -158,7 +165,7 @@ export class Directory {
         .first<{ slot: 'a' | 'b' }>()
       if (!row || (row.slot !== 'a' && row.slot !== 'b')) throw Error('Allocation unavailable')
       const now = Date.now()
-      const route = { code, generation, slot: row.slot }
+      const route = { code, generation, slot: row.slot, ...(locationHint && { locationHint }) }
       this.store({ ...route, owner, fencedUntil, serial: 0, updatedAt: now, since: now, expires: now + admit })
       return route
     } finally {
