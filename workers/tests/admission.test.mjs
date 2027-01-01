@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { encodeCommand } from '../../src/net/protocol.ts'
+import { decodeReply, encodeCommand } from '../../src/net/protocol.ts'
 import { runtime } from './runtime.mjs'
 import { eventually, pick } from './support.mjs'
 
@@ -16,8 +16,8 @@ async function fixture(t, path) {
     for (const ws of sockets) if (ws.readyState === 1) ws.close(1000)
     await mf.dispose()
   })
-  async function connect(ip) {
-    const response = await mf.dispatchFetch(origin + path, {
+  async function connect(ip, route = path) {
+    const response = await mf.dispatchFetch(origin + route, {
       headers: { Origin: origin, Upgrade: 'websocket', 'CF-Connecting-IP': ip },
     })
     const ws = response.webSocket
@@ -69,4 +69,61 @@ test('room owners share three reservations per IPv6 /64 until a room retires', a
   assert.equal(await connect(network + '::6'), null, 'only one owner slot was released')
   for (const ws of owners) retire(ws)
   await eventually(async () => (await leases()) === 0, 'room cleanup')
+})
+
+test('ten guests on one IPv6 /64 share one reservation per match and the host room cap', async (t) => {
+  const { connect, db } = await fixture(t, '/ws?queue=1')
+  const leases = () => db.prepare('SELECT count(*) AS n FROM room_leases').first('n')
+  const join = { type: 'queue:join', mode: 'aram', primary: 'mid', secondary: 'fill', allowBots: false, pick }
+  async function guest(i) {
+    const ws = await connect(network + '::' + (i + 1))
+    assert.ok(ws)
+    const replies = []
+    ws.addEventListener('message', ({ data }) => replies.push(decodeReply(data)))
+    return { ws, replies }
+  }
+  async function readyCheck(peers) {
+    for (const { ws, replies } of peers) {
+      replies.length = 0
+      ws.send(encodeCommand(join))
+    }
+    const checks = await receive(peers, 'queue:found')
+    const { matchId } = checks[0]
+    assert.ok(checks.every((r) => r.matchId === matchId && r.total === 10))
+    return matchId
+  }
+  function receive(peers, type) {
+    return Promise.all(
+      peers.map(({ replies }) =>
+        eventually(() => {
+          const reply = replies.find((r) => [type, 'room', 'error', 'queue:error'].includes(r.type))
+          if (reply) assert.equal(reply.type, type, reply.reason || reply.code)
+          return reply
+        }, type),
+      ),
+    )
+  }
+
+  for (let round = 1; round <= 4; round++) {
+    const peers = await Promise.all(Array.from({ length: 10 }, (_, i) => guest(i)))
+    const matchId = await readyCheck(peers)
+    for (const { ws } of peers) ws.send(encodeCommand({ type: 'queue:ready', matchId, accept: true }))
+    if (round === 4) {
+      const errors = await receive(peers, 'queue:error')
+      assert.ok(errors.every((r) => r.reason === 'offline'))
+      assert.equal(await leases(), 3)
+      assert.equal(await connect(network + '::11', '/ws?create=1'), null)
+      assert.ok(await connect(neighbor + '::1', '/ws?create=1'))
+      assert.equal(await leases(), 4)
+      assert.notEqual(await readyCheck(peers), matchId, 'all rejected seats can queue again')
+      break
+    }
+    const seats = await receive(peers, 'room')
+    assert.ok(seats.every((s) => s.room.code === seats[0].room.code && s.room.queue === 'aram'))
+    assert.equal(new Set(seats.map((s) => s.key)).size, 10)
+    assert.equal(await leases(), round)
+    // Free lobby sockets while the rooms retain their disconnected seats.
+    for (const { ws } of peers) ws.close(1000)
+    await eventually(() => peers.every(({ ws }) => ws.readyState === 3), 'lobby close handshakes')
+  }
 })
