@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { registerHooks } from 'node:module'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
@@ -19,6 +19,9 @@ const hooks = registerHooks({
 const { BudgetDO } = await import('../budget.ts')
 hooks.deregister()
 
+const a = 'a'.repeat(64)
+const b = 'b'.repeat(64)
+
 function fixture(t) {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
@@ -28,7 +31,15 @@ function fixture(t) {
     sql: {
       exec(query, ...values) {
         const rows = db.prepare(query).all(...values)
-        return { one: () => rows[0] }
+        return {
+          one() {
+            assert.equal(rows.length, 1)
+            return rows[0]
+          },
+          get rowsWritten() {
+            return db.prepare('SELECT changes() AS n').get().n
+          },
+        }
       },
     },
     transactionSync(run) {
@@ -74,6 +85,177 @@ test('SQLite keeps whole reservations across restarts and drops only expired slo
     [86_400_000, 2, 10],
     [86_400_001, 1, 5],
   ])
+})
+
+test('a mixed rollout honors the old ledger and shares global burst and daily caps', (t) => {
+  const { clock, open, db } = fixture(t)
+  db.exec(`CREATE TABLE charges (at INTEGER PRIMARY KEY, slots INTEGER NOT NULL, bytes INTEGER NOT NULL);
+           INSERT INTO charges VALUES (0, 2, 10)`)
+  const limits = { FISH_BURST_CALLS: '4', FISH_DAILY_CALLS: '8', FISH_DAILY_CHARS: '40' }
+  const first = open(limits)
+  assert.equal(first.charge(10, 2, a), null)
+  assert.equal(first.charge(1, 1), 'budget-burst')
+  assert.equal(first.charge(1, 1, b), 'budget-burst')
+  clock.now = 600_000
+  const next = open(limits)
+  assert.equal(next.charge(11, 2), null)
+  assert.equal(next.charge(10, 2, b), 'budget-daily-chars')
+  assert.equal(next.charge(9, 2, b), null)
+  clock.now += 600_000
+  assert.equal(next.charge(1, 1), 'budget-daily-calls')
+  assert.equal(next.charge(1, 1, b), 'budget-daily-calls')
+})
+
+test('each network gets a quarter of rolling calls and bytes, including same-ms and restart boundaries', (t) => {
+  const { clock, open, db } = fixture(t)
+  const limits = { FISH_DAILY_CALLS: '15', FISH_DAILY_CHARS: '43' }
+  const first = open(limits)
+  assert.equal(first.charge(3, 1, a), null)
+  assert.equal(first.charge(4, 1, a), null)
+  assert.equal(first.charge(4, 3, b), null)
+  clock.now++
+  const next = open(limits)
+  assert.equal(next.charge(1, 2, a), 'budget-daily-calls')
+  assert.equal(next.charge(4, 1, a), 'budget-daily-chars')
+  assert.equal(next.charge(1, 1, b), 'budget-daily-calls')
+  assert.equal(next.charge(3, 1, a), null)
+  assert.deepEqual(db.prepare('SELECT * FROM charges ORDER BY at').all().map(Object.values), [
+    [0, 5, 11],
+    [1, 1, 3],
+  ])
+  clock.now = 86_399_999
+  assert.equal(next.charge(1, 1, a), 'budget-daily-calls')
+  clock.now++
+  assert.equal(next.charge(8, 2, a), 'budget-daily-chars')
+  assert.equal(next.charge(7, 2, a), null)
+  assert.equal(next.charge(10, 3, b), null)
+  clock.now++
+  assert.equal(next.charge(3, 1, a), null)
+  clock.now += 86_400_000
+  assert.equal(next.charge(1, 1), null)
+  assert.deepEqual(db.prepare('SELECT * FROM network_charges').all(), [])
+})
+
+test('a storage fault cannot partially spend either budget', (t) => {
+  const { open, db } = fixture(t)
+  const budget = open({ FISH_DAILY_CALLS: '4' })
+  db.exec(`CREATE TRIGGER fail BEFORE INSERT ON charges BEGIN SELECT RAISE(ABORT, 'storage fault'); END`)
+  assert.throws(() => budget.charge(10, 1, a), /storage fault/)
+  db.exec('DROP TRIGGER fail')
+  assert.equal(budget.charge(10, 1, a), null)
+  assert.equal(budget.charge(30, 3), null)
+})
+
+test('blocked Fish calls pause all dispatches for five minutes from the object clock without spending', (t) => {
+  const { clock, open, db } = fixture(t)
+  const budget = open()
+  clock.now = 1_000
+  budget.outcome('blocked', 100)
+  const next = open()
+  assert.equal(next.available(), false)
+  assert.equal(next.charge(9, 1), 'cooldown')
+  clock.now++
+  next.outcome('success', 999)
+  next.outcome('transient', 999)
+  clock.now = 300_999
+  assert.equal(next.available(), false)
+  assert.equal(next.charge(9, 1, a), 'cooldown')
+  assert.deepEqual(db.prepare('SELECT * FROM charges').all(), [])
+  assert.deepEqual(db.prepare('SELECT * FROM network_charges').all(), [])
+  clock.now++
+  assert.equal(next.available(), true)
+  assert.equal(next.charge(9, 1, b), null)
+})
+
+test('transient backoff survives restart and overlapping successes, then a fresh success resets it', (t) => {
+  const { clock, open } = fixture(t)
+  clock.now = 100
+  const first = open()
+  first.outcome('transient', 0)
+  assert.equal(first.available(), true)
+  first.outcome('success', 99)
+  for (const delay of [10_000, 20_000, 40_000, 60_000, 60_000]) {
+    const budget = open()
+    const start = clock.now
+    clock.now += 100
+    budget.outcome('transient', start)
+    budget.outcome('success', start)
+    clock.now += delay - 1
+    assert.equal(budget.available(), false)
+    assert.equal(budget.charge(1, 1, a), 'cooldown')
+    clock.now++
+    assert.equal(budget.available(), true)
+    budget.outcome('success', start)
+  }
+  const next = open()
+  next.outcome('success', clock.now)
+  next.outcome('transient', clock.now)
+  assert.equal(next.available(), true)
+})
+
+test('live permits cap each network at four and the whole account at 32 through restart', (t) => {
+  const { open } = fixture(t)
+  const budget = open()
+  const id = randomUUID()
+  assert.equal(budget.permit(a, id, 'acquire'), true)
+  assert.equal(budget.permit(a, id, 'acquire'), false)
+  assert.equal(budget.permit(b, id, 'acquire'), false)
+  assert.equal(budget.permit(b, id, 'renew'), false)
+  assert.equal(budget.permit(b, id, 'release'), false)
+  for (let i = 1; i < 4; i++) assert.equal(budget.permit(a, randomUUID(), 'acquire'), true)
+  assert.equal(open().permit(a, randomUUID(), 'acquire'), false)
+  for (const digit of '0123456') {
+    for (let i = 0; i < 4; i++) assert.equal(budget.permit(digit.repeat(64), randomUUID(), 'acquire'), true)
+  }
+  const next = open()
+  assert.equal(next.permit(b, randomUUID(), 'acquire'), false)
+  assert.equal(next.permit(a, id, 'renew'), true)
+  assert.equal(next.permit(a, id, 'release'), true)
+  assert.equal(next.permit(b, randomUUID(), 'acquire'), true)
+  assert.equal(next.permit(a, randomUUID(), 'acquire'), false)
+})
+
+test('renewal slides expiry by 150s and late messages never renew expired or released permits', (t) => {
+  const { clock, open, db } = fixture(t)
+  const budget = open()
+  const live = randomUUID()
+  const released = randomUUID()
+  assert.equal(budget.permit(a, live, 'acquire'), true)
+  assert.equal(budget.permit(b, released, 'acquire'), true)
+  assert.equal(budget.permit(b, released, 'release'), true)
+  const next = open()
+  assert.equal(next.permit(b, released, 'renew'), false)
+  assert.equal(next.permit(b, released, 'acquire'), false)
+  assert.equal(next.permit(b, released, 'release'), false)
+  clock.now = 149_999
+  assert.equal(next.permit(a, live, 'renew'), true)
+  clock.now = 150_000
+  assert.equal(next.permit(a, live, 'renew'), true)
+  clock.now = 300_000
+  assert.equal(open().permit(a, live, 'renew'), false)
+  assert.deepEqual(db.prepare('SELECT * FROM live_leases').all(), [])
+})
+
+test('malformed digests, UUIDs, operations and outcomes are rejected before changing state', (t) => {
+  const { open, db } = fixture(t)
+  const budget = open()
+  const id = randomUUID()
+  for (const client of [null, '', '192.0.2.1', a.slice(1), a + 'a', a.toUpperCase(), 'g'.repeat(64), [a]]) {
+    assert.throws(() => budget.charge(1, 1, client), RangeError)
+    assert.throws(() => budget.permit(client, id, 'acquire'), RangeError)
+  }
+  assert.throws(() => budget.permit(undefined, id, 'acquire'), RangeError)
+  for (const value of [null, '', [id], id.slice(1), id.slice(0, 14) + '1' + id.slice(15), a]) {
+    assert.throws(() => budget.permit(a, value, 'acquire'), RangeError)
+  }
+  assert.throws(() => budget.permit(a, id, 'create'), RangeError)
+  assert.throws(() => budget.outcome('failure', 0), RangeError)
+  for (const start of [null, -1, 0.1, '0', NaN, Infinity, 2 ** 53]) {
+    assert.throws(() => budget.outcome('blocked', start), RangeError)
+  }
+  assert.equal(budget.available(), true)
+  assert.deepEqual(db.prepare('SELECT * FROM charges').all(), [])
+  assert.deepEqual(db.prepare('SELECT * FROM live_leases').all(), [])
 })
 
 test('invalid RPC arguments reserve nothing and malformed settings keep the LAN defaults', (t) => {
