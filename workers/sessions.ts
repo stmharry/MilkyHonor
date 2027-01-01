@@ -7,6 +7,7 @@ import {
   sessionToken,
   type SessionStore,
 } from '../server/session-store.ts'
+import type { AccountRow } from './accounts.ts'
 
 const encoder = new TextEncoder()
 
@@ -41,14 +42,23 @@ export async function equalSecrets(a: string, b: string) {
   return equalBytes(new Uint8Array(left), new Uint8Array(right))
 }
 
-interface Row {
+interface SessionRow {
   expires: number
-  data: string
+  identity: string
 }
 
-function live(row: Row | null, now: number, lifetime: number): row is Row {
+function live<T extends { expires: number }>(row: T | null, now: number, lifetime: number): row is T {
   return !!row && Number.isSafeInteger(row.expires) && row.expires > now && row.expires <= now + lifetime
 }
+
+// A first login can precede account creation. Join handles independently so
+// a dangling registry entry still fails the account consistency check.
+const socketSession = `SELECT s.identity, s.expires, s.account_id, a.id, a.data, a.revision, h.key, h.name
+  FROM (SELECT data AS identity, expires,
+      CASE WHEN json_valid(data) THEN json_extract(data, '$.id') END AS account_id
+    FROM sessions WHERE key = ?) s
+  LEFT JOIN accounts a ON a.id = s.account_id
+  LEFT JOIN handles h ON h.account_id = s.account_id`
 
 export class D1Sessions implements SessionStore {
   constructor(
@@ -89,21 +99,28 @@ export class D1Sessions implements SessionStore {
     return token
   }
 
-  async inspect(token: string | undefined) {
+  private async inspect<T extends SessionRow>(token: string | undefined, query: string) {
     const key = await this.verify(token)
     if (!key) return
-    const row = await this.db.prepare('SELECT data, expires FROM sessions WHERE key = ?').bind(key).first<Row>()
+    const row = await this.db.prepare(query).bind(key).first<T>()
     if (!live(row, this.now(), sessionLifetime)) return
     try {
-      const user: unknown = JSON.parse(row.data)
-      if (validUser(user)) return { user, key, expires: row.expires }
+      const user: unknown = JSON.parse(row.identity)
+      if (validUser(user)) return { user, key, row }
     } catch {
       // A corrupt record cannot supply an identity.
     }
   }
 
+  async inspectSocket(token: string | undefined) {
+    const session = await this.inspect<SessionRow & AccountRow & { account_id: string | null }>(token, socketSession)
+    // SQLite and JSON.parse can disagree on duplicate keys. Never use a
+    // joined account for a different identity than the validated session.
+    if (session && session.row.account_id === session.user.id) return session
+  }
+
   async lookup(token: string | undefined): Promise<AccountUser | undefined> {
-    return (await this.inspect(token))?.user
+    return (await this.inspect(token, 'SELECT data AS identity, expires FROM sessions WHERE key = ?'))?.user
   }
 
   async revoke(token: string): Promise<void> {
@@ -166,7 +183,7 @@ export class D1Grants {
     // Consume before checking the binder, client proof or origin. Only one
     // request can obtain this row, including across isolates and restarts.
     const row = await this.db.prepare('DELETE FROM grants WHERE key = ? AND kind = ? RETURNING data, expires')
-      .bind(await digest(code), kind).first<Row>()
+      .bind(await digest(code), kind).first<{ data: string; expires: number }>()
     if (!live(row, Date.now(), lifetime[kind])) return
     try {
       const { v, iv, sealed } = JSON.parse(row.data)

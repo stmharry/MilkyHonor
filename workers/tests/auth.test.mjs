@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { Miniflare, Response } from 'miniflare'
+import { freshAccount } from '../../server/account-rules.ts'
 import { accountHost, projectSite, stagingHost } from '../../src/account-types.ts'
+import { WorkerAuth } from '../auth.ts'
 
 const pages = new URL(projectSite).origin
 const site = projectSite
@@ -75,11 +78,8 @@ async function fixture(t, origin) {
   })
   t.after(() => mf.dispose())
   const db = await mf.getD1Database('DB')
-  await db.exec([
-    'CREATE TABLE sessions (key TEXT PRIMARY KEY, expires INTEGER, data TEXT NOT NULL CHECK (json_valid(data)))',
-    'CREATE TABLE grants (key TEXT PRIMARY KEY, kind TEXT, expires INTEGER, data TEXT NOT NULL CHECK (json_valid(data)))',
-    'CREATE TABLE handles (key TEXT PRIMARY KEY, account_id TEXT UNIQUE, name TEXT)',
-  ].join(';\n'))
+  const migration = await readFile(new URL('../migrations/0001_edge.sql', import.meta.url), 'utf8')
+  await db.exec(migration.replace(/^--.*$/gm, '').replace(/\n/g, ' '))
   const call = (path, headers, method = 'GET', body) =>
     mf.dispatchFetch(new URL(path, origin), { headers, method, body, redirect: 'manual' })
   async function begin(params = {}) {
@@ -253,7 +253,7 @@ for (const origin of [accountHost, stagingHost]) test('Worker identity and grant
     const expires = await db.prepare('SELECT expires FROM sessions WHERE key = ?').bind(key).first('expires')
     const socket = (headers) => call('/ws', headers).then((r) => r.json())
     const identity = { accountId: account.id, sessionKey: key, expires }
-    assert.deepEqual(await socket({ cookie, origin }), identity)
+    assert.deepEqual(await socket({ cookie, origin }), { ...identity, tiers: {} })
     for (const headers of [{}, { cookie }, { cookie, origin: pages }, { cookie: cookie + '; ' + cookie, origin }])
       assert.deepEqual(await socket(headers), {})
     const bearer = { authorization: 'Bearer ' + token, origin: pages }
@@ -263,15 +263,20 @@ for (const origin of [accountHost, stagingHost]) test('Worker identity and grant
     const row = await db.prepare('SELECT * FROM grants WHERE key = ?').bind(digest(ticket)).first()
     assert(row && !row.data.includes(token))
     assert(row.expires > Date.now() + 10_000 && row.expires <= Date.now() + 20_000)
+    const record = { ...freshAccount(), revision: 1, handle: 'Mint' }
+    record.profile.owned.push('mint', 'starGate')
+    record.career.mastery = { frog: 99, soy: 100, rooster: 350, veil: 900 }
+    await db.prepare('INSERT INTO accounts VALUES (?, ?, ?)').bind(account.id, JSON.stringify(record), 1).run()
     await db.prepare('INSERT INTO handles VALUES (?, ?, ?)').bind('mint', account.id, 'Mint').run()
     const status = await (await call('/auth/status', { cookie })).json()
     assert.deepEqual(status, { enabled: true, user: { ...account, name: 'Mint' }, handle: 'Mint', needsHandle: false })
-    assert.deepEqual(await socket({ cookie, origin }), { ...identity, handle: 'Mint' })
+    const player = { ...identity, handle: 'Mint', owned: ['starGate'], tiers: { frog: 1, soy: 2, rooster: 3, veil: 4 } }
+    assert.deepEqual(await socket({ cookie, origin }), player)
     for (const value of ['milky', 'other', 'mh.' + ticket, 'milky, mh.' + ticket + ', other'])
       assert.equal(await socket({ cookie, origin, 'sec-websocket-protocol': value }), false)
     const results = await Promise.all([1, 2].map(() => socket(protocol(ticket))))
     assert.equal(results.filter((a) => a === false).length, 1)
-    assert.deepEqual(results.find(Boolean), { ...identity, handle: 'Mint', protocol: 'milky' })
+    assert.deepEqual(results.find(Boolean), { ...player, protocol: 'milky' })
     const wrong = await issue()
     assert.equal(await socket({ ...protocol(wrong), origin, cookie }), false)
     assert.equal(await socket(protocol(wrong)), false)
@@ -292,4 +297,80 @@ for (const origin of [accountHost, stagingHost]) test('Worker identity and grant
     assert(clear.headers.get('set-cookie').includes('Max-Age=0'))
     assert.equal((await call('/auth/room', bearer, 'POST')).status, 401)
   })
+})
+
+test('socket joins one live session to its account and repairs historical rewards under revision guard', async t => {
+  const origin = accountHost
+  const { db, login, call, signing } = await fixture(t, origin)
+  const { token, cookie } = await login()
+  const key = digest(token)
+  const { expires, data } = await db.prepare('SELECT * FROM sessions WHERE key = ?').bind(key).first()
+  let reads = 0
+  let race
+  const auth = new WorkerAuth({
+    GOOGLE_CLIENT_ID: 'fixture', GOOGLE_CLIENT_SECRET: 'fixture', AUTH_SESSION_SECRET: signing,
+    DB: {
+      prepare(sql) {
+        if (/^\s*SELECT\b/i.test(sql)) reads++
+        return db.prepare(sql)
+      },
+      async batch(statements) {
+        if (race) await race()
+        return db.batch(statements)
+      },
+    },
+  }, origin)
+  const request = (headers) => new Request(origin + '/ws', { headers: { origin, ...headers } })
+  const req = request({ cookie })
+  const record = { ...freshAccount(), revision: 1, handle: 'Mint' }
+  record.ranked.peakStars = 5
+  await db.prepare('INSERT INTO handles VALUES (?, ?, ?)').bind('mint', account.id, record.handle).run()
+  await assert.rejects(auth.socket(req), /handle mismatch/)
+  await db.prepare('INSERT INTO accounts VALUES (?, ?, ?)').bind(account.id, JSON.stringify(record), 1).run()
+  const player = { accountId: account.id, sessionKey: key, expires, handle: 'Mint', owned: ['silverMist'], tiers: {} }
+  reads = 0
+  assert.deepEqual(await auth.socket(req), player)
+  assert.equal(reads, 1)
+  const saved = await db.prepare('SELECT * FROM accounts WHERE id = ?').bind(account.id).first()
+  assert.equal(saved.revision, 2)
+  assert.deepEqual(JSON.parse(saved.data).profile.owned, ['classic', 'silverMist'])
+  const { ticket } = await (await call('/auth/room', { cookie, origin }, 'POST')).json()
+  reads = 0
+  assert.deepEqual(await auth.socket(request({ 'sec-websocket-protocol': 'milky, mh.' + ticket })),
+    { ...player, protocol: 'milky' })
+  assert.equal(reads, 1) // Consuming the one-use ticket is a separate DELETE.
+
+  // A rename wins the race before a second repair. Retry from the winning revision.
+  await db.exec("UPDATE accounts SET data = json_set(data, '$.ranked.peakStars', 10)")
+  race = async () => {
+    race = undefined
+    await db.exec(`UPDATE accounts SET revision = 3, data = json_set(data, '$.revision', 3, '$.handle', 'Pond');
+      UPDATE handles SET name = 'Pond', key = 'pond'`)
+  }
+  assert.deepEqual(await auth.socket(req), { ...player, handle: 'Pond', owned: ['silverMist', 'seasonGlory'] })
+  assert.equal(await db.prepare('SELECT revision FROM accounts').first('revision'), 4)
+
+  await db.exec("UPDATE handles SET key = 'wrong'")
+  await assert.rejects(auth.socket(req), /handle mismatch/)
+  await db.exec("UPDATE handles SET key = 'pond', name = 'Mint'")
+  await assert.rejects(auth.socket(req), /handle mismatch/)
+  await db.exec("UPDATE handles SET name = 'Pond'; UPDATE accounts SET revision = 5")
+  await assert.rejects(auth.socket(req), /revision mismatch/)
+  await db.exec("UPDATE accounts SET data = '{}'")
+  await assert.rejects(auth.socket(req), /Invalid account snapshot/)
+
+  reads = 0
+  assert.deepEqual(await auth.socket(request({ cookie: cookie.slice(0, -43) + random() })), {})
+  assert.equal(reads, 0)
+  for (const [identity, until] of [
+    [data, Date.now()], [data, Date.now() + 2 * month], [JSON.stringify({ ...account, extra: true }), expires],
+    ['{"id":"' + account.id + '","id":"' + 'f'.repeat(24) + '","name":"Guest","picture":""}', expires],
+  ]) {
+    await db.prepare('UPDATE sessions SET data = ?, expires = ? WHERE key = ?').bind(identity, until, key).run()
+    assert.deepEqual(await auth.socket(req), {})
+  }
+  await db.prepare('UPDATE sessions SET data = ? WHERE key = ?').bind(data, key).run()
+  assert.deepEqual(await auth.user(req), account)
+  await db.prepare('DELETE FROM sessions WHERE key = ?').bind(key).run()
+  assert.equal(await auth.user(req), undefined)
 })

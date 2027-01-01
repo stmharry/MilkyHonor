@@ -1,8 +1,12 @@
 import { accountOrigins, projectSite, type AccountUser } from '../src/account-types.ts'
+import { masteryLevel } from '../src/career.ts'
 import { parseHandle } from '../src/handle.ts'
+import { isPremium } from '../src/meta/cosmetics.ts'
 import { challenge, GoogleLogin } from '../server/google.ts'
 import { sessionLifetime } from '../server/session-store.ts'
+import { D1Accounts } from './accounts.ts'
 import { D1Grants, D1Sessions, equalSecrets, keyPattern, randomKey } from './sessions.ts'
+import type { Client } from './transport.ts'
 
 interface AuthEnv {
   DB: D1Database
@@ -17,13 +21,7 @@ interface Active {
   grants: D1Grants
 }
 
-interface SocketIdentity {
-  accountId?: string
-  handle?: string
-  sessionKey?: string
-  expires?: number
-  protocol?: 'milky'
-}
+type SocketIdentity = Pick<Client, 'accountId' | 'handle' | 'sessionKey' | 'expires' | 'protocol' | 'owned' | 'tiers'>
 
 const pages = new URL(projectSite).origin
 const loginCookie = '__Host-mh_login'
@@ -194,13 +192,15 @@ export class WorkerAuth {
     } else if (origin === this.origin) {
       token = getCookie(request, sessionCookie)
     }
-    const session = await auth.sessions.inspect(token)
+    const session = await auth.sessions.inspectSocket(token)
     if (!session) return protocol === null ? {} : false
     const accountId = session.user.id
-    const handle = await this.handle(accountId)
+    const { handle, profile, career } = await new D1Accounts(this.db).readJoined(accountId, session.row)
     return {
-      accountId, sessionKey: session.key, expires: session.expires,
+      accountId, sessionKey: session.key, expires: session.row.expires,
       ...(handle && { handle }),
+      owned: profile?.owned.filter(isPremium),
+      tiers: Object.fromEntries(Object.entries(career?.mastery ?? {}).map(([hero, xp]) => [hero, masteryLevel(xp)])),
       ...(protocol !== null && { protocol: 'milky' }),
     }
   }

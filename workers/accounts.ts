@@ -8,7 +8,7 @@ import {
 import { AccountOperations } from '../server/account-store.ts'
 import { ladder } from '../server/season.ts'
 
-interface AccountRow {
+export interface AccountRow {
   id: string | null
   data: string | null
   revision: number | null
@@ -91,12 +91,19 @@ export class D1Accounts extends AccountOperations {
     }
   }
 
-  protected async update(id: string, mutation?: AccountMutation, wanted: string | null = null) {
+  // A socket already read the account and handle together. Reuse that row
+  // for the first attempt, including the guarded repair of old rewards.
+  readJoined(id: string, row: AccountRow) {
+    if (row.id !== null && row.id !== id) throw Error('Account ID mismatch')
+    return this.update(id, undefined, null, { ...row, owner: null, settled: 0 })
+  }
+
+  protected async update(id: string, mutation?: AccountMutation, wanted: string | null = null, initial?: Current) {
     if (!isAccountId(id)) throw Error('Invalid account ID')
     const db = this.db
     const match = mutation?.matchKey ?? null
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const row = await db.prepare(current).bind(id, wanted, match).first<Current>()
+      const row = attempt === 0 && initial ? initial : await db.prepare(current).bind(id, wanted, match).first<Current>()
       if (!row) throw Error('Missing account lookup')
       if (row.owner && row.owner !== id) throw new HandleTaken()
       const record = decodeRow(row)
