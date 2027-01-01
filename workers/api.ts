@@ -9,11 +9,14 @@ import { HERO_IDS, type HeroId } from '../src/sim/types.ts'
 import type { SocialAction } from '../src/social.ts'
 import { D1Accounts } from './accounts.ts'
 import type { WorkerAuth } from './auth.ts'
+import { publicJson, type CacheContext } from './public-cache.ts'
 
 interface ApiEnv {
   DB: D1Database
   LOBBY: Fetcher
 }
+
+type Allow = (accountId?: string) => Promise<boolean>
 
 export const apiMethods: ReadonlyMap<string, string> = new Map([
   ['/api/account/name', 'GET, POST'],
@@ -112,11 +115,11 @@ function profileReply(
   return reply({ ...snapshot, user, handle, needsHandle: handle === null }, conflict ? 409 : 200)
 }
 
-async function route(request: Request, env: ApiEnv, auth: WorkerAuth) {
+async function route(request: Request, env: ApiEnv, auth: WorkerAuth, ctx?: CacheContext, allow?: Allow) {
   const url = new URL(request.url)
   const path = url.pathname
-  const allow = apiMethods.get(path)
-  if (!allow) return fail(404)
+  const methods = apiMethods.get(path)
+  if (!methods) return fail(404)
   const { method, headers } = request
   if (method !== 'POST' && method !== 'PUT') {
     if (request.body || headers.has('transfer-encoding') || Number(headers.get('content-length')) !== 0)
@@ -124,9 +127,9 @@ async function route(request: Request, env: ApiEnv, auth: WorkerAuth) {
   }
   const origin = headers.get('origin')
   if (origin !== null && origin !== url.origin && origin !== pages) return fail(403)
-  if (!allow.split(', ').includes(method)) {
+  if (!methods.split(', ').includes(method)) {
     const response = fail(405)
-    response.headers.set('Allow', allow)
+    response.headers.set('Allow', methods)
     return response
   }
   const write = method !== 'GET'
@@ -136,21 +139,28 @@ async function route(request: Request, env: ApiEnv, auth: WorkerAuth) {
   const target = request.url.slice(url.origin.length)
   if (target !== path && !(nameRoute && !write && target.startsWith(path + '?') && !target.includes('#')))
     return fail(400)
+  const authorization = headers.get('authorization')
+  if (auth.enabled && write && origin !== url.origin && !/^Bearer [\w.-]+$/.test(authorization ?? '')) return fail(401)
+  const user = auth.enabled ? await auth.user(request) : undefined
+  if (allow && !(await allow(user?.id))) return fail(429)
   if (!auth.enabled) {
     if (path === '/api/ranked/status') return lobby(env, 'ranked')
     if (path === '/api/ranked/leaderboard') return reply({ season: 1, top: [] })
     return fail(path === '/api/profile' ? 401 : 404)
   }
 
-  const authorization = headers.get('authorization')
-  if (write && origin !== url.origin && !/^Bearer [\w.-]+$/.test(authorization ?? '')) return fail(401)
-  const user = await auth.user(request)
   const expected = headers.get('x-milky-account')
   if (expected !== null && expected !== user?.id) return fail(401)
   if (!user && authorization !== null) return fail(401)
   if (path === '/api/ranked/status') return lobby(env, 'ranked', user?.id)
   const accounts = new D1Accounts(env.DB)
-  if (path === '/api/ranked/leaderboard') return reply(await accounts.leaderboard(user?.id))
+  if (path === '/api/ranked/leaderboard') {
+    if (user) return reply(await accounts.leaderboard(user.id))
+    return publicJson(ctx, url.origin, path, async () => {
+      const { season, top } = await accounts.leaderboard()
+      return reply({ season, top })
+    })
+  }
   if (!user) return fail(401)
   const { id } = user
   const social = path === '/api/account/social'
@@ -225,10 +235,12 @@ async function route(request: Request, env: ApiEnv, auth: WorkerAuth) {
   return profileReply(user, snapshot, conflict)
 }
 
-export async function serveApi(request: Request, env: ApiEnv, auth: WorkerAuth): Promise<Response> {
+export async function serveApi(
+  request: Request, env: ApiEnv, auth: WorkerAuth, ctx?: CacheContext, allow?: Allow,
+): Promise<Response> {
   let response: Response
   try {
-    response = await route(request, env, auth)
+    response = await route(request, env, auth, ctx, allow)
   } catch {
     response = fail(503)
   }

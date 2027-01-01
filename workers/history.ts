@@ -1,7 +1,15 @@
-import { serveHistory, withHandles, type History } from '../server/history-store.ts'
+import { historyId, serveHistory, withHandles, type History } from '../server/history-store.ts'
 import { isSavedMatch } from '../src/broadcast/history-valid.ts'
 import type { SavedMatch } from '../src/broadcast/history.ts'
 import type { Timeline } from '../src/broadcast/types.ts'
+import { publicJson, type CacheContext } from './public-cache.ts'
+import { fault } from './transport.ts'
+
+function historyResource(target: string) {
+  if (target === '/history' || target === '/leaderboard') return target
+  const id = historyId(target)
+  if (id) return `/history/${id}` as const
+}
 
 export class D1History implements History {
   constructor(private db: D1Database, private bucket: R2Bucket) {}
@@ -27,20 +35,46 @@ export class D1History implements History {
       .bind(id, endedAt, data).run()
   }
 
-  serve(request: Request): Promise<Response> {
-    return serveHistory(request, (id) => this.load(id))
+  async serve(request: Request, ctx?: CacheContext): Promise<Response> {
+    const load = (id?: string) => this.load(id)
+    if (!ctx || (request.method !== 'GET' && request.method !== 'HEAD')) return serveHistory(request, load)
+    const url = new URL(request.url)
+    const resource = historyResource(url.href.slice(url.origin.length))
+    if (!resource) return serveHistory(request, load)
+
+    // A cold HEAD can fill the same entry as GET. Apply the caller's origin
+    // and omit the body only after obtaining the serialized GET length.
+    const response = await publicJson(ctx, url.origin, resource, () => serveHistory(new Request(url), load))
+    response.headers.set('Cache-Control', 'private, no-store')
+    response.headers.set('Vary', 'Origin')
+    response.headers.set('Allow', 'GET, HEAD, OPTIONS')
+    const origin = request.headers.get('Origin')
+    if (origin) response.headers.set('Access-Control-Allow-Origin', origin)
+    return request.method === 'HEAD' ? new Response(null, response) : response
   }
 
   private async load(id?: string) {
-    const latest = 'SELECT id, ended_at, data FROM matches ORDER BY ended_at DESC, id LIMIT 200'
-    const query = id ? this.db.prepare('SELECT * FROM (' + latest + ') WHERE id = ?').bind(id)
-      : this.db.prepare(latest)
+    // Check visibility using the covering recent_matches index. Only the
+    // primary-key lookup needs the full report for a detail request.
+    const latest = 'FROM matches ORDER BY ended_at DESC, id LIMIT 200'
+    const query = id
+      ? this.db.prepare(`SELECT id, ended_at, data FROM matches WHERE id = ? AND id IN (SELECT id ${latest})`).bind(id)
+      : this.db.prepare(`SELECT id, ended_at, data ${latest}`)
     const { results } = await query.all<{ id: string; ended_at: number; data: string }>()
     const matches: SavedMatch[] = []
     const ids = new Set<string>()
     for (const row of results) {
-      const match: unknown = JSON.parse(row.data)
-      if (!isSavedMatch(match) || match.id !== row.id || match.endedAt !== row.ended_at) throw Error('Invalid catalog')
+      let match: unknown
+      try {
+        match = JSON.parse(row.data)
+      } catch {
+        // Parse errors can include private report text.
+        match = null
+      }
+      if (!isSavedMatch(match) || match.id !== row.id || match.endedAt !== row.ended_at) {
+        fault('history.invalid')
+        continue
+      }
       matches.push(match)
       for (const player of match.players) if (player.accountId) ids.add(player.accountId)
     }
