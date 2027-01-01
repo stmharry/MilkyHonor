@@ -142,14 +142,14 @@ test('WebSocket allowlist matches exact Pages hosts, LAN and HTTPS reverse proxy
     process.env.MILKY_HOSTS = 'milk.example.org, other.example.org'
     assert(allowedOrigin('https://milk.example.org','milk.example.org'))
     assert(!allowedOrigin('https://alias.milk.example.org','alias.milk.example.org'))
-    const fly = 'honor-of-naiwa.stmharry.io'
-    assert(!allowedOrigin('https://'+fly,fly))
-    process.env.MILKY_HOSTS = fly
-    assert(allowedOrigin(undefined,fly)) // Fly health check
-    assert(allowedOrigin('https://'+fly,fly))
-    assert(allowedOrigin('https://www.stmharry.io',fly))
-    assert(!allowedOrigin('https://alias.'+fly,fly))
-    assert(!allowedOrigin('https://'+fly,fly+'.invalid'))
+    const hostName = 'arena.example.org'
+    assert(!allowedOrigin('https://'+hostName,hostName))
+    process.env.MILKY_HOSTS = hostName
+    assert(allowedOrigin(undefined,hostName)) // health check
+    assert(allowedOrigin('https://'+hostName,hostName))
+    assert(allowedOrigin('https://www.stmharry.io',hostName))
+    assert(!allowedOrigin('https://alias.'+hostName,hostName))
+    assert(!allowedOrigin('https://'+hostName,hostName+'.invalid'))
   } finally {
     if (old === undefined) delete process.env.MILKY_HOSTS
     else process.env.MILKY_HOSTS = old

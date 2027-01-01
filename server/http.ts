@@ -75,7 +75,7 @@ async function serve(
     const allowed =
       allowedOrigin(origin, host, policy) && (!origin || pages.has(origin) || new URL(origin).host === host)
     if (allowed && (req.method === 'GET' || req.method === 'HEAD')) {
-      const status = access.feeds.check(clientIp(req, policy.fly))
+      const status = access.feeds.check(clientIp(req))
       if (status) return fail(status)
       try {
         await access.auth.accounts?.ready()
@@ -109,7 +109,7 @@ async function serve(
       return fail(405)
     }
     const token = req.headers['x-tts-token']
-    const ip = clientIp(req, policy.fly)
+    const ip = clientIp(req)
     if (policy.isPublic && !tokens.allows(token, ip, origin, performance.now())) return fail(403)
     if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')
       return fail(415)
@@ -155,7 +155,7 @@ async function serve(
         res.setHeader('Vary', 'Origin')
         if (req.headers.origin === discoveryOrigin) res.setHeader('Access-Control-Allow-Origin', discoveryOrigin)
       }
-      const status = access.feeds.check(clientIp(req, policy.fly))
+      const status = access.feeds.check(clientIp(req))
       if (status) return fail(status)
     }
     const data = path === '/lan' ? directory(req.socket.localPort!, rooms.directory(), policy) : { ok: true }
@@ -337,7 +337,7 @@ export function createHost(
       reject('403 Forbidden')
       return
     }
-    const ip = clientIp(req, policy.fly)
+    const ip = clientIp(req)
     const now = performance.now()
     if (clients.size + live.size >= 128 || (!hosts.has(ip) && hosts.size >= 2048)) {
       reject('503 Service Unavailable')

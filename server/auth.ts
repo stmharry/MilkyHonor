@@ -166,7 +166,7 @@ export class Auth {
   private active?: { google: GoogleLogin; sessions: Sessions; accounts: Accounts }
 
   constructor(
-    private policy: Policy,
+    policy: Policy,
     env: NodeJS.ProcessEnv = process.env,
     request = fetch,
     readonly clock = Date.now,
@@ -225,9 +225,7 @@ export class Auth {
 
   private canonical(req: IncomingMessage) {
     const host = req.headers.host?.toLowerCase().replace(/:443$/, '')
-    return (
-      this.origin === 'https://' + host && (!this.policy.fly || req.headers['x-forwarded-proto'] === 'https')
-    )
+    return this.origin === 'https://' + host
   }
 
   private token(req: IncomingMessage) {
@@ -304,7 +302,7 @@ export class Auth {
         return fail(405)
       }
       const auth = this.active
-      const ip = clientIp(req, this.policy.fly)
+      const ip = clientIp(req)
       const limited = this.traffic.check(ip)
       if (limited) return fail(limited)
       if (!auth || !this.canonical(req)) {

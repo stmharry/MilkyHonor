@@ -22,7 +22,7 @@ const speak = {
 }
 const wait = (ws: WebSocket, event: string) => once(ws, event, { signal: AbortSignal.timeout(3000) })
 
-async function fixture(t: TestContext, fly = false) {
+async function fixture(t: TestContext, isPublic = false) {
   let calls = 0
   const speech = new SpeechCache(async () => {
     calls++
@@ -34,7 +34,7 @@ async function fixture(t: TestContext, fly = false) {
     new Set(['cup']),
     speech,
     undefined,
-    hostPolicy(fly ? { FLY_APP_NAME: 'arena' } : {}),
+    hostPolicy(isPublic ? { MILKY_PUBLIC: '1' } : {}),
   )
   const sockets = new Set<WebSocket>()
   t.after(async () => {
@@ -47,10 +47,10 @@ async function fixture(t: TestContext, fly = false) {
   const addr = game.server.address()
   assert(addr && typeof addr !== 'string')
   const base = '127.0.0.1:' + addr.port
-  function connect(protocols = [protocol], path = '/tts/live', origin = pages, address = ip) {
+  function connect(protocols = [protocol], path = '/tts/live', origin = pages, localAddress?: string) {
     const ws = new WebSocket('ws://' + base + path, protocols, {
       origin,
-      headers: { 'fly-client-ip': address },
+      localAddress,
     })
     sockets.add(ws)
     ws.once('close', () => sockets.delete(ws))
@@ -97,14 +97,13 @@ test('live speech binds the public greeting to a watching TV, origin and IP and 
   await denied(connect())
   await denied(connect([protocol], '/tts/live?token=' + token))
   await denied(connect(protocols, '/tts/live', 'https://stmharry.github.io'))
-  await denied(connect(protocols, '/tts/live', pages, '192.0.2.102'))
+  await denied(connect(protocols, '/tts/live', pages, '127.0.0.2'))
   const ws = await live(protocols)
   for (let id = 1; id <= 12; id++) await fallback(ws, id)
   const response = await fetch('http://' + base + '/tts', {
     method: 'POST',
     headers: {
       origin: pages,
-      'fly-client-ip': ip,
       'x-tts-token': token,
       'content-type': 'application/json',
     },
