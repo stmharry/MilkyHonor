@@ -5,17 +5,17 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { Miniflare, Response } from 'miniflare'
+import { accountHost, projectSite, stagingHost } from '../../src/account-types.ts'
 
-const origin = 'https://cf.honor-of-naiwa.stmharry.io'
-const pages = 'https://www.stmharry.io'
-const site = pages + '/MilkyHonor/'
+const pages = new URL(projectSite).origin
+const site = projectSite
 const random = () => randomBytes(32).toString('base64url')
 const digest = (value, encoding = 'hex') => createHash('sha256').update(value).digest(encoding)
 const account = { id: digest('google:fixture').slice(0, 24), name: 'Example', picture: '' }
 const month = 30 * 86400_000
 
 // Only this in-memory test entry point exposes socket and API projections.
-async function fixture(t) {
+async function fixture(t, origin) {
   const { outputFiles } = await build({
     stdin: { resolveDir: fileURLToPath(new URL('../', import.meta.url)), contents: `
       import { WorkerAuth } from './auth.ts'
@@ -87,6 +87,7 @@ async function fixture(t) {
     assert.equal(response.status, 302)
     const url = new URL(response.headers.get('location'))
     assert.equal(url.origin + url.pathname, 'https://accounts.google.com/o/oauth2/v2/auth')
+    assert.equal(url.searchParams.get('redirect_uri'), origin + '/auth/google/callback')
     assert.equal(url.searchParams.get('code_challenge_method'), 'S256')
     assert.equal(url.searchParams.has('code_verifier'), false)
     nonce = url.searchParams.get('nonce')
@@ -115,8 +116,8 @@ async function fixture(t) {
   return { call, db, begin, login, signing, calls: () => calls }
 }
 
-test('Worker identity and grants with local workerd, D1 and a signed mock provider', async (t) => {
-  const { call, db, begin, login, signing, calls } = await fixture(t)
+for (const origin of [accountHost, stagingHost]) test('Worker identity and grants on ' + origin, async (t) => {
+  const { call, db, begin, login, signing, calls } = await fixture(t, origin)
   await t.test('disabled credentials, exact targets, method and origin checks', async () => {
     for (const missing of ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'AUTH_SESSION_SECRET']) {
       const headers = { 'x-test-missing': missing }
@@ -128,7 +129,9 @@ test('Worker identity and grants with local workerd, D1 and a signed mock provid
     }
     assert.equal((await (await call('http://localhost:8787/auth/status')).json()).enabled, true)
     assert.equal((await (await call(origin + '.invalid/auth/status')).json()).enabled, false)
-    for (const target of [origin + '.invalid/', site + '../', site + '?next', origin + '/#unsafe', '//evil.test'])
+    const sibling = origin === accountHost ? stagingHost : accountHost
+    assert.equal((await call('/auth/status', { origin: sibling })).status, 403)
+    for (const target of [sibling + '/', origin + '.invalid/', site + '../', site + '?next', origin + '/#unsafe', '//evil.test'])
       assert.equal((await call('/auth/google?return=' + encodeURIComponent(target))).status, 400)
     for (const query of ['standalone=1&standalone=1', 'challenge=short', 'other=1', 'return=' + 'x'.repeat(8200)])
       assert.equal((await call('/auth/google?' + query)).status, 400)

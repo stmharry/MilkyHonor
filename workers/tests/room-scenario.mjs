@@ -1,3 +1,4 @@
+import { accountHost, accountOrigins } from '../../src/account-types.ts'
 import { check, session } from './player.mjs'
 
 const modes = ['classic', 'aram', 'duel']
@@ -148,7 +149,7 @@ async function play(origin, mode, flip, verifyNew) {
 }
 
 // Import from Node with --import tsx. Nothing connects on import.
-export async function runRooms(origin, options = {}) {
+export function scenarioOrigin(origin = accountHost) {
   let site
   try {
     site = new URL(origin)
@@ -156,15 +157,23 @@ export async function runRooms(origin, options = {}) {
     throw new Error('Invalid scenario origin')
   }
   check(
-    (['localhost', '127.0.0.1', '[::1]'].includes(site.hostname) && /^https?:$/.test(site.protocol)) ||
-      site.origin === 'https://cf.honor-of-naiwa.stmharry.io',
-    'Expected loopback or staging',
+    !site.username &&
+      !site.password &&
+      site.href === site.origin + '/' &&
+      ((['localhost', '127.0.0.1', '[::1]'].includes(site.hostname) && /^https?:$/.test(site.protocol)) ||
+        accountOrigins.includes(site.origin)),
+    'Expected loopback, production or staging origin',
   )
+  return site.origin
+}
+
+export async function runRooms(origin, options = {}) {
+  const target = scenarioOrigin(origin)
   const selected = options.modes ?? modes
   check(selected.length && selected.every((m) => modes.includes(m)), 'Invalid modes')
   const results = []
   for (const mode of selected) {
-    results.push(await play(site.origin, mode, results.length ? undefined : options.flip, options.verifyNew))
+    results.push(await play(target, mode, results.length ? undefined : options.flip, options.verifyNew))
   }
   return { protocol: 19, results }
 }

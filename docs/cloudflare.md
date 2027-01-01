@@ -1,6 +1,6 @@
-# Cloudflare staging
+# Cloudflare hosting
 
-[Open staging](https://cf.honor-of-naiwa.stmharry.io/). The four Workers use the pre-provisioned `milky-db` D1 database and private `milky-assets` R2 bucket. Only `honor-of-naiwa-edge` has a public route. Staging uses its own HTTPS origin for accounts, discovery, rooms, TV and speech. GitHub Pages keeps its existing official room service. LAN still runs through `npm run lan`.
+Only `honor-of-naiwa-edge` has public domains. [Production](https://honor-of-naiwa.stmharry.io/) and [staging](https://cf.honor-of-naiwa.stmharry.io/) share the same four Workers, room directory, `milky-db` D1 database and private `milky-assets` R2 bucket. Each host uses its own cookies and Google callback. GitHub Pages uses the production room service. LAN runs through `npm run lan`.
 
 ## Local development
 
@@ -15,13 +15,13 @@ npm run test:cf
 npm run dev:cf
 ```
 
-Build the client again after editing it. The local server applies migrations to **local** state, serves the built client, and runs all four Workers. Auth is disabled when its three settings are absent. Without a Fish key, authorized TVs can use Edge speech, then browser speech. The tests use isolated workerd instances, synthetic accounts, temporary storage and local provider fixtures. They require no credentials. `npm run build:cf` combines the client build, Worker typecheck and staging bundle.
+Build the client again after editing it. The local server applies migrations to **local** state, serves the built client, and runs all four Workers. Auth is disabled when its three settings are absent. Without a Fish key, authorized TVs can use Edge speech, then browser speech. The tests use isolated workerd instances, synthetic accounts, temporary storage and local provider fixtures. They require no credentials. `npm run build:cf` combines the client build, Worker typecheck and production bundle.
 
 ## Rolling updates
 
-Use a clean checkout and the authenticated staging account. The deployment script checks the target, release inventory and hashes, applies pending migrations, and uses a time-limited D1 deployment lock. Keep migrations additive while both generations serve clients.
+Use a clean checkout and the authenticated Cloudflare account. The deployment script checks the target, release inventory and hashes, applies pending migrations, and uses a time-limited D1 deployment lock. Keep migrations additive while both generations serve clients.
 
-Cloudflare requires an account Workers namespace before the first upload. Keep the individual workers.dev and preview URLs disabled. Initial DNS and TLS provisioning can take several minutes. If the upload succeeds and the first health check times out, use `npm run verify:cf -- --assets` once the staging certificate is active. Repeating `--all` on an existing deployment rotates the room slot.
+Cloudflare requires an account Workers namespace before the first upload. Keep the individual workers.dev and preview URLs disabled. Initial DNS and TLS provisioning can take several minutes. If the upload succeeds and the first health check times out, use `npm run verify:cf -- --assets` once the production certificate is active. Repeating `--all` on an existing deployment rotates the room slot.
 
 | Command | Effect |
 | --- | --- |
@@ -31,8 +31,9 @@ Cloudflare requires an account Workers namespace before the first upload. Keep t
 | `npm run deploy:cf -- --rooms` | Check the standby has drained, deploy it, verify health, then compare and swap the allocation slot. |
 | `npm run deploy:cf -- --lobby` | Update only the coordinator and budget classes. |
 | `npm run verify:cf -- --assets` | Compare every published file in the release inventory, service worker, headers, version, APIs, anonymous access and a byte range. |
-| `npm run verify:cf -- --rooms` | Additionally play a short staging session in all three modes with seat recovery, fog and delayed TV. |
-| `npm run verify:cf -- --flip` | **Deploy the standby and change the active slot** during Classic. Check old and new leases and the frame stream, then exercise ARAM and Duel. |
+| `npm run verify:cf -- --staging --assets` | Check the staging origin instead of the default production origin. The flag also works with `--rooms`. |
+| `npm run verify:cf -- --rooms` | Additionally play a short session in all three modes with seat recovery, fog and delayed TV. |
+| `npm run verify:cf -- --flip` | **Deploy the standby and change the shared active slot for both domains** during Classic. Check old and new leases and the frame stream, then exercise ARAM and Duel. |
 
 The stable LobbyDO allocates a four-digit code and a private generation. Selecting `ACTIVE_ROOM_SLOT` and inserting the D1 lease is one statement. A room retains its original slot until release, including its replay tail. A failed health check before switching leaves the previous allocation active. A busy standby blocks replacement. Let those rooms drain before retrying. To return to older compatible code, run the room deployment from that revision after the standby drains. Never replace a busy slot directly. The guarantee covers planned room updates. An unexpected runtime reset cannot reconstruct an in-memory simulation.
 
@@ -42,7 +43,7 @@ Set the following secrets on **honor-of-naiwa-edge only** using the Cloudflare s
 
 | Name | Purpose |
 | --- | --- |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Register `https://cf.honor-of-naiwa.stmharry.io/auth/google/callback` as the exact Google redirect. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Register both exact redirects, `https://honor-of-naiwa.stmharry.io/auth/google/callback` and `https://cf.honor-of-naiwa.stmharry.io/auth/google/callback`. |
 | `AUTH_SESSION_SECRET` | Sign sessions and protect one-time grants. Preserve the existing signing value when migrating saved sessions. |
 | `FISH_AUDIO_API_KEY` | Enable the paid HTTP and live streams. Only validated TV grants can use them. |
 

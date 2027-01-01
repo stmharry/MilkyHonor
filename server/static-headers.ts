@@ -1,7 +1,7 @@
-export const csp = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' http: https: ws: wss:"
+export const csp = "default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self' 'wasm-unsafe-eval' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; connect-src 'self' http: https: ws: wss:"
 export const permissions = 'camera=(), microphone=(), geolocation=(), payment=()'
 export const hsts = 'max-age=31536000; includeSubDomains'
-export const privacyCsp = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'"
+export const privacyCsp = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; script-src https://static.cloudflareinsights.com; connect-src https://cloudflareinsights.com"
 
 export function responseHeaders(set: (name: string, value: string) => void) {
   set('X-Content-Type-Options', 'nosniff')

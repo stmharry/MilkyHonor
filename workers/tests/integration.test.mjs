@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { saveMatch } from '../../server/history-match.ts'
-import { csp, hsts, staticCache, staticType } from '../../server/static-headers.ts'
+import { csp, hsts, privacyCsp, staticCache, staticType } from '../../server/static-headers.ts'
+import { accountHost, projectSite, stagingHost } from '../../src/account-types.ts'
 import { Game } from '../../src/sim/game.ts'
 import { D1Accounts } from '../accounts.ts'
 import { D1History } from '../history.ts'
@@ -54,8 +55,12 @@ test('assembled edge serves the LAN bytes and headers, disables auth without sec
     assert.equal(response.status, 200, path)
     assert.equal(response.headers.get('Cache-Control'), staticCache(path))
     assert.equal(response.headers.get('Strict-Transport-Security'), hsts)
-    if (name.endsWith('.html')) assert.equal(response.headers.get('Content-Security-Policy'), csp)
-    if (name === 'sw.js')
+    if (name.endsWith('.html')) {
+      assert.equal(response.headers.get('Content-Security-Policy'), csp)
+      // Browsers enforce both policies, so a stricter meta tag would still block the beacon.
+      const meta = (await response.text()).match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)
+      assert.equal(meta?.[1], csp)
+    } else if (name === 'sw.js')
       assert.equal(
         createHash('sha256')
           .update(await response.bytes())
@@ -87,7 +92,9 @@ test('assembled edge serves the LAN bytes and headers, disables auth without sec
     }
   }
   assert.equal((await get('/')).status, 200)
-  assert.equal((await get('/privacy')).status, 200)
+  const privacy = await get('/privacy')
+  assert.equal(privacy.status, 200)
+  assert.equal(privacy.headers.get('Content-Security-Policy'), privacyCsp)
   assert.deepEqual(await (await get('/auth/status')).json(), { enabled: false, user: null })
   assert.equal((await get('/api/profile')).status, 401)
   assert.equal((await get('/api/ranked/status')).status, 200)
@@ -107,4 +114,28 @@ test('assembled edge serves the LAN bytes and headers, disables auth without sec
     ).status,
     204,
   )
+})
+
+test('production edge admits exact account hosts and limits credentialed CORS to the same origin', async (t) => {
+  const { mf } = await runtime({ secrets: { STAGE: 'production' } })
+  t.after(() => mf.dispose())
+  const pages = new URL(projectSite).origin
+  const status = (host, origin) => mf.dispatchFetch(host + '/auth/status', { headers: { origin } })
+  for (const host of [accountHost, stagingHost]) {
+    const lan = await mf.dispatchFetch(host + '/lan')
+    assert.equal(lan.status, 200)
+    assert.equal((await lan.json()).primary, new URL(host).hostname)
+    for (const origin of [host, pages]) {
+      const response = await status(host, origin)
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin)
+      assert.equal(response.headers.get('Access-Control-Allow-Credentials'), origin === host ? 'true' : null)
+    }
+    const sibling = host === accountHost ? stagingHost : accountHost
+    assert.equal((await status(host, sibling)).status, 403)
+    for (const foreign of [host + '.invalid', host + ':8443', host.replace('https:', 'http:'), 'http://localhost:8787']) {
+      assert.equal((await status(foreign, foreign)).status, 403)
+      assert.equal((await status(host, foreign)).status, 403)
+    }
+  }
 })

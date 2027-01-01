@@ -176,9 +176,9 @@ The host packs parties of one to five into two five-seat teams and minimizes the
 
 After confirmation the same socket enters a private matched room. Ranked turns last 15 seconds. ARAM rolls last 20 seconds. These rooms have no player host controls, boost, spectator, directory or party history entry. The server starts play automatically, retains identities through bot takeover and settles the terminal frame once. An account can reclaim its own ranked seat with `queue:resume`. A retained code alone proves nothing. Season stars, 100-point loss protection, medal and underdog bonuses and the 60-second inactivity rule live on the host.
 
-### Cloudflare staging
+### Cloudflare hosting
 
-The [staging deployment](cloudflare.md) shares the LAN simulation, room validation, queue, spectator tape, account rules and speech pipeline. The edge authenticates each upgrade and forwards a fresh internal request through private Worker bindings. Only public create, queue or room-code hints appear in socket URLs. An unhinted socket can use the compatibility relay. A queued player exchanges the assigned seat for a direct room connection using the ordinary v19 resume command.
+The [Cloudflare deployment](cloudflare.md) binds the production and staging hosts to one edge Worker. It shares the LAN simulation, room validation, queue, spectator tape, account rules and speech pipeline. The edge authenticates each upgrade and forwards a fresh internal request through private Worker bindings. Only public create, queue or room-code hints appear in socket URLs. An unhinted socket can use the compatibility relay. A queued player exchanges the assigned seat for a direct room connection using the ordinary v19 resume command.
 
 LobbyDO checkpoints matchmaking, presence, expiring invitations and the generation directory in SQLite. Each RoomDO owns one generation, snapshots idle setup for hibernation and drives active games and replay tails on the engine clock. A persistent completion queue retries idempotent settlements, team records and archives. D1 batches guard wallet and ledger revisions together. R2 keeps full timelines and speech bytes private. BudgetDO accounts for each dispatched speech clause across isolates. Live fight continuations bypass the persistent clip cache.
 

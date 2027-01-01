@@ -1,4 +1,4 @@
-import { projectSite, stagingHost } from '../src/account-types.ts'
+import { accountOrigins, projectSite } from '../src/account-types.ts'
 import { readBuild } from '../src/build.ts'
 import { masteryLevel } from '../src/career.ts'
 import { isPremium } from '../src/meta/cosmetics.ts'
@@ -135,7 +135,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, url: URL): P
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url)
-    if (url.origin !== stagingHost && !(env.STAGE === 'local' && local.test(url.origin))) return secure(deny())
+    if (!accountOrigins.includes(url.origin) && !(env.STAGE === 'local' && local.test(url.origin))) return secure(deny())
     try {
       const result = secure(await route(req, env, ctx, url))
       const origin = req.headers.get('Origin')

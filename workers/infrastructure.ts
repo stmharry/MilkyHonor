@@ -1,7 +1,8 @@
 import { bindings, exports, type WorkerConfig } from 'cf/config'
 
 export const accountId = 'd2e1417019e0884cb2f611132d348c6f'
-export const domain = 'cf.honor-of-naiwa.stmharry.io'
+export const domain = 'honor-of-naiwa.stmharry.io'
+export const stagingDomain = 'cf.honor-of-naiwa.stmharry.io'
 export const database = '1be9bde9-a247-4553-90e0-07934d72035f'
 export const prefix = 'honor-of-naiwa-'
 export const base = {

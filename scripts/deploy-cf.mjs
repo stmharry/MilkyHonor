@@ -14,6 +14,7 @@ import {
   read,
   requireValue,
   root,
+  stagingDomain,
   stagingInventory,
   verifyAssets,
   version,
@@ -53,17 +54,15 @@ async function deploy(unit) {
       !config.routes?.length &&
       config.env.DB.id === database &&
       (!config.env.BUCKET || config.env.BUCKET.name === 'milky-assets') &&
-      JSON.stringify(config.domains ?? []) === JSON.stringify(unit === 'edge' ? [domain] : []) &&
+      JSON.stringify(config.domains ?? []) === JSON.stringify(unit === 'edge' ? [domain, stagingDomain] : []) &&
+      (unit !== 'edge' || config.env.STAGE?.value === 'production') &&
       config.observability.enabled &&
       config.observability.traces.enabled,
     'Refusing a different Worker, binding or route',
   )
   if (unit === 'edge' && !dry) {
     const staged = verifyAssets(join(base, 'assets'), revision)
-    requireValue(
-      staged.fingerprint === build.fingerprint && config.env.STAGE.value === 'staging',
-      'Wrong staged assets',
-    )
+    requireValue(staged.fingerprint === build.fingerprint, 'Wrong staged assets')
   }
   const start = performance.now()
   await cf(
@@ -139,10 +138,10 @@ async function rollout() {
       await bundle('bootstrap')
       await deploy('lobby')
     }
-    await bundle('staging')
+    await bundle('production')
     for (const slot of ['a', 'b']) await deploy('rooms-' + slot)
   } else {
-    await bundle(target === '--edge' ? 'edge' : 'staging')
+    await bundle(target === '--edge' ? 'edge' : 'production')
   }
   if (all || target === '--lobby') await deploy('lobby')
   if (frontend) await deploy('edge')
@@ -175,16 +174,16 @@ async function main() {
       await bundle('bootstrap')
       await deploy('lobby')
     }
-    await bundle(target === '--edge' ? 'edge' : 'staging')
+    await bundle(target === '--edge' ? 'edge' : 'production')
     if (rotating) for (const slot of ['a', 'b']) await deploy('rooms-' + slot)
     if (all || target === '--lobby') await deploy('lobby')
     if (frontend) await deploy('edge')
     return
   }
-  requireValue(!(await git('status', '--porcelain')), 'Commit staging changes before deployment')
+  requireValue(!(await git('status', '--porcelain')), 'Commit changes before deployment')
   if (frontend) build = verifyAssets(join(root, 'dist'), revision)
   const info = await json('d1', 'get', database)
-  requireValue(info.uuid === database && info.name === 'milky-db', 'Wrong staging database')
+  requireValue(info.uuid === database && info.name === 'milky-db', 'Wrong Cloudflare database')
   await migrate()
   // An interrupted operator cannot strand the project permanently. Each
   // operation is bounded, and the switch also requires the original owner.
@@ -192,7 +191,7 @@ async function main() {
     VALUES ('WORKER_DEPLOY','${owner}:' || (unixepoch()+3600))
     ON CONFLICT(key) DO UPDATE SET value=excluded.value
     WHERE cast(substr(value,38) AS integer) < unixepoch() RETURNING key`)
-  requireValue(locked.length === 1, 'Another staging rollout holds the lock')
+  requireValue(locked.length === 1, 'Another Cloudflare rollout holds the lock')
   try {
     await rollout()
   } finally {

@@ -1,4 +1,4 @@
-import { projectSite, type AccountUser } from '../src/account-types.ts'
+import { accountOrigins, projectSite, type AccountUser } from '../src/account-types.ts'
 import { parseHandle } from '../src/handle.ts'
 import { challenge, GoogleLogin } from '../server/google.ts'
 import { sessionLifetime } from '../server/session-store.ts'
@@ -25,7 +25,6 @@ interface SocketIdentity {
   protocol?: 'milky'
 }
 
-const staging = 'https://cf.honor-of-naiwa.stmharry.io'
 const pages = new URL(projectSite).origin
 const loginCookie = '__Host-mh_login'
 const sessionCookie = '__Host-mh_session'
@@ -130,7 +129,7 @@ export class WorkerAuth {
     const secret = env.GOOGLE_CLIENT_SECRET?.trim()
     const signing = env.AUTH_SESSION_SECRET?.trim()
     const local = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(origin)
-    if ((origin === staging || local) && id && secret && signing) {
+    if ((accountOrigins.includes(origin) || local) && id && secret && signing) {
       this.active = {
         google: new GoogleLogin(id, secret, origin + '/auth/google/callback', providerFetch),
         sessions: new D1Sessions(env.DB, signing),

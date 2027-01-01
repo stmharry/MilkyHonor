@@ -52,15 +52,23 @@ test('only one local account probe may miss during an intentional offline boot',
   assert.equal(errors.length, 8)
 })
 
-test('the two Pages CSP messages identify a blocked CDN beacon', (t) => {
-  const page = new EventEmitter()
-  const errors = []
-  t.mock.method(console, 'log', () => {})
+function script(page, url) {
+  page.emit('response', { url: () => url, request: () => ({ resourceType: () => 'script' }) })
+}
+
+test('public hosts permit only the injected beacon and report CSP failures', (t) => {
   t.mock.method(console, 'error', () => {})
-  watchBrowser(page, site, errors)
-  report(page, webkit)
-  report(page, chromium)
-  assert.deepEqual(errors, [])
+  for (const url of [site, 'https://honor-of-naiwa.stmharry.io/', 'https://cf.honor-of-naiwa.stmharry.io/']) {
+    const page = new EventEmitter()
+    const errors = []
+    watchBrowser(page, url, errors)
+    script(page, beacon)
+    script(page, 'https://static.cloudflareinsights.com/beacon.min.js')
+    assert.deepEqual(errors, [])
+    report(page, webkit)
+    report(page, chromium)
+    assert.deepEqual(errors, [webkit, chromium])
+  }
 })
 
 test('an actual third-party response, other violations and uncaught errors still fail', (t) => {
@@ -73,7 +81,7 @@ test('an actual third-party response, other violations and uncaught errors still
   report(page, other)
   report(page, directive)
   page.emit('pageerror', new Error(webkit))
-  page.emit('response', { url: () => beacon, request: () => ({ resourceType: () => 'script' }) })
+  script(page, beacon.replace('beacon.min.js', 'other.js'))
   assert.deepEqual(errors, [
     other,
     directive,
@@ -84,5 +92,6 @@ test('an actual third-party response, other violations and uncaught errors still
   const localErrors = []
   watchBrowser(local, 'http://127.0.0.1:7865/', localErrors)
   report(local, webkit)
-  assert.deepEqual(localErrors, [webkit])
+  script(local, beacon)
+  assert.deepEqual(localErrors, [webkit, 'Unexpected third-party script response from https://static.cloudflareinsights.com'])
 })

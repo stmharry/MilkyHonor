@@ -20,6 +20,7 @@ export interface AccountState {
 
 export const accountHost = 'https://honor-of-naiwa.stmharry.io'
 export const stagingHost = 'https://cf.honor-of-naiwa.stmharry.io'
+export const accountOrigins: readonly string[] = [accountHost, stagingHost]
 export const projectSite = 'https://www.stmharry.io/MilkyHonor/'
 
 export function safePicture(value: unknown): string {

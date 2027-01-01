@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "cf dev",
     "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && cf build --mode staging",
+    "build": "npm run typecheck && cf build --mode production",
     "test": "node --import tsx --test --test-concurrency=1 tests/*.test.mjs tests/*.test.ts",
     "predev": "cf d1 migrations apply 1be9bde9-a247-4553-90e0-07934d72035f --local --dir migrations"
   },

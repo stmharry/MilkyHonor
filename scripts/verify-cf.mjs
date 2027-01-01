@@ -1,25 +1,14 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { join } from 'node:path'
-import { csp, hsts, staticCache } from '../server/static-headers.ts'
+import { csp, hsts, privacyCsp, staticCache } from '../server/static-headers.ts'
 import { VERSION } from '../src/net/protocol.ts'
 import { runRooms } from '../workers/tests/room-scenario.mjs'
-import {
-  domain,
-  git,
-  health,
-  origin,
-  query,
-  request,
-  requireValue,
-  root,
-  sha,
-  verifyAssets,
-  version,
-} from './cf-project.mjs'
+import { cfTarget, git, query, requireValue, root, sha, stagingOrigin, verifyAssets, version } from './cf-project.mjs'
 
 const flags = new Set(process.argv.slice(2))
-const usage = 'npm run verify:cf -- [--assets] [--rooms | --flip]'
+const usage = 'npm run verify:cf -- [--staging] [--assets] [--rooms | --flip]'
+const { domain, origin, request, health } = cfTarget(flags.has('--staging') ? stagingOrigin : undefined)
 const flip = flags.has('--flip')
 const actual = async (path, status = 200) => {
   const res = await request(path)
@@ -35,7 +24,8 @@ async function deployed(code) {
 async function verify() {
   if (flags.size === 1 && flags.has('--help')) return console.log(usage)
   requireValue(
-    [...flags].every((f) => ['--assets', '--rooms', '--flip'].includes(f)) && !(flip && flags.has('--rooms')),
+    [...flags].every((f) => ['--staging', '--assets', '--rooms', '--flip'].includes(f)) &&
+      !(flip && flags.has('--rooms')),
     usage,
   )
   const revision = await git('rev-parse', 'HEAD')
@@ -52,6 +42,7 @@ async function verify() {
     'Wrong service release',
   )
   const report = {
+    origin,
     version,
     revision,
     protocol: VERSION,
@@ -97,7 +88,11 @@ async function verify() {
     const res = await actual(path)
     const bytes = await res.bytes()
     if (path === '/sw.js') requireValue(sha(bytes) === build.worker, 'Service worker differs')
-    else if (path !== '/privacy') requireValue(res.headers.get('Content-Security-Policy') === csp, 'CSP differs')
+    else
+      requireValue(
+        res.headers.get('Content-Security-Policy') === (path === '/privacy' ? privacyCsp : csp),
+        path + ' CSP differs',
+      )
     report.statuses[path] = res.status
   }
   const files = flags.has('--assets')

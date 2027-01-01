@@ -427,9 +427,9 @@ The optional `speaker` on `POST /tts` defaults to `lead`. Send `cohost` for the 
 
 For faster replays between rounds and after restarting the host, a private disk cache stores up to 2,000 recordings or 128 MiB across both formats. Clips have hashed filenames and **may contain spoken nicknames**. Only matching language, role, voice, mood and text reuse a clip. If the folder is unavailable, the game uses memory alone. To clear saved commentary, stop the host and remove its cached `.mp3` and `.opus` files. Changing `TTS_CACHE_DIR` leaves earlier clips in place.
 
-## Cloudflare staging
+## Cloudflare hosting
 
-[Play on staging](https://cf.honor-of-naiwa.stmharry.io/) with a separate room directory, account store and match archive. The [staging guide](docs/cloudflare.md) covers local Workers, tests, blue/green deployments, secret setup and the separately authorized data transfer. The production and Pages room services are unchanged.
+The [Cloudflare guide](docs/cloudflare.md) covers local Workers, tests, rolling deployments, account setup and data transfer. The edge configuration serves [production](https://honor-of-naiwa.stmharry.io/) and [staging](https://cf.honor-of-naiwa.stmharry.io/) from the same Workers and data stores. Pages uses the production room service.
 
 ## 雲端對戰 · Fly.io rooms · 云端对战
 

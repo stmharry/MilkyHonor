@@ -3,10 +3,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-const webkitBlock =
-  /^Refused to load https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+ because it does not appear in the script-src directive of the Content Security Policy\.$/
-const chromiumBlock =
-  /^Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[a-f0-9]+' violates the following Content Security Policy directive: "script-src 'self'(?: 'wasm-unsafe-eval')?"/
+const beacon = /^https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js(?:\/v[a-f0-9]+)?$/
 
 // The app may still probe its account API during a simulated outage.
 // Allow one unavailable account check only while this page boots offline.
@@ -23,19 +20,24 @@ export async function reloadOffline(page, ready) {
   }
 }
 
-// The public site's CDN may append its analytics tag to navigations. The
-// game's self-only script policy must block that tag. Treat an actual load,
-// every other CSP violation and every runtime error as failures.
+// The CDN injects the Web Analytics beacon on public hosts. Always report CSP violations.
 export function watchBrowser(page, site, errors) {
-  const origin = new URL(site).origin
+  const { origin, href } = new URL(site)
+  const publicGame =
+    href.startsWith('https://www.stmharry.io/MilkyHonor/') ||
+    origin === 'https://honor-of-naiwa.stmharry.io' ||
+    origin === 'https://cf.honor-of-naiwa.stmharry.io'
   const reported = (message) => {
     errors.push(message)
     console.error(message)
   }
   page.on('pageerror', (error) => reported(error.message))
   page.on('response', (response) => {
-    if (response.request().resourceType() === 'script' && new URL(response.url()).origin !== origin)
-      reported('Unexpected third-party script response from ' + new URL(response.url()).origin)
+    if (response.request().resourceType() !== 'script') return
+    const url = response.url()
+    if (publicGame && beacon.test(url)) return
+    const source = new URL(url).origin
+    if (source !== origin) reported('Unexpected third-party script response from ' + source)
   })
   page.on('console', (entry) => {
     if (entry.type() !== 'error') return
@@ -47,14 +49,6 @@ export function watchBrowser(page, site, errors) {
       offlineBoots.delete(page)
     ) {
       console.log('The offline account check could not reach its host')
-      return
-    }
-    if (
-      site.startsWith('https://www.stmharry.io/MilkyHonor/') &&
-      (webkitBlock.test(message) ||
-        (chromiumBlock.test(message) && message.endsWith('The action has been blocked.')))
-    ) {
-      console.log('Self-only script policy blocked the edge analytics tag')
       return
     }
     reported(message)

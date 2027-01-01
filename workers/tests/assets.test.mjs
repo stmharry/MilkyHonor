@@ -26,6 +26,29 @@ test('public documents, privacy and release markers', async () => {
   }
 })
 
+test('Cloudflare Insights uses the existing game connection policy and a restricted privacy policy', async () => {
+  const script = 'https://static.cloudflareinsights.com'
+  function directives(response) {
+    const policy = response.headers.get('Content-Security-Policy')
+    assert.ok(policy)
+    return policy.split(';').map(part => part.trim()).filter(Boolean)
+  }
+
+  for (const path of ['/', '/index.html', '/play.html']) {
+    const game = directives(await get(path, () => new Response('game')))
+    assert.deepEqual(game.filter(rule => /^(script|connect)-src\b/.test(rule)), [
+      `script-src 'self' 'wasm-unsafe-eval' ${script}`,
+      "connect-src 'self' http: https: ws: wss:",
+    ])
+  }
+
+  assert.deepEqual(directives(await get('/privacy')), [
+    "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'",
+    "img-src 'self'", "font-src 'self'", "style-src 'unsafe-inline'",
+    `script-src ${script}`, 'connect-src https://cloudflareinsights.com',
+  ])
+})
+
 test('reject invalid paths, redirects, missing files and writes', async () => {
   for (const path of ['/private.json', '/assets/%2esecret.js', '/assets%2fa.js', '/art/a%5cb.png',
     '/assets/a%252fb.js', '/models/a.glb', '/api/account.json', '/assets/a.map', '/art//a.png']) {

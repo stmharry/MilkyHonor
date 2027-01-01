@@ -9,8 +9,10 @@ export const root = resolve(import.meta.dirname, '..')
 export const project = join(root, 'workers')
 export const account = 'd2e1417019e0884cb2f611132d348c6f'
 export const database = '1be9bde9-a247-4553-90e0-07934d72035f'
-export const domain = 'cf.honor-of-naiwa.stmharry.io'
+export const domain = 'honor-of-naiwa.stmharry.io'
+export const stagingDomain = 'cf.honor-of-naiwa.stmharry.io'
 export const origin = 'https://' + domain
+export const stagingOrigin = 'https://' + stagingDomain
 export const prefix = 'honor-of-naiwa-'
 export const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
 export const version = read(join(root, 'package.json')).version
@@ -89,12 +91,23 @@ export function verifyAssets(directory, revision) {
   requireValue(expected.size === 0, 'Missing staging assets')
   return build
 }
-export async function request(path, options = {}) {
-  const url = new URL(path, origin)
-  requireValue(url.origin === origin, 'Staging origin required')
-  return fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(10000) })
+// Keep all probes on the selected host, including health checks during a slot change.
+export function cfTarget(target = origin) {
+  requireValue(target === origin || target === stagingOrigin, 'Expected production or staging origin')
+  async function request(path, options = {}) {
+    const url = new URL(path, target)
+    requireValue(url.origin === target && !url.username && !url.password, 'Unexpected verification origin')
+    return fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(10000) })
+  }
+  return {
+    domain: new URL(target).hostname,
+    origin: target,
+    request,
+    health: (ready, timeout) => checkHealth(request, ready, timeout),
+  }
 }
-export async function health(ready = () => true, timeout = 0) {
+export const { request, health } = cfTarget()
+async function checkHealth(request, ready = () => true, timeout = 0) {
   const until = Date.now() + timeout
   let reason = 'no response'
   do {
@@ -121,5 +134,5 @@ export async function health(ready = () => true, timeout = 0) {
     if (Date.now() >= until) break
     await delay(timeout > 180000 ? 5000 : 1500)
   } while (true)
-  throw Error('Staging health did not confirm the requested release (' + reason + ')')
+  throw Error('Cloudflare health did not confirm the requested release (' + reason + ')')
 }

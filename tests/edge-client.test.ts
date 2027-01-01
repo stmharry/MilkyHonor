@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test, type TestContext } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
-import { accountHost, projectSite } from '../src/account-types.ts'
+import { accountHost, projectSite, stagingHost } from '../src/account-types.ts'
 import { speechEndpoint } from '../src/broadcast/speech.ts'
 import { AccountAPI } from '../src/meta/account-api.ts'
 import type { Room, RoomEvents } from '../src/net/api.ts'
@@ -15,8 +15,6 @@ import type { PickConfig, Session } from '../src/sim/types.ts'
 import { endpoint, routedSocket } from '../src/ui/lobby/address.ts'
 import { roomOrigin, roomSocket } from '../src/ui/lobby/origin.ts'
 
-const origin = 'https://cf.honor-of-naiwa.stmharry.io'
-const socket = 'wss://cf.honor-of-naiwa.stmharry.io/ws'
 const code = '0123', token = 'ab_-'.repeat(8)
 const pick: PickConfig = { name: 'A', hero: 'frog', team: 0, lane: 'mid', spell: 'flash' }
 const room: Room = {
@@ -79,7 +77,25 @@ function fixture(t: TestContext) {
   return { sockets, events, rooms, sessions, statuses, tick: (ms: number) => t.mock.timers.tick(ms) }
 }
 
-test('staging uses same-origin accounts, discovery, TV and speech, with hints only on the exact socket', async t => {
+function testOnBothHosts(
+  title: string,
+  run: (t: TestContext, origin: string, socket: string) => void | Promise<void>,
+) {
+  for (const origin of [accountHost, stagingHost]) {
+    const host = new URL(origin).host
+    test(`${host} ${title}`, t => run(t, origin, `wss://${host}/ws`))
+  }
+}
+
+test('Pages routes rooms through the official account socket', () => {
+  for (const base of [projectSite, 'https://stmharry.github.io/MilkyHonor/']) {
+    const page = new URL(base + '?server=elsewhere.test&room=0123#auth=secret')
+    assert.equal(roomOrigin(page), accountHost)
+    assert.equal(routedSocket(roomSocket(page), 'queue'), 'wss://honor-of-naiwa.stmharry.io/ws?queue=1')
+  }
+})
+
+testOnBothHosts('adds routing hints only to the exact room socket', async (t, origin, socket) => {
   const { sockets, events, rooms } = fixture(t)
   const page = new URL(origin + '/?room=0123&server=elsewhere.test')
   const api = new AccountAPI(page)
@@ -89,16 +105,20 @@ test('staging uses same-origin accounts, discovery, TV and speech, with hints on
   assert.equal(roomSocket(page), socket)
   assert.equal(endpoint(page, null), socket)
   assert.equal(speechEndpoint(socket), origin + '/tts')
-  assert.equal(roomOrigin(new URL(projectSite)), accountHost)
+  assert.equal(routedSocket(socket), socket)
   assert.throws(() => endpoint(page, socket + '?room=0123'))
-  assert.throws(() => routedSocket(socket, { room: '0123&token=other' }))
+  for (const room of ['', '123', '01234', '0123\n', '0123&token=other', '0123#secret', '12e3'])
+    assert.throws(() => routedSocket(socket, { room }), /Invalid room/)
   const client = new Client(events)
   t.after(() => client.dispose())
-  assert.throws(() => client.connect(socket + '?queue=1'))
+  for (const url of [socket + '?queue=1', socket + '#secret']) {
+    assert.equal(routedSocket(url, 'create'), url)
+    assert.throws(() => client.connect(url))
+  }
   bindRoomAccount(origin, async () => assert.fail('ticket requested for another host'))
   for (const url of [
-    roomSocket(new URL(projectSite)), 'ws://localhost:7865/ws', 'ws://192.168.1.1/ws',
-    'wss://cf.honor-of-naiwa.stmharry.io.example/ws', origin.replace('https:', 'ws:') + '/ws',
+    'ws://localhost:7865/ws', 'ws://192.168.1.1/ws', 'wss://game.test/ws',
+    `wss://${page.host}.example/ws`, origin.replace('https:', 'ws:') + '/ws',
     socket + '/extra', socket.replace('/ws', ':8443/ws'),
   ]) {
     assert.equal(routedSocket(url, 'create'), url)
@@ -116,8 +136,7 @@ test('staging uses same-origin accounts, discovery, TV and speech, with hints on
   }
 })
 
-test('staging create, manual join and reconnect keep identity bound to the unsuffixed socket', async t => {
-  const { sockets, events, rooms, statuses, tick } = fixture(t)
+function bindTestAccount(t: TestContext, origin: string) {
   const api = new AccountAPI(new URL(origin))
   const id = 'a'.repeat(24)
   let issued = 0
@@ -125,12 +144,22 @@ test('staging create, manual join and reconnect keep identity bound to the unsuf
     assert.equal(url, origin + '/auth/room')
     assert.equal(init.method, 'POST')
     assert.equal(init.credentials, 'include')
-    assert.equal(new Headers(init.headers).get('X-Milky-Account'), id)
+    const headers = new Headers(init.headers)
+    assert.equal(headers.get('X-Milky-Account'), id)
+    assert.equal(headers.has('Authorization'), false)
     return Response.json({ ticket: String(++issued).repeat(43) })
   })
   bindRoomAccount(origin, api.roomAccess(id))
+  return () => issued
+}
+
+testOnBothHosts('binds create, join and reconnect tickets to the base socket', async (t, origin, socket) => {
+  const { sockets, events, rooms, statuses, tick } = fixture(t)
+  bindTestAccount(t, origin)
+  const otherHost = origin === accountHost ? stagingHost : accountHost
   assert.equal(externalRoom(socket), false)
   assert.equal(roomTicket(socket + '?create=1'), undefined)
+  assert.equal(roomTicket(roomSocket(new URL(otherHost))), undefined)
   const client = new Client(events)
   t.after(() => client.dispose())
   client.connect(socket, 'create')
@@ -162,10 +191,9 @@ test('staging create, manual join and reconnect keep identity bound to the unsuf
 })
 
 for (const command of [join, { ...join, type: 'queue:party', code: '9876' }, { type: 'queue:resume' }] as const) {
-  test(`staging ${command.type} transfers once, retries directly and adopts only the fresh room`, async t => {
+  testOnBothHosts(`${command.type} transfers once and retries the room directly`, async (t, origin, socket) => {
     const { sockets, events, rooms, sessions, statuses, tick } = fixture(t)
-    let issued = 0
-    bindRoomAccount(origin, async () => String(++issued).repeat(43))
+    const issued = bindTestAccount(t, origin)
     let adopted = 0
     const client = new Client({
       status(state) { if (state === 'open') client.queue(command) },
@@ -184,7 +212,7 @@ for (const command of [join, { ...join, type: 'queue:party', code: '9876' }, { t
     queue.open()
     const offer = { type: 'room', room: matched, key: 'me' } as const
     queue.receive(offer)
-    assert.equal(issued, 1)
+    assert.equal(issued(), 1)
     const late = queue.onmessage!
     queue.receive({ ...offer, token })
     assert.equal(queue.readyState, 3)
@@ -236,7 +264,7 @@ for (const command of [join, { ...join, type: 'queue:party', code: '9876' }, { t
     assert.equal(sessions.length, 1)
     assert.equal(adopted, 1)
     assert.deepEqual(statuses, ['open', 'retrying', 'open'])
-    assert.equal(issued, command.type === 'queue:resume' ? 4 : 3)
+    assert.equal(issued(), command.type === 'queue:resume' ? 4 : 3)
     for (const [i, ws] of sockets.entries()) {
       assert.equal(ws.url, socket + (i ? '?room=0123' : '?queue=1'))
       assert.deepEqual(ws.protocols, ['milky', 'mh.' + String(i + 1).repeat(43)])
@@ -244,7 +272,7 @@ for (const command of [join, { ...join, type: 'queue:party', code: '9876' }, { t
   })
 }
 
-test('guest ARAM matchmaking recovers a stalled direct upgrade and hands the live draft to the lobby', t => {
+testOnBothHosts('guest ARAM retries a stalled upgrade and adopts the live draft', (t, origin, socket) => {
   const { sockets, events, rooms, tick } = fixture(t)
   const require = createRequire(import.meta.url)
   require.extensions['.css'] = () => {}
@@ -289,7 +317,7 @@ test('guest ARAM matchmaking recovers a stalled direct upgrade and hands the liv
   assert.ok(sockets.every(ws => !ws.protocols))
 })
 
-test('a malformed queue seat or cancellation while issuing the direct ticket cannot open a room', async t => {
+testOnBothHosts('rejects a malformed seat or cancelled ticket during handoff', async (t, origin, socket) => {
   const { sockets, events, rooms, tick } = fixture(t)
   const client = new Client(events)
   t.after(() => client.dispose())
@@ -310,7 +338,7 @@ test('a malformed queue seat or cancellation while issuing the direct ticket can
   assert.equal(sockets.length, 2)
 })
 
-test('TV opens each new pin and retry directly, and returns to the unhinted auto-follow relay', t => {
+testOnBothHosts('TV routes pins and retries directly and omits hints for auto-follow', (t, origin, socket) => {
   const { sockets, tick } = fixture(t)
   bindRoomAccount(origin, async () => assert.fail('TV requested a player ticket'))
   const seen: string[] = []

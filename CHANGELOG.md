@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.23.1 · 2027-01-01
+
+- 正式站與測試站共用 Cloudflare 登入和房間路由設定。遊戲與隱私權頁面允許載入 Cloudflare 網頁分析。
+- Prepared sign-in and room routing for both Cloudflare hosts. The game and privacy pages now allow Cloudflare Web Analytics.
+- 正式站与测试站共用 Cloudflare 登录和房间路由设置。游戏与隐私页面允许加载 Cloudflare 网页分析。
+
 ## 2.23.0 · 2026-12-31
 
 - Cloudflare 測試站開放單挑、經典與大亂鬥，支援斷線重連及延遲觀戰。房間更新時，進行中的對戰留在原伺服器。

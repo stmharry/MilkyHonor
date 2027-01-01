@@ -1,5 +1,5 @@
 import { isCareer, isMasteryReceipt, type MissionId } from '../career.ts'
-import { accountHost, projectSite, stagingHost, validUser, type AccountUser } from '../account-types.ts'
+import { accountHost, accountOrigins, projectSite, validUser, type AccountUser } from '../account-types.ts'
 import { parseHandle, type HandleAvailability, type HandleClaim } from '../handle.ts'
 import type { Claim, Ladder, LadderRow, RankedStatus } from '../progression.ts'
 import { copyLook, validLook } from '../sim/looks.ts'
@@ -312,8 +312,8 @@ export class AccountAPI {
   }
 
   roomAccess(id: string) {
-    // Each staging upgrade needs its own ticket, including the hop from queue to room.
-    if (!this.cross && !this.bearer && this.origin !== stagingHost) return
+    // Each routed upgrade needs its own ticket, including the hop from queue to room.
+    if (!this.cross && !this.bearer && !accountOrigins.includes(this.origin)) return
     return async () => {
       const { payload } = await this.request('/auth/room', 'POST', undefined, id)
       if (typeof payload.ticket !== 'string') throw error(422)
