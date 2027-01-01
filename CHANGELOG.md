@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.24.1 · 2027-01-01
+
+- 自訂房與配對房共用每個網路三間房的上限。同一網路的隊友參加同一場配對只算一間。房間查驗登入狀態時若遇到暫時性錯誤，會在下次例行檢查時再試。
+- Custom and matchmade rooms now share a three-room limit per network. Players on the same network count once per match. Rooms retry temporary sign-in check failures at the next scheduled check.
+- 自定义房与匹配房共用每个网络三间房的上限。同一网络的队友参加同一场匹配只算一间。房间查验登录状态时若遇到临时错误，会在下次例行检查时重试。
+
 ## 2.24.0 · 2027-01-01
 
 - 同一個 Wi-Fi 下的玩家各自計算帳號請求次數。配對優先在多數玩家所在的區域開房，結算失敗也能逐人重試。

@@ -14,7 +14,7 @@ COPY --from=builder /app/package.json ./
 COPY --from=builder /app/dist/ ./dist/
 COPY --from=builder /app/dist-server/ ./dist-server/
 EXPOSE 7865
-# A fresh Fly volume hides the image directory. Restrict only the mount
+# A volume mounted at /data hides the image directory. Restrict only the mount
 # root and drop all supplementary groups and capabilities before running Node.
 ENTRYPOINT ["sh", "-ec", "umask 077; test -d /data && test ! -L /data || exit 1; if [ \"$(id -u)\" = 0 ]; then chown node:node /data; chmod 0700 /data; exec setpriv --reuid=node --regid=node --clear-groups --bounding-set=-all --inh-caps=-all --ambient-caps=-all --no-new-privs \"$@\"; fi; exec \"$@\"", "--"]
 CMD ["node", "dist-server/server.mjs"]
