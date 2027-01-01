@@ -1,5 +1,11 @@
 # 奶蛙榮耀 · Releases
 
+## 2.24.0 · 2027-01-01
+
+- 同一個 Wi-Fi 下的玩家各自計算帳號請求次數。配對優先在多數玩家所在的區域開房，結算失敗也能逐人重試。
+- Players on shared Wi-Fi now have separate account limits. Matchmaking favors the region most players share, and a failed reward can retry independently.
+- 同一个 Wi-Fi 下的玩家各自计算账号请求次数。匹配优先在多数玩家所在的区域开房，结算失败也能逐人重试。
+
 ## 2.23.1 · 2027-01-01
 
 - 正式站與測試站共用 Cloudflare 登入和房間路由設定。遊戲與隱私權頁面允許載入 Cloudflare 網頁分析。
