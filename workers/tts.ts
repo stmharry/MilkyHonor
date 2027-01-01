@@ -1,7 +1,8 @@
+import { createHash, createHmac } from 'node:crypto'
 import { liveGrant, liveSession, protocol } from '../server/live-session.ts'
 import { RequestLimits } from '../server/limits.ts'
 import { maxSpeechBytes } from '../src/broadcast/voice-line.ts'
-import { readLine, workerSpeech } from './speech.ts'
+import { postBudget, readLine, workerSpeech } from './speech.ts'
 import {
   call,
   close,
@@ -18,7 +19,14 @@ interface Env extends RoomServices {
   LOBBY: Fetcher
   BUCKET: R2Bucket
   FISH_AUDIO_API_KEY?: string
+  AUTH_SESSION_SECRET?: string
   SPEECH: RateLimit
+}
+
+function speechClient(env: Env, network: string) {
+  const secret = env.AUTH_SESSION_SECRET?.trim() || env.FISH_AUDIO_API_KEY?.trim()
+  const digest = secret ? createHmac('sha256', secret) : createHash('sha256')
+  return digest.update('milky-honor:speech-client:v1\0').update(network).digest('hex')
 }
 
 async function lineFrom(request: Request) {
@@ -52,7 +60,7 @@ async function lineFrom(request: Request) {
   }
 }
 
-export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext, ip: string) {
+export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext, ip: string, network: string) {
   const streaming = new URL(req.url).pathname === '/tts/live'
   const origin = req.headers.get('Origin')
   if (!origin) return deny()
@@ -84,15 +92,20 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
     return response.status === 204
   }
   if (!(await authorized())) return deny()
-  if (!(await env.SPEECH.limit({ key: ip })).success) return deny(429)
-  const speech = workerSpeech(env, ctx)
+  if (!(await env.SPEECH.limit({ key: network })).success) return deny(429)
+  const client = speechClient(env, network)
+  const speech = workerSpeech(env, ctx, client)
   if (!streaming) {
     if (req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return deny(415)
     const line = await lineFrom(req)
     if (typeof line === 'number') return deny(line)
     if (!(await authorized())) return deny()
     try {
-      const clip = await speech.say(line, req.headers.get('X-TTS-Fallback') === 'edge')
+      const edgeOnly = req.headers.get('X-TTS-Fallback') === 'edge'
+      const job = speech.say(line, edgeOnly)
+      // Keep a paid request and its cache write alive if the viewer leaves.
+      if (!edgeOnly && env.FISH_AUDIO_API_KEY) ctx.waitUntil(job.catch(() => {}))
+      const clip = await job
       return new Response(new Uint8Array(clip.bytes), {
         headers: {
           'Content-Type': 'audio/mpeg',
@@ -106,16 +119,40 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
     }
   }
 
-  const [client, ws] = Object.values(new WebSocketPair())
-  ws.accept()
+  const id = crypto.randomUUID()
+  const permit = (op: 'acquire' | 'renew' | 'release') =>
+    postBudget(env.LOBBY, '/budget/permit', { client, id, op }, AbortSignal.timeout(10_000))
+  if ((await permit('acquire')) !== true) return deny(429)
+  let ws: WebSocket
+  let response: Response
+  try {
+    const pair = new WebSocketPair()
+    ws = pair[1]
+    ws.accept()
+    response = upgrade(pair[0], protocol)
+  } catch {
+    ctx.waitUntil(permit('release'))
+    return deny(503)
+  }
   const requests = new RequestLimits(12, 1.2)
   let active = true
   let timer: ReturnType<typeof setTimeout>
-  function renew() {
+  function resetIdle() {
     clearTimeout(timer)
-    timer = setTimeout(() => close(ws), 120_000)
+    timer = setTimeout(() => stop(1000), 120_000)
   }
-  renew()
+  // Renew independently of activity. Leave ample headroom under the 150 s
+  // durable expiry even if a binding stalls or fails to honor cancellation.
+  async function refreshPermit() {
+    refresh = setTimeout(() => stop(4002), 30_000)
+    const renewed = await permit('renew')
+    clearTimeout(refresh)
+    if (!active) return
+    if (renewed !== true) return stop(4002)
+    refresh = setTimeout(refreshPermit, 60_000)
+  }
+  let refresh = setTimeout(refreshPermit, 60_000)
+  resetIdle()
   const session = liveSession(
     {
       get readyState() {
@@ -125,13 +162,13 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
         return ws.bufferedAmount || 0
       },
       send: (bytes) => ws.send(bytes),
-      drop: () => close(ws, 4002),
+      drop: () => stop(4002),
     },
     ip,
     speech,
     () => active,
-    () => !!requests.check(ip),
-    renew,
+    () => !!requests.check(network),
+    resetIdle,
     (key, _, listener, lang) => {
       let disposed = false
       let upstream: WebSocket | undefined
@@ -181,13 +218,17 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
         pending--
       })
   })
-  const stop = () => {
+  function stop(code?: number) {
+    if (!active) return
     active = false
     clearTimeout(timer)
+    clearTimeout(refresh)
+    ctx.waitUntil(permit('release'))
     session.stop()
     speech.closeIdle()
+    if (code) close(ws, code)
   }
-  ws.addEventListener('close', stop)
-  ws.addEventListener('error', stop)
-  return upgrade(client, protocol)
+  ws.addEventListener('close', () => stop())
+  ws.addEventListener('error', () => stop(4002))
+  return response
 }

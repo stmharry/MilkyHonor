@@ -10,7 +10,7 @@ import {
   type VoiceClause,
 } from '../src/broadcast/voice-line.ts'
 import type { FightInput } from './fight-input.ts'
-import type { FishAudio } from './fish-core.ts'
+import { SpeechTimeout, type FishAudio } from './fish-core.ts'
 import { FishBudgetExceeded } from './fish-budget.ts'
 import { LiveTake, opusKey, replay, validTake, type Listener } from './live-take.ts'
 import type { ClipStorage } from './clip-storage.ts'
@@ -93,7 +93,7 @@ export function validMp3(bytes: Buffer) {
   return true
 }
 
-export class SpeechTimeout extends Error {}
+export { SpeechTimeout }
 
 // Only use the ordinary HTTP Fish path if no live request was dispatched.
 // An ambiguous failure after dispatch must never buy the same text again.
@@ -109,8 +109,9 @@ async function bounded<T>(ms: number, run: (signal: AbortSignal) => Promise<T>):
   try {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(new SpeechTimeout('Speech timed out'))
-        abort.abort()
+        const error = new SpeechTimeout('Speech timed out')
+        reject(error)
+        abort.abort(error)
       }, ms)
     })
     return await Promise.race([run(abort.signal), timeout])

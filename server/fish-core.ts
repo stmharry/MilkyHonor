@@ -24,8 +24,10 @@ import { fishText } from './fish-text.ts'
 const endpoint = 'https://api.fish.audio/v1/tts'
 const maxBytes = 512 * 1024
 const blockedMs = 5 * 60_000
+const blocked = (status: number) => status === 401 || status === 402 || status === 403
 
 export { FishResponseError }
+export class SpeechTimeout extends Error {}
 
 function fishIdentity(model: string, ref?: string) {
   return 'fish:' + model + ':' + (ref?.toLowerCase() ?? '')
@@ -156,6 +158,8 @@ export async function readFishAudio(response: Response, signal: AbortSignal) {
 
 export interface SpeechBudget {
   charge(spoken: string, slots: number, signal: AbortSignal): void | Promise<void>
+  available?(signal: AbortSignal): Promise<boolean>
+  outcome?(kind: 'blocked' | 'transient' | 'success', startedAt: number): void
 }
 
 // Keep credentials out of enumerable state, cache keys, errors and client headers.
@@ -286,12 +290,27 @@ export class FishAudio {
     return result
   }
 
-  // Timed-out requests and transport failures are handled by the caller.
-  // Authentication and quota failures put the entire account on cooldown.
-  #checkStatus(status: number) {
-    if ([401, 402, 403].includes(status)) {
-      this.retryAt = performance.now() + blockedMs
-      this.closeIdle()
+  // One outcome per provider attempt, including a refused live handshake.
+  // Cancellations and local denials say nothing about provider health.
+  #attempt(signal: AbortSignal, waitingForBudget?: () => boolean) {
+    const startedAt = Date.now()
+    const timeout = () => {
+      if (signal.reason instanceof SpeechTimeout && !waitingForBudget?.())
+        this.#budget.outcome?.('transient', startedAt)
+    }
+    if (this.#budget.outcome) signal.addEventListener('abort', timeout, { once: true })
+    return (result: 'success' | 'failure', error?: unknown) => {
+      signal.removeEventListener('abort', timeout)
+      if (signal.aborted || error instanceof FishBudgetExceeded) return
+      if (result === 'success') {
+        // An older in-flight success must not clear an auth cooldown.
+        this.failures = 0
+        this.#budget.outcome?.('success', startedAt)
+      } else if (error instanceof FishResponseError && blocked(error.status)) {
+        this.retryAt = performance.now() + blockedMs
+        this.closeIdle()
+        this.#budget.outcome?.('blocked', startedAt)
+      } else this.#budget.outcome?.('transient', startedAt)
     }
   }
 
@@ -315,19 +334,24 @@ export class FishAudio {
       format: 'mp3',
       latency,
     })
-    const response = await this.send(endpoint, {
-      method: 'POST',
-      signal,
-      redirect: 'error',
-      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', model },
-      body,
-    })
-    signal.throwIfAborted()
-    this.#checkStatus(response.status)
-    const bytes = await readFishAudio(response, signal)
-    if (!bytes) throw new FishResponseError(response.status)
-    // A successful in-flight call must not clear another request's auth cooldown.
-    this.failures = 0
+    const finish = this.#attempt(signal)
+    let bytes
+    try {
+      const response = await this.send(endpoint, {
+        method: 'POST',
+        signal,
+        redirect: 'error',
+        headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', model },
+        body,
+      })
+      signal.throwIfAborted()
+      bytes = await readFishAudio(response, signal)
+      if (!bytes) throw new FishResponseError(response.status)
+    } catch (error) {
+      finish('failure', error)
+      throw error
+    }
+    finish('success')
     return { voice: voiceLabel(fishIdentity(model, settings.reference_id)), bytes }
   }
 
@@ -341,39 +365,55 @@ export class FishAudio {
     clauses?: readonly VoiceClause[],
     steering?: { feed: FishFeed; cue?: DeliveryCue },
   ): Promise<void> {
+    let finish
     try {
       signal.throwIfAborted()
       if (!this.supportsLive || !this.#connect) throw Error()
       if (steering && clauses !== undefined) throw Error()
+      // A handshake can fail before the first paid clause. Check shared
+      // cooldown here as well as in the atomic charge before each send.
+      if (this.#budget.available && !(await this.#budget.available(signal)))
+        throw new FishBudgetExceeded('budget-burst')
+      signal.throwIfAborted()
       const { apiKey, model } = this.#config
       const opening: VoiceClause = { text, mood }
       if (steering?.cue !== undefined) opening.cue = steering.cue
+      // After the handshake a timeout can also mean that the private
+      // budget service stalled. Only count time spent waiting for Fish.
+      let charging = false
+      const authorize = (text: string | Promise<string>) => {
+        if (typeof text === 'string') return text
+        charging = true
+        return text.finally(() => {
+          charging = false
+        })
+      }
+      finish = this.#attempt(signal, () => charging)
       await streamFish(
         this.#connect,
         { Authorization: 'Bearer ' + apiKey, model },
         this.#settings(lang, text, mood, speaker),
         (active) =>
-          steering
-            ? this.#dispatchClause(active, opening)
-            : this.#dispatch(active, lang, text, mood, clauses),
+          authorize(
+            steering
+              ? this.#dispatchClause(active, opening)
+              : this.#dispatch(active, lang, text, mood, clauses),
+          ),
         signal,
         emit,
         this.#sessions,
         steering && {
           feed: steering.feed,
-          dispatch: (clause, active) => this.#dispatchClause(active, clause),
+          dispatch: (clause, active) => authorize(this.#dispatchClause(active, clause)),
         },
       )
-      this.failures = 0
     } catch (error) {
+      finish?.('failure', error)
       if (signal.aborted) throw new DOMException('Speech cancelled', 'AbortError')
-      if (error instanceof FishResponseError) {
-        this.#checkStatus(error.status)
-        throw error
-      }
-      if (error instanceof FishBudgetExceeded) throw error
+      if (error instanceof FishResponseError || error instanceof FishBudgetExceeded) throw error
       throw Error('Speech unavailable')
     }
+    finish('success')
   }
 
   unavailable() {
