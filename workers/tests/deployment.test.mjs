@@ -56,7 +56,7 @@ function fixture(target = '--all', stale) {
   const next = { version, revision: config.revision, protocol: VERSION }
   const h = {
     edge: { ...old },
-    lobby: { ...old, active: 'b', allocations: { a: 0, b: 7 } },
+    lobby: { ...old, budgetRevision: old.revision, active: 'b', allocations: { a: 0, b: 7 } },
     rooms: { a: { ...old }, b: { ...old } },
     buildFingerprint: 'old-assets',
   }
@@ -80,6 +80,7 @@ function fixture(target = '--all', stale) {
       if (unit === stale) return
       Object.assign(unit === 'rooms-a' ? h.rooms.a : h[unit], next)
       if (unit === 'lobby' && stale !== 'budget') h.lobby.budgetRevision = config.revision
+      if (unit === 'lobby' && stale !== 'queue') h.lobby.queueRevision = config.revision
       if (unit === 'edge') h.buildFingerprint = config.fingerprint
     },
     flip(active, spare) {
@@ -133,10 +134,10 @@ test('either standby occupancy signal stops the entire rollout before any upload
 })
 
 test('failed verification never proceeds to the next service or flips the allocation fence', async () => {
-  for (const unit of ['rooms-a', 'lobby', 'budget', 'edge']) {
+  for (const unit of ['rooms-a', 'lobby', 'budget', 'queue', 'edge']) {
     const { h, steps, run } = fixture('--all', unit)
     await assert.rejects(run(), /health/)
-    assert.equal(steps.at(-1), unit === 'budget' ? 'lobby' : unit)
+    assert.equal(steps.at(-1), unit === 'budget' || unit === 'queue' ? 'lobby' : unit)
     assert.equal(h.lobby.active, 'b')
   }
 })
@@ -151,6 +152,27 @@ test('an edge-only update must match the active protocol, regardless of the stan
   await run()
   assert.deepEqual(steps, ['edge', 'verified'])
   const rooms = fixture('--rooms')
+  rooms.h.lobby.queueRevision = rooms.h.lobby.revision
   await rooms.run()
   assert.deepEqual(rooms.steps, ['rooms-a', 'verified', 'verified', 'flip', 'verified'])
+})
+
+test('queue drift after edge publication blocks the final allocation switch', async () => {
+  const { h, ops, steps, run } = fixture()
+  const upload = ops.upload
+  ops.upload = (unit) => {
+    upload(unit)
+    if (unit === 'edge') h.lobby.queueRevision = 'old'
+  }
+  await assert.rejects(run(), /health/)
+  assert.ok(!steps.includes('flip'))
+})
+
+test('rooms-only cutover requires both dependencies of the existing lobby', async () => {
+  for (const queueRevision of [undefined, 'new']) {
+    const { h, steps, run } = fixture('--rooms')
+    h.lobby.queueRevision = queueRevision
+    await assert.rejects(run(), /health/)
+    assert.ok(!steps.includes('flip'))
+  }
 })

@@ -13,6 +13,7 @@ test('assembled Workers run three modes with fog, reconnection, delayed TV and a
   assert.equal(first.lobby.active, 'a')
   assert.ok(first.lobby.budgetRevision)
   assert.equal(first.lobby.budgetRevision, first.lobby.revision)
+  assert.equal(first.lobby.queueRevision, first.lobby.revision)
   assert.equal(first.rooms.a.slot, 'a')
   assert.equal(first.rooms.b.slot, 'b')
   let original

@@ -6,7 +6,6 @@ import {
   type RoomInvite,
   type SocialError,
 } from '../src/social.ts'
-import type { Queue } from './queue.ts'
 import type { Peer } from './rooms.ts'
 
 const leaseMs = 25_000
@@ -36,7 +35,7 @@ export class LivePresence {
 
   constructor(
     private rooms: PresenceRooms,
-    private queue: Queue,
+    private queue: PresenceRooms,
     private now = Date.now,
   ) {}
 

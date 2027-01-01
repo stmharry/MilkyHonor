@@ -2,8 +2,11 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { encodeCommand } from '../../src/net/protocol.ts'
+import { Queue } from '../../server/queue.ts'
+import { D1Accounts } from '../accounts.ts'
+import { pick } from './support.mjs'
 import { Directory } from '../directory.ts'
-import { readState } from '../state.ts'
+import { putState, readState } from '../state.ts'
 import { heartbeat, noContent, privateRequest } from '../transport.ts'
 
 // Keep the real object methods and serialized attachments. The clock and
@@ -16,7 +19,7 @@ const hooks = registerHooks({
     return { url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true }
   },
 })
-const { LobbyDO } = await import('../lobby.ts')
+const { LobbyDO, QueueDO } = await import('../lobby.ts')
 const { RoomDO, default: room } = await import('../room.ts')
 hooks.deregister()
 
@@ -88,7 +91,7 @@ test('idle guest cleanup ignores pings but keeps active queues, watches, transfe
       },
     },
   })
-  lobby.online.queue.linked = (p) => p.id === 'queue'
+  lobby.queue.linked = (p) => p.id === 'queue'
   lobby.transferring.add(lobby.peers.get(moving))
   await lobby.webSocketMessage(guest, encodeCommand({ type: 'ping', nonce: 1 }))
   await lobby.alarm()
@@ -100,7 +103,7 @@ test('idle guest cleanup ignores pings but keeps active queues, watches, transfe
   for (const peer of [legacy, watching, waiting, moving, member]) assert.equal(peer.readyState, 1)
   assert.equal(ctx.alarms.at(-1), now + heartbeat)
   assert.deepEqual(faults, [{ event: 'lobby.sessions' }, { event: 'lobby.sessions' }])
-  assert.equal(ctx.writes.filter((k) => k === 'queue').length, 1)
+  assert.equal(ctx.writes.filter((k) => k === 'queue' || k === 'routing').length, 0)
 })
 
 test('room alarms redact D1 failures and retry session revocation on the next heartbeat', async (t) => {
@@ -149,13 +152,13 @@ test('social polls persist only changed invitations, never the heartbeat leases'
   await poll()
   assert.deepEqual(ctx.writes, [])
   const pending = [['inv', { from: 'alice', to: 'bob', key: '1234', expires: Date.now() + 10_000 }]]
-  lobby.online.presence.importState({ version: 1, leases: [], pending })
+  lobby.presence.importState({ version: 1, leases: [], pending })
   await poll()
   assert.deepEqual(readState(ctx.storage, 'presence'), { version: 1, leases: [], pending })
   const before = ctx.writes.length
   await poll()
   assert.equal(ctx.writes.length, before)
-  lobby.online.presence.importState({ version: 1, leases: [], pending: [] })
+  lobby.presence.importState({ version: 1, leases: [], pending: [] })
   await poll()
   assert.equal(readState(ctx.storage, 'presence'), undefined)
   assert.equal(ctx.storage.kv.size, 0)
@@ -204,7 +207,8 @@ test('queue launch keeps owner networks private and uses the majority region for
   }
   const lobby = new LobbyDO(ctx, env)
   lobby.directory.notice = async () => {}
-  const code = lobby.launch({ players: [...lobby.peers.values()].map((peer) => ({ peer })), tickets: [], mode: 'aram' })
+  const peers = new Map([...lobby.peers.values()].map((p) => [p.id, p]))
+  const code = lobby.launch({ players: [...peers.keys()].map((peer) => ({ peer })), parties: [], mode: 'aram' }, 'global', peers)
   await ctx.flush()
   const route = lobby.directory.lookup(code)
   assert.deepEqual(ctx.storage.kv.get('room:' + code).owners, ['192.0.2.1', '2001:db8::/64'])
@@ -264,4 +268,175 @@ test('a match with no connections re-arms its heartbeat and a retired generation
   await new RoomDO(ctx, { SLOT: 'a' }).alarm()
   assert.equal(ctx.storage.kv.size, 0)
   assert.equal(ctx.writes.filter((key) => key === 'deleteAll').length, 1)
+})
+
+const party = { type: 'queue:party', mode: 'aram', primary: 'mid', secondary: 'fill', allowBots: true, pick }
+function queued(id, region, props) {
+  const ws = socket(id, { locationHint: region, origin: 'https://example.test', ...props })
+  ws.replies = []
+  ws.send = (data) => ws.replies.push(JSON.parse(data))
+  return ws
+}
+
+function matchmaker(sockets, mode) {
+  const ctx = context(sockets)
+  const steps = []
+  const shards = new Map()
+  const network = {
+    drop: 0,
+    getByName(...args) {
+      const [name] = args
+      if (!shards.has(name)) shards.set(name, context())
+      const doCtx = shards.get(name)
+      return {
+        async step(request) {
+          steps.push({ args, request: structuredClone(request) })
+          const result = new QueueDO(doCtx, {}).step(structuredClone(request))
+          if (network.drop > 0) {
+            network.drop--
+            throw Error('dropped response')
+          }
+          return result
+        },
+      }
+    },
+  }
+  ctx.exports = { QueueDO: network }
+  const open = () => new LobbyDO(ctx, { QUEUE_MODE: mode })
+  return { ctx, open, network, steps }
+}
+
+test('regional parties pin a second region, exclude duplicate guests and survive hibernation without polling', async (t) => {
+  t.mock.method(Date, 'now', () => 10_000)
+  const leader = queued('leader', 'weur', { fishAllowed: true, owned: ['secret'] })
+  const member = queued('joiner', 'apac')
+  const other = queued('other', 'wnam')
+  const { ctx, open, network, steps } = matchmaker([leader, member, other], 'regional')
+  let lobby = open()
+  const send = (ws, packet) => lobby.webSocketMessage(ws, encodeCommand(packet))
+  network.drop = 1
+  const guestKey = 'a'.repeat(32)
+  await send(leader, { ...party, guestKey })
+  assert.deepEqual(steps[0], steps[1])
+  assert.deepEqual(steps[0].args, ['weur', { locationHint: 'weur' }])
+  assert.equal(leader.replies.length, 1)
+  const code = leader.replies[0].code
+  const invite = lobby.queue.invitation(lobby.peers.get(leader))
+  assert.equal(invite.destination.code, code)
+  await send(other, { ...party, guestKey })
+  assert.equal(other.replies.at(-1).reason, 'busy')
+  await send(other, party)
+  assert.deepEqual(steps.at(-1).args, ['wnam', { locationHint: 'wnam' }])
+  assert.deepEqual(steps.at(-1).request.blockedCodes, [code])
+  await send(member, { ...party, code })
+  assert.equal(steps.at(-1).args[0], 'weur')
+  assert.equal(member.replies.at(-1).members.length, 2)
+  assert.ok(!/(fishAllowed|locationHint|2001:db8|example\.test|secret|sessionKey|owned)/.test(JSON.stringify(steps.map(s => s.request))))
+  const count = steps.length
+  lobby = open()
+  await ctx.flush()
+  assert.deepEqual(lobby.queue.invitation(lobby.peers.get(leader)), invite)
+  await lobby.alarm()
+  assert.deepEqual((await lobby.queue.status()).queues, { ranked: 0, aram: 0 })
+  assert.equal(steps.length, count)
+  await send(leader, { type: 'queue:start' })
+  assert.equal((await lobby.queue.status()).queues.aram, 2)
+  await send(member, { type: 'queue:cancel' })
+  assert.equal(steps.at(-1).args[0], 'weur')
+  assert.equal((await lobby.queue.status()).queues.aram, 1)
+})
+
+test('the legacy QueueState migrates once and a lost adoption reply replays after restart', async (t) => {
+  t.mock.method(Date, 'now', () => 10_000)
+  t.mock.method(console, 'error', () => {})
+  const leader = queued('leader', 'me')
+  const legacyPeer = { send() {}, close() {}, buffered: () => 0 }
+  const queue = new Queue({ launch: () => false, epoch: Date.now })
+  queue.handle(legacyPeer, party, Date.now())
+  const invite = queue.invitation(legacyPeer)
+  const { ctx, open, network, steps } = matchmaker([leader])
+  putState(ctx.storage, 'queue', queue.exportState(() => 'leader'))
+  network.drop = 2
+  open()
+  await ctx.flush()
+  const saved = readState(ctx.storage, 'routing')
+  assert.equal(saved.pending.request.action.type, 'adopt')
+  const restored = open()
+  await ctx.flush()
+  assert.equal(steps.length, 3)
+  for (const { args, request } of steps) {
+    assert.deepEqual(args, ['global'])
+    assert.equal(request.id, steps[0].request.id)
+  }
+  assert.equal(readState(ctx.storage, 'routing').pending, undefined)
+  assert.equal(readState(ctx.storage, 'queue'), undefined)
+  assert.deepEqual(restored.queue.invitation(restored.peers.get(leader)), invite)
+  open()
+  await ctx.flush()
+  assert.equal(steps.length, 3)
+})
+
+test('cancelling ranked admission while a profile is loading cannot enqueue a ghost seat', async (t) => {
+  const profile = Promise.withResolvers()
+  t.mock.method(D1Accounts.prototype, 'read', () => profile.promise)
+  const leader = queued('owner', 'oc', { accountId: 'd'.repeat(24), expires: Date.now() + 60_000 })
+  const { open, steps } = matchmaker([leader])
+  const lobby = open()
+  const pending = lobby.webSocketMessage(leader, encodeCommand({ ...party, mode: 'ranked' }))
+  await lobby.webSocketMessage(leader, encodeCommand({ type: 'queue:cancel' }))
+  profile.resolve({})
+  await pending
+  assert.deepEqual(leader.replies, [{ type: 'queue:cancelled' }])
+  assert.equal(steps.length, 0)
+  assert.ok(!lobby.queue.linked(lobby.peers.get(leader)))
+})
+
+test('a keyless guest retains the first refusal across unrelated shard operations', async (t) => {
+  let now = 10000
+  t.mock.method(Date, 'now', () => now)
+  const guest = queued('guest', 'enam')
+  const other = queued('other', 'enam')
+  const { open, steps } = matchmaker([guest, other])
+  const lobby = open()
+  const send = (ws, packet) => lobby.webSocketMessage(ws, encodeCommand(packet))
+  async function decline() {
+    await send(guest, { ...party, type: 'queue:join' })
+    now += 15000
+    await lobby.alarm()
+    const found = guest.replies.at(-1)
+    assert.equal(found.type, 'queue:found')
+    await send(guest, { type: 'queue:ready', matchId: found.matchId, accept: false })
+    return guest.replies.at(-1).reason
+  }
+  assert.equal(await decline(), 'declined')
+  await send(other, party)
+  assert.equal(other.replies.at(-1).type, 'queue:party')
+  assert.equal(await decline(), 'cooldown')
+  assert.ok(steps.every(step => step.args.length === 1 && step.args[0] === 'global'))
+})
+
+test('a guest changing regions cannot reset two ready-check refusals', async (t) => {
+  let now = 10000
+  t.mock.method(Date, 'now', () => now)
+  const a = queued('a', 'wnam')
+  const b = queued('b', 'apac')
+  const { open, steps } = matchmaker([a, b], 'regional')
+  const lobby = open()
+  const join = { ...party, type: 'queue:join', guestKey: 'e'.repeat(32) }
+  const send = (ws, packet) => lobby.webSocketMessage(ws, encodeCommand(packet))
+  for (const peer of [a, b]) {
+    await send(peer, join)
+    now += 15000
+    await lobby.alarm()
+    const found = peer.replies.at(-1)
+    assert.equal(found.type, 'queue:found')
+    await send(peer, { type: 'queue:ready', matchId: found.matchId, accept: false })
+    assert.equal(peer.replies.at(-1).reason, peer === a ? 'declined' : 'cooldown')
+  }
+  assert.equal(steps.at(-1).args[0], 'apac')
+  await send(a, join)
+  assert.deepEqual(a.replies.at(-1), { type: 'queue:error', reason: 'cooldown', retryMs: 20000 })
+  now += 20000
+  await send(a, join)
+  assert.equal(a.replies.at(-1).type, 'queue:status')
 })

@@ -1,7 +1,7 @@
 import { capacity } from './capacity.ts'
 import { generateRoomCode } from '../server/room-code.ts'
 import { validCode } from '../src/net/wire.ts'
-import type { Online } from '../server/online.ts'
+import type { LivePresence } from '../server/presence.ts'
 import type { Peer } from '../server/rooms.ts'
 import type { Destination, Presence } from '../src/social.ts'
 import { D1Accounts } from './accounts.ts'
@@ -38,7 +38,7 @@ export class Directory {
   private readonly creating = new Map<string, string[]>()
   private readonly views = new Map<Peer, Projection>()
   private readonly members = new Map<string, Peer[]>()
-  private online!: Online
+  private live!: LivePresence
 
   constructor(
     private ctx: DurableObjectState,
@@ -52,8 +52,8 @@ export class Directory {
     }
   }
 
-  connect(online: Online) {
-    this.online = online
+  connect(live: LivePresence) {
+    this.live = live
     for (const entry of this.rooms.values()) this.project(entry)
   }
 
@@ -68,7 +68,7 @@ export class Directory {
       const view: Projection = { phase }
       if (seat.invite) view.invite = { key: seat.invite, destination: { kind: 'room', mode, code } }
       this.views.set(peer, view)
-      this.online.presence.connect(peer)
+      this.live.connect(peer)
       peers.push(peer)
     }
     this.members.set(code, peers)
@@ -77,7 +77,7 @@ export class Directory {
   private forget(code: string) {
     for (const peer of this.members.get(code) ?? []) {
       this.views.delete(peer)
-      this.online.presence.disconnect(peer)
+      this.live.disconnect(peer)
     }
     this.members.delete(code)
   }

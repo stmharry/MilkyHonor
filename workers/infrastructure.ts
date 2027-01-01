@@ -39,6 +39,7 @@ export function lobby(bootstrap = false) {
     entrypoint: './lobby.ts',
     exports: {
       LobbyDO: exports.durableObject({ storage: 'sqlite' }),
+      QueueDO: exports.durableObject({ storage: 'sqlite' }),
       BudgetDO: exports.durableObject({ storage: 'sqlite' }),
     },
     // The first deployment must establish the lobby before either room
@@ -46,6 +47,7 @@ export function lobby(bootstrap = false) {
     env: {
       ...data,
       ROOM_CODE_LENGTH: bindings.text(String(roomCodeLength(process.env.ROOM_CODE_LENGTH))),
+      QUEUE_MODE: bindings.text(process.env.QUEUE_MODE === 'regional' ? 'regional' : 'global'),
       ...(bootstrap ? {} : rooms),
       MAX_ROOMS: bindings.text(String(limits.rooms)),
       MAX_LOBBY_SOCKETS: bindings.text(String(limits.lobbySockets)),

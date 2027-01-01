@@ -7,6 +7,7 @@ import {
   git,
   health,
   json,
+  lobbyReady,
   localProtocol,
   prefix,
   project,
@@ -62,6 +63,13 @@ async function deploy(unit, fence) {
       config.observability.traces.enabled,
     'Refusing a different Worker, binding or route',
   )
+  if (unit === 'lobby') {
+    requireValue(
+      config.exports?.QueueDO?.storage === 'sqlite' &&
+        config.env.QUEUE_MODE?.value === (process.env.QUEUE_MODE === 'regional' ? 'regional' : 'global'),
+      'Missing queue storage or unexpected matchmaking mode',
+    )
+  }
   if (unit === 'edge') {
     const { tsImport } = await import('tsx/esm/api')
     const { assetHeaders, workerRoutes } = await tsImport('../workers/asset-policy.ts', import.meta.url)
@@ -145,6 +153,7 @@ async function rollout({ bootstrap, hasLobby }, protocol, fence) {
     (h) =>
       [h.edge, h.lobby, h.rooms.a, h.rooms.b].every((unit) => isNew(unit) && unit.protocol === protocol) &&
       h.buildFingerprint === build.fingerprint &&
+      lobbyReady(h.lobby, revision) &&
       h.lobby.active === active,
     900_000,
   )

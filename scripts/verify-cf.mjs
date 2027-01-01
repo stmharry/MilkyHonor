@@ -6,7 +6,7 @@ import { csp, privacyCsp, staticCache } from '../server/static-headers.ts'
 import { roomCode } from '../src/room-code.ts'
 import { VERSION } from '../src/net/protocol.ts'
 import { runRooms } from '../workers/tests/room-scenario.mjs'
-import { cfTarget, git, query, requireValue, root, sha, stagingOrigin, verifyAssets, version } from './cf-project.mjs'
+import { cfTarget, git, lobbyReady, query, requireValue, root, sha, stagingOrigin, verifyAssets, version } from './cf-project.mjs'
 
 const flags = new Set(process.argv.slice(2))
 const usage = 'npm run verify:cf -- [--staging] [--assets] [--rooms | --flip]'
@@ -40,6 +40,7 @@ async function verify() {
     initial.buildVersion === version &&
       initial.buildFingerprint === build.fingerprint &&
       initial.edge.revision === revision &&
+      lobbyReady(initial.lobby, initial.lobby.revision) &&
       initial.edge.version === version &&
       [initial.edge, initial.lobby, initial.rooms[active]].every((v) => v.protocol === VERSION),
     'Wrong service release',
@@ -140,7 +141,11 @@ async function verify() {
     async verifyNew(code) {
       const [a, b, state] = await Promise.all([deployed(original), deployed(code), health()])
       requireValue(
-        a === active && b === next && state.lobby.active === next && state.rooms[next].revision === revision,
+        a === active &&
+          b === next &&
+          state.lobby.active === next &&
+          lobbyReady(state.lobby, initial.lobby.revision) &&
+          state.rooms[next].revision === revision,
         'Allocation did not switch cleanly',
       )
     },

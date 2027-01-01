@@ -1,10 +1,7 @@
 import { capacity, type CapacityEnv } from './capacity.ts'
 import { DurableObject } from 'cloudflare:workers'
-import { friendNames, removeFriend, type RecentTeamsState } from '../server/friends.ts'
-import type { FoundMatch } from '../server/matched.ts'
-import { Online } from '../server/online.ts'
-import type { PresenceState } from '../server/presence.ts'
-import type { QueueState } from '../server/queue.ts'
+import { friendNames, removeFriend, RecentTeams, type RecentTeamsState } from '../server/friends.ts'
+import { LivePresence, type PresenceState } from '../server/presence.ts'
 import { roomCodeLength } from '../server/room-code.ts'
 import type { Peer } from '../server/rooms.ts'
 import { isQueueCommand } from '../src/net/queue-types.ts'
@@ -14,11 +11,15 @@ import { BudgetDO } from './budget.ts'
 import { database, type DatabaseEnv } from './db.ts'
 import { Directory } from './directory.ts'
 import { checkSessions, restoreSockets, SocketPeer } from './peer.ts'
+import { QueueDO } from './queue.ts'
+import { QueueClient } from './queue-client.ts'
+import type { QueueMatch } from './queue-contract.ts'
+import { roomHint, type Shard } from './queue-routing.ts'
 import { Relay } from './relay.ts'
 import { release } from './release.ts'
 import { D1Social } from './social.ts'
 import { putState, readState } from './state.ts'
-import { ipKey, majorityHint } from './visitors.ts'
+import { ipKey } from './visitors.ts'
 import {
   attachment,
   call,
@@ -37,12 +38,14 @@ import {
   type RoomServices,
 } from './transport.ts'
 
-export { BudgetDO }
+export { BudgetDO, QueueDO }
 interface Env extends RoomServices, CapacityEnv, DatabaseEnv {
   ROOM_CODE_LENGTH?: string
+  QUEUE_MODE?: string
 }
 interface Classes {
   BudgetDO: DurableObjectNamespace<BudgetDO>
+  QueueDO: DurableObjectNamespace<QueueDO>
   LobbyDO: DurableObjectNamespace<LobbyDO>
 }
 export default {
@@ -76,16 +79,14 @@ export default {
     }
     const lobby = classes.LobbyDO.getByName('main')
     if (path === '/health') {
-      // Deferred updates can leave the two objects on different code. Do
-      // not cut over the edge until the quota RPCs have caught up too.
-      const [response, budgetRevision] = await Promise.all([
+      // Probe the deployed classes without allocating a room or splitting the pool.
+      const [response, budgetRevision, queueRevision] = await Promise.all([
         lobby.fetch(request),
-        classes.BudgetDO.getByName('fish')
-          .revision()
-          .catch(() => null),
+        classes.BudgetDO.getByName('fish').revision().catch(() => null),
+        classes.QueueDO.getByName('global').revision().catch(() => null),
       ])
       if (!response.ok) return response
-      return Response.json({ ...(await response.json<object>()), budgetRevision })
+      return Response.json({ ...(await response.json<object>()), budgetRevision, queueRevision })
     }
     return lobby.fetch(request)
   },
@@ -94,7 +95,9 @@ export default {
 type FriendAction = { remove: string } | { match: string; seat?: number }
 const guestIdleMs = 5 * 60_000
 export class LobbyDO extends DurableObject<Env> {
-  private readonly online: Online
+  private readonly queue: QueueClient
+  private readonly presence: LivePresence
+  private readonly teams = new RecentTeams(Date.now)
   private readonly maxLobbySockets: number
   private readonly directory: Directory
   private readonly social?: D1Social
@@ -103,7 +106,6 @@ export class LobbyDO extends DurableObject<Env> {
   private readonly transferring = new Set<Peer>()
   private readonly reservations = new Map<string, string>()
   private alarmAt = Infinity
-  private savedQueue?: string
   private savedPresence = ''
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -116,50 +118,31 @@ export class LobbyDO extends DurableObject<Env> {
     if (!scoped) this.social = new D1Social(env.DB)
     const directory = (this.directory = new Directory(ctx, env, limits.rooms, roomCodeLength(env.ROOM_CODE_LENGTH)))
     this.relay = new Relay(env, directory)
-    this.online = new Online(
-      {
-        presence: (p) => directory.presence(p),
-        invitation: (p) => directory.invitation(p),
-        linked: (p) => this.transferring.has(p) || this.relay.linked(p as SocketPeer),
-        activeMatch: (id) => this.reservations.get(id) ?? directory.activeMatch(id),
-        launch: (match) => this.launch(match),
-        reconnectRanked: (p) => this.rejoin(p as SocketPeer),
-      },
-      scoped
-        ? {
-            read: (id) => new D1Accounts(database(env)).read(id),
-            setActive: (id, code) => new D1Accounts(database(env)).setActive(id, code),
-            settle: (id, outcome, code) => new D1Accounts(database(env)).settle(id, outcome, code),
-            penalize: (id, until) => new D1Accounts(database(env)).penalize(id, until),
-          }
-        : new D1Accounts(env.DB),
-      () => this.updateQueue(),
-      Date.now,
-      Date.now,
-    )
-    directory.connect(this.online)
-    const connected = new Map<string, SocketPeer>()
+    this.queue = new QueueClient(ctx, env, this.peers, {
+      linked: (p) => this.transferring.has(p) || this.relay.linked(p),
+      activeMatch: (id) => this.reservations.get(id) ?? directory.activeMatch(id),
+      launch: (match, shard, peers) => this.launch(match, shard, peers),
+      rejoin: (p) => this.rejoin(p),
+      schedule: (at) => this.schedule(at),
+    })
+    this.presence = new LivePresence(directory, this.queue)
+    directory.connect(this.presence)
     for (const p of this.peers.values()) {
       // Give sockets restored from pre-timeout attachments one grace period.
       if (p.state.lastActivity === undefined && !p.accountId) {
         p.state.lastActivity = Date.now()
         p.save()
       }
-      this.online.presence.connect(p)
-      connected.set(p.id, p)
+      this.presence.connect(p)
     }
-    const queue = readState<QueueState>(ctx.storage, 'queue')
-    if (queue) {
-      this.online.queue.importState(queue, (id) => connected.get(id))
-      this.savedQueue = JSON.stringify(queue)
-    }
+    this.queue.restore()
     const presence = readState<PresenceState>(ctx.storage, 'presence')
     if (presence) {
-      this.online.presence.importState(presence)
+      this.presence.importState(presence)
       this.savedPresence = JSON.stringify(presence)
     }
     const teams = readState<RecentTeamsState>(ctx.storage, 'teams')
-    if (teams) this.online.teams.importState(teams)
+    if (teams) this.teams.importState(teams)
     for (const peer of this.peers.values()) this.follow(peer)
   }
 
@@ -176,14 +159,6 @@ export class LobbyDO extends DurableObject<Env> {
     this.ctx.waitUntil(this.ctx.storage.setAlarm(next))
   }
 
-  private updateQueue() {
-    const next = this.online.queue.update(Date.now())
-    const state = this.online.queue.exportState((peer) => (peer as SocketPeer).id)
-    this.savedQueue = putState(this.ctx.storage, 'queue', state, this.savedQueue)
-    this.schedule(next)
-    this.ctx.waitUntil(this.online.flush())
-  }
-
   async alarm() {
     this.alarmAt = Infinity
     this.directory.prune()
@@ -192,7 +167,7 @@ export class LobbyDO extends DurableObject<Env> {
       if (
         !peer.accountId &&
         now - (peer.state.lastActivity ?? now) >= guestIdleMs &&
-        !this.online.linked(peer) &&
+        !this.queue.linked(peer) &&
         !this.transferring.has(peer) &&
         !this.relay.linked(peer)
       ) {
@@ -205,31 +180,47 @@ export class LobbyDO extends DurableObject<Env> {
       // A transient D1 failure must not exhaust the queue's alarm retries.
       fault('lobby.sessions')
     }
-    this.updateQueue()
+    await this.queue.tick()
+    this.schedule()
   }
 
-  private launch(match: FoundMatch) {
-    const owners = new Set(match.players.map(({ peer }) => (peer as SocketPeer).network))
-    const code = this.directory.reserve(owners)
-    if (!code) return
+  private launch(match: QueueMatch, shard: Shard, peers: Map<string, SocketPeer>) {
     const seats: SocketPeer[] = []
-    const data: Launch = {
-      mode: match.mode,
-      difficulty: match.difficulty,
-      matchId: match.matchId,
-      players: match.players.map(({ peer, ...pick }) => {
-        const player = peer as SocketPeer
-        seats.push(player)
-        this.transferring.add(player)
-        if (peer.accountId) this.reservations.set(peer.accountId, code)
-        return { ...pick, client: player.state.client }
-      }),
-      parties: match.tickets.filter((t) => t.party).map((t) => t.members.map((m) => (m.peer as SocketPeer).id)),
+    const unavailable = () => {
+      for (const { peer } of match.players) peers.get(peer)?.send('{"type":"queue:error","reason":"offline"}')
+    }
+    for (const { peer, accountId } of match.players) {
+      const p = peers.get(peer)
+      if (!p || p.accountId !== accountId || this.transferring.has(p) || this.relay.linked(p) ||
+          (accountId && (this.reservations.has(accountId) || this.directory.activeMatch(accountId))))
+        return unavailable()
+      seats.push(p)
+    }
+    const code = this.directory.reserve(new Set(seats.map((p) => p.network)))
+    if (!code) return unavailable()
+    const ranked: string[] = []
+    for (const player of seats) {
+      this.transferring.add(player)
+      if (player.accountId) {
+        this.reservations.set(player.accountId, code)
+        if (match.mode === 'ranked') ranked.push(player.accountId)
+      }
     }
     const launch = async () => {
-      const hint = majorityHint(data.players.map(({ client }) => client.locationHint))
+      const hint = roomHint(shard, seats.map((p) => p.state.client.locationHint))
       const route = await this.directory.allocate(code, hint)
       this.schedule()
+      const db = database(this.env)
+      await checkSessions(db, seats)
+      if (seats.some((p, i) => p.ws.readyState !== 1 || p.accountId !== match.players[i].accountId))
+        throw Error('Queue membership changed')
+      const accounts = new D1Accounts(db)
+      const writes = await Promise.allSettled(ranked.map((id) => accounts.setActive(id, code)))
+      if (writes.some((write) => write.status === 'rejected')) throw Error('Ranked reservation failed')
+      const data: Launch = {
+        ...match,
+        players: match.players.map(({ peer, ...pick }, i) => ({ ...pick, client: seats[i].state.client })),
+      }
       const handoff = await call<Handoff>(service(this.env, route), '/launch', data, route)
       await this.directory.notice(handoff.notice)
       for (const peer of seats) this.transfer(peer, handoff)
@@ -238,10 +229,11 @@ export class LobbyDO extends DurableObject<Env> {
       launch()
         .catch(async () => {
           fault('queue.launch')
-          for (const peer of seats) peer.send('{"type":"queue:error","reason":"offline"}')
-          await this.online.flush()
-          for (const { accountId } of match.players)
-            if (accountId && match.mode === 'ranked') await new D1Accounts(database(this.env)).clearActive(accountId, code)
+          unavailable()
+          for (const id of ranked) {
+            if (this.directory.activeMatch(id) !== code)
+              await new D1Accounts(database(this.env)).clearActive(id, code).catch(() => fault('queue.clear'))
+          }
         })
         .finally(() => {
           for (const peer of seats) this.transferring.delete(peer)
@@ -278,8 +270,8 @@ export class LobbyDO extends DurableObject<Env> {
     const social = this.social ?? new D1Social(db)
     if (!action) return Response.json({ names: await friendNames(social, id) })
     if ('remove' in action)
-      return Response.json({ ok: await removeFriend(social, id, action.remove, this.online.presence) })
-    const teams = this.online.teams
+      return Response.json({ ok: await removeFriend(social, id, action.remove, this.presence) })
+    const teams = this.teams
     if (action.seat !== undefined)
       return Response.json({ ok: await teams.add(social, id, action.match, action.seat) })
     const seats = teams.exportState().results.find(([match]) => match === action.match)?.[1].players ?? []
@@ -315,7 +307,7 @@ export class LobbyDO extends DurableObject<Env> {
       this.ctx.acceptWebSocket(socket, ['peer'])
       const peer = new SocketPeer(socket, state)
       this.peers.set(socket, peer)
-      this.online.presence.connect(peer)
+      this.presence.connect(peer)
       this.schedule()
       return upgrade(client, state.client.protocol)
     }
@@ -346,10 +338,9 @@ export class LobbyDO extends DurableObject<Env> {
     }
     if (path === '/complete') {
       const { id, seats } = await request.json<CompletionNotice>()
-      this.online.queue.complete(id)
-      this.online.teams.recordSeats(id, seats)
-      putState(this.ctx.storage, 'teams', this.online.teams.exportState())
-      this.updateQueue()
+      await this.queue.complete(id)
+      this.teams.recordSeats(id, seats)
+      putState(this.ctx.storage, 'teams', this.teams.exportState())
       return noContent()
     }
     const { id, handle, action } = await request.json<{
@@ -357,15 +348,14 @@ export class LobbyDO extends DurableObject<Env> {
       handle: string
       action?: SocialAction | FriendAction
     }>()
-    if (path === '/ranked') return Response.json(await this.online.status(id))
+    if (path === '/ranked') return Response.json(await this.queue.status(id))
     if (path === '/rename') {
       for (const peer of this.peers.values())
         if (peer.accountId === id) {
           peer.state.client.handle = handle
           peer.save()
         }
-      this.online.queue.rename(id, handle)
-      this.updateQueue()
+      await this.queue.rename(id, handle)
       await Promise.all(
         this.directory.byAccount(id).map((r) => call(service(this.env, r), '/rename', { id, handle }, r)),
       )
@@ -375,7 +365,7 @@ export class LobbyDO extends DurableObject<Env> {
       let response: Response
       if (path === '/friends') response = await this.friends(id, action as FriendAction)
       else if (path === '/logout') {
-        this.online.presence.forget(id)
+        this.presence.forget(id)
         // Recheck individual session keys so a second signed-in device stays online.
         await Promise.all([
           checkSessions(
@@ -387,13 +377,13 @@ export class LobbyDO extends DurableObject<Env> {
         response = noContent()
       } else {
         const social = this.social ?? new D1Social(database(this.env))
-        const reply = await social.social(id, action as SocialAction, this.online.presence)
+        const reply = await social.social(id, action as SocialAction, this.presence)
         const status = reply.ok ? 200 : reply.error === 'invalid' ? 400 : reply.error === 'rate_limited' ? 429 : 200
         response = Response.json(reply, { status })
       }
       // Poll leases last only 25 seconds. Only changed, recoverable invitations
       // belong in a checkpoint, including removals caused by an inbox read.
-      const pending = this.online.presence.exportInvitations()
+      const pending = this.presence.exportInvitations()
       const state: PresenceState | undefined = pending.length ? { version: 1, leases: [], pending } : undefined
       this.savedPresence = putState(this.ctx.storage, 'presence', state, this.savedPresence)
       return response
@@ -411,11 +401,10 @@ export class LobbyDO extends DurableObject<Env> {
       peer.save()
     }
     if (isQueueCommand(command)) {
-      this.online.handle(peer, command, Date.now())
-      this.updateQueue()
+      await this.queue.handle(peer, command)
       return
     }
-    if (this.online.linked(peer)) return peer.error('invalid')
+    if (this.queue.linked(peer)) return peer.error('invalid')
     try {
       await this.relay.handle(peer, command)
       this.schedule()
@@ -430,10 +419,10 @@ export class LobbyDO extends DurableObject<Env> {
     if (!peer) return
     this.peers.delete(ws)
     this.relay.disconnect(peer)
-    this.online.presence.disconnect(peer)
-    this.online.disconnect(peer, Date.now())
+    this.presence.disconnect(peer)
+    this.ctx.waitUntil(this.queue.disconnect(peer))
     close(ws)
-    this.updateQueue()
+    this.schedule()
   }
   webSocketError(ws: WebSocket) {
     this.webSocketClose(ws)

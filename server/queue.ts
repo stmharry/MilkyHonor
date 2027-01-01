@@ -9,7 +9,10 @@ interface Ports {
   launch(match: FoundMatch, now: number): boolean
   penalize?(id: string, until: number): void
   epoch?(): number
+  blockedCodes?: ReadonlySet<string>
 }
+
+export type QueueRanked = Pick<Ranked, 'stars' | 'mmr' | 'activeMatchCode' | 'cooldownUntil'>
 
 // A new invite has a distinct identity even if its four digits are reused.
 // Retaining the invite alone cannot keep the party's sockets alive.
@@ -300,7 +303,7 @@ export class Queue {
     return now + (this.nextExpiry - epoch)
   }
 
-  handle(peer: Peer, command: QueueCommand, now: number, ranked?: Ranked): void {
+  handle(peer: Peer, command: QueueCommand, now: number, ranked?: QueueRanked): void {
     const state = this.links.get(peer)
     switch (command.type) {
       case 'queue:resume':
@@ -370,9 +373,12 @@ export class Queue {
         if (existing.members.length >= partySize) return error(peer, 'full')
         party = existing
       } else {
-        if (this.parties.size >= 9000) return error(peer, 'full')
-        let code = randomInt(1000, 10_000)
-        while (this.parties.has(String(code))) code = code === 9999 ? 1000 : code + 1
+        const start = randomInt(1000, 10_000)
+        let code = start
+        while (this.parties.has(String(code)) || this.ports.blockedCodes?.has(String(code))) {
+          code = code === 9999 ? 1000 : code + 1
+          if (code === start) return error(peer, 'full')
+        }
         const invite = { code: String(code), id: randomUUID() }
         if (former) former.invite = invite
         party = { invite, members: [] }

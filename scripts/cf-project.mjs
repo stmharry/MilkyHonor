@@ -61,6 +61,15 @@ export function updateMode(unit) {
   return unit === 'rooms-a' || unit === 'rooms-b' ? [flag, 'immediate'] : []
 }
 
+export function lobbyReady(lobby, revision) {
+  return (
+    Boolean(revision) &&
+    lobby.revision === revision &&
+    lobby.budgetRevision === revision &&
+    lobby.queueRevision === revision
+  )
+}
+
 // The old edge reports each private service's independent version, so it
 // can confirm a protocol bump BEFORE clients are sent the new bundle.
 export async function rollForward(
@@ -71,7 +80,7 @@ export async function rollForward(
   const rotating = all || target === '--rooms'
   const spare = active === 'a' ? 'b' : 'a'
   const current = (unit) => unit.version === version && unit.revision === revision && unit.protocol === protocol
-  const coordinatorReady = (h) => current(h.lobby) && h.lobby.budgetRevision === revision
+  const coordinatorReady = (h) => current(h.lobby) && lobbyReady(h.lobby, revision)
   const inactive = (h) => h.lobby.active === active && h.lobby.allocations?.[spare] === 0
   const [status, count] = await Promise.all([probe(), rotating ? leases(spare) : 0])
   requireValue(status.lobby.active === active, 'Allocation state changed')
@@ -105,7 +114,9 @@ export async function rollForward(
     current(h.rooms[spare]) &&
     h.edge.protocol === protocol &&
     h.lobby.protocol === protocol &&
-    (!all || (coordinatorReady(h) && current(h.edge) && h.buildFingerprint === fingerprint))
+    (all
+      ? coordinatorReady(h) && current(h.edge) && h.buildFingerprint === fingerprint
+      : lobbyReady(h.lobby, status.lobby.revision))
   await probe((h) => inactive(h) && ready(h), 30_000)
   await flip(active, spare)
   await probe((h) => h.lobby.active === spare && ready(h), 30_000)
