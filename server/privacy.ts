@@ -68,6 +68,8 @@ export const privacyHTML = `<!doctype html>
         <p>登入後，遊戲會合併本機與雲端存檔，並在裝置間同步金幣、段位、造型、備戰配置和近期戰績。遊戲透過 Cookie 或權杖維持登入狀態，最長 30 天。登出後會停止同步，回到訪客模式，並保留本機存檔。</p>
         <h2>其他人能看到什麼？</h2>
         <p>賽季天梯會顯示遊戲暱稱、英雄頭像、星數、勝負與最佳玩家次數。多人戰報與聚會戰績榜會顯示遊戲暱稱與戰績，登入後會附上帳號代碼，讓你在不同裝置上的戰績歸入同一帳號。暱稱由你確認，Google 姓名不會自動公開。你可以在「帳號」更改暱稱，舊戰報也會顯示新暱稱。語音播報可能會將暱稱傳給語音服務。</p>
+        <h2>網頁分析</h2>
+        <p>我們使用重視隱私的 Cloudflare Web Analytics 衡量網頁效能與可靠性。這項服務不使用 Cookie，也不追蹤個別訪客。</p>
       </article>
       <article id="en" lang="en" aria-label="English">
         <p>You can play as a guest and save progress on this device. Cloud sync starts only when you consent to Google Sign-In.</p>
@@ -79,6 +81,8 @@ export const privacyHTML = `<!doctype html>
         <p>Signing in merges local and cloud saves and syncs coins, rank, skins, loadouts and recent match history across devices. A session cookie or token keeps you signed in for up to 30 days. Signing out stops sync and returns you to guest mode without deleting local saves.</p>
         <h2>What can others see?</h2>
         <p>The season ladder shows your nickname, hero portrait, stars, wins, losses and MVP count. Multiplayer reports and party standings show nicknames and results. When you sign in, these reports and party standings include your game account ID to link results across devices. You choose your public nickname. Your Google name is never published automatically. Renaming in Account also updates the name shown in past reports. Voice services may receive your nickname for match commentary.</p>
+        <h2>Web analytics</h2>
+        <p>We use Cloudflare Web Analytics, a privacy-first service that measures page performance and reliability without using cookies or tracking individual visitors.</p>
       </article>
       <article id="cn" lang="zh-Hans" aria-label="简体中文">
         <p>你可以用游客身份游玩，进度会保存在这台设备上。只有在你同意使用 Google 登录后，游戏才会启用云端同步。</p>
@@ -90,6 +94,8 @@ export const privacyHTML = `<!doctype html>
         <p>登录后，游戏会合并本机与云端存档，并在设备间同步金币、段位、造型、备战配置和近期战绩。游戏通过 Cookie 或令牌维持登录状态，最长 30 天。退出登录后会停止同步，回到游客模式，并保留本机存档。</p>
         <h2>其他人能看到什么？</h2>
         <p>赛季天梯会显示游戏昵称、英雄头像、星数、胜负与最佳玩家次数。多人战报与聚会战绩榜会显示游戏昵称与战绩，登录后会附上账号代码，让你在不同设备上的战绩归入同一账号。昵称由你确认，Google 姓名不会自动公开。你可以在“账号”更改昵称，旧战报也会显示新昵称。语音播报可能会将昵称传给语音服务。</p>
+        <h2>网页分析</h2>
+        <p>我们使用注重隐私的 Cloudflare Web Analytics 衡量网页性能与可靠性。这项服务不使用 Cookie，也不跟踪单个访客。</p>
       </article>
     </div>
   </main>

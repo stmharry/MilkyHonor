@@ -26,7 +26,7 @@ test('public documents, privacy and release markers', async () => {
   }
 })
 
-test('Cloudflare Insights uses the existing game connection policy and a restricted privacy policy', async () => {
+test('game and privacy CSP allow Cloudflare Insights to POST to same-origin /cdn-cgi/rum', async () => {
   const script = 'https://static.cloudflareinsights.com'
   function directives(response) {
     const policy = response.headers.get('Content-Security-Policy')
@@ -45,8 +45,20 @@ test('Cloudflare Insights uses the existing game connection policy and a restric
   assert.deepEqual(directives(await get('/privacy')), [
     "default-src 'none'", "base-uri 'none'", "frame-ancestors 'none'",
     "img-src 'self'", "font-src 'self'", "style-src 'unsafe-inline'",
-    `script-src ${script}`, 'connect-src https://cloudflareinsights.com',
+    `script-src ${script}`, "connect-src 'self' https://cloudflareinsights.com",
   ])
+})
+
+test('privacy explains cookieless Web Analytics in each language', async () => {
+  const html = await (await get('/privacy')).text()
+  for (const [locale, disclosure] of [
+    ['tw', /Cloudflare Web Analytics.*網頁效能與可靠性.*不使用 Cookie，也不追蹤個別訪客/],
+    ['en', /Cloudflare Web Analytics.*page performance and reliability without using cookies or tracking individual visitors/],
+    ['cn', /Cloudflare Web Analytics.*网页性能与可靠性.*不使用 Cookie，也不跟踪单个访客/],
+  ]) {
+    const article = html.split(`<article id="${locale}"`)[1]?.split('</article>')[0]
+    assert.match(article, disclosure)
+  }
 })
 
 test('reject invalid paths, redirects, missing files and writes', async () => {
