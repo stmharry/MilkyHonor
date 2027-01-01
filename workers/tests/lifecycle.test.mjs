@@ -102,6 +102,40 @@ test('idle guest cleanup ignores pings but keeps active queues, watches, transfe
   assert.equal(ctx.writes.filter((k) => k === 'queue').length, 1)
 })
 
+test('room alarms redact D1 failures and retry session revocation on the next heartbeat', async (t) => {
+  let now = 10_000
+  t.mock.method(Date, 'now', () => now)
+  const faults = []
+  t.mock.method(console, 'error', (...args) => faults.push(args))
+  const member = socket('member', { accountId: 'valid', sessionKey: 'private-key', expires: now + 5 * heartbeat })
+  const ctx = context([member])
+  let offline = true
+  const instance = new RoomDO(ctx, {
+    SLOT: 'a',
+    DB: {
+      prepare: () => ({
+        bind: () => ({
+          async all() {
+            if (offline) throw Error('D1 failure for private-key')
+            return { results: [] }
+          },
+        }),
+      }),
+    },
+  })
+  instance.rooms.linked = () => true
+  await instance.alarm()
+  assert.equal(member.readyState, 1)
+  assert.equal(ctx.alarms.at(-1), now + heartbeat)
+  offline = false
+  now += heartbeat
+  await instance.alarm()
+  assert.equal(member.deserializeAttachment().client.expires, 0)
+  assert.equal(member.readyState, 3)
+  assert.equal(ctx.alarms.at(-1), now + heartbeat)
+  assert.deepEqual(faults, [[{ event: 'room.sessions' }]])
+})
+
 test('social polls persist only changed invitations, never the heartbeat leases', async () => {
   const ctx = context()
   const lobby = new LobbyDO(ctx, {})

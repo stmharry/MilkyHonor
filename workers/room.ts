@@ -229,7 +229,11 @@ export class RoomDO extends DurableObject<Env> {
       this.alarmAt = Infinity
       return
     }
-    await checkSessions(this.env.DB, [...this.peers.values()])
+    try {
+      await checkSessions(this.env.DB, [...this.peers.values()])
+    } catch {
+      fault('room.sessions')
+    }
   }
 
   async fetch(req: Request): Promise<Response> {
