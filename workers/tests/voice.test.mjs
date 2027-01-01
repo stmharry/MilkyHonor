@@ -11,9 +11,15 @@ const pack = (value) => Buffer.from(encode(value)).toString('base64')
 // upgrades, encoding, sequencing, cache, quotas and playback bytes are real.
 const provider = `
   function bytes(s) { return Uint8Array.from(atob(s), (x) => x.charCodeAt(0)) }
+  let fishPosts = 0
   export default {
     fetch(req) {
       const url = new URL(req.url)
+      if (url.href === 'https://fixture.test/fish-posts') return Response.json(fishPosts)
+      if (url.href === 'https://api.fish.audio/v1/tts' && req.method === 'POST' && req.headers.has('Authorization')) {
+        fishPosts++
+        return new Response(null, { status: 403 })
+      }
       const fish = url.origin === 'https://api.fish.audio' && url.pathname === '/v1/tts/live'
       const edge = url.origin === 'https://speech.platform.bing.com'
       if (!(fish || edge) || !req.headers.has('Upgrade') || fish !== req.headers.has('Authorization'))
@@ -130,4 +136,38 @@ test('without secrets, only an active TV gets the Edge fallback and private R2 M
   assert.equal(entries.length, 1)
   assert.match(entries[0].key, /^tts\/[a-f0-9]{64}\.mp3$/)
   assert.deepEqual(await (await send(ttsToken)).arrayBuffer(), clip)
+})
+
+test('one client can hold four live speech sockets and reuse a released slot', async (t) => {
+  const { mf, origin } = await runtime({ provider })
+  t.after(() => mf.dispose())
+  const { live, ttsToken } = await booth(t, origin)
+  const connect = () => socket(t, origin, '/tts/live', { protocols: ['mh-tts-v1', 'tts.' + ttsToken], speech: true })
+  const others = await Promise.all([connect(), connect(), connect()])
+  await assert.rejects(connect(), /Unexpected server response: 429/)
+  live.ws.close()
+  await eventually(() => live.ws.readyState === 3, 'first live socket closed')
+  const replacement = await connect()
+  for (const peer of [...others, replacement]) assert.equal(peer.ws.readyState, 1)
+})
+
+test('Fish 403 suppresses another upstream POST across distinct HTTP speech requests', async (t) => {
+  const { mf, origin } = await runtime({
+    provider,
+    secrets: { FISH_AUDIO_API_KEY: randomBytes(32).toString('hex') },
+  })
+  t.after(() => mf.dispose())
+  const { ttsToken } = await booth(t, origin)
+  const fixture = await mf.getWorker('provider-fixture')
+  for (const text of ['First hit', 'A narrow escape']) {
+    const response = await fetch(origin + '/tts', {
+      method: 'POST',
+      headers: { origin, 'Content-Type': 'application/json', 'X-TTS-Token': ttsToken },
+      body: JSON.stringify({ lang: 'en', text }),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('Content-Type'), 'audio/mpeg')
+    assert.equal((await response.arrayBuffer()).byteLength, 288)
+    assert.equal(await (await fixture.fetch('https://fixture.test/fish-posts')).json(), 1)
+  }
 })
