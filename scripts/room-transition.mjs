@@ -11,7 +11,7 @@ const creating = '.ml-connecting[data-transition=creating]'
 
 // Install immediately before creating or tapping a discovered room.
 function observeTransition() {
-  const manual = '.ml-setup, .ml-join, input[inputmode=numeric][placeholder="0000"]'
+  const manual = '.ml-setup, .ml-join, #ml-room-code'
   window.manualForm = null
   new MutationObserver((records) => {
     // An entire setup panel can be inserted and replaced in the same task.

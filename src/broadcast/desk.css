@@ -297,9 +297,10 @@ body[data-page='broadcast'] #spot {
   min-width: 0;
 }
 .bd-dial [data-cast-code] {
-  width: 6em;
+  width: 7em;
+  padding-inline: 0.25em;
   text-align: center;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.06em;
 }
 .bd-auto[aria-pressed='true'] {
   border-color: var(--aqua);
@@ -372,10 +373,6 @@ body[data-page='broadcast'] #spot {
   }
   .bd-dial form button svg {
     display: none;
-  }
-  .bd-dial [data-cast-code] {
-    width: 4.4em;
-    padding: 0.2em;
   }
   .bd-teams {
     grid-template-columns: 1fr 1fr;

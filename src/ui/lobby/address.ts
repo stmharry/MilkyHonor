@@ -1,6 +1,9 @@
 import { accountOrigins } from '../../account-types.ts'
 import type { Channel } from '../../broadcast/types.ts'
 import type { RoomRoute } from '../../net/api.ts'
+import { partyCode, roomCode } from '../../room-code.ts'
+
+export { partyCode, roomCode }
 
 export function isPages(page: URL) {
   return (
@@ -10,8 +13,29 @@ export function isPages(page: URL) {
   )
 }
 
-export function roomCode(value: unknown): value is string {
-  return typeof value === 'string' && /^\d{4}$/.test(value)
+/** Only manual entry folds ASCII case. Links and server data must already be canonical. */
+export function bindRoomCode(input: HTMLInputElement, update?: (code: string) => void) {
+  input.inputMode = 'text'
+  input.autocapitalize = 'characters'
+  input.setAttribute('autocorrect', 'off')
+  input.enterKeyHint = 'go'
+  input.maxLength = 6
+  input.dir = 'ltr'
+  input.placeholder = '0000'
+
+  function commit() {
+    const code = input.value.replace(/[a-z]/g, (letter) => letter.toUpperCase())
+    if (code !== input.value) {
+      const { selectionStart, selectionEnd, selectionDirection } = input
+      input.value = code
+      input.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined)
+    }
+    update?.(code)
+  }
+  input.addEventListener('compositionend', commit)
+  input.addEventListener('input', (event) => {
+    if (!event.isComposing) commit()
+  })
 }
 
 const routedSockets = accountOrigins.map((origin) => origin.replace(/^https:/, 'wss:') + '/ws')

@@ -7,7 +7,7 @@ import { Tape } from '../server/tape.ts'
 import { addresses, discover, type Adapters } from '../server/lan.ts'
 import { validate } from '../server/validation.ts'
 import { createGameServer } from '../server/index.ts'
-import { VERSION, encodeCommand, decodeReply, expand, type Reply } from '../src/net/protocol.ts'
+import { VERSION, encodeCommand, encodeReply, decodeReply, expand, type Reply } from '../src/net/protocol.ts'
 import { Game } from '../src/sim/game.ts'
 import type { Frame, PickConfig } from '../src/sim/types.ts'
 
@@ -75,22 +75,72 @@ test('HTTP discovery reports only public summaries of open rooms and the actual 
   client.close()
 })
 
-test('wire commands allow exactly the two broadcast delays and four-digit room pins', () => {
+test('spectators can pin canonical room codes with either broadcast delay', () => {
   const valid = (fields: object) => validate({ v: VERSION, type: 'spectate', ...fields }, new Set())
-  for (const fields of [{}, { code: '0000' }, { code: '0027', delay: 10 }, { delay: 0 }])
-    assert(valid(fields))
+  for (const code of [undefined, '0000', '0027', 'A0B1', '12345', '00A27Z'])
+    for (const delay of [undefined, 0, 10]) assert(valid({ code, delay }))
   for (const fields of [
     { delay: 1 },
     { delay: -10 },
     { delay: '0' },
     { delay: null },
     { code: 1 },
-    { code: '12345' },
+    { code: '1234567' },
+    { code: 'abcd' },
+    { code: 'AB-1' },
     { code: '' },
     { input: {} },
     { team: 0 },
   ])
     assert(!valid(fields))
+})
+
+// Protocol 19 captures for room 0042, an empty Duel at tick 0, then tick 2 with the same timeline seed.
+const broadcasts = [
+  Uint8Array.of(6, 19, 42, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 42, 0, 0),
+  Uint8Array.of(7, 19, 42, 2, 66, 0, 1, 1, 42, 0, 0),
+]
+
+function broadcastFixture(bytes: Uint8Array) {
+  const baseline = decodeReply(bytes)
+  assert(baseline.type === (bytes[0] === 6 ? 'broadcast' : 'broadcast-delta'))
+  const packet = (...field: number[]) => Uint8Array.of(bytes[0], 19, ...field, ...bytes.subarray(3))
+  // 144, 78 is the base-128 encoding of 10000.
+  const extended = (code: string) => packet(144, 78, code.length, ...new TextEncoder().encode(code))
+  return { baseline, packet, extended }
+}
+
+test('TV frames and deltas preserve v19 numeric bytes and round-trip extended rooms exactly', () => {
+  for (const bytes of broadcasts) {
+    const { baseline, packet, extended } = broadcastFixture(bytes)
+    assert.equal(baseline.code, '0042')
+    const roundTrip = (code: string, expected: Uint8Array) => {
+      const reply = { ...baseline, code }
+      assert.deepEqual(encodeReply(reply), expected)
+      assert.deepEqual(decodeReply(expected), reply)
+    }
+    roundTrip('0000', packet(0))
+    roundTrip('0042', bytes)
+    roundTrip('0127', packet(127))
+    roundTrip('0128', packet(128, 1))
+    roundTrip('9999', packet(143, 78))
+    for (const code of ['000A', 'ABCD', '00000', '00042', '10000', 'A0B1Z', '000042', '00Z9A8'])
+      roundTrip(code, extended(code))
+  }
+})
+
+test('both TV packet types reject malformed or noncanonical room fields', () => {
+  for (const bytes of broadcasts) {
+    const { baseline, packet, extended } = broadcastFixture(bytes)
+    for (const code of ['', 'ABC', 'ABC-1', 'abcD', 'AB 12', '1234567']) {
+      assert.throws(() => encodeReply({ ...baseline, code }))
+      assert.throws(() => decodeReply(extended(code)))
+    }
+    for (const code of ['0000', '0042', '9999']) assert.throws(() => decodeReply(extended(code)))
+    assert.throws(() => decodeReply(packet(145, 78))) // Unknown escape.
+    assert.throws(() => decodeReply(packet(144, 78, 4, 65, 66, 67, 255)))
+    assert.throws(() => decodeReply(Uint8Array.of(bytes[0], 19, 144, 78, 6, 65, 66)))
+  }
 })
 
 test('spectators see live bans, never occupy seats, never control a hero and do not change bot fill', () => {

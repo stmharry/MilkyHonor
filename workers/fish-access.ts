@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { emailDigest } from '../server/google.ts'
 import { readSessionIdentity } from './sessions.ts'
 import type { SpeechGrant } from './transport.ts'
+import type { D1Connection } from './db.ts'
 
 export interface FishSettings {
   AUTH_SESSION_SECRET?: string
@@ -45,7 +46,7 @@ export function fishPolicy(env: FishSettings) {
 // most two private session references, then verifies the binding again
 // before accepting a refreshed decision. No credentials cross services.
 export async function refreshFish(
-  db: D1Database,
+  db: D1Connection,
   policy: NonNullable<ReturnType<typeof fishPolicy>>,
   keys: string,
 ): Promise<SpeechGrant['refresh']> {

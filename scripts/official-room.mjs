@@ -12,7 +12,7 @@ import { setPlayMode } from './menu-actions.mjs'
 const pages = new URL('https://www.stmharry.io/MilkyHonor/')
 const host = 'honor-of-naiwa.stmharry.io'
 const poison = 'server=wss://evil.example/ws'
-const openRoom = { code: '7321', phase: 'lobby', mode: 'classic', players: 2 }
+const openRoom = { code: '7Q32Z1', phase: 'lobby', mode: 'classic', players: 2 }
 const profile = new Profile({ getItem: () => null, setItem() {} }).save
 
 // No route continues to the network. Each case gets a fresh browser store and account.
@@ -78,7 +78,8 @@ async function intercept(context, handle, errors, site, pendingStatus) {
       const timer = setTimeout(() => first.reject(Error('Missing initial room command')), 10_000)
       try {
         const message = decodeCommand(await first.promise)
-        assert.deepEqual(sockets, ['wss://' + host + '/ws'])
+        const route = message.type === 'create' ? 'create=1' : 'room=' + message.code
+        assert.deepEqual(sockets, ['wss://' + host + '/ws?' + route])
         assert.equal(tickets, handle ? 1 : 0)
         return message
       } finally {
@@ -185,7 +186,10 @@ async function check({ action, query = poison, guest = 'RiverMint', handle, code
         await input.press('Enter')
         wire.idle()
       }
-      if (action === 'manual') await input.fill(code)
+      if (action === 'manual') {
+        await input.fill(code.toLowerCase())
+        assert.equal(await input.inputValue(), code)
+      }
       if (handle === null) {
         // Dismissing a shortcut's name prompt must preserve the code typed by hand.
         await entry.locator(`.ml-shortcut[data-room="${openRoom.code}"]`).click()
@@ -232,9 +236,9 @@ const engine = process.env.MOBILE_WEBKIT === '1'
   : await browser({ softwareCompositing: true })
 console.log(engine.browserType().name(), engine.version())
 try {
-  await check({ action: 'manual', code: '0123' })
-  await check({ action: 'invite', query: 'join=4321&' + poison, code: '4321' })
-  await check({ action: 'invite', query: 'room=9876&' + poison + '&server=bad', code: '9876', guest: '' })
+  await check({ action: 'manual', code: '0AB2CD' })
+  await check({ action: 'invite', query: 'join=43A21&' + poison, code: '43A21' })
+  await check({ action: 'invite', query: 'room=98Z76J&' + poison + '&server=bad', code: '98Z76J', guest: '' })
   await check({ action: 'shortcut', code: openRoom.code, query: '', guest: '' })
   await check({ action: 'shortcut', code: openRoom.code, handle: 'PondFox' })
   await check({ action: 'create' })

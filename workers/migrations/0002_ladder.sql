@@ -51,8 +51,8 @@ WHERE length(a.id) = 24 AND length(CAST(a.id AS BLOB)) = 24 AND a.id NOT GLOB '*
     SELECT count(DISTINCT key) = 10 + (json_type(a.data, '$.ranked.activeMatchCode') IS NOT NULL)
       AND count(*) = count(DISTINCT key)
       AND min(CASE
-        WHEN key = 'activeMatchCode' THEN type = 'text' AND value GLOB '[0-9][0-9][0-9][0-9]'
-          AND length(CAST(value AS BLOB)) = 4
+        WHEN key = 'activeMatchCode' THEN type = 'text' AND length(value) BETWEEN 4 AND 6
+          AND value NOT GLOB '*[^A-Z0-9]*' AND length(CAST(value AS BLOB)) = length(value)
         WHEN type NOT IN ('integer', 'real') OR value <> CAST(value AS INTEGER) THEN 0
         WHEN key = 'season' THEN value = 1
         WHEN key = 'protection' THEN value BETWEEN 0 AND 100

@@ -6,6 +6,8 @@ import { LANES, type HeroId, type Lang, type Team, type Words } from '../sim/typ
 import { picker, showChoice } from '../ui/fields.ts'
 import { icon } from '../ui/icons.ts'
 import { escapeText as esc } from '../ui/hud/markup.ts'
+import { bindRoomCode } from '../ui/lobby/address.ts'
+import { words } from '../ui/lobby/words.ts'
 import { lanes } from '../ui/words.ts'
 import type { BoothStyle, Delay, Portrait } from './types.ts'
 import './desk.css'
@@ -107,7 +109,7 @@ export class Desk {
       <form>
         <label class="bd-server" ${s.custom ? '' : 'hidden'}>${t('伺服器', 'Server', '服务器')} <input autocomplete="off" spellcheck="false" inputmode="url" placeholder="wss://…/ws" data-cast-server></label>
         <button class="bd-auto ui-btn--secondary" type="button" data-cast-auto>${icon('eye', 19)} ${t('自動跟場', 'Auto-follow', '自动跟场')}</button>
-        <label>${t('房號', 'Code', '房号')} <input inputmode="numeric" maxlength="4" placeholder="0000" data-cast-code></label>
+        <label>${t('房號', 'Code', '房号')} <input autocomplete="off" spellcheck="false" title="${tr(lang, words.byCode)}" data-cast-code></label>
         <button class="bd-pin ui-btn--primary" type="submit" data-cast-join>${t('進入觀戰', 'Watch', '进入观战')} ${icon('right', 16)}</button>
       </form>
     </div>`
@@ -115,6 +117,7 @@ export class Desk {
     this.address = el.querySelector('[data-cast-server]')!
     this.address.value = s.address
     this.code = el.querySelector('[data-cast-code]')!
+    bindRoomCode(this.code)
     this.code.value = s.pin ?? ''
     el.querySelector<HTMLButtonElement>('[data-cast-exit]')!.onclick = actions.exit
     el.querySelector<HTMLButtonElement>('[data-cast-voice]')!.onclick = () => actions.voice(!s.voice)

@@ -1,3 +1,4 @@
+import {partyCode, roomCode} from '../src/room-code.ts'
 import {DIFFICULTIES, HERO_IDS, LANES, LOOK_SLOTS, MODES, RUNES, SPELLS} from '../src/sim/types.ts'
 import {validLook} from '../src/sim/looks.ts'
 import type {Input, PickConfig, Vec} from '../src/sim/types.ts'
@@ -6,7 +7,7 @@ import {allowSignal} from '../src/sim/signals.ts'
 import {isStickerId} from '../src/sim/stickers.ts'
 import {replacements} from '../src/sim/items.ts'
 import {VERSION, type Command} from '../src/net/protocol.ts'
-import {playerName, queueMode, validCode as code, validMatchId} from '../src/net/wire.ts'
+import {playerName, queueMode, validMatchId} from '../src/net/wire.ts'
 
 type ObjectValue = Record<string,unknown>
 const record = (v:unknown):v is ObjectValue => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -70,18 +71,18 @@ export function validate(v:unknown, items:ReadonlySet<string>):v is Command & {v
       return keys('mode','pick','primary','secondary','allowBots','guestKey',...(v.type === 'queue:party' ? ['code','regroup'] : [])) &&
         (v.regroup === undefined || (v.code === undefined && validMatchId(v.regroup))) &&
         (v.guestKey === undefined || (v.mode === 'aram' && typeof v.guestKey === 'string' && /^[0-9a-f]{32}$/.test(v.guestKey))) &&
-        (v.code === undefined || code(v.code)) && queueMode(v.mode) && typeof v.allowBots === 'boolean' &&
+        (v.code === undefined || partyCode(v.code)) && queueMode(v.mode) && typeof v.allowBots === 'boolean' &&
         preference(v.primary) && preference(v.secondary) && (v.primary !== v.secondary || v.primary === 'fill') &&
         pick(v.pick,items) && !('bot' in v.pick)
     case 'queue:ready': return keys('matchId','accept') && validMatchId(v.matchId) && typeof v.accept === 'boolean'
     case 'queue:start': case 'queue:cancel': case 'queue:resume': return keys()
-    case 'spectate': return keys('code','delay') && (v.code === undefined || code(v.code)) &&
+    case 'spectate': return keys('code','delay') && (v.code === undefined || roomCode(v.code)) &&
       (v.delay === undefined || v.delay === 10 || v.delay === 0)
     case 'create': return keys('mode','pick','difficulty') && member(MODES,v.mode) && pick(v.pick,items) &&
       (v.difficulty === undefined || member(DIFFICULTIES,v.difficulty))
     case 'battlefield': return keys('mode') && member(MODES,v.mode)
-    case 'join': return keys('code','pick') && code(v.code) && pick(v.pick,items)
-    case 'resume': return keys('code','token') && code(v.code) && typeof v.token === 'string' && /^[\w-]{32}$/.test(v.token)
+    case 'join': return keys('code','pick') && roomCode(v.code) && pick(v.pick,items)
+    case 'resume': return keys('code','token') && roomCode(v.code) && typeof v.token === 'string' && /^[\w-]{32}$/.test(v.token)
     case 'pick': return keys('pick') && pick(v.pick,items)
     case 'aram': return keys('current','hero') && member(HERO_IDS,v.current) &&
       (v.hero === undefined || member(HERO_IDS,v.hero))

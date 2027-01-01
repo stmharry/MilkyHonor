@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { validSocialAction, validSocialReply } from '../src/meta/social-validation.ts'
 import { lobbyEntry, suppliedServer } from '../src/ui/lobby/address.ts'
 import { joinLink, partyLink, rememberParty, returningParty, shareInvite, takeJoin } from '../src/ui/lobby/share.ts'
 
@@ -68,9 +69,10 @@ test('plain pages, direct QR codes and spectator links retain their own routing 
 
 test('malformed, repeated or conflicting invitations never launch, even on refresh', () => {
   for (const params of [
-    'join=', 'join=123', 'join=12345', 'join=12e3', 'join=%201234', 'join=1234%0A',
+    'join=', 'join=123', 'join=1234567', 'join=12e3', 'join=%201234', 'join=1234%0A',
     'join=１２３４', 'join=1234&join=1234', 'join=1234&room=0042', 'join=1234&room=',
     'join=1234&party=', 'join=1234&party=Ranked', 'join=1234&party=ranked&party=ranked',
+    'join=ABC1&party=ranked', 'join=12345&party=aram', 'join=AB12CD&room=AB12CD',
     'join=123&server=one.test&server=two.test', 'join=1234&room=0042&server=host.test',
   ]) {
     const { invite, visible } = consume(game + '?lang=en&' + params + '#menu')
@@ -93,10 +95,12 @@ test('room links use the LAN address or original launch path without server over
   secure.username = 'user'
   secure.password = 'pass'
   const original = secure.href
-  const link = joinLink(secure, '0042', lan)
-  assert.equal(link, pages + '?join=0042')
+  for (const code of ['A1B2', '12345', '00CDEF']) {
+    const link = joinLink(secure, code, lan)
+    assert.equal(link, pages + '?join=' + code)
+    assert.deepEqual(consume(link).invite, { code })
+  }
   assert.equal(secure.href, original)
-  assert.deepEqual(consume(link).invite, { code: '0042' })
 })
 
 test('ranked and ARAM party links round trip at the same launch path without private page data', () => {
@@ -121,9 +125,13 @@ test('ranked and ARAM party links round trip at the same launch path without pri
 
 test('link builders reject invalid codes, destinations and party modes', () => {
   const page = new URL(game)
-  for (const code of ['123', '12345', '４２１０', ' 0123', '0123\n', '0000&server=x']) {
+  for (const code of ['123', '1234567', 'abcd', '４２１０', ' 0123', '0123\n', '0000&server=x']) {
     assert.throws(() => joinLink(page, code))
     assert.throws(() => partyLink(page, code, 'aram'))
+  }
+  for (const code of ['12AB', '00234', '001234']) {
+    assert.throws(() => partyLink(page, code, 'aram'))
+    assert.throws(() => partyLink(page, code, 'ranked'))
   }
   assert.throws(() => partyLink(page, '0123', 'classic' as 'aram'))
   assert.throws(() => joinLink(new URL('file:///play.html'), '1234'))
@@ -136,19 +144,21 @@ function browser(share?: Navigator['share'], writeText?: Clipboard['writeText'])
   return { share, clipboard: writeText && { writeText } } as Pick<Navigator, 'share' | 'clipboard'>
 }
 
-test('native share starts within the gesture and includes localized copy, the four digits and the URL', async () => {
+test('native share starts within the gesture and includes localized copy, the room code and the URL', async () => {
+  const code = '0M1LKY'
+  const url = joinLink(new URL(game), code)
   for (const [lang, title, text] of [
     ['tw', '奶蛙榮耀', '邀請碼'], ['en', 'Honor of Naiwa', 'Join'], ['cn', '奶蛙荣耀', '邀请码'],
   ] as const) {
     const calls: ShareData[] = []
     const copies: string[] = []
     const nav = browser(async (data = {}) => { calls.push(data) }, async (value) => { copies.push(value) })
-    const result = shareInvite(lang, '0042', link, nav)
+    const result = shareInvite(lang, code, url, nav)
     assert.equal(calls.length, 1)
     assert.ok(calls[0].title?.includes(title))
     assert.ok(calls[0].text?.includes(text))
-    assert.ok(calls[0].text?.includes('0042'))
-    assert.equal(calls[0].url, link)
+    assert.ok(calls[0].text?.includes(code))
+    assert.equal(calls[0].url, url)
     assert.equal(await result, 'shared')
     assert.deepEqual(copies, [])
   }
@@ -205,6 +215,13 @@ test('ranked codes survive one login return in this tab and expire without openi
     if (original) Object.defineProperty(globalThis, 'sessionStorage', original)
     else Reflect.deleteProperty(globalThis, 'sessionStorage')
   })
+  for (const code of ['0ABC', '12345', 'AB12CD']) {
+    rememberParty(code)
+    assert.equal(data.size, 0)
+    data.set('honor-of-milky.ranked-invite', JSON.stringify({ code, expires: Date.now() + 600_000 }))
+    assert.equal(returningParty('done'), undefined)
+    assert.equal(data.size, 0)
+  }
   rememberParty('0074')
   assert.equal(returningParty('done'), '0074')
   assert.equal(returningParty('done'), undefined)
@@ -215,4 +232,23 @@ test('ranked codes survive one login return in this tab and expire without openi
   const future = Date.now() + 700_000
   t.mock.method(Date, 'now', () => future)
   assert.equal(returningParty('done'), undefined)
+})
+
+test('social invitations validate room and party codes by destination in both directions', () => {
+  const name = 'Snow'
+  const state = {
+    revision: 1, friends: [], incoming: [], outgoing: [], sent: [], received: [], invites: [],
+    claimsLeft: 1, giftsLeft: 1,
+  }
+  for (const [code, room, party] of [
+    ['0001', true, true], ['A1B2', true, false], ['12345', true, false], ['123ABC', true, false],
+    ['a1b2', false, false], ['1234567', false, false],
+  ] as const) {
+    for (const target of ['room', 'party'] as const) {
+      const expected = target === 'room' ? room : party
+      const destination = { kind: target, code, mode: 'aram' }
+      assert.equal(validSocialAction({ kind: 'invite', target, code, name }), expected)
+      assert.equal(validSocialReply({ ok: true, state: { ...state, destination } }), expected)
+    }
+  }
 })

@@ -179,11 +179,14 @@ await playTest(
       assert.deepEqual(issues, [], state + ' ' + JSON.stringify(issues))
     }
     assert.equal(await pin.getAttribute('aria-label'), tr(lang, words.code))
-    assert.equal(await pin.getAttribute('inputmode'), 'numeric')
-    assert.equal(await pin.getAttribute('maxlength'), '4')
+    assert.equal(await panel.locator('.ml-key').innerText(), tr(lang, words.byCode))
+    assert.equal(await pin.getAttribute('inputmode'), 'text')
+    assert.equal(await pin.getAttribute('autocapitalize'), 'characters')
+    assert.equal(await pin.getAttribute('maxlength'), '6')
     assert.equal(await panel.locator('.ml-shortcut').count(), 0)
     await capture('empty', '')
-    await pin.fill('0427')
+    await pin.fill('a04b2z')
+    assert.equal(await pin.inputValue(), 'A04B2Z')
     await pin.blur()
 
     // Add a room without leaving the panel. The next poll must preserve the manual code.
@@ -200,7 +203,7 @@ await playTest(
       const shortcut = panel.locator(`.ml-nearby > .ml-shortcut[data-room="${reply.room.code}"]`)
       await shortcut.waitFor()
       assert.equal(await shortcut.locator('b').innerText(), reply.room.code)
-      await capture('populated', '0427')
+      await capture('populated', 'A04B2Z')
     } finally {
       peer.close()
     }

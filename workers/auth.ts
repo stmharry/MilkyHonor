@@ -8,9 +8,10 @@ import { fishPolicy, type FishSettings } from './fish-access.ts'
 import { D1Accounts } from './accounts.ts'
 import { D1Grants, D1Sessions, equalSecrets, keyPattern, randomKey } from './sessions.ts'
 import type { Client } from './transport.ts'
+import type { D1Connection } from './db.ts'
 
 interface AuthEnv extends FishSettings {
-  DB: D1Database
+  DB: D1Connection
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
 }
@@ -120,7 +121,7 @@ async function exchangeBody(request: Request): Promise<{ code: string; verifier?
 export class WorkerAuth {
   readonly enabled: boolean
   private active?: Active
-  private db: D1Database
+  private db: D1Connection
 
   constructor(private env: AuthEnv, private origin: string) {
     this.db = env.DB

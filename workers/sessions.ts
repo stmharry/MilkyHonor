@@ -8,6 +8,7 @@ import {
   type SessionStore,
 } from '../server/session-store.ts'
 import type { AccountRow } from './accounts.ts'
+import type { D1Connection } from './db.ts'
 
 const encoder = new TextEncoder()
 
@@ -78,7 +79,7 @@ const socketSession = `SELECT s.identity, s.expires, s.account_id, a.id, a.data,
 
 export class D1Sessions implements SessionStore {
   constructor(
-    private db: D1Database,
+    private db: D1Connection,
     private secret: string,
     private now = Date.now,
   ) {
@@ -155,7 +156,7 @@ const lifetime = { oauth: 600_000, handoff: 60_000, room: 20_000 }
  * must never leave a reusable bearer or PKCE verifier in a database export. */
 export class D1Grants {
   constructor(
-    private db: D1Database,
+    private db: D1Connection,
     private secret: string,
     private origin: string,
   ) {}

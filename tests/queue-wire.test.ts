@@ -56,7 +56,7 @@ test('v19 admits queue commands with human picks and rejects extra authority or 
     for (const patch of [{ bot: false }, { bot: true }, { stars: 1 }, { hero: 'unknown' }, { name: '<>' }])
       assert(!valid({ ...entry, pick: { ...pick, ...patch } }))
   }
-  for (const code of [1234, '123', '12345', 'abcd', null]) assert(!valid({ ...party, code }))
+  for (const code of [1234, '123', '12345', '000123', 'A0B1', 'abcd', null]) assert(!valid({ ...party, code }))
   const guestKey = 'f'.repeat(32)
   assert(valid({ ...join, mode: 'aram', guestKey }))
   assert(!valid({ ...join, guestKey }))
@@ -102,6 +102,9 @@ test('queue replies reject unknown fields, malformed party data, counters and ti
     { members: ['<A>'] },
     { leader: 1 },
     { code: '111' },
+    { code: 'ABCD' },
+    { code: '00001' },
+    { code: '123456' },
     { mode: 'duel' },
   ])
     assert.throws(() => decode({ ...party, ...patch }))
@@ -143,12 +146,16 @@ test('player and observer room metadata binds each queue to its map and match ID
     const aram = { mode: 'aram', queue: 'aram', draftRemainingMs: 19_999.5, phase: 'lobby' }
     assert.equal(read({}).type, type)
     assert.equal(read(aram).type, type)
+    for (const code of ['A0B1', '01234', '00Z9A8'])
+      assert.deepEqual(read({ code }), { type, room: { ...room, code } })
     for (const patch of [
       { queue: undefined },
       { queue: 'classic' },
       { mode: 'aram' },
       { matchId: undefined },
       { code: '1' },
+      { code: 'ABCd' },
+      { code: '1234567' },
       ...badIds.map((matchId) => ({ matchId })),
       { ...aram, draftRemainingMs: -1 },
       { ...aram, draftRemainingMs: '1' },

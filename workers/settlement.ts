@@ -6,6 +6,7 @@ import type { Timeline } from '../src/broadcast/types.ts'
 import type { Outcome } from '../src/progression.ts'
 import type { Frame } from '../src/sim/types.ts'
 import { D1Accounts } from './accounts.ts'
+import { database, type DatabaseEnv } from './db.ts'
 import { D1History } from './history.ts'
 import { putState, readState } from './state.ts'
 import { call, fault, heartbeat, type CompletionNotice } from './transport.ts'
@@ -17,8 +18,7 @@ interface Job {
   archive?: { match: SavedMatch; timeline: Timeline }
 }
 
-interface Env {
-  DB: D1Database
+interface Env extends DatabaseEnv {
   BUCKET: R2Bucket
   LOBBY: Fetcher
 }
@@ -151,13 +151,14 @@ export class Settlement {
   }
 
   private async write(id: string, job: Job, steps: Step[], target: Step['target']) {
-    const { DB, BUCKET, LOBBY } = this.env
+    const { BUCKET, LOBBY } = this.env
     if (typeof target === 'number') {
       const [owner, outcome] = job.results[target]
-      return new D1Accounts(DB).settle(owner, outcome, job.code)
+      return new D1Accounts(database(this.env)).settle(owner, outcome, job.code)
     }
     if (target === 'notice') return call(LOBBY, '/complete', job.notice)
-    if (target === 'archive') return new D1History(DB, BUCKET).add(job.archive!.match, job.archive!.timeline)
+    if (target === 'archive')
+      return new D1History(database(this.env), BUCKET).add(job.archive!.match, job.archive!.timeline)
 
     const remaining = new Set(steps.map((step) => step.target))
     const body = JSON.stringify({

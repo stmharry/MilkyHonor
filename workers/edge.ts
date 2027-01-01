@@ -1,8 +1,10 @@
 import { accountOrigins, projectSite } from '../src/account-types.ts'
 import { readBuild } from '../src/build.ts'
+import { roomCode } from '../src/room-code.ts'
 import { apiMethods, serveApi } from './api.ts'
 import { secure, serveAsset } from './assets.ts'
 import { WorkerAuth } from './auth.ts'
+import { database, type DatabaseEnv } from './db.ts'
 import type { FishSettings } from './fish-access.ts'
 import { D1History } from './history.ts'
 import { publicJson } from './public-cache.ts'
@@ -11,10 +13,9 @@ import { serveSpeech } from './tts.ts'
 import { ipKey, locationHint } from './visitors.ts'
 import { call, deny, fault, privateRequest, service, type Client, type RoomServices, type Route } from './transport.ts'
 
-interface Env extends RoomServices, FishSettings {
+interface Env extends RoomServices, FishSettings, DatabaseEnv {
   ASSETS: Fetcher
   LOBBY: Fetcher
-  DB: D1Database
   BUCKET: R2Bucket
   STAGE: string
   TRAFFIC: RateLimit
@@ -34,7 +35,10 @@ const local = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/
 async function openSocket(req: Incoming, url: URL, env: Env, ip: string, network: string, auth: WorkerAuth) {
   const origin = req.headers.get('Origin')
   if (req.method !== 'GET' || req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return deny(426)
-  if (!origin || (url.search && !/^\?(?:room=\d{4}|create=1|queue=1)$/.test(url.search))) return deny(403)
+  const code = url.searchParams.get('room')
+  const create = url.search === '?create=1'
+  const join = roomCode(code) && url.search === '?room=' + code
+  if (!origin || (url.search && !create && !join && url.search !== '?queue=1')) return deny(403)
   const identity = await auth.socket(req)
   if (!identity) return deny(401)
   // Keep the exact address for the room's spectator grant. Only quotas group addresses.
@@ -46,8 +50,6 @@ async function openSocket(req: Incoming, url: URL, env: Env, ip: string, network
     fishAllowed: false,
     ...identity,
   }
-  const create = url.search === '?create=1'
-  const code = url.searchParams.get('room')
   if (create || code) {
     const route = await call<Route | null>(env.LOBBY, '/route', create ? { ip: network } : { code })
     if (route) return service(env, route).fetch(privateRequest('/ws', { client, create }, route, true))
@@ -89,6 +91,12 @@ async function discovery(url: URL, env: Env) {
   return Response.json({ ok, ...info, edge: release, lobby, rooms: { a, b } }, { status: ok ? 200 : 503 })
 }
 
+// Keep the same session for identity checks, mutations and subsequent reads.
+function requestEnv(env: Env) {
+  const DB = database(env)
+  return DB === env.DB ? env : { ...env, DB }
+}
+
 async function route(req: Incoming, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   const { pathname: path, origin } = url
   const remote = req.headers.get('Origin')
@@ -109,9 +117,9 @@ async function route(req: Incoming, env: Env, ctx: ExecutionContext, url: URL): 
   ) {
     if (!(await env.TRAFFIC.limit({ key: network })).success) return deny(429)
   }
-  if (path === '/ws') return openSocket(req, url, env, ip, network, new WorkerAuth(env, origin))
+  if (path === '/ws') return openSocket(req, url, env, ip, network, new WorkerAuth(requestEnv(env), origin))
   if (path.startsWith('/auth/')) {
-    const auth = new WorkerAuth(env, origin)
+    const auth = new WorkerAuth(requestEnv(env), origin)
     const user = path === '/auth/logout' ? await auth.user(req) : undefined
     const response = await auth.serve(req)
     if (user && response.ok) await call(env.LOBBY, '/logout', { id: user.id })
@@ -132,16 +140,17 @@ async function route(req: Incoming, env: Env, ctx: ExecutionContext, url: URL): 
       })
     }
     // The API supplies only a verified account. Never derive this key from a claimed header.
+    const scoped = requestEnv(env)
     return serveApi(
       req,
-      env,
-      new WorkerAuth(env, origin),
+      scoped,
+      new WorkerAuth(scoped, origin),
       ctx,
       async (id) => (await env.TRAFFIC.limit({ key: id ? 'account:' + id : network })).success,
     )
   }
   if (path === '/tts' || path === '/tts/live') return url.search ? deny(400) : serveSpeech(req, env, ctx, ip, network)
-  if (path === '/history' || path === '/leaderboard') return new D1History(env.DB, env.BUCKET).serve(req, ctx)
+  if (path === '/history' || path === '/leaderboard') return new D1History(database(env), env.BUCKET).serve(req, ctx)
   if (path === '/lan' || path === '/health') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return deny(405)
     const response =

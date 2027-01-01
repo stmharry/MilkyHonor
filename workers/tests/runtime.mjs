@@ -31,10 +31,11 @@ function built(name, fixtures) {
 export async function runtime({
   secrets = {},
   lobbySecrets = {},
+  roomSecrets = {},
   provider = 'export default { fetch() { return new Response(null, { status: 503 }) } }',
 } = {}) {
   const workers = ['default', 'honor-of-naiwa-lobby', 'honor-of-naiwa-rooms-a', 'honor-of-naiwa-rooms-b'].map((name) =>
-    built(name, name === 'default' ? secrets : name === 'honor-of-naiwa-lobby' ? lobbySecrets : {}),
+    built(name, name === 'default' ? secrets : name === 'honor-of-naiwa-lobby' ? lobbySecrets : roomSecrets),
   )
   workers.push({
     config: {

@@ -1,5 +1,6 @@
 // Replies can also come from a custom room host. Keep identifiers and other
 // values used in DOM attributes in their native types at the wire boundary.
+import { partyCode, roomCode } from '../room-code.ts'
 import { HERO_IDS, LANES, LOOK_SLOTS, MODES, SPELLS, type Frame, type Kind, type Unit } from '../sim/types.ts'
 import { validLook } from '../sim/looks.ts'
 import { augments, compatible, REROLLS, stages, type Augment } from '../sim/augments.ts'
@@ -19,7 +20,7 @@ export const identifier = (n: number) => Number.isSafeInteger(n) && n > 0
 const team = (n: number) => n === 0 || n === 1
 const pair = (v: number[]) => Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && Number.isFinite(v[1])
 
-export const validCode = (s: unknown) => typeof s === 'string' && /^\d{4}$/.test(s)
+export { roomCode as validCode }
 export const validMatchId = (s: unknown) => typeof s === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(s)
 export const queueMode = (s: unknown): s is QueueMode => s === 'ranked' || s === 'aram'
 export const playerName = (s: unknown) => typeof s === 'string' && !!s.trim() && [...s].length <= 24 &&
@@ -58,7 +59,7 @@ export function checkQueueReply(r: QueueReply) {
   const only = (...fields: string[]) => Object.keys(r).every(k => k === 'type' || fields.includes(k))
   switch (r.type) {
     case 'queue:party':
-      if (only('code', 'mode', 'leader', 'members') && validCode(r.code) && queueMode(r.mode) &&
+      if (only('code', 'mode', 'leader', 'members') && partyCode(r.code) && queueMode(r.mode) &&
         typeof r.leader === 'boolean' && Array.isArray(r.members) && r.members.length >= 1 &&
         r.members.length <= 5 && r.members.every(playerName)) return
       break
@@ -84,7 +85,7 @@ export function checkQueueReply(r: QueueReply) {
 }
 
 export function checkRoom(room: Room) {
-  if (!MODES.includes(room.mode) || !validCode(room.code) ||
+  if (!MODES.includes(room.mode) || !roomCode(room.code) ||
     !Array.isArray(room.members) || !Array.isArray(room.banned) || !room.banned.every(h => HERO_IDS.includes(h)) ||
     (room.round !== undefined && !serial(room.round)) ||
     (room.regroup !== undefined && (room.regroup !== true || !room.queue)) ||

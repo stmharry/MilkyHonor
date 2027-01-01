@@ -1,3 +1,4 @@
+import { speechToken } from '../room-code.ts'
 import { VERSION, type Command, type Reply } from './protocol.ts'
 import { type Delta } from './delta.ts'
 import { MAX_PACKET, Reader, Writer } from './binary-io.ts'
@@ -86,6 +87,26 @@ export function withAck(body: Uint8Array, ack: number) {
   return w.finish()
 }
 
+// Protocol 19 reserves 0..9999 for four-digit rooms. The first unused value
+// introduces a length-prefixed ASCII code so longer numeric codes retain zeros.
+const extendedRoom = 10_000
+const numericRoom = /^[0-9]{4}$/
+function writeRoomCode(w: Writer, code: string) {
+  if (!validCode(code)) throw Error('Invalid room code')
+  if (numericRoom.test(code)) return w.uint(Number(code))
+  w.uint(extendedRoom)
+  w.uint(code.length)
+  for (let i = 0; i < code.length; i++) w.byte(code.charCodeAt(i))
+}
+function readRoomCode(r: Reader) {
+  const value = r.uint(extendedRoom)
+  if (value !== extendedRoom) return String(value).padStart(4, '0')
+  let code = ''
+  for (let n = r.uint(6); n; n--) code += String.fromCharCode(r.byte())
+  if (!validCode(code) || numericRoom.test(code)) throw Error('Invalid room code')
+  return code
+}
+
 export function encodeReply(reply: BinaryReply): Bytes
 export function encodeReply(reply: Exclude<Reply, BinaryReply>): string
 export function encodeReply(reply: Reply): Packet
@@ -117,8 +138,7 @@ export function encodeReply(reply: Reply): Packet {
       break
     case 'broadcast':
     case 'broadcast-delta':
-      if (!validCode(reply.code)) throw Error('Invalid room code')
-      w.uint(Number(reply.code))
+      writeRoomCode(w, reply.code)
       if (reply.type === 'broadcast') {
         writeFrame(w, reply.frame)
         writeTimeline(w, reply.timeline)
@@ -145,7 +165,7 @@ function readPacket(r: Reader): BinaryReply {
       return { type: 'delta', ack: r.uint(), delta: readDelta(r) }
     case Opcode.broadcast:
     case Opcode['broadcast-delta']: {
-      const code = String(r.uint(9999)).padStart(4, '0')
+      const code = readRoomCode(r)
       if (op === Opcode.broadcast) return { type: 'broadcast', code, frame: readFrame(r), timeline: readTimeline(r) }
       const delta = readDelta(r)
       return { type: 'broadcast-delta', code, delta, ...(r.bool() ? { add: readTimeline(r) } : {}) }
@@ -169,9 +189,7 @@ export function decodeReply(data: Received): Reply {
   }
   else if (reply.type === 'hello') {
     const token = reply.ttsToken
-    return typeof token === 'string' && /^[A-Za-z0-9_-]{32}$/.test(token)
-      ? { type: 'hello', ttsToken: token }
-      : { type: 'hello' }
+    return speechToken(token) ? { type: 'hello', ttsToken: token } : { type: 'hello' }
   } else if (reply.type === 'room' || reply.type === 'watch') {
     if (reply.type === 'room' || reply.room !== undefined) checkRoom(reply.room)
   } else if (reply.type !== 'error' && reply.type !== 'alive') throw Error('Unknown control reply')

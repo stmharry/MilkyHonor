@@ -23,6 +23,7 @@ import { openInviteFriends } from './social.ts'
 import { socialIcon } from './social-art.ts'
 import { difficultyBonus, difficultyDetails, modes, roles } from './words.ts'
 import {
+  bindRoomCode,
   inviteLink,
   lobbyEntry,
   localMachine,
@@ -78,13 +79,12 @@ function disableRoomActions(grid: HTMLElement, loading = false) {
   }
 }
 
-function field(title: string, value: string, update: (value: string) => void) {
+function field(title: string, value: string) {
   const input = el('input', 'ml-input')
   input.setAttribute('aria-label', title)
   input.autocomplete = 'off'
   input.spellcheck = false
   input.value = value
-  input.oninput = () => update(input.value)
   return input
 }
 
@@ -245,7 +245,7 @@ export class Lobby {
     const name = this.playerName()
     if (!name) return this.chooseName()
     const code = this.code
-    if (request === 'join' && !roomCode(code)) return this.report('digits')
+    if (request === 'join' && !roomCode(code)) return this.report('codeFormat')
     if (automatic) {
       this.transition = request === 'create' ? 'creating' : 'joining'
       this.render()
@@ -539,7 +539,7 @@ export class Lobby {
     this.sharing = undefined
     if (this.room?.code !== room.code || result === 'cancelled') return
     if (result === 'manual') {
-      const link = field(this.t('copy'), url, () => {})
+      const link = field(this.t('copy'), url)
       link.readOnly = true
       link.onclick = () => link.select()
       this.link = link
@@ -704,15 +704,12 @@ export class Lobby {
       summary.dataset.battlefield = setup.mode
       actions.append(summary, button('ml-btn ml-gold', t('create'), () => this.connect('create'), glyph('plus'), t('create')))
     } else {
-      const code = field(t('code'), this.code, (value) => (this.code = value))
+      const code = field(t('code'), this.code)
       code.id = 'ml-room-code'
-      code.placeholder = '0000'
-      code.inputMode = 'numeric'
-      code.enterKeyHint = 'go'
-      code.maxLength = 4
-      code.dir = 'ltr'
+      bindRoomCode(code, (value) => (this.code = value))
       code.onkeydown = (event) => {
-        if (event.key === 'Enter' && !event.repeat && !event.isComposing) void this.connect('join')
+        if (event.key === 'Enter' && !event.repeat && !event.isComposing && event.keyCode !== 229)
+          void this.connect('join')
       }
       const label = el('label', 'ml-key', t('byCode'))
       label.htmlFor = code.id

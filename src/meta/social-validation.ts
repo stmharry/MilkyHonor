@@ -1,4 +1,5 @@
 import { handleKey, parseHandle } from '../handle.ts'
+import { partyCode, roomCode } from '../room-code.ts'
 import { MODES } from '../sim/types.ts'
 import {
   DAILY_CLAIMS,
@@ -15,7 +16,6 @@ import {
   type SocialReply,
   type SocialState,
 } from '../social.ts'
-import { roomCode } from '../ui/lobby/address.ts'
 
 const statuses: Presence[] = ['online', 'lobby', 'queue', 'match', 'offline']
 const handle = (name: unknown): name is string =>
@@ -58,8 +58,7 @@ export function validSocialAction(action: SocialAction) {
       return (
         fields(action, 4) &&
         handle(action.name) &&
-        roomCode(action.code) &&
-        (action.target === 'party' || action.target === 'room')
+        (action.target === 'room' ? roomCode(action.code) : action.target === 'party' && partyCode(action.code))
       )
     case 'claimAll':
       return (
@@ -89,12 +88,9 @@ export function validSocialAction(action: SocialAction) {
 }
 
 function destination(value: Destination) {
-  return (
-    roomCode(value.code) &&
-    (value.kind === 'room'
-      ? MODES.includes(value.mode)
-      : value.kind === 'party' && (value.mode === 'ranked' || value.mode === 'aram'))
-  )
+  return value.kind === 'room'
+    ? roomCode(value.code) && MODES.includes(value.mode)
+    : value.kind === 'party' && partyCode(value.code) && (value.mode === 'ranked' || value.mode === 'aram')
 }
 
 function invite(value: RoomInvite) {

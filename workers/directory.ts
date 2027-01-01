@@ -1,9 +1,11 @@
 import { capacity } from './capacity.ts'
-import { randomInt } from 'node:crypto'
+import { generateRoomCode } from '../server/room-code.ts'
+import { validCode } from '../src/net/wire.ts'
 import type { Online } from '../server/online.ts'
 import type { Peer } from '../server/rooms.ts'
 import type { Destination, Presence } from '../src/social.ts'
 import { D1Accounts } from './accounts.ts'
+import { database, type DatabaseEnv } from './db.ts'
 import { fault, type RoomNotice, type Route, type Summary } from './transport.ts'
 import { ipKey, type LocationHint } from './visitors.ts'
 
@@ -37,14 +39,13 @@ export class Directory {
   private readonly views = new Map<Peer, Projection>()
   private readonly members = new Map<string, Peer[]>()
   private online!: Online
-  private readonly accounts: D1Accounts
 
   constructor(
     private ctx: DurableObjectState,
-    private db: D1Database,
+    private env: DatabaseEnv,
     private readonly maxRooms = capacity({}).rooms,
+    private readonly length: 4 | 5 | 6 = 4,
   ) {
-    this.accounts = new D1Accounts(db)
     for (const [, { owner, owners, ...item }] of ctx.storage.kv.list<StoredEntry>({ prefix: 'room:' })) {
       // Older custom rooms stored one address. Older queue rooms had no owner.
       this.rooms.set(item.code, { ...item, owners: owners ?? (owner ? [ipKey(owner)] : []) })
@@ -127,6 +128,7 @@ export class Directory {
   }
 
   lookup(code: string) {
+    if (!validCode(code)) return
     const entry = this.rooms.get(code)
     return entry && routeOf(entry)
   }
@@ -144,7 +146,7 @@ export class Directory {
     }
     let code: string
     do {
-      code = String(randomInt(10000)).padStart(4, '0')
+      code = generateRoomCode(this.length)
     } while (rooms.has(code) || creating.has(code) || this.pending.has(code))
     creating.set(code, owners)
     return code
@@ -158,7 +160,7 @@ export class Directory {
       // Selecting the slot and inserting the fence is one SQLite statement.
       // A concurrent deploy sees either this lease or the next generation.
       const fencedUntil = Date.now() + fence
-      const row = await this.db
+      const row = await database(this.env)
         .prepare(
           `INSERT INTO room_leases(code, generation, slot, expires)
         SELECT ?, ?, value, ? FROM runtime_state WHERE key = 'ACTIVE_ROOM_SLOT'
@@ -203,7 +205,7 @@ export class Directory {
   }
 
   private async extend(code: string, generation: string, expires: number) {
-    await this.db
+    await database(this.env)
       .prepare('UPDATE room_leases SET expires=max(expires, ?) WHERE code=? AND generation=?')
       .bind(expires + 100 * 60_000, code, generation)
       .run()
@@ -216,9 +218,11 @@ export class Directory {
     this.rooms.delete(code)
     this.ctx.storage.kv.delete(name(code))
     try {
-      await this.db.prepare('DELETE FROM room_leases WHERE code=? AND generation=?').bind(code, generation).run()
+      const db = database(this.env)
+      await db.prepare('DELETE FROM room_leases WHERE code=? AND generation=?').bind(code, generation).run()
       if (entry.summary?.queue === 'ranked') {
-        for (const id of entry.summary.accounts) await this.accounts.clearActive(id, code)
+        const accounts = new D1Accounts(db)
+        for (const id of entry.summary.accounts) await accounts.clearActive(id, code)
       }
     } catch {
       // A failed delete leaves a conservative fence in place until expiry.
@@ -233,7 +237,7 @@ export class Directory {
   }
 
   async slot() {
-    const slot = await this.db.prepare("SELECT value FROM runtime_state WHERE key='ACTIVE_ROOM_SLOT'").first('value')
+    const slot = await database(this.env).prepare("SELECT value FROM runtime_state WHERE key='ACTIVE_ROOM_SLOT'").first('value')
     if (slot !== 'a' && slot !== 'b') throw Error('No active slot')
     return slot
   }

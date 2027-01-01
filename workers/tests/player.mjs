@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { WebSocket } from 'ws'
+import { roomCode } from '../../src/room-code.ts'
 import { VERSION, decodeReply, encodeCommand, expand } from '../../src/net/protocol.ts'
 
 class ScenarioError extends Error {}
@@ -97,7 +98,7 @@ export function session(origin, mode) {
           check(tv === (msg.type === 'watch'), 'wrong recipient')
           if (tv) check(msg.delay === 10 && !msg.auto && !msg.room?.aram, 'invalid subscription')
           const room = msg.room
-          check(room && /^\d{4}$/.test(room.code) && room.mode === mode, 'invalid room')
+          check(room && roomCode(room.code) && room.mode === mode, 'invalid room')
           p.code ??= room.code
           check(room.code === p.code && (!p.round || room.round === p.round), 'room changed')
           if (room.phase === 'match') p.round = room.round

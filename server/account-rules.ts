@@ -10,7 +10,7 @@ import { decode, defaults, prices, Profile, type Save } from '../src/meta/profil
 import type { Claim, OnlineProgress, Outcome, Ranked, RankedChange } from '../src/progression.ts'
 import { copyLook, lookItems, sameLook, validLook } from '../src/sim/looks.ts'
 import { HERO_IDS, LOOK_SLOTS, type HeroId, type Look } from '../src/sim/types.ts'
-import { roomCode } from '../src/ui/lobby/address.ts'
+import { roomCode } from '../src/room-code.ts'
 import { initialRanked, recoverOnline, settleRanked, validRanked } from './season.ts'
 
 export interface AccountSnapshot {

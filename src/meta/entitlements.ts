@@ -1,4 +1,5 @@
 import type { OnlineProgress, Ranked, RankedChange } from '../progression.ts'
+import { roomCode } from '../room-code.ts'
 import { signatureOf } from '../sim/looks.ts'
 import { type HeroId, SLOTS } from '../sim/types.ts'
 import type { Save } from './profile.ts'
@@ -61,8 +62,7 @@ export function isRanked(value: unknown): value is Ranked {
     count(r.mvps) &&
     count(r.streak) &&
     count(r.cooldownUntil) &&
-    (r.activeMatchCode === undefined ||
-      (typeof r.activeMatchCode === 'string' && /^\d{4}$/.test(r.activeMatchCode)))
+    (r.activeMatchCode === undefined || roomCode(r.activeMatchCode))
   )
 }
 

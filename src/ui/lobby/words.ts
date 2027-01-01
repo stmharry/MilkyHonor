@@ -41,7 +41,7 @@ export const words = {
   joinRoom: ['加入房間', 'Join room', '加入房间'],
   hostMap: ['選擇戰場開房', 'Choose a map to host', '选择战场开房'],
   battlefield: ['切換戰場', 'Change battlefield', '切换战场'],
-  byCode: ['輸入四位房號', 'Enter a 4-digit code', '输入四位房号'],
+  byCode: ['輸入 4–6 位房號（A–Z、0–9）', 'Room code (4–6 letters or digits)', '输入 4–6 位房号（A–Z、0–9）'],
   duelFull: ['單挑最多兩人，無法切換。', 'Duel can only seat two players.', '单挑最多两人，无法切换。'],
   invite: ['分享邀請', 'Share Invite', '分享邀请'],
   available: ['可加入的房間', 'Open rooms', '可加入的房间'],
@@ -60,7 +60,11 @@ export const words = {
   // Spectator TV accepts an explicit host.
   address: ['請輸入有效的伺服器地址。', 'Enter a valid server address.', '请输入有效的服务器地址。'],
   secure: ['此頁面必須使用 wss://。', 'This page requires wss://.', '此页面必须使用 wss://。'],
-  digits: ['請輸入四位數字房號。', 'Enter a four-digit room code.', '请输入四位数字房号。'],
+  codeFormat: [
+    '房號限 4–6 位，請用 A–Z 或 0–9。',
+    'Enter 4–6 characters using A–Z or 0–9.',
+    '房号限 4–6 位，请用 A–Z 或 0–9。',
+  ],
   invalid: ['請檢查房號與選擇。', 'Check the code and your choices.', '请检查房号与选择。'],
   version: [
     '版本不符，請確認房主也已更新遊戲。',

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { endpoint, inviteLink, lobbyEntry, nickname, parseLan, roomCode, suppliedServer } from '../src/ui/lobby/address.ts'
+import {
+  bindRoomCode, endpoint, inviteLink, lobbyEntry, nickname, parseLan, roomCode, routedSocket, suppliedServer,
+} from '../src/ui/lobby/address.ts'
 import { roomOrigin, roomSocket } from '../src/ui/lobby/origin.ts'
 import { joinLink, partyLink } from '../src/ui/lobby/share.ts'
 
@@ -99,12 +101,40 @@ test('TV server links display one canonical target or require a fresh address', 
   }
 })
 
-test('QR links keep the game path and four digits, removing credentials and unrelated page data', () => {
+test('manual entry preserves composition and selection and uppercases only ASCII letters', () => {
+  const input = Object.assign(new EventTarget(), {
+    value: 'a2bc4d', selectionStart: 2, selectionEnd: 4, selectionDirection: 'backward',
+    setAttribute() {},
+    setSelectionRange(start: number, end: number, direction: string) {
+      assert.deepEqual([start, end, direction], [2, 4, 'backward'])
+    },
+  }) as unknown as HTMLInputElement
+  const changes: string[] = []
+  bindRoomCode(input, (code) => changes.push(code))
+  assert.equal(input.inputMode, 'text')
+  assert.equal(input.maxLength, 6)
+  input.dispatchEvent(Object.assign(new Event('input'), { isComposing: true }))
+  assert.equal(input.value, 'a2bc4d')
+  assert.deepEqual(changes, [])
+  input.dispatchEvent(new Event('compositionend'))
+  assert.equal(input.value, 'A2BC4D')
+  input.value = 'ßa12'
+  input.dispatchEvent(new Event('input'))
+  assert.equal(input.value, 'ßA12')
+  assert.ok(!roomCode(input.value))
+  assert.deepEqual(changes, ['A2BC4D', 'ßA12'])
+})
+
+test('QR links and socket routes preserve canonical room codes, including leading zeros', () => {
   assert.equal(inviteLink(lan, '0042'), 'http://game.test:7865/?room=0042')
   const page = new URL('https://user:pass@game.test/play/?server=old.test&auth=secret#menu')
-  assert.equal(inviteLink(page, '0042'), 'https://game.test/play/?room=0042')
-  assert.ok(roomCode('0042'))
-  for (const code of ['123', '12345', '1234\n', ' 1234', '12e3', '1234&server=x']) {
+  for (const code of ['0042', '12E3', 'ABCDE', '012345', '0Z9AZ0']) {
+    const link = inviteLink(page, code)
+    assert.equal(link, 'https://game.test/play/?room=' + code)
+    assert.deepEqual(lobbyEntry(new URL(link)), { code })
+    assert.equal(routedSocket(officialSocket, { room: code }), officialSocket + '?room=' + code)
+  }
+  for (const code of ['123', '1234567', '1234\n', ' 1234', '12e3', 'Ａ123', 'AB-12', '1234&server=x']) {
     assert.ok(!roomCode(code))
     assert.throws(() => inviteLink(page, code), /code/)
   }
@@ -195,7 +225,7 @@ test('discovery preserves secure, Pages and Tailscale routes', () => {
 })
 
 test('only valid room codes and nicknames may be reused', () => {
-  for (const code of ['123', '12345', '1234%0A', '%201234', '%3Cimg%3E', '1234&room=4321']) {
+  for (const code of ['123', '1234567', 'aB12', '1234%0A', '%201234', '%3Cimg%3E', 'AB12&room=4321']) {
     assert.equal(lobbyEntry(new URL('?room=' + code, lan)).code, '')
   }
   assert.equal(roomCode(1234), false)
@@ -213,7 +243,7 @@ test('discovery rejects invalid targets and limits shortcuts to joinable rooms',
     assert.equal(parseLan({ ...discovery, port }), undefined)
   }
   const duel = discovery.rooms[0]
-  const classic = { ...duel, code: '5500', mode: 'classic', players: 9 }
+  const classic = { ...duel, code: 'QF5500', mode: 'classic', players: 9 }
   const network = parseLan({
     ...discovery,
     urls: ['javascript:bad'],
@@ -229,6 +259,7 @@ test('discovery rejects invalid targets and limits shortcuts to joinable rooms',
       { ...duel, phase: 'match' },
       { ...classic, phase: 'finished' },
       { ...duel, code: '<>' },
+      { ...duel, code: 'abc12' },
     ],
   })
   assert.deepEqual(network, { host: '192.168.0.4:7865', rooms: [duel, classic] })

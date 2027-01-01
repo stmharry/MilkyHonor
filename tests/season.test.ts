@@ -32,7 +32,8 @@ test('Season 1 starts independently and accepts only valid ranked records', () =
   })
   assert.notEqual(initialRanked(), initial)
   assert.ok(validRanked(initial))
-  assert.ok(validRanked({ ...initial, activeMatchCode: '0123', cooldownUntil: 1_900_000_000_000 }))
+  for (const activeMatchCode of ['0123', '01234', 'X0R2', '0Z92XH'])
+    assert.ok(validRanked({ ...initial, activeMatchCode, cooldownUntil: 1_900_000_000_000 }))
   for (const patch of [
     { season: 2 },
     { protection: 101 },
@@ -45,7 +46,8 @@ test('Season 1 starts independently and accepts only valid ranked records', () =
     { mvps: undefined },
     { cooldownUntil: -1 },
     { activeMatchCode: 1234 },
-    { activeMatchCode: '01234' },
+    { activeMatchCode: '0123456' },
+    { activeMatchCode: 'a123' },
     { extra: true },
   ])
     assert.equal(validRanked({ ...initial, ...patch }), false)

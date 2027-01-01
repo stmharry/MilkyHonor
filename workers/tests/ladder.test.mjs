@@ -142,11 +142,15 @@ test('the projection accepts every playable avatar and discards malformed ranks 
   const records = HERO_IDS.map((avatar, index) => {
     const record = player(index + 1)
     record.player.avatar = avatar
+    record.ranked.activeMatchCode = ['0012', 'AB09', 'ABCDE', '012XY9'][index % 4]
     return insert(db, index + 1, record)
   })
   await db.batch(records)
   assert.deepEqual(new Set((await accounts.leaderboard()).top.map((row) => row.avatar)), new Set(HERO_IDS))
-  for (const ranked of [{ extra: 1 }, { mmr: true }, { wins: -1 }, { season: 2 }, { protection: 101 }]) {
+  for (const ranked of [
+    { extra: 1 }, { mmr: true }, { wins: -1 }, { season: 2 }, { protection: 101 },
+    { activeMatchCode: '0x00' }, { activeMatchCode: '0123456' }, { activeMatchCode: '1234\0' },
+  ]) {
     const record = player(1)
     Object.assign(record.ranked, ranked)
     await db.prepare('UPDATE accounts SET data = ? WHERE id = ?').bind(JSON.stringify(record), id(1)).run()

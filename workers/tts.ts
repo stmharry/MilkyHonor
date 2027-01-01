@@ -2,6 +2,8 @@ import { createHash, createHmac } from 'node:crypto'
 import { liveGrant, liveSession, protocol } from '../server/live-session.ts'
 import { RequestLimits } from '../server/limits.ts'
 import { maxSpeechBytes } from '../src/broadcast/voice-line.ts'
+import { speechRoom } from '../src/room-code.ts'
+import { database, type DatabaseEnv } from './db.ts'
 import { fishPolicy, refreshFish, type FishSettings } from './fish-access.ts'
 import { postBudget, readLine, workerSpeech } from './speech.ts'
 import {
@@ -16,8 +18,7 @@ import {
 } from './transport.ts'
 import type { Route } from './transport.ts'
 
-interface Env extends RoomServices, FishSettings {
-  DB: D1Database
+interface Env extends RoomServices, FishSettings, DatabaseEnv {
   LOBBY: Fetcher
   BUCKET: R2Bucket
   FISH_AUDIO_API_KEY?: string
@@ -82,8 +83,9 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
   const token = streaming
     ? liveGrant(req.headers.get('Sec-WebSocket-Protocol') ?? undefined)
     : req.headers.get('X-TTS-Token')
-  if (!token || !/^\d{4}[\w-]{28}$/.test(token)) return deny()
-  const route = await call<Route | null>(env.LOBBY, '/route', { code: token.slice(0, 4) })
+  const code = speechRoom(token)
+  if (!token || !code) return deny()
+  const route = await call<Route | null>(env.LOBBY, '/route', { code })
   if (!route) return deny()
   const policy = env.FISH_AUDIO_API_KEY?.trim() ? fishPolicy(env) : undefined
   const grant: SpeechGrant = { ip, token, origin, policy: policy?.version }
@@ -96,7 +98,7 @@ export async function serveSpeech(req: Request, env: Env, ctx: ExecutionContext,
     if (response.status !== 204) return
     const keys = response.headers.get('X-Fish-Refresh')
     if (keys && policy) {
-      const refresh = await refreshFish(env.DB, policy, keys).catch(() => undefined)
+      const refresh = await refreshFish(database(env), policy, keys).catch(() => undefined)
       if (!refresh?.length) return false
       response = await owner.fetch(privateRequest('/speech', { ...grant, refresh }, route))
       await response.body?.cancel()

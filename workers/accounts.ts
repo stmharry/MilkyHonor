@@ -7,6 +7,7 @@ import {
 } from '../server/account-rules.ts'
 import { AccountOperations } from '../server/account-store.ts'
 import { publicLadderRow, type LadderEntry } from '../server/season.ts'
+import type { D1Connection } from './db.ts'
 
 export interface AccountRow {
   id: string | null
@@ -85,7 +86,7 @@ const standing = `SELECT ${ladderFields},
 
 export class D1Accounts extends AccountOperations {
   constructor(
-    private readonly db: D1Database,
+    private readonly db: D1Connection,
     private readonly now: () => number = Date.now,
   ) {
     super('by-code')

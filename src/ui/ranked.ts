@@ -10,7 +10,7 @@ import { picker, showChoice, toggle } from './fields.ts'
 import { escapeText } from './hud/markup.ts'
 import { icon } from './icons.ts'
 import { mountLadder } from './ladder.ts'
-import { localMachine, roomCode, type Lan } from './lobby/address.ts'
+import { localMachine, partyCode, type Lan } from './lobby/address.ts'
 import { discoverLan } from './lobby/discovery.ts'
 import { partyLink, shareInvite } from './lobby/share.ts'
 import { words as lobbyWords } from './lobby/words.ts'
@@ -97,7 +97,7 @@ export function rankedHub(options: HubOptions): HubView {
   const copyLabel = t('複製組隊碼', 'Copy Code', '复制组队码')
   const shareLabel = tr(lang, lobbyWords.invite)
   const inviteLabel = t('邀請好友', 'Invite friends', '邀请好友')
-  const inviteCode = roomCode(options.inviteCode) ? options.inviteCode : ''
+  const inviteCode = partyCode(options.inviteCode) ? options.inviteCode : ''
   const practice = t('排位練習', 'Ranked practice', '排位练习')
   const choices: QueueChoices = {
     primary: ranked ? options.lane : 'fill',
@@ -366,7 +366,7 @@ export function rankedHub(options: HubOptions): HubView {
 
   input.value = inviteCode
   function updateJoin() {
-    join.disabled = !roomCode(input.value)
+    join.disabled = !partyCode(input.value)
     const confirmJoin = !!inviteCode && !setup.hidden && !join.disabled
     join.toggleAttribute('data-confirm', confirmJoin)
     action.toggleAttribute('data-confirm', !confirmJoin)
@@ -384,7 +384,7 @@ export function rankedHub(options: HubOptions): HubView {
   }
   button('create').onclick = () => invite()
   join.onclick = () => {
-    if (roomCode(input.value)) invite(input.value)
+    if (partyCode(input.value)) invite(input.value)
   }
 
   function resetShare() {
@@ -464,7 +464,7 @@ export function rankedHub(options: HubOptions): HubView {
 
   return {
     party(info) {
-      if (!root.open || guest || info.mode !== mode) return
+      if (!root.open || guest || info.mode !== mode || !partyCode(info.code)) return
       const entered = group?.code !== info.code
       if (entered) resetShare()
       group = info

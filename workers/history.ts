@@ -4,6 +4,7 @@ import type { SavedMatch } from '../src/broadcast/history.ts'
 import type { Timeline } from '../src/broadcast/types.ts'
 import { publicJson, type CacheContext } from './public-cache.ts'
 import { fault } from './transport.ts'
+import type { D1Connection } from './db.ts'
 
 function historyResource(target: string) {
   if (target === '/history' || target === '/leaderboard') return target
@@ -12,7 +13,7 @@ function historyResource(target: string) {
 }
 
 export class D1History implements History {
-  constructor(private db: D1Database, private bucket: R2Bucket) {}
+  constructor(private db: D1Connection, private bucket: R2Bucket) {}
 
   async add(match: SavedMatch, timeline?: Timeline): Promise<void> {
     if (!isSavedMatch(match)) throw Error('Invalid match')

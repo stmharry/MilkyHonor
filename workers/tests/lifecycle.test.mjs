@@ -167,7 +167,7 @@ test('mixed rooms charge each network during allocation, after restore and until
   const shared = '2001:db8::/64'
   const other = '192.0.2.10'
   ctx.storage.kv.put('room:1000', { code: '1000', owner: '2001:db8::1', slot: 'a' })
-  const directory = new Directory(ctx, db)
+  const directory = new Directory(ctx, { DB: db })
   const mixed = new Set([other, shared])
   const first = directory.reserve(mixed)
   const second = directory.reserve(mixed)
@@ -177,7 +177,7 @@ test('mixed rooms charge each network during allocation, after restore and until
   const route = await directory.allocate(first)
   await directory.allocate(second)
 
-  const restored = new Directory(ctx, db)
+  const restored = new Directory(ctx, { DB: db })
   assert.equal(restored.reserve('2001:db8::9'), undefined)
   assert.ok(restored.reserve(other))
   assert.equal(restored.reserve(other), undefined)

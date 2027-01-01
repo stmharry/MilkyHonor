@@ -1,3 +1,4 @@
+import { roomCodeLength } from '../server/room-code.ts'
 import { capacity } from './capacity.ts'
 import { bindings, exports, type WorkerConfig } from 'cf/config'
 
@@ -19,7 +20,8 @@ export const base = {
   },
 } satisfies Partial<WorkerConfig>
 export const db = bindings.d1({ name: 'milky-db', id: database })
-export const storage = { DB: db, BUCKET: bindings.r2({ name: 'milky-assets' }) }
+const data = { DB: db, D1_READ_REPLICAS: bindings.text(process.env.D1_READ_REPLICAS === '1' ? '1' : '0') }
+export const storage = { ...data, BUCKET: bindings.r2({ name: 'milky-assets' }) }
 export const coordinator = bindings.worker({ worker: prefix + 'lobby' })
 export const rooms = {
   ROOMS_A: bindings.worker({ worker: prefix + 'rooms-a' }),
@@ -42,7 +44,8 @@ export function lobby(bootstrap = false) {
     // The first deployment must establish the lobby before either room
     // service exists. The public edge is deployed only after both bind.
     env: {
-      DB: db,
+      ...data,
+      ROOM_CODE_LENGTH: bindings.text(String(roomCodeLength(process.env.ROOM_CODE_LENGTH))),
       ...(bootstrap ? {} : rooms),
       MAX_ROOMS: bindings.text(String(limits.rooms)),
       MAX_LOBBY_SOCKETS: bindings.text(String(limits.lobbySockets)),

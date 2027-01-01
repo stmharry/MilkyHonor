@@ -44,9 +44,13 @@ test('LobbyDO admits two guests, runs its ready check, and relays independent se
   )
 })
 
-test('D1 consent, gift races, live presence, invitations and logout use the public edge routes', async (t) => {
+for (const flag of ['0', '1']) test(`D1 consent, gift races, presence, invites and logout with D1_READ_REPLICAS=${flag}`, async (t) => {
   const secrets = { AUTH_SESSION_SECRET: random(), GOOGLE_CLIENT_ID: random(), GOOGLE_CLIENT_SECRET: random() }
-  const { db, mf, origin } = await runtime({ secrets })
+  const { db, mf, origin } = await runtime({
+    secrets: { ...secrets, D1_READ_REPLICAS: flag },
+    lobbySecrets: { D1_READ_REPLICAS: flag, ROOM_CODE_LENGTH: flag === '1' ? '6' : '4' },
+    roomSecrets: { D1_READ_REPLICAS: flag },
+  })
   t.after(() => mf.dispose())
   const sessions = new D1Sessions(db, secrets.AUTH_SESSION_SECRET)
   const accounts = new D1Accounts(db)
@@ -82,6 +86,7 @@ test('D1 consent, gift races, live presence, invitations and logout use the publ
   player.send({ type: 'create', mode: 'duel', pick })
   const { room } = await player.wait('room')
   assert.equal(room.members[0].name, a.name)
+  assert.equal(room.code.length, flag === '1' ? 6 : 4)
   await eventually(async () => (await b.social()).state.friends[0].status === 'lobby', 'room presence')
   assert.ok((await a.social({ kind: 'invite', target: 'room', code: room.code, name: b.name })).ok)
   const { state } = await b.social()

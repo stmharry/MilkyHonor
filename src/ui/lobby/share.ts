@@ -1,6 +1,6 @@
 import { tx } from '../../i18n.ts'
 import type { Lang } from '../../sim/types.ts'
-import { inviteLink, roomCode, type Lan } from './address.ts'
+import { inviteLink, partyCode, roomCode, type Lan } from './address.ts'
 
 type Party = 'ranked' | 'aram'
 
@@ -8,7 +8,7 @@ type Party = 'ranked' | 'aram'
 // code through this tab's redirect, never a URL or an external host.
 const loginInvite = 'honor-of-milky.ranked-invite'
 export function rememberParty(code: string) {
-  if (!roomCode(code)) return
+  if (!partyCode(code)) return
   try {
     sessionStorage.setItem(loginInvite, JSON.stringify({ code, expires: Date.now() + 600_000 }))
   } catch { /* Private browsing may disable tab storage. */ }
@@ -20,7 +20,7 @@ export function returningParty(login?: string): string | undefined {
     sessionStorage.removeItem(loginInvite)
     if (!login || login === 'failed' || !value) return
     const { code, expires } = JSON.parse(value)
-    if (typeof code === 'string' && roomCode(code) && Number.isSafeInteger(expires) && expires > Date.now()) return code
+    if (partyCode(code) && Number.isSafeInteger(expires) && expires > Date.now()) return code
   } catch { /* A missing or invalid handoff must not interrupt sign-in. */ }
 }
 
@@ -45,10 +45,12 @@ export function takeJoin(
   history.replaceState(history.state, '', clean.href)
 
   const [code] = codes
-  if (codes.length !== 1 || !roomCode(code) || query.has('room') || query.getAll('spectate').includes('1')) return
-  const party = query.get('party')
-  if (query.getAll('party').length > 1 || (party !== null && party !== 'ranked' && party !== 'aram')) return
-  return party ? { code, party } : { code }
+  if (codes.length !== 1 || query.has('room') || query.getAll('spectate').includes('1')) return
+  const parties = query.getAll('party')
+  if (!parties.length) return roomCode(code) ? { code } : undefined
+  const [party] = parties
+  if (parties.length === 1 && (party === 'ranked' || party === 'aram') && partyCode(code))
+    return { code, party }
 }
 
 export function joinLink(page: URL, code: string, lan?: Lan): string {
@@ -59,6 +61,7 @@ export function joinLink(page: URL, code: string, lan?: Lan): string {
 
 export function partyLink(page: URL, code: string, mode: Party, lan?: Lan): string {
   if (mode !== 'ranked' && mode !== 'aram') throw Error('party')
+  if (!partyCode(code)) throw Error('code')
   const url = new URL(joinLink(page, code, lan))
   url.searchParams.set('party', mode)
   return url.href

@@ -7,6 +7,7 @@ import { decodeCommand, type Command, type Failure } from '../src/net/protocol.t
 import { itemList } from '../src/sim/items.ts'
 import { close, type Attachment } from './transport.ts'
 import { ipKey } from './visitors.ts'
+import type { D1Connection } from './db.ts'
 
 const items = new Set<string>(itemList.map((i) => i.id))
 
@@ -103,7 +104,7 @@ export function restoreSockets(ctx: DurableObjectState) {
 
 // Revocation is checked outside the simulation and before non-repeatable
 // admissions. Distinct sessions can belong to the same account.
-export async function checkSessions(db: D1Database, peers: SocketPeer[]) {
+export async function checkSessions(db: D1Connection, peers: SocketPeer[]) {
   const keys = [...new Set(peers.flatMap((p) => p.state.client.sessionKey ?? []))]
   if (!keys.length) return
   const rows = await db

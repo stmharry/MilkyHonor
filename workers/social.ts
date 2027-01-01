@@ -11,6 +11,7 @@ import {
   accountId, decideConsent, deliver, parseConsent, parseMailbox, parseSocial, trimHistory,
   type Mail, type Relation,
 } from '../server/social-rules.ts'
+import type { D1Connection } from './db.ts'
 
 type AccountRow = { id: string; data: string; revision: number; name: string | null; key: string | null }
 type Member = AccountRow & { mail: string | null; mailRevision: number | null }
@@ -111,7 +112,7 @@ async function retry<T>(attempt: () => Promise<T>): Promise<T> {
 /** D1 owns the graph and both ledgers. Only live presence belongs to LobbyDO. */
 export class D1Social {
   constructor(
-    private readonly db: D1Database,
+    private readonly db: D1Connection,
     private readonly now: () => number = Date.now,
   ) {}
 

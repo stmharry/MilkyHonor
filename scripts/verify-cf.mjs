@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { join } from 'node:path'
 import { securityHeaders } from '../workers/asset-policy.ts'
 import { csp, privacyCsp, staticCache } from '../server/static-headers.ts'
+import { roomCode } from '../src/room-code.ts'
 import { VERSION } from '../src/net/protocol.ts'
 import { runRooms } from '../workers/tests/room-scenario.mjs'
 import { cfTarget, git, query, requireValue, root, sha, stagingOrigin, verifyAssets, version } from './cf-project.mjs'
@@ -18,7 +19,7 @@ const actual = async (path, status = 200) => {
   return res
 }
 async function deployed(code) {
-  requireValue(/^\d{4}$/.test(code), 'Invalid room code')
+  requireValue(roomCode(code), 'Invalid room code')
   const [lease] = await query("SELECT slot FROM room_leases WHERE code='" + code + "' AND expires > unixepoch()*1000")
   return lease?.slot
 }

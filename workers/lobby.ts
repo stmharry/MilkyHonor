@@ -5,11 +5,13 @@ import type { FoundMatch } from '../server/matched.ts'
 import { Online } from '../server/online.ts'
 import type { PresenceState } from '../server/presence.ts'
 import type { QueueState } from '../server/queue.ts'
+import { roomCodeLength } from '../server/room-code.ts'
 import type { Peer } from '../server/rooms.ts'
 import { isQueueCommand } from '../src/net/queue-types.ts'
 import type { SocialAction } from '../src/social.ts'
 import { D1Accounts } from './accounts.ts'
 import { BudgetDO } from './budget.ts'
+import { database, type DatabaseEnv } from './db.ts'
 import { Directory } from './directory.ts'
 import { checkSessions, restoreSockets, SocketPeer } from './peer.ts'
 import { Relay } from './relay.ts'
@@ -36,8 +38,8 @@ import {
 } from './transport.ts'
 
 export { BudgetDO }
-interface Env extends RoomServices, CapacityEnv {
-  DB: D1Database
+interface Env extends RoomServices, CapacityEnv, DatabaseEnv {
+  ROOM_CODE_LENGTH?: string
 }
 interface Classes {
   BudgetDO: DurableObjectNamespace<BudgetDO>
@@ -95,7 +97,7 @@ export class LobbyDO extends DurableObject<Env> {
   private readonly online: Online
   private readonly maxLobbySockets: number
   private readonly directory: Directory
-  private readonly social: D1Social
+  private readonly social?: D1Social
   private readonly peers: Map<WebSocket, SocketPeer>
   private readonly relay: Relay
   private readonly transferring = new Set<Peer>()
@@ -109,8 +111,10 @@ export class LobbyDO extends DurableObject<Env> {
     const limits = capacity(env)
     this.maxLobbySockets = limits.lobbySockets
     this.peers = restoreSockets(ctx)
-    this.social = new D1Social(env.DB)
-    const directory = (this.directory = new Directory(ctx, env.DB, limits.rooms))
+    // The object survives many requests. A replica session belongs to a single operation.
+    const scoped = env.D1_READ_REPLICAS === '1'
+    if (!scoped) this.social = new D1Social(env.DB)
+    const directory = (this.directory = new Directory(ctx, env, limits.rooms, roomCodeLength(env.ROOM_CODE_LENGTH)))
     this.relay = new Relay(env, directory)
     this.online = new Online(
       {
@@ -121,7 +125,14 @@ export class LobbyDO extends DurableObject<Env> {
         launch: (match) => this.launch(match),
         reconnectRanked: (p) => this.rejoin(p as SocketPeer),
       },
-      new D1Accounts(env.DB),
+      scoped
+        ? {
+            read: (id) => new D1Accounts(database(env)).read(id),
+            setActive: (id, code) => new D1Accounts(database(env)).setActive(id, code),
+            settle: (id, outcome, code) => new D1Accounts(database(env)).settle(id, outcome, code),
+            penalize: (id, until) => new D1Accounts(database(env)).penalize(id, until),
+          }
+        : new D1Accounts(env.DB),
       () => this.updateQueue(),
       Date.now,
       Date.now,
@@ -189,7 +200,7 @@ export class LobbyDO extends DurableObject<Env> {
       } else peer.send('{"type":"alive"}')
     }
     try {
-      await checkSessions(this.env.DB, [...this.peers.values()])
+      await checkSessions(database(this.env), [...this.peers.values()])
     } catch {
       // A transient D1 failure must not exhaust the queue's alarm retries.
       fault('lobby.sessions')
@@ -230,7 +241,7 @@ export class LobbyDO extends DurableObject<Env> {
           for (const peer of seats) peer.send('{"type":"queue:error","reason":"offline"}')
           await this.online.flush()
           for (const { accountId } of match.players)
-            if (accountId && match.mode === 'ranked') await new D1Accounts(this.env.DB).clearActive(accountId, code)
+            if (accountId && match.mode === 'ranked') await new D1Accounts(database(this.env)).clearActive(accountId, code)
         })
         .finally(() => {
           for (const peer of seats) this.transferring.delete(peer)
@@ -263,14 +274,16 @@ export class LobbyDO extends DurableObject<Env> {
   }
 
   private async friends(id: string, action?: FriendAction) {
-    if (!action) return Response.json({ names: await friendNames(this.social, id) })
+    const db = database(this.env)
+    const social = this.social ?? new D1Social(db)
+    if (!action) return Response.json({ names: await friendNames(social, id) })
     if ('remove' in action)
-      return Response.json({ ok: await removeFriend(this.social, id, action.remove, this.online.presence) })
+      return Response.json({ ok: await removeFriend(social, id, action.remove, this.online.presence) })
     const teams = this.online.teams
     if (action.seat !== undefined)
-      return Response.json({ ok: await teams.add(this.social, id, action.match, action.seat) })
+      return Response.json({ ok: await teams.add(social, id, action.match, action.seat) })
     const seats = teams.exportState().results.find(([match]) => match === action.match)?.[1].players ?? []
-    const { results } = await this.env.DB.prepare(
+    const { results } = await db.prepare(
       'SELECT account_id, name FROM handles WHERE account_id IN (SELECT value FROM json_each(?))',
     )
       .bind(JSON.stringify(seats.map((s) => s.account)))
@@ -279,7 +292,7 @@ export class LobbyDO extends DurableObject<Env> {
     return Response.json({
       players: await teams.suggestions(
         {
-          friends: (key) => this.social.friends(key),
+          friends: (key) => social.friends(key),
           handleFor: (key) => names.get(key),
         },
         id,
@@ -366,14 +379,15 @@ export class LobbyDO extends DurableObject<Env> {
         // Recheck individual session keys so a second signed-in device stays online.
         await Promise.all([
           checkSessions(
-            this.env.DB,
+            database(this.env),
             [...this.peers.values()].filter((p) => p.accountId === id),
           ),
           ...this.directory.byAccount(id).map((r) => call(service(this.env, r), '/sessions', { id }, r)),
         ])
         response = noContent()
       } else {
-        const reply = await this.social.social(id, action as SocialAction, this.online.presence)
+        const social = this.social ?? new D1Social(database(this.env))
+        const reply = await social.social(id, action as SocialAction, this.online.presence)
         const status = reply.ok ? 200 : reply.error === 'invalid' ? 400 : reply.error === 'rate_limited' ? 429 : 200
         response = Response.json(reply, { status })
       }

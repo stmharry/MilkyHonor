@@ -80,7 +80,7 @@ function unsafe(host: Rooms) {
 }
 
 test('a fixed code cannot be malformed, replaced by another create or overwritten on restore', () => {
-  for (const invalid of ['', '012', '12345', '0a12']) {
+  for (const invalid of ['', '012', '1234567', '0a12', '0-12', '123456\n']) {
     assert.equal(rooms(invalid).handle(new Socket('x'), create, now), 'invalid')
   }
   const host = rooms(), a = new Socket('a', alice)

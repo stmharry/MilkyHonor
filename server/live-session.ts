@@ -1,4 +1,5 @@
 import { readClause } from '../src/broadcast/voice-line.ts'
+import { speechToken } from '../src/room-code.ts'
 import type { Lang } from '../src/sim/types.ts'
 import { DelayedSpeech } from './delayed-speech.ts'
 import { FightInput, readOpening } from './fight-input.ts'
@@ -13,7 +14,8 @@ export function liveGrant(header?: string) {
   const offered = header?.split(',').map((v) => v.trim())
   if (offered?.[0] !== protocol || offered.length > 2) return false
   if (offered.length === 1) return undefined
-  return /^tts\.[\w-]{32}$/.test(offered[1]) ? offered[1].slice(4) : false
+  const token = offered[1].slice(4)
+  return offered[1].startsWith('tts.') && speechToken(token) ? token : false
 }
 
 interface Connection {

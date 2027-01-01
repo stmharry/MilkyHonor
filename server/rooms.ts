@@ -1,5 +1,6 @@
 import type { MasteryLevel } from '../src/career.ts'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { generateRoomCode } from './room-code.ts'
 import type { Completion, FoundMatch } from './matched.ts'
 import { isQueueCommand, type QueueMode } from '../src/net/queue-types.ts'
 import { PartyDraft } from './draft.ts'
@@ -844,7 +845,7 @@ export class Rooms {
       if (this.tables.has(code)) return 'full'
     } else {
       do {
-        code = String(randomInt(10000)).padStart(4, '0')
+        code = generateRoomCode()
       } while (this.tables.has(code))
     }
     const table: Table = {

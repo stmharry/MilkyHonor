@@ -10,9 +10,10 @@ import type { SocialAction } from '../src/social.ts'
 import { D1Accounts } from './accounts.ts'
 import type { WorkerAuth } from './auth.ts'
 import { publicJson, type CacheContext } from './public-cache.ts'
+import type { D1Connection } from './db.ts'
 
 interface ApiEnv {
-  DB: D1Database
+  DB: D1Connection
   LOBBY: Fetcher
 }
 

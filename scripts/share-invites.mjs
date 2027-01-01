@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { isAbsolute } from 'node:path'
 import { createGameServer } from '../server/index.ts'
 import { MatchHistory } from '../server/history.ts'
+import { partyCode, roomCode } from '../src/room-code.ts'
 import { hostRoom, openHub, seedGuestName } from './match-hub.mjs'
 import { setHomeLanguage, setPlayMode } from './menu-actions.mjs'
 import { playTest } from './play-test.mjs'
@@ -93,7 +94,7 @@ async function checkDuelNames(page) {
 }
 
 async function share(page, tap, selector, code, party) {
-  assert.match(code, /^\d{4}$/)
+  assert.ok(party ? partyCode(code) : roomCode(code))
   const button = page.locator(selector)
   assert.equal(await button.and(page.getByRole('button', { name: shareName[LANG_ID] })).count(), 1, selector)
   await tap(selector)
@@ -150,8 +151,8 @@ await playTest(
         assert.equal(new URL(guest.url()).search, '', 'Invite query must be consumed')
       }
 
-      await launch('?join=0042', '.ml-join input')
-      assert.equal(await guest.locator('.ml-join input').inputValue(), '0042')
+      await launch('?join=00QR42', '.ml-join input')
+      assert.equal(await guest.locator('.ml-join input').inputValue(), '00QR42')
       assert.deepEqual(await guest.evaluate(() => window.connections), [])
       await capture('join', guest)
       await guest.reload()

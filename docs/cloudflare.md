@@ -36,7 +36,7 @@ Cloudflare requires an account Workers namespace before the first upload. Keep t
 | `npm run verify:cf -- --assets --rooms` | Run full asset verification plus a short session in all three modes with seat recovery, fog and delayed TV. |
 | `npm run verify:cf -- --flip` | **Deploy the standby and change the shared active slot for both domains** during Classic. Check old and new leases and the frame stream, then exercise ARAM and Duel. |
 
-The stable LobbyDO allocates a four-digit code and a private generation. Selecting `ACTIVE_ROOM_SLOT` and inserting the D1 lease is one statement. A room retains its original slot until release, including its replay tail. On an existing deployment, `--all` and `--rooms` first preflight that the standby slot has zero live LobbyDO allocations and zero active D1 `room_leases`; a busy standby blocks replacement until its rooms drain. The script applies the standby Room Worker code immediately and verifies its health. In `--all`, it then uploads the lobby with a 300-second deferred update window. It allows 420 seconds for both LobbyDO and BudgetDO to report the new revision before it uploads the edge and verifies the asset fingerprint. Only after health checks succeed does the script conditionally flip `ACTIVE_ROOM_SLOT` while still holding `WORKER_DEPLOY` and confirming zero standby leases. A failed check before the flip leaves the previous slot active. `--edge` refuses to deploy unless the active room slot already matches the edge protocol. To return to older compatible code, run the room deployment from that revision after the standby drains. Never replace a busy slot directly. The guarantee covers planned room updates; an unexpected runtime reset cannot reconstruct an in-memory simulation.
+The stable LobbyDO allocates a room code and a private generation. Selecting `ACTIVE_ROOM_SLOT` and inserting the D1 lease is one statement. A room retains its original slot until release, including its replay tail. On an existing deployment, `--all` and `--rooms` first preflight that the standby slot has zero live LobbyDO allocations and zero active D1 `room_leases`; a busy standby blocks replacement until its rooms drain. The script applies the standby Room Worker code immediately and verifies its health. In `--all`, it then uploads the lobby with a 300-second deferred update window. It allows 420 seconds for both LobbyDO and BudgetDO to report the new revision before it uploads the edge and verifies the asset fingerprint. Only after health checks succeed does the script conditionally flip `ACTIVE_ROOM_SLOT` while still holding `WORKER_DEPLOY` and confirming zero standby leases. A failed check before the flip leaves the previous slot active. `--edge` refuses to deploy unless the active room slot already matches the edge protocol. To return to older compatible code, run the room deployment from that revision after the standby drains. Never replace a busy slot directly. The guarantee covers planned room updates; an unexpected runtime reset cannot reconstruct an in-memory simulation.
 
 ## Public reads and capacity
 
@@ -51,6 +51,12 @@ The lobby Worker accepts three optional decimal settings at deployment. Invalid 
 | `MAX_ROOMS` | 64 | 1–4096 |
 | `MAX_LOBBY_SOCKETS` | 256 | 1–8192 |
 | `MAX_LIVE_SPEECH` | 32 | 1–1024 |
+
+## Optional room codes and read sessions
+
+`ROOM_CODE_LENGTH` defaults to `4`, including leading zeroes. Only `5` and `6` opt into longer codes drawn from digits and uppercase ASCII letters. Deploy compatible clients and drain older room slots before opting in. Older v19 viewers require the original numeric format. Party codes always use four digits. Each Cloudflare TV grant ends with 28 random URL-safe characters after its room code.
+
+`D1_READ_REPLICAS` defaults to `0`. Only the exact value `1` opens a D1 session with `first-primary` per request or durable operation. Reads after writes share the operation’s session. This switch does not provision replicas or enable replication on the database.
 
 ## Limits and settlement recovery
 

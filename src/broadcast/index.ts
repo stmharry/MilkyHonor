@@ -9,7 +9,7 @@ import type { Room } from '../net/api.ts'
 import { AccountAPI } from '../meta/account-api.ts'
 import { bindRoomAccount } from '../net/room-auth.ts'
 import { Watch } from '../net/watch.ts'
-import { endpoint, isPages, roomCode, suppliedServer } from '../ui/lobby/address.ts'
+import { endpoint, isPages, lobbyEntry, roomCode, suppliedServer } from '../ui/lobby/address.ts'
 import { words } from '../ui/lobby/words.ts'
 import { initialBroadcastState, type BroadcastActions, type Delay, type Portrait, type Timeline } from './types.ts'
 import { Desk, readBoothStyle, type DeskState } from './desk.ts'
@@ -67,7 +67,6 @@ export class Broadcast {
       bindRoomAccount(api.origin, api.roomAccess())
     }
     const query = p.searchParams
-    const pin = direct ? query.get('room') : null
     const supplied = suppliedServer(p)
     const custom = isPages(p) || supplied !== undefined
     let address = supplied ?? ''
@@ -81,7 +80,7 @@ export class Broadcast {
     if (direct && query.get('voice') === '0') this.state.voice = false
     this.state.style = readBoothStyle()
     this.s = {
-      pin: roomCode(pin) ? pin : undefined,
+      pin: direct ? lobbyEntry(p).code || undefined : undefined,
       delay: this.state.delay,
       voice: this.state.voice,
       style: this.state.style,
@@ -170,7 +169,7 @@ export class Broadcast {
     this.s.socket = undefined
     this.s.address = address
     this.s.error = undefined
-    if (pin && !roomCode(pin)) return this.fail(tr(this.lang, words.digits))
+    if (pin && !roomCode(pin)) return this.fail(tr(this.lang, words.codeFormat))
     let url: string
     try {
       url = endpoint(page(), this.s.custom ? address : null)
@@ -293,7 +292,8 @@ export class Broadcast {
       this.updates?.playing(true)
       this.music?.select(true)
       this.director = new Director(this.surface, arenas[frame.mode], this.lang, this.sound)
-      this.reporter = new Reporter(this.lang, this.speech, timeline.seed ?? Number(code), this.state.style)
+      const seed = timeline.seed ?? parseInt(code, /^\d+$/.test(code) ? 10 : 36)
+      this.reporter = new Reporter(this.lang, this.speech, seed, this.state.style)
       this.state.speechAvailable = this.reporter.available
       this.reporter.setVoice(this.state.voice)
       this.hud = new BroadcastHud(this.host, this.lang, this.portrait, this.actions, this.unlock)

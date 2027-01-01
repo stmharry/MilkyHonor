@@ -153,6 +153,7 @@ test('ranked party creation waits for acknowledgment before start is enabled', (
   hub.busy(true)
   button('find').click()
   hub.party({ type: 'queue:party', mode: 'aram', code: '5678', members: ['A'], leader: true })
+  hub.party({ type: 'queue:party', mode: 'ranked', code: 'A123', members: ['A'], leader: true })
   assert.equal(query('.rq-party').hidden, true)
   hub.party({ type: 'queue:party', mode: 'ranked', code: '5678', members: ['A'], leader: true })
   button('find').click()
@@ -160,12 +161,16 @@ test('ranked party creation waits for acknowledgment before start is enabled', (
 })
 
 test('guest ARAM accepts four-digit invites, waits for server roster and follows leadership', async (t) => {
-  const { dialog, query, button, events, entries, hub } = openHub(t, { mode: 'aram', signedIn: false })
+  const { dialog, query, button, events, entries, hub } = openHub(t, {
+    mode: 'aram', signedIn: false, inviteCode: '0A12BC',
+  })
   await Promise.resolve()
   assert.equal(query('.rq-count').textContent, '7 queued')
   assert.doesNotMatch(dialog.innerHTML, /role="combobox"/)
   const input = button('code')
-  for (const value of ['000', '123x', '0123']) {
+  assert.equal(input.value, '')
+  assert.equal(button('join').disabled, true)
+  for (const value of ['000', '123x', '123X', '12345', '0A12BC', '0123']) {
     input.value = value
     input.oninput!()
     input.onkeydown!({ key: 'Enter', preventDefault() {}, stopPropagation() {} })

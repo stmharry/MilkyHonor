@@ -6,6 +6,7 @@ import { delayedEvent, delayedLead } from '../src/broadcast/delayed.ts'
 import { validCode } from '../src/net/wire.ts'
 import { Game } from '../src/sim/game.ts'
 import type { Lang } from '../src/sim/types.ts'
+import { database, type DatabaseEnv } from './db.ts'
 import { checkSessions, restoreSockets, SocketPeer } from './peer.ts'
 import { release } from './release.ts'
 import { Settlement } from './settlement.ts'
@@ -28,10 +29,9 @@ import {
   type SpeechGrant,
 } from './transport.ts'
 
-interface Env {
+interface Env extends DatabaseEnv {
   SLOT: Route['slot']
   LOBBY: Fetcher
-  DB: D1Database
   BUCKET: R2Bucket
 }
 
@@ -232,7 +232,7 @@ export class RoomDO extends DurableObject<Env> {
       return
     }
     try {
-      await checkSessions(this.env.DB, [...this.peers.values()])
+      await checkSessions(database(this.env), [...this.peers.values()])
     } catch {
       fault('room.sessions')
     }
@@ -253,7 +253,7 @@ export class RoomDO extends DurableObject<Env> {
     if (path === '/launch') return this.handoff(await req.json<Launch>())
     if (path === '/rejoin') return this.handoff(await req.json<Client>())
     if (path === '/sessions') {
-      await checkSessions(this.env.DB, [...this.peers.values()])
+      await checkSessions(database(this.env), [...this.peers.values()])
       return noContent()
     }
     if (path === '/rename') {
