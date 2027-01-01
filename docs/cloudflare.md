@@ -42,7 +42,7 @@ The stable LobbyDO allocates a four-digit code and a private generation. Selecti
 
 Public admission and speech quotas group IPv6 clients by `/64` network prefix (and IPv4 clients by address):
 
-- Up to **16** concurrent lobby WebSocket connections and **3** simultaneously hosted public rooms per network.
+- Each network can have **16** concurrent lobby WebSockets and **3** active rooms. A custom room counts toward the host's network. A matchmade room counts once toward each participating network, even when several players share Wi-Fi.
 - Idle guest lobby connections close after **5 minutes**.
 - Live TV speech accepts up to **4** concurrent connections per network and **32** in total.
 - Per-client Fish Audio usage is capped at **25%** of the daily Fish call and byte budgets, and provider auth or quota errors enforce a **shared cooldown** across isolates via `BudgetDO`.

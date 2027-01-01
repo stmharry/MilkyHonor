@@ -75,8 +75,8 @@ test('ten guests on one IPv6 /64 share one reservation per match and the host ro
   const { connect, db } = await fixture(t, '/ws?queue=1')
   const leases = () => db.prepare('SELECT count(*) AS n FROM room_leases').first('n')
   const join = { type: 'queue:join', mode: 'aram', primary: 'mid', secondary: 'fill', allowBots: false, pick }
-  async function guest(i) {
-    const ws = await connect(network + '::' + (i + 1))
+  async function guest(ip, route) {
+    const ws = await connect(ip, route)
     assert.ok(ws)
     const replies = []
     ws.addEventListener('message', ({ data }) => replies.push(decodeReply(data)))
@@ -97,7 +97,7 @@ test('ten guests on one IPv6 /64 share one reservation per match and the host ro
       peers.map(({ replies }) =>
         eventually(() => {
           const reply = replies.find((r) => [type, 'room', 'error', 'queue:error'].includes(r.type))
-          if (reply) assert.equal(reply.type, type, reply.reason || reply.code)
+          if (reply) assert.equal(reply.type, type)
           return reply
         }, type),
       ),
@@ -105,7 +105,7 @@ test('ten guests on one IPv6 /64 share one reservation per match and the host ro
   }
 
   for (let round = 1; round <= 4; round++) {
-    const peers = await Promise.all(Array.from({ length: 10 }, (_, i) => guest(i)))
+    const peers = await Promise.all(Array.from({ length: 10 }, (_, i) => guest(network + '::' + (i + 1))))
     const matchId = await readyCheck(peers)
     for (const { ws } of peers) ws.send(encodeCommand({ type: 'queue:ready', matchId, accept: true }))
     if (round === 4) {
@@ -113,7 +113,10 @@ test('ten guests on one IPv6 /64 share one reservation per match and the host ro
       assert.ok(errors.every((r) => r.reason === 'offline'))
       assert.equal(await leases(), 3)
       assert.equal(await connect(network + '::11', '/ws?create=1'), null)
-      assert.ok(await connect(neighbor + '::1', '/ws?create=1'))
+      const host = await guest(neighbor + '::1', '/ws?create=1')
+      host.ws.send(encodeCommand({ type: 'create', mode: 'duel', pick }))
+      const [created] = await receive([host], 'room')
+      assert.equal(created.room.mode, 'duel')
       assert.equal(await leases(), 4)
       assert.notEqual(await readyCheck(peers), matchId, 'all rejected seats can queue again')
       break

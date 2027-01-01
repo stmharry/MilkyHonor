@@ -7,12 +7,13 @@ import { fault, type RoomNotice, type Route, type Summary } from './transport.ts
 import { ipKey, type LocationHint } from './visitors.ts'
 
 interface Entry extends RoomNotice {
-  owner?: string
+  owners: string[]
   fencedUntil: number
   updatedAt: number
   since: number
   expires: number
 }
+type StoredEntry = Omit<Entry, 'owners'> & { owner?: string; owners?: string[] }
 interface Projection {
   phase: Presence
   invite?: { key: string; destination: Destination }
@@ -31,7 +32,7 @@ export const routeOf = ({ code, generation, slot, locationHint }: Route): Route 
 export class Directory {
   private readonly rooms = new Map<string, Entry>()
   private readonly pending = new Set<string>()
-  private readonly creating = new Map<string, string | undefined>()
+  private readonly creating = new Map<string, string[]>()
   private readonly views = new Map<Peer, Projection>()
   private readonly members = new Map<string, Peer[]>()
   private online!: Online
@@ -42,10 +43,9 @@ export class Directory {
     private db: D1Database,
   ) {
     this.accounts = new D1Accounts(db)
-    for (const [, item] of ctx.storage.kv.list<Entry>({ prefix: 'room:' })) {
-      // A generation allocated by the preceding version can still have a full IPv6 owner.
-      if (item.owner) item.owner = ipKey(item.owner)
-      this.rooms.set(item.code, item)
+    for (const [, { owner, owners, ...item }] of ctx.storage.kv.list<StoredEntry>({ prefix: 'room:' })) {
+      // Older custom rooms stored one address. Older queue rooms had no owner.
+      this.rooms.set(item.code, { ...item, owners: owners ?? (owner ? [ipKey(owner)] : []) })
     }
   }
 
@@ -129,27 +129,29 @@ export class Directory {
     return entry && routeOf(entry)
   }
 
-  reserve(ip?: string): string | undefined {
+  reserve(source: string | ReadonlySet<string>): string | undefined {
     const { rooms, creating } = this
-    if (rooms.size + creating.size >= 64) return
-    if (ip) {
-      ip = ipKey(ip)
+    // Count a shared network once per room, including allocations awaiting D1.
+    const owners = typeof source === 'string' ? [ipKey(source)] : [...source]
+    if (!owners.length || rooms.size + creating.size >= 64) return
+    for (const network of owners) {
       let count = 0
-      for (const entry of rooms.values()) if (entry.owner === ip) count++
-      for (const owner of creating.values()) if (owner === ip) count++
+      for (const entry of rooms.values()) if (entry.owners.includes(network)) count++
+      for (const pending of creating.values()) if (pending.includes(network)) count++
       if (count >= 3) return
     }
     let code: string
     do {
       code = String(randomInt(10000)).padStart(4, '0')
     } while (rooms.has(code) || creating.has(code) || this.pending.has(code))
-    creating.set(code, ip)
+    creating.set(code, owners)
     return code
   }
 
   async allocate(code: string, locationHint?: LocationHint): Promise<Route> {
     const generation = crypto.randomUUID()
-    const owner = this.creating.get(code)
+    const owners = this.creating.get(code)
+    if (!owners) throw Error('Room was not reserved')
     try {
       // Selecting the slot and inserting the fence is one SQLite statement.
       // A concurrent deploy sees either this lease or the next generation.
@@ -166,7 +168,7 @@ export class Directory {
       if (!row || (row.slot !== 'a' && row.slot !== 'b')) throw Error('Allocation unavailable')
       const now = Date.now()
       const route = { code, generation, slot: row.slot, ...(locationHint && { locationHint }) }
-      this.store({ ...route, owner, fencedUntil, serial: 0, updatedAt: now, since: now, expires: now + admit })
+      this.store({ ...route, owners, fencedUntil, serial: 0, updatedAt: now, since: now, expires: now + admit })
       return route
     } finally {
       this.creating.delete(code)

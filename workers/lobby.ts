@@ -194,7 +194,8 @@ export class LobbyDO extends DurableObject<Env> {
   }
 
   private launch(match: FoundMatch) {
-    const code = this.directory.reserve()
+    const owners = new Set(match.players.map(({ peer }) => (peer as SocketPeer).network))
+    const code = this.directory.reserve(owners)
     if (!code) return
     const seats: SocketPeer[] = []
     const data: Launch = {

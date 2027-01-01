@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { encodeCommand } from '../../src/net/protocol.ts'
+import { Directory } from '../directory.ts'
 import { readState } from '../state.ts'
 import { heartbeat, noContent, privateRequest } from '../transport.ts'
 
@@ -160,8 +161,35 @@ test('social polls persist only changed invitations, never the heartbeat leases'
   assert.equal(ctx.storage.kv.size, 0)
 })
 
-test('queue launch passes only the majority region to the first named room lookup', async () => {
-  const sockets = ['enam', 'apac', 'apac'].map((locationHint, n) => socket(String(n), { locationHint }))
+test('mixed rooms charge each network during allocation, after restore and until release', async () => {
+  const ctx = context()
+  const db = { prepare: () => ({ bind: () => ({ first: async () => ({ slot: 'a' }), run: async () => {} }) }) }
+  const shared = '2001:db8::/64'
+  const other = '192.0.2.10'
+  ctx.storage.kv.put('room:1000', { code: '1000', owner: '2001:db8::1', slot: 'a' })
+  const directory = new Directory(ctx, db)
+  const mixed = new Set([other, shared])
+  const first = directory.reserve(mixed)
+  const second = directory.reserve(mixed)
+  assert.ok(first && second)
+  assert.equal(directory.reserve(mixed), undefined, 'the second network is full')
+  assert.ok(directory.reserve(other), 'rejection did not charge the first network')
+  const route = await directory.allocate(first)
+  await directory.allocate(second)
+
+  const restored = new Directory(ctx, db)
+  assert.equal(restored.reserve('2001:db8::9'), undefined)
+  assert.ok(restored.reserve(other))
+  assert.equal(restored.reserve(other), undefined)
+  await restored.notice({ ...route, serial: 1 })
+  assert.ok(restored.reserve(mixed), 'retirement releases both networks')
+  assert.equal(restored.reserve(mixed), undefined)
+})
+
+test('queue launch keeps owner networks private and uses the majority region for the first lookup', async () => {
+  const sockets = ['enam', 'apac', 'apac'].map((locationHint, n) =>
+    socket(String(n), { locationHint, ip: n ? '2001:db8::' + n : '192.0.2.1' }),
+  )
   const ctx = context(sockets)
   const lookups = []
   const RoomDO = {
@@ -179,6 +207,8 @@ test('queue launch passes only the majority region to the first named room looku
   const code = lobby.launch({ players: [...lobby.peers.values()].map((peer) => ({ peer })), tickets: [], mode: 'aram' })
   await ctx.flush()
   const route = lobby.directory.lookup(code)
+  assert.deepEqual(ctx.storage.kv.get('room:' + code).owners, ['192.0.2.1', '2001:db8::/64'])
+  assert.ok(!('owners' in route))
   const name = code + '.' + route.generation
   assert.deepEqual(lookups, [[name, { locationHint: 'apac' }]])
   await env.ROOMS_A.fetch(privateRequest('/launch', {}, { ...route, locationHint: 'invalid' }))
