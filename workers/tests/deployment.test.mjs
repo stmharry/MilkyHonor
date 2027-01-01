@@ -1,16 +1,15 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { VERSION } from '../../src/net/protocol.ts'
 import { localProtocol, rollForward, updateMode, version, withDeploymentLock } from '../../scripts/cf-project.mjs'
+import { migrations } from './migrations.mjs'
 
 test('the migration and each upload require the same unexpired D1 lock, even on an empty database', async (t) => {
   const db = new DatabaseSync(':memory:')
   t.after(() => db.close())
   db.exec('CREATE TABLE IF NOT EXISTS runtime_state (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)')
   const sql = async (query) => db.prepare(query).all()
-  const migration = readFileSync(new URL('../migrations/0001_edge.sql', import.meta.url), 'utf8')
   const current = () => db.prepare("SELECT value FROM runtime_state WHERE key='WORKER_DEPLOY'").get()?.value
   const competing = () => withDeploymentLock(sql, assert.fail, assert.fail)
   await withDeploymentLock(
@@ -18,7 +17,7 @@ test('the migration and each upload require the same unexpired D1 lock, even on 
     async () => {
       assert.ok(current())
       await assert.rejects(competing(), /holds the lock/)
-      db.exec(migration)
+      for (const migration of migrations) db.exec(migration)
     },
     async ({ renew, lock }) => {
       await renew()

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import { Miniflare } from 'miniflare'
 import { dailyMissions, utcDay } from '../../src/career.ts'
 import { Profile } from '../../src/meta/profile.ts'
 import { D1Accounts } from '../accounts.ts'
+import { migrateD1 } from './migrations.mjs'
 
 const epoch = 1_800_000_000_000
 const now = () => epoch
@@ -31,10 +31,7 @@ before(async () => {
     }],
   })
   db = await runtime.getD1Database('DB')
-  // D1 exec treats newlines as statement separators. Keep the migration's
-  // multiline definitions and the trigger body together.
-  const sql = readFileSync(new URL('../migrations/0001_edge.sql', import.meta.url), 'utf8')
-  await db.exec(sql.replace(/^--.*$/gm, '').replace(/\n/g, ' '))
+  await migrateD1(db)
   accounts = new D1Accounts(db, now)
 })
 after(async () => runtime?.dispose())

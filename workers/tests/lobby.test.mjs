@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { randomBytes } from 'node:crypto'
 import { prices } from '../../src/meta/profile.ts'
 import { D1Sessions } from '../sessions.ts'
@@ -117,7 +118,11 @@ test('hibernating the coordinator and an idle room preserves the host socket and
   const { room } = await host.wait('room')
   const lease = () => db.prepare('SELECT generation,slot FROM room_leases WHERE code=?').bind(room.code).first()
   const { slot, generation } = await lease()
-  const info = async () => (await (await fetch(origin + '/lan')).json()).rooms.find((r) => r.code === room.code)
+  const info = async () => {
+    // Leave room for two full POP cache windows within the public discovery limit.
+    await delay(100)
+    return (await (await fetch(origin + '/lan')).json()).rooms.find((r) => r.code === room.code)
+  }
   await eventually(async () => (await info())?.mode === 'classic', 'admit classic')
   const service = 'honor-of-naiwa-rooms-' + slot
   const instance = { name: room.code + '.' + generation, webSockets: 'hibernate' }
@@ -129,5 +134,5 @@ test('hibernating the coordinator and an idle room preserves the host socket and
   await eventually(async () => (await info())?.mode === 'duel', 'restored host')
   host.send({ type: 'leave' })
   await eventually(async () => !(await lease()), 'retirement')
-  assert.equal(await info(), undefined)
+  await eventually(async () => !(await info()), 'expired directory snapshot')
 })

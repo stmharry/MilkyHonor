@@ -62,8 +62,11 @@ async function deploy(unit, fence) {
       config.observability.traces.enabled,
     'Refusing a different Worker, binding or route',
   )
-  if (unit === 'edge' && !dry) {
-    const staged = verifyAssets(join(base, 'assets'), revision)
+  if (unit === 'edge') {
+    const { tsImport } = await import('tsx/esm/api')
+    const { assetHeaders, workerRoutes } = await tsImport('../workers/asset-policy.ts', import.meta.url)
+    requireValue(JSON.stringify(config.assets?.runWorkerFirst) === JSON.stringify(workerRoutes), 'Wrong assets routing')
+    const staged = verifyAssets(join(base, 'assets'), revision, assetHeaders(build))
     requireValue(staged.fingerprint === build.fingerprint, 'Wrong staged assets')
   }
   if (!dry) await fence.renew()
@@ -158,6 +161,7 @@ async function main() {
   requireValue((await cf(['--version'])) === '1.4.0', 'Run npm ci for cf 1.4.0')
   const protocol = localProtocol()
   revision = await git('rev-parse', 'HEAD')
+  if (frontend) build = verifyAssets(join(root, 'dist'), revision)
   if (dry) {
     await migrate()
     if (all) {
@@ -171,7 +175,6 @@ async function main() {
     return
   }
   requireValue(!(await git('status', '--porcelain')), 'Commit changes before deployment')
-  if (frontend) build = verifyAssets(join(root, 'dist'), revision)
   const info = await json('d1', 'get', database)
   requireValue(info.uuid === database && info.name === 'milky-db', 'Wrong Cloudflare database')
   const inspect = async () =>

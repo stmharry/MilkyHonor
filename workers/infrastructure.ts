@@ -1,3 +1,4 @@
+import { capacity } from './capacity.ts'
 import { bindings, exports, type WorkerConfig } from 'cf/config'
 
 export const accountId = 'd2e1417019e0884cb2f611132d348c6f'
@@ -25,6 +26,11 @@ export const rooms = {
   ROOMS_B: bindings.worker({ worker: prefix + 'rooms-b' }),
 }
 export function lobby(bootstrap = false) {
+  const limits = capacity({
+    MAX_ROOMS: process.env.MAX_ROOMS,
+    MAX_LOBBY_SOCKETS: process.env.MAX_LOBBY_SOCKETS,
+    MAX_LIVE_SPEECH: process.env.MAX_LIVE_SPEECH,
+  })
   return {
     ...base,
     name: prefix + 'lobby',
@@ -35,7 +41,13 @@ export function lobby(bootstrap = false) {
     },
     // The first deployment must establish the lobby before either room
     // service exists. The public edge is deployed only after both bind.
-    env: { DB: db, ...(bootstrap ? {} : rooms) },
+    env: {
+      DB: db,
+      ...(bootstrap ? {} : rooms),
+      MAX_ROOMS: bindings.text(String(limits.rooms)),
+      MAX_LOBBY_SOCKETS: bindings.text(String(limits.lobbySockets)),
+      MAX_LIVE_SPEECH: bindings.text(String(limits.liveSpeech)),
+    },
   }
 }
 export function room(slot: 'a' | 'b') {

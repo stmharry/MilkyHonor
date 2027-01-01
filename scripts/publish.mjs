@@ -71,7 +71,9 @@ for (const { path, sha256, optional } of build.assets) {
 if (expectedAudio.size) throw Error('Missing audio ' + [...expectedAudio].join(', '))
 if (expectedModels.size) throw Error('Missing showcase models ' + [...expectedModels].join(', '))
 if (expectedInstall.size) throw Error('Missing install assets ' + [...expectedInstall].join(', '))
+// _headers is generated only in Cloudflare's private staging directory.
 for (const path of readdirSync('dist', { recursive: true })) {
+  if (path === '_headers') throw Error('Cloudflare policy in Pages build')
   const stat = lstatSync('dist/' + path)
   if (stat.isSymbolicLink() || (!stat.isDirectory() && !allowed.has(path)))
     throw Error('Unexpected build entry ' + path)

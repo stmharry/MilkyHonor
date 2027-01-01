@@ -69,7 +69,7 @@ test('assembled edge serves the LAN bytes and headers, disables auth without sec
       )
     else await response.body.cancel()
   }
-  for (const folder of ['models', 'audio', 'portraits', 'voices', 'assets']) {
+  for (const folder of ['models', 'audio', 'portraits', 'voices', 'assets', 'fonts', 'art']) {
     const asset = build.assets.find((entry) => entry.path.startsWith(folder + '/'))
     const path = '/' + asset.path
     const response = await get(path)
@@ -85,8 +85,9 @@ test('assembled edge serves the LAN bytes and headers, disables auth without sec
     const head = await get(path, { method: 'HEAD' })
     assert.equal(head.status, 200)
     assert.equal(head.body, null)
-    if (folder === 'audio') {
-      const range = await get(path, { headers: { Range: 'bytes=0-7' } })
+    if (folder === 'voices') {
+      const range = await get('/voices/bank.bin', { headers: { Range: 'bytes=0-7' } })
+      assert.match(range.headers.get('Content-Range'), /^bytes 0-7\/\d+$/)
       assert.equal(range.status, 206)
       assert.equal((await range.bytes()).length, 8)
     }

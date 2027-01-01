@@ -38,6 +38,20 @@ Cloudflare requires an account Workers namespace before the first upload. Keep t
 
 The stable LobbyDO allocates a four-digit code and a private generation. Selecting `ACTIVE_ROOM_SLOT` and inserting the D1 lease is one statement. A room retains its original slot until release, including its replay tail. On an existing deployment, `--all` and `--rooms` first preflight that the standby slot has zero live LobbyDO allocations and zero active D1 `room_leases`; a busy standby blocks replacement until its rooms drain. The script applies the standby Room Worker code immediately and verifies its health. In `--all`, it then uploads the lobby with a 300-second deferred update window. It allows 420 seconds for both LobbyDO and BudgetDO to report the new revision before it uploads the edge and verifies the asset fingerprint. Only after health checks succeed does the script conditionally flip `ACTIVE_ROOM_SLOT` while still holding `WORKER_DEPLOY` and confirming zero standby leases. A failed check before the flip leaves the previous slot active. `--edge` refuses to deploy unless the active room slot already matches the edge protocol. To return to older compatible code, run the room deployment from that revision after the standby drains. Never replace a busy slot directly. The guarantee covers planned room updates; an unexpected runtime reset cannot reconstruct an in-memory simulation.
 
+## Public reads and capacity
+
+Cloudflare Static Assets serves hashed bundles, art, portraits, showcase models, audio and fonts directly. Vite writes the shared security, content type and cache rules to `_headers` only in the Worker staging directory. The deployment gate checks that file and the routing list. HTML, release markers, APIs, sockets and voice-bank ranges go through the edge Worker. Home discovery shares a public `/lan` snapshot for two seconds per origin, release and Cloudflare location. Browsers still receive `no-store`.
+
+Migration `0002_ladder.sql` projects existing ranked players into `ladder`. SQLite triggers keep the projection in the same guarded transaction as the account and handle, including writes from a draining room slot. Standings use stars, wins and MMR in descending order, then account ID in ascending order. Only the top 50 and the requesting player's placement are returned.
+
+The lobby Worker accepts three optional decimal settings at deployment. Invalid or omitted values use the defaults. A capacity setting leaves the per-network limits below in place.
+
+| Binding | Default | Range |
+| --- | ---: | ---: |
+| `MAX_ROOMS` | 64 | 1–4096 |
+| `MAX_LOBBY_SOCKETS` | 256 | 1–8192 |
+| `MAX_LIVE_SPEECH` | 32 | 1–1024 |
+
 ## Limits and settlement recovery
 
 Public admission and speech quotas group IPv6 clients by `/64` network prefix (and IPv4 clients by address):

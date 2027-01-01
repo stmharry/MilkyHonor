@@ -5,6 +5,7 @@ import { secure, serveAsset } from './assets.ts'
 import { WorkerAuth } from './auth.ts'
 import type { FishSettings } from './fish-access.ts'
 import { D1History } from './history.ts'
+import { publicJson } from './public-cache.ts'
 import { release } from './release.ts'
 import { serveSpeech } from './tts.ts'
 import { ipKey, locationHint } from './visitors.ts'
@@ -37,7 +38,14 @@ async function openSocket(req: Incoming, url: URL, env: Env, ip: string, network
   const identity = await auth.socket(req)
   if (!identity) return deny(401)
   // Keep the exact address for the room's spectator grant. Only quotas group addresses.
-  const client: Client = { id: crypto.randomUUID(), ip, origin, locationHint: locationHint(req.cf), fishAllowed: false, ...identity }
+  const client: Client = {
+    id: crypto.randomUUID(),
+    ip,
+    origin,
+    locationHint: locationHint(req.cf),
+    fishAllowed: false,
+    ...identity,
+  }
   const create = url.search === '?create=1'
   const code = url.searchParams.get('room')
   if (create || code) {
@@ -58,15 +66,18 @@ async function markerInfo(url: URL, env: Env) {
 async function discovery(url: URL, env: Env) {
   if (url.pathname === '/lan') {
     const [info, rooms] = await Promise.all([markerInfo(url, env), call(env.LOBBY, '/directory', {})])
-    return Response.json({
-      ...info,
-      public: true,
-      primary: url.hostname,
-      hostname: url.hostname,
-      port: Number(url.port) || 443,
-      urls: [url.origin + '/'],
-      rooms,
-    })
+    return Response.json(
+      {
+        ...info,
+        public: true,
+        primary: url.hostname,
+        hostname: url.hostname,
+        port: Number(url.port) || 443,
+        urls: [url.origin + '/'],
+        rooms,
+      },
+      { headers: { 'Content-Type': 'application/json; charset=utf-8' }, status: info ? 200 : 503 },
+    )
   }
   const [info, lobby, a, b] = await Promise.all([
     markerInfo(url, env),
@@ -133,7 +144,10 @@ async function route(req: Incoming, env: Env, ctx: ExecutionContext, url: URL): 
   if (path === '/history' || path === '/leaderboard') return new D1History(env.DB, env.BUCKET).serve(req, ctx)
   if (path === '/lan' || path === '/health') {
     if (req.method !== 'GET' && req.method !== 'HEAD') return deny(405)
-    const response = await discovery(url, env)
+    const response =
+      path === '/lan'
+        ? await publicJson(ctx, origin, `/lan/${release.revision}`, () => discovery(url, env))
+        : await discovery(url, env)
     if (req.method === 'HEAD') return new Response(null, response)
     return response
   }

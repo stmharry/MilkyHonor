@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -10,6 +9,7 @@ import { freshAccount } from '../../server/account-rules.ts'
 import { accountHost, projectSite, stagingHost } from '../../src/account-types.ts'
 import { fishPolicy, refreshFish } from '../fish-access.ts'
 import { WorkerAuth } from '../auth.ts'
+import { migrateD1 } from './migrations.mjs'
 
 const pages = new URL(projectSite).origin
 const site = projectSite
@@ -80,8 +80,7 @@ async function fixture(t, origin) {
   })
   t.after(() => mf.dispose())
   const db = await mf.getD1Database('DB')
-  const migration = await readFile(new URL('../migrations/0001_edge.sql', import.meta.url), 'utf8')
-  await db.exec(migration.replace(/^--.*$/gm, '').replace(/\n/g, ' '))
+  await migrateD1(db)
   const call = (path, headers, method = 'GET', body) =>
     mf.dispatchFetch(new URL(path, origin), { headers, method, body, redirect: 'manual' })
   async function begin(params = {}) {

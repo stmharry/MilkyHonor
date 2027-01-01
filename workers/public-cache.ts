@@ -3,7 +3,7 @@ export type CacheContext = Pick<ExecutionContext, 'waitUntil'>
 // The shared DOM typings omit the Workers default cache.
 declare const caches: { readonly default: Cache }
 
-type Resource = '/history' | `/history/${string}` | '/leaderboard' | '/api/ranked/leaderboard'
+type Resource = `/lan/${string}` | '/history' | `/history/${string}` | '/leaderboard' | '/api/ranked/leaderboard'
 const json = 'application/json; charset=utf-8'
 
 function cacheable(response: Response) {
@@ -34,7 +34,8 @@ export async function publicJson(
   // Store only the serialized bytes. CORS, Vary and no-store belong to the caller.
   const body = await response.arrayBuffer()
   try {
-    const entry = new Response(body, { headers: { 'Content-Type': json, 'Cache-Control': 'public, max-age=12' } })
+    const ttl = resource.startsWith('/lan/') ? 2 : 12
+    const entry = new Response(body, { headers: { 'Content-Type': json, 'Cache-Control': 'public, max-age=' + ttl } })
     ctx.waitUntil(caches.default.put(key, entry).catch(() => {}))
   } catch {
     // Cache writes are best effort, including synchronous failures.

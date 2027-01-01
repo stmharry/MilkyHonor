@@ -1,22 +1,12 @@
+import { securityHeaders } from './asset-policy.ts'
 import { privacyHTML } from '../server/privacy.ts'
-import {
-  byteRange,
-  csp,
-  hsts,
-  permissions,
-  privacyCsp,
-  responseHeaders,
-  staticCache,
-  staticType,
-} from '../server/static-headers.ts'
+import { byteRange, csp, privacyCsp, staticCache, staticType } from '../server/static-headers.ts'
 
 export function secure(response: Response): Response {
   // Use the response itself as init to retain Workers' webSocket and cf fields.
   const result = new Response(response.body, response)
   const headers = result.headers
-  responseHeaders((name, value) => headers.set(name, value))
-  headers.set('Permissions-Policy', permissions)
-  headers.set('Strict-Transport-Security', hsts)
+  securityHeaders((name, value) => headers.set(name, value))
   if (!headers.has('Cache-Control')) headers.set('Cache-Control', 'no-cache')
   return result
 }

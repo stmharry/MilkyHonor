@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
@@ -8,6 +7,7 @@ import { D1History } from '../history.ts'
 import { Settlement } from '../settlement.ts'
 import { putState, readState } from '../state.ts'
 import { heartbeat } from '../transport.ts'
+import { migrations } from './migrations.mjs'
 
 const a = 'a'.repeat(24)
 const b = 'b'.repeat(24)
@@ -33,7 +33,7 @@ function fixture(t) {
 
   const sql = new DatabaseSync(':memory:')
   t.after(() => sql.close())
-  sql.exec(readFileSync(new URL('../migrations/0001_edge.sql', import.meta.url), 'utf8'))
+  for (const migration of migrations) sql.exec(migration)
   const reads = []
   const DB = {
     prepare(query) {

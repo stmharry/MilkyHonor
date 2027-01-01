@@ -77,8 +77,10 @@ interface Entry {
   avatar: HeroId
 }
 
-function publicRow({ id, ranked, name, avatar }: Entry, index: number): LadderRow {
-  const { stars, wins, losses, mvps } = ranked
+export type LadderEntry = Omit<LadderRow, 'position'> & { id: string }
+
+export function publicLadderRow(entry: LadderEntry, index: number): LadderRow {
+  const { id, name, avatar, stars, wins, losses, mvps } = entry
   const nick = nickname(name)
   // Discard the whole nickname rather than publishing part of an address or account identifier.
   const unsafe = nick === id || /[@\uff20\ufe6b\p{Cf}]|[a-f\d]{24}|\d{16}/iu.test(nick)
@@ -91,6 +93,11 @@ function publicRow({ id, ranked, name, avatar }: Entry, index: number): LadderRo
     losses,
     mvps,
   }
+}
+
+function publicRow({ id, ranked, name, avatar }: Entry, index: number): LadderRow {
+  const { stars, wins, losses, mvps } = ranked
+  return publicLadderRow({ id, name, avatar, stars, wins, losses, mvps }, index)
 }
 
 export function ladder(entries: readonly Entry[], self?: string): Ladder {

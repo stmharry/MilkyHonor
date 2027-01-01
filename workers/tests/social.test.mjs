@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { parseAccount } from '../../server/account-rules.ts'
@@ -7,6 +6,7 @@ import { LivePresence } from '../../server/presence.ts'
 import { prices, Profile } from '../../src/meta/profile.ts'
 import { validSocialReply } from '../../src/meta/social-validation.ts'
 import { D1Social } from '../social.ts'
+import { migrations } from './migrations.mjs'
 
 const [a, b, c] = ['a', 'b', 'c'].map(x => x.repeat(24))
 const midnight = Date.UTC(2026, 0, 1)
@@ -15,7 +15,7 @@ const gift = { kind: 'gift', name: 'Mint', item: 'mint' }
 function fixture(t) {
   const sql = new DatabaseSync(':memory:')
   t.after(() => sql.close())
-  sql.exec(readFileSync(new URL('../migrations/0001_edge.sql', import.meta.url), 'utf8'))
+  for (const migration of migrations) sql.exec(migration)
   for (const [id, handle] of [[a, 'Cloud'], [b, 'Mint'], [c, 'Blue']]) {
     const profile = new Profile({ getItem: () => null, setItem() {} }).save
     profile.coins = 5000

@@ -1,3 +1,4 @@
+import { assetHeaders } from './asset-policy.ts'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { opusBuild } from './opus-build.ts'
@@ -13,6 +14,15 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     opusBuild(),
+    {
+      name: 'honor-asset-headers',
+      apply: 'build',
+      applyToEnvironment: (environment) => environment.name === 'client',
+      generateBundle() {
+        const build = JSON.parse(readFileSync('../dist/build.json', 'utf8'))
+        this.emitFile({ type: 'asset', fileName: '_headers', source: assetHeaders(build) })
+      },
+    },
     cloudflare({
       types: { generate: false },
       remoteBindings: false,

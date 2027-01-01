@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { join } from 'node:path'
-import { csp, hsts, privacyCsp, staticCache } from '../server/static-headers.ts'
+import { securityHeaders } from '../workers/asset-policy.ts'
+import { csp, privacyCsp, staticCache } from '../server/static-headers.ts'
 import { VERSION } from '../src/net/protocol.ts'
 import { runRooms } from '../workers/tests/room-scenario.mjs'
 import { cfTarget, git, query, requireValue, root, sha, stagingOrigin, verifyAssets, version } from './cf-project.mjs'
@@ -12,7 +13,8 @@ const { domain, origin, request, health } = cfTarget(flags.has('--staging') ? st
 const flip = flags.has('--flip')
 const actual = async (path, status = 200) => {
   const res = await request(path)
-  requireValue(res.status === status && res.headers.get('Strict-Transport-Security') === hsts, path + ' failed')
+  requireValue(res.status === status, path + ' failed with ' + res.status)
+  securityHeaders((name, value) => requireValue(res.headers.get(name) === value, path + ' ' + name + ' differs'))
   return res
 }
 async function deployed(code) {
@@ -113,7 +115,12 @@ async function verify() {
   }
   await Promise.all(Array.from({ length: 4 }, checkFiles))
   const partial = await request('/voices/bank.bin', { headers: { Range: 'bytes=0-7' } })
-  requireValue(partial.status === 206 && (await partial.bytes()).length === 8, 'Media range unsupported')
+  requireValue(
+    partial.status === 206 &&
+      /^bytes 0-7\/\d+$/.test(partial.headers.get('Content-Range')) &&
+      (await partial.bytes()).length === 8,
+    'Media range unsupported',
+  )
   console.log(JSON.stringify(report))
   if (!flip && !flags.has('--rooms')) return
   let original

@@ -192,3 +192,56 @@ test('failed cache I/O falls back to fresh data and private or unsuccessful resp
   assert.equal((await serveApi(req(board), {}, guest, ctx)).status, 503)
   assert.equal(entries.size, 0)
 })
+
+test('discovery shares a 2 s POP entry per host and release while the client always rechecks', async t => {
+  const { ctx, entries, keys, writes, cache } = cacheFixture(t)
+  const { accountHost, stagingHost } = await import('../../src/account-types.ts')
+  globalThis.__REVISION__ = 'release-under-test'
+  globalThis.__RELEASE__ = '2.25.0'
+  const { default: edge } = await import('../edge.ts')
+  let reads = 0, requests = 0, healthy = true
+  const env = {
+    TRAFFIC: { limit: () => ({ success: ++requests < 9 }) },
+    ASSETS: { fetch: async () => Response.json(healthy ? { version: '2.25.0', fingerprint: 'a'.repeat(20) } : {}) },
+    LOBBY: { fetch: async request => {
+      assert.equal(new URL(request.url).pathname, '/directory')
+      return Response.json([{ code: '0123', players: ++reads }])
+    } },
+  }
+  const lan = (domain = accountHost, method = 'GET', origin = pages) => edge.fetch(new Request(domain + '/lan?ignored', {
+    method, headers: { Origin: origin, Cookie: 'secret' },
+  }), env, ctx)
+  const head = await lan(accountHost, 'HEAD', accountHost)
+  assert.equal(head.body, null)
+  assert.equal(head.headers.get('Access-Control-Allow-Credentials'), 'true')
+  await Promise.all(writes)
+  const reply = await lan()
+  assert.equal(reply.headers.get('Access-Control-Allow-Origin'), pages)
+  assert.equal(reply.headers.has('Access-Control-Allow-Credentials'), false)
+  assert.equal(reply.headers.get('Cache-Control'), 'no-store')
+  assert.equal((await reply.json()).rooms[0].players, 1)
+  assert.equal((await (await lan(stagingHost)).json()).rooms[0].players, 2)
+  assert.equal(entries.size, 2)
+  for (const key of keys) {
+    assert.match(key.url, /\/lan\/release-under-test$/)
+    assert.deepEqual([...key.headers], [])
+    const entry = entries.get(key.url)
+    assert.equal(entry.headers.get('Cache-Control'), 'public, max-age=2')
+    assert.equal(entry.headers.has('Access-Control-Allow-Origin'), false)
+  }
+  entries.clear()
+  healthy = false
+  assert.equal((await lan()).status, 503)
+  assert.equal(entries.size, 0)
+  healthy = true
+  assert.equal((await (await lan()).json()).rooms[0].players, 4)
+  cache.match = () => { throw Error('unavailable') }
+  assert.equal((await lan()).status, 200)
+  assert.equal(reads, 5)
+  assert.equal((await lan(accountHost, 'POST')).status, 405)
+  assert.equal((await lan(accountHost, 'GET', stagingHost)).status, 403)
+  cache.match = async key => entries.get(key.url).clone()
+  assert.equal((await lan()).status, 200)
+  assert.equal((await lan()).status, 429)
+  assert.equal(reads, 5)
+})

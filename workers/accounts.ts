@@ -6,7 +6,7 @@ import {
   applyAccountUpdate, freshAccount, parseAccount, renameAccount, type AccountMutation, type AccountRecord,
 } from '../server/account-rules.ts'
 import { AccountOperations } from '../server/account-store.ts'
-import { ladder } from '../server/season.ts'
+import { publicLadderRow, type LadderEntry } from '../server/season.ts'
 
 export interface AccountRow {
   id: string | null
@@ -69,6 +69,20 @@ const guard = `INSERT INTO mutation_guard(ok) SELECT
     AND NOT EXISTS(SELECT 1 FROM handles WHERE key = ?5 AND account_id <> ?1)
     AND EXISTS(SELECT 1 FROM settlements WHERE account_id = ?1 AND match_id = ?6) = ?7`
 
+const ladderFields = 'account_id AS id, name, avatar, stars, wins, losses, mvps'
+const leaders = `SELECT ${ladderFields} FROM ladder
+  ORDER BY stars DESC, wins DESC, mmr DESC, account_id ASC LIMIT 50`
+
+// Count disjoint ranges of the ordering index, including the ascending ID
+// tie break. Only the caller's row crosses the binding, even below the top 50.
+const standing = `SELECT ${ladderFields},
+    (SELECT count(*) FROM ladder WHERE stars > me.stars)
+    + (SELECT count(*) FROM ladder WHERE stars = me.stars AND wins > me.wins)
+    + (SELECT count(*) FROM ladder WHERE stars = me.stars AND wins = me.wins AND mmr > me.mmr)
+    + (SELECT count(*) FROM ladder WHERE stars = me.stars AND wins = me.wins AND mmr = me.mmr
+        AND account_id < me.account_id) AS ahead
+  FROM ladder me WHERE account_id = ?`
+
 export class D1Accounts extends AccountOperations {
   constructor(
     private readonly db: D1Database,
@@ -112,6 +126,8 @@ export class D1Accounts extends AccountOperations {
 
       const data = JSON.stringify(record)
       if (byteLength(data) > MAX_BYTES) throw Error('Account snapshot too large')
+      // Migration 0002 maintains the ladder on account and handle writes
+      // inside this guarded batch, including writes from a draining room slot.
       const writes = [
         db.prepare(guard).bind(id, row.revision, row.key, row.name, wanted, match, row.settled),
         row.id === null
@@ -143,27 +159,13 @@ export class D1Accounts extends AccountOperations {
   }
 
   async leaderboard(self?: string): Promise<Ladder> {
-    const entries = []
-    let cursor = ''
-    // Bound the private data loaded at once. Stable ID order matches LAN
-    // tie breaking, and only the ladder projection survives each page.
-    const page = this.db.prepare(`SELECT a.id, a.data, a.revision, h.key, h.name
-      FROM accounts a LEFT JOIN handles h ON h.account_id = a.id
-      WHERE a.id > ? AND CASE WHEN json_valid(a.data) THEN json_type(a.data, '$.player') = 'object' END
-      ORDER BY a.id LIMIT 64`)
-    for (;;) {
-      const { results } = await page.bind(cursor).all<AccountRow & { id: string }>()
-      for (const row of results) {
-        try {
-          const { handle, player, ranked } = decodeRow(row)
-          if (player) entries.push({ id: row.id, ranked, avatar: player.avatar, name: handle ?? player.name })
-        } catch {
-          // As on LAN, one corrupt account cannot take down the board.
-        }
-      }
-      if (results.length < 64) break
-      cursor = results[results.length - 1].id
-    }
-    return ladder(entries, self)
+    // Keep the page and personal position on one snapshot across settlements.
+    const reads = [this.db.prepare(leaders)]
+    if (self !== undefined) reads.push(this.db.prepare(standing).bind(self))
+    const [page, personal] = await this.db.batch<LadderEntry & { ahead?: number }>(reads)
+    const board: Ladder = { season: 1, top: page.results.map(publicLadderRow) }
+    const me = personal?.results[0]
+    if (me?.ahead !== undefined) board.me = publicLadderRow(me, me.ahead)
+    return board
   }
 }

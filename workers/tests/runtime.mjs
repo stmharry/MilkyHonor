@@ -1,10 +1,10 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Miniflare } from 'miniflare'
+import { migrateD1 } from './migrations.mjs'
 
 const path = fileURLToPath(new URL('../.cloudflare/output/v1/workers/', import.meta.url))
-const migrations = fileURLToPath(new URL('../migrations/', import.meta.url))
 
 // Use the actual four cf builds, including their compatibility flags, DO
 // class metadata, service bindings, static asset directory and Opus binary.
@@ -23,17 +23,18 @@ function built(name, fixtures) {
     config.assets.directory = join(root, 'assets')
     config.assets.hasUserWorker = true
     config.env.STAGE.value = 'local'
-    for (const [key, value] of Object.entries(fixtures)) config.env[key] = { type: 'text', value }
   }
+  for (const [key, value] of Object.entries(fixtures)) config.env[key] = { type: 'text', value }
   return { config, dev: { outboundService: { type: 'worker', worker: 'provider-fixture' } } }
 }
 
 export async function runtime({
   secrets = {},
+  lobbySecrets = {},
   provider = 'export default { fetch() { return new Response(null, { status: 503 }) } }',
 } = {}) {
   const workers = ['default', 'honor-of-naiwa-lobby', 'honor-of-naiwa-rooms-a', 'honor-of-naiwa-rooms-b'].map((name) =>
-    built(name, secrets),
+    built(name, name === 'default' ? secrets : name === 'honor-of-naiwa-lobby' ? lobbySecrets : {}),
   )
   workers.push({
     config: {
@@ -52,12 +53,7 @@ export async function runtime({
   try {
     const origin = (await mf.ready).origin
     const db = await mf.getD1Database('DB')
-    for (const file of readdirSync(migrations)
-      .filter((s) => s.endsWith('.sql'))
-      .sort()) {
-      const sql = readFileSync(join(migrations, file), 'utf8')
-      await db.exec(sql.replace(/^--.*$/gm, '').replace(/\n/g, ' '))
-    }
+    await migrateD1(db)
     const bucket = await mf.getR2Bucket('BUCKET')
     return { mf, db, bucket, origin }
   } catch (err) {

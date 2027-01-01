@@ -1,3 +1,4 @@
+import { workerRoutes } from './asset-policy.ts'
 import { bindings, defineConfig } from 'cf/config'
 import * as entrypoint from './edge.ts' with { type: 'cf-worker' }
 import { accountId, base, coordinator, domain, prefix, rooms, stagingDomain, storage } from './infrastructure.ts'
@@ -9,7 +10,7 @@ export default defineConfig(({ mode }) => ({
     name: prefix + 'edge',
     entrypoint,
     domains: [domain, stagingDomain],
-    assets: { htmlHandling: 'none', notFoundHandling: 'none', runWorkerFirst: true },
+    assets: { htmlHandling: 'none', notFoundHandling: 'none', runWorkerFirst: workerRoutes },
     limits: { cpuMs: 120000 },
     env: {
       ...storage,

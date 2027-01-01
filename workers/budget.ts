@@ -1,3 +1,4 @@
+import { capacity, type CapacityEnv } from './capacity.ts'
 import { DurableObject } from 'cloudflare:workers'
 import { release } from './release.ts'
 import {
@@ -25,11 +26,13 @@ function fishStatus(sql: SqlStorage) {
     .one()
 }
 
-export class BudgetDO extends DurableObject<FishBudgetEnv> {
+export class BudgetDO extends DurableObject<FishBudgetEnv & CapacityEnv> {
+  private readonly maxLiveSpeech: number
   private readonly limits: FishTotals
 
-  constructor(ctx: DurableObjectState, env: FishBudgetEnv) {
+  constructor(ctx: DurableObjectState, env: FishBudgetEnv & CapacityEnv) {
     super(ctx, env)
+    this.maxLiveSpeech = capacity(env).liveSpeech
     this.limits = fishBudgetLimits(this.env)
     ctx.blockConcurrencyWhile(async () => {
       const { sql } = ctx.storage
@@ -172,7 +175,7 @@ export class BudgetDO extends DurableObject<FishBudgetEnv> {
           client,
         )
         .one()
-      if (owned >= 4 || total >= 32) return false
+      if (owned >= 4 || total >= this.maxLiveSpeech) return false
       const inserted = sql.exec(
         'INSERT INTO live_leases (id, client, expires) VALUES (?, ?, ?) ON CONFLICT(id) DO NOTHING',
         id,

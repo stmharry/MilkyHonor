@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
@@ -7,6 +6,7 @@ import { Miniflare, Response as WorkerResponse } from 'miniflare'
 import { MAX_BYTES, Profile } from '../../src/meta/profile.ts'
 import { serveApi } from '../api.ts'
 import { D1Sessions } from '../sessions.ts'
+import { migrateD1 } from './migrations.mjs'
 
 const origin = 'http://localhost:8787'
 const pages = 'https://www.stmharry.io'
@@ -136,8 +136,7 @@ test('account API in local workerd', async t => {
   })
   t.after(() => runtime.dispose())
   const db = await runtime.getD1Database('DB')
-  const migration = await readFile(new URL('../migrations/0001_edge.sql', import.meta.url), 'utf8')
-  await db.exec(migration.replace(/^--.*$/gm, '').replace(/\n/g, ' '))
+  await migrateD1(db)
   const sessions = new D1Sessions(db, signing)
   const token = await sessions.issue(user)
   const cookie = '__Host-mh_session=' + token

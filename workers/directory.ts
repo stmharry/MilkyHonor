@@ -1,3 +1,4 @@
+import { capacity } from './capacity.ts'
 import { randomInt } from 'node:crypto'
 import type { Online } from '../server/online.ts'
 import type { Peer } from '../server/rooms.ts'
@@ -41,6 +42,7 @@ export class Directory {
   constructor(
     private ctx: DurableObjectState,
     private db: D1Database,
+    private readonly maxRooms = capacity({}).rooms,
   ) {
     this.accounts = new D1Accounts(db)
     for (const [, { owner, owners, ...item }] of ctx.storage.kv.list<StoredEntry>({ prefix: 'room:' })) {
@@ -133,7 +135,7 @@ export class Directory {
     const { rooms, creating } = this
     // Count a shared network once per room, including allocations awaiting D1.
     const owners = typeof source === 'string' ? [ipKey(source)] : [...source]
-    if (!owners.length || rooms.size + creating.size >= 64) return
+    if (!owners.length || rooms.size + creating.size >= this.maxRooms) return
     for (const network of owners) {
       let count = 0
       for (const entry of rooms.values()) if (entry.owners.includes(network)) count++

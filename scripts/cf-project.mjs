@@ -160,7 +160,7 @@ export async function query(sql) {
 export async function git(...args) {
   return (await run('git', args, { cwd: root, encoding: 'utf8' })).stdout.trim()
 }
-export function verifyAssets(directory, revision) {
+export function verifyAssets(directory, revision, headers) {
   const build = read(join(directory, 'build.json'))
   const marker = read(join(directory, 'version.json'))
   requireValue(
@@ -172,6 +172,10 @@ export function verifyAssets(directory, revision) {
   )
   const expected = new Map(build.assets.map((a) => [a.path, a.sha256]))
   expected.set('sw.js', build.worker)
+  if (headers !== undefined) {
+    requireValue(resolve(directory) === join(project, '.cloudflare/output/v1/workers/default/assets'), 'Wrong asset stage')
+    expected.set('_headers', sha(headers))
+  }
   for (const path of readdirSync(directory, { recursive: true })) {
     const file = join(directory, path)
     const stat = lstatSync(file)

@@ -1,3 +1,4 @@
+import { capacity, type CapacityEnv } from './capacity.ts'
 import { DurableObject } from 'cloudflare:workers'
 import { friendNames, removeFriend, type RecentTeamsState } from '../server/friends.ts'
 import type { FoundMatch } from '../server/matched.ts'
@@ -35,7 +36,7 @@ import {
 } from './transport.ts'
 
 export { BudgetDO }
-interface Env extends RoomServices {
+interface Env extends RoomServices, CapacityEnv {
   DB: D1Database
 }
 interface Classes {
@@ -92,6 +93,7 @@ type FriendAction = { remove: string } | { match: string; seat?: number }
 const guestIdleMs = 5 * 60_000
 export class LobbyDO extends DurableObject<Env> {
   private readonly online: Online
+  private readonly maxLobbySockets: number
   private readonly directory: Directory
   private readonly social: D1Social
   private readonly peers: Map<WebSocket, SocketPeer>
@@ -104,9 +106,11 @@ export class LobbyDO extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
+    const limits = capacity(env)
+    this.maxLobbySockets = limits.lobbySockets
     this.peers = restoreSockets(ctx)
     this.social = new D1Social(env.DB)
-    const directory = (this.directory = new Directory(ctx, env.DB))
+    const directory = (this.directory = new Directory(ctx, env.DB, limits.rooms))
     this.relay = new Relay(env, directory)
     this.online = new Online(
       {
@@ -288,7 +292,7 @@ export class LobbyDO extends DurableObject<Env> {
     const path = new URL(request.url).pathname
     this.directory.prune()
     if (path === '/ws' && request.headers.get('Upgrade') === 'websocket') {
-      if (this.peers.size >= 256) return deny(429)
+      if (this.peers.size >= this.maxLobbySockets) return deny(429)
       const state = attachment<Attachment>(request)
       const network = ipKey(state.client.ip)
       let connected = 0
